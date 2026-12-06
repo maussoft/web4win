@@ -4,6 +4,7 @@ import (
 	"image"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/maussoft/web4win/internal/css"
 	"golang.org/x/net/html"
@@ -46,13 +47,17 @@ const (
 // Box is a node of the box tree. Positions are those of the content box,
 // in page coordinates.
 type Box struct {
-	kind   boxKind
-	node   *html.Node // nil for anonymous boxes
-	st     *Style
-	parent *Box
-	kids   []*Box
-	text   string // kText
-	pseudo string
+	cb       *[4]float64 // border widths from the collapsing border model
+	bidiOn   bool        // the lines have right-to-left text: reorder them
+	bidiBase int8        // the paragraph level of the lines
+	coll     *collapsed  // the collapsed borders of a table
+	kind     boxKind
+	node     *html.Node // nil for anonymous boxes
+	st       *Style
+	parent   *Box
+	kids     []*Box
+	text     string // kText
+	pseudo   string
 
 	img        image.Image
 	imgURL     string
@@ -69,23 +74,42 @@ type Box struct {
 	inlineFC   bool   // the children are laid out in lines
 	absKids    []*Box // absolutely positioned boxes positioned against this one
 	staticX    float64
-	staticY    float64
-	floatList  *floats
-	baseline   float64 // of the first line, for inline-block and table cells
-	hasBase    bool
-	lastBase   float64
-	markerOp   []Op
-	through    bool    // an empty block that its margins collapsed through
-	throughY   float64 // where those margins start
-	spanRects  []Rect  // inline boxes: the rectangles of their fragments
-	minW, maxW float64
-	intrDone   bool
-	colSpan    int
-	rowSpan    int
-	cssHeight  float64 // a definite content height, -1 when auto
-	colWidths  []float64
-	grid       *tableGrid
-	placed     bool // a float or positioned box that was placed already
+	staticR    float64 // in a right-to-left container: its right edge
+	staticRTL  bool
+	fromInline bool // an inline that became a block because it holds blocks
+	// An inline that holds blocks is split; noStart and noEnd tell that a
+	// piece has not got the left or right edge.
+	blockInside, noStart, noEnd bool
+	firstLine                   *Style  // the style of ::first-line
+	markerOf                    *Box    // the list item whose inside marker starts these lines
+	noRatio                     bool    // a replaced element without an intrinsic aspect ratio
+	fillW                       bool    // a replaced box without a natural width: it fills the line
+	contentH                    float64 // the height of the content, before height and min/max-height
+	// A table's captions are in its content box but outside the box that
+	// is painted: capTop above the top border, capBottom below the bottom.
+	capTop, capBottom float64
+	staticY           float64
+	staticTop         *Box // when set, the static position is the top of its content
+	floatList         *floats
+	baseline          float64 // of the first line, for inline-block and table cells
+	hasBase           bool
+	lastBase          float64
+	markerOp          []Op
+	through           bool    // an empty block that its margins collapsed through
+	throughY          float64 // where those margins start
+	cleared           bool    // has clearance
+	spanRects         []Rect  // inline boxes: the rectangles of their fragments
+	minW, maxW        float64
+	intrDone          bool
+	colSpan           int
+	rowSpan           int
+	cssHeight         float64 // a definite content height, -1 when auto
+	colWidths         []float64
+	grid              *tableGrid
+	placed            bool   // a float or positioned box that was placed already
+	inlineParent      *Box   // the inline box a float is in, for containing blocks
+	flowClips         []Rect // the overflow clips of the boxes between a relative box and its stacking context
+	hoisted           bool   // positioned with a z-index under a positioned box without one: in the stacking context above
 }
 
 func (b *Box) isInlineLevel() bool {
@@ -126,6 +150,12 @@ func (b *Box) whitespaceOnly() bool {
 	return strings.TrimLeft(b.text, " \t\n\r\f") == ""
 }
 
+// blankText reports whether b is text of white space only, preserved or
+// not: in a table or row group it is dropped.
+func (b *Box) blankText() bool {
+	return b.kind == kText && strings.TrimLeft(b.text, " \t\n\r\f") == ""
+}
+
 // borderBox returns the border box.
 func (b *Box) borderBox() Rect {
 	return Rect{b.x - b.p[3] - b.b[3], b.y - b.p[0] - b.b[0], b.w + b.p[1] + b.p[3] + b.b[1] + b.b[3], b.h + b.p[0] + b.p[2] + b.b[0] + b.b[2]}
@@ -150,14 +180,200 @@ func (b *Box) marginBox() Rect {
 
 // builder makes the box tree from the styled DOM.
 type builder struct {
-	d       *Document
-	styles  map[*html.Node]*nodeStyle
-	counter []int
+	d          *Document
+	styles     map[*html.Node]*nodeStyle
+	counter    []int
+	quoteDepth int // how many quotes are open
+	// counters holds the counters in scope, by name, innermost last, and
+	// counterLevel the depth in the tree of the siblings each belongs to.
+	letterDecls  []matched
+	letterPunct  bool // punctuation of the first letter was found
+	counters     map[string][]int
+	counterLevel map[string][]int
+	level        int
+}
+
+// applyCounters applies counter-reset and counter-increment of an element
+// or pseudo-element. A counter that is reset, or incremented without one
+// in scope, is new: it is in scope for the element, its descendants and
+// its following siblings, until children of the parent closes it.
+func (bd *builder) applyCounters(st *Style) {
+	// A list item increments list-item, unless it says otherwise.
+	listItem := st.Display == "list-item"
+	for _, op := range st.CounterIncrement {
+		if op.Name == "list-item" {
+			listItem = false
+		}
+	}
+	if listItem {
+		defer func() {
+			if bd.counters == nil {
+				bd.counters = map[string][]int{}
+			}
+			if bd.counterLevel == nil {
+				bd.counterLevel = map[string][]int{}
+			}
+			if len(bd.counters["list-item"]) == 0 {
+				bd.counters["list-item"] = []int{0}
+				bd.counterLevel["list-item"] = []int{bd.level}
+			}
+			c := bd.counters["list-item"]
+			c[len(c)-1]++
+		}()
+	}
+	if len(st.CounterReset) == 0 && len(st.CounterIncrement) == 0 {
+		return
+	}
+	if bd.counters == nil {
+		bd.counters = map[string][]int{}
+	}
+	if bd.counterLevel == nil {
+		bd.counterLevel = map[string][]int{}
+	}
+	newCounter := func(name string, v int) {
+		// A counter of a preceding sibling is replaced, one of an
+		// ancestor gets a nested one.
+		lv := bd.counterLevel[name]
+		if n := len(lv); n > 0 && lv[n-1] == bd.level {
+			bd.counters[name][n-1] = v
+			return
+		}
+		bd.counters[name] = append(bd.counters[name], v)
+		bd.counterLevel[name] = append(lv, bd.level)
+	}
+	for _, op := range st.CounterReset {
+		newCounter(op.Name, op.N)
+	}
+	for _, op := range st.CounterIncrement {
+		if len(bd.counters[op.Name]) == 0 {
+			newCounter(op.Name, 0)
+		}
+		c := bd.counters[op.Name]
+		c[len(c)-1] += op.N
+	}
+}
+
+// counterScope returns a function that closes the counters made from now
+// on, for the end of the children of an element.
+func (bd *builder) counterScope() func() {
+	if bd.counters == nil {
+		bd.counters = map[string][]int{}
+	}
+	lens := make(map[string]int, len(bd.counters))
+	for k, v := range bd.counters {
+		lens[k] = len(v)
+	}
+	bd.level++
+	return func() {
+		bd.level--
+		for k, v := range bd.counters {
+			if n, ok := lens[k]; !ok || n == 0 {
+				delete(bd.counters, k)
+				delete(bd.counterLevel, k)
+			} else if len(v) > n {
+				bd.counters[k] = v[:n]
+				bd.counterLevel[k] = bd.counterLevel[k][:n]
+			}
+		}
+	}
+}
+
+// quote returns the text of open-quote or close-quote at the current
+// depth of nesting and changes the depth; no-open-quote and
+// no-close-quote only change it.
+func (bd *builder) quote(st *Style, which string) string {
+	q := st.Quotes
+	if q == nil {
+		q = []string{"\u201c", "\u201d", "\u2018", "\u2019"}
+	}
+	level := func(d int) int { return 2 * min(d, len(q)/2-1) }
+	switch which {
+	case "open-quote", "no-open-quote":
+		d := bd.quoteDepth
+		bd.quoteDepth++
+		if which == "open-quote" && len(q) >= 2 {
+			return q[level(d)]
+		}
+	case "close-quote", "no-close-quote":
+		if bd.quoteDepth == 0 {
+			return ""
+		}
+		bd.quoteDepth--
+		if which == "close-quote" && len(q) >= 2 {
+			return q[level(bd.quoteDepth)+1]
+		}
+	}
+	return ""
+}
+
+// counterText formats a counter for counter() or, with all, counters().
+func (bd *builder) counterText(name, sep, style string, all bool) string {
+	c := bd.counters[name]
+	if len(c) == 0 {
+		c = []int{0}
+	}
+	if !all {
+		return formatCounter(c[len(c)-1], style)
+	}
+	parts := make([]string, len(c))
+	for i, n := range c {
+		parts[i] = formatCounter(n, style)
+	}
+	return strings.Join(parts, sep)
+}
+
+// formatCounter formats a counter value in a list-style-type.
+func formatCounter(n int, style string) string {
+	switch style {
+	case "none":
+		return ""
+	case "disc":
+		return "\u2022"
+	case "circle":
+		return "\u25e6"
+	case "square":
+		return "\u25aa"
+	case "decimal-leading-zero":
+		if n >= 0 && n < 10 {
+			return "0" + strconv.Itoa(n)
+		}
+		if n < 0 && n > -10 {
+			return "-0" + strconv.Itoa(-n)
+		}
+	case "lower-roman", "upper-roman":
+		if n > 0 && n < 4000 {
+			return romanize(n, style == "upper-roman")
+		}
+	case "lower-alpha", "lower-latin", "upper-alpha", "upper-latin":
+		if n > 0 {
+			return alpha(n, strings.HasPrefix(style, "upper"))
+		}
+	case "armenian", "upper-armenian", "lower-armenian", "georgian":
+		if t := additive(n, style); t != "" {
+			return t
+		}
+	case "lower-greek":
+		if n > 0 {
+			const greek = "αβγδεζηθικλμνξοπρστυφχψω"
+			rs := []rune(greek)
+			var out []rune
+			for ; n > 0; n = (n - 1) / len(rs) {
+				out = append([]rune{rs[(n-1)%len(rs)]}, out...)
+			}
+			return string(out)
+		}
+	}
+	return strconv.Itoa(n)
 }
 
 type nodeStyle struct {
 	st            *Style
 	before, after *Style
+	firstLetter   *Style
+	firstLine     *Style
+	// letterDecls are the declarations of ::first-letter, for its style
+	// in an inline that is not the block.
+	letterDecls []matched
 }
 
 func (bd *builder) newBox(kind boxKind, n *html.Node, st *Style) *Box {
@@ -208,6 +424,7 @@ func (bd *builder) build(n *html.Node, parent *Style) []*Box {
 		return nil
 	}
 	st := ns.st
+	bd.applyCounters(st)
 	if st.Display == "contents" {
 		return bd.children(n, st, ns)
 	}
@@ -216,6 +433,14 @@ func (bd *builder) build(n *html.Node, parent *Style) []*Box {
 		return []*Box{b}
 	}
 	if b := bd.replaced(n, st); b != nil {
+		switch b.st.Display {
+		case "table-row", "table-row-group", "table-header-group", "table-footer-group",
+			"table-cell", "table-column", "table-column-group", "table-caption":
+			// A replaced element ignores the table-internal displays.
+			c := *b.st
+			c.Display = "inline"
+			b.st = &c
+		}
 		return []*Box{b}
 	}
 	b := bd.newBox(kindOf(st), n, st)
@@ -252,12 +477,128 @@ func (bd *builder) build(n *html.Node, parent *Style) []*Box {
 			}
 		}
 	}
+	if ns.firstLine != nil && b.kind != kInline {
+		b.firstLine = ns.firstLine
+	}
+	if ns.firstLetter != nil && b.kind == kBlock {
+		bd.letterDecls, bd.letterPunct = ns.letterDecls, false
+		kids, _ = bd.firstLetter(kids, b, ns.firstLetter)
+	}
 	for _, k := range kids {
 		k.parent = b
 	}
 	b.kids = kids
 	bd.fixup(b)
 	return []*Box{b}
+}
+
+// firstLetter puts the first letter of the first line of a block, with the
+// punctuation around it, in a box with the style of ::first-letter. It
+// looks into the inline and in-flow block boxes that the line starts in;
+// it returns whether it found the letter or something that ends the
+// search, such as an image.
+func (bd *builder) firstLetter(kids []*Box, parent *Box, fl *Style) ([]*Box, bool) {
+	for i, k := range kids {
+		switch k.kind {
+		case kText:
+			if bd.letterPunct && k.text != "" && unicode.IsSpace([]rune(k.text)[0]) {
+				// Punctuation alone is the first letter.
+				return kids, true
+			}
+			pre, letter, post, ok := splitFirstLetter(k.text, k.st.WhiteSpace)
+			onlyPunct := false
+			if !ok {
+				if strings.TrimSpace(k.text) == "" {
+					continue
+				}
+				// Punctuation that the letter follows in a later text.
+				t := strings.TrimLeftFunc(k.text, unicode.IsSpace)
+				if strings.IndexFunc(t, func(r rune) bool { return !unicode.IsPunct(r) }) >= 0 {
+					return kids, true
+				}
+				pre, letter, post, onlyPunct = k.text[:len(k.text)-len(t)], t, "", true
+			}
+			if parent.kind == kInline && bd.letterDecls != nil {
+				// It inherits from the inline the letter is in.
+				fl = computeStyle(bd.letterDecls, parent.st)
+				fl.finish(parent.st)
+			}
+			box := bd.newBox(kindOf(fl), nil, fl)
+			box.pseudo = "first-letter"
+			t := bd.newBox(kText, nil, textStyle(fl))
+			t.text, t.parent = letter, box
+			box.kids = []*Box{t}
+			box.parent = parent
+			bd.fixup(box)
+			var repl []*Box
+			if pre != "" {
+				k2 := *k
+				k2.text = pre
+				repl = append(repl, &k2)
+			}
+			repl = append(repl, box)
+			if post != "" {
+				k.text = post
+				repl = append(repl, k)
+			}
+			out := append(append([]*Box{}, kids[:i]...), repl...)
+			if onlyPunct {
+				bd.letterPunct = true
+				rest, done := bd.firstLetter(kids[i+1:], parent, fl)
+				out = append(out, rest...)
+				if done {
+					bd.letterPunct = false
+				}
+				return out, done
+			}
+			bd.letterPunct = false
+			return append(out, kids[i+1:]...), true
+		case kInline, kBlock:
+			if k.st.floats() || k.st.Position == "absolute" || k.st.Position == "fixed" {
+				continue
+			}
+			if k.kind == kBlock && k.node == nil && k.pseudo == "" && k.st.Display != "block" {
+				return kids, true
+			}
+			if k.st.Display == "inline-block" || k.st.Display == "inline-table" {
+				return kids, true
+			}
+			nk, done := bd.firstLetter(k.kids, k, fl)
+			for _, c := range nk {
+				c.parent = k
+			}
+			k.kids = nk
+			if done {
+				return kids, true
+			}
+		default:
+			// An image, or a line break that ends the first line.
+			return kids, true
+		}
+	}
+	return kids, false
+}
+
+// splitFirstLetter splits text into the white space before the first
+// letter, the letter with its punctuation, and the rest.
+func splitFirstLetter(text, ws string) (pre, letter, post string, ok bool) {
+	rs := []rune(text)
+	i := 0
+	for i < len(rs) && unicode.IsSpace(rs[i]) {
+		i++
+	}
+	start := i
+	for i < len(rs) && unicode.IsPunct(rs[i]) {
+		i++
+	}
+	if i >= len(rs) || unicode.IsSpace(rs[i]) {
+		return "", "", "", false
+	}
+	i++
+	for i < len(rs) && unicode.IsPunct(rs[i]) {
+		i++
+	}
+	return string(rs[:start]), string(rs[start:i]), string(rs[i:]), true
 }
 
 func (bd *builder) listNumber(n *html.Node) int {
@@ -288,6 +629,7 @@ func (bd *builder) listNumber(n *html.Node) int {
 // ::after.
 func (bd *builder) children(n *html.Node, st *Style, ns *nodeStyle) []*Box {
 	var out []*Box
+	defer bd.counterScope()()
 	if ns != nil && ns.before != nil {
 		out = append(out, bd.pseudoBox(n, ns.before, "before")...)
 	}
@@ -306,11 +648,24 @@ func (bd *builder) pseudoBox(n *html.Node, st *Style, which string) []*Box {
 	}
 	b := bd.newBox(kindOf(st), nil, st)
 	b.pseudo = which
+	bd.applyCounters(st)
 	var text strings.Builder
 	for _, c := range st.Content {
 		switch {
+		case strings.HasPrefix(c, "\x00quote:"):
+			text.WriteString(bd.quote(st, strings.TrimPrefix(c, "\x00quote:")))
+		case strings.HasPrefix(c, "\x00counter:") || strings.HasPrefix(c, "\x00counters:"):
+			kind, rest, _ := strings.Cut(c[1:], ":")
+			f := strings.SplitN(rest, "\x00", 3)
+			if len(f) == 3 {
+				text.WriteString(bd.counterText(f[0], f[1], f[2], kind == "counters"))
+			}
 		case strings.HasPrefix(c, "\x00attr:"):
-			text.WriteString(attrVal(n, strings.TrimPrefix(c, "\x00attr:")))
+			name := strings.TrimPrefix(c, "\x00attr:")
+			if !bd.d.xml {
+				name = asciiLower(name)
+			}
+			text.WriteString(attrVal(n, name))
 		case strings.HasPrefix(c, "\x00url:"):
 			u := resolveURL(bd.d.baseURL, strings.TrimPrefix(c, "\x00url:"))
 			if img := bd.d.Images[u]; img != nil {
@@ -377,8 +732,7 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 		}
 		b := bd.newBox(kReplaced, n, st)
 		b.img, b.imgURL = img, src
-		iw, ih := imageSize(img)
-		b.intrW, b.intrH = iw*sc, ih*sc
+		setNatural(b, img, sc)
 		return b
 	case atom.Object, atom.Embed:
 		data := attrVal(n, "data")
@@ -392,8 +746,7 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 		if img := bd.d.Images[u]; img != nil {
 			b := bd.newBox(kReplaced, n, st)
 			b.img, b.imgURL = img, u
-			iw, ih := imageSize(img)
-			b.intrW, b.intrH = iw*sc, ih*sc
+			setNatural(b, img, sc)
 			return b
 		}
 		bd.d.wantImage(u)
@@ -402,6 +755,8 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 		b := bd.newBox(kReplaced, n, st)
 		w, _ := strconv.ParseFloat(strings.TrimSuffix(attrVal(n, "width"), "px"), 64)
 		h, _ := strconv.ParseFloat(strings.TrimSuffix(attrVal(n, "height"), "px"), 64)
+		// The aspect ratio comes from the viewBox, or a width and height.
+		b.noRatio = (w == 0 || h == 0) && len(strings.Fields(attrVal(n, "viewBox"))) == 0
 		if w == 0 || h == 0 {
 			if f := strings.Fields(strings.ReplaceAll(attrVal(n, "viewBox"), ",", " ")); len(f) == 4 {
 				vw, _ := strconv.ParseFloat(f[2], 64)
@@ -417,11 +772,29 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 				}
 			}
 		}
+		// Without a size or a viewBox, the default size of replaced
+		// elements, as in browsers.
+		if w == 0 && !strings.HasSuffix(attrVal(n, "width"), "%") {
+			w = 300
+		}
+		if h == 0 && !strings.HasSuffix(attrVal(n, "height"), "%") {
+			h = 150
+		}
 		b.intrW, b.intrH = w*sc, h*sc
 		return b
 	case atom.Iframe, atom.Video, atom.Canvas, atom.Audio:
 		b := bd.newBox(kReplaced, n, st)
 		b.intrW, b.intrH = 300*sc, 150*sc
+		if n.DataAtom == atom.Canvas {
+			// Its attributes give its natural size.
+			if v, err := strconv.Atoi(strings.TrimSpace(attrVal(n, "width"))); err == nil && v >= 0 {
+				b.intrW = float64(v) * sc
+			}
+			if v, err := strconv.Atoi(strings.TrimSpace(attrVal(n, "height"))); err == nil && v >= 0 {
+				b.intrH = float64(v) * sc
+			}
+		}
+		b.noRatio = n.DataAtom == atom.Iframe
 		if n.DataAtom == atom.Audio {
 			b.intrH = 54 * sc
 		}
@@ -615,6 +988,9 @@ func (bd *builder) fixup(b *Box) {
 			run = nil
 		}
 		for _, k := range b.kids {
+			if k.blockInside {
+				bd.blockify(k)
+			}
 			if k.kind == kText || k.kind == kBr || k.kind == kInline && !k.outOfFlow() && !k.isFloat() {
 				run = append(run, k)
 				continue
@@ -626,21 +1002,20 @@ func (bd *builder) fixup(b *Box) {
 		b.kids = kids
 		return
 	case kInline:
-		// An inline that holds blocks becomes a block itself.
+		// Table parts in an inline go into an inline-table.
+		bd.wrapTableParts(b)
+		// An inline that holds blocks is split around them by the block
+		// container it is in.
+		b.kids = splitInlines(b.kids)
 		for _, k := range b.kids {
-			if !k.isInlineLevel() && !k.outOfFlow() && !k.isFloat() {
-				st := *b.st
-				st.Display = "block"
-				b.st = &st
-				b.kind = kBlock
+			if isBlockInInline(k) {
+				b.blockInside = true
 				break
 			}
 		}
-		if b.kind == kInline {
-			bd.wrapTableParts(b)
-			return
-		}
+		return
 	}
+	b.kids = splitInlines(b.kids)
 	bd.wrapTableParts(b)
 	// A block container.
 	hasBlock, hasInline := false, false
@@ -668,6 +1043,7 @@ func (bd *builder) fixup(b *Box) {
 			kids = append(kids, k)
 		}
 		b.kids = kids
+		bd.insideMarker(b)
 		return
 	}
 	var kids, run []*Box
@@ -699,6 +1075,30 @@ func (bd *builder) fixup(b *Box) {
 	}
 	flush()
 	b.kids = kids
+	bd.insideMarker(b)
+}
+
+// insideMarker gives the inside marker of a list item that holds blocks to
+// its first line: that of the anonymous block its first inline content is
+// in, or a new one before its first block.
+func (bd *builder) insideMarker(b *Box) {
+	if b.st.Display != "list-item" || b.st.ListPos != "inside" || !hasMarker(b.st) {
+		return
+	}
+	for i, k := range b.kids {
+		if k.outOfFlow() || k.isFloat() {
+			continue
+		}
+		if k.node == nil && k.kind == kBlock && k.inlineFC {
+			k.markerOf = b
+			return
+		}
+		a := bd.anonBlock(b, nil)
+		a.inlineFC = true
+		a.markerOf = b
+		b.kids = append(b.kids[:i], append([]*Box{a}, b.kids[i:]...)...)
+		return
+	}
 }
 
 func (bd *builder) anonBlock(parent *Box, kids []*Box) *Box {
@@ -714,12 +1114,85 @@ func (bd *builder) anonBlock(parent *Box, kids []*Box) *Box {
 	return a
 }
 
+func isBlockInInline(k *Box) bool {
+	return !k.isInlineLevel() && !k.outOfFlow() && !k.isFloat()
+}
+
+// blockify makes an inline that holds blocks a block, where it is not
+// split: in a flex or grid container.
+func (bd *builder) blockify(b *Box) {
+	st := *b.st
+	st.Display = "block"
+	b.st = &st
+	b.kind = kBlock
+	b.fromInline = true
+	b.blockInside = false
+	bd.fixup(b)
+}
+
+// splitInlines replaces each inline among kids that holds blocks by the
+// pieces of it (CSS 2 9.2.1.1): the inline content before a block in an
+// inline box with its style, the block, the content after it in another.
+// The left edge of the inline is on the first piece, the right edge on
+// the last.
+func splitInlines(kids []*Box) []*Box {
+	split := false
+	for _, k := range kids {
+		if k.blockInside {
+			split = true
+			break
+		}
+	}
+	if !split {
+		return kids
+	}
+	var out []*Box
+	for _, k := range kids {
+		if !k.blockInside {
+			out = append(out, k)
+			continue
+		}
+		var pieces []*Box
+		var run []*Box
+		piece := func() {
+			c := &Box{kind: kInline, node: k.node, st: k.st, cssHeight: -1, colSpan: 1, rowSpan: 1, kids: run}
+			c.noStart, c.noEnd = k.noStart || len(pieces) > 0, true
+			for _, r := range run {
+				r.parent = c
+			}
+			pieces = append(pieces, c)
+			run = nil
+		}
+		for _, c := range k.kids {
+			if isBlockInInline(c) {
+				piece()
+				// The block moves and stacks with a relatively positioned
+				// inline it is in.
+				if (k.st.Position == "relative" || k.st.Position == "sticky") && c.st.Position == "static" {
+					st := *c.st
+					st.Position = k.st.Position
+					st.Top, st.Right, st.Bottom, st.Left = k.st.Top, k.st.Right, k.st.Bottom, k.st.Left
+					st.ZIndex, st.ZAuto = k.st.ZIndex, k.st.ZAuto
+					c.st = &st
+				}
+				pieces = append(pieces, c)
+				continue
+			}
+			run = append(run, c)
+		}
+		piece()
+		pieces[len(pieces)-1].noEnd = k.noEnd
+		out = append(out, pieces...)
+	}
+	return out
+}
+
 func isTablePart(k *Box) bool {
 	if k.outOfFlow() || k.isFloat() {
 		return false
 	}
 	switch k.st.Display {
-	case "table-row", "table-row-group", "table-header-group", "table-footer-group", "table-cell":
+	case "table-row", "table-row-group", "table-header-group", "table-footer-group", "table-cell", "table-column", "table-column-group", "table-caption":
 		return true
 	}
 	return false
@@ -728,6 +1201,10 @@ func isTablePart(k *Box) bool {
 // wrapTableParts puts rows and cells found outside a table into an
 // anonymous table.
 func (bd *builder) wrapTableParts(b *Box) {
+	switch b.st.Display {
+	case "table-column-group", "table-column":
+		return // its columns are in place
+	}
 	found := false
 	for _, k := range b.kids {
 		if isTablePart(k) {
@@ -743,12 +1220,19 @@ func (bd *builder) wrapTableParts(b *Box) {
 		if len(run) == 0 {
 			return
 		}
+		// White space only goes into the table between two of its parts.
+		var tail []*Box
+		for len(run) > 0 && run[len(run)-1].whitespaceOnly() {
+			tail = append([]*Box{run[len(run)-1]}, tail...)
+			run = run[:len(run)-1]
+		}
+		defer func() { kids = append(kids, tail...) }()
 		st := b.st.inherit()
 		st.Display = "table"
 		if b.kind == kInline {
 			st.Display = "inline-table"
 		}
-		st.BorderSpacing = 0
+		st.BorderSpacing, st.BorderSpacingV = 0, 0
 		t := bd.newBox(kTable, nil, st)
 		t.parent = b
 		t.kids = run
@@ -790,7 +1274,7 @@ func (bd *builder) fixTable(t *Box) {
 	}
 	for _, k := range t.kids {
 		switch {
-		case k.whitespaceOnly():
+		case k.blankText():
 		case k.kind == kRowGroup || k.kind == kRow || k.st.Display == "table-caption" || k.st.Display == "table-column" || k.st.Display == "table-column-group":
 			flushCells()
 			kids = append(kids, k)
@@ -823,7 +1307,7 @@ func (bd *builder) fixRows(g *Box) {
 	}
 	for _, k := range g.kids {
 		switch {
-		case k.whitespaceOnly():
+		case k.blankText():
 		case k.kind == kRow:
 			flush()
 			kids = append(kids, k)
@@ -852,9 +1336,29 @@ func (bd *builder) fixRow(r *Box) {
 		kids = append(kids, c)
 		run = nil
 	}
+	isCell := func(k *Box) bool { return k.st.Display == "table-cell" && !k.outOfFlow() }
+	// Blank text between cells, or between a cell and the end of the row,
+	// is dropped even when its white space is preserved.
+	dropped := map[*Box]bool{}
+	for i := 0; i < len(r.kids); i++ {
+		if !r.kids[i].blankText() {
+			continue
+		}
+		j := i
+		for j < len(r.kids) && r.kids[j].blankText() {
+			j++
+		}
+		if (i == 0 || isCell(r.kids[i-1])) && (j == len(r.kids) || isCell(r.kids[j])) {
+			for _, k := range r.kids[i:j] {
+				dropped[k] = true
+			}
+		}
+		i = j - 1
+	}
 	for _, k := range r.kids {
 		switch {
-		case k.st.Display == "table-cell" && !k.outOfFlow():
+		case dropped[k]:
+		case isCell(k):
 			flush()
 			kids = append(kids, k)
 		case k.whitespaceOnly() && len(run) == 0:
@@ -867,3 +1371,38 @@ func (bd *builder) fixRow(r *Box) {
 }
 
 var _ = css.Auto
+
+// additiveSymbols are the additive counter styles of CSS Counter Styles,
+// greatest weight first.
+var additiveSymbols = map[string]struct {
+	max     int
+	weights []int
+	symbols string
+}{
+	"armenian": {9999, []int{9000, 8000, 7000, 6000, 5000, 4000, 3000, 2000, 1000, 900, 800, 700, 600, 500, 400, 300, 200, 100, 90, 80, 70, 60, 50, 40, 30, 20, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1},
+		"ՔՓՒՑՐՏՎՍՌՋՊՉՈՇՆՅՄՃՂՁՀԿԾԽԼԻԺԹԸԷԶԵԴԳԲԱ"},
+	"lower-armenian": {9999, []int{9000, 8000, 7000, 6000, 5000, 4000, 3000, 2000, 1000, 900, 800, 700, 600, 500, 400, 300, 200, 100, 90, 80, 70, 60, 50, 40, 30, 20, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1},
+		"քփւցրտվսռջպչոշնյմճղձհկծխլիժթըէզեդգբա"},
+	"georgian": {19999, []int{10000, 9000, 8000, 7000, 6000, 5000, 4000, 3000, 2000, 1000, 900, 800, 700, 600, 500, 400, 300, 200, 100, 90, 80, 70, 60, 50, 40, 30, 20, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1},
+		"ჵჰჯჴხჭწძცჩშყღქფჳტსრჟპოჲნმლკითჱზვედგბა"},
+}
+
+// additive formats n in an additive counter style, or returns "" when n is
+// out of its range.
+func additive(n int, style string) string {
+	if style == "upper-armenian" {
+		style = "armenian"
+	}
+	a := additiveSymbols[style]
+	if n < 1 || n > a.max {
+		return ""
+	}
+	syms := []rune(a.symbols)
+	var b strings.Builder
+	for i, w := range a.weights {
+		for ; n >= w; n -= w {
+			b.WriteRune(syms[i])
+		}
+	}
+	return b.String()
+}

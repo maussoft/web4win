@@ -2,6 +2,11 @@ package engine
 
 import (
 	"math"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/maussoft/web4win/internal/css"
 )
 
 // intrinsic returns the min-content and max-content widths of the border
@@ -21,7 +26,19 @@ func (l *layouter) intrinsic(b *Box) (float64, float64) {
 	var mn, mx float64
 	switch {
 	case b.kind == kReplaced:
-		l.replacedSize(b, -1, -1)
+		// A percentage height resolves against the nearest box that is
+		// not anonymous, when its height is fixed.
+		cbH := -1.0
+		if st.Height.IsPct() {
+			for p := b.parent; p != nil; p = p.parent {
+				if p.node == nil && p.pseudo == "" {
+					continue
+				}
+				cbH = p.definiteHeight(-1)
+				break
+			}
+		}
+		l.replacedSize(b, -1, cbH)
 		mn, mx = b.w, b.w
 		if st.Width.IsPct() || st.MaxWidth.IsPct() {
 			mn = 0
@@ -120,6 +137,54 @@ type tableGrid struct {
 	cols    [][]int  // column of each cell, per row
 	ncols   int
 	caption []*Box
+	colW    []css.Length // the width of each column from col elements, auto if none
+
+	colBox, colGroup []*Box // the col and colgroup of each column, or nil
+}
+
+// addColumn adds the columns of a col or colgroup element.
+func (g *tableGrid) addColumn(k *Box) { g.addColumnIn(k, nil) }
+
+func (g *tableGrid) addColumnIn(k, group *Box) {
+	span := 1
+	if k.node != nil {
+		if v, err := strconv.Atoi(strings.TrimSpace(attrVal(k.node, "span"))); err == nil && v > 1 {
+			span = min(v, 1000)
+		}
+	}
+	if k.st.Display == "table-column-group" {
+		has := false
+		for _, c := range k.kids {
+			if c.st.Display == "table-column" {
+				g.addColumnIn(c, k)
+				has = true
+			}
+		}
+		if has {
+			return
+		}
+	}
+	col := k
+	if k.st.Display == "table-column-group" {
+		group, col = k, nil
+	}
+	w := k.st.Width
+	if mn := k.st.MinWidth; w.Auto && !mn.Auto && !mn.IsPct() && mn.Px > 0 {
+		w = mn
+	} else if !w.Auto && !w.IsPct() {
+		// min-width and max-width in px limit the width.
+		if mx := k.st.MaxWidth; !mx.Auto && !mx.IsPct() && mx.Px < w.Px {
+			w.Px = mx.Px
+		}
+		if mn := k.st.MinWidth; !mn.Auto && !mn.IsPct() && mn.Px > w.Px {
+			w.Px = mn.Px
+		}
+	}
+	for range span {
+		g.colW = append(g.colW, w)
+		g.colBox = append(g.colBox, col)
+		g.colGroup = append(g.colGroup, group)
+	}
 }
 
 func tableStructure(t *Box) *tableGrid {
@@ -143,9 +208,14 @@ func tableStructure(t *Box) *tableGrid {
 			}
 		case k.kind == kRow:
 			body = append(body, k)
+		case k.st.Display == "table-column" || k.st.Display == "table-column-group":
+			g.addColumn(k)
 		}
 	}
 	g.rows = append(append(head, body...), foot...)
+	// A collapsed row takes no room; as it is not visible, nothing of it
+	// is drawn.
+	g.rows = slices.DeleteFunc(g.rows, func(r *Box) bool { return r.st.Visibility == "collapse" })
 	occupied := map[[2]int]bool{}
 	for ri, r := range g.rows {
 		var cells []*Box
@@ -174,6 +244,7 @@ func tableStructure(t *Box) *tableGrid {
 	for k := range occupied {
 		g.ncols = max(g.ncols, k[1]+1)
 	}
+	g.ncols = max(g.ncols, len(g.colW))
 	return g
 }
 
@@ -182,6 +253,14 @@ func (t *Box) spacing() float64 {
 		return 0
 	}
 	return t.st.BorderSpacing
+}
+
+// spacingV is the vertical border spacing.
+func (t *Box) spacingV() float64 {
+	if t.st.BorderCollapse {
+		return 0
+	}
+	return t.st.BorderSpacingV
 }
 
 // columnWidths returns the min and max width of every column, and the
@@ -197,6 +276,15 @@ func (l *layouter) columnWidths(t *Box, g *tableGrid) (mins, maxs, pcts []float6
 		mn, mx    float64
 	}
 	var spans []spanning
+	for c, w := range g.colW {
+		switch {
+		case w.Auto:
+		case w.IsPct():
+			pcts[c] = w.Pct
+		default:
+			maxs[c], fixed[c] = w.Px, true
+		}
+	}
 	for ri := range g.rows {
 		for ci, cell := range g.cells[ri] {
 			col := g.cols[ri][ci]
@@ -205,6 +293,9 @@ func (l *layouter) columnWidths(t *Box, g *tableGrid) (mins, maxs, pcts []float6
 				pcts[col] = max(pcts[col], cell.st.Width.Pct)
 			} else if !cell.st.Width.Auto {
 				w := cell.st.Width.Px
+				if mw := cell.st.MaxWidth; !mw.Auto && !mw.IsPct() {
+					w = min(w, mw.Px) // max-width limits the width
+				}
 				if cell.st.BoxSizing != "border-box" {
 					w += cell.bpH()
 				}
@@ -251,6 +342,7 @@ func (l *layouter) columnWidths(t *Box, g *tableGrid) (mins, maxs, pcts []float6
 
 func (l *layouter) tableIntrinsic(t *Box) (float64, float64) {
 	g := tableStructure(t)
+	l.collapse(t, g)
 	mins, maxs, _, _ := l.columnWidths(t, g)
 	sp := t.spacing()
 	var mn, mx float64
@@ -263,8 +355,11 @@ func (l *layouter) tableIntrinsic(t *Box) (float64, float64) {
 		extra = t.bpH()
 	}
 	for _, c := range g.caption {
+		// The caption with its margins.
 		cn, cx := l.intrinsic(c)
-		mn, mx = max(mn, cn-extra), max(mx, cx-extra)
+		l.resolveEdges(c, 0)
+		m := c.m[1] + c.m[3]
+		mn, mx = max(mn, cn+m-extra), max(mx, cx+m-extra)
 	}
 	return mn + extra, mx + extra
 }
@@ -273,8 +368,9 @@ func (l *layouter) tableIntrinsic(t *Box) (float64, float64) {
 // left edge of the room it has and avail its width; the table's margins
 // are inside that room.
 func (l *layouter) layoutTable(t *Box, x, avail, cbW float64) {
-	l.resolveEdges(t, cbW)
 	g := tableStructure(t)
+	l.collapse(t, g)
+	l.resolveEdges(t, cbW)
 	mins, maxs, pcts, fixed := l.columnWidths(t, g)
 	sp := t.spacing()
 	n := g.ncols
@@ -293,6 +389,11 @@ func (l *layouter) layoutTable(t *Box, x, avail, cbW float64) {
 	}
 	room := avail - t.m[1] - t.m[3]
 	var w float64 // the border box
+	if t.st.TableLayout == "fixed" && !t.st.Width.Auto {
+		w, widths := l.fixedColumns(t, g, cbW)
+		l.placeTable(t, g, x, room, w, widths)
+		return
+	}
 	if !t.st.Width.Auto {
 		w = t.st.Width.Resolve(cbW)
 		if t.st.BoxSizing != "border-box" {
@@ -385,6 +486,89 @@ func (l *layouter) layoutTable(t *Box, x, avail, cbW float64) {
 			}
 		}
 	}
+	l.placeTable(t, g, x, room, w, widths)
+}
+
+// fixedColumns gives the columns of a table with table-layout: fixed
+// their widths from the col elements and the cells of the first row; the
+// other columns share the room left. It returns the width of the table's
+// border box, which grows when the columns need more.
+func (l *layouter) fixedColumns(t *Box, g *tableGrid, cbW float64) (float64, []float64) {
+	n := g.ncols
+	gaps := t.spacing() * float64(n+1)
+	if n == 0 {
+		gaps = 0
+	}
+	w := t.st.Width.Resolve(cbW)
+	if t.st.BoxSizing != "border-box" {
+		w += t.bpH()
+	}
+	if !t.st.MaxWidth.Auto {
+		w = min(w, t.st.MaxWidth.Resolve(cbW))
+	}
+	if !t.st.MinWidth.Auto {
+		w = max(w, t.st.MinWidth.Resolve(cbW))
+	}
+	inner := max(0, w-gaps-t.bpH())
+	widths := make([]float64, n)
+	set := make([]bool, n)
+	for c, cw := range g.colW {
+		if !cw.Auto {
+			widths[c], set[c] = max(0, cw.Resolve(inner)), true
+		}
+	}
+	if len(g.rows) > 0 {
+		for ci, cell := range g.cells[0] {
+			col := g.cols[0][ci]
+			if cell.st.Width.Auto || col >= n || set[col] {
+				continue
+			}
+			l.resolveEdges(cell, inner)
+			cw := cell.st.Width.Resolve(inner)
+			if cell.st.BoxSizing != "border-box" {
+				cw += cell.bpH()
+			}
+			span := min(cell.colSpan, n-col)
+			for c := col; c < col+span; c++ {
+				if !set[c] {
+					widths[c], set[c] = max(0, cw/float64(span)), true
+				}
+			}
+		}
+	}
+	var sum float64
+	unset := 0
+	for c := range widths {
+		sum += widths[c]
+		if !set[c] {
+			unset++
+		}
+	}
+	switch {
+	case unset > 0:
+		each := max(0, inner-sum) / float64(unset)
+		for c := range widths {
+			if !set[c] {
+				widths[c] = each
+			}
+		}
+		sum += each * float64(unset)
+	case sum < inner && n > 0:
+		for c := range widths {
+			if sum > 0 {
+				widths[c] += (inner - sum) * widths[c] / sum
+			} else {
+				widths[c] = inner / float64(n)
+			}
+		}
+		sum = inner
+	}
+	return max(w, sum+gaps+t.bpH()), widths
+}
+
+// placeTable sets the width and position of a table with the border box
+// width w and the column widths.
+func (l *layouter) placeTable(t *Box, g *tableGrid, x, room, w float64, widths []float64) {
 	t.w = max(0, w-t.bpH())
 	// Center with auto margins.
 	free := room - w
@@ -406,17 +590,43 @@ func (l *layouter) tableRows(t *Box) {
 	if g == nil {
 		return
 	}
+	// Absolutely positioned children of the table, its row groups and
+	// rows: their static position is the top left of the table.
+	var queue func(b *Box)
+	queue = func(b *Box) {
+		for _, k := range b.kids {
+			switch {
+			case k.outOfFlow():
+				k.parent = b
+				k.staticX, k.staticY = t.x, t.y
+				l.abs = append(l.abs, k)
+			case k.kind == kRowGroup || k.kind == kRow:
+				queue(k)
+			}
+		}
+	}
+	queue(t)
 	widths := t.colWidths
 	sp := t.spacing()
 	y := t.y
-	// Captions go above; the table box starts below them. Simplified: a
-	// caption is laid out as a block at the top of the content.
-	for _, c := range g.caption {
-		c.parent = t
-		mc := margins{}
-		l.layoutBlockLevel(c, t.x, y, t.w, -1, &mc, nil)
-		y = c.marginBox().Bottom()
+	// Captions are outside the table box, above or below it, as wide as
+	// its border box.
+	capX, capW := t.x-t.p[3]-t.b[3], t.w+t.bpH()
+	captions := func(bottom bool, y float64) float64 {
+		for _, c := range g.caption {
+			if c.st.CaptionBottom != bottom {
+				continue
+			}
+			c.parent = t
+			mc := margins{}
+			l.layoutBlockLevel(c, capX, y, capW, -1, &mc, nil)
+			y = c.marginBox().Bottom()
+		}
+		return y
 	}
+	top := t.y - t.p[0] - t.b[0]
+	t.capTop = captions(false, top) - top
+	y += t.capTop
 	colX := make([]float64, len(widths)+1)
 	colX[0] = t.x + sp
 	for c, w := range widths {
@@ -426,7 +636,8 @@ func (l *layouter) tableRows(t *Box) {
 		end := min(col+span, len(widths))
 		return colX[end] - colX[col] - sp
 	}
-	y += sp
+	spV := t.spacingV()
+	y += spV
 	heights := make([]float64, len(g.rows))
 	type placedCell struct {
 		cell *Box
@@ -446,20 +657,31 @@ func (l *layouter) tableRows(t *Box) {
 			cell.parent = r
 			col := g.cols[ri][ci]
 			l.resolveEdges(cell, t.w)
-			if t.st.BorderCollapse {
-				// Adjacent borders overlap: draw half of each.
-				for i := range 4 {
-					cell.b[i] = math.Ceil(cell.b[i] / 2)
-				}
-			}
 			bw := cellW(col, cell.colSpan)
+			if over := cell.bpH() - bw; over > 0 && cell.p[1]+cell.p[3] > 0 {
+				// A column narrower than the padding (in fixed layout):
+				// the cell stays in its column.
+				f := max(0, 1-over/(cell.p[1]+cell.p[3]))
+				cell.p[1], cell.p[3] = cell.p[1]*f, cell.p[3]*f
+			}
 			cell.w = max(0, bw-cell.bpH())
 			cell.x = colX[col] + cell.b[3] + cell.p[3]
 			cell.y = y + cell.b[0] + cell.p[0]
 			cell.floatList = &floats{}
 			mc := margins{}
 			cssH := -1.0
+			if !cell.st.Height.Auto && !cell.st.Height.IsPct() {
+				// Percentages inside resolve against the height of the
+				// cell; the content may still make it taller.
+				cssH = cell.st.Height.Px
+				if cell.st.BoxSizing == "border-box" {
+					cssH = max(0, cssH-cell.bpV())
+				}
+			}
 			l.layoutChildren(cell, cssH, &mc, cell.floatList, false)
+			if cssH >= 0 {
+				cell.h = cell.contentH
+			}
 			ch := cell.h + cell.bpV()
 			if !cell.st.Height.Auto && !cell.st.Height.IsPct() {
 				hh := cell.st.Height.Px
@@ -473,8 +695,30 @@ func (l *layouter) tableRows(t *Box) {
 			}
 			placed = append(placed, placedCell{cell, ri, col})
 		}
+		// Cells aligned on the baseline: their first lines line up, which
+		// may make the row taller.
+		rowBase := -1.0
+		for _, cell := range g.cells[ri] {
+			if isBaselineCell(cell) {
+				rowBase = max(rowBase, cellBaseline(cell))
+			}
+		}
+		if rowBase >= 0 {
+			for _, cell := range g.cells[ri] {
+				if !isBaselineCell(cell) {
+					continue
+				}
+				if dy := rowBase - cellBaseline(cell); dy > 0 {
+					shiftCellContent(cell, dy)
+					cell.h += dy
+				}
+				if cell.rowSpan == 1 {
+					rh = max(rh, cell.h+cell.bpV())
+				}
+			}
+		}
 		heights[ri] = rh
-		y += rh + sp
+		y += rh + spV
 	}
 	// Cells that span rows make the last of their rows taller if needed.
 	for _, pc := range placed {
@@ -486,16 +730,22 @@ func (l *layouter) tableRows(t *Box) {
 		for r := pc.row; r <= last; r++ {
 			span += heights[r]
 		}
-		span += sp * float64(last-pc.row)
+		span += spV * float64(last-pc.row)
 		if need := pc.cell.h + pc.cell.bpV() - span; need > 0 {
 			heights[last] += need
 		}
 	}
 	// Explicit table height.
-	if hh := t.definiteHeight(-1); hh >= 0 && len(heights) > 0 {
-		total := sp
+	// min-height and max-height apply to it, but the rows are never
+	// shorter than their content.
+	hh := t.definiteHeight(-1)
+	if hh >= 0 || !t.st.MinHeight.Auto {
+		hh = t.clampH(max(hh, 0), -1)
+	}
+	if hh >= 0 && len(heights) > 0 {
+		total := spV
 		for _, h := range heights {
-			total += h + sp
+			total += h + spV
 		}
 		if extra := hh - total; extra > 0 {
 			for i := range heights {
@@ -509,7 +759,7 @@ func (l *layouter) tableRows(t *Box) {
 	}
 	for ri := range g.rows {
 		rowTop[ri] = y
-		y += heights[ri] + sp
+		y += heights[ri] + spV
 	}
 	for ri, r := range g.rows {
 		r.x, r.y, r.w, r.h = t.x+sp, rowTop[ri], t.w-2*sp, heights[ri]
@@ -523,9 +773,45 @@ func (l *layouter) tableRows(t *Box) {
 		k.x, k.y, k.w = t.x+sp, first.y, t.w-2*sp
 		k.h = last.y + last.h - first.y
 	}
+	// Columns and column groups span their columns, over all the rows.
+	if len(g.rows) > 0 {
+		top := rowTop[0]
+		bottom := rowTop[len(g.rows)-1] + heights[len(g.rows)-1]
+		seen := map[*Box]bool{}
+		for c := range min(len(widths), len(g.colBox)) {
+			for _, k := range []*Box{g.colBox[c], g.colGroup[c]} {
+				if k == nil {
+					continue
+				}
+				if !seen[k] {
+					seen[k] = true
+					k.x, k.y, k.w, k.h = colX[c], top, 0, bottom-top
+				}
+				k.w = colX[c+1] - sp - k.x
+			}
+		}
+	}
+	rtl := t.st.Direction == "rtl"
+	mirror := func(k *Box) {
+		// In a right-to-left table the first column is on the right.
+		bb := k.borderBox()
+		shift(k, 2*t.x+t.w-2*bb.X-bb.W, 0)
+	}
+	if rtl {
+		done := map[*Box]bool{}
+		for _, k := range append(append([]*Box{}, g.colBox...), g.colGroup...) {
+			if k != nil && !done[k] {
+				done[k] = true
+				mirror(k)
+			}
+		}
+	}
 	// Cells: move them to their rows, stretch them and align their content.
 	for _, pc := range placed {
 		cell := pc.cell
+		if rtl {
+			mirror(cell)
+		}
 		last := min(pc.row+cell.rowSpan, len(g.rows)) - 1
 		top := rowTop[pc.row]
 		full := rowTop[last] + heights[last] - top
@@ -543,34 +829,73 @@ func (l *layouter) tableRows(t *Box) {
 				dy = free
 			}
 			if dy != 0 {
-				for _, k := range cell.kids {
-					shift(k, 0, dy)
-				}
-				for _, ln := range cell.lines {
-					ln.y += dy
-					ln.baseline += dy
-					for i := range ln.frags {
-						ln.frags[i].y += dy
-					}
-				}
-				cell.baseline += dy
+				shiftCellContent(cell, dy)
 			}
 		}
 	}
 	end := y
 	if len(g.rows) == 0 {
-		end = t.y
-		if len(g.caption) > 0 {
-			end = g.caption[len(g.caption)-1].marginBox().Bottom()
-		}
+		end = t.y + t.capTop
 	}
-	t.h = max(0, end-t.y)
-	if hh := t.definiteHeight(-1); hh >= 0 {
-		t.h = max(t.h, hh)
+	if hh >= 0 {
+		end = max(end, t.y+t.capTop+hh)
 	}
+	below := end + t.p[2] + t.b[2]
+	t.capBottom = captions(true, below) - below
+	t.h = max(0, end-t.y+t.capBottom)
 	if len(g.rows) > 0 && len(g.cells[0]) > 0 {
-		t.baseline = g.cells[0][0].baseline
-		t.hasBase = g.cells[0][0].hasBase
+		c := g.cells[0][0]
+		t.baseline, t.hasBase = c.baseline, c.hasBase
+		if !t.hasBase {
+			// Without a line in the first row, its baseline is at the
+			// bottom of the content box of its cells.
+			t.baseline = math.Inf(-1)
+			for _, c := range g.cells[0] {
+				if c != nil {
+					t.baseline, t.hasBase = max(t.baseline, c.y+c.h), true
+				}
+			}
+		}
 		t.lastBase = t.baseline
 	}
+}
+
+// isBaselineCell reports whether a cell is aligned on the baseline of its
+// row: one with a line in it.
+func isBaselineCell(cell *Box) bool {
+	if !cell.hasBase {
+		return false // no line: it stays at the top, as in browsers
+	}
+	switch cell.st.VAlign {
+	case "", "baseline":
+		return true
+	}
+	return false
+}
+
+// cellBaseline is the distance from the top of a cell's border box to the
+// baseline of its first line, or to the bottom of its content box when it
+// has none.
+func cellBaseline(cell *Box) float64 {
+	top := cell.y - cell.p[0] - cell.b[0]
+	if cell.hasBase {
+		return cell.baseline - top
+	}
+	return cell.y + cell.h - top
+}
+
+// shiftCellContent moves the content of a cell down by dy.
+func shiftCellContent(cell *Box, dy float64) {
+	for _, k := range cell.kids {
+		shift(k, 0, dy)
+	}
+	for _, ln := range cell.lines {
+		ln.y += dy
+		ln.baseline += dy
+		for i := range ln.frags {
+			ln.frags[i].y += dy
+		}
+	}
+	cell.baseline += dy
+	cell.lastBase += dy
 }

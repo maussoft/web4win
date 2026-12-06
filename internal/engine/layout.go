@@ -13,17 +13,25 @@ func itoa(i int) string     { return strconv.Itoa(i) }
 
 // layouter holds the state of one layout pass.
 type layouter struct {
-	doc    *Document
-	fonts  FontSource
-	fcache map[string]Font
-	vw, vh float64
-	scale  float64
-	abs    []*Box // absolutely positioned boxes, laid out at the end
-	root   *Box
-	depth  int
+	lineWrap *Box      // the ::first-line box of the line being finished
+	clearCtx *clearCtx // set while clearance is computed
+	// The floats that have the style of a ::first-line.
+	firstLineDone map[*Box]bool
+	quirks        bool // the document is in quirks mode
+	doc           *Document
+	fonts         FontSource
+	fcache        map[string]Font
+	vw, vh        float64
+	scale         float64
+	abs           []*Box // absolutely positioned boxes, laid out at the end
+	root          *Box
+	depth         int
 }
 
 func (l *layouter) font(st *Style) Font {
+	if st.FontSize < 0.5 {
+		return zeroFont{}
+	}
 	d := FontDesc{Family: st.FontFamily, Size: math.Round(max(1, st.FontSize)), Weight: st.FontWeight, Italic: st.Italic}
 	k := d.key()
 	f, ok := l.fcache[k]
@@ -34,12 +42,107 @@ func (l *layouter) font(st *Style) Font {
 	return f
 }
 
+// XHeighter is a Font that knows its x-height.
+type XHeighter interface {
+	XHeight() float64
+}
+
+// halfXHeight is half the x-height of the font of st, which
+// vertical-align: middle uses; without a known one, a quarter em.
+func (l *layouter) halfXHeight(st *Style) float64 {
+	if xh, ok := l.font(st).(XHeighter); ok {
+		if v := xh.XHeight(); v > 0 {
+			return v / 2
+		}
+	}
+	return st.FontSize * 0.25
+}
+
+// zeroFont is the font of font-size: 0: its text takes no room and is not
+// drawn.
+type zeroFont struct{}
+
+func (zeroFont) Ascent() float64        { return 0 }
+func (zeroFont) Descent() float64       { return 0 }
+func (zeroFont) LineHeight() float64    { return 0 }
+func (zeroFont) Width(s string) float64 { return 0 }
+
 // ---- margins ----
 
 // margins collects adjoining vertical margins that collapse into one.
 type margins struct {
 	pos, neg float64
 	waiting  []*Box // boxes whose top is where the margins end
+	// Floats placed, on the left and right, where these margins start.
+	adjLeft, adjRight bool
+	// Those floats, which move with where the margins end.
+	floats []pendFloat
+}
+
+// pendFloat is a float placed at y while the margins before it were not
+// resolved.
+type pendFloat struct {
+	fl    *floats
+	i     int
+	y     float64
+	in    *Box // the block it is in
+	fixed bool // it does not move
+}
+
+// pend records the floats from fl.list[n:], placed at y in b.
+func (m *margins) pend(fl *floats, n int, y float64, b *Box) {
+	m.adjoins(fl.list[n:])
+	for i := n; i < len(fl.list); i++ {
+		m.floats = append(m.floats, pendFloat{fl: fl, i: i, y: y, in: b})
+	}
+}
+
+// fix keeps the floats in b where they are: when margins collapse through
+// b between its siblings, its top is where it would be with a bottom
+// border.
+func (m *margins) fix(b *Box) {
+	for i := range m.floats {
+		if m.floats[i].in == b {
+			m.floats[i].fixed = true
+		}
+	}
+}
+
+// settle moves the pending floats to y, where the margins end, and keeps
+// them there. A float that went where it was asked goes to y; one that
+// went lower, below others, moves with the first.
+func (m *margins) settle(y float64) {
+	first := math.NaN()
+	for _, p := range m.floats {
+		if p.fixed || p.i >= len(p.fl.list) {
+			continue
+		}
+		f := &p.fl.list[p.i]
+		dy := y - p.y
+		if math.IsNaN(first) {
+			first = dy
+		} else if math.Abs(f.r.Y-p.y) > 0.01 {
+			dy = first
+		}
+		if math.Abs(dy) > 0.01 {
+			if f.box != nil {
+				shift(f.box, 0, dy)
+			}
+			f.r.Y += dy
+		}
+	}
+	m.floats = nil
+}
+
+// adjoins marks that floats were placed where the margins start.
+func (m *margins) adjoins(list []floatBox) {
+	for _, f := range list {
+		if f.left {
+			m.adjLeft = true
+		} else {
+			m.adjRight = true
+		}
+	}
 }
 
 func (m *margins) add(v float64) {
@@ -58,6 +161,7 @@ func (m *margins) resolve(y float64) float64 {
 	for _, w := range m.waiting {
 		w.y = ny
 	}
+	m.settle(ny)
 	*m = margins{}
 	return ny
 }
@@ -67,6 +171,7 @@ func (m *margins) resolve(y float64) float64 {
 type floatBox struct {
 	r    Rect // margin box
 	left bool
+	box  *Box
 }
 
 type floats struct {
@@ -78,12 +183,26 @@ type floats struct {
 // space returns the horizontal room between x0 and x1 that floats leave
 // for something of height h at y.
 func (f *floats) space(y, h, x0, x1 float64) (float64, float64) {
+	return f.room(y, h, x0, x1, false)
+}
+
+// avoid is space for a box that avoids floats: it does not avoid one with
+// an empty margin box.
+func (f *floats) avoid(y, h, x0, x1 float64) (float64, float64) {
+	return f.room(y, h, x0, x1, true)
+}
+
+func (f *floats) room(y, h, x0, x1 float64, skipEmpty bool) (float64, float64) {
 	if f == nil {
 		return x0, x1
 	}
 	h = max(h, 0.01)
 	for _, fb := range f.list {
-		if fb.r.Y < y+h && fb.r.Bottom() > y && fb.r.H > 0 {
+		if skipEmpty && fb.r.W <= 0 {
+			continue
+		}
+		// A float without height is in the way of a line across it.
+		if fb.r.Y < y+h && fb.r.Bottom() > y && fb.r.H > 0 || fb.r.H == 0 && fb.r.Y > y && fb.r.Y < y+h {
 			if fb.left {
 				x0 = max(x0, fb.r.Right())
 			} else {
@@ -92,6 +211,25 @@ func (f *floats) space(y, h, x0, x1 float64) (float64, float64) {
 		}
 	}
 	return x0, x1
+}
+
+// sides tells whether there are floats on the left and on the right
+// between y and y+h, even ones without width.
+func (f *floats) sides(y, h float64) (left, right bool) {
+	if f == nil {
+		return
+	}
+	h = max(h, 0.01)
+	for _, fb := range f.list {
+		if fb.r.Y < y+h && fb.r.Bottom() > y && fb.r.H > 0 {
+			if fb.left {
+				left = true
+			} else {
+				right = true
+			}
+		}
+	}
+	return
 }
 
 // nextY returns the lowest float bottom below y, or y when there is none.
@@ -131,7 +269,24 @@ func (f *floats) place(w, h, y, x0, x1 float64, left bool) (float64, float64) {
 	f.hasMin = true
 	for range 1000 {
 		l, r := f.space(y, h, x0, x1)
-		if r-l >= w-0.01 || l == x0 && r == x1 {
+		// A float wider than the room may stick out of the container,
+		// but not into a float on the other side (9.5.1 rule 3 and 7).
+		wide := l == x0 && r == x1
+		if wide {
+			// Floats that take no room do not count.
+			fl, fr := math.Inf(-1), math.Inf(1)
+			for _, fb := range f.list {
+				if fb.r.Y < y+max(h, 0.01) && fb.r.Bottom() > y && fb.r.H > 0 && fb.r.W > 0 {
+					if fb.left {
+						fl = max(fl, fb.r.Right())
+					} else {
+						fr = min(fr, fb.r.X)
+					}
+				}
+			}
+			wide = left && l+w <= fr+0.01 && math.IsInf(fl, -1) || !left && r-w >= fl-0.01 && math.IsInf(fr, 1)
+		}
+		if r-l >= w-0.01 || wide {
 			f.minY = y
 			if left {
 				return l, y
@@ -155,9 +310,18 @@ func (f *floats) place(w, h, y, x0, x1 float64, left bool) (float64, float64) {
 
 func (l *layouter) resolveEdges(b *Box, cbW float64) {
 	st := b.st
+	if b.kind == kTable && st.BorderCollapse && b.coll == nil {
+		l.collapse(b, tableStructure(b))
+	}
 	for i := range 4 {
 		b.p[i] = max(0, st.Padding[i].Resolve(cbW))
 		b.b[i] = st.BorderWidth[i]
+		if b.cb != nil {
+			b.b[i] = b.cb[i]
+			if b.kind == kTable {
+				b.p[i] = 0 // a table with collapsed borders has no padding
+			}
+		}
 		if st.Margin[i].Auto {
 			b.m[i] = 0
 		} else {
@@ -204,7 +368,8 @@ func (b *Box) definiteHeight(cbH float64) float64 {
 	if h.Auto || h.IsPct() && cbH < 0 {
 		return -1
 	}
-	return b.contentHeight(h, cbH)
+	// min-height and max-height limit it, also for percentages inside.
+	return b.clampH(b.contentHeight(h, cbH), cbH)
 }
 
 func (b *Box) clampH(h, cbH float64) float64 {
@@ -215,6 +380,33 @@ func (b *Box) clampH(h, cbH float64) float64 {
 		h = max(h, b.contentHeight(b.st.MinHeight, cbH))
 	}
 	return max(0, h)
+}
+
+// besideEdges returns where the border box of b may go between the floats
+// from l0 to r0, in a container from x to x+cbW. Where the floats narrow
+// the room, the margin on a side with a float overlaps it, but the border
+// box stays clear of it. To fit a box of a given width, the end margin
+// without a float gives way when it is positive.
+func (l *layouter) besideEdges(b *Box, fl *floats, top, h, l0, r0, x, cbW float64, fit bool) (float64, float64) {
+	lb, rb := x+b.m[3], x+cbW-b.m[1]
+	if fit && !b.st.Width.Auto {
+		// The end margin gives way.
+		if b.parent != nil && b.parent.st.Direction == "rtl" {
+			lb = x + min(0, b.m[3])
+		} else {
+			rb = x + cbW - min(0, b.m[1])
+		}
+	}
+	if l0 > x || r0 < x+cbW {
+		left, right := fl.sides(top, h)
+		if left {
+			lb = max(l0, lb)
+		}
+		if right {
+			rb = min(r0, x+cbW-b.m[1])
+		}
+	}
+	return lb, rb
 }
 
 // establishesBFC tells that the box starts a new block formatting context.
@@ -243,6 +435,7 @@ func shift(b *Box, dx, dy float64) {
 	b.x += dx
 	b.y += dy
 	b.staticX += dx
+	b.staticR += dx
 	b.staticY += dy
 	b.baseline += dy
 	b.lastBase += dy
@@ -278,14 +471,17 @@ func shift(b *Box, dx, dy float64) {
 }
 
 // relativeOffset returns the offset of a relatively positioned box.
-func relativeOffset(st *Style, cbW, cbH float64) (float64, float64) {
+func relativeOffset(st *Style, cbW, cbH float64, rtl bool) (float64, float64) {
 	if st.Position != "relative" {
 		return 0, 0
 	}
 	var dx, dy float64
-	if !st.Left.Auto {
+	switch {
+	case !st.Left.Auto && !st.Right.Auto && rtl:
+		dx = -st.Right.Resolve(cbW) // right wins in a right-to-left block
+	case !st.Left.Auto:
 		dx = st.Left.Resolve(cbW)
-	} else if !st.Right.Auto {
+	case !st.Right.Auto:
 		dx = -st.Right.Resolve(cbW)
 	}
 	if !st.Top.Auto {
@@ -314,27 +510,155 @@ func (l *layouter) layoutBlockLevel(b *Box, x, y, cbW, cbH float64, mc *margins,
 	// at their bottom instead. The clearance may be negative.
 	if st.Clear != "none" && fl != nil {
 		if cy := fl.clearY(st.Clear); !math.IsInf(cy, -1) {
+			// The top margin collapses with those of first children
+			// before clearance is computed.
+			own := margins{}
+			own.add(b.m[0])
+			if b.kind == kBlock && !b.inlineFC && b.b[0] == 0 && b.p[0] == 0 && !b.establishesBFC() {
+				l.clearCtx = &clearCtx{fl: fl, y: y, before: *mc}
+				l.adjoiningMargins(b.kids, cbW, &own)
+				l.clearCtx = nil
+			}
 			hyp := *mc
-			hyp.add(b.m[0])
-			if y+hyp.val() < cy {
+			hyp.add(own.pos)
+			hyp.add(own.neg)
+			b.cleared = false
+			// With a float adjoining its margins, which would move the
+			// float too, it always has clearance.
+			adj := mc.adjLeft && st.Clear != "right" || mc.adjRight && st.Clear != "left"
+			if y+hyp.val() < cy || adj {
 				mc.resolve(y)
-				y = cy - b.m[0]
+				// The border edge goes at the bottom of the floats, with
+				// the margins collapsed into it above it.
+				y = cy - own.val()
 				*mc = margins{}
+				b.cleared = true
 			}
 		}
 	}
-	mc.add(b.m[0])
 	bfc := b.establishesBFC()
+	if bfc && len(mc.floats) > 0 {
+		// A new formatting context that does not fit beside the floats
+		// placed before its margin goes below them: they stay where the
+		// margins before it end.
+		fw := 0.0
+		for _, p := range mc.floats {
+			if p.i < len(p.fl.list) {
+				fw += p.fl.list[p.i].r.W
+			}
+		}
+		w := b.mbpH()
+		if !st.Width.Auto {
+			w += b.contentWidth(st.Width, cbW)
+		}
+		if fw+w > cbW+0.01 {
+			// Its top margin does not count either: it goes right
+			// below them.
+			pos := y + mc.val()
+			mc.settle(pos)
+			mc.resolve(y)
+			y = pos - b.m[0]
+		}
+	}
+	mc.add(b.m[0])
 	// Width.
 	avail := cbW
 	ax := x
-	if bfc && fl != nil && len(fl.list) > 0 && b.kind != kTable {
+	if (bfc || b.kind == kReplaced) && fl != nil && len(fl.list) > 0 && b.kind != kTable {
+		// The box goes beside the floats over its whole height, when
+		// that is known. So does a replaced element.
 		top := y + mc.val()
-		l0, r0 := fl.space(top, 1, x, x+cbW)
-		ax, avail = l0, r0-l0
+		h := 1.0
+		if dh := b.definiteHeight(cbH); dh >= 0 {
+			if st.BoxSizing != "border-box" {
+				dh += b.bpV()
+			}
+			h = max(h, dh)
+		}
+		l0, r0 := fl.avoid(top, h, x, x+cbW)
+		// A box of a given width that does not fit there goes down, below
+		// floats, until it does.
+		// One of auto width needs room for its margins, borders and
+		// padding.
+		if b.kind != kReplaced {
+			bw := b.bpH()
+			if !st.Width.Auto {
+				bw = b.contentWidth(st.Width, cbW) + b.bpH()
+				if st.BoxSizing == "border-box" {
+					bw -= b.bpH()
+				}
+			}
+			// The border box goes between the floats and inside the
+			// margins, which may overlap the floats. A right margin
+			// without floats on the right gives way when the box is
+			// over-constrained.
+			need := func() bool {
+				lb, rb := l.besideEdges(b, fl, top, h, l0, r0, x, cbW, true)
+				return bw > rb-lb+0.01
+			}
+			for guard := 0; need() && (l0 > x || r0 < x+cbW) && guard < 100; guard++ {
+				ny := fl.nextY(top)
+				if ny <= top {
+					break
+				}
+				mc.resolve(y)
+				y = ny - b.m[0]
+				*mc = margins{}
+				mc.add(b.m[0])
+				top = ny
+				l0, r0 = fl.avoid(top, h, x, x+cbW)
+			}
+		}
+		if b.kind != kReplaced {
+			lb, rb := l.besideEdges(b, fl, top, h, l0, r0, x, cbW, false)
+			rb = max(lb, rb)
+			ax, avail = lb-b.m[3], rb+b.m[1]-(lb-b.m[3])
+		} else {
+			ax, avail = l0, r0-l0
+		}
 	}
 	l.blockWidth(b, ax, avail, cbW)
 	if b.kind == kTable {
+		// A table goes beside the floats if it fits, else below them.
+		if fl != nil && len(fl.list) > 0 {
+			// If not, it goes down past the floats until it fits.
+			top := y + mc.val()
+			moved := false
+			for guard := 0; guard < 100; guard++ {
+				l0, r0 := fl.avoid(top, 1, x, x+cbW)
+				if l0 <= x && r0 >= x+cbW {
+					break
+				}
+				l.layoutTable(b, l0, r0-l0, cbW)
+				// Over its whole height, which may reach floats that
+				// leave less room.
+				for try := 0; try < 3 && b.marginBox().W <= r0-l0+0.01; try++ {
+					l.tableRows(b)
+					unplaceFloats(b) // they are placed again below
+					nl, nr := fl.avoid(top, max(1, b.marginBox().H), x, x+cbW)
+					if nr-nl >= r0-l0-0.01 {
+						break
+					}
+					l0, r0 = nl, nr
+					l.layoutTable(b, l0, r0-l0, cbW)
+				}
+				if b.marginBox().W <= r0-l0+0.01 {
+					ax, avail = l0, r0-l0
+					break
+				}
+				ny := fl.nextY(top)
+				if ny <= top {
+					break
+				}
+				top, moved = ny, true
+			}
+			if moved {
+				mc.resolve(y)
+				y = top - b.m[0]
+				*mc = margins{}
+				mc.add(b.m[0])
+			}
+		}
 		l.layoutTable(b, ax, avail, cbW)
 	}
 	collapseTop := !bfc && b.b[0] == 0 && b.p[0] == 0 && b.kind == kBlock
@@ -365,6 +689,22 @@ func (l *layouter) layoutBlockLevel(b *Box, x, y, cbW, cbH float64, mc *margins,
 			inner = fl
 		}
 		l.layoutChildren(b, cbHeight, mc, inner, collapseTop)
+		// A box beside floats that turns out taller than assumed may
+		// reach floats that leave less room: it is laid out again in
+		// that room.
+		for try := 0; bfc && st.Width.Auto && b.kind == kBlock && fl != nil && len(fl.list) > 0 && try < 4; try++ {
+			bt := b.y - b.b[0] - b.p[0]
+			l0, r0 := fl.avoid(bt, max(1, b.h+b.bpV()), x, x+cbW)
+			if r0-l0 >= avail-0.01 {
+				break
+			}
+			ax, avail = l0, r0-l0
+			l.blockWidth(b, ax, avail, cbW)
+			unplaceFloats(b)
+			inner = &floats{}
+			b.floatList = inner
+			l.layoutChildren(b, cbHeight, mc, inner, collapseTop)
+		}
 	}
 	if b.kind != kBlock {
 		mc.add(b.m[2])
@@ -373,14 +713,14 @@ func (l *layouter) layoutBlockLevel(b *Box, x, y, cbW, cbH float64, mc *margins,
 		// The margins collapsed through an empty box: they are still in
 		// mc, and what follows starts where they began.
 		b.through = false
-		dx, dy := relativeOffset(st, cbW, cbH)
+		dx, dy := relativeOffset(st, cbW, cbH, containerDir(b) == "rtl")
 		if dx != 0 || dy != 0 {
 			shift(b, dx, dy)
 		}
 		return b.throughY
 	}
 	// Relative positioning.
-	dx, dy := relativeOffset(st, cbW, cbH)
+	dx, dy := relativeOffset(st, cbW, cbH, containerDir(b) == "rtl")
 	if dx != 0 || dy != 0 {
 		shift(b, dx, dy)
 		return b.y - dy + b.h + b.p[2] + b.b[2]
@@ -423,8 +763,23 @@ func (l *layouter) blockWidth(b *Box, x, avail, cbW float64) {
 		b.m[3] = max(0, free)
 	case st.Margin[1].Auto:
 		b.m[1] = max(0, free)
+	case containerDir(b) == "rtl" && !b.isFloat():
+		// Over-constrained in a right-to-left block: the left margin
+		// gives way, so the box is on the right.
+		b.m[3] += free
 	}
 	b.x = x + b.m[3] + b.b[3] + b.p[3]
+}
+
+// containerDir is the direction of the block that contains b: its
+// nearest ancestor that is not anonymous or inline.
+func containerDir(b *Box) string {
+	for p := b.parent; p != nil; p = p.parent {
+		if p.node != nil && p.kind != kInline && !p.fromInline {
+			return p.st.Direction
+		}
+	}
+	return ""
 }
 
 // layoutChildren lays out the content of a block container whose x, y and
@@ -435,6 +790,18 @@ func (l *layouter) layoutChildren(b *Box, cssH float64, mc *margins, fl *floats,
 	l.depth++
 	defer func() { l.depth-- }()
 	b.cssHeight = cssH
+	if cssH < 0 && b.node == nil && b.pseudo == "" && b.parent != nil && b.kind == kBlock {
+		// Percentages skip an anonymous block.
+		b.cssHeight = b.parent.cssHeight
+	} else if cssH < 0 && l.quirks && b.kind == kBlock && !b.st.outOfFlow() && b.st.Display != "table-cell" && b.st.Display != "table-caption" {
+		// In quirks mode they skip every block of auto height, up to
+		// the viewport.
+		if b.parent != nil {
+			b.cssHeight = b.parent.cssHeight
+		} else {
+			b.cssHeight = l.vh
+		}
+	}
 	b.clearBaseline()
 	var end float64 // bottom of the content
 	inner := margins{}
@@ -456,7 +823,14 @@ func (l *layouter) layoutChildren(b *Box, cssH float64, mc *margins, fl *floats,
 		// collapsed so far end, and the margins collapse on.
 		oy := b.y
 		b.y += mc.val()
+		n := 0
+		if fl != nil {
+			n = len(fl.list)
+		}
 		l.layoutInline(b, fl)
+		if fl != nil && containsBox(mc.waiting, b) {
+			mc.pend(fl, n, b.y, b)
+		}
 		b.y = oy
 		end = oy
 	} else if b.inlineFC {
@@ -474,37 +848,96 @@ func (l *layouter) layoutChildren(b *Box, cssH float64, mc *margins, fl *floats,
 		end = b.y
 	} else {
 		y := b.y
+		clearedY := math.NaN()
+		var after margins
 		for _, k := range b.kids {
 			k.parent = b
 			if k.outOfFlow() {
 				k.staticX = b.x
+				k.staticR, k.staticRTL = b.x+b.w, b.st.Direction == "rtl"
 				k.staticY = y + cmc.val()
+				k.staticTop = nil
+				if cmc == mc && containsBox(mc.waiting, b) {
+					// Where the content of b starts, which the margins
+					// after it may still move.
+					k.staticTop = b
+				}
 				l.abs = append(l.abs, k)
 				continue
 			}
 			if k.isFloat() {
+				// While the top of b is not settled, it moves with it.
+				n := len(fl.list)
 				l.layoutFloat(k, b, y+cmc.val(), fl)
+				if cmc == mc && containsBox(mc.waiting, b) {
+					mc.pend(fl, n, y+cmc.val(), b)
+				}
 				continue
 			}
 			y = l.layoutBlockLevel(k, b.x, y, b.w, cssH, cmc, fl)
+			// An empty child with clearance: its margins, collapsed with
+			// those of the empty siblings after it, do not collapse with
+			// b's bottom margin, and b contains them, from where the
+			// clearance ends.
+			switch {
+			case k.cleared && (y < k.y || y == k.y && k.h == 0):
+				clearedY, after = k.y-k.m[0], margins{}
+				after.add(k.m[0])
+				after.add(k.m[2])
+			case !math.IsNaN(clearedY) && y <= k.y && k.h == 0 && k.kind == kBlock:
+				after.add(k.m[0])
+				after.add(k.m[2])
+			default:
+				clearedY = math.NaN()
+			}
 			switchMargins()
 			if !b.hasBase && k.hasBase {
 				b.baseline, b.hasBase = k.baseline, true
 			}
 			if k.hasBase {
 				b.lastBase = k.lastBase
+			} else if k.kind == kBlock && k.st.Overflow != "visible" && k.node != nil {
+				// A block that clips without lines has its baseline at
+				// its bottom border edge.
+				bb := k.y + k.h + k.p[2] + k.b[2]
+				if !b.hasBase {
+					b.baseline, b.hasBase = bb, true
+				}
+				b.lastBase = bb
 			}
 		}
 		end = y
+		if !math.IsNaN(clearedY) {
+			end = max(end, clearedY+after.val())
+			*cmc = margins{}
+		}
 	}
 	// The bottom: margins of the last child collapse through when b has
 	// no bottom border, padding or height.
-	collapseBottom := !b.establishesBFC() && b.b[2] == 0 && b.p[2] == 0 && cssH < 0 && b.st.MinHeight.Auto
+	collapseBottom := !b.establishesBFC() && b.b[2] == 0 && b.p[2] == 0 && cssH < 0
+	separated := false
+	if collapseBottom && math.Abs(b.clampH(end-b.y, b.parentHeight())-(end-b.y)) > 0.01 {
+		// min-height or max-height changes the height: the margins of
+		// the last child do not collapse through, and do not count.
+		collapseBottom, separated = false, true
+	}
+	// An empty list item still has a line for its marker.
+	markerLine := b.st.Display == "list-item" && b.st.ListPos != "inside" && len(b.lines) == 0 && end <= b.y && hasMarker(b.st)
 	if cmc == mc && containsBox(mc.waiting, b) {
-		// Nothing ended the collapsing: an empty block.
-		if collapseBottom {
+		// Nothing ended the collapsing: an empty block. Its margins
+		// collapse through it when its height is auto or zero.
+		through := !b.establishesBFC() && b.b[2] == 0 && b.p[2] == 0 && cssH <= 0 && (b.st.MinHeight.Auto || b.st.MinHeight.IsZero())
+		if through && !markerLine {
+			if b.parent == nil || !containsBox(mc.waiting, b.parent) {
+				mc.fix(b)
+			}
 			removeBox(&mc.waiting, b)
 			b.y = end + mc.val()
+			if len(mc.waiting) > 0 {
+				// Its top margin collapses with that of its parent: its
+				// border edge is that of the parent, once it is known.
+				mc.waiting = append(mc.waiting, b)
+			}
 			b.h = 0
 			b.through = true
 			b.throughY = end
@@ -515,11 +948,17 @@ func (l *layouter) layoutChildren(b *Box, cssH float64, mc *margins, fl *floats,
 		end = b.y
 		switchMargins()
 	}
+	if markerLine {
+		end = max(end, b.y+b.st.lineHeightPx(l.font(b.st).LineHeight()))
+	}
 	if collapseBottom {
 		if cmc != mc {
 			mc.pos, mc.neg = max(mc.pos, cmc.pos), min(mc.neg, cmc.neg)
 		}
 	} else {
+		if separated && cmc != mc {
+			*cmc = margins{}
+		}
 		end = cmc.resolve(end)
 		if cmc != mc {
 			*mc = margins{}
@@ -532,6 +971,7 @@ func (l *layouter) layoutChildren(b *Box, cssH float64, mc *margins, fl *floats,
 		}
 	}
 	content := h
+	b.contentH = content
 	if cssH >= 0 {
 		h = cssH
 	}
@@ -553,18 +993,36 @@ func (l *layouter) layoutChildren(b *Box, cssH float64, mc *margins, fl *floats,
 		b.lastBase += dy
 	}
 	if b.st.Display == "list-item" {
-		l.marker(b)
+		// The marker goes before the start of the first line, which is
+		// beside the floats.
+		lx := b.x - b.p[3] - b.b[3] // outside the border box
+		if fl != nil && len(fl.list) > 0 {
+			top, h := b.y, b.st.lineHeightPx(l.font(b.st).LineHeight())
+			if len(b.lines) > 0 {
+				top, h = b.lines[0].y, b.lines[0].h
+			}
+			lx, _ = fl.space(top, max(h, 1), b.x, b.x+b.w)
+		}
+		l.marker(b, lx)
 	}
 	mc.add(b.m[2])
 }
 
 func hasInlineContent(b *Box) bool {
+	if mb := markerBox(b); mb != nil && hasMarker(mb.st) {
+		return true // the marker
+	}
 	for _, k := range b.kids {
 		if k.outOfFlow() || k.isFloat() {
 			continue
 		}
 		if k.kind == kInline {
-			if k.b[1]+k.b[3]+k.p[1]+k.p[3] > 0 || hasInlineContent(k) {
+			// An inline with margins, padding or borders makes the line
+			// count, even when empty. Its edges may not be resolved yet.
+			st := k.st
+			if k.b[1]+k.b[3]+k.p[1]+k.p[3] > 0 || st.BorderWidth[1]+st.BorderWidth[3] > 0 ||
+				!st.Padding[1].IsZero() || !st.Padding[3].IsZero() || !st.Margin[1].IsZero() || !st.Margin[3].IsZero() ||
+				hasInlineContent(k) {
 				return true
 			}
 			continue
@@ -617,7 +1075,7 @@ func (l *layouter) layoutFloat(k *Box, parent *Box, y float64, fl *floats) {
 	}
 	x, ty := fl.place(mb.W, mb.H, y, parent.x, parent.x+parent.w, k.st.Float == "left")
 	shift(k, x-mb.X, ty-mb.Y)
-	fl.list = append(fl.list, floatBox{r: k.marginBox(), left: k.st.Float == "left"})
+	fl.list = append(fl.list, floatBox{r: k.marginBox(), left: k.st.Float == "left", box: k})
 }
 
 // layoutAtomic lays out a box that is placed as a whole (an inline-block,
@@ -665,7 +1123,13 @@ func (l *layouter) containingBlock(b *Box) Rect {
 	if b.st.Position == "fixed" {
 		return Rect{0, 0, l.vw, l.vh}
 	}
-	for p := b.parent; p != nil; p = p.parent {
+	next := func(p *Box) *Box {
+		if p.inlineParent != nil {
+			return p.inlineParent // a float in an inline
+		}
+		return p.parent
+	}
+	for p := b.parent; p != nil; p = next(p) {
 		if p.st.positioned() {
 			if p.kind == kInline {
 				if len(p.spanRects) > 0 {
@@ -721,14 +1185,34 @@ func (l *layouter) layoutAbsolute(b *Box) {
 	switch {
 	case !autoL && !autoR && st.Margin[1].Auto && st.Margin[3].Auto:
 		free := cb.W - left - right - b.w - b.bpH()
-		if free > 0 {
+		switch {
+		case free > 0:
 			b.m[1], b.m[3] = free/2, free/2
+		case containerDir(b) == "rtl":
+			// Negative: the left margin takes it in a right-to-left block.
+			b.m[1], b.m[3] = 0, free
+		default:
+			b.m[1], b.m[3] = free, 0
 		}
 		x = cb.X + left
+	case !autoL && !autoR && st.Margin[1].Auto != st.Margin[3].Auto:
+		// One auto margin: it takes what is left, even when negative.
+		free := cb.W - left - right - b.w - b.bpH() - b.m[1] - b.m[3]
+		if st.Margin[3].Auto {
+			b.m[3] = free
+		} else {
+			b.m[1] = free
+		}
+		x = cb.X + left
+	case !autoL && !autoR && containerDir(b) == "rtl":
+		// Over-constrained: left gives way in a right-to-left block.
+		x = cb.Right() - right - b.w - b.mbpH()
 	case !autoL:
 		x = cb.X + left
 	case !autoR:
 		x = cb.Right() - right - b.w - b.mbpH()
+	case b.staticRTL:
+		x = b.staticR - b.w - b.mbpH()
 	default:
 		x = b.staticX
 	}
@@ -737,7 +1221,23 @@ func (l *layouter) layoutAbsolute(b *Box) {
 	top, bottom := st.Top.Resolve(cb.H), st.Bottom.Resolve(cb.H)
 	cssH := b.definiteHeight(cb.H)
 	if cssH < 0 && !autoT && !autoB && b.kind != kReplaced {
+		// Auto margins are 0 here; when max-height limits the height,
+		// they take the rest below.
 		cssH = max(0, cb.H-top-bottom-b.m[0]-b.m[2]-b.bpV())
+	}
+	if cssH >= 0 && !autoT && !autoB && st.Margin[0].Auto && st.Margin[2].Auto && b.kind != kReplaced {
+		// Auto margins center the box between top and bottom, also when
+		// that makes them negative.
+		free := cb.H - top - bottom - b.clampH(cssH, cb.H) - b.bpV()
+		b.m[0], b.m[2] = free/2, free/2
+	} else if cssH >= 0 && !autoT && !autoB && st.Margin[0].Auto != st.Margin[2].Auto && b.kind != kReplaced {
+		// One auto margin takes what is left.
+		free := cb.H - top - bottom - b.clampH(cssH, cb.H) - b.bpV() - b.m[0] - b.m[2]
+		if st.Margin[0].Auto {
+			b.m[0] = free
+		} else {
+			b.m[2] = free
+		}
 	}
 	b.x = x + b.m[3] + b.b[3] + b.p[3]
 	b.y = b.m[0] + b.b[0] + b.p[0]
@@ -767,6 +1267,9 @@ func (l *layouter) layoutAbsolute(b *Box) {
 		y = cb.Bottom() - bottom - mb.H
 	default:
 		y = b.staticY
+		if b.staticTop != nil {
+			y = b.staticTop.y
+		}
 	}
 	shift(b, 0, y-mb.Y)
 }
@@ -789,7 +1292,7 @@ func (l *layouter) replacedSize(b *Box, cbW, cbH float64) {
 		}
 	}
 	ratio := 0.0
-	if iw > 0 && ih > 0 {
+	if iw > 0 && ih > 0 && !b.noRatio {
 		ratio = iw / ih
 	}
 	if st.AspectRatio > 0 {
@@ -801,6 +1304,14 @@ func (l *layouter) replacedSize(b *Box, cbW, cbH float64) {
 	switch {
 	case wSet && hSet:
 		w, h = b.contentWidth(st.Width, cbW), b.contentHeight(st.Height, cbH)
+	case !wSet && !hSet && b.fillW && cbW >= 0:
+		// As a block would: the width of the containing block.
+		w = max(0, cbW-b.m[1]-b.m[3]-b.bpH())
+		if ratio > 0 {
+			h = w / ratio
+		} else {
+			h = ih
+		}
 	case wSet:
 		w = b.contentWidth(st.Width, cbW)
 		if ratio > 0 {
@@ -818,10 +1329,8 @@ func (l *layouter) replacedSize(b *Box, cbW, cbH float64) {
 	default:
 		w, h = iw, ih
 		if b.ctl == CtlText || b.ctl == CtlPassword || b.ctl == CtlSelect || b.ctl == CtlTextArea {
-			// Form controls use border-box sizes in the UA sheet.
-			if st.BoxSizing == "border-box" {
-				w, h = w-b.bpH(), h-b.bpV()
-			}
+			// The sizes of form controls above are of the border box.
+			w, h = max(0, w-b.bpH()), max(0, h-b.bpV())
 		}
 	}
 	// min/max keep the ratio where they can.
@@ -910,7 +1419,7 @@ func markerText(st *Style, n int) (string, bool) {
 
 // marker makes the marker of a list item, outside its box at the
 // baseline of its first line.
-func (l *layouter) marker(b *Box) {
+func (l *layouter) marker(b *Box, lx float64) {
 	st := b.st
 	text, ok := markerText(st, b.listNumber)
 	if !ok && st.ListImage == "" {
@@ -927,7 +1436,7 @@ func (l *layouter) marker(b *Box) {
 		if img := l.doc.Images[st.ListImage]; img != nil {
 			w, h := imageSize(img)
 			w, h = w*l.scale, h*l.scale
-			x := b.x - w - 0.5*st.FontSize
+			x := lx - w - 0.5*st.FontSize
 			b.markerOp = append(b.markerOp, Op{Kind: OpImage, R: Rect{x, base - h, w, h}, Img: img})
 			return
 		}
@@ -942,13 +1451,13 @@ func (l *layouter) marker(b *Box) {
 	if text == "" {
 		// A bullet shape.
 		sz := max(3, math.Round(st.FontSize*0.33))
-		x := b.x - st.FontSize*0.5 - sz - st.FontSize*0.35
+		x := lx - st.FontSize*0.5 - sz - st.FontSize*0.35
 		y := base - f.Ascent()*0.45 - sz/2
 		r := Rect{x, y, sz, sz}
 		switch st.ListType {
 		case "disclosure-closed", "disclosure-open":
 			t := math.Round(st.FontSize * 0.5)
-			x, y := b.x-st.FontSize*0.5-t, base-f.Ascent()*0.4-t/2
+			x, y := lx-st.FontSize*0.5-t, base-f.Ascent()*0.4-t/2
 			pts := []Point{{x, y}, {x + t, y + t/2}, {x, y + t}} // pointing right
 			if st.ListType == "disclosure-open" {
 				pts = []Point{{x, y}, {x + t, y}, {x + t/2, y + t}} // pointing down
@@ -964,7 +1473,13 @@ func (l *layouter) marker(b *Box) {
 		return
 	}
 	w := f.Width(text)
-	b.markerOp = append(b.markerOp, Op{Kind: OpText, X: b.x - w, Y: base, Text: text, Font: f, Color: st.Color})
+	b.markerOp = append(b.markerOp, Op{Kind: OpText, X: lx - w, Y: base, Text: text, Font: f, Color: st.Color})
+}
+
+// hasMarker reports whether a list item has a marker.
+func hasMarker(st *Style) bool {
+	_, ok := markerText(st, 1)
+	return ok || st.ListImage != ""
 }
 
 func firstBaseline(b *Box) float64 {
@@ -980,4 +1495,82 @@ func firstBaseline(b *Box) float64 {
 		}
 	}
 	return 0
+}
+
+// unplaceFloats marks the floats in b as not placed, for b to be laid out
+// again.
+func unplaceFloats(b *Box) {
+	for _, c := range b.kids {
+		if c.isFloat() {
+			c.placed = false
+		}
+		unplaceFloats(c)
+	}
+}
+
+// clearCtx is where clearance is being computed: the floats, and the
+// position and margins before the box.
+type clearCtx struct {
+	fl     *floats
+	y      float64
+	before margins
+}
+
+// adjoiningMargins adds to m the top margins of the boxes in kids that
+// collapse with it before any content: those of the first in-flow box and
+// of its first children, and both margins of empty boxes on the way.
+func (l *layouter) adjoiningMargins(kids []*Box, cbW float64, m *margins) bool {
+	for _, k := range kids {
+		if k.outOfFlow() || k.isFloat() {
+			continue
+		}
+		if k.kind == kTable && k.st.Clear == "none" {
+			// Its top margin collapses too, but nothing goes through it.
+			l.resolveEdges(k, cbW)
+			m.add(k.m[0])
+			return false
+		}
+		if k.kind != kBlock {
+			return false
+		}
+		if k.st.Clear != "none" {
+			// Its margins adjoin only when it has no clearance, which
+			// is known while clearance is computed.
+			c := l.clearCtx
+			if c == nil {
+				return false
+			}
+			if cy := c.fl.clearY(k.st.Clear); !math.IsInf(cy, -1) {
+				l.resolveEdges(k, cbW)
+				tmp := *m
+				tmp.add(k.m[0])
+				if !k.inlineFC && k.b[0] == 0 && k.p[0] == 0 && !k.establishesBFC() {
+					l.adjoiningMargins(k.kids, cbW, &tmp)
+				}
+				all := c.before
+				all.add(tmp.pos)
+				all.add(tmp.neg)
+				if c.y+all.val() < cy {
+					return false
+				}
+			}
+		}
+		l.resolveEdges(k, cbW)
+		m.add(k.m[0])
+		if k.b[0] != 0 || k.p[0] != 0 || k.establishesBFC() {
+			return false
+		}
+		empty := k.inlineFC && !hasInlineContent(k) && len(k.kids) == 0 || !k.inlineFC && len(k.kids) == 0
+		if !empty {
+			if k.inlineFC || !l.adjoiningMargins(k.kids, cbW, m) {
+				return false
+			}
+		}
+		// Through an empty box.
+		if !k.st.Height.Auto || !(k.st.MinHeight.Auto || k.st.MinHeight.IsZero()) || k.b[2] != 0 || k.p[2] != 0 {
+			return false
+		}
+		m.add(k.m[2])
+	}
+	return true
 }

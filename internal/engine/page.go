@@ -94,6 +94,7 @@ type Op struct {
 	Spacing float64 // letter spacing
 	Img     image.Image
 	Fixed   bool // in viewport coordinates: does not scroll
+	RTL     bool // OpText: a right-to-left run in logical order; see VisualText
 }
 
 // Link is a clickable area.

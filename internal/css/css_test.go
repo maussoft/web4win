@@ -23,7 +23,7 @@ bad { color: ; } ok { color: green }
 	for _, r := range sh.Rules {
 		sels = append(sels, r.Selector+"|"+r.Media)
 	}
-	want := []string{"h1|", ".x>p|", "ul li a|", "p|(max-width:600px)", "div|", "bad|", "ok|"}
+	want := []string{"h1|", ".x > p|", "ul li a|", "p|(max-width: 600px)", "div|", "bad|", "ok|"}
 	if len(sels) != len(want) {
 		t.Fatalf("rules: %q", sels)
 	}

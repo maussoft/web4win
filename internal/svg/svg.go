@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"math"
 	"regexp"
 	"strconv"
 	"strings"
@@ -24,6 +25,45 @@ const maxSide = 4096
 type Image struct {
 	*image.RGBA
 	W, H float64 // the size in CSS pixels
+	Src  string  // the markup, to draw it again at another size
+}
+
+// Natural returns the natural width and height of an SVG document in CSS
+// pixels, 0 where it has none (no attribute, or a percentage), and its
+// natural aspect ratio, 0 when it has none.
+func Natural(src string) (w, h, ratio float64) {
+	tag := rootTag(src)
+	ws, hs := attr(tag, "width"), attr(tag, "height")
+	if !strings.HasSuffix(strings.TrimSpace(ws), "%") {
+		w = length(ws)
+	}
+	if !strings.HasSuffix(strings.TrimSpace(hs), "%") {
+		h = length(hs)
+	}
+	if w > 0 && h > 0 {
+		ratio = w / h
+	} else if vb := viewBox(attr(tag, "viewBox")); vb[2] > 0 && vb[3] > 0 {
+		ratio = vb[2] / vb[3]
+	}
+	return w, h, ratio
+}
+
+// NaturalPercent returns the width and height of the svg element when they
+// are percentages, or 0.
+func NaturalPercent(src string) (wp, hp float64) {
+	tag := rootTag(src)
+	pct := func(v string) float64 {
+		v = strings.TrimSpace(v)
+		if !strings.HasSuffix(v, "%") {
+			return 0
+		}
+		f, err := strconv.ParseFloat(strings.TrimSuffix(v, "%"), 64)
+		if err != nil || f < 0 {
+			return 0
+		}
+		return f
+	}
+	return pct(attr(tag, "width")), pct(attr(tag, "height"))
 }
 
 // LogicalSize returns the size in CSS pixels.
@@ -73,13 +113,30 @@ func Decode(data []byte, scale float64) (image.Image, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Image{RGBA: img, W: w, H: h}, nil
+	return &Image{RGBA: img, W: w, H: h, Src: src}, nil
 }
 
 // Render draws SVG markup into a w by h image. The viewBox is fitted in,
 // centred and with its aspect ratio kept, as preserveAspectRatio's
 // default "xMidYMid meet" does. currentColor is cur.
 func Render(src string, w, h int, cur color.RGBA) (*image.RGBA, error) {
+	return render(src, w, h, 0, cur, false)
+}
+
+// RenderInline draws an inline <svg> element into a w by h image. Without
+// a viewBox its content is not scaled to the size: a user unit is a CSS
+// pixel, of scale device pixels.
+func RenderInline(src string, w, h int, scale float64, cur color.RGBA) (*image.RGBA, error) {
+	return render(src, w, h, scale, cur, false)
+}
+
+// RenderFill is RenderInline, but a viewBox is stretched to fill w by h,
+// for an image whose size was made to fit its ratio and then rounded.
+func RenderFill(src string, w, h int, scale float64, cur color.RGBA) (*image.RGBA, error) {
+	return render(src, w, h, scale, cur, true)
+}
+
+func render(src string, w, h int, units float64, cur color.RGBA, fill bool) (*image.RGBA, error) {
 	if w <= 0 || h <= 0 {
 		return nil, errors.New("svg: empty size")
 	}
@@ -92,15 +149,40 @@ func Render(src string, w, h int, cur color.RGBA) (*image.RGBA, error) {
 		return nil, err
 	}
 	vb := icon.ViewBox
+	var s, ox, oy float64
+	sy := 0.0 // the vertical scale, when it differs
 	if vb.W <= 0 || vb.H <= 0 {
-		// No viewBox: user units are CSS pixels.
-		sw, sh := Size(src)
-		vb.X, vb.Y, vb.W, vb.H = 0, 0, sw, sh
+		// No viewBox: user units are CSS pixels, from the top left. The
+		// scale is that of the width or height attribute to the size
+		// drawn at.
+		tag := rootTag(src)
+		s = 1
+		if units > 0 {
+			s = units
+		} else if aw := length(attr(tag, "width")); aw > 0 {
+			s = float64(w) / aw
+		} else if ah := length(attr(tag, "height")); ah > 0 {
+			s = float64(h) / ah
+		}
+		vb.X, vb.Y = 0, 0
+		vb.W, vb.H = float64(w)/s, float64(h)/s
+	} else if fill || strings.TrimSpace(attr(rootTag(src), "preserveAspectRatio")) == "none" {
+		s, sy = float64(w)/vb.W, float64(h)/vb.H
+	} else {
+		s = min(float64(w)/vb.W, float64(h)/vb.H)
+		ox = (float64(w) - vb.W*s) / 2
+		oy = (float64(h) - vb.H*s) / 2
 	}
-	s := min(float64(w)/vb.W, float64(h)/vb.H)
-	ox := (float64(w) - vb.W*s) / 2
-	oy := (float64(h) - vb.H*s) / 2
-	icon.Transform = rasterx.Identity.Translate(ox-vb.X*s, oy-vb.Y*s).Scale(s, s)
+	if sy == 0 {
+		sy = s
+	}
+	if pctRe.MatchString(src) {
+		// Percentages are of the viewport, in user units.
+		if icon, err = readWithPercents(src, vb.W, vb.H); err != nil {
+			return nil, err
+		}
+	}
+	icon.Transform = rasterx.Identity.Translate(ox-vb.X*s, oy-vb.Y*sy).Scale(s, sy)
 	// oksvg does not scale the width of lines with the transform.
 	for i := range icon.SVGPaths {
 		p := &icon.SVGPaths[i]
@@ -129,15 +211,18 @@ func rootTag(src string) string {
 	return src[i : i+j]
 }
 
+// attrRe finds the attributes of the root tag that are read. It is made
+// once: images are decoded concurrently.
 var attrRe = map[string]*regexp.Regexp{}
 
-func attr(tag, name string) string {
-	re := attrRe[name]
-	if re == nil {
-		re = regexp.MustCompile(`\s` + name + `\s*=\s*("([^"]*)"|'([^']*)')`)
-		attrRe[name] = re
+func init() {
+	for _, name := range []string{"width", "height", "viewBox", "preserveAspectRatio"} {
+		attrRe[name] = regexp.MustCompile(`\s` + name + `\s*=\s*("([^"]*)"|'([^']*)')`)
 	}
-	m := re.FindStringSubmatch(tag)
+}
+
+func attr(tag, name string) string {
+	m := attrRe[name].FindStringSubmatch(tag)
 	if m == nil {
 		return ""
 	}
@@ -165,4 +250,37 @@ func viewBox(s string) [4]float64 {
 		out[i], _ = strconv.ParseFloat(x, 64)
 	}
 	return out
+}
+
+// pctRe finds a length attribute in percent.
+var pctRe = regexp.MustCompile(`(\s(x|y|width|height|cx|cy|r|rx|ry|x1|x2|y1|y2))\s*=\s*["']([-+0-9.eE]+)%["']`)
+
+// readWithPercents reads src with the percentages of the elements in it
+// resolved against a viewport of vw by vh user units.
+func readWithPercents(src string, vw, vh float64) (*oksvg.SvgIcon, error) {
+	i := strings.Index(src, "<svg")
+	if i < 0 {
+		return nil, errors.New("svg: no svg element")
+	}
+	j := strings.IndexByte(src[i:], '>')
+	if j < 0 {
+		return nil, errors.New("svg: no svg element")
+	}
+	head, body := src[:i+j+1], src[i+j+1:]
+	body = pctRe.ReplaceAllStringFunc(body, func(m string) string {
+		sm := pctRe.FindStringSubmatch(m)
+		v, err := strconv.ParseFloat(sm[3], 64)
+		if err != nil {
+			return m
+		}
+		base := math.Hypot(vw, vh) / math.Sqrt2
+		switch sm[2] {
+		case "x", "width", "cx", "rx", "x1", "x2":
+			base = vw
+		case "y", "height", "cy", "ry", "y1", "y2":
+			base = vh
+		}
+		return sm[1] + `="` + strconv.FormatFloat(v*base/100, 'f', -1, 64) + `"`
+	})
+	return oksvg.ReadIconStream(strings.NewReader(head+body), oksvg.IgnoreErrorMode)
 }

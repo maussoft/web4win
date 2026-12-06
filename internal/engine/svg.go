@@ -8,6 +8,7 @@ import (
 	"github.com/maussoft/web4win/internal/css"
 	"github.com/maussoft/web4win/internal/svg"
 	"golang.org/x/net/html"
+	"golang.org/x/net/html/atom"
 )
 
 // imageSize returns the size of an image in CSS pixels: its own for an SVG
@@ -20,24 +21,81 @@ func imageSize(img image.Image) (float64, float64) {
 	return float64(sz.X), float64(sz.Y)
 }
 
+// setNatural sets the intrinsic size of a replaced box b with the image
+// img, at sc device pixels per CSS pixel. An SVG image may lack a natural
+// width, height or ratio: a missing width fills the line (see
+// replacedSize), a missing height is 150px unless the ratio gives it.
+func setNatural(b *Box, img image.Image, sc float64) {
+	si, ok := img.(*svg.Image)
+	if !ok || si.Src == "" {
+		iw, ih := imageSize(img)
+		b.intrW, b.intrH = iw*sc, ih*sc
+		return
+	}
+	w, h, ratio := svg.Natural(si.Src)
+	switch {
+	case w == 0 && h > 0 && ratio > 0:
+		w = h * ratio
+	case h == 0 && w > 0 && ratio > 0:
+		h = w / ratio
+	}
+	b.noRatio = ratio == 0
+	if w == 0 {
+		// With a ratio it fills the line; without, an <img> has the
+		// default size and an <object> fills the line (it is 100% wide).
+		b.fillW = ratio > 0 || b.node == nil || b.node.DataAtom != atom.Img
+		w = 300
+	}
+	if h == 0 {
+		h = 150
+		if ratio > 0 {
+			h = w / ratio
+		}
+	}
+	b.intrW, b.intrH = w*sc, h*sc
+}
+
+// svgImage draws the SVG image img at w by h device pixels.
+func (d *Document) svgImage(img *svg.Image, w, h int, scale float64, fill bool) image.Image {
+	key := svgKey{src: img, w: w, h: h, fill: fill}
+	if m, ok := d.svgs[key]; ok {
+		return m
+	}
+	var m image.Image
+	render := svg.RenderInline
+	if fill {
+		render = svg.RenderFill
+	}
+	if rgba, err := render(img.Src, w, h, scale, color.RGBA{A: 255}); err == nil {
+		m = rgba
+	}
+	if d.svgs == nil || len(d.svgs) > 512 {
+		d.svgs = map[svgKey]image.Image{}
+	}
+	d.svgs[key] = m
+	return m
+}
+
 type svgKey struct {
+	src  *svg.Image
 	n    *html.Node
 	w, h int
 	c    css.Color
+	fill bool
 }
 
 // inlineSVG draws an inline <svg> element at w by h device pixels, with c
 // as its currentColor. It returns nil when it cannot be drawn. The images
 // are kept, as a page is painted again on every scroll.
-func (d *Document) inlineSVG(n *html.Node, w, h int, c css.Color) image.Image {
-	key := svgKey{n, w, h, c}
+func (d *Document) inlineSVG(n *html.Node, w, h int, scale float64, c css.Color) image.Image {
+	key := svgKey{n: n, w: w, h: h, c: c}
 	if img, ok := d.svgs[key]; ok {
 		return img
 	}
 	var b strings.Builder
 	html.Render(&b, n)
 	var img image.Image
-	if rgba, err := svg.Render(b.String(), w, h, color.RGBA{c.R, c.G, c.B, 255}); err == nil {
+	if rgba, err := svg.RenderInline(b.String(), w, h, scale, color.RGBA{c.R, c.G, c.B, 255}); err == nil {
 		img = rgba
 	}
 	if d.svgs == nil || len(d.svgs) > 512 {

@@ -1,0 +1,403 @@
+package css
+
+import (
+	"strings"
+
+	"github.com/tdewolff/parse/v2"
+	tcss "github.com/tdewolff/parse/v2/css"
+)
+
+// The parser below follows CSS Syntax Level 3 on the tokens of the
+// tokenizer: blocks are matched as the rules say, which is what error
+// recovery depends on, and style rules may be nested.
+
+// tokenize returns the tokens of s without comments. A comment between
+// two tokens that would run together, as in 1/**/0px, leaves a space.
+func tokenize(s string) []tcss.Token {
+	l := tcss.NewLexer(parse.NewInputString(s))
+	var out []tcss.Token
+	comment := false
+	for {
+		t, data := l.Next()
+		switch t {
+		case tcss.ErrorToken:
+			return out
+		case tcss.CommentToken:
+			comment = true
+			continue
+		}
+		if comment && len(out) > 0 && wordToken(t) && (wordToken(out[len(out)-1].TokenType) || signToken(out[len(out)-1])) {
+			out = append(out, tcss.Token{TokenType: tcss.WhitespaceToken, Data: []byte(" ")})
+		}
+		comment = false
+		data = append([]byte(nil), data...)
+		if t == tcss.URLToken && data[len(data)-1] != ')' {
+			// Not closed at the end of the sheet.
+			if i := strings.IndexByte(string(data), '('); i > 0 && i+1 < len(data) && (data[i+1] == '"' || data[i+1] == '\'') &&
+				(len(data) == i+2 || data[len(data)-1] != data[i+1]) {
+				data = append(data, data[i+1])
+			}
+			data = append(data, ')')
+		}
+		out = append(out, tcss.Token{TokenType: t, Data: data})
+	}
+}
+
+func signToken(t tcss.Token) bool {
+	return t.TokenType == tcss.DelimToken && (string(t.Data) == "+" || string(t.Data) == "-")
+}
+
+func wordToken(t tcss.TokenType) bool {
+	switch t {
+	case tcss.IdentToken, tcss.NumberToken, tcss.PercentageToken, tcss.DimensionToken, tcss.HashToken, tcss.AtKeywordToken:
+		return true
+	}
+	return false
+}
+
+// closer returns the token that ends a block opened by t, or 0 when t
+// opens none.
+func closer(t tcss.TokenType) tcss.TokenType {
+	switch t {
+	case tcss.LeftBraceToken:
+		return tcss.RightBraceToken
+	case tcss.LeftBracketToken:
+		return tcss.RightBracketToken
+	case tcss.LeftParenthesisToken, tcss.FunctionToken:
+		return tcss.RightParenthesisToken
+	}
+	return 0
+}
+
+type sheetParser struct {
+	sh         *Sheet
+	toks       []tcss.Token
+	group      int
+	seenAtRule bool // an at-rule that @import must come before
+}
+
+// skip returns the index after the component value at i, which is a whole
+// block when toks[i] opens one; end bounds the search.
+func (p *sheetParser) skip(i, end int) int {
+	c := closer(p.toks[i].TokenType)
+	if c == 0 {
+		return i + 1
+	}
+	for j := i + 1; j < end; {
+		if p.toks[j].TokenType == c {
+			return j + 1
+		}
+		j = p.skip(j, end)
+	}
+	return end
+}
+
+// blockEnd returns the end of the contents of the block that opens at i:
+// before its closer, or end when it is not closed.
+func (p *sheetParser) blockEnd(i, end int) int {
+	j := p.skip(i, end)
+	if j <= end && j > i+1 && p.toks[j-1].TokenType == closer(p.toks[i].TokenType) {
+		return j - 1
+	}
+	return j
+}
+
+// text is the text of toks[a:b], with each run of white space one space.
+func (p *sheetParser) text(a, b int) string {
+	var sb strings.Builder
+	for _, t := range p.toks[a:b] {
+		if t.TokenType == tcss.WhitespaceToken {
+			sb.WriteByte(' ')
+		} else {
+			sb.Write(t.Data)
+		}
+	}
+	return strings.TrimSpace(sb.String())
+}
+
+// rules parses a list of rules in toks[a:b], with the media of the
+// enclosing @media blocks and the selectors of an enclosing style rule.
+func (p *sheetParser) rules(a, b int, top bool, media string, parent []string) {
+	for i := a; i < b; {
+		switch p.toks[i].TokenType {
+		case tcss.WhitespaceToken:
+			i++
+		case tcss.CDOToken, tcss.CDCToken:
+			if top {
+				i++
+				continue
+			}
+			i = p.qualified(i, b, media, parent, false)
+		case tcss.AtKeywordToken:
+			i = p.atRule(i, b, top, media, parent)
+		default:
+			i = p.qualified(i, b, media, parent, false)
+		}
+	}
+}
+
+// atRule parses the at-rule at i and returns the index after it.
+func (p *sheetParser) atRule(i, b int, top bool, media string, parent []string) int {
+	name := strings.ToLower(string(p.toks[i].Data))
+	j := i + 1
+	for j < b {
+		t := p.toks[j].TokenType
+		if t == tcss.SemicolonToken || t == tcss.LeftBraceToken {
+			break
+		}
+		j = p.skip(j, b)
+	}
+	prelude := p.toks[i+1 : j]
+	if j >= b || p.toks[j].TokenType == tcss.SemicolonToken {
+		// A statement.
+		if name == "@import" && top {
+			p.addImport(prelude)
+		} else if name == "@namespace" {
+			p.seenAtRule = true
+		}
+		return min(j+1, b)
+	}
+	if knownAtRule(name) {
+		p.seenAtRule = true
+	}
+	end := p.blockEnd(j, b)
+	next := min(end+1, b)
+	in := func(m string) {
+		if parent != nil {
+			p.block(j+1, end, parent, nil, m)
+		} else {
+			p.rules(j+1, end, false, m, nil)
+		}
+	}
+	switch name {
+	case "@media":
+		in(joinMedia(media, p.text(i+1, j)))
+	case "@supports":
+		if Supports(p.text(i+1, j)) {
+			in(media)
+		}
+	case "@layer", "@document", "@-moz-document", "@container", "@scope":
+		// The rules of a @container apply whatever its size.
+		in(media)
+	}
+	return next
+}
+
+func knownAtRule(name string) bool {
+	switch name {
+	case "@media", "@supports", "@font-face", "@page", "@keyframes", "@-webkit-keyframes", "@layer", "@container",
+		"@scope", "@document", "@-moz-document", "@counter-style", "@property", "@font-feature-values", "@namespace":
+		return true
+	}
+	return false
+}
+
+func joinMedia(outer, inner string) string {
+	switch {
+	case outer == "":
+		return inner
+	case inner == "":
+		return outer
+	}
+	return outer + " and " + inner
+}
+
+// qualified parses the style rule at i and returns the index after it.
+// A nested one ends at a ";" too, which drops it.
+func (p *sheetParser) qualified(i, b int, media string, parent []string, nested bool) int {
+	j := i
+	for j < b {
+		t := p.toks[j].TokenType
+		if t == tcss.LeftBraceToken {
+			break
+		}
+		if nested && t == tcss.SemicolonToken {
+			return j + 1
+		}
+		j = p.skip(j, b)
+	}
+	if j >= b {
+		return b // no block: dropped
+	}
+	end := p.blockEnd(j, b)
+	sels := selectorList(p.text(i, j), parent)
+	p.styleRule(j+1, end, sels, media)
+	return min(end+1, b)
+}
+
+// selectorList splits the selector list of a rule, nested in one with the
+// selectors parent if that is not nil; nil if it is not valid.
+func selectorList(text string, parent []string) []string {
+	var sels []string
+	for _, sel := range SplitTop(text, ',') {
+		sel = strings.TrimSpace(sel)
+		if sel == "" {
+			return nil // an empty selector spoils the list
+		}
+		sels = append(sels, sel)
+	}
+	if parent != nil {
+		sels = nestSelectors(parent, sels)
+	}
+	return sels
+}
+
+// styleRule adds the rule with the declarations in toks[a:b] for sels,
+// and the rules nested in it.
+func (p *sheetParser) styleRule(a, b int, sels []string, media string) {
+	if len(sels) == 0 {
+		return
+	}
+	p.block(a, b, sels, nil, media)
+}
+
+// block parses the contents of a style rule: declarations, and nested
+// rules if sels is not nil. Declarations go to add, or to new rules for
+// sels in media.
+func (p *sheetParser) block(a, b int, sels []string, add func(Decl), media ...string) {
+	m := ""
+	if len(media) > 0 {
+		m = media[0]
+	}
+	var idx []int // the rules for sels that the declarations go to
+	if add == nil {
+		newRules := func() {
+			p.group++
+			for _, sel := range sels {
+				idx = append(idx, len(p.sh.Rules))
+				p.sh.Rules = append(p.sh.Rules, Rule{Selector: sel, Group: p.group, Media: m})
+			}
+		}
+		// The rules are there even without declarations: they count
+		// for the place of an @import.
+		newRules()
+		add = func(d Decl) {
+			if idx == nil {
+				newRules()
+			}
+			for _, k := range idx {
+				p.sh.Rules[k].Decls = append(p.sh.Rules[k].Decls, d)
+			}
+		}
+	}
+	for i := a; i < b; {
+		t := p.toks[i].TokenType
+		switch {
+		case t == tcss.WhitespaceToken || t == tcss.SemicolonToken:
+			i++
+		case t == tcss.AtKeywordToken:
+			if sels == nil {
+				i = p.atRule(i, b, false, m, []string{}) // skipped
+				continue
+			}
+			// Declarations after a nested rule form rules of their own,
+			// which come later in the order.
+			idx = nil
+			i = p.atRule(i, b, false, m, sels)
+		case t == tcss.IdentToken || t == tcss.CustomPropertyNameToken:
+			if j, ok := p.declaration(i, b, add); ok {
+				i = j
+				continue
+			}
+			if sels == nil {
+				i = p.skipStatement(i, b)
+				continue
+			}
+			idx = nil
+			i = p.qualified(i, b, m, sels, true)
+		default:
+			if sels == nil {
+				i = p.skipStatement(i, b)
+				continue
+			}
+			idx = nil
+			i = p.qualified(i, b, m, sels, true)
+		}
+	}
+}
+
+// skipStatement returns the index after the ";" that ends the statement
+// at i.
+func (p *sheetParser) skipStatement(i, b int) int {
+	for i < b {
+		if p.toks[i].TokenType == tcss.SemicolonToken {
+			return i + 1
+		}
+		i = p.skip(i, b)
+	}
+	return b
+}
+
+// declaration parses the declaration at i, an identifier. It reports
+// false when it is not one: no colon, or a block in the value of a
+// property that is not custom.
+func (p *sheetParser) declaration(i, b int, add func(Decl)) (int, bool) {
+	j := i + 1
+	for j < b && p.toks[j].TokenType == tcss.WhitespaceToken {
+		j++
+	}
+	if j >= b || p.toks[j].TokenType != tcss.ColonToken {
+		return i, false
+	}
+	start := j + 1
+	end := start
+	hasBlock := false
+	for end < b && p.toks[end].TokenType != tcss.SemicolonToken {
+		if p.toks[end].TokenType == tcss.LeftBraceToken {
+			hasBlock = true
+		}
+		end = p.skip(end, b)
+	}
+	name := p.toks[i].Data
+	if hasBlock && !strings.HasPrefix(string(name), "--") {
+		return i, false
+	}
+	if d, ok := decl(name, p.toks[start:end]); ok {
+		add(d)
+	}
+	return min(end+1, b), true
+}
+
+// addImport adds the @import with the prelude toks.
+func (p *sheetParser) addImport(vals []tcss.Token) {
+	var im Import
+	var rest []tcss.Token
+	// The first token must be the URL: a url() or a string.
+	for len(vals) > 0 && vals[0].TokenType == tcss.WhitespaceToken {
+		vals = vals[1:]
+	}
+	if len(vals) == 0 || vals[0].TokenType != tcss.URLToken && vals[0].TokenType != tcss.StringToken &&
+		!(vals[0].TokenType == tcss.FunctionToken && strings.EqualFold(string(vals[0].Data), "url(")) {
+		return
+	}
+	skipTo := 0
+	for i, t := range vals {
+		if i < skipTo {
+			continue
+		}
+		switch {
+		case i == 0 && t.TokenType == tcss.URLToken:
+			im.URL = urlTokenValue(string(t.Data))
+		case i == 0 && t.TokenType == tcss.StringToken:
+			im.URL = Unquote(string(t.Data))
+		case i == 0 && t.TokenType == tcss.FunctionToken:
+			for k, u := range vals[1:] {
+				if u.TokenType == tcss.StringToken && im.URL == "" {
+					im.URL = Unquote(string(u.Data))
+				}
+				if u.TokenType == tcss.RightParenthesisToken {
+					skipTo = k + 2
+					break
+				}
+			}
+		default:
+			rest = append(rest, t)
+		}
+	}
+	if im.URL == "" {
+		return
+	}
+	im.Rules, im.Late = len(p.sh.Rules), p.seenAtRule
+	im.Media = strings.TrimSpace(tokensText(rest))
+	p.sh.Imports = append(p.sh.Imports, im)
+}

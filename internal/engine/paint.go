@@ -1,9 +1,13 @@
 package engine
 
 import (
+	"github.com/maussoft/web4win/internal/svg"
+	"image"
+	"image/draw"
 	"math"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/maussoft/web4win/internal/css"
 	"golang.org/x/net/html"
@@ -23,6 +27,11 @@ type painter struct {
 }
 
 func (p *painter) emit(op Op) {
+	if op.Kind == OpText {
+		if _, ok := op.Font.(zeroFont); ok {
+			return
+		}
+	}
 	if p.alpha < 1 && op.Kind != OpImage && op.Kind != OpClip && op.Kind != OpUnclip {
 		op.Color.A = uint8(float64(op.Color.A) * p.alpha)
 	}
@@ -57,8 +66,31 @@ func (p *painter) popClip() {
 	p.emit(Op{Kind: OpUnclip})
 }
 
+// clipBox is the area that overflow clips to: the padding box, which for
+// a table is without its captions.
+func clipBox(b *Box) Rect {
+	r := b.paddingBox()
+	if b.kind != kTable {
+		return r
+	}
+	for _, k := range b.kids {
+		if k.st.Display != "table-caption" {
+			continue
+		}
+		mb := k.marginBox()
+		if mb.Bottom() <= r.Y+r.H/2 {
+			if d := mb.Bottom() - r.Y; d > 0 {
+				r.Y, r.H = r.Y+d, max(0, r.H-d)
+			}
+		} else if mb.Y >= r.Y+r.H/2 {
+			r.H = max(0, min(r.H, mb.Y-r.Y))
+		}
+	}
+	return r
+}
+
 func clips(b *Box) bool {
-	if b.st.Overflow == "visible" && !b.st.ContainPaint || b.kind == kInline || b.kind == kReplaced {
+	if b.st.Overflow == "visible" && !b.st.ContainPaint || b.kind == kInline || b.kind == kReplaced || b.kind == kRowGroup || b.kind == kRow {
 		return false
 	}
 	// The overflow of the root element is that of the viewport, and so is
@@ -96,6 +128,24 @@ func (p *painter) stackingContext(b *Box) {
 	}
 	p.alpha *= b.st.Opacity
 	defer func() { p.fixed, p.alpha, p.clips = oldFixed, oldAlpha, oldClips }()
+	for _, r := range b.flowClips {
+		p.pushClip(r)
+		defer p.popClip()
+	}
+	if r := b.st.ClipRect; r != nil && b.st.outOfFlow() {
+		// clip: rect() offsets are from the top left of the border box;
+		// auto is the edge.
+		bb := b.borderBox()
+		off := func(l css.Length, edge float64) float64 {
+			if l.Auto {
+				return edge
+			}
+			return l.Px
+		}
+		top, right, bottom, left := off(r[0], 0), off(r[1], bb.W), off(r[2], bb.H), off(r[3], 0)
+		p.pushClip(Rect{X: bb.X + left, Y: bb.Y + top, W: max(0, right-left), H: max(0, bottom-top)})
+		defer p.popClip()
+	}
 	if b.kind == kInline {
 		// A positioned inline: its content is in the lines of its block;
 		// paint its positioned descendants only.
@@ -104,21 +154,55 @@ func (p *painter) stackingContext(b *Box) {
 		p.background(b)
 	}
 	var pos []*Box
-	var collect func(k *Box)
-	collect = func(k *Box) {
+	// hoist adds the positioned descendants of a positioned box without a
+	// stacking context of its own: they are in this one.
+	var hoist func(k *Box)
+	hoist = func(k *Box) {
 		for _, c := range k.kids {
 			if c.st.positioned() {
+				// In tree order, which the sort by z-index keeps.
+				c.hoisted = true
 				pos = append(pos, c)
+				if !ownContext(c) {
+					hoist(c)
+				}
 				continue
 			}
-			collect(c)
+			hoist(c)
 		}
 	}
-	collect(b)
+	// collect finds the positioned descendants; a relatively positioned
+	// one keeps the clips of the boxes on the way to it (an absolute one
+	// has its containing block above them).
+	var collect func(k *Box, cl []Rect)
+	collect = func(k *Box, cl []Rect) {
+		for _, c := range k.kids {
+			if c.hoisted && !ownContext(b) && b.parent != nil {
+				continue // painted by the stacking context above
+			}
+			if c.st.positioned() {
+				c.flowClips = nil
+				if c.st.Position == "relative" || c.st.Position == "sticky" {
+					c.flowClips = cl
+				}
+				pos = append(pos, c)
+				if !ownContext(c) {
+					hoist(c)
+				}
+				continue
+			}
+			ccl := cl
+			if clips(c) {
+				ccl = append(append([]Rect{}, cl...), clipBox(c))
+			}
+			collect(c, ccl)
+		}
+	}
+	collect(b, nil)
 	sort.SliceStable(pos, func(i, j int) bool { return zOf(pos[i]) < zOf(pos[j]) })
 	clip := clips(b)
 	if clip {
-		p.pushClip(b.paddingBox())
+		p.pushClip(clipBox(b))
 	}
 	for _, k := range pos {
 		if zOf(k) < 0 {
@@ -133,9 +217,61 @@ func (p *painter) stackingContext(b *Box) {
 			p.stackingContext(k)
 		}
 	}
+	// Last, the outlines of the boxes in this stacking context.
+	p.outlines(b)
 	if clip {
 		p.popClip()
 	}
+	p.outline(b)
+}
+
+// outlines paints the outlines of the descendants of b in its stacking
+// context.
+func (p *painter) outlines(b *Box) {
+	for _, k := range b.kids {
+		if k.st.positioned() {
+			continue // in a stacking context of its own, or painted there
+		}
+		p.outline(k)
+		p.outlines(k)
+	}
+}
+
+// outline paints the outline of b, around its border box or, for an
+// inline box, around each of its pieces.
+func (p *painter) outline(b *Box) {
+	st := b.st
+	if st.OutlineStyle == "" || st.OutlineStyle == "none" || st.OutlineW <= 0 || st.Visibility != "visible" || b.kind == kText || b.kind == kBr {
+		return
+	}
+	if st.Display == "table-column" || st.Display == "table-column-group" {
+		return // columns have no boxes of their own to outline
+	}
+	rects := []Rect{b.borderBox()}
+	if b.kind == kInline {
+		rects = b.spanRects
+	}
+	w, o := st.OutlineW, st.OutlineOffset
+	os := Style{}
+	sty := st.OutlineStyle
+	if sty == "auto" {
+		sty = "solid"
+	}
+	os.BorderStyle = [4]string{sty, sty, sty, sty}
+	os.BorderColor = [4]css.Color{st.OutlineColor, st.OutlineColor, st.OutlineColor, st.OutlineColor}
+	for _, r := range rects {
+		r = Rect{r.X - o - w, r.Y - o - w, r.W + 2*(o+w), r.H + 2*(o+w)}
+		if r.W <= 0 || r.H <= 0 {
+			continue
+		}
+		p.borders(&os, r, [4]float64{w, w, w, w}, 0)
+	}
+}
+
+// ownContext tells that a positioned box makes a stacking context of its
+// own: with a z-index, with opacity, or fixed.
+func ownContext(b *Box) bool {
+	return !b.st.ZAuto || b.st.Opacity < 1 || b.st.Position == "fixed"
 }
 
 func zOf(b *Box) int {
@@ -152,7 +288,7 @@ func (p *painter) atomic(b *Box) {
 	p.background(b)
 	clip := clips(b)
 	if clip {
-		p.pushClip(b.paddingBox())
+		p.pushClip(clipBox(b))
 	}
 	p.flowBlocks(b)
 	p.flowFloats(b)
@@ -179,12 +315,15 @@ func (p *painter) flowBlocks(b *Box) {
 		}
 		p.background(k)
 		if clips(k) {
-			p.pushClip(k.paddingBox())
+			p.pushClip(clipBox(k))
 			p.flowBlocks(k)
 			p.popClip()
 		} else {
 			p.flowBlocks(k)
 		}
+	}
+	if b.coll != nil {
+		p.collapsedBorders(b)
 	}
 }
 
@@ -198,7 +337,7 @@ func (p *painter) flowFloats(b *Box) {
 			continue
 		}
 		if clips(k) {
-			p.pushClip(k.paddingBox())
+			p.pushClip(clipBox(k))
 			p.flowFloats(k)
 			p.popClip()
 		} else {
@@ -218,7 +357,7 @@ func (p *painter) flowInline(b *Box) {
 			continue
 		}
 		if clips(k) {
-			p.pushClip(k.paddingBox())
+			p.pushClip(clipBox(k))
 			p.flowInline(k)
 			p.popClip()
 		} else {
@@ -235,6 +374,17 @@ func (p *painter) lines(b *Box) {
 		}
 	}
 	for _, ln := range b.lines {
+		if fls := ln.firstLine; fls != nil && !fls.BgColor.IsZero() && len(ln.frags) > 0 {
+			// The background of ::first-line, behind its content.
+			x0, x1 := math.Inf(1), math.Inf(-1)
+			for _, fr := range ln.frags {
+				x0, x1 = min(x0, fr.x), max(x1, fr.x+fr.w)
+			}
+			f := p.l.font(fls)
+			if x1 > x0 {
+				p.emit(Op{Kind: OpFill, R: Rect{x0, ln.baseline + ln.firstShift - f.Ascent(), x1 - x0, f.Ascent() + f.Descent()}, Color: fls.BgColor})
+			}
+		}
 		for i := range ln.frags {
 			fr := &ln.frags[i]
 			switch fr.kind {
@@ -284,7 +434,29 @@ func (p *painter) text(fr *frag) {
 		return
 	}
 	text := fr.text
-	p.emit(Op{Kind: OpText, X: fr.x, Y: fr.y, Text: text, Font: fr.font, Color: st.Color, Spacing: st.LetterSpacing})
+	if st.WordSpacing != 0 && strings.ContainsAny(text, " \u00a0") {
+		// Each word on its own: the spaces are wider than the font's.
+		x := fr.x
+		for text != "" {
+			i := strings.IndexAny(text, " \u00a0")
+			w := text
+			if i >= 0 {
+				w = text[:i]
+			}
+			if w != "" {
+				p.emit(Op{Kind: OpText, X: x, Y: fr.y, Text: w, Font: fr.font, Color: st.Color, Spacing: st.LetterSpacing, RTL: fr.rtl})
+				x += fr.font.Width(w) + st.LetterSpacing*float64(utf8.RuneCountInString(w))
+			}
+			if i < 0 {
+				break
+			}
+			_, n := utf8.DecodeRuneInString(text[i:])
+			x += fr.font.Width(text[i:i+n]) + st.WordSpacing + st.LetterSpacing
+			text = text[i+n:]
+		}
+	} else {
+		p.emit(Op{Kind: OpText, X: fr.x, Y: fr.y, Text: text, Font: fr.font, Color: st.Color, Spacing: st.LetterSpacing, RTL: fr.rtl})
+	}
 	asc, desc := fr.font.Ascent(), fr.font.Descent()
 	p.extent(Rect{fr.x, fr.y - asc, fr.w, asc + desc})
 	if st.DecoAll != 0 {
@@ -346,6 +518,20 @@ func resolveRadius(st *Style, r Rect) float64 {
 
 // background paints the background and borders of a box, and the content
 // of a replaced box.
+// emptyCell tells that a table cell has no content: nothing, or only
+// collapsible white space.
+func emptyCell(b *Box) bool {
+	for _, k := range b.kids {
+		if k.outOfFlow() {
+			continue
+		}
+		if k.kind != kText || strings.Trim(k.text, " \t\n\r\f") != "" || k.st.WhiteSpace == "pre" || k.st.WhiteSpace == "pre-wrap" {
+			return false
+		}
+	}
+	return true
+}
+
 func (p *painter) background(b *Box) {
 	if b.kind == kInline || b.kind == kText || b.kind == kBr {
 		if b.kind == kInline && b.node != nil {
@@ -357,7 +543,17 @@ func (p *painter) background(b *Box) {
 		}
 		return
 	}
+	if b.st.HideEmpty && !b.st.BorderCollapse && b.st.Display == "table-cell" && emptyCell(b) {
+		return // empty-cells: hide
+	}
 	r := b.borderBox()
+	pad := b.paddingBox()
+	if b.kind == kTable {
+		r.Y += b.capTop
+		r.H -= b.capTop + b.capBottom
+		pad.Y += b.capTop
+		pad.H -= b.capTop + b.capBottom
+	}
 	if b.node != nil {
 		if href := p.linkOf[b.node]; href != "" {
 			p.page.Links = append(p.page.Links, Link{R: r, URL: href, Node: b.node, Fixed: p.fixed})
@@ -379,9 +575,23 @@ func (p *painter) background(b *Box) {
 	}
 	if b == p.l.root && b.st.BgColor == p.page.Background {
 		// The canvas has it already.
-	} else if b.kind == kRow || b.kind == kRowGroup {
+	} else if b.kind == kRow || b.kind == kRowGroup || b.st.Display == "table-column" || b.st.Display == "table-column-group" {
+		// The background of a row, row group or column shows behind its
+		// cells, not in the spacing between them.
+		cells := tablePartCells(b)
 		if !b.st.BgColor.IsZero() {
-			p.emit(Op{Kind: OpFill, R: r, Color: b.st.BgColor})
+			for _, c := range cells {
+				p.emit(Op{Kind: OpFill, R: c, Color: b.st.BgColor})
+			}
+		}
+		if b.st.BgImage != "" {
+			if img := p.l.doc.Images[b.st.BgImage]; img != nil {
+				for _, c := range cells {
+					p.bgImage(b, r, c)
+				}
+			} else {
+				p.l.doc.wantImage(b.st.BgImage)
+			}
 		}
 		return
 	} else if b.st.Mask {
@@ -392,44 +602,109 @@ func (p *painter) background(b *Box) {
 		if !b.st.BgColor.IsZero() {
 			p.emit(Op{Kind: OpFill, R: r, Color: b.st.BgColor, Radius: rad})
 		}
-		if len(b.st.BgGradient) > 0 {
+		if b.st.BgGradient != nil {
 			p.gradient(b.st.BgGradient, r)
 		}
 	}
 	if b.st.BgImage != "" {
 		if img := p.l.doc.Images[b.st.BgImage]; img != nil {
-			p.bgImage(b, b.paddingBox(), r)
+			clip := r
+			if b == p.l.root {
+				// The root's background covers the canvas.
+				clip = Rect{0, 0, max(p.l.vw, r.X+r.W+b.m[1]), max(p.l.vh, r.Y+r.H+b.m[2])}
+			}
+			p.bgImage(b, pad, clip)
 		} else {
 			p.l.doc.wantImage(b.st.BgImage)
 		}
 	}
-	p.borders(b.st, r, b.b, resolveRadius(b.st, r))
+	if b.cb == nil {
+		p.borders(b.st, r, b.b, resolveRadius(b.st, r))
+	}
 	if b.kind == kReplaced {
 		p.replaced(b)
 	}
 }
 
-func (p *painter) gradient(cs []css.Color, r Rect) {
-	if len(cs) == 1 {
-		p.emit(Op{Kind: OpFill, R: r, Color: cs[0]})
-		return
+func (p *painter) gradient(g *Gradient, r Rect) {
+	// Drawn along the nearest axis.
+	a := math.Mod(math.Round(g.Angle/90)*90, 360)
+	length := r.H
+	if a == 90 || a == 270 {
+		length = r.W
 	}
-	n := int(min(32, max(2, r.H/4)))
-	for i := range n {
-		t := float64(i) / float64(n-1)
-		pos := t * float64(len(cs)-1)
-		a := int(pos)
-		if a >= len(cs)-1 {
-			a = len(cs) - 2
+	// Stop positions: unset ones are spread evenly between set ones, and
+	// none is before the one before it.
+	n := len(g.Stops)
+	pos := make([]float64, n)
+	set := make([]bool, n)
+	for i, st := range g.Stops {
+		if !st.Pos.Auto {
+			pos[i], set[i] = st.Pos.Resolve(length), true
 		}
-		f := pos - float64(a)
-		c0, c1 := cs[a], cs[a+1]
-		mix := func(x, y uint8) uint8 { return uint8(float64(x)*(1-f) + float64(y)*f + 0.5) }
-		c := css.Color{R: mix(c0.R, c1.R), G: mix(c0.G, c1.G), B: mix(c0.B, c1.B), A: mix(c0.A, c1.A)}
-		y0 := r.Y + r.H*float64(i)/float64(n)
-		y1 := r.Y + r.H*float64(i+1)/float64(n)
-		p.emit(Op{Kind: OpFill, R: Rect{r.X, math.Floor(y0), r.W, math.Ceil(y1) - math.Floor(y0)}, Color: c})
 	}
+	if !set[0] {
+		pos[0], set[0] = 0, true
+	}
+	if !set[n-1] {
+		pos[n-1], set[n-1] = max(length, pos[0]), true
+	}
+	for i := 1; i < n; i++ {
+		if set[i] {
+			pos[i] = max(pos[i], pos[i-1])
+		}
+	}
+	for i := 1; i < n; i++ {
+		if set[i] {
+			continue
+		}
+		j := i
+		for !set[j] {
+			j++
+		}
+		for k := i; k < j; k++ {
+			pos[k] = pos[i-1] + (pos[j]-pos[i-1])*float64(k-i+1)/float64(j-i+1)
+		}
+		i = j
+	}
+	band := func(t0, t1 float64, c css.Color) {
+		t0, t1 = max(t0, 0), min(t1, length)
+		if t1 <= t0 || c.A == 0 {
+			return
+		}
+		var br Rect
+		switch a {
+		case 0: // to the top
+			br = Rect{r.X, r.Y + r.H - t1, r.W, t1 - t0}
+		case 90:
+			br = Rect{r.X + t0, r.Y, t1 - t0, r.H}
+		case 270:
+			br = Rect{r.X + r.W - t1, r.Y, t1 - t0, r.H}
+		default:
+			br = Rect{r.X, r.Y + t0, r.W, t1 - t0}
+		}
+		p.emit(Op{Kind: OpFill, R: br, Color: c})
+	}
+	band(math.Inf(-1), pos[0], g.Stops[0].Color)
+	for i := 0; i+1 < n; i++ {
+		c0, c1 := g.Stops[i].Color, g.Stops[i+1].Color
+		p0, p1 := pos[i], pos[i+1]
+		if p1 <= p0 {
+			continue
+		}
+		if c0 == c1 {
+			band(p0, p1, c0)
+			continue
+		}
+		steps := int(min(32, max(1, (p1-p0)/2)))
+		for k := range steps {
+			f := (float64(k) + 0.5) / float64(steps)
+			mix := func(x, y uint8) uint8 { return uint8(float64(x)*(1-f) + float64(y)*f + 0.5) }
+			c := css.Color{R: mix(c0.R, c1.R), G: mix(c0.G, c1.G), B: mix(c0.B, c1.B), A: mix(c0.A, c1.A)}
+			band(p0+(p1-p0)*float64(k)/float64(steps), p0+(p1-p0)*float64(k+1)/float64(steps), c)
+		}
+	}
+	band(pos[n-1], math.Inf(1), g.Stops[n-1].Color)
 }
 
 // bgImage paints a background image in area (the padding box), clipped to
@@ -442,6 +717,10 @@ func (p *painter) bgImage(b *Box, area, clip Rect) {
 		area = Rect{0, 0, p.l.vw, p.l.vh}
 	}
 	img := p.l.doc.Images[st.BgImage]
+	if si, ok := img.(*svg.Image); ok && si.Src != "" {
+		p.svgBackground(b, si, area, clip)
+		return
+	}
 	iw, ih := imageSize(img)
 	iw, ih = iw*p.l.scale, ih*p.l.scale
 	if iw <= 0 || ih <= 0 {
@@ -476,6 +755,102 @@ func (p *painter) bgImage(b *Box, area, clip Rect) {
 			ih = nh
 		}
 	}
+	p.tileImage(st, img, iw, ih, area, clip)
+}
+
+// svgBackground paints an SVG background image at the size that the
+// default sizing algorithm of CSS gives it, drawn sharp at that size.
+func (p *painter) svgBackground(b *Box, si *svg.Image, area, clip Rect) {
+	st := b.st
+	sc := p.l.scale
+	nw, nh, ratio := svg.Natural(si.Src)
+	nw, nh = nw*sc, nh*sc
+	// The specified size; -1 for auto.
+	sw, sh := -1.0, -1.0
+	f := css.Fields(st.BgSize)
+	if len(f) >= 1 && st.BgSize != "cover" && st.BgSize != "contain" {
+		u := st.units()
+		if l, ok := css.ParseLength(f[0], u); ok && !l.Auto {
+			sw = l.Resolve(area.W)
+		}
+		if len(f) > 1 {
+			if l, ok := css.ParseLength(f[1], u); ok && !l.Auto {
+				sh = l.Resolve(area.H)
+			}
+		}
+	}
+	var iw, ih float64
+	switch {
+	case st.BgSize == "cover" || st.BgSize == "contain":
+		iw, ih = area.W, area.H
+		if ratio > 0 {
+			if (area.W/area.H > ratio) == (st.BgSize == "cover") {
+				iw, ih = area.W, area.W/ratio
+			} else {
+				iw, ih = area.H*ratio, area.H
+			}
+		}
+	case sw >= 0 && sh >= 0:
+		iw, ih = sw, sh
+	case sw >= 0:
+		iw, ih = sw, area.H
+		if ratio > 0 {
+			ih = sw / ratio
+		} else if nh > 0 {
+			ih = nh
+		}
+	case sh >= 0:
+		iw, ih = area.W, sh
+		if ratio > 0 {
+			iw = sh * ratio
+		} else if nw > 0 {
+			iw = nw
+		}
+	case nw > 0 && nh > 0:
+		iw, ih = nw, nh
+	case nw > 0:
+		iw, ih = nw, area.H
+		if ratio > 0 {
+			ih = nw / ratio
+		}
+	case nh > 0:
+		iw, ih = area.W, nh
+		if ratio > 0 {
+			iw = nh * ratio
+		}
+	case ratio > 0:
+		// Contained in the area.
+		if area.W/area.H > ratio {
+			iw, ih = area.H*ratio, area.H
+		} else {
+			iw, ih = area.W, area.W/ratio
+		}
+	default:
+		iw, ih = area.W, area.H
+		// Percentages on the svg element are of the area.
+		if wp, hp := svg.NaturalPercent(si.Src); wp > 0 || hp > 0 {
+			if wp > 0 {
+				iw = area.W * wp / 100
+			}
+			if hp > 0 {
+				ih = area.H * hp / 100
+			}
+		}
+	}
+	w, h := int(math.Round(iw)), int(math.Round(ih))
+	if w < 1 || h < 1 || w > 4096 || h > 4096 {
+		return
+	}
+	img := p.l.doc.svgImage(si, w, h, sc, true)
+	if img == nil {
+		return
+	}
+	p.tileImage(st, img, float64(w), float64(h), area, clip)
+}
+
+// tileImage paints img at iw by ih, placed and repeated in area as the
+// background properties say, clipped to clip.
+func (p *painter) tileImage(st *Style, img image.Image, iw, ih float64, area, clip Rect) {
 	if iw < 1 || ih < 1 {
 		return
 	}
@@ -502,8 +877,26 @@ func (p *painter) bgImage(b *Box, area, clip Rect) {
 	}
 	tiles := ((x1 - x0) / iw) * ((y1 - y0) / ih)
 	if tiles > 4000 {
-		// Too many tiles to draw one by one: use the average colour.
-		return
+		// Too many tiles to draw one by one: draw a larger image made of
+		// the small one repeated.
+		nx, ny := 1, 1
+		if rx {
+			nx = max(1, int(math.Ceil(64/iw)))
+		}
+		if ry {
+			ny = max(1, int(math.Ceil(64/ih)))
+		}
+		big := p.l.doc.tiled(img, nx, ny)
+		if big == nil || ((x1-x0)/(iw*float64(nx)))*((y1-y0)/(ih*float64(ny))) > 4000 {
+			return
+		}
+		img, iw, ih = big, iw*float64(nx), ih*float64(ny)
+		if rx {
+			x0 = x - math.Ceil((x-clip.X)/iw)*iw
+		}
+		if ry {
+			y0 = y - math.Ceil((y-clip.Y)/ih)*ih
+		}
 	}
 	p.pushClip(clip)
 	for ty := y0; ty < y1; ty += ih {
@@ -677,6 +1070,14 @@ func (p *painter) dashes(i int, r Rect, bw [4]float64, c css.Color, dotted bool)
 func (p *painter) replaced(b *Box) {
 	cr := Rect{b.x, b.y, b.w, b.h}
 	st := b.st
+	if si, ok := b.img.(*svg.Image); ok && si.Src != "" && st.ObjectFit != "contain" && st.ObjectFit != "cover" && st.ObjectFit != "scale-down" {
+		// Drawn at its size, sharp; without a viewBox it is not scaled.
+		w, h := int(math.Round(cr.W)), int(math.Round(cr.H))
+		if img := p.l.doc.svgImage(si, w, h, p.l.scale, false); img != nil {
+			p.emit(Op{Kind: OpImage, R: Rect{math.Round(cr.X), math.Round(cr.Y), float64(w), float64(h)}, Img: img})
+		}
+		return
+	}
 	if b.img != nil {
 		dst := cr
 		iw, ih := imageSize(b.img)
@@ -701,7 +1102,7 @@ func (p *painter) replaced(b *Box) {
 	}
 	if b.node != nil && b.node.DataAtom == atom.Svg {
 		w, h := int(math.Round(cr.W)), int(math.Round(cr.H))
-		if img := p.l.doc.inlineSVG(b.node, w, h, st.Color); img != nil {
+		if img := p.l.doc.inlineSVG(b.node, w, h, p.l.scale, st.Color); img != nil {
 			p.emit(Op{Kind: OpImage, R: Rect{math.Round(cr.X), math.Round(cr.Y), float64(w), float64(h)}, Img: img})
 		}
 		return
@@ -806,5 +1207,74 @@ func linkTargets(d *Document) map[*html.Node]string {
 		}
 	}
 	walk(d.Root, "")
+	return m
+}
+
+// tablePartCells returns the border boxes of the cells a row, row group,
+// column or column group spans, cut to its box.
+func tablePartCells(b *Box) []Rect {
+	r := b.borderBox()
+	var out []Rect
+	add := func(row *Box) {
+		for _, c := range row.kids {
+			if c.st.Display != "table-cell" || c.outOfFlow() {
+				continue
+			}
+			if x := c.borderBox().Intersect(r); x.W > 0 && x.H > 0 {
+				out = append(out, x)
+			}
+		}
+	}
+	switch {
+	case b.kind == kRow:
+		add(b)
+	case b.kind == kRowGroup:
+		for _, row := range b.kids {
+			if row.kind == kRow {
+				add(row)
+			}
+		}
+	default:
+		// A column: the cells of its table that are in it.
+		t := b.parent
+		for t != nil && t.kind != kTable {
+			t = t.parent
+		}
+		if t == nil || t.grid == nil {
+			return []Rect{r}
+		}
+		for _, row := range t.grid.rows {
+			add(row)
+		}
+	}
+	return out
+}
+
+type tileKey struct {
+	img    image.Image
+	nx, ny int
+}
+
+// tiled returns img repeated nx times across and ny times down.
+func (d *Document) tiled(img image.Image, nx, ny int) image.Image {
+	key := tileKey{img, nx, ny}
+	if m, ok := d.tiles[key]; ok {
+		return m
+	}
+	b := img.Bounds()
+	w, h := b.Dx(), b.Dy()
+	if w <= 0 || h <= 0 || w*nx*h*ny > 1<<22 {
+		return nil
+	}
+	m := image.NewRGBA(image.Rect(0, 0, w*nx, h*ny))
+	for j := range ny {
+		for i := range nx {
+			draw.Draw(m, image.Rect(i*w, j*h, (i+1)*w, (j+1)*h), img, b.Min, draw.Src)
+		}
+	}
+	if d.tiles == nil || len(d.tiles) > 64 {
+		d.tiles = map[tileKey]image.Image{}
+	}
+	d.tiles[key] = m
 	return m
 }

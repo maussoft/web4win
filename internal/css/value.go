@@ -129,9 +129,13 @@ func (l Length) Resolve(base float64) float64 {
 // IsPct tells that the length depends on its base.
 func (l Length) IsPct() bool { return !l.Auto && l.Pct != 0 }
 
+// IsZero reports whether l is 0 (auto is not).
+func (l Length) IsZero() bool { return !l.Auto && l.Pct == 0 && l.Px == 0 }
+
 // Units are the sizes used to turn relative lengths into pixels.
 type Units struct {
 	Em, Rem, Ex   float64
+	Ch            float64 // the width of "0"; 0 means half an em
 	VW, VH        float64 // the viewport, in pixels
 	PctIsEm       bool    // for font-size, where % is of the parent font size
 	AllowUnitless bool    // a plain number is pixels (quirks, HTML attributes)
@@ -221,6 +225,9 @@ func ParseLength(s string, u Units) (Length, bool) {
 	case "ex":
 		return Px(num * u.Ex), true
 	case "ch":
+		if u.Ch > 0 {
+			return Px(num * u.Ch), true
+		}
 		return Px(num * u.Em * 0.5), true
 	case "pt":
 		return Px(num * 96 / 72 * sc), true

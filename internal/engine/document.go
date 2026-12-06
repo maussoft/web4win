@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -27,6 +28,7 @@ type sheetSlot struct {
 	base    string
 	loaded  bool
 	imports []*sheetSlot
+	charset string // of the <link>
 }
 
 // Refresh is a <meta http-equiv="refresh">.
@@ -37,11 +39,15 @@ type Refresh struct {
 
 // Document is a parsed HTML document with the resources it uses.
 type Document struct {
-	URL     string
-	baseURL string
-	Root    *html.Node
-	Title   string
-	Refresh *Refresh
+	Charset    string                  // the encoding of the page, which its style sheets default to
+	langMarked bool                    // the elements have their language attribute
+	tiles      map[tileKey]image.Image // small background images repeated
+	xml        bool                    // parsed as XML: element names are case-sensitive
+	URL        string
+	baseURL    string
+	Root       *html.Node
+	Title      string
+	Refresh    *Refresh
 
 	slots    []*sheetSlot
 	uaSheet  *sheetSource
@@ -81,6 +87,10 @@ func Parse(r io.Reader, pageURL string) (*Document, error) {
 			return nil, err
 		}
 	}
+	return newDocument(root, pageURL), nil
+}
+
+func newDocument(root *html.Node, pageURL string) *Document {
 	d := &Document{
 		URL: pageURL, baseURL: pageURL, Root: root,
 		uaSheet: &sheetSource{sheet: uaSheet, ua: true},
@@ -88,7 +98,7 @@ func Parse(r io.Reader, pageURL string) (*Document, error) {
 		Values: map[*html.Node]string{}, Checked: map[*html.Node]bool{}, inline: map[string][]css.Decl{},
 	}
 	d.scan()
-	return d, nil
+	return d
 }
 
 var publicDoctype = regexp.MustCompile(`(?is)^((?:\s|<!--.*?-->)*)<!doctype\s+html\s+public\s*("[^"]*"|'[^']*')\s*>`)
@@ -168,6 +178,31 @@ func ParseString(s, pageURL string) *Document {
 // BaseURL is the URL that relative links resolve against.
 func (d *Document) BaseURL() string { return d.baseURL }
 
+// Quirks reports whether the document is in quirks mode: an HTML page
+// without a doctype.
+func (d *Document) Quirks() bool {
+	if d.xml {
+		return false
+	}
+	for c := d.Root.FirstChild; c != nil; c = c.NextSibling {
+		if c.Type == html.DoctypeNode {
+			return false
+		}
+	}
+	return true
+}
+
+// SheetCharset returns the encoding a style sheet at u has when neither
+// it nor its response says: that of its <link>, else of the document.
+func (d *Document) SheetCharset(u string) string {
+	for _, s := range d.slots {
+		if s.url == u && s.charset != "" {
+			return s.charset
+		}
+	}
+	return d.Charset
+}
+
 // Resolve makes a URL in the document absolute.
 func (d *Document) Resolve(ref string) string { return resolveURL(d.baseURL, ref) }
 
@@ -210,7 +245,7 @@ func (d *Document) scan() {
 				if isSheet && !alt && href != "" && isStyleType(attrVal(n, "type")) {
 					if _, disabled := getAttr(n, "disabled"); !disabled {
 						u := resolveURL(d.baseURL, href)
-						d.slots = append(d.slots, &sheetSlot{url: u, media: attrVal(n, "media"), base: u})
+						d.slots = append(d.slots, &sheetSlot{url: u, media: attrVal(n, "media"), base: u, charset: attrVal(n, "charset")})
 					}
 				}
 			case atom.Svg, atom.Math:
@@ -263,6 +298,10 @@ func parseRefresh(c string) *Refresh {
 
 func (d *Document) addImports(s *sheetSlot) {
 	for _, im := range s.sheet.Imports {
+		// After a rule it is ignored; invalid rules do not count.
+		if im.Late || slices.ContainsFunc(s.sheet.Rules[:im.Rules], func(r css.Rule) bool { return validSelector(r.Selector) }) {
+			continue
+		}
 		u := resolveURL(s.base, im.URL)
 		if len(s.imports) > 32 {
 			break
@@ -522,7 +561,11 @@ func (d *Document) sheets() []*sheetSource {
 func (d *Document) cascade(vw, vh, scale float64) {
 	key := [3]float64{vw, vh, scale}
 	if d.index == nil {
-		d.index = compileRules(d.sheets())
+		if !d.langMarked {
+			markLanguages(d.Root, "")
+			d.langMarked = true
+		}
+		d.index = compileRules(d.sheets(), d.xml)
 		d.styles = nil
 	}
 	changed := d.index.updateMedia(css.MediaEnv{Width: vw / scale, Height: vh / scale})
@@ -552,7 +595,7 @@ func (d *Document) cascade(vw, vh, scale float64) {
 				}
 			}
 			h := hints(c, parent.units())
-			st := computeStyle(declsFor(buf, inl, h, ""), parent)
+			st := computeStyle(declsFor(buf, inl, h, "", d.baseURL), parent)
 			st.finish(parent)
 			if c.DataAtom == atom.Html {
 				st.rootSize = st.FontSize
@@ -566,9 +609,19 @@ func (d *Document) cascade(vw, vh, scale float64) {
 				}
 			}
 			if hasPseudo && !isVoid(c) {
-				for _, which := range []string{"before", "after"} {
-					ds := declsFor(buf, nil, nil, which)
+				for _, which := range []string{"before", "after", "first-letter", "first-line"} {
+					ds := declsFor(buf, nil, nil, which, d.baseURL)
 					if len(ds) == 0 {
+						continue
+					}
+					if which == "first-letter" || which == "first-line" {
+						ps := computeStyle(ds, st)
+						ps.finish(st)
+						if which == "first-letter" {
+							ns.firstLetter, ns.letterDecls = ps, ds
+						} else {
+							ns.firstLine = ps
+						}
 						continue
 					}
 					ps := computeStyle(ds, st)
@@ -596,7 +649,7 @@ func (d *Document) cascade(vw, vh, scale float64) {
 
 func isVoid(n *html.Node) bool {
 	switch n.DataAtom {
-	case atom.Img, atom.Input, atom.Br, atom.Hr, atom.Meta, atom.Link, atom.Area, atom.Base, atom.Col, atom.Embed, atom.Source, atom.Track, atom.Wbr, atom.Select, atom.Textarea, atom.Iframe:
+	case atom.Img, atom.Input, atom.Br, atom.Col, atom.Embed, atom.Source, atom.Track, atom.Wbr, atom.Select, atom.Textarea, atom.Iframe:
 		return true
 	}
 	return false

@@ -15,6 +15,7 @@ thead { display: table-header-group; vertical-align: middle }
 tbody { display: table-row-group; vertical-align: middle }
 tfoot { display: table-footer-group; vertical-align: middle }
 tr { display: table-row; vertical-align: inherit }
+table > tr { vertical-align: middle }
 td, th { display: table-cell; vertical-align: inherit; padding: 1px }
 th { font-weight: bold; text-align: center }
 col { display: table-column }
@@ -33,10 +34,10 @@ h5 { font-size: 0.83em; margin: 1.67em 0; font-weight: bold }
 h6 { font-size: 0.67em; margin: 2.33em 0; font-weight: bold }
 article h1, aside h1, nav h1, section h1 { font-size: 1.5em; margin: 0.83em 0 }
 pre, listing, xmp, plaintext { white-space: pre; margin: 1em 0 }
-pre, code, kbd, samp, tt, listing, xmp, plaintext { font-family: monospace; font-size: 0.8125em }
+pre, code, kbd, samp, tt, listing, xmp, plaintext { font-family: monospace }
 pre code, pre kbd, pre samp, pre tt { font-size: 1em }
 textarea { font-family: monospace }
-ul, ol, menu, dir { margin: 1em 0; padding-left: 40px }
+ul, ol, menu, dir { margin: 1em 0; padding-left: 40px; counter-reset: list-item }
 ol { list-style-type: decimal }
 ul ul, ol ul, ul ol, ol ol, menu ul, ul menu { margin-top: 0; margin-bottom: 0 }
 ul ul, ol ul, menu ul { list-style-type: circle }
@@ -64,9 +65,11 @@ details[open] > summary { list-style-type: disclosure-open }
 details > :not(summary) { display: none }
 details[open] > :not(summary) { display: block }
 details[open] > :not(summary):not(div):not(p):not(ul):not(ol) { display: revert }
-input, select, button, textarea { display: inline-block; font: 13.333px Arial, sans-serif; color: black; letter-spacing: normal; word-spacing: normal; text-transform: none; text-indent: 0; text-align: start; box-sizing: border-box }
+input, select, button, textarea { display: inline-block; font: 13.333px Arial, sans-serif; color: black; letter-spacing: normal; word-spacing: normal; text-transform: none; text-indent: 0; text-align: start }
 input, textarea { background-color: white; border: 2px inset #767676; padding: 1px 2px }
-input { width: 153px; height: 21px }
+input { width: 145px; height: 15px }
+select, button, input[type=checkbox], input[type=radio], input[type=submit], input[type=button], input[type=reset], input[type=image],
+input[type=file], input[type=range], input[type=color] { box-sizing: border-box }
 input[size] { width: auto }
 input[type=checkbox], input[type=radio] { width: 13px; height: 13px; margin: 3px 3px 3px 4px; padding: 0; border: 1px solid #767676 }
 input[type=radio] { border-radius: 50% }
@@ -74,11 +77,16 @@ input[type=submit], input[type=button], input[type=reset], input[type=image], bu
   width: auto; height: auto; padding: 1px 6px; border: 2px outset #767676; background-color: #efefef; text-align: center; white-space: nowrap }
 select { border: 1px solid #767676; background-color: white; padding: 0 2px; height: 19px }
 select[multiple], select[size] { height: auto }
-textarea { width: 182px; height: 36px; white-space: pre-wrap; font-size: 13.333px; vertical-align: text-bottom }
+textarea { width: 174px; height: 30px; white-space: pre-wrap; font-size: 13.333px; vertical-align: text-bottom }
 input[type=file] { border: none; background: none; width: auto }
 input[type=range] { width: 129px; border: none; background: none }
 input[type=color] { width: 50px; height: 27px }
 option, optgroup { display: none }
+[dir=rtl i] { direction: rtl }
+[dir=ltr i] { direction: ltr }
+[dir]:not(html):not(bdo), bdi { unicode-bidi: isolate }
+bdo { unicode-bidi: bidi-override }
+bdi:not([dir]) { unicode-bidi: plaintext }
 q::before { content: open-quote }
 q::after { content: close-quote }
 br::before { content: "\A"; white-space: pre-line }

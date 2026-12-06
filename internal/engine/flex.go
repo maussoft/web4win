@@ -329,7 +329,7 @@ func (l *layouter) layoutFlex(c *Box, cssH float64) {
 				shift(k, cross-mb.X, pos-mb.Y)
 				pos += mb.H + gap
 			}
-			dx, dy := relativeOffset(k.st, c.w, cssH)
+			dx, dy := relativeOffset(k.st, c.w, cssH, c.st.Direction == "rtl")
 			shift(k, dx, dy)
 			if !c.hasBase && k.hasBase {
 				c.baseline, c.hasBase = k.baseline, true

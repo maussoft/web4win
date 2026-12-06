@@ -1,0 +1,447 @@
+package raster
+
+import (
+	"bytes"
+	"fmt"
+	"image"
+	"image/draw"
+	"image/png"
+	"io/fs"
+	"net/url"
+	"os"
+	"os/exec"
+	pathpkg "path"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/maussoft/web4win/internal/engine"
+	"github.com/maussoft/web4win/internal/fetch"
+	"golang.org/x/image/font/opentype"
+)
+
+// The CSS 2.1 reftests of the Web Platform Tests, at a fixed commit so that
+// the list of known failures stays valid.
+const (
+	wptRepo   = "https://github.com/web-platform-tests/wpt.git"
+	wptCommit = "5b1610119463e24e1bd85746b390785d829a30ef"
+	wptHost   = "http://web-platform.test/"
+	wptFails  = "testdata/wpt-css2-fail.txt"
+)
+
+var wptDirs = []string{"css/CSS2", "css/support", "css/reference", "fonts"}
+
+// Tests with these flags need a feature that a reftest cannot check here:
+// user interaction, paged media, script, animation or a server.
+var wptSkipFlags = []string{"interact", "paged", "dom", "animated", "userstyle", "http", "history", "scroll"}
+
+// TestWPTCSS2 renders each CSS 2.1 reftest and its reference and compares
+// them. The tests that fail are listed in testdata/wpt-css2-fail.txt; the
+// test fails when another one fails, and logs the listed ones that pass.
+// WEB4WIN_WPT_UPDATE=1 rewrites the list, WEB4WIN_WPT=dir uses a checkout
+// of the Web Platform Tests instead of downloading one, WEB4WIN_WPT_RUN=re
+// runs only the tests whose path matches, and with WEB4WIN_PNG=dir the
+// failures are saved as images.
+func TestWPTCSS2(t *testing.T) {
+	if testing.Short() {
+		t.Skip("the Web Platform Tests are not run in short mode")
+	}
+	root := wptCheckout(t)
+	ahem, err := os.ReadFile(filepath.Join(root, "fonts", "Ahem.ttf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ahemFont, err := opentype.Parse(ahem)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A Fonts is not safe for concurrent use: each worker has its own.
+	pool := make(chan *Fonts, runtime.GOMAXPROCS(0))
+	for range cap(pool) {
+		pool <- &Fonts{Extra: map[string]*opentype.Font{"ahem": ahemFont}, Aliased: true}
+	}
+
+	var filter *regexp.Regexp
+	if re := os.Getenv("WEB4WIN_WPT_RUN"); re != "" {
+		filter = regexp.MustCompile(re)
+	}
+	tests := wptTests(t, root, filter)
+	out := os.Getenv("WEB4WIN_PNG")
+
+	results := make([]string, len(tests)) // "" when passed, else the reason
+	var wg sync.WaitGroup
+	for i, tc := range tests {
+		wg.Add(1)
+		fonts := <-pool
+		go func() {
+			defer wg.Done()
+			done := make(chan string, 1)
+			go func() {
+				defer func() {
+					if r := recover(); r != nil {
+						done <- fmt.Sprintf("panic: %v", r)
+					}
+				}()
+				done <- tc.run(root, fonts, out)
+			}()
+			select {
+			case r := <-done:
+				results[i] = r
+				pool <- fonts
+			case <-time.After(20 * time.Second):
+				// The fonts stay with the test that hangs.
+				results[i] = "timeout"
+				pool <- &Fonts{Extra: fonts.Extra, Aliased: true}
+			}
+		}()
+	}
+	wg.Wait()
+
+	known := map[string]bool{}
+	if b, err := os.ReadFile(wptFails); err == nil {
+		for _, l := range strings.Split(string(b), "\n") {
+			if l = strings.TrimSpace(l); l != "" && !strings.HasPrefix(l, "#") {
+				known[l] = true
+			}
+		}
+	}
+	var fails, newFails, fixed []string
+	for i, tc := range tests {
+		if results[i] == "" {
+			if known[tc.path] {
+				fixed = append(fixed, tc.path)
+			}
+			continue
+		}
+		fails = append(fails, tc.path)
+		if !known[tc.path] {
+			newFails = append(newFails, tc.path+": "+results[i])
+		}
+	}
+	t.Logf("%d of %d tests pass", len(tests)-len(fails), len(tests))
+	if os.Getenv("WEB4WIN_WPT_UPDATE") != "" {
+		if filter != nil {
+			t.Fatal("WEB4WIN_WPT_UPDATE with WEB4WIN_WPT_RUN would drop the other tests from the list")
+		}
+		var b bytes.Buffer
+		b.WriteString("# The CSS 2.1 reftests of the Web Platform Tests that fail, see TestWPTCSS2.\n")
+		for _, f := range fails {
+			b.WriteString(f + "\n")
+		}
+		if err := os.WriteFile(wptFails, b.Bytes(), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	if len(fixed) > 0 {
+		t.Logf("%d listed tests pass now, run with WEB4WIN_WPT_UPDATE=1 to update the list:\n%s", len(fixed), strings.Join(fixed, "\n"))
+	}
+	if len(newFails) > 0 {
+		t.Errorf("%d tests fail that are not listed:\n%s", len(newFails), strings.Join(newFails, "\n"))
+	}
+}
+
+// wptCheckout returns the directory of the Web Platform Tests: $WEB4WIN_WPT,
+// or a sparse clone at wptCommit in the user's cache directory, made on the
+// first run. Without git or a network the test is skipped.
+func wptCheckout(t *testing.T) string {
+	if dir := os.Getenv("WEB4WIN_WPT"); dir != "" {
+		return dir
+	}
+	cache, err := os.UserCacheDir()
+	if err != nil {
+		cache = os.TempDir()
+	}
+	dir := filepath.Join(cache, "web4win", "wpt-"+wptCommit[:12])
+	if _, err := os.Stat(filepath.Join(dir, "fonts", "Ahem.ttf")); err == nil {
+		return dir
+	}
+	git := func(args ...string) {
+		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+		if b, err := cmd.CombinedOutput(); err != nil {
+			os.RemoveAll(dir)
+			t.Skipf("cannot download the Web Platform Tests: git %s: %v\n%s", strings.Join(args, " "), err, b)
+		}
+	}
+	os.RemoveAll(dir)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Skip(err)
+	}
+	t.Logf("downloading the CSS 2.1 tests of the Web Platform Tests into %s", dir)
+	git("init", "-q")
+	git("remote", "add", "origin", wptRepo)
+	git("sparse-checkout", "set", "--no-cone", strings.Join(wptDirs, "\n"))
+	git("fetch", "-q", "--depth", "1", "--filter=blob:none", "origin", wptCommit)
+	git("checkout", "-q", "FETCH_HEAD")
+	return dir
+}
+
+type wptTest struct {
+	path     string // relative to the checkout, with slashes
+	refs     []string
+	mismatch []bool
+	maxDiff  int // the fuzzy allowance: per channel, and in pixels
+	maxCount int
+}
+
+var (
+	wptLinkRe  = regexp.MustCompile(`(?is)<link\b[^>]*>`)
+	wptRelRe   = regexp.MustCompile(`(?is)\brel\s*=\s*["']?(match|mismatch)\b`)
+	wptHrefRe  = regexp.MustCompile(`(?is)\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))`)
+	wptFlagsRe = regexp.MustCompile(`(?is)<meta\s+name=["']flags["']\s+content=["']([^"']*)["']`)
+	wptFuzzyRe = regexp.MustCompile(`(?is)<meta\s+name=["']fuzzy["']\s+content=["']([^"']*)["']`)
+	wptRangeRe = regexp.MustCompile(`(maxDifference|totalPixels)\s*=\s*(\d+)(?:\s*-\s*(\d+))?`)
+)
+
+// wptTests lists the reftests under css/CSS2 that can run here.
+// wptRefRe matches the names of reference files, as WPT tells them apart.
+var wptRefRe = regexp.MustCompile(`(^|[-_])(not)?ref([-_]|$)`)
+
+func wptTests(t *testing.T, root string, filter *regexp.Regexp) []wptTest {
+	var tests []wptTest
+	err := filepath.WalkDir(filepath.Join(root, "css", "CSS2"), func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			switch d.Name() {
+			case "support", "reference", "reftest", "generate":
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		switch pathpkg.Ext(d.Name()) {
+		case ".xht", ".html", ".htm", ".xhtml":
+		default:
+			return nil
+		}
+		// References are not tests, though some link to a reference of
+		// their own.
+		if wptRefRe.MatchString(strings.TrimSuffix(d.Name(), pathpkg.Ext(d.Name()))) {
+			return nil
+		}
+		rel, _ := filepath.Rel(root, p)
+		rel = filepath.ToSlash(rel)
+		if filter != nil && !filter.MatchString(rel) {
+			return nil
+		}
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		src := string(b)
+		if strings.Contains(strings.ToLower(src), "<script") {
+			return nil
+		}
+		if m := wptFlagsRe.FindStringSubmatch(src); m != nil {
+			for _, f := range strings.Fields(m[1]) {
+				if slices.Contains(wptSkipFlags, f) {
+					return nil
+				}
+			}
+		}
+		tc := wptTest{path: rel}
+		for _, l := range wptLinkRe.FindAllString(src, -1) {
+			rm := wptRelRe.FindStringSubmatch(l)
+			hm := wptHrefRe.FindStringSubmatch(l)
+			if rm == nil || hm == nil {
+				continue
+			}
+			href := strings.TrimSpace(hm[1] + hm[2] + hm[3])
+			ref, err := url.Parse(href)
+			if err != nil {
+				continue
+			}
+			base, _ := url.Parse(wptHost + rel)
+			tc.refs = append(tc.refs, strings.TrimPrefix(base.ResolveReference(ref).String(), wptHost))
+			tc.mismatch = append(tc.mismatch, strings.EqualFold(rm[1], "mismatch"))
+		}
+		if len(tc.refs) == 0 {
+			return nil
+		}
+		if m := wptFuzzyRe.FindStringSubmatch(src); m != nil {
+			for _, r := range wptRangeRe.FindAllStringSubmatch(m[1], -1) {
+				n, _ := strconv.Atoi(r[2])
+				if r[3] != "" {
+					n, _ = strconv.Atoi(r[3])
+				}
+				if r[1] == "maxDifference" {
+					tc.maxDiff = n
+				} else {
+					tc.maxCount = n
+				}
+			}
+		}
+		tests = append(tests, tc)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tests
+}
+
+// run renders the test and its references and returns why it fails, or
+// "" when it passes. As in wptrunner, the references are alternatives: it
+// passes when it looks like one of the match references or unlike one of
+// the mismatch references.
+func (tc wptTest) run(root string, fonts *Fonts, out string) string {
+	got, err := wptRender(root, tc.path, fonts)
+	if err != nil {
+		return err.Error()
+	}
+	var why string
+	for i, ref := range tc.refs {
+		want, err := wptRender(root, ref, fonts)
+		if err != nil {
+			if why == "" {
+				why = ref + ": " + err.Error()
+			}
+			continue
+		}
+		n := wptDiff(got, want, tc.maxDiff)
+		same := n <= tc.maxCount
+		if same != tc.mismatch[i] {
+			return ""
+		}
+		if why != "" {
+			continue
+		}
+		if out != "" {
+			name := strings.NewReplacer("/", "_").Replace(tc.path)
+			savePNG(filepath.Join(out, name+".png"), got)
+			savePNG(filepath.Join(out, name+"-ref.png"), want)
+		}
+		if tc.mismatch[i] {
+			why = "looks like the mismatch reference " + ref
+		} else {
+			why = fmt.Sprintf("%d pixels differ from %s", n, ref)
+		}
+	}
+	return why
+}
+
+// wptDiff counts the pixels whose channels differ by more than max.
+func wptDiff(a, b *image.RGBA, max int) int {
+	n := 0
+	for i := 0; i < len(a.Pix); i += 4 {
+		for c := range 3 {
+			d := int(a.Pix[i+c]) - int(b.Pix[i+c])
+			if d > max || d < -max {
+				n++
+				break
+			}
+		}
+	}
+	return n
+}
+
+// wptRender renders a file of the checkout in an 800x600 viewport, with
+// the style sheets and images it refers to.
+func wptRender(root, rel string, fonts *Fonts) (*image.RGBA, error) {
+	const w, h = 800, 600
+	if rel == "about:blank" {
+		img := image.NewRGBA(image.Rect(0, 0, w, h))
+		draw.Draw(img, img.Bounds(), image.White, image.Point{}, draw.Src)
+		return img, nil
+	}
+	read := func(u string) []byte {
+		if strings.HasPrefix(u, "data:") {
+			return openData(u)
+		}
+		if !strings.HasPrefix(u, wptHost) {
+			return nil
+		}
+		p, err := url.PathUnescape(strings.TrimPrefix(u, wptHost))
+		if err != nil {
+			return nil
+		}
+		if i := strings.IndexAny(p, "?#"); i >= 0 {
+			p = p[:i]
+		}
+		b, _ := os.ReadFile(filepath.Join(root, filepath.FromSlash(pathpkg.Clean("/"+p))))
+		return b
+	}
+	src := read(wptHost + rel)
+	if src == nil {
+		return nil, fmt.Errorf("%s not found", rel)
+	}
+	parse := engine.Parse
+	if ext := pathpkg.Ext(rel); ext == ".xht" || ext == ".xhtml" {
+		parse = engine.ParseXHTML
+	}
+	doc, err := parse(bytes.NewReader(src), wptHost+rel)
+	if err != nil {
+		return nil, err
+	}
+	ct := "text/html"
+	if ext := pathpkg.Ext(rel); ext == ".xht" || ext == ".xhtml" {
+		ct = "application/xhtml+xml"
+	}
+	doc.Charset = fetch.DocCharset(src, ct)
+	for range 4 {
+		urls := doc.SheetRequests()
+		if len(urls) == 0 {
+			break
+		}
+		for _, u := range urls {
+			b := read(u)
+			if !doc.Quirks() && !isCSSFile(root, u) {
+				b = nil
+			}
+			text := fetch.DecodeText(b, "text/css; charset="+fetch.CSSCharset("", doc.SheetCharset(u), b))
+			doc.SetSheet(u, text, b != nil)
+		}
+	}
+	page := doc.Render(fonts, w, h, 1)
+	for range 3 {
+		urls := doc.ImageRequests()
+		if len(urls) == 0 {
+			break
+		}
+		for _, u := range urls {
+			var m image.Image
+			if b := read(u); b != nil {
+				m, _ = fetch.DecodeImage(b)
+			}
+			doc.SetImage(u, m)
+		}
+		page = doc.Render(fonts, w, h, 1)
+	}
+	return Paint(page, w, h, 0), nil
+}
+
+// isCSSFile reports whether the server of the test suite sends the file
+// at u as text/css: by its extension, or the .headers file next to it.
+func isCSSFile(root, u string) bool {
+	if !strings.HasPrefix(u, wptHost) {
+		return true
+	}
+	p, _ := url.PathUnescape(strings.TrimPrefix(u, wptHost))
+	if i := strings.IndexAny(p, "?#"); i >= 0 {
+		p = p[:i]
+	}
+	f := filepath.Join(root, filepath.FromSlash(pathpkg.Clean("/"+p)))
+	if h, err := os.ReadFile(f + ".headers"); err == nil {
+		for _, line := range strings.Split(string(h), "\n") {
+			if k, v, ok := strings.Cut(line, ":"); ok && strings.EqualFold(strings.TrimSpace(k), "content-type") {
+				mt, _, _ := strings.Cut(strings.TrimSpace(v), ";")
+				return strings.EqualFold(strings.TrimSpace(mt), "text/css")
+			}
+		}
+	}
+	return pathpkg.Ext(p) == ".css"
+}
+
+func savePNG(name string, img image.Image) {
+	if f, err := os.Create(name); err == nil {
+		png.Encode(f, img)
+		f.Close()
+	}
+}

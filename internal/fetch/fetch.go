@@ -21,6 +21,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"sort"
 	"strings"
@@ -342,7 +343,12 @@ func openFile(u *url.URL) (*Response, error) {
 		return nil, err
 	}
 	r := &Response{URL: u.String(), Status: 200, Header: http.Header{}, Length: fi.Size(), Body: f}
-	ct := mime.TypeByExtension(strings.ToLower(filepath.Ext(p)))
+	ext := strings.ToLower(filepath.Ext(p))
+	ct := mime.TypeByExtension(ext)
+	if ext == ".xht" || ext == ".xhtml" {
+		// Windows does not always know these.
+		ct = "application/xhtml+xml"
+	}
 	if ct == "" {
 		head := make([]byte, 512)
 		n, _ := f.Read(head)
@@ -428,6 +434,46 @@ func DecodeText(data []byte, contentType string) string {
 	// A UTF-8 byte order mark that the decoder kept.
 	return strings.TrimPrefix(string(out), "\ufeff")
 }
+
+// CSSCharset returns the encoding of a style sheet: the charset of the
+// response, else that of an @charset rule at its start, else env (that of
+// the link or the document), else UTF-8. A byte order mark wins over all
+// of them when the sheet is decoded.
+func CSSCharset(httpCharset, env string, data []byte) string {
+	if httpCharset != "" {
+		return httpCharset
+	}
+	if strings.HasPrefix(string(data), `@charset "`) {
+		rest := string(data[10:min(len(data), 60)])
+		if i := strings.IndexByte(rest, '"'); i > 0 {
+			cs := strings.ToLower(rest[:i])
+			if strings.HasPrefix(cs, "utf-16") {
+				return "utf-8" // a sheet that says so is not UTF-16
+			}
+			return cs
+		}
+	}
+	if env != "" {
+		return env
+	}
+	return "utf-8"
+}
+
+// DocCharset returns the encoding of a document with the content type
+// ct: that of a byte order mark, the content type, an XML declaration or
+// a <meta>, else windows-1252 for HTML and UTF-8 for XML.
+func DocCharset(data []byte, ct string) string {
+	head := data[:min(len(data), 1024)]
+	if bytes.HasPrefix(head, []byte("<?xml")) {
+		if m := xmlEncodingRe.FindSubmatch(head); m != nil && !bytes.HasPrefix(head, []byte{0xEF, 0xBB, 0xBF}) && !strings.Contains(ct, "charset=") {
+			return strings.ToLower(string(m[1]))
+		}
+	}
+	_, name, _ := charset.DetermineEncoding(head, ct)
+	return name
+}
+
+var xmlEncodingRe = regexp.MustCompile(`^<\?xml[^>]*encoding=["']([-_.a-zA-Z0-9]+)["']`)
 
 // DecodeImage decodes PNG, JPEG, GIF, WebP and BMP images. Images larger
 // than 64 megapixels are refused.

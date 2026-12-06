@@ -329,6 +329,8 @@ const (
 
 func cref(c css.Color) uint32 { return colorRef(c.R, c.G, c.B) }
 
+const etoRTLReading = 0x80 // ETO_RTLREADING
+
 func (p *gdiPainter) alphaFill(x0, y0, x1, y1 int32, c css.Color) {
 	if p.pixel == nil {
 		p.pixel, p.pixBuf = newDIB(1, 1)
@@ -455,7 +457,13 @@ func (p *gdiPainter) paint(ops []engine.Op, sx0, sy0 float64) {
 			if op.Spacing != 0 {
 				procSetTextCharacterExtra.Call(hdc, uintptr(rnd(op.Spacing)))
 			}
-			procExtTextOutW.Call(hdc, uintptr(rnd(op.X-sx)), uintptr(rnd(op.Y-sy)), 0, 0, uintptr(unsafe.Pointer(&u[0])), uintptr(len(u)), 0)
+			// A right-to-left run is in logical order: Windows lays it
+			// out right to left, and shapes Arabic.
+			var opts uintptr
+			if op.RTL {
+				opts = etoRTLReading
+			}
+			procExtTextOutW.Call(hdc, uintptr(rnd(op.X-sx)), uintptr(rnd(op.Y-sy)), opts, 0, uintptr(unsafe.Pointer(&u[0])), uintptr(len(u)), 0)
 			if op.Spacing != 0 {
 				procSetTextCharacterExtra.Call(hdc, 0)
 			}

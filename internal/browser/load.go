@@ -141,11 +141,16 @@ func Load(ctx context.Context, c *fetch.Client, req fetch.Request, status func(s
 	}
 	status("Reading " + hostOf(resp.URL))
 	text := fetch.DecodeText(data, resp.Header.Get("Content-Type"))
-	doc, err := engine.Parse(strings.NewReader(text), resp.URL)
+	parse := engine.Parse
+	if ct == "application/xhtml+xml" {
+		parse = engine.ParseXHTML
+	}
+	doc, err := parse(strings.NewReader(text), resp.URL)
 	if err != nil {
 		res.Err = err
 		return res
 	}
+	doc.Charset = fetch.DocCharset(data, resp.Header.Get("Content-Type"))
 	res.Doc = doc
 	LoadFragments(ctx, c, doc, status)
 	LoadSheets(ctx, c, doc, status)
@@ -214,7 +219,12 @@ func LoadSheets(ctx context.Context, c *fetch.Client, doc *engine.Document, stat
 					out[i] = res{u: u}
 					return
 				}
-				out[i] = res{u: u, text: fetch.DecodeText(data, "text/css; charset="+cssCharset(r, data)), ok: true}
+				// Outside quirks mode only a sheet sent as CSS counts.
+				if r.ContentType != "" && r.ContentType != "text/css" && !doc.Quirks() {
+					out[i] = res{u: u}
+					return
+				}
+				out[i] = res{u: u, text: fetch.DecodeText(data, "text/css; charset="+fetch.CSSCharset(r.Charset(), doc.SheetCharset(u), data)), ok: true}
 			}()
 		}
 		wg.Wait()
@@ -267,19 +277,6 @@ func LoadFragments(ctx context.Context, c *fetch.Client, doc *engine.Document, s
 			doc.SetFragment(f, out[i].text, out[i].ok)
 		}
 	}
-}
-
-func cssCharset(r *fetch.Response, data []byte) string {
-	if cs := r.Charset(); cs != "" {
-		return cs
-	}
-	if strings.HasPrefix(string(data), `@charset "`) {
-		rest := string(data[10:min(len(data), 60)])
-		if i := strings.IndexByte(rest, '"'); i > 0 {
-			return rest[:i]
-		}
-	}
-	return "utf-8"
 }
 
 // LoadImages loads images, a few at a time, and calls got for each one

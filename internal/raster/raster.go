@@ -47,6 +47,14 @@ func loadFonts() {
 
 // Fonts is a FontSource with the Go fonts.
 type Fonts struct {
+	// Extra holds more fonts by lower case family name, such as the Ahem
+	// font of the Web Platform Tests. A family listed here is used before
+	// the Go fonts.
+	Extra map[string]*opentype.Font
+	// Aliased draws text without antialiasing, each pixel fully on or off,
+	// which is how hinting snaps the square glyphs of Ahem in browsers.
+	Aliased bool
+
 	mu    sync.Mutex
 	cache map[string]*Font
 }
@@ -55,7 +63,9 @@ type Fonts struct {
 type Font struct {
 	face             font.Face
 	asc, desc, lineH float64
+	xh               float64
 	widths           map[string]float64
+	aliased          bool
 }
 
 // Ascent implements engine.Font.
@@ -63,6 +73,9 @@ func (f *Font) Ascent() float64 { return f.asc }
 
 // Descent implements engine.Font.
 func (f *Font) Descent() float64 { return f.desc }
+
+// XHeight implements engine.XHeighter.
+func (f *Font) XHeight() float64 { return f.xh }
 
 // LineHeight implements engine.Font.
 func (f *Font) LineHeight() float64 { return f.lineH }
@@ -88,8 +101,15 @@ func (fs *Fonts) Font(d engine.FontDesc) engine.Font {
 		fs.cache = map[string]*Font{}
 	}
 	mono := false
+	var extra *opentype.Font
+	extraName := ""
 	for _, fam := range d.Family {
 		lf := strings.ToLower(fam)
+		if f := fs.Extra[lf]; f != nil && extra == nil {
+			// Characters it lacks come from the families after it.
+			extra, extraName = f, "extra:"+lf
+			continue
+		}
 		if lf == "monospace" || strings.Contains(lf, "mono") || strings.Contains(lf, "courier") || strings.Contains(lf, "consolas") {
 			mono = true
 			break
@@ -98,8 +118,8 @@ func (fs *Fonts) Font(d engine.FontDesc) engine.Font {
 			break
 		}
 	}
-	name := "regular"
 	bold := d.Weight >= 600
+	name := "regular"
 	switch {
 	case mono && bold:
 		name = "monobold"
@@ -113,21 +133,142 @@ func (fs *Fonts) Font(d engine.FontDesc) engine.Font {
 		name = "italic"
 	}
 	size := math.Max(1, d.Size)
-	key := name + "/" + strconv.FormatFloat(size, 'f', -1, 64)
+	key := extraName + "/" + name + "/" + strconv.FormatFloat(size, 'f', -1, 64)
 	if f, ok := fs.cache[key]; ok {
 		return f
 	}
-	face, err := opentype.NewFace(faces[name], &opentype.FaceOptions{Size: size, DPI: 72, Hinting: font.HintingFull})
+	opts := &opentype.FaceOptions{Size: size, DPI: 72, Hinting: font.HintingFull}
+	var face font.Face
+	face, err := opentype.NewFace(faces[name], opts)
 	if err != nil {
 		panic(err)
 	}
+	if extra != nil {
+		ef, err := opentype.NewFace(extra, opts)
+		if err != nil {
+			panic(err)
+		}
+		face = fallbackFace{ef, face}
+	}
+	face = blankSpaces{face, fixed.Int26_6(size * 64)}
 	m := face.Metrics()
 	f := &Font{
 		face: face, asc: float64(m.Ascent) / 64, desc: float64(m.Descent) / 64,
-		lineH: float64(m.Height) / 64, widths: map[string]float64{},
+		lineH: float64(m.Height) / 64, widths: map[string]float64{}, aliased: fs.Aliased,
 	}
+	f.xh = float64(m.XHeight) / 64
+	if extra != nil {
+		// The x-height of the extra font, which draws the text.
+		if em, err := opentype.NewFace(extra, opts); err == nil {
+			f.xh = float64(em.Metrics().XHeight) / 64
+		}
+	}
+	// The normal line height is never less than the content area.
+	f.lineH = max(f.lineH, f.asc+f.desc)
 	fs.cache[key] = f
 	return f
+}
+
+// blankSpaces draws the Unicode spaces that Face lacks as blanks of their
+// usual width, as browsers do with a fallback font.
+type blankSpaces struct {
+	font.Face
+	em fixed.Int26_6
+}
+
+// spaceFrac is the width of the Unicode spaces in em.
+var spaceFrac = map[rune][2]int{
+	0x2000: {1, 2}, 0x2001: {1, 1}, 0x2002: {1, 2}, 0x2003: {1, 1}, 0x2004: {1, 3},
+	0x2005: {1, 4}, 0x2006: {1, 6}, 0x2009: {1, 5}, 0x200A: {1, 10}, 0x202F: {1, 5},
+	0x205F: {2, 9}, 0x3000: {1, 1},
+}
+
+// spaceWidth returns the width of the space character r, or 0 when r is
+// not one.
+func (f blankSpaces) spaceWidth(r rune) fixed.Int26_6 {
+	switch r {
+	case 0x2007: // figure space
+		if a, ok := f.Face.GlyphAdvance('0'); ok {
+			return a
+		}
+	case 0x2008: // punctuation space
+		if a, ok := f.Face.GlyphAdvance('.'); ok {
+			return a
+		}
+	}
+	if q, ok := spaceFrac[r]; ok {
+		return f.em * fixed.Int26_6(q[0]) / fixed.Int26_6(q[1])
+	}
+	return 0
+}
+
+func (f blankSpaces) blank(r rune) (fixed.Int26_6, bool) {
+	if r < 0x2000 {
+		return 0, false
+	}
+	if _, ok := f.Face.GlyphAdvance(r); ok {
+		return 0, false
+	}
+	w := f.spaceWidth(r)
+	return w, w > 0
+}
+
+var emptyMask = image.NewAlpha(image.Rect(0, 0, 1, 1))
+
+func (f blankSpaces) Glyph(dot fixed.Point26_6, r rune) (image.Rectangle, image.Image, image.Point, fixed.Int26_6, bool) {
+	if w, ok := f.blank(r); ok {
+		return image.Rectangle{}, emptyMask, image.Point{}, w, true
+	}
+	return f.Face.Glyph(dot, r)
+}
+
+func (f blankSpaces) GlyphBounds(r rune) (fixed.Rectangle26_6, fixed.Int26_6, bool) {
+	if w, ok := f.blank(r); ok {
+		return fixed.Rectangle26_6{}, w, true
+	}
+	return f.Face.GlyphBounds(r)
+}
+
+func (f blankSpaces) GlyphAdvance(r rune) (fixed.Int26_6, bool) {
+	if w, ok := f.blank(r); ok {
+		return w, true
+	}
+	return f.Face.GlyphAdvance(r)
+}
+
+// fallbackFace draws with Face and takes the glyphs it lacks from fallback.
+type fallbackFace struct {
+	font.Face
+	fallback font.Face
+}
+
+func (f fallbackFace) pick(r rune) font.Face {
+	if _, ok := f.Face.GlyphAdvance(r); ok || r < ' ' {
+		return f.Face
+	}
+	if _, ok := f.fallback.GlyphAdvance(r); ok {
+		return f.fallback
+	}
+	return f.Face
+}
+
+func (f fallbackFace) Glyph(dot fixed.Point26_6, r rune) (image.Rectangle, image.Image, image.Point, fixed.Int26_6, bool) {
+	return f.pick(r).Glyph(dot, r)
+}
+
+func (f fallbackFace) GlyphBounds(r rune) (fixed.Rectangle26_6, fixed.Int26_6, bool) {
+	return f.pick(r).GlyphBounds(r)
+}
+
+func (f fallbackFace) GlyphAdvance(r rune) (fixed.Int26_6, bool) {
+	return f.pick(r).GlyphAdvance(r)
+}
+
+func (f fallbackFace) Kern(r0, r1 rune) fixed.Int26_6 {
+	if a, b := f.pick(r0), f.pick(r1); a == b {
+		return a.Kern(r0, r1)
+	}
+	return 0
 }
 
 func rgba(c css.Color) color.NRGBA { return color.NRGBA{c.R, c.G, c.B, c.A} }
@@ -199,18 +340,41 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
 			if !ok {
 				continue
 			}
-			d := font.Drawer{Dst: cur(), Src: image.NewUniform(rgba(op.Color)), Face: f.face,
-				Dot: fixed.Point26_6{X: fixed.Int26_6((op.X - sx) * 64), Y: fixed.Int26_6(math.Round(op.Y-sy) * 64)}}
+			dst := cur()
+			var mask *image.Alpha
+			if f.aliased {
+				mask = image.NewAlpha(dst.Bounds())
+			}
+			d := font.Drawer{Dst: dst, Src: image.NewUniform(rgba(op.Color)), Face: f.face,
+				Dot: fixed.Point26_6{X: fixed.Int26_6(math.Round(op.X-sx) * 64), Y: fixed.Int26_6(math.Round(op.Y-sy) * 64)}}
+			if mask != nil {
+				d.Dst, d.Src = mask, image.Opaque
+			}
+			text := op.Text
+			if op.RTL {
+				text = engine.VisualText(text)
+			}
 			if op.Spacing != 0 {
-				for _, r := range op.Text {
+				for _, r := range text {
 					d.DrawString(string(r))
 					d.Dot.X += fixed.Int26_6(op.Spacing * 64)
 				}
 			} else {
-				d.DrawString(op.Text)
+				d.DrawString(text)
+			}
+			if mask != nil {
+				for i, v := range mask.Pix {
+					if v >= 128 {
+						mask.Pix[i] = 255
+					} else {
+						mask.Pix[i] = 0
+					}
+				}
+				draw.DrawMask(dst, dst.Bounds(), image.NewUniform(rgba(op.Color)), image.Point{}, mask, dst.Bounds().Min, draw.Over)
 			}
 		case engine.OpImage:
-			r := toRect(op.R)
+			// Rounded like fills, so an image lines up with boxes.
+			r := image.Rect(int(math.Round(op.R.X-sx)), int(math.Round(op.R.Y-sy)), int(math.Round(op.R.X+op.R.W-sx)), int(math.Round(op.R.Y+op.R.H-sy)))
 			if r.Empty() || !r.Overlaps(clips[len(clips)-1]) {
 				continue
 			}

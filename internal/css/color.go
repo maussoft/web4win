@@ -81,6 +81,11 @@ func ParseColor(s string) (c Color, cur bool, ok bool) {
 	switch name {
 	case "rgb", "rgba":
 		var v [3]float64
+		// With commas the three are all numbers or all percentages.
+		if strings.Contains(args, ",") && strings.HasSuffix(parts[0], "%") != strings.HasSuffix(parts[1], "%") ||
+			strings.Contains(args, ",") && strings.HasSuffix(parts[0], "%") != strings.HasSuffix(parts[2], "%") {
+			return Color{}, false, false
+		}
 		for i, p := range parts {
 			n, unit, ok := splitNumber(p)
 			if !ok {
