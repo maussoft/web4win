@@ -58,6 +58,8 @@ const (
 	cmdOpenLink
 	cmdOpenLinkNew
 	cmdCopyLink
+	cmdMenu
+	cmdCheckUpdates
 	cmdSaveLink
 	cmdAbout
 	cmdFind
@@ -78,6 +80,7 @@ type App struct {
 	forward  *ui.Button
 	reload   *ui.Button
 	home     *ui.Button
+	menu     *ui.Button // the menu button right of the address bar
 	addr     *ui.Edit
 	view     *View
 	sb       *ui.StatusBar
@@ -103,6 +106,7 @@ type App struct {
 	updater   *update.Updater
 	pending   *update.Pending // a downloaded update, for the About box and to install at exit
 	updateErr error           // of the last check
+	updMu     sync.Mutex      // one check at a time
 
 	mu    sync.Mutex
 	queue []func()
@@ -131,6 +135,7 @@ func Run(version, start string) int {
 	a.reload = btn("")
 	a.home = btn("")
 	a.addr = ui.NewEdit(a.wnd, ui.OptsEdit().Width(ui.DpiX(400)).Height(ui.DpiY(26)))
+	a.menu = btn("")
 	a.view = NewView(a.wnd)
 	a.sb = ui.NewStatusBar(a.wnd, ui.OptsStatusBar().
 		FlexPart(1, "").
@@ -155,32 +160,69 @@ func Run(version, start string) int {
 func (a *App) checkUpdates() {
 	time.Sleep(15 * time.Second)
 	for {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Hour)
-		p, err := a.updater.Check(ctx)
-		cancel()
-		if err == nil && p != nil {
-			if err = a.updater.Apply(p); err == nil && !a.updater.Installed {
-				// The exe on disk is the new version now: the next check
-				// compares with that.
-				a.updater.Version = p.Version
-			}
-		}
-		a.post(func() {
-			a.updateErr = err
-			if err != nil || p == nil {
-				return
-			}
-			a.pending = p
-			if a.dlStatus == "" {
-				if a.updater.Installed {
-					a.setDownloadStatus("web4win " + p.Version + " is installed when you close web4win")
-				} else {
-					a.setDownloadStatus("web4win " + p.Version + " starts the next time you open web4win")
-				}
-			}
-		})
+		a.checkUpdate(nil)
 		time.Sleep(24 * time.Hour)
 	}
+}
+
+// checkUpdate looks for an update and gets it ready, off the UI thread.
+// done, when not nil, is called on the UI thread with the result.
+func (a *App) checkUpdate(done func(p *update.Pending, err error)) {
+	a.updMu.Lock()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Hour)
+	p, err := a.updater.Check(ctx)
+	cancel()
+	if err == nil && p != nil {
+		if err = a.updater.Apply(p); err == nil && !a.updater.Installed {
+			// The exe on disk is the new version now: the next check
+			// compares with that.
+			a.updater.Version = p.Version
+		}
+	}
+	a.updMu.Unlock()
+	a.post(func() {
+		a.updateErr = err
+		if err == nil && p != nil {
+			a.pending = p
+			if a.dlStatus == "" {
+				a.setDownloadStatus(a.pendingText())
+			}
+		}
+		if done != nil {
+			done(p, err)
+		}
+	})
+}
+
+// checkNow checks for an update when asked to in the menu, and says what
+// it found.
+func (a *App) checkNow() {
+	if a.updater == nil {
+		return
+	}
+	a.setStatus("Checking for updates")
+	go a.checkUpdate(func(p *update.Pending, err error) {
+		a.setStatus("")
+		switch {
+		case err != nil:
+			messageBox(uintptr(a.wnd.Hwnd()), "The check for updates failed:\n"+err.Error(), appName, 0x30) // MB_ICONWARNING
+		case p != nil:
+			messageBox(uintptr(a.wnd.Hwnd()), a.pendingText()+".", appName, 0x40)
+		case a.pending != nil:
+			// Found earlier: already downloaded and waiting.
+			messageBox(uintptr(a.wnd.Hwnd()), a.pendingText()+".", appName, 0x40)
+		default:
+			messageBox(uintptr(a.wnd.Hwnd()), appName+" "+a.version+" is the latest version.", appName, 0x40)
+		}
+	})
+}
+
+// pendingText says what happens with the downloaded update.
+func (a *App) pendingText() string {
+	if a.updater.Installed {
+		return appName + " " + a.pending.Version + " is installed when you close " + appName
+	}
+	return appName + " " + a.pending.Version + " starts the next time you open " + appName
 }
 
 // updateText is the update state for the About box.
@@ -188,10 +230,8 @@ func (a *App) updateText() string {
 	switch {
 	case a.updater == nil:
 		return "This build does not update itself."
-	case a.pending != nil && a.updater.Installed:
-		return "Version " + a.pending.Version + " is ready and is installed when you close web4win."
 	case a.pending != nil:
-		return "Version " + a.pending.Version + " is installed and starts the next time you open web4win."
+		return a.pendingText() + "."
 	case a.updateErr != nil:
 		return "web4win updates itself, but the last check failed: " + a.updateErr.Error()
 	default:
@@ -211,6 +251,7 @@ func accelerators() win.HACCEL {
 		win.ACCEL{FVirt: vk, Key: co.VK_F5, Cmd: cmdReload},
 		win.ACCEL{FVirt: ctrl, Key: co.VK('R'), Cmd: cmdReload},
 		win.ACCEL{FVirt: alt, Key: co.VK_HOME, Cmd: cmdHome},
+		win.ACCEL{FVirt: alt, Key: co.VK('F'), Cmd: cmdMenu},
 		win.ACCEL{FVirt: ctrl, Key: co.VK('L'), Cmd: cmdAddress},
 		win.ACCEL{FVirt: alt, Key: co.VK('D'), Cmd: cmdAddress},
 		win.ACCEL{FVirt: vk, Key: co.VK_F6, Cmd: cmdAddress},
@@ -251,6 +292,7 @@ func (a *App) events(start string) {
 		setButtonIcon(a.back, "arrow_left")
 		setButtonIcon(a.forward, "arrow_right")
 		setButtonIcon(a.home, "home")
+		setButtonIcon(a.menu, "more_horizontal")
 		sendMessage(uintptr(a.addr.Hwnd()), wmSetFont, a.barFont, 1)
 		procSetWindowSubclass.Call(uintptr(a.addr.Hwnd()), addrSubclass, 0x4144, 0)
 		addrOwner = a
@@ -330,11 +372,14 @@ func (a *App) events(start string) {
 		}
 	})
 	a.home.On().BnClicked(func() { a.open("about:home", true) })
+	a.menu.On().BnClicked(a.showMenu)
 
 	cmds := map[uint16]func(){
-		cmdBack:    a.goBack,
-		cmdForward: a.goForward,
-		cmdReload:  a.reloadPage,
+		cmdBack:         a.goBack,
+		cmdMenu:         a.showMenu,
+		cmdCheckUpdates: a.checkNow,
+		cmdForward:      a.goForward,
+		cmdReload:       a.reloadPage,
 		cmdStop: func() {
 			if focus, _, _ := procGetFocus.Call(); focus == uintptr(a.addr.Hwnd()) && !a.loading {
 				// Escape in the address bar undoes the typing.
@@ -443,7 +488,9 @@ func (a *App) layout() {
 	}
 	x += pad
 	eh := ui.DpiY(26)
-	a.addr.Hwnd().SetWindowPos(0, win.POINT{X: int32(x), Y: int32((bh - eh) / 2)}, win.SIZE{Cx: int32(max(50, w-x-pad)), Cy: int32(eh)}, co.SWP_NOZORDER)
+	aw := max(50, w-x-pad-ui.DpiX(4)-bw)
+	a.addr.Hwnd().SetWindowPos(0, win.POINT{X: int32(x), Y: int32((bh - eh) / 2)}, win.SIZE{Cx: int32(aw), Cy: int32(eh)}, co.SWP_NOZORDER)
+	a.menu.Hwnd().SetWindowPos(0, win.POINT{X: int32(x + aw + ui.DpiX(4)), Y: int32(y)}, win.SIZE{Cx: int32(bw), Cy: int32(bhh)}, co.SWP_NOZORDER)
 	a.sb.Hwnd().SendMessage(co.WM_SIZE, 0, 0)
 	src, _ := a.sb.Hwnd().GetWindowRect()
 	sbh := int(src.Bottom - src.Top)
@@ -939,11 +986,32 @@ func (a *App) contextMenu(pt win.POINT, l *engine.Link) {
 	appendMenu(m, 0, uintptr(cmdZoomReset), "Actual si&ze\tCtrl+0")
 	appendMenu(m, 0x0800, 0, "")
 	appendMenu(m, 0, uintptr(cmdViewSource), "View page &source\tCtrl+U")
-	appendMenu(m, 0, uintptr(cmdDownloads), "Open &Downloads folder\tCtrl+J")
+	procTrackPopupMenu.Call(uintptr(m), 0x0002, uintptr(pt.X), uintptr(pt.Y), 0, uintptr(a.wnd.Hwnd()), 0)
+}
+
+// showMenu shows the menu of the menu button, under the button and
+// aligned to its right edge.
+func (a *App) showMenu() {
+	m, _ := win.CreatePopupMenu()
+	defer m.DestroyMenu()
 	appendMenu(m, 0, uintptr(cmdNewWindow), "&New window\tCtrl+N")
 	appendMenu(m, 0x0800, 0, "")
-	appendMenu(m, 0, uintptr(cmdAbout), "About "+appName)
-	procTrackPopupMenu.Call(uintptr(m), 0x0002, uintptr(pt.X), uintptr(pt.Y), 0, uintptr(a.wnd.Hwnd()), 0)
+	appendMenu(m, 0, uintptr(cmdZoomIn), "Zoom &in\tCtrl+Plus")
+	appendMenu(m, 0, uintptr(cmdZoomOut), "Zoom o&ut\tCtrl+Minus")
+	appendMenu(m, 0, uintptr(cmdZoomReset), "Actual si&ze\tCtrl+0")
+	appendMenu(m, 0x0800, 0, "")
+	appendMenu(m, 0, uintptr(cmdViewSource), "View page &source\tCtrl+U")
+	appendMenu(m, 0, uintptr(cmdDownloads), "Open &Downloads folder\tCtrl+J")
+	appendMenu(m, 0x0800, 0, "")
+	flags := uintptr(0)
+	if a.updater == nil {
+		flags = 0x0001 // MF_GRAYED: a development build does not update
+	}
+	appendMenu(m, flags, uintptr(cmdCheckUpdates), "Check for &updates")
+	appendMenu(m, 0, uintptr(cmdAbout), "&About "+appName)
+	rc, _ := a.menu.Hwnd().GetWindowRect()
+	// TPM_RIGHTALIGN | TPM_TOPALIGN | TPM_LEFTBUTTON
+	procTrackPopupMenu.Call(uintptr(m), 0x0008, uintptr(rc.Right), uintptr(rc.Bottom), 0, uintptr(a.wnd.Hwnd()), 0)
 }
 
 func (a *App) copySelection() {
