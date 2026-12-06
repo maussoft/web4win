@@ -1,7 +1,58 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
-  <rect x="8" y="8" width="240" height="240" rx="44" fill="#1f6feb"/>
-  <circle cx="128" cy="128" r="80" fill="none" stroke="#fff" stroke-width="14"/>
-  <ellipse cx="128" cy="128" rx="34" ry="80" fill="none" stroke="#fff" stroke-width="12"/>
-  <line x1="48" y1="128" x2="208" y2="128" stroke="#fff" stroke-width="12"/>
-  <path d="M62 88 H194 M62 168 H194" stroke="#fff" stroke-width="10" fill="none"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!--
+    The web4win icon: the world wide web. A globe drawn from scratch, blue
+    sea with green land (the Americas on the left, Europe and Africa on the
+    right) inside a dark blue rim, with a bold yellow arrow sweeping across
+    it from lower left to upper right: information going out into the
+    world. No backdrop. The same drawing serves all sizes.
+  -->
+  <defs>
+    <radialGradient id="sea" gradientUnits="userSpaceOnUse" cx="92" cy="84" r="150">
+      <stop offset="0" stop-color="#7FD3FA"/>
+      <stop offset="0.6" stop-color="#2F8FE0"/>
+      <stop offset="1" stop-color="#1A5FC0"/>
+    </radialGradient>
+    <radialGradient id="land" gradientUnits="userSpaceOnUse" cx="92" cy="84" r="150">
+      <stop offset="0" stop-color="#8EE27A"/>
+      <stop offset="1" stop-color="#249441"/>
+    </radialGradient>
+    <linearGradient id="gold" gradientUnits="userSpaceOnUse" x1="40" y1="200" x2="220" y2="60">
+      <stop offset="0" stop-color="#FFE066"/>
+      <stop offset="1" stop-color="#FFB300"/>
+    </linearGradient>
+    <clipPath id="inside">
+      <circle cx="128" cy="128" r="104"/>
+    </clipPath>
+  </defs>
+
+  <!-- sea -->
+  <circle cx="128" cy="128" r="104" fill="url(#sea)"/>
+
+  <!-- land -->
+  <g clip-path="url(#inside)" fill="url(#land)">
+    <path d="M20 64 C 40 40, 84 30, 112 40 C 124 46, 118 62, 104 66
+             C 96 70, 102 84, 92 94 C 82 104, 72 102, 70 116
+             C 60 112, 52 98, 40 92 C 28 86, 16 80, 20 64 Z"/>
+    <path d="M78 128 C 96 124, 118 134, 120 150 C 122 166, 108 176, 104 192
+             C 100 208, 92 224, 86 236 C 78 214, 74 194, 72 176
+             C 70 160, 64 140, 78 128 Z"/>
+    <path d="M146 44 C 160 34, 190 34, 206 46 C 214 54, 206 64, 196 66
+             C 186 70, 176 64, 168 72 C 160 78, 148 74, 144 66
+             C 140 58, 138 50, 146 44 Z"/>
+    <path d="M150 88 C 166 80, 196 84, 210 96 C 222 108, 214 124, 204 136
+             C 194 150, 196 168, 186 184 C 178 196, 168 194, 166 180
+             C 164 164, 160 150, 152 136 C 144 122, 136 98, 150 88 Z"/>
+  </g>
+
+  <!-- rim -->
+  <circle cx="128" cy="128" r="104" fill="none" stroke="#0B4F9E" stroke-width="16"/>
+
+  <!-- the arrow: first the dark blue edge of shaft and head, then the
+       yellow, so no edge shows where they meet -->
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <path d="M34.0 170.0 C 84.0 214.0, 170.0 200.0, 196.0 118.0" fill="none" stroke="#0B4F9E" stroke-width="60"/>
+    <path d="M239.8 131.9 L 214.7 58.9 L 152.2 104.1 Z" fill="#0B4F9E" stroke="#0B4F9E" stroke-width="28"/>
+    <path d="M34.0 170.0 C 84.0 214.0, 170.0 200.0, 196.0 118.0" fill="none" stroke="url(#gold)" stroke-width="36"/>
+    <path d="M239.8 131.9 L 214.7 58.9 L 152.2 104.1 Z" fill="url(#gold)" stroke="url(#gold)" stroke-width="4"/>
+  </g>
 </svg>
