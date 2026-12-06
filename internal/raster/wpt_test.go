@@ -26,33 +26,73 @@ import (
 	"golang.org/x/image/font/opentype"
 )
 
-// The CSS 2.1 reftests of the Web Platform Tests, at a fixed commit so that
-// the list of known failures stays valid.
+// The reftests of the Web Platform Tests, at a fixed commit so that the
+// lists of known failures stay valid.
 const (
 	wptRepo   = "https://github.com/web-platform-tests/wpt.git"
 	wptCommit = "5b1610119463e24e1bd85746b390785d829a30ef"
 	wptHost   = "http://web-platform.test/"
-	wptFails  = "testdata/wpt-css2-fail.txt"
 )
 
-var wptDirs = []string{"css/CSS2", "css/support", "css/reference", "fonts"}
+// wptDirs are checked out for every suite, next to the suite's own.
+var wptDirs = []string{"css/support", "css/reference", "fonts", "images"}
 
 // Tests with these flags need a feature that a reftest cannot check here:
 // user interaction, paged media, script, animation or a server.
 var wptSkipFlags = []string{"interact", "paged", "dom", "animated", "userstyle", "http", "history", "scroll"}
 
-// TestWPTCSS2 renders each CSS 2.1 reftest and its reference and compares
-// them. The tests that fail are listed in testdata/wpt-css2-fail.txt; the
-// test fails when another one fails, and logs the listed ones that pass.
+// TestWPTCSS2 runs the CSS 2.1 reftests, see runWPT.
+func TestWPTCSS2(t *testing.T) {
+	runWPT(t, "css/CSS2", "testdata/wpt-css2-fail.txt")
+}
+
+// TestWPTSelectors runs the reftests of css/selectors, see runWPT.
+func TestWPTSelectors(t *testing.T) {
+	runWPT(t, "css/selectors", "testdata/wpt-selectors-fail.txt")
+}
+
+// TestWPTBackgrounds runs the reftests of css/css-backgrounds, see runWPT.
+func TestWPTBackgrounds(t *testing.T) {
+	runWPT(t, "css/css-backgrounds", "testdata/wpt-backgrounds-fail.txt")
+}
+
+// TestWPTFlexbox runs the reftests of css/css-flexbox, see runWPT.
+func TestWPTFlexbox(t *testing.T) {
+	runWPT(t, "css/css-flexbox", "testdata/wpt-flexbox-fail.txt")
+}
+
+// TestWPTText runs the reftests of css/css-text, see runWPT.
+func TestWPTText(t *testing.T) {
+	runWPT(t, "css/css-text", "testdata/wpt-text-fail.txt")
+}
+
+// TestWPTTextDecor runs the reftests of css/css-text-decor, see runWPT.
+func TestWPTTextDecor(t *testing.T) {
+	runWPT(t, "css/css-text-decor", "testdata/wpt-text-decor-fail.txt")
+}
+
+// TestWPTValues runs the reftests of css/css-values, see runWPT.
+func TestWPTValues(t *testing.T) {
+	runWPT(t, "css/css-values", "testdata/wpt-values-fail.txt")
+}
+
+// TestWPTColor runs the reftests of css/css-color, see runWPT.
+func TestWPTColor(t *testing.T) {
+	runWPT(t, "css/css-color", "testdata/wpt-color-fail.txt")
+}
+
+// runWPT renders each reftest under dir and its reference and compares
+// them. The tests that fail are listed in the file fails; the test fails
+// when another one fails, and logs the listed ones that pass.
 // WEB4WIN_WPT_UPDATE=1 rewrites the list, WEB4WIN_WPT=dir uses a checkout
 // of the Web Platform Tests instead of downloading one, WEB4WIN_WPT_RUN=re
 // runs only the tests whose path matches, and with WEB4WIN_PNG=dir the
 // failures are saved as images.
-func TestWPTCSS2(t *testing.T) {
+func runWPT(t *testing.T, dir, wptFails string) {
 	if testing.Short() {
 		t.Skip("the Web Platform Tests are not run in short mode")
 	}
-	root := wptCheckout(t)
+	root := wptCheckout(t, dir)
 	ahem, err := os.ReadFile(filepath.Join(root, "fonts", "Ahem.ttf"))
 	if err != nil {
 		t.Fatal(err)
@@ -71,7 +111,7 @@ func TestWPTCSS2(t *testing.T) {
 	if re := os.Getenv("WEB4WIN_WPT_RUN"); re != "" {
 		filter = regexp.MustCompile(re)
 	}
-	tests := wptTests(t, root, filter)
+	tests := wptTests(t, root, dir, filter)
 	out := os.Getenv("WEB4WIN_PNG")
 
 	results := make([]string, len(tests)) // "" when passed, else the reason
@@ -130,7 +170,7 @@ func TestWPTCSS2(t *testing.T) {
 			t.Fatal("WEB4WIN_WPT_UPDATE with WEB4WIN_WPT_RUN would drop the other tests from the list")
 		}
 		var b bytes.Buffer
-		b.WriteString("# The CSS 2.1 reftests of the Web Platform Tests that fail, see TestWPTCSS2.\n")
+		fmt.Fprintf(&b, "# The reftests of %s in the Web Platform Tests that fail, see runWPT.\n", dir)
 		for _, f := range fails {
 			b.WriteString(f + "\n")
 		}
@@ -149,8 +189,9 @@ func TestWPTCSS2(t *testing.T) {
 
 // wptCheckout returns the directory of the Web Platform Tests: $WEB4WIN_WPT,
 // or a sparse clone at wptCommit in the user's cache directory, made on the
-// first run. Without git or a network the test is skipped.
-func wptCheckout(t *testing.T) string {
+// first run and extended with the directories of a suite when it first
+// runs. Without git or a network the test is skipped.
+func wptCheckout(t *testing.T, suite string) string {
 	if dir := os.Getenv("WEB4WIN_WPT"); dir != "" {
 		return dir
 	}
@@ -159,24 +200,59 @@ func wptCheckout(t *testing.T) string {
 		cache = os.TempDir()
 	}
 	dir := filepath.Join(cache, "web4win", "wpt-"+wptCommit[:12])
-	if _, err := os.Stat(filepath.Join(dir, "fonts", "Ahem.ttf")); err == nil {
-		return dir
+	// Several test processes can share the checkout: a lock file keeps
+	// two of them from changing it at once.
+	lock := dir + ".lock"
+	os.MkdirAll(filepath.Dir(lock), 0o755)
+	for i := 0; ; i++ {
+		f, err := os.OpenFile(lock, os.O_CREATE|os.O_EXCL, 0o644)
+		if err == nil {
+			f.Close()
+			break
+		}
+		if i > 600 {
+			t.Skipf("the Web Platform Tests checkout is locked by %s", lock)
+		}
+		time.Sleep(time.Second)
+	}
+	defer os.Remove(lock)
+	ok := func(d string) bool {
+		_, err := os.Stat(filepath.Join(dir, filepath.FromSlash(d)))
+		return err == nil
 	}
 	git := func(args ...string) {
 		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
 		if b, err := cmd.CombinedOutput(); err != nil {
-			os.RemoveAll(dir)
 			t.Skipf("cannot download the Web Platform Tests: git %s: %v\n%s", strings.Join(args, " "), err, b)
 		}
+	}
+	dirs := append([]string{suite}, wptDirs...)
+	if ok("fonts/Ahem.ttf") {
+		var missing []string
+		for _, d := range dirs {
+			if !ok(d) {
+				missing = append(missing, d)
+			}
+		}
+		if len(missing) > 0 {
+			t.Logf("adding %s to the Web Platform Tests in %s", strings.Join(missing, ", "), dir)
+			git(append([]string{"sparse-checkout", "add", "--"}, missing...)...)
+		}
+		return dir
 	}
 	os.RemoveAll(dir)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Skip(err)
 	}
-	t.Logf("downloading the CSS 2.1 tests of the Web Platform Tests into %s", dir)
+	t.Logf("downloading %s of the Web Platform Tests into %s", suite, dir)
+	defer func() {
+		if !ok("fonts/Ahem.ttf") {
+			os.RemoveAll(dir)
+		}
+	}()
 	git("init", "-q")
 	git("remote", "add", "origin", wptRepo)
-	git("sparse-checkout", "set", "--no-cone", strings.Join(wptDirs, "\n"))
+	git("sparse-checkout", "set", "--no-cone", strings.Join(dirs, "\n"))
 	git("fetch", "-q", "--depth", "1", "--filter=blob:none", "origin", wptCommit)
 	git("checkout", "-q", "FETCH_HEAD")
 	return dir
@@ -199,13 +275,13 @@ var (
 	wptRangeRe = regexp.MustCompile(`(maxDifference|totalPixels)\s*=\s*(\d+)(?:\s*-\s*(\d+))?`)
 )
 
-// wptTests lists the reftests under css/CSS2 that can run here.
 // wptRefRe matches the names of reference files, as WPT tells them apart.
 var wptRefRe = regexp.MustCompile(`(^|[-_])(not)?ref([-_]|$)`)
 
-func wptTests(t *testing.T, root string, filter *regexp.Regexp) []wptTest {
+// wptTests lists the reftests under dir that can run here.
+func wptTests(t *testing.T, root, dir string, filter *regexp.Regexp) []wptTest {
 	var tests []wptTest
-	err := filepath.WalkDir(filepath.Join(root, "css", "CSS2"), func(p string, d fs.DirEntry, err error) error {
+	err := filepath.WalkDir(filepath.Join(root, filepath.FromSlash(dir)), func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}

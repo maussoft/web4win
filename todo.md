@@ -32,30 +32,32 @@ Script-driven tests (testharness.js, Acid3) are out of scope.
   - CSS 2.1 error recovery that differs from CSS Syntax 3
     (declarations-009, uri-013)
 
+- Each suite below runs as its own test (`TestWPTSelectors` and so on)
+  with its own list in `internal/raster/testdata/wpt-*-fail.txt`:
+  - **css/selectors**: 40 of 120 pass.
+  - **css/css-backgrounds**: 294 of 490 pass.
+  - **css/css-flexbox**: 528 of 958 pass.
+  - **css/css-text**: 560 of 1466 pass.
+  - **css/css-text-decor**: 230 of 311 pass.
+  - **css/css-values**: 72 of 177 pass.
+  - **css/css-color**: 145 of 309 pass.
+
 ## Next suites
 
 Add each to the WPT runner as its own test with its own failure list, in
 this order (most used on real pages first):
 
-1. **css/selectors**: the reftests; selectors are mostly done already.
-2. **css/css-backgrounds**: multiple backgrounds, `background-size`,
-   `border-radius`, `box-shadow`.
-3. **css/css-flexbox**: flex layout is implemented, measure how far off it is.
-4. **css/css-text** and **css/css-text-decor**: white-space, wrapping,
-   `text-transform`, decorations.
-5. **css/css-values**: units and `calc()`.
-6. **css/css-color**: color syntax and `currentColor`, `opacity`.
-7. **css/css-box**, **css/css-sizing**: `min-content`, `max-content`,
+1. **css/css-box**, **css/css-sizing**: `min-content`, `max-content`,
    `fit-content`, `box-sizing`, `aspect-ratio`.
-8. **css/css-position**: sticky and fixed positioning.
-9. **css/css-tables**: the CSS 3 table algorithm.
-10. **css/css-lists**, **css/css-overflow**, **css/css-display**.
-11. **css/css-grid**: grid layout is implemented, measure it.
-12. **css/css-fonts**: `@font-face` with WOFF/WOFF2, font matching.
-13. **css/css-multicol**: multi-column layout (not implemented).
-14. **css/css-writing-modes**: vertical text (not implemented, low priority).
-15. **svg** reftests that use no script.
-16. **html/rendering**: the UA style sheet of the HTML spec
+2. **css/css-position**: sticky and fixed positioning.
+3. **css/css-tables**: the CSS 3 table algorithm.
+4. **css/css-lists**, **css/css-overflow**, **css/css-display**.
+5. **css/css-grid**: grid layout is implemented, measure it.
+6. **css/css-fonts**: `@font-face` with WOFF/WOFF2, font matching.
+7. **css/css-multicol**: multi-column layout (not implemented).
+8. **css/css-writing-modes**: vertical text (not implemented, low priority).
+9. **svg** reftests that use no script.
+10. **html/rendering**: the UA style sheet of the HTML spec
     (lists, tables, form controls, `hidden`, `<center>`, etc.).
 
 ## Other external tests
