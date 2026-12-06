@@ -26,6 +26,7 @@ func (p *painter) emit(op Op) {
 	if p.alpha < 1 && op.Kind != OpImage && op.Kind != OpClip && op.Kind != OpUnclip {
 		op.Color.A = uint8(float64(op.Color.A) * p.alpha)
 	}
+	op.Fixed = p.fixed
 	*p.ops = append(*p.ops, op)
 }
 
@@ -78,13 +79,23 @@ func clips(b *Box) bool {
 // stackingContext paints a positioned box (or the root) and its content in
 // the CSS painting order.
 func (p *painter) stackingContext(b *Box) {
-	oldOps, oldFixed, oldAlpha, oldClips := p.ops, p.fixed, p.alpha, p.clips
+	oldFixed, oldAlpha, oldClips := p.fixed, p.alpha, p.clips
 	if b.st.Position == "fixed" && !p.fixed {
-		p.ops, p.fixed = &p.page.Fixed, true
-		p.clips = nil
+		// The ops are in viewport coordinates, and the clips of the
+		// ancestors do not apply: undo them for now.
+		for range p.clips {
+			p.emit(Op{Kind: OpUnclip})
+		}
+		p.fixed, p.clips = true, nil
+		defer func() {
+			p.fixed = false
+			for _, c := range oldClips {
+				p.emit(Op{Kind: OpClip, R: c})
+			}
+		}()
 	}
 	p.alpha *= b.st.Opacity
-	defer func() { p.ops, p.fixed, p.alpha, p.clips = oldOps, oldFixed, oldAlpha, oldClips }()
+	defer func() { p.fixed, p.alpha, p.clips = oldFixed, oldAlpha, oldClips }()
 	if b.kind == kInline {
 		// A positioned inline: its content is in the lines of its block;
 		// paint its positioned descendants only.
@@ -422,9 +433,14 @@ func (p *painter) gradient(cs []css.Color, r Rect) {
 }
 
 // bgImage paints a background image in area (the padding box), clipped to
-// clip (the border box).
+// clip (the border box). A fixed background is placed in the viewport; as
+// the page is painted for any scroll position, that is the viewport at the
+// top of the page.
 func (p *painter) bgImage(b *Box, area, clip Rect) {
 	st := b.st
+	if st.BgFixed {
+		area = Rect{0, 0, p.l.vw, p.l.vh}
+	}
 	img := p.l.doc.Images[st.BgImage]
 	iw, ih := imageSize(img)
 	iw, ih = iw*p.l.scale, ih*p.l.scale
@@ -519,15 +535,22 @@ func (p *painter) borders(st *Style, r Rect, bw [4]float64, radius float64) {
 		return
 	}
 	x0, y0, x1, y1 := r.X, r.Y, r.Right(), r.Bottom()
+	// The colour of the first side that has a border.
+	var c css.Color
+	for i := range 4 {
+		if bw[i] > 0 {
+			c = st.BorderColor[i]
+			break
+		}
+	}
 	same := true
 	for i := range 4 {
-		if bw[i] > 0 && (st.BorderStyle[i] != "solid" || st.BorderColor[i] != st.BorderColor[0] || bw[0] == 0) {
+		if bw[i] > 0 && (st.BorderStyle[i] != "solid" || st.BorderColor[i] != c) {
 			same = false
 		}
 	}
 	if same && radius == 0 {
 		// Rectangles do not show seams at the corners.
-		c := st.BorderColor[0]
 		if c.IsZero() {
 			return
 		}

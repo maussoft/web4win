@@ -46,6 +46,7 @@ type Style struct {
 	BgRepeat                       string
 	BgPos                          [2]css.Length
 	BgSize                         string
+	BgFixed                        bool // background-attachment: fixed
 	FontFamily                     []string
 	FontSize                       float64
 	FontWeight                     int
@@ -611,6 +612,9 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		s.setBgPos(css.Fields(lv))
 	case "background-size":
 		s.BgSize = lv
+	case "background-attachment":
+		first, _, _ := strings.Cut(lv, ",")
+		s.BgFixed = strings.TrimSpace(first) == "fixed"
 	case "background":
 		s.setBackground(v, baseURL)
 	case "font-family":
@@ -1033,9 +1037,72 @@ done:
 	}
 }
 
+// validBackground tells whether the layers of a background shorthand are
+// valid: a declaration that is not is ignored. Only the last layer may
+// have a colour, and each part may appear once.
+func validBackground(groups [][]string, u css.Units) bool {
+	for gi, g := range groups {
+		if len(g) == 0 {
+			return false
+		}
+		var color, image, attach, repeat, box, pos, size int
+		afterSlash := false
+		for _, x := range g {
+			lx := strings.ToLower(x)
+			switch {
+			case lx == "/":
+				if pos == 0 || afterSlash {
+					return false
+				}
+				afterSlash = true
+				continue
+			case afterSlash && size < 2 && (lx == "auto" || lx == "cover" || lx == "contain" || isLength(lx, u)):
+				size++
+				continue
+			case afterSlash:
+				if size == 0 {
+					return false
+				}
+				afterSlash = false
+			}
+			switch {
+			case lx == "none" || strings.HasPrefix(lx, "url(") || strings.Contains(lx, "gradient(") || strings.HasPrefix(lx, "image-set(") || strings.HasPrefix(lx, "-webkit-image-set("):
+				image++
+			case lx == "scroll" || lx == "fixed" || lx == "local":
+				attach++
+			case lx == "repeat" || lx == "no-repeat" || lx == "space" || lx == "round":
+				repeat++
+			case lx == "repeat-x" || lx == "repeat-y":
+				repeat += 2
+			case lx == "border-box" || lx == "padding-box" || lx == "content-box" || lx == "text":
+				box++
+			case lx == "left" || lx == "right" || lx == "top" || lx == "bottom" || lx == "center" || isLength(lx, u):
+				pos++
+			default:
+				if _, _, ok := css.ParseColor(lx); !ok || gi != len(groups)-1 {
+					return false
+				}
+				color++
+			}
+		}
+		if afterSlash && size == 0 || color > 1 || image > 1 || attach > 1 || repeat > 2 || box > 2 || pos > 4 {
+			return false
+		}
+	}
+	return true
+}
+
+func isLength(s string, u css.Units) bool {
+	l, ok := css.ParseLength(s, u)
+	return ok && !l.Auto
+}
+
 func (s *Style) setBackground(v, baseURL string) {
+	if !validBackground(css.Groups(css.Fields(v)), s.units()) {
+		return
+	}
 	s.BgColor, s.BgImage, s.BgGradient, s.BgRepeat = css.Color{}, "", nil, "repeat"
-	s.BgPos = [2]css.Length{}
+	s.BgPos, s.BgFixed = [2]css.Length{}, false
 	groups := css.Groups(css.Fields(v))
 	// The colour is in the last layer; the image is taken from the first.
 	s.setBgImage(v, baseURL)
@@ -1058,6 +1125,9 @@ func (s *Style) setBackground(v, baseURL string) {
 			case lx == "scroll" || lx == "fixed" || lx == "local" || lx == "border-box" || lx == "padding-box" || lx == "content-box" || lx == "/" || lx == "cover" || lx == "contain":
 				if gi == 0 && (lx == "cover" || lx == "contain") {
 					s.BgSize = lx
+				}
+				if gi == 0 && lx == "fixed" {
+					s.BgFixed = true
 				}
 			default:
 				if c, cur, ok := css.ParseColor(lx); ok {
@@ -1212,7 +1282,7 @@ func (s *Style) copyProp(prop string, p *Style) {
 	case "background", "background-color", "background-image":
 		s.BgColor, s.BgImage, s.BgGradient = p.BgColor, p.BgImage, p.BgGradient
 		if prop == "background" {
-			s.BgRepeat, s.BgPos, s.BgSize = p.BgRepeat, p.BgPos, p.BgSize
+			s.BgRepeat, s.BgPos, s.BgSize, s.BgFixed = p.BgRepeat, p.BgPos, p.BgSize, p.BgFixed
 		}
 	case "font":
 		s.FontFamily, s.FontSize, s.FontWeight, s.Italic, s.LineHeight, s.lineFactor = p.FontFamily, p.FontSize, p.FontWeight, p.Italic, p.LineHeight, p.lineFactor

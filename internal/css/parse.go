@@ -60,6 +60,19 @@ func decl(prop []byte, toks []tcss.Token) (Decl, bool) {
 		v = v[:loc[0]]
 	}
 	d.Value = v
+	// A "!" other than that of !important makes the declaration invalid.
+	bangs := 0
+	for _, t := range toks {
+		if t.TokenType == tcss.DelimToken && string(t.Data) == "!" {
+			bangs++
+		}
+	}
+	if d.Important {
+		bangs--
+	}
+	if bangs > 0 && !strings.HasPrefix(d.Prop, "--") {
+		return d, false
+	}
 	return d, d.Prop != ""
 }
 

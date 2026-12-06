@@ -9,6 +9,7 @@ import (
 	"image"
 	"io"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -70,6 +71,7 @@ func Parse(r io.Reader, pageURL string) (*Document, error) {
 	if err != nil {
 		return nil, err
 	}
+	src = fixDoctype(src)
 	root, err := html.ParseWithOptions(bytes.NewReader(src), html.ParseOptionEnableScripting(false))
 	if err != nil {
 		// The parser refuses documents nested more than 512 deep. Drop
@@ -87,6 +89,31 @@ func Parse(r io.Reader, pageURL string) (*Document, error) {
 	}
 	d.scan()
 	return d, nil
+}
+
+var publicDoctype = regexp.MustCompile(`(?is)^((?:\s|<!--.*?-->)*)<!doctype\s+html\s+public\s*("[^"]*"|'[^']*')\s*>`)
+
+// fixDoctype works around the parser putting a document in quirks mode
+// when the doctype has a public identifier but no system identifier, or
+// spells the name in capitals, as in <!DOCTYPE HTML PUBLIC "-//W3C//DTD
+// HTML 4.01//EN">. Such a doctype is rewritten in lower case with an empty
+// system identifier, except for the two public identifiers that do mean
+// quirks mode without one.
+func fixDoctype(src []byte) []byte {
+	m := publicDoctype.FindSubmatchIndex(src)
+	if m == nil {
+		return src
+	}
+	id := strings.ToLower(string(src[m[4]+1 : m[5]-1]))
+	if strings.HasPrefix(id, "-//w3c//dtd html 4.01 frameset//") || strings.HasPrefix(id, "-//w3c//dtd html 4.01 transitional//") {
+		return src
+	}
+	out := make([]byte, 0, len(src)+16)
+	out = append(out, src[:m[3]]...)
+	out = append(out, "<!DOCTYPE html PUBLIC "...)
+	out = append(out, src[m[4]:m[5]]...)
+	out = append(out, ` "">`...)
+	return append(out, src[m[1]:]...)
 }
 
 // flatten drops the start and end tags of elements nested deeper than

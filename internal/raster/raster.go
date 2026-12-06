@@ -7,6 +7,7 @@ import (
 	"image/color"
 	"image/draw"
 	"math"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -112,7 +113,7 @@ func (fs *Fonts) Font(d engine.FontDesc) engine.Font {
 		name = "italic"
 	}
 	size := math.Max(1, d.Size)
-	key := name + "/" + fmtF(size)
+	key := name + "/" + strconv.FormatFloat(size, 'f', -1, 64)
 	if f, ok := fs.cache[key]; ok {
 		return f
 	}
@@ -129,20 +130,6 @@ func (fs *Fonts) Font(d engine.FontDesc) engine.Font {
 	return f
 }
 
-func fmtF(f float64) string {
-	return strings.TrimRight(strings.TrimRight(strings.Replace(fmtFloat(f), ",", ".", 1), "0"), ".")
-}
-
-func fmtFloat(f float64) string {
-	i := int(f * 100)
-	s := ""
-	for i > 0 || s == "" {
-		s = string(rune('0'+i%10)) + s
-		i /= 10
-	}
-	return s
-}
-
 func rgba(c css.Color) color.NRGBA { return color.NRGBA{c.R, c.G, c.B, c.A} }
 
 // Paint draws a page into a new image of w x h pixels, scrolled to sy.
@@ -150,11 +137,11 @@ func Paint(p *engine.Page, w, h int, sy float64) *image.RGBA {
 	dst := image.NewRGBA(image.Rect(0, 0, w, h))
 	draw.Draw(dst, dst.Bounds(), image.NewUniform(rgba(p.Background)), image.Point{}, draw.Src)
 	paintOps(dst, p.Ops, 0, sy)
-	paintOps(dst, p.Fixed, 0, 0)
 	return dst
 }
 
-func paintOps(dst *image.RGBA, ops []engine.Op, sx, sy float64) {
+func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
+	var sx, sy float64
 	clips := []image.Rectangle{dst.Bounds()}
 	cur := func() *image.RGBA {
 		return dst.SubImage(clips[len(clips)-1]).(*image.RGBA)
@@ -163,6 +150,10 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx, sy float64) {
 		return image.Rect(int(math.Floor(r.X-sx)), int(math.Floor(r.Y-sy)), int(math.Ceil(r.X+r.W-sx)), int(math.Ceil(r.Y+r.H-sy)))
 	}
 	for _, op := range ops {
+		sx, sy = sx0, sy0
+		if op.Fixed {
+			sx, sy = 0, 0
+		}
 		switch op.Kind {
 		case engine.OpClip:
 			clips = append(clips, toRect(op.R).Intersect(clips[len(clips)-1]))
@@ -172,7 +163,7 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx, sy float64) {
 			}
 		case engine.OpFill:
 			if op.Radius > 0 {
-				path(cur(), roundRect(op.R, op.Radius, sx, sy), nil, rgba(op.Color))
+				path(cur(), roundRect(op.R, op.Radius, sx, sy), nil, rgba(op.Color), false)
 				continue
 			}
 			r := image.Rect(int(math.Round(op.R.X-sx)), int(math.Round(op.R.Y-sy)), int(math.Round(op.R.X+op.R.W-sx)), int(math.Round(op.R.Y+op.R.H-sy)))
@@ -182,7 +173,9 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx, sy float64) {
 			for _, p := range op.Pts {
 				pts = append(pts, [2]float64{p.X - sx, p.Y - sy})
 			}
-			path(cur(), pts, nil, rgba(op.Color))
+			// Aliased, like GDI's Polygon: the sides of a border then meet
+			// without a seam that lets the background show through.
+			path(cur(), pts, nil, rgba(op.Color), true)
 		case engine.OpEllipse:
 			outer := ellipse(op.R, sx, sy)
 			var inner [][2]float64
@@ -192,7 +185,7 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx, sy float64) {
 					inner = ellipse(in, sx, sy)
 				}
 			}
-			path(cur(), outer, inner, rgba(op.Color))
+			path(cur(), outer, inner, rgba(op.Color), false)
 		case engine.OpStroke:
 			outer := roundRect(op.R, op.Radius, sx, sy)
 			in := engine.Rect{X: op.R.X + op.Width, Y: op.R.Y + op.Width, W: op.R.W - 2*op.Width, H: op.R.H - 2*op.Width}
@@ -200,7 +193,7 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx, sy float64) {
 			if in.W > 0 && in.H > 0 {
 				inner = roundRect(in, math.Max(0, op.Radius-op.Width), sx, sy)
 			}
-			path(cur(), outer, inner, rgba(op.Color))
+			path(cur(), outer, inner, rgba(op.Color), false)
 		case engine.OpText:
 			f, ok := op.Font.(*Font)
 			if !ok {
@@ -226,8 +219,9 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx, sy float64) {
 	}
 }
 
-// path fills a polygon, with an optional hole.
-func path(dst *image.RGBA, pts, hole [][2]float64, c color.NRGBA) {
+// path fills a polygon, with an optional hole; aliased sets each pixel
+// that is at least half covered.
+func path(dst *image.RGBA, pts, hole [][2]float64, c color.NRGBA, aliased bool) {
 	b := dst.Bounds()
 	if len(pts) < 3 || b.Empty() {
 		return
@@ -269,6 +263,15 @@ func path(dst *image.RGBA, pts, hole [][2]float64, c color.NRGBA) {
 	}
 	mask := image.NewAlpha(image.Rect(0, 0, w, h))
 	z.Draw(mask, mask.Bounds(), image.Opaque, image.Point{})
+	if aliased {
+		for i, v := range mask.Pix {
+			if v >= 128 {
+				mask.Pix[i] = 255
+			} else {
+				mask.Pix[i] = 0
+			}
+		}
+	}
 	draw.DrawMask(dst, r, image.NewUniform(c), image.Point{}, mask, image.Pt(r.Min.X-int(ox), r.Min.Y-int(oy)), draw.Over)
 }
 

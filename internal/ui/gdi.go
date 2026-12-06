@@ -348,14 +348,18 @@ func (p *gdiPainter) alphaFill(x0, y0, x1, y1 int32, c css.Color) {
 
 func rnd(v float64) int32 { return int32(math.Round(v)) }
 
-// paint draws ops scrolled by (sx, sy).
-func (p *gdiPainter) paint(ops []engine.Op, sx, sy float64) {
+// paint draws ops scrolled by (sx, sy); fixed ops do not scroll.
+func (p *gdiPainter) paint(ops []engine.Op, sx0, sy0 float64) {
 	hdc := p.hdc
 	procSetBkMode.Call(hdc, 1)     // TRANSPARENT
 	procSetTextAlign.Call(hdc, 24) // TA_BASELINE | TA_LEFT
 	depth := 0
 	for i := range ops {
 		op := &ops[i]
+		sx, sy := sx0, sy0
+		if op.Fixed {
+			sx, sy = 0, 0
+		}
 		switch op.Kind {
 		case engine.OpClip:
 			procSaveDC.Call(hdc)

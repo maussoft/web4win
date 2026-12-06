@@ -35,7 +35,11 @@ func dumpBox(w io.Writer, b *Box, depth int) {
 		}
 		text = fmt.Sprintf(" %q", text)
 	}
-	fmt.Fprintf(w, "%s%s [%s %s] %.0f,%.0f %.0fx%.0f%s\n", strings.Repeat("  ", depth), name, b.st.Display, b.st.Position, b.x, b.y, b.w, b.h, text)
+	pos := b.st.Position
+	if b.st.Float != "none" {
+		pos += " float " + b.st.Float
+	}
+	fmt.Fprintf(w, "%s%s [%s %s] %.0f,%.0f %.0fx%.0f%s\n", strings.Repeat("  ", depth), name, b.st.Display, pos, b.x, b.y, b.w, b.h, text)
 	for _, k := range b.kids {
 		dumpBox(w, k, depth+1)
 	}

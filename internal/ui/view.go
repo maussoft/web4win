@@ -512,7 +512,6 @@ func (v *View) paint() {
 		gp := &gdiPainter{hdc: v.memDC, images: v.images}
 		// Only the operations that can be on screen.
 		gp.paint(visibleOps(v.page.Ops, v.sy, float64(v.ch)), v.sx, v.sy)
-		gp.paint(v.page.Fixed, 0, 0)
 		if gp.pixel != nil {
 			gp.pixel.free()
 		}
@@ -537,6 +536,10 @@ func visibleOps(ops []engine.Op, sy, h float64) []engine.Op {
 	out := make([]engine.Op, 0, 512)
 	top, bottom := sy-200, sy+h+200
 	for _, op := range ops {
+		if op.Fixed {
+			out = append(out, op)
+			continue
+		}
 		switch op.Kind {
 		case engine.OpClip, engine.OpUnclip:
 			out = append(out, op)

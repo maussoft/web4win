@@ -93,6 +93,7 @@ type Op struct {
 	Font    Font
 	Spacing float64 // letter spacing
 	Img     image.Image
+	Fixed   bool // in viewport coordinates: does not scroll
 }
 
 // Link is a clickable area.
@@ -116,8 +117,7 @@ type Control struct {
 // Page is a laid out document, ready to paint.
 type Page struct {
 	Doc        *Document
-	Ops        []Op // in page coordinates
-	Fixed      []Op // in viewport coordinates, drawn over Ops
+	Ops        []Op // in page coordinates, or the viewport's when Fixed
 	W, H       float64
 	Background css.Color
 	Links      []Link
@@ -169,7 +169,7 @@ func (p *Page) TextInRect(r Rect) string {
 	var b strings.Builder
 	lastY := -1e9
 	for _, op := range p.Ops {
-		if op.Kind != OpText || op.Font == nil {
+		if op.Kind != OpText || op.Font == nil || op.Fixed {
 			continue
 		}
 		w := op.Font.Width(op.Text)

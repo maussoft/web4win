@@ -70,8 +70,9 @@ type floatBox struct {
 }
 
 type floats struct {
-	list []floatBox
-	minY float64 // a float may not be placed above an earlier one
+	list   []floatBox
+	minY   float64 // a float may not be placed above an earlier one
+	hasMin bool
 }
 
 // space returns the horizontal room between x0 and x1 that floats leave
@@ -124,7 +125,10 @@ func (f *floats) bottom() float64 { return f.clearY("both") }
 
 // place finds the position of a float with margin box w x h, at or below y.
 func (f *floats) place(w, h, y, x0, x1 float64, left bool) (float64, float64) {
-	y = max(y, f.minY)
+	if f.hasMin {
+		y = max(y, f.minY)
+	}
+	f.hasMin = true
 	for range 1000 {
 		l, r := f.space(y, h, x0, x1)
 		if r-l >= w-0.01 || l == x0 && r == x1 {
@@ -262,6 +266,7 @@ func shift(b *Box, dx, dy float64) {
 		op.Y += dy
 	}
 	if b.floatList != nil {
+		b.floatList.minY += dy
 		for i := range b.floatList.list {
 			b.floatList.list[i].r.X += dx
 			b.floatList.list[i].r.Y += dy
@@ -304,15 +309,17 @@ func relativeOffset(st *Style, cbW, cbH float64) (float64, float64) {
 func (l *layouter) layoutBlockLevel(b *Box, x, y, cbW, cbH float64, mc *margins, fl *floats) float64 {
 	l.resolveEdges(b, cbW)
 	st := b.st
-	// Clearance.
+	// Clearance: when the top border edge would be above the floats
+	// to clear, with its margin collapsed with those before it, it goes
+	// at their bottom instead. The clearance may be negative.
 	if st.Clear != "none" && fl != nil {
 		if cy := fl.clearY(st.Clear); !math.IsInf(cy, -1) {
-			top := y + mc.val() + b.m[0]
-			if top < cy {
+			hyp := *mc
+			hyp.add(b.m[0])
+			if y+hyp.val() < cy {
 				mc.resolve(y)
-				y = cy
+				y = cy - b.m[0]
 				*mc = margins{}
-				mc.add(0)
 			}
 		}
 	}
@@ -444,8 +451,16 @@ func (l *layouter) layoutChildren(b *Box, cssH float64, mc *margins, fl *floats,
 			cmc = &inner
 		}
 	}
-	if b.inlineFC {
-		if collapseTop && hasInlineContent(b) {
+	if b.inlineFC && collapseTop && !hasInlineContent(b) {
+		// No lines, only floats perhaps: they go where the margins
+		// collapsed so far end, and the margins collapse on.
+		oy := b.y
+		b.y += mc.val()
+		l.layoutInline(b, fl)
+		b.y = oy
+		end = oy
+	} else if b.inlineFC {
+		if collapseTop {
 			mc.resolve(b.y)
 			switchMargins()
 		}
@@ -741,7 +756,7 @@ func (l *layouter) layoutAbsolute(b *Box) {
 		l.layoutChildren(b, cssH, &mc, b.floatList, false)
 	}
 	if cssH >= 0 && b.kind != kReplaced {
-		b.h = cssH
+		b.h = b.clampH(cssH, cb.H)
 	}
 	mb := b.marginBox()
 	var y float64

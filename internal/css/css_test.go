@@ -177,3 +177,11 @@ func TestParsedMedia(t *testing.T) {
 		t.Errorf("media %q", sh.Rules[1].Media)
 	}
 }
+
+func TestBangMakesDeclarationInvalid(t *testing.T) {
+	s := Parse(`a { border: 5em solid red ! error; color: red !important; --x: a!b }`)
+	got := s.Rules[0].Decls
+	if len(got) != 2 || got[0].Prop != "color" || !got[0].Important || got[1].Prop != "--x" {
+		t.Errorf("got %+v", got)
+	}
+}
