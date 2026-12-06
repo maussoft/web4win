@@ -59,6 +59,7 @@ var (
 	procGetKeyState           = user32.NewProc("GetKeyState")
 	procTrackMouseEvent       = user32.NewProc("TrackMouseEvent")
 	procMessageBoxW           = user32.NewProc("MessageBoxW")
+	procMessageBoxIndirectW   = user32.NewProc("MessageBoxIndirectW")
 	procShowScrollBar         = user32.NewProc("ShowScrollBar")
 
 	procCreateFontIndirectW    = gdi32.NewProc("CreateFontIndirectW")
@@ -229,6 +230,34 @@ func shellRun(owner uintptr, exe, args string) bool {
 func messageBox(owner uintptr, text, title string, flags uint32) int {
 	r, _, _ := procMessageBoxW.Call(owner, uintptr(unsafe.Pointer(utf16Ptr(text))), uintptr(unsafe.Pointer(utf16Ptr(title))), uintptr(flags))
 	return int(r)
+}
+
+// msgBoxParams is MSGBOXPARAMSW.
+type msgBoxParams struct {
+	size           uint32
+	owner          uintptr
+	instance       uintptr
+	text, caption  *uint16
+	style          uint32
+	icon           uintptr
+	contextHelpID  uintptr
+	msgBoxCallback uintptr
+	languageID     uint32
+}
+
+// iconMessageBox shows a message box with the icon resource icon of the
+// exe, such as the web4win logo, instead of a system icon.
+func iconMessageBox(owner uintptr, text, title string, icon uint16) {
+	var mod windows.Handle
+	windows.GetModuleHandleEx(0, nil, &mod)
+	p := msgBoxParams{
+		owner: owner, instance: uintptr(mod),
+		text: utf16Ptr(text), caption: utf16Ptr(title),
+		style: 0x80,          // MB_USERICON
+		icon:  uintptr(icon), // MAKEINTRESOURCE
+	}
+	p.size = uint32(unsafe.Sizeof(p))
+	procMessageBoxIndirectW.Call(uintptr(unsafe.Pointer(&p)))
 }
 
 // copyText puts text on the clipboard.

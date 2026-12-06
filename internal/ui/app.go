@@ -1025,9 +1025,9 @@ func (a *App) copySelection() {
 }
 
 func (a *App) about() {
-	messageBox(uintptr(a.wnd.Hwnd()),
+	iconMessageBox(uintptr(a.wnd.Hwnd()),
 		fmt.Sprintf("%s %s\n\nA web browser without JavaScript, written in Go with Windigo.\nIt renders HTML and CSS itself and draws with GDI.\n\nDownloads go to %s.\n\n%s", appName, a.version, browser.DownloadsDir(), a.updateText()),
-		"About "+appName, 0x40) // MB_ICONINFORMATION
+		"About "+appName, iconID)
 }
 
 // ---- downloads ----
