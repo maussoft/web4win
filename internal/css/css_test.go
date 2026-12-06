@@ -1,6 +1,7 @@
 package css
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -43,8 +44,22 @@ bad { color: ; } ok { color: green }
 	}
 }
 
+func TestContainer(t *testing.T) {
+	// The rules in @container and @scope apply, with the media around them.
+	sh := Parse(`@container(min-width:460px){.a{color:red}@media print{.b{color:blue}}}
+@media screen{@container card (width > 1px){.c{color:green}}}@scope (.x){.d{color:navy}}.e{color:gray}`)
+	var got []string
+	for _, r := range sh.Rules {
+		got = append(got, r.Selector+"|"+r.Media)
+	}
+	want := ".a||.b|print|.c|screen|.d||.e|"
+	if strings.Join(got, "|") != want {
+		t.Fatalf("%q", got)
+	}
+}
+
 func TestParseGarbage(t *testing.T) {
-	for _, s := range []string{"", "{", "}", "a{", "@media{", "a{b", `a{content:"`, "<!-- a{} -->", "@import", "a{;;;}"} {
+	for _, s := range []string{"", "{", "}", "a{", "@media{", "@container{", "@container x{.a{", "@scope", "a{b", `a{content:"`, "<!-- a{} -->", "@import", "a{;;;}"} {
 		Parse(s)
 		ParseInline(s)
 	}
@@ -87,16 +102,17 @@ func TestLength(t *testing.T) {
 
 func TestColor(t *testing.T) {
 	for in, want := range map[string]Color{
-		"red":                   {255, 0, 0, 255},
-		"#0f0":                  {0, 255, 0, 255},
-		"#11223344":             {0x11, 0x22, 0x33, 0x44},
-		"rgb(1, 2, 3)":          {1, 2, 3, 255},
-		"rgba(255,0,0,0.5)":     {255, 0, 0, 128},
-		"rgb(100% 0% 0% / 50%)": {255, 0, 0, 128},
-		"hsl(120, 100%, 50%)":   {0, 255, 0, 255},
-		"hsl(240deg 100% 50%)":  {0, 0, 255, 255},
-		"transparent":           {},
-		"RebeccaPurple":         {0x66, 0x33, 0x99, 255},
+		"red":                                {255, 0, 0, 255},
+		"#0f0":                               {0, 255, 0, 255},
+		"#11223344":                          {0x11, 0x22, 0x33, 0x44},
+		"rgb(1, 2, 3)":                       {1, 2, 3, 255},
+		"rgba(255,0,0,0.5)":                  {255, 0, 0, 128},
+		"rgb(100% 0% 0% / 50%)":              {255, 0, 0, 128},
+		"hsl(120, 100%, 50%)":                {0, 255, 0, 255},
+		"hsl(240deg 100% 50%)":               {0, 0, 255, 255},
+		"transparent":                        {},
+		"RebeccaPurple":                      {0x66, 0x33, 0x99, 255},
+		"light-dark(#f3f3f2, rgb(30,30,30))": {0xf3, 0xf3, 0xf2, 255},
 	} {
 		c, _, ok := ParseColor(in)
 		if !ok || c != want {
@@ -118,6 +134,12 @@ func TestFields(t *testing.T) {
 		if got[i] != want[i] {
 			t.Fatalf("%q", got)
 		}
+	}
+	// Minified: functions without white space between them.
+	got = Fields(`clamp(1px,2vw,3px)max(5vw,18px)minmax(0,calc(1fr))`)
+	want = []string{"clamp(1px,2vw,3px)", "max(5vw,18px)", "minmax(0,calc(1fr))"}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("%q", got)
 	}
 }
 

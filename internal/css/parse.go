@@ -157,8 +157,35 @@ func Parse(s string) *Sheet {
 				stack = append(stack, block{media: strings.TrimSpace(tokensText(p.Values()))})
 			case "@supports":
 				stack = append(stack, block{skip: !Supports(tokensText(p.Values()))})
-			case "@layer", "@container", "@document", "@-moz-document", "@scope":
+			case "@layer", "@document", "@-moz-document":
 				stack = append(stack, block{})
+			case "@container", "@scope":
+				// The tokenizer does not parse the block of these as rules,
+				// it gives its raw tokens: parse those as a sheet of their
+				// own. Their rules apply whatever the size of the container.
+				var b strings.Builder
+				for {
+					gt, _, data := p.Next()
+					if gt == tcss.EndAtRuleGrammar || gt == tcss.ErrorGrammar {
+						break
+					}
+					b.Write(data)
+				}
+				media, skip := curMedia()
+				if skip {
+					break
+				}
+				inner := Parse(b.String())
+				for _, r := range inner.Rules {
+					if media != "" {
+						if r.Media != "" {
+							r.Media = media + " and " + r.Media
+						} else {
+							r.Media = media
+						}
+					}
+					sh.Rules = append(sh.Rules, r)
+				}
 			default:
 				stack = append(stack, block{skip: true})
 			}

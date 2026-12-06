@@ -49,6 +49,13 @@ func ParseColor(s string) (c Color, cur bool, ok bool) {
 	if !isFunc {
 		return Color{}, false, false
 	}
+	// light-dark(light, dark): pages are always shown in the light scheme.
+	if name == "light-dark" {
+		if parts := SplitTop(args, ','); len(parts) == 2 {
+			return ParseColor(parts[0])
+		}
+		return Color{}, false, false
+	}
 	// Both "rgb(1, 2, 3)" and "rgb(1 2 3 / 50%)".
 	var parts []string
 	for _, f := range Fields(args) {

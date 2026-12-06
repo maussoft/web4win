@@ -74,6 +74,7 @@ type Style struct {
 	Order                          int
 	GridCols                       string
 	GridColumn                     string
+	GridRow                        string
 	Content                        []string // for ::before and ::after; nil is none
 	Cursor                         string
 	Vars                           map[string]string
@@ -860,6 +861,12 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	case "grid-column-start", "grid-column-end":
 		if strings.Contains(lv, "span") || lv == "-1" {
 			s.GridColumn = lv
+		}
+	case "grid-row":
+		s.GridRow = lv
+	case "grid-row-start", "grid-row-end":
+		if strings.Contains(lv, "span") {
+			s.GridRow = lv
 		}
 	case "content":
 		s.Content = parseContent(v)

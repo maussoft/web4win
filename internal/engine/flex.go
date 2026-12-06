@@ -585,20 +585,93 @@ func (l *layouter) gridTracks(c *Box, w float64) []float64 {
 	if len(tracks) == 0 {
 		return []float64{w}
 	}
+	// An auto track is as wide as the widest content in it (max-content),
+	// and shrinks towards its narrowest (min-content) when space is short.
+	// Only items that span one column count.
+	autoMin := make([]float64, len(tracks))
+	autoMax := make([]float64, len(tracks))
+	hasAuto := false
+	for _, t := range tracks {
+		hasAuto = hasAuto || t.auto
+	}
+	if hasAuto && w < 1e5 {
+		col := 0
+		for _, k := range c.kids {
+			if k.outOfFlow() {
+				continue
+			}
+			span := 1
+			gc := strings.TrimSpace(k.st.GridColumn)
+			switch {
+			case strings.Contains(gc, "span"):
+				f := strings.Fields(strings.ReplaceAll(gc, "/", " "))
+				for i, x := range f {
+					if x == "span" && i+1 < len(f) {
+						span, _ = strconv.Atoi(f[i+1])
+					}
+				}
+			case strings.HasSuffix(strings.ReplaceAll(gc, " ", ""), "/-1"):
+				span = len(tracks)
+			}
+			span = max(1, min(span, len(tracks)))
+			if col+span > len(tracks) {
+				col = 0
+			}
+			if span == 1 && tracks[col].auto {
+				kn, kx := l.intrinsic(k)
+				m := 0.0
+				for _, e := range []css.Length{k.st.Margin[1], k.st.Margin[3]} {
+					if !e.Auto {
+						m += e.Resolve(w)
+					}
+				}
+				autoMin[col] = max(autoMin[col], kn+m)
+				autoMax[col] = max(autoMax[col], kx+m)
+			}
+			col = (col + span) % len(tracks)
+		}
+	}
+	base := func(i int) float64 {
+		b := max(tracks[i].px, tracks[i].minPx)
+		if tracks[i].auto && tracks[i].fr == 0 {
+			b = max(b, autoMax[i])
+		}
+		return b
+	}
 	used := gap * float64(len(tracks)-1)
 	var frs float64
 	autos := 0
-	for _, t := range tracks {
-		used += max(t.px, t.minPx)
+	for i, t := range tracks {
+		used += base(i)
 		frs += t.fr
 		if t.auto && t.fr == 0 {
 			autos++
 		}
 	}
-	free := max(0, w-used)
 	out := make([]float64, len(tracks))
+	for i := range tracks {
+		out[i] = base(i)
+	}
+	if used > w {
+		// Too wide: shrink the auto tracks towards their min-content.
+		var room float64
+		for i, t := range tracks {
+			if t.auto && t.fr == 0 {
+				room += out[i] - max(t.minPx, autoMin[i])
+			}
+		}
+		if room > 0 {
+			k := min(1, (used-w)/room)
+			for i, t := range tracks {
+				if t.auto && t.fr == 0 {
+					out[i] -= (out[i] - max(t.minPx, autoMin[i])) * k
+				}
+			}
+			used -= room * k
+		}
+	}
+	free := max(0, w-used)
 	for i, t := range tracks {
-		out[i] = max(t.px, t.minPx)
 		switch {
 		case t.fr > 0 && frs > 0:
 			out[i] = max(out[i], t.minPx+free*t.fr/frs)
@@ -632,67 +705,141 @@ func (l *layouter) layoutGrid(c *Box, cssH float64) {
 		kids = append(kids, k)
 	}
 	sort.SliceStable(kids, func(i, j int) bool { return kids[i].st.Order < kids[j].st.Order })
+	// Items are placed row by row. An item with grid-row: span n takes its
+	// columns in the next n-1 rows as well; busy counts, per column, the
+	// rows it is still taken, including the current one.
+	type tall struct {
+		k    *Box
+		y    float64
+		left int // rows left, including the current one
+	}
+	var talls []*tall
+	busy := make([]int, len(cols))
 	y := c.y
 	col := 0
 	var rowItems []*Box
 	rowH := 0.0
+	stretch := func(k *Box, h float64) {
+		align := k.st.AlignSelf
+		if align == "auto" || align == "" {
+			align = c.st.AlignItems
+		}
+		mb := k.marginBox()
+		if (align == "stretch" || align == "normal" || align == "") && k.st.Height.Auto && mb.H < h {
+			k.h += h - mb.H
+		} else if align == "center" {
+			shift(k, 0, (h-mb.H)/2)
+		} else if align == "end" || align == "flex-end" {
+			shift(k, 0, h-mb.H)
+		}
+	}
 	flush := func() {
-		for _, k := range rowItems {
-			align := k.st.AlignSelf
-			if align == "auto" || align == "" {
-				align = c.st.AlignItems
-			}
-			mb := k.marginBox()
-			if (align == "stretch" || align == "normal" || align == "") && k.st.Height.Auto && mb.H < rowH {
-				k.h += rowH - mb.H
-			} else if align == "center" {
-				shift(k, 0, (rowH-mb.H)/2)
-			} else if align == "end" || align == "flex-end" {
-				shift(k, 0, rowH-mb.H)
+		for _, t := range talls {
+			if t.left == 1 {
+				rowH = max(rowH, t.k.marginBox().H-(y-t.y))
 			}
 		}
-		if len(rowItems) > 0 {
+		for _, k := range rowItems {
+			stretch(k, rowH)
+		}
+		rest := talls[:0]
+		for _, t := range talls {
+			if t.left--; t.left == 0 {
+				stretch(t.k, y+rowH-t.y)
+			} else {
+				rest = append(rest, t)
+			}
+		}
+		if len(rowItems) > 0 || len(talls) > 0 {
 			y += rowH + gapY
 		}
+		talls = rest
+		for i := range busy {
+			busy[i] = max(0, busy[i]-1)
+		}
 		rowItems, rowH, col = nil, 0, 0
+	}
+	spanOf := func(v string) int {
+		f := strings.Fields(strings.ReplaceAll(v, "/", " "))
+		for i, x := range f {
+			if x == "span" && i+1 < len(f) {
+				n, _ := strconv.Atoi(f[i+1])
+				return n
+			}
+		}
+		return 1
+	}
+	// free reports whether span columns from col on are not taken.
+	free := func(col, span int) bool {
+		if col+span > len(cols) {
+			return false
+		}
+		for i := col; i < col+span; i++ {
+			if busy[i] > 0 {
+				return false
+			}
+		}
+		return true
 	}
 	for _, k := range kids {
 		span := 1
 		gc := strings.TrimSpace(k.st.GridColumn)
 		switch {
 		case strings.Contains(gc, "span"):
-			f := strings.Fields(strings.ReplaceAll(gc, "/", " "))
-			for i, x := range f {
-				if x == "span" && i+1 < len(f) {
-					span, _ = strconv.Atoi(f[i+1])
-				}
-			}
+			span = spanOf(gc)
 		case strings.HasSuffix(strings.ReplaceAll(gc, " ", ""), "/-1"):
 			span = len(cols)
 		}
 		span = max(1, min(span, len(cols)))
-		if col+span > len(cols) {
+		rows := 1
+		if strings.Contains(k.st.GridRow, "span") {
+			rows = max(1, min(spanOf(k.st.GridRow), 1000))
+		}
+		for tries := 0; !free(col, span); {
+			if col+span < len(cols) {
+				col++
+				continue
+			}
+			// No room left in this row. A row that stays empty is skipped
+			// as long as tall items above take its columns; give up after
+			// that, rather than loop.
+			if len(rowItems) == 0 && len(talls) == 0 {
+				if tries++; tries > 1 {
+					break
+				}
+			}
 			flush()
 		}
 		w := colX[col+span] - colX[col] - gapX
+		// The containing block of a grid item is its grid area, so its
+		// percentages (width:100% on an image) refer to the area's width.
+		cw := c.w
+		c.w = w
 		l.resolveEdges(k, c.w)
 		l.flexCrossLayout(k, c, true, -1, -1)
 		if k.st.Width.Auto {
 			l.flexCrossLayout(k, c, true, max(0, w-k.mbpH()), -1)
 		}
+		c.w = cw
 		mb := k.marginBox()
 		shift(k, colX[col]-mb.X, y-mb.Y)
-		rowH = max(rowH, mb.H)
-		rowItems = append(rowItems, k)
+		if rows > 1 {
+			talls = append(talls, &tall{k: k, y: y, left: rows})
+			for i := col; i < col+span; i++ {
+				busy[i] = rows
+			}
+		} else {
+			rowH = max(rowH, mb.H)
+			rowItems = append(rowItems, k)
+		}
 		if !c.hasBase && k.hasBase {
 			c.baseline, c.hasBase, c.lastBase = k.baseline, true, k.lastBase
 		}
 		col += span
-		if col >= len(cols) {
-			flush()
-		}
 	}
-	flush()
+	for len(rowItems) > 0 || len(talls) > 0 {
+		flush()
+	}
 	h := y - c.y
 	if len(kids) > 0 {
 		h -= gapY

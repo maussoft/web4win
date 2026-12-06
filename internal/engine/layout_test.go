@@ -212,6 +212,25 @@ func TestGrid(t *testing.T) {
 	wantRect(t, p, "b", 110, 0, 140, 20)
 	wantRect(t, p, "c", 260, 0, 140, 20)
 	wantRect(t, p, "d", 0, 30, 250, 5)
+
+	// An icon that spans two rows, with a heading and a text next to it.
+	p = render(t, reset+`<div style="display:grid;grid-template-columns:48px minmax(0,1fr);column-gap:10px;row-gap:4px">
+<div id=i style="grid-row:span 2;height:48px"></div><div id=h style="height:20px"></div><div id=p style="height:10px"></div><div id=n style="height:5px"></div></div>`)
+	wantRect(t, p, "i", 0, 0, 48, 48)
+	wantRect(t, p, "h", 58, 0, 342, 20)
+	wantRect(t, p, "p", 58, 24, 342, 10)
+	wantRect(t, p, "n", 0, 52, 48, 5)
+
+	// Minified, without white space between the tracks.
+	p = render(t, reset+`<div style="display:grid;grid-template-columns:minmax(0,1fr)minmax(0,3fr)"><div id=a></div><div id=b></div></div>`)
+	wantRect(t, p, "b", 100, 0, 300, 0)
+
+	// An auto column is as wide as its content, the fr column takes the
+	// rest; a percentage width refers to the grid area.
+	p = render(t, reset+`<div style="display:grid;grid-template-columns:minmax(0,1fr) auto 100px"><div id=a></div><div id=b style="width:150px"></div><div><div id=c style="width:50%"></div></div></div>`)
+	wantRect(t, p, "a", 0, 0, 150, 0)
+	wantRect(t, p, "b", 150, 0, 150, 0)
+	wantRect(t, p, "c", 300, 0, 50, 0)
 }
 
 func TestPositioning(t *testing.T) {

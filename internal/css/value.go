@@ -42,7 +42,11 @@ func Fields(s string) []string {
 			}
 			depth++
 		case c == ')':
-			depth--
+			// A function ends its field, even when the next one follows
+			// without white space, as in minified "minmax(0,1fr)minmax(0,2fr)".
+			if depth--; depth == 0 {
+				flush(i + 1)
+			}
 		case depth > 0:
 		case c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f':
 			flush(i)
