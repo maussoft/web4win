@@ -13,9 +13,6 @@ about 13 MB that needs nothing but Windows 10 or later.
 
 ![web4win](screenshot.png)
 
-(The screenshot is from Wine, which has no font with the arrows of the
-toolbar buttons, so it shows letters instead.)
-
 ## Features
 
 - HTML5 parsing, with `<noscript>` content shown because scripts never run.
@@ -141,6 +138,7 @@ have.
 | `internal/fetch` | HTTP(S), `data:` and `file:` loading with cookies and charsets |
 | `internal/browser` | Loading a page with its style sheets and images, the start page, downloads |
 | `internal/raster` | Draws the operations into an image with the Go fonts (for tests and web4png) |
+| `internal/icons` | The Fluent icons of the toolbar buttons, drawn at the size the screen needs |
 | `internal/ui` | The window: toolbar, address bar, page view, GDI fonts and painting |
 
 ## Licenses
@@ -155,6 +153,11 @@ web4win is MIT licensed. It uses only libraries that allow commercial use:
 | [golang.org/x/sys](https://pkg.go.dev/golang.org/x/sys), [golang.org/x/text](https://pkg.go.dev/golang.org/x/text) | BSD-3-Clause |
 | [cascadia](https://github.com/andybalholm/cascadia) (CSS selectors) | BSD-2-Clause |
 | [tdewolff/parse](https://github.com/tdewolff/parse) (CSS tokenizer) | MIT |
+| [oksvg](https://github.com/srwiley/oksvg), [rasterx](https://github.com/srwiley/rasterx) (drawing the toolbar icons) | BSD-3-Clause |
+
+The toolbar icons are from
+[Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons)
+(MIT), see `internal/icons/svg/LICENSE`.
 
 The Acid1 test files in `internal/engine/testdata` are from the W3C and are
 used under the W3C Test Suite License and the 3-clause BSD License.

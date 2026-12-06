@@ -61,8 +61,6 @@ const (
 	cmdFind
 )
 
-// glyphs are the texts of the back, forward, reload, home and stop buttons.
-var glyphs = [5]string{"\u2190", "\u2192", "\u21BB", "\u2302", "\u2715"}
 
 // entry is a page in the history.
 type entry struct {
@@ -84,7 +82,6 @@ type App struct {
 	sb       *ui.StatusBar
 	version  string
 	barFont  uintptr
-	symFont  uintptr
 	client   *fetch.Client
 	fonts    *gdiFonts
 	doc      *engine.Document
@@ -123,10 +120,11 @@ func Run(version, start string) int {
 	btn := func(text string) *ui.Button {
 		return ui.NewButton(a.wnd, ui.OptsButton().Text(text).Width(ui.DpiX(32)).Height(ui.DpiY(28)))
 	}
-	a.back = btn("←")
-	a.forward = btn("→")
-	a.reload = btn("↻")
-	a.home = btn("⌂")
+	// The buttons show Fluent icons, set when the window is created.
+	a.back = btn("")
+	a.forward = btn("")
+	a.reload = btn("")
+	a.home = btn("")
 	a.addr = ui.NewEdit(a.wnd, ui.OptsEdit().Width(ui.DpiX(400)).Height(ui.DpiY(26)))
 	a.view = NewView(a.wnd)
 	a.sb = ui.NewStatusBar(a.wnd, ui.OptsStatusBar().
@@ -185,20 +183,9 @@ func (a *App) events(start string) {
 		mf := messageFont()
 		mf.Height = -int32(ui.DpiY(15))
 		a.barFont = createFont(&mf)
-		sym := mf
-		sym.setFace("Segoe UI Symbol")
-		if _, ok := a.fonts.installed["segoe ui symbol"]; !ok {
-			// Wine: no font with the arrows of the buttons.
-			glyphs = [5]string{"<", ">", "R", "H", "X"}
-			for i, b := range []*ui.Button{a.back, a.forward, a.reload, a.home} {
-				b.SetText(glyphs[i])
-			}
-		}
-		sym.Height = -int32(ui.DpiY(17))
-		a.symFont = createFont(&sym)
-		for _, b := range []*ui.Button{a.back, a.forward, a.reload, a.home} {
-			sendMessage(uintptr(b.Hwnd()), wmSetFont, a.symFont, 1)
-		}
+		setButtonIcon(a.back, "arrow_left")
+		setButtonIcon(a.forward, "arrow_right")
+		setButtonIcon(a.home, "home")
 		sendMessage(uintptr(a.addr.Hwnd()), wmSetFont, a.barFont, 1)
 		procSetWindowSubclass.Call(uintptr(a.addr.Hwnd()), addrSubclass, 0x4144, 0)
 		addrOwner = a
@@ -419,9 +406,9 @@ func (a *App) updateButtons() {
 	a.back.Hwnd().EnableWindow(a.index > 0)
 	a.forward.Hwnd().EnableWindow(a.index < len(a.history)-1)
 	if a.loading {
-		a.reload.SetText(glyphs[4])
+		setButtonIcon(a.reload, "dismiss")
 	} else {
-		a.reload.SetText(glyphs[2])
+		setButtonIcon(a.reload, "arrow_clockwise")
 	}
 }
 
