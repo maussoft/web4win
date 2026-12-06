@@ -203,6 +203,15 @@ func TestFlex(t *testing.T) {
 
 	p = render(t, reset+`<div style="display:flex"><div id=a style="margin-left:auto;width:100px;height:10px"></div></div>`)
 	wantRect(t, p, "a", 300, 0, 100, 10)
+
+	// Items of a later line that hold an inline-flex box: a box laid out
+	// again must not keep the baseline of its earlier position, or the
+	// lines grow (GitHub's topic labels, issue #3).
+	label := `<span style="display:inline-flex;height:24px;width:90px;align-items:center;line-height:1">x</span>`
+	p = render(t, reset+`<div style="display:flex;flex-direction:column"><div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
+<a>`+label+`</a><a>`+label+`</a><a>`+label+`</a><a>`+label+`</a><a id=a5>`+label+`</a><a id=a6>`+label+`</a></div></div>`)
+	wantRect(t, p, "a5", 0, 32, 90, 24)
+	wantRect(t, p, "a6", 98, 32, 90, 24)
 }
 
 func TestGrid(t *testing.T) {

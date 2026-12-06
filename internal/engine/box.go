@@ -135,6 +135,14 @@ func (b *Box) paddingBox() Rect {
 	return Rect{b.x - b.p[3], b.y - b.p[0], b.w + b.p[1] + b.p[3], b.h + b.p[0] + b.p[2]}
 }
 
+// clearBaseline forgets the baselines of an earlier layout of b. A box is
+// laid out again when it is a flex or grid item (measured first, then
+// placed), and its baselines are positions on the page: kept from the
+// earlier layout they are wrong, and the lines that hold b grow.
+func (b *Box) clearBaseline() {
+	b.hasBase, b.baseline, b.lastBase = false, 0, 0
+}
+
 func (b *Box) marginBox() Rect {
 	r := b.borderBox()
 	return Rect{r.X - b.m[3], r.Y - b.m[0], r.W + b.m[1] + b.m[3], r.H + b.m[0] + b.m[2]}

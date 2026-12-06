@@ -26,6 +26,7 @@ func (l *layouter) layoutFlex(c *Box, cssH float64) {
 	reverse := strings.HasSuffix(st.FlexDir, "-reverse")
 	wrap := st.FlexWrap == "wrap" || st.FlexWrap == "wrap-reverse"
 	c.cssHeight = cssH
+	c.clearBaseline()
 	var items []*flexItem
 	var kids []*Box
 	for _, k := range c.kids {
@@ -686,6 +687,7 @@ func (l *layouter) gridTracks(c *Box, w float64) []float64 {
 // by row.
 func (l *layouter) layoutGrid(c *Box, cssH float64) {
 	c.cssHeight = cssH
+	c.clearBaseline()
 	cols := l.gridTracks(c, c.w)
 	gapX := c.st.ColGap.Resolve(c.w)
 	gapY := c.st.RowGap.Resolve(max(cssH, 0))

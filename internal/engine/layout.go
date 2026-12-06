@@ -428,6 +428,7 @@ func (l *layouter) layoutChildren(b *Box, cssH float64, mc *margins, fl *floats,
 	l.depth++
 	defer func() { l.depth-- }()
 	b.cssHeight = cssH
+	b.clearBaseline()
 	var end float64 // bottom of the content
 	inner := margins{}
 	cmc := &inner
