@@ -167,8 +167,8 @@ func TestLocked(t *testing.T) {
 	u := portable(t, "0.1.2")
 	os.MkdirAll(u.Dir, 0o755)
 	os.WriteFile(filepath.Join(u.Dir, "lock"), nil, 0o644)
-	// Another process is downloading: this one leaves it.
-	if p, err := u.Check(context.Background()); err != nil || p != nil {
+	// Another process is downloading: this one leaves it, and says so.
+	if p, err := u.Check(context.Background()); !errors.Is(err, ErrBusy) || p != nil {
 		t.Fatalf("%v %v", p, err)
 	}
 }

@@ -47,6 +47,9 @@ type Updater struct {
 	hc *http.Client
 }
 
+// ErrBusy means that another web4win process is downloading the update.
+var ErrBusy = errors.New("another web4win window is downloading the update")
+
 // Pending is a downloaded and checked update.
 type Pending struct {
 	Version string
@@ -144,7 +147,7 @@ func (u *Updater) Asset(version string) string {
 
 // Check looks for a newer release and downloads and checks it. It returns
 // nil without an error when web4win is up to date. Only one process
-// downloads at a time; the others return nil.
+// downloads at a time; the others return ErrBusy.
 func (u *Updater) Check(ctx context.Context) (*Pending, error) {
 	latest, err := u.Latest(ctx)
 	if err != nil {
@@ -159,7 +162,7 @@ func (u *Updater) Check(ctx context.Context) (*Pending, error) {
 	}
 	unlock, ok := u.lock()
 	if !ok {
-		return nil, nil
+		return nil, ErrBusy
 	}
 	defer unlock()
 
