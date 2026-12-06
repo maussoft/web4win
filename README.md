@@ -40,9 +40,9 @@ about 13 MB that needs nothing but Windows 10 or later.
   like it does for files from any other browser. When a download is done
   web4win asks whether to open it.
 
-Not supported: JavaScript, SVG images, web fonts (the page's font names are
-mapped to the installed Windows fonts), CSS transforms, animations and
-multi-column layout, and tabs (Ctrl+N opens a new window instead).
+Not supported: JavaScript, text and filters in SVG images, web fonts (the
+page's font names are mapped to the installed Windows fonts), CSS
+transforms, animations and multi-column layout.
 
 ## Install
 
@@ -94,12 +94,18 @@ web4win" shows the state of the updates.
 | Alt+Home | Start page |
 | Ctrl+Plus, Ctrl+Minus, Ctrl+0, Ctrl+wheel | Zoom |
 | Ctrl+C, Ctrl+A | Copy and select all (drag over the page to select) |
-| Ctrl+U | View page source |
+| Ctrl+U | View page source (in a new tab) |
 | Ctrl+J | Open the Downloads folder |
 | Alt+F | The menu of the menu button (⋯) |
+| Ctrl+T | New tab |
+| Ctrl+W, Ctrl+F4, middle click on a tab | Close the tab (the window with its last tab) |
+| Ctrl+Shift+T | Reopen the last closed tab |
+| Ctrl+Tab, Ctrl+PgDn | Next tab |
+| Ctrl+Shift+Tab, Ctrl+PgUp | Previous tab |
+| Ctrl+1 to Ctrl+8, Ctrl+9 | That tab, the last tab |
+| Ctrl+click, middle click | Open a link in a new tab, in the background |
+| Shift+click | Open a link in a new window |
 | Ctrl+N | New window |
-| Ctrl+W | Close the window |
-| Ctrl+click, middle click | Open a link in a new window |
 
 ## Build (on Linux)
 
@@ -152,7 +158,8 @@ have.
 | `internal/browser` | Loading a page with its style sheets and images, the start page, downloads |
 | `internal/raster` | Draws the operations into an image with the Go fonts (for tests and web4png) |
 | `internal/icons` | The Fluent icons of the toolbar buttons, drawn at the size the screen needs |
-| `internal/ui` | The window: toolbar, address bar, page view, GDI fonts and painting |
+| `internal/ui` | The window: tabs, toolbar, address bar, page view, GDI fonts and painting |
+| `internal/svg` | SVG images, drawn with oksvg |
 
 ## Licenses
 

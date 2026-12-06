@@ -1,0 +1,405 @@
+//go:build windows
+
+package ui
+
+import (
+	"context"
+	"fmt"
+	"image"
+	"net/url"
+	"runtime/debug"
+	"strings"
+	"time"
+
+	"github.com/maussoft/web4win/internal/browser"
+	"github.com/maussoft/web4win/internal/engine"
+	"github.com/maussoft/web4win/internal/fetch"
+)
+
+// Where a link opens.
+const (
+	linkHere = iota
+	linkNewTab
+	linkNewWindow
+)
+
+// linkTarget is where a click on a link opens it: Ctrl in a new tab, Shift
+// in a new window.
+func linkTarget(ctrl, shift bool) int {
+	switch {
+	case shift:
+		return linkNewWindow
+	case ctrl:
+		return linkNewTab
+	}
+	return linkHere
+}
+
+// entry is a page in the history.
+type entry struct {
+	url    string
+	req    fetch.Request
+	scroll float64
+	title  string
+}
+
+// Tab is a page of the window, with its own history. The window has one
+// view, which shows the page of the active tab; a tab that is not shown
+// keeps its document and scroll position.
+type Tab struct {
+	a       *App
+	doc     *engine.Document
+	history []entry
+	index   int
+	zoom    int
+	loading bool
+	closed  bool
+	seq     int
+	cancel  context.CancelFunc
+	imgReq  map[string]bool
+	imgCtx  context.Context
+	imgStop context.CancelFunc
+	refresh *time.Timer
+	status  string
+	address string  // the text of the address bar
+	sx, sy  float64 // the scroll position while not shown
+}
+
+func newTab(a *App) *Tab { return &Tab{a: a, zoom: 100, index: -1} }
+
+func (t *Tab) active() bool { return t.a.cur == t && !t.closed }
+
+// changed redraws what shows the state of the tab: its title in the tab
+// strip and, when active, the buttons.
+func (t *Tab) changed() {
+	if t.active() {
+		t.a.updateButtons()
+		t.a.updateTitle()
+	}
+	t.a.invalidateStrip()
+}
+
+func (t *Tab) setStatus(s string) {
+	t.status = s
+	if t.active() {
+		t.a.sbText(0, s)
+	}
+}
+
+func (t *Tab) setAddress(s string) {
+	if s == "about:home" {
+		s = ""
+	}
+	t.address = s
+	if t.active() {
+		t.a.addr.SetText(s)
+	}
+}
+
+// showAddress puts the URL of the current page in the address bar.
+func (t *Tab) showAddress() { t.setAddress(t.currentURL()) }
+
+func (t *Tab) currentURL() string {
+	if t.index >= 0 && t.index < len(t.history) {
+		return t.history[t.index].url
+	}
+	return ""
+}
+
+// title is the title of the page, or its URL.
+func (t *Tab) title() string {
+	if t.doc == nil {
+		if t.loading {
+			return "Loading…"
+		}
+		return "New tab"
+	}
+	if t.currentURL() == "about:home" {
+		return "New tab"
+	}
+	if t.doc.Title != "" {
+		return t.doc.Title
+	}
+	if u := t.currentURL(); u != "" && u != "about:home" {
+		return u
+	}
+	return "New tab"
+}
+
+func (t *Tab) scale() float64 { return t.a.dpiScale() * float64(t.zoom) / 100 }
+
+func (t *Tab) scrollY() float64 {
+	if t.active() {
+		return t.a.view.ScrollY()
+	}
+	return t.sy
+}
+
+// open goes to what was typed or asked for: a URL, a host name, a file or
+// a search.
+func (t *Tab) open(text string, push bool) {
+	t.navigate(fetch.Request{URL: normalizeInput(text)}, push)
+}
+
+// followLink goes to a link of the current page.
+func (t *Tab) followLink(target string) {
+	// A link to a place in the same page.
+	cur := t.currentURL()
+	if i := strings.IndexByte(target, '#'); i >= 0 && t.doc != nil && t.active() {
+		base := cur
+		if j := strings.IndexByte(base, '#'); j >= 0 {
+			base = base[:j]
+		}
+		if target[:i] == base {
+			t.history = t.history[:t.index+1]
+			t.history[t.index].scroll = t.scrollY()
+			t.history = append(t.history, entry{url: target, req: fetch.Request{URL: target}, title: t.doc.Title})
+			t.index++
+			t.setAddress(target)
+			t.a.scrollToFragment(target[i+1:])
+			t.changed()
+			return
+		}
+	}
+	t.navigate(fetch.Request{URL: target, Referer: cur}, true)
+}
+
+// navigate loads a page in the background and shows it when it is there.
+func (t *Tab) navigate(req fetch.Request, push bool) {
+	if t.cancel != nil {
+		t.cancel()
+	}
+	t.stopRefresh()
+	t.seq++
+	seq := t.seq
+	ctx, cancel := context.WithCancel(context.Background())
+	t.cancel = cancel
+	t.loading = true
+	if !strings.HasPrefix(req.URL, "about:") {
+		t.setAddress(req.URL)
+	}
+	t.setStatus("Loading " + req.URL)
+	t.changed()
+	a := t.a
+	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				err := fmt.Errorf("web4win failed on this page: %v\n\n%s", r, debug.Stack())
+				a.post(func() { t.loaded(seq, req, &browser.Result{URL: req.URL, Err: err}, push) })
+			}
+		}()
+		res := browser.Load(ctx, a.client, req, func(s string) {
+			a.post(func() {
+				if seq == t.seq {
+					t.setStatus(s)
+				}
+			})
+		})
+		a.post(func() { t.loaded(seq, req, res, push) })
+	}()
+}
+
+func (t *Tab) loaded(seq int, req fetch.Request, res *browser.Result, push bool) {
+	if seq != t.seq || t.closed {
+		if res.Download != nil {
+			res.Download.Body.Close()
+		}
+		return
+	}
+	t.loading = false
+	t.changed()
+	switch {
+	case res.Err != nil && browser.IsExternal(res.Err):
+		shellOpen(uintptr(t.a.wnd.Hwnd()), req.URL)
+		t.setStatus("")
+		t.showAddress()
+		t.a.dropEmpty(t)
+		return
+	case res.Err != nil && res.Err == context.Canceled:
+		t.setStatus("Stopped")
+		t.showAddress()
+		return
+	case res.Download != nil:
+		t.showAddress()
+		t.setStatus("")
+		t.a.startDownload(res.Download)
+		t.a.dropEmpty(t)
+		return
+	case res.Err != nil:
+		res.Doc = engine.ParseString(errorPage(req.URL, res.Err), req.URL)
+		res.URL = req.URL
+	}
+	// Remember where the old page was scrolled to.
+	if t.index >= 0 && t.index < len(t.history) {
+		t.history[t.index].scroll = t.scrollY()
+	}
+	e := entry{url: res.URL, req: req, title: res.Doc.Title}
+	e.req.URL = res.URL
+	if req.Method == "POST" {
+		e.req = req
+	}
+	scroll := -1.0
+	switch {
+	case push:
+		t.history = append(t.history[:t.index+1], e)
+		t.index++
+	case t.index >= 0:
+		scroll = t.history[t.index].scroll
+		t.history[t.index] = e
+	default:
+		t.history = append(t.history, e)
+		t.index = 0
+	}
+	t.show(res.Doc, res.URL, scroll)
+}
+
+// show shows a loaded document, or keeps it for when the tab is shown.
+func (t *Tab) show(doc *engine.Document, u string, scroll float64) {
+	if t.imgStop != nil {
+		t.imgStop()
+	}
+	a := t.a
+	t.doc = doc
+	t.imgReq = map[string]bool{}
+	t.imgCtx, t.imgStop = context.WithCancel(context.Background())
+	t.setAddress(u)
+	frag := ""
+	if i := strings.IndexByte(u, '#'); i >= 0 {
+		frag = u[i+1:]
+	}
+	if t.active() {
+		a.render(false)
+		if scroll > 0 {
+			a.view.ScrollTo(scroll)
+		} else if frag != "" {
+			a.scrollToFragment(frag)
+		}
+		if focus, _, _ := procGetFocus.Call(); focus != uintptr(a.addr.Hwnd()) || u == "about:home" {
+			if !a.view.FocusFirstField() {
+				if u == "about:home" {
+					a.addr.Hwnd().SetFocus()
+				} else {
+					a.view.Hwnd().SetFocus()
+				}
+			}
+		}
+	} else {
+		// Laid out once now, for the images it asks for and the place
+		// of the fragment.
+		t.sx, t.sy = 0, 0
+		if w, h := a.view.Size(); w > 0 && h > 0 && a.fonts != nil {
+			page := a.safeRender(doc, w, h, t.scale())
+			if scroll > 0 {
+				t.sy = scroll
+			} else if frag != "" {
+				name, _ := url.PathUnescape(frag)
+				if y, ok := page.Anchor(name); ok {
+					t.sy = y
+				}
+			}
+		}
+	}
+	t.changed()
+	t.setStatus("Done")
+	t.loadImages()
+	if r := doc.Refresh; r != nil && r.Seconds <= 30 {
+		target := doc.URL
+		if r.URL != "" {
+			target = doc.Resolve(r.URL)
+		}
+		if target != doc.URL || r.Seconds > 0 {
+			seq := t.seq
+			t.refresh = time.AfterFunc(time.Duration(max(1, r.Seconds))*time.Second, func() {
+				a.post(func() {
+					if t.seq == seq && !t.closed && t.doc == doc {
+						t.navigate(fetch.Request{URL: target, Referer: doc.URL}, false)
+					}
+				})
+			})
+		}
+	}
+}
+
+func (t *Tab) stopRefresh() {
+	if t.refresh != nil {
+		t.refresh.Stop()
+		t.refresh = nil
+	}
+}
+
+// loadImages loads the images that the last layout asked for.
+func (t *Tab) loadImages() {
+	if t.doc == nil || t.closed {
+		return
+	}
+	var urls []string
+	for _, u := range t.doc.ImageRequests() {
+		if !t.imgReq[u] && (strings.HasPrefix(u, "http") || strings.HasPrefix(u, "data:") || strings.HasPrefix(u, "file:")) {
+			t.imgReq[u] = true
+			urls = append(urls, u)
+		}
+	}
+	if len(urls) == 0 {
+		return
+	}
+	a, doc, ctx := t.a, t.doc, t.imgCtx
+	t.setStatus(fmt.Sprintf("Loading %d images", len(urls)))
+	go browser.LoadImages(ctx, a.client, urls, doc.URL, func(u string, img image.Image) {
+		a.post(func() {
+			if t.doc != doc {
+				return
+			}
+			doc.SetImage(u, img)
+			if t.active() {
+				a.wnd.Hwnd().SetTimer(timerRender, 120)
+			}
+		})
+	})
+}
+
+func (t *Tab) stop() {
+	if t.cancel != nil {
+		t.cancel()
+	}
+	if t.imgStop != nil {
+		t.imgStop()
+	}
+	t.stopRefresh()
+	t.loading = false
+	t.changed()
+	t.setStatus("Stopped")
+}
+
+// close stops all the tab does.
+func (t *Tab) close() {
+	t.stop()
+	t.closed = true
+}
+
+func (t *Tab) reloadPage() {
+	if t.index < 0 {
+		return
+	}
+	t.history[t.index].scroll = t.scrollY()
+	t.navigate(t.history[t.index].req, false)
+}
+
+func (t *Tab) goBack() {
+	if t.index > 0 {
+		t.goTo(t.index - 1)
+	}
+}
+
+func (t *Tab) goForward() {
+	if t.index < len(t.history)-1 {
+		t.goTo(t.index + 1)
+	}
+}
+
+func (t *Tab) goTo(i int) {
+	if t.index >= 0 && t.index < len(t.history) {
+		t.history[t.index].scroll = t.scrollY()
+	}
+	t.index = i
+	t.navigate(t.history[i].req, false)
+}

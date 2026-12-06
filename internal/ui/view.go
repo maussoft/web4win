@@ -45,7 +45,7 @@ type View struct {
 	pendingSubmit *html.Node
 
 	// Callbacks to the window.
-	OnLink    func(l *engine.Link, newWindow bool)
+	OnLink    func(l *engine.Link, where int)
 	OnHover   func(url string)
 	OnControl func(c *engine.Control)
 	OnSubmit  func(n *html.Node)
@@ -260,7 +260,7 @@ func (v *View) events() {
 			return
 		}
 		if l := v.page.LinkAt(x, y, v.sx, v.sy); l != nil && v.OnLink != nil {
-			v.OnLink(l, p.HasCtrl() || p.HasShift())
+			v.OnLink(l, linkTarget(p.HasCtrl(), p.HasShift()))
 		}
 	})
 	on.WmCaptureChanged(func(_ ui.WmCaptureChanged) { v.pressed = false })
@@ -270,7 +270,7 @@ func (v *View) events() {
 		}
 		pt := p.Pos()
 		if l := v.page.LinkAt(float64(pt.X), float64(pt.Y), v.sx, v.sy); l != nil && v.OnLink != nil {
-			v.OnLink(l, true)
+			v.OnLink(l, linkNewTab)
 		}
 	})
 	on.WmRButtonUp(func(p ui.WmMouse) {

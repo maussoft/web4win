@@ -61,6 +61,7 @@ var (
 	procMessageBoxW           = user32.NewProc("MessageBoxW")
 	procMessageBoxIndirectW   = user32.NewProc("MessageBoxIndirectW")
 	procShowScrollBar         = user32.NewProc("ShowScrollBar")
+	procDrawTextW             = user32.NewProc("DrawTextW")
 
 	procCreateFontIndirectW    = gdi32.NewProc("CreateFontIndirectW")
 	procGetTextMetricsW        = gdi32.NewProc("GetTextMetricsW")
@@ -81,6 +82,8 @@ var (
 	procCreatePen              = gdi32.NewProc("CreatePen")
 	procGetStockObject         = gdi32.NewProc("GetStockObject")
 	procPolygon                = gdi32.NewProc("Polygon")
+	procMoveToEx               = gdi32.NewProc("MoveToEx")
+	procLineTo                 = gdi32.NewProc("LineTo")
 	procEllipse                = gdi32.NewProc("Ellipse")
 	procRoundRect              = gdi32.NewProc("RoundRect")
 	procSaveDC                 = gdi32.NewProc("SaveDC")
