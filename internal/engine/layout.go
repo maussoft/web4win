@@ -910,8 +910,8 @@ func (l *layouter) marker(b *Box) {
 	}
 	if st.ListImage != "" {
 		if img := l.doc.Images[st.ListImage]; img != nil {
-			sz := img.Bounds().Size()
-			w, h := float64(sz.X)*l.scale, float64(sz.Y)*l.scale
+			w, h := imageSize(img)
+			w, h = w*l.scale, h*l.scale
 			x := b.x - w - 0.5*st.FontSize
 			b.markerOp = append(b.markerOp, Op{Kind: OpImage, R: Rect{x, base - h, w, h}, Img: img})
 			return

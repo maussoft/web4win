@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"image"
 	"math"
 	"net/url"
 	"strings"
@@ -364,5 +365,30 @@ func TestFormSubmit(t *testing.T) {
 	}
 	if !strings.Contains(string(s.Body), "q=h%C3%A9llo+%26+bye") {
 		t.Errorf("body %s", s.Body)
+	}
+}
+
+// An inline <svg> is drawn in its box, in the color of its text, and keeps
+// the aspect ratio of its viewBox at width:100%.
+func TestInlineSVG(t *testing.T) {
+	p := render(t, `<div style="width:200px;color:#0000ff"><svg id=s style="width:100%;height:auto;display:block" viewBox="0 0 20 10" fill="none" stroke="currentColor" stroke-width="2"><path d="M0 5H20"/></svg></div>`)
+	b := byID(t, p, "s")
+	if b.w != 200 || b.h != 100 {
+		t.Fatalf("svg is %vx%v", b.w, b.h)
+	}
+	var img image.Image
+	for _, op := range p.Ops {
+		if op.Kind == OpImage {
+			img = op.Img
+			if op.R != (Rect{b.x, b.y, 200, 100}) {
+				t.Errorf("drawn at %v", op.R)
+			}
+		}
+	}
+	if img == nil {
+		t.Fatal("the svg is not drawn")
+	}
+	if r, g, bl, _ := img.At(100, 50).RGBA(); r != 0 || g != 0 || bl < 0xf000 {
+		t.Errorf("middle of the line: %v %v %v", r, g, bl)
 	}
 }

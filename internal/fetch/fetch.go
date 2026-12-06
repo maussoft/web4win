@@ -27,6 +27,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/maussoft/web4win/internal/svg"
 	_ "golang.org/x/image/bmp"
 	_ "golang.org/x/image/webp"
 	"golang.org/x/net/html/charset"
@@ -437,6 +438,10 @@ func DecodeImage(data []byte) (img image.Image, err error) {
 			img, err = nil, fmt.Errorf("broken image: %v", r)
 		}
 	}()
+	if svg.IsSVG(data) {
+		// Drawn at twice its size, to stay sharp on scaled screens.
+		return svg.Decode(data, 2)
+	}
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
 		return nil, err
@@ -451,7 +456,7 @@ func DecodeImage(data []byte) (img image.Image, err error) {
 // IsImageType tells whether a media type is an image this package decodes.
 func IsImageType(t string) bool {
 	switch t {
-	case "image/png", "image/jpeg", "image/jpg", "image/pjpeg", "image/gif", "image/webp", "image/bmp", "image/x-ms-bmp":
+	case "image/png", "image/jpeg", "image/jpg", "image/pjpeg", "image/gif", "image/webp", "image/bmp", "image/x-ms-bmp", "image/svg+xml":
 		return true
 	}
 	return false

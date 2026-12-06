@@ -318,8 +318,8 @@ func (bd *builder) pseudoBox(n *html.Node, st *Style, which string) []*Box {
 				ist.Display = "inline-block"
 				ib := bd.newBox(kReplaced, nil, ist)
 				ib.img, ib.imgURL = img, u
-				sz := img.Bounds().Size()
-				ib.intrW, ib.intrH = float64(sz.X)*st.scale, float64(sz.Y)*st.scale
+				iw, ih := imageSize(img)
+				ib.intrW, ib.intrH = iw*st.scale, ih*st.scale
 				ib.parent = b
 				if text.Len() > 0 {
 					t := bd.newBox(kText, nil, textStyle(st))
@@ -377,8 +377,8 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 		}
 		b := bd.newBox(kReplaced, n, st)
 		b.img, b.imgURL = img, src
-		sz := img.Bounds().Size()
-		b.intrW, b.intrH = float64(sz.X)*sc, float64(sz.Y)*sc
+		iw, ih := imageSize(img)
+		b.intrW, b.intrH = iw*sc, ih*sc
 		return b
 	case atom.Object, atom.Embed:
 		data := attrVal(n, "data")
@@ -392,8 +392,8 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 		if img := bd.d.Images[u]; img != nil {
 			b := bd.newBox(kReplaced, n, st)
 			b.img, b.imgURL = img, u
-			sz := img.Bounds().Size()
-			b.intrW, b.intrH = float64(sz.X)*sc, float64(sz.Y)*sc
+			iw, ih := imageSize(img)
+			b.intrW, b.intrH = iw*sc, ih*sc
 			return b
 		}
 		bd.d.wantImage(u)
@@ -406,7 +406,9 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 			if f := strings.Fields(strings.ReplaceAll(attrVal(n, "viewBox"), ",", " ")); len(f) == 4 {
 				vw, _ := strconv.ParseFloat(f[2], 64)
 				vh, _ := strconv.ParseFloat(f[3], 64)
-				if w == 0 && h == 0 && vw <= 64 && vh <= 64 {
+				if w == 0 && h == 0 {
+					// The viewBox gives the size, and so the aspect
+					// ratio for "width:100%; height:auto".
 					w, h = vw, vh
 				} else if w == 0 && h > 0 && vh > 0 {
 					w = h * vw / vh
@@ -456,8 +458,8 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 			src := resolveURL(bd.d.baseURL, attrVal(n, "src"))
 			if img := bd.d.Images[src]; img != nil {
 				b.img, b.imgURL = img, src
-				sz := img.Bounds().Size()
-				b.intrW, b.intrH = float64(sz.X)*sc, float64(sz.Y)*sc
+				iw, ih := imageSize(img)
+				b.intrW, b.intrH = iw*sc, ih*sc
 			} else {
 				bd.d.wantImage(src)
 				b.intrW, b.intrH = 20*sc, 20*sc

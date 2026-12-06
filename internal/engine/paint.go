@@ -426,8 +426,8 @@ func (p *painter) gradient(cs []css.Color, r Rect) {
 func (p *painter) bgImage(b *Box, area, clip Rect) {
 	st := b.st
 	img := p.l.doc.Images[st.BgImage]
-	sz := img.Bounds().Size()
-	iw, ih := float64(sz.X)*p.l.scale, float64(sz.Y)*p.l.scale
+	iw, ih := imageSize(img)
+	iw, ih = iw*p.l.scale, ih*p.l.scale
 	if iw <= 0 || ih <= 0 {
 		return
 	}
@@ -656,8 +656,7 @@ func (p *painter) replaced(b *Box) {
 	st := b.st
 	if b.img != nil {
 		dst := cr
-		sz := b.img.Bounds().Size()
-		iw, ih := float64(sz.X), float64(sz.Y)
+		iw, ih := imageSize(b.img)
 		if iw > 0 && ih > 0 && (st.ObjectFit == "contain" || st.ObjectFit == "cover" || st.ObjectFit == "scale-down") {
 			s := min(cr.W/iw, cr.H/ih)
 			if st.ObjectFit == "cover" {
@@ -674,6 +673,13 @@ func (p *painter) replaced(b *Box) {
 			p.popClip()
 		} else {
 			p.emit(Op{Kind: OpImage, R: dst, Img: b.img})
+		}
+		return
+	}
+	if b.node != nil && b.node.DataAtom == atom.Svg {
+		w, h := int(math.Round(cr.W)), int(math.Round(cr.H))
+		if img := p.l.doc.inlineSVG(b.node, w, h, st.Color); img != nil {
+			p.emit(Op{Kind: OpImage, R: Rect{math.Round(cr.X), math.Round(cr.Y), float64(w), float64(h)}, Img: img})
 		}
 		return
 	}

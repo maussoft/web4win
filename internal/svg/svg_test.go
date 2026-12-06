@@ -1,0 +1,86 @@
+package svg
+
+import (
+	"image/color"
+	"testing"
+)
+
+func TestSize(t *testing.T) {
+	for _, c := range []struct {
+		src  string
+		w, h float64
+	}{
+		{`<svg width="40" height="20" viewBox="0 0 10 10">`, 40, 20},
+		{`<svg width="40px" viewBox="0 0 20 10">`, 40, 20},
+		{`<svg height="30" viewBox="0,0,20,10">`, 60, 30},
+		{`<svg viewBox="0 0 560 420">`, 560, 420},
+		{`<svg width="100%">`, 300, 150},
+	} {
+		if w, h := Size(c.src); w != c.w || h != c.h {
+			t.Errorf("%s: %vx%v, want %vx%v", c.src, w, h, c.w, c.h)
+		}
+	}
+}
+
+func TestIsSVG(t *testing.T) {
+	for s, want := range map[string]bool{
+		`<svg xmlns="http://www.w3.org/2000/svg"/>`:                true,
+		"\ufeff<?xml version=\"1.0\"?>\n<svg/>":                    true,
+		`<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" ""><svg/>`: true,
+		"\x89PNG\r\n":        false,
+		`<!doctype html><p>`: false,
+	} {
+		if IsSVG([]byte(s)) != want {
+			t.Errorf("IsSVG(%q) != %v", s, want)
+		}
+	}
+}
+
+// A stroke scales with the viewBox, and currentColor is the given color.
+func TestRenderStroke(t *testing.T) {
+	src := `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4"><path d="M0 12H24"/></svg>`
+	img, err := Render(src, 96, 96, color.RGBA{0, 0, 255, 255})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The line is 16 pixels thick: y 40 to 56.
+	for _, y := range []int{42, 48, 54} {
+		if c := img.RGBAAt(48, y); c.B < 200 || c.R > 0 {
+			t.Errorf("y %d: %v", y, c)
+		}
+	}
+	for _, y := range []int{36, 60} {
+		if c := img.RGBAAt(48, y); c.A != 0 {
+			t.Errorf("y %d is drawn: %v", y, c)
+		}
+	}
+}
+
+// The viewBox is centred with its aspect ratio kept.
+func TestRenderMeet(t *testing.T) {
+	src := `<svg viewBox="0 0 10 10"><rect width="10" height="10" fill="red"/></svg>`
+	img, err := Render(src, 40, 20, color.RGBA{A: 255})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := img.RGBAAt(20, 10); c.R != 255 {
+		t.Errorf("centre: %v", c)
+	}
+	if c := img.RGBAAt(5, 10); c.A != 0 {
+		t.Errorf("left of the square: %v", c)
+	}
+}
+
+func TestDecode(t *testing.T) {
+	img, err := Decode([]byte(`<svg viewBox="0 0 24 12"><rect width="24" height="12"/></svg>`), 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	si := img.(*Image)
+	if w, h := si.LogicalSize(); w != 24 || h != 12 {
+		t.Fatalf("size %vx%v", w, h)
+	}
+	if b := si.Bounds(); b.Dx() != 48 || b.Dy() != 24 {
+		t.Fatalf("pixels %v", b)
+	}
+}

@@ -72,3 +72,16 @@ func TestRedirectToHTTP(t *testing.T) {
 		t.Fatalf("redirect to %s", req.URL)
 	}
 }
+
+func TestDecodeSVG(t *testing.T) {
+	if !IsImageType("image/svg+xml") {
+		t.Fatal("svg is not an image type")
+	}
+	img, err := DecodeImage([]byte(`<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg" width="16" height="8"><rect width="16" height="8"/></svg>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b := img.Bounds(); b.Dx() != 32 || b.Dy() != 16 {
+		t.Fatalf("drawn at %v, want twice its size", b)
+	}
+}

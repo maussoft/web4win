@@ -53,6 +53,7 @@ type Document struct {
 	Images map[string]image.Image
 	failed map[string]bool
 	wanted map[string]bool
+	svgs   map[svgKey]image.Image // inline <svg> drawn, see inlineSVG
 
 	// Values holds the values of form controls that the user changed.
 	Values map[*html.Node]string
