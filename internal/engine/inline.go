@@ -268,7 +268,8 @@ func (l *layouter) itemize(b *Box, measure bool) []item {
 	if b.st.Display == "list-item" && b.st.ListPos == "inside" {
 		if t, ok := markerText(b.st, b.listNumber); ok {
 			if t == "" {
-				t = map[string]string{"circle": "◦ ", "square": "▪ "}[b.st.ListType]
+				// Triangles from WGL4, which every Windows text font has.
+				t = map[string]string{"circle": "◦ ", "square": "▪ ", "disclosure-closed": "► ", "disclosure-open": "▼ "}[b.st.ListType]
 				if t == "" {
 					t = "• "
 				}

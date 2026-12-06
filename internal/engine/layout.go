@@ -931,6 +931,14 @@ func (l *layouter) marker(b *Box) {
 		y := base - f.Ascent()*0.45 - sz/2
 		r := Rect{x, y, sz, sz}
 		switch st.ListType {
+		case "disclosure-closed", "disclosure-open":
+			t := math.Round(st.FontSize * 0.5)
+			x, y := b.x-st.FontSize*0.5-t, base-f.Ascent()*0.4-t/2
+			pts := []Point{{x, y}, {x + t, y + t/2}, {x, y + t}} // pointing right
+			if st.ListType == "disclosure-open" {
+				pts = []Point{{x, y}, {x + t, y}, {x + t/2, y + t}} // pointing down
+			}
+			b.markerOp = append(b.markerOp, Op{Kind: OpPoly, Pts: pts, Color: st.Color})
 		case "circle":
 			b.markerOp = append(b.markerOp, Op{Kind: OpEllipse, R: r, Color: st.Color, Width: max(1, sz/6)})
 		case "square":

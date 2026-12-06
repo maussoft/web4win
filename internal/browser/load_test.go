@@ -235,3 +235,45 @@ func TestDownloadCancel(t *testing.T) {
 		t.Errorf("files left after cancel: %v", entries)
 	}
 }
+
+func TestIncludeFragment(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/release", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		io.WriteString(w, `<!doctype html><h1>v1</h1><details open><summary>Assets</summary>
+<include-fragment src="/assets"><p>Loading</p></include-fragment>
+<include-fragment src="/missing"><p>fallback</p></include-fragment></details>`)
+	})
+	mux.HandleFunc("/assets", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Accept") != "text/html" {
+			t.Errorf("Accept %q", r.Header.Get("Accept"))
+		}
+		w.Header().Set("Content-Type", "text/html")
+		io.WriteString(w, `<ul><li><a href="/dl/app.msi">app.msi</a></li></ul><include-fragment src="/more"></include-fragment>`)
+	})
+	mux.HandleFunc("/more", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		io.WriteString(w, `<a href="/dl/app.exe">app.exe</a>`)
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	res := Load(context.Background(), fetch.New(), fetch.Request{URL: srv.URL + "/release"}, nil)
+	if res.Err != nil {
+		t.Fatal(res.Err)
+	}
+	var b strings.Builder
+	html.Render(&b, res.Doc.Root)
+	page := b.String()
+	for _, want := range []string{"app.msi", "app.exe", "fallback"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("%q is missing from %s", want, page)
+		}
+	}
+	if strings.Contains(page, "Loading") {
+		t.Error("the fallback of a loaded fragment is still there")
+	}
+	if len(res.Doc.FragmentRequests()) != 0 {
+		t.Error("fragments are left to load")
+	}
+}

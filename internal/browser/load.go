@@ -26,6 +26,10 @@ const (
 	maxPage  = 32 << 20
 	maxSheet = 8 << 20
 	maxImage = 24 << 20
+	maxFrag  = 4 << 20
+
+	// At most this many include-fragments are loaded for a page.
+	maxFragments = 16
 )
 
 // Result is the outcome of loading a URL: a page to show, a download to
@@ -143,6 +147,7 @@ func Load(ctx context.Context, c *fetch.Client, req fetch.Request, status func(s
 		return res
 	}
 	res.Doc = doc
+	LoadFragments(ctx, c, doc, status)
 	LoadSheets(ctx, c, doc, status)
 	return res
 }
@@ -215,6 +220,51 @@ func LoadSheets(ctx context.Context, c *fetch.Client, doc *engine.Document, stat
 		wg.Wait()
 		for _, r := range out {
 			doc.SetSheet(r.u, r.text, r.ok)
+		}
+	}
+}
+
+// LoadFragments loads the include-fragment elements of a page, which a
+// script would load after the page is shown (GitHub's release assets,
+// for one), and puts their HTML in place. A fragment that brings more of
+// them is followed for a few rounds, up to maxFragments in all.
+func LoadFragments(ctx context.Context, c *fetch.Client, doc *engine.Document, status func(string)) {
+	loaded := 0
+	for round := 0; round < 3 && loaded < maxFragments; round++ {
+		frags := doc.FragmentRequests()
+		if len(frags) == 0 || ctx.Err() != nil {
+			return
+		}
+		frags = frags[:min(len(frags), maxFragments-loaded)]
+		loaded += len(frags)
+		status(fmt.Sprintf("Loading %d parts of the page", len(frags)))
+		type res struct {
+			text string
+			ok   bool
+		}
+		out := make([]res, len(frags))
+		var wg sync.WaitGroup
+		sem := make(chan struct{}, 6)
+		for i, f := range frags {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				sem <- struct{}{}
+				defer func() { <-sem }()
+				accept := f.Accept
+				if accept == "" {
+					accept = "text/html"
+				}
+				r, data, err := c.Get(ctx, f.URL, doc.URL, accept, maxFrag)
+				if err != nil || r == nil || (r.ContentType != "" && r.ContentType != "text/html" && !strings.HasSuffix(r.ContentType, "+html")) {
+					return
+				}
+				out[i] = res{text: fetch.DecodeText(data, r.Header.Get("Content-Type")), ok: true}
+			}()
+		}
+		wg.Wait()
+		for i, f := range frags {
+			doc.SetFragment(f, out[i].text, out[i].ok)
 		}
 	}
 }

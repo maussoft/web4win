@@ -59,7 +59,8 @@ img { display: inline-block }
 iframe { border: 2px inset #eee; display: inline-block }
 video, audio, canvas, object, embed { display: inline-block }
 audio:not([controls]) { display: none }
-summary { display: block }
+summary { display: list-item; list-style: disclosure-closed inside }
+details[open] > summary { list-style-type: disclosure-open }
 details > :not(summary) { display: none }
 details[open] > :not(summary) { display: block }
 details[open] > :not(summary):not(div):not(p):not(ul):not(ol) { display: revert }
