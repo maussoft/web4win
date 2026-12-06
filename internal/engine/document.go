@@ -1,0 +1,599 @@
+// Package engine lays out and paints HTML documents: the cascade, the box
+// tree, block, inline, table, flex and grid layout, and a display list
+// that a platform painter draws. It does not fetch anything itself; the
+// caller asks it which style sheets and images it needs and hands them in.
+package engine
+
+import (
+	"bytes"
+	"image"
+	"io"
+	"net/url"
+	"strconv"
+	"strings"
+
+	"github.com/maussoft/web4win/internal/css"
+	"golang.org/x/net/html"
+	"golang.org/x/net/html/atom"
+)
+
+// sheetSlot is a style sheet in document order: a <style>, a <link>, or an
+// @import of one of those.
+type sheetSlot struct {
+	url     string // empty for <style>
+	media   string
+	sheet   *css.Sheet
+	base    string
+	loaded  bool
+	imports []*sheetSlot
+}
+
+// Refresh is a <meta http-equiv="refresh">.
+type Refresh struct {
+	Seconds int
+	URL     string
+}
+
+// Document is a parsed HTML document with the resources it uses.
+type Document struct {
+	URL     string
+	baseURL string
+	Root    *html.Node
+	Title   string
+	Refresh *Refresh
+
+	slots    []*sheetSlot
+	uaSheet  *sheetSource
+	index    *ruleIndex
+	styleKey [3]float64
+	styles   map[*html.Node]*nodeStyle
+	inline   map[string][]css.Decl
+
+	// Images holds decoded images by absolute URL.
+	Images map[string]image.Image
+	failed map[string]bool
+	wanted map[string]bool
+
+	// Values holds the values of form controls that the user changed.
+	Values map[*html.Node]string
+	// Checked holds the state of checkboxes and radio buttons that the
+	// user changed.
+	Checked map[*html.Node]bool
+}
+
+var uaSheet = css.Parse(uaCSS)
+
+// Parse parses an HTML document (UTF-8) loaded from pageURL.
+func Parse(r io.Reader, pageURL string) (*Document, error) {
+	src, err := io.ReadAll(r)
+	if err != nil {
+		return nil, err
+	}
+	root, err := html.ParseWithOptions(bytes.NewReader(src), html.ParseOptionEnableScripting(false))
+	if err != nil {
+		// The parser refuses documents nested more than 512 deep. Drop
+		// the tags below a depth it accepts and try again.
+		root, err = html.ParseWithOptions(bytes.NewReader(flatten(src, 200)), html.ParseOptionEnableScripting(false))
+		if err != nil {
+			return nil, err
+		}
+	}
+	d := &Document{
+		URL: pageURL, baseURL: pageURL, Root: root,
+		uaSheet: &sheetSource{sheet: uaSheet, ua: true},
+		Images:  map[string]image.Image{}, failed: map[string]bool{}, wanted: map[string]bool{},
+		Values: map[*html.Node]string{}, Checked: map[*html.Node]bool{}, inline: map[string][]css.Decl{},
+	}
+	d.scan()
+	return d, nil
+}
+
+// flatten drops the start and end tags of elements nested deeper than
+// limit, keeping their content.
+func flatten(src []byte, limit int) []byte {
+	var out bytes.Buffer
+	z := html.NewTokenizer(bytes.NewReader(src))
+	depth := 0
+	skipped := 0 // open tags that were dropped
+	for {
+		tt := z.Next()
+		switch tt {
+		case html.ErrorToken:
+			return out.Bytes()
+		case html.StartTagToken:
+			name, _ := z.TagName()
+			if voidElement(string(name)) {
+				break
+			}
+			if depth >= limit {
+				skipped++
+				continue
+			}
+			depth++
+		case html.EndTagToken:
+			if skipped > 0 {
+				skipped--
+				continue
+			}
+			if depth > 0 {
+				depth--
+			}
+		}
+		out.Write(z.Raw())
+	}
+}
+
+func voidElement(name string) bool {
+	switch strings.ToLower(name) {
+	case "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr", "param":
+		return true
+	}
+	return false
+}
+
+// ParseString parses an HTML document held in a string.
+func ParseString(s, pageURL string) *Document {
+	d, _ := Parse(strings.NewReader(s), pageURL)
+	return d
+}
+
+// BaseURL is the URL that relative links resolve against.
+func (d *Document) BaseURL() string { return d.baseURL }
+
+// Resolve makes a URL in the document absolute.
+func (d *Document) Resolve(ref string) string { return resolveURL(d.baseURL, ref) }
+
+// scan finds the base URL, the title, the refresh and the style sheets.
+func (d *Document) scan() {
+	var walk func(n *html.Node)
+	foundBase := false
+	walk = func(n *html.Node) {
+		if n.Type == html.ElementNode {
+			switch n.DataAtom {
+			case atom.Base:
+				if h, ok := getAttr(n, "href"); ok && !foundBase {
+					d.baseURL = resolveURL(d.URL, h)
+					foundBase = true
+				}
+			case atom.Title:
+				if d.Title == "" {
+					d.Title = strings.Join(strings.Fields(textContent(n)), " ")
+				}
+			case atom.Meta:
+				if strings.EqualFold(attrVal(n, "http-equiv"), "refresh") && d.Refresh == nil {
+					d.Refresh = parseRefresh(attrVal(n, "content"))
+				}
+			case atom.Style:
+				if isStyleType(attrVal(n, "type")) {
+					d.slots = append(d.slots, &sheetSlot{media: attrVal(n, "media"), base: d.baseURL, loaded: true, sheet: css.Parse(textContent(n))})
+				}
+			case atom.Link:
+				rel := strings.Fields(strings.ToLower(attrVal(n, "rel")))
+				isSheet, alt := false, false
+				for _, r := range rel {
+					switch r {
+					case "stylesheet":
+						isSheet = true
+					case "alternate":
+						alt = true
+					}
+				}
+				href := attrVal(n, "href")
+				if isSheet && !alt && href != "" && isStyleType(attrVal(n, "type")) {
+					if _, disabled := getAttr(n, "disabled"); !disabled {
+						u := resolveURL(d.baseURL, href)
+						d.slots = append(d.slots, &sheetSlot{url: u, media: attrVal(n, "media"), base: u})
+					}
+				}
+			case atom.Svg, atom.Math:
+				return
+			}
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			walk(c)
+		}
+	}
+	walk(d.Root)
+	// Relative URLs of <style> sheets resolve against <base>, which may
+	// come after them.
+	for _, s := range d.slots {
+		if s.url == "" {
+			s.base = d.baseURL
+		}
+	}
+	for _, s := range d.slots {
+		if s.sheet != nil {
+			d.addImports(s)
+		}
+	}
+}
+
+func isStyleType(t string) bool {
+	t = strings.ToLower(strings.TrimSpace(t))
+	return t == "" || t == "text/css"
+}
+
+func parseRefresh(c string) *Refresh {
+	c = strings.TrimSpace(c)
+	secs, rest, _ := strings.Cut(c, ";")
+	if !strings.Contains(secs, "url") && strings.ContainsAny(secs, ",") {
+		secs, rest, _ = strings.Cut(c, ",")
+	}
+	n, err := strconv.ParseFloat(strings.TrimSpace(secs), 64)
+	if err != nil {
+		return nil
+	}
+	r := &Refresh{Seconds: int(n)}
+	rest = strings.TrimSpace(rest)
+	if len(rest) > 3 && strings.EqualFold(rest[:3], "url") {
+		rest = strings.TrimSpace(rest[3:])
+		rest = strings.TrimSpace(strings.TrimPrefix(rest, "="))
+	}
+	r.URL = strings.Trim(rest, `'" `)
+	return r
+}
+
+func (d *Document) addImports(s *sheetSlot) {
+	for _, im := range s.sheet.Imports {
+		u := resolveURL(s.base, im.URL)
+		if len(s.imports) > 32 {
+			break
+		}
+		s.imports = append(s.imports, &sheetSlot{url: u, media: im.Media, base: u})
+	}
+}
+
+// SheetRequests returns the URLs of the style sheets that are needed and
+// not loaded yet.
+func (d *Document) SheetRequests() []string {
+	var out []string
+	var walk func(ss []*sheetSlot, depth int)
+	walk = func(ss []*sheetSlot, depth int) {
+		for _, s := range ss {
+			if !s.loaded {
+				out = append(out, s.url)
+			}
+			if depth < 8 {
+				walk(s.imports, depth+1)
+			}
+		}
+	}
+	walk(d.slots, 0)
+	return out
+}
+
+// SetSheet hands in a style sheet that was requested. A failed load is
+// given with ok false.
+func (d *Document) SetSheet(u, text string, ok bool) {
+	var walk func(ss []*sheetSlot)
+	walk = func(ss []*sheetSlot) {
+		for _, s := range ss {
+			if s.url == u && !s.loaded {
+				s.loaded = true
+				if ok {
+					s.sheet = css.Parse(text)
+					d.addImports(s)
+				}
+			}
+			walk(s.imports)
+		}
+	}
+	walk(d.slots)
+	d.index = nil
+}
+
+// ImageRequests returns the URLs of the images that the last Render needed
+// and that are not loaded yet.
+func (d *Document) ImageRequests() []string {
+	var out []string
+	for u := range d.wanted {
+		if _, ok := d.Images[u]; !ok && !d.failed[u] {
+			out = append(out, u)
+		}
+	}
+	return out
+}
+
+// SetImage hands in an image; nil marks it as failed.
+func (d *Document) SetImage(u string, img image.Image) {
+	if img == nil {
+		d.failed[u] = true
+		return
+	}
+	d.Images[u] = img
+}
+
+func (d *Document) wantImage(u string) {
+	if u == "" || strings.HasPrefix(u, "javascript:") {
+		return
+	}
+	if _, ok := d.Images[u]; !ok && !d.failed[u] {
+		d.wanted[u] = true
+	}
+}
+
+// imageSource picks the URL of an <img>: src, or the first candidate of
+// srcset when there is no src.
+func (d *Document) imageSource(n *html.Node) string {
+	src := strings.TrimSpace(attrVal(n, "src"))
+	if src == "" || strings.HasPrefix(src, "data:image/gif;base64,R0lGOD") && attrVal(n, "data-src") != "" {
+		if ds := attrVal(n, "data-src"); ds != "" {
+			src = ds
+		}
+	}
+	if src == "" {
+		if ss := attrVal(n, "srcset"); ss != "" {
+			src = bestSrcset(ss)
+		}
+	}
+	if src == "" {
+		// A <picture> may have it in a <source>.
+		if p := n.Parent; p != nil && p.DataAtom == atom.Picture {
+			for c := p.FirstChild; c != nil; c = c.NextSibling {
+				if c.DataAtom == atom.Source {
+					if ss := attrVal(c, "srcset"); ss != "" {
+						src = bestSrcset(ss)
+						break
+					}
+				}
+			}
+		}
+	}
+	if src == "" {
+		return ""
+	}
+	return resolveURL(d.baseURL, src)
+}
+
+func bestSrcset(ss string) string {
+	cands := strings.Split(ss, ",")
+	best, bestW := "", 0.0
+	for _, c := range cands {
+		f := strings.Fields(c)
+		if len(f) == 0 {
+			continue
+		}
+		w := 1.0
+		if len(f) > 1 {
+			v := strings.TrimRight(f[1], "wx")
+			w, _ = strconv.ParseFloat(v, 64)
+			if strings.HasSuffix(f[1], "w") {
+				w /= 1000 // prefer a width near 1000
+				if w > 1 {
+					w = 2 - w
+				}
+			}
+		}
+		if best == "" || w > bestW {
+			best, bestW = f[0], w
+		}
+	}
+	return best
+}
+
+// inputValue returns the current value of a text control.
+func (d *Document) inputValue(n *html.Node) string {
+	if v, ok := d.Values[n]; ok {
+		return v
+	}
+	if n.DataAtom == atom.Textarea {
+		return strings.TrimPrefix(textContent(n), "\n")
+	}
+	return attrVal(n, "value")
+}
+
+// InputValue returns the current value of a text control.
+func (d *Document) InputValue(n *html.Node) string { return d.inputValue(n) }
+
+// IsChecked tells whether a checkbox or radio button is checked.
+func (d *Document) IsChecked(n *html.Node) bool {
+	if v, ok := d.Checked[n]; ok {
+		return v
+	}
+	_, ok := getAttr(n, "checked")
+	return ok
+}
+
+// SetChecked checks or unchecks a checkbox or radio button; checking a
+// radio button unchecks the others of its group.
+func (d *Document) SetChecked(n *html.Node, on bool) {
+	if on && strings.EqualFold(attrVal(n, "type"), "radio") {
+		name := attrVal(n, "name")
+		form := FormOf(n)
+		walkElements(d.Root, func(o *html.Node) {
+			if o != n && o.DataAtom == atom.Input && strings.EqualFold(attrVal(o, "type"), "radio") && attrVal(o, "name") == name && FormOf(o) == form {
+				d.Checked[o] = false
+			}
+		})
+	}
+	d.Checked[n] = on
+}
+
+// SelectOption selects option i of a select element.
+func (d *Document) SelectOption(sel *html.Node, i int) {
+	for k, o := range SelectOptions(sel) {
+		removeAttr(o.Node, "selected")
+		if k == i {
+			o.Node.Attr = append(o.Node.Attr, html.Attribute{Key: "selected"})
+		}
+	}
+}
+
+func removeAttr(n *html.Node, k string) {
+	out := n.Attr[:0]
+	for _, a := range n.Attr {
+		if a.Key != k {
+			out = append(out, a)
+		}
+	}
+	n.Attr = out
+}
+
+func walkElements(n *html.Node, f func(*html.Node)) {
+	if n.Type == html.ElementNode {
+		f(n)
+	}
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		walkElements(c, f)
+	}
+}
+
+// FormOf returns the form a control belongs to.
+func FormOf(n *html.Node) *html.Node {
+	if id := attrVal(n, "form"); id != "" {
+		root := n
+		for root.Parent != nil {
+			root = root.Parent
+		}
+		var found *html.Node
+		walkElements(root, func(o *html.Node) {
+			if found == nil && o.DataAtom == atom.Form && attrVal(o, "id") == id {
+				found = o
+			}
+		})
+		if found != nil {
+			return found
+		}
+	}
+	for p := n.Parent; p != nil; p = p.Parent {
+		if p.DataAtom == atom.Form {
+			return p
+		}
+	}
+	return nil
+}
+
+// sheets returns the style sheets in cascade order.
+func (d *Document) sheets() []*sheetSource {
+	out := []*sheetSource{d.uaSheet}
+	var walk func(ss []*sheetSlot, media string, depth int)
+	walk = func(ss []*sheetSlot, media string, depth int) {
+		for _, s := range ss {
+			if s.sheet == nil {
+				continue
+			}
+			m := media
+			if s.media != "" && !strings.EqualFold(strings.TrimSpace(s.media), "all") {
+				if m != "" {
+					m += " and " + s.media
+				} else {
+					m = s.media
+				}
+			}
+			if depth < 8 {
+				walk(s.imports, m, depth+1) // imports come first
+			}
+			out = append(out, &sheetSource{sheet: s.sheet, base: s.base, media: m})
+		}
+	}
+	walk(d.slots, "", 0)
+	return out
+}
+
+// cascade computes the style of every element for a viewport.
+func (d *Document) cascade(vw, vh, scale float64) {
+	key := [3]float64{vw, vh, scale}
+	if d.index == nil {
+		d.index = compileRules(d.sheets())
+		d.styles = nil
+	}
+	changed := d.index.updateMedia(css.MediaEnv{Width: vw / scale, Height: vh / scale})
+	if d.styles != nil && !changed && key == d.styleKey {
+		return
+	}
+	d.styleKey = key
+	d.styles = map[*html.Node]*nodeStyle{}
+	root := rootStyle(vw, vh, scale)
+	var buf []*compiledRule
+	var walk func(n *html.Node, parent *Style)
+	walk = func(n *html.Node, parent *Style) {
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			if c.Type != html.ElementNode {
+				continue
+			}
+			if c.Namespace == "svg" && c.Data != "svg" || c.Namespace == "math" && c.Data != "math" {
+				continue
+			}
+			buf = d.index.match(c, buf)
+			var inl []css.Decl
+			if sa, ok := getAttr(c, "style"); ok && sa != "" {
+				inl, ok = d.inline[sa]
+				if !ok {
+					inl = css.ParseInline(sa)
+					d.inline[sa] = inl
+				}
+			}
+			h := hints(c, parent.units())
+			st := computeStyle(declsFor(buf, inl, h, ""), parent)
+			st.finish(parent)
+			if c.DataAtom == atom.Html {
+				st.rootSize = st.FontSize
+			}
+			ns := &nodeStyle{st: st}
+			hasPseudo := false
+			for _, r := range buf {
+				if r.pseudo != "" {
+					hasPseudo = true
+					break
+				}
+			}
+			if hasPseudo && !isVoid(c) {
+				for _, which := range []string{"before", "after"} {
+					ds := declsFor(buf, nil, nil, which)
+					if len(ds) == 0 {
+						continue
+					}
+					ps := computeStyle(ds, st)
+					if ps.Content == nil || len(ps.Content) == 0 && ps.Display == "inline" && ps.Width.Auto && ps.Height.Auto && ps.Clear == "none" && ps.BgColor.IsZero() && ps.BorderWidth == [4]float64{} {
+						if ps.Content == nil {
+							continue
+						}
+					}
+					ps.finish(st)
+					if which == "before" {
+						ns.before = ps
+					} else {
+						ns.after = ps
+					}
+				}
+			}
+			d.styles[c] = ns
+			if st.Display != "none" {
+				walk(c, st)
+			}
+		}
+	}
+	walk(d.Root, root)
+}
+
+func isVoid(n *html.Node) bool {
+	switch n.DataAtom {
+	case atom.Img, atom.Input, atom.Br, atom.Hr, atom.Meta, atom.Link, atom.Area, atom.Base, atom.Col, atom.Embed, atom.Source, atom.Track, atom.Wbr, atom.Select, atom.Textarea, atom.Iframe:
+		return true
+	}
+	return false
+}
+
+// resolveURL resolves ref against base. A bad reference resolves to "".
+func resolveURL(base, ref string) string {
+	ref = strings.TrimSpace(ref)
+	if ref == "" {
+		return ""
+	}
+	r, err := url.Parse(ref)
+	if err != nil {
+		// Spaces and other characters that browsers accept.
+		r, err = url.Parse(strings.ReplaceAll(ref, " ", "%20"))
+		if err != nil {
+			return ""
+		}
+	}
+	if r.IsAbs() || base == "" {
+		return r.String()
+	}
+	b, err := url.Parse(base)
+	if err != nil {
+		return r.String()
+	}
+	return b.ResolveReference(r).String()
+}

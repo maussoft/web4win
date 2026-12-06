@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  MSI definition, built with wixl (msitools) by release.sh:
+  wixl -a x64 -D Version=x.y.z -D FileVersion=x.y.z.b -D ExePath=... -D IconPath=... -o out.msi web4win.wxs
+  It installs per user, without admin rights, into %LOCALAPPDATA%\Programs\web4win.
+  The UpgradeCode must never change, so new versions replace old ones.
+-->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="web4win" Language="1033" Version="$(var.Version)"
+           Manufacturer="Maussoft B.V." UpgradeCode="B793FB9B-A185-4CDB-9C38-BD8D1F564683">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser"
+             Description="web4win $(var.Version)" Comments="Web browser for Windows without JavaScript"/>
+    <Media Id="1" Cabinet="web4win.cab" EmbedCab="yes"/>
+    <MajorUpgrade AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="A newer version of web4win is already installed."/>
+
+    <Icon Id="web4win.ico" SourceFile="$(var.IconPath)"/>
+    <Property Id="ARPPRODUCTICON" Value="web4win.ico"/>
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/maussoft/web4win"/>
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="LocalAppDataFolder">
+        <Directory Id="ProgramsFolder" Name="Programs">
+          <Directory Id="INSTALLDIR" Name="web4win">
+            <!-- Per-user components need a registry key path, not the file. -->
+            <Component Id="MainExecutable" Guid="*" Win64="yes">
+              <!-- The version must be set: an unversioned file never replaces
+                   the versioned exe of the old install during an upgrade, and
+                   removing the old version then deletes it. -->
+              <File Id="web4win.exe" Name="web4win.exe" Source="$(var.ExePath)"
+                    DefaultVersion="$(var.FileVersion)"/>
+              <RemoveFolder Id="RemoveInstallDir" On="uninstall"/>
+              <RegistryValue Root="HKCU" Key="Software\web4win" Name="exe"
+                             Type="integer" Value="1" KeyPath="yes"/>
+            </Component>
+            <!-- "web4win" works in the Run box. It does not register as a
+                 browser: links keep opening in the default browser. -->
+            <Component Id="AppPath" Guid="*" Win64="yes">
+              <RegistryValue Root="HKCU" Key="Software\web4win" Name="apppath"
+                             Type="integer" Value="1" KeyPath="yes"/>
+              <RegistryValue Root="HKCU" Key="Software\Microsoft\Windows\CurrentVersion\App Paths\web4win.exe"
+                             Type="string" Value="[INSTALLDIR]web4win.exe"/>
+            </Component>
+          </Directory>
+        </Directory>
+      </Directory>
+      <Directory Id="ProgramMenuFolder">
+        <Component Id="StartMenuShortcut" Guid="*">
+          <Shortcut Id="web4winShortcut" Name="web4win" Description="Web browser without JavaScript"
+                    Target="[INSTALLDIR]web4win.exe" WorkingDirectory="INSTALLDIR"/>
+          <RegistryValue Root="HKCU" Key="Software\web4win" Name="shortcut"
+                         Type="integer" Value="1" KeyPath="yes"/>
+        </Component>
+      </Directory>
+    </Directory>
+
+    <Feature Id="Main" Level="1">
+      <ComponentRef Id="MainExecutable"/>
+      <ComponentRef Id="AppPath"/>
+      <ComponentRef Id="StartMenuShortcut"/>
+    </Feature>
+  </Product>
+</Wix>

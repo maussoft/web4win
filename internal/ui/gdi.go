@@ -1,0 +1,476 @@
+//go:build windows
+
+package ui
+
+import (
+	"image"
+	"math"
+	"strings"
+	"syscall"
+	"unsafe"
+
+	"github.com/maussoft/web4win/internal/css"
+	"github.com/maussoft/web4win/internal/engine"
+	xdraw "golang.org/x/image/draw"
+)
+
+// gdiFonts is the engine's FontSource on GDI. Fonts are created on the UI
+// thread and measured with a memory DC.
+type gdiFonts struct {
+	dc        uintptr
+	installed map[string]string // lower case name -> name
+	cache     map[string]*gdiFont
+	selected  uintptr
+}
+
+// gdiFont is a GDI font with its metrics.
+type gdiFont struct {
+	fs               *gdiFonts
+	h                uintptr
+	asc, desc, lineH float64
+	widths           map[string]float64
+}
+
+func (f *gdiFont) Ascent() float64     { return f.asc }
+func (f *gdiFont) Descent() float64    { return f.desc }
+func (f *gdiFont) LineHeight() float64 { return f.lineH }
+
+func (f *gdiFont) Width(s string) float64 {
+	if w, ok := f.widths[s]; ok {
+		return w
+	}
+	u := utf16(s)
+	var sz size
+	if len(u) > 0 {
+		f.fs.selectFont(f.h)
+		procGetTextExtentPoint32W.Call(f.fs.dc, uintptr(unsafe.Pointer(&u[0])), uintptr(len(u)), uintptr(unsafe.Pointer(&sz)))
+	}
+	w := float64(sz.cx)
+	if len(f.widths) > 50000 {
+		f.widths = map[string]float64{}
+	}
+	f.widths[s] = w
+	return w
+}
+
+func utf16(s string) []uint16 {
+	u, err := syscall.UTF16FromString(s)
+	if err != nil {
+		// A NUL inside: replace it.
+		u, _ = syscall.UTF16FromString(strings.ReplaceAll(s, "\x00", " "))
+	}
+	return u[:len(u)-1]
+}
+
+func newGDIFonts() *gdiFonts {
+	dc, _, _ := procCreateCompatibleDC.Call(0)
+	fs := &gdiFonts{dc: dc, installed: map[string]string{}, cache: map[string]*gdiFont{}}
+	fs.enumerate()
+	return fs
+}
+
+func (fs *gdiFonts) selectFont(h uintptr) {
+	if fs.selected != h {
+		procSelectObject.Call(fs.dc, h)
+		fs.selected = h
+	}
+}
+
+var enumTarget *gdiFonts
+
+var enumCallback = syscall.NewCallback(func(lf *logFont, tm uintptr, typ uint32, lparam uintptr) uintptr {
+	name := syscall.UTF16ToString(lf.FaceName[:])
+	if name != "" && !strings.HasPrefix(name, "@") {
+		enumTarget.installed[strings.ToLower(name)] = name
+	}
+	return 1
+})
+
+func (fs *gdiFonts) enumerate() {
+	var lf logFont
+	lf.CharSet = 1 // DEFAULT_CHARSET
+	enumTarget = fs
+	procEnumFontFamiliesExW.Call(fs.dc, uintptr(unsafe.Pointer(&lf)), enumCallback, 0, 0)
+	enumTarget = nil
+}
+
+var genericFonts = map[string][]string{
+	"serif":              {"Times New Roman", "Georgia"},
+	"sans-serif":         {"Arial", "Segoe UI"},
+	"monospace":          {"Consolas", "Courier New"},
+	"cursive":            {"Comic Sans MS", "Segoe Script"},
+	"fantasy":            {"Impact"},
+	"system-ui":          {"Segoe UI"},
+	"-apple-system":      {"Segoe UI"},
+	"blinkmacsystemfont": {"Segoe UI"},
+	"ui-sans-serif":      {"Segoe UI"},
+	"ui-serif":           {"Georgia", "Times New Roman"},
+	"ui-monospace":       {"Consolas"},
+	"ui-rounded":         {"Segoe UI"},
+	"math":               {"Cambria Math"},
+	"emoji":              {"Segoe UI Emoji"},
+	"helvetica":          {"Arial"},
+	"helvetica neue":     {"Arial"},
+	"sf pro text":        {"Segoe UI"},
+	"sf pro display":     {"Segoe UI"},
+	"menlo":              {"Consolas"},
+	"monaco":             {"Consolas"},
+	"sfmono-regular":     {"Consolas"},
+	"courier":            {"Courier New"},
+	"times":              {"Times New Roman"},
+}
+
+// resolve picks the first family in the list that is installed.
+func (fs *gdiFonts) resolve(families []string) string {
+	for _, fam := range families {
+		lf := strings.ToLower(strings.TrimSpace(fam))
+		if name, ok := fs.installed[lf]; ok {
+			return name
+		}
+		for _, alt := range genericFonts[lf] {
+			if name, ok := fs.installed[strings.ToLower(alt)]; ok {
+				return name
+			}
+		}
+	}
+	if _, ok := fs.installed["times new roman"]; ok {
+		return "Times New Roman"
+	}
+	return "Arial"
+}
+
+// Font implements engine.FontSource.
+func (fs *gdiFonts) Font(d engine.FontDesc) engine.Font {
+	face := fs.resolve(d.Family)
+	px := int32(math.Round(math.Max(1, d.Size)))
+	key := face + "|" + itoa(int(px)) + "|" + itoa(d.Weight) + "|" + map[bool]string{true: "i"}[d.Italic]
+	if f, ok := fs.cache[key]; ok {
+		return f
+	}
+	lf := logFont{Height: -px, Weight: int32(d.Weight), Quality: 5} // CLEARTYPE_QUALITY
+	if d.Italic {
+		lf.Italic = 1
+	}
+	lf.CharSet = 1
+	lf.setFace(face)
+	h := createFont(&lf)
+	fs.selectFont(h)
+	var tm textMetric
+	procGetTextMetricsW.Call(fs.dc, uintptr(unsafe.Pointer(&tm)))
+	f := &gdiFont{fs: fs, h: h, asc: float64(tm.Ascent), desc: float64(tm.Descent),
+		lineH: float64(tm.Height + tm.ExternalLeading), widths: map[string]float64{}}
+	// The normal line height of browsers is close to the font's height;
+	// some fonts have none of the external leading.
+	if f.lineH < float64(px)*1.1 {
+		f.lineH = math.Round(float64(px) * 1.15)
+	}
+	fs.cache[key] = f
+	return f
+}
+
+func itoa(i int) string {
+	if i == 0 {
+		return "0"
+	}
+	neg := i < 0
+	if neg {
+		i = -i
+	}
+	var b []byte
+	for i > 0 {
+		b = append([]byte{byte('0' + i%10)}, b...)
+		i /= 10
+	}
+	if neg {
+		return "-" + string(b)
+	}
+	return string(b)
+}
+
+// ---- images ----
+
+type imgKey struct {
+	img  image.Image
+	w, h int
+}
+
+type dib struct {
+	bmp  uintptr
+	dc   uintptr
+	w, h int
+	size int
+}
+
+// imageCache holds images scaled to the size they are drawn at, as DIB
+// sections with premultiplied alpha for AlphaBlend.
+type imageCache struct {
+	m     map[imgKey]*dib
+	bytes int
+	used  map[imgKey]bool
+}
+
+func newImageCache() *imageCache {
+	return &imageCache{m: map[imgKey]*dib{}, used: map[imgKey]bool{}}
+}
+
+type bitmapInfoHeader struct {
+	Size                         uint32
+	Width, Height                int32
+	Planes, BitCount             uint16
+	Compression, SizeImage       uint32
+	XPelsPerMeter, YPelsPerMeter int32
+	ClrUsed, ClrImportant        uint32
+}
+
+func newDIB(w, h int) (*dib, []byte) {
+	bi := bitmapInfoHeader{Width: int32(w), Height: -int32(h), Planes: 1, BitCount: 32}
+	bi.Size = uint32(unsafe.Sizeof(bi))
+	var bits unsafe.Pointer
+	bmp, _, _ := procCreateDIBSection.Call(0, uintptr(unsafe.Pointer(&bi)), 0, uintptr(unsafe.Pointer(&bits)), 0, 0)
+	if bmp == 0 || bits == nil {
+		return nil, nil
+	}
+	dc, _, _ := procCreateCompatibleDC.Call(0)
+	procSelectObject.Call(dc, bmp)
+	buf := unsafe.Slice((*byte)(bits), w*h*4) // memory owned by the DIB section
+	return &dib{bmp: bmp, dc: dc, w: w, h: h, size: w * h * 4}, buf
+}
+
+func (d *dib) free() {
+	procDeleteDC.Call(d.dc)
+	deleteObject(d.bmp)
+}
+
+func (c *imageCache) get(img image.Image, w, h int) *dib {
+	k := imgKey{img, w, h}
+	if d, ok := c.m[k]; ok {
+		c.used[k] = true
+		return d
+	}
+	if w <= 0 || h <= 0 || w*h > 32<<20 {
+		return nil
+	}
+	if c.bytes > 384<<20 {
+		c.trim()
+	}
+	d, buf := newDIB(w, h)
+	if d == nil {
+		return nil
+	}
+	// Scale into an RGBA image, then copy as premultiplied BGRA.
+	src := img
+	b := img.Bounds()
+	var rgba *image.RGBA
+	if b.Dx() == w && b.Dy() == h {
+		if r, ok := img.(*image.RGBA); ok && r.Rect.Min == (image.Point{}) {
+			rgba = r
+		}
+	}
+	if rgba == nil {
+		rgba = image.NewRGBA(image.Rect(0, 0, w, h))
+		if b.Dx() == w && b.Dy() == h {
+			xdraw.Draw(rgba, rgba.Bounds(), src, b.Min, xdraw.Src)
+		} else if w < b.Dx()/2 || h < b.Dy()/2 {
+			xdraw.ApproxBiLinear.Scale(rgba, rgba.Bounds(), src, b, xdraw.Src, nil)
+		} else {
+			xdraw.CatmullRom.Scale(rgba, rgba.Bounds(), src, b, xdraw.Src, nil)
+		}
+	}
+	// image.RGBA is premultiplied already.
+	for y := range h {
+		row := rgba.Pix[y*rgba.Stride : y*rgba.Stride+w*4]
+		out := buf[y*w*4 : (y+1)*w*4]
+		for x := 0; x < w*4; x += 4 {
+			out[x], out[x+1], out[x+2], out[x+3] = row[x+2], row[x+1], row[x], row[x+3]
+		}
+	}
+	procGdiFlush.Call()
+	c.m[k] = d
+	c.used[k] = true
+	c.bytes += d.size
+	return d
+}
+
+// trim frees the images that were not drawn since the last trim.
+func (c *imageCache) trim() {
+	for k, d := range c.m {
+		if !c.used[k] {
+			d.free()
+			c.bytes -= d.size
+			delete(c.m, k)
+		}
+	}
+	c.used = map[imgKey]bool{}
+}
+
+func (c *imageCache) clear() {
+	for k, d := range c.m {
+		d.free()
+		delete(c.m, k)
+	}
+	c.bytes = 0
+	c.used = map[imgKey]bool{}
+}
+
+// ---- painting ----
+
+// gdiPainter draws engine operations on a DC.
+type gdiPainter struct {
+	hdc    uintptr
+	images *imageCache
+	pixel  *dib // a 1x1 bitmap for translucent fills
+	pixBuf []byte
+}
+
+const (
+	nullPen   = 8
+	nullBrush = 5
+)
+
+func cref(c css.Color) uint32 { return colorRef(c.R, c.G, c.B) }
+
+func (p *gdiPainter) alphaFill(x0, y0, x1, y1 int32, c css.Color) {
+	if p.pixel == nil {
+		p.pixel, p.pixBuf = newDIB(1, 1)
+		if p.pixel == nil {
+			return
+		}
+	}
+	a := uint32(c.A)
+	p.pixBuf[0] = byte(uint32(c.B) * a / 255)
+	p.pixBuf[1] = byte(uint32(c.G) * a / 255)
+	p.pixBuf[2] = byte(uint32(c.R) * a / 255)
+	p.pixBuf[3] = byte(a)
+	procGdiFlush.Call()
+	blend := uintptr(255<<16 | 1<<24) // AC_SRC_OVER, constant 255, AC_SRC_ALPHA
+	procAlphaBlend.Call(p.hdc, uintptr(x0), uintptr(y0), uintptr(x1-x0), uintptr(y1-y0), p.pixel.dc, 0, 0, 1, 1, blend)
+}
+
+func rnd(v float64) int32 { return int32(math.Round(v)) }
+
+// paint draws ops scrolled by (sx, sy).
+func (p *gdiPainter) paint(ops []engine.Op, sx, sy float64) {
+	hdc := p.hdc
+	procSetBkMode.Call(hdc, 1)     // TRANSPARENT
+	procSetTextAlign.Call(hdc, 24) // TA_BASELINE | TA_LEFT
+	depth := 0
+	for i := range ops {
+		op := &ops[i]
+		switch op.Kind {
+		case engine.OpClip:
+			procSaveDC.Call(hdc)
+			depth++
+			procIntersectClipRect.Call(hdc, uintptr(rnd(op.R.X-sx)), uintptr(rnd(op.R.Y-sy)), uintptr(rnd(op.R.X+op.R.W-sx)), uintptr(rnd(op.R.Y+op.R.H-sy)))
+		case engine.OpUnclip:
+			if depth > 0 {
+				procRestoreDC.Call(hdc, ^uintptr(0)) // -1
+				depth--
+				procSetBkMode.Call(hdc, 1)
+				procSetTextAlign.Call(hdc, 24)
+			}
+		case engine.OpFill:
+			if op.Color.A == 0 {
+				continue
+			}
+			x0, y0 := rnd(op.R.X-sx), rnd(op.R.Y-sy)
+			x1, y1 := rnd(op.R.X+op.R.W-sx), rnd(op.R.Y+op.R.H-sy)
+			if x1 <= x0 || y1 <= y0 {
+				continue
+			}
+			if op.Radius >= 1 && op.Color.A > 200 {
+				oldB, _, _ := procSelectObject.Call(hdc, solidBrush(cref(op.Color)))
+				stock, _, _ := procGetStockObject.Call(nullPen)
+				oldP, _, _ := procSelectObject.Call(hdc, stock)
+				d := uintptr(rnd(op.Radius * 2))
+				procRoundRect.Call(hdc, uintptr(x0), uintptr(y0), uintptr(x1+1), uintptr(y1+1), d, d)
+				procSelectObject.Call(hdc, oldB)
+				procSelectObject.Call(hdc, oldP)
+				continue
+			}
+			if op.Color.A < 255 {
+				p.alphaFill(x0, y0, x1, y1, op.Color)
+				continue
+			}
+			rc := struct{ l, t, r, b int32 }{x0, y0, x1, y1}
+			procFillRect.Call(hdc, uintptr(unsafe.Pointer(&rc)), solidBrush(cref(op.Color)))
+		case engine.OpPoly:
+			if op.Color.A < 100 || len(op.Pts) < 3 {
+				continue
+			}
+			pts := make([]point, len(op.Pts))
+			for k, pt := range op.Pts {
+				pts[k] = point{rnd(pt.X - sx), rnd(pt.Y - sy)}
+			}
+			oldB, _, _ := procSelectObject.Call(hdc, solidBrush(cref(op.Color)))
+			stock, _, _ := procGetStockObject.Call(nullPen)
+			oldP, _, _ := procSelectObject.Call(hdc, stock)
+			procPolygon.Call(hdc, uintptr(unsafe.Pointer(&pts[0])), uintptr(len(pts)))
+			procSelectObject.Call(hdc, oldB)
+			procSelectObject.Call(hdc, oldP)
+		case engine.OpEllipse, engine.OpStroke:
+			if op.Color.A < 100 {
+				continue
+			}
+			x0, y0 := rnd(op.R.X-sx), rnd(op.R.Y-sy)
+			x1, y1 := rnd(op.R.X+op.R.W-sx), rnd(op.R.Y+op.R.H-sy)
+			var pen, brush uintptr
+			if op.Width > 0 {
+				w := max(1, rnd(op.Width))
+				pen, _, _ = procCreatePen.Call(6, uintptr(w), uintptr(cref(op.Color))) // PS_INSIDEFRAME
+				brush, _, _ = procGetStockObject.Call(nullBrush)
+			} else {
+				pen, _, _ = procGetStockObject.Call(nullPen)
+				brush = solidBrush(cref(op.Color))
+				x1++
+				y1++
+			}
+			oldB, _, _ := procSelectObject.Call(hdc, brush)
+			oldP, _, _ := procSelectObject.Call(hdc, pen)
+			if op.Kind == engine.OpEllipse {
+				procEllipse.Call(hdc, uintptr(x0), uintptr(y0), uintptr(x1), uintptr(y1))
+			} else {
+				d := uintptr(rnd(op.Radius * 2))
+				procRoundRect.Call(hdc, uintptr(x0), uintptr(y0), uintptr(x1), uintptr(y1), d, d)
+			}
+			procSelectObject.Call(hdc, oldB)
+			procSelectObject.Call(hdc, oldP)
+			if op.Width > 0 {
+				deleteObject(pen)
+			}
+		case engine.OpText:
+			f, ok := op.Font.(*gdiFont)
+			if !ok || op.Color.A == 0 || op.Text == "" {
+				continue
+			}
+			u := utf16(op.Text)
+			if len(u) == 0 {
+				continue
+			}
+			procSelectObject.Call(hdc, f.h)
+			procSetTextColor.Call(hdc, uintptr(cref(op.Color)))
+			if op.Spacing != 0 {
+				procSetTextCharacterExtra.Call(hdc, uintptr(rnd(op.Spacing)))
+			}
+			procExtTextOutW.Call(hdc, uintptr(rnd(op.X-sx)), uintptr(rnd(op.Y-sy)), 0, 0, uintptr(unsafe.Pointer(&u[0])), uintptr(len(u)), 0)
+			if op.Spacing != 0 {
+				procSetTextCharacterExtra.Call(hdc, 0)
+			}
+		case engine.OpImage:
+			x0, y0 := rnd(op.R.X-sx), rnd(op.R.Y-sy)
+			x1, y1 := rnd(op.R.X+op.R.W-sx), rnd(op.R.Y+op.R.H-sy)
+			w, h := int(x1-x0), int(y1-y0)
+			if w <= 0 || h <= 0 || op.Img == nil {
+				continue
+			}
+			d := p.images.get(op.Img, w, h)
+			if d == nil {
+				continue
+			}
+			blend := uintptr(255<<16 | 1<<24)
+			procAlphaBlend.Call(hdc, uintptr(x0), uintptr(y0), uintptr(w), uintptr(h), d.dc, 0, 0, uintptr(w), uintptr(h), blend)
+		}
+	}
+	for ; depth > 0; depth-- {
+		procRestoreDC.Call(hdc, ^uintptr(0))
+	}
+}

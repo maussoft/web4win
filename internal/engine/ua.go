@@ -1,0 +1,91 @@
+package engine
+
+// uaCSS is the default style sheet, after the one in the HTML standard.
+const uaCSS = `
+html, address, blockquote, body, dd, div, dl, dt, fieldset, form, frame, frameset,
+h1, h2, h3, h4, h5, h6, noframes, ol, p, ul, center, dir, hr, menu, pre,
+article, aside, footer, header, hgroup, main, nav, section, figure, figcaption,
+legend, details, summary, dialog[open], search, optgroup { display: block }
+head, script, style, link, meta, title, template, noembed, param, datalist,
+area, base, basefont, [hidden], input[type=hidden], dialog, rp, source, track, noscript[data-web4win-hide] { display: none }
+li { display: list-item }
+table { display: table; border-spacing: 2px; border-collapse: separate; box-sizing: border-box; text-indent: 0 }
+caption { display: table-caption; text-align: center }
+thead { display: table-header-group; vertical-align: middle }
+tbody { display: table-row-group; vertical-align: middle }
+tfoot { display: table-footer-group; vertical-align: middle }
+tr { display: table-row; vertical-align: inherit }
+td, th { display: table-cell; vertical-align: inherit; padding: 1px }
+th { font-weight: bold; text-align: center }
+col { display: table-column }
+colgroup { display: table-column-group }
+body { margin: 8px }
+p, dl, multicol { margin: 1em 0 }
+blockquote, figure { margin: 1em 40px }
+dd { margin-left: 40px }
+address, cite, dfn, em, i, var { font-style: italic }
+b, strong, th { font-weight: bold }
+h1 { font-size: 2em; margin: 0.67em 0; font-weight: bold }
+h2 { font-size: 1.5em; margin: 0.83em 0; font-weight: bold }
+h3 { font-size: 1.17em; margin: 1em 0; font-weight: bold }
+h4 { margin: 1.33em 0; font-weight: bold }
+h5 { font-size: 0.83em; margin: 1.67em 0; font-weight: bold }
+h6 { font-size: 0.67em; margin: 2.33em 0; font-weight: bold }
+article h1, aside h1, nav h1, section h1 { font-size: 1.5em; margin: 0.83em 0 }
+pre, listing, xmp, plaintext { white-space: pre; margin: 1em 0 }
+pre, code, kbd, samp, tt, listing, xmp, plaintext { font-family: monospace; font-size: 0.8125em }
+pre code, pre kbd, pre samp, pre tt { font-size: 1em }
+textarea { font-family: monospace }
+ul, ol, menu, dir { margin: 1em 0; padding-left: 40px }
+ol { list-style-type: decimal }
+ul ul, ol ul, ul ol, ol ol, menu ul, ul menu { margin-top: 0; margin-bottom: 0 }
+ul ul, ol ul, menu ul { list-style-type: circle }
+ul ul ul, ul ol ul, ol ul ul, ol ol ul { list-style-type: square }
+u, ins { text-decoration: underline }
+s, strike, del { text-decoration: line-through }
+big { font-size: larger }
+small { font-size: smaller }
+sub { vertical-align: sub; font-size: smaller }
+sup { vertical-align: super; font-size: smaller }
+nobr { white-space: nowrap }
+center { text-align: center }
+a:link, a[href] { color: #0000EE; text-decoration: underline; cursor: pointer }
+mark { background-color: yellow; color: black }
+abbr[title], acronym[title] { text-decoration: underline }
+hr { border: 1px inset #eee; margin: 0.5em auto; color: gray; box-sizing: content-box; height: 0 }
+fieldset { margin: 0 2px; padding: 0.35em 0.75em 0.625em; border: 2px groove #ddd }
+legend { padding: 0 2px }
+img { display: inline-block }
+iframe { border: 2px inset #eee; display: inline-block }
+video, audio, canvas, object, embed { display: inline-block }
+audio:not([controls]) { display: none }
+summary { display: block }
+details > :not(summary) { display: none }
+details[open] > :not(summary) { display: block }
+details[open] > :not(summary):not(div):not(p):not(ul):not(ol) { display: revert }
+input, select, button, textarea { display: inline-block; font: 13.333px Arial, sans-serif; color: black; letter-spacing: normal; word-spacing: normal; text-transform: none; text-indent: 0; text-align: start; box-sizing: border-box }
+input, textarea { background-color: white; border: 2px inset #767676; padding: 1px 2px }
+input { width: 153px; height: 21px }
+input[size] { width: auto }
+input[type=checkbox], input[type=radio] { width: 13px; height: 13px; margin: 3px 3px 3px 4px; padding: 0; border: 1px solid #767676 }
+input[type=radio] { border-radius: 50% }
+input[type=submit], input[type=button], input[type=reset], input[type=image], button {
+  width: auto; height: auto; padding: 1px 6px; border: 2px outset #767676; background-color: #efefef; text-align: center; white-space: nowrap }
+select { border: 1px solid #767676; background-color: white; padding: 0 2px; height: 19px }
+select[multiple], select[size] { height: auto }
+textarea { width: 182px; height: 36px; white-space: pre-wrap; font-size: 13.333px; vertical-align: text-bottom }
+input[type=file] { border: none; background: none; width: auto }
+input[type=range] { width: 129px; border: none; background: none }
+input[type=color] { width: 50px; height: 27px }
+option, optgroup { display: none }
+q::before { content: open-quote }
+q::after { content: close-quote }
+br::before { content: "\A"; white-space: pre-line }
+ruby { display: inline }
+rt { display: none }
+noscript { display: block }
+span > noscript, a > noscript, p > noscript { display: inline }
+svg:not(:root) { overflow: hidden }
+`
+
+// webkitBoxDisplay values above are handled in the style code.

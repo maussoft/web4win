@@ -1,0 +1,157 @@
+package css
+
+import (
+	"testing"
+)
+
+func TestParse(t *testing.T) {
+	sh := Parse(`
+@import url("a.css") screen;
+@import 'b.css';
+h1, .x > p, ul  li a { color: red; margin: 0 auto !important }
+@media (max-width: 600px) { p { color: blue } }
+@font-face { font-family: x; src: url(x.woff) }
+@keyframes k { from { color: red } to { color: blue } }
+div { --gap: 4px; width: calc(100% - 2 * var(--gap)) }
+bad { color: ; } ok { color: green }
+`)
+	if len(sh.Imports) != 2 || sh.Imports[0].URL != "a.css" || sh.Imports[0].Media != "screen" || sh.Imports[1].URL != "b.css" {
+		t.Fatalf("imports: %+v", sh.Imports)
+	}
+	var sels []string
+	for _, r := range sh.Rules {
+		sels = append(sels, r.Selector+"|"+r.Media)
+	}
+	want := []string{"h1|", ".x>p|", "ul li a|", "p|(max-width:600px)", "div|", "bad|", "ok|"}
+	if len(sels) != len(want) {
+		t.Fatalf("rules: %q", sels)
+	}
+	for i := range want {
+		if sels[i] != want[i] {
+			t.Fatalf("rule %d: %q, want %q", i, sels[i], want[i])
+		}
+	}
+	d := sh.Rules[0].Decls
+	if len(d) != 2 || d[1].Prop != "margin" || d[1].Value != "0 auto" || !d[1].Important {
+		t.Fatalf("decls: %+v", d)
+	}
+	if v := sh.Rules[4].Decls; len(v) != 2 || v[0].Prop != "--gap" || v[1].Value != "calc(100% - 2 * var(--gap))" {
+		t.Fatalf("custom: %+v", v)
+	}
+	if v := sh.Rules[6].Decls; len(v) != 1 || v[0].Value != "green" {
+		t.Fatalf("recovery: %+v", v)
+	}
+}
+
+func TestParseGarbage(t *testing.T) {
+	for _, s := range []string{"", "{", "}", "a{", "@media{", "a{b", `a{content:"`, "<!-- a{} -->", "@import", "a{;;;}"} {
+		Parse(s)
+		ParseInline(s)
+	}
+}
+
+func TestInline(t *testing.T) {
+	d := ParseInline("color: red; background:url(a.png) no-repeat ;FONT-SIZE:12px")
+	if len(d) != 3 || d[2].Prop != "font-size" || d[1].Value != "url(a.png) no-repeat" {
+		t.Fatalf("%+v", d)
+	}
+}
+
+func TestLength(t *testing.T) {
+	u := Units{Em: 10, Rem: 16, VW: 1000, VH: 500}
+	for _, c := range []struct {
+		in       string
+		px, pct  float64
+		auto, ok bool
+	}{
+		{"10px", 10, 0, false, true},
+		{"2em", 20, 0, false, true},
+		{"1.5rem", 24, 0, false, true},
+		{"50%", 0, 50, false, true},
+		{"auto", 0, 0, true, true},
+		{"12pt", 16, 0, false, true},
+		{"10vw", 100, 0, false, true},
+		{"calc(100% - 20px)", -20, 100, false, true},
+		{"calc(2 * 3px + 1em)", 16, 0, false, true},
+		{"calc((100% - 10px) / 2)", -5, 50, false, true},
+		{"-1e1px", -10, 0, false, true},
+		{"10", 0, 0, false, false},
+		{"red", 0, 0, false, false},
+	} {
+		l, ok := ParseLength(c.in, u)
+		if ok != c.ok || ok && (l.Px != c.px || l.Pct != c.pct || l.Auto != c.auto) {
+			t.Errorf("%s: %+v %v", c.in, l, ok)
+		}
+	}
+}
+
+func TestColor(t *testing.T) {
+	for in, want := range map[string]Color{
+		"red":                   {255, 0, 0, 255},
+		"#0f0":                  {0, 255, 0, 255},
+		"#11223344":             {0x11, 0x22, 0x33, 0x44},
+		"rgb(1, 2, 3)":          {1, 2, 3, 255},
+		"rgba(255,0,0,0.5)":     {255, 0, 0, 128},
+		"rgb(100% 0% 0% / 50%)": {255, 0, 0, 128},
+		"hsl(120, 100%, 50%)":   {0, 255, 0, 255},
+		"hsl(240deg 100% 50%)":  {0, 0, 255, 255},
+		"transparent":           {},
+		"RebeccaPurple":         {0x66, 0x33, 0x99, 255},
+	} {
+		c, _, ok := ParseColor(in)
+		if !ok || c != want {
+			t.Errorf("%s: %v %v", in, c, ok)
+		}
+	}
+	if _, _, ok := ParseColor("nonsense"); ok {
+		t.Error("nonsense parsed")
+	}
+}
+
+func TestFields(t *testing.T) {
+	got := Fields(`url(a b.png) no-repeat, "x y" rgb(1, 2, 3) 1px/2px`)
+	want := []string{"url(a b.png)", "no-repeat", ",", `"x y"`, "rgb(1, 2, 3)", "1px", "/", "2px"}
+	if len(got) != len(want) {
+		t.Fatalf("%q", got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("%q", got)
+		}
+	}
+}
+
+func TestMedia(t *testing.T) {
+	env := MediaEnv{Width: 800, Height: 600}
+	for q, want := range map[string]bool{
+		"":                              true,
+		"screen":                        true,
+		"print":                         false,
+		"screen and (min-width: 700px)": true,
+		"screen and (max-width: 700px)": false,
+		"print, (max-width: 1000px)":    true,
+		"not print":                     true,
+		"(min-width: 40em)":             true,
+		"(width >= 600px)":              true,
+		"(400px <= width <= 700px)":     false,
+		"(prefers-color-scheme: dark)":  false,
+		"only screen and (orientation:landscape)": true,
+	} {
+		if got := MatchMedia(q, env); got != want {
+			t.Errorf("%q: %v", q, got)
+		}
+	}
+}
+
+func TestParsedMedia(t *testing.T) {
+	sh := Parse(`@media screen and (min-width:100px) and (max-width : 200px){a{color:red}} @media only screen and (max-width:50px){b{x:y}}`)
+	if len(sh.Rules) != 2 {
+		t.Fatalf("%+v", sh.Rules)
+	}
+	if !MatchMedia(sh.Rules[0].Media, MediaEnv{Width: 150}) || MatchMedia(sh.Rules[0].Media, MediaEnv{Width: 250}) {
+		t.Errorf("media %q", sh.Rules[0].Media)
+	}
+	if MatchMedia(sh.Rules[1].Media, MediaEnv{Width: 150}) {
+		t.Errorf("media %q", sh.Rules[1].Media)
+	}
+}

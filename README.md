@@ -1,0 +1,160 @@
+# web4win
+
+A small web browser for Windows without JavaScript, written in Go with
+[Windigo](https://github.com/rodrigocfd/windigo). Its first job is to get
+another browser onto a machine: the start page has direct download links for
+Firefox, Chrome and Brave, and a search box. It is also good enough for
+reading documentation, search results and most sites that work without
+scripts.
+
+web4win does not embed a browser engine. It parses HTML and CSS, lays out the
+page and paints it with GDI itself, so the program is a single executable of
+about 13 MB that needs nothing but Windows 10 or later.
+
+![web4win](screenshot.png)
+
+(The screenshot is from Wine, which has no font with the arrows of the
+toolbar buttons, so it shows letters instead.)
+
+## Features
+
+- HTML5 parsing, with `<noscript>` content shown because scripts never run.
+- CSS: the cascade with specificity and `!important`, inheritance, custom
+  properties (`var()`), `calc()`, `min()`, `max()` and `clamp()`, media
+  queries, `@import` and `@supports`.
+- Layout: blocks with margin collapsing, floats and clear, inline text with
+  line breaking, alignment and justification, inline blocks, tables with
+  colspan and rowspan, flexbox, a simple grid, relative, absolute, fixed and
+  sticky (as relative) positioning, list markers, `::before` and `::after`.
+- Painting: backgrounds with images and linear gradients, borders with
+  radius, opacity, z-index, overflow clipping, `object-fit`.
+- Images: PNG, JPEG, GIF, WebP and BMP, with `srcset` and `<picture>`.
+- Forms: text fields (native edit boxes), password fields, text areas,
+  checkboxes, radio buttons, selects, submit and reset buttons, GET and POST.
+- Back and forward with the scroll position kept, reload, stop, home, zoom,
+  view source, a context menu for links, and meta refresh.
+- Cookies, redirects, gzip and the usual charsets.
+- Downloads go to the Downloads folder. A file is written as `.part` and
+  renamed when it is complete, and it gets the mark of the web
+  (`Zone.Identifier`), so SmartScreen checks an installer before it runs,
+  like it does for files from any other browser. When a download is done
+  web4win asks whether to open it.
+
+Not supported: JavaScript, SVG images, web fonts (the page's font names are
+mapped to the installed Windows fonts), CSS transforms, animations and
+multi-column layout, and tabs (Ctrl+N opens a new window instead).
+
+## Install
+
+Download `web4win-<version>-amd64.msi` from the
+[releases](https://github.com/maussoft/web4win/releases) and run it. It
+installs `web4win.exe` in `%LOCALAPPDATA%\Programs\web4win` and adds a
+"web4win" shortcut to the Start menu. It installs for the current user only,
+so it does not need admin rights. Newer versions replace older ones. It does
+not make itself the default browser.
+
+To use it without installing, download `web4win-<version>-amd64.exe` instead
+and run it from anywhere, for example from a USB stick on a fresh Windows.
+It is the same program the installer installs. For Windows on ARM there is
+`web4win-<version>-arm64.exe`, a native build that is only available as a
+portable exe.
+
+Each release has a `SHA256SUMS` file. To check a download, compare its hash
+with the one listed there, for example in PowerShell:
+
+    Get-FileHash web4win-<version>-amd64.exe
+
+The installer and the exes are signed with a Certum code signing certificate
+issued to Maussoft B.V. To check, right-click the file in Explorer, choose
+Properties and open the "Digital Signatures" tab. SmartScreen may still warn
+about a new release until enough people have downloaded it ("More info", "Run
+anyway"). Do not run a file that is not signed by Maussoft B.V.
+
+It runs on 64-bit Windows 10 and 11.
+
+## Keyboard
+
+| Keys | Action |
+| --- | --- |
+| Ctrl+L, Alt+D, F6 | Address bar |
+| Enter in the address bar | Go to the address, or search for the text |
+| Alt+Left, Backspace | Back |
+| Alt+Right, Shift+Backspace | Forward |
+| F5, Ctrl+R | Reload |
+| Esc | Stop |
+| Alt+Home | Start page |
+| Ctrl+Plus, Ctrl+Minus, Ctrl+0, Ctrl+wheel | Zoom |
+| Ctrl+C, Ctrl+A | Copy and select all (drag over the page to select) |
+| Ctrl+U | View page source |
+| Ctrl+J | Open the Downloads folder |
+| Ctrl+N | New window |
+| Ctrl+W | Close the window |
+| Ctrl+click, middle click | Open a link in a new window |
+
+## Build (on Linux)
+
+Install the tools once:
+
+    sudo apt install jq wixl msitools wine gh
+    go install github.com/tc-hib/go-winres@latest
+    go install github.com/mevdschee/simplysign-go/cmd/ssctl@latest
+
+The icon, manifest (visual styles, DPI awareness) and version info are compiled
+from `winres/` into `cmd/web4win/rsrc_windows_<arch>.syso`, which is not
+committed. `run.sh` and `release.sh` generate it.
+
+    go test ./...
+    ./run.sh [url]
+
+`run.sh` builds `web4win.exe` and runs it with Wine. If web4win stops
+unexpectedly, the reason is in `%LOCALAPPDATA%\web4win\crash.log`.
+
+`cmd/web4png` renders a page to a PNG image without Windows, with the Go
+fonts. It is handy for working on the layout engine:
+
+    go run ./cmd/web4png -w 1100 -h 800 https://example.com page.png
+    go run ./cmd/web4png -full -dump https://example.com page.png
+
+`./release.sh` releases a new version: it raises the version in
+`winres/winres.json`, runs the tests, builds and signs the exes and the MSI
+into `dist/`, commits, pushes and creates the GitHub release. `./release.sh
+msi` only builds, to try the installer. See the top of the script for the
+signing.
+
+## Tests
+
+Besides unit tests for the CSS parser, the layout (margins, floats, tables,
+flexbox, grid, positioning, forms) and loading and saving downloads against a
+local test server, `internal/raster` renders
+[Acid1](https://www.w3.org/Style/CSS/Test/CSS1/current/test5526c.htm), the
+CSS1 conformance test, and compares it with the reference rendering. All its
+boxes match to the pixel; only the text differs, because of the fonts. Acid2
+and Acid3 need features (and for Acid3, JavaScript) that web4win does not
+have.
+
+## Code
+
+| Package | What it does |
+| --- | --- |
+| `internal/css` | CSS parsing: rules, values, lengths, colours, media queries |
+| `internal/engine` | The document, the cascade, the box tree, layout and painting to a list of drawing operations |
+| `internal/fetch` | HTTP(S), `data:` and `file:` loading with cookies and charsets |
+| `internal/browser` | Loading a page with its style sheets and images, the start page, downloads |
+| `internal/raster` | Draws the operations into an image with the Go fonts (for tests and web4png) |
+| `internal/ui` | The window: toolbar, address bar, page view, GDI fonts and painting |
+
+## Licenses
+
+web4win is MIT licensed. It uses only libraries that allow commercial use:
+
+| Library | License |
+| --- | --- |
+| [Windigo](https://github.com/rodrigocfd/windigo) | MIT |
+| [golang.org/x/net](https://pkg.go.dev/golang.org/x/net) (HTML parser, charsets, public suffix list) | BSD-3-Clause |
+| [golang.org/x/image](https://pkg.go.dev/golang.org/x/image) (WebP, BMP, scaling, Go fonts) | BSD-3-Clause |
+| [golang.org/x/sys](https://pkg.go.dev/golang.org/x/sys), [golang.org/x/text](https://pkg.go.dev/golang.org/x/text) | BSD-3-Clause |
+| [cascadia](https://github.com/andybalholm/cascadia) (CSS selectors) | BSD-2-Clause |
+| [tdewolff/parse](https://github.com/tdewolff/parse) (CSS tokenizer) | MIT |
+
+The Acid1 test files in `internal/engine/testdata` are from the W3C and are
+used under the W3C Test Suite License and the 3-clause BSD License.

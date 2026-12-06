@@ -1,0 +1,424 @@
+// Package fetch loads resources over HTTP(S) and from data: and file:
+// URLs, with cookies, and decodes text and images.
+package fetch
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"html"
+	"image"
+	_ "image/gif" // decoders for image.Decode
+	_ "image/jpeg"
+	_ "image/png"
+	"io"
+	"mime"
+	"net"
+	"net/http"
+	"net/http/cookiejar"
+	"net/url"
+	"os"
+	"path/filepath"
+	"runtime"
+	"sort"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	_ "golang.org/x/image/bmp"
+	_ "golang.org/x/image/webp"
+	"golang.org/x/net/html/charset"
+	"golang.org/x/net/publicsuffix"
+)
+
+// UserAgent is sent with every request. It is plain on purpose: sites
+// that sniff for a known browser get no scripts to send it anyway.
+var UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) web4win/0.1 (no JavaScript)"
+
+// Client loads resources. It is safe for use by several goroutines.
+type Client struct {
+	hc *http.Client
+}
+
+// New returns a client with its own cookie jar.
+func New() *Client {
+	jar, _ := cookiejar.New(&cookiejar.Options{PublicSuffixList: publicsuffix.List})
+	tr := &http.Transport{
+		Proxy:                 http.ProxyFromEnvironment,
+		DialContext:           (&net.Dialer{Timeout: 20 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+		ForceAttemptHTTP2:     true,
+		MaxIdleConns:          50,
+		MaxIdleConnsPerHost:   8,
+		IdleConnTimeout:       90 * time.Second,
+		TLSHandshakeTimeout:   15 * time.Second,
+		ResponseHeaderTimeout: 30 * time.Second,
+		ExpectContinueTimeout: time.Second,
+	}
+	return &Client{hc: &http.Client{
+		Transport: tr,
+		Jar:       jar,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 20 {
+				return errors.New("too many redirects")
+			}
+			req.Header.Set("User-Agent", UserAgent)
+			return nil
+		},
+	}}
+}
+
+// Request is what to load.
+type Request struct {
+	URL         string
+	Method      string // GET when empty
+	Body        []byte
+	ContentType string // of the body
+	Referer     string
+	Accept      string
+}
+
+// Response is an open response. The caller reads or closes Body.
+type Response struct {
+	URL         string // after redirects
+	Status      int
+	Header      http.Header
+	ContentType string // the media type, lower case, without parameters
+	Params      map[string]string
+	Length      int64 // -1 when unknown
+	Body        io.ReadCloser
+}
+
+// Charset returns the charset parameter of the content type.
+func (r *Response) Charset() string { return r.Params["charset"] }
+
+// Filename returns the name to save the response under.
+func (r *Response) Filename() string {
+	if cd := r.Header.Get("Content-Disposition"); cd != "" {
+		if _, p, err := mime.ParseMediaType(cd); err == nil {
+			if n := p["filename"]; n != "" {
+				return cleanName(n)
+			}
+		}
+	}
+	if u, err := url.Parse(r.URL); err == nil {
+		if n := pathBase(u.Path); n != "" {
+			return cleanName(n)
+		}
+	}
+	ext := ".bin"
+	if exts, _ := mime.ExtensionsByType(r.ContentType); len(exts) > 0 {
+		ext = exts[0]
+	}
+	return "download" + ext
+}
+
+// IsAttachment tells that the server wants the response saved.
+func (r *Response) IsAttachment() bool {
+	cd := strings.ToLower(strings.TrimSpace(r.Header.Get("Content-Disposition")))
+	return strings.HasPrefix(cd, "attachment")
+}
+
+func pathBase(p string) string {
+	p = strings.TrimRight(p, "/")
+	if i := strings.LastIndexByte(p, '/'); i >= 0 {
+		p = p[i+1:]
+	}
+	if u, err := url.PathUnescape(p); err == nil {
+		p = u
+	}
+	return p
+}
+
+// cleanName makes a file name safe for Windows.
+func cleanName(n string) string {
+	n = filepath.Base(strings.ReplaceAll(n, "\\", "/"))
+	var b strings.Builder
+	for _, r := range n {
+		if r < 32 || strings.ContainsRune(`<>:"/\|?*`, r) {
+			r = '_'
+		}
+		b.WriteRune(r)
+	}
+	n = strings.Trim(b.String(), " .")
+	if n == "" {
+		n = "download"
+	}
+	// Names of devices cannot be files on Windows, with any extension.
+	stem := strings.ToUpper(n)
+	if i := strings.IndexByte(stem, '.'); i >= 0 {
+		stem = stem[:i]
+	}
+	switch stem {
+	case "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$",
+		"COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+		"LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9":
+		n = "_" + n
+	}
+	if len(n) > 200 {
+		ext := filepath.Ext(n)
+		if len(ext) > 20 {
+			ext = ""
+		}
+		n = n[:200-len(ext)] + ext
+		for !utf8.ValidString(n) {
+			n = n[:len(n)-len(ext)-1] + ext
+		}
+	}
+	return n
+}
+
+// Open starts loading a resource.
+func (c *Client) Open(ctx context.Context, req Request) (*Response, error) {
+	u, err := url.Parse(req.URL)
+	if err != nil {
+		return nil, err
+	}
+	switch strings.ToLower(u.Scheme) {
+	case "data":
+		return openData(req.URL)
+	case "file":
+		return openFile(u)
+	case "http", "https":
+	default:
+		return nil, fmt.Errorf("the %s: scheme is not supported", u.Scheme)
+	}
+	method := req.Method
+	if method == "" {
+		method = http.MethodGet
+	}
+	var body io.Reader
+	if req.Body != nil {
+		body = bytes.NewReader(req.Body)
+	}
+	hr, err := http.NewRequestWithContext(ctx, method, req.URL, body)
+	if err != nil {
+		return nil, err
+	}
+	hr.Header.Set("User-Agent", UserAgent)
+	accept := req.Accept
+	if accept == "" {
+		accept = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+	}
+	hr.Header.Set("Accept", accept)
+	hr.Header.Set("Accept-Language", "en-US,en;q=0.9")
+	if req.ContentType != "" {
+		hr.Header.Set("Content-Type", req.ContentType)
+	}
+	if ru, err := url.Parse(req.Referer); err == nil && (ru.Scheme == "http" || ru.Scheme == "https") && !(ru.Scheme == "https" && u.Scheme == "http") {
+		// Only the origin across sites, as browsers do.
+		if ru.Host != u.Host {
+			ru.Path, ru.RawQuery = "/", ""
+		}
+		ru.User, ru.Fragment = nil, ""
+		hr.Header.Set("Referer", ru.String())
+	}
+	resp, err := c.hc.Do(hr)
+	if err != nil {
+		return nil, err
+	}
+	r := &Response{URL: resp.Request.URL.String(), Status: resp.StatusCode, Header: resp.Header, Length: resp.ContentLength, Body: resp.Body}
+	r.ContentType, r.Params = parseType(resp.Header.Get("Content-Type"))
+	return r, nil
+}
+
+func parseType(ct string) (string, map[string]string) {
+	if ct == "" {
+		return "", map[string]string{}
+	}
+	t, p, err := mime.ParseMediaType(ct)
+	if err != nil {
+		t, _, _ = strings.Cut(ct, ";")
+		return strings.ToLower(strings.TrimSpace(t)), map[string]string{}
+	}
+	return strings.ToLower(t), p
+}
+
+func openData(s string) (*Response, error) {
+	rest := strings.TrimPrefix(s, "data:")
+	if len(rest) == len(s) {
+		rest = s[5:]
+	}
+	meta, data, ok := strings.Cut(rest, ",")
+	if !ok {
+		return nil, errors.New("bad data: URL")
+	}
+	b64 := strings.HasSuffix(strings.ToLower(meta), ";base64")
+	if b64 {
+		meta = meta[:len(meta)-7]
+	}
+	var body []byte
+	if b64 {
+		d, err := url.PathUnescape(data)
+		if err != nil {
+			d = data
+		}
+		d = strings.Map(func(r rune) rune {
+			if r == ' ' || r == '\n' || r == '\r' || r == '\t' {
+				return -1
+			}
+			return r
+		}, d)
+		body, err = base64.StdEncoding.DecodeString(d)
+		if err != nil {
+			body, err = base64.RawStdEncoding.DecodeString(strings.TrimRight(d, "="))
+			if err != nil {
+				return nil, err
+			}
+		}
+	} else {
+		d, err := url.PathUnescape(data)
+		if err != nil {
+			d = data
+		}
+		body = []byte(d)
+	}
+	if meta == "" {
+		meta = "text/plain;charset=US-ASCII"
+	}
+	r := &Response{URL: s, Status: 200, Header: http.Header{}, Length: int64(len(body)), Body: io.NopCloser(bytes.NewReader(body))}
+	r.ContentType, r.Params = parseType(meta)
+	return r, nil
+}
+
+func filePath(u *url.URL) string {
+	p := u.Path
+	if runtime.GOOS == "windows" {
+		if u.Host != "" && u.Host != "localhost" {
+			return `\\` + u.Host + filepath.FromSlash(p)
+		}
+		p = strings.TrimPrefix(p, "/")
+	}
+	return filepath.FromSlash(p)
+}
+
+func openFile(u *url.URL) (*Response, error) {
+	p := filePath(u)
+	fi, err := os.Stat(p)
+	if err != nil {
+		return nil, err
+	}
+	if fi.IsDir() {
+		return dirListing(u, p)
+	}
+	f, err := os.Open(p)
+	if err != nil {
+		return nil, err
+	}
+	r := &Response{URL: u.String(), Status: 200, Header: http.Header{}, Length: fi.Size(), Body: f}
+	ct := mime.TypeByExtension(strings.ToLower(filepath.Ext(p)))
+	if ct == "" {
+		head := make([]byte, 512)
+		n, _ := f.Read(head)
+		ct = http.DetectContentType(head[:n])
+		f.Seek(0, io.SeekStart)
+	}
+	r.ContentType, r.Params = parseType(ct)
+	return r, nil
+}
+
+func dirListing(u *url.URL, p string) (*Response, error) {
+	entries, err := os.ReadDir(p)
+	if err != nil {
+		return nil, err
+	}
+	sort.Slice(entries, func(i, j int) bool {
+		if entries[i].IsDir() != entries[j].IsDir() {
+			return entries[i].IsDir()
+		}
+		return strings.ToLower(entries[i].Name()) < strings.ToLower(entries[j].Name())
+	})
+	var b strings.Builder
+	base := u.String()
+	if !strings.HasSuffix(base, "/") {
+		base += "/"
+	}
+	fmt.Fprintf(&b, "<!doctype html><title>Index of %s</title><h1>Index of %s</h1><p><a href=\"../\">Parent folder</a></p><table>", html.EscapeString(p), html.EscapeString(p))
+	for _, e := range entries {
+		name := e.Name()
+		href := url.PathEscape(name)
+		size := ""
+		if e.IsDir() {
+			href += "/"
+			name += "/"
+		} else if fi, err := e.Info(); err == nil {
+			size = fmt.Sprintf("%d bytes", fi.Size())
+		}
+		fmt.Fprintf(&b, "<tr><td><a href=\"%s\">%s</a></td><td style=\"padding-left:2em;text-align:right\">%s</td></tr>", base+href, html.EscapeString(name), size)
+	}
+	b.WriteString("</table>")
+	body := b.String()
+	return &Response{URL: base, Status: 200, Header: http.Header{}, ContentType: "text/html", Params: map[string]string{"charset": "utf-8"},
+		Length: int64(len(body)), Body: io.NopCloser(strings.NewReader(body))}, nil
+}
+
+// ReadAll reads a response body up to limit bytes and closes it.
+func ReadAll(r *Response, limit int64) ([]byte, error) {
+	defer r.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(r.Body, limit+1))
+	if err != nil {
+		return data, err
+	}
+	if int64(len(data)) > limit {
+		return data[:limit], fmt.Errorf("larger than %d bytes", limit)
+	}
+	return data, nil
+}
+
+// Get loads a resource into memory.
+func (c *Client) Get(ctx context.Context, rawURL, referer, accept string, limit int64) (*Response, []byte, error) {
+	r, err := c.Open(ctx, Request{URL: rawURL, Referer: referer, Accept: accept})
+	if err != nil {
+		return nil, nil, err
+	}
+	data, err := ReadAll(r, limit)
+	if err == nil && r.Status >= 400 {
+		err = fmt.Errorf("%d %s", r.Status, http.StatusText(r.Status))
+	}
+	return r, data, err
+}
+
+// DecodeText converts text in a charset to UTF-8. For HTML the charset
+// may also come from a meta tag or a byte order mark.
+func DecodeText(data []byte, contentType string) string {
+	rd, err := charset.NewReader(bytes.NewReader(data), contentType)
+	if err != nil {
+		return string(data)
+	}
+	out, err := io.ReadAll(rd)
+	if err != nil {
+		return string(data)
+	}
+	// A UTF-8 byte order mark that the decoder kept.
+	return strings.TrimPrefix(string(out), "\ufeff")
+}
+
+// DecodeImage decodes PNG, JPEG, GIF, WebP and BMP images. Images larger
+// than 64 megapixels are refused.
+func DecodeImage(data []byte) (img image.Image, err error) {
+	defer func() {
+		// The decoders are not all hardened against broken files.
+		if r := recover(); r != nil {
+			img, err = nil, fmt.Errorf("broken image: %v", r)
+		}
+	}()
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		return nil, err
+	}
+	if cfg.Width <= 0 || cfg.Height <= 0 || int64(cfg.Width)*int64(cfg.Height) > 64<<20 {
+		return nil, errors.New("image too large")
+	}
+	img, _, err = image.Decode(bytes.NewReader(data))
+	return img, err
+}
+
+// IsImageType tells whether a media type is an image this package decodes.
+func IsImageType(t string) bool {
+	switch t {
+	case "image/png", "image/jpeg", "image/jpg", "image/pjpeg", "image/gif", "image/webp", "image/bmp", "image/x-ms-bmp":
+		return true
+	}
+	return false
+}

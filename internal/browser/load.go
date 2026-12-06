@@ -1,0 +1,272 @@
+// Package browser loads pages with their style sheets and images, and
+// saves downloads. It has no user interface; the window calls it from
+// goroutines and shows the results.
+package browser
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"html"
+	"image"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+
+	"github.com/maussoft/web4win/internal/engine"
+	"github.com/maussoft/web4win/internal/fetch"
+)
+
+// Limits on what is loaded into memory.
+const (
+	maxPage  = 32 << 20
+	maxSheet = 8 << 20
+	maxImage = 24 << 20
+)
+
+// Result is the outcome of loading a URL: a page to show, a download to
+// save, or an error.
+type Result struct {
+	URL      string // after redirects, with the fragment of the request
+	Doc      *engine.Document
+	Download *fetch.Response // open; the caller saves or closes it
+	Status   int
+	Err      error
+}
+
+// Load loads a URL and the style sheets of the page. status reports
+// progress and may be nil.
+func Load(ctx context.Context, c *fetch.Client, req fetch.Request, status func(string)) *Result {
+	if status == nil {
+		status = func(string) {}
+	}
+	frag := ""
+	if i := strings.IndexByte(req.URL, '#'); i >= 0 && !strings.HasPrefix(req.URL, "data:") {
+		frag = req.URL[i:]
+		req.URL = req.URL[:i]
+	}
+	lower := strings.ToLower(req.URL)
+	switch {
+	case lower == "about:blank":
+		return &Result{URL: "about:blank", Doc: engine.ParseString("", "about:blank")}
+	case lower == "about:home" || lower == "about:start":
+		return &Result{URL: "about:home", Doc: engine.ParseString(HomePage, "about:home")}
+	case strings.HasPrefix(lower, "view-source:"):
+		target := req.URL[len("view-source:"):]
+		status("Loading " + target)
+		r, data, err := c.Get(ctx, target, req.Referer, "", maxPage)
+		if err != nil && r == nil {
+			return &Result{URL: req.URL, Err: err}
+		}
+		text := fetch.DecodeText(data, r.Header.Get("Content-Type"))
+		page := "<!doctype html><title>Source of " + html.EscapeString(target) + "</title><pre style=\"white-space:pre-wrap;word-wrap:break-word\">" + html.EscapeString(text) + "</pre>"
+		return &Result{URL: req.URL, Doc: engine.ParseString(page, target), Status: r.Status}
+	case strings.HasPrefix(lower, "javascript:"):
+		return &Result{URL: req.URL, Err: errors.New("JavaScript is not supported")}
+	case strings.HasPrefix(lower, "mailto:") || strings.HasPrefix(lower, "tel:"):
+		return &Result{URL: req.URL, Err: errExternal}
+	}
+	status("Connecting to " + hostOf(req.URL))
+	resp, err := c.Open(ctx, req)
+	if err != nil {
+		return &Result{URL: req.URL, Err: err}
+	}
+	res := &Result{URL: resp.URL + frag, Status: resp.Status}
+	ct := resp.ContentType
+	switch {
+	case resp.IsAttachment() && resp.Status < 400:
+		res.Download = resp
+		return res
+	case ct == "text/html" || ct == "application/xhtml+xml" || ct == "" && resp.Status >= 300:
+	case ct == "":
+		// No type: look at the start. HTML is shown, anything else saved.
+		br := bufio.NewReaderSize(resp.Body, 1024)
+		head, _ := br.Peek(1024)
+		resp.Body = readCloser{br, resp.Body}
+		if !looksLikeHTML(head) && resp.Status < 400 {
+			res.Download = resp
+			return res
+		}
+	case ct == "application/octet-stream" && resp.Status >= 400:
+		// An error page: show it.
+	case strings.HasPrefix(ct, "text/") || ct == "application/json" || ct == "application/xml" || ct == "application/javascript" || strings.HasSuffix(ct, "+json") || strings.HasSuffix(ct, "+xml") && ct != "image/svg+xml":
+		data, err := fetch.ReadAll(resp, maxPage)
+		if err != nil && len(data) == 0 {
+			res.Err = err
+			return res
+		}
+		text := fetch.DecodeText(data, resp.Header.Get("Content-Type"))
+		page := "<!doctype html><title>" + html.EscapeString(fileTitle(resp.URL)) + "</title><pre style=\"white-space:pre-wrap;word-wrap:break-word;margin:8px\">" + html.EscapeString(text) + "</pre>"
+		res.Doc = engine.ParseString(page, resp.URL)
+		return res
+	case fetch.IsImageType(ct):
+		data, err := fetch.ReadAll(resp, maxImage)
+		if err != nil {
+			res.Err = err
+			return res
+		}
+		img, err := fetch.DecodeImage(data)
+		page := "<!doctype html><title>" + html.EscapeString(fileTitle(resp.URL)) + "</title><body style=\"margin:0;background:#222\"><img style=\"display:block;margin:auto;max-width:100%\" src=\"" + html.EscapeString(resp.URL) + "\">"
+		res.Doc = engine.ParseString(page, resp.URL)
+		res.Doc.SetImage(resp.URL, img)
+		if err != nil {
+			res.Doc.SetImage(resp.URL, nil)
+		}
+		return res
+	default:
+		if resp.Status >= 400 {
+			resp.Body.Close()
+			res.Err = fmt.Errorf("the server answered %d", resp.Status)
+			return res
+		}
+		res.Download = resp
+		return res
+	}
+	data, err := fetch.ReadAll(resp, maxPage)
+	if err != nil && len(data) == 0 {
+		res.Err = err
+		return res
+	}
+	if resp.Status >= 400 && len(bytes.TrimSpace(data)) == 0 {
+		res.Err = fmt.Errorf("the server answered %d %s", resp.Status, http.StatusText(resp.Status))
+		return res
+	}
+	status("Reading " + hostOf(resp.URL))
+	text := fetch.DecodeText(data, resp.Header.Get("Content-Type"))
+	doc, err := engine.Parse(strings.NewReader(text), resp.URL)
+	if err != nil {
+		res.Err = err
+		return res
+	}
+	res.Doc = doc
+	LoadSheets(ctx, c, doc, status)
+	return res
+}
+
+type readCloser struct {
+	io.Reader
+	io.Closer
+}
+
+var errExternal = errors.New("this link opens another program")
+
+// IsExternal tells that the error means the URL belongs to another program.
+func IsExternal(err error) bool { return errors.Is(err, errExternal) }
+
+func looksLikeHTML(data []byte) bool {
+	head := strings.ToLower(string(data[:min(len(data), 1024)]))
+	return strings.Contains(head, "<html") || strings.Contains(head, "<!doctype") || strings.Contains(head, "<head") || strings.Contains(head, "<body") || strings.Contains(head, "<p")
+}
+
+func hostOf(u string) string {
+	if p, err := url.Parse(u); err == nil && p.Host != "" {
+		return p.Host
+	}
+	return u
+}
+
+func fileTitle(u string) string {
+	if p, err := url.Parse(u); err == nil {
+		if i := strings.LastIndexByte(strings.TrimRight(p.Path, "/"), '/'); i >= 0 {
+			if n := strings.TrimRight(p.Path, "/")[i+1:]; n != "" {
+				return n
+			}
+		}
+		return p.Host
+	}
+	return u
+}
+
+// LoadSheets loads the style sheets of a document, and the sheets they
+// import, a few at a time.
+func LoadSheets(ctx context.Context, c *fetch.Client, doc *engine.Document, status func(string)) {
+	for round := 0; round < 8; round++ {
+		urls := doc.SheetRequests()
+		if len(urls) == 0 || ctx.Err() != nil {
+			return
+		}
+		status(fmt.Sprintf("Loading %d style sheets", len(urls)))
+		type res struct {
+			u    string
+			text string
+			ok   bool
+		}
+		out := make([]res, len(urls))
+		var wg sync.WaitGroup
+		sem := make(chan struct{}, 6)
+		for i, u := range urls {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				sem <- struct{}{}
+				defer func() { <-sem }()
+				r, data, err := c.Get(ctx, u, doc.URL, "text/css,*/*;q=0.1", maxSheet)
+				if err != nil || r == nil {
+					out[i] = res{u: u}
+					return
+				}
+				out[i] = res{u: u, text: fetch.DecodeText(data, "text/css; charset="+cssCharset(r, data)), ok: true}
+			}()
+		}
+		wg.Wait()
+		for _, r := range out {
+			doc.SetSheet(r.u, r.text, r.ok)
+		}
+	}
+}
+
+func cssCharset(r *fetch.Response, data []byte) string {
+	if cs := r.Charset(); cs != "" {
+		return cs
+	}
+	if strings.HasPrefix(string(data), `@charset "`) {
+		rest := string(data[10:min(len(data), 60)])
+		if i := strings.IndexByte(rest, '"'); i > 0 {
+			return rest[:i]
+		}
+	}
+	return "utf-8"
+}
+
+// LoadImages loads images, a few at a time, and calls got for each one
+// (nil for a failure) from the loading goroutines.
+func LoadImages(ctx context.Context, c *fetch.Client, urls []string, referer string, got func(u string, img image.Image)) {
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, 8)
+	for _, u := range urls {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			if ctx.Err() != nil {
+				return
+			}
+			_, data, err := c.Get(ctx, u, referer, "image/webp,image/png,image/jpeg,image/gif,image/*;q=0.8,*/*;q=0.5", maxImage)
+			if err != nil {
+				got(u, nil)
+				return
+			}
+			img, err := fetch.DecodeImage(data)
+			if err != nil {
+				got(u, nil)
+				return
+			}
+			got(u, img)
+		}()
+	}
+	wg.Wait()
+}
+
+// EncodeForm builds the URL or the body of a form submission.
+func EncodeForm(pairs [][2]string) string {
+	v := make([]string, 0, len(pairs))
+	for _, p := range pairs {
+		v = append(v, url.QueryEscape(p[0])+"="+url.QueryEscape(p[1]))
+	}
+	return strings.Join(v, "&")
+}

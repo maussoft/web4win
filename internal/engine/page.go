@@ -1,0 +1,187 @@
+package engine
+
+import (
+	"image"
+	"strings"
+
+	"github.com/maussoft/web4win/internal/css"
+	"golang.org/x/net/html"
+)
+
+// FontDesc describes a font as CSS asks for it.
+type FontDesc struct {
+	Family []string // in order of preference; generic names included
+	Size   float64  // device pixels
+	Weight int
+	Italic bool
+}
+
+func (f FontDesc) key() string {
+	var b strings.Builder
+	for _, x := range f.Family {
+		b.WriteString(strings.ToLower(x))
+		b.WriteByte(',')
+	}
+	return b.String() + "|" + ftoa(f.Size) + "|" + itoa(f.Weight) + "|" + map[bool]string{true: "i", false: ""}[f.Italic]
+}
+
+// Font is a font that the painter can draw with.
+type Font interface {
+	Ascent() float64     // above the baseline, positive
+	Descent() float64    // below the baseline, positive
+	LineHeight() float64 // the normal line height
+	Width(s string) float64
+}
+
+// FontSource provides fonts. It is implemented by the platform.
+type FontSource interface {
+	Font(FontDesc) Font
+}
+
+// Rect is a rectangle in page coordinates.
+type Rect struct{ X, Y, W, H float64 }
+
+// Bottom returns the bottom edge.
+func (r Rect) Bottom() float64 { return r.Y + r.H }
+
+// Right returns the right edge.
+func (r Rect) Right() float64 { return r.X + r.W }
+
+// Contains tells whether a point is inside.
+func (r Rect) Contains(x, y float64) bool {
+	return x >= r.X && x < r.X+r.W && y >= r.Y && y < r.Y+r.H
+}
+
+// Intersect returns the common part of two rectangles.
+func (r Rect) Intersect(o Rect) Rect {
+	x0, y0 := max(r.X, o.X), max(r.Y, o.Y)
+	x1, y1 := min(r.Right(), o.Right()), min(r.Bottom(), o.Bottom())
+	if x1 <= x0 || y1 <= y0 {
+		return Rect{x0, y0, 0, 0}
+	}
+	return Rect{x0, y0, x1 - x0, y1 - y0}
+}
+
+// Point is a point in page coordinates.
+type Point struct{ X, Y float64 }
+
+// OpKind is the kind of a drawing operation.
+type OpKind int
+
+// Drawing operations.
+const (
+	OpFill    OpKind = iota // R filled with Color, rounded by Radius
+	OpPoly                  // the polygon Pts filled with Color
+	OpText                  // Text at (X, Y) on the baseline, in Font and Color
+	OpImage                 // Img scaled into R
+	OpEllipse               // an ellipse in R, filled, or outlined with Width when Width > 0
+	OpStroke                // the outline of R, rounded by Radius, Width wide
+	OpClip                  // later operations are clipped to R (intersected with the current clip)
+	OpUnclip                // undoes the last OpClip
+)
+
+// Op is one drawing operation.
+type Op struct {
+	Kind    OpKind
+	R       Rect
+	Color   css.Color
+	Radius  float64
+	Width   float64
+	Pts     []Point
+	X, Y    float64
+	Text    string
+	Font    Font
+	Spacing float64 // letter spacing
+	Img     image.Image
+}
+
+// Link is a clickable area.
+type Link struct {
+	R     Rect
+	URL   string
+	Node  *html.Node
+	Fixed bool // in viewport coordinates
+}
+
+// Control is a form control on the page.
+type Control struct {
+	R       Rect // the border box
+	Content Rect // the content box
+	Node    *html.Node
+	Kind    ControlKind
+	Font    FontDesc
+	Fixed   bool
+}
+
+// Page is a laid out document, ready to paint.
+type Page struct {
+	Doc        *Document
+	Ops        []Op // in page coordinates
+	Fixed      []Op // in viewport coordinates, drawn over Ops
+	W, H       float64
+	Background css.Color
+	Links      []Link
+	Controls   []Control
+	anchors    map[string]float64
+	boxes      *Box
+}
+
+// Anchor returns the position of the element with the id or name, for a
+// URL fragment.
+func (p *Page) Anchor(name string) (float64, bool) {
+	y, ok := p.anchors[name]
+	return y, ok
+}
+
+// LinkAt returns the link at a point; sx, sy is the scroll position.
+func (p *Page) LinkAt(x, y, sx, sy float64) *Link {
+	for i := len(p.Links) - 1; i >= 0; i-- {
+		l := &p.Links[i]
+		px, py := x+sx, y+sy
+		if l.Fixed {
+			px, py = x, y
+		}
+		if l.R.Contains(px, py) {
+			return l
+		}
+	}
+	return nil
+}
+
+// ControlAt returns the form control at a point.
+func (p *Page) ControlAt(x, y, sx, sy float64) *Control {
+	for i := len(p.Controls) - 1; i >= 0; i-- {
+		c := &p.Controls[i]
+		px, py := x+sx, y+sy
+		if c.Fixed {
+			px, py = x, y
+		}
+		if c.R.Contains(px, py) {
+			return c
+		}
+	}
+	return nil
+}
+
+// TextInRect returns the text drawn inside a rectangle, in reading order,
+// for copying a selection.
+func (p *Page) TextInRect(r Rect) string {
+	var b strings.Builder
+	lastY := -1e9
+	for _, op := range p.Ops {
+		if op.Kind != OpText || op.Font == nil {
+			continue
+		}
+		w := op.Font.Width(op.Text)
+		top := op.Y - op.Font.Ascent()
+		if !r.Contains(op.X+w/2, top+op.Font.Ascent()/2) && !(op.X < r.Right() && op.X+w > r.X && top < r.Bottom() && op.Y > r.Y) {
+			continue
+		}
+		if lastY > -1e9 && op.Y > lastY+1 {
+			b.WriteByte('\n')
+		}
+		lastY = op.Y
+		b.WriteString(op.Text)
+	}
+	return b.String()
+}
