@@ -15,11 +15,13 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"github.com/maussoft/web4win/internal/browser"
 	"github.com/maussoft/web4win/internal/engine"
 	"github.com/maussoft/web4win/internal/fetch"
+	"github.com/maussoft/web4win/internal/update"
 	"github.com/rodrigocfd/windigo/co"
 	"github.com/rodrigocfd/windigo/ui"
 	"github.com/rodrigocfd/windigo/win"
@@ -61,7 +63,6 @@ const (
 	cmdFind
 )
 
-
 // entry is a page in the history.
 type entry struct {
 	url    string
@@ -99,6 +100,10 @@ type App struct {
 	status   string
 	dlStatus string
 
+	updater   *update.Updater
+	pending   *update.Pending // a downloaded update, for the About box and to install at exit
+	updateErr error           // of the last check
+
 	mu    sync.Mutex
 	queue []func()
 }
@@ -131,7 +136,67 @@ func Run(version, start string) int {
 		FlexPart(1, "").
 		FixedPart(ui.DpiX(360), ""))
 	a.events(start)
-	return a.wnd.RunAsMain()
+	if u, err := update.New(version); err == nil && u.Enabled() {
+		a.updater = u
+		u.Cleanup()
+		go a.checkUpdates()
+	}
+	code := a.wnd.RunAsMain()
+	if a.updater != nil {
+		a.updater.InstallOnExit(a.pending)
+	}
+	return code
+}
+
+// checkUpdates keeps web4win evergreen: shortly after the start and then
+// once a day it looks for a newer release and gets it ready. A portable
+// exe is replaced right away; an installed web4win installs the update
+// when its last window closes.
+func (a *App) checkUpdates() {
+	time.Sleep(15 * time.Second)
+	for {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Hour)
+		p, err := a.updater.Check(ctx)
+		cancel()
+		if err == nil && p != nil {
+			if err = a.updater.Apply(p); err == nil && !a.updater.Installed {
+				// The exe on disk is the new version now: the next check
+				// compares with that.
+				a.updater.Version = p.Version
+			}
+		}
+		a.post(func() {
+			a.updateErr = err
+			if err != nil || p == nil {
+				return
+			}
+			a.pending = p
+			if a.dlStatus == "" {
+				if a.updater.Installed {
+					a.setDownloadStatus("web4win " + p.Version + " is installed when you close web4win")
+				} else {
+					a.setDownloadStatus("web4win " + p.Version + " starts the next time you open web4win")
+				}
+			}
+		})
+		time.Sleep(24 * time.Hour)
+	}
+}
+
+// updateText is the update state for the About box.
+func (a *App) updateText() string {
+	switch {
+	case a.updater == nil:
+		return "This build does not update itself."
+	case a.pending != nil && a.updater.Installed:
+		return "Version " + a.pending.Version + " is ready and is installed when you close web4win."
+	case a.pending != nil:
+		return "Version " + a.pending.Version + " is installed and starts the next time you open web4win."
+	case a.updateErr != nil:
+		return "web4win updates itself, but the last check failed: " + a.updateErr.Error()
+	default:
+		return "web4win updates itself: it checks for a new version every day."
+	}
 }
 
 func accelerators() win.HACCEL {
@@ -893,7 +958,7 @@ func (a *App) copySelection() {
 
 func (a *App) about() {
 	messageBox(uintptr(a.wnd.Hwnd()),
-		fmt.Sprintf("%s %s\n\nA web browser without JavaScript, written in Go with Windigo.\nIt renders HTML and CSS itself and draws with GDI.\n\nDownloads go to %s.", appName, a.version, browser.DownloadsDir()),
+		fmt.Sprintf("%s %s\n\nA web browser without JavaScript, written in Go with Windigo.\nIt renders HTML and CSS itself and draws with GDI.\n\nDownloads go to %s.\n\n%s", appName, a.version, browser.DownloadsDir(), a.updateText()),
 		"About "+appName, 0x40) // MB_ICONINFORMATION
 }
 

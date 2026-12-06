@@ -72,6 +72,14 @@ anyway"). Do not run a file that is not signed by Maussoft B.V.
 
 It runs on 64-bit Windows 10 and 11.
 
+web4win keeps itself up to date. A few seconds after it starts, and then
+once a day, it looks for a newer release on GitHub and downloads it. The
+download is only used when its SHA-256 matches the release's `SHA256SUMS`
+and it is signed by Maussoft B.V. The portable exe replaces itself, so the
+next start runs the new version. An installed web4win installs the new MSI
+silently when its last window closes. "About web4win" in the right-click
+menu of a page shows the state of the updates.
+
 ## Keyboard
 
 | Keys | Action |
