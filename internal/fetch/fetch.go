@@ -64,6 +64,10 @@ func New() *Client {
 				return errors.New("too many redirects")
 			}
 			req.Header.Set("User-Agent", UserAgent)
+			// A redirect to plain http is followed over https too.
+			if Secure(req.URL) {
+				req.Host = ""
+			}
 			return nil
 		},
 	}}
@@ -118,6 +122,29 @@ func (r *Response) Filename() string {
 func (r *Response) IsAttachment() bool {
 	cd := strings.ToLower(strings.TrimSpace(r.Header.Get("Content-Disposition")))
 	return strings.HasPrefix(cd, "attachment")
+}
+
+// Secure upgrades a plain http URL to https, in place, and tells whether
+// it did. Loopback addresses (localhost, 127.0.0.1, ::1) stay as they are:
+// that traffic never leaves the machine.
+func Secure(u *url.URL) bool {
+	if !strings.EqualFold(u.Scheme, "http") || isLoopback(u.Hostname()) {
+		return false
+	}
+	u.Scheme = "https"
+	if u.Port() == "80" {
+		u.Host = strings.TrimSuffix(u.Host, ":80")
+	}
+	return true
+}
+
+func isLoopback(host string) bool {
+	host = strings.ToLower(strings.TrimSuffix(host, "."))
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 func pathBase(p string) string {
@@ -184,6 +211,10 @@ func (c *Client) Open(ctx context.Context, req Request) (*Response, error) {
 	default:
 		return nil, fmt.Errorf("the %s: scheme is not supported", u.Scheme)
 	}
+	// web4win only connects with a valid certificate: plain http is
+	// upgraded to https, and when the site has no valid https the load
+	// fails rather than falling back.
+	upgraded := Secure(u)
 	method := req.Method
 	if method == "" {
 		method = http.MethodGet
@@ -192,7 +223,7 @@ func (c *Client) Open(ctx context.Context, req Request) (*Response, error) {
 	if req.Body != nil {
 		body = bytes.NewReader(req.Body)
 	}
-	hr, err := http.NewRequestWithContext(ctx, method, req.URL, body)
+	hr, err := http.NewRequestWithContext(ctx, method, u.String(), body)
 	if err != nil {
 		return nil, err
 	}
@@ -216,6 +247,9 @@ func (c *Client) Open(ctx context.Context, req Request) (*Response, error) {
 	}
 	resp, err := c.hc.Do(hr)
 	if err != nil {
+		if upgraded {
+			return nil, fmt.Errorf("%s is not available over a secure connection (https with a valid certificate), and web4win does not connect without one.\n\n%w", u.Hostname(), err)
+		}
 		return nil, err
 	}
 	r := &Response{URL: resp.Request.URL.String(), Status: resp.StatusCode, Header: resp.Header, Length: resp.ContentLength, Body: resp.Body}

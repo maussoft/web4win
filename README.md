@@ -31,6 +31,9 @@ about 13 MB that needs nothing but Windows 10 or later.
 - Back and forward with the scroll position kept, reload, stop, home, zoom,
   view source, a context menu for links, and meta refresh.
 - Cookies, redirects, gzip and the usual charsets.
+- Only secure connections: an `http://` address is loaded over `https://`,
+  and a site without a valid certificate is not loaded at all. Only
+  `localhost` and other loopback addresses are reached over plain http.
 - Downloads go to the Downloads folder. A file is written as `.part` and
   renamed when it is complete, and it gets the mark of the web
   (`Zone.Identifier`), so SmartScreen checks an installer before it runs,

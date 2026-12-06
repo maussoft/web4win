@@ -2,6 +2,7 @@ package fetch
 
 import (
 	"net/http"
+	"net/url"
 	"testing"
 )
 
@@ -37,5 +38,37 @@ func TestDecodeText(t *testing.T) {
 	}
 	if got := DecodeText([]byte("\xef\xbb\xbfhi"), ""); got != "hi" {
 		t.Errorf("BOM: %q", got)
+	}
+}
+
+func TestSecure(t *testing.T) {
+	for in, want := range map[string]string{
+		"http://example.com/a?b=1":  "https://example.com/a?b=1",
+		"HTTP://example.com:80/":    "https://example.com/",
+		"http://example.com:8080/":  "https://example.com:8080/",
+		"https://example.com/":      "https://example.com/",
+		"http://localhost:8000/":    "http://localhost:8000/",
+		"http://app.localhost/":     "http://app.localhost/",
+		"http://127.0.0.1:5000/":    "http://127.0.0.1:5000/",
+		"http://[::1]/":             "http://[::1]/",
+		"http://192.168.1.1/":       "https://192.168.1.1/",
+		"http://localhost.example/": "https://localhost.example/",
+	} {
+		u, _ := url.Parse(in)
+		Secure(u)
+		if u.String() != want {
+			t.Errorf("%s: %s, want %s", in, u, want)
+		}
+	}
+}
+
+func TestRedirectToHTTP(t *testing.T) {
+	c := New()
+	req, _ := http.NewRequest(http.MethodGet, "http://example.com/next", nil)
+	if err := c.hc.CheckRedirect(req, nil); err != nil {
+		t.Fatal(err)
+	}
+	if req.URL.String() != "https://example.com/next" {
+		t.Fatalf("redirect to %s", req.URL)
 	}
 }
