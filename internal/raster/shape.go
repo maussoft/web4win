@@ -48,7 +48,8 @@ type shapedGlyph struct {
 	gid     tsfont.GID
 	x, y    float64 // the offset from the pen
 	adv     float64
-	cluster int // the index of the first rune
+	cluster int  // the index of the first rune
+	joiner  bool // of a joiner, which letter-spacing does not space
 }
 
 // parseTS parses a web font for drawing with go-text/typesetting.
@@ -210,7 +211,7 @@ func (f *tsFace) shapeIn(text, pre, post string) shaped {
 	for _, g := range out.Glyphs {
 		adv := math.Round(float64(g.XAdvance) / 64)
 		s.glyphs = append(s.glyphs, shapedGlyph{gid: g.GlyphID, x: math.Round(float64(g.XOffset) / 64), y: -math.Round(float64(g.YOffset) / 64),
-			adv: adv, cluster: g.ClusterIndex})
+			adv: adv, cluster: g.ClusterIndex, joiner: g.ClusterIndex < len(runes) && joiner(runes[g.ClusterIndex])})
 		s.width += adv
 	}
 	if len(f.shaped) > 10000 {
@@ -316,7 +317,7 @@ func (f *tsFace) draw(dst draw.Image, src image.Image, s shaped, x, y, spacing f
 			draw.DrawMask(dst, r, src, image.Point{}, m, m.Rect.Min, draw.Over)
 		}
 		x += g.adv
-		if spacing != 0 && (i+1 == len(s.glyphs) || s.glyphs[i+1].cluster != g.cluster) {
+		if spacing != 0 && !g.joiner && (i+1 == len(s.glyphs) || s.glyphs[i+1].cluster != g.cluster) {
 			x += spacing
 		}
 	}
@@ -377,8 +378,18 @@ func (f *Font) runs(text string) []textRun {
 		var ts *tsFace
 		if t, ok := f.chain.pick(r).(*tsFace); ok && t.has(r) {
 			ts = t
-		} else if cur != nil && (unicode.Is(unicode.Mn, r) || r == 0x200d || r == 0x200c) {
+		} else if cur != nil && (unicode.Is(unicode.Mn, r) || joiner(r)) {
 			ts = cur // a mark stays with its base
+		} else if cur == nil && joiner(r) {
+			// A joiner at the start goes with what follows.
+			for _, n := range text[i:] {
+				if !joiner(n) {
+					if t, ok := f.chain.pick(n).(*tsFace); ok && t.has(n) {
+						ts = t
+					}
+					break
+				}
+			}
 		}
 		if i > 0 && ts != cur {
 			out = append(out, textRun{ts: cur, text: text[start:i]})
@@ -390,6 +401,22 @@ func (f *Font) runs(text string) []textRun {
 		out = append(out, textRun{ts: cur, text: text[start:]})
 	}
 	return out
+}
+
+func joiner(r rune) bool { return r == 0x200d || r == 0x200c }
+
+// keepJoiners is dropIgnorable for shaped text: the joiners stay, as they
+// choose the forms of the letters around them.
+func keepJoiners(s string) string {
+	if !strings.ContainsFunc(s, ignorable) {
+		return s
+	}
+	return strings.Map(func(r rune) rune {
+		if ignorable(r) && !joiner(r) {
+			return -1
+		}
+		return r
+	}, s)
 }
 
 // shapes tells whether some of the text of the font is shaped.
@@ -414,7 +441,7 @@ func (f *Font) shapedWidth(text, pre, post string) float64 {
 		if r.ts != nil {
 			w += r.ts.shapeIn(r.text, pre+text[:at], text[at+len(r.text):]+post).width
 		} else {
-			w += float64(font.MeasureString(f.face, r.text)) / 64
+			w += float64(font.MeasureString(f.face, dropIgnorable(r.text))) / 64
 		}
 		at += len(r.text)
 	}
@@ -426,7 +453,7 @@ func (f *Font) WidthIn(text, pre, post string) float64 {
 	if !f.shapes() {
 		return f.Width(text)
 	}
-	return f.shapedWidth(dropIgnorable(text), dropIgnorable(pre), dropIgnorable(post))
+	return f.shapedWidth(keepJoiners(text), keepJoiners(pre), keepJoiners(post))
 }
 
 // drawShaped draws text of a font that shapes, between pre and post,
@@ -454,7 +481,7 @@ func (f *Font) drawShaped(d *font.Drawer, text, pre, post string, rtl bool, spac
 			d.Dot.X += fixed.Int26_6(math.Round(adv * 64))
 			continue
 		}
-		t := r.text
+		t := dropIgnorable(r.text)
 		if rtl {
 			t = engine.VisualText(t)
 		}

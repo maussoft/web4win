@@ -75,7 +75,6 @@ css/css-text/letter-spacing/letter-spacing-bidi-002.html
 css/css-text/letter-spacing/letter-spacing-bidi-003.xht
 css/css-text/letter-spacing/letter-spacing-bidi-004.xht
 css/css-text/letter-spacing/letter-spacing-bidi-005.xht
-css/css-text/letter-spacing/letter-spacing-combining-mark-001.html
 css/css-text/letter-spacing/letter-spacing-combining-mark-002.html
 css/css-text/letter-spacing/letter-spacing-control-chars-001.html
 css/css-text/letter-spacing/letter-spacing-cursive-001.html
@@ -83,7 +82,6 @@ css/css-text/letter-spacing/letter-spacing-cursive-002.html
 css/css-text/letter-spacing/letter-spacing-end-of-line-001.html
 css/css-text/letter-spacing/letter-spacing-ligatures-003.html
 css/css-text/letter-spacing/letter-spacing-ligatures-004.html
-css/css-text/letter-spacing/letter-spacing-ligatures-005.html
 css/css-text/letter-spacing/letter-spacing-nesting-001.html
 css/css-text/letter-spacing/letter-spacing-nesting-002.html
 css/css-text/letter-spacing/letter-spacing-nesting-003.xht
@@ -234,7 +232,6 @@ css/css-text/text-transform/text-transform-tailoring-002a.html
 css/css-text/text-transform/text-transform-tailoring-003.html
 css/css-text/text-transform/text-transform-tailoring-005.html
 css/css-text/text-transform/text-transform-upperlower-016.html
-css/css-text/text-transform/text-transform-upperlower-035.html
 css/css-text/text-transform/text-transform-upperlower-038.html
 css/css-text/text-transform/text-transform-upperlower-039.html
 css/css-text/text-transform/text-transform-upperlower-040.html

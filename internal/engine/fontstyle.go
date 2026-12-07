@@ -680,8 +680,13 @@ func joins(s string) bool {
 func shapeContext(items []item) {
 	neighbour := func(i, step int) string {
 		for j := i + step; j >= 0 && j < len(items); j += step {
-			switch items[j].kind {
+			switch it := items[j]; it.kind {
 			case itOpen, itClose:
+				// Margins, borders, padding and bidi isolation break
+				// the shaping.
+				if it.w != 0 || it.box != nil && it.box.st != nil && (strings.Contains(it.box.st.UnicodeBidi, "isolate") || it.box.st.UnicodeBidi == "plaintext") {
+					return ""
+				}
 				continue
 			case itText:
 				return items[j].text
