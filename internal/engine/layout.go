@@ -1211,6 +1211,8 @@ func (l *layouter) layoutAbsolute(b *Box) {
 		x = cb.X + left
 	case !autoR:
 		x = cb.Right() - right - b.w - b.mbpH()
+	case b.staticFlex != nil:
+		x, _ = l.flexStaticPos(b, b.w+b.mbpH(), -1)
 	case b.staticRTL:
 		x = b.staticR - b.w - b.mbpH()
 	default:
@@ -1265,6 +1267,8 @@ func (l *layouter) layoutAbsolute(b *Box) {
 		y = cb.Y + top
 	case !autoB:
 		y = cb.Bottom() - bottom - mb.H
+	case b.staticFlex != nil:
+		_, y = l.flexStaticPos(b, -1, mb.H)
 	default:
 		y = b.staticY
 		if b.staticTop != nil {

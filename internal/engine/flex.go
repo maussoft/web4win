@@ -60,9 +60,17 @@ func flexAxesOf(st *Style) flexAxes {
 	return a
 }
 
-// stripSafe drops the overflow alignment keywords safe and unsafe.
+// stripSafe drops the overflow alignment keywords safe and unsafe, and
+// turns flow-start and flow-end into their flex-start and flex-end.
 func stripSafe(v string) string {
-	return strings.TrimPrefix(strings.TrimPrefix(v, "unsafe "), "safe ")
+	v = strings.TrimPrefix(strings.TrimPrefix(v, "unsafe "), "safe ")
+	switch v {
+	case "flow-start":
+		return "flex-start"
+	case "flow-end":
+		return "flex-end"
+	}
+	return v
 }
 
 // flexAlign returns the alignment of a flex item in the cross axis.
@@ -127,7 +135,7 @@ func (l *layouter) layoutFlexPct(c *Box, cssH, pctH float64) {
 		k.parent = c
 		if k.outOfFlow() {
 			k.staticX, k.staticY = c.x, c.y
-			k.staticTop = nil
+			k.staticTop, k.staticRTL, k.staticFlex = nil, false, c
 			l.abs = append(l.abs, k)
 			continue
 		}
@@ -538,6 +546,113 @@ func (l *layouter) layoutFlexPct(c *Box, cssH, pctH float64) {
 		c.h = mainSize
 	}
 	c.h = c.clampH(c.h, c.parentHeight())
+}
+
+// flexStaticPos returns the static position of the margin box of an
+// absolutely positioned child of a flex container, of outer width w or
+// height h (-1 when not asked): where it would be as the sole flex item.
+func (l *layouter) flexStaticPos(b *Box, w, h float64) (float64, float64) {
+	c := b.staticFlex
+	st := c.st
+	ax := flexAxesOf(st)
+	// place returns the offset in a room of a box of a size, aligned at
+	// flex-start, center or flex-end, in a direction that is reversed or
+	// not.
+	place := func(room, size float64, align string, rev bool) float64 {
+		var o float64
+		switch align {
+		case "flex-end":
+			o = room - size
+		case "center":
+			o = (room - size) / 2
+		}
+		if rev {
+			o = room - size - o
+		}
+		return o
+	}
+	justify := stripSafe(st.Justify)
+	if !ax.row && (justify == "left" || justify == "right") {
+		justify = "start"
+	}
+	switch justify {
+	case "space-around", "space-evenly":
+		justify = "center"
+	case "start", "end":
+		if (justify == "start") == ax.dirRev {
+			justify = "flex-end"
+		} else {
+			justify = "flex-start"
+		}
+	case "left", "right":
+		if (justify == "left") == ax.mainRev {
+			justify = "flex-end"
+		} else {
+			justify = "flex-start"
+		}
+	}
+	align := flexAlign(b, c, ax)
+	if ax.wrap {
+		// The sole line is aligned by align-content in the container.
+		switch ac := stripSafe(st.AlignContent); ac {
+		case "center", "flex-end":
+			align = ac
+		case "space-around", "space-evenly":
+			align = "center"
+		case "end":
+			align = "flex-end"
+			if ax.wrapRev {
+				align = "flex-start"
+			}
+		default:
+			align = "flex-start"
+			if ac == "start" && ax.wrapRev {
+				align = "flex-end"
+			}
+		}
+	}
+	if align != "center" && align != "flex-end" {
+		align = "flex-start"
+	}
+	safeJ := strings.HasPrefix(st.Justify, "safe ")
+	safeA := strings.HasPrefix(b.st.AlignSelf, "safe ") || (b.st.AlignSelf == "auto" || b.st.AlignSelf == "") && strings.HasPrefix(st.AlignItems, "safe ")
+	mainStartRev := ax.mainRev != ax.dirRev // the inline or block start
+	crossStartRev := ax.crossRev != ax.wrapRev
+	// Safe alignment keeps the box from overflowing its containing block
+	// at the start.
+	cb := l.containingBlock(b)
+	safeX, safeY := safeA, safeA
+	if ax.row {
+		safeX = safeJ
+	} else {
+		safeY = safeJ
+	}
+	x, y := c.x, c.y
+	if w >= 0 {
+		if ax.row {
+			x += place(c.w, w, justify, ax.mainRev)
+		} else {
+			x += place(c.w, w, align, ax.crossRev)
+		}
+		if safeX {
+			if ax.row && mainStartRev || !ax.row && crossStartRev {
+				x = min(x, cb.Right()-w)
+			} else {
+				x = max(x, cb.X)
+			}
+		}
+	}
+	if h >= 0 {
+		if ax.row {
+			y += place(c.h, h, align, ax.crossRev)
+		} else {
+			y += place(c.h, h, justify, ax.mainRev)
+		}
+		if safeY {
+			y = max(y, cb.Y)
+		}
+	}
+	return x, y
 }
 
 func b2i(b bool) int {

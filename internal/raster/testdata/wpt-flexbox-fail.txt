@@ -1,18 +1,9 @@
 # The reftests of css/css-flexbox in the Web Platform Tests that fail, see runWPT.
 css/css-flexbox/abspos/flex-abspos-align-self-safe-outer-cb-001.tentative.html
 css/css-flexbox/abspos/flex-abspos-align-self-safe-outer-cb-002.tentative.html
-css/css-flexbox/abspos/flex-abspos-staticpos-fallback-justify-content-001.html
-css/css-flexbox/abspos/flex-abspos-staticpos-margin-002.html
-css/css-flexbox/abspos/flex-abspos-staticpos-margin-003.html
-css/css-flexbox/abspos/position-absolute-containing-block-001.html
-css/css-flexbox/abspos/position-absolute-containing-block-002.html
 css/css-flexbox/align-self-016.html
 css/css-flexbox/alignment/flex-align-baseline-column-vert-lr-rtl-wrap-reverse.html
 css/css-flexbox/alignment/flex-align-baseline-column-vert-rl-rtl-wrap-reverse.html
-css/css-flexbox/alignment/flow-start-flow-end-align-properties.html
-css/css-flexbox/alignment/flow-start-flow-end-justify-content.html
-css/css-flexbox/alignment/flow-start-flow-end-reverse.html
-css/css-flexbox/alignment/flow-start-flow-end-wrap-reverse.html
 css/css-flexbox/aspect-ratio-intrinsic-size-001.html
 css/css-flexbox/aspect-ratio-intrinsic-size-007.html
 css/css-flexbox/aspect-ratio-nonreplaced-max-content-contribution-001.html

@@ -90,6 +90,7 @@ type Box struct {
 	capTop, capBottom float64
 	staticY           float64
 	staticTop         *Box // when set, the static position is the top of its content
+	staticFlex        *Box // when set, the flex container whose static position rules apply
 	floatList         *floats
 	baseline          float64 // of the first line, for inline-block and table cells
 	hasBase           bool
