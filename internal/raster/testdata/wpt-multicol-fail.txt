@@ -34,12 +34,8 @@ css/css-multicol/multicol-nested-column-rule-002.html
 css/css-multicol/multicol-oof-inline-cb-002.html
 css/css-multicol/multicol-rule-inset-000.xht
 css/css-multicol/multicol-rule-outset-000.xht
-css/css-multicol/multicol-span-all-015.html
 css/css-multicol/multicol-span-all-018.html
 css/css-multicol/multicol-span-all-children-height-007.html
-css/css-multicol/multicol-span-all-children-height-009.html
-css/css-multicol/multicol-span-all-children-height-010.html
-css/css-multicol/multicol-span-all-children-height-013.html
 css/css-multicol/multicol-span-all-margin-nested-firstchild-001.xht
 css/css-multicol/multicol-span-all-rule-002.html
 css/css-multicol/multicol-span-auto-size-in-vertical-writing-mode-001.html
@@ -47,10 +43,8 @@ css/css-multicol/multicol-span-auto-size-in-vertical-writing-mode-002.html
 css/css-multicol/multicol-width-005.html
 css/css-multicol/multicol-zero-height-003.html
 css/css-multicol/nested-floated-multicol-with-monolithic-child.html
-css/css-multicol/spanner-fragmentation-004.html
 css/css-multicol/spanner-fragmentation-009.html
 css/css-multicol/spanner-fragmentation-011.html
-css/css-multicol/spanner-in-child-after-parallel-flow-004.html
 css/css-multicol/table/table-cell-multicol-nested-001.html
 css/css-multicol/table/table-cell-multicol-nested-002.html
 css/css-multicol/table/table-cell-multicol-nested-003.html

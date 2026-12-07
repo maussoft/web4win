@@ -211,7 +211,7 @@ func (c *mcCollect) collect(b *Box) {
 		if containsBox(c.m.spanners, k) {
 			s := c.seg()
 			mb := k.marginBox()
-			s.end = max(s.start, min(s.end, mb.Y))
+			s.end = max(s.start, s.end)
 			s.spanner = k
 			c.segs = append(c.segs, mcSeg{start: mb.Bottom(), end: mb.Bottom()})
 			c.pendTop, c.pendForce, c.pendAvoid = math.Inf(1), false, false
@@ -479,7 +479,7 @@ type colPiece struct {
 	s      float64
 	dx, dy float64
 	h      float64 // the height of the column
-	span   bool    // a spanner
+	span   *Box    // the spanner, if it is one
 }
 
 // fragCtx is how a multi-column container breaks its content, for the
@@ -670,8 +670,9 @@ func (l *layouter) layoutMulticol(b *Box, cssH float64, mc *margins, fl *floats)
 	if !math.IsInf(r.discard, 1) {
 		l.discardAfter(b, r.discard)
 	}
-	p := mcPlacer{pieces: pieces, atomic: map[*Box]int{}}
+	p := mcPlacer{pieces: pieces, atomic: map[*Box]int{}, bySeg: true}
 	p.content(b)
+	p.bySeg, p.after = false, 0
 	p.markers(b)
 	// The baselines are those of the first and the last line.
 	if b.hasBase {
@@ -930,7 +931,13 @@ func (l *layouter) mcRows(b *Box, m *multicol, segs []mcSeg, cssH, avail float64
 			from = starts[len(row)]
 		}
 		if k := seg.spanner; k != nil {
-			sh := k.marginBox().Bottom() - seg.end
+			// From where the content before it ends, with the margin
+			// between them, or from its top margin edge when content
+			// before it overflows below that. The margins of spanners
+			// next to each other collapse: then the content between
+			// them is empty and starts where its margin does.
+			top := min(seg.end, max(seg.start, k.marginBox().Y))
+			sh := k.marginBox().Bottom() - top
 			if slotted || outer != nil {
 				// In the room left in its slot or fragmentainer, else
 				// in the next one.
@@ -943,9 +950,7 @@ func (l *layouter) mcRows(b *Box, m *multicol, segs []mcSeg, cssH, avail float64
 					y = fr.bot
 				}
 			}
-			// From where the content before it ends, with the margin
-			// between them.
-			r.pieces = append(r.pieces, colPiece{s: seg.end, dy: y - seg.end, span: true})
+			r.pieces = append(r.pieces, colPiece{s: top, dy: y - top, span: k})
 			y += sh
 			if outer != nil && forcedBreak(k.st.Cols.After) {
 				if fr := outer.at(y); y > fr.top+mcEps {
@@ -964,17 +969,62 @@ type mcPlacer struct {
 	atomic map[*Box]int // the piece of the line of an atomic inline
 	nested int          // in a multi-column container that it breaks, which placed its content already
 	first  int          // the piece of the box whose content it places: content above it goes there too
+	// With bySeg, content goes in the row of columns between the
+	// spanners it is between in the tree, also where negative margins
+	// or overflow put it next to content before or after a spanner in
+	// the single column: after is the first piece after the last
+	// spanner placed.
+	bySeg bool
+	after int
 }
 
 // at returns the piece that y of the single column is in.
 func (p *mcPlacer) at(y float64) int {
-	i := 0
-	for j, c := range p.pieces[p.first:] {
+	return p.atFrom(max(p.first, p.after), y)
+}
+
+// atFrom returns the piece from lo on that y of the single column is in.
+func (p *mcPlacer) atFrom(lo int, y float64) int {
+	lo = min(lo, len(p.pieces)-1)
+	if p.bySeg && p.pieces[lo].span != nil {
+		return lo // in a spanner
+	}
+	i := lo
+	for j := lo; j < len(p.pieces); j++ {
+		c := p.pieces[j]
+		if p.bySeg && c.span != nil {
+			break
+		}
 		if c.s <= y+mcEps {
 			i = j
 		}
 	}
-	return p.first + i
+	return i
+}
+
+// spanner returns the piece of spanner k, else -1.
+func (p *mcPlacer) spanner(k *Box) int {
+	if p.bySeg && k.st.Cols.SpanAll {
+		for i, c := range p.pieces {
+			if c.span == k {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
+// end returns the piece that the bottom of k, at y, is in: after the
+// last spanner in it, if any.
+func (p *mcPlacer) end(k *Box, y float64) int {
+	if p.bySeg {
+		for i := len(p.pieces) - 1; i > p.after; i-- {
+			if c := p.pieces[i]; c.span != nil && c.span != k && isInside(c.span, k) {
+				return p.atFrom(i+1, y)
+			}
+		}
+	}
+	return p.at(y)
 }
 
 // moveOwn moves the position of b, but not what is in it.
@@ -1078,7 +1128,12 @@ func (p *mcPlacer) flow(k *Box) {
 		p.content(k)
 		return
 	}
-	c0, c1 := p.at(r.Y), p.at(max(r.Y, r.Bottom()-2*mcEps))
+	c0, c1 := p.at(r.Y), p.end(k, max(r.Y, r.Bottom()-2*mcEps))
+	if i := p.spanner(k); i >= 0 {
+		// A spanner goes in its own piece, and what follows it after it.
+		c0, c1 = i, i
+		defer func() { p.after = i + 1 }()
+	}
 	if monolithic(k) {
 		c := p.pieces[c0]
 		shift(k, c.dx, c.dy)
@@ -1113,7 +1168,7 @@ func (p *mcPlacer) flow(k *Box) {
 		// The columns break it: it paints in pieces.
 		for i := c0; i <= c1; i++ {
 			c := p.pieces[i]
-			if c.span {
+			if c.span != nil {
 				continue
 			}
 			f := colFrag{top: math.Inf(-1), bottom: math.Inf(1), dx: c.dx, dy: c.dy}
@@ -1145,17 +1200,20 @@ func (p *mcPlacer) flow(k *Box) {
 	p.content(k)
 }
 
-// staticFlow tells that an absolutely positioned box at its static
-// position goes in pieces as its containing block, which these columns
-// break, from that position in the single column; see absInColumns.
+// staticFlow tells that an absolutely positioned box goes in pieces as
+// its containing block, which these columns break, see absInColumns: its
+// static position stays in the single column. One at its static position
+// goes from there.
 func (p *mcPlacer) staticFlow(k *Box) bool {
 	k.staticFlow = false
-	if k.st.Position == "absolute" && k.st.Top.Auto && k.st.Bottom.Auto {
-		if cb := absCB(k); cb != nil && cb.kind == kBlock && len(cb.colPieces) > 0 && &cb.colPieces[0] == &p.pieces[0] {
-			k.staticFlow = true
-		}
+	if k.st.Position != "absolute" {
+		return false
 	}
-	return k.staticFlow
+	if cb := absCB(k); cb == nil || cb.kind != kBlock || len(cb.colPieces) == 0 || &cb.colPieces[0] != &p.pieces[0] {
+		return false
+	}
+	k.staticFlow = k.st.Top.Auto && k.st.Bottom.Auto
+	return true
 }
 
 // markers moves the list marker of k with the line it is on.
