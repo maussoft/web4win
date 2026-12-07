@@ -6,6 +6,19 @@ import (
 	"testing"
 )
 
+func TestPercentDecode(t *testing.T) {
+	cases := map[string]string{
+		"%3Csvg width='100%'%3E": "<svg width='100%'>",
+		"a%2":                    "a%2",
+		"%zz%41":                 "%zzA",
+	}
+	for in, want := range cases {
+		if got := percentDecode(in); got != want {
+			t.Errorf("percentDecode(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestFilename(t *testing.T) {
 	cases := []struct{ url, cd, ct, want string }{
 		{"https://x/files/Firefox%20Setup%20161.exe", "", "", "Firefox Setup 161.exe"},

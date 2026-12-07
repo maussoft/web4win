@@ -286,16 +286,14 @@ func openData(s string) (*Response, error) {
 	}
 	var body []byte
 	if b64 {
-		d, err := url.PathUnescape(data)
-		if err != nil {
-			d = data
-		}
+		d := percentDecode(data)
 		d = strings.Map(func(r rune) rune {
 			if r == ' ' || r == '\n' || r == '\r' || r == '\t' {
 				return -1
 			}
 			return r
 		}, d)
+		var err error
 		body, err = base64.StdEncoding.DecodeString(d)
 		if err != nil {
 			body, err = base64.RawStdEncoding.DecodeString(strings.TrimRight(d, "="))
@@ -304,11 +302,7 @@ func openData(s string) (*Response, error) {
 			}
 		}
 	} else {
-		d, err := url.PathUnescape(data)
-		if err != nil {
-			d = data
-		}
-		body = []byte(d)
+		body = []byte(percentDecode(data))
 	}
 	if meta == "" {
 		meta = "text/plain;charset=US-ASCII"
@@ -316,6 +310,37 @@ func openData(s string) (*Response, error) {
 	r := &Response{URL: s, Status: 200, Header: http.Header{}, Length: int64(len(body)), Body: io.NopCloser(bytes.NewReader(body))}
 	r.ContentType, r.Params = parseType(meta)
 	return r, nil
+}
+
+// percentDecode decodes the %XX escapes of s, as the URL standard does: a
+// % that is not followed by two hex digits stays as it is.
+func percentDecode(s string) string {
+	if !strings.Contains(s, "%") {
+		return s
+	}
+	unhex := func(c byte) int {
+		switch {
+		case '0' <= c && c <= '9':
+			return int(c - '0')
+		case 'a' <= c && c <= 'f':
+			return int(c-'a') + 10
+		case 'A' <= c && c <= 'F':
+			return int(c-'A') + 10
+		}
+		return -1
+	}
+	b := make([]byte, 0, len(s))
+	for i := 0; i < len(s); i++ {
+		if s[i] == '%' && i+2 < len(s) {
+			if h, l := unhex(s[i+1]), unhex(s[i+2]); h >= 0 && l >= 0 {
+				b = append(b, byte(h<<4|l))
+				i += 2
+				continue
+			}
+		}
+		b = append(b, s[i])
+	}
+	return string(b)
 }
 
 func filePath(u *url.URL) string {
