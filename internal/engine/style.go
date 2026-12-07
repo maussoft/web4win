@@ -585,13 +585,17 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 					l = css.Pct(100)
 				}
 			}
-		} else if name, args, isFn := css.Func(lv); isFn && name == "fit-content" {
+		} else if name, args, isFn := css.Func(lv); isFn && (name == "fit-content" || name == "stretch") {
 			// fit-content(<length-percentage>): auto with the argument.
+			// stretch(<length-percentage>): the size of the margin box.
 			l, ok = s.length(strings.TrimSpace(args))
 			if !ok || l.Auto || l.Pct == 0 && l.Px < 0 || l.Pct < 0 && l.Px <= 0 {
 				return
 			}
-			l.Auto, l.Kw = true, css.KwFitContent
+			l.Kw = css.KwStretch
+			if name == "fit-content" {
+				l.Auto, l.Kw = true, css.KwFitContent
+			}
 		} else {
 			l, ok = s.length(lv)
 			if ok && !l.Auto && (l.Pct == 0 && l.Px < 0 || l.Pct < 0 && l.Px <= 0) {

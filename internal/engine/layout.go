@@ -338,9 +338,13 @@ func (b *Box) bpH() float64  { return b.b[1] + b.b[3] + b.p[1] + b.p[3] }
 func (b *Box) bpV() float64  { return b.b[0] + b.b[2] + b.p[0] + b.p[2] }
 
 // contentWidth converts a specified width to the width of the content box.
+// stretch() gives the size of the margin box.
 func (b *Box) contentWidth(l css.Length, cbW float64) float64 {
 	w := l.Resolve(cbW)
-	if b.st.BoxSizing == "border-box" {
+	if l.Kw == css.KwStretch {
+		w -= b.m[1] + b.m[3]
+	}
+	if b.st.BoxSizing == "border-box" || l.Kw == css.KwStretch {
 		w -= b.bpH()
 	}
 	return max(0, w)
@@ -348,7 +352,10 @@ func (b *Box) contentWidth(l css.Length, cbW float64) float64 {
 
 func (b *Box) contentHeight(l css.Length, cbH float64) float64 {
 	h := l.Resolve(cbH)
-	if b.st.BoxSizing == "border-box" {
+	if l.Kw == css.KwStretch {
+		h -= b.m[0] + b.m[2]
+	}
+	if b.st.BoxSizing == "border-box" || l.Kw == css.KwStretch {
 		h -= b.bpV()
 	}
 	return max(0, h)
