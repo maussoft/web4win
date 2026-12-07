@@ -25,9 +25,6 @@ css/css-overflow/line-clamp/line-clamp-balance-004.html
 css/css-overflow/line-clamp/line-clamp-balance-005.html
 css/css-overflow/line-clamp/line-clamp-balance-007.html
 css/css-overflow/line-clamp/line-clamp-balance-008.html
-css/css-overflow/line-clamp/line-clamp-balance-010.html
-css/css-overflow/line-clamp/line-clamp-balance-011.html
-css/css-overflow/line-clamp/line-clamp-balance-012.html
 css/css-overflow/line-clamp/line-clamp-form-select-001.tentative.html
 css/css-overflow/line-clamp/line-clamp-with-abspos-017.html
 css/css-overflow/line-clamp/line-clamp-with-abspos-024.html

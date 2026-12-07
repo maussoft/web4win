@@ -621,6 +621,151 @@ func valignShift(st, ps *Style) float64 {
 // layoutInline lays out the lines of a block container with inline
 // content and returns the bottom of the last line.
 func (l *layouter) layoutInline(b *Box, fl *floats) float64 {
+	// In a trial layout of balanced lines around it, the content of an
+	// inline-block or float is not balanced: that does not change its size.
+	if b.st.WrapStyle != "balance" || b.st.NoWrap || l.balanceTrial {
+		return l.breakLines(b, fl, 0)
+	}
+	return l.balanceLines(b, fl)
+}
+
+// maxBalanced is the most lines that text-wrap: balance balances.
+const maxBalanced = 10
+
+// balanceLines lays out the lines of b for text-wrap: balance: the room
+// of every line is made as much smaller as it can be without more lines,
+// or other content before the clamp point of a line-clamp container.
+func (l *layouter) balanceLines(b *Box, fl *floats) float64 {
+	restore := l.saveInline(b, fl)
+	y := l.breakLines(b, fl, 0)
+	n, left := len(b.lines), l.inlineLeft
+	if n < 2 || n > maxBalanced {
+		return y
+	}
+	// A block ellipsis at the end of the last line goes with the content
+	// before it, which the lines must keep.
+	if c := l.clamp; c != nil && c.done && c.last == b.lines[n-1] && b.st.Clamp.Ellipsis != "" &&
+		(c.contentAfter || followedByContent(b, c.box)) {
+		l.balanceEll = l.textWidth(b.st, l.font(b.st), b.st.Clamp.Ellipsis)
+		defer func() { l.balanceEll = 0 }()
+		restore()
+		l.breakLines(b, fl, 0)
+		left = l.inlineLeft
+	}
+	widest := 0.0
+	for _, ln := range b.lines {
+		widest = max(widest, ln.x1-ln.x0)
+	}
+	lo, hi := 0.0, widest
+	for hi-lo > 0.25 {
+		cut := (lo + hi) / 2
+		restore()
+		l.balanceTrial = true
+		l.breakLines(b, fl, cut)
+		l.balanceTrial = false
+		if len(b.lines) == n && l.inlineLeft == left {
+			lo = cut
+		} else {
+			hi = cut
+		}
+	}
+	restore()
+	return l.breakLines(b, fl, lo)
+}
+
+// shownLeft returns how many of the items are after the content of the
+// line li that a block ellipsis of width ew leaves in the room avail: up to
+// the last break opportunity before which it fits.
+func shownLeft(items []item, li []int, avail, ew float64) int {
+	for k := len(li) - 1; k >= 0; k-- {
+		it := &items[li[k]]
+		if k < len(li)-1 && !it.breakAfter {
+			continue
+		}
+		w := 0.0
+		for j, end := 0, 0.0; j <= k; j++ {
+			n := &items[li[j]]
+			end += n.w
+			if !n.collapsible && n.hang == 0 {
+				w = end
+			}
+		}
+		if w+ew <= avail+0.01 {
+			return len(items) - li[k] - 1
+		}
+	}
+	if len(li) == 0 {
+		return 0
+	}
+	return len(items) - li[0]
+}
+
+// followedByContent tells whether content that a line-clamp container c
+// hides follows the block b in it.
+func followedByContent(b, c *Box) bool {
+	for k := b; k != c && k.parent != nil; k = k.parent {
+		after := false
+		for _, s := range k.parent.kids {
+			if s == k {
+				after = true
+			} else if after && !s.outOfFlow() && (s.node != nil || !s.inlineFC || hasInlineContent(s)) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// saveInline returns what undoes the layout of the inline content of b,
+// for a trial layout of it.
+func (l *layouter) saveInline(b *Box, fl *floats) func() {
+	var saved floats
+	if fl != nil {
+		saved = *fl
+		saved.list = slices.Clone(fl.list)
+	}
+	nAbs := len(l.abs)
+	var clamp clampCtx
+	if l.clamp != nil {
+		clamp = *l.clamp
+	}
+	var unplaced []*Box
+	var walk func(k *Box)
+	walk = func(k *Box) {
+		for _, c := range k.kids {
+			if c.isFloat() {
+				if !c.placed {
+					unplaced = append(unplaced, c)
+				}
+				continue
+			}
+			if c.kind == kInline {
+				walk(c)
+			}
+		}
+	}
+	walk(b)
+	return func() {
+		if fl != nil {
+			*fl = saved
+			fl.list = slices.Clone(saved.list)
+		}
+		l.abs = l.abs[:nAbs]
+		if l.clamp != nil {
+			*l.clamp = clamp
+			for _, k := range b.kids {
+				unclamp(k)
+			}
+		}
+		for _, k := range unplaced {
+			k.placed = false
+		}
+	}
+}
+
+// breakLines lays out the inline content of b in lines, which break as
+// if their room were cut narrower, for text-wrap: balance.
+func (l *layouter) breakLines(b *Box, fl *floats, cut float64) float64 {
 	items := l.itemize(b, false)
 	items, b.bidiOn = l.bidiItems(b, items)
 	// The first line has the style of ::first-line: it is broken from
@@ -661,6 +806,7 @@ func (l *layouter) layoutInline(b *Box, fl *floats) float64 {
 		fl.list = append(fl.list, floatBox{r: k.marginBox(), left: k.st.Float == "left", box: k})
 	}
 	tryH := strutH // the height the line is taken to have beside floats
+	shown := -1    // the items after the content a block ellipsis leaves
 	for guard := 0; pos < len(items) && guard < 100000; guard++ {
 		x0, x1 := fl.space(y, tryH, b.x, b.x+b.w)
 		start := pos
@@ -785,7 +931,7 @@ func (l *layouter) layoutInline(b *Box, fl *floats) float64 {
 					}
 				}
 			}
-			if content && width+it.w+tail > avail+0.01 && it.hang == 0 && !it.collapsible && it.kind != itClose {
+			if content && width+it.w+tail > avail-cut+0.01 && it.hang == 0 && !it.collapsible && it.kind != itClose {
 				// Without a break opportunity, a break that keep-all
 				// forbids is taken.
 				at := lastBreak
@@ -873,7 +1019,7 @@ func (l *layouter) layoutInline(b *Box, fl *floats) float64 {
 			if it.kind == itText || it.kind == itAtomic || it.kind == itSpace && !it.collapsible {
 				content = true
 			}
-			if it.breakAfter || it.shy && width+l.textWidth(it.st, it.font, hyphenChar(it.st)) <= avail+0.01 {
+			if it.breakAfter || it.shy && width+l.textWidth(it.st, it.font, hyphenChar(it.st)) <= avail-cut+0.01 {
 				lastBreak = len(li) - 1
 			} else if it.keepBreak {
 				lastKeep = len(li) - 1
@@ -932,9 +1078,13 @@ func (l *layouter) layoutInline(b *Box, fl *floats) float64 {
 				if !keep {
 					// The line does not fit: it and what follows are hidden.
 					l.hideItems(b, items[start:], b.x, y, fl)
+					pos = start
 					break
 				}
 				clampStop = stop
+				if stop && l.balanceEll > 0 {
+					shown = shownLeft(items, li, avail-cut, l.balanceEll)
+				}
 			}
 		}
 		tryH = strutH
@@ -988,6 +1138,10 @@ func (l *layouter) layoutInline(b *Box, fl *floats) float64 {
 				}
 			}
 		}
+	}
+	l.inlineLeft = len(items) - pos
+	if shown >= 0 {
+		l.inlineLeft = shown
 	}
 	l.decoInsets(b)
 	markLineEdges(b)

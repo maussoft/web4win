@@ -26,7 +26,10 @@ type layouter struct {
 	fcache        map[string]Font
 	vw, vh        float64
 	scale         float64
-	abs           []*Box // absolutely positioned boxes, laid out at the end
+	abs           []*Box  // absolutely positioned boxes, laid out at the end
+	inlineLeft    int     // the items that breakLines left for after the clamp point
+	balanceEll    float64 // the width of the block ellipsis that balanced lines make room for
+	balanceTrial  bool    // lines are laid out to find how to balance them
 	root          *Box
 	depth         int
 	flexStruts    map[*Box]float64 // collapsed flex items: the cross size of their lines
