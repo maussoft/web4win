@@ -77,6 +77,8 @@ type frag struct {
 	seq         int
 	rtl         bool     // the text is a right-to-left run, in logical order
 	ellipsis    bool     // the ellipsis of text-overflow or block-ellipsis
+	skipL       bool     // its decorations skip the spacers at its left, at an edge of the line
+	skipR       bool     // and at its right
 	decoAt      []decoAt // where the decorations of each box in st.Decos are
 	ctx         Context  // the text around it, for shaping
 }
@@ -974,6 +976,7 @@ func (l *layouter) layoutInline(b *Box, fl *floats) float64 {
 		}
 	}
 	l.decoInsets(b)
+	markLineEdges(b)
 	return y
 }
 

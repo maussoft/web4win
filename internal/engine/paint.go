@@ -652,6 +652,7 @@ func (p *painter) decorations(fr *frag, mask int) {
 	if fr.w <= 0 {
 		return
 	}
+	gaps, gapsDone := [][2]float64(nil), false
 	for i, ds := range fr.st.Decos {
 		lines := ds.Deco & mask
 		if lines == 0 {
@@ -668,12 +669,20 @@ func (p *painter) decorations(fr *frag, mask int) {
 		if w <= 0 {
 			continue
 		}
+		if !gapsDone {
+			gaps, gapsDone = p.decoGaps(fr), true
+		}
 		f := p.l.font(fs)
 		asc, desc := f.Ascent(), f.Descent()
 		th0 := max(1, math.Round(fs.FontSize/16))
 		th := th0
 		if !ds.DecoThick.Auto {
 			th = max(1, math.Floor(ds.DecoThick.Px+0.01))
+		}
+		line := func(y float64) {
+			for _, pc := range cutGaps(x, x+w, gaps) {
+				p.decoLine(ds, pc[0], y, pc[1]-pc[0], th)
+			}
 		}
 		if lines&decoUnderline != 0 {
 			y := math.Round(base + max(1, desc*0.4))
@@ -688,17 +697,39 @@ func (p *painter) decorations(fr *frag, mask int) {
 				}
 				y = math.Round(y)
 			}
-			p.decoLine(ds, x, y, w, th)
+			line(y)
 		}
 		if lines&decoOverline != 0 {
 			// It grows up from the top of the text.
-			p.decoLine(ds, x, math.Round(base-asc)-(th-th0), w, th)
+			line(math.Round(base-asc) - (th - th0))
 		}
 		if lines&decoLineThrough != 0 {
 			// It grows both ways from its middle.
-			p.decoLine(ds, x, math.Round(base-asc*0.32+th0/2-th/2), w, th)
+			line(math.Round(base - asc*0.32 + th0/2 - th/2))
 		}
 	}
+}
+
+// cutGaps returns the pieces of x0 to x1 outside the gaps.
+func cutGaps(x0, x1 float64, gaps [][2]float64) [][2]float64 {
+	pieces := [][2]float64{{x0, x1}}
+	for _, g := range gaps {
+		var next [][2]float64
+		for _, pc := range pieces {
+			if g[1] <= pc[0] || g[0] >= pc[1] {
+				next = append(next, pc)
+				continue
+			}
+			if g[0] > pc[0] {
+				next = append(next, [2]float64{pc[0], g[0]})
+			}
+			if g[1] < pc[1] {
+				next = append(next, [2]float64{g[1], pc[1]})
+			}
+		}
+		pieces = next
+	}
+	return pieces
 }
 
 // decoLine paints a text decoration line of the style of ds with its top

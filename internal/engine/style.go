@@ -93,6 +93,7 @@ type Style struct {
 	UnderOffset                    css.Length    // text-underline-offset; Auto for auto
 	UnderPos                       string        // text-underline-position: "" for auto, or under
 	DecoInset                      [2]css.Length // text-decoration-inset at the start and end; Auto for auto
+	SkipSpaces                     int           // text-decoration-skip-spaces: skipStart, skipEnd and skipAll bits
 	Decos                          []*Style      // the styles of the boxes whose decorations the text has
 	TextShadow                     []Shadow
 	TextTransform                  string
@@ -202,6 +203,7 @@ func (s *Style) inherit() *Style {
 	c.BorderSpacingV = s.BorderSpacingV
 	c.Vars, c.DecoAll, c.WordBreak, c.Hyphens = s.Vars, s.DecoAll, s.WordBreak, s.Hyphens
 	c.Decos, c.UnderOffset, c.UnderPos, c.TextShadow = s.Decos, s.UnderOffset, s.UnderPos, s.TextShadow
+	c.SkipSpaces = s.SkipSpaces
 	c.rootSize, c.vw, c.vh, c.scale, c.rootLH = s.rootSize, s.vw, s.vh, s.scale, s.rootLH
 	c.fonts = s.fonts
 	c.Clamp.Ellipsis = s.Clamp.Ellipsis // block-ellipsis is inherited
@@ -224,7 +226,7 @@ func rootStyle(vw, vh, scale float64) *Style {
 	s := &Style{
 		Color: css.Color{A: 255}, FontFamily: []string{"serif"}, FontSize: 16 * scale,
 		FontWeight: 400, TextAlign: "start", TabSize: 8, Visibility: "visible", UnderOffset: css.Auto,
-		ListType: "disc", ListPos: "outside", Cursor: "auto", TextIndent: css.Px(0),
+		ListType: "disc", ListPos: "outside", Cursor: "auto", TextIndent: css.Px(0), SkipSpaces: skipStart | skipEnd,
 		rootSize: 16 * scale, vw: vw, vh: vh, scale: scale, sizeKW: true,
 	}
 	s.rootLH = s.lineHeightPx(s.normalLineHeight())
@@ -1039,6 +1041,10 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	case "text-shadow":
 		if sh, ok := s.parseShadows(lv, false); ok {
 			s.TextShadow = sh
+		}
+	case "text-decoration-skip-spaces":
+		if v, ok := parseSkipSpaces(lv); ok {
+			s.SkipSpaces = v
 		}
 	case "text-decoration-inset":
 		if lv == "auto" {
@@ -1959,6 +1965,8 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.TextShadow = p.TextShadow
 	case "text-decoration-inset":
 		s.DecoInset = p.DecoInset
+	case "text-decoration-skip-spaces":
+		s.SkipSpaces = p.SkipSpaces
 	case "text-underline-offset":
 		s.UnderOffset = p.UnderOffset
 	case "text-underline-position":
@@ -2108,7 +2116,7 @@ var inheritedProps = map[string]bool{
 	"cursor": true, "quotes": true, "direction": true, "word-break": true, "overflow-wrap": true,
 	"word-wrap": true, "white-space-collapse": true, "text-wrap": true, "text-wrap-mode": true,
 	"text-wrap-style": true, "tab-size": true, "-moz-tab-size": true, "line-break": true, "hyphens": true,
-	"-webkit-hyphens": true, "text-underline-offset": true, "text-underline-position": true, "text-shadow": true,
+	"-webkit-hyphens": true, "text-underline-offset": true, "text-decoration-skip-spaces": true, "text-underline-position": true, "text-shadow": true,
 	"hyphenate-character": true, "-webkit-hyphenate-character": true, "block-ellipsis": true, "orphans": true, "widows": true,
 }
 

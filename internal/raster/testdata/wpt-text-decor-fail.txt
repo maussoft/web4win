@@ -19,11 +19,6 @@ css/css-text-decor/text-decoration-skip-ink-sidewayslr-002.html
 css/css-text-decor/text-decoration-skip-ink-sidewaysrl-001.html
 css/css-text-decor/text-decoration-skip-ink-sidewaysrl-002.html
 css/css-text-decor/text-decoration-skip-spaces-001.html
-css/css-text-decor/text-decoration-skip-spaces-002.html
-css/css-text-decor/text-decoration-skip-spaces-003.html
-css/css-text-decor/text-decoration-skip-spaces-004.html
-css/css-text-decor/text-decoration-skip-spaces-005.html
-css/css-text-decor/text-decoration-skip-spaces-006.html
 css/css-text-decor/text-decoration-thickness-fixed.html
 css/css-text-decor/text-decoration-thickness-vertical-001.html
 css/css-text-decor/text-decoration-thickness-vertical-002.html
