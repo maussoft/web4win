@@ -79,6 +79,7 @@ type frag struct {
 	ellipsis    bool     // the ellipsis of text-overflow or block-ellipsis
 	skipL       bool     // its decorations skip the spacers at its left, at an edge of the line
 	skipR       bool     // and at its right
+	shys        []int    // where in left-to-right text soft hyphens were
 	decoAt      []decoAt // where the decorations of each box in st.Decos are
 	ctx         Context  // the text around it, for shaping
 }
@@ -1517,6 +1518,9 @@ trail:
 			} else {
 				flushRun()
 				run = &frag{kind: fText, x: x + dx, y: baseline + s + dy, w: w, text: text, st: it.st, font: it.font, box: in, rtl: rtl, decoAt: decoBase(it.st, s), ctx: it.ctx}
+			}
+			if it.shy && !rtl && text == it.text {
+				run.shys = append(run.shys, len(run.text))
 			}
 			x += w
 		case itAtomic:

@@ -172,14 +172,17 @@ func (l *layouter) ellipsize(b *Box, ln *line, ell string, edge float64, rtl, al
 				}
 				pre := prefix(fr)
 				for j := 0; j < len(fr.text); j++ {
-					if fr.text[j] != ' ' {
-						continue
-					}
 					var t string
-					if pre {
+					switch {
+					case fr.text[j] == ' ' && pre:
 						t = strings.TrimRight(fr.text[:j], " ")
-					} else {
+					case fr.text[j] == ' ':
 						t = strings.TrimLeft(fr.text[j:], " ")
+					case slices.Contains(fr.shys, j) && pre:
+						// A soft hyphen, which shows a hyphen there.
+						t = fr.text[:j] + hyphenChar(fr.st)
+					default:
+						continue
 					}
 					if pc.s+l.textWidth(fr.st, fr.font, t) <= limit+0.01 {
 						cutAt(n, t)
