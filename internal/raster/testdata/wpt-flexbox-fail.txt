@@ -1,7 +1,6 @@
 # The reftests of css/css-flexbox in the Web Platform Tests that fail, see runWPT.
 css/css-flexbox/abspos/flex-abspos-align-self-safe-outer-cb-001.tentative.html
 css/css-flexbox/abspos/flex-abspos-align-self-safe-outer-cb-002.tentative.html
-css/css-flexbox/align-self-016.html
 css/css-flexbox/alignment/flex-align-baseline-column-vert-lr-rtl-wrap-reverse.html
 css/css-flexbox/alignment/flex-align-baseline-column-vert-rl-rtl-wrap-reverse.html
 css/css-flexbox/aspect-ratio-intrinsic-size-001.html

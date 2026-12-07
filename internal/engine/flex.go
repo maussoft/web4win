@@ -479,6 +479,17 @@ func (l *layouter) layoutFlexSized(c *Box, cssH, pctH float64) {
 		for _, it := range ln.items {
 			k := it.b
 			ks := k.st
+			if !row && ax.wrap && it.align != "stretch" && k.kind != kReplaced && !it.ratioCross &&
+				ks.Width.Auto && ks.Width.Kw == css.KwNone {
+				// It shrinks to fit the line it is in, now that the line
+				// has its cross size, and keeps its main size.
+				mn, mx := l.intrinsic(k)
+				w := k.clampW(min(max(mn, ln.cross-k.m[1]-k.m[3]), mx)-k.bpH(), c.w)
+				if math.Abs(w-k.w) > 0.01 {
+					l.flexItemLayout(k, c, w, it.main, c.cssHeight >= 0 || it.defBasis, false)
+					l.flexItemCross(it, row)
+				}
+			}
 			var autoS, autoE bool // physical: top and bottom, or left and right
 			if row {
 				autoS, autoE = ks.Margin[0].Auto, ks.Margin[2].Auto
