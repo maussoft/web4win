@@ -4,7 +4,6 @@ css/css-backgrounds/animations/background-color-animation-with-images.html
 css/css-backgrounds/background-attachment-350.html
 css/css-backgrounds/background-clip/clip-border-area-complex-color.html
 css/css-backgrounds/background-clip/clip-text-blend-mode.html
-css/css-backgrounds/background-clip/clip-text-fragmentation.html
 css/css-backgrounds/background-clip/clip-text-text-decorations.html
 css/css-backgrounds/background-clip-border-area-and-blend-mode.html
 css/css-backgrounds/background-clip-text-and-blend-mode.html
@@ -24,9 +23,6 @@ css/css-backgrounds/background-size/vector/wide--auto--percent-width-percent-hei
 css/css-backgrounds/background-size/vector/wide--cover--height.html
 css/css-backgrounds/background-size/vector/wide--cover--width.html
 css/css-backgrounds/bg-color-with-gradient.html
-css/css-backgrounds/box-shadow/slice-block-fragmentation-001.html
-css/css-backgrounds/box-shadow/slice-block-fragmentation-002.html
-css/css-backgrounds/box-shadow/slice-block-fragmentation-003.html
 css/css-backgrounds/box-shadow-overlapping-001.html
 css/css-backgrounds/box-shadow-radius-000.html
 css/css-backgrounds/first-letter-space-not-selected.html

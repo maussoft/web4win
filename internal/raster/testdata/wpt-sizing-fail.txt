@@ -1,8 +1,4 @@
 # The reftests of css/css-sizing in the Web Platform Tests that fail, see runWPT.
-css/css-sizing/aspect-ratio/block-aspect-ratio-052.html
-css/css-sizing/aspect-ratio/block-aspect-ratio-053.html
-css/css-sizing/aspect-ratio/block-aspect-ratio-054.html
-css/css-sizing/aspect-ratio/block-aspect-ratio-055.html
 css/css-sizing/aspect-ratio/flex-aspect-ratio-013.html
 css/css-sizing/aspect-ratio/flex-aspect-ratio-014.html
 css/css-sizing/aspect-ratio/flex-aspect-ratio-024.html

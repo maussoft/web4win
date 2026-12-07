@@ -1,4 +1,1 @@
 # The reftests of css/css-box in the Web Platform Tests that fail, see runWPT.
-css/css-box/margin-trim/multicol-spanner-005.html
-css/css-box/margin-trim/multicol-spanner-006.html
-css/css-box/margin-trim/multicol-spanner-007.html

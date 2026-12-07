@@ -52,7 +52,6 @@ css/css-overflow/line-clamp/line-clamp-balance-010.html
 css/css-overflow/line-clamp/line-clamp-balance-011.html
 css/css-overflow/line-clamp/line-clamp-balance-012.html
 css/css-overflow/line-clamp/line-clamp-form-select-001.tentative.html
-css/css-overflow/line-clamp/line-clamp-fragmentation-001.html
 css/css-overflow/line-clamp/line-clamp-text-overflow-001.html
 css/css-overflow/line-clamp/line-clamp-with-abspos-017.html
 css/css-overflow/line-clamp/line-clamp-with-abspos-024.html
@@ -77,7 +76,6 @@ css/css-overflow/line-clamp/line-clamp-with-text-overflow-string-006.html
 css/css-overflow/line-clamp/line-clamp-with-text-overflow-string-007.html
 css/css-overflow/line-clamp/line-clamp-with-text-overflow-string-008.html
 css/css-overflow/line-clamp/line-clamp-with-text-overflow-string-009.html
-css/css-overflow/line-clamp/webkit-line-clamp-043.html
 css/css-overflow/line-clamp/webkit-line-clamp-051.html
 css/css-overflow/line-clamp/webkit-line-clamp-053.html
 css/css-overflow/line-clamp/webkit-line-clamp-with-max-height.html

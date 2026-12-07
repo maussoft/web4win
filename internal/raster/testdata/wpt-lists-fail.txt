@@ -7,4 +7,3 @@ css/css-lists/li-value-reversed-007a.html
 css/css-lists/li-value-reversed-007b.html
 css/css-lists/li-value-reversed-009a.html
 css/css-lists/li-value-reversed-009b.html
-css/css-lists/list-style-type-string-005b.html

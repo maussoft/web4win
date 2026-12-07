@@ -31,7 +31,6 @@ css/css-grid/alignment/grid-item-content-baseline-004.html
 css/css-grid/alignment/grid-item-mixed-baseline-001.html
 css/css-grid/alignment/grid-item-mixed-baseline-002.html
 css/css-grid/alignment/grid-item-mixed-baseline-003.html
-css/css-grid/alignment/grid-item-mixed-baseline-004.html
 css/css-grid/alignment/grid-item-self-baseline-001.html
 css/css-grid/alignment/grid-justify-baseline-001.html
 css/css-grid/alignment/grid-self-alignment-stretch-input-range.html

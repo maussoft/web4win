@@ -1,10 +1,6 @@
 # The reftests of css/css-position in the Web Platform Tests that fail, see runWPT.
-css/css-position/multicol/static-position/vlr-ltr-ltr-in-multicol.html
-css/css-position/multicol/static-position/vlr-ltr-rtl-in-multicol.tentative.html
 css/css-position/multicol/static-position/vlr-rtl-ltr-in-multicol.tentative.html
 css/css-position/multicol/static-position/vlr-rtl-rtl-in-multicol.html
-css/css-position/multicol/static-position/vrl-ltr-ltr-in-multicol.html
-css/css-position/multicol/static-position/vrl-ltr-rtl-in-multicol.tentative.html
 css/css-position/multicol/static-position/vrl-rtl-ltr-in-multicol.tentative.html
 css/css-position/multicol/static-position/vrl-rtl-rtl-in-multicol.html
 css/css-position/multicol/vlr-ltr-rtl-in-multicols.tentative.html

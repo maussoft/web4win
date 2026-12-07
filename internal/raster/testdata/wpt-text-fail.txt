@@ -153,7 +153,6 @@ css/css-text/text-align/text-align-justify-tabs-001.html
 css/css-text/text-align/text-align-justify-tabs-002.html
 css/css-text/text-align/text-align-justify-tabs-003.html
 css/css-text/text-align/text-align-justify-tabs-004.html
-css/css-text/text-align/text-align-last-015.html
 css/css-text/text-align/text-align-last-justify-br.html
 css/css-text/text-align/text-align-match-parent-05.html
 css/css-text/text-align/text-align-start-009.html
