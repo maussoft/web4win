@@ -305,10 +305,24 @@ func (s *mcSeg) columns(h float64) ([]float64, float64, int) {
 			avoidTop, avoidBot = u.top, u.bot
 		}
 	}
-	for s.end > max(start+h, used)+mcEps && len(starts) < maxCols {
+	for s.end > max(start+step, used)+mcEps && len(starts) < maxCols {
 		newCol(max(start+step, used), s.end-(start+h))
 	}
 	return starts, need, bad
+}
+
+// from returns the content of s from y on.
+func (s *mcSeg) from(y float64) *mcSeg {
+	if y <= s.start+mcEps {
+		return s
+	}
+	r := &mcSeg{start: y, end: max(y, s.end), spanner: s.spanner}
+	for _, u := range s.units {
+		if u.bot > y+mcEps || u.breakY >= y-mcEps {
+			r.units = append(r.units, u)
+		}
+	}
+	return r
 }
 
 // filled returns the number of columns that have content.
@@ -348,14 +362,37 @@ func (l *layouter) layoutMulticol(b *Box, cssH float64, mc *margins, fl *floats)
 	c := mcCollect{pendTop: math.Inf(1), m: m}
 	c.segs = []mcSeg{{start: b.y, end: b.y}}
 	c.collect(b)
-	// The height the columns may have: that of the container, else its
-	// max-height.
+	// The height the columns may have: column-height, else that of the
+	// container, else its max-height.
 	avail := cssH
 	if avail < 0 {
 		avail = math.Inf(1)
 		if !st.MaxHeight.Auto {
 			avail = b.clampH(math.Inf(1), b.parentHeight())
 		}
+	}
+	colH := !st.Cols.Height.Auto
+	if colH {
+		avail = max(0, st.Cols.Height.Resolve(0))
+	}
+	// With column-wrap, the columns that do not fit in a row go to the
+	// next row, a row gap below it. Rows that are avail high start at
+	// slots of avail plus the gap; spanners take room in them too.
+	wrap := st.Cols.wraps()
+	rowGap := 0.0
+	if wrap && st.rowGapSet {
+		rowGap = max(0, st.RowGap.Resolve(max(cssH, 0)))
+	}
+	slotted := wrap && !math.IsInf(avail, 1)
+	// slot returns the top and the room left of the slot that a row
+	// that starts at y goes in.
+	slot := func(y float64) (float64, float64) {
+		k := math.Floor((y - b.y + mcEps) / (avail + rowGap))
+		top := b.y + k*(avail+rowGap)
+		if y > top+mcEps && y >= top+avail-mcEps {
+			top += avail + rowGap
+		}
+		return top, max(0, top+avail-max(y, top))
 	}
 	rtl := st.Direction == "rtl"
 	colX := func(i int) float64 {
@@ -367,66 +404,136 @@ func (l *layouter) layoutMulticol(b *Box, cssH float64, mc *margins, fl *floats)
 	var pieces []colPiece
 	y := b.y
 	discard := math.Inf(1) // where continue: discard discards the content
-	for si, s := range c.segs {
-		var h float64
-		var starts []float64
-		// The room left in the container: column-fill: auto fills the
-		// last row of columns.
-		room := avail
-		if !math.IsInf(avail, 1) {
-			room = max(1, avail-(y-b.y))
-		}
-		fill := st.Cols.FillAuto && !math.IsInf(avail, 1) && si == len(c.segs)-1
-		switch {
-		case len(s.units) == 0:
-			// Only margins.
-			h = max(0, s.end-s.start)
-			starts = []float64{s.start}
-		case fill:
-			h = room
-			starts, _, _ = s.columns(h)
-		default:
-			// At least as tall as the tallest piece that cannot break.
-			h = max(0, (s.end-s.start)/float64(n))
-			for _, u := range s.units {
-				if u.kind != uSoft {
-					h = max(h, u.bot-u.top)
+	for si := range c.segs {
+		seg := &c.segs[si]
+		last := si == len(c.segs)-1
+		for from := seg.start; ; {
+			s := seg.from(from)
+			// The room left in the container: column-fill: auto fills the
+			// last row of columns.
+			room := avail
+			switch {
+			case slotted:
+				var top float64
+				top, room = slot(y)
+				y = max(y, top)
+			case colH:
+			case !math.IsInf(avail, 1):
+				room = max(1, avail-(y-b.y))
+			}
+			// The content of the row: with column-wrap and no room
+			// limit, up to the forced break before the n+1st column.
+			rowEnd := s.end
+			if wrap && math.IsInf(room, 1) {
+				k := 0
+				for _, u := range s.units {
+					if u.forced && u.breakY > s.start+mcEps {
+						if k++; k == n {
+							rowEnd = u.breakY
+							break
+						}
+					}
 				}
 			}
-			for range 500 {
-				var need float64
-				var bad int
-				starts, need, bad = s.columns(h)
-				if len(starts) <= n && bad == 0 || h >= room || math.IsInf(need, 1) {
-					break
-				}
-				h += need
+			endsRow := func(starts []float64) bool {
+				return len(starts) <= n || wrap && math.IsInf(room, 1) && starts[n] >= rowEnd-mcEps
 			}
-			if h > room {
+			var h float64
+			var starts []float64
+			fill := st.Cols.FillAuto && !math.IsInf(room, 1) && (last || slotted)
+			if slotted && !fill {
+				// Rows before the last are full.
+				if starts, _, _ = s.columns(room); len(starts) > n {
+					fill = true
+				}
+			}
+			switch {
+			case len(s.units) == 0:
+				// Only margins.
+				h = max(0, s.end-s.start)
+				starts = []float64{s.start}
+				if slotted {
+					h = min(h, room)
+				}
+			case fill:
 				h = room
 				starts, _, _ = s.columns(h)
+			default:
+				// At least as tall as the tallest piece that cannot break.
+				h = max(0, (rowEnd-s.start)/float64(n))
+				for _, u := range s.units {
+					if u.kind != uSoft && u.breakY < rowEnd-mcEps {
+						h = max(h, u.bot-u.top)
+					}
+				}
+				for range 500 {
+					var need float64
+					var bad int
+					starts, need, bad = s.columns(h)
+					if endsRow(starts) && bad == 0 || h >= room || math.IsInf(need, 1) {
+						break
+					}
+					h += need
+				}
+				if h > room {
+					h = room
+					starts, _, _ = s.columns(h)
+				}
 			}
+			if st.Clamp.On && st.Clamp.discard && len(starts) > n && math.IsInf(discard, 1) {
+				discard = starts[n]
+				starts = starts[:n]
+			}
+			more := wrap && len(starts) > n
+			if more {
+				starts = starts[:n+1]
+			}
+			row := starts
+			if more {
+				row = starts[:n]
+			}
+			set := colSet{top: y, h: h, n: s.filled(row), cols: len(row)}
+			if last && !more {
+				switch {
+				case si > 0 && cssH >= 0 && !wrap:
+					// The last row of columns reaches the bottom of the
+					// container.
+					set.h = max(h, b.y+cssH-y)
+				case slotted && colH:
+					// That of column-height.
+					set.h = max(h, room)
+				}
+			}
+			m.sets = append(m.sets, set)
+			for i, sy := range row {
+				pieces = append(pieces, colPiece{s: sy, dx: colX(i), dy: y - sy})
+			}
+			if !more {
+				y += set.h
+				break
+			}
+			if slotted {
+				top, _ := slot(y)
+				y = top + avail + rowGap
+			} else {
+				y += h + rowGap
+			}
+			from = starts[n]
 		}
-		if st.Clamp.On && st.Clamp.discard && len(starts) > n && math.IsInf(discard, 1) {
-			discard = starts[n]
-			starts = starts[:n]
-		}
-		set := colSet{top: y, h: h, n: s.filled(starts), cols: len(starts)}
-		if si == len(c.segs)-1 && si > 0 && cssH >= 0 {
-			// The last row of columns reaches the bottom of the
-			// container.
-			set.h = max(h, b.y+cssH-y)
-		}
-		m.sets = append(m.sets, set)
-		for i, sy := range starts {
-			pieces = append(pieces, colPiece{s: sy, dx: colX(i), dy: y - sy})
-		}
-		y += h
-		if k := s.spanner; k != nil {
+		if k := seg.spanner; k != nil {
+			sh := k.marginBox().Bottom() - seg.end
+			if slotted {
+				// In the room left in its slot, else in the next one.
+				top, room := slot(y)
+				y = max(y, top)
+				if sh > room+mcEps && y > top+mcEps {
+					y = top + avail + rowGap
+				}
+			}
 			// From where the content before it ends, with the margin
 			// between them.
-			pieces = append(pieces, colPiece{s: s.end, dy: y - s.end, span: true})
-			y += k.marginBox().Bottom() - s.end
+			pieces = append(pieces, colPiece{s: seg.end, dy: y - seg.end, span: true})
+			y += sh
 		}
 	}
 	if !math.IsInf(discard, 1) {

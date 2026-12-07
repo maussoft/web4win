@@ -203,7 +203,7 @@ func (s *Style) inherit() *Style {
 		ObjectFit: "fill", decoColorCur: true, DecoThick: css.Auto,
 		ObjectPosX: css.Pct(50), ObjectPosY: css.Pct(50),
 		CISW: -1, CISH: -1,
-		Cols: ColumnStyle{Width: css.Auto, ruleCur: "currentcolor"},
+		Cols: ColumnStyle{Width: css.Auto, Height: css.Auto, ruleCur: "currentcolor"},
 	}
 	c.Color, c.FontFamily, c.FontSize, c.FontWeight, c.Italic, c.SmallCaps = s.Color, s.FontFamily, s.FontSize, s.FontWeight, s.Italic, s.SmallCaps
 	c.sizeKW, c.monoScaled = s.sizeKW, s.monoScaled
@@ -1619,7 +1619,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	case "columns", "column-count", "column-width":
 		s.setColumns(prop, lv)
 		s.setClamp(prop, v, lv)
-	case "column-fill", "column-span", "column-rule", "column-rule-width", "column-rule-style", "column-rule-color", "orphans", "widows",
+	case "column-fill", "column-height", "column-wrap", "column-span", "column-rule", "column-rule-width", "column-rule-style", "column-rule-color", "orphans", "widows",
 		"break-before", "break-after", "break-inside", "page-break-before", "page-break-after", "page-break-inside",
 		"-webkit-column-break-before", "-webkit-column-break-after", "-webkit-column-break-inside":
 		s.setColumns(prop, lv)
@@ -2389,7 +2389,7 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.RowGap, s.rowGapSet = p.RowGap, p.rowGapSet
 	case "column-gap", "grid-column-gap":
 		s.ColGap, s.colGapSet = p.ColGap, p.colGapSet
-	case "columns", "column-count", "column-width", "column-fill", "column-span", "column-rule", "column-rule-width", "column-rule-style", "column-rule-color", "orphans", "widows",
+	case "columns", "column-count", "column-width", "column-height", "column-wrap", "column-fill", "column-span", "column-rule", "column-rule-width", "column-rule-style", "column-rule-color", "orphans", "widows",
 		"break-before", "break-after", "break-inside", "page-break-before", "page-break-after", "page-break-inside",
 		"-webkit-column-break-before", "-webkit-column-break-after", "-webkit-column-break-inside":
 		s.copyColumns(prop, p)

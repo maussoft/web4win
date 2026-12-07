@@ -12,6 +12,8 @@ import (
 type ColumnStyle struct {
 	Count     int        // column-count, 0 for auto
 	Width     css.Length // column-width, Auto for auto
+	Height    css.Length // column-height, Auto for auto
+	Wrap      string     // column-wrap: "" for auto, "nowrap" or "wrap"
 	FillAuto  bool       // column-fill: auto, else balance
 	SpanAll   bool       // column-span: all
 	RuleW     float64    // the used column-rule-width, 0 when the style is none
@@ -30,7 +32,13 @@ type ColumnStyle struct {
 // multicol tells that the style makes a block container a multi-column
 // container.
 func (c *ColumnStyle) multicol() bool {
-	return c.Count > 0 || !c.Width.Auto
+	return c.Count > 0 || !c.Width.Auto || !c.Height.Auto
+}
+
+// wraps tells that the columns that do not fit in a row go to a new row
+// below it: column-wrap: auto wraps when column-height is given.
+func (c *ColumnStyle) wraps() bool {
+	return c.Wrap == "wrap" || c.Wrap == "" && !c.Height.Auto
 }
 
 func (s *Style) setColumns(prop, lv string) {
@@ -61,7 +69,31 @@ func (s *Style) setColumns(prop, lv string) {
 		if l, ok := width(lv); ok {
 			c.Width = l
 		}
+	case "column-height":
+		if l, ok := width(lv); ok {
+			c.Height = l
+		}
+	case "column-wrap":
+		switch lv {
+		case "auto":
+			c.Wrap = ""
+		case "nowrap", "wrap":
+			c.Wrap = lv
+		}
 	case "columns":
+		// <column-width> || <column-count> [ / <column-height> ]?
+		height := css.Auto
+		if i := strings.IndexByte(lv, '/'); i >= 0 {
+			hv := strings.TrimSpace(lv[i+1:])
+			if len(css.Fields(hv)) != 1 {
+				return
+			}
+			l, ok := width(hv)
+			if !ok {
+				return
+			}
+			height, lv = l, lv[:i]
+		}
 		f := css.Fields(lv)
 		if len(f) == 0 || len(f) > 2 {
 			return
@@ -87,7 +119,7 @@ func (s *Style) setColumns(prop, lv string) {
 				return
 			}
 		}
-		c.Count, c.Width = n, w
+		c.Count, c.Width, c.Height = n, w, height
 	case "orphans", "widows":
 		if n, ok := css.Integer(lv); ok && n > 0 {
 			if prop == "orphans" {
@@ -173,7 +205,11 @@ func (s *Style) copyColumns(prop string, p *Style) {
 	c, pc := &s.Cols, &p.Cols
 	switch prop {
 	case "columns":
-		c.Count, c.Width = pc.Count, pc.Width
+		c.Count, c.Width, c.Height = pc.Count, pc.Width, pc.Height
+	case "column-height":
+		c.Height = pc.Height
+	case "column-wrap":
+		c.Wrap = pc.Wrap
 	case "column-count":
 		c.Count = pc.Count
 	case "column-width":
