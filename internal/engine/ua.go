@@ -63,6 +63,7 @@ hr { color: gray; border-style: inset; border-width: 1px; margin: 0.5em auto; ov
 fieldset { margin: 0 2px; padding: 0.35em 0.75em 0.625em; border: 2px groove #ddd }
 legend { padding: 0 2px }
 img { display: inline-block }
+marquee { display: inline-block; text-align: initial; overflow: hidden !important }
 iframe { border: 2px inset #eee; display: inline-block }
 video, audio, canvas, object, embed { display: inline-block }
 audio:not([controls]) { display: none }
