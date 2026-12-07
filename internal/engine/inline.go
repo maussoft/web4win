@@ -2261,6 +2261,7 @@ trail:
 		dx    float64
 		dy    float64
 		shift float64
+		at    int // the number of fragments before it on the line
 	}
 	var spans []span
 	seq := 0
@@ -2272,6 +2273,7 @@ trail:
 		seq++
 	}
 	var decos []frag
+	var decosAt []int
 	closeSpan := func(sp span, endX float64, isLast bool) {
 		k := sp.box
 		fk := l.font(k.st)
@@ -2288,6 +2290,7 @@ trail:
 		r := Rect{left, top, max(0, right-left), bot - top}
 		k.spanRects = append(k.spanRects, r)
 		decos = append(decos, frag{kind: fDeco, x: r.X, y: r.Y, w: r.W, h: r.H, box: k, st: k.st, first: sp.first, last: isLast, seq: sp.seq})
+		decosAt = append(decosAt, sp.at)
 	}
 	// The decorations of a box are at its baseline, not at that of the
 	// text in it that vertical-align moves; they move with the text that
@@ -2324,7 +2327,7 @@ trail:
 			flushRun()
 			os = push(os, it.box)
 			top := os[len(os)-1]
-			spans = append(spans, span{box: it.box, start: x, first: !it.synthetic, seq: seq, dx: top.dx, dy: top.dy, shift: top.shift})
+			spans = append(spans, span{box: it.box, start: x, first: !it.synthetic, seq: seq, dx: top.dx, dy: top.dy, shift: top.shift, at: len(ln.frags)})
 			seq++
 			x += it.w
 		case itClose:
@@ -2461,8 +2464,32 @@ trail:
 	for i := len(spans) - 1; i >= 0; i-- {
 		closeSpan(spans[i], x, false)
 	}
-	sort.SliceStable(decos, func(i, j int) bool { return decos[i].seq < decos[j].seq })
-	ln.frags = append(decos, ln.frags...)
+	// The background of an inline box is painted over the content
+	// before it on the line, as the boxes are painted in tree order.
+	idx := make([]int, len(decos))
+	for i := range idx {
+		idx[i] = i
+	}
+	sort.SliceStable(idx, func(i, j int) bool {
+		a, b := idx[i], idx[j]
+		if decosAt[a] != decosAt[b] {
+			return decosAt[a] < decosAt[b]
+		}
+		return decos[a].seq < decos[b].seq
+	})
+	frags := make([]frag, 0, len(decos)+len(ln.frags))
+	n := 0
+	for i, fr := range ln.frags {
+		for n < len(idx) && decosAt[idx[n]] <= i {
+			frags = append(frags, decos[idx[n]])
+			n++
+		}
+		frags = append(frags, fr)
+	}
+	for ; n < len(idx); n++ {
+		frags = append(frags, decos[idx[n]])
+	}
+	ln.frags = frags
 	return ln
 }
 
