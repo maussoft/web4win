@@ -282,7 +282,15 @@ func (p *painter) inPieces(b *Box, paint func()) {
 		top, bottom := max(f.top, -far), min(f.bottom, far)
 		p.pushClip(Rect{-far, top, 2 * far, bottom - top})
 		b.x, b.y = b.x+f.dx, b.y+f.dy
+		// A piece that the column breaks reaches its end, with the
+		// bottom border and padding below it.
+		grow := 0.0
+		if f.grow > 0 {
+			grow = f.grow + b.p[2] + b.b[2]
+		}
+		b.h += grow
 		paint()
+		b.h -= grow
 		b.x, b.y = b.x-f.dx, b.y-f.dy
 		p.popClip()
 	}

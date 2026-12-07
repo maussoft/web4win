@@ -39,6 +39,7 @@ type colSet struct {
 type colFrag struct {
 	top, bottom float64
 	dx, dy      float64
+	grow        float64 // how far it reaches below where the column breaks it, to the end of the column
 }
 
 // columnGap is the used column-gap of a multi-column container: normal
@@ -461,7 +462,8 @@ func (s *mcSeg) filled(starts []float64) int {
 type colPiece struct {
 	s      float64
 	dx, dy float64
-	span   bool // a spanner
+	h      float64 // the height of the column
+	span   bool    // a spanner
 }
 
 // fragCtx is how a multi-column container breaks its content, for the
@@ -893,7 +895,7 @@ func (l *layouter) mcRows(b *Box, m *multicol, segs []mcSeg, cssH, avail float64
 			}
 			m.sets = append(m.sets, set)
 			for i, sy := range row {
-				r.pieces = append(r.pieces, colPiece{s: sy, dx: colX(i), dy: y - sy})
+				r.pieces = append(r.pieces, colPiece{s: sy, dx: colX(i), dy: y - sy, h: h})
 				r.frags = append(r.frags, fragRange{sy, sy + h})
 			}
 			r.lastH, r.lastN = h, len(row)
@@ -1097,7 +1099,11 @@ func (p *mcPlacer) flow(k *Box) {
 				f.top = c.s + c.dy
 			}
 			if i < c1 {
+				// A block container fills the column it breaks in.
 				f.bottom = p.pieces[i+1].s + c.dy
+				if end := c.s + c.dy + c.h; k.kind == kBlock && end > f.bottom {
+					f.grow, f.bottom = end-f.bottom, end
+				}
 			}
 			k.colFrags = append(k.colFrags, f)
 			k.colPieces = p.pieces
