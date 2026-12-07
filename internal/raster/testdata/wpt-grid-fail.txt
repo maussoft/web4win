@@ -891,7 +891,6 @@ css/css-grid/grid-with-orthogonal-child-within-flexbox.html
 css/css-grid/layout-algorithm/grid-item-margin-auto-columns-rows-vertical-rtl-001.html
 css/css-grid/stretch-grid-item-checkbox-input.html
 css/css-grid/stretch-grid-item-radio-input.html
-css/css-grid/stretch-grid-item-text-input-overflow.html
 css/css-grid/subgrid/grid-gap-002.html
 css/css-grid/subgrid/grid-gap-003.html
 css/css-grid/subgrid/grid-gap-007.html

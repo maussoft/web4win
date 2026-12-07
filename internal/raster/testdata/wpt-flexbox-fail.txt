@@ -26,7 +26,6 @@ css/css-flexbox/flex-item-max-width-min-content.html
 css/css-flexbox/flexbox-align-self-baseline-horiz-006.xhtml
 css/css-flexbox/flexbox-align-self-baseline-horiz-008.xhtml
 css/css-flexbox/flexbox-align-self-horiz-002.xhtml
-css/css-flexbox/flexbox-align-self-vert-002.xhtml
 css/css-flexbox/flexbox-baseline-multi-line-horiz-004.html
 css/css-flexbox/flexbox-basic-block-horiz-001v.xhtml
 css/css-flexbox/flexbox-basic-block-vert-001v.xhtml
@@ -61,13 +60,3 @@ css/css-flexbox/inline-flexbox-vertical-rl-image-flexitem-crash-print.html
 css/css-flexbox/intrinsic-size/row-001.html
 css/css-flexbox/justify-content-sideways-001.html
 css/css-flexbox/overflow-top-left.html
-css/css-flexbox/percentage-max-height-003.html
-css/css-flexbox/stretch-flex-item-checkbox-input.html
-css/css-flexbox/stretch-flex-item-radio-input.html
-css/css-flexbox/stretch-input-in-column.html
-css/css-flexbox/table-as-item-fixed-min-width-3.html
-css/css-flexbox/table-as-item-inflexible-in-column-2.html
-css/css-flexbox/table-as-item-large-intrinsic-size.html
-css/css-flexbox/table-as-item-min-content-height-1.tentative.html
-css/css-flexbox/table-as-item-min-content-height-2.tentative.html
-css/css-flexbox/table-as-item-min-height-1.html
