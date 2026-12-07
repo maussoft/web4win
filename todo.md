@@ -14,9 +14,10 @@ Each suite runs as its own test (`TestWPTCSS2`, `TestWPTSelectors` and so
 on) with its own list of known failures in
 `internal/raster/testdata/wpt-*-fail.txt`. Counts are of v0.1.11 plus the commits after it.
 
-- **css/CSS2**: 5782 of 5860 pass.
+- **css/CSS2**: 5786 of 5860 pass.
   - [x] XHTML, bidi, collapsing borders, outlines, floats, clearance and
     margin collapsing; `min-content` and `fit-content` widths
+  - [x] WOFF `@font-face` (line-height-203/206, content-height-005)
   - [ ] abspos static position inside relatively positioned inlines
     (abspos-inline-007/008, static-inside-inline-002)
   - [ ] multicol: floats-clear-multicol-*, column-visibility-004,
@@ -24,7 +25,6 @@ on) with its own list of known failures in
   - [ ] table captions wider than the table grid (floats-wrap-bfc-006)
   - [ ] abspos auto margins in all direction combinations
     (csswg-issues abspos-*-width-margin-000)
-  - [ ] WOFF `@font-face` (line-height-203/206, content-height-005)
   - [ ] HTML in `<object>` (root-canvas-001), iframes (\*-iframe-paint-order)
   - [ ] font metric differences with the reference fonts (css1 c55xx margin
     and padding tests, \*-replaced-height-002, em-inherit tests)
@@ -48,19 +48,23 @@ on) with its own list of known failures in
     wrap, percentages, aspect-ratio, abspos children, paint order
   - [ ] writing modes, images without a natural size, tables as items,
     form controls, baseline synthesis
-- **css/css-text**: 1084 of 1466 pass.
+- **css/css-text**: 1087 of 1466 pass.
   - [x] white-space, line breaking (UAX 14 basics), word-break,
     overflow-wrap, soft hyphens, tab-size, text-align
-  - [ ] web fonts (about 260 tests, see css-fonts), textarea layout,
-    `text-wrap: balance`, `hyphens: auto`, auto-phrase, more of UAX 14
-- **css/css-text-decor**: 244 of 311 pass.
+  - [x] web fonts, shaping across inline boxes (boundary-shaping),
+    letter-spacing without cursive scripts and ignorable characters
+  - [ ] textarea layout, `text-wrap: balance`, `hyphens: auto`,
+    auto-phrase (also wbr-nobr-001/002), `text-justify: inter-character`
+    (letter-spacing-ligatures-001), more of UAX 14
+- **css/css-text-decor**: 245 of 311 pass.
   - [x] decoration lines, styles, colors, thickness, offsets, `text-shadow`
   - [ ] `text-decoration-inset`, skip-ink, emphasis marks, text-stroke,
     blurred text shadows
-- **css/css-values**: 113 of 177 pass.
+- **css/css-values**: 116 of 177 pass.
   - [x] calc() and the math functions, viewport and font units, `attr()`,
-    `sibling-index()`
-  - [ ] `calc-size()`, the ic unit, web fonts, animations
+    `sibling-index()`, ex units of web fonts
+  - [ ] `calc-size()`, the ic unit, ch of a zero-width 0 (ch-unit-016/018),
+    vertical ch (ch-unit-017/019), animations
 - **css/css-color**: 296 of 309 pass.
   - [x] CSS Color 4 and 5 syntax, color spaces, `color-mix()`, relative
     colors, group opacity in the test renderer
@@ -92,7 +96,7 @@ on) with its own list of known failures in
   - [ ] reversed lists nested directly in a list (8 tests expect the
     ancestor scoping of csswg issue 5477 that the spec dropped, and
     would break counter-list-item-2), multicol (string-005b)
-- **css/css-overflow**: 418 of 583 pass.
+- **css/css-overflow**: 424 of 583 pass.
   - [x] `text-overflow`, `line-clamp`, `overflow-x`/`-y`,
     `overflow-clip-margin`
   - [ ] `::scroll-marker` and scroll buttons, line-clamp with ruby or
@@ -105,10 +109,9 @@ on) with its own list of known failures in
     alignment, baselines, abspos in grid areas
   - [ ] subgrid (46), grid-lanes/masonry (about 800, out of scope),
     writing modes
-- **css/css-fonts**: 134 of 349 pass.
-  - [ ] web fonts: `@font-face` with WOFF/WOFF2, shaping and font matching
-    are done on a branch (257 of 349), not merged yet: 11 css-text and
-    css-text-decor tests that passed by accident fail with it
+- **css/css-fonts**: 259 of 349 pass.
+  - [x] web fonts: `@font-face` with WOFF/WOFF2, font matching, OpenType
+    shaping and features, variable fonts, `font-size-adjust`
   - [ ] font-palette, system-ui, font-variant-emoji, font-synthesis cases
 
 ## Next suites
