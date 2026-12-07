@@ -1054,11 +1054,18 @@ func (l *layouter) layoutFlow(b *Box, cssH float64, mc *margins, fl *floats, col
 				clearedY = math.NaN()
 			}
 			switchMargins()
+			// The baselines of a block that clips are no lower than its
+			// bottom border edge.
+			kb, klb := k.baseline, k.lastBase
+			if k.kind == kBlock && k.st.Overflow != "visible" {
+				bb := k.y + k.h + k.p[2] + k.b[2]
+				kb, klb = min(kb, bb), min(klb, bb)
+			}
 			if !b.hasBase && k.hasBase && !k.synthBase {
-				b.baseline, b.hasBase = k.baseline, true
+				b.baseline, b.hasBase = kb, true
 			}
 			if k.hasBase && !k.synthBase {
-				b.lastBase = k.lastBase
+				b.lastBase = klb
 			} else if k.kind == kBlock && k.st.Overflow != "visible" && k.node != nil {
 				// A block that clips without lines has its baseline at
 				// its bottom border edge.
