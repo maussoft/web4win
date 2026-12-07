@@ -598,6 +598,9 @@ func (l *layouter) layoutMulticol(b *Box, cssH float64, mc *margins, fl *floats)
 		c := mcCollect{pendTop: math.Inf(1), m: m}
 		c.segs = []mcSeg{{start: b.y, end: b.y}}
 		c.collect(b)
+		// The bottom margin of the last box is in the columns too.
+		last := &c.segs[len(c.segs)-1]
+		last.end = max(last.end, b.y+b.contentH)
 		return ctx, c.segs
 	}
 	// settle lays out the content until it agrees with the columns, and
