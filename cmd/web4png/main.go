@@ -12,6 +12,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"runtime/pprof"
 	"strings"
 	"sync"
 	"time"
@@ -29,6 +30,7 @@ func main() {
 	scale := flag.Float64("scale", 1, "device pixels per CSS pixel")
 	links := flag.Bool("links", false, "print the links")
 	dump := flag.Bool("dump", false, "print the box tree")
+	cpuprofile := flag.String("cpuprofile", "", "write a CPU profile of the last render to this file")
 	flag.Parse()
 	if flag.NArg() != 2 {
 		fmt.Fprintln(os.Stderr, "usage: web4png [-w 1024] [-h 768] [-full] URL out.png")
@@ -92,6 +94,19 @@ func main() {
 			doc.SetImage(u, img)
 		}
 		page = doc.Render(fonts, vw, vh, *scale)
+	}
+	if *cpuprofile != "" {
+		pf, err := os.Create(*cpuprofile)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		pprof.StartCPUProfile(pf)
+		for i := 0; i < 4; i++ {
+			doc.Render(fonts, vw, vh, *scale)
+		}
+		pprof.StopCPUProfile()
+		pf.Close()
 	}
 	t0 := time.Now()
 	page = doc.Render(fonts, vw, vh, *scale)
