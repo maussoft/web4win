@@ -1283,11 +1283,15 @@ func (l *layouter) flexIntrinsic(b *Box) (float64, float64) {
 func (l *layouter) flexColumnIntrinsic(b *Box, kids []*Box) (float64, float64) {
 	st := b.st
 	limit := math.Inf(1)
+	base := -1.0 // what percentages of heights resolve against
+	if st.Height.IsPct() || st.MaxHeight.IsPct() {
+		base = l.heightBase(b)
+	}
 	switch {
-	case !st.Height.Auto && !st.Height.IsPct():
-		limit = b.contentHeight(st.Height, 0)
-	case !st.MaxHeight.Auto && !st.MaxHeight.IsPct():
-		limit = b.contentHeight(st.MaxHeight, 0)
+	case !st.Height.Auto && (!st.Height.IsPct() || base >= 0):
+		limit = b.contentHeight(st.Height, base)
+	case !st.MaxHeight.Auto && (!st.MaxHeight.IsPct() || base >= 0):
+		limit = b.contentHeight(st.MaxHeight, base)
 	}
 	gapMain, gapCross := st.RowGap.Px, st.ColGap.Px
 	var mn float64
