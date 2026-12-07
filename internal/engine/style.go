@@ -767,6 +767,46 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		for i, x := range vals {
 			s.set("border-"+sideNames[i]+"-"+kind, x, parent, baseURL)
 		}
+	case "border-block-start-width", "border-block-start-style", "border-block-start-color",
+		"border-block-end-width", "border-block-end-style", "border-block-end-color",
+		"border-inline-start-width", "border-inline-start-style", "border-inline-start-color",
+		"border-inline-end-width", "border-inline-end-style", "border-inline-end-color",
+		"border-block-width", "border-block-style", "border-block-color",
+		"border-inline-width", "border-inline-style", "border-inline-color":
+		rest := strings.TrimPrefix(prop, "border-")
+		i := strings.LastIndex(rest, "-")
+		where, kind := rest[:i], rest[i:]
+		// The inline start is on the right in right-to-left text.
+		start, end := "left", "right"
+		if s.Direction == "rtl" {
+			start, end = end, start
+		}
+		f := css.Fields(lv)
+		if len(f) == 0 || len(f) > 2 {
+			return
+		}
+		pick := func(i int) string {
+			if i < len(f) {
+				return f[i]
+			}
+			return f[0]
+		}
+		switch where {
+		case "block-start":
+			s.set("border-top"+kind, lv, parent, baseURL)
+		case "block-end":
+			s.set("border-bottom"+kind, lv, parent, baseURL)
+		case "inline-start":
+			s.set("border-"+start+kind, lv, parent, baseURL)
+		case "inline-end":
+			s.set("border-"+end+kind, lv, parent, baseURL)
+		case "block":
+			s.set("border-top"+kind, pick(0), parent, baseURL)
+			s.set("border-bottom"+kind, pick(1), parent, baseURL)
+		case "inline":
+			s.set("border-"+start+kind, pick(0), parent, baseURL)
+			s.set("border-"+end+kind, pick(1), parent, baseURL)
+		}
 	case "border-top-width", "border-right-width", "border-bottom-width", "border-left-width":
 		i := sideIndex(strings.Split(prop, "-")[1])
 		if w, ok := borderWidthKeywords[lv]; ok {
