@@ -836,6 +836,25 @@ func (l *layouter) flexIntrinsic(b *Box) (float64, float64) {
 		} else {
 			it.base = k.contentWidth(basis, 0)
 		}
+		if r := k.aspectRatio(); r > 0 && ks.Width.Auto && k.kind != kReplaced {
+			// A definite height gives the width through the ratio.
+			cross := -1.0
+			switch {
+			case !ks.Height.Auto && !ks.Height.IsPct():
+				cross = k.contentHeight(ks.Height, 0)
+			case !ax.wrap && flexAlign(k, b, ax) == "stretch" && ks.Height.Px != -1 &&
+				!ks.Margin[0].Auto && !ks.Margin[2].Auto && !st.Height.Auto && !st.Height.IsPct():
+				cross = b.contentHeight(st.Height, 0) - k.m[0] - k.m[2] - k.bpV()
+			}
+			if cross >= 0 {
+				w := max(cross*r, cmx-bp)
+				it.minC, it.maxC = w+bp+m, w+bp+m
+				minLargest = max(minLargest, it.minC)
+				if basis.Auto || basis.IsPct() {
+					it.base = w
+				}
+			}
+		}
 		if !ks.MaxWidth.Auto && !ks.MaxWidth.IsPct() {
 			it.maxM = k.contentWidth(ks.MaxWidth, 0)
 		}

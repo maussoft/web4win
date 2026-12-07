@@ -15,11 +15,7 @@ css/css-flexbox/alignment/flow-start-flow-end-justify-content.html
 css/css-flexbox/alignment/flow-start-flow-end-reverse.html
 css/css-flexbox/alignment/flow-start-flow-end-wrap-reverse.html
 css/css-flexbox/aspect-ratio-intrinsic-size-001.html
-css/css-flexbox/aspect-ratio-intrinsic-size-003.html
 css/css-flexbox/aspect-ratio-intrinsic-size-007.html
-css/css-flexbox/aspect-ratio-intrinsic-size-008.html
-css/css-flexbox/aspect-ratio-intrinsic-size-009.html
-css/css-flexbox/aspect-ratio-intrinsic-size-010.html
 css/css-flexbox/aspect-ratio-nonreplaced-max-content-contribution-001.html
 css/css-flexbox/aspect-ratio-transferred-max-size.html
 css/css-flexbox/auto-margins-003.html
