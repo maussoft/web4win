@@ -155,20 +155,37 @@ func (p *painter) stackingContext(b *Box) {
 	}
 	var pos []*Box
 	// hoist adds the positioned descendants of a positioned box without a
-	// stacking context of its own: they are in this one.
-	var hoist func(k *Box)
-	hoist = func(k *Box) {
+	// stacking context of its own: they are in this one. cl are the clips
+	// of the boxes on the way to them, abs those that clip an absolute
+	// one: the clips of the positioned boxes, its containing blocks.
+	var hoist func(k *Box, cl, abs []Rect)
+	withClip := func(cl []Rect, k *Box) []Rect {
+		if !clips(k) {
+			return cl
+		}
+		return append(append([]Rect{}, cl...), clipBox(k))
+	}
+	hoist = func(k *Box, cl, abs []Rect) {
 		for _, c := range k.kids {
 			if c.st.positioned() {
 				// In tree order, which the sort by z-index keeps.
 				c.hoisted = true
+				switch c.st.Position {
+				case "fixed":
+					c.flowClips = nil
+				case "absolute":
+					c.flowClips = abs
+				default:
+					c.flowClips = cl
+				}
 				pos = append(pos, c)
 				if !ownContext(c) {
-					hoist(c)
+					ccl := withClip(c.flowClips, c)
+					hoist(c, ccl, ccl)
 				}
 				continue
 			}
-			hoist(c)
+			hoist(c, withClip(cl, c), abs)
 		}
 	}
 	// collect finds the positioned descendants; a relatively positioned
@@ -187,7 +204,8 @@ func (p *painter) stackingContext(b *Box) {
 				}
 				pos = append(pos, c)
 				if !ownContext(c) {
-					hoist(c)
+					ccl := withClip(c.flowClips, c)
+					hoist(c, ccl, ccl)
 				}
 				continue
 			}
