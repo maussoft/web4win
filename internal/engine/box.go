@@ -1173,10 +1173,12 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 			if f := strings.Fields(strings.ReplaceAll(attrVal(n, "viewBox"), ",", " ")); len(f) == 4 {
 				vw, _ := strconv.ParseFloat(f[2], 64)
 				vh, _ := strconv.ParseFloat(f[3], 64)
-				if w == 0 && h == 0 {
-					// The viewBox gives the size, and so the aspect
-					// ratio for "width:100%; height:auto".
-					w, h = vw, vh
+				if w == 0 && h == 0 && vw > 0 && vh > 0 {
+					// The viewBox gives only the ratio: without a
+					// natural width it fills the line, as an SVG image
+					// with a percentage width does.
+					b.fillW = true
+					w, h = 300, 300*vh/vw
 				} else if w == 0 && h > 0 && vh > 0 {
 					w = h * vw / vh
 				} else if h == 0 && w > 0 && vw > 0 {

@@ -5,7 +5,6 @@ css/css-flexbox/align-self-016.html
 css/css-flexbox/alignment/flex-align-baseline-column-vert-lr-rtl-wrap-reverse.html
 css/css-flexbox/alignment/flex-align-baseline-column-vert-rl-rtl-wrap-reverse.html
 css/css-flexbox/aspect-ratio-intrinsic-size-001.html
-css/css-flexbox/aspect-ratio-intrinsic-size-007.html
 css/css-flexbox/auto-margins-003.html
 css/css-flexbox/balance/balance-002.html
 css/css-flexbox/baseline-synthesis-001.html
@@ -26,10 +25,8 @@ css/css-flexbox/fixed-table-layout-with-percentage-width-in-flex-item.html
 css/css-flexbox/flex-aspect-ratio-img-column-008.html
 css/css-flexbox/flex-aspect-ratio-img-column-012.html
 css/css-flexbox/flex-aspect-ratio-img-column-013.html
-css/css-flexbox/flex-aspect-ratio-img-column-018.html
 css/css-flexbox/flex-aspect-ratio-img-row-008.html
 css/css-flexbox/flex-aspect-ratio-img-row-009.html
-css/css-flexbox/flex-aspect-ratio-img-row-015.html
 css/css-flexbox/flex-basis-fit-content-function-001.html
 css/css-flexbox/flex-basis-stretch-function-001.html
 css/css-flexbox/flex-container-line-if-empty-vertical-writing-mode.html
@@ -96,10 +93,7 @@ css/css-flexbox/percentage-max-height-003.html
 css/css-flexbox/stretch-flex-item-checkbox-input.html
 css/css-flexbox/stretch-flex-item-radio-input.html
 css/css-flexbox/stretch-input-in-column.html
-css/css-flexbox/svg-no-natural-size-grandchild.html
 css/css-flexbox/svg-root-as-flex-item-003.html
-css/css-flexbox/svg-root-as-flex-item-004.html
-css/css-flexbox/svg-root-as-flex-item-005.html
 css/css-flexbox/table-as-item-fixed-min-width-3.html
 css/css-flexbox/table-as-item-inflexible-in-column-2.html
 css/css-flexbox/table-as-item-large-intrinsic-size.html

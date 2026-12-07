@@ -52,7 +52,6 @@ css/css-sizing/intrinsic-percent-replaced-019.html
 css/css-sizing/intrinsic-percent-replaced-023.html
 css/css-sizing/intrinsic-percent-replaced-030.tentative.html
 css/css-sizing/intrinsic-percent-replaced-036.html
-css/css-sizing/intrinsic-ratio-replaced-box-sizing.html
 css/css-sizing/max-content-input-001.html
 css/css-sizing/ortho-writing-mode-001.html
 css/css-sizing/orthogonal-writing-mode-float-in-inline.html
