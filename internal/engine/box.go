@@ -111,6 +111,8 @@ type Box struct {
 	cleared           bool    // has clearance
 	spanRects         []Rect  // inline boxes: the rectangles of their fragments
 	minW, maxW        float64
+	cMinW, cMaxW      float64 // the same of the content alone, when cDone
+	cDone             bool
 	intrDone          bool
 	colSpan           int
 	rowSpan           int

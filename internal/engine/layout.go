@@ -761,15 +761,15 @@ func (l *layouter) blockWidth(b *Box, x, avail, cbW, cbH float64) {
 	}
 	var w float64
 	autoW := st.Width.Auto
+	if widthKeywords(st) && b.kind != kReplaced {
+		l.intrinsicAt(b, cbW)
+	}
 	if b.kind == kReplaced {
 		l.replacedSize(b, cbW, -1)
 		w = b.w
 		autoW = false
 	} else if autoW {
 		w = avail - b.mbpH()
-		if widthKeywords(st) {
-			l.intrinsicAt(b, cbW)
-		}
 		if st.Width.Content() {
 			w = b.kwWidth(st.Width, b.minW, b.maxW, avail, cbW)
 		} else if b.node != nil && (b.node.DataAtom == atom.Button) {

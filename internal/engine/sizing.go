@@ -1,6 +1,10 @@
 package engine
 
-import "github.com/maussoft/web4win/internal/css"
+import (
+	"math"
+
+	"github.com/maussoft/web4win/internal/css"
+)
 
 // The preferred aspect ratio of boxes that are not replaced, from CSS Box
 // Sizing 4.
@@ -178,25 +182,36 @@ func (b *Box) kwWidth(k css.Length, mn, mx, room, cbW float64) float64 {
 }
 
 // kwMaxW and kwMinW apply max-width and min-width with a sizing keyword
-// to a content width, once the intrinsic widths of the box are known.
+// to a content width, once the sizes of the content of the box are known.
 func (b *Box) kwMaxW(w, cbW float64) float64 {
-	if k := b.st.MaxWidth; k.Content() && b.intrDone {
-		w = min(w, b.kwWidth(k, b.minW, b.maxW, cbW, cbW))
+	if k := b.st.MaxWidth; k.Content() && b.cDone {
+		w = min(w, b.kwWidth(k, b.cMinW, b.cMaxW, cbW, cbW))
 	}
 	return w
 }
 
 func (b *Box) kwMinW(w, cbW float64) float64 {
-	if k := b.st.MinWidth; k.Content() && b.intrDone {
-		w = max(w, b.kwWidth(k, b.minW, b.maxW, cbW, cbW))
+	if k := b.st.MinWidth; k.Content() && b.cDone {
+		w = max(w, b.kwWidth(k, b.cMinW, b.cMaxW, cbW, cbW))
 	}
 	return w
+}
+
+// contentSizes returns the min-content and max-content widths of the
+// border box of b from its content alone, without its width, min-width
+// and max-width.
+func (l *layouter) contentSizes(b *Box) (float64, float64) {
+	if !b.cDone {
+		b.cMinW, b.cMaxW = l.contentIntrinsic(b)
+		b.cDone = true
+	}
+	return b.cMinW, b.cMaxW
 }
 
 // kwIntrinsic applies the sizing keywords of the width of a box, and of
 // its min-width and max-width, to its min-content and max-content
 // widths, of the content box.
-func (b *Box) kwIntrinsic(mn, mx float64) (float64, float64) {
+func (l *layouter) kwIntrinsic(b *Box, mn, mx float64) (float64, float64) {
 	st := b.st
 	mx = max(mx, mn)
 	switch w := st.Width; {
@@ -212,11 +227,17 @@ func (b *Box) kwIntrinsic(mn, mx float64) (float64, float64) {
 		mn = min(max(mn, a), mx)
 		mx = mn
 	}
-	if st.MaxWidth.Kw == css.KwMinContent {
-		mx = mn
-	}
-	if st.MinWidth.Kw == css.KwMaxContent {
-		mn = mx
+	if st.MinWidth.Content() || st.MaxWidth.Content() {
+		cmn, cmx := l.contentSizes(b)
+		room := math.Inf(1)
+		if k := st.MaxWidth; k.Content() {
+			lim := b.kwWidth(k, cmn, cmx, room, -1)
+			mn, mx = min(mn, lim), min(mx, lim)
+		}
+		if k := st.MinWidth; k.Content() {
+			lim := b.kwWidth(k, cmn, cmx, room, -1)
+			mn, mx = max(mn, lim), max(mx, lim)
+		}
 	}
 	return mn, mx
 }

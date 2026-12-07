@@ -1277,7 +1277,7 @@ func (l *layouter) flexColumnIntrinsic(b *Box, kids []*Box) (float64, float64) {
 // max-width: the sizes of its content.
 func (l *layouter) contentIntrinsic(b *Box) (float64, float64) {
 	st := b.st
-	if st.Width.Auto && st.MinWidth.Auto && st.MaxWidth.Auto {
+	if st.Width.Auto && st.MinWidth.Auto && st.MaxWidth.Auto && !widthKeywords(st) {
 		return l.intrinsic(b)
 	}
 	saved, mn0, mx0, done := b.st, b.minW, b.maxW, b.intrDone
