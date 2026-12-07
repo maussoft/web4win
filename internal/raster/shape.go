@@ -50,7 +50,7 @@ type shapedGlyph struct {
 	x, y    float64 // the offset from the pen
 	adv     float64
 	cluster int  // the index of the first rune
-	joiner  bool // of a joiner, which letter-spacing does not space
+	noSpace bool // of a joiner or a cursive letter, which letter-spacing does not space
 }
 
 // parseTS parses a web font for drawing with go-text/typesetting.
@@ -225,7 +225,7 @@ func (f *tsFace) shapeIn(text string, c engine.Context) shaped {
 		}
 		adv := math.Round(float64(g.XAdvance) / 64)
 		s.glyphs = append(s.glyphs, shapedGlyph{gid: g.GlyphID, x: math.Round(float64(g.XOffset) / 64), y: -math.Round(float64(g.YOffset) / 64),
-			adv: adv, cluster: g.ClusterIndex, joiner: g.ClusterIndex < len(runes) && joiner(runes[g.ClusterIndex])})
+			adv: adv, cluster: g.ClusterIndex, noSpace: g.ClusterIndex < len(runes) && unspaced(runes[g.ClusterIndex])})
 		s.width += adv
 	}
 	if len(f.shaped) > 10000 {
@@ -331,7 +331,7 @@ func (f *tsFace) draw(dst draw.Image, src image.Image, s shaped, x, y, spacing f
 			draw.DrawMask(dst, r, src, image.Point{}, m, m.Rect.Min, draw.Over)
 		}
 		x += g.adv
-		if spacing != 0 && !g.joiner && (i+1 == len(s.glyphs) || s.glyphs[i+1].cluster != g.cluster) {
+		if spacing != 0 && !g.noSpace && (i+1 == len(s.glyphs) || s.glyphs[i+1].cluster != g.cluster) {
 			x += spacing
 		}
 	}
@@ -418,6 +418,9 @@ func (f *Font) runs(text string) []textRun {
 }
 
 func joiner(r rune) bool { return r == 0x200d || r == 0x200c }
+
+// unspaced tells whether letter-spacing leaves out the space after r.
+func unspaced(r rune) bool { return joiner(r) || engine.Cursive(r) }
 
 // keepJoiners is dropIgnorable for shaped text: the joiners stay, as they
 // choose the forms of the letters around them.
@@ -515,7 +518,9 @@ func (f *Font) drawShaped(d *font.Drawer, text string, c engine.Context, rtl boo
 		if spacing != 0 {
 			for _, c := range t {
 				d.DrawString(string(c))
-				d.Dot.X += fixed.Int26_6(spacing * 64)
+				if !unspaced(c) {
+					d.Dot.X += fixed.Int26_6(spacing * 64)
+				}
 			}
 		} else {
 			d.DrawString(t)

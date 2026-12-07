@@ -665,11 +665,12 @@ func isBidiFormat(r rune) bool {
 
 // spacedRunes counts the characters of s that letter-spacing spaces: the
 // default ignorable ones, such as the joiners and the bidi formatting
-// characters, take no room and get no spacing either.
+// characters, take no room and get no spacing either, nor do the letters
+// of the cursive scripts.
 func spacedRunes(s string) int {
 	n := 0
 	for _, r := range s {
-		if !isBidiFormat(r) && !(r >= 0x200b && r <= 0x200d || r >= 0x2060 && r <= 0x2064 || r == 0xfeff || r == 0x034f || r == 0x180e) {
+		if !isBidiFormat(r) && !Cursive(r) && !(r >= 0x200b && r <= 0x200d || r >= 0x2060 && r <= 0x2064 || r == 0xfeff || r == 0x034f || r == 0x180e) {
 			n++
 		}
 	}

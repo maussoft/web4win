@@ -706,7 +706,9 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
 			} else if op.Spacing != 0 {
 				for _, r := range text {
 					d.DrawString(string(r))
-					d.Dot.X += fixed.Int26_6(op.Spacing * 64)
+					if !unspaced(r) {
+						d.Dot.X += fixed.Int26_6(op.Spacing * 64)
+					}
 				}
 			} else {
 				d.DrawString(text)

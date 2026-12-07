@@ -677,11 +677,18 @@ type ContextShaper interface {
 // of the scripts that join, or the joiners.
 func joins(s string) bool {
 	for _, r := range s {
-		if r >= 0x600 && r <= 0x8ff || r >= 0x1800 && r <= 0x18af || r == 0x200c || r == 0x200d || r >= 0xa840 && r <= 0xa877 || r >= 0x10ac0 && r <= 0x10eff {
+		if Cursive(r) || r == 0x200c || r == 0x200d {
 			return true
 		}
 	}
 	return false
+}
+
+// Cursive tells whether r is a letter of a cursive script, such as
+// Arabic, whose letters join: letter-spacing does not space them, as
+// that would break the joins (css-text-3 section 8.2.2).
+func Cursive(r rune) bool {
+	return r >= 0x600 && r <= 0x8ff || r >= 0x1800 && r <= 0x18af || r >= 0xa840 && r <= 0xa877 || r >= 0xfb50 && r <= 0xfdff || r >= 0xfe70 && r <= 0xfefe || r >= 0x10ac0 && r <= 0x10eff
 }
 
 // contextWidth is the width of a text item in the context of its shaping.
