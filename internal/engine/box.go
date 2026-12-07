@@ -665,6 +665,9 @@ func (bd *builder) buildNode(n *html.Node, parent *Style) []*Box {
 		b := bd.newBox(kBr, n, st)
 		return []*Box{b}
 	}
+	if b := bd.contentImage(n, st); b != nil {
+		return []*Box{b}
+	}
 	if b := bd.replaced(n, st); b != nil {
 		b.placeholder = ns.placeholder
 		switch b.st.Display {
@@ -1169,6 +1172,24 @@ func (bd *builder) pseudoBox(n *html.Node, st, ms *Style, which string) []*Box {
 	return []*Box{b}
 }
 
+// contentImage returns the box of element n when content gives it an
+// image, which replaces it, or nil.
+func (bd *builder) contentImage(n *html.Node, st *Style) *Box {
+	if len(st.Content) != 1 || !strings.HasPrefix(st.Content[0], "\x00url:") {
+		return nil
+	}
+	u := resolveURL(bd.d.baseURL, strings.TrimPrefix(st.Content[0], "\x00url:"))
+	img := bd.d.Images[u]
+	if img == nil {
+		bd.d.wantImage(u)
+		return nil
+	}
+	b := bd.newBox(kReplaced, n, st)
+	b.img, b.imgURL = img, u
+	setNatural(b, img, st.scale)
+	return b
+}
+
 // replaced returns the box of an image or a form control, or nil.
 func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 	sc := st.scale
@@ -1211,6 +1232,7 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 			t := bd.newBox(kText, nil, textStyle(st))
 			t.text, t.parent = alt, b
 			b.kids = []*Box{t}
+			bd.fixup(b)
 			return b
 		}
 		b := bd.newBox(kReplaced, n, st)
@@ -1342,6 +1364,16 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 				b.intrW, b.intrH = iw*sc, ih*sc
 			} else {
 				bd.d.wantImage(src)
+				if alt := attrVal(n, "alt"); alt != "" && (src == "" || bd.d.failed[src]) {
+					// Without its image it shows its alternative
+					// text, as an img does, in the display it has.
+					k := bd.newBox(kindOf(st), n, st)
+					t := bd.newBox(kText, nil, textStyle(st))
+					t.text, t.parent = alt, k
+					k.kids = []*Box{t}
+					bd.fixup(k)
+					return k
+				}
 				b.intrW, b.intrH = 20*sc, 20*sc
 			}
 		case "file":
