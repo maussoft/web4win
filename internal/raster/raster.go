@@ -213,25 +213,49 @@ func (f blankSpaces) blank(r rune) (fixed.Int26_6, bool) {
 	return w, w > 0
 }
 
+// wide tells whether r is a wide character of East Asian scripts: when
+// the font lacks it, its missing glyph is 1em wide, as in the fonts that
+// have it.
+func (f blankSpaces) wide(r rune) bool {
+	if !(r >= 0x1100 && r <= 0x115f || r >= 0x2e80 && r <= 0xa4cf || r >= 0xac00 && r <= 0xd7a3 ||
+		r >= 0xf900 && r <= 0xfaff || r >= 0xfe30 && r <= 0xfe4f || r >= 0xff00 && r <= 0xff60 ||
+		r >= 0xffe0 && r <= 0xffe6 || r >= 0x20000 && r <= 0x3fffd) {
+		return false
+	}
+	_, ok := f.Face.GlyphAdvance(r)
+	return !ok
+}
+
 var emptyMask = image.NewAlpha(image.Rect(0, 0, 1, 1))
 
 func (f blankSpaces) Glyph(dot fixed.Point26_6, r rune) (image.Rectangle, image.Image, image.Point, fixed.Int26_6, bool) {
 	if w, ok := f.blank(r); ok {
 		return image.Rectangle{}, emptyMask, image.Point{}, w, true
 	}
-	return f.Face.Glyph(dot, r)
+	dr, m, mp, adv, ok := f.Face.Glyph(dot, r)
+	if f.wide(r) {
+		adv = f.em
+	}
+	return dr, m, mp, adv, ok
 }
 
 func (f blankSpaces) GlyphBounds(r rune) (fixed.Rectangle26_6, fixed.Int26_6, bool) {
 	if w, ok := f.blank(r); ok {
 		return fixed.Rectangle26_6{}, w, true
 	}
-	return f.Face.GlyphBounds(r)
+	b, adv, ok := f.Face.GlyphBounds(r)
+	if f.wide(r) {
+		adv = f.em
+	}
+	return b, adv, ok
 }
 
 func (f blankSpaces) GlyphAdvance(r rune) (fixed.Int26_6, bool) {
 	if w, ok := f.blank(r); ok {
 		return w, true
+	}
+	if f.wide(r) {
+		return f.em, true
 	}
 	return f.Face.GlyphAdvance(r)
 }
