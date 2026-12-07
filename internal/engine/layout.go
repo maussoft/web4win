@@ -1263,15 +1263,19 @@ func (l *layouter) layoutAbsolute(b *Box) {
 	if b.blockRatio() > 0 && st.Width.Auto {
 		ratioH = l.absRatioHeight(b, cb)
 	}
+	roomW, roomH := l.absStretchRoom(b, cb)
 	switch {
 	case b.kind == kReplaced:
-		l.replacedSize(b, cb.W, cb.H)
+		if st.Width.Auto && st.Width.Kw == css.KwStretch || st.Height.Auto && st.Height.Kw == css.KwStretch {
+			l.replacedSize(b, roomW, roomH)
+		} else {
+			l.replacedSize(b, cb.W, cb.H)
+		}
 		w = b.w
 	case !st.Width.Auto:
 		w = b.clampW(b.contentWidth(st.Width, cb.W), cb.W)
 	case st.Width.Kw == css.KwStretch:
-		// It fills the containing block, as if its auto insets were 0.
-		w = b.clampW(cb.W-left-right-b.mbpH(), cb.W)
+		w = b.clampW(roomW-b.mbpH(), cb.W)
 	case ratioH >= 0:
 		mn, _ := l.intrinsic(b)
 		w = b.ratioW(ratioH)
@@ -1361,8 +1365,7 @@ func (l *layouter) layoutAbsolute(b *Box) {
 		cssH, b.ratioGrow = rh, b.ratioGrows()
 	}
 	if st.Height.Auto && st.Height.Kw == css.KwStretch && b.kind != kReplaced {
-		// It fills the containing block, as if its auto insets were 0.
-		autoT, autoB = false, false
+		cssH = b.clampH(max(0, roomH-b.m[0]-b.m[2]-b.bpV()), cb.H)
 	}
 	if cssH < 0 && !autoT && !autoB && b.kind != kReplaced && !st.Height.Content() {
 		// Auto margins are 0 here; when max-height limits the height,

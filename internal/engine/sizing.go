@@ -497,3 +497,27 @@ func (l *layouter) ratioBase(b *Box) float64 {
 	}
 	return -1
 }
+
+// absStretchRoom returns the room that stretch fills in an absolutely
+// positioned box: its containing block between its insets, where an auto
+// inset is 0, or the static position when both in an axis are.
+func (l *layouter) absStretchRoom(b *Box, cb Rect) (float64, float64) {
+	st := b.st
+	left, right := st.Left.Resolve(cb.W), st.Right.Resolve(cb.W)
+	top, bottom := st.Top.Resolve(cb.H), st.Bottom.Resolve(cb.H)
+	if st.Left.Auto && st.Right.Auto && b.staticFlex == nil {
+		if b.staticRTL {
+			right = cb.Right() - b.staticR
+		} else {
+			left = b.staticX - cb.X
+		}
+	}
+	if st.Top.Auto && st.Bottom.Auto && b.staticFlex == nil {
+		y := b.staticY
+		if b.staticTop != nil {
+			y = b.staticTop.y
+		}
+		top = y - cb.Y
+	}
+	return max(0, cb.W-left-right), max(0, cb.H-top-bottom)
+}
