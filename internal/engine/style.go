@@ -479,6 +479,14 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		case "min-content", "max-content", "fit-content", "-webkit-fit-content", "-moz-fit-content", "-webkit-max-content", "-moz-max-content", "-webkit-min-content", "-moz-available", "-webkit-fill-available", "stretch":
 			if strings.HasPrefix(prop, "max") || strings.HasPrefix(prop, "min") {
 				l, ok = css.Auto, true
+				if strings.HasPrefix(prop, "min") && strings.Contains(lv, "content") {
+					// A marker of a content size, as auto elsewhere:
+					// Pct 2 for max-content.
+					l = css.Length{Auto: true, Px: -1}
+					if strings.Contains(lv, "max-content") {
+						l.Pct = 2
+					}
+				}
 				if lv == "-webkit-fill-available" || lv == "-moz-available" || lv == "stretch" {
 					l, ok = css.Pct(100), true
 				}
@@ -496,7 +504,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		if !ok {
 			return
 		}
-		if l.Auto && (prop == "min-width" || prop == "min-height") {
+		if l.Auto && l.Px != -1 && (prop == "min-width" || prop == "min-height") {
 			l = css.Auto
 		}
 		switch prop {

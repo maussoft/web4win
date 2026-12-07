@@ -44,9 +44,6 @@ css/css-flexbox/flex-item-content-is-min-width-max-content.html
 css/css-flexbox/flex-item-max-height-min-content.html
 css/css-flexbox/flex-item-max-width-min-content-002.html
 css/css-flexbox/flex-item-max-width-min-content.html
-css/css-flexbox/flex-item-min-block-size-intrinsic-max-block-size.html
-css/css-flexbox/flex-item-min-height-min-content-overflow.html
-css/css-flexbox/flex-item-min-width-min-content-max-width.html
 css/css-flexbox/flex-item-transferred-sizes-padding-border-sizing.html
 css/css-flexbox/flex-item-transferred-sizes-padding-content-sizing.html
 css/css-flexbox/flexbox-align-self-baseline-horiz-006.xhtml

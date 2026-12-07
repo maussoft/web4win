@@ -885,7 +885,18 @@ func (l *layouter) newFlexItem(k, c *Box, ax flexAxes, pctMain float64) *flexIte
 			it.minMain = k.contentHeight(ks.MinHeight, pctMain)
 		}
 	}
-	if minProp.Auto && (ks.Overflow == "visible" || ks.Overflow == "clip") {
+	switch {
+	case minProp.Auto && minProp.Px == -1:
+		// min-content or max-content: the size of the content.
+		switch {
+		case !row:
+			it.minMain = content()
+		case minProp.Pct == 2:
+			it.minMain = max(0, cmx-k.bpH())
+		default:
+			it.minMain = max(0, cmn-k.bpH())
+		}
+	case minProp.Auto && (ks.Overflow == "visible" || ks.Overflow == "clip"):
 		// The automatic minimum size: the content size suggestion, or the
 		// specified size suggestion when that is smaller.
 		var s float64
