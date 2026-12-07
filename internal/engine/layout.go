@@ -1508,9 +1508,9 @@ func (l *layouter) layoutAbsolute(b *Box) {
 			b.h = b.kwClampH(b.h, b.contentH)
 		}
 	}
-	if cssH < 0 && !autoT && !autoB && b.kind != kReplaced && (st.Margin[0].Auto || st.Margin[2].Auto) {
-		// A height from the content: auto margins take what is left
-		// between top and bottom, now that it is known.
+	if (cssH < 0 || b.kind == kReplaced) && !autoT && !autoB && (st.Margin[0].Auto || st.Margin[2].Auto) {
+		// A height from the content or a replaced element: auto margins
+		// take what is left between top and bottom, now that it is known.
 		free := cb.H - top - bottom - b.h - b.bpV() - b.m[0] - b.m[2]
 		switch {
 		case st.Margin[0].Auto && st.Margin[2].Auto:
