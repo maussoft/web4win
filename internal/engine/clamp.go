@@ -29,7 +29,7 @@ func (s *Style) setClamp(prop, v, lv string) {
 			c.Ellipsis = ""
 			return
 		}
-		lines, ell, ok := 0, "…", false
+		lines, ell, ok := 0, "\u2026", false
 		for _, f := range css.Fields(strings.TrimSpace(v)) {
 			if n, isInt := css.Integer(f); isInt && n > 0 && lines == 0 {
 				lines, ok = n, true
@@ -46,7 +46,7 @@ func (s *Style) setClamp(prop, v, lv string) {
 		if lv == "none" {
 			c.On, c.Lines, c.legacy = false, 0, false
 		} else if n, ok := css.Integer(lv); ok && n > 0 {
-			c.On, c.Lines, c.Ellipsis, c.legacy = true, n, "…", true
+			c.On, c.Lines, c.Ellipsis, c.legacy = true, n, "\u2026", true
 		}
 	case "max-lines":
 		if lv == "none" {
@@ -75,16 +75,37 @@ func (s *Style) setClamp(prop, v, lv string) {
 func parseBlockEllipsis(v string) (string, bool) {
 	switch strings.ToLower(v) {
 	case "auto":
-		return "…", true
+		return "\u2026", true
 	case "no-ellipsis", "none":
 		return "", true
 	}
 	if len(v) >= 2 && (v[0] == '"' || v[0] == '\'') {
-		// Forced breaks in it collapse to spaces.
-		s := css.Unquote(v)
-		return strings.Join(strings.Fields(strings.ReplaceAll(s, " ", "\x00")), " "), true
+		return collapseBreaks(css.Unquote(v)), true
 	}
 	return "", false
+}
+
+// collapseBreaks turns each run of forced line breaks and other vertical
+// spaces in an ellipsis string into one space.
+func collapseBreaks(s string) string {
+	var sb strings.Builder
+	brk := false
+	for _, r := range s {
+		switch r {
+		case '\n', '\r', '\v', '\f', 0x85, 0x2028, 0x2029:
+			brk = true
+			continue
+		}
+		if brk {
+			sb.WriteByte(' ')
+			brk = false
+		}
+		sb.WriteRune(r)
+	}
+	if brk {
+		sb.WriteByte(' ')
+	}
+	return sb.String()
 }
 
 func (s *Style) copyClamp(prop string, p *Style) {

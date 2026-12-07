@@ -54,12 +54,12 @@ func (l *layouter) textOverflow(b *Box) {
 	case "clip":
 		return
 	case "ellipsis":
-		ell = "…"
+		ell = "\u2026"
 	default:
 		if len(v) < 2 || v[0] != '"' && v[0] != '\'' {
 			return
 		}
-		ell = css.Unquote(v)
+		ell = collapseBreaks(css.Unquote(v))
 		if ell == "" {
 			return
 		}
