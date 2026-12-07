@@ -221,13 +221,19 @@ func hideClamped(b *Box, posHidden bool) {
 }
 
 // clampTrail is the room that the ends of the blocks from b up to the
-// clamp container take below a line in b.
+// clamp container take below a line in b. Bottom margins that nothing
+// separates collapse.
 func (c *clampCtx) trail(b *Box) float64 {
 	t := 0.0
+	var m margins
 	for k := b; k != nil && k != c.box; k = k.parent {
-		t += k.p[2] + k.b[2] + k.m[2]
+		if pb := k.p[2] + k.b[2]; pb > 0 {
+			t += m.val() + pb
+			m = margins{}
+		}
+		m.add(k.m[2])
 	}
-	return t
+	return t + m.val()
 }
 
 // clampLine counts a line of the block b; it tells whether the line
