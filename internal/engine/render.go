@@ -75,6 +75,12 @@ func (d *Document) Render(fonts FontSource, vw, vh, scale float64) *Page {
 	}
 	l.stickyOffsets(rb)
 	translations(rb)
+	if d.buttonStates && !d.rerender && d.updateCanScroll(rb) {
+		// The scroll buttons are enabled or disabled by the layout.
+		d.styles, d.rerender = nil, true
+		defer func() { d.rerender = false }()
+		return d.Render(fonts, vw, vh, scale)
+	}
 	// The canvas takes the background of the root; a root without one
 	// takes that of the body, which then has none.
 	// Neither may contain its paint.

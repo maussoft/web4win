@@ -111,8 +111,10 @@ func (d *Document) scrollPseudos(n *html.Node, buf []*compiledRule, st *Style, e
 		bs := compute(pseudos, func(s string) bool {
 			switch s {
 			case "enabled":
+				d.buttonStates = true
 				return !disabled
 			case "disabled":
+				d.buttonStates = true
 				return disabled
 			}
 			return false
@@ -357,4 +359,68 @@ func laidOutIn(st, parent *Style) *Style {
 		return st
 	}
 	return &c
+}
+
+// updateCanScroll finds which scroll buttons in the box tree of b can
+// scroll their element, at its initial scroll position, and tells whether
+// that changed.
+func (d *Document) updateCanScroll(b *Box) bool {
+	can := map[scrollKey]bool{}
+	var walk func(b *Box)
+	walk = func(b *Box) {
+		if b.node != nil && b.pseudo == "" {
+			if ns := d.styles[b.node]; ns != nil && ns.scrollButtons != [4]*Style{} && scrolls(b) {
+				left, right, bottom := scrollExtent(b)
+				pb := b.paddingBox()
+				end := right > pb.X+pb.W+0.5
+				if b.st.Direction == "rtl" {
+					end = left < pb.X-0.5
+				}
+				can[scrollKey{b.node, 2}] = end
+				can[scrollKey{b.node, 3}] = bottom > pb.Y+pb.H+0.5
+			}
+		}
+		for _, k := range b.kids {
+			walk(k)
+		}
+	}
+	walk(b)
+	changed := len(can) != len(d.canScroll)
+	for k, v := range can {
+		if d.canScroll[k] != v {
+			changed = true
+		}
+	}
+	d.canScroll = can
+	return changed
+}
+
+// scrollExtent returns how far the content of scroll container b reaches
+// left, right and down.
+func scrollExtent(b *Box) (left, right, bottom float64) {
+	pb := b.paddingBox()
+	left, right, bottom = pb.X, pb.X+pb.W, pb.Y+pb.H
+	var walk func(k *Box)
+	walk = func(k *Box) {
+		for _, ln := range k.lines {
+			for _, f := range ln.frags {
+				left, right = min(left, f.x), max(right, f.x+f.w)
+			}
+			bottom = max(bottom, ln.y+ln.h)
+		}
+		for _, c := range k.kids {
+			if c.st.Position == "fixed" || c.clamped || c.kind == kText {
+				continue
+			}
+			if c.kind != kInline {
+				r := c.borderBox()
+				left, right, bottom = min(left, r.X), max(right, r.X+r.W), max(bottom, r.Y+r.H)
+			}
+			if !clips(c) {
+				walk(c)
+			}
+		}
+	}
+	walk(b)
+	return left, right, bottom
 }
