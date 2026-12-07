@@ -894,6 +894,9 @@ func (l *layouter) layoutChildren(b *Box, cssH float64, mc *margins, fl *floats,
 		return
 	}
 	b.mcol = nil
+	if c := l.clamp; c != nil && cssH >= 0 && b != c.box {
+		c.heights[b] = cssH
+	}
 	if l.spanCtx != nil && (b.establishesBFC() || b.st.Transformed || b.st.Cols.filter || b.st.ContainPaint || b.st.Cols.containLayout) {
 		// A spanner spans the columns of its own formatting context only.
 		save := l.spanCtx

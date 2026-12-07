@@ -150,13 +150,14 @@ func (s *Style) fixClamp() {
 // clamp point, and what comes after it is hidden.
 type clampCtx struct {
 	box          *Box
-	left         int     // the lines still allowed, -1 for no limit
-	limit        float64 // the height of the content that fits, +Inf for none
-	done         bool    // the clamp point is passed
-	contentAfter bool    // content follows the clamp point
-	last         *line   // the last line before the clamp point, nil when that is a box
-	lastBox      *Box    // the block of that line
-	overflows    []*Box  // the blocks whose text-overflow waits for the block ellipsis
+	left         int              // the lines still allowed, -1 for no limit
+	limit        float64          // the height of the content that fits, +Inf for none
+	done         bool             // the clamp point is passed
+	contentAfter bool             // content follows the clamp point
+	last         *line            // the last line before the clamp point, nil when that is a box
+	lastBox      *Box             // the block of that line
+	overflows    []*Box           // the blocks whose text-overflow waits for the block ellipsis
+	heights      map[*Box]float64 // the heights of the blocks in it that have one
 }
 
 // startClamp sets up the clamp of a line-clamp container before its
@@ -172,7 +173,7 @@ func (l *layouter) startClamp(b *Box, cssH float64) func() {
 			h = cssH
 		}
 		h = b.clampH(h, b.parentHeight())
-		c := &clampCtx{box: b, left: -1, limit: h}
+		c := &clampCtx{box: b, left: -1, limit: h, heights: map[*Box]float64{}}
 		if b.st.Clamp.Lines > 0 {
 			c.left = b.st.Clamp.Lines
 		}
@@ -220,27 +221,29 @@ func hideClamped(b *Box, posHidden bool) {
 	}
 }
 
-// clampTrail is the room that the ends of the blocks from b up to the
-// clamp container take below a line in b. Bottom margins that nothing
-// separates collapse.
-func (c *clampCtx) trail(b *Box) float64 {
-	t := 0.0
+// bottom is where the ends of the blocks from b up to the clamp container
+// are when the content of b ends at y: below their padding, borders and
+// bottom margins, of which those that nothing separates collapse, and at
+// least where their heights end.
+func (c *clampCtx) bottom(b *Box, y float64) float64 {
 	var m margins
 	for k := b; k != nil && k != c.box; k = k.parent {
+		if h, ok := c.heights[k]; ok {
+			y, m = max(y+m.val(), k.y+h), margins{}
+		}
 		if pb := k.p[2] + k.b[2]; pb > 0 {
-			t += m.val() + pb
-			m = margins{}
+			y, m = y+m.val()+pb, margins{}
 		}
 		m.add(k.m[2])
 	}
-	return t + m.val()
+	return y + m.val()
 }
 
 // clampLine counts a line of the block b; it tells whether the line
 // stays, and whether the clamp point is passed with it.
 func (l *layouter) clampLine(b *Box, ln *line, rest []item) (keep, stop bool) {
 	c := l.clamp
-	if ln.y+ln.h+c.trail(b) > c.box.y+c.limit+0.01 {
+	if c.bottom(b, ln.y+ln.h) > c.box.y+c.limit+0.01 {
 		c.done, c.contentAfter = true, true
 		return false, true
 	}
@@ -346,7 +349,7 @@ func (l *layouter) clampAfterBlock(b, k *Box, y0, y float64, linesBefore *line) 
 		hideClamped(k, false)
 		return y0
 	}
-	if y+c.trail(b) > c.box.y+c.limit+0.01 {
+	if c.bottom(b, y) > c.box.y+c.limit+0.01 {
 		c.done, c.contentAfter = true, true
 		hideClamped(k, false)
 		return y0
