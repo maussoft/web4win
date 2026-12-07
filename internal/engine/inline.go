@@ -1526,7 +1526,7 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 		lineW += it.w
 		if it.collapsible || it.hang == hangAlways || it.hang == hangOther {
 			hang += it.w
-			if it.breakAfter || it.keepBreak {
+			if it.breakAfter || it.keepBreak && it.st.WordBreak != "keep-all" {
 				mn = max(mn, chunk)
 				chunk, hang = 0, 0
 			}
@@ -1544,7 +1544,7 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 		} else {
 			chunk += it.w
 		}
-		if it.breakAfter || it.keepBreak {
+		if it.breakAfter || it.keepBreak && it.st.WordBreak != "keep-all" {
 			mn = max(mn, chunk)
 			chunk = 0
 		} else if it.shy {

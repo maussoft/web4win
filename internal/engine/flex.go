@@ -914,7 +914,7 @@ func (l *layouter) newFlexItem(k, c *Box, ax flexAxes, pctMain float64) *flexIte
 		switch {
 		case !row:
 			it.minMain = content()
-		case minProp.Pct == 2:
+		case minProp.Kw == css.KwMaxContent:
 			it.minMain = max(0, cmx-k.bpH())
 		default:
 			it.minMain = max(0, cmn-k.bpH())

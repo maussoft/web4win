@@ -1,5 +1,7 @@
 package engine
 
+import "github.com/maussoft/web4win/internal/css"
+
 // The preferred aspect ratio of boxes that are not replaced, from CSS Box
 // Sizing 4.
 
@@ -130,4 +132,104 @@ func (l *layouter) absRatioHeight(b *Box, cb Rect) float64 {
 		h -= b.m[2]
 	}
 	return b.clampH(max(0, h), cb.H)
+}
+
+// ---- sizing keywords ----
+
+// intrinsicAt returns the intrinsic widths of b, as intrinsic does, and
+// then resolves its edges again against cbW, which intrinsic resolves
+// them against 0 for.
+func (l *layouter) intrinsicAt(b *Box, cbW float64) (float64, float64) {
+	done := b.intrDone
+	mn, mx := l.intrinsic(b)
+	if !done {
+		l.resolveEdges(b, cbW)
+	}
+	return mn, mx
+}
+
+// widthKeywords tells that the width of b, or its min-width or max-width,
+// depends on its content, through a sizing keyword.
+func widthKeywords(st *Style) bool {
+	return st.Width.Content() || st.MinWidth.Content() || st.MaxWidth.Content()
+}
+
+// kwWidth returns the content width that the sizing keyword in k gives a
+// box whose border box is from mn (min-content) to mx (max-content) wide,
+// with room for its margin box.
+func (b *Box) kwWidth(k css.Length, mn, mx, room, cbW float64) float64 {
+	bp := b.bpH()
+	fill := room - b.m[1] - b.m[3]
+	switch k.Kw {
+	case css.KwMinContent:
+		return mn - bp
+	case css.KwMaxContent:
+		return mx - bp
+	case css.KwStretch:
+		return fill - bp
+	}
+	if k.HasArg() && (!k.ArgIsPct() || cbW >= 0) {
+		fill = k.Arg(cbW)
+		if b.st.BoxSizing != "border-box" {
+			fill += bp
+		}
+	}
+	return min(max(mn, fill), mx) - bp
+}
+
+// kwMaxW and kwMinW apply max-width and min-width with a sizing keyword
+// to a content width, once the intrinsic widths of the box are known.
+func (b *Box) kwMaxW(w, cbW float64) float64 {
+	if k := b.st.MaxWidth; k.Content() && b.intrDone {
+		w = min(w, b.kwWidth(k, b.minW, b.maxW, cbW, cbW))
+	}
+	return w
+}
+
+func (b *Box) kwMinW(w, cbW float64) float64 {
+	if k := b.st.MinWidth; k.Content() && b.intrDone {
+		w = max(w, b.kwWidth(k, b.minW, b.maxW, cbW, cbW))
+	}
+	return w
+}
+
+// kwIntrinsic applies the sizing keywords of the width of a box, and of
+// its min-width and max-width, to its min-content and max-content
+// widths, of the content box.
+func (b *Box) kwIntrinsic(mn, mx float64) (float64, float64) {
+	st := b.st
+	mx = max(mx, mn)
+	switch w := st.Width; {
+	case w.Kw == css.KwMinContent:
+		mx = mn
+	case w.Kw == css.KwMaxContent:
+		mn = mx
+	case w.HasArg() && !w.ArgIsPct():
+		a := w.Arg(0)
+		if st.BoxSizing == "border-box" {
+			a -= b.bpH()
+		}
+		mn = min(max(mn, a), mx)
+		mx = mn
+	}
+	if st.MaxWidth.Kw == css.KwMinContent {
+		mx = mn
+	}
+	if st.MinWidth.Kw == css.KwMaxContent {
+		mn = mx
+	}
+	return mn, mx
+}
+
+// kwClampH applies min-height and max-height with a sizing keyword to the
+// content height h of a box whose content is ch high: they all are the
+// height of the content, in a block container.
+func (b *Box) kwClampH(h, ch float64) float64 {
+	if b.st.MaxHeight.Content() {
+		h = min(h, ch)
+	}
+	if b.st.MinHeight.Content() {
+		h = max(h, ch)
+	}
+	return h
 }

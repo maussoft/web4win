@@ -359,15 +359,20 @@ func (b *Box) clampW(w, cbW float64) float64 {
 	if !b.st.MaxWidth.Auto && (!b.st.MaxWidth.IsPct() || cbW >= 0) {
 		w = min(w, b.contentWidth(b.st.MaxWidth, cbW))
 	}
+	w = b.kwMaxW(w, cbW)
 	if !b.st.MinWidth.Auto && (!b.st.MinWidth.IsPct() || cbW >= 0) {
 		w = max(w, b.contentWidth(b.st.MinWidth, cbW))
 	}
-	return max(0, w)
+	return max(0, b.kwMinW(w, cbW))
 }
 
 // definiteHeight returns the content height that CSS gives, or -1.
 func (b *Box) definiteHeight(cbH float64) float64 {
 	h := b.st.Height
+	if h.Kw == css.KwStretch && cbH >= 0 && b.kind != kReplaced {
+		// The margin box fills the containing block.
+		return b.clampH(max(0, cbH-b.m[0]-b.m[2]-b.bpV()), cbH)
+	}
 	if h.Auto || h.IsPct() && cbH < 0 {
 		return -1
 	}
@@ -762,7 +767,12 @@ func (l *layouter) blockWidth(b *Box, x, avail, cbW, cbH float64) {
 		autoW = false
 	} else if autoW {
 		w = avail - b.mbpH()
-		if st.Width.Px == -1 || b.node != nil && (b.node.DataAtom == atom.Button) {
+		if widthKeywords(st) {
+			l.intrinsicAt(b, cbW)
+		}
+		if st.Width.Content() {
+			w = b.kwWidth(st.Width, b.minW, b.maxW, avail, cbW)
+		} else if b.node != nil && (b.node.DataAtom == atom.Button) {
 			mn, mx := l.intrinsic(b)
 			w = min(max(mn, avail-b.m[1]-b.m[3]), mx) - b.bpH()
 		}
@@ -1010,7 +1020,7 @@ func (l *layouter) layoutChildren(b *Box, cssH float64, mc *margins, fl *floats,
 			h = cssH
 		}
 	}
-	b.h = b.clampH(max(0, h), b.parentHeight())
+	b.h = b.kwClampH(b.clampH(max(0, h), b.parentHeight()), content)
 	if b.ctl != CtlNone && b.h > content {
 		// Buttons center their content vertically.
 		dy := (b.h - content) / 2
@@ -1138,11 +1148,17 @@ func (l *layouter) layoutAtomic(b *Box, cbW, cbH float64) {
 		l.tableRows(b)
 		return
 	case !st.Width.Auto:
+		if widthKeywords(st) {
+			l.intrinsicAt(b, cbW)
+		}
 		b.w = b.clampW(b.contentWidth(st.Width, cbW), cbW)
 	default:
-		mn, mx := l.intrinsic(b)
+		mn, mx := l.intrinsicAt(b, cbW)
 		avail := cbW - b.m[1] - b.m[3]
 		w := min(max(mn, avail), mx) - b.bpH()
+		if st.Width.Kw != css.KwNone {
+			w = b.kwWidth(st.Width, mn, mx, cbW, cbW)
+		}
 		if b.blockRatio() > 0 {
 			w = b.ratioWidth(w, mn-b.bpH(), cbH)
 		}
@@ -1209,6 +1225,9 @@ func (l *layouter) layoutAbsolute(b *Box) {
 	l.resolveEdges(b, cb.W)
 	autoL, autoR := st.Left.Auto, st.Right.Auto
 	left, right := st.Left.Resolve(cb.W), st.Right.Resolve(cb.W)
+	if widthKeywords(st) {
+		l.intrinsicAt(b, cb.W)
+	}
 	// Width.
 	var w float64
 	ratioH := -1.0 // a height that the width follows from through aspect-ratio
@@ -1221,6 +1240,9 @@ func (l *layouter) layoutAbsolute(b *Box) {
 		w = b.w
 	case !st.Width.Auto:
 		w = b.clampW(b.contentWidth(st.Width, cb.W), cb.W)
+	case st.Width.Kw == css.KwStretch:
+		// It fills the containing block, as if its auto insets were 0.
+		w = b.clampW(cb.W-left-right-b.mbpH(), cb.W)
 	case ratioH >= 0:
 		mn, _ := l.intrinsic(b)
 		w = b.ratioW(ratioH)
@@ -1228,7 +1250,7 @@ func (l *layouter) layoutAbsolute(b *Box) {
 			w = max(w, mn-b.bpH())
 		}
 		w = b.clampW(w, cb.W)
-	case !autoL && !autoR && st.Width.Px != -1:
+	case !autoL && !autoR && !st.Width.Content():
 		w = cb.W - left - right - b.mbpH()
 		if b.blockRatio() > 0 {
 			w = b.transferW(w, cb.H)
@@ -1250,6 +1272,9 @@ func (l *layouter) layoutAbsolute(b *Box) {
 			avail -= b.staticX - cb.X
 		}
 		w = min(max(mn, avail), mx) - b.bpH()
+		if st.Width.Content() {
+			w = b.kwWidth(st.Width, mn, mx, avail+b.m[1]+b.m[3], cb.W)
+		}
 		if b.blockRatio() > 0 {
 			w = b.transferW(w, cb.H)
 		}
@@ -1304,7 +1329,11 @@ func (l *layouter) layoutAbsolute(b *Box) {
 	} else if rh := b.ratioHeight(cb.H); rh >= 0 && b.kind != kFlex {
 		cssH, b.ratioGrow = rh, b.ratioGrows()
 	}
-	if cssH < 0 && !autoT && !autoB && b.kind != kReplaced {
+	if st.Height.Kw == css.KwStretch && b.kind != kReplaced {
+		// It fills the containing block, as if its auto insets were 0.
+		autoT, autoB = false, false
+	}
+	if cssH < 0 && !autoT && !autoB && b.kind != kReplaced && !st.Height.Content() {
 		// Auto margins are 0 here; when max-height limits the height,
 		// they take the rest below.
 		cssH = max(0, cb.H-top-bottom-b.m[0]-b.m[2]-b.bpV())
@@ -1345,6 +1374,22 @@ func (l *layouter) layoutAbsolute(b *Box) {
 	}
 	if cssH >= 0 && b.kind != kReplaced && !b.ratioGrow {
 		b.h = b.clampH(cssH, cb.H)
+		if b.kind == kBlock {
+			b.h = b.kwClampH(b.h, b.contentH)
+		}
+	}
+	if cssH < 0 && !autoT && !autoB && b.kind != kReplaced && (st.Margin[0].Auto || st.Margin[2].Auto) {
+		// A height from the content: auto margins take what is left
+		// between top and bottom, now that it is known.
+		free := cb.H - top - bottom - b.h - b.bpV() - b.m[0] - b.m[2]
+		switch {
+		case st.Margin[0].Auto && st.Margin[2].Auto:
+			b.m[0], b.m[2] = free/2, free/2
+		case st.Margin[0].Auto:
+			b.m[0] = free
+		default:
+			b.m[2] = free
+		}
 	}
 	mb := b.marginBox()
 	var y float64

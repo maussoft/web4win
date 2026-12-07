@@ -554,33 +554,30 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		}
 		var l css.Length
 		var ok bool
-		switch lv {
-		case "min-content", "max-content", "fit-content", "-webkit-fit-content", "-moz-fit-content", "-webkit-max-content", "-moz-max-content", "-webkit-min-content", "-moz-available", "-webkit-fill-available", "stretch":
-			if strings.HasPrefix(prop, "max") || strings.HasPrefix(prop, "min") {
-				l, ok = css.Auto, true
-				if strings.HasPrefix(prop, "min") && strings.Contains(lv, "content") {
-					// A marker of a content size, as auto elsewhere:
-					// Pct 2 for max-content.
-					l = css.Length{Auto: true, Px: -1}
-					if strings.Contains(lv, "max-content") {
-						l.Pct = 2
-					}
-				}
-				if lv == "-webkit-fill-available" || lv == "-moz-available" || lv == "stretch" {
-					l, ok = css.Pct(100), true
-				}
-			} else if lv == "-webkit-fill-available" || lv == "-moz-available" || lv == "stretch" {
-				l, ok = css.Auto, true
-			} else {
-				l, ok = css.Length{Auto: true, Px: -1}, true // shrink-to-fit marker
-				// Pct 1 marks min-content, 2 max-content.
-				if strings.Contains(lv, "max-content") {
-					l.Pct = 2
-				} else if strings.Contains(lv, "min-content") {
-					l.Pct = 1
+		if kw := sizeKeyword(lv); kw != css.KwNone {
+			// A content size is auto with a marker, Px -1, and Pct 1
+			// for min-content, 2 for max-content.
+			l, ok = css.Length{Auto: true, Px: -1, Kw: kw}, true
+			switch kw {
+			case css.KwMinContent:
+				l.Pct = 1
+			case css.KwMaxContent:
+				l.Pct = 2
+			}
+			if kw == css.KwStretch {
+				l = css.Length{Auto: true, Kw: kw}
+				if strings.HasPrefix(prop, "max") || strings.HasPrefix(prop, "min") {
+					l = css.Pct(100)
 				}
 			}
-		default:
+		} else if name, args, isFn := css.Func(lv); isFn && name == "fit-content" {
+			// fit-content(<length-percentage>): auto with the argument.
+			l, ok = s.length(strings.TrimSpace(args))
+			if !ok || l.Auto || l.Pct == 0 && l.Px < 0 || l.Pct < 0 && l.Px <= 0 {
+				return
+			}
+			l.Auto, l.Kw = true, css.KwFitContent
+		} else {
 			l, ok = s.length(lv)
 			if ok && !l.Auto && (l.Pct == 0 && l.Px < 0 || l.Pct < 0 && l.Px <= 0) {
 				ok = false // negative sizes are not valid
@@ -589,7 +586,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		if !ok {
 			return
 		}
-		if l.Auto && l.Px != -1 && (prop == "min-width" || prop == "min-height") {
+		if l.Auto && l.Kw == css.KwNone && (prop == "min-width" || prop == "min-height") {
 			l = css.Auto
 		}
 		switch prop {
@@ -2315,4 +2312,19 @@ func (s *Style) breakWord() bool {
 // min-content width.
 func (s *Style) breakAnywhere() bool {
 	return !s.NoWrap && (s.OverflowWrap == "anywhere" || s.WordBreak == "break-word")
+}
+
+// sizeKeyword returns the sizing keyword that v is, or KwNone.
+func sizeKeyword(v string) css.Keyword {
+	switch v {
+	case "min-content", "-webkit-min-content", "-moz-min-content":
+		return css.KwMinContent
+	case "max-content", "-webkit-max-content", "-moz-max-content":
+		return css.KwMaxContent
+	case "fit-content", "-webkit-fit-content", "-moz-fit-content":
+		return css.KwFitContent
+	case "stretch", "-webkit-fill-available", "-moz-available":
+		return css.KwStretch
+	}
+	return css.KwNone
 }

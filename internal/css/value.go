@@ -107,6 +107,42 @@ type Length struct {
 	Auto    bool // also "none" for max-width and the like
 	expr    *lengthExpr
 	hasPct  bool // calc() with percentages, as in calc(10% - 10%)
+	// Kw is a sizing keyword, such as min-content, which is also Auto.
+	// fit-content() keeps its argument in the rest, see Arg.
+	Kw Keyword
+}
+
+// Keyword is a sizing keyword of CSS Box Sizing.
+type Keyword uint8
+
+// The sizing keywords.
+const (
+	KwNone       Keyword = iota
+	KwMinContent         // min-content
+	KwMaxContent         // max-content
+	KwFitContent         // fit-content, or fit-content() with an argument
+	KwStretch            // stretch and its prefixed forms
+)
+
+// Content tells that the length is min-content, max-content or
+// fit-content.
+func (l Length) Content() bool {
+	return l.Kw == KwMinContent || l.Kw == KwMaxContent || l.Kw == KwFitContent
+}
+
+// HasArg tells that the length is fit-content() with an argument.
+func (l Length) HasArg() bool { return l.Kw == KwFitContent && l.Px != -1 }
+
+// Arg resolves the argument of fit-content().
+func (l Length) Arg(base float64) float64 {
+	l.Auto, l.Kw = false, KwNone
+	return l.Resolve(base)
+}
+
+// ArgIsPct tells that the argument of fit-content() is a percentage.
+func (l Length) ArgIsPct() bool {
+	l.Auto, l.Kw = false, KwNone
+	return l.IsPct()
 }
 
 type lengthExpr struct{ f func(base float64) float64 }

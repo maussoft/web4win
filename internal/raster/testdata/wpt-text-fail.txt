@@ -97,7 +97,6 @@ css/css-text/letter-spacing/letter-spacing-trim-end-004.html
 css/css-text/letter-spacing/letter-spacing-trim-end-005.html
 css/css-text/letter-spacing/letter-spacing-trim-end-006.html
 css/css-text/letter-spacing/letter-spacing-trim-end-007.html
-css/css-text/letter-spacing/letter-spacing-trim-end-008.html
 css/css-text/letter-spacing/letter-spacing-trim-end-009.html
 css/css-text/letter-spacing/letter-spacing-trim-start-003.html
 css/css-text/letter-spacing/letter-spacing-trim-start-004.html
@@ -149,9 +148,6 @@ css/css-text/overflow-wrap/overflow-wrap-anywhere-inline-004.tentative.html
 css/css-text/overflow-wrap/overflow-wrap-cluster-001.html
 css/css-text/overflow-wrap/overflow-wrap-cluster-002.html
 css/css-text/overflow-wrap/overflow-wrap-min-content-size-002.html
-css/css-text/overflow-wrap/overflow-wrap-min-content-size-005.html
-css/css-text/overflow-wrap/overflow-wrap-min-content-size-007.html
-css/css-text/overflow-wrap/overflow-wrap-min-content-size-009.html
 css/css-text/shaping/shaping-arabic-diacritics-002.html
 css/css-text/tab-size/tab-size-spacing-001.html
 css/css-text/text-align/text-align-end-009.html
@@ -203,7 +199,6 @@ css/css-text/text-indent/anonymous-grid-item-001.html
 css/css-text/text-indent/text-indent-abspos-hanging-001.html
 css/css-text/text-indent/text-indent-each-line-after-block-level-box.html
 css/css-text/text-indent/text-indent-each-line-hanging.html
-css/css-text/text-indent/text-indent-min-max-content-001.html
 css/css-text/text-indent/text-indent-overflow.html
 css/css-text/text-indent/text-indent-tab-positions-001.html
 css/css-text/text-justify/text-justify-001.html
@@ -229,7 +224,6 @@ css/css-text/text-transform/text-transform-fullwidth-002.xht
 css/css-text/text-transform/text-transform-fullwidth-004.xht
 css/css-text/text-transform/text-transform-fullwidth-005.xht
 css/css-text/text-transform/text-transform-fullwidth-008.html
-css/css-text/text-transform/text-transform-fullwidth-009.html
 css/css-text/text-transform/text-transform-fullwidth-010.html
 css/css-text/text-transform/text-transform-fullwidth-011.html
 css/css-text/text-transform/text-transform-fullwidth-012.html
@@ -264,7 +258,6 @@ css/css-text/white-space/control-chars-00C.html
 css/css-text/white-space/control-chars-00D.html
 css/css-text/white-space/hanging-whitespace-002.tentative.html
 css/css-text/white-space/hanging-whitespace-003.tentative.html
-css/css-text/white-space/hanging-whitespace-005.html
 css/css-text/white-space/pre-float-001.html
 css/css-text/white-space/pre-tab-001.html
 css/css-text/white-space/pre-wrap-align-center-003.html
@@ -326,8 +319,6 @@ css/css-text/white-space/trailing-space-and-text-alignment-rtl-003.html
 css/css-text/white-space/trailing-space-and-text-alignment-rtl-004.html
 css/css-text/white-space/trailing-space-and-text-alignment-rtl-005.html
 css/css-text/white-space/white-space-collapse-preserve-breaks-001.xht
-css/css-text/white-space/white-space-intrinsic-size-005.html
-css/css-text/white-space/white-space-intrinsic-size-006.html
 css/css-text/white-space/white-space-intrinsic-size-022.html
 css/css-text/white-space/white-space-intrinsic-size-023.html
 css/css-text/white-space/white-space-intrinsic-size-024.html
@@ -335,7 +326,6 @@ css/css-text/white-space/white-space-intrinsic-size-025.html
 css/css-text/white-space/white-space-pre-wrap-justify-002.html
 css/css-text/white-space/white-space-pre-wrap-justify-003.html
 css/css-text/white-space/white-space-pre-wrap-justify-004.html
-css/css-text/white-space/white-space-pre-wrap-trailing-spaces-003.html
 css/css-text/white-space/white-space-trim-atomic-inline.html
 css/css-text/white-space/white-space-trim-block-in-inline.html
 css/css-text/white-space/white-space-trim-content.html
@@ -353,15 +343,17 @@ css/css-text/white-space/white-space-trim-nested.html
 css/css-text/white-space/white-space-trim-rtl.html
 css/css-text/white-space/white-space-trim-white-space.html
 css/css-text/white-space/white-space-trim-wrap.html
+css/css-text/word-break/auto-phrase/word-break-auto-phrase-001.html
+css/css-text/word-break/auto-phrase/word-break-auto-phrase-003.html
+css/css-text/word-break/auto-phrase/word-break-auto-phrase-004.html
+css/css-text/word-break/auto-phrase/word-break-auto-phrase-005.html
+css/css-text/word-break/auto-phrase/word-break-auto-phrase-006.html
 css/css-text/word-break/auto-phrase/word-break-auto-phrase-intrinsic-001.html
 css/css-text/word-break/auto-phrase/word-break-auto-phrase-overflow-001.html
 css/css-text/word-break/word-break-break-all-inline-009.html
 css/css-text/word-break/word-break-keep-all-001.html
 css/css-text/word-break/word-break-keep-all-002.html
-css/css-text/word-break/word-break-keep-all-011.html
-css/css-text/word-break/word-break-min-content-004.html
 css/css-text/word-break/word-break-min-content-006.html
-css/css-text/word-break/word-break-min-content-007.html
 css/css-text/word-break/word-break-normal-002.html
 css/css-text/word-break/word-break-normal-003.html
 css/css-text/word-break/word-break-normal-th-001.html
