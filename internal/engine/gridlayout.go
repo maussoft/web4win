@@ -440,7 +440,8 @@ func (l *layouter) layoutGrid(c *Box, cssH float64) {
 		shift(it.b, dx, dy)
 	}
 	g.containerBaselines()
-	g.absAreas(h)
+	g.h = h
+	c.gridLast = g
 	c.h = h
 }
 
@@ -620,65 +621,60 @@ func (g *gridLayout) containerBaselines() {
 	c.baseline, c.lastBase, c.hasBase = base(f.b, true), base(ls.b, false), true
 }
 
-// absAreas sets the containing blocks of the absolutely positioned
-// children: their grid areas, relative to the padding box (§9).
-func (g *gridLayout) absAreas(h float64) {
+// absArea returns the containing block of an absolutely positioned box
+// whose containing block the grid container is: its grid area (§9).
+func (g *gridLayout) absArea(k *Box) Rect {
 	c := g.c
 	rtl := c.st.Direction == "rtl"
-	for _, k := range c.kids {
-		if !k.outOfFlow() {
-			continue
+	var r [2][2]float64
+	for axis := range 2 {
+		a := g.ax[axis]
+		size, ps, pe := c.w, c.p[3], c.p[1]
+		if axis == 0 && rtl {
+			ps, pe = pe, ps
 		}
-		var r [2][2]float64
-		for axis := range 2 {
-			a := g.ax[axis]
-			size, ps, pe := c.w, c.p[3], c.p[1]
-			if axis == 0 && rtl {
-				ps, pe = pe, ps
-			}
-			if axis == 1 {
-				size, ps, pe = h, c.p[0], c.p[2]
-			}
-			lo, hi := -ps, size+pe
-			s, e := itemPos(k, axis)
-			n := len(a.tracks)
-			sl, el := 0, 0
-			sAuto, eAuto := true, true
-			if !s.auto && !s.span {
-				sl, sAuto = a.lineOf(s, true)+a.offset, false
-			}
-			if !e.auto && !e.span {
-				el, eAuto = a.lineOf(e, false)+a.offset, false
-			}
-			if s.span && !eAuto {
-				sl, sAuto = a.spanFrom(el-a.offset, s, false)+a.offset, false
-			}
-			if e.span && !sAuto {
-				el, eAuto = a.spanFrom(sl-a.offset, e, true)+a.offset, false
-			}
-			if !sAuto && !eAuto && sl > el {
-				sl, el = el, sl
-			}
-			if !sAuto && (sl < 0 || sl > n) {
-				sAuto = true
-			}
-			if !eAuto && (el < 0 || el > n) {
-				eAuto = true
-			}
-			if !sAuto && n > 0 {
-				lo, _ = g.edges(axis, sl, sl+1)
-			}
-			if !eAuto && n > 0 {
-				_, hi = g.edges(axis, el, el)
-			}
-			hi = max(hi, lo)
-			if axis == 0 && rtl {
-				lo, hi = size-hi, size-lo
-			}
-			r[axis] = [2]float64{lo, hi}
+		if axis == 1 {
+			size, ps, pe = g.h, c.p[0], c.p[2]
 		}
-		k.gridArea = &Rect{c.p[3] + r[0][0], c.p[0] + r[1][0], r[0][1] - r[0][0], r[1][1] - r[1][0]}
+		lo, hi := -ps, size+pe
+		s, e := itemPos(k, axis)
+		n := len(a.tracks)
+		sl, el := 0, 0
+		sAuto, eAuto := true, true
+		if !s.auto && !s.span {
+			sl, sAuto = a.lineOf(s, true)+a.offset, false
+		}
+		if !e.auto && !e.span {
+			el, eAuto = a.lineOf(e, false)+a.offset, false
+		}
+		if s.span && !eAuto {
+			sl, sAuto = a.spanFrom(el-a.offset, s, false)+a.offset, false
+		}
+		if e.span && !sAuto {
+			el, eAuto = a.spanFrom(sl-a.offset, e, true)+a.offset, false
+		}
+		if !sAuto && !eAuto && sl > el {
+			sl, el = el, sl
+		}
+		if !sAuto && (sl < 0 || sl > n) {
+			sAuto = true
+		}
+		if !eAuto && (el < 0 || el > n) {
+			eAuto = true
+		}
+		if !sAuto && n > 0 {
+			lo, _ = g.edges(axis, sl, sl+1)
+		}
+		if !eAuto && n > 0 {
+			_, hi = g.edges(axis, el, el)
+		}
+		hi = max(hi, lo)
+		if axis == 0 && rtl {
+			lo, hi = size-hi, size-lo
+		}
+		r[axis] = [2]float64{lo, hi}
 	}
+	return Rect{c.x + r[0][0], c.y + r[1][0], r[0][1] - r[0][0], r[1][1] - r[1][0]}
 }
 
 // gridStaticPos returns the static position of the margin box of an
@@ -689,7 +685,7 @@ func (l *layouter) gridStaticPos(b *Box, w, h float64) (float64, float64) {
 	c := b.staticFlex
 	g := &gridLayout{l: l, c: c}
 	pb := Rect{c.x, c.y, c.w, c.h}
-	if b.gridArea != nil && c.st.positioned() {
+	if c.st.positioned() && c.gridLast != nil {
 		// The grid area is the containing block: it aligns in that.
 		pb = l.containingBlock(b)
 	}

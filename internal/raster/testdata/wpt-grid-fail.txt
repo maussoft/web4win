@@ -1,6 +1,4 @@
 # The reftests of css/css-grid in the Web Platform Tests that fail, see runWPT.
-css/css-grid/abspos/descendant-static-position-001.html
-css/css-grid/abspos/descendant-static-position-002.html
 css/css-grid/abspos/grid-abspos-staticpos-align-self-safe-001.html
 css/css-grid/abspos/grid-abspos-staticpos-align-self-safe-outer-cb-001.tentative.html
 css/css-grid/abspos/grid-abspos-staticpos-align-self-safe-outer-cb-003.tentative.html
@@ -22,11 +20,6 @@ css/css-grid/abspos/grid-abspos-staticpos-justify-self-vertWM-last-baseline-003.
 css/css-grid/abspos/grid-abspos-staticpos-justify-self-vertWM-last-baseline-004.html
 css/css-grid/abspos/grid-fixedpos-static-position-not-containing-block.html
 css/css-grid/abspos/grid-positioned-children-writing-modes-001.html
-css/css-grid/abspos/positioned-grid-descendant-containing-block-009.html
-css/css-grid/abspos/positioned-grid-descendant-containing-block-010.html
-css/css-grid/abspos/positioned-grid-descendant-containing-block-013.html
-css/css-grid/abspos/positioned-grid-descendant-containing-block-014.html
-css/css-grid/abspos/positioned-grid-descendant-containing-block-015.html
 css/css-grid/abspos/positioned-grid-descendants-017.html
 css/css-grid/abspos/positioned-grid-items-022.html
 css/css-grid/abspos/positioned-grid-items-023.html
@@ -79,9 +72,6 @@ css/css-grid/alignment/self-baseline/grid-self-baseline-vertical-rl-007.html
 css/css-grid/child-border-box-and-max-content-002.html
 css/css-grid/grid-definition/fr-unit-with-percentage.html
 css/css-grid/grid-definition/fr-unit.html
-css/css-grid/grid-definition/grid-auto-fit-collapsed-out-of-flow-001.html
-css/css-grid/grid-definition/grid-auto-fit-collapsed-out-of-flow-002.html
-css/css-grid/grid-definition/grid-auto-fit-collapsed-out-of-flow-003.html
 css/css-grid/grid-definition/grid-auto-fit-intrinsic-collapsed-001.html
 css/css-grid/grid-definition/grid-auto-repeat-aspect-ratio-001.html
 css/css-grid/grid-definition/grid-auto-repeat-aspect-ratio-002.html

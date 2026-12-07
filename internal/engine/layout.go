@@ -1163,9 +1163,8 @@ func (l *layouter) containingBlock(b *Box) Rect {
 	}
 	for p := next(b); p != nil; p = next(p) {
 		if p.st.positioned() || p.st.Transformed && p.kind != kInline {
-			if p == b.parent && p.kind == kGrid && b.gridArea != nil {
-				pb := p.paddingBox()
-				return Rect{pb.X + b.gridArea.X, pb.Y + b.gridArea.Y, b.gridArea.W, b.gridArea.H}
+			if p.kind == kGrid && p.gridLast != nil {
+				return p.gridLast.absArea(b) // its grid area
 			}
 			if p.kind == kInline {
 				if r, ok := inlineCB(p); ok {
@@ -1204,10 +1203,17 @@ func (l *layouter) layoutAbsolute(b *Box) {
 	default:
 		mn, mx := l.intrinsic(b)
 		avail := cb.W - b.m[1] - b.m[3]
-		if !autoL {
+		switch {
+		case !autoL:
 			avail -= left
-		} else if !autoR {
+		case !autoR:
 			avail -= right
+		case b.staticFlex != nil || b.kind == kTable:
+		case b.staticRTL:
+			// right is the static position (CSS 2 10.3.7).
+			avail -= cb.Right() - b.staticR
+		default:
+			avail -= b.staticX - cb.X
 		}
 		w = b.clampW(min(max(mn, avail), mx)-b.bpH(), cb.W)
 	}

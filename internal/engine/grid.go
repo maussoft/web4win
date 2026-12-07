@@ -58,6 +58,7 @@ type gridLayout struct {
 	ax      [2]*gridAxis
 	dense   bool
 	colFlow bool
+	h       float64 // the content height, once known
 }
 
 // Sizing modes of the track sizing algorithm.

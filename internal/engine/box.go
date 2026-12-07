@@ -98,7 +98,6 @@ type Box struct {
 	staticY           float64
 	staticTop         *Box    // when set, the static position is the top of its content
 	staticFlex        *Box    // when set, the flex or grid container whose static position rules apply
-	gridArea          *Rect   // the grid area that is the containing block, from the padding box of the grid container
 	flexLast          flexKey // the last layout as a flex item
 	pctInside         int8    // 2 when heights inside depend on its height, 1 when not, 0 unknown
 	floatList         *floats
@@ -123,6 +122,8 @@ type Box struct {
 	flowClips         []Rect // the overflow clips of the boxes between a relative box and its stacking context
 	clamped           bool   // after the clamp point of a line-clamp container: not painted
 	hoisted           bool   // positioned with a z-index under a positioned box without one: in the stacking context above
+
+	gridLast *gridLayout // the last layout of a grid container, for the grid areas of positioned boxes
 }
 
 func (b *Box) isInlineLevel() bool {
