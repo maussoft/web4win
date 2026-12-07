@@ -8,11 +8,13 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"image/draw"
 	"math"
 	"regexp"
 	"strconv"
 	"strings"
 
+	"github.com/maussoft/web4win/internal/css"
 	"github.com/srwiley/oksvg"
 	"github.com/srwiley/rasterx"
 )
@@ -213,9 +215,38 @@ func renderPart(src string, fw, fh float64, part image.Rectangle, units float64,
 		}
 	}
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	if c, ok := rootBackground(rootTag(src)); ok {
+		// The background of the root element is that of the canvas.
+		draw.Draw(img, img.Bounds(), image.NewUniform(c), image.Point{}, draw.Src)
+	}
 	scanner := rasterx.NewScannerGV(w, h, img, img.Bounds())
 	icon.Draw(rasterx.NewDasher(w, h, scanner), 1)
 	return img, nil
+}
+
+// rootBackground returns the background colour that the style attribute
+// of the root tag gives.
+func rootBackground(tag string) (color.NRGBA, bool) {
+	var bg color.NRGBA
+	found := false
+	for _, d := range css.ParseInline(attr(tag, "style")) {
+		var vals []string
+		switch d.Prop {
+		case "background-color":
+			vals = []string{d.Value}
+		case "background":
+			vals = css.Fields(d.Value)
+		default:
+			continue
+		}
+		bg, found = color.NRGBA{}, d.Prop == "background"
+		for _, v := range vals {
+			if c, _, ok := css.ParseColor(v); ok {
+				bg, found = color.NRGBA{c.R, c.G, c.B, c.A}, true
+			}
+		}
+	}
+	return bg, found && bg.A > 0
 }
 
 // rootTag returns the start tag of the svg element.
@@ -236,7 +267,7 @@ func rootTag(src string) string {
 var attrRe = map[string]*regexp.Regexp{}
 
 func init() {
-	for _, name := range []string{"width", "height", "viewBox", "preserveAspectRatio"} {
+	for _, name := range []string{"width", "height", "viewBox", "preserveAspectRatio", "style"} {
 		attrRe[name] = regexp.MustCompile(`\s` + name + `\s*=\s*("([^"]*)"|'([^']*)')`)
 	}
 }
