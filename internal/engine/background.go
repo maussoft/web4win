@@ -430,6 +430,7 @@ func (s *Style) setBackground(v, baseURL string) {
 	groups := css.Groups(css.Fields(v))
 	var bg Backgrounds
 	var color css.Color
+	colorCur := "" // the colour when it depends on currentColor
 	for gi, g := range groups {
 		if len(g) == 0 {
 			return
@@ -451,7 +452,8 @@ func (s *Style) setBackground(v, baseURL string) {
 				}
 				if c, cur, ok := css.ParseColor(lw); ok && last && !haveColor {
 					if cur {
-						c = s.Color
+						c, _ = css.ParseColorWith(lw, s.Color)
+						colorCur = lw
 					}
 					color, haveColor = c, true
 					i++
@@ -518,7 +520,8 @@ func (s *Style) setBackground(v, baseURL string) {
 			default:
 				if c, cur, ok := css.ParseColor(lw); ok && last && !haveColor {
 					if cur {
-						c = s.Color
+						c, _ = css.ParseColorWith(lw, s.Color)
+						colorCur = lw
 					}
 					color, haveColor = c, true
 				} else {
@@ -542,7 +545,7 @@ func (s *Style) setBackground(v, baseURL string) {
 		bg.Origin = append(bg.Origin, l.origin)
 		bg.Clip = append(bg.Clip, l.clip)
 	}
-	s.Bg, s.BgColor = bg, color
+	s.Bg, s.BgColor, s.bgCur = bg, color, colorCur
 }
 
 func (s *Style) isLengthPct(w string) bool {

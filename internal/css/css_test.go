@@ -113,14 +113,27 @@ func TestColor(t *testing.T) {
 		"transparent":                        {},
 		"RebeccaPurple":                      {0x66, 0x33, 0x99, 255},
 		"light-dark(#f3f3f2, rgb(30,30,30))": {0xf3, 0xf3, 0xf2, 255},
+		"lab(46.2775% -47.5621 48.5837)":     {0, 128, 0, 255},
+		"oklch(51.975% 0.17686 142.495)":     {0, 128, 0, 255},
+		"color(display-p3 0.21604 0.49418 0.13151)": {0, 128, 0, 255},
+		"hwb(120 0% 49.8039%)":                      {0, 128, 0, 255},
+		"rgb(from green r g calc(b + 255))":         {0, 128, 255, 255},
+		"color-mix(in srgb, red, blue)":             {128, 0, 128, 255},
+		"rgb(calc(255 / 2) 0 0 / none)":             {128, 0, 0, 0},
+		"ThreeDFace":                                {0xef, 0xef, 0xef, 255},
 	} {
 		c, _, ok := ParseColor(in)
 		if !ok || c != want {
 			t.Errorf("%s: %v %v", in, c, ok)
 		}
 	}
-	if _, _, ok := ParseColor("nonsense"); ok {
-		t.Error("nonsense parsed")
+	for _, bad := range []string{"nonsense", "hsl(0, 255, 128)", "rgb(1, 2%, 3)", "rgb(from red r g b, 1)", "lab(1 2)"} {
+		if _, _, ok := ParseColor(bad); ok {
+			t.Errorf("%s parsed", bad)
+		}
+	}
+	if c, cur, ok := ParseColor("color-mix(in srgb, currentColor, white)"); !ok || !cur {
+		t.Errorf("color-mix with currentColor: %v %v", c, ok)
 	}
 }
 

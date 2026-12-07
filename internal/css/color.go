@@ -3,7 +3,6 @@ package css
 import (
 	"math"
 	"strconv"
-	"strings"
 )
 
 // Color is a colour with alpha, not premultiplied.
@@ -23,112 +22,6 @@ func (c Color) Over(bg Color) Color {
 	a := uint32(c.A)
 	mix := func(f, b uint8) uint8 { return uint8((uint32(f)*a + uint32(b)*(255-a) + 127) / 255) }
 	return Color{mix(c.R, bg.R), mix(c.G, bg.G), mix(c.B, bg.B), 255}
-}
-
-// ParseColor parses a colour value. currentColor is returned as ok with
-// cur set, the caller substitutes the colour property.
-func ParseColor(s string) (c Color, cur bool, ok bool) {
-	s = strings.TrimSpace(strings.ToLower(s))
-	if s == "currentcolor" {
-		return Color{}, true, true
-	}
-	if s == "transparent" {
-		return Color{}, false, true
-	}
-	if strings.HasPrefix(s, "#") {
-		c, ok := parseHex(s[1:])
-		return c, false, ok
-	}
-	if v, found := namedColors[s]; found {
-		return Color{uint8(v >> 16), uint8(v >> 8), uint8(v), 255}, false, true
-	}
-	if v, found := systemColors[s]; found {
-		return Color{uint8(v >> 16), uint8(v >> 8), uint8(v), 255}, false, true
-	}
-	name, args, isFunc := Func(s)
-	if !isFunc {
-		return Color{}, false, false
-	}
-	// light-dark(light, dark): pages are always shown in the light scheme.
-	if name == "light-dark" {
-		if parts := SplitTop(args, ','); len(parts) == 2 {
-			return ParseColor(parts[0])
-		}
-		return Color{}, false, false
-	}
-	// Both "rgb(1, 2, 3)" and "rgb(1 2 3 / 50%)".
-	var parts []string
-	for _, f := range Fields(args) {
-		if f != "," {
-			parts = append(parts, f)
-		}
-	}
-	alpha := 1.0
-	if len(parts) == 5 && parts[3] == "/" {
-		parts = append(parts[:3], parts[4])
-	}
-	if len(parts) == 4 {
-		a, ok := Percent(parts[3])
-		if !ok {
-			return Color{}, false, false
-		}
-		alpha = a
-		parts = parts[:3]
-	}
-	if len(parts) != 3 {
-		return Color{}, false, false
-	}
-	switch name {
-	case "rgb", "rgba":
-		var v [3]float64
-		// With commas the three are all numbers or all percentages.
-		if strings.Contains(args, ",") && strings.HasSuffix(parts[0], "%") != strings.HasSuffix(parts[1], "%") ||
-			strings.Contains(args, ",") && strings.HasSuffix(parts[0], "%") != strings.HasSuffix(parts[2], "%") {
-			return Color{}, false, false
-		}
-		for i, p := range parts {
-			n, unit, ok := splitNumber(p)
-			if !ok {
-				return Color{}, false, false
-			}
-			switch unit {
-			case "%":
-				v[i] = n * 255 / 100
-			case "":
-				v[i] = n
-			default:
-				return Color{}, false, false
-			}
-		}
-		return Color{clamp8(v[0]), clamp8(v[1]), clamp8(v[2]), clamp8(alpha * 255)}, false, true
-	case "hsl", "hsla":
-		h, unit, ok := splitNumber(parts[0])
-		if !ok {
-			return Color{}, false, false
-		}
-		switch unit {
-		case "turn":
-			h *= 360
-		case "rad":
-			h *= 180 / math.Pi
-		case "grad":
-			h *= 0.9
-		}
-		sat, ok1 := Percent(parts[1])
-		lig, ok2 := Percent(parts[2])
-		if !ok1 || !ok2 {
-			return Color{}, false, false
-		}
-		if !strings.HasSuffix(parts[1], "%") {
-			sat /= 100
-		}
-		if !strings.HasSuffix(parts[2], "%") {
-			lig /= 100
-		}
-		r, g, b := hslToRGB(h/360, sat, lig)
-		return Color{clamp8(r * 255), clamp8(g * 255), clamp8(b * 255), clamp8(alpha * 255)}, false, true
-	}
-	return Color{}, false, false
 }
 
 func clamp8(v float64) uint8 {
@@ -159,7 +52,7 @@ func parseHex(h string) (Color, bool) {
 
 func hslToRGB(h, s, l float64) (float64, float64, float64) {
 	h -= math.Floor(h)
-	s, l = max(0, min(1, s)), max(0, min(1, l))
+	// Out of range saturation and lightness give colours outside sRGB.
 	var m2 float64
 	if l <= 0.5 {
 		m2 = l * (s + 1)

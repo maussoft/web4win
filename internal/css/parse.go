@@ -192,7 +192,7 @@ func Supports(cond string) bool {
 	if strings.Contains(c, "selector(") {
 		return false
 	}
-	for _, p := range []string{"display:grid", "display: grid", "-webkit-", "-moz-", "backdrop-filter", "container", "aspect-ratio", "mask", "position:sticky", "position: sticky", "has(", "color-mix", "lab(", "oklch", "subgrid", "text-wrap"} {
+	for _, p := range []string{"display:grid", "display: grid", "-webkit-", "-moz-", "backdrop-filter", "container", "aspect-ratio", "mask", "position:sticky", "position: sticky", "has(", "subgrid", "text-wrap"} {
 		if strings.Contains(c, p) {
 			return false
 		}

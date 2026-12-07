@@ -32,7 +32,9 @@ type Style struct {
 	BorderWidth                    [4]float64
 	BorderStyle                    [4]string
 	BorderColor                    [4]css.Color
-	borderCur                      [4]bool // border colour is currentColor
+	borderCur                      [4]string // the border colour when it depends on currentColor
+	bgCur                          string    // the same for the background colour
+	outlineCur                     string    // and for the outline colour
 	borderWidthSet                 [4]bool // border width given, else medium
 	CounterReset, CounterIncrement []CounterOp
 	TableLayout                    string         // auto or fixed
@@ -147,7 +149,7 @@ func (s *Style) inherit() *Style {
 		Width: css.Auto, Height: css.Auto, MaxWidth: css.Auto, MaxHeight: css.Auto,
 		MinWidth: css.Auto, MinHeight: css.Auto,
 		BorderStyle: [4]string{"none", "none", "none", "none"},
-		borderCur:   [4]bool{true, true, true, true},
+		borderCur:   [4]string{"currentcolor", "currentcolor", "currentcolor", "currentcolor"},
 		BoxSizing:   "content-box", Overflow: "visible", ZAuto: true, Opacity: 1,
 		VAlign: "baseline", FlexDir: "row", FlexWrap: "nowrap",
 		Justify: "flex-start", AlignItems: "stretch", AlignSelf: "auto", AlignContent: "stretch",
@@ -604,7 +606,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		case "border-block":
 			which = []int{0, 2}
 		}
-		width, style, color, cur := 3*s.scale, "none", css.Color{}, true
+		width, style, color, cur := 3*s.scale, "none", css.Color{}, "currentcolor"
 		var seenW, seenS, seenC bool // each may be given once
 		for _, x := range css.Fields(lv) {
 			if isBorderStyle(x) && !seenS {
@@ -614,7 +616,10 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			} else if l, ok := s.length(x); ok && !l.Auto && l.Pct == 0 && l.Px >= 0 && !seenW {
 				width, seenW = l.Px, true
 			} else if c, isCur, ok := css.ParseColor(x); ok && !seenC {
-				color, cur, seenC = c, isCur, true
+				color, cur, seenC = c, "", true
+				if isCur {
+					cur = x
+				}
 			} else {
 				return
 			}
@@ -646,7 +651,10 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	case "border-top-color", "border-right-color", "border-bottom-color", "border-left-color":
 		if c, cur, ok := css.ParseColor(lv); ok {
 			i := sideIndex(strings.Split(prop, "-")[1])
-			s.BorderColor[i], s.borderCur[i] = c, cur
+			s.BorderColor[i], s.borderCur[i] = c, ""
+			if cur {
+				s.borderCur[i] = lv
+			}
 		}
 	case "border-radius", "border-top-left-radius", "border-top-right-radius", "border-bottom-left-radius", "border-bottom-right-radius":
 		s.setRadius(prop, v)
@@ -690,16 +698,17 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	case "color":
 		if c, cur, ok := css.ParseColor(lv); ok {
 			if cur {
-				c = parent.Color
+				c, _ = css.ParseColorWith(lv, parent.Color)
 			}
 			s.Color = c
 		}
 	case "background-color":
 		if c, cur, ok := css.ParseColor(lv); ok {
+			s.BgColor, s.bgCur = c, ""
 			if cur {
-				c = s.Color
+				s.BgColor, _ = css.ParseColorWith(lv, s.Color)
+				s.bgCur = lv
 			}
-			s.BgColor = c
 		}
 	case "background-image", "background-repeat", "background-position", "background-position-x", "background-position-y",
 		"background-size", "background-attachment", "background-origin", "background-clip":
@@ -1197,6 +1206,9 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	case "outline", "outline-width", "outline-style", "outline-color":
 		// The shorthand sets what it does not name to the initial value.
 		w, wset, sty, c, cset := s.OutlineW, s.outlineWSet, s.OutlineStyle, s.OutlineColor, s.outlineColorSet
+		if prop == "outline" || prop == "outline-color" {
+			s.outlineCur = ""
+		}
 		if prop == "outline" {
 			w, wset, sty, c, cset = 0, false, "none", css.Color{}, false
 		}
@@ -1214,6 +1226,9 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 					w, wset, seenW = l.Px, true, true
 				} else if col, isCur, ok := css.ParseColor(x); ok && (prop == "outline" || prop == "outline-color") && !seenC {
 					c, cset, seenC = col, !isCur, true
+					if isCur {
+						s.outlineCur = x
+					}
 				} else {
 					return
 				}
@@ -1564,9 +1579,9 @@ func (s *Style) copyProp(prop string, p *Style) {
 	case "color":
 		s.Color = p.Color
 	case "background-color":
-		s.BgColor = p.BgColor
+		s.BgColor, s.bgCur = p.BgColor, p.bgCur
 	case "background":
-		s.BgColor, s.Bg = p.BgColor, p.Bg
+		s.BgColor, s.Bg, s.bgCur = p.BgColor, p.Bg, p.bgCur
 	case "border-radius":
 		s.Radius = p.Radius
 	case "border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius":
@@ -1604,13 +1619,14 @@ func (s *Style) copyProp(prop string, p *Style) {
 	case "empty-cells":
 		s.HideEmpty = p.HideEmpty
 	case "outline":
-		s.OutlineW, s.outlineWSet, s.OutlineStyle, s.OutlineColor, s.outlineColorSet = p.OutlineW, true, p.OutlineStyle, p.OutlineColor, true
+		s.OutlineW, s.outlineWSet, s.OutlineStyle, s.OutlineColor, s.outlineColorSet = p.OutlineW, true, p.OutlineStyle, p.OutlineColor, p.outlineColorSet
+		s.outlineCur = p.outlineCur
 	case "outline-width":
 		s.OutlineW, s.outlineWSet = p.OutlineW, true
 	case "outline-style":
 		s.OutlineStyle = p.OutlineStyle
 	case "outline-color":
-		s.OutlineColor, s.outlineColorSet = p.OutlineColor, true
+		s.OutlineColor, s.outlineColorSet, s.outlineCur = p.OutlineColor, p.outlineColorSet, p.outlineCur
 	case "outline-offset":
 		s.OutlineOffset = p.OutlineOffset
 	case "text-decoration", "-webkit-text-decoration":
@@ -1785,10 +1801,16 @@ func (s *Style) finish(parent *Style) {
 	}
 	if !s.outlineColorSet {
 		s.OutlineColor = s.Color // currentColor, which browsers use for invert
+		if s.outlineCur != "" {
+			s.OutlineColor, _ = css.ParseColorWith(s.outlineCur, s.Color)
+		}
+	}
+	if s.bgCur != "" {
+		s.BgColor, _ = css.ParseColorWith(s.bgCur, s.Color)
 	}
 	for i := range 4 {
-		if s.borderCur[i] {
-			s.BorderColor[i] = s.Color
+		if s.borderCur[i] != "" {
+			s.BorderColor[i], _ = css.ParseColorWith(s.borderCur[i], s.Color)
 		}
 		if !s.borderWidthSet[i] {
 			s.BorderWidth[i] = 3 * s.scale // the initial value, medium
