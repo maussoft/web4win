@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"math"
 	"slices"
 	"sort"
 	"strings"
@@ -112,6 +113,36 @@ func (l *layouter) ellipsize(b *Box, ln *line, ell string, edge float64, rtl, al
 	}
 	ef := l.font(st)
 	ew := l.textWidth(st, ef, ell)
+	lx0, lx1 := ln.x0, ln.x1 // the room of the line
+	if lx1 <= lx0 {
+		lx0, lx1 = b.x, b.x+b.w
+	}
+	if rtl {
+		lx0, lx1 = -lx1, -lx0
+	}
+	if always && lineAlign(st, rtl) != "" {
+		// The line is aligned again with the ellipsis: until then it
+		// starts at the start of its room, so that all of it is there
+		// for the content.
+		s0 := math.Inf(1)
+		for _, fr := range ln.frags {
+			switch fr.kind {
+			case fText, fDeco:
+				s, _ := m(fr.x, fr.w)
+				s0 = min(s0, s)
+			case fAtomic:
+				mb := fr.box.marginBox()
+				s, _ := m(mb.X, mb.W)
+				s0 = min(s0, s)
+			}
+		}
+		if d := lx0 - s0; d < 0 {
+			if rtl {
+				d = -d
+			}
+			shiftFrags(ln, d)
+		}
+	}
 	type piece struct {
 		i    int // in ln.frags
 		s, e float64
@@ -343,43 +374,48 @@ func (l *layouter) ellipsize(b *Box, ln *line, ell string, edge float64, rtl, al
 	if always {
 		// The line is aligned again, with the ellipsis.
 		lineEnd := contentEnd + ew
-		x0, x1 := ln.x0, ln.x1
-		if x1 <= x0 {
-			x0, x1 = b.x, b.x+b.w
-		}
-		if rtl {
-			x0, x1 = -x1, -x0
-		}
-		align := st.TextAlign
-		if rtl {
-			switch align {
-			case "left":
-				align = "end"
-			case "right":
-				align = "start"
-			}
-		} else if align == "right" {
-			align = "end"
-		}
 		dx := 0.0
-		switch align {
+		switch lineAlign(st, rtl) {
 		case "end":
-			dx = x1 - lineEnd
+			dx = lx1 - lineEnd
 		case "center":
-			dx = ((x0 + x1) - (start + lineEnd)) / 2
+			dx = ((lx0 + lx1) - (start + lineEnd)) / 2
 		}
 		if rtl {
 			dx = -dx
 		}
 		if dx != 0 {
-			for i := range ln.frags {
-				fr := &ln.frags[i]
-				if fr.kind == fAtomic {
-					shift(fr.box, dx, 0)
-				} else {
-					fr.x += dx
-				}
-			}
+			shiftFrags(ln, dx)
+		}
+	}
+}
+
+// lineAlign returns how text-align in st aligns a line: "end", "center",
+// or "" at the start.
+func lineAlign(st *Style, rtl bool) string {
+	switch st.TextAlign {
+	case "end", "center":
+		return st.TextAlign
+	case "right":
+		if !rtl {
+			return "end"
+		}
+	case "left":
+		if rtl {
+			return "end"
+		}
+	}
+	return ""
+}
+
+// shiftFrags moves the content of line ln right by dx.
+func shiftFrags(ln *line, dx float64) {
+	for i := range ln.frags {
+		fr := &ln.frags[i]
+		if fr.kind == fAtomic {
+			shift(fr.box, dx, 0)
+		} else {
+			fr.x += dx
 		}
 	}
 }
