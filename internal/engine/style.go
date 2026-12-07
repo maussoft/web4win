@@ -161,6 +161,7 @@ type Style struct {
 	inlineOrigin                   bool   // inline-level before it was made a block
 	Mask                           bool   // mask-image is set
 	ContainPaint                   bool   // contain: paint clips like overflow
+	containerSize                  bool   // container-type: size or inline-size, which contains layout
 	boxParent                      string // the display of the parent box, past display: contents
 	rootSize, vw, vh, scale        float64
 	initial                        bool        // the style of the parent of the root element
@@ -642,6 +643,16 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 				s.ContainSize |= 1
 			}
 		}
+	case "container-type", "container":
+		f := css.Fields(lv)
+		if prop == "container" {
+			// container: <name> [/ <type>]
+			f = nil
+			if i := strings.IndexByte(lv, '/'); i >= 0 {
+				f = css.Fields(lv[i+1:])
+			}
+		}
+		s.containerSize = slices.Contains(f, "size") || slices.Contains(f, "inline-size")
 	case "contain-intrinsic-size", "contain-intrinsic-width", "contain-intrinsic-height",
 		"contain-intrinsic-inline-size", "contain-intrinsic-block-size":
 		s.containIntrinsic(prop, lv)

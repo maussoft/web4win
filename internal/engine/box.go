@@ -137,6 +137,7 @@ type Box struct {
 
 	gridLast *gridLayout  // the last layout of a grid container, for the grid areas of positioned boxes
 	sg       *subgridInfo // what a subgrid inherits from its parent grid, nil when it is none
+	sgShim   float64      // the room above (or below) an item of a subgrid that lines up its baseline in the rows of an ancestor grid
 
 	// The rendered legend of a fieldset, which is in its top border, and
 	// how much that border grew for it and where it is painted.

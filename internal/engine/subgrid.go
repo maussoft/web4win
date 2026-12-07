@@ -30,7 +30,7 @@ type subgridInfo struct {
 // formatting context is not a subgrid.
 func subgridAxes(k *Box) (axes [2]bool, tls [2]trackList) {
 	st := k.st
-	if k.kind != kGrid || st.ContainPaint || st.Cols.containLayout || st.ContainSize != 0 || st.outOfFlow() {
+	if k.kind != kGrid || st.ContainPaint || st.Cols.containLayout || st.containerSize || st.outOfFlow() {
 		return axes, tls
 	}
 	u := st.units()
@@ -98,11 +98,13 @@ func (g *gridLayout) setupSubgrids(w float64) {
 				}
 			}
 			sg.areas[ax] = map[string][2]int{}
-			for name, r := range a.areaLines {
-				s, e := r[0]+a.offset, r[1]+a.offset
-				if s < hi && e > lo {
-					s, e = line(max(s, lo)), line(min(e, hi))
-					sg.areas[ax][name] = [2]int{min(s, e), max(s, e)}
+			for name, rs := range a.areaLines {
+				for _, r := range rs {
+					s, e := r[0]+a.offset, r[1]+a.offset
+					if s < hi && e > lo {
+						s, e = line(max(s, lo)), line(min(e, hi))
+						sg.areas[ax][name] = [2]int{min(s, e), max(s, e)}
+					}
 				}
 			}
 		}
@@ -155,7 +157,7 @@ func (g *gridLayout) proxies(it *gridItem, axis int) []*gridItem {
 	rev := axis == 0 && k.sg.rev
 	var out []*gridItem
 	add := func(sp *gridItem, lo, hi int) {
-		p := &gridItem{b: sp.b, src: sp, own: s, ext: sp.ext, hollow: sp.hollow}
+		p := &gridItem{b: sp.b, src: sp, own: s, ext: sp.ext, hollow: sp.hollow, edge: sp.edge}
 		switch {
 		case sp.hollow:
 			p.src, p.own = nil, nil
@@ -204,6 +206,7 @@ func (g *gridLayout) proxies(it *gridItem, axis int) []*gridItem {
 		}
 		if lo != sp.lo[axis] || hi != sp.hi[axis] {
 			add(sp, lo, hi)
+			out[len(out)-1].edge = true
 		}
 	}
 	return out
@@ -246,7 +249,9 @@ func (g *gridLayout) deriveTracks(axis int) {
 		} else {
 			e += d
 		}
-		t.pos, t.base = s-(x0+ms), max(0, e-s)
+		// The base is negative when the edges or gaps of the subgrid are
+		// larger than the track: its lines stay where they are.
+		t.pos, t.base = s-(x0+ms), e-s
 		if rev {
 			// From the start of the subgrid, at the end of its area.
 			t.pos = x1 - me - e

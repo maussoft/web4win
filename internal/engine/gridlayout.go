@@ -157,7 +157,7 @@ func (g *gridLayout) areaSize(it *gridItem, axis int) float64 {
 	for _, t := range g.span(it, axis) {
 		s += t.base
 	}
-	return s
+	return max(0, s)
 }
 
 // rowContribs lays out the items in their columns, to find what they
@@ -178,6 +178,9 @@ func (g *gridLayout) rowContribs() {
 			it.own.measureBaseline(src)
 			it.asc, it.dsc = src.asc+it.ext[1][0], src.dsc+it.ext[1][1]
 			it.baseline = src.baseline
+			if it.edge {
+				it.baseline = 0
+			}
 			continue
 		}
 		g.layoutItem(it, g.areaSize(it, 0), -1)
@@ -188,6 +191,10 @@ func (g *gridLayout) rowContribs() {
 	g.baselineShims(g.sizing[1], func(it *gridItem, shim float64) {
 		it.minC[1] += shim
 		it.maxC[1] += shim
+		if it.src != nil {
+			// The subgrid lines it up the same (see layoutGrid).
+			it.src.b.sgShim = shim
+		}
 	})
 }
 
@@ -233,6 +240,9 @@ func (g *gridLayout) baselineShims(items []*gridItem, set func(*gridItem, float6
 // stretch, start, end, center, left, right, baseline or last baseline,
 // and whether it is safe.
 func (g *gridLayout) selfAlign(k *Box, axis int) (string, bool) {
+	if k.sg != nil && k.sg.axes[axis] {
+		return "stretch", false // a subgrid fills its area in its subgridded axes
+	}
 	v := k.st.Grid.JustifySelf
 	if axis == 1 {
 		v = k.st.AlignSelf
@@ -576,6 +586,7 @@ func (l *layouter) layoutGrid(c *Box, cssH float64) {
 	for _, it := range g.items {
 		x0, x1 := g.edges(0, it.lo[0], it.hi[0])
 		y0, y1 := g.edges(1, it.lo[1], it.hi[1])
+		x1, y1 = max(x1, x0), max(y1, y0) // the tracks of a subgrid can be negative
 		g.layoutItem(it, x1-x0, y1-y0)
 		px := c.x + x0
 		if rtl {
@@ -584,7 +595,31 @@ func (l *layouter) layoutGrid(c *Box, cssH float64) {
 		g.placeItem(it, px, c.y+y0, x1-x0, y1-y0)
 		g.measureBaseline(it)
 	}
-	g.baselineShims(g.items, func(it *gridItem, shim float64) {
+	shims := g.items
+	if subRows {
+		// The items line up with those of the grid that sizes the rows.
+		shims = nil
+		for _, it := range g.items {
+			if it.baseline != 0 {
+				if it.baseline == 1 {
+					shift(it.b, 0, it.b.sgShim)
+				} else {
+					shift(it.b, 0, -it.b.sgShim)
+				}
+			}
+		}
+	} else {
+		// With those of subgrids in its rows, as they were measured.
+		for _, it := range g.sizing[1] {
+			if it.src != nil {
+				shims = append(shims, it)
+			}
+		}
+	}
+	g.baselineShims(shims, func(it *gridItem, shim float64) {
+		if it.src != nil {
+			return
+		}
 		if it.baseline == 1 {
 			shift(it.b, 0, shim)
 		} else {

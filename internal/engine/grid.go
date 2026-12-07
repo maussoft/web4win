@@ -30,6 +30,7 @@ type gridItem struct {
 	own    *gridLayout
 	ext    [2][2]float64
 	hollow bool // stands for an empty subgrid: only its extra margins count
+	edge   bool // a copy of an item stretched to an edge of a subgrid, for its margin, border and padding
 }
 
 // gTrack is a track while its size is resolved.
@@ -55,9 +56,9 @@ type gridAxis struct {
 	offset    int // the explicit grid starts at this track
 	tracks    []*gTrack
 	gap       float64
-	subgrid   bool              // the tracks are those of the parent grid
-	explNames map[string][]int  // the explicit line names, for subgrids
-	areaLines map[string][2]int // the lines around each named area
+	subgrid   bool                // the tracks are those of the parent grid
+	explNames map[string][]int    // the explicit line names, for subgrids
+	areaLines map[string][][2]int // the lines around each named area
 }
 
 // gridLayout is the state of the layout of a grid container.
@@ -102,7 +103,7 @@ func (l *layouter) gridAxisDef(c *Box, axis int, avail, minAvail, maxAvail float
 		gapL = st.RowGap
 		areaN = ga.rows
 	}
-	a := &gridAxis{names: map[string][]int{}, areaLines: map[string][2]int{}}
+	a := &gridAxis{names: map[string][]int{}, areaLines: map[string][][2]int{}}
 	a.gap = max(0, gapL.Resolve(max(avail, 0)))
 	if gapL.IsPct() && avail < 0 {
 		a.gap = max(0, gapL.Resolve(0))
@@ -243,7 +244,7 @@ func (l *layouter) gridAxisDef(c *Box, axis int, avail, minAvail, maxAvail float
 			}
 		}
 		for name, r := range sg.areas[axis] {
-			a.areaLines[name] = r
+			a.areaLines[name] = [][2]int{r}
 		}
 	} else if tl.subgrid {
 		a.explicit = nil // not a subgrid: none
@@ -257,9 +258,11 @@ func (l *layouter) gridAxisDef(c *Box, axis int, avail, minAvail, maxAvail float
 		if axis == 1 {
 			s, e = r[0], r[2]
 		}
-		if _, ok := a.areaLines[n]; !ok || sg == nil {
-			a.areaLines[n] = [2]int{s, e}
+		if sg != nil {
+			// The lines of a subgrid are only those it spans.
+			s, e = min(s, sg.span[axis]), min(e, sg.span[axis])
 		}
+		a.areaLines[n] = append(a.areaLines[n], [2]int{s, e})
 	}
 	// Areas name the lines around them, after the other names.
 	var areaNames []string
@@ -268,16 +271,9 @@ func (l *layouter) gridAxisDef(c *Box, axis int, avail, minAvail, maxAvail float
 	}
 	sort.Strings(areaNames)
 	for _, n := range areaNames {
-		r := a.areaLines[n]
-		s, e := r[0], r[1]
-		for _, x := range []struct {
-			name string
-			line int
-		}{{n + "-start", s}, {n + "-end", e}} {
-			if !slices.Contains(a.names[x.name], x.line) {
-				a.names[x.name] = append(a.names[x.name], x.line)
-				slices.Sort(a.names[x.name])
-			}
+		for _, r := range a.areaLines[n] {
+			addLine(a.names, n+"-start", r[0])
+			addLine(a.names, n+"-end", r[1])
 		}
 	}
 	return a
@@ -398,6 +394,18 @@ func (a *gridAxis) place(start, end gridPos, autoSpan int) (lo, hi int, definite
 	return lo, hi, true, hi - lo
 }
 
+// clamp clamps a grid area to the explicit grid of a subgrid (§9).
+func (a *gridAxis) clamp(lo, hi int) (int, int) {
+	n := len(a.explicit)
+	switch {
+	case hi <= 0:
+		return 0, 1
+	case lo >= n:
+		return n - 1, n
+	}
+	return max(lo, 0), min(hi, n)
+}
+
 // itemPos returns the placement properties of an item in an axis.
 func itemPos(k *Box, axis int) (gridPos, gridPos) {
 	s, e := k.st.Grid.ColStart, k.st.Grid.ColEnd
@@ -486,6 +494,12 @@ func (g *gridLayout) place(kids []*Box) {
 				as = autoSpan(tls[ax])
 			}
 			lo, hi, def, span := g.ax[ax].place(s, e, as)
+			if a := g.ax[ax]; a.subgrid {
+				// A subgrid has no implicit tracks: the areas are clamped
+				// to its explicit grid.
+				lo, hi = a.clamp(lo, hi)
+				span = min(span, len(a.explicit))
+			}
 			it.lo[ax], it.hi[ax], p.def[ax], p.span[ax] = lo, hi, def, span
 		}
 		g.items = append(g.items, it)
@@ -615,20 +629,11 @@ func (g *gridLayout) place(kids []*Box) {
 	for ax := range 2 {
 		a := g.ax[ax]
 		if a.subgrid {
-			// A subgrid has no implicit tracks: the areas are clamped to
-			// its explicit grid.
-			n := len(a.explicit)
+			// Auto-placed items too stay in the explicit grid.
 			for _, it := range g.items {
-				switch {
-				case it.hi[ax] <= 0:
-					it.lo[ax], it.hi[ax] = 0, 1
-				case it.lo[ax] >= n:
-					it.lo[ax], it.hi[ax] = n-1, n
-				default:
-					it.lo[ax], it.hi[ax] = max(it.lo[ax], 0), min(it.hi[ax], n)
-				}
+				it.lo[ax], it.hi[ax] = a.clamp(it.lo[ax], it.hi[ax])
 			}
-			lo[ax], hi[ax] = 0, n
+			lo[ax], hi[ax] = 0, len(a.explicit)
 		}
 		for _, it := range g.items {
 			lo[ax] = min(lo[ax], it.lo[ax])
