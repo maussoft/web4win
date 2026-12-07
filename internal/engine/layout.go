@@ -1057,9 +1057,7 @@ func (l *layouter) layoutChildren(b *Box, cssH float64, mc *margins, fl *floats,
 		kwH = rh
 	}
 	b.h = b.kwClampH(b.clampH(max(0, h), b.parentHeight()), kwH)
-	if b.ctl != CtlNone && b.h > content {
-		// Buttons center their content vertically.
-		dy := (b.h - content) / 2
+	if dy := l.alignContentShift(b, content); dy != 0 {
 		for _, k := range b.kids {
 			shift(k, 0, dy)
 		}
@@ -1096,6 +1094,32 @@ func (l *layouter) layoutChildren(b *Box, cssH float64, mc *margins, fl *floats,
 		l.marker(b, lx)
 	}
 	mc.add(b.m[2])
+}
+
+// alignContentShift is how far align-content moves the content of block
+// container b down, content high, in its content box. Buttons center
+// their content.
+func (l *layouter) alignContentShift(b *Box, content float64) float64 {
+	free := b.h - content
+	if b.ctl != CtlNone {
+		return max(0, free/2)
+	}
+	if b.st.Display == "table-cell" {
+		return 0
+	}
+	v := b.st.AlignContent
+	unsafe := strings.HasPrefix(v, "unsafe ")
+	v = strings.TrimPrefix(strings.TrimPrefix(v, "unsafe "), "safe ")
+	if free < 0 && !unsafe {
+		return 0 // safe: overflowing content stays at the start
+	}
+	switch v {
+	case "center", "space-around", "space-evenly":
+		return free / 2
+	case "end", "flex-end", "last baseline":
+		return free
+	}
+	return 0
 }
 
 func hasInlineContent(b *Box) bool {
