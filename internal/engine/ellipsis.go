@@ -43,33 +43,33 @@ func (l *layouter) textOverflow(b *Box) {
 	if len(vals) == 0 || len(vals) > 2 {
 		return
 	}
-	rtl := b.st.Direction == "rtl"
-	// One value is for the end of the line, two are for the left and
-	// the right.
-	v := vals[0]
-	if len(vals) == 2 && !rtl {
-		v = vals[1]
-	}
-	var ell string
-	switch strings.ToLower(v) {
-	case "clip":
-		return
-	case "ellipsis":
-		ell = "\u2026"
-	default:
-		if len(v) < 2 || v[0] != '"' && v[0] != '\'' {
-			return
-		}
-		ell = collapseBreaks(css.Unquote(v))
-		if ell == "" {
-			return
-		}
-	}
-	edge := b.x + b.w
-	if rtl {
-		edge = b.x
-	}
 	for _, ln := range b.lines {
+		// The end of the line is that of its bidi paragraph. One value
+		// is for the end, two are for the left and the right.
+		rtl := ln.rtl
+		v := vals[0]
+		if len(vals) == 2 && !rtl {
+			v = vals[1]
+		}
+		var ell string
+		switch strings.ToLower(v) {
+		case "clip":
+			continue
+		case "ellipsis":
+			ell = "\u2026"
+		default:
+			if len(v) < 2 || v[0] != '"' && v[0] != '\'' {
+				continue
+			}
+			ell = collapseBreaks(css.Unquote(v))
+			if ell == "" {
+				continue
+			}
+		}
+		edge := b.x + b.w
+		if rtl {
+			edge = b.x
+		}
 		// The end of the line box, which floats may shorten.
 		e := edge
 		if ln.x1 > ln.x0 {
