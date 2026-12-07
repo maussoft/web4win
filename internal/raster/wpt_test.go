@@ -40,6 +40,7 @@ var wptDirs = []string{"css/support", "css/reference", "fonts", "images"}
 // wptSuiteDirs are the directories outside a suite that its tests use.
 var wptSuiteDirs = map[string][]string{
 	"html/rendering": {"common", "css/css-sizing/aspect-ratio/support"},
+	"css/css-grid":   {"quirks/reference"},
 }
 
 // Tests with these flags need a feature that a reftest cannot check here:
