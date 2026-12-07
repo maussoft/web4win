@@ -3,7 +3,6 @@ css/css-flexbox/abspos/flex-abspos-align-self-safe-outer-cb-001.tentative.html
 css/css-flexbox/abspos/flex-abspos-align-self-safe-outer-cb-002.tentative.html
 css/css-flexbox/alignment/flex-align-baseline-column-vert-lr-rtl-wrap-reverse.html
 css/css-flexbox/alignment/flex-align-baseline-column-vert-rl-rtl-wrap-reverse.html
-css/css-flexbox/aspect-ratio-intrinsic-size-001.html
 css/css-flexbox/auto-margins-003.html
 css/css-flexbox/baseline-synthesis-001.html
 css/css-flexbox/baseline-synthesis-002.html

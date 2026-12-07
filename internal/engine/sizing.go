@@ -400,10 +400,19 @@ func (l *layouter) heightBase(b *Box) float64 {
 			// From its width through its ratio.
 			return p.clampH(p.ratioH(p.contentWidth(st.Width, 0)), -1)
 		}
-		if f := p.parent; f != nil && f.kind == kFlex && st.Height.Auto && f.cssHeight >= 0 {
-			// A flex item stretched in a row of a definite height.
-			if ax := flexAxesOf(f.st); ax.row && !ax.wrap && flexAlign(p, f, ax) == "stretch" && !st.Margin[0].Auto && !st.Margin[2].Auto {
-				return p.clampH(max(0, f.cssHeight-p.m[0]-p.m[2]-p.bpV()), f.cssHeight)
+		if f := p.parent; f != nil && f.kind == kFlex && st.Height.Auto {
+			// A flex item stretched in a row of a definite height, also
+			// before the row is laid out.
+			fh := f.cssHeight
+			if fh < 0 {
+				fb := -1.0
+				if f.st.Height.IsPct() {
+					fb = l.heightBase(f)
+				}
+				fh = f.definiteHeight(fb)
+			}
+			if ax := flexAxesOf(f.st); fh >= 0 && ax.row && !ax.wrap && flexAlign(p, f, ax) == "stretch" && !st.Margin[0].Auto && !st.Margin[2].Auto {
+				return p.clampH(max(0, fh-p.m[0]-p.m[2]-p.bpV()), fh)
 			}
 		}
 		if (st.Position == "absolute" || st.Position == "fixed") && st.Height.Auto && !st.Top.Auto && !st.Bottom.Auto {
