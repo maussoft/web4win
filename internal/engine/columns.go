@@ -409,6 +409,10 @@ func (s *mcSeg) filled(starts []float64) int {
 		for n < len(starts) && starts[n] <= u.breakY+mcEps {
 			n++
 		}
+		// A box without content fills the columns it goes through.
+		for u.kind == uSoft && n < len(starts) && starts[n] < u.bot-mcEps {
+			n++
+		}
 	}
 	return n
 }
