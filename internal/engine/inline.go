@@ -692,6 +692,19 @@ func (z *itemizer) add(it item) { z.items = append(z.items, it) }
 
 func (z *itemizer) text(s string, st *Style) {
 	f := z.l.font(st)
+	if i := strings.IndexAny(s, "\v\f\u0085\u2028\u2029"); i >= 0 {
+		// The characters of the UAX 14 classes BK and NL force a break
+		// after them; the control characters among them are visible.
+		r, n := utf8.DecodeRuneInString(s[i:])
+		z.text(s[:i], st)
+		if unicode.IsControl(r) {
+			z.word(st, f, s[i:i+n], !st.NoWrap)
+		}
+		z.add(item{kind: itBreak, st: st, font: f})
+		z.lastSpace, z.midWord = true, false
+		z.text(s[i+n:], st)
+		return
+	}
 	in := s
 	s = transform(s, st, z.midWord)
 	if r, _ := utf8.DecodeLastRuneInString(in); in != "" {
@@ -728,7 +741,7 @@ func (z *itemizer) text(s string, st *Style) {
 		}
 		for _, r := range s {
 			switch r {
-			case ' ', '\t', '\n', '\r', '\f':
+			case ' ', '\t', '\n', '\r':
 				if r == '\n' && st.preserveBreaks() {
 					flush()
 					if n := len(z.items); n > 0 && z.items[n-1].kind == itSpace && z.items[n-1].collapsible {
