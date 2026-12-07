@@ -238,3 +238,16 @@ func TestEscapedAtKeyword(t *testing.T) {
 		t.Errorf("%+v %+v", s.Imports, s.Rules)
 	}
 }
+
+func TestImportConditions(t *testing.T) {
+	// A layer and a supports() condition may come before the media.
+	s := Parse(`@import url(a.css) layer; @import "b.css" LAYER(x.y) supports(display: block) screen;
+@import "c.css" supports(not (display: block)); @import "d.css" layer(x) print;`)
+	var got []string
+	for _, im := range s.Imports {
+		got = append(got, im.URL+":"+im.Media)
+	}
+	if strings.Join(got, " ") != "a.css: b.css:screen d.css:print" {
+		t.Errorf("%q", got)
+	}
+}

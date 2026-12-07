@@ -87,17 +87,33 @@ type sheetParser struct {
 // skip returns the index after the component value at i, which is a whole
 // block when toks[i] opens one; end bounds the search.
 func (p *sheetParser) skip(i, end int) int {
-	c := closer(p.toks[i].TokenType)
+	return skipToks(p.toks, i, end)
+}
+
+// skipToks returns the index after the component value at i in toks.
+func skipToks(toks []tcss.Token, i, end int) int {
+	c := closer(toks[i].TokenType)
 	if c == 0 {
 		return i + 1
 	}
 	for j := i + 1; j < end; {
-		if p.toks[j].TokenType == c {
+		if toks[j].TokenType == c {
 			return j + 1
 		}
-		j = p.skip(j, end)
+		j = skipToks(toks, j, end)
 	}
 	return end
+}
+
+// trimSpace returns toks without white space at the start and end.
+func trimSpace(toks []tcss.Token) []tcss.Token {
+	for len(toks) > 0 && toks[0].TokenType == tcss.WhitespaceToken {
+		toks = toks[1:]
+	}
+	for len(toks) > 0 && toks[len(toks)-1].TokenType == tcss.WhitespaceToken {
+		toks = toks[:len(toks)-1]
+	}
+	return toks
 }
 
 // blockEnd returns the end of the contents of the block that opens at i:
@@ -514,6 +530,25 @@ func (p *sheetParser) addImport(vals []tcss.Token) {
 	}
 	if im.URL == "" {
 		return
+	}
+	// The media query list may follow a layer and a supports()
+	// condition (CSS Cascade 5). Layers do not order the cascade here,
+	// as with @layer blocks; a condition that fails drops the @import.
+	rest = trimSpace(rest)
+	if len(rest) > 0 && (rest[0].TokenType == tcss.IdentToken && strings.EqualFold(Unescape(string(rest[0].Data)), "layer") ||
+		rest[0].TokenType == tcss.FunctionToken && strings.EqualFold(Unescape(string(rest[0].Data)), "layer(")) {
+		rest = trimSpace(rest[skipToks(rest, 0, len(rest)):])
+	}
+	if len(rest) > 0 && rest[0].TokenType == tcss.FunctionToken && strings.EqualFold(Unescape(string(rest[0].Data)), "supports(") {
+		end := skipToks(rest, 0, len(rest))
+		cond := rest[1:end]
+		if n := len(cond); n > 0 && cond[n-1].TokenType == tcss.RightParenthesisToken {
+			cond = cond[:n-1]
+		}
+		if !Supports(tokensText(cond)) {
+			return
+		}
+		rest = rest[end:]
 	}
 	im.Rules, im.Late = len(p.sh.Rules), p.seenAtRule
 	im.Media = strings.TrimSpace(tokensText(rest))
