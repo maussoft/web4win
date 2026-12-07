@@ -879,9 +879,9 @@ func (l *layouter) gridStaticPos(b *Box, w, h float64) (float64, float64) {
 	c := b.staticFlex
 	g := &gridLayout{l: l, c: c}
 	pb := Rect{c.x, c.y, c.w, c.h}
-	if c.st.positioned() && c.gridLast != nil {
+	if r, cb := l.containingBlockOf(b); cb == c && c.gridLast != nil {
 		// The grid area is the containing block: it aligns in that.
-		pb = l.containingBlock(b)
+		pb = r
 	}
 	x, y := pb.X, pb.Y
 	if w >= 0 {
