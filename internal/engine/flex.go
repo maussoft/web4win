@@ -26,6 +26,7 @@ type flexItem struct {
 	crossPos         float64 // where the outer cross-start edge goes, physically
 	align            string  // align-self: flex-start, flex-end, center, stretch, baseline or last baseline
 	safe             bool    // align-self is safe: it does not overflow at the start
+	ratioCross       bool    // in a column: its width follows from its main size through its ratio
 }
 
 // pctHeightsInside tells that a box has descendants whose heights depend
@@ -315,6 +316,9 @@ func (l *layouter) layoutFlexSized(c *Box, cssH, pctH float64) {
 			}
 			l.flexItemLayout(k, c, it.main, h, true, false)
 		} else {
+			if it.ratioCross {
+				it.crossW = k.clampW(k.ratioConv(it.main, true), c.w)
+			}
 			l.flexItemLayout(k, c, it.crossW, it.main, pctMain >= 0 || it.defBasis, false)
 		}
 		l.flexItemCross(it, row)
@@ -831,9 +835,22 @@ func (l *layouter) newFlexItem(k, c *Box, ax flexAxes, pctMain float64) *flexIte
 				room = (room - float64(n-1)*c.st.ColGap.Resolve(c.w)) / float64(n)
 			}
 			avail := room - k.m[1] - k.m[3]
-			if k.kind == kReplaced && k.fillW {
+			switch {
+			case k.kind == kReplaced && k.fillW:
 				// Without a natural width it fills the room.
 				mn, mx = avail, avail
+			case k.kind == kReplaced && ratio > 0 && ks.Height.Auto:
+				// Its width follows from the height it flexes to: for
+				// the flex base size, it is that of its natural size,
+				// without its min and max heights.
+				saved := k.st
+				cp := *saved
+				cp.MinHeight, cp.MaxHeight = css.Auto, css.Auto
+				k.st = &cp
+				l.replacedSize(k, c.w, cbH)
+				k.st = saved
+				mn, mx = k.w+k.bpH(), k.w+k.bpH()
+				it.ratioCross = true
 			}
 			cross = k.clampW(min(max(mn, avail), mx)-k.bpH(), c.w)
 		}

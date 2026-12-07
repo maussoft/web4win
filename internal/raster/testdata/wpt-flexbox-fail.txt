@@ -22,7 +22,6 @@ css/css-flexbox/css-flexbox-row-wrap.html
 css/css-flexbox/css-flexbox-row.html
 css/css-flexbox/css-flexbox-test1.html
 css/css-flexbox/flex-aspect-ratio-img-column-008.html
-css/css-flexbox/flex-aspect-ratio-img-column-012.html
 css/css-flexbox/flex-container-line-if-empty-vertical-writing-mode.html
 css/css-flexbox/flex-container-max-content-001.html
 css/css-flexbox/flex-container-min-content-001.html
