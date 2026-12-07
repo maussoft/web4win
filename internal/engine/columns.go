@@ -376,19 +376,25 @@ func (l *layouter) layoutMulticol(b *Box, cssH float64, mc *margins, fl *floats)
 		}
 		return float64(i) * (w + gap)
 	}
-	fill := st.Cols.FillAuto && !math.IsInf(avail, 1) && len(c.segs) == 1
 	var pieces []colPiece
 	y := b.y
 	for si, s := range c.segs {
 		var h float64
 		var starts []float64
+		// The room left in the container: column-fill: auto fills the
+		// last row of columns.
+		room := avail
+		if !math.IsInf(avail, 1) {
+			room = max(1, avail-(y-b.y))
+		}
+		fill := st.Cols.FillAuto && !math.IsInf(avail, 1) && si == len(c.segs)-1
 		switch {
 		case len(s.units) == 0:
 			// Only margins.
 			h = max(0, s.end-s.start)
 			starts = []float64{s.start}
 		case fill:
-			h = avail
+			h = room
 			starts, _, _ = s.columns(h)
 		default:
 			// At least as tall as the tallest piece that cannot break.
@@ -402,13 +408,13 @@ func (l *layouter) layoutMulticol(b *Box, cssH float64, mc *margins, fl *floats)
 				var need float64
 				var bad int
 				starts, need, bad = s.columns(h)
-				if len(starts) <= n && bad == 0 || h >= avail || math.IsInf(need, 1) {
+				if len(starts) <= n && bad == 0 || h >= room || math.IsInf(need, 1) {
 					break
 				}
 				h += need
 			}
-			if h > avail {
-				h = avail
+			if h > room {
+				h = room
 				starts, _, _ = s.columns(h)
 			}
 		}
