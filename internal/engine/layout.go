@@ -1377,7 +1377,21 @@ func (l *layouter) layoutAbsolute(b *Box) {
 			avail -= left
 		case !autoR:
 			avail -= right
-		case b.staticFlex != nil || b.kind == kTable:
+		case b.staticFlex != nil:
+			// The room from where the alignment puts the box (CSS Box
+			// Alignment 3, 5.1): to the far edge of the containing
+			// block, or twice to the nearer one when centered.
+			x0, _ := l.flexStaticPos(b, 0, -1)
+			x1, _ := l.flexStaticPos(b, 1, -1)
+			switch k := x0 - x1; {
+			case k > 0.75:
+				avail = x0 - cb.X - b.m[1] - b.m[3]
+			case k > 0.25:
+				avail = 2*min(x0-cb.X, cb.Right()-x0) - b.m[1] - b.m[3]
+			default:
+				avail = cb.Right() - x0 - b.m[1] - b.m[3]
+			}
+		case b.kind == kTable:
 		case b.staticRTL:
 			// right is the static position (CSS 2 10.3.7).
 			avail -= cb.Right() - b.staticR
