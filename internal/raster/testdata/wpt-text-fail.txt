@@ -629,6 +629,7 @@ css/css-text/white-space/eol-spaces-bidi-004.html
 css/css-text/white-space/full-width-leading-spaces-004.html
 css/css-text/white-space/hanging-whitespace-002.tentative.html
 css/css-text/white-space/hanging-whitespace-003.tentative.html
+css/css-text/white-space/hanging-whitespace-004.html
 css/css-text/white-space/hanging-whitespace-005.html
 css/css-text/white-space/line-edge-white-space-collapse-001.html
 css/css-text/white-space/pre-float-001.html
