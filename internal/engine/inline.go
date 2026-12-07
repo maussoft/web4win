@@ -1044,6 +1044,17 @@ trail:
 		}
 	}
 	if !hasContent {
+		// The inline boxes that start on the empty line are at its start,
+		// as containing blocks of absolute boxes in them.
+		at := x0
+		if b.st.Direction == "rtl" {
+			at = x0 + avail
+		}
+		for _, k := range li {
+			if it := items[k]; it.kind == itOpen && it.box != nil {
+				it.box.spanRects = append(it.box.spanRects, Rect{at, y, 0, 0})
+			}
+		}
 		return nil
 	}
 	// Vertical metrics.

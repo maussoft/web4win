@@ -283,6 +283,9 @@ func (p *painter) outline(b *Box) {
 	os.BorderStyle = [4]string{sty, sty, sty, sty}
 	os.BorderColor = [4]css.Color{st.OutlineColor, st.OutlineColor, st.OutlineColor, st.OutlineColor}
 	for _, r := range rects {
+		if b.kind == kInline && r.W == 0 && r.H == 0 {
+			continue // on a line without content
+		}
 		r = Rect{r.X - o - w, r.Y - o - w, r.W + 2*(o+w), r.H + 2*(o+w)}
 		if r.W <= 0 || r.H <= 0 {
 			continue
