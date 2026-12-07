@@ -862,6 +862,7 @@ func (l *layouter) tableRows(t *Box) {
 	}
 	var placed []placedCell
 	rowTop := make([]float64, len(g.rows))
+	rowBases := make([]float64, len(g.rows))
 	for ri, r := range g.rows {
 		if r.parent == nil || r.parent.kind != kRowGroup {
 			r.parent = t
@@ -925,6 +926,7 @@ func (l *layouter) tableRows(t *Box) {
 				rowBase = max(rowBase, cellBaseline(cell))
 			}
 		}
+		rowBases[ri] = rowBase
 		if rowBase >= 0 {
 			for _, cell := range g.cells[ri] {
 				if !isBaselineCell(cell) {
@@ -972,6 +974,7 @@ func (l *layouter) tableRows(t *Box) {
 		cbH = p.cssHeight
 	}
 	hh := t.definiteHeight(cbH)
+	definite := hh >= 0
 	if hh >= 0 || !t.st.MinHeight.Auto {
 		hh = t.clampH(max(hh, 0), cbH)
 	}
@@ -1103,6 +1106,23 @@ func (l *layouter) tableRows(t *Box) {
 		full := rowTop[lr] + heights[lr] - top
 		oldTop := cell.y - cell.b[0] - cell.p[0]
 		shift(cell, 0, top-oldTop)
+		if definite && pctHeightInside(cell) {
+			// In a table of a known height, percentage heights in the
+			// cells are of the heights of their rows, as in browsers:
+			// now that those are known, the content is laid out again.
+			// Elsewhere they are of the height of the cell when it has
+			// one, else they do not apply.
+			mc := margins{}
+			cell.floatList = &floats{}
+			l.layoutChildren(cell, max(0, full-cell.bpV()), &mc, cell.floatList, false)
+			cell.h = cell.contentH
+			if base := rowBases[pc.row]; base >= 0 && isBaselineCell(cell) {
+				if dy := base - cellBaseline(cell); dy > 0 {
+					shiftContent(cell, dy)
+					cell.h += dy
+				}
+			}
+		}
 		content := cell.h
 		cell.h = max(content, full-cell.bpV())
 		if cut {
@@ -1149,6 +1169,28 @@ func (l *layouter) tableRows(t *Box) {
 		t.lastBase = t.baseline
 	}
 	relTableParts(t, t)
+}
+
+// pctHeightInside reports whether a box in the content of a cell has a
+// height, min-height or max-height that is a percentage of the cell.
+func pctHeightInside(b *Box) bool {
+	for _, k := range b.kids {
+		if k.kind == kText || k.outOfFlow() {
+			continue
+		}
+		st := k.st
+		if st.Height.IsPct() || st.MinHeight.IsPct() || st.MaxHeight.IsPct() {
+			return true
+		}
+		// Percentages skip anonymous blocks, and inline boxes do not
+		// take them.
+		if k.kind == kInline || k.kind == kBlock && k.node == nil && k.pseudo == "" {
+			if pctHeightInside(k) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // isBaselineCell reports whether a cell is aligned on the baseline of its
