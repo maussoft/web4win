@@ -989,6 +989,9 @@ func (p *mcPlacer) content(b *Box) {
 
 func (p *mcPlacer) box(k *Box) {
 	if k.outOfFlow() {
+		if p.staticFlow(k) {
+			return
+		}
 		c := p.pieces[p.at(k.staticY)]
 		k.staticX += c.dx
 		k.staticR += c.dx
@@ -1047,7 +1050,20 @@ func (p *mcPlacer) flow(k *Box) {
 	}
 	c0, c1 := p.at(r.Y), p.at(max(r.Y, r.Bottom()-2*mcEps))
 	if monolithic(k) {
-		shift(k, p.pieces[c0].dx, p.pieces[c0].dy)
+		c := p.pieces[c0]
+		shift(k, c.dx, c.dy)
+		var static func(b *Box)
+		static = func(b *Box) {
+			for _, d := range b.kids {
+				if d.outOfFlow() && p.staticFlow(d) {
+					d.staticX -= c.dx
+					d.staticR -= c.dx
+					d.staticY -= c.dy
+				}
+				static(d)
+			}
+		}
+		static(k)
 		return
 	}
 	// Its content moves piece by piece: floats in it may reach other
@@ -1093,6 +1109,19 @@ func (p *mcPlacer) flow(k *Box) {
 	defer func(first int) { p.first = first }(p.first)
 	p.first = c0
 	p.content(k)
+}
+
+// staticFlow tells that an absolutely positioned box at its static
+// position goes in pieces as its containing block, which these columns
+// break, from that position in the single column; see absInColumns.
+func (p *mcPlacer) staticFlow(k *Box) bool {
+	k.staticFlow = false
+	if k.st.Position == "absolute" && k.st.Top.Auto && k.st.Bottom.Auto {
+		if cb := absCB(k); cb != nil && cb.kind == kBlock && len(cb.colPieces) > 0 && &cb.colPieces[0] == &p.pieces[0] {
+			k.staticFlow = true
+		}
+	}
+	return k.staticFlow
 }
 
 // markers moves the list marker of k with the line it is on.
@@ -1195,18 +1224,25 @@ func hasSpanner(b *Box) bool {
 
 // absInColumns moves an absolutely positioned box whose containing block
 // columns break into those columns, in pieces as the content of that
-// block. One at its static position is there already.
+// block. One at its static position is there already, unless it is in
+// that block, see mcPlacer.box.
 func absInColumns(b *Box) {
-	if b.st.Position != "absolute" || b.st.Top.Auto && b.st.Bottom.Auto {
+	if b.st.Position != "absolute" || b.st.Top.Auto && b.st.Bottom.Auto && !b.staticFlow {
 		return
 	}
+	if p := absCB(b); p != nil && p.kind == kBlock && len(p.colFrags) > 0 {
+		pl := mcPlacer{pieces: p.colPieces, atomic: map[*Box]int{}}
+		pl.flow(b)
+	}
+}
+
+// absCB returns the box that is the containing block of an absolutely
+// positioned box.
+func absCB(b *Box) *Box {
 	for p := b.parent; p != nil; p = p.parent {
 		if p.st.positioned() || p.st.containsFixed() && p.kind != kInline {
-			if p.kind == kBlock && len(p.colFrags) > 0 {
-				pl := mcPlacer{pieces: p.colPieces, atomic: map[*Box]int{}}
-				pl.flow(b)
-			}
-			return
+			return p
 		}
 	}
+	return nil
 }
