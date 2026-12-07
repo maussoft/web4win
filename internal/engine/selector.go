@@ -2,6 +2,7 @@ package engine
 
 import (
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -421,6 +422,15 @@ func (x *simple) matchPseudo(n *html.Node, ctx *selCtx) bool {
 			}
 		}
 		return false
+	case "heading":
+		lv := headingLevel(n)
+		if lv == 0 {
+			return false
+		}
+		if x.args == nil {
+			return true
+		}
+		return slices.Contains(x.args, strconv.Itoa(lv))
 	case "dir":
 		return x.args[0] == directionality(n)
 	case "link", "any-link":
@@ -1246,14 +1256,14 @@ var (
 func init() {
 	for _, p := range strings.Fields(`active any-link autofill blank checked closed current default defined disabled
 		empty enabled first first-child first-of-type focus focus-visible focus-within fullscreen future host hover
-		in-range indeterminate invalid last-child last-of-type left link local-link modal muted only-child only-of-type
+		heading in-range indeterminate invalid last-child last-of-type left link local-link modal muted only-child only-of-type
 		open optional out-of-range past paused picture-in-picture placeholder-shown playing popover-open read-only
 		read-write required right root scope seeking stalled buffering target target-current target-within user-invalid user-valid valid
 		visited volume-locked -moz-focusring -webkit-autofill -moz-placeholder -moz-ui-invalid -moz-any-link`) {
 		plainPseudoClasses[p] = true
 	}
 	for _, p := range strings.Fields(`not is where matches -webkit-any -moz-any has nth-child nth-last-child nth-of-type
-		nth-last-of-type nth-col nth-last-col lang dir host host-context state current`) {
+		nth-last-of-type nth-col nth-last-col lang dir heading host host-context state current`) {
 		funcPseudoClasses[p] = true
 	}
 	for _, p := range strings.Fields(`before after first-letter first-line marker placeholder selection backdrop
@@ -1436,6 +1446,16 @@ func (p *selParser) pseudo(s *selector, c *compound, inner bool) bool {
 			x.args = append(x.args, asciiLower(v))
 		}
 		s.spec[1]++
+	case "heading":
+		// The levels, a list of integers.
+		for _, a := range splitTopLevel(args) {
+			v, err := strconv.Atoi(strings.Trim(a, " \t\n\r\f"))
+			if err != nil {
+				return false
+			}
+			x.args = append(x.args, strconv.Itoa(v))
+		}
+		s.spec[1]++
 	case "dir":
 		sub.ws()
 		v, ok := sub.ident()
@@ -1588,4 +1608,46 @@ func parseNth(s string) (a, b int, ok bool) {
 		return 0, 0, false
 	}
 	return 0, sign * v, true
+}
+
+// headingLevel returns the heading level of n, from 1 to 9: that of an h1
+// to h6 element plus its heading offset, or 0 when it is no heading.
+func headingLevel(n *html.Node) int {
+	if !htmlElement(n) {
+		return 0
+	}
+	var base int
+	switch n.DataAtom {
+	case atom.H1:
+		base = 1
+	case atom.H2:
+		base = 2
+	case atom.H3:
+		base = 3
+	case atom.H4:
+		base = 4
+	case atom.H5:
+		base = 5
+	case atom.H6:
+		base = 6
+	default:
+		return 0
+	}
+	return min(base+headingOffset(n), 9)
+}
+
+// headingOffset returns the heading offset of n: the sum of the
+// headingoffset attributes of n and its ancestors up to one with the
+// headingreset attribute, at most 8.
+func headingOffset(n *html.Node) int {
+	off := 0
+	for a := n; a != nil && a.Type == html.ElementNode; a = a.Parent {
+		if v, ok := htmlNonNegative(attrVal(a, "headingoffset")); ok && htmlElement(a) {
+			off += min(v, 8)
+		}
+		if _, ok := getAttr(a, "headingreset"); ok && htmlElement(a) || off >= 8 {
+			break
+		}
+	}
+	return min(off, 8)
 }

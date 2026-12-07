@@ -32,12 +32,13 @@ blockquote, figure { margin: 1em 40px }
 dd { margin-inline-start: 40px }
 address, cite, dfn, em, i, var { font-style: italic }
 b, strong, th { font-weight: bold }
-h1 { font-size: 2em; margin: 0.67em 0; font-weight: bold }
-h2 { font-size: 1.5em; margin: 0.83em 0; font-weight: bold }
-h3 { font-size: 1.17em; margin: 1em 0; font-weight: bold }
-h4 { margin: 1.33em 0; font-weight: bold }
-h5 { font-size: 0.83em; margin: 1.67em 0; font-weight: bold }
-h6 { font-size: 0.67em; margin: 2.33em 0; font-weight: bold }
+:where(:heading) { font-weight: bold }
+:where(:heading(1)) { font-size: 2em; margin: 0.67em 0 }
+:where(:heading(2)) { font-size: 1.5em; margin: 0.83em 0 }
+:where(:heading(3)) { font-size: 1.17em; margin: 1em 0 }
+:where(:heading(4)) { margin: 1.33em 0 }
+:where(:heading(5)) { font-size: 0.83em; margin: 1.67em 0 }
+:where(:heading(6, 7, 8, 9)) { font-size: 0.67em; margin: 2.33em 0 }
 article h1, aside h1, nav h1, section h1 { font-size: 1.5em; margin: 0.83em 0 }
 pre, listing, xmp, plaintext { white-space: pre; margin: 1em 0 }
 pre, code, kbd, samp, tt, listing, xmp, plaintext { font-family: monospace; text-autospace: no-autospace }
