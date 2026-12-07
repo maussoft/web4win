@@ -6,7 +6,6 @@ css/css-flexbox/abspos/flex-abspos-staticpos-margin-002.html
 css/css-flexbox/abspos/flex-abspos-staticpos-margin-003.html
 css/css-flexbox/abspos/position-absolute-containing-block-001.html
 css/css-flexbox/abspos/position-absolute-containing-block-002.html
-css/css-flexbox/align-baseline.html
 css/css-flexbox/align-self-016.html
 css/css-flexbox/alignment/flex-align-baseline-column-vert-lr-rtl-wrap-reverse.html
 css/css-flexbox/alignment/flex-align-baseline-column-vert-rl-rtl-wrap-reverse.html
@@ -73,8 +72,6 @@ css/css-flexbox/flexbox-align-self-horiz-004.xhtml
 css/css-flexbox/flexbox-align-self-vert-002.xhtml
 css/css-flexbox/flexbox-align-self-vert-rtl-001.xhtml
 css/css-flexbox/flexbox-align-self-vert-rtl-002.xhtml
-css/css-flexbox/flexbox-align-self-vert-rtl-003.xhtml
-css/css-flexbox/flexbox-align-self-vert-rtl-004.xhtml
 css/css-flexbox/flexbox-align-self-vert-rtl-005.xhtml
 css/css-flexbox/flexbox-baseline-multi-line-horiz-004.html
 css/css-flexbox/flexbox-baseline-multi-line-vert-002.html

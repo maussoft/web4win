@@ -75,14 +75,8 @@ func flexAlign(k, c *Box, ax flexAxes) string {
 	case "normal", "", "stretch":
 		return "stretch"
 	case "first baseline", "baseline":
-		if !ax.row {
-			return "flex-start"
-		}
 		return "baseline"
 	case "last baseline":
-		if !ax.row {
-			return "flex-end"
-		}
 		return a
 	case "start", "self-start":
 		if ax.wrapRev {
@@ -518,7 +512,7 @@ func (l *layouter) layoutFlexPct(c *Box, cssH, pctH float64) {
 		}
 		first := fl.items[0]
 		for _, it := range fl.items {
-			if it.align == "baseline" {
+			if it.align == "baseline" && row {
 				first = it
 				break
 			}
@@ -1051,7 +1045,9 @@ func (l *layouter) contentIntrinsic(b *Box) (float64, float64) {
 func (l *layouter) flexItemCross(it *flexItem, row bool) {
 	k := it.b
 	if !row {
+		// Baselines across a column are synthesized at the left edges.
 		it.cross = k.w + k.bpH() + k.m[1] + k.m[3]
+		it.ascent, it.descent = 0, it.cross
 		return
 	}
 	it.cross = k.h + k.bpV() + k.m[0] + k.m[2]
