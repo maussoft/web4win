@@ -169,14 +169,22 @@ func Rename(data []byte, family string) ([]byte, error) {
 		if off < 0 || l < 0 || off+l > len(data) || off+l < off {
 			return nil, errFormat
 		}
-		tables = append(tables, table{tag, data[off : off+l]})
+		t := data[off : off+l]
+		if tag == tagHead && l >= 12 {
+			// The checksum adjustment is computed again below, with it
+			// zero in the checksum of the table.
+			t = append([]byte(nil), t...)
+			be.PutUint32(t[8:], 0)
+		}
+		tables = append(tables, table{tag, t})
 	}
-	// The names in UTF-16 for Windows, English: family, subfamily, full
-	// name and PostScript name.
+	// The names in UTF-16 for Windows, English: family, subfamily, unique
+	// name, full name and PostScript name: the names that Firefox writes
+	// when it renames a font for GDI.
 	names := []struct {
 		id uint16
 		s  string
-	}{{1, family}, {2, "Regular"}, {4, family}, {6, family}}
+	}{{1, family}, {2, "Regular"}, {3, family}, {4, family}, {6, family}}
 	var strs []byte
 	nt := be.AppendUint16(nil, 0)
 	nt = be.AppendUint16(nt, uint16(len(names)))
@@ -195,7 +203,13 @@ func Rename(data []byte, family string) ([]byte, error) {
 		strs = append(strs, u...)
 	}
 	tables = append(tables, table{tagOf("name"), append(nt, strs...)})
-	return buildSFNT(be.Uint32(data), tables), nil
+	out := buildSFNT(be.Uint32(data), tables)
+	// The checksum of the whole file, which the new name table changes,
+	// goes in the head table.
+	if head := Table(out, "head"); len(head) >= 12 {
+		be.PutUint32(head[8:], 0xb1b0afba-checksum(out))
+	}
+	return out, nil
 }
 
 // Info is what the OS/2 table of a font says about its style.

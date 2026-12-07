@@ -70,6 +70,27 @@ func TestDecode(t *testing.T) {
 	if f.NumGlyphs() != want.NumGlyphs() {
 		t.Error("the renamed font lost glyphs")
 	}
+	for _, id := range []sfnt.NameID{sfnt.NameIDSubfamily, sfnt.NameIDUniqueIdentifier, sfnt.NameIDFull, sfnt.NameIDPostScript} {
+		if name, err := f.Name(nil, id); err != nil || name == "" {
+			t.Errorf("the renamed font has no name %d: %v", id, err)
+		}
+	}
+	// The checksum of the whole file, with the adjustment in head, is
+	// the magic number of the format.
+	if sum := checksum(renamed); sum != 0xb1b0afba {
+		t.Errorf("the checksum of the renamed font is %#x", sum)
+	}
+	for i := range int(renamed[4])<<8 | int(renamed[5]) {
+		rec := renamed[12+16*i:]
+		tag := string(rec[:4])
+		data := append([]byte(nil), Table(renamed, tag)...)
+		if tag == "head" {
+			data[8], data[9], data[10], data[11] = 0, 0, 0, 0
+		}
+		if got, want := uint32(rec[4])<<24|uint32(rec[5])<<16|uint32(rec[6])<<8|uint32(rec[7]), checksum(data); got != want {
+			t.Errorf("the checksum of %s is %#x, want %#x", tag, got, want)
+		}
+	}
 	if _, err := Decode([]byte("wOF2 not really a font file at all")); err == nil {
 		t.Error("a broken file decodes")
 	}
