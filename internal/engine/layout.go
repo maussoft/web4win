@@ -1500,7 +1500,7 @@ func (l *layouter) layoutAbsolute(b *Box) {
 		} else {
 			l.replacedSize(b, cb.W, cb.H)
 		}
-		if b.ctl != CtlNone && b.ctl != CtlCheckbox && b.ctl != CtlRadio && b.img == nil {
+		if (b.ctl != CtlNone && b.ctl != CtlCheckbox && b.ctl != CtlRadio || b.isGauge) && b.img == nil {
 			// A form control stretches between insets, like a block,
 			// where its size is auto.
 			if st.Width.Auto && st.Width.Kw == 0 && !autoL && !autoR {

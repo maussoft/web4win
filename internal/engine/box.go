@@ -61,12 +61,17 @@ type Box struct {
 	text     string // kText
 	pseudo   string
 
-	img        image.Image
-	imgURL     string
-	intrW      float64 // intrinsic size of a replaced box, in device pixels
-	intrH      float64
-	ctl        ControlKind
-	ctlText    string // text drawn in a control
+	img     image.Image
+	imgURL  string
+	intrW   float64 // intrinsic size of a replaced box, in device pixels
+	intrH   float64
+	ctl     ControlKind
+	ctlText string // text drawn in a control
+	// The filled part of a meter or progress bar, from 0 to 1, with its
+	// color; a progress bar without a value has a negative one.
+	gauge      float64
+	gaugeColor css.Color
+	isGauge    bool
 	listNumber int
 	// The marker of a list item: markerSt is the style of ::marker, and
 	// its content, when not normal, makes markerStr or no marker.
@@ -1288,6 +1293,18 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 			b.ctlText = attrVal(n, "src")
 		}
 		return b
+	case atom.Meter, atom.Progress:
+		// A bar 5em or 10em wide and 1em high, with the part that its
+		// value fills.
+		b := bd.newBox(kReplaced, n, st)
+		b.isGauge = true
+		b.intrW, b.intrH = 5*st.FontSize, st.FontSize
+		if n.DataAtom == atom.Progress {
+			b.intrW = 10 * st.FontSize
+		}
+		b.noRatio = true
+		b.gauge, b.gaugeColor = gaugeValue(n)
+		return b
 	case atom.Input:
 		t := strings.ToLower(attrVal(n, "type"))
 		b := bd.newBox(kReplaced, n, st)
@@ -2005,4 +2022,58 @@ func additive(n int, style string) string {
 		}
 	}
 	return b.String()
+}
+
+// gaugeValue returns how far meter or progress bar n is filled, from 0
+// to 1, and its color, as the HTML standard says; an indeterminate
+// progress bar returns -1.
+func gaugeValue(n *html.Node) (float64, css.Color) {
+	attr := func(name string, def float64) float64 {
+		if v, ok := htmlFloat(attrVal(n, name)); ok {
+			return v
+		}
+		return def
+	}
+	if n.DataAtom == atom.Progress {
+		accent := css.Color{R: 0x00, G: 0x75, B: 0xff, A: 255}
+		if _, ok := getAttr(n, "value"); !ok {
+			return -1, accent
+		}
+		mx := attr("max", 1)
+		if mx <= 0 {
+			mx = 1
+		}
+		v := min(max(attr("value", 0), 0), mx)
+		return v / mx, accent
+	}
+	lo := attr("min", 0)
+	hi := max(attr("max", 1), lo)
+	v := min(max(attr("value", 0), lo), hi)
+	low := min(max(attr("low", lo), lo), hi)
+	high := min(max(attr("high", hi), low), hi)
+	opt := min(max(attr("optimum", (lo+hi)/2), lo), hi)
+	var good, okay, bad = css.Color{R: 0x10, G: 0x7c, B: 0x10, A: 255}, css.Color{R: 0xff, G: 0xb9, B: 0x00, A: 255}, css.Color{R: 0xd8, G: 0x3b, B: 0x01, A: 255}
+	// The region of the value relative to that of the optimum: the
+	// same, next to it, or two regions away.
+	region := func(x float64) int {
+		switch {
+		case x < low:
+			return 0
+		case x > high:
+			return 2
+		}
+		return 1
+	}
+	c := good
+	switch d := region(v) - region(opt); {
+	case d == 1 || d == -1:
+		c = okay
+	case d != 0:
+		c = bad
+	}
+	f := 0.0
+	if hi > lo {
+		f = (v - lo) / (hi - lo)
+	}
+	return f, c
 }

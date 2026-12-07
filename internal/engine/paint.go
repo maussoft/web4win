@@ -1254,6 +1254,23 @@ func (p *painter) replaced(b *Box) {
 		p.emit(Op{Kind: OpText, X: x, Y: math.Round(y), Text: s, Font: f, Color: st.fillColor()})
 		p.popClip()
 	}
+	if b.isGauge {
+		// A gray track with the filled part, in the content box.
+		r := snapRect(cr)
+		if r.W > 0 && r.H > 0 {
+			rad := min(r.H/2, 4*p.l.scale)
+			p.emit(Op{Kind: OpFill, R: r, Color: css.Color{R: 0xef, G: 0xef, B: 0xef, A: 255}, Radius: rad})
+			if b.gauge > 0 {
+				w := math.Round(r.W * b.gauge)
+				if st.Direction == "rtl" {
+					p.emit(Op{Kind: OpFill, R: Rect{r.Right() - w, r.Y, w, r.H}, Color: b.gaugeColor, Radius: rad})
+				} else {
+					p.emit(Op{Kind: OpFill, R: Rect{r.X, r.Y, w, r.H}, Color: b.gaugeColor, Radius: rad})
+				}
+			}
+		}
+		return
+	}
 	switch b.ctl {
 	case CtlText, CtlPassword:
 		text := b.ctlText

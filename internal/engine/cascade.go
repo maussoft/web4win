@@ -859,6 +859,46 @@ func htmlNonNegative(v string) (int, bool) {
 	return n, ok && n >= 0
 }
 
+// htmlFloat parses an attribute by the rules for parsing floating-point
+// number values of HTML.
+func htmlFloat(v string) (float64, bool) {
+	v = strings.TrimLeft(v, " \t\n\f\r")
+	i := 0
+	if i < len(v) && (v[i] == '-' || v[i] == '+') {
+		i++
+	}
+	digits := func() int {
+		j := i
+		for i < len(v) && v[i] >= '0' && v[i] <= '9' {
+			i++
+		}
+		return i - j
+	}
+	n := digits()
+	if i < len(v) && v[i] == '.' && i+1 < len(v) && v[i+1] >= '0' && v[i+1] <= '9' {
+		i++
+		n += digits()
+	}
+	if n == 0 {
+		return 0, false
+	}
+	if i < len(v) && (v[i] == 'e' || v[i] == 'E') {
+		j := i
+		i++
+		if i < len(v) && (v[i] == '-' || v[i] == '+') {
+			i++
+		}
+		if digits() == 0 {
+			i = j
+		}
+	}
+	f, err := strconv.ParseFloat(v[:i], 64)
+	if err != nil {
+		return 0, false
+	}
+	return f, true
+}
+
 // htmlDimension parses an attribute by the rules for parsing dimension
 // values of HTML, as a length in px or a percentage. With nonzero, zero is
 // an error.
