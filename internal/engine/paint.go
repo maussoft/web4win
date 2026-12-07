@@ -26,6 +26,7 @@ type painter struct {
 	linkOf  map[*html.Node]string
 	shadow  *Shadow // the text shadow that temit draws
 	allText bool    // collecting the text for background-clip: text
+	inFrag  bool    // painting a piece of a block that columns break
 }
 
 func (p *painter) emit(op Op) {
@@ -295,6 +296,12 @@ func (p *painter) outline(b *Box) {
 	if st.Display == "table-column" || st.Display == "table-column-group" {
 		return // columns have no boxes of their own to outline
 	}
+	if len(b.colFrags) > 0 && !p.inFrag {
+		p.inFrag = true
+		p.inPieces(b, func() { p.outline(b) })
+		p.inFrag = false
+		return
+	}
 	rects := []Rect{b.borderBox()}
 	if b.kind == kInline {
 		rects = append(slices.Clip(b.spanRects), b.atomRects...)
@@ -359,16 +366,11 @@ func (p *painter) atomic(b *Box) {
 		defer p.emit(Op{Kind: OpLayerEnd, Width: b.st.Opacity})
 	}
 	p.background(b)
-	clip := clips(b)
-	if clip {
-		p.pushClip(clipBox(b))
-	}
-	p.flowBlocks(b)
-	p.flowFloats(b)
-	p.flowInline(b)
-	if clip {
-		p.popClip()
-	}
+	p.clipped(b, func() {
+		p.flowBlocks(b)
+		p.flowFloats(b)
+		p.flowInline(b)
+	})
 }
 
 // inLine tells that a child of b is painted with the lines of b: an
@@ -410,13 +412,7 @@ func (p *painter) flowBlocks(b *Box) {
 		}
 		p.outsideClip(b, k, func() {
 			p.background(k)
-			if clips(k) {
-				p.pushClip(clipBox(k))
-				p.flowBlocks(k)
-				p.popClip()
-			} else {
-				p.flowBlocks(k)
-			}
+			p.clipped(k, func() { p.flowBlocks(k) })
 		})
 	}
 	if b.coll != nil {
@@ -451,13 +447,7 @@ func (p *painter) flowFloats(b *Box) {
 			continue
 		}
 		p.outsideClip(b, k, func() {
-			if clips(k) {
-				p.pushClip(clipBox(k))
-				p.flowFloats(k)
-				p.popClip()
-			} else {
-				p.flowFloats(k)
-			}
+			p.clipped(k, func() { p.flowFloats(k) })
 		})
 	}
 }
@@ -476,13 +466,7 @@ func (p *painter) flowInline(b *Box) {
 			continue
 		}
 		p.outsideClip(b, k, func() {
-			if clips(k) {
-				p.pushClip(clipBox(k))
-				p.flowInline(k)
-				p.popClip()
-			} else {
-				p.flowInline(k)
-			}
+			p.clipped(k, func() { p.flowInline(k) })
 		})
 	}
 }
@@ -818,6 +802,12 @@ func (p *painter) background(b *Box) {
 	if b.st.HideEmpty && !b.st.BorderCollapse && b.st.Display == "table-cell" && emptyCell(b) {
 		return // empty-cells: hide
 	}
+	if len(b.colFrags) > 0 && !p.inFrag {
+		p.inFrag = true
+		p.inPieces(b, func() { p.background(b) })
+		p.inFrag = false
+		return
+	}
 	r := b.borderBox()
 	if b.kind == kTable {
 		r.Y += b.capTop
@@ -877,6 +867,9 @@ func (p *painter) background(b *Box) {
 	}
 	if b.kind == kReplaced {
 		p.replaced(b)
+	}
+	if b.mcol != nil {
+		p.columnRules(b)
 	}
 }
 

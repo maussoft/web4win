@@ -1,0 +1,304 @@
+package engine
+
+import (
+	"math"
+	"strings"
+
+	"github.com/maussoft/web4win/internal/css"
+)
+
+// ColumnStyle holds the properties of CSS Multi-column Layout, and the
+// break properties of CSS Fragmentation.
+type ColumnStyle struct {
+	Count     int        // column-count, 0 for auto
+	Width     css.Length // column-width, Auto for auto
+	FillAuto  bool       // column-fill: auto, else balance
+	SpanAll   bool       // column-span: all
+	RuleW     float64    // the used column-rule-width, 0 when the style is none
+	RuleStyle string     // column-rule-style, "" for none
+	RuleColor css.Color
+	ruleCur   string  // the rule colour when it depends on currentColor
+	ruleWSet  bool    // column-rule-width given, else medium
+	ruleWComp float64 // the computed column-rule-width
+	// break-before, break-after and break-inside, "" for auto.
+	Before, After, Inside string
+	Orphans, Widows       int  // 0 for the initial 2
+	containLayout         bool // contain: layout, which spanners do not span out of
+	filter                bool // filter is not none, which spanners do not span out of either
+}
+
+// multicol tells that the style makes a block container a multi-column
+// container.
+func (c *ColumnStyle) multicol() bool {
+	return c.Count > 0 || !c.Width.Auto
+}
+
+func (s *Style) setColumns(prop, lv string) {
+	c := &s.Cols
+	width := func(v string) (css.Length, bool) {
+		if v == "auto" {
+			return css.Auto, true
+		}
+		l, ok := s.length(v)
+		if !ok || l.Auto || l.Pct != 0 || negativeLength(l) {
+			return css.Length{}, false
+		}
+		return l, true
+	}
+	count := func(v string) (int, bool) {
+		if v == "auto" {
+			return 0, true
+		}
+		n, ok := css.Integer(v)
+		return n, ok && n > 0
+	}
+	switch prop {
+	case "column-count":
+		if n, ok := count(lv); ok {
+			c.Count = n
+		}
+	case "column-width":
+		if l, ok := width(lv); ok {
+			c.Width = l
+		}
+	case "columns":
+		f := css.Fields(lv)
+		if len(f) == 0 || len(f) > 2 {
+			return
+		}
+		n, w := 0, css.Auto
+		var haveN, haveW bool
+		for _, x := range f {
+			switch {
+			case x == "auto":
+			case !haveN && isInteger(x):
+				v, ok := count(x)
+				if !ok {
+					return
+				}
+				n, haveN = v, true
+			case !haveW:
+				l, ok := width(x)
+				if !ok {
+					return
+				}
+				w, haveW = l, true
+			default:
+				return
+			}
+		}
+		c.Count, c.Width = n, w
+	case "orphans", "widows":
+		if n, ok := css.Integer(lv); ok && n > 0 {
+			if prop == "orphans" {
+				c.Orphans = n
+			} else {
+				c.Widows = n
+			}
+		}
+	case "column-fill":
+		switch lv {
+		case "auto":
+			c.FillAuto = true
+		case "balance", "balance-all":
+			c.FillAuto = false
+		}
+	case "column-span":
+		switch lv {
+		case "all":
+			c.SpanAll = true
+		case "none":
+			c.SpanAll = false
+		}
+	case "column-rule", "column-rule-width", "column-rule-style", "column-rule-color":
+		w, wset, sty, col, cur := c.ruleWComp, c.ruleWSet, c.RuleStyle, c.RuleColor, c.ruleCur
+		if prop == "column-rule" {
+			w, wset, sty, col, cur = 0, false, "", css.Color{}, "currentcolor"
+		}
+		var seenW, seenS, seenC bool
+		for _, x := range css.Fields(lv) {
+			switch {
+			case (prop == "column-rule" || prop == "column-rule-style") && !seenS && isBorderStyle(x):
+				sty, seenS = x, true
+				if x == "none" {
+					sty = ""
+				}
+			case (prop == "column-rule" || prop == "column-rule-width") && !seenW && borderWidthKeywords[x] > 0:
+				w, wset, seenW = borderWidthKeywords[x]*s.scale, true, true
+			default:
+				if l, ok := s.length(x); ok && (prop == "column-rule" || prop == "column-rule-width") && !seenW && !l.Auto && l.Pct == 0 && l.Px >= 0 {
+					w, wset, seenW = l.Px, true, true
+				} else if cc, isCur, ok := css.ParseColor(x); ok && (prop == "column-rule" || prop == "column-rule-color") && !seenC {
+					col, cur, seenC = cc, "", true
+					if isCur {
+						cur = x
+					}
+				} else {
+					return
+				}
+			}
+		}
+		c.ruleWComp, c.ruleWSet, c.RuleStyle, c.RuleColor, c.ruleCur = w, wset, sty, col, cur
+	case "break-before", "break-after", "break-inside",
+		"page-break-before", "page-break-after", "page-break-inside",
+		"-webkit-column-break-before", "-webkit-column-break-after", "-webkit-column-break-inside":
+		v := lv
+		switch {
+		case v == "auto":
+			v = ""
+		case v == "always" && strings.HasPrefix(prop, "page-"):
+			v = "page" // the legacy properties are aliases
+		case v == "always" && strings.HasPrefix(prop, "-webkit-"):
+			v = "column"
+		case v == "avoid" && strings.HasPrefix(prop, "-webkit-"):
+			v = "avoid-column"
+		}
+		switch {
+		case strings.HasSuffix(prop, "-before"):
+			c.Before = v
+		case strings.HasSuffix(prop, "-after"):
+			c.After = v
+		default:
+			c.Inside = v
+		}
+	}
+}
+
+func isInteger(v string) bool {
+	_, ok := css.Integer(v)
+	return ok
+}
+
+func (s *Style) copyColumns(prop string, p *Style) {
+	c, pc := &s.Cols, &p.Cols
+	switch prop {
+	case "columns":
+		c.Count, c.Width = pc.Count, pc.Width
+	case "column-count":
+		c.Count = pc.Count
+	case "column-width":
+		c.Width = pc.Width
+	case "orphans":
+		c.Orphans = pc.Orphans
+	case "widows":
+		c.Widows = pc.Widows
+	case "column-fill":
+		c.FillAuto = pc.FillAuto
+	case "column-span":
+		c.SpanAll = pc.SpanAll
+	case "column-rule":
+		c.ruleWComp, c.ruleWSet, c.RuleStyle, c.RuleColor, c.ruleCur = pc.ruleWComp, true, pc.RuleStyle, pc.RuleColor, pc.ruleCur
+	case "column-rule-width":
+		c.ruleWComp, c.ruleWSet = pc.ruleWComp, true
+	case "column-rule-style":
+		c.RuleStyle = pc.RuleStyle
+	case "column-rule-color":
+		c.RuleColor, c.ruleCur = pc.RuleColor, pc.ruleCur
+	case "break-before", "page-break-before", "-webkit-column-break-before":
+		c.Before = pc.Before
+	case "break-after", "page-break-after", "-webkit-column-break-after":
+		c.After = pc.After
+	case "break-inside", "page-break-inside", "-webkit-column-break-inside":
+		c.Inside = pc.Inside
+	}
+}
+
+// finishColumns resolves the used width and colour of the column rule.
+func (s *Style) finishColumns() {
+	c := &s.Cols
+	if !c.ruleWSet {
+		c.ruleWComp = 3 * s.scale // medium
+	}
+	if c.ruleCur != "" {
+		c.RuleColor, _ = css.ParseColorWith(c.ruleCur, s.Color)
+	}
+	c.RuleW = c.ruleWComp
+	if c.RuleStyle == "" || c.RuleStyle == "hidden" {
+		c.RuleW = 0
+	}
+	if c.RuleW > 0 && c.RuleW < 1 {
+		c.RuleW = 1
+	}
+	c.RuleW = math.Floor(c.RuleW)
+}
+
+// forcedBreak tells that a break-before or break-after value forces a
+// break between columns. Page breaks do not: there are no pages.
+func forcedBreak(v string) bool {
+	switch v {
+	case "column", "always", "all":
+		return true
+	}
+	return false
+}
+
+// avoidBreak tells that break-inside keeps the box in one column.
+func avoidBreak(v string) bool {
+	return v == "avoid" || v == "avoid-column"
+}
+
+// ---- painting ----
+
+// inPieces paints a block that columns break: each piece in its column.
+func (p *painter) inPieces(b *Box, paint func()) {
+	const far = 1e7
+	for _, f := range b.colFrags {
+		top, bottom := max(f.top, -far), min(f.bottom, far)
+		p.pushClip(Rect{-far, top, 2 * far, bottom - top})
+		b.x, b.y = b.x+f.dx, b.y+f.dy
+		paint()
+		b.x, b.y = b.x-f.dx, b.y-f.dy
+		p.popClip()
+	}
+}
+
+// columnRules paints the rules between the columns of a multi-column
+// container that have content.
+func (p *painter) columnRules(b *Box) {
+	c := &b.st.Cols
+	m := b.mcol
+	if c.RuleW <= 0 {
+		return
+	}
+	rs := Style{}
+	rs.BorderStyle[3] = c.RuleStyle
+	rs.BorderColor[3] = c.RuleColor
+	rtl := b.st.Direction == "rtl"
+	for _, s := range m.sets {
+		if s.h <= 0 {
+			continue
+		}
+		for i := 1; i < s.n; i++ {
+			// In the middle of the gap.
+			x := b.x + float64(i)*(m.w+m.gap) - m.gap/2
+			if rtl {
+				x = b.x + m.fullW - float64(i)*(m.w+m.gap) + m.gap/2
+			}
+			x = math.Floor(x - c.RuleW/2)
+			p.borders(&rs, Rect{x, s.top, c.RuleW, s.h}, [4]float64{0, 0, 0, c.RuleW}, Radii{})
+		}
+	}
+}
+
+// clipped paints what paint does in the overflow clip of b, if any; that
+// of a block that columns break is in pieces too.
+func (p *painter) clipped(b *Box, paint func()) {
+	if !clips(b) {
+		paint()
+		return
+	}
+	r := clipBox(b)
+	if len(b.colFrags) == 0 {
+		p.pushClip(r)
+		paint()
+		p.popClip()
+		return
+	}
+	for _, f := range b.colFrags {
+		c := Rect{r.X + f.dx, r.Y + f.dy, r.W, r.H}
+		top, bottom := max(c.Y, f.top), min(c.Bottom(), f.bottom)
+		p.pushClip(Rect{c.X, top, c.W, max(0, bottom-top)})
+		paint()
+		p.popClip()
+	}
+}

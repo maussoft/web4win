@@ -144,6 +144,8 @@ type Box struct {
 	legendExtra float64
 	legendOff   float64
 	legendGap   [3]float64 // the left and right of the legend from the content box, without a relative offset, and its margin bottom from the border box
+	mcol        *multicol  // the columns of a multi-column container
+	colFrags    []colFrag  // the pieces of a block that the columns break, see multicol.go
 }
 
 func (b *Box) isInlineLevel() bool {

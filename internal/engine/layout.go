@@ -31,6 +31,7 @@ type layouter struct {
 	depth         int
 	flexStruts    map[*Box]float64 // collapsed flex items: the cross size of their lines
 	clamp         *clampCtx        // the line-clamp container whose lines are laid out
+	spanCtx       *Box             // the multi-column container whose content is laid out, for spanners
 }
 
 func (l *layouter) font(st *Style) Font {
@@ -432,7 +433,7 @@ func (l *layouter) besideEdges(b *Box, fl *floats, top, h, l0, r0, x, cbW float6
 // establishesBFC tells that the box starts a new block formatting context.
 func (b *Box) establishesBFC() bool {
 	st := b.st
-	if st.floats() || st.outOfFlow() || st.ListRoot || clampsLines(b) {
+	if st.floats() || st.outOfFlow() || st.ListRoot || clampsLines(b) || b.kind == kBlock && st.Cols.multicol() {
 		return true
 	}
 	if st.Overflow != "visible" && !viewportOverflow(b) {
@@ -492,6 +493,15 @@ func shift(b *Box, dx, dy float64) {
 		op.R.Y += dy
 		op.X += dx
 		op.Y += dy
+	}
+	for i := range b.colFrags {
+		b.colFrags[i].top += dy
+		b.colFrags[i].bottom += dy
+	}
+	if b.mcol != nil {
+		for i := range b.mcol.sets {
+			b.mcol.sets[i].top += dy
+		}
 	}
 	if b.floatList != nil {
 		b.floatList.minY += dy
@@ -879,6 +889,23 @@ func containerAlign(b *Box) string {
 // the first child may collapse through the top of b (mc holds the margins
 // so far); then b.y is set when that collapsing ends.
 func (l *layouter) layoutChildren(b *Box, cssH float64, mc *margins, fl *floats, collapseTop bool) {
+	if b.kind == kBlock && b.st.Cols.multicol() {
+		l.layoutMulticol(b, cssH, mc, fl)
+		return
+	}
+	b.mcol = nil
+	if l.spanCtx != nil && (b.establishesBFC() || b.st.Transformed || b.st.Cols.filter || b.st.ContainPaint || b.st.Cols.containLayout) {
+		// A spanner spans the columns of its own formatting context only.
+		save := l.spanCtx
+		l.spanCtx = nil
+		defer func() { l.spanCtx = save }()
+	}
+	l.layoutFlow(b, cssH, mc, fl, collapseTop)
+}
+
+// layoutFlow is layoutChildren for a box that is not a multi-column
+// container, or for the content of one in a single column.
+func (l *layouter) layoutFlow(b *Box, cssH float64, mc *margins, fl *floats, collapseTop bool) {
 	l.depth++
 	defer func() { l.depth-- }()
 	defer l.startClamp(b, cssH)()
@@ -988,7 +1015,13 @@ func (l *layouter) layoutChildren(b *Box, cssH float64, mc *margins, fl *floats,
 				continue
 			}
 			y0, lastLine := y, l.clampLast()
-			y = l.layoutBlockLevel(k, b.x, y, b.w, kidsH, cmc, fl)
+			if m := l.spanCtx; m != nil && (k.st.Cols.SpanAll || b == m && isLegend(k, m)) {
+				// A spanner is as wide as the multi-column container.
+				m.mcol.spanners = append(m.mcol.spanners, k)
+				y = l.layoutBlockLevel(k, m.x, y, m.mcol.fullW, kidsH, cmc, fl)
+			} else {
+				y = l.layoutBlockLevel(k, b.x, y, b.w, kidsH, cmc, fl)
+			}
 			y = l.clampAfterBlock(b, k, y0, y, lastLine)
 			// An empty child with clearance: its margins, collapsed with
 			// those of the empty siblings after it, do not collapse with

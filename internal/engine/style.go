@@ -120,6 +120,8 @@ type Style struct {
 	Grow, Shrink                   float64
 	Basis                          css.Length
 	RowGap, ColGap                 css.Length
+	colGapSet                      bool        // column-gap is a length, not normal
+	Cols                           ColumnStyle // the multi-column properties, see multicol.go
 	Order                          int
 	Grid                           gridStyle
 	Content                        []string // for ::before and ::after; nil is none
@@ -179,6 +181,7 @@ func (s *Style) inherit() *Style {
 		ObjectFit: "fill", decoColorCur: true, DecoThick: css.Auto,
 		ObjectPosX: css.Pct(50), ObjectPosY: css.Pct(50),
 		CISW: -1, CISH: -1,
+		Cols: ColumnStyle{Width: css.Auto, ruleCur: "currentcolor"},
 	}
 	c.Color, c.FontFamily, c.FontSize, c.FontWeight, c.Italic, c.SmallCaps = s.Color, s.FontFamily, s.FontSize, s.FontWeight, s.Italic, s.SmallCaps
 	c.sizeKW, c.monoScaled = s.sizeKW, s.monoScaled
@@ -201,6 +204,7 @@ func (s *Style) inherit() *Style {
 	c.rootSize, c.vw, c.vh, c.scale, c.rootLH = s.rootSize, s.vw, s.vh, s.scale, s.rootLH
 	c.fonts = s.fonts
 	c.Clamp.Ellipsis = s.Clamp.Ellipsis // block-ellipsis is inherited
+	c.Cols.Orphans, c.Cols.Widows = s.Cols.Orphans, s.Cols.Widows
 	return c
 }
 
@@ -555,10 +559,13 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			}
 		}
 	case "contain":
-		s.ContainPaint, s.ContainSize = false, 0
+		s.ContainPaint, s.ContainSize, s.Cols.containLayout = false, 0, false
 		for _, f := range css.Fields(lv) {
 			if f == "paint" || f == "strict" || f == "content" {
 				s.ContainPaint = true
+			}
+			if f == "layout" || f == "strict" || f == "content" {
+				s.Cols.containLayout = true
 			}
 			switch f {
 			case "size", "strict":
@@ -836,6 +843,8 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	case "transform":
 		s.Transformed = lv != "none"
 		s.Translate = s.parseTranslate(lv)
+	case "filter":
+		s.Cols.filter = lv != "none"
 	case "box-decoration-break", "-webkit-box-decoration-break":
 		if lv == "clone" || lv == "slice" {
 			s.DecoClone = lv == "clone"
@@ -1243,11 +1252,15 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		f := css.Fields(lv)
 		if len(f) > 0 {
 			if l, ok := s.length(f[0]); ok && !l.Auto {
-				s.RowGap, s.ColGap = l, l
+				s.RowGap, s.ColGap, s.colGapSet = l, l, true
+			} else if f[0] == "normal" {
+				s.RowGap, s.ColGap, s.colGapSet = css.Px(0), css.Px(0), false
 			}
 			if len(f) > 1 {
 				if l, ok := s.length(f[1]); ok && !l.Auto {
-					s.ColGap = l
+					s.ColGap, s.colGapSet = l, true
+				} else if f[1] == "normal" {
+					s.ColGap, s.colGapSet = css.Px(0), false
 				}
 			}
 		}
@@ -1256,8 +1269,10 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			s.RowGap = l
 		}
 	case "column-gap", "grid-column-gap":
-		if l, ok := s.length(lv); ok && !l.Auto {
-			s.ColGap = l
+		if l, ok := s.length(lv); ok && !l.Auto && !negativeLength(l) {
+			s.ColGap, s.colGapSet = l, true
+		} else if lv == "normal" {
+			s.ColGap, s.colGapSet = css.Px(0), false
 		}
 	case "order":
 		if n, ok := css.Integer(lv); ok {
@@ -1357,7 +1372,14 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		}
 	case "text-overflow":
 		s.TextOverflow = strings.TrimSpace(v)
-	case "line-clamp", "-webkit-line-clamp", "max-lines", "block-ellipsis", "continue", "columns", "column-count", "column-width":
+	case "columns", "column-count", "column-width":
+		s.setColumns(prop, lv)
+		s.setClamp(prop, v, lv)
+	case "column-fill", "column-span", "column-rule", "column-rule-width", "column-rule-style", "column-rule-color", "orphans", "widows",
+		"break-before", "break-after", "break-inside", "page-break-before", "page-break-after", "page-break-inside",
+		"-webkit-column-break-before", "-webkit-column-break-after", "-webkit-column-break-inside":
+		s.setColumns(prop, lv)
+	case "line-clamp", "-webkit-line-clamp", "max-lines", "block-ellipsis", "continue":
 		s.setClamp(prop, v, lv)
 	case "aspect-ratio":
 		// auto || <ratio>; a ratio with a zero in it is degenerate and
@@ -2035,6 +2057,16 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.Opacity = p.Opacity
 	case "line-clamp", "-webkit-line-clamp", "max-lines", "block-ellipsis", "continue":
 		s.copyClamp(prop, p)
+	case "gap", "grid-gap":
+		s.RowGap, s.ColGap, s.colGapSet = p.RowGap, p.ColGap, p.colGapSet
+	case "row-gap", "grid-row-gap":
+		s.RowGap = p.RowGap
+	case "column-gap", "grid-column-gap":
+		s.ColGap, s.colGapSet = p.ColGap, p.colGapSet
+	case "columns", "column-count", "column-width", "column-fill", "column-span", "column-rule", "column-rule-width", "column-rule-style", "column-rule-color", "orphans", "widows",
+		"break-before", "break-after", "break-inside", "page-break-before", "page-break-after", "page-break-inside",
+		"-webkit-column-break-before", "-webkit-column-break-after", "-webkit-column-break-inside":
+		s.copyColumns(prop, p)
 	case "text-overflow":
 		s.TextOverflow = p.TextOverflow
 	case "cursor":
@@ -2052,7 +2084,7 @@ var inheritedProps = map[string]bool{
 	"word-wrap": true, "white-space-collapse": true, "text-wrap": true, "text-wrap-mode": true,
 	"text-wrap-style": true, "tab-size": true, "-moz-tab-size": true, "line-break": true, "hyphens": true,
 	"-webkit-hyphens": true, "text-underline-offset": true, "text-underline-position": true, "text-shadow": true,
-	"hyphenate-character": true, "-webkit-hyphenate-character": true, "block-ellipsis": true,
+	"hyphenate-character": true, "-webkit-hyphenate-character": true, "block-ellipsis": true, "orphans": true, "widows": true,
 }
 
 // initialStyle returns a style with initial values, for "initial".
@@ -2082,6 +2114,7 @@ func (s *Style) monoSize() {
 // borders, used values of floats and positioned boxes, and decorations.
 func (s *Style) finish(parent *Style) {
 	s.monoSize()
+	s.finishColumns()
 	if !s.outlineWSet {
 		s.OutlineW = 3 * s.scale // medium
 	}
