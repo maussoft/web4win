@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"slices"
 	"sort"
 	"strings"
 
@@ -87,15 +88,12 @@ func (l *layouter) textOverflow(b *Box) {
 // opportunity, else by grapheme. Without always, a line that does not
 // overflow edge stays as it is.
 func (l *layouter) ellipsize(b *Box, ln *line, ell string, edge float64, rtl, always bool) {
-	for i, fr := range ln.frags {
-		if fr.ellipsis {
-			if !always {
-				return // done already
-			}
-			// The block ellipsis replaces that of text-overflow.
-			ln.frags = append(ln.frags[:i:i], ln.frags[i+1:]...)
-			break
+	if slices.ContainsFunc(ln.frags, func(fr frag) bool { return fr.ellipsis }) {
+		if !always {
+			return // done already
 		}
+		// The block ellipsis replaces that of text-overflow.
+		ln.frags = slices.DeleteFunc(slices.Clone(ln.frags), func(fr frag) bool { return fr.ellipsis })
 	}
 	// In mirrored coordinates for rtl, so that the line runs from left
 	// to right: s and e are the start and end of a piece.
@@ -331,7 +329,13 @@ func (l *layouter) ellipsize(b *Box, ln *line, ell string, edge float64, rtl, al
 			at[len(at)-1].font = ds
 		}
 	}
-	frags = append(frags, frag{kind: fText, x: ex, y: ln.baseline, w: ew, text: ell, st: st, font: ef, rtl: rtl && hasRTL(ell), decoAt: at, ellipsis: true})
+	// The ellipsis is a bidi paragraph of its own in the direction of
+	// the line: its runs go from left to right.
+	for _, r := range visualRuns(ell, rtl) {
+		w := l.textWidth(st, ef, r.text)
+		frags = append(frags, frag{kind: fText, x: ex, y: ln.baseline, w: w, text: r.text, st: st, font: ef, rtl: r.rtl, decoAt: at, ellipsis: true})
+		ex += w
+	}
 	ln.frags = frags
 	if always {
 		// The line is aligned again, with the ellipsis.
@@ -375,13 +379,4 @@ func (l *layouter) ellipsize(b *Box, ln *line, ell string, edge float64, rtl, al
 			}
 		}
 	}
-}
-
-func hasRTL(s string) bool {
-	for _, r := range s {
-		if r >= 0x590 && r <= 0x8ff || r >= 0xfb1d && r <= 0xfdff || r >= 0xfe70 && r <= 0xfeff {
-			return true
-		}
-	}
-	return false
 }
