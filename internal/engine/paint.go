@@ -183,7 +183,7 @@ func (p *painter) stackingContext(b *Box) {
 		return append(append([]Rect{}, cl...), clipBox(k))
 	}
 	hoist = func(k *Box, cl, abs []Rect) {
-		for _, c := range k.kids {
+		for _, c := range paintOrder(k) {
 			if stacks(c) {
 				// In tree order, which the sort by z-index keeps.
 				c.hoisted = true
@@ -210,7 +210,7 @@ func (p *painter) stackingContext(b *Box) {
 	// has its containing block above them).
 	var collect func(k *Box, cl []Rect)
 	collect = func(k *Box, cl []Rect) {
-		for _, c := range k.kids {
+		for _, c := range paintOrder(k) {
 			if c.hoisted && !ownContext(b) && b.parent != nil {
 				continue // painted by the stacking context above
 			}
@@ -391,12 +391,28 @@ func (b *Box) isItem() bool {
 	return b.parent != nil && (b.parent.kind == kFlex || b.parent.kind == kGrid) && !b.outOfFlow()
 }
 
+// paintOrder returns the children of b in the order they paint in: that
+// of the order property in a flex or grid container, where absolutely
+// positioned children have order 0.
+func paintOrder(b *Box) []*Box {
+	if b.kind != kFlex && b.kind != kGrid {
+		return b.kids
+	}
+	order := func(k *Box) int {
+		if k.outOfFlow() {
+			return 0
+		}
+		return k.st.Order
+	}
+	kids := slices.Clone(b.kids)
+	sort.SliceStable(kids, func(i, j int) bool { return order(kids[i]) < order(kids[j]) })
+	return kids
+}
+
 func (p *painter) flowBlocks(b *Box) {
 	if b.kind == kFlex || b.kind == kGrid {
 		// The items paint whole, in the order of the order property.
-		kids := slices.Clone(b.kids)
-		sort.SliceStable(kids, func(i, j int) bool { return kids[i].st.Order < kids[j].st.Order })
-		for _, k := range kids {
+		for _, k := range paintOrder(b) {
 			if !p.stacks(k) && !k.outOfFlow() {
 				p.atomic(k)
 			}

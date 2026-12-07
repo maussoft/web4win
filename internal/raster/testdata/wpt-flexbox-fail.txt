@@ -40,7 +40,6 @@ css/css-flexbox/flexbox-column-row-gap-004.html
 css/css-flexbox/flexbox-flex-wrap-flexing-003.html
 css/css-flexbox/flexbox-justify-content-wmvert-001.xhtml
 css/css-flexbox/flexbox-mbp-horiz-002v.xhtml
-css/css-flexbox/flexbox-paint-ordering-002.xhtml
 css/css-flexbox/flexbox-writing-mode-002.html
 css/css-flexbox/flexbox-writing-mode-003.html
 css/css-flexbox/flexbox-writing-mode-005.html
@@ -69,7 +68,6 @@ css/css-flexbox/image-nested-within-definite-column-flexbox.html
 css/css-flexbox/inline-flexbox-vertical-rl-image-flexitem-crash-print.html
 css/css-flexbox/intrinsic-size/row-001.html
 css/css-flexbox/justify-content-sideways-001.html
-css/css-flexbox/order/order-abs-children-painting-order.html
 css/css-flexbox/overflow-top-left.html
 css/css-flexbox/percentage-max-height-003.html
 css/css-flexbox/stretch-flex-item-checkbox-input.html
