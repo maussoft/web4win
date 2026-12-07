@@ -1429,13 +1429,16 @@ func SelectOptions(sel *html.Node) []Option {
 				continue
 			}
 			if c.DataAtom == atom.Option {
-				label := strings.Join(strings.Fields(textContent(c)), " ")
-				if l, ok := getAttr(c, "label"); ok {
+				// The label attribute unless it is empty, else the text,
+				// which is the value without a value attribute too.
+				text := strings.Join(strings.Fields(textContent(c)), " ")
+				label := text
+				if l := attrVal(c, "label"); l != "" {
 					label = l
 				}
 				val, ok := getAttr(c, "value")
 				if !ok {
-					val = label
+					val = text
 				}
 				_, selected := getAttr(c, "selected")
 				_, disabled := getAttr(c, "disabled")
