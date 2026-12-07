@@ -109,6 +109,20 @@ func (s *Style) parseBgImage(x, baseURL string) (BgImage, bool) {
 		return BgImage{}, false
 	}
 	switch {
+	case name == "light-dark":
+		// Pages are always shown in the light scheme.
+		if parts := css.SplitTop(args, ','); len(parts) == 2 {
+			light, ok := s.parseBgImage(strings.TrimSpace(parts[0]), baseURL)
+			if _, ok2 := s.parseBgImage(strings.TrimSpace(parts[1]), baseURL); ok && ok2 {
+				if light.none() {
+					// none here is a transparent image, without a
+					// natural size like a gradient.
+					light.Gradient = &Gradient{Angle: 180, Stops: []GradientStop{{Pos: css.Auto}}}
+				}
+				return light, true
+			}
+		}
+		return BgImage{}, false
 	case strings.Contains(name, "gradient"):
 		if g := s.parseGradient(name, args); g != nil {
 			return BgImage{Gradient: g}, true
