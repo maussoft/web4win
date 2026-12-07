@@ -206,18 +206,29 @@ func unclamp(b *Box) {
 // not the absolutely positioned boxes whose containing block is not
 // hidden.
 func hideClamped(b *Box, posHidden bool) {
+	hideFixed(b, posHidden, false)
+}
+
+// hideFixed hides b as hideClamped does; posHidden and fixedHidden tell
+// that the containing block of the absolutely positioned and the fixed
+// boxes in it is hidden.
+func hideFixed(b *Box, posHidden, fixedHidden bool) {
 	b.clamped = true
-	posHidden = posHidden || b.st.positioned()
+	cb := b.st.containsFixed() && b.kind != kInline
+	posHidden = posHidden || b.st.positioned() || cb
+	fixedHidden = fixedHidden || cb
 	for _, k := range b.kids {
 		switch k.st.Position {
 		case "fixed":
-			continue
+			if !fixedHidden {
+				continue
+			}
 		case "absolute":
 			if !posHidden {
 				continue
 			}
 		}
-		hideClamped(k, posHidden)
+		hideFixed(k, posHidden, fixedHidden)
 	}
 }
 
