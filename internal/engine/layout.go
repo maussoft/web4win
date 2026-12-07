@@ -36,6 +36,7 @@ type layouter struct {
 	clamp         *clampCtx        // the line-clamp container whose lines are laid out
 	spanCtx       *Box             // the multi-column container whose content is laid out, for spanners
 	frag          *fragCtx         // how that container breaks its content
+	spanned       [][2]float64     // where the spanners laid out so far start, and their height
 }
 
 func (l *layouter) font(st *Style) Font {
@@ -926,6 +927,7 @@ func (l *layouter) layoutFlow(b *Box, cssH float64, mc *margins, fl *floats, col
 	defer func() { l.depth-- }()
 	defer l.startClamp(b, cssH)()
 	b.cssHeight = cssH
+	spanned := len(l.spanned)
 	kidsH := cssH // the height that percentages of the children are of
 	if cssH < 0 && b.node == nil && b.pseudo == "" && b.parent != nil && b.kind == kBlock {
 		// Percentages skip an anonymous block.
@@ -1035,6 +1037,7 @@ func (l *layouter) layoutFlow(b *Box, cssH float64, mc *margins, fl *floats, col
 				// A spanner is as wide as the multi-column container.
 				m.mcol.spanners = append(m.mcol.spanners, k)
 				y = l.layoutBlockLevel(k, m.x, y, m.mcol.fullW, kidsH, cmc, fl)
+				l.spanned = append(l.spanned, [2]float64{y0, y - y0})
 			} else {
 				y = l.layoutBlockLevel(k, b.x, y, b.w, kidsH, cmc, fl)
 			}
@@ -1160,6 +1163,15 @@ func (l *layouter) layoutFlow(b *Box, cssH float64, mc *margins, fl *floats, col
 		b.h = max(0, b.kwClampH(b.clampH(max(0, h)+x, b.parentHeight()), kwH+x)-x)
 	} else {
 		b.h = b.kwClampH(b.clampH(max(0, h), b.parentHeight()), kwH)
+	}
+	if cssH >= 0 && b != l.spanCtx {
+		// Its height is that of its pieces in the columns: the
+		// spanners in it before it ends take room besides.
+		for _, sp := range l.spanned[spanned:] {
+			if sp[0] < b.y+b.h-0.01 {
+				b.h += sp[1]
+			}
+		}
 	}
 	if dy := l.alignContentShift(b, content); dy != 0 {
 		shiftContent(b, dy)

@@ -578,10 +578,10 @@ func (l *layouter) layoutMulticol(b *Box, cssH float64, mc *margins, fl *floats)
 		b.mcol = m
 		b.w = w
 		ctx := &fragCtx{owner: b, frags: known, top: b.y, h: guess}
-		saveSpan, saveFrag := l.spanCtx, l.frag
+		saveSpan, saveFrag, saveH := l.spanCtx, l.frag, len(l.spanned)
 		l.spanCtx, l.frag = b, ctx
 		l.layoutFlow(b, cssH, mc, fl, false)
-		l.spanCtx, l.frag = saveSpan, saveFrag
+		l.spanCtx, l.frag, l.spanned = saveSpan, saveFrag, l.spanned[:saveH]
 		b.w = u
 		c := mcCollect{pendTop: math.Inf(1), m: m}
 		c.segs = []mcSeg{{start: b.y, end: b.y}}
