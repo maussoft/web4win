@@ -12,7 +12,6 @@ css/css-tables/height-distribution/percentage-sizing-of-table-cell-007.html
 css/css-tables/height-distribution/percentage-sizing-of-table-cell-children-002.html
 css/css-tables/height-distribution/percentage-sizing-of-table-cell-replaced-children-001.html
 css/css-tables/height-distribution/td-different-subpixel-padding-in-same-row-vertical-rl.html
-css/css-tables/min-max-size-table-content-box.html
 css/css-tables/paint/col-paint-vrl-rtl.html
 css/css-tables/rules-groups.html
 css/css-tables/subpixel-collapsed-borders-001.html

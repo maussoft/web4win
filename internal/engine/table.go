@@ -476,10 +476,10 @@ func (l *layouter) layoutTable(t *Box, x, avail, cbW float64) {
 		w = max(w, sumMin+gaps+t.bpH())
 	}
 	if !t.st.MaxWidth.Auto {
-		w = min(w, max(t.st.MaxWidth.Resolve(cbW), sumMin+gaps+t.bpH()))
+		w = min(w, max(t.borderBoxW(t.st.MaxWidth, cbW), sumMin+gaps+t.bpH()))
 	}
 	if !t.st.MinWidth.Auto {
-		w = max(w, t.st.MinWidth.Resolve(cbW))
+		w = max(w, t.borderBoxW(t.st.MinWidth, cbW))
 	}
 	inner := w - gaps - t.bpH()
 	widths := make([]float64, n)
@@ -591,15 +591,21 @@ func (l *layouter) layoutTable(t *Box, x, avail, cbW float64) {
 func (t *Box) tableWidth(cbW, room float64) (float64, bool) {
 	switch {
 	case !t.st.Width.Auto:
-		w := t.st.Width.Resolve(cbW)
-		if t.st.BoxSizing != "border-box" {
-			w += t.bpH()
-		}
-		return w, true
+		return t.borderBoxW(t.st.Width, cbW), true
 	case t.st.Width.Kw == css.KwStretch:
 		return max(0, room), true
 	}
 	return 0, false
+}
+
+// borderBoxW resolves a width, min-width or max-width of a table to the
+// width of its border box.
+func (t *Box) borderBoxW(l css.Length, cbW float64) float64 {
+	w := l.Resolve(cbW)
+	if t.st.BoxSizing != "border-box" {
+		w += t.bpH()
+	}
+	return w
 }
 
 // fixedLayout reports whether a table has the fixed table layout, which
@@ -616,10 +622,10 @@ func (l *layouter) fixedColumns(t *Box, g *tableGrid, w, cbW float64) (float64, 
 	n := g.ncols
 	gaps := g.gaps(t.spacing())
 	if !t.st.MaxWidth.Auto {
-		w = min(w, t.st.MaxWidth.Resolve(cbW))
+		w = min(w, t.borderBoxW(t.st.MaxWidth, cbW))
 	}
 	if !t.st.MinWidth.Auto {
-		w = max(w, t.st.MinWidth.Resolve(cbW))
+		w = max(w, t.borderBoxW(t.st.MinWidth, cbW))
 	}
 	inner := max(0, w-gaps-t.bpH())
 	widths := make([]float64, n)
