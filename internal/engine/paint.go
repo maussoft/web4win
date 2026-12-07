@@ -1180,6 +1180,13 @@ func (p *painter) dashes(i int, r Rect, bw [4]float64, c css.Color, dotted bool)
 func (p *painter) replaced(b *Box) {
 	cr := Rect{b.x, b.y, b.w, b.h}
 	st := b.st
+	if b.img != nil || b.node != nil && b.node.DataAtom == atom.Svg {
+		// An image is clipped to the inner curve of rounded corners.
+		if r, rad := p.boxGeom(b, b.borderBox()).area("content-box"); !rad.zero() {
+			p.pushRoundClip(r, rad)
+			defer p.popClip()
+		}
+	}
 	if si, ok := b.img.(*svg.Image); ok && si.Src != "" && (st.ObjectFit == "" || st.ObjectFit == "fill") {
 		// Drawn at its size, sharp; without a viewBox it is not scaled.
 		w, h := int(math.Round(cr.W)), int(math.Round(cr.H))
