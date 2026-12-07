@@ -1,7 +1,5 @@
 # The reftests of css/css-text in the Web Platform Tests that fail, see runWPT.
-css/css-text/bidi/bidi-lines-001.html
 css/css-text/bidi/bidi-lines-002.html
-css/css-text/bidi/bidi-plaintext-001.html
 css/css-text/bidi/bidi-tab-001.html
 css/css-text/bidi/empty-span-001.html
 css/css-text/hanging-punctuation/hanging-punctuation-allow-end-001.xht
@@ -199,7 +197,6 @@ css/css-text/text-indent/anonymous-grid-item-001.html
 css/css-text/text-indent/text-indent-abspos-hanging-001.html
 css/css-text/text-indent/text-indent-each-line-after-block-level-box.html
 css/css-text/text-indent/text-indent-each-line-hanging.html
-css/css-text/text-indent/text-indent-overflow.html
 css/css-text/text-indent/text-indent-tab-positions-001.html
 css/css-text/text-justify/text-justify-001.html
 css/css-text/text-justify/text-justify-006.html
@@ -270,8 +267,6 @@ css/css-text/white-space/seg-break-transformation-019.tentative.html
 css/css-text/white-space/tab-bidi-001.html
 css/css-text/white-space/text-wrap-balance-002.html
 css/css-text/white-space/text-wrap-balance-003.html
-css/css-text/white-space/text-wrap-balance-bidi-001.html
-css/css-text/white-space/text-wrap-balance-bidi-002.html
 css/css-text/white-space/text-wrap-balance-float-001.html
 css/css-text/white-space/text-wrap-balance-float-002.html
 css/css-text/white-space/text-wrap-balance-float-003.html
