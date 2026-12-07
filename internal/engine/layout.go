@@ -481,6 +481,10 @@ func shift(b *Box, dx, dy float64) {
 		b.spanRects[i].X += dx
 		b.spanRects[i].Y += dy
 	}
+	for i := range b.atomRects {
+		b.atomRects[i].X += dx
+		b.atomRects[i].Y += dy
+	}
 	for i := range b.markerOp {
 		op := &b.markerOp[i]
 		op.R.X += dx
@@ -1306,6 +1310,14 @@ func union(a, b Rect) Rect {
 func (l *layouter) layoutAbsolute(b *Box) {
 	cb := l.containingBlock(b)
 	st := b.st
+	// The static position moves with the relatively positioned inline
+	// boxes the box is in.
+	for p := b.inlineParent; p != nil && p.kind == kInline && b.parent != nil; p = p.parent {
+		dx, dy := relativeOffset(p.st, b.parent.w, b.parent.cssHeight, b.parent.st.Direction == "rtl")
+		b.staticX += dx
+		b.staticR += dx
+		b.staticY += dy
+	}
 	l.resolveEdges(b, cb.W)
 	autoL, autoR := st.Left.Auto, st.Right.Auto
 	left, right := st.Left.Resolve(cb.W), st.Right.Resolve(cb.W)

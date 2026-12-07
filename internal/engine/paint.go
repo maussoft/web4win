@@ -272,7 +272,7 @@ func (p *painter) outline(b *Box) {
 	}
 	rects := []Rect{b.borderBox()}
 	if b.kind == kInline {
-		rects = b.spanRects
+		rects = append(slices.Clip(b.spanRects), b.atomRects...)
 	}
 	w, o := st.OutlineW, st.OutlineOffset
 	os := Style{}
@@ -756,7 +756,7 @@ func emptyCell(b *Box) bool {
 func (p *painter) background(b *Box) {
 	if b.kind == kInline || b.kind == kText || b.kind == kBr {
 		if b.kind == kInline && b.node != nil && b.st.Visibility == "visible" {
-			for _, r := range b.spanRects {
+			for _, r := range append(slices.Clip(b.spanRects), b.atomRects...) {
 				if href := p.linkOf[b.node]; href != "" {
 					p.page.Links = append(p.page.Links, Link{R: r, URL: href, Node: b.node, Fixed: p.fixed})
 				}

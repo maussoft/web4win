@@ -197,8 +197,8 @@ func translations(b *Box) {
 
 // inlineCB returns the containing block that a positioned inline box
 // makes: from the start of its first fragment to the end of its last,
-// and from the top of the highest to the bottom of the lowest. An inline
-// split around blocks counts all its pieces.
+// and from the top of the highest to the bottom of the lowest, inside the
+// borders. An inline split around blocks counts all its pieces.
 func inlineCB(p *Box) (Rect, bool) {
 	var rects []Rect
 	root := p.parent
@@ -237,5 +237,9 @@ func inlineCB(p *Box) (Rect, bool) {
 	if right < left {
 		left, right = right, left
 	}
+	// The padding edges: inside the borders of the first and last
+	// fragments.
+	left, right = left+p.b[3], max(left+p.b[3], right-p.b[1])
+	top, bottom = top+p.b[0], max(top+p.b[0], bottom-p.b[2])
 	return Rect{left, top, right - left, bottom - top}, true
 }

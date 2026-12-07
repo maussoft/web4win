@@ -1457,7 +1457,7 @@ func (l *layouter) flexItemLayout(k, c *Box, w, h float64, hDef, ignoreH bool) {
 		pctH = cssH
 	}
 	k.lines = nil
-	k.spanRects = nil
+	k.spanRects, k.atomRects = nil, nil
 	switch k.kind {
 	case kReplaced:
 		l.replacedSize(k, c.w, c.cssHeight)
@@ -1556,7 +1556,7 @@ func (l *layouter) flexCrossLayout(k *Box, c *Box, row bool, w, h float64) {
 		cssH = k.definiteHeight(ch)
 	}
 	k.lines = nil
-	k.spanRects = nil
+	k.spanRects, k.atomRects = nil, nil
 	switch k.kind {
 	case kReplaced:
 		l.replacedSize(k, c.w, c.cssHeight)

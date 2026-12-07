@@ -1068,7 +1068,7 @@ trail:
 			s += os[len(os)-1].shift
 			dx, dy = os[len(os)-1].dx, os[len(os)-1].dy
 		}
-		rx, ry := relativeOffset(k.st, b.w, -1, b.st.Direction == "rtl")
+		rx, ry := relativeOffset(k.st, b.w, b.cssHeight, b.st.Direction == "rtl")
 		return append(os, openBox{box: k, shift: s, dx: dx + rx, dy: dy + ry})
 	}
 	var os []openBox
@@ -1481,10 +1481,10 @@ trail:
 			default:
 				ty = baseline + s - atomicBase(k2)
 			}
-			rx, ry := relativeOffset(k2.st, b.w, -1, b.st.Direction == "rtl")
+			rx, ry := relativeOffset(k2.st, b.w, b.cssHeight, b.st.Direction == "rtl")
 			shift(k2, x-mb.X+dx+rx, ty-mb.Y+dy+ry)
 			for _, sp := range spans {
-				sp.box.spanRects = append(sp.box.spanRects, k2.borderBox())
+				sp.box.atomRects = append(sp.box.atomRects, k2.borderBox())
 			}
 			ln.frags = append(ln.frags, frag{kind: fAtomic, box: k2})
 			x += it.w

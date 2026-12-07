@@ -113,6 +113,7 @@ type Box struct {
 	throughY          float64 // where those margins start
 	cleared           bool    // has clearance
 	spanRects         []Rect  // inline boxes: the rectangles of their fragments
+	atomRects         []Rect  // inline boxes: the border boxes of the atomic inlines in them
 	minW, maxW        float64
 	cMinW, cMaxW      float64 // the same of the content alone, when cDone
 	cDone             bool
