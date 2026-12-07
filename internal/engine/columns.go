@@ -28,6 +28,7 @@ type multicol struct {
 type colSet struct {
 	top, h float64
 	n      int // the columns that have content
+	cols   int // the columns, with those that only boxes go through
 }
 
 // colFrag is the piece of a block in one column: the part of it between
@@ -405,7 +406,7 @@ func (l *layouter) layoutMulticol(b *Box, cssH float64, mc *margins, fl *floats)
 				starts, _, _ = s.columns(h)
 			}
 		}
-		set := colSet{top: y, h: h, n: s.filled(starts)}
+		set := colSet{top: y, h: h, n: s.filled(starts), cols: len(starts)}
 		if si == len(c.segs)-1 && si > 0 && cssH >= 0 {
 			// The last row of columns reaches the bottom of the
 			// container.

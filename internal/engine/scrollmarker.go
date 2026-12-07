@@ -414,7 +414,7 @@ func (d *Document) updateCanScroll(b *Box) bool {
 			if ns := d.styles[b.node]; ns != nil && ns.columnMarker != nil {
 				n := 0
 				for _, s := range b.mcol.sets {
-					n += s.n
+					n += max(s.n, s.cols)
 				}
 				cols[b.node] = n
 				changed = changed || d.columns[b.node] != n
