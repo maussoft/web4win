@@ -642,6 +642,11 @@ func (l *layouter) newFlexItem(k, c *Box, ax flexAxes, pctMain float64) *flexIte
 		it.base = content()
 	case row:
 		it.base = k.contentWidth(basis, c.w)
+	case k.kind == kTable && ks.Basis.Auto:
+		// The height of a table leaves out its captions, which are in
+		// the item: the table measures it.
+		l.flexItemLayout(k, c, cross, -1, false, false)
+		it.base = k.h
 	default:
 		it.base = k.contentHeight(basis, pctMain)
 	}
@@ -1185,6 +1190,14 @@ func (l *layouter) flexItemLayout(k, c *Box, w, h float64, hDef, ignoreH bool) {
 		}
 		k.y = k.m[0] + k.b[0] + k.p[0]
 		l.tableRows(k)
+		if caps := k.capTop + k.capBottom; h >= 0 && caps > 0 {
+			// The height of a table is that of its grid, without the
+			// captions.
+			cp.Height = css.Px(max(0, h-caps))
+			l.layoutTable(k, 0, w+k.mbpH(), c.w)
+			k.y = k.m[0] + k.b[0] + k.p[0]
+			l.tableRows(k)
+		}
 	default:
 		k.floatList = &floats{}
 		mc := margins{}
