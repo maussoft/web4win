@@ -1248,9 +1248,11 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 		case "checkbox":
 			b.ctl = CtlCheckbox
 			b.intrW, b.intrH = 13*sc, 13*sc
+			b.noRatio = true // a natural size, not a ratio
 		case "radio":
 			b.ctl = CtlRadio
 			b.intrW, b.intrH = 13*sc, 13*sc
+			b.noRatio = true // a natural size, not a ratio
 		case "submit", "reset", "button":
 			return nil // built as a button with a text child
 		case "image":

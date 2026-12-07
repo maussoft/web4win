@@ -271,7 +271,9 @@ func (g *gridLayout) selfAlign(k *Box, axis int) (string, bool) {
 	v = strings.TrimPrefix(strings.TrimPrefix(v, "safe "), "unsafe ")
 	switch v {
 	case "", "normal", "legacy", "auto":
-		if k.kind == kReplaced || k.aspectRatio() > 0 {
+		// Replaced elements and boxes with an aspect ratio keep their
+		// size; form controls stretch, as they have no ratio.
+		if k.kind == kReplaced && (k.ctl == CtlNone || k.img != nil) || k.aspectRatio() > 0 {
 			return "start", safe
 		}
 		return "stretch", safe
