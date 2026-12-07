@@ -689,6 +689,23 @@ func (bd *builder) buildNode(n *html.Node, parent *Style) []*Box {
 		}
 		st = &c
 	}
+	if n.DataAtom == atom.Input && htmlElement(n) {
+		// A button input holds only its label: it lays it out as a block
+		// container whatever its inner display.
+		c := *st
+		switch st.Display {
+		case "flex", "grid":
+			c.Display = "block"
+		case "inline-flex", "inline-grid":
+			c.Display = "inline-block"
+		}
+		if c.Display != st.Display {
+			// Not a block container by its display, which line-clamp
+			// applies to.
+			c.Clamp.On, c.Clamp.Lines = false, 0
+		}
+		st = &c
+	}
 	if (n.DataAtom == atom.Button || n.DataAtom == atom.Input) && st.Display == "inline" && htmlElement(n) {
 		// Button layout: an inline button is laid out as an inline-block,
 		// though it still takes the text decorations of its parent.
