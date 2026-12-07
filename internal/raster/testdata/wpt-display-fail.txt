@@ -1,5 +1,4 @@
 # The reftests of css/css-display in the Web Platform Tests that fail, see runWPT.
-css/css-display/display-flow-root-list-item-001.html
 css/css-display/display-inline-on-block-container.html
 css/css-display/run-in/run-in-clear-001.xht
 css/css-display/run-in/run-in-contains-inline-004.xht

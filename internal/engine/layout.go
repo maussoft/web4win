@@ -1225,7 +1225,9 @@ func (l *layouter) layoutFlow(b *Box, cssH float64, mc *margins, fl *floats, col
 			if len(b.lines) > 0 {
 				top, h = b.lines[0].y, b.lines[0].h
 			}
-			l0, r0 := outer.space(top, max(h, 1), b.x, b.x+b.w)
+			// Without a float beside the line the marker stays outside
+			// the border box.
+			l0, r0 := outer.space(top, max(h, 1), b.x-b.p[3]-b.b[3], b.x+b.w+b.p[1]+b.b[1])
 			if rtl {
 				lx = r0
 			} else {
