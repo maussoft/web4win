@@ -111,13 +111,14 @@ func flexAlign(k, c *Box, ax flexAxes) string {
 		return "baseline"
 	case "last baseline":
 		return a
-	case "start", "self-start":
-		if ax.wrapRev {
-			return "flex-end"
+	case "start", "self-start", "end", "self-end":
+		start := a == "start" || a == "self-start"
+		if strings.HasPrefix(a, "self-") && !ax.row && k.st.Direction != c.st.Direction {
+			// Across a column is the inline axis, where the item's own
+			// start is on the other side.
+			start = !start
 		}
-		return "flex-start"
-	case "end", "self-end":
-		if ax.wrapRev {
+		if start != ax.wrapRev {
 			return "flex-start"
 		}
 		return "flex-end"
