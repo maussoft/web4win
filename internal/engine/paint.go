@@ -1123,18 +1123,19 @@ func (p *painter) replaced(b *Box) {
 	switch b.ctl {
 	case CtlText, CtlPassword:
 		text := b.ctlText
+		indent := st.TextIndent.Resolve(cr.W)
 		if text == "" && b.node != nil {
 			if ph := attrVal(b.node, "placeholder"); ph != "" {
 				g := *st
 				g.Color = css.Color{R: 0x75, G: 0x75, B: 0x75, A: 255}
 				y := cr.Y + (cr.H-(f.Ascent()+f.Descent()))/2 + f.Ascent()
 				p.pushClip(cr)
-				p.emit(Op{Kind: OpText, X: cr.X + 1, Y: math.Round(y), Text: ph, Font: f, Color: g.Color})
+				p.emit(Op{Kind: OpText, X: cr.X + 1 + indent, Y: math.Round(y), Text: ph, Font: f, Color: g.Color})
 				p.popClip()
 				return
 			}
 		}
-		textAt(text, cr.X+1, cr)
+		textAt(text, cr.X+1+indent, cr)
 	case CtlTextArea:
 		p.pushClip(cr)
 		y := cr.Y + f.Ascent()
