@@ -296,13 +296,11 @@ func (p *painter) borderOps(st *Style, g bgBox) []Op {
 		bs.BorderColor[i] = css.Color{A: 255}
 	}
 	q.borders(&bs, g.r, g.bw, g.radii)
-	out := []Op{}
-	for _, op := range ops {
-		if op.Kind != OpClip && op.Kind != OpUnclip {
-			out = append(out, op)
-		}
+	if ops == nil {
+		ops = []Op{}
 	}
-	return out
+	// With the clips, as to the curve of rounded corners.
+	return ops
 }
 
 // lineTextOps returns the text of an inline box on the line ln, in opaque
