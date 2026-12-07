@@ -283,7 +283,12 @@ func (s *mcSeg) columns(h float64) ([]float64, float64, int) {
 			if u.kind != uSoft {
 				more = u.bot - (start + h)
 			}
-			newCol(max(start+step, min(used, u.breakY)), more)
+			at := max(start+step, min(used, u.breakY))
+			if used <= start+h+mcEps && u.breakY < start+h+step {
+				// Only margins before it: they are truncated.
+				at = u.breakY
+			}
+			newCol(at, more)
 		}
 		if u.kind != uSoft && u.bot > start+h+mcEps && u.breakY > start+mcEps && (u.kind != uAvoid || u.bot-u.breakY <= h+mcEps) {
 			at := u.breakY

@@ -219,7 +219,7 @@ func (s *Style) finishColumns() {
 	if c.RuleW > 0 && c.RuleW < 1 {
 		c.RuleW = 1
 	}
-	c.RuleW = math.Floor(c.RuleW)
+	c.RuleW = math.Floor(c.RuleW + 1e-6) // rounded down, as browsers do
 }
 
 // forcedBreak tells that a break-before or break-after value forces a
@@ -274,7 +274,7 @@ func (p *painter) columnRules(b *Box) {
 			if rtl {
 				x = b.x + m.fullW - float64(i)*(m.w+m.gap) + m.gap/2
 			}
-			x = math.Floor(x - c.RuleW/2)
+			x = math.Round(x - c.RuleW/2)
 			p.borders(&rs, Rect{x, s.top, c.RuleW, s.h}, [4]float64{0, 0, 0, c.RuleW}, Radii{})
 		}
 	}
