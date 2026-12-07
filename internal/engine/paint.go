@@ -1279,7 +1279,7 @@ func (p *painter) replaced(b *Box) {
 		if s == "" {
 			return
 		}
-		y := clip.Y + (clip.H-(f.Ascent()+f.Descent()))/2 + f.Ascent()
+		y := lineInControl(st, f, clip)
 		p.pushClip(clip)
 		p.emit(Op{Kind: OpText, X: x, Y: math.Round(y), Text: s, Font: f, Color: st.fillColor()})
 		p.popClip()
@@ -1326,7 +1326,8 @@ func (p *painter) replaced(b *Box) {
 		textAt(b.ctlText, cr.X+2, Rect{cr.X, cr.Y, cr.W - 16*p.l.scale, cr.H})
 		// The arrow.
 		s := 4 * p.l.scale
-		cx, cy := cr.Right()-8*p.l.scale, cr.Y+cr.H/2
+		top, lh := controlLine(st, f, cr)
+		cx, cy := cr.Right()-8*p.l.scale, top+lh/2
 		p.emit(Op{Kind: OpPoly, Pts: []Point{{cx - s, cy - s/2}, {cx + s, cy - s/2}, {cx, cy + s/2}}, Color: st.Color})
 	case CtlCheckbox:
 		r := snapRect(b.borderBox())
@@ -1427,10 +1428,29 @@ func (p *painter) fieldLine(b *Box, st *Style, s string, cr Rect) {
 	if st.Opacity < 1 {
 		c.A = uint8(math.Round(float64(c.A) * max(0, st.Opacity)))
 	}
-	y := cr.Y + (cr.H-(f.Ascent()+f.Descent()))/2 + f.Ascent()
+	y := lineInControl(b.st, f, cr)
 	p.pushClip(cr)
 	p.emit(Op{Kind: OpText, X: x, Y: math.Round(y), Text: s, Font: f, Color: c})
 	p.popClip()
+}
+
+// lineInControl returns the baseline of the line of text in font f of a
+// form control with style st and content box cr, which align-content
+// places, in the middle by default.
+func lineInControl(st *Style, f Font, cr Rect) float64 {
+	top, lh := controlLine(st, f, cr)
+	return top + (lh-(f.Ascent()+f.Descent()))/2 + f.Ascent()
+}
+
+// controlLine returns the top and the height of the line box of a form
+// control, see lineInControl.
+func controlLine(st *Style, f Font, cr Rect) (top, h float64) {
+	h = st.lineHeightPx(f.LineHeight())
+	top = cr.Y + controlShift(st, cr.H-h, true)
+	if st.AlignContent == "normal" {
+		top = cr.Y + (cr.H-h)/2 // also where the line overflows
+	}
+	return top, h
 }
 
 // snapRect rounds r to whole pixels: its position, and its size apart

@@ -1247,7 +1247,7 @@ func isInside(k, b *Box) bool {
 func (l *layouter) alignContentShift(b *Box, content float64) float64 {
 	free := b.h - content
 	if b.ctl != CtlNone && b.ctl != CtlCheckbox && b.ctl != CtlRadio || b.pseudo == "scroll-button" {
-		return max(0, free/2)
+		return controlShift(b.st, free, true)
 	}
 	if b.st.Display == "table-cell" {
 		return 0
@@ -1255,6 +1255,28 @@ func (l *layouter) alignContentShift(b *Box, content float64) float64 {
 	v := b.st.AlignContent
 	unsafe := strings.HasPrefix(v, "unsafe ")
 	v = strings.TrimPrefix(strings.TrimPrefix(v, "unsafe "), "safe ")
+	if free < 0 && !unsafe {
+		return 0 // safe: overflowing content stays at the start
+	}
+	switch v {
+	case "center", "space-around", "space-evenly":
+		return free / 2
+	case "end", "flex-end", "last baseline":
+		return free
+	}
+	return 0
+}
+
+// controlShift returns how far align-content moves the content of a form
+// control down in the free room of its content box. Normal centers it,
+// or keeps it at the start where center is false, as for a textarea.
+func controlShift(st *Style, free float64, center bool) float64 {
+	v := st.AlignContent
+	unsafe := strings.HasPrefix(v, "unsafe ")
+	v = strings.TrimPrefix(strings.TrimPrefix(v, "unsafe "), "safe ")
+	if v == "normal" && center {
+		v = "center"
+	}
 	if free < 0 && !unsafe {
 		return 0 // safe: overflowing content stays at the start
 	}
