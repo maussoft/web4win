@@ -672,7 +672,9 @@ func (l *layouter) tableRows(t *Box) {
 	var placed []placedCell
 	rowTop := make([]float64, len(g.rows))
 	for ri, r := range g.rows {
-		r.parent = t
+		if r.parent == nil || r.parent.kind != kRowGroup {
+			r.parent = t
+		}
 		rowTop[ri] = y
 		rh := 0.0
 		if !r.st.Height.Auto && !r.st.Height.IsPct() {
