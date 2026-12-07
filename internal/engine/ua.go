@@ -66,11 +66,9 @@ img { display: inline-block }
 iframe { border: 2px inset #eee; display: inline-block }
 video, audio, canvas, object, embed { display: inline-block }
 audio:not([controls]) { display: none }
-summary { display: list-item; list-style: disclosure-closed inside }
-details[open] > summary { list-style-type: disclosure-open }
-details > :not(summary) { display: none }
-details[open] > :not(summary) { display: block }
-details[open] > :not(summary):not(div):not(p):not(ul):not(ol) { display: revert }
+details > summary:first-of-type { display: list-item; counter-increment: list-item 0; list-style: disclosure-closed inside }
+details[open] > summary:first-of-type { list-style-type: disclosure-open }
+details:not([open]) > :not(summary:first-of-type) { display: none !important }
 input, select, button, textarea { display: inline-block; font: 13.333px Arial, sans-serif; color: black; letter-spacing: normal; word-spacing: normal; text-transform: none; text-indent: 0; text-align: start }
 input, textarea { background-color: white; border: 2px inset #767676; padding: 1px 2px }
 input { width: 145px; height: 15px }

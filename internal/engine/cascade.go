@@ -284,7 +284,8 @@ func revertToUA(decls []matched) []matched {
 		}
 		n := len(out)
 		for _, u := range decls {
-			if u.r != nil && u.r.ua && !u.important && u.d.Prop == m.d.Prop {
+			// The property, or a longhand of it.
+			if u.r != nil && u.r.ua && !u.important && (u.d.Prop == m.d.Prop || strings.HasPrefix(u.d.Prop, m.d.Prop+"-")) {
 				out = append(out, u)
 			}
 		}
