@@ -899,7 +899,19 @@ func (l *layouter) layoutInline(b *Box, fl *floats) float64 {
 		if fls != nil && len(b.lines) == 0 && fls.VAlign != "" && fls.VAlign != "baseline" {
 			l.lineWrap = &Box{kind: kInline, st: fls, parent: b}
 		}
-		ln := l.finishLine(b, items, li, stack, lx, avail, y, forced || pos >= len(items), first)
+		var ln *line
+		if fls != nil && len(b.lines) == 0 {
+			// The strut of the first line has the font and line height
+			// of ::first-line.
+			old := b.st
+			bs := *old
+			inheritFirstLine(&bs, old, old, fls)
+			b.st = &bs
+			ln = l.finishLine(b, items, li, stack, lx, avail, y, forced || pos >= len(items), first)
+			b.st = old
+		} else {
+			ln = l.finishLine(b, items, li, stack, lx, avail, y, forced || pos >= len(items), first)
+		}
 		l.lineWrap = nil
 		if ln != nil && ln.h > tryH+0.01 && fl != nil && len(fl.list) > 0 {
 			// The line is taller than was thought: if the floats leave
@@ -1772,6 +1784,9 @@ func inheritFirstLine(c, st, op, np *Style) {
 	}
 	if all || st.WordSpacing == op.WordSpacing {
 		c.WordSpacing = np.WordSpacing
+	}
+	if all || st.LineHeight == op.LineHeight && st.lineFactor == op.lineFactor && st.lineZero == op.lineZero {
+		c.LineHeight, c.lineFactor, c.lineZero = np.LineHeight, np.lineFactor, np.lineZero
 	}
 	if all || st.TextTransform == op.TextTransform {
 		c.TextTransform = np.TextTransform
