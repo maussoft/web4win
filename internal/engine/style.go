@@ -2059,7 +2059,9 @@ func (s *Style) finish(parent *Style) {
 		if s.BorderWidth[i] > 0 && s.BorderWidth[i] < 1 {
 			s.BorderWidth[i] = 1
 		}
-		s.BorderWidth[i] = math.Round(s.BorderWidth[i])
+		// Widths snap down to whole device pixels; the margin keeps
+		// lengths like 25.4mm whole.
+		s.BorderWidth[i] = math.Floor(s.BorderWidth[i] + 1e-3)
 	}
 	if s.outOfFlow() {
 		s.Float = "none"
