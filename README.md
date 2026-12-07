@@ -87,6 +87,10 @@ web4win" shows the state of the updates.
 | --- | --- |
 | Ctrl+L, Alt+D, F6 | Address bar |
 | Enter in the address bar | Go to the address, or search for the text |
+| Up, Down in the address bar | Pick a page from the history list that shows while typing |
+| Alt+Down, F4 in the address bar | Show the most recently visited pages |
+| Shift+Delete in the history list | Remove the selected page from the history |
+| Esc in the address bar | Close the history list, then undo the typing |
 | Alt+Left, Backspace | Back |
 | Alt+Right, Shift+Backspace | Forward |
 | F5, Ctrl+R | Reload |

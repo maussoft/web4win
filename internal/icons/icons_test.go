@@ -7,7 +7,7 @@ import (
 
 func TestAllIconsRender(t *testing.T) {
 	names := Names()
-	if len(names) != 6 {
+	if len(names) != 8 {
 		t.Fatalf("expected the toolbar icons, got %v", names)
 	}
 	for _, size := range []int{20, 24, 30, 40} { // never below the 20px design size

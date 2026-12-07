@@ -170,6 +170,9 @@ func (t *Tab) navigate(req fetch.Request, push bool) {
 		t.cancel()
 	}
 	t.stopRefresh()
+	if t.active() {
+		t.a.sug.hide()
+	}
 	t.seq++
 	seq := t.seq
 	ctx, cancel := context.WithCancel(context.Background())
@@ -251,6 +254,9 @@ func (t *Tab) loaded(seq int, req fetch.Request, res *browser.Result, push bool)
 		t.index = 0
 	}
 	t.show(res.Doc, res.URL, scroll)
+	if res.Err == nil && t.a.history.Add(res.URL, res.Doc.Title) {
+		t.a.saveHistory()
+	}
 }
 
 // show shows a loaded document, or keeps it for when the tab is shown.

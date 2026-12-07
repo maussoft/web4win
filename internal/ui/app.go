@@ -83,7 +83,10 @@ type App struct {
 	reload   *ui.Button
 	home     *ui.Button
 	menu     *ui.Button // the menu button right of the address bar
+	drop     *ui.Button // the arrow that shows the history of the address bar
 	addr     *ui.Edit
+	history  *browser.History
+	sug      *suggest
 	view     *View
 	sb       *ui.StatusBar
 	version  string
@@ -113,6 +116,7 @@ type App struct {
 // Run shows the window and returns the exit code.
 func Run(version, start string) int {
 	a := &App{version: version, client: fetch.New(), hover: noHit}
+	a.history = browser.OpenHistory(browser.HistoryPath())
 	if start == "" {
 		start = "about:home"
 	}
@@ -133,6 +137,7 @@ func Run(version, start string) int {
 	a.reload = btn("")
 	a.home = btn("")
 	a.addr = ui.NewEdit(a.wnd, ui.OptsEdit().Width(ui.DpiX(400)).Height(ui.DpiY(26)))
+	a.drop = btn("")
 	a.menu = btn("")
 	a.view = NewView(a.wnd)
 	a.sb = ui.NewStatusBar(a.wnd, ui.OptsStatusBar().
@@ -305,9 +310,11 @@ func (a *App) events(start string) {
 		setButtonIcon(a.forward, "arrow_right")
 		setButtonIcon(a.home, "home")
 		setButtonIcon(a.menu, "more_horizontal")
+		setButtonIcon(a.drop, "chevron_down")
 		sendMessage(uintptr(a.addr.Hwnd()), wmSetFont, a.barFont, 1)
 		procSetWindowSubclass.Call(uintptr(a.addr.Hwnd()), addrSubclass, 0x4144, 0)
 		addrOwner = a
+		a.sug = newSuggest(a)
 		a.layout()
 		a.updateButtons()
 		a.wnd.Hwnd().PostMessage(co.WM(wmApp+2), 0, 0)
@@ -327,7 +334,9 @@ func (a *App) events(start string) {
 		}
 		return 0
 	})
+	on.WmMove(func(_ ui.WmMove) { a.sug.hide() })
 	on.WmSize(func(p ui.WmSize) {
+		a.sug.hide()
 		if p.Request() != co.SIZE_REQ_MINIMIZED {
 			a.layout()
 		}
@@ -366,6 +375,16 @@ func (a *App) events(start string) {
 	})
 	a.home.On().BnClicked(func() { a.cur.open("about:home", true) })
 	a.menu.On().BnClicked(a.showMenu)
+	a.drop.On().BnClicked(func() {
+		// A click that closed the list only gives the focus back.
+		closed := a.sug.byDrop
+		a.sug.byDrop = false
+		a.addr.Hwnd().SetFocus()
+		if !closed {
+			a.addr.SetSelection(0, -1)
+			a.sug.openList(false)
+		}
+	})
 
 	cmds := map[uint16]func(){
 		cmdBack:         func() { a.cur.goBack() },
@@ -374,7 +393,13 @@ func (a *App) events(start string) {
 		cmdForward:      func() { a.cur.goForward() },
 		cmdReload:       func() { a.cur.reloadPage() },
 		cmdStop: func() {
-			if focus, _, _ := procGetFocus.Call(); focus == uintptr(a.addr.Hwnd()) && !a.cur.loading {
+			focus, _, _ := procGetFocus.Call()
+			if focus == uintptr(a.addr.Hwnd()) && a.sug.visible() {
+				// Escape closes the history list first.
+				a.sug.cancel()
+				return
+			}
+			if focus == uintptr(a.addr.Hwnd()) && !a.cur.loading {
 				// Escape in the address bar undoes the typing.
 				a.cur.showAddress()
 				a.addr.SetSelection(0, -1)
@@ -528,9 +553,11 @@ func (a *App) layout() {
 	}
 	x += pad
 	eh := ui.DpiY(26)
-	aw := max(50, w-x-pad-ui.DpiX(4)-bw)
+	dw := ui.DpiX(26)
+	aw := max(50, w-x-pad-ui.DpiX(4)-bw-ui.DpiX(2)-dw)
 	a.addr.Hwnd().SetWindowPos(0, win.POINT{X: int32(x), Y: int32(top + (a.barHeight()-eh)/2)}, win.SIZE{Cx: int32(aw), Cy: int32(eh)}, co.SWP_NOZORDER)
-	a.menu.Hwnd().SetWindowPos(0, win.POINT{X: int32(x + aw + ui.DpiX(4)), Y: int32(y)}, win.SIZE{Cx: int32(bw), Cy: int32(bhh)}, co.SWP_NOZORDER)
+	a.drop.Hwnd().SetWindowPos(0, win.POINT{X: int32(x + aw + ui.DpiX(2)), Y: int32(y)}, win.SIZE{Cx: int32(dw), Cy: int32(bhh)}, co.SWP_NOZORDER)
+	a.menu.Hwnd().SetWindowPos(0, win.POINT{X: int32(x + aw + ui.DpiX(2) + dw + ui.DpiX(4)), Y: int32(y)}, win.SIZE{Cx: int32(bw), Cy: int32(bhh)}, co.SWP_NOZORDER)
 	a.sb.Hwnd().SendMessage(co.WM_SIZE, 0, 0)
 	src, _ := a.sb.Hwnd().GetWindowRect()
 	sbh := int(src.Bottom - src.Top)
@@ -626,6 +653,10 @@ func (a *App) safeRender(doc *engine.Document, w, h, scale float64) (page *engin
 	return doc.Render(a.fonts, w, h, scale)
 }
 
+// searchURL is where what is typed in the address bar is looked up when
+// it is not an address.
+const searchURL = "https://html.duckduckgo.com/html/?q="
+
 func normalizeInput(text string) string {
 	t := strings.TrimSpace(text)
 	if t == "" {
@@ -644,7 +675,7 @@ func normalizeInput(text string) string {
 	if !strings.ContainsAny(t, " ") && (strings.Contains(t, ".") || strings.HasPrefix(lower, "localhost")) {
 		return "https://" + t
 	}
-	return "https://html.duckduckgo.com/html/?q=" + url.QueryEscape(t)
+	return searchURL + url.QueryEscape(t)
 }
 
 func (a *App) scrollToFragment(frag string) {
@@ -710,6 +741,7 @@ func (a *App) switchTo(t *Tab) {
 		old.sx, old.sy = a.view.sx, a.view.sy
 	}
 	a.cur = t
+	a.sug.hide()
 	a.view.SetPage(nil, false)
 	a.view.sx, a.view.sy = t.sx, t.sy
 	a.render(true)
@@ -1041,9 +1073,36 @@ func errorPage(u string, err error) string {
 
 // ---- the address bar ----
 
+// openTyped opens what was typed in the address bar, or picked from its
+// list, and remembers it.
+func (a *App) openTyped(text string) {
+	a.sug.hide()
+	if u := normalizeInput(text); !strings.HasPrefix(u, searchURL) && a.history.Add(u, "") {
+		a.saveHistory()
+	}
+	a.cur.open(text, true)
+	a.view.Hwnd().SetFocus()
+}
+
+// saveHistory writes the history of the address bar in the background.
+func (a *App) saveHistory() {
+	go a.history.Save()
+}
+
 var addrOwner *App
 
 var addrSubclass = newAddrSubclass()
+
+// addrEdits are the messages with which the user changes the text of the
+// address bar.
+var addrEdits = map[uint32]bool{
+	wmChar: true,
+	0x0300: true, // WM_CUT
+	0x0302: true, // WM_PASTE
+	0x0303: true, // WM_CLEAR
+	0x0304: true, // WM_UNDO
+	0x00C7: true, // EM_UNDO
+}
 
 func newAddrSubclass() uintptr {
 	return syscall.NewCallback(func(hwnd, msg, wp, lp, id, ref uintptr) uintptr {
@@ -1054,25 +1113,49 @@ func newAddrSubclass() uintptr {
 			// the message loop.
 			r, _, _ := procDefSubclassProc.Call(hwnd, msg, wp, lp)
 			return r | 0x0004 // DLGC_WANTALLKEYS
-		case wmKeyDown:
-			if wp == uintptr(co.VK_RETURN) && a != nil {
-				text := windowText(hwnd)
-				a.cur.open(text, true)
-				a.view.Hwnd().SetFocus()
+		case wmSysKeyDown:
+			if a != nil && a.sug.addrKey(wmSysKeyDown, wp) {
 				return 0
 			}
-			if wp == uintptr(co.VK_ESCAPE) && a != nil {
-				a.cur.showAddress()
-				a.addr.SetSelection(0, -1)
+		case wmKeyDown:
+			if a == nil {
+				break
+			}
+			if wp == uintptr(co.VK_RETURN) {
+				a.openTyped(windowText(hwnd))
+				return 0
+			}
+			if wp == uintptr(co.VK_ESCAPE) {
+				if a.sug.visible() {
+					a.sug.cancel()
+				} else {
+					a.cur.showAddress()
+					a.addr.SetSelection(0, -1)
+				}
 				return 0
 			}
 			if wp == uintptr('A') && keyDown(co.VK_CONTROL) {
 				sendMessage(hwnd, 0x00B1, 0, ^uintptr(0))
 				return 0
 			}
+			if a.sug.addrKey(wmKeyDown, wp) {
+				return 0
+			}
+			if wp == uintptr(co.VK_DELETE) || wp == uintptr(co.VK_INSERT) {
+				return a.addrEdit(hwnd, msg, wp, lp)
+			}
 		case wmChar:
 			if wp == '\r' || wp == 27 || wp == 1 {
 				return 0
+			}
+		case 0x0007: // WM_SETFOCUS
+			if a != nil {
+				a.sug.byDrop = false
+			}
+		case 0x0008: // WM_KILLFOCUS: the list closes, wp has the focus now
+			if a != nil && a.sug.visible() {
+				a.sug.byDrop = wp == uintptr(a.drop.Hwnd())
+				a.sug.hide()
 			}
 		case 0x0201: // WM_LBUTTONDOWN: select all on the first click
 			focus, _, _ := procGetFocus.Call()
@@ -1082,7 +1165,21 @@ func newAddrSubclass() uintptr {
 				return r
 			}
 		}
+		if a != nil && addrEdits[uint32(msg)] {
+			return a.addrEdit(hwnd, msg, wp, lp)
+		}
 		r, _, _ := procDefSubclassProc.Call(hwnd, msg, wp, lp)
 		return r
 	})
+}
+
+// addrEdit lets the address bar handle a message that may change its
+// text, and matches the new text with the history.
+func (a *App) addrEdit(hwnd, msg, wp, lp uintptr) uintptr {
+	before := windowText(hwnd)
+	r, _, _ := procDefSubclassProc.Call(hwnd, msg, wp, lp)
+	if windowText(hwnd) != before {
+		a.sug.edited()
+	}
+	return r
 }
