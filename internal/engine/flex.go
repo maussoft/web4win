@@ -1297,6 +1297,16 @@ func (l *layouter) contentIntrinsic(b *Box) (float64, float64) {
 	saved, mn0, mx0, done := b.st, b.minW, b.maxW, b.intrDone
 	cp := *st
 	cp.Width, cp.MinWidth, cp.MaxWidth = css.Auto, css.Auto, css.Auto
+	if b.kind == kGrid {
+		// The minimum and maximum width give the number of automatic
+		// repetitions of the tracks.
+		if !st.MinWidth.Content() {
+			cp.MinWidth = st.MinWidth
+		}
+		if !st.MaxWidth.Content() {
+			cp.MaxWidth = st.MaxWidth
+		}
+	}
 	b.st, b.intrDone = &cp, false
 	mn, mx := l.intrinsic(b)
 	b.st, b.minW, b.maxW, b.intrDone = saved, mn0, mx0, done
