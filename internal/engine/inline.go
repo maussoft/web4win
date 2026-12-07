@@ -810,6 +810,7 @@ func (l *layouter) itemize(b *Box, measure bool) []item {
 		z.walk(k)
 	}
 	z.items = l.transformWordSpaces(z.items)
+	z.items = l.hyphenate(z.items)
 	if b.st.WSTrim&trimInner != 0 {
 		z.items = trimBlockEdges(z.items)
 	}

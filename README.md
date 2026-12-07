@@ -182,5 +182,9 @@ The toolbar icons are from
 [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons)
 (MIT), see `internal/icons/svg/LICENSE`.
 
+The English hyphenation patterns in `internal/engine/hyph-en-us.txt` are
+from [hyph-utf8](https://www.hyphenation.org/tex) by Gerard D.C. Kuiken and
+may be copied and distributed with their copyright notice, see that file.
+
 The Acid1 test files in `internal/engine/testdata` are from the W3C and are
 used under the W3C Test Suite License and the 3-clause BSD License.
