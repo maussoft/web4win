@@ -717,11 +717,9 @@ func (p *painter) registerInline(k *Box, r Rect) {
 	if k.node == nil {
 		return
 	}
-	if href := p.linkOf[k.node]; href != "" {
+	// A box with visibility hidden takes no clicks, but is a target.
+	if href := p.linkOf[k.node]; href != "" && k.st.Visibility == "visible" {
 		p.page.Links = append(p.page.Links, Link{R: r, URL: href, Node: k.node, Fixed: p.fixed})
-	}
-	if fr := k.st; fr != nil {
-		_ = fr
 	}
 	p.anchor(k.node, r.Y)
 }
@@ -760,7 +758,7 @@ func emptyCell(b *Box) bool {
 
 func (p *painter) background(b *Box) {
 	if b.kind == kInline || b.kind == kText || b.kind == kBr {
-		if b.kind == kInline && b.node != nil {
+		if b.kind == kInline && b.node != nil && b.st.Visibility == "visible" {
 			for _, r := range b.spanRects {
 				if href := p.linkOf[b.node]; href != "" {
 					p.page.Links = append(p.page.Links, Link{R: r, URL: href, Node: b.node, Fixed: p.fixed})
@@ -777,7 +775,10 @@ func (p *painter) background(b *Box) {
 		r.Y += b.capTop
 		r.H -= b.capTop + b.capBottom
 	}
-	if b.node != nil {
+	// A box with visibility hidden takes no clicks, but is a target.
+	if b.node != nil && b.st.Visibility != "visible" {
+		p.anchor(b.node, r.Y)
+	} else if b.node != nil {
 		if href := p.linkOf[b.node]; href != "" {
 			p.page.Links = append(p.page.Links, Link{R: r, URL: href, Node: b.node, Fixed: p.fixed})
 		}

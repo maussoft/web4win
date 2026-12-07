@@ -307,6 +307,26 @@ func TestLinks(t *testing.T) {
 	}
 }
 
+// TestHiddenLinks checks that links with visibility hidden, as in a closed
+// menu over the page, take no clicks, while a visible link inside one does.
+func TestHiddenLinks(t *testing.T) {
+	p := render(t, reset+`<p style="margin:0"><a href="/under">under the menu</a></p>
+<div style="visibility:hidden;position:absolute;top:0;left:0;width:500px;height:300px">
+<a href="/menu" style="display:block;height:100px">menu</a><a href="/inline">inline</a>
+<input id=q style="width:200px"><a href="/shown" style="visibility:visible;display:block">shown</a></div>`)
+	if l := p.LinkAt(5, 5, 0, 0); l == nil || !strings.HasSuffix(l.URL, "/under") {
+		t.Errorf("link at 5,5 is %v, want /under", l)
+	}
+	for _, l := range p.Links {
+		if !strings.HasSuffix(l.URL, "/under") && !strings.HasSuffix(l.URL, "/shown") {
+			t.Errorf("hidden link %s at %v", l.URL, l.R)
+		}
+	}
+	if len(p.Controls) != 0 {
+		t.Errorf("hidden controls: %v", p.Controls)
+	}
+}
+
 func findNode(n *html.Node, id string) *html.Node {
 	if n.Type == html.ElementNode && attrVal(n, "id") == id {
 		return n
