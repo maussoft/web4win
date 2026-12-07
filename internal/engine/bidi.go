@@ -548,7 +548,9 @@ func (l *layouter) bidiItems(b *Box, items []item) ([]item, bool) {
 			add(opener(it.box.st)...)
 		case itClose:
 			add(closer(it.box.st)...)
-		case itAtomic:
+		case itAtomic, itAbs:
+			// An absolute box takes a neutral's level, for its static
+			// position.
 			add(cObj)
 		case itBreak:
 			add('\n')
@@ -609,7 +611,7 @@ func (l *layouter) bidiItems(b *Box, items []item) ([]item, bool) {
 			}
 			out = append(out, last)
 			continue
-		case itSpace, itAtomic, itBreak:
+		case itSpace, itAtomic, itBreak, itAbs:
 			if s < len(lv) {
 				it.level = lv[s]
 			} else {
@@ -754,6 +756,8 @@ func visualOrder(ents []lineEntry, stack []*Box, base int8) []lineEntry {
 				closeIn[chain[len(chain)-1]] = e.it
 				chain = chain[:len(chain)-1]
 			}
+		case itAbs:
+			leaves = append(leaves, leaf{e: e, chain: append([]*Box{}, chain...), level: e.it.level})
 		default:
 			lev := e.it.level
 			leaves = append(leaves, leaf{e: e, chain: append([]*Box{}, chain...), level: lev})
@@ -769,7 +773,7 @@ func visualOrder(ents []lineEntry, stack []*Box, base int8) []lineEntry {
 			}
 			continue
 		}
-		if lf.e.trailing || lf.e.it.kind == itSpace || lf.e.it.kind == itBreak {
+		if lf.e.trailing || lf.e.it.kind == itSpace || lf.e.it.kind == itBreak || lf.e.it.kind == itAbs {
 			lf.level = base
 			continue
 		}

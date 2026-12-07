@@ -749,6 +749,9 @@ func (l *layouter) layoutInline(b *Box, fl *floats) float64 {
 					it.box.staticR, it.box.staticRTL = b.x+b.w, b.st.Direction == "rtl"
 				}
 				l.abs = append(l.abs, it.box)
+				// On the line, for the static position of an inline-level
+				// one.
+				li = append(li, i)
 				i++
 				continue
 			case itSpace:
@@ -995,7 +998,7 @@ trail:
 	for n := len(li) - 1; n >= 0; n-- {
 		it := &items[li[n]]
 		switch {
-		case it.kind == itClose || it.kind == itOpen:
+		case it.kind == itClose || it.kind == itOpen || it.kind == itAbs:
 		case it.kind == itBreak:
 			forcedEnd = true
 		case it.collapsible && len(hanging) == 0:
@@ -1290,7 +1293,7 @@ trail:
 
 	lastContent := -1
 	for n, k := range li {
-		if !trailing[k] && !hanging[k] && items[k].kind != itClose && items[k].kind != itBreak {
+		if !trailing[k] && !hanging[k] && items[k].kind != itClose && items[k].kind != itBreak && items[k].kind != itAbs {
 			lastContent = n
 		}
 	}
@@ -1354,7 +1357,7 @@ trail:
 		stack = nil
 		lastContent = -1
 		for n, e := range ents {
-			if !e.trailing && e.it.kind != itClose && e.it.kind != itBreak {
+			if !e.trailing && e.it.kind != itClose && e.it.kind != itBreak && e.it.kind != itAbs {
 				lastContent = n
 			}
 		}
@@ -1523,6 +1526,21 @@ trail:
 			}
 			ln.frags = append(ln.frags, frag{kind: fAtomic, box: k2})
 			x += it.w
+		case itAbs:
+			// An inline-level absolute box: its static position is where
+			// the line puts it after alignment and bidi reordering, and
+			// it runs in the direction of its level there.
+			if k := it.box; k.st.inlineOrigin || !k.st.IsBlockLevel() && k.st.Display != "block" {
+				lev := base
+				if b.bidiOn {
+					lev = it.level
+				}
+				if lev%2 == 1 {
+					k.staticR, k.staticRTL = x, true
+				} else {
+					k.staticX, k.staticRTL = x, false
+				}
+			}
 		case itBreak:
 			flushRun()
 		}
