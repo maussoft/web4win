@@ -80,6 +80,31 @@ func bidiLevels(cls []bidi.Class, base int8) []int8 {
 	return paragraphLevels(cls, base)
 }
 
+// plaintextLevels resolves the levels of the characters of paragraphs
+// whose base levels their first strong characters give (rules P2 and
+// P3). It returns the base level of the paragraph of each character too.
+func plaintextLevels(cls []bidi.Class) (lv, para []int8) {
+	for len(cls) > 0 {
+		n := len(cls)
+		for i, c := range cls {
+			if c == bidi.B {
+				n = i + 1
+				break
+			}
+		}
+		base := int8(0)
+		if firstStrong(cls[:n]) == bidi.R {
+			base = 1
+		}
+		lv = append(lv, paragraphLevels(cls[:n], base)...)
+		for range n {
+			para = append(para, base)
+		}
+		cls = cls[n:]
+	}
+	return lv, para
+}
+
 func paragraphLevels(cls []bidi.Class, base int8) []int8 {
 	n := len(cls)
 	lv := make([]int8, n)
@@ -465,11 +490,13 @@ func (l *layouter) bidiItems(b *Box, items []item) ([]item, bool) {
 				return []rune{cRLO}
 			}
 			return []rune{cLRO}
-		case "isolate", "plaintext":
+		case "isolate":
 			if r {
 				return []rune{cRLI}
 			}
 			return []rune{cLRI}
+		case "plaintext":
+			return []rune{cFSI}
 		case "isolate-override":
 			if r {
 				return []rune{cRLI, cRLO}
@@ -532,12 +559,28 @@ func (l *layouter) bidiItems(b *Box, items []item) ([]item, bool) {
 	if rtl {
 		base = 1
 	}
-	lv := bidiLevels(cls, base)
+	var lv, para []int8
+	if b.st.UnicodeBidi == "plaintext" {
+		// The text gives the direction of each paragraph.
+		lv, para = plaintextLevels(cls)
+		if len(para) > 0 {
+			base = para[0]
+		}
+	} else {
+		lv = bidiLevels(cls, base)
+	}
 	b.bidiBase = base
+	paraOf := func(i int) int8 {
+		if i < len(para) {
+			return para[i]
+		}
+		return base
+	}
 	out := make([]item, 0, len(items))
 	for i := range items {
 		it := items[i]
 		s := start[i]
+		it.para = paraOf(s)
 		switch it.kind {
 		case itText:
 			// Split where the level changes.
@@ -563,7 +606,7 @@ func (l *layouter) bidiItems(b *Box, items []item) ([]item, bool) {
 			if p > s {
 				last.level = lv[p-1]
 			} else {
-				last.level = base
+				last.level = it.para
 			}
 			out = append(out, last)
 			continue
@@ -571,12 +614,12 @@ func (l *layouter) bidiItems(b *Box, items []item) ([]item, bool) {
 			if s < len(lv) {
 				it.level = lv[s]
 			} else {
-				it.level = base
+				it.level = it.para
 			}
 		case itOpen, itClose:
 			// The level of the isolate initiator or PDI, outside the
 			// isolate, which parts the runs on either side of it.
-			it.level = base
+			it.level = it.para
 			if isolating(it.box.st) && s < len(lv) {
 				if it.kind == itOpen {
 					it.level = lv[s]
@@ -585,7 +628,7 @@ func (l *layouter) bidiItems(b *Box, items []item) ([]item, bool) {
 				}
 			}
 		default:
-			it.level = base
+			it.level = it.para
 		}
 		out = append(out, it)
 	}

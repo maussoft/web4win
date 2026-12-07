@@ -14,7 +14,7 @@ func (l *layouter) blockEllipsis(b *Box, ln *line) {
 	if ell == "" {
 		return
 	}
-	rtl := b.st.Direction == "rtl"
+	rtl := ln.rtl
 	edge := ln.x1
 	if rtl {
 		edge = ln.x0

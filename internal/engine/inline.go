@@ -39,6 +39,7 @@ type item struct {
 	breakAfter  bool // a line may break after this item
 	collapsible bool
 	level       int8 // the bidi embedding level
+	para        int8 // the level of the bidi paragraph the item is in
 	synthetic   bool // an open or close made for a piece of a box split by bidi reordering
 	tab         bool // a preserved tab: its width depends on where it is in the line
 	hang        int8 // white space that hangs at the end of a line: hangAlways or hangCond
@@ -93,6 +94,7 @@ type line struct {
 	firstLine      *Style  // the style of ::first-line, on the first line
 	firstShift     float64 // how far vertical-align moves the ::first-line box down
 	x0, x1         float64 // the room of the line, beside the floats
+	rtl            bool    // the bidi paragraph of the line is right-to-left
 }
 
 func isCJK(r rune) bool {
@@ -1214,7 +1216,14 @@ trail:
 		}
 	}
 	baseline := y + above
-	ln := &line{y: y, h: lineH, baseline: baseline}
+	ln := &line{y: y, h: lineH, baseline: baseline, rtl: b.st.Direction == "rtl"}
+	base := b.bidiBase
+	if b.bidiOn && len(li) > 0 {
+		// The direction of the line is that of its paragraph, which the
+		// text gives with unicode-bidi: plaintext.
+		base = items[li[0]].para
+		ln.rtl = base == 1
+	}
 	// Horizontal alignment.
 	width := 0.0
 	spaces := 0
@@ -1247,7 +1256,7 @@ trail:
 		align = b.st.TextAlignLast
 		justifyLast = align == "justify"
 	}
-	if b.st.Direction == "rtl" {
+	if ln.rtl {
 		switch align {
 		case "start", "":
 			align = "right"
@@ -1265,18 +1274,18 @@ trail:
 	case "justify":
 		if (!last || justifyLast) && spaces > 0 && avail > width {
 			extra = (avail - width) / float64(spaces)
-		} else if b.st.Direction == "rtl" {
+		} else if ln.rtl {
 			off = avail - width // a line not justified is at the start
 		}
 	}
 	if b.node != nil && b.node.DataAtom == atom.Center && align == "start" {
 		off = (avail - width) / 2
 	}
-	if off < 0 && align != "right" && align != "end" && !(align == "justify" && b.st.Direction == "rtl") {
+	if off < 0 && align != "right" && align != "end" && !(align == "justify" && ln.rtl) {
 		off = 0
 	}
 	x := x0 + off
-	if b.st.Direction == "rtl" {
+	if ln.rtl {
 		// The white space that hangs is on the left.
 		x -= hangW - counted
 	}
@@ -1286,7 +1295,7 @@ trail:
 		ents = append(ents, lineEntry{&items[k], trailing[k]})
 	}
 	if b.bidiOn {
-		ents = visualOrder(ents, stack, b.bidiBase)
+		ents = visualOrder(ents, stack, base)
 		stack = nil
 		lastContent = -1
 		for n, e := range ents {
