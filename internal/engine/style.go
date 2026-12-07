@@ -109,6 +109,7 @@ type Style struct {
 	TabSize                        float64
 	TabPx                          bool   // tab-size is a length, else a number of spaces
 	WrapAvoid                      bool   // wrap-inside: avoid
+	WSTrim                         uint8  // white-space-trim: trimBefore, trimAfter and trimInner
 	HyphenChar                     string // hyphenate-character, when hyphenCharSet
 	hyphenCharSet                  bool
 	VAlign                         string
@@ -1192,7 +1193,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		}
 	case "text-transform":
 		s.TextTransform = lv
-	case "white-space", "white-space-collapse", "text-wrap", "text-wrap-mode", "text-wrap-style":
+	case "white-space", "white-space-collapse", "text-wrap", "text-wrap-mode", "text-wrap-style", "white-space-trim":
 		s.setWhiteSpace(prop, lv)
 	case "hyphenate-character", "-webkit-hyphenate-character":
 		if lv == "auto" {
@@ -2093,7 +2094,9 @@ func (s *Style) copyProp(prop string, p *Style) {
 	case "text-transform":
 		s.TextTransform = p.TextTransform
 	case "white-space":
-		s.WSCollapse, s.NoWrap = p.WSCollapse, p.NoWrap
+		s.WSCollapse, s.NoWrap, s.WSTrim = p.WSCollapse, p.NoWrap, p.WSTrim
+	case "white-space-trim":
+		s.WSTrim = p.WSTrim
 	case "white-space-collapse":
 		s.WSCollapse = p.WSCollapse
 	case "text-wrap":
@@ -2494,20 +2497,39 @@ func validFontSize(v string) bool {
 // and text-wrap-mode, text-wrap, the shorthand of text-wrap-mode and
 // text-wrap-style, or one of these longhands. Invalid values are ignored.
 func (s *Style) setWhiteSpace(prop, lv string) {
-	collapse, noWrap, style := s.WSCollapse, s.NoWrap, s.WrapStyle
+	collapse, noWrap, style, trim := s.WSCollapse, s.NoWrap, s.WrapStyle, s.WSTrim
 	var gotCollapse, gotMode, gotStyle bool
 	if prop == "white-space" {
 		legacy := map[string][2]string{"normal": {"", "wrap"}, "pre": {"preserve", "nowrap"},
 			"nowrap": {"", "nowrap"}, "pre-wrap": {"preserve", "wrap"},
 			"break-spaces": {"break-spaces", "wrap"}, "pre-line": {"preserve-breaks", "wrap"}}
 		if v, ok := legacy[lv]; ok {
-			s.WSCollapse, s.NoWrap = v[0], v[1] == "nowrap"
+			s.WSCollapse, s.NoWrap, s.WSTrim = v[0], v[1] == "nowrap", 0
 			return
 		}
 		// Omitted longhands are initial.
-		collapse, noWrap = "", false
+		collapse, noWrap, trim = "", false, 0
 	}
+	if prop == "white-space-trim" {
+		trim = 0
+		if lv == "none" {
+			s.WSTrim = 0
+			return
+		}
+	}
+	gotTrim := uint8(0)
 	for _, x := range strings.Fields(lv) {
+		if bit := map[string]uint8{"discard-before": trimBefore, "discard-after": trimAfter, "discard-inner": trimInner}[x]; bit != 0 {
+			if gotTrim&bit != 0 || prop != "white-space" && prop != "white-space-trim" {
+				return
+			}
+			gotTrim |= bit
+			trim |= bit
+			continue
+		}
+		if prop == "white-space-trim" {
+			return
+		}
 		switch x {
 		case "collapse", "preserve", "preserve-breaks", "preserve-spaces", "break-spaces", "discard":
 			if gotCollapse || prop != "white-space" && prop != "white-space-collapse" {
@@ -2534,7 +2556,7 @@ func (s *Style) setWhiteSpace(prop, lv string) {
 			return
 		}
 	}
-	if !gotCollapse && !gotMode && !gotStyle {
+	if !gotCollapse && !gotMode && !gotStyle && gotTrim == 0 {
 		return
 	}
 	if prop == "text-wrap" {
@@ -2546,8 +2568,15 @@ func (s *Style) setWhiteSpace(prop, lv string) {
 			style = ""
 		}
 	}
-	s.WSCollapse, s.NoWrap, s.WrapStyle = collapse, noWrap, style
+	s.WSCollapse, s.NoWrap, s.WrapStyle, s.WSTrim = collapse, noWrap, style, trim
 }
+
+// The bits of white-space-trim.
+const (
+	trimBefore = 1 << iota
+	trimAfter
+	trimInner
+)
 
 // parseShadows parses the value of text-shadow, or box-shadow with its
 // spread and inset; ok is false when it is invalid.

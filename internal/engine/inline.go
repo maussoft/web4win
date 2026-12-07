@@ -144,6 +144,57 @@ type itemizer struct {
 	measure   bool // for intrinsic sizes: do not lay out atomic boxes
 	cbW, cbH  float64
 	rtl       bool // the block is right-to-left
+	// White space that white-space-trim discards at the start of the text
+	// that follows: collapsible white space (trimAfter), or all of it
+	// (trimInner).
+	dropWS uint8
+}
+
+// isWS tells whether r is a white space character for white-space-trim.
+func isWS(r rune) bool { return r == ' ' || r == '\t' || r == '\n' || r == '\r' || r == '\f' }
+
+// trimEnd removes the white space at the end of the items for
+// white-space-trim, back to the item from: only collapsible spaces, or
+// with all also preserved spaces and segment breaks. Inline box
+// boundaries are passed.
+func (z *itemizer) trimEnd(from int, all bool) {
+	removed := false
+	for n := len(z.items) - 1; n >= from; n-- {
+		it := &z.items[n]
+		switch {
+		case it.kind == itOpen || it.kind == itClose:
+			continue
+		case it.kind == itSpace && it.text != "" && (it.collapsible || all), it.kind == itBreak && it.box == nil && all:
+			z.items = slices.Delete(z.items, n, n+1)
+			removed = true
+			continue
+		}
+		break
+	}
+	if !removed {
+		return
+	}
+	// The white space that follows collapses as after what is left.
+	z.lastSpace = true
+	for n := len(z.items) - 1; n >= 0; n-- {
+		if it := z.items[n]; it.kind != itOpen && it.kind != itClose && it.kind != itAbs && it.kind != itFloat {
+			z.lastSpace = it.kind == itSpace && it.collapsible || it.kind == itBreak
+			break
+		}
+	}
+}
+
+// trimsAround tells whether discard-before and discard-after apply to
+// the box k: an inline box or a block container.
+func trimsAround(k *Box) bool {
+	if k.kind == kInline {
+		return true
+	}
+	switch k.st.Display {
+	case "inline-block", "block", "flow-root", "inline flow-root", "list-item":
+		return k.kind != kReplaced
+	}
+	return false
 }
 
 func (z *itemizer) width(st *Style, f Font, s string) float64 {
@@ -382,6 +433,17 @@ func (z *itemizer) text(s string, st *Style) {
 		z.midWord = unicode.IsLetter(r) || unicode.IsDigit(r) || r == '\''
 	}
 	wrap := !st.NoWrap
+	if z.dropWS != 0 && s != "" {
+		if z.dropWS&trimInner != 0 || !st.preserveSpaces() {
+			s = strings.TrimLeftFunc(s, func(r rune) bool {
+				return isWS(r) && (r == ' ' || r == '\t' || z.dropWS&trimInner != 0 || !st.preserveBreaks())
+			})
+		}
+		if s == "" {
+			return
+		}
+		z.dropWS = 0
+	}
 	if st.WSCollapse == "discard" {
 		s = strings.Map(func(r rune) rune {
 			if r == ' ' || r == '\t' || r == '\n' || r == '\r' || r == '\f' {
@@ -538,11 +600,26 @@ func (z *itemizer) walk(k *Box) {
 		if k.noEnd {
 			k.m[es], k.b[es], k.p[es] = 0, 0, 0
 		}
+		if k.st.WSTrim&trimBefore != 0 && !k.noStart {
+			z.trimEnd(0, false)
+		}
 		z.add(item{kind: itOpen, box: k, st: k.st, font: f, w: k.m[si] + k.b[si] + k.p[si], synthetic: k.noStart})
 		open := len(z.items)
+		outer := z.dropWS
+		if k.st.WSTrim&trimInner != 0 && !k.noStart {
+			z.dropWS = trimInner
+		}
 		for _, c := range k.kids {
 			c.parent = k
 			z.walk(c)
+		}
+		if k.st.WSTrim&trimInner != 0 && !k.noEnd {
+			z.trimEnd(open, true)
+			if z.dropWS&trimInner != 0 {
+				// The white space after the box stays, unless that of
+				// an enclosing box goes.
+				z.dropWS = outer
+			}
 		}
 		if k.st.WrapAvoid {
 			// The line breaks inside only when it cannot elsewhere.
@@ -553,6 +630,9 @@ func (z *itemizer) walk(k *Box) {
 			}
 		}
 		z.add(item{kind: itClose, box: k, st: k.st, font: f, w: k.m[ei] + k.b[ei] + k.p[ei], synthetic: k.noEnd})
+		if k.st.WSTrim&trimAfter != 0 && !k.noEnd {
+			z.dropWS = trimAfter
+		}
 	default:
 		wrap := k.parent == nil || !k.parent.st.NoWrap
 		it := item{kind: itAtomic, box: k, st: k.st, breakAfter: wrap}
@@ -564,11 +644,17 @@ func (z *itemizer) walk(k *Box) {
 			z.l.layoutAtomic(k, z.cbW, z.cbH)
 			it.w = k.marginBox().W
 		}
+		if k.st.WSTrim&trimBefore != 0 && trimsAround(k) {
+			z.trimEnd(0, false)
+		}
 		if n := len(z.items); n > 0 && wrap && !z.endsInGlue() {
 			z.items[n-1].breakAfter = true
 		}
 		z.add(it)
-		z.lastSpace = false
+		z.lastSpace, z.dropWS = false, 0
+		if k.st.WSTrim&trimAfter != 0 && trimsAround(k) {
+			z.dropWS = trimAfter
+		}
 	}
 }
 
@@ -599,9 +685,49 @@ func (l *layouter) itemize(b *Box, measure bool) []item {
 		k.parent = b
 		z.walk(k)
 	}
+	if b.st.WSTrim&trimInner != 0 {
+		z.items = trimBlockEdges(z.items)
+	}
 	z.l.shapeContext(z.items)
 	// Trailing collapsible spaces of the block do not count.
 	return z.items
+}
+
+// trimBlockEdges discards, for white-space-trim: discard-inner on a
+// block container, the white space at the start of its content up to the
+// last segment break in it, and that at the end from the first segment
+// break in it.
+func trimBlockEdges(items []item) []item {
+	ws := func(it *item) bool {
+		return it.kind == itSpace && it.text != "" || it.kind == itBreak && it.box == nil
+	}
+	skip := func(it *item) bool {
+		return it.kind == itOpen || it.kind == itClose || it.kind == itAbs || it.kind == itFloat
+	}
+	cut := -1 // the last segment break at the start
+	for n := range items {
+		if it := &items[n]; it.kind == itBreak && it.box == nil {
+			cut = n
+		} else if !ws(it) && !skip(it) {
+			break
+		}
+	}
+	from := len(items) // the first segment break at the end
+	for n := len(items) - 1; n > cut; n-- {
+		if it := &items[n]; it.kind == itBreak && it.box == nil {
+			from = n
+		} else if !ws(it) && !skip(it) {
+			break
+		}
+	}
+	var out []item
+	for n := range items {
+		if (n <= cut || n >= from) && ws(&items[n]) {
+			continue
+		}
+		out = append(out, items[n])
+	}
+	return out
 }
 
 // valignShift is how far an inline box or atomic box with style st sits
