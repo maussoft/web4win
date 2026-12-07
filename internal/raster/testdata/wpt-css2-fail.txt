@@ -1,5 +1,4 @@
 # The reftests of css/CSS2 in the Web Platform Tests that fail, see runWPT.
-css/CSS2/abspos/static-inside-inline-002.html
 css/CSS2/backgrounds/background-003.xht
 css/CSS2/bidi-text/bidi-003.xht
 css/CSS2/bidi-text/bidi-004.xht
@@ -29,8 +28,6 @@ css/CSS2/css1/c5514-brdr-lw-001.xht
 css/CSS2/css21-errata/s-11-1-1b-002.html
 css/CSS2/css21-errata/s-11-1-1b-003.html
 css/CSS2/css21-errata/s-11-1-1b-004.html
-css/CSS2/csswg-issues/submitted/css2.1/abspos-non-replaced-width-margin-000.xht
-css/CSS2/csswg-issues/submitted/css2.1/abspos-replaced-width-margin-000.xht
 css/CSS2/floats/floats-wrap-bfc-006.xht
 css/CSS2/floats/floats-wrap-bfc-with-margin-008.tentative.html
 css/CSS2/floats/floats-wrap-bfc-with-margin-009.tentative.html
@@ -58,9 +55,6 @@ css/CSS2/normal-flow/inline-replaced-height-002.xht
 css/CSS2/normal-flow/resizable-iframe-paint-order.html
 css/CSS2/positioning/absolute-replaced-height-001.xht
 css/CSS2/positioning/absolute-replaced-height-002.xht
-css/CSS2/positioning/absolute-replaced-height-036.xht
-css/CSS2/positioning/abspos-inline-007.xht
-css/CSS2/positioning/abspos-inline-008.xht
 css/CSS2/positioning/position-relative-035.xht
 css/CSS2/selectors/pseudo-007.xht
 css/CSS2/syntax/declarations-009.xht
