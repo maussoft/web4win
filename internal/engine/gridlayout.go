@@ -19,8 +19,7 @@ func (g *gridLayout) colContribs() {
 		}
 		if it.src != nil {
 			it.own.itemColContrib(it.src)
-			e := it.extra(0)
-			it.minC[0], it.maxC[0] = it.src.minC[0]+e, it.src.maxC[0]+e
+			it.minC[0], it.maxC[0] = it.outer(0, it.src.minC[0]), it.outer(0, it.src.maxC[0])
 			continue
 		}
 		g.itemColContrib(it)
@@ -173,8 +172,7 @@ func (g *gridLayout) rowContribs() {
 			src := it.src
 			it.own.layoutItem(src, it.own.areaSize(src, 0), -1)
 			mb := src.b.marginBox()
-			e := it.extra(1)
-			it.minC[1], it.maxC[1] = mb.H+e, mb.H+e
+			it.minC[1], it.maxC[1] = it.outer(1, mb.H), it.outer(1, mb.H)
 			it.own.measureBaseline(src)
 			it.asc, it.dsc = src.asc+it.ext[1][0], src.dsc+it.ext[1][1]
 			it.baseline = src.baseline

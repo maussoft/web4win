@@ -29,8 +29,9 @@ type gridItem struct {
 	src    *gridItem
 	own    *gridLayout
 	ext    [2][2]float64
-	hollow bool // stands for an empty subgrid: only its extra margins count
-	edge   bool // a copy of an item stretched to an edge of a subgrid, for its margin, border and padding
+	gext   [2]float64 // the part of ext for the gaps
+	hollow bool       // stands for an empty subgrid: only its extra margins count
+	edge   bool       // a copy of an item stretched to an edge of a subgrid, for its margin, border and padding
 }
 
 // gTrack is a track while its size is resolved.

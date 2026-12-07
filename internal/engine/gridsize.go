@@ -141,7 +141,6 @@ func (g *gridLayout) minimum(it *gridItem, axis int) float64 {
 		bp = k.bpV()
 		m = gridMargin(st.Margin[0]) + gridMargin(st.Margin[2])
 	}
-	m += it.extra(axis)
 	if minL.Auto && minL.Px == -1 {
 		// min-width: min-content or max-content.
 		if minL.Pct == 2 {
@@ -152,27 +151,27 @@ func (g *gridLayout) minimum(it *gridItem, axis int) float64 {
 	if !minL.Auto {
 		v := minL.Resolve(0)
 		if st.BoxSizing == "border-box" {
-			return max(v, bp) + m
+			return it.outer(axis, max(v, bp)+m)
 		}
-		return v + bp + m
+		return it.outer(axis, v+bp+m)
 	}
 	if st.Overflow != "visible" && st.Overflow != "clip" {
-		return bp + m
+		return it.outer(axis, bp+m)
 	}
 	spans := g.span(it, axis)
 	autoMin := false
 	for _, t := range spans {
 		autoMin = autoMin || t.minK == tAuto
 		if len(spans) > 1 && t.flexible() {
-			return bp + m
+			return it.outer(axis, bp+m)
 		}
 	}
 	if !autoMin {
-		return bp + m
+		return it.outer(axis, bp+m)
 	}
 	v := it.minC[axis]
 	if limit := g.fixedLimit(it, axis, false); limit >= 0 {
-		v = min(v, max(limit, bp+m))
+		v = min(v, max(limit, it.outer(axis, bp+m)))
 	}
 	return v
 }

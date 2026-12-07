@@ -171,15 +171,18 @@ func (g *gridLayout) proxies(it *gridItem, axis int) []*gridItem {
 		}
 		p.lo[axis], p.hi[axis] = lo+it.lo[axis], hi+it.lo[axis]
 		p.lo[1-axis], p.hi[1-axis] = sp.lo[1-axis], sp.hi[1-axis]
+		p.gext = sp.gext
 		if lo == 0 {
 			p.ext[axis][0] += ms
 		} else {
 			p.ext[axis][0] += d
+			p.gext[axis] += d
 		}
 		if hi == n {
 			p.ext[axis][1] += me
 		} else {
 			p.ext[axis][1] += d
+			p.gext[axis] += d
 		}
 		out = append(out, p)
 	}
@@ -214,6 +217,13 @@ func (g *gridLayout) proxies(it *gridItem, axis int) []*gridItem {
 
 // extra returns the extra margins of a proxy in an axis.
 func (it *gridItem) extra(axis int) float64 { return it.ext[axis][0] + it.ext[axis][1] }
+
+// outer returns a contribution of a proxy in an axis from that of its
+// item, v: with the extra margins for the gaps, which do not make it
+// negative, and those for the edges of its subgrids.
+func (it *gridItem) outer(axis int, v float64) float64 {
+	return max(0, v+it.gext[axis]) + it.extra(axis) - it.gext[axis]
+}
 
 // deriveTracks sets the tracks of a subgridded axis from those of the
 // parent grid, which are positioned: the gaps of the subgrid center on
