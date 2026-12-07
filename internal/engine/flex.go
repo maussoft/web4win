@@ -1219,7 +1219,15 @@ func (l *layouter) flexIntrinsic(b *Box) (float64, float64) {
 			continue
 		}
 		kn, kx := l.intrinsic(k)
-		_, cmx := l.contentIntrinsic(k)
+		cmn, cmx := l.contentIntrinsic(k)
+		minSize := kn // the min-content size, for the automatic minimum
+		if k.kind != kReplaced && !ks.Width.Auto && !ks.Width.IsPct() && !ks.Width.Content() {
+			// The contribution of an item with a width is the larger of
+			// the width and the size of its content: a narrow width only
+			// holds when the item cannot grow to its content.
+			minSize = cmn
+			kn, kx = max(kn, cmn), max(kx, cmx)
+		}
 		m := k.m[1] + k.m[3]
 		bp := k.bpH()
 		it := item{minC: kn + m, maxC: kx + m, outer: m + bp, grow: ks.Grow, maxM: math.Inf(1)}
@@ -1259,10 +1267,10 @@ func (l *layouter) flexIntrinsic(b *Box) (float64, float64) {
 		case !ks.MinWidth.Auto && !ks.MinWidth.IsPct():
 			it.minM = k.contentWidth(ks.MinWidth, 0)
 		case ks.MinWidth.Auto && (ks.Overflow == "visible" || ks.Overflow == "clip"):
-			// The automatic minimum size, from the min-content
-			// contribution, which is 0 for an image that a percentage
-			// can make smaller.
-			s := min(kn-bp, it.maxM)
+			// The automatic minimum size, from the min-content size,
+			// which is 0 for an image that a percentage can make
+			// smaller.
+			s := min(minSize-bp, it.maxM)
 			if !ks.Width.Auto && !ks.Width.IsPct() {
 				s = min(s, k.contentWidth(ks.Width, 0))
 			}

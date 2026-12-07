@@ -220,6 +220,14 @@ func TestFlex(t *testing.T) {
 <a>`+label+`</a><a>`+label+`</a><a>`+label+`</a><a>`+label+`</a><a id=a5>`+label+`</a><a id=a6>`+label+`</a></div></div>`)
 	wantRect(t, p, "a5", 0, 32, 90, 24)
 	wantRect(t, p, "a6", 98, 32, 90, 24)
+
+	// A shrink-to-fit flex container is wide enough for an item that
+	// can grow past its narrow width to its content, but not for one
+	// that cannot grow.
+	p = render(t, reset+`<div style="display:flex;float:left"><div id=a style="flex:auto;width:10px"><div style="width:60px;height:10px"></div></div></div>`)
+	wantRect(t, p, "a", 0, 0, 60, 10)
+	p = render(t, reset+`<div style="display:flex;float:left"><div id=a style="flex:0 1 auto;width:10px"><div style="width:60px;height:10px"></div></div></div>`)
+	wantRect(t, p, "a", 0, 0, 10, 10)
 }
 
 func TestGrid(t *testing.T) {
