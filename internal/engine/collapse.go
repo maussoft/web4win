@@ -2,6 +2,7 @@ package engine
 
 import (
 	"math"
+	"slices"
 
 	"github.com/maussoft/web4win/internal/css"
 )
@@ -119,13 +120,24 @@ func (l *layouter) collapse(t *Box, g *tableGrid) {
 		}
 	}
 	colAt[g.ncols] = len(cols)
+	nr, nc := len(rows), len(cols)
+	// The columns of the lines are from left to right: in a right-to-left
+	// table the first one is on the right.
+	rtl := t.st.Direction == "rtl"
+	if rtl {
+		slices.Reverse(cols)
+	}
 	// span returns the rows and columns of the grid of the lines that a
 	// cell covers, r0 to r1 and c0 to c1 (exclusive).
 	span := func(ri, ci int) (r0, r1, c0, c1 int) {
 		cell, col := g.cells[ri][ci], g.cols[ri][ci]
-		return rowAt[ri], rowAt[min(ri+cell.rowSpan, len(g.rows))], colAt[min(col, g.ncols)], colAt[min(col+cell.colSpan, g.ncols)]
+		r0, r1 = rowAt[ri], rowAt[min(ri+cell.rowSpan, len(g.rows))]
+		c0, c1 = colAt[min(col, g.ncols)], colAt[min(col+cell.colSpan, g.ncols)]
+		if rtl {
+			c0, c1 = nc-c1, nc-c0
+		}
+		return r0, r1, c0, c1
 	}
-	nr, nc := len(rows), len(cols)
 	// The cell at each slot of the grid.
 	// The lines inside a cell have no border, also where cells overlap.
 	owner := make([][]*Box, nr)
@@ -236,7 +248,12 @@ func (l *layouter) collapse(t *Box, g *tableGrid) {
 				co.v[r][c] = cborder{style: "none"}
 				continue
 			}
+			// On a tie the cell on the left wins, on the right in a
+			// right-to-left table.
 			cands := []cborder{sideBorder(styleOf(left), 1, srcCell), sideBorder(styleOf(right), 3, srcCell)}
+			if rtl {
+				cands[0], cands[1] = cands[1], cands[0]
+			}
 			if c == 0 {
 				cands = append(cands, sideBorder(row(r).st, 3, srcRow), sideBorder(styleOf(group(r)), 3, srcGroup))
 			}
@@ -324,6 +341,10 @@ func (p *painter) collapsedBorders(t *Box) {
 	colX := make([]float64, nc+1)
 	for c, gc := range co.cols {
 		colX[c], colX[c+1] = t.x+t.colX[gc], t.x+t.colEnd[gc]
+		if t.st.Direction == "rtl" {
+			// Mirrored, as the cells are.
+			colX[c], colX[c+1] = t.x+t.w-t.colEnd[gc], t.x+t.w-t.colX[gc]
+		}
 	}
 	rowY := make([]float64, nr+1)
 	for r, ri := range co.rows {
