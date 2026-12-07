@@ -1478,7 +1478,8 @@ type Option struct {
 	Disabled bool
 }
 
-// SelectOptions returns the options of a select element.
+// SelectOptions returns the options of a select element: its option
+// descendants, as HTML lists them.
 func SelectOptions(sel *html.Node) []Option {
 	var out []Option
 	var walk func(n *html.Node)
@@ -1502,7 +1503,9 @@ func SelectOptions(sel *html.Node) []Option {
 				_, selected := getAttr(c, "selected")
 				_, disabled := getAttr(c, "disabled")
 				out = append(out, Option{Node: c, Label: label, Value: val, Selected: selected, Disabled: disabled})
-			} else if c.DataAtom == atom.Optgroup {
+			} else if c.DataAtom != atom.Select && c.DataAtom != atom.Datalist {
+				// Options in optgroups and other elements count too, but
+				// not those of a select or datalist in it.
 				walk(c)
 			}
 		}
