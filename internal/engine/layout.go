@@ -1039,7 +1039,14 @@ func (l *layouter) layoutFlow(b *Box, cssH float64, mc *margins, fl *floats, col
 				y = l.layoutBlockLevel(k, m.x, y, m.mcol.fullW, kidsH, cmc, fl)
 				l.spanned = append(l.spanned, [2]float64{y0, y - y0})
 			} else {
+				n := len(l.spanned)
 				y = l.layoutBlockLevel(k, b.x, y, b.w, kidsH, cmc, fl)
+				if len(l.spanned) > n {
+					// What follows a spanner comes after it, also when
+					// the block it is in ends before.
+					sp := l.spanned[len(l.spanned)-1]
+					y = max(y, sp[0]+sp[1])
+				}
 			}
 			y = l.clampAfterBlock(b, k, y0, y, lastLine)
 			// An empty child with clearance: its margins, collapsed with
