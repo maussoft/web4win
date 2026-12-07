@@ -20,6 +20,7 @@ type LineClamp struct {
 	legacy   bool   // set by -webkit-line-clamp: only for a vertical -webkit-box
 	vertical bool   // -webkit-box-orient: vertical
 	multicol bool   // a multi-column container, which continue: collapse does not apply to
+	discard  bool   // continue: discard, which discards the overflow columns of a multi-column container
 }
 
 func (s *Style) setClamp(prop, v, lv string) {
@@ -42,7 +43,7 @@ func (s *Style) setClamp(prop, v, lv string) {
 			}
 		}
 		if ok {
-			c.On, c.Lines, c.Ellipsis, c.legacy = true, lines, ell, false
+			c.On, c.Lines, c.Ellipsis, c.legacy, c.discard = true, lines, ell, false, false
 		}
 	case "-webkit-line-clamp":
 		if lv == "none" {
@@ -59,11 +60,11 @@ func (s *Style) setClamp(prop, v, lv string) {
 	case "continue":
 		switch lv {
 		case "auto":
-			c.On, c.legacy = false, false
+			c.On, c.legacy, c.discard = false, false, false
 		case "discard", "collapse":
-			c.On, c.legacy = true, false
+			c.On, c.legacy, c.discard = true, false, lv == "discard"
 		case "-webkit-legacy":
-			c.On, c.legacy = true, true
+			c.On, c.legacy, c.discard = true, true, false
 		}
 	case "columns", "column-count", "column-width":
 		c.multicol = lv != "auto" && lv != "auto auto"
@@ -420,4 +421,44 @@ func (l *layouter) lineOverflow(b *Box) {
 		return
 	}
 	l.textOverflow(b)
+}
+
+// discardAfter discards the content of multi-column container b from y of
+// its single column on, which is in the overflow columns: with continue:
+// discard it is not shown. The last line before it gets the block
+// ellipsis.
+func (l *layouter) discardAfter(b *Box, y float64) {
+	var last *line
+	var lastBox *Box
+	var walk func(k *Box)
+	walk = func(k *Box) {
+		kept := k.lines[:0]
+		for _, ln := range k.lines {
+			if ln.y < y-mcEps {
+				kept = append(kept, ln)
+				last, lastBox = ln, k
+				continue
+			}
+			for _, fr := range ln.frags {
+				if fr.kind == fAtomic {
+					hideClamped(fr.box, false)
+				}
+			}
+		}
+		k.lines = kept
+		for _, c := range k.kids {
+			if c.kind == kText || c.kind == kInline || c.outOfFlow() || c.clamped {
+				continue
+			}
+			if c.y-c.p[0]-c.b[0] >= y-mcEps {
+				hideClamped(c, false)
+				continue
+			}
+			walk(c)
+		}
+	}
+	walk(b)
+	if last != nil {
+		l.blockEllipsis(lastBox, last)
+	}
 }

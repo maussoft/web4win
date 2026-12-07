@@ -366,6 +366,7 @@ func (l *layouter) layoutMulticol(b *Box, cssH float64, mc *margins, fl *floats)
 	}
 	var pieces []colPiece
 	y := b.y
+	discard := math.Inf(1) // where continue: discard discards the content
 	for si, s := range c.segs {
 		var h float64
 		var starts []float64
@@ -406,6 +407,10 @@ func (l *layouter) layoutMulticol(b *Box, cssH float64, mc *margins, fl *floats)
 				starts, _, _ = s.columns(h)
 			}
 		}
+		if st.Clamp.On && st.Clamp.discard && len(starts) > n && math.IsInf(discard, 1) {
+			discard = starts[n]
+			starts = starts[:n]
+		}
 		set := colSet{top: y, h: h, n: s.filled(starts), cols: len(starts)}
 		if si == len(c.segs)-1 && si > 0 && cssH >= 0 {
 			// The last row of columns reaches the bottom of the
@@ -423,6 +428,9 @@ func (l *layouter) layoutMulticol(b *Box, cssH float64, mc *margins, fl *floats)
 			pieces = append(pieces, colPiece{s: s.end, dy: y - s.end, span: true})
 			y += k.marginBox().Bottom() - s.end
 		}
+	}
+	if !math.IsInf(discard, 1) {
+		l.discardAfter(b, discard)
 	}
 	p := mcPlacer{pieces: pieces, atomic: map[*Box]int{}}
 	p.content(b)
