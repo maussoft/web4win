@@ -411,13 +411,7 @@ func paintOrder(b *Box) []*Box {
 
 func (p *painter) flowBlocks(b *Box) {
 	if b.kind == kFlex || b.kind == kGrid {
-		// The items paint whole, in the order of the order property.
-		for _, k := range paintOrder(b) {
-			if !p.stacks(k) && !k.outOfFlow() {
-				p.atomic(k)
-			}
-		}
-		return
+		return // the items paint whole with the inline content
 	}
 	for _, k := range b.kids {
 		if p.stacks(k) || k.isFloat() || inLine(b, k) || k.clamped {
@@ -470,7 +464,14 @@ func (p *painter) flowFloats(b *Box) {
 
 func (p *painter) flowInline(b *Box) {
 	if b.kind == kFlex || b.kind == kGrid {
-		return // painted whole with the items
+		// The items paint whole, as inline blocks do, in the order of
+		// the order property.
+		for _, k := range paintOrder(b) {
+			if !p.stacks(k) && !k.outOfFlow() {
+				p.atomic(k)
+			}
+		}
+		return
 	}
 	p.lines(b)
 	for _, k := range b.kids {
