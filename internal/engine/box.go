@@ -631,6 +631,13 @@ func (bd *builder) build(n *html.Node, parent *Style) []*Box {
 		}
 		st = &c
 	}
+	if (n.DataAtom == atom.Button || n.DataAtom == atom.Input) && st.Display == "inline" && htmlElement(n) {
+		// Button layout: an inline button is laid out as an inline-block,
+		// though it still takes the text decorations of its parent.
+		c := *st
+		c.Display = "inline-block"
+		st = &c
+	}
 	b := bd.newBox(kindOf(st), n, st)
 	if n.DataAtom == atom.Td || n.DataAtom == atom.Th {
 		if v, err := strconv.Atoi(strings.TrimSpace(attrVal(n, "colspan"))); err == nil && v > 1 {
