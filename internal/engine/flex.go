@@ -1111,7 +1111,14 @@ func (l *layouter) flexIntrinsic(b *Box) (float64, float64) {
 	if !ax.row {
 		return l.flexColumnIntrinsic(b, kids)
 	}
-	gap := st.ColGap.Px * float64(len(kids)-1)
+	// Collapsed items have no gaps around them.
+	shown := 0
+	for _, k := range kids {
+		if k.st.Visibility != "collapse" {
+			shown++
+		}
+	}
+	gap := st.ColGap.Px * float64(max(0, shown-1))
 	type item struct {
 		minC, maxC       float64 // outer min-content and max-content contributions
 		base, minM, maxM float64 // of the content box

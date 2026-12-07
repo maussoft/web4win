@@ -62,7 +62,6 @@ css/css-flexbox/flexbox_align-items-stretch-3.html
 css/css-flexbox/flexbox_flex-formatting-interop.html
 css/css-flexbox/flexbox_writing_mode_vertical_lays_out_contents_from_top_to_bottom.html
 css/css-flexbox/gap-015.html
-css/css-flexbox/gap-collapse.html
 css/css-flexbox/grid-flex-item-001.html
 css/css-flexbox/image-nested-within-definite-column-flexbox.html
 css/css-flexbox/inline-flexbox-vertical-rl-image-flexitem-crash-print.html
