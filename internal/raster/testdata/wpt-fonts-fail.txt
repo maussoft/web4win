@@ -67,7 +67,6 @@ css/css-fonts/rcap-in-monospace.html
 css/css-fonts/rch-in-monospace.html
 css/css-fonts/rex-in-monospace.html
 css/css-fonts/ric-in-monospace.html
-css/css-fonts/separators.html
 css/css-fonts/small-caps-letter-spacing-001.html
 css/css-fonts/small-caps-letter-spacing-002.html
 css/css-fonts/standard-font-family-11.html
