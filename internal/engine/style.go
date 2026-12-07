@@ -127,9 +127,11 @@ type Style struct {
 	OvClip                         OverflowClip     // overflow per axis and overflow-clip-margin, see overflow.go
 	Sticky                         bool             // position: sticky, which is relative here with offsets from stickyOffsets
 	AspectRatio                    float64
-	AspectAuto                     bool   // aspect-ratio has auto, with the ratio as a fallback
-	MarginTrim                     uint8  // margin-trim: a bit per side, 1 << top, right, bottom or left
-	Hyphens                        string // "" for manual, none or auto
+	AspectAuto                     bool    // aspect-ratio has auto, with the ratio as a fallback
+	MarginTrim                     uint8   // margin-trim: a bit per side, 1 << top, right, bottom or left
+	ContainSize                    uint8   // contain: 1 for inline-size, 3 for size
+	CISW, CISH                     float64 // contain-intrinsic-size: the width and the height, -1 for none
+	Hyphens                        string  // "" for manual, none or auto
 	WordBreak                      string
 	OverflowWrap                   string // "" for normal, break-word or anywhere
 	LineBreak                      string // "" for auto, loose, normal, strict or anywhere
@@ -168,6 +170,7 @@ func (s *Style) inherit() *Style {
 		Justify: "normal", AlignItems: "normal", AlignSelf: "auto", AlignContent: "normal",
 		Shrink: 1, Basis: css.Auto, RowGap: css.Px(0), ColGap: css.Px(0),
 		ObjectFit: "fill", decoColorCur: true, DecoThick: css.Auto,
+		CISW: -1, CISH: -1,
 	}
 	c.Color, c.FontFamily, c.FontSize, c.FontWeight, c.Italic, c.SmallCaps = s.Color, s.FontFamily, s.FontSize, s.FontWeight, s.Italic, s.SmallCaps
 	c.sizeKW, c.monoScaled = s.sizeKW, s.monoScaled
@@ -516,12 +519,21 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			}
 		}
 	case "contain":
-		s.ContainPaint = false
+		s.ContainPaint, s.ContainSize = false, 0
 		for _, f := range css.Fields(lv) {
 			if f == "paint" || f == "strict" || f == "content" {
 				s.ContainPaint = true
 			}
+			switch f {
+			case "size", "strict":
+				s.ContainSize = 3
+			case "inline-size":
+				s.ContainSize |= 1
+			}
 		}
+	case "contain-intrinsic-size", "contain-intrinsic-width", "contain-intrinsic-height",
+		"contain-intrinsic-inline-size", "contain-intrinsic-block-size":
+		s.containIntrinsic(prop, lv)
 	case "inset-inline", "inset-block", "inset-inline-start", "inset-inline-end", "inset-block-start", "inset-block-end":
 		// Logical offsets, for horizontal left-to-right text.
 		f := css.Fields(lv)

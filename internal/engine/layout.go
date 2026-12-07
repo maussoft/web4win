@@ -692,7 +692,9 @@ func (l *layouter) layoutBlockLevel(b *Box, x, y, cbW, cbH float64, mc *margins,
 	}
 	cbHeight := b.definiteHeight(cbH)
 	b.ratioGrow = false
-	if rh := b.ratioHeight(cbH); rh >= 0 && b.kind != kFlex {
+	if ch := b.containHeight(cbH); ch >= 0 {
+		cbHeight = ch
+	} else if rh := b.ratioHeight(cbH); rh >= 0 && b.kind != kFlex {
 		cbHeight, b.ratioGrow = rh, b.ratioGrows()
 	}
 	switch b.kind {
@@ -1169,7 +1171,9 @@ func (l *layouter) layoutAtomic(b *Box, cbW, cbH float64) {
 	b.y = b.m[0] + b.b[0] + b.p[0]
 	cssH := b.definiteHeight(cbH)
 	b.ratioGrow = false
-	if rh := b.ratioHeight(cbH); rh >= 0 && b.kind != kFlex {
+	if ch := b.containHeight(cbH); ch >= 0 {
+		cssH = ch
+	} else if rh := b.ratioHeight(cbH); rh >= 0 && b.kind != kFlex {
 		cssH, b.ratioGrow = rh, b.ratioGrows()
 	}
 	switch b.kind {
@@ -1327,6 +1331,8 @@ func (l *layouter) layoutAbsolute(b *Box) {
 	b.ratioGrow = false
 	if ratioH >= 0 {
 		cssH = ratioH
+	} else if ch := b.containHeight(cb.H); ch >= 0 {
+		cssH = ch
 	} else if rh := b.ratioHeight(cb.H); rh >= 0 && b.kind != kFlex {
 		cssH, b.ratioGrow = rh, b.ratioGrows()
 	}
@@ -1416,6 +1422,15 @@ func (l *layouter) layoutAbsolute(b *Box) {
 func (l *layouter) replacedSize(b *Box, cbW, cbH float64) {
 	st := b.st
 	iw, ih := b.intrW, b.intrH
+	noRatio := b.noRatio
+	if st.ContainSize != 0 {
+		// Size containment: the natural size is that of
+		// contain-intrinsic-size, without a ratio.
+		iw, ih, noRatio = max(0, st.CISW), max(0, st.CISH), true
+		if st.ContainSize&2 == 0 {
+			ih = b.intrH
+		}
+	}
 	if b.ctl != CtlNone && b.img == nil {
 		f := l.font(st)
 		switch b.ctl {
@@ -1428,7 +1443,7 @@ func (l *layouter) replacedSize(b *Box, cbW, cbH float64) {
 		}
 	}
 	ratio := 0.0
-	if iw > 0 && ih > 0 && !b.noRatio {
+	if iw > 0 && ih > 0 && !noRatio {
 		ratio = iw / ih
 	}
 	// aspect-ratio replaces the natural ratio, unless it has auto and

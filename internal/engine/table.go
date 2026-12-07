@@ -55,6 +55,10 @@ func (l *layouter) intrinsic(b *Box) (float64, float64) {
 			w = max(w, tn-bp)
 		}
 		mn, mx = w, w
+	case b.st.ContainSize&1 != 0 && b.kind != kInline && b.kind != kTable:
+		// Size containment: the content does not count.
+		w, _ := b.containW()
+		mn, mx = w, w
 	case b.kind == kTable:
 		mn, mx = l.tableIntrinsic(b)
 		mn, mx = mn-bp, mx-bp

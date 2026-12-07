@@ -403,3 +403,54 @@ func (l *layouter) heightBase(b *Box) float64 {
 	}
 	return -1
 }
+
+// ---- size containment ----
+
+// containIntrinsic sets contain-intrinsic-size and its longhands. auto
+// with a length remembers the last size, which here is the length.
+func (s *Style) containIntrinsic(prop, v string) {
+	var sizes []float64
+	f := css.Fields(v)
+	for i := 0; i < len(f); i++ {
+		switch {
+		case f[i] == "none":
+			sizes = append(sizes, -1)
+		case f[i] == "auto" && i+1 < len(f):
+			continue
+		default:
+			l, ok := s.length(f[i])
+			if !ok || l.Auto || l.IsPct() || l.Px < 0 {
+				return
+			}
+			sizes = append(sizes, l.Px)
+		}
+	}
+	switch {
+	case len(sizes) == 0 || len(sizes) > 2 || len(sizes) == 2 && prop != "contain-intrinsic-size":
+		return
+	case prop == "contain-intrinsic-size":
+		s.CISW, s.CISH = sizes[0], sizes[len(sizes)-1]
+	case prop == "contain-intrinsic-width" || prop == "contain-intrinsic-inline-size":
+		s.CISW = sizes[0]
+	default:
+		s.CISH = sizes[0]
+	}
+}
+
+// containW returns the content width that a box with size containment
+// has for its intrinsic sizes, and whether it has it.
+func (b *Box) containW() (float64, bool) {
+	if b.st.ContainSize&1 == 0 || b.kind == kInline || b.kind == kTable {
+		return 0, false
+	}
+	return max(0, b.st.CISW), true
+}
+
+// containHeight returns the content height of a box of auto height with
+// size containment, from contain-intrinsic-size, or -1.
+func (b *Box) containHeight(cbH float64) float64 {
+	if b.st.ContainSize&2 == 0 || b.kind == kInline || b.kind == kTable || b.kind == kReplaced || b.definiteHeight(cbH) >= 0 {
+		return -1
+	}
+	return b.clampH(max(0, b.st.CISH), cbH)
+}
