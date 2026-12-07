@@ -288,8 +288,10 @@ func computeStyle(decls []matched, parent *Style, elem *elemCtx) *Style {
 		}
 		return ""
 	}
+	// The font first, which the font-relative units depend on: with web
+	// fonts the weight, style and width choose the face too.
 	for _, m := range decls {
-		if m.d.Prop == "font-size" || m.d.Prop == "font" || m.d.Prop == "font-family" {
+		if m.d.Prop == "font-size" || m.d.Prop == "font" || fontFirst[m.d.Prop] {
 			s.set(m.d.Prop, m.d.Value, parent, base(m))
 		}
 	}
@@ -318,7 +320,7 @@ func computeStyle(decls []matched, parent *Style, elem *elemCtx) *Style {
 	// when they come after it.
 	for i, m := range decls {
 		switch {
-		case m.d.Prop == "font-size" || m.d.Prop == "font" || m.d.Prop == "font-family" || m.d.Prop == "line-height" || m.d.Prop == "color" || m.d.Prop == "direction" || strings.HasPrefix(m.d.Prop, "--"):
+		case m.d.Prop == "font-size" || m.d.Prop == "font" || fontFirst[m.d.Prop] || m.d.Prop == "line-height" || m.d.Prop == "color" || m.d.Prop == "direction" || strings.HasPrefix(m.d.Prop, "--"):
 		case i < lastFont && fontLonghand[m.d.Prop]:
 		default:
 			s.set(m.d.Prop, m.d.Value, parent, base(m))
@@ -326,6 +328,12 @@ func computeStyle(decls []matched, parent *Style, elem *elemCtx) *Style {
 	}
 	s.fixClamp()
 	return s
+}
+
+// fontFirst are the properties besides font-size and the font shorthand
+// that are set before the others, in their order.
+var fontFirst = map[string]bool{
+	"font-family": true, "font-weight": true, "font-style": true, "font-stretch": true, "font-width": true, "font-size-adjust": true,
 }
 
 var fontLonghand = map[string]bool{
