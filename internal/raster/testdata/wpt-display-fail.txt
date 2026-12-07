@@ -1,5 +1,4 @@
 # The reftests of css/css-display in the Web Platform Tests that fail, see runWPT.
-css/css-display/display-contents-first-letter-002.html
 css/css-display/display-contents-root-background.html
 css/css-display/display-contents-sharing-001.html
 css/css-display/display-flow-root-list-item-001.html

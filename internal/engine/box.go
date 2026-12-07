@@ -60,6 +60,10 @@ type Box struct {
 	kids     []*Box
 	text     string // kText
 	pseudo   string
+	// textOf is the style of the element a text is in, which its
+	// ::first-letter inherits from: that of an element without a box,
+	// display: contents, when the text is in one.
+	textOf *Style
 
 	img     image.Image
 	imgURL  string
@@ -623,7 +627,7 @@ func (bd *builder) buildNode(n *html.Node, parent *Style) []*Box {
 			return nil
 		}
 		b := bd.newBox(kText, nil, textStyle(parent))
-		b.text = n.Data
+		b.text, b.textOf = n.Data, parent
 		return []*Box{b}
 	case html.DocumentNode:
 		var out []*Box
@@ -858,10 +862,16 @@ func (bd *builder) firstLetter(kids []*Box, parent *Box, fl *Style) ([]*Box, boo
 				}
 				pre, letter, post, onlyPunct = k.text[:len(k.text)-len(t)], t, "", true
 			}
-			if parent.kind == kInline && bd.letterDecls != nil {
-				// It inherits from the inline the letter is in.
-				fl = computeStyle(bd.letterDecls, parent.st, nil)
-				fl.finish(parent.st)
+			from := k.textOf
+			if from == nil && parent.kind == kInline {
+				from = parent.st
+			}
+			if from != nil && bd.letterDecls != nil {
+				// It inherits from the element the letter is in, which
+				// may be an inline, a block inside the one it is of, or
+				// an element without a box (display: contents).
+				fl = computeStyle(bd.letterDecls, from, nil)
+				fl.finish(from)
 			}
 			box := bd.newBox(kindOf(fl), nil, fl)
 			box.pseudo = "first-letter"
