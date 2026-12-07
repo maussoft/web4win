@@ -706,34 +706,13 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		if m, ok := logicalSizes[prop]; ok {
 			prop = m
 		}
-		var l css.Length
-		var ok bool
-		if kw := sizeKeyword(lv); kw != css.KwNone {
-			// A content size is auto with a marker, Px -1, and Pct 1
-			// for min-content, 2 for max-content.
-			l, ok = css.Length{Auto: true, Px: -1, Kw: kw}, true
-			switch kw {
-			case css.KwMinContent:
-				l.Pct = 1
-			case css.KwMaxContent:
-				l.Pct = 2
-			}
-			if kw == css.KwStretch {
-				l = css.Length{Auto: true, Kw: kw}
-				if strings.HasPrefix(prop, "max") || strings.HasPrefix(prop, "min") {
-					l = css.Pct(100)
-				}
-			}
-		} else if name, args, isFn := css.Func(lv); isFn && (name == "fit-content" || name == "stretch") {
-			// fit-content(<length-percentage>): auto with the argument.
-			// stretch(<length-percentage>): the size of the margin box.
-			l, ok = s.length(strings.TrimSpace(args))
-			if !ok || l.Auto || l.Pct == 0 && l.Px < 0 || l.Pct < 0 && l.Px <= 0 {
+		l, ok, sized := s.sizeValue(lv)
+		if sized {
+			if !ok {
 				return
 			}
-			l.Kw = css.KwStretch
-			if name == "fit-content" {
-				l.Auto, l.Kw = true, css.KwFitContent
+			if l.Kw == css.KwStretch && l.Auto && (strings.HasPrefix(prop, "max") || strings.HasPrefix(prop, "min")) {
+				l = css.Pct(100)
 			}
 		} else {
 			l, ok = s.length(lv)
@@ -1430,6 +1409,10 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	case "flex-basis", "-webkit-flex-basis":
 		if lv == "content" {
 			s.Basis = css.Length{Auto: true, Px: -1} // content-sized
+		} else if l, ok, sized := s.sizeValue(lv); sized {
+			if ok {
+				s.Basis = l
+			}
 		} else if l, ok := s.length(lv); ok && (l.Auto && lv == "auto" || !l.Auto && !negativeLength(l)) {
 			s.Basis = l
 		}
@@ -1710,6 +1693,41 @@ func negativeLength(l css.Length) bool {
 	return l.Pct == 0 && l.Px < 0 || l.Pct < 0 && l.Px <= 0
 }
 
+// sizeValue parses a sizing keyword, such as min-content, or the
+// fit-content() or stretch() function. sized tells that the value is one of
+// these, ok that it is valid.
+func (s *Style) sizeValue(lv string) (l css.Length, ok, sized bool) {
+	if kw := sizeKeyword(lv); kw != css.KwNone {
+		// A content size is auto with a marker, Px -1, and Pct 1 for
+		// min-content, 2 for max-content.
+		l = css.Length{Auto: true, Px: -1, Kw: kw}
+		switch kw {
+		case css.KwMinContent:
+			l.Pct = 1
+		case css.KwMaxContent:
+			l.Pct = 2
+		case css.KwStretch:
+			l = css.Length{Auto: true, Kw: kw}
+		}
+		return l, true, true
+	}
+	name, args, isFn := css.Func(lv)
+	if !isFn || name != "fit-content" && name != "stretch" {
+		return l, false, false
+	}
+	// fit-content(<length-percentage>): auto with the argument.
+	// stretch(<length-percentage>): the size of the margin box.
+	l, ok = s.length(strings.TrimSpace(args))
+	if !ok || l.Auto || l.Pct == 0 && l.Px < 0 || l.Pct < 0 && l.Px <= 0 {
+		return l, false, true
+	}
+	l.Kw = css.KwStretch
+	if name == "fit-content" {
+		l.Auto, l.Kw = true, css.KwFitContent
+	}
+	return l, true, true
+}
+
 func (s *Style) setFlex(lv string) {
 	switch lv {
 	case "none":
@@ -1739,6 +1757,11 @@ func (s *Style) setFlex(lv string) {
 		basisSet = true
 		if x == "content" {
 			basis = css.Length{Auto: true, Px: -1}
+		} else if l, ok, sized := s.sizeValue(x); sized {
+			if !ok {
+				return
+			}
+			basis = l
 		} else if n, ok := css.Number(x); ok {
 			if n != 0 || len(nums) < 2 {
 				return

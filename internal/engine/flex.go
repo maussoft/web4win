@@ -874,7 +874,7 @@ func (l *layouter) newFlexItem(k, c *Box, ax flexAxes, pctMain float64) *flexIte
 		mainProp = ks.Height
 	}
 	basis := ks.Basis
-	if basis.Auto && basis.Px != -1 { // auto, not content
+	if basis.Auto && basis.Kw == css.KwNone && basis.Px != -1 { // auto, not content
 		basis = mainProp
 	}
 	if basis.IsPct() && pctMain < 0 {
@@ -883,6 +883,12 @@ func (l *layouter) newFlexItem(k, c *Box, ax flexAxes, pctMain float64) *flexIte
 	// A basis from the content through the ratio is definite too.
 	it.defBasis = !basis.Auto || ratio > 0 && it.defCross && k.kind != kReplaced
 	switch {
+	case row && basis.Content():
+		// min-content, max-content or fit-content: of the content, and
+		// of the room in the container or the argument.
+		it.base = k.kwWidth(basis, cmn, cmx, c.w, c.w)
+	case row && basis.Auto && basis.Kw == css.KwStretch:
+		it.base = k.kwWidth(basis, cmn, cmx, c.w, c.w)
 	case basis.Auto:
 		it.base = content()
 	case row:
@@ -1121,7 +1127,7 @@ func (l *layouter) flexIntrinsic(b *Box) (float64, float64) {
 		it := item{minC: kn + m, maxC: kx + m, outer: m + bp, grow: ks.Grow, maxM: math.Inf(1)}
 		minLargest = max(minLargest, it.minC)
 		basis := ks.Basis
-		if basis.Auto && basis.Px != -1 {
+		if basis.Auto && basis.Kw == css.KwNone && basis.Px != -1 {
 			basis = ks.Width
 		}
 		if basis.Auto || basis.IsPct() {
@@ -1260,7 +1266,7 @@ func (l *layouter) flexColumnIntrinsic(b *Box, kids []*Box) (float64, float64) {
 		// The hypothetical outer height.
 		var h float64
 		basis := ks.Basis
-		if basis.Auto && basis.Px != -1 {
+		if basis.Auto && basis.Kw == css.KwNone && basis.Px != -1 {
 			basis = ks.Height
 		}
 		if !basis.Auto && !basis.IsPct() {
