@@ -685,12 +685,86 @@ func (l *layouter) itemize(b *Box, measure bool) []item {
 		k.parent = b
 		z.walk(k)
 	}
+	z.items = l.transformWordSpaces(z.items)
 	if b.st.WSTrim&trimInner != 0 {
 		z.items = trimBlockEdges(z.items)
 	}
 	z.l.shapeContext(z.items)
 	// Trailing collapsible spaces of the block do not count.
 	return z.items
+}
+
+// transformWordSpaces turns the zero width spaces (also of <wbr>) into
+// spaces or ideographic spaces for word-space-transform, except at the
+// start and end of the block and next to forced breaks. It is done
+// before spaces collapse: a space that it makes collapses with one next
+// to it.
+func (l *layouter) transformWordSpaces(items []item) []item {
+	near := func(n, d int) *item { // the item next to n in the direction d, past inline box edges
+		for n += d; n >= 0 && n < len(items); n += d {
+			if k := items[n].kind; k != itOpen && k != itClose {
+				return &items[n]
+			}
+		}
+		return nil
+	}
+	for n := 0; n < len(items); n++ {
+		it := &items[n]
+		zwsp := it.kind == itText && it.text == "\u200b" || it.kind == itSpace && it.text == "" // see itemizer.text
+		if !zwsp || it.st.WordSpaceTransform == "" {
+			continue
+		}
+		if p := near(n, -1); p == nil || p.kind == itBreak {
+			continue
+		}
+		if p := near(n, 1); p == nil || p.kind == itBreak {
+			continue
+		}
+		st := it.st
+		wrap := !st.NoWrap
+		if st.WordSpaceTransform == "ideographic-space" || strings.Contains(st.TextTransform, "full-width") {
+			sp := "\u3000"
+			var hang int8 = hangOther
+			if st.preserveSpaces() {
+				hang = hangCond
+				if wrap {
+					hang = hangAlways
+				}
+			}
+			*it = item{kind: itText, text: sp, st: st, font: it.font, w: l.textWidth(st, it.font, sp), hang: hang, breakAfter: wrap}
+			continue
+		}
+		w := l.textWidth(st, it.font, " ") + st.WordSpacing
+		if st.preserveSpaces() {
+			var hang int8 = hangCond
+			if wrap && st.WSCollapse != "break-spaces" {
+				hang = hangAlways
+			}
+			*it = item{kind: itSpace, text: " ", st: st, font: it.font, w: w, breakAfter: wrap, hang: hang}
+			continue
+		}
+		// A collapsible space collapses with one next to it, and so do
+		// the spaces it was between.
+		p, qi := near(n, -1), n+1
+		for qi < len(items) && (items[qi].kind == itOpen || items[qi].kind == itClose) {
+			qi++
+		}
+		q := &items[qi]
+		pSpace, qSpace := p.kind == itSpace && p.collapsible, q.kind == itSpace && q.collapsible
+		if pSpace || qSpace {
+			if pSpace && qSpace {
+				p.breakAfter = p.breakAfter || q.breakAfter
+				items = slices.Delete(items, qi, qi+1)
+			} else if pSpace {
+				p.breakAfter = p.breakAfter || wrap
+			}
+			items = slices.Delete(items, n, n+1)
+			n--
+			continue
+		}
+		*it = item{kind: itSpace, text: " ", st: st, font: it.font, w: w, breakAfter: wrap, collapsible: true}
+	}
+	return items
 }
 
 // trimBlockEdges discards, for white-space-trim: discard-inner on a

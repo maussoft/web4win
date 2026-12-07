@@ -110,6 +110,7 @@ type Style struct {
 	TabPx                          bool   // tab-size is a length, else a number of spaces
 	WrapAvoid                      bool   // wrap-inside: avoid
 	WSTrim                         uint8  // white-space-trim: trimBefore, trimAfter and trimInner
+	WordSpaceTransform             string // word-space-transform: "" for none, space or ideographic-space
 	HyphenChar                     string // hyphenate-character, when hyphenCharSet
 	hyphenCharSet                  bool
 	VAlign                         string
@@ -203,6 +204,7 @@ func (s *Style) inherit() *Style {
 	c.LineHeight, c.lineFactor, c.lineZero = s.LineHeight, s.lineFactor, s.lineZero
 	c.TextAlign, c.TextTransform, c.TextIndent = s.TextAlign, s.TextTransform, s.TextIndent
 	c.WSCollapse, c.NoWrap, c.WrapStyle, c.TabSize, c.TabPx = s.WSCollapse, s.NoWrap, s.WrapStyle, s.TabSize, s.TabPx
+	c.WordSpaceTransform = s.WordSpaceTransform
 	c.OverflowWrap, c.LineBreak, c.HyphenChar, c.hyphenCharSet = s.OverflowWrap, s.LineBreak, s.HyphenChar, s.hyphenCharSet
 	c.TextAlignLast, c.HideEmpty, c.AlignBlocks = s.TextAlignLast, s.HideEmpty, s.AlignBlocks
 	c.LetterSpacing, c.WordSpacing = s.LetterSpacing, s.WordSpacing
@@ -1195,6 +1197,27 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		s.TextTransform = lv
 	case "white-space", "white-space-collapse", "text-wrap", "text-wrap-mode", "text-wrap-style", "white-space-trim":
 		s.setWhiteSpace(prop, lv)
+	case "word-space-transform":
+		// none | [ space | ideographic-space ] && auto-phrase?; the
+		// phrases of auto-phrase are not found.
+		var kind string
+		phrase := false
+		ok := true
+		for _, x := range strings.Fields(lv) {
+			switch {
+			case (x == "space" || x == "ideographic-space") && kind == "":
+				kind = x
+			case x == "auto-phrase" && !phrase:
+				phrase = true
+			default:
+				ok = false
+			}
+		}
+		if lv == "none" {
+			s.WordSpaceTransform = ""
+		} else if ok && kind != "" {
+			s.WordSpaceTransform = kind
+		}
 	case "hyphenate-character", "-webkit-hyphenate-character":
 		if lv == "auto" {
 			s.HyphenChar, s.hyphenCharSet = "", false
@@ -2097,6 +2120,8 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.WSCollapse, s.NoWrap, s.WSTrim = p.WSCollapse, p.NoWrap, p.WSTrim
 	case "white-space-trim":
 		s.WSTrim = p.WSTrim
+	case "word-space-transform":
+		s.WordSpaceTransform = p.WordSpaceTransform
 	case "white-space-collapse":
 		s.WSCollapse = p.WSCollapse
 	case "text-wrap":
@@ -2243,7 +2268,7 @@ var inheritedProps = map[string]bool{
 	"list-style-image": true, "visibility": true, "border-collapse": true, "border-spacing": true,
 	"cursor": true, "quotes": true, "direction": true, "word-break": true, "overflow-wrap": true,
 	"word-wrap": true, "white-space-collapse": true, "text-wrap": true, "text-wrap-mode": true,
-	"text-wrap-style": true, "tab-size": true, "-moz-tab-size": true, "line-break": true, "hyphens": true,
+	"text-wrap-style": true, "word-space-transform": true, "tab-size": true, "-moz-tab-size": true, "line-break": true, "hyphens": true,
 	"-webkit-hyphens": true, "text-underline-offset": true, "text-decoration-skip-spaces": true, "text-decoration-skip-ink": true, "text-underline-position": true, "text-shadow": true,
 	"hyphenate-character": true, "-webkit-hyphenate-character": true, "block-ellipsis": true, "orphans": true, "widows": true,
 }
