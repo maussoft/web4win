@@ -40,13 +40,7 @@ func (l *layouter) intrinsic(b *Box) (float64, float64) {
 		// not anonymous, when its height is fixed.
 		cbH := -1.0
 		if st.Height.IsPct() {
-			for p := b.parent; p != nil; p = p.parent {
-				if p.node == nil && p.pseudo == "" || p.kind == kInline || p.fromInline {
-					continue // not a containing block
-				}
-				cbH = p.definiteHeight(-1)
-				break
-			}
+			cbH = l.heightBase(b)
 		}
 		l.replacedSize(b, -1, cbH)
 		mn, mx = b.w, b.w

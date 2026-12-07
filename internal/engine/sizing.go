@@ -341,3 +341,44 @@ func selfCollapsing(k *Box) bool {
 	}
 	return true
 }
+
+// heightBase returns the height that the percentage heights of b resolve
+// against before b is laid out, for its intrinsic size, or -1 when it is
+// not definite: the content height of its containing block, when that
+// follows from heights given in CSS or from the insets of a positioned
+// box.
+func (l *layouter) heightBase(b *Box) float64 {
+	for p := b.parent; p != nil; p = p.parent {
+		if p.node == nil && p.pseudo == "" || p.kind == kInline || p.fromInline {
+			continue // not a containing block
+		}
+		st := p.st
+		base := -1.0
+		switch {
+		case p.parent == nil:
+			base = l.vh
+		case st.Height.IsPct():
+			base = l.heightBase(p)
+		}
+		if h := p.definiteHeight(base); h >= 0 {
+			return h
+		}
+		if (st.Position == "absolute" || st.Position == "fixed") && st.Height.Auto && !st.Top.Auto && !st.Bottom.Auto {
+			// Between its insets, in its containing block, which is laid
+			// out before it is.
+			cb := l.containingBlock(p)
+			h := cb.H - st.Top.Resolve(cb.H) - st.Bottom.Resolve(cb.H) - p.bpV()
+			for _, i := range []int{0, 2} {
+				if !st.Margin[i].Auto {
+					h -= st.Margin[i].Resolve(cb.W)
+				}
+			}
+			return p.clampH(max(0, h), cb.H)
+		}
+		if l.quirks && p.kind == kBlock && st.Height.Auto && !p.st.outOfFlow() && !p.isFloat() && st.Display != "table-cell" {
+			continue // in quirks mode, percentages skip blocks of auto height
+		}
+		return -1
+	}
+	return -1
+}
