@@ -4,23 +4,7 @@ import (
 	"cmp"
 	"math"
 	"slices"
-
-	"golang.org/x/net/html/atom"
 )
-
-// isLegend tells that k is the legend of fieldset m: it goes above the
-// columns, as a spanner does.
-func isLegend(k, m *Box) bool {
-	if k.node == nil || k.node.DataAtom != atom.Legend || m.node == nil || m.node.DataAtom != atom.Fieldset {
-		return false
-	}
-	for _, c := range m.kids {
-		if c.node != nil && c.node.DataAtom == atom.Legend && !c.isFloat() && !c.outOfFlow() {
-			return c == k
-		}
-	}
-	return false
-}
 
 // A multi-column container lays out its content in one column, as tall as
 // it gets, and then cuts that into columns: at the tops of lines and of
@@ -195,8 +179,8 @@ func (c *mcCollect) collect(b *Box) {
 	}
 	for _, k := range b.kids {
 		k.colFrags = nil
-		if k.outOfFlow() {
-			continue
+		if k.outOfFlow() || k == b.legend && b.mcol != nil {
+			continue // the legend of a fieldset is in its border
 		}
 		r := k.borderBox()
 		if k.isFloat() {
@@ -497,7 +481,9 @@ func (p *mcPlacer) content(b *Box) {
 		}
 	}
 	for _, k := range b.kids {
-		p.box(k)
+		if k != b.legend || b.mcol == nil { // the legend of a multi-column fieldset stays above the columns
+			p.box(k)
+		}
 	}
 }
 

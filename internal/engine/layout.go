@@ -1015,7 +1015,7 @@ func (l *layouter) layoutFlow(b *Box, cssH float64, mc *margins, fl *floats, col
 				continue
 			}
 			y0, lastLine := y, l.clampLast()
-			if m := l.spanCtx; m != nil && (k.st.Cols.SpanAll || b == m && isLegend(k, m)) {
+			if m := l.spanCtx; m != nil && k.st.Cols.SpanAll {
 				// A spanner is as wide as the multi-column container.
 				m.mcol.spanners = append(m.mcol.spanners, k)
 				y = l.layoutBlockLevel(k, m.x, y, m.mcol.fullW, kidsH, cmc, fl)
