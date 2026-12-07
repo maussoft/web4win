@@ -1565,17 +1565,19 @@ func textContent(n *html.Node) string {
 // runIns gives the run-in boxes among the children of block container b
 // their place, as CSS 2.1 does: one that holds only inline content and
 // is followed by a block, past white space and out-of-flow boxes, becomes
-// the first inline box of that block. Else it stays a block.
+// the first inline box of that block, and its clear applies to that
+// block. A replaced run-in runs in as an atomic inline. Else it stays a
+// block.
 func (bd *builder) runIns(b *Box) {
 	isRunIn := func(k *Box) bool {
-		return k.kind == kBlock && k.st.RunIn && k.st.Display == "block" && !k.outOfFlow() && !k.isFloat()
+		return (k.kind == kBlock || k.kind == kReplaced) && k.st.RunIn && k.st.Display == "block" && !k.outOfFlow() && !k.isFloat()
 	}
 	if !slices.ContainsFunc(b.kids, isRunIn) {
 		return
 	}
 	var kids []*Box
 	for i, k := range b.kids {
-		if !isRunIn(k) || !k.inlineFC && len(k.kids) > 0 {
+		if !isRunIn(k) || k.kind == kBlock && !k.inlineFC && len(k.kids) > 0 {
 			kids = append(kids, k)
 			continue
 		}
@@ -1592,7 +1594,21 @@ func (bd *builder) runIns(b *Box) {
 		}
 		st := *k.st
 		st.Display = "inline"
-		k.st, k.kind, k.inlineFC = &st, kInline, false
+		if c := st.Clear; c != "none" {
+			nst := *next.st
+			switch nst.Clear {
+			case "none", c:
+				nst.Clear = c
+			default:
+				nst.Clear = "both"
+			}
+			next.st = &nst
+			st.Clear = "none"
+		}
+		k.st, k.inlineFC = &st, false
+		if k.kind == kBlock {
+			k.kind = kInline
+		}
 		bd.runInto(next, k)
 	}
 	b.kids = kids
