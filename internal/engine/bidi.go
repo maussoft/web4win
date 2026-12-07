@@ -10,7 +10,7 @@ import (
 // Bidirectional text: the levels of the Unicode Bidirectional Algorithm
 // (UAX #9) for the content of a block, with the embeddings and overrides
 // of direction and unicode-bidi, and the visual order of each line.
-// Isolates are treated as embeddings and brackets are not paired.
+// Brackets are not paired.
 
 // Directional formatting characters.
 const (
@@ -85,23 +85,27 @@ func paragraphLevels(cls []bidi.Class, base int8) []int8 {
 	lv := make([]int8, n)
 	t := make([]bidi.Class, n)
 	removed := make([]bool, n)
+	match := matchIsolates(cls)
 	// X1-X8: explicit levels.
 	type entry struct {
 		level    int8
 		override bidi.Class // L, R, or ON for none
+		isolate  bool
 	}
-	stack := []entry{{base, bidi.ON}}
+	stack := []entry{{base, bidi.ON, false}}
+	overIsolates, overEmbeds, isolates := 0, 0, 0
+	deeper := func(l int8, rtl bool) int8 {
+		if rtl {
+			return (l + 1) | 1
+		}
+		return (l + 2) &^ 1
+	}
 	for i, c := range cls {
 		top := stack[len(stack)-1]
 		switch c {
-		case bidi.RLE, bidi.LRE, bidi.RLO, bidi.LRO, bidi.RLI, bidi.LRI, bidi.FSI:
+		case bidi.RLE, bidi.LRE, bidi.RLO, bidi.LRO:
 			lv[i], removed[i] = top.level, true
-			var nl int8
-			if c == bidi.RLE || c == bidi.RLO || c == bidi.RLI {
-				nl = (top.level + 1) | 1
-			} else {
-				nl = (top.level + 2) &^ 1
-			}
+			nl := deeper(top.level, c == bidi.RLE || c == bidi.RLO)
 			ov := bidi.ON
 			switch c {
 			case bidi.RLO:
@@ -109,14 +113,56 @@ func paragraphLevels(cls []bidi.Class, base int8) []int8 {
 			case bidi.LRO:
 				ov = bidi.L
 			}
-			if nl <= 125 && len(stack) < 126 {
-				stack = append(stack, entry{nl, ov})
-			} else {
-				stack = append(stack, top) // overflow: keep the nesting
+			if nl <= 125 && overIsolates == 0 && overEmbeds == 0 {
+				stack = append(stack, entry{nl, ov, false})
+			} else if overIsolates == 0 {
+				overEmbeds++
 			}
-		case bidi.PDF, bidi.PDI:
+		case bidi.RLI, bidi.LRI, bidi.FSI:
+			// An isolate initiator is a neutral at the level outside.
+			lv[i], t[i] = top.level, c
+			if top.override != bidi.ON {
+				t[i] = top.override
+			}
+			rtl := c == bidi.RLI
+			if c == bidi.FSI {
+				end := match[i]
+				if end < 0 {
+					end = n
+				}
+				rtl = firstStrong(cls[i+1:end]) == bidi.R
+			}
+			nl := deeper(top.level, rtl)
+			if nl <= 125 && overIsolates == 0 && overEmbeds == 0 {
+				isolates++
+				stack = append(stack, entry{nl, bidi.ON, true})
+			} else {
+				overIsolates++
+			}
+		case bidi.PDI:
+			switch {
+			case overIsolates > 0:
+				overIsolates--
+			case isolates > 0:
+				overEmbeds = 0
+				for !stack[len(stack)-1].isolate {
+					stack = stack[:len(stack)-1]
+				}
+				stack = stack[:len(stack)-1]
+				isolates--
+			}
+			top = stack[len(stack)-1]
+			lv[i], t[i] = top.level, c
+			if top.override != bidi.ON {
+				t[i] = top.override
+			}
+		case bidi.PDF:
 			lv[i], removed[i] = top.level, true
-			if len(stack) > 1 {
+			switch {
+			case overIsolates > 0:
+			case overEmbeds > 0:
+				overEmbeds--
+			case !top.isolate && len(stack) > 1:
 				stack = stack[:len(stack)-1]
 			}
 		case bidi.B:
@@ -131,10 +177,13 @@ func paragraphLevels(cls []bidi.Class, base int8) []int8 {
 			}
 		}
 	}
-	// X10: level runs of the characters that are left.
+	// X10: level runs of the characters that are left, joined into
+	// isolating run sequences from an isolate initiator to its PDI.
 	var idx []int
+	pos := make([]int, n) // where a character is in idx
 	for i := range n {
 		if !removed[i] {
+			pos[i] = len(idx)
 			idx = append(idx, i)
 		}
 	}
@@ -144,21 +193,48 @@ func paragraphLevels(cls []bidi.Class, base int8) []int8 {
 		}
 		return bidi.L
 	}
-	for s := 0; s < len(idx); {
+	runEnd := func(s int) int {
 		e := s
 		for e < len(idx) && lv[idx[e]] == lv[idx[s]] {
 			e++
 		}
-		run := idx[s:e]
-		level := lv[run[0]]
+		return e
+	}
+	// An isolate initiator at the end of a level run goes on with the
+	// level run its PDI starts.
+	joined := func(init int) bool {
+		pdi := match[init]
+		if !isIsolateInit(cls[init]) || pdi < 0 {
+			return false
+		}
+		a, z := pos[init], pos[pdi]
+		return a+1 < len(idx) && lv[idx[a+1]] != lv[init] && lv[idx[z-1]] != lv[pdi]
+	}
+	for s := 0; s < len(idx); {
+		e := runEnd(s)
+		if first := idx[s]; cls[first] == bidi.PDI && match[first] >= 0 && joined(match[first]) {
+			// It goes on from the sequence of its isolate initiator.
+			s = e
+			continue
+		}
+		seq := append([]int{}, idx[s:e]...)
+		for {
+			last := seq[len(seq)-1]
+			if !joined(last) {
+				break
+			}
+			p := pos[match[last]]
+			seq = append(seq, idx[p:runEnd(p)]...)
+		}
+		first, last := seq[0], seq[len(seq)-1]
 		prev, next := base, base
-		if s > 0 {
-			prev = lv[idx[s-1]]
+		if p := pos[first]; p > 0 {
+			prev = lv[idx[p-1]]
 		}
-		if e < len(idx) {
-			next = lv[idx[e]]
+		if p := pos[last]; p+1 < len(idx) && !isIsolateInit(cls[last]) {
+			next = lv[idx[p+1]]
 		}
-		resolveRun(t, run, dirOf(max(level, prev)), dirOf(max(level, next)), dirOf(level))
+		resolveRun(t, seq, dirOf(max(lv[first], prev)), dirOf(max(lv[last], next)), dirOf(lv[first]))
 		s = e
 	}
 	// I1, I2: implicit levels.
@@ -185,14 +261,70 @@ func paragraphLevels(cls []bidi.Class, base int8) []int8 {
 	return lv
 }
 
+// isolating reports whether an inline box with style st is an isolate.
+func isolating(st *Style) bool {
+	switch st.UnicodeBidi {
+	case "isolate", "isolate-override", "plaintext":
+		return true
+	}
+	return false
+}
+
+func isIsolateInit(c bidi.Class) bool { return c == bidi.RLI || c == bidi.LRI || c == bidi.FSI }
+
+// matchIsolates pairs the isolate initiators with their PDIs (BD9): the
+// index of the other of the pair, or -1.
+func matchIsolates(cls []bidi.Class) []int {
+	match := make([]int, len(cls))
+	var open []int
+	for i, c := range cls {
+		match[i] = -1
+		switch {
+		case isIsolateInit(c):
+			open = append(open, i)
+		case c == bidi.PDI && len(open) > 0:
+			o := open[len(open)-1]
+			open = open[:len(open)-1]
+			match[i], match[o] = o, i
+		}
+	}
+	return match
+}
+
+// firstStrong returns L or R for the first strong character outside
+// isolates (rules P2 and P3), or ON without one.
+func firstStrong(cls []bidi.Class) bidi.Class {
+	depth := 0
+	for _, c := range cls {
+		switch {
+		case isIsolateInit(c):
+			depth++
+		case c == bidi.PDI:
+			if depth > 0 {
+				depth--
+			}
+		case depth > 0:
+		case c == bidi.L:
+			return bidi.L
+		case c == bidi.R || c == bidi.AL:
+			return bidi.R
+		}
+	}
+	return bidi.ON
+}
+
 // resolveRun applies the weak and neutral rules (W1-W7, N1-N2) to the
-// types of a level run.
+// types of an isolating run sequence.
 func resolveRun(t []bidi.Class, run []int, sos, eos, emb bidi.Class) {
-	// W1: a non-spacing mark takes the type of the character before.
+	// W1: a non-spacing mark takes the type of the character before, or
+	// ON after an isolate initiator or PDI.
 	prev := sos
 	for _, i := range run {
 		if t[i] == bidi.NSM {
 			t[i] = prev
+			if isIsolateInit(prev) || prev == bidi.PDI {
+				t[i] = bidi.ON
+			}
 		}
 		prev = t[i]
 	}
@@ -261,7 +393,7 @@ func resolveRun(t []bidi.Class, run []int, sos, eos, emb bidi.Class) {
 	// N1, N2: neutrals between characters of the same direction take it,
 	// others the direction of the embedding.
 	isNeutral := func(c bidi.Class) bool {
-		return c == bidi.B || c == bidi.S || c == bidi.WS || c == bidi.ON
+		return c == bidi.B || c == bidi.S || c == bidi.WS || c == bidi.ON || isIsolateInit(c) || c == bidi.PDI
 	}
 	dir := func(c bidi.Class) bidi.Class {
 		if c == bidi.EN || c == bidi.AN {
@@ -439,6 +571,17 @@ func (l *layouter) bidiItems(b *Box, items []item) ([]item, bool) {
 			} else {
 				it.level = base
 			}
+		case itOpen, itClose:
+			// The level of the isolate initiator or PDI, outside the
+			// isolate, which parts the runs on either side of it.
+			it.level = base
+			if isolating(it.box.st) && s < len(lv) {
+				if it.kind == itOpen {
+					it.level = lv[s]
+				} else {
+					it.level = lv[s+len(closer(it.box.st))-1]
+				}
+			}
 		default:
 			it.level = base
 		}
@@ -513,6 +656,7 @@ func visualOrder(ents []lineEntry, stack []*Box, base int8) []lineEntry {
 		e     lineEntry
 		chain []*Box
 		level int8
+		iso   bool // the edge of an isolate, with nothing to show
 	}
 	chain := append([]*Box{}, stack...)
 	var leaves []leaf
@@ -520,6 +664,14 @@ func visualOrder(ents []lineEntry, stack []*Box, base int8) []lineEntry {
 	closeIn := map[*Box]*item{}
 	lastLevel := base
 	for i, e := range ents {
+		if (e.it.kind == itOpen || e.it.kind == itClose) && !e.it.synthetic && isolating(e.it.box.st) {
+			// An isolate initiator or PDI: a neutral between the runs.
+			c := chain
+			if e.it.kind == itClose && len(c) > 0 {
+				c = c[:len(c)-1]
+			}
+			leaves = append(leaves, leaf{chain: append([]*Box{}, c...), level: e.it.level, iso: true})
+		}
 		switch e.it.kind {
 		case itOpen:
 			chain = append(chain, e.it.box)
@@ -543,6 +695,9 @@ func visualOrder(ents []lineEntry, stack []*Box, base int8) []lineEntry {
 	for i := len(leaves) - 1; i >= 0; i-- {
 		lf := &leaves[i]
 		if lf.e.it == nil {
+			if lf.iso {
+				lf.level = base
+			}
 			continue
 		}
 		if lf.e.trailing || lf.e.it.kind == itSpace || lf.e.it.kind == itBreak {
