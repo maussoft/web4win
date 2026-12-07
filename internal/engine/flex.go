@@ -682,6 +682,172 @@ func (l *layouter) newFlexItem(k, c *Box, ax flexAxes, pctMain float64) *flexIte
 	return it
 }
 
+// flexIntrinsic returns the min-content and max-content widths of the
+// content box of a row flex container, or of a column that wraps.
+func (l *layouter) flexIntrinsic(b *Box) (float64, float64) {
+	st := b.st
+	ax := flexAxesOf(st)
+	var kids []*Box
+	for _, k := range b.kids {
+		if !k.outOfFlow() {
+			kids = append(kids, k)
+		}
+	}
+	sort.SliceStable(kids, func(i, j int) bool { return kids[i].st.Order < kids[j].st.Order })
+	if len(kids) == 0 {
+		return 0, 0
+	}
+	if !ax.row {
+		return l.flexColumnIntrinsic(b, kids)
+	}
+	gap := st.ColGap.Px * float64(len(kids)-1)
+	type item struct {
+		minC, maxC       float64 // outer min-content and max-content contributions
+		base, minM, maxM float64 // of the content box
+		outer            float64 // margins, borders and paddings
+		grow, scaled     float64
+	}
+	items := make([]item, len(kids))
+	var minLargest float64
+	for i, k := range kids {
+		ks := k.st
+		kn, kx := l.intrinsic(k)
+		_, cmx := l.contentIntrinsic(k)
+		m := k.m[1] + k.m[3]
+		bp := k.bpH()
+		it := item{minC: kn + m, maxC: kx + m, outer: m + bp, grow: ks.Grow, maxM: math.Inf(1)}
+		minLargest = max(minLargest, it.minC)
+		basis := ks.Basis
+		if basis.Auto && basis.Px != -1 {
+			basis = ks.Width
+		}
+		if basis.Auto || basis.IsPct() {
+			it.base = cmx - bp
+		} else {
+			it.base = k.contentWidth(basis, 0)
+		}
+		if !ks.MaxWidth.Auto && !ks.MaxWidth.IsPct() {
+			it.maxM = k.contentWidth(ks.MaxWidth, 0)
+		}
+		switch {
+		case !ks.MinWidth.Auto && !ks.MinWidth.IsPct():
+			it.minM = k.contentWidth(ks.MinWidth, 0)
+		case ks.MinWidth.Auto && (ks.Overflow == "visible" || ks.Overflow == "clip"):
+			// The automatic minimum size, from the min-content
+			// contribution, which is 0 for an image that a percentage
+			// can make smaller.
+			s := min(kn-bp, it.maxM)
+			if !ks.Width.Auto && !ks.Width.IsPct() {
+				s = min(s, k.contentWidth(ks.Width, 0))
+			}
+			it.minM = max(0, s)
+		}
+		it.base = max(0, it.base)
+		it.scaled = ks.Shrink * it.base
+		items[i] = it
+	}
+	// The sizes of the items at the flex fraction that each wants, from
+	// its contribution: the largest one wins.
+	size := func(contrib func(item) float64) float64 {
+		chosen := math.Inf(-1)
+		var sumGrow, sumShrink float64
+		for i, it := range items {
+			sumGrow += it.grow
+			sumShrink += kids[i].st.Shrink
+			d := contrib(it) - it.base - it.outer
+			var f float64
+			switch {
+			case d > 0 && it.grow >= 1:
+				f = d / it.grow
+			case d > 0:
+				f = d * it.grow
+			case d < 0 && it.scaled > 0:
+				f = d / it.scaled
+			case d < 0:
+				f = math.Inf(-1)
+			}
+			chosen = max(chosen, f)
+		}
+		switch {
+		case chosen > 0 && sumGrow < 1 && sumGrow > 0:
+			chosen /= sumGrow
+		case chosen < 0 && sumShrink < 1:
+			chosen *= sumShrink
+		}
+		total := gap
+		for _, it := range items {
+			s := it.base
+			switch {
+			case chosen > 0:
+				s += it.grow * chosen
+			case chosen < 0 && it.scaled > 0 && !math.IsInf(chosen, -1):
+				s += it.scaled * chosen
+			}
+			total += clampF(s, it.minM, it.maxM) + it.outer
+		}
+		return total
+	}
+	mx := size(func(it item) float64 { return it.maxC })
+	mn := minLargest
+	if !ax.wrap {
+		mn = size(func(it item) float64 { return it.minC })
+	}
+	return mn, mx
+}
+
+// flexColumnIntrinsic returns the min-content and max-content widths of
+// the content box of a column flex container that wraps: under a
+// max-content constraint, its lines are side by side.
+func (l *layouter) flexColumnIntrinsic(b *Box, kids []*Box) (float64, float64) {
+	st := b.st
+	limit := math.Inf(1)
+	switch {
+	case !st.Height.Auto && !st.Height.IsPct():
+		limit = b.contentHeight(st.Height, 0)
+	case !st.MaxHeight.Auto && !st.MaxHeight.IsPct():
+		limit = b.contentHeight(st.MaxHeight, 0)
+	}
+	gapMain, gapCross := st.RowGap.Px, st.ColGap.Px
+	var mn, mx, lineW, used float64
+	n := 0
+	for _, k := range kids {
+		ks := k.st
+		kn, kx := l.intrinsic(k)
+		m := k.m[1] + k.m[3]
+		mn = max(mn, kn+m)
+		// The hypothetical outer height.
+		var h float64
+		basis := ks.Basis
+		if basis.Auto && basis.Px != -1 {
+			basis = ks.Height
+		}
+		if !basis.Auto && !basis.IsPct() {
+			h = k.contentHeight(basis, 0)
+		} else {
+			l.layoutAtomic(k, kx+m, -1)
+			h = k.h
+		}
+		if !ks.MaxHeight.Auto && !ks.MaxHeight.IsPct() {
+			h = min(h, k.contentHeight(ks.MaxHeight, 0))
+		}
+		if !ks.MinHeight.Auto && !ks.MinHeight.IsPct() {
+			h = max(h, k.contentHeight(ks.MinHeight, 0))
+		}
+		h += k.bpV() + k.m[0] + k.m[2]
+		if n > 0 && used+gapMain+h > limit+0.01 {
+			mx += lineW + gapCross
+			lineW, used, n = 0, 0, 0
+		}
+		if n > 0 {
+			used += gapMain
+		}
+		used += h
+		lineW = max(lineW, kx+m)
+		n++
+	}
+	return mn, mx + lineW
+}
+
 // contentIntrinsic returns the min-content and max-content widths of the
 // border box of b, as intrinsic does, but without its width, min-width and
 // max-width: the sizes of its content.

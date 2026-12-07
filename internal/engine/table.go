@@ -49,29 +49,8 @@ func (l *layouter) intrinsic(b *Box) (float64, float64) {
 	case b.kind == kTable:
 		mn, mx = l.tableIntrinsic(b)
 		mn, mx = mn-bp, mx-bp
-	case b.kind == kFlex && (st.FlexDir == "row" || st.FlexDir == "row-reverse"):
-		gap := st.ColGap.Px
-		n := 0
-		for _, k := range b.kids {
-			if k.outOfFlow() {
-				continue
-			}
-			kn, kx := l.intrinsic(k)
-			m := k.m[1] + k.m[3]
-			if st.FlexWrap == "nowrap" || st.FlexWrap == "" {
-				mn += kn + m
-			} else {
-				mn = max(mn, kn+m)
-			}
-			mx += kx + m
-			n++
-		}
-		if n > 1 {
-			mx += gap * float64(n-1)
-			if st.FlexWrap == "nowrap" {
-				mn += gap * float64(n-1)
-			}
-		}
+	case b.kind == kFlex && (flexAxesOf(st).row || flexAxesOf(st).wrap):
+		mn, mx = l.flexIntrinsic(b)
 	case b.kind == kGrid:
 		cols := len(l.gridTracks(b, 1e6))
 		gap := st.ColGap.Px
