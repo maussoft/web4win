@@ -23,7 +23,7 @@ func (g *gridLayout) colContribs() {
 			}
 			ah += t.def.max.len.Resolve(0)
 		}
-		if ah >= 0 && it.b.kind != kReplaced && pctHeightsInside(it.b) {
+		if ah >= 0 && dependsOnHeight(it.b) {
 			g.withAreaHeight(it, ah, func() { g.colContrib(it) })
 			continue
 		}
@@ -42,9 +42,31 @@ func (g *gridLayout) colContrib(it *gridItem) {
 		case w.Auto && w.Px == -1 && w.Pct == 1:
 			mx = mn
 		}
+		if w := ratioWidth(k, k.definiteHeight(-1)); w >= 0 && k.kind != kReplaced {
+			mn, mx = w+k.bpH(), w+k.bpH()
+		}
 		m := gridMargin(k.st.Margin[1]) + gridMargin(k.st.Margin[3])
 		it.minC[0], it.maxC[0] = mn+m, mx+m
 	}
+}
+
+// dependsOnHeight tells that the width of a grid item can depend on its
+// height: through percentages inside it, or its aspect ratio.
+func dependsOnHeight(k *Box) bool {
+	return k.kind != kReplaced && pctHeightsInside(k) || k.aspectRatio() > 0 && k.st.Width.Auto && k.st.Width.Px != -1
+}
+
+// ratioWidth returns the content width that the aspect ratio of a box
+// with an auto width gives it at content height h, or -1.
+func ratioWidth(k *Box, h float64) float64 {
+	r := k.aspectRatio()
+	if r <= 0 || h < 0 || !k.st.Width.Auto || k.st.Width.Px == -1 {
+		return -1
+	}
+	if k.st.BoxSizing == "border-box" && k.kind != kReplaced {
+		return k.clampW(max(0, (h+k.bpV())*r-k.bpH()), -1)
+	}
+	return k.clampW(h*r, -1)
 }
 
 // recontrib finds again what the items whose content depends on their
@@ -54,7 +76,7 @@ func (g *gridLayout) recontrib() bool {
 	changed := false
 	for _, it := range g.items {
 		k := it.b
-		if k.kind == kReplaced || !pctHeightsInside(k) && k.aspectRatio() == 0 {
+		if !dependsOnHeight(k) {
 			continue
 		}
 		mn, mx := it.minC[0], it.maxC[0]
@@ -267,6 +289,8 @@ func (g *gridLayout) layoutItem(it *gridItem, aw, ah float64) {
 		}
 	case !st.Width.Auto:
 		w = k.clampW(k.contentWidth(st.Width, aw), aw)
+	case !stretchW && ratioWidth(k, max(h, k.definiteHeight(ah))) >= 0:
+		w = ratioWidth(k, max(h, k.definiteHeight(ah)))
 	case stretchW:
 		w = k.clampW(aw-k.mbpH(), aw)
 	case st.Width.Px == -1 && st.Width.Pct == 2:

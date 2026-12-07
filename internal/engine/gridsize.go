@@ -87,14 +87,15 @@ func (g *gridLayout) crossesFlex(it *gridItem, axis int) bool {
 }
 
 // fixedLimit returns the sum of the fixed maximums of the tracks of an
-// item with their gaps, or -1 when they are not all fixed.
-func (g *gridLayout) fixedLimit(it *gridItem, axis int) float64 {
+// item with their gaps, or -1 when they are not all fixed. With fit,
+// the limits of fit-content() count as fixed.
+func (g *gridLayout) fixedLimit(it *gridItem, axis int, fit bool) float64 {
 	var s float64
 	for _, t := range g.span(it, axis) {
-		switch t.maxK {
-		case tLen:
+		switch {
+		case t.maxK == tLen:
 			s += t.maxV
-		case tFit:
+		case t.maxK == tFit && fit:
 			s += t.fit
 		default:
 			return -1
@@ -117,7 +118,7 @@ func (g *gridLayout) contrib(it *gridItem, axis, kind int) float64 {
 	if kind == cLimitedMax {
 		c = it.maxC[axis]
 	}
-	if limit := g.fixedLimit(it, axis); limit >= 0 {
+	if limit := g.fixedLimit(it, axis, true); limit >= 0 {
 		c = min(c, limit)
 	}
 	return max(c, g.minimum(it, axis))
@@ -159,7 +160,7 @@ func (g *gridLayout) minimum(it *gridItem, axis int) float64 {
 		return bp + m
 	}
 	v := it.minC[axis]
-	if limit := g.fixedLimit(it, axis); limit >= 0 {
+	if limit := g.fixedLimit(it, axis, false); limit >= 0 {
 		v = min(v, max(limit, bp+m))
 	}
 	return v
@@ -250,8 +251,10 @@ func (g *gridLayout) distribute(axis int, items []*gridItem, growth bool, affect
 					some = some || ok
 				}
 				if !some {
-					for i := range sel {
-						sel[i] = true
+					// A growth limit does not pass the limit of
+					// fit-content().
+					for i, t := range aff {
+						sel[i] = !growth || t.maxK != tFit
 					}
 				}
 				for i := range head {
