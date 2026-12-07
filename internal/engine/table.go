@@ -71,13 +71,8 @@ func (l *layouter) intrinsic(b *Box) (float64, float64) {
 				continue
 			}
 			kn, kx := l.intrinsic(k)
-			m := 0.0
-			if !k.st.Margin[1].Auto && !k.st.Margin[1].IsPct() {
-				m += k.st.Margin[1].Px
-			}
-			if !k.st.Margin[3].Auto && !k.st.Margin[3].IsPct() {
-				m += k.st.Margin[3].Px
-			}
+			// Percentages of margins are of 0 here.
+			m := k.st.Margin[1].Resolve(0) + k.st.Margin[3].Resolve(0)
 			mn = max(mn, kn+m)
 			if k.isFloat() {
 				floatsW += kx + m

@@ -1493,13 +1493,27 @@ func (l *layouter) replacedSize(b *Box, cbW, cbH float64) {
 			w, h = max(0, w-b.bpH()), max(0, h-b.bpV())
 		}
 	}
+	// The min-content and max-content sizes, for min and max sizes with
+	// sizing keywords: those of an auto size.
+	b.cMinW, b.cDone = iw, true
+	if hSet && ratio > 0 {
+		b.cMinW = wOf(h)
+	}
+	b.cMinW += b.bpH()
+	b.cMaxW = b.cMinW
+	autoH := func(w float64) float64 {
+		if wSet && ratio > 0 {
+			return hOf(w)
+		}
+		return ih
+	}
 	// min/max keep the ratio where they can.
 	cw := b.clampW(w, cbW)
 	if cw != w && ratio > 0 && !hSet {
 		h = hOf(cw)
 	}
 	w = cw
-	ch := b.clampH(h, cbH)
+	ch := b.kwClampH(b.clampH(h, cbH), autoH(w))
 	if ch != h && ratio > 0 && !wSet {
 		w = b.clampW(wOf(ch), cbW)
 	}
