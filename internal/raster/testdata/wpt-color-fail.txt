@@ -5,8 +5,6 @@ css/css-color/color-mix-currentcolor-visited.html
 css/css-color/color-svg-visited.html
 css/css-color/currentcolor-003.html
 css/css-color/currentcolor-004.html
-css/css-color/oklab-l-almost-1.html
-css/css-color/oklch-l-almost-1.html
 css/css-color/tagged-images-001.html
 css/css-color/tagged-images-003.html
 css/css-color/tagged-images-004.html

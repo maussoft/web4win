@@ -1,21 +1,10 @@
 # The reftests of css/css-backgrounds in the Web Platform Tests that fail, see runWPT.
 css/css-backgrounds/animations/background-color-animation-in-body.html
 css/css-backgrounds/animations/background-color-animation-with-images.html
-css/css-backgrounds/background-attachment-350.html
-css/css-backgrounds/background-clip/clip-border-area-complex-color.html
-css/css-backgrounds/background-clip/clip-text-blend-mode.html
-css/css-backgrounds/background-clip/clip-text-text-decorations.html
-css/css-backgrounds/background-clip-border-area-and-blend-mode.html
-css/css-backgrounds/background-clip-text-and-blend-mode.html
 css/css-backgrounds/background-color-root-propagation-001.html
 css/css-backgrounds/background-origin/origin-border-box_with_radius.html
 css/css-backgrounds/background-origin/origin-padding-box_with_radius.html
 css/css-backgrounds/background-position/background-position-right-in-body.html
-css/css-backgrounds/background-position-calc-minmax-001.html
-css/css-backgrounds/background-position-negative-percentage-comparison-002.html
-css/css-backgrounds/background-position-negative-percentage-comparison.html
-css/css-backgrounds/background-size/background-size-contain-svg-view.html
-css/css-backgrounds/background-size/background-size-cover-svg-view.html
 css/css-backgrounds/background-size/vector/tall--auto--percent-width-percent-height.html
 css/css-backgrounds/background-size/vector/tall--cover--height.html
 css/css-backgrounds/background-size/vector/tall--cover--width.html
@@ -23,10 +12,6 @@ css/css-backgrounds/background-size/vector/wide--auto--percent-width-percent-hei
 css/css-backgrounds/background-size/vector/wide--cover--height.html
 css/css-backgrounds/background-size/vector/wide--cover--width.html
 css/css-backgrounds/bg-color-with-gradient.html
-css/css-backgrounds/box-shadow-overlapping-001.html
-css/css-backgrounds/box-shadow-radius-000.html
-css/css-backgrounds/first-letter-space-not-selected.html
 css/css-backgrounds/hidpi/simple-bg-color.html
-css/css-backgrounds/linear-gradient-currentcolor-first-line.html
 css/css-backgrounds/table-cell-background-local-002.html
 css/css-backgrounds/table-cell-background-local-003.html

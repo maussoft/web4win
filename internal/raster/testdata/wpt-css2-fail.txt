@@ -48,7 +48,6 @@ css/CSS2/normal-flow/block-replaced-height-002.xht
 css/CSS2/normal-flow/cross-domain-iframe-paint-order.sub.html
 css/CSS2/normal-flow/inline-block-replaced-height-002.xht
 css/CSS2/normal-flow/inline-replaced-height-002.xht
-css/CSS2/normal-flow/resizable-iframe-paint-order.html
 css/CSS2/positioning/absolute-replaced-height-001.xht
 css/CSS2/positioning/absolute-replaced-height-002.xht
 css/CSS2/positioning/position-relative-035.xht

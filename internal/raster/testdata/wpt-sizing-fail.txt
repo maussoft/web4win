@@ -16,7 +16,6 @@ css/css-sizing/aspect-ratio/grid-aspect-ratio-027.html
 css/css-sizing/aspect-ratio/grid-aspect-ratio-030.html
 css/css-sizing/aspect-ratio/grid-aspect-ratio-031.html
 css/css-sizing/aspect-ratio/grid-aspect-ratio-038.html
-css/css-sizing/aspect-ratio/replaced-element-003.html
 css/css-sizing/aspect-ratio/replaced-element-035.html
 css/css-sizing/aspect-ratio/replaced-element-047.tentative.html
 css/css-sizing/aspect-ratio/replaced-element-048.tentative.html

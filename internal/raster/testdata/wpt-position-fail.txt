@@ -10,8 +10,6 @@ css/css-position/multicol/vrl-ltr-rtl-in-multicols.tentative.html
 css/css-position/multicol/vrl-rtl-ltr-in-multicols.tentative.html
 css/css-position/multicol/vrl-rtl-rtl-in-multicols.html
 css/css-position/position-absolute-center-002.html
-css/css-position/position-absolute-iframe-print-001.sub.html
-css/css-position/position-absolute-iframe-print-002.sub.html
 css/css-position/position-absolute-in-inline-004.html
 css/css-position/position-absolute-in-inline-007a.html
 css/css-position/position-absolute-in-inline-007b.html
