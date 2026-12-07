@@ -1114,6 +1114,19 @@ func (bd *builder) pseudoBox(n *html.Node, st, ms *Style, which string) []*Box {
 // replaced returns the box of an image or a form control, or nil.
 func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 	sc := st.scale
+	if len(st.Content) == 1 && strings.HasPrefix(st.Content[0], "\x00url:") {
+		// content: <image> on an element replaces it with the image (CSS
+		// Generated Content 3, 1.2). An image that does not load leaves
+		// the element as it is.
+		u := resolveURL(bd.d.baseURL, strings.TrimPrefix(st.Content[0], "\x00url:"))
+		if img := bd.d.Images[u]; img != nil {
+			b := bd.newBox(kReplaced, n, st)
+			b.img, b.imgURL = img, u
+			setNatural(b, img, sc)
+			return b
+		}
+		bd.d.wantImage(u)
+	}
 	switch n.DataAtom {
 	case atom.Img, atom.Image:
 		src := bd.d.imageSource(n)
