@@ -15,7 +15,6 @@ css/css-values/calc-size/calc-size-flex-005.html
 css/css-values/calc-size/calc-size-flex-006.html
 css/css-values/calc-size/calc-size-flex-008.html
 css/css-values/calc-size/calc-size-flex-009.html
-css/css-values/calc-size/calc-size-grid-repeat.html
 css/css-values/calc-size/calc-size-min-max-sizes-001.html
 css/css-values/calc-size/calc-size-min-max-sizes-002.html
 css/css-values/calc-size/calc-size-min-max-sizes-003.html

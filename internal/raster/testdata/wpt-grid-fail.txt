@@ -73,7 +73,6 @@ css/css-grid/grid-definition/grid-auto-repeat-aspect-ratio-002.html
 css/css-grid/grid-definition/grid-template-rows-fit-content-001.html
 css/css-grid/grid-item-percentage-quirk-001.html
 css/css-grid/grid-item-percentage-quirk-002.html
-css/css-grid/grid-items/aspect-ratio-005.html
 css/css-grid/grid-items/grid-item-replaced-content-url-001.html
 css/css-grid/grid-items/grid-item-replaced-content-url-002.html
 css/css-grid/grid-items/grid-item-replaced-content-url-003.html
@@ -890,14 +889,6 @@ css/css-grid/grid-model/grid-floats-no-intrude-002.html
 css/css-grid/grid-model/grid-item-first-line-001.html
 css/css-grid/grid-model/grid-item-first-line-002.html
 css/css-grid/grid-with-orthogonal-child-within-flexbox.html
-css/css-grid/layout-algorithm/grid-as-flex-item-should-not-shrink-to-fit-001.html
-css/css-grid/layout-algorithm/grid-as-flex-item-should-not-shrink-to-fit-002.html
-css/css-grid/layout-algorithm/grid-as-flex-item-should-not-shrink-to-fit-003.html
-css/css-grid/layout-algorithm/grid-as-flex-item-should-not-shrink-to-fit-004.html
-css/css-grid/layout-algorithm/grid-as-flex-item-should-not-shrink-to-fit-005.html
-css/css-grid/layout-algorithm/grid-as-flex-item-should-not-shrink-to-fit-006.html
-css/css-grid/layout-algorithm/grid-as-flex-item-should-not-shrink-to-fit-007.html
-css/css-grid/layout-algorithm/grid-as-flex-item-should-not-shrink-to-fit-008.html
 css/css-grid/layout-algorithm/grid-item-margin-auto-columns-rows-vertical-rtl-001.html
 css/css-grid/stretch-grid-item-checkbox-input.html
 css/css-grid/stretch-grid-item-radio-input.html
