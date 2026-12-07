@@ -13,13 +13,7 @@ css/css-multicol/fixedpos-static-pos-with-viewport-cb-003.html
 css/css-multicol/multicol-breaking-004.html
 css/css-multicol/multicol-breaking-nobackground-004.html
 css/css-multicol/multicol-nested-014.html
-css/css-multicol/multicol-nested-015.html
 css/css-multicol/multicol-nested-016.html
-css/css-multicol/multicol-nested-017.html
-css/css-multicol/multicol-nested-026.html
-css/css-multicol/multicol-nested-028.html
-css/css-multicol/multicol-nested-030.html
-css/css-multicol/multicol-nested-031.html
 css/css-multicol/multicol-nested-032.html
 css/css-multicol/multicol-nested-column-rule-002.html
 css/css-multicol/multicol-oof-inline-cb-002.html

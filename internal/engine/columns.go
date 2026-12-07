@@ -440,7 +440,9 @@ func (s *mcSeg) columns(h float64) ([]float64, float64, int) {
 			}
 			newCol(at, u.bot-(start+h))
 		}
-		if u.kind != uSoft {
+		if u.kind == uAvoid && u.bot-u.breakY > h+mcEps {
+			// Taller than a column, it breaks as its content does.
+		} else if u.kind != uSoft {
 			used = max(used, u.bot)
 		} else {
 			softEnd = max(softEnd, u.bot)
@@ -509,9 +511,10 @@ func (s *mcSeg) misfit(starts []float64, n int, h, fresh float64, first int) int
 				continue
 			}
 			if i+1 < len(starts) && u.breakY >= starts[i+1]-mcEps {
-				if u.kind == uLine && u.line > 0 {
+				if u.kind == uLine && u.line > 0 && !s.avoidBroken(starts[1:i+1]) {
 					// The break before it: the lines of its block
-					// before and after it.
+					// before and after it. A break in a box with
+					// break-inside: avoid before it is worse, and stays.
 					b0 := k - u.line
 					if b0 >= 0 && b0+u.lines <= len(s.units) && s.units[b0].breakY >= starts[i]-mcEps && (u.line < u.orphans || u.lines-u.line < u.widow) &&
 						s.units[b0+u.lines-1].bot-starts[i] <= fresh+mcEps {
@@ -526,6 +529,22 @@ func (s *mcSeg) misfit(starts []float64, n int, h, fresh float64, first int) int
 		}
 	}
 	return -1
+}
+
+// avoidBroken tells that one of the breaks is in a box with break-inside:
+// avoid.
+func (s *mcSeg) avoidBroken(breaks []float64) bool {
+	for _, u := range s.units {
+		if u.kind != uAvoid {
+			continue
+		}
+		for _, y := range breaks {
+			if y > u.top+mcEps && y < u.bot-mcEps {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // filled returns the number of columns that have content.
@@ -885,9 +904,12 @@ func (l *layouter) mcRows(b *Box, m *multicol, segs []mcSeg, cssH, avail float64
 			}
 			var h float64
 			var starts []float64
-			// That of an outer fragmentainer does not: the content
-			// of the last row is balanced in it.
+			// That of an outer fragmentainer does too, without a height
+			// of its own: then the row is as high as its content. With
+			// column-fill: balance the last row is balanced in it.
 			fill := st.Cols.FillAuto && !math.IsInf(room, 1) && !math.IsInf(avail, 1) && last
+			short := st.Cols.FillAuto && !fill && outer != nil && cut && !math.IsInf(room, 1) && last
+			fill = fill || short
 			if (slotted || outer != nil) && !fill && !math.IsInf(room, 1) {
 				// Rows before the last are full.
 				if starts, _, _ = s.columns(room); len(starts) > n {
@@ -960,6 +982,10 @@ func (l *layouter) mcRows(b *Box, m *multicol, segs []mcSeg, cssH, avail float64
 			}
 			set := colSet{top: y, h: h, n: s.filled(row), cols: len(row)}
 			used := h // the height the row takes
+			if short && !more && len(row) == 1 {
+				used = max(0, min(h, s.end-row[0]))
+				set.h = used
+			}
 			if last && !more {
 				switch {
 				case cssH >= 0 && !wrap && outer == nil:

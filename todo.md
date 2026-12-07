@@ -206,7 +206,7 @@ multicol fixes after it.
   - [ ] legend-tall and fieldset-painting-order expect a fieldset content
     box below 0, which the standard rules out; no browser passes
     legend-tall
-- **css/css-multicol**: 368 of 405 pass.
+- **css/css-multicol**: 374 of 405 pass.
   - [x] `column-count`, `column-width`, `columns`, `column-gap`, column
     rules in all border styles, `column-fill` (balance and auto, with
     height and max-height, overflow columns), `column-span: all`
@@ -227,10 +227,19 @@ multicol fixes after it.
     empty part of a block below its content
   - [x] monolithic floats with their margins in balancing, forced breaks
     in the overflow of a block (fill-balance-030/035..039)
-  - [ ] nested multicol edge cases (multicol-nested-014..017/026/028/
-    030/031/032, multicol-nested-column-rule-002,
-    table-cell-multicol-nested-\*), fixed positioning in multicol
-    (fixed-in-\*, fixedpos-static-pos-\*),
+  - [x] nested multicols with `column-fill: auto` and no height filled in
+    the outer fragmentainer, `break-inside: avoid` boxes taller than a
+    column, orphans and widows given up when a worse break is in the row
+    (multicol-nested-015/017/026/028/030/031)
+  - [ ] multicol-nested-014 needs a float to go on in the row while a
+    monolithic box beside it moves to the next outer fragmentainer: the
+    columns are slices of one column, where both are at the same height.
+    multicol-nested-016 wants the lines pushed to the next outer
+    fragmentainer, as done, yet the three empty inner columns before them
+    green; unclear how. multicol-nested-032 needs an abspos box in a
+    nested multicol whose containing block does not break to break
+  - [ ] multicol-nested-column-rule-002, table-cell-multicol-nested-\*,
+    fixed positioning in multicol (fixed-in-\*, fixedpos-static-pos-\*),
     `box-decoration-break: clone` on blocks (multicol-breaking-004),
     writing modes (span-all-rule-002, span-auto-size-in-vertical-\*)
 
