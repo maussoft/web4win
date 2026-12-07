@@ -590,21 +590,22 @@ func (l *layouter) layoutMulticol(b *Box, cssH float64, mc *margins, fl *floats)
 			known, guess = r.frags, r.lastH
 		}
 	}
-	balance := (!st.Cols.FillAuto || math.IsInf(avail, 1)) && !st.Cols.wraps() && outer == nil
-	if settle(nil, guess) && balance && len(b.mcol.spanners) == 0 {
-		// Balanced columns: the lowest height that the content fits in,
-		// laid out again for each.
+	if settle(nil, guess) && (!st.Cols.FillAuto || math.IsInf(avail, 1)) && outer == nil {
+		// The last row of columns is balanced: it gets the lowest
+		// height that its content fits in, laid out again for each.
+		prefix := r.frags[:len(r.frags)-r.lastN]
+		rows := len(b.mcol.sets)
 		lo, hi := 0.0, r.lastH
 		for hi-lo > 0.5 {
 			mid := (lo + hi) / 2
-			_, segs := try(nil, mid)
-			if starts, _, _ := segs[0].columns(mid); len(starts) <= n {
+			_, segs := try(prefix, mid)
+			if t := l.mcRows(b, b.mcol, segs, cssH, avail, nil); t.lastH <= mid+mcEps && len(b.mcol.sets) == rows {
 				hi = mid
 			} else {
 				lo = mid
 			}
 		}
-		settle(nil, hi)
+		settle(prefix, hi)
 	}
 	pieces, y := r.pieces, r.y
 	if !math.IsInf(r.discard, 1) {
@@ -633,6 +634,7 @@ type mcRows struct {
 	discard float64     // where continue: discard discards the content
 	frags   []fragRange // its columns in the single column
 	lastH   float64     // the height of the last row
+	lastN   int         // and its number of columns
 }
 
 // mcRows cuts the content of a multi-column container into rows of
@@ -751,7 +753,7 @@ func (l *layouter) mcRows(b *Box, m *multicol, segs []mcSeg, cssH, avail float64
 			var starts []float64
 			// That of an outer fragmentainer does not: the content
 			// of the last row is balanced in it.
-			fill := st.Cols.FillAuto && !math.IsInf(room, 1) && !math.IsInf(avail, 1) && (last || slotted)
+			fill := st.Cols.FillAuto && !math.IsInf(room, 1) && !math.IsInf(avail, 1) && last
 			if (slotted || outer != nil) && !fill && !math.IsInf(room, 1) {
 				// Rows before the last are full.
 				if starts, _, _ = s.columns(room); len(starts) > n {
@@ -842,7 +844,7 @@ func (l *layouter) mcRows(b *Box, m *multicol, segs []mcSeg, cssH, avail float64
 				r.pieces = append(r.pieces, colPiece{s: sy, dx: colX(i), dy: y - sy})
 				r.frags = append(r.frags, fragRange{sy, sy + h})
 			}
-			r.lastH = h
+			r.lastH, r.lastN = h, len(row)
 			if !more {
 				y += set.h
 				break
