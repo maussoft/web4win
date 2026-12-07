@@ -235,12 +235,14 @@ func (g *gridLayout) selfAlign(k *Box, axis int) (string, bool) {
 		}
 		return "end", safe
 	case "baseline", "first baseline":
-		if axis == 0 {
+		// An item whose height depends on its row does not take part
+		// (§11.5 step 1): it falls back to start.
+		if axis == 0 || k.st.Height.IsPct() {
 			return "start", safe
 		}
 		return "baseline", safe
 	case "last baseline":
-		if axis == 0 {
+		if axis == 0 || k.st.Height.IsPct() {
 			return "end", safe
 		}
 		return "last baseline", safe
@@ -694,6 +696,9 @@ func (g *gridLayout) absArea(k *Box) Rect {
 		}
 		if !sAuto && !eAuto && sl > el {
 			sl, el = el, sl
+		}
+		if !sAuto && !eAuto && sl == el {
+			eAuto = true // the end line drops out
 		}
 		if !sAuto && (sl < 0 || sl > n) {
 			sAuto = true

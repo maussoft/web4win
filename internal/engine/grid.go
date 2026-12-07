@@ -384,6 +384,16 @@ func (l *layouter) newGridLayout(c *Box, kids []*Box, w, h float64) *gridLayout 
 		if !st.MinWidth.Auto && !st.MinWidth.IsPct() {
 			minW = c.contentWidth(st.MinWidth, 0)
 		}
+		// Through aspect-ratio, min-height and max-height limit the
+		// width too.
+		if r := st.AspectRatio; r > 0 {
+			if minW < 0 && !st.MinHeight.Auto && !st.MinHeight.IsPct() {
+				minW = c.contentHeight(st.MinHeight, 0) * r
+			}
+			if maxW < 0 && !st.MaxHeight.Auto && !st.MaxHeight.IsPct() {
+				maxW = c.contentHeight(st.MaxHeight, 0) * r
+			}
+		}
 	}
 	if h < 0 {
 		ph := c.parentHeight()
