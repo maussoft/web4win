@@ -320,11 +320,48 @@ func revertToUA(decls []matched) []matched {
 	return out
 }
 
+// applyAll applies the last declaration of the all shorthand, with a
+// CSS-wide keyword: the declarations before it of the properties it
+// covers, all but direction, unicode-bidi and custom properties, go; with
+// revert those of the UA style sheet stay. It reports whether the style
+// starts from the initial values, else from those inherited where the
+// property inherits.
+func applyAll(decls []matched) ([]matched, bool) {
+	at, kw := -1, ""
+	for i, m := range decls {
+		if m.d.Prop == "all" {
+			at, kw = i, strings.ToLower(strings.TrimSpace(m.d.Value))
+		}
+	}
+	if at < 0 {
+		return decls, false
+	}
+	switch kw {
+	case "initial", "unset", "revert", "revert-layer":
+	default:
+		return decls, false
+	}
+	out := make([]matched, 0, len(decls))
+	for i, m := range decls {
+		p := m.d.Prop
+		if i > at || p == "direction" || p == "unicode-bidi" || strings.HasPrefix(p, "--") ||
+			i < at && kw != "initial" && kw != "unset" && m.r != nil && m.r.ua {
+			out = append(out, m)
+		}
+	}
+	return out, kw == "initial"
+}
+
 // computeStyle computes the style of an element (or pseudo-element) from
 // its sorted declarations.
 func computeStyle(decls []matched, parent *Style, elem *elemCtx) *Style {
 	decls = revertToUA(decls)
+	decls, initial := applyAll(decls)
 	s := parent.inherit()
+	if initial {
+		s = initialStyle(parent)
+		s.Direction = parent.Direction // all leaves direction out
+	}
 	s.elem = elem
 	defer func() { s.elem = nil }()
 	// Custom properties first, then the font size and family (em and ch
