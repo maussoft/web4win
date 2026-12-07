@@ -3,6 +3,7 @@ package engine
 import (
 	"math"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -39,6 +40,8 @@ type Style struct {
 	CounterReset, CounterIncrement []CounterOp
 	CounterSet                     []CounterOp
 	RunIn                          bool           // display: run-in, a block that can run into the next one as an inline
+	ListItem                       bool           // display has list-item: with the display list-item, or inline or inline-block
+	ListRoot                       bool           // display: flow-root list-item
 	TableLayout                    string         // auto or fixed
 	CaptionBottom                  bool           // caption-side: bottom
 	Direction                      string         // ltr ("") or rtl
@@ -245,6 +248,11 @@ func (s *Style) px(v string) (float64, bool) {
 	return l.Px, true
 }
 
+// isListItem tells that the box is a list item, block-level or inline.
+func (s *Style) isListItem() bool {
+	return s.Display == "list-item" || s.ListItem && (s.Display == "inline" || s.Display == "inline-block")
+}
+
 // IsBlockLevel tells that the box takes part in a block formatting context.
 func (s *Style) IsBlockLevel() bool {
 	switch s.Display {
@@ -402,8 +410,39 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	switch prop {
 	case "display":
 		f := strings.Fields(lv)
-		s.RunIn = false
+		s.RunIn, s.ListItem, s.ListRoot = false, false, false
 		switch {
+		case len(f) > 1 && slices.Contains(f, "list-item"):
+			// list-item with an outer display, block or inline, and an
+			// inner one, flow or flow-root, in any order.
+			outer, inner, ok := "", "", len(f) <= 3
+			for _, k := range f {
+				switch {
+				case k == "list-item":
+				case (k == "block" || k == "inline") && outer == "":
+					outer = k
+				case (k == "flow" || k == "flow-root") && inner == "":
+					inner = k
+				default:
+					ok = false
+				}
+			}
+			if !ok || strings.Count(lv, "list-item") > 1 {
+				return
+			}
+			s.ListItem = true
+			switch {
+			case outer == "inline" && inner == "flow-root":
+				s.Display = "inline-block"
+			case outer == "inline":
+				s.Display = "inline"
+			default:
+				s.Display, s.ListRoot = "list-item", inner == "flow-root"
+			}
+		case len(f) == 2 && (f[0] == "inline" && f[1] == "flow" || f[0] == "flow" && f[1] == "inline"):
+			s.Display = "inline"
+		case len(f) == 2 && f[0] == "inline" && (f[1] == "table" || f[1] == "grid"):
+			s.Display = "inline-" + f[1]
 		case lv == "run-in" || len(f) == 2 && f[0] == "run-in" && f[1] == "flow" || len(f) == 2 && f[0] == "flow" && f[1] == "run-in":
 			s.Display, s.RunIn = "block", true
 		case len(f) == 2 && f[0] == "inline" && (f[1] == "flow-root" || f[1] == "block"):
@@ -422,7 +461,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 				"table-row", "table-cell", "table-row-group", "table-header-group", "table-footer-group",
 				"table-caption", "table-column", "table-column-group", "flex", "inline-flex", "contents",
 				"flow-root", "grid", "inline-grid":
-				s.Display = lv
+				s.Display, s.ListItem = lv, lv == "list-item"
 			case "-webkit-box", "-ms-flexbox", "-webkit-flex":
 				s.Display = "flex"
 			case "-webkit-inline-box", "-ms-inline-flexbox", "-webkit-inline-flex":
@@ -1559,7 +1598,7 @@ func isIdent(s string) bool {
 func (s *Style) copyProp(prop string, p *Style) {
 	switch prop {
 	case "display":
-		s.Display, s.RunIn = p.Display, p.RunIn
+		s.Display, s.RunIn, s.ListItem, s.ListRoot = p.Display, p.RunIn, p.ListItem, p.ListRoot
 	case "position":
 		s.Position = p.Position
 	case "float":
@@ -1894,7 +1933,11 @@ func (s *Style) finish(parent *Style) {
 		case "inline", "inline-block", "table-row", "table-cell", "table-row-group", "table-header-group",
 			"table-footer-group", "table-caption", "table-column", "table-column-group":
 			if s.Display == "inline" || s.Display == "inline-block" || s.Display == "table-cell" || s.Display == "table-caption" || s.outOfFlow() || s.floats() {
-				s.Display = "block"
+				if s.ListItem {
+					s.Display, s.ListRoot = "list-item", s.Display == "inline-block"
+				} else {
+					s.Display = "block"
+				}
 			}
 		case "inline-flex":
 			s.Display = "flex"

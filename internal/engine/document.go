@@ -614,7 +614,7 @@ func (d *Document) cascade(fonts FontSource, vw, vh, scale float64) {
 					break
 				}
 			}
-			if hasPseudo && st.Display == "list-item" {
+			if hasPseudo && st.isListItem() {
 				if ds := declsFor(buf, nil, nil, "marker", d.baseURL); len(ds) > 0 {
 					ps := computeStyle(ds, st, elem)
 					ps.finish(st)

@@ -414,7 +414,7 @@ func (l *layouter) besideEdges(b *Box, fl *floats, top, h, l0, r0, x, cbW float6
 // establishesBFC tells that the box starts a new block formatting context.
 func (b *Box) establishesBFC() bool {
 	st := b.st
-	if st.floats() || st.outOfFlow() || st.Overflow != "visible" {
+	if st.floats() || st.outOfFlow() || st.Overflow != "visible" || st.ListRoot {
 		return true
 	}
 	switch st.Display {
@@ -998,7 +998,7 @@ func (l *layouter) layoutChildren(b *Box, cssH float64, mc *margins, fl *floats,
 		// The marker goes before the start of the first line, which is
 		// beside the floats.
 		lx := b.x - b.p[3] - b.b[3] // outside the border box
-		if fl != nil && len(fl.list) > 0 {
+		if fl != nil && len(fl.list) > 0 && !b.establishesBFC() {
 			top, h := b.y, b.st.lineHeightPx(l.font(b.st).LineHeight())
 			if len(b.lines) > 0 {
 				top, h = b.lines[0].y, b.lines[0].h

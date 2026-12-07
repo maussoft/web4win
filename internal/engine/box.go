@@ -268,7 +268,7 @@ func clampCounter(v int) int {
 // the parent closes it.
 func (bd *builder) applyCounters(st *Style) {
 	// A list item increments list-item, unless it says otherwise.
-	listItem := st.Display == "list-item"
+	listItem := st.isListItem()
 	for _, op := range st.CounterIncrement {
 		if op.Name == "list-item" {
 			listItem = false
@@ -578,7 +578,7 @@ func (bd *builder) build(n *html.Node, parent *Style) []*Box {
 	if b.kind == kInline && n.DataAtom == atom.A {
 		// Nothing special; links are found through the DOM when painting.
 	}
-	if st.Display == "list-item" {
+	if st.isListItem() {
 		b.listNumber = bd.counterValue("list-item")
 	}
 	kids := bd.children(n, st, ns, b)
@@ -752,17 +752,21 @@ func graphemeEnd(rs []rune, i int) int {
 func (bd *builder) children(n *html.Node, st *Style, ns *nodeStyle, b *Box) []*Box {
 	var out []*Box
 	defer bd.counterScope()()
-	if b != nil && st.Display == "list-item" && ns.marker != nil {
+	if b != nil && st.isListItem() {
 		// ::marker comes first, before ::before.
-		ms := ns.marker
-		b.markerSt = ms
-		bd.elem = revKey{n: n, pseudo: "marker"}
-		bd.applyCounters(ms)
-		switch {
-		case ms.ContentNone:
-			b.markerKind = markerNone
-		case ms.Content != nil:
-			b.markerKind, b.markerStr = markerContent, bd.contentText(n, ms)
+		if ms := ns.marker; ms != nil {
+			b.markerSt = ms
+			bd.elem = revKey{n: n, pseudo: "marker"}
+			bd.applyCounters(ms)
+			switch {
+			case ms.ContentNone:
+				b.markerKind = markerNone
+			case ms.Content != nil:
+				b.markerKind, b.markerStr = markerContent, bd.contentText(n, ms)
+			}
+		}
+		if st.Display != "list-item" {
+			out = append(out, bd.inlineMarker(b)...)
 		}
 	}
 	if ns != nil && ns.before != nil {
@@ -814,6 +818,33 @@ func (bd *builder) contentItem(n *html.Node, st *Style, c string) string {
 	return ""
 }
 
+// inlineMarker returns the marker of an inline list item, an inline box
+// at the start of its content.
+func (bd *builder) inlineMarker(b *Box) []*Box {
+	st, t, shape, ok := listMarker(b)
+	if !ok {
+		return nil
+	}
+	if shape {
+		t = map[string]string{"circle": "◦ ", "square": "▪ ", "disclosure-closed": "► ", "disclosure-open": "▼ "}[b.st.ListType]
+		if t == "" {
+			t = "• "
+		}
+	}
+	ms := st.inherit() // the list item's own box properties are not the marker's
+	if b.markerSt != nil {
+		c := *st
+		ms = &c
+	}
+	ms.Display, ms.WSCollapse, ms.NoWrap = "inline", "preserve", true
+	m := bd.newBox(kInline, nil, ms)
+	m.pseudo = "marker"
+	tb := bd.newBox(kText, nil, textStyle(ms))
+	tb.text, tb.parent = t, m
+	m.kids = []*Box{tb}
+	return []*Box{m}
+}
+
 func (bd *builder) pseudoBox(n *html.Node, st *Style, which string) []*Box {
 	if st.Content == nil || st.Display == "none" {
 		return nil
@@ -822,6 +853,9 @@ func (bd *builder) pseudoBox(n *html.Node, st *Style, which string) []*Box {
 	b.pseudo = which
 	bd.elem = revKey{n: n, pseudo: which}
 	bd.applyCounters(st)
+	if st.isListItem() {
+		b.listNumber = bd.counterValue("list-item")
+	}
 	var text strings.Builder
 	for _, c := range st.Content {
 		switch {
