@@ -38,13 +38,14 @@ type item struct {
 	box         *Box
 	breakAfter  bool // a line may break after this item
 	collapsible bool
-	level       int8 // the bidi embedding level
-	para        int8 // the level of the bidi paragraph the item is in
-	synthetic   bool // an open or close made for a piece of a box split by bidi reordering
-	tab         bool // a preserved tab: its width depends on where it is in the line
-	hang        int8 // white space that hangs at the end of a line: hangAlways or hangCond
-	keepBreak   bool // word-break: keep-all forbids a break after this item, unless the line has no other
-	shy         bool // a soft hyphen follows: the line may break after it with a hyphen
+	level       int8   // the bidi embedding level
+	para        int8   // the level of the bidi paragraph the item is in
+	synthetic   bool   // an open or close made for a piece of a box split by bidi reordering
+	tab         bool   // a preserved tab: its width depends on where it is in the line
+	hang        int8   // white space that hangs at the end of a line: hangAlways or hangCond
+	keepBreak   bool   // word-break: keep-all forbids a break after this item, unless the line has no other
+	shy         bool   // a soft hyphen follows: the line may break after it with a hyphen
+	pre, post   string // the text around it, which its shaping depends on; see shapeContext
 }
 
 // How white space at the end of a line hangs: always, or only the part of
@@ -77,6 +78,7 @@ type frag struct {
 	rtl         bool     // the text is a right-to-left run, in logical order
 	ellipsis    bool     // the ellipsis of text-overflow or block-ellipsis
 	decoAt      []decoAt // where the decorations of each box in st.Decos are
+	pre, post   string   // the text around it, for shaping
 }
 
 // decoAt is where the decorations of a box are drawn on a piece of text:
@@ -583,6 +585,7 @@ func (l *layouter) itemize(b *Box, measure bool) []item {
 		k.parent = b
 		z.walk(k)
 	}
+	shapeContext(z.items)
 	// Trailing collapsible spaces of the block do not count.
 	return z.items
 }
@@ -1432,13 +1435,15 @@ trail:
 			if run != nil && run.st == it.st && run.font == it.font && run.box == in && extra == 0 && run.x+run.w == x+dx && run.rtl == rtl {
 				if rtl {
 					run.text = text + run.text // logical order
+					run.pre = it.pre
 				} else {
 					run.text += text
+					run.post = it.post
 				}
 				run.w += w
 			} else {
 				flushRun()
-				run = &frag{kind: fText, x: x + dx, y: baseline + s + dy, w: w, text: text, st: it.st, font: it.font, box: in, rtl: rtl, decoAt: decoBase(it.st, s)}
+				run = &frag{kind: fText, x: x + dx, y: baseline + s + dy, w: w, text: text, st: it.st, font: it.font, box: in, rtl: rtl, decoAt: decoBase(it.st, s), pre: it.pre, post: it.post}
 			}
 			x += w
 		case itAtomic:

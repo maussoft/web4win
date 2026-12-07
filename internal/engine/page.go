@@ -28,6 +28,11 @@ type FontDesc struct {
 	Features    string  // OpenType features, as "smcp,liga=0"
 	Variations  string  // font-variation-settings, as "wght=500"
 	Lang        string  // the language of the text
+	// AdjustMetric is the metric of font-size-adjust, such as
+	// "ex-height", or "" for none: each font is scaled so that the
+	// metric is Adjust times Size.
+	AdjustMetric string
+	Adjust       float64
 }
 
 func (f FontDesc) key() string {
@@ -44,6 +49,9 @@ func (f FontDesc) key() string {
 		b.WriteByte(',')
 	}
 	b.WriteString("|" + ftoa(f.Size) + "|" + itoa(f.Weight) + "|" + map[bool]string{true: "i", false: ""}[f.Italic])
+	if f.AdjustMetric != "" {
+		b.WriteString("|" + f.AdjustMetric + ftoa(f.Adjust))
+	}
 	if f.Web != nil {
 		b.WriteString("|" + ftoa(f.Stretch) + "|" + ftoa(f.Oblique) + "|" + ftoa(f.OpticalSize) + "|" + f.Features + "|" + f.Variations + "|" + f.Lang)
 	}
@@ -130,6 +138,9 @@ type Op struct {
 	Img     image.Image
 	Fixed   bool // in viewport coordinates: does not scroll
 	RTL     bool // OpText: a right-to-left run in logical order; see VisualText
+	// OpText: the text before and after it, in other elements, which a
+	// ContextShaper shapes it with.
+	Pre, Post string
 }
 
 // Link is a clickable area.

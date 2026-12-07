@@ -177,11 +177,20 @@ func rtlScript(text string) bool {
 }
 
 // shape shapes text, a run of characters that the face has.
-func (f *tsFace) shape(text string) shaped {
-	if s, ok := f.shaped[text]; ok {
+func (f *tsFace) shape(text string) shaped { return f.shapeIn(text, "", "") }
+
+// shapeIn shapes text between pre and post.
+func (f *tsFace) shapeIn(text, pre, post string) shaped {
+	key := text
+	if pre != "" || post != "" {
+		key = text + "\x00" + pre + "\x00" + post
+	}
+	if s, ok := f.shaped[key]; ok {
 		return s
 	}
-	runes := []rune(text)
+	runes := []rune(pre + text + post)
+	start := len([]rune(pre))
+	end := start + len([]rune(text))
 	dir := di.DirectionLTR
 	if rtlScript(text) {
 		dir = di.DirectionRTL
@@ -194,7 +203,7 @@ func (f *tsFace) shape(text string) shaped {
 		}
 	}
 	out := f.shaper.Shape(shaping.Input{
-		Text: runes, RunStart: 0, RunEnd: len(runes), Direction: dir, Face: f.face,
+		Text: runes, RunStart: start, RunEnd: end, Direction: dir, Face: f.face,
 		FontFeatures: f.feats, Size: fixed.Int26_6(math.Round(f.size * 64)), Script: script, Language: f.lang,
 	})
 	var s shaped
@@ -207,7 +216,7 @@ func (f *tsFace) shape(text string) shaped {
 	if len(f.shaped) > 10000 {
 		f.shaped = map[string]shaped{}
 	}
-	f.shaped[text] = s
+	f.shaped[key] = s
 	return s
 }
 
@@ -354,8 +363,9 @@ func (f *tsFace) GlyphAdvance(r rune) (fixed.Int26_6, bool) {
 // textRun is a piece of text drawn by one face: shaped by ts, or one
 // character at a time by the font's face when ts is nil.
 type textRun struct {
-	ts   *tsFace
-	text string
+	ts        *tsFace
+	text      string
+	pre, post string
 }
 
 // runs splits text into the runs of the faces that draw it.
@@ -371,13 +381,13 @@ func (f *Font) runs(text string) []textRun {
 			ts = cur // a mark stays with its base
 		}
 		if i > 0 && ts != cur {
-			out = append(out, textRun{cur, text[start:i]})
+			out = append(out, textRun{ts: cur, text: text[start:i]})
 			start = i
 		}
 		cur = ts
 	}
 	if start < len(text) {
-		out = append(out, textRun{cur, text[start:]})
+		out = append(out, textRun{ts: cur, text: text[start:]})
 	}
 	return out
 }
@@ -395,22 +405,39 @@ func (f *Font) shapes() bool {
 	return false
 }
 
-// shapedWidth measures text of a font that shapes.
-func (f *Font) shapedWidth(text string) float64 {
+// shapedWidth measures text of a font that shapes, between pre and post.
+func (f *Font) shapedWidth(text, pre, post string) float64 {
 	w := 0.0
-	for _, r := range f.runs(text) {
+	runs := f.runs(text)
+	at := 0
+	for _, r := range runs {
 		if r.ts != nil {
-			w += r.ts.shape(r.text).width
+			w += r.ts.shapeIn(r.text, pre+text[:at], text[at+len(r.text):]+post).width
 		} else {
 			w += float64(font.MeasureString(f.face, r.text)) / 64
 		}
+		at += len(r.text)
 	}
 	return w
 }
 
-// drawShaped draws text of a font that shapes, starting at the pen of d.
-func (f *Font) drawShaped(d *font.Drawer, text string, rtl bool, spacing float64) {
+// WidthIn implements engine.ContextShaper.
+func (f *Font) WidthIn(text, pre, post string) float64 {
+	if !f.shapes() {
+		return f.Width(text)
+	}
+	return f.shapedWidth(dropIgnorable(text), dropIgnorable(pre), dropIgnorable(post))
+}
+
+// drawShaped draws text of a font that shapes, between pre and post,
+// starting at the pen of d.
+func (f *Font) drawShaped(d *font.Drawer, text, pre, post string, rtl bool, spacing float64) {
 	runs := f.runs(text)
+	at := 0
+	for i := range runs {
+		runs[i].pre, runs[i].post = pre+text[:at], text[at+len(runs[i].text):]+post
+		at += len(runs[i].text)
+	}
 	if rtl {
 		for i, j := 0, len(runs)-1; i < j; i, j = i+1, j-1 {
 			runs[i], runs[j] = runs[j], runs[i]
@@ -418,12 +445,12 @@ func (f *Font) drawShaped(d *font.Drawer, text string, rtl bool, spacing float64
 	}
 	for _, r := range runs {
 		if r.ts != nil {
-			t := r.text
-			if rtl && !rtlScript(t) {
+			s := r.ts.shapeIn(r.text, r.pre, r.post)
+			if rtl && !rtlScript(r.text) {
 				// Shaped left to right: in visual order.
-				t = engine.VisualText(t)
+				s = r.ts.shape(engine.VisualText(r.text))
 			}
-			adv := r.ts.draw(d.Dst, d.Src, r.ts.shape(t), float64(d.Dot.X)/64, float64(d.Dot.Y)/64, spacing)
+			adv := r.ts.draw(d.Dst, d.Src, s, float64(d.Dot.X)/64, float64(d.Dot.Y)/64, spacing)
 			d.Dot.X += fixed.Int26_6(math.Round(adv * 64))
 			continue
 		}
@@ -440,4 +467,52 @@ func (f *Font) drawShaped(d *font.Drawer, text string, rtl bool, spacing float64
 			d.DrawString(t)
 		}
 	}
+}
+
+// tsAspect is the size of metric of a web font, in em; see
+// engine.Aspecter.
+func tsAspect(src *tsfont.Face, w *engine.WebFont, d engine.FontDesc, metric string) float64 {
+	src = tsfont.NewFace(src.Font)
+	src.SetVariations(variations(d, w))
+	upem := float64(src.Upem())
+	adv := func(r rune) float64 {
+		g, ok := src.NominalGlyph(r)
+		if !ok {
+			return 0
+		}
+		return float64(src.HorizontalAdvance(g)) / upem
+	}
+	// The top of a glyph, when the font does not tell the height.
+	top := func(r rune) float64 {
+		g, ok := src.NominalGlyph(r)
+		if !ok {
+			return 0
+		}
+		e, ok := src.GlyphExtents(g)
+		if !ok {
+			return 0
+		}
+		return float64(e.YBearing) / upem
+	}
+	switch metric {
+	case "ex-height":
+		if v := float64(src.LineMetric(tsfont.XHeight)); v > 0 {
+			return v / upem
+		}
+		return top('x')
+	case "cap-height":
+		if v := float64(src.LineMetric(tsfont.CapHeight)); v > 0 {
+			return v / upem
+		}
+		return top('H')
+	case "ch-width":
+		return adv('0')
+	case "ic-width":
+		return adv(0x6c34)
+	case "ic-height":
+		if _, ok := src.NominalGlyph(0x6c34); ok {
+			return 1
+		}
+	}
+	return 0
 }

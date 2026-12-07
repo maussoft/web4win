@@ -232,6 +232,7 @@ func (s *Style) units() css.Units {
 	if len(s.FontFamily) > 0 && strings.EqualFold(s.FontFamily[0], "ahem") {
 		capH = 0.8
 	}
+	capH *= s.adjustScale()
 	return css.Units{Em: s.FontSize, Rem: s.rootSize, Ex: s.FontSize * s.exRatio(), Ch: s.FontSize * s.chRatio(), Cap: s.FontSize * capH,
 		Lh: s.lineHeightPx(s.normalLineHeight()), Rlh: s.rootLH, VW: s.vw, VH: s.vh, Scale: s.scale}
 }
@@ -259,10 +260,11 @@ func (s *Style) chRatio() float64 {
 // rounded to pixels: it is 0.5 except for Ahem, the test font, whose
 // x-height is 0.8.
 func (s *Style) exRatio() float64 {
+	r := 0.5
 	if len(s.FontFamily) > 0 && strings.EqualFold(s.FontFamily[0], "ahem") {
-		return 0.8
+		r = 0.8
 	}
-	return 0.5
+	return r * s.adjustScale()
 }
 
 func (s *Style) length(v string) (css.Length, bool) { return css.ParseLength(v, s.units()) }
@@ -902,7 +904,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		}
 	case "font-feature-settings", "font-kerning", "font-variation-settings", "font-optical-sizing", "font-variant-ligatures",
 		"font-variant-numeric", "font-variant-east-asian", "font-variant-alternates", "font-variant-position", "font-variant-emoji",
-		"font-language-override":
+		"font-language-override", "font-size-adjust":
 		s.setFontExtra(prop, v)
 	case "font":
 		s.setFont(v, parent)
@@ -1824,7 +1826,7 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.copyFontExtra(prop, p)
 	case "font-feature-settings", "font-kerning", "font-variation-settings", "font-optical-sizing", "font-variant-ligatures",
 		"font-variant-numeric", "font-variant-east-asian", "font-variant-alternates", "font-variant-position", "font-variant-emoji",
-		"font-language-override":
+		"font-language-override", "font-size-adjust":
 		s.copyFontExtra(prop, p)
 	case "line-height":
 		s.LineHeight, s.lineFactor, s.lineZero = p.LineHeight, p.lineFactor, p.lineZero

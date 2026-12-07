@@ -615,6 +615,7 @@ func (d *Document) cascade(fonts FontSource, vw, vh, scale float64) {
 			st := computeStyle(declsFor(buf, inl, h, "", d.baseURL), parent, elem)
 			st.finish(parent)
 			st.fx.lang = attrVal(c, langAttr)
+			st.resolveFromFont()
 			if c.DataAtom == atom.Html {
 				st.rootSize = st.FontSize
 				st.rootLH = st.lineHeightPx(st.normalLineHeight())

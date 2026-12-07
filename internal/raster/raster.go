@@ -22,6 +22,7 @@ import (
 	"golang.org/x/image/font/gofont/gomonobold"
 	"golang.org/x/image/font/gofont/goregular"
 	"golang.org/x/image/font/opentype"
+	"golang.org/x/image/font/sfnt"
 
 	tsfont "github.com/go-text/typesetting/font"
 	"golang.org/x/image/math/fixed"
@@ -70,7 +71,7 @@ type Font struct {
 	widths           map[string]float64
 	aliased          bool
 	chain            *chainFace // when other fonts draw some characters
-	size             float64
+	aspect           func(metric string) float64
 }
 
 // Ascent implements engine.Font.
@@ -92,7 +93,7 @@ func (f *Font) Width(s string) float64 {
 	}
 	var w float64
 	if f.shapes() {
-		w = f.shapedWidth(dropIgnorable(s))
+		w = f.shapedWidth(dropIgnorable(s), "", "")
 	} else {
 		w = float64(font.MeasureString(f.face, dropIgnorable(s))) / 64
 	}
@@ -186,11 +187,22 @@ func (fs *Fonts) Font(d engine.FontDesc) engine.Font {
 		k += "/" + d.Features + "/" + d.Variations + "/" + d.Lang + "/" + strconv.Itoa(d.Weight) + "/" + strconv.FormatFloat(d.Stretch, 'f', -1, 64) +
 			"/" + strconv.FormatBool(d.Italic) + strconv.FormatFloat(d.Oblique, 'f', -1, 64) + "/" + strconv.FormatFloat(d.OpticalSize, 'f', -1, 64)
 	}
+	if d.AdjustMetric != "" {
+		k += "/" + d.AdjustMetric + strconv.FormatFloat(d.Adjust, 'f', -1, 64)
+	}
 	if f, ok := fs.cache[k]; ok {
 		return f
 	}
+	// font-size-adjust scales each font so that its metric is the same.
+	adjusted := func(sz float64, a float64) float64 {
+		if d.AdjustMetric == "" || a <= 0 {
+			return sz
+		}
+		return max(0.01, d.Adjust*size/a)
+	}
 	opts := &opentype.FaceOptions{Size: size, DPI: 72, Hinting: font.HintingFull}
-	goFace, err := opentype.NewFace(faces[name], opts)
+	goSize := adjusted(size, orDefault(d.AdjustMetric, otAspect(faces[name], d.AdjustMetric)))
+	goFace, err := opentype.NewFace(faces[name], &opentype.FaceOptions{Size: goSize, DPI: 72, Hinting: font.HintingFull})
 	if err != nil {
 		panic(err)
 	}
@@ -198,12 +210,23 @@ func (fs *Fonts) Font(d engine.FontDesc) engine.Font {
 	// unicode-range has the space.
 	var primary font.Face
 	var primaryWeb *engine.WebFont
+	primarySize := goSize
+	primaryAspect := func(m string) float64 { return orDefault(m, otAspect(faces[name], m)) }
 	chain := chainFace{}
 	for _, p := range parts {
 		o := *opts
 		w := p.w
 		if w != nil && w.SizeAdjust > 0 {
 			o.Size = size * w.SizeAdjust
+		}
+		var asp func(string) float64
+		if p.ts != nil {
+			asp = func(m string) float64 { return orDefault(m, tsAspect(p.ts, w, d, m)) }
+		} else {
+			asp = func(m string) float64 { return orDefault(m, otAspect(p.ot, m)) }
+		}
+		if d.AdjustMetric != "" {
+			o.Size = adjusted(o.Size, asp(d.AdjustMetric))
 		}
 		var face font.Face
 		if p.ts != nil {
@@ -220,12 +243,14 @@ func (fs *Fonts) Font(d engine.FontDesc) engine.Font {
 		}
 		chain.faces = append(chain.faces, face)
 		chain.webs = append(chain.webs, w)
+		chain.sizes = append(chain.sizes, o.Size)
 		if primary == nil && (w == nil || w.Covers(' ')) {
-			primary, primaryWeb = face, w
+			primary, primaryWeb, primarySize, primaryAspect = face, w, o.Size, asp
 		}
 	}
 	chain.faces = append(chain.faces, goFace)
 	chain.webs = append(chain.webs, nil)
+	chain.sizes = append(chain.sizes, goSize)
 	if primary == nil {
 		primary = goFace
 	}
@@ -235,27 +260,22 @@ func (fs *Fonts) Font(d engine.FontDesc) engine.Font {
 		face = chain
 	}
 	face = blankSpaces{face, fixed.Int26_6(size * 64)}
-	f := &Font{face: face, widths: map[string]float64{}, aliased: fs.Aliased}
-	f.asc, f.desc, f.lineH = faceMetrics(primary, primaryWeb, size)
+	f := &Font{face: face, widths: map[string]float64{}, aliased: fs.Aliased, aspect: primaryAspect}
+	f.asc, f.desc, f.lineH = faceMetrics(primary, primaryWeb, primarySize)
 	f.xh = float64(primary.Metrics().XHeight) / 64
 	if len(chain.faces) > 1 {
 		f.chain = &chain
-		f.size = size
 	}
 	fs.cache[k] = f
 	return f
 }
 
 // faceMetrics returns the ascent, descent and normal line height of a
-// face, with the overrides of its web font.
-func faceMetrics(face font.Face, w *engine.WebFont, size float64) (asc, desc, lineH float64) {
+// face of the size adj, with the overrides of its web font.
+func faceMetrics(face font.Face, w *engine.WebFont, adj float64) (asc, desc, lineH float64) {
 	m := face.Metrics()
 	asc, desc, lineH = float64(m.Ascent)/64, float64(m.Descent)/64, float64(m.Height)/64
 	if w != nil {
-		adj := size
-		if w.SizeAdjust > 0 {
-			adj *= w.SizeAdjust
-		}
 		gap := lineH - asc - desc
 		if w.Ascent >= 0 {
 			asc = math.Round(w.Ascent * adj)
@@ -285,12 +305,13 @@ func (f *Font) TextExtent(text string, above, below float64) (float64, float64) 
 		}
 		seen = face
 		var w *engine.WebFont
+		sz := 0.0
 		for i, c := range f.chain.faces {
 			if c == face {
-				w = f.chain.webs[i]
+				w, sz = f.chain.webs[i], f.chain.sizes[i]
 			}
 		}
-		a, d, lh := faceMetrics(face, w, f.size)
+		a, d, lh := faceMetrics(face, w, sz)
 		hl := (lh - a - d) / 2
 		above, below = max(above, a+hl), max(below, d+hl)
 	}
@@ -426,6 +447,7 @@ type chainFace struct {
 	primary font.Face // for the metrics
 	faces   []font.Face
 	webs    []*engine.WebFont // of faces, nil for those that are not web fonts
+	sizes   []float64         // of faces, in pixels
 }
 
 func (f chainFace) pick(r rune) font.Face {
@@ -676,7 +698,7 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
 			}
 			text := dropIgnorable(op.Text)
 			if f.shapes() {
-				f.drawShaped(&d, text, op.RTL, op.Spacing)
+				f.drawShaped(&d, text, dropIgnorable(op.Pre), dropIgnorable(op.Post), op.RTL, op.Spacing)
 			} else if op.RTL {
 				text = engine.VisualText(text)
 			}
@@ -799,4 +821,67 @@ func roundRect(r engine.Rect, rad, sx, sy float64) [][2]float64 {
 	corner(x0+rad, y1-rad, math.Pi/2)
 	corner(x0+rad, y0+rad, math.Pi)
 	return pts
+}
+
+// orDefault returns v, or the size of a metric that a font does not have:
+// half an em for the x-height and the width of 0, an em for the ideograph.
+func orDefault(metric string, v float64) float64 {
+	if v > 0 {
+		return v
+	}
+	switch metric {
+	case "ex-height", "ch-width":
+		return 0.5
+	case "ic-width", "ic-height":
+		return 1
+	}
+	return 0
+}
+
+// otAspect is the size of metric of f, in em; see engine.Aspecter.
+func otAspect(f *opentype.Font, metric string) float64 {
+	if metric == "" {
+		return 0
+	}
+	var b sfnt.Buffer
+	ppem := fixed.Int26_6(f.UnitsPerEm())
+	adv := func(r rune) float64 {
+		g, err := f.GlyphIndex(&b, r)
+		if err != nil || g == 0 {
+			return 0
+		}
+		a, err := f.GlyphAdvance(&b, g, ppem, font.HintingNone)
+		if err != nil {
+			return 0
+		}
+		return float64(a) / float64(ppem)
+	}
+	switch metric {
+	case "ex-height", "cap-height":
+		m, err := f.Metrics(&b, ppem, font.HintingNone)
+		if err != nil {
+			return 0
+		}
+		if metric == "ex-height" {
+			return float64(m.XHeight) / float64(ppem)
+		}
+		return float64(m.CapHeight) / float64(ppem)
+	case "ch-width":
+		return adv('0')
+	case "ic-width":
+		return adv(0x6c34)
+	case "ic-height":
+		if adv(0x6c34) > 0 {
+			return 1
+		}
+	}
+	return 0
+}
+
+// Aspect implements engine.Aspecter.
+func (f *Font) Aspect(metric string) float64 {
+	if f.aspect == nil {
+		return 0
+	}
+	return f.aspect(metric)
 }

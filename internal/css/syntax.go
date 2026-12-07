@@ -233,6 +233,10 @@ func (p *sheetParser) featureValues(families string, a, b int) {
 		fb := FeatureBlock{Type: name}
 		// Declarations of case-sensitive names.
 		for k := j + 1; k < end; {
+			if t := p.toks[k].TokenType; t == tcss.WhitespaceToken || t == tcss.SemicolonToken {
+				k++
+				continue
+			}
 			if p.toks[k].TokenType != tcss.IdentToken {
 				k = p.skipStatement(k, end)
 				continue

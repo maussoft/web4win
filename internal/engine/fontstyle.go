@@ -25,6 +25,79 @@ type fontExtra struct {
 	variations string // font-variation-settings as "wght=500,..."
 	noOptical  bool   // font-optical-sizing: none
 	langTag    string // font-language-override: an OpenType language system
+
+	// font-size-adjust: the metric, "" for none, and its value, which
+	// from-font computes from the font.
+	adjustMetric string
+	adjust       float64
+	fromFont     bool
+}
+
+var adjustMetrics = []string{"ex-height", "cap-height", "ch-width", "ic-width", "ic-height"}
+
+// setSizeAdjust sets font-size-adjust.
+func (s *Style) setSizeAdjust(lv string) {
+	f := css.Fields(lv)
+	if len(f) == 1 && f[0] == "none" {
+		s.fx.adjustMetric, s.fx.adjust, s.fx.fromFont = "", 0, false
+		return
+	}
+	metric := "ex-height"
+	if len(f) == 2 {
+		if !slices.Contains(adjustMetrics, f[0]) {
+			return
+		}
+		metric, f = f[0], f[1:]
+	}
+	if len(f) != 1 {
+		return
+	}
+	if f[0] == "from-font" {
+		s.fx.adjustMetric, s.fx.adjust, s.fx.fromFont = metric, 0, true
+		return
+	}
+	d, ok := css.EvalMath(f[0], nil)
+	if !ok || d.Unit != "" || d.V < 0 {
+		return
+	}
+	s.fx.adjustMetric, s.fx.adjust, s.fx.fromFont = metric, d.V, false
+}
+
+// Aspecter is a Font that knows the size of its metrics: Aspect returns
+// "ex-height", "cap-height", "ch-width", "ic-width" or "ic-height" of
+// its first available font, in em, without rounding.
+type Aspecter interface {
+	Aspect(metric string) float64
+}
+
+// adjustScale is how much font-size-adjust scales the first available
+// font: 1 without it.
+func (s *Style) adjustScale() float64 {
+	if s.fx.adjustMetric == "" || s.fx.fromFont {
+		return 1
+	}
+	if a, ok := s.fonts.font(s).(Aspecter); ok {
+		if v := a.Aspect(s.fx.adjustMetric); v > 0 {
+			return s.fx.adjust / v
+		}
+	}
+	return 1
+}
+
+// resolveFromFont computes font-size-adjust: from-font into the aspect
+// of the first available font, which the children inherit.
+func (s *Style) resolveFromFont() {
+	if !s.fx.fromFont {
+		return
+	}
+	s.fx.fromFont = false
+	metric := s.fx.adjustMetric
+	s.fx.adjustMetric = ""
+	if a, ok := s.fonts.font(s).(Aspecter); ok {
+		if v := a.Aspect(metric); v > 0 {
+			s.fx.adjustMetric, s.fx.adjust = metric, v
+		}
+	}
 }
 
 // variantLonghands are the longhands of font-variant, in the order of
@@ -43,7 +116,7 @@ const (
 var fontExtraProps = []string{"font-stretch", "font-width", "font-synthesis", "font-synthesis-weight",
 	"font-synthesis-style", "font-synthesis-small-caps", "font-synthesis-position", "font-feature-settings",
 	"font-kerning", "font-variation-settings", "font-optical-sizing", "font-variant-ligatures", "font-variant-numeric",
-	"font-variant-east-asian", "font-variant-alternates", "font-variant-position", "font-variant-emoji", "font-language-override"}
+	"font-variant-east-asian", "font-variant-alternates", "font-variant-position", "font-variant-emoji", "font-language-override", "font-size-adjust"}
 
 func init() {
 	for _, p := range fontExtraProps {
@@ -75,6 +148,8 @@ func (s *Style) setFontExtra(prop, v string) {
 		if lv == "auto" || lv == "none" {
 			s.fx.noOptical = lv == "none"
 		}
+	case "font-size-adjust":
+		s.setSizeAdjust(lv)
 	case "font-language-override":
 		if lv == "normal" {
 			s.fx.langTag = ""
@@ -82,12 +157,12 @@ func (s *Style) setFontExtra(prop, v string) {
 			s.fx.langTag = t
 		}
 	case "font-variant":
-		s.setVariant(lv)
+		s.setVariant(lowerKeywords(v))
 	case "font-variant-ligatures", "font-variant-caps", "font-variant-numeric", "font-variant-east-asian",
 		"font-variant-alternates", "font-variant-position", "font-variant-emoji":
 		i := slices.Index(variantLonghands[:], prop)
-		if variantValid(i, lv) {
-			s.fx.variant[i] = normalVariant(lv)
+		if x := lowerKeywords(v); variantValid(i, x) {
+			s.fx.variant[i] = normalVariant(x)
 		}
 	case "font-synthesis":
 		var n uint8 = synthWeight | synthStyle | synthSmallCaps | synthPosition
@@ -144,6 +219,8 @@ func (s *Style) copyFontExtra(prop string, p *Style) {
 		s.fx.noOptical = p.fx.noOptical
 	case "font-language-override":
 		s.fx.langTag = p.fx.langTag
+	case "font-size-adjust":
+		s.fx.adjustMetric, s.fx.adjust, s.fx.fromFont = p.fx.adjustMetric, p.fx.adjust, p.fx.fromFont
 	case "font-variant":
 		s.fx.variant = p.fx.variant
 	case "font-variant-ligatures", "font-variant-caps", "font-variant-numeric", "font-variant-east-asian",
@@ -174,6 +251,9 @@ func (s *Style) fontQuery() fontQuery {
 // faces of the @font-face rules for its families.
 func (d *Document) fontDesc(st *Style, fonts FontSource) FontDesc {
 	fd := FontDesc{Family: st.FontFamily, Size: max(1, st.FontSize), Weight: st.FontWeight, Italic: st.Italic}
+	if !st.fx.fromFont {
+		fd.AdjustMetric, fd.Adjust = st.fx.adjustMetric, st.fx.adjust
+	}
 	if d == nil || len(d.fontFaces()) == 0 {
 		return fd
 	}
@@ -242,6 +322,20 @@ type FallbackMetrics interface {
 // normalLine tells whether line-height is normal.
 func (s *Style) normalLine() bool {
 	return !s.lineZero && s.lineFactor == 0 && s.LineHeight == 0
+}
+
+// lowerKeywords returns v in lower case, except for the arguments of
+// functions, which name things.
+func lowerKeywords(v string) string {
+	f := css.Fields(strings.TrimSpace(v))
+	for i, w := range f {
+		if j := strings.IndexByte(w, '('); j >= 0 {
+			f[i] = strings.ToLower(w[:j]) + w[j:]
+		} else {
+			f[i] = strings.ToLower(w)
+		}
+	}
+	return strings.Join(f, " ")
 }
 
 // normalVariant returns the keywords of a font-variant longhand in a
@@ -560,4 +654,56 @@ func (d *Document) featureValues() map[string]map[string]map[string][]int {
 		}
 	}
 	return d.featVals
+}
+
+// ContextShaper is a Font that shapes text with the text around it, as
+// Arabic letters join across the elements they are in.
+type ContextShaper interface {
+	// WidthIn is the width of text between pre and post.
+	WidthIn(text, pre, post string) float64
+}
+
+// joins tells whether s has characters that join with their neighbours,
+// of the scripts that join, or the joiners.
+func joins(s string) bool {
+	for _, r := range s {
+		if r >= 0x600 && r <= 0x8ff || r >= 0x1800 && r <= 0x18af || r == 0x200c || r == 0x200d || r >= 0xa840 && r <= 0xa877 || r >= 0x10ac0 && r <= 0x10eff {
+			return true
+		}
+	}
+	return false
+}
+
+// shapeContext gives each text item of joining text the text of the
+// items next to it, across the boundaries of inline boxes, and measures
+// it in that context.
+func shapeContext(items []item) {
+	neighbour := func(i, step int) string {
+		for j := i + step; j >= 0 && j < len(items); j += step {
+			switch items[j].kind {
+			case itOpen, itClose:
+				continue
+			case itText:
+				return items[j].text
+			}
+			return ""
+		}
+		return ""
+	}
+	for i := range items {
+		it := &items[i]
+		if it.kind != itText {
+			continue
+		}
+		cs, ok := it.font.(ContextShaper)
+		if !ok {
+			continue
+		}
+		pre, post := neighbour(i, -1), neighbour(i, 1)
+		if !joins(it.text) || !joins(pre) && !joins(post) {
+			continue
+		}
+		it.pre, it.post = pre, post
+		it.w = cs.WidthIn(it.text, pre, post)
+	}
 }
