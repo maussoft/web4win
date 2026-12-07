@@ -960,6 +960,26 @@ func (l *layouter) newFlexItem(k, c *Box, ax flexAxes, pctMain float64) *flexIte
 		}
 		it.minMain = max(0, s)
 	}
+	if k.kind == kTable {
+		// A table is never smaller than its content. In a column, its
+		// sizes are of the table box, without the captions that are in
+		// the item.
+		if row {
+			it.minMain = max(it.minMain, cmn-k.bpH())
+		} else {
+			l.flexItemLayout(k, c, cross, -1, false, true)
+			if caps := k.capTop + k.capBottom; caps > 0 {
+				if !ks.Basis.Auto {
+					it.base += caps
+				}
+				if !minProp.Auto {
+					it.minMain += caps
+				}
+				it.maxMain += caps
+			}
+			it.minMain = max(it.minMain, k.h)
+		}
+	}
 	it.base = max(0, it.base)
 	it.hypo = clampF(it.base, it.minMain, it.maxMain)
 	return it
@@ -1495,7 +1515,7 @@ func (l *layouter) flexItemLayout(k, c *Box, w, h float64, hDef, ignoreH bool) {
 		case h >= 0:
 			cp.Height, cp.MinHeight, cp.MaxHeight = css.Px(h), css.Auto, css.Auto
 		case ignoreH:
-			cp.Height = css.Auto
+			cp.Height, cp.MinHeight, cp.MaxHeight = css.Auto, css.Auto, css.Auto
 		}
 		k.st = &cp
 		defer func() { k.st = saved }()
@@ -1527,7 +1547,7 @@ func (l *layouter) flexItemLayout(k, c *Box, w, h float64, hDef, ignoreH bool) {
 		mc := margins{}
 		l.layoutChildren(k, pctH, &mc, k.floatList, false)
 	}
-	if h >= 0 {
+	if h >= 0 && k.kind != kTable { // a table grows to fit its content
 		k.h = h
 	}
 }
