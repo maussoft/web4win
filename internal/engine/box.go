@@ -239,6 +239,10 @@ type builder struct {
 	// counter styles made of them.
 	csDefs map[string][]css.Decl
 	csDone map[string]*counterStyle
+	// markers is the scope of scroll markers, and ownMarker the sink of
+	// the marker of the element being built, see scrollmarker.go.
+	markers   markerScope
+	ownMarker *markerSink
 }
 
 // counter is an instance of a CSS counter. A reversed one counts down
@@ -539,6 +543,13 @@ type nodeStyle struct {
 	// letterDecls are the declarations of ::first-letter, for its style
 	// in an inline that is not the block.
 	letterDecls []matched
+	// The styles of ::scroll-marker-group, ::scroll-marker (and that of
+	// the active one), ::column::scroll-marker and ::scroll-button()s in
+	// the order of scrollButtonDirs, see scrollmarker.go.
+	scrollGroup                   *Style
+	scrollMarker, scrollMarkerCur *Style
+	columnMarker, columnMarkerCur *Style
+	scrollButtons                 [4]*Style
 }
 
 func (bd *builder) newBox(kind boxKind, n *html.Node, st *Style) *Box {
@@ -566,6 +577,32 @@ func kindOf(st *Style) boxKind {
 // build returns the boxes of node n (none, one, or for display: contents
 // those of its children).
 func (bd *builder) build(n *html.Node, parent *Style) []*Box {
+	if n.Type != html.ElementNode {
+		return bd.buildNode(n, parent)
+	}
+	ns := bd.styles[n]
+	if ns == nil || ns.st.Display == "none" {
+		return nil
+	}
+	st := ns.st
+	if st.Position == "fixed" && bd.transformed > 0 {
+		c := *st
+		c.Position = "absolute"
+		st = &c
+	}
+	own, sink, done := bd.enterScroll(n, st)
+	bd.ownMarker = own
+	boxes := bd.buildNode(n, parent)
+	done()
+	bd.ownMarker = nil
+	if len(boxes) == 0 || ns.scrollGroup == nil && ns.scrollButtons == [4]*Style{} {
+		return boxes
+	}
+	return bd.withScrollPseudos(n, ns, sink, boxes)
+}
+
+// buildNode builds the boxes of n, see build.
+func (bd *builder) buildNode(n *html.Node, parent *Style) []*Box {
 	switch n.Type {
 	case html.TextNode:
 		if n.Data == "" {
@@ -894,6 +931,7 @@ func (bd *builder) children(n *html.Node, st *Style, ns *nodeStyle, b *Box) []*B
 			out = append(out, bd.inlineMarker(b)...)
 		}
 	}
+	bd.scrollMarker(n, ns)
 	if ns != nil && ns.before != nil {
 		out = append(out, bd.pseudoBox(n, ns.before, ns.beforeMarker, "before")...)
 	}

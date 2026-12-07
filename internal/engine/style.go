@@ -143,6 +143,8 @@ type Style struct {
 	Clamp                          LineClamp        // line-clamp and its longhands, see clamp.go
 	Translate                      *[2][]css.Length // a transform that only translates, see translations
 	OvClip                         OverflowClip     // overflow per axis and overflow-clip-margin, see overflow.go
+	ScrollMarkerGroup              string           // scroll-marker-group: "" for none, before or after
+	ScrollTargetGroup              bool             // scroll-target-group: auto
 	cvAuto                         bool             // content-visibility: auto, which contains layout and paint
 	Sticky                         bool             // position: sticky, which is relative here with offsets from stickyOffsets
 	AspectRatio                    float64
@@ -939,6 +941,14 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		}
 	case "overflow", "overflow-x", "overflow-y", "overflow-clip-margin":
 		s.setOverflow(prop, lv)
+	case "scroll-marker-group":
+		if g, ok := parseScrollMarkerGroup(lv); ok {
+			s.ScrollMarkerGroup = g
+		}
+	case "scroll-target-group":
+		if lv == "none" || lv == "auto" {
+			s.ScrollTargetGroup = lv == "auto"
+		}
 	case "visibility":
 		if lv == "visible" || lv == "hidden" || lv == "collapse" {
 			s.Visibility = lv
@@ -2107,6 +2117,10 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.Visibility = p.Visibility
 	case "overflow", "overflow-x", "overflow-y", "overflow-clip-margin":
 		s.Overflow, s.OvClip = p.Overflow, p.OvClip
+	case "scroll-marker-group":
+		s.ScrollMarkerGroup = p.ScrollMarkerGroup
+	case "scroll-target-group":
+		s.ScrollTargetGroup = p.ScrollTargetGroup
 	case "content-visibility":
 		s.cvAuto = p.cvAuto
 	case "z-index":

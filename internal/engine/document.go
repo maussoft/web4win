@@ -49,6 +49,9 @@ type Document struct {
 	Root       *html.Node
 	Title      string
 	Refresh    *Refresh
+	// canScroll holds the scroll buttons whose element can scroll their
+	// way, from the last layout, see scrollmarker.go.
+	canScroll map[scrollKey]bool
 
 	slots    []*sheetSlot
 	uaSheet  *sheetSource
@@ -594,6 +597,7 @@ func (d *Document) cascade(fonts FontSource, vw, vh, scale float64) {
 	}
 	d.styleKey = key
 	d.styles = map[*html.Node]*nodeStyle{}
+	d.index.ctx.targetCurrent = map[*html.Node]bool{}
 	root := rootStyle(vw, vh, scale)
 	root.fonts = newStyleFonts(fonts, d)
 	var buf []*compiledRule
@@ -626,13 +630,19 @@ func (d *Document) cascade(fonts FontSource, vw, vh, scale float64) {
 				st.rootLH = st.lineHeightPx(st.normalLineHeight())
 			}
 			ns := &nodeStyle{st: st}
-			hasPseudo := false
+			hasPseudo, scrolls := false, st.ScrollMarkerGroup != ""
 			for _, r := range buf {
-				if r.pseudo != "" {
+				if r.pseudo != "" && !r.ua {
 					hasPseudo = true
+					scrolls = true
 					break
 				}
+				hasPseudo = hasPseudo || r.pseudo != "" && !scrollPseudo(r.pseudo) && r.pseudo != "scroll-marker-group"
 			}
+			if scrolls {
+				d.scrollPseudos(c, buf, st, elem, ns)
+			}
+			d.targetGroups(c, st, d.index.ctx.targetCurrent)
 			if hasPseudo && st.isListItem() {
 				if ds := declsFor(buf, nil, nil, "marker", d.baseURL); len(ds) > 0 {
 					ps := computeStyle(ds, st, elem)

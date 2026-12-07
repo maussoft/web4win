@@ -446,7 +446,7 @@ func (b *Box) establishesBFC() bool {
 	if b.parent != nil && (b.parent.kind == kFlex || b.parent.kind == kGrid) {
 		return true
 	}
-	return b.isLegend || b.node != nil && (b.node.DataAtom == atom.Html || b.node.DataAtom == atom.Button || b.node.DataAtom == atom.Fieldset)
+	return b.isLegend || isButton(b) || b.node != nil && (b.node.DataAtom == atom.Html || b.node.DataAtom == atom.Fieldset)
 }
 
 // viewportOverflow tells that the overflow of b is that of the viewport:
@@ -820,7 +820,7 @@ func (l *layouter) blockWidth(b *Box, x, avail, cbW, cbH float64) {
 		w = avail - b.mbpH()
 		if st.Width.Content() {
 			w = b.kwWidth(st.Width, b.cMinW, b.cMaxW, avail, cbW)
-		} else if b.isLegend || b.node != nil && (b.node.DataAtom == atom.Button) {
+		} else if b.isLegend || isButton(b) {
 			mn, mx := l.intrinsic(b)
 			w = min(max(mn, avail-b.m[1]-b.m[3]), mx) - b.bpH()
 		}
@@ -1235,7 +1235,7 @@ func isInside(k, b *Box) bool {
 // their content.
 func (l *layouter) alignContentShift(b *Box, content float64) float64 {
 	free := b.h - content
-	if b.ctl != CtlNone {
+	if b.ctl != CtlNone || b.pseudo == "scroll-button" {
 		return max(0, free/2)
 	}
 	if b.st.Display == "table-cell" {

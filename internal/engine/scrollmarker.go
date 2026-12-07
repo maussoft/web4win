@@ -1,0 +1,329 @@
+package engine
+
+import (
+	"strings"
+
+	"golang.org/x/net/html"
+	"golang.org/x/net/html/atom"
+)
+
+// Scroll markers and scroll buttons (css-overflow-5), as they are at the
+// initial scroll position: a scroll container with scroll-marker-group
+// has a ::scroll-marker-group box beside it, which holds the
+// ::scroll-marker of each element that the container is the nearest
+// scroll container of. An element has its ::scroll-button()s after it.
+// The first marker of a group is the active one, which :target-current
+// matches, and a button is disabled when its element cannot scroll that
+// way.
+
+// The scroll buttons in the order of their boxes, with the physical
+// directions that select them in a horizontal writing mode.
+var scrollButtonDirs = [4]struct{ logical, ltr, rtl string }{
+	{"block-start", "up", "up"},
+	{"inline-start", "left", "right"},
+	{"inline-end", "right", "left"},
+	{"block-end", "down", "down"},
+}
+
+func parseScrollMarkerGroup(v string) (string, bool) {
+	if v == "none" {
+		return "", true
+	}
+	side, mode := "", ""
+	for _, f := range strings.Fields(v) {
+		switch f {
+		case "before", "after":
+			if side != "" {
+				return "", false
+			}
+			side = f
+		case "links", "tabs":
+			if mode != "" {
+				return "", false
+			}
+			mode = f
+		default:
+			return "", false
+		}
+	}
+	if side == "" {
+		return "", false
+	}
+	return side, true
+}
+
+// scrollPseudos computes the styles of the scroll marker group, the scroll
+// marker and the scroll buttons of element n with style st, from the
+// rules buf that match it.
+func (d *Document) scrollPseudos(n *html.Node, buf []*compiledRule, st *Style, elem *elemCtx, ns *nodeStyle) {
+	author := map[string]bool{}
+	states := false
+	for _, r := range buf {
+		if !r.ua && r.pseudo != "" {
+			author[r.pseudo] = true
+			states = states || len(r.sel.states) > 0
+		}
+	}
+	compute := func(pseudos []string, state func(string) bool) *Style {
+		ps := computeStyle(stateDecls(buf, pseudos, state, d.baseURL), st, elem)
+		ps.finish(st)
+		return ps
+	}
+	if st.ScrollMarkerGroup != "" {
+		ns.scrollGroup = compute([]string{"scroll-marker-group"}, func(string) bool { return false })
+	}
+	for _, p := range []string{"scroll-marker", "column::scroll-marker"} {
+		if !author[p] {
+			continue
+		}
+		pseudos := []string{p}
+		ms := compute(pseudos, func(string) bool { return false })
+		if ms.Content == nil {
+			continue
+		}
+		cur := ms
+		if states {
+			cur = compute(pseudos, func(s string) bool { return s == "target-current" })
+		}
+		if p == "scroll-marker" {
+			ns.scrollMarker, ns.scrollMarkerCur = ms, cur
+		} else {
+			ns.columnMarker, ns.columnMarkerCur = ms, cur
+		}
+	}
+	for i, dir := range scrollButtonDirs {
+		phys := dir.ltr
+		if st.Direction == "rtl" {
+			phys = dir.rtl
+		}
+		pseudos := []string{"scroll-button(" + dir.logical + ")", "scroll-button(" + phys + ")", "scroll-button(*)"}
+		if !author[pseudos[0]] && !author[pseudos[1]] && !author[pseudos[2]] {
+			continue
+		}
+		disabled := !d.canScroll[scrollKey{n, i}]
+		bs := compute(pseudos, func(s string) bool {
+			switch s {
+			case "enabled":
+				return !disabled
+			case "disabled":
+				return disabled
+			}
+			return false
+		})
+		if bs.Content != nil {
+			ns.scrollButtons[i] = bs
+		}
+	}
+}
+
+// scrollKey names a scroll button: its element and its index in
+// scrollButtonDirs.
+type scrollKey struct {
+	n   *html.Node
+	dir int
+}
+
+// targetGroups marks the active scroll marker of each scroll marker group
+// that the element n with style st makes with scroll-target-group: the
+// first link to an element of the document in it.
+func (d *Document) targetGroups(n *html.Node, st *Style, current map[*html.Node]bool) {
+	if !st.ScrollTargetGroup {
+		return
+	}
+	var first *html.Node
+	walkElements(n, func(c *html.Node) {
+		if first != nil || c == n || !htmlElement(c) || c.DataAtom != atom.A && c.DataAtom != atom.Area {
+			return
+		}
+		href, ok := getAttr(c, "href")
+		if !ok {
+			return
+		}
+		_, frag, ok := strings.Cut(href, "#")
+		if ok && frag != "" && elementByID(d.Root, frag) != nil {
+			first = c
+		}
+	})
+	if first != nil {
+		current[first] = true
+	}
+}
+
+// elementByID returns the first element in the tree of n with the id.
+func elementByID(n *html.Node, id string) *html.Node {
+	var found *html.Node
+	walkElements(n, func(c *html.Node) {
+		if found == nil && attrVal(c, "id") == id {
+			if _, ok := getAttr(c, "id"); ok {
+				found = c
+			}
+		}
+	})
+	return found
+}
+
+// markerSink collects the scroll markers of a scroll container.
+type markerSink struct {
+	ok      bool // the container has a scroll marker group
+	markers []*Box
+}
+
+// markerScope tells which scroll container collects the markers of an
+// element by how it is positioned: the nearest scroll container in its
+// chain of containing blocks.
+type markerScope struct {
+	flow, abs, fixed *markerSink
+}
+
+func (s markerScope) of(st *Style) *markerSink {
+	switch st.Position {
+	case "absolute":
+		return s.abs
+	case "fixed":
+		return s.fixed
+	}
+	return s.flow
+}
+
+// enterScroll sets the marker scope for the descendants of element n,
+// with style st, and returns the sink of its own marker, the sink of its
+// markers when it is a scroll container, and what restores the scope.
+func (bd *builder) enterScroll(n *html.Node, st *Style) (own, sink *markerSink, done func()) {
+	saved := bd.markers
+	own = saved.of(st)
+	inner := saved
+	inner.flow = own
+	if bd.scrollContainer(n, st) {
+		sink = &markerSink{ok: st.ScrollMarkerGroup != "" && bd.styles[n].scrollGroup != nil}
+		inner.flow = sink
+	}
+	layout := st.Transformed || st.ContainPaint || st.Cols.containLayout || st.Cols.filter
+	if st.positioned() || layout {
+		inner.abs = inner.flow
+	}
+	if layout {
+		inner.fixed = inner.flow
+	}
+	bd.markers = inner
+	return own, sink, func() { bd.markers = saved }
+}
+
+// scrollContainer tells that element n with style st is a scroll
+// container: the root is that of the viewport.
+func (bd *builder) scrollContainer(n *html.Node, st *Style) bool {
+	if n.Parent != nil && n.Parent.Type == html.DocumentNode {
+		return true
+	}
+	switch st.Overflow {
+	case "hidden", "auto", "scroll", "overlay":
+	default:
+		return false
+	}
+	switch st.Display {
+	case "inline", "contents", "table-row", "table-row-group", "table-header-group", "table-footer-group", "table-column", "table-column-group":
+		return false
+	}
+	if n.DataAtom == atom.Body && n.Parent != nil {
+		// The body's overflow is the viewport's when the root's is visible.
+		if ps := bd.styles[n.Parent]; ps != nil && ps.st.Overflow == "visible" {
+			return false
+		}
+	}
+	return true
+}
+
+// scrollMarker builds the ::scroll-marker of n into the sink of the
+// scroll container it belongs to.
+func (bd *builder) scrollMarker(n *html.Node, ns *nodeStyle) {
+	sink := bd.ownMarker
+	bd.ownMarker = nil
+	if sink == nil || !sink.ok || ns == nil || ns.scrollMarker == nil {
+		return
+	}
+	st := ns.scrollMarker
+	if len(sink.markers) == 0 {
+		st = ns.scrollMarkerCur // the first one is the active one
+	}
+	for _, m := range bd.pseudoBox(n, st, nil, "scroll-marker") {
+		sink.markers = append(sink.markers, m)
+	}
+}
+
+// markerGroup returns the ::scroll-marker-group box of n, with the
+// markers of sink.
+func (bd *builder) markerGroup(n *html.Node, ns *nodeStyle, sink *markerSink) *Box {
+	if sink == nil || !sink.ok {
+		return nil
+	}
+	st := ns.scrollGroup
+	if st.Display == "none" {
+		return nil
+	}
+	g := bd.newBox(kindOf(st), nil, st)
+	g.pseudo = "scroll-marker-group"
+	g.kids = sink.markers
+	for _, k := range g.kids {
+		k.parent = g
+	}
+	bd.fixup(g)
+	return g
+}
+
+// scrollButtons returns the ::scroll-button() boxes of n.
+func (bd *builder) scrollButtons(n *html.Node, ns *nodeStyle) []*Box {
+	var out []*Box
+	for _, st := range ns.scrollButtons {
+		if st == nil {
+			continue
+		}
+		for _, b := range bd.pseudoBox(n, st, nil, "scroll-button") {
+			out = append(out, b)
+		}
+	}
+	return out
+}
+
+// withScrollPseudos puts the marker group and the scroll buttons of n
+// around its boxes: before or after them, or for the root in its box.
+func (bd *builder) withScrollPseudos(n *html.Node, ns *nodeStyle, sink *markerSink, boxes []*Box) []*Box {
+	g := bd.markerGroup(n, ns, sink)
+	buttons := bd.scrollButtons(n, ns)
+	if g == nil && len(buttons) == 0 {
+		return boxes
+	}
+	if n.Parent != nil && n.Parent.Type == html.DocumentNode && len(boxes) == 1 {
+		// The root has them as its first or last children.
+		r := boxes[0]
+		var kids []*Box
+		if g != nil && ns.st.ScrollMarkerGroup == "before" {
+			kids = append(kids, g)
+		}
+		kids = append(kids, r.kids...)
+		kids = append(kids, buttons...)
+		if g != nil && ns.st.ScrollMarkerGroup == "after" {
+			kids = append(kids, g)
+		}
+		for _, k := range kids {
+			k.parent = r
+		}
+		r.kids = kids
+		bd.fixup(r)
+		return boxes
+	}
+	var out []*Box
+	if g != nil && ns.st.ScrollMarkerGroup == "before" {
+		out = append(out, g)
+	}
+	out = append(out, boxes...)
+	out = append(out, buttons...)
+	if g != nil && ns.st.ScrollMarkerGroup == "after" {
+		out = append(out, g)
+	}
+	return out
+}
+
+// isButton tells that b is laid out as a button: a button element or a
+// scroll button.
+func isButton(b *Box) bool {
+	return b.pseudo == "scroll-button" || b.node != nil && b.node.DataAtom == atom.Button
+}

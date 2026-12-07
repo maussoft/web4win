@@ -38,6 +38,7 @@ type ruleIndex struct {
 	other                []*compiledRule
 	media                map[string]bool // results of the media queries used
 	counterStyles        []counterStyleRule
+	ctx                  *selCtx
 }
 
 // counterStyleRule is an @counter-style rule with the media it is in.
@@ -49,6 +50,7 @@ type counterStyleRule struct {
 func compileRules(sheets []*sheetSource, xml bool) *ruleIndex {
 	ix := &ruleIndex{byID: map[string][]*compiledRule{}, byClass: map[string][]*compiledRule{}, byTag: map[string][]*compiledRule{}, media: map[string]bool{}}
 	ctx := &selCtx{xml: xml}
+	ix.ctx = ctx
 	shared := map[string]*selector{} // for sheets without namespaces
 	order := 0
 	for _, src := range sheets {
@@ -96,7 +98,7 @@ func compileRules(sheets []*sheetSource, xml bool) *ruleIndex {
 			}
 			pseudo := sel.PseudoElement()
 			if pseudo != "" && pseudo != "before" && pseudo != "after" && pseudo != "first-letter" && pseudo != "first-line" && pseudo != "marker" &&
-				pseudo != "before::marker" && pseudo != "after::marker" {
+				pseudo != "before::marker" && pseudo != "after::marker" && pseudo != "scroll-marker-group" && !scrollPseudo(pseudo) {
 				continue
 			}
 			media := joinMediaQuery(src.media, r.Media)
@@ -200,9 +202,30 @@ func (ix *ruleIndex) match(n *html.Node, buf []*compiledRule) []*compiledRule {
 // priority first. pseudo selects the element ("") or a pseudo-element;
 // base is the URL that those of the style attribute are relative to.
 func declsFor(rules []*compiledRule, inline []css.Decl, hints []css.Decl, pseudo, base string) []matched {
+	return declsWhere(rules, inline, hints, pseudo, base, func(r *compiledRule) bool { return r.pseudo == pseudo })
+}
+
+// stateDecls sorts the declarations into cascade order for a scroll
+// button or marker: a pseudo-element that one of the names in pseudos
+// selects, in the states for which state is true.
+func stateDecls(rules []*compiledRule, pseudos []string, state func(string) bool, base string) []matched {
+	return declsWhere(rules, nil, nil, pseudos[0], base, func(r *compiledRule) bool {
+		if !slices.Contains(pseudos, r.pseudo) {
+			return false
+		}
+		for _, s := range r.sel.states {
+			if !state(s) {
+				return false
+			}
+		}
+		return true
+	})
+}
+
+func declsWhere(rules []*compiledRule, inline []css.Decl, hints []css.Decl, pseudo, base string, use func(*compiledRule) bool) []matched {
 	var out []matched
 	for _, r := range rules {
-		if r.pseudo != pseudo {
+		if !use(r) {
 			continue
 		}
 		for i := range r.decls {

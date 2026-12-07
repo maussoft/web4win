@@ -44,6 +44,9 @@ func maxSpec(list []*selector) specificity {
 // selCtx is what matching depends on besides the element.
 type selCtx struct {
 	xml bool // an XML document: names and values are case-sensitive
+	// targetCurrent holds the scroll markers that are active, which
+	// :target-current matches.
+	targetCurrent map[*html.Node]bool
 }
 
 // selector is a complex selector: compounds joined by combinators.
@@ -52,9 +55,17 @@ type selector struct {
 	combs  []byte      // combs[i] joins parts[i] and parts[i+1]: ' ', '>', '+' or '~'
 	lead   byte        // in :has(), the combinator before parts[0]
 	pseudo string      // the pseudo-element
-	never  bool        // matches nothing, as ::before:hover
+	// states are the pseudo-classes after the pseudo-element, which the
+	// pseudo-element itself must match, as ::scroll-button(*):disabled.
+	states []string
+	never  bool // matches nothing, as ::before:hover
 	spec   specificity
 	ctx    *selCtx
+}
+
+// scrollPseudo tells that pseudo is a scroll button or marker.
+func scrollPseudo(pseudo string) bool {
+	return strings.HasPrefix(pseudo, "scroll-button(") || pseudo == "scroll-marker" || pseudo == "column::scroll-marker"
 }
 
 // PseudoElement returns the pseudo-element of the selector, if any.
@@ -343,6 +354,8 @@ func (x *simple) matchAttr(n *html.Node, ctx *selCtx) bool {
 
 func (x *simple) matchPseudo(n *html.Node, ctx *selCtx) bool {
 	switch x.name {
+	case "target-current":
+		return ctx.targetCurrent[n]
 	case "is", "where", "matches", "-webkit-any", "-moz-any":
 		for _, s := range x.list {
 			if s.Match(n) {
@@ -1235,7 +1248,7 @@ func init() {
 		empty enabled first first-child first-of-type focus focus-visible focus-within fullscreen future host hover
 		in-range indeterminate invalid last-child last-of-type left link local-link modal muted only-child only-of-type
 		open optional out-of-range past paused picture-in-picture placeholder-shown playing popover-open read-only
-		read-write required right root scope seeking stalled buffering target target-within user-invalid user-valid valid
+		read-write required right root scope seeking stalled buffering target target-current target-within user-invalid user-valid valid
 		visited volume-locked -moz-focusring -webkit-autofill -moz-placeholder -moz-ui-invalid -moz-any-link`) {
 		plainPseudoClasses[p] = true
 	}
@@ -1280,10 +1293,30 @@ func (p *selParser) pseudo(s *selector, c *compound, inner bool) bool {
 			s.spec[2]++
 			return true
 		}
+		if double && !fn && name == "scroll-marker" && s.pseudo == "column" && !inner {
+			// The scroll marker of each column of a multi-column container.
+			s.pseudo += "::scroll-marker"
+			s.spec[2]++
+			return true
+		}
 		if inner || s.pseudo != "" {
 			return false
 		}
 		switch {
+		case fn && name == "scroll-button":
+			args, ok := p.args()
+			arg := asciiLower(strings.Trim(args, " \t\n\r\f"))
+			switch arg {
+			case "*", "up", "down", "left", "right", "block-start", "block-end", "inline-start", "inline-end":
+			default:
+				return false
+			}
+			if !ok {
+				return false
+			}
+			s.pseudo = name + "(" + arg + ")"
+			s.spec[2]++
+			return true
 		case fn && funcPseudoElements[name]:
 			if _, ok := p.args(); !ok {
 				return false
@@ -1298,6 +1331,15 @@ func (p *selParser) pseudo(s *selector, c *compound, inner bool) bool {
 		return true
 	}
 	if s.pseudo != "" {
+		if scrollPseudo(s.pseudo) && !fn {
+			// The states of a scroll button or marker, which are known.
+			switch name {
+			case "enabled", "disabled", "target-current":
+				s.states = append(s.states, name)
+				s.spec[1]++
+				return true
+			}
+		}
 		// Only user actions may follow a pseudo-element; they never match.
 		switch name {
 		case "hover", "active", "focus", "focus-visible", "focus-within":
