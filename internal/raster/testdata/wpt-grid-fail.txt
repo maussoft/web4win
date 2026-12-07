@@ -905,7 +905,6 @@ css/css-grid/layout-algorithm/grid-as-flex-item-should-not-shrink-to-fit-005.htm
 css/css-grid/layout-algorithm/grid-as-flex-item-should-not-shrink-to-fit-006.html
 css/css-grid/layout-algorithm/grid-as-flex-item-should-not-shrink-to-fit-007.html
 css/css-grid/layout-algorithm/grid-as-flex-item-should-not-shrink-to-fit-008.html
-css/css-grid/layout-algorithm/grid-intrinsic-track-sizes-min-size-001.html
 css/css-grid/layout-algorithm/grid-item-margin-auto-columns-rows-vertical-rtl-001.html
 css/css-grid/stretch-grid-item-checkbox-input.html
 css/css-grid/stretch-grid-item-radio-input.html

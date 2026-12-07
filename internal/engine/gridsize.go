@@ -391,7 +391,10 @@ func (g *gridLayout) sizeTracks(axis int, avail float64, mode int, minSize, maxS
 	intrinsicMax := func(t *gTrack) bool { return t.intrinsicMax() }
 	maxContentMax := func(t *gTrack) bool { return t.maxContentMax() }
 	contentMin := func(t *gTrack) bool { return t.minK == tMinC || t.minK == tMaxC }
-	maxContentMin := func(t *gTrack) bool { return t.minK == tMaxC || t.minK == tAuto && mode == sizeMaxContent }
+	maxContentMin := func(t *gTrack) bool { return t.minK == tMaxC }
+	// Under a max-content constraint, auto minimums take the limited
+	// max-content contributions.
+	underMax := func(t *gTrack) bool { return mode == sizeMaxContent && (t.minK == tAuto || t.minK == tMaxC) }
 	intrinsicMin := func(t *gTrack) bool { return t.intrinsicMin() }
 	for i := 0; i < len(spanning); {
 		j := i
@@ -402,6 +405,7 @@ func (g *gridLayout) sizeTracks(axis int, avail float64, mode int, minSize, maxS
 		group := spanning[i:j]
 		g.distribute(axis, group, false, intrinsicMin, minKind, intrinsicMax, false)
 		g.distribute(axis, group, false, contentMin, cMinContent, intrinsicMax, false)
+		g.distribute(axis, group, false, underMax, cLimitedMax, maxContentMax, false)
 		g.distribute(axis, group, false, maxContentMin, cMaxContent, maxContentMax, false)
 		for _, t := range a.tracks {
 			if !math.IsInf(t.grow, 1) && t.grow < t.base {
@@ -423,6 +427,7 @@ func (g *gridLayout) sizeTracks(axis int, avail float64, mode int, minSize, maxS
 		}
 		g.distribute(axis, flexItems, false, flexAnd(intrinsicMin), minKind, intrinsicMax, true)
 		g.distribute(axis, flexItems, false, flexAnd(contentMin), cMinContent, intrinsicMax, true)
+		g.distribute(axis, flexItems, false, flexAnd(underMax), cLimitedMax, maxContentMax, true)
 		g.distribute(axis, flexItems, false, flexAnd(maxContentMin), cMaxContent, maxContentMax, true)
 	}
 	for _, t := range a.tracks {
