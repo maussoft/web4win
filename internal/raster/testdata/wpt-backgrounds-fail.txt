@@ -30,9 +30,6 @@ css/css-backgrounds/bg-color-with-gradient.html
 css/css-backgrounds/box-shadow/slice-block-fragmentation-001.html
 css/css-backgrounds/box-shadow/slice-block-fragmentation-002.html
 css/css-backgrounds/box-shadow/slice-block-fragmentation-003.html
-css/css-backgrounds/box-shadow/slice-inline-fragmentation-001.html
-css/css-backgrounds/box-shadow/slice-inline-fragmentation-002.html
-css/css-backgrounds/box-shadow/slice-inline-fragmentation-003.html
 css/css-backgrounds/box-shadow-overlapping-001.html
 css/css-backgrounds/box-shadow-radius-000.html
 css/css-backgrounds/first-letter-space-not-selected.html

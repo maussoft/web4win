@@ -277,7 +277,6 @@ css/css-text/white-space/seg-break-transformation-019.tentative.html
 css/css-text/white-space/tab-bidi-001.html
 css/css-text/white-space/text-wrap-balance-002.html
 css/css-text/white-space/text-wrap-balance-003.html
-css/css-text/white-space/text-wrap-balance-005.html
 css/css-text/white-space/text-wrap-balance-bidi-001.html
 css/css-text/white-space/text-wrap-balance-bidi-002.html
 css/css-text/white-space/text-wrap-balance-float-001.html
@@ -285,15 +284,9 @@ css/css-text/white-space/text-wrap-balance-float-002.html
 css/css-text/white-space/text-wrap-balance-float-003.html
 css/css-text/white-space/text-wrap-balance-float-004.html
 css/css-text/white-space/text-wrap-balance-float-005.html
-css/css-text/white-space/text-wrap-balance-line-clamp-002.html
 css/css-text/white-space/text-wrap-balance-line-clamp-003.html
-css/css-text/white-space/text-wrap-balance-line-clamp-004.html
-css/css-text/white-space/text-wrap-balance-line-clamp-005.html
 css/css-text/white-space/text-wrap-balance-line-clamp-006.html
-css/css-text/white-space/text-wrap-balance-line-clamp-007.html
 css/css-text/white-space/text-wrap-balance-line-clamp-008.html
-css/css-text/white-space/text-wrap-balance-line-clamp-009.html
-css/css-text/white-space/text-wrap-balance-line-clamp-010.html
 css/css-text/white-space/text-wrap-balance-line-clamp-011.html
 css/css-text/white-space/text-wrap-balance-line-clamp-012.html
 css/css-text/white-space/text-wrap-balance-overflow-002.html

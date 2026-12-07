@@ -722,6 +722,8 @@ css/css-grid/grid-lanes/item-placement/dense-packing/row-dense-packing-001.html
 css/css-grid/grid-lanes/item-placement/dense-packing/row-dense-packing-002.html
 css/css-grid/grid-lanes/item-placement/dense-packing/row-dense-packing-003.html
 css/css-grid/grid-lanes/item-placement/dense-packing/row-dense-packing-fit-tolerance-001.html
+css/css-grid/grid-lanes/item-placement/dense-packing/row-dense-packing-fit-tolerance-002.html
+css/css-grid/grid-lanes/item-placement/dense-packing/row-dense-packing-fit-tolerance-003.html
 css/css-grid/grid-lanes/item-placement/dense-packing/row-dense-packing-multi-span-001.html
 css/css-grid/grid-lanes/item-placement/dense-packing/row-dense-packing-multi-span-002.html
 css/css-grid/grid-lanes/item-placement/dense-packing/row-dense-packing-multi-span-003.html
@@ -730,6 +732,7 @@ css/css-grid/grid-lanes/item-placement/dense-packing/row-dense-packing-multi-spa
 css/css-grid/grid-lanes/item-placement/dense-packing/row-fill-reverse-dense-packing-definite-size-001.tentative.html
 css/css-grid/grid-lanes/item-placement/dense-packing/row-fill-reverse-dense-packing-indefinite-size-001.tentative.html
 css/css-grid/grid-lanes/item-placement/dense-packing/row-track-reverse-dense-packing-fit-tolerance-001.tentative.html
+css/css-grid/grid-lanes/item-placement/dense-packing/row-track-reverse-dense-packing-fit-tolerance-002.tentative.html
 css/css-grid/grid-lanes/item-placement/fit-tolerance/column-fit-tolerance-infinite.html
 css/css-grid/grid-lanes/item-placement/fit-tolerance/column-initial-fit-tolerance.html
 css/css-grid/grid-lanes/item-placement/fit-tolerance/fit-tolerance-column-001.html
@@ -1018,6 +1021,7 @@ css/css-grid/grid-lanes/tentative/item-placement/row-reverse-dense-packing-001.h
 css/css-grid/grid-lanes/tentative/item-placement/row-reverse-dense-packing-002.html
 css/css-grid/grid-lanes/tentative/item-placement/row-reverse-dense-packing-multi-span-001.html
 css/css-grid/grid-lanes/tentative/item-placement/row-reverse-dense-packing-multi-span-002.html
+css/css-grid/grid-lanes/tentative/item-placement/row-reverse-dense-packing-multi-span-003.html
 css/css-grid/grid-lanes/tentative/item-placement/row-reverse-dense-packing-multi-span-004.html
 css/css-grid/grid-lanes/track-sizing/auto-repeat/column-auto-repeat-001.html
 css/css-grid/grid-lanes/track-sizing/auto-repeat/column-auto-repeat-002.html

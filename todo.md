@@ -52,12 +52,17 @@ Script-driven tests (testharness.js, Acid3) are out of scope.
     and gamut mapping corner cases.
   - **css/css-box**: 3 of 39 pass.
   - **css/css-sizing**: 194 of 572 pass.
-  - **css/css-position**: 43 of 135 pass.
+  - **css/css-position**: 77 of 135 pass; left are multicol, vertical
+    writing modes, sticky boxes after a scripted scroll, static positions
+    in right-to-left bidi lines and abspos centering in flex containers.
   - **css/css-tables**: 107 of 145 pass; left are column widths of empty columns,
     visibility: collapse on columns, writing modes and collapsed border painting.
   - **css/css-lists**: 133 of 160 pass; left are @counter-style, bidi in
     markers, ::marker of nested pseudo-elements and marker alignment.
-  - **css/css-overflow**: 145 of 583 pass.
+  - **css/css-overflow**: 418 of 583 pass; left are ::scroll-marker and
+    scroll buttons, line-clamp with ruby, text-wrap: balance, multicol and
+    margins of the clamped boxes, bidi and vertical ellipses, web fonts
+    and rounded clips.
   - **css/css-display**: 109 of 123 pass; left are display: contents on form
     controls and details, and a few run-in cases.
   - **css/css-grid**: 443 of 1674 pass.
