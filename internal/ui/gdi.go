@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"image"
 	"math"
+	"runtime"
 	"strings"
 	"syscall"
 	"unsafe"
@@ -76,6 +77,16 @@ func (f *gdiFont) Width(s string) float64 {
 	}
 	f.widths[s] = w
 	return w
+}
+
+// extents returns the width of the text u up to and including each of
+// its units, with the font's own advances.
+func (f *gdiFont) extents(u []uint16) []int32 {
+	ext := make([]int32, len(u))
+	var sz size
+	f.fs.selectFont(f.h)
+	procGetTextExtentExPointW.Call(f.fs.dc, uintptr(unsafe.Pointer(&u[0])), uintptr(len(u)), 0, 0, uintptr(unsafe.Pointer(&ext[0])), uintptr(unsafe.Pointer(&sz)))
+	return ext
 }
 
 // Ink implements engine.Inker: it draws the text in a bitmap and looks
@@ -796,22 +807,30 @@ func (p *gdiPainter) paint(ops []engine.Op, sx0, sy0 float64) {
 			}
 			procSelectObject.Call(hdc, f.h)
 			procSetTextColor.Call(hdc, uintptr(cref(op.Color)))
-			if op.Spacing != 0 {
-				procSetTextCharacterExtra.Call(hdc, uintptr(rnd(op.Spacing)))
-			}
 			// A right-to-left run is in logical order: Windows lays it
 			// out right to left, and shapes Arabic.
-			var opts uintptr
+			var opts, dx uintptr
+			var adv []int32
 			if op.RTL {
 				opts = etoRTLReading
+				// Windows reorders the run, so it is not given advances
+				// in logical order: the spacing stays in whole pixels.
+				if op.Spacing != 0 {
+					procSetTextCharacterExtra.Call(hdc, uintptr(rnd(op.Spacing)))
+				}
+			} else if op.Spacing != 0 {
+				// Each glyph where the layout put it, with the spacing
+				// to the fraction of a pixel.
+				adv = spacedAdvances(op.Text, f.extents(u), op.X-sx-math.Round(op.X-sx), op.Spacing, engine.Spaced)
+				dx = uintptr(unsafe.Pointer(&adv[0]))
 			}
 			if op.Color.A > 0 {
-				procExtTextOutW.Call(hdc, uintptr(rnd(op.X-sx)), uintptr(rnd(op.Y-sy)), opts, 0, uintptr(unsafe.Pointer(&u[0])), uintptr(len(u)), 0)
+				procExtTextOutW.Call(hdc, uintptr(rnd(op.X-sx)), uintptr(rnd(op.Y-sy)), opts, 0, uintptr(unsafe.Pointer(&u[0])), uintptr(len(u)), dx)
 			}
 			if stroke {
 				// The outlines of the glyphs as a path, stroked.
 				procBeginPath.Call(hdc)
-				procExtTextOutW.Call(hdc, uintptr(rnd(op.X-sx)), uintptr(rnd(op.Y-sy)), opts, 0, uintptr(unsafe.Pointer(&u[0])), uintptr(len(u)), 0)
+				procExtTextOutW.Call(hdc, uintptr(rnd(op.X-sx)), uintptr(rnd(op.Y-sy)), opts, 0, uintptr(unsafe.Pointer(&u[0])), uintptr(len(u)), dx)
 				procEndPath.Call(hdc)
 				pen, _, _ := procCreatePen.Call(0, uintptr(max(1, rnd(op.Width))), uintptr(cref(op.Stroke))) // PS_SOLID
 				oldP, _, _ := procSelectObject.Call(hdc, pen)
@@ -819,7 +838,8 @@ func (p *gdiPainter) paint(ops []engine.Op, sx0, sy0 float64) {
 				procSelectObject.Call(hdc, oldP)
 				deleteObject(pen)
 			}
-			if op.Spacing != 0 {
+			runtime.KeepAlive(adv) // dx points into it
+			if op.RTL && op.Spacing != 0 {
 				procSetTextCharacterExtra.Call(hdc, 0)
 			}
 		case engine.OpImage:

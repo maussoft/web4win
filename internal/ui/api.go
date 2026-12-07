@@ -66,6 +66,7 @@ var (
 	procCreateFontIndirectW    = gdi32.NewProc("CreateFontIndirectW")
 	procGetTextMetricsW        = gdi32.NewProc("GetTextMetricsW")
 	procGetTextExtentPoint32W  = gdi32.NewProc("GetTextExtentPoint32W")
+	procGetTextExtentExPointW  = gdi32.NewProc("GetTextExtentExPointW")
 	procExtTextOutW            = gdi32.NewProc("ExtTextOutW")
 	procSelectObject           = gdi32.NewProc("SelectObject")
 	procDeleteObject           = gdi32.NewProc("DeleteObject")
