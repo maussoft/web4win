@@ -521,6 +521,27 @@ func hints(n *html.Node, u css.Units) []css.Decl {
 			}
 		}
 	case atom.Ol, atom.Ul, atom.Li:
+		// The list-item counter of HTML: start and reversed reset it,
+		// value sets it.
+		_, reversed := attr("reversed")
+		reversed = reversed && n.DataAtom == atom.Ol
+		start, hasStart := 0, false
+		if v, ok := attr("start"); ok && n.DataAtom == atom.Ol {
+			start, hasStart = parseHTMLInt(v)
+		}
+		switch {
+		case reversed && hasStart:
+			add("counter-reset", "reversed(list-item) "+strconv.Itoa(start+1))
+		case reversed:
+			add("counter-reset", "reversed(list-item)")
+		case hasStart:
+			add("counter-reset", "list-item "+strconv.Itoa(start-1))
+		}
+		if v, ok := attr("value"); ok && n.DataAtom == atom.Li {
+			if num, ok := parseHTMLInt(v); ok {
+				add("counter-set", "list-item "+strconv.Itoa(num))
+			}
+		}
 		if v, ok := attr("type"); ok {
 			switch v {
 			case "1":
@@ -700,4 +721,26 @@ func metaLanguage(n *html.Node) string {
 		}
 	}
 	return ""
+}
+
+// parseHTMLInt parses an integer as HTML does: after white space, an
+// optional sign and digits, ignoring what follows.
+func parseHTMLInt(v string) (int, bool) {
+	v = strings.TrimLeft(v, " \t\n\f\r")
+	i := 0
+	if i < len(v) && (v[i] == '-' || v[i] == '+') {
+		i++
+	}
+	j := i
+	for j < len(v) && v[j] >= '0' && v[j] <= '9' {
+		j++
+	}
+	if j == i {
+		return 0, false
+	}
+	n, err := strconv.Atoi(v[:j])
+	if err != nil {
+		return 0, false
+	}
+	return n, true
 }

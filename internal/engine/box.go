@@ -2,6 +2,7 @@ package engine
 
 import (
 	"image"
+	"math"
 	"strconv"
 	"strings"
 	"unicode"
@@ -190,15 +191,75 @@ type builder struct {
 	// counterLevel the depth in the tree of the siblings each belongs to.
 	letterDecls  []matched
 	letterPunct  bool // punctuation of the first letter was found
-	counters     map[string][]int
+	counters     map[string][]counter
 	counterLevel map[string][]int
 	level        int
+	// revInit holds the initial values of the reversed counters without
+	// one, found by a first build that counts their increments.
+	revInit  map[revKey]int
+	counting bool // the first build, which fills revInit
+	elem     revKey
 }
 
-// applyCounters applies counter-reset and counter-increment of an element
-// or pseudo-element. A counter that is reset, or incremented without one
-// in scope, is new: it is in scope for the element, its descendants and
-// its following siblings, until children of the parent closes it.
+// counter is an instance of a CSS counter. A reversed one counts down
+// list items; while the builder counts, acc finds its initial value.
+type counter struct {
+	v        int
+	reversed bool
+	acc      *revAcc
+}
+
+// revKey names a reversed counter by the element or pseudo-element that
+// made it.
+type revKey struct {
+	n      *html.Node
+	pseudo string
+	name   string
+}
+
+// revAcc counts the initial value of a reversed counter as CSS Lists 3
+// does: minus the increments in its scope, up to the first counter-set,
+// whose value it adds, and minus the last increment that is not zero
+// once more, so that the last element counts to its own step.
+type revAcc struct {
+	key       revKey
+	num, last int
+	done      bool
+}
+
+// buildCounting builds n once to find the initial values of reversed
+// counters, when the document has any, so that the real build can use
+// them.
+func (bd *builder) buildCounting(n *html.Node, root *Style) {
+	any := false
+	for _, ns := range bd.styles {
+		for _, st := range []*Style{ns.st, ns.before, ns.after} {
+			if st == nil {
+				continue
+			}
+			for _, op := range st.CounterReset {
+				any = any || op.Reversed && !op.HasN
+			}
+		}
+	}
+	if !any {
+		return
+	}
+	c := &builder{d: bd.d, styles: bd.styles, counting: true, revInit: map[revKey]int{}}
+	c.build(n, root)
+	bd.revInit = c.revInit
+}
+
+// clampCounter keeps a counter value in the range of a 32-bit integer.
+func clampCounter(v int) int {
+	return max(math.MinInt32, min(math.MaxInt32, v))
+}
+
+// applyCounters applies counter-reset, counter-increment and counter-set
+// of an element or pseudo-element. A counter that is reset, or
+// incremented or set without one in scope, is new: it is in scope for the
+// element, its descendants and its following siblings, until children of
+// the parent closes it.
 func (bd *builder) applyCounters(st *Style) {
 	// A list item increments list-item, unless it says otherwise.
 	listItem := st.Display == "list-item"
@@ -207,51 +268,94 @@ func (bd *builder) applyCounters(st *Style) {
 			listItem = false
 		}
 	}
-	if listItem {
-		defer func() {
-			if bd.counters == nil {
-				bd.counters = map[string][]int{}
-			}
-			if bd.counterLevel == nil {
-				bd.counterLevel = map[string][]int{}
-			}
-			if len(bd.counters["list-item"]) == 0 {
-				bd.counters["list-item"] = []int{0}
-				bd.counterLevel["list-item"] = []int{bd.level}
-			}
-			c := bd.counters["list-item"]
-			c[len(c)-1]++
-		}()
-	}
-	if len(st.CounterReset) == 0 && len(st.CounterIncrement) == 0 {
+	if !listItem && len(st.CounterReset) == 0 && len(st.CounterIncrement) == 0 && len(st.CounterSet) == 0 {
 		return
 	}
 	if bd.counters == nil {
-		bd.counters = map[string][]int{}
+		bd.counters = map[string][]counter{}
 	}
 	if bd.counterLevel == nil {
 		bd.counterLevel = map[string][]int{}
 	}
-	newCounter := func(name string, v int) {
+	newCounter := func(name string, c counter) {
 		// A counter of a preceding sibling is replaced, one of an
 		// ancestor gets a nested one.
 		lv := bd.counterLevel[name]
 		if n := len(lv); n > 0 && lv[n-1] == bd.level {
-			bd.counters[name][n-1] = v
+			bd.counters[name][n-1] = c
 			return
 		}
-		bd.counters[name] = append(bd.counters[name], v)
+		bd.counters[name] = append(bd.counters[name], c)
 		bd.counterLevel[name] = append(lv, bd.level)
 	}
 	for _, op := range st.CounterReset {
-		newCounter(op.Name, op.N)
+		c := counter{v: op.N, reversed: op.Reversed}
+		if op.Reversed && !op.HasN {
+			key := bd.elem
+			key.name = op.Name
+			c.v = bd.revInit[key]
+			if bd.counting {
+				c.acc = &revAcc{key: key}
+				bd.revInit[key] = 0
+			}
+		}
+		newCounter(op.Name, c)
+	}
+	// The increments and the last set value of each counter.
+	type change struct {
+		inc    int
+		set    int
+		hasSet bool
+	}
+	var names []string
+	changes := map[string]*change{}
+	get := func(name string) *change {
+		ch := changes[name]
+		if ch == nil {
+			ch = &change{}
+			changes[name] = ch
+			names = append(names, name)
+		}
+		return ch
+	}
+	if listItem {
+		inc := 1
+		if c := bd.counters["list-item"]; len(c) > 0 && c[len(c)-1].reversed {
+			inc = -1
+		}
+		get("list-item").inc = inc
 	}
 	for _, op := range st.CounterIncrement {
-		if len(bd.counters[op.Name]) == 0 {
-			newCounter(op.Name, 0)
+		ch := get(op.Name)
+		ch.inc = clampCounter(ch.inc + op.N)
+	}
+	for _, op := range st.CounterSet {
+		ch := get(op.Name)
+		ch.set, ch.hasSet = op.N, true
+	}
+	for _, name := range names {
+		ch := changes[name]
+		if len(bd.counters[name]) == 0 {
+			newCounter(name, counter{})
 		}
-		c := bd.counters[op.Name]
-		c[len(c)-1] += op.N
+		cs := bd.counters[name]
+		c := &cs[len(cs)-1]
+		c.v = clampCounter(c.v + ch.inc)
+		if ch.hasSet {
+			c.v = ch.set
+		}
+		if a := c.acc; a != nil && !a.done {
+			if ch.inc != 0 {
+				a.last = -ch.inc
+			}
+			if ch.hasSet {
+				a.num += ch.set
+				a.done = true
+			} else {
+				a.num -= ch.inc
+			}
+			bd.revInit[a.key] = clampCounter(a.num + a.last)
+		}
 	}
 }
 
@@ -259,7 +363,7 @@ func (bd *builder) applyCounters(st *Style) {
 // on, for the end of the children of an element.
 func (bd *builder) counterScope() func() {
 	if bd.counters == nil {
-		bd.counters = map[string][]int{}
+		bd.counters = map[string][]counter{}
 	}
 	lens := make(map[string]int, len(bd.counters))
 	for k, v := range bd.counters {
@@ -278,6 +382,15 @@ func (bd *builder) counterScope() func() {
 			}
 		}
 	}
+}
+
+// counterValue returns the value of the innermost counter name, 0 when
+// there is none.
+func (bd *builder) counterValue(name string) int {
+	if c := bd.counters[name]; len(c) > 0 {
+		return c[len(c)-1].v
+	}
+	return 0
 }
 
 // quote returns the text of open-quote or close-quote at the current
@@ -312,14 +425,14 @@ func (bd *builder) quote(st *Style, which string) string {
 func (bd *builder) counterText(name, sep, style string, all bool) string {
 	c := bd.counters[name]
 	if len(c) == 0 {
-		c = []int{0}
+		c = []counter{{}}
 	}
 	if !all {
-		return formatCounter(c[len(c)-1], style)
+		return formatCounter(c[len(c)-1].v, style)
 	}
 	parts := make([]string, len(c))
 	for i, n := range c {
-		parts[i] = formatCounter(n, style)
+		parts[i] = formatCounter(n.v, style)
 	}
 	return strings.Join(parts, sep)
 }
@@ -426,6 +539,7 @@ func (bd *builder) build(n *html.Node, parent *Style) []*Box {
 		return nil
 	}
 	st := ns.st
+	bd.elem = revKey{n: n}
 	bd.applyCounters(st)
 	if st.Display == "contents" {
 		return bd.children(n, st, ns)
@@ -458,7 +572,7 @@ func (bd *builder) build(n *html.Node, parent *Style) []*Box {
 		// Nothing special; links are found through the DOM when painting.
 	}
 	if st.Display == "list-item" {
-		b.listNumber = bd.listNumber(n)
+		b.listNumber = bd.counterValue("list-item")
 	}
 	kids := bd.children(n, st, ns)
 	if n.DataAtom == atom.Button || n.DataAtom == atom.Input {
@@ -626,30 +740,6 @@ func graphemeEnd(rs []rune, i int) int {
 	return i
 }
 
-func (bd *builder) listNumber(n *html.Node) int {
-	if v, err := strconv.Atoi(strings.TrimSpace(attrVal(n, "value"))); err == nil {
-		return v
-	}
-	num := 1
-	if p := n.Parent; p != nil && p.DataAtom == atom.Ol {
-		if v, err := strconv.Atoi(strings.TrimSpace(attrVal(p, "start"))); err == nil {
-			num = v
-		}
-	}
-	for s := n.PrevSibling; s != nil; s = s.PrevSibling {
-		if s.Type != html.ElementNode {
-			continue
-		}
-		if ns := bd.styles[s]; ns != nil && ns.st.Display == "list-item" {
-			if v, err := strconv.Atoi(strings.TrimSpace(attrVal(s, "value"))); err == nil {
-				return v + num
-			}
-			num++
-		}
-	}
-	return num
-}
-
 // children builds the boxes of the children of n, with ::before and
 // ::after.
 func (bd *builder) children(n *html.Node, st *Style, ns *nodeStyle) []*Box {
@@ -673,6 +763,7 @@ func (bd *builder) pseudoBox(n *html.Node, st *Style, which string) []*Box {
 	}
 	b := bd.newBox(kindOf(st), nil, st)
 	b.pseudo = which
+	bd.elem = revKey{n: n, pseudo: which}
 	bd.applyCounters(st)
 	var text strings.Builder
 	for _, c := range st.Content {

@@ -30,6 +30,7 @@ func (d *Document) Render(fonts FontSource, vw, vh, scale float64) *Page {
 	}
 	bd := &builder{d: d, styles: d.styles}
 	root := rootStyle(vw, vh, scale)
+	bd.buildCounting(htmlEl, root)
 	boxes := bd.build(htmlEl, root)
 	if len(boxes) == 0 {
 		// A root without a box still gives the canvas its background.

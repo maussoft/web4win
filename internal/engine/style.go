@@ -37,6 +37,7 @@ type Style struct {
 	outlineCur                     string    // and for the outline colour
 	borderWidthSet                 [4]bool   // border width given, else medium
 	CounterReset, CounterIncrement []CounterOp
+	CounterSet                     []CounterOp
 	TableLayout                    string         // auto or fixed
 	CaptionBottom                  bool           // caption-side: bottom
 	Direction                      string         // ltr ("") or rtl
@@ -1167,14 +1168,17 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		if lv == "top" || lv == "bottom" {
 			s.CaptionBottom = lv == "bottom"
 		}
-	case "counter-reset", "counter-increment":
-		ops, ok := parseCounterOps(v, prop == "counter-increment")
+	case "counter-reset", "counter-increment", "counter-set":
+		ops, ok := parseCounterOps(v, prop)
 		if !ok {
 			return
 		}
-		if prop == "counter-reset" {
+		switch prop {
+		case "counter-reset":
 			s.CounterReset = ops
-		} else {
+		case "counter-set":
+			s.CounterSet = ops
+		default:
 			s.CounterIncrement = ops
 		}
 	case "cursor":
@@ -1477,16 +1481,22 @@ func parseContent(v string) ([]string, bool) {
 	return out, true
 }
 
-// CounterOp is a counter that counter-reset sets or counter-increment
-// adds to, with the value.
+// CounterOp is a counter that counter-reset or counter-set sets or
+// counter-increment adds to, with the value. A reversed counter-reset
+// without a value has HasN false: its value comes from the increments in
+// its scope.
 type CounterOp struct {
-	Name string
-	N    int
+	Name     string
+	N        int
+	HasN     bool
+	Reversed bool
 }
 
-// parseCounterOps parses the value of counter-reset or counter-increment:
-// none, or names each with an optional integer.
-func parseCounterOps(v string, increment bool) ([]CounterOp, bool) {
+// parseCounterOps parses the value of counter-reset, counter-set or
+// counter-increment: none, or names each with an optional integer, and
+// for counter-reset reversed(name).
+func parseCounterOps(v string, prop string) ([]CounterOp, bool) {
+	increment := prop == "counter-increment"
 	f := css.Fields(strings.TrimSpace(v))
 	if len(f) == 1 && strings.EqualFold(f[0], "none") {
 		return nil, true
@@ -1494,6 +1504,10 @@ func parseCounterOps(v string, increment bool) ([]CounterOp, bool) {
 	var ops []CounterOp
 	for i := 0; i < len(f); i++ {
 		name := f[i]
+		reversed := false
+		if fn, arg, ok := css.Func(name); ok && prop == "counter-reset" && strings.EqualFold(fn, "reversed") {
+			name, reversed = strings.TrimSpace(arg), true
+		}
 		if !isIdent(name) {
 			return nil, false
 		}
@@ -1501,13 +1515,13 @@ func parseCounterOps(v string, increment bool) ([]CounterOp, bool) {
 		case "none", "inherit", "initial", "unset", "default":
 			return nil, false
 		}
-		op := CounterOp{Name: name}
+		op := CounterOp{Name: name, Reversed: reversed, HasN: !reversed}
 		if increment {
 			op.N = 1
 		}
 		if i+1 < len(f) {
 			if n, ok := css.Integer(f[i+1]); ok {
-				op.N = n
+				op.N, op.HasN = n, true
 				i++
 			}
 		}
@@ -1746,6 +1760,8 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.CounterReset = p.CounterReset
 	case "counter-increment":
 		s.CounterIncrement = p.CounterIncrement
+	case "counter-set":
+		s.CounterSet = p.CounterSet
 	case "flex":
 		s.Grow, s.Shrink, s.Basis = p.Grow, p.Shrink, p.Basis
 	case "flex-grow":
