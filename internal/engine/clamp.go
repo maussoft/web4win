@@ -187,11 +187,14 @@ func (l *layouter) startClamp(b *Box, cssH float64) func() {
 	switch {
 	case clampsLines(b):
 		unclamp(b)
+		// With max-lines the lines clamp, else the height does.
 		h := math.Inf(1)
-		if cssH >= 0 {
-			h = cssH
+		if b.st.Clamp.Lines == 0 {
+			if cssH >= 0 {
+				h = cssH
+			}
+			h = b.clampH(h, b.parentHeight())
 		}
-		h = b.clampH(h, b.parentHeight())
 		c := &clampCtx{box: b, left: -1, limit: h, heights: map[*Box]float64{}}
 		if b.st.Clamp.Lines > 0 {
 			c.left = b.st.Clamp.Lines
