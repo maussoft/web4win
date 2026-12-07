@@ -179,7 +179,8 @@ func (l Length) IsZero() bool { return !l.Auto && l.Pct == 0 && l.Px == 0 }
 // Units are the sizes used to turn relative lengths into pixels.
 type Units struct {
 	Em, Rem, Ex   float64
-	Ch            float64 // the width of "0"; 0 means half an em
+	Ch            float64 // the advance of "0", when ChSet
+	ChSet         bool    // without it, ch is half an em
 	Ic            float64 // the advance of the ideograph 水, when IcSet
 	IcSet         bool    // without it, ic is an em
 	Lh, Rlh       float64 // the line height of the element and of the root
@@ -240,7 +241,7 @@ func ParseLength(s string, u Units) (Length, bool) {
 	case "ex":
 		return Px(num * u.Ex), true
 	case "ch":
-		if u.Ch > 0 {
+		if u.ChSet {
 			return Px(num * u.Ch), true
 		}
 		return Px(num * u.Em * 0.5), true

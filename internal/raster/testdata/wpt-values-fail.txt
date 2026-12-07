@@ -28,9 +28,7 @@ css/css-values/ch-unit-009.html
 css/css-values/ch-unit-010.html
 css/css-values/ch-unit-011.html
 css/css-values/ch-unit-012.html
-css/css-values/ch-unit-016.html
 css/css-values/ch-unit-017.html
-css/css-values/ch-unit-018.html
 css/css-values/ch-unit-019.html
 css/css-values/ic-unit-002.html
 css/css-values/ic-unit-003.html

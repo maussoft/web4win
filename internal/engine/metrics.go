@@ -41,16 +41,28 @@ func (s *Style) normalLineHeight() float64 {
 	return s.FontSize * 1.2
 }
 
-// fontRatio returns the advance of text in the font of s, in em. ok is
-// false when the font is not known.
-func (s *Style) fontRatio(text string) (float64, bool) {
+// GlyphChecker is a Font that tells whether one of its fonts has a glyph
+// for a character, rather than drawing the missing glyph.
+type GlyphChecker interface {
+	HasGlyph(r rune) bool
+}
+
+// glyphRatio returns the advance of the glyph of r in the font of s that
+// draws it, in em. ok is false when the font is not known or has no
+// glyph for r. An advance of 0 counts only when the font tells that it has
+// the glyph, as a font that fails to measure gives 0 too.
+func (s *Style) glyphRatio(r rune) (float64, bool) {
 	f := s.fonts.font(s)
 	if f == nil {
 		return 0, false
 	}
+	g, checks := f.(GlyphChecker)
+	if checks && !g.HasGlyph(r) {
+		return 0, false
+	}
 	size := math.Round(max(1, s.FontSize))
-	w := f.Width(text)
-	if w <= 0 {
+	w := f.Width(string(r))
+	if w < 0 || w == 0 && !checks {
 		return 0, false
 	}
 	return w / size, true

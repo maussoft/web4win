@@ -120,6 +120,12 @@ func (f *Font) Width(s string) float64 {
 	return w
 }
 
+// HasGlyph implements engine.GlyphChecker.
+func (f *Font) HasGlyph(r rune) bool {
+	_, ok := f.face.GlyphAdvance(r)
+	return ok
+}
+
 // dropIgnorable removes the invisible format characters, such as the zero
 // width joiner, which the Go fonts lack and would draw as a box.
 func dropIgnorable(s string) string {

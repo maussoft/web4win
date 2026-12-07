@@ -323,14 +323,16 @@ func (s *Style) units() css.Units {
 		capH = 0.8
 	}
 	capH *= s.adjustScale()
-	return css.Units{Em: s.FontSize, Rem: s.rootSize, Ex: s.FontSize * s.exRatio(), Ch: s.FontSize * s.chRatio(), Ic: s.FontSize * s.icRatio(), IcSet: true, Cap: s.FontSize * capH,
+	return css.Units{Em: s.FontSize, Rem: s.rootSize, Ex: s.FontSize * s.exRatio(), Ch: s.FontSize * s.chRatio(), ChSet: true, Ic: s.FontSize * s.icRatio(), IcSet: true, Cap: s.FontSize * capH,
 		Lh: s.lineHeightPx(s.normalLineHeight()), Rlh: s.rootLH, VW: s.vw, VH: s.vh, Scale: s.scale}
 }
 
-// chRatio is the width of "0" in em. Without the fonts it is guessed from
-// the font family: 1 for Ahem, 0.6 for a monospace font, else 0.5.
+// chRatio is the advance of "0" in em, in the font that draws it, which
+// may be 0. Without the fonts, or when none has the glyph, it is guessed
+// from the font family: 1 for Ahem, 0.6 for a monospace font, else 0.5,
+// the half em that CSS Values gives when the advance is not known.
 func (s *Style) chRatio() float64 {
-	if r, ok := s.fontRatio("0"); ok {
+	if r, ok := s.glyphRatio('0'); ok {
 		return r
 	}
 	if len(s.FontFamily) == 0 {
