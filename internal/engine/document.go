@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/maussoft/web4win/internal/css"
+	"github.com/maussoft/web4win/internal/svg"
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 )
@@ -388,6 +389,12 @@ func (d *Document) SetImage(u string, img image.Image) {
 	if img == nil {
 		d.failed[u] = true
 		return
+	}
+	if si, ok := img.(*svg.Image); ok && si.Src != "" {
+		// A fragment can name a view of an SVG image.
+		if _, frag, ok := strings.Cut(u, "#"); ok {
+			img = si.View(frag)
+		}
 	}
 	d.Images[u] = img
 }

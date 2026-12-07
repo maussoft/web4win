@@ -267,9 +267,59 @@ func rootTag(src string) string {
 var attrRe = map[string]*regexp.Regexp{}
 
 func init() {
-	for _, name := range []string{"width", "height", "viewBox", "preserveAspectRatio", "style"} {
+	for _, name := range []string{"width", "height", "viewBox", "preserveAspectRatio", "style", "id"} {
 		attrRe[name] = regexp.MustCompile(`\s` + name + `\s*=\s*("([^"]*)"|'([^']*)')`)
 	}
+}
+
+var viewRe = regexp.MustCompile(`<view\s[^>]*`)
+
+// WithView returns the markup src as seen through its <view> element with
+// the id, which a URL names in its fragment: the root element takes the
+// viewBox and preserveAspectRatio of the view. Without such a view, src
+// is returned.
+func WithView(src, id string) string {
+	if id == "" {
+		return src
+	}
+	for _, view := range viewRe.FindAllString(src, -1) {
+		if attr(view, "id") != id {
+			continue
+		}
+		i := strings.Index(src, "<svg")
+		if i < 0 {
+			return src
+		}
+		root := rootTag(src)
+		tag, end := strings.CutSuffix(root, "/")
+		for _, name := range []string{"viewBox", "preserveAspectRatio"} {
+			v := attr(view, name)
+			if v == "" {
+				continue
+			}
+			tag = attrRe[name].ReplaceAllLiteralString(tag, "")
+			tag += " " + name + `="` + v + `"`
+		}
+		if end {
+			tag += "/"
+		}
+		return src[:i] + tag + src[i+len(root):]
+	}
+	return src
+}
+
+// View returns the image as seen through its <view> element with the id,
+// see WithView: i itself when there is none.
+func (i *Image) View(id string) *Image {
+	src := WithView(i.Src, id)
+	if src == i.Src || i.RGBA == nil || i.W <= 0 {
+		return i
+	}
+	m, err := Decode([]byte(src), float64(i.RGBA.Rect.Dx())/i.W)
+	if err != nil {
+		return i
+	}
+	return m.(*Image)
 }
 
 func attr(tag, name string) string {

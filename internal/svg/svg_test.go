@@ -84,3 +84,17 @@ func TestDecode(t *testing.T) {
 		t.Fatalf("pixels %v", b)
 	}
 }
+
+func TestWithView(t *testing.T) {
+	src := `<svg viewBox="0 0 100 100"><view id="v" viewBox="0 0 16 8" preserveAspectRatio="none"/></svg>`
+	got := WithView(src, "v")
+	if _, _, r := Natural(got); r != 2 {
+		t.Errorf("ratio %v in %s", r, got)
+	}
+	if a := attr(rootTag(got), "preserveAspectRatio"); a != "none" {
+		t.Errorf("preserveAspectRatio %q", a)
+	}
+	if WithView(src, "w") != src {
+		t.Error("changed without the view")
+	}
+}
