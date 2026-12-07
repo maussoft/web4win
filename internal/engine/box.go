@@ -689,6 +689,20 @@ func (bd *builder) buildNode(n *html.Node, parent *Style) []*Box {
 		}
 		st = &c
 	}
+	switch st.Display {
+	case "table-row", "table-cell", "table-row-group", "table-header-group", "table-footer-group",
+		"table-column", "table-column-group", "table-caption":
+		if (n.DataAtom == atom.Fieldset || n.DataAtom == atom.Button) && htmlElement(n) {
+			// A fieldset acts as a block, and a button, like a replaced
+			// element, as an inline with a layout-internal display.
+			c := *st
+			c.Display = "block"
+			if n.DataAtom == atom.Button {
+				c.Display = "inline-block"
+			}
+			st = &c
+		}
+	}
 	if n.DataAtom == atom.Input && htmlElement(n) {
 		// A button input holds only its label: it lays it out as a block
 		// container whatever its inner display.
