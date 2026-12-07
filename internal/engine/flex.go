@@ -310,7 +310,7 @@ func (l *layouter) layoutFlexSized(c *Box, cssH, pctH float64) {
 			h := -1.0
 			if r := k.aspectRatio(); r > 0 && k.kind != kReplaced && k.st.Height.Auto {
 				// The height follows from the width through the ratio.
-				h = k.clampH(it.main/r, c.cssHeight)
+				h = k.clampH(k.ratioConv(it.main, false), c.cssHeight)
 			}
 			l.flexItemLayout(k, c, it.main, h, true, false)
 		} else {
@@ -848,11 +848,11 @@ func (l *layouter) newFlexItem(k, c *Box, ax flexAxes, pctMain float64) *flexIte
 		contentDone = true
 		switch {
 		case row && ratio > 0 && it.defCross:
-			contentMain = cross * ratio
+			contentMain = k.ratioConv(cross, true)
 		case row:
 			contentMain = cmx - k.bpH()
 		case ratio > 0:
-			contentMain = cross / ratio
+			contentMain = k.ratioConv(cross, false)
 		default:
 			l.flexItemLayout(k, c, cross, -1, false, true)
 			contentMain = k.h
@@ -925,7 +925,7 @@ func (l *layouter) newFlexItem(k, c *Box, ax flexAxes, pctMain float64) *flexIte
 		var s float64
 		switch {
 		case row && ratio > 0 && it.defCross && k.kind == kReplaced:
-			s = cross * ratio
+			s = k.ratioConv(cross, true)
 		case row:
 			s = cmn - k.bpH()
 		default:
@@ -1101,7 +1101,7 @@ func (l *layouter) flexIntrinsic(b *Box) (float64, float64) {
 				cross = b.contentHeight(st.Height, 0) - k.m[0] - k.m[2] - k.bpV()
 			}
 			if cross >= 0 {
-				w := max(cross*r, cmx-bp)
+				w := max(k.ratioConv(cross, true), cmx-bp)
 				it.minC, it.maxC = w+bp+m, w+bp+m
 				minLargest = max(minLargest, it.minC)
 				if basis.Auto || basis.IsPct() {
@@ -1449,7 +1449,7 @@ func (l *layouter) flexItemLayout(k, c *Box, w, h float64, hDef, ignoreH bool) {
 		l.replacedSize(k, c.w, c.cssHeight)
 		k.w = max(0, w)
 		if r := k.aspectRatio(); r > 0 && k.definiteHeight(c.cssHeight) < 0 {
-			k.h = k.clampH(k.w/r, c.cssHeight)
+			k.h = k.clampH(k.ratioConv(k.w, false), c.cssHeight)
 		}
 	case kFlex:
 		l.layoutFlexPct(k, cssH, pctH)

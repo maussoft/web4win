@@ -63,9 +63,7 @@ css/css-sizing/aspect-ratio/flex-aspect-ratio-004.html
 css/css-sizing/aspect-ratio/flex-aspect-ratio-013.html
 css/css-sizing/aspect-ratio/flex-aspect-ratio-014.html
 css/css-sizing/aspect-ratio/flex-aspect-ratio-024.html
-css/css-sizing/aspect-ratio/flex-aspect-ratio-025.html
 css/css-sizing/aspect-ratio/flex-aspect-ratio-026.html
-css/css-sizing/aspect-ratio/flex-aspect-ratio-031.html
 css/css-sizing/aspect-ratio/flex-aspect-ratio-032.html
 css/css-sizing/aspect-ratio/flex-aspect-ratio-033.html
 css/css-sizing/aspect-ratio/flex-aspect-ratio-038.html

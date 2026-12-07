@@ -454,3 +454,22 @@ func (b *Box) containHeight(cbH float64) float64 {
 	}
 	return b.clampH(max(0, b.st.CISH), cbH)
 }
+
+// ratioConv converts a content height to a content width (toW) or back
+// through the preferred aspect ratio of b, which aspectRatio gives: that
+// of aspect-ratio is of the border box with box-sizing: border-box,
+// unless it has auto.
+func (b *Box) ratioConv(v float64, toW bool) float64 {
+	r := b.aspectRatio()
+	st := b.st
+	if st.AspectRatio > 0 && r == st.AspectRatio && !st.AspectAuto && st.BoxSizing == "border-box" {
+		if toW {
+			return max(0, (v+b.bpV())*r-b.bpH())
+		}
+		return max(0, (v+b.bpH())/r-b.bpV())
+	}
+	if toW {
+		return v * r
+	}
+	return v / r
+}
