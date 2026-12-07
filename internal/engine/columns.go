@@ -218,6 +218,11 @@ func (c *mcCollect) collect(b *Box) {
 				c.pendTop = r.Y
 			}
 			seg, n := len(c.segs), len(c.seg().units)
+			if k.b[0]+k.p[0] > 0 {
+				// Its top border and padding are content too, before
+				// a spanner in it.
+				c.seg().end = max(c.seg().end, k.y)
+			}
 			c.collect(k)
 			if seg == len(c.segs) && n == len(c.seg().units) {
 				c.add(mcUnit{top: r.Y, bot: r.Bottom(), kind: uSoft})
