@@ -75,7 +75,7 @@ func (d *Document) Render(fonts FontSource, vw, vh, scale float64) *Page {
 	}
 	l.stickyOffsets(rb)
 	translations(rb)
-	if d.buttonStates && !d.rerender && d.updateCanScroll(rb) {
+	if d.layoutStates && !d.rerender && d.updateCanScroll(rb) {
 		// The scroll buttons are enabled or disabled by the layout.
 		d.styles, d.rerender = nil, true
 		defer func() { d.rerender = false }()

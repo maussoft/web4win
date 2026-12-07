@@ -52,9 +52,14 @@ type Document struct {
 	// canScroll holds the scroll buttons whose element can scroll their
 	// way, from the last layout, see scrollmarker.go.
 	canScroll map[scrollKey]bool
-	// buttonStates tells that a scroll button has a style for :enabled or
-	// :disabled, and rerender that the page is laid out again for them.
-	buttonStates, rerender bool
+	// columns holds the column count of the multi-column containers with
+	// column scroll markers, from the last layout.
+	columns map[*html.Node]int
+	// layoutStates tells that the scroll pseudo-elements depend on the
+	// layout: a scroll button with a style for :enabled or :disabled, or
+	// column scroll markers. rerender tells that the page is laid out
+	// again for them.
+	layoutStates, rerender bool
 
 	slots    []*sheetSlot
 	uaSheet  *sheetSource
@@ -601,7 +606,7 @@ func (d *Document) cascade(fonts FontSource, vw, vh, scale float64) {
 	d.styleKey = key
 	d.styles = map[*html.Node]*nodeStyle{}
 	d.index.ctx.targetCurrent = map[*html.Node]bool{}
-	d.buttonStates = false
+	d.layoutStates = false
 	root := rootStyle(vw, vh, scale)
 	root.fonts = newStyleFonts(fonts, d)
 	var buf []*compiledRule

@@ -932,6 +932,7 @@ func (bd *builder) children(n *html.Node, st *Style, ns *nodeStyle, b *Box) []*B
 		}
 	}
 	bd.scrollMarker(n, ns)
+	bd.columnMarkers(n, ns)
 	if ns != nil && ns.before != nil {
 		out = append(out, bd.pseudoBox(n, ns.before, ns.beforeMarker, "before")...)
 	}

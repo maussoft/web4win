@@ -83,7 +83,7 @@ input[type=submit], input[type=button], input[type=reset], input[type=image], bu
 ::scroll-button(*) { display: inline-block; font: 13.333px Arial, sans-serif; color: black; letter-spacing: normal; word-spacing: normal;
   text-transform: none; text-indent: 0; box-sizing: border-box; padding: 1px 6px; border: 2px outset #767676; background-color: #efefef;
   text-align: center; white-space: nowrap }
-::scroll-marker { color: #0000EE; text-decoration: underline; cursor: pointer }
+::scroll-marker, ::column::scroll-marker { color: #0000EE; text-decoration: underline; cursor: pointer }
 ::scroll-marker-group { contain: layout size !important }
 select { border: 1px solid #767676; background-color: white; padding: 0 2px }
 select[multiple] { height: auto }

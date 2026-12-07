@@ -94,8 +94,9 @@ func (d *Document) scrollPseudos(n *html.Node, buf []*compiledRule, st *Style, e
 		}
 		if p == "scroll-marker" {
 			ns.scrollMarker, ns.scrollMarkerCur = ms, cur
-		} else {
+		} else if st.Cols.Count > 0 || !st.Cols.Width.Auto {
 			ns.columnMarker, ns.columnMarkerCur = ms, cur
+			d.layoutStates = true
 		}
 	}
 	for i, dir := range scrollButtonDirs {
@@ -111,10 +112,10 @@ func (d *Document) scrollPseudos(n *html.Node, buf []*compiledRule, st *Style, e
 		bs := compute(pseudos, func(s string) bool {
 			switch s {
 			case "enabled":
-				d.buttonStates = true
+				d.layoutStates = true
 				return !disabled
 			case "disabled":
-				d.buttonStates = true
+				d.layoutStates = true
 				return disabled
 			}
 			return false
@@ -262,6 +263,25 @@ func (bd *builder) scrollMarker(n *html.Node, ns *nodeStyle) {
 	}
 }
 
+// columnMarkers builds the ::column::scroll-marker of each column of n, as
+// many as the last layout made, into the sink of the scroll container of
+// the columns.
+func (bd *builder) columnMarkers(n *html.Node, ns *nodeStyle) {
+	sink := bd.markers.flow
+	if sink == nil || sink.group == nil || ns == nil || ns.columnMarker == nil {
+		return
+	}
+	for range max(1, bd.d.columns[n]) {
+		st := ns.columnMarker
+		if len(sink.markers) == 0 {
+			st = ns.columnMarkerCur
+		}
+		for _, m := range bd.pseudoBox(n, laidOutIn(st, sink.group), nil, "scroll-marker") {
+			sink.markers = append(sink.markers, m)
+		}
+	}
+}
+
 // markerGroup returns the ::scroll-marker-group box of n, with the
 // markers of sink.
 func (bd *builder) markerGroup(n *html.Node, ns *nodeStyle, sink *markerSink) *Box {
@@ -362,8 +382,9 @@ func laidOutIn(st, parent *Style) *Style {
 }
 
 // updateCanScroll finds which scroll buttons in the box tree of b can
-// scroll their element, at its initial scroll position, and tells whether
-// that changed.
+// scroll their element, at its initial scroll position, and how many
+// columns the containers with column scroll markers have. It tells
+// whether that changed.
 func (d *Document) updateCanScroll(b *Box) bool {
 	can := map[scrollKey]bool{}
 	var walk func(b *Box)
@@ -386,6 +407,25 @@ func (d *Document) updateCanScroll(b *Box) bool {
 	}
 	walk(b)
 	changed := len(can) != len(d.canScroll)
+	cols := map[*html.Node]int{}
+	var count func(b *Box)
+	count = func(b *Box) {
+		if b.mcol != nil && b.node != nil && b.pseudo == "" {
+			if ns := d.styles[b.node]; ns != nil && ns.columnMarker != nil {
+				n := 0
+				for _, s := range b.mcol.sets {
+					n += s.n
+				}
+				cols[b.node] = n
+				changed = changed || d.columns[b.node] != n
+			}
+		}
+		for _, k := range b.kids {
+			count(k)
+		}
+	}
+	count(b)
+	d.columns = cols
 	for k, v := range can {
 		if d.canScroll[k] != v {
 			changed = true
