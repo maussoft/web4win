@@ -36,7 +36,7 @@ type layouter struct {
 	clamp         *clampCtx        // the line-clamp container whose lines are laid out
 	spanCtx       *Box             // the multi-column container whose content is laid out, for spanners
 	frag          *fragCtx         // how that container breaks its content
-	spanned       [][2]float64     // where the spanners laid out so far start, and their height
+	spanned       [][3]float64     // where the spanners laid out so far start, their height with the margin below, and where their border box ends
 }
 
 func (l *layouter) font(st *Style) Font {
@@ -1037,15 +1037,14 @@ func (l *layouter) layoutFlow(b *Box, cssH float64, mc *margins, fl *floats, col
 				// A spanner is as wide as the multi-column container.
 				m.mcol.spanners = append(m.mcol.spanners, k)
 				y = l.layoutBlockLevel(k, m.x, y, m.mcol.fullW, kidsH, cmc, fl)
-				l.spanned = append(l.spanned, [2]float64{y0, y - y0})
+				l.spanned = append(l.spanned, [3]float64{y0, y - y0 + max(0, k.m[2]), y})
 			} else {
 				n := len(l.spanned)
 				y = l.layoutBlockLevel(k, b.x, y, b.w, kidsH, cmc, fl)
 				if len(l.spanned) > n {
 					// What follows a spanner comes after it, also when
 					// the block it is in ends before.
-					sp := l.spanned[len(l.spanned)-1]
-					y = max(y, sp[0]+sp[1])
+					y = max(y, l.spanned[len(l.spanned)-1][2])
 				}
 			}
 			y = l.clampAfterBlock(b, k, y0, y, lastLine)

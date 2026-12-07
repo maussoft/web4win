@@ -229,6 +229,12 @@ func (c *mcCollect) collect(b *Box) {
 			}
 			if s := c.seg(); seg == len(c.segs) {
 				s.end = max(s.end, r.Bottom())
+			} else if r.Bottom() > s.start+mcEps {
+				// The rest of it after a spanner in it.
+				if len(s.units) == 0 {
+					c.add(mcUnit{top: s.start, bot: r.Bottom(), kind: uSoft})
+				}
+				s.end = max(s.end, r.Bottom())
 			}
 		}
 		if forcedBreak(k.st.Cols.After) {
