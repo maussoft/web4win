@@ -1353,6 +1353,17 @@ func (l *layouter) layoutAbsolute(b *Box) {
 		} else {
 			l.replacedSize(b, cb.W, cb.H)
 		}
+		if b.ctl != CtlNone && b.ctl != CtlCheckbox && b.ctl != CtlRadio && b.img == nil {
+			// A form control stretches between insets, like a block,
+			// where its size is auto.
+			if st.Width.Auto && st.Width.Kw == 0 && !autoL && !autoR {
+				b.w = max(0, b.clampW(cb.W-left-right-b.mbpH(), cb.W))
+			}
+			if st.Height.Auto && st.Height.Kw == 0 && !st.Top.Auto && !st.Bottom.Auto {
+				h := cb.H - st.Top.Resolve(cb.H) - st.Bottom.Resolve(cb.H) - b.m[0] - b.m[2] - b.bpV()
+				b.h = max(0, b.clampH(h, cb.H))
+			}
+		}
 		w = b.w
 	case b.kind == kTable:
 		// The table algorithm sizes the table in the room the insets
