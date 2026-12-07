@@ -8,4 +8,3 @@ css/css-tables/height-distribution/td-different-subpixel-padding-in-same-row-ver
 css/css-tables/paint/col-paint-vrl-rtl.html
 css/css-tables/table-cell-percent-height-row-groups-print.html
 css/css-tables/tentative/paint/background-image-column.html
-css/css-tables/tentative/paint/overflow-hidden-table.html

@@ -78,18 +78,12 @@ func clipBox(b *Box) Rect {
 	if b.kind != kTable {
 		return r
 	}
-	for _, k := range b.kids {
-		if k.st.Display != "table-caption" {
-			continue
-		}
-		mb := k.marginBox()
-		if mb.Bottom() <= r.Y+r.H/2 {
-			if d := mb.Bottom() - r.Y; d > 0 {
-				r.Y, r.H = r.Y+d, max(0, r.H-d)
-			}
-		} else if mb.Y >= r.Y+r.H/2 {
-			r.H = max(0, min(r.H, mb.Y-r.Y))
-		}
+	// The padding box of the table is without its captions; a clip
+	// in x only stays open in y.
+	if pad := b.paddingBox(); r.Y >= pad.Y {
+		y0 := max(r.Y, b.y+b.capTop-b.p[0])
+		y1 := min(r.Bottom(), b.y+b.h-b.capBottom+b.p[2])
+		r.Y, r.H = y0, max(0, y1-y0)
 	}
 	return r
 }
@@ -406,14 +400,16 @@ func (p *painter) flowBlocks(b *Box) {
 		if k.kind == kInline || k.kind == kText || k.kind == kBr {
 			continue
 		}
-		p.background(k)
-		if clips(k) {
-			p.pushClip(clipBox(k))
-			p.flowBlocks(k)
-			p.popClip()
-		} else {
-			p.flowBlocks(k)
-		}
+		p.outsideClip(b, k, func() {
+			p.background(k)
+			if clips(k) {
+				p.pushClip(clipBox(k))
+				p.flowBlocks(k)
+				p.popClip()
+			} else {
+				p.flowBlocks(k)
+			}
+		})
 	}
 	if b.coll != nil {
 		p.collapsedBorders(b)
@@ -446,13 +442,15 @@ func (p *painter) flowFloats(b *Box) {
 			p.emit(Op{Kind: OpLayerEnd, Width: k.st.Opacity})
 			continue
 		}
-		if clips(k) {
-			p.pushClip(clipBox(k))
-			p.flowFloats(k)
-			p.popClip()
-		} else {
-			p.flowFloats(k)
-		}
+		p.outsideClip(b, k, func() {
+			if clips(k) {
+				p.pushClip(clipBox(k))
+				p.flowFloats(k)
+				p.popClip()
+			} else {
+				p.flowFloats(k)
+			}
+		})
 	}
 }
 
@@ -469,14 +467,30 @@ func (p *painter) flowInline(b *Box) {
 			p.flowInline(k) // only finds blocks inside, which it has none of
 			continue
 		}
-		if clips(k) {
-			p.pushClip(clipBox(k))
-			p.flowInline(k)
-			p.popClip()
-		} else {
-			p.flowInline(k)
-		}
+		p.outsideClip(b, k, func() {
+			if clips(k) {
+				p.pushClip(clipBox(k))
+				p.flowInline(k)
+				p.popClip()
+			} else {
+				p.flowInline(k)
+			}
+		})
 	}
+}
+
+// outsideClip paints the child k of b with f. A caption is outside the box
+// of its table, and so out of reach of its overflow clip, which is the last
+// one when the table clips.
+func (p *painter) outsideClip(b, k *Box, f func()) {
+	if b.kind != kTable || k.st.Display != "table-caption" || !clips(b) || len(p.clips) == 0 {
+		f()
+		return
+	}
+	top := p.clips[len(p.clips)-1]
+	p.popClip()
+	f()
+	p.pushClip(top)
 }
 
 // lines paints the line boxes of a block container and its list marker.
