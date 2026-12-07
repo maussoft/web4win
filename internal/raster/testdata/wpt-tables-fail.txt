@@ -1,7 +1,6 @@
 # The reftests of css/css-tables in the Web Platform Tests that fail, see runWPT.
 css/css-tables/baseline-vertical.html
 css/css-tables/collapsed-border-background-inset.html
-css/css-tables/collapsed-border-large-rowgroup-002.html
 css/css-tables/collapsed-border-positioned-tr-td.html
 css/css-tables/fixed-table-layout-collapsed-border-rtl-001.html
 css/css-tables/height-distribution/percentage-sizing-of-table-cell-007.html

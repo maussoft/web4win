@@ -229,12 +229,13 @@ func tableStructure(t *Box) *tableGrid {
 			for occupied[[2]int{ri, c}] {
 				c++
 			}
-			if cell.rowSpan == 0 {
-				// rowspan="0" of HTML: to the end of the row group.
-				n := 1
-				for ri+n < len(g.rows) && g.rows[ri+n].parent == r.parent {
-					n++
-				}
+			// A cell spans no further than the end of its row group;
+			// rowspan="0" of HTML spans to there.
+			n := 1
+			for ri+n < len(g.rows) && g.rows[ri+n].parent == r.parent {
+				n++
+			}
+			if cell.rowSpan == 0 || cell.rowSpan > n {
 				cell.rowSpan = n
 			}
 			cells = append(cells, cell)
