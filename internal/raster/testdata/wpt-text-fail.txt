@@ -182,8 +182,6 @@ css/css-text/white-space/seg-break-transformation-019.tentative.html
 css/css-text/white-space/tab-bidi-001.html
 css/css-text/white-space/textarea-pre-wrap-012.html
 css/css-text/white-space/textarea-pre-wrap-013.html
-css/css-text/white-space/trailing-ideographic-space-002.html
-css/css-text/white-space/trailing-ideographic-space-027.html
 css/css-text/white-space/trailing-ideographic-space-028.html
 css/css-text/white-space/trailing-ogham-001.html
 css/css-text/white-space/trailing-ogham-002.html

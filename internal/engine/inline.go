@@ -2520,7 +2520,7 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 		// count, unless more content follows it.
 		switch {
 		case it.collapsible:
-			trailing = it.w
+			trailing += it.w
 		case it.hang == hangOther:
 			trailing += it.w
 		case it.kind != itClose && it.kind != itOpen:
