@@ -1,0 +1,584 @@
+package engine
+
+import (
+	"slices"
+	"sort"
+	"strings"
+)
+
+// Grid layout, after CSS Grid Layout Level 2: the explicit grid, placement
+// with auto-placement, and the track sizing algorithm of §11.
+
+// maxGridLine limits the lines that placement can reach.
+const maxGridLine = 10000
+
+// gridItem is an item of a grid container while it is laid out.
+type gridItem struct {
+	b      *Box
+	lo, hi [2]int // the lines it is between, per axis: 0 columns, 1 rows
+	// What it contributes to the size of its tracks, per axis, once known.
+	minC, maxC, minimum [2]float64
+	known               [2]bool
+	asc, dsc            float64 // its first baseline from the top of its margin box, and last baseline from the bottom
+	shim                float64 // the room above it (first baseline) or below it (last baseline) that aligns it
+	baseline            int     // 1 for first baseline alignment in its row, 2 for last baseline
+}
+
+// gTrack is a track while its size is resolved.
+type gTrack struct {
+	def        gridTrack
+	minK, maxK int
+	minV, maxV float64 // fixed minimum and maximum
+	fr         float64
+	fit        float64 // the limit of fit-content(), -1 for none
+	base, grow float64
+	infGrow    bool // infinitely growable, while sizes are distributed
+	collapsed  bool // an empty track of repeat(auto-fit)
+	pos        float64
+}
+
+// gridAxis is the definition of the columns or rows.
+type gridAxis struct {
+	explicit []gridTrack
+	auto     []gridTrack
+	names    map[string][]int // the lines with each name, of the explicit grid
+	fitLo    int              // the tracks of repeat(auto-fit), when fitHi > fitLo
+	fitHi    int
+	offset   int // the explicit grid starts at this track
+	tracks   []*gTrack
+	gap      float64
+	subgrid  bool
+}
+
+// gridLayout is the state of the layout of a grid container.
+type gridLayout struct {
+	l     *layouter
+	c     *Box
+	items []*gridItem
+	ax    [2]*gridAxis
+	dense bool
+	colFlow bool
+}
+
+// Sizing modes of the track sizing algorithm.
+const (
+	sizeDefinite = iota
+	sizeMinContent
+	sizeMaxContent
+)
+
+// Kinds of contributions of an item.
+const (
+	cMinimum = iota
+	cMinContent
+	cMaxContent
+	cLimitedMin
+	cLimitedMax
+)
+
+// gridAxisDef builds the explicit grid of an axis (0 columns, 1 rows) for
+// a container whose content size in it is avail, or -1 when that is not
+// known, and with a minimum and maximum size (or -1).
+func (l *layouter) gridAxisDef(c *Box, axis int, avail, minAvail, maxAvail float64, ga gridAreas) *gridAxis {
+	st := c.st
+	u := st.units()
+	spec, autoSpec := st.Grid.Cols, st.Grid.AutoCols
+	gapL := st.ColGap
+	areaN := ga.cols
+	if axis == 1 {
+		spec, autoSpec = st.Grid.Rows, st.Grid.AutoRows
+		gapL = st.RowGap
+		areaN = ga.rows
+	}
+	a := &gridAxis{names: map[string][]int{}}
+	a.gap = max(0, gapL.Resolve(max(avail, 0)))
+	if gapL.IsPct() && avail < 0 {
+		a.gap = max(0, gapL.Resolve(0))
+	}
+	a.auto = []gridTrack{{trackFn{kind: tAuto}, trackFn{kind: tAuto}}}
+	if autoSpec != "" {
+		if ts, ok := parseTrackSizes(autoSpec, u); ok {
+			a.auto = ts
+		}
+	}
+	tl, _ := parseTrackList(spec, u)
+	a.subgrid = tl.subgrid
+	entries := tl.entries
+	// The number of repetitions of repeat(auto-fill) and repeat(auto-fit).
+	reps := 0
+	var rep *autoRepeat
+	for _, e := range entries {
+		if e.auto != nil {
+			rep = e.auto
+		}
+	}
+	if rep != nil {
+		base := avail
+		if base < 0 {
+			base = maxAvail
+		}
+		if base < 0 {
+			base = minAvail
+		}
+		size := func(t gridTrack) float64 {
+			pb := max(base, 0)
+			switch {
+			case t.max.kind == tLen && (!t.max.len.IsPct() || base >= 0):
+				v := t.max.len.Resolve(pb)
+				if t.min.kind == tLen && (!t.min.len.IsPct() || base >= 0) {
+					v = max(v, t.min.len.Resolve(pb))
+				}
+				return v
+			case t.min.kind == tLen && (!t.min.len.IsPct() || base >= 0):
+				return t.min.len.Resolve(pb)
+			}
+			return 0
+		}
+		var fixed, repSize float64
+		nFixed, nRep := 0, 0
+		for _, e := range entries {
+			if e.track != nil {
+				fixed += size(*e.track)
+				nFixed++
+			}
+		}
+		for _, e := range rep.entries {
+			if e.track != nil {
+				repSize += size(*e.track)
+				nRep++
+			}
+		}
+		total := func(n int) float64 {
+			tracks := nFixed + n*nRep
+			return fixed + float64(n)*repSize + a.gap*float64(tracks-1)
+		}
+		reps = 1
+		switch {
+		case repSize+a.gap*float64(nRep) <= 0:
+		case avail >= 0 || maxAvail >= 0:
+			limit := avail
+			if limit < 0 {
+				limit = maxAvail
+			}
+			for reps < maxGridLine && total(reps+1) <= limit+0.001 {
+				reps++
+			}
+		case minAvail >= 0:
+			for reps < maxGridLine && total(reps) < minAvail-0.001 {
+				reps++
+			}
+		}
+	}
+	// Expand the entries into tracks and the names of the lines.
+	addNames := func(names []string) {
+		line := len(a.explicit)
+		for _, n := range names {
+			if l := a.names[n]; len(l) == 0 || l[len(l)-1] != line {
+				a.names[n] = append(l, line)
+			}
+		}
+	}
+	for _, e := range entries {
+		switch {
+		case e.names != nil:
+			addNames(e.names)
+		case e.track != nil:
+			a.explicit = append(a.explicit, *e.track)
+		case e.auto != nil:
+			a.fitLo = len(a.explicit)
+			for range reps {
+				for _, f := range e.auto.entries {
+					if f.names != nil {
+						addNames(f.names)
+					} else {
+						a.explicit = append(a.explicit, *f.track)
+					}
+				}
+			}
+			if e.auto.fit {
+				a.fitHi = len(a.explicit)
+			} else {
+				a.fitLo = 0
+			}
+		}
+	}
+	// Areas add rows and columns that take their size from grid-auto-*.
+	for i := len(a.explicit); i < areaN; i++ {
+		a.explicit = append(a.explicit, a.auto[(i-len(a.explicit))%len(a.auto)])
+	}
+	if a.subgrid {
+		a.explicit = nil
+	}
+	// Areas name the lines around them, after the other names.
+	var areaNames []string
+	for n := range ga.areas {
+		areaNames = append(areaNames, n)
+	}
+	sort.Strings(areaNames)
+	for _, n := range areaNames {
+		r := ga.areas[n]
+		s, e := r[1], r[3]
+		if axis == 1 {
+			s, e = r[0], r[2]
+		}
+		for _, x := range []struct {
+			name string
+			line int
+		}{{n + "-start", s}, {n + "-end", e}} {
+			if !slices.Contains(a.names[x.name], x.line) {
+				a.names[x.name] = append(a.names[x.name], x.line)
+				slices.Sort(a.names[x.name])
+			}
+		}
+	}
+	return a
+}
+
+// lineOf resolves a line that is not a span to its index, where 0 is the
+// first line of the explicit grid. start tells that it is a start line.
+func (a *gridAxis) lineOf(p gridPos, start bool) int {
+	nLines := len(a.explicit) + 1
+	if p.name == "" {
+		if p.n > 0 {
+			return p.n - 1
+		}
+		return nLines + p.n
+	}
+	n := p.n
+	if n == 0 {
+		suffix := "-end"
+		if start {
+			suffix = "-start"
+		}
+		if l := a.names[p.name+suffix]; len(l) > 0 {
+			return l[0]
+		}
+		n = 1
+	}
+	list := a.names[p.name]
+	if n > 0 {
+		if n <= len(list) {
+			return list[n-1]
+		}
+		// Lines past the explicit grid all have the name.
+		return nLines - 1 + n - len(list)
+	}
+	if -n <= len(list) {
+		return list[len(list)+n]
+	}
+	return -(-n - len(list))
+}
+
+// spanFrom resolves a span from line s, forward or backward.
+func (a *gridAxis) spanFrom(s int, p gridPos, forward bool) int {
+	n := max(1, p.n)
+	if p.name == "" {
+		if forward {
+			return s + n
+		}
+		return s - n
+	}
+	list := a.names[p.name]
+	nLines := len(a.explicit) + 1
+	cnt := 0
+	if forward {
+		for _, x := range list {
+			if x > s {
+				if cnt++; cnt == n {
+					return x
+				}
+			}
+		}
+		return max(s, nLines-1) + n - cnt
+	}
+	for i := len(list) - 1; i >= 0; i-- {
+		if list[i] < s {
+			if cnt++; cnt == n {
+				return list[i]
+			}
+		}
+	}
+	return min(s, 0) - (n - cnt)
+}
+
+// place resolves the placement of an item in an axis: its lines when they
+// are definite, or else the span it needs.
+func (a *gridAxis) place(start, end gridPos) (lo, hi int, definite bool, span int) {
+	if start.span && end.span {
+		end = gridPos{auto: true}
+	}
+	sDef := !start.auto && !start.span
+	eDef := !end.auto && !end.span
+	clamp := func(v int) int { return max(-maxGridLine, min(v, maxGridLine)) }
+	switch {
+	case sDef && eDef:
+		lo, hi = a.lineOf(start, true), a.lineOf(end, false)
+		if lo > hi {
+			lo, hi = hi, lo
+		}
+		if lo == hi {
+			hi = lo + 1
+		}
+	case sDef:
+		lo = a.lineOf(start, true)
+		if end.span {
+			hi = a.spanFrom(lo, end, true)
+		} else {
+			hi = lo + 1
+		}
+	case eDef:
+		hi = a.lineOf(end, false)
+		if start.span {
+			lo = a.spanFrom(hi, start, false)
+		} else {
+			lo = hi - 1
+		}
+	default:
+		span = 1
+		if start.span && start.name == "" {
+			span = start.n
+		} else if end.span && end.name == "" {
+			span = end.n
+		}
+		return 0, 0, false, max(1, min(span, maxGridLine))
+	}
+	lo, hi = clamp(lo), clamp(hi)
+	if hi <= lo {
+		hi = lo + 1
+	}
+	return lo, hi, true, hi - lo
+}
+
+// itemPos returns the placement properties of an item in an axis.
+func itemPos(k *Box, axis int) (gridPos, gridPos) {
+	s, e := k.st.Grid.ColStart, k.st.Grid.ColEnd
+	if axis == 1 {
+		s, e = k.st.Grid.RowStart, k.st.Grid.RowEnd
+	}
+	ps, ok := parseGridPos(s)
+	if s == "" || !ok {
+		ps = gridPos{auto: true}
+	}
+	pe, ok := parseGridPos(e)
+	if e == "" || !ok {
+		pe = gridPos{auto: true}
+	}
+	return ps, pe
+}
+
+// newGridLayout builds the grid of a container and places its items, for
+// content sizes w and h, or -1 when not known.
+func (l *layouter) newGridLayout(c *Box, kids []*Box, w, h float64) *gridLayout {
+	st := c.st
+	g := &gridLayout{l: l, c: c}
+	ga, _ := parseAreas(st.Grid.Areas)
+	if st.Grid.Areas == "" {
+		ga = gridAreas{}
+	}
+	minW, maxW, minH, maxH := -1.0, -1.0, -1.0, -1.0
+	if w < 0 {
+		if !st.MaxWidth.Auto && !st.MaxWidth.IsPct() {
+			maxW = c.contentWidth(st.MaxWidth, 0)
+		}
+		if !st.MinWidth.Auto && !st.MinWidth.IsPct() {
+			minW = c.contentWidth(st.MinWidth, 0)
+		}
+	}
+	if h < 0 {
+		ph := c.parentHeight()
+		if !st.MaxHeight.Auto && (!st.MaxHeight.IsPct() || ph >= 0) {
+			maxH = c.contentHeight(st.MaxHeight, ph)
+		}
+		if !st.MinHeight.Auto && (!st.MinHeight.IsPct() || ph >= 0) {
+			minH = c.contentHeight(st.MinHeight, ph)
+		}
+	}
+	g.ax[0] = l.gridAxisDef(c, 0, w, minW, maxW, ga)
+	g.ax[1] = l.gridAxisDef(c, 1, h, minH, maxH, ga)
+	flow := strings.Fields(st.Grid.AutoFlow)
+	g.colFlow = len(flow) > 0 && flow[0] == "column"
+	g.dense = strings.Contains(st.Grid.AutoFlow, "dense")
+	g.place(kids)
+	return g
+}
+
+// place places the items in the grid, by §8.5 of the specification.
+func (g *gridLayout) place(kids []*Box) {
+	major, minor := 1, 0 // rows, then columns
+	if g.colFlow {
+		major, minor = 0, 1
+	}
+	type pending struct {
+		it   *gridItem
+		def  [2]bool
+		span [2]int
+	}
+	var all []*pending
+	for _, k := range kids {
+		it := &gridItem{b: k}
+		p := &pending{it: it}
+		for ax := range 2 {
+			s, e := itemPos(k, ax)
+			lo, hi, def, span := g.ax[ax].place(s, e)
+			it.lo[ax], it.hi[ax], p.def[ax], p.span[ax] = lo, hi, def, span
+		}
+		g.items = append(g.items, it)
+		all = append(all, p)
+	}
+	occupied := map[[2]int]bool{}
+	occupy := func(it *gridItem) {
+		for i := it.lo[0]; i < it.hi[0]; i++ {
+			for j := it.lo[1]; j < it.hi[1]; j++ {
+				occupied[[2]int{i, j}] = true
+			}
+		}
+	}
+	free := func(lo, hi [2]int) bool {
+		for i := lo[0]; i < hi[0]; i++ {
+			for j := lo[1]; j < hi[1]; j++ {
+				if occupied[[2]int{i, j}] {
+					return false
+				}
+			}
+		}
+		return true
+	}
+	// The bounds of the grid so far.
+	var lo, hi [2]int
+	for ax := range 2 {
+		hi[ax] = len(g.ax[ax].explicit)
+	}
+	for _, p := range all {
+		for ax := range 2 {
+			if p.def[ax] {
+				lo[ax] = min(lo[ax], p.it.lo[ax])
+				hi[ax] = max(hi[ax], p.it.hi[ax])
+			}
+		}
+	}
+	// 1. Items with a definite position in both axes.
+	for _, p := range all {
+		if p.def[0] && p.def[1] {
+			occupy(p.it)
+		}
+	}
+	// 2. Items locked to a row (or column, in a column flow).
+	cursors := map[int]int{}
+	for _, p := range all {
+		if !p.def[major] || p.def[minor] {
+			continue
+		}
+		it := p.it
+		m := lo[minor]
+		if c, ok := cursors[it.lo[major]]; ok && !g.dense {
+			m = c
+		}
+		for {
+			var a, b [2]int
+			a[major], b[major] = it.lo[major], it.hi[major]
+			a[minor], b[minor] = m, m+p.span[minor]
+			if free(a, b) || m > maxGridLine {
+				break
+			}
+			m++
+		}
+		it.lo[minor], it.hi[minor] = m, m+p.span[minor]
+		p.def[minor] = true
+		occupy(it)
+		cursors[it.lo[major]] = it.hi[minor]
+		hi[minor] = max(hi[minor], it.hi[minor])
+	}
+	// 3. The columns of the implicit grid fit the widest auto item.
+	for _, p := range all {
+		if !p.def[minor] {
+			hi[minor] = max(hi[minor], lo[minor]+p.span[minor])
+		}
+	}
+	// 4. The other items.
+	curM, curm := lo[major], lo[minor]
+	for _, p := range all {
+		if p.def[major] && p.def[minor] {
+			continue
+		}
+		it := p.it
+		if p.def[minor] {
+			// A definite column, an auto row.
+			if g.dense {
+				curM = lo[major]
+			} else if it.lo[minor] < curm {
+				curM++
+			}
+			curm = it.lo[minor]
+			for {
+				var a, b [2]int
+				a[major], b[major] = curM, curM+p.span[major]
+				a[minor], b[minor] = it.lo[minor], it.hi[minor]
+				if free(a, b) || curM > maxGridLine {
+					break
+				}
+				curM++
+			}
+			it.lo[major], it.hi[major] = curM, curM+p.span[major]
+		} else {
+			if g.dense {
+				curM, curm = lo[major], lo[minor]
+			}
+			for {
+				if curm+p.span[minor] > hi[minor] {
+					curM++
+					curm = lo[minor]
+					continue
+				}
+				var a, b [2]int
+				a[major], b[major] = curM, curM+p.span[major]
+				a[minor], b[minor] = curm, curm+p.span[minor]
+				if free(a, b) || curM > maxGridLine {
+					break
+				}
+				curm++
+			}
+			it.lo[major], it.hi[major] = curM, curM+p.span[major]
+			it.lo[minor], it.hi[minor] = curm, curm+p.span[minor]
+		}
+		occupy(it)
+		hi[major] = max(hi[major], it.hi[major])
+		hi[minor] = max(hi[minor], it.hi[minor])
+	}
+	// The tracks: the implicit ones before and after the explicit grid
+	// take their sizes from grid-auto-rows and -columns.
+	for ax := range 2 {
+		a := g.ax[ax]
+		for _, it := range g.items {
+			lo[ax] = min(lo[ax], it.lo[ax])
+			hi[ax] = max(hi[ax], it.hi[ax])
+		}
+		a.offset = -lo[ax]
+		n := hi[ax] - lo[ax]
+		a.tracks = make([]*gTrack, n)
+		for i := range n {
+			j := i - a.offset
+			var t gridTrack
+			switch {
+			case j >= 0 && j < len(a.explicit):
+				t = a.explicit[j]
+			case j >= len(a.explicit):
+				t = a.auto[(j-len(a.explicit))%len(a.auto)]
+			default:
+				L := len(a.auto)
+				t = a.auto[((j%L)+L)%L]
+			}
+			a.tracks[i] = &gTrack{def: t, fit: -1}
+			tr := a.tracks[i]
+			if a.fitHi > a.fitLo && j >= a.fitLo && j < a.fitHi {
+				tr.collapsed = true
+			}
+		}
+		for _, it := range g.items {
+			it.lo[ax] += a.offset
+			it.hi[ax] += a.offset
+			for i := it.lo[ax]; i < it.hi[ax]; i++ {
+				a.tracks[i].collapsed = false
+			}
+		}
+	}
+}

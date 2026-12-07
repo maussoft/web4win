@@ -1071,6 +1071,9 @@ trail:
 	var tops []deferred
 	atomicBase := func(k *Box) float64 {
 		mb := k.marginBox()
+		if k.kind == kGrid && k.hasBase {
+			return k.baseline - mb.Y // an inline grid lines up its first baseline
+		}
 		if k.kind != kReplaced && k.hasBase {
 			if k.st.Overflow != "visible" {
 				// The last line, unless the box clips it: then its

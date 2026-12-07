@@ -115,9 +115,7 @@ type Style struct {
 	Basis                          css.Length
 	RowGap, ColGap                 css.Length
 	Order                          int
-	GridCols                       string
-	GridColumn                     string
-	GridRow                        string
+	Grid                           gridStyle // the grid properties, see grid.go
 	Content                        []string // for ::before and ::after; nil is none
 	ContentNone                    bool     // content: none, which ::marker tells from normal
 	Cursor                         string
@@ -165,7 +163,7 @@ func (s *Style) inherit() *Style {
 		borderCur:   [4]string{"currentcolor", "currentcolor", "currentcolor", "currentcolor"},
 		BoxSizing:   "content-box", Overflow: "visible", ZAuto: true, Opacity: 1,
 		VAlign: "baseline", FlexDir: "row", FlexWrap: "nowrap",
-		Justify: "flex-start", AlignItems: "stretch", AlignSelf: "auto", AlignContent: "stretch",
+		Justify: "normal", AlignItems: "normal", AlignSelf: "auto", AlignContent: "normal",
 		Shrink: 1, Basis: css.Auto, RowGap: css.Px(0), ColGap: css.Px(0),
 		ObjectFit: "fill", decoColorCur: true, DecoThick: css.Auto,
 	}
@@ -412,6 +410,10 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		}
 		return
 	}
+	if gridProps[prop] {
+		s.setGrid(prop, strings.TrimSpace(v))
+		return
+	}
 	switch prop {
 	case "display":
 		f := strings.Fields(lv)
@@ -452,8 +454,8 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			s.Display, s.RunIn = "block", true
 		case len(f) == 2 && f[0] == "inline" && (f[1] == "flow-root" || f[1] == "block"):
 			s.Display = "inline-block"
-		case len(f) == 2 && f[0] == "inline" && f[1] == "flex":
-			s.Display = "inline-flex"
+		case len(f) == 2 && f[0] == "inline" && (f[1] == "flex" || f[1] == "grid"):
+			s.Display = "inline-" + f[1]
 		case len(f) == 2 && f[0] == "block":
 			s.Display = map[string]string{"flex": "flex", "grid": "grid", "flow": "block", "flow-root": "flow-root", "table": "table"}[f[1]]
 			if s.Display == "" {
@@ -570,6 +572,12 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 				l, ok = css.Auto, true
 			} else {
 				l, ok = css.Length{Auto: true, Px: -1}, true // shrink-to-fit marker
+				// Pct 1 marks min-content, 2 max-content.
+				if strings.Contains(lv, "max-content") {
+					l.Pct = 2
+				} else if strings.Contains(lv, "min-content") {
+					l.Pct = 1
+				}
 			}
 		default:
 			l, ok = s.length(lv)
@@ -1089,8 +1097,6 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		s.AlignSelf = lv
 	case "align-content":
 		s.AlignContent = lv
-	case "place-items":
-		s.AlignItems = strings.Fields(lv + " x")[0]
 	case "place-content":
 		f := strings.Fields(lv)
 		if len(f) > 0 {
@@ -1136,24 +1142,6 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	case "order":
 		if n, ok := css.Integer(lv); ok {
 			s.Order = n
-		}
-	case "grid-template-columns":
-		s.GridCols = lv
-	case "grid-template":
-		if _, cols, ok := strings.Cut(lv, "/"); ok {
-			s.GridCols = strings.TrimSpace(cols)
-		}
-	case "grid-column", "grid-area":
-		s.GridColumn = lv
-	case "grid-column-start", "grid-column-end":
-		if strings.Contains(lv, "span") || lv == "-1" {
-			s.GridColumn = lv
-		}
-	case "grid-row":
-		s.GridRow = lv
-	case "grid-row-start", "grid-row-end":
-		if strings.Contains(lv, "span") {
-			s.GridRow = lv
 		}
 	case "content":
 		if c, ok := parseContent(v); ok {
@@ -1613,6 +1601,10 @@ func isIdent(s string) bool {
 
 // copyProp copies one property (and the longhands of a shorthand) from p.
 func (s *Style) copyProp(prop string, p *Style) {
+	if gridProps[prop] {
+		s.copyGrid(prop, p)
+		return
+	}
 	switch prop {
 	case "display":
 		s.Display, s.RunIn, s.ListItem, s.ListRoot = p.Display, p.RunIn, p.ListItem, p.ListRoot
@@ -1967,9 +1959,6 @@ func (s *Style) finish(parent *Style) {
 		case "inline-grid":
 			s.Display = "grid"
 		}
-	}
-	if s.Display == "inline-grid" {
-		s.Display = "inline-block"
 	}
 	if s.decoColorCur {
 		s.DecoColor = s.Color

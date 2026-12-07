@@ -67,22 +67,7 @@ func (l *layouter) intrinsic(b *Box) (float64, float64) {
 	case b.kind == kFlex && (flexAxesOf(st).row || flexAxesOf(st).wrap):
 		mn, mx = l.flexIntrinsic(b)
 	case b.kind == kGrid:
-		cols := len(l.gridTracks(b, 1e6))
-		gap := st.ColGap.Px
-		var sum float64
-		for _, k := range b.kids {
-			if k.outOfFlow() {
-				continue
-			}
-			kn, kx := l.intrinsic(k)
-			m := k.m[1] + k.m[3]
-			mn = max(mn, kn+m)
-			mx = max(mx, kx+m)
-			sum += kx + m
-		}
-		if cols > 1 {
-			mx = min(sum, mx*float64(cols)) + gap*float64(cols-1)
-		}
+		mn, mx = l.gridIntrinsic(b)
 	case b.inlineFC:
 		mn, mx = l.inlineIntrinsic(b)
 	default:

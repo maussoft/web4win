@@ -423,7 +423,7 @@ func (b *Box) establishesBFC() bool {
 		return true
 	}
 	switch st.Display {
-	case "inline-block", "table-cell", "table-caption", "flow-root", "flex", "inline-flex", "grid", "table", "inline-table":
+	case "inline-block", "table-cell", "table-caption", "flow-root", "flex", "inline-flex", "grid", "inline-grid", "table", "inline-table":
 		return true
 	}
 	if b.parent != nil && (b.parent.kind == kFlex || b.parent.kind == kGrid) {
@@ -1163,6 +1163,10 @@ func (l *layouter) containingBlock(b *Box) Rect {
 	}
 	for p := next(b); p != nil; p = next(p) {
 		if p.st.positioned() || p.st.Transformed && p.kind != kInline {
+			if p == b.parent && p.kind == kGrid && b.gridArea != nil {
+				pb := p.paddingBox()
+				return Rect{pb.X + b.gridArea.X, pb.Y + b.gridArea.Y, b.gridArea.W, b.gridArea.H}
+			}
 			if p.kind == kInline {
 				if r, ok := inlineCB(p); ok {
 					return r

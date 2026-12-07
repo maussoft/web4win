@@ -228,7 +228,7 @@ func TestGrid(t *testing.T) {
 <div id=i style="grid-row:span 2;height:48px"></div><div id=h style="height:20px"></div><div id=p style="height:10px"></div><div id=n style="height:5px"></div></div>`)
 	wantRect(t, p, "i", 0, 0, 48, 48)
 	wantRect(t, p, "h", 58, 0, 342, 20)
-	wantRect(t, p, "p", 58, 24, 342, 10)
+	wantRect(t, p, "p", 58, 31, 342, 10) // the 14px over the rows spreads over both
 	wantRect(t, p, "n", 0, 52, 48, 5)
 
 	// Minified, without white space between the tracks.

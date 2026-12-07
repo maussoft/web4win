@@ -97,7 +97,8 @@ type Box struct {
 	capTop, capBottom float64
 	staticY           float64
 	staticTop         *Box    // when set, the static position is the top of its content
-	staticFlex        *Box    // when set, the flex container whose static position rules apply
+	staticFlex        *Box    // when set, the flex or grid container whose static position rules apply
+	gridArea          *Rect   // the grid area that is the containing block, from the padding box of the grid container
 	flexLast          flexKey // the last layout as a flex item
 	pctInside         int8    // 2 when heights inside depend on its height, 1 when not, 0 unknown
 	floatList         *floats
