@@ -596,7 +596,7 @@ func (p *painter) text(fr *frag) {
 			}
 			if w != "" {
 				p.temit(Op{Kind: OpText, X: x, Y: fr.y, Text: w, Font: fr.font, Color: st.fillColor(), Spacing: st.LetterSpacing, RTL: fr.rtl})
-				x += fr.font.Width(w) + st.LetterSpacing*float64(utf8.RuneCountInString(w))
+				x += fr.font.Width(w) + st.LetterSpacing*float64(spacedRunes(w))
 			}
 			if i < 0 {
 				break

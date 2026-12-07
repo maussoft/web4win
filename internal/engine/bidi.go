@@ -2,7 +2,6 @@ package engine
 
 import (
 	"strings"
-	"unicode/utf8"
 
 	"golang.org/x/text/unicode/bidi"
 )
@@ -664,6 +663,19 @@ func isBidiFormat(r rune) bool {
 	return r >= 0x202a && r <= 0x202e || r >= 0x2066 && r <= 0x2069 || r == 0x200e || r == 0x200f || r == 0x61c
 }
 
+// spacedRunes counts the characters of s that letter-spacing spaces: the
+// default ignorable ones, such as the joiners and the bidi formatting
+// characters, take no room and get no spacing either.
+func spacedRunes(s string) int {
+	n := 0
+	for _, r := range s {
+		if !isBidiFormat(r) && !(r >= 0x200b && r <= 0x200d || r >= 0x2060 && r <= 0x2064 || r == 0xfeff || r == 0x034f || r == 0x180e) {
+			n++
+		}
+	}
+	return n
+}
+
 func (l *layouter) textWidth(st *Style, f Font, s string) float64 {
 	if strings.IndexFunc(s, isBidiFormat) >= 0 {
 		s = strings.Map(func(r rune) rune {
@@ -675,7 +687,7 @@ func (l *layouter) textWidth(st *Style, f Font, s string) float64 {
 	}
 	w := f.Width(s)
 	if st.LetterSpacing != 0 {
-		w += st.LetterSpacing * float64(utf8.RuneCountInString(s))
+		w += st.LetterSpacing * float64(spacedRunes(s))
 	}
 	if st.WordSpacing != 0 {
 		// A no-break space separates words too.
