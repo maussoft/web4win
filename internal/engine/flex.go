@@ -631,9 +631,10 @@ func (l *layouter) layoutFlexSized(c *Box, cssH, pctH float64) {
 	// The baseline of the container: that of the items of the first line
 	// aligned by their baselines, else of its first item.
 	if len(items) > 0 {
-		// Of the line that comes first in the block direction.
+		// Of the line that comes first in the block direction, or in
+		// a column, in the inline direction.
 		fl := lines[0]
-		if row && ax.wrapRev {
+		if ax.wrapRev {
 			fl = lines[len(lines)-1]
 		}
 		for i := 0; len(fl.items) == 0; i++ {

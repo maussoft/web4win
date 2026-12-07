@@ -30,7 +30,6 @@ css/css-flexbox/flexbox-align-self-baseline-horiz-008.xhtml
 css/css-flexbox/flexbox-align-self-horiz-002.xhtml
 css/css-flexbox/flexbox-align-self-vert-002.xhtml
 css/css-flexbox/flexbox-baseline-multi-line-horiz-004.html
-css/css-flexbox/flexbox-baseline-multi-line-vert-002.html
 css/css-flexbox/flexbox-basic-block-horiz-001v.xhtml
 css/css-flexbox/flexbox-basic-block-vert-001v.xhtml
 css/css-flexbox/flexbox-column-row-gap-002.html
