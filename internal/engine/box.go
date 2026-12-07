@@ -871,7 +871,9 @@ func (bd *builder) firstLetter(kids []*Box, parent *Box, fl *Style) ([]*Box, boo
 func splitFirstLetter(text string) (pre, letter, post string, ok bool) {
 	rs := []rune(text)
 	i := 0
-	for i < len(rs) && unicode.IsSpace(rs[i]) {
+	// Only white space that collapses comes before it: a line that starts
+	// with another space, such as a no-break space, has no first letter.
+	for i < len(rs) && strings.ContainsRune(" \t\n\r\f", rs[i]) {
 		i++
 	}
 	start := i
