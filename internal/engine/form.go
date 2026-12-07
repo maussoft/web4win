@@ -173,3 +173,21 @@ func ButtonAt(n *html.Node) *html.Node {
 	}
 	return nil
 }
+
+// textAreaLines lays out the text of the textarea b in an anonymous block
+// in its content box, with its line breaking and alignment.
+func (l *layouter) textAreaLines(b *Box) *Box {
+	st := b.st.inherit()
+	st.Display = "block"
+	in := &Box{kind: kBlock, st: st, parent: b, cssHeight: -1, colSpan: 1, rowSpan: 1, inlineFC: true,
+		x: b.x, y: b.y, w: b.w}
+	// A textarea always preserves white space; whether lines wrap is
+	// up to text-wrap-mode.
+	if st.WSCollapse != "break-spaces" {
+		st.WSCollapse = "preserve"
+	}
+	text := textStyle(st)
+	in.kids = []*Box{{kind: kText, st: text, parent: in, text: b.ctlText, cssHeight: -1, colSpan: 1, rowSpan: 1}}
+	in.h = l.layoutInline(in, nil) - b.y
+	return in
+}

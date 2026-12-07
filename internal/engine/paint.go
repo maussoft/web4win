@@ -1222,15 +1222,10 @@ func (p *painter) replaced(b *Box) {
 		}
 		textAt(text, cr.X+1+indent, cr)
 	case CtlTextArea:
-		p.pushClip(cr)
-		y := cr.Y + f.Ascent()
-		for _, ln := range strings.Split(b.ctlText, "\n") {
-			p.emit(Op{Kind: OpText, X: cr.X + 1, Y: math.Round(y), Text: ln, Font: f, Color: st.fillColor()})
-			y += f.LineHeight()
-			if y > cr.Bottom()+f.LineHeight() {
-				break
-			}
-		}
+		// The text is in lines in the content box, clipped by the
+		// padding box.
+		p.pushClip(b.paddingBox())
+		p.lines(p.l.textAreaLines(b))
 		p.popClip()
 	case CtlSelect:
 		textAt(b.ctlText, cr.X+2, Rect{cr.X, cr.Y, cr.W - 16*p.l.scale, cr.H})
