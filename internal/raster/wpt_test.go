@@ -340,7 +340,7 @@ var (
 	wptHrefRe  = regexp.MustCompile(`(?is)\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))`)
 	wptFlagsRe = regexp.MustCompile(`(?is)<meta\s+name=["']flags["']\s+content=["']([^"']*)["']`)
 	wptFuzzyRe = regexp.MustCompile(`(?is)<meta\s+name=["']fuzzy["']\s+content=["']([^"']*)["']`)
-	wptRangeRe = regexp.MustCompile(`(maxDifference|totalPixels)\s*=\s*(\d+)(?:\s*-\s*(\d+))?`)
+	wptRangeRe = regexp.MustCompile(`(?:(maxDifference|totalPixels)\s*=\s*)?(\d+)(?:\s*-\s*(\d+))?`)
 )
 
 // wptRefRe matches the names of reference files, as WPT tells them apart.
@@ -410,12 +410,19 @@ func wptTests(t *testing.T, root, dir string, filter *regexp.Regexp) []wptTest {
 			return nil
 		}
 		if m := wptFuzzyRe.FindStringSubmatch(src); m != nil {
-			for _, r := range wptRangeRe.FindAllStringSubmatch(m[1], -1) {
+			// The ranges are named, or the maximum difference and the
+			// number of pixels in that order; a reference URL may come
+			// first.
+			fz := m[1]
+			if i := strings.LastIndexByte(fz, ':'); i >= 0 {
+				fz = fz[i+1:]
+			}
+			for i, r := range wptRangeRe.FindAllStringSubmatch(fz, -1) {
 				n, _ := strconv.Atoi(r[2])
 				if r[3] != "" {
 					n, _ = strconv.Atoi(r[3])
 				}
-				if r[1] == "maxDifference" {
+				if r[1] == "maxDifference" || r[1] == "" && i == 0 {
 					tc.maxDiff = n
 				} else {
 					tc.maxCount = n
