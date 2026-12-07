@@ -467,7 +467,7 @@ func (l *layouter) newGridLayout(c *Box, kids []*Box, w, h float64) *gridLayout 
 	g.colFlow = len(flow) > 0 && flow[0] == "column"
 	g.dense = strings.Contains(st.Grid.AutoFlow, "dense")
 	g.place(kids)
-	g.setupSubgrids(w)
+	g.setupSubgrids()
 	g.buildSizing()
 	return g
 }

@@ -57,7 +57,7 @@ func (it *gridItem) isSub(axis int) bool {
 // setupSubgrids tells the items that are subgrids what they inherit,
 // once they are placed, and builds their layouts for the sizing of the
 // tracks.
-func (g *gridLayout) setupSubgrids(w float64) {
+func (g *gridLayout) setupSubgrids() {
 	for _, it := range g.items {
 		k := it.b
 		k.sg = nil
