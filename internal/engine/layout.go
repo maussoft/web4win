@@ -37,6 +37,7 @@ type layouter struct {
 	spanCtx       *Box             // the multi-column container whose content is laid out, for spanners
 	frag          *fragCtx         // how that container breaks its content
 	spanned       [][3]float64     // where the spanners laid out so far start, their height with the margin below, and where their border box ends
+	afterSpan     bool             // a spanner was the last box laid out, its bottom margin is pending
 }
 
 func (l *layouter) font(st *Style) Font {
@@ -1036,16 +1037,29 @@ func (l *layouter) layoutFlow(b *Box, cssH float64, mc *margins, fl *floats, col
 			if m := l.spanCtx; m != nil && k.st.Cols.SpanAll {
 				// A spanner is as wide as the multi-column container.
 				m.mcol.spanners = append(m.mcol.spanners, k)
+				if !l.afterSpan && len(cmc.waiting) == 0 {
+					// Its margins do not collapse with those of the
+					// content of the columns, only with those of the
+					// spanners next to it: the bottom margin of the
+					// content before it is truncated where its columns
+					// end.
+					cmc.resolve(y - cmc.val())
+				}
 				if fl != nil && fl.bottom() > y+cmc.val() {
-					fb := fl.bottom()
 					// The floats before it end in the columns before
 					// it.
 					cmc.resolve(y)
-					y, y0 = fb, fb
+					y = fl.bottom()
 				}
+				y0 = y
 				y = l.layoutBlockLevel(k, m.x, y, m.mcol.fullW, kidsH, cmc, fl)
 				l.spanned = append(l.spanned, [3]float64{y0, y - y0 + max(0, k.m[2]), y})
+				l.afterSpan = true
 			} else {
+				if l.afterSpan {
+					y = cmc.resolve(y)
+					l.afterSpan = false
+				}
 				n := len(l.spanned)
 				y = l.layoutBlockLevel(k, b.x, y, b.w, kidsH, cmc, fl)
 				if len(l.spanned) > n {
