@@ -7,7 +7,6 @@ css/css-tables/border-collapse-double-border.html
 css/css-tables/collapsed-border-background-inset.html
 css/css-tables/collapsed-border-large-rowgroup-002.html
 css/css-tables/collapsed-border-positioned-tr-td.html
-css/css-tables/colspan-004.html
 css/css-tables/fixed-table-layout-collapsed-border-rtl-001.html
 css/css-tables/height-distribution/percentage-sizing-of-table-cell-007.html
 css/css-tables/height-distribution/percentage-sizing-of-table-cell-children-002.html

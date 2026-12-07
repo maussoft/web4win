@@ -335,35 +335,42 @@ func (l *layouter) columnWidths(t *Box, g *tableGrid) (mins, maxs, pcts []float6
 	}
 	for _, s := range spans {
 		// The merged columns of a span get none of its width.
-		var smin, smax float64
-		n := 0
+		cols := make([]int, 0, s.span)
 		for c := s.col; c < s.col+s.span; c++ {
 			if !g.merged[c] {
-				smin += mins[c]
-				smax += maxs[c]
-				n++
+				cols = append(cols, c)
 			}
 		}
-		if n == 0 {
+		if len(cols) == 0 {
 			continue
 		}
-		gaps := sp * float64(n-1)
-		if d := s.mn - gaps - smin; d > 0 {
-			for c := s.col; c < s.col+s.span; c++ {
-				if !g.merged[c] {
-					mins[c] += d / float64(n)
-				}
-			}
+		gaps := sp * float64(len(cols)-1)
+		// The max-content width goes to the columns without a width when
+		// there are any, in proportion to their max-content widths.
+		var smin, smax float64
+		for _, c := range cols {
+			smin += mins[c]
+			smax += maxs[c]
 		}
 		if d := s.mx - gaps - smax; d > 0 {
-			for c := s.col; c < s.col+s.span; c++ {
-				switch {
-				case g.merged[c]:
-				case smax > 0:
-					maxs[c] += d * maxs[c] / smax
-				default:
-					maxs[c] += d / float64(n)
+			growBy(maxs, d, cols, func(c int) bool { return !fixed[c] }, maxs)
+		}
+		// The min-content width first grows the columns towards their
+		// max-content widths, then as the max-content width.
+		if d := s.mn - gaps - smin; d > 0 {
+			var room float64
+			for _, c := range cols {
+				room += max(0, maxs[c]-mins[c])
+			}
+			if room > 0 {
+				k := min(d, room) / room
+				for _, c := range cols {
+					mins[c] += max(0, maxs[c]-mins[c]) * k
 				}
+				d -= min(d, room)
+			}
+			if d > 0 {
+				growBy(mins, d, cols, func(c int) bool { return !fixed[c] }, maxs)
 			}
 		}
 	}
@@ -371,6 +378,32 @@ func (l *layouter) columnWidths(t *Box, g *tableGrid) (mins, maxs, pcts []float6
 		maxs[c] = max(maxs[c], mins[c])
 	}
 	return mins, maxs, pcts, fixed
+}
+
+// growBy adds d to the widths of the columns cols: of those that want it,
+// when there are any, and in proportion to their weights, or evenly when
+// those are all 0.
+func growBy(widths []float64, d float64, cols []int, want func(int) bool, weights []float64) {
+	var to []int
+	for _, c := range cols {
+		if want(c) {
+			to = append(to, c)
+		}
+	}
+	if len(to) == 0 {
+		to = cols
+	}
+	var sum float64
+	for _, c := range to {
+		sum += weights[c]
+	}
+	for _, c := range to {
+		if sum > 0 {
+			widths[c] += d * weights[c] / sum
+		} else {
+			widths[c] += d / float64(len(to))
+		}
+	}
 }
 
 func (l *layouter) tableIntrinsic(t *Box) (float64, float64) {
