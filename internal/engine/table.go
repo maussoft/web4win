@@ -42,7 +42,7 @@ func (l *layouter) intrinsic(b *Box) (float64, float64) {
 		// A percentage height resolves against the nearest box that is
 		// not anonymous, when its height is fixed.
 		cbH := -1.0
-		if st.Height.IsPct() {
+		if st.Height.IsPct() || st.MinHeight.IsPct() || st.MaxHeight.IsPct() {
 			cbH = l.heightBase(b)
 		}
 		l.replacedSize(b, -1, cbH)
