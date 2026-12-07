@@ -74,7 +74,10 @@ func (d *Document) scrollPseudos(n *html.Node, buf []*compiledRule, st *Style, e
 		return ps
 	}
 	if st.ScrollMarkerGroup != "" {
+		// The group is block-level, like the scroll container it is
+		// beside.
 		ns.scrollGroup = compute([]string{"scroll-marker-group"}, func(string) bool { return false })
+		ns.scrollGroup.blockify("flex")
 	}
 	for _, p := range []string{"scroll-marker", "column::scroll-marker"} {
 		if !author[p] {
@@ -259,11 +262,11 @@ func (bd *builder) scrollMarker(n *html.Node, ns *nodeStyle) {
 
 // markerGroup returns the ::scroll-marker-group box of n, with the
 // markers of sink.
-func (bd *builder) markerGroup(n *html.Node, ns *nodeStyle, sink *markerSink, parent *Style) *Box {
+func (bd *builder) markerGroup(n *html.Node, ns *nodeStyle, sink *markerSink) *Box {
 	if sink == nil || sink.group == nil {
 		return nil
 	}
-	st := laidOutIn(sink.group, parent)
+	st := sink.group
 	if st.Display == "none" {
 		return nil
 	}
@@ -299,7 +302,7 @@ func (bd *builder) withScrollPseudos(n *html.Node, ns *nodeStyle, sink *markerSi
 	if root {
 		parent = ns.st
 	}
-	g := bd.markerGroup(n, ns, sink, parent)
+	g := bd.markerGroup(n, ns, sink)
 	buttons := bd.scrollButtons(n, ns, parent)
 	if g == nil && len(buttons) == 0 {
 		return boxes
