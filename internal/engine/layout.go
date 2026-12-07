@@ -1036,6 +1036,13 @@ func (l *layouter) layoutFlow(b *Box, cssH float64, mc *margins, fl *floats, col
 			if m := l.spanCtx; m != nil && k.st.Cols.SpanAll {
 				// A spanner is as wide as the multi-column container.
 				m.mcol.spanners = append(m.mcol.spanners, k)
+				if fl != nil && fl.bottom() > y+cmc.val() {
+					fb := fl.bottom()
+					// The floats before it end in the columns before
+					// it.
+					cmc.resolve(y)
+					y, y0 = fb, fb
+				}
 				y = l.layoutBlockLevel(k, m.x, y, m.mcol.fullW, kidsH, cmc, fl)
 				l.spanned = append(l.spanned, [3]float64{y0, y - y0 + max(0, k.m[2]), y})
 			} else {
