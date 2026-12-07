@@ -913,10 +913,10 @@ func (l *layouter) layoutChildren(b *Box, cssH float64, mc *margins, fl *floats,
 				clearedY = math.NaN()
 			}
 			switchMargins()
-			if !b.hasBase && k.hasBase {
+			if !b.hasBase && k.hasBase && !k.synthBase {
 				b.baseline, b.hasBase = k.baseline, true
 			}
-			if k.hasBase {
+			if k.hasBase && !k.synthBase {
 				b.lastBase = k.lastBase
 			} else if k.kind == kBlock && k.st.Overflow != "visible" && k.node != nil {
 				// A block that clips without lines has its baseline at

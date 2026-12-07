@@ -104,6 +104,7 @@ type Box struct {
 	baseline          float64 // of the first line, for inline-block and table cells
 	hasBase           bool
 	lastBase          float64
+	synthBase         bool // a table without a line in its first row: no baseline for the block around it
 	markerOp          []Op
 	through           bool    // an empty block that its margins collapsed through
 	throughY          float64 // where those margins start

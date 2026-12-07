@@ -888,6 +888,7 @@ func (l *layouter) tableRows(t *Box) {
 	if len(g.rows) > 0 && len(g.cells[0]) > 0 {
 		c := g.cells[0][0]
 		t.baseline, t.hasBase = c.baseline, c.hasBase
+		t.synthBase = !t.hasBase
 		if !t.hasBase {
 			// Without a line in the first row, its baseline is at the
 			// bottom of the content box of its cells.
@@ -900,6 +901,7 @@ func (l *layouter) tableRows(t *Box) {
 		}
 		t.lastBase = t.baseline
 	}
+	relTableParts(t, t)
 }
 
 // isBaselineCell reports whether a cell is aligned on the baseline of its
