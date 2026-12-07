@@ -139,14 +139,16 @@ func (l *layouter) layoutFlexPct(c *Box, cssH, pctH float64) {
 	}
 	sort.SliceStable(kids, func(i, j int) bool { return kids[i].st.Order < kids[j].st.Order })
 	innerMain, innerCross := c.w, cssH
+	pctMain := c.w // what percentages in the main axis resolve against
 	gapMain, gapCross := st.ColGap.Resolve(c.w), st.RowGap.Resolve(max(pctH, 0))
 	if !row {
 		innerMain, innerCross = cssH, c.w
+		pctMain = pctH
 		gapMain, gapCross = gapCross, gapMain
 	}
 	items := make([]*flexItem, 0, len(kids))
 	for _, k := range kids {
-		items = append(items, l.newFlexItem(k, c, ax, innerMain))
+		items = append(items, l.newFlexItem(k, c, ax, pctMain))
 	}
 	outerMain := func(it *flexItem) float64 {
 		k := it.b
@@ -212,7 +214,7 @@ func (l *layouter) layoutFlexPct(c *Box, cssH, pctH float64) {
 		if row {
 			l.flexItemLayout(k, c, it.main, -1, true, false)
 		} else {
-			l.flexItemLayout(k, c, it.crossW, it.main, innerMain >= 0 || it.defBasis, false)
+			l.flexItemLayout(k, c, it.crossW, it.main, pctMain >= 0 || it.defBasis, false)
 		}
 		l.flexItemCross(it, row)
 	}
@@ -539,7 +541,7 @@ func clampF(v, lo, hi float64) float64 { return max(lo, min(v, hi)) }
 
 // newFlexItem determines the flex base size, the hypothetical main size
 // and the min and max main sizes of a flex item.
-func (l *layouter) newFlexItem(k, c *Box, ax flexAxes, innerMain float64) *flexItem {
+func (l *layouter) newFlexItem(k, c *Box, ax flexAxes, pctMain float64) *flexItem {
 	ks := k.st
 	// Before the edges: these resolve them against 0.
 	mn, mx := l.intrinsic(k)
@@ -552,9 +554,9 @@ func (l *layouter) newFlexItem(k, c *Box, ax flexAxes, innerMain float64) *flexI
 	// Stretching needs an auto cross size and no auto margins there.
 	var noStretch bool
 	if row {
-		noStretch = ks.Margin[0].Auto || ks.Margin[2].Auto || !ks.Height.Auto
+		noStretch = ks.Margin[0].Auto || ks.Margin[2].Auto || !ks.Height.Auto || ks.Height.Px == -1
 	} else {
-		noStretch = ks.Margin[1].Auto || ks.Margin[3].Auto || !ks.Width.Auto
+		noStretch = ks.Margin[1].Auto || ks.Margin[3].Auto || !ks.Width.Auto || ks.Width.Px == -1
 	}
 	if it.align == "stretch" && noStretch {
 		it.align = "flex-start"
@@ -622,7 +624,7 @@ func (l *layouter) newFlexItem(k, c *Box, ax flexAxes, innerMain float64) *flexI
 	if basis.Auto && basis.Px != -1 { // auto, not content
 		basis = mainProp
 	}
-	if basis.IsPct() && innerMain < 0 {
+	if basis.IsPct() && pctMain < 0 {
 		basis = css.Auto
 	}
 	it.defBasis = !basis.Auto
@@ -632,7 +634,7 @@ func (l *layouter) newFlexItem(k, c *Box, ax flexAxes, innerMain float64) *flexI
 	case row:
 		it.base = k.contentWidth(basis, c.w)
 	default:
-		it.base = k.contentHeight(basis, innerMain)
+		it.base = k.contentHeight(basis, pctMain)
 	}
 
 	// The min and max main sizes.
@@ -646,11 +648,11 @@ func (l *layouter) newFlexItem(k, c *Box, ax flexAxes, innerMain float64) *flexI
 		}
 	} else {
 		minProp = ks.MinHeight
-		if !ks.MaxHeight.Auto && (!ks.MaxHeight.IsPct() || innerMain >= 0) {
-			it.maxMain = k.contentHeight(ks.MaxHeight, innerMain)
+		if !ks.MaxHeight.Auto && (!ks.MaxHeight.IsPct() || pctMain >= 0) {
+			it.maxMain = k.contentHeight(ks.MaxHeight, pctMain)
 		}
-		if !ks.MinHeight.Auto && (!ks.MinHeight.IsPct() || innerMain >= 0) {
-			it.minMain = k.contentHeight(ks.MinHeight, innerMain)
+		if !ks.MinHeight.Auto && (!ks.MinHeight.IsPct() || pctMain >= 0) {
+			it.minMain = k.contentHeight(ks.MinHeight, pctMain)
 		}
 	}
 	if minProp.Auto && (ks.Overflow == "visible" || ks.Overflow == "clip") {
@@ -669,8 +671,8 @@ func (l *layouter) newFlexItem(k, c *Box, ax flexAxes, innerMain float64) *flexI
 		if !mainProp.Auto {
 			if row {
 				s = min(s, k.contentWidth(mainProp, c.w))
-			} else if !mainProp.IsPct() || innerMain >= 0 {
-				s = min(s, k.contentHeight(mainProp, innerMain))
+			} else if !mainProp.IsPct() || pctMain >= 0 {
+				s = min(s, k.contentHeight(mainProp, pctMain))
 			}
 		}
 		it.minMain = max(0, s)
@@ -822,16 +824,12 @@ func (l *layouter) flexItemLayout(k, c *Box, w, h float64, hDef, ignoreH bool) {
 	k.x = k.m[3] + k.b[3] + k.p[3]
 	k.y = k.m[0] + k.b[0] + k.p[0]
 	cssH, pctH := h, h
-	if h >= 0 && !hDef && k.definiteHeight(c.cssHeight) >= 0 {
-		hDef = true // its height is definite, and so is its flexed height
-	}
-	if !ignoreH && (h < 0 || !hDef) {
-		pctH = k.definiteHeight(c.cssHeight)
-		if h < 0 {
-			cssH = pctH
-		}
-	} else if ignoreH {
+	switch {
+	case ignoreH || h >= 0 && !hDef:
 		pctH = -1
+	case h < 0:
+		cssH = k.definiteHeight(c.cssHeight)
+		pctH = cssH
 	}
 	k.lines = nil
 	k.spanRects = nil

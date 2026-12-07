@@ -31,8 +31,8 @@ func (l *layouter) intrinsic(b *Box) (float64, float64) {
 		cbH := -1.0
 		if st.Height.IsPct() {
 			for p := b.parent; p != nil; p = p.parent {
-				if p.node == nil && p.pseudo == "" {
-					continue
+				if p.node == nil && p.pseudo == "" || p.kind == kInline || p.fromInline {
+					continue // not a containing block
 				}
 				cbH = p.definiteHeight(-1)
 				break
