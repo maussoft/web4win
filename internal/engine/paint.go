@@ -994,7 +994,7 @@ func (p *painter) dashes(i int, r Rect, bw [4]float64, c css.Color, dotted bool)
 func (p *painter) replaced(b *Box) {
 	cr := Rect{b.x, b.y, b.w, b.h}
 	st := b.st
-	if si, ok := b.img.(*svg.Image); ok && si.Src != "" && st.ObjectFit != "contain" && st.ObjectFit != "cover" && st.ObjectFit != "scale-down" {
+	if si, ok := b.img.(*svg.Image); ok && si.Src != "" && (st.ObjectFit == "" || st.ObjectFit == "fill") {
 		// Drawn at its size, sharp; without a viewBox it is not scaled.
 		w, h := int(math.Round(cr.W)), int(math.Round(cr.H))
 		if img := p.l.doc.svgImage(si, w, h, p.l.scale, false); img != nil {
@@ -1005,15 +1005,19 @@ func (p *painter) replaced(b *Box) {
 	if b.img != nil {
 		dst := cr
 		iw, ih := imageSize(b.img)
-		if iw > 0 && ih > 0 && (st.ObjectFit == "contain" || st.ObjectFit == "cover" || st.ObjectFit == "scale-down") {
+		if iw > 0 && ih > 0 && (st.ObjectFit == "contain" || st.ObjectFit == "cover" || st.ObjectFit == "scale-down" || st.ObjectFit == "none") {
 			s := min(cr.W/iw, cr.H/ih)
-			if st.ObjectFit == "cover" {
+			switch st.ObjectFit {
+			case "cover":
 				s = max(cr.W/iw, cr.H/ih)
-			}
-			if st.ObjectFit == "scale-down" {
+			case "scale-down":
 				s = min(s, p.l.scale)
+			case "none":
+				s = p.l.scale
 			}
-			dst = Rect{cr.X + (cr.W-iw*s)/2, cr.Y + (cr.H-ih*s)/2, iw * s, ih * s}
+			// object-position places it as a background position would.
+			dw, dh := iw*s, ih*s
+			dst = Rect{cr.X + st.ObjectPosX.Resolve(cr.W-dw), cr.Y + st.ObjectPosY.Resolve(cr.H-dh), dw, dh}
 		}
 		if dst != cr {
 			p.pushClip(cr)

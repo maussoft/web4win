@@ -121,6 +121,7 @@ type Style struct {
 	Cursor                         string
 	Vars                           map[string]string
 	ObjectFit                      string
+	ObjectPosX, ObjectPosY         css.Length // object-position, as a background position
 	TextOverflow                   string
 	Clamp                          LineClamp        // line-clamp and its longhands, see clamp.go
 	Translate                      *[2][]css.Length // a transform that only translates, see translations
@@ -170,6 +171,7 @@ func (s *Style) inherit() *Style {
 		Justify: "normal", AlignItems: "normal", AlignSelf: "auto", AlignContent: "normal",
 		Shrink: 1, Basis: css.Auto, RowGap: css.Px(0), ColGap: css.Px(0),
 		ObjectFit: "fill", decoColorCur: true, DecoThick: css.Auto,
+		ObjectPosX: css.Pct(50), ObjectPosY: css.Pct(50),
 		CISW: -1, CISH: -1,
 	}
 	c.Color, c.FontFamily, c.FontSize, c.FontWeight, c.Italic, c.SmallCaps = s.Color, s.FontFamily, s.FontSize, s.FontWeight, s.Italic, s.SmallCaps
@@ -1242,6 +1244,10 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		}
 	case "object-fit":
 		s.ObjectFit = lv
+	case "object-position":
+		if x, y, ok := s.parseBgPos(css.Fields(lv)); ok {
+			s.ObjectPosX, s.ObjectPosY = x, y
+		}
 	case "text-overflow":
 		s.TextOverflow = strings.TrimSpace(v)
 	case "line-clamp", "-webkit-line-clamp", "max-lines", "block-ellipsis", "continue", "columns", "column-count", "column-width":
