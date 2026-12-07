@@ -1396,6 +1396,8 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 			b.intrW = 145 * sc
 			if v, ok := css.Number(attrVal(n, "size")); ok && v > 0 {
 				b.intrW = v * 7 * sc
+			} else if v, ok := numberFieldSize(n); ok && t == "number" {
+				b.intrW = float64(v) * 7 * sc
 			}
 		}
 		return b
@@ -2123,4 +2125,37 @@ func gaugeValue(n *html.Node) (float64, css.Color) {
 		f = (v - lo) / (hi - lo)
 	}
 	return f, c
+}
+
+// numberFieldSize returns how many characters wide a number field is
+// when its min and max are numbers and its step is not any: as wide as
+// the widest of them and the step, the digits before and after the
+// decimal point apart, as in browsers.
+func numberFieldSize(n *html.Node) (int, bool) {
+	step := strings.TrimSpace(attrVal(n, "step"))
+	if strings.EqualFold(step, "any") {
+		return 0, false
+	}
+	lo, ok1 := htmlFloat(attrVal(n, "min"))
+	hi, ok2 := htmlFloat(attrVal(n, "max"))
+	if !ok1 || !ok2 {
+		return 0, false
+	}
+	st, ok := htmlFloat(step)
+	if !ok || st <= 0 {
+		st = 1
+	}
+	before, after := 0, 0
+	for _, v := range []float64{lo, hi, st} {
+		s := strconv.FormatFloat(math.Abs(v), 'f', -1, 64)
+		b, a := len(s), 0
+		if i := strings.IndexByte(s, '.'); i >= 0 {
+			b, a = i, len(s)-i
+		}
+		if v < 0 {
+			b++
+		}
+		before, after = max(before, b), max(after, a)
+	}
+	return before + after, true
 }
