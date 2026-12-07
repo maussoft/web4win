@@ -90,8 +90,8 @@ func (b *Box) ratioGrows() bool {
 
 // ratioIntrinsic returns the min-content and max-content widths of the
 // content box of a box with an aspect ratio, from those of its content.
-func (b *Box) ratioIntrinsic(mn, mx float64) (float64, float64) {
-	if h := b.definiteHeight(-1); h >= 0 {
+func (l *layouter) ratioIntrinsic(b *Box, mn, mx float64) (float64, float64) {
+	if h := b.definiteHeight(l.ratioBase(b)); h >= 0 {
 		w := b.ratioW(h)
 		if b.st.MinWidth.Auto && b.st.MinWidth.Kw == css.KwNone && b.st.Overflow == "visible" {
 			w = max(w, mn)
@@ -206,7 +206,7 @@ func (b *Box) kwMinW(w, cbW float64) float64 {
 func (l *layouter) contentSizes(b *Box) (float64, float64) {
 	if !b.cDone {
 		b.cMinW, b.cMaxW = l.contentIntrinsic(b)
-		if h := b.definiteHeight(-1); h >= 0 && b.blockRatio() > 0 {
+		if h := b.definiteHeight(l.ratioBase(b)); h >= 0 && b.blockRatio() > 0 {
 			// That of a ratio, which the content does not change.
 			b.cMinW = b.ratioW(h) + b.bpH()
 			b.cMaxW = b.cMinW
@@ -487,4 +487,13 @@ func (b *Box) ratioConv(v float64, toW bool) float64 {
 		return v * r
 	}
 	return v / r
+}
+
+// ratioBase returns what a percentage height of a box with an aspect
+// ratio resolves against for its intrinsic sizes, or -1.
+func (l *layouter) ratioBase(b *Box) float64 {
+	if b.blockRatio() > 0 && b.st.Height.IsPct() {
+		return l.heightBase(b)
+	}
+	return -1
 }
