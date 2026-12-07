@@ -26,7 +26,6 @@ css/css-flexbox/flex-aspect-ratio-img-column-012.html
 css/css-flexbox/flex-container-line-if-empty-vertical-writing-mode.html
 css/css-flexbox/flex-container-max-content-001.html
 css/css-flexbox/flex-container-min-content-001.html
-css/css-flexbox/flex-item-max-height-min-content.html
 css/css-flexbox/flex-item-max-width-min-content.html
 css/css-flexbox/flexbox-align-self-baseline-horiz-006.xhtml
 css/css-flexbox/flexbox-align-self-baseline-horiz-008.xhtml

@@ -915,6 +915,10 @@ func (l *layouter) newFlexItem(k, c *Box, ax flexAxes, pctMain float64) *flexIte
 		minProp = ks.MinHeight
 		if !ks.MaxHeight.Auto && (!ks.MaxHeight.IsPct() || pctMain >= 0) {
 			it.maxMain = k.contentHeight(ks.MaxHeight, pctMain)
+		} else if ks.MaxHeight.Content() {
+			// The min-content and max-content heights are both the
+			// height of the content.
+			it.maxMain = content()
 		}
 		if !ks.MinHeight.Auto && (!ks.MinHeight.IsPct() || pctMain >= 0) {
 			it.minMain = k.contentHeight(ks.MinHeight, pctMain)
