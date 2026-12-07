@@ -10,7 +10,7 @@ Script-driven tests (testharness.js, Acid3) are out of scope.
 
 ## In progress
 
-- **WPT CSS 2.1 reftests** (`css/CSS2`, `TestWPTCSS2`): 5777 of 5860 pass.
+- **WPT CSS 2.1 reftests** (`css/CSS2`, `TestWPTCSS2`): 5778 of 5860 pass.
   The failures are listed in `internal/raster/testdata/wpt-css2-fail.txt`.
   What is left:
   - abspos static position inside relatively positioned inlines
@@ -34,14 +34,22 @@ Script-driven tests (testharness.js, Acid3) are out of scope.
 
 - Each suite below runs as its own test (`TestWPTSelectors` and so on)
   with its own list in `internal/raster/testdata/wpt-*-fail.txt`:
-  - **css/selectors**: 109 of 120 pass; the rest need shadow DOM, script,
-    :visited history, SVG <use> or Arabic glyphs, or draw U+FEFF.
-  - **css/css-backgrounds**: 294 of 490 pass.
-  - **css/css-flexbox**: 528 of 958 pass.
-  - **css/css-text**: 560 of 1466 pass.
-  - **css/css-text-decor**: 230 of 311 pass.
-  - **css/css-values**: 72 of 177 pass.
-  - **css/css-color**: 145 of 309 pass.
+  - **css/selectors**: 110 of 120 pass; the rest need shadow DOM, script,
+    :visited history, SVG <use> or Arabic glyphs.
+  - **css/css-backgrounds**: 449 of 490 pass; left are blend modes,
+    `background-attachment: local`, extreme SVG sizes and root edge cases.
+  - **css/css-flexbox**: 834 of 958 pass; left are mostly writing modes,
+    aspect-ratio of images without a natural size and `min-content` as a
+    size value.
+  - **css/css-text**: 1064 of 1466 pass; about 260 need web fonts, others
+    need textarea layout, `text-wrap: balance`, `hyphens: auto` or more
+    of UAX 14.
+  - **css/css-text-decor**: 244 of 311 pass; left are
+    `text-decoration-inset`, skip-ink, emphasis marks and text-stroke.
+  - **css/css-values**: 112 of 177 pass; left are `calc-size()`, the ic
+    unit, web fonts and animations.
+  - **css/css-color**: 296 of 309 pass; left are :visited, ICC profiles
+    and gamut mapping corner cases.
 
 ## Next suites
 
