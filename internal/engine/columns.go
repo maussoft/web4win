@@ -91,6 +91,7 @@ type mcSeg struct {
 	units      []mcUnit
 	start, end float64
 	spanner    *Box // the spanner after it, if any
+	discardAt  int  // the column from which continue: discard discards, 0 for none
 }
 
 type mcCollect struct {
@@ -315,6 +316,28 @@ func (s *mcSeg) columns(h float64) ([]float64, float64, int) {
 			bad++
 		}
 	}
+	// lineBreak returns where the break before unit i goes: before an
+	// earlier line of its block when orphans and widows ask for it and
+	// that can be, and whether they allow it.
+	lineBreak := func(i int, u mcUnit) (float64, bool) {
+		if u.kind != uLine || u.lines <= 1 || len(starts) == s.discardAt {
+			return u.breakY, true // what is discarded does not count
+		}
+		j := u.line
+		if u.lines-j < u.widow {
+			j = u.lines - u.widow
+		}
+		if j < u.orphans {
+			j = 0
+		}
+		if j < u.line {
+			if y := s.units[i-(u.line-j)].breakY; y > start+mcEps {
+				return y, true
+			}
+			return u.breakY, false
+		}
+		return u.breakY, true
+	}
 	for i, u := range s.units {
 		if u.avoid && u.breakY > start+mcEps && (u.breakY >= start+h-mcEps || u.bot > start+h+mcEps) {
 			bad++
@@ -332,25 +355,19 @@ func (s *mcSeg) columns(h float64) ([]float64, float64, int) {
 				// Only margins before it: they are truncated.
 				at = u.breakY
 			}
+			if u.kind == uLine && u.breakY < start+h+step {
+				if y, ok := lineBreak(i, u); !ok {
+					bad++
+				} else if y < u.breakY-mcEps {
+					at = y
+				}
+			}
 			newCol(at, more)
 		}
 		if u.kind != uSoft && u.bot > start+h+mcEps && u.breakY > start+mcEps && (u.kind != uAvoid || u.bot-u.breakY <= h+mcEps) {
-			at := u.breakY
-			if u.kind == uLine && u.lines > 1 {
-				// Orphans and widows: the break goes before an
-				// earlier line when it can.
-				j := u.line
-				if u.lines-j < u.widow {
-					j = u.lines - u.widow
-				}
-				if j < u.orphans {
-					j = 0
-				}
-				if j < u.line {
-					if y := s.units[i-(u.line-j)].breakY; y > start+mcEps {
-						at = y
-					}
-				}
+			at, ok := lineBreak(i, u)
+			if !ok {
+				bad++
 			}
 			newCol(at, u.bot-(start+h))
 		}
@@ -717,6 +734,9 @@ func (l *layouter) mcRows(b *Box, m *multicol, segs []mcSeg, cssH, avail float64
 		last := si == len(segs)-1
 		for from := seg.start; ; {
 			s := seg.from(from)
+			if st.Clamp.On && st.Clamp.discard {
+				s.discardAt = n
+			}
 			// The room left in the container: column-fill: auto fills the
 			// last row of columns.
 			room, cut := math.Inf(1), false
