@@ -8,7 +8,7 @@ article, aside, footer, header, hgroup, main, nav, section, figure, figcaption,
 legend, details, summary, dialog[open], search, optgroup { display: block }
 head, script, style, link, meta, title, template, noembed, param, datalist,
 area, base, basefont, [hidden], input[type=hidden], dialog, rp, source, track, noscript[data-web4win-hide] { display: none }
-li { display: list-item }
+li { display: list-item; text-align: match-parent }
 table { display: table; border-spacing: 2px; border-collapse: separate; box-sizing: border-box; text-indent: 0 }
 caption { display: table-caption; text-align: center }
 thead { display: table-header-group; vertical-align: middle }
