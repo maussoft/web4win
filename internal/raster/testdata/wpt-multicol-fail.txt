@@ -41,8 +41,6 @@ css/css-multicol/multicol-span-auto-size-in-vertical-writing-mode-002.html
 css/css-multicol/multicol-width-005.html
 css/css-multicol/multicol-zero-height-003.html
 css/css-multicol/nested-floated-multicol-with-monolithic-child.html
-css/css-multicol/spanner-fragmentation-009.html
-css/css-multicol/spanner-fragmentation-011.html
 css/css-multicol/table/table-cell-multicol-nested-001.html
 css/css-multicol/table/table-cell-multicol-nested-002.html
 css/css-multicol/table/table-cell-multicol-nested-003.html

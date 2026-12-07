@@ -273,8 +273,11 @@ func (c *mcCollect) rows(k *Box) {
 	}
 	var items []item
 	for i := range k.mcol.sets {
-		s := &k.mcol.sets[i]
-		items = append(items, item{top: s.top, set: s})
+		// An empty row, before a spanner at its start, is not content
+		// that a break before the spanner goes after.
+		if s := &k.mcol.sets[i]; s.h > mcEps {
+			items = append(items, item{top: s.top, set: s})
+		}
 	}
 	for _, sp := range k.mcol.spanners {
 		sp.colFrags = nil
@@ -282,7 +285,9 @@ func (c *mcCollect) rows(k *Box) {
 	}
 	slices.SortStableFunc(items, func(a, b item) int { return cmp.Compare(a.top, b.top) })
 	n := len(c.seg().units)
+	after := false // a forced break after the last spanner
 	for _, it := range items {
+		after = false
 		switch {
 		case it.set != nil:
 			c.add(mcUnit{top: it.set.top, bot: it.set.top + it.set.h, kind: uMono})
@@ -302,7 +307,8 @@ func (c *mcCollect) rows(k *Box) {
 			if m == len(c.seg().units) {
 				c.add(mcUnit{top: r.Y, bot: r.Bottom(), kind: uSoft})
 			}
-			c.pendForce = c.pendForce || forcedBreak(it.sp.st.Cols.After)
+			after = forcedBreak(it.sp.st.Cols.After)
+			c.pendForce = c.pendForce || after
 		}
 	}
 	r := k.borderBox()
@@ -311,8 +317,11 @@ func (c *mcCollect) rows(k *Box) {
 		end = u[len(u)-1].bot
 	}
 	if n == len(c.seg().units) || r.Bottom() > end+mcEps {
-		// Below its rows, it breaks anywhere.
+		// Below its rows, it breaks anywhere. A forced break after a
+		// spanner at its end goes after it.
+		c.pendForce = c.pendForce && !after
 		c.add(mcUnit{top: end, bot: r.Bottom(), kind: uSoft})
+		c.pendForce = after
 	}
 	c.seg().end = max(c.seg().end, r.Bottom())
 }
@@ -987,15 +996,19 @@ func (l *layouter) mcRows(b *Box, m *multicol, segs []mcSeg, cssH, avail float64
 				y, _, _ = begin(y, sh, !monolithic(k) && !avoidBreak(k.st.Cols.Inside))
 			}
 			// Forced breaks before and after it break the outer
-			// fragmentainer.
-			if outer != nil && forcedBreak(k.st.Cols.Before) {
+			// fragmentainer. Those of a spanner at the start or the end
+			// of the container go before or after the container: the
+			// fragmentainer breaks there, see mcCollect.rows.
+			first := si == 0 && len(seg.units) == 0
+			end := si == len(segs)-2 && len(segs[si+1].units) == 0
+			if outer != nil && forcedBreak(k.st.Cols.Before) && !first {
 				if fr := outer.at(y); y > fr.top+mcEps {
 					y = fr.bot
 				}
 			}
 			r.pieces = append(r.pieces, colPiece{s: top, dy: y - top, span: k})
 			y += sh
-			if outer != nil && forcedBreak(k.st.Cols.After) {
+			if outer != nil && forcedBreak(k.st.Cols.After) && !end {
 				if fr := outer.at(y); y > fr.top+mcEps {
 					y = fr.bot
 				}
