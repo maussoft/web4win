@@ -4,7 +4,6 @@ css/css-multicol/balance-break-avoidance-002.html
 css/css-multicol/baseline-002.html
 css/css-multicol/column-fill-balance-orthog-block-001.html
 css/css-multicol/column-height-024.html
-css/css-multicol/column-rule-002.html
 css/css-multicol/columnfill-auto-max-height-003.html
 css/css-multicol/fixed-in-multicol-with-transform-container.html
 css/css-multicol/fixed-in-nested-multicol-with-transform-container.html
@@ -13,7 +12,6 @@ css/css-multicol/fixedpos-static-pos-with-viewport-cb-001.html
 css/css-multicol/fixedpos-static-pos-with-viewport-cb-003.html
 css/css-multicol/multicol-breaking-004.html
 css/css-multicol/multicol-breaking-nobackground-004.html
-css/css-multicol/multicol-fill-auto-block-children-001.xht
 css/css-multicol/multicol-fill-balance-030.html
 css/css-multicol/multicol-fill-balance-035.html
 css/css-multicol/multicol-fill-balance-036.html
@@ -33,7 +31,6 @@ css/css-multicol/multicol-nested-column-rule-002.html
 css/css-multicol/multicol-oof-inline-cb-002.html
 css/css-multicol/multicol-rule-inset-000.xht
 css/css-multicol/multicol-rule-outset-000.xht
-css/css-multicol/multicol-span-all-children-height-007.html
 css/css-multicol/multicol-span-all-margin-nested-firstchild-001.xht
 css/css-multicol/multicol-span-all-rule-002.html
 css/css-multicol/multicol-span-auto-size-in-vertical-writing-mode-001.html

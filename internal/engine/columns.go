@@ -245,6 +245,18 @@ func (c *mcCollect) collect(b *Box) {
 				c.add(mcUnit{top: r.Y, bot: r.Bottom(), kind: uSoft})
 			}
 			if s := c.seg(); seg == len(c.segs) {
+				end := math.Inf(-1)
+				for _, u := range s.units[n:] {
+					end = max(end, u.bot)
+				}
+				if r.Bottom() > end+mcEps {
+					// Below its content, it breaks anywhere. A forced
+					// break after its last child goes after it.
+					force, avoid, top := c.pendForce, c.pendAvoid, c.pendTop
+					c.pendForce, c.pendAvoid, c.pendTop = false, false, math.Inf(1)
+					c.add(mcUnit{top: end, bot: r.Bottom(), kind: uSoft})
+					c.pendForce, c.pendAvoid, c.pendTop = force, avoid, top
+				}
 				s.end = max(s.end, r.Bottom())
 			} else if r.Bottom() > s.start+mcEps {
 				// The rest of it after a spanner in it.
