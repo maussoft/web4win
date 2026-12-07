@@ -20,7 +20,6 @@ css/css-overflow/line-clamp/discard/discard-multicol-002.html
 css/css-overflow/line-clamp/discard/discard-multicol-003.html
 css/css-overflow/line-clamp/discard/discard-multicol-004.html
 css/css-overflow/line-clamp/line-clamp-011.html
-css/css-overflow/line-clamp/line-clamp-032.html
 css/css-overflow/line-clamp/line-clamp-035.html
 css/css-overflow/line-clamp/line-clamp-050.html
 css/css-overflow/line-clamp/line-clamp-auto-015.html
@@ -53,6 +52,7 @@ css/css-overflow/line-clamp/line-clamp-balance-010.html
 css/css-overflow/line-clamp/line-clamp-balance-011.html
 css/css-overflow/line-clamp/line-clamp-balance-012.html
 css/css-overflow/line-clamp/line-clamp-form-select-001.tentative.html
+css/css-overflow/line-clamp/line-clamp-fragmentation-001.html
 css/css-overflow/line-clamp/line-clamp-text-overflow-001.html
 css/css-overflow/line-clamp/line-clamp-with-abspos-017.html
 css/css-overflow/line-clamp/line-clamp-with-abspos-024.html

@@ -101,21 +101,6 @@ func (l *layouter) ratioIntrinsic(b *Box, mn, mx float64) (float64, float64) {
 	return b.transferW(mn, -1), b.transferW(mx, -1)
 }
 
-// layoutGridRatio lays out a grid container whose height may come from
-// its aspect ratio: when its content may make it taller, it is laid out
-// with an auto height first, and with that of the ratio when that is
-// more.
-func (l *layouter) layoutGridRatio(b *Box, cssH float64) {
-	if !b.ratioGrow {
-		l.layoutGrid(b, cssH)
-		return
-	}
-	l.layoutGrid(b, -1)
-	if b.h < cssH {
-		l.layoutGrid(b, cssH)
-	}
-}
-
 // absRatioHeight returns the content height that an absolutely positioned
 // box of auto width with an aspect ratio takes its width from, or -1: a
 // definite height, or one that its top and bottom stretch it to when its

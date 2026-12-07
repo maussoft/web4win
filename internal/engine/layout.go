@@ -714,7 +714,7 @@ func (l *layouter) layoutBlockLevel(b *Box, x, y, cbW, cbH float64, mc *margins,
 	b.ratioGrow = false
 	if ch := b.containHeight(cbH); ch >= 0 {
 		cbHeight = ch
-	} else if rh := b.ratioHeight(cbH); rh >= 0 && b.kind != kFlex {
+	} else if rh := b.ratioHeight(cbH); rh >= 0 && b.kind != kFlex && b.kind != kGrid {
 		cbHeight, b.ratioGrow = rh, b.ratioGrows()
 	}
 	switch b.kind {
@@ -723,7 +723,7 @@ func (l *layouter) layoutBlockLevel(b *Box, x, y, cbW, cbH float64, mc *margins,
 	case kFlex:
 		l.layoutFlex(b, cbHeight)
 	case kGrid:
-		l.layoutGridRatio(b, cbHeight)
+		l.layoutGrid(b, cbHeight)
 	case kReplaced:
 		if st.Width.Auto && st.Width.Kw == css.KwStretch {
 			l.replacedSize(b, avail, cbH)
@@ -1205,7 +1205,7 @@ func (l *layouter) layoutAtomic(b *Box, cbW, cbH float64) {
 	b.ratioGrow = false
 	if ch := b.containHeight(cbH); ch >= 0 {
 		cssH = ch
-	} else if rh := b.ratioHeight(cbH); rh >= 0 && b.kind != kFlex {
+	} else if rh := b.ratioHeight(cbH); rh >= 0 && b.kind != kFlex && b.kind != kGrid {
 		cssH, b.ratioGrow = rh, b.ratioGrows()
 	}
 	switch b.kind {
@@ -1213,7 +1213,7 @@ func (l *layouter) layoutAtomic(b *Box, cbW, cbH float64) {
 	case kFlex:
 		l.layoutFlex(b, cssH)
 	case kGrid:
-		l.layoutGridRatio(b, cssH)
+		l.layoutGrid(b, cssH)
 	default:
 		b.floatList = &floats{}
 		mc := margins{}
@@ -1369,7 +1369,7 @@ func (l *layouter) layoutAbsolute(b *Box) {
 		cssH = ratioH
 	} else if ch := b.containHeight(cb.H); ch >= 0 {
 		cssH = ch
-	} else if rh := b.ratioHeight(cb.H); rh >= 0 && b.kind != kFlex {
+	} else if rh := b.ratioHeight(cb.H); rh >= 0 && b.kind != kFlex && b.kind != kGrid {
 		cssH, b.ratioGrow = rh, b.ratioGrows()
 	}
 	if st.Height.Auto && st.Height.Kw == css.KwStretch && b.kind != kReplaced {
@@ -1408,7 +1408,7 @@ func (l *layouter) layoutAbsolute(b *Box) {
 	case kFlex:
 		l.layoutFlex(b, cssH)
 	case kGrid:
-		l.layoutGridRatio(b, cssH)
+		l.layoutGrid(b, cssH)
 	default:
 		b.floatList = &floats{}
 		mc := margins{}
