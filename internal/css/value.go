@@ -227,11 +227,12 @@ func ParseLength(s string, u Units) (Length, bool) {
 		return Px(num * u.VH / 100), true
 	case "vmin", "svmin", "lvmin", "dvmin":
 		return Px(num * min(u.VW, u.VH) / 100), true
-	case "vmax":
+	case "vmax", "svmax", "lvmax", "dvmax":
 		return Px(num * max(u.VW, u.VH) / 100), true
-	case "svh", "lvh", "dvh":
+	case "svh", "lvh", "dvh", "vb", "svb", "lvb", "dvb":
+		// The block and inline axes are those of horizontal text.
 		return Px(num * u.VH / 100), true
-	case "svw", "lvw", "dvw":
+	case "svw", "lvw", "dvw", "vi", "svi", "lvi", "dvi":
 		return Px(num * u.VW / 100), true
 	case "":
 		if u.AllowUnitless {

@@ -229,6 +229,13 @@ func evalLengthSum(s string, u Units) (calcLen, bool) {
 				} else {
 					v = nonlinear(v.num, []calcLen{v, w}, func(x []float64) float64 { return x[0] / x[1] })
 				}
+			case op == "/" && !v.num:
+				// A length over a length is a number.
+				if v.f == nil && w.f == nil && v.pct == 0 && w.pct == 0 {
+					v = calcLen{px: v.px / w.px, num: true}
+				} else {
+					v = nonlinear(true, []calcLen{v, w}, func(x []float64) float64 { return x[0] / x[1] })
+				}
 			default:
 				return calcLen{}, false
 			}
