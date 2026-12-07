@@ -65,8 +65,6 @@ css/css-flexbox/flex-item-transferred-sizes-padding-border-sizing.html
 css/css-flexbox/flex-item-transferred-sizes-padding-content-sizing.html
 css/css-flexbox/flex-item-z-ordering-001.html
 css/css-flexbox/flex-item-z-ordering-002.html
-css/css-flexbox/flexbox-align-self-baseline-horiz-001b.xhtml
-css/css-flexbox/flexbox-align-self-baseline-horiz-005.xhtml
 css/css-flexbox/flexbox-align-self-baseline-horiz-006.xhtml
 css/css-flexbox/flexbox-align-self-baseline-horiz-008.xhtml
 css/css-flexbox/flexbox-align-self-horiz-002.xhtml
@@ -78,7 +76,6 @@ css/css-flexbox/flexbox-align-self-vert-rtl-002.xhtml
 css/css-flexbox/flexbox-align-self-vert-rtl-003.xhtml
 css/css-flexbox/flexbox-align-self-vert-rtl-004.xhtml
 css/css-flexbox/flexbox-align-self-vert-rtl-005.xhtml
-css/css-flexbox/flexbox-baseline-multi-line-horiz-002.html
 css/css-flexbox/flexbox-baseline-multi-line-horiz-004.html
 css/css-flexbox/flexbox-baseline-multi-line-vert-002.html
 css/css-flexbox/flexbox-basic-block-horiz-001v.xhtml
@@ -136,7 +133,6 @@ css/css-flexbox/image-nested-within-definite-column-flexbox.html
 css/css-flexbox/inline-flexbox-vertical-rl-image-flexitem-crash-print.html
 css/css-flexbox/intrinsic-size/row-001.html
 css/css-flexbox/justify-content-sideways-001.html
-css/css-flexbox/multiline-reverse-wrap-baseline.html
 css/css-flexbox/order/order-abs-children-painting-order.html
 css/css-flexbox/order-painting.html
 css/css-flexbox/overflow-top-left.html

@@ -35,6 +35,7 @@ type flexLine struct {
 	cross          float64
 	pos            float64 // the cross offset from the cross-start edge
 	maxAsc, maxDsc float64 // of the items aligned by their first and last baselines
+	firstDsc       float64 // below the first baselines
 }
 
 // flexAxes are the directions of a flex container.
@@ -241,7 +242,7 @@ func (l *layouter) layoutFlexPct(c *Box, cssH, pctH float64) {
 				other = max(other, it.cross)
 			}
 		}
-		ln.maxAsc, ln.maxDsc = firstAsc, lastDsc
+		ln.maxAsc, ln.maxDsc, ln.firstDsc = firstAsc, lastDsc, firstDsc
 		ln.cross = max(other, firstAsc+firstDsc, lastAsc+lastDsc)
 		if !ax.wrap {
 			if innerCross >= 0 {
@@ -405,7 +406,13 @@ func (l *layouter) layoutFlexPct(c *Box, cssH, pctH float64) {
 				case "last baseline":
 					off = ln.cross - it.cross - (ln.maxDsc - it.descent)
 				}
-				if ax.crossRev {
+				switch {
+				case align == "baseline" && ax.crossRev:
+					// Baselines are physical: the group of items that
+					// share one goes to the cross-start, at the bottom.
+					off += ln.cross - ln.maxAsc - ln.firstDsc
+				case align == "last baseline":
+				case ax.crossRev:
 					off = ln.cross - off - it.cross
 				}
 			}
@@ -504,8 +511,13 @@ func (l *layouter) layoutFlexPct(c *Box, cssH, pctH float64) {
 	// The baseline of the container: that of the items of the first line
 	// aligned by their baselines, else of its first item.
 	if len(lines) > 0 {
-		first := lines[0].items[0]
-		for _, it := range lines[0].items {
+		// Of the line that comes first in the block direction.
+		fl := lines[0]
+		if row && ax.wrapRev {
+			fl = lines[len(lines)-1]
+		}
+		first := fl.items[0]
+		for _, it := range fl.items {
 			if it.align == "baseline" {
 				first = it
 				break
