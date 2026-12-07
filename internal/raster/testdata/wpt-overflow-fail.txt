@@ -62,13 +62,8 @@ css/css-overflow/text-overflow-ellipsis-vertical-001.html
 css/css-overflow/text-overflow-ellipsis-vertical-rtl-001.html
 css/css-overflow/text-overflow-in-textarea.html
 css/css-overflow/text-overflow-ruby.html
-css/css-overflow/text-overflow-string-010.html
-css/css-overflow/text-overflow-string-011.html
-css/css-overflow/text-overflow-string-013.html
-css/css-overflow/text-overflow-string-014.html
 css/css-overflow/text-overflow-string-024.tentative.html
 css/css-overflow/text-overflow-string-025.tentative.html
-css/css-overflow/text-overflow-string-026.tentative.html
 css/css-overflow/text-overflow-string-in-input.html
 css/css-overflow/text-overflow-string-in-textarea-field-sizing-content.html
 css/css-overflow/text-overflow-string-in-textarea-multiline.html
