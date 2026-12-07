@@ -22,7 +22,6 @@ css/css-flexbox/css-flexbox-row-wrap-reverse.html
 css/css-flexbox/css-flexbox-row-wrap.html
 css/css-flexbox/css-flexbox-row.html
 css/css-flexbox/css-flexbox-test1.html
-css/css-flexbox/fieldset-baseline-alignment.html
 css/css-flexbox/fixed-table-layout-with-percentage-width-in-flex-item.html
 css/css-flexbox/flex-aspect-ratio-img-column-008.html
 css/css-flexbox/flex-aspect-ratio-img-column-012.html
@@ -98,7 +97,6 @@ css/css-flexbox/justify-content-sideways-001.html
 css/css-flexbox/order/order-abs-children-painting-order.html
 css/css-flexbox/overflow-top-left.html
 css/css-flexbox/percentage-max-height-003.html
-css/css-flexbox/select-element-multiple.html
 css/css-flexbox/stretch-flex-item-checkbox-input.html
 css/css-flexbox/stretch-flex-item-radio-input.html
 css/css-flexbox/stretch-input-in-column.html
