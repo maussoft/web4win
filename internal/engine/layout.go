@@ -26,6 +26,7 @@ type layouter struct {
 	abs           []*Box // absolutely positioned boxes, laid out at the end
 	root          *Box
 	depth         int
+	flexStruts    map[*Box]float64 // collapsed flex items: the cross size of their lines
 }
 
 func (l *layouter) font(st *Style) Font {

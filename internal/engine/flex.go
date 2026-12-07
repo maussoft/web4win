@@ -35,6 +35,7 @@ type flexLine struct {
 	cross          float64
 	pos            float64 // the cross offset from the cross-start edge
 	maxAsc, maxDsc float64 // of the items aligned by their first and last baselines
+	strut          float64 // the largest cross size of a collapsed item in it
 	firstDsc       float64 // below the first baselines
 }
 
@@ -154,8 +155,24 @@ func (l *layouter) layoutFlexPct(c *Box, cssH, pctH float64) {
 	for _, k := range kids {
 		items = append(items, l.newFlexItem(k, c, ax, pctMain))
 	}
+	// Collapsed items are struts: in a second round of layout, they take
+	// no room in their line, but keep its cross size.
+	collapsed := func(it *flexItem) bool { return it.b.st.Visibility == "collapse" }
+	anyCollapsed, struts := false, l.flexStruts
+	for _, it := range items {
+		if collapsed(it) {
+			anyCollapsed = true
+			if struts != nil {
+				it.hypo = 0
+			}
+		}
+	}
+	l.flexStruts = nil
 	outerMain := func(it *flexItem) float64 {
 		k := it.b
+		if struts != nil && collapsed(it) {
+			return 0
+		}
 		if row {
 			return k.m[1] + k.m[3] + k.bpH()
 		}
@@ -195,6 +212,23 @@ func (l *layouter) layoutFlexPct(c *Box, cssH, pctH float64) {
 	if ax.wrap && st.FlexBalance && len(items) > 0 {
 		lines = balanceLines(items, lines, limit, gapMain, outerMain, st.FlexLineCount)
 	}
+	if struts != nil {
+		// Past breaking the lines, the collapsed items are left out.
+		var kept []*flexItem
+		for _, ln := range lines {
+			var in []*flexItem
+			for _, it := range ln.items {
+				if collapsed(it) {
+					ln.strut = max(ln.strut, struts[it.b])
+				} else {
+					in = append(in, it)
+				}
+			}
+			ln.items = in
+			kept = append(kept, in...)
+		}
+		items = kept
+	}
 
 	// The main size of a column without a definite height comes from its
 	// items.
@@ -202,7 +236,7 @@ func (l *layouter) layoutFlexPct(c *Box, cssH, pctH float64) {
 	if mainSize < 0 {
 		mainSize = 0
 		for _, ln := range lines {
-			s := gapMain * float64(len(ln.items)-1)
+			s := gapMain * float64(max(0, len(ln.items)-1))
 			for _, it := range ln.items {
 				s += it.hypo + outerMain(it)
 			}
@@ -253,6 +287,25 @@ func (l *layouter) layoutFlexPct(c *Box, cssH, pctH float64) {
 				ln.cross = c.clampH(ln.cross, c.parentHeight())
 			}
 		}
+	}
+
+	if anyCollapsed && struts == nil {
+		// Lay out again, with the collapsed items as struts as wide as
+		// their lines.
+		m := map[*Box]float64{}
+		for _, ln := range lines {
+			for _, it := range ln.items {
+				if collapsed(it) {
+					m[it.b] = ln.cross
+				}
+			}
+		}
+		l.flexStruts = m
+		l.layoutFlexPct(c, cssH, pctH)
+		return
+	}
+	for _, ln := range lines {
+		ln.cross = max(ln.cross, ln.strut)
 	}
 
 	// The cross size of the container.
@@ -422,7 +475,7 @@ func (l *layouter) layoutFlexPct(c *Box, cssH, pctH float64) {
 		}
 
 		// The main axis: auto margins, then justify-content.
-		used := gapMain * float64(len(ln.items)-1)
+		used := gapMain * float64(max(0, len(ln.items)-1))
 		autos := 0
 		for _, it := range ln.items {
 			used += it.main + outerMain(it)
@@ -512,11 +565,14 @@ func (l *layouter) layoutFlexPct(c *Box, cssH, pctH float64) {
 
 	// The baseline of the container: that of the items of the first line
 	// aligned by their baselines, else of its first item.
-	if len(lines) > 0 {
+	if len(items) > 0 {
 		// Of the line that comes first in the block direction.
 		fl := lines[0]
 		if row && ax.wrapRev {
 			fl = lines[len(lines)-1]
+		}
+		for i := 0; len(fl.items) == 0; i++ {
+			fl = lines[i] // a line of collapsed items only
 		}
 		first := fl.items[0]
 		for _, it := range fl.items {
@@ -942,6 +998,10 @@ func (l *layouter) flexIntrinsic(b *Box) (float64, float64) {
 	var minLargest float64
 	for i, k := range kids {
 		ks := k.st
+		if ks.Visibility == "collapse" {
+			items[i] = item{maxM: math.Inf(1)} // a strut takes no room
+			continue
+		}
 		kn, kx := l.intrinsic(k)
 		_, cmx := l.contentIntrinsic(k)
 		m := k.m[1] + k.m[3]
@@ -1195,6 +1255,9 @@ func (l *layouter) flexStretch(it *flexItem, c *Box, row bool, lineCross float64
 // it distributes the free space by flex-grow or flex-shrink, respecting
 // min and max sizes.
 func resolveFlexible(ln []*flexItem, space, gap float64, outer func(*flexItem) float64) {
+	if len(ln) == 0 {
+		return
+	}
 	sum := gap * float64(len(ln)-1)
 	for _, it := range ln {
 		sum += it.hypo + outer(it)
