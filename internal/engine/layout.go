@@ -1275,8 +1275,16 @@ func (l *layouter) layoutAtomic(b *Box, cbW, cbH float64) {
 // ---- absolute positioning ----
 
 func (l *layouter) containingBlock(b *Box) Rect {
+	r, _ := l.containingBlockOf(b)
+	return r
+}
+
+// containingBlockOf returns the containing block of the positioned box b
+// and the box that makes it, nil for the viewport or the initial
+// containing block.
+func (l *layouter) containingBlockOf(b *Box) (Rect, *Box) {
 	if b.st.Position == "fixed" {
-		return Rect{0, 0, l.vw, l.vh}
+		return Rect{0, 0, l.vw, l.vh}, nil
 	}
 	next := func(p *Box) *Box {
 		if p.inlineParent != nil {
@@ -1287,18 +1295,18 @@ func (l *layouter) containingBlock(b *Box) Rect {
 	for p := next(b); p != nil; p = next(p) {
 		if p.st.positioned() || p.st.Transformed && p.kind != kInline {
 			if p.kind == kGrid && p.gridLast != nil {
-				return p.gridLast.absArea(b) // its grid area
+				return p.gridLast.absArea(b), p // its grid area
 			}
 			if p.kind == kInline {
 				if r, ok := inlineCB(p); ok {
-					return r
+					return r, p
 				}
 				continue
 			}
-			return p.paddingBox()
+			return p.paddingBox(), p
 		}
 	}
-	return Rect{0, 0, l.vw, l.vh}
+	return Rect{0, 0, l.vw, l.vh}, nil
 }
 
 func union(a, b Rect) Rect {
@@ -1308,7 +1316,12 @@ func union(a, b Rect) Rect {
 }
 
 func (l *layouter) layoutAbsolute(b *Box) {
-	cb := l.containingBlock(b)
+	cb, cbBox := l.containingBlockOf(b)
+	if cbBox == nil {
+		cbBox = l.root
+	}
+	// Over-constrained, the direction of the containing block decides.
+	cbRTL := cbBox.st.Direction == "rtl"
 	st := b.st
 	// The static position moves with the relatively positioned inline
 	// boxes the box is in.
@@ -1389,7 +1402,7 @@ func (l *layouter) layoutAbsolute(b *Box) {
 		switch {
 		case free > 0:
 			b.m[1], b.m[3] = free/2, free/2
-		case containerDir(b) == "rtl":
+		case cbRTL:
 			// Negative: the left margin takes it in a right-to-left block.
 			b.m[1], b.m[3] = 0, free
 		default:
@@ -1405,7 +1418,7 @@ func (l *layouter) layoutAbsolute(b *Box) {
 			b.m[1] = free
 		}
 		x = cb.X + left
-	case !autoL && !autoR && containerDir(b) == "rtl":
+	case !autoL && !autoR && cbRTL:
 		// Over-constrained: left gives way in a right-to-left block.
 		x = cb.Right() - right - b.w - b.mbpH()
 	case !autoL:
