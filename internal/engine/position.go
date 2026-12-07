@@ -194,3 +194,48 @@ func translations(b *Box) {
 		translations(k)
 	}
 }
+
+// inlineCB returns the containing block that a positioned inline box
+// makes: from the start of its first fragment to the end of its last,
+// and from the top of the highest to the bottom of the lowest. An inline
+// split around blocks counts all its pieces.
+func inlineCB(p *Box) (Rect, bool) {
+	var rects []Rect
+	root := p.parent
+	for root != nil && (root.kind == kInline || root.node == nil) && root.parent != nil {
+		root = root.parent
+	}
+	var walk func(b *Box)
+	walk = func(b *Box) {
+		for _, k := range b.kids {
+			if k.kind == kInline && k.node == p.node && p.node != nil || k == p {
+				rects = append(rects, k.spanRects...)
+				continue
+			}
+			if k.kind == kInline || k.node == nil && k.kind == kBlock {
+				walk(k)
+			}
+		}
+	}
+	if root != nil && p.node != nil {
+		walk(root)
+	} else {
+		rects = p.spanRects
+	}
+	if len(rects) == 0 {
+		return Rect{}, false
+	}
+	first, last := rects[0], rects[len(rects)-1]
+	top, bottom := first.Y, first.Bottom()
+	for _, r := range rects {
+		top, bottom = min(top, r.Y), max(bottom, r.Bottom())
+	}
+	left, right := first.X, last.Right()
+	if p.st.Direction == "rtl" {
+		left, right = last.X, first.Right()
+	}
+	if right < left {
+		left, right = right, left
+	}
+	return Rect{left, top, right - left, bottom - top}, true
+}

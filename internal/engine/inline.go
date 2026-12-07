@@ -714,6 +714,9 @@ func (l *layouter) layoutInline(b *Box, fl *floats) float64 {
 				i++
 				continue
 			case itAbs:
+				if k := it.box; k.parent != nil && k.parent != b && k.parent.kind == kInline {
+					k.inlineParent = k.parent // its containing block may be the inline
+				}
 				it.box.parent = b
 				it.box.staticX = x0 + indent + width
 				it.box.staticY = y

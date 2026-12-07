@@ -264,6 +264,9 @@ func (l *layouter) hideItems(b *Box, items []item, x, y float64, fl *floats) {
 			if it.box.clamped || containsBox(l.abs, it.box) {
 				continue
 			}
+			if k := it.box; k.parent != nil && k.parent != b && k.parent.kind == kInline {
+				k.inlineParent = k.parent
+			}
 			it.box.parent = b
 			it.box.staticX, it.box.staticY = x, y
 			it.box.staticR, it.box.staticRTL = b.x+b.w, b.st.Direction == "rtl"

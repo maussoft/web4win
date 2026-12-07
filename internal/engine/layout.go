@@ -1161,14 +1161,10 @@ func (l *layouter) containingBlock(b *Box) Rect {
 		}
 		return p.parent
 	}
-	for p := b.parent; p != nil; p = next(p) {
+	for p := next(b); p != nil; p = next(p) {
 		if p.st.positioned() {
 			if p.kind == kInline {
-				if len(p.spanRects) > 0 {
-					r := p.spanRects[0]
-					for _, s := range p.spanRects[1:] {
-						r = union(r, s)
-					}
+				if r, ok := inlineCB(p); ok {
 					return r
 				}
 				continue
