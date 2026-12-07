@@ -16,6 +16,7 @@ type flexItem struct {
 	base, hypo, main float64 // the flex base size, the hypothetical and the used main size
 	minMain, maxMain float64
 	frozen           bool
+	defBasis         bool // the flex basis is definite
 	target           float64 // while the flexible lengths are resolved
 	crossW           float64 // in a column: the width it is laid out at
 	defCross         bool    // the cross size is definite
@@ -113,10 +114,17 @@ func (b *Box) aspectRatio() float64 {
 // algorithm of CSS Flexible Box Layout. cssH is its definite content
 // height or -1.
 func (l *layouter) layoutFlex(c *Box, cssH float64) {
+	l.layoutFlexPct(c, cssH, cssH)
+}
+
+// layoutFlexPct lays out a flex container with content height cssH, or
+// -1, whose percentages of heights resolve against pctH, or not at all
+// when that is -1: a flex item can have a height that is not definite.
+func (l *layouter) layoutFlexPct(c *Box, cssH, pctH float64) {
 	st := c.st
 	ax := flexAxesOf(st)
 	row := ax.row
-	c.cssHeight = cssH
+	c.cssHeight = pctH
 	c.clearBaseline()
 	var kids []*Box
 	for _, k := range c.kids {
@@ -131,7 +139,7 @@ func (l *layouter) layoutFlex(c *Box, cssH float64) {
 	}
 	sort.SliceStable(kids, func(i, j int) bool { return kids[i].st.Order < kids[j].st.Order })
 	innerMain, innerCross := c.w, cssH
-	gapMain, gapCross := st.ColGap.Resolve(c.w), st.RowGap.Resolve(max(cssH, 0))
+	gapMain, gapCross := st.ColGap.Resolve(c.w), st.RowGap.Resolve(max(pctH, 0))
 	if !row {
 		innerMain, innerCross = cssH, c.w
 		gapMain, gapCross = gapCross, gapMain
@@ -202,9 +210,9 @@ func (l *layouter) layoutFlex(c *Box, cssH float64) {
 	for _, it := range items {
 		k := it.b
 		if row {
-			l.flexItemLayout(k, c, it.main, -1, false)
+			l.flexItemLayout(k, c, it.main, -1, true, false)
 		} else {
-			l.flexItemLayout(k, c, it.crossW, it.main, false)
+			l.flexItemLayout(k, c, it.crossW, it.main, innerMain >= 0 || it.defBasis, false)
 		}
 		l.flexItemCross(it, row)
 	}
@@ -596,7 +604,7 @@ func (l *layouter) newFlexItem(k, c *Box, ax flexAxes, innerMain float64) *flexI
 		case ratio > 0 && (it.defCross || k.kind == kReplaced):
 			contentMain = cross / ratio
 		default:
-			l.flexItemLayout(k, c, cross, -1, true)
+			l.flexItemLayout(k, c, cross, -1, false, true)
 			contentMain = k.h
 			if k.kind == kBlock || k.kind == kFlex {
 				contentMain = k.contentH
@@ -617,6 +625,7 @@ func (l *layouter) newFlexItem(k, c *Box, ax flexAxes, innerMain float64) *flexI
 	if basis.IsPct() && innerMain < 0 {
 		basis = css.Auto
 	}
+	it.defBasis = !basis.Auto
 	switch {
 	case basis.Auto:
 		it.base = content()
@@ -714,10 +723,10 @@ func (l *layouter) flexStretch(it *flexItem, c *Box, row bool, lineCross float64
 	k := it.b
 	if row {
 		target := k.clampH(lineCross-k.m[0]-k.m[2]-k.bpV(), c.cssHeight)
-		l.flexItemLayout(k, c, it.main, target, false)
+		l.flexItemLayout(k, c, it.main, target, true, false)
 	} else {
 		target := k.clampW(lineCross-k.mbpH(), c.w)
-		l.flexItemLayout(k, c, target, it.main, false)
+		l.flexItemLayout(k, c, target, it.main, c.cssHeight >= 0 || it.defBasis, false)
 	}
 	l.flexItemCross(it, row)
 }
@@ -805,15 +814,24 @@ func resolveFlexible(ln []*flexItem, space, gap float64, outer func(*flexItem) f
 }
 
 // flexItemLayout lays out a flex item at content width w. h is a forced
-// content height or -1; with ignoreH, the height property does not count
-// either, for the height of the content.
-func (l *layouter) flexItemLayout(k, c *Box, w, h float64, ignoreH bool) {
+// content height or -1, definite when hDef: else percentages of heights
+// inside do not resolve against it. With ignoreH, the height property
+// does not count either, for the height of the content.
+func (l *layouter) flexItemLayout(k, c *Box, w, h float64, hDef, ignoreH bool) {
 	k.w = max(0, w)
 	k.x = k.m[3] + k.b[3] + k.p[3]
 	k.y = k.m[0] + k.b[0] + k.p[0]
-	cssH := h
-	if cssH < 0 && !ignoreH {
-		cssH = k.definiteHeight(c.cssHeight)
+	cssH, pctH := h, h
+	if h >= 0 && !hDef && k.definiteHeight(c.cssHeight) >= 0 {
+		hDef = true // its height is definite, and so is its flexed height
+	}
+	if !ignoreH && (h < 0 || !hDef) {
+		pctH = k.definiteHeight(c.cssHeight)
+		if h < 0 {
+			cssH = pctH
+		}
+	} else if ignoreH {
+		pctH = -1
 	}
 	k.lines = nil
 	k.spanRects = nil
@@ -825,7 +843,7 @@ func (l *layouter) flexItemLayout(k, c *Box, w, h float64, ignoreH bool) {
 			k.h = k.clampH(k.w/r, c.cssHeight)
 		}
 	case kFlex:
-		l.layoutFlex(k, cssH)
+		l.layoutFlexPct(k, cssH, pctH)
 	case kGrid:
 		l.layoutGrid(k, cssH)
 	case kTable:
@@ -843,7 +861,7 @@ func (l *layouter) flexItemLayout(k, c *Box, w, h float64, ignoreH bool) {
 	default:
 		k.floatList = &floats{}
 		mc := margins{}
-		l.layoutChildren(k, cssH, &mc, k.floatList, false)
+		l.layoutChildren(k, pctH, &mc, k.floatList, false)
 	}
 	if h >= 0 {
 		k.h = h

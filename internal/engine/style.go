@@ -1627,6 +1627,26 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.CounterIncrement = p.CounterIncrement
 	case "flex":
 		s.Grow, s.Shrink, s.Basis = p.Grow, p.Shrink, p.Basis
+	case "flex-grow":
+		s.Grow = p.Grow
+	case "flex-shrink":
+		s.Shrink = p.Shrink
+	case "flex-basis":
+		s.Basis = p.Basis
+	case "flex-direction":
+		s.FlexDir = p.FlexDir
+	case "flex-wrap":
+		s.FlexWrap = p.FlexWrap
+	case "order":
+		s.Order = p.Order
+	case "align-self":
+		s.AlignSelf = p.AlignSelf
+	case "align-items":
+		s.AlignItems = p.AlignItems
+	case "align-content":
+		s.AlignContent = p.AlignContent
+	case "justify-content":
+		s.Justify = p.Justify
 	case "letter-spacing":
 		s.LetterSpacing = p.LetterSpacing
 	case "word-spacing":
