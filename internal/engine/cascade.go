@@ -536,6 +536,19 @@ func hints(n *html.Node, u css.Units) []css.Decl {
 				add("height", l)
 			}
 		}
+		if n.DataAtom == atom.Video || n.DataAtom == atom.Input {
+			// Both as numbers give the ratio, for as long as there is
+			// no natural one.
+			w, wok := attr("width")
+			h, hok := attr("height")
+			if wok && hok {
+				w, wok = htmlDimension(w, false)
+				h, hok = htmlDimension(h, false)
+				if wok && hok && !strings.HasSuffix(w, "%") && !strings.HasSuffix(h, "%") {
+					add("aspect-ratio", "auto "+strings.TrimSuffix(w, "px")+" / "+strings.TrimSuffix(h, "px"))
+				}
+			}
+		}
 		if n.DataAtom == atom.Video || n.DataAtom == atom.Svg {
 			break
 		}

@@ -1374,10 +1374,10 @@ func (p *painter) replaced(b *Box) {
 				p.emit(Op{Kind: OpText, X: cr.X + 4, Y: cr.Y + 4 + f.Ascent(), Text: "Frame: " + b.ctlText, Font: f, Color: g})
 				p.popClip()
 			}
-		case atom.Video, atom.Canvas, atom.Audio:
-			if b.node.DataAtom != atom.Canvas {
-				p.emit(Op{Kind: OpFill, R: cr, Color: css.Color{R: 0x20, G: 0x20, B: 0x20, A: 255}})
-			}
+		case atom.Audio:
+			// Its controls; a video without data or a poster shows
+			// nothing, its background shows through.
+			p.emit(Op{Kind: OpFill, R: cr, Color: css.Color{R: 0x20, G: 0x20, B: 0x20, A: 255}})
 		}
 	}
 }

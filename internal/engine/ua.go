@@ -67,7 +67,7 @@ img { display: inline-block }
 marquee { display: inline-block; text-align: initial; overflow: hidden !important }
 iframe { border: 2px inset #eee; display: inline-block }
 video, audio, canvas, object, embed { display: inline-block }
-audio:not([controls]) { display: none }
+audio:not([controls]) { display: none !important }
 input::placeholder, textarea::placeholder { color: #757575 }
 meter, progress { display: inline-block; box-sizing: border-box; vertical-align: -0.2em }
 details > summary:first-of-type { display: list-item; counter-increment: list-item 0; list-style: disclosure-closed inside }

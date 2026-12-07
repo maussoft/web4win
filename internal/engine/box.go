@@ -1279,7 +1279,8 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 				b.intrH = float64(v) * sc
 			}
 		}
-		b.noRatio = n.DataAtom == atom.Iframe
+		// Without data a video has the default size but no ratio.
+		b.noRatio = n.DataAtom == atom.Iframe || n.DataAtom == atom.Video
 		if n.DataAtom == atom.Audio {
 			b.intrH = 54 * sc
 		}
@@ -1287,7 +1288,10 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 			if p := attrVal(n, "poster"); p != "" {
 				u := resolveURL(bd.d.baseURL, p)
 				if img := bd.d.Images[u]; img != nil {
+					// The poster gives its natural size.
 					b.img, b.imgURL = img, u
+					setNatural(b, img, sc)
+					b.noRatio = false
 				} else {
 					bd.d.wantImage(u)
 				}
