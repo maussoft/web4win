@@ -56,6 +56,7 @@ type Tab struct {
 	closed  bool
 	seq     int
 	cancel  context.CancelFunc
+	navCtx  context.Context // of the last navigation, which stop cancels
 	imgReq  map[string]bool
 	imgCtx  context.Context
 	imgStop context.CancelFunc
@@ -176,7 +177,7 @@ func (t *Tab) navigate(req fetch.Request, push bool) {
 	t.seq++
 	seq := t.seq
 	ctx, cancel := context.WithCancel(context.Background())
-	t.cancel = cancel
+	t.cancel, t.navCtx = cancel, ctx
 	t.loading = true
 	if !strings.HasPrefix(req.URL, "about:") {
 		t.setAddress(req.URL)
@@ -209,8 +210,10 @@ func (t *Tab) loaded(seq int, req fetch.Request, res *browser.Result, push bool)
 		}
 		return
 	}
-	t.loading = false
-	t.changed()
+	if res.Err != nil || res.Download != nil {
+		t.loading = false
+		t.changed()
+	}
 	switch {
 	case res.Err != nil && browser.IsExternal(res.Err):
 		shellOpen(uintptr(t.a.wnd.Hwnd()), req.URL)
@@ -232,6 +235,79 @@ func (t *Tab) loaded(seq int, req fetch.Request, res *browser.Result, push bool)
 		res.Doc = engine.ParseString(errorPage(req.URL, res.Err), req.URL)
 		res.URL = req.URL
 	}
+	if res.Err == nil && t.holdForFonts(seq, req, res, push) {
+		return
+	}
+	t.commit(req, res, push, nil)
+}
+
+// fontHold is how long a new page waits for its web fonts before it is
+// shown with the fonts after them in its font-family lists.
+const fontHold = 2 * time.Second
+
+// holdForFonts loads the web fonts that the first layout of a new page
+// uses before it shows the page, for at most fontHold, so that the page
+// does not appear in other fonts first and then change to its own. The
+// page before it stays meanwhile. It returns false when the page uses no
+// web fonts that are still to be loaded.
+func (t *Tab) holdForFonts(seq int, req fetch.Request, res *browser.Result, push bool) bool {
+	a, doc := t.a, res.Doc
+	w, h := a.view.Size()
+	if w <= 0 || h <= 0 || a.fonts == nil || t.navCtx == nil {
+		return false
+	}
+	a.safeRender(doc, w, h, t.scale())
+	var urls []string
+	requested := map[string]bool{}
+	for _, u := range doc.FontRequests() {
+		if fetchable(u) {
+			urls = append(urls, u)
+			requested[u] = true
+		}
+	}
+	if len(urls) == 0 {
+		return false
+	}
+	shown := false
+	show := func() {
+		if shown || seq != t.seq || t.closed {
+			return
+		}
+		shown = true
+		t.commit(req, res, push, requested)
+	}
+	t.setStatus(fmt.Sprintf("Loading %d fonts", len(urls)))
+	timer := time.AfterFunc(fontHold, func() { a.post(show) })
+	ctx := t.navCtx
+	go func() {
+		browser.LoadFonts(ctx, a.client, urls, doc.URL, func(u string, data []byte) {
+			a.post(func() {
+				if t.doc != doc && seq != t.seq {
+					return
+				}
+				doc.SetFont(u, data)
+				if shown && t.doc == doc && t.active() {
+					// A font that came after the page was shown.
+					a.wnd.Hwnd().SetTimer(timerRender, 120)
+				}
+			})
+		})
+		timer.Stop()
+		a.post(show)
+	}()
+	return true
+}
+
+// fetchable tells whether web4win loads the resource at u.
+func fetchable(u string) bool {
+	return strings.HasPrefix(u, "http") || strings.HasPrefix(u, "data:") || strings.HasPrefix(u, "file:")
+}
+
+// commit puts a loaded page in the history and shows it. requested are
+// the fonts and images it is loading already.
+func (t *Tab) commit(req fetch.Request, res *browser.Result, push bool, requested map[string]bool) {
+	t.loading = false
+	t.changed()
 	// Remember where the old page was scrolled to.
 	if t.index >= 0 && t.index < len(t.history) {
 		t.history[t.index].scroll = t.scrollY()
@@ -253,20 +329,23 @@ func (t *Tab) loaded(seq int, req fetch.Request, res *browser.Result, push bool)
 		t.history = append(t.history, e)
 		t.index = 0
 	}
-	t.show(res.Doc, res.URL, scroll)
+	t.show(res.Doc, res.URL, scroll, requested)
 	if res.Err == nil && t.a.history.Add(res.URL, res.Doc.Title) {
 		t.a.saveHistory()
 	}
 }
 
 // show shows a loaded document, or keeps it for when the tab is shown.
-func (t *Tab) show(doc *engine.Document, u string, scroll float64) {
+func (t *Tab) show(doc *engine.Document, u string, scroll float64, requested map[string]bool) {
 	if t.imgStop != nil {
 		t.imgStop()
 	}
 	a := t.a
 	t.doc = doc
-	t.imgReq = map[string]bool{}
+	t.imgReq = requested
+	if t.imgReq == nil {
+		t.imgReq = map[string]bool{}
+	}
 	t.imgCtx, t.imgStop = context.WithCancel(context.Background())
 	t.setAddress(u)
 	frag := ""
@@ -341,7 +420,7 @@ func (t *Tab) loadImages() {
 	t.loadFonts()
 	var urls []string
 	for _, u := range t.doc.ImageRequests() {
-		if !t.imgReq[u] && (strings.HasPrefix(u, "http") || strings.HasPrefix(u, "data:") || strings.HasPrefix(u, "file:")) {
+		if !t.imgReq[u] && fetchable(u) {
 			t.imgReq[u] = true
 			urls = append(urls, u)
 		}
@@ -370,7 +449,7 @@ func (t *Tab) loadImages() {
 func (t *Tab) loadFonts() {
 	var urls []string
 	for _, u := range t.doc.FontRequests() {
-		if !t.imgReq[u] && (strings.HasPrefix(u, "http") || strings.HasPrefix(u, "data:") || strings.HasPrefix(u, "file:")) {
+		if !t.imgReq[u] && fetchable(u) {
 			t.imgReq[u] = true
 			urls = append(urls, u)
 		} else if !t.imgReq[u] {
