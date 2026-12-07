@@ -12,7 +12,7 @@ Script-driven tests (testharness.js, Acid3) are out of scope.
 
 Each suite runs as its own test (`TestWPTCSS2`, `TestWPTSelectors` and so
 on) with its own list of known failures in
-`internal/raster/testdata/wpt-*-fail.txt`. Counts are of v0.1.11 plus the commits after it.
+`internal/raster/testdata/wpt-*-fail.txt`. Counts are of v0.1.14.
 
 - **css/CSS2**: 5801 of 5860 pass.
   - [x] XHTML, bidi, collapsing borders, outlines, floats, clearance and
@@ -121,7 +121,9 @@ on) with its own list of known failures in
   - [x] web fonts: `@font-face` with WOFF/WOFF2, font matching, OpenType
     shaping and features, variable fonts, `font-size-adjust`
   - [ ] font-palette, system-ui, font-variant-emoji, font-synthesis cases
-
+  - [ ] the GDI painter still adds letter-spacing after the letters of
+    cursive scripts, which layout leaves out (only the test painter
+    follows it)
 - **html/rendering**: 211 of 280 pass.
   - [x] presentational hints as the HTML standard maps them (tables with
     border, frame, rules, cellpadding and dimension parsing, hr, br clear,
@@ -132,7 +134,7 @@ on) with its own list of known failures in
     legends with table or ruby display, tall legends of fixed-height
     fieldsets, fieldset painting order, print tests, native checkbox and
     meter rendering, text-overflow in inputs, writing modes, `headingoffset`
-- **css/css-multicol**: 242 of 405 pass (79 before multi-column layout).
+- **css/css-multicol**: 242 of 405 pass.
   - [x] `column-count`, `column-width`, `columns`, `column-gap`, column
     rules in all border styles, `column-fill` (balance and auto, with
     height and max-height, overflow columns), `column-span: all`
