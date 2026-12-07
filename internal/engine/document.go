@@ -677,6 +677,9 @@ func (d *Document) cascade(fonts FontSource, vw, vh, scale float64) {
 			elem := &elemCtx{c, d.xml}
 			st := computeStyle(declsFor(buf, inl, h, "", d.baseURL), parent, elem)
 			st.finish(parent)
+			if n == d.Root {
+				st.blockifyRoot()
+			}
 			if legend && c.DataAtom == atom.Legend && htmlElement(c) && !st.floats() && !st.outOfFlow() && st.Display != "none" && st.Display != "contents" {
 				st.blockifyLegend()
 				legend = false

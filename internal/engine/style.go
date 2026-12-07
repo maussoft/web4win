@@ -2461,6 +2461,17 @@ func (s *Style) blockifyLegend() {
 	}
 }
 
+// blockifyRoot blockifies the display of the root element, whose box is
+// always a block box: display: contents computes to block on it, so that
+// its background, borders and the like are rendered.
+func (s *Style) blockifyRoot() {
+	if s.Display == "contents" {
+		s.Display = "block"
+		return
+	}
+	s.blockifyLegend()
+}
+
 // blockify blockifies the display of a box out of the flow, floated, or
 // in a flex or grid container, whose display is pd.
 func (s *Style) blockify(pd string) {
