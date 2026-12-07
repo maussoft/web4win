@@ -13,5 +13,4 @@ css/css-lists/list-style-type-string-005a.html
 css/css-lists/list-style-type-string-005b.html
 css/css-lists/list-style-type-string-006.html
 css/css-lists/list-style-type-string-007.html
-css/css-lists/marker-webkit-text-fill-color.html
 css/css-lists/nested-marker-styling.html

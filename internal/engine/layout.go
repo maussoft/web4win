@@ -1773,18 +1773,18 @@ func (l *layouter) marker(b *Box, lx float64) {
 			if b.st.ListType == "disclosure-open" {
 				pts = []Point{{x, y}, {x + t, y}, {x + t/2, y + t}} // pointing down
 			}
-			b.markerOp = append(b.markerOp, Op{Kind: OpPoly, Pts: pts, Color: st.Color})
+			b.markerOp = append(b.markerOp, Op{Kind: OpPoly, Pts: pts, Color: st.fillColor()})
 		case "circle":
-			b.markerOp = append(b.markerOp, Op{Kind: OpEllipse, R: r, Color: st.Color, Width: max(1, sz/6)})
+			b.markerOp = append(b.markerOp, Op{Kind: OpEllipse, R: r, Color: st.fillColor(), Width: max(1, sz/6)})
 		case "square":
-			b.markerOp = append(b.markerOp, Op{Kind: OpFill, R: r, Color: st.Color})
+			b.markerOp = append(b.markerOp, Op{Kind: OpFill, R: r, Color: st.fillColor()})
 		default:
-			b.markerOp = append(b.markerOp, Op{Kind: OpEllipse, R: r, Color: st.Color})
+			b.markerOp = append(b.markerOp, Op{Kind: OpEllipse, R: r, Color: st.fillColor()})
 		}
 		return
 	}
 	w := f.Width(text)
-	b.markerOp = append(b.markerOp, Op{Kind: OpText, X: lx - w, Y: base, Text: text, Font: f, Color: st.Color})
+	b.markerOp = append(b.markerOp, Op{Kind: OpText, X: lx - w, Y: base, Text: text, Font: f, Color: st.fillColor()})
 }
 
 // markerLine returns the height above and below the baseline of the line

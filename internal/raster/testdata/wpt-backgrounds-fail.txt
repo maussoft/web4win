@@ -9,8 +9,6 @@ css/css-backgrounds/background-clip/clip-text-text-decorations.html
 css/css-backgrounds/background-clip-border-area-and-blend-mode.html
 css/css-backgrounds/background-clip-text-and-blend-mode.html
 css/css-backgrounds/background-color-root-propagation-001.html
-css/css-backgrounds/background-gradient-interpolation-002.html
-css/css-backgrounds/background-gradient-interpolation-003.html
 css/css-backgrounds/background-image-007.html
 css/css-backgrounds/background-origin/origin-border-box_with_radius.html
 css/css-backgrounds/background-origin/origin-padding-box_with_radius.html

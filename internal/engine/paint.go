@@ -595,7 +595,7 @@ func (p *painter) text(fr *frag) {
 				w = text[:i]
 			}
 			if w != "" {
-				p.temit(Op{Kind: OpText, X: x, Y: fr.y, Text: w, Font: fr.font, Color: st.Color, Spacing: st.LetterSpacing, RTL: fr.rtl})
+				p.temit(Op{Kind: OpText, X: x, Y: fr.y, Text: w, Font: fr.font, Color: st.fillColor(), Spacing: st.LetterSpacing, RTL: fr.rtl})
 				x += fr.font.Width(w) + st.LetterSpacing*float64(utf8.RuneCountInString(w))
 			}
 			if i < 0 {
@@ -606,7 +606,7 @@ func (p *painter) text(fr *frag) {
 			text = text[i+n:]
 		}
 	} else {
-		p.temit(Op{Kind: OpText, X: fr.x, Y: fr.y, Text: text, Font: fr.font, Color: st.Color, Spacing: st.LetterSpacing, RTL: fr.rtl})
+		p.temit(Op{Kind: OpText, X: fr.x, Y: fr.y, Text: text, Font: fr.font, Color: st.fillColor(), Spacing: st.LetterSpacing, RTL: fr.rtl})
 	}
 	asc, desc := fr.font.Ascent(), fr.font.Descent()
 	p.extent(Rect{fr.x, fr.y - asc, fr.w, asc + desc})
@@ -1042,7 +1042,7 @@ func (p *painter) replaced(b *Box) {
 		}
 		y := clip.Y + (clip.H-(f.Ascent()+f.Descent()))/2 + f.Ascent()
 		p.pushClip(clip)
-		p.emit(Op{Kind: OpText, X: x, Y: math.Round(y), Text: s, Font: f, Color: st.Color})
+		p.emit(Op{Kind: OpText, X: x, Y: math.Round(y), Text: s, Font: f, Color: st.fillColor()})
 		p.popClip()
 	}
 	switch b.ctl {
@@ -1064,7 +1064,7 @@ func (p *painter) replaced(b *Box) {
 		p.pushClip(cr)
 		y := cr.Y + f.Ascent()
 		for _, ln := range strings.Split(b.ctlText, "\n") {
-			p.emit(Op{Kind: OpText, X: cr.X + 1, Y: math.Round(y), Text: ln, Font: f, Color: st.Color})
+			p.emit(Op{Kind: OpText, X: cr.X + 1, Y: math.Round(y), Text: ln, Font: f, Color: st.fillColor()})
 			y += f.LineHeight()
 			if y > cr.Bottom()+f.LineHeight() {
 				break

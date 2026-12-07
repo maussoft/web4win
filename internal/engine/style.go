@@ -53,16 +53,19 @@ type Style struct {
 	Radius [4][2]css.Length
 	// box-shadow, and box-decoration-break: clone, which only the shadows
 	// follow
-	Shadows                        []Shadow
-	DecoClone                      bool
-	Transformed                    bool // transform is not none, which is not drawn
-	BoxSizing                      string
-	Overflow                       string
-	Visibility                     string
-	ZIndex                         int
-	ZAuto                          bool
-	Opacity                        float64
-	Color                          css.Color
+	Shadows     []Shadow
+	DecoClone   bool
+	Transformed bool // transform is not none, which is not drawn
+	BoxSizing   string
+	Overflow    string
+	Visibility  string
+	ZIndex      int
+	ZAuto       bool
+	Opacity     float64
+	Color       css.Color
+	// fill is -webkit-text-fill-color as written when it is not
+	// currentcolor, the color that text is filled with.
+	fill                           string
 	BgColor                        css.Color
 	Bg                             Backgrounds
 	FontFamily                     []string
@@ -183,6 +186,7 @@ func (s *Style) inherit() *Style {
 	c.TextAlignLast, c.HideEmpty = s.TextAlignLast, s.HideEmpty
 	c.LetterSpacing, c.WordSpacing = s.LetterSpacing, s.WordSpacing
 	c.Quotes = s.Quotes
+	c.fill = s.fill
 	c.Direction = s.Direction
 	c.CaptionBottom = s.CaptionBottom
 	c.ListType, c.ListPos, c.ListImage = s.ListType, s.ListPos, s.ListImage
@@ -193,6 +197,16 @@ func (s *Style) inherit() *Style {
 	c.rootSize, c.vw, c.vh, c.scale, c.rootLH = s.rootSize, s.vw, s.vh, s.scale, s.rootLH
 	c.fonts = s.fonts
 	c.Clamp.Ellipsis = s.Clamp.Ellipsis // block-ellipsis is inherited
+	return c
+}
+
+// fillColor returns the color that text is filled with: that of
+// -webkit-text-fill-color, which is currentcolor unless set.
+func (s *Style) fillColor() css.Color {
+	if s.fill == "" {
+		return s.Color
+	}
+	c, _ := css.ParseColorWith(s.fill, s.Color)
 	return c
 }
 
@@ -800,6 +814,13 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 				c, _ = css.ParseColorWith(lv, parent.Color)
 			}
 			s.Color = c
+		}
+	case "-webkit-text-fill-color":
+		if _, cur, ok := css.ParseColor(lv); ok {
+			s.fill = lv
+			if cur && lv == "currentcolor" {
+				s.fill = ""
+			}
 		}
 	case "background-color":
 		if c, cur, ok := css.ParseColor(lv); ok {
@@ -1724,6 +1745,8 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.BorderStyle[i] = p.BorderStyle[i]
 	case "color":
 		s.Color = p.Color
+	case "-webkit-text-fill-color":
+		s.fill = p.fill
 	case "background-color":
 		s.BgColor, s.bgCur = p.BgColor, p.bgCur
 	case "background":
@@ -1914,7 +1937,7 @@ func (s *Style) copyProp(prop string, p *Style) {
 }
 
 var inheritedProps = map[string]bool{
-	"color": true, "font": true, "font-family": true, "font-size": true, "font-weight": true,
+	"color": true, "-webkit-text-fill-color": true, "font": true, "font-family": true, "font-size": true, "font-weight": true,
 	"font-style": true, "font-variant": true, "line-height": true, "text-align": true, "text-align-all": true, "text-align-last": true, "empty-cells": true,
 	"text-transform": true, "white-space": true, "text-indent": true, "letter-spacing": true,
 	"word-spacing": true, "list-style": true, "list-style-type": true, "list-style-position": true,
