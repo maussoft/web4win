@@ -1211,14 +1211,29 @@ func (l *layouter) layoutAbsolute(b *Box) {
 	left, right := st.Left.Resolve(cb.W), st.Right.Resolve(cb.W)
 	// Width.
 	var w float64
+	ratioH := -1.0 // a height that the width follows from through aspect-ratio
+	if b.blockRatio() > 0 && st.Width.Auto {
+		ratioH = l.absRatioHeight(b, cb)
+	}
 	switch {
 	case b.kind == kReplaced:
 		l.replacedSize(b, cb.W, cb.H)
 		w = b.w
 	case !st.Width.Auto:
 		w = b.clampW(b.contentWidth(st.Width, cb.W), cb.W)
+	case ratioH >= 0:
+		mn, _ := l.intrinsic(b)
+		w = b.ratioW(ratioH)
+		if st.MinWidth.Auto && st.Overflow == "visible" {
+			w = max(w, mn-b.bpH())
+		}
+		w = b.clampW(w, cb.W)
 	case !autoL && !autoR && st.Width.Px != -1:
-		w = b.clampW(cb.W-left-right-b.mbpH(), cb.W)
+		w = cb.W - left - right - b.mbpH()
+		if b.blockRatio() > 0 {
+			w = b.transferW(w, cb.H)
+		}
+		w = b.clampW(w, cb.W)
 	default:
 		mn, mx := l.intrinsic(b)
 		avail := cb.W - b.m[1] - b.m[3]
@@ -1234,7 +1249,11 @@ func (l *layouter) layoutAbsolute(b *Box) {
 		default:
 			avail -= b.staticX - cb.X
 		}
-		w = b.clampW(min(max(mn, avail), mx)-b.bpH(), cb.W)
+		w = min(max(mn, avail), mx) - b.bpH()
+		if b.blockRatio() > 0 {
+			w = b.transferW(w, cb.H)
+		}
+		w = b.clampW(w, cb.W)
 	}
 	b.w = max(0, w)
 	// Horizontal position.
@@ -1279,6 +1298,12 @@ func (l *layouter) layoutAbsolute(b *Box) {
 	autoT, autoB := st.Top.Auto, st.Bottom.Auto
 	top, bottom := st.Top.Resolve(cb.H), st.Bottom.Resolve(cb.H)
 	cssH := b.definiteHeight(cb.H)
+	b.ratioGrow = false
+	if ratioH >= 0 {
+		cssH = ratioH
+	} else if rh := b.ratioHeight(cb.H); rh >= 0 && b.kind != kFlex {
+		cssH, b.ratioGrow = rh, b.ratioGrows()
+	}
 	if cssH < 0 && !autoT && !autoB && b.kind != kReplaced {
 		// Auto margins are 0 here; when max-height limits the height,
 		// they take the rest below.
@@ -1312,13 +1337,13 @@ func (l *layouter) layoutAbsolute(b *Box) {
 	case kFlex:
 		l.layoutFlex(b, cssH)
 	case kGrid:
-		l.layoutGrid(b, cssH)
+		l.layoutGridRatio(b, cssH)
 	default:
 		b.floatList = &floats{}
 		mc := margins{}
 		l.layoutChildren(b, cssH, &mc, b.floatList, false)
 	}
-	if cssH >= 0 && b.kind != kReplaced {
+	if cssH >= 0 && b.kind != kReplaced && !b.ratioGrow {
 		b.h = b.clampH(cssH, cb.H)
 	}
 	mb := b.marginBox()

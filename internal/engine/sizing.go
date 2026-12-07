@@ -109,3 +109,25 @@ func (l *layouter) layoutGridRatio(b *Box, cssH float64) {
 		l.layoutGrid(b, cssH)
 	}
 }
+
+// absRatioHeight returns the content height that an absolutely positioned
+// box of auto width with an aspect ratio takes its width from, or -1: a
+// definite height, or one that its top and bottom stretch it to when its
+// width does not stretch between left and right.
+func (l *layouter) absRatioHeight(b *Box, cb Rect) float64 {
+	st := b.st
+	if h := b.definiteHeight(cb.H); h >= 0 {
+		return h
+	}
+	if !st.Height.Auto && !st.Height.IsPct() || st.Top.Auto || st.Bottom.Auto || !st.Left.Auto && !st.Right.Auto && st.Width.Px != -1 {
+		return -1
+	}
+	h := cb.H - st.Top.Resolve(cb.H) - st.Bottom.Resolve(cb.H) - b.bpV()
+	if !st.Margin[0].Auto {
+		h -= b.m[0]
+	}
+	if !st.Margin[2].Auto {
+		h -= b.m[2]
+	}
+	return b.clampH(max(0, h), cb.H)
+}
