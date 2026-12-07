@@ -1385,8 +1385,24 @@ func (l *layouter) replacedSize(b *Box, cbW, cbH float64) {
 	if iw > 0 && ih > 0 && !b.noRatio {
 		ratio = iw / ih
 	}
-	if st.AspectRatio > 0 {
+	// aspect-ratio replaces the natural ratio, unless it has auto and
+	// there is one. Without auto, it is of the box that box-sizing names.
+	onBorder := false
+	if st.AspectRatio > 0 && (!st.AspectAuto || ratio == 0) {
 		ratio = st.AspectRatio
+		onBorder = !st.AspectAuto && st.BoxSizing == "border-box"
+	}
+	hOf := func(w float64) float64 {
+		if onBorder {
+			return max(0, (w+b.bpH())/ratio-b.bpV())
+		}
+		return w / ratio
+	}
+	wOf := func(h float64) float64 {
+		if onBorder {
+			return max(0, (h+b.bpV())*ratio-b.bpH())
+		}
+		return h * ratio
 	}
 	var w, h float64
 	wSet := !st.Width.Auto && (!st.Width.IsPct() || cbW >= 0)
@@ -1398,26 +1414,34 @@ func (l *layouter) replacedSize(b *Box, cbW, cbH float64) {
 		// As a block would: the width of the containing block.
 		w = max(0, cbW-b.m[1]-b.m[3]-b.bpH())
 		if ratio > 0 {
-			h = w / ratio
+			h = hOf(w)
 		} else {
 			h = ih
 		}
 	case wSet:
 		w = b.contentWidth(st.Width, cbW)
 		if ratio > 0 {
-			h = w / ratio
+			h = hOf(w)
 		} else {
 			h = ih
 		}
 	case hSet:
 		h = b.contentHeight(st.Height, cbH)
 		if ratio > 0 {
-			w = h * ratio
+			w = wOf(h)
 		} else {
 			w = iw
 		}
 	default:
 		w, h = iw, ih
+		if st.AspectRatio > 0 && ratio == st.AspectRatio && b.ctl == CtlNone {
+			// The natural size takes the ratio that aspect-ratio gives.
+			if iw > 0 {
+				h = hOf(iw)
+			} else if ih > 0 {
+				w = wOf(ih)
+			}
+		}
 		if b.ctl == CtlText || b.ctl == CtlPassword || b.ctl == CtlSelect || b.ctl == CtlTextArea {
 			// The sizes of form controls above are of the border box.
 			w, h = max(0, w-b.bpH()), max(0, h-b.bpV())
@@ -1426,12 +1450,12 @@ func (l *layouter) replacedSize(b *Box, cbW, cbH float64) {
 	// min/max keep the ratio where they can.
 	cw := b.clampW(w, cbW)
 	if cw != w && ratio > 0 && !hSet {
-		h = cw / ratio
+		h = hOf(cw)
 	}
 	w = cw
 	ch := b.clampH(h, cbH)
 	if ch != h && ratio > 0 && !wSet {
-		w = b.clampW(ch*ratio, cbW)
+		w = b.clampW(wOf(ch), cbW)
 	}
 	b.w, b.h = max(0, w), max(0, ch)
 }

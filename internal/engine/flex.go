@@ -130,10 +130,11 @@ func flexAlign(k, c *Box, ax flexAxes) string {
 // aspectRatio returns the preferred aspect ratio (width / height) of a
 // box, or 0.
 func (b *Box) aspectRatio() float64 {
-	if b.st.AspectRatio > 0 {
+	natural := b.kind == kReplaced && b.intrW > 0 && b.intrH > 0 && !b.noRatio
+	if b.st.AspectRatio > 0 && (!b.st.AspectAuto || !natural) {
 		return b.st.AspectRatio
 	}
-	if b.kind == kReplaced && b.intrW > 0 && b.intrH > 0 && !b.noRatio {
+	if natural {
 		return b.intrW / b.intrH
 	}
 	return 0
