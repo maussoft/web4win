@@ -422,12 +422,21 @@ func (l *layouter) besideEdges(b *Box, fl *floats, top, h, l0, r0, x, cbW float6
 		}
 	}
 	if l0 > x || r0 < x+cbW {
+		// A negative margin pulls the box over floats that take room.
 		left, right := fl.sides(top, h)
 		if left {
-			lb = max(l0, lb)
+			if l0 > x {
+				lb = max(l0+min(0, b.m[3]), lb)
+			} else {
+				lb = max(l0, lb)
+			}
 		}
 		if right {
-			rb = min(r0, x+cbW-b.m[1])
+			if r0 < x+cbW {
+				rb = min(r0-min(0, b.m[1]), x+cbW-b.m[1])
+			} else {
+				rb = min(r0, x+cbW-b.m[1])
+			}
 		}
 	}
 	return lb, rb
