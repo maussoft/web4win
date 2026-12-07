@@ -1391,17 +1391,15 @@ func (l *layouter) containingBlock(b *Box) Rect {
 // and the box that makes it, nil for the viewport or the initial
 // containing block.
 func (l *layouter) containingBlockOf(b *Box) (Rect, *Box) {
-	if b.st.Position == "fixed" {
-		return Rect{0, 0, l.vw, l.vh}, nil
-	}
 	next := func(p *Box) *Box {
 		if p.inlineParent != nil {
 			return p.inlineParent // a float in an inline
 		}
 		return p.parent
 	}
+	fixed := b.st.Position == "fixed"
 	for p := next(b); p != nil; p = next(p) {
-		if p.st.positioned() || p.st.containsFixed() && p.kind != kInline {
+		if !fixed && p.st.positioned() || p.st.containsFixed() && p.kind != kInline {
 			if p.kind == kGrid && p.gridLast != nil {
 				return p.gridLast.absArea(b), p // its grid area
 			}
