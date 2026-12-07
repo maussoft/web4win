@@ -64,9 +64,13 @@ func (d *Document) scrollPseudos(n *html.Node, buf []*compiledRule, st *Style, e
 			states = states || len(r.sel.states) > 0
 		}
 	}
+	// They inherit from n, but their boxes are not in its box: they are
+	// blockified by the box they are in, see laidOutIn.
+	box := *st
+	box.Display = "block"
 	compute := func(pseudos []string, state func(string) bool) *Style {
 		ps := computeStyle(stateDecls(buf, pseudos, state, d.baseURL), st, elem)
-		ps.finish(st)
+		ps.finish(&box)
 		return ps
 	}
 	if st.ScrollMarkerGroup != "" {
