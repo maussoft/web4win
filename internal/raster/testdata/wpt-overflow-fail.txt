@@ -42,10 +42,7 @@ css/css-overflow/line-clamp/webkit-line-clamp-053.html
 css/css-overflow/margin-block-end-scroll-area-001.html
 css/css-overflow/orthogonal-writing-mode-with-scrollable-descendant.html
 css/css-overflow/overflow-body-propagation-010.html
-css/css-overflow/overflow-clip-margin-border-radius-002.html
-css/css-overflow/overflow-clip-margin-border-radius.html
 css/css-overflow/overflow-clip-margin-svg.html
-css/css-overflow/overflow-clip-margin-visual-box-and-value-with-border-radius.html
 css/css-overflow/overflow-clip-x-visible-y-svg.html
 css/css-overflow/overflow-clip-y-visible-x-svg.html
 css/css-overflow/paint-containment-svg.html

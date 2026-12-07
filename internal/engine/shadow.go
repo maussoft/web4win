@@ -15,20 +15,25 @@ func spreadRadii(rad Radii, s float64) Radii {
 	out := rad
 	for i := range out {
 		for j := range 2 {
-			r := rad[i][j]
-			switch {
-			case r <= 0:
-			case s < 0:
-				out[i][j] = max(0, r+s)
-			case r < s:
-				q := r/s - 1
-				out[i][j] = r + s*(1+q*q*q)
-			default:
-				out[i][j] = r + s
-			}
+			out[i][j] = spreadRadius(rad[i][j], s)
 		}
 	}
 	return out
+}
+
+// spreadRadius returns radius r made larger by spread s, as spreadRadii
+// does for each radius of a shadow.
+func spreadRadius(r, s float64) float64 {
+	switch {
+	case r <= 0:
+		return r
+	case s < 0:
+		return max(0, r+s)
+	case r < s:
+		q := r/s - 1
+		return r + s*(1+q*q*q)
+	}
+	return r + s
 }
 
 // minusRect returns the parts of a outside b.

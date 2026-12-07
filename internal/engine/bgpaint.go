@@ -37,6 +37,14 @@ func roundPath(r Rect, rad Radii) []Point {
 	if rad.zero() {
 		return []Point{{x0, y0}, {x1, y0}, {x1, y1}, {x0, y1}}
 	}
+	// The radii are kept to quarter pixels, the precision that edges are
+	// sampled at within a pixel: corners that differ by less are drawn
+	// the same.
+	for i := range rad {
+		for j := range rad[i] {
+			rad[i][j] = math.Round(rad[i][j]*4) / 4
+		}
+	}
 	var pts []Point
 	corner := func(cx, cy, rx, ry, start float64) {
 		if rx <= 0 || ry <= 0 {
@@ -187,11 +195,10 @@ func (p *painter) pushRoundClip(r Rect, rad Radii) {
 		return
 	}
 	cr := r
-	if len(p.clips) > 0 {
-		cr = r.Intersect(p.clips[len(p.clips)-1])
+	if t, ok := p.top(); ok {
+		cr = r.Intersect(t)
 	}
-	p.clips = append(p.clips, cr)
-	p.emit(Op{Kind: OpClip, R: cr, Pts: roundPath(r, rad)})
+	p.reclip(clipArea{r: cr, pts: roundPath(r, rad)})
 }
 
 // paintBackground paints the background colour and images of a box with
@@ -221,10 +228,10 @@ func (p *painter) paintBackground(st *Style, g bgBox, paint *Rect, color bool, t
 		if len(mask) == 0 {
 			return
 		}
-		if len(p.clips) > 0 {
-			r = r.Intersect(p.clips[len(p.clips)-1])
+		if t, ok := p.top(); ok {
+			r = r.Intersect(t)
 		}
-		p.clips = append(p.clips, r)
+		p.clips = append(p.clips, clipArea{r: r})
 		p.emit(Op{Kind: OpMask, R: r})
 		*p.ops = append(*p.ops, mask...)
 		p.emit(Op{Kind: OpMaskEnd})
@@ -549,8 +556,8 @@ func tileAxis(rep string, a0, n, t float64, pos css.Length, c0, c1 float64) (fir
 // area as l says, clipped to pr with corners prad.
 func (p *painter) tileLayer(img image.Image, w, h float64, l bgLayer, area, pr Rect, prad Radii) {
 	clip := pr
-	if len(p.clips) > 0 {
-		clip = clip.Intersect(p.clips[len(p.clips)-1])
+	if t, ok := p.top(); ok {
+		clip = clip.Intersect(t)
 	}
 	if clip.W <= 0 || clip.H <= 0 {
 		return
@@ -735,11 +742,10 @@ func (p *painter) roundBorders(st *Style, r Rect, bw [4]float64, rad Radii) {
 			continue
 		}
 		cr := Rect{r.X, r.Y, r.W, r.H}
-		if len(p.clips) > 0 {
-			cr = cr.Intersect(p.clips[len(p.clips)-1])
+		if t, ok := p.top(); ok {
+			cr = cr.Intersect(t)
 		}
-		p.clips = append(p.clips, cr)
-		p.emit(Op{Kind: OpClip, R: cr, Pts: wedges[i]})
+		p.reclip(clipArea{r: cr, pts: wedges[i]})
 		side(i)
 		p.popClip()
 	}
@@ -749,8 +755,8 @@ func (p *painter) roundBorders(st *Style, r Rect, bw [4]float64, rad Radii) {
 // whole: only the parts of its tiles that show are drawn.
 func (p *painter) svgParts(si *svg.Image, w, h float64, l bgLayer, area, pr Rect, prad Radii) {
 	clip := pr
-	if len(p.clips) > 0 {
-		clip = clip.Intersect(p.clips[len(p.clips)-1])
+	if t, ok := p.top(); ok {
+		clip = clip.Intersect(t)
 	}
 	if clip.W <= 0 || clip.H <= 0 {
 		return

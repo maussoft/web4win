@@ -20,7 +20,7 @@ type painter struct {
 	page    *Page
 	ops     *[]Op
 	fixed   bool
-	clips   []Rect
+	clips   []clipArea
 	extX    float64
 	extY    float64
 	linkOf  map[*html.Node]string
@@ -47,8 +47,8 @@ func (p *painter) extent(r Rect) {
 	if p.fixed || r.W <= 0 && r.H <= 0 {
 		return
 	}
-	if len(p.clips) > 0 {
-		r = r.Intersect(p.clips[len(p.clips)-1])
+	if t, ok := p.top(); ok {
+		r = r.Intersect(t)
 		if r.W <= 0 || r.H <= 0 {
 			return // clipped away
 		}
@@ -57,12 +57,32 @@ func (p *painter) extent(r Rect) {
 	p.extY = max(p.extY, r.Bottom())
 }
 
-func (p *painter) pushClip(r Rect) {
-	if len(p.clips) > 0 {
-		r = r.Intersect(p.clips[len(p.clips)-1])
+// A clipArea is an area that paint is clipped to: r, in the clips around it,
+// and the polygon pts in it when there is one, as for rounded corners.
+type clipArea struct {
+	r   Rect
+	pts []Point
+}
+
+// top returns the area of the innermost clip, if any.
+func (p *painter) top() (Rect, bool) {
+	if len(p.clips) == 0 {
+		return Rect{}, false
 	}
-	p.clips = append(p.clips, r)
-	p.emit(Op{Kind: OpClip, R: r})
+	return p.clips[len(p.clips)-1].r, true
+}
+
+func (p *painter) pushClip(r Rect) {
+	if t, ok := p.top(); ok {
+		r = r.Intersect(t)
+	}
+	p.reclip(clipArea{r: r})
+}
+
+// reclip clips to c again, as it was before it was popped.
+func (p *painter) reclip(c clipArea) {
+	p.clips = append(p.clips, c)
+	p.emit(Op{Kind: OpClip, R: c.r, Pts: c.pts})
 }
 
 func (p *painter) popClip() {
@@ -70,35 +90,82 @@ func (p *painter) popClip() {
 	p.emit(Op{Kind: OpUnclip})
 }
 
+// An overflowArea is the area that the overflow of a box clips to, with
+// its corners.
+type overflowArea struct {
+	r   Rect
+	rad Radii
+}
+
+// pushOverflow clips to the overflow area a.
+func (p *painter) pushOverflow(a overflowArea) {
+	p.pushRoundClip(a.r, a.rad)
+}
+
 // clipBox is the area that overflow clips to: the padding box, which for
 // a table is without its captions.
-func clipBox(b *Box) Rect {
+func clipBox(b *Box) overflowArea {
 	if b.trackGone {
-		return Rect{X: b.x, Y: b.y}
+		return overflowArea{r: Rect{X: b.x, Y: b.y}}
 	}
 	if b.trackClip && b.st.Overflow == "visible" {
-		return b.paddingBox()
+		return overflowArea{r: b.paddingBox()}
 	}
 	r := overflowClip(b)
 	if b.legend != nil && b.legend.parent == b {
 		// The overflow of a fieldset is that of the box of its content,
-		// below the legend: the legend shows.
+		// below the legend: the legend shows. Its corners are those of
+		// the border, which is lower: they are left square.
 		if top := b.legend.borderBox().Y; top < r.Y {
 			r.H += r.Y - top
 			r.Y = top
 		}
+		return overflowArea{r: r}
 	}
-	if b.kind != kTable {
-		return r
+	bb := b.borderBox()
+	if b.kind == kTable {
+		// The padding box of the table is without its captions; a clip
+		// in x only stays open in y.
+		if pad := b.paddingBox(); r.Y >= pad.Y {
+			y0 := max(r.Y, b.y+b.capTop-b.p[0])
+			y1 := min(r.Bottom(), b.y+b.h-b.capBottom+b.p[2])
+			r.Y, r.H = y0, max(0, y1-y0)
+		}
+		bb.Y += b.capTop
+		bb.H -= b.capTop + b.capBottom
 	}
-	// The padding box of the table is without its captions; a clip
-	// in x only stays open in y.
-	if pad := b.paddingBox(); r.Y >= pad.Y {
-		y0 := max(r.Y, b.y+b.capTop-b.p[0])
-		y1 := min(r.Bottom(), b.y+b.h-b.capBottom+b.p[2])
-		r.Y, r.H = y0, max(0, y1-y0)
+	return overflowArea{r, overflowRadii(b, bb, r)}
+}
+
+// overflowRadii returns the corners of the overflow clip r of b, whose
+// border box is bb. They are rounded only when it clips along both axes:
+// those of the padding box, moved out to the edges of r as the corners of
+// a box shadow are by its spread, so that overflow-clip-margin rounds them
+// more.
+func overflowRadii(b *Box, bb, r Rect) Radii {
+	c := b.st.OvClip
+	if b.st.Overflow != "visible" && (c.X == "" || c.Y == "") {
+		return Radii{}
 	}
-	return r
+	in := b.b
+	rad := usedRadii(b.st, bb).inset(in)
+	if rad.zero() {
+		return rad
+	}
+	pad := Rect{bb.X + in[3], bb.Y + in[0], bb.W - in[1] - in[3], bb.H - in[0] - in[2]}
+	top, right, bottom, left := pad.Y-r.Y, r.Right()-pad.Right(), r.Bottom()-pad.Bottom(), pad.X-r.X
+	rad = Radii{
+		{spreadRadius(rad[0][0], left), spreadRadius(rad[0][1], top)},
+		{spreadRadius(rad[1][0], right), spreadRadius(rad[1][1], top)},
+		{spreadRadius(rad[2][0], right), spreadRadius(rad[2][1], bottom)},
+		{spreadRadius(rad[3][0], left), spreadRadius(rad[3][1], bottom)},
+	}
+	for i := range rad {
+		if rad[i][0] == 0 || rad[i][1] == 0 {
+			rad[i] = [2]float64{} // made square along one axis
+		}
+	}
+	return rad
 }
 
 func clips(b *Box) bool {
@@ -140,7 +207,7 @@ func (p *painter) stackingContext(b *Box) {
 		defer func() {
 			p.fixed = false
 			for _, c := range oldClips {
-				p.emit(Op{Kind: OpClip, R: c})
+				p.emit(Op{Kind: OpClip, R: c.r, Pts: c.pts})
 			}
 		}()
 	}
@@ -150,7 +217,7 @@ func (p *painter) stackingContext(b *Box) {
 	}
 	defer func() { p.fixed, p.clips = oldFixed, oldClips }()
 	for _, r := range b.flowClips {
-		p.pushClip(r)
+		p.pushOverflow(r)
 		defer p.popClip()
 	}
 	if r := b.st.ClipRect; r != nil && b.st.outOfFlow() {
@@ -179,14 +246,14 @@ func (p *painter) stackingContext(b *Box) {
 	// stacking context of its own: they are in this one. cl are the clips
 	// of the boxes on the way to them, abs those that clip an absolute
 	// one: the clips of the positioned boxes, its containing blocks.
-	var hoist func(k *Box, cl, abs []Rect)
-	withClip := func(cl []Rect, k *Box) []Rect {
+	var hoist func(k *Box, cl, abs []overflowArea)
+	withClip := func(cl []overflowArea, k *Box) []overflowArea {
 		if !clips(k) {
 			return cl
 		}
-		return append(append([]Rect{}, cl...), clipBox(k))
+		return append(append([]overflowArea{}, cl...), clipBox(k))
 	}
-	hoist = func(k *Box, cl, abs []Rect) {
+	hoist = func(k *Box, cl, abs []overflowArea) {
 		for _, c := range paintOrder(k) {
 			if stacks(c) {
 				// In tree order, which the sort by z-index keeps.
@@ -212,8 +279,8 @@ func (p *painter) stackingContext(b *Box) {
 	// collect finds the positioned descendants; a relatively positioned
 	// one keeps the clips of the boxes on the way to it (an absolute one
 	// has its containing block above them).
-	var collect func(k *Box, cl []Rect)
-	collect = func(k *Box, cl []Rect) {
+	var collect func(k *Box, cl []overflowArea)
+	collect = func(k *Box, cl []overflowArea) {
 		for _, c := range paintOrder(k) {
 			if c.hoisted && !ownContext(b) && b.parent != nil {
 				continue // painted by the stacking context above
@@ -232,7 +299,7 @@ func (p *painter) stackingContext(b *Box) {
 			}
 			ccl := cl
 			if clips(c) {
-				ccl = append(append([]Rect{}, cl...), clipBox(c))
+				ccl = append(append([]overflowArea{}, cl...), clipBox(c))
 			}
 			collect(c, ccl)
 		}
@@ -241,7 +308,7 @@ func (p *painter) stackingContext(b *Box) {
 	sort.SliceStable(pos, func(i, j int) bool { return zOf(pos[i]) < zOf(pos[j]) })
 	clip := clips(b)
 	if clip {
-		p.pushClip(clipBox(b))
+		p.pushOverflow(clipBox(b))
 	}
 	for _, k := range pos {
 		if zOf(k) < 0 {
@@ -260,7 +327,7 @@ func (p *painter) stackingContext(b *Box) {
 		p.collapsedBorders(t)
 		p.popClip()
 		if clip {
-			p.pushClip(clipBox(b))
+			p.pushOverflow(clipBox(b))
 		}
 	}
 	p.flowFloats(b)
@@ -539,7 +606,7 @@ func (p *painter) outsideClip(b, k *Box, f func()) {
 	top := p.clips[len(p.clips)-1]
 	p.popClip()
 	f()
-	p.pushClip(top)
+	p.reclip(top)
 }
 
 // lines paints the line boxes of a block container and its list marker.

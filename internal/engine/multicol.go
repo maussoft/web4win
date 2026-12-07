@@ -331,13 +331,16 @@ func (p *painter) clipped(b *Box, paint func()) {
 		paint()
 		return
 	}
-	r := clipBox(b)
+	a := clipBox(b)
 	if len(b.colFrags) == 0 {
-		p.pushClip(r)
+		p.pushOverflow(a)
 		paint()
 		p.popClip()
 		return
 	}
+	// The pieces are clipped square: the rounded corners are those of
+	// the whole box, and would be at its ends only.
+	r := a.r
 	for _, f := range b.colFrags {
 		c := Rect{r.X + f.dx, r.Y + f.dy, r.W, r.H}
 		top, bottom := max(c.Y, f.top), min(c.Bottom(), f.bottom)

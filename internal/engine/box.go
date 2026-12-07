@@ -139,11 +139,11 @@ type Box struct {
 	colWidths         []float64
 	colX, colEnd      []float64 // the left and right edges of the columns of a table from its x, collapsed ones without width
 	grid              *tableGrid
-	placed            bool   // a float or positioned box that was placed already
-	inlineParent      *Box   // the inline box a float is in, for containing blocks
-	flowClips         []Rect // the overflow clips of the boxes between a relative box and its stacking context
-	clamped           bool   // after the clamp point of a line-clamp container: not painted
-	hoisted           bool   // positioned with a z-index under a positioned box without one: in the stacking context above
+	placed            bool           // a float or positioned box that was placed already
+	inlineParent      *Box           // the inline box a float is in, for containing blocks
+	flowClips         []overflowArea // the overflow clips of the boxes between a relative box and its stacking context
+	clamped           bool           // after the clamp point of a line-clamp container: not painted
+	hoisted           bool           // positioned with a z-index under a positioned box without one: in the stacking context above
 	// A table cell in collapsed rows or columns only is not drawn;
 	// trackClip clips the content of one that spans some of them.
 	trackGone, trackClip bool
