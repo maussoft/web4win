@@ -12,7 +12,7 @@ Script-driven tests (testharness.js, Acid3) are out of scope.
 
 Each suite runs as its own test (`TestWPTCSS2`, `TestWPTSelectors` and so
 on) with its own list of known failures in
-`internal/raster/testdata/wpt-*-fail.txt`. Counts are of v0.1.11.
+`internal/raster/testdata/wpt-*-fail.txt`. Counts are of v0.1.11 plus the commits after it.
 
 - **css/CSS2**: 5782 of 5860 pass.
   - [x] XHTML, bidi, collapsing borders, outlines, floats, clearance and
@@ -38,7 +38,7 @@ on) with its own list of known failures in
     `:nth-child(An+B of S)`, `:lang()`, `:dir()`, form states, `:open`
   - [ ] shadow DOM (`:host`, featureless), `:visited`, SVG `<use>`,
     Arabic glyphs in `::first-line`
-- **css/css-backgrounds**: 452 of 490 pass.
+- **css/css-backgrounds**: 455 of 490 pass.
   - [x] background layers, origin, clip (also `text` and `border-area`),
     `round`/`space`, gradients, `border-radius`, `box-shadow`
   - [ ] `background-blend-mode`, `background-attachment: local`, extreme
@@ -48,7 +48,7 @@ on) with its own list of known failures in
     wrap, percentages, aspect-ratio, abspos children, paint order
   - [ ] writing modes, images without a natural size, tables as items,
     form controls, baseline synthesis
-- **css/css-text**: 1079 of 1466 pass.
+- **css/css-text**: 1084 of 1466 pass.
   - [x] white-space, line breaking (UAX 14 basics), word-break,
     overflow-wrap, soft hyphens, tab-size, text-align
   - [ ] web fonts (about 260 tests, see css-fonts), textarea layout,
@@ -69,22 +69,29 @@ on) with its own list of known failures in
 - **css/css-box**: 36 of 39 pass.
   - [x] `margin-trim`
   - [ ] multicol spanners
-- **css/css-sizing**: 468 of 572 pass.
+- **css/css-sizing**: 473 of 572 pass.
   - [x] `aspect-ratio`, `min-content`/`max-content`/`fit-content`/
     `stretch` sizes, size containment, `contain-intrinsic-size`
   - [ ] iframes, replaced elements like video and object, writing modes,
     grid and flex aspect-ratio corner cases
-- **css/css-position**: 79 of 135 pass.
+- **css/css-position**: 78 of 135 pass.
   - [x] sticky at the initial scroll position, inline containing blocks,
     transforms as containing blocks, translate transforms
   - [ ] multicol, writing modes, sticky after scrolling, static positions
     in right-to-left lines, abspos centering in flex containers
-- **css/css-tables**: 107 of 145 pass.
-  - [ ] empty columns, `visibility: collapse` on columns, writing modes,
-    collapsed border painting, row and column backgrounds
-- **css/css-lists**: 133 of 160 pass.
-  - [x] list-item counter, reversed lists, `::marker`, `counter-set`
-  - [ ] `@counter-style`, bidi in markers, marker alignment
+- **css/css-tables**: 117 of 145 pass.
+  - [x] column widths from `<col>`, spanning cells, empty columns,
+    intrinsic sizes with min and max widths, percentage padding
+  - [ ] `visibility: collapse` on columns, writing modes, collapsed
+    border painting, row and column background images, abspos tables
+    (`layoutAbs` may count the margins of a table twice)
+- **css/css-lists**: 151 of 160 pass.
+  - [x] list-item counter, reversed lists, `::marker`, `counter-set`,
+    `@counter-style`, markers as bidi isolates, gradient markers,
+    `align-content` on blocks, `-webkit-text-fill-color`
+  - [ ] reversed lists nested directly in a list (8 tests expect the
+    ancestor scoping of csswg issue 5477 that the spec dropped, and
+    would break counter-list-item-2), multicol (string-005b)
 - **css/css-overflow**: 418 of 583 pass.
   - [x] `text-overflow`, `line-clamp`, `overflow-x`/`-y`,
     `overflow-clip-margin`
@@ -93,7 +100,7 @@ on) with its own list of known failures in
 - **css/css-display**: 109 of 123 pass.
   - [x] multi-keyword `display`, `run-in`, `display: contents`
   - [ ] `display: contents` on form controls and details, run-in cases
-- **css/css-grid**: 723 of 1674 pass.
+- **css/css-grid**: 720 of 1674 pass.
   - [x] the grid track sizing algorithm, placement, named areas,
     alignment, baselines, abspos in grid areas
   - [ ] subgrid (46), grid-lanes/masonry (about 800, out of scope),
