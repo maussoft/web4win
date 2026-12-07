@@ -1017,11 +1017,11 @@ func (l *layouter) flexIntrinsic(b *Box) (float64, float64) {
 		} else {
 			it.base = k.contentWidth(basis, 0)
 		}
-		if r := k.aspectRatio(); r > 0 && ks.Width.Auto && k.kind != kReplaced {
+		if r := k.aspectRatio(); r > 0 && ks.Width.Auto {
 			// A definite height gives the width through the ratio.
 			cross := -1.0
 			switch {
-			case !ks.Height.Auto && !ks.Height.IsPct():
+			case !ks.Height.Auto && !ks.Height.IsPct() && k.kind != kReplaced:
 				cross = k.contentHeight(ks.Height, 0)
 			case !ax.wrap && flexAlign(k, b, ax) == "stretch" && ks.Height.Px != -1 &&
 				!ks.Margin[0].Auto && !ks.Margin[2].Auto && !st.Height.Auto && !st.Height.IsPct():
@@ -1341,6 +1341,7 @@ func resolveFlexible(ln []*flexItem, space, gap float64, outer func(*flexItem) f
 // inside do not resolve against it. With ignoreH, the height property
 // does not count either, for the height of the content.
 func (l *layouter) flexItemLayout(k, c *Box, w, h float64, hDef, ignoreH bool) {
+	unplaceFloats(k) // from an earlier layout of the item
 	k.w = max(0, w)
 	k.x = k.m[3] + k.b[3] + k.p[3]
 	k.y = k.m[0] + k.b[0] + k.p[0]

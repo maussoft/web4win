@@ -16,7 +16,6 @@ css/css-flexbox/baseline-synthesis-002.html
 css/css-flexbox/baseline-synthesis-003.html
 css/css-flexbox/baseline-synthesis-004.html
 css/css-flexbox/baseline-synthesis-vert-lr-line-under.html
-css/css-flexbox/column-flex-child-with-max-width.html
 css/css-flexbox/content-height-with-scrollbars.html
 css/css-flexbox/cross-axis-scrollbar.html
 css/css-flexbox/css-flexbox-row-reverse-wrap-reverse.html
