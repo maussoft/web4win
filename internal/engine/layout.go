@@ -415,7 +415,10 @@ func (l *layouter) besideEdges(b *Box, fl *floats, top, h, l0, r0, x, cbW float6
 // establishesBFC tells that the box starts a new block formatting context.
 func (b *Box) establishesBFC() bool {
 	st := b.st
-	if st.floats() || st.outOfFlow() || st.Overflow != "visible" || st.ListRoot {
+	if st.floats() || st.outOfFlow() || st.ListRoot {
+		return true
+	}
+	if st.Overflow != "visible" && !viewportOverflow(b) {
 		return true
 	}
 	switch st.Display {
@@ -426,6 +429,14 @@ func (b *Box) establishesBFC() bool {
 		return true
 	}
 	return b.node != nil && (b.node.DataAtom == atom.Html || b.node.DataAtom == atom.Button || b.node.DataAtom == atom.Fieldset)
+}
+
+// viewportOverflow tells that the overflow of b is that of the viewport:
+// b is the body and the root's overflow is visible.
+func viewportOverflow(b *Box) bool {
+	p := b.parent
+	return b.node != nil && b.node.DataAtom == atom.Body && p != nil && p.node != nil &&
+		p.node.DataAtom == atom.Html && p.st.Overflow == "visible"
 }
 
 // ---- shifting ----

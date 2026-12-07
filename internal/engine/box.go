@@ -548,6 +548,9 @@ func (bd *builder) build(n *html.Node, parent *Style) []*Box {
 		return nil
 	}
 	st := ns.st
+	if st.Display == "contents" && contentsAsNone(n) {
+		return nil
+	}
 	bd.elem = revKey{n: n}
 	bd.applyCounters(st)
 	if st.Display == "contents" {
@@ -822,6 +825,19 @@ func (bd *builder) contentItem(n *html.Node, st *Style, c string) string {
 	return ""
 }
 
+// contentsAsNone tells that display: contents on n is display: none, as
+// HTML says for replaced elements, form controls and some others whose
+// content is not their children.
+func contentsAsNone(n *html.Node) bool {
+	switch n.DataAtom {
+	case atom.Br, atom.Wbr, atom.Meter, atom.Progress, atom.Canvas, atom.Embed, atom.Object,
+		atom.Audio, atom.Iframe, atom.Img, atom.Video, atom.Input, atom.Textarea, atom.Select,
+		atom.Frame, atom.Frameset:
+		return true
+	}
+	return false
+}
+
 // inlineMarker returns the marker of an inline list item, an inline box
 // at the start of its content.
 func (bd *builder) inlineMarker(b *Box) []*Box {
@@ -893,6 +909,10 @@ func (bd *builder) pseudoBox(n *html.Node, st *Style, which string) []*Box {
 		t := bd.newBox(kText, nil, textStyle(st))
 		t.text, t.parent = text.String(), b
 		b.kids = append(b.kids, t)
+	}
+	if st.Display == "contents" {
+		// Its content is in place of the box.
+		return b.kids
 	}
 	bd.fixup(b)
 	return []*Box{b}
