@@ -317,7 +317,7 @@ func (s *Style) units() css.Units {
 		capH = 0.8
 	}
 	capH *= s.adjustScale()
-	return css.Units{Em: s.FontSize, Rem: s.rootSize, Ex: s.FontSize * s.exRatio(), Ch: s.FontSize * s.chRatio(), Cap: s.FontSize * capH,
+	return css.Units{Em: s.FontSize, Rem: s.rootSize, Ex: s.FontSize * s.exRatio(), Ch: s.FontSize * s.chRatio(), Ic: s.FontSize * s.icRatio(), IcSet: true, Cap: s.FontSize * capH,
 		Lh: s.lineHeightPx(s.normalLineHeight()), Rlh: s.rootLH, VW: s.vw, VH: s.vh, Scale: s.scale}
 }
 
@@ -338,6 +338,17 @@ func (s *Style) chRatio() float64 {
 		return 0.6
 	}
 	return 0.5
+}
+
+// icRatio is the advance of the ideograph 水 in em in the font that draws
+// it, which may be 0; 1 when the font is not known. The fonts draw the
+// ideographs they lack 1em wide.
+func (s *Style) icRatio() float64 {
+	f := s.fonts.font(s)
+	if f == nil {
+		return 1
+	}
+	return f.Width("水") / math.Round(max(1, s.FontSize))
 }
 
 // exRatio is the x-height of the font in em. Web fonts tell it, the
