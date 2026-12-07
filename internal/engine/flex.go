@@ -127,6 +127,15 @@ func (l *layouter) layoutFlex(c *Box, cssH float64) {
 // when that is -1: a flex item can have a height that is not definite.
 func (l *layouter) layoutFlexPct(c *Box, cssH, pctH float64) {
 	st := c.st
+	if cssH < 0 && st.AspectRatio > 0 && st.Height.Auto {
+		// The height follows from the width through aspect-ratio.
+		h := c.w / st.AspectRatio
+		if st.BoxSizing == "border-box" {
+			h = (c.w+c.bpH())/st.AspectRatio - c.bpV()
+		}
+		cssH = c.clampH(max(0, h), c.parentHeight())
+		pctH = cssH
+	}
 	ax := flexAxesOf(st)
 	row := ax.row
 	c.cssHeight = pctH
@@ -253,7 +262,12 @@ func (l *layouter) layoutFlexPct(c *Box, cssH, pctH float64) {
 	for _, it := range items {
 		k := it.b
 		if row {
-			l.flexItemLayout(k, c, it.main, -1, true, false)
+			h := -1.0
+			if r := k.aspectRatio(); r > 0 && k.kind != kReplaced && k.st.Height.Auto {
+				// The height follows from the width through the ratio.
+				h = k.clampH(it.main/r, c.cssHeight)
+			}
+			l.flexItemLayout(k, c, it.main, h, true, false)
 		} else {
 			l.flexItemLayout(k, c, it.crossW, it.main, pctMain >= 0 || it.defBasis, false)
 		}
@@ -789,7 +803,7 @@ func (l *layouter) newFlexItem(k, c *Box, ax flexAxes, pctMain float64) *flexIte
 			contentMain = cross * ratio
 		case row:
 			contentMain = cmx - k.bpH()
-		case ratio > 0 && (it.defCross || k.kind == kReplaced):
+		case ratio > 0:
 			contentMain = cross / ratio
 		default:
 			l.flexItemLayout(k, c, cross, -1, false, true)

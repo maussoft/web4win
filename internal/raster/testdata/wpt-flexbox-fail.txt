@@ -7,7 +7,6 @@ css/css-flexbox/alignment/flex-align-baseline-column-vert-rl-rtl-wrap-reverse.ht
 css/css-flexbox/aspect-ratio-intrinsic-size-001.html
 css/css-flexbox/aspect-ratio-intrinsic-size-007.html
 css/css-flexbox/aspect-ratio-nonreplaced-max-content-contribution-001.html
-css/css-flexbox/aspect-ratio-transferred-max-size.html
 css/css-flexbox/auto-margins-003.html
 css/css-flexbox/balance/balance-002.html
 css/css-flexbox/balance/balance-line-count-intrinsic-002.html
@@ -27,8 +26,6 @@ css/css-flexbox/css-flexbox-row.html
 css/css-flexbox/css-flexbox-test1.html
 css/css-flexbox/fieldset-baseline-alignment.html
 css/css-flexbox/fixed-table-layout-with-percentage-width-in-flex-item.html
-css/css-flexbox/flex-aspect-ratio-cross-size-001.html
-css/css-flexbox/flex-aspect-ratio-cross-size-002.html
 css/css-flexbox/flex-aspect-ratio-img-column-008.html
 css/css-flexbox/flex-aspect-ratio-img-column-012.html
 css/css-flexbox/flex-aspect-ratio-img-column-013.html
