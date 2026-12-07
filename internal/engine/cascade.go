@@ -588,20 +588,28 @@ func hints(n *html.Node, u css.Units) []css.Decl {
 				add("counter-set", "list-item "+strconv.Itoa(num))
 			}
 		}
+		// The numbering types of ol and li match case-sensitively, the
+		// bullets of ul and li not.
 		if v, ok := attr("type"); ok {
-			switch v {
-			case "1":
-				add("list-style-type", "decimal")
-			case "a":
-				add("list-style-type", "lower-alpha")
-			case "A":
-				add("list-style-type", "upper-alpha")
-			case "i":
-				add("list-style-type", "lower-roman")
-			case "I":
-				add("list-style-type", "upper-roman")
-			case "disc", "circle", "square", "none":
-				add("list-style-type", v)
+			if n.DataAtom != atom.Ul {
+				switch v {
+				case "1":
+					add("list-style-type", "decimal")
+				case "a":
+					add("list-style-type", "lower-alpha")
+				case "A":
+					add("list-style-type", "upper-alpha")
+				case "i":
+					add("list-style-type", "lower-roman")
+				case "I":
+					add("list-style-type", "upper-roman")
+				}
+			}
+			if n.DataAtom != atom.Ol {
+				switch v = asciiLower(v); v {
+				case "disc", "circle", "square", "none":
+					add("list-style-type", v)
+				}
 			}
 		}
 	}
