@@ -151,16 +151,36 @@ func (l *layouter) layoutFlex(c *Box, cssH float64) {
 // -1, whose percentages of heights resolve against pctH, or not at all
 // when that is -1: a flex item can have a height that is not definite.
 func (l *layouter) layoutFlexPct(c *Box, cssH, pctH float64) {
-	st := c.st
-	if cssH < 0 && st.AspectRatio > 0 && st.Height.Auto {
-		// The height follows from the width through aspect-ratio.
-		h := c.w / st.AspectRatio
-		if st.BoxSizing == "border-box" {
-			h = (c.w+c.bpH())/st.AspectRatio - c.bpV()
+	if cssH < 0 && c.blockRatio() > 0 && c.st.Height.Auto {
+		// The height follows from the width through aspect-ratio, and
+		// the content may make it taller.
+		rh := c.clampH(c.ratioH(c.w), c.parentHeight())
+		l.layoutFlexSized(c, rh, rh)
+		if c.ratioGrows() {
+			if h := c.clampH(contentBottom(c)-c.y, c.parentHeight()); h > rh+0.01 {
+				l.layoutFlexSized(c, h, h)
+			}
 		}
-		cssH = c.clampH(max(0, h), c.parentHeight())
-		pctH = cssH
+		return
 	}
+	l.layoutFlexSized(c, cssH, pctH)
+}
+
+// contentBottom returns the bottom of the margin boxes of the children of
+// b that are in flow.
+func contentBottom(b *Box) float64 {
+	y := b.y
+	for _, k := range b.kids {
+		if !k.outOfFlow() {
+			y = max(y, k.marginBox().Bottom())
+		}
+	}
+	return y
+}
+
+// layoutFlexSized is layoutFlexPct for a height that is settled.
+func (l *layouter) layoutFlexSized(c *Box, cssH, pctH float64) {
+	st := c.st
 	ax := flexAxesOf(st)
 	row := ax.row
 	c.cssHeight = pctH

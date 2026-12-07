@@ -6,7 +6,6 @@ css/css-flexbox/alignment/flex-align-baseline-column-vert-lr-rtl-wrap-reverse.ht
 css/css-flexbox/alignment/flex-align-baseline-column-vert-rl-rtl-wrap-reverse.html
 css/css-flexbox/aspect-ratio-intrinsic-size-001.html
 css/css-flexbox/aspect-ratio-intrinsic-size-007.html
-css/css-flexbox/aspect-ratio-nonreplaced-max-content-contribution-001.html
 css/css-flexbox/auto-margins-003.html
 css/css-flexbox/balance/balance-002.html
 css/css-flexbox/balance/balance-line-count-intrinsic-002.html
@@ -39,13 +38,10 @@ css/css-flexbox/flex-container-line-if-empty-vertical-writing-mode.html
 css/css-flexbox/flex-container-max-content-001.html
 css/css-flexbox/flex-container-min-content-001.html
 css/css-flexbox/flex-grow-009.html
-css/css-flexbox/flex-item-aspect-ratio-svg-use-symbol-001.html
 css/css-flexbox/flex-item-content-is-min-width-max-content.html
 css/css-flexbox/flex-item-max-height-min-content.html
 css/css-flexbox/flex-item-max-width-min-content-002.html
 css/css-flexbox/flex-item-max-width-min-content.html
-css/css-flexbox/flex-item-transferred-sizes-padding-border-sizing.html
-css/css-flexbox/flex-item-transferred-sizes-padding-content-sizing.html
 css/css-flexbox/flexbox-align-self-baseline-horiz-006.xhtml
 css/css-flexbox/flexbox-align-self-baseline-horiz-008.xhtml
 css/css-flexbox/flexbox-align-self-horiz-002.xhtml
