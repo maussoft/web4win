@@ -54,7 +54,6 @@ css/css-text-decor/text-decoration-skip-spaces-003.html
 css/css-text-decor/text-decoration-skip-spaces-004.html
 css/css-text-decor/text-decoration-skip-spaces-005.html
 css/css-text-decor/text-decoration-skip-spaces-006.html
-css/css-text-decor/text-decoration-subelements-002.html
 css/css-text-decor/text-decoration-thickness-fixed.html
 css/css-text-decor/text-decoration-thickness-vertical-001.html
 css/css-text-decor/text-decoration-thickness-vertical-002.html

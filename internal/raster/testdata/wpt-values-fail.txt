@@ -32,9 +32,6 @@ css/css-values/ch-unit-016.html
 css/css-values/ch-unit-017.html
 css/css-values/ch-unit-018.html
 css/css-values/ch-unit-019.html
-css/css-values/ex-unit-001.html
-css/css-values/ex-unit-002.html
-css/css-values/ex-unit-003.html
 css/css-values/ic-unit-001.html
 css/css-values/ic-unit-002.html
 css/css-values/ic-unit-003.html

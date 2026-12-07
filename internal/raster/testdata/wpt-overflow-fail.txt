@@ -73,7 +73,6 @@ css/css-overflow/line-clamp/line-clamp-with-text-overflow-first-line-001.html
 css/css-overflow/line-clamp/line-clamp-with-text-overflow-grapheme-001.html
 css/css-overflow/line-clamp/line-clamp-with-text-overflow-hanging-punctuation-001.html
 css/css-overflow/line-clamp/line-clamp-with-text-overflow-string-004.html
-css/css-overflow/line-clamp/line-clamp-with-text-overflow-string-005.html
 css/css-overflow/line-clamp/line-clamp-with-text-overflow-string-006.html
 css/css-overflow/line-clamp/line-clamp-with-text-overflow-string-007.html
 css/css-overflow/line-clamp/line-clamp-with-text-overflow-string-008.html
@@ -92,7 +91,6 @@ css/css-overflow/overflow-clip-margin-visual-box-and-value-with-border-radius.ht
 css/css-overflow/overflow-clip-x-visible-y-svg.html
 css/css-overflow/overflow-clip-y-visible-x-svg.html
 css/css-overflow/overflow-img-scroll-non-replaced.html
-css/css-overflow/overflow-no-frameset-propagation.html
 css/css-overflow/paint-containment-svg.html
 css/css-overflow/rounded-overflow-clip-visible.html
 css/css-overflow/rounded-overflow-visible-clip.html
@@ -147,12 +145,8 @@ css/css-overflow/text-overflow-ellipsis-vertical-001.html
 css/css-overflow/text-overflow-ellipsis-vertical-rtl-001.html
 css/css-overflow/text-overflow-in-textarea.html
 css/css-overflow/text-overflow-ruby.html
-css/css-overflow/text-overflow-string-003.html
-css/css-overflow/text-overflow-string-005.html
 css/css-overflow/text-overflow-string-006.html
-css/css-overflow/text-overflow-string-007.html
 css/css-overflow/text-overflow-string-008.html
-css/css-overflow/text-overflow-string-009.html
 css/css-overflow/text-overflow-string-010.html
 css/css-overflow/text-overflow-string-011.html
 css/css-overflow/text-overflow-string-013.html

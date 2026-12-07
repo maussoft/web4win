@@ -21,7 +21,6 @@ css/css-fonts/font-family-name-014.xht
 css/css-fonts/font-family-name-015.xht
 css/css-fonts/font-family-name-021.xht
 css/css-fonts/font-family-name-024.xht
-css/css-fonts/font-feature-resolution-001.html
 css/css-fonts/font-feature-settings-tibetan.html
 css/css-fonts/font-kerning-03.html
 css/css-fonts/font-palette-13.html
@@ -39,7 +38,6 @@ css/css-fonts/font-palette-8.html
 css/css-fonts/font-palette-9.html
 css/css-fonts/font-size-adjust-012.html
 css/css-fonts/font-size-adjust-013.html
-css/css-fonts/font-size-adjust-order-001.html
 css/css-fonts/font-synthesis-07.html
 css/css-fonts/font-synthesis-position-001.html
 css/css-fonts/font-synthesis-small-caps-first-letter.html
@@ -70,7 +68,6 @@ css/css-fonts/rch-in-monospace.html
 css/css-fonts/rex-in-monospace.html
 css/css-fonts/ric-in-monospace.html
 css/css-fonts/separators.html
-css/css-fonts/size-adjust.tentative.html
 css/css-fonts/small-caps-letter-spacing-001.html
 css/css-fonts/small-caps-letter-spacing-002.html
 css/css-fonts/standard-font-family-11.html

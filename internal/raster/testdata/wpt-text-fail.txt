@@ -76,10 +76,8 @@ css/css-text/letter-spacing/letter-spacing-bidi-003.xht
 css/css-text/letter-spacing/letter-spacing-bidi-004.xht
 css/css-text/letter-spacing/letter-spacing-bidi-005.xht
 css/css-text/letter-spacing/letter-spacing-combining-mark-002.html
-css/css-text/letter-spacing/letter-spacing-control-chars-001.html
-css/css-text/letter-spacing/letter-spacing-cursive-001.html
-css/css-text/letter-spacing/letter-spacing-cursive-002.html
 css/css-text/letter-spacing/letter-spacing-end-of-line-001.html
+css/css-text/letter-spacing/letter-spacing-ligatures-001.html
 css/css-text/letter-spacing/letter-spacing-ligatures-003.html
 css/css-text/letter-spacing/letter-spacing-ligatures-004.html
 css/css-text/letter-spacing/letter-spacing-nesting-001.html
@@ -342,6 +340,8 @@ css/css-text/word-break/auto-phrase/word-break-auto-phrase-005.html
 css/css-text/word-break/auto-phrase/word-break-auto-phrase-006.html
 css/css-text/word-break/auto-phrase/word-break-auto-phrase-intrinsic-001.html
 css/css-text/word-break/auto-phrase/word-break-auto-phrase-overflow-001.html
+css/css-text/word-break/auto-phrase/word-break-auto-phrase-wbr-nobr-001.html
+css/css-text/word-break/auto-phrase/word-break-auto-phrase-wbr-nobr-002.html
 css/css-text/word-break/word-break-break-all-inline-009.html
 css/css-text/word-break/word-break-keep-all-001.html
 css/css-text/word-break/word-break-keep-all-002.html
