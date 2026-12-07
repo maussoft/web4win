@@ -957,8 +957,9 @@ func (l *layouter) mcRows(b *Box, m *multicol, segs []mcSeg, cssH, avail float64
 					used = set.h
 				}
 			}
-			if cut && !math.IsInf(avail, 1) {
-				// Its columns reach the end of the fragmentainer.
+			if cut && !math.IsInf(avail, 1) && (len(s.units) > 0 || seg.spanner == nil) {
+				// Its columns reach the end of the fragmentainer, unless
+				// they are empty before a spanner.
 				set.h = max(h, room)
 				used = set.h
 			}
