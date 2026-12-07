@@ -127,6 +127,7 @@ type Box struct {
 	spanRects         []Rect   // inline boxes: the rectangles of their fragments
 	spanSt            []*Style // and their style on each, as ::first-line has it; nil for the box's
 	atomRects         []Rect   // inline boxes: the border boxes of the atomic inlines in them
+	colRects          []Rect   // inline boxes in columns: spanRects in the single column, before the columns place them; see colPieces
 	minW, maxW        float64
 	cMinW, cMaxW      float64 // the same of the content alone, when cDone
 	cDone             bool

@@ -499,6 +499,10 @@ func shift(b *Box, dx, dy float64) {
 		b.spanRects[i].X += dx
 		b.spanRects[i].Y += dy
 	}
+	for i := range b.colRects {
+		b.colRects[i].X += dx
+		b.colRects[i].Y += dy
+	}
 	for i := range b.atomRects {
 		b.atomRects[i].X += dx
 		b.atomRects[i].Y += dy
@@ -1507,7 +1511,7 @@ func (l *layouter) containingBlockOf(b *Box) (Rect, *Box) {
 				return p.gridLast.absArea(b), p // its grid area
 			}
 			if p.kind == kInline {
-				if r, ok := inlineCB(p); ok {
+				if r, _, ok := inlineCB(p, absFlows(b)); ok {
 					return r, p
 				}
 				continue

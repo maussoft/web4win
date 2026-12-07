@@ -205,9 +205,21 @@ func translation(k *Box) (dx, dy float64) {
 // inlineCB returns the containing block that a positioned inline box
 // makes: from the start of its first fragment to the end of its last,
 // and from the top of the highest to the bottom of the lowest, inside the
-// borders. An inline split around blocks counts all its pieces.
-func inlineCB(p *Box) (Rect, bool) {
+// borders. An inline split around blocks counts all its pieces. With
+// single, the fragments of an inline that columns break are taken where
+// they are in the single column, with the columns that place them; see
+// absInColumns.
+func inlineCB(p *Box, single bool) (Rect, []colPiece, bool) {
 	var rects []Rect
+	var pieces []colPiece
+	add := func(k *Box) {
+		if single && len(k.colPieces) > 0 && len(k.colRects) == len(k.spanRects) {
+			rects = append(rects, k.colRects...)
+			pieces = k.colPieces
+			return
+		}
+		rects = append(rects, k.spanRects...)
+	}
 	root := p.parent
 	for root != nil && (root.kind == kInline || root.node == nil) && root.parent != nil {
 		root = root.parent
@@ -216,7 +228,7 @@ func inlineCB(p *Box) (Rect, bool) {
 	walk = func(b *Box) {
 		for _, k := range b.kids {
 			if k.kind == kInline && k.node == p.node && p.node != nil || k == p {
-				rects = append(rects, k.spanRects...)
+				add(k)
 				continue
 			}
 			if k.kind == kInline || k.node == nil && k.kind == kBlock {
@@ -227,10 +239,10 @@ func inlineCB(p *Box) (Rect, bool) {
 	if root != nil && p.node != nil {
 		walk(root)
 	} else {
-		rects = p.spanRects
+		add(p)
 	}
 	if len(rects) == 0 {
-		return Rect{}, false
+		return Rect{}, nil, false
 	}
 	// A fragment that bidi reordering splits on its line counts whole.
 	first, last := rects[0], rects[len(rects)-1]
@@ -258,5 +270,5 @@ func inlineCB(p *Box) (Rect, bool) {
 	// fragments.
 	left, right = left+p.b[3], max(left+p.b[3], right-p.b[1])
 	top, bottom = top+p.b[0], max(top+p.b[0], bottom-p.b[2])
-	return Rect{left, top, right - left, bottom - top}, true
+	return Rect{left, top, right - left, bottom - top}, pieces, true
 }

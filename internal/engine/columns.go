@@ -1020,6 +1020,12 @@ func (p *mcPlacer) flow(k *Box) {
 	case kInline:
 		c := p.pieces[p.at(k.y)]
 		moveOwn(k, c.dx, c.dy)
+		if p.nested == 0 {
+			// Absolutely positioned boxes that it is the containing
+			// block of are laid out in the single column, see
+			// absInColumns.
+			k.colRects, k.colPieces = slices.Clone(k.spanRects), p.pieces
+		}
 		for i := range k.spanRects {
 			r := &k.spanRects[i]
 			c := p.pieces[p.at(r.Y)]
@@ -1238,20 +1244,47 @@ func hasSpanner(b *Box) bool {
 // columns break into those columns, in pieces as the content of that
 // block. One at its static position is there already, unless it is in
 // that block, see mcPlacer.box.
+//
+// One whose containing block is an inline box in columns is laid out
+// where the fragments of that box are in the single column, and moves to
+// the columns in the same way: the containing block of an inline that the
+// columns break is one rectangle in the single column, and the box is in
+// as many pieces as that rectangle.
 func absInColumns(b *Box) {
-	if b.st.Position != "absolute" || b.st.Top.Auto && b.st.Bottom.Auto && !b.staticFlow {
+	if !absFlows(b) && !b.staticFlow {
 		return
 	}
-	if p := absCB(b); p != nil && p.kind == kBlock && len(p.colFrags) > 0 {
-		pl := mcPlacer{pieces: p.colPieces, atomic: map[*Box]int{}}
+	var pieces []colPiece
+	switch p := absCB(b); {
+	case p == nil:
+	case p.kind == kBlock && len(p.colFrags) > 0:
+		pieces = p.colPieces
+	case p.kind == kInline && absFlows(b):
+		_, pieces, _ = inlineCB(p, true)
+	}
+	if pieces != nil {
+		pl := mcPlacer{pieces: pieces, atomic: map[*Box]int{}}
 		pl.flow(b)
 	}
+}
+
+// absFlows tells that an absolutely positioned box is placed from its
+// containing block rather than its static position in the block axis, so
+// that it goes in the columns that break that containing block.
+func absFlows(b *Box) bool {
+	return b.st.Position == "absolute" && !(b.st.Top.Auto && b.st.Bottom.Auto)
 }
 
 // absCB returns the box that is the containing block of an absolutely
 // positioned box.
 func absCB(b *Box) *Box {
-	for p := b.parent; p != nil; p = p.parent {
+	next := func(p *Box) *Box {
+		if p.inlineParent != nil {
+			return p.inlineParent // in an inline box
+		}
+		return p.parent
+	}
+	for p := next(b); p != nil; p = next(p) {
 		if p.st.positioned() || p.st.containsFixed() && p.kind != kInline {
 			return p
 		}
