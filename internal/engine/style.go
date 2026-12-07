@@ -2306,10 +2306,12 @@ func (s *Style) finish(parent *Style) {
 		// of the flow and atomic inline boxes.
 		s.Decos, s.DecoAll = nil, 0
 	}
-	if s.Deco != 0 {
+	// Decorations pass down the box tree: an element without a box does
+	// not decorate its content.
+	if s.Deco != 0 && s.Display != "contents" {
 		s.Decos = append(s.Decos[:len(s.Decos):len(s.Decos)], s)
+		s.DecoAll |= s.Deco
 	}
-	s.DecoAll |= s.Deco
 }
 
 // familyIdentRe matches a CSS identifier.

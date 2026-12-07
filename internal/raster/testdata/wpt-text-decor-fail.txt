@@ -7,8 +7,6 @@ css/css-text-decor/text-decoration-inset-018.html
 css/css-text-decor/text-decoration-inset-021.html
 css/css-text-decor/text-decoration-inset-023.html
 css/css-text-decor/text-decoration-inset-orthogonal-block-001.html
-css/css-text-decor/text-decoration-propagation-display-contents-002.html
-css/css-text-decor/text-decoration-propagation-display-contents.html
 css/css-text-decor/text-decoration-skip-spaces-001.html
 css/css-text-decor/text-decoration-thickness-fixed.html
 css/css-text-decor/text-decoration-thickness-vertical-001.html
