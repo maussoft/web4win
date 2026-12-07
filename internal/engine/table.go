@@ -928,7 +928,7 @@ func (l *layouter) tableRows(t *Box) {
 					continue
 				}
 				if dy := rowBase - cellBaseline(cell); dy > 0 {
-					shiftCellContent(cell, dy)
+					shiftContent(cell, dy)
 					cell.h += dy
 				}
 				if cell.rowSpan == 1 {
@@ -1106,7 +1106,7 @@ func (l *layouter) tableRows(t *Box) {
 				dy = free
 			}
 			if dy != 0 {
-				shiftCellContent(cell, dy)
+				shiftContent(cell, dy)
 			}
 		}
 	}
@@ -1163,18 +1163,18 @@ func cellBaseline(cell *Box) float64 {
 	return cell.y + cell.h - top
 }
 
-// shiftCellContent moves the content of a cell down by dy.
-func shiftCellContent(cell *Box, dy float64) {
-	for _, k := range cell.kids {
+// shiftContent moves the content of a block container down by dy.
+func shiftContent(b *Box, dy float64) {
+	for _, k := range b.kids {
 		shift(k, 0, dy)
 	}
-	for _, ln := range cell.lines {
+	for _, ln := range b.lines {
 		ln.y += dy
 		ln.baseline += dy
 		for i := range ln.frags {
 			ln.frags[i].y += dy
 		}
 	}
-	cell.baseline += dy
-	cell.lastBase += dy
+	b.baseline += dy
+	b.lastBase += dy
 }

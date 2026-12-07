@@ -232,6 +232,22 @@ func (g *gridLayout) baselineShims(items []*gridItem, set func(*gridItem, float6
 	}
 }
 
+// shimBy moves an item aligned by its baselines, or its content when
+// aligned by align-content, down by shim for its first baseline or up by
+// shim for its last.
+func (it *gridItem) shimBy(shim float64) {
+	if it.baseline == 2 {
+		shim = -shim
+	}
+	switch {
+	case it.baseline == 0:
+	case it.byContent:
+		shiftContent(it.b, shim)
+	default:
+		shift(it.b, 0, shim)
+	}
+}
+
 // ---- alignment ----
 
 // selfAlign returns the alignment of an item in an axis, as one of
@@ -300,12 +316,24 @@ func (g *gridLayout) layoutItem(it *gridItem, aw, ah float64) {
 	c.w, c.cssHeight = aw, ah
 	defer func() { c.w, c.cssHeight = cw, ch }()
 	als, _ := g.selfAlign(k, 1)
-	it.baseline = 0
+	it.baseline, it.byContent = 0, false
 	switch als {
 	case "baseline":
 		it.baseline = 1
 	case "last baseline":
 		it.baseline = 2
+	default:
+		// Baseline content-alignment: the item keeps its own alignment
+		// and its content moves in it (CSS Box Alignment 3, 9.3).
+		// An item whose height depends on its row does not take part.
+		if k.kind == kBlock && k.ctl == CtlNone && k.sg == nil && !k.st.Height.IsPct() {
+			switch stripSafe(k.st.AlignContent) {
+			case "baseline", "first baseline":
+				it.baseline, it.byContent = 1, true
+			case "last baseline":
+				it.baseline, it.byContent = 2, true
+			}
+		}
 	}
 	if k.sg != nil {
 		// A subgrid takes its tracks from this layout.
@@ -598,13 +626,7 @@ func (l *layouter) layoutGrid(c *Box, cssH float64) {
 		// The items line up with those of the grid that sizes the rows.
 		shims = nil
 		for _, it := range g.items {
-			if it.baseline != 0 {
-				if it.baseline == 1 {
-					shift(it.b, 0, it.b.sgShim)
-				} else {
-					shift(it.b, 0, -it.b.sgShim)
-				}
-			}
+			it.shimBy(it.b.sgShim)
 		}
 	} else {
 		// With those of subgrids in its rows, as they were measured.
@@ -615,13 +637,8 @@ func (l *layouter) layoutGrid(c *Box, cssH float64) {
 		}
 	}
 	g.baselineShims(shims, func(it *gridItem, shim float64) {
-		if it.src != nil {
-			return
-		}
-		if it.baseline == 1 {
-			shift(it.b, 0, shim)
-		} else {
-			shift(it.b, 0, -shim)
+		if it.src == nil {
+			it.shimBy(shim)
 		}
 	})
 	for _, it := range g.items {

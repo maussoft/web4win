@@ -1154,18 +1154,7 @@ func (l *layouter) layoutFlow(b *Box, cssH float64, mc *margins, fl *floats, col
 		b.h = b.kwClampH(b.clampH(max(0, h), b.parentHeight()), kwH)
 	}
 	if dy := l.alignContentShift(b, content); dy != 0 {
-		for _, k := range b.kids {
-			shift(k, 0, dy)
-		}
-		for _, ln := range b.lines {
-			ln.y += dy
-			ln.baseline += dy
-			for i := range ln.frags {
-				ln.frags[i].y += dy
-			}
-		}
-		b.baseline += dy
-		b.lastBase += dy
+		shiftContent(b, dy)
 	}
 	if b.st.Display == "list-item" || b.st.markerOutside() {
 		// The marker goes before the start of the first line, which is
