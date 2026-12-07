@@ -1859,6 +1859,8 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.Opacity = p.Opacity
 	case "line-clamp", "-webkit-line-clamp", "max-lines", "block-ellipsis", "continue":
 		s.copyClamp(prop, p)
+	case "text-overflow":
+		s.TextOverflow = p.TextOverflow
 	case "cursor":
 		s.Cursor = p.Cursor
 	}

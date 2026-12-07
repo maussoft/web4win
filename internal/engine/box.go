@@ -745,7 +745,7 @@ func graphemeEnd(rs []rune, i int) int {
 	for i < len(rs) {
 		r := rs[i]
 		switch {
-		case unicode.In(r, unicode.Mn, unicode.Me, unicode.Mc) || r >= 0x1F3FB && r <= 0x1F3FF:
+		case unicode.In(r, unicode.Mn, unicode.Me, unicode.Mc) || r >= 0x1F3FB && r <= 0x1F3FF || r == 0x0E33 || r == 0x0EB3:
 			i++
 		case r == 0x200D && i+1 < len(rs):
 			i += 2

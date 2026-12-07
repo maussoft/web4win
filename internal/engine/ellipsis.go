@@ -69,7 +69,15 @@ func (l *layouter) textOverflow(b *Box) {
 		edge = b.x
 	}
 	for _, ln := range b.lines {
-		l.ellipsize(b, ln, ell, edge, rtl, false)
+		// The end of the line box, which floats may shorten.
+		e := edge
+		if ln.x1 > ln.x0 {
+			e = ln.x1
+			if rtl {
+				e = ln.x0
+			}
+		}
+		l.ellipsize(b, ln, ell, e, rtl, false)
 	}
 }
 
