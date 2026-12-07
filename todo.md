@@ -22,7 +22,7 @@ on) with its own list of known failures in
   - [x] WOFF `@font-face` (line-height-203/206, content-height-005)
   - [x] `visibility: collapse` on rows and columns (column-visibility-004,
     border-collapse-visibility-collapse-*)
-  - [ ] multicol: floats-clear-multicol-*
+  - [x] multicol: floats-clear-multicol-*
   - [ ] table captions wider than the table grid (floats-wrap-bfc-006): the
     test wants the grid narrower than the caption, as in CSS 2.1, where
     CSS Tables 3 makes the table as wide as the caption
@@ -39,7 +39,7 @@ on) with its own list of known failures in
     `:nth-child(An+B of S)`, `:lang()`, `:dir()`, form states, `:open`
   - [ ] shadow DOM (`:host`, featureless), `:visited`, SVG `<use>`,
     Arabic glyphs in `::first-line`
-- **css/css-backgrounds**: 455 of 490 pass.
+- **css/css-backgrounds**: 459 of 490 pass.
   - [x] background layers, origin, clip (also `text` and `border-area`),
     `round`/`space`, gradients, `border-radius`, `box-shadow`
   - [ ] `background-blend-mode`, `background-attachment: local`, extreme
@@ -49,7 +49,7 @@ on) with its own list of known failures in
     wrap, percentages, aspect-ratio, abspos children, paint order
   - [ ] writing modes, images without a natural size, tables as items,
     form controls, baseline synthesis
-- **css/css-text**: 1087 of 1466 pass.
+- **css/css-text**: 1088 of 1466 pass.
   - [x] white-space, line breaking (UAX 14 basics), word-break,
     overflow-wrap, soft hyphens, tab-size, text-align
   - [x] web fonts, shaping across inline boxes (boundary-shaping),
@@ -71,20 +71,19 @@ on) with its own list of known failures in
     colors, group opacity in the test renderer
   - [ ] :visited, ICC profiles, gamut mapping corner cases, group opacity
     on screen (GDI fades each op)
-- **css/css-box**: 36 of 39 pass.
-  - [x] `margin-trim`
-  - [ ] multicol spanners
-- **css/css-sizing**: 473 of 572 pass.
+- **css/css-box**: 39 of 39 pass.
+  - [x] `margin-trim`, multicol spanners
+- **css/css-sizing**: 477 of 572 pass.
   - [x] `aspect-ratio`, `min-content`/`max-content`/`fit-content`/
     `stretch` sizes, size containment, `contain-intrinsic-size`
   - [ ] iframes, replaced elements like video and object, writing modes,
     grid and flex aspect-ratio corner cases
-- **css/css-position**: 90 of 135 pass.
+- **css/css-position**: 94 of 135 pass.
   - [x] sticky at the initial scroll position, inline containing blocks,
     transforms as containing blocks, translate transforms, static
     positions in right-to-left lines, abspos centering in flex
-    containers, stretched abspos form controls
-  - [ ] multicol, writing modes, sticky after scrolling (needs script),
+    containers, stretched abspos form controls, multicol
+  - [ ] writing modes (also in multicol), sticky after scrolling (needs script),
     an inline that starts right after a soft break as containing block
     (position-absolute-in-inline-004), print iframes
 - **css/css-tables**: 136 of 145 pass.
@@ -98,14 +97,14 @@ on) with its own list of known failures in
   - [ ] writing modes, percentage heights in cells, print,
     background-image-column (gradient edge pixels),
     collapsed-border-background-inset
-- **css/css-lists**: 151 of 160 pass.
+- **css/css-lists**: 152 of 160 pass.
   - [x] list-item counter, reversed lists, `::marker`, `counter-set`,
     `@counter-style`, markers as bidi isolates, gradient markers,
     `align-content` on blocks, `-webkit-text-fill-color`
   - [ ] reversed lists nested directly in a list (8 tests expect the
     ancestor scoping of csswg issue 5477 that the spec dropped, and
-    would break counter-list-item-2), multicol (string-005b)
-- **css/css-overflow**: 424 of 583 pass.
+    would break counter-list-item-2)
+- **css/css-overflow**: 426 of 583 pass.
   - [x] `text-overflow`, `line-clamp`, `overflow-x`/`-y`,
     `overflow-clip-margin`
   - [ ] `::scroll-marker` and scroll buttons, line-clamp with ruby or
@@ -113,7 +112,7 @@ on) with its own list of known failures in
 - **css/css-display**: 110 of 123 pass.
   - [x] multi-keyword `display`, `run-in`, `display: contents`
   - [ ] `display: contents` on form controls and details, run-in cases
-- **css/css-grid**: 720 of 1674 pass.
+- **css/css-grid**: 721 of 1674 pass.
   - [x] the grid track sizing algorithm, placement, named areas,
     alignment, baselines, abspos in grid areas
   - [ ] subgrid (46), grid-lanes/masonry (about 800, out of scope),
@@ -133,15 +132,32 @@ on) with its own list of known failures in
     legends with table or ruby display, tall legends of fixed-height
     fieldsets, fieldset painting order, print tests, native checkbox and
     meter rendering, text-overflow in inputs, writing modes, `headingoffset`
+- **css/css-multicol**: 242 of 405 pass (79 before multi-column layout).
+  - [x] `column-count`, `column-width`, `columns`, `column-gap`, column
+    rules in all border styles, `column-fill` (balance and auto, with
+    height and max-height, overflow columns), `column-span: all`
+    (also nested in blocks, rows of columns fitted in the room left),
+    `break-before`/`-after: column`, `break-inside: avoid`, orphans and
+    widows, intrinsic widths
+  - [x] fragmentation of lines, blocks (backgrounds and borders sliced),
+    floats, grid rows and flex lines, `overflow: clip` boxes, and
+    abspos boxes with an offset whose containing block breaks
+  - [ ] nested multicol fragmentation (multicol-nested-\*,
+    multicol-breaking-\*, spanner-fragmentation-\*), the `column-height`
+    and `column-wrap` of Multicol 2, tables broken between rows,
+    abspos at their static position in a broken block
+    (multicol-contained-absolute), list markers in spanners, margins of
+    spanners that are not siblings, writing modes, `details` and
+    `display: contents` as multicol containers, parallel flows after
+    spanners
 
 ## Next suites
 
 Add each to the WPT runner as its own test with its own failure list, in
 this order (most used on real pages first):
 
-1. **css/css-multicol**: multi-column layout (not implemented).
-2. **css/css-writing-modes**: vertical text (not implemented, low priority).
-3. **svg** reftests that use no script.
+1. **css/css-writing-modes**: vertical text (not implemented, low priority).
+2. **svg** reftests that use no script.
 
 ## Other external tests
 
