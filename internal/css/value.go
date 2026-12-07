@@ -384,7 +384,15 @@ func splitNumber(s string) (float64, string, bool) {
 func Number(s string) (float64, bool) {
 	s = strings.TrimSpace(s)
 	if d, ok := mathValue(s); ok {
-		return d.V, d.Unit == ""
+		// A math function is clamped to a finite number, NaN to 0.
+		v := d.V
+		switch {
+		case math.IsNaN(v):
+			v = 0
+		case math.IsInf(v, 0):
+			v = math.Copysign(math.MaxFloat64, v)
+		}
+		return v, d.Unit == ""
 	}
 	n, unit, ok := splitNumber(s)
 	return n, ok && unit == ""

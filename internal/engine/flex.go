@@ -1442,7 +1442,7 @@ func resolveFlexible(ln []*flexItem, space, gap float64, outer func(*flexItem) f
 			switch {
 			case free == 0:
 			case grow:
-				it.target += free * it.b.st.Grow / sumF
+				it.target += free * (it.b.st.Grow / sumF)
 			case sumScaled > 0:
 				it.target += free * it.b.st.Shrink * it.base / sumScaled
 			}
