@@ -623,15 +623,21 @@ func (l *layouter) layoutMulticol(b *Box, cssH float64, mc *margins, fl *floats)
 		// height that its content fits in, laid out again for each.
 		prefix := r.frags[:len(r.frags)-r.lastN]
 		rows := len(b.mcol.sets)
+		fits := func(h float64) bool {
+			_, segs := try(prefix, h)
+			t := l.mcRows(b, b.mcol, segs, cssH, avail, nil)
+			return t.lastH <= h+mcEps && len(b.mcol.sets) == rows
+		}
 		lo, hi := 0.0, r.lastH
 		for hi-lo > 0.5 {
-			mid := (lo + hi) / 2
-			_, segs := try(prefix, mid)
-			if t := l.mcRows(b, b.mcol, segs, cssH, avail, nil); t.lastH <= mid+mcEps && len(b.mcol.sets) == rows {
+			if mid := (lo + hi) / 2; fits(mid) {
 				hi = mid
 			} else {
 				lo = mid
 			}
+		}
+		if h := math.Ceil(lo - mcEps); h < hi-mcEps && fits(h) {
+			hi = h // a whole number when it can
 		}
 		settle(prefix, hi)
 	}
