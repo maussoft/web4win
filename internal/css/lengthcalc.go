@@ -100,10 +100,9 @@ func evalLength(name, args string, u Units) (calcLen, bool) {
 	if nums != 0 && nums != len(vals) {
 		return calcLen{}, false // numbers and lengths do not mix here
 	}
-	linearPx, pctOnly := true, true
+	linearPx := true
 	for _, v := range vals {
 		linearPx = linearPx && v.f == nil && v.pct == 0
-		pctOnly = pctOnly && v.f == nil && v.px == 0
 	}
 	unit := "px"
 	if nums > 0 {
@@ -135,13 +134,6 @@ func evalLength(name, args string, u Units) (calcLen, bool) {
 		}
 		r, _, _ := apply(xs)
 		return calcLen{px: r, num: isNum, hasPct: anyPct(vals)}, true
-	case pctOnly && !isNum && (name == "min" || name == "max" || name == "clamp"):
-		xs := make([]float64, len(vals))
-		for i, v := range vals {
-			xs[i] = v.pct
-		}
-		r, _, _ := apply(xs)
-		return calcLen{pct: r, hasPct: true}, true
 	}
 	return nonlinear(isNum, vals, func(xs []float64) float64 {
 		r, _, _ := apply(xs)
