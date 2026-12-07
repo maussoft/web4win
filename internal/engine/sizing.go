@@ -140,13 +140,18 @@ func (l *layouter) absRatioHeight(b *Box, cb Rect) float64 {
 
 // ---- sizing keywords ----
 
-// intrinsicAt returns the intrinsic widths of b, as intrinsic does, and
-// then resolves its edges again against cbW, which intrinsic resolves
-// them against 0 for.
+// intrinsicAt returns the intrinsic widths of b, as intrinsic does, with
+// the sizes of its content when it has sizing keywords, and then
+// resolves its edges again against cbW, which intrinsic resolves them
+// against 0 for.
 func (l *layouter) intrinsicAt(b *Box, cbW float64) (float64, float64) {
-	done := b.intrDone
+	kw := widthKeywords(b.st)
+	fresh := !b.intrDone || kw && !b.cDone
 	mn, mx := l.intrinsic(b)
-	if !done {
+	if kw {
+		l.contentSizes(b)
+	}
+	if fresh {
 		l.resolveEdges(b, cbW)
 	}
 	return mn, mx
@@ -173,10 +178,8 @@ func (b *Box) kwWidth(k css.Length, mn, mx, room, cbW float64) float64 {
 		return fill - bp
 	}
 	if k.HasArg() && (!k.ArgIsPct() || cbW >= 0) {
-		fill = k.Arg(cbW)
-		if b.st.BoxSizing != "border-box" {
-			fill += bp
-		}
+		// The argument is the room for the margin box.
+		fill = k.Arg(cbW) - b.m[1] - b.m[3]
 	}
 	return min(max(mn, fill), mx) - bp
 }
@@ -220,10 +223,7 @@ func (l *layouter) kwIntrinsic(b *Box, mn, mx float64) (float64, float64) {
 	case w.Kw == css.KwMaxContent:
 		mn = mx
 	case w.HasArg() && !w.ArgIsPct():
-		a := w.Arg(0)
-		if st.BoxSizing == "border-box" {
-			a -= b.bpH()
-		}
+		a := w.Arg(0) - b.m[1] - b.m[3] - b.bpH()
 		mn = min(max(mn, a), mx)
 		mx = mn
 	}

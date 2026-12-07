@@ -771,7 +771,7 @@ func (l *layouter) blockWidth(b *Box, x, avail, cbW, cbH float64) {
 	} else if autoW {
 		w = avail - b.mbpH()
 		if st.Width.Content() {
-			w = b.kwWidth(st.Width, b.minW, b.maxW, avail, cbW)
+			w = b.kwWidth(st.Width, b.cMinW, b.cMaxW, avail, cbW)
 		} else if b.node != nil && (b.node.DataAtom == atom.Button) {
 			mn, mx := l.intrinsic(b)
 			w = min(max(mn, avail-b.m[1]-b.m[3]), mx) - b.bpH()
@@ -1158,7 +1158,7 @@ func (l *layouter) layoutAtomic(b *Box, cbW, cbH float64) {
 		avail := cbW - b.m[1] - b.m[3]
 		w := min(max(mn, avail), mx) - b.bpH()
 		if st.Width.Kw != css.KwNone {
-			w = b.kwWidth(st.Width, mn, mx, cbW, cbW)
+			w = b.kwWidth(st.Width, b.cMinW, b.cMaxW, cbW, cbW)
 		}
 		if b.blockRatio() > 0 {
 			w = b.ratioWidth(w, mn-b.bpH(), cbH)
@@ -1274,7 +1274,7 @@ func (l *layouter) layoutAbsolute(b *Box) {
 		}
 		w = min(max(mn, avail), mx) - b.bpH()
 		if st.Width.Content() {
-			w = b.kwWidth(st.Width, mn, mx, avail+b.m[1]+b.m[3], cb.W)
+			w = b.kwWidth(st.Width, b.cMinW, b.cMaxW, avail+b.m[1]+b.m[3], cb.W)
 		}
 		if b.blockRatio() > 0 {
 			w = b.transferW(w, cb.H)
