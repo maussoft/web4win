@@ -1526,9 +1526,10 @@ func (bd *builder) fixTable(t *Box) {
 		kids = append(kids, r)
 		cells = nil
 	}
+	drop := blankBetweenParts(t.kids)
 	for _, k := range t.kids {
 		switch {
-		case k.blankText():
+		case drop[k]:
 		case k.kind == kRowGroup || k.kind == kRow || k.st.Display == "table-caption" || k.st.Display == "table-column" || k.st.Display == "table-column-group":
 			flushCells()
 			kids = append(kids, k)
@@ -1540,6 +1541,32 @@ func (bd *builder) fixTable(t *Box) {
 	}
 	flushCells()
 	t.kids = kids
+}
+
+// blankBetweenParts returns the blank text among the children of a table
+// or row group that is dropped: what has table parts, or no box, on both
+// sides. Between other boxes, which go into an anonymous cell, it stays.
+func blankBetweenParts(kids []*Box) map[*Box]bool {
+	drop := map[*Box]bool{}
+	part := func(k *Box) bool {
+		return isTablePart(k) || k.st.Display == "table-caption" || k.outOfFlow()
+	}
+	for i := 0; i < len(kids); i++ {
+		if !kids[i].blankText() {
+			continue
+		}
+		j := i
+		for j < len(kids) && kids[j].blankText() {
+			j++
+		}
+		if (i == 0 || part(kids[i-1])) && (j == len(kids) || part(kids[j])) {
+			for _, k := range kids[i:j] {
+				drop[k] = true
+			}
+		}
+		i = j - 1
+	}
+	return drop
 }
 
 func (bd *builder) fixRows(g *Box) {
@@ -1559,9 +1586,10 @@ func (bd *builder) fixRows(g *Box) {
 		kids = append(kids, r)
 		cells = nil
 	}
+	drop := blankBetweenParts(g.kids)
 	for _, k := range g.kids {
 		switch {
-		case k.blankText():
+		case drop[k]:
 		case k.kind == kRow:
 			flush()
 			kids = append(kids, k)

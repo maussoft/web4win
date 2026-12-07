@@ -17,7 +17,7 @@ tfoot { display: table-footer-group; vertical-align: middle }
 tr { display: table-row; vertical-align: inherit }
 table > tr { vertical-align: middle }
 td, th { display: table-cell; vertical-align: inherit; padding: 1px }
-th { font-weight: bold; text-align: center }
+th { font-weight: bold; text-align: -web4win-th-center }
 col { display: table-column }
 colgroup { display: table-column-group }
 body { margin: 8px }

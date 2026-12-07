@@ -869,6 +869,13 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			last = parent.TextAlignLast
 		case "-webkit-center", "-moz-center":
 			s.TextAlign = "center"
+		case "-web4win-th-center":
+			// The th of HTML: centered unless the parent aligns
+			// otherwise than at the start.
+			s.TextAlign = "center"
+			if a := parent.TextAlign; a != "" && a != "start" {
+				s.TextAlign, last = a, parent.TextAlignLast
+			}
 		case "-webkit-left", "-moz-left":
 			s.TextAlign = "left"
 		case "-webkit-right", "-moz-right":
