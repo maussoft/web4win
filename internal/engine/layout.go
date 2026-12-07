@@ -38,6 +38,7 @@ type layouter struct {
 	frag          *fragCtx         // how that container breaks its content
 	spanned       [][3]float64     // where the spanners laid out so far start, their height with the margin below, and where their border box ends
 	afterSpan     bool             // a spanner was the last box laid out, its bottom margin is pending
+	measureCell   *Box             // the cell of a table with a height whose rows are measured
 }
 
 func (l *layouter) font(st *Style) Font {
@@ -563,6 +564,7 @@ func relativeOffset(st *Style, cbW, cbH float64, rtl bool) (float64, float64) {
 // wide. It returns the bottom of its border box; the bottom margin stays
 // in mc to collapse with what follows.
 func (l *layouter) layoutBlockLevel(b *Box, x, y, cbW, cbH float64, mc *margins, fl *floats) float64 {
+	cbH = l.measuredCellPct(b, cbH)
 	l.resolveEdges(b, cbW)
 	st := b.st
 	// Clearance: when the top border edge would be above the floats
@@ -1357,6 +1359,26 @@ func hasInlineContent(b *Box) bool {
 	return false
 }
 
+// measuredCellPct returns the height that a percentage height of b is of.
+// While the rows of a table with a height are measured, that of a scroll
+// container or a replaced element in a cell of an auto height is of 0, as
+// in browsers: its min-height then counts for the height of the row, not
+// its content, which it scrolls or scales to.
+func (l *layouter) measuredCellPct(b *Box, cbH float64) float64 {
+	c := l.measureCell
+	if cbH >= 0 || c == nil || !b.st.Height.IsPct() || b.kind != kReplaced && !scrolls(b) {
+		return cbH
+	}
+	p := b.parent
+	for p != nil && p != c && (p.kind == kInline || p.kind == kBlock && p.node == nil && p.pseudo == "") {
+		p = p.parent
+	}
+	if p == c {
+		return 0
+	}
+	return cbH
+}
+
 func (b *Box) parentHeight() float64 {
 	if b.parent == nil {
 		return -1
@@ -1408,6 +1430,9 @@ func (l *layouter) layoutFloat(k *Box, parent *Box, y float64, fl *floats) {
 // a float, a positioned box) with its margin box at (0, 0). Its width is
 // its specified width or shrinks to fit.
 func (l *layouter) layoutAtomic(b *Box, cbW, cbH float64) {
+	if !b.outOfFlow() {
+		cbH = l.measuredCellPct(b, cbH)
+	}
 	l.resolveEdges(b, cbW)
 	st := b.st
 	switch {

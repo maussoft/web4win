@@ -863,6 +863,11 @@ func (l *layouter) tableRows(t *Box) {
 	var placed []placedCell
 	rowTop := make([]float64, len(g.rows))
 	rowBases := make([]float64, len(g.rows))
+	// A table with a height, even one that is not known, restricts the
+	// height of its cells, as browsers call it: see measuredCellPct.
+	restricted := !t.st.Height.Auto
+	saveMeasure := l.measureCell
+	defer func() { l.measureCell = saveMeasure }()
 	for ri, r := range g.rows {
 		if r.parent == nil || r.parent.kind != kRowGroup {
 			r.parent = t
@@ -900,7 +905,12 @@ func (l *layouter) tableRows(t *Box) {
 					cssH = max(0, cssH-cell.bpV())
 				}
 			}
+			l.measureCell = nil
+			if restricted && cssH < 0 {
+				l.measureCell = cell
+			}
 			l.layoutChildren(cell, cssH, &mc, cell.floatList, false)
+			l.measureCell = nil
 			if cssH >= 0 {
 				cell.h = cell.contentH
 			}
