@@ -4,6 +4,7 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/maussoft/web4win/internal/css"
@@ -64,6 +65,19 @@ type bgBox struct {
 	radii Radii
 	// In a transformed box a fixed background scrolls with the box.
 	noFixed bool
+	// The padding box grown to the content that scrolls in it, for
+	// background-attachment: local; empty when the box does not scroll.
+	scroll Rect
+}
+
+// local returns g as background-attachment: local sees it: the box
+// around the scrollable area instead of the padding box.
+func (g bgBox) local() bgBox {
+	if g.scroll.W <= 0 || g.scroll.H <= 0 {
+		return g
+	}
+	r := Rect{g.scroll.X - g.bw[3], g.scroll.Y - g.bw[0], g.scroll.W + g.bw[1] + g.bw[3], g.scroll.H + g.bw[0] + g.bw[2]}
+	return bgBox{r: r, bw: g.bw, pad: g.pad, radii: g.radii, noFixed: g.noFixed}
 }
 
 // area returns the border box, padding box or content box, with the radii
@@ -98,7 +112,28 @@ func (p *painter) boxGeom(b *Box, r Rect) bgBox {
 	for k := b; k != nil && !g.noFixed; k = k.parent {
 		g.noFixed = k.st.Transformed
 	}
+	if b != p.l.root && clips(b) && slices.Contains(b.st.Bg.Attach, "local") {
+		g.scroll = p.scrollArea(b)
+	}
 	return g
+}
+
+// scrollArea returns the scrollable area of a box that clips its
+// overflow: its padding box, grown to the content in it and the padding
+// at the end of that, as the content is at the start.
+func (p *painter) scrollArea(b *Box) Rect {
+	q := *p
+	q.ops = &[]Op{}
+	q.page = &Page{anchors: map[string]float64{}}
+	q.clips = nil
+	q.extX, q.extY = 0, 0
+	q.flowBlocks(b)
+	q.flowFloats(b)
+	q.flowInline(b)
+	r := b.paddingBox()
+	r.W = max(r.W, q.extX+b.p[1]-r.X)
+	r.H = max(r.H, q.extY+b.p[2]-r.Y)
+	return r
 }
 
 // usedRadii returns the radii of the corners of a border box r: when two
@@ -224,6 +259,14 @@ func (p *painter) paintBackground(st *Style, g bgBox, paint *Rect, color bool, t
 			continue
 		}
 		pr, prad := g.area(l.clip)
+		lg := g
+		if l.attach == "local" {
+			// Placed and painted in the scrollable area, which the
+			// box clips.
+			lg = g.local()
+			lr, _ := lg.area(l.clip)
+			pr = pr.Intersect(lr)
+		}
 		if paint != nil {
 			pr, prad = *paint, Radii{}
 		}
@@ -231,9 +274,9 @@ func (p *painter) paintBackground(st *Style, g bgBox, paint *Rect, color bool, t
 			p.emit(Op{Kind: OpLayer, Width: 1, Text: l.blend})
 		}
 		if !isBoxKW(l.clip) {
-			inMask(l.clip, pr, func() { p.bgLayer(st, l, g, pr, prad) })
+			inMask(l.clip, pr, func() { p.bgLayer(st, l, lg, pr, prad) })
 		} else {
-			p.bgLayer(st, l, g, pr, prad)
+			p.bgLayer(st, l, lg, pr, prad)
 		}
 		if l.blend != "normal" {
 			p.emit(Op{Kind: OpLayerEnd, Width: 1, Text: l.blend})
