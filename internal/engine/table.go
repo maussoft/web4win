@@ -51,11 +51,6 @@ func (l *layouter) intrinsic(b *Box) (float64, float64) {
 		// The width of a table cell is no limit to its content: the
 		// columns take it into account.
 		w := b.contentWidth(st.Width, 0)
-		if b.kind == kTable {
-			// A table is never narrower than its content.
-			tn, _ := l.tableIntrinsic(b)
-			w = max(w, tn-bp)
-		}
 		mn, mx = w, w
 	case b.st.ContainSize&1 != 0 && b.kind != kInline && b.kind != kTable:
 		// Size containment: the content does not count.
@@ -101,6 +96,12 @@ func (l *layouter) intrinsic(b *Box) (float64, float64) {
 	if !st.MinWidth.Auto {
 		c := b.contentWidth(st.MinWidth, 0)
 		mn, mx = max(mn, c), max(mx, c)
+	}
+	if b.kind == kTable {
+		// A table is never narrower than its content, whatever its
+		// max-width.
+		tn, _ := l.tableIntrinsic(b)
+		mn = max(mn, tn-bp)
 	}
 	mx = max(mx, mn)
 	b.minW, b.maxW, b.intrDone = mn+bp, mx+bp, true
