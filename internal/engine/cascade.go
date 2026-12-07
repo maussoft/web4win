@@ -499,12 +499,24 @@ func hints(n *html.Node, u css.Units) []css.Decl {
 				}
 				if v, ok := getAttr(t, "border"); ok && v != "0" {
 					add("border", "1px inset gray")
-				} else if v, ok := getAttr(t, "rules"); ok && v != "none" {
-					add("border", "1px solid gray")
+				}
+				// The rules between the cells, as in HTML.
+				switch v, _ := getAttr(t, "rules"); asciiLower(strings.TrimSpace(v)) {
+				case "all":
+					add("border", "1px solid")
+				case "rows":
+					add("border-block", "1px solid")
+				case "cols":
+					add("border-inline", "1px solid")
 				}
 			}
 		}
 		if n.DataAtom == atom.Table {
+			switch v, _ := attr("rules"); asciiLower(strings.TrimSpace(v)) {
+			case "none", "groups", "rows", "cols", "all":
+				add("border-style", "hidden")
+				add("border-collapse", "collapse")
+			}
 			if v, ok := attr("cellspacing"); ok {
 				if l, ok := length(v); ok {
 					add("border-spacing", l)
@@ -591,6 +603,23 @@ func hints(n *html.Node, u css.Units) []css.Decl {
 			case "disc", "circle", "square", "none":
 				add("list-style-type", v)
 			}
+		}
+	}
+	// The rules between the groups and the rows of a table, as in HTML.
+	if t := n.Parent; t != nil && t.DataAtom == atom.Table {
+		rules, _ := getAttr(t, "rules")
+		switch rules = asciiLower(strings.TrimSpace(rules)); {
+		case rules == "groups" && (n.DataAtom == atom.Thead || n.DataAtom == atom.Tbody || n.DataAtom == atom.Tfoot):
+			add("border-block", "1px solid")
+		case rules == "groups" && n.DataAtom == atom.Colgroup:
+			add("border-inline", "1px solid")
+		case rules == "rows" && n.DataAtom == atom.Tr:
+			add("border-block", "1px solid")
+		}
+	}
+	if p := n.Parent; n.DataAtom == atom.Tr && p != nil && p.Parent != nil && p.Parent.DataAtom == atom.Table {
+		if v, _ := getAttr(p.Parent, "rules"); asciiLower(strings.TrimSpace(v)) == "rows" {
+			add("border-block", "1px solid")
 		}
 	}
 	if n.DataAtom == atom.Input {
