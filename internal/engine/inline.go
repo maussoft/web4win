@@ -1437,6 +1437,17 @@ func (l *layouter) breakLines(b *Box, fl *floats, cut float64) float64 {
 					at = lastKeep
 				}
 				if at >= 0 {
+					// Inline boxes without start edges that begin at the
+					// break with an out-of-flow box start on this line, at
+					// its end, as containing blocks of what is in them.
+					// One that begins with content starts on the next line.
+					j := at + 1
+					for j < len(li) && items[li[j]].kind == itOpen && items[li[j]].w == 0 {
+						j++
+					}
+					if j > at+1 && j < len(li) && items[li[j]].kind == itAbs {
+						at = j - 1
+					}
 					i = li[at] + 1
 					li = li[:at+1]
 					// Floats after the break belong to the next line.
