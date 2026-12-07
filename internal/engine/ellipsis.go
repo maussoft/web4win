@@ -295,7 +295,7 @@ func (l *layouter) ellipsize(b *Box, ln *line, ell string, edge float64, rtl, al
 	}
 	var at []decoAt
 	for _, ds := range st.Decos {
-		at = append(at, decoAt{0, st})
+		at = append(at, decoAt{font: st})
 		if ds == st {
 			at[len(at)-1].font = ds
 		}

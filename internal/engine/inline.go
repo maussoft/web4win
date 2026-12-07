@@ -88,6 +88,7 @@ type frag struct {
 type decoAt struct {
 	dy   float64
 	font *Style
+	l, r float64 // how far text-decoration-inset moves the left and right ends in
 }
 
 type line struct {
@@ -972,6 +973,7 @@ func (l *layouter) layoutInline(b *Box, fl *floats) float64 {
 			}
 		}
 	}
+	l.decoInsets(b)
 	return y
 }
 
@@ -1425,13 +1427,13 @@ trail:
 		}
 		at := make([]decoAt, len(st.Decos))
 		for i, ds := range st.Decos {
-			at[i] = decoAt{-s, b.st}
+			at[i] = decoAt{dy: -s, font: b.st}
 			if ds == b.st {
 				at[i].font = ds
 			}
 			for _, ob := range os {
 				if ob.box.st == ds {
-					at[i] = decoAt{ob.shift - s, ds}
+					at[i] = decoAt{dy: ob.shift - s, font: ds}
 				}
 			}
 		}

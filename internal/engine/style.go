@@ -80,19 +80,20 @@ type Style struct {
 	monoScaled                     bool    // font-size has the monospace adjustment
 	lineFactor                     float64 // a unitless line-height, which is inherited as such
 	TextAlign                      string
-	TextAlignLast                  string     // "" for auto
-	AlignBlocks                    string     // left, center, right: aligns over-constrained blocks, as align attributes do
-	HideEmpty                      bool       // empty-cells: hide
-	computedBorderW                [4]float64 // BorderWidth before a style of none makes it 0
-	Deco                           int        // text-decoration-line of this box
-	DecoAll                        int        // with those of its ancestors
-	DecoStyle                      string     // text-decoration-style: "" for solid
-	DecoColor                      css.Color  // text-decoration-color, unless decoColorCur
-	decoColorCur                   bool       // text-decoration-color is currentColor
-	DecoThick                      css.Length // text-decoration-thickness in px; Auto for auto
-	UnderOffset                    css.Length // text-underline-offset; Auto for auto
-	UnderPos                       string     // text-underline-position: "" for auto, or under
-	Decos                          []*Style   // the styles of the boxes whose decorations the text has
+	TextAlignLast                  string        // "" for auto
+	AlignBlocks                    string        // left, center, right: aligns over-constrained blocks, as align attributes do
+	HideEmpty                      bool          // empty-cells: hide
+	computedBorderW                [4]float64    // BorderWidth before a style of none makes it 0
+	Deco                           int           // text-decoration-line of this box
+	DecoAll                        int           // with those of its ancestors
+	DecoStyle                      string        // text-decoration-style: "" for solid
+	DecoColor                      css.Color     // text-decoration-color, unless decoColorCur
+	decoColorCur                   bool          // text-decoration-color is currentColor
+	DecoThick                      css.Length    // text-decoration-thickness in px; Auto for auto
+	UnderOffset                    css.Length    // text-underline-offset; Auto for auto
+	UnderPos                       string        // text-underline-position: "" for auto, or under
+	DecoInset                      [2]css.Length // text-decoration-inset at the start and end; Auto for auto
+	Decos                          []*Style      // the styles of the boxes whose decorations the text has
 	TextShadow                     []Shadow
 	TextTransform                  string
 	WSCollapse                     string // white-space-collapse: "" for collapse, preserve, preserve-breaks, ...
@@ -1039,6 +1040,28 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		if sh, ok := s.parseShadows(lv, false); ok {
 			s.TextShadow = sh
 		}
+	case "text-decoration-inset":
+		if lv == "auto" {
+			s.DecoInset = [2]css.Length{css.Auto, css.Auto}
+			break
+		}
+		f := css.Fields(lv)
+		if len(f) < 1 || len(f) > 2 {
+			break
+		}
+		var in [2]css.Length
+		valid := true
+		for i, v := range f {
+			l, ok := s.length(v)
+			valid = valid && ok && !l.Auto
+			in[i] = l
+		}
+		if len(f) == 1 {
+			in[1] = in[0]
+		}
+		if valid {
+			s.DecoInset = in
+		}
 	case "text-underline-offset":
 		if lv == "auto" {
 			s.UnderOffset = css.Auto
@@ -1934,6 +1957,8 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.DecoThick = p.DecoThick
 	case "text-shadow":
 		s.TextShadow = p.TextShadow
+	case "text-decoration-inset":
+		s.DecoInset = p.DecoInset
 	case "text-underline-offset":
 		s.UnderOffset = p.UnderOffset
 	case "text-underline-position":

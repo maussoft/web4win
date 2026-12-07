@@ -649,8 +649,7 @@ func (p *painter) text(fr *frag) {
 // text is in decorate it with: each with the colour, style, thickness and
 // font of its box.
 func (p *painter) decorations(fr *frag, mask int) {
-	w := fr.w
-	if w <= 0 {
+	if fr.w <= 0 {
 		return
 	}
 	for i, ds := range fr.st.Decos {
@@ -659,9 +658,15 @@ func (p *painter) decorations(fr *frag, mask int) {
 			continue
 		}
 		base, fs := fr.y, ds
+		x, w := fr.x, fr.w
 		if i < len(fr.decoAt) {
-			base += fr.decoAt[i].dy
-			fs = fr.decoAt[i].font
+			at := fr.decoAt[i]
+			base += at.dy
+			fs = at.font
+			x, w = x+at.l, w-at.l-at.r
+		}
+		if w <= 0 {
+			continue
 		}
 		f := p.l.font(fs)
 		asc, desc := f.Ascent(), f.Descent()
@@ -683,15 +688,15 @@ func (p *painter) decorations(fr *frag, mask int) {
 				}
 				y = math.Round(y)
 			}
-			p.decoLine(ds, fr.x, y, w, th)
+			p.decoLine(ds, x, y, w, th)
 		}
 		if lines&decoOverline != 0 {
 			// It grows up from the top of the text.
-			p.decoLine(ds, fr.x, math.Round(base-asc)-(th-th0), w, th)
+			p.decoLine(ds, x, math.Round(base-asc)-(th-th0), w, th)
 		}
 		if lines&decoLineThrough != 0 {
 			// It grows both ways from its middle.
-			p.decoLine(ds, fr.x, math.Round(base-asc*0.32+th0/2-th/2), w, th)
+			p.decoLine(ds, x, math.Round(base-asc*0.32+th0/2-th/2), w, th)
 		}
 	}
 }
