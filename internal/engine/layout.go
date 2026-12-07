@@ -725,7 +725,11 @@ func (l *layouter) layoutBlockLevel(b *Box, x, y, cbW, cbH float64, mc *margins,
 	case kGrid:
 		l.layoutGridRatio(b, cbHeight)
 	case kReplaced:
-		l.replacedSize(b, cbW, cbH)
+		if st.Width.Auto && st.Width.Kw == css.KwStretch {
+			l.replacedSize(b, avail, cbH)
+		} else {
+			l.replacedSize(b, cbW, cbH)
+		}
 	default:
 		var inner *floats
 		if bfc {
@@ -787,7 +791,11 @@ func (l *layouter) blockWidth(b *Box, x, avail, cbW, cbH float64) {
 		l.intrinsicAt(b, cbW)
 	}
 	if b.kind == kReplaced {
-		l.replacedSize(b, cbW, -1)
+		if st.Width.Auto && st.Width.Kw == css.KwStretch {
+			l.replacedSize(b, avail, -1) // beside floats, it fills the room between them
+		} else {
+			l.replacedSize(b, cbW, -1)
+		}
 		w = b.w
 		autoW = false
 	} else if autoW {
