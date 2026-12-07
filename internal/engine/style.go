@@ -75,7 +75,12 @@ type Style struct {
 	Deco                           int        // text-decoration-line of this box
 	DecoAll                        int        // with those of its ancestors
 	TextTransform                  string
-	WhiteSpace                     string
+	WSCollapse                     string // white-space-collapse: "" for collapse, preserve, preserve-breaks, ...
+	NoWrap                         bool   // text-wrap-mode: nowrap
+	WrapStyle                      string // text-wrap-style: "" for auto, balance, pretty, stable
+	TabSize                        float64
+	TabPx                          bool // tab-size is a length, else a number of spaces
+	WrapAvoid                      bool // wrap-inside: avoid
 	VAlign                         string
 	VAlignLen                      css.Length
 	TextIndent                     css.Length
@@ -99,8 +104,10 @@ type Style struct {
 	ObjectFit                      string
 	TextOverflow                   string
 	AspectRatio                    float64
-	HyphensAuto                    bool
+	Hyphens                        string // "" for manual, none or auto
 	WordBreak                      string
+	OverflowWrap                   string // "" for normal, break-word or anywhere
+	LineBreak                      string // "" for auto, loose, normal, strict or anywhere
 	OutlineW                       float64
 	OutlineStyle                   string // "" or none for no outline
 	OutlineColor                   css.Color
@@ -136,7 +143,9 @@ func (s *Style) inherit() *Style {
 	c.Color, c.FontFamily, c.FontSize, c.FontWeight, c.Italic, c.SmallCaps = s.Color, s.FontFamily, s.FontSize, s.FontWeight, s.Italic, s.SmallCaps
 	c.sizeKW, c.monoScaled = s.sizeKW, s.monoScaled
 	c.LineHeight, c.lineFactor, c.lineZero = s.LineHeight, s.lineFactor, s.lineZero
-	c.TextAlign, c.TextTransform, c.WhiteSpace, c.TextIndent = s.TextAlign, s.TextTransform, s.WhiteSpace, s.TextIndent
+	c.TextAlign, c.TextTransform, c.TextIndent = s.TextAlign, s.TextTransform, s.TextIndent
+	c.WSCollapse, c.NoWrap, c.WrapStyle, c.TabSize, c.TabPx = s.WSCollapse, s.NoWrap, s.WrapStyle, s.TabSize, s.TabPx
+	c.OverflowWrap, c.LineBreak = s.OverflowWrap, s.LineBreak
 	c.TextAlignLast, c.HideEmpty = s.TextAlignLast, s.HideEmpty
 	c.LetterSpacing, c.WordSpacing = s.LetterSpacing, s.WordSpacing
 	c.Quotes = s.Quotes
@@ -145,7 +154,7 @@ func (s *Style) inherit() *Style {
 	c.ListType, c.ListPos, c.ListImage = s.ListType, s.ListPos, s.ListImage
 	c.Visibility, c.BorderCollapse, c.BorderSpacing, c.Cursor = s.Visibility, s.BorderCollapse, s.BorderSpacing, s.Cursor
 	c.BorderSpacingV = s.BorderSpacingV
-	c.Vars, c.DecoAll, c.WordBreak, c.HyphensAuto = s.Vars, s.DecoAll, s.WordBreak, s.HyphensAuto
+	c.Vars, c.DecoAll, c.WordBreak, c.Hyphens = s.Vars, s.DecoAll, s.WordBreak, s.Hyphens
 	c.rootSize, c.vw, c.vh, c.scale = s.rootSize, s.vw, s.vh, s.scale
 	return c
 }
@@ -154,7 +163,7 @@ func (s *Style) inherit() *Style {
 func rootStyle(vw, vh, scale float64) *Style {
 	s := &Style{
 		Color: css.Color{A: 255}, FontFamily: []string{"serif"}, FontSize: 16 * scale,
-		FontWeight: 400, TextAlign: "start", WhiteSpace: "normal", Visibility: "visible",
+		FontWeight: 400, TextAlign: "start", TabSize: 8, Visibility: "visible",
 		ListType: "disc", ListPos: "outside", Cursor: "auto", TextIndent: css.Px(0),
 		rootSize: 16 * scale, vw: vw, vh: vh, scale: scale, sizeKW: true,
 	}
@@ -789,18 +798,18 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		s.Deco = d
 	case "text-transform":
 		s.TextTransform = lv
-	case "white-space":
+	case "white-space", "white-space-collapse", "text-wrap", "text-wrap-mode", "text-wrap-style":
+		s.setWhiteSpace(prop, lv)
+	case "wrap-inside":
 		switch lv {
-		case "normal", "pre", "nowrap", "pre-wrap", "pre-line", "break-spaces":
-			s.WhiteSpace = lv
+		case "auto", "avoid":
+			s.WrapAvoid = lv == "avoid"
 		}
-	case "white-space-collapse":
-		if lv == "preserve" {
-			s.WhiteSpace = "pre-wrap"
-		}
-	case "text-wrap", "text-wrap-mode":
-		if lv == "nowrap" {
-			s.WhiteSpace = "nowrap"
+	case "tab-size", "-moz-tab-size":
+		if n, ok := css.Number(lv); ok && n >= 0 {
+			s.TabSize, s.TabPx = n, false
+		} else if p, ok := s.px(lv); ok && p >= 0 {
+			s.TabSize, s.TabPx = p, true
 		}
 	case "vertical-align":
 		switch lv {
@@ -1090,15 +1099,31 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			s.AspectRatio = nums[0]
 		}
 	case "word-break":
-		s.WordBreak = lv
+		switch lv {
+		case "normal", "break-all", "keep-all", "break-word", "manual", "auto-phrase":
+			s.WordBreak = lv
+		}
 	case "overflow-wrap", "word-wrap":
-		if lv == "break-word" || lv == "anywhere" {
-			if s.WordBreak == "" || s.WordBreak == "normal" {
-				s.WordBreak = "break-word"
-			}
+		switch lv {
+		case "normal":
+			s.OverflowWrap = ""
+		case "break-word", "anywhere":
+			s.OverflowWrap = lv
+		}
+	case "line-break":
+		switch lv {
+		case "auto":
+			s.LineBreak = ""
+		case "loose", "normal", "strict", "anywhere":
+			s.LineBreak = lv
 		}
 	case "hyphens", "-webkit-hyphens":
-		s.HyphensAuto = lv == "auto"
+		switch lv {
+		case "manual":
+			s.Hyphens = ""
+		case "none", "auto":
+			s.Hyphens = lv
+		}
 	case "outline", "outline-width", "outline-style", "outline-color":
 		// The shorthand sets what it does not name to the initial value.
 		w, wset, sty, c, cset := s.OutlineW, s.outlineWSet, s.OutlineStyle, s.OutlineColor, s.outlineColorSet
@@ -1474,7 +1499,27 @@ func (s *Style) copyProp(prop string, p *Style) {
 	case "text-transform":
 		s.TextTransform = p.TextTransform
 	case "white-space":
-		s.WhiteSpace = p.WhiteSpace
+		s.WSCollapse, s.NoWrap = p.WSCollapse, p.NoWrap
+	case "white-space-collapse":
+		s.WSCollapse = p.WSCollapse
+	case "text-wrap":
+		s.NoWrap, s.WrapStyle = p.NoWrap, p.WrapStyle
+	case "text-wrap-mode":
+		s.NoWrap = p.NoWrap
+	case "text-wrap-style":
+		s.WrapStyle = p.WrapStyle
+	case "tab-size", "-moz-tab-size":
+		s.TabSize, s.TabPx = p.TabSize, p.TabPx
+	case "wrap-inside":
+		s.WrapAvoid = p.WrapAvoid
+	case "word-break":
+		s.WordBreak = p.WordBreak
+	case "overflow-wrap", "word-wrap":
+		s.OverflowWrap = p.OverflowWrap
+	case "line-break":
+		s.LineBreak = p.LineBreak
+	case "hyphens", "-webkit-hyphens":
+		s.Hyphens = p.Hyphens
 	case "vertical-align":
 		s.VAlign, s.VAlignLen = p.VAlign, p.VAlignLen
 	case "text-indent":
@@ -1550,6 +1595,9 @@ var inheritedProps = map[string]bool{
 	"word-spacing": true, "list-style": true, "list-style-type": true, "list-style-position": true,
 	"list-style-image": true, "visibility": true, "border-collapse": true, "border-spacing": true,
 	"cursor": true, "quotes": true, "direction": true, "word-break": true, "overflow-wrap": true,
+	"word-wrap": true, "white-space-collapse": true, "text-wrap": true, "text-wrap-mode": true,
+	"text-wrap-style": true, "tab-size": true, "-moz-tab-size": true, "line-break": true, "hyphens": true,
+	"-webkit-hyphens": true,
 }
 
 // initialStyle returns a style with initial values, for "initial".
@@ -1757,4 +1805,93 @@ func validFontSize(v string) bool {
 	}
 	l, ok := css.ParseLength(v, css.Units{})
 	return ok && !l.Auto && l.Px >= 0 && l.Pct >= 0
+}
+
+// setWhiteSpace sets white-space, the shorthand of white-space-collapse
+// and text-wrap-mode, text-wrap, the shorthand of text-wrap-mode and
+// text-wrap-style, or one of these longhands. Invalid values are ignored.
+func (s *Style) setWhiteSpace(prop, lv string) {
+	collapse, noWrap, style := s.WSCollapse, s.NoWrap, s.WrapStyle
+	var gotCollapse, gotMode, gotStyle bool
+	if prop == "white-space" {
+		legacy := map[string][2]string{"normal": {"", "wrap"}, "pre": {"preserve", "nowrap"},
+			"nowrap": {"", "nowrap"}, "pre-wrap": {"preserve", "wrap"},
+			"break-spaces": {"break-spaces", "wrap"}, "pre-line": {"preserve-breaks", "wrap"}}
+		if v, ok := legacy[lv]; ok {
+			s.WSCollapse, s.NoWrap = v[0], v[1] == "nowrap"
+			return
+		}
+		// Omitted longhands are initial.
+		collapse, noWrap = "", false
+	}
+	for _, x := range strings.Fields(lv) {
+		switch x {
+		case "collapse", "preserve", "preserve-breaks", "preserve-spaces", "break-spaces", "discard":
+			if gotCollapse || prop != "white-space" && prop != "white-space-collapse" {
+				return
+			}
+			gotCollapse, collapse = true, x
+			if x == "collapse" {
+				collapse = ""
+			}
+		case "wrap", "nowrap":
+			if gotMode || prop == "white-space-collapse" || prop == "text-wrap-style" {
+				return
+			}
+			gotMode, noWrap = true, x == "nowrap"
+		case "auto", "balance", "pretty", "stable":
+			if gotStyle || prop != "text-wrap" && prop != "text-wrap-style" {
+				return
+			}
+			gotStyle, style = true, x
+			if x == "auto" {
+				style = ""
+			}
+		default:
+			return
+		}
+	}
+	if !gotCollapse && !gotMode && !gotStyle {
+		return
+	}
+	if prop == "text-wrap" {
+		// Omitted longhands are initial.
+		if !gotMode {
+			noWrap = false
+		}
+		if !gotStyle {
+			style = ""
+		}
+	}
+	s.WSCollapse, s.NoWrap, s.WrapStyle = collapse, noWrap, style
+}
+
+// preserveSpaces tells whether spaces and tabs are kept as they are.
+func (s *Style) preserveSpaces() bool {
+	switch s.WSCollapse {
+	case "preserve", "break-spaces", "preserve-spaces":
+		return true
+	}
+	return false
+}
+
+// preserveBreaks tells whether segment breaks are forced line breaks.
+func (s *Style) preserveBreaks() bool {
+	switch s.WSCollapse {
+	case "preserve", "break-spaces", "preserve-breaks":
+		return true
+	}
+	return false
+}
+
+// breakWord tells whether a word that does not fit on a line may be broken
+// anywhere when the line has no other place to break.
+func (s *Style) breakWord() bool {
+	return !s.NoWrap && (s.OverflowWrap != "" || s.WordBreak == "break-word")
+}
+
+// breakAnywhere tells whether the breaks of breakWord count for the
+// min-content width.
+func (s *Style) breakAnywhere() bool {
+	return !s.NoWrap && (s.OverflowWrap == "anywhere" || s.WordBreak == "break-word")
 }

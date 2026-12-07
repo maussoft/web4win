@@ -140,11 +140,10 @@ func (b *Box) whitespaceOnly() bool {
 	if b.kind != kText {
 		return false
 	}
-	ws := b.st.WhiteSpace
-	if ws == "pre" || ws == "pre-wrap" || ws == "break-spaces" {
+	if b.st.preserveSpaces() {
 		return false
 	}
-	if ws == "pre-line" && strings.Contains(b.text, "\n") {
+	if b.st.preserveBreaks() && strings.Contains(b.text, "\n") {
 		return false
 	}
 	return strings.TrimLeft(b.text, " \t\n\r\f") == ""
@@ -505,7 +504,7 @@ func (bd *builder) firstLetter(kids []*Box, parent *Box, fl *Style) ([]*Box, boo
 				// Punctuation alone is the first letter.
 				return kids, true
 			}
-			pre, letter, post, ok := splitFirstLetter(k.text, k.st.WhiteSpace)
+			pre, letter, post, ok := splitFirstLetter(k.text)
 			onlyPunct := false
 			if !ok {
 				if strings.TrimSpace(k.text) == "" {
@@ -581,7 +580,7 @@ func (bd *builder) firstLetter(kids []*Box, parent *Box, fl *Style) ([]*Box, boo
 
 // splitFirstLetter splits text into the white space before the first
 // letter, the letter with its punctuation, and the rest.
-func splitFirstLetter(text, ws string) (pre, letter, post string, ok bool) {
+func splitFirstLetter(text string) (pre, letter, post string, ok bool) {
 	rs := []rune(text)
 	i := 0
 	for i < len(rs) && unicode.IsSpace(rs[i]) {

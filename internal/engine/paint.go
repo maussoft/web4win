@@ -531,7 +531,7 @@ func emptyCell(b *Box) bool {
 		if k.outOfFlow() {
 			continue
 		}
-		if k.kind != kText || strings.Trim(k.text, " \t\n\r\f") != "" || k.st.WhiteSpace == "pre" || k.st.WhiteSpace == "pre-wrap" {
+		if k.kind != kText || strings.Trim(k.text, " \t\n\r\f") != "" || k.st.preserveSpaces() {
 			return false
 		}
 	}

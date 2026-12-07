@@ -41,7 +41,17 @@ type item struct {
 	level       int8 // the bidi embedding level
 	synthetic   bool // an open or close made for a piece of a box split by bidi reordering
 	tab         bool // a preserved tab: its width depends on where it is in the line
+	hang        int8 // white space that hangs at the end of a line: hangAlways or hangCond
+	keepBreak   bool // word-break: keep-all forbids a break after this item, unless the line has no other
 }
+
+// How white space at the end of a line hangs: always, or only the part of
+// it that does not fit.
+const (
+	hangAlways = 1 + iota
+	hangCond
+	hangOther // an other space separator: hangs like hangCond, but does not count for intrinsic sizes
+)
 
 type fragKind int
 
@@ -122,37 +132,155 @@ func (z *itemizer) word(st *Style, f Font, s string, wrap bool) {
 	if s == "" {
 		return
 	}
-	breakAll := st.WordBreak == "break-all" && wrap
-	if breakAll || wrap && strings.IndexFunc(s, isCJK) >= 0 {
-		// Every character (or ideograph) may start a new line.
-		start := 0
-		for i, r := range s {
-			if breakAll || isCJK(r) {
-				if i > start {
-					z.add(item{kind: itText, text: s[start:i], st: st, font: f, w: z.width(st, f, s[start:i])})
-					if wrap {
-						z.items[len(z.items)-1].breakAfter = true
-					}
-				}
-				n := utf8.RuneLen(r)
-				z.add(item{kind: itText, text: s[i : i+n], st: st, font: f, w: z.width(st, f, s[i:i+n]), breakAfter: true})
-				start = i + n
-			}
-		}
-		if start < len(s) {
-			z.add(item{kind: itText, text: s[start:], st: st, font: f, w: z.width(st, f, s[start:])})
-		}
-		z.lastSpace = false
-		return
-	}
 	if strings.TrimFunc(s, isBidiFormat) == "" {
 		// Only directional formatting: it takes no room and does not stop
 		// spaces from collapsing.
 		z.add(item{kind: itText, text: s, st: st, font: f})
 		return
 	}
-	z.add(item{kind: itText, text: s, st: st, font: f, w: z.width(st, f, s)})
+	// Other space separators hang at the end of a line, like preserved
+	// spaces, except with break-spaces.
+	var spHang int8 = hangOther
+	if st.preserveSpaces() {
+		switch {
+		case st.WSCollapse == "break-spaces":
+			spHang = 0
+		case wrap:
+			spHang = hangAlways
+		default:
+			spHang = hangCond
+		}
+	}
+	start := 0
+	prev := rune(-1)
+	// The text before, in another element, may end where a line can break.
+	for n := len(z.items) - 1; n >= 0; n-- {
+		p := &z.items[n]
+		if p.kind == itOpen || p.kind == itClose {
+			continue
+		}
+		if p.kind == itText && p.text != "" {
+			r, _ := utf8.DecodeLastRuneInString(p.text)
+			first, _ := utf8.DecodeRuneInString(s)
+			if (wrap || !p.st.NoWrap) && !otherSpace(r) && !otherSpace(first) && canBreak(st, r, first) {
+				p.breakAfter = true
+			}
+		}
+		break
+	}
+	piece := func(end int, breakAfter bool) {
+		if end > start {
+			t := s[start:end]
+			z.add(item{kind: itText, text: t, st: st, font: f, w: z.width(st, f, t), breakAfter: breakAfter})
+		}
+		start = end
+	}
+	for i, r := range s {
+		if otherSpace(r) {
+			piece(i, wrap && st.LineBreak == "anywhere")
+			n := utf8.RuneLen(r)
+			z.add(item{kind: itText, text: s[i : i+n], st: st, font: f, w: z.width(st, f, s[i:i+n]), hang: spHang, breakAfter: wrap && r != 0x2007 && r != 0x202f})
+			start, prev = i+n, r
+			continue
+		}
+		if wrap && prev >= 0 && i > start {
+			if canBreak(st, prev, r) {
+				piece(i, true)
+			} else if st.WordBreak == "keep-all" && (isCJK(prev) || isCJK(r)) {
+				ks := *st
+				ks.WordBreak = "normal"
+				if canBreak(&ks, prev, r) {
+					piece(i, false)
+					z.items[len(z.items)-1].keepBreak = true
+				}
+			}
+		}
+		prev = r
+	}
+	piece(len(s), false)
 	z.lastSpace = false
+}
+
+// otherSpace tells whether r is a space separator other than the space
+// and the no-break spaces, which hangs at the end of a line.
+func otherSpace(r rune) bool {
+	return r == 0x1680 || r >= 0x2000 && r <= 0x200a && r != 0x2007 || r == 0x205f || r == 0x3000
+}
+
+// canBreak tells whether a line may break between the characters a and b
+// of a word: a simplified form of the rules of UAX #14 with the CSS
+// properties that change them.
+func canBreak(st *Style, a, b rune) bool {
+	if st.LineBreak == "anywhere" {
+		return true
+	}
+	if noBreakAfter(a) || noBreakBefore(b, st.LineBreak) || unicode.Is(unicode.Mn, b) || b == 0x200d || a == 0x200d || b == 0x2060 || a == 0x2060 {
+		return false
+	}
+	if st.WordBreak == "break-all" {
+		return true
+	}
+	if isCJK(a) || isCJK(b) {
+		return st.WordBreak != "keep-all" || isCJKPunct(a) || isCJKPunct(b)
+	}
+	switch a {
+	case '-':
+		// After a hyphen, but not in front of a number.
+		return unicode.IsLetter(b)
+	case 0x2010, 0x2012, 0x2013:
+		return true
+	case 0x2014:
+		return b != 0x2014
+	}
+	return b == 0x2014
+}
+
+// isCJKPunct tells whether r is punctuation of the CJK scripts, at which
+// a line may break even with word-break: keep-all.
+func isCJKPunct(r rune) bool {
+	return r >= 0x3000 && r <= 0x303f || r >= 0xff01 && r <= 0xff0f || r >= 0xff1a && r <= 0xff20 || r >= 0xff3b && r <= 0xff40 || r >= 0xff5b && r <= 0xff65
+}
+
+// noBreakBefore tells whether a line may not start with r: closing
+// punctuation and, unless line-break is loose, small kana and other
+// characters that do not start a line in Japanese.
+func noBreakBefore(r rune, lb string) bool {
+	switch r {
+	case ')', ']', '}', ',', '.', ':', ';', '!', '?', '%', 0x00bb, 0x2019, 0x201d, 0x203a,
+		0x3001, 0x3002, 0xff0c, 0xff0e, 0xff09, 0x300d, 0x300f, 0x3011, 0x3015, 0x3009, 0x300b,
+		0x3019, 0x3017, 0x301f, 0xff5d, 0xff3d, 0xff1a, 0xff1b, 0xff01, 0xff1f, 0x30fb, 0xff65,
+		0x2026, 0x2025, 0x00b7:
+		return true
+	}
+	if lb == "loose" {
+		return false
+	}
+	switch r {
+	case 0x3005, 0x303b, 0x309d, 0x309e, 0x30fd, 0x30fe, 0x301c, 0x30a0, 0x2010, 0x2013:
+		return true
+	}
+	if lb == "strict" {
+		// Small kana and the prolonged sound mark.
+		switch r {
+		case 0x3041, 0x3043, 0x3045, 0x3047, 0x3049, 0x3063, 0x3083, 0x3085, 0x3087, 0x308e, 0x3095, 0x3096,
+			0x30a1, 0x30a3, 0x30a5, 0x30a7, 0x30a9, 0x30c3, 0x30e3, 0x30e5, 0x30e7, 0x30ee, 0x30f5, 0x30f6, 0x30fc,
+			0x31f0, 0x31f1, 0x31f2, 0x31f3, 0x31f4, 0x31f5, 0x31f6, 0x31f7, 0x31f8, 0x31f9, 0x31fa, 0x31fb,
+			0x31fc, 0x31fd, 0x31fe, 0x31ff, 0xff67, 0xff68, 0xff69, 0xff6a, 0xff6b, 0xff6c, 0xff6d, 0xff6e, 0xff6f, 0xff70:
+			return true
+		}
+	}
+	return false
+}
+
+// noBreakAfter tells whether a line may not end with r: opening
+// punctuation.
+func noBreakAfter(r rune) bool {
+	switch r {
+	case '(', '[', '{', 0x00ab, 0x2018, 0x201c, 0x2039, 0xff08, 0x300c, 0x300e, 0x3010, 0x3014,
+		0x3008, 0x300a, 0x3018, 0x3016, 0x301d, 0xff5b, 0xff3b:
+		return true
+	}
+	return false
 }
 
 func (z *itemizer) add(it item) { z.items = append(z.items, it) }
@@ -165,10 +293,16 @@ func (z *itemizer) text(s string, st *Style) {
 		z.midWord = unicode.IsLetter(r) || unicode.IsDigit(r) || r == '\''
 	}
 	s = strings.ReplaceAll(s, "­", "")
-	ws := st.WhiteSpace
-	wrap := ws != "nowrap" && ws != "pre"
-	collapse := ws == "normal" || ws == "nowrap" || ws == "pre-line" || ws == ""
-	if collapse {
+	wrap := !st.NoWrap
+	if st.WSCollapse == "discard" {
+		s = strings.Map(func(r rune) rune {
+			if r == ' ' || r == '\t' || r == '\n' || r == '\r' || r == '\f' {
+				return -1
+			}
+			return r
+		}, s)
+	}
+	if !st.preserveSpaces() {
 		var word strings.Builder
 		flush := func() {
 			z.word(st, f, word.String(), wrap)
@@ -177,9 +311,9 @@ func (z *itemizer) text(s string, st *Style) {
 		for _, r := range s {
 			switch r {
 			case ' ', '\t', '\n', '\r', '\f':
-				if r == '\n' && ws == "pre-line" {
+				if r == '\n' && st.preserveBreaks() {
 					flush()
-					if n := len(z.items); n > 0 && z.items[n-1].kind == itSpace {
+					if n := len(z.items); n > 0 && z.items[n-1].kind == itSpace && z.items[n-1].collapsible {
 						z.items = z.items[:n-1]
 					}
 					z.add(item{kind: itBreak, st: st, font: f})
@@ -222,35 +356,55 @@ func (z *itemizer) text(s string, st *Style) {
 		flush()
 		return
 	}
-	// Preserved white space.
-	for i, ln := range strings.Split(strings.ReplaceAll(s, "\r\n", "\n"), "\n") {
+	// Preserved white space: with wrapping it hangs at the end of a line,
+	// and the line may break after it, except break-spaces, which is like
+	// other characters and may break after each space.
+	breakSpaces := st.WSCollapse == "break-spaces"
+	var hang int8
+	switch {
+	case !wrap:
+		hang = hangCond
+	case !breakSpaces:
+		hang = hangAlways
+	}
+	space := func(it item) {
+		if !breakSpaces {
+			// The line may break only after the last of a run of spaces.
+			for n := len(z.items) - 1; n >= 0; n-- {
+				if p := &z.items[n]; p.kind == itSpace && !p.collapsible && p.hang != 0 {
+					p.breakAfter = false
+					break
+				} else if p.kind != itOpen && p.kind != itClose {
+					break
+				}
+			}
+		}
+		z.add(it)
+	}
+	text := strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\r", "\n")
+	if !st.preserveBreaks() {
+		text = strings.ReplaceAll(text, "\n", " ")
+	}
+	for i, ln := range strings.Split(text, "\n") {
 		if i > 0 {
 			z.add(item{kind: itBreak, st: st, font: f})
 			z.midWord = false
 		}
-		col := 0
 		var word strings.Builder
 		flush := func() {
-			if word.Len() > 0 {
-				z.add(item{kind: itText, text: word.String(), st: st, font: f, w: z.width(st, f, word.String())})
-				word.Reset()
-			}
+			z.word(st, f, word.String(), wrap)
+			word.Reset()
 		}
 		for _, r := range ln {
 			switch r {
 			case '\t':
 				flush()
-				n := 8 - col%8
-				sp := strings.Repeat(" ", n)
-				z.add(item{kind: itSpace, text: " ", st: st, font: f, w: z.width(st, f, sp), breakAfter: wrap, tab: true})
-				col += n
+				space(item{kind: itSpace, text: " ", st: st, font: f, w: z.width(st, f, " "), breakAfter: wrap, tab: true, hang: hang})
 			case ' ':
 				flush()
-				z.add(item{kind: itSpace, text: " ", st: st, font: f, w: z.width(st, f, " ") + st.WordSpacing, breakAfter: wrap})
-				col++
+				space(item{kind: itSpace, text: " ", st: st, font: f, w: z.width(st, f, " ") + st.WordSpacing, breakAfter: wrap, hang: hang})
 			default:
 				word.WriteRune(r)
-				col++
 			}
 		}
 		flush()
@@ -297,13 +451,22 @@ func (z *itemizer) walk(k *Box) {
 			k.m[es], k.b[es], k.p[es] = 0, 0, 0
 		}
 		z.add(item{kind: itOpen, box: k, st: k.st, font: f, w: k.m[si] + k.b[si] + k.p[si], synthetic: k.noStart})
+		open := len(z.items)
 		for _, c := range k.kids {
 			c.parent = k
 			z.walk(c)
 		}
+		if k.st.WrapAvoid {
+			// The line breaks inside only when it cannot elsewhere.
+			for n := open; n < len(z.items)-1; n++ {
+				if it := &z.items[n]; it.breakAfter {
+					it.breakAfter, it.keepBreak = false, true
+				}
+			}
+		}
 		z.add(item{kind: itClose, box: k, st: k.st, font: f, w: k.m[ei] + k.b[ei] + k.p[ei], synthetic: k.noEnd})
 	default:
-		wrap := k.parent == nil || k.parent.st.WhiteSpace != "nowrap" && k.parent.st.WhiteSpace != "pre"
+		wrap := k.parent == nil || !k.parent.st.NoWrap
 		it := item{kind: itAtomic, box: k, st: k.st, breakAfter: wrap}
 		if z.measure {
 			mn, mx := z.l.intrinsic(k)
@@ -415,6 +578,7 @@ func (l *layouter) layoutInline(b *Box, fl *floats) float64 {
 		content := false
 		solid := 0.0    // the width without trailing collapsible spaces
 		lastBreak := -1 // index in li after which the line may break
+		lastKeep := -1  // the same for a break that keep-all forbids
 		forced := false
 		i := pos
 	fill:
@@ -516,10 +680,16 @@ func (l *layouter) layoutInline(b *Box, fl *floats) float64 {
 					}
 				}
 			}
-			if content && width+it.w+tail > avail+0.01 && it.kind != itSpace && it.kind != itClose {
-				if lastBreak >= 0 {
-					i = li[lastBreak] + 1
-					li = li[:lastBreak+1]
+			if content && width+it.w+tail > avail+0.01 && it.hang == 0 && !it.collapsible && it.kind != itClose {
+				// Without a break opportunity, a break that keep-all
+				// forbids is taken.
+				at := lastBreak
+				if at < 0 {
+					at = lastKeep
+				}
+				if at >= 0 {
+					i = li[at] + 1
+					li = li[:at+1]
 					// Floats after the break belong to the next line.
 					for n := len(pending) - 1; n >= 0; n-- {
 						if pendingAt[n] >= i {
@@ -530,14 +700,19 @@ func (l *layouter) layoutInline(b *Box, fl *floats) float64 {
 					}
 					break fill
 				}
-				// No break opportunity: break long words if allowed.
+				// No break opportunity: overflow-wrap may break before
+				// the character that does not fit.
+				if it.st.breakWord() && (it.kind == itSpace || it.kind == itText && utf8.RuneCountInString(it.text) == 1) {
+					break fill
+				}
 			}
-			if it.kind == itText && width+it.w > avail+0.01 && (it.st.WordBreak == "break-word" || it.st.WordBreak == "anywhere") && utf8.RuneCountInString(it.text) > 1 {
-				// Split the word at the last character that fits.
+			if it.kind == itText && width+it.w > avail+0.01 && it.st.breakWord() && utf8.RuneCountInString(it.text) > 1 {
+				// No break opportunity: split the word at the last
+				// character that fits.
 				room := avail - width
 				cut := 0
 				for j := range it.text {
-					if j > 0 && it.font.Width(it.text[:j]) > room {
+					if j > 0 && l.textWidth(it.st, it.font, it.text[:j]) > room+0.01 {
 						break
 					}
 					cut = j
@@ -549,9 +724,9 @@ func (l *layouter) layoutInline(b *Box, fl *floats) float64 {
 				if cut > 0 {
 					rest := *it
 					rest.text = it.text[cut:]
-					rest.w = it.font.Width(rest.text)
+					rest.w = l.textWidth(it.st, it.font, rest.text)
 					it.text = it.text[:cut]
-					it.w = it.font.Width(it.text)
+					it.w = l.textWidth(it.st, it.font, it.text)
 					it.breakAfter = true
 					items = append(items[:i+1], append([]item{rest}, items[i+1:]...)...)
 				} else if content {
@@ -559,19 +734,26 @@ func (l *layouter) layoutInline(b *Box, fl *floats) float64 {
 				}
 			}
 			if it.tab {
-				// To the next tab stop, eight spaces of the block apart,
-				// from the start of the line.
+				// To the next tab stop: they are tab-size apart, in spaces
+				// of the block's font or as a length, from the start of
+				// the block's content box.
 				sp := l.textWidth(b.st, f, " ") + b.st.WordSpacing
-				if ts := 8 * sp; ts > 0 {
-					it.w = ts - math.Mod(indent+width, ts)
-					if it.w < sp/2 {
+				ts := it.st.TabSize * sp
+				if it.st.TabPx {
+					ts = it.st.TabSize
+				}
+				it.w = 0
+				if ts > 0 {
+					at := x0 - b.x + indent + width
+					it.w = ts - math.Mod(at, ts)
+					if it.w < f.Width("0")/2 {
 						it.w += ts
 					}
 				}
 			}
 			li = append(li, i)
 			width += it.w
-			if it.kind != itSpace || !it.collapsible {
+			if !it.collapsible && it.hang == 0 {
 				solid = width
 			}
 			if it.kind == itText || it.kind == itAtomic || it.kind == itSpace && !it.collapsible {
@@ -579,6 +761,8 @@ func (l *layouter) layoutInline(b *Box, fl *floats) float64 {
 			}
 			if it.breakAfter {
 				lastBreak = len(li) - 1
+			} else if it.keepBreak {
+				lastKeep = len(li) - 1
 			}
 			i++
 		}
@@ -661,31 +845,33 @@ func (l *layouter) layoutInline(b *Box, fl *floats) float64 {
 
 // finishLine aligns the items li of a line and makes its fragments.
 func (l *layouter) finishLine(b *Box, items []item, li []int, stack []*Box, x0, avail, y float64, last, first bool) *line {
-	// Trailing collapsible spaces hang.
-	end := len(li)
-	for end > 0 {
-		it := &items[li[end-1]]
-		if it.kind == itSpace && it.collapsible || it.kind == itClose && end > 1 && false {
-			end--
-			continue
-		}
-		break
-	}
+	// Collapsible spaces at the end of the line go, also before the ends
+	// of inline boxes; preserved white space and other space separators
+	// there hang: they are drawn but do not count for the alignment, or
+	// only as far as they fit.
 	trailing := map[int]bool{}
-	for _, k := range li[end:] {
-		trailing[k] = true
-	}
-	// Remove collapsible spaces before the closes at the end too.
-	for k := end - 1; k >= 0; k-- {
-		it := &items[li[k]]
-		if it.kind == itClose {
-			continue
+	hanging := map[int]bool{}
+	forcedEnd := last // the end of the block counts as a forced break
+	condW, hangW := 0.0, 0.0
+trail:
+	for n := len(li) - 1; n >= 0; n-- {
+		it := &items[li[n]]
+		switch {
+		case it.kind == itClose || it.kind == itOpen:
+		case it.kind == itBreak:
+			forcedEnd = true
+		case it.collapsible && len(hanging) == 0:
+			trailing[li[n]] = true
+		case it.hang != 0 || it.collapsible:
+			// A collapsible space before preserved ones hangs with them.
+			hanging[li[n]] = true
+			hangW += it.w
+			if it.hang != hangAlways || forcedEnd {
+				condW += it.w
+			}
+		default:
+			break trail
 		}
-		if it.kind == itSpace && it.collapsible {
-			trailing[li[k]] = true
-			continue
-		}
-		break
 	}
 	hasContent := false
 	for _, k := range li {
@@ -915,14 +1101,18 @@ func (l *layouter) finishLine(b *Box, items []item, li []int, stack []*Box, x0, 
 	width := 0.0
 	spaces := 0
 	for _, k := range li {
-		if trailing[k] {
+		if trailing[k] || hanging[k] {
 			continue
 		}
 		width += items[k].w
 	}
+	// Conditionally hanging white space counts as far as it fits.
+	counted := min(condW, max(0, avail-width))
+	width += counted
+
 	lastContent := -1
 	for n, k := range li {
-		if !trailing[k] && items[k].kind != itClose && items[k].kind != itBreak {
+		if !trailing[k] && !hanging[k] && items[k].kind != itClose && items[k].kind != itBreak {
 			lastContent = n
 		}
 	}
@@ -967,6 +1157,10 @@ func (l *layouter) finishLine(b *Box, items []item, li []int, stack []*Box, x0, 
 		off = 0
 	}
 	x := x0 + off
+	if b.st.Direction == "rtl" {
+		// The white space that hangs is on the left.
+		x -= hangW - counted
+	}
 	// The items in the order they are drawn.
 	ents := make([]lineEntry, 0, len(li))
 	for _, k := range li {
@@ -1136,7 +1330,7 @@ func (l *layouter) finishLine(b *Box, items []item, li []int, stack []*Box, x0, 
 // inline content.
 func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 	items := l.itemize(b, true)
-	var mn, mx, chunk, lineW, trailing float64
+	var mn, mx, chunk, lineW, trailing, hang float64
 	// The indent is part of the first line, and of its first piece that
 	// cannot be broken.
 	if ind := b.st.TextIndent; !ind.IsPct() && indented(b) {
@@ -1154,7 +1348,7 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 		case itBreak:
 			mx = max(mx, lineW-trailing)
 			mn = max(mn, chunk)
-			lineW, chunk, trailing = 0, 0, 0
+			lineW, chunk, trailing, hang = 0, 0, 0, 0
 			lineStart = true
 			continue
 		case itAbs:
@@ -1170,19 +1364,49 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 			trailing = 0
 			continue
 		}
-		if it.kind == itSpace && it.collapsible {
+		if it.tab {
+			sp := l.textWidth(b.st, l.font(b.st), " ") + b.st.WordSpacing
+			ts := it.st.TabSize * sp
+			if it.st.TabPx {
+				ts = it.st.TabSize
+			}
+			it.w = 0
+			if ts > 0 {
+				it.w = ts - math.Mod(lineW, ts)
+			}
+		}
+		// White space that would hang or go at the end of a line does not
+		// count, unless more content follows it.
+		switch {
+		case it.collapsible:
 			trailing = it.w
-		} else if it.kind != itClose {
+		case it.hang == hangOther:
+			trailing += it.w
+		case it.kind != itClose && it.kind != itOpen:
 			trailing = 0
 		}
 		lineW += it.w
-		if it.kind == itSpace && it.breakAfter {
-			mn = max(mn, chunk)
-			chunk = 0
+		if it.collapsible || it.hang == hangAlways || it.hang == hangOther {
+			hang += it.w
+			if it.breakAfter || it.keepBreak {
+				mn = max(mn, chunk)
+				chunk, hang = 0, 0
+			}
 			continue
 		}
-		chunk += it.w
-		if it.breakAfter {
+		chunk += hang
+		hang = 0
+		if it.kind == itText && it.st.breakAnywhere() {
+			// Each character may start a line.
+			for _, r := range it.text {
+				w := l.textWidth(it.st, it.font, string(r))
+				mn = max(mn, chunk, w)
+				chunk = w
+			}
+		} else {
+			chunk += it.w
+		}
+		if it.breakAfter || it.keepBreak {
 			mn = max(mn, chunk)
 			chunk = 0
 		}
