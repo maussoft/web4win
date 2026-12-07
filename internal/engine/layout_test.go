@@ -119,6 +119,13 @@ func TestFloats(t *testing.T) {
 	// A block formatting context does not overlap floats.
 	p = render(t, reset+`<div style="float:left;width:100px;height:10px"></div><div id=o style="overflow:hidden;height:10px"></div>`)
 	wantRect(t, p, "o", 100, 0, 300, 10)
+
+	// Relative positioning moves a float, but not the room it takes.
+	p = render(t, reset+`<div id=a style="float:left;position:relative;top:-5px;left:3px;width:40px;height:10px"></div>
+<div id=b style="float:left;width:40px;height:10px"></div><p style="margin:0"><span id=c style="float:left;position:relative;top:5px;width:40px;height:10px"></span>x</p>`)
+	wantRect(t, p, "a", 3, -5, 40, 10)
+	wantRect(t, p, "b", 40, 0, 40, 10)
+	wantRect(t, p, "c", 80, 5, 40, 10)
 }
 
 func TestInlineLines(t *testing.T) {

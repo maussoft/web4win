@@ -1330,6 +1330,9 @@ func (l *layouter) layoutFloat(k *Box, parent *Box, y float64, fl *floats) {
 	x, ty := fl.place(mb.W, mb.H, y, parent.x, parent.x+parent.w, k.st.Float == "left")
 	shift(k, x-mb.X, ty-mb.Y)
 	fl.list = append(fl.list, floatBox{r: k.marginBox(), left: k.st.Float == "left", box: k})
+	// Relative positioning moves it from where it takes room.
+	dx, dy := relativeOffset(k.st, parent.w, parent.cssHeight, parent.st.Direction == "rtl")
+	shift(k, dx, dy)
 }
 
 // layoutAtomic lays out a box that is placed as a whole (an inline-block,

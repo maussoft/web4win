@@ -1287,6 +1287,9 @@ func (l *layouter) breakLines(b *Box, fl *floats, cut float64) float64 {
 		x, ty := fl.place(mb.W, mb.H, top, b.x, b.x+b.w, k.st.Float == "left")
 		shift(k, x-mb.X, ty-mb.Y)
 		fl.list = append(fl.list, floatBox{r: k.marginBox(), left: k.st.Float == "left", box: k})
+		// Relative positioning moves it from where it takes room.
+		dx, dy := relativeOffset(k.st, b.w, b.cssHeight, b.st.Direction == "rtl")
+		shift(k, dx, dy)
 	}
 	tryH := strutH // the height the line is taken to have beside floats
 	shown := -1    // the items after the content a block ellipsis leaves
