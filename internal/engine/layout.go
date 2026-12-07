@@ -861,9 +861,11 @@ func (l *layouter) layoutChildren(b *Box, cssH float64, mc *margins, fl *floats,
 	defer func() { l.depth-- }()
 	defer l.startClamp(b, cssH)()
 	b.cssHeight = cssH
+	kidsH := cssH // the height that percentages of the children are of
 	if cssH < 0 && b.node == nil && b.pseudo == "" && b.parent != nil && b.kind == kBlock {
 		// Percentages skip an anonymous block.
 		b.cssHeight = b.parent.cssHeight
+		kidsH = b.cssHeight
 	} else if cssH < 0 && l.quirks && b.kind == kBlock && !b.st.outOfFlow() && b.st.Display != "table-cell" && b.st.Display != "table-caption" {
 		// In quirks mode they skip every block of auto height, up to
 		// the viewport.
@@ -952,7 +954,7 @@ func (l *layouter) layoutChildren(b *Box, cssH float64, mc *margins, fl *floats,
 				continue
 			}
 			y0, lastLine := y, l.clampLast()
-			y = l.layoutBlockLevel(k, b.x, y, b.w, cssH, cmc, fl)
+			y = l.layoutBlockLevel(k, b.x, y, b.w, kidsH, cmc, fl)
 			y = l.clampAfterBlock(b, k, y0, y, lastLine)
 			// An empty child with clearance: its margins, collapsed with
 			// those of the empty siblings after it, do not collapse with
