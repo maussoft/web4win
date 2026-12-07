@@ -4,9 +4,11 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/maussoft/web4win/internal/css"
 	"golang.org/x/net/html/atom"
+	"golang.org/x/text/width"
 )
 
 // LineClamp holds line-clamp and its longhands max-lines, block-ellipsis
@@ -86,26 +88,42 @@ func parseBlockEllipsis(v string) (string, bool) {
 }
 
 // collapseBreaks turns each run of forced line breaks and other vertical
-// spaces in an ellipsis string into one space.
+// spaces in an ellipsis string into one space, or into nothing between
+// East Asian wide characters, as segment breaks are (CSS Text 4.1.3).
 func collapseBreaks(s string) string {
 	var sb strings.Builder
 	brk := false
+	var prev rune
 	for _, r := range s {
 		switch r {
 		case '\n', '\r', '\v', '\f', 0x85, 0x2028, 0x2029:
 			brk = true
 			continue
 		}
-		if brk {
+		if brk && !(r == 0x200b || prev == 0x200b || eastAsianWide(prev) && eastAsianWide(r)) {
 			sb.WriteByte(' ')
-			brk = false
 		}
+		brk = false
 		sb.WriteRune(r)
+		prev = r
 	}
 	if brk {
 		sb.WriteByte(' ')
 	}
 	return sb.String()
+}
+
+// eastAsianWide tells that r has the East Asian Width F, W or H and is not
+// Hangul, so that a segment break next to another such one goes.
+func eastAsianWide(r rune) bool {
+	if unicode.Is(unicode.Hangul, r) {
+		return false
+	}
+	switch width.LookupRune(r).Kind() {
+	case width.EastAsianFullwidth, width.EastAsianWide, width.EastAsianHalfwidth:
+		return true
+	}
+	return false
 }
 
 func (s *Style) copyClamp(prop string, p *Style) {
