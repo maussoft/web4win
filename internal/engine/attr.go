@@ -8,30 +8,76 @@ import (
 	"golang.org/x/net/html"
 )
 
-// attrLookup returns how attr() finds the attributes of an element: by
-// a name that is ASCII case-insensitive in HTML and exact in XML.
-func attrLookup(n *html.Node, xml bool) func(string) (string, bool) {
-	if n == nil {
-		return nil
-	}
-	return func(name string) (string, bool) {
-		if !xml && n.Namespace == "" {
-			name = asciiLower(name)
-		}
-		for _, a := range n.Attr {
-			if a.Key == name && a.Namespace == "" {
-				return a.Val, true
-			}
-		}
+// elemCtx is the element whose style is computed, for the functions
+// that depend on it: attr(), sibling-index() and sibling-count().
+type elemCtx struct {
+	n   *html.Node
+	xml bool
+}
+
+// attr finds an attribute by a name that is ASCII case-insensitive in
+// HTML and exact in XML.
+func (e *elemCtx) attr(name string) (string, bool) {
+	if e == nil {
 		return "", false
 	}
+	if !e.xml && e.n.Namespace == "" {
+		name = asciiLower(name)
+	}
+	for _, a := range e.n.Attr {
+		if a.Key == name && a.Namespace == "" {
+			return a.Val, true
+		}
+	}
+	return "", false
+}
+
+// siblings returns the index of the element among its sibling elements,
+// from 1, and their number.
+func (e *elemCtx) siblings() (int, int) {
+	if e == nil || e.n.Parent == nil {
+		return 1, 1
+	}
+	idx, n := 1, 0
+	for c := e.n.Parent.FirstChild; c != nil; c = c.NextSibling {
+		if c.Type != html.ElementNode {
+			continue
+		}
+		n++
+		if c == e.n {
+			idx = n
+		}
+	}
+	return idx, n
+}
+
+// resolveTree substitutes sibling-index() and sibling-count().
+func resolveTree(v string, e *elemCtx) string {
+	lv := asciiLower(v)
+	if !strings.Contains(lv, "sibling-") {
+		return v
+	}
+	idx, n := e.siblings()
+	for _, f := range []struct {
+		name string
+		val  int
+	}{{"sibling-index()", idx}, {"sibling-count()", n}} {
+		for {
+			i := strings.Index(asciiLower(v), f.name)
+			if i < 0 {
+				break
+			}
+			v = v[:i] + strconv.Itoa(f.val) + v[i+len(f.name):]
+		}
+	}
+	return v
 }
 
 // resolveAttrs substitutes the attr() functions in a value (CSS Values 5):
 // attr(name type(<color>), fallback). ok is false when the value is
 // invalid at computed-value time: an attribute that is missing or does not
 // parse as its type, without a fallback.
-func resolveAttrs(v string, lookup func(string) (string, bool)) (string, bool) {
+func resolveAttrs(v string, e *elemCtx) (string, bool) {
 	for depth := 0; depth < 32; depth++ {
 		i := indexFold(v, "attr(")
 		if i < 0 {
@@ -40,7 +86,7 @@ func resolveAttrs(v string, lookup func(string) (string, bool)) (string, bool) {
 		if i > 0 && (isNameByte(v[i-1])) {
 			// Part of a longer name: leave it.
 			j := strings.IndexByte(v[i:], '(')
-			rest, ok := resolveAttrs(v[i+j+1:], lookup)
+			rest, ok := resolveAttrs(v[i+j+1:], e)
 			return v[:i+j+1] + rest, ok
 		}
 		d, j := 0, i+4
@@ -56,7 +102,7 @@ func resolveAttrs(v string, lookup func(string) (string, bool)) (string, bool) {
 		if j >= len(v) {
 			return "", false
 		}
-		r, ok := attrValue(v[i+5:j], lookup)
+		r, ok := attrValue(v[i+5:j], e)
 		if !ok {
 			return "", false
 		}
@@ -74,7 +120,7 @@ func indexFold(s, sub string) int {
 }
 
 // attrValue is the value of attr() with the arguments args.
-func attrValue(args string, lookup func(string) (string, bool)) (string, bool) {
+func attrValue(args string, e *elemCtx) (string, bool) {
 	spec, fallback, hasFallback := strings.Cut(args, ",")
 	f := css.Fields(strings.TrimSpace(spec))
 	if len(f) == 0 || len(f) > 2 || strings.Contains(f[0], "|") {
@@ -93,10 +139,7 @@ func attrValue(args string, lookup func(string) (string, bool)) (string, bool) {
 		}
 		return strings.TrimSpace(fallback), true
 	}
-	if lookup == nil {
-		return fail()
-	}
-	val, found := lookup(f[0])
+	val, found := e.attr(f[0])
 	if !found {
 		return fail()
 	}

@@ -599,8 +599,8 @@ func (d *Document) cascade(fonts FontSource, vw, vh, scale float64) {
 				}
 			}
 			h := hints(c, parent.units())
-			attrs := attrLookup(c, d.xml)
-			st := computeStyle(declsFor(buf, inl, h, "", d.baseURL), parent, attrs)
+			elem := &elemCtx{c, d.xml}
+			st := computeStyle(declsFor(buf, inl, h, "", d.baseURL), parent, elem)
 			st.finish(parent)
 			if c.DataAtom == atom.Html {
 				st.rootSize = st.FontSize
@@ -621,7 +621,7 @@ func (d *Document) cascade(fonts FontSource, vw, vh, scale float64) {
 						continue
 					}
 					if which == "first-letter" || which == "first-line" {
-						ps := computeStyle(ds, st, attrs)
+						ps := computeStyle(ds, st, elem)
 						ps.finish(st)
 						if which == "first-letter" {
 							ns.firstLetter, ns.letterDecls = ps, ds
@@ -630,7 +630,7 @@ func (d *Document) cascade(fonts FontSource, vw, vh, scale float64) {
 						}
 						continue
 					}
-					ps := computeStyle(ds, st, attrs)
+					ps := computeStyle(ds, st, elem)
 					if ps.Content == nil || len(ps.Content) == 0 && ps.Display == "inline" && ps.Width.Auto && ps.Height.Auto && ps.Clear == "none" && ps.BgColor.IsZero() && ps.BorderWidth == [4]float64{} {
 						if ps.Content == nil {
 							continue

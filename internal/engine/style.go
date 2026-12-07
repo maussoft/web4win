@@ -133,10 +133,10 @@ type Style struct {
 	ContainPaint                   bool   // contain: paint clips like overflow
 	boxParent                      string // the display of the parent box, past display: contents
 	rootSize, vw, vh, scale        float64
-	initial                        bool                        // the style of the parent of the root element
-	rootLH                         float64                     // the line height of the root, for rlh
-	fonts                          *styleFonts                 // for the units that measure the font
-	attrs                          func(string) (string, bool) // the attributes for attr(), while the style is computed
+	initial                        bool        // the style of the parent of the root element
+	rootLH                         float64     // the line height of the root, for rlh
+	fonts                          *styleFonts // for the units that measure the font
+	elem                           *elemCtx    // the element, for attr(), while the style is computed
 }
 
 var logicalSizes = map[string]string{
@@ -370,8 +370,11 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			v = r
 		}
 	}
+	if strings.Contains(v, "sibling-") {
+		v = resolveTree(v, s.elem)
+	}
 	if strings.Contains(v, "attr(") || strings.Contains(v, "ATTR(") || strings.Contains(v, "Attr(") {
-		if r, ok := resolveAttrs(v, s.attrs); ok {
+		if r, ok := resolveAttrs(v, s.elem); ok {
 			v = r
 		} else {
 			v = "unset"
@@ -1503,7 +1506,7 @@ func parseCounterOps(v string, increment bool) ([]CounterOp, bool) {
 			op.N = 1
 		}
 		if i+1 < len(f) {
-			if n, err := strconv.Atoi(f[i+1]); err == nil {
+			if n, ok := css.Integer(f[i+1]); ok {
 				op.N = n
 				i++
 			}
