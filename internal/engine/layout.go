@@ -376,7 +376,7 @@ func (b *Box) clampW(w, cbW float64) float64 {
 // definiteHeight returns the content height that CSS gives, or -1.
 func (b *Box) definiteHeight(cbH float64) float64 {
 	h := b.st.Height
-	if h.Kw == css.KwStretch && cbH >= 0 && b.kind != kReplaced {
+	if h.Auto && h.Kw == css.KwStretch && cbH >= 0 && b.kind != kReplaced {
 		// The margin box fills the containing block.
 		return b.clampH(max(0, cbH-b.m[0]-b.m[2]-b.bpV()), cbH)
 	}
@@ -1360,7 +1360,7 @@ func (l *layouter) layoutAbsolute(b *Box) {
 	} else if rh := b.ratioHeight(cb.H); rh >= 0 && b.kind != kFlex {
 		cssH, b.ratioGrow = rh, b.ratioGrows()
 	}
-	if st.Height.Kw == css.KwStretch && b.kind != kReplaced {
+	if st.Height.Auto && st.Height.Kw == css.KwStretch && b.kind != kReplaced {
 		// It fills the containing block, as if its auto insets were 0.
 		autoT, autoB = false, false
 	}
@@ -1494,13 +1494,13 @@ func (l *layouter) replacedSize(b *Box, cbW, cbH float64) {
 	hSet := !st.Height.Auto && (!st.Height.IsPct() || cbH >= 0) || st.Height.Kw == css.KwStretch && cbH >= 0
 	// stretch fills the containing block with the margin box.
 	specW := func() float64 {
-		if st.Width.Kw == css.KwStretch {
+		if st.Width.Auto && st.Width.Kw == css.KwStretch {
 			return max(0, cbW-b.m[1]-b.m[3]-b.bpH())
 		}
 		return b.contentWidth(st.Width, cbW)
 	}
 	specH := func() float64 {
-		if st.Height.Kw == css.KwStretch {
+		if st.Height.Auto && st.Height.Kw == css.KwStretch {
 			return max(0, cbH-b.m[0]-b.m[2]-b.bpV())
 		}
 		return b.contentHeight(st.Height, cbH)
