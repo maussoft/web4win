@@ -1273,20 +1273,19 @@ func (p *painter) replaced(b *Box) {
 	}
 	switch b.ctl {
 	case CtlText, CtlPassword:
-		text := b.ctlText
-		indent := st.TextIndent.Resolve(cr.W)
+		text, ts := b.ctlText, st
 		if text == "" && b.node != nil {
 			if ph := attrVal(b.node, "placeholder"); ph != "" {
-				g := *st
-				g.Color = css.Color{R: 0x75, G: 0x75, B: 0x75, A: 255}
-				y := cr.Y + (cr.H-(f.Ascent()+f.Descent()))/2 + f.Ascent()
-				p.pushClip(cr)
-				p.emit(Op{Kind: OpText, X: cr.X + 1 + indent, Y: math.Round(y), Text: ph, Font: f, Color: g.Color})
-				p.popClip()
-				return
+				// The placeholder, in the style of ::placeholder.
+				text, ts = ph, b.placeholder
+				if ts == nil {
+					g := *st
+					g.Color = css.Color{R: 0x75, G: 0x75, B: 0x75, A: 255}
+					ts = &g
+				}
 			}
 		}
-		textAt(text, cr.X+1+indent, cr)
+		p.fieldLine(b, ts, text, cr)
 	case CtlTextArea:
 		// The text is in lines in the content box, clipped by the
 		// padding box.
@@ -1351,6 +1350,57 @@ func (p *painter) replaced(b *Box) {
 			}
 		}
 	}
+}
+
+// fieldLine draws the line of text s of text field b in its content box
+// cr, in style st: where text-align puts it when it fits, else from the
+// start, with what text-overflow puts at the end unless it has the focus,
+// as it is edited then.
+func (p *painter) fieldLine(b *Box, st *Style, s string, cr Rect) {
+	if s == "" {
+		return
+	}
+	f := p.l.font(st)
+	rtl := st.Direction == "rtl"
+	indent := st.TextIndent.Resolve(cr.W)
+	avail := cr.W - 1 - indent
+	w := f.Width(s)
+	if w > avail {
+		// The text-overflow of the field is that of its placeholder too.
+		if ell := overflowMarker(b.st, rtl); ell != "" && (b.node == nil || b.node != p.l.doc.autofocused()) {
+			// Whole characters go from the end until the marker fits.
+			rs := []rune(s)
+			ew := f.Width(ell)
+			n := len(rs)
+			for n > 0 && f.Width(string(rs[:n]))+ew > avail {
+				n--
+			}
+			s = string(rs[:n]) + ell
+			w = f.Width(s)
+		}
+	}
+	x := cr.X + 1 + indent
+	switch a := lineAlign(st, rtl); {
+	case w > avail:
+		if rtl {
+			x = cr.Right() - 1 - indent - w
+		}
+	case a == "center":
+		x = cr.X + (cr.W-w)/2
+	case (a == "end") != rtl:
+		x = cr.Right() - 1 - w
+		if rtl {
+			x -= indent
+		}
+	}
+	c := st.fillColor()
+	if st.Opacity < 1 {
+		c.A = uint8(math.Round(float64(c.A) * max(0, st.Opacity)))
+	}
+	y := cr.Y + (cr.H-(f.Ascent()+f.Descent()))/2 + f.Ascent()
+	p.pushClip(cr)
+	p.emit(Op{Kind: OpText, X: x, Y: math.Round(y), Text: s, Font: f, Color: c})
+	p.popClip()
 }
 
 // snapRect rounds r to whole pixels: its position, and its size apart

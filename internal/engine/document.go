@@ -481,6 +481,29 @@ func (d *Document) inputValue(n *html.Node) string {
 // InputValue returns the current value of a text control.
 func (d *Document) InputValue(n *html.Node) string { return d.inputValue(n) }
 
+// autofocused returns the element that has the focus as the page loads:
+// the first with the autofocus attribute that is not disabled, or nil.
+func (d *Document) autofocused() *html.Node {
+	var find func(n *html.Node) *html.Node
+	find = func(n *html.Node) *html.Node {
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			if c.Type != html.ElementNode {
+				continue
+			}
+			if _, ok := getAttr(c, "autofocus"); ok && htmlElement(c) {
+				if _, off := getAttr(c, "disabled"); !off {
+					return c
+				}
+			}
+			if f := find(c); f != nil {
+				return f
+			}
+		}
+		return nil
+	}
+	return find(d.Root)
+}
+
 // IsChecked tells whether a checkbox or radio button is checked.
 func (d *Document) IsChecked(n *html.Node) bool {
 	if v, ok := d.Checked[n]; ok {
@@ -713,6 +736,13 @@ func (d *Document) cascade(fonts FontSource, vw, vh, scale float64) {
 					} else {
 						ns.after, ns.afterMarker = ps, ms
 					}
+				}
+			}
+			if (c.DataAtom == atom.Input || c.DataAtom == atom.Textarea) && htmlElement(c) {
+				if ds := declsFor(buf, nil, nil, "placeholder", d.baseURL); len(ds) > 0 {
+					ps := computeStyle(ds, st, elem)
+					ps.finish(st)
+					ns.placeholder = ps
 				}
 			}
 			if c.DataAtom == atom.Details && htmlElement(c) {

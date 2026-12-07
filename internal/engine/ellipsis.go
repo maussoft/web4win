@@ -40,32 +40,12 @@ func (l *layouter) textOverflow(b *Box) {
 	if st.TextOverflow == "" || st.Overflow == "visible" || len(b.lines) == 0 {
 		return
 	}
-	vals := css.Fields(st.TextOverflow)
-	if len(vals) == 0 || len(vals) > 2 {
-		return
-	}
 	for _, ln := range b.lines {
-		// The end of the line is that of its bidi paragraph. One value
-		// is for the end, two are for the left and the right.
+		// The end of the line is that of its bidi paragraph.
 		rtl := ln.rtl
-		v := vals[0]
-		if len(vals) == 2 && !rtl {
-			v = vals[1]
-		}
-		var ell string
-		switch strings.ToLower(v) {
-		case "clip":
+		ell := overflowMarker(st, rtl)
+		if ell == "" {
 			continue
-		case "ellipsis":
-			ell = "\u2026"
-		default:
-			if len(v) < 2 || v[0] != '"' && v[0] != '\'' {
-				continue
-			}
-			ell = collapseBreaks(css.Unquote(v))
-			if ell == "" {
-				continue
-			}
 		}
 		edge := b.x + b.w
 		if rtl {
@@ -81,6 +61,30 @@ func (l *layouter) textOverflow(b *Box) {
 		}
 		l.ellipsize(b, ln, ell, e, rtl, false)
 	}
+}
+
+// overflowMarker returns what text-overflow in st puts at the end of a
+// line that overflows, on the right or, when rtl, on the left; "" clips.
+// One value is for the end, two are for the left and the right.
+func overflowMarker(st *Style, rtl bool) string {
+	vals := css.Fields(st.TextOverflow)
+	if len(vals) == 0 || len(vals) > 2 {
+		return ""
+	}
+	v := vals[0]
+	if len(vals) == 2 && !rtl {
+		v = vals[1]
+	}
+	switch strings.ToLower(v) {
+	case "clip":
+		return ""
+	case "ellipsis":
+		return "\u2026"
+	}
+	if len(v) < 2 || v[0] != '"' && v[0] != '\'' {
+		return ""
+	}
+	return collapseBreaks(css.Unquote(v))
 }
 
 // ellipsize ends the line ln of b with the text ell before edge, the end
