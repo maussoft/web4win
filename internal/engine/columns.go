@@ -582,8 +582,8 @@ func (p *mcPlacer) box(k *Box) {
 }
 
 // multicolIntrinsic returns the min-content and max-content widths of the
-// content box of a multi-column container: those of a column, the
-// max-content one times the column count with the gaps, or those of a
+// content box of a multi-column container: those of a column times the
+// column count with the gaps when it is given, or those of a
 // spanner when wider.
 func (l *layouter) multicolIntrinsic(b *Box) (float64, float64) {
 	var mn, mx, smn, smx float64
@@ -600,7 +600,8 @@ func (l *layouter) multicolIntrinsic(b *Box) (float64, float64) {
 	}
 	if c.Count > 0 {
 		n := float64(c.Count)
-		mx = mx*n + columnGap(b.st, 0)*(n-1)
+		g := columnGap(b.st, 0) * (n - 1)
+		mn, mx = mn*n+g, mx*n+g
 	}
 	return max(mn, smn), max(mx, smx)
 }
