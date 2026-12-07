@@ -1404,9 +1404,11 @@ func (bd *builder) fixup(b *Box) {
 			if len(run) == 0 {
 				return
 			}
+			// Text of white space only is not rendered, also when
+			// white-space preserves it.
 			allWS := true
 			for _, k := range run {
-				if !k.whitespaceOnly() {
+				if !k.blankText() {
 					allWS = false
 				}
 			}
