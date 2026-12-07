@@ -135,7 +135,8 @@ type Box struct {
 	// trackClip clips the content of one that spans some of them.
 	trackGone, trackClip bool
 
-	gridLast *gridLayout // the last layout of a grid container, for the grid areas of positioned boxes
+	gridLast *gridLayout  // the last layout of a grid container, for the grid areas of positioned boxes
+	sg       *subgridInfo // what a subgrid inherits from its parent grid, nil when it is none
 
 	// The rendered legend of a fieldset, which is in its top border, and
 	// how much that border grew for it and where it is painted.

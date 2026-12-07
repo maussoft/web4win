@@ -129,6 +129,7 @@ type Style struct {
 	Basis                          css.Length
 	RowGap, ColGap                 css.Length
 	colGapSet                      bool        // column-gap is a length, not normal
+	rowGapSet                      bool        // row-gap is a length, not normal
 	Cols                           ColumnStyle // the multi-column properties, see multicol.go
 	Order                          int
 	Grid                           gridStyle
@@ -1356,9 +1357,9 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		f := css.Fields(lv)
 		if len(f) > 0 {
 			if l, ok := s.length(f[0]); ok && !l.Auto {
-				s.RowGap, s.ColGap, s.colGapSet = l, l, true
+				s.RowGap, s.ColGap, s.colGapSet, s.rowGapSet = l, l, true, true
 			} else if f[0] == "normal" {
-				s.RowGap, s.ColGap, s.colGapSet = css.Px(0), css.Px(0), false
+				s.RowGap, s.ColGap, s.colGapSet, s.rowGapSet = css.Px(0), css.Px(0), false, false
 			}
 			if len(f) > 1 {
 				if l, ok := s.length(f[1]); ok && !l.Auto {
@@ -1370,7 +1371,9 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		}
 	case "row-gap", "grid-row-gap":
 		if l, ok := s.length(lv); ok && !l.Auto {
-			s.RowGap = l
+			s.RowGap, s.rowGapSet = l, true
+		} else if lv == "normal" {
+			s.RowGap, s.rowGapSet = css.Px(0), false
 		}
 	case "column-gap", "grid-column-gap":
 		if l, ok := s.length(lv); ok && !l.Auto && !negativeLength(l) {
@@ -2174,9 +2177,9 @@ func (s *Style) copyProp(prop string, p *Style) {
 	case "line-clamp", "-webkit-line-clamp", "max-lines", "block-ellipsis", "continue":
 		s.copyClamp(prop, p)
 	case "gap", "grid-gap":
-		s.RowGap, s.ColGap, s.colGapSet = p.RowGap, p.ColGap, p.colGapSet
+		s.RowGap, s.ColGap, s.colGapSet, s.rowGapSet = p.RowGap, p.ColGap, p.colGapSet, p.rowGapSet
 	case "row-gap", "grid-row-gap":
-		s.RowGap = p.RowGap
+		s.RowGap, s.rowGapSet = p.RowGap, p.rowGapSet
 	case "column-gap", "grid-column-gap":
 		s.ColGap, s.colGapSet = p.ColGap, p.colGapSet
 	case "columns", "column-count", "column-width", "column-fill", "column-span", "column-rule", "column-rule-width", "column-rule-style", "column-rule-color", "orphans", "widows",

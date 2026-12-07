@@ -19,9 +19,17 @@ type gridItem struct {
 	// What it contributes to the size of its tracks, per axis, once known.
 	minC, maxC, minimum [2]float64
 	known               [2]bool
-	asc, dsc            float64 // its first baseline from the top of its margin box, and last baseline from the bottom
-	shim                float64 // the room above it (first baseline) or below it (last baseline) that aligns it
-	baseline            int     // 1 for first baseline alignment in its row, 2 for last baseline
+	asc, dsc            float64     // its first baseline from the top of its margin box, and last baseline from the bottom
+	shim                float64     // the room above it (first baseline) or below it (last baseline) that aligns it
+	baseline            int         // 1 for first baseline alignment in its row, 2 for last baseline
+	sub                 *gridLayout // the layout of a subgrid, for the sizing of the tracks
+	// An item of a subgrid as an item of this grid (a proxy): src is the
+	// item in the layout own of its grid container, and ext the extra
+	// margins at the start and end of each axis (§9).
+	src    *gridItem
+	own    *gridLayout
+	ext    [2][2]float64
+	hollow bool // stands for an empty subgrid: only its extra margins count
 }
 
 // gTrack is a track while its size is resolved.
@@ -39,15 +47,17 @@ type gTrack struct {
 
 // gridAxis is the definition of the columns or rows.
 type gridAxis struct {
-	explicit []gridTrack
-	auto     []gridTrack
-	names    map[string][]int // the lines with each name, of the explicit grid
-	fitLo    int              // the tracks of repeat(auto-fit), when fitHi > fitLo
-	fitHi    int
-	offset   int // the explicit grid starts at this track
-	tracks   []*gTrack
-	gap      float64
-	subgrid  bool
+	explicit  []gridTrack
+	auto      []gridTrack
+	names     map[string][]int // the lines with each name, of the explicit grid
+	fitLo     int              // the tracks of repeat(auto-fit), when fitHi > fitLo
+	fitHi     int
+	offset    int // the explicit grid starts at this track
+	tracks    []*gTrack
+	gap       float64
+	subgrid   bool              // the tracks are those of the parent grid
+	explNames map[string][]int  // the explicit line names, for subgrids
+	areaLines map[string][2]int // the lines around each named area
 }
 
 // gridLayout is the state of the layout of a grid container.
@@ -55,6 +65,7 @@ type gridLayout struct {
 	l       *layouter
 	c       *Box
 	items   []*gridItem
+	sizing  [2][]*gridItem // the items that size the tracks of each axis, see buildSizing
 	ax      [2]*gridAxis
 	dense   bool
 	colFlow bool
@@ -91,10 +102,17 @@ func (l *layouter) gridAxisDef(c *Box, axis int, avail, minAvail, maxAvail float
 		gapL = st.RowGap
 		areaN = ga.rows
 	}
-	a := &gridAxis{names: map[string][]int{}}
+	a := &gridAxis{names: map[string][]int{}, areaLines: map[string][2]int{}}
 	a.gap = max(0, gapL.Resolve(max(avail, 0)))
 	if gapL.IsPct() && avail < 0 {
 		a.gap = max(0, gapL.Resolve(0))
+	}
+	sg := c.sg
+	if sg != nil && !sg.axes[axis] {
+		sg = nil
+	}
+	if sg != nil && (axis == 0 && !st.colGapSet || axis == 1 && !st.rowGapSet) {
+		a.gap = sg.gap[axis] // normal: the gaps of the parent
 	}
 	a.auto = []gridTrack{{trackFn{kind: tAuto}, trackFn{kind: tAuto}}}
 	if autoSpec != "" {
@@ -103,7 +121,7 @@ func (l *layouter) gridAxisDef(c *Box, axis int, avail, minAvail, maxAvail float
 		}
 	}
 	tl, _ := parseTrackList(spec, u)
-	a.subgrid = tl.subgrid
+	a.subgrid = sg != nil
 	entries := tl.entries
 	// The number of repetitions of repeat(auto-fill) and repeat(auto-fit).
 	reps := 0
@@ -207,21 +225,51 @@ func (l *layouter) gridAxisDef(c *Box, axis int, avail, minAvail, maxAvail float
 	for i := len(a.explicit); i < areaN; i++ {
 		a.explicit = append(a.explicit, a.auto[(i-len(a.explicit))%len(a.auto)])
 	}
-	if a.subgrid {
-		a.explicit = nil
+	if sg != nil {
+		// A subgrid has the tracks it spans, with the names of their
+		// lines in the parent and its own.
+		n := sg.span[axis]
+		a.explicit = sg.defs[axis]
+		a.names = map[string][]int{}
+		for name, lines := range sg.names[axis] {
+			a.names[name] = slices.Clone(lines)
+		}
+		for i, names := range tl.lineNames(n) {
+			if i > n {
+				break
+			}
+			for _, name := range names {
+				addLine(a.names, name, i)
+			}
+		}
+		for name, r := range sg.areas[axis] {
+			a.areaLines[name] = r
+		}
+	} else if tl.subgrid {
+		a.explicit = nil // not a subgrid: none
 	}
-	// Areas name the lines around them, after the other names.
-	var areaNames []string
-	for n := range ga.areas {
-		areaNames = append(areaNames, n)
+	a.explNames = map[string][]int{}
+	for name, lines := range a.names {
+		a.explNames[name] = slices.Clone(lines)
 	}
-	sort.Strings(areaNames)
-	for _, n := range areaNames {
-		r := ga.areas[n]
+	for n, r := range ga.areas {
 		s, e := r[1], r[3]
 		if axis == 1 {
 			s, e = r[0], r[2]
 		}
+		if _, ok := a.areaLines[n]; !ok || sg == nil {
+			a.areaLines[n] = [2]int{s, e}
+		}
+	}
+	// Areas name the lines around them, after the other names.
+	var areaNames []string
+	for n := range a.areaLines {
+		areaNames = append(areaNames, n)
+	}
+	sort.Strings(areaNames)
+	for _, n := range areaNames {
+		r := a.areaLines[n]
+		s, e := r[0], r[1]
 		for _, x := range []struct {
 			name string
 			line int
@@ -304,7 +352,7 @@ func (a *gridAxis) spanFrom(s int, p gridPos, forward bool) int {
 
 // place resolves the placement of an item in an axis: its lines when they
 // are definite, or else the span it needs.
-func (a *gridAxis) place(start, end gridPos) (lo, hi int, definite bool, span int) {
+func (a *gridAxis) place(start, end gridPos, autoSpan int) (lo, hi int, definite bool, span int) {
 	if start.span && end.span {
 		end = gridPos{auto: true}
 	}
@@ -325,17 +373,17 @@ func (a *gridAxis) place(start, end gridPos) (lo, hi int, definite bool, span in
 		if end.span {
 			hi = a.spanFrom(lo, end, true)
 		} else {
-			hi = lo + 1
+			hi = lo + autoSpan
 		}
 	case eDef:
 		hi = a.lineOf(end, false)
 		if start.span {
 			lo = a.spanFrom(hi, start, false)
 		} else {
-			lo = hi - 1
+			lo = hi - autoSpan
 		}
 	default:
-		span = 1
+		span = autoSpan
 		if start.span && start.name == "" {
 			span = start.n
 		} else if end.span && end.name == "" {
@@ -410,6 +458,8 @@ func (l *layouter) newGridLayout(c *Box, kids []*Box, w, h float64) *gridLayout 
 	g.colFlow = len(flow) > 0 && flow[0] == "column"
 	g.dense = strings.Contains(st.Grid.AutoFlow, "dense")
 	g.place(kids)
+	g.setupSubgrids(w)
+	g.buildSizing()
 	return g
 }
 
@@ -428,9 +478,14 @@ func (g *gridLayout) place(kids []*Box) {
 	for _, k := range kids {
 		it := &gridItem{b: k}
 		p := &pending{it: it}
+		axes, tls := subgridAxes(k)
 		for ax := range 2 {
 			s, e := itemPos(k, ax)
-			lo, hi, def, span := g.ax[ax].place(s, e)
+			as := 1
+			if axes[ax] {
+				as = autoSpan(tls[ax])
+			}
+			lo, hi, def, span := g.ax[ax].place(s, e, as)
 			it.lo[ax], it.hi[ax], p.def[ax], p.span[ax] = lo, hi, def, span
 		}
 		g.items = append(g.items, it)
@@ -559,6 +614,22 @@ func (g *gridLayout) place(kids []*Box) {
 	// take their sizes from grid-auto-rows and -columns.
 	for ax := range 2 {
 		a := g.ax[ax]
+		if a.subgrid {
+			// A subgrid has no implicit tracks: the areas are clamped to
+			// its explicit grid.
+			n := len(a.explicit)
+			for _, it := range g.items {
+				switch {
+				case it.hi[ax] <= 0:
+					it.lo[ax], it.hi[ax] = 0, 1
+				case it.lo[ax] >= n:
+					it.lo[ax], it.hi[ax] = n-1, n
+				default:
+					it.lo[ax], it.hi[ax] = max(it.lo[ax], 0), min(it.hi[ax], n)
+				}
+			}
+			lo[ax], hi[ax] = 0, n
+		}
 		for _, it := range g.items {
 			lo[ax] = min(lo[ax], it.lo[ax])
 			hi[ax] = max(hi[ax], it.hi[ax])

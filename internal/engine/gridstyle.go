@@ -455,6 +455,30 @@ type autoRepeat struct {
 type trackList struct {
 	entries []trackEntry
 	subgrid bool
+	// The line names of a subgrid: subNames, with the names of
+	// repeat(auto-fill) inserted at fillAt (-1 for none) as often as
+	// its span leaves room for.
+	subNames  [][]string
+	fillNames [][]string
+	fillAt    int
+}
+
+// lineNames returns the names of the lines of a subgrid that spans
+// span tracks, or for span -1 the names as they are specified, with
+// repeat(auto-fill) repeated no times.
+func (tl trackList) lineNames(span int) [][]string {
+	if tl.fillAt < 0 || span < 0 {
+		return tl.subNames
+	}
+	reps := 0
+	if len(tl.fillNames) > 0 {
+		reps = max(0, (span+1-len(tl.subNames))/len(tl.fillNames))
+	}
+	out := append([][]string(nil), tl.subNames[:tl.fillAt]...)
+	for range reps {
+		out = append(out, tl.fillNames...)
+	}
+	return append(out, tl.subNames[tl.fillAt:]...)
 }
 
 // parseBreadth parses a track breadth: a non-negative length or
@@ -627,22 +651,56 @@ func parseTrackList(v string, u css.Units) (trackList, bool) {
 	toks := gridTokens(v)
 	if strings.ToLower(toks[0]) == "subgrid" {
 		// subgrid with line names: the tracks are those of the parent.
+		tl := trackList{subgrid: true, fillAt: -1}
 		for i := 1; i < len(toks); {
 			if toks[i] == "[" {
-				_, j, ok := parseNames(toks, i)
+				names, j, ok := parseNames(toks, i)
 				if !ok {
 					return trackList{}, false
 				}
+				tl.subNames = append(tl.subNames, names)
 				i = j
 				continue
 			}
-			if name, _, ok := css.Func(toks[i]); ok && name == "repeat" {
+			if name, args, ok := css.Func(toks[i]); ok && name == "repeat" {
+				p := css.SplitTop(args, ',')
+				if len(p) != 2 {
+					return trackList{}, false
+				}
+				var lists [][]string
+				in := gridTokens(p[1])
+				for k := 0; k < len(in); {
+					names, j, ok := parseNames(in, k)
+					if !ok || in[k] != "[" {
+						return trackList{}, false
+					}
+					lists = append(lists, names)
+					k = j
+				}
+				if len(lists) == 0 {
+					return trackList{}, false
+				}
+				cnt := strings.ToLower(strings.TrimSpace(p[0]))
+				if cnt == "auto-fill" {
+					if tl.fillAt >= 0 {
+						return trackList{}, false
+					}
+					tl.fillAt, tl.fillNames = len(tl.subNames), lists
+				} else {
+					n, ok := css.Integer(cnt)
+					if !ok || n < 1 {
+						return trackList{}, false
+					}
+					for range min(n, 10000) {
+						tl.subNames = append(tl.subNames, lists...)
+					}
+				}
 				i++
 				continue
 			}
 			return trackList{}, false
 		}
-		return trackList{subgrid: true}, true
+		return tl, true
 	}
 	if lv == "masonry" {
 		return trackList{}, false

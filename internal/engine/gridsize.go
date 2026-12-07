@@ -128,6 +128,9 @@ func (g *gridLayout) contrib(it *gridItem, axis, kind int) float64 {
 // its minimum size, which for min-width: auto is its automatic minimum
 // size (§6.6).
 func (g *gridLayout) minimum(it *gridItem, axis int) float64 {
+	if it.hollow {
+		return it.extra(axis)
+	}
 	k := it.b
 	st := k.st
 	minL := st.MinWidth
@@ -138,6 +141,7 @@ func (g *gridLayout) minimum(it *gridItem, axis int) float64 {
 		bp = k.bpV()
 		m = gridMargin(st.Margin[0]) + gridMargin(st.Margin[2])
 	}
+	m += it.extra(axis)
 	if minL.Auto && minL.Px == -1 {
 		// min-width: min-content or max-content.
 		if minL.Pct == 2 {
@@ -346,7 +350,7 @@ func (g *gridLayout) sizeTracks(axis int, avail float64, mode int, minSize, maxS
 	// Items in a single track that is not flexible.
 	acc := map[*gTrack]float64{}
 	var spanning, flexItems []*gridItem
-	for _, it := range g.items {
+	for _, it := range g.sizing[axis] {
 		if g.crossesFlex(it, axis) {
 			flexItems = append(flexItems, it)
 			continue
