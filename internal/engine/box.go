@@ -792,7 +792,7 @@ func (bd *builder) children(n *html.Node, st *Style, ns *nodeStyle, b *Box) []*B
 				b.markerKind, b.markerStr = markerContent, bd.contentText(n, ms)
 			}
 		}
-		if st.Display != "list-item" {
+		if st.Display != "list-item" && !st.markerOutside() {
 			out = append(out, bd.inlineMarker(b)...)
 		}
 	}

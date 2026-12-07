@@ -994,7 +994,7 @@ func (l *layouter) layoutChildren(b *Box, cssH float64, mc *margins, fl *floats,
 		collapseBottom, separated = false, true
 	}
 	// An empty list item still has a line for its marker.
-	markerLine := b.st.Display == "list-item" && b.st.ListPos != "inside" && len(b.lines) == 0 && end <= b.y && hasMarker(b)
+	markerLine := b.st.markerOutside() && len(b.lines) == 0 && end <= b.y && hasMarker(b)
 	if cmc == mc && containsBox(mc.waiting, b) {
 		// Nothing ended the collapsing: an empty block. Its margins
 		// collapse through it when its height is auto or zero.
@@ -1071,7 +1071,7 @@ func (l *layouter) layoutChildren(b *Box, cssH float64, mc *margins, fl *floats,
 		b.baseline += dy
 		b.lastBase += dy
 	}
-	if b.st.Display == "list-item" {
+	if b.st.Display == "list-item" || b.st.markerOutside() {
 		// The marker goes before the start of the first line, which is
 		// beside the floats from before the list item. The floats in its
 		// content do not move it.

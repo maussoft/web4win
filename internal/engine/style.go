@@ -258,6 +258,14 @@ func (s *Style) px(v string) (float64, bool) {
 	return l.Px, true
 }
 
+// markerOutside tells that the box is a list item whose marker goes
+// outside its box: a block-level list item or an inline flow-root one
+// with list-style-position outside. An inline list item (inline flow)
+// has its marker inline, at the start of its content.
+func (s *Style) markerOutside() bool {
+	return s.ListPos != "inside" && (s.Display == "list-item" || s.ListItem && s.Display == "inline-block")
+}
+
 // isListItem tells that the box is a list item, block-level or inline.
 func (s *Style) isListItem() bool {
 	return s.Display == "list-item" || s.ListItem && (s.Display == "inline" || s.Display == "inline-block")
