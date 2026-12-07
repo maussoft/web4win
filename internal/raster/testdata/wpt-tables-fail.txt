@@ -19,7 +19,6 @@ css/css-tables/subpixel-collapsed-borders-001.html
 css/css-tables/subpixel-collapsed-borders-002.html
 css/css-tables/subpixel-collapsed-borders-003.html
 css/css-tables/table-cell-percent-height-row-groups-print.html
-css/css-tables/table-cell-width-0.html
 css/css-tables/table-intrinsic-size-002.html
 css/css-tables/table-intrinsic-size-004.html
 css/css-tables/tentative/border-collapse-spanning-cells-004.html

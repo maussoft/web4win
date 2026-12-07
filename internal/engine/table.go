@@ -47,7 +47,9 @@ func (l *layouter) intrinsic(b *Box) (float64, float64) {
 		if st.Width.IsPct() || st.MaxWidth.IsPct() {
 			mn = 0
 		}
-	case !st.Width.Auto && !st.Width.IsPct() && st.Width.Px >= 0:
+	case !st.Width.Auto && !st.Width.IsPct() && st.Width.Px >= 0 && st.Display != "table-cell":
+		// The width of a table cell is no limit to its content: the
+		// columns take it into account.
 		w := b.contentWidth(st.Width, 0)
 		if b.kind == kTable {
 			// A table is never narrower than its content.

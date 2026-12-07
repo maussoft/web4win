@@ -34,7 +34,6 @@ css/CSS2/csswg-issues/submitted/css2.1/abspos-replaced-width-margin-000.xht
 css/CSS2/floats/floats-wrap-bfc-006.xht
 css/CSS2/floats/floats-wrap-bfc-with-margin-008.tentative.html
 css/CSS2/floats/floats-wrap-bfc-with-margin-009.tentative.html
-css/CSS2/floats/table-sizing-with-adjacent-floats.html
 css/CSS2/floats-clear/float-replaced-height-002.xht
 css/CSS2/floats-clear/floats-clear-multicol-000.html
 css/CSS2/floats-clear/floats-clear-multicol-001.html
