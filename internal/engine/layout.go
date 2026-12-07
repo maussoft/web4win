@@ -1222,7 +1222,7 @@ func (l *layouter) layoutAtomic(b *Box, cbW, cbH float64) {
 		l.replacedSize(b, cbW, cbH)
 	case b.kind == kTable:
 		b.x, b.y = b.m[3]+b.b[3]+b.p[3], b.m[0]+b.b[0]+b.p[0]
-		l.layoutTable(b, 0, cbW-b.m[1]-b.m[3], cbW)
+		l.layoutTable(b, 0, cbW, cbW) // the room includes the margins
 		b.x, b.y = b.m[3]+b.b[3]+b.p[3], b.m[0]+b.b[0]+b.p[0]
 		l.tableRows(b)
 		return
