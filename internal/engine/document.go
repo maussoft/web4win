@@ -644,10 +644,17 @@ func (d *Document) cascade(fonts FontSource, vw, vh, scale float64) {
 						}
 					}
 					ps.finish(st)
+					var ms *Style
+					if ps.isListItem() {
+						if ds := declsFor(buf, nil, nil, which+"::marker", d.baseURL); len(ds) > 0 {
+							ms = computeStyle(ds, ps, elem)
+							ms.finish(ps)
+						}
+					}
 					if which == "before" {
-						ns.before = ps
+						ns.before, ns.beforeMarker = ps, ms
 					} else {
-						ns.after = ps
+						ns.after, ns.afterMarker = ps, ms
 					}
 				}
 			}

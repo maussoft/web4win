@@ -26,7 +26,7 @@ type compiledRule struct {
 	order  int
 	decls  []css.Decl
 	media  string
-	pseudo string // before, after, first-letter or first-line
+	pseudo string // before, after, first-letter, first-line, marker, before::marker or after::marker
 	ua     bool
 	base   string
 }
@@ -95,7 +95,8 @@ func compileRules(sheets []*sheetSource, xml bool) *ruleIndex {
 				continue
 			}
 			pseudo := sel.PseudoElement()
-			if pseudo != "" && pseudo != "before" && pseudo != "after" && pseudo != "first-letter" && pseudo != "first-line" && pseudo != "marker" {
+			if pseudo != "" && pseudo != "before" && pseudo != "after" && pseudo != "first-letter" && pseudo != "first-line" && pseudo != "marker" &&
+				pseudo != "before::marker" && pseudo != "after::marker" {
 				continue
 			}
 			media := joinMediaQuery(src.media, r.Media)

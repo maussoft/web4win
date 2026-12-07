@@ -513,8 +513,11 @@ type nodeStyle struct {
 	st            *Style
 	before, after *Style
 	marker        *Style // of ::marker, for a list item
-	firstLetter   *Style
-	firstLine     *Style
+	// The styles of ::before::marker and ::after::marker, for a
+	// ::before or ::after that is a list item.
+	beforeMarker, afterMarker *Style
+	firstLetter               *Style
+	firstLine                 *Style
 	// letterDecls are the declarations of ::first-letter, for its style
 	// in an inline that is not the block.
 	letterDecls []matched
@@ -798,30 +801,37 @@ func (bd *builder) children(n *html.Node, st *Style, ns *nodeStyle, b *Box) []*B
 	if b != nil && st.isListItem() {
 		// ::marker comes first, before ::before.
 		if ms := ns.marker; ms != nil {
-			b.markerSt = ms
-			bd.elem = revKey{n: n, pseudo: "marker"}
-			bd.applyCounters(ms)
-			switch {
-			case ms.ContentNone:
-				b.markerKind = markerNone
-			case ms.Content != nil:
-				b.markerKind, b.markerStr = markerContent, bd.contentText(n, ms)
-			}
+			bd.markerStyle(b, n, ms, "marker")
 		}
 		if st.Display != "list-item" && !st.markerOutside() {
 			out = append(out, bd.inlineMarker(b)...)
 		}
 	}
 	if ns != nil && ns.before != nil {
-		out = append(out, bd.pseudoBox(n, ns.before, "before")...)
+		out = append(out, bd.pseudoBox(n, ns.before, ns.beforeMarker, "before")...)
 	}
 	for c := n.FirstChild; c != nil; c = c.NextSibling {
 		out = append(out, bd.build(c, st)...)
 	}
 	if ns != nil && ns.after != nil {
-		out = append(out, bd.pseudoBox(n, ns.after, "after")...)
+		out = append(out, bd.pseudoBox(n, ns.after, ns.afterMarker, "after")...)
 	}
 	return out
+}
+
+// markerStyle gives list item b of n the style ms of its ::marker, which
+// is pseudo: marker, or before::marker or after::marker for a ::before
+// or ::after.
+func (bd *builder) markerStyle(b *Box, n *html.Node, ms *Style, pseudo string) {
+	b.markerSt = ms
+	bd.elem = revKey{n: n, pseudo: pseudo}
+	bd.applyCounters(ms)
+	switch {
+	case ms.ContentNone:
+		b.markerKind = markerNone
+	case ms.Content != nil:
+		b.markerKind, b.markerStr = markerContent, bd.contentText(n, ms)
+	}
 }
 
 // contentText returns the text of the content of a pseudo-element of n
@@ -901,7 +911,9 @@ func (bd *builder) inlineMarker(b *Box) []*Box {
 	return []*Box{m}
 }
 
-func (bd *builder) pseudoBox(n *html.Node, st *Style, which string) []*Box {
+// pseudoBox returns the boxes of ::before or ::after of n, which is
+// which, with style st and ms that of its ::marker.
+func (bd *builder) pseudoBox(n *html.Node, st, ms *Style, which string) []*Box {
 	if st.Content == nil || st.Display == "none" {
 		return nil
 	}
@@ -914,6 +926,9 @@ func (bd *builder) pseudoBox(n *html.Node, st *Style, which string) []*Box {
 	if st.isListItem() {
 		b.listNumber = bd.counterValue("list-item")
 		b.markerStr, b.markerCustom = bd.customMarker(st, b.listNumber)
+		if ms != nil {
+			bd.markerStyle(b, n, ms, which+"::marker")
+		}
 	}
 	var text strings.Builder
 	for _, c := range st.Content {

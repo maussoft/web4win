@@ -1274,6 +1274,12 @@ func (p *selParser) pseudo(s *selector, c *compound, inner bool) bool {
 	}
 	legacy := !double && (name == "before" || name == "after" || name == "first-letter" || name == "first-line")
 	if double || legacy {
+		if double && !fn && name == "marker" && (s.pseudo == "before" || s.pseudo == "after") && !inner {
+			// The marker of a ::before or ::after that is a list item.
+			s.pseudo += "::marker"
+			s.spec[2]++
+			return true
+		}
 		if inner || s.pseudo != "" {
 			return false
 		}
