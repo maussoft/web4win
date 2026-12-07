@@ -261,9 +261,44 @@ func declsFor(rules []*compiledRule, inline []css.Decl, hints []css.Decl, pseudo
 	return out
 }
 
+// revertToUA replaces revert and revert-layer in the declarations of
+// authors by the declarations of the UA style sheet for the property, the
+// value that the cascade rolls back to. Without one it stays, which acts
+// as unset.
+func revertToUA(decls []matched) []matched {
+	reverts := func(m matched) bool {
+		if m.r == nil || m.r.ua {
+			return false
+		}
+		v := strings.ToLower(strings.TrimSpace(m.d.Value))
+		return v == "revert" || v == "revert-layer"
+	}
+	if !slices.ContainsFunc(decls, reverts) {
+		return decls
+	}
+	out := make([]matched, 0, len(decls))
+	for _, m := range decls {
+		if !reverts(m) {
+			out = append(out, m)
+			continue
+		}
+		n := len(out)
+		for _, u := range decls {
+			if u.r != nil && u.r.ua && !u.important && u.d.Prop == m.d.Prop {
+				out = append(out, u)
+			}
+		}
+		if len(out) == n {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
 // computeStyle computes the style of an element (or pseudo-element) from
 // its sorted declarations.
 func computeStyle(decls []matched, parent *Style, elem *elemCtx) *Style {
+	decls = revertToUA(decls)
 	s := parent.inherit()
 	s.elem = elem
 	defer func() { s.elem = nil }()

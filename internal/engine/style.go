@@ -437,10 +437,12 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	case "inherit":
 		s.copyProp(prop, parent)
 		return
-	case "initial", "revert", "revert-layer":
+	case "initial":
 		s.copyProp(prop, initialStyle(parent))
 		return
-	case "unset":
+	case "unset", "revert", "revert-layer":
+		// revert without a declaration of the UA style sheet to roll
+		// back to, see revertToUA.
 		if inheritedProps[prop] {
 			s.copyProp(prop, parent)
 		} else {
@@ -1950,6 +1952,8 @@ func (s *Style) copyProp(prop string, p *Style) {
 		if prop == "list-style" {
 			s.ListPos, s.ListImage, s.ListGradient = p.ListPos, p.ListImage, p.ListGradient
 		}
+	case "list-style-position":
+		s.ListPos = p.ListPos
 	case "list-style-image":
 		s.ListImage, s.ListGradient = p.ListImage, p.ListGradient
 	case "box-sizing":
