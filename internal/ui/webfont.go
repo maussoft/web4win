@@ -33,25 +33,30 @@ func (fs *gdiFonts) HasLocal(name string) bool {
 }
 
 // pickWeb returns the web font that draws text of d, or nil when the
-// first family that can be used is an installed font. The families of
-// @font-face rules are not looked for among the installed fonts.
+// first family that can be used is an installed font, and the families
+// that are not those of @font-face rules. The families of @font-face
+// rules are not looked for among the installed fonts. The other families
+// are also what the text falls back to when GDI does not take the web
+// font, so that it does not end up in the default serif font.
 func pickWeb(d engine.FontDesc) (*engine.WebFont, []string) {
+	var web *engine.WebFont
 	var rest []string
 	for i, fam := range d.Family {
 		if i >= len(d.Web) || d.Web[i] == nil {
 			rest = append(rest, fam)
 			continue
 		}
-		if len(rest) > 0 {
+		if len(rest) > 0 || web != nil {
 			continue
 		}
 		for _, w := range d.Web[i] {
 			if w.Covers(' ') {
-				return w, nil
+				web = w
+				break
 			}
 		}
 	}
-	return nil, rest
+	return web, rest
 }
 
 // install installs the font of w and returns its face name, "" when GDI
