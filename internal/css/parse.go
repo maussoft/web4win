@@ -54,6 +54,24 @@ type Sheet struct {
 	Namespaces map[string]string
 	// FontFaces are the @font-face rules, in order.
 	FontFaces []FontFace
+	// FeatureValues are the @font-feature-values rules, in order.
+	FeatureValues []FeatureValues
+}
+
+// FeatureValues is an @font-feature-values rule: the families it is for,
+// as written, and its blocks, such as @styleset, with the names they
+// define as declarations.
+type FeatureValues struct {
+	Families string
+	Blocks   []FeatureBlock
+}
+
+// FeatureBlock is a block of an @font-feature-values rule: its type in
+// lower case, such as "styleset", and its declarations, whose names are
+// case-sensitive.
+type FeatureBlock struct {
+	Type  string
+	Decls []Decl
 }
 
 // FontFace is an @font-face rule: its descriptors, and the media query

@@ -197,6 +197,10 @@ func (p *sheetParser) atRule(i, b int, top bool, media string, parent []string) 
 	case "@layer", "@document", "@-moz-document", "@container", "@scope":
 		// The rules of a @container apply whatever its size.
 		in(media)
+	case "@font-feature-values":
+		if parent == nil {
+			p.featureValues(p.text(i+1, j), j+1, end)
+		}
 	case "@font-face":
 		if parent == nil && p.text(i+1, j) == "" {
 			ff := FontFace{Media: media}
@@ -205,6 +209,54 @@ func (p *sheetParser) atRule(i, b int, top bool, media string, parent []string) 
 		}
 	}
 	return next
+}
+
+// featureValues adds the @font-feature-values rule for families whose
+// block is in toks[a:b].
+func (p *sheetParser) featureValues(families string, a, b int) {
+	fv := FeatureValues{Families: families}
+	for i := a; i < b; {
+		if p.toks[i].TokenType != tcss.AtKeywordToken {
+			i++
+			continue
+		}
+		name := strings.ToLower(strings.TrimPrefix(string(p.toks[i].Data), "@"))
+		j := i + 1
+		for j < b && p.toks[j].TokenType != tcss.LeftBraceToken && p.toks[j].TokenType != tcss.SemicolonToken {
+			j = p.skip(j, b)
+		}
+		if j >= b || p.toks[j].TokenType == tcss.SemicolonToken {
+			i = j + 1
+			continue
+		}
+		end := p.blockEnd(j, b)
+		fb := FeatureBlock{Type: name}
+		// Declarations of case-sensitive names.
+		for k := j + 1; k < end; {
+			if p.toks[k].TokenType != tcss.IdentToken {
+				k = p.skipStatement(k, end)
+				continue
+			}
+			n := Unescape(string(p.toks[k].Data))
+			c := k + 1
+			for c < end && p.toks[c].TokenType == tcss.WhitespaceToken {
+				c++
+			}
+			stop := p.skipStatement(k, end)
+			if c < end && p.toks[c].TokenType == tcss.ColonToken {
+				v := c + 1
+				e := v
+				for e < stop && p.toks[e].TokenType != tcss.SemicolonToken {
+					e++
+				}
+				fb.Decls = append(fb.Decls, Decl{Prop: n, Value: p.text(v, e)})
+			}
+			k = stop
+		}
+		fv.Blocks = append(fv.Blocks, fb)
+		i = min(end+1, b)
+	}
+	p.sh.FeatureValues = append(p.sh.FeatureValues, fv)
 }
 
 // addNamespace adds the namespace of an @namespace rule: an optional

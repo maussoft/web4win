@@ -892,9 +892,18 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		s.Italic = lv == "italic" || strings.HasPrefix(lv, "oblique")
 		s.setFontStyle(lv)
 	case "font-stretch", "font-width", "font-synthesis", "font-synthesis-weight", "font-synthesis-style", "font-synthesis-small-caps", "font-synthesis-position":
-		s.setFontExtra(prop, lv)
-	case "font-variant", "font-variant-caps":
-		s.SmallCaps = lv == "small-caps"
+		s.setFontExtra(prop, v)
+	case "font-variant":
+		s.setFontExtra(prop, v)
+	case "font-variant-caps":
+		if variantValid(1, lv) {
+			s.SmallCaps = lv == "small-caps"
+			s.fx.variant[1] = normalVariant(lv)
+		}
+	case "font-feature-settings", "font-kerning", "font-variation-settings", "font-optical-sizing", "font-variant-ligatures",
+		"font-variant-numeric", "font-variant-east-asian", "font-variant-alternates", "font-variant-position", "font-variant-emoji",
+		"font-language-override":
+		s.setFontExtra(prop, v)
 	case "font":
 		s.setFont(v, parent)
 	case "line-height":
@@ -1543,6 +1552,11 @@ func (s *Style) setFont(v string, parent *Style) {
 	}
 	s.Italic, s.FontWeight, s.SmallCaps = italic, weight, smallCaps
 	s.fx.stretch, s.fx.oblique, s.fx.angle = stretch, oblique, 0
+	// The font shorthand resets the other font properties.
+	s.fx.variant, s.fx.features, s.fx.kerning, s.fx.variations, s.fx.noOptical = [7]string{}, "", "", "", false
+	if smallCaps {
+		s.fx.variant[1] = "small-caps"
+	}
 	if oblique {
 		s.fx.angle = 14
 	}
@@ -1790,7 +1804,9 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.FontFamily, s.FontSize, s.FontWeight, s.Italic, s.LineHeight, s.lineFactor = p.FontFamily, p.FontSize, p.FontWeight, p.Italic, p.LineHeight, p.lineFactor
 		s.sizeKW, s.monoScaled = p.sizeKW, p.monoScaled
 		s.lineZero = p.lineZero
-		s.fx.stretch, s.fx.oblique, s.fx.angle = p.fx.stretch, p.fx.oblique, p.fx.angle
+		lang := s.fx.lang
+		s.fx = p.fx
+		s.fx.lang = lang
 	case "font-family":
 		s.FontFamily = p.FontFamily
 	case "font-size":
@@ -1802,6 +1818,13 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.Italic = p.Italic
 		s.copyFontExtra(prop, p)
 	case "font-stretch", "font-width", "font-synthesis", "font-synthesis-weight", "font-synthesis-style", "font-synthesis-small-caps", "font-synthesis-position":
+		s.copyFontExtra(prop, p)
+	case "font-variant", "font-variant-caps":
+		s.SmallCaps = p.SmallCaps
+		s.copyFontExtra(prop, p)
+	case "font-feature-settings", "font-kerning", "font-variation-settings", "font-optical-sizing", "font-variant-ligatures",
+		"font-variant-numeric", "font-variant-east-asian", "font-variant-alternates", "font-variant-position", "font-variant-emoji",
+		"font-language-override":
 		s.copyFontExtra(prop, p)
 	case "line-height":
 		s.LineHeight, s.lineFactor, s.lineZero = p.LineHeight, p.lineFactor, p.lineZero

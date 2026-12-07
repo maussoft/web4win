@@ -1,0 +1,443 @@
+package raster
+
+import (
+	"bytes"
+	"image"
+	"image/color"
+	"image/draw"
+	"math"
+	"strconv"
+	"strings"
+	"unicode"
+
+	"github.com/go-text/typesetting/di"
+	tsfont "github.com/go-text/typesetting/font"
+	ot "github.com/go-text/typesetting/font/opentype"
+	"github.com/go-text/typesetting/language"
+	"github.com/go-text/typesetting/shaping"
+	"github.com/maussoft/web4win/internal/engine"
+	"golang.org/x/image/font"
+	"golang.org/x/image/math/fixed"
+	"golang.org/x/image/vector"
+)
+
+// tsFace is a web font, shaped with its OpenType features and drawn with
+// go-text/typesetting. As a font.Face it draws single characters, for the
+// text that is not shaped.
+type tsFace struct {
+	face    *tsfont.Face
+	size    float64 // in pixels
+	scale   float64 // pixels per font unit
+	feats   []shaping.FontFeature
+	lang    language.Language
+	bold    bool
+	italic  bool
+	metrics font.Metrics
+	glyphs  map[tsfont.GID]*image.Alpha
+	shaped  map[string]shaped
+	shaper  *shaping.HarfbuzzShaper
+}
+
+// shaped is a run of text shaped into glyphs, in visual order.
+type shaped struct {
+	glyphs []shapedGlyph
+	width  float64
+}
+
+type shapedGlyph struct {
+	gid     tsfont.GID
+	x, y    float64 // the offset from the pen
+	adv     float64
+	cluster int // the index of the first rune
+}
+
+// parseTS parses a web font for drawing with go-text/typesetting.
+func parseTS(data []byte) *tsfont.Face {
+	f, err := tsfont.ParseTTF(bytes.NewReader(data))
+	if err != nil {
+		if fs, err := tsfont.ParseTTC(bytes.NewReader(data)); err == nil && len(fs) > 0 {
+			return fs[0]
+		}
+		return nil
+	}
+	return f
+}
+
+// newTSFace makes a face of a web font at a size, for the font asked for
+// in d.
+func newTSFace(src *tsfont.Face, w *engine.WebFont, d engine.FontDesc, size float64) *tsFace {
+	// A face of its own: the variations are set on it.
+	face := tsfont.NewFace(src.Font)
+	f := &tsFace{face: face, size: size, glyphs: map[tsfont.GID]*image.Alpha{}, shaped: map[string]shaped{}, shaper: &shaping.HarfbuzzShaper{}}
+	f.scale = size / float64(face.Upem())
+	f.bold, f.italic = w.SynthBold, w.SynthItalic
+	f.feats = append(parseFeatures(w.Features), parseFeatures(d.Features)...)
+	if d.Lang != "" {
+		f.lang = language.NewLanguage(d.Lang)
+	}
+	f.face.SetVariations(variations(d, w))
+	ext, _ := face.FontHExtents()
+	// Rounded up to whole pixels, as the Go fonts are.
+	up := func(v float64) fixed.Int26_6 { return fixed.Int26_6(math.Ceil(v*f.scale)) << 6 }
+	asc, desc := float64(ext.Ascender), -float64(ext.Descender)
+	f.metrics = font.Metrics{
+		Ascent: up(asc), Descent: up(desc), Height: up(asc + desc + float64(ext.LineGap)),
+		XHeight: up(float64(face.LineMetric(tsfont.XHeight))), CapHeight: up(float64(face.LineMetric(tsfont.CapHeight))),
+	}
+	return f
+}
+
+// variations returns the axes of a variable font for d: the weight, width
+// and slant of the style, then font-variation-settings.
+func variations(d engine.FontDesc, w *engine.WebFont) []tsfont.Variation {
+	clamp := func(v float64, r [2]float64) float32 {
+		if r != [2]float64{} {
+			v = max(r[0], min(r[1], v))
+		}
+		return float32(v)
+	}
+	vs := []tsfont.Variation{{Tag: ot.MustNewTag("wght"), Value: clamp(float64(d.Weight), w.WeightRange)}}
+	if d.Stretch > 0 {
+		vs = append(vs, tsfont.Variation{Tag: ot.MustNewTag("wdth"), Value: clamp(d.Stretch, w.StretchRange)})
+	}
+	if d.Italic {
+		// The axis of the style of the face: an italic face is italic,
+		// an oblique one is slanted by the angle asked for, 14 degrees
+		// for italic.
+		switch {
+		case w.Italic:
+			vs = append(vs, tsfont.Variation{Tag: ot.MustNewTag("ital"), Value: 1}, tsfont.Variation{Tag: ot.MustNewTag("slnt"), Value: 0})
+		case w.Slanted:
+			a := max(w.Oblique[0], min(w.Oblique[1], d.Oblique))
+			vs = append(vs, tsfont.Variation{Tag: ot.MustNewTag("ital"), Value: 0}, tsfont.Variation{Tag: ot.MustNewTag("slnt"), Value: float32(-a)})
+		}
+	}
+	if d.OpticalSize > 0 {
+		vs = append(vs, tsfont.Variation{Tag: ot.MustNewTag("opsz"), Value: float32(d.OpticalSize)})
+	}
+	for _, p := range strings.Split(w.Variations+","+d.Variations, ",") {
+		tag, v, ok := strings.Cut(p, "=")
+		if !ok || len(tag) != 4 {
+			continue
+		}
+		x, err := strconv.ParseFloat(v, 32)
+		if err != nil {
+			continue
+		}
+		t := ot.MustNewTag(tag)
+		for i := range vs {
+			if vs[i].Tag == t {
+				vs = append(vs[:i], vs[i+1:]...)
+				break
+			}
+		}
+		vs = append(vs, tsfont.Variation{Tag: t, Value: float32(x)})
+	}
+	return vs
+}
+
+// parseFeatures parses features as FontDesc.Features gives them.
+func parseFeatures(s string) []shaping.FontFeature {
+	var out []shaping.FontFeature
+	for _, p := range strings.Split(s, ",") {
+		tag, v, _ := strings.Cut(p, "=")
+		if len(tag) != 4 {
+			continue
+		}
+		n := uint64(1)
+		if v != "" {
+			var err error
+			if n, err = strconv.ParseUint(v, 10, 32); err != nil {
+				continue
+			}
+		}
+		out = append(out, shaping.FontFeature{Tag: ot.MustNewTag(tag), Value: uint32(n)})
+	}
+	return out
+}
+
+func (f *tsFace) has(r rune) bool {
+	_, ok := f.face.NominalGlyph(r)
+	return ok
+}
+
+func (f *tsFace) advance(gid tsfont.GID) float64 {
+	return math.Round(float64(f.face.HorizontalAdvance(gid)) * f.scale)
+}
+
+// rtlScript tells whether text has characters of a right-to-left
+// script, which are shaped right to left.
+func rtlScript(text string) bool {
+	for _, r := range text {
+		if r >= 0x590 && r <= 0x8ff || r >= 0xfb1d && r <= 0xfdff || r >= 0xfe70 && r <= 0xfeff || r >= 0x10800 && r <= 0x10fff || r >= 0x1e800 && r <= 0x1efff {
+			return true
+		}
+	}
+	return false
+}
+
+// shape shapes text, a run of characters that the face has.
+func (f *tsFace) shape(text string) shaped {
+	if s, ok := f.shaped[text]; ok {
+		return s
+	}
+	runes := []rune(text)
+	dir := di.DirectionLTR
+	if rtlScript(text) {
+		dir = di.DirectionRTL
+	}
+	script := language.Latin
+	for _, r := range runes {
+		if s := language.LookupScript(r); s.Strong() {
+			script = s
+			break
+		}
+	}
+	out := f.shaper.Shape(shaping.Input{
+		Text: runes, RunStart: 0, RunEnd: len(runes), Direction: dir, Face: f.face,
+		FontFeatures: f.feats, Size: fixed.Int26_6(math.Round(f.size * 64)), Script: script, Language: f.lang,
+	})
+	var s shaped
+	for _, g := range out.Glyphs {
+		adv := math.Round(float64(g.XAdvance) / 64)
+		s.glyphs = append(s.glyphs, shapedGlyph{gid: g.GlyphID, x: math.Round(float64(g.XOffset) / 64), y: -math.Round(float64(g.YOffset) / 64),
+			adv: adv, cluster: g.ClusterIndex})
+		s.width += adv
+	}
+	if len(f.shaped) > 10000 {
+		f.shaped = map[string]shaped{}
+	}
+	f.shaped[text] = s
+	return s
+}
+
+// mask returns the coverage of a glyph, with the origin of the glyph at
+// 0, 0.
+func (f *tsFace) mask(gid tsfont.GID) *image.Alpha {
+	if m, ok := f.glyphs[gid]; ok {
+		return m
+	}
+	var m *image.Alpha
+	if out, ok := f.face.GlyphDataOutline(gid); ok && len(out.Segments) > 0 {
+		m = f.rasterize(out)
+	}
+	if m != nil && f.bold {
+		m = embolden(m, f.size)
+	}
+	if len(f.glyphs) > 5000 {
+		f.glyphs = map[tsfont.GID]*image.Alpha{}
+	}
+	f.glyphs[gid] = m
+	return m
+}
+
+func (f *tsFace) rasterize(out tsfont.GlyphOutline) *image.Alpha {
+	pt := func(p ot.SegmentPoint) (float64, float64) {
+		x, y := float64(p.X)*f.scale, -float64(p.Y)*f.scale
+		if f.italic {
+			x -= y * skew
+		}
+		return x, y
+	}
+	x0, y0, x1, y1 := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
+	for i := range out.Segments {
+		for _, p := range out.Segments[i].ArgsSlice() {
+			x, y := pt(p)
+			x0, y0, x1, y1 = min(x0, x), min(y0, y), max(x1, x), max(y1, y)
+		}
+	}
+	r := image.Rect(int(math.Floor(x0)), int(math.Floor(y0)), int(math.Ceil(x1)), int(math.Ceil(y1)))
+	if r.Empty() || r.Dx() > 4096 || r.Dy() > 4096 {
+		return nil
+	}
+	ox, oy := float64(r.Min.X), float64(r.Min.Y)
+	z := vector.NewRasterizer(r.Dx(), r.Dy())
+	for _, s := range out.Segments {
+		a := s.ArgsSlice()
+		var c [6]float32
+		for i, p := range a {
+			x, y := pt(p)
+			c[2*i], c[2*i+1] = float32(x-ox), float32(y-oy)
+		}
+		switch s.Op {
+		case ot.SegmentOpMoveTo:
+			z.MoveTo(c[0], c[1])
+		case ot.SegmentOpLineTo:
+			z.LineTo(c[0], c[1])
+		case ot.SegmentOpQuadTo:
+			z.QuadTo(c[0], c[1], c[2], c[3])
+		case ot.SegmentOpCubeTo:
+			z.CubeTo(c[0], c[1], c[2], c[3], c[4], c[5])
+		}
+	}
+	z.ClosePath()
+	m := image.NewAlpha(image.Rect(0, 0, r.Dx(), r.Dy()))
+	z.Draw(m, m.Bounds(), image.Opaque, image.Point{})
+	m.Rect = r
+	return m
+}
+
+// embolden widens the coverage of a glyph by about a 24th of the size, as
+// FreeType emboldens.
+func embolden(src *image.Alpha, size float64) *image.Alpha {
+	k := max(1, int(math.Round(size/24)))
+	r := src.Rect
+	nr := image.Rect(r.Min.X, r.Min.Y, r.Max.X+k, r.Max.Y)
+	dst := image.NewAlpha(nr)
+	for y := nr.Min.Y; y < nr.Max.Y; y++ {
+		for x := nr.Min.X; x < nr.Max.X; x++ {
+			var a uint8
+			for i := 0; i <= k; i++ {
+				a = max(a, src.AlphaAt(x-i, y).A)
+			}
+			dst.SetAlpha(x, y, color.Alpha{A: a})
+		}
+	}
+	return dst
+}
+
+// draw draws a shaped run with its pen at x, y; spacing is added after
+// each cluster. It returns the advance.
+func (f *tsFace) draw(dst draw.Image, src image.Image, s shaped, x, y, spacing float64) float64 {
+	start := x
+	for i, g := range s.glyphs {
+		if m := f.mask(g.gid); m != nil {
+			px, py := int(math.Round(x+g.x)), int(math.Round(y+g.y))
+			r := m.Rect.Add(image.Pt(px, py))
+			draw.DrawMask(dst, r, src, image.Point{}, m, m.Rect.Min, draw.Over)
+		}
+		x += g.adv
+		if spacing != 0 && (i+1 == len(s.glyphs) || s.glyphs[i+1].cluster != g.cluster) {
+			x += spacing
+		}
+	}
+	return x - start
+}
+
+// The methods of font.Face, for single characters.
+
+func (f *tsFace) Close() error { return nil }
+
+func (f *tsFace) Metrics() font.Metrics { return f.metrics }
+
+func (f *tsFace) Kern(r0, r1 rune) fixed.Int26_6 { return 0 }
+
+func (f *tsFace) Glyph(dot fixed.Point26_6, r rune) (image.Rectangle, image.Image, image.Point, fixed.Int26_6, bool) {
+	gid, ok := f.face.NominalGlyph(r)
+	adv := fixed.Int26_6(f.advance(gid) * 64)
+	m := f.mask(gid)
+	if m == nil {
+		return image.Rectangle{}, emptyMask, image.Point{}, adv, ok
+	}
+	dr := m.Rect.Add(image.Pt(dot.X.Round(), dot.Y.Round()))
+	return dr, m, m.Rect.Min, adv, ok
+}
+
+func (f *tsFace) GlyphBounds(r rune) (fixed.Rectangle26_6, fixed.Int26_6, bool) {
+	gid, ok := f.face.NominalGlyph(r)
+	adv := fixed.Int26_6(f.advance(gid) * 64)
+	m := f.mask(gid)
+	if m == nil {
+		return fixed.Rectangle26_6{}, adv, ok
+	}
+	b := m.Rect
+	return fixed.Rectangle26_6{Min: fixed.P(b.Min.X, b.Min.Y), Max: fixed.P(b.Max.X, b.Max.Y)}, adv, ok
+}
+
+func (f *tsFace) GlyphAdvance(r rune) (fixed.Int26_6, bool) {
+	// The advance of the missing glyph when there is none, as the Go
+	// fonts do.
+	gid, ok := f.face.NominalGlyph(r)
+	return fixed.Int26_6(f.advance(gid) * 64), ok
+}
+
+// textRun is a piece of text drawn by one face: shaped by ts, or one
+// character at a time by the font's face when ts is nil.
+type textRun struct {
+	ts   *tsFace
+	text string
+}
+
+// runs splits text into the runs of the faces that draw it.
+func (f *Font) runs(text string) []textRun {
+	var out []textRun
+	start := 0
+	var cur *tsFace
+	for i, r := range text {
+		var ts *tsFace
+		if t, ok := f.chain.pick(r).(*tsFace); ok && t.has(r) {
+			ts = t
+		} else if cur != nil && (unicode.Is(unicode.Mn, r) || r == 0x200d || r == 0x200c) {
+			ts = cur // a mark stays with its base
+		}
+		if i > 0 && ts != cur {
+			out = append(out, textRun{cur, text[start:i]})
+			start = i
+		}
+		cur = ts
+	}
+	if start < len(text) {
+		out = append(out, textRun{cur, text[start:]})
+	}
+	return out
+}
+
+// shapes tells whether some of the text of the font is shaped.
+func (f *Font) shapes() bool {
+	if f.chain == nil {
+		return false
+	}
+	for _, c := range f.chain.faces {
+		if _, ok := c.(*tsFace); ok {
+			return true
+		}
+	}
+	return false
+}
+
+// shapedWidth measures text of a font that shapes.
+func (f *Font) shapedWidth(text string) float64 {
+	w := 0.0
+	for _, r := range f.runs(text) {
+		if r.ts != nil {
+			w += r.ts.shape(r.text).width
+		} else {
+			w += float64(font.MeasureString(f.face, r.text)) / 64
+		}
+	}
+	return w
+}
+
+// drawShaped draws text of a font that shapes, starting at the pen of d.
+func (f *Font) drawShaped(d *font.Drawer, text string, rtl bool, spacing float64) {
+	runs := f.runs(text)
+	if rtl {
+		for i, j := 0, len(runs)-1; i < j; i, j = i+1, j-1 {
+			runs[i], runs[j] = runs[j], runs[i]
+		}
+	}
+	for _, r := range runs {
+		if r.ts != nil {
+			t := r.text
+			if rtl && !rtlScript(t) {
+				// Shaped left to right: in visual order.
+				t = engine.VisualText(t)
+			}
+			adv := r.ts.draw(d.Dst, d.Src, r.ts.shape(t), float64(d.Dot.X)/64, float64(d.Dot.Y)/64, spacing)
+			d.Dot.X += fixed.Int26_6(math.Round(adv * 64))
+			continue
+		}
+		t := r.text
+		if rtl {
+			t = engine.VisualText(t)
+		}
+		if spacing != 0 {
+			for _, c := range t {
+				d.DrawString(string(c))
+				d.Dot.X += fixed.Int26_6(spacing * 64)
+			}
+		} else {
+			d.DrawString(t)
+		}
+	}
+}

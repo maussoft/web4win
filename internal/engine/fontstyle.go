@@ -1,6 +1,9 @@
 package engine
 
 import (
+	"fmt"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/maussoft/web4win/internal/css"
@@ -12,7 +15,22 @@ type fontExtra struct {
 	oblique bool    // font-style is oblique rather than italic
 	angle   float64 // of oblique
 	noSynth uint8   // the kinds of synthesis font-synthesis turns off
+	lang    string  // of the element
+
+	// The OpenType features: font-feature-settings as "tag=value,...",
+	// the keywords of the font-variant longhands, and font-kerning.
+	features   string
+	variant    [7]string // by variantLonghands
+	kerning    string
+	variations string // font-variation-settings as "wght=500,..."
+	noOptical  bool   // font-optical-sizing: none
+	langTag    string // font-language-override: an OpenType language system
 }
+
+// variantLonghands are the longhands of font-variant, in the order of
+// fontExtra.variant.
+var variantLonghands = [7]string{"font-variant-ligatures", "font-variant-caps", "font-variant-numeric",
+	"font-variant-east-asian", "font-variant-alternates", "font-variant-position", "font-variant-emoji"}
 
 // The kinds of font synthesis.
 const (
@@ -23,7 +41,9 @@ const (
 )
 
 var fontExtraProps = []string{"font-stretch", "font-width", "font-synthesis", "font-synthesis-weight",
-	"font-synthesis-style", "font-synthesis-small-caps", "font-synthesis-position"}
+	"font-synthesis-style", "font-synthesis-small-caps", "font-synthesis-position", "font-feature-settings",
+	"font-kerning", "font-variation-settings", "font-optical-sizing", "font-variant-ligatures", "font-variant-numeric",
+	"font-variant-east-asian", "font-variant-alternates", "font-variant-position", "font-variant-emoji", "font-language-override"}
 
 func init() {
 	for _, p := range fontExtraProps {
@@ -32,11 +52,42 @@ func init() {
 }
 
 // setFontExtra sets one of fontExtraProps.
-func (s *Style) setFontExtra(prop, lv string) {
+func (s *Style) setFontExtra(prop, v string) {
+	lv := strings.ToLower(strings.TrimSpace(v))
 	switch prop {
 	case "font-stretch", "font-width":
 		if v, ok := stretchValue(lv); ok {
 			s.fx.stretch = v
+		}
+	case "font-feature-settings":
+		if f, ok := parseFeatureSettings(v); ok {
+			s.fx.features = f
+		}
+	case "font-variation-settings":
+		if f, ok := parseVariationSettings(v); ok {
+			s.fx.variations = f
+		}
+	case "font-kerning":
+		if lv == "auto" || lv == "normal" || lv == "none" {
+			s.fx.kerning = lv
+		}
+	case "font-optical-sizing":
+		if lv == "auto" || lv == "none" {
+			s.fx.noOptical = lv == "none"
+		}
+	case "font-language-override":
+		if lv == "normal" {
+			s.fx.langTag = ""
+		} else if t := css.Unquote(strings.TrimSpace(v)); (strings.HasPrefix(lv, `"`) || strings.HasPrefix(lv, "'")) && len(t) >= 1 && len(t) <= 4 {
+			s.fx.langTag = t
+		}
+	case "font-variant":
+		s.setVariant(lv)
+	case "font-variant-ligatures", "font-variant-caps", "font-variant-numeric", "font-variant-east-asian",
+		"font-variant-alternates", "font-variant-position", "font-variant-emoji":
+		i := slices.Index(variantLonghands[:], prop)
+		if variantValid(i, lv) {
+			s.fx.variant[i] = normalVariant(lv)
 		}
 	case "font-synthesis":
 		var n uint8 = synthWeight | synthStyle | synthSmallCaps | synthPosition
@@ -83,6 +134,22 @@ func (s *Style) copyFontExtra(prop string, p *Style) {
 		s.fx.stretch = p.fx.stretch
 	case "font-style":
 		s.fx.oblique, s.fx.angle = p.fx.oblique, p.fx.angle
+	case "font-feature-settings":
+		s.fx.features = p.fx.features
+	case "font-variation-settings":
+		s.fx.variations = p.fx.variations
+	case "font-kerning":
+		s.fx.kerning = p.fx.kerning
+	case "font-optical-sizing":
+		s.fx.noOptical = p.fx.noOptical
+	case "font-language-override":
+		s.fx.langTag = p.fx.langTag
+	case "font-variant":
+		s.fx.variant = p.fx.variant
+	case "font-variant-ligatures", "font-variant-caps", "font-variant-numeric", "font-variant-east-asian",
+		"font-variant-alternates", "font-variant-position", "font-variant-emoji":
+		i := slices.Index(variantLonghands[:], prop)
+		s.fx.variant[i] = p.fx.variant[i]
 	default:
 		s.fx.noSynth = p.fx.noSynth
 	}
@@ -125,25 +192,41 @@ func (d *Document) fontDesc(st *Style, fonts FontSource) FontDesc {
 		k.WriteString("i")
 	}
 	key := k.String()
-	if web, ok := d.fontCache[key]; ok {
-		fd.Web = web
-		return fd
-	}
-	var web [][]*WebFont
-	for i, f := range st.FontFamily {
-		w, ok := d.webFamily(f, q, synth, fonts)
-		if ok {
-			if web == nil {
-				web = make([][]*WebFont, len(st.FontFamily))
+	web, ok := d.fontCache[key]
+	if !ok {
+		for i, f := range st.FontFamily {
+			w, ok := d.webFamily(f, q, synth, fonts)
+			if ok {
+				if web == nil {
+					web = make([][]*WebFont, len(st.FontFamily))
+				}
+				web[i] = w
 			}
-			web[i] = w
 		}
+		if d.fontCache == nil {
+			d.fontCache = map[string][][]*WebFont{}
+		}
+		d.fontCache[key] = web
 	}
-	if d.fontCache == nil {
-		d.fontCache = map[string][][]*WebFont{}
-	}
-	d.fontCache[key] = web
 	fd.Web = web
+	if web != nil {
+		fd.Stretch, fd.Lang, fd.Variations = q.stretch, st.fx.lang, st.fx.variations
+		if st.fx.langTag != "" {
+			// A private use subtag that HarfBuzz takes as the tag.
+			fd.Lang = "x-hbot-" + fmt.Sprintf("%x", []byte((st.fx.langTag + "   ")[:4]))
+		}
+		switch q.style {
+		case fsOblique:
+			fd.Oblique = q.angle
+		case fsItalic:
+			// For an oblique face.
+			fd.Oblique = 14
+		}
+		if !st.fx.noOptical {
+			fd.OpticalSize = st.FontSize
+		}
+		fd.Features = d.fontFeatures(st)
+	}
 	return fd
 }
 
@@ -159,4 +242,322 @@ type FallbackMetrics interface {
 // normalLine tells whether line-height is normal.
 func (s *Style) normalLine() bool {
 	return !s.lineZero && s.lineFactor == 0 && s.LineHeight == 0
+}
+
+// normalVariant returns the keywords of a font-variant longhand in a
+// canonical order, "" for normal.
+func normalVariant(lv string) string {
+	f := css.Fields(lv)
+	if len(f) == 1 && f[0] == "normal" {
+		return ""
+	}
+	slices.Sort(f)
+	return strings.Join(f, " ")
+}
+
+// variantKeywords are the keywords of the font-variant longhands, in
+// groups of which a value has at most one.
+var variantKeywords = [7][][]string{
+	{{"common-ligatures", "no-common-ligatures"}, {"discretionary-ligatures", "no-discretionary-ligatures"},
+		{"historical-ligatures", "no-historical-ligatures"}, {"contextual", "no-contextual"}},
+	{{"small-caps", "all-small-caps", "petite-caps", "all-petite-caps", "unicase", "titling-caps"}},
+	{{"lining-nums", "oldstyle-nums"}, {"proportional-nums", "tabular-nums"}, {"diagonal-fractions", "stacked-fractions"},
+		{"ordinal"}, {"slashed-zero"}},
+	{{"jis78", "jis83", "jis90", "jis04", "simplified", "traditional"}, {"full-width", "proportional-width"}, {"ruby"}},
+	{{"historical-forms"}, {"stylistic"}, {"styleset"}, {"character-variant"}, {"swash"}, {"ornaments"}, {"annotation"}},
+	{{"sub", "super"}},
+	{{"text", "emoji", "unicode"}},
+}
+
+// variantValid tells whether lv is a value of the font-variant longhand
+// i.
+func variantValid(i int, lv string) bool {
+	f := css.Fields(lv)
+	if len(f) == 0 {
+		return false
+	}
+	if len(f) == 1 && (f[0] == "normal" || i == 0 && f[0] == "none") {
+		return true
+	}
+	used := map[int]bool{}
+	for _, w := range f {
+		name := w
+		if fn, _, ok := css.Func(w); ok && i == 4 {
+			name = fn
+		}
+		g := variantGroup(i, name)
+		if g < 0 || used[g] {
+			return false
+		}
+		used[g] = true
+	}
+	return true
+}
+
+func variantGroup(i int, w string) int {
+	for g, ws := range variantKeywords[i] {
+		if slices.Contains(ws, w) {
+			return g
+		}
+	}
+	return -1
+}
+
+// setVariant sets the font-variant shorthand: normal, none, or keywords
+// of the longhands.
+func (s *Style) setVariant(lv string) {
+	var v [7]string
+	f := css.Fields(lv)
+	switch {
+	case len(f) == 1 && f[0] == "normal":
+	case len(f) == 1 && f[0] == "none":
+		v[0] = "none"
+	default:
+		var parts [7][]string
+		for _, w := range f {
+			name := w
+			if fn, _, ok := css.Func(w); ok {
+				name = fn
+			}
+			found := false
+			for i := range variantKeywords {
+				if variantGroup(i, name) >= 0 {
+					parts[i] = append(parts[i], w)
+					found = true
+					break
+				}
+			}
+			if !found {
+				return
+			}
+		}
+		for i, p := range parts {
+			if len(p) == 0 {
+				continue
+			}
+			x := strings.Join(p, " ")
+			if !variantValid(i, x) {
+				return
+			}
+			v[i] = normalVariant(x)
+		}
+	}
+	s.fx.variant = v
+	s.SmallCaps = v[1] == "small-caps"
+}
+
+// parseFeatureSettings parses font-feature-settings into "tag=value,...".
+func parseFeatureSettings(v string) (string, bool) {
+	if strings.EqualFold(strings.TrimSpace(v), "normal") {
+		return "", true
+	}
+	var out []string
+	for _, g := range css.Groups(css.Fields(v)) {
+		if len(g) == 0 || len(g) > 2 || !strings.HasPrefix(g[0], `"`) && !strings.HasPrefix(g[0], "'") {
+			return "", false
+		}
+		tag := css.Unquote(g[0])
+		if len(tag) != 4 || strings.ContainsAny(tag, ",=") {
+			return "", false
+		}
+		for _, c := range []byte(tag) {
+			if c < 0x20 || c > 0x7e {
+				return "", false
+			}
+		}
+		val := 1
+		if len(g) == 2 {
+			switch strings.ToLower(g[1]) {
+			case "on":
+			case "off":
+				val = 0
+			default:
+				n, ok := css.Integer(g[1])
+				if !ok || n < 0 {
+					return "", false
+				}
+				val = n
+			}
+		}
+		out = append(out, tag+"="+strconv.Itoa(val))
+	}
+	return strings.Join(out, ","), true
+}
+
+// parseVariationSettings parses font-variation-settings into
+// "tag=value,...".
+func parseVariationSettings(v string) (string, bool) {
+	if strings.EqualFold(strings.TrimSpace(v), "normal") {
+		return "", true
+	}
+	var out []string
+	for _, g := range css.Groups(css.Fields(v)) {
+		if len(g) != 2 || !strings.HasPrefix(g[0], `"`) && !strings.HasPrefix(g[0], "'") {
+			return "", false
+		}
+		tag := css.Unquote(g[0])
+		if len(tag) != 4 || strings.ContainsAny(tag, ",=") {
+			return "", false
+		}
+		d, ok := css.EvalMath(g[1], nil)
+		if !ok || d.Unit != "" {
+			return "", false
+		}
+		out = append(out, tag+"="+strconv.FormatFloat(d.V, 'f', -1, 64))
+	}
+	return strings.Join(out, ","), true
+}
+
+// variantFeatures maps the keywords of font-variant to features.
+var variantFeatures = map[string]string{
+	"common-ligatures": "liga=1,clig=1", "no-common-ligatures": "liga=0,clig=0",
+	"discretionary-ligatures": "dlig=1", "no-discretionary-ligatures": "dlig=0",
+	"historical-ligatures": "hlig=1", "no-historical-ligatures": "hlig=0",
+	"contextual": "calt=1", "no-contextual": "calt=0",
+	"small-caps": "smcp=1", "all-small-caps": "smcp=1,c2sc=1", "petite-caps": "pcap=1", "all-petite-caps": "pcap=1,c2pc=1",
+	"unicase": "unic=1", "titling-caps": "titl=1",
+	"lining-nums": "lnum=1", "oldstyle-nums": "onum=1", "proportional-nums": "pnum=1", "tabular-nums": "tnum=1",
+	"diagonal-fractions": "frac=1", "stacked-fractions": "afrc=1", "ordinal": "ordn=1", "slashed-zero": "zero=1",
+	"jis78": "jp78=1", "jis83": "jp83=1", "jis90": "jp90=1", "jis04": "jp04=1", "simplified": "smpl=1", "traditional": "trad=1",
+	"full-width": "fwid=1", "proportional-width": "pwid=1", "ruby": "ruby=1",
+	"historical-forms": "hist=1", "sub": "subs=1", "super": "sups=1",
+}
+
+// fontFeatures returns the OpenType features that the style asks for, in
+// the order of CSS Fonts: font-kerning and font-variant, the ligatures
+// that letter-spacing turns off, then font-feature-settings.
+func (d *Document) fontFeatures(st *Style) string {
+	var out []string
+	switch st.fx.kerning {
+	case "normal":
+		out = append(out, "kern=1")
+	case "none":
+		out = append(out, "kern=0")
+	}
+	for i, v := range st.fx.variant {
+		if v == "" {
+			continue
+		}
+		if i == 0 && v == "none" {
+			out = append(out, "liga=0,clig=0,dlig=0,hlig=0,calt=0")
+			continue
+		}
+		for _, w := range css.Fields(v) {
+			if f, ok := variantFeatures[w]; ok {
+				out = append(out, f)
+			} else if i == 4 {
+				out = append(out, d.alternateFeatures(st, w)...)
+			}
+		}
+	}
+	if st.LetterSpacing != 0 {
+		out = append(out, "liga=0,clig=0,dlig=0,hlig=0,calt=0")
+	}
+	if st.fx.features != "" {
+		out = append(out, st.fx.features)
+	}
+	return strings.Join(out, ",")
+}
+
+// alternateFeatures returns the features of a function of
+// font-variant-alternates, such as styleset(name), from the
+// @font-feature-values rules for the families of the style.
+func (d *Document) alternateFeatures(st *Style, w string) []string {
+	fn, args, ok := css.Func(w)
+	if !ok {
+		return nil
+	}
+	vals := d.featureValues()
+	var out []string
+	for _, name := range strings.Split(args, ",") {
+		name = css.Unescape(strings.TrimSpace(name))
+		var v []int
+		for _, fam := range st.FontFamily {
+			if x, ok := vals[strings.ToLower(fam)][fn][name]; ok {
+				v = x
+				break
+			}
+		}
+		if v == nil {
+			continue
+		}
+		switch fn {
+		case "stylistic":
+			out = append(out, "salt="+strconv.Itoa(v[0]))
+		case "swash":
+			out = append(out, "swsh="+strconv.Itoa(v[0]), "cswh="+strconv.Itoa(v[0]))
+		case "ornaments":
+			out = append(out, "ornm="+strconv.Itoa(v[0]))
+		case "annotation":
+			out = append(out, "nalt="+strconv.Itoa(v[0]))
+		case "styleset":
+			for _, n := range v {
+				if n >= 1 && n <= 99 {
+					out = append(out, fmt.Sprintf("ss%02d=1", n))
+				}
+			}
+		case "character-variant":
+			if v[0] >= 1 && v[0] <= 99 {
+				x := 1
+				if len(v) > 1 {
+					x = v[1]
+				}
+				out = append(out, fmt.Sprintf("cv%02d=%d", v[0], x))
+			}
+		}
+	}
+	return out
+}
+
+// featureValues returns the values of the @font-feature-values rules: by
+// family in lower case, by feature type, by name.
+func (d *Document) featureValues() map[string]map[string]map[string][]int {
+	if d.featVals != nil {
+		return d.featVals
+	}
+	d.featVals = map[string]map[string]map[string][]int{}
+	maxVals := map[string]int{"stylistic": 1, "swash": 1, "ornaments": 1, "annotation": 1, "character-variant": 2, "styleset": 1 << 20}
+	for _, sh := range d.sheets() {
+		for _, fv := range sh.sheet.FeatureValues {
+			var fams []string
+			for _, g := range css.Groups(css.Fields(fv.Families)) {
+				var words []string
+				for _, w := range g {
+					words = append(words, css.Unquote(w))
+				}
+				fams = append(fams, strings.ToLower(strings.Join(words, " ")))
+			}
+			for _, b := range fv.Blocks {
+				// The type of the block, as the function is named.
+				typ := b.Type
+				if _, ok := maxVals[typ]; !ok {
+					continue
+				}
+				for _, dc := range b.Decls {
+					var v []int
+					ok := true
+					for _, f := range css.Fields(dc.Value) {
+						n, isInt := css.Integer(f)
+						if !isInt || n < 0 {
+							ok = false
+						}
+						v = append(v, n)
+					}
+					if !ok || len(v) == 0 || len(v) > maxVals[typ] {
+						continue
+					}
+					for _, fam := range fams {
+						if d.featVals[fam] == nil {
+							d.featVals[fam] = map[string]map[string][]int{}
+						}
+						if d.featVals[fam][typ] == nil {
+							d.featVals[fam][typ] = map[string][]int{}
+						}
+						d.featVals[fam][typ][dc.Prop] = v
+					}
+				}
+			}
+		}
+	}
+	return d.featVals
 }

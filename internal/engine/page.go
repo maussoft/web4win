@@ -20,6 +20,14 @@ type FontDesc struct {
 	// installed fonts, even when it has no faces. Web is nil when no
 	// family has rules.
 	Web [][]*WebFont
+	// The rest is for web fonts, which have OpenType features and may be
+	// variable fonts.
+	Stretch     float64 // font-stretch in percent
+	Oblique     float64 // with Italic, the angle for an oblique face: that of oblique, or 14 for italic
+	OpticalSize float64 // for the opsz axis; 0 when font-optical-sizing is none
+	Features    string  // OpenType features, as "smcp,liga=0"
+	Variations  string  // font-variation-settings, as "wght=500"
+	Lang        string  // the language of the text
 }
 
 func (f FontDesc) key() string {
@@ -35,7 +43,11 @@ func (f FontDesc) key() string {
 		}
 		b.WriteByte(',')
 	}
-	return b.String() + "|" + ftoa(f.Size) + "|" + itoa(f.Weight) + "|" + map[bool]string{true: "i", false: ""}[f.Italic]
+	b.WriteString("|" + ftoa(f.Size) + "|" + itoa(f.Weight) + "|" + map[bool]string{true: "i", false: ""}[f.Italic])
+	if f.Web != nil {
+		b.WriteString("|" + ftoa(f.Stretch) + "|" + ftoa(f.Oblique) + "|" + ftoa(f.OpticalSize) + "|" + f.Features + "|" + f.Variations + "|" + f.Lang)
+	}
+	return b.String()
 }
 
 // Font is a font that the painter can draw with.

@@ -10,7 +10,7 @@ import (
 	"io"
 	"sort"
 
-	"golang.org/x/image/font/sfnt"
+	tsfont "github.com/go-text/typesetting/font"
 )
 
 // Limits on what a font file may decode to.
@@ -37,7 +37,7 @@ func Decode(data []byte) ([]byte, error) {
 	case "\x00\x01\x00\x00", "true", "OTTO":
 		out = data
 	case "ttcf":
-		if _, err := sfnt.ParseCollection(data); err != nil {
+		if _, err := tsfont.ParseTTC(bytes.NewReader(data)); err != nil {
 			return nil, err
 		}
 		return data, nil
@@ -47,7 +47,7 @@ func Decode(data []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err := sfnt.Parse(out); err != nil {
+	if _, err := tsfont.ParseTTF(bytes.NewReader(out)); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -203,6 +203,9 @@ type Info struct {
 	Weight int     // 1 to 1000, 0 when not known
 	Width  float64 // in percent, 0 when not known
 	Italic bool
+	// The ranges of the wght and wdth axes of a variable font; zero when
+	// it has none.
+	WeightRange, WidthRange [2]float64
 }
 
 // widthClasses are the percentages of usWidthClass 1 to 9.
@@ -221,6 +224,24 @@ func ReadInfo(data []byte) Info {
 			info.Width = widthClasses[c-1]
 		}
 		info.Italic = be.Uint16(os2[62:])&1 != 0
+	}
+	if fvar := Table(data, "fvar"); len(fvar) >= 16 {
+		be := binary.BigEndian
+		off, n, size := int(be.Uint16(fvar[4:])), int(be.Uint16(fvar[8:])), int(be.Uint16(fvar[10:]))
+		for i := range n {
+			a := off + i*size
+			if size < 20 || a+20 > len(fvar) {
+				break
+			}
+			fx := func(o int) float64 { return float64(int32(be.Uint32(fvar[a+o:]))) / 65536 }
+			r := [2]float64{fx(4), fx(12)}
+			switch string(fvar[a : a+4]) {
+			case "wght":
+				info.WeightRange = r
+			case "wdth":
+				info.WidthRange = r
+			}
+		}
 	}
 	return info
 }

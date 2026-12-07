@@ -67,6 +67,7 @@ type Document struct {
 	faces     []*fontFace
 	fontFiles map[string]*fontFile
 	fontCache map[string][][]*WebFont
+	featVals  map[string]map[string]map[string][]int
 	mediaEnv  css.MediaEnv
 
 	// Values holds the values of form controls that the user changed.
@@ -576,7 +577,7 @@ func (d *Document) cascade(fonts FontSource, vw, vh, scale float64) {
 		}
 		d.index = compileRules(d.sheets(), d.xml)
 		d.styles = nil
-		d.faces, d.fontCache = nil, nil
+		d.faces, d.fontCache, d.featVals = nil, nil, nil
 	}
 	d.mediaEnv = css.MediaEnv{Width: vw / scale, Height: vh / scale}
 	changed := d.index.updateMedia(d.mediaEnv)
@@ -613,6 +614,7 @@ func (d *Document) cascade(fonts FontSource, vw, vh, scale float64) {
 			elem := &elemCtx{c, d.xml}
 			st := computeStyle(declsFor(buf, inl, h, "", d.baseURL), parent, elem)
 			st.finish(parent)
+			st.fx.lang = attrVal(c, langAttr)
 			if c.DataAtom == atom.Html {
 				st.rootSize = st.FontSize
 				st.rootLH = st.lineHeightPx(st.normalLineHeight())

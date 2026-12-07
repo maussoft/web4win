@@ -22,6 +22,8 @@ import (
 	"golang.org/x/image/font/gofont/gomonobold"
 	"golang.org/x/image/font/gofont/goregular"
 	"golang.org/x/image/font/opentype"
+
+	tsfont "github.com/go-text/typesetting/font"
 	"golang.org/x/image/math/fixed"
 	"golang.org/x/image/vector"
 )
@@ -57,7 +59,7 @@ type Fonts struct {
 
 	mu     sync.Mutex
 	cache  map[string]*Font
-	parsed map[*byte]*opentype.Font // the web fonts, by their data
+	parsed map[*byte]*tsfont.Face // the web fonts, by their data
 }
 
 // Font is a face of the Go fonts at a size.
@@ -88,7 +90,12 @@ func (f *Font) Width(s string) float64 {
 	if w, ok := f.widths[s]; ok {
 		return w
 	}
-	w := float64(font.MeasureString(f.face, dropIgnorable(s))) / 64
+	var w float64
+	if f.shapes() {
+		w = f.shapedWidth(dropIgnorable(s))
+	} else {
+		w = float64(font.MeasureString(f.face, dropIgnorable(s))) / 64
+	}
 	if len(f.widths) < 100000 {
 		f.widths[s] = w
 	}
@@ -123,14 +130,23 @@ func (fs *Fonts) Font(d engine.FontDesc) engine.Font {
 	}
 	mono := false
 	// The fonts before the Go font, which draw the characters they have.
-	var parts []*opentype.Font
-	var webs []*engine.WebFont // for each part; nil for an extra font
+	type part struct {
+		ot *opentype.Font
+		ts *tsfont.Face
+		w  *engine.WebFont // nil for an extra font
+	}
+	var parts []part
 	var key strings.Builder
 	for i, fam := range d.Family {
 		if i < len(d.Web) && d.Web[i] != nil {
 			for _, w := range d.Web[i] {
-				if f := fs.webFont(w); f != nil {
-					parts, webs = append(parts, f), append(webs, w)
+				if w.Data == nil {
+					if f := fs.Extra[strings.ToLower(w.Local)]; f != nil {
+						parts = append(parts, part{ot: f, w: w})
+						key.WriteString(w.ID + ";")
+					}
+				} else if f := fs.webFont(w); f != nil {
+					parts = append(parts, part{ts: f, w: w})
 					key.WriteString(w.ID + ";")
 				}
 			}
@@ -138,7 +154,7 @@ func (fs *Fonts) Font(d engine.FontDesc) engine.Font {
 		}
 		lf := strings.ToLower(fam)
 		if f := fs.Extra[lf]; f != nil {
-			parts, webs = append(parts, f), append(webs, nil)
+			parts = append(parts, part{ot: f})
 			key.WriteString("extra:" + lf + ";")
 			continue
 		}
@@ -166,6 +182,10 @@ func (fs *Fonts) Font(d engine.FontDesc) engine.Font {
 	}
 	size := math.Max(1, d.Size)
 	k := key.String() + "/" + name + "/" + strconv.FormatFloat(size, 'f', -1, 64)
+	if len(parts) > 0 {
+		k += "/" + d.Features + "/" + d.Variations + "/" + d.Lang + "/" + strconv.Itoa(d.Weight) + "/" + strconv.FormatFloat(d.Stretch, 'f', -1, 64) +
+			"/" + strconv.FormatBool(d.Italic) + strconv.FormatFloat(d.Oblique, 'f', -1, 64) + "/" + strconv.FormatFloat(d.OpticalSize, 'f', -1, 64)
+	}
 	if f, ok := fs.cache[k]; ok {
 		return f
 	}
@@ -179,19 +199,24 @@ func (fs *Fonts) Font(d engine.FontDesc) engine.Font {
 	var primary font.Face
 	var primaryWeb *engine.WebFont
 	chain := chainFace{}
-	for i, p := range parts {
+	for _, p := range parts {
 		o := *opts
-		w := webs[i]
+		w := p.w
 		if w != nil && w.SizeAdjust > 0 {
 			o.Size = size * w.SizeAdjust
 		}
-		ff, err := opentype.NewFace(p, &o)
-		if err != nil {
-			continue
-		}
-		var face font.Face = ff
-		if w != nil && (w.SynthBold || w.SynthItalic) {
-			face = synthFace{Face: ff, bold: w.SynthBold, italic: w.SynthItalic, size: o.Size}
+		var face font.Face
+		if p.ts != nil {
+			face = newTSFace(p.ts, w, d, o.Size)
+		} else {
+			ff, err := opentype.NewFace(p.ot, &o)
+			if err != nil {
+				continue
+			}
+			face = ff
+			if w != nil && (w.SynthBold || w.SynthItalic) {
+				face = synthFace{Face: ff, bold: w.SynthBold, italic: w.SynthItalic, size: o.Size}
+			}
 		}
 		chain.faces = append(chain.faces, face)
 		chain.webs = append(chain.webs, w)
@@ -274,21 +299,15 @@ func (f *Font) TextExtent(text string, above, below float64) (float64, float64) 
 
 // webFont returns the parsed font of a web font, or nil when it cannot
 // be drawn.
-func (fs *Fonts) webFont(w *engine.WebFont) *opentype.Font {
-	if w.Data == nil {
-		return fs.Extra[strings.ToLower(w.Local)]
-	}
+func (fs *Fonts) webFont(w *engine.WebFont) *tsfont.Face {
 	if fs.parsed == nil || len(fs.parsed) > 64 {
-		fs.parsed = map[*byte]*opentype.Font{}
+		fs.parsed = map[*byte]*tsfont.Face{}
 	}
 	k := &w.Data[0]
 	if f, ok := fs.parsed[k]; ok {
 		return f
 	}
-	f, err := opentype.Parse(w.Data)
-	if err != nil {
-		f = nil
-	}
+	f := parseTS(w.Data)
 	fs.parsed[k] = f
 	return f
 }
@@ -656,10 +675,13 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
 				d.Dst, d.Src = mask, image.Opaque
 			}
 			text := dropIgnorable(op.Text)
-			if op.RTL {
+			if f.shapes() {
+				f.drawShaped(&d, text, op.RTL, op.Spacing)
+			} else if op.RTL {
 				text = engine.VisualText(text)
 			}
-			if op.Spacing != 0 {
+			if f.shapes() {
+			} else if op.Spacing != 0 {
 				for _, r := range text {
 					d.DrawString(string(r))
 					d.Dot.X += fixed.Int26_6(op.Spacing * 64)

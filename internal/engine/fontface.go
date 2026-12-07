@@ -31,6 +31,21 @@ type WebFont struct {
 	// SynthBold and SynthItalic ask to make the face bold or slanted, as
 	// it is not bold or italic itself.
 	SynthBold, SynthItalic bool
+	// WeightRange and StretchRange are those of the descriptors, which
+	// bound the axes of a variable font; zero for auto.
+	WeightRange, StretchRange [2]float64
+	// Features are those of the font-feature-settings descriptor, as in
+	// FontDesc.
+	Features string
+	// Italic and Oblique tell the font-style of the face: italic, or
+	// oblique within the range of angles; neither for normal. They pick
+	// the ital and slnt axes of a variable font.
+	Italic  bool
+	Oblique [2]float64
+	Slanted bool // oblique
+	// Variations are those of the font-variation-settings descriptor, as
+	// in FontDesc.
+	Variations string
 }
 
 // Covers tells whether the unicode-range of the font includes r.
@@ -62,18 +77,20 @@ type fontSrc struct {
 
 // fontFace is an @font-face rule of the document.
 type fontFace struct {
-	family  string // lower case
-	srcs    []fontSrc
-	media   string
-	weight  [2]float64 // a range; 0 for auto
-	stretch [2]float64 // in percent; 0 for auto
-	style   int        // fsNormal, fsItalic or fsOblique; -1 for auto
-	angle   [2]float64 // of oblique
-	ranges  [][2]rune
-	size    float64 // size-adjust
-	asc     float64 // the overrides, -1 for normal
-	desc    float64
-	gap     float64
+	family     string // lower case
+	srcs       []fontSrc
+	media      string
+	features   string     // font-feature-settings
+	variations string     // font-variation-settings
+	weight     [2]float64 // a range; 0 for auto
+	stretch    [2]float64 // in percent; 0 for auto
+	style      int        // fsNormal, fsItalic or fsOblique; -1 for auto
+	angle      [2]float64 // of oblique
+	ranges     [][2]rune
+	size       float64 // size-adjust
+	asc        float64 // the overrides, -1 for normal
+	desc       float64
+	gap        float64
 
 	cur      int  // the source being tried
 	wanted   bool // a Render needed it
@@ -126,8 +143,6 @@ func joinMediaQ(a, b string) string {
 // parseFontFace reads the descriptors of an @font-face rule.
 func parseFontFace(decls []css.Decl, base, media string) *fontFace {
 	f := &fontFace{media: media, style: -1, size: 1, asc: -1, desc: -1, gap: -1}
-	f.weight = [2]float64{400, 400}
-	f.stretch = [2]float64{100, 100}
 	f.style = fsNormal
 	hasSrc, hasFamily := false, false
 	for _, dc := range decls {
@@ -164,6 +179,14 @@ func parseFontFace(decls []css.Decl, base, media string) *fontFace {
 		case "font-style":
 			if st, a, ok := parseFaceStyle(lv); ok {
 				f.style, f.angle = st, a
+			}
+		case "font-feature-settings":
+			if x, ok := parseFeatureSettings(v); ok {
+				f.features = x
+			}
+		case "font-variation-settings":
+			if x, ok := parseVariationSettings(v); ok {
+				f.variations = x
 			}
 		case "unicode-range":
 			if r, ok := parseUnicodeRange(v); ok {
@@ -504,6 +527,9 @@ func (d *Document) advance(f *fontFace, fonts FontSource) {
 func (f *fontFace) setFont(w *WebFont) {
 	w.ID = "w" + strconv.FormatInt(fontIDs.Add(1), 10)
 	w.Ranges, w.SizeAdjust, w.Ascent, w.Descent, w.LineGap = f.ranges, f.size, f.asc, f.desc, f.gap
+	w.WeightRange, w.StretchRange, w.Features = f.weight, f.stretch, f.features
+	w.Italic, w.Slanted, w.Oblique = f.style == fsItalic, f.style == fsOblique, f.angle
+	w.Variations = f.variations
 	f.font = w
 }
 
@@ -511,6 +537,9 @@ func (f *fontFace) setFont(w *WebFont) {
 // or of the font file for auto.
 func (f *fontFace) weightRange() [2]float64 {
 	if f.weight == [2]float64{} {
+		if f.info.WeightRange != [2]float64{} {
+			return f.info.WeightRange
+		}
 		if f.info.Weight > 0 {
 			return [2]float64{float64(f.info.Weight), float64(f.info.Weight)}
 		}
@@ -521,6 +550,9 @@ func (f *fontFace) weightRange() [2]float64 {
 
 func (f *fontFace) stretchRange() [2]float64 {
 	if f.stretch == [2]float64{} {
+		if f.info.WidthRange != [2]float64{} {
+			return f.info.WidthRange
+		}
 		if f.info.Width > 0 {
 			return [2]float64{f.info.Width, f.info.Width}
 		}
