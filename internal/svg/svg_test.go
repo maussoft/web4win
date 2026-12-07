@@ -98,3 +98,15 @@ func TestWithView(t *testing.T) {
 		t.Error("changed without the view")
 	}
 }
+
+func TestFixPathArcs(t *testing.T) {
+	for _, c := range [][2]string{
+		{"M1.5 8a6.5 6.5 0 1 0 13 0 6.5 6.5 0 0 0-13 0Z", "M1.5 8a6.5 6.5 0 1 0 13 0a6.5 6.5 0 0 0 -13 0Z"},
+		{"M2 2A1 1 0 0110 2 .5.5 0 001-1z", "M2 2A1 1 0 0 1 10 2A.5 .5 0 0 0 1 -1z"},
+		{"M0 0a1 1 0 0 1", "M0 0a1 1 0 0 1"},
+	} {
+		if got := fixPathArcs(c[0]); got != c[1] {
+			t.Errorf("fixPathArcs(%q) = %q, want %q", c[0], got, c[1])
+		}
+	}
+}

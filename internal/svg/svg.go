@@ -163,6 +163,7 @@ func renderPart(src string, fw, fh float64, part image.Rectangle, units float64,
 		}
 	}
 	src = currentColorRe.ReplaceAllString(src, fmt.Sprintf("#%02x%02x%02x", cur.R, cur.G, cur.B))
+	src = fixArcs(src)
 	// Percentages are resolved below, once the viewport is known.
 	icon, err := oksvg.ReadIconStream(strings.NewReader(pctRe.ReplaceAllString(src, `$1="0"`)), oksvg.IgnoreErrorMode)
 	if err != nil {
@@ -384,4 +385,107 @@ func readWithPercents(src string, vw, vh float64) (*oksvg.SvgIcon, error) {
 		return sm[1] + `="` + strconv.FormatFloat(v*base/100, 'f', -1, 64) + `"`
 	})
 	return oksvg.ReadIconStream(strings.NewReader(head+body), oksvg.IgnoreErrorMode)
+}
+
+// pathDataRe finds the d attribute of an element, with its value.
+var pathDataRe = regexp.MustCompile(`(\sd\s*=\s*)("[^"]*"|'[^']*')`)
+
+// fixArcs rewrites the arcs in the path data of src for oksvg, which
+// draws every arc of an arc command with the parameters of its first
+// (an octicon has "a1 1 0 1 0 0-2 1 1 0 0 0 0 2") and does not read flags
+// without a separator ("a1 1 0 010 2"): each arc gets its own command
+// letter and the numbers are separated by spaces.
+func fixArcs(src string) string {
+	return pathDataRe.ReplaceAllStringFunc(src, func(m string) string {
+		sm := pathDataRe.FindStringSubmatch(m)
+		q := sm[2][:1]
+		d := sm[2][1 : len(sm[2])-1]
+		if !strings.ContainsAny(d, "aA") {
+			return m
+		}
+		return sm[1] + q + fixPathArcs(d) + q
+	})
+}
+
+// fixPathArcs gives each arc of path data d its own command letter.
+func fixPathArcs(d string) string {
+	var b strings.Builder
+	i := 0
+	skip := func() {
+		for i < len(d) && (d[i] == ' ' || d[i] == ',' || d[i] == '\t' || d[i] == '\n' || d[i] == '\r' || d[i] == '\f') {
+			i++
+		}
+	}
+	// number scans a number at i and returns it, "" when there is none.
+	number := func() string {
+		skip()
+		j := i
+		if j < len(d) && (d[j] == '+' || d[j] == '-') {
+			j++
+		}
+		digits := false
+		for j < len(d) && d[j] >= '0' && d[j] <= '9' {
+			j++
+			digits = true
+		}
+		if j < len(d) && d[j] == '.' {
+			j++
+			for j < len(d) && d[j] >= '0' && d[j] <= '9' {
+				j++
+				digits = true
+			}
+		}
+		if !digits {
+			return ""
+		}
+		if j < len(d) && (d[j] == 'e' || d[j] == 'E') {
+			k := j + 1
+			if k < len(d) && (d[k] == '+' || d[k] == '-') {
+				k++
+			}
+			if k < len(d) && d[k] >= '0' && d[k] <= '9' {
+				for k < len(d) && d[k] >= '0' && d[k] <= '9' {
+					k++
+				}
+				j = k
+			}
+		}
+		n := d[i:j]
+		i = j
+		return n
+	}
+	flag := func() string {
+		skip()
+		if i < len(d) && (d[i] == '0' || d[i] == '1') {
+			i++
+			return d[i-1 : i]
+		}
+		return ""
+	}
+	for i < len(d) {
+		c := d[i]
+		if c != 'a' && c != 'A' {
+			b.WriteByte(c)
+			i++
+			continue
+		}
+		i++
+		arcs := 0
+		for ; ; arcs++ {
+			start := i
+			rx, ry, rot := number(), number(), number()
+			large, sweep := flag(), flag()
+			x, y := number(), number()
+			if rx == "" || ry == "" || rot == "" || large == "" || sweep == "" || x == "" || y == "" {
+				// Not a whole arc: leave the rest as it was.
+				i = start
+				if arcs == 0 {
+					b.WriteByte(c)
+				}
+				break
+			}
+			fmt.Fprintf(&b, "%c%s %s %s %s %s %s %s", c, rx, ry, rot, large, sweep, x, y)
+		}
+	}
+	return b.String()
 }
