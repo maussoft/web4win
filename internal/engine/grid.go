@@ -445,11 +445,12 @@ func (l *layouter) newGridLayout(c *Box, kids []*Box, w, h float64) *gridLayout 
 		// Through aspect-ratio, min-height and max-height limit the
 		// width too.
 		if r := st.AspectRatio; r > 0 {
-			if minW < 0 && !st.MinHeight.Auto && !st.MinHeight.IsPct() {
-				minW = c.contentHeight(st.MinHeight, 0) * r
+			ph := pctBaseHeight(c)
+			if minW < 0 && !st.MinHeight.Auto && (!st.MinHeight.IsPct() || ph >= 0) {
+				minW = c.contentHeight(st.MinHeight, ph) * r
 			}
-			if maxW < 0 && !st.MaxHeight.Auto && !st.MaxHeight.IsPct() {
-				maxW = c.contentHeight(st.MaxHeight, 0) * r
+			if maxW < 0 && !st.MaxHeight.Auto && (!st.MaxHeight.IsPct() || ph >= 0) {
+				maxW = c.contentHeight(st.MaxHeight, ph) * r
 			}
 		}
 	}
@@ -471,6 +472,20 @@ func (l *layouter) newGridLayout(c *Box, kids []*Box, w, h float64) *gridLayout 
 	g.setupSubgrids()
 	g.buildSizing()
 	return g
+}
+
+// pctBaseHeight returns the height that percentage heights of b resolve
+// against, or -1, also when its parent is not laid out yet, as when the
+// intrinsic size of b is asked for first.
+func pctBaseHeight(b *Box) float64 {
+	p := b.parent
+	if p == nil || b.outOfFlow() {
+		return b.parentHeight()
+	}
+	if p.cssHeight >= 0 || p.kind != kBlock {
+		return p.cssHeight
+	}
+	return p.definiteHeight(pctBaseHeight(p))
 }
 
 // place places the items in the grid, by §8.5 of the specification.
