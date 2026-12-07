@@ -307,8 +307,10 @@ func computeStyle(decls []matched, parent *Style, elem *elemCtx) *Style {
 			s.set(m.d.Prop, m.d.Value, parent, base(m))
 		}
 	}
+	// The colour and the direction, which the logical properties map
+	// to physical sides by.
 	for _, m := range decls {
-		if m.d.Prop == "color" {
+		if m.d.Prop == "color" || m.d.Prop == "direction" {
 			s.set(m.d.Prop, m.d.Value, parent, base(m))
 		}
 	}
@@ -316,7 +318,7 @@ func computeStyle(decls []matched, parent *Style, elem *elemCtx) *Style {
 	// when they come after it.
 	for i, m := range decls {
 		switch {
-		case m.d.Prop == "font-size" || m.d.Prop == "font" || m.d.Prop == "font-family" || m.d.Prop == "line-height" || m.d.Prop == "color" || strings.HasPrefix(m.d.Prop, "--"):
+		case m.d.Prop == "font-size" || m.d.Prop == "font" || m.d.Prop == "font-family" || m.d.Prop == "line-height" || m.d.Prop == "color" || m.d.Prop == "direction" || strings.HasPrefix(m.d.Prop, "--"):
 		case i < lastFont && fontLonghand[m.d.Prop]:
 		default:
 			s.set(m.d.Prop, m.d.Value, parent, base(m))
