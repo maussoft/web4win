@@ -2261,7 +2261,8 @@ trail:
 		dx    float64
 		dy    float64
 		shift float64
-		at    int // the number of fragments before it on the line
+		at    int    // the number of fragments before it on the line
+		st    *Style // the style of the box on this line, as ::first-line has it
 	}
 	var spans []span
 	seq := 0
@@ -2269,7 +2270,7 @@ trail:
 		if sb.box == wrap {
 			continue // it paints nothing of its own
 		}
-		spans = append(spans, span{box: sb.box, start: x, seq: seq, dx: sb.dx, dy: sb.dy, shift: sb.shift})
+		spans = append(spans, span{box: sb.box, start: x, seq: seq, dx: sb.dx, dy: sb.dy, shift: sb.shift, st: sb.box.st})
 		seq++
 	}
 	var decos []frag
@@ -2289,7 +2290,11 @@ trail:
 		}
 		r := Rect{left, top, max(0, right-left), bot - top}
 		k.spanRects = append(k.spanRects, r)
-		decos = append(decos, frag{kind: fDeco, x: r.X, y: r.Y, w: r.W, h: r.H, box: k, st: k.st, first: sp.first, last: isLast, seq: sp.seq})
+		st := sp.st
+		if st == nil {
+			st = k.st
+		}
+		decos = append(decos, frag{kind: fDeco, x: r.X, y: r.Y, w: r.W, h: r.H, box: k, st: st, first: sp.first, last: isLast, seq: sp.seq})
 		decosAt = append(decosAt, sp.at)
 	}
 	// The decorations of a box are at its baseline, not at that of the
@@ -2327,7 +2332,7 @@ trail:
 			flushRun()
 			os = push(os, it.box)
 			top := os[len(os)-1]
-			spans = append(spans, span{box: it.box, start: x, first: !it.synthetic, seq: seq, dx: top.dx, dy: top.dy, shift: top.shift, at: len(ln.frags)})
+			spans = append(spans, span{box: it.box, start: x, first: !it.synthetic, seq: seq, dx: top.dx, dy: top.dy, shift: top.shift, at: len(ln.frags), st: it.st})
 			seq++
 			x += it.w
 		case itClose:

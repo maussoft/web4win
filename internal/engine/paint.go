@@ -591,10 +591,11 @@ func (p *painter) deco(fr *frag, ln *line) {
 		bw[1], pad[1] = 0, 0
 	}
 	g := bgBox{r: r, bw: bw, pad: pad}
-	p.sliceShadows(k.st, g, fr.first, fr.last, false)
-	p.paintBackground(k.st, g, nil, true, func() []Op { return p.lineTextOps(r, ln) })
-	p.sliceShadows(k.st, g, fr.first, fr.last, true)
-	p.borders(k.st, r, bw, Radii{})
+	st := fr.st // with what it inherits from ::first-line on the first line
+	p.sliceShadows(st, g, fr.first, fr.last, false)
+	p.paintBackground(st, g, nil, true, func() []Op { return p.lineTextOps(r, ln) })
+	p.sliceShadows(st, g, fr.first, fr.last, true)
+	p.borders(st, r, bw, Radii{})
 	p.extent(r)
 }
 
