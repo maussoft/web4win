@@ -961,6 +961,9 @@ func (p *painter) background(b *Box) {
 		p.inFrag = true
 		p.inPieces(b, func() { p.background(b) })
 		p.inFrag = false
+		if b.mcol != nil {
+			p.columnRules(b) // they moved with their columns
+		}
 		return
 	}
 	r := b.borderBox()
@@ -1023,7 +1026,7 @@ func (p *painter) background(b *Box) {
 	if b.kind == kReplaced {
 		p.replaced(b)
 	}
-	if b.mcol != nil {
+	if b.mcol != nil && len(b.colFrags) == 0 {
 		p.columnRules(b)
 	}
 }

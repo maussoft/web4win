@@ -306,9 +306,9 @@ func (p *painter) columnRules(b *Box) {
 		}
 		for i := 1; i < s.n; i++ {
 			// In the middle of the gap.
-			x := b.x + float64(i)*(m.w+m.gap) - m.gap/2
+			x := b.x + s.dx + float64(i)*(m.w+m.gap) - m.gap/2
 			if rtl {
-				x = b.x + m.fullW - float64(i)*(m.w+m.gap) + m.gap/2
+				x = b.x + s.dx + m.fullW - float64(i)*(m.w+m.gap) + m.gap/2
 			}
 			x = math.Round(x - c.RuleW/2)
 			p.borders(&rs, Rect{x, s.top, c.RuleW, s.h}, [4]float64{0, 0, 0, c.RuleW}, Radii{})

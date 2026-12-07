@@ -35,6 +35,7 @@ type layouter struct {
 	flexStruts    map[*Box]float64 // collapsed flex items: the cross size of their lines
 	clamp         *clampCtx        // the line-clamp container whose lines are laid out
 	spanCtx       *Box             // the multi-column container whose content is laid out, for spanners
+	frag          *fragCtx         // how that container breaks its content
 }
 
 func (l *layouter) font(st *Style) Font {

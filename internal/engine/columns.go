@@ -20,6 +20,7 @@ type multicol struct {
 	fullW    float64 // the content width of the container
 	spanners []*Box
 	sets     []colSet
+	broken   bool // its rows go in the columns of the multi-column container it is in
 }
 
 // colSet is a row of columns between spanners, in page coordinates: its
@@ -27,8 +28,9 @@ type multicol struct {
 // the right in a right-to-left container).
 type colSet struct {
 	top, h float64
-	n      int // the columns that have content
-	cols   int // the columns, with those that only boxes go through
+	dx     float64 // how far the columns moved from the container
+	n      int     // the columns that have content
+	cols   int     // the columns, with those that only boxes go through
 }
 
 // colFrag is the piece of a block in one column: the part of it between
@@ -112,7 +114,7 @@ func (c *mcCollect) add(u mcUnit) {
 
 // monolithic tells that a box in the columns is not broken.
 func monolithic(k *Box) bool {
-	return k.kind != kBlock && k.kind != kGrid && k.kind != kFlex || clips(k) && scrolls(k) || k.mcol != nil || k.isInlineLevel() || k.st.ContainSize&2 != 0
+	return k.kind != kBlock && k.kind != kGrid && k.kind != kFlex || clips(k) && scrolls(k) || k.mcol != nil && !k.mcol.broken || k.isInlineLevel() || k.st.ContainSize&2 != 0
 }
 
 // float adds the units of a float, which breaks as a block does.
@@ -206,6 +208,8 @@ func (c *mcCollect) collect(b *Box) {
 		c.pendTop = min(c.pendTop, r.Y)
 		if monolithic(k) {
 			c.add(mcUnit{top: r.Y, bot: r.Bottom(), kind: uMono})
+		} else if k.mcol != nil {
+			c.rows(k)
 		} else {
 			if avoidBreak(k.st.Cols.Inside) {
 				// It goes first, and takes the pending break.
@@ -228,6 +232,44 @@ func (c *mcCollect) collect(b *Box) {
 			c.pendAvoid = true
 		}
 	}
+}
+
+// rows adds the units of a multi-column container that breaks: its rows
+// of columns, which it put in the columns already, and its spanners.
+func (c *mcCollect) rows(k *Box) {
+	type item struct {
+		top float64
+		set *colSet
+		sp  *Box
+	}
+	var items []item
+	for i := range k.mcol.sets {
+		s := &k.mcol.sets[i]
+		items = append(items, item{top: s.top, set: s})
+	}
+	for _, sp := range k.mcol.spanners {
+		sp.colFrags = nil
+		items = append(items, item{top: sp.borderBox().Y, sp: sp})
+	}
+	slices.SortStableFunc(items, func(a, b item) int { return cmp.Compare(a.top, b.top) })
+	n := len(c.seg().units)
+	for _, it := range items {
+		switch {
+		case it.set != nil:
+			c.add(mcUnit{top: it.set.top, bot: it.set.top + it.set.h, kind: uMono})
+		case monolithic(it.sp):
+			r := it.sp.borderBox()
+			c.add(mcUnit{top: r.Y, bot: r.Bottom(), kind: uMono})
+		default:
+			c.pendTop = min(c.pendTop, it.sp.borderBox().Y)
+			c.collect(it.sp)
+		}
+	}
+	r := k.borderBox()
+	if n == len(c.seg().units) {
+		c.add(mcUnit{top: r.Y, bot: r.Bottom(), kind: uSoft})
+	}
+	c.seg().end = max(c.seg().end, r.Bottom())
 }
 
 const mcEps = 0.01
@@ -325,6 +367,36 @@ func (s *mcSeg) from(y float64) *mcSeg {
 	return r
 }
 
+// misfit returns the first column from first on of the n of a row of
+// columns h high that starts with content that does not fit in it, or
+// breaks where orphans or widows forbid, but that would fit in a
+// fragmentainer fresh high; else -1.
+func (s *mcSeg) misfit(starts []float64, n int, h, fresh float64, first int) int {
+	for i := first; i < min(n, len(starts)); i++ {
+		for k, u := range s.units {
+			if u.breakY < starts[i]-mcEps {
+				continue
+			}
+			if i+1 < len(starts) && u.breakY >= starts[i+1]-mcEps {
+				if u.kind == uLine && u.line > 0 {
+					// The break before it: the lines of its block
+					// before and after it.
+					b0 := k - u.line
+					if s.units[b0].breakY >= starts[i]-mcEps && (u.line < u.orphans || u.lines-u.line < u.widow) &&
+						s.units[b0+u.lines-1].bot-starts[i] <= fresh+mcEps {
+						return i
+					}
+				}
+				break
+			}
+			if u.kind != uSoft && u.breakY <= starts[i]+mcEps && u.bot-starts[i] > h+mcEps && u.bot-starts[i] <= fresh+mcEps {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
 // filled returns the number of columns that have content.
 func (s *mcSeg) filled(starts []float64) int {
 	n := 0
@@ -344,24 +416,91 @@ type colPiece struct {
 	span   bool // a spanner
 }
 
+// fragCtx is how a multi-column container breaks its content, for the
+// multi-column containers in it, which put their rows of columns in its
+// columns. In the single column of its content, each column is a
+// fragmentainer from where it starts to there plus its height.
+type fragCtx struct {
+	owner *Box
+	frags []fragRange // those known, in order
+	top   float64     // where the first one starts when none are known
+	h     float64     // the height of the others
+	asked []fragAsk   // the answers given
+}
+
+type fragRange struct{ top, bot float64 }
+
+type fragAsk struct {
+	y float64
+	f fragRange
+}
+
+// at returns the fragmentainer that content at y is in.
+func (c *fragCtx) at(y float64) fragRange {
+	f := c.find(c.frags, y)
+	c.asked = append(c.asked, fragAsk{y, f})
+	return f
+}
+
+func (c *fragCtx) find(frags []fragRange, y float64) fragRange {
+	top := c.top
+	if n := len(frags); n > 0 {
+		i := 0
+		for j, f := range frags {
+			if f.top <= y+mcEps {
+				i = j
+			}
+		}
+		f := frags[i]
+		if i < n-1 || y < f.bot-mcEps || y <= f.top+mcEps {
+			return f
+		}
+		top = f.bot
+	}
+	h := max(c.h, 1)
+	if k := math.Floor((y - top + mcEps) / h); k > 0 && !math.IsInf(h, 1) {
+		top += k * h
+	}
+	return fragRange{top, top + h}
+}
+
+// agrees tells that the answers given hold for the fragmentainers frags.
+func (c *fragCtx) agrees(frags []fragRange) bool {
+	for _, a := range c.asked {
+		f := c.find(frags, a.y)
+		if math.Abs(f.top-a.f.top) > mcEps || math.Abs(f.bot-a.f.bot) > mcEps && !(math.IsInf(f.bot, 1) && math.IsInf(a.f.bot, 1)) {
+			return false
+		}
+	}
+	return true
+}
+
+// fragFor returns the fragmentation of the multi-column container that
+// b is in, when it breaks b: b and the boxes between them break.
+func (l *layouter) fragFor(b *Box) *fragCtx {
+	c := l.frag
+	if c == nil || b.isFloat() || b.outOfFlow() || b.isInlineLevel() || clips(b) && scrolls(b) || b.st.ContainSize&2 != 0 {
+		return nil
+	}
+	sp := c.owner.mcol.spanners
+	if containsBox(sp, b) {
+		return nil
+	}
+	for p := b.parent; p != c.owner; p = p.parent {
+		if p == nil || p.outOfFlow() || monolithic(p) || containsBox(sp, p) {
+			return nil
+		}
+	}
+	return c
+}
+
 // layoutMulticol lays out a multi-column container, see multicol.
 func (l *layouter) layoutMulticol(b *Box, cssH float64, mc *margins, fl *floats) {
 	st := b.st
 	u := b.w
 	gap := columnGap(st, u)
 	n, w := columnCount(st, u, gap)
-	m := &multicol{n: n, w: w, gap: gap, fullW: u}
-	b.mcol = m
-	b.w = w
-	save := l.spanCtx
-	l.spanCtx = b
-	l.layoutFlow(b, cssH, mc, fl, false)
-	l.spanCtx = save
-	b.w = u
-
-	c := mcCollect{pendTop: math.Inf(1), m: m}
-	c.segs = []mcSeg{{start: b.y, end: b.y}}
-	c.collect(b)
+	outer := l.fragFor(b)
 	// The height the columns may have: column-height, else that of the
 	// container, else its max-height.
 	avail := cssH
@@ -371,10 +510,87 @@ func (l *layouter) layoutMulticol(b *Box, cssH float64, mc *margins, fl *floats)
 			avail = b.clampH(math.Inf(1), b.parentHeight())
 		}
 	}
-	colH := !st.Cols.Height.Auto
-	if colH {
+	if !st.Cols.Height.Auto {
 		avail = max(0, st.Cols.Height.Resolve(0))
 	}
+	// Multi-column containers in it break at its columns. Where these
+	// are follows from their content, which is laid out again until it
+	// agrees with them.
+	guess := avail
+	if outer != nil && math.IsInf(guess, 1) {
+		guess = outer.h
+	}
+	var known []fragRange
+	saveMC := *mc
+	var r mcRows
+	asked := 0
+	if outer != nil {
+		asked = len(outer.asked)
+	}
+	for try := 0; ; try++ {
+		m := &multicol{n: n, w: w, gap: gap, fullW: u, broken: outer != nil}
+		b.mcol = m
+		b.w = w
+		ctx := &fragCtx{owner: b, frags: known, top: b.y, h: guess}
+		saveSpan, saveFrag := l.spanCtx, l.frag
+		l.spanCtx, l.frag = b, ctx
+		l.layoutFlow(b, cssH, mc, fl, false)
+		l.spanCtx, l.frag = saveSpan, saveFrag
+		b.w = u
+
+		c := mcCollect{pendTop: math.Inf(1), m: m}
+		c.segs = []mcSeg{{start: b.y, end: b.y}}
+		c.collect(b)
+		if outer != nil {
+			outer.asked = outer.asked[:asked]
+		}
+		r = l.mcRows(b, m, c.segs, cssH, avail, outer)
+		if len(ctx.asked) == 0 || try == 5 || ctx.agrees(r.frags) {
+			break
+		}
+		known, guess = r.frags, r.lastH
+		unplaceFloats(b)
+		if fl != nil {
+			*fl = floats{}
+		}
+		*mc = saveMC
+	}
+	pieces, y := r.pieces, r.y
+	if !math.IsInf(r.discard, 1) {
+		l.discardAfter(b, r.discard)
+	}
+	p := mcPlacer{pieces: pieces, atomic: map[*Box]int{}}
+	p.content(b)
+	// The baselines are those of the first and the last line.
+	if b.hasBase {
+		b.baseline += pieces[p.at(b.baseline)].dy
+		b.lastBase += pieces[p.at(b.lastBase)].dy
+	}
+	total := y - b.y
+	h := total
+	if cssH >= 0 {
+		h = cssH
+	}
+	b.contentH = total
+	b.h = b.kwClampH(b.clampH(max(0, h), b.parentHeight()), total)
+}
+
+// mcRows is where the content of a multi-column container goes.
+type mcRows struct {
+	pieces  []colPiece
+	y       float64     // where it ends
+	discard float64     // where continue: discard discards the content
+	frags   []fragRange // its columns in the single column
+	lastH   float64     // the height of the last row
+}
+
+// mcRows cuts the content of a multi-column container into rows of
+// columns, between the spanners. Those of a container that outer breaks
+// go in its fragmentainers.
+func (l *layouter) mcRows(b *Box, m *multicol, segs []mcSeg, cssH, avail float64, outer *fragCtx) mcRows {
+	st := b.st
+	n, w, gap, u := m.n, m.w, m.gap, m.fullW
+	colH := !st.Cols.Height.Auto
 	// With column-wrap, the columns that do not fit in a row go to the
 	// next row, a row gap below it. Rows that are avail high start at
 	// slots of avail plus the gap; spanners take room in them too.
@@ -384,15 +600,55 @@ func (l *layouter) layoutMulticol(b *Box, cssH float64, mc *margins, fl *floats)
 		rowGap = max(0, st.RowGap.Resolve(max(cssH, 0)))
 	}
 	slotted := wrap && !math.IsInf(avail, 1)
-	// slot returns the top and the room left of the slot that a row
-	// that starts at y goes in.
-	slot := func(y float64) (float64, float64) {
-		k := math.Floor((y - b.y + mcEps) / (avail + rowGap))
-		top := b.y + k*(avail+rowGap)
-		if y > top+mcEps && y >= top+avail-mcEps {
-			top += avail + rowGap
+	gridTop := b.y // where the slots start
+	// begin returns where something that needs room high starts at y or
+	// after it goes, the room there, and whether the end of a
+	// fragmentainer of outer limits it.
+	begin := func(y, need float64) (float64, float64, bool) {
+		for range 1000 {
+			fr := fragRange{math.Inf(-1), math.Inf(1)}
+			if outer != nil {
+				fr = outer.at(y)
+				if y > fr.top+mcEps && y >= fr.bot-mcEps {
+					y, gridTop = fr.bot, fr.bot
+					continue
+				}
+			}
+			room, cut := fr.bot-y, outer != nil
+			top := fr.top
+			if slotted {
+				k := math.Floor((y - gridTop + mcEps) / max(avail+rowGap, 1e-9))
+				top = gridTop + k*(avail+rowGap)
+				if y > top+mcEps && y >= top+avail-mcEps {
+					top += avail + rowGap
+				}
+				if top >= fr.bot-mcEps {
+					// The gap reaches the next fragmentainer.
+					y, gridTop = fr.bot, fr.bot
+					continue
+				}
+				y = max(y, top)
+				if sr := top + avail - y; sr <= room+mcEps {
+					room, cut = sr, false
+				} else if y > fr.top+mcEps {
+					// The slot does not fit in the fragmentainer.
+					y, gridTop = fr.bot, fr.bot
+					continue
+				}
+			}
+			if need > room+mcEps {
+				switch {
+				case cut && y > fr.top+mcEps:
+					y, gridTop = fr.bot, fr.bot
+					continue
+				case !cut && slotted && y > top+mcEps && avail+rowGap > 0:
+					y = top + avail + rowGap
+					continue
+				}
+			}
+			return y, room, cut
 		}
-		return top, max(0, top+avail-max(y, top))
+		return y, 0, false
 	}
 	rtl := st.Direction == "rtl"
 	colX := func(i int) float64 {
@@ -401,25 +657,27 @@ func (l *layouter) layoutMulticol(b *Box, cssH float64, mc *margins, fl *floats)
 		}
 		return float64(i) * (w + gap)
 	}
-	var pieces []colPiece
+	r := mcRows{discard: math.Inf(1)}
 	y := b.y
-	discard := math.Inf(1) // where continue: discard discards the content
-	for si := range c.segs {
-		seg := &c.segs[si]
-		last := si == len(c.segs)-1
+	for si := range segs {
+		seg := &segs[si]
+		last := si == len(segs)-1
 		for from := seg.start; ; {
 			s := seg.from(from)
 			// The room left in the container: column-fill: auto fills the
 			// last row of columns.
-			room := avail
-			switch {
-			case slotted:
-				var top float64
-				top, room = slot(y)
-				y = max(y, top)
-			case colH:
-			case !math.IsInf(avail, 1):
-				room = max(1, avail-(y-b.y))
+			room, cut := math.Inf(1), false
+			if slotted || outer != nil {
+				y, room, cut = begin(y, 0)
+			}
+			if !slotted && !math.IsInf(avail, 1) {
+				own := avail
+				if !colH {
+					own = max(1, avail-(y-b.y))
+				}
+				if own < room-mcEps {
+					room, cut = own, false
+				}
 			}
 			// The content of the row: with column-wrap and no room
 			// limit, up to the forced break before the n+1st column.
@@ -440,8 +698,10 @@ func (l *layouter) layoutMulticol(b *Box, cssH float64, mc *margins, fl *floats)
 			}
 			var h float64
 			var starts []float64
-			fill := st.Cols.FillAuto && !math.IsInf(room, 1) && (last || slotted)
-			if slotted && !fill {
+			// That of an outer fragmentainer does not: the content
+			// of the last row is balanced in it.
+			fill := st.Cols.FillAuto && !math.IsInf(room, 1) && !math.IsInf(avail, 1) && (last || slotted)
+			if (slotted || outer != nil) && !fill && !math.IsInf(room, 1) {
 				// Rows before the last are full.
 				if starts, _, _ = s.columns(room); len(starts) > n {
 					fill = true
@@ -452,7 +712,7 @@ func (l *layouter) layoutMulticol(b *Box, cssH float64, mc *margins, fl *floats)
 				// Only margins.
 				h = max(0, s.end-s.start)
 				starts = []float64{s.start}
-				if slotted {
+				if slotted || outer != nil {
 					h = min(h, room)
 				}
 			case fill:
@@ -480,22 +740,40 @@ func (l *layouter) layoutMulticol(b *Box, cssH float64, mc *margins, fl *floats)
 					starts, _, _ = s.columns(h)
 				}
 			}
-			if st.Clamp.On && st.Clamp.discard && len(starts) > n && math.IsInf(discard, 1) {
-				discard = starts[n]
+			if st.Clamp.On && st.Clamp.discard && len(starts) > n && math.IsInf(r.discard, 1) {
+				r.discard = starts[n]
 				starts = starts[:n]
 			}
-			more := wrap && len(starts) > n
-			if more {
-				starts = starts[:n+1]
-			}
+			// The columns that do not fit go to the next row, with
+			// column-wrap or in the next fragmentainer.
+			more := (wrap || cut) && len(starts) > n
 			row := starts
 			if more {
 				row = starts[:n]
 			}
+			if cut && len(s.units) > 0 {
+				// Content that a next fragmentainer would fit in better
+				// goes there: the row ends before its column, or goes
+				// there itself, unless that breaks where break-before
+				// avoids it.
+				fr := outer.at(y)
+				fresh := outer.at(fr.bot)
+				first := 0
+				if y <= fr.top+mcEps || from <= b.y+mcEps && avoidBreak(st.Cols.Before) {
+					first = 1
+				}
+				if i := s.misfit(starts, len(row), h, fresh.bot-fresh.top, first); i == 0 {
+					y = fr.bot
+					continue
+				} else if i > 0 {
+					row, more = starts[:i], true
+					starts = starts[:i+1]
+				}
+			}
 			set := colSet{top: y, h: h, n: s.filled(row), cols: len(row)}
 			if last && !more {
 				switch {
-				case si > 0 && cssH >= 0 && !wrap:
+				case si > 0 && cssH >= 0 && !wrap && outer == nil:
 					// The last row of columns reaches the bottom of the
 					// container.
 					set.h = max(h, b.y+cssH-y)
@@ -506,59 +784,46 @@ func (l *layouter) layoutMulticol(b *Box, cssH float64, mc *margins, fl *floats)
 			}
 			m.sets = append(m.sets, set)
 			for i, sy := range row {
-				pieces = append(pieces, colPiece{s: sy, dx: colX(i), dy: y - sy})
+				r.pieces = append(r.pieces, colPiece{s: sy, dx: colX(i), dy: y - sy})
+				r.frags = append(r.frags, fragRange{sy, sy + h})
 			}
+			r.lastH = h
 			if !more {
 				y += set.h
 				break
 			}
-			if slotted {
-				top, _ := slot(y)
-				y = top + avail + rowGap
-			} else {
+			switch {
+			case cut:
+				y += room
+			case slotted:
+				y += room + rowGap
+			default:
 				y += h + rowGap
 			}
-			from = starts[n]
+			from = starts[len(row)]
 		}
 		if k := seg.spanner; k != nil {
 			sh := k.marginBox().Bottom() - seg.end
-			if slotted {
-				// In the room left in its slot, else in the next one.
-				top, room := slot(y)
-				y = max(y, top)
-				if sh > room+mcEps && y > top+mcEps {
-					y = top + avail + rowGap
-				}
+			if slotted || outer != nil {
+				// In the room left in its slot or fragmentainer, else
+				// in the next one.
+				y, _, _ = begin(y, sh)
 			}
 			// From where the content before it ends, with the margin
 			// between them.
-			pieces = append(pieces, colPiece{s: seg.end, dy: y - seg.end, span: true})
+			r.pieces = append(r.pieces, colPiece{s: seg.end, dy: y - seg.end, span: true})
 			y += sh
 		}
 	}
-	if !math.IsInf(discard, 1) {
-		l.discardAfter(b, discard)
-	}
-	p := mcPlacer{pieces: pieces, atomic: map[*Box]int{}}
-	p.content(b)
-	// The baselines are those of the first and the last line.
-	if b.hasBase {
-		b.baseline += pieces[p.at(b.baseline)].dy
-		b.lastBase += pieces[p.at(b.lastBase)].dy
-	}
-	total := y - b.y
-	h := total
-	if cssH >= 0 {
-		h = cssH
-	}
-	b.contentH = total
-	b.h = b.kwClampH(b.clampH(max(0, h), b.parentHeight()), total)
+	r.y = y
+	return r
 }
 
 // mcPlacer moves the content of a multi-column container to its columns.
 type mcPlacer struct {
 	pieces []colPiece
 	atomic map[*Box]int // the piece of the line of an atomic inline
+	nested int          // in a multi-column container that it breaks, which placed its content already
 }
 
 // at returns the piece that y of the single column is in.
@@ -644,6 +909,33 @@ func (p *mcPlacer) flow(k *Box) {
 		return
 	}
 	r := k.borderBox()
+	if p.nested > 0 && len(k.colFrags) > 0 {
+		// The columns of an inner multi-column container broke it:
+		// each piece moves with the column it is in.
+		for i := range k.colFrags {
+			f := &k.colFrags[i]
+			y := f.top
+			if math.IsInf(y, -1) {
+				y = r.Y + f.dy
+			}
+			c := p.pieces[p.at(y)]
+			f.top += c.dy
+			f.bottom += c.dy
+			f.dx += c.dx
+			f.dy += c.dy
+		}
+		p.rows(k, false)
+		for i := range k.markerOp {
+			op := &k.markerOp[i]
+			c := p.pieces[p.at(op.Y)]
+			op.R.X += c.dx
+			op.R.Y += c.dy
+			op.X += c.dx
+			op.Y += c.dy
+		}
+		p.content(k)
+		return
+	}
 	c0, c1 := p.at(r.Y), p.at(max(r.Y, r.Bottom()-2*mcEps))
 	if monolithic(k) {
 		shift(k, p.pieces[c0].dx, p.pieces[c0].dy)
@@ -652,6 +944,7 @@ func (p *mcPlacer) flow(k *Box) {
 	// Its content moves piece by piece: floats in it may reach other
 	// columns, even when it does not.
 	c := p.pieces[c0]
+	p.rows(k, c0 == c1)
 	if c0 == c1 {
 		moveOwn(k, c.dx, c.dy)
 		if k.floatList != nil {
@@ -690,7 +983,28 @@ func (p *mcPlacer) flow(k *Box) {
 		op.X += c.dx
 		op.Y += c.dy
 	}
+	if k.mcol != nil {
+		p.nested++
+		defer func() { p.nested-- }()
+	}
 	p.content(k)
+}
+
+// rows moves the rows of columns of a multi-column container in the
+// columns, each with the column it is in, but only down when the box
+// moves along.
+func (p *mcPlacer) rows(k *Box, own bool) {
+	if k.mcol == nil {
+		return
+	}
+	for i := range k.mcol.sets {
+		s := &k.mcol.sets[i]
+		c := p.pieces[p.at(s.top)]
+		s.top += c.dy
+		if !own {
+			s.dx += c.dx
+		}
+	}
 }
 
 // multicolIntrinsic returns the min-content and max-content widths of the
