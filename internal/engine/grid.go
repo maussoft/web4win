@@ -52,11 +52,11 @@ type gridAxis struct {
 
 // gridLayout is the state of the layout of a grid container.
 type gridLayout struct {
-	l     *layouter
-	c     *Box
-	items []*gridItem
-	ax    [2]*gridAxis
-	dense bool
+	l       *layouter
+	c       *Box
+	items   []*gridItem
+	ax      [2]*gridAxis
+	dense   bool
 	colFlow bool
 }
 

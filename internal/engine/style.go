@@ -115,7 +115,7 @@ type Style struct {
 	Basis                          css.Length
 	RowGap, ColGap                 css.Length
 	Order                          int
-	Grid                           gridStyle // the grid properties, see grid.go
+	Grid                           gridStyle
 	Content                        []string // for ::before and ::after; nil is none
 	ContentNone                    bool     // content: none, which ::marker tells from normal
 	Cursor                         string

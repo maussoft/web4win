@@ -4,6 +4,8 @@ import (
 	"math"
 	"sort"
 	"strings"
+
+	"github.com/maussoft/web4win/internal/css"
 )
 
 // ---- contributions ----
@@ -11,6 +13,27 @@ import (
 // colContribs finds the contributions of the items to the columns.
 func (g *gridLayout) colContribs() {
 	for _, it := range g.items {
+		// Rows of a fixed size give the item a height to resolve
+		// percentages against (§11.1).
+		ah := g.ax[1].gaps(it.lo[1], it.hi[1])
+		for _, t := range g.span(it, 1) {
+			if t.def.max.kind != tLen || t.def.max.len.IsPct() {
+				ah = -1
+				break
+			}
+			ah += t.def.max.len.Resolve(0)
+		}
+		if ah >= 0 && it.b.kind != kReplaced && pctHeightsInside(it.b) {
+			g.withAreaHeight(it, ah, func() { g.colContrib(it) })
+			continue
+		}
+		g.colContrib(it)
+	}
+}
+
+// colContrib finds what an item contributes to its columns.
+func (g *gridLayout) colContrib(it *gridItem) {
+	{
 		k := it.b
 		mn, mx := g.l.intrinsic(k)
 		switch w := k.st.Width; {
@@ -21,6 +44,66 @@ func (g *gridLayout) colContribs() {
 		}
 		m := gridMargin(k.st.Margin[1]) + gridMargin(k.st.Margin[3])
 		it.minC[0], it.maxC[0] = mn+m, mx+m
+	}
+}
+
+// recontrib finds again what the items whose content depends on their
+// height contribute to the columns, now that the rows are known. It
+// tells whether that changed.
+func (g *gridLayout) recontrib() bool {
+	changed := false
+	for _, it := range g.items {
+		k := it.b
+		if k.kind == kReplaced || !pctHeightsInside(k) && k.aspectRatio() == 0 {
+			continue
+		}
+		mn, mx := it.minC[0], it.maxC[0]
+		g.withAreaHeight(it, g.areaSize(it, 1), func() {
+			g.colContrib(it)
+		})
+		if math.Abs(mn-it.minC[0]) > 0.01 || math.Abs(mx-it.maxC[0]) > 0.01 {
+			changed = true
+		}
+	}
+	return changed
+}
+
+// withAreaHeight runs f with the height of an item fixed at what its area
+// of height ah gives it, when that is definite, for the sizes inside it.
+func (g *gridLayout) withAreaHeight(it *gridItem, ah float64, f func()) {
+	k := it.b
+	st := k.st
+	als, _ := g.selfAlign(k, 1)
+	hc := -1.0
+	switch {
+	case !st.Height.Auto && st.Height.IsPct():
+		hc = k.contentHeight(st.Height, ah)
+	case st.Height.Auto && st.Height.Px != -1 && als == "stretch" && !st.Margin[0].Auto && !st.Margin[2].Auto:
+		hc = ah - k.bpV() - gridMargin(st.Margin[0]) - gridMargin(st.Margin[2])
+	}
+	if hc < 0 {
+		f()
+		return
+	}
+	hc = k.clampH(hc, ah)
+	if st.BoxSizing == "border-box" {
+		hc += k.bpV()
+	}
+	cp := *st
+	cp.Height = css.Px(hc)
+	k.st = &cp
+	clearIntrinsic(k)
+	f()
+	k.st = st
+	clearIntrinsic(k)
+}
+
+// clearIntrinsic forgets the intrinsic widths of a box and the boxes in
+// it.
+func clearIntrinsic(b *Box) {
+	b.intrDone = false
+	for _, k := range b.kids {
+		clearIntrinsic(k)
 	}
 }
 
@@ -319,6 +402,54 @@ func (l *layouter) layoutGrid(c *Box, cssH float64) {
 	g.sizeTracks(0, c.w, sizeDefinite, -1, -1)
 	g.rowContribs()
 	ph := c.parentHeight()
+	h := g.sizeRows(cssH, arH, ph)
+	if g.recontrib() {
+		// Sizes inside the items depend on the heights of their rows: the
+		// columns are sized again with what they contribute now (§12.1).
+		g.ax[1].gap = max(0, st.RowGap.Resolve(max(cssH, 0)))
+		g.sizeTracks(0, c.w, sizeDefinite, -1, -1)
+		g.rowContribs()
+		h = g.sizeRows(cssH, arH, ph)
+	}
+	g.position(0, c.w)
+	g.position(1, h)
+	// Lay out the items in their areas.
+	rtl := st.Direction == "rtl"
+	for _, it := range g.items {
+		x0, x1 := g.edges(0, it.lo[0], it.hi[0])
+		y0, y1 := g.edges(1, it.lo[1], it.hi[1])
+		g.layoutItem(it, x1-x0, y1-y0)
+		px := c.x + x0
+		if rtl {
+			px = c.x + c.w - x1
+		}
+		g.placeItem(it, px, c.y+y0, x1-x0, y1-y0)
+		g.measureBaseline(it)
+	}
+	g.baselineShims(func(it *gridItem, shim float64) {
+		if it.baseline == 1 {
+			shift(it.b, 0, shim)
+		} else {
+			shift(it.b, 0, -shim)
+		}
+	})
+	for _, it := range g.items {
+		x0, x1 := g.edges(0, it.lo[0], it.hi[0])
+		y0, y1 := g.edges(1, it.lo[1], it.hi[1])
+		dx, dy := relativeOffset(it.b.st, x1-x0, y1-y0, rtl)
+		shift(it.b, dx, dy)
+	}
+	g.containerBaselines()
+	g.absAreas(h)
+	c.h = h
+}
+
+// sizeRows sizes the rows for a definite content height cssH, or else
+// from the content with a minimum height from aspect-ratio arH (or -1),
+// and returns the content height.
+func (g *gridLayout) sizeRows(cssH, arH, ph float64) float64 {
+	c := g.c
+	st := c.st
 	h := cssH
 	if h >= 0 {
 		g.sizeTracks(1, h, sizeDefinite, -1, -1)
@@ -361,37 +492,7 @@ func (l *layouter) layoutGrid(c *Box, cssH float64) {
 			}
 		}
 	}
-	g.position(0, c.w)
-	g.position(1, h)
-	// Lay out the items in their areas.
-	rtl := st.Direction == "rtl"
-	for _, it := range g.items {
-		x0, x1 := g.edges(0, it.lo[0], it.hi[0])
-		y0, y1 := g.edges(1, it.lo[1], it.hi[1])
-		g.layoutItem(it, x1-x0, y1-y0)
-		px := c.x + x0
-		if rtl {
-			px = c.x + c.w - x1
-		}
-		g.placeItem(it, px, c.y+y0, x1-x0, y1-y0)
-		g.measureBaseline(it)
-	}
-	g.baselineShims(func(it *gridItem, shim float64) {
-		if it.baseline == 1 {
-			shift(it.b, 0, shim)
-		} else {
-			shift(it.b, 0, -shim)
-		}
-	})
-	for _, it := range g.items {
-		x0, x1 := g.edges(0, it.lo[0], it.hi[0])
-		y0, y1 := g.edges(1, it.lo[1], it.hi[1])
-		dx, dy := relativeOffset(it.b.st, x1-x0, y1-y0, rtl)
-		shift(it.b, dx, dy)
-	}
-	g.containerBaselines()
-	g.absAreas(h)
-	c.h = h
+	return h
 }
 
 // position places the tracks of an axis in a content size, by
