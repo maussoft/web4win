@@ -124,9 +124,9 @@ type Style struct {
 	Vars                           map[string]string
 	ObjectFit                      string
 	TextOverflow                   string
-	Clamp                          LineClamp // line-clamp and its longhands, see clamp.go
+	Clamp                          LineClamp        // line-clamp and its longhands, see clamp.go
 	Translate                      *[2][]css.Length // a transform that only translates, see translations
-	Sticky                         bool      // position: sticky, which is relative here with offsets from stickyOffsets
+	Sticky                         bool             // position: sticky, which is relative here with offsets from stickyOffsets
 	AspectRatio                    float64
 	Hyphens                        string // "" for manual, none or auto
 	WordBreak                      string
