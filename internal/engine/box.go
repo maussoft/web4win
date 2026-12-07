@@ -726,9 +726,11 @@ func (bd *builder) buildNode(n *html.Node, parent *Style) []*Box {
 		}
 		st = &c
 	}
-	if (n.DataAtom == atom.Button || n.DataAtom == atom.Input) && st.Display == "inline" && htmlElement(n) {
+	if (n.DataAtom == atom.Button || n.DataAtom == atom.Input || n.DataAtom == atom.Fieldset) && st.Display == "inline" && htmlElement(n) {
 		// Button layout: an inline button is laid out as an inline-block,
-		// though it still takes the text decorations of its parent.
+		// though it still takes the text decorations of its parent. So is
+		// an inline fieldset: it is always a block container, which as an
+		// inline-level box is an atomic inline.
 		c := *st
 		c.Display = "inline-block"
 		st = &c
