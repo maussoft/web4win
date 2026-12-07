@@ -81,6 +81,51 @@ func TestWPTColor(t *testing.T) {
 	runWPT(t, "css/css-color", "testdata/wpt-color-fail.txt")
 }
 
+// TestWPTBox runs the reftests of css/css-box, see runWPT.
+func TestWPTBox(t *testing.T) {
+	runWPT(t, "css/css-box", "testdata/wpt-box-fail.txt")
+}
+
+// TestWPTSizing runs the reftests of css/css-sizing, see runWPT.
+func TestWPTSizing(t *testing.T) {
+	runWPT(t, "css/css-sizing", "testdata/wpt-sizing-fail.txt")
+}
+
+// TestWPTPosition runs the reftests of css/css-position, see runWPT.
+func TestWPTPosition(t *testing.T) {
+	runWPT(t, "css/css-position", "testdata/wpt-position-fail.txt")
+}
+
+// TestWPTTables runs the reftests of css/css-tables, see runWPT.
+func TestWPTTables(t *testing.T) {
+	runWPT(t, "css/css-tables", "testdata/wpt-tables-fail.txt")
+}
+
+// TestWPTLists runs the reftests of css/css-lists, see runWPT.
+func TestWPTLists(t *testing.T) {
+	runWPT(t, "css/css-lists", "testdata/wpt-lists-fail.txt")
+}
+
+// TestWPTOverflow runs the reftests of css/css-overflow, see runWPT.
+func TestWPTOverflow(t *testing.T) {
+	runWPT(t, "css/css-overflow", "testdata/wpt-overflow-fail.txt")
+}
+
+// TestWPTDisplay runs the reftests of css/css-display, see runWPT.
+func TestWPTDisplay(t *testing.T) {
+	runWPT(t, "css/css-display", "testdata/wpt-display-fail.txt")
+}
+
+// TestWPTGrid runs the reftests of css/css-grid, see runWPT.
+func TestWPTGrid(t *testing.T) {
+	runWPT(t, "css/css-grid", "testdata/wpt-grid-fail.txt")
+}
+
+// TestWPTFonts runs the reftests of css/css-fonts, see runWPT.
+func TestWPTFonts(t *testing.T) {
+	runWPT(t, "css/css-fonts", "testdata/wpt-fonts-fail.txt")
+}
+
 // runWPT renders each reftest under dir and its reference and compares
 // them. The tests that fail are listed in the file fails; the test fails
 // when another one fails, and logs the listed ones that pass.
@@ -228,9 +273,16 @@ func wptCheckout(t *testing.T, suite string) string {
 	}
 	dirs := append([]string{suite}, wptDirs...)
 	if ok("fonts/Ahem.ttf") {
+		// A directory can exist without being checked out, when a test
+		// wrote into it: ask git which ones are.
+		out, err := exec.Command("git", "-C", dir, "sparse-checkout", "list").Output()
+		if err != nil {
+			t.Skipf("cannot list the Web Platform Tests checkout: %v", err)
+		}
+		have := strings.Fields(string(out))
 		var missing []string
 		for _, d := range dirs {
-			if !ok(d) {
+			if !slices.Contains(have, d) {
 				missing = append(missing, d)
 			}
 		}

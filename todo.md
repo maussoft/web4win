@@ -50,24 +50,26 @@ Script-driven tests (testharness.js, Acid3) are out of scope.
     unit, web fonts and animations.
   - **css/css-color**: 296 of 309 pass; left are :visited, ICC profiles
     and gamut mapping corner cases.
+  - **css/css-box**: 3 of 39 pass.
+  - **css/css-sizing**: 194 of 572 pass.
+  - **css/css-position**: 43 of 135 pass.
+  - **css/css-tables**: 94 of 145 pass.
+  - **css/css-lists**: 54 of 160 pass.
+  - **css/css-overflow**: 145 of 583 pass.
+  - **css/css-display**: 58 of 123 pass.
+  - **css/css-grid**: 443 of 1674 pass.
+  - **css/css-fonts**: 134 of 349 pass.
 
 ## Next suites
 
 Add each to the WPT runner as its own test with its own failure list, in
 this order (most used on real pages first):
 
-1. **css/css-box**, **css/css-sizing**: `min-content`, `max-content`,
-   `fit-content`, `box-sizing`, `aspect-ratio`.
-2. **css/css-position**: sticky and fixed positioning.
-3. **css/css-tables**: the CSS 3 table algorithm.
-4. **css/css-lists**, **css/css-overflow**, **css/css-display**.
-5. **css/css-grid**: grid layout is implemented, measure it.
-6. **css/css-fonts**: `@font-face` with WOFF/WOFF2, font matching.
-7. **css/css-multicol**: multi-column layout (not implemented).
-8. **css/css-writing-modes**: vertical text (not implemented, low priority).
-9. **svg** reftests that use no script.
-10. **html/rendering**: the UA style sheet of the HTML spec
-    (lists, tables, form controls, `hidden`, `<center>`, etc.).
+1. **css/css-multicol**: multi-column layout (not implemented).
+2. **css/css-writing-modes**: vertical text (not implemented, low priority).
+3. **svg** reftests that use no script.
+4. **html/rendering**: the UA style sheet of the HTML spec
+   (lists, tables, form controls, `hidden`, `<center>`, etc.).
 
 ## Other external tests
 
