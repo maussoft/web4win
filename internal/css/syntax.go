@@ -146,7 +146,7 @@ func (p *sheetParser) rules(a, b int, top bool, media string, parent []string) {
 
 // atRule parses the at-rule at i and returns the index after it.
 func (p *sheetParser) atRule(i, b int, top bool, media string, parent []string) int {
-	name := strings.ToLower(string(p.toks[i].Data))
+	name := strings.ToLower(Unescape(string(p.toks[i].Data)))
 	j := i + 1
 	for j < b {
 		t := p.toks[j].TokenType
@@ -228,7 +228,7 @@ func (p *sheetParser) featureValues(families string, a, b int) {
 			i++
 			continue
 		}
-		name := strings.ToLower(strings.TrimPrefix(string(p.toks[i].Data), "@"))
+		name := strings.ToLower(strings.TrimPrefix(Unescape(string(p.toks[i].Data)), "@"))
 		j := i + 1
 		for j < b && p.toks[j].TokenType != tcss.LeftBraceToken && p.toks[j].TokenType != tcss.SemicolonToken {
 			j = p.skip(j, b)

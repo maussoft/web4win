@@ -230,3 +230,11 @@ func TestPreprocess(t *testing.T) {
 		t.Errorf("%+v", d)
 	}
 }
+
+func TestEscapedAtKeyword(t *testing.T) {
+	// The name of an at-rule may be escaped, as any identifier.
+	s := Parse(`@\69 mport "x.css"; @\6d edia print { a { color: red } }`)
+	if len(s.Imports) != 1 || len(s.Rules) != 1 || s.Rules[0].Media != "print" {
+		t.Errorf("%+v %+v", s.Imports, s.Rules)
+	}
+}
