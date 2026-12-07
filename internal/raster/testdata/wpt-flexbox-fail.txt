@@ -40,7 +40,6 @@ css/css-flexbox/flexbox-column-row-gap-004.html
 css/css-flexbox/flexbox-flex-wrap-flexing-003.html
 css/css-flexbox/flexbox-justify-content-wmvert-001.xhtml
 css/css-flexbox/flexbox-mbp-horiz-002v.xhtml
-css/css-flexbox/flexbox-min-width-auto-006.html
 css/css-flexbox/flexbox-paint-ordering-002.xhtml
 css/css-flexbox/flexbox-writing-mode-002.html
 css/css-flexbox/flexbox-writing-mode-003.html

@@ -719,6 +719,13 @@ func resolveURL(base, ref string) string {
 	if ref == "" {
 		return ""
 	}
+	// Tabs and newlines in a URL do not count.
+	ref = strings.Map(func(r rune) rune {
+		if r == '\t' || r == '\n' || r == '\r' {
+			return -1
+		}
+		return r
+	}, ref)
 	r, err := url.Parse(ref)
 	if err != nil {
 		// Spaces and other characters that browsers accept.
