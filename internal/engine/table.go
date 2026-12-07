@@ -550,10 +550,28 @@ func (l *layouter) layoutTable(t *Box, x, avail, cbW float64) {
 			}
 		}
 	case remaining > fixedMin:
-		f := (remaining - fixedMin) / (fixedMax - fixedMin)
+		// The columns with a width grow to it first, then the others
+		// towards their max-content widths.
+		var specRoom float64
 		for c := range widths {
-			if pcts[c] == 0 {
-				widths[c] = mins[c] + (maxs[c]-mins[c])*f
+			if pcts[c] == 0 && fixed[c] {
+				specRoom += maxs[c] - mins[c]
+			}
+		}
+		free := remaining - fixedMin
+		fSpec, fAuto := 1.0, 0.0
+		if free < specRoom {
+			fSpec = free / specRoom
+		} else if autoRoom := fixedMax - fixedMin - specRoom; autoRoom > 0 {
+			fAuto = (free - specRoom) / autoRoom
+		}
+		for c := range widths {
+			switch {
+			case pcts[c] > 0:
+			case fixed[c]:
+				widths[c] = mins[c] + (maxs[c]-mins[c])*fSpec
+			default:
+				widths[c] = mins[c] + (maxs[c]-mins[c])*fAuto
 			}
 		}
 	default:
