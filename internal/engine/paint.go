@@ -318,7 +318,13 @@ func (p *painter) outline(b *Box) {
 	}
 	os.BorderStyle = [4]string{sty, sty, sty, sty}
 	os.BorderColor = [4]css.Color{st.OutlineColor, st.OutlineColor, st.OutlineColor, st.OutlineColor}
-	for _, r := range rects {
+	for i, r := range rects {
+		os := os
+		if b.kind == kInline && len(b.spanSt) == len(b.spanRects) && i < len(b.spanSt) && b.spanSt[i] != nil {
+			// On the first line, with the colour of ::first-line.
+			c := b.spanSt[i].OutlineColor
+			os.BorderColor = [4]css.Color{c, c, c, c}
+		}
 		if b.kind == kInline && r.W == 0 && r.H == 0 {
 			continue // on a line without content
 		}

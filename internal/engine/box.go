@@ -109,11 +109,12 @@ type Box struct {
 	lastBase          float64
 	synthBase         bool // a table without a line in its first row: no baseline for the block around it
 	markerOp          []Op
-	through           bool    // an empty block that its margins collapsed through
-	throughY          float64 // where those margins start
-	cleared           bool    // has clearance
-	spanRects         []Rect  // inline boxes: the rectangles of their fragments
-	atomRects         []Rect  // inline boxes: the border boxes of the atomic inlines in them
+	through           bool     // an empty block that its margins collapsed through
+	throughY          float64  // where those margins start
+	cleared           bool     // has clearance
+	spanRects         []Rect   // inline boxes: the rectangles of their fragments
+	spanSt            []*Style // and their style on each, as ::first-line has it; nil for the box's
+	atomRects         []Rect   // inline boxes: the border boxes of the atomic inlines in them
 	minW, maxW        float64
 	cMinW, cMaxW      float64 // the same of the content alone, when cDone
 	cDone             bool

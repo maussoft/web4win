@@ -1891,6 +1891,7 @@ trail:
 		for _, k := range li {
 			if it := items[k]; it.kind == itOpen && it.box != nil {
 				it.box.spanRects = append(it.box.spanRects, Rect{at, y, 0, 0})
+				it.box.spanSt = append(it.box.spanSt, nil)
 			}
 		}
 		return nil
@@ -2294,6 +2295,7 @@ trail:
 		if st == nil {
 			st = k.st
 		}
+		k.spanSt = append(k.spanSt, st)
 		decos = append(decos, frag{kind: fDeco, x: r.X, y: r.Y, w: r.W, h: r.H, box: k, st: st, first: sp.first, last: isLast, seq: sp.seq})
 		decosAt = append(decosAt, sp.at)
 	}
@@ -2727,6 +2729,9 @@ func inheritFirstLine(c, st, op, np *Style) {
 				c.Decos = append(c.Decos, d)
 			}
 		}
+	}
+	if c.Color != st.Color {
+		c.recolor()
 	}
 }
 

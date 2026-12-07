@@ -2450,17 +2450,9 @@ func (s *Style) blockify(pd string) {
 	}
 }
 
-func (s *Style) finish(parent *Style) {
-	if s.cvAuto {
-		// It contains layout and paint; the size containment of content
-		// off screen is left out.
-		s.ContainPaint, s.Cols.containLayout = true, true
-	}
-	s.monoSize()
-	s.finishColumns()
-	if !s.outlineWSet {
-		s.OutlineW = 3 * s.scale // medium
-	}
+// recolor resolves the colours that depend on currentColor with the
+// colour of s.
+func (s *Style) recolor() {
 	if !s.outlineColorSet {
 		s.OutlineColor = s.Color // currentColor, which browsers use for invert
 		if s.outlineCur != "" {
@@ -2474,6 +2466,22 @@ func (s *Style) finish(parent *Style) {
 		if s.borderCur[i] != "" {
 			s.BorderColor[i], _ = css.ParseColorWith(s.borderCur[i], s.Color)
 		}
+	}
+}
+
+func (s *Style) finish(parent *Style) {
+	if s.cvAuto {
+		// It contains layout and paint; the size containment of content
+		// off screen is left out.
+		s.ContainPaint, s.Cols.containLayout = true, true
+	}
+	s.monoSize()
+	s.finishColumns()
+	if !s.outlineWSet {
+		s.OutlineW = 3 * s.scale // medium
+	}
+	s.recolor()
+	for i := range 4 {
 		if !s.borderWidthSet[i] {
 			s.BorderWidth[i] = 3 * s.scale // the initial value, medium
 		}
