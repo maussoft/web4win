@@ -650,6 +650,19 @@ func (bd *builder) build(n *html.Node, parent *Style) []*Box {
 		b.markerStr, b.markerCustom = bd.customMarker(st, b.listNumber)
 	}
 	kids := bd.children(n, st, ns, b)
+	if n.DataAtom == atom.Input && htmlElement(n) {
+		// A button input shows its value, or a default label, as its text.
+		t := asciiLower(strings.TrimSpace(attrVal(n, "type")))
+		label, ok := getAttr(n, "value")
+		if !ok {
+			label = map[string]string{"submit": "Submit", "reset": "Reset"}[t]
+		}
+		if (t == "submit" || t == "reset" || t == "button") && label != "" {
+			k := bd.newBox(kText, nil, textStyle(st))
+			k.text = label
+			kids = append(kids, k)
+		}
+	}
 	if n.DataAtom == atom.Button || n.DataAtom == atom.Input {
 		b.ctl = CtlSubmit
 		if n.DataAtom == atom.Button {
