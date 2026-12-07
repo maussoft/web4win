@@ -67,6 +67,11 @@ type Box struct {
 	ctl        ControlKind
 	ctlText    string // text drawn in a control
 	listNumber int
+	// The marker of a list item: markerSt is the style of ::marker, and
+	// its content, when not normal, makes markerStr or no marker.
+	markerSt   *Style
+	markerKind markerKind
+	markerStr  string
 
 	// Layout results.
 	x, y, w, h float64
@@ -484,6 +489,7 @@ func formatCounter(n int, style string) string {
 type nodeStyle struct {
 	st            *Style
 	before, after *Style
+	marker        *Style // of ::marker, for a list item
 	firstLetter   *Style
 	firstLine     *Style
 	// letterDecls are the declarations of ::first-letter, for its style
@@ -573,6 +579,17 @@ func (bd *builder) build(n *html.Node, parent *Style) []*Box {
 	}
 	if st.Display == "list-item" {
 		b.listNumber = bd.counterValue("list-item")
+		if ms := ns.marker; ms != nil {
+			b.markerSt = ms
+			bd.elem = revKey{n: n, pseudo: "marker"}
+			bd.applyCounters(ms)
+			switch {
+			case ms.ContentNone:
+				b.markerKind = markerNone
+			case ms.Content != nil:
+				b.markerKind, b.markerStr = markerContent, bd.contentText(n, ms)
+			}
+		}
 	}
 	kids := bd.children(n, st, ns)
 	if n.DataAtom == atom.Button || n.DataAtom == atom.Input {
@@ -757,6 +774,43 @@ func (bd *builder) children(n *html.Node, st *Style, ns *nodeStyle) []*Box {
 	return out
 }
 
+// contentText returns the text of the content of a pseudo-element of n
+// with style st, without images.
+func (bd *builder) contentText(n *html.Node, st *Style) string {
+	var text strings.Builder
+	for _, c := range st.Content {
+		switch {
+		case strings.HasPrefix(c, "\x00url:"):
+		case strings.HasPrefix(c, "\x00"):
+			text.WriteString(bd.contentItem(n, st, c))
+		default:
+			text.WriteString(c)
+		}
+	}
+	return text.String()
+}
+
+// contentItem returns the text of a quote, counter or attr() in content.
+func (bd *builder) contentItem(n *html.Node, st *Style, c string) string {
+	switch {
+	case strings.HasPrefix(c, "\x00quote:"):
+		return bd.quote(st, strings.TrimPrefix(c, "\x00quote:"))
+	case strings.HasPrefix(c, "\x00counter:") || strings.HasPrefix(c, "\x00counters:"):
+		kind, rest, _ := strings.Cut(c[1:], ":")
+		f := strings.SplitN(rest, "\x00", 3)
+		if len(f) == 3 {
+			return bd.counterText(f[0], f[1], f[2], kind == "counters")
+		}
+	case strings.HasPrefix(c, "\x00attr:"):
+		name := strings.TrimPrefix(c, "\x00attr:")
+		if !bd.d.xml {
+			name = asciiLower(name)
+		}
+		return attrVal(n, name)
+	}
+	return ""
+}
+
 func (bd *builder) pseudoBox(n *html.Node, st *Style, which string) []*Box {
 	if st.Content == nil || st.Display == "none" {
 		return nil
@@ -768,20 +822,8 @@ func (bd *builder) pseudoBox(n *html.Node, st *Style, which string) []*Box {
 	var text strings.Builder
 	for _, c := range st.Content {
 		switch {
-		case strings.HasPrefix(c, "\x00quote:"):
-			text.WriteString(bd.quote(st, strings.TrimPrefix(c, "\x00quote:")))
-		case strings.HasPrefix(c, "\x00counter:") || strings.HasPrefix(c, "\x00counters:"):
-			kind, rest, _ := strings.Cut(c[1:], ":")
-			f := strings.SplitN(rest, "\x00", 3)
-			if len(f) == 3 {
-				text.WriteString(bd.counterText(f[0], f[1], f[2], kind == "counters"))
-			}
-		case strings.HasPrefix(c, "\x00attr:"):
-			name := strings.TrimPrefix(c, "\x00attr:")
-			if !bd.d.xml {
-				name = asciiLower(name)
-			}
-			text.WriteString(attrVal(n, name))
+		case strings.HasPrefix(c, "\x00quote:"), strings.HasPrefix(c, "\x00counter"), strings.HasPrefix(c, "\x00attr:"):
+			text.WriteString(bd.contentItem(n, st, c))
 		case strings.HasPrefix(c, "\x00url:"):
 			u := resolveURL(bd.d.baseURL, strings.TrimPrefix(c, "\x00url:"))
 			if img := bd.d.Images[u]; img != nil {
@@ -1198,7 +1240,7 @@ func (bd *builder) fixup(b *Box) {
 // its first line: that of the anonymous block its first inline content is
 // in, or a new one before its first block.
 func (bd *builder) insideMarker(b *Box) {
-	if b.st.Display != "list-item" || b.st.ListPos != "inside" || !hasMarker(b.st) {
+	if b.st.Display != "list-item" || b.st.ListPos != "inside" || !hasMarker(b) {
 		return
 	}
 	for i, k := range b.kids {

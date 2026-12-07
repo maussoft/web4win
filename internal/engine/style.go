@@ -115,6 +115,7 @@ type Style struct {
 	GridColumn                     string
 	GridRow                        string
 	Content                        []string // for ::before and ::after; nil is none
+	ContentNone                    bool     // content: none, which ::marker tells from normal
 	Cursor                         string
 	Vars                           map[string]string
 	ObjectFit                      string
@@ -1107,7 +1108,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		}
 	case "content":
 		if c, ok := parseContent(v); ok {
-			s.Content = c
+			s.Content, s.ContentNone = c, lv == "none"
 		}
 	case "clip":
 		if lv == "auto" {
@@ -1727,7 +1728,7 @@ func (s *Style) copyProp(prop string, p *Style) {
 	case "box-sizing":
 		s.BoxSizing = p.BoxSizing
 	case "content":
-		s.Content = p.Content
+		s.Content, s.ContentNone = p.Content, p.ContentNone
 	case "quotes":
 		s.Quotes = p.Quotes
 	case "direction":

@@ -924,7 +924,7 @@ func (l *layouter) layoutChildren(b *Box, cssH float64, mc *margins, fl *floats,
 		collapseBottom, separated = false, true
 	}
 	// An empty list item still has a line for its marker.
-	markerLine := b.st.Display == "list-item" && b.st.ListPos != "inside" && len(b.lines) == 0 && end <= b.y && hasMarker(b.st)
+	markerLine := b.st.Display == "list-item" && b.st.ListPos != "inside" && len(b.lines) == 0 && end <= b.y && hasMarker(b)
 	if cmc == mc && containsBox(mc.waiting, b) {
 		// Nothing ended the collapsing: an empty block. Its margins
 		// collapse through it when its height is auto or zero.
@@ -1011,7 +1011,7 @@ func (l *layouter) layoutChildren(b *Box, cssH float64, mc *margins, fl *floats,
 }
 
 func hasInlineContent(b *Box) bool {
-	if mb := markerBox(b); mb != nil && hasMarker(mb.st) {
+	if mb := markerBox(b); mb != nil && hasMarker(mb) {
 		return true // the marker
 	}
 	for _, k := range b.kids {
@@ -1426,9 +1426,8 @@ func markerText(st *Style, n int) (string, bool) {
 // marker makes the marker of a list item, outside its box at the
 // baseline of its first line.
 func (l *layouter) marker(b *Box, lx float64) {
-	st := b.st
-	text, ok := markerText(st, b.listNumber)
-	if !ok && st.ListImage == "" {
+	st, text, shape, ok := listMarker(b)
+	if !hasMarker(b) {
 		return
 	}
 	f := l.font(st)
@@ -1438,7 +1437,7 @@ func (l *layouter) marker(b *Box, lx float64) {
 	} else if fb := firstBaseline(b); fb != 0 {
 		base = fb
 	}
-	if st.ListImage != "" {
+	if st.ListImage != "" && b.markerKind == markerNormal {
 		if img := l.doc.Images[st.ListImage]; img != nil {
 			w, h := imageSize(img)
 			w, h = w*l.scale, h*l.scale
@@ -1454,18 +1453,18 @@ func (l *layouter) marker(b *Box, lx float64) {
 	if st.ListPos == "inside" {
 		return // drawn as text in the builder
 	}
-	if text == "" {
+	if shape {
 		// A bullet shape.
 		sz := max(3, math.Round(st.FontSize*0.33))
 		x := lx - st.FontSize*0.5 - sz - st.FontSize*0.35
 		y := base - f.Ascent()*0.45 - sz/2
 		r := Rect{x, y, sz, sz}
-		switch st.ListType {
+		switch b.st.ListType {
 		case "disclosure-closed", "disclosure-open":
 			t := math.Round(st.FontSize * 0.5)
 			x, y := lx-st.FontSize*0.5-t, base-f.Ascent()*0.4-t/2
 			pts := []Point{{x, y}, {x + t, y + t/2}, {x, y + t}} // pointing right
-			if st.ListType == "disclosure-open" {
+			if b.st.ListType == "disclosure-open" {
 				pts = []Point{{x, y}, {x + t, y}, {x + t/2, y + t}} // pointing down
 			}
 			b.markerOp = append(b.markerOp, Op{Kind: OpPoly, Pts: pts, Color: st.Color})
@@ -1482,10 +1481,36 @@ func (l *layouter) marker(b *Box, lx float64) {
 	b.markerOp = append(b.markerOp, Op{Kind: OpText, X: lx - w, Y: base, Text: text, Font: f, Color: st.Color})
 }
 
+// markerKind tells how the content of ::marker makes the marker.
+type markerKind int8
+
+const (
+	markerNormal  markerKind = iota // from list-style
+	markerContent                   // the text of markerStr
+	markerNone                      // no marker
+)
+
+// listMarker returns the style of the marker of list item b and its text,
+// "" with shape true for a bullet shape; ok is false without one.
+func listMarker(b *Box) (st *Style, text string, shape, ok bool) {
+	st = b.st
+	if b.markerSt != nil {
+		st = b.markerSt
+	}
+	switch b.markerKind {
+	case markerNone:
+		return st, "", false, false
+	case markerContent:
+		return st, b.markerStr, false, true
+	}
+	text, ok = markerText(b.st, b.listNumber)
+	return st, text, ok && text == "", ok
+}
+
 // hasMarker reports whether a list item has a marker.
-func hasMarker(st *Style) bool {
-	_, ok := markerText(st, 1)
-	return ok || st.ListImage != ""
+func hasMarker(b *Box) bool {
+	_, _, _, ok := listMarker(b)
+	return ok || b.markerKind == markerNormal && b.st.ListImage != ""
 }
 
 func firstBaseline(b *Box) float64 {

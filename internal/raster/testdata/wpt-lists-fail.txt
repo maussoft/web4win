@@ -9,15 +9,8 @@ css/css-lists/counter-invalid.htm
 css/css-lists/counter-order-display-contents.html
 css/css-lists/counter-reset-increment-overflow-underflow.html
 css/css-lists/counter-reset-increment-set-display-contents.html
-css/css-lists/foo-counter-reversed-006a.html
-css/css-lists/foo-counter-reversed-006b.html
-css/css-lists/foo-counter-reversed-006c.html
-css/css-lists/foo-counter-reversed-006d.html
-css/css-lists/foo-counter-reversed-006e.html
 css/css-lists/foo-counter-reversed-007a.html
 css/css-lists/foo-counter-reversed-007b.html
-css/css-lists/foo-counter-reversed-008a.html
-css/css-lists/foo-counter-reversed-008b.html
 css/css-lists/foo-counter-reversed-009a.html
 css/css-lists/foo-counter-reversed-009b.html
 css/css-lists/inline-block-list-marker.html
@@ -32,8 +25,6 @@ css/css-lists/li-value-reversed-009b.html
 css/css-lists/list-item-definition.html
 css/css-lists/list-marker-symbol-bidi.html
 css/css-lists/list-style-image-gradients.html
-css/css-lists/list-style-type-decimal-vertical-lr.html
-css/css-lists/list-style-type-decimal-vertical-rl.html
 css/css-lists/list-style-type-string-002.html
 css/css-lists/list-style-type-string-003.html
 css/css-lists/list-style-type-string-005a.html

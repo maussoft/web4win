@@ -555,16 +555,16 @@ func (z *itemizer) walk(k *Box) {
 func (l *layouter) itemize(b *Box, measure bool) []item {
 	z := &itemizer{l: l, lastSpace: true, measure: measure, cbW: b.w, cbH: b.cssHeight, rtl: b.st.Direction == "rtl"}
 	if mb := markerBox(b); mb != nil {
-		if t, ok := markerText(mb.st, mb.listNumber); ok {
-			if t == "" {
+		if st, t, shape, ok := listMarker(mb); ok {
+			if shape {
 				// Triangles from WGL4, which every Windows text font has.
 				t = map[string]string{"circle": "◦ ", "square": "▪ ", "disclosure-closed": "► ", "disclosure-open": "▼ "}[mb.st.ListType]
 				if t == "" {
 					t = "• "
 				}
 			}
-			f := l.font(mb.st)
-			z.add(item{kind: itText, text: t, st: mb.st, font: f, w: f.Width(t)})
+			f := l.font(st)
+			z.add(item{kind: itText, text: t, st: st, font: f, w: f.Width(t)})
 			z.lastSpace = false
 		}
 	}

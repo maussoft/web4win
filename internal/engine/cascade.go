@@ -78,7 +78,7 @@ func compileRules(sheets []*sheetSource, xml bool) *ruleIndex {
 				continue
 			}
 			pseudo := sel.PseudoElement()
-			if pseudo != "" && pseudo != "before" && pseudo != "after" && pseudo != "first-letter" && pseudo != "first-line" {
+			if pseudo != "" && pseudo != "before" && pseudo != "after" && pseudo != "first-letter" && pseudo != "first-line" && pseudo != "marker" {
 				continue
 			}
 			media := r.Media

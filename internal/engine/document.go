@@ -614,6 +614,13 @@ func (d *Document) cascade(fonts FontSource, vw, vh, scale float64) {
 					break
 				}
 			}
+			if hasPseudo && st.Display == "list-item" {
+				if ds := declsFor(buf, nil, nil, "marker", d.baseURL); len(ds) > 0 {
+					ps := computeStyle(ds, st, elem)
+					ps.finish(st)
+					ns.marker = ps
+				}
+			}
 			if hasPseudo && !isVoid(c) {
 				for _, which := range []string{"before", "after", "first-letter", "first-line"} {
 					ds := declsFor(buf, nil, nil, which, d.baseURL)

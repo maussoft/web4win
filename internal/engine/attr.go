@@ -143,12 +143,12 @@ func attrValue(args string, e *elemCtx) (string, bool) {
 	if !found {
 		return fail()
 	}
-	val = strings.TrimSpace(val)
 	switch lt := strings.ToLower(typ); {
 	case lt == "" || lt == "raw-string":
-		// The attribute as a string.
+		// The attribute as a string, as it is.
 		return strconv.Quote(val), true
 	case strings.HasPrefix(lt, "type("):
+		val = strings.TrimSpace(val)
 		_, syntax, _ := css.Func(lt)
 		if !attrMatches(strings.TrimSpace(syntax), val) {
 			return fail()
@@ -156,6 +156,7 @@ func attrValue(args string, e *elemCtx) (string, bool) {
 		return val, true
 	default:
 		// A unit: the attribute is a number in it.
+		val = strings.TrimSpace(val)
 		if _, ok := css.Number(val); !ok || !validUnit(lt) {
 			return fail()
 		}
