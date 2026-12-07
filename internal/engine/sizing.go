@@ -384,6 +384,16 @@ func (l *layouter) heightBase(b *Box) float64 {
 		if h := p.definiteHeight(base); h >= 0 {
 			return h
 		}
+		if st.Height.Auto && p.blockRatio() > 0 && !st.Width.Auto && !st.Width.IsPct() {
+			// From its width through its ratio.
+			return p.clampH(p.ratioH(p.contentWidth(st.Width, 0)), -1)
+		}
+		if f := p.parent; f != nil && f.kind == kFlex && st.Height.Auto && f.cssHeight >= 0 {
+			// A flex item stretched in a row of a definite height.
+			if ax := flexAxesOf(f.st); ax.row && !ax.wrap && flexAlign(p, f, ax) == "stretch" && !st.Margin[0].Auto && !st.Margin[2].Auto {
+				return p.clampH(max(0, f.cssHeight-p.m[0]-p.m[2]-p.bpV()), f.cssHeight)
+			}
+		}
 		if (st.Position == "absolute" || st.Position == "fixed") && st.Height.Auto && !st.Top.Auto && !st.Bottom.Auto {
 			// Between its insets, in its containing block, which is laid
 			// out before it is.
@@ -396,7 +406,7 @@ func (l *layouter) heightBase(b *Box) float64 {
 			}
 			return p.clampH(max(0, h), cb.H)
 		}
-		if l.quirks && p.kind == kBlock && st.Height.Auto && !p.st.outOfFlow() && !p.isFloat() && st.Display != "table-cell" {
+		if l.quirks && p.kind == kBlock && st.Height.Auto && !p.st.outOfFlow() && st.Display != "table-cell" {
 			continue // in quirks mode, percentages skip blocks of auto height
 		}
 		return -1
