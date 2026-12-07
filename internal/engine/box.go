@@ -204,9 +204,10 @@ type builder struct {
 	level        int
 	// revInit holds the initial values of the reversed counters without
 	// one, found by a first build that counts their increments.
-	revInit  map[revKey]int
-	counting bool // the first build, which fills revInit
-	elem     revKey
+	revInit     map[revKey]int
+	counting    bool // the first build, which fills revInit
+	elem        revKey
+	transformed int // how many transformed elements the boxes are in
 }
 
 // counter is an instance of a CSS counter. A reversed one counts down
@@ -554,6 +555,13 @@ func (bd *builder) build(n *html.Node, parent *Style) []*Box {
 		return nil
 	}
 	bd.elem = revKey{n: n}
+	if st.Position == "fixed" && bd.transformed > 0 {
+		// A transformed ancestor is its containing block, as for an
+		// absolutely positioned box.
+		c := *st
+		c.Position = "absolute"
+		st = &c
+	}
 	bd.applyCounters(st)
 	if st.Display == "contents" {
 		return bd.children(n, st, ns, nil)
@@ -761,6 +769,10 @@ func graphemeEnd(rs []rune, i int) int {
 func (bd *builder) children(n *html.Node, st *Style, ns *nodeStyle, b *Box) []*Box {
 	var out []*Box
 	defer bd.counterScope()()
+	if st.Transformed {
+		bd.transformed++
+		defer func() { bd.transformed-- }()
+	}
 	if b != nil && st.isListItem() {
 		// ::marker comes first, before ::before.
 		if ms := ns.marker; ms != nil {

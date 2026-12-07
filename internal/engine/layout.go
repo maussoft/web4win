@@ -1162,7 +1162,7 @@ func (l *layouter) containingBlock(b *Box) Rect {
 		return p.parent
 	}
 	for p := next(b); p != nil; p = next(p) {
-		if p.st.positioned() {
+		if p.st.positioned() || p.st.Transformed && p.kind != kInline {
 			if p.kind == kInline {
 				if r, ok := inlineCB(p); ok {
 					return r
