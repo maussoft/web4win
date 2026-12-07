@@ -1365,9 +1365,10 @@ trail:
 				w += extra
 			}
 			var dx, dy, s float64
+			var in *Box // the inline box the text is in
 			if len(os) > 0 {
 				top := os[len(os)-1]
-				dx, dy, s = top.dx, top.dy, top.shift
+				dx, dy, s, in = top.dx, top.dy, top.shift, top.box
 			}
 			if it.tab {
 				// Blank, as wide as to the tab stop.
@@ -1376,7 +1377,7 @@ trail:
 				continue
 			}
 			rtl := it.level%2 == 1
-			if run != nil && run.st == it.st && run.font == it.font && extra == 0 && run.x+run.w == x+dx && run.rtl == rtl {
+			if run != nil && run.st == it.st && run.font == it.font && run.box == in && extra == 0 && run.x+run.w == x+dx && run.rtl == rtl {
 				if rtl {
 					run.text = text + run.text // logical order
 				} else {
@@ -1385,7 +1386,7 @@ trail:
 				run.w += w
 			} else {
 				flushRun()
-				run = &frag{kind: fText, x: x + dx, y: baseline + s + dy, w: w, text: text, st: it.st, font: it.font, rtl: rtl, decoAt: decoBase(it.st, s)}
+				run = &frag{kind: fText, x: x + dx, y: baseline + s + dy, w: w, text: text, st: it.st, font: it.font, box: in, rtl: rtl, decoAt: decoBase(it.st, s)}
 			}
 			x += w
 		case itAtomic:

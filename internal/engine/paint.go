@@ -16,16 +16,16 @@ import (
 )
 
 type painter struct {
-	l      *layouter
-	page   *Page
-	ops    *[]Op
-	fixed  bool
-	alpha  float64
-	clips  []Rect
-	extX   float64
-	extY   float64
-	linkOf map[*html.Node]string
-	shadow *Shadow // the text shadow that temit draws
+	l       *layouter
+	page    *Page
+	ops     *[]Op
+	fixed   bool
+	clips   []Rect
+	extX    float64
+	extY    float64
+	linkOf  map[*html.Node]string
+	shadow  *Shadow // the text shadow that temit draws
+	allText bool    // collecting the text for background-clip: text
 }
 
 func (p *painter) emit(op Op) {
@@ -33,9 +33,6 @@ func (p *painter) emit(op Op) {
 		if _, ok := op.Font.(zeroFont); ok {
 			return
 		}
-	}
-	if p.alpha < 1 && op.Kind != OpImage && op.Kind != OpClip && op.Kind != OpUnclip {
-		op.Color.A = uint8(float64(op.Color.A) * p.alpha)
 	}
 	op.Fixed = p.fixed
 	*p.ops = append(*p.ops, op)
@@ -113,7 +110,7 @@ func clips(b *Box) bool {
 // stackingContext paints a positioned box (or the root) and its content in
 // the CSS painting order.
 func (p *painter) stackingContext(b *Box) {
-	oldFixed, oldAlpha, oldClips := p.fixed, p.alpha, p.clips
+	oldFixed, oldClips := p.fixed, p.clips
 	if b.st.Position == "fixed" && !p.fixed {
 		// The ops are in viewport coordinates, and the clips of the
 		// ancestors do not apply: undo them for now.
@@ -128,8 +125,11 @@ func (p *painter) stackingContext(b *Box) {
 			}
 		}()
 	}
-	p.alpha *= b.st.Opacity
-	defer func() { p.fixed, p.alpha, p.clips = oldFixed, oldAlpha, oldClips }()
+	if b.st.Opacity < 1 {
+		p.emit(Op{Kind: OpLayer, Width: b.st.Opacity})
+		defer p.emit(Op{Kind: OpLayerEnd, Width: b.st.Opacity})
+	}
+	defer func() { p.fixed, p.clips = oldFixed, oldClips }()
 	for _, r := range b.flowClips {
 		p.pushClip(r)
 		defer p.popClip()
@@ -169,7 +169,7 @@ func (p *painter) stackingContext(b *Box) {
 	}
 	hoist = func(k *Box, cl, abs []Rect) {
 		for _, c := range k.kids {
-			if c.layered() {
+			if stacks(c) {
 				// In tree order, which the sort by z-index keeps.
 				c.hoisted = true
 				switch c.st.Position {
@@ -199,9 +199,9 @@ func (p *painter) stackingContext(b *Box) {
 			if c.hoisted && !ownContext(b) && b.parent != nil {
 				continue // painted by the stacking context above
 			}
-			if c.layered() {
+			if stacks(c) {
 				c.flowClips = nil
-				if c.st.Position == "relative" || c.st.Position == "sticky" {
+				if !c.st.outOfFlow() {
 					c.flowClips = cl
 				}
 				pos = append(pos, c)
@@ -249,7 +249,7 @@ func (p *painter) stackingContext(b *Box) {
 // context.
 func (p *painter) outlines(b *Box) {
 	for _, k := range b.kids {
-		if k.layered() {
+		if stacks(k) {
 			continue // in a stacking context of its own, or painted there
 		}
 		p.outline(k)
@@ -288,6 +288,23 @@ func (p *painter) outline(b *Box) {
 	}
 }
 
+// stacks tells that a box is painted in the layers of a stacking context:
+// when it is positioned, a flex or grid item with a z-index, or has
+// opacity, which makes a stacking context of
+// a box that is not positioned too.
+func stacks(b *Box) bool {
+	return b.layered() || b.st.Opacity < 1 && b.kind != kInline && b.kind != kText && b.kind != kBr
+}
+
+// stacks is stacks(b), but the text for background-clip: text counts the
+// boxes that only opacity makes a stacking context, as part of the flow.
+func (p *painter) stacks(b *Box) bool {
+	if p.allText {
+		return b.layered()
+	}
+	return stacks(b)
+}
+
 // ownContext tells that a positioned box makes a stacking context of its
 // own: with a z-index, with opacity, or fixed.
 func ownContext(b *Box) bool {
@@ -295,16 +312,18 @@ func ownContext(b *Box) bool {
 }
 
 func zOf(b *Box) int {
-	if b.st.ZAuto {
-		return 0
+	if b.st.ZAuto || !b.layered() {
+		return 0 // z-index applies to positioned boxes and flex and grid items
 	}
 	return b.st.ZIndex
 }
 
 // atomic paints a float or an inline-level block as a unit.
 func (p *painter) atomic(b *Box) {
-	oldAlpha := p.alpha
-	p.alpha *= b.st.Opacity
+	if b.st.Opacity < 1 {
+		p.emit(Op{Kind: OpLayer, Width: b.st.Opacity})
+		defer p.emit(Op{Kind: OpLayerEnd, Width: b.st.Opacity})
+	}
 	p.background(b)
 	clip := clips(b)
 	if clip {
@@ -316,7 +335,6 @@ func (p *painter) atomic(b *Box) {
 	if clip {
 		p.popClip()
 	}
-	p.alpha = oldAlpha
 }
 
 // inLine tells that a child of b is painted with the lines of b: an
@@ -343,14 +361,14 @@ func (p *painter) flowBlocks(b *Box) {
 		kids := slices.Clone(b.kids)
 		sort.SliceStable(kids, func(i, j int) bool { return kids[i].st.Order < kids[j].st.Order })
 		for _, k := range kids {
-			if !k.layered() && !k.outOfFlow() {
+			if !p.stacks(k) && !k.outOfFlow() {
 				p.atomic(k)
 			}
 		}
 		return
 	}
 	for _, k := range b.kids {
-		if k.layered() || k.isFloat() || inLine(b, k) {
+		if p.stacks(k) || k.isFloat() || inLine(b, k) {
 			continue
 		}
 		if k.kind == kInline || k.kind == kText || k.kind == kBr {
@@ -375,11 +393,18 @@ func (p *painter) flowFloats(b *Box) {
 		return // painted whole with the items
 	}
 	for _, k := range b.kids {
-		if k.layered() || inLine(b, k) {
+		if p.stacks(k) || inLine(b, k) {
 			continue
 		}
 		if k.isFloat() {
 			p.atomic(k)
+			continue
+		}
+		if k.kind == kInline && k.st.Opacity < 1 {
+			// The floats in an inline with opacity fade with it.
+			p.emit(Op{Kind: OpLayer, Width: k.st.Opacity})
+			p.flowFloats(k)
+			p.emit(Op{Kind: OpLayerEnd, Width: k.st.Opacity})
 			continue
 		}
 		if clips(k) {
@@ -398,7 +423,7 @@ func (p *painter) flowInline(b *Box) {
 	}
 	p.lines(b)
 	for _, k := range b.kids {
-		if k.layered() || k.isFloat() || inLine(b, k) {
+		if p.stacks(k) || k.isFloat() || inLine(b, k) {
 			continue
 		}
 		if k.kind == kInline {
@@ -422,6 +447,7 @@ func (p *painter) lines(b *Box) {
 			p.emit(op)
 		}
 	}
+	var faded []*Box
 	for _, ln := range b.lines {
 		if fls := ln.firstLine; fls != nil && !fls.BgColor.IsZero() && len(ln.frags) > 0 {
 			// The background of ::first-line, behind its content.
@@ -436,19 +462,52 @@ func (p *painter) lines(b *Box) {
 		}
 		for i := range ln.frags {
 			fr := &ln.frags[i]
-			switch fr.kind {
-			case fDeco:
-				p.deco(fr, ln)
-			case fText:
-				p.text(fr)
-			case fAtomic:
-				if fr.box.layered() {
-					continue
+			if f := fadedInline(b, fr.box); f != nil {
+				if !slices.Contains(faded, f) {
+					faded = append(faded, f)
 				}
-				p.atomic(fr.box)
+				continue
 			}
+			p.frag(fr, ln)
 		}
 	}
+	// An inline with opacity is painted as a group, after the rest.
+	for _, f := range faded {
+		p.emit(Op{Kind: OpLayer, Width: f.st.Opacity})
+		for _, ln := range b.lines {
+			for i := range ln.frags {
+				if fadedInline(b, ln.frags[i].box) == f {
+					p.frag(&ln.frags[i], ln)
+				}
+			}
+		}
+		p.emit(Op{Kind: OpLayerEnd, Width: f.st.Opacity})
+	}
+}
+
+func (p *painter) frag(fr *frag, ln *line) {
+	switch fr.kind {
+	case fDeco:
+		p.deco(fr, ln)
+	case fText:
+		p.text(fr)
+	case fAtomic:
+		if !p.stacks(fr.box) {
+			p.atomic(fr.box)
+		}
+	}
+}
+
+// fadedInline returns the outermost inline with opacity that k is in
+// inside the block b, or nil.
+func fadedInline(b, k *Box) *Box {
+	var f *Box
+	for c := k; c != nil && c != b; c = c.parent {
+		if c.kind == kInline && c.st.Opacity < 1 {
+			f = c
+		}
+	}
+	return f
 }
 
 func (p *painter) deco(fr *frag, ln *line) {

@@ -89,7 +89,7 @@ func (d *Document) Render(fonts FontSource, vw, vh, scale float64) *Page {
 	if !bg.IsZero() {
 		page.Background = bg.Over(css.Color{R: 255, G: 255, B: 255, A: 255})
 	}
-	p := &painter{l: l, page: page, alpha: 1, linkOf: linkTargets(d)}
+	p := &painter{l: l, page: page, linkOf: linkTargets(d)}
 	p.ops = &page.Ops
 	p.stackingContext(rb)
 	page.W = math.Ceil(max(vw, p.extX))

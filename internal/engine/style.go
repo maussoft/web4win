@@ -35,7 +35,7 @@ type Style struct {
 	borderCur                      [4]string // the border colour when it depends on currentColor
 	bgCur                          string    // the same for the background colour
 	outlineCur                     string    // and for the outline colour
-	borderWidthSet                 [4]bool // border width given, else medium
+	borderWidthSet                 [4]bool   // border width given, else medium
 	CounterReset, CounterIncrement []CounterOp
 	TableLayout                    string         // auto or fixed
 	CaptionBottom                  bool           // caption-side: bottom

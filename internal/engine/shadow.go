@@ -176,7 +176,7 @@ func (p *painter) shadowImage(b image.Rectangle, shape Rect, srad Radii, blur fl
 		gaussBlur(m, e.Dx(), e.Dy(), sigma)
 	}
 	cm := coverage(b, clip, crad)
-	a := float64(c.A) * p.alpha
+	a := float64(c.A)
 	img := image.NewRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
 	any := false
 	for y := range b.Dy() {

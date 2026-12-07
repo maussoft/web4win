@@ -84,6 +84,8 @@ const (
 	// mask on every platform.
 	OpMask
 	OpMaskEnd
+	OpLayer    // later operations are drawn on a layer of their own, with opacity Width
+	OpLayerEnd // composites the layer of the last OpLayer with opacity Width
 )
 
 // Op is one drawing operation.

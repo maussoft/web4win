@@ -1200,6 +1200,12 @@ func splitInlines(kids []*Box) []*Box {
 					st.ZIndex, st.ZAuto = k.st.ZIndex, k.st.ZAuto
 					c.st = &st
 				}
+				// It fades with the inline too.
+				if k.st.Opacity < 1 {
+					st := *c.st
+					st.Opacity *= k.st.Opacity
+					c.st = &st
+				}
 				pieces = append(pieces, c)
 				continue
 			}

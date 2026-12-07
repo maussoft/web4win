@@ -366,8 +366,26 @@ func (p *gdiPainter) paint(ops []engine.Op, sx0, sy0 float64) {
 	procSetTextAlign.Call(hdc, 24) // TA_BASELINE | TA_LEFT
 	depth := 0
 	masking := false // in a mask, whose text makes a path to clip to
+	// Layers are not composited here: their opacity fades each operation,
+	// which is the same unless they overlap.
+	alphas := []float64{1}
 	for i := range ops {
 		op := &ops[i]
+		switch op.Kind {
+		case engine.OpLayer:
+			alphas = append(alphas, alphas[len(alphas)-1]*op.Width)
+			continue
+		case engine.OpLayerEnd:
+			if len(alphas) > 1 {
+				alphas = alphas[:len(alphas)-1]
+			}
+			continue
+		}
+		if a := alphas[len(alphas)-1]; a < 1 && op.Kind != engine.OpImage {
+			faded := *op
+			faded.Color.A = uint8(float64(faded.Color.A) * a)
+			op = &faded
+		}
 		sx, sy := sx0, sy0
 		if op.Fixed {
 			sx, sy = 0, 0

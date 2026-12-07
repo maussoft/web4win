@@ -223,7 +223,6 @@ func (p *painter) borderOps(st *Style, g bgBox) []Op {
 	var ops []Op
 	q := *p
 	q.ops = &ops
-	q.alpha = 1
 	q.clips = nil
 	bs := *st
 	for i := range bs.BorderColor {
@@ -246,7 +245,6 @@ func (p *painter) lineTextOps(r Rect, ln *line) []Op {
 	var ops []Op
 	q := *p
 	q.ops = &ops
-	q.alpha = 1
 	for i := range ln.frags {
 		fr := &ln.frags[i]
 		if fr.kind == fText && fr.x >= r.X-0.5 && fr.x+fr.w <= r.Right()+0.5 {
@@ -271,7 +269,7 @@ func (p *painter) textOps(b *Box) []Op {
 	q.ops = &ops
 	q.page = &Page{anchors: map[string]float64{}}
 	q.clips = nil
-	q.alpha = 1
+	q.allText = true
 	q.flowBlocks(b)
 	q.flowFloats(b)
 	q.flowInline(b)
