@@ -1,19 +1,7 @@
 # The reftests of css/css-values in the Web Platform Tests that fail, see runWPT.
-css/css-values/attr-color-invalid-cast.html
-css/css-values/attr-color-valid.html
-css/css-values/attr-in-max.html
-css/css-values/attr-length-invalid-cast.html
-css/css-values/attr-length-valid-zero-nofallback.html
-css/css-values/attr-length-valid-zero.html
-css/css-values/attr-length-valid.html
 css/css-values/attr-namespace-case-sensitivity.xhtml
 css/css-values/attr-namespace-non-existing.html
 css/css-values/attr-namespace-valid.xhtml
-css/css-values/attr-notype-fallback.html
-css/css-values/attr-style-sharing-1.html
-css/css-values/attr-style-sharing-2.html
-css/css-values/attr-style-sharing-3.html
-css/css-values/attr-style-sharing-4.html
 css/css-values/calc-background-size-round-percentage.html
 css/css-values/calc-border-radius-1.html
 css/css-values/calc-height-block-1.html
@@ -63,7 +51,6 @@ css/css-values/ch-unit-019.html
 css/css-values/ex-unit-001.html
 css/css-values/ex-unit-002.html
 css/css-values/ex-unit-003.html
-css/css-values/html-attr-case-insensitivity.html
 css/css-values/ic-unit-001.html
 css/css-values/ic-unit-002.html
 css/css-values/ic-unit-003.html

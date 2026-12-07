@@ -240,8 +240,10 @@ func declsFor(rules []*compiledRule, inline []css.Decl, hints []css.Decl, pseudo
 
 // computeStyle computes the style of an element (or pseudo-element) from
 // its sorted declarations.
-func computeStyle(decls []matched, parent *Style) *Style {
+func computeStyle(decls []matched, parent *Style, attrs func(string) (string, bool)) *Style {
 	s := parent.inherit()
+	s.attrs = attrs
+	defer func() { s.attrs = nil }()
 	// Custom properties first, then the font size and family (em and ch
 	// units depend on them), then the colour (currentColor), then the rest.
 	vars := false

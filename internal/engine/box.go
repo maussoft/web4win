@@ -522,7 +522,7 @@ func (bd *builder) firstLetter(kids []*Box, parent *Box, fl *Style) ([]*Box, boo
 			}
 			if parent.kind == kInline && bd.letterDecls != nil {
 				// It inherits from the inline the letter is in.
-				fl = computeStyle(bd.letterDecls, parent.st)
+				fl = computeStyle(bd.letterDecls, parent.st, nil)
 				fl.finish(parent.st)
 			}
 			box := bd.newBox(kindOf(fl), nil, fl)
