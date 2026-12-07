@@ -913,17 +913,18 @@ type mcPlacer struct {
 	pieces []colPiece
 	atomic map[*Box]int // the piece of the line of an atomic inline
 	nested int          // in a multi-column container that it breaks, which placed its content already
+	first  int          // the piece of the box whose content it places: content above it goes there too
 }
 
 // at returns the piece that y of the single column is in.
 func (p *mcPlacer) at(y float64) int {
 	i := 0
-	for j, c := range p.pieces {
+	for j, c := range p.pieces[p.first:] {
 		if c.s <= y+mcEps {
 			i = j
 		}
 	}
-	return i
+	return p.first + i
 }
 
 // moveOwn moves the position of b, but not what is in it.
@@ -1076,6 +1077,8 @@ func (p *mcPlacer) flow(k *Box) {
 		p.nested++
 		defer func() { p.nested-- }()
 	}
+	defer func(first int) { p.first = first }(p.first)
+	p.first = c0
 	p.content(k)
 }
 
