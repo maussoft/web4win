@@ -946,6 +946,12 @@ func (l *layouter) layoutChildren(b *Box, cssH float64, mc *margins, fl *floats,
 		trimMargins(b)
 		if b.legend != nil {
 			l.placeLegend(b)
+			if cssH >= 0 {
+				// The legend takes its room past the border from the
+				// height, see also the min and max heights below.
+				cssH = max(0, cssH-b.legendExtra)
+				b.cssHeight = cssH
+			}
 		}
 		y := b.y
 		clearedY := math.NaN()
@@ -1093,7 +1099,12 @@ func (l *layouter) layoutChildren(b *Box, cssH float64, mc *margins, fl *floats,
 	if rh := b.ratioHeight(b.parentHeight()); rh >= 0 {
 		kwH = rh
 	}
-	b.h = b.kwClampH(b.clampH(max(0, h), b.parentHeight()), kwH)
+	if b.legend != nil && b.legend.parent == b && b.legendExtra > 0 {
+		x := b.legendExtra
+		b.h = max(0, b.kwClampH(b.clampH(max(0, h)+x, b.parentHeight()), kwH+x)-x)
+	} else {
+		b.h = b.kwClampH(b.clampH(max(0, h), b.parentHeight()), kwH)
+	}
 	if dy := l.alignContentShift(b, content); dy != 0 {
 		for _, k := range b.kids {
 			shift(k, 0, dy)
@@ -1168,7 +1179,7 @@ func (l *layouter) placeLegend(b *Box) {
 	shift(k, 0, top+pos-kTop)
 	dx, _ := relativeOffset(k.st, b.w, -1, b.st.Direction == "rtl")
 	r := k.borderBox()
-	b.legendGap = [2]float64{r.X - dx - b.x, r.Right() - dx - b.x}
+	b.legendGap = [3]float64{r.X - dx - b.x, r.Right() - dx - b.x, pos + hb + mb}
 	// The border is painted centered on the legend, inside that space.
 	b.legendOff = max(0, min(pos+hb/2-bt/2, space-bt))
 	b.legendExtra = space - bt

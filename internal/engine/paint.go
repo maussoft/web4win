@@ -888,11 +888,12 @@ func (p *painter) legendBorders(b *Box, r Rect) {
 	r.Y += b.legendOff
 	r.H -= b.legendOff
 	x0, x1 := b.x+b.legendGap[0], b.x+b.legendGap[1]
+	y := max(r.Y+bw[0], r.Y-b.legendOff+b.legendGap[2]) // below the border and the legend
 	radii := usedRadii(b.st, r)
 	for _, c := range []Rect{
 		{r.X, r.Y, x0 - r.X, r.H},
 		{x1, r.Y, r.Right() - x1, r.H},
-		{x0, r.Y + bw[0], x1 - x0, r.H - bw[0]},
+		{x0, y, x1 - x0, r.Bottom() - y},
 	} {
 		if c.W <= 0 || c.H <= 0 {
 			continue

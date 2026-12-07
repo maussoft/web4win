@@ -143,7 +143,7 @@ type Box struct {
 	isLegend    bool
 	legendExtra float64
 	legendOff   float64
-	legendGap   [2]float64 // the left and right of the legend from the content box, without a relative offset
+	legendGap   [3]float64 // the left and right of the legend from the content box, without a relative offset, and its margin bottom from the border box
 }
 
 func (b *Box) isInlineLevel() bool {
@@ -615,6 +615,15 @@ func (bd *builder) build(n *html.Node, parent *Style) []*Box {
 			b.st = &c
 		}
 		return []*Box{b}
+	}
+	if n.DataAtom == atom.Fieldset && st.isListItem() && htmlElement(n) {
+		// A fieldset acts as flow-root or inline-block: it has no marker.
+		c := *st
+		c.Display, c.ListItem = "block", false
+		if st.Display != "list-item" {
+			c.Display = "inline-block"
+		}
+		st = &c
 	}
 	b := bd.newBox(kindOf(st), n, st)
 	if n.DataAtom == atom.Td || n.DataAtom == atom.Th {
