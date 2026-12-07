@@ -75,8 +75,7 @@ input, select, button, textarea { display: inline-block; font: 13.333px Arial, s
 input, textarea { background-color: white; border: 2px inset #767676; padding: 1px 2px }
 select, button, input[type=checkbox], input[type=radio], input[type=submit], input[type=button], input[type=reset], input[type=image],
 input[type=file], input[type=range], input[type=color] { box-sizing: border-box }
-input[type=checkbox], input[type=radio] { margin: 3px 3px 3px 4px; padding: 0; border: 1px solid #767676 }
-input[type=radio] { border-radius: 50% }
+input[type=checkbox], input[type=radio] { margin: 3px 3px 3px 4px; padding: 0; border: none; background-color: transparent }
 input[type=submit], input[type=button], input[type=reset], input[type=image], button {
   width: auto; height: auto; padding: 1px 6px; border: 2px outset #767676; background-color: #efefef; text-align: center; white-space: nowrap }
 ::scroll-button(*) { display: inline-block; font: 13.333px Arial, sans-serif; color: black; letter-spacing: normal; word-spacing: normal;

@@ -154,6 +154,7 @@ type Style struct {
 	ScrollTargetGroup              bool             // scroll-target-group: auto
 	cvAuto                         bool             // content-visibility: auto, which contains layout and paint
 	cvHidden                       bool             // content-visibility: hidden, which skips the contents
+	AppearanceNone                 bool             // appearance: none, which leaves a widget without its native look
 	Sticky                         bool             // position: sticky, which is relative here with offsets from stickyOffsets
 	AspectRatio                    float64
 	AspectAuto                     bool    // aspect-ratio has auto, with the ratio as a fallback
@@ -941,6 +942,15 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	case "box-decoration-break", "-webkit-box-decoration-break":
 		if lv == "clone" || lv == "slice" {
 			s.DecoClone = lv == "clone"
+		}
+	case "appearance", "-webkit-appearance", "-moz-appearance":
+		switch lv {
+		case "none":
+			s.AppearanceNone = true
+		case "auto", "menulist-button", "textfield", "base", "base-select", "searchfield", "textarea", "checkbox",
+			"radio", "menulist", "listbox", "meter", "progress-bar", "button", "push-button", "square-button":
+			// The compatibility values act as auto.
+			s.AppearanceNone = false
 		}
 	case "box-sizing":
 		if lv == "border-box" || lv == "content-box" {
@@ -2295,6 +2305,8 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.ListPos = p.ListPos
 	case "list-style-image":
 		s.ListImage, s.ListGradient = p.ListImage, p.ListGradient
+	case "appearance", "-webkit-appearance", "-moz-appearance":
+		s.AppearanceNone = p.AppearanceNone
 	case "box-sizing":
 		s.BoxSizing = p.BoxSizing
 	case "content":

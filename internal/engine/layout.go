@@ -1239,7 +1239,7 @@ func isInside(k, b *Box) bool {
 // their content.
 func (l *layouter) alignContentShift(b *Box, content float64) float64 {
 	free := b.h - content
-	if b.ctl != CtlNone || b.pseudo == "scroll-button" {
+	if b.ctl != CtlNone && b.ctl != CtlCheckbox && b.ctl != CtlRadio || b.pseudo == "scroll-button" {
 		return max(0, free/2)
 	}
 	if b.st.Display == "table-cell" {

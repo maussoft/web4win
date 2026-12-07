@@ -678,7 +678,7 @@ func (d *Document) cascade(fonts FontSource, vw, vh, scale float64) {
 					ns.marker = ps
 				}
 			}
-			if hasPseudo && !isVoid(c) {
+			if hasPseudo && (!isVoid(c) || st.AppearanceNone && isCheckable(c)) {
 				for _, which := range []string{"before", "after", "first-letter", "first-line"} {
 					ds := declsFor(buf, nil, nil, which, d.baseURL)
 					if len(ds) == 0 {
@@ -725,6 +725,15 @@ func (d *Document) cascade(fonts FontSource, vw, vh, scale float64) {
 		}
 	}
 	walk(d.Root, root)
+}
+
+// isCheckable reports whether n is a checkbox or a radio button.
+func isCheckable(n *html.Node) bool {
+	if n.DataAtom != atom.Input || !htmlElement(n) {
+		return false
+	}
+	t := asciiLower(strings.TrimSpace(attrVal(n, "type")))
+	return t == "checkbox" || t == "radio"
 }
 
 func isVoid(n *html.Node) bool {

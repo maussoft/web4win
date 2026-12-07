@@ -731,6 +731,10 @@ func (bd *builder) buildNode(n *html.Node, parent *Style) []*Box {
 				b.ctl = CtlButton
 			case "reset":
 				b.ctl = CtlReset
+			case "checkbox":
+				b.ctl = CtlCheckbox // without its native look
+			case "radio":
+				b.ctl = CtlRadio
 			}
 		}
 	}
@@ -1290,12 +1294,16 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 		switch t {
 		case "hidden":
 			return nil
-		case "checkbox":
+		case "checkbox", "radio":
+			if st.AppearanceNone {
+				// Without its native look it is an element like any
+				// other, with ::before and ::after.
+				return nil
+			}
 			b.ctl = CtlCheckbox
-			b.intrW, b.intrH = 13*sc, 13*sc
-			b.noRatio = true // a natural size, not a ratio
-		case "radio":
-			b.ctl = CtlRadio
+			if t == "radio" {
+				b.ctl = CtlRadio
+			}
 			b.intrW, b.intrH = 13*sc, 13*sc
 			b.noRatio = true // a natural size, not a ratio
 		case "submit", "reset", "button":

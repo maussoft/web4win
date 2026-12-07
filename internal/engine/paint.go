@@ -1283,8 +1283,17 @@ func (p *painter) replaced(b *Box) {
 		cx, cy := cr.Right()-8*p.l.scale, cr.Y+cr.H/2
 		p.emit(Op{Kind: OpPoly, Pts: []Point{{cx - s, cy - s/2}, {cx + s, cy - s/2}, {cx, cy + s/2}}, Color: st.Color})
 	case CtlCheckbox:
-		if b.node != nil && p.l.doc.IsChecked(b.node) {
-			r := b.borderBox()
+		r := snapRect(b.borderBox())
+		if r.W <= 0 || r.H <= 0 {
+			break
+		}
+		if b.node == nil || !p.l.doc.IsChecked(b.node) {
+			// The native look: a white box with a gray edge, drawn in
+			// the border box rounded to whole pixels, wherever it is.
+			e := min(p.l.scale, r.W/2, r.H/2)
+			p.emit(Op{Kind: OpFill, R: r, Color: css.Color{R: 0x76, G: 0x76, B: 0x76, A: 255}, Radius: 2 * p.l.scale})
+			p.emit(Op{Kind: OpFill, R: Rect{r.X + e, r.Y + e, r.W - 2*e, r.H - 2*e}, Color: css.Color{R: 255, G: 255, B: 255, A: 255}, Radius: max(0, 2*p.l.scale-e)})
+		} else {
 			p.emit(Op{Kind: OpFill, R: r, Color: css.Color{R: 0x00, G: 0x75, B: 0xff, A: 255}, Radius: 2 * p.l.scale})
 			w := r.W
 			pts := []Point{
@@ -1294,8 +1303,15 @@ func (p *painter) replaced(b *Box) {
 			p.emit(Op{Kind: OpPoly, Pts: pts, Color: css.Color{R: 255, G: 255, B: 255, A: 255}})
 		}
 	case CtlRadio:
-		if b.node != nil && p.l.doc.IsChecked(b.node) {
-			r := b.borderBox()
+		r := snapRect(b.borderBox())
+		if r.W <= 0 || r.H <= 0 {
+			break
+		}
+		if b.node == nil || !p.l.doc.IsChecked(b.node) {
+			e := min(p.l.scale, r.W/2, r.H/2)
+			p.emit(Op{Kind: OpEllipse, R: r, Color: css.Color{R: 0x76, G: 0x76, B: 0x76, A: 255}})
+			p.emit(Op{Kind: OpEllipse, R: Rect{r.X + e, r.Y + e, r.W - 2*e, r.H - 2*e}, Color: css.Color{R: 255, G: 255, B: 255, A: 255}})
+		} else {
 			p.emit(Op{Kind: OpEllipse, R: r, Color: css.Color{R: 0x00, G: 0x75, B: 0xff, A: 255}})
 			in := r.W * 0.3
 			p.emit(Op{Kind: OpEllipse, R: Rect{r.X + in, r.Y + in, r.W - 2*in, r.H - 2*in}, Color: css.Color{R: 255, G: 255, B: 255, A: 255}})
@@ -1318,6 +1334,12 @@ func (p *painter) replaced(b *Box) {
 			}
 		}
 	}
+}
+
+// snapRect rounds r to whole pixels: its position, and its size apart
+// from that, so that it is as large wherever it is.
+func snapRect(r Rect) Rect {
+	return Rect{math.Round(r.X), math.Round(r.Y), math.Round(r.W), math.Round(r.H)}
 }
 
 // links finds the target of every element inside an <a href>.
