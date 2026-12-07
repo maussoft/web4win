@@ -110,6 +110,9 @@ func clips(b *Box) bool {
 // stackingContext paints a positioned box (or the root) and its content in
 // the CSS painting order.
 func (p *painter) stackingContext(b *Box) {
+	if b.clamped {
+		return
+	}
 	oldFixed, oldClips := p.fixed, p.clips
 	if b.st.Position == "fixed" && !p.fixed {
 		// The ops are in viewport coordinates, and the clips of the
@@ -249,7 +252,7 @@ func (p *painter) stackingContext(b *Box) {
 // context.
 func (p *painter) outlines(b *Box) {
 	for _, k := range b.kids {
-		if stacks(k) {
+		if stacks(k) || k.clamped {
 			continue // in a stacking context of its own, or painted there
 		}
 		p.outline(k)
@@ -320,6 +323,9 @@ func zOf(b *Box) int {
 
 // atomic paints a float or an inline-level block as a unit.
 func (p *painter) atomic(b *Box) {
+	if b.clamped {
+		return
+	}
 	if b.st.Opacity < 1 {
 		p.emit(Op{Kind: OpLayer, Width: b.st.Opacity})
 		defer p.emit(Op{Kind: OpLayerEnd, Width: b.st.Opacity})
@@ -368,7 +374,7 @@ func (p *painter) flowBlocks(b *Box) {
 		return
 	}
 	for _, k := range b.kids {
-		if p.stacks(k) || k.isFloat() || inLine(b, k) {
+		if p.stacks(k) || k.isFloat() || inLine(b, k) || k.clamped {
 			continue
 		}
 		if k.kind == kInline || k.kind == kText || k.kind == kBr {
@@ -393,7 +399,7 @@ func (p *painter) flowFloats(b *Box) {
 		return // painted whole with the items
 	}
 	for _, k := range b.kids {
-		if p.stacks(k) || inLine(b, k) {
+		if p.stacks(k) || inLine(b, k) || k.clamped {
 			continue
 		}
 		if k.isFloat() {
@@ -423,7 +429,7 @@ func (p *painter) flowInline(b *Box) {
 	}
 	p.lines(b)
 	for _, k := range b.kids {
-		if p.stacks(k) || k.isFloat() || inLine(b, k) {
+		if p.stacks(k) || k.isFloat() || inLine(b, k) || k.clamped {
 			continue
 		}
 		if k.kind == kInline {

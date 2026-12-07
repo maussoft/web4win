@@ -119,6 +119,7 @@ type Box struct {
 	placed            bool   // a float or positioned box that was placed already
 	inlineParent      *Box   // the inline box a float is in, for containing blocks
 	flowClips         []Rect // the overflow clips of the boxes between a relative box and its stacking context
+	clamped           bool   // after the clamp point of a line-clamp container: not painted
 	hoisted           bool   // positioned with a z-index under a positioned box without one: in the stacking context above
 }
 

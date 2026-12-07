@@ -1,0 +1,344 @@
+package engine
+
+import (
+	"sort"
+	"strings"
+
+	"github.com/maussoft/web4win/internal/css"
+)
+
+// blockEllipsis puts the block-ellipsis of the line-clamp container at the
+// end of the last line before the clamp point, which is a line of b.
+func (l *layouter) blockEllipsis(b *Box, ln *line) {
+	ell := b.st.Clamp.Ellipsis
+	if ell == "" {
+		return
+	}
+	rtl := b.st.Direction == "rtl"
+	edge := ln.x1
+	if rtl {
+		edge = ln.x0
+	}
+	if ln.x1 <= ln.x0 {
+		edge = b.x + b.w
+		if rtl {
+			edge = b.x
+		}
+	}
+	l.ellipsize(b, ln, ell, edge, rtl, true)
+}
+
+// textOverflow applies text-overflow to the lines of b that overflow its
+// content box, when b clips its overflow.
+func (l *layouter) textOverflow(b *Box) {
+	st := b.st
+	if b.node == nil && b.parent != nil && st.TextOverflow == "" {
+		st = b.parent.st // the lines of an anonymous block are those of its parent
+	}
+	if st.TextOverflow == "" || st.Overflow == "visible" || len(b.lines) == 0 {
+		return
+	}
+	vals := css.Fields(st.TextOverflow)
+	if len(vals) == 0 || len(vals) > 2 {
+		return
+	}
+	rtl := b.st.Direction == "rtl"
+	// One value is for the end of the line, two are for the left and
+	// the right.
+	v := vals[0]
+	if len(vals) == 2 && !rtl {
+		v = vals[1]
+	}
+	var ell string
+	switch strings.ToLower(v) {
+	case "clip":
+		return
+	case "ellipsis":
+		ell = "…"
+	default:
+		if len(v) < 2 || v[0] != '"' && v[0] != '\'' {
+			return
+		}
+		ell = css.Unquote(v)
+		if ell == "" {
+			return
+		}
+	}
+	edge := b.x + b.w
+	if rtl {
+		edge = b.x
+	}
+	for _, ln := range b.lines {
+		l.ellipsize(b, ln, ell, edge, rtl, false)
+	}
+}
+
+// ellipsize ends the line ln of b with the text ell before edge, the end
+// of the line on the right or, when rtl, on the left. Content that does
+// not fit before it goes: for a block ellipsis (always) up to a soft wrap
+// opportunity, else by grapheme. Without always, a line that does not
+// overflow edge stays as it is.
+func (l *layouter) ellipsize(b *Box, ln *line, ell string, edge float64, rtl, always bool) {
+	for _, fr := range ln.frags {
+		if fr.ellipsis {
+			return // done already
+		}
+	}
+	// In mirrored coordinates for rtl, so that the line runs from left
+	// to right: s and e are the start and end of a piece.
+	m := func(x, w float64) (float64, float64) {
+		if rtl {
+			return -(x + w), -x
+		}
+		return x, x + w
+	}
+	if rtl {
+		edge = -edge
+	}
+	st := b.st
+	if ln.firstLine != nil && !always {
+		st = ln.firstLine // text-overflow is in ::first-line, a block ellipsis not
+	}
+	ef := l.font(st)
+	ew := l.textWidth(st, ef, ell)
+	type piece struct {
+		i    int // in ln.frags
+		s, e float64
+	}
+	var pcs []piece
+	end := 0.0
+	for i, fr := range ln.frags {
+		var s, e float64
+		switch fr.kind {
+		case fText:
+			s, e = m(fr.x, fr.w)
+		case fAtomic:
+			mb := fr.box.marginBox()
+			s, e = m(mb.X, mb.W)
+		default:
+			continue
+		}
+		pcs = append(pcs, piece{i, s, e})
+		if len(pcs) == 1 || e > end {
+			end = e
+		}
+	}
+	sort.SliceStable(pcs, func(a, b int) bool { return pcs[a].s < pcs[b].s })
+	if !always && (len(pcs) == 0 || end <= edge+0.01) {
+		return
+	}
+	limit := edge - ew
+	start := edge
+	if len(pcs) > 0 {
+		start = min(pcs[0].s, edge)
+	} else {
+		start = ln.x0
+		if rtl {
+			start = -ln.x1
+		}
+	}
+	// keep tells for a text piece whether its logical start is at its
+	// visual start, so that cutting it keeps a prefix.
+	prefix := func(fr *frag) bool { return fr.rtl == rtl }
+	cut, kept := len(pcs), "" // the piece cut and what stays of it; len(pcs) when none is cut
+	cutAt := func(n int, text string) { cut, kept = n, text }
+	if len(pcs) > 0 && end > limit+0.01 {
+		found := false
+		if always {
+			// After the last soft wrap opportunity where it fits.
+			opp := false
+			for n, pc := range pcs {
+				fr := &ln.frags[pc.i]
+				if fr.kind == fAtomic {
+					if pc.e <= limit+0.01 && n+1 < len(pcs) {
+						cutAt(n+1, "")
+						found = true
+					}
+					continue
+				}
+				if fr.st.NoWrap {
+					continue
+				}
+				pre := prefix(fr)
+				for j := 0; j < len(fr.text); j++ {
+					if fr.text[j] != ' ' {
+						continue
+					}
+					opp = true
+					var t string
+					if pre {
+						t = strings.TrimRight(fr.text[:j], " ")
+					} else {
+						t = strings.TrimLeft(fr.text[j:], " ")
+					}
+					if pc.s+l.textWidth(fr.st, fr.font, t) <= limit+0.01 {
+						cutAt(n, t)
+						found = true
+					} else if pre {
+						break
+					}
+				}
+			}
+			if !found && opp {
+				cutAt(0, "") // all of it goes
+				found = true
+			}
+		}
+		if !found {
+			// By grapheme: the pieces that fit stay, and of the first
+			// that does not, the graphemes that fit.
+			cutAt(len(pcs), "")
+			for n, pc := range pcs {
+				if pc.e <= limit+0.01 {
+					continue
+				}
+				fr := &ln.frags[pc.i]
+				cutAt(n, "")
+				if fr.kind == fText {
+					rs := []rune(fr.text)
+					var bounds []int
+					for i := 0; i < len(rs); i = graphemeEnd(rs, i) {
+						bounds = append(bounds, i)
+					}
+					bounds = append(bounds, len(rs))
+					if prefix(fr) {
+						for k := len(bounds) - 1; k >= 0; k-- {
+							t := string(rs[:bounds[k]])
+							if pc.s+l.textWidth(fr.st, fr.font, t) <= limit+0.01 {
+								kept = t
+								break
+							}
+						}
+					} else {
+						for k := 0; k < len(bounds); k++ {
+							t := string(rs[bounds[k]:])
+							if pc.s+l.textWidth(fr.st, fr.font, t) <= limit+0.01 {
+								kept = t
+								break
+							}
+						}
+					}
+					if kept == "" && n == 0 && !always && len(bounds) > 1 {
+						// The first character of the line is clipped
+						// rather than ellipsed.
+						if prefix(fr) {
+							kept = string(rs[:bounds[1]])
+						} else {
+							kept = string(rs[bounds[len(bounds)-2]:])
+						}
+					}
+				} else if n == 0 && !always {
+					cutAt(1, "") // so is a first atomic inline
+				}
+				break
+			}
+		}
+	}
+	// Remove what goes and find where the content now ends.
+	drop := map[int]bool{}
+	contentEnd := start
+	for n, pc := range pcs {
+		fr := &ln.frags[pc.i]
+		switch {
+		case n < cut:
+			contentEnd = max(contentEnd, pc.e)
+		case n == cut && kept != "":
+			w := l.textWidth(fr.st, fr.font, kept)
+			fr.text, fr.w = kept, w
+			if rtl {
+				fr.x = -pc.s - w
+			}
+			contentEnd = max(contentEnd, pc.s+w)
+		default:
+			drop[pc.i] = true
+			if fr.kind == fAtomic {
+				hideClamped(fr.box, false)
+			}
+		}
+	}
+	frags := ln.frags[:0]
+	for i, fr := range ln.frags {
+		if drop[i] {
+			continue
+		}
+		if fr.kind == fDeco {
+			s, e := m(fr.x, fr.w)
+			if s >= contentEnd-0.01 && fr.w > 0 {
+				continue
+			}
+			if e > contentEnd {
+				e, fr.last = contentEnd, false
+				if rtl {
+					fr.last, fr.first = fr.first, false
+					fr.x = -e
+				}
+				fr.w = e - s
+			}
+		}
+		frags = append(frags, fr)
+	}
+	ex := contentEnd
+	if rtl {
+		ex = -contentEnd - ew
+	}
+	var at []decoAt
+	for _, ds := range st.Decos {
+		at = append(at, decoAt{0, st})
+		if ds == st {
+			at[len(at)-1].font = ds
+		}
+	}
+	frags = append(frags, frag{kind: fText, x: ex, y: ln.baseline, w: ew, text: ell, st: st, font: ef, rtl: rtl && hasRTL(ell), decoAt: at, ellipsis: true})
+	ln.frags = frags
+	if always {
+		// The line is aligned again, with the ellipsis.
+		lineEnd := contentEnd + ew
+		x0, x1 := ln.x0, ln.x1
+		if x1 <= x0 {
+			x0, x1 = b.x, b.x+b.w
+		}
+		if rtl {
+			x0, x1 = -x1, -x0
+		}
+		align := st.TextAlign
+		if rtl {
+			switch align {
+			case "left":
+				align = "end"
+			case "right":
+				align = "start"
+			}
+		} else if align == "right" {
+			align = "end"
+		}
+		dx := 0.0
+		switch align {
+		case "end":
+			dx = x1 - lineEnd
+		case "center":
+			dx = ((x0 + x1) - (start + lineEnd)) / 2
+		}
+		if rtl {
+			dx = -dx
+		}
+		if dx != 0 {
+			for i := range ln.frags {
+				fr := &ln.frags[i]
+				if fr.kind == fAtomic {
+					shift(fr.box, dx, 0)
+				} else {
+					fr.x += dx
+				}
+			}
+		}
+	}
+}
+
+func hasRTL(s string) bool {
+	for _, r := range s {
+		if r >= 0x590 && r <= 0x8ff || r >= 0xfb1d && r <= 0xfdff || r >= 0xfe70 && r <= 0xfeff {
+			return true
+		}
+	}
+	return false
+}

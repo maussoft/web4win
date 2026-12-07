@@ -1,0 +1,324 @@
+package engine
+
+import (
+	"math"
+	"slices"
+	"strings"
+
+	"github.com/maussoft/web4win/internal/css"
+	"golang.org/x/net/html/atom"
+)
+
+// LineClamp holds line-clamp and its longhands max-lines, block-ellipsis
+// and continue (css-overflow-4), and -webkit-line-clamp.
+type LineClamp struct {
+	On       bool   // continue is not auto: the box clamps its lines
+	Lines    int    // max-lines, 0 for none: then only its height clamps
+	Ellipsis string // block-ellipsis (inherited): "" for none, else the text
+	legacy   bool   // set by -webkit-line-clamp: only for a vertical -webkit-box
+	vertical bool   // -webkit-box-orient: vertical
+	multicol bool   // a multi-column container, which continue: collapse does not apply to
+}
+
+func (s *Style) setClamp(prop, v, lv string) {
+	c := &s.Clamp
+	switch prop {
+	case "line-clamp":
+		if lv == "none" {
+			c.On, c.Lines, c.legacy = false, 0, false
+			c.Ellipsis = ""
+			return
+		}
+		lines, ell, ok := 0, "…", false
+		for _, f := range css.Fields(strings.TrimSpace(v)) {
+			if n, isInt := css.Integer(f); isInt && n > 0 && lines == 0 {
+				lines, ok = n, true
+			} else if e, isEll := parseBlockEllipsis(f); isEll {
+				ell, ok = e, true
+			} else {
+				return
+			}
+		}
+		if ok {
+			c.On, c.Lines, c.Ellipsis, c.legacy = true, lines, ell, false
+		}
+	case "-webkit-line-clamp":
+		if lv == "none" {
+			c.On, c.Lines, c.legacy = false, 0, false
+		} else if n, ok := css.Integer(lv); ok && n > 0 {
+			c.On, c.Lines, c.Ellipsis, c.legacy = true, n, "…", true
+		}
+	case "max-lines":
+		if lv == "none" {
+			c.Lines = 0
+		} else if n, ok := css.Integer(lv); ok && n > 0 {
+			c.Lines = n
+		}
+	case "continue":
+		switch lv {
+		case "auto":
+			c.On, c.legacy = false, false
+		case "discard", "collapse":
+			c.On, c.legacy = true, false
+		case "-webkit-legacy":
+			c.On, c.legacy = true, true
+		}
+	case "columns", "column-count", "column-width":
+		c.multicol = lv != "auto" && lv != "auto auto"
+	case "block-ellipsis":
+		if e, ok := parseBlockEllipsis(strings.TrimSpace(v)); ok {
+			c.Ellipsis = e
+		}
+	}
+}
+
+func parseBlockEllipsis(v string) (string, bool) {
+	switch strings.ToLower(v) {
+	case "auto":
+		return "…", true
+	case "no-ellipsis", "none":
+		return "", true
+	}
+	if len(v) >= 2 && (v[0] == '"' || v[0] == '\'') {
+		// Forced breaks in it collapse to spaces.
+		s := css.Unquote(v)
+		return strings.Join(strings.Fields(strings.ReplaceAll(s, " ", "\x00")), " "), true
+	}
+	return "", false
+}
+
+func (s *Style) copyClamp(prop string, p *Style) {
+	if prop == "block-ellipsis" {
+		s.Clamp.Ellipsis = p.Clamp.Ellipsis
+		return
+	}
+	e := s.Clamp.Ellipsis
+	s.Clamp = p.Clamp
+	if prop != "line-clamp" && prop != "-webkit-line-clamp" {
+		s.Clamp.Ellipsis = e
+	}
+}
+
+// fixClamp applies -webkit-line-clamp only to a -webkit-box with
+// -webkit-box-orient: vertical, and makes such a box with a line clamp a
+// block container.
+func (s *Style) fixClamp() {
+	c := &s.Clamp
+	if !c.On {
+		return
+	}
+	box := s.WebkitBox && c.vertical
+	if c.legacy && !box {
+		c.On, c.Lines = false, 0
+		return
+	}
+	if box {
+		switch s.Display {
+		case "flex":
+			s.Display = "flow-root"
+		case "inline-flex":
+			s.Display = "inline-block"
+		}
+		s.WebkitBox = false
+		s.FlexDir = "row"
+	}
+}
+
+// clampCtx is the state of a line-clamp container while its content is
+// laid out: the lines of its block formatting context count, up to the
+// clamp point, and what comes after it is hidden.
+type clampCtx struct {
+	box          *Box
+	left         int     // the lines still allowed, -1 for no limit
+	limit        float64 // the height of the content that fits, +Inf for none
+	done         bool    // the clamp point is passed
+	contentAfter bool    // content follows the clamp point
+	last         *line   // the last line before the clamp point, nil when that is a box
+	lastBox      *Box    // the block of that line
+}
+
+// startClamp sets up the clamp of a line-clamp container before its
+// children are laid out, and suspends the one of a container around an
+// independent formatting context. It returns what finishes it.
+func (l *layouter) startClamp(b *Box, cssH float64) func() {
+	saved := l.clamp
+	switch {
+	case b.kind == kBlock && b.st.Clamp.On && !b.st.Clamp.multicol && (b.node == nil || b.node.DataAtom != atom.Fieldset) && b.st.Display != "inline" && (b.inlineFC || len(b.kids) > 0):
+		unclamp(b)
+		h := math.Inf(1)
+		if cssH >= 0 {
+			h = cssH
+		}
+		h = b.clampH(h, b.parentHeight())
+		c := &clampCtx{box: b, left: -1, limit: h}
+		if b.st.Clamp.Lines > 0 {
+			c.left = b.st.Clamp.Lines
+		}
+		l.clamp = c
+		return func() {
+			l.clamp = saved
+			if c.done && c.contentAfter && c.last != nil {
+				l.blockEllipsis(c.lastBox, c.last)
+			}
+		}
+	case saved != nil && b != saved.box && b.establishesBFC():
+		l.clamp = nil
+		return func() { l.clamp = saved }
+	}
+	return func() {}
+}
+
+// unclamp clears what an earlier layout hid.
+func unclamp(b *Box) {
+	b.clamped = false
+	for _, k := range b.kids {
+		unclamp(k)
+	}
+}
+
+// hideClamped hides a box after the clamp point, with its content but
+// not the absolutely positioned boxes whose containing block is not
+// hidden.
+func hideClamped(b *Box, posHidden bool) {
+	b.clamped = true
+	posHidden = posHidden || b.st.positioned()
+	for _, k := range b.kids {
+		switch k.st.Position {
+		case "fixed":
+			continue
+		case "absolute":
+			if !posHidden {
+				continue
+			}
+		}
+		hideClamped(k, posHidden)
+	}
+}
+
+// clampTrail is the room that the ends of the blocks from b up to the
+// clamp container take below a line in b.
+func (c *clampCtx) trail(b *Box) float64 {
+	t := 0.0
+	for k := b; k != nil && k != c.box; k = k.parent {
+		t += k.p[2] + k.b[2] + k.m[2]
+	}
+	return t
+}
+
+// clampLine counts a line of the block b; it tells whether the line
+// stays, and whether the clamp point is passed with it.
+func (l *layouter) clampLine(b *Box, ln *line, rest []item) (keep, stop bool) {
+	c := l.clamp
+	if ln.y+ln.h+c.trail(b) > c.box.y+c.limit+0.01 {
+		c.done, c.contentAfter = true, true
+		return false, true
+	}
+	c.last, c.lastBox = ln, b
+	if c.left > 0 {
+		c.left--
+		if c.left == 0 {
+			c.done = true
+			c.contentAfter = itemsHaveContent(rest)
+			return true, true
+		}
+	}
+	return true, false
+}
+
+func itemsHaveContent(items []item) bool {
+	for _, it := range items {
+		switch it.kind {
+		case itText, itAtomic, itFloat:
+			return true
+		case itSpace:
+			if !it.collapsible {
+				return true
+			}
+		case itOpen:
+			k := it.box
+			if k.b[1]+k.b[3]+k.p[1]+k.p[3] > 0 || k.m[1] != 0 || k.m[3] != 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// hideItems hides the inline content after the clamp point; the
+// absolutely positioned boxes in it get their static position at y.
+func (l *layouter) hideItems(b *Box, items []item, x, y float64, fl *floats) {
+	var hiddenIn []*Box // the inline boxes opened after the clamp point
+	for _, it := range items {
+		switch it.kind {
+		case itOpen:
+			hiddenIn = append(hiddenIn, it.box)
+			hideClamped(it.box, false)
+		case itAtomic:
+			hideClamped(it.box, false)
+		case itFloat:
+			hideClamped(it.box, false)
+			if fl != nil {
+				fl.list = slices.DeleteFunc(fl.list, func(f floatBox) bool { return f.box == it.box })
+			}
+		case itAbs:
+			if it.box.clamped || containsBox(l.abs, it.box) {
+				continue
+			}
+			it.box.parent = b
+			it.box.staticX, it.box.staticY = x, y
+			it.box.staticR, it.box.staticRTL = b.x+b.w, b.st.Direction == "rtl"
+			l.abs = append(l.abs, it.box)
+		}
+	}
+}
+
+// clampBlock handles a child k of a block in a line-clamp container,
+// before it is laid out: after the clamp point it is laid out on its own
+// and hidden. It tells whether it was.
+func (l *layouter) clampBlock(b, k *Box, y, cssH float64, fl *floats) bool {
+	c := l.clamp
+	if c == nil || !c.done || k.outOfFlow() {
+		return false
+	}
+	if k.node != nil || !k.inlineFC || hasInlineContent(k) {
+		c.contentAfter = true
+	}
+	l.clamp = nil
+	tmp := &floats{}
+	if fl != nil {
+		*tmp = *fl
+		tmp.list = slices.Clone(fl.list)
+	}
+	if k.isFloat() {
+		l.layoutFloat(k, b, y, tmp)
+	} else {
+		l.layoutBlockLevel(k, b.x, y, b.w, cssH, &margins{}, tmp)
+	}
+	l.clamp = c
+	hideClamped(k, false)
+	return true
+}
+
+// clampAfterBlock checks a child k of b that was laid out from y0 and
+// counted no lines: when it does not fit, the clamp point is before it.
+// It returns where the content of b goes on.
+func (l *layouter) clampAfterBlock(b, k *Box, y0, y float64, linesBefore *line) float64 {
+	c := l.clamp
+	if c == nil || c.done || c.last != linesBefore {
+		return y
+	}
+	if y+c.trail(b) > c.box.y+c.limit+0.01 {
+		c.done, c.contentAfter = true, true
+		hideClamped(k, false)
+		return y0
+	}
+	c.last, c.lastBox = nil, nil // the last thing before a clamp point here is a box
+	return y
+}
+
+func (l *layouter) clampLast() *line {
+	if l.clamp == nil {
+		return nil
+	}
+	return l.clamp.last
+}

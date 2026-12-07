@@ -28,6 +28,7 @@ type layouter struct {
 	root          *Box
 	depth         int
 	flexStruts    map[*Box]float64 // collapsed flex items: the cross size of their lines
+	clamp         *clampCtx        // the line-clamp container whose lines are laid out
 }
 
 func (l *layouter) font(st *Style) Font {
@@ -803,6 +804,7 @@ func containerDir(b *Box) string {
 func (l *layouter) layoutChildren(b *Box, cssH float64, mc *margins, fl *floats, collapseTop bool) {
 	l.depth++
 	defer func() { l.depth-- }()
+	defer l.startClamp(b, cssH)()
 	b.cssHeight = cssH
 	if cssH < 0 && b.node == nil && b.pseudo == "" && b.parent != nil && b.kind == kBlock {
 		// Percentages skip an anonymous block.
@@ -853,6 +855,7 @@ func (l *layouter) layoutChildren(b *Box, cssH float64, mc *margins, fl *floats,
 			switchMargins()
 		}
 		end = l.layoutInline(b, fl)
+		l.textOverflow(b)
 		b.hasBase = len(b.lines) > 0
 		if b.hasBase {
 			b.baseline = b.lines[0].baseline
@@ -879,6 +882,9 @@ func (l *layouter) layoutChildren(b *Box, cssH float64, mc *margins, fl *floats,
 				l.abs = append(l.abs, k)
 				continue
 			}
+			if l.clampBlock(b, k, y+cmc.val(), cssH, fl) {
+				continue
+			}
 			if k.isFloat() {
 				// While the top of b is not settled, it moves with it.
 				n := len(fl.list)
@@ -888,7 +894,9 @@ func (l *layouter) layoutChildren(b *Box, cssH float64, mc *margins, fl *floats,
 				}
 				continue
 			}
+			y0, lastLine := y, l.clampLast()
 			y = l.layoutBlockLevel(k, b.x, y, b.w, cssH, cmc, fl)
+			y = l.clampAfterBlock(b, k, y0, y, lastLine)
 			// An empty child with clearance: its margins, collapsed with
 			// those of the empty siblings after it, do not collapse with
 			// b's bottom margin, and b contains them, from where the

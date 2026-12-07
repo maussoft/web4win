@@ -124,6 +124,7 @@ type Style struct {
 	Vars                           map[string]string
 	ObjectFit                      string
 	TextOverflow                   string
+	Clamp                          LineClamp // line-clamp and its longhands, see clamp.go
 	AspectRatio                    float64
 	Hyphens                        string // "" for manual, none or auto
 	WordBreak                      string
@@ -183,6 +184,7 @@ func (s *Style) inherit() *Style {
 	c.Decos, c.UnderOffset, c.UnderPos, c.TextShadow = s.Decos, s.UnderOffset, s.UnderPos, s.TextShadow
 	c.rootSize, c.vw, c.vh, c.scale, c.rootLH = s.rootSize, s.vw, s.vh, s.scale, s.rootLH
 	c.fonts = s.fonts
+	c.Clamp.Ellipsis = s.Clamp.Ellipsis // block-ellipsis is inherited
 	return c
 }
 
@@ -1041,6 +1043,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	case "flex-direction", "-webkit-flex-direction", "-ms-flex-direction":
 		s.FlexDir = lv
 	case "-webkit-box-orient":
+		s.Clamp.vertical = lv == "vertical"
 		if lv == "vertical" {
 			s.FlexDir = "column"
 		} else {
@@ -1241,7 +1244,9 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	case "object-fit":
 		s.ObjectFit = lv
 	case "text-overflow":
-		s.TextOverflow = lv
+		s.TextOverflow = strings.TrimSpace(v)
+	case "line-clamp", "-webkit-line-clamp", "max-lines", "block-ellipsis", "continue", "columns", "column-count", "column-width":
+		s.setClamp(prop, v, lv)
 	case "aspect-ratio":
 		f := css.Fields(lv)
 		var nums []float64
@@ -1856,6 +1861,8 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.BorderSpacing, s.BorderSpacingV = p.BorderSpacing, p.BorderSpacingV
 	case "opacity":
 		s.Opacity = p.Opacity
+	case "line-clamp", "-webkit-line-clamp", "max-lines", "block-ellipsis", "continue":
+		s.copyClamp(prop, p)
 	case "cursor":
 		s.Cursor = p.Cursor
 	}
@@ -1871,7 +1878,7 @@ var inheritedProps = map[string]bool{
 	"word-wrap": true, "white-space-collapse": true, "text-wrap": true, "text-wrap-mode": true,
 	"text-wrap-style": true, "tab-size": true, "-moz-tab-size": true, "line-break": true, "hyphens": true,
 	"-webkit-hyphens": true, "text-underline-offset": true, "text-underline-position": true, "text-shadow": true,
-	"hyphenate-character": true, "-webkit-hyphenate-character": true,
+	"hyphenate-character": true, "-webkit-hyphenate-character": true, "block-ellipsis": true,
 }
 
 // initialStyle returns a style with initial values, for "initial".

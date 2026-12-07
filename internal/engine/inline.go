@@ -74,6 +74,7 @@ type frag struct {
 	first, last bool // a deco frag has the left / right edge of its box
 	seq         int
 	rtl         bool     // the text is a right-to-left run, in logical order
+	ellipsis    bool     // the ellipsis of text-overflow or block-ellipsis
 	decoAt      []decoAt // where the decorations of each box in st.Decos are
 }
 
@@ -91,6 +92,7 @@ type line struct {
 	frags          []frag
 	firstLine      *Style  // the style of ::first-line, on the first line
 	firstShift     float64 // how far vertical-align moves the ::first-line box down
+	x0, x1         float64 // the room of the line, beside the floats
 }
 
 func isCJK(r rune) bool {
@@ -866,6 +868,19 @@ func (l *layouter) layoutInline(b *Box, fl *floats) float64 {
 				continue
 			}
 		}
+		clampStop := false
+		if ln != nil {
+			ln.x0, ln.x1 = x0, x1
+			if l.clamp != nil && !l.clamp.done {
+				keep, stop := l.clampLine(b, ln, items[pos:])
+				if !keep {
+					// The line does not fit: it and what follows are hidden.
+					l.hideItems(b, items[start:], b.x, y, fl)
+					break
+				}
+				clampStop = stop
+			}
+		}
 		tryH = strutH
 		first = false
 		if later != nil {
@@ -894,6 +909,13 @@ func (l *layouter) layoutInline(b *Box, fl *floats) float64 {
 			}
 			b.lines = append(b.lines, ln)
 			y += ln.h
+		}
+		if clampStop {
+			for _, k := range pending {
+				hideClamped(k, false)
+			}
+			l.hideItems(b, items[pos:], b.x, y, fl)
+			break
 		}
 		for _, k := range pending {
 			placeFloat(k, y)
