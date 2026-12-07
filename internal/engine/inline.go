@@ -566,7 +566,14 @@ func (l *layouter) itemize(b *Box, measure bool) []item {
 				}
 			}
 			f := l.font(st)
+			// The marker is an isolate: an inline box of its own for the
+			// bidi algorithm.
+			ist := st.inherit()
+			ist.UnicodeBidi = "isolate"
+			iso := &Box{kind: kInline, st: ist, parent: b, cssHeight: -1, colSpan: 1, rowSpan: 1}
+			z.add(item{kind: itOpen, box: iso, st: ist, font: f})
 			z.add(item{kind: itText, text: t, st: st, font: f, w: f.Width(t)})
+			z.add(item{kind: itClose, box: iso, st: ist, font: f})
 			z.lastSpace = false
 		}
 	}
