@@ -380,6 +380,11 @@ var fontLonghand = map[string]bool{
 func hints(n *html.Node, u css.Units) []css.Decl {
 	var d []css.Decl
 	add := func(p, v string) { d = append(d, css.Decl{Prop: p, Value: v}) }
+	addColor := func(p, v string) {
+		if c, ok := legacyColor(v); ok {
+			add(p, c)
+		}
+	}
 	length := func(v string) (string, bool) {
 		v = strings.TrimSpace(v)
 		if v == "" {
@@ -404,10 +409,10 @@ func hints(n *html.Node, u css.Units) []css.Decl {
 	switch n.DataAtom {
 	case atom.Body:
 		if v, ok := attr("bgcolor"); ok {
-			add("background-color", legacyColor(v))
+			addColor("background-color", v)
 		}
 		if v, ok := attr("text"); ok {
-			add("color", legacyColor(v))
+			addColor("color", v)
 		}
 		if v, ok := attr("background"); ok {
 			add("background-image", "url("+v+")")
@@ -426,7 +431,7 @@ func hints(n *html.Node, u css.Units) []css.Decl {
 		}
 	case atom.Font:
 		if v, ok := attr("color"); ok {
-			add("color", legacyColor(v))
+			addColor("color", v)
 		}
 		if v, ok := attr("face"); ok {
 			add("font-family", v)
@@ -559,7 +564,7 @@ func hints(n *html.Node, u css.Units) []css.Decl {
 			}
 		}
 		if v, ok := attr("bgcolor"); ok {
-			add("background-color", legacyColor(v))
+			addColor("background-color", v)
 		}
 		if v, ok := attr("background"); ok && v != "" {
 			add("background-image", "url("+v+")")
@@ -663,7 +668,7 @@ func hints(n *html.Node, u css.Units) []css.Decl {
 			}
 		}
 		if v, ok := attr("color"); ok {
-			add("color", legacyColor(v))
+			addColor("color", v)
 		}
 	case atom.Br:
 		if v, ok := attr("clear"); ok {
@@ -752,6 +757,11 @@ func hints(n *html.Node, u css.Units) []css.Decl {
 
 // tableHints adds the presentational hints of the attributes of a table.
 func tableHints(n *html.Node, attr func(string) (string, bool), add func(p, v string)) {
+	addColor := func(p, v string) {
+		if c, ok := legacyColor(v); ok {
+			add(p, c)
+		}
+	}
 	if v, ok := attr("width"); ok {
 		if l, ok := htmlDimension(v, true); ok {
 			add("width", l)
@@ -768,13 +778,13 @@ func tableHints(n *html.Node, attr func(string) (string, bool), add func(p, v st
 		}
 	}
 	if v, ok := attr("bgcolor"); ok {
-		add("background-color", legacyColor(v))
+		addColor("background-color", v)
 	}
 	if v, ok := attr("background"); ok && v != "" {
 		add("background-image", "url("+v+")")
 	}
 	if v, ok := attr("bordercolor"); ok {
-		add("border-color", legacyColor(v))
+		addColor("border-color", v)
 	}
 	if v, ok := attr("align"); ok {
 		switch asciiLower(strings.TrimSpace(v)) {
@@ -900,11 +910,15 @@ func attrVal(n *html.Node, k string) string {
 }
 
 // legacyColor parses colours the way old HTML attributes allow: also
-// without the # and with odd lengths.
-func legacyColor(v string) string {
+// without the # and with odd lengths. An empty value and transparent
+// are not colours.
+func legacyColor(v string) (string, bool) {
 	v = strings.TrimSpace(v)
+	if v == "" || strings.EqualFold(v, "transparent") {
+		return "", false
+	}
 	if _, _, ok := css.ParseColor(v); ok {
-		return v
+		return v, true
 	}
 	h := strings.TrimPrefix(v, "#")
 	ok := len(h) > 0
@@ -914,7 +928,7 @@ func legacyColor(v string) string {
 		}
 	}
 	if ok && (len(h) == 3 || len(h) == 6) {
-		return "#" + h
+		return "#" + h, true
 	}
 	// The legacy algorithm: pad to a multiple of 3, take 2 digits of each.
 	var b []byte
@@ -944,7 +958,7 @@ func legacyColor(v string) string {
 		}
 		return string(p)
 	}
-	return "#" + part(0) + part(1) + part(2)
+	return "#" + part(0) + part(1) + part(2), true
 }
 
 // langAttr is the attribute that holds the language of each element, as
