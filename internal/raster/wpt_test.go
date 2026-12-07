@@ -452,7 +452,8 @@ func wptRender(root, rel string, fonts *Fonts) (*image.RGBA, error) {
 	if ext := pathpkg.Ext(rel); ext == ".xht" || ext == ".xhtml" {
 		parse = engine.ParseXHTML
 	}
-	doc, err := parse(bytes.NewReader(src), wptHost+rel)
+	// A UTF-8 byte order mark is not text, as when the browser decodes it.
+	doc, err := parse(bytes.NewReader(bytes.TrimPrefix(src, []byte("\xef\xbb\xbf"))), wptHost+rel)
 	if err != nil {
 		return nil, err
 	}
