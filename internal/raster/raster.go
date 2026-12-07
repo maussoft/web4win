@@ -55,8 +55,9 @@ type Fonts struct {
 	// which is how hinting snaps the square glyphs of Ahem in browsers.
 	Aliased bool
 
-	mu    sync.Mutex
-	cache map[string]*Font
+	mu     sync.Mutex
+	cache  map[string]*Font
+	parsed map[*byte]*opentype.Font // the web fonts, by their data
 }
 
 // Font is a face of the Go fonts at a size.
@@ -66,6 +67,8 @@ type Font struct {
 	xh               float64
 	widths           map[string]float64
 	aliased          bool
+	chain            *chainFace // when other fonts draw some characters
+	size             float64
 }
 
 // Ascent implements engine.Font.
@@ -115,17 +118,28 @@ func (fs *Fonts) Font(d engine.FontDesc) engine.Font {
 	parseOnce.Do(loadFonts)
 	fs.mu.Lock()
 	defer fs.mu.Unlock()
-	if fs.cache == nil {
+	if fs.cache == nil || len(fs.cache) > 20000 {
 		fs.cache = map[string]*Font{}
 	}
 	mono := false
-	var extra *opentype.Font
-	extraName := ""
-	for _, fam := range d.Family {
+	// The fonts before the Go font, which draw the characters they have.
+	var parts []*opentype.Font
+	var webs []*engine.WebFont // for each part; nil for an extra font
+	var key strings.Builder
+	for i, fam := range d.Family {
+		if i < len(d.Web) && d.Web[i] != nil {
+			for _, w := range d.Web[i] {
+				if f := fs.webFont(w); f != nil {
+					parts, webs = append(parts, f), append(webs, w)
+					key.WriteString(w.ID + ";")
+				}
+			}
+			continue
+		}
 		lf := strings.ToLower(fam)
-		if f := fs.Extra[lf]; f != nil && extra == nil {
-			// Characters it lacks come from the families after it.
-			extra, extraName = f, "extra:"+lf
+		if f := fs.Extra[lf]; f != nil {
+			parts, webs = append(parts, f), append(webs, nil)
+			key.WriteString("extra:" + lf + ";")
 			continue
 		}
 		if lf == "monospace" || strings.Contains(lf, "mono") || strings.Contains(lf, "courier") || strings.Contains(lf, "consolas") {
@@ -151,40 +165,137 @@ func (fs *Fonts) Font(d engine.FontDesc) engine.Font {
 		name = "italic"
 	}
 	size := math.Max(1, d.Size)
-	key := extraName + "/" + name + "/" + strconv.FormatFloat(size, 'f', -1, 64)
-	if f, ok := fs.cache[key]; ok {
+	k := key.String() + "/" + name + "/" + strconv.FormatFloat(size, 'f', -1, 64)
+	if f, ok := fs.cache[k]; ok {
 		return f
 	}
 	opts := &opentype.FaceOptions{Size: size, DPI: 72, Hinting: font.HintingFull}
-	var face font.Face
-	face, err := opentype.NewFace(faces[name], opts)
+	goFace, err := opentype.NewFace(faces[name], opts)
 	if err != nil {
 		panic(err)
 	}
-	if extra != nil {
-		ef, err := opentype.NewFace(extra, opts)
-		if err != nil {
-			panic(err)
+	// The first available font gives the metrics: the first whose
+	// unicode-range has the space.
+	var primary font.Face
+	var primaryWeb *engine.WebFont
+	chain := chainFace{}
+	for i, p := range parts {
+		o := *opts
+		w := webs[i]
+		if w != nil && w.SizeAdjust > 0 {
+			o.Size = size * w.SizeAdjust
 		}
-		face = fallbackFace{ef, face}
+		ff, err := opentype.NewFace(p, &o)
+		if err != nil {
+			continue
+		}
+		var face font.Face = ff
+		if w != nil && (w.SynthBold || w.SynthItalic) {
+			face = synthFace{Face: ff, bold: w.SynthBold, italic: w.SynthItalic, size: o.Size}
+		}
+		chain.faces = append(chain.faces, face)
+		chain.webs = append(chain.webs, w)
+		if primary == nil && (w == nil || w.Covers(' ')) {
+			primary, primaryWeb = face, w
+		}
+	}
+	chain.faces = append(chain.faces, goFace)
+	chain.webs = append(chain.webs, nil)
+	if primary == nil {
+		primary = goFace
+	}
+	chain.primary = primary
+	var face font.Face = goFace
+	if len(chain.faces) > 1 {
+		face = chain
 	}
 	face = blankSpaces{face, fixed.Int26_6(size * 64)}
-	m := face.Metrics()
-	f := &Font{
-		face: face, asc: float64(m.Ascent) / 64, desc: float64(m.Descent) / 64,
-		lineH: float64(m.Height) / 64, widths: map[string]float64{}, aliased: fs.Aliased,
+	f := &Font{face: face, widths: map[string]float64{}, aliased: fs.Aliased}
+	f.asc, f.desc, f.lineH = faceMetrics(primary, primaryWeb, size)
+	f.xh = float64(primary.Metrics().XHeight) / 64
+	if len(chain.faces) > 1 {
+		f.chain = &chain
+		f.size = size
 	}
-	f.xh = float64(m.XHeight) / 64
-	if extra != nil {
-		// The x-height of the extra font, which draws the text.
-		if em, err := opentype.NewFace(extra, opts); err == nil {
-			f.xh = float64(em.Metrics().XHeight) / 64
+	fs.cache[k] = f
+	return f
+}
+
+// faceMetrics returns the ascent, descent and normal line height of a
+// face, with the overrides of its web font.
+func faceMetrics(face font.Face, w *engine.WebFont, size float64) (asc, desc, lineH float64) {
+	m := face.Metrics()
+	asc, desc, lineH = float64(m.Ascent)/64, float64(m.Descent)/64, float64(m.Height)/64
+	if w != nil {
+		adj := size
+		if w.SizeAdjust > 0 {
+			adj *= w.SizeAdjust
 		}
+		gap := lineH - asc - desc
+		if w.Ascent >= 0 {
+			asc = math.Round(w.Ascent * adj)
+		}
+		if w.Descent >= 0 {
+			desc = math.Round(w.Descent * adj)
+		}
+		if w.LineGap >= 0 {
+			gap = math.Round(w.LineGap * adj)
+		}
+		lineH = asc + desc + gap
 	}
 	// The normal line height is never less than the content area.
-	f.lineH = max(f.lineH, f.asc+f.desc)
-	fs.cache[key] = f
+	return asc, desc, max(lineH, asc+desc)
+}
+
+// TextExtent implements engine.FallbackMetrics.
+func (f *Font) TextExtent(text string, above, below float64) (float64, float64) {
+	if f.chain == nil {
+		return above, below
+	}
+	var seen font.Face
+	for _, r := range text {
+		face := f.chain.pick(r)
+		if face == f.chain.primary || face == seen || r <= ' ' {
+			continue
+		}
+		seen = face
+		var w *engine.WebFont
+		for i, c := range f.chain.faces {
+			if c == face {
+				w = f.chain.webs[i]
+			}
+		}
+		a, d, lh := faceMetrics(face, w, f.size)
+		hl := (lh - a - d) / 2
+		above, below = max(above, a+hl), max(below, d+hl)
+	}
+	return above, below
+}
+
+// webFont returns the parsed font of a web font, or nil when it cannot
+// be drawn.
+func (fs *Fonts) webFont(w *engine.WebFont) *opentype.Font {
+	if w.Data == nil {
+		return fs.Extra[strings.ToLower(w.Local)]
+	}
+	if fs.parsed == nil || len(fs.parsed) > 64 {
+		fs.parsed = map[*byte]*opentype.Font{}
+	}
+	k := &w.Data[0]
+	if f, ok := fs.parsed[k]; ok {
+		return f
+	}
+	f, err := opentype.Parse(w.Data)
+	if err != nil {
+		f = nil
+	}
+	fs.parsed[k] = f
 	return f
+}
+
+// HasLocal implements engine.LocalFonts: the extra fonts are installed.
+func (fs *Fonts) HasLocal(name string) bool {
+	return fs.Extra[strings.ToLower(name)] != nil
 }
 
 // blankSpaces draws the Unicode spaces that Face lacks as blanks of their
@@ -289,39 +400,111 @@ func (f blankSpaces) GlyphAdvance(r rune) (fixed.Int26_6, bool) {
 	return f.Face.GlyphAdvance(f.hyphen(r))
 }
 
-// fallbackFace draws with Face and takes the glyphs it lacks from fallback.
-type fallbackFace struct {
-	font.Face
-	fallback font.Face
+// chainFace draws each character with the first of faces that has it,
+// within the unicode-range of its web font. The last face draws the
+// characters that none has.
+type chainFace struct {
+	primary font.Face // for the metrics
+	faces   []font.Face
+	webs    []*engine.WebFont // of faces, nil for those that are not web fonts
 }
 
-func (f fallbackFace) pick(r rune) font.Face {
-	if _, ok := f.Face.GlyphAdvance(r); ok || r < ' ' {
-		return f.Face
+func (f chainFace) pick(r rune) font.Face {
+	var first font.Face
+	for i, face := range f.faces {
+		if w := f.webs[i]; w != nil && !w.Covers(r) {
+			continue
+		}
+		if r < ' ' {
+			return face
+		}
+		if _, ok := face.GlyphAdvance(r); ok {
+			return face
+		}
+		if first == nil {
+			first = face
+		}
 	}
-	if _, ok := f.fallback.GlyphAdvance(r); ok {
-		return f.fallback
-	}
-	return f.Face
+	// None has it: the missing glyph of the first.
+	return first
 }
 
-func (f fallbackFace) Glyph(dot fixed.Point26_6, r rune) (image.Rectangle, image.Image, image.Point, fixed.Int26_6, bool) {
+func (f chainFace) Close() error { return nil }
+
+func (f chainFace) Metrics() font.Metrics { return f.primary.Metrics() }
+
+func (f chainFace) Glyph(dot fixed.Point26_6, r rune) (image.Rectangle, image.Image, image.Point, fixed.Int26_6, bool) {
 	return f.pick(r).Glyph(dot, r)
 }
 
-func (f fallbackFace) GlyphBounds(r rune) (fixed.Rectangle26_6, fixed.Int26_6, bool) {
+func (f chainFace) GlyphBounds(r rune) (fixed.Rectangle26_6, fixed.Int26_6, bool) {
 	return f.pick(r).GlyphBounds(r)
 }
 
-func (f fallbackFace) GlyphAdvance(r rune) (fixed.Int26_6, bool) {
+func (f chainFace) GlyphAdvance(r rune) (fixed.Int26_6, bool) {
 	return f.pick(r).GlyphAdvance(r)
 }
 
-func (f fallbackFace) Kern(r0, r1 rune) fixed.Int26_6 {
+func (f chainFace) Kern(r0, r1 rune) fixed.Int26_6 {
 	if a, b := f.pick(r0), f.pick(r1); a == b {
 		return a.Kern(r0, r1)
 	}
 	return 0
+}
+
+// synthFace makes the glyphs of a face bold or slanted, as browsers do
+// for a face that is not bold or italic itself. The advances stay.
+type synthFace struct {
+	font.Face
+	bold, italic bool
+	size         float64
+}
+
+// skew is the slant of a synthesized italic: a quarter of the height.
+const skew = 0.25
+
+func (f synthFace) Glyph(dot fixed.Point26_6, r rune) (image.Rectangle, image.Image, image.Point, fixed.Int26_6, bool) {
+	dr, m, mp, adv, ok := f.Face.Glyph(dot, r)
+	if !ok || dr.Empty() {
+		return dr, m, mp, adv, ok
+	}
+	src := image.NewAlpha(dr)
+	draw.Draw(src, dr, m, mp, draw.Src)
+	if f.italic {
+		base := float64(dot.Y) / 64
+		lo := int(math.Floor((base - float64(dr.Max.Y)) * skew))
+		hi := int(math.Ceil((base - float64(dr.Min.Y)) * skew))
+		nr := image.Rect(dr.Min.X+lo, dr.Min.Y, dr.Max.X+hi, dr.Max.Y)
+		dst := image.NewAlpha(nr)
+		for y := nr.Min.Y; y < nr.Max.Y; y++ {
+			sh := (base - float64(y) - 0.5) * skew
+			for x := nr.Min.X; x < nr.Max.X; x++ {
+				sx := float64(x) - sh
+				x0 := int(math.Floor(sx))
+				t := sx - float64(x0)
+				a := float64(src.AlphaAt(x0, y).A)*(1-t) + float64(src.AlphaAt(x0+1, y).A)*t
+				dst.SetAlpha(x, y, color.Alpha{A: uint8(math.Round(a))})
+			}
+		}
+		src, dr = dst, nr
+	}
+	if f.bold {
+		// Widened by about a 24th of the size, as FreeType emboldens.
+		k := max(1, int(math.Round(f.size/24)))
+		nr := image.Rect(dr.Min.X, dr.Min.Y, dr.Max.X+k, dr.Max.Y)
+		dst := image.NewAlpha(nr)
+		for y := nr.Min.Y; y < nr.Max.Y; y++ {
+			for x := nr.Min.X; x < nr.Max.X; x++ {
+				var a uint8
+				for i := 0; i <= k; i++ {
+					a = max(a, src.AlphaAt(x-i, y).A)
+				}
+				dst.SetAlpha(x, y, color.Alpha{A: a})
+			}
+		}
+		src, dr = dst, nr
+	}
+	return dr, src, dr.Min, adv, true
 }
 
 func rgba(c css.Color) color.NRGBA { return color.NRGBA{c.R, c.G, c.B, c.A} }

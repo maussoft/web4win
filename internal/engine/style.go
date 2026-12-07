@@ -73,6 +73,7 @@ type Style struct {
 	FontWeight                     int
 	Italic                         bool
 	SmallCaps                      bool
+	fx                             fontExtra
 	LineHeight                     float64 // px; 0 is normal
 	lineZero                       bool    // line-height is 0
 	sizeKW                         bool    // font-size comes from the keywords (medium at first)
@@ -180,6 +181,7 @@ func (s *Style) inherit() *Style {
 	}
 	c.Color, c.FontFamily, c.FontSize, c.FontWeight, c.Italic, c.SmallCaps = s.Color, s.FontFamily, s.FontSize, s.FontWeight, s.Italic, s.SmallCaps
 	c.sizeKW, c.monoScaled = s.sizeKW, s.monoScaled
+	c.fx = s.fx
 	c.LineHeight, c.lineFactor, c.lineZero = s.LineHeight, s.lineFactor, s.lineZero
 	c.TextAlign, c.TextTransform, c.TextIndent = s.TextAlign, s.TextTransform, s.TextIndent
 	c.WSCollapse, c.NoWrap, c.WrapStyle, c.TabSize, c.TabPx = s.WSCollapse, s.NoWrap, s.WrapStyle, s.TabSize, s.TabPx
@@ -888,6 +890,9 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		}
 	case "font-style":
 		s.Italic = lv == "italic" || strings.HasPrefix(lv, "oblique")
+		s.setFontStyle(lv)
+	case "font-stretch", "font-width", "font-synthesis", "font-synthesis-weight", "font-synthesis-style", "font-synthesis-small-caps", "font-synthesis-position":
+		s.setFontExtra(prop, lv)
 	case "font-variant", "font-variant-caps":
 		s.SmallCaps = lv == "small-caps"
 	case "font":
@@ -1493,14 +1498,19 @@ func (s *Style) setFont(v string, parent *Style) {
 	// size, an optional line height and the families. Nothing is set
 	// unless all of it is valid.
 	italic, smallCaps, weight, weightKW := false, false, 400, ""
+	stretch, oblique := 0.0, false
 	i := 0
-	for ; i < len(f) && i < 3; i++ {
+	for ; i < len(f) && i < 4; i++ {
 		x := strings.ToLower(f[i])
+		if p, ok := stretchKeywords[x]; ok && x != "normal" {
+			stretch = p
+			continue
+		}
 		switch x {
 		case "normal":
 			continue
 		case "italic", "oblique":
-			italic = true
+			italic, oblique = true, x == "oblique"
 			continue
 		case "small-caps":
 			smallCaps = true
@@ -1532,6 +1542,10 @@ func (s *Style) setFont(v string, parent *Style) {
 		return
 	}
 	s.Italic, s.FontWeight, s.SmallCaps = italic, weight, smallCaps
+	s.fx.stretch, s.fx.oblique, s.fx.angle = stretch, oblique, 0
+	if oblique {
+		s.fx.angle = 14
+	}
 	if weightKW != "" {
 		s.set("font-weight", weightKW, parent, "")
 	}
@@ -1776,6 +1790,7 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.FontFamily, s.FontSize, s.FontWeight, s.Italic, s.LineHeight, s.lineFactor = p.FontFamily, p.FontSize, p.FontWeight, p.Italic, p.LineHeight, p.lineFactor
 		s.sizeKW, s.monoScaled = p.sizeKW, p.monoScaled
 		s.lineZero = p.lineZero
+		s.fx.stretch, s.fx.oblique, s.fx.angle = p.fx.stretch, p.fx.oblique, p.fx.angle
 	case "font-family":
 		s.FontFamily = p.FontFamily
 	case "font-size":
@@ -1785,6 +1800,9 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.FontWeight = p.FontWeight
 	case "font-style":
 		s.Italic = p.Italic
+		s.copyFontExtra(prop, p)
+	case "font-stretch", "font-width", "font-synthesis", "font-synthesis-weight", "font-synthesis-style", "font-synthesis-small-caps", "font-synthesis-position":
+		s.copyFontExtra(prop, p)
 	case "line-height":
 		s.LineHeight, s.lineFactor, s.lineZero = p.LineHeight, p.lineFactor, p.lineZero
 	case "text-align":

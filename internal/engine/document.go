@@ -63,6 +63,12 @@ type Document struct {
 	wanted map[string]bool
 	svgs   map[svgKey]image.Image // inline <svg> drawn, see inlineSVG
 
+	// The web fonts, see fontface.go.
+	faces     []*fontFace
+	fontFiles map[string]*fontFile
+	fontCache map[string][][]*WebFont
+	mediaEnv  css.MediaEnv
+
 	// Values holds the values of form controls that the user changed.
 	Values map[*html.Node]string
 	// Checked holds the state of checkboxes and radio buttons that the
@@ -570,15 +576,20 @@ func (d *Document) cascade(fonts FontSource, vw, vh, scale float64) {
 		}
 		d.index = compileRules(d.sheets(), d.xml)
 		d.styles = nil
+		d.faces, d.fontCache = nil, nil
 	}
-	changed := d.index.updateMedia(css.MediaEnv{Width: vw / scale, Height: vh / scale})
+	d.mediaEnv = css.MediaEnv{Width: vw / scale, Height: vh / scale}
+	changed := d.index.updateMedia(d.mediaEnv)
+	if changed {
+		d.fontCache = nil
+	}
 	if d.styles != nil && !changed && key == d.styleKey {
 		return
 	}
 	d.styleKey = key
 	d.styles = map[*html.Node]*nodeStyle{}
 	root := rootStyle(vw, vh, scale)
-	root.fonts = newStyleFonts(fonts)
+	root.fonts = newStyleFonts(fonts, d)
 	var buf []*compiledRule
 	var walk func(n *html.Node, parent *Style)
 	walk = func(n *html.Node, parent *Style) {

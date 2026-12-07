@@ -197,6 +197,12 @@ func (p *sheetParser) atRule(i, b int, top bool, media string, parent []string) 
 	case "@layer", "@document", "@-moz-document", "@container", "@scope":
 		// The rules of a @container apply whatever its size.
 		in(media)
+	case "@font-face":
+		if parent == nil && p.text(i+1, j) == "" {
+			ff := FontFace{Media: media}
+			p.block(j+1, end, nil, func(d Decl) { ff.Decls = append(ff.Decls, d) })
+			p.sh.FontFaces = append(p.sh.FontFaces, ff)
+		}
 	}
 	return next
 }

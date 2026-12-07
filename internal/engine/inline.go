@@ -1142,6 +1142,9 @@ trail:
 				continue
 			}
 			a, d := half(it.st, it.font)
+			if fm, ok := it.font.(FallbackMetrics); ok && it.st.normalLine() {
+				a, d = fm.TextExtent(it.text, a, d)
+			}
 			s := curShift()
 			grow(a-s, d+s)
 		case itOpen:

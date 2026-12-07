@@ -6,14 +6,15 @@ import "math"
 // depend on them.
 type styleFonts struct {
 	src   FontSource
+	doc   *Document
 	cache map[string]Font
 }
 
-func newStyleFonts(src FontSource) *styleFonts {
+func newStyleFonts(src FontSource, doc *Document) *styleFonts {
 	if src == nil {
 		return nil
 	}
-	return &styleFonts{src: src, cache: map[string]Font{}}
+	return &styleFonts{src: src, doc: doc, cache: map[string]Font{}}
 }
 
 // font returns the font of s as the layout picks it, or nil.
@@ -21,7 +22,8 @@ func (f *styleFonts) font(s *Style) Font {
 	if f == nil || s.FontSize < 0.5 || len(s.FontFamily) == 0 {
 		return nil
 	}
-	d := FontDesc{Family: s.FontFamily, Size: math.Round(max(1, s.FontSize)), Weight: s.FontWeight, Italic: s.Italic}
+	d := f.doc.fontDesc(s, f.src)
+	d.Size = math.Round(max(1, s.FontSize))
 	k := d.key()
 	ft, ok := f.cache[k]
 	if !ok {

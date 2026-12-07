@@ -14,12 +14,25 @@ type FontDesc struct {
 	Size   float64  // device pixels
 	Weight int
 	Italic bool
+	// Web holds, for each family of Family that @font-face rules define,
+	// the faces of those rules that match, loaded, in the order to try
+	// them for a character. Such a family is not looked for among the
+	// installed fonts, even when it has no faces. Web is nil when no
+	// family has rules.
+	Web [][]*WebFont
 }
 
 func (f FontDesc) key() string {
 	var b strings.Builder
-	for _, x := range f.Family {
+	for i, x := range f.Family {
 		b.WriteString(strings.ToLower(x))
+		if i < len(f.Web) && f.Web[i] != nil {
+			b.WriteByte('[')
+			for _, w := range f.Web[i] {
+				b.WriteString(w.ID + " ")
+			}
+			b.WriteByte(']')
+		}
 		b.WriteByte(',')
 	}
 	return b.String() + "|" + ftoa(f.Size) + "|" + itoa(f.Weight) + "|" + map[bool]string{true: "i", false: ""}[f.Italic]

@@ -57,6 +57,24 @@ func main() {
 	doc := res.Doc
 	vw, vh := float64(*w)**scale, float64(*h)**scale
 	page := doc.Render(fonts, vw, vh, *scale)
+	for round := 0; round < 8; round++ {
+		urls := doc.FontRequests()
+		if len(urls) == 0 {
+			break
+		}
+		fmt.Fprintf(os.Stderr, "loading %d fonts\n", len(urls))
+		var mu sync.Mutex
+		got := map[string][]byte{}
+		browser.LoadFonts(ctx, c, urls, doc.URL, func(u string, data []byte) {
+			mu.Lock()
+			got[u] = data
+			mu.Unlock()
+		})
+		for u, data := range got {
+			doc.SetFont(u, data)
+		}
+		page = doc.Render(fonts, vw, vh, *scale)
+	}
 	for round := 0; round < 3; round++ {
 		urls := doc.ImageRequests()
 		if len(urls) == 0 {

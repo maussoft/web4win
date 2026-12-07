@@ -333,11 +333,12 @@ func (t *Tab) stopRefresh() {
 	}
 }
 
-// loadImages loads the images that the last layout asked for.
+// loadImages loads the images and fonts that the last layout asked for.
 func (t *Tab) loadImages() {
 	if t.doc == nil || t.closed {
 		return
 	}
+	t.loadFonts()
 	var urls []string
 	for _, u := range t.doc.ImageRequests() {
 		if !t.imgReq[u] && (strings.HasPrefix(u, "http") || strings.HasPrefix(u, "data:") || strings.HasPrefix(u, "file:")) {
@@ -356,6 +357,36 @@ func (t *Tab) loadImages() {
 				return
 			}
 			doc.SetImage(u, img)
+			if t.active() {
+				a.wnd.Hwnd().SetTimer(timerRender, 120)
+			}
+		})
+	})
+}
+
+// loadFonts loads the font files of @font-face rules that the last
+// layout asked for. Text is drawn with the fonts after them until they
+// are loaded.
+func (t *Tab) loadFonts() {
+	var urls []string
+	for _, u := range t.doc.FontRequests() {
+		if !t.imgReq[u] && (strings.HasPrefix(u, "http") || strings.HasPrefix(u, "data:") || strings.HasPrefix(u, "file:")) {
+			t.imgReq[u] = true
+			urls = append(urls, u)
+		} else if !t.imgReq[u] {
+			t.doc.SetFont(u, nil)
+		}
+	}
+	if len(urls) == 0 {
+		return
+	}
+	a, doc, ctx := t.a, t.doc, t.imgCtx
+	go browser.LoadFonts(ctx, a.client, urls, doc.URL, func(u string, data []byte) {
+		a.post(func() {
+			if t.doc != doc {
+				return
+			}
+			doc.SetFont(u, data)
 			if t.active() {
 				a.wnd.Hwnd().SetTimer(timerRender, 120)
 			}

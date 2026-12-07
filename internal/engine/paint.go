@@ -785,7 +785,7 @@ func (p *painter) background(b *Box) {
 		p.anchor(b.node, r.Y)
 		if b.ctl != CtlNone {
 			p.page.Controls = append(p.page.Controls, Control{R: r, Content: Rect{b.x, b.y, b.w, b.h}, Node: b.node, Kind: b.ctl, Fixed: p.fixed,
-				Font: FontDesc{Family: b.st.FontFamily, Size: b.st.FontSize, Weight: b.st.FontWeight, Italic: b.st.Italic}})
+				Font: p.l.doc.fontDesc(b.st, p.l.fonts)})
 		}
 		if b.kind == kReplaced && b.node.DataAtom == atom.Iframe {
 			if src := attrVal(b.node, "src"); src != "" {

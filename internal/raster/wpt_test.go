@@ -529,6 +529,18 @@ func wptRender(root, rel string, fonts *Fonts) (*image.RGBA, error) {
 		}
 	}
 	page := doc.Render(fonts, w, h, 1)
+	// The test is taken when the fonts it uses are loaded, or failed: a
+	// source that fails makes the next one wanted.
+	for range 8 {
+		urls := doc.FontRequests()
+		if len(urls) == 0 {
+			break
+		}
+		for _, u := range urls {
+			doc.SetFont(u, read(u))
+		}
+		page = doc.Render(fonts, w, h, 1)
+	}
 	for range 3 {
 		urls := doc.ImageRequests()
 		if len(urls) == 0 {

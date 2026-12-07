@@ -37,7 +37,8 @@ func (l *layouter) font(st *Style) Font {
 	if st.FontSize < 0.5 {
 		return zeroFont{}
 	}
-	d := FontDesc{Family: st.FontFamily, Size: math.Round(max(1, st.FontSize)), Weight: st.FontWeight, Italic: st.Italic}
+	d := l.doc.fontDesc(st, l.fonts)
+	d.Size = math.Round(max(1, st.FontSize))
 	k := d.key()
 	f, ok := l.fcache[k]
 	if !ok {

@@ -21,6 +21,9 @@ type gdiFonts struct {
 	installed map[string]string // lower case name -> name
 	cache     map[string]*gdiFont
 	selected  uintptr
+	web       map[*byte]webFace // the web fonts installed, by their data
+	webSeq    int
+	webData   [][]byte
 }
 
 // gdiFont is a GDI font with its metrics.
@@ -141,6 +144,15 @@ func (fs *gdiFonts) resolve(families []string) string {
 
 // Font implements engine.FontSource.
 func (fs *gdiFonts) Font(d engine.FontDesc) engine.Font {
+	if d.Web != nil {
+		w, rest := pickWeb(d)
+		if w != nil {
+			if f := fs.webFont(d, w); f != nil {
+				return f
+			}
+		}
+		d.Family = rest
+	}
 	face := fs.resolve(d.Family)
 	px := int32(math.Round(math.Max(1, d.Size)))
 	key := face + "|" + itoa(int(px)) + "|" + itoa(d.Weight) + "|" + map[bool]string{true: "i"}[d.Italic]

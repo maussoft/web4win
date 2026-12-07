@@ -26,6 +26,7 @@ const (
 	maxPage  = 32 << 20
 	maxSheet = 8 << 20
 	maxImage = 24 << 20
+	maxFont  = 16 << 20
 	maxFrag  = 4 << 20
 
 	// At most this many include-fragments are loaded for a page.
@@ -304,6 +305,33 @@ func LoadImages(ctx context.Context, c *fetch.Client, urls []string, referer str
 				return
 			}
 			got(u, img)
+		}()
+	}
+	wg.Wait()
+}
+
+// LoadFonts loads the font files of @font-face rules, a few at a time,
+// and calls got for each one (nil for a failure) from the loading
+// goroutines. The data is checked when the document gets it.
+func LoadFonts(ctx context.Context, c *fetch.Client, urls []string, referer string, got func(u string, data []byte)) {
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, 6)
+	for _, u := range urls {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			if ctx.Err() != nil {
+				got(u, nil)
+				return
+			}
+			r, data, err := c.Get(ctx, u, referer, "font/woff2;q=1.0,font/woff;q=0.9,*/*;q=0.5", maxFont)
+			if err != nil || r == nil || r.Status >= 400 {
+				got(u, nil)
+				return
+			}
+			got(u, data)
 		}()
 	}
 	wg.Wait()

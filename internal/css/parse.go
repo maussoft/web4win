@@ -52,6 +52,15 @@ type Sheet struct {
 	// Namespaces maps the prefixes of @namespace rules to their URI; ""
 	// is the default namespace.
 	Namespaces map[string]string
+	// FontFaces are the @font-face rules, in order.
+	FontFaces []FontFace
+}
+
+// FontFace is an @font-face rule: its descriptors, and the media query
+// list of the @media blocks it is in.
+type FontFace struct {
+	Decls []Decl
+	Media string
 }
 
 var importantRe = regexp.MustCompile(`(?i)\s*!\s*important\s*$`)
