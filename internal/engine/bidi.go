@@ -437,8 +437,10 @@ func (l *layouter) bidiItems(b *Box, items []item) ([]item, bool) {
 	for i := range items {
 		it := &items[i]
 		// An inline of the other direction has its start and end edges
-		// the other way round too.
-		if it.kind == itOpen && (it.box.st.UnicodeBidi != "" && it.box.st.UnicodeBidi != "normal" || it.box.st.Direction != b.st.Direction) || it.kind == itText && needsBidi(it.text) {
+		// the other way round too. Without right-to-left text or boxes
+		// all levels are even: embeddings, isolates and overrides then
+		// change nothing.
+		if it.kind == itOpen && it.box.st.Direction != b.st.Direction || it.kind == itText && needsBidi(it.text) {
 			need = true
 			break
 		}
