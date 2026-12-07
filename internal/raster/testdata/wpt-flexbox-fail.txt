@@ -24,14 +24,7 @@ css/css-flexbox/aspect-ratio-nonreplaced-max-content-contribution-001.html
 css/css-flexbox/aspect-ratio-transferred-max-size.html
 css/css-flexbox/auto-margins-003.html
 css/css-flexbox/balance/balance-002.html
-css/css-flexbox/balance/balance-available-size-001.html
-css/css-flexbox/balance/balance-line-count-intrinsic-001.html
 css/css-flexbox/balance/balance-line-count-intrinsic-002.html
-css/css-flexbox/balance/balance-line-count-intrinsic-003.html
-css/css-flexbox/balance/balance-line-count-intrinsic-004.html
-css/css-flexbox/balance/balance-line-count-intrinsic-005.html
-css/css-flexbox/balance/balance-line-count-intrinsic-006.html
-css/css-flexbox/balance/balance-line-count-intrinsic-007.html
 css/css-flexbox/baseline-synthesis-001.html
 css/css-flexbox/baseline-synthesis-002.html
 css/css-flexbox/baseline-synthesis-003.html

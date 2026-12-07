@@ -2,6 +2,7 @@ package engine
 
 import (
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -583,7 +584,12 @@ func (l *layouter) newFlexItem(k, c *Box, ax flexAxes, pctMain float64) *flexIte
 		case stretched:
 			cross, it.defCross = k.clampW(c.w-k.mbpH(), c.w), true
 		default:
-			avail := c.w - k.m[1] - k.m[3]
+			room := c.w
+			if n := c.st.FlexLineCount; ax.wrap && n > 1 {
+				// The room of one of n lines.
+				room = (room - float64(n-1)*c.st.ColGap.Resolve(c.w)) / float64(n)
+			}
+			avail := room - k.m[1] - k.m[3]
 			if k.kind == kReplaced && k.fillW {
 				// Without a natural width it fills the room.
 				mn, mx = avail, avail
@@ -685,16 +691,38 @@ func (l *layouter) newFlexItem(k, c *Box, ax flexAxes, pctMain float64) *flexIte
 	return it
 }
 
-// balanceLines divides the items into lines of lengths as similar as
-// possible, for flex-wrap: balance: as many lines as wrapping makes, or
-// flex-line-count, and the least sum of squared differences between the
-// line lengths and the room. Of equal ones, the earlier lines get the most
-// items.
+// balanceLines divides the items into lines for flex-wrap: balance.
 func balanceLines(items []*flexItem, lines []*flexLine, limit, gap float64, outer func(*flexItem) float64, minCount int) []*flexLine {
-	n := len(items)
-	size := make([]float64, n)
+	size := make([]float64, len(items))
 	for i, it := range items {
-		size[i] = max(0, it.hypo+outer(it))
+		size[i] = it.hypo + outer(it)
+	}
+	ends := balanceSizes(size, limit, gap, minCount)
+	if ends == nil {
+		return lines
+	}
+	var out []*flexLine
+	i := 0
+	for _, j := range ends {
+		out = append(out, &flexLine{items: items[i:j]})
+		i = j
+	}
+	return out
+}
+
+// balanceSizes divides items of the given outer sizes into lines of
+// lengths as similar as possible, for flex-wrap: balance: as many lines
+// as wrapping in limit makes, or minCount, with the least sum of squared
+// differences between the line lengths and the room. Of equal ones, the
+// earlier lines get the most items. It returns where each line ends.
+func balanceSizes(size []float64, limit, gap float64, minCount int) []int {
+	n := len(size)
+	if n == 0 {
+		return nil
+	}
+	size = slices.Clone(size)
+	for i := range size {
+		size[i] = max(0, size[i])
 	}
 	// The line count of plain wrapping, with the sizes floored at 0.
 	count, used := 0, 0.0
@@ -707,30 +735,26 @@ func balanceLines(items []*flexItem, lines []*flexLine, limit, gap float64, oute
 		}
 	}
 	count = max(count, min(minCount, n))
-	room := limit
-	if math.IsInf(room, 1) {
+	room, bounded := limit, !math.IsInf(limit, 1)
+	if !bounded {
 		// Without a limit, the line lengths are balanced among themselves.
-		room = 0
+		room = gap * float64(n-count)
 		for _, s := range size {
 			room += s
 		}
-		room = (room + gap*float64(n-count)) / float64(count)
+		room /= float64(count)
 	}
-	lineLen := func(i, j int) float64 { // items i to j-1
+	cost := func(i, j int) float64 { // items i to j-1 on a line
 		l := gap * float64(j-i-1)
 		for _, s := range size[i:j] {
 			l += s
 		}
-		return l
-	}
-	cost := func(i, j int) float64 {
-		l := lineLen(i, j)
-		if l > room+0.01 && j-i > 1 {
+		if bounded && l > room+0.01 && j-i > 1 {
 			return math.Inf(1)
 		}
 		return (room - l) * (room - l)
 	}
-	// best[k][i]: the least error of items i on in k lines.
+	// best[k][i]: the least error of the items from i on in k lines.
 	best := make([][]float64, count+1)
 	for k := range best {
 		best[k] = make([]float64, n+1)
@@ -747,21 +771,20 @@ func balanceLines(items []*flexItem, lines []*flexLine, limit, gap float64, oute
 		}
 	}
 	if math.IsInf(best[count][0], 1) {
-		return lines
+		return nil
 	}
-	var out []*flexLine
+	var ends []int
 	i := 0
 	for k := count; k >= 1; k-- {
 		for j := n - k + 1; j > i; j-- {
-			c := cost(i, j) + best[k-1][j]
-			if c <= best[k][i]*(1+1e-9)+1e-6 {
-				out = append(out, &flexLine{items: items[i:j]})
+			if cost(i, j)+best[k-1][j] <= best[k][i]*(1+1e-9)+1e-6 {
+				ends = append(ends, j)
 				i = j
 				break
 			}
 		}
 	}
-	return out
+	return ends
 }
 
 // flexIntrinsic returns the min-content and max-content widths of the
@@ -870,6 +893,24 @@ func (l *layouter) flexIntrinsic(b *Box) (float64, float64) {
 		return total
 	}
 	mx := size(func(it item) float64 { return it.maxC })
+	if ax.wrap && st.FlexBalance && st.FlexLineCount > 1 {
+		// The longest of the balanced lines.
+		sizes := make([]float64, len(items))
+		for i, it := range items {
+			sizes[i] = it.maxC
+		}
+		if ends := balanceSizes(sizes, math.Inf(1), st.ColGap.Px, st.FlexLineCount); ends != nil {
+			mx, i := 0.0, 0
+			for _, j := range ends {
+				l := st.ColGap.Px * float64(j-i-1)
+				for _, s := range sizes[i:j] {
+					l += s
+				}
+				mx, i = max(mx, l), j
+			}
+			return minLargest, mx
+		}
+	}
 	mn := minLargest
 	if !ax.wrap {
 		mn = size(func(it item) float64 { return it.minC })
@@ -890,13 +931,15 @@ func (l *layouter) flexColumnIntrinsic(b *Box, kids []*Box) (float64, float64) {
 		limit = b.contentHeight(st.MaxHeight, 0)
 	}
 	gapMain, gapCross := st.RowGap.Px, st.ColGap.Px
-	var mn, mx, lineW, used float64
-	n := 0
-	for _, k := range kids {
+	var mn float64
+	hs := make([]float64, len(kids))
+	ws := make([]float64, len(kids))
+	for i, k := range kids {
 		ks := k.st
 		kn, kx := l.intrinsic(k)
 		m := k.m[1] + k.m[3]
 		mn = max(mn, kn+m)
+		ws[i] = kx + m
 		// The hypothetical outer height.
 		var h float64
 		basis := ks.Basis
@@ -915,19 +958,39 @@ func (l *layouter) flexColumnIntrinsic(b *Box, kids []*Box) (float64, float64) {
 		if !ks.MinHeight.Auto && !ks.MinHeight.IsPct() {
 			h = max(h, k.contentHeight(ks.MinHeight, 0))
 		}
-		h += k.bpV() + k.m[0] + k.m[2]
-		if n > 0 && used+gapMain+h > limit+0.01 {
-			mx += lineW + gapCross
-			lineW, used, n = 0, 0, 0
-		}
-		if n > 0 {
-			used += gapMain
-		}
-		used += h
-		lineW = max(lineW, kx+m)
-		n++
+		hs[i] = h + k.bpV() + k.m[0] + k.m[2]
 	}
-	return mn, mx + lineW
+	// The lines, side by side.
+	var ends []int
+	if st.FlexBalance {
+		ends = balanceSizes(hs, limit, gapMain, st.FlexLineCount)
+	}
+	if ends == nil {
+		used := 0.0
+		for i, h := range hs {
+			if i > 0 && used+gapMain+h > limit+0.01 {
+				ends = append(ends, i)
+				used = h
+			} else if i > 0 {
+				used += gapMain + h
+			} else {
+				used = h
+			}
+		}
+		ends = append(ends, len(hs))
+	}
+	mx, i := 0.0, 0
+	for li, j := range ends {
+		if li > 0 {
+			mx += gapCross
+		}
+		w := 0.0
+		for _, x := range ws[i:j] {
+			w = max(w, x)
+		}
+		mx, i = mx+w, j
+	}
+	return mn, mx
 }
 
 // contentIntrinsic returns the min-content and max-content widths of the
