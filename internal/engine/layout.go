@@ -1073,18 +1073,27 @@ func (l *layouter) layoutChildren(b *Box, cssH float64, mc *margins, fl *floats,
 	}
 	if b.st.Display == "list-item" {
 		// The marker goes before the start of the first line, which is
-		// beside the floats.
+		// beside the floats from before the list item. The floats in its
+		// content do not move it.
 		rtl := b.st.Direction == "rtl"
 		lx := b.x - b.p[3] - b.b[3] // outside the border box
 		if rtl {
 			lx = b.x + b.w + b.p[1] + b.b[1]
 		}
-		if fl != nil && len(fl.list) > 0 && !b.establishesBFC() {
+		var outer floats
+		if fl != nil && !b.establishesBFC() {
+			for _, f := range fl.list {
+				if !isInside(f.box, b) {
+					outer.list = append(outer.list, f)
+				}
+			}
+		}
+		if len(outer.list) > 0 {
 			top, h := b.y, b.st.lineHeightPx(l.font(b.st).LineHeight())
 			if len(b.lines) > 0 {
 				top, h = b.lines[0].y, b.lines[0].h
 			}
-			l0, r0 := fl.space(top, max(h, 1), b.x, b.x+b.w)
+			l0, r0 := outer.space(top, max(h, 1), b.x, b.x+b.w)
 			if rtl {
 				lx = r0
 			} else {
@@ -1094,6 +1103,16 @@ func (l *layouter) layoutChildren(b *Box, cssH float64, mc *margins, fl *floats,
 		l.marker(b, lx)
 	}
 	mc.add(b.m[2])
+}
+
+// isInside reports whether box k is in box b.
+func isInside(k, b *Box) bool {
+	for ; k != nil; k = k.parent {
+		if k == b {
+			return true
+		}
+	}
+	return false
 }
 
 // alignContentShift is how far align-content moves the content of block
