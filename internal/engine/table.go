@@ -854,6 +854,7 @@ func (l *layouter) tableRows(t *Box) {
 	y += spV
 	fixedLayout := t.fixedLayout()
 	heights := make([]float64, len(g.rows))
+	fixed := make([]bool, len(g.rows)) // the row or a cell in it has a height
 	type placedCell struct {
 		cell *Box
 		row  int
@@ -869,6 +870,7 @@ func (l *layouter) tableRows(t *Box) {
 		rh := 0.0
 		if !r.st.Height.Auto && !r.st.Height.IsPct() {
 			rh = r.st.Height.Px
+			fixed[ri] = true
 		}
 		for ci, cell := range g.cells[ri] {
 			cell.parent = r
@@ -911,6 +913,7 @@ func (l *layouter) tableRows(t *Box) {
 			}
 			if cell.rowSpan == 1 {
 				rh = max(rh, ch)
+				fixed[ri] = fixed[ri] || !cell.st.Height.Auto && !cell.st.Height.IsPct()
 			}
 			placed = append(placed, placedCell{cell, ri, col})
 		}
@@ -973,18 +976,27 @@ func (l *layouter) tableRows(t *Box) {
 		hh = t.clampH(max(hh, 0), cbH)
 	}
 	if visible := slices.Index(g.rowGone, false) >= 0; hh >= 0 && visible {
+		// The extra height goes to the rows of an auto height, or when
+		// there are none, to all rows.
 		total := spV
-		n := 0
+		n, auto := 0, 0
 		for ri, h := range heights {
 			if !g.rowGone[ri] {
 				total += h + spV
 				n++
+				if !fixed[ri] {
+					auto++
+				}
 			}
 		}
 		if extra := hh - total; extra > 0 {
 			for i := range heights {
-				if !g.rowGone[i] {
+				switch {
+				case g.rowGone[i]:
+				case auto == 0:
 					heights[i] += extra / float64(n)
+				case !fixed[i]:
+					heights[i] += extra / float64(auto)
 				}
 			}
 		}
