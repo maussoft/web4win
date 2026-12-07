@@ -1,5 +1,11 @@
 package engine
 
+import (
+	"strings"
+
+	"github.com/maussoft/web4win/internal/css"
+)
+
 // relTableParts moves the relatively positioned row groups, rows and
 // cells of the table t, with what is in them.
 func relTableParts(t, b *Box) {
@@ -10,10 +16,11 @@ func relTableParts(t, b *Box) {
 		case k.st.Display != "table-cell":
 			continue
 		}
-		// Percentages of the height are of a table with a height set.
+		// Percentages of the height are of the height set on the table
+		// part around.
 		cbH := -1.0
-		if !t.st.Height.Auto && !t.st.Height.IsPct() {
-			cbH = t.h
+		if h := b.st.Height; !h.Auto && !h.IsPct() {
+			cbH = b.contentHeight(h, -1)
 		}
 		if dx, dy := relativeOffset(k.st, t.w, cbH, t.st.Direction == "rtl"); dx != 0 || dy != 0 {
 			shift(k, dx, dy)
@@ -86,4 +93,104 @@ func scrolls(b *Box) bool {
 		return false
 	}
 	return clips(b)
+}
+
+// inlineStatic gives an absolutely positioned box that was inline-level,
+// among the blocks of b, the static position of an empty line there:
+// beside the floats, aligned by text-align.
+func (l *layouter) inlineStatic(b, k *Box, fl *floats) {
+	if !k.st.inlineOrigin {
+		return
+	}
+	x0, x1 := b.x, b.x+b.w
+	if fl != nil {
+		x0, x1 = fl.space(k.staticY, max(1, b.st.lineHeightPx(l.font(b.st).LineHeight())), x0, x1)
+	}
+	rtl := b.st.Direction == "rtl"
+	var at float64
+	switch b.st.TextAlign {
+	case "center":
+		at = (x0 + x1) / 2
+	case "right":
+		at = x1
+	case "left":
+		at = x0
+	case "end":
+		at = x1
+		if rtl {
+			at = x0
+		}
+	default:
+		at = x0
+		if rtl {
+			at = x1
+		}
+	}
+	if rtl {
+		k.staticR = at
+	} else {
+		k.staticX = at
+	}
+}
+
+// parseTranslate returns the offsets of a transform made of translations
+// only, or nil.
+func (s *Style) parseTranslate(v string) *[2][]css.Length {
+	if v == "none" || v == "" {
+		return nil
+	}
+	var sum [2][]css.Length
+	for v = strings.TrimSpace(v); v != ""; v = strings.TrimSpace(v) {
+		open := strings.IndexByte(v, '(')
+		end := strings.IndexByte(v, ')')
+		if open < 0 || end < open {
+			return nil
+		}
+		name, args := strings.TrimSpace(v[:open]), strings.Split(v[open+1:end], ",")
+		v = v[end+1:]
+		var ls []css.Length
+		for _, a := range args {
+			l, ok := s.length(strings.TrimSpace(a))
+			if !ok || l.Auto {
+				return nil
+			}
+			ls = append(ls, l)
+		}
+		switch {
+		case name == "translatex" && len(ls) == 1:
+			sum[0] = append(sum[0], ls[0])
+		case name == "translatey" && len(ls) == 1:
+			sum[1] = append(sum[1], ls[0])
+		case name == "translate" && (len(ls) == 1 || len(ls) == 2), name == "translate3d" && len(ls) == 3:
+			sum[0] = append(sum[0], ls[0])
+			if len(ls) > 1 {
+				sum[1] = append(sum[1], ls[1])
+			}
+		case name == "translatez" && len(ls) == 1:
+		default:
+			return nil
+		}
+	}
+	return &sum
+}
+
+// translations moves the boxes whose transform only translates them,
+// with everything in them, after layout: it changes how they look only.
+func translations(b *Box) {
+	for _, k := range b.kids {
+		if t := k.st.Translate; t != nil && k.kind != kInline && k.kind != kText && k.kind != kBr {
+			bb := k.borderBox()
+			var dx, dy float64
+			for _, l := range t[0] {
+				dx += l.Resolve(bb.W)
+			}
+			for _, l := range t[1] {
+				dy += l.Resolve(bb.H)
+			}
+			if dx != 0 || dy != 0 {
+				shift(k, dx, dy)
+			}
+		}
+		translations(k)
+	}
 }

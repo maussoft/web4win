@@ -1448,6 +1448,15 @@ func splitInlines(kids []*Box) []*Box {
 					st.Top, st.Right, st.Bottom, st.Left = k.st.Top, k.st.Right, k.st.Bottom, k.st.Left
 					st.ZIndex, st.ZAuto = k.st.ZIndex, k.st.ZAuto
 					c.st = &st
+				} else if k.st.Position == "relative" {
+					// A positioned block moves with it in an anonymous
+					// block that does.
+					st := k.st.inherit()
+					st.Display, st.Position, st.Sticky = "block", "relative", k.st.Sticky
+					st.Top, st.Right, st.Bottom, st.Left = k.st.Top, k.st.Right, k.st.Bottom, k.st.Left
+					st.ZIndex, st.ZAuto = k.st.ZIndex, k.st.ZAuto
+					w := &Box{kind: kBlock, st: st, cssHeight: -1, colSpan: 1, rowSpan: 1, kids: []*Box{c}}
+					c.parent, c = w, w
 				}
 				// It fades with the inline too.
 				if k.st.Opacity < 1 {

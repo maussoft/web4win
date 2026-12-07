@@ -873,6 +873,7 @@ func (l *layouter) layoutChildren(b *Box, cssH float64, mc *margins, fl *floats,
 				k.staticX = b.x
 				k.staticR, k.staticRTL = b.x+b.w, b.st.Direction == "rtl"
 				k.staticY = y + cmc.val()
+				l.inlineStatic(b, k, fl)
 				k.staticTop = nil
 				if cmc == mc && containsBox(mc.waiting, b) {
 					// Where the content of b starts, which the margins

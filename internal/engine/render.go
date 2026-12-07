@@ -73,6 +73,7 @@ func (d *Document) Render(fonts FontSource, vw, vh, scale float64) *Page {
 		l.layoutAbsolute(b)
 	}
 	l.stickyOffsets(rb)
+	translations(rb)
 	// The canvas takes the background of the root; a root without one
 	// takes that of the body, which then has none.
 	// Neither may contain its paint.

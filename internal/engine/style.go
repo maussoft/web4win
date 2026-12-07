@@ -125,6 +125,7 @@ type Style struct {
 	ObjectFit                      string
 	TextOverflow                   string
 	Clamp                          LineClamp // line-clamp and its longhands, see clamp.go
+	Translate                      *[2][]css.Length // a transform that only translates, see translations
 	Sticky                         bool      // position: sticky, which is relative here with offsets from stickyOffsets
 	AspectRatio                    float64
 	Hyphens                        string // "" for manual, none or auto
@@ -734,6 +735,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		s.setShadows(v)
 	case "transform":
 		s.Transformed = lv != "none"
+		s.Translate = s.parseTranslate(lv)
 	case "box-decoration-break", "-webkit-box-decoration-break":
 		if lv == "clone" || lv == "slice" {
 			s.DecoClone = lv == "clone"
@@ -1697,7 +1699,7 @@ func (s *Style) copyProp(prop string, p *Style) {
 	case "box-decoration-break", "-webkit-box-decoration-break":
 		s.DecoClone = p.DecoClone
 	case "transform":
-		s.Transformed = p.Transformed
+		s.Transformed, s.Translate = p.Transformed, p.Translate
 	case "background-image":
 		s.Bg.Images = p.Bg.Images
 	case "font":
