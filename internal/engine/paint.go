@@ -242,6 +242,20 @@ func (p *painter) stackingContext(b *Box) {
 		}
 	}
 	p.flowBlocks(b)
+	if t := collapsedTableOf(b); t != nil {
+		// A positioned cell, row or row group is painted after its
+		// table, and its collapsed borders again over it.
+		if clip {
+			p.popClip()
+		}
+		bb, m := b.borderBox(), t.coll.widest()
+		p.pushClip(Rect{X: bb.X - m, Y: bb.Y - m, W: bb.W + 2*m, H: bb.H + 2*m})
+		p.collapsedBorders(t)
+		p.popClip()
+		if clip {
+			p.pushClip(clipBox(b))
+		}
+	}
 	p.flowFloats(b)
 	p.flowInline(b)
 	for _, k := range pos {
@@ -1149,6 +1163,22 @@ func linkTargets(d *Document) map[*html.Node]string {
 	}
 	walk(d.Root, "")
 	return m
+}
+
+// collapsedTableOf returns the table of a cell, row or row group when its
+// borders collapse, else nil.
+func collapsedTableOf(b *Box) *Box {
+	if b.kind != kRow && b.kind != kRowGroup && b.st.Display != "table-cell" {
+		return nil
+	}
+	t := b.parent
+	for t != nil && t.kind != kTable {
+		t = t.parent
+	}
+	if t == nil || t.coll == nil || t.grid == nil || t.cb == nil {
+		return nil
+	}
+	return t
 }
 
 // tablePartCells returns the border boxes of the cells that start in a

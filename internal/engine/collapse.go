@@ -54,6 +54,21 @@ type collapsed struct {
 	rows, cols []int
 }
 
+// widest returns the width of the widest border.
+func (co *collapsed) widest() float64 {
+	var w float64
+	for _, lines := range [][][]cborder{co.h, co.v} {
+		for _, line := range lines {
+			for _, b := range line {
+				if b.style != "none" && b.style != "hidden" {
+					w = max(w, b.w)
+				}
+			}
+		}
+	}
+	return w
+}
+
 // split divides the width of a border into the part on the top or left
 // side of its line and the part on the bottom or right side.
 func split(w float64) (before, after float64) {
