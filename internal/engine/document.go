@@ -79,6 +79,8 @@ type Document struct {
 
 var uaSheet = css.Parse(uaCSS)
 
+var uaQuirksSheet = &sheetSource{sheet: css.Parse(uaQuirksCSS), ua: true}
+
 // Parse parses an HTML document (UTF-8) loaded from pageURL.
 func Parse(r io.Reader, pageURL string) (*Document, error) {
 	src, err := io.ReadAll(r)
@@ -542,6 +544,9 @@ func FormOf(n *html.Node) *html.Node {
 // sheets returns the style sheets in cascade order.
 func (d *Document) sheets() []*sheetSource {
 	out := []*sheetSource{d.uaSheet}
+	if d.Quirks() {
+		out = append(out, uaQuirksSheet)
+	}
 	var walk func(ss []*sheetSlot, media string, depth int)
 	walk = func(ss []*sheetSlot, media string, depth int) {
 		for _, s := range ss {

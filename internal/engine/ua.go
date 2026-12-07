@@ -97,4 +97,17 @@ span > noscript, a > noscript, p > noscript { display: inline }
 svg:not(:root) { overflow: hidden }
 `
 
+// uaQuirksCSS is added to uaCSS for documents in quirks mode, after the
+// HTML standard. Its border-box sizing of input and textarea is left out:
+// their widths here are fixed rather than intrinsic.
+const uaQuirksCSS = `
+img[align=left i] { margin-right: 3px }
+img[align=right i] { margin-left: 3px }
+li { list-style-position: inside }
+li :is(dir, menu, ol, ul) { list-style-position: outside }
+:is(dir, menu, ol, ul) :is(dir, menu, ol, ul, li) { list-style-position: unset }
+table { font-weight: initial; font-style: initial; font-variant: initial; font-size: initial; line-height: initial; white-space: initial; text-align: initial }
+form { margin-block-end: 1em }
+`
+
 // webkitBoxDisplay values above are handled in the style code.
