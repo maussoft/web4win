@@ -268,12 +268,43 @@ func (l *layouter) ellipsize(b *Box, ln *line, ell string, edge float64, rtl, al
 			}
 		}
 	}
+	// An inline box whose content all stays keeps its end edge, which
+	// the ellipsis follows.
+	whole := map[int]bool{}
+	for i, fr := range ln.frags {
+		hasEnd := fr.last // the edge at the end of the line
+		if rtl {
+			hasEnd = fr.first
+		}
+		if fr.kind != fDeco || fr.box == nil || !hasEnd || fr.w <= 0 {
+			continue
+		}
+		s, e := m(fr.x, fr.w)
+		if s >= contentEnd-0.01 {
+			continue
+		}
+		inside := false
+		for n, pc := range pcs {
+			if n >= cut && pc.s >= s-0.01 && pc.e <= e+0.01 {
+				inside = true
+				break
+			}
+		}
+		if !inside {
+			whole[i] = true
+			mr := fr.box.m[1]
+			if rtl {
+				mr = fr.box.m[3]
+			}
+			contentEnd = max(contentEnd, e+mr)
+		}
+	}
 	frags := ln.frags[:0]
 	for i, fr := range ln.frags {
 		if drop[i] {
 			continue
 		}
-		if fr.kind == fDeco {
+		if fr.kind == fDeco && !whole[i] {
 			s, e := m(fr.x, fr.w)
 			if s >= contentEnd-0.01 && fr.w > 0 {
 				continue
