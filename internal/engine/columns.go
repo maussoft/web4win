@@ -257,6 +257,10 @@ func (s *mcSeg) columns(h float64) ([]float64, float64, int) {
 	need := math.Inf(1)
 	bad := 0
 	avoidTop, avoidBot := 0.0, 0.0 // the box with break-inside: avoid that is open
+	// Empty space breaks at least a pixel apart, into a limited number
+	// of columns.
+	const maxCols = 1000
+	step := max(h, 1)
 	newCol := func(y, more float64) {
 		starts = append(starts, y)
 		start, used = y, y
@@ -274,12 +278,12 @@ func (s *mcSeg) columns(h float64) ([]float64, float64, int) {
 		if u.forced && u.breakY > start+mcEps {
 			newCol(u.breakY, math.Inf(1))
 		}
-		for u.breakY > start+mcEps && u.breakY >= start+h-mcEps {
+		for u.breakY > start+mcEps && u.breakY >= start+h-mcEps && len(starts) < maxCols {
 			more := u.breakY - (start + h) + mcEps
 			if u.kind != uSoft {
 				more = u.bot - (start + h)
 			}
-			newCol(max(start+h, min(used, u.breakY)), more)
+			newCol(max(start+step, min(used, u.breakY)), more)
 		}
 		if u.kind != uSoft && u.bot > start+h+mcEps && u.breakY > start+mcEps && (u.kind != uAvoid || u.bot-u.breakY <= h+mcEps) {
 			at := u.breakY
@@ -308,8 +312,8 @@ func (s *mcSeg) columns(h float64) ([]float64, float64, int) {
 			avoidTop, avoidBot = u.top, u.bot
 		}
 	}
-	for s.end > max(start+h, used)+mcEps {
-		newCol(max(start+h, used), s.end-(start+h))
+	for s.end > max(start+h, used)+mcEps && len(starts) < maxCols {
+		newCol(max(start+step, used), s.end-(start+h))
 	}
 	return starts, need, bad
 }
@@ -564,4 +568,68 @@ func (p *mcPlacer) box(k *Box) {
 		op.Y += c.dy
 	}
 	p.content(k)
+}
+
+// multicolIntrinsic returns the min-content and max-content widths of the
+// content box of a multi-column container: those of a column, the
+// max-content one times the column count with the gaps, or those of a
+// spanner when wider.
+func (l *layouter) multicolIntrinsic(b *Box) (float64, float64) {
+	var mn, mx, smn, smx float64
+	if b.inlineFC {
+		mn, mx = l.inlineIntrinsic(b)
+	} else {
+		mn, mx, smn, smx = l.columnIntrinsic(b)
+	}
+	c := &b.st.Cols
+	if !c.Width.Auto {
+		cw := c.Width.Resolve(0)
+		mn, mx = min(mn, cw), max(mx, cw)
+		mn = min(mn, mx)
+	}
+	if c.Count > 0 {
+		n := float64(c.Count)
+		mx = mx*n + columnGap(b.st, 0)*(n-1)
+	}
+	return max(mn, smn), max(mx, smx)
+}
+
+// columnIntrinsic returns the min-content and max-content widths of the
+// content of b in a column, and those of the spanners in it.
+func (l *layouter) columnIntrinsic(b *Box) (mn, mx, smn, smx float64) {
+	for _, k := range b.kids {
+		if k.outOfFlow() {
+			continue
+		}
+		m := k.st.Margin[1].Resolve(0) + k.st.Margin[3].Resolve(0)
+		if k.st.Cols.SpanAll && !k.isFloat() {
+			kn, kx := l.intrinsic(k)
+			smn, smx = max(smn, kn+m), max(smx, kx+m)
+			continue
+		}
+		if k.kind == kBlock && !k.inlineFC && !k.isFloat() && !k.establishesBFC() && k.st.Width.Auto && hasSpanner(k) {
+			l.resolveEdges(k, 0)
+			e := m + k.bpH()
+			a, bb, c, d := l.columnIntrinsic(k)
+			mn, mx = max(mn, a+e), max(mx, bb+e)
+			smn, smx = max(smn, c+e), max(smx, d+e)
+			continue
+		}
+		kn, kx := l.intrinsic(k)
+		mn, mx = max(mn, kn+m), max(mx, kx+m)
+	}
+	return
+}
+
+// hasSpanner tells that a block has a spanner in its formatting context.
+func hasSpanner(b *Box) bool {
+	for _, k := range b.kids {
+		if k.outOfFlow() || k.isFloat() || k.kind != kBlock {
+			continue
+		}
+		if k.st.Cols.SpanAll || !k.establishesBFC() && hasSpanner(k) {
+			return true
+		}
+	}
+	return false
 }

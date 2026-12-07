@@ -63,6 +63,8 @@ func (l *layouter) intrinsic(b *Box) (float64, float64) {
 		mn, mx = l.flexIntrinsic(b)
 	case b.kind == kGrid:
 		mn, mx = l.gridIntrinsic(b)
+	case b.kind == kBlock && st.Cols.multicol():
+		mn, mx = l.multicolIntrinsic(b)
 	case b.inlineFC:
 		mn, mx = l.inlineIntrinsic(b)
 	default:
