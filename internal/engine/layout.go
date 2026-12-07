@@ -3,6 +3,7 @@ package engine
 import (
 	"math"
 	"strconv"
+	"strings"
 
 	"github.com/maussoft/web4win/internal/css"
 	"golang.org/x/net/html/atom"
@@ -997,13 +998,22 @@ func (l *layouter) layoutChildren(b *Box, cssH float64, mc *margins, fl *floats,
 	if b.st.Display == "list-item" {
 		// The marker goes before the start of the first line, which is
 		// beside the floats.
+		rtl := b.st.Direction == "rtl"
 		lx := b.x - b.p[3] - b.b[3] // outside the border box
+		if rtl {
+			lx = b.x + b.w + b.p[1] + b.b[1]
+		}
 		if fl != nil && len(fl.list) > 0 && !b.establishesBFC() {
 			top, h := b.y, b.st.lineHeightPx(l.font(b.st).LineHeight())
 			if len(b.lines) > 0 {
 				top, h = b.lines[0].y, b.lines[0].h
 			}
-			lx, _ = fl.space(top, max(h, 1), b.x, b.x+b.w)
+			l0, r0 := fl.space(top, max(h, 1), b.x, b.x+b.w)
+			if rtl {
+				lx = r0
+			} else {
+				lx = l0
+			}
 		}
 		l.marker(b, lx)
 	}
@@ -1248,8 +1258,12 @@ func (l *layouter) layoutAbsolute(b *Box) {
 	switch b.kind {
 	case kReplaced:
 	case kTable:
+		// The table lays out its own edges, but keeps the vertical
+		// margins found here.
+		mt, mb := b.m[0], b.m[2]
 		l.layoutTable(b, x+b.m[3], b.w+b.bpH(), cb.W)
 		l.tableRows(b)
+		b.m[0], b.m[2] = mt, mb
 	case kFlex:
 		l.layoutFlex(b, cssH)
 	case kGrid:
@@ -1431,6 +1445,33 @@ func (l *layouter) marker(b *Box, lx float64) {
 		return
 	}
 	f := l.font(st)
+	if b.st.Direction == "rtl" {
+		// In a right-to-left list item the marker is on the right of
+		// lx, the right edge: it is made as on the left, then mirrored.
+		n0 := len(b.markerOp)
+		defer func() {
+			for i := n0; i < len(b.markerOp); i++ {
+				op := &b.markerOp[i]
+				switch op.Kind {
+				case OpText:
+					op.X = 2*lx - op.X - f.Width(op.Text)
+					// Trailing spaces go before the text.
+					t := strings.TrimRight(op.Text, " ")
+					sp := op.Text[len(t):]
+					if b.markerKind == markerNormal && !strings.HasPrefix(b.st.ListType, "\"") && !strings.HasPrefix(b.st.ListType, "'") {
+						t = VisualText(t)
+					}
+					op.Text = sp + t
+				case OpPoly:
+					for j := range op.Pts {
+						op.Pts[j].X = 2*lx - op.Pts[j].X
+					}
+				default:
+					op.R.X = 2*lx - op.R.X - op.R.W
+				}
+			}
+		}()
+	}
 	base := b.y + f.Ascent()
 	if b.hasBase {
 		base = b.baseline

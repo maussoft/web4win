@@ -2,9 +2,7 @@
 css/css-lists/content-property/marker-text-matches-circle.html
 css/css-lists/content-property/marker-text-matches-disc.html
 css/css-lists/content-property/marker-text-matches-square.html
-css/css-lists/counter-invalid.htm
 css/css-lists/counter-order-display-contents.html
-css/css-lists/counter-reset-increment-overflow-underflow.html
 css/css-lists/counter-reset-increment-set-display-contents.html
 css/css-lists/foo-counter-reversed-007a.html
 css/css-lists/foo-counter-reversed-007b.html
@@ -18,7 +16,6 @@ css/css-lists/li-value-reversed-009a.html
 css/css-lists/li-value-reversed-009b.html
 css/css-lists/list-marker-symbol-bidi.html
 css/css-lists/list-style-image-gradients.html
-css/css-lists/list-style-type-string-003.html
 css/css-lists/list-style-type-string-005a.html
 css/css-lists/list-style-type-string-005b.html
 css/css-lists/list-style-type-string-006.html

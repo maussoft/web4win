@@ -346,7 +346,9 @@ func (bd *builder) applyCounters(st *Style) {
 		}
 		cs := bd.counters[name]
 		c := &cs[len(cs)-1]
-		c.v = clampCounter(c.v + ch.inc)
+		if v := c.v + ch.inc; v == clampCounter(v) {
+			c.v = v // an increment past the range of the counter is ignored
+		}
 		if ch.hasSet {
 			c.v = ch.set
 		}

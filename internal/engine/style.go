@@ -1496,7 +1496,7 @@ func parseContent(v string) ([]string, bool) {
 				parts = append(parts, strings.Join(g, " "))
 			}
 			many := strings.EqualFold(name, "counters")
-			if len(parts) == 0 || many && (len(parts) < 2 || len(parts) > 3) || !many && len(parts) > 2 || !isIdent(parts[0]) {
+			if len(parts) == 0 || many && (len(parts) < 2 || len(parts) > 3) || !many && len(parts) > 2 || !isIdent(parts[0]) || !counterName(parts[0]) {
 				return nil, false
 			}
 			if n := len(parts); n > 1 && !many || n > 2 {
@@ -1532,6 +1532,16 @@ func parseContent(v string) ([]string, bool) {
 	return out, true
 }
 
+// counterName tells that an identifier can name a counter: not none or
+// a CSS-wide keyword.
+func counterName(s string) bool {
+	switch strings.ToLower(s) {
+	case "none", "inherit", "initial", "unset", "default", "revert", "revert-layer":
+		return false
+	}
+	return true
+}
+
 // CounterOp is a counter that counter-reset or counter-set sets or
 // counter-increment adds to, with the value. A reversed counter-reset
 // without a value has HasN false: its value comes from the increments in
@@ -1562,8 +1572,7 @@ func parseCounterOps(v string, prop string) ([]CounterOp, bool) {
 		if !isIdent(name) {
 			return nil, false
 		}
-		switch strings.ToLower(name) {
-		case "none", "inherit", "initial", "unset", "default":
+		if !counterName(name) {
 			return nil, false
 		}
 		op := CounterOp{Name: name, Reversed: reversed, HasN: !reversed}
