@@ -362,6 +362,56 @@ func (p *gdiPainter) alphaFill(x0, y0, x1, y1 int32, c css.Color) {
 
 func rnd(v float64) int32 { return int32(math.Round(v)) }
 
+// blurLayer paints the operations ops of a blurred layer, see
+// engine.OpLayer, in the colour of the first that has one, as shadows
+// are: their shape is drawn in white into a bitmap of the layer, blurred,
+// and blended in with opacity alpha.
+func (p *gdiPainter) blurLayer(ops []engine.Op, layer *engine.Op, sx, sy, alpha float64) {
+	x0, y0 := int(math.Floor(layer.R.X-sx)), int(math.Floor(layer.R.Y-sy))
+	w, h := int(math.Ceil(layer.R.X+layer.R.W-sx))-x0, int(math.Ceil(layer.R.Y+layer.R.H-sy))-y0
+	if w <= 0 || h <= 0 || w*h > 4<<20 {
+		return
+	}
+	d, buf := newDIB(w, h)
+	if d == nil {
+		return
+	}
+	defer d.free()
+	var c css.Color
+	white := make([]engine.Op, len(ops))
+	for k, o := range ops {
+		if c.A == 0 && o.Color.A > 0 {
+			c = o.Color
+		}
+		if o.Kind != engine.OpImage {
+			o.Color = css.Color{R: 255, G: 255, B: 255, A: 255}
+		}
+		o.Fixed = false
+		white[k] = o
+	}
+	sub := &gdiPainter{hdc: d.dc, images: p.images}
+	sub.paint(white, sx+float64(x0), sy+float64(y0))
+	procGdiFlush.Call()
+	m := make([]float32, w*h)
+	for i := range m {
+		m[i] = float32(max(buf[i*4], buf[i*4+1], buf[i*4+2])) / 255
+	}
+	engine.GaussBlur(m, w, h, layer.Radius)
+	a := float64(c.A) * alpha
+	for i, v := range m {
+		al := max(0, min(1, float64(v))) * a
+		buf[i*4] = byte(float64(c.B)*al/255 + 0.5)
+		buf[i*4+1] = byte(float64(c.G)*al/255 + 0.5)
+		buf[i*4+2] = byte(float64(c.R)*al/255 + 0.5)
+		buf[i*4+3] = byte(al + 0.5)
+	}
+	if sub.pixel != nil {
+		sub.pixel.free()
+	}
+	blend := uintptr(255<<16 | 1<<24) // AC_SRC_OVER, constant 255, AC_SRC_ALPHA
+	procAlphaBlend.Call(p.hdc, uintptr(x0), uintptr(y0), uintptr(w), uintptr(h), d.dc, 0, 0, uintptr(w), uintptr(h), blend)
+}
+
 // gdiPoints returns the points of a polygon in device pixels, scrolled.
 func gdiPoints(ps []engine.Point, sx, sy float64) []point {
 	pts := make([]point, len(ps))
@@ -381,10 +431,32 @@ func (p *gdiPainter) paint(ops []engine.Op, sx0, sy0 float64) {
 	// Layers are not composited here: their opacity fades each operation,
 	// which is the same unless they overlap.
 	alphas := []float64{1}
-	for i := range ops {
+	for i := 0; i < len(ops); i++ {
 		op := &ops[i]
 		switch op.Kind {
 		case engine.OpLayer:
+			if op.Radius > 0 {
+				// Blurred: drawn here, up to its end.
+				j, n := i+1, 1
+				for ; j < len(ops); j++ {
+					switch ops[j].Kind {
+					case engine.OpLayer:
+						n++
+					case engine.OpLayerEnd:
+						n--
+					}
+					if n == 0 {
+						break
+					}
+				}
+				sx, sy := sx0, sy0
+				if op.Fixed {
+					sx, sy = 0, 0
+				}
+				p.blurLayer(ops[i+1:min(j, len(ops))], op, sx, sy, alphas[len(alphas)-1]*op.Width)
+				i = j
+				continue
+			}
 			alphas = append(alphas, alphas[len(alphas)-1]*op.Width)
 			continue
 		case engine.OpLayerEnd:

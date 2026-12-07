@@ -23,7 +23,6 @@ css/css-text-decor/text-decoration-thickness-fixed.html
 css/css-text-decor/text-decoration-thickness-vertical-001.html
 css/css-text-decor/text-decoration-thickness-vertical-002.html
 css/css-text-decor/text-emphasis-line-height-001z.html
-css/css-text-decor/text-shadow/blur.html
 css/css-text-decor/text-shadow/dynamic-blur.html
 css/css-text-decor/text-underline-offset-vertical-001.html
 css/css-text-decor/text-underline-offset-vertical-002.html

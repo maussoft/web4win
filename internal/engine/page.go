@@ -117,7 +117,10 @@ const (
 	// mask on every platform.
 	OpMask
 	OpMaskEnd
-	OpLayer    // later operations are drawn on a layer of their own, with opacity Width
+	// OpLayer draws later operations on a layer of their own, with
+	// opacity Width. When Radius is above 0, the layer is R, which it is
+	// blurred in, as a shadow is by a blur radius of Radius.
+	OpLayer
 	OpLayerEnd // composites the layer of the last OpLayer with opacity Width
 )
 

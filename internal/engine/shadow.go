@@ -253,6 +253,14 @@ func coverage(b image.Rectangle, r Rect, rad Radii) []float32 {
 
 // gaussBlur blurs the w by h values in m, approximating a Gaussian blur of
 // standard deviation sigma with three box blurs.
+// GaussBlur blurs the w by h values m as a shadow is by blur radius
+// blur: with a Gaussian of half that as its standard deviation.
+func GaussBlur(m []float32, w, h int, blur float64) {
+	if sigma := blur / 2; sigma >= 0.25 {
+		gaussBlur(m, w, h, sigma)
+	}
+}
+
 func gaussBlur(m []float32, w, h int, sigma float64) {
 	// The sizes of the boxes, as in "Fast Almost-Gaussian Filtering".
 	n := 3.0

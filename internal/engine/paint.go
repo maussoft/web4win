@@ -589,10 +589,6 @@ func (p *painter) temit(op Op) {
 		}
 		op.Pts = pts
 		op.Color = s.Color
-		if s.Blur > 0 {
-			// Without blurring, a blurred shadow is fainter.
-			op.Color.A = uint8(float64(op.Color.A) * min(1, 2/s.Blur))
-		}
 	}
 	p.emit(op)
 }
@@ -610,6 +606,17 @@ func (p *painter) text(fr *frag) {
 				sh.Color = st.Color
 			}
 			p.shadow = &sh
+			if sh.Blur > 0 {
+				// Drawn on a layer that is blurred, around the text and
+				// its decorations.
+				f := fr.font
+				m := math.Ceil(1.5*sh.Blur) + f.Ascent()
+				r := Rect{fr.x + sh.X - m, fr.y + sh.Y - f.Ascent() - m, fr.w + 2*m, f.Ascent() + f.Descent() + 2*m}
+				p.emit(Op{Kind: OpLayer, Width: 1, Radius: sh.Blur, R: r})
+				p.text(fr)
+				p.emit(Op{Kind: OpLayerEnd, Width: 1})
+				continue
+			}
 			p.text(fr)
 		}
 		p.shadow = nil

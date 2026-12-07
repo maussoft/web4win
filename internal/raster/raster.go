@@ -574,7 +574,8 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
 		r     image.Rectangle
 		layer canvas // nil: draws into the layer below
 		mask  *image.Alpha
-		alpha uint8 // a layer of OpLayer, put on the one below with this opacity
+		alpha uint8   // a layer of OpLayer, put on the one below with this opacity
+		blur  float64 // the blur radius of a layer of OpLayer
 	}
 	clips := []clip{{r: dst.Bounds(), layer: dst}}
 	target := func() canvas {
@@ -635,12 +636,18 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
 			}
 		case engine.OpLayer:
 			r := clips[len(clips)-1].r
+			if op.Radius > 0 {
+				r = toRect(op.R).Intersect(r)
+			}
 			a := uint8(math.Round(max(0, min(1, op.Width)) * 255))
-			clips = append(clips, clip{r: r, layer: image.NewRGBA64(r), alpha: a})
+			clips = append(clips, clip{r: r, layer: image.NewRGBA64(r), alpha: a, blur: op.Radius})
 		case engine.OpLayerEnd:
 			if len(clips) > 1 {
 				c := clips[len(clips)-1]
 				clips = clips[:len(clips)-1]
+				if c.blur > 0 {
+					blurLayer(c.layer.(*image.RGBA64), c.blur)
+				}
 				if c.alpha > 0 {
 					draw.DrawMask(target(), c.r, c.layer, c.r.Min, image.NewUniform(color.Alpha{A: c.alpha}), image.Point{}, draw.Over)
 				}
@@ -900,4 +907,42 @@ func (f *Font) WebMetric(metric string) (float64, bool) {
 		v *= f.web.SizeAdjust
 	}
 	return v, v > 0
+}
+
+// blurLayer blurs the premultiplied channels of a layer as a shadow is
+// by blur radius blur.
+func blurLayer(m *image.RGBA64, blur float64) {
+	w, h := m.Rect.Dx(), m.Rect.Dy()
+	if w <= 0 || h <= 0 {
+		return
+	}
+	ch := make([]float32, w*h)
+	for c := range 4 {
+		for y := range h {
+			for x := range w {
+				i := y*m.Stride + x*8 + c*2
+				ch[y*w+x] = float32(uint16(m.Pix[i])<<8 | uint16(m.Pix[i+1]))
+			}
+		}
+		engine.GaussBlur(ch, w, h, blur)
+		for y := range h {
+			for x := range w {
+				v := uint16(max(0, min(65535, math.Round(float64(ch[y*w+x])))))
+				i := y*m.Stride + x*8 + c*2
+				m.Pix[i], m.Pix[i+1] = uint8(v>>8), uint8(v)
+			}
+		}
+	}
+	// Rounding must not leave a colour above the alpha.
+	for y := range h {
+		for x := range w {
+			i := y*m.Stride + x*8
+			a := m.Pix[i+6 : i+8]
+			for c := range 3 {
+				if p := m.Pix[i+c*2 : i+c*2+2]; p[0] > a[0] || p[0] == a[0] && p[1] > a[1] {
+					p[0], p[1] = a[0], a[1]
+				}
+			}
+		}
+	}
 }
