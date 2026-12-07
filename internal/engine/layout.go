@@ -1,11 +1,13 @@
 package engine
 
 import (
+	"image"
 	"math"
 	"strconv"
 	"strings"
 
 	"github.com/maussoft/web4win/internal/css"
+	"github.com/maussoft/web4win/internal/svg"
 	"golang.org/x/net/html/atom"
 )
 
@@ -1736,15 +1738,12 @@ func (l *layouter) marker(b *Box, lx float64) {
 	} else if fb := firstBaseline(b); fb != 0 {
 		base = fb
 	}
-	if st.ListImage != "" && b.markerKind == markerNormal {
-		if img := l.doc.Images[st.ListImage]; img != nil {
-			w, h := imageSize(img)
-			w, h = w*l.scale, h*l.scale
+	if b.markerKind == markerNormal && (st.ListImage != "" || st.ListGradient != nil) {
+		if img, w, h := l.markerImage(st); img != nil {
 			x := lx - w - 7*l.scale // the gap browsers leave after an image marker
 			b.markerOp = append(b.markerOp, Op{Kind: OpImage, R: Rect{x, base - h, w, h}, Img: img})
 			return
 		}
-		l.doc.wantImage(st.ListImage)
 		if !ok {
 			return
 		}
@@ -1804,10 +1803,9 @@ func (l *layouter) markerLine(b *Box) (above, below float64) {
 	}
 	above, below = half(b.st)
 	st, _, _, ok := listMarker(b)
-	if st.ListImage != "" && b.markerKind == markerNormal {
-		if img := l.doc.Images[st.ListImage]; img != nil {
-			_, h := imageSize(img)
-			return max(above, h*l.scale), below
+	if b.markerKind == markerNormal && (st.ListImage != "" || st.ListGradient != nil) {
+		if img, _, h := l.markerImage(st); img != nil {
+			return max(above, h), below
 		}
 	}
 	if ok && st != b.st {
@@ -1815,6 +1813,49 @@ func (l *layouter) markerLine(b *Box) (above, below float64) {
 		above, below = max(above, a), max(below, d)
 	}
 	return above, below
+}
+
+// markerImage returns the image of list-style-image with style st and its
+// size in device pixels, or nil while it is not loaded. An image without
+// a natural size, as a gradient, is sized to fit a square of 1em.
+func (l *layouter) markerImage(st *Style) (image.Image, float64, float64) {
+	em := st.FontSize
+	if g := st.ListGradient; g != nil {
+		return l.doc.gradientImage(g, em, em), em, em
+	}
+	img := l.doc.Images[st.ListImage]
+	if img == nil {
+		l.doc.wantImage(st.ListImage)
+		return nil, 0, 0
+	}
+	si, ok := img.(*svg.Image)
+	if !ok || si.Src == "" {
+		w, h := imageSize(img)
+		return img, w * l.scale, h * l.scale
+	}
+	w, h, ratio := svg.Natural(si.Src)
+	w, h = w*l.scale, h*l.scale
+	switch {
+	case w > 0 && h > 0:
+	case w > 0:
+		h = em
+		if ratio > 0 {
+			h = w / ratio
+		}
+	case h > 0:
+		w = em
+		if ratio > 0 {
+			w = h * ratio
+		}
+	case ratio > 0:
+		w, h = min(em, em*ratio), min(em, em/ratio)
+	default:
+		w, h = em, em
+	}
+	if m := l.doc.svgImage(si, int(math.Round(w)), int(math.Round(h)), l.scale, true); m != nil {
+		return m, w, h
+	}
+	return nil, 0, 0
 }
 
 // markerKind tells how the content of ::marker makes the marker.
@@ -1851,7 +1892,7 @@ func listMarker(b *Box) (st *Style, text string, shape, ok bool) {
 // hasMarker reports whether a list item has a marker.
 func hasMarker(b *Box) bool {
 	_, _, _, ok := listMarker(b)
-	return ok || b.markerKind == markerNormal && b.st.ListImage != ""
+	return ok || b.markerKind == markerNormal && (b.st.ListImage != "" || b.st.ListGradient != nil)
 }
 
 func firstBaseline(b *Box) float64 {

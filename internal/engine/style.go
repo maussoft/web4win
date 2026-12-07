@@ -106,6 +106,7 @@ type Style struct {
 	TextIndent                     css.Length
 	LetterSpacing, WordSpacing     float64
 	ListType, ListPos, ListImage   string
+	ListGradient                   *Gradient // list-style-image as a gradient
 	BorderCollapse                 bool
 	BorderSpacing, BorderSpacingV  float64 // horizontal and vertical
 	FlexDir, FlexWrap              string
@@ -189,7 +190,7 @@ func (s *Style) inherit() *Style {
 	c.fill = s.fill
 	c.Direction = s.Direction
 	c.CaptionBottom = s.CaptionBottom
-	c.ListType, c.ListPos, c.ListImage = s.ListType, s.ListPos, s.ListImage
+	c.ListType, c.ListPos, c.ListImage, c.ListGradient = s.ListType, s.ListPos, s.ListImage, s.ListGradient
 	c.Visibility, c.BorderCollapse, c.BorderSpacing, c.Cursor = s.Visibility, s.BorderCollapse, s.BorderSpacing, s.Cursor
 	c.BorderSpacingV = s.BorderSpacingV
 	c.Vars, c.DecoAll, c.WordBreak, c.Hyphens = s.Vars, s.DecoAll, s.WordBreak, s.Hyphens
@@ -1035,16 +1036,15 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	case "list-style-position":
 		s.ListPos = lv
 	case "list-style-image":
-		if u := css.URL(v); u != "" {
-			s.ListImage = resolveURL(baseURL, u)
-		} else {
-			s.ListImage = ""
+		if img, ok := s.parseBgImage(v, baseURL); ok {
+			s.ListImage, s.ListGradient = img.URL, img.Gradient
 		}
 	case "list-style":
 		// The shorthand sets what it does not name to the initial value.
 		// Each part at most once; none is the type or the image, which
 		// ever is not named, or both.
 		typ, pos, img := "disc", "outside", ""
+		var grad *Gradient
 		hasType, hasImg, hasPos, nones := false, false, false, 0
 		for _, x := range css.Fields(v) {
 			lx := strings.ToLower(x)
@@ -1054,11 +1054,12 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 					return
 				}
 				pos, hasPos = lx, true
-			case css.URL(x) != "":
-				if hasImg {
+			case css.URL(x) != "" || strings.Contains(lx, "gradient("):
+				bi, ok := s.parseBgImage(x, baseURL)
+				if hasImg || !ok {
 					return
 				}
-				img, hasImg = resolveURL(baseURL, css.URL(x)), true
+				img, grad, hasImg = bi.URL, bi.Gradient, true
 			case lx == "none":
 				nones++
 			default:
@@ -1077,7 +1078,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		case nones >= 1 && !hasType:
 			typ = "none"
 		}
-		s.ListType, s.ListPos, s.ListImage = typ, pos, img
+		s.ListType, s.ListPos, s.ListImage, s.ListGradient = typ, pos, img, grad
 	case "border-collapse":
 		s.BorderCollapse = lv == "collapse"
 	case "border-spacing":
@@ -1860,8 +1861,10 @@ func (s *Style) copyProp(prop string, p *Style) {
 	case "list-style", "list-style-type":
 		s.ListType = p.ListType
 		if prop == "list-style" {
-			s.ListPos, s.ListImage = p.ListPos, p.ListImage
+			s.ListPos, s.ListImage, s.ListGradient = p.ListPos, p.ListImage, p.ListGradient
 		}
+	case "list-style-image":
+		s.ListImage, s.ListGradient = p.ListImage, p.ListGradient
 	case "box-sizing":
 		s.BoxSizing = p.BoxSizing
 	case "content":
