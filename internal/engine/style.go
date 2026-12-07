@@ -112,6 +112,7 @@ type Style struct {
 	WSTrim                         uint8  // white-space-trim: trimBefore, trimAfter and trimInner
 	WordSpaceTransform             string // word-space-transform: "" for none, space or ideographic-space
 	HangPunct                      uint8  // hanging-punctuation: hangFirst, hangLast, hangForceEnd, hangAllowEnd
+	TextJustify                    string // text-justify: "" for auto, none, inter-word or inter-character
 	HyphenChar                     string // hyphenate-character, when hyphenCharSet
 	hyphenCharSet                  bool
 	VAlign                         string
@@ -205,7 +206,7 @@ func (s *Style) inherit() *Style {
 	c.LineHeight, c.lineFactor, c.lineZero = s.LineHeight, s.lineFactor, s.lineZero
 	c.TextAlign, c.TextTransform, c.TextIndent = s.TextAlign, s.TextTransform, s.TextIndent
 	c.WSCollapse, c.NoWrap, c.WrapStyle, c.TabSize, c.TabPx = s.WSCollapse, s.NoWrap, s.WrapStyle, s.TabSize, s.TabPx
-	c.WordSpaceTransform, c.HangPunct = s.WordSpaceTransform, s.HangPunct
+	c.WordSpaceTransform, c.HangPunct, c.TextJustify = s.WordSpaceTransform, s.HangPunct, s.TextJustify
 	c.OverflowWrap, c.LineBreak, c.HyphenChar, c.hyphenCharSet = s.OverflowWrap, s.LineBreak, s.HyphenChar, s.hyphenCharSet
 	c.TextAlignLast, c.HideEmpty, c.AlignBlocks = s.TextAlignLast, s.HideEmpty, s.AlignBlocks
 	c.LetterSpacing, c.WordSpacing = s.LetterSpacing, s.WordSpacing
@@ -1198,6 +1199,15 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		s.TextTransform = lv
 	case "white-space", "white-space-collapse", "text-wrap", "text-wrap-mode", "text-wrap-style", "white-space-trim":
 		s.setWhiteSpace(prop, lv)
+	case "text-justify":
+		switch lv {
+		case "auto":
+			s.TextJustify = ""
+		case "none", "inter-word", "inter-character":
+			s.TextJustify = lv
+		case "distribute":
+			s.TextJustify = "inter-character" // a legacy alias
+		}
 	case "hanging-punctuation":
 		// none | [ first || [ force-end | allow-end ] || last ]
 		var v uint8
@@ -2139,6 +2149,8 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.WordSpaceTransform = p.WordSpaceTransform
 	case "hanging-punctuation":
 		s.HangPunct = p.HangPunct
+	case "text-justify":
+		s.TextJustify = p.TextJustify
 	case "white-space-collapse":
 		s.WSCollapse = p.WSCollapse
 	case "text-wrap":
@@ -2285,7 +2297,7 @@ var inheritedProps = map[string]bool{
 	"list-style-image": true, "visibility": true, "border-collapse": true, "border-spacing": true,
 	"cursor": true, "quotes": true, "direction": true, "word-break": true, "overflow-wrap": true,
 	"word-wrap": true, "white-space-collapse": true, "text-wrap": true, "text-wrap-mode": true,
-	"text-wrap-style": true, "word-space-transform": true, "hanging-punctuation": true, "tab-size": true, "-moz-tab-size": true, "line-break": true, "hyphens": true,
+	"text-wrap-style": true, "word-space-transform": true, "hanging-punctuation": true, "text-justify": true, "tab-size": true, "-moz-tab-size": true, "line-break": true, "hyphens": true,
 	"-webkit-hyphens": true, "text-underline-offset": true, "text-decoration-skip-spaces": true, "text-decoration-skip-ink": true, "text-underline-position": true, "text-shadow": true,
 	"hyphenate-character": true, "-webkit-hyphenate-character": true, "block-ellipsis": true, "orphans": true, "widows": true,
 }

@@ -1711,6 +1711,65 @@ func restEmpty(items []item) bool {
 	return true
 }
 
+// justifyAfter tells whether inter-character justification may add room
+// after the cluster c: not after a character of a cursive script.
+func justifyAfter(c string) bool {
+	r, _ := utf8.DecodeLastRuneInString(c)
+	return !Cursive(r)
+}
+
+// justifyClusters splits s where inter-character justification may add
+// room: between characters, but not inside a run of cursive ones.
+func justifyClusters(s string) []string {
+	var cl []string
+	start := 0
+	prev := rune(-1)
+	for i, r := range s {
+		if i > 0 && !(Cursive(prev) && Cursive(r)) && !unicode.Is(unicode.Mn, r) {
+			cl = append(cl, s[start:i])
+			start = i
+		}
+		prev = r
+	}
+	if start < len(s) {
+		cl = append(cl, s[start:])
+	}
+	return cl
+}
+
+// justifyGaps is the number of justification opportunities after the
+// item: after a space unless text-justify is none, and with
+// inter-character after each character and atomic box, but not after the
+// last of the line.
+func justifyGaps(it *item, lastOfLine bool) int {
+	n := 0
+	switch it.kind {
+	case itSpace:
+		if it.st.TextJustify != "none" {
+			n = 1
+		}
+	case itText:
+		if it.st.TextJustify == "inter-character" {
+			for _, c := range justifyClusters(it.text) {
+				if justifyAfter(c) {
+					n++
+				}
+			}
+			if lastOfLine && n > 0 && !justifyAfter(it.text) {
+				return n // the last character takes no room after it anyway
+			}
+		}
+	case itAtomic:
+		if it.box != nil && it.box.parent != nil && it.box.parent.st.TextJustify == "inter-character" {
+			n = 1
+		}
+	}
+	if lastOfLine && n > 0 {
+		n--
+	}
+	return n
+}
+
 // trailSpacing is the letter-spacing after the last character of the
 // item, which is left out at the end of a line.
 func trailSpacing(it *item) float64 {
@@ -2093,10 +2152,13 @@ trail:
 			lastContent = n
 		}
 	}
+	// The justification opportunities: spaces, and with text-justify:
+	// inter-character also the characters but the last on the line.
 	for n, k := range li {
-		if n < lastContent && items[k].kind == itSpace && !trailing[k] {
-			spaces++
+		if n > lastContent || trailing[k] {
+			continue
 		}
+		spaces += justifyGaps(&items[k], n == lastContent)
 	}
 	align := b.st.TextAlign
 	justifyLast := false
@@ -2261,7 +2323,7 @@ trail:
 			if hyphenAt >= 0 && it == &items[hyphenAt] {
 				w, text = w+hyphenW, text+hyphen
 			}
-			if it.kind == itSpace && extra > 0 && n < lastContent {
+			if it.kind == itSpace && extra > 0 && n < lastContent && it.st.TextJustify != "none" {
 				w += extra
 			}
 			var dx, dy, s float64
@@ -2277,6 +2339,29 @@ trail:
 				continue
 			}
 			rtl := it.level%2 == 1
+			if it.kind == itText && extra > 0 && it.st.TextJustify == "inter-character" {
+				// Each cluster of characters on its own, with the extra
+				// room after it.
+				flushRun()
+				cl := justifyClusters(text)
+				last := n == lastContent
+				if rtl {
+					slices.Reverse(cl)
+				}
+				for i, c := range cl {
+					cw := l.textWidth(it.st, it.font, c)
+					fr := frag{kind: fText, x: x + dx, y: baseline + s + dy, w: cw, text: c, st: it.st, font: it.font, box: in, rtl: rtl, decoAt: decoBase(it.st, s)}
+					x += cw
+					// Not after the last character of the line, which is the
+					// first cluster drawn of a right-to-left run.
+					if !(last && (rtl && i == 0 || !rtl && i == len(cl)-1)) && justifyAfter(c) {
+						x += extra
+						fr.w += extra
+					}
+					ln.frags = append(ln.frags, fr)
+				}
+				continue
+			}
 			if run != nil && run.st == it.st && run.font == it.font && run.box == in && extra == 0 && run.x+run.w == x+dx && run.rtl == rtl {
 				if rtl {
 					run.text = text + run.text // logical order
@@ -2327,6 +2412,9 @@ trail:
 			}
 			ln.frags = append(ln.frags, frag{kind: fAtomic, box: k2})
 			x += it.w
+			if extra > 0 && justifyGaps(it, n == lastContent) > 0 {
+				x += extra
+			}
 		case itAbs:
 			// An inline-level absolute box: its static position is where
 			// the line puts it after alignment and bidi reordering, and
