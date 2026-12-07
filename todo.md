@@ -12,7 +12,7 @@ Script-driven tests (testharness.js, Acid3) are out of scope.
 
 Each suite runs as its own test (`TestWPTCSS2`, `TestWPTSelectors` and so
 on) with its own list of known failures in
-`internal/raster/testdata/wpt-*-fail.txt`. Counts are of v0.1.14.
+`internal/raster/testdata/wpt-*-fail.txt`. Counts are of v0.1.15.
 
 - **css/CSS2**: 5801 of 5860 pass.
   - [x] XHTML, bidi, collapsing borders, outlines, floats, clearance and
@@ -44,23 +44,34 @@ on) with its own list of known failures in
     `round`/`space`, gradients, `border-radius`, `box-shadow`
   - [ ] `background-blend-mode`, `background-attachment: local`, extreme
     SVG sizes, root edge cases, inline shadows painted over earlier text
-- **css/css-flexbox**: 846 of 958 pass.
+- **css/css-flexbox**: 897 of 958 pass.
   - [x] the flex layout algorithm of the spec, alignment, baselines,
     wrap, percentages, aspect-ratio, abspos children, paint order
-  - [ ] writing modes, images without a natural size, tables as items,
-    form controls, baseline synthesis
-- **css/css-text**: 1088 of 1466 pass.
+  - [x] images without a natural size, tables as items, stretched form
+    controls, sizing keywords as flex bases
+  - [ ] writing modes (55, also all baseline synthesis), scrollbars that
+    take room, flex-container-min/max-content-001 (the newer intrinsic
+    size algorithm), gap-015 and row-001 that conflict with row-003/004
+- **css/css-text**: 1235 of 1466 pass.
   - [x] white-space, line breaking (UAX 14 basics), word-break,
     overflow-wrap, soft hyphens, tab-size, text-align
   - [x] web fonts, shaping across inline boxes (boundary-shaping),
     letter-spacing without cursive scripts and ignorable characters
-  - [ ] textarea layout, `text-wrap: balance`, `hyphens: auto`,
-    auto-phrase (also wbr-nobr-001/002), `text-justify: inter-character`
-    (letter-spacing-ligatures-001), more of UAX 14
-- **css/css-text-decor**: 245 of 311 pass.
+  - [x] textarea layout, `text-wrap: balance`, `hyphens: auto` (English),
+    `white-space-trim`, `word-space-transform`, `hanging-punctuation`,
+    `text-justify`, `line-break` strictness, full-width and
+    language-specific `text-transform`, segment breaks in CJK
+  - [ ] `text-autospace` (19), `text-fit` (10), auto-phrase, hyphenation
+    of other languages and `hyphenate-limit-*`, Thai dictionary breaks,
+    letter-spacing in bidi and ligatures, hanging-punctuation-first-ascii-quote
+    (its reference needs script)
+- **css/css-text-decor**: 294 of 311 pass.
   - [x] decoration lines, styles, colors, thickness, offsets, `text-shadow`
-  - [ ] `text-decoration-inset`, skip-ink, emphasis marks, text-stroke,
-    blurred text shadows
+  - [x] `text-decoration-inset`, `-skip-ink`, `-skip-spaces`,
+    `-webkit-text-stroke`, blurred text shadows, `from-font` thickness
+    and position
+  - [ ] emphasis marks (need ruby layout first: about 160 tests pass now
+    only because neither side draws them), vertical writing modes
 - **css/css-values**: 116 of 177 pass.
   - [x] calc() and the math functions, viewport and font units, `attr()`,
     `sibling-index()`, ex units of web fonts
@@ -73,7 +84,7 @@ on) with its own list of known failures in
     on screen (GDI fades each op)
 - **css/css-box**: 39 of 39 pass.
   - [x] `margin-trim`, multicol spanners
-- **css/css-sizing**: 477 of 572 pass.
+- **css/css-sizing**: 484 of 572 pass.
   - [x] `aspect-ratio`, `min-content`/`max-content`/`fit-content`/
     `stretch` sizes, size containment, `contain-intrinsic-size`
   - [ ] iframes, replaced elements like video and object, writing modes,
@@ -104,27 +115,33 @@ on) with its own list of known failures in
   - [ ] reversed lists nested directly in a list (8 tests expect the
     ancestor scoping of csswg issue 5477 that the spec dropped, and
     would break counter-list-item-2)
-- **css/css-overflow**: 426 of 583 pass.
+- **css/css-overflow**: 510 of 583 pass.
   - [x] `text-overflow`, `line-clamp`, `overflow-x`/`-y`,
     `overflow-clip-margin`
-  - [ ] `::scroll-marker` and scroll buttons, line-clamp with ruby or
-    multicol, bidi and vertical ellipses
+  - [x] `::scroll-marker`, `::scroll-marker-group` and `::scroll-button`
+    at the initial scroll position, `continue: discard` in multicol,
+    bidi ellipses
+  - [ ] the ic unit (waits for `text-autospace`), rounded overflow clips
+    (overflow-clip-margin-010 has a radius off by 0.02px), line-clamp
+    with ruby or floats, CSS styling of SVG children, scrollbars
 - **css/css-display**: 110 of 123 pass.
   - [x] multi-keyword `display`, `run-in`, `display: contents`
   - [ ] `display: contents` on form controls and details, run-in cases
-- **css/css-grid**: 721 of 1674 pass.
+- **css/css-grid**: 764 of 1674 pass.
   - [x] the grid track sizing algorithm, placement, named areas,
     alignment, baselines, abspos in grid areas
-  - [ ] subgrid (46), grid-lanes/masonry (about 800, out of scope),
-    writing modes
-- **css/css-fonts**: 259 of 349 pass.
+  - [x] subgrid (71 of 89)
+  - [ ] grid-lanes/masonry (about 800, out of scope), writing modes,
+    `align-content: baseline` and `justify-self: baseline`, subgrid
+    grid-gap-002/003 (the references put the edges in one track)
+- **css/css-fonts**: 260 of 349 pass.
   - [x] web fonts: `@font-face` with WOFF/WOFF2, font matching, OpenType
     shaping and features, variable fonts, `font-size-adjust`
   - [ ] font-palette, system-ui, font-variant-emoji, font-synthesis cases
   - [ ] the GDI painter still adds letter-spacing after the letters of
     cursive scripts, which layout leaves out (only the test painter
     follows it)
-- **html/rendering**: 211 of 280 pass.
+- **html/rendering**: 214 of 280 pass.
   - [x] presentational hints as the HTML standard maps them (tables with
     border, frame, rules, cellpadding and dimension parsing, hr, br clear,
     align on div and cells with their blocks, image attributes, list
