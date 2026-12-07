@@ -328,12 +328,17 @@ func (l *layouter) clampBlock(b, k *Box, y, cssH float64, fl *floats) bool {
 }
 
 // clampAfterBlock checks a child k of b that was laid out from y0 and
-// counted no lines: when it does not fit, the clamp point is before it.
-// It returns where the content of b goes on.
+// counted no lines: when it does not fit, or its first line did not, the
+// clamp point is before it. It returns where the content of b goes on.
 func (l *layouter) clampAfterBlock(b, k *Box, y0, y float64, linesBefore *line) float64 {
 	c := l.clamp
-	if c == nil || c.done || c.last != linesBefore {
+	if c == nil || c.last != linesBefore {
 		return y
+	}
+	if c.done {
+		// The clamp point was passed in k, before any of its lines.
+		hideClamped(k, false)
+		return y0
 	}
 	if y+c.trail(b) > c.box.y+c.limit+0.01 {
 		c.done, c.contentAfter = true, true
