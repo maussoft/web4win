@@ -54,6 +54,51 @@ type flexKey struct {
 	ok            bool
 }
 
+// flexSize is the size a layout of a flex item came to: see
+// flexItemMeasure. The baselines are from the top of the border box.
+type flexSize struct {
+	key                flexKey
+	h, contentH        float64
+	capTop, capBottom  float64
+	hasBase            bool
+	baseline, lastBase float64
+}
+
+// maxFlexSizes is the most sizes a flex item remembers.
+const maxFlexSizes = 8
+
+// flexItemMeasure is flexItemLayout for the size of the item only, for a
+// caller that lays it out for real afterwards or does not use its
+// layout. A layout it measured before is not done again: an item is
+// measured and laid out at different sizes by every layout of its
+// container, and so are the items inside it, which would otherwise take
+// time exponential in how deeply flex containers nest.
+func (l *layouter) flexItemMeasure(k, c *Box, w, h float64, hDef, ignoreH bool) flexSize {
+	key := flexKey{w, h, c.w, c.cssHeight, hDef, ignoreH, true}
+	if k.flexLast != key {
+		for _, s := range k.flexSizes {
+			if s.key == key {
+				return s
+			}
+		}
+	}
+	l.flexItemLayout(k, c, w, h, hDef, ignoreH)
+	top := k.y - k.p[0] - k.b[0]
+	s := flexSize{key, k.h, k.contentH, k.capTop, k.capBottom, k.hasBase, k.baseline - top, k.lastBase - top}
+	if len(k.flexSizes) >= maxFlexSizes {
+		k.flexSizes = k.flexSizes[1:]
+	}
+	k.flexSizes = append(k.flexSizes, s)
+	return s
+}
+
+// forgetFlexLayouts makes the next layout of k as a flex item a new
+// one, after something its layout depends on changed.
+func forgetFlexLayouts(k *Box) {
+	k.flexLast = flexKey{}
+	k.flexSizes = nil
+}
+
 // flexLine is a line of flex items.
 type flexLine struct {
 	items          []*flexItem
@@ -313,6 +358,11 @@ func (l *layouter) layoutFlexSized(c *Box, cssH, pctH float64) {
 			if r := k.aspectRatio(); r > 0 && k.kind != kReplaced && k.st.Height.Auto {
 				// The height follows from the width through the ratio.
 				h = k.clampH(k.ratioConv(it.main, false), c.cssHeight)
+			}
+			if it.align == "stretch" {
+				// It is laid out again at the cross size of its line.
+				it.crossOf(k, l.flexItemMeasure(k, c, it.main, h, true, false))
+				continue
 			}
 			l.flexItemLayout(k, c, it.main, h, true, false)
 		} else {
@@ -896,10 +946,10 @@ func (l *layouter) newFlexItem(k, c *Box, ax flexAxes, pctMain float64) *flexIte
 		case ratio > 0:
 			contentMain = k.ratioConv(cross, false)
 		default:
-			l.flexItemLayout(k, c, cross, -1, false, true)
-			contentMain = k.h
+			m := l.flexItemMeasure(k, c, cross, -1, false, true)
+			contentMain = m.h
 			if k.kind == kBlock || k.kind == kFlex {
-				contentMain = k.contentH
+				contentMain = m.contentH
 			}
 		}
 		return contentMain
@@ -989,10 +1039,10 @@ func (l *layouter) newFlexItem(k, c *Box, ax flexAxes, pctMain float64) *flexIte
 		default:
 			s = content()
 			if ratio > 0 && k.kind != kReplaced {
-				l.flexItemLayout(k, c, cross, -1, false, true)
-				h := k.h
+				m := l.flexItemMeasure(k, c, cross, -1, false, true)
+				h := m.h
 				if k.kind == kBlock || k.kind == kFlex {
-					h = k.contentH
+					h = m.contentH
 				}
 				s = max(s, h)
 			}
@@ -1014,8 +1064,8 @@ func (l *layouter) newFlexItem(k, c *Box, ax flexAxes, pctMain float64) *flexIte
 		if row {
 			it.minMain = max(it.minMain, cmn-k.bpH())
 		} else {
-			l.flexItemLayout(k, c, cross, -1, false, true)
-			if caps := k.capTop + k.capBottom; caps > 0 {
+			m := l.flexItemMeasure(k, c, cross, -1, false, true)
+			if caps := m.capTop + m.capBottom; caps > 0 {
 				if !ks.Basis.Auto {
 					it.base += caps
 				}
@@ -1024,7 +1074,7 @@ func (l *layouter) newFlexItem(k, c *Box, ax flexAxes, pctMain float64) *flexIte
 				}
 				it.maxMain += caps
 			}
-			it.minMain = max(it.minMain, k.h)
+			it.minMain = max(it.minMain, m.h)
 		}
 	}
 	it.base = max(0, it.base)
@@ -1324,7 +1374,7 @@ func (l *layouter) flexColumnIntrinsic(b *Box, kids []*Box) (float64, float64) {
 		if !basis.Auto && !basis.IsPct() {
 			h = k.contentHeight(basis, 0)
 		} else {
-			k.flexLast = flexKey{}
+			forgetFlexLayouts(k)
 			l.layoutAtomic(k, kx+m, -1)
 			h = k.h
 		}
@@ -1414,6 +1464,19 @@ func (l *layouter) flexItemCross(it *flexItem, row bool) {
 	} else {
 		// A baseline synthesized from the border box.
 		it.ascent = mb.H - k.m[2]
+		it.descent = k.m[2]
+	}
+}
+
+// crossOf is flexItemCross for a row item k from a size it measured.
+func (it *flexItem) crossOf(k *Box, s flexSize) {
+	bh := s.h + k.bpV()
+	it.cross = bh + k.m[0] + k.m[2]
+	if s.hasBase && k.kind != kReplaced {
+		it.ascent = k.m[0] + s.baseline
+		it.descent = bh + k.m[2] - s.lastBase
+	} else {
+		it.ascent = k.m[0] + bh
 		it.descent = k.m[2]
 	}
 }

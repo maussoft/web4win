@@ -340,7 +340,7 @@ func (g *gridLayout) layoutItem(it *gridItem, aw, ah float64) {
 	if k.sg != nil {
 		// A subgrid takes its tracks from this layout.
 		k.sg.pg, k.sg.pit = g, it
-		k.flexLast = flexKey{}
+		forgetFlexLayouts(k)
 	}
 	w, h := g.itemSize(it, aw, ah)
 	l.flexItemLayout(k, c, max(0, w), h, true, false)

@@ -106,10 +106,11 @@ type Box struct {
 	// is painted: capTop above the top border, capBottom below the bottom.
 	capTop, capBottom float64
 	staticY           float64
-	staticTop         *Box    // when set, the static position is the top of its content
-	staticFlex        *Box    // when set, the flex or grid container whose static position rules apply
-	flexLast          flexKey // the last layout as a flex item
-	pctInside         int8    // 2 when heights inside depend on its height, 1 when not, 0 unknown
+	staticTop         *Box       // when set, the static position is the top of its content
+	staticFlex        *Box       // when set, the flex or grid container whose static position rules apply
+	flexLast          flexKey    // the last layout as a flex item
+	flexSizes         []flexSize // the sizes of earlier layouts as a flex item
+	pctInside         int8       // 2 when heights inside depend on its height, 1 when not, 0 unknown
 	floatList         *floats
 	baseline          float64 // of the first line, for inline-block and table cells
 	hasBase           bool
