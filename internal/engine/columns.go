@@ -261,8 +261,17 @@ func (c *mcCollect) rows(k *Box) {
 			r := it.sp.borderBox()
 			c.add(mcUnit{top: r.Y, bot: r.Bottom(), kind: uMono})
 		default:
-			c.pendTop = min(c.pendTop, it.sp.borderBox().Y)
+			r := it.sp.borderBox()
+			c.pendTop = min(c.pendTop, r.Y)
+			if avoidBreak(it.sp.st.Cols.Inside) {
+				c.add(mcUnit{top: r.Y, bot: r.Bottom(), kind: uAvoid})
+				c.pendTop = r.Y
+			}
+			m := len(c.seg().units)
 			c.collect(it.sp)
+			if m == len(c.seg().units) {
+				c.add(mcUnit{top: r.Y, bot: r.Bottom(), kind: uSoft})
+			}
 		}
 	}
 	r := k.borderBox()
@@ -644,7 +653,7 @@ func (l *layouter) mcRows(b *Box, m *multicol, segs []mcSeg, cssH, avail float64
 	// begin returns where something that needs room high starts at y or
 	// after it goes, the room there, and whether the end of a
 	// fragmentainer of outer limits it.
-	begin := func(y, need float64) (float64, float64, bool) {
+	begin := func(y, need float64, breaks bool) (float64, float64, bool) {
 		for range 1000 {
 			fr := fragRange{math.Inf(-1), math.Inf(1)}
 			if outer != nil {
@@ -678,7 +687,7 @@ func (l *layouter) mcRows(b *Box, m *multicol, segs []mcSeg, cssH, avail float64
 			}
 			if need > room+mcEps {
 				switch {
-				case cut && y > fr.top+mcEps:
+				case cut && y > fr.top+mcEps && !breaks:
 					y, gridTop = fr.bot, fr.bot
 					continue
 				case !cut && slotted && y > top+mcEps && avail+rowGap > 0:
@@ -708,7 +717,7 @@ func (l *layouter) mcRows(b *Box, m *multicol, segs []mcSeg, cssH, avail float64
 			// last row of columns.
 			room, cut := math.Inf(1), false
 			if slotted || outer != nil {
-				y, room, cut = begin(y, 0)
+				y, room, cut = begin(y, 0, true)
 			}
 			if !slotted && !math.IsInf(avail, 1) {
 				own := avail
@@ -851,7 +860,7 @@ func (l *layouter) mcRows(b *Box, m *multicol, segs []mcSeg, cssH, avail float64
 			if slotted || outer != nil {
 				// In the room left in its slot or fragmentainer, else
 				// in the next one.
-				y, _, _ = begin(y, sh)
+				y, _, _ = begin(y, sh, !monolithic(k) && !avoidBreak(k.st.Cols.Inside))
 			}
 			// From where the content before it ends, with the margin
 			// between them.
