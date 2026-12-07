@@ -647,6 +647,15 @@ func (l *layouter) layoutMulticol(b *Box, cssH float64, mc *margins, fl *floats)
 	}
 	p := mcPlacer{pieces: pieces, atomic: map[*Box]int{}}
 	p.content(b)
+	for i := range b.markerOp {
+		// The marker goes with its line.
+		op := &b.markerOp[i]
+		c := pieces[p.at(op.R.Y+op.R.H/2)]
+		op.R.X += c.dx
+		op.R.Y += c.dy
+		op.X += c.dx
+		op.Y += c.dy
+	}
 	// The baselines are those of the first and the last line.
 	if b.hasBase {
 		b.baseline += pieces[p.at(b.baseline)].dy
