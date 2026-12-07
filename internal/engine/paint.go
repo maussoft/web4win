@@ -5,6 +5,7 @@ import (
 	"image"
 	"image/draw"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -168,7 +169,7 @@ func (p *painter) stackingContext(b *Box) {
 	}
 	hoist = func(k *Box, cl, abs []Rect) {
 		for _, c := range k.kids {
-			if c.st.positioned() {
+			if c.layered() {
 				// In tree order, which the sort by z-index keeps.
 				c.hoisted = true
 				switch c.st.Position {
@@ -198,7 +199,7 @@ func (p *painter) stackingContext(b *Box) {
 			if c.hoisted && !ownContext(b) && b.parent != nil {
 				continue // painted by the stacking context above
 			}
-			if c.st.positioned() {
+			if c.layered() {
 				c.flowClips = nil
 				if c.st.Position == "relative" || c.st.Position == "sticky" {
 					c.flowClips = cl
@@ -248,7 +249,7 @@ func (p *painter) stackingContext(b *Box) {
 // context.
 func (p *painter) outlines(b *Box) {
 	for _, k := range b.kids {
-		if k.st.positioned() {
+		if k.layered() {
 			continue // in a stacking context of its own, or painted there
 		}
 		p.outline(k)
@@ -324,9 +325,32 @@ func inLine(b, k *Box) bool {
 	return (b.inlineFC || b.kind == kInline) && k.isInlineLevel() && k.atomic()
 }
 
+// layered tells that a box is painted in a layer of the stacking context
+// of its own: a positioned box, or a flex or grid item with a z-index.
+func (b *Box) layered() bool {
+	return b.st.positioned() || !b.st.ZAuto && b.parent != nil && (b.parent.kind == kFlex || b.parent.kind == kGrid)
+}
+
+// isItem tells that a box is a flex or grid item, which paints as an
+// inline block does.
+func (b *Box) isItem() bool {
+	return b.parent != nil && (b.parent.kind == kFlex || b.parent.kind == kGrid) && !b.outOfFlow()
+}
+
 func (p *painter) flowBlocks(b *Box) {
+	if b.kind == kFlex || b.kind == kGrid {
+		// The items paint whole, in the order of the order property.
+		kids := slices.Clone(b.kids)
+		sort.SliceStable(kids, func(i, j int) bool { return kids[i].st.Order < kids[j].st.Order })
+		for _, k := range kids {
+			if !k.layered() && !k.outOfFlow() {
+				p.atomic(k)
+			}
+		}
+		return
+	}
 	for _, k := range b.kids {
-		if k.st.positioned() || k.isFloat() || inLine(b, k) {
+		if k.layered() || k.isFloat() || inLine(b, k) {
 			continue
 		}
 		if k.kind == kInline || k.kind == kText || k.kind == kBr {
@@ -347,8 +371,11 @@ func (p *painter) flowBlocks(b *Box) {
 }
 
 func (p *painter) flowFloats(b *Box) {
+	if b.kind == kFlex || b.kind == kGrid {
+		return // painted whole with the items
+	}
 	for _, k := range b.kids {
-		if k.st.positioned() || inLine(b, k) {
+		if k.layered() || inLine(b, k) {
 			continue
 		}
 		if k.isFloat() {
@@ -366,9 +393,12 @@ func (p *painter) flowFloats(b *Box) {
 }
 
 func (p *painter) flowInline(b *Box) {
+	if b.kind == kFlex || b.kind == kGrid {
+		return // painted whole with the items
+	}
 	p.lines(b)
 	for _, k := range b.kids {
-		if k.st.positioned() || k.isFloat() || inLine(b, k) {
+		if k.layered() || k.isFloat() || inLine(b, k) {
 			continue
 		}
 		if k.kind == kInline {
@@ -412,7 +442,7 @@ func (p *painter) lines(b *Box) {
 			case fText:
 				p.text(fr)
 			case fAtomic:
-				if fr.box.st.positioned() {
+				if fr.box.layered() {
 					continue
 				}
 				p.atomic(fr.box)

@@ -17,7 +17,7 @@ type flexItem struct {
 	base, hypo, main float64 // the flex base size, the hypothetical and the used main size
 	minMain, maxMain float64
 	frozen           bool
-	defBasis         bool // the flex basis is definite
+	defBasis         bool    // the flex basis is definite
 	target           float64 // while the flexible lengths are resolved
 	crossW           float64 // in a column: the width it is laid out at
 	defCross         bool    // the cross size is definite

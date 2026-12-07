@@ -53,8 +53,6 @@ css/css-flexbox/flex-item-min-height-min-content-overflow.html
 css/css-flexbox/flex-item-min-width-min-content-max-width.html
 css/css-flexbox/flex-item-transferred-sizes-padding-border-sizing.html
 css/css-flexbox/flex-item-transferred-sizes-padding-content-sizing.html
-css/css-flexbox/flex-item-z-ordering-001.html
-css/css-flexbox/flex-item-z-ordering-002.html
 css/css-flexbox/flexbox-align-self-baseline-horiz-006.xhtml
 css/css-flexbox/flexbox-align-self-baseline-horiz-008.xhtml
 css/css-flexbox/flexbox-align-self-horiz-002.xhtml
@@ -83,8 +81,6 @@ css/css-flexbox/flexbox-column-row-gap-004.html
 css/css-flexbox/flexbox-definite-sizes-003.html
 css/css-flexbox/flexbox-definite-sizes-004.html
 css/css-flexbox/flexbox-flex-wrap-flexing-003.html
-css/css-flexbox/flexbox-items-as-stacking-contexts-001.xhtml
-css/css-flexbox/flexbox-items-as-stacking-contexts-002.html
 css/css-flexbox/flexbox-justify-content-wmvert-001.xhtml
 css/css-flexbox/flexbox-mbp-horiz-002v.xhtml
 css/css-flexbox/flexbox-min-width-auto-006.html
@@ -122,7 +118,6 @@ css/css-flexbox/inline-flexbox-vertical-rl-image-flexitem-crash-print.html
 css/css-flexbox/intrinsic-size/row-001.html
 css/css-flexbox/justify-content-sideways-001.html
 css/css-flexbox/order/order-abs-children-painting-order.html
-css/css-flexbox/order-painting.html
 css/css-flexbox/overflow-top-left.html
 css/css-flexbox/percentage-max-height-003.html
 css/css-flexbox/select-element-multiple.html
