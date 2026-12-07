@@ -1657,6 +1657,9 @@ func markerText(st *Style, n int) (string, bool) {
 // marker makes the marker of a list item, outside its box at the
 // baseline of its first line.
 func (l *layouter) marker(b *Box, lx float64) {
+	// A box can be laid out more than once, as flex and grid items are:
+	// the marker of the last layout replaces the earlier ones.
+	b.markerOp = b.markerOp[:0]
 	st, text, shape, ok := listMarker(b)
 	if !hasMarker(b) {
 		return

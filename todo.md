@@ -12,9 +12,9 @@ Script-driven tests (testharness.js, Acid3) are out of scope.
 
 Each suite runs as its own test (`TestWPTCSS2`, `TestWPTSelectors` and so
 on) with its own list of known failures in
-`internal/raster/testdata/wpt-*-fail.txt`. Counts are of v0.1.10.
+`internal/raster/testdata/wpt-*-fail.txt`. Counts are of v0.1.11.
 
-- **css/CSS2**: 5780 of 5860 pass.
+- **css/CSS2**: 5782 of 5860 pass.
   - [x] XHTML, bidi, collapsing borders, outlines, floats, clearance and
     margin collapsing; `min-content` and `fit-content` widths
   - [ ] abspos static position inside relatively positioned inlines
@@ -74,7 +74,7 @@ on) with its own list of known failures in
     `stretch` sizes, size containment, `contain-intrinsic-size`
   - [ ] iframes, replaced elements like video and object, writing modes,
     grid and flex aspect-ratio corner cases
-- **css/css-position**: 78 of 135 pass.
+- **css/css-position**: 79 of 135 pass.
   - [x] sticky at the initial scroll position, inline containing blocks,
     transforms as containing blocks, translate transforms
   - [ ] multicol, writing modes, sticky after scrolling, static positions

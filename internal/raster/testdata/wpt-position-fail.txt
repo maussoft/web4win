@@ -18,7 +18,6 @@ css/css-position/nested-inline-abspos-child.html
 css/css-position/position-absolute-center-001.html
 css/css-position/position-absolute-center-002.html
 css/css-position/position-absolute-center-007.html
-css/css-position/position-absolute-fit-content.html
 css/css-position/position-absolute-iframe-print-001.sub.html
 css/css-position/position-absolute-iframe-print-002.sub.html
 css/css-position/position-absolute-in-inline-004.html
