@@ -1156,15 +1156,33 @@ func (l *layouter) flexItemLayout(k, c *Box, w, h float64, hDef, ignoreH bool) {
 	case kGrid:
 		l.layoutGrid(k, cssH)
 	case kTable:
-		if ignoreH && !k.st.Height.Auto {
-			// The height of a table is a minimum of its rows.
-			saved := k.st
-			cp := *saved
+		// A table takes the sizes flex layout gives it, as its width and
+		// height, and these are not minimums to it on top of that.
+		saved := k.st
+		cp := *saved
+		cp.BoxSizing = "content-box"
+		cp.Width, cp.MinWidth, cp.MaxWidth = css.Px(k.w), css.Auto, css.Auto
+		switch {
+		case h >= 0:
+			cp.Height, cp.MinHeight, cp.MaxHeight = css.Px(h), css.Auto, css.Auto
+		case ignoreH:
 			cp.Height = css.Auto
-			k.st = &cp
-			defer func() { k.st = saved }()
 		}
-		l.layoutTable(k, 0, k.w+k.mbpH(), c.w)
+		k.st = &cp
+		defer func() { k.st = saved }()
+		w := k.w
+		done := false
+		if saved.Width.Auto {
+			// An auto width that comes out right lets the table lay out
+			// its columns as it would in that room.
+			cp.Width = css.Auto
+			l.layoutTable(k, 0, w+k.mbpH(), c.w)
+			done = math.Abs(k.w-w) < 0.01
+			cp.Width = css.Px(w)
+		}
+		if !done {
+			l.layoutTable(k, 0, w+k.mbpH(), c.w)
+		}
 		k.y = k.m[0] + k.b[0] + k.p[0]
 		l.tableRows(k)
 	default:

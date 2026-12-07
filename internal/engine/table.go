@@ -415,6 +415,26 @@ func (l *layouter) layoutTable(t *Box, x, avail, cbW float64) {
 			fixedMax += maxs[c]
 		}
 	}
+	if remaining < fixedMin {
+		// The percentage columns give up room, down to their minimums,
+		// for the others to have theirs.
+		var over float64
+		for c := range widths {
+			if pcts[c] > 0 {
+				over += widths[c] - mins[c]
+			}
+		}
+		if over > 0 {
+			k := min(1, (fixedMin-remaining)/over)
+			for c := range widths {
+				if pcts[c] > 0 {
+					d := (widths[c] - mins[c]) * k
+					widths[c] -= d
+					remaining += d
+				}
+			}
+		}
+	}
 	switch {
 	case remaining >= fixedMax:
 		// The room left goes to the columns without a width, in
