@@ -537,7 +537,10 @@ func (l *layouter) bidiItems(b *Box, items []item) ([]item, bool) {
 				add(r)
 			}
 		case itSpace:
-			if it.text == "" {
+			if it.autospace {
+				// No character: it takes the level of the characters
+				// around it, see below.
+			} else if it.text == "" {
 				add('​')
 			} else {
 				for _, r := range it.text {
@@ -612,7 +615,12 @@ func (l *layouter) bidiItems(b *Box, items []item) ([]item, bool) {
 			out = append(out, last)
 			continue
 		case itSpace, itAtomic, itBreak, itAbs:
-			if s < len(lv) {
+			if it.autospace && s > 0 && s < len(lv) {
+				// The spacing is put in after reordering, between the
+				// characters it was between: it is at the boundary of
+				// their runs, with the lower level of the two.
+				it.level = min(lv[s-1], lv[s])
+			} else if s < len(lv) {
 				it.level = lv[s]
 			} else {
 				it.level = it.para

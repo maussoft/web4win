@@ -107,11 +107,14 @@ type Style struct {
 	NoWrap                         bool   // text-wrap-mode: nowrap
 	WrapStyle                      string // text-wrap-style: "" for auto, balance, pretty, stable
 	TabSize                        float64
+	AutospaceSize                  float64
 	TabPx                          bool   // tab-size is a length, else a number of spaces
 	WrapAvoid                      bool   // wrap-inside: avoid
 	WSTrim                         uint8  // white-space-trim: trimBefore, trimAfter and trimInner
 	WordSpaceTransform             string // word-space-transform: "" for none, space or ideographic-space
 	HangPunct                      uint8  // hanging-punctuation: hangFirst, hangLast, hangForceEnd, hangAllowEnd
+	NoAutospace                    uint8  // the spacing that text-autospace leaves out: autospaceAlpha, autospaceNumeric
+	Upright                        uint8  // the text is upright: uprightVertical, uprightOrient, uprightCombine
 	TextJustify                    string // text-justify: "" for auto, none, inter-word or inter-character
 	HyphenChar                     string // hyphenate-character, when hyphenCharSet
 	hyphenCharSet                  bool
@@ -207,6 +210,7 @@ func (s *Style) inherit() *Style {
 	c.TextAlign, c.TextTransform, c.TextIndent = s.TextAlign, s.TextTransform, s.TextIndent
 	c.WSCollapse, c.NoWrap, c.WrapStyle, c.TabSize, c.TabPx = s.WSCollapse, s.NoWrap, s.WrapStyle, s.TabSize, s.TabPx
 	c.WordSpaceTransform, c.HangPunct, c.TextJustify = s.WordSpaceTransform, s.HangPunct, s.TextJustify
+	c.NoAutospace, c.AutospaceSize, c.Upright = s.NoAutospace, s.AutospaceSize, s.Upright
 	c.OverflowWrap, c.LineBreak, c.HyphenChar, c.hyphenCharSet = s.OverflowWrap, s.LineBreak, s.HyphenChar, s.hyphenCharSet
 	c.TextAlignLast, c.HideEmpty, c.AlignBlocks = s.TextAlignLast, s.HideEmpty, s.AlignBlocks
 	c.LetterSpacing, c.WordSpacing = s.LetterSpacing, s.WordSpacing
@@ -301,7 +305,7 @@ func rootStyle(vw, vh, scale float64) *Style {
 		Color: css.Color{A: 255}, FontFamily: []string{"serif"}, FontSize: 16 * scale,
 		FontWeight: 400, TextAlign: "start", TabSize: 8, Visibility: "visible", UnderOffset: css.Auto,
 		ListType: "disc", ListPos: "outside", Cursor: "auto", TextIndent: css.Px(0), SkipSpaces: skipStart | skipEnd,
-		rootSize: 16 * scale, vw: vw, vh: vh, scale: scale, sizeKW: true,
+		AutospaceSize: 0.125, rootSize: 16 * scale, vw: vw, vh: vh, scale: scale, sizeKW: true,
 	}
 	s.rootLH = s.lineHeightPx(s.normalLineHeight())
 	c := s.inherit()
@@ -1211,6 +1215,52 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		}
 		if v != 255 {
 			s.HangPunct = v
+		}
+	case "text-autospace":
+		if v, ok := parseAutospace(lv); ok {
+			s.NoAutospace = v
+		}
+	case "text-autospace-size":
+		if n, ok := css.Number(lv); ok {
+			s.AutospaceSize = n
+		}
+	case "writing-mode", "text-orientation", "text-combine-upright":
+		// Only what text-autospace needs: whether text is upright in
+		// vertical writing modes, which are not laid out.
+		bit, on, ok := uint8(uprightVertical), false, true
+		switch prop {
+		case "writing-mode":
+			switch lv {
+			case "vertical-rl", "vertical-lr", "tb", "tb-rl":
+				on = true
+			case "horizontal-tb", "sideways-rl", "sideways-lr", "lr", "lr-tb", "rl", "rl-tb":
+			default:
+				ok = false
+			}
+		case "text-orientation":
+			bit = uprightOrient
+			switch lv {
+			case "upright":
+				on = true
+			case "mixed", "sideways", "sideways-right":
+			default:
+				ok = false
+			}
+		default:
+			bit = uprightCombine
+			switch {
+			case lv == "all", strings.HasPrefix(lv, "digits"):
+				on = true
+			case lv == "none":
+			default:
+				ok = false
+			}
+		}
+		if ok {
+			s.Upright &^= bit
+			if on {
+				s.Upright |= bit
+			}
 		}
 	case "word-space-transform":
 		// none | [ space | ideographic-space ] && auto-phrase?; the
@@ -2183,6 +2233,16 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.WordSpaceTransform = p.WordSpaceTransform
 	case "hanging-punctuation":
 		s.HangPunct = p.HangPunct
+	case "text-autospace":
+		s.NoAutospace = p.NoAutospace
+	case "text-autospace-size":
+		s.AutospaceSize = p.AutospaceSize
+	case "writing-mode":
+		s.Upright = s.Upright&^uprightVertical | p.Upright&uprightVertical
+	case "text-orientation":
+		s.Upright = s.Upright&^uprightOrient | p.Upright&uprightOrient
+	case "text-combine-upright":
+		s.Upright = s.Upright&^uprightCombine | p.Upright&uprightCombine
 	case "text-justify":
 		s.TextJustify = p.TextJustify
 	case "white-space-collapse":
@@ -2331,7 +2391,7 @@ var inheritedProps = map[string]bool{
 	"list-style-image": true, "visibility": true, "border-collapse": true, "border-spacing": true,
 	"cursor": true, "quotes": true, "direction": true, "word-break": true, "overflow-wrap": true,
 	"word-wrap": true, "white-space-collapse": true, "text-wrap": true, "text-wrap-mode": true,
-	"text-wrap-style": true, "word-space-transform": true, "hanging-punctuation": true, "text-justify": true, "tab-size": true, "-moz-tab-size": true, "line-break": true, "hyphens": true,
+	"text-wrap-style": true, "word-space-transform": true, "hanging-punctuation": true, "text-autospace": true, "text-autospace-size": true, "writing-mode": true, "text-orientation": true, "text-combine-upright": true, "text-justify": true, "tab-size": true, "-moz-tab-size": true, "line-break": true, "hyphens": true,
 	"-webkit-hyphens": true, "text-underline-offset": true, "text-decoration-skip-spaces": true, "text-decoration-skip-ink": true, "text-underline-position": true, "text-shadow": true,
 	"hyphenate-character": true, "-webkit-hyphenate-character": true, "block-ellipsis": true, "orphans": true, "widows": true,
 }
@@ -2666,6 +2726,70 @@ const (
 	hangForceEnd
 	hangAllowEnd
 )
+
+// The bits of the spacing of text-autospace.
+const (
+	autospaceAlpha = 1 << iota
+	autospaceNumeric
+)
+
+// The bits of Upright: a vertical writing mode, text-orientation: upright
+// and text-combine-upright.
+const (
+	uprightVertical = 1 << iota
+	uprightOrient
+	uprightCombine
+)
+
+// upright tells whether the text is set upright in a vertical writing
+// mode, with text-orientation or text-combine-upright.
+func (s *Style) upright() bool {
+	return s.Upright&uprightVertical != 0 && s.Upright != uprightVertical
+}
+
+// parseAutospace parses text-autospace: normal | auto | no-autospace |
+// [ ideograph-alpha || ideograph-numeric || punctuation ] || [ insert |
+// replace ]. It returns the spacing left out. Punctuation spacing, for
+// French, is not done, and replace is taken as insert.
+func parseAutospace(v string) (uint8, bool) {
+	switch v {
+	case "normal", "auto":
+		return 0, true
+	case "no-autospace":
+		return autospaceAlpha | autospaceNumeric, true
+	}
+	var on, seen uint8
+	mode := false
+	for _, x := range strings.Fields(v) {
+		var bit uint8
+		switch x {
+		case "ideograph-alpha":
+			bit = autospaceAlpha
+		case "ideograph-numeric":
+			bit = autospaceNumeric
+		case "punctuation":
+			bit = 4
+		case "insert", "replace":
+			if mode {
+				return 0, false
+			}
+			mode = true
+			continue
+		default:
+			return 0, false
+		}
+		if seen&bit != 0 {
+			return 0, false
+		}
+		seen |= bit
+		on |= bit
+	}
+	if seen == 0 {
+		// insert or replace on its own: normal.
+		return 0, mode
+	}
+	return ^on & (autospaceAlpha | autospaceNumeric), true
+}
 
 // The bits of white-space-trim.
 const (

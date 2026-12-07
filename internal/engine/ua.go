@@ -40,7 +40,7 @@ h5 { font-size: 0.83em; margin: 1.67em 0; font-weight: bold }
 h6 { font-size: 0.67em; margin: 2.33em 0; font-weight: bold }
 article h1, aside h1, nav h1, section h1 { font-size: 1.5em; margin: 0.83em 0 }
 pre, listing, xmp, plaintext { white-space: pre; margin: 1em 0 }
-pre, code, kbd, samp, tt, listing, xmp, plaintext { font-family: monospace }
+pre, code, kbd, samp, tt, listing, xmp, plaintext { font-family: monospace; text-autospace: no-autospace }
 pre code, pre kbd, pre samp, pre tt { font-size: 1em }
 textarea { font-family: monospace }
 ul, ol, menu, dir { margin: 1em 0; padding-inline-start: 40px; counter-reset: list-item }

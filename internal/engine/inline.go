@@ -47,6 +47,7 @@ type item struct {
 	keepBreak   bool    // word-break: keep-all forbids a break after this item, unless the line has no other
 	shy         bool    // a soft hyphen follows: the line may break after it with a hyphen
 	ctx         Context // the text around it, which its shaping depends on; see shapeContext
+	autospace   bool    // the spacing of text-autospace, a collapsible space without text
 }
 
 // How white space at the end of a line hangs: always, or only the part of
@@ -972,6 +973,7 @@ func (l *layouter) itemize(b *Box, measure bool) []item {
 	if b.st.WSTrim&trimInner != 0 {
 		z.items = trimBlockEdges(z.items)
 	}
+	z.items = l.autospace(z.items)
 	z.l.shapeContext(z.items)
 	// Trailing collapsible spaces of the block do not count.
 	return z.items
@@ -1767,7 +1769,7 @@ func justifyGaps(it *item, lastOfLine bool) int {
 	n := 0
 	switch it.kind {
 	case itSpace:
-		if it.st.TextJustify != "none" {
+		if it.st.TextJustify != "none" && !it.autospace {
 			n = 1
 		}
 	case itText:
@@ -2343,7 +2345,7 @@ trail:
 			if hyphenAt >= 0 && it == &items[hyphenAt] {
 				w, text = w+hyphenW, text+hyphen
 			}
-			if it.kind == itSpace && extra > 0 && n < lastContent && it.st.TextJustify != "none" {
+			if it.kind == itSpace && extra > 0 && n < lastContent && it.st.TextJustify != "none" && !it.autospace {
 				w += extra
 			}
 			var dx, dy, s float64
@@ -2352,8 +2354,9 @@ trail:
 				top := os[len(os)-1]
 				dx, dy, s, in = top.dx, top.dy, top.shift, top.box
 			}
-			if it.tab {
-				// Blank, as wide as to the tab stop.
+			if it.tab || it.autospace {
+				// Blank, as wide as to the tab stop, or the spacing of
+				// text-autospace.
 				flushRun()
 				x += w
 				continue
