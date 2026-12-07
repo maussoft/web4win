@@ -12,9 +12,9 @@ Script-driven tests (testharness.js, Acid3) are out of scope.
 
 Each suite runs as its own test (`TestWPTCSS2`, `TestWPTSelectors` and so
 on) with its own list of known failures in
-`internal/raster/testdata/wpt-*-fail.txt`. Counts are of v0.1.15.
+`internal/raster/testdata/wpt-*-fail.txt`. Counts are of v0.1.16.
 
-- **css/CSS2**: 5801 of 5860 pass.
+- **css/CSS2**: 5802 of 5860 pass.
   - [x] XHTML, bidi, collapsing borders, outlines, floats, clearance and
     margin collapsing; `min-content` and `fit-content` widths; abspos
     static positions inside relatively positioned inlines, auto margins
@@ -39,12 +39,18 @@ on) with its own list of known failures in
     `:nth-child(An+B of S)`, `:lang()`, `:dir()`, form states, `:open`
   - [ ] shadow DOM (`:host`, featureless), `:visited`, SVG `<use>`,
     Arabic glyphs in `::first-line`
-- **css/css-backgrounds**: 459 of 490 pass.
+- **css/css-backgrounds**: 474 of 490 pass.
   - [x] background layers, origin, clip (also `text` and `border-area`),
     `round`/`space`, gradients, `border-radius`, `box-shadow`
-  - [ ] `background-blend-mode`, `background-attachment: local`, extreme
-    SVG sizes, root edge cases, inline shadows painted over earlier text
-- **css/css-flexbox**: 897 of 958 pass.
+  - [x] `background-blend-mode` (also in the GDI painter),
+    `background-attachment: local`, inline backgrounds and shadows painted
+    over earlier text, SVG `<view>` fragments, currentColor from
+    `::first-line`
+  - [ ] extreme SVG viewBox sizes (oksvg's 26.6 fixed point overflows),
+    tests that conflict with CSS2 (root-propagation-001, vector
+    percent-width-percent-height), `box-decoration-break: clone` on inlines,
+    animations
+- **css/css-flexbox**: 898 of 958 pass.
   - [x] the flex layout algorithm of the spec, alignment, baselines,
     wrap, percentages, aspect-ratio, abspos children, paint order
   - [x] images without a natural size, tables as items, stretched form
@@ -52,7 +58,7 @@ on) with its own list of known failures in
   - [ ] writing modes (55, also all baseline synthesis), scrollbars that
     take room, flex-container-min/max-content-001 (the newer intrinsic
     size algorithm), gap-015 and row-001 that conflict with row-003/004
-- **css/css-text**: 1235 of 1466 pass.
+- **css/css-text**: 1253 of 1466 pass.
   - [x] white-space, line breaking (UAX 14 basics), word-break,
     overflow-wrap, soft hyphens, tab-size, text-align
   - [x] web fonts, shaping across inline boxes (boundary-shaping),
@@ -61,7 +67,10 @@ on) with its own list of known failures in
     `white-space-trim`, `word-space-transform`, `hanging-punctuation`,
     `text-justify`, `line-break` strictness, full-width and
     language-specific `text-transform`, segment breaks in CJK
-  - [ ] `text-autospace` (19), `text-fit` (10), auto-phrase, hyphenation
+  - [x] `text-autospace` and `text-autospace-size` (letter-spacing-200
+    fails now: it predates `normal` as the initial value)
+  - [ ] `text-autospace` in vertical text and the TR #59 punctuation of
+    text-autospace-zh-001, `text-fit` (10), auto-phrase, hyphenation
     of other languages and `hyphenate-limit-*`, Thai dictionary breaks,
     letter-spacing in bidi and ligatures, hanging-punctuation-first-ascii-quote
     (its reference needs script)
@@ -72,24 +81,24 @@ on) with its own list of known failures in
     and position
   - [ ] emphasis marks (need ruby layout first: about 160 tests pass now
     only because neither side draws them), vertical writing modes
-- **css/css-values**: 116 of 177 pass.
+- **css/css-values**: 122 of 177 pass.
   - [x] calc() and the math functions, viewport and font units, `attr()`,
-    `sibling-index()`, ex units of web fonts
-  - [ ] `calc-size()`, the ic unit, ch of a zero-width 0 (ch-unit-016/018),
+    `sibling-index()`, ex units of web fonts, the ic unit
+  - [ ] `calc-size()`, vertical ic, ch of a zero-width 0 (ch-unit-016/018),
     vertical ch (ch-unit-017/019), animations
-- **css/css-color**: 296 of 309 pass.
+- **css/css-color**: 298 of 309 pass.
   - [x] CSS Color 4 and 5 syntax, color spaces, `color-mix()`, relative
     colors, group opacity in the test renderer
-  - [ ] :visited, ICC profiles, gamut mapping corner cases, group opacity
+  - [ ] :visited, ICC profiles, xyz-d50-004 (its reference clips), group opacity
     on screen (GDI fades each op)
 - **css/css-box**: 39 of 39 pass.
   - [x] `margin-trim`, multicol spanners
-- **css/css-sizing**: 484 of 572 pass.
+- **css/css-sizing**: 485 of 572 pass.
   - [x] `aspect-ratio`, `min-content`/`max-content`/`fit-content`/
     `stretch` sizes, size containment, `contain-intrinsic-size`
   - [ ] iframes, replaced elements like video and object, writing modes,
     grid and flex aspect-ratio corner cases
-- **css/css-position**: 94 of 135 pass.
+- **css/css-position**: 96 of 135 pass.
   - [x] sticky at the initial scroll position, inline containing blocks,
     transforms as containing blocks, translate transforms, static
     positions in right-to-left lines, abspos centering in flex
@@ -115,25 +124,30 @@ on) with its own list of known failures in
   - [ ] reversed lists nested directly in a list (8 tests expect the
     ancestor scoping of csswg issue 5477 that the spec dropped, and
     would break counter-list-item-2)
-- **css/css-overflow**: 510 of 583 pass.
+- **css/css-overflow**: 517 of 583 pass.
   - [x] `text-overflow`, `line-clamp`, `overflow-x`/`-y`,
     `overflow-clip-margin`
   - [x] `::scroll-marker`, `::scroll-marker-group` and `::scroll-button`
     at the initial scroll position, `continue: discard` in multicol,
     bidi ellipses
-  - [ ] the ic unit (waits for `text-autospace`), rounded overflow clips
+  - [ ] rounded overflow clips
     (overflow-clip-margin-010 has a radius off by 0.02px), line-clamp
     with ruby or floats, CSS styling of SVG children, scrollbars
-- **css/css-display**: 110 of 123 pass.
+- **css/css-display**: 114 of 123 pass.
   - [x] multi-keyword `display`, `run-in`, `display: contents`
-  - [ ] `display: contents` on form controls and details, run-in cases
-- **css/css-grid**: 764 of 1674 pass.
+  - [x] table-internal displays on fieldsets and buttons
+  - [ ] display-contents-first-letter-002, -root-background, -sharing-001,
+    display-flow-root-list-item-001, display-inline-on-block-container,
+    run-in cases
+- **css/css-grid**: 778 of 1674 pass.
   - [x] the grid track sizing algorithm, placement, named areas,
     alignment, baselines, abspos in grid areas
-  - [x] subgrid (71 of 89)
-  - [ ] grid-lanes/masonry (about 800, out of scope), writing modes,
-    `align-content: baseline` and `justify-self: baseline`, subgrid
-    grid-gap-002/003 (the references put the edges in one track)
+  - [x] subgrid (71 of 89), `align-content: baseline` on items,
+    self-alignment of abspos boxes, `content: url()` on items
+  - [ ] grid-lanes/masonry (about 800, out of scope), writing modes (also
+    all the remaining baseline tests), subgrid grid-gap-002/003 (the
+    references put the edges in one track),
+    subgrid-item-with-margin-left-auto (its reference text differs)
 - **css/css-fonts**: 260 of 349 pass.
   - [x] web fonts: `@font-face` with WOFF/WOFF2, font matching, OpenType
     shaping and features, variable fonts, `font-size-adjust`
@@ -141,17 +155,21 @@ on) with its own list of known failures in
   - [ ] the GDI painter still adds letter-spacing after the letters of
     cursive scripts, which layout leaves out (only the test painter
     follows it)
-- **html/rendering**: 214 of 280 pass.
+- **html/rendering**: 250 of 280 pass.
   - [x] presentational hints as the HTML standard maps them (tables with
     border, frame, rules, cellpadding and dimension parsing, hr, br clear,
     align on div and cells with their blocks, image attributes, list
     types), the quirks mode style sheet, `revert`, rendered legends of
     fieldsets, details, wbr, select sizing, labels of button inputs
-  - [ ] iframes and frames (body-margin tests, framesets), `::details-content`,
-    legends with table or ruby display, tall legends of fixed-height
-    fieldsets, fieldset painting order, print tests, native checkbox and
-    meter rendering, text-overflow in inputs, writing modes, `headingoffset`
-- **css/css-multicol**: 242 of 405 pass.
+  - [x] `::details-content`, `content-visibility: hidden`, native
+    checkboxes, radios, meters and progress bars, `appearance: none`,
+    text-overflow and `::placeholder` in text fields, fieldset painting
+    order, blockified legends, `:heading` with `headingoffset`, the `all`
+    shorthand, option and select details, video posters
+  - [ ] iframes and frames (body-margin tests, framesets), legends with
+    ruby display, tall legends of fixed-height fieldsets, `filter`,
+    listbox selects, `appearance: base-select`, print tests, writing modes
+- **css/css-multicol**: 348 of 405 pass.
   - [x] `column-count`, `column-width`, `columns`, `column-gap`, column
     rules in all border styles, `column-fill` (balance and auto, with
     height and max-height, overflow columns), `column-span: all`
@@ -161,14 +179,17 @@ on) with its own list of known failures in
   - [x] fragmentation of lines, blocks (backgrounds and borders sliced),
     floats, grid rows and flex lines, `overflow: clip` boxes, and
     abspos boxes with an offset whose containing block breaks
-  - [ ] nested multicol fragmentation (multicol-nested-\*,
-    multicol-breaking-\*, spanner-fragmentation-\*), the `column-height`
-    and `column-wrap` of Multicol 2, tables broken between rows,
-    abspos at their static position in a broken block
-    (multicol-contained-absolute), list markers in spanners, margins of
-    spanners that are not siblings, writing modes, `details` and
-    `display: contents` as multicol containers, parallel flows after
-    spanners
+  - [x] nested multicol fragmentation, `column-height` and `column-wrap`
+    of Multicol 2, spanners in nested multicols, margins of spanners,
+    abspos at their static position in a broken block, list markers in
+    spanners, orphans and widows in balancing
+  - [ ] nested multicol edge cases (multicol-nested-002/005/014..017/
+    026/028/030/031/032, table-cell-multicol-nested-\*), spanner edge
+    cases (span-all-009/015/018, children-height-\*,
+    spanner-fragmentation-004/009/011), parallel flows after spanners,
+    fill-balance-03x, fixed positioning in multicol,
+    `box-decoration-break: clone` on blocks (multicol-breaking-004),
+    writing modes
 
 ## Next suites
 
