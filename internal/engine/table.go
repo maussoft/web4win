@@ -449,17 +449,14 @@ func (l *layouter) layoutTable(t *Box, x, avail, cbW float64) {
 	}
 	room := avail - t.m[1] - t.m[3]
 	var w float64 // the border box
-	if t.st.TableLayout == "fixed" && !t.st.Width.Auto {
-		w, widths := l.fixedColumns(t, g, cbW)
+	specW, hasW := t.tableWidth(cbW, room)
+	if hasW && t.fixedLayout() {
+		w, widths := l.fixedColumns(t, g, specW, cbW)
 		l.placeTable(t, g, x, room, w, widths)
 		return
 	}
-	if !t.st.Width.Auto {
-		w = t.st.Width.Resolve(cbW)
-		if t.st.BoxSizing != "border-box" {
-			w += t.bpH()
-		}
-		w = max(w, sumMin+gaps+t.bpH())
+	if hasW {
+		w = max(specW, sumMin+gaps+t.bpH())
 	} else {
 		w = min(room, sumMax+gaps+t.bpH())
 		// Percentage columns want the table wider.
@@ -569,17 +566,35 @@ func (l *layouter) layoutTable(t *Box, x, avail, cbW float64) {
 	l.placeTable(t, g, x, room, w, widths)
 }
 
-// fixedColumns gives the columns of a table with table-layout: fixed
-// their widths from the col elements and the cells of the first row; the
-// other columns share the room left. It returns the width of the table's
-// border box, which grows when the columns need more.
-func (l *layouter) fixedColumns(t *Box, g *tableGrid, cbW float64) (float64, []float64) {
+// tableWidth returns the width of the border box of a table from its
+// width property, where room is the width it has, if it has one.
+func (t *Box) tableWidth(cbW, room float64) (float64, bool) {
+	switch {
+	case !t.st.Width.Auto:
+		w := t.st.Width.Resolve(cbW)
+		if t.st.BoxSizing != "border-box" {
+			w += t.bpH()
+		}
+		return w, true
+	case t.st.Width.Kw == css.KwStretch:
+		return max(0, room), true
+	}
+	return 0, false
+}
+
+// fixedLayout reports whether a table has the fixed table layout, which
+// needs a width other than auto.
+func (t *Box) fixedLayout() bool {
+	return t.st.TableLayout == "fixed" && (!t.st.Width.Auto || t.st.Width.Kw == css.KwStretch)
+}
+
+// fixedColumns gives the columns of a table with table-layout: fixed and
+// the border box width w their widths from the col elements and the cells
+// of the first row; the other columns share the room left. It returns the
+// width of the table's border box, which grows when the columns need more.
+func (l *layouter) fixedColumns(t *Box, g *tableGrid, w, cbW float64) (float64, []float64) {
 	n := g.ncols
 	gaps := g.gaps(t.spacing())
-	w := t.st.Width.Resolve(cbW)
-	if t.st.BoxSizing != "border-box" {
-		w += t.bpH()
-	}
 	if !t.st.MaxWidth.Auto {
 		w = min(w, t.st.MaxWidth.Resolve(cbW))
 	}
@@ -722,7 +737,7 @@ func (l *layouter) tableRows(t *Box) {
 	}
 	spV := t.spacingV()
 	y += spV
-	fixedLayout := t.st.TableLayout == "fixed" && !t.st.Width.Auto
+	fixedLayout := t.fixedLayout()
 	heights := make([]float64, len(g.rows))
 	type placedCell struct {
 		cell *Box
