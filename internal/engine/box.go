@@ -594,11 +594,34 @@ func splitFirstLetter(text, ws string) (pre, letter, post string, ok bool) {
 	if i >= len(rs) || unicode.IsSpace(rs[i]) {
 		return "", "", "", false
 	}
-	i++
+	i = graphemeEnd(rs, i)
 	for i < len(rs) && unicode.IsPunct(rs[i]) {
 		i++
 	}
 	return string(rs[:start]), string(rs[start:i]), string(rs[i:]), true
+}
+
+// graphemeEnd returns the end of the grapheme cluster that starts at i,
+// roughly: with its combining marks, emoji modifiers and joined emoji,
+// and a pair of regional indicators as one flag.
+func graphemeEnd(rs []rune, i int) int {
+	isRI := func(r rune) bool { return r >= 0x1F1E6 && r <= 0x1F1FF }
+	if isRI(rs[i]) && i+1 < len(rs) && isRI(rs[i+1]) {
+		i++
+	}
+	i++
+	for i < len(rs) {
+		r := rs[i]
+		switch {
+		case unicode.In(r, unicode.Mn, unicode.Me, unicode.Mc) || r >= 0x1F3FB && r <= 0x1F3FF:
+			i++
+		case r == 0x200D && i+1 < len(rs):
+			i += 2
+		default:
+			return i
+		}
+	}
+	return i
 }
 
 func (bd *builder) listNumber(n *html.Node) int {

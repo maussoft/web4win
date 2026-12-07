@@ -14,6 +14,8 @@ const (
 	nsXHTML = "http://www.w3.org/1999/xhtml"
 	nsSVG   = "http://www.w3.org/2000/svg"
 	nsMath  = "http://www.w3.org/1998/Math/MathML"
+	// nsNone is the Namespace of an element in no namespace.
+	nsNone = "-"
 )
 
 // ParseXHTML parses an XHTML document, one served as application/xhtml+xml.
@@ -43,6 +45,7 @@ func parseXML(src []byte) (*html.Node, error) {
 	dec.CharsetReader = func(_ string, r io.Reader) (io.Reader, error) { return r, nil }
 	root := &html.Node{Type: html.DocumentNode}
 	cur := root
+	noNS := false // the root element has no namespace
 	for {
 		tok, err := dec.Token()
 		if err == io.EOF {
@@ -59,7 +62,13 @@ func parseXML(src []byte) (*html.Node, error) {
 				n.Namespace = "svg"
 			case nsMath:
 				n.Namespace = "math"
-			case nsXHTML, "":
+			case "":
+				// In no namespace, under a root that has one, as with
+				// xmlns="". A document without any is taken as XHTML.
+				if cur != root && !noNS {
+					n.Namespace = nsNone
+				}
+			case nsXHTML:
 			default:
 				n.Namespace = tok.Name.Space
 			}
@@ -84,6 +93,9 @@ func parseXML(src []byte) (*html.Node, error) {
 					continue
 				}
 				n.Attr = append(n.Attr, at)
+			}
+			if cur == root && tok.Name.Space == "" {
+				noNS = true
 			}
 			cur.AppendChild(n)
 			cur = n

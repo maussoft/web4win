@@ -34,7 +34,8 @@ Script-driven tests (testharness.js, Acid3) are out of scope.
 
 - Each suite below runs as its own test (`TestWPTSelectors` and so on)
   with its own list in `internal/raster/testdata/wpt-*-fail.txt`:
-  - **css/selectors**: 40 of 120 pass.
+  - **css/selectors**: 109 of 120 pass; the rest need shadow DOM, script,
+    :visited history, SVG <use> or Arabic glyphs, or draw U+FEFF.
   - **css/css-backgrounds**: 294 of 490 pass.
   - **css/css-flexbox**: 528 of 958 pass.
   - **css/css-text**: 560 of 1466 pass.

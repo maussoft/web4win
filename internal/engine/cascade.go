@@ -1,13 +1,11 @@
 package engine
 
 import (
-	"regexp"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
 
-	"github.com/andybalholm/cascadia"
 	"github.com/maussoft/web4win/internal/css"
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
@@ -23,8 +21,8 @@ type sheetSource struct {
 }
 
 type compiledRule struct {
-	sel    cascadia.Sel
-	spec   cascadia.Specificity
+	sel    *selector
+	spec   specificity
 	order  int
 	decls  []css.Decl
 	media  string
@@ -43,37 +41,30 @@ type ruleIndex struct {
 
 func compileRules(sheets []*sheetSource, xml bool) *ruleIndex {
 	ix := &ruleIndex{byID: map[string][]*compiledRule{}, byClass: map[string][]*compiledRule{}, byTag: map[string][]*compiledRule{}, media: map[string]bool{}}
-	cache := map[string]cascadia.Sel{}
+	ctx := &selCtx{xml: xml}
+	shared := map[string]*selector{} // for sheets without namespaces
 	order := 0
-	invalid := map[string]bool{} // selectors that are not valid CSS
-	parseSel := func(text string) cascadia.Sel {
-		sel, ok := cache[text]
-		if !ok {
-			rw := rewriteSelector(text)
-			if xml {
-				// HTML elements have lower case names, which an XML
-				// document compares as they are.
-				rw = disableUpperTypes(rw)
-			}
-			var err error
-			sel, err = cascadia.ParseWithPseudoElement(rw)
-			if err != nil || badSelector(text) {
-				sel = nil
-				// Not what cascadia does not know, such as :required
-				// or :has(): invalid in CSS too.
-				invalid[text] = badSelector(text) || rw != "" && !strings.Contains(err.Error(), "unknown pseudo") &&
-					!strings.Contains(text, ":has(") && !strings.Contains(text, " of ")
-			}
-			cache[text] = sel
-		}
-		return sel
-	}
 	for _, src := range sheets {
+		cache := shared
+		ns := src.sheet.Namespaces
+		if len(ns) > 0 {
+			cache = map[string]*selector{}
+		} else {
+			ns = map[string]string{}
+		}
+		parseSel := func(text string) *selector {
+			sel, ok := cache[text]
+			if !ok {
+				sel, _ = parseSelector(text, ns, ctx)
+				cache[text] = sel
+			}
+			return sel
+		}
 		// A selector list with an invalid selector is invalid as a whole.
 		badGroup := map[int]bool{}
 		for i := range src.sheet.Rules {
 			r := &src.sheet.Rules[i]
-			if len(r.Decls) > 0 && r.Group != 0 && parseSel(r.Selector) == nil && invalid[r.Selector] {
+			if len(r.Decls) > 0 && r.Group != 0 && parseSel(r.Selector) == nil {
 				badGroup[r.Group] = true
 			}
 		}
@@ -83,7 +74,7 @@ func compileRules(sheets []*sheetSource, xml bool) *ruleIndex {
 				continue
 			}
 			sel := parseSel(r.Selector)
-			if sel == nil {
+			if sel == nil || sel.never {
 				continue
 			}
 			pseudo := sel.PseudoElement()
@@ -103,7 +94,7 @@ func compileRules(sheets []*sheetSource, xml bool) *ruleIndex {
 			if media != "" {
 				ix.media[media] = false
 			}
-			kind, key := selectorKey(r.Selector)
+			kind, key := sel.key()
 			switch kind {
 			case '#':
 				ix.byID[key] = append(ix.byID[key], cr)
@@ -119,175 +110,10 @@ func compileRules(sheets []*sheetSource, xml bool) *ruleIndex {
 	return ix
 }
 
-// badSelector finds what cascadia accepts but CSS does not: an id or a
-// class that starts with a digit, such as #1digit.
 // validSelector reports whether s is a selector that is understood.
 func validSelector(s string) bool {
-	if badSelector(s) {
-		return false
-	}
-	_, err := cascadia.ParseWithPseudoElement(rewriteSelector(s))
+	_, err := parseSelector(s, nil, &selCtx{})
 	return err == nil
-}
-
-func badSelector(s string) bool {
-	if pseudoInvalid(s) || emptyAttrValueRe.MatchString(s) {
-		return true
-	}
-	if strings.Contains(strings.ReplaceAll(strings.ToLower(s), " ", ""), ":lang()") {
-		return true
-	}
-	var quote byte
-	for i := 0; i+1 < len(s); i++ {
-		c := s[i]
-		switch {
-		case quote != 0:
-			if c == '\\' {
-				i++
-			} else if c == quote {
-				quote = 0
-			}
-		case c == '"' || c == '\'':
-			quote = c
-		case c == '\\':
-			i++
-		case c == '#' || c == '.':
-			n := s[i+1]
-			if n == '-' && i+2 < len(s) {
-				n = s[i+2]
-			}
-			if n >= '0' && n <= '9' {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// lowerPseudo lower cases the names of pseudo-classes and elements, which
-// are case-insensitive: p:FiRSt-cHIlD is p:first-child.
-func lowerPseudo(s string) string {
-	if !strings.Contains(s, ":") {
-		return s
-	}
-	b := []byte(s)
-	var quote byte
-	for i := 0; i < len(b); i++ {
-		c := b[i]
-		switch {
-		case quote != 0:
-			if c == '\\' {
-				i++
-			} else if c == quote {
-				quote = 0
-			}
-		case c == '"' || c == '\'':
-			quote = c
-		case c == '\\':
-			i++
-		case c == ':':
-			for j := i + 1; j < len(b) && (b[j] == ':' || b[j] == '-' || b[j] == '_' || b[j] >= 'a' && b[j] <= 'z' || b[j] >= 'A' && b[j] <= 'Z' || b[j] >= '0' && b[j] <= '9'); j++ {
-				if b[j] >= 'A' && b[j] <= 'Z' {
-					b[j] += 'a' - 'A'
-				}
-				i = j
-			}
-		}
-	}
-	return string(b)
-}
-
-// rewriteSelector maps selectors cascadia does not know to ones it does.
-func rewriteSelector(s string) string {
-	s = lowerPseudo(s)
-	if strings.Contains(s, ":is(") || strings.Contains(s, ":where(") || strings.Contains(s, ":-webkit-any(") || strings.Contains(s, ":-moz-any(") || strings.Contains(s, ":matches(") {
-		// :is(a, b) has no equivalent in cascadia; :is(a) is a itself.
-		for _, f := range []string{":is(", ":where(", ":-webkit-any(", ":-moz-any(", ":matches("} {
-			for {
-				i := strings.Index(s, f)
-				if i < 0 {
-					break
-				}
-				j, depth := i+len(f), 1
-				for ; j < len(s) && depth > 0; j++ {
-					if s[j] == '(' {
-						depth++
-					} else if s[j] == ')' {
-						depth--
-					}
-				}
-				inner := s[i+len(f) : j-1]
-				if strings.Contains(inner, ",") {
-					return "" // not supported
-				}
-				s = s[:i] + inner + s[j:]
-			}
-		}
-	}
-	s = rewriteLang(s)
-	if strings.Contains(s, "~=") {
-		// [a~=""], or a value with white space, matches nothing.
-		s = emptyIncludesRe.ReplaceAllString(s, ":not(*)")
-	}
-	if strings.Contains(s, "=") {
-		s = caseAttrRe.ReplaceAllString(s, "[$1$2$3 i]")
-	}
-	s = strings.ReplaceAll(s, ":focus-visible", ":focus")
-	s = strings.ReplaceAll(s, ":focus-within", ":focus")
-	s = strings.ReplaceAll(s, ":any-link", ":link")
-	s = strings.ReplaceAll(s, ":-moz-focusring", ":focus")
-	return s
-}
-
-// selectorKey returns the best index key of the rightmost compound
-// selector: '#' and an id, '.' and a class, 't' and a tag, or 0.
-func selectorKey(sel string) (byte, string) {
-	if strings.ContainsAny(sel, `\`) {
-		return 0, ""
-	}
-	// Strip brackets and parentheses, then find the last compound.
-	var b strings.Builder
-	depth := 0
-	for i := 0; i < len(sel); i++ {
-		c := sel[i]
-		switch c {
-		case '[', '(':
-			depth++
-		case ']', ')':
-			depth--
-		default:
-			if depth == 0 {
-				b.WriteByte(c)
-			}
-		}
-	}
-	s := strings.TrimSpace(b.String())
-	last := strings.LastIndexAny(s, " >+~")
-	comp := s[last+1:]
-	if i := strings.Index(comp, "::"); i >= 0 {
-		comp = comp[:i]
-	}
-	ident := func(i int) string {
-		j := i
-		for j < len(comp) && (comp[j] == '-' || comp[j] == '_' || comp[j] >= '0' && comp[j] <= '9' || comp[j] >= 'a' && comp[j] <= 'z' || comp[j] >= 'A' && comp[j] <= 'Z' || comp[j] >= 0x80) {
-			j++
-		}
-		return comp[i:j]
-	}
-	if i := strings.IndexByte(comp, '#'); i >= 0 {
-		if id := ident(i + 1); id != "" {
-			return '#', id
-		}
-	}
-	if i := strings.IndexByte(comp, '.'); i >= 0 {
-		if c := ident(i + 1); c != "" {
-			return '.', c
-		}
-	}
-	if t := ident(0); t != "" && !strings.Contains(t, "|") {
-		return 't', strings.ToLower(t)
-	}
-	return 0, ""
 }
 
 // updateMedia evaluates the media queries for a viewport and reports
@@ -342,7 +168,7 @@ func (ix *ruleIndex) match(n *html.Node, buf []*compiledRule) []*compiledRule {
 			}
 		}
 	}
-	try(ix.byTag[n.Data])
+	try(ix.byTag[asciiLower(n.Data)])
 	try(ix.other)
 	return buf
 }
@@ -808,27 +634,6 @@ func legacyColor(v string) string {
 // markLanguages sets it; :lang() is matched against it.
 const langAttr = "-w4w-lang"
 
-// rewriteLang turns :lang(x) into a match on langAttr. Languages are
-// compared without regard to ASCII case.
-func rewriteLang(s string) string {
-	for {
-		i := strings.Index(s, ":lang(")
-		if i < 0 {
-			return s
-		}
-		j := strings.IndexByte(s[i:], ')')
-		if j < 0 {
-			return s
-		}
-		arg := strings.TrimSpace(css.Unescape(s[i+6 : i+j]))
-		arg = strings.Trim(arg, `"'`)
-		if arg == "" && !strings.ContainsAny(s[i+6:i+j], `"'`) {
-			return "" // :lang() needs an argument
-		}
-		s = s[:i] + "[" + langAttr + "|=" + strconv.Quote(asciiLower(arg)) + "]" + s[i+j+1:]
-	}
-}
-
 // asciiLower lowers ASCII letters only.
 func asciiLower(s string) string {
 	b := []byte(s)
@@ -886,139 +691,3 @@ func metaLanguage(n *html.Node) string {
 	}
 	return ""
 }
-
-// knownPseudo holds the pseudo-classes and elements that are valid CSS;
-// a selector with another one is invalid.
-var knownPseudo = map[string]bool{}
-
-func init() {
-	for _, p := range strings.Fields(`active any-link autofill blank checked current default defined dir disabled empty enabled
-		first first-child first-of-type focus focus-visible focus-within fullscreen future has host hover in-range indeterminate
-		invalid is lang last-child last-of-type left link local-link matches modal not nth-child nth-col nth-last-child nth-last-col
-		nth-last-of-type nth-of-type only-child only-of-type optional out-of-range past paused placeholder-shown playing
-		popover-open read-only read-write required right root scope target target-within user-invalid user-valid valid visited
-		where open closed state contains -webkit-any -moz-any -moz-focusring -webkit-autofill -moz-placeholder -ms-input-placeholder
-		after before first-letter first-line placeholder selection marker backdrop file-selector-button cue part slotted
-		grammar-error spelling-error target-text highlight view-transition -webkit-scrollbar -webkit-scrollbar-thumb
-		-webkit-scrollbar-track -webkit-scrollbar-corner -webkit-scrollbar-button -webkit-scrollbar-track-piece
-		-webkit-input-placeholder -webkit-inner-spin-button -webkit-outer-spin-button -webkit-search-cancel-button
-		-webkit-search-decoration -webkit-details-marker -webkit-file-upload-button -moz-selection -moz-focus-inner
-		-moz-range-thumb -moz-range-track -webkit-slider-thumb -webkit-slider-runnable-track -ms-clear -ms-reveal -ms-expand`) {
-		knownPseudo[p] = true
-	}
-}
-
-// pseudoInvalid reports whether a selector has a pseudo-class or element
-// that does not exist, or a pseudo-element that is not at its end.
-func pseudoInvalid(s string) bool {
-	var quote byte
-	depth := 0
-	seenElement := false
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		switch {
-		case quote != 0:
-			if c == '\\' {
-				i++
-			} else if c == quote {
-				quote = 0
-			}
-		case c == '"' || c == '\'':
-			quote = c
-		case c == '\\':
-			i++
-		case c == '(' || c == '[':
-			depth++
-		case c == ')' || c == ']':
-			depth--
-		case seenElement && depth == 0 && (c == ' ' || c == '>' || c == '+' || c == '~' || c == '.' || c == '#' || c == '[' ||
-			c == '*' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'):
-			if c != ' ' || strings.TrimSpace(s[i:]) != "" {
-				return true // something after a pseudo-element
-			}
-		case c == ':':
-			double := i+1 < len(s) && s[i+1] == ':'
-			j := i + 1
-			if double {
-				j++
-			}
-			k := j
-			for k < len(s) && (s[k] == '-' || s[k] == '_' || s[k] >= 'a' && s[k] <= 'z' || s[k] >= 'A' && s[k] <= 'Z' || s[k] >= '0' && s[k] <= '9') {
-				k++
-			}
-			name := strings.ToLower(s[j:k])
-			if name == "" || !knownPseudo[name] && !strings.HasPrefix(name, "-webkit-") {
-				return true
-			}
-			if depth == 0 {
-				switch name {
-				case "before", "after", "first-line", "first-letter", "marker", "placeholder", "selection", "backdrop":
-					seenElement = true
-				}
-				if double {
-					seenElement = true
-				}
-			}
-			i = k - 1
-		}
-	}
-	return false
-}
-
-// caseAttrRe matches an attribute selector on an attribute whose value
-// HTML compares without regard to case, such as lang or type.
-var caseAttrRe = regexp.MustCompile(`\[\s*((?i:accept|accept-charset|align|alink|axis|bgcolor|charset|checked|clear|codetype|color|compact|declare|defer|dir|direction|disabled|enctype|face|frame|hreflang|http-equiv|lang|language|link|media|method|multiple|nohref|noresize|noshade|nowrap|readonly|rel|rev|rules|scope|scrolling|selected|shape|target|text|type|valign|valuetype|vlink)\s*[~|^$*]?=\s*)("[^"]*"|'[^']*'|[-_a-zA-Z0-9]+)(\s*)\]`)
-
-// emptyAttrValueRe matches an attribute selector without a value, as in
-// [title=].
-var emptyAttrValueRe = regexp.MustCompile(`\[[^\]"']*=\s*\]`)
-
-// emptyIncludesRe matches [a~=v] where v is empty or has white space.
-var emptyIncludesRe = regexp.MustCompile(`\[\s*[-_a-zA-Z0-9]+\s*~=\s*("[^"]*\s[^"]*"|'[^']*\s[^']*'|""|'')\s*\]`)
-
-// disableUpperTypes makes type selectors with an upper case letter match
-// nothing, leaving attribute selectors and strings alone.
-func disableUpperTypes(s string) string {
-	var b strings.Builder
-	start, depth := 0, 0
-	var quote byte
-	flush := func(i int) {
-		b.WriteString(upperTypeRe.ReplaceAllString(s[start:i], "$1:not(*)"))
-		start = i
-	}
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		switch {
-		case quote != 0:
-			if c == '\\' {
-				i++
-			} else if c == quote {
-				quote = 0
-			}
-		case c == '\\':
-			i++
-		case depth > 0:
-			if c == '"' || c == '\'' {
-				quote = c
-			} else if c == ']' {
-				depth--
-				if depth == 0 {
-					b.WriteString(s[start : i+1])
-					start = i + 1
-				}
-			}
-		case c == '[':
-			flush(i)
-			depth++
-		}
-	}
-	if depth > 0 {
-		b.WriteString(s[start:])
-	} else {
-		flush(len(s))
-	}
-	return b.String()
-}
-
-// upperTypeRe matches a type selector with an upper case letter.
-var upperTypeRe = regexp.MustCompile(`(^|[\s>+~(,])([a-z][-_a-zA-Z0-9]*[A-Z][-_a-zA-Z0-9]*|[A-Z][-_a-zA-Z0-9]*)`)

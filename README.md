@@ -171,7 +171,6 @@ web4win is MIT licensed. It uses only libraries that allow commercial use:
 | [golang.org/x/net](https://pkg.go.dev/golang.org/x/net) (HTML parser, charsets, public suffix list) | BSD-3-Clause |
 | [golang.org/x/image](https://pkg.go.dev/golang.org/x/image) (WebP, BMP, scaling, Go fonts) | BSD-3-Clause |
 | [golang.org/x/sys](https://pkg.go.dev/golang.org/x/sys), [golang.org/x/text](https://pkg.go.dev/golang.org/x/text) | BSD-3-Clause |
-| [cascadia](https://github.com/andybalholm/cascadia) (CSS selectors) | BSD-2-Clause |
 | [tdewolff/parse](https://github.com/tdewolff/parse) (CSS tokenizer) | MIT |
 | [oksvg](https://github.com/srwiley/oksvg), [rasterx](https://github.com/srwiley/rasterx) (drawing the toolbar icons) | BSD-3-Clause |
 

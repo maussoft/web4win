@@ -154,6 +154,9 @@ func (p *sheetParser) atRule(i, b int, top bool, media string, parent []string) 
 			p.addImport(prelude)
 		} else if name == "@namespace" {
 			p.seenAtRule = true
+			if top && len(p.sh.Rules) == 0 {
+				p.addNamespace(prelude)
+			}
 		}
 		return min(j+1, b)
 	}
@@ -181,6 +184,36 @@ func (p *sheetParser) atRule(i, b int, top bool, media string, parent []string) 
 		in(media)
 	}
 	return next
+}
+
+// addNamespace adds the namespace of an @namespace rule: an optional
+// prefix, then a string or url().
+func (p *sheetParser) addNamespace(prelude []tcss.Token) {
+	var toks []tcss.Token
+	for _, t := range prelude {
+		if t.TokenType != tcss.WhitespaceToken {
+			toks = append(toks, t)
+		}
+	}
+	prefix := ""
+	if len(toks) == 2 && toks[0].TokenType == tcss.IdentToken {
+		prefix = Unescape(string(toks[0].Data))
+		toks = toks[1:]
+	}
+	if len(toks) != 1 {
+		return
+	}
+	var uri string
+	switch toks[0].TokenType {
+	case tcss.StringToken, tcss.URLToken:
+		uri = urlTokenValue(string(toks[0].Data))
+	default:
+		return
+	}
+	if p.sh.Namespaces == nil {
+		p.sh.Namespaces = map[string]string{}
+	}
+	p.sh.Namespaces[prefix] = uri
 }
 
 func knownAtRule(name string) bool {

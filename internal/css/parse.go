@@ -41,6 +41,9 @@ type Import struct {
 type Sheet struct {
 	Rules   []Rule
 	Imports []Import
+	// Namespaces maps the prefixes of @namespace rules to their URI; ""
+	// is the default namespace.
+	Namespaces map[string]string
 }
 
 var importantRe = regexp.MustCompile(`(?i)\s*!\s*important\s*$`)
