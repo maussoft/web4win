@@ -568,10 +568,12 @@ func (bd *builder) build(n *html.Node, parent *Style) []*Box {
 		c.Position = "absolute"
 		st = &c
 	}
-	bd.applyCounters(st)
 	if st.Display == "contents" {
+		// Without a box it sets no counters, and its children are in
+		// the counter scopes of its parent, as if they were its own.
 		return bd.children(n, st, ns, nil)
 	}
+	bd.applyCounters(st)
 	if n.DataAtom == atom.Br {
 		b := bd.newBox(kBr, n, st)
 		return []*Box{b}
@@ -774,7 +776,9 @@ func graphemeEnd(rs []rune, i int) int {
 // ::after, and the marker of b when it is a list item.
 func (bd *builder) children(n *html.Node, st *Style, ns *nodeStyle, b *Box) []*Box {
 	var out []*Box
-	defer bd.counterScope()()
+	if st.Display != "contents" {
+		defer bd.counterScope()()
+	}
 	if st.Transformed {
 		bd.transformed++
 		defer func() { bd.transformed-- }()
@@ -892,7 +896,9 @@ func (bd *builder) pseudoBox(n *html.Node, st *Style, which string) []*Box {
 	b := bd.newBox(kindOf(st), nil, st)
 	b.pseudo = which
 	bd.elem = revKey{n: n, pseudo: which}
-	bd.applyCounters(st)
+	if st.Display != "contents" {
+		bd.applyCounters(st) // without a box it sets no counters
+	}
 	if st.isListItem() {
 		b.listNumber = bd.counterValue("list-item")
 	}
