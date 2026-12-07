@@ -452,13 +452,6 @@ css/css-text/white-space/ws-break-spaces-applies-to-011.html
 css/css-text/white-space/ws-break-spaces-applies-to-014.html
 css/css-text/word-break/auto-phrase/word-break-auto-phrase-intrinsic-001.html
 css/css-text/word-break/auto-phrase/word-break-auto-phrase-overflow-001.html
-css/css-text/word-break/word-break-break-all-018.html
-css/css-text/word-break/word-break-break-all-021.html
-css/css-text/word-break/word-break-break-all-022.html
-css/css-text/word-break/word-break-break-all-023.html
-css/css-text/word-break/word-break-break-all-024.html
-css/css-text/word-break/word-break-break-all-026.html
-css/css-text/word-break/word-break-break-all-027.html
 css/css-text/word-break/word-break-break-all-inline-001.html
 css/css-text/word-break/word-break-break-all-inline-002.html
 css/css-text/word-break/word-break-break-all-inline-003.html
@@ -473,7 +466,6 @@ css/css-text/word-break/word-break-min-content-006.html
 css/css-text/word-break/word-break-min-content-007.html
 css/css-text/word-break/word-break-normal-002.html
 css/css-text/word-break/word-break-normal-003.html
-css/css-text/word-break/word-break-normal-ethiopic.html
 css/css-text/word-break/word-break-normal-th-001.html
 css/css-text/word-space-transform/word-space-transform-001.html
 css/css-text/word-space-transform/word-space-transform-002.html

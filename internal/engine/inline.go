@@ -255,10 +255,11 @@ func canBreak(st *Style, a, b rune) bool {
 	if st.LineBreak == "anywhere" {
 		return true
 	}
-	if noBreakAfter(a) || noBreakBefore(b, st.LineBreak) || unicode.Is(unicode.Mn, b) || glue(a) || glue(b) {
+	if noBreakAfter(a) || noBreakBefore(b, st.LineBreak) || unicode.Is(unicode.Mn, b) || glue(a) || glue(b) || a == 0xa0 || b == 0xa0 {
 		return false
 	}
-	if st.WordBreak == "break-all" {
+	if st.WordBreak == "break-all" && (unicode.IsLetter(a) || unicode.IsNumber(a) || unicode.Is(unicode.So, a) || a == '/') {
+		// After a letter, but punctuation keeps its usual rules.
 		return true
 	}
 	if isCJK(a) || isCJK(b) {
@@ -268,7 +269,8 @@ func canBreak(st *Style, a, b rune) bool {
 	case '-':
 		// After a hyphen, but not in front of a number.
 		return unicode.IsLetter(b)
-	case 0x2010, 0x2012, 0x2013:
+	case 0x2010, 0x2012, 0x2013, 0x0964, 0x0965, 0x0e5a, 0x0e5b, 0x0f0b, 0x1361, 0x17d4, 0x17d5, 0x17d8, 0x17da, 0x2027:
+		// Hyphens and the word separators and stops of other scripts.
 		return true
 	case 0x2014:
 		return b != 0x2014
@@ -290,7 +292,7 @@ func noBreakBefore(r rune, lb string) bool {
 		return true // closing punctuation
 	}
 	switch r {
-	case ')', ']', '}', ',', '.', ':', ';', '!', '?', '%', 0x00bb, 0x2019, 0x201d, 0x203a,
+	case ')', ']', '}', ',', '.', ':', ';', '!', '?', '%', '/', 0x00bb, 0x2019, 0x201d, 0x203a,
 		0x3001, 0x3002, 0xff0c, 0xff0e, 0xff09, 0x300d, 0x300f, 0x3011, 0x3015, 0x3009, 0x300b,
 		0x3019, 0x3017, 0x301f, 0xff5d, 0xff3d, 0xff1a, 0xff1b, 0xff01, 0xff1f, 0x30fb, 0xff65,
 		0x2026, 0x2025, 0x00b7, 0xfe50, 0xfe52, 0xff61, 0xff64, 0xfe10, 0xfe11, 0xfe12, 0xfe13, 0xfe14,
