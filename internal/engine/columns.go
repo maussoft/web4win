@@ -861,20 +861,27 @@ func (l *layouter) mcRows(b *Box, m *multicol, segs []mcSeg, cssH, avail float64
 				}
 			}
 			set := colSet{top: y, h: h, n: s.filled(row), cols: len(row)}
+			used := h // the height the row takes
 			if last && !more {
 				switch {
-				case si > 0 && cssH >= 0 && !wrap && outer == nil:
+				case cssH >= 0 && !wrap && outer == nil:
 					// The last row of columns reaches the bottom of the
-					// container.
+					// container, though its content does not when no
+					// spanner is before it.
 					set.h = max(h, b.y+cssH-y)
+					if si > 0 {
+						used = set.h
+					}
 				case slotted && colH:
 					// That of column-height.
 					set.h = max(h, room)
+					used = set.h
 				}
 			}
 			if cut && !math.IsInf(avail, 1) {
 				// Its columns reach the end of the fragmentainer.
 				set.h = max(h, room)
+				used = set.h
 			}
 			m.sets = append(m.sets, set)
 			for i, sy := range row {
@@ -883,7 +890,7 @@ func (l *layouter) mcRows(b *Box, m *multicol, segs []mcSeg, cssH, avail float64
 			}
 			r.lastH, r.lastN = h, len(row)
 			if !more {
-				y += set.h
+				y += used
 				break
 			}
 			switch {
