@@ -1699,15 +1699,19 @@ func (l *layouter) replacedSize(b *Box, cbW, cbH float64) {
 		f := l.font(st)
 		switch b.ctl {
 		case CtlText, CtlPassword:
-			iw, ih = 153*l.scale, f.LineHeight()+6*l.scale
-		case CtlSelect:
-			iw, ih = f.Width(b.imgURL)+28*l.scale, st.lineHeightPx(f.LineHeight())+4*l.scale
+			// The content box: as wide as the size attribute says,
+			// and a line high.
+			iw, ih = b.intrW, f.LineHeight()
+			noRatio = true
 		case CtlTextArea:
-			iw, ih = 182*l.scale, 36*l.scale
-		}
-		if b.ctl == CtlText || b.ctl == CtlPassword || b.ctl == CtlSelect || b.ctl == CtlTextArea {
+			// The content box, of its columns and rows.
+			noRatio = true
+		case CtlSelect, CtlCheckbox, CtlRadio:
 			// These sizes are of the border box. A form control has a
 			// natural size, not a ratio.
+			if b.ctl == CtlSelect {
+				iw, ih = f.Width(b.imgURL)+28*l.scale, st.lineHeightPx(f.LineHeight())+4*l.scale
+			}
 			iw, ih = max(0, iw-b.bpH()), max(0, ih-b.bpV())
 			noRatio = true
 		}

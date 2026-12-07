@@ -1265,11 +1265,28 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 			b.ctl = CtlText
 			b.ctlText = bd.d.inputValue(n)
 		}
+		if b.ctl == CtlText || b.ctl == CtlPassword {
+			// The natural width of the content box, 20 characters by
+			// default.
+			b.intrW = 145 * sc
+			if v, ok := css.Number(attrVal(n, "size")); ok && v > 0 {
+				b.intrW = v * 7 * sc
+			}
+		}
 		return b
 	case atom.Textarea:
 		b := bd.newBox(kReplaced, n, st)
 		b.ctl = CtlTextArea
 		b.ctlText = bd.d.inputValue(n)
+		// The natural size of the content box: 20 columns and 2 rows by
+		// default.
+		b.intrW, b.intrH = 174*sc, 30*sc
+		if v, ok := htmlNonNegative(attrVal(n, "cols")); ok && v > 0 {
+			b.intrW = float64(v*8+14) * sc
+		}
+		if v, ok := htmlNonNegative(attrVal(n, "rows")); ok && v > 0 {
+			b.intrH = float64(v*15) * sc
+		}
 		return b
 	case atom.Select:
 		b := bd.newBox(kReplaced, n, st)
