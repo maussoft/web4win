@@ -194,10 +194,13 @@ func (bd *builder) enterScroll(n *html.Node, st *Style) (own, sink *markerSink, 
 	inner := saved
 	inner.flow = own
 	if bd.scrollContainer(n, st) {
-		sink = &markerSink{ok: st.ScrollMarkerGroup != "" && bd.styles[n].scrollGroup != nil}
+		sink = &markerSink{}
+		if st.ScrollMarkerGroup != "" {
+			sink.group = bd.styles[n].scrollGroup
+		}
 		inner.flow = sink
 	}
-	layout := st.Transformed || st.ContainPaint || st.Cols.containLayout || st.Cols.filter
+	layout := st.containsFixed()
 	if st.positioned() || layout {
 		inner.abs = inner.flow
 	}

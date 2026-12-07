@@ -918,7 +918,7 @@ func (bd *builder) children(n *html.Node, st *Style, ns *nodeStyle, b *Box) []*B
 	if st.Display != "contents" {
 		defer bd.counterScope()()
 	}
-	if st.Transformed {
+	if st.containsFixed() {
 		bd.transformed++
 		defer func() { bd.transformed-- }()
 	}

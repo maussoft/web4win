@@ -84,7 +84,7 @@ input[type=submit], input[type=button], input[type=reset], input[type=image], bu
   text-transform: none; text-indent: 0; box-sizing: border-box; padding: 1px 6px; border: 2px outset #767676; background-color: #efefef;
   text-align: center; white-space: nowrap }
 ::scroll-marker { color: #0000EE; text-decoration: underline; cursor: pointer }
-::scroll-marker-group { contain: size !important }
+::scroll-marker-group { contain: layout size !important }
 select { border: 1px solid #767676; background-color: white; padding: 0 2px }
 select[multiple] { height: auto }
 textarea { width: 174px; height: 30px; white-space: pre-wrap; font-size: 13.333px; vertical-align: text-bottom }

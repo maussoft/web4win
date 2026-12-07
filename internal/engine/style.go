@@ -382,6 +382,13 @@ func (s *Style) IsBlockLevel() bool {
 
 func (s *Style) positioned() bool { return s.Position != "static" && s.Position != "" }
 
+// containsFixed tells that a box with the style is the containing block
+// of its fixed and absolutely positioned descendants: it is transformed,
+// or contains its layout or paint.
+func (s *Style) containsFixed() bool {
+	return s.Transformed || s.ContainPaint || s.Cols.containLayout
+}
+
 func (s *Style) outOfFlow() bool { return s.Position == "absolute" || s.Position == "fixed" }
 
 func (s *Style) floats() bool { return s.Float == "left" || s.Float == "right" }

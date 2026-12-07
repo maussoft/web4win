@@ -650,7 +650,7 @@ func absInColumns(b *Box) {
 		return
 	}
 	for p := b.parent; p != nil; p = p.parent {
-		if p.st.positioned() || p.st.Transformed && p.kind != kInline {
+		if p.st.positioned() || p.st.containsFixed() && p.kind != kInline {
 			if p.kind == kBlock && len(p.colFrags) > 0 {
 				pl := mcPlacer{pieces: p.colPieces, atomic: map[*Box]int{}}
 				pl.flow(b)
