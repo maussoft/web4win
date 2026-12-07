@@ -82,7 +82,6 @@ css/css-sizing/stretch-function-table-cell-001.html
 css/css-sizing/stretch-function-table-percentage-001.html
 css/css-sizing/svg-intrinsic-size-005.html
 css/css-sizing/svg-intrinsic-size-006.html
-css/css-sizing/table-child-percentage-height-with-border-box.html
 css/css-sizing/vert-block-size-small-or-larger-than-container-with-min-or-max-content-1.html
 css/css-sizing/vert-block-size-small-or-larger-than-container-with-min-or-max-content-2a.html
 css/css-sizing/vert-block-size-small-or-larger-than-container-with-min-or-max-content-2b.html
