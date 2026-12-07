@@ -23,7 +23,7 @@ colgroup { display: table-column-group }
 body { margin: 8px }
 p, dl, multicol { margin: 1em 0 }
 blockquote, figure { margin: 1em 40px }
-dd { margin-left: 40px }
+dd { margin-inline-start: 40px }
 address, cite, dfn, em, i, var { font-style: italic }
 b, strong, th { font-weight: bold }
 h1 { font-size: 2em; margin: 0.67em 0; font-weight: bold }
@@ -37,7 +37,7 @@ pre, listing, xmp, plaintext { white-space: pre; margin: 1em 0 }
 pre, code, kbd, samp, tt, listing, xmp, plaintext { font-family: monospace }
 pre code, pre kbd, pre samp, pre tt { font-size: 1em }
 textarea { font-family: monospace }
-ul, ol, menu, dir { margin: 1em 0; padding-left: 40px; counter-reset: list-item }
+ul, ol, menu, dir { margin: 1em 0; padding-inline-start: 40px; counter-reset: list-item }
 ol { list-style-type: decimal }
 ul ul, ol ul, ul ol, ol ol, menu ul, ul menu { margin-top: 0; margin-bottom: 0 }
 ul ul, ol ul, menu ul { list-style-type: circle }
