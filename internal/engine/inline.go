@@ -1253,6 +1253,7 @@ func (l *layouter) breakLines(b *Box, fl *floats, cut float64) float64 {
 		lastBreak := -1  // index in li after which the line may break
 		lastKeep := -1   // the same for a break that keep-all forbids
 		endLS := 0.0     // the letter-spacing after the last character on the line
+		hung := 0.0      // the room of punctuation that hangs at the start
 		forced := false
 		i := pos
 	fill:
@@ -1367,6 +1368,9 @@ func (l *layouter) breakLines(b *Box, fl *floats, cut float64) float64 {
 			if it.kind != itText && it.w == 0 && tail == 0 {
 				trim = endLS
 			}
+			if it.kind == itText {
+				trim += l.endHang(it, restEmpty(items[i+1:]), true)
+			}
 			if content && width+it.w+tail-trim > avail-cut+0.01 && it.hang == 0 && !it.collapsible && it.kind != itClose {
 				// Without a break opportunity, a break that keep-all
 				// forbids is taken.
@@ -1455,6 +1459,12 @@ func (l *layouter) breakLines(b *Box, fl *floats, cut float64) float64 {
 			if it.kind == itText || it.w != 0 {
 				endLS = trailSpacing(it)
 			}
+			if !content && first && it.kind == itText && !openEdges(items, li) {
+				// Punctuation that hangs at the start of the first line
+				// takes no room in it.
+				hung = l.startHang(it)
+				avail += hung
+			}
 			if it.kind == itText || it.kind == itAtomic || it.kind == itSpace && !it.collapsible {
 				content = true
 			}
@@ -1494,10 +1504,10 @@ func (l *layouter) breakLines(b *Box, fl *floats, cut float64) float64 {
 			bs := *old
 			inheritFirstLine(&bs, old, old, fls)
 			b.st = &bs
-			ln = l.finishLine(b, items, li, stack, lx, avail, y, forced || pos >= len(items), first)
+			ln = l.finishLine(b, items, li, stack, lx, avail-hung, y, forced || pos >= len(items), first)
 			b.st = old
 		} else {
-			ln = l.finishLine(b, items, li, stack, lx, avail, y, forced || pos >= len(items), first)
+			ln = l.finishLine(b, items, li, stack, lx, avail-hung, y, forced || pos >= len(items), first)
 		}
 		l.lineWrap = nil
 		if ln != nil && ln.h > tryH+0.01 && fl != nil && len(fl.list) > 0 {
@@ -1585,6 +1595,67 @@ func (l *layouter) breakLines(b *Box, fl *floats, cut float64) float64 {
 	l.decoInsets(b)
 	markLineEdges(b)
 	return y
+}
+
+// hangOpen tells whether r may hang at the start of the first line with
+// hanging-punctuation: first, hangClose at the end of the last line with
+// last, and hangStop at the end of a line with force-end or allow-end.
+func hangOpen(r rune) bool {
+	return unicode.In(r, unicode.Ps, unicode.Pi, unicode.Pf) || r == 0x27 || r == 0x22
+}
+
+func hangClose(r rune) bool {
+	return unicode.In(r, unicode.Pe, unicode.Pi, unicode.Pf) || r == 0x27 || r == 0x22
+}
+
+func hangStop(r rune) bool {
+	switch r {
+	case ',', '.', 0x060c, 0x06d4, 0x3001, 0x3002, 0xff0c, 0xff0e, 0xfe50, 0xfe51, 0xfe52, 0xff61, 0xff64:
+		return true
+	}
+	return false
+}
+
+// startHang is the width of the punctuation at the start of the text item
+// it that hangs at the start of the first line.
+func (l *layouter) startHang(it *item) float64 {
+	r, n := utf8.DecodeRuneInString(it.text)
+	if it.st.HangPunct&hangFirst == 0 || n == 0 || !hangOpen(r) {
+		return 0
+	}
+	return l.textWidth(it.st, it.font, it.text[:n])
+}
+
+// endHang is the width of the punctuation at the end of the text item it
+// that hangs at the end of a line, the last of the block when blockEnd.
+// Without overflow, a stop that only may hang (allow-end) does not.
+func (l *layouter) endHang(it *item, blockEnd, overflow bool) float64 {
+	r, n := utf8.DecodeLastRuneInString(it.text)
+	if n == 0 {
+		return 0
+	}
+	hp := it.st.HangPunct
+	if hp&hangLast != 0 && blockEnd && hangClose(r) || hangStop(r) && (hp&hangForceEnd != 0 || hp&hangAllowEnd != 0 && overflow) {
+		return l.textWidth(it.st, it.font, it.text[len(it.text)-n:])
+	}
+	return 0
+}
+
+// restEmpty tells whether the items have no content: the line that ends
+// before them is the last of the block.
+func restEmpty(items []item) bool {
+	for _, it := range items {
+		switch it.kind {
+		case itClose, itAbs, itFloat:
+		case itSpace:
+			if !it.collapsible {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // trailSpacing is the letter-spacing after the last character of the
@@ -1917,19 +1988,48 @@ trail:
 		width += items[k].w
 	}
 	width += hyphenW
-	// The letter-spacing after the last character of the line goes.
+	// The letter-spacing after the last character of the line goes, and
+	// punctuation at its end may hang.
+	hangEnd := 0.0
 	for n := len(li) - 1; n >= 0; n-- {
 		it := &items[li[n]]
 		if trailing[li[n]] || hanging[li[n]] || it.kind == itClose || it.kind == itOpen || it.kind == itAbs || it.kind == itFloat || it.kind == itBreak {
+			if it.kind == itClose && it.box != nil && it.box.b[1]+it.box.p[1]+it.box.b[3]+it.box.p[3] > 0 {
+				break // punctuation does not hang past the edge of an inline box
+			}
 			continue
 		}
 		if hyphenW > 0 {
 			width -= it.st.LetterSpacing
 		} else {
 			width -= trailSpacing(it)
+			if it.kind == itText {
+				end := li[len(li)-1]
+				blockEnd := last && items[end].kind != itBreak && restEmpty(items[end+1:])
+				hangEnd = l.endHang(it, blockEnd, width > avail+0.01)
+			}
 		}
 		break
 	}
+	width -= hangEnd
+	// Punctuation at the start of the first line hangs.
+	hangStart := 0.0
+	if first {
+		for _, k := range li {
+			it := &items[k]
+			if it.kind == itOpen && openEdges(items, []int{k}) {
+				break
+			}
+			if it.kind == itText {
+				hangStart = l.startHang(it)
+				break
+			}
+			if it.kind != itOpen && it.kind != itClose && it.kind != itAbs && it.kind != itFloat {
+				break
+			}
+		}
+	}
+	width -= hangStart
 	// Conditionally hanging white space counts as far as it fits.
 	counted := min(condW, max(0, avail-width))
 	width += counted
@@ -1987,8 +2087,10 @@ trail:
 	}
 	x := x0 + off
 	if ln.rtl {
-		// The white space that hangs is on the left.
-		x -= hangW - counted
+		// The white space and punctuation that hang are on the left.
+		x -= hangW - counted + hangEnd
+	} else {
+		x -= hangStart
 	}
 	// The items in the order they are drawn.
 	ents := make([]lineEntry, 0, len(li))

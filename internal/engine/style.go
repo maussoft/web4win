@@ -111,6 +111,7 @@ type Style struct {
 	WrapAvoid                      bool   // wrap-inside: avoid
 	WSTrim                         uint8  // white-space-trim: trimBefore, trimAfter and trimInner
 	WordSpaceTransform             string // word-space-transform: "" for none, space or ideographic-space
+	HangPunct                      uint8  // hanging-punctuation: hangFirst, hangLast, hangForceEnd, hangAllowEnd
 	HyphenChar                     string // hyphenate-character, when hyphenCharSet
 	hyphenCharSet                  bool
 	VAlign                         string
@@ -204,7 +205,7 @@ func (s *Style) inherit() *Style {
 	c.LineHeight, c.lineFactor, c.lineZero = s.LineHeight, s.lineFactor, s.lineZero
 	c.TextAlign, c.TextTransform, c.TextIndent = s.TextAlign, s.TextTransform, s.TextIndent
 	c.WSCollapse, c.NoWrap, c.WrapStyle, c.TabSize, c.TabPx = s.WSCollapse, s.NoWrap, s.WrapStyle, s.TabSize, s.TabPx
-	c.WordSpaceTransform = s.WordSpaceTransform
+	c.WordSpaceTransform, c.HangPunct = s.WordSpaceTransform, s.HangPunct
 	c.OverflowWrap, c.LineBreak, c.HyphenChar, c.hyphenCharSet = s.OverflowWrap, s.LineBreak, s.HyphenChar, s.hyphenCharSet
 	c.TextAlignLast, c.HideEmpty, c.AlignBlocks = s.TextAlignLast, s.HideEmpty, s.AlignBlocks
 	c.LetterSpacing, c.WordSpacing = s.LetterSpacing, s.WordSpacing
@@ -1197,6 +1198,20 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		s.TextTransform = lv
 	case "white-space", "white-space-collapse", "text-wrap", "text-wrap-mode", "text-wrap-style", "white-space-trim":
 		s.setWhiteSpace(prop, lv)
+	case "hanging-punctuation":
+		// none | [ first || [ force-end | allow-end ] || last ]
+		var v uint8
+		for _, x := range strings.Fields(lv) {
+			bit := map[string]uint8{"first": hangFirst, "last": hangLast, "force-end": hangForceEnd, "allow-end": hangAllowEnd}[x]
+			if bit == 0 && x != "none" || x == "none" && lv != "none" || v&bit != 0 || bit&(hangForceEnd|hangAllowEnd) != 0 && v&(hangForceEnd|hangAllowEnd) != 0 {
+				v = 255
+				break
+			}
+			v |= bit
+		}
+		if v != 255 {
+			s.HangPunct = v
+		}
 	case "word-space-transform":
 		// none | [ space | ideographic-space ] && auto-phrase?; the
 		// phrases of auto-phrase are not found.
@@ -2122,6 +2137,8 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.WSTrim = p.WSTrim
 	case "word-space-transform":
 		s.WordSpaceTransform = p.WordSpaceTransform
+	case "hanging-punctuation":
+		s.HangPunct = p.HangPunct
 	case "white-space-collapse":
 		s.WSCollapse = p.WSCollapse
 	case "text-wrap":
@@ -2268,7 +2285,7 @@ var inheritedProps = map[string]bool{
 	"list-style-image": true, "visibility": true, "border-collapse": true, "border-spacing": true,
 	"cursor": true, "quotes": true, "direction": true, "word-break": true, "overflow-wrap": true,
 	"word-wrap": true, "white-space-collapse": true, "text-wrap": true, "text-wrap-mode": true,
-	"text-wrap-style": true, "word-space-transform": true, "tab-size": true, "-moz-tab-size": true, "line-break": true, "hyphens": true,
+	"text-wrap-style": true, "word-space-transform": true, "hanging-punctuation": true, "tab-size": true, "-moz-tab-size": true, "line-break": true, "hyphens": true,
 	"-webkit-hyphens": true, "text-underline-offset": true, "text-decoration-skip-spaces": true, "text-decoration-skip-ink": true, "text-underline-position": true, "text-shadow": true,
 	"hyphenate-character": true, "-webkit-hyphenate-character": true, "block-ellipsis": true, "orphans": true, "widows": true,
 }
@@ -2595,6 +2612,14 @@ func (s *Style) setWhiteSpace(prop, lv string) {
 	}
 	s.WSCollapse, s.NoWrap, s.WrapStyle, s.WSTrim = collapse, noWrap, style, trim
 }
+
+// The bits of hanging-punctuation.
+const (
+	hangFirst = 1 << iota
+	hangLast
+	hangForceEnd
+	hangAllowEnd
+)
 
 // The bits of white-space-trim.
 const (
