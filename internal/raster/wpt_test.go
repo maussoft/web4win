@@ -37,6 +37,11 @@ const (
 // wptDirs are checked out for every suite, next to the suite's own.
 var wptDirs = []string{"css/support", "css/reference", "fonts", "images"}
 
+// wptSuiteDirs are the directories outside a suite that its tests use.
+var wptSuiteDirs = map[string][]string{
+	"html/rendering": {"common", "css/css-sizing/aspect-ratio/support"},
+}
+
 // Tests with these flags need a feature that a reftest cannot check here:
 // user interaction, paged media, script, animation or a server.
 var wptSkipFlags = []string{"interact", "paged", "dom", "animated", "userstyle", "http", "history", "scroll"}
@@ -124,6 +129,11 @@ func TestWPTGrid(t *testing.T) {
 // TestWPTFonts runs the reftests of css/css-fonts, see runWPT.
 func TestWPTFonts(t *testing.T) {
 	runWPT(t, "css/css-fonts", "testdata/wpt-fonts-fail.txt")
+}
+
+// TestWPTHTMLRendering runs the reftests of html/rendering, see runWPT.
+func TestWPTHTMLRendering(t *testing.T) {
+	runWPT(t, "html/rendering", "testdata/wpt-html-rendering-fail.txt")
 }
 
 // runWPT renders each reftest under dir and its reference and compares
@@ -271,7 +281,7 @@ func wptCheckout(t *testing.T, suite string) string {
 			t.Skipf("cannot download the Web Platform Tests: git %s: %v\n%s", strings.Join(args, " "), err, b)
 		}
 	}
-	dirs := append([]string{suite}, wptDirs...)
+	dirs := append(append([]string{suite}, wptDirs...), wptSuiteDirs[suite]...)
 	if ok("fonts/Ahem.ttf") {
 		// A directory can exist without being checked out, when a test
 		// wrote into it: ask git which ones are.
