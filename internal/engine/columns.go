@@ -266,8 +266,13 @@ func (c *mcCollect) rows(k *Box) {
 		}
 	}
 	r := k.borderBox()
-	if n == len(c.seg().units) {
-		c.add(mcUnit{top: r.Y, bot: r.Bottom(), kind: uSoft})
+	end := r.Y
+	if u := c.seg().units; n < len(u) {
+		end = u[len(u)-1].bot
+	}
+	if n == len(c.seg().units) || r.Bottom() > end+mcEps {
+		// Below its rows, it breaks anywhere.
+		c.add(mcUnit{top: end, bot: r.Bottom(), kind: uSoft})
 	}
 	c.seg().end = max(c.seg().end, r.Bottom())
 }
@@ -382,7 +387,7 @@ func (s *mcSeg) misfit(starts []float64, n int, h, fresh float64, first int) int
 					// The break before it: the lines of its block
 					// before and after it.
 					b0 := k - u.line
-					if s.units[b0].breakY >= starts[i]-mcEps && (u.line < u.orphans || u.lines-u.line < u.widow) &&
+					if b0 >= 0 && b0+u.lines <= len(s.units) && s.units[b0].breakY >= starts[i]-mcEps && (u.line < u.orphans || u.lines-u.line < u.widow) &&
 						s.units[b0+u.lines-1].bot-starts[i] <= fresh+mcEps {
 						return i
 					}
@@ -520,14 +525,23 @@ func (l *layouter) layoutMulticol(b *Box, cssH float64, mc *margins, fl *floats)
 	if outer != nil && math.IsInf(guess, 1) {
 		guess = outer.h
 	}
-	var known []fragRange
 	saveMC := *mc
-	var r mcRows
 	asked := 0
 	if outer != nil {
 		asked = len(outer.asked)
 	}
-	for try := 0; ; try++ {
+	laidOut := false
+	// try lays out the content in a single column, with its columns at
+	// known and others guess high after them.
+	try := func(known []fragRange, guess float64) (*fragCtx, []mcSeg) {
+		if laidOut {
+			unplaceFloats(b)
+			if fl != nil {
+				*fl = floats{}
+			}
+			*mc = saveMC
+		}
+		laidOut = true
 		m := &multicol{n: n, w: w, gap: gap, fullW: u, broken: outer != nil}
 		b.mcol = m
 		b.w = w
@@ -537,23 +551,45 @@ func (l *layouter) layoutMulticol(b *Box, cssH float64, mc *margins, fl *floats)
 		l.layoutFlow(b, cssH, mc, fl, false)
 		l.spanCtx, l.frag = saveSpan, saveFrag
 		b.w = u
-
 		c := mcCollect{pendTop: math.Inf(1), m: m}
 		c.segs = []mcSeg{{start: b.y, end: b.y}}
 		c.collect(b)
-		if outer != nil {
-			outer.asked = outer.asked[:asked]
+		return ctx, c.segs
+	}
+	// settle lays out the content until it agrees with the columns, and
+	// tells whether multi-column containers in it break.
+	var r mcRows
+	settle := func(known []fragRange, guess float64) bool {
+		for i := 0; ; i++ {
+			ctx, segs := try(known, guess)
+			if outer != nil {
+				outer.asked = outer.asked[:asked]
+			}
+			r = l.mcRows(b, b.mcol, segs, cssH, avail, outer)
+			if len(ctx.asked) == 0 {
+				return false
+			}
+			if i == 5 || ctx.agrees(r.frags) {
+				return true
+			}
+			known, guess = r.frags, r.lastH
 		}
-		r = l.mcRows(b, m, c.segs, cssH, avail, outer)
-		if len(ctx.asked) == 0 || try == 5 || ctx.agrees(r.frags) {
-			break
+	}
+	balance := (!st.Cols.FillAuto || math.IsInf(avail, 1)) && !st.Cols.wraps() && outer == nil
+	if settle(nil, guess) && balance && len(b.mcol.spanners) == 0 {
+		// Balanced columns: the lowest height that the content fits in,
+		// laid out again for each.
+		lo, hi := 0.0, r.lastH
+		for hi-lo > 0.5 {
+			mid := (lo + hi) / 2
+			_, segs := try(nil, mid)
+			if starts, _, _ := segs[0].columns(mid); len(starts) <= n {
+				hi = mid
+			} else {
+				lo = mid
+			}
 		}
-		known, guess = r.frags, r.lastH
-		unplaceFloats(b)
-		if fl != nil {
-			*fl = floats{}
-		}
-		*mc = saveMC
+		settle(nil, hi)
 	}
 	pieces, y := r.pieces, r.y
 	if !math.IsInf(r.discard, 1) {
@@ -781,6 +817,10 @@ func (l *layouter) mcRows(b *Box, m *multicol, segs []mcSeg, cssH, avail float64
 					// That of column-height.
 					set.h = max(h, room)
 				}
+			}
+			if cut && !math.IsInf(avail, 1) {
+				// Its columns reach the end of the fragmentainer.
+				set.h = max(h, room)
 			}
 			m.sets = append(m.sets, set)
 			for i, sy := range row {
