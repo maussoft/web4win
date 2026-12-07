@@ -1114,6 +1114,15 @@ func (p *painter) dashes(i int, r Rect, bw [4]float64, c css.Color, dotted bool)
 	if dotted {
 		dash = w
 	}
+	// The pattern spans the side from pixel to pixel, so that a side of
+	// a fractional length has the dashes of its pixels.
+	if i == 0 || i == 2 {
+		x0, x1 := math.Round(r.X), math.Round(r.Right())
+		r.X, r.W = x0, x1-x0
+	} else {
+		y0, y1 := math.Round(r.Y), math.Round(r.Bottom())
+		r.Y, r.H = y0, y1-y0
+	}
 	var length float64
 	horizontal := i == 0 || i == 2
 	if horizontal {
