@@ -833,6 +833,16 @@ func (l *layouter) blockWidth(b *Box, x, avail, cbW, cbH float64) {
 		b.m[3] = max(0, free)
 	case st.Margin[1].Auto:
 		b.m[1] = max(0, free)
+	case free > 0 && !b.isFloat() && containerAlign(b) != "":
+		// Over-constrained in a block with an align attribute of HTML.
+		switch containerAlign(b) {
+		case "left":
+			b.m[1] += free
+		case "right":
+			b.m[3] += free
+		default:
+			b.m[3], b.m[1] = b.m[3]+free/2, b.m[1]+free/2
+		}
 	case containerDir(b) == "rtl" && !b.isFloat():
 		// Over-constrained in a right-to-left block: the left margin
 		// gives way, so the box is on the right.
@@ -847,6 +857,17 @@ func containerDir(b *Box) string {
 	for p := b.parent; p != nil; p = p.parent {
 		if p.node != nil && p.kind != kInline && !p.fromInline {
 			return p.st.Direction
+		}
+	}
+	return ""
+}
+
+// containerAlign is how the block that contains b aligns the blocks in
+// it, see Style.AlignBlocks.
+func containerAlign(b *Box) string {
+	for p := b.parent; p != nil; p = p.parent {
+		if p.node != nil && p.kind != kInline && !p.fromInline {
+			return p.st.AlignBlocks
 		}
 	}
 	return ""

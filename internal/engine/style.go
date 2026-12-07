@@ -81,6 +81,7 @@ type Style struct {
 	lineFactor                     float64 // a unitless line-height, which is inherited as such
 	TextAlign                      string
 	TextAlignLast                  string     // "" for auto
+	AlignBlocks                    string     // left, center, right: aligns over-constrained blocks, as align attributes do
 	HideEmpty                      bool       // empty-cells: hide
 	computedBorderW                [4]float64 // BorderWidth before a style of none makes it 0
 	Deco                           int        // text-decoration-line of this box
@@ -186,7 +187,7 @@ func (s *Style) inherit() *Style {
 	c.TextAlign, c.TextTransform, c.TextIndent = s.TextAlign, s.TextTransform, s.TextIndent
 	c.WSCollapse, c.NoWrap, c.WrapStyle, c.TabSize, c.TabPx = s.WSCollapse, s.NoWrap, s.WrapStyle, s.TabSize, s.TabPx
 	c.OverflowWrap, c.LineBreak, c.HyphenChar, c.hyphenCharSet = s.OverflowWrap, s.LineBreak, s.HyphenChar, s.hyphenCharSet
-	c.TextAlignLast, c.HideEmpty = s.TextAlignLast, s.HideEmpty
+	c.TextAlignLast, c.HideEmpty, c.AlignBlocks = s.TextAlignLast, s.HideEmpty, s.AlignBlocks
 	c.LetterSpacing, c.WordSpacing = s.LetterSpacing, s.WordSpacing
 	c.Quotes = s.Quotes
 	c.fill = s.fill
@@ -969,7 +970,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		}
 	case "text-align":
 		// The shorthand of text-align-all and text-align-last.
-		last := ""
+		last, blocks := "", ""
 		switch lv {
 		case "left", "right", "center", "justify", "start", "end":
 			s.TextAlign = lv
@@ -981,9 +982,9 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			if a := parent.TextAlign; (a == "start" || a == "end") && !parent.initial {
 				s.TextAlign = map[bool]string{true: "left", false: "right"}[(a == "start") == (parent.Direction != "rtl")]
 			}
-			last = parent.TextAlignLast
+			last, blocks = parent.TextAlignLast, parent.AlignBlocks
 		case "-webkit-center", "-moz-center":
-			s.TextAlign = "center"
+			s.TextAlign, blocks = "center", "center"
 		case "-web4win-th-center":
 			// The th of HTML: centered unless the parent aligns
 			// otherwise than at the start.
@@ -991,14 +992,18 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			if a := parent.TextAlign; a != "" && a != "start" {
 				s.TextAlign, last = a, parent.TextAlignLast
 			}
+			blocks = parent.AlignBlocks
 		case "-webkit-left", "-moz-left":
-			s.TextAlign = "left"
+			s.TextAlign, blocks = "left", "left"
 		case "-webkit-right", "-moz-right":
-			s.TextAlign = "right"
+			s.TextAlign, blocks = "right", "right"
+		case "-web4win-justify":
+			// align=justify of HTML: justified text, blocks at the left.
+			s.TextAlign, blocks = "justify", "left"
 		default:
 			return
 		}
-		s.TextAlignLast = last
+		s.TextAlignLast, s.AlignBlocks = last, blocks
 	case "empty-cells":
 		switch lv {
 		case "show":
@@ -1877,7 +1882,7 @@ func (s *Style) copyProp(prop string, p *Style) {
 	case "line-height":
 		s.LineHeight, s.lineFactor, s.lineZero = p.LineHeight, p.lineFactor, p.lineZero
 	case "text-align":
-		s.TextAlign, s.TextAlignLast = p.TextAlign, p.TextAlignLast
+		s.TextAlign, s.TextAlignLast, s.AlignBlocks = p.TextAlign, p.TextAlignLast, p.AlignBlocks
 	case "text-align-all":
 		s.TextAlign = p.TextAlign
 	case "text-align-last":
