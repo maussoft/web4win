@@ -2,15 +2,6 @@
 css/css-values/attr-namespace-case-sensitivity.xhtml
 css/css-values/attr-namespace-non-existing.html
 css/css-values/attr-namespace-valid.xhtml
-css/css-values/calc-background-size-round-percentage.html
-css/css-values/calc-border-radius-1.html
-css/css-values/calc-height-block-1.html
-css/css-values/calc-in-counter-001.xhtml
-css/css-values/calc-max-height-block-1.html
-css/css-values/calc-max-width-block-intrinsic-1.html
-css/css-values/calc-min-height-block-1.html
-css/css-values/calc-offsets-relative-bottom-1.html
-css/css-values/calc-offsets-relative-top-1.html
 css/css-values/calc-size/calc-size-aspect-ratio-001.html
 css/css-values/calc-size/calc-size-aspect-ratio-002.html
 css/css-values/calc-size/calc-size-aspect-ratio-003.html
@@ -31,12 +22,6 @@ css/css-values/calc-size/calc-size-min-max-sizes-003.html
 css/css-values/calc-size/calc-size-min-max-sizes-004.html
 css/css-values/calc-size/calc-size-min-max-sizes-005.html
 css/css-values/calc-size/calc-size-min-max-sizes-006.html
-css/css-values/calc-text-indent-1.html
-css/css-values/calc-text-indent-intrinsic-1.html
-css/css-values/calc-vertical-align-1.html
-css/css-values/calc-width-block-intrinsic-1.html
-css/css-values/calc-width-table-fixed-1.html
-css/css-values/cap-unit-001.html
 css/css-values/ch-unit-002.html
 css/css-values/ch-unit-003.html
 css/css-values/ch-unit-004.html
@@ -65,7 +50,6 @@ css/css-values/ic-unit-014.html
 css/css-values/ic-unit-015.html
 css/css-values/ic-unit-016.html
 css/css-values/min-max-percentage-length-interpolation.html
-css/css-values/tree-counting/sibling-count-rule-cache.html
 css/css-values/urls/cross-origin/url-image-cross-origin-anonymous.sub.html
 css/css-values/urls/cross-origin/url-image-cross-origin-use-credentials.sub.html
 css/css-values/urls/cross-origin/url-image-set-cross-origin-anonymous.sub.html
