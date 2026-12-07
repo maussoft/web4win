@@ -116,6 +116,7 @@ type Box struct {
 	rowSpan           int
 	cssHeight         float64 // a definite content height, -1 when auto
 	ratioGrow         bool    // cssHeight comes from aspect-ratio, and the content may make it taller
+	trim              uint8   // margins that margin-trim of the parent truncates, see trimMargins
 	colWidths         []float64
 	grid              *tableGrid
 	placed            bool   // a float or positioned box that was placed already

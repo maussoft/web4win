@@ -128,6 +128,7 @@ type Style struct {
 	Sticky                         bool             // position: sticky, which is relative here with offsets from stickyOffsets
 	AspectRatio                    float64
 	AspectAuto                     bool   // aspect-ratio has auto, with the ratio as a fallback
+	MarginTrim                     uint8  // margin-trim: a bit per side, 1 << top, right, bottom or left
 	Hyphens                        string // "" for manual, none or auto
 	WordBreak                      string
 	OverflowWrap                   string // "" for normal, break-word or anywhere
@@ -1223,6 +1224,10 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		}
 	case "mask", "mask-image", "-webkit-mask", "-webkit-mask-image":
 		s.Mask = lv != "none"
+	case "margin-trim":
+		if t, ok := marginTrim(lv); ok {
+			s.MarginTrim = t
+		}
 	case "object-fit":
 		s.ObjectFit = lv
 	case "text-overflow":

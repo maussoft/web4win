@@ -233,3 +233,111 @@ func (b *Box) kwClampH(h, ch float64) float64 {
 	}
 	return h
 }
+
+// ---- margin-trim ----
+
+// marginTrim parses margin-trim into a bit per side, 1 << the side's
+// index in top, right, bottom, left.
+func marginTrim(v string) (uint8, bool) {
+	sides := map[string]uint8{
+		"none": 0, "block": 1<<0 | 1<<2, "inline": 1<<1 | 1<<3,
+		"block-start": 1 << 0, "block-end": 1 << 2, "inline-start": 1 << 3, "inline-end": 1 << 1,
+	}
+	f := css.Fields(v)
+	var t uint8
+	for _, x := range f {
+		bit, ok := sides[x]
+		if !ok || len(f) > 1 && (x == "none" || x == "block" || x == "inline") || t&bit != 0 {
+			return 0, false
+		}
+		t |= bit
+	}
+	return t, len(f) > 0
+}
+
+// trimMargins marks the margins of the children of a block container b
+// that margin-trim truncates: the top margin of its first in-flow child
+// and the bottom one of its last, with the margins that collapse with
+// them, through empty children and into first and last children.
+func trimMargins(b *Box) {
+	for _, k := range b.kids {
+		k.trim = 0
+	}
+	if b.inlineFC || b.st.MarginTrim&(1<<0|1<<2) == 0 {
+		return
+	}
+	var flow []*Box
+	for _, k := range b.kids {
+		if !k.outOfFlow() && !k.isFloat() {
+			flow = append(flow, k)
+		}
+	}
+	if b.st.MarginTrim&(1<<0) != 0 {
+		for _, k := range flow {
+			trimSide(k, 0)
+			if !selfCollapsing(k) {
+				break
+			}
+			trimSide(k, 2)
+		}
+	}
+	if b.st.MarginTrim&(1<<2) != 0 {
+		for i := len(flow) - 1; i >= 0; i-- {
+			k := flow[i]
+			trimSide(k, 2)
+			if !selfCollapsing(k) {
+				break
+			}
+			trimSide(k, 0)
+		}
+	}
+}
+
+// trimSide truncates the top (0) or bottom (2) margin of k, and those
+// of its first or last children that collapse with it.
+func trimSide(k *Box, side int) {
+	for k != nil {
+		k.trim |= 1 << side
+		if k.kind != kBlock || k.inlineFC || k.establishesBFC() || !k.st.Padding[side].IsZero() || k.st.BorderWidth[side] != 0 {
+			return
+		}
+		if side == 2 && !k.st.Height.Auto {
+			return
+		}
+		var next *Box
+		for i := range k.kids {
+			c := k.kids[i]
+			if side == 2 {
+				c = k.kids[len(k.kids)-1-i]
+			}
+			if !c.outOfFlow() && !c.isFloat() {
+				next = c
+				break
+			}
+		}
+		k = next
+	}
+}
+
+// selfCollapsing tells, before layout, that the margins of k collapse
+// through it: an empty block without a height, borders or padding.
+func selfCollapsing(k *Box) bool {
+	st := k.st
+	if k.kind != kBlock || k.establishesBFC() || !(st.Height.Auto || st.Height.IsZero()) || !(st.MinHeight.Auto || st.MinHeight.IsZero()) {
+		return false
+	}
+	for _, i := range []int{0, 2} {
+		if st.BorderWidth[i] != 0 || !st.Padding[i].IsZero() {
+			return false
+		}
+	}
+	if k.inlineFC {
+		return !hasInlineContent(k)
+	}
+	for _, c := range k.kids {
+		if !c.outOfFlow() && !selfCollapsing(c) {
+			return false
+		}
+	}
+	return true
+}

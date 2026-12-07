@@ -325,7 +325,7 @@ func (l *layouter) resolveEdges(b *Box, cbW float64) {
 				b.p[i] = 0 // a table with collapsed borders has no padding
 			}
 		}
-		if st.Margin[i].Auto {
+		if st.Margin[i].Auto || b.trim&(1<<i) != 0 {
 			b.m[i] = 0
 		} else {
 			b.m[i] = st.Margin[i].Resolve(cbW)
@@ -882,6 +882,7 @@ func (l *layouter) layoutChildren(b *Box, cssH float64, mc *margins, fl *floats,
 	} else if l.depth > 400 {
 		end = b.y
 	} else {
+		trimMargins(b)
 		y := b.y
 		clearedY := math.NaN()
 		var after margins
