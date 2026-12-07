@@ -19,6 +19,12 @@ table > tr { vertical-align: middle }
 td, th { display: table-cell; vertical-align: inherit; padding: 1px }
 th { font-weight: bold; text-align: -web4win-th-center }
 col { display: table-column }
+thead, tbody, tfoot, tr { border-color: inherit }
+table:is([rules=none i], [rules=groups i], [rules=rows i], [rules=cols i], [rules=all i],
+  [frame=void i], [frame=above i], [frame=below i], [frame=hsides i], [frame=lhs i],
+  [frame=rhs i], [frame=vsides i], [frame=box i], [frame=border i]),
+table:is([rules=none i], [rules=groups i], [rules=rows i], [rules=cols i], [rules=all i])
+  > :is(tr, thead > tr, tbody > tr, tfoot > tr) > :is(td, th) { border-color: black }
 colgroup { display: table-column-group }
 body { margin: 8px }
 p, dl, multicol { margin: 1em 0 }
@@ -49,11 +55,11 @@ small { font-size: smaller }
 sub { vertical-align: sub; font-size: smaller }
 sup { vertical-align: super; font-size: smaller }
 nobr { white-space: nowrap }
-center { text-align: center }
+center { text-align: -webkit-center }
 a:link, a[href] { color: #0000EE; text-decoration: underline; cursor: pointer }
 mark { background-color: yellow; color: black }
 abbr[title], acronym[title] { text-decoration: underline }
-hr { border: 1px inset #eee; margin: 0.5em auto; color: gray; box-sizing: content-box; height: 0 }
+hr { color: gray; border-style: inset; border-width: 1px; margin: 0.5em auto; overflow: hidden }
 fieldset { margin: 0 2px; padding: 0.35em 0.75em 0.625em; border: 2px groove #ddd }
 legend { padding: 0 2px }
 img { display: inline-block }

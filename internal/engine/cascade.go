@@ -454,151 +454,224 @@ func hints(n *html.Node, u css.Units) []css.Decl {
 			n = max(1, min(7, n))
 			add("font-size", []string{"", "x-small", "small", "medium", "large", "x-large", "xx-large", "xxx-large"}[n])
 		}
-	case atom.Table, atom.Td, atom.Th, atom.Tr, atom.Img, atom.Hr, atom.Div, atom.P, atom.H1, atom.H2, atom.H3, atom.H4, atom.H5, atom.H6, atom.Iframe, atom.Col, atom.Tbody, atom.Thead, atom.Tfoot, atom.Caption, atom.Object, atom.Embed, atom.Video, atom.Input, atom.Svg, atom.Legend:
-		if v, ok := attr("width"); ok && n.DataAtom != atom.Tr && n.DataAtom != atom.Div && n.DataAtom != atom.P {
-			if l, ok := length(v); ok {
-				if n.DataAtom == atom.Input {
-					if t, _ := attr("type"); t != "image" {
-						break
-					}
-				}
+	case atom.Img, atom.Object, atom.Embed, atom.Iframe, atom.Video, atom.Input, atom.Svg:
+		image := n.DataAtom != atom.Input || strings.EqualFold(strings.TrimSpace(attrVal(n, "type")), "image")
+		if !image {
+			break
+		}
+		if v, ok := attr("width"); ok {
+			if l, ok := htmlDimension(v, false); ok {
 				add("width", l)
 			}
 		}
-		if v, ok := attr("height"); ok && n.DataAtom != atom.Div && n.DataAtom != atom.P {
-			if l, ok := length(v); ok {
+		if v, ok := attr("height"); ok {
+			if l, ok := htmlDimension(v, false); ok {
+				add("height", l)
+			}
+		}
+		if n.DataAtom == atom.Video || n.DataAtom == atom.Svg {
+			break
+		}
+		if v, ok := attr("align"); ok {
+			switch asciiLower(strings.TrimSpace(v)) {
+			case "left", "right":
+				add("float", asciiLower(strings.TrimSpace(v)))
+			case "top":
+				add("vertical-align", "top")
+			case "baseline":
+				add("vertical-align", "baseline")
+			case "texttop":
+				add("vertical-align", "text-top")
+			case "absmiddle", "abscenter", "center", "middle":
+				add("vertical-align", "middle")
+			case "bottom":
+				add("vertical-align", "bottom")
+			}
+		}
+		if n.DataAtom == atom.Iframe {
+			if v, ok := attr("frameborder"); ok {
+				if num, ok := parseHTMLInt(v); !ok || num == 0 {
+					add("border-width", "0")
+				}
+			}
+			break
+		}
+		if v, ok := attr("hspace"); ok && n.DataAtom != atom.Iframe {
+			if l, ok := htmlDimension(v, false); ok {
+				add("margin-left", l)
+				add("margin-right", l)
+			}
+		}
+		if v, ok := attr("vspace"); ok {
+			if l, ok := htmlDimension(v, false); ok {
+				add("margin-top", l)
+				add("margin-bottom", l)
+			}
+		}
+		if v, ok := attr("border"); ok && n.DataAtom != atom.Embed {
+			if num, ok := htmlNonNegative(v); ok && num > 0 {
+				add("border-width", strconv.Itoa(num)+"px")
+				add("border-style", "solid")
+			}
+		}
+	case atom.Div:
+		if v, ok := attr("align"); ok {
+			switch asciiLower(strings.TrimSpace(v)) {
+			case "center", "middle":
+				add("text-align", "-webkit-center")
+			case "left":
+				add("text-align", "-webkit-left")
+			case "right":
+				add("text-align", "-webkit-right")
+			case "justify":
+				add("text-align", "-web4win-justify")
+			}
+		}
+	case atom.P, atom.H1, atom.H2, atom.H3, atom.H4, atom.H5, atom.H6:
+		if v, ok := attr("align"); ok {
+			switch v = asciiLower(strings.TrimSpace(v)); v {
+			case "left", "right", "center", "justify":
+				add("text-align", v)
+			}
+		}
+	case atom.Caption:
+		if v, ok := attr("align"); ok && strings.EqualFold(strings.TrimSpace(v), "bottom") {
+			add("caption-side", "bottom")
+		}
+	case atom.Col:
+		if v, ok := attr("width"); ok {
+			if l, ok := htmlDimension(v, false); ok {
+				add("width", l)
+			}
+		}
+	case atom.Table:
+		tableHints(n, attr, add)
+	case atom.Thead, atom.Tbody, atom.Tfoot, atom.Tr, atom.Td, atom.Th:
+		cell := n.DataAtom == atom.Td || n.DataAtom == atom.Th
+		if v, ok := attr("width"); ok && cell {
+			if l, ok := htmlDimension(v, true); ok {
+				add("width", l)
+			}
+		}
+		if v, ok := attr("height"); ok {
+			if l, ok := htmlDimension(v, cell); ok {
 				add("height", l)
 			}
 		}
 		if v, ok := attr("bgcolor"); ok {
 			add("background-color", legacyColor(v))
 		}
-		if v, ok := attr("background"); ok {
+		if v, ok := attr("background"); ok && v != "" {
 			add("background-image", "url("+v+")")
 		}
 		if v, ok := attr("align"); ok {
-			v = strings.ToLower(strings.TrimSpace(v))
-			switch n.DataAtom {
-			case atom.Img, atom.Object, atom.Embed, atom.Iframe, atom.Input:
-				switch v {
-				case "left", "right":
-					add("float", v)
-				case "middle", "absmiddle", "center":
-					add("vertical-align", "middle")
-				case "top", "texttop":
-					add("vertical-align", "top")
-				case "bottom", "baseline", "absbottom":
-					add("vertical-align", "baseline")
-				}
-			case atom.Table:
-				switch v {
-				case "left", "right":
-					add("float", v)
-				case "center":
-					add("margin-left", "auto")
-					add("margin-right", "auto")
-				}
-			case atom.Hr:
-				switch v {
-				case "left":
-					add("margin-left", "0")
-				case "right":
-					add("margin-right", "0")
-				}
-			case atom.Caption, atom.Legend:
-			default:
-				switch v {
-				case "center", "middle":
-					add("text-align", "center")
-				case "left", "right", "justify":
-					add("text-align", v)
-				}
+			// The text, and the blocks inside.
+			switch asciiLower(strings.TrimSpace(v)) {
+			case "center", "middle":
+				add("text-align", "-webkit-center")
+			case "absmiddle":
+				add("text-align", "center")
+			case "left":
+				add("text-align", "-webkit-left")
+			case "right":
+				add("text-align", "-webkit-right")
+			case "justify":
+				add("text-align", "-web4win-justify")
 			}
 		}
 		if v, ok := attr("valign"); ok {
-			v = strings.ToLower(strings.TrimSpace(v))
-			switch v {
+			switch v = asciiLower(strings.TrimSpace(v)); v {
 			case "top", "middle", "bottom", "baseline":
 				add("vertical-align", v)
 			}
 		}
-		if n.DataAtom == atom.Td || n.DataAtom == atom.Th {
+		t, group := rowTable(n)
+		if t == nil {
+			break
+		}
+		rules := asciiLower(strings.TrimSpace(attrVal(t, "rules")))
+		if cell {
 			if _, ok := attr("nowrap"); ok {
 				add("white-space", "nowrap")
 			}
-			if t := ancestorTable(n); t != nil {
-				if v, ok := getAttr(t, "cellpadding"); ok {
-					if l, ok := length(v); ok {
-						add("padding", l)
-					}
-				}
-				if v, ok := getAttr(t, "border"); ok && v != "0" {
-					add("border", "1px inset gray")
-				}
-				// The rules between the cells, as in HTML.
-				switch v, _ := getAttr(t, "rules"); asciiLower(strings.TrimSpace(v)) {
-				case "all":
-					add("border", "1px solid")
-				case "rows":
-					add("border-block", "1px solid")
-				case "cols":
-					add("border-inline", "1px solid")
+			if v, ok := getAttr(t, "cellpadding"); ok {
+				if num, ok := htmlNonNegative(v); ok {
+					add("padding", strconv.Itoa(num)+"px")
 				}
 			}
-		}
-		if n.DataAtom == atom.Table {
-			switch v, _ := attr("rules"); asciiLower(strings.TrimSpace(v)) {
-			case "none", "groups", "rows", "cols", "all":
-				add("border-style", "hidden")
-				add("border-collapse", "collapse")
-			}
-			if v, ok := attr("cellspacing"); ok {
-				if l, ok := length(v); ok {
-					add("border-spacing", l)
+			if v, ok := getAttr(t, "border"); ok {
+				if num, ok := htmlNonNegative(v); !ok || num != 0 {
+					add("border-width", "1px")
+					add("border-style", "inset")
 				}
 			}
-			if v, ok := attr("border"); ok {
-				w := strings.TrimSpace(v)
-				if w == "" {
-					w = "1"
-				}
-				if l, ok := length(w); ok && l != "0px" {
-					add("border", l+" outset gray")
-				}
-			}
-		}
-		if n.DataAtom == atom.Img || n.DataAtom == atom.Object {
-			if v, ok := attr("hspace"); ok {
-				if l, ok := length(v); ok {
-					add("margin-left", l)
-					add("margin-right", l)
-				}
-			}
-			if v, ok := attr("vspace"); ok {
-				if l, ok := length(v); ok {
-					add("margin-top", l)
-					add("margin-bottom", l)
-				}
-			}
-			if v, ok := attr("border"); ok {
-				if l, ok := length(v); ok {
-					add("border", l+" solid")
-				}
-			}
-		}
-		if n.DataAtom == atom.Hr {
-			if v, ok := attr("size"); ok {
-				if l, ok := length(v); ok {
-					add("height", l)
-				}
-			}
-			if _, ok := attr("noshade"); ok {
+			switch rules {
+			case "none", "groups", "rows":
+				add("border-width", "1px")
+				add("border-style", "none")
+			case "cols":
+				add("border-width", "1px")
+				add("border-block-style", "none")
+				add("border-inline-style", "solid")
+			case "all":
+				add("border-width", "1px")
 				add("border-style", "solid")
-				add("background-color", "gray")
 			}
-			if v, ok := attr("color"); ok {
-				add("border-color", legacyColor(v))
-				add("background-color", legacyColor(v))
+		} else if n.DataAtom == atom.Tr && rules == "rows" || n.DataAtom != atom.Tr && !group && rules == "groups" {
+			add("border-block-width", "1px")
+			add("border-block-style", "solid")
+		}
+	case atom.Colgroup:
+		if p := n.Parent; p != nil && p.DataAtom == atom.Table && strings.EqualFold(strings.TrimSpace(attrVal(p, "rules")), "groups") {
+			add("border-inline-width", "1px")
+			add("border-inline-style", "solid")
+		}
+	case atom.Hr:
+		if v, ok := attr("align"); ok {
+			switch asciiLower(strings.TrimSpace(v)) {
+			case "left":
+				add("margin-left", "0")
+				add("margin-right", "auto")
+			case "right":
+				add("margin-left", "auto")
+				add("margin-right", "0")
+			case "center":
+				add("margin-left", "auto")
+				add("margin-right", "auto")
+			}
+		}
+		_, color := attr("color")
+		_, noshade := attr("noshade")
+		if color || noshade {
+			add("border-style", "solid")
+		}
+		if v, ok := attr("size"); ok {
+			if num, ok := htmlNonNegative(v); ok {
+				switch {
+				case color || noshade:
+					add("border-width", fmtFloat(float64(num)/2)+"px")
+				case num == 1:
+					add("border-bottom-width", "0")
+				case num > 1:
+					add("height", strconv.Itoa(num-2)+"px")
+				}
+			}
+		}
+		if v, ok := attr("width"); ok {
+			if l, ok := htmlDimension(v, false); ok {
+				add("width", l)
+			}
+		}
+		if v, ok := attr("color"); ok {
+			add("color", legacyColor(v))
+		}
+	case atom.Br:
+		if v, ok := attr("clear"); ok {
+			switch v = asciiLower(strings.TrimSpace(v)); v {
+			case "left", "right":
+				add("clear", v)
+			case "all", "both":
+				add("clear", "both")
 			}
 		}
 	case atom.Ol, atom.Ul, atom.Li:
@@ -648,23 +721,6 @@ func hints(n *html.Node, u css.Units) []css.Decl {
 			}
 		}
 	}
-	// The rules between the groups and the rows of a table, as in HTML.
-	if t := n.Parent; t != nil && t.DataAtom == atom.Table {
-		rules, _ := getAttr(t, "rules")
-		switch rules = asciiLower(strings.TrimSpace(rules)); {
-		case rules == "groups" && (n.DataAtom == atom.Thead || n.DataAtom == atom.Tbody || n.DataAtom == atom.Tfoot):
-			add("border-block", "1px solid")
-		case rules == "groups" && n.DataAtom == atom.Colgroup:
-			add("border-inline", "1px solid")
-		case rules == "rows" && n.DataAtom == atom.Tr:
-			add("border-block", "1px solid")
-		}
-	}
-	if p := n.Parent; n.DataAtom == atom.Tr && p != nil && p.Parent != nil && p.Parent.DataAtom == atom.Table {
-		if v, _ := getAttr(p.Parent, "rules"); asciiLower(strings.TrimSpace(v)) == "rows" {
-			add("border-block", "1px solid")
-		}
-	}
 	if n.DataAtom == atom.Input {
 		if v, ok := attr("size"); ok {
 			if num, ok := css.Number(v); ok && num > 0 {
@@ -692,6 +748,130 @@ func hints(n *html.Node, u css.Units) []css.Decl {
 		}
 	}
 	return d
+}
+
+// tableHints adds the presentational hints of the attributes of a table.
+func tableHints(n *html.Node, attr func(string) (string, bool), add func(p, v string)) {
+	if v, ok := attr("width"); ok {
+		if l, ok := htmlDimension(v, true); ok {
+			add("width", l)
+		}
+	}
+	if v, ok := attr("height"); ok {
+		if l, ok := htmlDimension(v, false); ok {
+			add("height", l)
+		}
+	}
+	if v, ok := attr("cellspacing"); ok {
+		if num, ok := htmlNonNegative(v); ok {
+			add("border-spacing", strconv.Itoa(num)+"px")
+		}
+	}
+	if v, ok := attr("bgcolor"); ok {
+		add("background-color", legacyColor(v))
+	}
+	if v, ok := attr("background"); ok && v != "" {
+		add("background-image", "url("+v+")")
+	}
+	if v, ok := attr("bordercolor"); ok {
+		add("border-color", legacyColor(v))
+	}
+	if v, ok := attr("align"); ok {
+		switch asciiLower(strings.TrimSpace(v)) {
+		case "left":
+			add("float", "left")
+		case "right":
+			add("float", "right")
+		case "center":
+			add("margin-inline", "auto")
+		}
+	}
+	switch v, _ := attr("rules"); asciiLower(strings.TrimSpace(v)) {
+	case "none", "groups", "rows", "cols", "all":
+		add("border-style", "hidden")
+		add("border-collapse", "collapse")
+	}
+	if v, ok := attr("border"); ok {
+		num, ok := htmlNonNegative(v)
+		if !ok {
+			num = 1
+		}
+		add("border-width", strconv.Itoa(num)+"px")
+		if num != 0 {
+			add("border-style", "outset")
+		}
+	}
+	if v, ok := attr("frame"); ok {
+		style := map[string]string{
+			"void": "hidden", "above": "outset hidden hidden hidden", "below": "hidden hidden outset hidden",
+			"hsides": "outset hidden outset hidden", "lhs": "hidden hidden hidden outset", "rhs": "hidden outset hidden hidden",
+			"vsides": "hidden outset", "box": "outset", "border": "outset",
+		}[asciiLower(strings.TrimSpace(v))]
+		if style != "" {
+			add("border-style", style)
+		}
+	}
+}
+
+// rowTable returns the table of a row group, row or cell, if it is in one
+// as the parser makes them, and whether the element is in a row group.
+func rowTable(n *html.Node) (*html.Node, bool) {
+	p := n.Parent
+	if n.DataAtom == atom.Td || n.DataAtom == atom.Th {
+		if p == nil || p.DataAtom != atom.Tr {
+			return nil, false
+		}
+		n, p = p, p.Parent
+	}
+	if n.DataAtom == atom.Tr && p != nil && (p.DataAtom == atom.Thead || p.DataAtom == atom.Tbody || p.DataAtom == atom.Tfoot) {
+		n, p = p, p.Parent
+		if p != nil && p.DataAtom == atom.Table {
+			return p, true
+		}
+		return nil, false
+	}
+	if p != nil && p.DataAtom == atom.Table {
+		return p, false
+	}
+	return nil, false
+}
+
+// htmlNonNegative parses an attribute by the rules for parsing
+// non-negative integers of HTML.
+func htmlNonNegative(v string) (int, bool) {
+	n, ok := parseHTMLInt(v)
+	return n, ok && n >= 0
+}
+
+// htmlDimension parses an attribute by the rules for parsing dimension
+// values of HTML, as a length in px or a percentage. With nonzero, zero is
+// an error.
+func htmlDimension(v string, nonzero bool) (string, bool) {
+	v = strings.TrimLeft(v, " \t\n\f\r")
+	i := 0
+	for i < len(v) && v[i] >= '0' && v[i] <= '9' {
+		i++
+	}
+	if i == 0 {
+		return "", false
+	}
+	if i < len(v) && v[i] == '.' {
+		j := i + 1
+		for j < len(v) && v[j] >= '0' && v[j] <= '9' {
+			j++
+		}
+		if j > i+1 {
+			i = j
+		}
+	}
+	f, err := strconv.ParseFloat(v[:i], 64)
+	if err != nil || nonzero && f == 0 {
+		return "", false
+	}
+	if i < len(v) && v[i] == '%' {
+		return fmtFloat(f) + "%", true
+	}
+	return fmtFloat(f) + "px", true
 }
 
 func fmtFloat(f float64) string { return strconv.FormatFloat(f, 'f', -1, 64) }
