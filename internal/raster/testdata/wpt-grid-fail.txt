@@ -141,6 +141,7 @@ css/css-grid/grid-lanes/alignment/column-dense-packing-align-self-multi-span-001
 css/css-grid/grid-lanes/alignment/column-dense-packing-align-self-multi-span-002.html
 css/css-grid/grid-lanes/alignment/column-fill-reverse-align-content-001.tentative.html
 css/css-grid/grid-lanes/alignment/column-fill-reverse-align-content-002.tentative.html
+css/css-grid/grid-lanes/alignment/column-fill-reverse-align-content-003.tentative.html
 css/css-grid/grid-lanes/alignment/column-fill-reverse-align-content-safe-001.tentative.html
 css/css-grid/grid-lanes/alignment/column-fill-reverse-align-items-multi-span-indefinite-size-001.tentative.html
 css/css-grid/grid-lanes/alignment/column-fill-reverse-align-items-stretch-indefinite-size-001.tentative.html
@@ -176,6 +177,7 @@ css/css-grid/grid-lanes/alignment/grid-lanes-align-content-004.html
 css/css-grid/grid-lanes/alignment/grid-lanes-align-content-contain-size-001.html
 css/css-grid/grid-lanes/alignment/grid-lanes-align-content-refinalize-row-geometry-001.html
 css/css-grid/grid-lanes/alignment/grid-lanes-align-content-refinalize-row-geometry-002.html
+css/css-grid/grid-lanes/alignment/grid-lanes-flow-start-flow-end-align-properties.html
 css/css-grid/grid-lanes/alignment/grid-lanes-justify-content-001.html
 css/css-grid/grid-lanes/alignment/grid-lanes-justify-content-002.html
 css/css-grid/grid-lanes/alignment/grid-lanes-justify-content-003.html
@@ -235,6 +237,7 @@ css/css-grid/grid-lanes/alignment/row-justify-self-003.html
 css/css-grid/grid-lanes/alignment/row-justify-self-004.html
 css/css-grid/grid-lanes/alignment/row-justify-self-rtl-001.html
 css/css-grid/grid-lanes/alignment/row-overflow-alignment-001.html
+css/css-grid/grid-lanes/alignment/row-track-reverse-align-content-001.tentative.html
 css/css-grid/grid-lanes/alignment/row-track-reverse-dense-packing-justify-items-multi-span-001.tentative.html
 css/css-grid/grid-lanes/alignment/row-track-reverse-dense-packing-justify-self-multi-span-001.tentative.html
 css/css-grid/grid-lanes/baseline/column-grid-lanes-container-baseline-001a.html
