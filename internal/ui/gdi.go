@@ -72,7 +72,7 @@ func (f *gdiFont) Ink(op engine.Op, y0, y1 float64) [][2]float64 {
 		return nil
 	}
 	defer d.free()
-	op.Color = css.Color{R: 255, G: 255, B: 255, A: 255}
+	op.Color, op.Stroke = css.Color{R: 255, G: 255, B: 255, A: 255}, css.Color{R: 255, G: 255, B: 255, A: 255}
 	op.Fixed = false
 	sub := &gdiPainter{hdc: d.dc}
 	sub.paint([]engine.Op{op}, float64(x0), float64(iy0))
@@ -423,7 +423,7 @@ func (p *gdiPainter) blurLayer(ops []engine.Op, layer *engine.Op, sx, sy, alpha 
 			c = o.Color
 		}
 		if o.Kind != engine.OpImage {
-			o.Color = css.Color{R: 255, G: 255, B: 255, A: 255}
+			o.Color, o.Stroke = css.Color{R: 255, G: 255, B: 255, A: 255}, css.Color{R: 255, G: 255, B: 255, A: 255}
 		}
 		o.Fixed = false
 		white[k] = o
@@ -660,7 +660,8 @@ func (p *gdiPainter) paint(ops []engine.Op, sx0, sy0 float64) {
 			}
 		case engine.OpText:
 			f, ok := op.Font.(*gdiFont)
-			if !ok || op.Color.A == 0 || op.Text == "" {
+			stroke := op.Width > 0 && op.Stroke.A > 0 && !masking
+			if !ok || op.Color.A == 0 && !stroke || op.Text == "" {
 				continue
 			}
 			u := utf16(op.Text)
@@ -678,7 +679,20 @@ func (p *gdiPainter) paint(ops []engine.Op, sx0, sy0 float64) {
 			if op.RTL {
 				opts = etoRTLReading
 			}
-			procExtTextOutW.Call(hdc, uintptr(rnd(op.X-sx)), uintptr(rnd(op.Y-sy)), opts, 0, uintptr(unsafe.Pointer(&u[0])), uintptr(len(u)), 0)
+			if op.Color.A > 0 {
+				procExtTextOutW.Call(hdc, uintptr(rnd(op.X-sx)), uintptr(rnd(op.Y-sy)), opts, 0, uintptr(unsafe.Pointer(&u[0])), uintptr(len(u)), 0)
+			}
+			if stroke {
+				// The outlines of the glyphs as a path, stroked.
+				procBeginPath.Call(hdc)
+				procExtTextOutW.Call(hdc, uintptr(rnd(op.X-sx)), uintptr(rnd(op.Y-sy)), opts, 0, uintptr(unsafe.Pointer(&u[0])), uintptr(len(u)), 0)
+				procEndPath.Call(hdc)
+				pen, _, _ := procCreatePen.Call(0, uintptr(max(1, rnd(op.Width))), uintptr(cref(op.Stroke))) // PS_SOLID
+				oldP, _, _ := procSelectObject.Call(hdc, pen)
+				procStrokePath.Call(hdc)
+				procSelectObject.Call(hdc, oldP)
+				deleteObject(pen)
+			}
 			if op.Spacing != 0 {
 				procSetTextCharacterExtra.Call(hdc, 0)
 			}

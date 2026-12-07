@@ -96,6 +96,7 @@ var (
 	procSetPolyFillMode        = gdi32.NewProc("SetPolyFillMode")
 	procBeginPath              = gdi32.NewProc("BeginPath")
 	procEndPath                = gdi32.NewProc("EndPath")
+	procStrokePath             = gdi32.NewProc("StrokePath")
 	procSelectClipPath         = gdi32.NewProc("SelectClipPath")
 	procSetBrushOrgEx          = gdi32.NewProc("SetBrushOrgEx")
 	procEnumFontFamiliesExW    = gdi32.NewProc("EnumFontFamiliesExW")

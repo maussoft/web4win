@@ -65,7 +65,11 @@ type Style struct {
 	Color       css.Color
 	// fill is -webkit-text-fill-color as written when it is not
 	// currentcolor, the color that text is filled with.
-	fill                           string
+	fill string
+	// stroke is -webkit-text-stroke-color as written when it is not
+	// currentcolor, StrokeW -webkit-text-stroke-width.
+	stroke                         string
+	StrokeW                        float64
 	BgColor                        css.Color
 	Bg                             Backgrounds
 	FontFamily                     []string
@@ -196,7 +200,7 @@ func (s *Style) inherit() *Style {
 	c.TextAlignLast, c.HideEmpty, c.AlignBlocks = s.TextAlignLast, s.HideEmpty, s.AlignBlocks
 	c.LetterSpacing, c.WordSpacing = s.LetterSpacing, s.WordSpacing
 	c.Quotes = s.Quotes
-	c.fill = s.fill
+	c.fill, c.stroke, c.StrokeW = s.fill, s.stroke, s.StrokeW
 	c.Direction = s.Direction
 	c.CaptionBottom = s.CaptionBottom
 	c.ListType, c.ListPos, c.ListImage, c.ListGradient = s.ListType, s.ListPos, s.ListImage, s.ListGradient
@@ -220,6 +224,64 @@ func (s *Style) fillColor() css.Color {
 	}
 	c, _ := css.ParseColorWith(s.fill, s.Color)
 	return c
+}
+
+// strokeColor returns the color of -webkit-text-stroke-color.
+func (s *Style) strokeColor() css.Color {
+	if s.stroke == "" {
+		return s.Color
+	}
+	c, _ := css.ParseColorWith(s.stroke, s.Color)
+	return c
+}
+
+// setTextStroke sets -webkit-text-stroke, the shorthand of the width and
+// the color of the stroke around text, or one of these longhands.
+func (s *Style) setTextStroke(prop, lv string) {
+	width := func(v string) (float64, bool) {
+		if w, ok := borderWidthKeywords[v]; ok {
+			return w * s.scale, true
+		}
+		if w, ok := s.px(v); ok && w >= 0 {
+			return w, true
+		}
+		return 0, false
+	}
+	color := func(v string) (string, bool) {
+		if _, _, ok := css.ParseColor(v); !ok {
+			return "", false
+		}
+		if v == "currentcolor" {
+			v = ""
+		}
+		return v, true
+	}
+	switch prop {
+	case "-webkit-text-stroke-width":
+		if w, ok := width(lv); ok {
+			s.StrokeW = w
+		}
+	case "-webkit-text-stroke-color":
+		if c, ok := color(lv); ok {
+			s.stroke = c
+		}
+	case "-webkit-text-stroke":
+		f := css.Fields(lv)
+		w, c := 0.0, ""
+		gotW, gotC := false, false
+		for _, v := range f {
+			if x, ok := width(v); ok && !gotW {
+				w, gotW = x, true
+			} else if x, ok := color(v); ok && !gotC {
+				c, gotC = x, true
+			} else {
+				return
+			}
+		}
+		if len(f) > 0 {
+			s.StrokeW, s.stroke = w, c
+		}
+	}
 }
 
 // rootStyle is the parent of the root element.
@@ -880,6 +942,8 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			}
 			s.Color = c
 		}
+	case "-webkit-text-stroke", "-webkit-text-stroke-width", "-webkit-text-stroke-color":
+		s.setTextStroke(prop, lv)
 	case "-webkit-text-fill-color":
 		if _, cur, ok := css.ParseColor(lv); ok {
 			s.fill = lv
@@ -1895,6 +1959,12 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.Color = p.Color
 	case "-webkit-text-fill-color":
 		s.fill = p.fill
+	case "-webkit-text-stroke":
+		s.stroke, s.StrokeW = p.stroke, p.StrokeW
+	case "-webkit-text-stroke-width":
+		s.StrokeW = p.StrokeW
+	case "-webkit-text-stroke-color":
+		s.stroke = p.stroke
 	case "background-color":
 		s.BgColor, s.bgCur = p.BgColor, p.bgCur
 	case "background":
@@ -2118,7 +2188,7 @@ func (s *Style) copyProp(prop string, p *Style) {
 }
 
 var inheritedProps = map[string]bool{
-	"color": true, "-webkit-text-fill-color": true, "font": true, "font-family": true, "font-size": true, "font-weight": true,
+	"color": true, "-webkit-text-fill-color": true, "-webkit-text-stroke": true, "-webkit-text-stroke-width": true, "-webkit-text-stroke-color": true, "font": true, "font-family": true, "font-size": true, "font-weight": true,
 	"font-style": true, "font-variant": true, "line-height": true, "text-align": true, "text-align-all": true, "text-align-last": true, "empty-cells": true,
 	"text-transform": true, "white-space": true, "text-indent": true, "letter-spacing": true,
 	"word-spacing": true, "list-style": true, "list-style-type": true, "list-style-position": true,
@@ -2223,7 +2293,12 @@ func (s *Style) finish(parent *Style) {
 		}
 	}
 	if s.decoColorCur {
-		s.DecoColor = s.Color
+		// As in browsers, currentcolor is the color of the stroke around
+		// the text when there is one, else that the text is filled with.
+		s.DecoColor = s.fillColor()
+		if c := s.strokeColor(); s.StrokeW > 0 && s.stroke != "" && c.A > 0 {
+			s.DecoColor = c
+		}
 	}
 	switch {
 	case s.Display != "contents" && (s.outOfFlow() || s.floats() || strings.HasPrefix(s.Display, "inline-")):

@@ -589,6 +589,9 @@ func (p *painter) temit(op Op) {
 		}
 		op.Pts = pts
 		op.Color = s.Color
+		if op.Kind == OpText && op.Width > 0 {
+			op.Stroke = s.Color
+		}
 	}
 	p.emit(op)
 }
@@ -659,6 +662,11 @@ func textOps(fr *frag) []Op {
 		}
 	} else {
 		ops = append(ops, Op{Kind: OpText, X: fr.x, Y: fr.y, Text: text, Font: fr.font, Color: st.fillColor(), Spacing: st.LetterSpacing, RTL: fr.rtl, Ctx: fr.ctx})
+	}
+	if st.StrokeW > 0 {
+		for i := range ops {
+			ops[i].Width, ops[i].Stroke = st.StrokeW, st.strokeColor()
+		}
 	}
 	return ops
 }

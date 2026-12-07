@@ -696,9 +696,17 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
 				continue
 			}
 			dst := cur()
+			stroke := op.Width > 0 && op.Stroke.A > 0
 			var mask *image.Alpha
-			if f.aliased {
+			if f.aliased || stroke {
 				mask = image.NewAlpha(dst.Bounds())
+				if stroke {
+					// Only around the text, for the stroke.
+					pad := f.asc + f.desc + op.Width
+					w := f.Width(op.Text) + math.Abs(op.Spacing)*float64(len([]rune(op.Text)))
+					r := image.Rect(int(op.X-sx-pad), int(op.Y-sy-pad), int(op.X-sx+w+pad), int(op.Y-sy+pad))
+					mask = image.NewAlpha(r.Intersect(dst.Bounds()))
+				}
 			}
 			d := font.Drawer{Dst: dst, Src: image.NewUniform(rgba(op.Color)), Face: f.face,
 				Dot: fixed.Point26_6{X: fixed.Int26_6(math.Round(op.X-sx) * 64), Y: fixed.Int26_6(math.Round(op.Y-sy) * 64)}}
@@ -723,14 +731,25 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
 				d.DrawString(text)
 			}
 			if mask != nil {
-				for i, v := range mask.Pix {
-					if v >= 128 {
-						mask.Pix[i] = 255
-					} else {
-						mask.Pix[i] = 0
+				var sm *image.Alpha
+				if stroke {
+					sm = strokeMask(mask, op.Width, f.aliased)
+				}
+				if f.aliased {
+					for i, v := range mask.Pix {
+						if v >= 128 {
+							mask.Pix[i] = 255
+						} else {
+							mask.Pix[i] = 0
+						}
 					}
 				}
-				draw.DrawMask(dst, dst.Bounds(), image.NewUniform(rgba(op.Color)), image.Point{}, mask, dst.Bounds().Min, draw.Over)
+				if op.Color.A > 0 {
+					draw.DrawMask(dst, mask.Rect, image.NewUniform(rgba(op.Color)), image.Point{}, mask, mask.Rect.Min, draw.Over)
+				}
+				if sm != nil {
+					draw.DrawMask(dst, sm.Rect, image.NewUniform(rgba(op.Stroke)), image.Point{}, sm, sm.Rect.Min, draw.Over)
+				}
 			}
 		case engine.OpImage:
 			// Rounded like fills, so an image lines up with boxes.
@@ -957,7 +976,7 @@ func (f *Font) Ink(op engine.Op, y0, y1 float64) [][2]float64 {
 		return nil
 	}
 	img := image.NewRGBA(r)
-	op.Color = css.Color{A: 255}
+	op.Color, op.Stroke = css.Color{A: 255}, css.Color{A: 255}
 	paintOps(img, []engine.Op{op}, 0, 0)
 	var out [][2]float64
 	for x := r.Min.X; x < r.Max.X; x++ {
@@ -971,6 +990,39 @@ func (f *Font) Ink(op engine.Op, y0, y1 float64) [][2]float64 {
 			out[len(out)-1][1]++
 		default:
 			out = append(out, [2]float64{float64(x), float64(x + 1)})
+		}
+	}
+	return out
+}
+
+// strokeMask returns the mask of a stroke w wide along the outlines of the
+// glyphs of the mask m, half inside them and half outside: each pixel is
+// covered as far as it is near a pixel on the other side of an outline.
+// When aliased, a pixel is covered or not.
+func strokeMask(m *image.Alpha, w float64, aliased bool) *image.Alpha {
+	b := m.Rect
+	out := image.NewAlpha(b)
+	in := func(x, y int) bool { return m.Pix[m.PixOffset(x, y)] >= 128 }
+	r := int(math.Ceil(w/2)) + 1
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			side := in(x, y)
+			best := math.Inf(1)
+			for dy := -r; dy <= r; dy++ {
+				for dx := -r; dx <= r; dx++ {
+					px, py := x+dx, y+dy
+					if !(image.Point{px, py}.In(b)) || in(px, py) == side {
+						continue
+					}
+					best = min(best, math.Hypot(float64(dx), float64(dy)))
+				}
+			}
+			// The outline is about half a pixel from the centre of each.
+			c := max(0, min(1, w/2+1-best))
+			if aliased {
+				c = math.Round(c)
+			}
+			out.Pix[out.PixOffset(x, y)] = uint8(c * 255)
 		}
 	}
 	return out

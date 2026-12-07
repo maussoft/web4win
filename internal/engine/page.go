@@ -138,9 +138,12 @@ type Op struct {
 	Text    string
 	Font    Font
 	Spacing float64 // letter spacing
-	Img     image.Image
-	Fixed   bool // in viewport coordinates: does not scroll
-	RTL     bool // OpText: a right-to-left run in logical order; see VisualText
+	// OpText: the color of the stroke around the glyphs, Width wide,
+	// drawn over the text filled with Color.
+	Stroke css.Color
+	Img    image.Image
+	Fixed  bool // in viewport coordinates: does not scroll
+	RTL    bool // OpText: a right-to-left run in logical order; see VisualText
 	// OpText: the text around it, in other elements or on other lines,
 	// which a ContextShaper shapes it with.
 	Ctx Context
