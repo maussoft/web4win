@@ -735,14 +735,16 @@ func hints(n *html.Node, u css.Units) []css.Decl {
 		}
 	}
 	if n.DataAtom == atom.Textarea {
+		// The width and height of the UA style sheet are those of the
+		// default 20 columns and 2 rows.
 		if v, ok := attr("cols"); ok {
-			if num, ok := css.Number(v); ok && num > 0 {
-				add("width", fmtFloat(num*8)+"px")
+			if num, ok := htmlNonNegative(v); ok && num > 0 {
+				add("width", strconv.Itoa(num*8+14)+"px")
 			}
 		}
 		if v, ok := attr("rows"); ok {
-			if num, ok := css.Number(v); ok && num > 0 {
-				add("height", fmtFloat(num*16)+"px")
+			if num, ok := htmlNonNegative(v); ok && num > 0 {
+				add("height", strconv.Itoa(num*15)+"px")
 			}
 		}
 	}
