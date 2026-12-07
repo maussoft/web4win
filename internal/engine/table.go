@@ -68,7 +68,7 @@ func (l *layouter) intrinsic(b *Box) (float64, float64) {
 	case b.inlineFC:
 		mn, mx = l.inlineIntrinsic(b)
 	default:
-		var floatsW float64
+		var leftW, rightW float64 // the floats side by side
 		for _, k := range b.kids {
 			if k.outOfFlow() {
 				continue
@@ -78,11 +78,24 @@ func (l *layouter) intrinsic(b *Box) (float64, float64) {
 			m := k.st.Margin[1].Resolve(0) + k.st.Margin[3].Resolve(0)
 			mn = max(mn, kn+m)
 			if k.isFloat() {
-				floatsW += kx + m
-				mx = max(mx, floatsW)
+				// A float that clears others goes below them.
+				switch k.st.Clear {
+				case "left":
+					leftW = 0
+				case "right":
+					rightW = 0
+				case "both":
+					leftW, rightW = 0, 0
+				}
+				if k.st.Float == "right" {
+					rightW += kx + m
+				} else {
+					leftW += kx + m
+				}
+				mx = max(mx, leftW+rightW)
 				continue
 			}
-			floatsW = 0
+			leftW, rightW = 0, 0
 			mx = max(mx, kx+m)
 		}
 	}

@@ -1610,6 +1610,11 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 			continue
 		case itFloat:
 			mn = max(mn, it.minW)
+			if it.box.st.Clear != "none" && it.box.st.Clear != "" {
+				// It goes below the floats before it.
+				mx = max(mx, lineW-trailing)
+				lineW, trailing = 0, 0
+			}
 			lineW += it.w
 			continue
 		case itAtomic:
