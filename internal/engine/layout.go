@@ -1354,6 +1354,27 @@ func (l *layouter) layoutAbsolute(b *Box) {
 			l.replacedSize(b, cb.W, cb.H)
 		}
 		w = b.w
+	case b.kind == kTable:
+		// The table algorithm sizes the table in the room the insets
+		// leave; it is not stretched.
+		room := cb.W
+		switch {
+		case !autoL && !autoR:
+			room = cb.W - left - right
+		case !autoL:
+			room = cb.W - left
+		case !autoR:
+			room = cb.W - right
+		case b.staticFlex != nil:
+		case b.staticRTL:
+			room = b.staticR - cb.X
+		default:
+			room = cb.Right() - b.staticX
+		}
+		// Never more than the containing block has.
+		l.layoutTable(b, 0, min(room, cb.W), cb.W)
+		w = b.w
+		l.resolveEdges(b, cb.W) // its margins are worked out below
 	case !st.Width.Auto:
 		w = b.clampW(b.contentWidth(st.Width, cb.W), cb.W)
 	case st.Width.Kw == css.KwStretch:
@@ -1393,7 +1414,6 @@ func (l *layouter) layoutAbsolute(b *Box) {
 			default:
 				avail = cb.Right() - x0 - b.m[1] - b.m[3]
 			}
-		case b.kind == kTable:
 		case b.staticRTL:
 			// right is the static position (CSS 2 10.3.7).
 			avail -= cb.Right() - b.staticR
@@ -1463,7 +1483,7 @@ func (l *layouter) layoutAbsolute(b *Box) {
 	if st.Height.Auto && st.Height.Kw == css.KwStretch && b.kind != kReplaced {
 		cssH = b.clampH(max(0, roomH-b.m[0]-b.m[2]-b.bpV()), cb.H)
 	}
-	if cssH < 0 && !autoT && !autoB && b.kind != kReplaced && !st.Height.Content() {
+	if cssH < 0 && !autoT && !autoB && b.kind != kReplaced && b.kind != kTable && !st.Height.Content() {
 		// Auto margins are 0 here; when max-height limits the height,
 		// they take the rest below.
 		cssH = max(0, cb.H-top-bottom-b.m[0]-b.m[2]-b.bpV())
@@ -1487,10 +1507,10 @@ func (l *layouter) layoutAbsolute(b *Box) {
 	switch b.kind {
 	case kReplaced:
 	case kTable:
-		// The table lays out its own edges, but keeps the vertical
-		// margins found here.
+		// The table lays out its own edges, in the room of its margin
+		// box at x, but keeps the vertical margins found here.
 		mt, mb := b.m[0], b.m[2]
-		l.layoutTable(b, x+b.m[3], b.w+b.bpH(), cb.W)
+		l.layoutTable(b, x, b.w+b.mbpH(), cb.W)
 		l.tableRows(b)
 		b.m[0], b.m[2] = mt, mb
 	case kFlex:
