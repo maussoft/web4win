@@ -554,17 +554,22 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			}
 			return f[0]
 		}
+		// The inline start is on the right in right-to-left text.
+		start, end := "-left", "-right"
+		if s.Direction == "rtl" {
+			start, end = end, start
+		}
 		switch rest {
 		case "inline":
-			s.set(kind+"-left", pick(0), parent, baseURL)
-			s.set(kind+"-right", pick(1), parent, baseURL)
+			s.set(kind+start, pick(0), parent, baseURL)
+			s.set(kind+end, pick(1), parent, baseURL)
 		case "block":
 			s.set(kind+"-top", pick(0), parent, baseURL)
 			s.set(kind+"-bottom", pick(1), parent, baseURL)
 		case "inline-start":
-			s.set(kind+"-left", f[0], parent, baseURL)
+			s.set(kind+start, f[0], parent, baseURL)
 		case "inline-end":
-			s.set(kind+"-right", f[0], parent, baseURL)
+			s.set(kind+end, f[0], parent, baseURL)
 		case "block-start":
 			s.set(kind+"-top", f[0], parent, baseURL)
 		case "block-end":
@@ -955,11 +960,11 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			}
 		}
 	case "justify-content", "-webkit-justify-content":
-		s.Justify = strings.TrimPrefix(lv, "safe ")
+		s.Justify = lv
 	case "-webkit-box-pack":
 		s.Justify = map[string]string{"start": "flex-start", "end": "flex-end", "center": "center", "justify": "space-between"}[lv]
 	case "align-items", "-webkit-align-items":
-		s.AlignItems = strings.TrimPrefix(lv, "safe ")
+		s.AlignItems = lv
 	case "-webkit-box-align":
 		s.AlignItems = map[string]string{"start": "flex-start", "end": "flex-end", "center": "center", "stretch": "stretch", "baseline": "baseline"}[lv]
 	case "align-self", "-webkit-align-self":
@@ -984,7 +989,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		}
 	case "flex-basis", "-webkit-flex-basis":
 		if lv == "content" {
-			s.Basis = css.Auto
+			s.Basis = css.Length{Auto: true, Px: -1} // content-sized
 		} else if l, ok := s.length(lv); ok {
 			s.Basis = l
 		}
@@ -1223,7 +1228,7 @@ func (s *Style) setFlex(lv string) {
 		} else if l, ok := s.length(x); ok {
 			s.Basis = l
 		} else if x == "content" {
-			s.Basis = css.Auto
+			s.Basis = css.Length{Auto: true, Px: -1}
 		}
 	}
 }
