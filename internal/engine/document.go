@@ -650,6 +650,9 @@ func (d *Document) cascade(fonts FontSource, vw, vh, scale float64) {
 			dc, summary = ns.details.st, detailsSummary(n)
 		}
 		outer := parent
+		// The first legend of a fieldset that is not floated or out of
+		// the flow is its rendered legend.
+		legend := n.DataAtom == atom.Fieldset && htmlElement(n) && parent.Display != "contents"
 		for c := n.FirstChild; c != nil; c = c.NextSibling {
 			if c.Type != html.ElementNode {
 				continue
@@ -674,6 +677,10 @@ func (d *Document) cascade(fonts FontSource, vw, vh, scale float64) {
 			elem := &elemCtx{c, d.xml}
 			st := computeStyle(declsFor(buf, inl, h, "", d.baseURL), parent, elem)
 			st.finish(parent)
+			if legend && c.DataAtom == atom.Legend && htmlElement(c) && !st.floats() && !st.outOfFlow() && st.Display != "none" && st.Display != "contents" {
+				st.blockifyLegend()
+				legend = false
+			}
 			st.fx.lang = attrVal(c, langAttr)
 			st.resolveFromFont()
 			if c.DataAtom == atom.Html {

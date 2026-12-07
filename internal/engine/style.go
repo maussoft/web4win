@@ -2438,6 +2438,27 @@ func (s *Style) monoSize() {
 
 // finish resolves what depends on other properties: currentColor of
 // borders, used values of floats and positioned boxes, and decorations.
+// blockifyLegend blockifies the display of the rendered legend of a
+// fieldset, which is a block-level box whatever its display: a block,
+// unless it is a list item, table, flex or grid container.
+func (s *Style) blockifyLegend() {
+	switch s.Display {
+	case "inline", "inline-block", "table-row", "table-cell", "table-row-group", "table-header-group",
+		"table-footer-group", "table-caption", "table-column", "table-column-group":
+		if s.ListItem {
+			s.Display = "list-item"
+		} else {
+			s.Display = "block"
+		}
+	case "inline-flex":
+		s.Display = "flex"
+	case "inline-table":
+		s.Display = "table"
+	case "inline-grid":
+		s.Display = "grid"
+	}
+}
+
 // blockify blockifies the display of a box out of the flow, floated, or
 // in a flex or grid container, whose display is pd.
 func (s *Style) blockify(pd string) {
