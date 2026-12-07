@@ -55,7 +55,6 @@ css/css-text/i18n/css3-text-line-break-opclns-219.html
 css/css-text/i18n/css3-text-line-break-opclns-220.html
 css/css-text/i18n/css3-text-line-break-opclns-225.html
 css/css-text/i18n/css3-text-line-break-opclns-226.html
-css/css-text/letter-spacing/letter-spacing-200.html
 css/css-text/letter-spacing/letter-spacing-201.html
 css/css-text/letter-spacing/letter-spacing-202.html
 css/css-text/letter-spacing/letter-spacing-203.html
@@ -65,11 +64,9 @@ css/css-text/letter-spacing/letter-spacing-206.html
 css/css-text/letter-spacing/letter-spacing-bengali-yaphala-001.html
 css/css-text/letter-spacing/letter-spacing-bidi-001.html
 css/css-text/letter-spacing/letter-spacing-bidi-002.html
-css/css-text/letter-spacing/letter-spacing-bidi-003.xht
 css/css-text/letter-spacing/letter-spacing-bidi-004.xht
 css/css-text/letter-spacing/letter-spacing-bidi-005.xht
 css/css-text/letter-spacing/letter-spacing-combining-mark-002.html
-css/css-text/letter-spacing/letter-spacing-end-of-line-001.html
 css/css-text/letter-spacing/letter-spacing-ligatures-001.html
 css/css-text/letter-spacing/letter-spacing-ligatures-003.html
 css/css-text/letter-spacing/letter-spacing-ligatures-004.html
@@ -78,15 +75,6 @@ css/css-text/letter-spacing/letter-spacing-nesting-002.html
 css/css-text/letter-spacing/letter-spacing-nesting-003.xht
 css/css-text/letter-spacing/letter-spacing-percent-001.html
 css/css-text/letter-spacing/letter-spacing-trim-end-001.html
-css/css-text/letter-spacing/letter-spacing-trim-end-002.html
-css/css-text/letter-spacing/letter-spacing-trim-end-003.html
-css/css-text/letter-spacing/letter-spacing-trim-end-004.html
-css/css-text/letter-spacing/letter-spacing-trim-end-005.html
-css/css-text/letter-spacing/letter-spacing-trim-end-006.html
-css/css-text/letter-spacing/letter-spacing-trim-end-007.html
-css/css-text/letter-spacing/letter-spacing-trim-end-009.html
-css/css-text/letter-spacing/letter-spacing-trim-start-003.html
-css/css-text/letter-spacing/letter-spacing-trim-start-004.html
 css/css-text/line-break/line-break-anywhere-005.html
 css/css-text/line-break/line-break-anywhere-and-white-space-009.html
 css/css-text/line-break/line-break-loose-015.xht

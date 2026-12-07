@@ -1252,6 +1252,7 @@ func (l *layouter) breakLines(b *Box, fl *floats, cut float64) float64 {
 		solid := 0.0     // the width without trailing collapsible spaces
 		lastBreak := -1  // index in li after which the line may break
 		lastKeep := -1   // the same for a break that keep-all forbids
+		endLS := 0.0     // the letter-spacing after the last character on the line
 		forced := false
 		i := pos
 	fill:
@@ -1361,7 +1362,12 @@ func (l *layouter) breakLines(b *Box, fl *floats, cut float64) float64 {
 					}
 				}
 			}
-			if content && width+it.w+tail > avail-cut+0.01 && it.hang == 0 && !it.collapsible && it.kind != itClose {
+			// The letter-spacing after the last character of a line goes.
+			trim := trailSpacing(it)
+			if it.kind != itText && it.w == 0 && tail == 0 {
+				trim = endLS
+			}
+			if content && width+it.w+tail-trim > avail-cut+0.01 && it.hang == 0 && !it.collapsible && it.kind != itClose {
 				// Without a break opportunity, a break that keep-all
 				// forbids is taken.
 				at := lastBreak
@@ -1446,10 +1452,13 @@ func (l *layouter) breakLines(b *Box, fl *floats, cut float64) float64 {
 			if !it.collapsible && it.hang == 0 {
 				solid = width
 			}
+			if it.kind == itText || it.w != 0 {
+				endLS = trailSpacing(it)
+			}
 			if it.kind == itText || it.kind == itAtomic || it.kind == itSpace && !it.collapsible {
 				content = true
 			}
-			if it.breakAfter || it.shy && width+l.textWidth(it.st, it.font, hyphenChar(it.st)) <= avail-cut+0.01 {
+			if it.breakAfter || it.shy && width+l.textWidth(it.st, it.font, hyphenChar(it.st))-it.st.LetterSpacing <= avail-cut+0.01 {
 				lastBreak = len(li) - 1
 			} else if it.keepBreak {
 				lastKeep = len(li) - 1
@@ -1576,6 +1585,15 @@ func (l *layouter) breakLines(b *Box, fl *floats, cut float64) float64 {
 	l.decoInsets(b)
 	markLineEdges(b)
 	return y
+}
+
+// trailSpacing is the letter-spacing after the last character of the
+// item, which is left out at the end of a line.
+func trailSpacing(it *item) float64 {
+	if it.kind != itText || it.st.LetterSpacing == 0 || spacedRunes(it.text) == 0 {
+		return 0
+	}
+	return it.st.LetterSpacing
 }
 
 // openEdges tells whether one of the inline boxes that start among the
@@ -1899,6 +1917,19 @@ trail:
 		width += items[k].w
 	}
 	width += hyphenW
+	// The letter-spacing after the last character of the line goes.
+	for n := len(li) - 1; n >= 0; n-- {
+		it := &items[li[n]]
+		if trailing[li[n]] || hanging[li[n]] || it.kind == itClose || it.kind == itOpen || it.kind == itAbs || it.kind == itFloat || it.kind == itBreak {
+			continue
+		}
+		if hyphenW > 0 {
+			width -= it.st.LetterSpacing
+		} else {
+			width -= trailSpacing(it)
+		}
+		break
+	}
 	// Conditionally hanging white space counts as far as it fits.
 	counted := min(condW, max(0, avail-width))
 	width += counted
@@ -2174,6 +2205,7 @@ trail:
 func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 	items := l.itemize(b, true)
 	var mn, mx, chunk, lineW, trailing, hang float64
+	ls := 0.0 // the letter-spacing after the last character so far, which a line end leaves out
 	// The indent is part of the first line, and of its first piece that
 	// cannot be broken.
 	if ind := b.st.TextIndent; indented(b) {
@@ -2190,9 +2222,9 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 		}
 		switch it.kind {
 		case itBreak:
-			mx = max(mx, lineW-trailing)
-			mn = max(mn, chunk)
-			lineW, chunk, trailing, hang = 0, 0, 0, 0
+			mx = max(mx, lineW-trailing-ls)
+			mn = max(mn, chunk-ls)
+			lineW, chunk, trailing, hang, ls = 0, 0, 0, 0, 0
 			lineStart = true
 			continue
 		case itAbs:
@@ -2210,7 +2242,7 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 			mn = max(mn, chunk+it.minW)
 			chunk = 0
 			lineW += it.w
-			trailing = 0
+			trailing, ls = 0, 0
 			continue
 		}
 		if it.tab {
@@ -2232,7 +2264,7 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 		case it.hang == hangOther:
 			trailing += it.w
 		case it.kind != itClose && it.kind != itOpen:
-			trailing = 0
+			trailing, ls = 0, trailSpacing(&it)
 		}
 		lineW += it.w
 		if it.collapsible || it.hang == hangAlways || it.hang == hangOther {
@@ -2249,23 +2281,23 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 			// Each character may start a line.
 			for _, r := range it.text {
 				w := l.textWidth(it.st, it.font, string(r))
-				mn = max(mn, chunk, w)
+				mn = max(mn, chunk-ls, w-it.st.LetterSpacing)
 				chunk = w
 			}
 		} else {
 			chunk += it.w
 		}
 		if it.breakAfter || it.keepBreak && it.st.WordBreak != "keep-all" {
-			mn = max(mn, chunk)
+			mn = max(mn, chunk-ls)
 			chunk = 0
 		} else if it.shy {
 			// A line may end here, with a hyphen.
-			mn = max(mn, chunk+l.textWidth(it.st, it.font, hyphenChar(it.st)))
+			mn = max(mn, chunk+l.textWidth(it.st, it.font, hyphenChar(it.st))-it.st.LetterSpacing)
 			chunk = 0
 		}
 	}
-	mn = max(mn, chunk)
-	mx = max(mx, lineW-trailing)
+	mn = max(mn, chunk-ls)
+	mx = max(mx, lineW-trailing-ls)
 	return mn, max(mx, mn)
 }
 
