@@ -164,6 +164,22 @@ func (c *mcCollect) collect(b *Box) {
 		if b.st.Cols.Widows > 0 {
 			wid = b.st.Cols.Widows
 		}
+		// The lines of an inline split around a block are in one
+		// formatting context with that block, which counts as a line:
+		// the block before them counts for orphans, the one after them
+		// for widows.
+		after, before := false, false
+		for _, k := range b.kids {
+			if b.node == nil && k.kind == kInline {
+				after, before = after || k.noStart, before || k.noEnd
+			}
+		}
+		if after {
+			orph = max(1, orph-1)
+		}
+		if before {
+			wid = max(1, wid-1)
+		}
 		for i, ln := range b.lines {
 			c.add(mcUnit{top: ln.y, bot: ln.y + ln.h, kind: uLine, line: i, lines: len(b.lines), orphans: orph, widow: wid})
 		}
