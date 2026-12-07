@@ -2,6 +2,7 @@ package engine
 
 import (
 	"image"
+	"image/color"
 	"math"
 
 	"github.com/maussoft/web4win/internal/css"
@@ -216,14 +217,10 @@ func (p *painter) bgLayer(st *Style, l bgLayer, g bgBox, pr Rect, prad Radii) {
 	}
 	w, h := bgSize(l.size, area, nw, nh, ratio)
 	if si != nil && nw == 0 && nh == 0 && ratio == 0 && l.size.Keyword == "" && l.size.W.Auto && l.size.H.Auto {
-		// Percentages on the svg element are of the area.
-		if wp, hp := svg.NaturalPercent(si.Src); wp > 0 || hp > 0 {
-			if wp > 0 {
-				w = area.W * wp / 100
-			}
-			if hp > 0 {
-				h = area.H * hp / 100
-			}
+		// Percentages on the svg element are of the area, as CSS 2.1
+		// has it.
+		if wp, hp := svg.NaturalPercent(si.Src); wp > 0 && hp > 0 {
+			w, h = area.W*wp/100, area.H*hp/100
 		}
 	}
 	// round scales the image to fit a whole number of times.
@@ -255,7 +252,11 @@ func (p *painter) bgLayer(st *Style, l bgLayer, g bgBox, pr Rect, prad Radii) {
 	switch {
 	case si != nil:
 		iw, ih := int(math.Round(w)), int(math.Round(h))
-		if iw < 1 || ih < 1 || iw > 4096 || ih > 4096 {
+		if iw < 1 || ih < 1 {
+			return
+		}
+		if w > 4096 || h > 4096 {
+			p.svgParts(si, w, h, l, area, pr, prad)
 			return
 		}
 		img = p.l.doc.svgImage(si, iw, ih, sc, true)
@@ -553,4 +554,38 @@ func (p *painter) roundBorders(st *Style, r Rect, bw [4]float64, rad Radii) {
 		side(i)
 		p.popClip()
 	}
+}
+
+// svgParts paints an SVG background image that is too large to draw
+// whole: only the parts of its tiles that show are drawn.
+func (p *painter) svgParts(si *svg.Image, w, h float64, l bgLayer, area, pr Rect, prad Radii) {
+	clip := pr
+	if len(p.clips) > 0 {
+		clip = clip.Intersect(p.clips[len(p.clips)-1])
+	}
+	if clip.W <= 0 || clip.H <= 0 {
+		return
+	}
+	x0, sx, nx := tileAxis(l.repeat[0], area.X, area.W, w, l.pos[0], clip.X, clip.Right())
+	y0, sy, ny := tileAxis(l.repeat[1], area.Y, area.H, h, l.pos[1], clip.Y, clip.Bottom())
+	if nx*ny > 16 {
+		return
+	}
+	p.pushRoundClip(pr, prad)
+	for j := range ny {
+		for i := range nx {
+			t := Rect{x0 + float64(i)*sx, y0 + float64(j)*sy, w, h}
+			vis := t.Intersect(clip)
+			if vis.W <= 0 || vis.H <= 0 {
+				continue
+			}
+			part := image.Rect(int(math.Floor(vis.X-t.X)), int(math.Floor(vis.Y-t.Y)), int(math.Ceil(vis.Right()-t.X)), int(math.Ceil(vis.Bottom()-t.Y)))
+			m, err := svg.RenderFillPart(si.Src, w, h, part, p.l.scale, color.RGBA{A: 255})
+			if err != nil {
+				continue
+			}
+			p.emit(Op{Kind: OpImage, R: Rect{t.X + float64(part.Min.X), t.Y + float64(part.Min.Y), float64(part.Dx()), float64(part.Dy())}, Img: m})
+		}
+	}
+	p.popClip()
 }

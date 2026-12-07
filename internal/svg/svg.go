@@ -136,15 +136,33 @@ func RenderFill(src string, w, h int, scale float64, cur color.RGBA) (*image.RGB
 	return render(src, w, h, scale, cur, true)
 }
 
+// RenderFillPart is RenderFill for an image of w by h of which only the
+// part is drawn, for an image too large to draw whole.
+func RenderFillPart(src string, w, h float64, part image.Rectangle, scale float64, cur color.RGBA) (*image.RGBA, error) {
+	return renderPart(src, w, h, part, scale, cur, true)
+}
+
 func render(src string, w, h int, units float64, cur color.RGBA, fill bool) (*image.RGBA, error) {
-	if w <= 0 || h <= 0 {
+	return renderPart(src, float64(w), float64(h), image.Rect(0, 0, w, h), units, cur, fill)
+}
+
+func renderPart(src string, fw, fh float64, part image.Rectangle, units float64, cur color.RGBA, fill bool) (*image.RGBA, error) {
+	if fw <= 0 || fh <= 0 || part.Empty() {
 		return nil, errors.New("svg: empty size")
 	}
+	w, h := part.Dx(), part.Dy()
 	if w > maxSide || h > maxSide {
 		return nil, fmt.Errorf("svg: %dx%d is too large", w, h)
 	}
+	if f := strings.Fields(strings.ReplaceAll(attr(rootTag(src), "viewBox"), ",", " ")); len(f) == 4 {
+		if vb := viewBox(attr(rootTag(src), "viewBox")); vb[2] <= 0 || vb[3] <= 0 {
+			// A viewBox of no width or height disables rendering.
+			return image.NewRGBA(image.Rect(0, 0, w, h)), nil
+		}
+	}
 	src = currentColorRe.ReplaceAllString(src, fmt.Sprintf("#%02x%02x%02x", cur.R, cur.G, cur.B))
-	icon, err := oksvg.ReadIconStream(strings.NewReader(src), oksvg.IgnoreErrorMode)
+	// Percentages are resolved below, once the viewport is known.
+	icon, err := oksvg.ReadIconStream(strings.NewReader(pctRe.ReplaceAllString(src, `$1="0"`)), oksvg.IgnoreErrorMode)
 	if err != nil {
 		return nil, err
 	}
@@ -160,19 +178,21 @@ func render(src string, w, h int, units float64, cur color.RGBA, fill bool) (*im
 		if units > 0 {
 			s = units
 		} else if aw := length(attr(tag, "width")); aw > 0 {
-			s = float64(w) / aw
+			s = fw / aw
 		} else if ah := length(attr(tag, "height")); ah > 0 {
-			s = float64(h) / ah
+			s = fh / ah
 		}
 		vb.X, vb.Y = 0, 0
-		vb.W, vb.H = float64(w)/s, float64(h)/s
+		vb.W, vb.H = fw/s, fh/s
 	} else if fill || strings.TrimSpace(attr(rootTag(src), "preserveAspectRatio")) == "none" {
-		s, sy = float64(w)/vb.W, float64(h)/vb.H
+		s, sy = fw/vb.W, fh/vb.H
 	} else {
-		s = min(float64(w)/vb.W, float64(h)/vb.H)
-		ox = (float64(w) - vb.W*s) / 2
-		oy = (float64(h) - vb.H*s) / 2
+		s = min(fw/vb.W, fh/vb.H)
+		ox = (fw - vb.W*s) / 2
+		oy = (fh - vb.H*s) / 2
 	}
+	ox -= float64(part.Min.X)
+	oy -= float64(part.Min.Y)
 	if sy == 0 {
 		sy = s
 	}
@@ -253,7 +273,7 @@ func viewBox(s string) [4]float64 {
 }
 
 // pctRe finds a length attribute in percent.
-var pctRe = regexp.MustCompile(`(\s(x|y|width|height|cx|cy|r|rx|ry|x1|x2|y1|y2))\s*=\s*["']([-+0-9.eE]+)%["']`)
+var pctRe = regexp.MustCompile(`(\s(x|y|width|height|cx|cy|r|rx|ry|x1|x2|y1|y2|stroke-width))\s*=\s*["']([-+0-9.eE]+)%["']`)
 
 // readWithPercents reads src with the percentages of the elements in it
 // resolved against a viewport of vw by vh user units.
