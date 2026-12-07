@@ -127,6 +127,7 @@ type Style struct {
 	OvClip                         OverflowClip     // overflow per axis and overflow-clip-margin, see overflow.go
 	Sticky                         bool             // position: sticky, which is relative here with offsets from stickyOffsets
 	AspectRatio                    float64
+	AspectAuto                     bool   // aspect-ratio has auto, with the ratio as a fallback
 	Hyphens                        string // "" for manual, none or auto
 	WordBreak                      string
 	OverflowWrap                   string // "" for normal, break-word or anywhere
@@ -1232,19 +1233,35 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	case "line-clamp", "-webkit-line-clamp", "max-lines", "block-ellipsis", "continue", "columns", "column-count", "column-width":
 		s.setClamp(prop, v, lv)
 	case "aspect-ratio":
-		f := css.Fields(lv)
+		// auto || <ratio>; a ratio with a zero in it is degenerate and
+		// acts as auto.
 		var nums []float64
-		for _, x := range f {
-			if n, ok := css.Number(x); ok {
+		auto, slash := false, 0
+		for _, x := range css.Fields(lv) {
+			if n, ok := css.Number(x); ok && n >= 0 {
 				nums = append(nums, n)
+			} else if x == "auto" && !auto {
+				auto = true
+			} else if x == "/" {
+				slash++
+			} else {
+				return
 			}
 		}
 		switch {
-		case len(nums) == 2 && nums[1] > 0:
-			s.AspectRatio = nums[0] / nums[1]
-		case len(nums) == 1:
+		case len(nums) == 2 && slash == 1:
+			s.AspectRatio = 0
+			if nums[0] > 0 && nums[1] > 0 {
+				s.AspectRatio = nums[0] / nums[1]
+			}
+		case len(nums) == 1 && slash == 0:
 			s.AspectRatio = nums[0]
+		case len(nums) == 0 && slash == 0 && auto:
+			s.AspectRatio = 0
+		default:
+			return
 		}
+		s.AspectAuto = auto
 	case "word-break":
 		switch lv {
 		case "normal", "break-all", "keep-all", "break-word", "manual", "auto-phrase":

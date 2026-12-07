@@ -632,7 +632,7 @@ func (l *layouter) layoutBlockLevel(b *Box, x, y, cbW, cbH float64, mc *margins,
 			ax, avail = l0, r0-l0
 		}
 	}
-	l.blockWidth(b, ax, avail, cbW)
+	l.blockWidth(b, ax, avail, cbW, cbH)
 	if b.kind == kTable {
 		// A table goes beside the floats if it fits, else below them.
 		if fl != nil && len(fl.list) > 0 {
@@ -686,13 +686,17 @@ func (l *layouter) layoutBlockLevel(b *Box, x, y, cbW, cbH float64, mc *margins,
 		b.y = top + b.b[0] + b.p[0]
 	}
 	cbHeight := b.definiteHeight(cbH)
+	b.ratioGrow = false
+	if rh := b.ratioHeight(cbH); rh >= 0 && b.kind != kFlex {
+		cbHeight, b.ratioGrow = rh, b.ratioGrows()
+	}
 	switch b.kind {
 	case kTable:
 		l.tableRows(b)
 	case kFlex:
 		l.layoutFlex(b, cbHeight)
 	case kGrid:
-		l.layoutGrid(b, cbHeight)
+		l.layoutGridRatio(b, cbHeight)
 	case kReplaced:
 		l.replacedSize(b, cbW, cbH)
 	default:
@@ -714,7 +718,7 @@ func (l *layouter) layoutBlockLevel(b *Box, x, y, cbW, cbH float64, mc *margins,
 				break
 			}
 			ax, avail = l0, r0-l0
-			l.blockWidth(b, ax, avail, cbW)
+			l.blockWidth(b, ax, avail, cbW, cbH)
 			unplaceFloats(b)
 			inner = &floats{}
 			b.floatList = inner
@@ -745,7 +749,7 @@ func (l *layouter) layoutBlockLevel(b *Box, x, y, cbW, cbH float64, mc *margins,
 
 // blockWidth sets the width and the horizontal margins of a block-level
 // box in normal flow.
-func (l *layouter) blockWidth(b *Box, x, avail, cbW float64) {
+func (l *layouter) blockWidth(b *Box, x, avail, cbW, cbH float64) {
 	st := b.st
 	if b.kind == kTable {
 		return // the table algorithm decides
@@ -761,6 +765,10 @@ func (l *layouter) blockWidth(b *Box, x, avail, cbW float64) {
 		if st.Width.Px == -1 || b.node != nil && (b.node.DataAtom == atom.Button) {
 			mn, mx := l.intrinsic(b)
 			w = min(max(mn, avail-b.m[1]-b.m[3]), mx) - b.bpH()
+		}
+		if b.blockRatio() > 0 {
+			mn, _ := l.intrinsic(b)
+			w = b.ratioWidth(w, mn-b.bpH(), cbH)
 		}
 		w = b.clampW(w, cbW)
 	} else {
@@ -996,7 +1004,11 @@ func (l *layouter) layoutChildren(b *Box, cssH float64, mc *margins, fl *floats,
 	content := h
 	b.contentH = content
 	if cssH >= 0 {
-		h = cssH
+		if b.ratioGrow {
+			h = max(h, cssH)
+		} else {
+			h = cssH
+		}
 	}
 	b.h = b.clampH(max(0, h), b.parentHeight())
 	if b.ctl != CtlNone && b.h > content {
@@ -1131,17 +1143,24 @@ func (l *layouter) layoutAtomic(b *Box, cbW, cbH float64) {
 		mn, mx := l.intrinsic(b)
 		avail := cbW - b.m[1] - b.m[3]
 		w := min(max(mn, avail), mx) - b.bpH()
+		if b.blockRatio() > 0 {
+			w = b.ratioWidth(w, mn-b.bpH(), cbH)
+		}
 		b.w = b.clampW(max(0, w), cbW)
 	}
 	b.x = b.m[3] + b.b[3] + b.p[3]
 	b.y = b.m[0] + b.b[0] + b.p[0]
 	cssH := b.definiteHeight(cbH)
+	b.ratioGrow = false
+	if rh := b.ratioHeight(cbH); rh >= 0 && b.kind != kFlex {
+		cssH, b.ratioGrow = rh, b.ratioGrows()
+	}
 	switch b.kind {
 	case kReplaced:
 	case kFlex:
 		l.layoutFlex(b, cssH)
 	case kGrid:
-		l.layoutGrid(b, cssH)
+		l.layoutGridRatio(b, cssH)
 	default:
 		b.floatList = &floats{}
 		mc := margins{}
