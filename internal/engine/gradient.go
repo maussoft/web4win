@@ -1,0 +1,129 @@
+package engine
+
+import (
+	"image"
+	"image/color"
+	"math"
+)
+
+type gradKey struct {
+	g    *Gradient
+	w, h float64
+}
+
+// stopPositions returns where the stops of g are on a gradient line of
+// the length: stops without a position are spread evenly between those
+// with one, and none is before the one before it.
+func stopPositions(g *Gradient, length float64) []float64 {
+	n := len(g.Stops)
+	pos := make([]float64, n)
+	set := make([]bool, n)
+	for i, st := range g.Stops {
+		if !st.Pos.Auto {
+			pos[i], set[i] = st.Pos.Resolve(length), true
+		}
+	}
+	if !set[0] {
+		pos[0], set[0] = 0, true
+	}
+	if !set[n-1] {
+		pos[n-1], set[n-1] = max(length, pos[0]), true
+	}
+	for i := 1; i < n; i++ {
+		if set[i] {
+			pos[i] = max(pos[i], pos[i-1])
+		}
+	}
+	for i := 1; i < n; i++ {
+		if set[i] {
+			continue
+		}
+		j := i
+		for !set[j] {
+			j++
+		}
+		for k := i; k < j; k++ {
+			pos[k] = pos[i-1] + (pos[j]-pos[i-1])*float64(k-i+1)/float64(j-i+1)
+		}
+		i = j
+	}
+	return pos
+}
+
+// gradientImage draws the linear gradient g into an image for a box of w
+// by h device pixels. A gradient along an axis is drawn one pixel thick,
+// to be stretched.
+func (d *Document) gradientImage(g *Gradient, w, h float64) image.Image {
+	if len(g.Stops) == 0 || w <= 0 || h <= 0 {
+		return nil
+	}
+	key := gradKey{g, w, h}
+	if m, ok := d.grads[key]; ok {
+		return m
+	}
+	a := g.Angle * math.Pi / 180
+	sin, cos := math.Sin(a), math.Cos(a)
+	if math.Abs(sin) < 1e-9 {
+		sin = 0
+	}
+	if math.Abs(cos) < 1e-9 {
+		cos = 0
+	}
+	iw, ih := max(1, int(math.Round(w))), max(1, int(math.Round(h)))
+	if sin == 0 {
+		iw = 1
+	}
+	if cos == 0 {
+		ih = 1
+	}
+	// Large gradients are drawn smaller and stretched.
+	for iw*ih > 1<<22 {
+		iw, ih = max(1, iw/2), max(1, ih/2)
+	}
+	length := math.Abs(w*sin) + math.Abs(h*cos)
+	pos := stopPositions(g, length)
+	n := len(pos)
+	first, period := pos[0], pos[n-1]-pos[0]
+	colorAt := func(t float64) color.NRGBA {
+		if g.Repeating && period > 1e-6 {
+			t = first + math.Mod(math.Mod(t-first, period)+period, period)
+		}
+		if t <= pos[0] {
+			c := g.Stops[0].Color
+			return color.NRGBA{c.R, c.G, c.B, c.A}
+		}
+		for i := 0; i+1 < n; i++ {
+			if t >= pos[i+1] {
+				continue
+			}
+			f := (t - pos[i]) / (pos[i+1] - pos[i])
+			c0, c1 := g.Stops[i].Color, g.Stops[i+1].Color
+			// Interpolated premultiplied, so that transparent adds no
+			// colour.
+			a0, a1 := float64(c0.A)/255, float64(c1.A)/255
+			al := a0*(1-f) + a1*f
+			if al <= 0 {
+				return color.NRGBA{}
+			}
+			mix := func(x, y uint8) uint8 {
+				return uint8(math.Round(max(0, min(255, (float64(x)*a0*(1-f)+float64(y)*a1*f)/al))))
+			}
+			return color.NRGBA{mix(c0.R, c1.R), mix(c0.G, c1.G), mix(c0.B, c1.B), uint8(math.Round(al * 255))}
+		}
+		c := g.Stops[n-1].Color
+		return color.NRGBA{c.R, c.G, c.B, c.A}
+	}
+	m := image.NewNRGBA(image.Rect(0, 0, iw, ih))
+	for j := range ih {
+		y := (float64(j)+0.5)*h/float64(ih) - h/2
+		for i := range iw {
+			x := (float64(i)+0.5)*w/float64(iw) - w/2
+			m.SetNRGBA(i, j, colorAt(x*sin-y*cos+length/2))
+		}
+	}
+	if d.grads == nil || len(d.grads) > 256 {
+		d.grads = map[gradKey]image.Image{}
+	}
+	d.grads[key] = m
+	return m
+}

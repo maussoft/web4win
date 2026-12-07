@@ -71,12 +71,12 @@ type OpKind int
 // Drawing operations.
 const (
 	OpFill    OpKind = iota // R filled with Color, rounded by Radius
-	OpPoly                  // the polygon Pts filled with Color
+	OpPoly                  // the polygon Pts filled with Color, less the polygon Hole inside it
 	OpText                  // Text at (X, Y) on the baseline, in Font and Color
 	OpImage                 // Img scaled into R
 	OpEllipse               // an ellipse in R, filled, or outlined with Width when Width > 0
 	OpStroke                // the outline of R, rounded by Radius, Width wide
-	OpClip                  // later operations are clipped to R (intersected with the current clip)
+	OpClip                  // later operations are clipped to R (intersected with the current clip), and to the polygon Pts if any
 	OpUnclip                // undoes the last OpClip
 )
 
@@ -88,6 +88,8 @@ type Op struct {
 	Radius  float64
 	Width   float64
 	Pts     []Point
+	Hole    []Point // OpPoly: a polygon inside Pts that is not filled
+	Smooth  bool    // OpPoly: antialiased edges, for curves
 	X, Y    float64
 	Text    string
 	Font    Font

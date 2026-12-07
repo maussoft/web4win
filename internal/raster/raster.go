@@ -283,9 +283,23 @@ func Paint(p *engine.Page, w, h int, sy float64) *image.RGBA {
 
 func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
 	var sx, sy float64
-	clips := []image.Rectangle{dst.Bounds()}
+	// A clip to a polygon draws into a layer of its own, which is put on
+	// the one below through the polygon when the clip ends.
+	type clip struct {
+		r     image.Rectangle
+		layer *image.RGBA // nil: draws into the layer below
+		mask  *image.Alpha
+	}
+	clips := []clip{{r: dst.Bounds(), layer: dst}}
+	target := func() *image.RGBA {
+		for i := len(clips) - 1; ; i-- {
+			if clips[i].layer != nil {
+				return clips[i].layer
+			}
+		}
+	}
 	cur := func() *image.RGBA {
-		return dst.SubImage(clips[len(clips)-1]).(*image.RGBA)
+		return target().SubImage(clips[len(clips)-1].r).(*image.RGBA)
 	}
 	toRect := func(r engine.Rect) image.Rectangle {
 		return image.Rect(int(math.Floor(r.X-sx)), int(math.Floor(r.Y-sy)), int(math.Ceil(r.X+r.W-sx)), int(math.Ceil(r.Y+r.H-sy)))
@@ -297,10 +311,24 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
 		}
 		switch op.Kind {
 		case engine.OpClip:
-			clips = append(clips, toRect(op.R).Intersect(clips[len(clips)-1]))
+			c := clip{r: toRect(op.R).Intersect(clips[len(clips)-1].r)}
+			if len(op.Pts) >= 3 && !c.r.Empty() {
+				c.layer = image.NewRGBA(c.r)
+				c.mask = image.NewAlpha(c.r)
+				var pts [][2]float64
+				for _, p := range op.Pts {
+					pts = append(pts, [2]float64{p.X - sx, p.Y - sy})
+				}
+				path(c.mask, pts, nil, color.NRGBA{A: 255}, false)
+			}
+			clips = append(clips, c)
 		case engine.OpUnclip:
 			if len(clips) > 1 {
+				c := clips[len(clips)-1]
 				clips = clips[:len(clips)-1]
+				if c.layer != nil {
+					draw.DrawMask(target(), c.r, c.layer, c.r.Min, c.mask, c.r.Min, draw.Over)
+				}
 			}
 		case engine.OpFill:
 			if op.Radius > 0 {
@@ -314,9 +342,14 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
 			for _, p := range op.Pts {
 				pts = append(pts, [2]float64{p.X - sx, p.Y - sy})
 			}
-			// Aliased, like GDI's Polygon: the sides of a border then meet
-			// without a seam that lets the background show through.
-			path(cur(), pts, nil, rgba(op.Color), true)
+			var hole [][2]float64
+			for _, p := range op.Hole {
+				hole = append(hole, [2]float64{p.X - sx, p.Y - sy})
+			}
+			// Aliased, like GDI's Polygon, unless smooth: the sides of a
+			// border then meet without a seam that lets the background
+			// show through.
+			path(cur(), pts, hole, rgba(op.Color), !op.Smooth)
 		case engine.OpEllipse:
 			outer := ellipse(op.R, sx, sy)
 			var inner [][2]float64
@@ -375,7 +408,11 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
 		case engine.OpImage:
 			// Rounded like fills, so an image lines up with boxes.
 			r := image.Rect(int(math.Round(op.R.X-sx)), int(math.Round(op.R.Y-sy)), int(math.Round(op.R.X+op.R.W-sx)), int(math.Round(op.R.Y+op.R.H-sy)))
-			if r.Empty() || !r.Overlaps(clips[len(clips)-1]) {
+			if r.Empty() || !r.Overlaps(clips[len(clips)-1].r) {
+				continue
+			}
+			if b := op.Img.Bounds(); b.Dx() == r.Dx() && b.Dy() == r.Dy() {
+				draw.Draw(cur(), r, op.Img, b.Min, draw.Over)
 				continue
 			}
 			xdraw.ApproxBiLinear.Scale(cur(), r, op.Img, op.Img.Bounds(), xdraw.Over, nil)
@@ -385,7 +422,7 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
 
 // path fills a polygon, with an optional hole; aliased sets each pixel
 // that is at least half covered.
-func path(dst *image.RGBA, pts, hole [][2]float64, c color.NRGBA, aliased bool) {
+func path(dst draw.Image, pts, hole [][2]float64, c color.NRGBA, aliased bool) {
 	b := dst.Bounds()
 	if len(pts) < 3 || b.Empty() {
 		return

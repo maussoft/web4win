@@ -350,6 +350,15 @@ func (p *gdiPainter) alphaFill(x0, y0, x1, y1 int32, c css.Color) {
 
 func rnd(v float64) int32 { return int32(math.Round(v)) }
 
+// gdiPoints returns the points of a polygon in device pixels, scrolled.
+func gdiPoints(ps []engine.Point, sx, sy float64) []point {
+	pts := make([]point, len(ps))
+	for k, pt := range ps {
+		pts[k] = point{rnd(pt.X - sx), rnd(pt.Y - sy)}
+	}
+	return pts
+}
+
 // paint draws ops scrolled by (sx, sy); fixed ops do not scroll.
 func (p *gdiPainter) paint(ops []engine.Op, sx0, sy0 float64) {
 	hdc := p.hdc
@@ -367,6 +376,14 @@ func (p *gdiPainter) paint(ops []engine.Op, sx0, sy0 float64) {
 			procSaveDC.Call(hdc)
 			depth++
 			procIntersectClipRect.Call(hdc, uintptr(rnd(op.R.X-sx)), uintptr(rnd(op.R.Y-sy)), uintptr(rnd(op.R.X+op.R.W-sx)), uintptr(rnd(op.R.Y+op.R.H-sy)))
+			if len(op.Pts) >= 3 {
+				pts := gdiPoints(op.Pts, sx, sy)
+				rgn, _, _ := procCreatePolygonRgn.Call(uintptr(unsafe.Pointer(&pts[0])), uintptr(len(pts)), 2) // WINDING
+				if rgn != 0 {
+					procExtSelectClipRgn.Call(hdc, rgn, 1) // RGN_AND
+					deleteObject(rgn)
+				}
+			}
 		case engine.OpUnclip:
 			if depth > 0 {
 				procRestoreDC.Call(hdc, ^uintptr(0)) // -1
@@ -400,17 +417,49 @@ func (p *gdiPainter) paint(ops []engine.Op, sx0, sy0 float64) {
 			rc := struct{ l, t, r, b int32 }{x0, y0, x1, y1}
 			procFillRect.Call(hdc, uintptr(unsafe.Pointer(&rc)), solidBrush(cref(op.Color)))
 		case engine.OpPoly:
-			if op.Color.A < 100 || len(op.Pts) < 3 {
+			if op.Color.A == 0 || len(op.Pts) < 3 {
 				continue
 			}
-			pts := make([]point, len(op.Pts))
-			for k, pt := range op.Pts {
-				pts[k] = point{rnd(pt.X - sx), rnd(pt.Y - sy)}
+			pts := gdiPoints(op.Pts, sx, sy)
+			if op.Color.A < 255 {
+				// Translucent: blended over the bounds, clipped to the
+				// polygon.
+				var rgn uintptr
+				if len(op.Hole) >= 3 {
+					all := append(append([]point{}, pts...), gdiPoints(op.Hole, sx, sy)...)
+					counts := []int32{int32(len(pts)), int32(len(op.Hole))}
+					rgn, _, _ = procCreatePolyPolygonRgn.Call(uintptr(unsafe.Pointer(&all[0])), uintptr(unsafe.Pointer(&counts[0])), 2, 1) // ALTERNATE
+				} else {
+					rgn, _, _ = procCreatePolygonRgn.Call(uintptr(unsafe.Pointer(&pts[0])), uintptr(len(pts)), 2) // WINDING
+				}
+				if rgn == 0 {
+					continue
+				}
+				x0, y0, x1, y1 := pts[0].x, pts[0].y, pts[0].x, pts[0].y
+				for _, pt := range pts {
+					x0, y0, x1, y1 = min(x0, pt.x), min(y0, pt.y), max(x1, pt.x), max(y1, pt.y)
+				}
+				procSaveDC.Call(hdc)
+				procExtSelectClipRgn.Call(hdc, rgn, 1) // RGN_AND
+				deleteObject(rgn)
+				p.alphaFill(x0, y0, x1, y1, op.Color)
+				procRestoreDC.Call(hdc, ^uintptr(0))
+				procSetBkMode.Call(hdc, 1)
+				procSetTextAlign.Call(hdc, 24)
+				continue
 			}
 			oldB, _, _ := procSelectObject.Call(hdc, solidBrush(cref(op.Color)))
 			stock, _, _ := procGetStockObject.Call(nullPen)
 			oldP, _, _ := procSelectObject.Call(hdc, stock)
-			procPolygon.Call(hdc, uintptr(unsafe.Pointer(&pts[0])), uintptr(len(pts)))
+			if len(op.Hole) >= 3 {
+				// The hole is left out by the alternate fill mode.
+				pts = append(pts, gdiPoints(op.Hole, sx, sy)...)
+				counts := []int32{int32(len(op.Pts)), int32(len(op.Hole))}
+				procSetPolyFillMode.Call(hdc, 1) // ALTERNATE
+				procPolyPolygon.Call(hdc, uintptr(unsafe.Pointer(&pts[0])), uintptr(unsafe.Pointer(&counts[0])), 2)
+			} else {
+				procPolygon.Call(hdc, uintptr(unsafe.Pointer(&pts[0])), uintptr(len(pts)))
+			}
 			procSelectObject.Call(hdc, oldB)
 			procSelectObject.Call(hdc, oldP)
 		case engine.OpEllipse, engine.OpStroke:

@@ -1,0 +1,556 @@
+package engine
+
+import (
+	"image"
+	"math"
+
+	"github.com/maussoft/web4win/internal/css"
+	"github.com/maussoft/web4win/internal/svg"
+	xdraw "golang.org/x/image/draw"
+)
+
+// Radii are the radii of the corners of a box: top left, top right, bottom
+// right and bottom left, each horizontal and vertical.
+type Radii [4][2]float64
+
+func (r Radii) zero() bool { return r == Radii{} }
+
+// inset returns the radii of a box inside one with radii r, by the widths
+// of the top, right, bottom and left sides between them.
+func (r Radii) inset(w [4]float64) Radii {
+	f := func(v, d float64) float64 { return max(0, v-d) }
+	return Radii{
+		{f(r[0][0], w[3]), f(r[0][1], w[0])},
+		{f(r[1][0], w[1]), f(r[1][1], w[0])},
+		{f(r[2][0], w[1]), f(r[2][1], w[2])},
+		{f(r[3][0], w[3]), f(r[3][1], w[2])},
+	}
+}
+
+// roundPath returns the outline of r with rounded corners, clockwise from
+// the top left.
+func roundPath(r Rect, rad Radii) []Point {
+	x0, y0, x1, y1 := r.X, r.Y, r.Right(), r.Bottom()
+	if rad.zero() {
+		return []Point{{x0, y0}, {x1, y0}, {x1, y1}, {x0, y1}}
+	}
+	var pts []Point
+	corner := func(cx, cy, rx, ry, start float64) {
+		if rx <= 0 || ry <= 0 {
+			pts = append(pts, Point{cx + rx*math.Cos(start+math.Pi/4)*math.Sqrt2, cy + ry*math.Sin(start+math.Pi/4)*math.Sqrt2})
+			return
+		}
+		n := int(min(32, max(4, math.Sqrt(max(rx, ry))*3)))
+		for i := 0; i <= n; i++ {
+			a := start + float64(i)*math.Pi/2/float64(n)
+			pts = append(pts, Point{cx + math.Cos(a)*rx, cy + math.Sin(a)*ry})
+		}
+	}
+	corner(x0+rad[0][0], y0+rad[0][1], rad[0][0], rad[0][1], math.Pi)
+	corner(x1-rad[1][0], y0+rad[1][1], rad[1][0], rad[1][1], -math.Pi/2)
+	corner(x1-rad[2][0], y1-rad[2][1], rad[2][0], rad[2][1], 0)
+	corner(x0+rad[3][0], y1-rad[3][1], rad[3][0], rad[3][1], math.Pi/2)
+	return pts
+}
+
+// bgBox is the geometry that backgrounds are painted in: a border box,
+// its border and padding widths, and the radii of its corners.
+type bgBox struct {
+	r     Rect
+	bw    [4]float64
+	pad   [4]float64
+	radii Radii
+}
+
+// area returns the border box, padding box or content box, with the radii
+// of its corners.
+func (g bgBox) area(which string) (Rect, Radii) {
+	var in [4]float64
+	switch which {
+	case "padding-box":
+		in = g.bw
+	case "content-box", "text":
+		for i := range in {
+			in[i] = g.bw[i] + g.pad[i]
+		}
+	default:
+		return g.r, g.radii
+	}
+	r := Rect{g.r.X + in[3], g.r.Y + in[0], max(0, g.r.W-in[1]-in[3]), max(0, g.r.H-in[0]-in[2])}
+	return r, g.radii.inset(in)
+}
+
+// boxGeom returns the background geometry of a block-level box.
+func (p *painter) boxGeom(b *Box, r Rect) bgBox {
+	return bgBox{r: r, bw: b.b, pad: b.p, radii: usedRadii(b.st, r)}
+}
+
+// usedRadii returns the radii of the corners of a border box r: when two
+// next to each other are longer than the side, all are made smaller.
+func usedRadii(st *Style, r Rect) Radii {
+	var rad Radii
+	for i, c := range st.Radius {
+		rad[i] = [2]float64{max(0, c[0].Resolve(r.W)), max(0, c[1].Resolve(r.H))}
+		if rad[i][0] == 0 || rad[i][1] == 0 {
+			rad[i] = [2]float64{}
+		}
+	}
+	if rad.zero() {
+		return rad
+	}
+	f := 1.0
+	fit := func(side, a, b float64) {
+		if a+b > side {
+			f = min(f, side/(a+b))
+		}
+	}
+	fit(r.W, rad[0][0], rad[1][0])
+	fit(r.H, rad[1][1], rad[2][1])
+	fit(r.W, rad[2][0], rad[3][0])
+	fit(r.H, rad[3][1], rad[0][1])
+	if f < 1 {
+		for i := range rad {
+			rad[i][0] *= f
+			rad[i][1] *= f
+		}
+	}
+	return rad
+}
+
+// fillRound fills r, with rounded corners, in c.
+func (p *painter) fillRound(r Rect, rad Radii, c css.Color) {
+	if c.IsZero() || r.W <= 0 || r.H <= 0 {
+		return
+	}
+	if rad.zero() {
+		p.emit(Op{Kind: OpFill, R: r, Color: c})
+		return
+	}
+	p.emit(Op{Kind: OpPoly, Pts: roundPath(r, rad), Color: c, Smooth: true})
+}
+
+// pushRoundClip clips to r with rounded corners.
+func (p *painter) pushRoundClip(r Rect, rad Radii) {
+	if rad.zero() {
+		p.pushClip(r)
+		return
+	}
+	cr := r
+	if len(p.clips) > 0 {
+		cr = r.Intersect(p.clips[len(p.clips)-1])
+	}
+	p.clips = append(p.clips, cr)
+	p.emit(Op{Kind: OpClip, R: cr, Pts: roundPath(r, rad)})
+}
+
+// paintBackground paints the background colour and images of a box with
+// style st in g. When paint is not nil, it is the painting area of each
+// layer instead of the one background-clip gives: the canvas for the
+// root, a cell for the background of a table row or column.
+func (p *painter) paintBackground(st *Style, g bgBox, paint *Rect, color bool) {
+	layers := st.Bg.layers()
+	if color && !st.BgColor.IsZero() {
+		bottom := layers[len(layers)-1]
+		r, rad := g.area(bottom.clip)
+		if paint != nil {
+			r, rad = *paint, Radii{}
+		}
+		if bottom.clip != "text" {
+			p.fillRound(r, rad, st.BgColor)
+		}
+	}
+	for i := len(layers) - 1; i >= 0; i-- {
+		l := layers[i]
+		if l.img.none() || l.clip == "text" {
+			continue
+		}
+		pr, prad := g.area(l.clip)
+		if paint != nil {
+			pr, prad = *paint, Radii{}
+		}
+		p.bgLayer(st, l, g, pr, prad)
+	}
+}
+
+// bgLayer paints one image layer, clipped to pr with corners prad.
+func (p *painter) bgLayer(st *Style, l bgLayer, g bgBox, pr Rect, prad Radii) {
+	if pr.W <= 0 || pr.H <= 0 {
+		return
+	}
+	sc := p.l.scale
+	area, _ := g.area(l.origin)
+	if l.attach == "fixed" {
+		// Placed in the viewport; as the page is painted for any scroll
+		// position, that is the viewport at the top of the page.
+		area = Rect{0, 0, p.l.vw, p.l.vh}
+	}
+	var img image.Image
+	var si *svg.Image
+	var nw, nh, ratio float64
+	if l.img.URL != "" {
+		img = p.l.doc.Images[l.img.URL]
+		if img == nil {
+			p.l.doc.wantImage(l.img.URL)
+			return
+		}
+		if s, ok := img.(*svg.Image); ok && s.Src != "" {
+			si = s
+			nw, nh, ratio = svg.Natural(s.Src)
+			nw, nh = nw*sc, nh*sc
+			switch {
+			case nw > 0 && nh > 0 && ratio == 0:
+				ratio = nw / nh
+			case nw > 0 && nh == 0 && ratio > 0:
+				nh = nw / ratio
+			case nh > 0 && nw == 0 && ratio > 0:
+				nw = nh * ratio
+			}
+		} else {
+			nw, nh = imageSize(img)
+			nw, nh = nw*sc, nh*sc
+			if nw <= 0 || nh <= 0 {
+				return
+			}
+			ratio = nw / nh
+		}
+	}
+	w, h := bgSize(l.size, area, nw, nh, ratio)
+	if si != nil && nw == 0 && nh == 0 && ratio == 0 && l.size.Keyword == "" && l.size.W.Auto && l.size.H.Auto {
+		// Percentages on the svg element are of the area.
+		if wp, hp := svg.NaturalPercent(si.Src); wp > 0 || hp > 0 {
+			if wp > 0 {
+				w = area.W * wp / 100
+			}
+			if hp > 0 {
+				h = area.H * hp / 100
+			}
+		}
+	}
+	// round scales the image to fit a whole number of times.
+	roundX, roundY := l.repeat[0] == "round", l.repeat[1] == "round"
+	if roundX && w > 0 {
+		w = area.W / max(1, math.Round(area.W/w))
+	}
+	if roundY && h > 0 {
+		h = area.H / max(1, math.Round(area.H/h))
+	}
+	if roundX != roundY && l.size.Keyword == "" && ratio > 0 {
+		// The other side, when auto, keeps the ratio.
+		if roundX && l.size.H.Auto {
+			h = w / ratio
+		} else if roundY && l.size.W.Auto {
+			w = h * ratio
+		}
+	}
+	if w <= 0 || h <= 0 || math.IsNaN(w) || math.IsNaN(h) {
+		return
+	}
+	// A repeated image is at least a pixel, so that it shows.
+	if l.repeat[0] != "no-repeat" {
+		w = max(w, 1)
+	}
+	if l.repeat[1] != "no-repeat" {
+		h = max(h, 1)
+	}
+	switch {
+	case si != nil:
+		iw, ih := int(math.Round(w)), int(math.Round(h))
+		if iw < 1 || ih < 1 || iw > 4096 || ih > 4096 {
+			return
+		}
+		img = p.l.doc.svgImage(si, iw, ih, sc, true)
+	case l.img.Gradient != nil:
+		img = p.l.doc.gradientImage(l.img.Gradient, w, h)
+	}
+	if img == nil {
+		return
+	}
+	p.tileLayer(img, w, h, l, area, pr, prad)
+}
+
+// bgSize returns the size of a background image in the positioning area,
+// as background-size and the natural size and ratio of the image (0 when
+// it has none) give it.
+func bgSize(sz BgSize, area Rect, nw, nh, ratio float64) (float64, float64) {
+	contain := func(cover bool) (float64, float64) {
+		if ratio <= 0 || area.H <= 0 {
+			return area.W, area.H
+		}
+		if (area.W/area.H > ratio) == cover {
+			return area.W, area.W / ratio
+		}
+		return area.H * ratio, area.H
+	}
+	switch sz.Keyword {
+	case "cover":
+		return contain(true)
+	case "contain":
+		return contain(false)
+	}
+	sw, sh := -1.0, -1.0
+	if !sz.W.Auto {
+		sw = max(0, sz.W.Resolve(area.W))
+	}
+	if !sz.H.Auto {
+		sh = max(0, sz.H.Resolve(area.H))
+	}
+	switch {
+	case sw >= 0 && sh >= 0:
+		return sw, sh
+	case sw >= 0:
+		switch {
+		case ratio > 0:
+			return sw, sw / ratio
+		case nh > 0:
+			return sw, nh
+		}
+		return sw, area.H
+	case sh >= 0:
+		switch {
+		case ratio > 0:
+			return sh * ratio, sh
+		case nw > 0:
+			return nw, sh
+		}
+		return area.W, sh
+	case nw > 0 && nh > 0:
+		return nw, nh
+	case nw > 0:
+		if ratio > 0 {
+			return nw, nw / ratio
+		}
+		return nw, area.H
+	case nh > 0:
+		if ratio > 0 {
+			return nh * ratio, nh
+		}
+		return area.W, nh
+	case ratio > 0:
+		return contain(false)
+	}
+	return area.W, area.H
+}
+
+// tileAxis returns where the tiles of a background image go along one
+// axis: the first one, the distance between them and how many. a0 and n
+// are the positioning area, t the size of the image, c0 and c1 the
+// painting area.
+func tileAxis(rep string, a0, n, t float64, pos css.Length, c0, c1 float64) (first, step float64, count int) {
+	place := a0 + pos.Resolve(n-t)
+	step = t
+	switch rep {
+	case "space":
+		k := math.Floor(n/t + 1e-9)
+		if k < 2 {
+			return place, t, 1
+		}
+		step = t + (n-k*t)/(k-1)
+		place = a0
+	case "repeat", "round":
+	default:
+		return place, t, 1
+	}
+	first = place - math.Ceil((place-c0)/step)*step
+	count = int(math.Ceil((c1 - first) / step))
+	return first, step, max(0, count)
+}
+
+// tileLayer paints img at w by h, placed and repeated in the positioning
+// area as l says, clipped to pr with corners prad.
+func (p *painter) tileLayer(img image.Image, w, h float64, l bgLayer, area, pr Rect, prad Radii) {
+	clip := pr
+	if len(p.clips) > 0 {
+		clip = clip.Intersect(p.clips[len(p.clips)-1])
+	}
+	if clip.W <= 0 || clip.H <= 0 {
+		return
+	}
+	x0, sx, nx := tileAxis(l.repeat[0], area.X, area.W, w, l.pos[0], clip.X, clip.Right())
+	y0, sy, ny := tileAxis(l.repeat[1], area.Y, area.H, h, l.pos[1], clip.Y, clip.Bottom())
+	if nx*ny > 4000 {
+		if sx != w || sy != h {
+			return
+		}
+		// Too many tiles to draw one by one: draw a larger image made of
+		// the small one repeated.
+		kx, ky := 1, 1
+		if nx > 1 {
+			kx = max(1, int(math.Ceil(64/w)))
+		}
+		if ny > 1 {
+			ky = max(1, int(math.Ceil(64/h)))
+		}
+		if b := img.Bounds(); math.Abs(float64(b.Dx())-w) > 0.5 || math.Abs(float64(b.Dy())-h) > 0.5 {
+			// Drawn at its size first, as a gradient is drawn smaller.
+			iw, ih := int(math.Round(w)), int(math.Round(h))
+			if iw < 1 || ih < 1 || iw*ih > 1<<20 {
+				return
+			}
+			m := image.NewRGBA(image.Rect(0, 0, iw, ih))
+			xdraw.ApproxBiLinear.Scale(m, m.Bounds(), img, b, xdraw.Src, nil)
+			img = m
+		}
+		big := p.l.doc.tiled(img, kx, ky)
+		if big == nil {
+			return
+		}
+		img, w, h = big, w*float64(kx), h*float64(ky)
+		sx, sy = w, h
+		nx, ny = (nx+kx-1)/kx+1, (ny+ky-1)/ky+1
+		if nx*ny > 4000 {
+			return
+		}
+	}
+	p.pushRoundClip(pr, prad)
+	for j := range ny {
+		for i := range nx {
+			p.emit(Op{Kind: OpImage, R: Rect{x0 + float64(i)*sx, y0 + float64(j)*sy, w, h}, Img: img})
+		}
+	}
+	p.popClip()
+}
+
+// insetBox returns r and its corners rad made smaller by the fraction f
+// of the border widths bw.
+func insetBox(r Rect, rad Radii, bw [4]float64, f float64) (Rect, Radii) {
+	w := [4]float64{bw[0] * f, bw[1] * f, bw[2] * f, bw[3] * f}
+	return Rect{r.X + w[3], r.Y + w[0], r.W - w[1] - w[3], r.H - w[0] - w[2]}, rad.inset(w)
+}
+
+// sideWedges returns for each side of r the area that its border paints
+// in: the corners are split along the line from the outer corner to the
+// inner one.
+func sideWedges(r Rect, bw [4]float64, rad Radii) [4][]Point {
+	var o, pp, q [4]Point
+	corners := [4]struct {
+		x, y, sx, sy float64
+		h, v         int // the sides that meet there
+	}{
+		{r.X, r.Y, 1, 1, 3, 0}, {r.Right(), r.Y, -1, 1, 1, 0},
+		{r.Right(), r.Bottom(), -1, -1, 1, 2}, {r.X, r.Bottom(), 1, -1, 3, 2},
+	}
+	for k, c := range corners {
+		cw, ch := max(rad[k][0], bw[c.h]), max(rad[k][1], bw[c.v])
+		o[k] = Point{c.x, c.y}
+		q[k] = Point{c.x + c.sx*cw, c.y + c.sy*ch}
+		dx, dy := bw[c.h], bw[c.v]
+		if dx == 0 && dy == 0 {
+			dx, dy = cw, ch
+		}
+		t := math.Inf(1)
+		if dx > 0 {
+			t = cw / dx
+		}
+		if dy > 0 {
+			t = min(t, ch/dy)
+		}
+		if math.IsInf(t, 1) {
+			t = 0
+		}
+		pp[k] = Point{c.x + c.sx*dx*t, c.y + c.sy*dy*t}
+	}
+	var out [4][]Point
+	for i := range 4 {
+		a, b := i, (i+1)%4 // the corners at the start and the end of side i
+		out[i] = []Point{o[a], o[b], pp[b], q[b], q[a], pp[a]}
+	}
+	return out
+}
+
+// roundBorders paints the borders of a box with rounded corners: each side
+// is the part of the ring between the outer and the inner curve that is in
+// its wedge.
+func (p *painter) roundBorders(st *Style, r Rect, bw [4]float64, rad Radii) {
+	ring := func(f0, f1 float64, c css.Color) {
+		or, orad := insetBox(r, rad, bw, f0)
+		ir, irad := insetBox(r, rad, bw, f1)
+		if c.IsZero() || or.W <= 0 || or.H <= 0 {
+			return
+		}
+		op := Op{Kind: OpPoly, Pts: roundPath(or, orad), Color: c, Smooth: true}
+		if ir.W > 0 && ir.H > 0 {
+			op.Hole = roundPath(ir, irad)
+		}
+		p.emit(op)
+	}
+	side := func(i int) {
+		c, w := st.BorderColor[i], bw[i]
+		dark, light := borderShades(c)
+		topLeft := i == 0 || i == 3
+		switch style := st.BorderStyle[i]; style {
+		case "dashed", "dotted":
+			p.pushRoundClip(r, rad)
+			p.dashes(i, r, bw, c, style == "dotted")
+			p.popClip()
+		case "double":
+			if w >= 3 {
+				ring(0, 1.0/3, c)
+				ring(2.0/3, 1, c)
+			} else {
+				ring(0, 1, c)
+			}
+		case "inset", "outset":
+			if topLeft == (style == "inset") {
+				ring(0, 1, dark)
+			} else {
+				ring(0, 1, light)
+			}
+		case "groove", "ridge":
+			c1, c2 := dark, light
+			if style == "ridge" {
+				c1, c2 = light, dark
+			}
+			if !topLeft {
+				c1, c2 = c2, c1
+			}
+			ring(0, 0.5, c1)
+			ring(0.5, 1, c2)
+		default:
+			ring(0, 1, c)
+		}
+	}
+	// One ring when the sides look the same.
+	first := -1
+	same := true
+	for i := range 4 {
+		if bw[i] <= 0 {
+			continue
+		}
+		if first < 0 {
+			first = i
+			continue
+		}
+		if st.BorderColor[i] != st.BorderColor[first] || st.BorderStyle[i] != st.BorderStyle[first] {
+			same = false
+		}
+	}
+	if first < 0 {
+		return
+	}
+	switch st.BorderStyle[first] {
+	case "inset", "outset", "groove", "ridge", "dashed", "dotted":
+		same = false
+	}
+	if same {
+		side(first)
+		return
+	}
+	wedges := sideWedges(r, bw, rad)
+	for i := range 4 {
+		if bw[i] <= 0 || st.BorderColor[i].IsZero() {
+			continue
+		}
+		if s := st.BorderStyle[i]; s == "dashed" || s == "dotted" {
+			side(i)
+			continue
+		}
+		cr := Rect{r.X, r.Y, r.W, r.H}
+		if len(p.clips) > 0 {
+			cr = cr.Intersect(p.clips[len(p.clips)-1])
+		}
+		p.clips = append(p.clips, cr)
+		p.emit(Op{Kind: OpClip, R: cr, Pts: wedges[i]})
+		side(i)
+		p.popClip()
+	}
+}

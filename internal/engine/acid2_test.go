@@ -47,8 +47,8 @@ func TestInvalidBackground(t *testing.T) {
 		t.Errorf("a: %v, want yellow", c)
 	}
 	b := byID(t, p, "b").st
-	if b.BgColor != (css.Color{R: 255, A: 255}) || !b.BgFixed || b.BgRepeat != "no-repeat" {
-		t.Errorf("b: %v fixed %v repeat %q", b.BgColor, b.BgFixed, b.BgRepeat)
+	if l := b.Bg.layers()[0]; b.BgColor != (css.Color{R: 255, A: 255}) || l.attach != "fixed" || l.repeat != [2]string{"no-repeat", "no-repeat"} {
+		t.Errorf("b: %v attachment %v repeat %q", b.BgColor, l.attach, l.repeat)
 	}
 }
 

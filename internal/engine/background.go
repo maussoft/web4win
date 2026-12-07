@@ -1,0 +1,648 @@
+package engine
+
+import (
+	"strings"
+
+	"github.com/maussoft/web4win/internal/css"
+)
+
+// BgImage is one image of background-image: a URL, a gradient, or none.
+type BgImage struct {
+	URL      string
+	Gradient *Gradient
+}
+
+func (i BgImage) none() bool { return i.URL == "" && i.Gradient == nil }
+
+// BgSize is a value of background-size.
+type BgSize struct {
+	Keyword string     // cover, contain, or "" for W and H
+	W, H    css.Length // Auto for auto
+}
+
+// Backgrounds holds the background layer properties as lists. Layer i
+// takes the i-th value of each list; a shorter list repeats.
+type Backgrounds struct {
+	Images     []BgImage
+	Repeat     [][2]string // repeat, no-repeat, space or round, across and down
+	PosX, PosY []css.Length
+	Size       []BgSize
+	Attach     []string // scroll, fixed or local
+	Origin     []string // border-box, padding-box or content-box
+	Clip       []string // the same, or text
+}
+
+// bgLayer is one layer of a background, with each of its properties.
+type bgLayer struct {
+	img                  BgImage
+	repeat               [2]string
+	pos                  [2]css.Length
+	size                 BgSize
+	attach, origin, clip string
+}
+
+func nth[T any](l []T, i int, def T) T {
+	if len(l) == 0 {
+		return def
+	}
+	return l[i%len(l)]
+}
+
+// layers returns the layers, the top one first. There is always one, which
+// may have no image.
+func (b *Backgrounds) layers() []bgLayer {
+	n := max(1, len(b.Images))
+	out := make([]bgLayer, n)
+	for i := range out {
+		out[i] = bgLayer{
+			img:    nth(b.Images, i, BgImage{}),
+			repeat: nth(b.Repeat, i, [2]string{"repeat", "repeat"}),
+			pos:    [2]css.Length{nth(b.PosX, i, css.Pct(0)), nth(b.PosY, i, css.Pct(0))},
+			size:   nth(b.Size, i, BgSize{W: css.Auto, H: css.Auto}),
+			attach: nth(b.Attach, i, "scroll"),
+			origin: nth(b.Origin, i, "padding-box"),
+			clip:   nth(b.Clip, i, "border-box"),
+		}
+	}
+	return out
+}
+
+// hasImage tells whether a layer has an image.
+func (b *Backgrounds) hasImage() bool {
+	for _, im := range b.Images {
+		if !im.none() {
+			return true
+		}
+	}
+	return false
+}
+
+// firstURL returns the URL of the first image layer, or "".
+func (b *Backgrounds) firstURL() string {
+	for _, im := range b.Images {
+		if im.URL != "" {
+			return im.URL
+		}
+	}
+	return ""
+}
+
+// lengthPct parses a length or percentage, not auto.
+func (s *Style) lengthPct(w string) (css.Length, bool) {
+	l, ok := s.length(w)
+	return l, ok && !l.Auto
+}
+
+func (s *Style) parseBgImage(x, baseURL string) (BgImage, bool) {
+	lx := strings.ToLower(x)
+	if lx == "none" {
+		return BgImage{}, true
+	}
+	if u := css.URL(x); u != "" || strings.HasPrefix(lx, "url(") {
+		if u == "" {
+			return BgImage{}, true // url() with nothing loads nothing
+		}
+		return BgImage{URL: resolveURL(baseURL, u)}, true
+	}
+	name, args, ok := css.Func(x)
+	if !ok {
+		return BgImage{}, false
+	}
+	switch {
+	case strings.Contains(name, "gradient"):
+		if g := s.parseGradient(name, args); g != nil {
+			return BgImage{Gradient: g}, true
+		}
+		return BgImage{}, false
+	case name == "image-set" || name == "-webkit-image-set":
+		// The first image of the set.
+		for _, w := range css.Fields(args) {
+			if u := css.URL(w); u != "" {
+				return BgImage{URL: resolveURL(baseURL, u)}, true
+			}
+			if q := css.Unquote(w); q != w {
+				return BgImage{URL: resolveURL(baseURL, q)}, true
+			}
+		}
+	}
+	return BgImage{}, false
+}
+
+func isRepeatKW(w string) bool {
+	return w == "repeat" || w == "no-repeat" || w == "space" || w == "round"
+}
+
+// parseRepeat parses one value of background-repeat.
+func parseRepeat(ws []string) ([2]string, bool) {
+	switch len(ws) {
+	case 1:
+		w := strings.ToLower(ws[0])
+		switch {
+		case w == "repeat-x":
+			return [2]string{"repeat", "no-repeat"}, true
+		case w == "repeat-y":
+			return [2]string{"no-repeat", "repeat"}, true
+		case isRepeatKW(w):
+			return [2]string{w, w}, true
+		}
+	case 2:
+		a, b := strings.ToLower(ws[0]), strings.ToLower(ws[1])
+		if isRepeatKW(a) && isRepeatKW(b) {
+			return [2]string{a, b}, true
+		}
+	}
+	return [2]string{}, false
+}
+
+func posKeyword(w string) string {
+	switch lw := strings.ToLower(w); lw {
+	case "left", "right", "top", "bottom", "center":
+		return lw
+	}
+	return ""
+}
+
+// edgeOffset is the position of an edge keyword with an offset from it.
+func edgeOffset(k string, off css.Length) css.Length {
+	switch k {
+	case "right", "bottom":
+		return css.Length{Px: -off.Px, Pct: 100 - off.Pct}
+	case "center":
+		return css.Pct(50)
+	}
+	return off
+}
+
+// parseBgPos parses a <bg-position> of one to four values.
+func (s *Style) parseBgPos(ws []string) (x, y css.Length, ok bool) {
+	type part struct {
+		k   string
+		l   css.Length
+		off bool // a length follows the keyword, or is the value
+	}
+	var parts []part
+	n := len(ws)
+	if n == 0 || n > 4 {
+		return x, y, false
+	}
+	if n <= 2 {
+		for _, w := range ws {
+			if k := posKeyword(w); k != "" {
+				parts = append(parts, part{k: k})
+			} else if l, ok := s.lengthPct(w); ok {
+				parts = append(parts, part{l: l, off: true})
+			} else {
+				return x, y, false
+			}
+		}
+	} else {
+		for i := 0; i < n; {
+			k := posKeyword(ws[i])
+			if k == "" {
+				return x, y, false
+			}
+			p := part{k: k}
+			i++
+			if i < n && posKeyword(ws[i]) == "" {
+				l, ok := s.lengthPct(ws[i])
+				if !ok || k == "center" {
+					return x, y, false
+				}
+				p.l, p.off = l, true
+				i++
+			}
+			parts = append(parts, p)
+		}
+		if len(parts) != 2 {
+			return x, y, false
+		}
+	}
+	val := func(p part) css.Length {
+		if p.k == "" {
+			return p.l
+		}
+		if !p.off {
+			p.l = css.Pct(0)
+		}
+		return edgeOffset(p.k, p.l)
+	}
+	if len(parts) == 1 {
+		p := parts[0]
+		if p.k == "top" || p.k == "bottom" {
+			return css.Pct(50), val(p), true
+		}
+		return val(p), css.Pct(50), true
+	}
+	a, b := parts[0], parts[1]
+	if a.k == "top" || a.k == "bottom" || b.k == "left" || b.k == "right" {
+		if a.k == "" || b.k == "" {
+			return x, y, false
+		}
+		a, b = b, a
+	}
+	if a.k == "top" || a.k == "bottom" || b.k == "left" || b.k == "right" {
+		return x, y, false
+	}
+	if n == 3 && (a.k == "" || b.k == "") {
+		return x, y, false
+	}
+	return val(a), val(b), true
+}
+
+// parseBgPosAxis parses a value of background-position-x or -y.
+func (s *Style) parseBgPosAxis(ws []string, horizontal bool) (css.Length, bool) {
+	if len(ws) == 0 || len(ws) > 2 {
+		return css.Length{}, false
+	}
+	k := posKeyword(ws[0])
+	switch {
+	case k == "":
+		if len(ws) > 1 {
+			return css.Length{}, false
+		}
+		return s.lengthPct(ws[0])
+	case horizontal && (k == "top" || k == "bottom"), !horizontal && (k == "left" || k == "right"):
+		return css.Length{}, false
+	}
+	off := css.Pct(0)
+	if len(ws) == 2 {
+		l, ok := s.lengthPct(ws[1])
+		if !ok || k == "center" {
+			return css.Length{}, false
+		}
+		off = l
+	}
+	return edgeOffset(k, off), true
+}
+
+func (s *Style) parseBgSize(ws []string) (BgSize, bool) {
+	if len(ws) == 1 {
+		switch w := strings.ToLower(ws[0]); w {
+		case "cover", "contain":
+			return BgSize{Keyword: w}, true
+		}
+	}
+	if len(ws) == 0 || len(ws) > 2 {
+		return BgSize{}, false
+	}
+	sz := BgSize{W: css.Auto, H: css.Auto}
+	for i, w := range ws {
+		l, ok := s.length(w)
+		if !ok || strings.EqualFold(w, "none") || (l.Px < 0 || l.Pct < 0) && !strings.HasPrefix(strings.ToLower(w), "calc(") {
+			return BgSize{}, false
+		}
+		if i == 0 {
+			sz.W = l
+		} else {
+			sz.H = l
+		}
+	}
+	return sz, true
+}
+
+func isBoxKW(w string) bool {
+	return w == "border-box" || w == "padding-box" || w == "content-box"
+}
+
+// setBgList sets one of the background layer longhands.
+func (s *Style) setBgList(prop, v, baseURL string) {
+	groups := css.Groups(css.Fields(v))
+	for _, g := range groups {
+		if len(g) == 0 {
+			return
+		}
+	}
+	var bg Backgrounds
+	for _, g := range groups {
+		switch prop {
+		case "background-image":
+			if len(g) != 1 {
+				return
+			}
+			im, ok := s.parseBgImage(g[0], baseURL)
+			if !ok {
+				return
+			}
+			bg.Images = append(bg.Images, im)
+		case "background-repeat":
+			r, ok := parseRepeat(g)
+			if !ok {
+				return
+			}
+			bg.Repeat = append(bg.Repeat, r)
+		case "background-position":
+			x, y, ok := s.parseBgPos(g)
+			if !ok {
+				return
+			}
+			bg.PosX, bg.PosY = append(bg.PosX, x), append(bg.PosY, y)
+		case "background-position-x", "background-position-y":
+			l, ok := s.parseBgPosAxis(g, prop == "background-position-x")
+			if !ok {
+				return
+			}
+			bg.PosX = append(bg.PosX, l)
+		case "background-size":
+			sz, ok := s.parseBgSize(g)
+			if !ok {
+				return
+			}
+			bg.Size = append(bg.Size, sz)
+		case "background-attachment", "background-origin", "background-clip":
+			w := strings.ToLower(g[0])
+			ok := len(g) == 1
+			switch prop {
+			case "background-attachment":
+				ok = ok && (w == "scroll" || w == "fixed" || w == "local")
+				bg.Attach = append(bg.Attach, w)
+			case "background-origin":
+				ok = ok && isBoxKW(w)
+				bg.Origin = append(bg.Origin, w)
+			default:
+				ok = ok && (isBoxKW(w) || w == "text")
+				bg.Clip = append(bg.Clip, w)
+			}
+			if !ok {
+				return
+			}
+		}
+	}
+	switch prop {
+	case "background-image":
+		s.Bg.Images = bg.Images
+	case "background-repeat":
+		s.Bg.Repeat = bg.Repeat
+	case "background-position":
+		s.Bg.PosX, s.Bg.PosY = bg.PosX, bg.PosY
+	case "background-position-x":
+		s.Bg.PosX = bg.PosX
+	case "background-position-y":
+		s.Bg.PosY = bg.PosX
+	case "background-size":
+		s.Bg.Size = bg.Size
+	case "background-attachment":
+		s.Bg.Attach = bg.Attach
+	case "background-origin":
+		s.Bg.Origin = bg.Origin
+	case "background-clip":
+		s.Bg.Clip = bg.Clip
+	}
+}
+
+// setBackground sets the background shorthand. A declaration that is not
+// valid is ignored. Only the last layer may have a colour.
+func (s *Style) setBackground(v, baseURL string) {
+	groups := css.Groups(css.Fields(v))
+	var bg Backgrounds
+	var color css.Color
+	for gi, g := range groups {
+		if len(g) == 0 {
+			return
+		}
+		last := gi == len(groups)-1
+		l := bgLayer{repeat: [2]string{"repeat", "repeat"}, pos: [2]css.Length{css.Pct(0), css.Pct(0)},
+			size: BgSize{W: css.Auto, H: css.Auto}, attach: "scroll"}
+		var haveImg, haveRep, haveAttach, havePos, haveColor bool
+		var boxes []string
+		for i := 0; i < len(g); {
+			w := g[i]
+			lw := strings.ToLower(w)
+			switch {
+			case !haveImg && (lw == "none" || strings.Contains(lw, "(") && !strings.HasPrefix(lw, "calc(")):
+				if im, ok := s.parseBgImage(w, baseURL); ok {
+					l.img, haveImg = im, true
+					i++
+					continue
+				}
+				if c, cur, ok := css.ParseColor(lw); ok && last && !haveColor {
+					if cur {
+						c = s.Color
+					}
+					color, haveColor = c, true
+					i++
+					continue
+				}
+				return
+			case lw == "repeat-x" || lw == "repeat-y" || isRepeatKW(lw):
+				if haveRep {
+					return
+				}
+				n := 1
+				if isRepeatKW(lw) && i+1 < len(g) && isRepeatKW(strings.ToLower(g[i+1])) {
+					n = 2
+				}
+				r, ok := parseRepeat(g[i : i+n])
+				if !ok {
+					return
+				}
+				l.repeat, haveRep = r, true
+				i += n
+				continue
+			case lw == "scroll" || lw == "fixed" || lw == "local":
+				if haveAttach {
+					return
+				}
+				l.attach, haveAttach = lw, true
+			case isBoxKW(lw) || lw == "text":
+				if len(boxes) == 2 || lw == "text" && len(boxes) == 0 {
+					return
+				}
+				boxes = append(boxes, lw)
+			case posKeyword(lw) != "" || s.isLengthPct(lw):
+				if havePos {
+					return
+				}
+				j := i
+				for j < len(g) && (posKeyword(g[j]) != "" || s.isLengthPct(g[j])) {
+					j++
+				}
+				x, y, ok := s.parseBgPos(g[i:j])
+				if !ok {
+					return
+				}
+				l.pos, havePos = [2]css.Length{x, y}, true
+				i = j
+				if i < len(g) && g[i] == "/" {
+					k := i + 1
+					for k < len(g) && k < i+3 && (s.isLengthPct(g[k]) || strings.EqualFold(g[k], "auto") || k == i+1 && (strings.EqualFold(g[k], "cover") || strings.EqualFold(g[k], "contain"))) {
+						k++
+						if strings.EqualFold(g[k-1], "cover") || strings.EqualFold(g[k-1], "contain") {
+							break
+						}
+					}
+					sz, ok := s.parseBgSize(g[i+1 : k])
+					if !ok {
+						return
+					}
+					l.size = sz
+					i = k
+				}
+				continue
+			default:
+				if c, cur, ok := css.ParseColor(lw); ok && last && !haveColor {
+					if cur {
+						c = s.Color
+					}
+					color, haveColor = c, true
+				} else {
+					return
+				}
+			}
+			i++
+		}
+		l.origin, l.clip = "padding-box", "border-box"
+		if len(boxes) > 0 {
+			l.origin, l.clip = boxes[0], boxes[0]
+			if len(boxes) == 2 {
+				l.clip = boxes[1]
+			}
+		}
+		bg.Images = append(bg.Images, l.img)
+		bg.Repeat = append(bg.Repeat, l.repeat)
+		bg.PosX, bg.PosY = append(bg.PosX, l.pos[0]), append(bg.PosY, l.pos[1])
+		bg.Size = append(bg.Size, l.size)
+		bg.Attach = append(bg.Attach, l.attach)
+		bg.Origin = append(bg.Origin, l.origin)
+		bg.Clip = append(bg.Clip, l.clip)
+	}
+	s.Bg, s.BgColor = bg, color
+}
+
+func (s *Style) isLengthPct(w string) bool {
+	_, ok := s.lengthPct(w)
+	return ok
+}
+
+var radiusCorner = map[string]int{
+	"border-top-left-radius": 0, "border-top-right-radius": 1,
+	"border-bottom-right-radius": 2, "border-bottom-left-radius": 3,
+}
+
+// setRadius sets border-radius or one of its corners.
+func (s *Style) setRadius(prop, v string) {
+	f := css.Fields(v)
+	parse := func(ws []string) ([]css.Length, bool) {
+		var out []css.Length
+		for _, w := range ws {
+			l, ok := s.lengthPct(w)
+			if !ok || l.Px < 0 || l.Pct < 0 {
+				return nil, false
+			}
+			out = append(out, l)
+		}
+		return out, len(out) > 0
+	}
+	if i, ok := radiusCorner[prop]; ok {
+		ls, ok := parse(f)
+		if !ok || len(ls) > 2 {
+			return
+		}
+		h, v := ls[0], ls[0]
+		if len(ls) == 2 {
+			v = ls[1]
+		}
+		s.Radius[i] = [2]css.Length{h, v}
+		return
+	}
+	hs, vs := f, []string(nil)
+	for i, w := range f {
+		if w == "/" {
+			hs, vs = f[:i], f[i+1:]
+			if len(vs) == 0 {
+				return
+			}
+			break
+		}
+	}
+	// Four corners from one to four values, as for margins.
+	expand := func(ws []string) ([4]css.Length, bool) {
+		ls, ok := parse(ws)
+		if !ok || len(ls) > 4 {
+			return [4]css.Length{}, false
+		}
+		switch len(ls) {
+		case 1:
+			return [4]css.Length{ls[0], ls[0], ls[0], ls[0]}, true
+		case 2:
+			return [4]css.Length{ls[0], ls[1], ls[0], ls[1]}, true
+		case 3:
+			return [4]css.Length{ls[0], ls[1], ls[2], ls[1]}, true
+		}
+		return [4]css.Length{ls[0], ls[1], ls[2], ls[3]}, true
+	}
+	h, ok := expand(hs)
+	if !ok {
+		return
+	}
+	vv := h
+	if vs != nil {
+		if vv, ok = expand(vs); !ok {
+			return
+		}
+	}
+	for i := range 4 {
+		s.Radius[i] = [2]css.Length{h[i], vv[i]}
+	}
+}
+
+// Shadow is one shadow of box-shadow.
+type Shadow struct {
+	X, Y, Blur, Spread float64
+	Color              css.Color
+	Cur                bool // the colour is currentColor
+	Inset              bool
+}
+
+// setShadows sets box-shadow; a value that is not valid is ignored.
+func (s *Style) setShadows(v string) {
+	if strings.EqualFold(strings.TrimSpace(v), "none") {
+		s.Shadows = nil
+		return
+	}
+	var out []Shadow
+	for _, g := range css.Groups(css.Fields(v)) {
+		sh := Shadow{Cur: true}
+		var ls []float64
+		haveColor, lenDone := false, false
+		for _, w := range g {
+			lw := strings.ToLower(w)
+			if lw == "inset" {
+				if sh.Inset {
+					return
+				}
+				sh.Inset = true
+				if len(ls) > 0 {
+					lenDone = true
+				}
+				continue
+			}
+			if px, ok := s.px(w); ok {
+				if lenDone || len(ls) == 4 {
+					return
+				}
+				ls = append(ls, px)
+				continue
+			}
+			c, cur, ok := css.ParseColor(lw)
+			if !ok || haveColor {
+				return
+			}
+			sh.Color, sh.Cur, haveColor = c, cur, true
+			if len(ls) > 0 {
+				lenDone = true
+			}
+		}
+		if len(ls) < 2 || len(ls) > 2 && ls[2] < 0 {
+			return
+		}
+		sh.X, sh.Y = ls[0], ls[1]
+		if len(ls) > 2 {
+			sh.Blur = ls[2]
+		}
+		if len(ls) > 3 {
+			sh.Spread = ls[3]
+		}
+		out = append(out, sh)
+	}
+	s.Shadows = out
+}

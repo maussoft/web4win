@@ -42,6 +42,7 @@ type Document struct {
 	Charset    string                  // the encoding of the page, which its style sheets default to
 	langMarked bool                    // the elements have their language attribute
 	tiles      map[tileKey]image.Image // small background images repeated
+	grads      map[gradKey]image.Image // gradients drawn at a size
 	xml        bool                    // parsed as XML: element names are case-sensitive
 	URL        string
 	baseURL    string

@@ -41,7 +41,13 @@ type Style struct {
 	UnicodeBidi                    string         // normal (""), embed, bidi-override, isolate, ...
 	Quotes                         []string       // pairs of open and close quotes; nil is the default, empty none
 	ClipRect                       *[4]css.Length // clip: rect(top, right, bottom, left), for absolute boxes
-	Radius                         float64
+	// border-radius: top left, top right, bottom right and bottom left,
+	// horizontal and vertical
+	Radius [4][2]css.Length
+	// box-shadow, and box-decoration-break: clone, which only the shadows
+	// follow
+	Shadows                        []Shadow
+	DecoClone                      bool
 	BoxSizing                      string
 	Overflow                       string
 	Visibility                     string
@@ -50,12 +56,7 @@ type Style struct {
 	Opacity                        float64
 	Color                          css.Color
 	BgColor                        css.Color
-	BgImage                        string // URL, resolved against the sheet
-	BgGradient                     *Gradient
-	BgRepeat                       string
-	BgPos                          [2]css.Length
-	BgSize                         string
-	BgFixed                        bool // background-attachment: fixed
+	Bg                             Backgrounds
 	FontFamily                     []string
 	FontSize                       float64
 	FontWeight                     int
@@ -126,7 +127,7 @@ func (s *Style) inherit() *Style {
 		BorderStyle: [4]string{"none", "none", "none", "none"},
 		borderCur:   [4]bool{true, true, true, true},
 		BoxSizing:   "content-box", Overflow: "visible", ZAuto: true, Opacity: 1,
-		BgRepeat: "repeat", VAlign: "baseline", FlexDir: "row", FlexWrap: "nowrap",
+		VAlign: "baseline", FlexDir: "row", FlexWrap: "nowrap",
 		Justify: "flex-start", AlignItems: "stretch", AlignSelf: "auto", AlignContent: "stretch",
 		Shrink: 1, Basis: css.Auto, RowGap: css.Px(0), ColGap: css.Px(0),
 		ObjectFit: "fill",
@@ -607,15 +608,12 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			s.BorderColor[i], s.borderCur[i] = c, cur
 		}
 	case "border-radius", "border-top-left-radius", "border-top-right-radius", "border-bottom-left-radius", "border-bottom-right-radius":
-		f := css.Fields(lv)
-		if len(f) > 0 {
-			if l, ok := s.length(f[0]); ok && !l.Auto {
-				if l.Pct != 0 {
-					s.Radius = -l.Pct // a percentage of the box, resolved when painted
-				} else if prop == "border-radius" || s.Radius == 0 {
-					s.Radius = l.Px
-				}
-			}
+		s.setRadius(prop, v)
+	case "box-shadow", "-webkit-box-shadow":
+		s.setShadows(v)
+	case "box-decoration-break", "-webkit-box-decoration-break":
+		if lv == "clone" || lv == "slice" {
+			s.DecoClone = lv == "clone"
 		}
 	case "box-sizing":
 		if lv == "border-box" || lv == "content-box" {
@@ -660,26 +658,11 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			}
 			s.BgColor = c
 		}
-	case "background-image":
-		for _, g := range css.Groups(css.Fields(v)) {
-			if len(g) != 1 {
-				return // one image per layer
-			}
-		}
-		s.BgImage, s.BgGradient = "", nil
-		s.setBgImage(v, baseURL)
-	case "background-repeat":
-		switch lv {
-		case "repeat", "repeat-x", "repeat-y", "no-repeat", "space", "round":
-			s.BgRepeat = lv
-		}
-	case "background-position":
-		s.setBgPos(css.Fields(lv))
-	case "background-size":
-		s.BgSize = lv
-	case "background-attachment":
-		first, _, _ := strings.Cut(lv, ",")
-		s.BgFixed = strings.TrimSpace(first) == "fixed"
+	case "background-image", "background-repeat", "background-position", "background-position-x", "background-position-y",
+		"background-size", "background-attachment", "background-origin", "background-clip":
+		s.setBgList(prop, v, baseURL)
+	case "-webkit-background-size", "-webkit-background-origin", "-webkit-background-clip":
+		s.setBgList(prop[len("-webkit-"):], v, baseURL)
 	case "background":
 		s.setBackground(v, baseURL)
 	case "font-family":
@@ -1186,210 +1169,6 @@ func (s *Style) setFlex(lv string) {
 	}
 }
 
-func (s *Style) setBgImage(v, baseURL string) {
-	for _, g := range css.Groups(css.Fields(v)) {
-		for _, x := range g {
-			if u := css.URL(x); u != "" {
-				if s.BgImage == "" {
-					s.BgImage = resolveURL(baseURL, u)
-				}
-				continue
-			}
-			if name, args, ok := css.Func(x); ok && strings.Contains(name, "gradient") && s.BgGradient == nil {
-				s.BgGradient = s.parseGradient(strings.ToLower(name), args)
-			}
-		}
-	}
-}
-
-func (s *Style) setBgPos(f []string) {
-	var x, y []string
-	for _, w := range f {
-		switch w {
-		case "left", "right":
-			x = append(x, w)
-		case "top", "bottom":
-			y = append(y, w)
-		case "center":
-			if len(x) == 0 && len(f) > 1 && (f[1] == "left" || f[1] == "right") {
-				y = append(y, w)
-			} else if len(x) == 0 && len(y) == 0 {
-				x = append(x, w)
-			} else {
-				y = append(y, w)
-			}
-		case ",":
-			goto done
-		default:
-			if len(x) == 0 {
-				x = append(x, w)
-			} else {
-				y = append(y, w)
-			}
-		}
-	}
-done:
-	conv := func(ws []string) css.Length {
-		if len(ws) == 0 {
-			return css.Pct(50)
-		}
-		switch ws[0] {
-		case "left", "top":
-			if len(ws) > 1 {
-				l, _ := s.length(ws[1])
-				return l
-			}
-			return css.Pct(0)
-		case "right", "bottom":
-			if len(ws) > 1 {
-				l, _ := s.length(ws[1])
-				return css.Length{Px: -l.Px, Pct: 100 - l.Pct}
-			}
-			return css.Pct(100)
-		case "center":
-			return css.Pct(50)
-		}
-		l, _ := s.length(ws[0])
-		return l
-	}
-	if len(x) == 0 && len(y) == 0 {
-		return
-	}
-	s.BgPos = [2]css.Length{conv(x), conv(y)}
-	if len(x) > 0 && len(y) == 0 {
-		s.BgPos[1] = css.Pct(50)
-	}
-}
-
-// validBackground tells whether the layers of a background shorthand are
-// valid: a declaration that is not is ignored. Only the last layer may
-// have a colour, and each part may appear once.
-func validBackground(groups [][]string, u css.Units) bool {
-	for gi, g := range groups {
-		if len(g) == 0 {
-			return false
-		}
-		var color, image, attach, repeat, box, pos, size int
-		afterSlash := false
-		for _, x := range g {
-			lx := strings.ToLower(x)
-			switch {
-			case lx == "/":
-				if pos == 0 || afterSlash {
-					return false
-				}
-				afterSlash = true
-				continue
-			case afterSlash && size < 2 && (lx == "auto" || lx == "cover" || lx == "contain" || isLength(lx, u)):
-				size++
-				continue
-			case afterSlash:
-				if size == 0 {
-					return false
-				}
-				afterSlash = false
-			}
-			switch {
-			case lx == "none" || strings.HasPrefix(lx, "url(") || strings.Contains(lx, "gradient(") || strings.HasPrefix(lx, "image-set(") || strings.HasPrefix(lx, "-webkit-image-set("):
-				image++
-			case lx == "scroll" || lx == "fixed" || lx == "local":
-				attach++
-			case lx == "repeat" || lx == "no-repeat" || lx == "space" || lx == "round":
-				repeat++
-			case lx == "repeat-x" || lx == "repeat-y":
-				repeat += 2
-			case lx == "border-box" || lx == "padding-box" || lx == "content-box" || lx == "text":
-				box++
-			case lx == "left" || lx == "right" || lx == "top" || lx == "bottom" || lx == "center" || isLength(lx, u):
-				pos++
-			default:
-				if _, _, ok := css.ParseColor(lx); !ok || gi != len(groups)-1 {
-					return false
-				}
-				color++
-			}
-		}
-		if afterSlash && size == 0 || color > 1 || image > 1 || attach > 1 || repeat > 2 || box > 2 || pos > 4 {
-			return false
-		}
-	}
-	return true
-}
-
-func isLength(s string, u css.Units) bool {
-	l, ok := css.ParseLength(s, u)
-	return ok && !l.Auto
-}
-
-func (s *Style) setBackground(v, baseURL string) {
-	if !validBackground(css.Groups(css.Fields(v)), s.units()) {
-		return
-	}
-	s.BgColor, s.BgImage, s.BgGradient, s.BgRepeat = css.Color{}, "", nil, "repeat"
-	s.BgPos, s.BgFixed, s.BgSize = [2]css.Length{}, false, ""
-	groups := css.Groups(css.Fields(v))
-	// The colour is in the last layer; the image is taken from the first.
-	s.setBgImage(v, baseURL)
-	var pos, size []string
-	for gi, g := range groups {
-		afterSlash := false
-		for _, x := range g {
-			lx := strings.ToLower(x)
-			if afterSlash {
-				// The size follows the position after a slash.
-				if _, ok := s.length(lx); ok || lx == "auto" {
-					if gi == 0 && len(size) < 2 {
-						size = append(size, lx)
-					}
-					continue
-				}
-				afterSlash = false
-			}
-			if lx == "/" {
-				afterSlash = true
-				continue
-			}
-			switch {
-			case strings.Contains(lx, "("), lx == "none":
-				if c, cur, ok := css.ParseColor(lx); ok && gi == len(groups)-1 {
-					if cur {
-						c = s.Color
-					}
-					s.BgColor = c
-				}
-			case lx == "repeat" || lx == "no-repeat" || lx == "repeat-x" || lx == "repeat-y" || lx == "space" || lx == "round":
-				if gi == 0 {
-					s.BgRepeat = lx
-				}
-			case lx == "scroll" || lx == "fixed" || lx == "local" || lx == "border-box" || lx == "padding-box" || lx == "content-box" || lx == "/" || lx == "cover" || lx == "contain":
-				if gi == 0 && (lx == "cover" || lx == "contain") {
-					s.BgSize = lx
-				}
-				if gi == 0 && lx == "fixed" {
-					s.BgFixed = true
-				}
-			default:
-				if c, cur, ok := css.ParseColor(lx); ok {
-					if gi == len(groups)-1 {
-						if cur {
-							c = s.Color
-						}
-						s.BgColor = c
-					}
-				} else if gi == 0 {
-					pos = append(pos, lx)
-				}
-			}
-		}
-	}
-	if len(pos) > 0 {
-		s.setBgPos(pos)
-	}
-	if len(size) > 0 {
-		s.BgSize = strings.Join(size, " ")
-	}
-}
-
 func (s *Style) setFont(v string, parent *Style) {
 	lv := strings.ToLower(strings.TrimSpace(v))
 	switch lv {
@@ -1641,12 +1420,19 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.Color = p.Color
 	case "background-color":
 		s.BgColor = p.BgColor
-	case "background", "background-image":
-		s.BgImage, s.BgGradient = p.BgImage, p.BgGradient
-		if prop == "background" {
-			s.BgColor = p.BgColor
-			s.BgRepeat, s.BgPos, s.BgSize, s.BgFixed = p.BgRepeat, p.BgPos, p.BgSize, p.BgFixed
-		}
+	case "background":
+		s.BgColor, s.Bg = p.BgColor, p.Bg
+	case "border-radius":
+		s.Radius = p.Radius
+	case "border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius":
+		i := radiusCorner[prop]
+		s.Radius[i] = p.Radius[i]
+	case "box-shadow", "-webkit-box-shadow":
+		s.Shadows = p.Shadows
+	case "box-decoration-break", "-webkit-box-decoration-break":
+		s.DecoClone = p.DecoClone
+	case "background-image":
+		s.Bg.Images = p.Bg.Images
 	case "font":
 		s.FontFamily, s.FontSize, s.FontWeight, s.Italic, s.LineHeight, s.lineFactor = p.FontFamily, p.FontSize, p.FontWeight, p.Italic, p.LineHeight, p.lineFactor
 		s.sizeKW, s.monoScaled = p.sizeKW, p.monoScaled
@@ -1716,13 +1502,21 @@ func (s *Style) copyProp(prop string, p *Style) {
 	case "clip":
 		s.ClipRect = p.ClipRect
 	case "background-position":
-		s.BgPos = p.BgPos
+		s.Bg.PosX, s.Bg.PosY = p.Bg.PosX, p.Bg.PosY
+	case "background-position-x":
+		s.Bg.PosX = p.Bg.PosX
+	case "background-position-y":
+		s.Bg.PosY = p.Bg.PosY
 	case "background-repeat":
-		s.BgRepeat = p.BgRepeat
-	case "background-size":
-		s.BgSize = p.BgSize
+		s.Bg.Repeat = p.Bg.Repeat
+	case "background-size", "-webkit-background-size":
+		s.Bg.Size = p.Bg.Size
 	case "background-attachment":
-		s.BgFixed = p.BgFixed
+		s.Bg.Attach = p.Bg.Attach
+	case "background-origin", "-webkit-background-origin":
+		s.Bg.Origin = p.Bg.Origin
+	case "background-clip", "-webkit-background-clip":
+		s.Bg.Clip = p.Bg.Clip
 	case "counter-reset":
 		s.CounterReset = p.CounterReset
 	case "counter-increment":
@@ -1867,8 +1661,9 @@ func validFamilies(v string) bool {
 
 // Gradient is a linear gradient; others are drawn as linear ones.
 type Gradient struct {
-	Angle float64 // in degrees: 180 runs to the bottom, 90 to the right
-	Stops []GradientStop
+	Angle     float64 // in degrees: 180 runs to the bottom, 90 to the right
+	Stops     []GradientStop
+	Repeating bool
 }
 
 // GradientStop is a colour stop; a stop without a position has Pos.Auto.
@@ -1880,7 +1675,7 @@ type GradientStop struct {
 // parseGradient parses the arguments of a gradient function; nil when
 // they are not valid.
 func (s *Style) parseGradient(name, args string) *Gradient {
-	g := &Gradient{Angle: 180}
+	g := &Gradient{Angle: 180, Repeating: strings.Contains(name, "repeating-")}
 	parts := css.SplitTop(args, ',')
 	if len(parts) > 0 && (strings.HasPrefix(name, "linear-gradient") || strings.HasPrefix(name, "-webkit-linear-gradient")) {
 		first := strings.ToLower(strings.TrimSpace(parts[0]))

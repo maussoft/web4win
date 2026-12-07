@@ -264,7 +264,7 @@ func (p *painter) outline(b *Box) {
 		if r.W <= 0 || r.H <= 0 {
 			continue
 		}
-		p.borders(&os, r, [4]float64{w, w, w, w}, 0)
+		p.borders(&os, r, [4]float64{w, w, w, w}, Radii{})
 	}
 }
 
@@ -409,22 +409,18 @@ func (p *painter) deco(fr *frag) {
 	if k.st.Visibility != "visible" {
 		return
 	}
-	if !k.st.BgColor.IsZero() {
-		p.emit(Op{Kind: OpFill, R: r, Color: k.st.BgColor})
-	}
-	if img := p.l.doc.Images[k.st.BgImage]; img != nil && k.st.BgImage != "" {
-		p.bgImage(k, r, r)
-	} else if k.st.BgImage != "" {
-		p.l.doc.wantImage(k.st.BgImage)
-	}
-	bw := k.b
+	bw, pad := k.b, k.p
 	if !fr.first {
-		bw[3] = 0
+		bw[3], pad[3] = 0, 0
 	}
 	if !fr.last {
-		bw[1] = 0
+		bw[1], pad[1] = 0, 0
 	}
-	p.borders(k.st, r, bw, 0)
+	g := bgBox{r: r, bw: bw, pad: pad}
+	p.sliceShadows(k.st, g, fr.first, fr.last, false)
+	p.paintBackground(k.st, g, nil, true)
+	p.sliceShadows(k.st, g, fr.first, fr.last, true)
+	p.borders(k.st, r, bw, Radii{})
 	p.extent(r)
 }
 
@@ -508,14 +504,6 @@ func (p *painter) anchor(n *html.Node, y float64) {
 	}
 }
 
-func resolveRadius(st *Style, r Rect) float64 {
-	rad := st.Radius
-	if rad < 0 {
-		rad = -rad * min(r.W, r.H) / 100
-	}
-	return min(rad, min(r.W, r.H)/2)
-}
-
 // background paints the background and borders of a box, and the content
 // of a replaced box.
 // emptyCell tells that a table cell has no content: nothing, or only
@@ -547,12 +535,9 @@ func (p *painter) background(b *Box) {
 		return // empty-cells: hide
 	}
 	r := b.borderBox()
-	pad := b.paddingBox()
 	if b.kind == kTable {
 		r.Y += b.capTop
 		r.H -= b.capTop + b.capBottom
-		pad.Y += b.capTop
-		pad.H -= b.capTop + b.capBottom
 	}
 	if b.node != nil {
 		if href := p.linkOf[b.node]; href != "" {
@@ -573,338 +558,37 @@ func (p *painter) background(b *Box) {
 	if b.st.Visibility != "visible" {
 		return
 	}
-	if b == p.l.root && b.st.BgColor == p.page.Background {
-		// The canvas has it already.
-	} else if b.kind == kRow || b.kind == kRowGroup || b.st.Display == "table-column" || b.st.Display == "table-column-group" {
+	if b.kind == kRow || b.kind == kRowGroup || b.st.Display == "table-column" || b.st.Display == "table-column-group" {
 		// The background of a row, row group or column shows behind its
 		// cells, not in the spacing between them.
-		cells := tablePartCells(b)
-		if !b.st.BgColor.IsZero() {
-			for _, c := range cells {
-				p.emit(Op{Kind: OpFill, R: c, Color: b.st.BgColor})
-			}
+		g := bgBox{r: r, bw: b.b, pad: b.p}
+		if b.kind == kRow {
+			p.shadows(b.st, g, false)
 		}
-		if b.st.BgImage != "" {
-			if img := p.l.doc.Images[b.st.BgImage]; img != nil {
-				for _, c := range cells {
-					p.bgImage(b, r, c)
-				}
-			} else {
-				p.l.doc.wantImage(b.st.BgImage)
-			}
+		for _, c := range tablePartCells(b) {
+			p.paintBackground(b.st, g, &c, true)
 		}
 		return
-	} else if b.st.Mask {
-		// A mask shapes the background into an icon; without masks a
-		// solid square would show.
 	} else {
-		rad := resolveRadius(b.st, r)
-		if !b.st.BgColor.IsZero() {
-			p.emit(Op{Kind: OpFill, R: r, Color: b.st.BgColor, Radius: rad})
+		var paint *Rect
+		color := !b.st.Mask // a mask shapes the background into an icon; without masks a solid square would show
+		if b == p.l.root {
+			// The root's background covers the canvas, which has its
+			// colour already.
+			paint = &Rect{0, 0, max(p.l.vw, r.X+r.W+b.m[1]), max(p.l.vh, r.Y+r.H+b.m[2])}
+			color = b.st.BgColor != p.page.Background
 		}
-		if b.st.BgGradient != nil {
-			p.gradient(b.st.BgGradient, r)
-		}
-	}
-	if b.st.BgImage != "" {
-		if img := p.l.doc.Images[b.st.BgImage]; img != nil {
-			clip := r
-			if b == p.l.root {
-				// The root's background covers the canvas.
-				clip = Rect{0, 0, max(p.l.vw, r.X+r.W+b.m[1]), max(p.l.vh, r.Y+r.H+b.m[2])}
-			}
-			p.bgImage(b, pad, clip)
-		} else {
-			p.l.doc.wantImage(b.st.BgImage)
-		}
+		g := p.boxGeom(b, r)
+		p.shadows(b.st, g, false)
+		p.paintBackground(b.st, g, paint, color)
+		p.shadows(b.st, g, true)
 	}
 	if b.cb == nil {
-		p.borders(b.st, r, b.b, resolveRadius(b.st, r))
+		p.borders(b.st, r, b.b, usedRadii(b.st, r))
 	}
 	if b.kind == kReplaced {
 		p.replaced(b)
 	}
-}
-
-func (p *painter) gradient(g *Gradient, r Rect) {
-	// Drawn along the nearest axis.
-	a := math.Mod(math.Round(g.Angle/90)*90, 360)
-	length := r.H
-	if a == 90 || a == 270 {
-		length = r.W
-	}
-	// Stop positions: unset ones are spread evenly between set ones, and
-	// none is before the one before it.
-	n := len(g.Stops)
-	pos := make([]float64, n)
-	set := make([]bool, n)
-	for i, st := range g.Stops {
-		if !st.Pos.Auto {
-			pos[i], set[i] = st.Pos.Resolve(length), true
-		}
-	}
-	if !set[0] {
-		pos[0], set[0] = 0, true
-	}
-	if !set[n-1] {
-		pos[n-1], set[n-1] = max(length, pos[0]), true
-	}
-	for i := 1; i < n; i++ {
-		if set[i] {
-			pos[i] = max(pos[i], pos[i-1])
-		}
-	}
-	for i := 1; i < n; i++ {
-		if set[i] {
-			continue
-		}
-		j := i
-		for !set[j] {
-			j++
-		}
-		for k := i; k < j; k++ {
-			pos[k] = pos[i-1] + (pos[j]-pos[i-1])*float64(k-i+1)/float64(j-i+1)
-		}
-		i = j
-	}
-	band := func(t0, t1 float64, c css.Color) {
-		t0, t1 = max(t0, 0), min(t1, length)
-		if t1 <= t0 || c.A == 0 {
-			return
-		}
-		var br Rect
-		switch a {
-		case 0: // to the top
-			br = Rect{r.X, r.Y + r.H - t1, r.W, t1 - t0}
-		case 90:
-			br = Rect{r.X + t0, r.Y, t1 - t0, r.H}
-		case 270:
-			br = Rect{r.X + r.W - t1, r.Y, t1 - t0, r.H}
-		default:
-			br = Rect{r.X, r.Y + t0, r.W, t1 - t0}
-		}
-		p.emit(Op{Kind: OpFill, R: br, Color: c})
-	}
-	band(math.Inf(-1), pos[0], g.Stops[0].Color)
-	for i := 0; i+1 < n; i++ {
-		c0, c1 := g.Stops[i].Color, g.Stops[i+1].Color
-		p0, p1 := pos[i], pos[i+1]
-		if p1 <= p0 {
-			continue
-		}
-		if c0 == c1 {
-			band(p0, p1, c0)
-			continue
-		}
-		steps := int(min(32, max(1, (p1-p0)/2)))
-		for k := range steps {
-			f := (float64(k) + 0.5) / float64(steps)
-			mix := func(x, y uint8) uint8 { return uint8(float64(x)*(1-f) + float64(y)*f + 0.5) }
-			c := css.Color{R: mix(c0.R, c1.R), G: mix(c0.G, c1.G), B: mix(c0.B, c1.B), A: mix(c0.A, c1.A)}
-			band(p0+(p1-p0)*float64(k)/float64(steps), p0+(p1-p0)*float64(k+1)/float64(steps), c)
-		}
-	}
-	band(pos[n-1], math.Inf(1), g.Stops[n-1].Color)
-}
-
-// bgImage paints a background image in area (the padding box), clipped to
-// clip (the border box). A fixed background is placed in the viewport; as
-// the page is painted for any scroll position, that is the viewport at the
-// top of the page.
-func (p *painter) bgImage(b *Box, area, clip Rect) {
-	st := b.st
-	if st.BgFixed {
-		area = Rect{0, 0, p.l.vw, p.l.vh}
-	}
-	img := p.l.doc.Images[st.BgImage]
-	if si, ok := img.(*svg.Image); ok && si.Src != "" {
-		p.svgBackground(b, si, area, clip)
-		return
-	}
-	iw, ih := imageSize(img)
-	iw, ih = iw*p.l.scale, ih*p.l.scale
-	if iw <= 0 || ih <= 0 {
-		return
-	}
-	switch f := css.Fields(st.BgSize); {
-	case st.BgSize == "cover":
-		s := max(area.W/iw, area.H/ih)
-		iw, ih = iw*s, ih*s
-	case st.BgSize == "contain":
-		s := min(area.W/iw, area.H/ih)
-		iw, ih = iw*s, ih*s
-	case len(f) >= 1 && f[0] != "auto" && f[0] != "":
-		u := st.units()
-		lw, ok1 := css.ParseLength(f[0], u)
-		var lh css.Length
-		ok2 := false
-		if len(f) > 1 {
-			lh, ok2 = css.ParseLength(f[1], u)
-		}
-		if ok1 && !lw.Auto {
-			nw := lw.Resolve(area.W)
-			if ok2 && !lh.Auto {
-				ih = lh.Resolve(area.H)
-			} else {
-				ih = ih * nw / iw
-			}
-			iw = nw
-		} else if ok2 && !lh.Auto {
-			nh := lh.Resolve(area.H)
-			iw = iw * nh / ih
-			ih = nh
-		}
-	}
-	p.tileImage(st, img, iw, ih, area, clip)
-}
-
-// svgBackground paints an SVG background image at the size that the
-// default sizing algorithm of CSS gives it, drawn sharp at that size.
-func (p *painter) svgBackground(b *Box, si *svg.Image, area, clip Rect) {
-	st := b.st
-	sc := p.l.scale
-	nw, nh, ratio := svg.Natural(si.Src)
-	nw, nh = nw*sc, nh*sc
-	// The specified size; -1 for auto.
-	sw, sh := -1.0, -1.0
-	f := css.Fields(st.BgSize)
-	if len(f) >= 1 && st.BgSize != "cover" && st.BgSize != "contain" {
-		u := st.units()
-		if l, ok := css.ParseLength(f[0], u); ok && !l.Auto {
-			sw = l.Resolve(area.W)
-		}
-		if len(f) > 1 {
-			if l, ok := css.ParseLength(f[1], u); ok && !l.Auto {
-				sh = l.Resolve(area.H)
-			}
-		}
-	}
-	var iw, ih float64
-	switch {
-	case st.BgSize == "cover" || st.BgSize == "contain":
-		iw, ih = area.W, area.H
-		if ratio > 0 {
-			if (area.W/area.H > ratio) == (st.BgSize == "cover") {
-				iw, ih = area.W, area.W/ratio
-			} else {
-				iw, ih = area.H*ratio, area.H
-			}
-		}
-	case sw >= 0 && sh >= 0:
-		iw, ih = sw, sh
-	case sw >= 0:
-		iw, ih = sw, area.H
-		if ratio > 0 {
-			ih = sw / ratio
-		} else if nh > 0 {
-			ih = nh
-		}
-	case sh >= 0:
-		iw, ih = area.W, sh
-		if ratio > 0 {
-			iw = sh * ratio
-		} else if nw > 0 {
-			iw = nw
-		}
-	case nw > 0 && nh > 0:
-		iw, ih = nw, nh
-	case nw > 0:
-		iw, ih = nw, area.H
-		if ratio > 0 {
-			ih = nw / ratio
-		}
-	case nh > 0:
-		iw, ih = area.W, nh
-		if ratio > 0 {
-			iw = nh * ratio
-		}
-	case ratio > 0:
-		// Contained in the area.
-		if area.W/area.H > ratio {
-			iw, ih = area.H*ratio, area.H
-		} else {
-			iw, ih = area.W, area.W/ratio
-		}
-	default:
-		iw, ih = area.W, area.H
-		// Percentages on the svg element are of the area.
-		if wp, hp := svg.NaturalPercent(si.Src); wp > 0 || hp > 0 {
-			if wp > 0 {
-				iw = area.W * wp / 100
-			}
-			if hp > 0 {
-				ih = area.H * hp / 100
-			}
-		}
-	}
-	w, h := int(math.Round(iw)), int(math.Round(ih))
-	if w < 1 || h < 1 || w > 4096 || h > 4096 {
-		return
-	}
-	img := p.l.doc.svgImage(si, w, h, sc, true)
-	if img == nil {
-		return
-	}
-	p.tileImage(st, img, float64(w), float64(h), area, clip)
-}
-
-// tileImage paints img at iw by ih, placed and repeated in area as the
-// background properties say, clipped to clip.
-func (p *painter) tileImage(st *Style, img image.Image, iw, ih float64, area, clip Rect) {
-	if iw < 1 || ih < 1 {
-		return
-	}
-	x := area.X + st.BgPos[0].Px + st.BgPos[0].Pct*(area.W-iw)/100
-	y := area.Y + st.BgPos[1].Px + st.BgPos[1].Pct*(area.H-ih)/100
-	rep := st.BgRepeat
-	rx := rep == "repeat" || rep == "repeat-x" || rep == "space" || rep == "round" || strings.HasPrefix(rep, "repeat repeat")
-	ry := rep == "repeat" || rep == "repeat-y" || rep == "space" || rep == "round"
-	if strings.HasPrefix(rep, "no-repeat ") {
-		rx = false
-		ry = strings.HasSuffix(rep, " repeat")
-	} else if strings.HasPrefix(rep, "repeat ") && strings.HasSuffix(rep, "no-repeat") {
-		ry = false
-	}
-	x0, x1 := x, x+iw
-	y0, y1 := y, y+ih
-	if rx {
-		x0 = x - math.Ceil((x-clip.X)/iw)*iw
-		x1 = clip.Right()
-	}
-	if ry {
-		y0 = y - math.Ceil((y-clip.Y)/ih)*ih
-		y1 = clip.Bottom()
-	}
-	tiles := ((x1 - x0) / iw) * ((y1 - y0) / ih)
-	if tiles > 4000 {
-		// Too many tiles to draw one by one: draw a larger image made of
-		// the small one repeated.
-		nx, ny := 1, 1
-		if rx {
-			nx = max(1, int(math.Ceil(64/iw)))
-		}
-		if ry {
-			ny = max(1, int(math.Ceil(64/ih)))
-		}
-		big := p.l.doc.tiled(img, nx, ny)
-		if big == nil || ((x1-x0)/(iw*float64(nx)))*((y1-y0)/(ih*float64(ny))) > 4000 {
-			return
-		}
-		img, iw, ih = big, iw*float64(nx), ih*float64(ny)
-		if rx {
-			x0 = x - math.Ceil((x-clip.X)/iw)*iw
-		}
-		if ry {
-			y0 = y - math.Ceil((y-clip.Y)/ih)*ih
-		}
-	}
-	p.pushClip(clip)
-	for ty := y0; ty < y1; ty += ih {
-		for tx := x0; tx < x1; tx += iw {
-			p.emit(Op{Kind: OpImage, R: Rect{tx, ty, iw, ih}, Img: img})
-		}
-	}
-	p.popClip()
 }
 
 func shade(c css.Color, f float64) css.Color {
@@ -915,16 +599,21 @@ func shade(c css.Color, f float64) css.Color {
 	return css.Color{R: m(c.R), G: m(c.G), B: m(c.B), A: c.A}
 }
 
+// borderShades returns the dark and light colours of 3D borders in c.
+func borderShades(c css.Color) (dark, light css.Color) {
+	if c.R == 0 && c.G == 0 && c.B == 0 {
+		return css.Color{R: 0x40, G: 0x40, B: 0x40, A: c.A}, css.Color{R: 0xa0, G: 0xa0, B: 0xa0, A: c.A}
+	}
+	return shade(c, 0.6), shade(c, 1.4)
+}
+
 // borders paints the four borders of a border box.
-func (p *painter) borders(st *Style, r Rect, bw [4]float64, radius float64) {
+func (p *painter) borders(st *Style, r Rect, bw [4]float64, radii Radii) {
 	if bw == [4]float64{} {
 		return
 	}
-	// A uniform rounded border.
-	if radius > 0 && bw[0] == bw[1] && bw[1] == bw[2] && bw[2] == bw[3] && st.BorderColor[0] == st.BorderColor[1] && st.BorderColor[1] == st.BorderColor[2] && st.BorderColor[2] == st.BorderColor[3] {
-		if !st.BorderColor[0].IsZero() {
-			p.emit(Op{Kind: OpStroke, R: r, Radius: radius, Width: bw[0], Color: st.BorderColor[0]})
-		}
+	if !radii.zero() {
+		p.roundBorders(st, r, bw, radii)
 		return
 	}
 	x0, y0, x1, y1 := r.X, r.Y, r.Right(), r.Bottom()
@@ -942,7 +631,7 @@ func (p *painter) borders(st *Style, r Rect, bw [4]float64, radius float64) {
 			same = false
 		}
 	}
-	if same && radius == 0 {
+	if same {
 		// Rectangles do not show seams at the corners.
 		if c.IsZero() {
 			return
@@ -984,10 +673,7 @@ func (p *painter) borders(st *Style, r Rect, bw [4]float64, radius float64) {
 		if c.IsZero() {
 			continue
 		}
-		dark, light := shade(c, 0.6), shade(c, 1.4)
-		if c.R == 0 && c.G == 0 && c.B == 0 {
-			dark, light = css.Color{R: 0x40, G: 0x40, B: 0x40, A: c.A}, css.Color{R: 0xa0, G: 0xa0, B: 0xa0, A: c.A}
-		}
+		dark, light := borderShades(c)
 		topLeft := i == 0 || i == 3
 		switch st.BorderStyle[i] {
 		case "dashed", "dotted":
