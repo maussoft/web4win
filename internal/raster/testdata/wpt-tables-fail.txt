@@ -4,9 +4,6 @@ css/css-tables/absolute-tables-009.tentative.html
 css/css-tables/absolute-tables-011.tentative.html
 css/css-tables/baseline-vertical.html
 css/css-tables/border-collapse-double-border.html
-css/css-tables/col-definite-max-size-001.html
-css/css-tables/col-definite-min-size-001.html
-css/css-tables/col-definite-size-001.html
 css/css-tables/collapsed-border-background-inset.html
 css/css-tables/collapsed-border-large-rowgroup-002.html
 css/css-tables/collapsed-border-positioned-tr-td.html
@@ -26,7 +23,6 @@ css/css-tables/table-cell-percent-height-row-groups-print.html
 css/css-tables/table-cell-width-0.html
 css/css-tables/table-intrinsic-size-002.html
 css/css-tables/table-intrinsic-size-004.html
-css/css-tables/table_grid_size_col_colspan.html
 css/css-tables/tentative/border-collapse-spanning-cells-004.html
 css/css-tables/tentative/padding-percentage.html
 css/css-tables/tentative/paint/background-image-column-collapsed.html

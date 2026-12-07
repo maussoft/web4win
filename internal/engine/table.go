@@ -116,6 +116,25 @@ type tableGrid struct {
 	colW    []css.Length // the width of each column from col elements, auto if none
 
 	colBox, colGroup []*Box // the col and colgroup of each column, or nil
+
+	// merged columns have no cell that starts in them and no width of a
+	// length above 0: they take no room, not even border spacing.
+	merged []bool
+}
+
+// gaps is the total horizontal border spacing of a table: the spacing
+// around and between the columns that are not merged.
+func (g *tableGrid) gaps(sp float64) float64 {
+	n := 0
+	for c := range g.ncols {
+		if !g.merged[c] {
+			n++
+		}
+	}
+	if n == 0 {
+		return 0
+	}
+	return sp * float64(n+1)
 }
 
 // addColumn adds the columns of a col or colgroup element.
@@ -232,6 +251,20 @@ func tableStructure(t *Box) *tableGrid {
 		g.ncols = max(g.ncols, k[1]+1)
 	}
 	g.ncols = max(g.ncols, len(g.colW))
+	g.merged = make([]bool, g.ncols)
+	for c := range g.merged {
+		g.merged[c] = true
+		if c < len(g.colW) {
+			if w := cellWidth(g.colW[c]); !w.Auto && !w.IsPct() && w.Px > 0 {
+				g.merged[c] = false
+			}
+		}
+	}
+	for _, cols := range g.cols {
+		for _, c := range cols {
+			g.merged[c] = false
+		}
+	}
 	return g
 }
 
@@ -269,7 +302,8 @@ func (l *layouter) columnWidths(t *Box, g *tableGrid) (mins, maxs, pcts []float6
 		case w.IsPct():
 			pcts[c] = w.Pct
 		default:
-			maxs[c], fixed[c] = w.Px, true
+			// A column with a length as width is at least that wide.
+			mins[c], maxs[c], fixed[c] = w.Px, w.Px, true
 		}
 	}
 	for ri := range g.rows {
@@ -300,23 +334,35 @@ func (l *layouter) columnWidths(t *Box, g *tableGrid) (mins, maxs, pcts []float6
 		}
 	}
 	for _, s := range spans {
+		// The merged columns of a span get none of its width.
 		var smin, smax float64
+		n := 0
 		for c := s.col; c < s.col+s.span; c++ {
-			smin += mins[c]
-			smax += maxs[c]
+			if !g.merged[c] {
+				smin += mins[c]
+				smax += maxs[c]
+				n++
+			}
 		}
-		gaps := sp * float64(s.span-1)
+		if n == 0 {
+			continue
+		}
+		gaps := sp * float64(n-1)
 		if d := s.mn - gaps - smin; d > 0 {
 			for c := s.col; c < s.col+s.span; c++ {
-				mins[c] += d / float64(s.span)
+				if !g.merged[c] {
+					mins[c] += d / float64(n)
+				}
 			}
 		}
 		if d := s.mx - gaps - smax; d > 0 {
 			for c := s.col; c < s.col+s.span; c++ {
-				if smax > 0 {
+				switch {
+				case g.merged[c]:
+				case smax > 0:
 					maxs[c] += d * maxs[c] / smax
-				} else {
-					maxs[c] += d / float64(s.span)
+				default:
+					maxs[c] += d / float64(n)
 				}
 			}
 		}
@@ -337,10 +383,7 @@ func (l *layouter) tableIntrinsic(t *Box) (float64, float64) {
 		mn += mins[c]
 		mx += maxs[c]
 	}
-	extra := sp*float64(g.ncols+1) + t.bpH()
-	if g.ncols == 0 {
-		extra = t.bpH()
-	}
+	extra := g.gaps(sp) + t.bpH()
 	for _, c := range g.caption {
 		// The caption with its margins.
 		cn, cx := l.intrinsic(c)
@@ -361,10 +404,7 @@ func (l *layouter) layoutTable(t *Box, x, avail, cbW float64) {
 	mins, maxs, pcts, fixed := l.columnWidths(t, g)
 	sp := t.spacing()
 	n := g.ncols
-	gaps := sp * float64(n+1)
-	if n == 0 {
-		gaps = 0
-	}
+	gaps := g.gaps(sp)
 	var sumMin, sumMax float64
 	for c := range mins {
 		sumMin += mins[c]
@@ -502,10 +542,7 @@ func (l *layouter) layoutTable(t *Box, x, avail, cbW float64) {
 // border box, which grows when the columns need more.
 func (l *layouter) fixedColumns(t *Box, g *tableGrid, cbW float64) (float64, []float64) {
 	n := g.ncols
-	gaps := t.spacing() * float64(n+1)
-	if n == 0 {
-		gaps = 0
-	}
+	gaps := g.gaps(t.spacing())
 	w := t.st.Width.Resolve(cbW)
 	if t.st.BoxSizing != "border-box" {
 		w += t.bpH()
@@ -634,14 +671,21 @@ func (l *layouter) tableRows(t *Box) {
 	top := t.y - t.p[0] - t.b[0]
 	t.capTop = captions(false, top) - top
 	y += t.capTop
-	colX := make([]float64, len(widths)+1)
-	colX[0] = t.x + sp
+	// The left and right edges of the columns; merged columns have no
+	// spacing before them.
+	colX, colEnd := make([]float64, len(widths)), make([]float64, len(widths))
+	pos := t.x
 	for c, w := range widths {
-		colX[c+1] = colX[c] + w + sp
+		if !g.merged[c] {
+			pos += sp
+		}
+		colX[c] = pos
+		pos += w
+		colEnd[c] = pos
 	}
 	cellW := func(col, span int) float64 {
 		end := min(col+span, len(widths))
-		return colX[end] - colX[col] - sp
+		return colEnd[end-1] - colX[col]
 	}
 	spV := t.spacingV()
 	y += spV
@@ -813,7 +857,7 @@ func (l *layouter) tableRows(t *Box) {
 					seen[k] = true
 					k.x, k.y, k.w, k.h = colX[c], top, 0, bottom-top
 				}
-				k.w = colX[c+1] - sp - k.x
+				k.w = colEnd[c] - k.x
 			}
 		}
 	}

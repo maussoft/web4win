@@ -42,7 +42,6 @@ css/CSS2/floats-clear/floats-clear-multicol-balancing-000.html
 css/CSS2/floats-clear/floats-clear-multicol-balancing-001.html
 css/CSS2/fonts/font-family-rule-002a.xht
 css/CSS2/fonts/font-size-121.xht
-css/CSS2/generated-content/before-after-table-parts-001.xht
 css/CSS2/generated-content/content-counter-001.xht
 css/CSS2/generated-content/quotes-036.xht
 css/CSS2/linebox/vertical-align-baseline-003.xht
