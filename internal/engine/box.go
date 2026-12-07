@@ -866,7 +866,20 @@ func (bd *builder) children(n *html.Node, st *Style, ns *nodeStyle, b *Box) []*B
 	if ns != nil && ns.before != nil {
 		out = append(out, bd.pseudoBox(n, ns.before, ns.beforeMarker, "before")...)
 	}
+	// A closed details shows only its summary, not its text either.
+	var summary *html.Node
+	closed := n.DataAtom == atom.Details && htmlElement(n) && !hasOpen(n)
+	if closed {
+		for c := n.FirstChild; c != nil && summary == nil; c = c.NextSibling {
+			if c.Type == html.ElementNode && c.DataAtom == atom.Summary && htmlElement(c) {
+				summary = c
+			}
+		}
+	}
 	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		if closed && c != summary {
+			continue
+		}
 		out = append(out, bd.build(c, st)...)
 	}
 	if ns != nil && ns.after != nil {
@@ -1833,4 +1846,10 @@ func additive(n int, style string) string {
 		}
 	}
 	return b.String()
+}
+
+// hasOpen reports whether n has the open attribute.
+func hasOpen(n *html.Node) bool {
+	_, ok := getAttr(n, "open")
+	return ok
 }
