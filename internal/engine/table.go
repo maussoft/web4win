@@ -722,6 +722,7 @@ func (l *layouter) tableRows(t *Box) {
 	}
 	spV := t.spacingV()
 	y += spV
+	fixedLayout := t.st.TableLayout == "fixed" && !t.st.Width.Auto
 	heights := make([]float64, len(g.rows))
 	type placedCell struct {
 		cell *Box
@@ -742,9 +743,11 @@ func (l *layouter) tableRows(t *Box) {
 		for ci, cell := range g.cells[ri] {
 			cell.parent = r
 			col := g.cols[ri][ci]
-			l.resolveEdges(cell, t.w)
+			// Percentages are of the width of the table inside its outer
+			// border spacing.
+			l.resolveEdges(cell, max(0, t.w-2*sp))
 			bw := cellW(col, cell.colSpan)
-			if over := cell.bpH() - bw; over > 0 && cell.p[1]+cell.p[3] > 0 {
+			if over := cell.bpH() - bw; fixedLayout && over > 0 && cell.p[1]+cell.p[3] > 0 {
 				// A column narrower than the padding (in fixed layout):
 				// the cell stays in its column.
 				f := max(0, 1-over/(cell.p[1]+cell.p[3]))
