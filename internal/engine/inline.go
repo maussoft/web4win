@@ -1567,7 +1567,7 @@ func (l *layouter) firstLineOf(b *Box) *Style {
 			return k.firstLine
 		}
 		p := k.parent
-		if p == nil || p.kind == kInline || k.isFloat() || k.outOfFlow() || k.kind == kTable || k.st.Display == "table-cell" || k.st.Display == "inline-block" {
+		if p == nil || p.kind == kInline || p.kind == kGrid || p.kind == kFlex || k.isFloat() || k.outOfFlow() || k.kind == kTable || k.st.Display == "table-cell" || k.st.Display == "inline-block" {
 			return nil
 		}
 		// k must be the first in-flow child of p, before any line.

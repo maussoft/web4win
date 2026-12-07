@@ -138,6 +138,13 @@ func (g *gridLayout) minimum(it *gridItem, axis int) float64 {
 		bp = k.bpV()
 		m = gridMargin(st.Margin[0]) + gridMargin(st.Margin[2])
 	}
+	if minL.Auto && minL.Px == -1 {
+		// min-width: min-content or max-content.
+		if minL.Pct == 2 {
+			return it.maxC[axis]
+		}
+		return it.minC[axis]
+	}
 	if !minL.Auto {
 		v := minL.Resolve(0)
 		if st.BoxSizing == "border-box" {

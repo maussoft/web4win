@@ -42,7 +42,13 @@ func (g *gridLayout) colContrib(it *gridItem) {
 		case w.Auto && w.Px == -1 && w.Pct == 1:
 			mx = mn
 		}
-		if w := ratioWidth(k, k.definiteHeight(-1)); w >= 0 && k.kind != kReplaced {
+		if mw := k.st.MinWidth; mw.Auto && mw.Px == -1 && mw.Pct == 2 {
+			mn = mx // min-width: max-content
+		}
+		// A scroll container with an aspect ratio contributes its content
+		// (css-sizing-4: its size from the ratio is not a minimum).
+		scroll := k.st.Overflow != "visible" && k.st.Overflow != "clip"
+		if w := ratioWidth(k, k.definiteHeight(-1)); w >= 0 && k.kind != kReplaced && !scroll {
 			mn, mx = w+k.bpH(), w+k.bpH()
 		}
 		m := gridMargin(k.st.Margin[1]) + gridMargin(k.st.Margin[3])
@@ -299,6 +305,15 @@ func (g *gridLayout) layoutItem(it *gridItem, aw, ah float64) {
 		w = k.clampW(mn-k.bpH(), aw)
 	default:
 		w = k.clampW(min(max(mn, aw-k.m[1]-k.m[3]), mx)-k.bpH(), aw)
+	}
+	if mw := st.MinWidth; mw.Auto && mw.Px == -1 && k.kind != kReplaced {
+		// min-width: min-content or max-content.
+		mn, mx := l.intrinsic(k)
+		l.resolveEdges(k, aw)
+		if mw.Pct == 2 {
+			mn = mx
+		}
+		w = max(w, mn-k.bpH())
 	}
 	l.flexItemLayout(k, c, max(0, w), h, true, false)
 }
@@ -686,10 +701,10 @@ func (g *gridLayout) absArea(k *Box) Rect {
 		if !eAuto && (el < 0 || el > n) {
 			eAuto = true
 		}
-		if !sAuto && n > 0 {
+		if !sAuto {
 			lo, _ = g.edges(axis, sl, sl+1)
 		}
-		if !eAuto && n > 0 {
+		if !eAuto {
 			_, hi = g.edges(axis, el, el)
 		}
 		hi = max(hi, lo)
