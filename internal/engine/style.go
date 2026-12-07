@@ -653,7 +653,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		var ls [4]css.Length
 		for i, x := range vals {
 			l, ok := s.length(x)
-			if !ok || prop == "padding" && (l.Auto || l.Px < 0) {
+			if !ok || prop == "padding" && badPadding(x, l) {
 				return
 			}
 			ls[i] = l
@@ -667,7 +667,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		"padding-top", "padding-right", "padding-bottom", "padding-left":
 		kind, side, _ := strings.Cut(prop, "-")
 		l, ok := s.length(lv)
-		if !ok || kind == "padding" && (l.Auto || l.Px < 0) {
+		if !ok || kind == "padding" && badPadding(lv, l) {
 			return
 		}
 		if kind == "margin" {
@@ -1416,6 +1416,13 @@ func parseFlexWrap(f []string) (wrap string, balance, ok bool) {
 		wrap = "wrap"
 	}
 	return wrap, balance, true
+}
+
+// badPadding reports whether a length is not valid for padding: auto, or
+// a negative dimension. A math function such as calc() that resolves to a
+// negative length is valid; it is clamped to 0 when used.
+func badPadding(v string, l css.Length) bool {
+	return l.Auto || !strings.Contains(v, "(") && (l.Px < 0 || l.Pct < 0)
 }
 
 // negativeLength reports whether a length is negative for sure, which is
