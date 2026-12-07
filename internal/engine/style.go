@@ -2263,6 +2263,31 @@ func (s *Style) monoSize() {
 
 // finish resolves what depends on other properties: currentColor of
 // borders, used values of floats and positioned boxes, and decorations.
+// blockify blockifies the display of a box out of the flow, floated, or
+// in a flex or grid container, whose display is pd.
+func (s *Style) blockify(pd string) {
+	if !s.outOfFlow() && !s.floats() && pd != "flex" && pd != "inline-flex" && pd != "grid" && pd != "inline-grid" {
+		return
+	}
+	switch s.Display {
+	case "inline", "inline-block", "table-row", "table-cell", "table-row-group", "table-header-group",
+		"table-footer-group", "table-caption", "table-column", "table-column-group":
+		if s.Display == "inline" || s.Display == "inline-block" || s.Display == "table-cell" || s.Display == "table-caption" || s.outOfFlow() || s.floats() {
+			if s.ListItem {
+				s.Display, s.ListRoot = "list-item", s.Display == "inline-block"
+			} else {
+				s.Display = "block"
+			}
+		}
+	case "inline-flex":
+		s.Display = "flex"
+	case "inline-table":
+		s.Display = "table"
+	case "inline-grid":
+		s.Display = "grid"
+	}
+}
+
 func (s *Style) finish(parent *Style) {
 	if s.cvAuto {
 		// It contains layout and paint; the size containment of content
@@ -2315,26 +2340,7 @@ func (s *Style) finish(parent *Style) {
 		s.boxParent = pd
 	}
 	s.inlineOrigin = s.Display == "inline" || s.Display == "inline-block" || s.Display == "inline-table" || s.Display == "inline-flex" || s.Display == "inline-grid"
-	if s.outOfFlow() || s.floats() || pd == "flex" || pd == "inline-flex" || pd == "grid" || pd == "inline-grid" {
-		// Blockify.
-		switch s.Display {
-		case "inline", "inline-block", "table-row", "table-cell", "table-row-group", "table-header-group",
-			"table-footer-group", "table-caption", "table-column", "table-column-group":
-			if s.Display == "inline" || s.Display == "inline-block" || s.Display == "table-cell" || s.Display == "table-caption" || s.outOfFlow() || s.floats() {
-				if s.ListItem {
-					s.Display, s.ListRoot = "list-item", s.Display == "inline-block"
-				} else {
-					s.Display = "block"
-				}
-			}
-		case "inline-flex":
-			s.Display = "flex"
-		case "inline-table":
-			s.Display = "table"
-		case "inline-grid":
-			s.Display = "grid"
-		}
-	}
+	s.blockify(pd)
 	if s.decoColorCur {
 		// As in browsers, currentcolor is the color of the stroke around
 		// the text when there is one, else that the text is filled with.

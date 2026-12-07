@@ -164,7 +164,7 @@ func elementByID(n *html.Node, id string) *html.Node {
 
 // markerSink collects the scroll markers of a scroll container.
 type markerSink struct {
-	ok      bool // the container has a scroll marker group
+	group   *Style // the style of the scroll marker group, nil for none
 	markers []*Box
 }
 
@@ -237,13 +237,14 @@ func (bd *builder) scrollContainer(n *html.Node, st *Style) bool {
 func (bd *builder) scrollMarker(n *html.Node, ns *nodeStyle) {
 	sink := bd.ownMarker
 	bd.ownMarker = nil
-	if sink == nil || !sink.ok || ns == nil || ns.scrollMarker == nil {
+	if sink == nil || sink.group == nil || ns == nil || ns.scrollMarker == nil {
 		return
 	}
 	st := ns.scrollMarker
 	if len(sink.markers) == 0 {
 		st = ns.scrollMarkerCur // the first one is the active one
 	}
+	st = laidOutIn(st, sink.group)
 	for _, m := range bd.pseudoBox(n, st, nil, "scroll-marker") {
 		sink.markers = append(sink.markers, m)
 	}
@@ -251,11 +252,11 @@ func (bd *builder) scrollMarker(n *html.Node, ns *nodeStyle) {
 
 // markerGroup returns the ::scroll-marker-group box of n, with the
 // markers of sink.
-func (bd *builder) markerGroup(n *html.Node, ns *nodeStyle, sink *markerSink) *Box {
-	if sink == nil || !sink.ok {
+func (bd *builder) markerGroup(n *html.Node, ns *nodeStyle, sink *markerSink, parent *Style) *Box {
+	if sink == nil || sink.group == nil {
 		return nil
 	}
-	st := ns.scrollGroup
+	st := laidOutIn(sink.group, parent)
 	if st.Display == "none" {
 		return nil
 	}
@@ -270,13 +271,13 @@ func (bd *builder) markerGroup(n *html.Node, ns *nodeStyle, sink *markerSink) *B
 }
 
 // scrollButtons returns the ::scroll-button() boxes of n.
-func (bd *builder) scrollButtons(n *html.Node, ns *nodeStyle) []*Box {
+func (bd *builder) scrollButtons(n *html.Node, ns *nodeStyle, parent *Style) []*Box {
 	var out []*Box
 	for _, st := range ns.scrollButtons {
 		if st == nil {
 			continue
 		}
-		for _, b := range bd.pseudoBox(n, st, nil, "scroll-button") {
+		for _, b := range bd.pseudoBox(n, laidOutIn(st, parent), nil, "scroll-button") {
 			out = append(out, b)
 		}
 	}
@@ -285,13 +286,18 @@ func (bd *builder) scrollButtons(n *html.Node, ns *nodeStyle) []*Box {
 
 // withScrollPseudos puts the marker group and the scroll buttons of n
 // around its boxes: before or after them, or for the root in its box.
-func (bd *builder) withScrollPseudos(n *html.Node, ns *nodeStyle, sink *markerSink, boxes []*Box) []*Box {
-	g := bd.markerGroup(n, ns, sink)
-	buttons := bd.scrollButtons(n, ns)
+// parent is the style of the parent of n.
+func (bd *builder) withScrollPseudos(n *html.Node, ns *nodeStyle, sink *markerSink, boxes []*Box, parent *Style) []*Box {
+	root := n.Parent != nil && n.Parent.Type == html.DocumentNode
+	if root {
+		parent = ns.st
+	}
+	g := bd.markerGroup(n, ns, sink, parent)
+	buttons := bd.scrollButtons(n, ns, parent)
 	if g == nil && len(buttons) == 0 {
 		return boxes
 	}
-	if n.Parent != nil && n.Parent.Type == html.DocumentNode && len(boxes) == 1 {
+	if root && len(boxes) == 1 {
 		// The root has them as its first or last children.
 		r := boxes[0]
 		var kids []*Box
@@ -326,4 +332,19 @@ func (bd *builder) withScrollPseudos(n *html.Node, ns *nodeStyle, sink *markerSi
 // scroll button.
 func isButton(b *Box) bool {
 	return b.pseudo == "scroll-button" || b.node != nil && b.node.DataAtom == atom.Button
+}
+
+// laidOutIn returns style st of a box whose parent box has style parent:
+// blockified in a flex or grid container.
+func laidOutIn(st, parent *Style) *Style {
+	pd := parent.Display
+	if pd == "contents" {
+		pd = parent.boxParent
+	}
+	c := *st
+	c.blockify(pd)
+	if c.Display == st.Display {
+		return st
+	}
+	return &c
 }

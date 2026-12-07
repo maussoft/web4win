@@ -598,7 +598,7 @@ func (bd *builder) build(n *html.Node, parent *Style) []*Box {
 	if len(boxes) == 0 || ns.scrollGroup == nil && ns.scrollButtons == [4]*Style{} {
 		return boxes
 	}
-	return bd.withScrollPseudos(n, ns, sink, boxes)
+	return bd.withScrollPseudos(n, ns, sink, boxes, parent)
 }
 
 // buildNode builds the boxes of n, see build.
