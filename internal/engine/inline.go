@@ -79,6 +79,7 @@ type frag struct {
 	ellipsis    bool     // the ellipsis of text-overflow or block-ellipsis
 	skipL       bool     // its decorations skip the spacers at its left, at an edge of the line
 	skipR       bool     // and at its right
+	blockEll    bool     // of block-ellipsis, which text-overflow can cut as content
 	shys        []int    // where in left-to-right text soft hyphens were
 	decoAt      []decoAt // where the decorations of each box in st.Decos are
 	ctx         Context  // the text around it, for shaping

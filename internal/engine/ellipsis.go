@@ -89,12 +89,11 @@ func (l *layouter) textOverflow(b *Box) {
 // opportunity, else by grapheme. Without always, a line that does not
 // overflow edge stays as it is.
 func (l *layouter) ellipsize(b *Box, ln *line, ell string, edge float64, rtl, always bool) {
-	if slices.ContainsFunc(ln.frags, func(fr frag) bool { return fr.ellipsis }) {
-		if !always {
-			return // done already
-		}
+	if always {
 		// The block ellipsis replaces that of text-overflow.
 		ln.frags = slices.DeleteFunc(slices.Clone(ln.frags), func(fr frag) bool { return fr.ellipsis })
+	} else if slices.ContainsFunc(ln.frags, func(fr frag) bool { return fr.ellipsis && !fr.blockEll }) {
+		return // done already
 	}
 	// In mirrored coordinates for rtl, so that the line runs from left
 	// to right: s and e are the start and end of a piece.
@@ -367,7 +366,7 @@ func (l *layouter) ellipsize(b *Box, ln *line, ell string, edge float64, rtl, al
 	// the line: its runs go from left to right.
 	for _, r := range visualRuns(ell, rtl) {
 		w := l.textWidth(st, ef, r.text)
-		frags = append(frags, frag{kind: fText, x: ex, y: ln.baseline, w: w, text: r.text, st: st, font: ef, rtl: r.rtl, decoAt: at, ellipsis: true})
+		frags = append(frags, frag{kind: fText, x: ex, y: ln.baseline, w: w, text: r.text, st: st, font: ef, rtl: r.rtl, decoAt: at, ellipsis: true, blockEll: always})
 		ex += w
 	}
 	ln.frags = frags
