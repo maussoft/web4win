@@ -398,6 +398,13 @@ func (p *painter) flowFloats(b *Box) {
 	if b.kind == kFlex || b.kind == kGrid {
 		return // painted whole with the items
 	}
+	if clampsLines(b) {
+		// The floats of a line-clamp container are clipped at the end
+		// of its content.
+		const far = 1e6
+		p.pushClip(Rect{-far, -far, 2 * far, b.y + b.h + far})
+		defer p.popClip()
+	}
 	for _, k := range b.kids {
 		if p.stacks(k) || inLine(b, k) || k.clamped {
 			continue

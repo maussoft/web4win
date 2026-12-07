@@ -164,7 +164,7 @@ type clampCtx struct {
 func (l *layouter) startClamp(b *Box, cssH float64) func() {
 	saved := l.clamp
 	switch {
-	case b.kind == kBlock && b.st.Clamp.On && !b.st.Clamp.multicol && (b.node == nil || b.node.DataAtom != atom.Fieldset) && b.st.Display != "inline" && (b.inlineFC || len(b.kids) > 0):
+	case clampsLines(b):
 		unclamp(b)
 		h := math.Inf(1)
 		if cssH >= 0 {
@@ -345,4 +345,17 @@ func (l *layouter) clampLast() *line {
 		return nil
 	}
 	return l.clamp.last
+}
+
+// clampsLines tells that b is a line-clamp container.
+func clampsLines(b *Box) bool {
+	return b.kind == kBlock && b.st.Clamp.On && !b.st.Clamp.multicol && (b.node == nil || b.node.DataAtom != atom.Fieldset) &&
+		b.st.Display != "inline" && (b.inlineFC || len(b.kids) > 0)
+}
+
+// unclampedFloats tells that b is a line-clamp container whose lines were
+// not clamped: then its floats do not make it taller.
+func (l *layouter) unclampedFloats(b *Box) bool {
+	c := l.clamp
+	return c != nil && c.box == b && !(c.done && c.contentAfter)
 }

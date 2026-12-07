@@ -416,7 +416,7 @@ func (l *layouter) besideEdges(b *Box, fl *floats, top, h, l0, r0, x, cbW float6
 // establishesBFC tells that the box starts a new block formatting context.
 func (b *Box) establishesBFC() bool {
 	st := b.st
-	if st.floats() || st.outOfFlow() || st.ListRoot {
+	if st.floats() || st.outOfFlow() || st.ListRoot || clampsLines(b) {
 		return true
 	}
 	if st.Overflow != "visible" && !viewportOverflow(b) {
@@ -988,7 +988,7 @@ func (l *layouter) layoutChildren(b *Box, cssH float64, mc *margins, fl *floats,
 		}
 	}
 	h := end - b.y
-	if b.establishesBFC() && b.floatList != nil {
+	if b.establishesBFC() && b.floatList != nil && !l.unclampedFloats(b) {
 		if fb := b.floatList.bottom(); !math.IsInf(fb, -1) {
 			h = max(h, fb-b.y)
 		}
