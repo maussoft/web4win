@@ -75,6 +75,14 @@ func clipBox(b *Box) Rect {
 		return b.paddingBox()
 	}
 	r := overflowClip(b)
+	if b.legend != nil && b.legend.parent == b {
+		// The overflow of a fieldset is that of the box of its content,
+		// below the legend: the legend shows.
+		if top := b.legend.borderBox().Y; top < r.Y {
+			r.H += r.Y - top
+			r.Y = top
+		}
+	}
 	if b.kind != kTable {
 		return r
 	}
@@ -862,11 +870,36 @@ func (p *painter) background(b *Box) {
 		p.paintBackground(b.st, g, paint, color, func() []Op { return p.textOps(b) })
 		p.shadows(b.st, g, true)
 	}
-	if b.cb == nil {
+	if b.cb == nil && b.legend != nil && b.legend.parent == b {
+		p.legendBorders(b, r)
+	} else if b.cb == nil {
 		p.borders(b.st, r, b.b, usedRadii(b.st, r))
 	}
 	if b.kind == kReplaced {
 		p.replaced(b)
+	}
+}
+
+// legendBorders paints the borders of a fieldset with a rendered legend:
+// the top border where legendOff puts it, and not behind the legend.
+func (p *painter) legendBorders(b *Box, r Rect) {
+	bw := b.b
+	bw[0] -= b.legendExtra
+	r.Y += b.legendOff
+	r.H -= b.legendOff
+	x0, x1 := b.x+b.legendGap[0], b.x+b.legendGap[1]
+	radii := usedRadii(b.st, r)
+	for _, c := range []Rect{
+		{r.X, r.Y, x0 - r.X, r.H},
+		{x1, r.Y, r.Right() - x1, r.H},
+		{x0, r.Y + bw[0], x1 - x0, r.H - bw[0]},
+	} {
+		if c.W <= 0 || c.H <= 0 {
+			continue
+		}
+		p.pushClip(c)
+		p.borders(b.st, r, bw, radii)
+		p.popClip()
 	}
 }
 

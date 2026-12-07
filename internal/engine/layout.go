@@ -316,6 +316,7 @@ func (f *floats) place(w, h, y, x0, x1 float64, left bool) (float64, float64) {
 
 func (l *layouter) resolveEdges(b *Box, cbW float64) {
 	st := b.st
+	b.legendExtra, b.legendOff = 0, 0
 	if b.kind == kTable && st.BorderCollapse && b.coll == nil {
 		l.collapse(b, tableStructure(b))
 	}
@@ -444,7 +445,7 @@ func (b *Box) establishesBFC() bool {
 	if b.parent != nil && (b.parent.kind == kFlex || b.parent.kind == kGrid) {
 		return true
 	}
-	return b.node != nil && (b.node.DataAtom == atom.Html || b.node.DataAtom == atom.Button || b.node.DataAtom == atom.Fieldset)
+	return b.isLegend || b.node != nil && (b.node.DataAtom == atom.Html || b.node.DataAtom == atom.Button || b.node.DataAtom == atom.Fieldset)
 }
 
 // viewportOverflow tells that the overflow of b is that of the viewport:
@@ -809,7 +810,7 @@ func (l *layouter) blockWidth(b *Box, x, avail, cbW, cbH float64) {
 		w = avail - b.mbpH()
 		if st.Width.Content() {
 			w = b.kwWidth(st.Width, b.cMinW, b.cMaxW, avail, cbW)
-		} else if b.node != nil && (b.node.DataAtom == atom.Button) {
+		} else if b.isLegend || b.node != nil && (b.node.DataAtom == atom.Button) {
 			mn, mx := l.intrinsic(b)
 			w = min(max(mn, avail-b.m[1]-b.m[3]), mx) - b.bpH()
 		}
@@ -943,11 +944,17 @@ func (l *layouter) layoutChildren(b *Box, cssH float64, mc *margins, fl *floats,
 		end = b.y
 	} else {
 		trimMargins(b)
+		if b.legend != nil {
+			l.placeLegend(b)
+		}
 		y := b.y
 		clearedY := math.NaN()
 		var after margins
 		for _, k := range b.kids {
 			k.parent = b
+			if k == b.legend {
+				continue
+			}
 			if k.outOfFlow() {
 				k.staticX = b.x
 				k.staticR, k.staticRTL = b.x+b.w, b.st.Direction == "rtl"
@@ -1133,6 +1140,40 @@ func (l *layouter) layoutChildren(b *Box, cssH float64, mc *margins, fl *floats,
 		l.marker(b, lx)
 	}
 	mc.add(b.m[2])
+}
+
+// placeLegend lays out the rendered legend of fieldset b in its top
+// border, which grows to hold it, and moves the content of b below it.
+func (l *layouter) placeLegend(b *Box) {
+	k := b.legend
+	k.parent = b
+	b.b[0] -= b.legendExtra
+	b.y -= b.legendExtra
+	top := b.y - b.p[0] - b.b[0] // of the border box of b
+	bt := b.b[0]
+	var mc margins
+	end := l.layoutBlockLevel(k, b.x, top, b.w, -1, &mc, nil)
+	mt, mb := k.m[0], k.m[2]
+	hb := k.h + k.bpV()
+	kTop := end - hb // its border box, without a relative offset
+	// Where its border box goes in the border: centered on it when it is
+	// smaller, else at its top margin, but not so high that its margin
+	// box ends above the border.
+	lb := bt - hb
+	if lb > 0 {
+		lb /= 2
+	}
+	pos := max(mt, lb-max(mb, 0))
+	space := max(bt, pos+hb+mb)
+	shift(k, 0, top+pos-kTop)
+	dx, _ := relativeOffset(k.st, b.w, -1, b.st.Direction == "rtl")
+	r := k.borderBox()
+	b.legendGap = [2]float64{r.X - dx - b.x, r.Right() - dx - b.x}
+	// The border is painted centered on the legend, inside that space.
+	b.legendOff = max(0, min(pos+hb/2-bt/2, space-bt))
+	b.legendExtra = space - bt
+	b.b[0] += b.legendExtra
+	b.y += b.legendExtra
 }
 
 // isInside reports whether box k is in box b.

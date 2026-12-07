@@ -87,6 +87,14 @@ func (g bgBox) area(which string) (Rect, Radii) {
 // boxGeom returns the background geometry of a block-level box.
 func (p *painter) boxGeom(b *Box, r Rect) bgBox {
 	g := bgBox{r: r, bw: b.b, pad: b.p, radii: usedRadii(b.st, r)}
+	if b.legend != nil && b.legend.parent == b {
+		// A fieldset: from its top border, which is lower.
+		g.r.Y += b.legendOff
+		g.r.H -= b.legendOff
+		g.bw[0] -= b.legendExtra
+		g.pad[0] += b.legendExtra - b.legendOff
+		g.radii = usedRadii(b.st, g.r)
+	}
 	for k := b; k != nil && !g.noFixed; k = k.parent {
 		g.noFixed = k.st.Transformed
 	}

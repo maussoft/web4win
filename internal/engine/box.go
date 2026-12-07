@@ -136,6 +136,14 @@ type Box struct {
 	trackGone, trackClip bool
 
 	gridLast *gridLayout // the last layout of a grid container, for the grid areas of positioned boxes
+
+	// The rendered legend of a fieldset, which is in its top border, and
+	// how much that border grew for it and where it is painted.
+	legend      *Box
+	isLegend    bool
+	legendExtra float64
+	legendOff   float64
+	legendGap   [2]float64 // the left and right of the legend from the content box, without a relative offset
 }
 
 func (b *Box) isInlineLevel() bool {
@@ -652,12 +660,46 @@ func (bd *builder) build(n *html.Node, parent *Style) []*Box {
 		bd.letterDecls, bd.letterPunct = ns.letterDecls, false
 		kids, _ = bd.firstLetter(kids, b, ns.firstLetter)
 	}
+	if n.DataAtom == atom.Fieldset && htmlElement(n) && b.kind == kBlock {
+		kids = bd.renderedLegend(b, kids)
+	}
 	for _, k := range kids {
 		k.parent = b
 	}
 	b.kids = kids
 	bd.fixup(b)
 	return []*Box{b}
+}
+
+// renderedLegend finds the rendered legend of fieldset b among its kids:
+// the first legend that is not floated or positioned out of flow. It
+// moves it first and makes it a block, as its display is blockified.
+func (bd *builder) renderedLegend(b *Box, kids []*Box) []*Box {
+	for i, k := range kids {
+		if k.node == nil || k.node.DataAtom != atom.Legend || !htmlElement(k.node) || k.isFloat() || k.outOfFlow() {
+			continue
+		}
+		switch k.kind {
+		case kText, kBr, kReplaced:
+			continue
+		case kInline:
+			bd.blockify(k)
+		default:
+			if d, ok := strings.CutPrefix(k.st.Display, "inline-"); ok {
+				st := *k.st
+				st.Display = d
+				if d == "block" {
+					st.Display = "flow-root"
+				}
+				k.st = &st
+			}
+		}
+		k.isLegend = true
+		b.legend = k
+		out := append([]*Box{k}, kids[:i]...)
+		return append(out, kids[i+1:]...)
+	}
+	return kids
 }
 
 // firstLetter puts the first letter of the first line of a block, with the
