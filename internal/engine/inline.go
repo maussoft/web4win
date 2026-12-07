@@ -658,9 +658,10 @@ func (l *layouter) layoutInline(b *Box, fl *floats) float64 {
 		var li []int
 		width := 0.0
 		content := false
-		solid := 0.0    // the width without trailing collapsible spaces
-		lastBreak := -1 // index in li after which the line may break
-		lastKeep := -1  // the same for a break that keep-all forbids
+		var below []*Box // block-level absolute boxes after content on the line
+		solid := 0.0     // the width without trailing collapsible spaces
+		lastBreak := -1  // index in li after which the line may break
+		lastKeep := -1   // the same for a break that keep-all forbids
 		forced := false
 		i := pos
 	fill:
@@ -739,8 +740,10 @@ func (l *layouter) layoutInline(b *Box, fl *floats) float64 {
 				// Where it would be with position: static: an inline one in
 				// the line, a block one below it.
 				if !it.box.st.inlineOrigin && (it.box.st.IsBlockLevel() || it.box.st.Display == "block") {
-					if content {
+					if content || openEdges(items, li) {
+						// Below the line, once its height is known.
 						it.box.staticY = y + strutH
+						below = append(below, it.box)
 					}
 					it.box.staticX = b.x
 					it.box.staticR, it.box.staticRTL = b.x+b.w, b.st.Direction == "rtl"
@@ -933,6 +936,9 @@ func (l *layouter) layoutInline(b *Box, fl *floats) float64 {
 			}
 			b.lines = append(b.lines, ln)
 			y += ln.h
+			for _, k := range below {
+				k.staticY = y
+			}
 		}
 		if clampStop {
 			for _, k := range pending {
@@ -955,6 +961,24 @@ func (l *layouter) layoutInline(b *Box, fl *floats) float64 {
 		}
 	}
 	return y
+}
+
+// openEdges tells whether one of the inline boxes that start among the
+// items li has a margin, border or padding at its start: the line is not
+// empty then (CSS 2 9.4.2).
+func openEdges(items []item, li []int) bool {
+	for _, k := range li {
+		if it := items[k]; it.kind == itOpen && it.box != nil {
+			s := 3
+			if it.box.st.Direction == "rtl" {
+				s = 1
+			}
+			if bx := it.box; bx.b[s]+bx.p[s] > 0 || bx.m[s] != 0 {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // finishLine aligns the items li of a line and makes its fragments.
