@@ -237,6 +237,7 @@ const mcEps = 0.01
 // break-after or break-inside avoid.
 func (s *mcSeg) columns(h float64) ([]float64, float64, int) {
 	start, used := s.start, s.start
+	softEnd := s.start // the end of the boxes without content so far
 	starts := []float64{s.start}
 	need := math.Inf(1)
 	bad := 0
@@ -268,7 +269,7 @@ func (s *mcSeg) columns(h float64) ([]float64, float64, int) {
 				more = u.bot - (start + h)
 			}
 			at := max(start+step, min(used, u.breakY))
-			if used <= start+h+mcEps && u.breakY < start+h+step {
+			if max(used, softEnd) <= start+h+mcEps && u.breakY < start+h+step {
 				// Only margins before it: they are truncated.
 				at = u.breakY
 			}
@@ -296,6 +297,8 @@ func (s *mcSeg) columns(h float64) ([]float64, float64, int) {
 		}
 		if u.kind != uSoft {
 			used = max(used, u.bot)
+		} else {
+			softEnd = max(softEnd, u.bot)
 		}
 		if u.kind == uAvoid {
 			avoidTop, avoidBot = u.top, u.bot
