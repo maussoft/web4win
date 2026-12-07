@@ -263,6 +263,7 @@ func (c *mcCollect) rows(k *Box) {
 		default:
 			r := it.sp.borderBox()
 			c.pendTop = min(c.pendTop, r.Y)
+			c.pendForce = c.pendForce || forcedBreak(it.sp.st.Cols.Before)
 			if avoidBreak(it.sp.st.Cols.Inside) {
 				c.add(mcUnit{top: r.Y, bot: r.Bottom(), kind: uAvoid})
 				c.pendTop = r.Y
@@ -272,6 +273,7 @@ func (c *mcCollect) rows(k *Box) {
 			if m == len(c.seg().units) {
 				c.add(mcUnit{top: r.Y, bot: r.Bottom(), kind: uSoft})
 			}
+			c.pendForce = c.pendForce || forcedBreak(it.sp.st.Cols.After)
 		}
 	}
 	r := k.borderBox()
@@ -862,10 +864,22 @@ func (l *layouter) mcRows(b *Box, m *multicol, segs []mcSeg, cssH, avail float64
 				// in the next one.
 				y, _, _ = begin(y, sh, !monolithic(k) && !avoidBreak(k.st.Cols.Inside))
 			}
+			// Forced breaks before and after it break the outer
+			// fragmentainer.
+			if outer != nil && forcedBreak(k.st.Cols.Before) {
+				if fr := outer.at(y); y > fr.top+mcEps {
+					y = fr.bot
+				}
+			}
 			// From where the content before it ends, with the margin
 			// between them.
 			r.pieces = append(r.pieces, colPiece{s: seg.end, dy: y - seg.end, span: true})
 			y += sh
+			if outer != nil && forcedBreak(k.st.Cols.After) {
+				if fr := outer.at(y); y > fr.top+mcEps {
+					y = fr.bot
+				}
+			}
 		}
 	}
 	r.y = y
