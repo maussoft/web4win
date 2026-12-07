@@ -87,9 +87,14 @@ func (l *layouter) textOverflow(b *Box) {
 // opportunity, else by grapheme. Without always, a line that does not
 // overflow edge stays as it is.
 func (l *layouter) ellipsize(b *Box, ln *line, ell string, edge float64, rtl, always bool) {
-	for _, fr := range ln.frags {
+	for i, fr := range ln.frags {
 		if fr.ellipsis {
-			return // done already
+			if !always {
+				return // done already
+			}
+			// The block ellipsis replaces that of text-overflow.
+			ln.frags = append(ln.frags[:i:i], ln.frags[i+1:]...)
+			break
 		}
 	}
 	// In mirrored coordinates for rtl, so that the line runs from left

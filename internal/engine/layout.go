@@ -855,7 +855,7 @@ func (l *layouter) layoutChildren(b *Box, cssH float64, mc *margins, fl *floats,
 			switchMargins()
 		}
 		end = l.layoutInline(b, fl)
-		l.textOverflow(b)
+		l.lineOverflow(b)
 		b.hasBase = len(b.lines) > 0
 		if b.hasBase {
 			b.baseline = b.lines[0].baseline

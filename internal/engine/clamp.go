@@ -156,6 +156,7 @@ type clampCtx struct {
 	contentAfter bool    // content follows the clamp point
 	last         *line   // the last line before the clamp point, nil when that is a box
 	lastBox      *Box    // the block of that line
+	overflows    []*Box  // the blocks whose text-overflow waits for the block ellipsis
 }
 
 // startClamp sets up the clamp of a line-clamp container before its
@@ -180,6 +181,9 @@ func (l *layouter) startClamp(b *Box, cssH float64) func() {
 			l.clamp = saved
 			if c.done && c.contentAfter && c.last != nil {
 				l.blockEllipsis(c.lastBox, c.last)
+			}
+			for _, k := range c.overflows {
+				l.textOverflow(k)
 			}
 		}
 	case saved != nil && b != saved.box && b.establishesBFC():
@@ -358,4 +362,14 @@ func clampsLines(b *Box) bool {
 func (l *layouter) unclampedFloats(b *Box) bool {
 	c := l.clamp
 	return c != nil && c.box == b && !(c.done && c.contentAfter)
+}
+
+// lineOverflow applies text-overflow to the lines of b, after the block
+// ellipsis when b is in a line-clamp container.
+func (l *layouter) lineOverflow(b *Box) {
+	if c := l.clamp; c != nil {
+		c.overflows = append(c.overflows, b)
+		return
+	}
+	l.textOverflow(b)
 }
