@@ -3,6 +3,7 @@ package engine
 import (
 	"golang.org/x/text/cases"
 	"golang.org/x/text/language"
+	"golang.org/x/text/width"
 	"math"
 	"slices"
 	"sort"
@@ -306,6 +307,126 @@ func (z *itemizer) word(st *Style, f Font, s string, wrap bool) {
 	z.lastSpace = false
 }
 
+// segmentBreaks removes the segment breaks of collapsible text s that
+// the segment break transformation rules of CSS Text 4 remove: next to a
+// zero width space, and between characters of writing systems without
+// spaces between words. The others become spaces when white space
+// collapses.
+func (z *itemizer) segmentBreaks(s string, st *Style) string {
+	rs := []rune(s)
+	// The character before the text, in the content before it.
+	before := rune(-1)
+	for n := len(z.items) - 1; n >= 0; n-- {
+		p := &z.items[n]
+		if p.kind == itOpen || p.kind == itClose {
+			continue
+		}
+		if p.kind == itText && p.text != "" {
+			before, _ = utf8.DecodeLastRuneInString(p.text)
+		}
+		break
+	}
+	ws := func(r rune) bool { return r == ' ' || r == '\t' || r == '\n' || r == '\r' }
+	var out []rune
+	for i := 0; i < len(rs); i++ {
+		if rs[i] != '\n' && rs[i] != '\r' {
+			out = append(out, rs[i])
+			continue
+		}
+		// The characters on either side, past white space and
+		// characters that are ignored.
+		a, b := before, rune(-1)
+		for j := i - 1; j >= 0; j-- {
+			if r := rs[j]; !ws(r) && !ignorable(r) {
+				a = r
+				break
+			}
+		}
+		for k := i + 1; k < len(rs); k++ {
+			if r := rs[k]; !ws(r) && !ignorable(r) {
+				b = r
+				break
+			}
+		}
+		if a < 0 || b < 0 || !removesBreak(a, b, st) {
+			out = append(out, rs[i])
+			continue
+		}
+		// The break goes, with the white space around it.
+		for len(out) > 0 && (out[len(out)-1] == ' ' || out[len(out)-1] == '\t') {
+			out = out[:len(out)-1]
+		}
+		for i+1 < len(rs) && ws(rs[i+1]) {
+			i++
+		}
+	}
+	return string(out)
+}
+
+// ignorable tells whether r is skipped when looking for the characters
+// around a segment break: default ignorable code points and soft hyphens.
+func ignorable(r rune) bool {
+	return r == 0xad || r >= 0xfe00 && r <= 0xfe0f || r >= 0xe0100 && r <= 0xe01ef || isBidiFormat(r) ||
+		r == 0x200c || r == 0x200d || r == 0x2060 || r == 0xfeff
+}
+
+// removesBreak tells whether the segment break between the characters a
+// and b goes.
+func removesBreak(a, b rune, st *Style) bool {
+	if a == 0x200b || b == 0x200b {
+		return true
+	}
+	if spaceDiscarding(a) && spaceDiscarding(b) {
+		return true
+	}
+	if wideKind(a) && wideKind(b) {
+		return true
+	}
+	switch lang := strings.ToLower(st.fx.lang); {
+	case strings.HasPrefix(lang, "zh"), strings.HasPrefix(lang, "ja"), strings.HasPrefix(lang, "yi"):
+		amb := func(r rune) bool {
+			return width.LookupRune(r).Kind() == width.EastAsianAmbiguous && (unicode.IsPunct(r) || unicode.IsSymbol(r))
+		}
+		return amb(a) && wideKind(b) || amb(b) && wideKind(a)
+	}
+	return false
+}
+
+// wideKind tells whether r has an East Asian Width of fullwidth, wide or
+// halfwidth and is not Hangul.
+func wideKind(r rune) bool {
+	if unicode.Is(unicode.Hangul, r) {
+		return false
+	}
+	switch width.LookupRune(r).Kind() {
+	case width.EastAsianFullwidth, width.EastAsianHalfwidth:
+		return true
+	case width.EastAsianWide:
+		return !emoji(r)
+	}
+	return false
+}
+
+// emoji tells roughly whether r is an emoji, which counts as ambiguous
+// for segment breaks.
+func emoji(r rune) bool {
+	return r >= 0x1f000 && r <= 0x1faff || r >= 0x2600 && r <= 0x27bf
+}
+
+// spaceDiscarding tells whether r is in the space-discarding character
+// set of CSS Text 4.
+func spaceDiscarding(r rune) bool {
+	for _, g := range [][2]rune{{0x2e80, 0x2fdf}, {0x2ff0, 0x30ff}, {0x3130, 0x319f}, {0x31c0, 0x31ff},
+		{0x3300, 0x4dbf}, {0x4e00, 0x9fff}, {0xa000, 0xa4cf}, {0xf900, 0xfaff}, {0xfe10, 0xfe1f},
+		{0xfe30, 0xfe6f}, {0xff00, 0xffef}, {0x1b000, 0x1b16f}, {0x20000, 0x2a6df}, {0x2a700, 0x2ebef},
+		{0x2f800, 0x2fa1f}, {0x30000, 0x3134f}} {
+		if r >= g[0] && r <= g[1] {
+			return true
+		}
+	}
+	return false
+}
+
 // glue tells whether r keeps the characters on either side of it on one
 // line, except the no-break space, which does not keep an atomic inline
 // to its text.
@@ -443,6 +564,9 @@ func (z *itemizer) text(s string, st *Style) {
 			return
 		}
 		z.dropWS = 0
+	}
+	if !st.preserveBreaks() && strings.ContainsAny(s, "\n\r") {
+		s = z.segmentBreaks(s, st)
 	}
 	if st.WSCollapse == "discard" {
 		s = strings.Map(func(r rune) rune {
