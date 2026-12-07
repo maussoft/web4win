@@ -78,6 +78,7 @@ func Parse(r io.Reader, pageURL string) (*Document, error) {
 	if err != nil {
 		return nil, err
 	}
+	src = bytes.TrimPrefix(src, []byte("\xef\xbb\xbf")) // a byte order mark is not text
 	src = fixDoctype(src)
 	root, err := html.ParseWithOptions(bytes.NewReader(src), html.ParseOptionEnableScripting(false))
 	if err != nil {
