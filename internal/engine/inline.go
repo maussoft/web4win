@@ -1711,21 +1711,40 @@ func restEmpty(items []item) bool {
 	return true
 }
 
-// justifyAfter tells whether inter-character justification may add room
-// after the cluster c: not after a character of a cursive script.
-func justifyAfter(c string) bool {
-	r, _ := utf8.DecodeLastRuneInString(c)
-	return !Cursive(r)
+// wordSeparator tells whether r separates words for justification, as
+// the space does.
+func wordSeparator(r rune) bool {
+	switch r {
+	case ' ', 0x00a0, 0x1361, 0x10100, 0x10101, 0x1039f, 0x1091f:
+		return true
+	}
+	return false
 }
 
-// justifyClusters splits s where inter-character justification may add
-// room: between characters, but not inside a run of cursive ones.
-func justifyClusters(s string) []string {
+// justifyAfter tells whether justification may add room after the cluster
+// c of text with style st: after a word separator or, with
+// inter-character, after any character but one of a cursive script.
+func justifyAfter(c string, st *Style) bool {
+	r, _ := utf8.DecodeLastRuneInString(c)
+	switch st.TextJustify {
+	case "none":
+		return false
+	case "inter-character":
+		return !Cursive(r)
+	}
+	return wordSeparator(r)
+}
+
+// justifyClusters splits the text s with style st where justification
+// may add room: after word separators, and with inter-character between
+// characters, but not inside a run of cursive ones.
+func justifyClusters(s string, st *Style) []string {
+	ic := st.TextJustify == "inter-character"
 	var cl []string
 	start := 0
 	prev := rune(-1)
 	for i, r := range s {
-		if i > 0 && !(Cursive(prev) && Cursive(r)) && !unicode.Is(unicode.Mn, r) {
+		if i > 0 && !unicode.Is(unicode.Mn, r) && (ic && !(Cursive(prev) && Cursive(r)) || wordSeparator(prev)) {
 			cl = append(cl, s[start:i])
 			start = i
 		}
@@ -1749,15 +1768,13 @@ func justifyGaps(it *item, lastOfLine bool) int {
 			n = 1
 		}
 	case itText:
-		if it.st.TextJustify == "inter-character" {
-			for _, c := range justifyClusters(it.text) {
-				if justifyAfter(c) {
-					n++
-				}
+		for _, c := range justifyClusters(it.text, it.st) {
+			if justifyAfter(c, it.st) {
+				n++
 			}
-			if lastOfLine && n > 0 && !justifyAfter(it.text) {
-				return n // the last character takes no room after it anyway
-			}
+		}
+		if lastOfLine && n > 0 && !justifyAfter(it.text, it.st) {
+			return n // the last character takes no room after it anyway
 		}
 	case itAtomic:
 		if it.box != nil && it.box.parent != nil && it.box.parent.st.TextJustify == "inter-character" {
@@ -2339,11 +2356,11 @@ trail:
 				continue
 			}
 			rtl := it.level%2 == 1
-			if it.kind == itText && extra > 0 && it.st.TextJustify == "inter-character" {
+			if it.kind == itText && extra > 0 && justifyGaps(it, false) > 0 {
 				// Each cluster of characters on its own, with the extra
 				// room after it.
 				flushRun()
-				cl := justifyClusters(text)
+				cl := justifyClusters(text, it.st)
 				last := n == lastContent
 				if rtl {
 					slices.Reverse(cl)
@@ -2354,7 +2371,7 @@ trail:
 					x += cw
 					// Not after the last character of the line, which is the
 					// first cluster drawn of a right-to-left run.
-					if !(last && (rtl && i == 0 || !rtl && i == len(cl)-1)) && justifyAfter(c) {
+					if !(last && (rtl && i == 0 || !rtl && i == len(cl)-1)) && justifyAfter(c, it.st) {
 						x += extra
 						fr.w += extra
 					}

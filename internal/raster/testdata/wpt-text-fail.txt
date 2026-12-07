@@ -144,7 +144,6 @@ css/css-text/text-justify/text-justify-and-trailing-spaces-004.html
 css/css-text/text-justify/text-justify-and-trailing-spaces-005.html
 css/css-text/text-justify/text-justify-and-trailing-spaces-006.html
 css/css-text/text-justify/text-justify-inter-character-atomic-inline.html
-css/css-text/text-justify/text-justify-word-separators.html
 css/css-text/text-spacing-trim/text-spacing-trim-end-span-001.html
 css/css-text/text-spacing-trim/text-spacing-trim-start-002.html
 css/css-text/text-stroke-width-subpixel.html
@@ -199,8 +198,6 @@ css/css-text/white-space/white-space-intrinsic-size-022.html
 css/css-text/white-space/white-space-intrinsic-size-023.html
 css/css-text/white-space/white-space-intrinsic-size-024.html
 css/css-text/white-space/white-space-intrinsic-size-025.html
-css/css-text/white-space/white-space-pre-wrap-justify-002.html
-css/css-text/white-space/white-space-pre-wrap-justify-003.html
 css/css-text/white-space/white-space-pre-wrap-justify-004.html
 css/css-text/word-break/auto-phrase/word-break-auto-phrase-001.html
 css/css-text/word-break/auto-phrase/word-break-auto-phrase-002.html
