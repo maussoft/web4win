@@ -352,10 +352,13 @@ func toSRGB(space string, c [3]float64) [3]float64 {
 		return clip(rgb)
 	}
 	lch := convertColor(space, "oklch", c)
-	if lch[0] >= 1 {
+	// At the ends of lightness sRGB has no room for chroma: white and
+	// black. So close to them that the room is far below what 8 bits
+	// show, the same: the search below would stop up to the JND away.
+	if lch[0] >= 1-10*eps {
 		return [3]float64{1, 1, 1}
 	}
-	if lch[0] <= 0 {
+	if lch[0] <= 10*eps {
 		return [3]float64{0, 0, 0}
 	}
 	deltaE := func(a, b [3]float64) float64 {
