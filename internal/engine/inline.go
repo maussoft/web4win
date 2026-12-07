@@ -1281,8 +1281,13 @@ trail:
 	if b.node != nil && b.node.DataAtom == atom.Center && align == "start" {
 		off = (avail - width) / 2
 	}
-	if off < 0 && align != "right" && align != "end" && !(align == "justify" && ln.rtl) {
+	if width > avail {
+		// Content that does not fit is at the start, and overflows at
+		// the end.
 		off = 0
+		if ln.rtl {
+			off = avail - width
+		}
 	}
 	x := x0 + off
 	if ln.rtl {
