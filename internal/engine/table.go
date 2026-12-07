@@ -9,6 +9,9 @@ import (
 	"github.com/maussoft/web4win/internal/css"
 )
 
+// tableMaxWidth is the largest width of a table, as in browsers.
+const tableMaxWidth = 1e6
+
 // intrinsic returns the min-content and max-content widths of the border
 // box of b (without its margins).
 // cellWidth is the width of a table cell or column for the table layout:
@@ -61,6 +64,12 @@ func (l *layouter) intrinsic(b *Box) (float64, float64) {
 	case b.kind == kTable:
 		mn, mx = l.tableIntrinsic(b)
 		mn, mx = mn-bp, mx-bp
+		if b.fixedLayout() && st.Width.IsPct() {
+			// A fixed table with a percentage width takes all the room
+			// it can get, as in browsers: its max-content width is
+			// that of the largest table.
+			mx = max(mx, tableMaxWidth)
+		}
 	case b.kind == kFlex && (flexAxesOf(st).row || flexAxesOf(st).wrap):
 		mn, mx = l.flexIntrinsic(b)
 	case b.kind == kGrid:

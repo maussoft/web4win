@@ -21,7 +21,6 @@ css/css-flexbox/css-flexbox-row-wrap-reverse.html
 css/css-flexbox/css-flexbox-row-wrap.html
 css/css-flexbox/css-flexbox-row.html
 css/css-flexbox/css-flexbox-test1.html
-css/css-flexbox/fixed-table-layout-with-percentage-width-in-flex-item.html
 css/css-flexbox/flex-aspect-ratio-img-column-008.html
 css/css-flexbox/flex-aspect-ratio-img-column-012.html
 css/css-flexbox/flex-basis-fit-content-function-001.html
