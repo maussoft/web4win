@@ -372,8 +372,17 @@ func (p *gdiPainter) paint(ops []engine.Op, sx0, sy0 float64) {
 		if op.Fixed {
 			sx, sy = 0, 0
 		}
-		if masking && op.Kind != engine.OpText && op.Kind != engine.OpMaskEnd {
-			continue
+		if masking {
+			// Only what adds to the path: text and polygons.
+			switch op.Kind {
+			case engine.OpText, engine.OpMaskEnd, engine.OpPoly:
+			case engine.OpFill:
+				r := op.R
+				op = &engine.Op{Kind: engine.OpPoly, Color: css.Color{A: 255}, Fixed: op.Fixed,
+					Pts: []engine.Point{{X: r.X, Y: r.Y}, {X: r.X + r.W, Y: r.Y}, {X: r.X + r.W, Y: r.Y + r.H}, {X: r.X, Y: r.Y + r.H}}}
+			default:
+				continue
+			}
 		}
 		switch op.Kind {
 		case engine.OpMask:

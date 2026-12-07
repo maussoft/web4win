@@ -4,6 +4,7 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"strings"
 
 	"github.com/maussoft/web4win/internal/css"
 	"github.com/maussoft/web4win/internal/svg"
@@ -157,14 +158,22 @@ func (p *painter) pushRoundClip(r Rect, rad Radii) {
 // not nil, returns the text of the box, for background-clip: text.
 func (p *painter) paintBackground(st *Style, g bgBox, paint *Rect, color bool, text func() []Op) {
 	layers := st.Bg.layers()
-	// inText paints in the shape of the text.
-	var mask []Op
-	inText := func(r Rect, f func()) {
-		if text == nil {
-			return
+	// inMask paints in the shape of the text, or of the borders, or of
+	// both together, as the clip says.
+	var textMask, borderMask []Op
+	inMask := func(clip string, r Rect, f func()) {
+		var mask []Op
+		if strings.Contains(clip, "border-area") {
+			if borderMask == nil {
+				borderMask = p.borderOps(st, g)
+			}
+			mask = append(mask, borderMask...)
 		}
-		if mask == nil {
-			mask = text()
+		if strings.Contains(clip, "text") && text != nil {
+			if textMask == nil {
+				textMask = text()
+			}
+			mask = append(mask, textMask...)
 		}
 		if len(mask) == 0 {
 			return
@@ -185,8 +194,8 @@ func (p *painter) paintBackground(st *Style, g bgBox, paint *Rect, color bool, t
 		if paint != nil {
 			r, rad = *paint, Radii{}
 		}
-		if bottom.clip == "text" {
-			inText(r, func() { p.emit(Op{Kind: OpFill, R: r, Color: st.BgColor}) })
+		if !isBoxKW(bottom.clip) {
+			inMask(bottom.clip, r, func() { p.emit(Op{Kind: OpFill, R: r, Color: st.BgColor}) })
 		} else {
 			p.fillRound(r, rad, st.BgColor)
 		}
@@ -200,12 +209,34 @@ func (p *painter) paintBackground(st *Style, g bgBox, paint *Rect, color bool, t
 		if paint != nil {
 			pr, prad = *paint, Radii{}
 		}
-		if l.clip == "text" {
-			inText(pr, func() { p.bgLayer(st, l, g, pr, prad) })
+		if !isBoxKW(l.clip) {
+			inMask(l.clip, pr, func() { p.bgLayer(st, l, g, pr, prad) })
 			continue
 		}
 		p.bgLayer(st, l, g, pr, prad)
 	}
+}
+
+// borderOps returns the borders of g in opaque colours, to clip a
+// background to.
+func (p *painter) borderOps(st *Style, g bgBox) []Op {
+	var ops []Op
+	q := *p
+	q.ops = &ops
+	q.alpha = 1
+	q.clips = nil
+	bs := *st
+	for i := range bs.BorderColor {
+		bs.BorderColor[i] = css.Color{A: 255}
+	}
+	q.borders(&bs, g.r, g.bw, g.radii)
+	out := []Op{}
+	for _, op := range ops {
+		if op.Kind != OpClip && op.Kind != OpUnclip {
+			out = append(out, op)
+		}
+	}
+	return out
 }
 
 // lineTextOps returns the text of an inline box on the line ln, in opaque

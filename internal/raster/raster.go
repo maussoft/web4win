@@ -284,22 +284,28 @@ func Paint(p *engine.Page, w, h int, sy float64) *image.RGBA {
 func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
 	var sx, sy float64
 	// A clip to a polygon draws into a layer of its own, which is put on
-	// the one below through the polygon when the clip ends.
+	// the one below through the polygon when the clip ends. A layer has
+	// 16 bits a channel, so that what is drawn in it looks the same as
+	// when drawn straight on the page.
+	type canvas interface {
+		draw.Image
+		SubImage(image.Rectangle) image.Image
+	}
 	type clip struct {
 		r     image.Rectangle
-		layer *image.RGBA // nil: draws into the layer below
+		layer canvas // nil: draws into the layer below
 		mask  *image.Alpha
 	}
 	clips := []clip{{r: dst.Bounds(), layer: dst}}
-	target := func() *image.RGBA {
+	target := func() canvas {
 		for i := len(clips) - 1; ; i-- {
 			if clips[i].layer != nil {
 				return clips[i].layer
 			}
 		}
 	}
-	cur := func() *image.RGBA {
-		return target().SubImage(clips[len(clips)-1].r).(*image.RGBA)
+	cur := func() draw.Image {
+		return target().SubImage(clips[len(clips)-1].r).(draw.Image)
 	}
 	toRect := func(r engine.Rect) image.Rectangle {
 		return image.Rect(int(math.Floor(r.X-sx)), int(math.Floor(r.Y-sy)), int(math.Ceil(r.X+r.W-sx)), int(math.Ceil(r.Y+r.H-sy)))
@@ -313,7 +319,7 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
 		case engine.OpClip:
 			c := clip{r: toRect(op.R).Intersect(clips[len(clips)-1].r)}
 			if len(op.Pts) >= 3 && !c.r.Empty() {
-				c.layer = image.NewRGBA(c.r)
+				c.layer = image.NewRGBA64(c.r)
 				c.mask = image.NewAlpha(c.r)
 				var pts [][2]float64
 				for _, p := range op.Pts {
@@ -326,17 +332,18 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
 			// Drawn into a layer, whose alpha becomes the mask at
 			// OpMaskEnd.
 			r := toRect(op.R).Intersect(clips[len(clips)-1].r)
-			clips = append(clips, clip{r: r, layer: image.NewRGBA(r)})
+			clips = append(clips, clip{r: r, layer: image.NewRGBA64(r)})
 		case engine.OpMaskEnd:
 			c := &clips[len(clips)-1]
 			if c.layer != nil && c.mask == nil {
 				c.mask = image.NewAlpha(c.r)
 				for y := c.r.Min.Y; y < c.r.Max.Y; y++ {
 					for x := c.r.Min.X; x < c.r.Max.X; x++ {
-						c.mask.Pix[c.mask.PixOffset(x, y)] = c.layer.Pix[c.layer.PixOffset(x, y)+3]
+						_, _, _, a := c.layer.At(x, y).RGBA()
+						c.mask.Pix[c.mask.PixOffset(x, y)] = uint8(a >> 8)
 					}
 				}
-				c.layer = image.NewRGBA(c.r)
+				c.layer = image.NewRGBA64(c.r)
 			}
 		case engine.OpUnclip:
 			if len(clips) > 1 {

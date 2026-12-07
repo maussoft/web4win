@@ -300,6 +300,40 @@ func (s *Style) parseBgSize(ws []string) (BgSize, bool) {
 	return sz, true
 }
 
+// parseClip parses a value of background-clip: a box, or border-area
+// and text, which may be given both.
+func parseClip(ws []string) (string, bool) {
+	if len(ws) == 1 && isBoxKW(strings.ToLower(ws[0])) {
+		return strings.ToLower(ws[0]), true
+	}
+	var area, text bool
+	for _, w := range ws {
+		switch strings.ToLower(w) {
+		case "border-area":
+			if area {
+				return "", false
+			}
+			area = true
+		case "text":
+			if text {
+				return "", false
+			}
+			text = true
+		default:
+			return "", false
+		}
+	}
+	switch {
+	case area && text:
+		return "border-area text", true
+	case area:
+		return "border-area", true
+	case text:
+		return "text", true
+	}
+	return "", false
+}
+
 func isBoxKW(w string) bool {
 	return w == "border-box" || w == "padding-box" || w == "content-box"
 }
@@ -359,8 +393,9 @@ func (s *Style) setBgList(prop, v, baseURL string) {
 				ok = ok && isBoxKW(w)
 				bg.Origin = append(bg.Origin, w)
 			default:
-				ok = ok && (isBoxKW(w) || w == "text")
-				bg.Clip = append(bg.Clip, w)
+				c, cok := parseClip(g)
+				ok = cok
+				bg.Clip = append(bg.Clip, c)
 			}
 			if !ok {
 				return
@@ -443,8 +478,10 @@ func (s *Style) setBackground(v, baseURL string) {
 					return
 				}
 				l.attach, haveAttach = lw, true
-			case isBoxKW(lw) || lw == "text":
-				if len(boxes) == 2 || lw == "text" && len(boxes) == 0 {
+			case isBoxKW(lw) || lw == "text" || lw == "border-area":
+				// text and border-area are only for the clip, which is
+				// the second box.
+				if len(boxes) == 2 || !isBoxKW(lw) && len(boxes) == 0 {
 					return
 				}
 				boxes = append(boxes, lw)
