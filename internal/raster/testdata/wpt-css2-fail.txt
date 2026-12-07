@@ -59,8 +59,6 @@ css/CSS2/positioning/position-relative-035.xht
 css/CSS2/selectors/pseudo-007.xht
 css/CSS2/syntax/declarations-009.xht
 css/CSS2/syntax/uri-013.xht
-css/CSS2/tables/border-conflict-element-001d.xht
-css/CSS2/tables/border-conflict-element-001e.xht
 css/CSS2/text/letter-spacing-080.xht
 css/CSS2/text/white-space-mixed-001.xht
 css/CSS2/values/numbers-units-011.xht

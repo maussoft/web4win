@@ -17,14 +17,15 @@ type cborder struct {
 	w     float64
 	style string
 	color css.Color
+	src   int // the kind of box it comes from, srcCell and on
 }
 
 var borderRank = map[string]int{
 	"double": 8, "solid": 7, "dashed": 6, "dotted": 5, "ridge": 4, "outset": 3, "groove": 2, "inset": 1,
 }
 
-// beats reports whether a wins over b; on a tie the one found first, b,
-// stays.
+// beats reports whether a wins over b: by width, then by style, then by
+// the box it comes from; on a full tie the one found first, b, stays.
 func (a cborder) beats(b cborder) bool {
 	switch {
 	case b.style == "hidden":
@@ -38,7 +39,10 @@ func (a cborder) beats(b cborder) bool {
 	case a.w != b.w:
 		return a.w > b.w
 	}
-	return borderRank[a.style] > borderRank[b.style]
+	if borderRank[a.style] != borderRank[b.style] {
+		return borderRank[a.style] > borderRank[b.style]
+	}
+	return a.src < b.src
 }
 
 // collapsed holds the winning borders of a table: h[r][c] above row r in
@@ -57,11 +61,22 @@ func split(w float64) (before, after float64) {
 	return w - after, after
 }
 
-func sideBorder(st *Style, i int) cborder {
+// The boxes a border comes from: on a tie of width and style, the first
+// of these wins.
+const (
+	srcCell = iota
+	srcRow
+	srcGroup
+	srcCol
+	srcColGroup
+	srcTable
+)
+
+func sideBorder(st *Style, i, src int) cborder {
 	if st == nil {
 		return cborder{style: "none"}
 	}
-	return cborder{w: st.BorderWidth[i], style: st.BorderStyle[i], color: st.BorderColor[i]}
+	return cborder{w: st.BorderWidth[i], style: st.BorderStyle[i], color: st.BorderColor[i], src: src}
 }
 
 // collapse resolves the borders of a table with border-collapse: collapse
@@ -130,6 +145,12 @@ func (l *layouter) collapse(t *Box, g *tableGrid) {
 		}
 		return styleOf(g.colBox[cols[c]]), styleOf(g.colGroup[cols[c]])
 	}
+	groupAt := func(c int) *Box {
+		if c < 0 || c >= len(cols) || cols[c] >= len(g.colGroup) {
+			return nil
+		}
+		return g.colGroup[cols[c]]
+	}
 	pick := func(cands ...cborder) cborder {
 		best := cborder{style: "none"}
 		for _, c := range cands {
@@ -155,25 +176,25 @@ func (l *layouter) collapse(t *Box, g *tableGrid) {
 				continue
 			}
 			var cands []cborder
-			cands = append(cands, sideBorder(styleOf(above), 2), sideBorder(styleOf(below), 0))
+			cands = append(cands, sideBorder(styleOf(above), 2, srcCell), sideBorder(styleOf(below), 0, srcCell))
 			if r > 0 {
-				cands = append(cands, sideBorder(row(r-1).st, 2))
+				cands = append(cands, sideBorder(row(r-1).st, 2, srcRow))
 			}
 			if r < nr {
-				cands = append(cands, sideBorder(row(r).st, 0))
+				cands = append(cands, sideBorder(row(r).st, 0, srcRow))
 			}
 			if r > 0 && (r == nr || group(r) != group(r-1)) {
-				cands = append(cands, sideBorder(styleOf(group(r-1)), 2))
+				cands = append(cands, sideBorder(styleOf(group(r-1)), 2, srcGroup))
 			}
 			if r < nr && (r == 0 || group(r) != group(r-1)) {
-				cands = append(cands, sideBorder(styleOf(group(r)), 0))
+				cands = append(cands, sideBorder(styleOf(group(r)), 0, srcGroup))
 			}
 			col, grp := colStyle(c)
 			if r == 0 {
-				cands = append(cands, sideBorder(col, 0), sideBorder(grp, 0), sideBorder(t.st, 0))
+				cands = append(cands, sideBorder(col, 0, srcCol), sideBorder(grp, 0, srcColGroup), sideBorder(t.st, 0, srcTable))
 			}
 			if r == nr {
-				cands = append(cands, sideBorder(col, 2), sideBorder(grp, 2), sideBorder(t.st, 2))
+				cands = append(cands, sideBorder(col, 2, srcCol), sideBorder(grp, 2, srcColGroup), sideBorder(t.st, 2, srcTable))
 			}
 			co.h[r][c] = pick(cands...)
 		}
@@ -192,24 +213,24 @@ func (l *layouter) collapse(t *Box, g *tableGrid) {
 				co.v[r][c] = cborder{style: "none"}
 				continue
 			}
-			cands := []cborder{sideBorder(styleOf(left), 1), sideBorder(styleOf(right), 3)}
+			cands := []cborder{sideBorder(styleOf(left), 1, srcCell), sideBorder(styleOf(right), 3, srcCell)}
 			if c == 0 {
-				cands = append(cands, sideBorder(row(r).st, 3), sideBorder(styleOf(group(r)), 3))
+				cands = append(cands, sideBorder(row(r).st, 3, srcRow), sideBorder(styleOf(group(r)), 3, srcGroup))
 			}
 			if c == nc {
-				cands = append(cands, sideBorder(row(r).st, 1), sideBorder(styleOf(group(r)), 1))
+				cands = append(cands, sideBorder(row(r).st, 1, srcRow), sideBorder(styleOf(group(r)), 1, srcGroup))
 			}
 			lcol, lgrp := colStyle(c - 1)
 			rcol, rgrp := colStyle(c)
-			cands = append(cands, sideBorder(lcol, 1), sideBorder(rcol, 3))
-			if c == 0 || c == nc || c < len(cols) && cols[c] < len(g.colGroup) && g.colGroup[cols[c]] != g.colGroup[cols[c-1]] {
-				cands = append(cands, sideBorder(lgrp, 1), sideBorder(rgrp, 3))
+			cands = append(cands, sideBorder(lcol, 1, srcCol), sideBorder(rcol, 3, srcCol))
+			if c == 0 || c == nc || groupAt(c) != groupAt(c-1) {
+				cands = append(cands, sideBorder(lgrp, 1, srcColGroup), sideBorder(rgrp, 3, srcColGroup))
 			}
 			if c == 0 {
-				cands = append(cands, sideBorder(t.st, 3))
+				cands = append(cands, sideBorder(t.st, 3, srcTable))
 			}
 			if c == nc {
-				cands = append(cands, sideBorder(t.st, 1))
+				cands = append(cands, sideBorder(t.st, 1, srcTable))
 			}
 			co.v[r][c] = pick(cands...)
 		}
@@ -317,28 +338,68 @@ func (p *painter) collapsedBorders(t *Box) {
 		bw[side] = width(b)
 		p.borders(st, r, bw, Radii{})
 	}
+	// A joint, where the lines meet, is as wide as the borders between
+	// columns there and as high as those between rows; the strongest of
+	// those borders paints it, the first one on a tie.
+	type joint struct {
+		l, r, t, b float64 // its extent from the point where the lines meet
+		win        *cborder
+	}
+	joints := make([][]joint, nr+1)
+	for r := range joints {
+		joints[r] = make([]joint, nc+1)
+		for c := range joints[r] {
+			j := &joints[r][c]
+			var cands []*cborder
+			for _, cc := range []int{c - 1, c} {
+				if cc >= 0 && cc < nc {
+					b := &co.h[r][cc]
+					before, after := split(width(*b))
+					j.t, j.b = max(j.t, before), max(j.b, after)
+					cands = append(cands, b)
+				}
+			}
+			for _, rr := range []int{r - 1, r} {
+				if rr >= 0 && rr < nr {
+					b := &co.v[rr][c]
+					before, after := split(width(*b))
+					j.l, j.r = max(j.l, before), max(j.r, after)
+					cands = append(cands, b)
+				}
+			}
+			for _, b := range cands {
+				if j.win == nil || b.beats(*j.win) {
+					j.win = b
+				}
+			}
+		}
+	}
 	for r := range nr {
 		for c := 0; c <= nc; c++ {
-			b := co.v[r][c]
-			before, _ := split(width(b))
-			fill(b, Rect{X: colX[c] - before, Y: rowY[r], W: width(b), H: rowY[r+1] - rowY[r]}, 3)
+			b := &co.v[r][c]
+			before, _ := split(width(*b))
+			y0, y1 := rowY[r]+joints[r][c].b, rowY[r+1]-joints[r+1][c].t
+			if joints[r][c].win == b {
+				y0 = rowY[r] - joints[r][c].t
+			}
+			if joints[r+1][c].win == b {
+				y1 = rowY[r+1] + joints[r+1][c].b
+			}
+			fill(*b, Rect{X: colX[c] - before, Y: y0, W: width(*b), H: y1 - y0}, 3)
 		}
 	}
 	for r := 0; r <= nr; r++ {
 		for c := range nc {
-			b := co.h[r][c]
-			before, _ := split(width(b))
-			// Over the joints: as wide as the borders between columns
-			// there.
-			var l, rt float64
-			for _, rr := range []int{r - 1, r} {
-				if rr >= 0 && rr < nr {
-					lb, _ := split(width(co.v[rr][c]))
-					_, ra := split(width(co.v[rr][c+1]))
-					l, rt = max(l, lb), max(rt, ra)
-				}
+			b := &co.h[r][c]
+			before, _ := split(width(*b))
+			x0, x1 := colX[c]+joints[r][c].r, colX[c+1]-joints[r][c+1].l
+			if joints[r][c].win == b {
+				x0 = colX[c] - joints[r][c].l
 			}
-			fill(b, Rect{X: colX[c] - l, Y: rowY[r] - before, W: colX[c+1] - colX[c] + l + rt, H: width(b)}, 0)
+			if joints[r][c+1].win == b {
+				x1 = colX[c+1] + joints[r][c+1].r
+			}
+			fill(*b, Rect{X: x0, Y: rowY[r] - before, W: x1 - x0, H: width(*b)}, 0)
 		}
 	}
 }
