@@ -19,7 +19,6 @@ css/css-grid/abspos/grid-abspos-staticpos-justify-self-vertWM-last-baseline-002.
 css/css-grid/abspos/grid-abspos-staticpos-justify-self-vertWM-last-baseline-003.html
 css/css-grid/abspos/grid-abspos-staticpos-justify-self-vertWM-last-baseline-004.html
 css/css-grid/abspos/grid-positioned-children-writing-modes-001.html
-css/css-grid/alignment/grid-baseline-align-001.html
 css/css-grid/alignment/grid-baseline-justify-001.html
 css/css-grid/alignment/grid-item-content-baseline-001.html
 css/css-grid/alignment/grid-item-content-baseline-002.html
@@ -30,7 +29,6 @@ css/css-grid/alignment/grid-item-mixed-baseline-002.html
 css/css-grid/alignment/grid-item-mixed-baseline-003.html
 css/css-grid/alignment/grid-item-self-baseline-001.html
 css/css-grid/alignment/grid-justify-baseline-001.html
-css/css-grid/alignment/grid-self-alignment-stretch-input-range.html
 css/css-grid/alignment/self-baseline/grid-self-baseline-001.html
 css/css-grid/alignment/self-baseline/grid-self-baseline-002-b.html
 css/css-grid/alignment/self-baseline/grid-self-baseline-002.html
@@ -62,15 +60,7 @@ css/css-grid/alignment/self-baseline/grid-self-baseline-vertical-rl-004.html
 css/css-grid/alignment/self-baseline/grid-self-baseline-vertical-rl-005.html
 css/css-grid/alignment/self-baseline/grid-self-baseline-vertical-rl-006.html
 css/css-grid/alignment/self-baseline/grid-self-baseline-vertical-rl-007.html
-css/css-grid/grid-definition/fr-unit-with-percentage.html
-css/css-grid/grid-definition/fr-unit.html
-css/css-grid/grid-definition/grid-auto-repeat-aspect-ratio-002.html
 css/css-grid/grid-definition/grid-template-rows-fit-content-001.html
-css/css-grid/grid-item-percentage-quirk-001.html
-css/css-grid/grid-item-percentage-quirk-002.html
-css/css-grid/grid-items/grid-item-replaced-content-url-001.html
-css/css-grid/grid-items/grid-item-replaced-content-url-002.html
-css/css-grid/grid-items/grid-item-replaced-content-url-003.html
 css/css-grid/grid-items/grid-size-with-orthogonal-child-001.html
 css/css-grid/grid-items/grid-size-with-orthogonal-child-002.html
 css/css-grid/grid-lanes/abspos/column-grid-lanes-alignment.html
@@ -884,13 +874,9 @@ css/css-grid/grid-lanes/track-sizing/row-track-sizing-002.html
 css/css-grid/grid-lanes/track-sizing/row-track-sizing-003.html
 css/css-grid/grid-lanes/track-sizing/row-track-sizing-004.html
 css/css-grid/grid-lanes/track-sizing/row-track-sizing-005.html
-css/css-grid/grid-model/display-grid.html
-css/css-grid/grid-model/display-inline-grid.html
 css/css-grid/grid-model/grid-container-percentage-padding-orthogonal-parent-001.html
 css/css-grid/grid-with-orthogonal-child-within-flexbox.html
 css/css-grid/layout-algorithm/grid-item-margin-auto-columns-rows-vertical-rtl-001.html
-css/css-grid/stretch-grid-item-checkbox-input.html
-css/css-grid/stretch-grid-item-radio-input.html
 css/css-grid/subgrid/grid-gap-002.html
 css/css-grid/subgrid/grid-gap-003.html
 css/css-grid/subgrid/grid-gap-007.html
