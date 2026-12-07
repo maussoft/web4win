@@ -133,7 +133,8 @@ type Style struct {
 	ContainPaint                   bool   // contain: paint clips like overflow
 	boxParent                      string // the display of the parent box, past display: contents
 	rootSize, vw, vh, scale        float64
-	initial                        bool // the style of the parent of the root element
+	initial                        bool        // the style of the parent of the root element
+	fonts                          *styleFonts // for the units that measure the font
 }
 
 var logicalSizes = map[string]string{
@@ -173,6 +174,7 @@ func (s *Style) inherit() *Style {
 	c.Vars, c.DecoAll, c.WordBreak, c.Hyphens = s.Vars, s.DecoAll, s.WordBreak, s.Hyphens
 	c.Decos, c.UnderOffset, c.UnderPos, c.TextShadow = s.Decos, s.UnderOffset, s.UnderPos, s.TextShadow
 	c.rootSize, c.vw, c.vh, c.scale = s.rootSize, s.vw, s.vh, s.scale
+	c.fonts = s.fonts
 	return c
 }
 
@@ -193,9 +195,12 @@ func (s *Style) units() css.Units {
 	return css.Units{Em: s.FontSize, Rem: s.rootSize, Ex: s.FontSize * s.exRatio(), Ch: s.FontSize * s.chRatio(), VW: s.vw, VH: s.vh, Scale: s.scale}
 }
 
-// chRatio is the width of "0" in em, guessed from the font family as the
-// fonts are not known here: 1 for Ahem, 0.6 for a monospace font, else 0.5.
+// chRatio is the width of "0" in em. Without the fonts it is guessed from
+// the font family: 1 for Ahem, 0.6 for a monospace font, else 0.5.
 func (s *Style) chRatio() float64 {
+	if r, ok := s.fontRatio("0"); ok {
+		return r
+	}
 	if len(s.FontFamily) == 0 {
 		return 0.5
 	}
@@ -209,8 +214,8 @@ func (s *Style) chRatio() float64 {
 	return 0.5
 }
 
-// exRatio is the x-height of the font in em. Fonts are not known while
-// styles are computed: it is 0.5 except for Ahem, the test font, whose
+// exRatio is the x-height of the font in em. The fonts know it only
+// rounded to pixels: it is 0.5 except for Ahem, the test font, whose
 // x-height is 0.8.
 func (s *Style) exRatio() float64 {
 	if len(s.FontFamily) > 0 && strings.EqualFold(s.FontFamily[0], "ahem") {
@@ -1777,17 +1782,16 @@ var inheritedProps = map[string]bool{
 // initialStyle returns a style with initial values, for "initial".
 func initialStyle(parent *Style) *Style {
 	r := rootStyle(parent.vw, parent.vh, parent.scale)
+	r.fonts = parent.fonts
 	r.rootSize = parent.rootSize
 	r.Vars = parent.Vars
 	r.FontSize = 16 * parent.scale
 	return r
 }
 
-// finish resolves what depends on other properties: currentColor of
-// borders, used values of floats and positioned boxes, and decorations.
-func (s *Style) finish(parent *Style) {
-	// As in browsers, monospace text is 13/16 the size, but only while the
-	// size comes from the keywords, not from a length.
+// monoSize makes monospace text 13/16 the size, as browsers do, but only
+// while the size comes from the keywords, not from a length.
+func (s *Style) monoSize() {
 	if want := s.sizeKW && len(s.FontFamily) == 1 && s.FontFamily[0] == "monospace"; want != s.monoScaled {
 		if want {
 			s.FontSize *= 13.0 / 16
@@ -1796,6 +1800,12 @@ func (s *Style) finish(parent *Style) {
 		}
 		s.monoScaled = want
 	}
+}
+
+// finish resolves what depends on other properties: currentColor of
+// borders, used values of floats and positioned boxes, and decorations.
+func (s *Style) finish(parent *Style) {
+	s.monoSize()
 	if !s.outlineWSet {
 		s.OutlineW = 3 * s.scale // medium
 	}

@@ -14,7 +14,7 @@ func (d *Document) Render(fonts FontSource, vw, vh, scale float64) *Page {
 	if scale <= 0 {
 		scale = 1
 	}
-	d.cascade(vw, vh, scale)
+	d.cascade(fonts, vw, vh, scale)
 	d.wanted = map[string]bool{}
 	page := &Page{Doc: d, anchors: map[string]float64{}, Background: css.Color{R: 255, G: 255, B: 255, A: 255}}
 	var htmlEl *html.Node

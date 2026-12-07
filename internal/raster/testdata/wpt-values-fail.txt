@@ -52,11 +52,9 @@ css/css-values/calc-vertical-align-1.html
 css/css-values/calc-width-block-intrinsic-1.html
 css/css-values/calc-width-table-fixed-1.html
 css/css-values/cap-unit-001.html
-css/css-values/ch-unit-001.html
 css/css-values/ch-unit-002.html
 css/css-values/ch-unit-003.html
 css/css-values/ch-unit-004.html
-css/css-values/ch-unit-008.html
 css/css-values/ch-unit-009.html
 css/css-values/ch-unit-010.html
 css/css-values/ch-unit-011.html
@@ -65,6 +63,7 @@ css/css-values/ch-unit-016.html
 css/css-values/ch-unit-017.html
 css/css-values/ch-unit-018.html
 css/css-values/ch-unit-019.html
+css/css-values/ex-unit-001.html
 css/css-values/ex-unit-002.html
 css/css-values/ex-unit-003.html
 css/css-values/html-attr-case-insensitivity.html

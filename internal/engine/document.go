@@ -559,8 +559,9 @@ func (d *Document) sheets() []*sheetSource {
 	return out
 }
 
-// cascade computes the style of every element for a viewport.
-func (d *Document) cascade(vw, vh, scale float64) {
+// cascade computes the style of every element for a viewport. The fonts
+// measure the ch unit.
+func (d *Document) cascade(fonts FontSource, vw, vh, scale float64) {
 	key := [3]float64{vw, vh, scale}
 	if d.index == nil {
 		if !d.langMarked {
@@ -577,6 +578,7 @@ func (d *Document) cascade(vw, vh, scale float64) {
 	d.styleKey = key
 	d.styles = map[*html.Node]*nodeStyle{}
 	root := rootStyle(vw, vh, scale)
+	root.fonts = newStyleFonts(fonts)
 	var buf []*compiledRule
 	var walk func(n *html.Node, parent *Style)
 	walk = func(n *html.Node, parent *Style) {

@@ -85,11 +85,29 @@ func (f *Font) Width(s string) float64 {
 	if w, ok := f.widths[s]; ok {
 		return w
 	}
-	w := float64(font.MeasureString(f.face, s)) / 64
+	w := float64(font.MeasureString(f.face, dropIgnorable(s))) / 64
 	if len(f.widths) < 100000 {
 		f.widths[s] = w
 	}
 	return w
+}
+
+// dropIgnorable removes the invisible format characters, such as the zero
+// width joiner, which the Go fonts lack and would draw as a box.
+func dropIgnorable(s string) string {
+	if !strings.ContainsFunc(s, ignorable) {
+		return s
+	}
+	return strings.Map(func(r rune) rune {
+		if ignorable(r) {
+			return -1
+		}
+		return r
+	}, s)
+}
+
+func ignorable(r rune) bool {
+	return r >= 0x200b && r <= 0x200f || r >= 0x2060 && r <= 0x2064 || r == 0xfeff || r == 0x034f || r == 0x180e
 }
 
 // Font implements engine.FontSource.
@@ -454,7 +472,7 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
 			if mask != nil {
 				d.Dst, d.Src = mask, image.Opaque
 			}
-			text := op.Text
+			text := dropIgnorable(op.Text)
 			if op.RTL {
 				text = engine.VisualText(text)
 			}

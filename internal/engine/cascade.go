@@ -242,8 +242,8 @@ func declsFor(rules []*compiledRule, inline []css.Decl, hints []css.Decl, pseudo
 // its sorted declarations.
 func computeStyle(decls []matched, parent *Style) *Style {
 	s := parent.inherit()
-	// Custom properties first, then the font size (em units depend on
-	// it), then the colour (currentColor), then the rest.
+	// Custom properties first, then the font size and family (em and ch
+	// units depend on them), then the colour (currentColor), then the rest.
 	vars := false
 	for _, m := range decls {
 		if strings.HasPrefix(m.d.Prop, "--") {
@@ -264,10 +264,11 @@ func computeStyle(decls []matched, parent *Style) *Style {
 		return ""
 	}
 	for _, m := range decls {
-		if m.d.Prop == "font-size" || m.d.Prop == "font" {
+		if m.d.Prop == "font-size" || m.d.Prop == "font" || m.d.Prop == "font-family" {
 			s.set(m.d.Prop, m.d.Value, parent, base(m))
 		}
 	}
+	s.monoSize()
 	for _, m := range decls {
 		if m.d.Prop == "color" {
 			s.set(m.d.Prop, m.d.Value, parent, base(m))
@@ -283,7 +284,7 @@ func computeStyle(decls []matched, parent *Style) *Style {
 	}
 	for i, m := range decls {
 		switch {
-		case m.d.Prop == "font-size" || m.d.Prop == "font" || m.d.Prop == "color" || strings.HasPrefix(m.d.Prop, "--"):
+		case m.d.Prop == "font-size" || m.d.Prop == "font" || m.d.Prop == "font-family" || m.d.Prop == "color" || strings.HasPrefix(m.d.Prop, "--"):
 		case i < lastFont && fontLonghand[m.d.Prop]:
 		default:
 			s.set(m.d.Prop, m.d.Value, parent, base(m))

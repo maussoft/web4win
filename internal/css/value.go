@@ -290,7 +290,9 @@ func parseCalc(s string, u Units) (Length, bool) {
 		if n, err := strconv.ParseFloat(t, 64); err == nil {
 			return Length{Px: n}, true, true
 		}
-		l, ok := ParseLength(t, Units{Em: u.Em, Rem: u.Rem, Ex: u.Ex, VW: u.VW, VH: u.VH, PctIsEm: u.PctIsEm, Scale: u.Scale})
+		nu := u
+		nu.AllowUnitless = false
+		l, ok := ParseLength(t, nu)
 		return l, false, ok
 	}
 	term = func() (Length, bool, bool) {
