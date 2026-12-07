@@ -1380,7 +1380,11 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 	case atom.Select:
 		b := bd.newBox(kReplaced, n, st)
 		b.ctl = CtlSelect
-		opts := SelectOptions(n)
+		// The options that are not rendered do not show, nor size it.
+		opts := slices.DeleteFunc(SelectOptions(n), func(o Option) bool {
+			ns := bd.styles[o.Node]
+			return ns == nil || ns.st.Display == "none"
+		})
 		longest := ""
 		for _, o := range opts {
 			if len(o.Label) > len(longest) {

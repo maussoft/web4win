@@ -93,7 +93,7 @@ input:not([type=range i], [type=checkbox i], [type=radio i]) { overflow: clip !i
 input[type=file] { border: none; background: none; width: auto }
 input[type=range] { width: 129px; border: none; background: none }
 input[type=color] { width: 50px; height: 27px }
-option, optgroup { display: none }
+option { display: block; white-space: nowrap }
 [dir=rtl i] { direction: rtl }
 [dir=ltr i] { direction: ltr }
 [dir]:not(html):not(bdo), bdi { unicode-bidi: isolate }
