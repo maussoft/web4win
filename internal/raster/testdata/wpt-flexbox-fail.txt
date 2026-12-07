@@ -78,7 +78,6 @@ css/css-flexbox/flex-aspect-ratio-img-column-018.html
 css/css-flexbox/flex-aspect-ratio-img-row-008.html
 css/css-flexbox/flex-aspect-ratio-img-row-009.html
 css/css-flexbox/flex-aspect-ratio-img-row-015.html
-css/css-flexbox/flex-basis-004.html
 css/css-flexbox/flex-basis-fit-content-function-001.html
 css/css-flexbox/flex-basis-stretch-function-001.html
 css/css-flexbox/flex-container-line-if-empty-vertical-writing-mode.html
@@ -156,10 +155,6 @@ css/css-flexbox/flexbox-writing-mode-srl-row-mix.html
 css/css-flexbox/flexbox-writing-mode-srl-rtl.html
 css/css-flexbox/flexbox-writing-mode-srl.html
 css/css-flexbox/flexbox_align-items-stretch-3.html
-css/css-flexbox/flexbox_flex-0-0-1-unitless-basis.html
-css/css-flexbox/flexbox_flex-0-0-N-unitless-basis.html
-css/css-flexbox/flexbox_flex-0-1-1-unitless-basis.html
-css/css-flexbox/flexbox_flex-0-1-N-unitless-basis.html
 css/css-flexbox/flexbox_flex-formatting-interop.html
 css/css-flexbox/flexbox_visibility-collapse-line-wrapping.html
 css/css-flexbox/flexbox_visibility-collapse.html

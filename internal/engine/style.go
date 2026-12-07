@@ -990,7 +990,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	case "flex-basis", "-webkit-flex-basis":
 		if lv == "content" {
 			s.Basis = css.Length{Auto: true, Px: -1} // content-sized
-		} else if l, ok := s.length(lv); ok {
+		} else if l, ok := s.length(lv); ok && (l.Auto && lv == "auto" || !l.Auto && !negativeLength(l)) {
 			s.Basis = l
 		}
 	case "flex", "-webkit-flex", "-ms-flex":
@@ -1205,6 +1205,12 @@ func (s *Style) offsetPtr(prop string) *css.Length {
 	return &s.Left
 }
 
+// negativeLength reports whether a length is negative for sure, which is
+// not valid for sizes.
+func negativeLength(l css.Length) bool {
+	return l.Pct == 0 && l.Px < 0 || l.Pct < 0 && l.Px <= 0
+}
+
 func (s *Style) setFlex(lv string) {
 	switch lv {
 	case "none":
@@ -1214,23 +1220,44 @@ func (s *Style) setFlex(lv string) {
 		s.Grow, s.Shrink, s.Basis = 1, 1, css.Auto
 		return
 	}
+	// flex: <grow> <shrink>? || <basis>, where a unitless basis must be
+	// 0 and follow both numbers. Anything else is not valid.
 	f := strings.Fields(lv)
-	nums := 0
-	s.Grow, s.Shrink, s.Basis = 1, 1, css.Px(0)
+	grow, shrink, basis := 1.0, 1.0, css.Px(0)
+	var nums []float64
+	numsDone, basisSet := false, false
 	for _, x := range f {
-		if n, ok := css.Number(x); ok && nums < 2 {
-			if nums == 0 {
-				s.Grow = n
-			} else {
-				s.Shrink = n
+		if n, ok := css.Number(x); ok && !numsDone && len(nums) < 2 && n >= 0 {
+			nums = append(nums, n)
+			continue
+		}
+		if len(nums) > 0 {
+			numsDone = true
+		}
+		if basisSet {
+			return
+		}
+		basisSet = true
+		if x == "content" {
+			basis = css.Length{Auto: true, Px: -1}
+		} else if n, ok := css.Number(x); ok {
+			if n != 0 || len(nums) < 2 {
+				return
 			}
-			nums++
-		} else if l, ok := s.length(x); ok {
-			s.Basis = l
-		} else if x == "content" {
-			s.Basis = css.Length{Auto: true, Px: -1}
+			basis = css.Px(0)
+		} else if l, ok := s.length(x); ok && (!l.Auto && !negativeLength(l) || x == "auto") {
+			basis = l
+		} else {
+			return
 		}
 	}
+	if len(nums) > 0 {
+		grow = nums[0]
+	}
+	if len(nums) > 1 {
+		shrink = nums[1]
+	}
+	s.Grow, s.Shrink, s.Basis = grow, shrink, basis
 }
 
 func (s *Style) setFont(v string, parent *Style) {
