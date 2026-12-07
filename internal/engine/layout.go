@@ -1023,7 +1023,11 @@ func (l *layouter) layoutChildren(b *Box, cssH float64, mc *margins, fl *floats,
 			h = cssH
 		}
 	}
-	b.h = b.kwClampH(b.clampH(max(0, h), b.parentHeight()), content)
+	kwH := content // the min-content and max-content height
+	if rh := b.ratioHeight(b.parentHeight()); rh >= 0 {
+		kwH = rh
+	}
+	b.h = b.kwClampH(b.clampH(max(0, h), b.parentHeight()), kwH)
 	if b.ctl != CtlNone && b.h > content {
 		// Buttons center their content vertically.
 		dy := (b.h - content) / 2

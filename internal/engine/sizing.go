@@ -64,7 +64,7 @@ func (b *Box) transferW(w, cbH float64) float64 {
 func (b *Box) ratioWidth(w, minC, cbH float64) float64 {
 	if h := b.definiteHeight(cbH); h >= 0 {
 		w = b.ratioW(h)
-		if b.st.MinWidth.Auto && b.st.Overflow == "visible" {
+		if b.st.MinWidth.Auto && b.st.MinWidth.Kw == css.KwNone && b.st.Overflow == "visible" {
 			w = max(w, minC)
 		}
 		return w
@@ -85,7 +85,7 @@ func (b *Box) ratioHeight(cbH float64) float64 {
 // ratioGrows tells that the content may make a box taller than its ratio:
 // its automatic minimum height is that of its content.
 func (b *Box) ratioGrows() bool {
-	return b.st.MinHeight.Auto && b.st.Overflow == "visible"
+	return b.st.MinHeight.Auto && b.st.MinHeight.Kw == css.KwNone && b.st.Overflow == "visible"
 }
 
 // ratioIntrinsic returns the min-content and max-content widths of the
@@ -93,7 +93,7 @@ func (b *Box) ratioGrows() bool {
 func (b *Box) ratioIntrinsic(mn, mx float64) (float64, float64) {
 	if h := b.definiteHeight(-1); h >= 0 {
 		w := b.ratioW(h)
-		if b.st.MinWidth.Auto && b.st.Overflow == "visible" {
+		if b.st.MinWidth.Auto && b.st.MinWidth.Kw == css.KwNone && b.st.Overflow == "visible" {
 			w = max(w, mn)
 		}
 		return w, w
@@ -206,6 +206,11 @@ func (b *Box) kwMinW(w, cbW float64) float64 {
 func (l *layouter) contentSizes(b *Box) (float64, float64) {
 	if !b.cDone {
 		b.cMinW, b.cMaxW = l.contentIntrinsic(b)
+		if h := b.definiteHeight(-1); h >= 0 && b.blockRatio() > 0 {
+			// That of a ratio, which the content does not change.
+			b.cMinW = b.ratioW(h) + b.bpH()
+			b.cMaxW = b.cMinW
+		}
 		b.cDone = true
 	}
 	return b.cMinW, b.cMaxW
