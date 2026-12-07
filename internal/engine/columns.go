@@ -552,6 +552,9 @@ func (l *layouter) layoutMulticol(b *Box, cssH float64, mc *margins, fl *floats)
 	// The height the columns may have: column-height, else that of the
 	// container, else its max-height.
 	avail := cssH
+	if st.Display == "table-cell" {
+		avail = -1 // the height of a cell is the least it gets
+	}
 	if avail < 0 {
 		avail = math.Inf(1)
 		if !st.MaxHeight.Auto {
