@@ -48,6 +48,7 @@ type Style struct {
 	// follow
 	Shadows                        []Shadow
 	DecoClone                      bool
+	Transformed                    bool // transform is not none, which is not drawn
 	BoxSizing                      string
 	Overflow                       string
 	Visibility                     string
@@ -611,6 +612,8 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		s.setRadius(prop, v)
 	case "box-shadow", "-webkit-box-shadow":
 		s.setShadows(v)
+	case "transform":
+		s.Transformed = lv != "none"
 	case "box-decoration-break", "-webkit-box-decoration-break":
 		if lv == "clone" || lv == "slice" {
 			s.DecoClone = lv == "clone"
@@ -1431,6 +1434,8 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.Shadows = p.Shadows
 	case "box-decoration-break", "-webkit-box-decoration-break":
 		s.DecoClone = p.DecoClone
+	case "transform":
+		s.Transformed = p.Transformed
 	case "background-image":
 		s.Bg.Images = p.Bg.Images
 	case "font":

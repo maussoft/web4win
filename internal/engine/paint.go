@@ -389,7 +389,7 @@ func (p *painter) lines(b *Box) {
 			fr := &ln.frags[i]
 			switch fr.kind {
 			case fDeco:
-				p.deco(fr)
+				p.deco(fr, ln)
 			case fText:
 				p.text(fr)
 			case fAtomic:
@@ -402,7 +402,7 @@ func (p *painter) lines(b *Box) {
 	}
 }
 
-func (p *painter) deco(fr *frag) {
+func (p *painter) deco(fr *frag, ln *line) {
 	k := fr.box
 	r := Rect{fr.x, fr.y, fr.w, fr.h}
 	p.registerInline(k, r)
@@ -418,7 +418,7 @@ func (p *painter) deco(fr *frag) {
 	}
 	g := bgBox{r: r, bw: bw, pad: pad}
 	p.sliceShadows(k.st, g, fr.first, fr.last, false)
-	p.paintBackground(k.st, g, nil, true)
+	p.paintBackground(k.st, g, nil, true, func() []Op { return p.lineTextOps(r, ln) })
 	p.sliceShadows(k.st, g, fr.first, fr.last, true)
 	p.borders(k.st, r, bw, Radii{})
 	p.extent(r)
@@ -566,7 +566,7 @@ func (p *painter) background(b *Box) {
 			p.shadows(b.st, g, false)
 		}
 		for _, c := range tablePartCells(b) {
-			p.paintBackground(b.st, g, &c, true)
+			p.paintBackground(b.st, g, &c, true, nil)
 		}
 		return
 	} else {
@@ -580,7 +580,7 @@ func (p *painter) background(b *Box) {
 		}
 		g := p.boxGeom(b, r)
 		p.shadows(b.st, g, false)
-		p.paintBackground(b.st, g, paint, color)
+		p.paintBackground(b.st, g, paint, color, func() []Op { return p.textOps(b) })
 		p.shadows(b.st, g, true)
 	}
 	if b.cb == nil {

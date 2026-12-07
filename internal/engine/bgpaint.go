@@ -61,6 +61,8 @@ type bgBox struct {
 	bw    [4]float64
 	pad   [4]float64
 	radii Radii
+	// In a transformed box a fixed background scrolls with the box.
+	noFixed bool
 }
 
 // area returns the border box, padding box or content box, with the radii
@@ -70,7 +72,7 @@ func (g bgBox) area(which string) (Rect, Radii) {
 	switch which {
 	case "padding-box":
 		in = g.bw
-	case "content-box", "text":
+	case "content-box":
 		for i := range in {
 			in[i] = g.bw[i] + g.pad[i]
 		}
@@ -83,7 +85,11 @@ func (g bgBox) area(which string) (Rect, Radii) {
 
 // boxGeom returns the background geometry of a block-level box.
 func (p *painter) boxGeom(b *Box, r Rect) bgBox {
-	return bgBox{r: r, bw: b.b, pad: b.p, radii: usedRadii(b.st, r)}
+	g := bgBox{r: r, bw: b.b, pad: b.p, radii: usedRadii(b.st, r)}
+	for k := b; k != nil && !g.noFixed; k = k.parent {
+		g.noFixed = k.st.Transformed
+	}
+	return g
 }
 
 // usedRadii returns the radii of the corners of a border box r: when two
@@ -147,30 +153,108 @@ func (p *painter) pushRoundClip(r Rect, rad Radii) {
 // paintBackground paints the background colour and images of a box with
 // style st in g. When paint is not nil, it is the painting area of each
 // layer instead of the one background-clip gives: the canvas for the
-// root, a cell for the background of a table row or column.
-func (p *painter) paintBackground(st *Style, g bgBox, paint *Rect, color bool) {
+// root, a cell for the background of a table row or column. text, when
+// not nil, returns the text of the box, for background-clip: text.
+func (p *painter) paintBackground(st *Style, g bgBox, paint *Rect, color bool, text func() []Op) {
 	layers := st.Bg.layers()
+	// inText paints in the shape of the text.
+	var mask []Op
+	inText := func(r Rect, f func()) {
+		if text == nil {
+			return
+		}
+		if mask == nil {
+			mask = text()
+		}
+		if len(mask) == 0 {
+			return
+		}
+		if len(p.clips) > 0 {
+			r = r.Intersect(p.clips[len(p.clips)-1])
+		}
+		p.clips = append(p.clips, r)
+		p.emit(Op{Kind: OpMask, R: r})
+		*p.ops = append(*p.ops, mask...)
+		p.emit(Op{Kind: OpMaskEnd})
+		f()
+		p.popClip()
+	}
 	if color && !st.BgColor.IsZero() {
 		bottom := layers[len(layers)-1]
 		r, rad := g.area(bottom.clip)
 		if paint != nil {
 			r, rad = *paint, Radii{}
 		}
-		if bottom.clip != "text" {
+		if bottom.clip == "text" {
+			inText(r, func() { p.emit(Op{Kind: OpFill, R: r, Color: st.BgColor}) })
+		} else {
 			p.fillRound(r, rad, st.BgColor)
 		}
 	}
 	for i := len(layers) - 1; i >= 0; i-- {
 		l := layers[i]
-		if l.img.none() || l.clip == "text" {
+		if l.img.none() {
 			continue
 		}
 		pr, prad := g.area(l.clip)
 		if paint != nil {
 			pr, prad = *paint, Radii{}
 		}
+		if l.clip == "text" {
+			inText(pr, func() { p.bgLayer(st, l, g, pr, prad) })
+			continue
+		}
 		p.bgLayer(st, l, g, pr, prad)
 	}
+}
+
+// lineTextOps returns the text of an inline box on the line ln, in opaque
+// colours, to clip a background to: the text inside r, the box on the
+// line, as an inline box's content is all in one piece of the line.
+func (p *painter) lineTextOps(r Rect, ln *line) []Op {
+	var ops []Op
+	q := *p
+	q.ops = &ops
+	q.alpha = 1
+	for i := range ln.frags {
+		fr := &ln.frags[i]
+		if fr.kind == fText && fr.x >= r.X-0.5 && fr.x+fr.w <= r.Right()+0.5 {
+			q.text(fr)
+		}
+	}
+	out := []Op{}
+	for _, op := range ops {
+		if op.Kind == OpText {
+			op.Color = css.Color{A: 255}
+			out = append(out, op)
+		}
+	}
+	return out
+}
+
+// textOps returns the text that b and its in-flow and floating
+// descendants paint, in opaque colours, to clip a background to.
+func (p *painter) textOps(b *Box) []Op {
+	var ops []Op
+	q := *p
+	q.ops = &ops
+	q.page = &Page{anchors: map[string]float64{}}
+	q.clips = nil
+	q.alpha = 1
+	q.flowBlocks(b)
+	q.flowFloats(b)
+	q.flowInline(b)
+	out := ops[:0]
+	for _, op := range ops {
+		if op.Kind == OpText {
+			op.Color = css.Color{A: 255}
+			out = append(out, op)
+		}
+	}
+	if out == nil {
+		out = []Op{}
+	}
+	return out
 }
 
 // bgLayer paints one image layer, clipped to pr with corners prad.
@@ -180,7 +264,7 @@ func (p *painter) bgLayer(st *Style, l bgLayer, g bgBox, pr Rect, prad Radii) {
 	}
 	sc := p.l.scale
 	area, _ := g.area(l.origin)
-	if l.attach == "fixed" {
+	if l.attach == "fixed" && !g.noFixed {
 		// Placed in the viewport; as the page is painted for any scroll
 		// position, that is the viewport at the top of the page.
 		area = Rect{0, 0, p.l.vw, p.l.vh}

@@ -73,9 +73,10 @@ func (d *Document) Render(fonts FontSource, vw, vh, scale float64) *Page {
 	}
 	// The canvas takes the background of the root; a root without one
 	// takes that of the body, which then has none.
-	if rb.st.BgColor.IsZero() && !rb.st.Bg.hasImage() {
+	// Neither may contain its paint.
+	if rb.st.BgColor.IsZero() && !rb.st.Bg.hasImage() && !rb.st.ContainPaint {
 		for _, k := range rb.kids {
-			if k.node != nil && k.node.DataAtom == atom.Body {
+			if k.node != nil && k.node.DataAtom == atom.Body && !k.st.ContainPaint {
 				rs, bs := *rb.st, *k.st
 				rs.BgColor, rs.Bg = bs.BgColor, bs.Bg
 				bs.BgColor, bs.Bg = css.Color{}, Backgrounds{}

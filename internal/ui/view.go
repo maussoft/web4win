@@ -541,7 +541,7 @@ func visibleOps(ops []engine.Op, sy, h float64) []engine.Op {
 			continue
 		}
 		switch op.Kind {
-		case engine.OpClip, engine.OpUnclip:
+		case engine.OpClip, engine.OpUnclip, engine.OpMask, engine.OpMaskEnd:
 			out = append(out, op)
 		case engine.OpText:
 			if op.Y < top || op.Y-200 > bottom {

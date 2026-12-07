@@ -365,13 +365,29 @@ func (p *gdiPainter) paint(ops []engine.Op, sx0, sy0 float64) {
 	procSetBkMode.Call(hdc, 1)     // TRANSPARENT
 	procSetTextAlign.Call(hdc, 24) // TA_BASELINE | TA_LEFT
 	depth := 0
+	masking := false // in a mask, whose text makes a path to clip to
 	for i := range ops {
 		op := &ops[i]
 		sx, sy := sx0, sy0
 		if op.Fixed {
 			sx, sy = 0, 0
 		}
+		if masking && op.Kind != engine.OpText && op.Kind != engine.OpMaskEnd {
+			continue
+		}
 		switch op.Kind {
+		case engine.OpMask:
+			procSaveDC.Call(hdc)
+			depth++
+			procIntersectClipRect.Call(hdc, uintptr(rnd(op.R.X-sx)), uintptr(rnd(op.R.Y-sy)), uintptr(rnd(op.R.X+op.R.W-sx)), uintptr(rnd(op.R.Y+op.R.H-sy)))
+			procBeginPath.Call(hdc)
+			masking = true
+		case engine.OpMaskEnd:
+			if masking {
+				procEndPath.Call(hdc)
+				procSelectClipPath.Call(hdc, 1) // RGN_AND
+				masking = false
+			}
 		case engine.OpClip:
 			procSaveDC.Call(hdc)
 			depth++

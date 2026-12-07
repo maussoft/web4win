@@ -77,7 +77,13 @@ const (
 	OpEllipse               // an ellipse in R, filled, or outlined with Width when Width > 0
 	OpStroke                // the outline of R, rounded by Radius, Width wide
 	OpClip                  // later operations are clipped to R (intersected with the current clip), and to the polygon Pts if any
-	OpUnclip                // undoes the last OpClip
+	OpUnclip                // undoes the last OpClip or OpMask
+	// OpMask starts a clip to R and to a mask: the operations up to
+	// OpMaskEnd draw the mask, of which only the shape counts, and those
+	// after it, up to OpUnclip, are clipped to it. Only text draws in a
+	// mask on every platform.
+	OpMask
+	OpMaskEnd
 )
 
 // Op is one drawing operation.

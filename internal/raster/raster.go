@@ -322,6 +322,22 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
 				path(c.mask, pts, nil, color.NRGBA{A: 255}, false)
 			}
 			clips = append(clips, c)
+		case engine.OpMask:
+			// Drawn into a layer, whose alpha becomes the mask at
+			// OpMaskEnd.
+			r := toRect(op.R).Intersect(clips[len(clips)-1].r)
+			clips = append(clips, clip{r: r, layer: image.NewRGBA(r)})
+		case engine.OpMaskEnd:
+			c := &clips[len(clips)-1]
+			if c.layer != nil && c.mask == nil {
+				c.mask = image.NewAlpha(c.r)
+				for y := c.r.Min.Y; y < c.r.Max.Y; y++ {
+					for x := c.r.Min.X; x < c.r.Max.X; x++ {
+						c.mask.Pix[c.mask.PixOffset(x, y)] = c.layer.Pix[c.layer.PixOffset(x, y)+3]
+					}
+				}
+				c.layer = image.NewRGBA(c.r)
+			}
 		case engine.OpUnclip:
 			if len(clips) > 1 {
 				c := clips[len(clips)-1]
