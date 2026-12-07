@@ -169,12 +169,17 @@ func (z *itemizer) word(st *Style, f Font, s string, wrap bool) {
 		if p.kind == itOpen || p.kind == itClose {
 			continue
 		}
+		first, _ := utf8.DecodeRuneInString(s)
 		if p.kind == itText && p.text != "" {
 			r, _ := utf8.DecodeLastRuneInString(p.text)
-			first, _ := utf8.DecodeRuneInString(s)
+
 			if (wrap || !p.st.NoWrap) && !otherSpace(r) && !otherSpace(first) && canBreak(st, r, first) {
 				p.breakAfter = true
 			}
+		}
+		if p.kind == itAtomic && glue(first) {
+			// A glue character keeps an atomic inline on its line.
+			p.breakAfter = false
 		}
 		break
 	}
@@ -211,6 +216,32 @@ func (z *itemizer) word(st *Style, f Font, s string, wrap bool) {
 	z.lastSpace = false
 }
 
+// glue tells whether r keeps the characters on either side of it on one
+// line, except the no-break space, which does not keep an atomic inline
+// to its text.
+func glue(r rune) bool {
+	switch r {
+	case 0x034f, 0x0f08, 0x0f0c, 0x0f12, 0x0fd9, 0x0fda, 0x180e, 0x2007, 0x2011, 0x202f, 0x2060, 0xfeff, 0x200d:
+		return true
+	}
+	return r >= 0x035c && r <= 0x0362
+}
+
+// endsInGlue tells whether the content so far ends in a glue character.
+func (z *itemizer) endsInGlue() bool {
+	for n := len(z.items) - 1; n >= 0; n-- {
+		switch p := z.items[n]; p.kind {
+		case itOpen, itClose:
+			continue
+		case itText:
+			r, _ := utf8.DecodeLastRuneInString(p.text)
+			return glue(r)
+		}
+		return false
+	}
+	return false
+}
+
 // otherSpace tells whether r is a space separator other than the space
 // and the no-break spaces, which hangs at the end of a line.
 func otherSpace(r rune) bool {
@@ -224,7 +255,7 @@ func canBreak(st *Style, a, b rune) bool {
 	if st.LineBreak == "anywhere" {
 		return true
 	}
-	if noBreakAfter(a) || noBreakBefore(b, st.LineBreak) || unicode.Is(unicode.Mn, b) || b == 0x200d || a == 0x200d || b == 0x2060 || a == 0x2060 {
+	if noBreakAfter(a) || noBreakBefore(b, st.LineBreak) || unicode.Is(unicode.Mn, b) || glue(a) || glue(b) {
 		return false
 	}
 	if st.WordBreak == "break-all" {
@@ -493,7 +524,7 @@ func (z *itemizer) walk(k *Box) {
 			z.l.layoutAtomic(k, z.cbW, z.cbH)
 			it.w = k.marginBox().W
 		}
-		if n := len(z.items); n > 0 && wrap {
+		if n := len(z.items); n > 0 && wrap && !z.endsInGlue() {
 			z.items[n-1].breakAfter = true
 		}
 		z.add(it)
