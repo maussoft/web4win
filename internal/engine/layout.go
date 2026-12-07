@@ -1021,7 +1021,8 @@ func (l *layouter) layoutChildren(b *Box, cssH float64, mc *margins, fl *floats,
 		switchMargins()
 	}
 	if markerLine {
-		end = max(end, b.y+b.st.lineHeightPx(l.font(b.st).LineHeight()))
+		a, d := l.markerLine(b)
+		end = max(end, b.y+a+d)
 	}
 	if collapseBottom {
 		if cmc != mc {
@@ -1692,7 +1693,8 @@ func (l *layouter) marker(b *Box, lx float64) {
 			}
 		}()
 	}
-	base := b.y + f.Ascent()
+	a, _ := l.markerLine(b)
+	base := b.y + a
 	if b.hasBase {
 		base = b.baseline
 	} else if fb := firstBaseline(b); fb != 0 {
@@ -1702,7 +1704,7 @@ func (l *layouter) marker(b *Box, lx float64) {
 		if img := l.doc.Images[st.ListImage]; img != nil {
 			w, h := imageSize(img)
 			w, h = w*l.scale, h*l.scale
-			x := lx - w - 0.5*st.FontSize
+			x := lx - w - 7*l.scale // the gap browsers leave after an image marker
 			b.markerOp = append(b.markerOp, Op{Kind: OpImage, R: Rect{x, base - h, w, h}, Img: img})
 			return
 		}
@@ -1740,6 +1742,31 @@ func (l *layouter) marker(b *Box, lx float64) {
 	}
 	w := f.Width(text)
 	b.markerOp = append(b.markerOp, Op{Kind: OpText, X: lx - w, Y: base, Text: text, Font: f, Color: st.Color})
+}
+
+// markerLine returns the height above and below the baseline of the line
+// of the outside marker of list item b when b has no lines of its own:
+// the strut of b and the marker, an image on the baseline or text.
+func (l *layouter) markerLine(b *Box) (above, below float64) {
+	half := func(st *Style) (float64, float64) {
+		f := l.font(st)
+		a, d := f.Ascent(), f.Descent()
+		hl := (st.lineHeightPx(f.LineHeight()) - (a + d)) / 2
+		return a + hl, d + hl
+	}
+	above, below = half(b.st)
+	st, _, _, ok := listMarker(b)
+	if st.ListImage != "" && b.markerKind == markerNormal {
+		if img := l.doc.Images[st.ListImage]; img != nil {
+			_, h := imageSize(img)
+			return max(above, h*l.scale), below
+		}
+	}
+	if ok && st != b.st {
+		a, d := half(st)
+		above, below = max(above, a), max(below, d)
+	}
+	return above, below
 }
 
 // markerKind tells how the content of ::marker makes the marker.
