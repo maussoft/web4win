@@ -206,7 +206,7 @@ multicol fixes after it.
   - [ ] legend-tall and fieldset-painting-order expect a fieldset content
     box below 0, which the standard rules out; no browser passes
     legend-tall
-- **css/css-multicol**: 362 of 405 pass.
+- **css/css-multicol**: 368 of 405 pass.
   - [x] `column-count`, `column-width`, `columns`, `column-gap`, column
     rules in all border styles, `column-fill` (balance and auto, with
     height and max-height, overflow columns), `column-span: all`
@@ -225,10 +225,12 @@ multicol fixes after it.
     spanners as block formatting contexts and skipped for containing
     blocks, breaks moved back before an avoided break, breaks in the
     empty part of a block below its content
+  - [x] monolithic floats with their margins in balancing, forced breaks
+    in the overflow of a block (fill-balance-030/035..039)
   - [ ] nested multicol edge cases (multicol-nested-014..017/026/028/
     030/031/032, multicol-nested-column-rule-002,
-    table-cell-multicol-nested-\*), fill-balance-030/035..039, fixed
-    positioning in multicol (fixed-in-\*, fixedpos-static-pos-\*),
+    table-cell-multicol-nested-\*), fixed positioning in multicol
+    (fixed-in-\*, fixedpos-static-pos-\*),
     `box-decoration-break: clone` on blocks (multicol-breaking-004),
     writing modes (span-all-rule-002, span-auto-size-in-vertical-\*)
 

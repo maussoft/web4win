@@ -123,7 +123,9 @@ func monolithic(k *Box) bool {
 func (c *mcCollect) float(f *Box) {
 	r := f.borderBox()
 	if monolithic(f) {
-		c.add(mcUnit{top: r.Y, bot: r.Bottom(), kind: uMono})
+		// Its margins do not break either: they are not truncated.
+		mb := f.marginBox()
+		c.add(mcUnit{top: mb.Y, bot: mb.Bottom(), kind: uMono})
 		return
 	}
 	if avoidBreak(f.st.Cols.Inside) {
@@ -217,7 +219,11 @@ func (c *mcCollect) collect(b *Box) {
 			c.pendTop, c.pendForce, c.pendAvoid = math.Inf(1), false, false
 			continue
 		}
-		if forcedBreak(k.st.Cols.Before) {
+		// A forced break in the overflow of a box, below where it ends,
+		// is not between boxes of the flow that the columns cut: the
+		// content after the box is above it.
+		over := b.mcol != c.m && r.Y >= b.borderBox().Bottom()-mcEps
+		if forcedBreak(k.st.Cols.Before) && !over {
 			c.pendForce = true
 		}
 		if avoidBreak(k.st.Cols.Before) {
@@ -904,7 +910,8 @@ func (l *layouter) mcRows(b *Box, m *multicol, segs []mcSeg, cssH, avail float64
 				h = max(0, (rowEnd-s.start)/float64(n))
 				for _, u := range s.units {
 					if u.kind != uSoft && u.breakY < rowEnd-mcEps {
-						h = max(h, u.bot-u.top)
+						// What is above the start of the row is not in it.
+						h = max(h, u.bot-max(u.top, s.start))
 					}
 				}
 				for range 500 {

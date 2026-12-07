@@ -12,12 +12,6 @@ css/css-multicol/fixedpos-static-pos-with-viewport-cb-001.html
 css/css-multicol/fixedpos-static-pos-with-viewport-cb-003.html
 css/css-multicol/multicol-breaking-004.html
 css/css-multicol/multicol-breaking-nobackground-004.html
-css/css-multicol/multicol-fill-balance-030.html
-css/css-multicol/multicol-fill-balance-035.html
-css/css-multicol/multicol-fill-balance-036.html
-css/css-multicol/multicol-fill-balance-037.html
-css/css-multicol/multicol-fill-balance-038.html
-css/css-multicol/multicol-fill-balance-039.html
 css/css-multicol/multicol-nested-014.html
 css/css-multicol/multicol-nested-015.html
 css/css-multicol/multicol-nested-016.html
