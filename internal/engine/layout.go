@@ -1439,6 +1439,41 @@ func union(a, b Rect) Rect {
 	return Rect{x0, y0, x1 - x0, y1 - y0}
 }
 
+// absSelfAlign returns how justify-self (axis 0) or align-self (axis 1)
+// aligns an absolutely positioned box in the room between its insets, as
+// start, end, center, left or right, or "" when it stretches (normal,
+// stretch, auto). A box that does not stretch has its fit-content size
+// there (CSS Position 3, 4.1 and CSS Box Alignment 3, 6.1). Baseline
+// alignment falls back to start or end.
+func absSelfAlign(b *Box, cbRTL bool, axis int) string {
+	v := b.st.Grid.JustifySelf
+	if axis == 1 {
+		v = b.st.AlignSelf
+	}
+	switch v = stripSafe(v); v {
+	case "center", "anchor-center":
+		return "center"
+	case "start", "flex-start", "baseline", "first baseline":
+		return "start"
+	case "end", "flex-end", "last baseline":
+		return "end"
+	case "self-start", "self-end":
+		if axis == 0 && b.st.Direction == "rtl" != cbRTL {
+			if v == "self-start" {
+				return "end"
+			}
+			return "start"
+		}
+		return strings.TrimPrefix(v, "self-")
+	case "left", "right":
+		if axis == 1 {
+			return "start"
+		}
+		return v
+	}
+	return ""
+}
+
 func (l *layouter) layoutAbsolute(b *Box) {
 	cb, cbBox := l.containingBlockOf(b)
 	if cbBox == nil {
@@ -1468,6 +1503,7 @@ func (l *layouter) layoutAbsolute(b *Box) {
 		ratioH = l.absRatioHeight(b, cb)
 	}
 	roomW, roomH := l.absStretchRoom(b, cb)
+	alignX, alignY := absSelfAlign(b, cbRTL, 0), absSelfAlign(b, cbRTL, 1)
 	switch {
 	case b.kind == kReplaced:
 		if st.Width.Auto && st.Width.Kw == css.KwStretch || st.Height.Auto && st.Height.Kw == css.KwStretch {
@@ -1519,7 +1555,7 @@ func (l *layouter) layoutAbsolute(b *Box) {
 			w = max(w, mn-b.bpH())
 		}
 		w = b.clampW(w, cb.W)
-	case !autoL && !autoR && !st.Width.Content():
+	case !autoL && !autoR && !st.Width.Content() && alignX == "":
 		w = cb.W - left - right - b.mbpH()
 		if b.blockRatio() > 0 {
 			w = b.transferW(w, cb.H)
@@ -1529,6 +1565,8 @@ func (l *layouter) layoutAbsolute(b *Box) {
 		mn, mx := l.intrinsic(b)
 		avail := cb.W - b.m[1] - b.m[3]
 		switch {
+		case !autoL && !autoR:
+			avail -= left + right
 		case !autoL:
 			avail -= left
 		case !autoR:
@@ -1587,6 +1625,9 @@ func (l *layouter) layoutAbsolute(b *Box) {
 			b.m[1] = free
 		}
 		x = cb.X + left
+	case !autoL && !autoR && alignX != "" && !st.Margin[1].Auto && !st.Margin[3].Auto:
+		// Aligned by justify-self between the insets.
+		x = cb.X + left + alignOffset(cb.W-left-right-b.w-b.mbpH(), alignX, cbRTL)
 	case !autoL && !autoR && cbRTL:
 		// Over-constrained: left gives way in a right-to-left block.
 		x = cb.Right() - right - b.w - b.mbpH()
@@ -1616,7 +1657,7 @@ func (l *layouter) layoutAbsolute(b *Box) {
 	if st.Height.Auto && st.Height.Kw == css.KwStretch && b.kind != kReplaced {
 		cssH = b.clampH(max(0, roomH-b.m[0]-b.m[2]-b.bpV()), cb.H)
 	}
-	if cssH < 0 && !autoT && !autoB && b.kind != kReplaced && b.kind != kTable && !st.Height.Content() {
+	if cssH < 0 && !autoT && !autoB && b.kind != kReplaced && b.kind != kTable && !st.Height.Content() && alignY == "" {
 		// Auto margins are 0 here; when max-height limits the height,
 		// they take the rest below.
 		cssH = max(0, cb.H-top-bottom-b.m[0]-b.m[2]-b.bpV())
@@ -1677,6 +1718,9 @@ func (l *layouter) layoutAbsolute(b *Box) {
 	mb := b.marginBox()
 	var y float64
 	switch {
+	case !autoT && !autoB && alignY != "" && !st.Margin[0].Auto && !st.Margin[2].Auto:
+		// Aligned by align-self between the insets.
+		y = cb.Y + top + alignOffset(cb.H-top-bottom-mb.H, alignY, false)
 	case !autoT:
 		y = cb.Y + top
 	case !autoB:
