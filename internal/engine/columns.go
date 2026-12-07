@@ -647,15 +647,7 @@ func (l *layouter) layoutMulticol(b *Box, cssH float64, mc *margins, fl *floats)
 	}
 	p := mcPlacer{pieces: pieces, atomic: map[*Box]int{}}
 	p.content(b)
-	for i := range b.markerOp {
-		// The marker goes with its line.
-		op := &b.markerOp[i]
-		c := pieces[p.at(op.R.Y+op.R.H/2)]
-		op.R.X += c.dx
-		op.R.Y += c.dy
-		op.X += c.dx
-		op.Y += c.dy
-	}
+	p.markers(b)
 	// The baselines are those of the first and the last line.
 	if b.hasBase {
 		b.baseline += pieces[p.at(b.baseline)].dy
@@ -1048,14 +1040,7 @@ func (p *mcPlacer) flow(k *Box) {
 			f.dy += c.dy
 		}
 		p.rows(k, false)
-		for i := range k.markerOp {
-			op := &k.markerOp[i]
-			c := p.pieces[p.at(op.Y)]
-			op.R.X += c.dx
-			op.R.Y += c.dy
-			op.X += c.dx
-			op.Y += c.dy
-		}
+		p.markers(k)
 		p.content(k)
 		return
 	}
@@ -1099,13 +1084,7 @@ func (p *mcPlacer) flow(k *Box) {
 			k.lastBase += p.pieces[p.at(k.lastBase)].dy
 		}
 	}
-	for i := range k.markerOp {
-		op := &k.markerOp[i]
-		op.R.X += c.dx
-		op.R.Y += c.dy
-		op.X += c.dx
-		op.Y += c.dy
-	}
+	p.markers(k)
 	if k.mcol != nil {
 		p.nested++
 		defer func() { p.nested-- }()
@@ -1113,6 +1092,22 @@ func (p *mcPlacer) flow(k *Box) {
 	defer func(first int) { p.first = first }(p.first)
 	p.first = c0
 	p.content(k)
+}
+
+// markers moves the list marker of k with the line it is on.
+func (p *mcPlacer) markers(k *Box) {
+	for i := range k.markerOp {
+		op := &k.markerOp[i]
+		y := op.R.Y + op.R.H/2
+		if op.Kind == OpText {
+			y = op.Y // the baseline
+		}
+		c := p.pieces[p.at(y)]
+		op.R.X += c.dx
+		op.R.Y += c.dy
+		op.X += c.dx
+		op.Y += c.dy
+	}
 }
 
 // rows moves the rows of columns of a multi-column container in the
