@@ -851,10 +851,16 @@ func (l *layouter) newFlexItem(k, c *Box, ax flexAxes, pctMain float64) *flexIte
 		switch {
 		case row && ratio > 0 && it.defCross:
 			contentMain = k.ratioConv(cross, true)
-		case row && k.kind == kReplaced && k.fillW && ks.Width.Auto && ks.Height.Auto:
-			// Without a natural width it fills the container, within
-			// the min and max sizes through its ratio.
+		case row && k.kind == kReplaced && ks.Width.Auto && ratio > 0:
+			// Its width, within the min and max heights through its
+			// ratio, but not its own min and max widths; without a
+			// natural width it fills the container.
+			saved := k.st
+			cp := *saved
+			cp.MinWidth, cp.MaxWidth = css.Auto, css.Auto
+			k.st = &cp
 			l.replacedSize(k, c.w, cbH)
+			k.st = saved
 			contentMain = k.w
 		case row:
 			contentMain = cmx - k.bpH()
