@@ -12,10 +12,10 @@ body { font-family: "Segoe UI", system-ui, sans-serif; margin: 0; color: #1b1b1b
 h1 { font-size: 34px; font-weight: 600; margin: 0 0 4px }
 .sub { color: #555; margin: 0 0 32px }
 form.search { display: flex; margin-bottom: 40px }
-form.search input[type=text] { flex: 1; height: 38px; font-size: 16px; padding: 4px 10px; border: 1px solid #8a8a8a; border-radius: 4px 0 0 4px; background: white }
-form.search button { height: 38px; padding: 0 18px; font-size: 15px; border: 1px solid #005fb8; background: #005fb8; color: white; border-radius: 0 4px 4px 0 }
+form.search input[type=text] { flex: 1; box-sizing: border-box; height: 38px; font-size: 16px; padding: 4px 10px; border: 1px solid #8a8a8a; border-radius: 4px 0 0 4px; background: white }
+form.search button { box-sizing: border-box; height: 38px; padding: 0 18px; font-size: 15px; border: 1px solid #005fb8; background: #005fb8; color: white; border-radius: 0 4px 4px 0 }
 h2 { font-size: 20px; font-weight: 600; margin: 0 0 12px }
-.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px }
+.cards { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px }
 .card { background: white; border: 1px solid #e0e0e0; border-radius: 6px; padding: 14px 16px }
 .card b { display: block; font-size: 16px; margin-bottom: 6px }
 .card a { color: #005fb8 }
