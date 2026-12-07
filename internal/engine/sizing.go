@@ -359,6 +359,28 @@ func selfCollapsing(k *Box) bool {
 // follows from heights given in CSS or from the insets of a positioned
 // box.
 func (l *layouter) heightBase(b *Box) float64 {
+	if b.st.Position == "absolute" {
+		// The padding box of the nearest positioned ancestor.
+		for p := b.parent; p != nil; p = p.parent {
+			if p.kind == kInline || !p.st.positioned() && p.parent != nil {
+				continue
+			}
+			if !p.st.positioned() {
+				return l.vh // the initial containing block
+			}
+			base := -1.0
+			switch {
+			case p.parent == nil:
+				base = l.vh
+			case p.st.Height.IsPct():
+				base = l.heightBase(p)
+			}
+			if h := p.definiteHeight(base); h >= 0 {
+				return h + p.p[0] + p.p[2]
+			}
+			return -1
+		}
+	}
 	for p := b.parent; p != nil; p = p.parent {
 		if p.node == nil && p.pseudo == "" || p.kind == kInline || p.fromInline {
 			continue // not a containing block
