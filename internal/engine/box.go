@@ -1202,6 +1202,9 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 		if b.ctlText == "" && len(opts) > 0 {
 			b.ctlText = opts[0].Label
 		}
+		if st.TextTransform != "" && st.TextTransform != "none" {
+			b.ctlText, longest = transform(b.ctlText, st, false), transform(longest, st, false)
+		}
 		b.imgURL = longest // measured in layout
 		return b
 	}
