@@ -1420,7 +1420,7 @@ func markerText(st *Style, n int) (string, bool) {
 	if len(st.ListType) > 1 && (st.ListType[0] == '"' || st.ListType[0] == '\'') {
 		return css.Unquote(st.ListType), true
 	}
-	return strconv.Itoa(n) + ". ", true
+	return formatCounter(n, st.ListType) + ". ", true
 }
 
 // marker makes the marker of a list item, outside its box at the
@@ -1504,7 +1504,9 @@ func listMarker(b *Box) (st *Style, text string, shape, ok bool) {
 		return st, b.markerStr, false, true
 	}
 	text, ok = markerText(b.st, b.listNumber)
-	return st, text, ok && text == "", ok
+	lt := b.st.ListType
+	str := lt != "" && (lt[0] == '"' || lt[0] == '\'')
+	return st, text, ok && text == "" && !str, ok
 }
 
 // hasMarker reports whether a list item has a marker.

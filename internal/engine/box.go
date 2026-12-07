@@ -548,7 +548,7 @@ func (bd *builder) build(n *html.Node, parent *Style) []*Box {
 	bd.elem = revKey{n: n}
 	bd.applyCounters(st)
 	if st.Display == "contents" {
-		return bd.children(n, st, ns)
+		return bd.children(n, st, ns, nil)
 	}
 	if n.DataAtom == atom.Br {
 		b := bd.newBox(kBr, n, st)
@@ -579,19 +579,8 @@ func (bd *builder) build(n *html.Node, parent *Style) []*Box {
 	}
 	if st.Display == "list-item" {
 		b.listNumber = bd.counterValue("list-item")
-		if ms := ns.marker; ms != nil {
-			b.markerSt = ms
-			bd.elem = revKey{n: n, pseudo: "marker"}
-			bd.applyCounters(ms)
-			switch {
-			case ms.ContentNone:
-				b.markerKind = markerNone
-			case ms.Content != nil:
-				b.markerKind, b.markerStr = markerContent, bd.contentText(n, ms)
-			}
-		}
 	}
-	kids := bd.children(n, st, ns)
+	kids := bd.children(n, st, ns, b)
 	if n.DataAtom == atom.Button || n.DataAtom == atom.Input {
 		b.ctl = CtlSubmit
 		if n.DataAtom == atom.Button {
@@ -758,10 +747,23 @@ func graphemeEnd(rs []rune, i int) int {
 }
 
 // children builds the boxes of the children of n, with ::before and
-// ::after.
-func (bd *builder) children(n *html.Node, st *Style, ns *nodeStyle) []*Box {
+// ::after, and the marker of b when it is a list item.
+func (bd *builder) children(n *html.Node, st *Style, ns *nodeStyle, b *Box) []*Box {
 	var out []*Box
 	defer bd.counterScope()()
+	if b != nil && st.Display == "list-item" && ns.marker != nil {
+		// ::marker comes first, before ::before.
+		ms := ns.marker
+		b.markerSt = ms
+		bd.elem = revKey{n: n, pseudo: "marker"}
+		bd.applyCounters(ms)
+		switch {
+		case ms.ContentNone:
+			b.markerKind = markerNone
+		case ms.Content != nil:
+			b.markerKind, b.markerStr = markerContent, bd.contentText(n, ms)
+		}
+	}
 	if ns != nil && ns.before != nil {
 		out = append(out, bd.pseudoBox(n, ns.before, "before")...)
 	}

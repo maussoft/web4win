@@ -1,9 +1,6 @@
 # The reftests of css/css-lists in the Web Platform Tests that fail, see runWPT.
-css/css-lists/content-property/marker-text-matches-armenian.html
 css/css-lists/content-property/marker-text-matches-circle.html
 css/css-lists/content-property/marker-text-matches-disc.html
-css/css-lists/content-property/marker-text-matches-georgian.html
-css/css-lists/content-property/marker-text-matches-lower-greek.html
 css/css-lists/content-property/marker-text-matches-square.html
 css/css-lists/counter-invalid.htm
 css/css-lists/counter-order-display-contents.html
@@ -25,13 +22,11 @@ css/css-lists/li-value-reversed-009b.html
 css/css-lists/list-item-definition.html
 css/css-lists/list-marker-symbol-bidi.html
 css/css-lists/list-style-image-gradients.html
-css/css-lists/list-style-type-string-002.html
 css/css-lists/list-style-type-string-003.html
 css/css-lists/list-style-type-string-005a.html
 css/css-lists/list-style-type-string-005b.html
 css/css-lists/list-style-type-string-006.html
 css/css-lists/list-style-type-string-007.html
-css/css-lists/marker-counter.html
 css/css-lists/marker-webkit-text-fill-color.html
 css/css-lists/nested-marker-styling.html
 css/css-lists/nested-marker.html
