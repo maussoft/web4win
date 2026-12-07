@@ -70,6 +70,21 @@ type Aspecter interface {
 	Aspect(metric string) float64
 }
 
+// WebMetricer is a Font that knows the exact metrics of web fonts:
+// WebMetric returns "ex-height" or "cap-height" of its first available
+// font in em, when that font is a web font.
+type WebMetricer interface {
+	WebMetric(metric string) (float64, bool)
+}
+
+// webMetric is the metric of the font of s, when a web font has it.
+func (s *Style) webMetric(metric string) (float64, bool) {
+	if m, ok := s.fonts.font(s).(WebMetricer); ok {
+		return m.WebMetric(metric)
+	}
+	return 0, false
+}
+
 // adjustScale is how much font-size-adjust scales the first available
 // font: 1 without it.
 func (s *Style) adjustScale() float64 {

@@ -72,6 +72,7 @@ type Font struct {
 	aliased          bool
 	chain            *chainFace // when other fonts draw some characters
 	aspect           func(metric string) float64
+	web              *engine.WebFont // of the first available font, when it is a web font
 }
 
 // Ascent implements engine.Font.
@@ -263,6 +264,7 @@ func (fs *Fonts) Font(d engine.FontDesc) engine.Font {
 	f := &Font{face: face, widths: map[string]float64{}, aliased: fs.Aliased, aspect: primaryAspect}
 	f.asc, f.desc, f.lineH = faceMetrics(primary, primaryWeb, primarySize)
 	f.xh = float64(primary.Metrics().XHeight) / 64
+	f.web = primaryWeb
 	if len(chain.faces) > 1 {
 		f.chain = &chain
 	}
@@ -886,4 +888,16 @@ func (f *Font) Aspect(metric string) float64 {
 		return 0
 	}
 	return f.aspect(metric)
+}
+
+// WebMetric implements engine.WebMetricer.
+func (f *Font) WebMetric(metric string) (float64, bool) {
+	if f.web == nil || f.aspect == nil {
+		return 0, false
+	}
+	v := f.aspect(metric)
+	if f.web.SizeAdjust > 0 {
+		v *= f.web.SizeAdjust
+	}
+	return v, v > 0
 }

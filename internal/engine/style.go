@@ -229,7 +229,9 @@ func rootStyle(vw, vh, scale float64) *Style {
 
 func (s *Style) units() css.Units {
 	capH := 0.7 // the cap height in em, as the fonts do not tell it
-	if len(s.FontFamily) > 0 && strings.EqualFold(s.FontFamily[0], "ahem") {
+	if v, ok := s.webMetric("cap-height"); ok {
+		capH = v
+	} else if len(s.FontFamily) > 0 && strings.EqualFold(s.FontFamily[0], "ahem") {
 		capH = 0.8
 	}
 	capH *= s.adjustScale()
@@ -256,12 +258,14 @@ func (s *Style) chRatio() float64 {
 	return 0.5
 }
 
-// exRatio is the x-height of the font in em. The fonts know it only
-// rounded to pixels: it is 0.5 except for Ahem, the test font, whose
-// x-height is 0.8.
+// exRatio is the x-height of the font in em. Web fonts tell it, the
+// other fonts know it only rounded to pixels: it is 0.5 except for Ahem,
+// the test font, whose x-height is 0.8.
 func (s *Style) exRatio() float64 {
 	r := 0.5
-	if len(s.FontFamily) > 0 && strings.EqualFold(s.FontFamily[0], "ahem") {
+	if v, ok := s.webMetric("ex-height"); ok {
+		r = v
+	} else if len(s.FontFamily) > 0 && strings.EqualFold(s.FontFamily[0], "ahem") {
 		r = 0.8
 	}
 	return r * s.adjustScale()
