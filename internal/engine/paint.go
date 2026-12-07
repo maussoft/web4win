@@ -1505,6 +1505,12 @@ func tablePartCells(b *Box) []Rect {
 			}
 			if in {
 				if r := c.borderBox(); r.W > 0 && r.H > 0 {
+					// Where the cell would be without the transforms
+					// of it and the rows between it and b.
+					for k := c; k != nil && k != b && k != t; k = k.parent {
+						dx, dy := translation(k)
+						r.X, r.Y = r.X-dx, r.Y-dy
+					}
 					out = append(out, r)
 				}
 			}

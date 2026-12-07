@@ -178,21 +178,28 @@ func (s *Style) parseTranslate(v string) *[2][]css.Length {
 // with everything in them, after layout: it changes how they look only.
 func translations(b *Box) {
 	for _, k := range b.kids {
-		if t := k.st.Translate; t != nil && k.kind != kInline && k.kind != kText && k.kind != kBr {
-			bb := k.borderBox()
-			var dx, dy float64
-			for _, l := range t[0] {
-				dx += l.Resolve(bb.W)
-			}
-			for _, l := range t[1] {
-				dy += l.Resolve(bb.H)
-			}
-			if dx != 0 || dy != 0 {
-				shift(k, dx, dy)
-			}
+		if dx, dy := translation(k); dx != 0 || dy != 0 {
+			shift(k, dx, dy)
 		}
 		translations(k)
 	}
+}
+
+// translation returns how far the transform of k moves it, when it only
+// translates it.
+func translation(k *Box) (dx, dy float64) {
+	t := k.st.Translate
+	if t == nil || k.kind == kInline || k.kind == kText || k.kind == kBr {
+		return 0, 0
+	}
+	bb := k.borderBox()
+	for _, l := range t[0] {
+		dx += l.Resolve(bb.W)
+	}
+	for _, l := range t[1] {
+		dy += l.Resolve(bb.H)
+	}
+	return dx, dy
 }
 
 // inlineCB returns the containing block that a positioned inline box
