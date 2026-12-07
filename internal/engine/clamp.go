@@ -223,13 +223,18 @@ func hideClamped(b *Box, posHidden bool) {
 
 // bottom is where the ends of the blocks from b up to the clamp container
 // are when the content of b ends at y: below their padding, borders and
-// bottom margins, of which those that nothing separates collapse, and at
-// least where their heights end.
+// bottom margins, of which those that nothing separates collapse. A block
+// with a height, or a min or max height that applies, ends there, with
+// what overflows it.
 func (c *clampCtx) bottom(b *Box, y float64) float64 {
 	var m margins
 	for k := b; k != nil && k != c.box; k = k.parent {
 		if h, ok := c.heights[k]; ok {
-			y, m = max(y+m.val(), k.y+h), margins{}
+			y, m = k.y+h, margins{}
+		} else if h := y + m.val() - k.y; k.node != nil {
+			if ch := k.clampH(h, k.parentHeight()); math.Abs(ch-h) > 0.01 {
+				y, m = k.y+ch, margins{}
+			}
 		}
 		if pb := k.p[2] + k.b[2]; pb > 0 {
 			y, m = y+m.val()+pb, margins{}
