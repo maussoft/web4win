@@ -153,6 +153,7 @@ type Style struct {
 	ScrollMarkerGroup              string           // scroll-marker-group: "" for none, before or after
 	ScrollTargetGroup              bool             // scroll-target-group: auto
 	cvAuto                         bool             // content-visibility: auto, which contains layout and paint
+	cvHidden                       bool             // content-visibility: hidden, which skips the contents
 	Sticky                         bool             // position: sticky, which is relative here with offsets from stickyOffsets
 	AspectRatio                    float64
 	AspectAuto                     bool    // aspect-ratio has auto, with the ratio as a fallback
@@ -659,7 +660,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		}
 	case "content-visibility":
 		if lv == "auto" || lv == "visible" || lv == "hidden" {
-			s.cvAuto = lv == "auto"
+			s.cvAuto, s.cvHidden = lv == "auto", lv == "hidden"
 		}
 	case "contain":
 		s.ContainPaint, s.ContainSize, s.Cols.containLayout = false, 0, false
@@ -2282,7 +2283,7 @@ func (s *Style) copyProp(prop string, p *Style) {
 	case "scroll-target-group":
 		s.ScrollTargetGroup = p.ScrollTargetGroup
 	case "content-visibility":
-		s.cvAuto = p.cvAuto
+		s.cvAuto, s.cvHidden = p.cvAuto, p.cvHidden
 	case "z-index":
 		s.ZIndex, s.ZAuto = p.ZIndex, p.ZAuto
 	case "list-style", "list-style-type":
@@ -2474,6 +2475,11 @@ func (s *Style) finish(parent *Style) {
 		// It contains layout and paint; the size containment of content
 		// off screen is left out.
 		s.ContainPaint, s.Cols.containLayout = true, true
+	}
+	if s.cvHidden {
+		// Its contents are skipped, as if it had none, under size, layout
+		// and paint containment.
+		s.ContainPaint, s.Cols.containLayout, s.ContainSize = true, true, 3
 	}
 	s.monoSize()
 	s.finishColumns()

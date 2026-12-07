@@ -1293,6 +1293,14 @@ func (p *selParser) pseudo(s *selector, c *compound, inner bool) bool {
 			s.spec[2]++
 			return true
 		}
+		if double && !fn && s.pseudo == "details-content" && !inner &&
+			(name == "before" || name == "after" || name == "first-letter" || name == "first-line") {
+			// The ::details-content of a details is tree-abiding, like an
+			// element.
+			s.pseudo += "::" + name
+			s.spec[2]++
+			return true
+		}
 		if double && !fn && name == "scroll-marker" && s.pseudo == "column" && !inner {
 			// The scroll marker of each column of a multi-column container.
 			s.pseudo += "::scroll-marker"

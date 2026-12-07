@@ -551,6 +551,9 @@ type nodeStyle struct {
 	scrollMarker, scrollMarkerCur *Style
 	columnMarker, columnMarkerCur *Style
 	scrollButtons                 [4]*Style
+	// details is the style of the ::details-content of a details, with
+	// those of its pseudo-elements.
+	details *nodeStyle
 }
 
 func (bd *builder) newBox(kind boxKind, n *html.Node, st *Style) *Box {
@@ -939,26 +942,65 @@ func (bd *builder) children(n *html.Node, st *Style, ns *nodeStyle, b *Box) []*B
 	if ns != nil && ns.before != nil {
 		out = append(out, bd.pseudoBox(n, ns.before, ns.beforeMarker, "before")...)
 	}
-	// A closed details shows only its summary, not its text either.
-	var summary *html.Node
-	closed := n.DataAtom == atom.Details && htmlElement(n) && !hasOpen(n)
-	if closed {
-		for c := n.FirstChild; c != nil && summary == nil; c = c.NextSibling {
-			if c.Type == html.ElementNode && c.DataAtom == atom.Summary && htmlElement(c) {
-				summary = c
-			}
+	if st.cvHidden && st.Display != "contents" {
+		// content-visibility: hidden skips the contents.
+	} else if ns != nil && ns.details != nil {
+		out = append(out, bd.detailsContent(n, st, ns.details)...)
+	} else {
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			out = append(out, bd.build(c, st)...)
 		}
-	}
-	for c := n.FirstChild; c != nil; c = c.NextSibling {
-		if closed && c != summary {
-			continue
-		}
-		out = append(out, bd.build(c, st)...)
 	}
 	if ns != nil && ns.after != nil {
 		out = append(out, bd.pseudoBox(n, ns.after, ns.afterMarker, "after")...)
 	}
 	return out
+}
+
+// detailsContent builds the boxes of the contents of details n with
+// style st: its summary, then its ::details-content with the rest.
+func (bd *builder) detailsContent(n *html.Node, st *Style, ns *nodeStyle) []*Box {
+	summary := detailsSummary(n)
+	var out []*Box
+	if summary != nil {
+		out = bd.build(summary, st)
+	}
+	dc := ns.st
+	if dc.Display == "none" {
+		return out
+	}
+	b := bd.newBox(kindOf(dc), nil, dc)
+	b.pseudo = "details-content"
+	var kids []*Box
+	if !dc.cvHidden || dc.Display == "contents" {
+		if ns.before != nil {
+			kids = append(kids, bd.pseudoBox(n, ns.before, nil, "details-content::before")...)
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			if c != summary {
+				kids = append(kids, bd.build(c, dc)...)
+			}
+		}
+		if ns.after != nil {
+			kids = append(kids, bd.pseudoBox(n, ns.after, nil, "details-content::after")...)
+		}
+	}
+	if dc.Display == "contents" {
+		return append(out, kids...)
+	}
+	if ns.firstLine != nil && b.kind != kInline {
+		b.firstLine = ns.firstLine
+	}
+	if ns.firstLetter != nil && b.kind == kBlock {
+		bd.letterDecls, bd.letterPunct = ns.letterDecls, false
+		kids, _ = bd.firstLetter(kids, b, ns.firstLetter)
+	}
+	for _, k := range kids {
+		k.parent = b
+	}
+	b.kids = kids
+	bd.fixup(b)
+	return append(out, b)
 }
 
 // markerStyle gives list item b of n the style ms of its ::marker, which
@@ -1955,10 +1997,4 @@ func additive(n int, style string) string {
 		}
 	}
 	return b.String()
-}
-
-// hasOpen reports whether n has the open attribute.
-func hasOpen(n *html.Node) bool {
-	_, ok := getAttr(n, "open")
-	return ok
 }

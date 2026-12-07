@@ -619,9 +619,21 @@ func (d *Document) cascade(fonts FontSource, vw, vh, scale float64) {
 	var buf []*compiledRule
 	var walk func(n *html.Node, parent *Style)
 	walk = func(n *html.Node, parent *Style) {
+		// The children of a details but its summary are in its
+		// ::details-content, which they inherit from.
+		var dc *Style
+		var summary *html.Node
+		if ns := d.styles[n]; ns != nil && ns.details != nil {
+			dc, summary = ns.details.st, detailsSummary(n)
+		}
+		outer := parent
 		for c := n.FirstChild; c != nil; c = c.NextSibling {
 			if c.Type != html.ElementNode {
 				continue
+			}
+			parent := outer
+			if dc != nil && c != summary {
+				parent = dc
 			}
 			if c.Namespace == "svg" && c.Data != "svg" || c.Namespace == "math" && c.Data != "math" {
 				continue
@@ -703,6 +715,9 @@ func (d *Document) cascade(fonts FontSource, vw, vh, scale float64) {
 					}
 				}
 			}
+			if c.DataAtom == atom.Details && htmlElement(c) {
+				ns.details = d.detailsContent(c, buf, st, elem)
+			}
 			d.styles[c] = ns
 			if st.Display != "none" {
 				walk(c, st)
@@ -749,4 +764,51 @@ func resolveURL(base, ref string) string {
 		return r.String()
 	}
 	return b.ResolveReference(r).String()
+}
+
+// detailsContent returns the styles of the ::details-content of details
+// n with style st, the slot of its contents but the summary, with those
+// of its ::before, ::after, ::first-letter and ::first-line.
+func (d *Document) detailsContent(n *html.Node, buf []*compiledRule, st *Style, elem *elemCtx) *nodeStyle {
+	pseudo := func(which string, parent *Style) (*Style, []matched) {
+		ds := declsFor(buf, nil, nil, which, d.baseURL)
+		if len(ds) == 0 {
+			return nil, nil
+		}
+		ps := computeStyle(ds, parent, elem)
+		ps.finish(parent)
+		return ps, ds
+	}
+	dc, _ := pseudo("details-content", st)
+	if dc == nil {
+		dc = st.inherit()
+		dc.Display = "block"
+		dc.finish(st)
+	}
+	ns := &nodeStyle{st: dc}
+	ns.firstLetter, ns.letterDecls = pseudo("details-content::first-letter", dc)
+	ns.firstLine, _ = pseudo("details-content::first-line", dc)
+	for _, which := range []string{"before", "after"} {
+		ps, _ := pseudo("details-content::"+which, dc)
+		if ps == nil || ps.Content == nil {
+			continue
+		}
+		if which == "before" {
+			ns.before = ps
+		} else {
+			ns.after = ps
+		}
+	}
+	return ns
+}
+
+// detailsSummary returns the summary of details n: its first summary
+// child, or nil.
+func detailsSummary(n *html.Node) *html.Node {
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		if c.Type == html.ElementNode && c.DataAtom == atom.Summary && htmlElement(c) {
+			return c
+		}
+	}
+	return nil
 }

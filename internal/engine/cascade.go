@@ -98,7 +98,8 @@ func compileRules(sheets []*sheetSource, xml bool) *ruleIndex {
 			}
 			pseudo := sel.PseudoElement()
 			if pseudo != "" && pseudo != "before" && pseudo != "after" && pseudo != "first-letter" && pseudo != "first-line" && pseudo != "marker" &&
-				pseudo != "before::marker" && pseudo != "after::marker" && pseudo != "scroll-marker-group" && !scrollPseudo(pseudo) {
+				pseudo != "before::marker" && pseudo != "after::marker" && pseudo != "scroll-marker-group" && !scrollPseudo(pseudo) &&
+				pseudo != "details-content" && !strings.HasPrefix(pseudo, "details-content::") {
 				continue
 			}
 			media := joinMediaQuery(src.media, r.Media)
