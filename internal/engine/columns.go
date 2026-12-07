@@ -366,8 +366,22 @@ func (s *mcSeg) columns(h float64) ([]float64, float64, int) {
 		}
 		return u.breakY, true
 	}
-	for i, u := range s.units {
+	for i := 0; i < len(s.units); i++ {
+		u := s.units[i]
 		if u.avoid && u.breakY > start+mcEps && (u.breakY >= start+h-mcEps || u.bot > start+h+mcEps) {
+			// break-before or break-after avoids the break before it:
+			// it goes before an earlier box that allows it, when it
+			// breaks there.
+			breaks := u.breakY >= start+h-mcEps || u.kind != uSoft && (u.kind != uAvoid || u.bot-u.breakY <= h+mcEps)
+			if j := s.earlierBreak(i, start); breaks && j >= 0 && len(starts) < maxCols {
+				more := u.breakY - (start + h) + mcEps
+				if u.kind != uSoft {
+					more = u.bot - (start + h)
+				}
+				newCol(s.units[j].breakY, more)
+				i = j - 1
+				continue
+			}
 			bad++
 		}
 		if u.forced && u.breakY > start+mcEps {
@@ -412,6 +426,35 @@ func (s *mcSeg) columns(h float64) ([]float64, float64, int) {
 		newCol(max(start+step, used), s.end-(start+h))
 	}
 	return starts, need, bad
+}
+
+// earlierBreak returns the last unit before unit i that a break may go
+// before, after start: one that break-before, break-after, break-inside,
+// orphans and widows allow a break before; else -1.
+func (s *mcSeg) earlierBreak(i int, start float64) int {
+	ok := func(j int) bool {
+		u := s.units[j]
+		y := u.breakY
+		if y <= start+mcEps || u.forced || u.kind == uLine && u.line > 0 && (u.line < u.orphans || u.lines-u.line < u.widow) {
+			return false
+		}
+		for k, v := range s.units {
+			if math.Abs(v.breakY-y) <= mcEps && v.avoid || k < j && v.kind == uAvoid && v.top < y-mcEps && v.bot > y+mcEps {
+				return false
+			}
+		}
+		return true
+	}
+	for j := i - 1; j >= 0; j-- {
+		if s.units[j].breakY < s.units[i].breakY-mcEps && ok(j) {
+			// The first of the units that start there.
+			for j > 0 && math.Abs(s.units[j-1].breakY-s.units[j].breakY) <= mcEps {
+				j--
+			}
+			return j
+		}
+	}
+	return -1
 }
 
 // from returns the content of s from y on.
