@@ -14,7 +14,7 @@ Each suite runs as its own test (`TestWPTCSS2`, `TestWPTSelectors` and so
 on) with its own list of known failures in
 `internal/raster/testdata/wpt-*-fail.txt`. Counts are of v0.1.11 plus the commits after it.
 
-- **css/CSS2**: 5797 of 5860 pass.
+- **css/CSS2**: 5801 of 5860 pass.
   - [x] XHTML, bidi, collapsing borders, outlines, floats, clearance and
     margin collapsing; `min-content` and `fit-content` widths; abspos
     static positions inside relatively positioned inlines, auto margins
@@ -44,7 +44,7 @@ on) with its own list of known failures in
     `round`/`space`, gradients, `border-radius`, `box-shadow`
   - [ ] `background-blend-mode`, `background-attachment: local`, extreme
     SVG sizes, root edge cases, inline shadows painted over earlier text
-- **css/css-flexbox**: 844 of 958 pass.
+- **css/css-flexbox**: 846 of 958 pass.
   - [x] the flex layout algorithm of the spec, alignment, baselines,
     wrap, percentages, aspect-ratio, abspos children, paint order
   - [ ] writing modes, images without a natural size, tables as items,
@@ -110,7 +110,7 @@ on) with its own list of known failures in
     `overflow-clip-margin`
   - [ ] `::scroll-marker` and scroll buttons, line-clamp with ruby or
     multicol, bidi and vertical ellipses
-- **css/css-display**: 109 of 123 pass.
+- **css/css-display**: 110 of 123 pass.
   - [x] multi-keyword `display`, `run-in`, `display: contents`
   - [ ] `display: contents` on form controls and details, run-in cases
 - **css/css-grid**: 720 of 1674 pass.
@@ -123,6 +123,17 @@ on) with its own list of known failures in
     shaping and features, variable fonts, `font-size-adjust`
   - [ ] font-palette, system-ui, font-variant-emoji, font-synthesis cases
 
+- **html/rendering**: 211 of 280 pass.
+  - [x] presentational hints as the HTML standard maps them (tables with
+    border, frame, rules, cellpadding and dimension parsing, hr, br clear,
+    align on div and cells with their blocks, image attributes, list
+    types), the quirks mode style sheet, `revert`, rendered legends of
+    fieldsets, details, wbr, select sizing, labels of button inputs
+  - [ ] iframes and frames (body-margin tests, framesets), `::details-content`,
+    legends with table or ruby display, tall legends of fixed-height
+    fieldsets, fieldset painting order, print tests, native checkbox and
+    meter rendering, text-overflow in inputs, writing modes, `headingoffset`
+
 ## Next suites
 
 Add each to the WPT runner as its own test with its own failure list, in
@@ -131,8 +142,6 @@ this order (most used on real pages first):
 1. **css/css-multicol**: multi-column layout (not implemented).
 2. **css/css-writing-modes**: vertical text (not implemented, low priority).
 3. **svg** reftests that use no script.
-4. **html/rendering**: the UA style sheet of the HTML spec
-   (lists, tables, form controls, `hidden`, `<center>`, etc.).
 
 ## Other external tests
 
