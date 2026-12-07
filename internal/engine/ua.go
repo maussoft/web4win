@@ -82,6 +82,7 @@ input[type=submit], input[type=button], input[type=reset], input[type=image], bu
 select { border: 1px solid #767676; background-color: white; padding: 0 2px }
 select[multiple] { height: auto }
 textarea { width: 174px; height: 30px; white-space: pre-wrap; font-size: 13.333px; vertical-align: text-bottom }
+input:not([type=range i], [type=checkbox i], [type=radio i]) { overflow: clip !important; overflow-clip-margin: 0 !important }
 input[type=file] { border: none; background: none; width: auto }
 input[type=range] { width: 129px; border: none; background: none }
 input[type=color] { width: 50px; height: 27px }
