@@ -119,7 +119,7 @@ func valueText(toks []tcss.Token) string {
 	open := 0
 	for _, t := range toks {
 		switch t.TokenType {
-		case tcss.FunctionToken, tcss.LeftParenthesisToken:
+		case tcss.FunctionToken, tcss.LeftParenthesisToken, tcss.BadURLToken:
 			open++
 		case tcss.RightParenthesisToken:
 			open--

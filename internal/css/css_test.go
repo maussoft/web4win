@@ -59,9 +59,41 @@ func TestContainer(t *testing.T) {
 }
 
 func TestParseGarbage(t *testing.T) {
-	for _, s := range []string{"", "{", "}", "a{", "@media{", "@container{", "@container x{.a{", "@scope", "a{b", `a{content:"`, "<!-- a{} -->", "@import", "a{;;;}"} {
+	for _, s := range []string{"", "{", "}", "a{", "@media{", "@container{", "@container x{.a{", "@scope", "a{b", `a{content:"`, "<!-- a{} -->", "@import", "a{;;;}", "a{b:url(", "a{b:url(x y", `a{b:url(x\`, `a{b:url("x" y`} {
 		Parse(s)
 		ParseInline(s)
+	}
+}
+
+// TestBadURL checks that a bad url token ends where its URL does, as in
+// CSS 2.1: the rest is tokenized as usual and a ")" closes it.
+func TestBadURL(t *testing.T) {
+	for _, c := range []struct {
+		css  string
+		want string // the selectors of the rules with declarations
+	}{
+		{"#a { b: url(foo\"bar\") } #b { c: d }", "#b"},
+		{"#a { b: url(foo\"bar) }\n#b { c: d }", ""},
+		{"#a { b: url(foo\"bar) }\n) }\n#b { c: d }", "#b"},
+		{"#a { b: url(() }\n#b { c: d }", ""},
+		{"#a { b: url(}{\"\"{)}); c: d }", "#a"},
+		{"#a { b: url( { x ); c: d }", "#a"},
+		{"#a { b: url(a b); c: d }", "#a"},
+	} {
+		var sels []string
+		for _, r := range Parse(c.css).Rules {
+			for _, d := range r.Decls {
+				if d.Prop == "b" {
+					t.Errorf("%q: bad url kept", c.css)
+				}
+			}
+			if len(r.Decls) > 0 {
+				sels = append(sels, r.Selector)
+			}
+		}
+		if got := strings.Join(sels, ","); got != c.want {
+			t.Errorf("%q: rules %q, want %q", c.css, got, c.want)
+		}
 	}
 }
 
@@ -69,6 +101,26 @@ func TestInline(t *testing.T) {
 	d := ParseInline("color: red; background:url(a.png) no-repeat ;FONT-SIZE:12px")
 	if len(d) != 3 || d[2].Prop != "font-size" || d[1].Value != "url(a.png) no-repeat" {
 		t.Fatalf("%+v", d)
+	}
+}
+
+// TestInlineRuleLike checks that a rule-like part of a style attribute is
+// a bad declaration that runs to the next ";", as css-style-attr and the
+// parsing of a list of declarations in CSS Syntax 3 say.
+func TestInlineRuleLike(t *testing.T) {
+	for s, want := range map[string]string{
+		"color: red; a {} color: green":                       "color:red",
+		"color: red; a {} color: green; b: c":                 "color:red b:c",
+		"x: lime; {x: red; x: red; } x: red; color: green;":   "x:lime color:green",
+		"@unsupported { splines: reticulating } color: green": "color:green",
+	} {
+		var got []string
+		for _, d := range ParseInline(s) {
+			got = append(got, d.Prop+":"+d.Value)
+		}
+		if strings.Join(got, " ") != want {
+			t.Errorf("%q: %q, want %q", s, got, want)
+		}
 	}
 }
 

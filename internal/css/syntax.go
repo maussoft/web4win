@@ -25,8 +25,18 @@ func tokenize(s string) []tcss.Token {
 	l := tcss.NewLexer(parse.NewInputString(s))
 	var out []tcss.Token
 	comment := false
+	pos := 0 // of the next token in s: the tokens cover all of it
 	for {
 		t, data := l.Next()
+		pos += len(data)
+		if t == tcss.BadURLToken {
+			// Only the start of it is the bad url: the rest is
+			// tokenized again, see badURLPrefix.
+			k := badURLPrefix(data)
+			pos -= len(data) - k
+			data = data[:k]
+			l = tcss.NewLexer(parse.NewInputString(s[pos:]))
+		}
 		switch t {
 		case tcss.ErrorToken:
 			return out
@@ -51,6 +61,47 @@ func tokenize(s string) []tcss.Token {
 	}
 }
 
+// badURLPrefix returns the length of the part of the bad url token data
+// that is one: "url(" and the characters of an unquoted URL before the one
+// that spoils it, such as a quote, "(" or a space. As in CSS 2.1, and
+// unlike CSS Syntax 3, which runs the token to the next ")", the rest is
+// tokenized as usual and the token opens a block that a ")" closes, so
+// that url(foo"bar) leaves a string open and url(() } a parenthesis.
+func badURLPrefix(data []byte) int {
+	i := strings.IndexByte(string(data), '(') + 1
+	if i == 0 {
+		return len(data)
+	}
+	for i < len(data) && (data[i] == ' ' || data[i] == '\t' || data[i] == '\n') {
+		i++
+	}
+	for i < len(data) {
+		switch c := data[i]; {
+		case c == '"' || c == '\'' || c == '(' || c == ')' || c <= ' ' || c == 0x7F:
+			return i
+		case c == '\\':
+			if i+1 >= len(data) || data[i+1] == '\n' {
+				return i
+			}
+			// An escape: up to six hex digits and a space, or one
+			// character.
+			j := i + 1
+			for j < len(data) && j-i <= 6 && isHex(data[j]) {
+				j++
+			}
+			if j == i+1 {
+				j++
+			} else if j < len(data) && (data[j] == ' ' || data[j] == '\t' || data[j] == '\n') {
+				j++
+			}
+			i = j
+		default:
+			i++
+		}
+	}
+	return len(data)
+}
+
 func signToken(t tcss.Token) bool {
 	return t.TokenType == tcss.DelimToken && (string(t.Data) == "+" || string(t.Data) == "-")
 }
@@ -71,7 +122,7 @@ func closer(t tcss.TokenType) tcss.TokenType {
 		return tcss.RightBraceToken
 	case tcss.LeftBracketToken:
 		return tcss.RightBracketToken
-	case tcss.LeftParenthesisToken, tcss.FunctionToken:
+	case tcss.LeftParenthesisToken, tcss.FunctionToken, tcss.BadURLToken:
 		return tcss.RightParenthesisToken
 	}
 	return 0

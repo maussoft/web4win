@@ -15,7 +15,7 @@ on) with its own list of known failures in
 `internal/raster/testdata/wpt-*-fail.txt`. Counts are of v0.1.18 with the
 multicol fixes after it.
 
-- **css/CSS2**: 5802 of 5860 pass.
+- **css/CSS2**: 5803 of 5860 pass.
   - [x] XHTML, bidi, collapsing borders, outlines, floats, clearance and
     margin collapsing; `min-content` and `fit-content` widths; abspos
     static positions inside relatively positioned inlines, auto margins
@@ -35,9 +35,13 @@ multicol fixes after it.
     letter-spacing-080, inherit-computed-001, margin-collapse-038)
   - [x] CSS Syntax 3 preprocessing (CR, FF, NUL), escaped at-rule names,
     `@import` with `layer` and `supports()`
-  - [ ] CSS 2.1 error recovery that differs from CSS Syntax 3 and CSS
-    Nesting (declarations-009: an at-rule in a declaration list ends at its
-    `}`; uri-013: `url(foo"bar)` and `url(() }` are bad-url tokens)
+  - [x] CSS 2.1 bad-url tokens (uri-013): a bad url ends where its URL
+    does and a `)` closes it, so `url(foo"bar)` leaves a string open and
+    `url(() }` a parenthesis, where CSS Syntax 3 runs it to the next `)`
+  - [ ] an at-rule in a declaration list as a malformed declaration that
+    runs to the next `;` (declarations-009, as in CSS 2.1): CSS Syntax 3
+    and CSS Nesting end it at its `}` and apply the declarations after
+    `@media {...}` in a style rule, as browsers do, so this one stays
 - **css/selectors**: 110 of 120 pass.
   - [x] own Selectors Level 4 engine: `:is`, `:where`, `:not`, `:has`,
     `:nth-child(An+B of S)`, `:lang()`, `:dir()`, form states, `:open`
@@ -232,8 +236,6 @@ Found while fixing the above, outside the reftests:
 - `@supports` is evaluated by a heuristic (an unknown `(foo: bar)` counts
   as supported, `not (...)` is always false); doing it properly needs a
   list of the properties and values the engine takes.
-- A style attribute stops at a rule-like part (`color: red; a {} color:
-  green` drops the last declaration); check what browsers do.
 - The Windows painter rounds letter-spacing of right-to-left runs to
   whole pixels (left-to-right runs are placed letter by letter).
 - Web fonts that GDI refuses now fall back to the next families of the
