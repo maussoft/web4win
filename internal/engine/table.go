@@ -44,7 +44,9 @@ func (l *layouter) intrinsic(b *Box) (float64, float64) {
 		}
 		l.replacedSize(b, -1, cbH)
 		mn, mx = b.w, b.w
-		if st.Width.IsPct() || st.MaxWidth.IsPct() {
+		if st.Width.IsPct() || st.MaxWidth.IsPct() || b.fillW && st.Width.Auto && st.Height.Auto {
+			// Without a natural width, it is as wide as the line, as
+			// with a percentage width.
 			mn = 0
 		}
 	case !st.Width.Auto && !st.Width.IsPct() && st.Width.Px >= 0 && st.Display != "table-cell":
