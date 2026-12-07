@@ -24,6 +24,7 @@ type painter struct {
 	extX   float64
 	extY   float64
 	linkOf map[*html.Node]string
+	shadow *Shadow // the text shadow that temit draws
 }
 
 func (p *painter) emit(op Op) {
@@ -442,23 +443,57 @@ func (p *painter) deco(fr *frag, ln *line) {
 	p.extent(r)
 }
 
+// temit emits an operation of text or its decorations, or of its shadow:
+// moved and in the colour of p.shadow.
+func (p *painter) temit(op Op) {
+	if s := p.shadow; s != nil {
+		op.X, op.Y = op.X+s.X, op.Y+s.Y
+		op.R.X, op.R.Y = op.R.X+s.X, op.R.Y+s.Y
+		pts := make([]Point, len(op.Pts))
+		for i, pt := range op.Pts {
+			pts[i] = Point{pt.X + s.X, pt.Y + s.Y}
+		}
+		op.Pts = pts
+		op.Color = s.Color
+		if s.Blur > 0 {
+			// Without blurring, a blurred shadow is fainter.
+			op.Color.A = uint8(float64(op.Color.A) * min(1, 2/s.Blur))
+		}
+	}
+	p.emit(op)
+}
+
 func (p *painter) text(fr *frag) {
 	st := fr.st
 	if st.Visibility != "visible" || fr.text == "" {
 		return
 	}
+	if len(st.TextShadow) > 0 && p.shadow == nil {
+		// The shadows are below the text, the first on top.
+		for i := len(st.TextShadow) - 1; i >= 0; i-- {
+			sh := st.TextShadow[i]
+			if sh.Cur {
+				sh.Color = st.Color
+			}
+			p.shadow = &sh
+			p.text(fr)
+		}
+		p.shadow = nil
+	}
+	// Underlines and overlines are below the text, line-throughs over it.
+	p.decorations(fr, decoUnderline|decoOverline)
 	text := fr.text
-	if st.WordSpacing != 0 && strings.ContainsAny(text, " \u00a0") {
+	if st.WordSpacing != 0 && strings.ContainsAny(text, "  ") {
 		// Each word on its own: the spaces are wider than the font's.
 		x := fr.x
 		for text != "" {
-			i := strings.IndexAny(text, " \u00a0")
+			i := strings.IndexAny(text, "  ")
 			w := text
 			if i >= 0 {
 				w = text[:i]
 			}
 			if w != "" {
-				p.emit(Op{Kind: OpText, X: x, Y: fr.y, Text: w, Font: fr.font, Color: st.Color, Spacing: st.LetterSpacing, RTL: fr.rtl})
+				p.temit(Op{Kind: OpText, X: x, Y: fr.y, Text: w, Font: fr.font, Color: st.Color, Spacing: st.LetterSpacing, RTL: fr.rtl})
 				x += fr.font.Width(w) + st.LetterSpacing*float64(utf8.RuneCountInString(w))
 			}
 			if i < 0 {
@@ -469,26 +504,109 @@ func (p *painter) text(fr *frag) {
 			text = text[i+n:]
 		}
 	} else {
-		p.emit(Op{Kind: OpText, X: fr.x, Y: fr.y, Text: text, Font: fr.font, Color: st.Color, Spacing: st.LetterSpacing, RTL: fr.rtl})
+		p.temit(Op{Kind: OpText, X: fr.x, Y: fr.y, Text: text, Font: fr.font, Color: st.Color, Spacing: st.LetterSpacing, RTL: fr.rtl})
 	}
 	asc, desc := fr.font.Ascent(), fr.font.Descent()
 	p.extent(Rect{fr.x, fr.y - asc, fr.w, asc + desc})
-	if st.DecoAll != 0 {
-		th := max(1, math.Round(st.FontSize/16))
-		w := fr.w
-		if strings.HasSuffix(text, " ") {
-			w -= fr.font.Width(" ")
+	p.decorations(fr, decoLineThrough)
+}
+
+// decorations paints the lines of the kinds in mask that the boxes the
+// text is in decorate it with: each with the colour, style, thickness and
+// font of its box.
+func (p *painter) decorations(fr *frag, mask int) {
+	w := fr.w
+	if strings.HasSuffix(fr.text, " ") {
+		w -= fr.font.Width(" ")
+	}
+	if w <= 0 {
+		return
+	}
+	for i, ds := range fr.st.Decos {
+		lines := ds.Deco & mask
+		if lines == 0 {
+			continue
 		}
-		if st.DecoAll&decoUnderline != 0 {
-			uy := math.Round(fr.y + max(1, desc*0.4))
-			p.emit(Op{Kind: OpFill, R: Rect{fr.x, uy, w, th}, Color: st.Color})
+		base, fs := fr.y, ds
+		if i < len(fr.decoAt) {
+			base += fr.decoAt[i].dy
+			fs = fr.decoAt[i].font
 		}
-		if st.DecoAll&decoLineThrough != 0 {
-			p.emit(Op{Kind: OpFill, R: Rect{fr.x, math.Round(fr.y - asc*0.32), w, th}, Color: st.Color})
+		f := p.l.font(fs)
+		asc, desc := f.Ascent(), f.Descent()
+		th0 := max(1, math.Round(fs.FontSize/16))
+		th := th0
+		if !ds.DecoThick.Auto {
+			th = max(1, math.Floor(ds.DecoThick.Px+0.01))
 		}
-		if st.DecoAll&decoOverline != 0 {
-			p.emit(Op{Kind: OpFill, R: Rect{fr.x, math.Round(fr.y - asc), w, th}, Color: st.Color})
+		if lines&decoUnderline != 0 {
+			y := math.Round(base + max(1, desc*0.4))
+			if ds.UnderPos == "under" {
+				y = math.Round(base + desc)
+			}
+			if o := ds.UnderOffset; !o.Auto {
+				// From the alphabetic baseline, or the bottom of the text.
+				y = base + o.Px + o.Pct/100*ds.FontSize
+				if ds.UnderPos == "under" {
+					y += desc
+				}
+				y = math.Round(y)
+			}
+			p.decoLine(ds, fr.x, y, w, th)
 		}
+		if lines&decoOverline != 0 {
+			// It grows up from the top of the text.
+			p.decoLine(ds, fr.x, math.Round(base-asc)-(th-th0), w, th)
+		}
+		if lines&decoLineThrough != 0 {
+			// It grows both ways from its middle.
+			p.decoLine(ds, fr.x, math.Round(base-asc*0.32+th0/2-th/2), w, th)
+		}
+	}
+}
+
+// decoLine paints a text decoration line of the style of ds with its top
+// left corner at x, y.
+func (p *painter) decoLine(ds *Style, x, y, w, th float64) {
+	c := ds.DecoColor
+	switch ds.DecoStyle {
+	case "double":
+		p.temit(Op{Kind: OpFill, R: Rect{x, y, w, th}, Color: c})
+		p.temit(Op{Kind: OpFill, R: Rect{x, y + 2*th, w, th}, Color: c})
+	case "dotted", "dashed":
+		on, period := th, 2*th
+		if ds.DecoStyle == "dashed" {
+			on, period = 3*th, 5*th
+		}
+		// The pattern is in phase across the pieces of text.
+		for g := math.Floor(x/period) * period; g < x+w; g += period {
+			if l, r := max(g, x), min(g+on, x+w); r > l {
+				p.temit(Op{Kind: OpFill, R: Rect{l, y, r - l, th}, Color: c})
+			}
+		}
+	case "wavy":
+		// A zigzag, two thicknesses high, in phase across the pieces of
+		// text.
+		amp := 2 * th
+		step := 2 * th
+		at := func(gx float64) Point {
+			t := math.Mod(gx/step, 2) // 0 to 1 down, 1 to 2 up
+			if t > 1 {
+				t = 2 - t
+			}
+			return Point{gx, y + amp*t}
+		}
+		pts := []Point{at(x)}
+		for g := (math.Floor(x/step) + 1) * step; g < x+w; g += step {
+			pts = append(pts, at(g))
+		}
+		pts = append(pts, at(x+w))
+		for i := len(pts) - 1; i >= 0; i-- {
+			pts = append(pts, Point{pts[i].X, pts[i].Y + th})
+		}
+		p.temit(Op{Kind: OpPoly, Pts: pts, Color: c})
+	default:
+		p.temit(Op{Kind: OpFill, R: Rect{x, y, w, th}, Color: c})
 	}
 }
 

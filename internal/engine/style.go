@@ -74,6 +74,14 @@ type Style struct {
 	computedBorderW                [4]float64 // BorderWidth before a style of none makes it 0
 	Deco                           int        // text-decoration-line of this box
 	DecoAll                        int        // with those of its ancestors
+	DecoStyle                      string     // text-decoration-style: "" for solid
+	DecoColor                      css.Color  // text-decoration-color, unless decoColorCur
+	decoColorCur                   bool       // text-decoration-color is currentColor
+	DecoThick                      css.Length // text-decoration-thickness in px; Auto for auto
+	UnderOffset                    css.Length // text-underline-offset; Auto for auto
+	UnderPos                       string     // text-underline-position: "" for auto, or under
+	Decos                          []*Style   // the styles of the boxes whose decorations the text has
+	TextShadow                     []Shadow
 	TextTransform                  string
 	WSCollapse                     string // white-space-collapse: "" for collapse, preserve, preserve-breaks, ...
 	NoWrap                         bool   // text-wrap-mode: nowrap
@@ -118,6 +126,7 @@ type Style struct {
 	ContainPaint                   bool   // contain: paint clips like overflow
 	boxParent                      string // the display of the parent box, past display: contents
 	rootSize, vw, vh, scale        float64
+	initial                        bool // the style of the parent of the root element
 }
 
 var logicalSizes = map[string]string{
@@ -138,7 +147,7 @@ func (s *Style) inherit() *Style {
 		VAlign: "baseline", FlexDir: "row", FlexWrap: "nowrap",
 		Justify: "flex-start", AlignItems: "stretch", AlignSelf: "auto", AlignContent: "stretch",
 		Shrink: 1, Basis: css.Auto, RowGap: css.Px(0), ColGap: css.Px(0),
-		ObjectFit: "fill",
+		ObjectFit: "fill", decoColorCur: true, DecoThick: css.Auto,
 	}
 	c.Color, c.FontFamily, c.FontSize, c.FontWeight, c.Italic, c.SmallCaps = s.Color, s.FontFamily, s.FontSize, s.FontWeight, s.Italic, s.SmallCaps
 	c.sizeKW, c.monoScaled = s.sizeKW, s.monoScaled
@@ -155,6 +164,7 @@ func (s *Style) inherit() *Style {
 	c.Visibility, c.BorderCollapse, c.BorderSpacing, c.Cursor = s.Visibility, s.BorderCollapse, s.BorderSpacing, s.Cursor
 	c.BorderSpacingV = s.BorderSpacingV
 	c.Vars, c.DecoAll, c.WordBreak, c.Hyphens = s.Vars, s.DecoAll, s.WordBreak, s.Hyphens
+	c.Decos, c.UnderOffset, c.UnderPos, c.TextShadow = s.Decos, s.UnderOffset, s.UnderPos, s.TextShadow
 	c.rootSize, c.vw, c.vh, c.scale = s.rootSize, s.vw, s.vh, s.scale
 	return c
 }
@@ -163,11 +173,13 @@ func (s *Style) inherit() *Style {
 func rootStyle(vw, vh, scale float64) *Style {
 	s := &Style{
 		Color: css.Color{A: 255}, FontFamily: []string{"serif"}, FontSize: 16 * scale,
-		FontWeight: 400, TextAlign: "start", TabSize: 8, Visibility: "visible",
+		FontWeight: 400, TextAlign: "start", TabSize: 8, Visibility: "visible", UnderOffset: css.Auto,
 		ListType: "disc", ListPos: "outside", Cursor: "auto", TextIndent: css.Px(0),
 		rootSize: 16 * scale, vw: vw, vh: vh, scale: scale, sizeKW: true,
 	}
-	return s.inherit()
+	c := s.inherit()
+	c.initial = true
+	return c
 }
 
 func (s *Style) units() css.Units {
@@ -744,22 +756,41 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			}
 		}
 	case "text-align":
+		// The shorthand of text-align-all and text-align-last.
+		last := ""
 		switch lv {
 		case "left", "right", "center", "justify", "start", "end":
 			s.TextAlign = lv
+		case "justify-all":
+			s.TextAlign, last = "justify", "justify"
+		case "match-parent":
+			// The start or end of the parent, as left or right.
+			s.TextAlign = parent.TextAlign
+			if a := parent.TextAlign; (a == "start" || a == "end") && !parent.initial {
+				s.TextAlign = map[bool]string{true: "left", false: "right"}[(a == "start") == (parent.Direction != "rtl")]
+			}
+			last = parent.TextAlignLast
 		case "-webkit-center", "-moz-center":
 			s.TextAlign = "center"
 		case "-webkit-left", "-moz-left":
 			s.TextAlign = "left"
 		case "-webkit-right", "-moz-right":
 			s.TextAlign = "right"
+		default:
+			return
 		}
+		s.TextAlignLast = last
 	case "empty-cells":
 		switch lv {
 		case "show":
 			s.HideEmpty = false
 		case "hide":
 			s.HideEmpty = true
+		}
+	case "text-align-all":
+		switch lv {
+		case "left", "right", "center", "justify", "start", "end":
+			s.TextAlign = lv
 		}
 	case "text-align-last":
 		switch lv {
@@ -768,34 +799,26 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		case "left", "right", "center", "justify", "start", "end":
 			s.TextAlignLast = lv
 		}
-	case "text-decoration", "text-decoration-line":
-		d := 0
-		for _, x := range css.Fields(lv) {
-			switch x {
-			case "underline":
-				d |= decoUnderline
-			case "overline":
-				d |= decoOverline
-			case "line-through":
-				d |= decoLineThrough
-			case "none", "blink":
-			case "solid", "double", "dotted", "dashed", "wavy", "auto", "from-font":
-				if prop != "text-decoration" {
-					return
-				}
-			default:
-				// A colour or thickness of the shorthand; anything else
-				// makes it invalid.
-				if _, _, ok := css.ParseColor(x); ok && prop == "text-decoration" {
-					continue
-				}
-				if _, ok := s.length(x); ok && prop == "text-decoration" {
-					continue
-				}
-				return
-			}
+	case "text-decoration", "text-decoration-line", "text-decoration-color", "text-decoration-style", "text-decoration-thickness",
+		"-webkit-text-decoration", "-webkit-text-decoration-line", "-webkit-text-decoration-color", "-webkit-text-decoration-style":
+		s.setDecoration(strings.TrimPrefix(prop, "-webkit-"), lv)
+	case "text-shadow":
+		if sh, ok := s.parseShadows(lv, false); ok {
+			s.TextShadow = sh
 		}
-		s.Deco = d
+	case "text-underline-offset":
+		if lv == "auto" {
+			s.UnderOffset = css.Auto
+		} else if l, ok := s.length(lv); ok && !l.Auto {
+			s.UnderOffset = l // a percentage is of the font size where it is used
+		}
+	case "text-underline-position":
+		switch lv {
+		case "auto", "from-font", "left", "right":
+			s.UnderPos = ""
+		case "under", "under left", "under right", "left under", "right under":
+			s.UnderPos = "under"
+		}
 	case "text-transform":
 		s.TextTransform = lv
 	case "white-space", "white-space-collapse", "text-wrap", "text-wrap-mode", "text-wrap-style":
@@ -1479,6 +1502,8 @@ func (s *Style) copyProp(prop string, p *Style) {
 	case "line-height":
 		s.LineHeight, s.lineFactor, s.lineZero = p.LineHeight, p.lineFactor, p.lineZero
 	case "text-align":
+		s.TextAlign, s.TextAlignLast = p.TextAlign, p.TextAlignLast
+	case "text-align-all":
 		s.TextAlign = p.TextAlign
 	case "text-align-last":
 		s.TextAlignLast = p.TextAlignLast
@@ -1494,8 +1519,22 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.OutlineColor, s.outlineColorSet = p.OutlineColor, true
 	case "outline-offset":
 		s.OutlineOffset = p.OutlineOffset
-	case "text-decoration", "text-decoration-line":
+	case "text-decoration", "-webkit-text-decoration":
+		s.Deco, s.DecoStyle, s.DecoColor, s.decoColorCur, s.DecoThick = p.Deco, p.DecoStyle, p.DecoColor, p.decoColorCur, p.DecoThick
+	case "text-decoration-line", "-webkit-text-decoration-line":
 		s.Deco = p.Deco
+	case "text-decoration-style", "-webkit-text-decoration-style":
+		s.DecoStyle = p.DecoStyle
+	case "text-decoration-color", "-webkit-text-decoration-color":
+		s.DecoColor, s.decoColorCur = p.DecoColor, p.decoColorCur
+	case "text-decoration-thickness":
+		s.DecoThick = p.DecoThick
+	case "text-shadow":
+		s.TextShadow = p.TextShadow
+	case "text-underline-offset":
+		s.UnderOffset = p.UnderOffset
+	case "text-underline-position":
+		s.UnderPos = p.UnderPos
 	case "text-transform":
 		s.TextTransform = p.TextTransform
 	case "white-space":
@@ -1590,14 +1629,14 @@ func (s *Style) copyProp(prop string, p *Style) {
 
 var inheritedProps = map[string]bool{
 	"color": true, "font": true, "font-family": true, "font-size": true, "font-weight": true,
-	"font-style": true, "font-variant": true, "line-height": true, "text-align": true, "text-align-last": true, "empty-cells": true,
+	"font-style": true, "font-variant": true, "line-height": true, "text-align": true, "text-align-all": true, "text-align-last": true, "empty-cells": true,
 	"text-transform": true, "white-space": true, "text-indent": true, "letter-spacing": true,
 	"word-spacing": true, "list-style": true, "list-style-type": true, "list-style-position": true,
 	"list-style-image": true, "visibility": true, "border-collapse": true, "border-spacing": true,
 	"cursor": true, "quotes": true, "direction": true, "word-break": true, "overflow-wrap": true,
 	"word-wrap": true, "white-space-collapse": true, "text-wrap": true, "text-wrap-mode": true,
 	"text-wrap-style": true, "tab-size": true, "-moz-tab-size": true, "line-break": true, "hyphens": true,
-	"-webkit-hyphens": true,
+	"-webkit-hyphens": true, "text-underline-offset": true, "text-underline-position": true, "text-shadow": true,
 }
 
 // initialStyle returns a style with initial values, for "initial".
@@ -1676,6 +1715,18 @@ func (s *Style) finish(parent *Style) {
 	}
 	if s.Display == "inline-grid" {
 		s.Display = "inline-block"
+	}
+	if s.decoColorCur {
+		s.DecoColor = s.Color
+	}
+	switch {
+	case s.Display != "contents" && (s.outOfFlow() || s.floats() || strings.HasPrefix(s.Display, "inline-")):
+		// The decorations of the ancestors do not reach into boxes out
+		// of the flow and atomic inline boxes.
+		s.Decos, s.DecoAll = nil, 0
+	}
+	if s.Deco != 0 {
+		s.Decos = append(s.Decos[:len(s.Decos):len(s.Decos)], s)
 	}
 	s.DecoAll |= s.Deco
 }
@@ -1864,6 +1915,114 @@ func (s *Style) setWhiteSpace(prop, lv string) {
 		}
 	}
 	s.WSCollapse, s.NoWrap, s.WrapStyle = collapse, noWrap, style
+}
+
+// parseShadows parses the value of text-shadow, or box-shadow with its
+// spread and inset; ok is false when it is invalid.
+func (s *Style) parseShadows(lv string, box bool) (shadows []Shadow, ok bool) {
+	if lv == "none" {
+		return nil, true
+	}
+	n := 3
+	if box {
+		n = 4
+	}
+	for _, g := range css.Groups(css.Fields(lv)) {
+		sh := Shadow{Cur: true}
+		var ls []float64
+		gotColor := false
+		for _, x := range g {
+			if x == "inset" && box && !sh.Inset {
+				sh.Inset = true
+			} else if c, cur, ok := css.ParseColor(x); ok && x != "0" && !gotColor {
+				sh.Color, sh.Cur, gotColor = c, cur, true
+			} else if p, ok := s.px(x); ok && len(ls) < n {
+				ls = append(ls, p)
+			} else {
+				return nil, false
+			}
+		}
+		if len(ls) < 2 || len(ls) >= 3 && ls[2] < 0 {
+			return nil, false
+		}
+		sh.X, sh.Y = ls[0], ls[1]
+		if len(ls) >= 3 {
+			sh.Blur = ls[2]
+		}
+		if len(ls) == 4 {
+			sh.Spread = ls[3]
+		}
+		shadows = append(shadows, sh)
+	}
+	return shadows, true
+}
+
+// setDecoration sets text-decoration, the shorthand of the line, style,
+// colour and thickness of text decorations, or one of these longhands.
+// Invalid values are ignored.
+func (s *Style) setDecoration(prop, lv string) {
+	lines, style, color, cur, thick := s.Deco, s.DecoStyle, s.DecoColor, s.decoColorCur, s.DecoThick
+	if prop == "text-decoration" {
+		// Omitted longhands are initial.
+		lines, style, color, cur, thick = 0, "", css.Color{}, true, css.Auto
+	}
+	var gotLine, gotStyle, gotColor, gotThick bool
+	f := css.Fields(lv)
+	if len(f) == 0 {
+		return
+	}
+	for _, x := range f {
+		switch x {
+		case "underline", "overline", "line-through", "blink":
+			if gotLine && lines == 0 || prop != "text-decoration" && prop != "text-decoration-line" {
+				return
+			}
+			if !gotLine {
+				lines = 0
+			}
+			gotLine = true
+			lines |= map[string]int{"underline": decoUnderline, "overline": decoOverline, "line-through": decoLineThrough}[x]
+			continue
+		case "none":
+			if gotLine || prop != "text-decoration" && prop != "text-decoration-line" {
+				return
+			}
+			gotLine, lines = true, 0
+			continue
+		case "solid", "double", "dotted", "dashed", "wavy":
+			if gotStyle || prop != "text-decoration" && prop != "text-decoration-style" {
+				return
+			}
+			gotStyle, style = true, x
+			if x == "solid" {
+				style = ""
+			}
+			continue
+		case "auto", "from-font":
+			if gotThick || prop != "text-decoration" && prop != "text-decoration-thickness" {
+				return
+			}
+			gotThick, thick = true, css.Auto
+			continue
+		}
+		if c, isCur, ok := css.ParseColor(x); ok {
+			if gotColor || prop != "text-decoration" && prop != "text-decoration-color" {
+				return
+			}
+			gotColor, color, cur = true, c, isCur
+			continue
+		}
+		if l, ok := s.length(x); ok && !l.Auto {
+			if gotThick || prop != "text-decoration" && prop != "text-decoration-thickness" {
+				return
+			}
+			// A percentage is of the font size.
+			gotThick, thick = true, css.Px(l.Px+l.Pct/100*s.FontSize)
+			continue
+		}
+		return
+	}
+	s.Deco, s.DecoStyle, s.DecoColor, s.decoColorCur, s.DecoThick = lines, style, color, cur, thick
 }
 
 // preserveSpaces tells whether spaces and tabs are kept as they are.

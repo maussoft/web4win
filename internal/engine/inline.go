@@ -72,7 +72,17 @@ type frag struct {
 	box         *Box
 	first, last bool // a deco frag has the left / right edge of its box
 	seq         int
-	rtl         bool // the text is a right-to-left run, in logical order
+	rtl         bool     // the text is a right-to-left run, in logical order
+	decoAt      []decoAt // where the decorations of each box in st.Decos are
+}
+
+// decoAt is where the decorations of a box are drawn on a piece of text:
+// at the baseline of the box, dy from that of the text, and with the
+// metrics of the font of font: the box, or the block of the line for a
+// decoration that a block passes down.
+type decoAt struct {
+	dy   float64
+	font *Style
 }
 
 type line struct {
@@ -1221,6 +1231,27 @@ trail:
 		k.spanRects = append(k.spanRects, r)
 		decos = append(decos, frag{kind: fDeco, x: r.X, y: r.Y, w: r.W, h: r.H, box: k, st: k.st, first: sp.first, last: isLast, seq: sp.seq})
 	}
+	// The decorations of a box are at its baseline, not at that of the
+	// text in it that vertical-align moves; they move with the text that
+	// relative positioning moves.
+	decoBase := func(st *Style, s float64) []decoAt {
+		if len(st.Decos) == 0 {
+			return nil
+		}
+		at := make([]decoAt, len(st.Decos))
+		for i, ds := range st.Decos {
+			at[i] = decoAt{-s, b.st}
+			if ds == b.st {
+				at[i].font = ds
+			}
+			for _, ob := range os {
+				if ob.box.st == ds {
+					at[i] = decoAt{ob.shift - s, ds}
+				}
+			}
+		}
+		return at
+	}
 	var run *frag
 	flushRun := func() {
 		if run != nil {
@@ -1277,7 +1308,7 @@ trail:
 				run.w += w
 			} else {
 				flushRun()
-				run = &frag{kind: fText, x: x + dx, y: baseline + s + dy, w: w, text: it.text, st: it.st, font: it.font, rtl: rtl}
+				run = &frag{kind: fText, x: x + dx, y: baseline + s + dy, w: w, text: it.text, st: it.st, font: it.font, rtl: rtl, decoAt: decoBase(it.st, s)}
 			}
 			x += w
 		case itAtomic:
@@ -1531,8 +1562,16 @@ func inheritFirstLine(c, st, op, np *Style) {
 	}
 	if all {
 		c.DecoAll = np.DecoAll
+		c.Decos = np.Decos
 	} else {
 		c.DecoAll = st.DecoAll | np.DecoAll
+		// Those of the first line, and those st has below op.
+		c.Decos = slices.Clone(np.Decos)
+		for _, d := range st.Decos {
+			if !slices.Contains(op.Decos, d) && !slices.Contains(c.Decos, d) {
+				c.Decos = append(c.Decos, d)
+			}
+		}
 	}
 }
 
