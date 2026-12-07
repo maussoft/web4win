@@ -153,8 +153,8 @@ func (l *layouter) ellipsize(b *Box, ln *line, ell string, edge float64, rtl, al
 	if len(pcs) > 0 && end > limit+0.01 {
 		found := false
 		if always {
-			// After the last soft wrap opportunity where it fits.
-			opp := false
+			// After the last soft wrap opportunity where it fits; the
+			// start of the line is one too.
 			for n, pc := range pcs {
 				fr := &ln.frags[pc.i]
 				if fr.kind == fAtomic {
@@ -172,7 +172,6 @@ func (l *layouter) ellipsize(b *Box, ln *line, ell string, edge float64, rtl, al
 					if fr.text[j] != ' ' {
 						continue
 					}
-					opp = true
 					var t string
 					if pre {
 						t = strings.TrimRight(fr.text[:j], " ")
@@ -187,7 +186,7 @@ func (l *layouter) ellipsize(b *Box, ln *line, ell string, edge float64, rtl, al
 					}
 				}
 			}
-			if !found && opp {
+			if !found {
 				cutAt(0, "") // all of it goes
 				found = true
 			}
