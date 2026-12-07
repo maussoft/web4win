@@ -1466,11 +1466,24 @@ func (l *layouter) replacedSize(b *Box, cbW, cbH float64) {
 		return h * ratio
 	}
 	var w, h float64
-	wSet := !st.Width.Auto && (!st.Width.IsPct() || cbW >= 0)
-	hSet := !st.Height.Auto && (!st.Height.IsPct() || cbH >= 0)
+	wSet := !st.Width.Auto && (!st.Width.IsPct() || cbW >= 0) || st.Width.Kw == css.KwStretch && cbW >= 0
+	hSet := !st.Height.Auto && (!st.Height.IsPct() || cbH >= 0) || st.Height.Kw == css.KwStretch && cbH >= 0
+	// stretch fills the containing block with the margin box.
+	specW := func() float64 {
+		if st.Width.Kw == css.KwStretch {
+			return max(0, cbW-b.m[1]-b.m[3]-b.bpH())
+		}
+		return b.contentWidth(st.Width, cbW)
+	}
+	specH := func() float64 {
+		if st.Height.Kw == css.KwStretch {
+			return max(0, cbH-b.m[0]-b.m[2]-b.bpV())
+		}
+		return b.contentHeight(st.Height, cbH)
+	}
 	switch {
 	case wSet && hSet:
-		w, h = b.contentWidth(st.Width, cbW), b.contentHeight(st.Height, cbH)
+		w, h = specW(), specH()
 	case !wSet && !hSet && b.fillW && cbW >= 0:
 		// As a block would: the width of the containing block.
 		w = max(0, cbW-b.m[1]-b.m[3]-b.bpH())
@@ -1480,14 +1493,14 @@ func (l *layouter) replacedSize(b *Box, cbW, cbH float64) {
 			h = ih
 		}
 	case wSet:
-		w = b.contentWidth(st.Width, cbW)
+		w = specW()
 		if ratio > 0 {
 			h = hOf(w)
 		} else {
 			h = ih
 		}
 	case hSet:
-		h = b.contentHeight(st.Height, cbH)
+		h = specH()
 		if ratio > 0 {
 			w = wOf(h)
 		} else {
