@@ -14,15 +14,18 @@ Each suite runs as its own test (`TestWPTCSS2`, `TestWPTSelectors` and so
 on) with its own list of known failures in
 `internal/raster/testdata/wpt-*-fail.txt`. Counts are of v0.1.11 plus the commits after it.
 
-- **css/CSS2**: 5792 of 5860 pass.
+- **css/CSS2**: 5797 of 5860 pass.
   - [x] XHTML, bidi, collapsing borders, outlines, floats, clearance and
     margin collapsing; `min-content` and `fit-content` widths; abspos
     static positions inside relatively positioned inlines, auto margins
     in all direction combinations
   - [x] WOFF `@font-face` (line-height-203/206, content-height-005)
-  - [ ] multicol: floats-clear-multicol-*, column-visibility-004,
-    border-collapse-visibility-collapse-*
-  - [ ] table captions wider than the table grid (floats-wrap-bfc-006)
+  - [x] `visibility: collapse` on rows and columns (column-visibility-004,
+    border-collapse-visibility-collapse-*)
+  - [ ] multicol: floats-clear-multicol-*
+  - [ ] table captions wider than the table grid (floats-wrap-bfc-006): the
+    test wants the grid narrower than the caption, as in CSS 2.1, where
+    CSS Tables 3 makes the table as wide as the caption
   - [ ] HTML in `<object>` (root-canvas-001), iframes (\*-iframe-paint-order)
   - [ ] font metric differences with the reference fonts (css1 c55xx margin
     and padding tests, \*-replaced-height-002, em-inherit tests)
@@ -84,12 +87,17 @@ on) with its own list of known failures in
   - [ ] multicol, writing modes, sticky after scrolling (needs script),
     an inline that starts right after a soft break as containing block
     (position-absolute-in-inline-004), print iframes
-- **css/css-tables**: 120 of 145 pass.
+- **css/css-tables**: 136 of 145 pass.
   - [x] column widths from `<col>`, spanning cells, empty columns,
     intrinsic sizes with min and max widths, percentage padding
   - [x] abspos tables
-  - [ ] `visibility: collapse` on columns, writing modes, collapsed
-    border painting, row and column background images
+  - [x] `visibility: collapse` on rows and columns, collapsed borders in
+    their style with joints and right-to-left tables, row and column
+    backgrounds behind whole cells, the `rules` attribute, overflow
+    clips without captions
+  - [ ] writing modes, percentage heights in cells, print,
+    background-image-column (gradient edge pixels),
+    collapsed-border-background-inset
 - **css/css-lists**: 151 of 160 pass.
   - [x] list-item counter, reversed lists, `::marker`, `counter-set`,
     `@counter-style`, markers as bidi isolates, gradient markers,
