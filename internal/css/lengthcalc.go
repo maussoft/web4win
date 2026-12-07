@@ -181,6 +181,9 @@ func evalLengthSum(s string, u Units) (calcLen, bool) {
 		if n, unit, ok := splitNumber(t); ok && unit == "" {
 			return calcLen{px: n, num: true}, true
 		}
+		if u.sizeSet && strings.EqualFold(t, "size") {
+			return calcLen{px: u.size}, true
+		}
 		if d, ok := mathConst(strings.ToLower(t)); ok {
 			return calcLen{px: d.V, num: true}, true
 		}

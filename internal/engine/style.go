@@ -731,7 +731,14 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 				return
 			}
 			if l.Kw == css.KwStretch && l.Auto && (strings.HasPrefix(prop, "max") || strings.HasPrefix(prop, "min")) {
-				l = css.Pct(100)
+				if l.CalcSize() {
+					l = css.WithCalcSize(css.Pct(100), l.OfSize)
+				} else {
+					l = css.Pct(100)
+				}
+			}
+			if l.CalcSize() && l.Auto && l.Kw == css.KwNone && strings.HasPrefix(prop, "max") {
+				return // calc-size(auto, ...) is not valid for max sizes
 			}
 		} else {
 			l, ok = s.length(lv)
@@ -742,7 +749,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		if !ok {
 			return
 		}
-		if l.Auto && l.Kw == css.KwNone && (prop == "min-width" || prop == "min-height") {
+		if l.Auto && l.Kw == css.KwNone && !l.CalcSize() && (prop == "min-width" || prop == "min-height") {
 			l = css.Auto
 		}
 		switch prop {
@@ -1771,6 +1778,10 @@ func negativeLength(l css.Length) bool {
 // fit-content() or stretch() function. sized tells that the value is one of
 // these, ok that it is valid.
 func (s *Style) sizeValue(lv string) (l css.Length, ok, sized bool) {
+	if basis, sum, isCS := css.SplitCalcSize(lv); isCS {
+		l, ok = s.calcSize(basis, sum)
+		return l, ok, true
+	}
 	if kw := sizeKeyword(lv); kw != css.KwNone {
 		// A content size is auto with a marker, Px -1, and Pct 1 for
 		// min-content, 2 for max-content.
@@ -1800,6 +1811,36 @@ func (s *Style) sizeValue(lv string) (l css.Length, ok, sized bool) {
 		l.Auto, l.Kw = true, css.KwFitContent
 	}
 	return l, true, true
+}
+
+// calcSize parses calc-size(basis, sum). The basis is any, auto, a sizing
+// keyword, a length or percentage, or calc-size() again.
+func (s *Style) calcSize(basis, sum string) (css.Length, bool) {
+	var b css.Length
+	switch {
+	case basis == "any":
+		b = css.Px(0)
+	case basis == "auto":
+		b = css.Auto
+	case sizeKeyword(basis) != css.KwNone:
+		b, _, _ = s.sizeValue(basis)
+	default:
+		var ok bool
+		if ib, is, isCS := css.SplitCalcSize(basis); isCS {
+			if b, ok = s.calcSize(ib, is); !ok {
+				return b, false
+			}
+			break
+		}
+		if b, ok = s.length(basis); !ok || b.Auto || negativeLength(b) {
+			return b, false
+		}
+	}
+	f, ok := css.CalcSizeSum(sum, s.units(), basis == "any")
+	if !ok {
+		return b, false
+	}
+	return css.WithCalcSize(b, f), true
 }
 
 func (s *Style) setFlex(lv string) {

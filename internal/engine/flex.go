@@ -344,7 +344,7 @@ func (l *layouter) layoutFlexSized(c *Box, cssH, pctH float64) {
 			mainSize = max(mainSize, s)
 		}
 		c.contentH = mainSize
-		mainSize = c.clampH(mainSize, c.parentHeight())
+		mainSize = c.clampH(c.calcH(st.Height, mainSize, c.parentHeight()), c.parentHeight())
 	}
 	for _, ln := range lines {
 		resolveFlexible(ln.items, mainSize, gapMain, outerMain)
@@ -418,7 +418,7 @@ func (l *layouter) layoutFlexSized(c *Box, cssH, pctH float64) {
 	if innerCross < 0 {
 		// A row without a definite height.
 		c.contentH = total
-		innerCross = c.clampH(total, c.parentHeight())
+		innerCross = c.clampH(c.calcH(st.Height, total, c.parentHeight()), c.parentHeight())
 	}
 
 	// align-content distributes the free space between the lines.
@@ -1057,6 +1057,14 @@ func (l *layouter) newFlexItem(k, c *Box, ax flexAxes, pctMain float64) *flexIte
 		}
 		it.minMain = max(0, s)
 	}
+	if minProp.CalcSize() && minProp.Auto {
+		// calc-size() of the automatic minimum or the sizing keyword.
+		if row {
+			it.minMain = k.calcW(minProp, it.minMain, c.w)
+		} else {
+			it.minMain = k.calcH(minProp, it.minMain, pctMain)
+		}
+	}
 	if k.kind == kTable {
 		// A table is never smaller than its content. In a column, its
 		// sizes are of the table box, without the captions that are in
@@ -1276,6 +1284,9 @@ func (l *layouter) flexIntrinsic(b *Box) (float64, float64) {
 			}
 			it.minM = max(0, s)
 		}
+		if ks.MinWidth.CalcSize() && ks.MinWidth.Auto {
+			it.minM = k.calcW(ks.MinWidth, it.minM, 0)
+		}
 		it.base = max(0, it.base)
 		it.scaled = ks.Shrink * it.base
 		items[i] = it
@@ -1432,7 +1443,7 @@ func (l *layouter) flexColumnIntrinsic(b *Box, kids []*Box) (float64, float64) {
 // max-width: the sizes of its content.
 func (l *layouter) contentIntrinsic(b *Box) (float64, float64) {
 	st := b.st
-	if st.Width.Auto && st.MinWidth.Auto && st.MaxWidth.Auto && !widthKeywords(st) {
+	if st.Width.Auto && st.MinWidth.Auto && st.MaxWidth.Auto && !widthKeywords(st) && !st.Width.CalcSize() && !st.MinWidth.CalcSize() {
 		return l.intrinsic(b)
 	}
 	saved, mn0, mx0, done := b.st, b.minW, b.maxW, b.intrDone

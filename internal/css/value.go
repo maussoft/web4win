@@ -110,6 +110,9 @@ type Length struct {
 	// Kw is a sizing keyword, such as min-content, which is also Auto.
 	// fit-content() keeps its argument in the rest, see Arg.
 	Kw Keyword
+	// sz is the calculation of calc-size() with a sizing keyword or auto
+	// as its basis, which the rest of the length is; see OfSize.
+	sz *sizeCalc
 }
 
 // Keyword is a sizing keyword of CSS Box Sizing.
@@ -191,6 +194,9 @@ type Units struct {
 	// Scale is the number of device pixels per CSS pixel (zoom and DPI),
 	// applied to absolute units. 0 means 1.
 	Scale float64
+	// size is the value of the keyword size in calc-size(), when sizeSet.
+	size    float64
+	sizeSet bool
 }
 
 func (u Units) scale() float64 {

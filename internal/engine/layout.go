@@ -381,6 +381,9 @@ func (b *Box) clampW(w, cbW float64) float64 {
 	w = b.kwMaxW(w, cbW)
 	if !b.st.MinWidth.Auto && (!b.st.MinWidth.IsPct() || cbW >= 0) {
 		w = max(w, b.contentWidth(b.st.MinWidth, cbW))
+	} else if k := b.st.MinWidth; k.CalcSize() && k.Kw == css.KwNone {
+		// calc-size(auto, ...): of the automatic minimum, 0 here.
+		w = max(w, b.calcW(k, 0, cbW))
 	}
 	return max(0, b.kwMinW(w, cbW))
 }
@@ -390,7 +393,7 @@ func (b *Box) definiteHeight(cbH float64) float64 {
 	h := b.st.Height
 	if h.Auto && h.Kw == css.KwStretch && cbH >= 0 && b.kind != kReplaced {
 		// The margin box fills the containing block.
-		return b.clampH(max(0, cbH-b.m[0]-b.m[2]-b.bpV()), cbH)
+		return b.clampH(b.calcH(h, max(0, cbH-b.m[0]-b.m[2]-b.bpV()), cbH), cbH)
 	}
 	if h.Auto || h.IsPct() && cbH < 0 {
 		return -1
@@ -406,6 +409,8 @@ func (b *Box) clampH(h, cbH float64) float64 {
 	if !b.st.MinHeight.Auto {
 		// Percentages of a height that is not known are of 0 (CSS 2 10.7).
 		h = max(h, b.contentHeight(b.st.MinHeight, max(0, cbH)))
+	} else if k := b.st.MinHeight; k.CalcSize() && k.Kw == css.KwNone {
+		h = max(h, b.calcH(k, 0, cbH))
 	}
 	return max(0, h)
 }
@@ -847,7 +852,14 @@ func (l *layouter) blockWidth(b *Box, x, avail, cbW, cbH float64) {
 		}
 		if b.blockRatio() > 0 {
 			mn, _ := l.intrinsic(b)
+			if st.Width.CalcSize() || st.MinWidth.CalcSize() {
+				// calc-size() applies to the size of the content.
+				mn, _ = l.contentIntrinsic(b)
+			}
 			w = b.ratioWidth(w, mn-b.bpH(), cbH)
+		}
+		if !st.Width.Content() {
+			w = b.calcW(st.Width, w, cbW)
 		}
 		w = b.clampW(w, cbW)
 	} else {
@@ -1185,10 +1197,12 @@ func (l *layouter) layoutFlow(b *Box, cssH float64, mc *margins, fl *floats, col
 	b.contentH = content
 	if cssH >= 0 {
 		if b.ratioGrow {
-			h = max(h, cssH)
+			h = max(b.calcH(b.st.MinHeight, h, b.parentHeight()), cssH)
 		} else {
 			h = cssH
 		}
+	} else {
+		h = b.calcH(b.st.Height, h, b.parentHeight())
 	}
 	kwH := content // the min-content and max-content height
 	if rh := b.ratioHeight(b.parentHeight()); rh >= 0 {

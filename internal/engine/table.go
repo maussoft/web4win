@@ -114,6 +114,10 @@ func (l *layouter) intrinsic(b *Box) (float64, float64) {
 		mn, mx = l.ratioIntrinsic(b, mn, mx)
 	}
 	mn, mx = l.kwIntrinsic(b, mn, mx)
+	if k := st.MinWidth; k.CalcSize() && k.Kw == css.KwNone {
+		c := b.calcW(k, 0, 0)
+		mn, mx = max(mn, c), max(mx, c)
+	}
 	// max-width with a length; min-width with percentages of 0.
 	if !st.MaxWidth.Auto && !st.MaxWidth.IsPct() {
 		c := b.contentWidth(st.MaxWidth, 0)

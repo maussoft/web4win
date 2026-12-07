@@ -1,23 +1,4 @@
 # The reftests of css/css-values in the Web Platform Tests that fail, see runWPT.
-css/css-values/calc-size/calc-size-aspect-ratio-001.html
-css/css-values/calc-size/calc-size-aspect-ratio-002.html
-css/css-values/calc-size/calc-size-aspect-ratio-003.html
-css/css-values/calc-size/calc-size-aspect-ratio-004.html
-css/css-values/calc-size/calc-size-aspect-ratio-005.html
-css/css-values/calc-size/calc-size-flex-001.html
-css/css-values/calc-size/calc-size-flex-002.html
-css/css-values/calc-size/calc-size-flex-003.html
-css/css-values/calc-size/calc-size-flex-004.html
-css/css-values/calc-size/calc-size-flex-005.html
-css/css-values/calc-size/calc-size-flex-006.html
-css/css-values/calc-size/calc-size-flex-008.html
-css/css-values/calc-size/calc-size-flex-009.html
-css/css-values/calc-size/calc-size-min-max-sizes-001.html
-css/css-values/calc-size/calc-size-min-max-sizes-002.html
-css/css-values/calc-size/calc-size-min-max-sizes-003.html
-css/css-values/calc-size/calc-size-min-max-sizes-004.html
-css/css-values/calc-size/calc-size-min-max-sizes-005.html
-css/css-values/calc-size/calc-size-min-max-sizes-006.html
 css/css-values/ch-unit-002.html
 css/css-values/ch-unit-003.html
 css/css-values/ch-unit-004.html

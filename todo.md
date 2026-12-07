@@ -94,12 +94,15 @@ multicol fixes after it.
     and position
   - [ ] emphasis marks (need ruby layout first: about 160 tests pass now
     only because neither side draws them), vertical writing modes
-- **css/css-values**: 127 of 177 pass.
+- **css/css-values**: 146 of 177 pass.
   - [x] calc() and the math functions, viewport and font units, `attr()`
     (also with namespace prefixes), `sibling-index()`, ex units of web
     fonts, the ic unit, ch of a zero-width 0
-  - [ ] `calc-size()`, vertical ic, vertical ch (ch-unit-002..004,
-    009..012, 017, 019), animations
+  - [x] `calc-size()` for widths, heights and their minimums and maximums,
+    also of the automatic minimum size of flex items and boxes with an
+    aspect ratio
+  - [ ] vertical ic, vertical ch (ch-unit-002..004, 009..012, 017, 019),
+    animations
 - **css/css-color**: 298 of 309 pass.
   - [x] CSS Color 4 and 5 syntax, color spaces, `color-mix()`, relative
     colors, group opacity in the test renderer

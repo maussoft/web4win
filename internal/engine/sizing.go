@@ -65,7 +65,7 @@ func (b *Box) ratioWidth(w, minC, cbH float64) float64 {
 	if h := b.definiteHeight(cbH); h >= 0 {
 		w = b.ratioW(h)
 		if b.st.MinWidth.Auto && b.st.MinWidth.Kw == css.KwNone && b.st.Overflow == "visible" {
-			w = max(w, minC)
+			w = max(w, b.calcW(b.st.MinWidth, minC, -1))
 		}
 		return w
 	}
@@ -79,7 +79,7 @@ func (b *Box) ratioHeight(cbH float64) float64 {
 	if b.blockRatio() <= 0 || b.definiteHeight(cbH) >= 0 {
 		return -1
 	}
-	return b.clampH(b.ratioH(b.w), cbH)
+	return b.clampH(b.calcH(b.st.Height, b.ratioH(b.w), cbH), cbH)
 }
 
 // ratioGrows tells that the content may make a box taller than its ratio:
@@ -94,7 +94,7 @@ func (l *layouter) ratioIntrinsic(b *Box, mn, mx float64) (float64, float64) {
 	if h := b.definiteHeight(l.ratioBase(b)); h >= 0 {
 		w := b.ratioW(h)
 		if b.st.MinWidth.Auto && b.st.MinWidth.Kw == css.KwNone && b.st.Overflow == "visible" {
-			w = max(w, mn)
+			w = max(w, b.calcW(b.st.MinWidth, mn, -1))
 		}
 		return w, w
 	}
@@ -121,6 +121,32 @@ func (l *layouter) absRatioHeight(b *Box, cb Rect) float64 {
 		h -= b.m[2]
 	}
 	return b.clampH(max(0, h), cb.H)
+}
+
+// ---- calc-size() ----
+
+// calcW passes the content width w that the basis of calc-size() in l
+// gives, such as auto, through its calculation, whose size is of the box
+// that box-sizing names. Without calc-size() it is w.
+func (b *Box) calcW(l css.Length, w, cbW float64) float64 {
+	if !l.CalcSize() {
+		return w
+	}
+	if b.st.BoxSizing == "border-box" {
+		return max(0, l.OfSize(w+b.bpH(), cbW)-b.bpH())
+	}
+	return max(0, l.OfSize(w, cbW))
+}
+
+// calcH is calcW for heights.
+func (b *Box) calcH(l css.Length, h, cbH float64) float64 {
+	if !l.CalcSize() {
+		return h
+	}
+	if b.st.BoxSizing == "border-box" {
+		return max(0, l.OfSize(h+b.bpV(), cbH)-b.bpV())
+	}
+	return max(0, l.OfSize(h, cbH))
 }
 
 // ---- sizing keywords ----
@@ -152,6 +178,11 @@ func widthKeywords(st *Style) bool {
 // box whose border box is from mn (min-content) to mx (max-content) wide,
 // with room for its margin box.
 func (b *Box) kwWidth(k css.Length, mn, mx, room, cbW float64) float64 {
+	return b.calcW(k, b.kwBasisW(k, mn, mx, room, cbW), cbW)
+}
+
+// kwBasisW is kwWidth without calc-size().
+func (b *Box) kwBasisW(k css.Length, mn, mx, room, cbW float64) float64 {
 	bp := b.bpH()
 	fill := room - b.m[1] - b.m[3]
 	switch k.Kw {
@@ -217,6 +248,9 @@ func (l *layouter) kwIntrinsic(b *Box, mn, mx float64) (float64, float64) {
 		mn = min(max(mn, a), mx)
 		mx = mn
 	}
+	if w := st.Width; w.CalcSize() && w.Kw != css.KwStretch {
+		mn, mx = b.calcW(w, mn, 0), b.calcW(w, mx, 0)
+	}
 	if st.MinWidth.Content() || st.MaxWidth.Content() {
 		cmn, cmx := l.contentSizes(b)
 		room := math.Inf(1)
@@ -236,11 +270,11 @@ func (l *layouter) kwIntrinsic(b *Box, mn, mx float64) (float64, float64) {
 // content height h of a box whose content is ch high: they all are the
 // height of the content, in a block container.
 func (b *Box) kwClampH(h, ch float64) float64 {
-	if b.st.MaxHeight.Content() {
-		h = min(h, ch)
+	if k := b.st.MaxHeight; k.Content() {
+		h = min(h, b.calcH(k, ch, -1))
 	}
-	if b.st.MinHeight.Content() {
-		h = max(h, ch)
+	if k := b.st.MinHeight; k.Content() {
+		h = max(h, b.calcH(k, ch, -1))
 	}
 	return h
 }
