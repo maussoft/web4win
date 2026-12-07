@@ -275,6 +275,20 @@ func (p *painter) textOps(b *Box) []Op {
 	q.flowBlocks(b)
 	q.flowFloats(b)
 	q.flowInline(b)
+	// Flex and grid items with a z-index are in flow too, though painted
+	// as layers.
+	var items func(k *Box)
+	items = func(k *Box) {
+		for _, c := range k.kids {
+			switch {
+			case c.layered() && !c.st.positioned():
+				q.stackingContext(c)
+			case !c.layered():
+				items(c)
+			}
+		}
+	}
+	items(b)
 	out := ops[:0]
 	for _, op := range ops {
 		if op.Kind == OpText {

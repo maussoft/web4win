@@ -50,7 +50,6 @@ css/css-values/calc-text-indent-1.html
 css/css-values/calc-text-indent-intrinsic-1.html
 css/css-values/calc-vertical-align-1.html
 css/css-values/calc-width-block-intrinsic-1.html
-css/css-values/calc-width-table-auto-1.html
 css/css-values/calc-width-table-fixed-1.html
 css/css-values/cap-unit-001.html
 css/css-values/ch-unit-001.html
