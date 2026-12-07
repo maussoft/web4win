@@ -349,21 +349,6 @@ func (l *layouter) layoutFlexSized(c *Box, cssH, pctH float64) {
 		}
 	}
 
-	if anyCollapsed && struts == nil {
-		// Lay out again, with the collapsed items as struts as wide as
-		// their lines.
-		m := map[*Box]float64{}
-		for _, ln := range lines {
-			for _, it := range ln.items {
-				if collapsed(it) {
-					m[it.b] = ln.cross
-				}
-			}
-		}
-		l.flexStruts = m
-		l.layoutFlexPct(c, cssH, pctH)
-		return
-	}
 	for _, ln := range lines {
 		ln.cross = max(ln.cross, ln.strut)
 	}
@@ -433,6 +418,22 @@ func (l *layouter) layoutFlexSized(c *Box, cssH, pctH float64) {
 				}
 			}
 		}
+	}
+	if anyCollapsed && struts == nil {
+		// Lay out again, with the collapsed items as struts as wide as
+		// their lines, as
+		// align-content stretched them.
+		m := map[*Box]float64{}
+		for _, ln := range lines {
+			for _, it := range ln.items {
+				if collapsed(it) {
+					m[it.b] = ln.cross
+				}
+			}
+		}
+		l.flexStruts = m
+		l.layoutFlexPct(c, cssH, pctH)
+		return
 	}
 	pos := start
 	for _, ln := range lines {
