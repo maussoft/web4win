@@ -112,9 +112,15 @@ func (l *layouter) collapse(t *Box, g *tableGrid) {
 	}
 	nr, nc := len(rows), len(cols)
 	// The cell at each slot of the grid.
+	// The lines inside a cell have no border, also where cells overlap.
 	owner := make([][]*Box, nr)
+	insideH, insideV := make([][]bool, nr+1), make([][]bool, nr)
 	for r := range owner {
 		owner[r] = make([]*Box, nc)
+		insideV[r] = make([]bool, nc+1)
+	}
+	for r := range insideH {
+		insideH[r] = make([]bool, nc)
 	}
 	for ri := range g.rows {
 		for ci, cell := range g.cells[ri] {
@@ -122,6 +128,8 @@ func (l *layouter) collapse(t *Box, g *tableGrid) {
 			for r := r0; r < r1; r++ {
 				for c := c0; c < c1; c++ {
 					owner[r][c] = cell
+					insideH[r][c] = insideH[r][c] || r > r0
+					insideV[r][c] = insideV[r][c] || c > c0
 				}
 			}
 		}
@@ -171,7 +179,7 @@ func (l *layouter) collapse(t *Box, g *tableGrid) {
 			if r < nr {
 				below = owner[r][c]
 			}
-			if above != nil && above == below {
+			if insideH[r][c] {
 				co.h[r][c] = cborder{style: "none"}
 				continue
 			}
@@ -209,7 +217,7 @@ func (l *layouter) collapse(t *Box, g *tableGrid) {
 			if c < nc {
 				right = owner[r][c]
 			}
-			if left != nil && left == right {
+			if insideV[r][c] {
 				co.v[r][c] = cborder{style: "none"}
 				continue
 			}
