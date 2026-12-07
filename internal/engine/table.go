@@ -123,6 +123,9 @@ type tableGrid struct {
 	// merged columns have no cell that starts in them and no width of a
 	// length above 0: they take no room, not even border spacing.
 	merged []bool
+
+	// The rows and columns with visibility: collapse.
+	rowGone, colGone []bool
 }
 
 // gaps is the total horizontal border spacing of a table: the spacing
@@ -214,9 +217,6 @@ func tableStructure(t *Box) *tableGrid {
 		}
 	}
 	g.rows = append(append(head, body...), foot...)
-	// A collapsed row takes no room; as it is not visible, nothing of it
-	// is drawn.
-	g.rows = slices.DeleteFunc(g.rows, func(r *Box) bool { return r.st.Visibility == "collapse" })
 	occupied := map[[2]int]bool{}
 	for ri, r := range g.rows {
 		var cells []*Box
@@ -268,7 +268,51 @@ func tableStructure(t *Box) *tableGrid {
 			g.merged[c] = false
 		}
 	}
+	// Rows and columns with visibility: collapse count for the widths of
+	// the columns and the heights of the rows, and are then taken out.
+	g.rowGone = make([]bool, len(g.rows))
+	for ri, r := range g.rows {
+		g.rowGone[ri] = r.st.Visibility == "collapse"
+	}
+	g.colGone = make([]bool, g.ncols)
+	for c := range min(g.ncols, len(g.colBox)) {
+		k := g.colBox[c]
+		if k == nil {
+			k = g.colGroup[c]
+		}
+		g.colGone[c] = k != nil && k.st.Visibility == "collapse"
+	}
 	return g
+}
+
+// collapsedW is the width the collapsed columns and their border spacing
+// take out of a table with the column widths.
+func (g *tableGrid) collapsedW(widths []float64, sp float64) float64 {
+	var w float64
+	for c := range min(len(widths), len(g.colGone)) {
+		if g.colGone[c] {
+			w += widths[c]
+			if !g.merged[c] {
+				w += sp
+			}
+		}
+	}
+	return w
+}
+
+// visibleSpan returns the first and last of the n tracks from i on that
+// are not collapsed, or -1 when all are.
+func visibleSpan(gone []bool, i, n int) (first, last int) {
+	first, last = -1, -1
+	for k := i; k < min(i+n, len(gone)); k++ {
+		if !gone[k] {
+			if first < 0 {
+				first = k
+			}
+			last = k
+		}
+	}
+	return first, last
 }
 
 func (t *Box) spacing() float64 {
@@ -688,6 +732,8 @@ func (l *layouter) fixedColumns(t *Box, g *tableGrid, w, cbW float64) (float64, 
 // placeTable sets the width and position of a table with the border box
 // width w and the column widths.
 func (l *layouter) placeTable(t *Box, g *tableGrid, x, room, w float64, widths []float64) {
+	// Collapsed columns take their room out of the table.
+	w -= g.collapsedW(widths, t.spacing())
 	t.w = max(0, w-t.bpH())
 	// Center with auto margins.
 	free := room - w
@@ -747,16 +793,31 @@ func (l *layouter) tableRows(t *Box) {
 	t.capTop = captions(false, top) - top
 	y += t.capTop
 	// The left and right edges of the columns; merged columns have no
-	// spacing before them.
+	// spacing before them. The cells are laid out in the columns as if
+	// none were collapsed, then moved to the visible ones, vX and vEnd,
+	// where collapsed columns take no room.
 	colX, colEnd := make([]float64, len(widths)), make([]float64, len(widths))
-	pos := t.x
+	vX, vEnd := make([]float64, len(widths)), make([]float64, len(widths))
+	pos, vpos := t.x, t.x
 	for c, w := range widths {
+		gone := c < len(g.colGone) && g.colGone[c]
 		if !g.merged[c] {
 			pos += sp
+			if !gone {
+				vpos += sp
+			}
 		}
-		colX[c] = pos
+		colX[c], vX[c] = pos, vpos
 		pos += w
-		colEnd[c] = pos
+		if !gone {
+			vpos += w
+		}
+		colEnd[c], vEnd[c] = pos, vpos
+	}
+	// For painting: from the left of the content box, which may move.
+	t.colX, t.colEnd = make([]float64, len(vX)), make([]float64, len(vX))
+	for c := range vX {
+		t.colX[c], t.colEnd[c] = vX[c]-t.x, vEnd[c]-t.x
 	}
 	cellW := func(col, span int) float64 {
 		end := min(col+span, len(widths))
@@ -866,6 +927,12 @@ func (l *layouter) tableRows(t *Box) {
 			heights[last] += need
 		}
 	}
+	// Collapsed rows take no room, nor border spacing.
+	for ri := range heights {
+		if g.rowGone[ri] {
+			heights[ri] = 0
+		}
+	}
 	// Explicit table height.
 	// min-height and max-height apply to it, but the rows are never
 	// shorter than their content.
@@ -878,14 +945,20 @@ func (l *layouter) tableRows(t *Box) {
 	if hh >= 0 || !t.st.MinHeight.Auto {
 		hh = t.clampH(max(hh, 0), cbH)
 	}
-	if hh >= 0 && len(heights) > 0 {
+	if visible := slices.Index(g.rowGone, false) >= 0; hh >= 0 && visible {
 		total := spV
-		for _, h := range heights {
-			total += h + spV
+		n := 0
+		for ri, h := range heights {
+			if !g.rowGone[ri] {
+				total += h + spV
+				n++
+			}
 		}
 		if extra := hh - total; extra > 0 {
 			for i := range heights {
-				heights[i] += extra / float64(len(heights))
+				if !g.rowGone[i] {
+					heights[i] += extra / float64(n)
+				}
 			}
 		}
 	}
@@ -895,7 +968,9 @@ func (l *layouter) tableRows(t *Box) {
 	}
 	for ri := range g.rows {
 		rowTop[ri] = y
-		y += heights[ri] + spV
+		if !g.rowGone[ri] {
+			y += heights[ri] + spV
+		}
 	}
 	for ri, r := range g.rows {
 		r.x, r.y, r.w, r.h = t.x+sp, rowTop[ri], t.w-2*sp, heights[ri]
@@ -933,9 +1008,9 @@ func (l *layouter) tableRows(t *Box) {
 				}
 				if !seen[k] {
 					seen[k] = true
-					k.x, k.y, k.w, k.h = colX[c], top, 0, bottom-top
+					k.x, k.y, k.w, k.h = vX[c], top, 0, bottom-top
 				}
-				k.w = colEnd[c] - k.x
+				k.w = vEnd[c] - k.x
 			}
 		}
 	}
@@ -957,16 +1032,43 @@ func (l *layouter) tableRows(t *Box) {
 	// Cells: move them to their rows, stretch them and align their content.
 	for _, pc := range placed {
 		cell := pc.cell
+		// A cell in collapsed rows or columns only is not drawn; one that
+		// spans some of them is cut to the others, and its content
+		// clipped.
+		fr, lr := visibleSpan(g.rowGone, pc.row, cell.rowSpan)
+		fc, lc := visibleSpan(g.colGone, pc.col, cell.colSpan)
+		cell.trackGone = fr != pc.row || fc < 0
+		if cell.trackGone {
+			cell.w, cell.h = 0, 0
+			continue
+		}
+		last := min(pc.row+cell.rowSpan, len(g.rows)) - 1
+		cut := slices.Contains(g.rowGone[pc.row:last+1], true) ||
+			slices.Contains(g.colGone[pc.col:min(pc.col+cell.colSpan, len(g.colGone))], true)
+		cell.trackClip = cut
+		// The content stays where it was against the first visible
+		// column, but for the border spacing of collapsed columns.
+		lead := 0.0
+		for c := pc.col; c < fc; c++ {
+			lead += widths[c]
+		}
+		shift(cell, vX[fc]-lead-colX[pc.col], 0)
+		if cut {
+			cell.x = vX[fc] + cell.b[3] + cell.p[3]
+			cell.w = max(0, vEnd[lc]-vX[fc]-cell.bpH())
+		}
 		if rtl {
 			mirror(cell)
 		}
-		last := min(pc.row+cell.rowSpan, len(g.rows)) - 1
 		top := rowTop[pc.row]
-		full := rowTop[last] + heights[last] - top
+		full := rowTop[lr] + heights[lr] - top
 		oldTop := cell.y - cell.b[0] - cell.p[0]
 		shift(cell, 0, top-oldTop)
 		content := cell.h
 		cell.h = max(content, full-cell.bpV())
+		if cut {
+			cell.h = max(0, full-cell.bpV())
+		}
 		free := cell.h - content
 		if free > 0 {
 			var dy float64

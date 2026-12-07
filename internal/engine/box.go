@@ -124,12 +124,16 @@ type Box struct {
 	ratioGrow         bool    // cssHeight comes from aspect-ratio, and the content may make it taller
 	trim              uint8   // margins that margin-trim of the parent truncates, see trimMargins
 	colWidths         []float64
+	colX, colEnd      []float64 // the left and right edges of the columns of a table from its x, collapsed ones without width
 	grid              *tableGrid
 	placed            bool   // a float or positioned box that was placed already
 	inlineParent      *Box   // the inline box a float is in, for containing blocks
 	flowClips         []Rect // the overflow clips of the boxes between a relative box and its stacking context
 	clamped           bool   // after the clamp point of a line-clamp container: not painted
 	hoisted           bool   // positioned with a z-index under a positioned box without one: in the stacking context above
+	// A table cell in collapsed rows or columns only is not drawn;
+	// trackClip clips the content of one that spans some of them.
+	trackGone, trackClip bool
 
 	gridLast *gridLayout // the last layout of a grid container, for the grid areas of positioned boxes
 }

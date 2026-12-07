@@ -68,6 +68,12 @@ func (p *painter) popClip() {
 // clipBox is the area that overflow clips to: the padding box, which for
 // a table is without its captions.
 func clipBox(b *Box) Rect {
+	if b.trackGone {
+		return Rect{X: b.x, Y: b.y}
+	}
+	if b.trackClip && b.st.Overflow == "visible" {
+		return b.paddingBox()
+	}
 	r := overflowClip(b)
 	if b.kind != kTable {
 		return r
@@ -89,6 +95,9 @@ func clipBox(b *Box) Rect {
 }
 
 func clips(b *Box) bool {
+	if b.trackGone || b.trackClip {
+		return true
+	}
 	if b.st.Overflow == "visible" && !b.st.ContainPaint || b.kind == kInline || b.kind == kReplaced || b.kind == kRowGroup || b.kind == kRow {
 		return false
 	}
@@ -757,6 +766,9 @@ func emptyCell(b *Box) bool {
 }
 
 func (p *painter) background(b *Box) {
+	if b.trackGone {
+		return
+	}
 	if b.kind == kInline || b.kind == kText || b.kind == kBr {
 		if b.kind == kInline && b.node != nil && b.st.Visibility == "visible" {
 			for _, r := range append(slices.Clip(b.spanRects), b.atomRects...) {
