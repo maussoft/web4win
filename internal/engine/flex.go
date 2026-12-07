@@ -29,6 +29,31 @@ type flexItem struct {
 	safe             bool    // align-self is safe: it does not overflow at the start
 }
 
+// pctHeightsInside tells that a box has descendants whose heights depend
+// on its height.
+func pctHeightsInside(b *Box) bool {
+	if b.pctInside == 0 {
+		b.pctInside = 1
+		for _, k := range b.kids {
+			st := k.st
+			if st.Height.IsPct() || st.MinHeight.IsPct() || st.MaxHeight.IsPct() || st.Basis.IsPct() ||
+				st.Top.IsPct() || st.Bottom.IsPct() || k.outOfFlow() || pctHeightsInside(k) {
+				b.pctInside = 2
+				break
+			}
+		}
+	}
+	return b.pctInside == 2
+}
+
+// flexKey is what the layout of a flex item depends on, besides its
+// content: see flexItemLayout.
+type flexKey struct {
+	w, h, cw, ch  float64
+	hDef, ignoreH bool
+	ok            bool
+}
+
 // flexLine is a line of flex items.
 type flexLine struct {
 	items          []*flexItem
@@ -1168,6 +1193,7 @@ func (l *layouter) flexColumnIntrinsic(b *Box, kids []*Box) (float64, float64) {
 		if !basis.Auto && !basis.IsPct() {
 			h = k.contentHeight(basis, 0)
 		} else {
+			k.flexLast = flexKey{}
 			l.layoutAtomic(k, kx+m, -1)
 			h = k.h
 		}
@@ -1355,6 +1381,21 @@ func resolveFlexible(ln []*flexItem, space, gap float64, outer func(*flexItem) f
 // inside do not resolve against it. With ignoreH, the height property
 // does not count either, for the height of the content.
 func (l *layouter) flexItemLayout(k, c *Box, w, h float64, hDef, ignoreH bool) {
+	// An item is laid out several times, and so are the items inside it:
+	// the same layout as the last one only moves back to the origin.
+	key := flexKey{w, h, c.w, c.cssHeight, hDef, ignoreH, true}
+	last := k.flexLast
+	if last == key || last.ok && h >= 0 && last.w == w && last.cw == c.w && math.Abs(h-k.h) < 0.01 && !pctHeightsInside(k) {
+		// Also a height that the last layout came to, when nothing inside
+		// depends on it.
+		shift(k, k.m[3]+k.b[3]+k.p[3]-k.x, k.m[0]+k.b[0]+k.p[0]-k.y)
+		if h >= 0 {
+			k.h = h
+		}
+		return
+	}
+	k.flexLast = flexKey{}
+	defer func() { k.flexLast = key }()
 	unplaceFloats(k) // from an earlier layout of the item
 	k.w = max(0, w)
 	k.x = k.m[3] + k.b[3] + k.p[3]
