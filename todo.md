@@ -150,13 +150,19 @@ multicol fixes after it.
   - [ ] line-clamp with ruby or floats, CSS styling of SVG children
     (rounded-overflow-clip-visible and -visible-clip fail on their SVG
     halves only), scrollbars
-- **css/css-display**: 119 of 123 pass.
+- **css/css-display**: 120 of 123 pass.
   - [x] multi-keyword `display`, `run-in`, `display: contents`
   - [x] table-internal displays on fieldsets and buttons
   - [x] blockified root, `::first-letter` in `display: contents`, inline
     fieldsets as atomic inlines, list markers beside floats
-  - [ ] run-in cases (clear-001, contains-inline-004,
-    contains-table-caption-001, replaced-001)
+  - [x] `clear` on a run-in applies to the block it runs into, replaced
+    run-ins run in as atomic inlines
+  - [ ] run-in contains-inline-004 and contains-table-caption-001: the
+    references want the inline-table around the cell or caption on the
+    baseline of its text, but a cell with only a float and a table
+    without rows have no line to align, so by CSS 2.1 17.5.3 and 10.8.1
+    their bottom edge goes on the baseline; run-in-replaced-001: its
+    reference leaves out the text "Start of block." of the test
 - **css/css-grid**: 778 of 1674 pass.
   - [x] the grid track sizing algorithm, placement, named areas,
     alignment, baselines, abspos in grid areas
