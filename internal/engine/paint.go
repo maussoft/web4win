@@ -618,9 +618,6 @@ func (p *painter) text(fr *frag) {
 // font of its box.
 func (p *painter) decorations(fr *frag, mask int) {
 	w := fr.w
-	if strings.HasSuffix(fr.text, " ") {
-		w -= fr.font.Width(" ")
-	}
 	if w <= 0 {
 		return
 	}
