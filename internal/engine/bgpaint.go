@@ -312,16 +312,23 @@ func (p *painter) lineTextOps(r Rect, ln *line) []Op {
 	var ops []Op
 	q := *p
 	q.ops = &ops
+	q.allText = true
 	for i := range ln.frags {
 		fr := &ln.frags[i]
 		if fr.kind == fText && fr.x >= r.X-0.5 && fr.x+fr.w <= r.Right()+0.5 {
 			q.text(fr)
 		}
 	}
+	return maskOps(ops)
+}
+
+// maskOps returns the text and decorations of ops in opaque colours.
+func maskOps(ops []Op) []Op {
 	out := []Op{}
 	for _, op := range ops {
-		if op.Kind == OpText {
-			op.Color = css.Color{A: 255}
+		switch op.Kind {
+		case OpText, OpFill, OpPoly, OpEllipse, OpStroke:
+			op.Color, op.Stroke = css.Color{A: 255}, css.Color{A: 255}
 			out = append(out, op)
 		}
 	}
@@ -354,17 +361,7 @@ func (p *painter) textOps(b *Box) []Op {
 		}
 	}
 	items(b)
-	out := ops[:0]
-	for _, op := range ops {
-		if op.Kind == OpText {
-			op.Color = css.Color{A: 255}
-			out = append(out, op)
-		}
-	}
-	if out == nil {
-		out = []Op{}
-	}
-	return out
+	return maskOps(ops)
 }
 
 // bgLayer paints one image layer, clipped to pr with corners prad.

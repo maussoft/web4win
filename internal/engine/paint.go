@@ -26,10 +26,14 @@ type painter struct {
 	linkOf  map[*html.Node]string
 	shadow  *Shadow // the text shadow that temit draws
 	allText bool    // collecting the text for background-clip: text
+	inText  bool    // painting text and its decorations
 	inFrag  bool    // painting a piece of a block that columns break
 }
 
 func (p *painter) emit(op Op) {
+	if p.allText && !p.inText && op.Kind != OpText {
+		return // not part of the text
+	}
 	if op.Kind == OpText {
 		if _, ok := op.Font.(zeroFont); ok {
 			return
@@ -618,7 +622,12 @@ func (p *painter) text(fr *frag) {
 	if st.Visibility != "visible" || fr.text == "" {
 		return
 	}
-	if len(st.TextShadow) > 0 && p.shadow == nil {
+	if p.allText {
+		// The text and its decorations, without shadows.
+		defer func(was bool) { p.inText = was }(p.inText)
+		p.inText = true
+	}
+	if len(st.TextShadow) > 0 && p.shadow == nil && !p.allText {
 		// The shadows are below the text, the first on top.
 		for i := len(st.TextShadow) - 1; i >= 0; i-- {
 			sh := st.TextShadow[i]
