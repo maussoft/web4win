@@ -48,7 +48,6 @@ css/css-overflow/overflow-clip-margin-svg.html
 css/css-overflow/overflow-clip-margin-visual-box-and-value-with-border-radius.html
 css/css-overflow/overflow-clip-x-visible-y-svg.html
 css/css-overflow/overflow-clip-y-visible-x-svg.html
-css/css-overflow/overflow-img-scroll-non-replaced.html
 css/css-overflow/paint-containment-svg.html
 css/css-overflow/rounded-overflow-clip-visible.html
 css/css-overflow/rounded-overflow-visible-clip.html
@@ -64,6 +63,5 @@ css/css-overflow/text-overflow-in-textarea.html
 css/css-overflow/text-overflow-ruby.html
 css/css-overflow/text-overflow-string-024.tentative.html
 css/css-overflow/text-overflow-string-025.tentative.html
-css/css-overflow/text-overflow-string-in-input.html
 css/css-overflow/text-overflow-string-in-textarea-field-sizing-content.html
 css/css-overflow/text-overflow-string-in-textarea-multiline.html
