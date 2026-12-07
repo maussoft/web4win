@@ -2055,7 +2055,7 @@ func (l *layouter) markerLine(b *Box) (above, below float64) {
 func (l *layouter) markerImage(st *Style) (image.Image, float64, float64) {
 	em := st.FontSize
 	if g := st.ListGradient; g != nil {
-		return l.doc.gradientImage(g, em, em), em, em
+		return l.doc.gradientImage(g, em, em, st.Color), em, em
 	}
 	img := l.doc.Images[st.ListImage]
 	if img == nil {

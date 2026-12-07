@@ -4,11 +4,14 @@ import (
 	"image"
 	"image/color"
 	"math"
+
+	"github.com/maussoft/web4win/internal/css"
 )
 
 type gradKey struct {
 	g    *Gradient
 	w, h float64
+	cur  css.Color
 }
 
 // stopPositions returns where the stops of g are on a gradient line of
@@ -51,15 +54,32 @@ func stopPositions(g *Gradient, length float64) []float64 {
 }
 
 // gradientImage draws the linear gradient g into an image for a box of w
-// by h device pixels. A gradient along an axis is drawn one pixel thick,
-// to be stretched.
-func (d *Document) gradientImage(g *Gradient, w, h float64) image.Image {
+// by h device pixels, with cur as currentColor. A gradient along an axis
+// is drawn one pixel thick, to be stretched.
+func (d *Document) gradientImage(g *Gradient, w, h float64, cur css.Color) image.Image {
 	if len(g.Stops) == 0 || w <= 0 || h <= 0 {
 		return nil
 	}
-	key := gradKey{g, w, h}
+	key := gradKey{g: g, w: w, h: h}
+	usesCur := false
+	for _, st := range g.Stops {
+		usesCur = usesCur || st.Cur != ""
+	}
+	if usesCur {
+		key.cur = cur
+	}
 	if m, ok := d.grads[key]; ok {
 		return m
+	}
+	if usesCur {
+		r := *g
+		r.Stops = append([]GradientStop(nil), g.Stops...)
+		for i, st := range r.Stops {
+			if st.Cur != "" {
+				r.Stops[i].Color, _ = css.ParseColorWith(st.Cur, cur)
+			}
+		}
+		g = &r
 	}
 	a := g.Angle * math.Pi / 180
 	sin, cos := math.Sin(a), math.Cos(a)

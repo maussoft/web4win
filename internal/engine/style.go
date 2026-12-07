@@ -2568,6 +2568,9 @@ type Gradient struct {
 type GradientStop struct {
 	Color css.Color
 	Pos   css.Length
+	// The colour as written when it uses currentColor, which it is
+	// resolved with for each box.
+	Cur string
 }
 
 // parseGradient parses the arguments of a gradient function; nil when
@@ -2600,11 +2603,15 @@ func (s *Style) parseGradient(name, args string) *Gradient {
 	}
 	for _, part := range parts {
 		var c css.Color
+		var cur string
 		found := false
 		var pos []css.Length
 		for _, w := range css.Fields(part) {
-			if cc, _, ok := css.ParseColor(w); ok && !found {
+			if cc, uc, ok := css.ParseColor(w); ok && !found {
 				c, found = cc, true
+				if uc {
+					cur = w
+				}
 			} else if l, ok := s.length(w); ok {
 				pos = append(pos, l)
 			} else if !strings.Contains(name, "radial") && !strings.Contains(name, "conic") {
@@ -2618,7 +2625,7 @@ func (s *Style) parseGradient(name, args string) *Gradient {
 			pos = []css.Length{css.Auto}
 		}
 		for _, l := range pos {
-			g.Stops = append(g.Stops, GradientStop{c, l})
+			g.Stops = append(g.Stops, GradientStop{c, l, cur})
 		}
 	}
 	if len(g.Stops) == 0 {

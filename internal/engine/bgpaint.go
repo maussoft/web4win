@@ -452,7 +452,7 @@ func (p *painter) bgLayer(st *Style, l bgLayer, g bgBox, pr Rect, prad Radii) {
 		}
 		img = p.l.doc.svgImage(si, iw, ih, sc, true)
 	case l.img.Gradient != nil:
-		img = p.l.doc.gradientImage(l.img.Gradient, w, h)
+		img = p.l.doc.gradientImage(l.img.Gradient, w, h, st.Color)
 	}
 	if img == nil {
 		return
