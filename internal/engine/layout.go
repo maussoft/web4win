@@ -1756,6 +1756,11 @@ func (l *layouter) replacedSize(b *Box, cbW, cbH float64) {
 			// natural size, not a ratio.
 			if b.ctl == CtlSelect {
 				iw, ih = f.Width(b.imgURL)+28*l.scale, st.lineHeightPx(f.LineHeight())+4*l.scale
+				if st.AppearanceNone {
+					// Without its native look its content box is a
+					// line high.
+					ih = st.lineHeightPx(f.LineHeight()) + b.bpV()
+				}
 			}
 			iw, ih = max(0, iw-b.bpH()), max(0, ih-b.bpV())
 			noRatio = true
