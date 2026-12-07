@@ -37,7 +37,6 @@ css/css-text/hyphens/i18n/hyphens-i18n-manual-005.html
 css/css-text/hyphens/shy-styling-001.html
 css/css-text/i18n/css3-text-line-break-opclns-201.html
 css/css-text/i18n/css3-text-line-break-opclns-203.html
-css/css-text/i18n/css3-text-line-break-opclns-205.html
 css/css-text/i18n/css3-text-line-break-opclns-208.html
 css/css-text/i18n/css3-text-line-break-opclns-210.html
 css/css-text/i18n/css3-text-line-break-opclns-211.html
@@ -68,17 +67,6 @@ css/css-text/letter-spacing/letter-spacing-trim-end-001.html
 css/css-text/line-break/line-break-anywhere-005.html
 css/css-text/line-break/line-break-anywhere-and-white-space-009.html
 css/css-text/line-break/line-break-loose-015.xht
-css/css-text/line-break/line-break-loose-016a.xht
-css/css-text/line-break/line-break-loose-016b.xht
-css/css-text/line-break/line-break-normal-013.xht
-css/css-text/line-break/line-break-normal-016b.xht
-css/css-text/line-break/line-break-normal-017a.xht
-css/css-text/line-break/line-break-normal-017b.xht
-css/css-text/line-break/line-break-normal-018.xht
-css/css-text/line-break/line-break-strict-016b.xht
-css/css-text/line-break/line-break-strict-017a.xht
-css/css-text/line-break/line-break-strict-017b.xht
-css/css-text/line-break/line-break-strict-018.xht
 css/css-text/line-breaking/line-breaking-014.html
 css/css-text/line-breaking/line-breaking-022.html
 css/css-text/line-breaking/line-breaking-023.html

@@ -570,7 +570,12 @@ func canBreak(st *Style, a, b rune) bool {
 	if st.LineBreak == "anywhere" {
 		return true
 	}
-	if noBreakAfter(a) || noBreakBefore(b, st.LineBreak) || unicode.Is(unicode.Mn, b) || glue(a) || glue(b) || a == 0xa0 || b == 0xa0 {
+	if noBreakAfter(a) || noBreakBefore(b, st) || unicode.Is(unicode.Mn, b) || glue(a) || glue(b) || a == 0xa0 || b == 0xa0 {
+		return false
+	}
+	// No break after a prefix or before a postfix next to an ideograph
+	// (UAX 14 LB23a), unless line-break is loose in Chinese or Japanese.
+	if (prefix(a) && isCJK(b) || isCJK(a) && postfix(b)) && (st.LineBreak != "loose" || !chineseOrJapanese(st)) {
 		return false
 	}
 	if st.WordBreak == "break-all" && (unicode.IsLetter(a) || unicode.IsNumber(a) || unicode.Is(unicode.So, a) || a == '/') {
@@ -600,26 +605,36 @@ func isCJKPunct(r rune) bool {
 }
 
 // noBreakBefore tells whether a line may not start with r: closing
-// punctuation and, unless line-break is loose, small kana and other
-// characters that do not start a line in Japanese.
-func noBreakBefore(r rune, lb string) bool {
+// punctuation and the other characters of UAX 14 that do not start a
+// line, with the exceptions that line-break makes for Chinese and
+// Japanese (CSS Text 3 5.2): small kana with strict, hyphens with loose
+// (and normal in Chinese or Japanese), and with loose iteration marks,
+// inseparable characters and centered punctuation.
+func noBreakBefore(r rune, st *Style) bool {
+	lb := st.LineBreak
 	if unicode.Is(unicode.Pe, r) {
 		return true // closing punctuation
 	}
 	switch r {
 	case ')', ']', '}', ',', '.', ':', ';', '!', '?', '%', '/', 0x00bb, 0x2019, 0x201d, 0x203a,
 		0x3001, 0x3002, 0xff0c, 0xff0e, 0xff09, 0x300d, 0x300f, 0x3011, 0x3015, 0x3009, 0x300b,
-		0x3019, 0x3017, 0x301f, 0xff5d, 0xff3d, 0xff1a, 0xff1b, 0xff01, 0xff1f, 0x30fb, 0xff65,
-		0x2026, 0x2025, 0x00b7, 0xfe50, 0xfe52, 0xff61, 0xff64, 0xfe10, 0xfe11, 0xfe12, 0xfe13, 0xfe14,
+		0x3019, 0x3017, 0x301f, 0xff5d, 0xff3d, 0x00b7, 0xfe50, 0xfe52, 0xff61, 0xff64,
+		0xfe10, 0xfe11, 0xfe12, 0xfe13, 0xfe14,
 		0x0964, 0x0965, 0x0e5a, 0x0e5b, 0x0f0b, 0x1361, 0x17d4, 0x17d5, 0x17d8, 0x17da, 0x2027:
 		return true
 	}
-	if lb == "loose" {
-		return false
-	}
+	cj := chineseOrJapanese(st)
 	switch r {
-	case 0x3005, 0x303b, 0x309d, 0x309e, 0x30fd, 0x30fe, 0x301c, 0x30a0, 0x2010, 0x2013:
-		return true
+	case 0x30fb, 0xff1a, 0xff1b, 0xff65, 0x203c, 0x2047, 0x2048, 0x2049, 0xff01, 0xff1f,
+		0x2024, 0x2025, 0x2026, 0x22ef, 0xfe19:
+		// Centered punctuation and inseparable characters.
+		return lb != "loose" || !cj
+	case 0x3005, 0x303b, 0x309d, 0x309e, 0x30fd, 0x30fe:
+		// Iteration marks.
+		return lb != "loose"
+	case 0x301c, 0x30a0, 0x2010, 0x2013:
+		// Hyphens.
+		return lb != "loose" && (lb != "normal" || !cj)
 	}
 	if lb == "strict" {
 		// Small kana and the prolonged sound mark.
@@ -630,6 +645,31 @@ func noBreakBefore(r rune, lb string) bool {
 			0x31fc, 0x31fd, 0x31fe, 0x31ff, 0xff67, 0xff68, 0xff69, 0xff6a, 0xff6b, 0xff6c, 0xff6d, 0xff6e, 0xff6f, 0xff70:
 			return true
 		}
+	}
+	return false
+}
+
+// chineseOrJapanese tells whether the writing system of text with style
+// st is Chinese or Japanese, for line-break.
+func chineseOrJapanese(st *Style) bool {
+	lang := strings.ToLower(st.fx.lang)
+	return strings.HasPrefix(lang, "ja") || strings.HasPrefix(lang, "zh")
+}
+
+// prefix and postfix tell whether r is of the UAX 14 classes PR and PO
+// that CSS Text 3 lists for line-break: loose.
+func prefix(r rune) bool {
+	switch r {
+	case '$', 0x00a3, 0x00a5, 0x20ac, 0x2116, 0xff04, 0xffe1, 0xffe5:
+		return true
+	}
+	return false
+}
+
+func postfix(r rune) bool {
+	switch r {
+	case '%', 0x00a2, 0x00b0, 0x2030, 0x2032, 0x2033, 0x2103, 0xff05, 0xffe0:
+		return true
 	}
 	return false
 }
