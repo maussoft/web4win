@@ -430,9 +430,17 @@ func (p *painter) flowBlocks(b *Box) {
 		if k.kind == kInline || k.kind == kText || k.kind == kBr {
 			continue
 		}
+		if renderedLegend(b, k) {
+			// The rendered legend paints whole, under the content of
+			// the fieldset, as the border it sits in does.
+			p.atomic(k)
+			continue
+		}
 		p.outsideClip(b, k, func() {
 			p.background(k)
-			p.clipped(k, func() { p.flowBlocks(k) })
+			if !hasRenderedLegend(k) {
+				p.clipped(k, func() { p.flowBlocks(k) })
+			}
 		})
 	}
 	if b.coll != nil {
@@ -452,7 +460,7 @@ func (p *painter) flowFloats(b *Box) {
 		defer p.popClip()
 	}
 	for _, k := range b.kids {
-		if p.stacks(k) || inLine(b, k) || k.clamped {
+		if p.stacks(k) || inLine(b, k) || k.clamped || renderedLegend(b, k) || hasRenderedLegend(k) {
 			continue
 		}
 		if k.isFloat() {
@@ -485,17 +493,39 @@ func (p *painter) flowInline(b *Box) {
 	}
 	p.lines(b)
 	for _, k := range b.kids {
-		if p.stacks(k) || k.isFloat() || inLine(b, k) || k.clamped {
+		if p.stacks(k) || k.isFloat() || inLine(b, k) || k.clamped || renderedLegend(b, k) {
 			continue
 		}
 		if k.kind == kInline {
 			p.flowInline(k) // only finds blocks inside, which it has none of
 			continue
 		}
+		if hasRenderedLegend(k) {
+			// The content of a fieldset with a legend paints whole: the
+			// legend, then the rest.
+			p.outsideClip(b, k, func() {
+				p.clipped(k, func() {
+					p.flowBlocks(k)
+					p.flowFloats(k)
+					p.flowInline(k)
+				})
+			})
+			continue
+		}
 		p.outsideClip(b, k, func() {
 			p.clipped(k, func() { p.flowInline(k) })
 		})
 	}
+}
+
+// hasRenderedLegend tells that b is a fieldset with a rendered legend.
+func hasRenderedLegend(b *Box) bool {
+	return b.legend != nil && b.legend.parent == b && b.legend.isLegend
+}
+
+// renderedLegend tells that k is the rendered legend of fieldset b.
+func renderedLegend(b, k *Box) bool {
+	return k.isLegend && b.legend == k
 }
 
 // outsideClip paints the child k of b with f. A caption is outside the box
