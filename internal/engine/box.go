@@ -3,6 +3,7 @@ package engine
 import (
 	"image"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -1116,6 +1117,58 @@ func textContent(n *html.Node) string {
 // fixup makes the children of b fit its kind: block containers get either
 // only block-level or only inline-level children, table parts get the
 // missing table boxes around them, and flex containers get blocks.
+// runIns gives the run-in boxes among the children of block container b
+// their place, as CSS 2.1 does: one that holds only inline content and
+// is followed by a block, past white space and out-of-flow boxes, becomes
+// the first inline box of that block. Else it stays a block.
+func (bd *builder) runIns(b *Box) {
+	isRunIn := func(k *Box) bool {
+		return k.kind == kBlock && k.st.RunIn && k.st.Display == "block" && !k.outOfFlow() && !k.isFloat()
+	}
+	if !slices.ContainsFunc(b.kids, isRunIn) {
+		return
+	}
+	var kids []*Box
+	for i, k := range b.kids {
+		if !isRunIn(k) || !k.inlineFC && len(k.kids) > 0 {
+			kids = append(kids, k)
+			continue
+		}
+		var next *Box
+		for _, c := range b.kids[i+1:] {
+			if !c.whitespaceOnly() && !c.outOfFlow() && !c.isFloat() {
+				next = c
+				break
+			}
+		}
+		if next == nil || next.kind != kBlock || next.st.Display != "block" && next.st.Display != "list-item" || next.st.RunIn || next.ctl != CtlNone {
+			kids = append(kids, k)
+			continue
+		}
+		st := *k.st
+		st.Display = "inline"
+		k.st, k.kind, k.inlineFC = &st, kInline, false
+		bd.runInto(next, k)
+	}
+	b.kids = kids
+}
+
+// runInto puts run-in box k at the start of the inline content of block
+// b.
+func (bd *builder) runInto(b, k *Box) {
+	if b.inlineFC || len(b.kids) == 0 {
+		k.parent = b
+		b.kids = append([]*Box{k}, b.kids...)
+		b.inlineFC = true
+		return
+	}
+	// Before blocks it is in an anonymous block of its own.
+	a := bd.anonBlock(b, []*Box{k})
+	a.inlineFC = true
+	k.parent = a
+	b.kids = append([]*Box{a}, b.kids...)
+}
+
 func (bd *builder) fixup(b *Box) {
 	switch b.kind {
 	case kText, kBr, kReplaced:
@@ -1175,6 +1228,7 @@ func (bd *builder) fixup(b *Box) {
 		}
 		return
 	}
+	bd.runIns(b)
 	b.kids = splitInlines(b.kids)
 	bd.wrapTableParts(b)
 	// A block container.
@@ -1395,7 +1449,7 @@ func (bd *builder) wrapTableParts(b *Box) {
 		defer func() { kids = append(kids, tail...) }()
 		st := b.st.inherit()
 		st.Display = "table"
-		if b.kind == kInline {
+		if b.kind == kInline || b.st.RunIn {
 			st.Display = "inline-table"
 		}
 		st.BorderSpacing, st.BorderSpacingV = 0, 0

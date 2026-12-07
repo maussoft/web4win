@@ -38,6 +38,7 @@ type Style struct {
 	borderWidthSet                 [4]bool   // border width given, else medium
 	CounterReset, CounterIncrement []CounterOp
 	CounterSet                     []CounterOp
+	RunIn                          bool           // display: run-in, a block that can run into the next one as an inline
 	TableLayout                    string         // auto or fixed
 	CaptionBottom                  bool           // caption-side: bottom
 	Direction                      string         // ltr ("") or rtl
@@ -401,7 +402,10 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	switch prop {
 	case "display":
 		f := strings.Fields(lv)
+		s.RunIn = false
 		switch {
+		case lv == "run-in" || len(f) == 2 && f[0] == "run-in" && f[1] == "flow" || len(f) == 2 && f[0] == "flow" && f[1] == "run-in":
+			s.Display, s.RunIn = "block", true
 		case len(f) == 2 && f[0] == "inline" && (f[1] == "flow-root" || f[1] == "block"):
 			s.Display = "inline-block"
 		case len(f) == 2 && f[0] == "inline" && f[1] == "flex":
@@ -423,7 +427,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 				s.Display = "flex"
 			case "-webkit-inline-box", "-ms-inline-flexbox", "-webkit-inline-flex":
 				s.Display = "inline-flex"
-			case "run-in", "ruby", "ruby-text", "ruby-base", "math":
+			case "ruby", "ruby-text", "ruby-base", "math":
 				s.Display = "inline"
 			}
 		}
@@ -1555,7 +1559,7 @@ func isIdent(s string) bool {
 func (s *Style) copyProp(prop string, p *Style) {
 	switch prop {
 	case "display":
-		s.Display = p.Display
+		s.Display, s.RunIn = p.Display, p.RunIn
 	case "position":
 		s.Position = p.Position
 	case "float":
