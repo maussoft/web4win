@@ -119,7 +119,9 @@ const (
 	OpMaskEnd
 	// OpLayer draws later operations on a layer of their own, with
 	// opacity Width. When Radius is above 0, the layer is R, which it is
-	// blurred in, as a shadow is by a blur radius of Radius.
+	// blurred in, as a shadow is by a blur radius of Radius. When Text is
+	// a blend mode other than normal, the layer is blended with the one
+	// below in that mode (see BlendModes).
 	OpLayer
 	OpLayerEnd // composites the layer of the last OpLayer with opacity Width
 )

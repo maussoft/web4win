@@ -603,6 +603,7 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
 		mask  *image.Alpha
 		alpha uint8   // a layer of OpLayer, put on the one below with this opacity
 		blur  float64 // the blur radius of a layer of OpLayer
+		blend string  // the blend mode of a layer of OpLayer, "" for normal
 	}
 	clips := []clip{{r: dst.Bounds(), layer: dst}}
 	target := func() canvas {
@@ -667,7 +668,11 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
 				r = toRect(op.R).Intersect(r)
 			}
 			a := uint8(math.Round(max(0, min(1, op.Width)) * 255))
-			clips = append(clips, clip{r: r, layer: image.NewRGBA64(r), alpha: a, blur: op.Radius})
+			c := clip{r: r, layer: image.NewRGBA64(r), alpha: a, blur: op.Radius}
+			if op.Text != "normal" {
+				c.blend = op.Text
+			}
+			clips = append(clips, c)
 		case engine.OpLayerEnd:
 			if len(clips) > 1 {
 				c := clips[len(clips)-1]
@@ -675,7 +680,9 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
 				if c.blur > 0 {
 					blurLayer(c.layer.(*image.RGBA64), c.blur)
 				}
-				if c.alpha > 0 {
+				if c.alpha > 0 && c.blend != "" {
+					blendOnto(target(), c.r, c.layer.(*image.RGBA64), c.blend, float64(c.alpha)/255)
+				} else if c.alpha > 0 {
 					draw.DrawMask(target(), c.r, c.layer, c.r.Min, image.NewUniform(color.Alpha{A: c.alpha}), image.Point{}, draw.Over)
 				}
 			}

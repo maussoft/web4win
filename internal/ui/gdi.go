@@ -473,6 +473,110 @@ func (p *gdiPainter) blurLayer(ops []engine.Op, layer *engine.Op, sx, sy, alpha 
 	procAlphaBlend.Call(p.hdc, uintptr(x0), uintptr(y0), uintptr(w), uintptr(h), d.dc, 0, 0, uintptr(w), uintptr(h), blend)
 }
 
+// layerEnd returns the index of the OpLayerEnd of the OpLayer at i, or
+// len(ops) when there is none.
+func layerEnd(ops []engine.Op, i int) int {
+	n := 0
+	for j := i; j < len(ops); j++ {
+		switch ops[j].Kind {
+		case engine.OpLayer:
+			n++
+		case engine.OpLayerEnd:
+			n--
+		}
+		if n == 0 {
+			return j
+		}
+	}
+	return len(ops)
+}
+
+// blendLayer paints the operations ops of a layer with a blend mode, see
+// engine.OpLayer, blended with what is drawn below with opacity alpha.
+// They are drawn twice, on black and on white, which gives the colour and
+// the alpha of each pixel. GDI keeps no alpha, so the layer blends with
+// the page: not with an isolated group of its own, which is the same
+// where the background below is opaque.
+func (p *gdiPainter) blendLayer(ops []engine.Op, mode string, sx, sy, alpha float64) {
+	var clip struct{ l, t, r, b int32 }
+	if k, _, _ := procGetClipBox.Call(p.hdc, uintptr(unsafe.Pointer(&clip))); k == 0 || k == 1 { // ERROR, NULLREGION
+		return
+	}
+	// Only where the operations draw.
+	x0, y0, x1, y1 := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
+	for _, o := range ops {
+		add := func(x, y float64) {
+			x0, y0, x1, y1 = min(x0, x-sx), min(y0, y-sy), max(x1, x-sx), max(y1, y-sy)
+		}
+		switch o.Kind {
+		case engine.OpFill, engine.OpImage, engine.OpEllipse, engine.OpStroke, engine.OpMask:
+			add(o.R.X, o.R.Y)
+			add(o.R.X+o.R.W, o.R.Y+o.R.H)
+		case engine.OpPoly:
+			for _, pt := range o.Pts {
+				add(pt.X, pt.Y)
+			}
+		}
+	}
+	l, t := max(int(clip.l), int(math.Floor(x0))), max(int(clip.t), int(math.Floor(y0)))
+	w, h := min(int(clip.r), int(math.Ceil(x1)))-l, min(int(clip.b), int(math.Ceil(y1)))-t
+	if w <= 0 || h <= 0 || w*h > 8<<20 {
+		return
+	}
+	var dibs [3]*dib
+	var bufs [3][]byte
+	for k := range dibs {
+		if dibs[k], bufs[k] = newDIB(w, h); dibs[k] == nil {
+			for _, d := range dibs[:k] {
+				d.free()
+			}
+			return
+		}
+		defer dibs[k].free()
+	}
+	// The backdrop, and the layer on black and on white.
+	procBitBlt.Call(dibs[0].dc, 0, 0, uintptr(w), uintptr(h), p.hdc, uintptr(l), uintptr(t), srcCopy)
+	procGdiFlush.Call()
+	for i := range bufs[2] {
+		bufs[2][i] = 255
+	}
+	// sx and sy are those of the layer, which the operations in it share.
+	moved := make([]engine.Op, len(ops))
+	for k, o := range ops {
+		o.Fixed = false
+		moved[k] = o
+	}
+	for k := 1; k <= 2; k++ {
+		sub := &gdiPainter{hdc: dibs[k].dc, images: p.images}
+		sub.paint(moved, sx+float64(l), sy+float64(t))
+		if sub.pixel != nil {
+			sub.pixel.free()
+		}
+	}
+	procGdiFlush.Call()
+	back, black, white := bufs[0], bufs[1], bufs[2]
+	for i := 0; i < len(back); i += 4 {
+		// The coverage, from how much the white shows through.
+		cov := 1 - (float64(white[i])+float64(white[i+1])+float64(white[i+2])-float64(black[i])-float64(black[i+1])-float64(black[i+2]))/(3*255)
+		if cov <= 0 {
+			continue
+		}
+		cov = min(1, cov)
+		var cb, cs [3]float64
+		for c := range 3 {
+			// BGR in the DIB, RGB in the blend.
+			cb[2-c] = float64(back[i+c]) / 255
+			cs[2-c] = min(1, float64(black[i+c])/255/cov)
+		}
+		mix := engine.Blend(mode, cb, cs)
+		a := cov * alpha
+		for c := range 3 {
+			back[i+c] = byte(math.Round(255 * ((1-a)*cb[2-c] + a*mix[2-c])))
+		}
+	}
+	procBitBlt.Call(p.hdc, uintptr(l), uintptr(t), uintptr(w), uintptr(h), dibs[0].dc, 0, 0, srcCopy)
+}
+
 // gdiPoints returns the points of a polygon in device pixels, scrolled.
 func gdiPoints(ps []engine.Point, sx, sy float64) []point {
 	pts := make([]point, len(ps))
@@ -498,23 +602,23 @@ func (p *gdiPainter) paint(ops []engine.Op, sx0, sy0 float64) {
 		case engine.OpLayer:
 			if op.Radius > 0 {
 				// Blurred: drawn here, up to its end.
-				j, n := i+1, 1
-				for ; j < len(ops); j++ {
-					switch ops[j].Kind {
-					case engine.OpLayer:
-						n++
-					case engine.OpLayerEnd:
-						n--
-					}
-					if n == 0 {
-						break
-					}
-				}
+				j := layerEnd(ops, i)
 				sx, sy := sx0, sy0
 				if op.Fixed {
 					sx, sy = 0, 0
 				}
-				p.blurLayer(ops[i+1:min(j, len(ops))], op, sx, sy, alphas[len(alphas)-1]*op.Width)
+				p.blurLayer(ops[i+1:j], op, sx, sy, alphas[len(alphas)-1]*op.Width)
+				i = j
+				continue
+			}
+			if op.Text != "" && op.Text != "normal" {
+				// Blended: drawn here, up to its end.
+				j := layerEnd(ops, i)
+				sx, sy := sx0, sy0
+				if op.Fixed {
+					sx, sy = 0, 0
+				}
+				p.blendLayer(ops[i+1:j], op.Text, sx, sy, alphas[len(alphas)-1]*op.Width)
 				i = j
 				continue
 			}

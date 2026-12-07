@@ -994,7 +994,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			}
 		}
 	case "background-image", "background-repeat", "background-position", "background-position-x", "background-position-y",
-		"background-size", "background-attachment", "background-origin", "background-clip":
+		"background-size", "background-attachment", "background-origin", "background-clip", "background-blend-mode":
 		s.setBgList(prop, v, baseURL)
 	case "-webkit-background-size", "-webkit-background-origin", "-webkit-background-clip":
 		s.setBgList(prop[len("-webkit-"):], v, baseURL)
@@ -2140,7 +2140,9 @@ func (s *Style) copyProp(prop string, p *Style) {
 	case "background-color":
 		s.BgColor, s.bgCur = p.BgColor, p.bgCur
 	case "background":
+		blend := s.Bg.Blend
 		s.BgColor, s.Bg, s.bgCur = p.BgColor, p.Bg, p.bgCur
+		s.Bg.Blend = blend
 	case "border-radius":
 		s.Radius = p.Radius
 	case "border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius":
@@ -2324,6 +2326,8 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.Bg.Origin = p.Bg.Origin
 	case "background-clip", "-webkit-background-clip":
 		s.Bg.Clip = p.Bg.Clip
+	case "background-blend-mode":
+		s.Bg.Blend = p.Bg.Blend
 	case "counter-reset":
 		s.CounterReset = p.CounterReset
 	case "counter-increment":

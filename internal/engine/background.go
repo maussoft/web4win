@@ -30,6 +30,7 @@ type Backgrounds struct {
 	Attach     []string // scroll, fixed or local
 	Origin     []string // border-box, padding-box or content-box
 	Clip       []string // the same, or text
+	Blend      []string // background-blend-mode: normal, multiply, ...
 }
 
 // bgLayer is one layer of a background, with each of its properties.
@@ -39,6 +40,7 @@ type bgLayer struct {
 	pos                  [2]css.Length
 	size                 BgSize
 	attach, origin, clip string
+	blend                string // the blend mode, "normal" or another
 }
 
 func nth[T any](l []T, i int, def T) T {
@@ -62,6 +64,7 @@ func (b *Backgrounds) layers() []bgLayer {
 			attach: nth(b.Attach, i, "scroll"),
 			origin: nth(b.Origin, i, "padding-box"),
 			clip:   nth(b.Clip, i, "border-box"),
+			blend:  nth(b.Blend, i, "normal"),
 		}
 	}
 	return out
@@ -396,6 +399,11 @@ func (s *Style) setBgList(prop, v, baseURL string) {
 				return
 			}
 			bg.Size = append(bg.Size, sz)
+		case "background-blend-mode":
+			if len(g) != 1 || !BlendModes[strings.ToLower(g[0])] {
+				return
+			}
+			bg.Blend = append(bg.Blend, strings.ToLower(g[0]))
 		case "background-attachment", "background-origin", "background-clip":
 			w := strings.ToLower(g[0])
 			ok := len(g) == 1
@@ -435,6 +443,8 @@ func (s *Style) setBgList(prop, v, baseURL string) {
 		s.Bg.Origin = bg.Origin
 	case "background-clip":
 		s.Bg.Clip = bg.Clip
+	case "background-blend-mode":
+		s.Bg.Blend = bg.Blend
 	}
 }
 
@@ -559,6 +569,8 @@ func (s *Style) setBackground(v, baseURL string) {
 		bg.Origin = append(bg.Origin, l.origin)
 		bg.Clip = append(bg.Clip, l.clip)
 	}
+	// background-blend-mode is not part of the shorthand.
+	bg.Blend = s.Bg.Blend
 	s.Bg, s.BgColor, s.bgCur = bg, color, colorCur
 }
 

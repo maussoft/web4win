@@ -196,6 +196,16 @@ func (p *painter) paintBackground(st *Style, g bgBox, paint *Rect, color bool, t
 		f()
 		p.popClip()
 	}
+	// A layer with a blend mode blends with the layers below it, which
+	// are an isolated group: not with what is behind the box.
+	blends := false
+	for _, l := range layers {
+		blends = blends || l.blend != "normal" && !l.img.none()
+	}
+	if blends {
+		p.emit(Op{Kind: OpLayer, Width: 1})
+		defer p.emit(Op{Kind: OpLayerEnd, Width: 1})
+	}
 	if color && !st.BgColor.IsZero() {
 		bottom := layers[len(layers)-1]
 		r, rad := g.area(bottom.clip)
@@ -217,11 +227,17 @@ func (p *painter) paintBackground(st *Style, g bgBox, paint *Rect, color bool, t
 		if paint != nil {
 			pr, prad = *paint, Radii{}
 		}
+		if l.blend != "normal" {
+			p.emit(Op{Kind: OpLayer, Width: 1, Text: l.blend})
+		}
 		if !isBoxKW(l.clip) {
 			inMask(l.clip, pr, func() { p.bgLayer(st, l, g, pr, prad) })
-			continue
+		} else {
+			p.bgLayer(st, l, g, pr, prad)
 		}
-		p.bgLayer(st, l, g, pr, prad)
+		if l.blend != "normal" {
+			p.emit(Op{Kind: OpLayerEnd, Width: 1, Text: l.blend})
+		}
 	}
 }
 

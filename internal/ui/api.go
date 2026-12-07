@@ -89,6 +89,7 @@ var (
 	procSaveDC                 = gdi32.NewProc("SaveDC")
 	procRestoreDC              = gdi32.NewProc("RestoreDC")
 	procIntersectClipRect      = gdi32.NewProc("IntersectClipRect")
+	procGetClipBox             = gdi32.NewProc("GetClipBox")
 	procCreatePolygonRgn       = gdi32.NewProc("CreatePolygonRgn")
 	procCreatePolyPolygonRgn   = gdi32.NewProc("CreatePolyPolygonRgn")
 	procExtSelectClipRgn       = gdi32.NewProc("ExtSelectClipRgn")
