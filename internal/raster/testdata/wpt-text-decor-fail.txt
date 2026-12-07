@@ -10,14 +10,6 @@ css/css-text-decor/text-decoration-inset-023.html
 css/css-text-decor/text-decoration-inset-orthogonal-block-001.html
 css/css-text-decor/text-decoration-propagation-display-contents-002.html
 css/css-text-decor/text-decoration-propagation-display-contents.html
-css/css-text-decor/text-decoration-skip-ink-001.html
-css/css-text-decor/text-decoration-skip-ink-002.html
-css/css-text-decor/text-decoration-skip-ink-004.html
-css/css-text-decor/text-decoration-skip-ink-005.html
-css/css-text-decor/text-decoration-skip-ink-sidewayslr-001.html
-css/css-text-decor/text-decoration-skip-ink-sidewayslr-002.html
-css/css-text-decor/text-decoration-skip-ink-sidewaysrl-001.html
-css/css-text-decor/text-decoration-skip-ink-sidewaysrl-002.html
 css/css-text-decor/text-decoration-skip-spaces-001.html
 css/css-text-decor/text-decoration-thickness-fixed.html
 css/css-text-decor/text-decoration-thickness-vertical-001.html

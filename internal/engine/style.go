@@ -94,6 +94,7 @@ type Style struct {
 	UnderPos                       string        // text-underline-position: "" for auto, or under
 	DecoInset                      [2]css.Length // text-decoration-inset at the start and end; Auto for auto
 	SkipSpaces                     int           // text-decoration-skip-spaces: skipStart, skipEnd and skipAll bits
+	SkipInk                        string        // text-decoration-skip-ink: "" for auto, none or all
 	Decos                          []*Style      // the styles of the boxes whose decorations the text has
 	TextShadow                     []Shadow
 	TextTransform                  string
@@ -203,7 +204,7 @@ func (s *Style) inherit() *Style {
 	c.BorderSpacingV = s.BorderSpacingV
 	c.Vars, c.DecoAll, c.WordBreak, c.Hyphens = s.Vars, s.DecoAll, s.WordBreak, s.Hyphens
 	c.Decos, c.UnderOffset, c.UnderPos, c.TextShadow = s.Decos, s.UnderOffset, s.UnderPos, s.TextShadow
-	c.SkipSpaces = s.SkipSpaces
+	c.SkipSpaces, c.SkipInk = s.SkipSpaces, s.SkipInk
 	c.rootSize, c.vw, c.vh, c.scale, c.rootLH = s.rootSize, s.vw, s.vh, s.scale, s.rootLH
 	c.fonts = s.fonts
 	c.Clamp.Ellipsis = s.Clamp.Ellipsis // block-ellipsis is inherited
@@ -1045,6 +1046,13 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	case "text-decoration-skip-spaces":
 		if v, ok := parseSkipSpaces(lv); ok {
 			s.SkipSpaces = v
+		}
+	case "text-decoration-skip-ink":
+		switch lv {
+		case "auto":
+			s.SkipInk = ""
+		case "none", "all":
+			s.SkipInk = lv
 		}
 	case "text-decoration-inset":
 		if lv == "auto" {
@@ -1967,6 +1975,8 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.DecoInset = p.DecoInset
 	case "text-decoration-skip-spaces":
 		s.SkipSpaces = p.SkipSpaces
+	case "text-decoration-skip-ink":
+		s.SkipInk = p.SkipInk
 	case "text-underline-offset":
 		s.UnderOffset = p.UnderOffset
 	case "text-underline-position":
@@ -2116,7 +2126,7 @@ var inheritedProps = map[string]bool{
 	"cursor": true, "quotes": true, "direction": true, "word-break": true, "overflow-wrap": true,
 	"word-wrap": true, "white-space-collapse": true, "text-wrap": true, "text-wrap-mode": true,
 	"text-wrap-style": true, "tab-size": true, "-moz-tab-size": true, "line-break": true, "hyphens": true,
-	"-webkit-hyphens": true, "text-underline-offset": true, "text-decoration-skip-spaces": true, "text-underline-position": true, "text-shadow": true,
+	"-webkit-hyphens": true, "text-underline-offset": true, "text-decoration-skip-spaces": true, "text-decoration-skip-ink": true, "text-underline-position": true, "text-shadow": true,
 	"hyphenate-character": true, "-webkit-hyphenate-character": true, "block-ellipsis": true, "orphans": true, "widows": true,
 }
 

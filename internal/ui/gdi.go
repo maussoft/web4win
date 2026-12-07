@@ -56,6 +56,45 @@ func (f *gdiFont) Width(s string) float64 {
 	return w
 }
 
+// Ink implements engine.Inker: it draws the text in a bitmap and looks
+// where it has ink.
+func (f *gdiFont) Ink(op engine.Op, y0, y1 float64) [][2]float64 {
+	w := f.Width(op.Text) + op.Spacing*float64(len([]rune(op.Text)))
+	pad := f.asc + f.desc // for glyphs that reach out of their advance
+	x0, x1 := int(math.Floor(op.X-pad)), int(math.Ceil(op.X+w+pad))
+	iy0, iy1 := int(math.Floor(y0)), int(math.Ceil(y1))
+	bw, bh := x1-x0, iy1-iy0
+	if bw <= 0 || bh <= 0 || bw*bh > 1<<22 {
+		return nil
+	}
+	d, buf := newDIB(bw, bh)
+	if d == nil {
+		return nil
+	}
+	defer d.free()
+	op.Color = css.Color{R: 255, G: 255, B: 255, A: 255}
+	op.Fixed = false
+	sub := &gdiPainter{hdc: d.dc}
+	sub.paint([]engine.Op{op}, float64(x0), float64(iy0))
+	procGdiFlush.Call()
+	var out [][2]float64
+	for x := range bw {
+		ink := false
+		for y := 0; y < bh && !ink; y++ {
+			i := (y*bw + x) * 4
+			ink = max(buf[i], buf[i+1], buf[i+2]) >= 64
+		}
+		switch {
+		case !ink:
+		case len(out) > 0 && out[len(out)-1][1] == float64(x0+x):
+			out[len(out)-1][1]++
+		default:
+			out = append(out, [2]float64{float64(x0 + x), float64(x0 + x + 1)})
+		}
+	}
+	return out
+}
+
 func utf16(s string) []uint16 {
 	u, err := syscall.UTF16FromString(s)
 	if err != nil {

@@ -946,3 +946,32 @@ func blurLayer(m *image.RGBA64, blur float64) {
 		}
 	}
 }
+
+// Ink implements engine.Inker: it draws the text and looks where it has
+// ink.
+func (f *Font) Ink(op engine.Op, y0, y1 float64) [][2]float64 {
+	w := f.Width(op.Text) + op.Spacing*float64(len([]rune(op.Text)))
+	pad := f.asc + f.desc // for glyphs that reach out of their advance
+	r := image.Rect(int(math.Floor(op.X-pad)), int(math.Floor(y0)), int(math.Ceil(op.X+w+pad)), int(math.Ceil(y1)))
+	if r.Empty() || r.Dx()*r.Dy() > 1<<22 {
+		return nil
+	}
+	img := image.NewRGBA(r)
+	op.Color = css.Color{A: 255}
+	paintOps(img, []engine.Op{op}, 0, 0)
+	var out [][2]float64
+	for x := r.Min.X; x < r.Max.X; x++ {
+		ink := false
+		for y := r.Min.Y; y < r.Max.Y && !ink; y++ {
+			ink = img.Pix[img.PixOffset(x, y)+3] >= 64
+		}
+		switch {
+		case !ink:
+		case len(out) > 0 && out[len(out)-1][1] == float64(x):
+			out[len(out)-1][1]++
+		default:
+			out = append(out, [2]float64{float64(x), float64(x + 1)})
+		}
+	}
+	return out
+}

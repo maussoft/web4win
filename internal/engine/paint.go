@@ -623,6 +623,19 @@ func (p *painter) text(fr *frag) {
 	}
 	// Underlines and overlines are below the text, line-throughs over it.
 	p.decorations(fr, decoUnderline|decoOverline)
+	for _, op := range textOps(fr) {
+		p.temit(op)
+	}
+	asc, desc := fr.font.Ascent(), fr.font.Descent()
+	p.extent(Rect{fr.x, fr.y - asc, fr.w, asc + desc})
+	p.decorations(fr, decoLineThrough)
+}
+
+// textOps returns the operations that draw the text of fr: each word on
+// its own when word-spacing makes the spaces wider than the font's.
+func textOps(fr *frag) []Op {
+	st := fr.st
+	var ops []Op
 	text := fr.text
 	if st.WordSpacing != 0 && strings.ContainsAny(text, "  ") {
 		// Each word on its own: the spaces are wider than the font's.
@@ -634,7 +647,7 @@ func (p *painter) text(fr *frag) {
 				w = text[:i]
 			}
 			if w != "" {
-				p.temit(Op{Kind: OpText, X: x, Y: fr.y, Text: w, Font: fr.font, Color: st.fillColor(), Spacing: st.LetterSpacing, RTL: fr.rtl})
+				ops = append(ops, Op{Kind: OpText, X: x, Y: fr.y, Text: w, Font: fr.font, Color: st.fillColor(), Spacing: st.LetterSpacing, RTL: fr.rtl})
 				x += fr.font.Width(w) + st.LetterSpacing*float64(spacedRunes(w))
 			}
 			if i < 0 {
@@ -645,11 +658,9 @@ func (p *painter) text(fr *frag) {
 			text = text[i+n:]
 		}
 	} else {
-		p.temit(Op{Kind: OpText, X: fr.x, Y: fr.y, Text: text, Font: fr.font, Color: st.fillColor(), Spacing: st.LetterSpacing, RTL: fr.rtl, Ctx: fr.ctx})
+		ops = append(ops, Op{Kind: OpText, X: fr.x, Y: fr.y, Text: text, Font: fr.font, Color: st.fillColor(), Spacing: st.LetterSpacing, RTL: fr.rtl, Ctx: fr.ctx})
 	}
-	asc, desc := fr.font.Ascent(), fr.font.Descent()
-	p.extent(Rect{fr.x, fr.y - asc, fr.w, asc + desc})
-	p.decorations(fr, decoLineThrough)
+	return ops
 }
 
 // decorations paints the lines of the kinds in mask that the boxes the
@@ -686,8 +697,24 @@ func (p *painter) decorations(fr *frag, mask int) {
 		if !ds.DecoThick.Auto {
 			th = max(1, math.Floor(ds.DecoThick.Px+0.01))
 		}
-		line := func(y float64) {
-			for _, pc := range cutGaps(x, x+w, gaps) {
+		line := func(y float64, ink bool) {
+			g := gaps
+			if ink && skipsInk(ds, fr) {
+				// The ink of the glyphs the line crosses, and around it as
+				// far as the line is thick, up to 13 pixels, as browsers do.
+				h := th
+				if ds.DecoStyle == "double" || ds.DecoStyle == "wavy" {
+					h = 3 * th
+				}
+				// As in browsers, the line is where it would be on the
+				// baseline of the text, which vertical-align may move away
+				// from that of the box.
+				d, dy := min(th, 13), base-fr.y
+				for _, sp := range textInk(fr, y-dy, y-dy+h) {
+					g = append(g, [2]float64{sp[0] - d, sp[1] + d})
+				}
+			}
+			for _, pc := range cutGaps(x, x+w, g) {
 				p.decoLine(ds, pc[0], y, pc[1]-pc[0], th)
 			}
 		}
@@ -704,15 +731,15 @@ func (p *painter) decorations(fr *frag, mask int) {
 				}
 				y = math.Round(y)
 			}
-			line(y)
+			line(y, true)
 		}
 		if lines&decoOverline != 0 {
 			// It grows up from the top of the text.
-			line(math.Round(base-asc) - (th - th0))
+			line(math.Round(base-asc)-(th-th0), true)
 		}
 		if lines&decoLineThrough != 0 {
 			// It grows both ways from its middle.
-			line(math.Round(base - asc*0.32 + th0/2 - th/2))
+			line(math.Round(base-asc*0.32+th0/2-th/2), false)
 		}
 	}
 }
