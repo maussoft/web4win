@@ -573,6 +573,8 @@ func (bd *builder) build(n *html.Node, parent *Style) []*Box {
 		}
 		if v, err := strconv.Atoi(strings.TrimSpace(attrVal(n, "rowspan"))); err == nil && v > 1 {
 			b.rowSpan = min(v, 1000)
+		} else if err == nil && v == 0 {
+			b.rowSpan = 0 // to the end of the row group, see tableStructure
 		}
 	}
 	if b.kind == kInline && n.DataAtom == atom.A {

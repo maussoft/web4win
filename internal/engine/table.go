@@ -55,6 +55,11 @@ func (l *layouter) intrinsic(b *Box) (float64, float64) {
 		}
 	case !st.Width.Auto && !st.Width.IsPct() && st.Width.Px >= 0:
 		w := b.contentWidth(st.Width, 0)
+		if b.kind == kTable {
+			// A table is never narrower than its content.
+			tn, _ := l.tableIntrinsic(b)
+			w = max(w, tn-bp)
+		}
 		mn, mx = w, w
 	case b.kind == kTable:
 		mn, mx = l.tableIntrinsic(b)
@@ -179,16 +184,19 @@ func (g *tableGrid) addColumnIn(k, group *Box) {
 func tableStructure(t *Box) *tableGrid {
 	g := &tableGrid{}
 	var head, body, foot []*Box
+	// Only the first header and footer groups repeat at the top and the
+	// bottom; later ones are body groups where they are.
+	var hasHead, hasFoot bool
 	for _, k := range t.kids {
 		switch {
 		case k.st.Display == "table-caption":
 			g.caption = append(g.caption, k)
 		case k.kind == kRowGroup:
-			switch k.st.Display {
-			case "table-header-group":
-				head = append(head, k.kids...)
-			case "table-footer-group":
-				foot = append(foot, k.kids...)
+			switch {
+			case k.st.Display == "table-header-group" && !hasHead:
+				head, hasHead = slices.Clone(k.kids), true
+			case k.st.Display == "table-footer-group" && !hasFoot:
+				foot, hasFoot = slices.Clone(k.kids), true
 			default:
 				body = append(body, k.kids...)
 			}
@@ -216,6 +224,14 @@ func tableStructure(t *Box) *tableGrid {
 			}
 			for occupied[[2]int{ri, c}] {
 				c++
+			}
+			if cell.rowSpan == 0 {
+				// rowspan="0" of HTML: to the end of the row group.
+				n := 1
+				for ri+n < len(g.rows) && g.rows[ri+n].parent == r.parent {
+					n++
+				}
+				cell.rowSpan = n
 			}
 			cells = append(cells, cell)
 			cols = append(cols, c)
@@ -747,9 +763,14 @@ func (l *layouter) tableRows(t *Box) {
 	// Explicit table height.
 	// min-height and max-height apply to it, but the rows are never
 	// shorter than their content.
-	hh := t.definiteHeight(-1)
+	// A percentage is of the height of the block the table is in.
+	cbH := -1.0
+	if p := t.parent; p != nil && p.kind == kBlock && !t.outOfFlow() {
+		cbH = p.cssHeight
+	}
+	hh := t.definiteHeight(cbH)
 	if hh >= 0 || !t.st.MinHeight.Auto {
-		hh = t.clampH(max(hh, 0), -1)
+		hh = t.clampH(max(hh, 0), cbH)
 	}
 	if hh >= 0 && len(heights) > 0 {
 		total := spV
@@ -778,7 +799,19 @@ func (l *layouter) tableRows(t *Box) {
 		if k.kind != kRowGroup || len(k.kids) == 0 {
 			continue
 		}
-		first, last := k.kids[0], k.kids[len(k.kids)-1]
+		// Collapsed rows are not laid out.
+		var first, last *Box
+		for _, r := range k.kids {
+			if r.kind == kRow && r.st.Visibility != "collapse" {
+				if first == nil {
+					first = r
+				}
+				last = r
+			}
+		}
+		if first == nil {
+			continue
+		}
 		k.x, k.y, k.w = t.x+sp, first.y, t.w-2*sp
 		k.h = last.y + last.h - first.y
 	}
