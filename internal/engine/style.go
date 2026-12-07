@@ -143,6 +143,7 @@ type Style struct {
 	Clamp                          LineClamp        // line-clamp and its longhands, see clamp.go
 	Translate                      *[2][]css.Length // a transform that only translates, see translations
 	OvClip                         OverflowClip     // overflow per axis and overflow-clip-margin, see overflow.go
+	cvAuto                         bool             // content-visibility: auto, which contains layout and paint
 	Sticky                         bool             // position: sticky, which is relative here with offsets from stickyOffsets
 	AspectRatio                    float64
 	AspectAuto                     bool    // aspect-ratio has auto, with the ratio as a fallback
@@ -626,6 +627,10 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			for i, n := range sideNames {
 				s.set(n, f[i], parent, baseURL)
 			}
+		}
+	case "content-visibility":
+		if lv == "auto" || lv == "visible" || lv == "hidden" {
+			s.cvAuto = lv == "auto"
 		}
 	case "contain":
 		s.ContainPaint, s.ContainSize, s.Cols.containLayout = false, 0, false
@@ -2102,6 +2107,8 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.Visibility = p.Visibility
 	case "overflow", "overflow-x", "overflow-y", "overflow-clip-margin":
 		s.Overflow, s.OvClip = p.Overflow, p.OvClip
+	case "content-visibility":
+		s.cvAuto = p.cvAuto
 	case "z-index":
 		s.ZIndex, s.ZAuto = p.ZIndex, p.ZAuto
 	case "list-style", "list-style-type":
@@ -2243,6 +2250,11 @@ func (s *Style) monoSize() {
 // finish resolves what depends on other properties: currentColor of
 // borders, used values of floats and positioned boxes, and decorations.
 func (s *Style) finish(parent *Style) {
+	if s.cvAuto {
+		// It contains layout and paint; the size containment of content
+		// off screen is left out.
+		s.ContainPaint, s.Cols.containLayout = true, true
+	}
 	s.monoSize()
 	s.finishColumns()
 	if !s.outlineWSet {
