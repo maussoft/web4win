@@ -205,7 +205,6 @@ css/css-text/text-indent/text-indent-each-line-after-block-level-box.html
 css/css-text/text-indent/text-indent-each-line-hanging.html
 css/css-text/text-indent/text-indent-min-max-content-001.html
 css/css-text/text-indent/text-indent-overflow.html
-css/css-text/text-indent/text-indent-percentage-004.html
 css/css-text/text-indent/text-indent-tab-positions-001.html
 css/css-text/text-justify/text-justify-001.html
 css/css-text/text-justify/text-justify-006.html

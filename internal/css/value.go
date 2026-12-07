@@ -106,6 +106,7 @@ type Length struct {
 	Px, Pct float64
 	Auto    bool // also "none" for max-width and the like
 	expr    *lengthExpr
+	hasPct  bool // calc() with percentages, as in calc(10% - 10%)
 }
 
 type lengthExpr struct{ f func(base float64) float64 }
@@ -134,7 +135,7 @@ func (l Length) Resolve(base float64) float64 {
 }
 
 // IsPct tells that the length depends on its base.
-func (l Length) IsPct() bool { return !l.Auto && l.Pct != 0 }
+func (l Length) IsPct() bool { return !l.Auto && (l.Pct != 0 || l.hasPct) }
 
 // IsZero reports whether l is 0 (auto is not).
 func (l Length) IsZero() bool { return !l.Auto && l.Pct == 0 && l.Px == 0 }

@@ -13,6 +13,7 @@ type calcLen struct {
 	px, pct float64
 	num     bool
 	f       func(base float64) float64
+	hasPct  bool // a percentage is in it, even when it cancels out
 }
 
 func (v calcLen) at(base float64) float64 {
@@ -39,17 +40,26 @@ func finite(v float64) float64 {
 
 func (v calcLen) length() Length {
 	if v.f == nil {
-		return Length{Px: finite(v.px), Pct: finite(v.pct)}
+		return Length{Px: finite(v.px), Pct: finite(v.pct), hasPct: v.hasPct}
 	}
 	f := v.f
 	g := func(base float64) float64 { return finite(f(base)) }
 	a, b := g(0), g(100)
-	return Length{Px: a, Pct: b - a, expr: &lengthExpr{g}}
+	return Length{Px: a, Pct: b - a, expr: &lengthExpr{g}, hasPct: v.hasPct}
+}
+
+func anyPct(vs []calcLen) bool {
+	for _, v := range vs {
+		if v.hasPct {
+			return true
+		}
+	}
+	return false
 }
 
 // nonlinear combines values whose result is not linear in the base.
 func nonlinear(num bool, args []calcLen, g func([]float64) float64) calcLen {
-	return calcLen{num: num, f: func(base float64) float64 {
+	return calcLen{num: num, hasPct: anyPct(args), f: func(base float64) float64 {
 		vals := make([]float64, len(args))
 		for i, a := range args {
 			vals[i] = a.at(base)
@@ -124,14 +134,14 @@ func evalLength(name, args string, u Units) (calcLen, bool) {
 			xs[i] = v.px
 		}
 		r, _, _ := apply(xs)
-		return calcLen{px: r, num: isNum}, true
+		return calcLen{px: r, num: isNum, hasPct: anyPct(vals)}, true
 	case pctOnly && !isNum && (name == "min" || name == "max" || name == "clamp"):
 		xs := make([]float64, len(vals))
 		for i, v := range vals {
 			xs[i] = v.pct
 		}
 		r, _, _ := apply(xs)
-		return calcLen{pct: r}, true
+		return calcLen{pct: r, hasPct: true}, true
 	}
 	return nonlinear(isNum, vals, func(xs []float64) float64 {
 		r, _, _ := apply(xs)
@@ -191,7 +201,7 @@ func evalLengthSum(s string, u Units) (calcLen, bool) {
 		if !ok || l.Auto {
 			return calcLen{}, false
 		}
-		return calcLen{px: l.Px, pct: l.Pct}, true
+		return calcLen{px: l.Px, pct: l.Pct, hasPct: l.IsPct() || strings.HasSuffix(t, "%") && !u.PctIsEm}, true
 	}
 	product := func() (calcLen, bool) {
 		v, ok := factor()
@@ -238,7 +248,7 @@ func evalLengthSum(s string, u Units) (calcLen, bool) {
 				w = scale(w, -1)
 			}
 			if v.f == nil && w.f == nil {
-				v = calcLen{px: v.px + w.px, pct: v.pct + w.pct, num: v.num}
+				v = calcLen{px: v.px + w.px, pct: v.pct + w.pct, num: v.num, hasPct: v.hasPct || w.hasPct}
 			} else {
 				v = nonlinear(v.num, []calcLen{v, w}, func(x []float64) float64 { return x[0] + x[1] })
 			}
@@ -255,7 +265,7 @@ func evalLengthSum(s string, u Units) (calcLen, bool) {
 func scale(v calcLen, k float64) calcLen {
 	if v.f != nil {
 		f := v.f
-		return calcLen{num: v.num, f: func(base float64) float64 { return f(base) * k }}
+		return calcLen{num: v.num, hasPct: v.hasPct, f: func(base float64) float64 { return f(base) * k }}
 	}
-	return calcLen{px: v.px * k, pct: v.pct * k, num: v.num}
+	return calcLen{px: v.px * k, pct: v.pct * k, num: v.num, hasPct: v.hasPct}
 }

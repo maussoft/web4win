@@ -880,14 +880,14 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		default:
 			u := s.units()
 			if l, ok := css.ParseLength(lv, u); ok && !l.Auto {
-				if l.Pct != 0 {
-					l = css.Px(l.Pct / 100 * s.lineHeightPx(s.FontSize*1.2))
+				if l.IsPct() {
+					l = css.Px(l.Resolve(s.lineHeightPx(s.FontSize * 1.2)))
 				}
 				s.VAlign, s.VAlignLen = "length", l
 			}
 		}
 	case "text-indent":
-		if l, ok := s.length(strings.Fields(lv + " x")[0]); ok && !l.Auto {
+		if l, ok := s.length(css.Fields(lv + " x")[0]); ok && !l.Auto {
 			s.TextIndent = l
 		}
 	case "letter-spacing":
@@ -952,7 +952,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	case "border-collapse":
 		s.BorderCollapse = lv == "collapse"
 	case "border-spacing":
-		f := strings.Fields(lv)
+		f := css.Fields(lv)
 		if len(f) == 0 || len(f) > 2 {
 			return
 		}
@@ -1296,7 +1296,7 @@ func (s *Style) setFlex(lv string) {
 	}
 	// flex: <grow> <shrink>? || <basis>, where a unitless basis must be
 	// 0 and follow both numbers. Anything else is not valid.
-	f := strings.Fields(lv)
+	f := css.Fields(lv)
 	grow, shrink, basis := 1.0, 1.0, css.Px(0)
 	var nums []float64
 	numsDone, basisSet := false, false
