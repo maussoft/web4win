@@ -112,28 +112,132 @@ func isCJK(r rune) bool {
 // transform applies text-transform to s; midWord tells that the text
 // before it ends inside a word.
 func transform(s string, st *Style, midWord bool) string {
-	switch st.TextTransform {
+	var caseOp string
+	var full, kana bool
+	for _, f := range strings.Fields(st.TextTransform) {
+		switch f {
+		case "uppercase", "lowercase", "capitalize":
+			caseOp = f
+		case "full-width":
+			full = true
+		case "full-size-kana":
+			kana = true
+		}
+	}
+	tag := language.Und
+	if st.fx.lang != "" {
+		if t, err := language.Parse(st.fx.lang); err == nil {
+			tag = t
+		}
+	}
+	switch caseOp {
 	case "uppercase":
-		// With the full mappings: ß is SS.
-		return cases.Upper(language.Und).String(s)
+		// With the full mappings (ß is SS) and those of the language.
+		s = cases.Upper(tag).String(s)
 	case "lowercase":
-		return strings.ToLower(s)
+		if b, _ := tag.Base(); b.String() != "tr" && b.String() != "az" {
+			s = strings.ReplaceAll(s, "İ", "i") // not with a combining dot above
+		}
+		s = cases.Lower(tag).String(s)
 	case "capitalize":
+		base, _ := tag.Base()
 		var b strings.Builder
 		prevLetter := midWord
-		for _, r := range s {
+		rs := []rune(s)
+		for i := 0; i < len(rs); i++ {
+			r := rs[i]
 			if !prevLetter && unicode.IsLetter(r) {
-				r = unicode.ToUpper(r)
+				switch {
+				case base.String() == "nl" && (r == 'i' || r == 'I') && i+1 < len(rs) && (rs[i+1] == 'j' || rs[i+1] == 'J'):
+					// The Dutch digraph ij is capitalized as a whole.
+					b.WriteString("IJ")
+					i++
+					prevLetter = true
+					continue
+				case (base.String() == "tr" || base.String() == "az") && r == 'i':
+					r = 'İ'
+				default:
+					r = unicode.ToTitle(r)
+				}
 			}
-			prevLetter = unicode.IsLetter(r) || unicode.IsDigit(r) || r == '\''
+			prevLetter = unicode.IsLetter(r) || unicode.IsDigit(r) || r == '\'' || unicode.Is(unicode.Mn, r)
 			b.WriteRune(r)
 		}
-		return b.String()
+		s = b.String()
 	}
-	if st.SmallCaps {
-		return strings.ToUpper(s)
+	if st.SmallCaps && caseOp == "" {
+		s = strings.ToUpper(s)
+	}
+	if full {
+		// White space is widened as it collapses, see fullWidthSpace.
+		s = strings.Map(func(r rune) rune {
+			if isWS(r) {
+				return r
+			}
+			if w := width.Widen.String(string(r)); w != "" {
+				r, _ = utf8.DecodeRuneInString(w)
+			}
+			return r
+		}, s)
+	}
+	if kana {
+		s = strings.Map(fullSizeKana, s)
 	}
 	return s
+}
+
+// fullSizeKana maps a small kana to its full-size form.
+// fullWidthSpace is the space of text with style st: the ideographic
+// space with text-transform: full-width.
+func fullWidthSpace(st *Style) string {
+	if strings.Contains(st.TextTransform, "full-width") {
+		return "\u3000"
+	}
+	return " "
+}
+
+func fullSizeKana(r rune) rune {
+	switch {
+	case r >= 0x3041 && r <= 0x30fa:
+		// Hiragana and katakana: the small ones come before the full-size
+		// ones, except for these.
+		switch r {
+		case 0x3095:
+			return 0x304b
+		case 0x3096:
+			return 0x3051
+		case 0x30f5:
+			return 0x30ab
+		case 0x30f6:
+			return 0x30b1
+		case 0x3063, 0x30c3:
+			return r + 1
+		case 0x308e, 0x30ee:
+			return r + 1
+		}
+		k := r
+		if k >= 0x30a1 {
+			k -= 0x60
+		}
+		switch k {
+		case 0x3041, 0x3043, 0x3045, 0x3047, 0x3049, 0x3083, 0x3085, 0x3087:
+			return r + 1
+		}
+		return r
+	case r >= 0x31f0 && r <= 0x31ff:
+		return []rune("クシストヌハヒフヘホムラリルレロ")[r-0x31f0]
+	case r >= 0xff67 && r <= 0xff6f:
+		return []rune("ｱｲｳｴｵﾔﾕﾖﾂ")[r-0xff67]
+	case r == 0x1b132:
+		return 0x3053
+	case r >= 0x1b150 && r <= 0x1b152:
+		return []rune("ゐゑを")[r-0x1b150]
+	case r == 0x1b155:
+		return 0x30b3
+	case r >= 0x1b164 && r <= 0x1b167:
+		return []rune("ヰヱヲン")[r-0x1b164]
+	}
+	return r
 }
 
 // itemizer turns the inline content of a block container into items.
@@ -613,7 +717,7 @@ func (z *itemizer) text(s string, st *Style) {
 					continue
 				}
 				flush()
-				sp := " "
+				sp := fullWidthSpace(st)
 				w := z.width(st, f, sp) + st.WordSpacing
 				z.add(item{kind: itSpace, text: sp, st: st, font: f, w: w, breakAfter: wrap, collapsible: true})
 				z.lastSpace = true
@@ -676,7 +780,8 @@ func (z *itemizer) text(s string, st *Style) {
 				space(item{kind: itSpace, text: " ", st: st, font: f, w: z.width(st, f, " "), breakAfter: wrap, tab: true, hang: hang})
 			case ' ':
 				flush()
-				space(item{kind: itSpace, text: " ", st: st, font: f, w: z.width(st, f, " ") + st.WordSpacing, breakAfter: wrap, hang: hang})
+				sp := fullWidthSpace(st)
+				space(item{kind: itSpace, text: sp, st: st, font: f, w: z.width(st, f, sp) + st.WordSpacing, breakAfter: wrap, hang: hang})
 			default:
 				word.WriteRune(r)
 			}
