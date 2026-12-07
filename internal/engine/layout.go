@@ -487,7 +487,7 @@ func shift(b *Box, dx, dy float64) {
 
 // relativeOffset returns the offset of a relatively positioned box.
 func relativeOffset(st *Style, cbW, cbH float64, rtl bool) (float64, float64) {
-	if st.Position != "relative" {
+	if st.Position != "relative" || st.Sticky {
 		return 0, 0
 	}
 	var dx, dy float64

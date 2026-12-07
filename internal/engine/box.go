@@ -1444,7 +1444,7 @@ func splitInlines(kids []*Box) []*Box {
 				// inline it is in.
 				if (k.st.Position == "relative" || k.st.Position == "sticky") && c.st.Position == "static" {
 					st := *c.st
-					st.Position = k.st.Position
+					st.Position, st.Sticky = k.st.Position, k.st.Sticky
 					st.Top, st.Right, st.Bottom, st.Left = k.st.Top, k.st.Right, k.st.Bottom, k.st.Left
 					st.ZIndex, st.ZAuto = k.st.ZIndex, k.st.ZAuto
 					c.st = &st

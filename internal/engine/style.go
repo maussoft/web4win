@@ -125,6 +125,7 @@ type Style struct {
 	ObjectFit                      string
 	TextOverflow                   string
 	Clamp                          LineClamp // line-clamp and its longhands, see clamp.go
+	Sticky                         bool      // position: sticky, which is relative here with offsets from stickyOffsets
 	AspectRatio                    float64
 	Hyphens                        string // "" for manual, none or auto
 	WordBreak                      string
@@ -475,9 +476,10 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	case "position":
 		switch lv {
 		case "static", "relative", "absolute", "fixed":
-			s.Position = lv
+			s.Position, s.Sticky = lv, false
 		case "sticky", "-webkit-sticky":
-			s.Position = "relative"
+			// Positioned like a relative box, but offset by stickies.
+			s.Position, s.Sticky = "relative", true
 		}
 	case "float":
 		switch lv {
@@ -1621,7 +1623,7 @@ func (s *Style) copyProp(prop string, p *Style) {
 	case "display":
 		s.Display, s.RunIn, s.ListItem, s.ListRoot = p.Display, p.RunIn, p.ListItem, p.ListRoot
 	case "position":
-		s.Position = p.Position
+		s.Position, s.Sticky = p.Position, p.Sticky
 	case "float":
 		s.Float = p.Float
 	case "clear":
