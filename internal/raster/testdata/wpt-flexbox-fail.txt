@@ -44,9 +44,6 @@ css/css-flexbox/flexbox-align-self-horiz-002.xhtml
 css/css-flexbox/flexbox-align-self-horiz-003.xhtml
 css/css-flexbox/flexbox-align-self-horiz-004.xhtml
 css/css-flexbox/flexbox-align-self-vert-002.xhtml
-css/css-flexbox/flexbox-align-self-vert-rtl-001.xhtml
-css/css-flexbox/flexbox-align-self-vert-rtl-002.xhtml
-css/css-flexbox/flexbox-align-self-vert-rtl-005.xhtml
 css/css-flexbox/flexbox-baseline-multi-line-horiz-004.html
 css/css-flexbox/flexbox-baseline-multi-line-vert-002.html
 css/css-flexbox/flexbox-basic-block-horiz-001v.xhtml
@@ -65,7 +62,6 @@ css/css-flexbox/flexbox-justify-content-wmvert-001.xhtml
 css/css-flexbox/flexbox-mbp-horiz-002v.xhtml
 css/css-flexbox/flexbox-min-width-auto-006.html
 css/css-flexbox/flexbox-paint-ordering-002.xhtml
-css/css-flexbox/flexbox-whitespace-handling-001a.xhtml
 css/css-flexbox/flexbox-writing-mode-002.html
 css/css-flexbox/flexbox-writing-mode-003.html
 css/css-flexbox/flexbox-writing-mode-005.html
@@ -110,4 +106,3 @@ css/css-flexbox/table-as-item-large-intrinsic-size.html
 css/css-flexbox/table-as-item-min-content-height-1.tentative.html
 css/css-flexbox/table-as-item-min-content-height-2.tentative.html
 css/css-flexbox/table-as-item-min-height-1.html
-css/css-flexbox/whitespace-in-flexitem-001.html
