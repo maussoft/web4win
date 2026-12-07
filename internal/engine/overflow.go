@@ -46,7 +46,7 @@ func (s *Style) setOverflow(prop, lv string) {
 				box = v
 			default:
 				l, ok := s.length(v)
-				if !ok || l.Auto || l.IsPct() || l.Px < 0 {
+				if !ok || l.Auto || l.IsPct() {
 					return
 				}
 				margin = l.Px
@@ -108,22 +108,31 @@ func overflowClip(b *Box) Rect {
 	r := b.paddingBox()
 	c := b.st.OvClip
 	if b.st.Overflow == "visible" {
-		return r // contain: paint
+		// contain: paint clips like overflow: clip.
+		c.X, c.Y = "clip", "clip"
 	}
-	if c.X == "clip" || c.Y == "clip" {
-		m := c.Margin
-		switch c.Box {
-		case "content-box":
-			r = Rect{b.x, b.y, b.w, b.h}
-		case "border-box":
-			r = b.borderBox()
-		}
-		if c.X == "clip" {
-			r.X, r.W = r.X-m, r.W+2*m
-		}
-		if c.Y == "clip" {
-			r.Y, r.H = r.Y-m, r.H+2*m
-		}
+	// overflow-clip-margin moves the edge out from its box; a scroller
+	// only clips closer than its padding box.
+	pad := r
+	scroller := c.X != "" && c.X != "clip" || c.Y != "" && c.Y != "clip"
+	if scroller && c.Box == "border-box" {
+		c.Box, c.Margin = "", 0 // ignored, with its offset
+	}
+	switch c.Box {
+	case "content-box":
+		r = Rect{b.x, b.y, b.w, b.h}
+	case "border-box":
+		r = b.borderBox()
+	}
+	m := c.Margin
+	r = Rect{r.X - m, r.Y - m, max(0, r.W+2*m), max(0, r.H+2*m)}
+	if c.X != "clip" {
+		x0, x1 := max(r.X, pad.X), min(r.Right(), pad.Right())
+		r.X, r.W = x0, max(0, x1-x0)
+	}
+	if c.Y != "clip" {
+		y0, y1 := max(r.Y, pad.Y), min(r.Bottom(), pad.Bottom())
+		r.Y, r.H = y0, max(0, y1-y0)
 	}
 	const far = 1e6
 	if c.X == "" {
