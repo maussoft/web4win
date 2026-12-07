@@ -217,3 +217,16 @@ func TestBangMakesDeclarationInvalid(t *testing.T) {
 		t.Errorf("got %+v", got)
 	}
 }
+
+func TestPreprocess(t *testing.T) {
+	// A \ before CR LF continues a string; CR and FF end a line; NUL is
+	// U+FFFD, a letter, so that gr\0een is one identifier.
+	s := Parse("a { content: \"x\\\r\ny\"; color: gr\x00een }\rb\f{ color: green }")
+	if len(s.Rules) != 2 || s.Rules[1].Selector != "b" {
+		t.Fatalf("%+v", s.Rules)
+	}
+	d := s.Rules[0].Decls
+	if len(d) != 2 || Unquote(d[0].Value) != "xy" || d[1].Value != "gr\uFFFDeen" {
+		t.Errorf("%+v", d)
+	}
+}

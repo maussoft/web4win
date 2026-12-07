@@ -11,9 +11,17 @@ import (
 // tokenizer: blocks are matched as the rules say, which is what error
 // recovery depends on, and style rules may be nested.
 
+// preprocess filters the input as CSS Syntax says before it is tokenized:
+// CR LF, CR and FF become LF, so that a \ before any of them continues a
+// string, and NUL becomes U+FFFD, which is a letter of identifiers.
+var preprocess = strings.NewReplacer("\r\n", "\n", "\r", "\n", "\f", "\n", "\x00", "\uFFFD")
+
 // tokenize returns the tokens of s without comments. A comment between
 // two tokens that would run together, as in 1/**/0px, leaves a space.
 func tokenize(s string) []tcss.Token {
+	if strings.ContainsAny(s, "\r\f\x00") {
+		s = preprocess.Replace(s)
+	}
 	l := tcss.NewLexer(parse.NewInputString(s))
 	var out []tcss.Token
 	comment := false
