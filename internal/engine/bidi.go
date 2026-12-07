@@ -677,15 +677,26 @@ func spacedRunes(s string) int {
 }
 
 func (l *layouter) textWidth(st *Style, f Font, s string) float64 {
-	if strings.IndexFunc(s, isBidiFormat) >= 0 {
-		s = strings.Map(func(r rune) rune {
-			if isBidiFormat(r) {
-				return -1
-			}
-			return r
-		}, s)
+	s = dropBidiFormats(s)
+	return f.Width(s) + textSpacing(st, s)
+}
+
+// dropBidiFormats leaves out the bidi formatting characters of s.
+func dropBidiFormats(s string) string {
+	if strings.IndexFunc(s, isBidiFormat) < 0 {
+		return s
 	}
-	w := f.Width(s)
+	return strings.Map(func(r rune) rune {
+		if isBidiFormat(r) {
+			return -1
+		}
+		return r
+	}, s)
+}
+
+// textSpacing is the room that letter-spacing and word-spacing add to s.
+func textSpacing(st *Style, s string) float64 {
+	w := 0.0
 	if st.LetterSpacing != 0 {
 		w += st.LetterSpacing * float64(spacedRunes(s))
 	}

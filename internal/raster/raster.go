@@ -93,7 +93,7 @@ func (f *Font) Width(s string) float64 {
 	}
 	var w float64
 	if f.shapes() {
-		w = f.shapedWidth(keepJoiners(s), "", "")
+		w = f.shapedWidth(keepJoiners(s), engine.Context{})
 	} else {
 		w = float64(font.MeasureString(f.face, dropIgnorable(s))) / 64
 	}
@@ -698,7 +698,7 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
 			}
 			text := dropIgnorable(op.Text)
 			if f.shapes() {
-				f.drawShaped(&d, keepJoiners(op.Text), keepJoiners(op.Pre), keepJoiners(op.Post), op.RTL, op.Spacing)
+				f.drawShaped(&d, keepJoiners(op.Text), keepJoinersIn(op.Ctx), op.RTL, op.Spacing)
 			} else if op.RTL {
 				text = engine.VisualText(text)
 			}

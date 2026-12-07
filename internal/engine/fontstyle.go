@@ -656,11 +656,21 @@ func (d *Document) featureValues() map[string]map[string]map[string][]int {
 	return d.featVals
 }
 
-// ContextShaper is a Font that shapes text with the text around it, as
-// Arabic letters join across the elements they are in.
+// Context is the text around a piece of text, in other elements or on
+// another line, that its shaping depends on.
+type Context struct {
+	Pre, Post string
+	// SamePre and SamePost tell whether Pre and Post are of the same font
+	// and formatting, so that the text is shaped as one with them and
+	// ligatures may span the boundary. Else they are only the context of
+	// the shaping, as for the joining forms of Arabic letters.
+	SamePre, SamePost bool
+}
+
+// ContextShaper is a Font that shapes text with the text around it.
 type ContextShaper interface {
-	// WidthIn is the width of text between pre and post.
-	WidthIn(text, pre, post string) float64
+	// WidthIn is the width of text in the context c.
+	WidthIn(text string, c Context) float64
 }
 
 // joins tells whether s has characters that join with their neighbours,
@@ -674,41 +684,100 @@ func joins(s string) bool {
 	return false
 }
 
-// shapeContext gives each text item of joining text the text of the
-// items next to it, across the boundaries of inline boxes, and measures
-// it in that context.
-func shapeContext(items []item) {
-	neighbour := func(i, step int) string {
-		for j := i + step; j >= 0 && j < len(items); j += step {
+// contextWidth is the width of a text item in the context of its shaping.
+func (l *layouter) contextWidth(it *item) float64 {
+	if cs, ok := it.font.(ContextShaper); ok && (it.ctx.Pre != "" || it.ctx.Post != "") {
+		c := it.ctx
+		c.Pre, c.Post = dropBidiFormats(c.Pre), dropBidiFormats(c.Post)
+		t := dropBidiFormats(it.text)
+		return cs.WidthIn(t, c) + textSpacing(it.st, t)
+	}
+	return l.textWidth(it.st, it.font, it.text)
+}
+
+// shapeContext gives each text item the text of the items next to it,
+// across the boundaries of inline boxes, and measures it in that context.
+// Text is shaped as one with the text next to it when nothing between
+// them changes the formatting (css-text-3 section 7.3); else, for the
+// scripts that join, the text next to it is the context of the shaping.
+// Margins, borders, padding and bidi isolation break the shaping.
+func (l *layouter) shapeContext(items []item) {
+	// boundary finds the text item next to items[i] in the direction
+	// step: j is -1 when the shaping breaks, and same tells whether the
+	// two are shaped as one.
+	boundary := func(i, step int) (j int, same bool) {
+		same = true
+		for j = i + step; j >= 0 && j < len(items); j += step {
 			switch it := items[j]; it.kind {
 			case itOpen, itClose:
-				// Margins, borders, padding and bidi isolation break
-				// the shaping.
 				if it.w != 0 || it.box != nil && it.box.st != nil && (strings.Contains(it.box.st.UnicodeBidi, "isolate") || it.box.st.UnicodeBidi == "plaintext") {
-					return ""
+					return -1, false
+				}
+				if it.box != nil && it.box.st != nil && it.box.st.VAlign != "baseline" {
+					same = false
 				}
 				continue
 			case itText:
-				return items[j].text
+				if items[j].text == "" {
+					return -1, false
+				}
+				a, b := &items[min(i, j)], &items[max(i, j)]
+				// A line may break between them, or a hyphen go there.
+				if a.breakAfter || a.shy || a.font != b.font || a.st.LetterSpacing != b.st.LetterSpacing || a.st.WordSpacing != b.st.WordSpacing {
+					same = false
+				}
+				return j, same
 			}
-			return ""
+			return -1, false
 		}
-		return ""
+		return -1, false
+	}
+	// around is the text of the same formatting in the direction step,
+	// up to a limit, and the text next to it when that is not of the
+	// same formatting.
+	around := func(i, step int) (string, bool) {
+		var parts []string
+		for n := 0; n < 16; n++ {
+			j, same := boundary(i, step)
+			if j < 0 {
+				break
+			}
+			if !same {
+				if n == 0 {
+					return items[j].text, false
+				}
+				break
+			}
+			parts = append(parts, items[j].text)
+			i = j
+		}
+		if step < 0 {
+			slices.Reverse(parts)
+		}
+		return strings.Join(parts, ""), len(parts) > 0
 	}
 	for i := range items {
 		it := &items[i]
-		if it.kind != itText {
+		if it.kind != itText || it.text == "" {
 			continue
 		}
-		cs, ok := it.font.(ContextShaper)
-		if !ok {
+		if _, ok := it.font.(ContextShaper); !ok {
 			continue
 		}
-		pre, post := neighbour(i, -1), neighbour(i, 1)
-		if !joins(it.text) || !joins(pre) && !joins(post) {
+		var c Context
+		c.Pre, c.SamePre = around(i, -1)
+		c.Post, c.SamePost = around(i, 1)
+		// Text of another formatting only matters to the scripts that join.
+		if !c.SamePre && !(joins(it.text) && joins(c.Pre)) {
+			c.Pre = ""
+		}
+		if !c.SamePost && !(joins(it.text) && joins(c.Post)) {
+			c.Post = ""
+		}
+		if c.Pre == "" && c.Post == "" {
 			continue
 		}
-		it.pre, it.post = pre, post
-		it.w = cs.WidthIn(it.text, pre, post)
+		it.ctx = c
+		it.w = l.contextWidth(it)
 	}
 }

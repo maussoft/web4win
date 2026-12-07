@@ -2,6 +2,7 @@ package raster
 
 import (
 	"bytes"
+	"fmt"
 	"image"
 	"image/color"
 	"image/draw"
@@ -178,20 +179,30 @@ func rtlScript(text string) bool {
 }
 
 // shape shapes text, a run of characters that the face has.
-func (f *tsFace) shape(text string) shaped { return f.shapeIn(text, "", "") }
+func (f *tsFace) shape(text string) shaped { return f.shapeIn(text, engine.Context{}) }
 
-// shapeIn shapes text between pre and post.
-func (f *tsFace) shapeIn(text, pre, post string) shaped {
+// shapeIn shapes text between the text of c. Text of the same formatting
+// is shaped with it as one, so that ligatures may span the boundary: a
+// glyph belongs to the text its first character is in. Other text is
+// only the context of the shaping.
+func (f *tsFace) shapeIn(text string, c engine.Context) shaped {
 	key := text
-	if pre != "" || post != "" {
-		key = text + "\x00" + pre + "\x00" + post
+	if c.Pre != "" || c.Post != "" {
+		key = fmt.Sprintf("%s\x00%s\x00%s\x00%t%t", text, c.Pre, c.Post, c.SamePre, c.SamePost)
 	}
 	if s, ok := f.shaped[key]; ok {
 		return s
 	}
-	runes := []rune(pre + text + post)
-	start := len([]rune(pre))
+	runes := []rune(c.Pre + text + c.Post)
+	start := len([]rune(c.Pre))
 	end := start + len([]rune(text))
+	runStart, runEnd := start, end
+	if c.SamePre {
+		runStart = 0
+	}
+	if c.SamePost {
+		runEnd = len(runes)
+	}
 	dir := di.DirectionLTR
 	if rtlScript(text) {
 		dir = di.DirectionRTL
@@ -204,11 +215,14 @@ func (f *tsFace) shapeIn(text, pre, post string) shaped {
 		}
 	}
 	out := f.shaper.Shape(shaping.Input{
-		Text: runes, RunStart: start, RunEnd: end, Direction: dir, Face: f.face,
+		Text: runes, RunStart: runStart, RunEnd: runEnd, Direction: dir, Face: f.face,
 		FontFeatures: f.feats, Size: fixed.Int26_6(math.Round(f.size * 64)), Script: script, Language: f.lang,
 	})
 	var s shaped
 	for _, g := range out.Glyphs {
+		if g.ClusterIndex < start || g.ClusterIndex >= end {
+			continue // of the text around it
+		}
 		adv := math.Round(float64(g.XAdvance) / 64)
 		s.glyphs = append(s.glyphs, shapedGlyph{gid: g.GlyphID, x: math.Round(float64(g.XOffset) / 64), y: -math.Round(float64(g.YOffset) / 64),
 			adv: adv, cluster: g.ClusterIndex, joiner: g.ClusterIndex < len(runes) && joiner(runes[g.ClusterIndex])})
@@ -364,9 +378,9 @@ func (f *tsFace) GlyphAdvance(r rune) (fixed.Int26_6, bool) {
 // textRun is a piece of text drawn by one face: shaped by ts, or one
 // character at a time by the font's face when ts is nil.
 type textRun struct {
-	ts        *tsFace
-	text      string
-	pre, post string
+	ts   *tsFace
+	text string
+	ctx  engine.Context
 }
 
 // runs splits text into the runs of the faces that draw it.
@@ -432,39 +446,52 @@ func (f *Font) shapes() bool {
 	return false
 }
 
-// shapedWidth measures text of a font that shapes, between pre and post.
-func (f *Font) shapedWidth(text, pre, post string) float64 {
-	w := 0.0
+// shapedRuns splits text of a font that shapes into the runs of its
+// faces, each with the text around it: that of c, and that of the other
+// runs, which only a run at the edge of text shares a face with.
+func (f *Font) shapedRuns(text string, c engine.Context) []textRun {
 	runs := f.runs(text)
 	at := 0
-	for _, r := range runs {
+	for i := range runs {
+		end := at + len(runs[i].text)
+		runs[i].ctx = engine.Context{Pre: c.Pre + text[:at], Post: text[end:] + c.Post,
+			SamePre: c.SamePre && at == 0, SamePost: c.SamePost && end == len(text)}
+		at = end
+	}
+	return runs
+}
+
+// shapedWidth measures text of a font that shapes, in the context c.
+func (f *Font) shapedWidth(text string, c engine.Context) float64 {
+	w := 0.0
+	for _, r := range f.shapedRuns(text, c) {
 		if r.ts != nil {
-			w += r.ts.shapeIn(r.text, pre+text[:at], text[at+len(r.text):]+post).width
+			w += r.ts.shapeIn(r.text, r.ctx).width
 		} else {
 			w += float64(font.MeasureString(f.face, dropIgnorable(r.text))) / 64
 		}
-		at += len(r.text)
 	}
 	return w
 }
 
+// keepJoinersIn is keepJoiners for the text of a context.
+func keepJoinersIn(c engine.Context) engine.Context {
+	c.Pre, c.Post = keepJoiners(c.Pre), keepJoiners(c.Post)
+	return c
+}
+
 // WidthIn implements engine.ContextShaper.
-func (f *Font) WidthIn(text, pre, post string) float64 {
+func (f *Font) WidthIn(text string, c engine.Context) float64 {
 	if !f.shapes() {
 		return f.Width(text)
 	}
-	return f.shapedWidth(keepJoiners(text), keepJoiners(pre), keepJoiners(post))
+	return f.shapedWidth(keepJoiners(text), keepJoinersIn(c))
 }
 
-// drawShaped draws text of a font that shapes, between pre and post,
+// drawShaped draws text of a font that shapes, in the context c,
 // starting at the pen of d.
-func (f *Font) drawShaped(d *font.Drawer, text, pre, post string, rtl bool, spacing float64) {
-	runs := f.runs(text)
-	at := 0
-	for i := range runs {
-		runs[i].pre, runs[i].post = pre+text[:at], text[at+len(runs[i].text):]+post
-		at += len(runs[i].text)
-	}
+func (f *Font) drawShaped(d *font.Drawer, text string, c engine.Context, rtl bool, spacing float64) {
+	runs := f.shapedRuns(text, c)
 	if rtl {
 		for i, j := 0, len(runs)-1; i < j; i, j = i+1, j-1 {
 			runs[i], runs[j] = runs[j], runs[i]
@@ -472,7 +499,7 @@ func (f *Font) drawShaped(d *font.Drawer, text, pre, post string, rtl bool, spac
 	}
 	for _, r := range runs {
 		if r.ts != nil {
-			s := r.ts.shapeIn(r.text, r.pre, r.post)
+			s := r.ts.shapeIn(r.text, r.ctx)
 			if rtl && !rtlScript(r.text) {
 				// Shaped left to right: in visual order.
 				s = r.ts.shape(engine.VisualText(r.text))

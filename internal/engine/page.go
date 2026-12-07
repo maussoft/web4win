@@ -138,9 +138,9 @@ type Op struct {
 	Img     image.Image
 	Fixed   bool // in viewport coordinates: does not scroll
 	RTL     bool // OpText: a right-to-left run in logical order; see VisualText
-	// OpText: the text before and after it, in other elements, which a
-	// ContextShaper shapes it with.
-	Pre, Post string
+	// OpText: the text around it, in other elements or on other lines,
+	// which a ContextShaper shapes it with.
+	Ctx Context
 }
 
 // Link is a clickable area.

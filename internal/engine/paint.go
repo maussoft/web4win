@@ -606,7 +606,7 @@ func (p *painter) text(fr *frag) {
 			text = text[i+n:]
 		}
 	} else {
-		p.temit(Op{Kind: OpText, X: fr.x, Y: fr.y, Text: text, Font: fr.font, Color: st.fillColor(), Spacing: st.LetterSpacing, RTL: fr.rtl, Pre: fr.pre, Post: fr.post})
+		p.temit(Op{Kind: OpText, X: fr.x, Y: fr.y, Text: text, Font: fr.font, Color: st.fillColor(), Spacing: st.LetterSpacing, RTL: fr.rtl, Ctx: fr.ctx})
 	}
 	asc, desc := fr.font.Ascent(), fr.font.Descent()
 	p.extent(Rect{fr.x, fr.y - asc, fr.w, asc + desc})
