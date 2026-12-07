@@ -53,10 +53,13 @@ Script-driven tests (testharness.js, Acid3) are out of scope.
   - **css/css-box**: 3 of 39 pass.
   - **css/css-sizing**: 194 of 572 pass.
   - **css/css-position**: 43 of 135 pass.
-  - **css/css-tables**: 94 of 145 pass.
-  - **css/css-lists**: 54 of 160 pass.
+  - **css/css-tables**: 107 of 145 pass; left are column widths of empty columns,
+    visibility: collapse on columns, writing modes and collapsed border painting.
+  - **css/css-lists**: 133 of 160 pass; left are @counter-style, bidi in
+    markers, ::marker of nested pseudo-elements and marker alignment.
   - **css/css-overflow**: 145 of 583 pass.
-  - **css/css-display**: 58 of 123 pass.
+  - **css/css-display**: 109 of 123 pass; left are display: contents on form
+    controls and details, and a few run-in cases.
   - **css/css-grid**: 443 of 1674 pass.
   - **css/css-fonts**: 134 of 349 pass.
 
