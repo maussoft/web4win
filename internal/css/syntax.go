@@ -486,10 +486,50 @@ func (p *sheetParser) declaration(i, b int, add func(Decl)) (int, bool) {
 	if hasBlock && !strings.HasPrefix(string(name), "--") {
 		return i, false
 	}
-	if d, ok := decl(name, p.toks[start:end]); ok {
+	val := p.toks[start:end]
+	if p.sh != nil && len(p.sh.Namespaces) > 0 {
+		val = p.attrNamespaces(val)
+	}
+	if d, ok := decl(name, val); ok {
 		add(d)
 	}
 	return min(end+1, b), true
+}
+
+// attrNamespaces puts the URI of the namespace that a prefix in the
+// attr() functions of toks stands for in its place, as a string:
+// attr(svg|x) becomes attr("http://www.w3.org/2000/svg"|x). The prefixes
+// are those of the @namespace rules of this sheet, which the value does
+// not carry along. A prefix that is not declared stays, and matches no
+// attribute.
+func (p *sheetParser) attrNamespaces(toks []tcss.Token) []tcss.Token {
+	var out []tcss.Token
+	for i, t := range toks {
+		if t.TokenType != tcss.IdentToken || i+2 >= len(toks) || toks[i+1].TokenType != tcss.DelimToken || string(toks[i+1].Data) != "|" ||
+			toks[i+2].TokenType != tcss.IdentToken {
+			continue
+		}
+		k := i - 1
+		for k >= 0 && toks[k].TokenType == tcss.WhitespaceToken {
+			k--
+		}
+		if k < 0 || toks[k].TokenType != tcss.FunctionToken || !strings.EqualFold(Unescape(string(toks[k].Data)), "attr(") {
+			continue
+		}
+		uri, ok := p.sh.Namespaces[Unescape(string(t.Data))]
+		if !ok {
+			continue
+		}
+		if out == nil {
+			out = append([]tcss.Token(nil), toks...)
+		}
+		q := strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\a `).Replace(uri)
+		out[i] = tcss.Token{TokenType: tcss.StringToken, Data: []byte(`"` + q + `"`)}
+	}
+	if out == nil {
+		return toks
+	}
+	return out
 }
 
 // addImport adds the @import with the prelude toks.

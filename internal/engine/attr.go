@@ -15,17 +15,18 @@ type elemCtx struct {
 	xml bool
 }
 
-// attr finds an attribute by a name that is ASCII case-insensitive in
-// HTML and exact in XML.
-func (e *elemCtx) attr(name string) (string, bool) {
+// attr finds an attribute in the namespace ns ("" for none) by a name
+// that is ASCII case-insensitive for HTML attributes in HTML and exact
+// otherwise.
+func (e *elemCtx) attr(ns, name string) (string, bool) {
 	if e == nil {
 		return "", false
 	}
-	if !e.xml && e.n.Namespace == "" {
+	if !e.xml && e.n.Namespace == "" && ns == "" {
 		name = asciiLower(name)
 	}
 	for _, a := range e.n.Attr {
-		if a.Key == name && a.Namespace == "" {
+		if a.Key == name && attrNamespace(a) == ns {
 			return a.Val, true
 		}
 	}
@@ -123,8 +124,19 @@ func indexFold(s, sub string) int {
 func attrValue(args string, e *elemCtx) (string, bool) {
 	spec, fallback, hasFallback := strings.Cut(args, ",")
 	f := css.Fields(strings.TrimSpace(spec))
-	if len(f) == 0 || len(f) > 2 || strings.Contains(f[0], "|") {
+	if len(f) == 0 || len(f) > 2 {
 		return "", false
+	}
+	// The name may have a namespace: the parser put the URI of its
+	// prefix there as a string, "uri"|name. "|name" is in no namespace,
+	// and a prefix the sheet did not declare matches nothing.
+	name, ns, known := f[0], "", true
+	if i := strings.LastIndexByte(name, '|'); i >= 0 {
+		prefix := name[:i]
+		name = name[i+1:]
+		if prefix != "" {
+			ns, known = css.Unquote(prefix), prefix[0] == '"' || prefix[0] == '\''
+		}
 	}
 	typ := ""
 	if len(f) == 2 {
@@ -139,8 +151,8 @@ func attrValue(args string, e *elemCtx) (string, bool) {
 		}
 		return strings.TrimSpace(fallback), true
 	}
-	val, found := e.attr(f[0])
-	if !found {
+	val, found := e.attr(ns, name)
+	if !found || !known {
 		return fail()
 	}
 	switch lt := strings.ToLower(typ); {

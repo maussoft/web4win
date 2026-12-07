@@ -231,6 +231,16 @@ func TestPreprocess(t *testing.T) {
 	}
 }
 
+func TestAttrNamespace(t *testing.T) {
+	// The prefix of an attribute in attr() is the sheet's: its URI takes
+	// its place. One that is not declared stays.
+	s := Parse(`@namespace x url(http://example.com/x); a { content: attr(x|one) attr( x|two, "") attr(y|three) attr(|four) }`)
+	want := `attr("http://example.com/x"|one) attr( "http://example.com/x"|two, "") attr(y|three) attr(|four)`
+	if d := s.Rules[0].Decls; len(d) != 1 || d[0].Value != want {
+		t.Errorf("%+v", d)
+	}
+}
+
 func TestEscapedAtKeyword(t *testing.T) {
 	// The name of an at-rule may be escaped, as any identifier.
 	s := Parse(`@\69 mport "x.css"; @\6d edia print { a { color: red } }`)

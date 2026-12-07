@@ -1,7 +1,4 @@
 # The reftests of css/css-values in the Web Platform Tests that fail, see runWPT.
-css/css-values/attr-namespace-case-sensitivity.xhtml
-css/css-values/attr-namespace-non-existing.html
-css/css-values/attr-namespace-valid.xhtml
 css/css-values/calc-size/calc-size-aspect-ratio-001.html
 css/css-values/calc-size/calc-size-aspect-ratio-002.html
 css/css-values/calc-size/calc-size-aspect-ratio-003.html
