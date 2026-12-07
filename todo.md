@@ -12,7 +12,8 @@ Script-driven tests (testharness.js, Acid3) are out of scope.
 
 Each suite runs as its own test (`TestWPTCSS2`, `TestWPTSelectors` and so
 on) with its own list of known failures in
-`internal/raster/testdata/wpt-*-fail.txt`. Counts are of v0.1.16.
+`internal/raster/testdata/wpt-*-fail.txt`. Counts are of v0.1.18 with the
+multicol fixes after it.
 
 - **css/CSS2**: 5802 of 5860 pass.
   - [x] XHTML, bidi, collapsing borders, outlines, floats, clearance and
@@ -32,8 +33,11 @@ on) with its own list of known failures in
   - [ ] tests whose reference cannot match or that conflict with other tests
     (pseudo-007, s-11-1-1b-002..004, margin-bottom-applies-to-012..015,
     letter-spacing-080, inherit-computed-001, margin-collapse-038)
-  - [ ] CSS 2.1 error recovery that differs from CSS Syntax 3
-    (declarations-009, uri-013)
+  - [x] CSS Syntax 3 preprocessing (CR, FF, NUL), escaped at-rule names,
+    `@import` with `layer` and `supports()`
+  - [ ] CSS 2.1 error recovery that differs from CSS Syntax 3 and CSS
+    Nesting (declarations-009: an at-rule in a declaration list ends at its
+    `}`; uri-013: `url(foo"bar)` and `url(() }` are bad-url tokens)
 - **css/selectors**: 110 of 120 pass.
   - [x] own Selectors Level 4 engine: `:is`, `:where`, `:not`, `:has`,
     `:nth-child(An+B of S)`, `:lang()`, `:dir()`, form states, `:open`
@@ -55,9 +59,14 @@ on) with its own list of known failures in
     wrap, percentages, aspect-ratio, abspos children, paint order
   - [x] images without a natural size, tables as items, stretched form
     controls, sizing keywords as flex bases
+  - [x] intrinsic sizes of items with a width: the larger of the width and
+    the content, and the automatic minimum from the content
   - [ ] writing modes (55, also all baseline synthesis), scrollbars that
-    take room, flex-container-min/max-content-001 (the newer intrinsic
-    size algorithm), gap-015 and row-001 that conflict with row-003/004
+    take room, gap-015 and row-001 that conflict with row-003/004
+  - [ ] flex-container-min/max-content-001: their references go below the
+    automatic minimum size (cases 13-15, 35, 37-39) and no browser passes
+    them; the column half needs the intrinsic size algorithm the spec
+    calls not web-compatible
 - **css/css-text**: 1253 of 1466 pass.
   - [x] white-space, line breaking (UAX 14 basics), word-break,
     overflow-wrap, soft hyphens, tab-size, text-align
@@ -81,11 +90,12 @@ on) with its own list of known failures in
     and position
   - [ ] emphasis marks (need ruby layout first: about 160 tests pass now
     only because neither side draws them), vertical writing modes
-- **css/css-values**: 122 of 177 pass.
-  - [x] calc() and the math functions, viewport and font units, `attr()`,
-    `sibling-index()`, ex units of web fonts, the ic unit
-  - [ ] `calc-size()`, vertical ic, ch of a zero-width 0 (ch-unit-016/018),
-    vertical ch (ch-unit-017/019), animations
+- **css/css-values**: 127 of 177 pass.
+  - [x] calc() and the math functions, viewport and font units, `attr()`
+    (also with namespace prefixes), `sibling-index()`, ex units of web
+    fonts, the ic unit, ch of a zero-width 0
+  - [ ] `calc-size()`, vertical ic, vertical ch (ch-unit-002..004,
+    009..012, 017, 019), animations
 - **css/css-color**: 298 of 309 pass.
   - [x] CSS Color 4 and 5 syntax, color spaces, `color-mix()`, relative
     colors, group opacity in the test renderer
@@ -93,20 +103,22 @@ on) with its own list of known failures in
     on screen (GDI fades each op)
 - **css/css-box**: 39 of 39 pass.
   - [x] `margin-trim`, multicol spanners
-- **css/css-sizing**: 485 of 572 pass.
+- **css/css-sizing**: 486 of 572 pass.
   - [x] `aspect-ratio`, `min-content`/`max-content`/`fit-content`/
     `stretch` sizes, size containment, `contain-intrinsic-size`
   - [ ] iframes, replaced elements like video and object, writing modes,
     grid and flex aspect-ratio corner cases
-- **css/css-position**: 96 of 135 pass.
+- **css/css-position**: 105 of 135 pass.
   - [x] sticky at the initial scroll position, inline containing blocks,
     transforms as containing blocks, translate transforms, static
     positions in right-to-left lines, abspos centering in flex
     containers, stretched abspos form controls, multicol
-  - [ ] writing modes (also in multicol), sticky after scrolling (needs script),
-    an inline that starts right after a soft break as containing block
-    (position-absolute-in-inline-004), print iframes
-- **css/css-tables**: 136 of 145 pass.
+  - [x] inlines as containing blocks when they start right after a soft
+    break or are broken by columns (008a/b, 010 and 012 pass only because
+    their `vertical-rl` is ignored on both sides)
+  - [ ] writing modes (also in multicol, position-absolute-center-002),
+    sticky after scrolling (needs script), print iframes
+- **css/css-tables**: 139 of 145 pass.
   - [x] column widths from `<col>`, spanning cells, empty columns,
     intrinsic sizes with min and max widths, percentage padding
   - [x] abspos tables
@@ -114,7 +126,9 @@ on) with its own list of known failures in
     their style with joints and right-to-left tables, row and column
     backgrounds behind whole cells, the `rules` attribute, overflow
     clips without captions
-  - [ ] writing modes, percentage heights in cells, print,
+  - [x] percentage heights in cells of a table of known height, and
+    percentage-height scroll containers in cells measured as 0
+  - [ ] writing modes, print,
     background-image-column (gradient edge pixels),
     collapsed-border-background-inset
 - **css/css-lists**: 152 of 160 pass.
@@ -124,21 +138,25 @@ on) with its own list of known failures in
   - [ ] reversed lists nested directly in a list (8 tests expect the
     ancestor scoping of csswg issue 5477 that the spec dropped, and
     would break counter-list-item-2)
-- **css/css-overflow**: 517 of 583 pass.
+- **css/css-overflow**: 520 of 583 pass.
   - [x] `text-overflow`, `line-clamp`, `overflow-x`/`-y`,
     `overflow-clip-margin`
   - [x] `::scroll-marker`, `::scroll-marker-group` and `::scroll-button`
     at the initial scroll position, `continue: discard` in multicol,
     bidi ellipses
-  - [ ] rounded overflow clips
-    (overflow-clip-margin-010 has a radius off by 0.02px), line-clamp
-    with ruby or floats, CSS styling of SVG children, scrollbars
-- **css/css-display**: 114 of 123 pass.
+  - [x] rounded overflow clips, also with `overflow-clip-margin` (radii
+    are kept to quarter pixels, which overflow-clip-margin-010 needs: its
+    reference has 27.52px for 27.5px)
+  - [ ] line-clamp with ruby or floats, CSS styling of SVG children
+    (rounded-overflow-clip-visible and -visible-clip fail on their SVG
+    halves only), scrollbars
+- **css/css-display**: 119 of 123 pass.
   - [x] multi-keyword `display`, `run-in`, `display: contents`
   - [x] table-internal displays on fieldsets and buttons
-  - [ ] display-contents-first-letter-002, -root-background, -sharing-001,
-    display-flow-root-list-item-001, display-inline-on-block-container,
-    run-in cases
+  - [x] blockified root, `::first-letter` in `display: contents`, inline
+    fieldsets as atomic inlines, list markers beside floats
+  - [ ] run-in cases (clear-001, contains-inline-004,
+    contains-table-caption-001, replaced-001)
 - **css/css-grid**: 778 of 1674 pass.
   - [x] the grid track sizing algorithm, placement, named areas,
     alignment, baselines, abspos in grid areas
@@ -166,10 +184,16 @@ on) with its own list of known failures in
     text-overflow and `::placeholder` in text fields, fieldset painting
     order, blockified legends, `:heading` with `headingoffset`, the `all`
     shorthand, option and select details, video posters
-  - [ ] iframes and frames (body-margin tests, framesets), legends with
-    ruby display, tall legends of fixed-height fieldsets, `filter`,
-    listbox selects, `appearance: base-select`, print tests, writing modes
-- **css/css-multicol**: 348 of 405 pass.
+  - [ ] iframes and frames (body-margin tests, framesets), print tests,
+    writing modes, `appearance: base-select`
+  - [ ] `filter` (fieldset-containing-block: the fieldset parts are right,
+    with a transform in place of the filter), listbox selects with their
+    children (listbox-abspos-descendant), ruby layout
+    (legend-display-rendering)
+  - [ ] legend-tall and fieldset-painting-order expect a fieldset content
+    box below 0, which the standard rules out; no browser passes
+    legend-tall
+- **css/css-multicol**: 362 of 405 pass.
   - [x] `column-count`, `column-width`, `columns`, `column-gap`, column
     rules in all border styles, `column-fill` (balance and auto, with
     height and max-height, overflow columns), `column-span: all`
@@ -183,13 +207,33 @@ on) with its own list of known failures in
     of Multicol 2, spanners in nested multicols, margins of spanners,
     abspos at their static position in a broken block, list markers in
     spanners, orphans and widows in balancing
-  - [ ] nested multicol edge cases (multicol-nested-002/005/014..017/
-    026/028/030/031/032, table-cell-multicol-nested-\*), spanner edge
-    cases (span-all-009/015/018, children-height-\*,
-    spanner-fragmentation-004/009/011), parallel flows after spanners,
-    fill-balance-03x, fixed positioning in multicol,
+  - [x] spanners: content kept in the row of columns between its
+    spanners, forced breaks of spanners at the edges of nested multicols,
+    spanners as block formatting contexts and skipped for containing
+    blocks, breaks moved back before an avoided break, breaks in the
+    empty part of a block below its content
+  - [ ] nested multicol edge cases (multicol-nested-014..017/026/028/
+    030/031/032, multicol-nested-column-rule-002,
+    table-cell-multicol-nested-\*), fill-balance-030/035..039, fixed
+    positioning in multicol (fixed-in-\*, fixedpos-static-pos-\*),
     `box-decoration-break: clone` on blocks (multicol-breaking-004),
-    writing modes
+    writing modes (span-all-rule-002, span-auto-size-in-vertical-\*)
+
+## Other open work
+
+Found while fixing the above, outside the reftests:
+
+- `@supports` is evaluated by a heuristic (an unknown `(foo: bar)` counts
+  as supported, `not (...)` is always false); doing it properly needs a
+  list of the properties and values the engine takes.
+- A style attribute stops at a rule-like part (`color: red; a {} color:
+  green` drops the last declaration); check what browsers do.
+- The Windows painter rounds letter-spacing of right-to-left runs to
+  whole pixels (left-to-right runs are placed letter by letter).
+- Web fonts that GDI refuses now fall back to the next families of the
+  list; not yet checked on real Windows whether GDI refuses any (seen on
+  maussoft.com, not reproduced under Wine).
+- README.md says web fonts are not supported, which is no longer true.
 
 ## Next suites
 
