@@ -1664,9 +1664,15 @@ func (l *layouter) replacedSize(b *Box, cbW, cbH float64) {
 		case CtlText, CtlPassword:
 			iw, ih = 153*l.scale, f.LineHeight()+6*l.scale
 		case CtlSelect:
-			iw, ih = f.Width(b.imgURL)+28*l.scale, f.LineHeight()+4*l.scale
+			iw, ih = f.Width(b.imgURL)+28*l.scale, st.lineHeightPx(f.LineHeight())+4*l.scale
 		case CtlTextArea:
 			iw, ih = 182*l.scale, 36*l.scale
+		}
+		if b.ctl == CtlText || b.ctl == CtlPassword || b.ctl == CtlSelect || b.ctl == CtlTextArea {
+			// These sizes are of the border box. A form control has a
+			// natural size, not a ratio.
+			iw, ih = max(0, iw-b.bpH()), max(0, ih-b.bpV())
+			noRatio = true
 		}
 	}
 	ratio := 0.0
@@ -1742,10 +1748,6 @@ func (l *layouter) replacedSize(b *Box, cbW, cbH float64) {
 			} else if ih > 0 {
 				w = wOf(ih)
 			}
-		}
-		if b.ctl == CtlText || b.ctl == CtlPassword || b.ctl == CtlSelect || b.ctl == CtlTextArea {
-			// The sizes of form controls above are of the border box.
-			w, h = max(0, w-b.bpH()), max(0, h-b.bpV())
 		}
 	}
 	// The min-content and max-content sizes, for min and max sizes with
