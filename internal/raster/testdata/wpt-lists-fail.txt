@@ -1,7 +1,4 @@
 # The reftests of css/css-lists in the Web Platform Tests that fail, see runWPT.
-css/css-lists/content-property/marker-text-matches-circle.html
-css/css-lists/content-property/marker-text-matches-disc.html
-css/css-lists/content-property/marker-text-matches-square.html
 css/css-lists/foo-counter-reversed-007a.html
 css/css-lists/foo-counter-reversed-007b.html
 css/css-lists/foo-counter-reversed-009a.html

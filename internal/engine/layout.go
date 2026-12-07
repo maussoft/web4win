@@ -1834,6 +1834,9 @@ func listMarker(b *Box) (st *Style, text string, shape, ok bool) {
 	case markerContent:
 		return st, b.markerStr, false, true
 	}
+	if b.markerCustom {
+		return st, b.markerStr, false, true
+	}
 	text, ok = markerText(b.st, b.listNumber)
 	lt := b.st.ListType
 	str := lt != "" && (lt[0] == '"' || lt[0] == '\'')

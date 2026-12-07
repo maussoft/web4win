@@ -73,6 +73,9 @@ type Box struct {
 	markerSt   *Style
 	markerKind markerKind
 	markerStr  string
+	// markerCustom tells that list-style-type names an @counter-style
+	// rule: the marker is the text of markerStr.
+	markerCustom bool
 
 	// Layout results.
 	x, y, w, h float64
@@ -214,6 +217,10 @@ type builder struct {
 	counting    bool // the first build, which fills revInit
 	elem        revKey
 	transformed int // how many transformed elements the boxes are in
+	// The declarations of the @counter-style rules by name, and the
+	// counter styles made of them.
+	csDefs map[string][]css.Decl
+	csDone map[string]*counterStyle
 }
 
 // counter is an instance of a CSS counter. A reversed one counts down
@@ -445,11 +452,11 @@ func (bd *builder) counterText(name, sep, style string, all bool) string {
 		c = []counter{{}}
 	}
 	if !all {
-		return formatCounter(c[len(c)-1].v, style)
+		return bd.formatCounter(c[len(c)-1].v, style)
 	}
 	parts := make([]string, len(c))
 	for i, n := range c {
-		parts[i] = formatCounter(n.v, style)
+		parts[i] = bd.formatCounter(n.v, style)
 	}
 	return strings.Join(parts, sep)
 }
@@ -465,6 +472,10 @@ func formatCounter(n int, style string) string {
 		return "\u25e6"
 	case "square":
 		return "\u25aa"
+	case "disclosure-open":
+		return "\u25be"
+	case "disclosure-closed":
+		return "\u25b8"
 	case "decimal-leading-zero":
 		if n >= 0 && n < 10 {
 			return "0" + strconv.Itoa(n)
@@ -605,6 +616,7 @@ func (bd *builder) build(n *html.Node, parent *Style) []*Box {
 	}
 	if st.isListItem() {
 		b.listNumber = bd.counterValue("list-item")
+		b.markerStr, b.markerCustom = bd.customMarker(st, b.listNumber)
 	}
 	kids := bd.children(n, st, ns, b)
 	if n.DataAtom == atom.Button || n.DataAtom == atom.Input {
@@ -901,6 +913,7 @@ func (bd *builder) pseudoBox(n *html.Node, st *Style, which string) []*Box {
 	}
 	if st.isListItem() {
 		b.listNumber = bd.counterValue("list-item")
+		b.markerStr, b.markerCustom = bd.customMarker(st, b.listNumber)
 	}
 	var text strings.Builder
 	for _, c := range st.Content {

@@ -37,10 +37,18 @@ type Import struct {
 	Late  bool
 }
 
+// CounterStyle is an @counter-style rule.
+type CounterStyle struct {
+	Name  string // as written: the names are case sensitive
+	Media string // the media query list of the enclosing @media blocks
+	Decls []Decl
+}
+
 // Sheet is a parsed style sheet.
 type Sheet struct {
-	Rules   []Rule
-	Imports []Import
+	Rules         []Rule
+	Imports       []Import
+	CounterStyles []CounterStyle
 	// Namespaces maps the prefixes of @namespace rules to their URI; ""
 	// is the default namespace.
 	Namespaces map[string]string

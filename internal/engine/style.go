@@ -1008,6 +1008,9 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		}
 	case "list-style-type":
 		s.ListType = lv
+		if isIdent(strings.TrimSpace(v)) {
+			s.ListType = counterStyleName(strings.TrimSpace(v))
+		}
 	case "list-style-position":
 		s.ListPos = lv
 	case "list-style-image":
@@ -1042,6 +1045,9 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 					return
 				}
 				typ, hasType = lx, true
+				if isIdent(x) {
+					typ = counterStyleName(x)
+				}
 			}
 		}
 		switch {
@@ -1549,7 +1555,7 @@ func parseContent(v string) ([]string, bool) {
 				parts = append(parts[:1], parts[2:]...)
 			}
 			if len(parts) > 1 {
-				style = strings.ToLower(parts[1])
+				style = counterStyleName(parts[1])
 			}
 			kind := "counter"
 			if many {

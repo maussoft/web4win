@@ -173,6 +173,21 @@ func (p *sheetParser) atRule(i, b int, top bool, media string, parent []string) 
 		}
 	}
 	switch name {
+	case "@counter-style":
+		if parent != nil {
+			break // not in a style rule
+		}
+		var name []tcss.Token
+		for _, t := range prelude {
+			if t.TokenType != tcss.WhitespaceToken {
+				name = append(name, t)
+			}
+		}
+		if len(name) == 1 && name[0].TokenType == tcss.IdentToken {
+			cs := CounterStyle{Name: Unescape(string(name[0].Data)), Media: media}
+			p.block(j+1, end, nil, func(d Decl) { cs.Decls = append(cs.Decls, d) })
+			p.sh.CounterStyles = append(p.sh.CounterStyles, cs)
+		}
 	case "@media":
 		in(joinMedia(media, p.text(i+1, j)))
 	case "@supports":

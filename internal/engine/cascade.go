@@ -37,6 +37,13 @@ type ruleIndex struct {
 	byID, byClass, byTag map[string][]*compiledRule
 	other                []*compiledRule
 	media                map[string]bool // results of the media queries used
+	counterStyles        []counterStyleRule
+}
+
+// counterStyleRule is an @counter-style rule with the media it is in.
+type counterStyleRule struct {
+	name, media string
+	decls       []css.Decl
 }
 
 func compileRules(sheets []*sheetSource, xml bool) *ruleIndex {
@@ -60,6 +67,16 @@ func compileRules(sheets []*sheetSource, xml bool) *ruleIndex {
 			}
 			return sel
 		}
+		for _, r := range src.sheet.CounterStyles {
+			if fixedCounterStyle(r.Name) {
+				continue
+			}
+			media := joinMediaQuery(src.media, r.Media)
+			if media != "" {
+				ix.media[media] = false
+			}
+			ix.counterStyles = append(ix.counterStyles, counterStyleRule{name: counterStyleName(r.Name), media: media, decls: r.Decls})
+		}
 		// A selector list with an invalid selector is invalid as a whole.
 		badGroup := map[int]bool{}
 		for i := range src.sheet.Rules {
@@ -81,14 +98,7 @@ func compileRules(sheets []*sheetSource, xml bool) *ruleIndex {
 			if pseudo != "" && pseudo != "before" && pseudo != "after" && pseudo != "first-letter" && pseudo != "first-line" && pseudo != "marker" {
 				continue
 			}
-			media := r.Media
-			if src.media != "" {
-				if media != "" {
-					media = src.media + " and " + media
-				} else {
-					media = src.media
-				}
-			}
+			media := joinMediaQuery(src.media, r.Media)
 			order++
 			cr := &compiledRule{sel: sel, spec: sel.Specificity(), order: order, decls: r.Decls, media: media, pseudo: pseudo, ua: src.ua, base: src.base}
 			if media != "" {
@@ -108,6 +118,18 @@ func compileRules(sheets []*sheetSource, xml bool) *ruleIndex {
 		}
 	}
 	return ix
+}
+
+// joinMediaQuery returns the media of a rule in media query list inner
+// in a sheet for media outer.
+func joinMediaQuery(outer, inner string) string {
+	switch {
+	case outer == "":
+		return inner
+	case inner == "":
+		return outer
+	}
+	return outer + " and " + inner
 }
 
 // validSelector reports whether s is a selector that is understood.
