@@ -509,6 +509,12 @@ func (p *mcPlacer) box(k *Box) {
 		k.staticY += c.dy
 		return
 	}
+	p.flow(k)
+}
+
+// flow moves a box in the flow, or an absolutely positioned one whose
+// containing block the columns break.
+func (p *mcPlacer) flow(k *Box) {
 	switch k.kind {
 	case kText, kBr:
 		c := p.pieces[p.at(k.y)]
@@ -565,6 +571,7 @@ func (p *mcPlacer) box(k *Box) {
 				f.bottom = p.pieces[i+1].s + c.dy
 			}
 			k.colFrags = append(k.colFrags, f)
+			k.colPieces = p.pieces
 		}
 		if k.hasBase {
 			k.baseline += p.pieces[p.at(k.baseline)].dy
@@ -644,4 +651,22 @@ func hasSpanner(b *Box) bool {
 		}
 	}
 	return false
+}
+
+// absInColumns moves an absolutely positioned box whose containing block
+// columns break into those columns, in pieces as the content of that
+// block. One at its static position is there already.
+func absInColumns(b *Box) {
+	if b.st.Position != "absolute" || b.st.Top.Auto && b.st.Bottom.Auto {
+		return
+	}
+	for p := b.parent; p != nil; p = p.parent {
+		if p.st.positioned() || p.st.Transformed && p.kind != kInline {
+			if p.kind == kBlock && len(p.colFrags) > 0 {
+				pl := mcPlacer{pieces: p.colPieces, atomic: map[*Box]int{}}
+				pl.flow(b)
+			}
+			return
+		}
+	}
 }

@@ -71,6 +71,7 @@ func (d *Document) Render(fonts FontSource, vw, vh, scale float64) *Page {
 		}
 		b.placed = true
 		l.layoutAbsolute(b)
+		absInColumns(b)
 	}
 	l.stickyOffsets(rb)
 	translations(rb)
