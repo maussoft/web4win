@@ -225,7 +225,17 @@ func inlineCB(p *Box) (Rect, bool) {
 	if len(rects) == 0 {
 		return Rect{}, false
 	}
+	// A fragment that bidi reordering splits on its line counts whole.
 	first, last := rects[0], rects[len(rects)-1]
+	for _, r := range rects[1:] {
+		if r.Y != first.Y || r.H != first.H {
+			break
+		}
+		first = union(first, r)
+	}
+	for i := len(rects) - 2; i >= 0 && rects[i].Y == last.Y && rects[i].H == last.H; i-- {
+		last = union(last, rects[i])
+	}
 	top, bottom := first.Y, first.Bottom()
 	for _, r := range rects {
 		top, bottom = min(top, r.Y), max(bottom, r.Bottom())
