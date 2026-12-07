@@ -216,6 +216,15 @@ func (z *itemizer) word(st *Style, f Font, s string, wrap bool) {
 			start = i + utf8.RuneLen(r)
 			continue
 		}
+		if r == 0x200b {
+			// The zero width space, as from <wbr>: a break opportunity,
+			// also with word-break: keep-all.
+			piece(i, wrap && st.LineBreak == "anywhere")
+			n := utf8.RuneLen(r)
+			z.add(item{kind: itText, text: s[i : i+n], st: st, font: f, breakAfter: wrap})
+			start, prev = i+n, r
+			continue
+		}
 		if otherSpace(r) {
 			piece(i, wrap && st.LineBreak == "anywhere")
 			n := utf8.RuneLen(r)

@@ -600,6 +600,12 @@ func (bd *builder) build(n *html.Node, parent *Style) []*Box {
 		// the counter scopes of its parent, as if they were its own.
 		return bd.children(n, st, ns, nil)
 	}
+	if n.DataAtom == atom.Wbr && htmlElement(n) {
+		// A break opportunity, whatever display, float and clear say.
+		b := bd.newBox(kText, nil, textStyle(st))
+		b.text = "\u200b"
+		return []*Box{b}
+	}
 	bd.applyCounters(st)
 	if n.DataAtom == atom.Br {
 		b := bd.newBox(kBr, n, st)
