@@ -614,7 +614,20 @@ func (l *layouter) layoutBlockLevel(b *Box, x, y, cbW, cbH float64, mc *margins,
 			// over-constrained.
 			need := func() bool {
 				lb, rb := l.besideEdges(b, fl, top, h, l0, r0, x, cbW, true)
-				return bw > rb-lb+0.01
+				if bw > rb-lb+0.01 {
+					return true
+				}
+				if st.Width.Auto && b.blockRatio() > 0 && b.definiteHeight(cbH) < 0 {
+					// Its height follows from the width it gets here,
+					// and the floats beside that height must leave it
+					// that width too.
+					w := b.clampW(rb-lb-b.bpH(), cbW)
+					rh := b.clampH(b.ratioH(w), cbH) + b.bpV()
+					l1, r1 := fl.avoid(top, max(1, rh), x, x+cbW)
+					lb1, rb1 := l.besideEdges(b, fl, top, max(1, rh), l1, r1, x, cbW, true)
+					return rb1-lb1 < rb-lb-0.01
+				}
+				return false
 			}
 			for guard := 0; need() && (l0 > x || r0 < x+cbW) && guard < 100; guard++ {
 				ny := fl.nextY(top)
