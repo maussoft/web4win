@@ -187,12 +187,14 @@ func (l *layouter) startClamp(b *Box, cssH float64) func() {
 	switch {
 	case clampsLines(b):
 		unclamp(b)
-		// With max-lines the lines clamp, else the height does.
+		// Without max-lines the height clamps the lines. With it the
+		// max-height still does, though not for -webkit-line-clamp; the
+		// content overflows a fixed height.
 		h := math.Inf(1)
-		if b.st.Clamp.Lines == 0 {
-			if cssH >= 0 {
-				h = cssH
-			}
+		if cssH >= 0 && b.st.Clamp.Lines == 0 {
+			h = cssH
+		}
+		if b.st.Clamp.Lines == 0 || !b.st.Clamp.legacy {
 			h = b.clampH(h, b.parentHeight())
 		}
 		c := &clampCtx{box: b, left: -1, limit: h, heights: map[*Box]float64{}}
