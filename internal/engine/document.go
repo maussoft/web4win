@@ -603,6 +603,7 @@ func (d *Document) cascade(fonts FontSource, vw, vh, scale float64) {
 			st.finish(parent)
 			if c.DataAtom == atom.Html {
 				st.rootSize = st.FontSize
+				st.rootLH = st.lineHeightPx(st.normalLineHeight())
 			}
 			ns := &nodeStyle{st: st}
 			hasPseudo := false

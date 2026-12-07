@@ -134,6 +134,7 @@ type Style struct {
 	boxParent                      string // the display of the parent box, past display: contents
 	rootSize, vw, vh, scale        float64
 	initial                        bool        // the style of the parent of the root element
+	rootLH                         float64     // the line height of the root, for rlh
 	fonts                          *styleFonts // for the units that measure the font
 }
 
@@ -173,7 +174,7 @@ func (s *Style) inherit() *Style {
 	c.BorderSpacingV = s.BorderSpacingV
 	c.Vars, c.DecoAll, c.WordBreak, c.Hyphens = s.Vars, s.DecoAll, s.WordBreak, s.Hyphens
 	c.Decos, c.UnderOffset, c.UnderPos, c.TextShadow = s.Decos, s.UnderOffset, s.UnderPos, s.TextShadow
-	c.rootSize, c.vw, c.vh, c.scale = s.rootSize, s.vw, s.vh, s.scale
+	c.rootSize, c.vw, c.vh, c.scale, c.rootLH = s.rootSize, s.vw, s.vh, s.scale, s.rootLH
 	c.fonts = s.fonts
 	return c
 }
@@ -186,13 +187,15 @@ func rootStyle(vw, vh, scale float64) *Style {
 		ListType: "disc", ListPos: "outside", Cursor: "auto", TextIndent: css.Px(0),
 		rootSize: 16 * scale, vw: vw, vh: vh, scale: scale, sizeKW: true,
 	}
+	s.rootLH = s.lineHeightPx(s.normalLineHeight())
 	c := s.inherit()
 	c.initial = true
 	return c
 }
 
 func (s *Style) units() css.Units {
-	return css.Units{Em: s.FontSize, Rem: s.rootSize, Ex: s.FontSize * s.exRatio(), Ch: s.FontSize * s.chRatio(), VW: s.vw, VH: s.vh, Scale: s.scale}
+	return css.Units{Em: s.FontSize, Rem: s.rootSize, Ex: s.FontSize * s.exRatio(), Ch: s.FontSize * s.chRatio(),
+		Lh: s.lineHeightPx(s.normalLineHeight()), Rlh: s.rootLH, VW: s.vw, VH: s.vh, Scale: s.scale}
 }
 
 // chRatio is the width of "0" in em. Without the fonts it is guessed from
@@ -784,6 +787,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		} else {
 			u := s.units()
 			u.PctIsEm = true
+			u.Lh = parent.units().Lh
 			if l, ok := css.ParseLength(lv, u); ok && !l.Auto && l.Px >= 0 {
 				s.LineHeight, s.lineFactor, s.lineZero = l.Px, 0, l.Px == 0
 			}

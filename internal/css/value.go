@@ -144,6 +144,7 @@ func (l Length) IsZero() bool { return !l.Auto && l.Pct == 0 && l.Px == 0 }
 type Units struct {
 	Em, Rem, Ex   float64
 	Ch            float64 // the width of "0"; 0 means half an em
+	Lh, Rlh       float64 // the line height of the element and of the root
 	VW, VH        float64 // the viewport, in pixels
 	PctIsEm       bool    // for font-size, where % is of the parent font size
 	AllowUnitless bool    // a plain number is pixels (quirks, HTML attributes)
@@ -204,6 +205,10 @@ func ParseLength(s string, u Units) (Length, bool) {
 			return Px(num * u.Ch), true
 		}
 		return Px(num * u.Em * 0.5), true
+	case "lh":
+		return Px(num * u.Lh), true
+	case "rlh":
+		return Px(num * u.Rlh), true
 	case "pt":
 		return Px(num * 96 / 72 * sc), true
 	case "pc":

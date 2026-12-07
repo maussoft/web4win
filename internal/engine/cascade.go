@@ -269,13 +269,8 @@ func computeStyle(decls []matched, parent *Style) *Style {
 		}
 	}
 	s.monoSize()
-	for _, m := range decls {
-		if m.d.Prop == "color" {
-			s.set(m.d.Prop, m.d.Value, parent, base(m))
-		}
-	}
-	// The font shorthand was set first: the longhands it sets count only
-	// when they come after it.
+	// The line height, which the lh unit depends on, unless the font
+	// shorthand after it sets it.
 	lastFont := -1
 	for i, m := range decls {
 		if m.d.Prop == "font" {
@@ -283,8 +278,20 @@ func computeStyle(decls []matched, parent *Style) *Style {
 		}
 	}
 	for i, m := range decls {
+		if m.d.Prop == "line-height" && i > lastFont {
+			s.set(m.d.Prop, m.d.Value, parent, base(m))
+		}
+	}
+	for _, m := range decls {
+		if m.d.Prop == "color" {
+			s.set(m.d.Prop, m.d.Value, parent, base(m))
+		}
+	}
+	// The font shorthand was set first: the longhands it sets count only
+	// when they come after it.
+	for i, m := range decls {
 		switch {
-		case m.d.Prop == "font-size" || m.d.Prop == "font" || m.d.Prop == "font-family" || m.d.Prop == "color" || strings.HasPrefix(m.d.Prop, "--"):
+		case m.d.Prop == "font-size" || m.d.Prop == "font" || m.d.Prop == "font-family" || m.d.Prop == "line-height" || m.d.Prop == "color" || strings.HasPrefix(m.d.Prop, "--"):
 		case i < lastFont && fontLonghand[m.d.Prop]:
 		default:
 			s.set(m.d.Prop, m.d.Value, parent, base(m))

@@ -77,8 +77,6 @@ css/css-values/ic-unit-013.html
 css/css-values/ic-unit-014.html
 css/css-values/ic-unit-015.html
 css/css-values/ic-unit-016.html
-css/css-values/lh-unit-001.html
-css/css-values/lh-unit-002.html
 css/css-values/min-max-percentage-length-interpolation.html
 css/css-values/tree-counting/sibling-count-rule-cache.html
 css/css-values/urls/cross-origin/url-image-cross-origin-anonymous.sub.html

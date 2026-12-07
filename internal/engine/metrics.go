@@ -31,6 +31,14 @@ func (f *styleFonts) font(s *Style) Font {
 	return ft
 }
 
+// normalLineHeight is the line height of line-height: normal.
+func (s *Style) normalLineHeight() float64 {
+	if f := s.fonts.font(s); f != nil {
+		return f.LineHeight() * s.FontSize / math.Round(max(1, s.FontSize))
+	}
+	return s.FontSize * 1.2
+}
+
 // fontRatio returns the advance of text in the font of s, in em. ok is
 // false when the font is not known.
 func (s *Style) fontRatio(text string) (float64, bool) {

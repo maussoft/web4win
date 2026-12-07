@@ -1,4 +1,4 @@
-# The CSS 2.1 reftests of the Web Platform Tests that fail, see TestWPTCSS2.
+# The reftests of css/CSS2 in the Web Platform Tests that fail, see runWPT.
 css/CSS2/abspos/static-inside-inline-002.html
 css/CSS2/backgrounds/background-003.xht
 css/CSS2/bidi-text/bidi-003.xht
@@ -12,7 +12,6 @@ css/CSS2/box-display/block-in-inline-relpos-002.xht
 css/CSS2/box-display/root-canvas-001.xht
 css/CSS2/cascade/inherit-computed-001.html
 css/CSS2/css1/c43-rpl-ibx-000.xht
-css/CSS2/css1/c544-valgn-001.xht
 css/CSS2/css1/c548-ln-ht-001.xht
 css/CSS2/css1/c5502-imrgn-r-003.xht
 css/CSS2/css1/c5502-imrgn-r-005.xht
