@@ -293,16 +293,35 @@ func (p *painter) collapsedBorders(t *Box) {
 		}
 		return b.w
 	}
-	fill := func(b cborder, r Rect) {
-		if width(b) > 0 && r.W > 0 && r.H > 0 && !b.color.IsZero() {
-			p.emit(Op{Kind: OpFill, R: r, Color: b.color})
+	// fill paints a piece of a line as the top border (side 0) or the
+	// left border (side 3) of the rectangle r, in its style.
+	fill := func(b cborder, r Rect, side int) {
+		if width(b) <= 0 || r.W <= 0 || r.H <= 0 || b.color.IsZero() {
+			return
 		}
+		if b.style == "solid" {
+			p.emit(Op{Kind: OpFill, R: r, Color: b.color})
+			return
+		}
+		st := &Style{}
+		st.BorderStyle[side], st.BorderColor[side] = b.style, b.color
+		// In the collapsing border model, inset is drawn as ridge and
+		// outset as groove.
+		switch b.style {
+		case "inset":
+			st.BorderStyle[side] = "ridge"
+		case "outset":
+			st.BorderStyle[side] = "groove"
+		}
+		var bw [4]float64
+		bw[side] = width(b)
+		p.borders(st, r, bw, Radii{})
 	}
 	for r := range nr {
 		for c := 0; c <= nc; c++ {
 			b := co.v[r][c]
 			before, _ := split(width(b))
-			fill(b, Rect{X: colX[c] - before, Y: rowY[r], W: width(b), H: rowY[r+1] - rowY[r]})
+			fill(b, Rect{X: colX[c] - before, Y: rowY[r], W: width(b), H: rowY[r+1] - rowY[r]}, 3)
 		}
 	}
 	for r := 0; r <= nr; r++ {
@@ -319,7 +338,7 @@ func (p *painter) collapsedBorders(t *Box) {
 					l, rt = max(l, lb), max(rt, ra)
 				}
 			}
-			fill(b, Rect{X: colX[c] - l, Y: rowY[r] - before, W: colX[c+1] - colX[c] + l + rt, H: width(b)})
+			fill(b, Rect{X: colX[c] - l, Y: rowY[r] - before, W: colX[c+1] - colX[c] + l + rt, H: width(b)}, 0)
 		}
 	}
 }
