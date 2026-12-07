@@ -11,6 +11,13 @@ type Inker interface {
 	Ink(op Op, y0, y1 float64) [][2]float64
 }
 
+// Underliner is a Font that knows where its underlines go: pos below the
+// baseline down to the top of the line, thick thick, in pixels; ok tells
+// that the font has these metrics.
+type Underliner interface {
+	Underline() (pos, thick float64, ok bool)
+}
+
 // skipsInk tells that the underlines and overlines of the decorating box
 // ds skip the ink of the glyphs of fr: for text-decoration-skip-ink: all,
 // or for auto unless the text is Chinese, Japanese or Korean, where lines

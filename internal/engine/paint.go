@@ -702,7 +702,14 @@ func (p *painter) decorations(fr *frag, mask int) {
 		asc, desc := f.Ascent(), f.Descent()
 		th0 := max(1, math.Round(fs.FontSize/16))
 		th := th0
-		if !ds.DecoThick.Auto {
+		ulPos, ulThick, fromFont := 0.0, 0.0, false
+		if u, ok := f.(Underliner); ok {
+			ulPos, ulThick, fromFont = u.Underline()
+		}
+		switch {
+		case ds.decoThickFont && fromFont:
+			th = max(1, math.Floor(ulThick+0.01))
+		case !ds.DecoThick.Auto:
 			th = max(1, math.Floor(ds.DecoThick.Px+0.01))
 		}
 		line := func(y float64, ink bool) {
@@ -728,14 +735,21 @@ func (p *painter) decorations(fr *frag, mask int) {
 		}
 		if lines&decoUnderline != 0 {
 			y := math.Round(base + max(1, desc*0.4))
-			if ds.UnderPos == "under" {
+			switch {
+			case ds.UnderPos == "under":
 				y = math.Round(base + desc)
+			case ds.UnderPos == "from-font" && fromFont:
+				y = math.Round(base + ulPos)
 			}
 			if o := ds.UnderOffset; !o.Auto {
-				// From the alphabetic baseline, or the bottom of the text.
+				// From the alphabetic baseline, the bottom of the text or
+				// where the font puts underlines.
 				y = base + o.Px + o.Pct/100*ds.FontSize
-				if ds.UnderPos == "under" {
+				switch {
+				case ds.UnderPos == "under":
 					y += desc
+				case ds.UnderPos == "from-font" && fromFont:
+					y += ulPos
 				}
 				y = math.Round(y)
 			}

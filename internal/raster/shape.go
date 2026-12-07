@@ -89,6 +89,14 @@ func newTSFace(src *tsfont.Face, w *engine.WebFont, d engine.FontDesc, size floa
 	return f
 }
 
+// underline returns where the face puts underlines: from the baseline
+// down to the top of the line, and how thick.
+func (f *tsFace) underline() (pos, thick float64, ok bool) {
+	pos = -float64(f.face.LineMetric(tsfont.UnderlinePosition)) * f.scale
+	thick = float64(f.face.LineMetric(tsfont.UnderlineThickness)) * f.scale
+	return pos, thick, thick > 0
+}
+
 // variations returns the axes of a variable font for d: the weight, width
 // and slant of the style, then font-variation-settings.
 func variations(d engine.FontDesc, w *engine.WebFont) []tsfont.Variation {

@@ -3,6 +3,7 @@
 package ui
 
 import (
+	"encoding/binary"
 	"image"
 	"math"
 	"strings"
@@ -32,6 +33,27 @@ type gdiFont struct {
 	h                uintptr
 	asc, desc, lineH float64
 	widths           map[string]float64
+	ul               *[2]float64 // the position and thickness of underlines, once known
+}
+
+// Underline implements engine.Underliner, with the underline metrics of
+// GetOutlineTextMetrics.
+func (f *gdiFont) Underline() (pos, thick float64, ok bool) {
+	if f.ul == nil {
+		f.ul = &[2]float64{}
+		f.fs.selectFont(f.h)
+		if n, _, _ := procGetOutlineTextMetricsW.Call(f.fs.dc, 0, 0); n >= 200 {
+			buf := make([]byte, n)
+			if r, _, _ := procGetOutlineTextMetricsW.Call(f.fs.dc, n, uintptr(unsafe.Pointer(&buf[0]))); r != 0 {
+				// otmsUnderscoreSize and otmsUnderscorePosition of
+				// OUTLINETEXTMETRICW, the position above the baseline.
+				size := int32(binary.LittleEndian.Uint32(buf[192:]))
+				at := int32(binary.LittleEndian.Uint32(buf[196:]))
+				f.ul = &[2]float64{float64(-at), float64(size)}
+			}
+		}
+	}
+	return f.ul[0], f.ul[1], f.ul[1] > 0
 }
 
 func (f *gdiFont) Ascent() float64     { return f.asc }

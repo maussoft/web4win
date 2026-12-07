@@ -73,6 +73,22 @@ type Font struct {
 	chain            *chainFace // when other fonts draw some characters
 	aspect           func(metric string) float64
 	web              *engine.WebFont // of the first available font, when it is a web font
+	ulPos, ulThick   float64         // where the first available font puts underlines
+	ulOK             bool
+}
+
+// Underline implements engine.Underliner.
+func (f *Font) Underline() (pos, thick float64, ok bool) { return f.ulPos, f.ulThick, f.ulOK }
+
+// otUnderline returns where the font f at size puts underlines: from the
+// baseline down to the top of the line, and how thick.
+func otUnderline(f *opentype.Font, size float64) (pos, thick float64, ok bool) {
+	p := f.PostTable()
+	if p == nil || f.UnitsPerEm() == 0 {
+		return 0, 0, false
+	}
+	scale := size / float64(f.UnitsPerEm())
+	return -float64(p.UnderlinePosition) * scale, float64(p.UnderlineThickness) * scale, true
 }
 
 // Ascent implements engine.Font.
@@ -211,6 +227,8 @@ func (fs *Fonts) Font(d engine.FontDesc) engine.Font {
 	// unicode-range has the space.
 	var primary font.Face
 	var primaryWeb *engine.WebFont
+	var ulPos, ulThick float64
+	var ulOK bool
 	primarySize := goSize
 	primaryAspect := func(m string) float64 { return orDefault(m, otAspect(faces[name], m)) }
 	chain := chainFace{}
@@ -247,6 +265,13 @@ func (fs *Fonts) Font(d engine.FontDesc) engine.Font {
 		chain.sizes = append(chain.sizes, o.Size)
 		if primary == nil && (w == nil || w.Covers(' ')) {
 			primary, primaryWeb, primarySize, primaryAspect = face, w, o.Size, asp
+			if p.ts != nil {
+				if tf, ok := face.(*tsFace); ok {
+					ulPos, ulThick, ulOK = tf.underline()
+				}
+			} else {
+				ulPos, ulThick, ulOK = otUnderline(p.ot, o.Size)
+			}
 		}
 	}
 	chain.faces = append(chain.faces, goFace)
@@ -254,6 +279,7 @@ func (fs *Fonts) Font(d engine.FontDesc) engine.Font {
 	chain.sizes = append(chain.sizes, goSize)
 	if primary == nil {
 		primary = goFace
+		ulPos, ulThick, ulOK = otUnderline(faces[name], goSize)
 	}
 	chain.primary = primary
 	var face font.Face = goFace
@@ -265,6 +291,7 @@ func (fs *Fonts) Font(d engine.FontDesc) engine.Font {
 	f.asc, f.desc, f.lineH = faceMetrics(primary, primaryWeb, primarySize)
 	f.xh = float64(primary.Metrics().XHeight) / 64
 	f.web = primaryWeb
+	f.ulPos, f.ulThick, f.ulOK = ulPos, ulThick, ulOK
 	if len(chain.faces) > 1 {
 		f.chain = &chain
 	}

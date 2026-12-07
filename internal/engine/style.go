@@ -94,6 +94,7 @@ type Style struct {
 	DecoColor                      css.Color     // text-decoration-color, unless decoColorCur
 	decoColorCur                   bool          // text-decoration-color is currentColor
 	DecoThick                      css.Length    // text-decoration-thickness in px; Auto for auto
+	decoThickFont                  bool          // text-decoration-thickness is from-font
 	UnderOffset                    css.Length    // text-underline-offset; Auto for auto
 	UnderPos                       string        // text-underline-position: "" for auto, or under
 	DecoInset                      [2]css.Length // text-decoration-inset at the start and end; Auto for auto
@@ -1148,8 +1149,10 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		}
 	case "text-underline-position":
 		switch lv {
-		case "auto", "from-font", "left", "right":
+		case "auto", "left", "right":
 			s.UnderPos = ""
+		case "from-font", "from-font left", "from-font right", "left from-font", "right from-font":
+			s.UnderPos = "from-font"
 		case "under", "under left", "under right", "left under", "right under":
 			s.UnderPos = "under"
 		}
@@ -2030,7 +2033,7 @@ func (s *Style) copyProp(prop string, p *Style) {
 	case "outline-offset":
 		s.OutlineOffset = p.OutlineOffset
 	case "text-decoration", "-webkit-text-decoration":
-		s.Deco, s.DecoStyle, s.DecoColor, s.decoColorCur, s.DecoThick = p.Deco, p.DecoStyle, p.DecoColor, p.decoColorCur, p.DecoThick
+		s.Deco, s.DecoStyle, s.DecoColor, s.decoColorCur, s.DecoThick, s.decoThickFont = p.Deco, p.DecoStyle, p.DecoColor, p.decoColorCur, p.DecoThick, p.decoThickFont
 	case "text-decoration-line", "-webkit-text-decoration-line":
 		s.Deco = p.Deco
 	case "text-decoration-style", "-webkit-text-decoration-style":
@@ -2038,7 +2041,7 @@ func (s *Style) copyProp(prop string, p *Style) {
 	case "text-decoration-color", "-webkit-text-decoration-color":
 		s.DecoColor, s.decoColorCur = p.DecoColor, p.decoColorCur
 	case "text-decoration-thickness":
-		s.DecoThick = p.DecoThick
+		s.DecoThick, s.decoThickFont = p.DecoThick, p.decoThickFont
 	case "text-shadow":
 		s.TextShadow = p.TextShadow
 	case "text-decoration-inset":
@@ -2537,10 +2540,10 @@ func (s *Style) parseShadows(lv string, box bool) (shadows []Shadow, ok bool) {
 // colour and thickness of text decorations, or one of these longhands.
 // Invalid values are ignored.
 func (s *Style) setDecoration(prop, lv string) {
-	lines, style, color, cur, thick := s.Deco, s.DecoStyle, s.DecoColor, s.decoColorCur, s.DecoThick
+	lines, style, color, cur, thick, thickFont := s.Deco, s.DecoStyle, s.DecoColor, s.decoColorCur, s.DecoThick, s.decoThickFont
 	if prop == "text-decoration" {
 		// Omitted longhands are initial.
-		lines, style, color, cur, thick = 0, "", css.Color{}, true, css.Auto
+		lines, style, color, cur, thick, thickFont = 0, "", css.Color{}, true, css.Auto, false
 	}
 	var gotLine, gotStyle, gotColor, gotThick bool
 	f := css.Fields(lv)
@@ -2578,7 +2581,7 @@ func (s *Style) setDecoration(prop, lv string) {
 			if gotThick || prop != "text-decoration" && prop != "text-decoration-thickness" {
 				return
 			}
-			gotThick, thick = true, css.Auto
+			gotThick, thick, thickFont = true, css.Auto, x == "from-font"
 			continue
 		}
 		if c, isCur, ok := css.ParseColor(x); ok {
@@ -2593,12 +2596,12 @@ func (s *Style) setDecoration(prop, lv string) {
 				return
 			}
 			// A percentage is of the font size.
-			gotThick, thick = true, css.Px(l.Px+l.Pct/100*s.FontSize)
+			gotThick, thick, thickFont = true, css.Px(l.Px+l.Pct/100*s.FontSize), false
 			continue
 		}
 		return
 	}
-	s.Deco, s.DecoStyle, s.DecoColor, s.decoColorCur, s.DecoThick = lines, style, color, cur, thick
+	s.Deco, s.DecoStyle, s.DecoColor, s.decoColorCur, s.DecoThick, s.decoThickFont = lines, style, color, cur, thick, thickFont
 }
 
 // preserveSpaces tells whether spaces and tabs are kept as they are.
