@@ -643,3 +643,85 @@ func VisualText(s string) string {
 	}
 	return string(rs)
 }
+
+// textRun is a piece of a line of text at one embedding level.
+type textRun struct {
+	text string // in logical order
+	rtl  bool
+}
+
+// visualRuns returns the runs of a line of text in an isolate of the given
+// direction from left to right: the text is resolved as a paragraph on its
+// own, with rules L1 and L2.
+func visualRuns(s string, rtl bool) []textRun {
+	if !rtl && !needsBidi(s) {
+		return []textRun{{text: s}}
+	}
+	base := int8(0)
+	if rtl {
+		base = 1
+	}
+	rs := []rune(s)
+	cls := make([]bidi.Class, len(rs))
+	for i, r := range rs {
+		cls[i] = bidiClass(r)
+	}
+	lv := bidiLevels(cls, base)
+	// L1: white space at the end goes to the paragraph level.
+	for i := len(rs) - 1; i >= 0; i-- {
+		if cls[i] != bidi.WS && !isBidiFormat(rs[i]) {
+			break
+		}
+		lv[i] = base
+	}
+	type run struct {
+		from, to int
+		level    int8
+	}
+	var runs []run
+	for i := range rs {
+		if i == 0 || lv[i] != lv[i-1] {
+			runs = append(runs, run{i, i + 1, lv[i]})
+		} else {
+			runs[len(runs)-1].to = i + 1
+		}
+	}
+	// L2: reverse the runs at each level from the highest down to the
+	// lowest odd one.
+	var hi, lowOdd int8 = 0, 127
+	for _, r := range runs {
+		hi = max(hi, r.level)
+		if r.level%2 == 1 {
+			lowOdd = min(lowOdd, r.level)
+		}
+	}
+	for lev := hi; lev >= lowOdd && lev > 0; lev-- {
+		for i := 0; i < len(runs); {
+			if runs[i].level < lev {
+				i++
+				continue
+			}
+			j := i
+			for j < len(runs) && runs[j].level >= lev {
+				j++
+			}
+			for a, z := i, j-1; a < z; a, z = a+1, z-1 {
+				runs[a], runs[z] = runs[z], runs[a]
+			}
+			i = j
+		}
+	}
+	out := make([]textRun, 0, len(runs))
+	for _, r := range runs {
+		t := strings.Map(func(r rune) rune {
+			if isBidiFormat(r) {
+				return -1
+			}
+			return r
+		}, string(rs[r.from:r.to]))
+		if t != "" {
+			out = append(out, textRun{text: t, rtl: r.level%2 == 1})
+		}
+	}
+	return out
+}

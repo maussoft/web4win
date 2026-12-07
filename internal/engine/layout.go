@@ -1718,14 +1718,7 @@ func (l *layouter) marker(b *Box, lx float64) {
 				op := &b.markerOp[i]
 				switch op.Kind {
 				case OpText:
-					op.X = 2*lx - op.X - f.Width(op.Text)
-					// Trailing spaces go before the text.
-					t := strings.TrimRight(op.Text, " ")
-					sp := op.Text[len(t):]
-					if b.markerKind == markerNormal && !strings.HasPrefix(b.st.ListType, "\"") && !strings.HasPrefix(b.st.ListType, "'") {
-						t = VisualText(t)
-					}
-					op.Text = sp + t
+					// Text is placed from lx on already.
 				case OpPoly:
 					for j := range op.Pts {
 						op.Pts[j].X = 2*lx - op.Pts[j].X
@@ -1783,8 +1776,20 @@ func (l *layouter) marker(b *Box, lx float64) {
 		}
 		return
 	}
-	w := f.Width(text)
-	b.markerOp = append(b.markerOp, Op{Kind: OpText, X: lx - w, Y: base, Text: text, Font: f, Color: st.fillColor()})
+	// The marker is an isolate: its text is ordered on its own, and goes
+	// before the start of the line, which is on the right in a
+	// right-to-left list item.
+	runs := visualRuns(text, st.Direction == "rtl")
+	x := lx
+	if b.st.Direction != "rtl" {
+		for _, r := range runs {
+			x -= f.Width(r.text)
+		}
+	}
+	for _, r := range runs {
+		b.markerOp = append(b.markerOp, Op{Kind: OpText, X: x, Y: base, Text: r.text, Font: f, Color: st.fillColor(), RTL: r.rtl})
+		x += f.Width(r.text)
+	}
 }
 
 // markerLine returns the height above and below the baseline of the line
