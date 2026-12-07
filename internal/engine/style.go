@@ -126,6 +126,7 @@ type Style struct {
 	TextOverflow                   string
 	Clamp                          LineClamp        // line-clamp and its longhands, see clamp.go
 	Translate                      *[2][]css.Length // a transform that only translates, see translations
+	OvClip                         OverflowClip     // overflow per axis and overflow-clip-margin, see overflow.go
 	Sticky                         bool             // position: sticky, which is relative here with offsets from stickyOffsets
 	AspectRatio                    float64
 	Hyphens                        string // "" for manual, none or auto
@@ -744,17 +745,8 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		if lv == "border-box" || lv == "content-box" {
 			s.BoxSizing = lv
 		}
-	case "overflow", "overflow-x", "overflow-y":
-		f := strings.Fields(lv)
-		if len(f) > 0 {
-			switch f[0] {
-			case "visible", "hidden", "scroll", "auto", "clip", "overlay":
-				if prop == "overflow-y" && s.Overflow != "visible" && f[0] == "visible" {
-					return
-				}
-				s.Overflow = f[0]
-			}
-		}
+	case "overflow", "overflow-x", "overflow-y", "overflow-clip-margin":
+		s.setOverflow(prop, lv)
 	case "visibility":
 		if lv == "visible" || lv == "hidden" || lv == "collapse" {
 			s.Visibility = lv
@@ -1784,8 +1776,8 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.TextIndent = p.TextIndent
 	case "visibility":
 		s.Visibility = p.Visibility
-	case "overflow":
-		s.Overflow = p.Overflow
+	case "overflow", "overflow-x", "overflow-y", "overflow-clip-margin":
+		s.Overflow, s.OvClip = p.Overflow, p.OvClip
 	case "z-index":
 		s.ZIndex, s.ZAuto = p.ZIndex, p.ZAuto
 	case "list-style", "list-style-type":

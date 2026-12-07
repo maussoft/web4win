@@ -68,7 +68,7 @@ func (p *painter) popClip() {
 // clipBox is the area that overflow clips to: the padding box, which for
 // a table is without its captions.
 func clipBox(b *Box) Rect {
-	r := b.paddingBox()
+	r := overflowClip(b)
 	if b.kind != kTable {
 		return r
 	}
