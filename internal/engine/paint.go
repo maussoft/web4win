@@ -1139,41 +1139,36 @@ func linkTargets(d *Document) map[*html.Node]string {
 	return m
 }
 
-// tablePartCells returns the border boxes of the cells a row, row group,
-// column or column group spans, cut to its box.
+// tablePartCells returns the border boxes of the cells that start in a
+// row, row group, column or column group: its background shows behind
+// each of them whole, also where the cell spans other rows or columns.
 func tablePartCells(b *Box) []Rect {
-	r := b.borderBox()
-	var out []Rect
-	add := func(row *Box) {
-		for _, c := range row.kids {
-			if c.st.Display != "table-cell" || c.outOfFlow() {
-				continue
-			}
-			if x := c.borderBox().Intersect(r); x.W > 0 && x.H > 0 {
-				out = append(out, x)
-			}
-		}
+	t := b.parent
+	for t != nil && t.kind != kTable {
+		t = t.parent
 	}
-	switch {
-	case b.kind == kRow:
-		add(b)
-	case b.kind == kRowGroup:
-		for _, row := range b.kids {
-			if row.kind == kRow {
-				add(row)
+	if t == nil || t.grid == nil {
+		return []Rect{b.borderBox()}
+	}
+	g := t.grid
+	var out []Rect
+	for ri, row := range g.rows {
+		for ci, c := range g.cells[ri] {
+			col := g.cols[ri][ci]
+			in := false
+			switch {
+			case b.kind == kRow:
+				in = row == b
+			case b.kind == kRowGroup:
+				in = row.parent == b
+			case col < len(g.colBox):
+				in = g.colBox[col] == b || g.colGroup[col] == b
 			}
-		}
-	default:
-		// A column: the cells of its table that are in it.
-		t := b.parent
-		for t != nil && t.kind != kTable {
-			t = t.parent
-		}
-		if t == nil || t.grid == nil {
-			return []Rect{r}
-		}
-		for _, row := range t.grid.rows {
-			add(row)
+			if in {
+				if r := c.borderBox(); r.W > 0 && r.H > 0 {
+					out = append(out, r)
+				}
+			}
 		}
 	}
 	return out
