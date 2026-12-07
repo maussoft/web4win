@@ -1442,8 +1442,9 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 	var mn, mx, chunk, lineW, trailing, hang float64
 	// The indent is part of the first line, and of its first piece that
 	// cannot be broken.
-	if ind := b.st.TextIndent; !ind.IsPct() && indented(b) {
-		chunk, lineW = ind.Px, ind.Px
+	if ind := b.st.TextIndent; indented(b) {
+		// Percentages are of 0 for the intrinsic widths.
+		chunk, lineW = ind.Resolve(0), ind.Resolve(0)
 	}
 	lineStart := true // nothing on the line yet: collapsible spaces go
 	for _, it := range items {

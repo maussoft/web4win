@@ -11,6 +11,16 @@ import (
 
 // intrinsic returns the min-content and max-content widths of the border
 // box of b (without its margins).
+// cellWidth is the width of a table cell or column for the table layout:
+// a width that adds a length to a percentage counts as auto, as in
+// browsers.
+func cellWidth(w css.Length) css.Length {
+	if w.IsPct() && w.Px != 0 {
+		return css.Auto
+	}
+	return w
+}
+
 func (l *layouter) intrinsic(b *Box) (float64, float64) {
 	if b.intrDone {
 		return b.minW, b.maxW
@@ -256,7 +266,7 @@ func (l *layouter) columnWidths(t *Box, g *tableGrid) (mins, maxs, pcts []float6
 	}
 	var spans []spanning
 	for c, w := range g.colW {
-		switch {
+		switch w = cellWidth(w); {
 		case w.Auto:
 		case w.IsPct():
 			pcts[c] = w.Pct
@@ -268,9 +278,9 @@ func (l *layouter) columnWidths(t *Box, g *tableGrid) (mins, maxs, pcts []float6
 		for ci, cell := range g.cells[ri] {
 			col := g.cols[ri][ci]
 			mn, mx := l.intrinsic(cell)
-			if cell.st.Width.IsPct() {
-				pcts[col] = max(pcts[col], cell.st.Width.Pct)
-			} else if !cell.st.Width.Auto {
+			if cw := cellWidth(cell.st.Width); cw.IsPct() {
+				pcts[col] = max(pcts[col], cw.Pct)
+			} else if !cw.Auto {
 				w := cell.st.Width.Px
 				if mw := cell.st.MaxWidth; !mw.Auto && !mw.IsPct() {
 					w = min(w, mw.Px) // max-width limits the width
@@ -512,14 +522,14 @@ func (l *layouter) fixedColumns(t *Box, g *tableGrid, cbW float64) (float64, []f
 	widths := make([]float64, n)
 	set := make([]bool, n)
 	for c, cw := range g.colW {
-		if !cw.Auto {
+		if cw = cellWidth(cw); !cw.Auto {
 			widths[c], set[c] = max(0, cw.Resolve(inner)), true
 		}
 	}
 	if len(g.rows) > 0 {
 		for ci, cell := range g.cells[0] {
 			col := g.cols[0][ci]
-			if cell.st.Width.Auto || col >= n || set[col] {
+			if cellWidth(cell.st.Width).Auto || col >= n || set[col] {
 				continue
 			}
 			l.resolveEdges(cell, inner)

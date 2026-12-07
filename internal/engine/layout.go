@@ -377,8 +377,9 @@ func (b *Box) clampH(h, cbH float64) float64 {
 	if !b.st.MaxHeight.Auto && (!b.st.MaxHeight.IsPct() || cbH >= 0) {
 		h = min(h, b.contentHeight(b.st.MaxHeight, cbH))
 	}
-	if !b.st.MinHeight.Auto && (!b.st.MinHeight.IsPct() || cbH >= 0) {
-		h = max(h, b.contentHeight(b.st.MinHeight, cbH))
+	if !b.st.MinHeight.Auto {
+		// Percentages of a height that is not known are of 0 (CSS 2 10.7).
+		h = max(h, b.contentHeight(b.st.MinHeight, max(0, cbH)))
 	}
 	return max(0, h)
 }

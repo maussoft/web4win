@@ -195,7 +195,11 @@ func rootStyle(vw, vh, scale float64) *Style {
 }
 
 func (s *Style) units() css.Units {
-	return css.Units{Em: s.FontSize, Rem: s.rootSize, Ex: s.FontSize * s.exRatio(), Ch: s.FontSize * s.chRatio(),
+	capH := 0.7 // the cap height in em, as the fonts do not tell it
+	if len(s.FontFamily) > 0 && strings.EqualFold(s.FontFamily[0], "ahem") {
+		capH = 0.8
+	}
+	return css.Units{Em: s.FontSize, Rem: s.rootSize, Ex: s.FontSize * s.exRatio(), Ch: s.FontSize * s.chRatio(), Cap: s.FontSize * capH,
 		Lh: s.lineHeightPx(s.normalLineHeight()), Rlh: s.rootLH, VW: s.vw, VH: s.vh, Scale: s.scale}
 }
 
