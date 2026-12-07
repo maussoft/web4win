@@ -31,7 +31,6 @@ css/css-multicol/multicol-nested-column-rule-002.html
 css/css-multicol/multicol-oof-inline-cb-002.html
 css/css-multicol/multicol-rule-inset-000.xht
 css/css-multicol/multicol-rule-outset-000.xht
-css/css-multicol/multicol-span-all-margin-nested-firstchild-001.xht
 css/css-multicol/multicol-span-all-rule-002.html
 css/css-multicol/multicol-span-auto-size-in-vertical-writing-mode-001.html
 css/css-multicol/multicol-span-auto-size-in-vertical-writing-mode-002.html

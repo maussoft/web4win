@@ -164,6 +164,7 @@ type Box struct {
 	colFrags    []colFrag  // the pieces of a block that the columns break, see multicol.go
 	colPieces   []colPiece // and the columns those pieces are in
 	staticFlow  bool       // its static position is in the single column of the columns that break its containing block
+	spanner     bool       // it spans the columns of the multi-column container it is in
 }
 
 func (b *Box) isInlineLevel() bool {

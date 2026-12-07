@@ -449,7 +449,7 @@ func (l *layouter) besideEdges(b *Box, fl *floats, top, h, l0, r0, x, cbW float6
 // establishesBFC tells that the box starts a new block formatting context.
 func (b *Box) establishesBFC() bool {
 	st := b.st
-	if st.floats() || st.outOfFlow() || st.ListRoot || clampsLines(b) || b.kind == kBlock && st.Cols.multicol() {
+	if st.floats() || st.outOfFlow() || st.ListRoot || clampsLines(b) || b.kind == kBlock && st.Cols.multicol() || b.spanner {
 		return true
 	}
 	if st.Overflow != "visible" && !viewportOverflow(b) {
@@ -1040,8 +1040,11 @@ func (l *layouter) layoutFlow(b *Box, cssH float64, mc *margins, fl *floats, col
 				continue
 			}
 			y0, lastLine := y, l.clampLast()
-			if m := l.spanCtx; m != nil && k.st.Cols.SpanAll {
-				// A spanner is as wide as the multi-column container.
+			k.spanner = l.spanCtx != nil && k.st.Cols.SpanAll
+			if m := l.spanCtx; k.spanner {
+				// A spanner is as wide as the multi-column container, and
+				// establishes a block formatting context: the margins of
+				// its children do not collapse with its own.
 				m.mcol.spanners = append(m.mcol.spanners, k)
 				if !l.afterSpan && len(cmc.waiting) == 0 {
 					// Its margins do not collapse with those of the
