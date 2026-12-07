@@ -52,8 +52,8 @@ func flexAxesOf(st *Style) flexAxes {
 	a.dirRev = strings.HasSuffix(st.FlexDir, "-reverse")
 	rtl := st.Direction == "rtl"
 	a.mainRev = a.dirRev != (a.row && rtl)
-	a.wrap = st.FlexWrap == "wrap" || st.FlexWrap == "wrap-reverse"
-	a.wrapRev = st.FlexWrap == "wrap-reverse"
+	a.wrap = (st.FlexWrap == "wrap" || st.FlexWrap == "wrap-reverse") && !st.WebkitBox
+	a.wrapRev = st.FlexWrap == "wrap-reverse" && !st.WebkitBox
 	a.crossRev = a.wrapRev != (!a.row && rtl)
 	return a
 }
@@ -187,6 +187,9 @@ func (l *layouter) layoutFlexPct(c *Box, cssH, pctH float64) {
 		}
 	} else if len(items) > 0 {
 		lines = []*flexLine{{items: items}}
+	}
+	if ax.wrap && st.FlexBalance && len(items) > 0 {
+		lines = balanceLines(items, lines, limit, gapMain, outerMain, st.FlexLineCount)
 	}
 
 	// The main size of a column without a definite height comes from its
@@ -680,6 +683,85 @@ func (l *layouter) newFlexItem(k, c *Box, ax flexAxes, pctMain float64) *flexIte
 	it.base = max(0, it.base)
 	it.hypo = clampF(it.base, it.minMain, it.maxMain)
 	return it
+}
+
+// balanceLines divides the items into lines of lengths as similar as
+// possible, for flex-wrap: balance: as many lines as wrapping makes, or
+// flex-line-count, and the least sum of squared differences between the
+// line lengths and the room. Of equal ones, the earlier lines get the most
+// items.
+func balanceLines(items []*flexItem, lines []*flexLine, limit, gap float64, outer func(*flexItem) float64, minCount int) []*flexLine {
+	n := len(items)
+	size := make([]float64, n)
+	for i, it := range items {
+		size[i] = max(0, it.hypo+outer(it))
+	}
+	// The line count of plain wrapping, with the sizes floored at 0.
+	count, used := 0, 0.0
+	for i := range n {
+		if count == 0 || used+gap+size[i] > limit+0.01 {
+			count++
+			used = size[i]
+		} else {
+			used += gap + size[i]
+		}
+	}
+	count = max(count, min(minCount, n))
+	room := limit
+	if math.IsInf(room, 1) {
+		// Without a limit, the line lengths are balanced among themselves.
+		room = 0
+		for _, s := range size {
+			room += s
+		}
+		room = (room + gap*float64(n-count)) / float64(count)
+	}
+	lineLen := func(i, j int) float64 { // items i to j-1
+		l := gap * float64(j-i-1)
+		for _, s := range size[i:j] {
+			l += s
+		}
+		return l
+	}
+	cost := func(i, j int) float64 {
+		l := lineLen(i, j)
+		if l > room+0.01 && j-i > 1 {
+			return math.Inf(1)
+		}
+		return (room - l) * (room - l)
+	}
+	// best[k][i]: the least error of items i on in k lines.
+	best := make([][]float64, count+1)
+	for k := range best {
+		best[k] = make([]float64, n+1)
+		for i := range best[k] {
+			best[k][i] = math.Inf(1)
+		}
+	}
+	best[0][n] = 0
+	for k := 1; k <= count; k++ {
+		for i := n - 1; i >= 0; i-- {
+			for j := i + 1; j <= n-k+1; j++ {
+				best[k][i] = min(best[k][i], cost(i, j)+best[k-1][j])
+			}
+		}
+	}
+	if math.IsInf(best[count][0], 1) {
+		return lines
+	}
+	var out []*flexLine
+	i := 0
+	for k := count; k >= 1; k-- {
+		for j := n - k + 1; j > i; j-- {
+			c := cost(i, j) + best[k-1][j]
+			if c <= best[k][i]*(1+1e-9)+1e-6 {
+				out = append(out, &flexLine{items: items[i:j]})
+				i = j
+				break
+			}
+		}
+	}
+	return out
 }
 
 // flexIntrinsic returns the min-content and max-content widths of the

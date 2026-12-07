@@ -99,6 +99,9 @@ type Style struct {
 	BorderCollapse                 bool
 	BorderSpacing, BorderSpacingV  float64 // horizontal and vertical
 	FlexDir, FlexWrap              string
+	FlexBalance                    bool // flex-wrap: balance
+	WebkitBox                      bool // display: -webkit-box, which does not wrap
+	FlexLineCount                  int  // flex-line-count, 0 for the initial 1
 	Justify, AlignItems, AlignSelf string
 	AlignContent                   string
 	Grow, Shrink                   float64
@@ -382,6 +385,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 				s.Display = "block"
 			}
 		case len(f) == 1:
+			s.WebkitBox = lv == "-webkit-box" || lv == "-webkit-inline-box"
 			switch lv {
 			case "block", "inline", "inline-block", "list-item", "none", "table", "inline-table",
 				"table-row", "table-cell", "table-row-group", "table-header-group", "table-footer-group",
@@ -950,14 +954,36 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			s.FlexDir = "row"
 		}
 	case "flex-wrap", "-webkit-flex-wrap", "-ms-flex-wrap":
-		s.FlexWrap = lv
+		if w, bal, ok := parseFlexWrap(strings.Fields(lv)); ok {
+			s.FlexWrap, s.FlexBalance = w, bal
+		}
 	case "flex-flow":
+		var wrapF []string
+		dir := ""
 		for _, x := range strings.Fields(lv) {
-			if strings.Contains(x, "wrap") {
-				s.FlexWrap = x
+			if strings.Contains(x, "wrap") || x == "balance" {
+				wrapF = append(wrapF, x)
+			} else if dir == "" {
+				dir = x
 			} else {
-				s.FlexDir = x
+				return
 			}
+		}
+		w, bal, ok := "nowrap", false, true
+		if len(wrapF) > 0 {
+			w, bal, ok = parseFlexWrap(wrapF)
+		}
+		if ok {
+			s.FlexWrap, s.FlexBalance = w, bal
+			if dir != "" {
+				s.FlexDir = dir
+			} else {
+				s.FlexDir = "row"
+			}
+		}
+	case "flex-line-count":
+		if n, ok := css.Number(lv); ok && n >= 1 && n == math.Trunc(n) {
+			s.FlexLineCount = int(n)
 		}
 	case "justify-content", "-webkit-justify-content":
 		s.Justify = lv
@@ -1203,6 +1229,26 @@ func (s *Style) offsetPtr(prop string) *css.Length {
 		return &s.Bottom
 	}
 	return &s.Left
+}
+
+// parseFlexWrap parses nowrap | [ wrap | wrap-reverse ] || balance.
+func parseFlexWrap(f []string) (wrap string, balance, ok bool) {
+	for _, x := range f {
+		switch {
+		case x == "balance" && !balance:
+			balance = true
+		case (x == "wrap" || x == "wrap-reverse") && wrap == "":
+			wrap = x
+		case x == "nowrap" && len(f) == 1:
+			return x, false, true
+		default:
+			return "", false, false
+		}
+	}
+	if wrap == "" {
+		wrap = "wrap"
+	}
+	return wrap, balance, true
 }
 
 // negativeLength reports whether a length is negative for sure, which is
@@ -1663,7 +1709,9 @@ func (s *Style) copyProp(prop string, p *Style) {
 	case "flex-direction":
 		s.FlexDir = p.FlexDir
 	case "flex-wrap":
-		s.FlexWrap = p.FlexWrap
+		s.FlexWrap, s.FlexBalance = p.FlexWrap, p.FlexBalance
+	case "flex-line-count":
+		s.FlexLineCount = p.FlexLineCount
 	case "order":
 		s.Order = p.Order
 	case "align-self":
