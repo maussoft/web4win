@@ -875,7 +875,8 @@ func (l *layouter) newFlexItem(k, c *Box, ax flexAxes, pctMain float64) *flexIte
 	if basis.IsPct() && pctMain < 0 {
 		basis = css.Auto
 	}
-	it.defBasis = !basis.Auto
+	// A basis from the content through the ratio is definite too.
+	it.defBasis = !basis.Auto || ratio > 0 && it.defCross && k.kind != kReplaced
 	switch {
 	case basis.Auto:
 		it.base = content()
@@ -924,12 +925,25 @@ func (l *layouter) newFlexItem(k, c *Box, ax flexAxes, pctMain float64) *flexIte
 		// specified size suggestion when that is smaller.
 		var s float64
 		switch {
-		case row && ratio > 0 && it.defCross && k.kind == kReplaced:
+		case row && ratio > 0 && it.defCross:
 			s = k.ratioConv(cross, true)
+			if k.kind != kReplaced {
+				// That of a box that is not replaced does not go below
+				// its content.
+				s = max(s, cmn-k.bpH())
+			}
 		case row:
 			s = cmn - k.bpH()
 		default:
 			s = content()
+			if ratio > 0 && k.kind != kReplaced {
+				l.flexItemLayout(k, c, cross, -1, false, true)
+				h := k.h
+				if k.kind == kBlock || k.kind == kFlex {
+					h = k.contentH
+				}
+				s = max(s, h)
+			}
 		}
 		s = min(s, it.maxMain)
 		if !mainProp.Auto {
