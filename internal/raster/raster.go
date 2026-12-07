@@ -228,10 +228,21 @@ func (f blankSpaces) wide(r rune) bool {
 
 var emptyMask = image.NewAlpha(image.Rect(0, 0, 1, 1))
 
+// hyphen draws the hyphens that the font lacks as a hyphen-minus.
+func (f blankSpaces) hyphen(r rune) rune {
+	if r == 0x2010 || r == 0x2011 {
+		if _, ok := f.Face.GlyphAdvance(r); !ok {
+			return '-'
+		}
+	}
+	return r
+}
+
 func (f blankSpaces) Glyph(dot fixed.Point26_6, r rune) (image.Rectangle, image.Image, image.Point, fixed.Int26_6, bool) {
 	if w, ok := f.blank(r); ok {
 		return image.Rectangle{}, emptyMask, image.Point{}, w, true
 	}
+	r = f.hyphen(r)
 	dr, m, mp, adv, ok := f.Face.Glyph(dot, r)
 	if f.wide(r) {
 		adv = f.em
@@ -243,7 +254,7 @@ func (f blankSpaces) GlyphBounds(r rune) (fixed.Rectangle26_6, fixed.Int26_6, bo
 	if w, ok := f.blank(r); ok {
 		return fixed.Rectangle26_6{}, w, true
 	}
-	b, adv, ok := f.Face.GlyphBounds(r)
+	b, adv, ok := f.Face.GlyphBounds(f.hyphen(r))
 	if f.wide(r) {
 		adv = f.em
 	}
@@ -257,7 +268,7 @@ func (f blankSpaces) GlyphAdvance(r rune) (fixed.Int26_6, bool) {
 	if f.wide(r) {
 		return f.em, true
 	}
-	return f.Face.GlyphAdvance(r)
+	return f.Face.GlyphAdvance(f.hyphen(r))
 }
 
 // fallbackFace draws with Face and takes the glyphs it lacks from fallback.

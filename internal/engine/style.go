@@ -87,8 +87,10 @@ type Style struct {
 	NoWrap                         bool   // text-wrap-mode: nowrap
 	WrapStyle                      string // text-wrap-style: "" for auto, balance, pretty, stable
 	TabSize                        float64
-	TabPx                          bool // tab-size is a length, else a number of spaces
-	WrapAvoid                      bool // wrap-inside: avoid
+	TabPx                          bool   // tab-size is a length, else a number of spaces
+	WrapAvoid                      bool   // wrap-inside: avoid
+	HyphenChar                     string // hyphenate-character, when hyphenCharSet
+	hyphenCharSet                  bool
 	VAlign                         string
 	VAlignLen                      css.Length
 	TextIndent                     css.Length
@@ -154,7 +156,7 @@ func (s *Style) inherit() *Style {
 	c.LineHeight, c.lineFactor, c.lineZero = s.LineHeight, s.lineFactor, s.lineZero
 	c.TextAlign, c.TextTransform, c.TextIndent = s.TextAlign, s.TextTransform, s.TextIndent
 	c.WSCollapse, c.NoWrap, c.WrapStyle, c.TabSize, c.TabPx = s.WSCollapse, s.NoWrap, s.WrapStyle, s.TabSize, s.TabPx
-	c.OverflowWrap, c.LineBreak = s.OverflowWrap, s.LineBreak
+	c.OverflowWrap, c.LineBreak, c.HyphenChar, c.hyphenCharSet = s.OverflowWrap, s.LineBreak, s.HyphenChar, s.hyphenCharSet
 	c.TextAlignLast, c.HideEmpty = s.TextAlignLast, s.HideEmpty
 	c.LetterSpacing, c.WordSpacing = s.LetterSpacing, s.WordSpacing
 	c.Quotes = s.Quotes
@@ -823,6 +825,12 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		s.TextTransform = lv
 	case "white-space", "white-space-collapse", "text-wrap", "text-wrap-mode", "text-wrap-style":
 		s.setWhiteSpace(prop, lv)
+	case "hyphenate-character", "-webkit-hyphenate-character":
+		if lv == "auto" {
+			s.HyphenChar, s.hyphenCharSet = "", false
+		} else if t := strings.TrimSpace(v); len(t) >= 2 && (t[0] == '"' || t[0] == '\'') && t[len(t)-1] == t[0] {
+			s.HyphenChar, s.hyphenCharSet = css.Unquote(t), true
+		}
 	case "wrap-inside":
 		switch lv {
 		case "auto", "avoid":
@@ -1551,6 +1559,8 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.TabSize, s.TabPx = p.TabSize, p.TabPx
 	case "wrap-inside":
 		s.WrapAvoid = p.WrapAvoid
+	case "hyphenate-character", "-webkit-hyphenate-character":
+		s.HyphenChar, s.hyphenCharSet = p.HyphenChar, p.hyphenCharSet
 	case "word-break":
 		s.WordBreak = p.WordBreak
 	case "overflow-wrap", "word-wrap":
@@ -1637,6 +1647,7 @@ var inheritedProps = map[string]bool{
 	"word-wrap": true, "white-space-collapse": true, "text-wrap": true, "text-wrap-mode": true,
 	"text-wrap-style": true, "tab-size": true, "-moz-tab-size": true, "line-break": true, "hyphens": true,
 	"-webkit-hyphens": true, "text-underline-offset": true, "text-underline-position": true, "text-shadow": true,
+	"hyphenate-character": true, "-webkit-hyphenate-character": true,
 }
 
 // initialStyle returns a style with initial values, for "initial".
@@ -2041,6 +2052,14 @@ func (s *Style) preserveBreaks() bool {
 		return true
 	}
 	return false
+}
+
+// hyphenChar is the text that ends a line broken by hyphenation.
+func hyphenChar(s *Style) string {
+	if s.hyphenCharSet {
+		return s.HyphenChar
+	}
+	return "‐"
 }
 
 // breakWord tells whether a word that does not fit on a line may be broken

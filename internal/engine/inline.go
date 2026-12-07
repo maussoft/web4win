@@ -43,6 +43,7 @@ type item struct {
 	tab         bool // a preserved tab: its width depends on where it is in the line
 	hang        int8 // white space that hangs at the end of a line: hangAlways or hangCond
 	keepBreak   bool // word-break: keep-all forbids a break after this item, unless the line has no other
+	shy         bool // a soft hyphen follows: the line may break after it with a hyphen
 }
 
 // How white space at the end of a line hangs: always, or only the part of
@@ -166,7 +167,7 @@ func (z *itemizer) word(st *Style, f Font, s string, wrap bool) {
 	// The text before, in another element, may end where a line can break.
 	for n := len(z.items) - 1; n >= 0; n-- {
 		p := &z.items[n]
-		if p.kind == itOpen || p.kind == itClose {
+		if p.kind == itOpen || p.kind == itClose || p.kind == itAbs || p.kind == itFloat {
 			continue
 		}
 		first, _ := utf8.DecodeRuneInString(s)
@@ -191,6 +192,24 @@ func (z *itemizer) word(st *Style, f Font, s string, wrap bool) {
 		start = end
 	}
 	for i, r := range s {
+		if r == 0xad {
+			// A soft hyphen: the line may break after the text before
+			// it, with a hyphen, unless hyphens is none.
+			if i > start {
+				piece(i, false)
+			}
+			// The text before it may be in another element.
+			for n := len(z.items) - 1; n >= 0 && wrap && st.Hyphens != "none"; n-- {
+				if p := &z.items[n]; p.kind == itText && p.text != "" {
+					p.shy = true
+				} else if p.kind == itOpen || p.kind == itClose || p.kind == itAbs || p.kind == itFloat {
+					continue
+				}
+				break
+			}
+			start = i + utf8.RuneLen(r)
+			continue
+		}
 		if otherSpace(r) {
 			piece(i, wrap && st.LineBreak == "anywhere")
 			n := utf8.RuneLen(r)
@@ -342,7 +361,6 @@ func (z *itemizer) text(s string, st *Style) {
 	if r, _ := utf8.DecodeLastRuneInString(in); in != "" {
 		z.midWord = unicode.IsLetter(r) || unicode.IsDigit(r) || r == '\''
 	}
-	s = strings.ReplaceAll(s, "­", "")
 	wrap := !st.NoWrap
 	if st.WSCollapse == "discard" {
 		s = strings.Map(func(r rune) rune {
@@ -809,7 +827,7 @@ func (l *layouter) layoutInline(b *Box, fl *floats) float64 {
 			if it.kind == itText || it.kind == itAtomic || it.kind == itSpace && !it.collapsible {
 				content = true
 			}
-			if it.breakAfter {
+			if it.breakAfter || it.shy && width+l.textWidth(it.st, it.font, hyphenChar(it.st)) <= avail+0.01 {
 				lastBreak = len(li) - 1
 			} else if it.keepBreak {
 				lastKeep = len(li) - 1
@@ -921,6 +939,21 @@ trail:
 			}
 		default:
 			break trail
+		}
+	}
+	// A line that breaks at a soft hyphen ends with a hyphen.
+	hyphenAt, hyphen, hyphenW := -1, "", 0.0
+	if !last {
+		for n := len(li) - 1; n >= 0; n-- {
+			it := &items[li[n]]
+			if it.kind == itClose || it.kind == itOpen || it.kind == itAbs || it.kind == itFloat || trailing[li[n]] || hanging[li[n]] {
+				continue
+			}
+			if it.kind == itText && it.shy {
+				hyphenAt, hyphen = li[n], hyphenChar(it.st)
+				hyphenW = l.textWidth(it.st, it.font, hyphen)
+			}
+			break
 		}
 	}
 	hasContent := false
@@ -1156,6 +1189,7 @@ trail:
 		}
 		width += items[k].w
 	}
+	width += hyphenW
 	// Conditionally hanging white space counts as far as it fits.
 	counted := min(condW, max(0, avail-width))
 	width += counted
@@ -1323,7 +1357,10 @@ trail:
 			if e.trailing {
 				continue
 			}
-			w := it.w
+			w, text := it.w, it.text
+			if hyphenAt >= 0 && it == &items[hyphenAt] {
+				w, text = w+hyphenW, text+hyphen
+			}
 			if it.kind == itSpace && extra > 0 && n < lastContent {
 				w += extra
 			}
@@ -1341,14 +1378,14 @@ trail:
 			rtl := it.level%2 == 1
 			if run != nil && run.st == it.st && run.font == it.font && extra == 0 && run.x+run.w == x+dx && run.rtl == rtl {
 				if rtl {
-					run.text = it.text + run.text // logical order
+					run.text = text + run.text // logical order
 				} else {
-					run.text += it.text
+					run.text += text
 				}
 				run.w += w
 			} else {
 				flushRun()
-				run = &frag{kind: fText, x: x + dx, y: baseline + s + dy, w: w, text: it.text, st: it.st, font: it.font, rtl: rtl, decoAt: decoBase(it.st, s)}
+				run = &frag{kind: fText, x: x + dx, y: baseline + s + dy, w: w, text: text, st: it.st, font: it.font, rtl: rtl, decoAt: decoBase(it.st, s)}
 			}
 			x += w
 		case itAtomic:
@@ -1479,6 +1516,10 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 		}
 		if it.breakAfter || it.keepBreak {
 			mn = max(mn, chunk)
+			chunk = 0
+		} else if it.shy {
+			// A line may end here, with a hyphen.
+			mn = max(mn, chunk+l.textWidth(it.st, it.font, hyphenChar(it.st)))
 			chunk = 0
 		}
 	}

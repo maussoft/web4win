@@ -23,9 +23,7 @@ css/css-text/hanging-punctuation/hanging-punctuation-last-rtl.html
 css/css-text/hanging-punctuation/hanging-punctuation-last-whitespace.html
 css/css-text/hanging-punctuation/hanging-punctuation-last.html
 css/css-text/hanging-punctuation/hanging-punctuation-variable-font-size.html
-css/css-text/hyphens/hyphenate-character-001.html
 css/css-text/hyphens/hyphenate-character-002.html
-css/css-text/hyphens/hyphenate-character-003.html
 css/css-text/hyphens/hyphenate-character-004.html
 css/css-text/hyphens/hyphenate-character-005.html
 css/css-text/hyphens/hyphenate-limit-chars-001.html
@@ -35,14 +33,11 @@ css/css-text/hyphens/hyphens-auto-005.html
 css/css-text/hyphens/hyphens-auto-010.html
 css/css-text/hyphens/hyphens-auto-control.html
 css/css-text/hyphens/hyphens-auto-inline-010.html
-css/css-text/hyphens/hyphens-manual-011.html
-css/css-text/hyphens/hyphens-manual-012.html
-css/css-text/hyphens/hyphens-manual-013.html
-css/css-text/hyphens/hyphens-manual-inline-011.html
-css/css-text/hyphens/hyphens-manual-inline-012.html
+css/css-text/hyphens/hyphens-auto-last-word-001.html
 css/css-text/hyphens/hyphens-none-014.html
 css/css-text/hyphens/hyphens-none-015.html
 css/css-text/hyphens/hyphens-overflow-001.html
+css/css-text/hyphens/hyphens-punctuation-001.html
 css/css-text/hyphens/hyphens-shaping-001.html
 css/css-text/hyphens/hyphens-shaping-002.html
 css/css-text/hyphens/hyphens-vertical-001.html
@@ -50,7 +45,6 @@ css/css-text/hyphens/hyphens-vertical-002.html
 css/css-text/hyphens/hyphens-vertical-003.html
 css/css-text/hyphens/hyphens-vertical-004.html
 css/css-text/hyphens/hyphens-vs-float-clearance-001.html
-css/css-text/hyphens/hyphens-vs-float-clearance-002.html
 css/css-text/hyphens/i18n/hyphens-i18n-auto-001.html
 css/css-text/hyphens/i18n/hyphens-i18n-auto-002.html
 css/css-text/hyphens/i18n/hyphens-i18n-auto-003.html
@@ -92,8 +86,6 @@ css/css-text/letter-spacing/letter-spacing-control-chars-001.html
 css/css-text/letter-spacing/letter-spacing-cursive-001.html
 css/css-text/letter-spacing/letter-spacing-cursive-002.html
 css/css-text/letter-spacing/letter-spacing-end-of-line-001.html
-css/css-text/letter-spacing/letter-spacing-hyphen-001.html
-css/css-text/letter-spacing/letter-spacing-hyphen-002.html
 css/css-text/letter-spacing/letter-spacing-ligatures-003.html
 css/css-text/letter-spacing/letter-spacing-ligatures-004.html
 css/css-text/letter-spacing/letter-spacing-ligatures-005.html
@@ -120,8 +112,6 @@ css/css-text/line-break/line-break-anywhere-overrides-uax-behavior-009.html
 css/css-text/line-break/line-break-anywhere-overrides-uax-behavior-010.html
 css/css-text/line-break/line-break-anywhere-overrides-uax-behavior-011.html
 css/css-text/line-break/line-break-anywhere-overrides-uax-behavior-012.html
-css/css-text/line-break/line-break-anywhere-overrides-uax-behavior-013.html
-css/css-text/line-break/line-break-anywhere-overrides-uax-behavior-014.html
 css/css-text/line-break/line-break-loose-015.xht
 css/css-text/line-break/line-break-loose-016a.xht
 css/css-text/line-break/line-break-loose-016b.xht
