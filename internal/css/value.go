@@ -100,11 +100,15 @@ func URL(s string) string {
 }
 
 // Length is a length that may depend on a percentage base: Px + Pct% of the
-// base. calc() with sums of lengths and percentages fits in it too.
+// base. calc() with sums of lengths and percentages fits in it too; other
+// math, such as min(10px, 50%), has expr, which Px and Pct approximate.
 type Length struct {
 	Px, Pct float64
 	Auto    bool // also "none" for max-width and the like
+	expr    *lengthExpr
 }
+
+type lengthExpr struct{ f func(base float64) float64 }
 
 // Auto is the length "auto".
 var Auto = Length{Auto: true}
@@ -119,6 +123,9 @@ func Pct(v float64) Length { return Length{Pct: v} }
 func (l Length) Resolve(base float64) float64 {
 	if l.Auto {
 		return 0
+	}
+	if l.expr != nil {
+		return l.expr.f(base)
 	}
 	if l.Pct == 0 {
 		return l.Px
@@ -163,47 +170,14 @@ func ParseLength(s string, u Units) (Length, bool) {
 		return Length{}, true
 	}
 	if name, args, ok := Func(ls); ok {
-		switch name {
-		case "calc", "-webkit-calc", "-moz-calc":
-			return parseCalc(args, u)
-		case "min", "max", "clamp":
-			// Without a base, pick the pixel part of the arguments.
-			var vals []Length
-			for _, a := range SplitTop(args, ',') {
-				l, ok := ParseLength(a, u)
-				if !ok {
-					return Length{}, false
-				}
-				vals = append(vals, l)
-			}
-			if len(vals) == 0 {
-				return Length{}, false
-			}
-			switch name {
-			case "clamp":
-				if len(vals) != 3 {
-					return Length{}, false
-				}
-				return vals[1], true
-			case "min":
-				best := vals[0]
-				for _, v := range vals[1:] {
-					if v.Pct == 0 && best.Pct == 0 && v.Px < best.Px || best.Pct != 0 && v.Pct == 0 {
-						best = v
-					}
-				}
-				return best, true
-			default:
-				best := vals[0]
-				for _, v := range vals[1:] {
-					if v.Pct == 0 && best.Pct == 0 && v.Px > best.Px {
-						best = v
-					}
-				}
-				return best, true
-			}
+		if !IsMathFunc(name) {
+			return Length{}, false
 		}
-		return Length{}, false
+		v, ok := evalLength(name, args, u)
+		if !ok || v.num {
+			return Length{}, false
+		}
+		return v.length(), true
 	}
 	num, unit, ok := splitNumber(ls)
 	if !ok {
@@ -259,86 +233,6 @@ func ParseLength(s string, u Units) (Length, bool) {
 		}
 	}
 	return Length{}, false
-}
-
-// parseCalc handles sums and differences of lengths, and products and
-// quotients with plain numbers.
-func parseCalc(s string, u Units) (Length, bool) {
-	toks := calcTokens(s)
-	pos := 0
-	var expr func() (Length, bool, bool)
-	var term func() (Length, bool, bool)
-	var factor func() (Length, bool, bool) // value, isNumber, ok
-	factor = func() (Length, bool, bool) {
-		if pos >= len(toks) {
-			return Length{}, false, false
-		}
-		t := toks[pos]
-		pos++
-		if t == "(" {
-			v, isNum, ok := expr()
-			if !ok || pos >= len(toks) || toks[pos] != ")" {
-				return Length{}, false, false
-			}
-			pos++
-			return v, isNum, true
-		}
-		if strings.HasPrefix(t, "calc(") || strings.HasPrefix(t, "var(") || strings.HasPrefix(t, "min(") || strings.HasPrefix(t, "max(") || strings.HasPrefix(t, "clamp(") {
-			l, ok := ParseLength(t, u)
-			return l, false, ok
-		}
-		if n, err := strconv.ParseFloat(t, 64); err == nil {
-			return Length{Px: n}, true, true
-		}
-		nu := u
-		nu.AllowUnitless = false
-		l, ok := ParseLength(t, nu)
-		return l, false, ok
-	}
-	term = func() (Length, bool, bool) {
-		v, isNum, ok := factor()
-		for ok && pos < len(toks) && (toks[pos] == "*" || toks[pos] == "/") {
-			op := toks[pos]
-			pos++
-			w, wNum, ok2 := factor()
-			if !ok2 {
-				return Length{}, false, false
-			}
-			switch {
-			case op == "*" && wNum:
-				v = Length{Px: v.Px * w.Px, Pct: v.Pct * w.Px}
-			case op == "*" && isNum:
-				v, isNum = Length{Px: w.Px * v.Px, Pct: w.Pct * v.Px}, false
-			case op == "/" && wNum && w.Px != 0:
-				v = Length{Px: v.Px / w.Px, Pct: v.Pct / w.Px}
-			default:
-				return Length{}, false, false
-			}
-		}
-		return v, isNum, ok
-	}
-	expr = func() (Length, bool, bool) {
-		v, isNum, ok := term()
-		for ok && pos < len(toks) && (toks[pos] == "+" || toks[pos] == "-") {
-			op := toks[pos]
-			pos++
-			w, _, ok2 := term()
-			if !ok2 {
-				return Length{}, false, false
-			}
-			if op == "+" {
-				v = Length{Px: v.Px + w.Px, Pct: v.Pct + w.Pct}
-			} else {
-				v = Length{Px: v.Px - w.Px, Pct: v.Pct - w.Pct}
-			}
-		}
-		return v, isNum, ok
-	}
-	v, _, ok := expr()
-	if !ok || pos != len(toks) {
-		return Length{}, false
-	}
-	return v, true
 }
 
 func calcTokens(s string) []string {
@@ -437,15 +331,58 @@ func splitNumber(s string) (float64, string, bool) {
 	return n, s[i:], true
 }
 
-// Number parses a plain number.
+// Number parses a number, also one computed by a math function.
 func Number(s string) (float64, bool) {
-	n, unit, ok := splitNumber(strings.TrimSpace(s))
+	s = strings.TrimSpace(s)
+	if d, ok := mathValue(s); ok {
+		return d.V, d.Unit == ""
+	}
+	n, unit, ok := splitNumber(s)
 	return n, ok && unit == ""
+}
+
+// Integer parses an integer; a math function is rounded to one.
+func Integer(s string) (int, bool) {
+	s = strings.TrimSpace(s)
+	if d, ok := mathValue(s); ok {
+		if d.Unit != "" {
+			return 0, false
+		}
+		return int(max(math.MinInt32, min(math.MaxInt32, math.Floor(d.V+0.5)))), true
+	}
+	n, err := strconv.Atoi(strings.TrimPrefix(s, "+"))
+	return n, err == nil
+}
+
+// mathValue evaluates s when it is a math function such as calc().
+func mathValue(s string) (Dim, bool) {
+	name, _, ok := Func(s)
+	if !ok || !IsMathFunc(name) {
+		return Dim{}, false
+	}
+	d, ok := EvalMath(s, nil)
+	if !ok {
+		return Dim{Unit: "invalid"}, true
+	}
+	if math.IsNaN(d.V) {
+		d.V = 0
+	}
+	return d, true
 }
 
 // Percent parses "50%" as 0.5, or a plain number as itself.
 func Percent(s string) (float64, bool) {
-	n, unit, ok := splitNumber(strings.TrimSpace(s))
+	s = strings.TrimSpace(s)
+	if d, ok := mathValue(s); ok {
+		switch d.Unit {
+		case "%":
+			return d.V / 100, true
+		case "":
+			return d.V, true
+		}
+		return 0, false
+	}
+	n, unit, ok := splitNumber(s)
 	if !ok {
 		return 0, false
 	}

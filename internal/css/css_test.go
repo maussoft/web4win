@@ -92,11 +92,30 @@ func TestLength(t *testing.T) {
 		{"-1e1px", -10, 0, false, true},
 		{"10", 0, 0, false, false},
 		{"red", 0, 0, false, false},
+		{"max(10px, 2em)", 20, 0, false, true},
+		{"clamp(10%, 50%, 20%)", 0, 20, false, true},
+		{"calc(round(up, 11px, 5px) + abs(-1em))", 25, 0, false, true},
+		{"calc(5)", 0, 0, false, false},
+		{"min(0, 100%)", 0, 0, false, false},
+		{"calc(1px + 1deg)", 0, 0, false, false},
 	} {
 		l, ok := ParseLength(c.in, u)
 		if ok != c.ok || ok && (l.Px != c.px || l.Pct != c.pct || l.Auto != c.auto) {
 			t.Errorf("%s: %+v %v", c.in, l, ok)
 		}
+	}
+	// Not linear in the base: resolved when the base is known.
+	l, ok := ParseLength("min(100px, 50%)", u)
+	if !ok || l.Resolve(100) != 50 || l.Resolve(1000) != 100 {
+		t.Errorf("min(100px, 50%%): %+v %v", l, ok)
+	}
+	for in, want := range map[string]float64{"calc(3 / 2)": 1.5, "sign(-2)": -1, "calc(pi)": 3.141592653589793} {
+		if n, ok := Number(in); !ok || n != want {
+			t.Errorf("%s: %v %v", in, n, ok)
+		}
+	}
+	if n, ok := Integer("calc(3 / 2)"); !ok || n != 2 {
+		t.Errorf("calc(3 / 2) as an integer: %v %v", n, ok)
 	}
 }
 

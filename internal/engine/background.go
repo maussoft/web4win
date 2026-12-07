@@ -565,8 +565,14 @@ func (s *Style) setRadius(prop, v string) {
 		var out []css.Length
 		for _, w := range ws {
 			l, ok := s.lengthPct(w)
-			if !ok || l.Px < 0 || l.Pct < 0 {
+			if !ok {
 				return nil, false
+			}
+			if l.IsPct() && l.Pct < 0 && l.Px <= 0 || !l.IsPct() && l.Px < 0 {
+				if !strings.Contains(w, "(") {
+					return nil, false // negative radii are invalid
+				}
+				l = css.Length{} // and math clamps them to 0
 			}
 			out = append(out, l)
 		}

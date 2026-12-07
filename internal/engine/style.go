@@ -693,7 +693,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	case "z-index":
 		if lv == "auto" {
 			s.ZAuto = true
-		} else if n, err := strconv.Atoi(lv); err == nil {
+		} else if n, ok := css.Integer(lv); ok {
 			s.ZIndex, s.ZAuto = n, false
 		}
 	case "opacity":
@@ -1064,7 +1064,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			s.ColGap = l
 		}
 	case "order":
-		if n, err := strconv.Atoi(lv); err == nil {
+		if n, ok := css.Integer(lv); ok {
 			s.Order = n
 		}
 	case "grid-template-columns":
@@ -1932,7 +1932,7 @@ type GradientStop struct {
 func (s *Style) parseGradient(name, args string) *Gradient {
 	g := &Gradient{Angle: 180, Repeating: strings.Contains(name, "repeating-")}
 	parts := css.SplitTop(args, ',')
-	if len(parts) > 0 && (strings.HasPrefix(name, "linear-gradient") || strings.HasPrefix(name, "-webkit-linear-gradient")) {
+	if len(parts) > 0 && strings.Contains(name, "linear-gradient") {
 		first := strings.ToLower(strings.TrimSpace(parts[0]))
 		if strings.HasPrefix(first, "to ") {
 			var dx, dy float64
@@ -1964,6 +1964,8 @@ func (s *Style) parseGradient(name, args string) *Gradient {
 				c, found = cc, true
 			} else if l, ok := s.length(w); ok {
 				pos = append(pos, l)
+			} else if !strings.Contains(name, "radial") && !strings.Contains(name, "conic") {
+				return nil // neither a colour nor a position: invalid
 			}
 		}
 		if !found {
@@ -1984,17 +1986,8 @@ func (s *Style) parseGradient(name, args string) *Gradient {
 
 // parseAngle parses an angle in degrees, turns, radians or gradians.
 func parseAngle(v string) (float64, bool) {
-	for _, u := range []struct {
-		unit string
-		deg  float64
-	}{{"deg", 1}, {"grad", 0.9}, {"rad", 180 / math.Pi}, {"turn", 360}} {
-		if strings.HasSuffix(v, u.unit) {
-			n, err := strconv.ParseFloat(strings.TrimSuffix(v, u.unit), 64)
-			if err != nil {
-				return 0, false
-			}
-			return math.Mod(n*u.deg+360*100, 360), true
-		}
+	if d, ok := css.EvalMath(v, nil); ok && d.Unit == "deg" {
+		return math.Mod(math.Mod(d.V, 360)+360, 360), true
 	}
 	return 0, false
 }
