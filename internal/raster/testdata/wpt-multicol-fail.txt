@@ -1,5 +1,4 @@
 # The reftests of css/css-multicol in the Web Platform Tests that fail, see runWPT.
-css/css-multicol/abspos-containing-block-outside-spanner.html
 css/css-multicol/abspos-multicol-in-second-outer-clipped.html
 css/css-multicol/balance-break-avoidance-002.html
 css/css-multicol/baseline-002.html

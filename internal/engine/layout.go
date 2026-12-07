@@ -1502,7 +1502,7 @@ func (l *layouter) containingBlockOf(b *Box) (Rect, *Box) {
 		if p.inlineParent != nil {
 			return p.inlineParent // a float in an inline
 		}
-		return p.parent
+		return cbParent(p)
 	}
 	fixed := b.st.Position == "fixed"
 	for p := next(b); p != nil; p = next(p) {
@@ -1520,6 +1520,20 @@ func (l *layouter) containingBlockOf(b *Box) (Rect, *Box) {
 		}
 	}
 	return Rect{0, 0, l.vw, l.vh}, nil
+}
+
+// cbParent returns the parent of b in the chain of containing blocks: a
+// spanner is in its multi-column container, not in the boxes between
+// them.
+func cbParent(b *Box) *Box {
+	if b.st.Cols.SpanAll {
+		for p := b.parent; p != nil; p = p.parent {
+			if p.mcol != nil && containsBox(p.mcol.spanners, b) {
+				return p
+			}
+		}
+	}
+	return b.parent
 }
 
 func union(a, b Rect) Rect {
