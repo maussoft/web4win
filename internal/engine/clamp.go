@@ -66,8 +66,6 @@ func (s *Style) setClamp(prop, v, lv string) {
 		case "-webkit-legacy":
 			c.On, c.legacy, c.discard = true, true, false
 		}
-	case "columns", "column-count", "column-width":
-		c.multicol = lv != "auto" && lv != "auto auto"
 	case "block-ellipsis":
 		if e, ok := parseBlockEllipsis(strings.TrimSpace(v)); ok {
 			c.Ellipsis = e

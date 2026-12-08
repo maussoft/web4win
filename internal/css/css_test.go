@@ -303,6 +303,8 @@ func TestEscapedAtKeyword(t *testing.T) {
 
 func TestImportConditions(t *testing.T) {
 	// A layer and a supports() condition may come before the media.
+	defer func(f func(string, string) bool) { SupportsDecl = f }(SupportsDecl)
+	SupportsDecl = func(prop, v string) bool { return prop == "display" && v == "block" }
 	s := Parse(`@import url(a.css) layer; @import "b.css" LAYER(x.y) supports(display: block) screen;
 @import "c.css" supports(not (display: block)); @import "d.css" layer(x) print;`)
 	var got []string
@@ -311,5 +313,52 @@ func TestImportConditions(t *testing.T) {
 	}
 	if strings.Join(got, " ") != "a.css: b.css:screen d.css:print" {
 		t.Errorf("%q", got)
+	}
+}
+
+func TestSupportsGrammar(t *testing.T) {
+	defer func(f func(string, string) bool, g func(string, map[string]string) bool) {
+		SupportsDecl, SupportsSelector = f, g
+	}(SupportsDecl, SupportsSelector)
+	SupportsDecl = func(prop, v string) bool { return prop == "color" && v == "red" }
+	SupportsSelector = func(sel string, _ map[string]string) bool { return sel == "a > b" }
+	for cond, want := range map[string]bool{
+		"(color: red)":                   true,
+		"(COLOR : red !important)":       true,
+		"(color: blue)":                  false,
+		"(foo: bar)":                     false,
+		"(--x: anything [ { } ])":        true,
+		"(--x:)":                         true,
+		"(color:)":                       false,
+		"(color: red; color: red)":       false,
+		"not (color: blue)":              true,
+		"not (color: red)":               false,
+		"NOT (foo: bar)":                 true,
+		"not(color: blue)":               false,
+		"(color: red) and (color: red)":  true,
+		"(color: red) and (color: blue)": false,
+		"(color: blue) or (color: red)":  true,
+		"(color: red) and (color: red) or (color: red)":    false,
+		"(color: red) and ((color: blue) or (color: red))": true,
+		"((color: red))":                    true,
+		"(not (color: blue))":               true,
+		"(color: red) and(color: red)":      false,
+		"(color: red)and (color: red)":      false,
+		"color: red":                        false,
+		"":                                  false,
+		"foo(color: red)":                   false,
+		"not foo(color: red)":               true,
+		"(foo bar baz)":                     false,
+		"not (foo bar baz)":                 true,
+		"(color: red) or (foo bar)":         true,
+		"selector(a > b)":                   true,
+		"selector(a >)":                     false,
+		"not selector(a >)":                 true,
+		"(color: red) (color: red)":         false,
+		"not (color: red) and (color: red)": false,
+	} {
+		if got := Supports(cond); got != want {
+			t.Errorf("Supports(%q) = %v, want %v", cond, got, want)
+		}
 	}
 }

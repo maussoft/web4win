@@ -226,24 +226,6 @@ func urlTokenValue(s string) string {
 	return Unquote(s)
 }
 
-// Supports evaluates the condition of @supports roughly: a declaration
-// test is true when the property is one this engine knows. "not" flips it.
-func Supports(cond string) bool {
-	c := strings.ToLower(strings.TrimSpace(cond))
-	if strings.HasPrefix(c, "not ") || strings.HasPrefix(c, "not(") {
-		return false
-	}
-	if strings.Contains(c, "selector(") {
-		return false
-	}
-	for _, p := range []string{"display:grid", "display: grid", "-webkit-", "-moz-", "backdrop-filter", "container", "aspect-ratio", "mask", "position:sticky", "position: sticky", "has(", "subgrid", "text-wrap"} {
-		if strings.Contains(c, p) {
-			return false
-		}
-	}
-	return true
-}
-
 // SplitTop splits s at sep where it is not inside brackets, parentheses or
 // quotes.
 func SplitTop(s string, sep byte) []string {

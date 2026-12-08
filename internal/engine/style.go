@@ -574,66 +574,9 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	}
 	switch prop {
 	case "display":
-		f := strings.Fields(lv)
-		s.RunIn, s.ListItem, s.ListRoot = false, false, false
-		switch {
-		case len(f) > 1 && slices.Contains(f, "list-item"):
-			// list-item with an outer display, block or inline, and an
-			// inner one, flow or flow-root, in any order.
-			outer, inner, ok := "", "", len(f) <= 3
-			for _, k := range f {
-				switch {
-				case k == "list-item":
-				case (k == "block" || k == "inline") && outer == "":
-					outer = k
-				case (k == "flow" || k == "flow-root") && inner == "":
-					inner = k
-				default:
-					ok = false
-				}
-			}
-			if !ok || strings.Count(lv, "list-item") > 1 {
-				return
-			}
-			s.ListItem = true
-			switch {
-			case outer == "inline" && inner == "flow-root":
-				s.Display = "inline-block"
-			case outer == "inline":
-				s.Display = "inline"
-			default:
-				s.Display, s.ListRoot = "list-item", inner == "flow-root"
-			}
-		case len(f) == 2 && (f[0] == "inline" && f[1] == "flow" || f[0] == "flow" && f[1] == "inline"):
-			s.Display = "inline"
-		case len(f) == 2 && f[0] == "inline" && (f[1] == "table" || f[1] == "grid"):
-			s.Display = "inline-" + f[1]
-		case lv == "run-in" || len(f) == 2 && f[0] == "run-in" && f[1] == "flow" || len(f) == 2 && f[0] == "flow" && f[1] == "run-in":
-			s.Display, s.RunIn = "block", true
-		case len(f) == 2 && f[0] == "inline" && (f[1] == "flow-root" || f[1] == "block"):
-			s.Display = "inline-block"
-		case len(f) == 2 && f[0] == "inline" && (f[1] == "flex" || f[1] == "grid"):
-			s.Display = "inline-" + f[1]
-		case len(f) == 2 && f[0] == "block":
-			s.Display = map[string]string{"flex": "flex", "grid": "grid", "flow": "block", "flow-root": "flow-root", "table": "table"}[f[1]]
-			if s.Display == "" {
-				s.Display = "block"
-			}
-		case len(f) == 1:
-			s.WebkitBox = lv == "-webkit-box" || lv == "-webkit-inline-box"
-			switch lv {
-			case "block", "inline", "inline-block", "list-item", "none", "table", "inline-table",
-				"table-row", "table-cell", "table-row-group", "table-header-group", "table-footer-group",
-				"table-caption", "table-column", "table-column-group", "flex", "inline-flex", "contents",
-				"flow-root", "grid", "inline-grid":
-				s.Display, s.ListItem = lv, lv == "list-item"
-			case "-webkit-box", "-ms-flexbox", "-webkit-flex":
-				s.Display = "flex"
-			case "-webkit-inline-box", "-ms-inline-flexbox", "-webkit-inline-flex":
-				s.Display = "inline-flex"
-			case "ruby", "ruby-text", "ruby-base", "math":
-				s.Display = "inline"
-			}
+		d, runIn, li, lr, wb := s.Display, s.RunIn, s.ListItem, s.ListRoot, s.WebkitBox
+		if !s.setDisplay(lv) {
+			s.Display, s.RunIn, s.ListItem, s.ListRoot, s.WebkitBox = d, runIn, li, lr, wb
 		}
 	case "position":
 		switch lv {
@@ -676,6 +619,9 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			s.cvAuto, s.cvHidden = lv == "auto", lv == "hidden"
 		}
 	case "contain":
+		if !validContain(lv) {
+			return
+		}
 		s.ContainPaint, s.ContainSize, s.Cols.containLayout = false, 0, false
 		for _, f := range css.Fields(lv) {
 			if f == "paint" || f == "strict" || f == "content" {
@@ -695,10 +641,25 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		f := css.Fields(lv)
 		if prop == "container" {
 			// container: <name> [/ <type>]
+			names := lv
 			f = nil
 			if i := strings.IndexByte(lv, '/'); i >= 0 {
-				f = css.Fields(lv[i+1:])
+				names, f = lv[:i], css.Fields(lv[i+1:])
+				if !validContainerType(f) {
+					return
+				}
 			}
+			n := css.Fields(names)
+			if len(n) == 0 || len(n) > 1 && slices.Contains(n, "none") {
+				return
+			}
+			for _, x := range n {
+				if !isIdent(x) || cssWideKeyword(x) || x == "and" || x == "or" || x == "not" {
+					return
+				}
+			}
+		} else if !validContainerType(f) {
+			return
 		}
 		s.containerSize = slices.Contains(f, "size") || slices.Contains(f, "inline-size")
 	case "contain-intrinsic-size", "contain-intrinsic-width", "contain-intrinsic-height",
@@ -707,7 +668,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	case "inset-inline", "inset-block", "inset-inline-start", "inset-inline-end", "inset-block-start", "inset-block-end":
 		// Logical offsets, for horizontal left-to-right text.
 		f := css.Fields(lv)
-		if len(f) == 0 {
+		if len(f) == 0 || len(f) > 2 || len(f) > 1 && strings.Count(prop, "-") > 1 {
 			return
 		}
 		second := f[0]
@@ -812,7 +773,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		"padding-inline-start", "padding-inline-end", "padding-block-start", "padding-block-end":
 		kind, rest, _ := strings.Cut(prop, "-")
 		f := css.Fields(lv)
-		if len(f) == 0 {
+		if len(f) == 0 || len(f) > 2 || len(f) > 1 && strings.Contains(rest, "-") {
 			return
 		}
 		pick := func(i int) string {
@@ -954,10 +915,14 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	case "box-shadow", "-webkit-box-shadow":
 		s.setShadows(v)
 	case "transform":
-		s.Transformed = lv != "none"
-		s.Translate = s.parseTranslate(lv)
+		if validFuncList(lv, transformFuncs, false) {
+			s.Transformed = lv != "none"
+			s.Translate = s.parseTranslate(lv)
+		}
 	case "filter":
-		s.Cols.filter = lv != "none"
+		if validFuncList(lv, filterFuncs, true) {
+			s.Cols.filter = lv != "none"
+		}
 	case "box-decoration-break", "-webkit-box-decoration-break":
 		if lv == "clone" || lv == "slice" {
 			s.DecoClone = lv == "clone"
@@ -1035,19 +1000,21 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			s.FontFamily = fam
 		}
 	case "font-size":
-		s.sizeKW, s.monoScaled = false, false
 		if sz, ok := fontSizeKeywords[lv]; ok {
 			s.FontSize = sz * s.scale
-			s.sizeKW = true
+			s.sizeKW, s.monoScaled = true, false
 		} else if lv == "larger" {
 			s.FontSize = parent.FontSize * 1.2
+			s.sizeKW, s.monoScaled = false, false
 		} else if lv == "smaller" {
 			s.FontSize = parent.FontSize / 1.2
+			s.sizeKW, s.monoScaled = false, false
 		} else {
 			u := parent.units()
 			u.PctIsEm = true
 			if l, ok := css.ParseLength(lv, u); ok && !l.Auto && l.Px >= 0 {
 				s.FontSize = l.Px
+				s.sizeKW, s.monoScaled = false, false
 			}
 		}
 	case "font-weight":
@@ -1064,6 +1031,9 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			}
 		}
 	case "font-style":
+		if !validFontStyle(lv) {
+			return
+		}
 		s.Italic = lv == "italic" || strings.HasPrefix(lv, "oblique")
 		s.setFontStyle(lv)
 	case "font-stretch", "font-width", "font-synthesis", "font-synthesis-weight", "font-synthesis-style", "font-synthesis-small-caps", "font-synthesis-position":
@@ -1205,7 +1175,9 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			s.UnderPos = "under"
 		}
 	case "text-transform":
-		s.TextTransform = lv
+		if validTextTransform(lv) {
+			s.TextTransform = lv
+		}
 	case "white-space", "white-space-collapse", "text-wrap", "text-wrap-mode", "text-wrap-style", "white-space-trim":
 		s.setWhiteSpace(prop, lv)
 	case "text-justify":
@@ -1329,7 +1301,28 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			}
 		}
 	case "text-indent":
-		if l, ok := s.length(css.Fields(lv + " x")[0]); ok && !l.Auto {
+		// A length and the keywords hanging and each-line, which do
+		// nothing here.
+		f := css.Fields(lv)
+		var l css.Length
+		lenSet, hanging, eachLine := false, false, false
+		for _, x := range f {
+			switch {
+			case x == "hanging" && !hanging:
+				hanging = true
+			case x == "each-line" && !eachLine:
+				eachLine = true
+			case !lenSet:
+				var ok bool
+				if l, ok = s.length(x); !ok || l.Auto {
+					return
+				}
+				lenSet = true
+			default:
+				return
+			}
+		}
+		if lenSet {
 			s.TextIndent = l
 		}
 	case "letter-spacing":
@@ -1347,12 +1340,17 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			s.WordSpacing = p
 		}
 	case "list-style-type":
+		if !validListType(strings.TrimSpace(v)) {
+			return
+		}
 		s.ListType = lv
 		if isIdent(strings.TrimSpace(v)) {
 			s.ListType = counterStyleName(strings.TrimSpace(v))
 		}
 	case "list-style-position":
-		s.ListPos = lv
+		if lv == "inside" || lv == "outside" {
+			s.ListPos = lv
+		}
 	case "list-style-image":
 		if img, ok := s.parseBgImage(v, baseURL); ok {
 			s.ListImage, s.ListGradient = img.URL, img.Gradient
@@ -1381,7 +1379,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			case lx == "none":
 				nones++
 			default:
-				if hasType {
+				if hasType || !validListType(x) {
 					return
 				}
 				typ, hasType = lx, true
@@ -1398,7 +1396,9 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		}
 		s.ListType, s.ListPos, s.ListImage, s.ListGradient = typ, pos, img, grad
 	case "border-collapse":
-		s.BorderCollapse = lv == "collapse"
+		if lv == "collapse" || lv == "separate" {
+			s.BorderCollapse = lv == "collapse"
+		}
 	case "border-spacing":
 		f := css.Fields(lv)
 		if len(f) == 0 || len(f) > 2 {
@@ -1416,8 +1416,15 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		}
 		s.BorderSpacing, s.BorderSpacingV = h, v
 	case "flex-direction", "-webkit-flex-direction", "-ms-flex-direction":
-		s.FlexDir = lv
+		if validFlexDir(lv) {
+			s.FlexDir = lv
+		}
 	case "-webkit-box-orient":
+		switch lv {
+		case "horizontal", "vertical", "inline-axis", "block-axis":
+		default:
+			return
+		}
 		s.Clamp.vertical = lv == "vertical"
 		if lv == "vertical" {
 			s.FlexDir = "column"
@@ -1434,7 +1441,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		for _, x := range strings.Fields(lv) {
 			if strings.Contains(x, "wrap") || x == "balance" {
 				wrapF = append(wrapF, x)
-			} else if dir == "" {
+			} else if dir == "" && validFlexDir(x) {
 				dir = x
 			} else {
 				return
@@ -1457,22 +1464,45 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			s.FlexLineCount = int(n)
 		}
 	case "justify-content", "-webkit-justify-content":
-		s.Justify = lv
+		if validContentAlign(lv, true) {
+			s.Justify = lv
+		}
 	case "-webkit-box-pack":
-		s.Justify = map[string]string{"start": "flex-start", "end": "flex-end", "center": "center", "justify": "space-between"}[lv]
+		if j, ok := map[string]string{"start": "flex-start", "end": "flex-end", "center": "center", "justify": "space-between"}[lv]; ok {
+			s.Justify = j
+		}
 	case "align-items", "-webkit-align-items":
-		s.AlignItems = lv
+		if validItemsAlign(lv, false) {
+			s.AlignItems = lv
+		}
 	case "-webkit-box-align":
-		s.AlignItems = map[string]string{"start": "flex-start", "end": "flex-end", "center": "center", "stretch": "stretch", "baseline": "baseline"}[lv]
+		if a, ok := map[string]string{"start": "flex-start", "end": "flex-end", "center": "center", "stretch": "stretch", "baseline": "baseline"}[lv]; ok {
+			s.AlignItems = a
+		}
 	case "align-self", "-webkit-align-self":
-		s.AlignSelf = lv
+		if validItemsAlign(lv, true) {
+			s.AlignSelf = lv
+		}
 	case "align-content":
-		s.AlignContent = lv
+		if validContentAlign(lv, false) {
+			s.AlignContent = lv
+		}
 	case "place-content":
+		// The align-content value, then that of justify-content,
+		// which is the same unless given, or start for a baseline.
 		f := strings.Fields(lv)
-		if len(f) > 0 {
-			s.AlignContent = f[0]
-			s.Justify = f[len(f)-1]
+		for i := 1; i <= len(f) && i <= 2; i++ {
+			a, j := strings.Join(f[:i], " "), strings.Join(f[i:], " ")
+			if j == "" {
+				j = a
+				if strings.HasSuffix(a, "baseline") {
+					j = "start"
+				}
+			}
+			if validContentAlign(a, false) && validContentAlign(j, true) {
+				s.AlignContent, s.Justify = a, j
+				return
+			}
 		}
 	case "flex-grow", "-webkit-flex-grow", "-webkit-box-flex":
 		if n, ok := css.Number(lv); ok && n >= 0 {
@@ -1496,20 +1526,22 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		s.setFlex(lv)
 	case "gap", "grid-gap":
 		f := css.Fields(lv)
-		if len(f) > 0 {
-			if l, ok := s.length(f[0]); ok && !l.Auto {
-				s.RowGap, s.ColGap, s.colGapSet, s.rowGapSet = l, l, true, true
-			} else if f[0] == "normal" {
-				s.RowGap, s.ColGap, s.colGapSet, s.rowGapSet = css.Px(0), css.Px(0), false, false
-			}
-			if len(f) > 1 {
-				if l, ok := s.length(f[1]); ok && !l.Auto {
-					s.ColGap, s.colGapSet = l, true
-				} else if f[1] == "normal" {
-					s.ColGap, s.colGapSet = css.Px(0), false
-				}
+		if len(f) == 0 || len(f) > 2 {
+			return
+		}
+		var gaps [2]css.Length
+		var set [2]bool
+		for i := range 2 {
+			x := f[min(i, len(f)-1)]
+			if l, ok := s.length(x); ok && !l.Auto && !negativeLength(l) {
+				gaps[i], set[i] = l, true
+			} else if x == "normal" {
+				gaps[i] = css.Px(0)
+			} else {
+				return
 			}
 		}
+		s.RowGap, s.ColGap, s.rowGapSet, s.colGapSet = gaps[0], gaps[1], set[0], set[1]
 	case "row-gap", "grid-row-gap":
 		if l, ok := s.length(lv); ok && !l.Auto {
 			s.RowGap, s.rowGapSet = l, true
@@ -1603,26 +1635,32 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			s.CounterIncrement = ops
 		}
 	case "cursor":
-		if g := css.Groups(css.Fields(lv)); len(g) > 0 && len(g[len(g)-1]) > 0 {
+		if g := css.Groups(css.Fields(lv)); len(g) > 0 && len(g[len(g)-1]) == 1 && validCursor(g) {
 			s.Cursor = g[len(g)-1][0]
 		}
 	case "mask", "mask-image", "-webkit-mask", "-webkit-mask-image":
-		s.Mask = lv != "none"
+		if validMask(lv, strings.HasSuffix(prop, "-image")) {
+			s.Mask = lv != "none"
+		}
 	case "margin-trim":
 		if t, ok := marginTrim(lv); ok {
 			s.MarginTrim = t
 		}
 	case "object-fit":
-		s.ObjectFit = lv
+		switch lv {
+		case "fill", "contain", "cover", "none", "scale-down":
+			s.ObjectFit = lv
+		}
 	case "object-position":
 		if x, y, ok := s.parseBgPos(css.Fields(lv)); ok {
 			s.ObjectPosX, s.ObjectPosY = x, y
 		}
 	case "text-overflow":
-		s.TextOverflow = strings.TrimSpace(v)
+		if validTextOverflow(strings.TrimSpace(v)) {
+			s.TextOverflow = strings.TrimSpace(v)
+		}
 	case "columns", "column-count", "column-width":
 		s.setColumns(prop, lv)
-		s.setClamp(prop, v, lv)
 	case "column-fill", "column-height", "column-wrap", "column-span", "column-rule", "column-rule-width", "column-rule-style", "column-rule-color", "orphans", "widows",
 		"break-before", "break-after", "break-inside", "page-break-before", "page-break-after", "page-break-inside",
 		"-webkit-column-break-before", "-webkit-column-break-after", "-webkit-column-break-inside":
@@ -1687,9 +1725,9 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		}
 	case "outline", "outline-width", "outline-style", "outline-color":
 		// The shorthand sets what it does not name to the initial value.
-		w, wset, sty, c, cset := s.OutlineW, s.outlineWSet, s.OutlineStyle, s.OutlineColor, s.outlineColorSet
+		w, wset, sty, c, cset, cur := s.OutlineW, s.outlineWSet, s.OutlineStyle, s.OutlineColor, s.outlineColorSet, s.outlineCur
 		if prop == "outline" || prop == "outline-color" {
-			s.outlineCur = ""
+			cur = ""
 		}
 		if prop == "outline" {
 			w, wset, sty, c, cset = 0, false, "none", css.Color{}, false
@@ -1709,19 +1747,85 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 				} else if col, isCur, ok := css.ParseColor(x); ok && (prop == "outline" || prop == "outline-color") && !seenC {
 					c, cset, seenC = col, !isCur, true
 					if isCur {
-						s.outlineCur = x
+						cur = x
 					}
 				} else {
 					return
 				}
 			}
 		}
-		s.OutlineW, s.outlineWSet, s.OutlineStyle, s.OutlineColor, s.outlineColorSet = w, wset, sty, c, cset
+		if len(css.Fields(lv)) == 0 {
+			return
+		}
+		s.OutlineW, s.outlineWSet, s.OutlineStyle, s.OutlineColor, s.outlineColorSet, s.outlineCur = w, wset, sty, c, cset, cur
 	case "outline-offset":
 		if l, ok := s.length(lv); ok && !l.Auto && l.Pct == 0 {
 			s.OutlineOffset = l.Px
 		}
 	}
+}
+
+// setDisplay sets display, and reports false when lv is not a value of it.
+func (s *Style) setDisplay(lv string) bool {
+	f := strings.Fields(lv)
+	s.Display, s.RunIn, s.ListItem, s.ListRoot = "", false, false, false
+	switch {
+	case len(f) > 1 && slices.Contains(f, "list-item"):
+		// list-item with an outer display, block or inline, and an
+		// inner one, flow or flow-root, in any order.
+		outer, inner, ok := "", "", len(f) <= 3
+		for _, k := range f {
+			switch {
+			case k == "list-item":
+			case (k == "block" || k == "inline") && outer == "":
+				outer = k
+			case (k == "flow" || k == "flow-root") && inner == "":
+				inner = k
+			default:
+				ok = false
+			}
+		}
+		if !ok || strings.Count(lv, "list-item") > 1 {
+			return false
+		}
+		s.ListItem = true
+		switch {
+		case outer == "inline" && inner == "flow-root":
+			s.Display = "inline-block"
+		case outer == "inline":
+			s.Display = "inline"
+		default:
+			s.Display, s.ListRoot = "list-item", inner == "flow-root"
+		}
+	case len(f) == 2 && (f[0] == "inline" && f[1] == "flow" || f[0] == "flow" && f[1] == "inline"):
+		s.Display = "inline"
+	case len(f) == 2 && f[0] == "inline" && (f[1] == "table" || f[1] == "grid"):
+		s.Display = "inline-" + f[1]
+	case lv == "run-in" || len(f) == 2 && f[0] == "run-in" && f[1] == "flow" || len(f) == 2 && f[0] == "flow" && f[1] == "run-in":
+		s.Display, s.RunIn = "block", true
+	case len(f) == 2 && f[0] == "inline" && (f[1] == "flow-root" || f[1] == "block"):
+		s.Display = "inline-block"
+	case len(f) == 2 && f[0] == "inline" && (f[1] == "flex" || f[1] == "grid"):
+		s.Display = "inline-" + f[1]
+	case len(f) == 2 && f[0] == "block":
+		s.Display = map[string]string{"flex": "flex", "grid": "grid", "flow": "block", "flow-root": "flow-root", "table": "table", "ruby": "block", "math": "block"}[f[1]]
+	case len(f) == 1:
+		s.WebkitBox = lv == "-webkit-box" || lv == "-webkit-inline-box"
+		switch lv {
+		case "block", "inline", "inline-block", "list-item", "none", "table", "inline-table",
+			"table-row", "table-cell", "table-row-group", "table-header-group", "table-footer-group",
+			"table-caption", "table-column", "table-column-group", "flex", "inline-flex", "contents",
+			"flow-root", "grid", "inline-grid":
+			s.Display, s.ListItem = lv, lv == "list-item"
+		case "-webkit-box", "-ms-flexbox", "-webkit-flex":
+			s.Display = "flex"
+		case "-webkit-inline-box", "-ms-inline-flexbox", "-webkit-inline-flex":
+			s.Display = "inline-flex"
+		case "ruby", "ruby-text", "ruby-base", "math":
+			s.Display = "inline"
+		}
+	}
+	return s.Display != ""
 }
 
 func (s *Style) offsetPtr(prop string) *css.Length {
@@ -2023,7 +2127,12 @@ func parseContent(v string) ([]string, bool) {
 			out = append(out, "\x00url:"+css.URL(x))
 		case lx == "/":
 			return out, true // alt text follows
-		case isIdent(x):
+		case strings.Contains(lx, "gradient(") || strings.Contains(lx, "image-set(") || strings.HasPrefix(lx, "image(") ||
+			strings.HasPrefix(lx, "cross-fade(") || strings.HasPrefix(lx, "element(") || strings.HasPrefix(lx, "leader(") ||
+			strings.HasPrefix(lx, "target-") || strings.HasPrefix(lx, "string(") || strings.HasPrefix(lx, "content("):
+			// Images and the functions of paged media, which are not
+			// drawn.
+		default:
 			return nil, false // no such keyword
 		}
 	}
