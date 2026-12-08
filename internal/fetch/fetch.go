@@ -500,7 +500,7 @@ func DocCharset(data []byte, ct string) string {
 
 var xmlEncodingRe = regexp.MustCompile(`^<\?xml[^>]*encoding=["']([-_.a-zA-Z0-9]+)["']`)
 
-// DecodeImage decodes PNG, JPEG, GIF, WebP and BMP images. Images larger
+// DecodeImage decodes PNG, JPEG, GIF, WebP, BMP and ICO images. Images larger
 // than 64 megapixels are refused.
 func DecodeImage(data []byte) (img image.Image, err error) {
 	defer func() {
@@ -527,7 +527,7 @@ func DecodeImage(data []byte) (img image.Image, err error) {
 // IsImageType tells whether a media type is an image this package decodes.
 func IsImageType(t string) bool {
 	switch t {
-	case "image/png", "image/jpeg", "image/jpg", "image/pjpeg", "image/gif", "image/webp", "image/bmp", "image/x-ms-bmp", "image/svg+xml":
+	case "image/png", "image/jpeg", "image/jpg", "image/pjpeg", "image/gif", "image/webp", "image/bmp", "image/x-ms-bmp", "image/svg+xml", "image/x-icon", "image/vnd.microsoft.icon":
 		return true
 	}
 	return false
