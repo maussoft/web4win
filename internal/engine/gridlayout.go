@@ -63,8 +63,15 @@ func (g *gridLayout) colContrib(it *gridItem) {
 		// A scroll container with an aspect ratio contributes its content
 		// (css-sizing-4: its size from the ratio is not a minimum).
 		scroll := k.st.Overflow != "visible" && k.st.Overflow != "clip"
-		if w := ratioWidth(k, k.definiteHeight(-1)); w >= 0 && k.kind != kReplaced && !scroll {
-			mn, mx = w+k.bpH(), w+k.bpH()
+		if w := ratioWidth(k, k.definiteHeight(-1)); w >= 0 && k.kind != kReplaced {
+			if scroll {
+				mn, _ = g.l.intrinsicWith(k, func(st *Style) {
+					st.Width, st.Height, st.MinHeight, st.MaxHeight = css.Auto, css.Auto, css.Auto, css.Auto
+				})
+				mn = max(mn, k.bpH())
+			} else {
+				mn, mx = w+k.bpH(), w+k.bpH()
+			}
 		}
 		m := gridMargin(k.st.Margin[1]) + gridMargin(k.st.Margin[3])
 		it.minC[0], it.maxC[0] = mn+m, mx+m
@@ -81,7 +88,8 @@ func dependsOnHeight(k *Box) bool {
 // with an auto width gives it at content height h, or -1.
 func ratioWidth(k *Box, h float64) float64 {
 	r := k.aspectRatio()
-	if r <= 0 || h < 0 || !k.st.Width.Auto || k.st.Width.Px == -1 {
+	// A percentage width is auto for the contributions to the tracks.
+	if r <= 0 || h < 0 || !k.st.Width.Auto && !k.st.Width.IsPct() || k.st.Width.Px == -1 {
 		return -1
 	}
 	if k.st.BoxSizing == "border-box" && k.kind != kReplaced {
@@ -310,6 +318,25 @@ func (g *gridLayout) selfAlign(k *Box, axis int) (string, bool) {
 	return "start", safe
 }
 
+// normalAlign tells that an item has normal alignment in an axis.
+func (g *gridLayout) normalAlign(k *Box, axis int) bool {
+	if k.sg != nil && k.sg.axes[axis] {
+		return false
+	}
+	v, c := k.st.Grid.JustifySelf, g.c.st.Grid.JustifyItems
+	if axis == 1 {
+		v, c = k.st.AlignSelf, g.c.st.AlignItems
+	}
+	if v == "" || v == "auto" {
+		v = c
+	}
+	switch strings.TrimPrefix(strings.TrimPrefix(v, "safe "), "unsafe ") {
+	case "", "normal", "legacy", "auto":
+		return true
+	}
+	return false
+}
+
 // layoutItem lays out an item in a grid area of width aw and height ah,
 // or -1 when that is not known yet, at the origin.
 func (g *gridLayout) layoutItem(it *gridItem, aw, ah float64) {
@@ -411,6 +438,12 @@ func (g *gridLayout) plainSize(it *gridItem, aw, ah float64, jus, als string) (f
 	if stretchH {
 		h = k.clampH(ah-k.m[0]-k.m[2]-k.bpV(), ah)
 	}
+	// A box with an aspect ratio and normal alignment is sized as a block
+	// is (§6.6): it fills the width of its area, unless a height that is
+	// known gives it its width through the ratio.
+	fillW := k.kind != kReplaced && k.aspectRatio() > 0 && g.normalAlign(k, 0) &&
+		st.Width.Auto && st.Width.Px != -1 && !st.Margin[1].Auto && !st.Margin[3].Auto &&
+		h < 0 && k.definiteHeight(ah) < 0
 	var w float64
 	switch {
 	case k.kind == kReplaced:
@@ -428,6 +461,8 @@ func (g *gridLayout) plainSize(it *gridItem, aw, ah float64, jus, als string) (f
 		}
 	case !st.Width.Auto:
 		w = k.clampW(k.contentWidth(st.Width, aw), aw)
+	case fillW:
+		w = k.clampW(k.transferW(aw-k.mbpH(), ah), aw)
 	case !stretchW && ratioWidth(k, max(h, k.definiteHeight(ah))) >= 0:
 		w = ratioWidth(k, max(h, k.definiteHeight(ah)))
 	case stretchW:
@@ -552,6 +587,12 @@ func (l *layouter) gridIntrinsic(c *Box) (float64, float64) {
 // its definite content height or -1.
 func (l *layouter) layoutGrid(c *Box, cssH float64) {
 	st := c.st
+	if cssH >= 0 && (st.MinHeight.Content() || st.MaxHeight.Content()) {
+		// min-height or max-height of min-content or max-content: the
+		// height of the content is that of an auto height.
+		l.layoutGrid(c, -1)
+		cssH = c.kwClampH(cssH, c.h)
+	}
 	arH := -1.0 // the height from aspect-ratio, as a minimum
 	if cssH < 0 && st.AspectRatio > 0 && st.Height.Auto {
 		h := c.w / st.AspectRatio

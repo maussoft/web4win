@@ -2,6 +2,7 @@ package engine
 
 import (
 	"math"
+	"strings"
 
 	"github.com/maussoft/web4win/internal/css"
 )
@@ -12,10 +13,16 @@ import (
 // blockRatio returns the aspect ratio (width / height) that aspect-ratio
 // gives a box that is not replaced, or 0.
 func (b *Box) blockRatio() float64 {
-	if b.kind == kReplaced || b.kind == kInline || b.kind == kTable {
+	if b.kind == kReplaced || b.kind == kInline || b.kind == kTable || internalTable(b.st.Display) {
 		return 0
 	}
 	return b.st.AspectRatio
+}
+
+// internalTable tells that a display makes an internal table box, which
+// aspect-ratio does not apply to: a cell, row, column or group of them.
+func internalTable(display string) bool {
+	return strings.HasPrefix(display, "table-") && display != "table-caption"
 }
 
 // ratioOnContent tells that the ratio is of the content box, else it is
@@ -158,7 +165,12 @@ func (b *Box) calcH(l css.Length, h, cbH float64) float64 {
 func (l *layouter) intrinsicAt(b *Box, cbW float64) (float64, float64) {
 	kw := widthKeywords(b.st)
 	fresh := !b.intrDone || kw && !b.cDone
+	// Its vertical paddings are of cbW for the percentage heights inside
+	// it, also while its content is measured.
+	at, atW := l.intrAt, l.intrAtW
+	l.intrAt, l.intrAtW = b, cbW
 	mn, mx := l.intrinsic(b)
+	l.intrAt, l.intrAtW = at, atW
 	if kw {
 		l.contentSizes(b)
 	}
@@ -259,6 +271,11 @@ func (l *layouter) kwIntrinsic(b *Box, mn, mx float64) (float64, float64) {
 			mn, mx = min(mn, lim), min(mx, lim)
 		}
 		if k := st.MinWidth; k.Content() {
+			if k.HasArg() && k.ArgIsPct() {
+				// A percentage of a width not known yet is 0 in a
+				// minimum: the min-content size.
+				room = 0
+			}
 			lim := b.kwWidth(k, cmn, cmx, room, -1)
 			mn, mx = max(mn, lim), max(mx, lim)
 		}

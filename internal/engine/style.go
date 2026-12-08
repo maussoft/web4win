@@ -712,7 +712,9 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 				if l.CalcSize() {
 					l = css.WithCalcSize(css.Pct(100), l.OfSize)
 				} else {
+					// That of stretch(100%): of the margin box.
 					l = css.Pct(100)
+					l.Kw = css.KwStretch
 				}
 			}
 			if l.CalcSize() && l.Auto && l.Kw == css.KwNone && strings.HasPrefix(prop, "max") {

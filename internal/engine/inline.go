@@ -1599,6 +1599,10 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 			hyphOK := it.shy && (b.st.HyphLines == 0 || hyphRun < b.st.HyphLines-1)
 			if it.breakAfter || hyphOK && width+l.textWidth(it.st, it.font, hyphenChar(it.st))-it.st.LetterSpacing <= avail-cut+0.01 {
 				lastBreak = len(li) - 1
+			} else if it.kind == itClose && lastBreak == len(li)-2 && !it.shy {
+				// The end of an inline box right at a break opportunity
+				// stays on the line before it.
+				lastBreak = len(li) - 1
 			} else if it.keepBreak {
 				lastKeep = len(li) - 1
 			} else if hyphOK && lastShy < 0 {
@@ -2047,7 +2051,30 @@ trail:
 		hl := (lh - (a + d)) / 2
 		return a + hl, d + hl
 	}
-	above, below := half(b.st, f)
+	// The line height calculation quirk: in quirks mode, on a line
+	// without text, the root inline box and inline boxes without
+	// vertical borders, padding and margins have a line height of 0.
+	zeroLH := false
+	if l.quirks {
+		zeroLH = true
+		for _, k := range li {
+			if it := items[k]; it.kind == itText || it.kind == itBreak || it.kind == itSpace && !it.collapsible {
+				zeroLH = false
+				break
+			}
+		}
+	}
+	boxHalf := func(k *Box, f Font) (float64, float64) {
+		if zeroLH && (k == nil || k.b[0]+k.b[2]+k.p[0]+k.p[2] == 0 && k.m[0] == 0 && k.m[2] == 0) {
+			a, d := f.Ascent(), f.Descent()
+			return (a - d) / 2, (d - a) / 2
+		}
+		if k == nil {
+			return half(b.st, f)
+		}
+		return half(k.st, f)
+	}
+	above, below := boxHalf(nil, f)
 	type openBox struct {
 		box   *Box
 		shift float64
@@ -2160,7 +2187,7 @@ trail:
 		startDetach(0)
 	}
 	for _, sb := range os {
-		a, d := half(sb.box.st, l.font(sb.box.st))
+		a, d := boxHalf(sb.box, l.font(sb.box.st))
 		grow(a-sb.shift, d+sb.shift)
 	}
 	for _, k := range li {
@@ -2181,7 +2208,7 @@ trail:
 			if va := it.box.st.VAlign; va == "top" || va == "bottom" {
 				startDetach(len(os) - 1)
 			}
-			a, d := half(it.box.st, it.font)
+			a, d := boxHalf(it.box, it.font)
 			s := curShift()
 			grow(a-s, d+s)
 		case itClose:
@@ -2662,7 +2689,19 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 		chunk, lineW = ind.Resolve(0), ind.Resolve(0)
 	}
 	lineStart := true // nothing on the line yet: collapsible spaces go
+	// After a break opportunity the ends of the inline boxes that close
+	// right there still go on the line before it.
+	broken := false
 	for _, it := range items {
+		if broken {
+			if it.kind == itClose {
+				chunk += it.w
+				lineW += it.w
+				continue
+			}
+			mn = max(mn, chunk-ls)
+			chunk, broken = 0, false
+		}
 		if lineStart && it.kind == itSpace && it.collapsible {
 			continue
 		}
@@ -2719,8 +2758,7 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 		if it.collapsible || it.hang == hangAlways || it.hang == hangOther {
 			hang += it.w
 			if it.breakAfter || it.keepBreak && it.st.WordBreak != "keep-all" {
-				mn = max(mn, chunk)
-				chunk, hang = 0, 0
+				hang, broken = 0, true
 			}
 			continue
 		}
@@ -2737,8 +2775,7 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 			chunk += it.w
 		}
 		if it.breakAfter || it.keepBreak && it.st.WordBreak != "keep-all" {
-			mn = max(mn, chunk-ls)
-			chunk = 0
+			broken = true
 		} else if it.shy {
 			// A line may end here, with a hyphen.
 			mn = max(mn, chunk+l.textWidth(it.st, it.font, hyphenChar(it.st))-it.st.LetterSpacing)
