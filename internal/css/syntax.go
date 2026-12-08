@@ -141,6 +141,7 @@ type sheetParser struct {
 	toks       []tcss.Token
 	group      int
 	seenAtRule bool   // an at-rule that @import must come before
+	seenBlock  bool   // an at-rule with a block, which @namespace must come before
 	layer      string // the cascade layer of the rules, its names joined by "."
 	anonLayers int
 }
@@ -268,14 +269,14 @@ func (p *sheetParser) atRule(i, b int, top bool, media string, parent []string) 
 			p.addLayers(p.text(i+1, j))
 		} else if name == "@namespace" {
 			p.seenAtRule = true
-			if top && len(p.sh.Rules) == 0 {
+			if top && len(p.sh.Rules) == 0 && !p.seenBlock {
 				p.addNamespace(prelude)
 			}
 		}
 		return min(j+1, b)
 	}
 	if knownAtRule(name) {
-		p.seenAtRule = true
+		p.seenAtRule, p.seenBlock = true, true
 	}
 	end := p.blockEnd(j, b)
 	next := min(end+1, b)
@@ -305,7 +306,7 @@ func (p *sheetParser) atRule(i, b int, top bool, media string, parent []string) 
 	case "@media":
 		in(joinMedia(media, p.text(i+1, j)))
 	case "@supports":
-		if Supports(p.text(i+1, j)) {
+		if supportsTokens(p.toks[i+1:j], false, p.namespaces()) {
 			in(media)
 		}
 	case "@layer":
@@ -417,6 +418,15 @@ func (p *sheetParser) addNamespace(prelude []tcss.Token) {
 		p.sh.Namespaces = map[string]string{}
 	}
 	p.sh.Namespaces[prefix] = uri
+}
+
+// namespaces returns the namespace prefixes declared so far, none
+// rather than nil.
+func (p *sheetParser) namespaces() map[string]string {
+	if p.sh == nil || p.sh.Namespaces == nil {
+		return map[string]string{}
+	}
+	return p.sh.Namespaces
 }
 
 func knownAtRule(name string) bool {
@@ -687,7 +697,7 @@ func (p *sheetParser) addImport(vals []tcss.Token) {
 		if n := len(cond); n > 0 && cond[n-1].TokenType == tcss.RightParenthesisToken {
 			cond = cond[:n-1]
 		}
-		if !Supports(tokensText(cond)) {
+		if !supportsTokens(cond, true, p.namespaces()) {
 			return
 		}
 		rest = rest[end:]

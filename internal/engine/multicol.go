@@ -64,10 +64,12 @@ func (s *Style) setColumns(prop, lv string) {
 	case "column-count":
 		if n, ok := count(lv); ok {
 			c.Count = n
+			s.Clamp.multicol = lv != "auto"
 		}
 	case "column-width":
 		if l, ok := width(lv); ok {
 			c.Width = l
+			s.Clamp.multicol = lv != "auto"
 		}
 	case "column-height":
 		if l, ok := width(lv); ok {
@@ -120,6 +122,7 @@ func (s *Style) setColumns(prop, lv string) {
 			}
 		}
 		c.Count, c.Width, c.Height = n, w, height
+		s.Clamp.multicol = haveN || haveW || !height.Auto
 	case "orphans", "widows":
 		if n, ok := css.Integer(lv); ok && n > 0 {
 			if prop == "orphans" {
@@ -174,6 +177,9 @@ func (s *Style) setColumns(prop, lv string) {
 	case "break-before", "break-after", "break-inside",
 		"page-break-before", "page-break-after", "page-break-inside",
 		"-webkit-column-break-before", "-webkit-column-break-after", "-webkit-column-break-inside":
+		if !validBreak(prop, lv) {
+			return
+		}
 		v := lv
 		switch {
 		case v == "auto":
@@ -194,6 +200,26 @@ func (s *Style) setColumns(prop, lv string) {
 			c.Inside = v
 		}
 	}
+}
+
+// validBreak tells whether v is a value of the break property prop.
+func validBreak(prop, v string) bool {
+	inside := strings.HasSuffix(prop, "-inside")
+	switch {
+	case strings.HasPrefix(prop, "page-") && inside:
+		return v == "auto" || v == "avoid"
+	case strings.HasPrefix(prop, "page-"):
+		return v == "auto" || v == "always" || v == "avoid" || v == "left" || v == "right"
+	case strings.HasPrefix(prop, "-webkit-"):
+		return v == "auto" || v == "always" || v == "avoid"
+	}
+	switch v {
+	case "auto", "avoid", "avoid-page", "avoid-column", "avoid-region":
+		return true
+	case "always", "all", "page", "left", "right", "recto", "verso", "column", "region":
+		return !inside
+	}
+	return false
 }
 
 func isInteger(v string) bool {

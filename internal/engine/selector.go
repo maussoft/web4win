@@ -48,6 +48,10 @@ type selCtx struct {
 	// targetCurrent holds the scroll markers that are active, which
 	// :target-current matches.
 	targetCurrent map[*html.Node]bool
+	// strict parses as selector() of @supports does: an invalid
+	// selector in a forgiving list or an unknown -webkit- pseudo-element
+	// makes the selector invalid.
+	strict bool
 }
 
 // selector is a complex selector: compounds joined by combinators.
@@ -1341,7 +1345,7 @@ func (p *selParser) pseudo(s *selector, c *compound, inner bool) bool {
 			}
 		case fn:
 			return false
-		case !pseudoElements[name] && !strings.HasPrefix(name, "-webkit-"):
+		case !pseudoElements[name] && (!strings.HasPrefix(name, "-webkit-") || p.ctx != nil && p.ctx.strict):
 			return false
 		}
 		s.pseudo = name
@@ -1390,6 +1394,8 @@ func (p *selParser) pseudo(s *selector, c *compound, inner bool) bool {
 			sp := &selParser{s: a, ns: p.ns, ctx: p.ctx}
 			if sel := sp.complex(false, true); !sp.err && sp.i == len(sp.s) && sel != nil {
 				x.list = append(x.list, sel)
+			} else if p.ctx != nil && p.ctx.strict {
+				return false
 			}
 		}
 		if x.list == nil {

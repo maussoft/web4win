@@ -412,7 +412,7 @@ func isGridIdent(v string) bool {
 	if c == '-' && len(v) > 1 && (v[1] >= '0' && v[1] <= '9' || v[1] == '.') {
 		return false
 	}
-	return true
+	return isIdent(v)
 }
 
 // ---- track lists ----

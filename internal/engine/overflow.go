@@ -36,7 +36,7 @@ func (s *Style) setOverflow(prop, lv string) {
 		}
 		c.Y = f[0]
 	case "overflow-clip-margin":
-		box, margin := "", 0.0
+		box, margin, seen := "", 0.0, false
 		for _, v := range f {
 			switch v {
 			case "content-box", "padding-box", "border-box":
@@ -46,10 +46,10 @@ func (s *Style) setOverflow(prop, lv string) {
 				box = v
 			default:
 				l, ok := s.length(v)
-				if !ok || l.Auto || l.IsPct() {
+				if !ok || l.Auto || l.IsPct() || seen {
 					return
 				}
-				margin = l.Px
+				margin, seen = l.Px, true
 			}
 		}
 		if len(f) > 0 {
