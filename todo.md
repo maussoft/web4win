@@ -12,8 +12,7 @@ Script-driven tests (testharness.js, Acid3) are out of scope.
 
 Each suite runs as its own test (`TestWPTCSS2`, `TestWPTSelectors` and so
 on) with its own list of known failures in
-`internal/raster/testdata/wpt-*-fail.txt`. Counts are of v0.1.18 with the
-multicol fixes after it.
+`internal/raster/testdata/wpt-*-fail.txt`. Counts are of v0.1.21.
 
 - **css/CSS2**: 5803 of 5860 pass.
   - [x] XHTML, bidi, collapsing borders, outlines, floats, clearance and
@@ -71,7 +70,7 @@ multicol fixes after it.
     automatic minimum size (cases 13-15, 35, 37-39) and no browser passes
     them; the column half needs the intrinsic size algorithm the spec
     calls not web-compatible
-- **css/css-text**: 1253 of 1466 pass.
+- **css/css-text**: 1277 of 1466 pass.
   - [x] white-space, line breaking (UAX 14 basics), word-break,
     overflow-wrap, soft hyphens, tab-size, text-align
   - [x] web fonts, shaping across inline boxes (boundary-shaping),
@@ -82,9 +81,12 @@ multicol fixes after it.
     language-specific `text-transform`, segment breaks in CJK
   - [x] `text-autospace` and `text-autospace-size` (letter-spacing-200
     fails now: it predates `normal` as the initial value)
+  - [x] `text-fit` (text-box and writing-mode pass only because neither
+    side does those), `hyphenate-limit-chars` and `-lines`, soft hyphens
+    styled by their inline box and taken when nothing else fits
   - [ ] `text-autospace` in vertical text and the TR #59 punctuation of
-    text-autospace-zh-001, `text-fit` (10), auto-phrase, hyphenation
-    of other languages and `hyphenate-limit-*`, Thai dictionary breaks,
+    text-autospace-zh-001, auto-phrase, hyphenation of other languages,
+    U+3000 after a breakable space (hyphens-auto-004), Thai dictionary breaks,
     letter-spacing in bidi and ligatures, hanging-punctuation-first-ascii-quote
     (its reference needs script)
 - **css/css-text-decor**: 294 of 311 pass.
@@ -94,15 +96,18 @@ multicol fixes after it.
     and position
   - [ ] emphasis marks (need ruby layout first: about 160 tests pass now
     only because neither side draws them), vertical writing modes
-- **css/css-values**: 146 of 177 pass.
+- **css/css-values**: 148 of 177 pass.
   - [x] calc() and the math functions, viewport and font units, `attr()`
     (also with namespace prefixes), `sibling-index()`, ex units of web
     fonts, the ic unit, ch of a zero-width 0
   - [x] `calc-size()` for widths, heights and their minimums and maximums,
     also of the automatic minimum size of flex items and boxes with an
     aspect ratio
+  - [x] `url()` modifiers: `integrity()` checked for fonts and images,
+    `cross-origin()` and `referrer-policy()` parsed
   - [ ] vertical ic, vertical ch (ch-unit-002..004, 009..012, 017, 019),
-    animations
+    animations, iframes (vh-support-*), scrollbars, and the url modifier
+    tests that need the WPT server's host substitution and CORS
 - **css/css-color**: 298 of 309 pass.
   - [x] CSS Color 4 and 5 syntax, color spaces, `color-mix()`, relative
     colors, group opacity in the test renderer
@@ -110,11 +115,16 @@ multicol fixes after it.
     on screen (GDI fades each op)
 - **css/css-box**: 39 of 39 pass.
   - [x] `margin-trim`, multicol spanners
-- **css/css-sizing**: 486 of 572 pass.
+- **css/css-sizing**: 527 of 572 pass.
   - [x] `aspect-ratio`, `min-content`/`max-content`/`fit-content`/
     `stretch` sizes, size containment, `contain-intrinsic-size`
-  - [ ] iframes, replaced elements like video and object, writing modes,
-    grid and flex aspect-ratio corner cases
+  - [x] aspect-ratio on grid items and column flex items, `stretch` in
+    min/max sizes and beside floats, clearance with percentage padding,
+    the quirks-mode line height on lines without text
+  - [ ] iframes, replaced elements like video, audio and range inputs,
+    writing modes, `stretch()` on tables, inline SVG without a natural
+    size (svg-intrinsic-size-005/006), images snapped to pixels
+    (image-fractional-height-with-wide-aspect-ratio)
 - **css/css-position**: 105 of 135 pass.
   - [x] sticky at the initial scroll position, inline containing blocks,
     transforms as containing blocks, translate transforms, static
@@ -145,7 +155,7 @@ multicol fixes after it.
   - [ ] reversed lists nested directly in a list (8 tests expect the
     ancestor scoping of csswg issue 5477 that the spec dropped, and
     would break counter-list-item-2)
-- **css/css-overflow**: 520 of 583 pass.
+- **css/css-overflow**: 551 of 583 pass.
   - [x] `text-overflow`, `line-clamp`, `overflow-x`/`-y`,
     `overflow-clip-margin`
   - [x] `::scroll-marker`, `::scroll-marker-group` and `::scroll-button`
@@ -154,7 +164,12 @@ multicol fixes after it.
   - [x] rounded overflow clips, also with `overflow-clip-margin` (radii
     are kept to quarter pixels, which overflow-clip-margin-010 needs: its
     reference has 27.52px for 27.5px)
-  - [ ] line-clamp with ruby or floats, CSS styling of SVG children
+  - [x] line-clamp with floats (clipped at the clamp edge), `max-lines`
+    with and without `auto`, the lines a block ellipsis displaces,
+    `text-wrap: balance` with a clamp, `overflow: clip` not a BFC
+  - [ ] line-clamp with ruby, opacity on inlines as stacking contexts
+    (line-clamp-with-abspos-024), tentative block-ellipsis-043..045 that
+    contradict 039, missing glyphs, CSS styling of SVG children
     (rounded-overflow-clip-visible and -visible-clip fail on their SVG
     halves only), scrollbars
 - **css/css-display**: 120 of 123 pass.
@@ -170,7 +185,7 @@ multicol fixes after it.
     without rows have no line to align, so by CSS 2.1 17.5.3 and 10.8.1
     their bottom edge goes on the baseline; run-in-replaced-001: its
     reference leaves out the text "Start of block." of the test
-- **css/css-grid**: 778 of 1674 pass.
+- **css/css-grid**: 782 of 1674 pass.
   - [x] the grid track sizing algorithm, placement, named areas,
     alignment, baselines, abspos in grid areas
   - [x] subgrid (71 of 89), `align-content: baseline` on items,
@@ -179,7 +194,7 @@ multicol fixes after it.
     all the remaining baseline tests), subgrid grid-gap-002/003 (the
     references put the edges in one track),
     subgrid-item-with-margin-left-auto (its reference text differs)
-- **css/css-fonts**: 318 of 349 pass.
+- **css/css-fonts**: 325 of 349 pass.
   - [x] web fonts: `@font-face` with WOFF/WOFF2, font matching, OpenType
     shaping and features, variable fonts, `font-size-adjust`
   - [x] installed font families (the test harness installs the CSSTest
@@ -188,15 +203,15 @@ multicol fixes after it.
     test painter, system-ui and the other generic families, font-synthesis
     (small caps, `oblique-only`, in `::first-line`), the slnt axis for
     `font-style: auto`, rex/rch/rcap/ric
+  - [x] `sign()` of mixed units in descriptors, `@font-feature-values`
+    in `@layer`, synthesized `font-variant-position`, fallback past glyph
+    0, rounded normal line heights of metric overrides
   - [ ] font-variant-emoji (needs COLRv1 glyphs and fallback by variation
-    selector), font-palette-23b (`sign()` of mixed units in calc),
-    `@font-feature-values` in `@layer`, ui-serif/ui-rounded and other
+    selector), ui-serif/ui-rounded and other
     tests that need fonts the Go fonts cannot stand in for
     (standard-font-family, system-ui-ja-vs-zh/ur-vs-ar, PUA), writing
     modes (test-synthetic-italic-2/3, font-kerning-03, font-default-04),
-    and single cases: font-synthesis-position-001,
-    font-variant-position-05, font-size-adjust-012/013, Tibetan features,
-    variable-gpos-avar2, metrics-override-small-lineheight, MathML
+    Tibetan features, variable-gpos-avar2, MathML
   - [ ] the GDI painter still adds letter-spacing after the letters of
     cursive scripts, which layout leaves out (only the test painter
     follows it)
@@ -261,9 +276,12 @@ multicol fixes after it.
 
 Found while fixing the above, outside the reftests:
 
-- `@supports` is evaluated by a heuristic (an unknown `(foo: bar)` counts
-  as supported, `not (...)` is always false); doing it properly needs a
-  list of the properties and values the engine takes.
+- `@supports` is evaluated by the engine's own property parsing (129 of
+  145 css-conditional tests pass, not yet a suite); shorthands with one
+  valid part still count as supported, and SVG-only properties as not.
+- Style rules ignore `@layer` order; only `@font-feature-values` use it.
+- SVG `clip-path` is ignored (oksvg); a newer oksvg parses `fill-rule`
+  itself, which would replace the pre-pass in internal/svg/scan.go.
 - The Windows painter rounds letter-spacing of right-to-left runs to
   whole pixels (left-to-right runs are placed letter by letter).
 - Web fonts that GDI refuses now fall back to the next families of the
