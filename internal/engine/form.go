@@ -189,6 +189,10 @@ func (l *layouter) textAreaLines(b *Box) *Box {
 	text := textStyle(st)
 	in.kids = []*Box{{kind: kText, st: text, parent: in, text: b.ctlText, cssHeight: -1, colSpan: 1, rowSpan: 1}}
 	in.h = l.layoutInline(in, nil) - b.y
+	// The textarea scrolls its lines: text-overflow ends those that
+	// overflow it.
+	st.TextOverflow, st.Overflow = b.st.TextOverflow, "auto"
+	l.textOverflow(in)
 	shift(in, 0, controlShift(b.st, b.h-in.h, false))
 	return in
 }
