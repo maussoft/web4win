@@ -430,12 +430,12 @@ func (t *Tab) loadImages() {
 	}
 	a, doc, ctx := t.a, t.doc, t.imgCtx
 	t.setStatus(fmt.Sprintf("Loading %d images", len(urls)))
-	go browser.LoadImages(ctx, a.client, urls, doc.URL, func(u string, img image.Image) {
+	go browser.LoadImages(ctx, a.client, urls, doc.URL, func(u string, img image.Image, data []byte) {
 		a.post(func() {
 			if t.doc != doc {
 				return
 			}
-			doc.SetImage(u, img)
+			doc.SetImageData(u, img, data)
 			if t.active() {
 				a.wnd.Hwnd().SetTimer(timerRender, 120)
 			}

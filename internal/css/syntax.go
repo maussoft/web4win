@@ -1,6 +1,8 @@
 package css
 
 import (
+	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/tdewolff/parse/v2"
@@ -33,6 +35,12 @@ func tokenize(s string) []tcss.Token {
 			// Only the start of it is the bad url: the rest is
 			// tokenized again, see badURLPrefix.
 			k := badURLPrefix(data)
+			if open := strings.IndexByte(string(data), '(') + 1; k < len(data) && (data[k] == '"' || data[k] == '\'') &&
+				strings.TrimSpace(string(data[open:k])) == "" {
+				// A quoted URL makes url( a function, whose string
+				// may be followed by request URL modifiers.
+				t, k = tcss.FunctionToken, open
+			}
 			pos -= len(data) - k
 			data = data[:k]
 			l = tcss.NewLexer(parse.NewInputString(s[pos:]))
@@ -132,7 +140,36 @@ type sheetParser struct {
 	sh         *Sheet
 	toks       []tcss.Token
 	group      int
-	seenAtRule bool // an at-rule that @import must come before
+	seenAtRule bool   // an at-rule that @import must come before
+	layer      string // the cascade layer of the rules, its names joined by "."
+	anonLayers int
+}
+
+// addLayers declares the layers whose names, separated by commas, are in
+// the prelude of an @layer rule, inside the current layer. It returns the
+// full name of the last one; an empty prelude names an anonymous layer.
+func (p *sheetParser) addLayers(prelude string) string {
+	var full string
+	for _, n := range strings.Split(prelude, ",") {
+		n = strings.Join(strings.Fields(n), "")
+		if n == "" {
+			p.anonLayers++
+			n = fmt.Sprintf("\x00%d", p.anonLayers)
+		}
+		full = n
+		if p.layer != "" {
+			full = p.layer + "." + n
+		}
+		// Each part of a dotted name is a layer of its own.
+		for i := len(p.layer); i <= len(full); i++ {
+			if i == len(full) || full[i] == '.' && i > len(p.layer) {
+				if l := full[:i]; !slices.Contains(p.sh.Layers, l) {
+					p.sh.Layers = append(p.sh.Layers, l)
+				}
+			}
+		}
+	}
+	return full
 }
 
 // skip returns the index after the component value at i, which is a whole
@@ -227,6 +264,8 @@ func (p *sheetParser) atRule(i, b int, top bool, media string, parent []string) 
 		// A statement.
 		if name == "@import" && top {
 			p.addImport(prelude)
+		} else if name == "@layer" {
+			p.addLayers(p.text(i+1, j))
 		} else if name == "@namespace" {
 			p.seenAtRule = true
 			if top && len(p.sh.Rules) == 0 {
@@ -269,7 +308,12 @@ func (p *sheetParser) atRule(i, b int, top bool, media string, parent []string) 
 		if Supports(p.text(i+1, j)) {
 			in(media)
 		}
-	case "@layer", "@document", "@-moz-document", "@container", "@scope":
+	case "@layer":
+		outer := p.layer
+		p.layer = p.addLayers(p.text(i+1, j))
+		in(media)
+		p.layer = outer
+	case "@document", "@-moz-document", "@container", "@scope":
 		// The rules of a @container apply whatever its size.
 		in(media)
 	case "@font-feature-values":
@@ -296,7 +340,7 @@ func (p *sheetParser) atRule(i, b int, top bool, media string, parent []string) 
 // featureValues adds the @font-feature-values rule for families whose
 // block is in toks[a:b].
 func (p *sheetParser) featureValues(families string, a, b int) {
-	fv := FeatureValues{Families: families}
+	fv := FeatureValues{Families: families, Layer: p.layer}
 	for i := a; i < b; {
 		if p.toks[i].TokenType != tcss.AtKeywordToken {
 			i++

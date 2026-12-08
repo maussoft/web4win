@@ -344,15 +344,18 @@ func faceMetrics(face font.Face, w *engine.WebFont, adj float64) (asc, desc, lin
 	if w != nil {
 		gap := lineH - asc - desc
 		if w.Ascent >= 0 {
-			asc = math.Round(w.Ascent * adj)
+			asc = w.Ascent * adj
 		}
 		if w.Descent >= 0 {
-			desc = math.Round(w.Descent * adj)
+			desc = w.Descent * adj
 		}
 		if w.LineGap >= 0 {
-			gap = math.Round(w.LineGap * adj)
+			gap = w.LineGap * adj
 		}
-		lineH = asc + desc + gap
+		// The line height is rounded as a whole, not as the sum of the
+		// rounded parts: 25%, 12.5% and 12.5% of 100px make 50px.
+		lineH = math.Round(asc + desc + gap)
+		asc, desc = math.Round(asc), math.Round(desc)
 	}
 	// The normal line height is never less than the content area.
 	return asc, desc, max(lineH, asc+desc)

@@ -586,10 +586,11 @@ func wptRender(root, rel string, fonts *Fonts) (*image.RGBA, error) {
 		}
 		for _, u := range urls {
 			var m image.Image
-			if b := read(u); b != nil {
+			b := read(u)
+			if b != nil {
 				m, _ = fetch.DecodeImage(b)
 			}
-			doc.SetImage(u, m)
+			doc.SetImageData(u, m, b)
 		}
 		page = doc.Render(fonts, w, h, 1)
 	}

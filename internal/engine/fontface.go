@@ -71,8 +71,9 @@ var fontIDs atomic.Int64
 
 // fontSrc is an entry of the src descriptor.
 type fontSrc struct {
-	url   string // absolute
-	local string
+	url       string // absolute
+	local     string
+	integrity string // the metadata of the integrity() modifier of the url
 }
 
 // fontFace is an @font-face rule of the document.
@@ -109,8 +110,9 @@ const (
 
 // fontFile is a font file that was requested.
 type fontFile struct {
-	data []byte // decoded; nil when it failed
-	done bool
+	data    []byte // decoded; nil when it failed
+	digests digests
+	done    bool
 }
 
 // fontFaces collects the @font-face rules of the style sheets. A rule
@@ -272,8 +274,8 @@ func parseFontSrc(v, base string) ([]fontSrc, bool) {
 				out = append(out, fontSrc{local: strings.ToLower(fam)})
 			}
 		case "url", "src":
-			u := css.URL("url(" + args + ")")
-			okSrc := true
+			u, integrity := css.URLIntegrity("url(" + args + ")")
+			okSrc := u != ""
 			for _, h := range g[1:] {
 				hn, ha, ok := css.Func(h)
 				switch {
@@ -286,7 +288,7 @@ func parseFontSrc(v, base string) ([]fontSrc, bool) {
 				}
 			}
 			if okSrc {
-				out = append(out, fontSrc{url: resolveURL(base, u)})
+				out = append(out, fontSrc{url: resolveURL(base, u), integrity: integrity})
 			}
 		}
 	}
@@ -483,6 +485,7 @@ func (d *Document) SetFont(u string, data []byte) {
 	if data != nil {
 		if out, err := webfont.Decode(data); err == nil {
 			ff.data = out
+			ff.digests = digestsOf(data)
 		}
 	}
 	d.fontFiles[u] = ff
@@ -515,7 +518,7 @@ func (d *Document) advance(f *fontFace, fonts FontSource) {
 		if ff == nil || !ff.done {
 			return
 		}
-		if ff.data == nil {
+		if ff.data == nil || s.integrity != "" && !integrityMatches(s.integrity, ff.digests) {
 			f.cur++
 			continue
 		}

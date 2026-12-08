@@ -281,8 +281,9 @@ func LoadFragments(ctx context.Context, c *fetch.Client, doc *engine.Document, s
 }
 
 // LoadImages loads images, a few at a time, and calls got for each one
-// (nil for a failure) from the loading goroutines.
-func LoadImages(ctx context.Context, c *fetch.Client, urls []string, referer string, got func(u string, img image.Image)) {
+// (nil for a failure) with the file it was decoded from, from the loading
+// goroutines.
+func LoadImages(ctx context.Context, c *fetch.Client, urls []string, referer string, got func(u string, img image.Image, data []byte)) {
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, 8)
 	for _, u := range urls {
@@ -296,15 +297,15 @@ func LoadImages(ctx context.Context, c *fetch.Client, urls []string, referer str
 			}
 			_, data, err := c.Get(ctx, u, referer, "image/webp,image/png,image/jpeg,image/gif,image/*;q=0.8,*/*;q=0.5", maxImage)
 			if err != nil {
-				got(u, nil)
+				got(u, nil, nil)
 				return
 			}
 			img, err := fetch.DecodeImage(data)
 			if err != nil {
-				got(u, nil)
+				got(u, nil, nil)
 				return
 			}
-			got(u, img)
+			got(u, img, data)
 		}()
 	}
 	wg.Wait()

@@ -116,6 +116,42 @@ func (s *Style) resolveFromFont() {
 	}
 }
 
+// positionSynth returns the style of text s of style st: when
+// font-variant-position asks for super- or subscripts that the font does
+// not have for each of the characters, a style whose font is smaller,
+// without the feature, raised or lowered by posShift (CSS Fonts 4
+// section 6.5). Else st.
+func (l *layouter) positionSynth(st *Style, s string) *Style {
+	pos := st.fx.variant[5]
+	if pos != "sub" && pos != "super" || st.fx.noSynth&synthPosition != 0 || strings.TrimSpace(s) == "" {
+		return st
+	}
+	tag := map[string]string{"sub": "subs", "super": "sups"}[pos]
+	if sc, ok := l.font(st).(SubstitutionChecker); ok && sc.SubstitutesAll(s, tag) {
+		return st
+	}
+	if c, ok := l.posSynth[st]; ok {
+		return c
+	}
+	c := *st
+	// As Gecko does: the size scales by 0.82 at 20px and below, by 0.667
+	// at 45px and above, and between them in proportion.
+	size := st.FontSize
+	ratio := 0.82 + (0.667-0.82)*min(1, max(0, (size-20)/25))
+	c.FontSize = size * ratio
+	c.fx.variant[5] = "normal"
+	if pos == "super" {
+		c.posShift = st.posShift + 0.34*size
+	} else {
+		c.posShift = st.posShift - 0.2*size
+	}
+	if l.posSynth == nil {
+		l.posSynth = map[*Style]*Style{}
+	}
+	l.posSynth[st] = &c
+	return &c
+}
+
 // variantLonghands are the longhands of font-variant, in the order of
 // fontExtra.variant.
 var variantLonghands = [7]string{"font-variant-ligatures", "font-variant-caps", "font-variant-numeric",
@@ -651,49 +687,91 @@ func (d *Document) featureValues() map[string]map[string]map[string][]int {
 	}
 	d.featVals = map[string]map[string]map[string][]int{}
 	maxVals := map[string]int{"stylistic": 1, "swash": 1, "ornaments": 1, "annotation": 1, "character-variant": 2, "styleset": 1 << 20}
+	// The rules apply from the lowest cascade layer to the rules in none,
+	// each later one replacing the names of earlier ones.
+	var all []css.FeatureValues
+	var layers []string
 	for _, sh := range d.sheets() {
-		for _, fv := range sh.sheet.FeatureValues {
-			var fams []string
-			for _, g := range css.Groups(css.Fields(fv.Families)) {
-				var words []string
-				for _, w := range g {
-					words = append(words, css.Unquote(w))
-				}
-				fams = append(fams, strings.ToLower(strings.Join(words, " ")))
+		all = append(all, sh.sheet.FeatureValues...)
+		for _, l := range sh.sheet.Layers {
+			if !slices.Contains(layers, l) {
+				layers = append(layers, l)
 			}
-			for _, b := range fv.Blocks {
-				// The type of the block, as the function is named.
-				typ := b.Type
-				if _, ok := maxVals[typ]; !ok {
+		}
+	}
+	rank := layerRanks(layers)
+	slices.SortStableFunc(all, func(a, b css.FeatureValues) int {
+		return rank(a.Layer) - rank(b.Layer)
+	})
+	for _, fv := range all {
+		var fams []string
+		for _, g := range css.Groups(css.Fields(fv.Families)) {
+			var words []string
+			for _, w := range g {
+				words = append(words, css.Unquote(w))
+			}
+			fams = append(fams, strings.ToLower(strings.Join(words, " ")))
+		}
+		for _, b := range fv.Blocks {
+			// The type of the block, as the function is named.
+			typ := b.Type
+			if _, ok := maxVals[typ]; !ok {
+				continue
+			}
+			for _, dc := range b.Decls {
+				var v []int
+				ok := true
+				for _, f := range css.Fields(dc.Value) {
+					n, isInt := css.Integer(f)
+					if !isInt || n < 0 {
+						ok = false
+					}
+					v = append(v, n)
+				}
+				if !ok || len(v) == 0 || len(v) > maxVals[typ] {
 					continue
 				}
-				for _, dc := range b.Decls {
-					var v []int
-					ok := true
-					for _, f := range css.Fields(dc.Value) {
-						n, isInt := css.Integer(f)
-						if !isInt || n < 0 {
-							ok = false
-						}
-						v = append(v, n)
+				for _, fam := range fams {
+					if d.featVals[fam] == nil {
+						d.featVals[fam] = map[string]map[string][]int{}
 					}
-					if !ok || len(v) == 0 || len(v) > maxVals[typ] {
-						continue
+					if d.featVals[fam][typ] == nil {
+						d.featVals[fam][typ] = map[string][]int{}
 					}
-					for _, fam := range fams {
-						if d.featVals[fam] == nil {
-							d.featVals[fam] = map[string]map[string][]int{}
-						}
-						if d.featVals[fam][typ] == nil {
-							d.featVals[fam][typ] = map[string][]int{}
-						}
-						d.featVals[fam][typ][dc.Prop] = v
-					}
+					d.featVals[fam][typ][dc.Prop] = v
 				}
 			}
 		}
 	}
 	return d.featVals
+}
+
+// layerRanks returns the order of precedence of the cascade layers with
+// the full names given in the order they are declared: a layer comes
+// after the layers declared before it and after its own sublayers. Rules
+// in no layer, "", come last.
+func layerRanks(layers []string) func(string) int {
+	r := map[string]int{}
+	var visit func(parent string)
+	visit = func(parent string) {
+		for _, l := range layers {
+			p := ""
+			if i := strings.LastIndexByte(l, '.'); i >= 0 {
+				p = l[:i]
+			}
+			if p == parent {
+				visit(l)
+				r[l] = len(r)
+			}
+		}
+	}
+	visit("")
+	return func(l string) int {
+		if l == "" {
+			return len(layers)
+		}
+		return r[l]
+	}
 }
 
 // Context is the text around a piece of text, in other elements or on
@@ -764,13 +842,15 @@ func (l *layouter) shapeContext(items []item) {
 					same = false
 				}
 				continue
-			case itText:
-				if items[j].text == "" {
+			case itText, itSpace:
+				if items[j].text == "" || items[j].kind == itSpace && !shapedSpace(&items[j]) {
 					return -1, false
 				}
 				a, b := &items[min(i, j)], &items[max(i, j)]
-				// A line may break between them, or a hyphen go there.
-				if a.breakAfter || a.shy || a.font != b.font || a.st.LetterSpacing != b.st.LetterSpacing || a.st.WordSpacing != b.st.WordSpacing {
+				// A line may break between them, or a hyphen go there. A
+				// line that breaks after a space leaves the space out, so
+				// the space is shaped with what follows it all the same.
+				if a.breakAfter && a.kind != itSpace || a.shy || a.font != b.font || a.st.LetterSpacing != b.st.LetterSpacing || a.st.WordSpacing != b.st.WordSpacing {
 					same = false
 				}
 				return j, same
@@ -805,7 +885,7 @@ func (l *layouter) shapeContext(items []item) {
 	}
 	for i := range items {
 		it := &items[i]
-		if it.kind != itText || it.text == "" {
+		if it.kind != itText && !shapedSpace(it) || it.text == "" {
 			continue
 		}
 		if _, ok := it.font.(ContextShaper); !ok {
@@ -826,7 +906,17 @@ func (l *layouter) shapeContext(items []item) {
 		}
 		it.ctx = c
 		it.w = l.contextWidth(it)
+		if it.kind == itSpace {
+			it.w += it.st.WordSpacing
+		}
 	}
+}
+
+// shapedSpace tells whether it is a space that is shaped with the text
+// around it, as kerning may change its advance: a space of a word
+// separator, not a tab or a break opportunity without width.
+func shapedSpace(it *item) bool {
+	return it.kind == itSpace && it.text != "" && !it.tab && it.autospace == false
 }
 
 // fontPalettes returns the palettes that font-palette picks for the
@@ -949,7 +1039,7 @@ func (d *Document) paletteValues() map[string]map[string]*Palette {
 							o = nil
 							break
 						}
-						n, ok := css.Integer(g[0])
+						n, ok := css.DescriptorInteger(g[0])
 						c, cur, ok2 := css.ParseColor(g[1])
 						if !ok || !ok2 || cur || n < 0 {
 							o = nil

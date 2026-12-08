@@ -58,6 +58,10 @@ type Sheet struct {
 	FeatureValues []FeatureValues
 	// PaletteValues are the @font-palette-values rules, in order.
 	PaletteValues []PaletteValues
+	// Layers are the full names of the cascade layers, such as "a.b", in
+	// the order they are first declared. Anonymous layers have names that
+	// start with "\x00".
+	Layers []string
 }
 
 // PaletteValues is an @font-palette-values rule: its name, a dashed
@@ -72,6 +76,7 @@ type PaletteValues struct {
 // define as declarations.
 type FeatureValues struct {
 	Families string
+	Layer    string // the full name of its cascade layer, "" when in none
 	Blocks   []FeatureBlock
 }
 

@@ -84,14 +84,18 @@ func main() {
 		}
 		fmt.Fprintf(os.Stderr, "loading %d images\n", len(urls))
 		var mu sync.Mutex
-		got := map[string]image.Image{}
-		browser.LoadImages(ctx, c, urls, doc.URL, func(u string, img image.Image) {
+		type loaded struct {
+			img  image.Image
+			data []byte
+		}
+		got := map[string]loaded{}
+		browser.LoadImages(ctx, c, urls, doc.URL, func(u string, img image.Image, data []byte) {
 			mu.Lock()
-			got[u] = img
+			got[u] = loaded{img, data}
 			mu.Unlock()
 		})
-		for u, img := range got {
-			doc.SetImage(u, img)
+		for u, l := range got {
+			doc.SetImageData(u, l.img, l.data)
 		}
 		page = doc.Render(fonts, vw, vh, *scale)
 	}

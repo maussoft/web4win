@@ -19,8 +19,6 @@ css/css-values/min-max-percentage-length-interpolation.html
 css/css-values/urls/cross-origin/url-image-cross-origin-anonymous.sub.html
 css/css-values/urls/cross-origin/url-image-cross-origin-use-credentials.sub.html
 css/css-values/urls/cross-origin/url-image-set-cross-origin-anonymous.sub.html
-css/css-values/urls/integrity/url-font-integrity-same-origin.html
-css/css-values/urls/integrity/url-image-integrity-same-origin.html
 css/css-values/urls/integrity/url-image-integrity.sub.html
 css/css-values/urls/referrer-policy/no-referrer/url-image-set-referrer-policy.sub.html
 css/css-values/vh-interpolate-pct.html

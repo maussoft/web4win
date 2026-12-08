@@ -701,6 +701,7 @@ func noBreakAfter(r rune) bool {
 func (z *itemizer) add(it item) { z.items = append(z.items, it) }
 
 func (z *itemizer) text(s string, st *Style) {
+	st = z.l.positionSynth(st, s)
 	f := z.l.font(st)
 	if i := strings.IndexAny(s, "\v\f\u0085\u2028\u2029"); i >= 0 {
 		// The characters of the UAX 14 classes BK and NL force a break

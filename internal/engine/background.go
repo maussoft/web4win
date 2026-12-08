@@ -101,11 +101,14 @@ func (s *Style) parseBgImage(x, baseURL string) (BgImage, bool) {
 	if lx == "none" {
 		return BgImage{}, true
 	}
-	if u := css.URL(x); u != "" || strings.HasPrefix(lx, "url(") {
+	if u, meta := css.URLIntegrity(x); u != "" || strings.HasPrefix(lx, "url(") {
 		if u == "" {
-			return BgImage{}, true // url() with nothing loads nothing
+			// url() with nothing loads nothing; one with a modifier
+			// that is not valid is not valid.
+			_, args, _ := css.Func(x)
+			return BgImage{}, len(css.Fields(args)) <= 1
 		}
-		return BgImage{URL: resolveURL(baseURL, u)}, true
+		return BgImage{URL: withIntegrity(resolveURL(baseURL, u), meta)}, true
 	}
 	name, args, ok := css.Func(x)
 	if !ok {
@@ -134,8 +137,8 @@ func (s *Style) parseBgImage(x, baseURL string) (BgImage, bool) {
 	case name == "image-set" || name == "-webkit-image-set":
 		// The first image of the set.
 		for _, w := range css.Fields(args) {
-			if u := css.URL(w); u != "" {
-				return BgImage{URL: resolveURL(baseURL, u)}, true
+			if u, meta := css.URLIntegrity(w); u != "" {
+				return BgImage{URL: withIntegrity(resolveURL(baseURL, u), meta)}, true
 			}
 			if q := css.Unquote(w); q != w {
 				return BgImage{URL: resolveURL(baseURL, q)}, true
