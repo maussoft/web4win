@@ -179,10 +179,24 @@ multicol fixes after it.
     all the remaining baseline tests), subgrid grid-gap-002/003 (the
     references put the edges in one track),
     subgrid-item-with-margin-left-auto (its reference text differs)
-- **css/css-fonts**: 260 of 349 pass.
+- **css/css-fonts**: 318 of 349 pass.
   - [x] web fonts: `@font-face` with WOFF/WOFF2, font matching, OpenType
     shaping and features, variable fonts, `font-size-adjust`
-  - [ ] font-palette, system-ui, font-variant-emoji, font-synthesis cases
+  - [x] installed font families (the test harness installs the CSSTest
+    fonts), `bolder` and `lighter` by the table of CSS Fonts 4,
+    `font-palette` and `@font-palette-values` with COLRv0 glyphs in the
+    test painter, system-ui and the other generic families, font-synthesis
+    (small caps, `oblique-only`, in `::first-line`), the slnt axis for
+    `font-style: auto`, rex/rch/rcap/ric
+  - [ ] font-variant-emoji (needs COLRv1 glyphs and fallback by variation
+    selector), font-palette-23b (`sign()` of mixed units in calc),
+    `@font-feature-values` in `@layer`, ui-serif/ui-rounded and other
+    tests that need fonts the Go fonts cannot stand in for
+    (standard-font-family, system-ui-ja-vs-zh/ur-vs-ar, PUA), writing
+    modes (test-synthetic-italic-2/3, font-kerning-03, font-default-04),
+    and single cases: font-synthesis-position-001,
+    font-variant-position-05, font-size-adjust-012/013, Tibetan features,
+    variable-gpos-avar2, metrics-override-small-lineheight, MathML
   - [ ] the GDI painter still adds letter-spacing after the letters of
     cursive scripts, which layout leaves out (only the test painter
     follows it)

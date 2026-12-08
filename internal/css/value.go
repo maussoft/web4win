@@ -197,6 +197,8 @@ type Units struct {
 	// size is the value of the keyword size in calc-size(), when sizeSet.
 	size    float64
 	sizeSet bool
+	// The ex, ch, cap and ic of the root; 0 for the guesses from Rem.
+	Rex, Rch, Rcap, Ric float64
 }
 
 func (u Units) scale() float64 {
@@ -265,6 +267,14 @@ func ParseLength(s string, u Units) (Length, bool) {
 		return Px(num * u.Lh), true
 	case "rlh":
 		return Px(num * u.Rlh), true
+	case "rex":
+		return Px(num * orElse(u.Rex, u.Rem*0.5)), true
+	case "rch":
+		return Px(num * orElse(u.Rch, u.Rem*0.5)), true
+	case "rcap":
+		return Px(num * orElse(u.Rcap, u.Rem*0.7)), true
+	case "ric":
+		return Px(num * orElse(u.Ric, u.Rem)), true
 	case "pt":
 		return Px(num * 96 / 72 * sc), true
 	case "pc":
@@ -464,4 +474,12 @@ func Percent(s string) (float64, bool) {
 		return n, true
 	}
 	return 0, false
+}
+
+// orElse returns v, or else when v is 0.
+func orElse(v, els float64) float64 {
+	if v == 0 {
+		return els
+	}
+	return v
 }

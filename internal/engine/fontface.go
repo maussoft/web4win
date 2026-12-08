@@ -84,7 +84,8 @@ type fontFace struct {
 	variations string     // font-variation-settings
 	weight     [2]float64 // a range; 0 for auto
 	stretch    [2]float64 // in percent; 0 for auto
-	style      int        // fsNormal, fsItalic or fsOblique; -1 for auto
+	style      int        // fsNormal, fsItalic or fsOblique
+	autoStyle  bool       // font-style is auto: that of the font file
 	angle      [2]float64 // of oblique
 	ranges     [][2]rune
 	size       float64 // size-adjust
@@ -142,8 +143,7 @@ func joinMediaQ(a, b string) string {
 
 // parseFontFace reads the descriptors of an @font-face rule.
 func parseFontFace(decls []css.Decl, base, media string) *fontFace {
-	f := &fontFace{media: media, style: -1, size: 1, asc: -1, desc: -1, gap: -1}
-	f.style = fsNormal
+	f := &fontFace{media: media, style: fsNormal, autoStyle: true, size: 1, asc: -1, desc: -1, gap: -1}
 	hasSrc, hasFamily := false, false
 	for _, dc := range decls {
 		v := strings.TrimSpace(dc.Value)
@@ -178,7 +178,7 @@ func parseFontFace(decls []css.Decl, base, media string) *fontFace {
 			}
 		case "font-style":
 			if st, a, ok := parseFaceStyle(lv); ok {
-				f.style, f.angle = st, a
+				f.style, f.angle, f.autoStyle = st, a, lv == "auto"
 			}
 		case "font-feature-settings":
 			if x, ok := parseFeatureSettings(v); ok {
@@ -529,8 +529,18 @@ func (f *fontFace) setFont(w *WebFont) {
 	w.Ranges, w.SizeAdjust, w.Ascent, w.Descent, w.LineGap = f.ranges, f.size, f.asc, f.desc, f.gap
 	w.WeightRange, w.StretchRange, w.Features = f.weight, f.stretch, f.features
 	w.Italic, w.Slanted, w.Oblique = f.style == fsItalic, f.style == fsOblique, f.angle
+	if f.slantAxis() {
+		// The angles of the slnt axis, which runs the other way.
+		w.Slanted, w.Oblique = true, [2]float64{-f.info.SlantRange[1], -f.info.SlantRange[0]}
+	}
 	w.Variations = f.variations
 	f.font = w
+}
+
+// slantAxis tells whether the face is a variable font that slants by
+// its slnt axis, for font-style: auto.
+func (f *fontFace) slantAxis() bool {
+	return f.autoStyle && f.info.SlantRange != [2]float64{}
 }
 
 // weightRange is the weight range of the face: that of the descriptor,
@@ -567,6 +577,8 @@ type fontQuery struct {
 	stretch float64
 	style   int     // fsNormal, fsItalic or fsOblique
 	angle   float64 // of oblique
+	// obliqueOnly keeps italic from falling back to oblique faces.
+	obliqueOnly bool
 }
 
 // webFamily returns the faces of the @font-face rules for family that
@@ -574,7 +586,7 @@ type fontQuery struct {
 // are rules for the family at all. Faces that are not loaded yet are
 // marked as wanted and left out.
 func (d *Document) webFamily(family string, q fontQuery, synth [2]bool, fonts FontSource) ([]*WebFont, bool) {
-	family = strings.ToLower(family)
+	family = familyKey(family)
 	var cands []*fontFace
 	for _, f := range d.fontFaces() {
 		if f.family == family && (f.media == "" || css.MatchMedia(f.media, d.mediaEnv)) {
@@ -597,8 +609,11 @@ func (d *Document) webFamily(family string, q fontQuery, synth [2]bool, fonts Fo
 			continue
 		}
 		w := f.font
-		bold := synth[0] && q.weight >= 600 && f.weightRange()[1] < 600
-		italic := synth[1] && q.style != fsNormal && f.style == fsNormal && !f.info.Italic
+		// A variable font is not made bolder than its wght axis goes,
+		// unless the font-weight descriptor limits it.
+		axis := f.weight == [2]float64{} && f.info.WeightRange != [2]float64{}
+		bold := synth[0] && q.weight >= 600 && f.weightRange()[1] < 600 && !axis
+		italic := synth[1] && q.style != fsNormal && f.style == fsNormal && !f.info.Italic && !f.slantAxis()
 		if bold || italic {
 			k := [2]bool{bold, italic}
 			if f.variants == nil {
@@ -678,12 +693,15 @@ func matchStyle(fs []*fontFace, q fontQuery) []*fontFace {
 		st := f.style
 		switch q.style {
 		case fsItalic:
+			if q.obliqueOnly {
+				return [3]float64{fsItalic: 0, fsNormal: 1, fsOblique: 2}[st]
+			}
 			return [3]float64{fsItalic: 0, fsOblique: 1, fsNormal: 2}[st]
 		case fsOblique:
 			if st == fsOblique {
 				return math.Abs(max(f.angle[0], min(f.angle[1], q.angle)) - q.angle)
 			}
-			return [3]float64{fsItalic: 1000, fsNormal: 2000}[st]
+			return [3]float64{fsNormal: 1000, fsItalic: 2000}[st]
 		}
 		if st == fsOblique {
 			return 1000 + math.Abs(max(f.angle[0], min(f.angle[1], 0)))

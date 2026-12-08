@@ -276,6 +276,13 @@ func (p *sheetParser) atRule(i, b int, top bool, media string, parent []string) 
 		if parent == nil {
 			p.featureValues(p.text(i+1, j), j+1, end)
 		}
+	case "@font-palette-values":
+		name := strings.TrimSpace(p.text(i+1, j))
+		if parent == nil && strings.HasPrefix(name, "--") && !strings.ContainsAny(name, " \t\n") {
+			pv := PaletteValues{Name: Unescape(name)}
+			p.block(j+1, end, nil, func(d Decl) { pv.Decls = append(pv.Decls, d) })
+			p.sh.PaletteValues = append(p.sh.PaletteValues, pv)
+		}
 	case "@font-face":
 		if parent == nil && p.text(i+1, j) == "" {
 			ff := FontFace{Media: media}
@@ -371,7 +378,7 @@ func (p *sheetParser) addNamespace(prelude []tcss.Token) {
 func knownAtRule(name string) bool {
 	switch name {
 	case "@media", "@supports", "@font-face", "@page", "@keyframes", "@-webkit-keyframes", "@layer", "@container",
-		"@scope", "@document", "@-moz-document", "@counter-style", "@property", "@font-feature-values", "@namespace":
+		"@scope", "@document", "@-moz-document", "@counter-style", "@property", "@font-feature-values", "@font-palette-values", "@namespace":
 		return true
 	}
 	return false

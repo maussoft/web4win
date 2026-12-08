@@ -80,6 +80,7 @@ type Document struct {
 	fontFiles map[string]*fontFile
 	fontCache map[string][][]*WebFont
 	featVals  map[string]map[string]map[string][]int
+	palettes  map[string]map[string]*Palette // of @font-palette-values, by name and family
 	mediaEnv  css.MediaEnv
 
 	// Values holds the values of form controls that the user changed.
@@ -623,7 +624,7 @@ func (d *Document) cascade(fonts FontSource, vw, vh, scale float64) {
 		}
 		d.index = compileRules(d.sheets(), d.xml)
 		d.styles = nil
-		d.faces, d.fontCache, d.featVals = nil, nil, nil
+		d.faces, d.fontCache, d.featVals, d.palettes = nil, nil, nil, nil
 	}
 	d.mediaEnv = css.MediaEnv{Width: vw / scale, Height: vh / scale}
 	changed := d.index.updateMedia(d.mediaEnv)
@@ -689,6 +690,7 @@ func (d *Document) cascade(fonts FontSource, vw, vh, scale float64) {
 			if c.DataAtom == atom.Html {
 				st.rootSize = st.FontSize
 				st.rootLH = st.lineHeightPx(st.normalLineHeight())
+				st.setRootFont()
 			}
 			ns := &nodeStyle{st: st}
 			hasPseudo, scrolls := false, st.ScrollMarkerGroup != ""

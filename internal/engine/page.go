@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"fmt"
 	"image"
 	"strings"
 
@@ -33,6 +34,50 @@ type FontDesc struct {
 	// metric is Adjust times Size.
 	AdjustMetric string
 	Adjust       float64
+	// Palettes holds, for each family of Family, the palette of the
+	// color glyphs that font-palette picks; nil for the default palette.
+	// Palettes is nil when no family has one.
+	Palettes []*Palette
+}
+
+// Palette is a palette of color fonts: one of the CPAL table of the font
+// and the colors that replace some of its entries.
+type Palette struct {
+	// Base is the index of the palette; with Light or Dark, the palette
+	// is the first for a light or dark background, or else the first.
+	Base        int
+	Light, Dark bool
+	Override    []PaletteColor
+	// Mix, when set, makes the palette a mix of two in sRGB, with MixPart
+	// (0 to 1) of the second.
+	Mix     *[2]*Palette
+	MixPart float64
+	key     string
+}
+
+// PaletteColor is a color that replaces the entry Index of a palette.
+type PaletteColor struct {
+	Index int
+	Color css.Color
+}
+
+// Key tells palettes apart in caches.
+func (p *Palette) Key() string {
+	if p == nil {
+		return ""
+	}
+	if p.key == "" {
+		var b strings.Builder
+		b.WriteString(itoa(p.Base) + map[bool]string{true: "l"}[p.Light] + map[bool]string{true: "d"}[p.Dark])
+		for _, o := range p.Override {
+			b.WriteString(fmt.Sprintf(",%d=%02x%02x%02x%02x", o.Index, o.Color.R, o.Color.G, o.Color.B, o.Color.A))
+		}
+		if p.Mix != nil {
+			b.WriteString("mix(" + p.Mix[0].Key() + "," + p.Mix[1].Key() + "," + ftoa(p.MixPart) + ")")
+		}
+		p.key = b.String()
+	}
+	return p.key
 }
 
 func (f FontDesc) key() string {
@@ -51,6 +96,9 @@ func (f FontDesc) key() string {
 	b.WriteString("|" + ftoa(f.Size) + "|" + itoa(f.Weight) + "|" + map[bool]string{true: "i", false: ""}[f.Italic])
 	if f.AdjustMetric != "" {
 		b.WriteString("|" + f.AdjustMetric + ftoa(f.Adjust))
+	}
+	for _, p := range f.Palettes {
+		b.WriteString("|" + p.Key())
 	}
 	if f.Web != nil {
 		b.WriteString("|" + ftoa(f.Stretch) + "|" + ftoa(f.Oblique) + "|" + ftoa(f.OpticalSize) + "|" + f.Features + "|" + f.Variations + "|" + f.Lang)
@@ -146,6 +194,7 @@ type Op struct {
 	Img    image.Image
 	Fixed  bool // in viewport coordinates: does not scroll
 	RTL    bool // OpText: a right-to-left run in logical order; see VisualText
+	Mono   bool // OpText: color glyphs are drawn in Color too, as for a shadow
 	// OpText: the text around it, in other elements or on other lines,
 	// which a ContextShaper shapes it with.
 	Ctx Context

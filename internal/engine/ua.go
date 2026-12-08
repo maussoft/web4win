@@ -31,7 +31,7 @@ p, dl, multicol { margin: 1em 0 }
 blockquote, figure { margin: 1em 40px }
 dd { margin-inline-start: 40px }
 address, cite, dfn, em, i, var { font-style: italic }
-b, strong, th { font-weight: bold }
+b, strong { font-weight: bolder }
 :where(:heading) { font-weight: bold }
 :where(:heading(1)) { font-size: 2em; margin: 0.67em 0 }
 :where(:heading(2)) { font-size: 1.5em; margin: 0.83em 0 }

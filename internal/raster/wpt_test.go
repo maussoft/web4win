@@ -162,10 +162,25 @@ func runWPT(t *testing.T, dir, wptFails string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The CSSTest fonts are installed, as the tests that use them ask.
+	installed := &Fonts{}
+	csstest, _ := filepath.Glob(filepath.Join(root, "fonts", "CSSTest", "*.ttf"))
+	for _, p := range csstest {
+		b, err := os.ReadFile(p)
+		if err == nil {
+			err = installed.Install(b)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	newFonts := func() *Fonts {
+		return &Fonts{Extra: map[string]*opentype.Font{"ahem": ahemFont}, Aliased: true, families: installed.families}
+	}
 	// A Fonts is not safe for concurrent use: each worker has its own.
 	pool := make(chan *Fonts, runtime.GOMAXPROCS(0))
 	for range cap(pool) {
-		pool <- &Fonts{Extra: map[string]*opentype.Font{"ahem": ahemFont}, Aliased: true}
+		pool <- newFonts()
 	}
 
 	var filter *regexp.Regexp
@@ -198,7 +213,7 @@ func runWPT(t *testing.T, dir, wptFails string) {
 			case <-time.After(20 * time.Second):
 				// The fonts stay with the test that hangs.
 				results[i] = "timeout"
-				pool <- &Fonts{Extra: fonts.Extra, Aliased: true}
+				pool <- newFonts()
 			}
 		}()
 	}

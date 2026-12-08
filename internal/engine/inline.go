@@ -166,8 +166,10 @@ func transform(s string, st *Style, midWord bool) string {
 		}
 		s = b.String()
 	}
-	if st.SmallCaps && caseOp == "" {
-		s = strings.ToUpper(s)
+	// Small caps are made of capitals when the font has none, unless
+	// font-synthesis-small-caps turns that off.
+	if st.SmallCaps && caseOp == "" && st.fx.noSynth&synthSmallCaps == 0 && !st.hasFeature("smcp") {
+		s = cases.Upper(tag).String(s)
 	}
 	if full {
 		// White space is widened as it collapses, see fullWidthSpace.
@@ -2715,6 +2717,14 @@ func inheritFirstLine(c, st, op, np *Style) {
 	}
 	if all || st.SmallCaps == op.SmallCaps {
 		c.SmallCaps = np.SmallCaps
+	}
+	// The other font properties, such as font-synthesis, go together; the
+	// language is that of the element.
+	sfx, ofx := st.fx, op.fx
+	sfx.lang, ofx.lang = "", ""
+	if all || sfx == ofx {
+		c.fx = np.fx
+		c.fx.lang = st.fx.lang
 	}
 	if all || st.LetterSpacing == op.LetterSpacing {
 		c.LetterSpacing = np.LetterSpacing

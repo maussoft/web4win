@@ -56,6 +56,15 @@ type Sheet struct {
 	FontFaces []FontFace
 	// FeatureValues are the @font-feature-values rules, in order.
 	FeatureValues []FeatureValues
+	// PaletteValues are the @font-palette-values rules, in order.
+	PaletteValues []PaletteValues
+}
+
+// PaletteValues is an @font-palette-values rule: its name, a dashed
+// identifier, and its descriptors.
+type PaletteValues struct {
+	Name  string
+	Decls []Decl
 }
 
 // FeatureValues is an @font-feature-values rule: the families it is for,

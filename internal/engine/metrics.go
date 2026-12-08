@@ -47,6 +47,18 @@ type GlyphChecker interface {
 	HasGlyph(r rune) bool
 }
 
+// FeatureChecker is a Font that tells whether its first available font
+// has an OpenType feature, such as "smcp".
+type FeatureChecker interface {
+	HasFeature(tag string) bool
+}
+
+// hasFeature tells whether the font of s has the OpenType feature tag.
+func (s *Style) hasFeature(tag string) bool {
+	f, ok := s.fonts.font(s).(FeatureChecker)
+	return ok && f.HasFeature(tag)
+}
+
 // glyphRatio returns the advance of the glyph of r in the font of s that
 // draws it, in em. ok is false when the font is not known or has no
 // glyph for r. An advance of 0 counts only when the font tells that it has

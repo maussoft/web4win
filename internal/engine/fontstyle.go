@@ -23,6 +23,7 @@ type fontExtra struct {
 	variant    [7]string // by variantLonghands
 	kerning    string
 	variations string // font-variation-settings as "wght=500,..."
+	palette    string // font-palette: "", light, dark or a dashed identifier
 	noOptical  bool   // font-optical-sizing: none
 	langTag    string // font-language-override: an OpenType language system
 
@@ -126,12 +127,15 @@ const (
 	synthStyle
 	synthSmallCaps
 	synthPosition
+	// synthObliqueOnly is font-synthesis-style: oblique-only, which keeps
+	// italic text from slanted faces, synthesized or oblique.
+	synthObliqueOnly
 )
 
 var fontExtraProps = []string{"font-stretch", "font-width", "font-synthesis", "font-synthesis-weight",
 	"font-synthesis-style", "font-synthesis-small-caps", "font-synthesis-position", "font-feature-settings",
 	"font-kerning", "font-variation-settings", "font-optical-sizing", "font-variant-ligatures", "font-variant-numeric",
-	"font-variant-east-asian", "font-variant-alternates", "font-variant-position", "font-variant-emoji", "font-language-override", "font-size-adjust"}
+	"font-variant-east-asian", "font-variant-alternates", "font-variant-position", "font-variant-emoji", "font-language-override", "font-size-adjust", "font-palette"}
 
 func init() {
 	for _, p := range fontExtraProps {
@@ -165,6 +169,19 @@ func (s *Style) setFontExtra(prop, v string) {
 		}
 	case "font-size-adjust":
 		s.setSizeAdjust(lv)
+	case "font-palette":
+		switch v = strings.TrimSpace(v); {
+		case lv == "normal":
+			s.fx.palette = ""
+		case lv == "light" || lv == "dark":
+			s.fx.palette = lv
+		case strings.HasPrefix(v, "--") && !strings.ContainsAny(v, " \t\n("):
+			s.fx.palette = css.Unescape(v)
+		case strings.HasPrefix(lv, "palette-mix("):
+			if _, ok := parsePaletteMix(v, func(string) *Palette { return nil }); ok {
+				s.fx.palette = v
+			}
+		}
 	case "font-language-override":
 		if lv == "normal" {
 			s.fx.langTag = ""
@@ -194,11 +211,13 @@ func (s *Style) setFontExtra(prop, v string) {
 	default:
 		bit := map[string]uint8{"font-synthesis-weight": synthWeight, "font-synthesis-style": synthStyle,
 			"font-synthesis-small-caps": synthSmallCaps, "font-synthesis-position": synthPosition}[prop]
-		switch lv {
-		case "auto":
-			s.fx.noSynth &^= bit
-		case "none":
-			s.fx.noSynth |= bit
+		switch {
+		case lv == "auto":
+			s.fx.noSynth &^= bit | synthObliqueOnly
+		case lv == "none":
+			s.fx.noSynth = s.fx.noSynth&^synthObliqueOnly | bit
+		case lv == "oblique-only" && bit == synthStyle:
+			s.fx.noSynth = s.fx.noSynth&^synthStyle | synthObliqueOnly
 		}
 	}
 }
@@ -236,6 +255,8 @@ func (s *Style) copyFontExtra(prop string, p *Style) {
 		s.fx.langTag = p.fx.langTag
 	case "font-size-adjust":
 		s.fx.adjustMetric, s.fx.adjust, s.fx.fromFont = p.fx.adjustMetric, p.fx.adjust, p.fx.fromFont
+	case "font-palette":
+		s.fx.palette = p.fx.palette
 	case "font-variant":
 		s.fx.variant = p.fx.variant
 	case "font-variant-ligatures", "font-variant-caps", "font-variant-numeric", "font-variant-east-asian",
@@ -258,6 +279,7 @@ func (s *Style) fontQuery() fontQuery {
 		q.style, q.angle = fsOblique, s.fx.angle
 	case s.Italic:
 		q.style = fsItalic
+		q.obliqueOnly = s.fx.noSynth&synthObliqueOnly != 0
 	}
 	return q
 }
@@ -272,14 +294,17 @@ func (d *Document) fontDesc(st *Style, fonts FontSource) FontDesc {
 	if d == nil || len(d.fontFaces()) == 0 {
 		return fd
 	}
+	if st.fx.palette != "" {
+		fd.Palettes = d.fontPalettes(st)
+	}
 	q := st.fontQuery()
-	synth := [2]bool{st.fx.noSynth&synthWeight == 0, st.fx.noSynth&synthStyle == 0}
+	synth := [2]bool{st.fx.noSynth&synthWeight == 0, st.fx.noSynth&synthStyle == 0 && !q.obliqueOnly}
 	var k strings.Builder
 	for _, f := range st.FontFamily {
 		k.WriteString(f)
 		k.WriteByte(',')
 	}
-	k.WriteString(ftoa(q.weight) + "|" + ftoa(q.stretch) + "|" + itoa(q.style) + "|" + ftoa(q.angle))
+	k.WriteString(ftoa(q.weight) + "|" + ftoa(q.stretch) + "|" + itoa(q.style) + "|" + ftoa(q.angle) + "|" + strconv.FormatBool(q.obliqueOnly))
 	if synth[0] {
 		k.WriteString("b")
 	}
@@ -582,7 +607,7 @@ func (d *Document) alternateFeatures(st *Style, w string) []string {
 		name = css.Unescape(strings.TrimSpace(name))
 		var v []int
 		for _, fam := range st.FontFamily {
-			if x, ok := vals[strings.ToLower(fam)][fn][name]; ok {
+			if x, ok := vals[familyKey(fam)][fn][name]; ok {
 				v = x
 				break
 			}
@@ -802,4 +827,149 @@ func (l *layouter) shapeContext(items []item) {
 		it.ctx = c
 		it.w = l.contextWidth(it)
 	}
+}
+
+// fontPalettes returns the palettes that font-palette picks for the
+// families of st, as in FontDesc.Palettes.
+func (d *Document) fontPalettes(st *Style) []*Palette {
+	var out []*Palette
+	for i, f := range st.FontFamily {
+		if p := d.palette(st.fx.palette, familyKey(f)); p != nil {
+			if out == nil {
+				out = make([]*Palette, len(st.FontFamily))
+			}
+			out[i] = p
+		}
+	}
+	return out
+}
+
+// palette returns the palette of the value v of font-palette for a lower
+// case family; nil for the default one.
+func (d *Document) palette(v, family string) *Palette {
+	switch lv := strings.ToLower(v); {
+	case lv == "light":
+		return &Palette{Light: true}
+	case lv == "dark":
+		return &Palette{Dark: true}
+	case strings.HasPrefix(v, "--"):
+		return d.paletteValues()[v][family]
+	case strings.HasPrefix(lv, "palette-mix("):
+		p, _ := parsePaletteMix(v, func(a string) *Palette { return d.palette(a, family) })
+		return p
+	}
+	return nil
+}
+
+// parsePaletteMix parses palette-mix(in <color space>, <palette> [<pct>],
+// <palette> [<pct>]), with the palettes from pal. Any color space is
+// taken as sRGB.
+func parsePaletteMix(v string, pal func(string) *Palette) (*Palette, bool) {
+	name, args, ok := css.Func(strings.TrimSpace(v))
+	if !ok || !strings.EqualFold(name, "palette-mix") {
+		return nil, false
+	}
+	parts := css.Groups(css.Fields(args))
+	if len(parts) != 3 || len(parts[0]) < 2 || !strings.EqualFold(parts[0][0], "in") {
+		return nil, false
+	}
+	var ps [2]*Palette
+	pct := [2]float64{-1, -1}
+	for i, g := range parts[1:] {
+		var p []string
+		for _, w := range g {
+			if x, ok := css.Percent(w); ok && pct[i] < 0 {
+				if x < 0 || x > 100 {
+					return nil, false
+				}
+				pct[i] = x
+			} else {
+				p = append(p, w)
+			}
+		}
+		if len(p) != 1 {
+			return nil, false
+		}
+		lp := strings.ToLower(p[0])
+		switch {
+		case lp == "normal" || lp == "light" || lp == "dark" || strings.HasPrefix(p[0], "--"):
+		case strings.HasPrefix(lp, "palette-mix("):
+			if _, ok := parsePaletteMix(p[0], func(string) *Palette { return nil }); !ok {
+				return nil, false
+			}
+		default:
+			return nil, false
+		}
+		ps[i] = pal(p[0])
+		if ps[i] == nil {
+			ps[i] = &Palette{}
+		}
+	}
+	switch {
+	case pct[0] < 0 && pct[1] < 0:
+		pct = [2]float64{50, 50}
+	case pct[0] < 0:
+		pct[0] = 100 - pct[1]
+	case pct[1] < 0:
+		pct[1] = 100 - pct[0]
+	}
+	if pct[0]+pct[1] <= 0 {
+		return nil, false
+	}
+	return &Palette{Mix: &ps, MixPart: pct[1] / (pct[0] + pct[1])}, true
+}
+
+// paletteValues returns the palettes of the @font-palette-values rules,
+// by name and lower case family. A later rule replaces an earlier one.
+func (d *Document) paletteValues() map[string]map[string]*Palette {
+	if d.palettes != nil {
+		return d.palettes
+	}
+	d.palettes = map[string]map[string]*Palette{}
+	for _, sh := range d.sheets() {
+		for _, pv := range sh.sheet.PaletteValues {
+			var fams []string
+			p := &Palette{}
+			for _, dc := range pv.Decls {
+				switch strings.ToLower(dc.Prop) {
+				case "font-family":
+					if f, ok := parseFamilies(dc.Value); ok {
+						fams = f
+					}
+				case "base-palette":
+					lv := strings.ToLower(strings.TrimSpace(dc.Value))
+					p.Base, p.Light, p.Dark = 0, lv == "light", lv == "dark"
+					if n, ok := css.Integer(lv); ok && n >= 0 {
+						p.Base = n
+					}
+				case "override-colors":
+					var o []PaletteColor
+					for _, g := range css.Groups(css.Fields(dc.Value)) {
+						if len(g) != 2 {
+							o = nil
+							break
+						}
+						n, ok := css.Integer(g[0])
+						c, cur, ok2 := css.ParseColor(g[1])
+						if !ok || !ok2 || cur || n < 0 {
+							o = nil
+							break
+						}
+						o = append(o, PaletteColor{n, c})
+					}
+					p.Override = o
+				}
+			}
+			if len(fams) == 0 {
+				continue
+			}
+			if d.palettes[pv.Name] == nil {
+				d.palettes[pv.Name] = map[string]*Palette{}
+			}
+			for _, f := range fams {
+				d.palettes[pv.Name][strings.ToLower(f)] = p
+			}
+		}
+	}
+	return d.palettes
 }

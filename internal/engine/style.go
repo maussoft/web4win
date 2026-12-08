@@ -178,6 +178,7 @@ type Style struct {
 	rootSize, vw, vh, scale        float64
 	initial                        bool        // the style of the parent of the root element
 	rootLH                         float64     // the line height of the root, for rlh
+	rootFont                       [4]float64  // ex, ch, cap and ic of the root, for rex, rch, rcap and ric
 	fonts                          *styleFonts // for the units that measure the font
 	elem                           *elemCtx    // the element, for attr(), while the style is computed
 }
@@ -226,7 +227,7 @@ func (s *Style) inherit() *Style {
 	c.Vars, c.DecoAll, c.WordBreak, c.Hyphens = s.Vars, s.DecoAll, s.WordBreak, s.Hyphens
 	c.Decos, c.UnderOffset, c.UnderPos, c.TextShadow = s.Decos, s.UnderOffset, s.UnderPos, s.TextShadow
 	c.SkipSpaces, c.SkipInk = s.SkipSpaces, s.SkipInk
-	c.rootSize, c.vw, c.vh, c.scale, c.rootLH = s.rootSize, s.vw, s.vh, s.scale, s.rootLH
+	c.rootSize, c.vw, c.vh, c.scale, c.rootLH, c.rootFont = s.rootSize, s.vw, s.vh, s.scale, s.rootLH, s.rootFont
 	c.fonts = s.fonts
 	c.Clamp.Ellipsis = s.Clamp.Ellipsis // block-ellipsis is inherited
 	c.Cols.Orphans, c.Cols.Widows = s.Cols.Orphans, s.Cols.Widows
@@ -310,6 +311,7 @@ func rootStyle(vw, vh, scale float64) *Style {
 		AutospaceSize: 0.125, rootSize: 16 * scale, vw: vw, vh: vh, scale: scale, sizeKW: true,
 	}
 	s.rootLH = s.lineHeightPx(s.normalLineHeight())
+	s.setRootFont()
 	c := s.inherit()
 	c.initial = true
 	return c
@@ -324,7 +326,15 @@ func (s *Style) units() css.Units {
 	}
 	capH *= s.adjustScale()
 	return css.Units{Em: s.FontSize, Rem: s.rootSize, Ex: s.FontSize * s.exRatio(), Ch: s.FontSize * s.chRatio(), ChSet: true, Ic: s.FontSize * s.icRatio(), IcSet: true, Cap: s.FontSize * capH,
-		Lh: s.lineHeightPx(s.normalLineHeight()), Rlh: s.rootLH, VW: s.vw, VH: s.vh, Scale: s.scale}
+		Lh: s.lineHeightPx(s.normalLineHeight()), Rlh: s.rootLH, VW: s.vw, VH: s.vh, Scale: s.scale,
+		Rex: s.rootFont[0], Rch: s.rootFont[1], Rcap: s.rootFont[2], Ric: s.rootFont[3]}
+}
+
+// setRootFont keeps the metrics of the font of s, the style of the root,
+// for the units rex, rch, rcap and ric.
+func (s *Style) setRootFont() {
+	u := s.units()
+	s.rootFont = [4]float64{u.Ex, u.Ch, u.Cap, u.Ic}
 }
 
 // chRatio is the advance of "0" in em, in the font that draws it, which
@@ -1021,20 +1031,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	case "background":
 		s.setBackground(v, baseURL)
 	case "font-family":
-		if !validFamilies(v) {
-			return
-		}
-		var fam []string
-		for _, g := range css.Groups(css.Fields(v)) {
-			var words []string
-			for _, w := range g {
-				words = append(words, css.Unquote(w))
-			}
-			if len(words) > 0 {
-				fam = append(fam, strings.Join(words, " "))
-			}
-		}
-		if len(fam) > 0 {
+		if fam, ok := parseFamilies(v); ok {
 			s.FontFamily = fam
 		}
 	case "font-size":
@@ -1059,10 +1056,8 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			s.FontWeight = 400
 		case "bold":
 			s.FontWeight = 700
-		case "bolder":
-			s.FontWeight = min(900, max(700, parent.FontWeight+300))
-		case "lighter":
-			s.FontWeight = max(100, parent.FontWeight-300)
+		case "bolder", "lighter":
+			s.FontWeight = relativeWeight(parent.FontWeight, lv == "bolder")
 		default:
 			if n, err := strconv.Atoi(lv); err == nil && n >= 1 && n <= 1000 {
 				s.FontWeight = n
@@ -1082,7 +1077,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		}
 	case "font-feature-settings", "font-kerning", "font-variation-settings", "font-optical-sizing", "font-variant-ligatures",
 		"font-variant-numeric", "font-variant-east-asian", "font-variant-alternates", "font-variant-position", "font-variant-emoji",
-		"font-language-override", "font-size-adjust":
+		"font-language-override", "font-size-adjust", "font-palette":
 		s.setFontExtra(prop, v)
 	case "font":
 		s.setFont(v, parent)
@@ -2234,7 +2229,7 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.copyFontExtra(prop, p)
 	case "font-feature-settings", "font-kerning", "font-variation-settings", "font-optical-sizing", "font-variant-ligatures",
 		"font-variant-numeric", "font-variant-east-asian", "font-variant-alternates", "font-variant-position", "font-variant-emoji",
-		"font-language-override", "font-size-adjust":
+		"font-language-override", "font-size-adjust", "font-palette":
 		s.copyFontExtra(prop, p)
 	case "line-height":
 		s.LineHeight, s.lineFactor, s.lineZero = p.LineHeight, p.lineFactor, p.lineZero
@@ -2460,7 +2455,7 @@ var inheritedProps = map[string]bool{
 func initialStyle(parent *Style) *Style {
 	r := rootStyle(parent.vw, parent.vh, parent.scale)
 	r.fonts = parent.fonts
-	r.rootSize = parent.rootSize
+	r.rootSize, r.rootLH, r.rootFont = parent.rootSize, parent.rootLH, parent.rootFont
 	r.Vars = parent.Vars
 	r.FontSize = 16 * parent.scale
 	return r
@@ -2656,6 +2651,45 @@ func validFamilies(v string) bool {
 		}
 	}
 	return true
+}
+
+// parseFamilies parses a list of font families.
+func parseFamilies(v string) ([]string, bool) {
+	if !validFamilies(v) {
+		return nil, false
+	}
+	var fam []string
+	for _, g := range css.Groups(css.Fields(v)) {
+		var words []string
+		for _, w := range g {
+			words = append(words, css.Unquote(w))
+		}
+		if len(g) == 1 && g[0] != words[0] && genericFamilies[strings.ToLower(words[0])] {
+			// A quoted generic name is a family of that name, which
+			// keeps its quotes to tell it apart.
+			words[0] = `"` + words[0] + `"`
+		}
+		if len(words) > 0 {
+			fam = append(fam, strings.Join(words, " "))
+		}
+	}
+	return fam, len(fam) > 0
+}
+
+// genericFamilies are the generic font families.
+var genericFamilies = map[string]bool{
+	"serif": true, "sans-serif": true, "monospace": true, "cursive": true, "fantasy": true, "system-ui": true,
+	"math": true, "emoji": true, "fangsong": true, "ui-serif": true, "ui-sans-serif": true, "ui-monospace": true,
+	"ui-rounded": true,
+}
+
+// familyKey returns a family of FontFamily in lower case and without the
+// quotes of a quoted generic name, to look up the rules for it.
+func familyKey(f string) string {
+	if len(f) > 1 && f[0] == '"' && f[len(f)-1] == '"' {
+		f = f[1 : len(f)-1]
+	}
+	return strings.ToLower(f)
 }
 
 // Gradient is a linear gradient; others are drawn as linear ones.
@@ -3069,4 +3103,26 @@ func sizeKeyword(v string) css.Keyword {
 		return css.KwStretch
 	}
 	return css.KwNone
+}
+
+// relativeWeight returns the weight of bolder or lighter for the weight
+// of the parent, as in the table of CSS Fonts.
+func relativeWeight(w int, bolder bool) int {
+	switch {
+	case bolder && w < 350:
+		return 400
+	case bolder && w < 550:
+		return 700
+	case bolder && w < 900:
+		return 900
+	case bolder:
+		return w
+	case w < 100:
+		return w
+	case w < 550:
+		return 100
+	case w < 750:
+		return 400
+	}
+	return 700
 }

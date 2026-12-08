@@ -217,9 +217,9 @@ type Info struct {
 	Weight int     // 1 to 1000, 0 when not known
 	Width  float64 // in percent, 0 when not known
 	Italic bool
-	// The ranges of the wght and wdth axes of a variable font; zero when
-	// it has none.
-	WeightRange, WidthRange [2]float64
+	// The ranges of the wght, wdth and slnt axes of a variable font; zero
+	// when it has none.
+	WeightRange, WidthRange, SlantRange [2]float64
 }
 
 // widthClasses are the percentages of usWidthClass 1 to 9.
@@ -254,6 +254,8 @@ func ReadInfo(data []byte) Info {
 				info.WeightRange = r
 			case "wdth":
 				info.WidthRange = r
+			case "slnt":
+				info.SlantRange = r
 			}
 		}
 	}

@@ -3,6 +3,7 @@
 package raster
 
 import (
+	"fmt"
 	"image"
 	"image/color"
 	"image/draw"
@@ -57,6 +58,10 @@ type Fonts struct {
 	// Aliased draws text without antialiasing, each pixel fully on or off,
 	// which is how hinting snaps the square glyphs of Ahem in browsers.
 	Aliased bool
+	// families holds the installed font families by lower case name,
+	// which Install adds to. A family listed here is used before the Go
+	// fonts.
+	families map[string][]installedFace
 
 	mu     sync.Mutex
 	cache  map[string]*Font
@@ -75,6 +80,7 @@ type Font struct {
 	web              *engine.WebFont // of the first available font, when it is a web font
 	ulPos, ulThick   float64         // where the first available font puts underlines
 	ulOK             bool
+	primary          font.Face // of the first available font
 }
 
 // Underline implements engine.Underliner.
@@ -155,9 +161,11 @@ func (fs *Fonts) Font(d engine.FontDesc) engine.Font {
 	mono := false
 	// The fonts before the Go font, which draw the characters they have.
 	type part struct {
-		ot *opentype.Font
-		ts *tsfont.Face
-		w  *engine.WebFont // nil for an extra font
+		ot          *opentype.Font
+		ts          *tsfont.Face
+		w           *engine.WebFont // nil for an extra or installed font
+		bold, slant bool            // to synthesize, for an installed font
+		pal         *engine.Palette // of a web font
 	}
 	var parts []part
 	var key strings.Builder
@@ -170,8 +178,12 @@ func (fs *Fonts) Font(d engine.FontDesc) engine.Font {
 						key.WriteString(w.ID + ";")
 					}
 				} else if f := fs.webFont(w); f != nil {
-					parts = append(parts, part{ts: f, w: w})
-					key.WriteString(w.ID + ";")
+					var pal *engine.Palette
+					if i < len(d.Palettes) {
+						pal = d.Palettes[i]
+					}
+					parts = append(parts, part{ts: f, w: w, pal: pal})
+					key.WriteString(w.ID + ":" + pal.Key() + ";")
 				}
 			}
 			continue
@@ -182,15 +194,23 @@ func (fs *Fonts) Font(d engine.FontDesc) engine.Font {
 			key.WriteString("extra:" + lf + ";")
 			continue
 		}
+		if fam := fs.families[lf]; fam != nil {
+			f, bold, slant := matchInstalled(fam, d.Weight, d.Italic)
+			parts = append(parts, part{ot: f.font, bold: bold, slant: slant})
+			fmt.Fprintf(&key, "installed:%s:%p:%t:%t;", lf, f.font, bold, slant)
+			continue
+		}
 		if lf == "monospace" || strings.Contains(lf, "mono") || strings.Contains(lf, "courier") || strings.Contains(lf, "consolas") {
 			mono = true
 			break
 		}
-		if lf == "serif" || lf == "sans-serif" || strings.Contains(lf, "arial") || strings.Contains(lf, "helvetica") || strings.Contains(lf, "times") {
+		if lf == "serif" || lf == "sans-serif" || systemFamilies[lf] || strings.Contains(lf, "arial") || strings.Contains(lf, "helvetica") || strings.Contains(lf, "times") {
 			break
 		}
 	}
-	bold := d.Weight >= 600
+	// The Go fonts have a regular and a bold face, which the font
+	// matching picks above 500.
+	bold := d.Weight > 500
 	name := "regular"
 	switch {
 	case mono && bold:
@@ -255,7 +275,7 @@ func (fs *Fonts) Font(d engine.FontDesc) engine.Font {
 		}
 		var face font.Face
 		if p.ts != nil {
-			face = newTSFace(p.ts, w, d, o.Size)
+			face = newTSFace(p.ts, w, d, p.pal, o.Size)
 		} else {
 			ff, err := opentype.NewFace(p.ot, &o)
 			if err != nil {
@@ -264,6 +284,8 @@ func (fs *Fonts) Font(d engine.FontDesc) engine.Font {
 			face = ff
 			if w != nil && (w.SynthBold || w.SynthItalic) {
 				face = synthFace{Face: ff, bold: w.SynthBold, italic: w.SynthItalic, size: o.Size}
+			} else if p.bold || p.slant {
+				face = synthFace{Face: ff, bold: p.bold, italic: p.slant, size: o.Size}
 			}
 		}
 		chain.faces = append(chain.faces, face)
@@ -297,12 +319,21 @@ func (fs *Fonts) Font(d engine.FontDesc) engine.Font {
 	f.asc, f.desc, f.lineH = faceMetrics(primary, primaryWeb, primarySize)
 	f.xh = float64(primary.Metrics().XHeight) / 64
 	f.web = primaryWeb
+	f.primary = primary
 	f.ulPos, f.ulThick, f.ulOK = ulPos, ulThick, ulOK
 	if len(chain.faces) > 1 {
 		f.chain = &chain
 	}
 	fs.cache[k] = f
 	return f
+}
+
+// systemFamilies are the other generic families, which the Go fonts
+// stand in for, as the installed fonts do on Windows.
+var systemFamilies = map[string]bool{
+	"cursive": true, "fantasy": true,
+	"system-ui": true, "ui-sans-serif": true, "ui-serif": true, "ui-rounded": true,
+	"-apple-system": true, "blinkmacsystemfont": true,
 }
 
 // faceMetrics returns the ascent, descent and normal line height of a
@@ -755,7 +786,11 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
 			}
 			text := dropIgnorable(op.Text)
 			if f.shapes() {
-				f.drawShaped(&d, keepJoiners(op.Text), keepJoinersIn(op.Ctx), op.RTL, op.Spacing)
+				var ct *colorTarget
+				if !op.Mono {
+					ct = &colorTarget{dst: dst, text: rgba(op.Color), aliased: f.aliased}
+				}
+				f.drawShaped(&d, ct, keepJoiners(op.Text), keepJoinersIn(op.Ctx), op.RTL, op.Spacing)
 			} else if op.RTL {
 				text = engine.VisualText(text)
 			}

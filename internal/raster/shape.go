@@ -34,6 +34,7 @@ type tsFace struct {
 	bold    bool
 	italic  bool
 	metrics font.Metrics
+	palette []color.NRGBA // of the color glyphs; nil for none
 	glyphs  map[tsfont.GID]*image.Alpha
 	shaped  map[string]shaped
 	shaper  *shaping.HarfbuzzShaper
@@ -67,7 +68,7 @@ func parseTS(data []byte) *tsfont.Face {
 
 // newTSFace makes a face of a web font at a size, for the font asked for
 // in d.
-func newTSFace(src *tsfont.Face, w *engine.WebFont, d engine.FontDesc, size float64) *tsFace {
+func newTSFace(src *tsfont.Face, w *engine.WebFont, d engine.FontDesc, pal *engine.Palette, size float64) *tsFace {
 	// A face of its own: the variations are set on it.
 	face := tsfont.NewFace(src.Font)
 	f := &tsFace{face: face, size: size, glyphs: map[tsfont.GID]*image.Alpha{}, shaped: map[string]shaped{}, shaper: &shaping.HarfbuzzShaper{}}
@@ -78,6 +79,7 @@ func newTSFace(src *tsfont.Face, w *engine.WebFont, d engine.FontDesc, size floa
 		f.lang = language.NewLanguage(d.Lang)
 	}
 	f.face.SetVariations(variations(d, w))
+	f.palette = fontPalette(face, w.Data, pal)
 	ext, _ := face.FontHExtents()
 	// Rounded up to whole pixels, as the Go fonts are.
 	up := func(v float64) fixed.Int26_6 { return fixed.Int26_6(math.Ceil(v*f.scale)) << 6 }
@@ -329,12 +331,14 @@ func embolden(src *image.Alpha, size float64) *image.Alpha {
 }
 
 // draw draws a shaped run with its pen at x, y; spacing is added after
-// each cluster. It returns the advance.
-func (f *tsFace) draw(dst draw.Image, src image.Image, s shaped, x, y, spacing float64) float64 {
+// each cluster. Color glyphs go to ct in their colors, unless it is nil.
+// It returns the advance.
+func (f *tsFace) draw(dst draw.Image, src image.Image, ct *colorTarget, s shaped, x, y, spacing float64) float64 {
 	start := x
 	for i, g := range s.glyphs {
-		if m := f.mask(g.gid); m != nil {
-			px, py := int(math.Round(x+g.x)), int(math.Round(y+g.y))
+		px, py := int(math.Round(x+g.x)), int(math.Round(y+g.y))
+		if ct != nil && f.drawColor(ct, g.gid, px, py) {
+		} else if m := f.mask(g.gid); m != nil {
 			r := m.Rect.Add(image.Pt(px, py))
 			draw.DrawMask(dst, r, src, image.Point{}, m, m.Rect.Min, draw.Over)
 		}
@@ -444,6 +448,22 @@ func keepJoiners(s string) string {
 	}, s)
 }
 
+// HasFeature implements engine.FeatureChecker: whether the first
+// available font substitutes glyphs for the OpenType feature tag.
+func (f *Font) HasFeature(tag string) bool {
+	tf, ok := f.primary.(*tsFace)
+	if !ok || len(tag) != 4 {
+		return false
+	}
+	t := ot.MustNewTag(tag)
+	for _, ft := range tf.face.GSUB.Features {
+		if ft.Tag == t {
+			return true
+		}
+	}
+	return false
+}
+
 // shapes tells whether some of the text of the font is shaped.
 func (f *Font) shapes() bool {
 	if f.chain == nil {
@@ -501,7 +521,7 @@ func (f *Font) WidthIn(text string, c engine.Context) float64 {
 
 // drawShaped draws text of a font that shapes, in the context c,
 // starting at the pen of d.
-func (f *Font) drawShaped(d *font.Drawer, text string, c engine.Context, rtl bool, spacing float64) {
+func (f *Font) drawShaped(d *font.Drawer, ct *colorTarget, text string, c engine.Context, rtl bool, spacing float64) {
 	runs := f.shapedRuns(text, c)
 	if rtl {
 		for i, j := 0, len(runs)-1; i < j; i, j = i+1, j-1 {
@@ -515,7 +535,7 @@ func (f *Font) drawShaped(d *font.Drawer, text string, c engine.Context, rtl boo
 				// Shaped left to right: in visual order.
 				s = r.ts.shape(engine.VisualText(r.text))
 			}
-			adv := r.ts.draw(d.Dst, d.Src, s, float64(d.Dot.X)/64, float64(d.Dot.Y)/64, spacing)
+			adv := r.ts.draw(d.Dst, d.Src, ct, s, float64(d.Dot.X)/64, float64(d.Dot.Y)/64, spacing)
 			d.Dot.X += fixed.Int26_6(math.Round(adv * 64))
 			continue
 		}

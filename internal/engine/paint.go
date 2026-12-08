@@ -713,7 +713,7 @@ func (p *painter) temit(op Op) {
 			pts[i] = Point{pt.X + s.X, pt.Y + s.Y}
 		}
 		op.Pts = pts
-		op.Color = s.Color
+		op.Color, op.Mono = s.Color, true
 		if op.Kind == OpText && op.Width > 0 {
 			op.Stroke = s.Color
 		}
