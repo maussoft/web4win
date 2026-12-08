@@ -1122,9 +1122,48 @@ func (l *layouter) layoutInline(b *Box, fl *floats) float64 {
 	// In a trial layout of balanced lines around it, the content of an
 	// inline-block or float is not balanced: that does not change its size.
 	if b.st.WrapStyle != "balance" || b.st.NoWrap || l.balanceTrial {
-		return l.breakLines(b, fl, 0)
+		c := l.clamp
+		if c == nil || c.done || b.st.Clamp.Ellipsis == "" {
+			return l.breakLines(b, fl, 0)
+		}
+		restore := l.saveInline(b, fl)
+		y := l.breakLines(b, fl, 0)
+		if n := len(b.lines); c.done && c.left != 0 && n > 0 && c.last == b.lines[n-1] && c.contentAfter {
+			// The height clamped the lines after the last one kept:
+			// they are laid out again up to it, which then makes room
+			// for the block ellipsis as when max-lines clamps them.
+			restore()
+			c.left = n
+			y = l.breakLines(b, fl, 0)
+		}
+		return y
 	}
 	return l.balanceLines(b, fl)
+}
+
+// ellipsisBesideFloats tells that the line li of b, beside floats that
+// leave too little room for its content, is the last line before the
+// clamp point of a line-clamp container, and that the block ellipsis fits
+// in its room avail: then the line is not moved below the floats, and its
+// content goes for the ellipsis (css-overflow-4 4.2). It returns how many
+// of the items in li come before the content.
+func (l *layouter) ellipsisBesideFloats(b *Box, items []item, li []int, avail float64) (int, bool) {
+	c := l.clamp
+	ell := b.st.Clamp.Ellipsis
+	if c == nil || c.done || c.left != 1 || ell == "" || l.textWidth(b.st, l.font(b.st), ell) > avail+0.01 {
+		return 0, false
+	}
+	for n, k := range li {
+		switch it := &items[k]; it.kind {
+		case itText, itAtomic:
+			return n, true
+		case itSpace:
+			if !it.collapsible {
+				return n, true
+			}
+		}
+	}
+	return len(li), true
 }
 
 // maxBalanced is the most lines that text-wrap: balance balances.
@@ -1158,6 +1197,15 @@ func (l *layouter) balanceLines(b *Box, fl *floats) float64 {
 	for hi-lo > 0.25 {
 		cut := (lo + hi) / 2
 		restore()
+		if c := l.clamp; c != nil && !math.IsInf(c.limit, 1) {
+			// The lines that the height of a line-clamp container
+			// kept are balanced as they are, and clamped again after:
+			// balancing can make one of them not fit.
+			c.limit = math.Inf(1)
+			if c.left < 0 || c.left > n {
+				c.left = n
+			}
+		}
 		l.balanceTrial = true
 		l.breakLines(b, fl, cut)
 		l.balanceTrial = false
@@ -1173,14 +1221,18 @@ func (l *layouter) balanceLines(b *Box, fl *floats) float64 {
 
 // shownLeft returns how many of the items are after the content of the
 // line li that a block ellipsis of width ew leaves in the room avail: up to
-// the last break opportunity before which it fits.
-func shownLeft(items []item, li []int, avail, ew float64) int {
+// the last break opportunity before which it fits, which at a soft hyphen
+// keeps the hyphen.
+func (l *layouter) shownLeft(items []item, li []int, avail, ew float64) int {
 	for k := len(li) - 1; k >= 0; k-- {
 		it := &items[li[k]]
-		if k < len(li)-1 && !it.breakAfter {
+		if k < len(li)-1 && !it.breakAfter && !it.shy {
 			continue
 		}
-		w := 0.0
+		w, hy := 0.0, 0.0
+		if k < len(li)-1 && !it.breakAfter {
+			hy = l.textWidth(it.st, it.font, hyphenChar(it.st)) - it.st.LetterSpacing
+		}
 		for j, end := 0, 0.0; j <= k; j++ {
 			n := &items[li[j]]
 			end += n.w
@@ -1188,7 +1240,7 @@ func shownLeft(items []item, li []int, avail, ew float64) int {
 				w = end
 			}
 		}
-		if w+ew <= avail+0.01 {
+		if w+hy+ew <= avail+0.01 {
 			return len(items) - li[k] - 1
 		}
 	}
@@ -1328,10 +1380,12 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 	}
 	tryH := strutH // the height the line is taken to have beside floats
 	hyphRun := 0   // the lines in a row that end with a hyphen, for hyphenate-limit-lines
+	lineTop := y   // where the line goes, before floats move it down
 	shown := -1    // the items after the content a block ellipsis leaves
 	for guard := 0; pos < len(items) && guard < 100000; guard++ {
 		x0, x1 := fl.space(y, tryH, b.x, b.x+b.w)
 		start := pos
+		ellOnly := false // the line keeps only the block ellipsis
 		indent := 0.0
 		if first && indented(b) {
 			indent = b.st.TextIndent.Resolve(b.w)
@@ -1613,13 +1667,21 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 			i++
 		}
 		if (!content && !forced && i < len(items) || solid > avail+0.01 || overHyphen) && fl != nil && (x0 > b.x || x1 < b.x+b.w) && len(li) > 0 {
-			// Nothing fits beside the floats: go below them.
-			if ny := fl.nextY(y); ny > y {
+			if n, ok := l.ellipsisBesideFloats(b, items, li, avail); ok {
+				// The last line before the clamp point stays beside the
+				// floats with only the block ellipsis, which fits there.
+				if n < len(li) {
+					i, li = li[n], li[:n]
+				}
+				ellOnly = true
+			} else if ny := fl.nextY(y); ny > y && !b.st.NoWrap {
+				// Nothing fits beside the floats: go below them. Lines
+				// that do not wrap stay, and overflow.
 				y = ny
 				continue
 			}
 		}
-		if len(li) == 0 && i == pos {
+		if len(li) == 0 && i == pos && !ellOnly {
 			i++ // safety: always advance
 		}
 		pos = i
@@ -1630,19 +1692,18 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 		// The ::first-line box takes part in the vertical alignment of
 		// the first line.
 		l.lineWrap = nil
+		l.ellLine = ellOnly
 		if fls != nil && len(b.lines) == 0 && fls.VAlign != "" && fls.VAlign != "baseline" {
 			l.lineWrap = &Box{kind: kInline, st: fls, parent: b}
 		}
-		var ln *line
+		ellW := 0.0 // the room kept for a block ellipsis
 		firstFL := fls != nil && len(b.lines) == 0
-		lineItems, lineFLS := items, fls
-		var unscale func()
+		var flsOf *Style // ::first-line, for the first line
+		if firstFL {
+			flsOf = fls
+		}
+		fit := 0.0 // the text-fit factor of the line, 0 when none
 		if fs != nil {
-			// text-fit scales the font sizes of the line.
-			var flsOf *Style
-			if firstFL {
-				flsOf = fls
-			}
 			f := fs.fixed
 			if fs.fixed == 0 {
 				f = l.lineFactor(fs, b, items, li, avail-hung, forced || pos >= len(items), flsOf)
@@ -1652,39 +1713,42 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 					fs.least = f
 				}
 			} else if f > 0 && (f < 0.999 || f > 1.001) {
-				if si := l.fitItems(b, flsOf, f); len(si) == len(items) {
+				fit = f
+			}
+		}
+		finish := func() *line {
+			if fs != nil && fs.collect {
+				return nil // only the factor of the line matters in the first pass
+			}
+			lineItems, lineFLS := items, fls
+			if fit != 0 {
+				// text-fit scales the font sizes of the line.
+				if si := l.fitItems(b, flsOf, fit); len(si) == len(items) {
 					for _, k := range li {
 						if items[k].tab {
 							si[k].w = items[k].w
 						}
 					}
-					unscale = scaleInline(b, f)
+					defer scaleInline(b, fit)()
 					lineItems = si
 					if fls != nil {
-						lineFLS = scaledStyle(fls, f)
+						lineFLS = scaledStyle(fls, fit)
 					}
 				}
 			}
+			if firstFL {
+				// The strut of the first line has the font and line
+				// height of ::first-line.
+				old := b.st
+				bs := *old
+				inheritFirstLine(&bs, old, old, lineFLS)
+				b.st = &bs
+				defer func() { b.st = old }()
+			}
+			return l.finishLine(b, lineItems, li, stack, lx, avail-hung-ellW, y, forced || pos >= len(items), first)
 		}
-		switch {
-		case fs != nil && fs.collect:
-			// Only the factor of the line matters in the first pass.
-		case firstFL:
-			// The strut of the first line has the font and line height
-			// of ::first-line.
-			old := b.st
-			bs := *old
-			inheritFirstLine(&bs, old, old, lineFLS)
-			b.st = &bs
-			ln = l.finishLine(b, lineItems, li, stack, lx, avail-hung, y, forced || pos >= len(items), first)
-			b.st = old
-		default:
-			ln = l.finishLine(b, lineItems, li, stack, lx, avail-hung, y, forced || pos >= len(items), first)
-		}
-		if unscale != nil {
-			unscale()
-		}
-		l.lineWrap = nil
+		ln := finish()
+		l.lineWrap, l.ellLine = nil, false
 		if ln != nil && ln.h > tryH+0.01 && fl != nil && len(fl.list) > 0 {
 			// The line is taller than was thought: if the floats leave
 			// less room over its height, lay it out again in that room.
@@ -1701,13 +1765,54 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 				keep, stop := l.clampLine(b, ln, items[pos:])
 				if !keep {
 					// The line does not fit: it and what follows are hidden.
+					// So do the floats that moved it down.
+					y = lineTop
 					l.hideItems(b, items[start:], b.x, y, fl)
 					pos = start
 					break
 				}
 				clampStop = stop
 				if stop && l.balanceEll > 0 {
-					shown = shownLeft(items, li, avail-cut, l.balanceEll)
+					shown = l.shownLeft(items, li, avail-cut, l.balanceEll)
+				}
+				if c := l.clamp; stop && b.st.Clamp.Ellipsis != "" && (c.contentAfter || followedByContent(b, c.box)) {
+					// The content that the block ellipsis displaces is
+					// not in the line: without it the line can be less
+					// tall, and with none left it has only its strut. A
+					// justified line is justified with the ellipsis.
+					ew := l.textWidth(b.st, l.font(b.st), b.st.Clamp.Ellipsis)
+					end := len(items) - l.shownLeft(items, li, avail-cut, ew-l.ellipsisHang(b.st, b.st.Clamp.Ellipsis))
+					n := 0
+					for n < len(li) && li[n] < end {
+						n++
+					}
+					// The white space that would hang at its end goes.
+					for n > 0 {
+						if it := &items[li[n-1]]; (it.kind == itSpace || it.kind == itText) && (it.collapsible || it.hang != 0) {
+							n--
+							continue
+						}
+						break
+					}
+					if n < len(li) || b.st.TextAlign == "justify" && len(li) > 0 {
+						if n < len(li) {
+							li, pos = li[:n], li[n]
+						}
+						l.ellLine = true
+						if b.st.TextAlign == "justify" {
+							ellW = ew
+						}
+						nl := finish()
+						if nl.rtl && ellW > 0 {
+							shiftFrags(nl, ellW) // the ellipsis is on the left
+						}
+						l.ellLine, ellW = false, 0
+						nl.x0, nl.x1 = x0, x1
+						if c.last == ln {
+							c.last = nl
+						}
+						ln = nl
+					}
 				}
 			}
 		}
@@ -1744,6 +1849,7 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 			}
 			b.lines = append(b.lines, ln)
 			y += ln.h
+			lineTop = y
 			for _, k := range below {
 				k.staticY = y
 			}
@@ -2028,7 +2134,7 @@ trail:
 			}
 		}
 	}
-	if !hasContent {
+	if !hasContent && !l.ellLine {
 		// The inline boxes that start on the empty line are at its start,
 		// as containing blocks of absolute boxes in them.
 		at := x0
@@ -2053,9 +2159,10 @@ trail:
 	}
 	// The line height calculation quirk: in quirks mode, on a line
 	// without text, the root inline box and inline boxes without
-	// vertical borders, padding and margins have a line height of 0.
+	// vertical borders, padding and margins have a line height of 0. A
+	// line with a block ellipsis has text: the ellipsis.
 	zeroLH := false
-	if l.quirks {
+	if l.quirks && !l.ellLine {
 		zeroLH = true
 		for _, k := range li {
 			if it := items[k]; it.kind == itText || it.kind == itBreak || it.kind == itSpace && !it.collapsible {
@@ -2172,6 +2279,12 @@ trail:
 		} else {
 			above, below = max(above, a), max(below, d)
 		}
+	}
+	if !hasContent {
+		// A line whose content a block ellipsis displaced has only the
+		// strut of the root inline box, which the ellipsis is in: the
+		// inline boxes it interrupts do not count (css-overflow-4 4.2).
+		grow = func(a, d float64) {}
 	}
 	startDetach := func(depth int) {
 		os[depth].shift = 0

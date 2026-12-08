@@ -886,9 +886,12 @@ func (l *layouter) mcRows(b *Box, m *multicol, segs []mcSeg, cssH, avail float64
 				}
 			}
 			// The content of the row: with column-wrap and no room
-			// limit, up to the forced break before the n+1st column.
+			// limit, up to the forced break before the n+1st column, and
+			// so with continue: discard, which discards the columns
+			// after the row.
 			rowEnd := s.end
-			if wrap && math.IsInf(room, 1) {
+			byBreaks := wrap && math.IsInf(room, 1) || st.Clamp.On && st.Clamp.discard
+			if byBreaks {
 				k := 0
 				for _, u := range s.units {
 					if u.forced && u.breakY > s.start+mcEps {
@@ -900,7 +903,7 @@ func (l *layouter) mcRows(b *Box, m *multicol, segs []mcSeg, cssH, avail float64
 				}
 			}
 			endsRow := func(starts []float64) bool {
-				return len(starts) <= n || wrap && math.IsInf(room, 1) && starts[n] >= rowEnd-mcEps
+				return len(starts) <= n || byBreaks && starts[n] >= rowEnd-mcEps
 			}
 			var h float64
 			var starts []float64
@@ -1027,6 +1030,9 @@ func (l *layouter) mcRows(b *Box, m *multicol, segs []mcSeg, cssH, avail float64
 				y += h + rowGap
 			}
 			from = starts[len(row)]
+		}
+		if !math.IsInf(r.discard, 1) {
+			break // what follows the overflow columns is discarded too
 		}
 		if k := seg.spanner; k != nil {
 			// From where the content before it ends, with the margin

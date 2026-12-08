@@ -163,6 +163,11 @@ func (l *layouter) ellipsize(b *Box, ln *line, ell string, edge float64, rtl, al
 		default:
 			continue
 		}
+		if fr.kind == fText && fr.blockEll && !always && strings.HasSuffix(b.st.Clamp.Ellipsis, fr.text) {
+			// The punctuation at the end of a block ellipsis that hangs
+			// does not overflow.
+			e -= l.ellipsisHang(fr.st, fr.text)
+		}
 		pcs = append(pcs, piece{i, s, e})
 		if len(pcs) == 1 || e > end {
 			end = e
@@ -172,7 +177,12 @@ func (l *layouter) ellipsize(b *Box, ln *line, ell string, edge float64, rtl, al
 	if !always && (len(pcs) == 0 || end <= edge+0.01) {
 		return
 	}
-	limit := edge - ew
+	// The ellipsis ends the line: no letter-spacing follows it, and
+	// punctuation at the end of a block ellipsis may hang.
+	limit := edge - ew + st.LetterSpacing
+	if always {
+		limit += l.ellipsisHang(st, ell)
+	}
 	start := edge
 	if len(pcs) > 0 {
 		start = min(pcs[0].s, edge)
@@ -357,7 +367,8 @@ func (l *layouter) ellipsize(b *Box, ln *line, ell string, edge float64, rtl, al
 	}
 	ex := contentEnd
 	if rtl {
-		ex = -contentEnd - ew
+		// Its letter-spacing, on the right, is not at the end of the line.
+		ex = -contentEnd - ew + st.LetterSpacing
 	}
 	var at []decoAt
 	for _, ds := range st.Decos {
@@ -391,6 +402,14 @@ func (l *layouter) ellipsize(b *Box, ln *line, ell string, edge float64, rtl, al
 			shiftFrags(ln, dx)
 		}
 	}
+}
+
+// ellipsisHang is the width of the punctuation at the end of the block
+// ellipsis ell in st that hangs (css-overflow-4 4.2): it does not take
+// room in the line.
+func (l *layouter) ellipsisHang(st *Style, ell string) float64 {
+	it := item{kind: itText, text: ell, st: st, font: l.font(st)}
+	return l.endHang(&it, true, true)
 }
 
 // lineAlign returns how text-align in st aligns a line: "end", "center",

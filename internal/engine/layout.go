@@ -37,6 +37,7 @@ type layouter struct {
 	depth         int
 	flexStruts    map[*Box]float64 // collapsed flex items: the cross size of their lines
 	clamp         *clampCtx        // the line-clamp container whose lines are laid out
+	ellLine       bool             // the line being finished has only a block ellipsis, see ellipsisBesideFloats
 	spanCtx       *Box             // the multi-column container whose content is laid out, for spanners
 	frag          *fragCtx         // how that container breaks its content
 	spanned       [][3]float64     // where the spanners laid out so far start, their height with the margin below, and where their border box ends
@@ -487,7 +488,8 @@ func (b *Box) establishesBFC() bool {
 	if st.floats() || st.outOfFlow() || st.ListRoot || clampsLines(b) || b.kind == kBlock && st.Cols.multicol() || b.spanner {
 		return true
 	}
-	if st.Overflow != "visible" && !viewportOverflow(b) {
+	// overflow: clip does not make a formatting context (css-overflow-3).
+	if st.Overflow != "visible" && st.Overflow != "clip" && !viewportOverflow(b) {
 		return true
 	}
 	switch st.Display {
@@ -501,11 +503,12 @@ func (b *Box) establishesBFC() bool {
 }
 
 // viewportOverflow tells that the overflow of b is that of the viewport:
-// b is the body and the root's overflow is visible.
+// b is the body, the root's overflow is visible, and neither contains its
+// paint (CSS Containment 2, 3.3).
 func viewportOverflow(b *Box) bool {
 	p := b.parent
 	return b.node != nil && b.node.DataAtom == atom.Body && p != nil && p.node != nil &&
-		p.node.DataAtom == atom.Html && p.st.Overflow == "visible"
+		p.node.DataAtom == atom.Html && p.st.Overflow == "visible" && !b.st.ContainPaint && !p.st.ContainPaint
 }
 
 // ---- shifting ----
@@ -1124,7 +1127,7 @@ func (l *layouter) layoutFlow(b *Box, cssH float64, mc *margins, fl *floats, col
 					y = max(y, l.spanned[len(l.spanned)-1][2])
 				}
 			}
-			y = l.clampAfterBlock(b, k, y0, y, lastLine)
+			y = l.clampAfterBlock(b, k, y0, y, cmc, lastLine)
 			// An empty child with clearance: its margins, collapsed with
 			// those of the empty siblings after it, do not collapse with
 			// b's bottom margin, and b contains them, from where the
@@ -1223,7 +1226,8 @@ func (l *layouter) layoutFlow(b *Box, cssH float64, mc *margins, fl *floats, col
 		}
 	}
 	h := end - b.y
-	if b.establishesBFC() && b.floatList != nil && !l.unclampedFloats(b) {
+	if b.establishesBFC() && b.floatList != nil && !clampsLines(b) {
+		// The floats of a line-clamp container do not make it taller.
 		if fb := b.floatList.bottom(); !math.IsInf(fb, -1) {
 			h = max(h, fb-b.y)
 		}
