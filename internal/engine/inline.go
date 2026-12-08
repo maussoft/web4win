@@ -1111,7 +1111,21 @@ func (l *layouter) layoutInline(b *Box, fl *floats) float64 {
 	// In a trial layout of balanced lines around it, the content of an
 	// inline-block or float is not balanced: that does not change its size.
 	if b.st.WrapStyle != "balance" || b.st.NoWrap || l.balanceTrial {
-		return l.breakLines(b, fl, 0)
+		c := l.clamp
+		if c == nil || c.done || b.st.Clamp.Ellipsis == "" {
+			return l.breakLines(b, fl, 0)
+		}
+		restore := l.saveInline(b, fl)
+		y := l.breakLines(b, fl, 0)
+		if n := len(b.lines); c.done && c.left != 0 && n > 0 && c.last == b.lines[n-1] && c.contentAfter {
+			// The height clamped the lines after the last one kept:
+			// they are laid out again up to it, which then makes room
+			// for the block ellipsis as when max-lines clamps them.
+			restore()
+			c.left = n
+			y = l.breakLines(b, fl, 0)
+		}
+		return y
 	}
 	return l.balanceLines(b, fl)
 }
