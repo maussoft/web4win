@@ -473,11 +473,12 @@ func (b *Box) establishesBFC() bool {
 }
 
 // viewportOverflow tells that the overflow of b is that of the viewport:
-// b is the body and the root's overflow is visible.
+// b is the body, the root's overflow is visible, and neither contains its
+// paint (CSS Containment 2, 3.3).
 func viewportOverflow(b *Box) bool {
 	p := b.parent
 	return b.node != nil && b.node.DataAtom == atom.Body && p != nil && p.node != nil &&
-		p.node.DataAtom == atom.Html && p.st.Overflow == "visible"
+		p.node.DataAtom == atom.Html && p.st.Overflow == "visible" && !b.st.ContainPaint && !p.st.ContainPaint
 }
 
 // ---- shifting ----

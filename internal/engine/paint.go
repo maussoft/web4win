@@ -182,7 +182,7 @@ func clips(b *Box) bool {
 		case atom.Html:
 			return false
 		case atom.Body:
-			if b.parent == nil || b.parent.node == nil || b.parent.node.DataAtom != atom.Html || b.parent.st.Overflow == "visible" {
+			if viewportOverflow(b) {
 				return false
 			}
 		}
@@ -193,7 +193,11 @@ func clips(b *Box) bool {
 // stackingContext paints a positioned box (or the root) and its content in
 // the CSS painting order.
 func (p *painter) stackingContext(b *Box) {
-	if b.clamped {
+	// A box after the clamp point of a line-clamp container is not
+	// painted, but the positioned boxes in it that are not hidden are,
+	// as part of it.
+	hidden := b.clamped
+	if hidden && !hasShownPositioned(b) {
 		return
 	}
 	oldFixed, oldClips := p.fixed, p.clips
@@ -234,11 +238,7 @@ func (p *painter) stackingContext(b *Box) {
 		p.pushClip(Rect{X: bb.X + left, Y: bb.Y + top, W: max(0, right-left), H: max(0, bottom-top)})
 		defer p.popClip()
 	}
-	if b.kind == kInline {
-		// A positioned inline: its content is in the lines of its block;
-		// paint its positioned descendants only.
-		p.background(b)
-	} else {
+	if !hidden {
 		p.background(b)
 	}
 	var pos []*Box
@@ -321,6 +321,17 @@ func (p *painter) stackingContext(b *Box) {
 			p.stackingContext(k)
 		}
 	}
+	if hidden {
+		for _, k := range pos {
+			if zOf(k) >= 0 {
+				p.stackingContext(k)
+			}
+		}
+		if clip {
+			p.popClip()
+		}
+		return
+	}
 	p.flowBlocks(b)
 	if t := collapsedTableOf(b); t != nil {
 		// A positioned cell, row or row group is painted after its
@@ -349,6 +360,17 @@ func (p *painter) stackingContext(b *Box) {
 		p.popClip()
 	}
 	p.outline(b)
+}
+
+// hasShownPositioned tells that a positioned box in b is not hidden by
+// a line clamp.
+func hasShownPositioned(b *Box) bool {
+	for _, k := range b.kids {
+		if k.st.positioned() && !k.clamped || hasShownPositioned(k) {
+			return true
+		}
+	}
+	return false
 }
 
 // outlines paints the outlines of the descendants of b in its stacking

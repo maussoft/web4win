@@ -346,10 +346,19 @@ func (l *layouter) hideItems(b *Box, items []item, x, y float64, fl *floats) {
 		case itAtomic:
 			hideClamped(it.box, false)
 		case itFloat:
-			hideClamped(it.box, false)
 			if fl != nil {
 				fl.list = slices.DeleteFunc(fl.list, func(f floatBox) bool { return f.box == it.box })
 			}
+			if !it.box.placed {
+				// Laid out on its own, for the absolutely positioned
+				// boxes in it whose containing block is not hidden.
+				it.box.placed = true
+				c := l.clamp
+				l.clamp = nil
+				l.layoutFloat(it.box, b, y, &floats{})
+				l.clamp = c
+			}
+			hideClamped(it.box, false)
 		case itAbs:
 			if it.box.clamped || containsBox(l.abs, it.box) {
 				continue
