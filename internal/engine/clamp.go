@@ -411,13 +411,6 @@ func clampsLines(b *Box) bool {
 		b.st.Display != "inline" && (b.inlineFC || len(b.kids) > 0)
 }
 
-// unclampedFloats tells that b is a line-clamp container whose lines were
-// not clamped: then its floats do not make it taller.
-func (l *layouter) unclampedFloats(b *Box) bool {
-	c := l.clamp
-	return c != nil && c.box == b && !(c.done && c.contentAfter)
-}
-
 // lineOverflow applies text-overflow to the lines of b, after the block
 // ellipsis when b is in a line-clamp container.
 func (l *layouter) lineOverflow(b *Box) {

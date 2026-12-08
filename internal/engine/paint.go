@@ -246,15 +246,16 @@ func (p *painter) stackingContext(b *Box) {
 	// stacking context of its own: they are in this one. cl are the clips
 	// of the boxes on the way to them, abs those that clip an absolute
 	// one: the clips of the positioned boxes, its containing blocks.
-	var hoist func(k *Box, cl, abs []overflowArea)
+	var hoist func(k *Box, cl, abs []overflowArea, fc *overflowArea)
 	withClip := func(cl []overflowArea, k *Box) []overflowArea {
 		if !clips(k) {
 			return cl
 		}
 		return append(append([]overflowArea{}, cl...), clipBox(k))
 	}
-	hoist = func(k *Box, cl, abs []overflowArea) {
+	hoist = func(k *Box, cl, abs []overflowArea, fc *overflowArea) {
 		for _, c := range paintOrder(k) {
+			cl, fc := floatClip(k, c, cl, fc)
 			if stacks(c) {
 				// In tree order, which the sort by z-index keeps.
 				c.hoisted = true
@@ -269,22 +270,23 @@ func (p *painter) stackingContext(b *Box) {
 				pos = append(pos, c)
 				if !ownContext(c) {
 					ccl := withClip(c.flowClips, c)
-					hoist(c, ccl, ccl)
+					hoist(c, ccl, ccl, fc)
 				}
 				continue
 			}
-			hoist(c, withClip(cl, c), abs)
+			hoist(c, withClip(cl, c), abs, fc)
 		}
 	}
 	// collect finds the positioned descendants; a relatively positioned
 	// one keeps the clips of the boxes on the way to it (an absolute one
 	// has its containing block above them).
-	var collect func(k *Box, cl []overflowArea)
-	collect = func(k *Box, cl []overflowArea) {
+	var collect func(k *Box, cl []overflowArea, fc *overflowArea)
+	collect = func(k *Box, cl []overflowArea, fc *overflowArea) {
 		for _, c := range paintOrder(k) {
 			if c.hoisted && !ownContext(b) && b.parent != nil {
 				continue // painted by the stacking context above
 			}
+			cl, fc := floatClip(k, c, cl, fc)
 			if stacks(c) {
 				c.flowClips = nil
 				if !c.st.outOfFlow() {
@@ -293,7 +295,7 @@ func (p *painter) stackingContext(b *Box) {
 				pos = append(pos, c)
 				if !ownContext(c) {
 					ccl := withClip(c.flowClips, c)
-					hoist(c, ccl, ccl)
+					hoist(c, ccl, ccl, fc)
 				}
 				continue
 			}
@@ -301,10 +303,14 @@ func (p *painter) stackingContext(b *Box) {
 			if clips(c) {
 				ccl = append(append([]overflowArea{}, cl...), clipBox(c))
 			}
-			collect(c, ccl)
+			collect(c, ccl, fc)
 		}
 	}
-	collect(b, nil)
+	var fc *overflowArea
+	if clampsLines(b) {
+		fc = clampFloatArea(b)
+	}
+	collect(b, nil, fc)
 	sort.SliceStable(pos, func(i, j int) bool { return zOf(pos[i]) < zOf(pos[j]) })
 	clip := clips(b)
 	if clip {
@@ -515,6 +521,34 @@ func (p *painter) flowBlocks(b *Box) {
 	}
 }
 
+// clampFloatArea is the area that the floats of line-clamp container b are
+// clipped to: above the block-end edge of its content (css-overflow-4
+// 5.3.1).
+func clampFloatArea(b *Box) *overflowArea {
+	const far = 1e6
+	return &overflowArea{r: Rect{-far, -far, 2 * far, b.y + b.h + far}}
+}
+
+// floatClip returns the clips of c, a child of k on the way to the
+// positioned boxes of a stacking context, and the clip of the floats of
+// the line-clamp container that c is in, fc: a float in it is clipped to
+// fc, and the boxes in an independent formatting context are not.
+func floatClip(k, c *Box, cl []overflowArea, fc *overflowArea) ([]overflowArea, *overflowArea) {
+	if clampsLines(k) {
+		fc = clampFloatArea(k)
+	}
+	if fc == nil {
+		return cl, nil
+	}
+	if c.isFloat() {
+		return append(append([]overflowArea{}, cl...), *fc), nil
+	}
+	if c.establishesBFC() || c.outOfFlow() {
+		return cl, nil
+	}
+	return cl, fc
+}
+
 func (p *painter) flowFloats(b *Box) {
 	if b.kind == kFlex || b.kind == kGrid {
 		return // painted whole with the items
@@ -522,8 +556,7 @@ func (p *painter) flowFloats(b *Box) {
 	if clampsLines(b) {
 		// The floats of a line-clamp container are clipped at the end
 		// of its content.
-		const far = 1e6
-		p.pushClip(Rect{-far, -far, 2 * far, b.y + b.h + far})
+		p.pushOverflow(*clampFloatArea(b))
 		defer p.popClip()
 	}
 	for _, k := range b.kids {

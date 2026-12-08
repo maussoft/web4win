@@ -1116,6 +1116,31 @@ func (l *layouter) layoutInline(b *Box, fl *floats) float64 {
 	return l.balanceLines(b, fl)
 }
 
+// ellipsisBesideFloats tells that the line li of b, beside floats that
+// leave too little room for its content, is the last line before the
+// clamp point of a line-clamp container, and that the block ellipsis fits
+// in its room avail: then the line is not moved below the floats, and its
+// content goes for the ellipsis (css-overflow-4 4.2). It returns how many
+// of the items in li come before the content.
+func (l *layouter) ellipsisBesideFloats(b *Box, items []item, li []int, avail float64) (int, bool) {
+	c := l.clamp
+	ell := b.st.Clamp.Ellipsis
+	if c == nil || c.done || c.left != 1 || ell == "" || l.textWidth(b.st, l.font(b.st), ell) > avail+0.01 {
+		return 0, false
+	}
+	for n, k := range li {
+		switch it := &items[k]; it.kind {
+		case itText, itAtomic:
+			return n, true
+		case itSpace:
+			if !it.collapsible {
+				return n, true
+			}
+		}
+	}
+	return len(li), true
+}
+
 // maxBalanced is the most lines that text-wrap: balance balances.
 const maxBalanced = 10
 
@@ -1162,14 +1187,18 @@ func (l *layouter) balanceLines(b *Box, fl *floats) float64 {
 
 // shownLeft returns how many of the items are after the content of the
 // line li that a block ellipsis of width ew leaves in the room avail: up to
-// the last break opportunity before which it fits.
-func shownLeft(items []item, li []int, avail, ew float64) int {
+// the last break opportunity before which it fits, which at a soft hyphen
+// keeps the hyphen.
+func (l *layouter) shownLeft(items []item, li []int, avail, ew float64) int {
 	for k := len(li) - 1; k >= 0; k-- {
 		it := &items[li[k]]
-		if k < len(li)-1 && !it.breakAfter {
+		if k < len(li)-1 && !it.breakAfter && !it.shy {
 			continue
 		}
-		w := 0.0
+		w, hy := 0.0, 0.0
+		if k < len(li)-1 && !it.breakAfter {
+			hy = l.textWidth(it.st, it.font, hyphenChar(it.st)) - it.st.LetterSpacing
+		}
 		for j, end := 0, 0.0; j <= k; j++ {
 			n := &items[li[j]]
 			end += n.w
@@ -1177,7 +1206,7 @@ func shownLeft(items []item, li []int, avail, ew float64) int {
 				w = end
 			}
 		}
-		if w+ew <= avail+0.01 {
+		if w+hy+ew <= avail+0.01 {
 			return len(items) - li[k] - 1
 		}
 	}
@@ -1300,6 +1329,7 @@ func (l *layouter) breakLines(b *Box, fl *floats, cut float64) float64 {
 	for guard := 0; pos < len(items) && guard < 100000; guard++ {
 		x0, x1 := fl.space(y, tryH, b.x, b.x+b.w)
 		start := pos
+		ellOnly := false // the line keeps only the block ellipsis
 		indent := 0.0
 		if first && indented(b) {
 			indent = b.st.TextIndent.Resolve(b.w)
@@ -1547,13 +1577,20 @@ func (l *layouter) breakLines(b *Box, fl *floats, cut float64) float64 {
 			i++
 		}
 		if (!content && !forced && i < len(items) || solid > avail+0.01) && fl != nil && (x0 > b.x || x1 < b.x+b.w) && len(li) > 0 {
-			// Nothing fits beside the floats: go below them.
-			if ny := fl.nextY(y); ny > y {
+			if n, ok := l.ellipsisBesideFloats(b, items, li, avail); ok {
+				// The last line before the clamp point stays beside the
+				// floats with only the block ellipsis, which fits there.
+				if n < len(li) {
+					i, li = li[n], li[:n]
+				}
+				ellOnly = true
+			} else if ny := fl.nextY(y); ny > y {
+				// Nothing fits beside the floats: go below them.
 				y = ny
 				continue
 			}
 		}
-		if len(li) == 0 && i == pos {
+		if len(li) == 0 && i == pos && !ellOnly {
 			i++ // safety: always advance
 		}
 		pos = i
@@ -1564,23 +1601,24 @@ func (l *layouter) breakLines(b *Box, fl *floats, cut float64) float64 {
 		// The ::first-line box takes part in the vertical alignment of
 		// the first line.
 		l.lineWrap = nil
+		l.ellLine = ellOnly
 		if fls != nil && len(b.lines) == 0 && fls.VAlign != "" && fls.VAlign != "baseline" {
 			l.lineWrap = &Box{kind: kInline, st: fls, parent: b}
 		}
-		var ln *line
-		if fls != nil && len(b.lines) == 0 {
-			// The strut of the first line has the font and line height
-			// of ::first-line.
-			old := b.st
-			bs := *old
-			inheritFirstLine(&bs, old, old, fls)
-			b.st = &bs
-			ln = l.finishLine(b, items, li, stack, lx, avail-hung, y, forced || pos >= len(items), first)
-			b.st = old
-		} else {
-			ln = l.finishLine(b, items, li, stack, lx, avail-hung, y, forced || pos >= len(items), first)
+		finish := func() *line {
+			if fls != nil && len(b.lines) == 0 {
+				// The strut of the first line has the font and line
+				// height of ::first-line.
+				old := b.st
+				bs := *old
+				inheritFirstLine(&bs, old, old, fls)
+				b.st = &bs
+				defer func() { b.st = old }()
+			}
+			return l.finishLine(b, items, li, stack, lx, avail-hung, y, forced || pos >= len(items), first)
 		}
-		l.lineWrap = nil
+		ln := finish()
+		l.lineWrap, l.ellLine = nil, false
 		if ln != nil && ln.h > tryH+0.01 && fl != nil && len(fl.list) > 0 {
 			// The line is taller than was thought: if the floats leave
 			// less room over its height, lay it out again in that room.
@@ -1603,7 +1641,29 @@ func (l *layouter) breakLines(b *Box, fl *floats, cut float64) float64 {
 				}
 				clampStop = stop
 				if stop && l.balanceEll > 0 {
-					shown = shownLeft(items, li, avail-cut, l.balanceEll)
+					shown = l.shownLeft(items, li, avail-cut, l.balanceEll)
+				}
+				if c := l.clamp; stop && b.st.Clamp.Ellipsis != "" && (c.contentAfter || followedByContent(b, c.box)) {
+					// The content that the block ellipsis displaces is
+					// not in the line: without it the line can be less
+					// tall, and with none left it has only its strut.
+					ew := l.textWidth(b.st, l.font(b.st), b.st.Clamp.Ellipsis)
+					end := len(items) - l.shownLeft(items, li, avail-cut, ew)
+					n := 0
+					for n < len(li) && li[n] < end {
+						n++
+					}
+					if n < len(li) && len(li) > 0 {
+						li, pos = li[:n], li[n]
+						l.ellLine = true
+						nl := finish()
+						l.ellLine = false
+						nl.x0, nl.x1 = x0, x1
+						if c.last == ln {
+							c.last = nl
+						}
+						ln = nl
+					}
 				}
 			}
 		}
@@ -1894,7 +1954,7 @@ trail:
 			}
 		}
 	}
-	if !hasContent {
+	if !hasContent && !l.ellLine {
 		// The inline boxes that start on the empty line are at its start,
 		// as containing blocks of absolute boxes in them.
 		at := x0
@@ -2015,6 +2075,12 @@ trail:
 		} else {
 			above, below = max(above, a), max(below, d)
 		}
+	}
+	if !hasContent {
+		// A line whose content a block ellipsis displaced has only the
+		// strut of the root inline box, which the ellipsis is in: the
+		// inline boxes it interrupts do not count (css-overflow-4 4.2).
+		grow = func(a, d float64) {}
 	}
 	startDetach := func(depth int) {
 		os[depth].shift = 0
