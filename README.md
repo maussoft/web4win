@@ -40,9 +40,8 @@ about 13 MB that needs nothing but Windows 10 or later.
   like it does for files from any other browser. When a download is done
   web4win asks whether to open it.
 
-Not supported: JavaScript, text and filters in SVG images, web fonts (the
-page's font names are mapped to the installed Windows fonts), CSS
-transforms, animations and multi-column layout.
+Not supported: JavaScript, text and filters in SVG images, CSS transforms
+and animations.
 
 ## Install
 

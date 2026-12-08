@@ -269,7 +269,6 @@ Found while fixing the above, outside the reftests:
 - Web fonts that GDI refuses now fall back to the next families of the
   list; not yet checked on real Windows whether GDI refuses any (seen on
   maussoft.com, not reproduced under Wine).
-- README.md says web fonts are not supported, which is no longer true.
 
 ## Next suites
 
