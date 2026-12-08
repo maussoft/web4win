@@ -165,7 +165,7 @@ func renderPart(src string, fw, fh float64, part image.Rectangle, units float64,
 	src = currentColorRe.ReplaceAllString(src, fmt.Sprintf("#%02x%02x%02x", cur.R, cur.G, cur.B))
 	src = fixArcs(src)
 	// Percentages are resolved below, once the viewport is known.
-	icon, err := oksvg.ReadIconStream(strings.NewReader(pctRe.ReplaceAllString(src, `$1="0"`)), oksvg.IgnoreErrorMode)
+	icon, err := readIcon(pctRe.ReplaceAllString(src, `$1="0"`))
 	if err != nil {
 		return nil, err
 	}
@@ -220,8 +220,7 @@ func renderPart(src string, fw, fh float64, part image.Rectangle, units float64,
 		// The background of the root element is that of the canvas.
 		draw.Draw(img, img.Bounds(), image.NewUniform(c), image.Point{}, draw.Src)
 	}
-	scanner := rasterx.NewScannerGV(w, h, img, img.Bounds())
-	icon.Draw(rasterx.NewDasher(w, h, scanner), 1)
+	icon.Draw(rasterx.NewDasher(w, h, newScanner(w, h, img)), 1)
 	return img, nil
 }
 
@@ -384,7 +383,17 @@ func readWithPercents(src string, vw, vh float64) (*oksvg.SvgIcon, error) {
 		}
 		return sm[1] + `="` + strconv.FormatFloat(v*base/100, 'f', -1, 64) + `"`
 	})
-	return oksvg.ReadIconStream(strings.NewReader(head+body), oksvg.IgnoreErrorMode)
+	return readIcon(head + body)
+}
+
+// readIcon reads SVG markup with oksvg, with the fill rules it leaves out.
+func readIcon(src string) (*oksvg.SvgIcon, error) {
+	icon, err := oksvg.ReadIconStream(strings.NewReader(markFillRules(src)), oksvg.IgnoreErrorMode)
+	if err != nil {
+		return nil, err
+	}
+	readFillRules(icon)
+	return icon, nil
 }
 
 // pathDataRe finds the d attribute of an element, with its value.

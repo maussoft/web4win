@@ -110,3 +110,41 @@ func TestFixPathArcs(t *testing.T) {
 		}
 	}
 }
+
+// fill-rule evenodd leaves the inside of two squares drawn the same way
+// round empty, as an attribute, a style property or inherited from a
+// group; nonzero fills it.
+func TestRenderFillRule(t *testing.T) {
+	const d = `d="M0 0H10V10H0Z M2.5 2.5H7.5V7.5H2.5Z"`
+	for _, c := range []struct {
+		body  string
+		empty bool
+	}{
+		{`<path ` + d + `/>`, false},
+		{`<path fill-rule="evenodd" ` + d + `/>`, true},
+		{`<path style="fill:red;fill-rule: evenodd" ` + d + `/>`, true},
+		{`<g fill-rule="evenodd"><path ` + d + `/></g>`, true},
+		{`<g fill-rule="evenodd"><path fill-rule="nonzero" ` + d + `/></g>`, false},
+		{`<path fill-rule="nonzero" ` + d + `/>`, false},
+	} {
+		src := `<svg viewBox="0 0 10 10">` + c.body + `</svg>`
+		img, err := Render(src, 40, 40, color.RGBA{A: 255})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if a := img.RGBAAt(5, 5).A; a != 255 {
+			t.Errorf("%s: ring alpha %d", c.body, a)
+		}
+		if a := img.RGBAAt(20, 20).A; (a == 0) != c.empty {
+			t.Errorf("%s: centre alpha %d, empty %v", c.body, a, c.empty)
+		}
+	}
+	// The edges are antialiased: a pixel half inside is half covered.
+	img, err := Render(`<svg viewBox="0 0 40 40"><path fill-rule="evenodd" d="M0 0H40V40H0Z M10.5 10H30V30H10.5Z"/></svg>`, 40, 40, color.RGBA{A: 255})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a := img.RGBAAt(10, 20).A; a < 120 || a > 135 {
+		t.Errorf("edge alpha %d, want about 128", a)
+	}
+}
