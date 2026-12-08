@@ -1091,7 +1091,7 @@ func (l *layouter) layoutFlow(b *Box, cssH float64, mc *margins, fl *floats, col
 					y = max(y, l.spanned[len(l.spanned)-1][2])
 				}
 			}
-			y = l.clampAfterBlock(b, k, y0, y, lastLine)
+			y = l.clampAfterBlock(b, k, y0, y, cmc, lastLine)
 			// An empty child with clearance: its margins, collapsed with
 			// those of the empty siblings after it, do not collapse with
 			// b's bottom margin, and b contains them, from where the

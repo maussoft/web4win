@@ -10,10 +10,7 @@ css/css-overflow/line-clamp/block-ellipsis-044.tentative.html
 css/css-overflow/line-clamp/block-ellipsis-045.tentative.html
 css/css-overflow/line-clamp/block-ellipsis-vertical-001.html
 css/css-overflow/line-clamp/discard/discard-multicol-003.html
-css/css-overflow/line-clamp/line-clamp-035.html
 css/css-overflow/line-clamp/line-clamp-050.html
-css/css-overflow/line-clamp/line-clamp-auto-015.html
-css/css-overflow/line-clamp/line-clamp-auto-031.html
 css/css-overflow/line-clamp/line-clamp-auto-041.html
 css/css-overflow/line-clamp/line-clamp-auto-with-ruby-001.html
 css/css-overflow/line-clamp/line-clamp-auto-with-ruby-003.html

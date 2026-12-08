@@ -1325,6 +1325,7 @@ func (l *layouter) breakLines(b *Box, fl *floats, cut float64) float64 {
 		shift(k, dx, dy)
 	}
 	tryH := strutH // the height the line is taken to have beside floats
+	lineTop := y   // where the line goes, before floats move it down
 	shown := -1    // the items after the content a block ellipsis leaves
 	for guard := 0; pos < len(items) && guard < 100000; guard++ {
 		x0, x1 := fl.space(y, tryH, b.x, b.x+b.w)
@@ -1635,6 +1636,8 @@ func (l *layouter) breakLines(b *Box, fl *floats, cut float64) float64 {
 				keep, stop := l.clampLine(b, ln, items[pos:])
 				if !keep {
 					// The line does not fit: it and what follows are hidden.
+					// So do the floats that moved it down.
+					y = lineTop
 					l.hideItems(b, items[start:], b.x, y, fl)
 					pos = start
 					break
@@ -1695,6 +1698,7 @@ func (l *layouter) breakLines(b *Box, fl *floats, cut float64) float64 {
 			}
 			b.lines = append(b.lines, ln)
 			y += ln.h
+			lineTop = y
 			for _, k := range below {
 				k.staticY = y
 			}

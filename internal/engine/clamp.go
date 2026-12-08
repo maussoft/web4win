@@ -16,6 +16,7 @@ import (
 type LineClamp struct {
 	On       bool   // continue is not auto: the box clamps its lines
 	Lines    int    // max-lines, 0 for none: then only its height clamps
+	Auto     bool   // max-lines has auto besides a number: its height clamps too
 	Ellipsis string // block-ellipsis (inherited): "" for none, else the text
 	legacy   bool   // set by -webkit-line-clamp: only for a vertical -webkit-box
 	vertical bool   // -webkit-box-orient: vertical
@@ -28,14 +29,17 @@ func (s *Style) setClamp(prop, v, lv string) {
 	switch prop {
 	case "line-clamp":
 		if lv == "none" {
-			c.On, c.Lines, c.legacy = false, 0, false
+			c.On, c.Lines, c.Auto, c.legacy = false, 0, false, false
 			c.Ellipsis = ""
 			return
 		}
-		lines, ell, ok := 0, "\u2026", false
+		// auto is that of max-lines; a second one is the block-ellipsis.
+		lines, auto, ell, ok := 0, false, "\u2026", false
 		for _, f := range css.Fields(strings.TrimSpace(v)) {
 			if n, isInt := css.Integer(f); isInt && n > 0 && lines == 0 {
 				lines, ok = n, true
+			} else if strings.EqualFold(f, "auto") && !auto {
+				auto, ok = true, true
 			} else if e, isEll := parseBlockEllipsis(f); isEll {
 				ell, ok = e, true
 			} else {
@@ -43,20 +47,27 @@ func (s *Style) setClamp(prop, v, lv string) {
 			}
 		}
 		if ok {
-			c.On, c.Lines, c.Ellipsis, c.legacy, c.discard = true, lines, ell, false, false
+			c.On, c.Lines, c.Auto, c.Ellipsis, c.legacy, c.discard = true, lines, auto && lines > 0, ell, false, false
 		}
 	case "-webkit-line-clamp":
 		if lv == "none" {
-			c.On, c.Lines, c.legacy = false, 0, false
+			c.On, c.Lines, c.Auto, c.legacy = false, 0, false, false
 		} else if n, ok := css.Integer(lv); ok && n > 0 {
-			c.On, c.Lines, c.Ellipsis, c.legacy = true, n, "\u2026", true
+			c.On, c.Lines, c.Auto, c.Ellipsis, c.legacy = true, n, false, "\u2026", true
 		}
 	case "max-lines":
-		if lv == "none" {
-			c.Lines = 0
-		} else if n, ok := css.Integer(lv); ok && n > 0 {
-			c.Lines = n
+		// <integer [1,∞]> || auto, and none of older drafts.
+		lines, auto := 0, false
+		for _, f := range strings.Fields(lv) {
+			if n, ok := css.Integer(f); ok && n > 0 && lines == 0 {
+				lines = n
+			} else if (f == "auto" || f == "none") && !auto {
+				auto = true
+			} else {
+				return
+			}
 		}
+		c.Lines, c.Auto = lines, auto && lines > 0
 	case "continue":
 		switch lv {
 		case "auto":
@@ -187,14 +198,14 @@ func (l *layouter) startClamp(b *Box, cssH float64) func() {
 	switch {
 	case clampsLines(b):
 		unclamp(b)
-		// Without max-lines the height clamps the lines. With it the
-		// max-height still does, though not for -webkit-line-clamp; the
-		// content overflows a fixed height.
+		// With max-lines auto the height clamps the lines, with a
+		// number of lines only they do, and the content overflows the
+		// height; with both the one that clamps first does.
 		h := math.Inf(1)
-		if cssH >= 0 && b.st.Clamp.Lines == 0 {
-			h = cssH
-		}
-		if b.st.Clamp.Lines == 0 || !b.st.Clamp.legacy {
+		if b.st.Clamp.Lines == 0 || b.st.Clamp.Auto {
+			if cssH >= 0 {
+				h = cssH
+			}
 			h = b.clampH(h, b.parentHeight())
 		}
 		c := &clampCtx{box: b, left: -1, limit: h, heights: map[*Box]float64{}}
@@ -262,7 +273,12 @@ func hideFixed(b *Box, posHidden, fixedHidden bool) {
 // with a height, or a min or max height that applies, ends there, with
 // what overflows it.
 func (c *clampCtx) bottom(b *Box, y float64) float64 {
-	var m margins
+	return c.bottomAfter(b, y, margins{})
+}
+
+// bottomAfter is bottom with the margins m after y, which collapse with
+// those of the blocks.
+func (c *clampCtx) bottomAfter(b *Box, y float64, m margins) float64 {
 	for k := b; k != nil && k != c.box; k = k.parent {
 		if h, ok := c.heights[k]; ok {
 			y, m = k.y+h, margins{}
@@ -376,10 +392,11 @@ func (l *layouter) clampBlock(b, k *Box, y, cssH float64, fl *floats) bool {
 	return true
 }
 
-// clampAfterBlock checks a child k of b that was laid out from y0 and
-// counted no lines: when it does not fit, or its first line did not, the
-// clamp point is before it. It returns where the content of b goes on.
-func (l *layouter) clampAfterBlock(b, k *Box, y0, y float64, linesBefore *line) float64 {
+// clampAfterBlock checks a child k of b that was laid out from y0, with
+// the margins after it, and counted no lines: when it does not fit, or
+// its first line did not, the clamp point is before it. It returns where
+// the content of b goes on.
+func (l *layouter) clampAfterBlock(b, k *Box, y0, y float64, after *margins, linesBefore *line) float64 {
 	c := l.clamp
 	if c == nil || c.last != linesBefore {
 		return y
@@ -389,7 +406,9 @@ func (l *layouter) clampAfterBlock(b, k *Box, y0, y float64, linesBefore *line) 
 		hideClamped(k, false)
 		return y0
 	}
-	if c.bottom(b, y) > c.box.y+c.limit+0.01 {
+	// The margins after k, those of the empty blocks that they collapse
+	// through included, count.
+	if c.bottomAfter(b, y, margins{pos: after.pos, neg: after.neg}) > c.box.y+c.limit+0.01 {
 		c.done, c.contentAfter = true, true
 		hideClamped(k, false)
 		return y0
