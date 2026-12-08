@@ -27,7 +27,6 @@ css/css-overflow/scroll-markers/root-scroll-marker.html
 css/css-overflow/scroll-markers/scroll-marker-group-016.html
 css/css-overflow/scroll-markers/scroll-marker-selection-in-2d.html
 css/css-overflow/scrollbar-gutter-root-both-edges.html
-css/css-overflow/text-overflow-006.html
 css/css-overflow/text-overflow-ellipsis-bidi-grapheme-001.html
 css/css-overflow/text-overflow-ellipsis-vertical-001.html
 css/css-overflow/text-overflow-ellipsis-vertical-rtl-001.html

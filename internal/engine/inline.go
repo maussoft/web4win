@@ -1608,8 +1608,9 @@ func (l *layouter) breakLines(b *Box, fl *floats, cut float64) float64 {
 					i, li = li[n], li[:n]
 				}
 				ellOnly = true
-			} else if ny := fl.nextY(y); ny > y {
-				// Nothing fits beside the floats: go below them.
+			} else if ny := fl.nextY(y); ny > y && !b.st.NoWrap {
+				// Nothing fits beside the floats: go below them. Lines
+				// that do not wrap stay, and overflow.
 				y = ny
 				continue
 			}
