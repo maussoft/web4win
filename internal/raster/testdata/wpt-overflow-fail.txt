@@ -3,8 +3,6 @@ css/css-overflow/clip-003.html
 css/css-overflow/grid-orthogonal-writing-mode-with-scrollable-descendant.html
 css/css-overflow/input-scrollable-region-001.html
 css/css-overflow/line-clamp/block-ellipsis-030.html
-css/css-overflow/line-clamp/block-ellipsis-032.html
-css/css-overflow/line-clamp/block-ellipsis-035.html
 css/css-overflow/line-clamp/block-ellipsis-043.tentative.html
 css/css-overflow/line-clamp/block-ellipsis-044.tentative.html
 css/css-overflow/line-clamp/block-ellipsis-045.tentative.html
@@ -23,10 +21,7 @@ css/css-overflow/line-clamp/line-clamp-balance-008.html
 css/css-overflow/line-clamp/line-clamp-form-select-001.tentative.html
 css/css-overflow/line-clamp/line-clamp-with-abspos-024.html
 css/css-overflow/line-clamp/line-clamp-with-abspos-025.html
-css/css-overflow/line-clamp/line-clamp-with-text-overflow-first-line-001.html
 css/css-overflow/line-clamp/line-clamp-with-text-overflow-grapheme-001.html
-css/css-overflow/line-clamp/line-clamp-with-text-overflow-hanging-punctuation-001.html
-css/css-overflow/line-clamp/webkit-line-clamp-053.html
 css/css-overflow/margin-block-end-scroll-area-001.html
 css/css-overflow/orthogonal-writing-mode-with-scrollable-descendant.html
 css/css-overflow/overflow-body-propagation-010.html

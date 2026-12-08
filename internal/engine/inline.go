@@ -1606,6 +1606,7 @@ func (l *layouter) breakLines(b *Box, fl *floats, cut float64) float64 {
 		if fls != nil && len(b.lines) == 0 && fls.VAlign != "" && fls.VAlign != "baseline" {
 			l.lineWrap = &Box{kind: kInline, st: fls, parent: b}
 		}
+		ellW := 0.0 // the room kept for a block ellipsis
 		finish := func() *line {
 			if fls != nil && len(b.lines) == 0 {
 				// The strut of the first line has the font and line
@@ -1616,7 +1617,7 @@ func (l *layouter) breakLines(b *Box, fl *floats, cut float64) float64 {
 				b.st = &bs
 				defer func() { b.st = old }()
 			}
-			return l.finishLine(b, items, li, stack, lx, avail-hung, y, forced || pos >= len(items), first)
+			return l.finishLine(b, items, li, stack, lx, avail-hung-ellW, y, forced || pos >= len(items), first)
 		}
 		ln := finish()
 		l.lineWrap, l.ellLine = nil, false
@@ -1649,18 +1650,35 @@ func (l *layouter) breakLines(b *Box, fl *floats, cut float64) float64 {
 				if c := l.clamp; stop && b.st.Clamp.Ellipsis != "" && (c.contentAfter || followedByContent(b, c.box)) {
 					// The content that the block ellipsis displaces is
 					// not in the line: without it the line can be less
-					// tall, and with none left it has only its strut.
+					// tall, and with none left it has only its strut. A
+					// justified line is justified with the ellipsis.
 					ew := l.textWidth(b.st, l.font(b.st), b.st.Clamp.Ellipsis)
-					end := len(items) - l.shownLeft(items, li, avail-cut, ew)
+					end := len(items) - l.shownLeft(items, li, avail-cut, ew-l.ellipsisHang(b.st, b.st.Clamp.Ellipsis))
 					n := 0
 					for n < len(li) && li[n] < end {
 						n++
 					}
-					if n < len(li) && len(li) > 0 {
-						li, pos = li[:n], li[n]
+					// The white space that would hang at its end goes.
+					for n > 0 {
+						if it := &items[li[n-1]]; (it.kind == itSpace || it.kind == itText) && (it.collapsible || it.hang != 0) {
+							n--
+							continue
+						}
+						break
+					}
+					if n < len(li) || b.st.TextAlign == "justify" && len(li) > 0 {
+						if n < len(li) {
+							li, pos = li[:n], li[n]
+						}
 						l.ellLine = true
+						if b.st.TextAlign == "justify" {
+							ellW = ew
+						}
 						nl := finish()
-						l.ellLine = false
+						if nl.rtl && ellW > 0 {
+							shiftFrags(nl, ellW) // the ellipsis is on the left
+						}
+						l.ellLine, ellW = false, 0
 						nl.x0, nl.x1 = x0, x1
 						if c.last == ln {
 							c.last = nl
