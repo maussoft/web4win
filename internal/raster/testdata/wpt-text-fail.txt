@@ -64,7 +64,6 @@ css/css-text/letter-spacing/letter-spacing-nesting-001.html
 css/css-text/letter-spacing/letter-spacing-nesting-002.html
 css/css-text/letter-spacing/letter-spacing-nesting-003.xht
 css/css-text/letter-spacing/letter-spacing-percent-001.html
-css/css-text/letter-spacing/letter-spacing-trim-end-001.html
 css/css-text/line-break/line-break-anywhere-005.html
 css/css-text/line-break/line-break-anywhere-and-white-space-009.html
 css/css-text/line-break/line-break-loose-015.xht

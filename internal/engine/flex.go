@@ -178,7 +178,7 @@ func flexAlign(k, c *Box, ax flexAxes) string {
 // box, or 0.
 func (b *Box) aspectRatio() float64 {
 	natural := b.kind == kReplaced && b.intrW > 0 && b.intrH > 0 && !b.noRatio
-	if b.st.AspectRatio > 0 && (!b.st.AspectAuto || !natural) {
+	if b.st.AspectRatio > 0 && (!b.st.AspectAuto || !natural) && !internalTable(b.st.Display) {
 		return b.st.AspectRatio
 	}
 	if natural {
@@ -198,6 +198,14 @@ func (l *layouter) layoutFlex(c *Box, cssH float64) {
 // -1, whose percentages of heights resolve against pctH, or not at all
 // when that is -1: a flex item can have a height that is not definite.
 func (l *layouter) layoutFlexPct(c *Box, cssH, pctH float64) {
+	if cssH >= 0 && (c.st.MinHeight.Content() || c.st.MaxHeight.Content()) {
+		// min-height or max-height of min-content or max-content: the
+		// height of the content is that of an auto height.
+		l.layoutFlexPct(c, -1, -1)
+		if h := c.kwClampH(cssH, c.h); h != cssH {
+			cssH, pctH = h, h
+		}
+	}
 	if cssH < 0 && c.blockRatio() > 0 && c.st.Height.Auto {
 		// The height follows from the width through aspect-ratio, and
 		// the content may make it taller.
@@ -367,7 +375,15 @@ func (l *layouter) layoutFlexSized(c *Box, cssH, pctH float64) {
 			l.flexItemLayout(k, c, it.main, h, true, false)
 		} else {
 			if it.ratioCross {
-				it.crossW = k.clampW(k.ratioConv(it.main, true), c.w)
+				w := k.ratioConv(it.main, true)
+				if k.kind != kReplaced && k.st.MinWidth.Auto && k.st.MinWidth.Kw == css.KwNone && k.st.Overflow == "visible" {
+					// Not narrower than its content (css-sizing-4 5.1).
+					mn, _ := l.intrinsicWith(k, func(st *Style) {
+						st.Height, st.MinHeight, st.MaxHeight = css.Auto, css.Auto, css.Auto
+					})
+					w = max(w, mn-k.bpH())
+				}
+				it.crossW = k.clampW(w, c.w)
 			}
 			l.flexItemLayout(k, c, it.crossW, it.main, pctMain >= 0 || it.defBasis, false)
 		}
@@ -913,6 +929,14 @@ func (l *layouter) newFlexItem(k, c *Box, ax flexAxes, pctMain float64) *flexIte
 				k.st = saved
 				mn, mx = k.w+k.bpH(), k.w+k.bpH()
 				it.ratioCross = true
+			case k.kind != kReplaced && ratio > 0:
+				// Its width follows from the height it flexes to: for
+				// the flex base size, it is fit-content, without its
+				// min and max heights through the ratio (9.2.3 E).
+				mn, mx = l.intrinsicWith(k, func(st *Style) {
+					st.MinHeight, st.MaxHeight = css.Auto, css.Auto
+				})
+				it.ratioCross = true
 			}
 			cross = k.clampW(min(max(mn, avail), mx)-k.bpH(), c.w)
 		}
@@ -948,7 +972,7 @@ func (l *layouter) newFlexItem(k, c *Box, ax flexAxes, pctMain float64) *flexIte
 		default:
 			m := l.flexItemMeasure(k, c, cross, -1, false, true)
 			contentMain = m.h
-			if k.kind == kBlock || k.kind == kFlex {
+			if (k.kind == kBlock || k.kind == kFlex) && k.st.ContainSize&2 == 0 {
 				contentMain = m.contentH
 			}
 		}
@@ -1041,10 +1065,29 @@ func (l *layouter) newFlexItem(k, c *Box, ax flexAxes, pctMain float64) *flexIte
 			if ratio > 0 && k.kind != kReplaced {
 				m := l.flexItemMeasure(k, c, cross, -1, false, true)
 				h := m.h
-				if k.kind == kBlock || k.kind == kFlex {
+				if (k.kind == kBlock || k.kind == kFlex) && k.st.ContainSize&2 == 0 {
 					h = m.contentH
 				}
 				s = max(s, h)
+			}
+		}
+		if ratio > 0 {
+			// The definite min and max cross sizes clamp it through the
+			// ratio (4.5).
+			if row {
+				if !ks.MaxHeight.Auto && (!ks.MaxHeight.IsPct() || cbH >= 0) {
+					s = min(s, k.ratioConv(k.contentHeight(ks.MaxHeight, cbH), true))
+				}
+				if !ks.MinHeight.Auto && (!ks.MinHeight.IsPct() || cbH >= 0) {
+					s = max(s, k.ratioConv(k.contentHeight(ks.MinHeight, cbH), true))
+				}
+			} else {
+				if !ks.MaxWidth.Auto {
+					s = min(s, k.ratioConv(k.contentWidth(ks.MaxWidth, c.w), false))
+				}
+				if !ks.MinWidth.Auto {
+					s = max(s, k.ratioConv(k.contentWidth(ks.MinWidth, c.w), false))
+				}
 			}
 		}
 		s = min(s, it.maxMain)
@@ -1424,6 +1467,32 @@ func (l *layouter) flexColumnIntrinsic(b *Box, kids []*Box) (float64, float64) {
 		}
 		ends = append(ends, len(hs))
 	}
+	if !math.IsInf(limit, 1) {
+		// In a container of a definite height, the items of a line grow
+		// into the room left in it, and those with an aspect ratio
+		// widen with them.
+		i := 0
+		for _, j := range ends {
+			free, grow := limit-gapMain*float64(j-i-1), 0.0
+			for n, h := range hs[i:j] {
+				free -= h
+				grow += kids[i+n].st.Grow
+			}
+			for n := i; free > 0 && grow > 0 && n < j; n++ {
+				k := kids[n]
+				ks := k.st
+				if k.aspectRatio() <= 0 || !ks.Width.Auto || ks.Width.Px == -1 || ks.Grow == 0 {
+					continue
+				}
+				h := hs[n] - k.bpV() - k.m[0] - k.m[2] + free*ks.Grow/max(grow, 1)
+				if !ks.MaxHeight.Auto && !ks.MaxHeight.IsPct() {
+					h = min(h, k.contentHeight(ks.MaxHeight, 0))
+				}
+				ws[n] = max(ws[n], k.clampW(k.ratioConv(h, true), -1)+k.bpH()+k.m[1]+k.m[3])
+			}
+			i = j
+		}
+	}
 	mx, i := 0.0, 0
 	for li, j := range ends {
 		if li > 0 {
@@ -1459,6 +1528,18 @@ func (l *layouter) contentIntrinsic(b *Box) (float64, float64) {
 			cp.MaxWidth = st.MaxWidth
 		}
 	}
+	b.st, b.intrDone = &cp, false
+	mn, mx := l.intrinsic(b)
+	b.st, b.minW, b.maxW, b.intrDone = saved, mn0, mx0, done
+	return mn, mx
+}
+
+// intrinsicWith returns the min-content and max-content widths of the
+// border box of b as they are with its style changed by f.
+func (l *layouter) intrinsicWith(b *Box, f func(*Style)) (float64, float64) {
+	saved, mn0, mx0, done := b.st, b.minW, b.maxW, b.intrDone
+	cp := *saved
+	f(&cp)
 	b.st, b.intrDone = &cp, false
 	mn, mx := l.intrinsic(b)
 	b.st, b.minW, b.maxW, b.intrDone = saved, mn0, mx0, done
@@ -1631,6 +1712,15 @@ func (l *layouter) flexItemLayout(k, c *Box, w, h float64, hDef, ignoreH bool) {
 		cssH = k.definiteHeight(c.cssHeight)
 		pctH = cssH
 	}
+	if h < 0 && cssH < 0 && k.st.ContainSize&2 != 0 && k.kind != kReplaced && k.kind != kTable && k.kind != kInline {
+		// Size containment: the height of the content is that of
+		// contain-intrinsic-size.
+		cssH = max(0, k.st.CISH)
+		if !ignoreH {
+			cssH = k.clampH(cssH, c.cssHeight)
+		}
+		pctH = cssH
+	}
 	k.lines = nil
 	k.spanRects, k.spanSt, k.atomRects = nil, nil, nil
 	switch k.kind {
@@ -1685,6 +1775,14 @@ func (l *layouter) flexItemLayout(k, c *Box, w, h float64, hDef, ignoreH bool) {
 	default:
 		k.floatList = &floats{}
 		mc := margins{}
+		k.ratioGrow = false
+		if h < 0 && !ignoreH && pctH < 0 && c.kind == kGrid {
+			// A grid item of auto height takes it from its aspect ratio,
+			// as a block does; a flex container sizes its items itself.
+			if rh := k.ratioHeight(c.cssHeight); rh >= 0 {
+				pctH, k.ratioGrow = rh, k.ratioGrows()
+			}
+		}
 		l.layoutChildren(k, pctH, &mc, k.floatList, false)
 	}
 	if h >= 0 && k.kind != kTable { // a table grows to fit its content

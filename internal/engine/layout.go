@@ -20,7 +20,9 @@ type layouter struct {
 	clearCtx *clearCtx // set while clearance is computed
 	// The floats that have the style of a ::first-line.
 	firstLineDone map[*Box]bool
-	quirks        bool // the document is in quirks mode
+	quirks        bool    // the document is in quirks mode
+	intrAt        *Box    // the box whose intrinsic sizes intrinsicAt measures,
+	intrAtW       float64 // in a containing block this wide
 	doc           *Document
 	fonts         FontSource
 	fcache        map[string]Font
@@ -352,6 +354,10 @@ func (b *Box) bpV() float64  { return b.b[0] + b.b[2] + b.p[0] + b.p[2] }
 // contentWidth converts a specified width to the width of the content box.
 // stretch() gives the size of the margin box.
 func (b *Box) contentWidth(l css.Length, cbW float64) float64 {
+	if b.room > 0 && l.Kw == css.KwStretch && l.Pct == 100 && l.Px == 0 {
+		// The stretch keyword of min-width or max-width, beside floats.
+		cbW = b.room - 1
+	}
 	w := l.Resolve(cbW)
 	if l.Kw == css.KwStretch {
 		w -= b.m[1] + b.m[3]
@@ -364,7 +370,12 @@ func (b *Box) contentWidth(l css.Length, cbW float64) float64 {
 
 func (b *Box) contentHeight(l css.Length, cbH float64) float64 {
 	h := l.Resolve(cbH)
-	if l.Kw == css.KwStretch {
+	switch {
+	case l.Kw == css.KwStretch && l.Pct == 100 && l.Px == 0:
+		// The stretch keyword of min-height and max-height, which is
+		// stretch(100%): the stretch-fit height.
+		h -= b.stretchMarginsV()
+	case l.Kw == css.KwStretch:
 		h -= b.m[0] + b.m[2]
 	}
 	if b.st.BoxSizing == "border-box" || l.Kw == css.KwStretch {
@@ -391,15 +402,33 @@ func (b *Box) clampW(w, cbW float64) float64 {
 // definiteHeight returns the content height that CSS gives, or -1.
 func (b *Box) definiteHeight(cbH float64) float64 {
 	h := b.st.Height
-	if h.Auto && h.Kw == css.KwStretch && cbH >= 0 && b.kind != kReplaced {
+	if h.Auto && h.Kw == css.KwStretch && cbH >= 0 {
 		// The margin box fills the containing block.
-		return b.clampH(b.calcH(h, max(0, cbH-b.m[0]-b.m[2]-b.bpV()), cbH), cbH)
+		return b.clampH(b.calcH(h, max(0, cbH-b.stretchMarginsV()-b.bpV()), cbH), cbH)
 	}
 	if h.Auto || h.IsPct() && cbH < 0 {
 		return -1
 	}
 	// min-height and max-height limit it, also for percentages inside.
 	return b.clampH(b.contentHeight(h, cbH), cbH)
+}
+
+// stretchMarginsV returns the vertical margins that the stretch-fit
+// height of b leaves room for. In block layout, a margin at an edge of
+// the parent without border or padding there counts as 0, unless the
+// parent is an independent formatting context (css-sizing-4 6.1): it
+// would collapse with that of the parent.
+func (b *Box) stretchMarginsV() float64 {
+	top, bottom := b.m[0], b.m[2]
+	if p := b.parent; p != nil && p.kind == kBlock && !b.isFloat() && !b.outOfFlow() && !p.establishesBFC() {
+		if p.b[0] == 0 && p.p[0] == 0 {
+			top = 0
+		}
+		if p.b[2] == 0 && p.p[2] == 0 {
+			bottom = 0
+		}
+	}
+	return top + bottom
 }
 
 func (b *Box) clampH(h, cbH float64) float64 {
@@ -587,7 +616,7 @@ func (l *layouter) layoutBlockLevel(b *Box, x, y, cbW, cbH float64, mc *margins,
 			own.add(b.m[0])
 			if b.kind == kBlock && !b.inlineFC && b.b[0] == 0 && b.p[0] == 0 && !b.establishesBFC() {
 				l.clearCtx = &clearCtx{fl: fl, y: y, before: *mc}
-				l.adjoiningMargins(b.kids, cbW, &own)
+				l.adjoiningMargins(b.kids, l.flowWidth(b, cbW), &own)
 				l.clearCtx = nil
 			}
 			hyp := *mc
@@ -652,19 +681,20 @@ func (l *layouter) layoutBlockLevel(b *Box, x, y, cbW, cbH float64, mc *margins,
 		// One of auto width needs room for its margins, borders and
 		// padding.
 		if b.kind != kReplaced {
-			bw := b.bpH()
-			if !st.Width.Auto {
-				bw = b.contentWidth(st.Width, cbW) + b.bpH()
-				if st.BoxSizing == "border-box" {
-					bw -= b.bpH()
-				}
-			}
 			// The border box goes between the floats and inside the
 			// margins, which may overlap the floats. A right margin
 			// without floats on the right gives way when the box is
 			// over-constrained.
 			need := func() bool {
 				lb, rb := l.besideEdges(b, fl, top, h, l0, r0, x, cbW, true)
+				bw := b.bpH()
+				if !st.Width.Auto {
+					// min-width: stretch and max-width: stretch fill the
+					// room here.
+					b.room = rb - lb + b.m[1] + b.m[3] + 1
+					bw += b.clampW(b.contentWidth(st.Width, cbW), cbW)
+					b.room = 0
+				}
 				if bw > rb-lb+0.01 {
 					return true
 				}
@@ -693,13 +723,9 @@ func (l *layouter) layoutBlockLevel(b *Box, x, y, cbW, cbH float64, mc *margins,
 				l0, r0 = fl.avoid(top, h, x, x+cbW)
 			}
 		}
-		if b.kind != kReplaced {
-			lb, rb := l.besideEdges(b, fl, top, h, l0, r0, x, cbW, false)
-			rb = max(lb, rb)
-			ax, avail = lb-b.m[3], rb+b.m[1]-(lb-b.m[3])
-		} else {
-			ax, avail = l0, r0-l0
-		}
+		lb, rb := l.besideEdges(b, fl, top, h, l0, r0, x, cbW, false)
+		rb = max(lb, rb)
+		ax, avail = lb-b.m[3], rb+b.m[1]-(lb-b.m[3])
 	}
 	l.blockWidth(b, ax, avail, cbW, cbH)
 	if b.kind == kTable {
@@ -769,11 +795,13 @@ func (l *layouter) layoutBlockLevel(b *Box, x, y, cbW, cbH float64, mc *margins,
 	case kGrid:
 		l.layoutGrid(b, cbHeight)
 	case kReplaced:
+		b.room = avail + 1
 		if st.Width.Auto && st.Width.Kw == css.KwStretch {
 			l.replacedSize(b, avail, cbH)
 		} else {
 			l.replacedSize(b, cbW, cbH)
 		}
+		b.room = 0
 	default:
 		var inner *floats
 		if bfc {
@@ -788,11 +816,15 @@ func (l *layouter) layoutBlockLevel(b *Box, x, y, cbW, cbH float64, mc *margins,
 		// that room.
 		for try := 0; bfc && st.Width.Auto && b.kind == kBlock && fl != nil && len(fl.list) > 0 && try < 4; try++ {
 			bt := b.y - b.b[0] - b.p[0]
-			l0, r0 := fl.avoid(bt, max(1, b.h+b.bpV()), x, x+cbW)
-			if r0-l0 >= avail-0.01 {
+			bh := max(1, b.h+b.bpV())
+			l0, r0 := fl.avoid(bt, bh, x, x+cbW)
+			// Its margins may still overlap the floats.
+			lb, rb := l.besideEdges(b, fl, bt, bh, l0, r0, x, cbW, false)
+			rb = max(lb, rb)
+			if rb+b.m[1]-(lb-b.m[3]) >= avail-0.01 {
 				break
 			}
-			ax, avail = l0, r0-l0
+			ax, avail = lb-b.m[3], rb+b.m[1]-(lb-b.m[3])
 			l.blockWidth(b, ax, avail, cbW, cbH)
 			unplaceFloats(b)
 			inner = &floats{}
@@ -831,6 +863,8 @@ func (l *layouter) blockWidth(b *Box, x, avail, cbW, cbH float64) {
 	}
 	var w float64
 	autoW := st.Width.Auto
+	b.room = avail + 1
+	defer func() { b.room = 0 }()
 	if widthKeywords(st) && b.kind != kReplaced {
 		l.intrinsicAt(b, cbW)
 	}
@@ -2299,6 +2333,16 @@ type clearCtx struct {
 	before margins
 }
 
+// flowWidth returns the content width of a block in normal flow in a
+// containing block cbW wide, before it is laid out: the width that the
+// percentages of its children resolve against.
+func (l *layouter) flowWidth(b *Box, cbW float64) float64 {
+	l.blockWidth(b, 0, cbW, cbW, -1)
+	w := b.w
+	l.resolveEdges(b, cbW) // blockWidth gives auto margins their size
+	return w
+}
+
 // adjoiningMargins adds to m the top margins of the boxes in kids that
 // collapse with it before any content: those of the first in-flow box and
 // of its first children, and both margins of empty boxes on the way.
@@ -2328,7 +2372,7 @@ func (l *layouter) adjoiningMargins(kids []*Box, cbW float64, m *margins) bool {
 				tmp := *m
 				tmp.add(k.m[0])
 				if !k.inlineFC && k.b[0] == 0 && k.p[0] == 0 && !k.establishesBFC() {
-					l.adjoiningMargins(k.kids, cbW, &tmp)
+					l.adjoiningMargins(k.kids, l.flowWidth(k, cbW), &tmp)
 				}
 				all := c.before
 				all.add(tmp.pos)
@@ -2345,7 +2389,7 @@ func (l *layouter) adjoiningMargins(kids []*Box, cbW float64, m *margins) bool {
 		}
 		empty := k.inlineFC && !hasInlineContent(k) && len(k.kids) == 0 || !k.inlineFC && len(k.kids) == 0
 		if !empty {
-			if k.inlineFC || !l.adjoiningMargins(k.kids, cbW, m) {
+			if k.inlineFC || !l.adjoiningMargins(k.kids, l.flowWidth(k, cbW), m) {
 				return false
 			}
 		}

@@ -35,6 +35,10 @@ func (l *layouter) intrinsic(b *Box) (float64, float64) {
 	}
 	st := b.st
 	l.resolveEdges(b, 0)
+	if b == l.intrAt && l.intrAtW >= 0 && b.cb == nil {
+		b.p[0] = max(0, st.Padding[0].Resolve(l.intrAtW))
+		b.p[2] = max(0, st.Padding[2].Resolve(l.intrAtW))
+	}
 	bp := b.bpH()
 	var mn, mx float64
 	switch {
@@ -988,6 +992,15 @@ func (l *layouter) tableRows(t *Box) {
 		cbH = p.cssHeight
 	}
 	hh := t.definiteHeight(cbH)
+	if r := t.st.AspectRatio; hh < 0 && r > 0 && t.st.Height.Auto {
+		// aspect-ratio gives it the height that goes with its width, as
+		// a minimum, as the rows are never shorter than their content.
+		if t.ratioOnContent() {
+			hh = t.w / r
+		} else {
+			hh = max(0, (t.w+t.bpH())/r-t.bpV())
+		}
+	}
 	definite := hh >= 0
 	if hh >= 0 || !t.st.MinHeight.Auto {
 		hh = t.clampH(max(hh, 0), cbH)
