@@ -24,6 +24,7 @@ type layouter struct {
 	doc           *Document
 	fonts         FontSource
 	fcache        map[string]Font
+	posSynth      map[*Style]*Style // the styles of synthesized super- and subscripts, see positionSynth
 	vw, vh        float64
 	scale         float64
 	abs           []*Box  // absolutely positioned boxes, laid out at the end

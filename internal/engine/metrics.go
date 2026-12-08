@@ -53,6 +53,13 @@ type FeatureChecker interface {
 	HasFeature(tag string) bool
 }
 
+// SubstitutionChecker is a Font that tells whether its first available
+// font has a glyph for each character of a text that an OpenType feature,
+// such as "sups", substitutes.
+type SubstitutionChecker interface {
+	SubstitutesAll(text, tag string) bool
+}
+
 // hasFeature tells whether the font of s has the OpenType feature tag.
 func (s *Style) hasFeature(tag string) bool {
 	f, ok := s.fonts.font(s).(FeatureChecker)

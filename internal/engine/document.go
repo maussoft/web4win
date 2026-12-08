@@ -377,27 +377,61 @@ func (d *Document) SetSheet(u, text string, ok bool) {
 // and that are not loaded yet.
 func (d *Document) ImageRequests() []string {
 	var out []string
-	for u := range d.wanted {
-		if _, ok := d.Images[u]; !ok && !d.failed[u] {
-			out = append(out, u)
+	seen := map[string]bool{}
+	for k := range d.wanted {
+		if _, ok := d.Images[k]; !ok && !d.failed[k] {
+			// An image with an integrity check is the file at its URL.
+			if u, _ := splitIntegrity(k); !seen[u] {
+				seen[u] = true
+				out = append(out, u)
+			}
 		}
 	}
 	return out
 }
 
-// SetImage hands in an image; nil marks it as failed.
+// SetImage hands in an image; nil marks it as failed. The images of
+// url()s with an integrity() modifier fail, as the file is not known;
+// see SetImageData.
 func (d *Document) SetImage(u string, img image.Image) {
+	d.SetImageData(u, img, nil)
+}
+
+// SetImageData hands in an image and the file it was decoded from, which
+// the url()s with an integrity() modifier check; img nil marks it as
+// failed.
+func (d *Document) SetImageData(u string, img image.Image, data []byte) {
+	var ds digests
+	for k := range d.wanted {
+		ku, meta := splitIntegrity(k)
+		if ku != u || meta == "" {
+			continue
+		}
+		if ds == nil && data != nil {
+			ds = digestsOf(data)
+		}
+		if img == nil || !integrityMatches(meta, ds) {
+			d.failed[k] = true
+		} else {
+			d.Images[k] = d.imageView(u, img)
+		}
+	}
 	if img == nil {
 		d.failed[u] = true
 		return
 	}
+	d.Images[u] = d.imageView(u, img)
+}
+
+// imageView is the image at u: an SVG image may have a view that the
+// fragment of u names.
+func (d *Document) imageView(u string, img image.Image) image.Image {
 	if si, ok := img.(*svg.Image); ok && si.Src != "" {
-		// A fragment can name a view of an SVG image.
 		if _, frag, ok := strings.Cut(u, "#"); ok {
-			img = si.View(frag)
+			return si.View(frag)
 		}
 	}
-	d.Images[u] = img
+	return img
 }
 
 func (d *Document) wantImage(u string) {

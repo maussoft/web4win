@@ -92,11 +92,59 @@ func Func(s string) (name, args string, ok bool) {
 
 // URL returns the address in url(...), or "" when s is not a url.
 func URL(s string) string {
+	u, _ := URLIntegrity(s)
+	return u
+}
+
+// URLIntegrity returns the address in url(...) and the metadata of its
+// integrity() modifier, "" when it has none. A quoted address may be
+// followed by the request URL modifiers of CSS Values 5: cross-origin(),
+// integrity() and referrer-policy(). The address is "" when s is not a
+// url, or one with a modifier that is not valid.
+func URLIntegrity(s string) (string, string) {
 	name, args, ok := Func(s)
 	if !ok || name != "url" {
-		return ""
+		return "", ""
 	}
-	return Unquote(strings.TrimSpace(args))
+	args = strings.TrimSpace(args)
+	if args == "" || args[0] != '"' && args[0] != '\'' {
+		return Unquote(args), ""
+	}
+	f := Fields(args)
+	if len(f) <= 1 {
+		return Unquote(args), ""
+	}
+	integrity := ""
+	seen := map[string]bool{}
+	for _, m := range f[1:] {
+		fn, a, ok := Func(m)
+		a = strings.TrimSpace(a)
+		if !ok || seen[fn] {
+			return "", ""
+		}
+		seen[fn] = true
+		switch fn {
+		case "cross-origin":
+			if a = strings.ToLower(a); a != "anonymous" && a != "use-credentials" {
+				return "", ""
+			}
+		case "integrity":
+			if Unquote(a) == a {
+				return "", "" // a string
+			}
+			integrity = Unquote(a)
+		case "referrer-policy":
+			switch strings.ToLower(a) {
+			case "no-referrer", "no-referrer-when-downgrade", "same-origin", "origin", "strict-origin",
+				"origin-when-cross-origin", "strict-origin-when-cross-origin", "unsafe-url":
+			default:
+				return "", ""
+			}
+		default:
+			return "", ""
+		}
+	}
+	return Unquote(f[0]), integrity
 }
 
 // Length is a length that may depend on a percentage base: Px + Pct% of the
@@ -433,6 +481,40 @@ func Integer(s string) (int, bool) {
 	}
 	n, err := strconv.Atoi(strings.TrimPrefix(s, "+"))
 	return n, err == nil
+}
+
+// DescriptorInteger parses an integer in a descriptor of an at-rule,
+// where the font-relative units of a math function take the initial
+// font: 1em is 16px.
+func DescriptorInteger(s string) (int, bool) {
+	s = strings.TrimSpace(s)
+	name, _, ok := Func(s)
+	if !ok || !IsMathFunc(name) {
+		return Integer(s)
+	}
+	d, ok := EvalMath(s, initialFontUnits)
+	if !ok || d.Unit != "" {
+		return 0, false
+	}
+	if math.IsNaN(d.V) {
+		d.V = 0
+	}
+	return int(max(math.MinInt32, min(math.MaxInt32, math.Floor(d.V+0.5)))), true
+}
+
+// initialFontUnits resolves a length in a font-relative unit against the
+// initial font of 16px, for EvalMath.
+func initialFontUnits(s string) (Dim, bool) {
+	n, unit, ok := splitNumber(s)
+	if !ok {
+		return Dim{}, false
+	}
+	f, ok := map[string]float64{"em": 16, "rem": 16, "ex": 8, "rex": 8, "ch": 8, "rch": 8,
+		"cap": 11.2, "rcap": 11.2, "ic": 16, "ric": 16, "lh": 19.2, "rlh": 19.2}[strings.ToLower(unit)]
+	if !ok {
+		return Dim{}, false
+	}
+	return Dim{n * f, "px"}, true
 }
 
 // mathValue evaluates s when it is a math function such as calc().

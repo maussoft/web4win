@@ -14,6 +14,7 @@ import (
 	"github.com/go-text/typesetting/di"
 	tsfont "github.com/go-text/typesetting/font"
 	ot "github.com/go-text/typesetting/font/opentype"
+	"github.com/go-text/typesetting/font/opentype/tables"
 	"github.com/go-text/typesetting/language"
 	"github.com/go-text/typesetting/shaping"
 	"github.com/maussoft/web4win/internal/engine"
@@ -168,8 +169,15 @@ func parseFeatures(s string) []shaping.FontFeature {
 	return out
 }
 
+// nominal returns the glyph of r. A cmap that maps r to the missing
+// glyph, 0, does not have it.
+func (f *tsFace) nominal(r rune) (tsfont.GID, bool) {
+	g, ok := f.face.NominalGlyph(r)
+	return g, ok && g != 0
+}
+
 func (f *tsFace) has(r rune) bool {
-	_, ok := f.face.NominalGlyph(r)
+	_, ok := f.nominal(r)
 	return ok
 }
 
@@ -359,7 +367,7 @@ func (f *tsFace) Metrics() font.Metrics { return f.metrics }
 func (f *tsFace) Kern(r0, r1 rune) fixed.Int26_6 { return 0 }
 
 func (f *tsFace) Glyph(dot fixed.Point26_6, r rune) (image.Rectangle, image.Image, image.Point, fixed.Int26_6, bool) {
-	gid, ok := f.face.NominalGlyph(r)
+	gid, ok := f.nominal(r)
 	adv := fixed.Int26_6(f.advance(gid) * 64)
 	m := f.mask(gid)
 	if m == nil {
@@ -370,7 +378,7 @@ func (f *tsFace) Glyph(dot fixed.Point26_6, r rune) (image.Rectangle, image.Imag
 }
 
 func (f *tsFace) GlyphBounds(r rune) (fixed.Rectangle26_6, fixed.Int26_6, bool) {
-	gid, ok := f.face.NominalGlyph(r)
+	gid, ok := f.nominal(r)
 	adv := fixed.Int26_6(f.advance(gid) * 64)
 	m := f.mask(gid)
 	if m == nil {
@@ -383,7 +391,7 @@ func (f *tsFace) GlyphBounds(r rune) (fixed.Rectangle26_6, fixed.Int26_6, bool) 
 func (f *tsFace) GlyphAdvance(r rune) (fixed.Int26_6, bool) {
 	// The advance of the missing glyph when there is none, as the Go
 	// fonts do.
-	gid, ok := f.face.NominalGlyph(r)
+	gid, ok := f.nominal(r)
 	return fixed.Int26_6(f.advance(gid) * 64), ok
 }
 
@@ -462,6 +470,54 @@ func (f *Font) HasFeature(tag string) bool {
 		}
 	}
 	return false
+}
+
+// SubstitutesAll implements engine.SubstitutionChecker: whether the
+// first available font has a glyph for each character of text that the
+// OpenType feature tag substitutes, as font-variant-position asks.
+func (f *Font) SubstitutesAll(text, tag string) bool {
+	tf, ok := f.primary.(*tsFace)
+	if !ok || len(tag) != 4 {
+		return false
+	}
+	t := ot.MustNewTag(tag)
+	var lookups []uint16
+	for _, ft := range tf.face.GSUB.Features {
+		if ft.Tag == t {
+			lookups = append(lookups, ft.LookupListIndices...)
+		}
+	}
+	if len(lookups) == 0 {
+		return false
+	}
+	for _, r := range text {
+		if ignorable(r) {
+			continue
+		}
+		gid, ok := tf.nominal(r)
+		if !ok {
+			return false
+		}
+		covered := false
+		for _, i := range lookups {
+			if int(i) >= len(tf.face.GSUB.Lookups) {
+				continue
+			}
+			for _, sub := range tf.face.GSUB.Lookups[i].Subtables {
+				if _, ok := sub.Cov().Index(tables.GlyphID(gid)); ok {
+					covered = true
+					break
+				}
+			}
+			if covered {
+				break
+			}
+		}
+		if !covered {
+			return false
+		}
+	}
+	return true
 }
 
 // shapes tells whether some of the text of the font is shaped.
@@ -564,7 +620,7 @@ func tsAspect(src *tsfont.Face, w *engine.WebFont, d engine.FontDesc, metric str
 	upem := float64(src.Upem())
 	adv := func(r rune) float64 {
 		g, ok := src.NominalGlyph(r)
-		if !ok {
+		if !ok || g == 0 {
 			return 0
 		}
 		return float64(src.HorizontalAdvance(g)) / upem
@@ -572,7 +628,7 @@ func tsAspect(src *tsfont.Face, w *engine.WebFont, d engine.FontDesc, metric str
 	// The top of a glyph, when the font does not tell the height.
 	top := func(r rune) float64 {
 		g, ok := src.NominalGlyph(r)
-		if !ok {
+		if !ok || g == 0 {
 			return 0
 		}
 		e, ok := src.GlyphExtents(g)
@@ -597,7 +653,7 @@ func tsAspect(src *tsfont.Face, w *engine.WebFont, d engine.FontDesc, metric str
 	case "ic-width":
 		return adv(0x6c34)
 	case "ic-height":
-		if _, ok := src.NominalGlyph(0x6c34); ok {
+		if g, ok := src.NominalGlyph(0x6c34); ok && g != 0 {
 			return 1
 		}
 	}

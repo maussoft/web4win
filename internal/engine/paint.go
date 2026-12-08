@@ -780,7 +780,7 @@ func textOps(fr *frag) []Op {
 				w = text[:i]
 			}
 			if w != "" {
-				ops = append(ops, Op{Kind: OpText, X: x, Y: fr.y, Text: w, Font: fr.font, Color: st.fillColor(), Spacing: st.LetterSpacing, RTL: fr.rtl})
+				ops = append(ops, Op{Kind: OpText, X: x, Y: fr.y - st.posShift, Text: w, Font: fr.font, Color: st.fillColor(), Spacing: st.LetterSpacing, RTL: fr.rtl})
 				x += fr.font.Width(w) + st.LetterSpacing*float64(spacedRunes(w))
 			}
 			if i < 0 {
@@ -791,7 +791,7 @@ func textOps(fr *frag) []Op {
 			text = text[i+n:]
 		}
 	} else {
-		ops = append(ops, Op{Kind: OpText, X: fr.x, Y: fr.y, Text: text, Font: fr.font, Color: st.fillColor(), Spacing: st.LetterSpacing, RTL: fr.rtl, Ctx: fr.ctx})
+		ops = append(ops, Op{Kind: OpText, X: fr.x, Y: fr.y - st.posShift, Text: text, Font: fr.font, Color: st.fillColor(), Spacing: st.LetterSpacing, RTL: fr.rtl, Ctx: fr.ctx})
 	}
 	if st.StrokeW > 0 {
 		for i := range ops {

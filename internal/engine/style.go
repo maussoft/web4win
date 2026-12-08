@@ -78,6 +78,7 @@ type Style struct {
 	Italic                         bool
 	SmallCaps                      bool
 	fx                             fontExtra
+	posShift                       float64 // how far the text is raised, for synthesized super- and subscripts
 	LineHeight                     float64 // px; 0 is normal
 	lineZero                       bool    // line-height is 0
 	sizeKW                         bool    // font-size comes from the keywords (medium at first)
