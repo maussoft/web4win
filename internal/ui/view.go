@@ -64,6 +64,7 @@ type editBox struct {
 	font  uintptr
 	fsize float64
 	multi bool
+	textH float64 // the height of a line of the font
 	r     engine.Rect
 	fixed bool
 }
@@ -663,8 +664,16 @@ func (v *View) syncEdits() {
 		if c.Fixed {
 			x, y = c.Content.X, c.Content.Y
 		}
+		// A single-line edit control draws its text at the top, where
+		// browsers center the line in a taller field: the control gets
+		// the height of the line, in the middle of the content box.
+		h := c.Content.H
+		if !e.multi && e.textH > 0 && e.textH < h {
+			y += math.Floor((h - e.textH) / 2)
+			h = e.textH
+		}
 		if hdwp != 0 {
-			hdwp, _, _ = procDeferWindowPos.Call(hdwp, e.hwnd, 0, uintptr(rnd(x)), uintptr(rnd(y)), uintptr(rnd(c.Content.W)), uintptr(rnd(c.Content.H)), 0x0004|0x0010) // SWP_NOZORDER|SWP_NOACTIVATE
+			hdwp, _, _ = procDeferWindowPos.Call(hdwp, e.hwnd, 0, uintptr(rnd(x)), uintptr(rnd(y)), uintptr(rnd(c.Content.W)), uintptr(rnd(h)), 0x0004|0x0010) // SWP_NOZORDER|SWP_NOACTIVATE
 		}
 	}
 	if hdwp != 0 {
@@ -713,6 +722,10 @@ func (v *View) newEdit(c *engine.Control) *editBox {
 	lf.setFace(face)
 	font := createFont(&lf)
 	sendMessage(h, wmSetFont, font, 0)
+	var tm textMetric
+	prev, _, _ := procSelectObject.Call(v.fonts.dc, font)
+	procGetTextMetricsW.Call(v.fonts.dc, uintptr(unsafe.Pointer(&tm)))
+	procSelectObject.Call(v.fonts.dc, prev)
 	// No margins inside: the page draws the padding.
 	sendMessage(h, 0x00D3, 3, 0) // EM_SETMARGINS left and right 0
 	text := v.page.Doc.InputValue(c.Node)
@@ -738,7 +751,7 @@ func (v *View) newEdit(c *engine.Control) *editBox {
 	}
 	editOwners[h] = v
 	procSetWindowSubclass.Call(h, editSubclass, 0x5745, 0)
-	return &editBox{hwnd: h, node: c.Node, font: font, fsize: c.Font.Size, multi: multi}
+	return &editBox{hwnd: h, node: c.Node, font: font, fsize: c.Font.Size, multi: multi, textH: float64(tm.Height)}
 }
 
 // FlushEdits stores the text of every edit box in the document.
