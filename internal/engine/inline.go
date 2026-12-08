@@ -46,6 +46,8 @@ type item struct {
 	hang        int8    // white space that hangs at the end of a line: hangAlways or hangCond
 	keepBreak   bool    // word-break: keep-all forbids a break after this item, unless the line has no other
 	shy         bool    // a soft hyphen follows: the line may break after it with a hyphen
+	shySt       *Style  // the style of the soft hyphen, when it is in an inline box of its own
+	shyBox      *Box    // that box
 	ctx         Context // the text around it, which its shaping depends on; see shapeContext
 	autospace   bool    // the spacing of text-autospace, a collapsible space without text
 }
@@ -256,6 +258,7 @@ type itemizer struct {
 	// that follows: collapsible white space (trimAfter), or all of it
 	// (trimInner).
 	dropWS uint8
+	in     *Box // the inline box the items are in
 }
 
 // isWS tells whether r is a white space character for white-space-trim.
@@ -372,6 +375,10 @@ func (z *itemizer) word(st *Style, f Font, s string, wrap bool) {
 			for n := len(z.items) - 1; n >= 0 && wrap && st.Hyphens != "none"; n-- {
 				if p := &z.items[n]; p.kind == itText && p.text != "" {
 					p.shy = true
+					p.shySt, p.shyBox = nil, nil
+					if z.in != nil && p.st != st && i == 0 && len(s) == utf8.RuneLen(r) {
+						p.shySt, p.shyBox = st, z.in
+					}
 				} else if p.kind == itOpen || p.kind == itClose || p.kind == itAbs || p.kind == itFloat {
 					continue
 				}
@@ -894,10 +901,13 @@ func (z *itemizer) walk(k *Box) {
 		if k.st.WSTrim&trimInner != 0 && !k.noStart {
 			z.dropWS = trimInner
 		}
+		in := z.in
+		z.in = k
 		for _, c := range k.kids {
 			c.parent = k
 			z.walk(c)
 		}
+		z.in = in
 		if k.st.WSTrim&trimInner != 0 && !k.noEnd {
 			z.trimEnd(open, true)
 			if z.dropWS&trimInner != 0 {
@@ -1253,8 +1263,28 @@ func (l *layouter) saveInline(b *Box, fl *floats) func() {
 // breakLines lays out the inline content of b in lines, which break as
 // if their room were cut narrower, for text-wrap: balance.
 func (l *layouter) breakLines(b *Box, fl *floats, cut float64) float64 {
+	fs := textFit(b, fl)
+	if fs == nil || fs.fit.Lines != fitConsistent {
+		return l.fitLines(b, fl, cut, fs)
+	}
+	// All lines scale by the smallest factor of any: a first pass breaks
+	// them to find it.
+	restore := l.saveInline(b, fl)
+	fs.collect = true
+	l.fitLines(b, fl, cut, fs)
+	restore()
+	fs.collect, fs.fixed = false, fs.least
+	return l.fitLines(b, fl, cut, fs)
+}
+
+// fitLines lays out the lines of b for breakLines, with the font sizes
+// of text-fit when fs is not nil.
+func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float64 {
 	items := l.itemize(b, false)
 	items, b.bidiOn = l.bidiItems(b, items)
+	if fs != nil && slices.ContainsFunc(items, func(it item) bool { return it.kind == itFloat }) {
+		fs = nil // floats beside the lines could change their room
+	}
 	// The first line has the style of ::first-line: it is broken from
 	// items made with that style, the other lines from the normal ones.
 	var later []item
@@ -1296,6 +1326,7 @@ func (l *layouter) breakLines(b *Box, fl *floats, cut float64) float64 {
 		shift(k, dx, dy)
 	}
 	tryH := strutH // the height the line is taken to have beside floats
+	hyphRun := 0   // the lines in a row that end with a hyphen, for hyphenate-limit-lines
 	shown := -1    // the items after the content a block ellipsis leaves
 	for guard := 0; pos < len(items) && guard < 100000; guard++ {
 		x0, x1 := fl.space(y, tryH, b.x, b.x+b.w)
@@ -1308,12 +1339,14 @@ func (l *layouter) breakLines(b *Box, fl *floats, cut float64) float64 {
 		var li []int
 		width := 0.0
 		content := false
-		var below []*Box // block-level absolute boxes after content on the line
-		solid := 0.0     // the width without trailing collapsible spaces
-		lastBreak := -1  // index in li after which the line may break
-		lastKeep := -1   // the same for a break that keep-all forbids
-		endLS := 0.0     // the letter-spacing after the last character on the line
-		hung := 0.0      // the room of punctuation that hangs at the start
+		var below []*Box    // block-level absolute boxes after content on the line
+		solid := 0.0        // the width without trailing collapsible spaces
+		lastBreak := -1     // index in li after which the line may break
+		lastKeep := -1      // the same for a break that keep-all forbids
+		lastShy := -1       // the same for the first soft hyphen whose hyphen does not fit
+		overHyphen := false // the line breaks there
+		endLS := 0.0        // the letter-spacing after the last character on the line
+		hung := 0.0         // the room of punctuation that hangs at the start
 		forced := false
 		i := pos
 	fill:
@@ -1438,6 +1471,9 @@ func (l *layouter) breakLines(b *Box, fl *floats, cut float64) float64 {
 				if at < 0 {
 					at = lastKeep
 				}
+				if at < 0 {
+					at, overHyphen = lastShy, lastShy >= 0
+				}
 				if at >= 0 {
 					// Inline boxes without start edges that begin at the
 					// break with an out-of-flow box start on this line, at
@@ -1450,8 +1486,28 @@ func (l *layouter) breakLines(b *Box, fl *floats, cut float64) float64 {
 					if j > at+1 && j < len(li) && items[li[j]].kind == itAbs {
 						at = j - 1
 					}
-					i = li[at] + 1
-					li = li[:at+1]
+					// The ends of inline boxes right after the white space
+					// of the break end on this line.
+					if items[li[at]].kind == itSpace {
+						for at+1 < len(li) && li[at+1] == li[at]+1 && items[li[at+1]].kind == itClose {
+							at++
+						}
+					}
+					// So does an inline box with just the soft hyphen of
+					// the break, which has its style.
+					var shyTail []int
+					if sh := items[li[at]].shyBox; sh != nil && !items[li[at]].breakAfter {
+						for j := li[at] + 1; j < len(items) && (items[j].kind == itOpen || items[j].kind == itClose); j++ {
+							if items[j].kind == itClose && items[j].box == sh {
+								for k := li[at] + 1; k <= j; k++ {
+									shyTail = append(shyTail, k)
+								}
+								break
+							}
+						}
+					}
+					li = append(li[:at+1], shyTail...)
+					i = li[len(li)-1] + 1
 					// Floats after the break belong to the next line.
 					for n := len(pending) - 1; n >= 0; n-- {
 						if pendingAt[n] >= i {
@@ -1539,14 +1595,19 @@ func (l *layouter) breakLines(b *Box, fl *floats, cut float64) float64 {
 			if it.kind == itText || it.kind == itAtomic || it.kind == itSpace && !it.collapsible {
 				content = true
 			}
-			if it.breakAfter || it.shy && width+l.textWidth(it.st, it.font, hyphenChar(it.st))-it.st.LetterSpacing <= avail-cut+0.01 {
+			hyphOK := it.shy && (b.st.HyphLines == 0 || hyphRun < b.st.HyphLines-1)
+			if it.breakAfter || hyphOK && width+l.textWidth(it.st, it.font, hyphenChar(it.st))-it.st.LetterSpacing <= avail-cut+0.01 {
 				lastBreak = len(li) - 1
 			} else if it.keepBreak {
 				lastKeep = len(li) - 1
+			} else if hyphOK && lastShy < 0 {
+				// Without other break opportunities, the line breaks
+				// there even though the hyphen does not fit.
+				lastShy = len(li) - 1
 			}
 			i++
 		}
-		if (!content && !forced && i < len(items) || solid > avail+0.01) && fl != nil && (x0 > b.x || x1 < b.x+b.w) && len(li) > 0 {
+		if (!content && !forced && i < len(items) || solid > avail+0.01 || overHyphen) && fl != nil && (x0 > b.x || x1 < b.x+b.w) && len(li) > 0 {
 			// Nothing fits beside the floats: go below them.
 			if ny := fl.nextY(y); ny > y {
 				y = ny
@@ -1568,17 +1629,55 @@ func (l *layouter) breakLines(b *Box, fl *floats, cut float64) float64 {
 			l.lineWrap = &Box{kind: kInline, st: fls, parent: b}
 		}
 		var ln *line
-		if fls != nil && len(b.lines) == 0 {
+		firstFL := fls != nil && len(b.lines) == 0
+		lineItems, lineFLS := items, fls
+		var unscale func()
+		if fs != nil {
+			// text-fit scales the font sizes of the line.
+			var flsOf *Style
+			if firstFL {
+				flsOf = fls
+			}
+			f := fs.fixed
+			if fs.fixed == 0 {
+				f = l.lineFactor(fs, b, items, li, avail-hung, forced || pos >= len(items), flsOf)
+			}
+			if fs.collect {
+				if f > 0 && (fs.least == 0 || f < fs.least) {
+					fs.least = f
+				}
+			} else if f > 0 && (f < 0.999 || f > 1.001) {
+				if si := l.fitItems(b, flsOf, f); len(si) == len(items) {
+					for _, k := range li {
+						if items[k].tab {
+							si[k].w = items[k].w
+						}
+					}
+					unscale = scaleInline(b, f)
+					lineItems = si
+					if fls != nil {
+						lineFLS = scaledStyle(fls, f)
+					}
+				}
+			}
+		}
+		switch {
+		case fs != nil && fs.collect:
+			// Only the factor of the line matters in the first pass.
+		case firstFL:
 			// The strut of the first line has the font and line height
 			// of ::first-line.
 			old := b.st
 			bs := *old
-			inheritFirstLine(&bs, old, old, fls)
+			inheritFirstLine(&bs, old, old, lineFLS)
 			b.st = &bs
-			ln = l.finishLine(b, items, li, stack, lx, avail-hung, y, forced || pos >= len(items), first)
+			ln = l.finishLine(b, lineItems, li, stack, lx, avail-hung, y, forced || pos >= len(items), first)
 			b.st = old
-		} else {
-			ln = l.finishLine(b, items, li, stack, lx, avail-hung, y, forced || pos >= len(items), first)
+		default:
+			ln = l.finishLine(b, lineItems, li, stack, lx, avail-hung, y, forced || pos >= len(items), first)
+		}
+		if unscale != nil {
+			unscale()
 		}
 		l.lineWrap = nil
 		if ln != nil && ln.h > tryH+0.01 && fl != nil && len(fl.list) > 0 {
@@ -1609,6 +1708,11 @@ func (l *layouter) breakLines(b *Box, fl *floats, cut float64) float64 {
 		}
 		tryH = strutH
 		first = false
+		if endsHyphen(items, li) && !forced && pos < len(items) {
+			hyphRun++
+		} else {
+			hyphRun = 0
+		}
 		if later != nil {
 			if len(later) == len(items) {
 				items = later
@@ -1666,6 +1770,21 @@ func (l *layouter) breakLines(b *Box, fl *floats, cut float64) float64 {
 	l.decoInsets(b)
 	markLineEdges(b)
 	return y
+}
+
+// endsHyphen tells whether the line li of items ends at a soft hyphen.
+func endsHyphen(items []item, li []int) bool {
+	for n := len(li) - 1; n >= 0; n-- {
+		it := &items[li[n]]
+		switch {
+		case it.kind == itClose || it.kind == itOpen || it.kind == itAbs || it.kind == itFloat || it.collapsible || it.hang != 0:
+			continue
+		case it.kind == itText:
+			return it.shy
+		}
+		return false
+	}
+	return false
 }
 
 // hangOpen tells whether r may hang at the start of the first line with
@@ -1875,6 +1994,16 @@ trail:
 				hyphenW = l.textWidth(it.st, it.font, hyphen)
 			}
 			break
+		}
+	}
+	// The hyphen of a soft hyphen in an inline box of its own has the style
+	// of that box and is drawn in it.
+	var hyphenSt *Style
+	var hyphenBox *Box
+	if hyphenAt >= 0 {
+		if sh, sb := items[hyphenAt].shySt, items[hyphenAt].shyBox; sb != nil && slices.ContainsFunc(li, func(k int) bool { return k > hyphenAt && items[k].kind == itClose && items[k].box == sb }) {
+			hyphenSt, hyphenBox, hyphen = sh, sb, hyphenChar(sh)
+			hyphenW = l.textWidth(sh, l.font(sh), hyphen)
 		}
 	}
 	hasContent := false
@@ -2352,6 +2481,12 @@ trail:
 			x += it.w
 		case itClose:
 			flushRun()
+			if hyphenSt != nil && it.box == hyphenBox && len(os) > 0 {
+				top := os[len(os)-1]
+				ln.frags = append(ln.frags, frag{kind: fText, x: x + top.dx, y: baseline + top.shift + top.dy, w: hyphenW, text: hyphen, st: hyphenSt, font: l.font(hyphenSt), box: top.box, rtl: it.level%2 == 1, decoAt: decoBase(hyphenSt, top.shift)})
+				x += hyphenW
+				hyphenSt = nil
+			}
 			x += it.w
 			if len(spans) > 0 {
 				closeSpan(spans[len(spans)-1], x, !it.synthetic)
@@ -2365,7 +2500,7 @@ trail:
 				continue
 			}
 			w, text := it.w, it.text
-			if hyphenAt >= 0 && it == &items[hyphenAt] {
+			if hyphenAt >= 0 && it == &items[hyphenAt] && hyphenBox == nil {
 				w, text = w+hyphenW, text+hyphen
 			}
 			if it.kind == itSpace && extra > 0 && n < lastContent && it.st.TextJustify != "none" && !it.autospace {

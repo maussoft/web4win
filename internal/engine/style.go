@@ -122,6 +122,8 @@ type Style struct {
 	VAlignLen                      css.Length
 	TextIndent                     css.Length
 	LetterSpacing, WordSpacing     float64
+	spacingPct                     uint8   // letter-spacing (1) and word-spacing (2) are percentages of the font size
+	TextFit                        TextFit // text-fit
 	ListType, ListPos, ListImage   string
 	ListGradient                   *Gradient // list-style-image as a gradient
 	BorderCollapse                 bool
@@ -162,6 +164,8 @@ type Style struct {
 	ContainSize                    uint8   // contain: 1 for inline-size, 3 for size
 	CISW, CISH                     float64 // contain-intrinsic-size: the width and the height, -1 for none
 	Hyphens                        string  // "" for manual, none or auto
+	HyphChars                      [3]int  // hyphenate-limit-chars: the fewest letters of a word, before and after a hyphen; 0 for auto
+	HyphLines                      int     // hyphenate-limit-lines plus one: 0 for no-limit
 	WordBreak                      string
 	OverflowWrap                   string // "" for normal, break-word or anywhere
 	LineBreak                      string // "" for auto, loose, normal, strict or anywhere
@@ -216,7 +220,8 @@ func (s *Style) inherit() *Style {
 	c.NoAutospace, c.AutospaceSize, c.Upright = s.NoAutospace, s.AutospaceSize, s.Upright
 	c.OverflowWrap, c.LineBreak, c.HyphenChar, c.hyphenCharSet = s.OverflowWrap, s.LineBreak, s.HyphenChar, s.hyphenCharSet
 	c.TextAlignLast, c.HideEmpty, c.AlignBlocks = s.TextAlignLast, s.HideEmpty, s.AlignBlocks
-	c.LetterSpacing, c.WordSpacing = s.LetterSpacing, s.WordSpacing
+	c.LetterSpacing, c.WordSpacing, c.spacingPct = s.LetterSpacing, s.WordSpacing, s.spacingPct
+	c.TextFit = s.TextFit
 	c.Quotes = s.Quotes
 	c.fill, c.stroke, c.StrokeW = s.fill, s.stroke, s.StrokeW
 	c.Direction = s.Direction
@@ -225,6 +230,7 @@ func (s *Style) inherit() *Style {
 	c.Visibility, c.BorderCollapse, c.BorderSpacing, c.Cursor = s.Visibility, s.BorderCollapse, s.BorderSpacing, s.Cursor
 	c.BorderSpacingV = s.BorderSpacingV
 	c.Vars, c.DecoAll, c.WordBreak, c.Hyphens = s.Vars, s.DecoAll, s.WordBreak, s.Hyphens
+	c.HyphChars, c.HyphLines = s.HyphChars, s.HyphLines
 	c.Decos, c.UnderOffset, c.UnderPos, c.TextShadow = s.Decos, s.UnderOffset, s.UnderPos, s.TextShadow
 	c.SkipSpaces, c.SkipInk = s.SkipSpaces, s.SkipInk
 	c.rootSize, c.vw, c.vh, c.scale, c.rootLH, c.rootFont = s.rootSize, s.vw, s.vh, s.scale, s.rootLH, s.rootFont
@@ -1335,16 +1341,28 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	case "letter-spacing":
 		if lv == "normal" {
 			s.LetterSpacing = 0
+			s.spacingPct &^= 1
 		} else if pc, ok := css.Percent(lv); ok && strings.HasSuffix(lv, "%") {
 			s.LetterSpacing = pc * s.FontSize // of the font size
+			s.spacingPct |= 1
 		} else if p, ok := s.px(lv); ok {
 			s.LetterSpacing = p
+			s.spacingPct &^= 1
 		}
 	case "word-spacing":
 		if lv == "normal" {
 			s.WordSpacing = 0
+			s.spacingPct &^= 2
+		} else if pc, ok := css.Percent(lv); ok && strings.HasSuffix(lv, "%") {
+			s.WordSpacing = pc * s.FontSize // of the font size
+			s.spacingPct |= 2
 		} else if p, ok := s.px(lv); ok {
 			s.WordSpacing = p
+			s.spacingPct &^= 2
+		}
+	case "text-fit":
+		if v, ok := parseTextFit(lv); ok {
+			s.TextFit = v
 		}
 	case "list-style-type":
 		s.ListType = lv
@@ -1684,6 +1702,37 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			s.Hyphens = ""
 		case "none", "auto":
 			s.Hyphens = lv
+		}
+	case "hyphenate-limit-chars":
+		// auto | <integer>{1,3}: a missing second one is auto, a missing
+		// third one the same as the second.
+		f := strings.Fields(lv)
+		var v [3]int
+		ok := len(f) >= 1 && len(f) <= 3
+		for i, x := range f {
+			if !ok {
+				break
+			}
+			if x == "auto" {
+				continue
+			}
+			n, err := strconv.Atoi(x)
+			if err != nil || n < 1 {
+				ok = false
+			}
+			v[i] = n
+		}
+		if ok {
+			if len(f) == 2 {
+				v[2] = v[1]
+			}
+			s.HyphChars = v
+		}
+	case "hyphenate-limit-lines":
+		if lv == "no-limit" {
+			s.HyphLines = 0
+		} else if n, err := strconv.Atoi(lv); err == nil && n >= 0 {
+			s.HyphLines = n + 1
 		}
 	case "outline", "outline-width", "outline-style", "outline-color":
 		// The shorthand sets what it does not name to the initial value.
@@ -2318,6 +2367,10 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.LineBreak = p.LineBreak
 	case "hyphens", "-webkit-hyphens":
 		s.Hyphens = p.Hyphens
+	case "hyphenate-limit-chars":
+		s.HyphChars = p.HyphChars
+	case "hyphenate-limit-lines":
+		s.HyphLines = p.HyphLines
 	case "vertical-align":
 		s.VAlign, s.VAlignLen = p.VAlign, p.VAlignLen
 	case "text-indent":
@@ -2411,8 +2464,12 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.Justify = p.Justify
 	case "letter-spacing":
 		s.LetterSpacing = p.LetterSpacing
+		s.spacingPct = s.spacingPct&^1 | p.spacingPct&1
 	case "word-spacing":
 		s.WordSpacing = p.WordSpacing
+		s.spacingPct = s.spacingPct&^2 | p.spacingPct&2
+	case "text-fit":
+		s.TextFit = p.TextFit
 	case "border-collapse":
 		s.BorderCollapse = p.BorderCollapse
 	case "border-spacing":
@@ -2448,7 +2505,7 @@ var inheritedProps = map[string]bool{
 	"word-wrap": true, "white-space-collapse": true, "text-wrap": true, "text-wrap-mode": true,
 	"text-wrap-style": true, "word-space-transform": true, "hanging-punctuation": true, "text-autospace": true, "text-autospace-size": true, "writing-mode": true, "text-orientation": true, "text-combine-upright": true, "text-justify": true, "tab-size": true, "-moz-tab-size": true, "line-break": true, "hyphens": true,
 	"-webkit-hyphens": true, "text-underline-offset": true, "text-decoration-skip-spaces": true, "text-decoration-skip-ink": true, "text-underline-position": true, "text-shadow": true,
-	"hyphenate-character": true, "-webkit-hyphenate-character": true, "block-ellipsis": true, "orphans": true, "widows": true,
+	"hyphenate-character": true, "text-fit": true, "hyphenate-limit-chars": true, "hyphenate-limit-lines": true, "-webkit-hyphenate-character": true, "block-ellipsis": true, "orphans": true, "widows": true,
 }
 
 // initialStyle returns a style with initial values, for "initial".

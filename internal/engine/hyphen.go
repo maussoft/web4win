@@ -81,15 +81,28 @@ func hyphenates(lang string) bool {
 }
 
 // points returns where the word, all letters, may be hyphenated: the
-// numbers of letters before each hyphen.
-func (h *hyphenator) points(word string) []int {
+// numbers of letters before each hyphen. limits are those of
+// hyphenate-limit-chars: the fewest letters of the word, and before and
+// after a hyphen, 0 for the defaults.
+func (h *hyphenator) points(word string, limits [3]int) []int {
 	lw := []rune(strings.ToLower(word))
 	n := len(lw)
-	if n < hyphLeft+hyphRight {
+	left, right := hyphLeft, hyphRight
+	if limits[1] > 0 {
+		left = limits[1]
+	}
+	if limits[2] > 0 {
+		right = limits[2]
+	}
+	least := hyphLeft + hyphRight
+	if limits[0] > 0 {
+		least = limits[0]
+	}
+	if n < max(least, left+right) {
 		return nil
 	}
 	if at, ok := h.exceptions[string(lw)]; ok {
-		return at
+		return slices.DeleteFunc(slices.Clone(at), func(k int) bool { return k < left || k > n-right })
 	}
 	w := append(append([]rune{'.'}, lw...), '.')
 	vals := make([]uint8, len(w)+1)
@@ -104,7 +117,7 @@ func (h *hyphenator) points(word string) []int {
 	}
 	var at []int
 	// vals[k+1] is between letters k-1 and k of the word.
-	for k := hyphLeft; k <= n-hyphRight; k++ {
+	for k := max(left, 1); k <= n-right; k++ {
 		if vals[k+1]%2 == 1 {
 			at = append(at, k)
 		}
@@ -126,8 +139,8 @@ func (l *layouter) hyphenate(items []item) []item {
 	type split struct{ item, at int }
 	var splits []split
 	flush := func() {
-		if !soft && len(word) >= hyphLeft+hyphRight {
-			for _, k := range englishHyphenator().points(string(text)) {
+		if !soft && len(word) > 1 {
+			for _, k := range englishHyphenator().points(string(text), items[word[0].item].st.HyphChars) {
 				a, b := word[k-1], word[k]
 				if st := items[a.item].st; st.Hyphens != "auto" || st.NoWrap || st.LineBreak == "anywhere" || !hyphenates(st.fx.lang) {
 					continue
