@@ -24,7 +24,9 @@ about 13 MB that needs nothing but Windows 10 or later.
   colspan and rowspan, flexbox, a simple grid, relative, absolute, fixed and
   sticky (as relative) positioning, list markers, `::before` and `::after`.
 - Painting: backgrounds with images and linear gradients, borders with
-  radius, opacity, z-index, overflow clipping, `object-fit`.
+  radius, opacity, z-index, overflow clipping, `object-fit`. Rounded
+  corners, circles and other curved shapes and clips are antialiased in
+  software; text keeps the ClearType of GDI.
 - Images: PNG, JPEG, GIF, WebP and BMP, with `srcset` and `<picture>`.
 - Forms: text fields (native edit boxes), password fields, text areas,
   checkboxes, radio buttons, selects, submit and reset buttons, GET and POST.

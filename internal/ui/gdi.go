@@ -109,6 +109,7 @@ func (f *gdiFont) Ink(op engine.Op, y0, y1 float64) [][2]float64 {
 	op.Fixed = false
 	sub := &gdiPainter{hdc: d.dc}
 	sub.paint([]engine.Op{op}, float64(x0), float64(iy0))
+	sub.free()
 	procGdiFlush.Call()
 	var out [][2]float64
 	for x := range bw {
@@ -398,18 +399,43 @@ func (c *imageCache) clear() {
 
 // ---- painting ----
 
-// gdiPainter draws engine operations on a DC.
+// gdiPainter draws engine operations on a DC. GDI draws text, images
+// and rectangles; shapes with curved or slanted edges are rasterized with
+// antialiasing and blended in, as GDI draws them with jagged edges.
 type gdiPainter struct {
 	hdc    uintptr
 	images *imageCache
 	pixel  *dib // a 1x1 bitmap for translucent fills
 	pixBuf []byte
+	cov    coverage
+	shape  *dib // a bitmap for antialiased shapes, reused
+	shBuf  []byte
+	org    image.Point // the logical point at the device origin of hdc
 }
 
-const (
-	nullPen   = 8
-	nullBrush = 5
-)
+// clipTo intersects the clip with rgn, in logical coordinates, and
+// deletes rgn.
+func (p *gdiPainter) clipTo(rgn uintptr) {
+	if p.org != (image.Point{}) {
+		procOffsetRgn.Call(rgn, uintptr(-p.org.X), uintptr(-p.org.Y))
+	}
+	procExtSelectClipRgn.Call(p.hdc, rgn, 1) // RGN_AND
+	deleteObject(rgn)
+}
+
+// free frees the bitmaps of the painter.
+func (p *gdiPainter) free() {
+	if p.pixel != nil {
+		p.pixel.free()
+		p.pixel = nil
+	}
+	if p.shape != nil {
+		p.shape.free()
+		p.shape = nil
+	}
+}
+
+const nullPen = 8
 
 func cref(c css.Color) uint32 { return colorRef(c.R, c.G, c.B) }
 
@@ -433,6 +459,72 @@ func (p *gdiPainter) alphaFill(x0, y0, x1, y1 int32, c css.Color) {
 }
 
 func rnd(v float64) int32 { return int32(math.Round(v)) }
+
+// smoothFill fills figures in device pixels with c, antialiased: a
+// figure in the opposite direction of the first is a hole in it. Only
+// what is inside the clip is rasterized.
+func (p *gdiPainter) smoothFill(figs []figure, c css.Color) {
+	if c.A == 0 || len(figs) == 0 || len(figs[0]) < 3 {
+		return
+	}
+	var clip struct{ l, t, r, b int32 }
+	if k, _, _ := procGetClipBox.Call(p.hdc, uintptr(unsafe.Pointer(&clip))); k == 0 || k == 1 { // ERROR, NULLREGION
+		return
+	}
+	r := figs[0].bounds().Intersect(image.Rect(int(clip.l), int(clip.t), int(clip.r), int(clip.b)))
+	w, h := r.Dx(), r.Dy()
+	if w <= 0 || h <= 0 || w*h > 16<<20 {
+		return
+	}
+	cov := p.cov.rasterize(figs, r)
+	if p.shape == nil || p.shape.w < w || p.shape.h < h {
+		bw, bh := w, h
+		if p.shape != nil {
+			bw, bh = max(bw, p.shape.w), max(bh, p.shape.h)
+			p.shape.free()
+		}
+		if p.shape, p.shBuf = newDIB(bw, bh); p.shape == nil {
+			return
+		}
+	}
+	procGdiFlush.Call()
+	// Premultiplied BGRA, in rows of the bitmap's width.
+	a := uint32(c.A)
+	stride := p.shape.w * 4
+	for y := range h {
+		row := p.shBuf[y*stride : y*stride+w*4]
+		for x, v := range cov[y*w : (y+1)*w] {
+			al := (uint32(v)*a + 127) / 255
+			row[x*4] = byte((uint32(c.B)*al + 127) / 255)
+			row[x*4+1] = byte((uint32(c.G)*al + 127) / 255)
+			row[x*4+2] = byte((uint32(c.R)*al + 127) / 255)
+			row[x*4+3] = byte(al)
+		}
+	}
+	blend := uintptr(255<<16 | 1<<24) // AC_SRC_OVER, constant 255, AC_SRC_ALPHA
+	procAlphaBlend.Call(p.hdc, uintptr(r.Min.X), uintptr(r.Min.Y), uintptr(w), uintptr(h), p.shape.dc, 0, 0, uintptr(w), uintptr(h), blend)
+}
+
+// figurePoints returns the points of a polygon as a figure in device
+// pixels, scrolled.
+func figurePoints(ps []engine.Point, sx, sy float64) figure {
+	f := make(figure, len(ps))
+	for k, pt := range ps {
+		f[k] = [2]float64{pt.X - sx, pt.Y - sy}
+	}
+	return f
+}
+
+// clockwise reports whether f goes clockwise on screen, where y points
+// down.
+func (f figure) clockwise() bool {
+	a := 0.0
+	for i, p := range f {
+		q := f[(i+1)%len(f)]
+		a += p[0]*q[1] - q[0]*p[1]
+	}
+	return a > 0
+}
 
 // blurLayer paints the operations ops of a blurred layer, see
 // engine.OpLayer, in the colour of the first that has one, as shadows
@@ -477,9 +569,7 @@ func (p *gdiPainter) blurLayer(ops []engine.Op, layer *engine.Op, sx, sy, alpha 
 		buf[i*4+2] = byte(float64(c.R)*al/255 + 0.5)
 		buf[i*4+3] = byte(al + 0.5)
 	}
-	if sub.pixel != nil {
-		sub.pixel.free()
-	}
+	sub.free()
 	blend := uintptr(255<<16 | 1<<24) // AC_SRC_OVER, constant 255, AC_SRC_ALPHA
 	procAlphaBlend.Call(p.hdc, uintptr(x0), uintptr(y0), uintptr(w), uintptr(h), d.dc, 0, 0, uintptr(w), uintptr(h), blend)
 }
@@ -560,9 +650,7 @@ func (p *gdiPainter) blendLayer(ops []engine.Op, mode string, sx, sy, alpha floa
 	for k := 1; k <= 2; k++ {
 		sub := &gdiPainter{hdc: dibs[k].dc, images: p.images}
 		sub.paint(moved, sx+float64(l), sy+float64(t))
-		if sub.pixel != nil {
-			sub.pixel.free()
-		}
+		sub.free()
 	}
 	procGdiFlush.Call()
 	back, black, white := bufs[0], bufs[1], bufs[2]
@@ -586,6 +674,86 @@ func (p *gdiPainter) blendLayer(ops []engine.Op, mode string, sx, sy, alpha floa
 		}
 	}
 	procBitBlt.Call(p.hdc, uintptr(l), uintptr(t), uintptr(w), uintptr(h), dibs[0].dc, 0, 0, srcCopy)
+}
+
+// clipEnd returns the index of the OpUnclip of the OpClip at i, or
+// len(ops) when there is none.
+func clipEnd(ops []engine.Op, i int) int {
+	n := 0
+	for j := i; j < len(ops); j++ {
+		switch ops[j].Kind {
+		case engine.OpClip, engine.OpMask:
+			n++
+		case engine.OpUnclip:
+			n--
+		}
+		if n == 0 {
+			return j
+		}
+	}
+	return len(ops)
+}
+
+// smoothClip paints ops clipped to the rectangle and the polygon of the
+// OpClip clip, with antialiased edges, as GDI clips to whole pixels. They
+// are drawn on a copy of what is below, so that text blends as it does
+// on the page, and the copy is blended back through the coverage of the
+// polygon. (sx, sy) scrolls the clip and (sx0, sy0) the page; alpha is
+// the opacity of the layers around it.
+func (p *gdiPainter) smoothClip(ops []engine.Op, clip *engine.Op, sx, sy, sx0, sy0, alpha float64) {
+	var cb struct{ l, t, r, b int32 }
+	if k, _, _ := procGetClipBox.Call(p.hdc, uintptr(unsafe.Pointer(&cb))); k == 0 || k == 1 { // ERROR, NULLREGION
+		return
+	}
+	fig := figurePoints(clip.Pts, sx, sy)
+	rect := image.Rect(int(rnd(clip.R.X-sx)), int(rnd(clip.R.Y-sy)), int(rnd(clip.R.X+clip.R.W-sx)), int(rnd(clip.R.Y+clip.R.H-sy)))
+	r := fig.bounds().Intersect(rect).Intersect(image.Rect(int(cb.l), int(cb.t), int(cb.r), int(cb.b)))
+	w, h := r.Dx(), r.Dy()
+	if w <= 0 || h <= 0 || w*h > 16<<20 {
+		return
+	}
+	d, buf := newDIB(w, h)
+	if d == nil {
+		return
+	}
+	defer d.free()
+	procBitBlt.Call(d.dc, 0, 0, uintptr(w), uintptr(h), p.hdc, uintptr(r.Min.X), uintptr(r.Min.Y), srcCopy)
+	// The same coordinates as on the page, and the clip of the page.
+	procSetViewportOrgEx.Call(d.dc, uintptr(-r.Min.X), uintptr(-r.Min.Y), 0)
+	rgn, _, _ := procCreateRectRgn.Call(0, 0, 0, 0)
+	if rgn != 0 {
+		if k, _, _ := procGetClipRgn.Call(p.hdc, rgn); k == 1 {
+			// In device coordinates, of p.hdc and then of d.
+			procOffsetRgn.Call(rgn, uintptr(p.org.X-r.Min.X), uintptr(p.org.Y-r.Min.Y))
+			procExtSelectClipRgn.Call(d.dc, rgn, 5) // RGN_COPY
+		}
+		deleteObject(rgn)
+	}
+	procIntersectClipRect.Call(d.dc, uintptr(r.Min.X), uintptr(r.Min.Y), uintptr(r.Max.X), uintptr(r.Max.Y))
+	if alpha < 1 {
+		ops = append(append([]engine.Op{{Kind: engine.OpLayer, Width: alpha}}, ops...), engine.Op{Kind: engine.OpLayerEnd, Width: alpha})
+	}
+	sub := &gdiPainter{hdc: d.dc, images: p.images, org: r.Min}
+	sub.paint(ops, sx0, sy0)
+	sub.free()
+	procGdiFlush.Call()
+	// Premultiplied by the coverage, which is the alpha.
+	cov := p.cov.rasterize([]figure{fig}, r)
+	for i, c := range cov {
+		if c == 255 {
+			buf[i*4+3] = 255
+			continue
+		}
+		px := buf[i*4 : i*4+4]
+		a := uint32(c)
+		px[0] = byte((uint32(px[0])*a + 127) / 255)
+		px[1] = byte((uint32(px[1])*a + 127) / 255)
+		px[2] = byte((uint32(px[2])*a + 127) / 255)
+		px[3] = c
+	}
+	procSetViewportOrgEx.Call(d.dc, 0, 0, 0)
+	blend := uintptr(255<<16 | 1<<24) // AC_SRC_OVER, constant 255, AC_SRC_ALPHA
+	procAlphaBlend.Call(p.hdc, uintptr(r.Min.X), uintptr(r.Min.Y), uintptr(w), uintptr(h), d.dc, 0, 0, uintptr(w), uintptr(h), blend)
 }
 
 // gdiPoints returns the points of a polygon in device pixels, scrolled.
@@ -676,6 +844,14 @@ func (p *gdiPainter) paint(ops []engine.Op, sx0, sy0 float64) {
 				masking = false
 			}
 		case engine.OpClip:
+			if len(op.Pts) >= 3 && !masking {
+				// A clip to a polygon, such as a rounded box: drawn here,
+				// up to its end, with antialiased edges.
+				j := clipEnd(ops, i)
+				p.smoothClip(ops[i+1:j], op, sx, sy, sx0, sy0, alphas[len(alphas)-1])
+				i = j
+				continue
+			}
 			procSaveDC.Call(hdc)
 			depth++
 			procIntersectClipRect.Call(hdc, uintptr(rnd(op.R.X-sx)), uintptr(rnd(op.R.Y-sy)), uintptr(rnd(op.R.X+op.R.W-sx)), uintptr(rnd(op.R.Y+op.R.H-sy)))
@@ -683,8 +859,7 @@ func (p *gdiPainter) paint(ops []engine.Op, sx0, sy0 float64) {
 				pts := gdiPoints(op.Pts, sx, sy)
 				rgn, _, _ := procCreatePolygonRgn.Call(uintptr(unsafe.Pointer(&pts[0])), uintptr(len(pts)), 2) // WINDING
 				if rgn != 0 {
-					procExtSelectClipRgn.Call(hdc, rgn, 1) // RGN_AND
-					deleteObject(rgn)
+					p.clipTo(rgn)
 				}
 			}
 		case engine.OpUnclip:
@@ -703,14 +878,8 @@ func (p *gdiPainter) paint(ops []engine.Op, sx0, sy0 float64) {
 			if x1 <= x0 || y1 <= y0 {
 				continue
 			}
-			if op.Radius >= 1 && op.Color.A > 200 {
-				oldB, _, _ := procSelectObject.Call(hdc, solidBrush(cref(op.Color)))
-				stock, _, _ := procGetStockObject.Call(nullPen)
-				oldP, _, _ := procSelectObject.Call(hdc, stock)
-				d := uintptr(rnd(op.Radius * 2))
-				procRoundRect.Call(hdc, uintptr(x0), uintptr(y0), uintptr(x1+1), uintptr(y1+1), d, d)
-				procSelectObject.Call(hdc, oldB)
-				procSelectObject.Call(hdc, oldP)
+			if op.Radius > 0 {
+				p.smoothFill([]figure{roundRectFigure(float64(x0), float64(y0), float64(x1), float64(y1), op.Radius)}, op.Color)
 				continue
 			}
 			if op.Color.A < 255 {
@@ -721,6 +890,21 @@ func (p *gdiPainter) paint(ops []engine.Op, sx0, sy0 float64) {
 			procFillRect.Call(hdc, uintptr(unsafe.Pointer(&rc)), solidBrush(cref(op.Color)))
 		case engine.OpPoly:
 			if op.Color.A == 0 || len(op.Pts) < 3 {
+				continue
+			}
+			if op.Smooth && !masking {
+				// Curved: antialiased. Other polygons, such as the sides
+				// of borders, stay aliased, so that they meet without a
+				// seam.
+				figs := []figure{figurePoints(op.Pts, sx, sy)}
+				if len(op.Hole) >= 3 {
+					hole := figurePoints(op.Hole, sx, sy)
+					if hole.clockwise() == figs[0].clockwise() {
+						hole = reversed(hole)
+					}
+					figs = append(figs, hole)
+				}
+				p.smoothFill(figs, op.Color)
 				continue
 			}
 			pts := gdiPoints(op.Pts, sx, sy)
@@ -743,8 +927,7 @@ func (p *gdiPainter) paint(ops []engine.Op, sx0, sy0 float64) {
 					x0, y0, x1, y1 = min(x0, pt.x), min(y0, pt.y), max(x1, pt.x), max(y1, pt.y)
 				}
 				procSaveDC.Call(hdc)
-				procExtSelectClipRgn.Call(hdc, rgn, 1) // RGN_AND
-				deleteObject(rgn)
+				p.clipTo(rgn)
 				p.alphaFill(x0, y0, x1, y1, op.Color)
 				procRestoreDC.Call(hdc, ^uintptr(0))
 				procSetBkMode.Call(hdc, 1)
@@ -766,35 +949,24 @@ func (p *gdiPainter) paint(ops []engine.Op, sx0, sy0 float64) {
 			procSelectObject.Call(hdc, oldB)
 			procSelectObject.Call(hdc, oldP)
 		case engine.OpEllipse, engine.OpStroke:
-			if op.Color.A < 100 {
+			// Antialiased, on whole pixels like rectangles, filled or
+			// outlined inside the bounds when Width > 0.
+			x0, y0 := math.Round(op.R.X-sx), math.Round(op.R.Y-sy)
+			x1, y1 := math.Round(op.R.X+op.R.W-sx), math.Round(op.R.Y+op.R.H-sy)
+			if x1 <= x0 || y1 <= y0 {
 				continue
 			}
-			x0, y0 := rnd(op.R.X-sx), rnd(op.R.Y-sy)
-			x1, y1 := rnd(op.R.X+op.R.W-sx), rnd(op.R.Y+op.R.H-sy)
-			var pen, brush uintptr
-			if op.Width > 0 {
-				w := max(1, rnd(op.Width))
-				pen, _, _ = procCreatePen.Call(6, uintptr(w), uintptr(cref(op.Color))) // PS_INSIDEFRAME
-				brush, _, _ = procGetStockObject.Call(nullBrush)
-			} else {
-				pen, _, _ = procGetStockObject.Call(nullPen)
-				brush = solidBrush(cref(op.Color))
-				x1++
-				y1++
+			shape := func(x0, y0, x1, y1, rad float64) figure {
+				if op.Kind == engine.OpEllipse {
+					return ellipseFigure(x0, y0, x1, y1)
+				}
+				return roundRectFigure(x0, y0, x1, y1, rad)
 			}
-			oldB, _, _ := procSelectObject.Call(hdc, brush)
-			oldP, _, _ := procSelectObject.Call(hdc, pen)
-			if op.Kind == engine.OpEllipse {
-				procEllipse.Call(hdc, uintptr(x0), uintptr(y0), uintptr(x1), uintptr(y1))
-			} else {
-				d := uintptr(rnd(op.Radius * 2))
-				procRoundRect.Call(hdc, uintptr(x0), uintptr(y0), uintptr(x1), uintptr(y1), d, d)
+			figs := []figure{shape(x0, y0, x1, y1, op.Radius)}
+			if w := op.Width; w > 0 && x1-x0 > 2*w && y1-y0 > 2*w {
+				figs = append(figs, reversed(shape(x0+w, y0+w, x1-w, y1-w, max(0, op.Radius-w))))
 			}
-			procSelectObject.Call(hdc, oldB)
-			procSelectObject.Call(hdc, oldP)
-			if op.Width > 0 {
-				deleteObject(pen)
-			}
+			p.smoothFill(figs, op.Color)
 		case engine.OpText:
 			f, ok := op.Font.(*gdiFont)
 			stroke := op.Width > 0 && op.Stroke.A > 0 && !masking

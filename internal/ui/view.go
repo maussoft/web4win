@@ -512,16 +512,12 @@ func (v *View) paint() {
 		gp := &gdiPainter{hdc: v.memDC, images: v.images}
 		// Only the operations that can be on screen.
 		gp.paint(visibleOps(v.page.Ops, v.sy, float64(v.ch)), v.sx, v.sy)
-		if gp.pixel != nil {
-			gp.pixel.free()
-		}
+		gp.free()
 		if v.selection.W > 0 {
 			gp2 := &gdiPainter{hdc: v.memDC}
 			s := v.selection
 			gp2.alphaFill(rnd(s.X-v.sx), rnd(s.Y-v.sy), rnd(s.X+s.W-v.sx), rnd(s.Y+s.H-v.sy), css.Color{R: 0, G: 120, B: 215, A: 60})
-			if gp2.pixel != nil {
-				gp2.pixel.free()
-			}
+			gp2.free()
 		}
 	}
 	procBitBlt.Call(hdc, 0, 0, uintptr(v.cw), uintptr(v.ch), v.memDC, 0, 0, srcCopy)
