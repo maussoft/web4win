@@ -1554,7 +1554,13 @@ func (p *painter) fieldLine(b *Box, st *Style, s string, cr Rect) {
 		c.A = uint8(math.Round(float64(c.A) * max(0, st.Opacity)))
 	}
 	y := lineInControl(b.st, f, cr)
-	p.pushClip(cr)
+	// A line taller than the content box overflows into the padding,
+	// which is in the scrollable area of the field.
+	clip := cr
+	if pb := b.paddingBox(); pb.H > cr.H {
+		clip.Y, clip.H = pb.Y, pb.H
+	}
+	p.pushClip(clip)
 	p.emit(Op{Kind: OpText, X: x, Y: math.Round(y), Text: s, Font: f, Color: c})
 	p.popClip()
 }
