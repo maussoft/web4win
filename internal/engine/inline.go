@@ -1172,6 +1172,15 @@ func (l *layouter) balanceLines(b *Box, fl *floats) float64 {
 	for hi-lo > 0.25 {
 		cut := (lo + hi) / 2
 		restore()
+		if c := l.clamp; c != nil && !math.IsInf(c.limit, 1) {
+			// The lines that the height of a line-clamp container
+			// kept are balanced as they are, and clamped again after:
+			// balancing can make one of them not fit.
+			c.limit = math.Inf(1)
+			if c.left < 0 || c.left > n {
+				c.left = n
+			}
+		}
 		l.balanceTrial = true
 		l.breakLines(b, fl, cut)
 		l.balanceTrial = false
