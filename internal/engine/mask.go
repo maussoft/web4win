@@ -247,7 +247,7 @@ func (p *painter) maskOf(b *Box, st *Style) *Mask {
 		}
 		// The clip path is of the first fragment.
 		r := b.spanRects[0]
-		gm = geom{g: bgBox{r: r, bw: b.b, pad: b.p, radii: usedRadii(st, r)}, margin: b.m}
+		gm = geom{g: bgBox{r: r, bw: b.b, pad: b.p, radii: usedRadii(st, r), shape: st.cornerShapes()}, margin: b.m}
 		total := 0.0
 		for _, s := range b.spanRects {
 			total += s.W
@@ -278,8 +278,7 @@ func (p *painter) maskOf(b *Box, st *Style) *Mask {
 			paths, eo := cp.shape.paths(r)
 			m.Clips = append(m.Clips, MaskClip{Paths: paths, EvenOdd: eo})
 		default:
-			r, rad := gm.refBox(cp.box)
-			m.Clips = append(m.Clips, MaskClip{Paths: [][]Point{roundPath(r, rad)}})
+			m.Clips = append(m.Clips, MaskClip{Paths: [][]Point{gm.refPath(cp.box)}})
 		}
 	}
 	if st.Mask {

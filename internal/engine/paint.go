@@ -98,10 +98,15 @@ func (p *painter) popClip() {
 type overflowArea struct {
 	r   Rect
 	rad Radii
+	pts []Point // the outline, when the corners have shapes
 }
 
 // pushOverflow clips to the overflow area a.
 func (p *painter) pushOverflow(a overflowArea) {
+	if a.pts != nil {
+		p.pushPathClip(a.r, a.pts)
+		return
+	}
 	p.pushRoundClip(a.r, a.rad)
 }
 
@@ -137,7 +142,15 @@ func clipBox(b *Box) overflowArea {
 		bb.Y += b.capTop
 		bb.H -= b.capTop + b.capBottom
 	}
-	return overflowArea{r, overflowRadii(b, bb, r)}
+	a := overflowArea{r: r, rad: overflowRadii(b, bb, r)}
+	if k := b.st.cornerShapes(); k != nil && !a.rad.zero() {
+		// The corners offset from those of the border box.
+		in := [4]float64{r.Y - bb.Y, bb.Right() - r.Right(), bb.Bottom() - r.Bottom(), r.X - bb.X}
+		if a.pts = contourPath(bb, usedRadii(b.st, bb), *k, in); a.pts == nil {
+			a.pts = []Point{}
+		}
+	}
+	return a
 }
 
 // overflowRadii returns the corners of the overflow clip r of b, whose
@@ -814,6 +827,9 @@ func (p *painter) group(b *Box, st *Style, ref Rect) func() {
 		op.R = ref
 		if rad := usedRadii(st, ref); !rad.zero() {
 			op.Pts = roundPath(ref, rad)
+			if k := st.cornerShapes(); k != nil {
+				op.Pts = contourPath(ref, rad, *k, [4]float64{})
+			}
 		}
 	}
 	p.emit(op)
@@ -1533,8 +1549,13 @@ func (p *painter) replaced(b *Box) {
 	}
 	if (b.img != nil || b.node != nil && b.node.DataAtom == atom.Svg) && !visX && !visY {
 		// An image is clipped to the inner curve of rounded corners.
-		if r, rad := p.boxGeom(b, b.borderBox()).area("content-box"); !rad.zero() {
-			p.pushRoundClip(r, rad)
+		g := p.boxGeom(b, b.borderBox())
+		if r, rad := g.area("content-box"); !rad.zero() {
+			if pts := g.areaPath("content-box"); pts != nil {
+				p.pushPathClip(r, pts)
+			} else {
+				p.pushRoundClip(r, rad)
+			}
 			defer p.popClip()
 		}
 	}

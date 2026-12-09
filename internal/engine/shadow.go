@@ -133,9 +133,16 @@ func (p *painter) outerShadow(st *Style, sh Shadow, c css.Color, g bgBox) {
 		}
 		return
 	}
+	var spts, cpts []Point
+	if g.shape != nil && !g.radii.zero() {
+		// The corners offset from those of the border box by the spread.
+		moved := Rect{g.r.X + sh.X, g.r.Y + sh.Y, g.r.W, g.r.H}
+		spts = contourPath(moved, g.radii, *g.shape, [4]float64{-s, -s, -s, -s})
+		cpts = contourPath(g.r, g.radii, *g.shape, [4]float64{})
+	}
 	ext := math.Ceil(sh.Blur * 1.5)
 	b := image.Rect(int(math.Floor(shape.X-ext)), int(math.Floor(shape.Y-ext)), int(math.Ceil(shape.Right()+ext)), int(math.Ceil(shape.Bottom()+ext)))
-	p.shadowImage(b, shape, rad, sh.Blur, false, g.r, g.radii, true, c)
+	p.shadowImage(b, shape, rad, spts, sh.Blur, false, g.r, g.radii, cpts, true, c)
 }
 
 // innerShadow paints a shadow inside the padding box.
@@ -159,14 +166,28 @@ func (p *painter) innerShadow(sh Shadow, c css.Color, g bgBox) {
 			return
 		}
 	}
+	var hpts, ppts []Point
+	if g.shape != nil && !g.radii.zero() {
+		// The corners offset from those of the border box by the border
+		// and the spread.
+		moved := Rect{g.r.X + sh.X, g.r.Y + sh.Y, g.r.W, g.r.H}
+		bw := g.bw
+		hpts = contourPath(moved, g.radii, *g.shape, [4]float64{bw[0] + s, bw[1] + s, bw[2] + s, bw[3] + s})
+		ppts = g.areaPath("padding-box")
+		if hpts == nil {
+			hpts = []Point{}
+		}
+	}
 	b := image.Rect(int(math.Floor(pad.X)), int(math.Floor(pad.Y)), int(math.Ceil(pad.Right())), int(math.Ceil(pad.Bottom())))
-	p.shadowImage(b, hole, hrad, sh.Blur, true, pad, prad, false, c)
+	p.shadowImage(b, hole, hrad, hpts, sh.Blur, true, pad, prad, ppts, false, c)
 }
 
 // shadowImage paints a shadow in the pixels b as an image: the shape with
 // its corners, blurred, or what is outside the shape when invert is set;
 // kept to the inside of clip, or to its outside when clipOut is set.
-func (p *painter) shadowImage(b image.Rectangle, shape Rect, srad Radii, blur float64, invert bool, clip Rect, crad Radii, clipOut bool, c css.Color) {
+// The outlines spts and cpts, when not nil, take the place of the shape
+// and the clip with their corners.
+func (p *painter) shadowImage(b image.Rectangle, shape Rect, srad Radii, spts []Point, blur float64, invert bool, clip Rect, crad Radii, cpts []Point, clipOut bool, c css.Color) {
 	if b.Empty() || b.Dx()*b.Dy() > 1<<23 {
 		return
 	}
@@ -176,11 +197,11 @@ func (p *painter) shadowImage(b image.Rectangle, shape Rect, srad Radii, blur fl
 		ext = int(math.Ceil(sigma * 3))
 	}
 	e := b.Inset(-ext)
-	m := coverage(e, shape, srad)
+	m := coverage(e, shape, srad, spts)
 	if ext > 0 {
 		gaussBlur(m, e.Dx(), e.Dy(), sigma)
 	}
-	cm := coverage(b, clip, crad)
+	cm := coverage(b, clip, crad, cpts)
 	a := float64(c.A)
 	img := image.NewRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
 	any := false
@@ -212,14 +233,15 @@ func (p *painter) shadowImage(b image.Rectangle, shape Rect, srad Radii, blur fl
 }
 
 // coverage returns how much of each pixel of b is inside r with corners
-// rad, from 0 to 1, row by row.
-func coverage(b image.Rectangle, r Rect, rad Radii) []float32 {
+// rad, from 0 to 1, row by row; or inside the outline pts, when it is not
+// nil.
+func coverage(b image.Rectangle, r Rect, rad Radii, pts []Point) []float32 {
 	w, h := b.Dx(), b.Dy()
 	out := make([]float32, w*h)
-	if r.W <= 0 || r.H <= 0 {
+	if r.W <= 0 || r.H <= 0 || pts != nil && len(pts) < 3 {
 		return out
 	}
-	if rad.zero() {
+	if pts == nil && rad.zero() {
 		// Exact for a rectangle: the overlap of each pixel.
 		ox, oy := float64(b.Min.X), float64(b.Min.Y)
 		cov := func(i int, lo, hi float64) float32 {
@@ -241,7 +263,9 @@ func coverage(b image.Rectangle, r Rect, rad Radii) []float32 {
 		return out
 	}
 	z := vector.NewRasterizer(w, h)
-	pts := roundPath(r, rad)
+	if pts == nil {
+		pts = roundPath(r, rad)
+	}
 	ox, oy := float64(b.Min.X), float64(b.Min.Y)
 	z.MoveTo(float32(pts[0].X-ox), float32(pts[0].Y-oy))
 	for _, pt := range pts[1:] {
