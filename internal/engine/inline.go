@@ -503,13 +503,18 @@ func removesBreak(a, b rune, st *Style) bool {
 	if spaceDiscarding(a) && spaceDiscarding(b) {
 		return true
 	}
-	if wideKind(a) && wideKind(b) {
+	// Between wide characters, but currency signs keep their spaces.
+	if wideKind(a) && wideKind(b) && !unicode.Is(unicode.Sc, a) && !unicode.Is(unicode.Sc, b) {
+		return true
+	}
+	// Next to wide punctuation or an ideographic space, as in browsers.
+	if widePunct(a) || widePunct(b) {
 		return true
 	}
 	switch lang := strings.ToLower(st.fx.lang); {
 	case strings.HasPrefix(lang, "zh"), strings.HasPrefix(lang, "ja"), strings.HasPrefix(lang, "yi"):
 		amb := func(r rune) bool {
-			return width.LookupRune(r).Kind() == width.EastAsianAmbiguous && (unicode.IsPunct(r) || unicode.IsSymbol(r))
+			return width.LookupRune(r).Kind() == width.EastAsianAmbiguous && (unicode.IsPunct(r) || unicode.IsSymbol(r) && !unicode.Is(unicode.Sc, r))
 		}
 		return amb(a) && wideKind(b) || amb(b) && wideKind(a)
 	}
@@ -518,6 +523,13 @@ func removesBreak(a, b rune, st *Style) bool {
 
 // wideKind tells whether r has an East Asian Width of fullwidth, wide or
 // halfwidth and is not Hangul.
+// widePunct tells whether r is punctuation or a symbol other than a
+// currency sign of East Asian width full, wide or half, or the
+// ideographic space.
+func widePunct(r rune) bool {
+	return r == 0x3000 || (unicode.IsPunct(r) || unicode.IsSymbol(r) && !unicode.Is(unicode.Sc, r)) && wideKind(r)
+}
+
 func wideKind(r rune) bool {
 	if unicode.Is(unicode.Hangul, r) {
 		return false
