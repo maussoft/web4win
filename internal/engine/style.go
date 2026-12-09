@@ -2866,6 +2866,16 @@ type Gradient struct {
 	Angle     float64 // in degrees: 180 runs to the bottom, 90 to the right
 	Stops     []GradientStop
 	Repeating bool
+	Radial    *RadialShape // nil for a linear gradient
+}
+
+// RadialShape is the ending shape of a radial gradient: a circle or an
+// ellipse, sized by a keyword or by radii, around a centre.
+type RadialShape struct {
+	Circle bool
+	Size   string     // closest-side, farthest-side, closest-corner, farthest-corner or ""
+	RX, RY css.Length // the radii when Size is ""
+	CX, CY css.Length // the centre
 }
 
 // GradientStop is a colour stop; a stop without a position has Pos.Auto.
@@ -2882,6 +2892,16 @@ type GradientStop struct {
 func (s *Style) parseGradient(name, args string) *Gradient {
 	g := &Gradient{Angle: 180, Repeating: strings.Contains(name, "repeating-")}
 	parts := css.SplitTop(args, ',')
+	if len(parts) > 0 && strings.Contains(name, "radial-gradient") {
+		r, isShape, ok := s.parseRadialShape(css.Fields(strings.TrimSpace(parts[0])))
+		if !ok {
+			return nil
+		}
+		g.Radial = r
+		if isShape {
+			parts = parts[1:]
+		}
+	}
 	if len(parts) > 0 && strings.Contains(name, "linear-gradient") {
 		first := strings.ToLower(strings.TrimSpace(parts[0]))
 		if strings.HasPrefix(first, "to ") {
@@ -2936,6 +2956,66 @@ func (s *Style) parseGradient(name, args string) *Gradient {
 		return nil
 	}
 	return g
+}
+
+// parseRadialShape parses the first argument of radial-gradient(): its
+// shape, size and position. isShape is false when it is a colour stop,
+// for the default shape, an ellipse to the farthest corner around the
+// centre.
+func (s *Style) parseRadialShape(ws []string) (r *RadialShape, isShape, ok bool) {
+	r = &RadialShape{Size: "farthest-corner", CX: css.Pct(50), CY: css.Pct(50)}
+	if len(ws) == 0 {
+		return r, false, false
+	}
+	if _, _, isColor := css.ParseColor(ws[0]); isColor {
+		return r, false, true
+	}
+	shape, size := "", ""
+	var radii []css.Length
+	i := 0
+	for ; i < len(ws); i++ {
+		w := strings.ToLower(ws[i])
+		switch {
+		case w == "at":
+			x, y, ok := s.parseBgPos(ws[i+1:])
+			if !ok {
+				return r, true, false
+			}
+			r.CX, r.CY = x, y
+			i = len(ws)
+		case (w == "circle" || w == "ellipse") && shape == "":
+			shape = w
+		case (w == "closest-side" || w == "farthest-side" || w == "closest-corner" || w == "farthest-corner") &&
+			size == "" && radii == nil:
+			size = w
+		default:
+			l, ok := s.lengthPct(w)
+			if !ok || size != "" || len(radii) == 2 || l.Px < 0 || l.Pct < 0 {
+				return r, true, false
+			}
+			radii = append(radii, l)
+		}
+	}
+	switch len(radii) {
+	case 1:
+		// One radius: a circle, of a length only.
+		if shape == "ellipse" || radii[0].Pct != 0 {
+			return r, true, false
+		}
+		shape = "circle"
+		r.Size, r.RX, r.RY = "", radii[0], radii[0]
+	case 2:
+		if shape == "circle" {
+			return r, true, false
+		}
+		shape = "ellipse"
+		r.Size, r.RX, r.RY = "", radii[0], radii[1]
+	}
+	if size != "" {
+		r.Size = size
+	}
+	r.Circle = shape == "circle"
+	return r, true, true
 }
 
 // parseAngle parses an angle in degrees, turns, radians or gradians.

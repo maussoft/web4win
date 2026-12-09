@@ -81,6 +81,14 @@ func (d *Document) gradientImage(g *Gradient, w, h float64, cur css.Color) image
 		}
 		g = &r
 	}
+	if g.Radial != nil {
+		m := radialImage(g, w, h)
+		if d.grads == nil || len(d.grads) > 256 {
+			d.grads = map[gradKey]image.Image{}
+		}
+		d.grads[key] = m
+		return m
+	}
 	a := g.Angle * math.Pi / 180
 	sin, cos := math.Sin(a), math.Cos(a)
 	if math.Abs(sin) < 1e-9 {
@@ -101,10 +109,87 @@ func (d *Document) gradientImage(g *Gradient, w, h float64, cur css.Color) image
 		iw, ih = max(1, iw/2), max(1, ih/2)
 	}
 	length := math.Abs(w*sin) + math.Abs(h*cos)
+	colorAt := stopColors(g, length)
+	m := image.NewNRGBA(image.Rect(0, 0, iw, ih))
+	for j := range ih {
+		y := (float64(j)+0.5)*h/float64(ih) - h/2
+		for i := range iw {
+			x := (float64(i)+0.5)*w/float64(iw) - w/2
+			m.SetNRGBA(i, j, colorAt(x*sin-y*cos+length/2))
+		}
+	}
+	if d.grads == nil || len(d.grads) > 256 {
+		d.grads = map[gradKey]image.Image{}
+	}
+	d.grads[key] = m
+	return m
+}
+
+// radialImage draws the radial gradient g into an image of w by h.
+func radialImage(g *Gradient, w, h float64) image.Image {
+	r := g.Radial
+	iw, ih := max(1, int(math.Round(w))), max(1, int(math.Round(h)))
+	for iw*ih > 1<<22 {
+		iw, ih = max(1, iw/2), max(1, ih/2)
+	}
+	cx, cy := r.CX.Resolve(w), r.CY.Resolve(h)
+	sx := []float64{math.Abs(cx), math.Abs(w - cx)}
+	sy := []float64{math.Abs(cy), math.Abs(h - cy)}
+	var rx, ry float64
+	switch r.Size {
+	case "closest-side", "farthest-side":
+		pick := math.Min
+		if r.Size == "farthest-side" {
+			pick = math.Max
+		}
+		rx, ry = pick(sx[0], sx[1]), pick(sy[0], sy[1])
+		if r.Circle {
+			rx = pick(rx, ry)
+			ry = rx
+		}
+	case "closest-corner", "farthest-corner":
+		// The corner nearest to or farthest from the centre.
+		far := r.Size == "farthest-corner"
+		cxd, cyd := sx[0], sy[0]
+		for _, x := range sx {
+			for _, y := range sy {
+				if d, best := math.Hypot(x, y), math.Hypot(cxd, cyd); far && d > best || !far && d < best {
+					cxd, cyd = x, y
+				}
+			}
+		}
+		rx = math.Hypot(cxd, cyd)
+		ry = rx
+		// An ellipse has the ratio of closest-side and passes through
+		// the corner.
+		kx, ky := min(sx[0], sx[1]), min(sy[0], sy[1])
+		if !r.Circle && kx > 0 && ky > 0 {
+			rx = math.Hypot(cxd, cyd*kx/ky)
+			ry = rx * ky / kx
+		}
+	default:
+		rx, ry = r.RX.Resolve(w), r.RY.Resolve(h)
+	}
+	rx, ry = max(rx, 1e-3), max(ry, 1e-3)
+	colorAt := stopColors(g, rx)
+	m := image.NewNRGBA(image.Rect(0, 0, iw, ih))
+	for j := range ih {
+		y := (float64(j)+0.5)*h/float64(ih) - cy
+		for i := range iw {
+			x := (float64(i)+0.5)*w/float64(iw) - cx
+			m.SetNRGBA(i, j, colorAt(math.Hypot(x/rx, y/ry)*rx))
+		}
+	}
+	return m
+}
+
+// stopColors returns the colour of g at a distance along its gradient
+// line of the length.
+func stopColors(g *Gradient, length float64) func(float64) color.NRGBA {
 	pos := stopPositions(g, length)
 	n := len(pos)
 	first, period := pos[0], pos[n-1]-pos[0]
-	colorAt := func(t float64) color.NRGBA {
+	return func(t float64) color.NRGBA {
 		if g.Repeating && period > 1e-6 {
 			t = first + math.Mod(math.Mod(t-first, period)+period, period)
 		}
@@ -133,17 +218,4 @@ func (d *Document) gradientImage(g *Gradient, w, h float64, cur css.Color) image
 		c := g.Stops[n-1].Color
 		return color.NRGBA{c.R, c.G, c.B, c.A}
 	}
-	m := image.NewNRGBA(image.Rect(0, 0, iw, ih))
-	for j := range ih {
-		y := (float64(j)+0.5)*h/float64(ih) - h/2
-		for i := range iw {
-			x := (float64(i)+0.5)*w/float64(iw) - w/2
-			m.SetNRGBA(i, j, colorAt(x*sin-y*cos+length/2))
-		}
-	}
-	if d.grads == nil || len(d.grads) > 256 {
-		d.grads = map[gradKey]image.Image{}
-	}
-	d.grads[key] = m
-	return m
 }
