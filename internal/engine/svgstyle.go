@@ -1261,6 +1261,68 @@ func (w *svgWriter) paint(v string) string {
 	return fallback
 }
 
+// svgShapeBox returns the fill box of the SVG element c of attributes
+// attrs, or its stroke box: of a group, that of its content.
+func svgShapeBox(c *xhtml.Node, attrs [][2]string, stroke bool) (x, y, w, h float64, ok bool) {
+	if c.Data == "g" {
+		// The union of the boxes of the children, in the user space of
+		// the group: of those moved by a translation only.
+		x0, y0, x1, y1 := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
+		for k := c.FirstChild; k != nil; k = k.NextSibling {
+			if k.Type != xhtml.ElementNode || k.Namespace != "svg" {
+				continue
+			}
+			var ka [][2]string
+			for _, a := range k.Attr {
+				ka = append(ka, [2]string{attrName(a), a.Val})
+			}
+			kx, ky, kw, kh, ok := svgShapeBox(k, ka, stroke)
+			if !ok {
+				return 0, 0, 0, 0, false
+			}
+			if t := strings.TrimSpace(attrOf(k, "transform")); t != "" {
+				m := translateRe.FindStringSubmatch(t)
+				if m == nil {
+					return 0, 0, 0, 0, false
+				}
+				f := strings.Fields(strings.ReplaceAll(m[1], ",", " "))
+				kx += svgNum(f[0])
+				if len(f) > 1 {
+					ky += svgNum(f[1])
+				}
+			}
+			x0, y0, x1, y1 = min(x0, kx), min(y0, ky), max(x1, kx+kw), max(y1, ky+kh)
+		}
+		if x0 > x1 {
+			return 0, 0, 0, 0, false
+		}
+		return x0, y0, x1 - x0, y1 - y0, true
+	}
+	if x, y, w, h, ok = svgBBox(c.Data, attrs); !ok || !stroke || c.Data == "line" {
+		return x, y, w, h, ok
+	}
+	// The stroke reaches half its width out of the fill box of a
+	// rectangle or an ellipse, also at the corners of a rectangle.
+	paint, sw := "none", 1.0
+	for _, a := range attrs {
+		switch a[0] {
+		case "stroke":
+			paint = strings.TrimSpace(a[1])
+		case "stroke-width":
+			if f, ok := svgUserLength(a[1], 16); ok && !strings.HasSuffix(a[1], "%") {
+				sw = f
+			}
+		}
+	}
+	if paint != "none" && paint != "" && sw > 0 {
+		x, y, w, h = x-sw/2, y-sw/2, w+sw, h+sw
+	}
+	return x, y, w, h, true
+}
+
+// translateRe matches a transform that is one translation.
+var translateRe = regexp.MustCompile(`^translate\(\s*([-+0-9.eE]+(?:[\s,]+[-+0-9.eE]+)?)\s*\)$`)
+
 // svgBBox returns the bounding box of a shape of attributes attrs, false
 // when it is not a shape whose box is known.
 func svgBBox(name string, attrs [][2]string) (x, y, w, h float64, ok bool) {
@@ -1303,26 +1365,8 @@ func (w *svgWriter) clipShape(c *xhtml.Node, attrs [][2]string, v string) string
 	var x, y, bw, bh float64
 	if cp.box == "view-box" {
 		bw, bh = w.vp[0], w.vp[1]
-	} else if x, y, bw, bh, ok = svgBBox(c.Data, attrs); !ok {
+	} else if x, y, bw, bh, ok = svgShapeBox(c, attrs, cp.box == "stroke-box"); !ok {
 		return ""
-	}
-	if cp.box == "stroke-box" && c.Data != "line" {
-		// The stroke reaches half its width out of the fill box of a
-		// rectangle or an ellipse, also at the corners of a rectangle.
-		stroke, sw := "none", 1.0
-		for _, a := range attrs {
-			switch a[0] {
-			case "stroke":
-				stroke = strings.TrimSpace(a[1])
-			case "stroke-width":
-				if f, ok := svgUserLength(a[1], 16); ok && !strings.HasSuffix(a[1], "%") {
-					sw = f
-				}
-			}
-		}
-		if stroke != "none" && stroke != "" && sw > 0 {
-			x, y, bw, bh = x-sw/2, y-sw/2, bw+sw, bh+sw
-		}
 	}
 	w.ids++
 	id := fmt.Sprintf("w4w-clip-%d", w.ids)
