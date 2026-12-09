@@ -526,6 +526,10 @@ func (s *Style) grouped() bool {
 	return s.Opacity < 1 || s.Filtered || s.Backdropped || s.BackdropRoot || s.ClipPath != nil || s.Mask || s.Blend != "" || s.Isolated
 }
 
+// ownStack tells that a box with the style makes a stacking context of
+// its own: it is grouped or transformed.
+func (s *Style) ownStack() bool { return s.grouped() || s.Transformed || s.WillTransform }
+
 func (s *Style) outOfFlow() bool { return s.Position == "absolute" || s.Position == "fixed" }
 
 func (s *Style) floats() bool { return s.Float == "left" || s.Float == "right" }

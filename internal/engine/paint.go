@@ -565,10 +565,10 @@ func (p *painter) outline(b *Box) {
 
 // stacks tells that a box is painted in the layers of a stacking context:
 // when it is positioned, a flex or grid item with a z-index, or has
-// opacity or a filter, which make a stacking context of a box that is not
+// opacity, a filter or a transform, which make a stacking context of a box that is not
 // positioned too.
 func stacks(b *Box) bool {
-	return b.layered() || b.st.grouped() && b.kind != kInline && b.kind != kText && b.kind != kBr
+	return b.layered() || b.st.ownStack() && b.kind != kInline && b.kind != kText && b.kind != kBr
 }
 
 // stacks is stacks(b), but the text for background-clip: text counts the
@@ -582,9 +582,9 @@ func (p *painter) stacks(b *Box) bool {
 }
 
 // ownContext tells that a positioned box makes a stacking context of its
-// own: with a z-index, with opacity or a filter, or fixed.
+// own: with a z-index, with opacity, a filter or a transform, or fixed.
 func ownContext(b *Box) bool {
-	return !b.st.ZAuto || b.st.grouped() || b.st.Position == "fixed"
+	return !b.st.ZAuto || b.st.ownStack() || b.st.Position == "fixed"
 }
 
 func zOf(b *Box) int {
