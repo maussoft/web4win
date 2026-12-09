@@ -654,7 +654,16 @@ func canBreak(st *Style, a, b rune) bool {
 		return true
 	}
 	if isCJK(a) || isCJK(b) {
-		return st.WordBreak != "keep-all" || isCJKPunct(a) || isCJKPunct(b)
+		if st.WordBreak != "keep-all" {
+			return true
+		}
+		// With keep-all ideographs are letters of words, which keep
+		// their brackets as LB30 keeps those of other letters: no break
+		// before an opening bracket or after a closing one.
+		if unicode.Is(unicode.Ps, b) && wordChar(a) || unicode.In(a, unicode.Pe, unicode.Pf) && wordChar(b) {
+			return false
+		}
+		return isCJKPunct(a) || isCJKPunct(b)
 	}
 	switch a {
 	case '-':
@@ -696,6 +705,9 @@ func saBreak(a, b rune) bool {
 	}
 	return true
 }
+
+// wordChar tells whether r is a letter or number.
+func wordChar(r rune) bool { return unicode.IsLetter(r) || unicode.IsNumber(r) }
 
 // isCJKPunct tells whether r is punctuation of the CJK scripts, at which
 // a line may break even with word-break: keep-all.
