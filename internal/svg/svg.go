@@ -548,14 +548,17 @@ var (
 
 // fixColors writes the colours of fills, strokes and gradient stops in
 // src that oksvg does not read, as rgb() with percentages or hsl(), as
-// hexadecimal ones, when they are opaque.
+// hexadecimal ones, when they are opaque, and transparent as none.
 func fixColors(src string) string {
-	if !strings.Contains(src, "(") {
+	if !strings.Contains(src, "(") && !strings.Contains(strings.ToLower(src), "transparent") {
 		return src
 	}
 	hex := func(v string) (string, bool) {
 		v = strings.TrimSpace(v)
 		lv := strings.ToLower(v)
+		if lv == "transparent" {
+			return "none", true
+		}
 		if !strings.Contains(v, "(") || strings.HasPrefix(lv, "url(") {
 			return "", false
 		}

@@ -126,15 +126,25 @@ func imageElement(attrs map[string]string, vw, vh float64) (x, y, w, h float64, 
 	}
 	im = &svgImage{place: [4]float64{0, 0, 1, 1}}
 	var nw, nh, ratio float64
+	sized := false // an image of a natural size, placed as preserveAspectRatio says
 	if strings.HasPrefix(mime, "image/svg+xml") || IsSVG(data) {
 		doc := WithFragment(string(data), frag)
 		nw, nh, ratio = Natural(doc)
-		if nw > 0 && nh == 0 && ratio > 0 {
-			nh = nw / ratio
-		} else if nh > 0 && nw == 0 && ratio > 0 {
-			nw = nh * ratio
+		if nw > 0 && nh > 0 {
+			// The image has a natural size, which its viewBox is
+			// stretched to.
+			sized = true
+			im.doc = imageDoc(doc, "none")
+		} else {
+			if nw > 0 && ratio > 0 {
+				nh = nw / ratio
+			} else if nh > 0 && ratio > 0 {
+				nw = nh * ratio
+			}
+			// The viewBox is fitted into the viewport as the
+			// preserveAspectRatio of the element says.
+			im.doc = imageDoc(doc, attrs["preserveAspectRatio"])
 		}
-		im.doc = imageDoc(doc, attrs["preserveAspectRatio"])
 	} else {
 		m, _, err := decodeRaster(data)
 		if err != nil {
@@ -146,6 +156,7 @@ func imageElement(attrs map[string]string, vw, vh float64) (x, y, w, h float64, 
 		im.img = rgba
 		nw, nh = float64(b.Dx()), float64(b.Dy())
 		ratio = nw / nh
+		sized = true
 	}
 	x, y = userLength(attrs["x"], vw), userLength(attrs["y"], vh)
 	ws, hs := strings.TrimSpace(attrs["width"]), strings.TrimSpace(attrs["height"])
@@ -169,7 +180,7 @@ func imageElement(attrs map[string]string, vw, vh float64) (x, y, w, h float64, 
 	case autoH:
 		h = nh
 	}
-	if im.img != nil && nw > 0 && nh > 0 && w > 0 && h > 0 {
+	if sized && nw > 0 && nh > 0 && w > 0 && h > 0 {
 		if ax, ay, slice := aspect(attrs["preserveAspectRatio"]); ax >= 0 {
 			s := min(w/nw, h/nh)
 			if slice {
@@ -276,9 +287,9 @@ func (im *svgImage) draw(dst *image.RGBA, m rasterx.Matrix2D, cur color.RGBA) {
 	src := im.img
 	place := im.place
 	if src == nil {
-		// The SVG image is drawn at the size of its viewport in pixels.
-		w := int(math.Round(math.Hypot(m.A, m.B)))
-		h := int(math.Round(math.Hypot(m.C, m.D)))
+		// The SVG image is drawn at its size in pixels.
+		w := int(math.Round(math.Hypot(m.A, m.B) * place[2]))
+		h := int(math.Round(math.Hypot(m.C, m.D) * place[3]))
 		if w <= 0 || h <= 0 || w > maxSide || h > maxSide {
 			return
 		}
