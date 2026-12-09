@@ -1188,14 +1188,14 @@ func (bd *builder) pseudoBox(n *html.Node, st, ms *Style, which string) []*Box {
 		case strings.HasPrefix(c, "\x00quote:"), strings.HasPrefix(c, "\x00counter"), strings.HasPrefix(c, "\x00attr:"):
 			text.WriteString(bd.contentItem(n, st, c))
 		case strings.HasPrefix(c, "\x00url:"):
-			u := resolveURL(bd.d.baseURL, strings.TrimPrefix(c, "\x00url:"))
+			u, res := bd.contentURL(c)
 			if img := bd.d.Images[u]; img != nil {
 				ist := st.inherit()
 				ist.Display = "inline-block"
 				ib := bd.newBox(kReplaced, nil, ist)
 				ib.img, ib.imgURL = img, u
 				iw, ih := imageSize(img)
-				ib.intrW, ib.intrH = iw*st.scale, ih*st.scale
+				ib.intrW, ib.intrH = iw*st.scale/res, ih*st.scale/res
 				ib.parent = b
 				if text.Len() > 0 {
 					t := bd.newBox(kText, nil, textStyle(st))
@@ -1231,7 +1231,7 @@ func (bd *builder) contentImage(n *html.Node, st *Style) *Box {
 	if len(st.Content) != 1 || !strings.HasPrefix(st.Content[0], "\x00url:") {
 		return nil
 	}
-	u := resolveURL(bd.d.baseURL, strings.TrimPrefix(st.Content[0], "\x00url:"))
+	u, res := bd.contentURL(st.Content[0])
 	img := bd.d.Images[u]
 	if img == nil {
 		bd.d.wantImage(u)
@@ -1240,7 +1240,21 @@ func (bd *builder) contentImage(n *html.Node, st *Style) *Box {
 	b := bd.newBox(kReplaced, n, st)
 	b.img, b.imgURL = img, u
 	setNatural(b, img, st.scale)
+	if res != 1 {
+		b.intrW, b.intrH = b.intrW/res, b.intrH/res
+	}
 	return b
+}
+
+// contentURL returns the URL of an image item of content and its
+// resolution, which image-set() puts after it, else 1.
+func (bd *builder) contentURL(c string) (string, float64) {
+	u, r, _ := strings.Cut(strings.TrimPrefix(c, "\x00url:"), "\x00")
+	res, err := strconv.ParseFloat(r, 64)
+	if err != nil || res <= 0 {
+		res = 1
+	}
+	return resolveURL(bd.d.baseURL, u), res
 }
 
 // replaced returns the box of an image or a form control, or nil.
@@ -1248,7 +1262,7 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 	sc := st.scale
 	switch n.DataAtom {
 	case atom.Img, atom.Image:
-		src := bd.d.imageSource(n)
+		src, density := bd.d.imageSource(n)
 		img := bd.d.Images[src]
 		if img == nil {
 			bd.d.wantImage(src)
@@ -1278,6 +1292,9 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 		b := bd.newBox(kReplaced, n, st)
 		b.img, b.imgURL = img, src
 		setNatural(b, img, sc)
+		if density != 1 {
+			b.intrW, b.intrH = b.intrW/density, b.intrH/density
+		}
 		return b
 	case atom.Object, atom.Embed:
 		data := attrVal(n, "data")

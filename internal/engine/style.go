@@ -129,6 +129,7 @@ type Style struct {
 	TextFit                        TextFit // text-fit
 	ListType, ListPos, ListImage   string
 	ListGradient                   *Gradient // list-style-image as a gradient
+	ListRes                        float64   // the resolution of ListImage, from image-set(), 0 for 1
 	BorderCollapse                 bool
 	BorderSpacing, BorderSpacingV  float64 // horizontal and vertical
 	FlexDir, FlexWrap              string
@@ -233,7 +234,7 @@ func (s *Style) inherit() *Style {
 	c.fill, c.stroke, c.StrokeW = s.fill, s.stroke, s.StrokeW
 	c.Direction = s.Direction
 	c.CaptionBottom = s.CaptionBottom
-	c.ListType, c.ListPos, c.ListImage, c.ListGradient = s.ListType, s.ListPos, s.ListImage, s.ListGradient
+	c.ListType, c.ListPos, c.ListImage, c.ListGradient, c.ListRes = s.ListType, s.ListPos, s.ListImage, s.ListGradient, s.ListRes
 	c.Visibility, c.BorderCollapse, c.BorderSpacing, c.Cursor = s.Visibility, s.BorderCollapse, s.BorderSpacing, s.Cursor
 	c.BorderSpacingV = s.BorderSpacingV
 	c.Vars, c.DecoAll, c.WordBreak, c.Hyphens = s.Vars, s.DecoAll, s.WordBreak, s.Hyphens
@@ -1416,7 +1417,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		}
 	case "list-style-image":
 		if img, ok := s.parseBgImage(v, baseURL); ok {
-			s.ListImage, s.ListGradient = img.URL, img.Gradient
+			s.ListImage, s.ListGradient, s.ListRes = img.URL, img.Gradient, img.Res
 		}
 	case "list-style":
 		// The shorthand sets what it does not name to the initial value.
@@ -1424,6 +1425,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		// ever is not named, or both.
 		typ, pos, img := "disc", "outside", ""
 		var grad *Gradient
+		var res float64
 		hasType, hasImg, hasPos, nones := false, false, false, 0
 		for _, x := range css.Fields(v) {
 			lx := strings.ToLower(x)
@@ -1433,12 +1435,13 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 					return
 				}
 				pos, hasPos = lx, true
-			case css.URL(x) != "" || strings.Contains(lx, "gradient("):
+			case css.URL(x) != "" || strings.Contains(lx, "gradient(") || strings.HasPrefix(lx, "image(") ||
+				strings.HasPrefix(lx, "image-set(") || strings.HasPrefix(lx, "-webkit-image-set("):
 				bi, ok := s.parseBgImage(x, baseURL)
 				if hasImg || !ok {
 					return
 				}
-				img, grad, hasImg = bi.URL, bi.Gradient, true
+				img, grad, res, hasImg = bi.URL, bi.Gradient, bi.Res, true
 			case lx == "none":
 				nones++
 			default:
@@ -1457,7 +1460,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		case nones >= 1 && !hasType:
 			typ = "none"
 		}
-		s.ListType, s.ListPos, s.ListImage, s.ListGradient = typ, pos, img, grad
+		s.ListType, s.ListPos, s.ListImage, s.ListGradient, s.ListRes = typ, pos, img, grad, res
 	case "border-collapse":
 		if lv == "collapse" || lv == "separate" {
 			s.BorderCollapse = lv == "collapse"
@@ -2251,6 +2254,20 @@ func parseContent(v string) ([]string, bool) {
 			out = append(out, "\x00attr:"+strings.TrimSpace(a))
 		case strings.HasPrefix(lx, "url("):
 			out = append(out, "\x00url:"+css.URL(x))
+		case strings.HasPrefix(lx, "image-set(") || strings.HasPrefix(lx, "-webkit-image-set("):
+			_, args, _ := css.Func(x)
+			img, ok := (&Style{}).parseImageSet(args, "")
+			if !ok {
+				return nil, false
+			}
+			if img.URL != "" {
+				// The resolution follows the URL.
+				c := "\x00url:" + img.URL
+				if img.Res > 0 {
+					c += "\x00" + strconv.FormatFloat(img.Res, 'g', -1, 64)
+				}
+				out = append(out, c)
+			}
 		case lx == "/":
 			return out, true // alt text follows
 		case strings.Contains(lx, "gradient(") || strings.Contains(lx, "image-set(") || strings.HasPrefix(lx, "image(") ||
@@ -2578,12 +2595,12 @@ func (s *Style) copyProp(prop string, p *Style) {
 	case "list-style", "list-style-type":
 		s.ListType = p.ListType
 		if prop == "list-style" {
-			s.ListPos, s.ListImage, s.ListGradient = p.ListPos, p.ListImage, p.ListGradient
+			s.ListPos, s.ListImage, s.ListGradient, s.ListRes = p.ListPos, p.ListImage, p.ListGradient, p.ListRes
 		}
 	case "list-style-position":
 		s.ListPos = p.ListPos
 	case "list-style-image":
-		s.ListImage, s.ListGradient = p.ListImage, p.ListGradient
+		s.ListImage, s.ListGradient, s.ListRes = p.ListImage, p.ListGradient, p.ListRes
 	case "appearance", "-webkit-appearance", "-moz-appearance":
 		s.AppearanceNone = p.AppearanceNone
 	case "box-sizing":

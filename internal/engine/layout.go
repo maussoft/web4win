@@ -2257,7 +2257,11 @@ func (l *layouter) markerImage(st *Style) (image.Image, float64, float64) {
 	si, ok := img.(*svg.Image)
 	if !ok || si.Src == "" {
 		w, h := imageSize(img)
-		return img, w * l.scale, h * l.scale
+		res := st.ListRes
+		if res <= 0 {
+			res = 1
+		}
+		return img, w * l.scale / res, h * l.scale / res
 	}
 	w, h, ratio := svg.Natural(si.Src)
 	w, h = w*l.scale, h*l.scale

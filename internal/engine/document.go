@@ -462,8 +462,10 @@ func (d *Document) wantImage(u string) {
 }
 
 // imageSource picks the URL of an <img>: src, or the first candidate of
-// srcset when there is no src.
-func (d *Document) imageSource(n *html.Node) string {
+// srcset when there is no src, with its density from a srcset x
+// descriptor, else 1.
+func (d *Document) imageSource(n *html.Node) (string, float64) {
+	density := 1.0
 	src := strings.TrimSpace(attrVal(n, "src"))
 	if src == "" || strings.HasPrefix(src, "data:image/gif;base64,R0lGOD") && attrVal(n, "data-src") != "" {
 		if ds := attrVal(n, "data-src"); ds != "" {
@@ -472,7 +474,7 @@ func (d *Document) imageSource(n *html.Node) string {
 	}
 	if src == "" {
 		if ss := attrVal(n, "srcset"); ss != "" {
-			src = bestSrcset(ss)
+			src, density = bestSrcset(ss)
 		}
 	}
 	if src == "" {
@@ -481,7 +483,7 @@ func (d *Document) imageSource(n *html.Node) string {
 			for c := p.FirstChild; c != nil; c = c.NextSibling {
 				if c.DataAtom == atom.Source {
 					if ss := attrVal(c, "srcset"); ss != "" {
-						src = bestSrcset(ss)
+						src, density = bestSrcset(ss)
 						break
 					}
 				}
@@ -489,14 +491,17 @@ func (d *Document) imageSource(n *html.Node) string {
 		}
 	}
 	if src == "" {
-		return ""
+		return "", 1
 	}
-	return resolveURL(d.baseURL, src)
+	return resolveURL(d.baseURL, src), density
 }
 
-func bestSrcset(ss string) string {
+// bestSrcset picks the candidate of a srcset of the highest density, or
+// the width nearest to 1000 pixels. density is that of its x descriptor,
+// 1 for others.
+func bestSrcset(ss string) (best string, density float64) {
 	cands := strings.Split(ss, ",")
-	best, bestW := "", 0.0
+	bestW := 0.0
 	for _, c := range cands {
 		f := strings.Fields(c)
 		if len(f) == 0 {
@@ -514,10 +519,13 @@ func bestSrcset(ss string) string {
 			}
 		}
 		if best == "" || w > bestW {
-			best, bestW = f[0], w
+			best, bestW, density = f[0], w, 1
+			if len(f) > 1 && strings.HasSuffix(f[1], "x") && w > 0 {
+				density = w
+			}
 		}
 	}
-	return best
+	return best, density
 }
 
 // inputValue returns the current value of a text control.

@@ -384,6 +384,9 @@ func (p *painter) bgLayer(st *Style, l bgLayer, g bgBox, pr Rect, prad Radii) {
 	var img image.Image
 	var si *svg.Image
 	var nw, nh, ratio float64
+	for l.img.URL != "" && l.img.Alt != nil && p.l.doc.failed[l.img.URL] {
+		l.img = *l.img.Alt
+	}
 	if l.img.URL != "" {
 		img = p.l.doc.Images[l.img.URL]
 		if img == nil {
@@ -405,6 +408,9 @@ func (p *painter) bgLayer(st *Style, l bgLayer, g bgBox, pr Rect, prad Radii) {
 		} else {
 			nw, nh = imageSize(img)
 			nw, nh = nw*sc, nh*sc
+			if l.img.Res > 0 {
+				nw, nh = nw/l.img.Res, nh/l.img.Res
+			}
 			if nw <= 0 || nh <= 0 {
 				return
 			}
