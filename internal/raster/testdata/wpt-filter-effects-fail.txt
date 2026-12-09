@@ -1,20 +1,13 @@
 # The reftests of css/filter-effects in the Web Platform Tests that fail, see runWPT.
 css/filter-effects/backdrop-filter-backdrop-root-clip-path-2.html
-css/filter-effects/backdrop-filter-inline-positioning.html
 css/filter-effects/backdrop-filter-isolation-fixed.html
 css/filter-effects/backdrop-filter-isolation-isolate.html
 css/filter-effects/backdrop-filter-on-transformed-layer.html
 css/filter-effects/backdrop-filter-reference-filter.html
 css/filter-effects/backdrop-filter-svg-displacement.html
 css/filter-effects/backdrop-filter-svg-foreignObject.html
-css/filter-effects/blur-text.html
-css/filter-effects/feDropShadow-negative-deviation.svg
-css/filter-effects/feGaussianBlur-negative-deviation.svg
-css/filter-effects/feimage-svg-root-preserveaspectratio.html
-css/filter-effects/filter-external-002-test.html
 css/filter-effects/filter-function-cross-origin-iframe-001.sub.html
 css/filter-effects/filter-scale-001.html
-css/filter-effects/filter-turbulence-invalid-001.html
 css/filter-effects/filter-url-cross-origin-iframe-001.tentative.sub.html
 css/filter-effects/filter-url-cross-origin-iframe-002.tentative.sub.html
 css/filter-effects/filter-url-cross-origin-iframe-003.tentative.html
@@ -27,7 +20,3 @@ css/filter-effects/filter-url-cross-origin-iframe-010.tentative.sub.html
 css/filter-effects/filter-url-cross-origin-iframe-012.tentative.sub.html
 css/filter-effects/filter-url-cross-origin-iframe-015.tentative.sub.html
 css/filter-effects/filter-url-cross-origin-object-001.tentative.sub.html
-css/filter-effects/svg-external-filter-resource.html
-css/filter-effects/svg-filter-filter-units-user-space.html
-css/filter-effects/svg-filter-primitive-units-user-space.html
-css/filter-effects/svg-visibility-hidden-element-with-filter-002.html

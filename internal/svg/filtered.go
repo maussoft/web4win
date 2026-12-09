@@ -42,7 +42,14 @@ type filtered struct {
 	// ids between bars: a reference to one of them is ignored.
 	clipChain, maskChain string
 	opacity              float64 // the group opacity, 1 for none
-	blend                string  // its mix-blend-mode, "" for normal
+	// The bounding box that objectBoundingBox units are of, when it is
+	// not that of the element: of the element that the clip path it is
+	// in clips.
+	bbox *[4]float64
+	// The markup of a group with effects in it, drawn on its own,
+	// without its own effects, as the paths of the group have none.
+	inner string
+	blend string // its mix-blend-mode, "" for normal
 }
 
 // maskRegion is the area outside which a mask hides everything.
@@ -51,6 +58,10 @@ type maskRegion struct {
 	bbox       bool // in fractions of the bounding box, else user units
 	x, y, w, h float64
 }
+
+// bboxAttr is the attribute of the group of a clip path that is clipped
+// itself, with the bounding box of the element clipped by it.
+const bboxAttr = "data-w4w-bbox"
 
 // markerBase is the stroke-miterlimit of the marker paths around the
 // filtered element i: markerBase+6i before it and markerBase+6i+1 after,
@@ -74,6 +85,11 @@ var undrawn = map[string]bool{
 var groupElement = map[string]bool{"g": true, "svg": true, "a": true, "switch": true}
 
 var (
+	// nestedEffectRe finds effects in the content of a group, and
+	// effectAttrRe and effectPropRe those of the group itself.
+	nestedEffectRe  = regexp.MustCompile(`\s(clip-path|mask|filter|mix-blend-mode)\s*=|(clip-path|mask|filter|mix-blend-mode)\s*:`)
+	effectAttrRe    = regexp.MustCompile(`\s(clip-path|mask|filter|mix-blend-mode|opacity)\s*=\s*("[^"]*"|'[^']*')`)
+	effectPropRe    = regexp.MustCompile(`(?i)(^|;|"|')\s*(clip-path|mask|x-filter|filter|mix-blend-mode|opacity)\s*:[^;"']*`)
 	opacityAttrRe   = regexp.MustCompile(`\sopacity\s*=\s*("[^"]*"|'[^']*')`)
 	paintAttrRe     = regexp.MustCompile(`\s(fill|stroke|fill-opacity|stroke-opacity|opacity|stroke-width|stroke-dasharray|fill-rule)\s*=\s*("[^"]*"|'[^']*')`)
 	clipRuleAttrRe  = regexp.MustCompile(`\sclip-rule\s*=`)
@@ -105,6 +121,8 @@ func filterElements(src string, cur color.RGBA, depth int) (string, []*filtered)
 		skip       bool // in an element not drawn where it is, or filtered
 		// The content of the clipPath and the mask of a filtered element.
 		clipSrc, maskSrc string
+		// The attributes that a filtered group inherits, see inherited.
+		inherit string
 	}
 	var stack []open
 	var out []*filtered
@@ -171,6 +189,14 @@ func filterElements(src string, cur color.RGBA, depth int) (string, []*filtered)
 					if vis, ok := n.prop("visibility"); ok && (vis == "hidden" || vis == "collapse") {
 						o.f.hidden = true
 					}
+					if b, ok := n.attrs[bboxAttr]; ok {
+						if v, ok := numbers(b); ok && len(v) == 4 {
+							o.f.bbox = &[4]float64{v[0], v[1], v[2], v[3]}
+						}
+					}
+					if groupElement[n.name] {
+						o.inherit = inherited(n)
+					}
 					o.skip = true
 				}
 			}
@@ -198,6 +224,9 @@ func filterElements(src string, cur color.RGBA, depth int) (string, []*filtered)
 				// The group is faded as a whole, not each of its paths.
 				tag = opacityAttrRe.ReplaceAllString(tag, "")
 			}
+			if groupElement[o.name] && nestedEffectRe.MatchString(src[o.tag:end]) {
+				o.f.inner = "<g" + o.inherit + ">" + withoutEffects(tag) + src[o.tag:end] + "</g>"
+			}
 			b.WriteString(src[last:o.start])
 			b.WriteString("<g" + transform + ">")
 			b.WriteString(marker(markerBase + 6*i))
@@ -213,6 +242,35 @@ func filterElements(src string, cur color.RGBA, depth int) (string, []*filtered)
 	}
 	b.WriteString(src[last:])
 	return b.String(), out
+}
+
+// inheritedProps are the properties that an element inherits.
+var inheritedProps = []string{"fill", "fill-opacity", "fill-rule", "stroke", "stroke-width", "stroke-opacity",
+	"stroke-linecap", "stroke-linejoin", "stroke-miterlimit", "stroke-dasharray", "stroke-dashoffset",
+	"clip-rule", "color", "visibility", "font-family", "font-size", "font-weight", "font-style",
+	"paint-order", "marker-start", "marker-mid", "marker-end"}
+
+// inherited returns as attributes the properties that the ancestors of
+// n give it, for it to be drawn on its own.
+func inherited(n *xnode) string {
+	var b strings.Builder
+	for _, p := range inheritedProps {
+		for e := n.parent; e != nil; e = e.parent {
+			if v, ok := e.prop(p); ok && v != "" && v != "inherit" {
+				b.WriteString(" " + p + `="` + html.EscapeString(v) + `"`)
+				break
+			}
+		}
+	}
+	return b.String()
+}
+
+// withoutEffects returns the start tag of an element without the clip
+// path, mask, filter, opacity and blend mode it has, as attributes or in
+// its style.
+func withoutEffects(tag string) string {
+	tag = effectAttrRe.ReplaceAllString(tag, "")
+	return effectPropRe.ReplaceAllString(tag, "$1")
 }
 
 // noGeometry tells whether n is a shape whose geometry disables its
@@ -262,13 +320,30 @@ func refContent(tree *xnode, src string, n *xnode, prop, kind, chain string) (st
 	content := src[r.content:r.close]
 	units := "maskContentUnits"
 	if kind == "clipPath" {
+		content = clipContent(r, src)
 		units = "clipPathUnits"
 		content = paintAttrRe.ReplaceAllString(content, "")
 		content = clipRuleAttrRe.ReplaceAllString(content, " fill-rule=")
+		// The clip-rule of the clip path, which its content inherits.
+		if v, ok := r.prop("clip-rule"); ok && (v == "evenodd" || v == "nonzero") {
+			content = `<g fill-rule="` + v + `">` + content + "</g>"
+		}
 	}
+	bboxUnits := strings.TrimSpace(r.attrs[units]) == "objectBoundingBox"
 	if v, ok := r.prop("clip-path"); ok && kind == "clipPath" && strings.HasPrefix(strings.TrimSpace(v), "url(") {
-		// A clip path clipped by another one.
-		content = `<g clip-path="` + html.EscapeString(v) + `">` + content + "</g>"
+		// A clip path clipped by another one, whose bounding box is
+		// that of the element clipped, filled in where it is drawn. The
+		// other one is in the user space of the element, also when
+		// this one is in units of its bounding box.
+		_, transformed := r.attrs["transform"]
+		box := ""
+		if !transformed {
+			box = ` ` + bboxAttr + `="@"`
+		}
+		content = `<g clip-path="` + html.EscapeString(v) + `"` + box + `>` + `<g transform="` + bboxFwd + `">` + content + "</g></g>"
+		if bboxUnits && !transformed {
+			content = `<g transform="` + bboxInv + `">` + content + "</g>"
+		}
 	}
 	if t, ok := r.attrs["transform"]; ok && kind == "clipPath" {
 		content = `<g transform="` + html.EscapeString(t) + `">` + content + "</g>"
@@ -278,8 +353,40 @@ func refContent(tree *xnode, src string, n *xnode, prop, kind, chain string) (st
 		// nothing in it.
 		content = "<g></g>"
 	}
-	return content, strings.TrimSpace(r.attrs[units]) == "objectBoundingBox", id
+	return content, bboxUnits, id
 }
+
+// clipContent returns the content of the clipPath r in the markup src
+// without the containers in it, which a clip path may not have: groups,
+// but for those that a <use> or text was written as (see svgWriter.element).
+func clipContent(r *xnode, src string) string {
+	var b strings.Builder
+	at := r.content
+	for _, k := range r.kids {
+		if k.start < at || k.end > r.close {
+			continue
+		}
+		_, use := k.attrs["data-w4w-use"]
+		_, text := k.attrs["data-w4w-text"]
+		if svgContainers[k.name] && !(k.name == "g" && (use || text)) {
+			b.WriteString(src[at:k.start])
+			at = k.end
+		}
+	}
+	b.WriteString(src[at:r.close])
+	return b.String()
+}
+
+// svgContainers are the container elements, which a clip path may not
+// have.
+var svgContainers = map[string]bool{"g": true, "svg": true, "a": true, "switch": true}
+
+// The placeholders of the transforms to and from the bounding box of
+// an element, around the clip path of a clip path in its units.
+const (
+	bboxFwd = "@bbox"
+	bboxInv = "@bbox-inverse"
+)
 
 // chainRe finds the clip paths and masks that a layer is drawn for, see
 // filtered.
@@ -612,6 +719,9 @@ func (g *filterGroup) draw(img *image.RGBA, t rasterx.Matrix2D, vw, vh float64, 
 	if x0 <= x1 {
 		bbox = [4]float64{x0, y0, x1 - x0, y1 - y0}
 	}
+	if g.f.bbox != nil {
+		bbox = *g.f.bbox
+	}
 	dev := t.Mult(g.space)
 	sp := Space{BBox: bbox, VW: vw, VH: vh, A: dev.A, D: dev.D, C: dev.E, F: dev.F,
 		Color: css.Color{R: cur.R, G: cur.G, B: cur.B, A: 255}}
@@ -643,6 +753,8 @@ func (g *filterGroup) draw(img *image.RGBA, t rasterx.Matrix2D, vw, vh float64, 
 	var src *image.RGBA
 	if g.f.hidden {
 		src = image.NewRGBA(image.Rect(0, 0, pw, ph))
+	} else if g.f.inner != "" {
+		src = renderLayer(g.f.doc, g.f.inner, moved.Mult(g.space), pw, ph, cur, g.f.depth+1, "|")
 	} else {
 		src = layer(g.paths)
 	}
@@ -659,11 +771,31 @@ func (g *filterGroup) draw(img *image.RGBA, t rasterx.Matrix2D, vw, vh float64, 
 	// space of the element or its bounding box.
 	content := func(markup string, bboxUnits bool, chain string) *image.RGBA {
 		m := moved.Mult(g.space)
+		markup = strings.ReplaceAll(markup, bboxAttr+`="@"`, fmt.Sprintf(`%s="%g %g %g %g"`, bboxAttr, bbox[0], bbox[1], bbox[2], bbox[3]))
+		fwd, inv := "", ""
+		if bboxUnits && bbox[2] > 0 && bbox[3] > 0 {
+			fwd = fmt.Sprintf("matrix(%g 0 0 %g %g %g)", bbox[2], bbox[3], bbox[0], bbox[1])
+			inv = fmt.Sprintf("matrix(%g 0 0 %g %g %g)", 1/bbox[2], 1/bbox[3], -bbox[0]/bbox[2], -bbox[1]/bbox[3])
+		}
+		markup = strings.ReplaceAll(markup, `transform="`+bboxInv+`"`, `transform="`+inv+`"`)
+		markup = strings.ReplaceAll(markup, `transform="`+bboxFwd+`"`, `transform="`+fwd+`"`)
 		if bboxUnits {
 			if bbox[2] <= 0 || bbox[3] <= 0 {
 				return image.NewRGBA(image.Rect(0, 0, pw, ph))
 			}
-			m = m.Mult(rasterx.Identity.Translate(bbox[0], bbox[1]).Scale(bbox[2], bbox[3]))
+			sx, sy := bbox[2], bbox[3]
+			if k := bboxScale(bbox[2], bbox[3], math.Sqrt(math.Abs(m.A*m.D-m.B*m.C))); k > 1 {
+				if big, ok := scaleUnits(markup, k); ok {
+					markup, sx, sy = big, sx/k, sy/k
+				}
+			}
+			m = m.Mult(rasterx.Identity.Translate(bbox[0], bbox[1]).Scale(sx, sy))
+		} else if k := math.Sqrt(math.Abs(m.A*m.D - m.B*m.C)); k >= 2 && k <= 1e6 {
+			// Content in a user space scaled up, as that of a mask in
+			// objectBoundingBox units, is as imprecise.
+			if big, ok := scaleUnits(markup, k); ok {
+				markup, m = big, m.Mult(rasterx.Identity.Scale(1/k, 1/k))
+			}
 		}
 		return renderLayer(g.f.doc, markup, m, pw, ph, cur, g.f.depth+1, chain)
 	}

@@ -690,8 +690,8 @@ func (sh *basicShape) paths(r Rect) ([][]Point, bool) {
 		}
 		return [][]Point{roundPath(ir, rad)}, false
 	case "circle", "ellipse":
-		cx, cy, rx, ry := sh.ellipse(r)
-		if rx <= 0 || ry <= 0 {
+		cx, cy, rx, ry, ok := sh.ellipse(r)
+		if !ok {
 			return nil, false
 		}
 		er := Rect{cx - rx, cy - ry, 2 * rx, 2 * ry}
@@ -753,9 +753,9 @@ func (sh *basicShape) insetRect(r Rect) (Rect, Radii, bool) {
 	return ir, rad, true
 }
 
-// ellipse returns the center and the radii of a circle or ellipse in the
-// reference box r.
-func (sh *basicShape) ellipse(r Rect) (cx, cy, rx, ry float64) {
+// ellipse returns the centre and radii of a circle() or ellipse() in the
+// reference box r, false when it is empty.
+func (sh *basicShape) ellipse(r Rect) (cx, cy, rx, ry float64, ok bool) {
 	cx, cy = r.X+sh.at[0].Resolve(r.W), r.Y+sh.at[1].Resolve(r.H)
 	dx0, dx1, dy0, dy1 := math.Abs(cx-r.X), math.Abs(r.Right()-cx), math.Abs(cy-r.Y), math.Abs(r.Bottom()-cy)
 	res := func(i int, base float64) float64 {
@@ -793,7 +793,10 @@ func (sh *basicShape) ellipse(r Rect) (cx, cy, rx, ry float64) {
 	} else {
 		rx, ry = res(0, r.W), res(1, r.H)
 	}
-	return cx, cy, rx, ry
+	if rx <= 0 || ry <= 0 {
+		return 0, 0, 0, 0, false
+	}
+	return cx, cy, rx, ry, true
 }
 
 // roundPolygon rounds the corners of a polygon with arcs of radius rd,

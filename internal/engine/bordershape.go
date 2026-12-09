@@ -65,8 +65,8 @@ func (cp *ClipPath) edge(gm geom, def string) edgeShape {
 	r, _ := gm.refBox(box)
 	switch cp.shape.kind {
 	case "circle", "ellipse":
-		cx, cy, rx, ry := cp.shape.ellipse(r)
-		if rx <= 0 || ry <= 0 {
+		cx, cy, rx, ry, ok := cp.shape.ellipse(r)
+		if !ok {
 			return edgeShape{}
 		}
 		// In the space of the padding box, where an SVG image in its

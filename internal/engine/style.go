@@ -1114,7 +1114,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	case "filter":
 		if validFuncList(lv, filterFuncs, true) {
 			if fs, ok := s.parseFilters(strings.TrimSpace(v)); ok {
-				s.Filtered, s.Filters = lv != "none", fs
+				s.Filtered, s.Filters = lv != "none", filterURLs(fs, baseURL)
 			}
 		}
 	case "border-image", "border-image-source", "border-image-slice", "border-image-width", "border-image-outset", "border-image-repeat":
@@ -1129,7 +1129,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	case "backdrop-filter", "-webkit-backdrop-filter":
 		if validFuncList(lv, filterFuncs, true) {
 			if fs, ok := s.parseFilters(strings.TrimSpace(v)); ok {
-				s.Backdropped, s.Backdrop = len(fs) > 0, fs
+				s.Backdropped, s.Backdrop = len(fs) > 0, filterURLs(fs, baseURL)
 			}
 		}
 	case "box-decoration-break", "-webkit-box-decoration-break":

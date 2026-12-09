@@ -159,7 +159,7 @@ func (d *Document) inlineSVG(n *html.Node, w, h, m int, scale float64, c css.Col
 	if ns := d.styles[n]; ns != nil {
 		st = ns.st
 	}
-	src := d.svgMarkup(n, st, float64(w)/scale, float64(h)/scale, fonts)
+	src, pending := d.svgMarkup(n, st, float64(w)/scale, float64(h)/scale, fonts)
 	var img image.Image
 	cur := color.RGBA{c.R, c.G, c.B, 255}
 	if m > 0 {
@@ -168,6 +168,10 @@ func (d *Document) inlineSVG(n *html.Node, w, h, m int, scale float64, c css.Col
 		}
 	} else if rgba, err := svg.RenderInline(src, w, h, scale, cur); err == nil {
 		img = rgba
+	}
+	if pending {
+		// Drawn again when the file it refers to is in.
+		return img
 	}
 	if d.svgs == nil || len(d.svgs) > 512 {
 		d.svgs = map[svgKey]image.Image{}

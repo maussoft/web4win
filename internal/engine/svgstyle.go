@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"html"
 	"math"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -42,6 +43,8 @@ type svgWriter struct {
 	// <use> refers to, and its URL; nil and "" for the page.
 	ext    *xhtml.Node
 	extURL string
+	// pending tells that the markup refers to a file not loaded yet.
+	pending bool
 }
 
 // root returns the root of the document whose elements are written, in
@@ -68,14 +71,16 @@ type svgEnv struct {
 	fill, strokePaint  string
 	ctxFill, ctxStroke string
 	text               svgTextEnv
+	hidden             bool // visibility: hidden or collapse
 }
 
 // svgShapes are the elements that are drawn as one path.
 var svgShapes = map[string]bool{"path": true, "rect": true, "circle": true, "ellipse": true, "line": true, "polyline": true, "polygon": true}
 
 // svgMarkup returns the markup of the inline <svg> element n, of style
-// st, drawn at vw by vh CSS pixels.
-func (d *Document) svgMarkup(n *xhtml.Node, st *Style, vw, vh float64, fonts FontSource) string {
+// st, drawn at vw by vh CSS pixels, and whether it refers to a file not
+// loaded yet.
+func (d *Document) svgMarkup(n *xhtml.Node, st *Style, vw, vh float64, fonts FontSource) (string, bool) {
 	w := &svgWriter{d: d, fonts: fonts, seen: map[*xhtml.Node]bool{}, vp: [2]float64{vw, vh}, st: st}
 	if vb := strings.Fields(strings.ReplaceAll(attrOf(n, "viewBox"), ",", " ")); len(vb) == 4 {
 		w.vp = [2]float64{svgNum(vb[2]), svgNum(vb[3])}
@@ -83,6 +88,7 @@ func (d *Document) svgMarkup(n *xhtml.Node, st *Style, vw, vh float64, fonts Fon
 	env := svgEnv{color: css.Color{A: 255}, fs: 16}
 	if st != nil {
 		env.color, env.vars, env.fs = st.Color, st.Vars, st.FontSize/max(st.scale, 1e-9)
+		env.hidden = st.Visibility == "hidden" || st.Visibility == "collapse"
 	}
 	w.element(n, env, true, nil)
 	out := w.b.String()
@@ -92,8 +98,112 @@ func (d *Document) svgMarkup(n *xhtml.Node, st *Style, vw, vh float64, fonts Fon
 			out = out[:i+1] + "<defs>" + w.defs.String() + "</defs>" + out[i+1:]
 		}
 	}
-	return out
+	return w.withOuterDefs(out, env), w.pending
 }
+
+// svgURLRef matches the references of paint servers, filters, clip paths
+// and masks.
+var svgURLRef = regexp.MustCompile(`url\(\s*["']?#([^)"'\s]+)["']?\s*\)`)
+
+// svgOuterDefs are the elements that content of an inline <svg> may refer
+// to in another <svg> of the document.
+var svgOuterDefs = map[string]bool{"filter": true, "linearGradient": true, "radialGradient": true, "pattern": true, "clipPath": true, "mask": true, "marker": true}
+
+// withOuterDefs adds to the markup src of an inline <svg> the elements
+// outside it that it refers to: an id is of the whole document, so a
+// filter or gradient of one <svg> applies in another one.
+func (w *svgWriter) withOuterDefs(src string, env svgEnv) string {
+	end := strings.LastIndex(src, "</svg>")
+	if end < 0 {
+		return src
+	}
+	var defs strings.Builder
+	src = w.externalRefs(src, env, &defs)
+	end = strings.LastIndex(src, "</svg>")
+	have := map[string]bool{}
+	for _, m := range svgIDAttr.FindAllStringSubmatch(src, -1) {
+		have[html.UnescapeString(m[1])] = true
+	}
+	todo := src
+	for range 16 {
+		var found []*xhtml.Node
+		for _, m := range svgURLRef.FindAllStringSubmatch(todo, -1) {
+			id := html.UnescapeString(m[1])
+			if have[id] {
+				continue
+			}
+			have[id] = true
+			if ref := elementByID(w.d.Root, id); ref != nil && ref.Namespace == "svg" && svgOuterDefs[ref.Data] {
+				found = append(found, ref)
+			}
+		}
+		if len(found) == 0 {
+			break
+		}
+		w.b.Reset()
+		for _, ref := range found {
+			w.element(ref, env, false, nil)
+		}
+		todo = w.b.String()
+		for _, m := range svgIDAttr.FindAllStringSubmatch(todo, -1) {
+			have[html.UnescapeString(m[1])] = true
+		}
+		defs.WriteString(todo)
+	}
+	if defs.Len() == 0 {
+		return src
+	}
+	return src[:end] + "<defs>" + defs.String() + "</defs>" + src[end:]
+}
+
+// svgExternalRef matches references to elements in other files.
+var svgExternalRef = regexp.MustCompile(`url\(\s*(?:&#34;|&#39;|["'])?([^)"'&#\s][^)"'\s]*?#[^)"'&\s]+)(?:&#34;|&#39;|["'])?\s*\)`)
+
+// externalRefs writes the elements in SVG files that src refers to into
+// defs, with ids of their own, and returns src referring to those. A
+// file that is not loaded yet is asked for, and the reference left.
+func (w *svgWriter) externalRefs(src string, env svgEnv, defs *strings.Builder) string {
+	done := map[string]string{}
+	return svgExternalRef.ReplaceAllStringFunc(src, func(m string) string {
+		u := html.UnescapeString(svgExternalRef.FindStringSubmatch(m)[1])
+		if id, ok := done[u]; ok {
+			return "url(#" + id + ")"
+		}
+		full := resolveURL(w.d.baseURL, u)
+		i := strings.IndexByte(full, '#')
+		if i < 0 {
+			return m
+		}
+		var ref *xhtml.Node
+		if img := w.d.Images[full[:i]]; img != nil {
+			if si, ok := img.(*svg.Image); ok && si.Src != "" {
+				ref = elementByID(w.d.svgTree(si.Src), full[i+1:])
+			}
+		} else if !w.d.failed[full[:i]] {
+			w.d.wantImage(full[:i])
+			w.pending = true
+		}
+		if ref == nil || ref.Namespace != "svg" || !svgOuterDefs[ref.Data] {
+			return m
+		}
+		w.ids++
+		id := fmt.Sprintf("w4w-ext-%d", w.ids)
+		old := w.b.Len()
+		w.element(ref, env, false, nil)
+		el := w.b.String()[old:]
+		w.b.Reset()
+		el = svgIDAttr.ReplaceAllString(el, "")
+		if j := strings.IndexAny(el, " />"); j > 0 {
+			el = el[:j] + ` id="` + id + `"` + el[j:]
+		}
+		defs.WriteString(el)
+		done[u] = id
+		return "url(#" + id + ")"
+	})
+}
+
+// svgIDAttr matches the id attributes of markup.
+var svgIDAttr = regexp.MustCompile(`\sid="([^"]*)"`)
 
 // props returns the properties that the cascade gives the element c, by
 // name, and its environment for its children.
@@ -138,6 +248,16 @@ func (w *svgWriter) props(c *xhtml.Node, env svgEnv) (map[string]string, svgEnv)
 			}
 			props[p] = strings.TrimSpace(r)
 		}
+	}
+	vis, ok := props["visibility"]
+	if !ok {
+		vis = attrOf(c, "visibility")
+	}
+	switch strings.ToLower(strings.TrimSpace(vis)) {
+	case "hidden", "collapse":
+		env.hidden = true
+	case "visible":
+		env.hidden = false
 	}
 	// The color presentation attribute is below every rule.
 	v, ok := props["color"]
@@ -624,11 +744,27 @@ func (w *svgWriter) element(c *xhtml.Node, env svgEnv, root bool, extra [][2]str
 		}
 		return
 	}
+	hiddenFiltered := false
+	if kenv.hidden && (svgShapes[c.Data] || c.Data == "image") {
+		// A hidden element is not drawn, but the result of its filter
+		// is, which knows it from the attribute.
+		f, ok := props["filter"]
+		if !ok {
+			f = attrOf(c, "filter")
+		}
+		if f = strings.TrimSpace(f); f == "" || strings.EqualFold(f, "none") {
+			return
+		}
+		hiddenFiltered = true
+	}
 	w.seen[c] = true
 	defer delete(w.seen, c)
 	attrs := w.attrs(c, props, env, root)
 	kenv.fs = svgFontSize(attrs, props, env.fs, kenv.fs)
 	kenv.text = w.textEnv(c, props, attrs, kenv)
+	if hiddenFiltered {
+		attrs = setAttr(attrs, "visibility", "hidden")
+	}
 	for _, a := range attrs {
 		switch a[0] {
 		case "stroke-miterlimit":
@@ -706,7 +842,7 @@ func (w *svgWriter) element(c *xhtml.Node, env svgEnv, root bool, extra [][2]str
 		x, y := svgNum(get("x")), svgNum(get("y"))
 		g := drop("x", "y", "width", "height", "href", "xlink:href", "id")
 		t := strings.TrimSpace(get("transform") + fmt.Sprintf(" translate(%s %s)", numStr(x), numStr(y)))
-		g = setAttr(g, "transform", t)
+		g = setAttr(setAttr(g, "transform", t), "data-w4w-use", "")
 		w.open("g", g)
 		var sub [][2]string
 		if ref.Data == "symbol" || ref.Data == "svg" {
@@ -873,6 +1009,26 @@ func (w *svgWriter) markers(c *xhtml.Node, attrs [][2]string, env svgEnv) {
 		if f, ok := svgUserLength(env.stroke, env.fs); ok {
 			sw = f
 		}
+	}
+	// The markers are clipped and masked with the shape, in units of its
+	// bounding box, which they do not change.
+	var effects [][2]string
+	for _, a := range attrs {
+		if (a[0] == "clip-path" || a[0] == "mask") && strings.TrimSpace(a[1]) != "none" {
+			effects = append(effects, a)
+		}
+	}
+	if len(effects) > 0 && get("transform") == "" {
+		x0, y0, x1, y1 := vs[0].X, vs[0].Y, vs[0].X, vs[0].Y
+		for _, v := range vs {
+			x0, y0, x1, y1 = min(x0, v.X), min(y0, v.Y), max(x1, v.X), max(y1, v.Y)
+		}
+		if x, y, bw, bh, ok := svgBBox(c.Data, attrs); ok {
+			x0, y0, x1, y1 = x, y, x+bw, y+bh
+		}
+		effects = append(effects, [2]string{"data-w4w-bbox", fmt.Sprintf("%s %s %s %s", numStr(x0), numStr(y0), numStr(x1-x0), numStr(y1-y0))})
+		w.open("g", effects)
+		defer w.b.WriteString("</g>")
 	}
 	for i, v := range vs {
 		which := 1
@@ -1370,6 +1526,73 @@ func (w *svgWriter) paint(v string) string {
 	return fallback
 }
 
+// svgStrokeBox are the reference boxes of clip-path that are the stroke
+// box of an SVG element, which has no CSS boxes: also the default,
+// border-box.
+var svgStrokeBox = map[string]bool{"": true, "stroke-box": true, "border-box": true, "margin-box": true}
+
+// svgShapeBox returns the fill box of the SVG element c of attributes
+// attrs, or its stroke box: of a group, that of its content.
+func svgShapeBox(c *xhtml.Node, attrs [][2]string, stroke bool) (x, y, w, h float64, ok bool) {
+	if c.Data == "g" {
+		// The union of the boxes of the children, in the user space of
+		// the group: of those moved by a translation only.
+		x0, y0, x1, y1 := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
+		for k := c.FirstChild; k != nil; k = k.NextSibling {
+			if k.Type != xhtml.ElementNode || k.Namespace != "svg" {
+				continue
+			}
+			var ka [][2]string
+			for _, a := range k.Attr {
+				ka = append(ka, [2]string{attrName(a), a.Val})
+			}
+			kx, ky, kw, kh, ok := svgShapeBox(k, ka, stroke)
+			if !ok {
+				return 0, 0, 0, 0, false
+			}
+			if t := strings.TrimSpace(attrOf(k, "transform")); t != "" {
+				m := translateRe.FindStringSubmatch(t)
+				if m == nil {
+					return 0, 0, 0, 0, false
+				}
+				f := strings.Fields(strings.ReplaceAll(m[1], ",", " "))
+				kx += svgNum(f[0])
+				if len(f) > 1 {
+					ky += svgNum(f[1])
+				}
+			}
+			x0, y0, x1, y1 = min(x0, kx), min(y0, ky), max(x1, kx+kw), max(y1, ky+kh)
+		}
+		if x0 > x1 {
+			return 0, 0, 0, 0, false
+		}
+		return x0, y0, x1 - x0, y1 - y0, true
+	}
+	if x, y, w, h, ok = svgBBox(c.Data, attrs); !ok || !stroke || c.Data == "line" {
+		return x, y, w, h, ok
+	}
+	// The stroke reaches half its width out of the fill box of a
+	// rectangle or an ellipse, also at the corners of a rectangle.
+	paint, sw := "none", 1.0
+	for _, a := range attrs {
+		switch a[0] {
+		case "stroke":
+			paint = strings.TrimSpace(a[1])
+		case "stroke-width":
+			if f, ok := svgUserLength(a[1], 16); ok && !strings.HasSuffix(a[1], "%") {
+				sw = f
+			}
+		}
+	}
+	if paint != "none" && paint != "" && sw > 0 {
+		x, y, w, h = x-sw/2, y-sw/2, w+sw, h+sw
+	}
+	return x, y, w, h, true
+}
+
+// translateRe matches a transform that is one translation.
+var translateRe = regexp.MustCompile(`^translate\(\s*([-+0-9.eE]+(?:[\s,]+[-+0-9.eE]+)?)\s*\)$`)
+
 // svgBBox returns the bounding box of a shape of attributes attrs, false
 // when it is not a shape whose box is known.
 func svgBBox(name string, attrs [][2]string) (x, y, w, h float64, ok bool) {
@@ -1412,7 +1635,7 @@ func (w *svgWriter) clipShape(c *xhtml.Node, attrs [][2]string, v string) string
 	var x, y, bw, bh float64
 	if cp.box == "view-box" {
 		bw, bh = w.vp[0], w.vp[1]
-	} else if x, y, bw, bh, ok = svgBBox(c.Data, attrs); !ok {
+	} else if x, y, bw, bh, ok = svgShapeBox(c, attrs, svgStrokeBox[cp.box]); !ok {
 		return ""
 	}
 	w.ids++
@@ -1424,6 +1647,16 @@ func (w *svgWriter) clipShape(c *xhtml.Node, attrs [][2]string, v string) string
 	sc := st.scale
 	if sc <= 0 {
 		sc = 1
+	}
+	if k := cp.shape.kind; k == "circle" || k == "ellipse" {
+		// As an <ellipse>, drawn as the renderer draws those.
+		cx, cy, rx, ry, ok := cp.shape.ellipse(Rect{x * sc, y * sc, bw * sc, bh * sc})
+		if !ok {
+			fmt.Fprintf(&w.b, `<clipPath id="%s"></clipPath>`, id)
+		} else {
+			fmt.Fprintf(&w.b, `<clipPath id="%s"><ellipse cx="%s" cy="%s" rx="%s" ry="%s"/></clipPath>`, id, numStr(cx/sc), numStr(cy/sc), numStr(rx/sc), numStr(ry/sc))
+		}
+		return "url(#" + id + ")"
 	}
 	polys, evenOdd := cp.shape.paths(Rect{x * sc, y * sc, bw * sc, bh * sc})
 	var d strings.Builder

@@ -78,7 +78,6 @@ svg/painting/reftests/paint-order-001.svg
 svg/painting/reftests/paint-order-002.svg
 svg/painting/reftests/pattern-external-reference.svg
 svg/painting/reftests/text-shadow-03.html
-svg/painting/reftests/visibility-collapse-001.html
 svg/painting/svg-with-outline.html
 svg/path/bearing/absolute.svg
 svg/path/bearing/relative.svg
@@ -154,7 +153,6 @@ svg/text/reftests/text-inline-size-201.svg
 svg/text/reftests/text-multiline-002.svg
 svg/text/reftests/text-path-transformed-fill-box-path-after-text.html
 svg/text/reftests/text-path-transformed-fill-box.html
-svg/text/reftests/text-path-transformed.html
 svg/text/reftests/textLength-list-x-spacingAndGlyphs.svg
 svg/text/reftests/textpath-letter-spacing-01.svg
 svg/text/reftests/tiny-text-with-scaling.html

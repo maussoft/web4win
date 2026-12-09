@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image/color"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -26,6 +27,9 @@ func (p *painter) clipPathRef(u string, gm geom) (MaskClip, bool) {
 		return MaskClip{}, false
 	}
 	box, _ := gm.refBox("border-box")
+	if c, ok := p.clipPathShape(n, box); ok {
+		return c, true
+	}
 	var b strings.Builder
 	q := *p
 	q.svgVP = [2]float64{box.W / p.l.scale, box.H / p.l.scale}
@@ -51,6 +55,68 @@ func (p *painter) clipPathRef(u string, gm geom) (MaskClip, bool) {
 	return MaskClip{Ops: ops}, true
 }
 
+// clipPathShape returns the clip of a <clipPath> n that is one plain
+// <path> in the user space of the box, as the polygons a path() of
+// clip-path gives: drawn the same way, the two clip the same pixels. It
+// reports false for other clip paths, which are drawn as SVG images.
+func (p *painter) clipPathShape(n *html.Node, box Rect) (MaskClip, bool) {
+	plain := func(e *html.Node, keys ...string) bool {
+		for _, a := range e.Attr {
+			switch a.Key {
+			case "id", "clip-rule", "clipPathUnits", "fill", "stroke", "fill-rule":
+				continue
+			}
+			if !slices.Contains(keys, a.Key) {
+				return false
+			}
+		}
+		return true
+	}
+	styled := func(e *html.Node) bool {
+		if p.l.doc.index == nil {
+			return false
+		}
+		for _, r := range p.l.doc.index.match(e, nil) {
+			if !r.ua {
+				return true
+			}
+		}
+		return false
+	}
+	if !plain(n) || styled(n) {
+		return MaskClip{}, false
+	}
+	var path *html.Node
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		switch {
+		case c.Type == html.TextNode && strings.TrimSpace(c.Data) == "", c.Type == html.CommentNode:
+		case c.Type == html.ElementNode && c.Namespace == "svg" && c.Data == "path" && path == nil:
+			path = c
+		default:
+			return MaskClip{}, false
+		}
+	}
+	if path == nil || !plain(path, "d") || styled(path) {
+		return MaskClip{}, false
+	}
+	cmds, ok := parsePathData(attrOf(path, "d"))
+	if !ok || len(cmds) == 0 {
+		return MaskClip{}, false
+	}
+	sc := p.l.scale
+	paths := flattenPath(cmds, Rect{0, 0, box.W / sc, box.H / sc})
+	for _, ps := range paths {
+		for i, q := range ps {
+			ps[i] = Point{box.X + q.X*sc, box.Y + q.Y*sc}
+		}
+	}
+	rule := attrOf(path, "clip-rule")
+	if rule == "" {
+		rule = attrOf(n, "clip-rule")
+	}
+	return MaskClip{Paths: paths, EvenOdd: rule == "evenodd"}, true
+}
+
 // clipArea returns the area that a clip or mask of SVG content is drawn
 // in for a box r: the box with as much room around it again, in which
 // the content of the box and its shadows are, mostly.
@@ -59,8 +125,8 @@ func (p *painter) clipArea(r Rect) Rect {
 }
 
 // svgMaskOps returns the operations that draw an SVG <mask> for a box of
-// geometry gm.
-func (p *painter) svgMaskOps(root, n *html.Node, gm geom) []Op {
+// style st and geometry gm.
+func (p *painter) svgMaskOps(st *Style, root, n *html.Node, gm geom) []Op {
 	box, _ := gm.refBox("border-box")
 	sc := p.l.scale
 	bw, bh := box.W/sc, box.H/sc
@@ -89,7 +155,7 @@ func (p *painter) svgMaskOps(root, n *html.Node, gm geom) []Op {
 	region := Rect{box.X + rx*sc, box.Y + ry*sc, rw * sc, rh * sc}
 	var b strings.Builder
 	q := *p
-	q.svgVP = [2]float64{bw, bh}
+	q.svgVP, q.svgSt = [2]float64{bw, bh}, st
 	if strings.EqualFold(attrOf(n, "maskContentUnits"), "objectBoundingBox") {
 		q.svgVP = [2]float64{1, 1}
 	}
@@ -196,11 +262,19 @@ func (p *painter) svgElement(b *strings.Builder, root, c *html.Node, clip bool, 
 	if !clip {
 		seen[c] = true
 		defer delete(seen, c)
-		b.WriteString("<" + c.Data)
+		var tag strings.Builder
+		tag.WriteString("<" + c.Data)
 		for _, a := range c.Attr {
-			fmt.Fprintf(b, ` %s="%s"`, attrName(a), html.EscapeString(p.svgPct(a.Key, a.Val)))
+			v := p.svgPct(a.Key, a.Val)
+			if a.Key == "clip-path" && !strings.HasPrefix(strings.ToLower(strings.TrimSpace(v)), "url(") {
+				// A CSS shape, as a <clipPath> before the element.
+				if v = p.svgClipShape(b, c, v); v == "" {
+					continue
+				}
+			}
+			fmt.Fprintf(&tag, ` %s="%s"`, attrName(a), html.EscapeString(v))
 		}
-		b.WriteString(">")
+		b.WriteString(tag.String() + ">")
 		for k := c.FirstChild; k != nil; k = k.NextSibling {
 			if k.Type == html.TextNode {
 				b.WriteString(html.EscapeString(k.Data))
@@ -245,6 +319,24 @@ func (p *painter) svgElement(b *strings.Builder, root, c *html.Node, clip bool, 
 		p.svgChildren(b, root, c, true, seen)
 	}
 	b.WriteString("</" + c.Data + ">")
+}
+
+// svgClipShape writes a <clipPath> for the CSS shape v of clip-path on
+// the SVG element c to b, and returns the url() that refers to it; ""
+// when it cannot.
+func (p *painter) svgClipShape(b *strings.Builder, c *html.Node, v string) string {
+	if p.svgSt == nil {
+		return ""
+	}
+	var attrs [][2]string
+	for _, a := range c.Attr {
+		attrs = append(attrs, [2]string{attrName(a), p.svgPct(a.Key, a.Val)})
+	}
+	// The ids are told apart by where they are in the markup.
+	w := &svgWriter{d: p.l.doc, st: p.svgSt, vp: p.svgVP, ids: 1e6 + b.Len()}
+	u := w.clipShape(c, attrs, v)
+	b.WriteString(w.b.String())
+	return u
 }
 
 // clipRuleAttr returns the fill-rule attribute for the clip-rule of an

@@ -122,6 +122,17 @@ func (s *Style) parseFilters(lv string) ([]Filter, bool) {
 	return out, true
 }
 
+// filterURLs resolves the url()s of filters in other files against the
+// base URL of the style sheet they are in.
+func filterURLs(fs []Filter, baseURL string) []Filter {
+	for i := range fs {
+		if fs[i].Name == "url" && !strings.HasPrefix(fs[i].URL, "#") {
+			fs[i].URL = resolveURL(baseURL, fs[i].URL)
+		}
+	}
+	return fs
+}
+
 // usedFilters returns the filters of st with currentcolor resolved.
 func usedFilters(st *Style) []Filter {
 	if len(st.Filters) == 0 {
@@ -158,8 +169,16 @@ func (d *Document) refFilters(fs []Filter, ref Rect) []Filter {
 }
 
 // svgFilter returns the SVG filter element that the url u names, nil
-// when there is none. Only the filters in the document are found.
+// when there is none, in the document or an SVG file.
 func (d *Document) svgFilter(u string) *svg.Filter {
+	if i := strings.IndexByte(u, '#'); i > 0 {
+		base := u[:i]
+		if j := strings.IndexByte(d.URL, '#'); base == d.URL || j >= 0 && base == d.URL[:j] {
+			u = u[i:]
+		} else {
+			return d.fileFilter(base, u[i+1:])
+		}
+	}
 	id, ok := strings.CutPrefix(u, "#")
 	if !ok || id == "" || d.Root == nil {
 		return nil
@@ -194,6 +213,31 @@ func (d *Document) svgFilter(u string) *svg.Filter {
 		d.filters = map[string]*svg.Filter{}
 	}
 	d.filters[id] = f
+	return f
+}
+
+// fileFilter returns the filter element of the id in the SVG file at u,
+// nil when there is none or the file is not loaded yet, which it asks
+// for.
+func (d *Document) fileFilter(u, id string) *svg.Filter {
+	img := d.Images[u]
+	if img == nil {
+		d.wantImage(u)
+		return nil
+	}
+	si, ok := img.(*svg.Image)
+	if !ok || si.Src == "" || id == "" {
+		return nil
+	}
+	key := u + "#" + id
+	if f, ok := d.filters[key]; ok {
+		return f
+	}
+	f := svg.FindFilter(si.Src, id)
+	if d.filters == nil {
+		d.filters = map[string]*svg.Filter{}
+	}
+	d.filters[key] = f
 	return f
 }
 

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"math"
 	"regexp"
 	"strings"
 )
@@ -107,6 +108,16 @@ func (c *fctx) svgImage(out *fimg, n *xnode, doc string, cur color.RGBA) *image.
 		nt := parAttrRe.ReplaceAllString(tag, "")
 		nt = strings.Replace(nt, "<svg", `<svg preserveAspectRatio="`+strings.ReplaceAll(par, `"`, "")+`"`, 1)
 		doc = doc[:i] + nt + doc[i+len(tag):]
+	} else if tag := rootTag(doc); attr(tag, "viewBox") != "" {
+		// The image is fitted by its size, as an image element fits it,
+		// which takes no account of the preserveAspectRatio of its root:
+		// of the same shape as the subregion, it fills it.
+		w, h := length(attr(tag, "width")), length(attr(tag, "height"))
+		if w > 0 && h > 0 && math.Abs(w/h-fw/fh) < 1e-9*(w/h) {
+			i := strings.Index(doc, tag)
+			nt := strings.Replace(parAttrRe.ReplaceAllString(tag, ""), "<svg", `<svg preserveAspectRatio="none"`, 1)
+			doc = doc[:i] + nt + doc[i+len(tag):]
+		}
 	}
 	part := image.Rect(out.r.x0-full.x0, out.r.y0-full.y0, out.r.x1-full.x0, out.r.y1-full.y0)
 	img, err := renderPart(doc, fw, fh, part, c.sp.A, cur, false)

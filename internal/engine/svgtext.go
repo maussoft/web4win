@@ -507,6 +507,11 @@ func (w *svgWriter) text(c *xhtml.Node, attrs [][2]string, kenv svgEnv) {
 		if w.clip && n == c {
 			g = append(g, [2]string{"fill", "#000"}, [2]string{"stroke", "none"})
 		}
+		if n == c {
+			// Text, which a clip path may have, unlike groups; see
+			// svg.clipContent.
+			g = append(g, [2]string{"data-w4w-text", ""})
+		}
 		w.open("g", svgSplitAlpha(g))
 		if n == c && sh == nil && !w.clip {
 			// The shadows go under the text, the first on top.

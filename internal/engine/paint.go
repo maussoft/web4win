@@ -31,6 +31,9 @@ type painter struct {
 	// The size of the user space of SVG content that clips or masks a
 	// box, which its percentages are of; see svgPct.
 	svgVP [2]float64
+	// The style of the box that SVG content masks, which a CSS shape
+	// of clip-path in it is in.
+	svgSt *Style
 	// blockPhase tells that the backgrounds of blocks are painted, and
 	// deferred holds the block-level frames whose documents paint later,
 	// with the inline content.
@@ -720,7 +723,11 @@ func (p *painter) flowFloats(b *Box) {
 		}
 		if k.kind == kInline && k.st.grouped() {
 			// The floats in an inline with opacity or a filter fade or
-			// are filtered with it.
+			// are filtered with it. Without floats there is no group,
+			// which would filter its backdrop twice.
+			if !hasFloats(k) {
+				continue
+			}
 			end := p.group(k, k.st, inlineRect(b, k))
 			p.flowFloats(k)
 			end()
@@ -730,6 +737,17 @@ func (p *painter) flowFloats(b *Box) {
 			p.clipped(k, func() { p.flowFloats(k) })
 		})
 	}
+}
+
+// hasFloats tells whether an inline has floats in it, which flowFloats
+// paints.
+func hasFloats(b *Box) bool {
+	for _, k := range b.kids {
+		if k.isFloat() || k.kind == kInline && hasFloats(k) {
+			return true
+		}
+	}
+	return false
 }
 
 func (p *painter) flowInline(b *Box) {
@@ -1409,6 +1427,10 @@ func (p *painter) background(b *Box) {
 	}
 	p.extent(r)
 	if b.st.Visibility != "visible" {
+		if b.kind == kReplaced && b.node != nil && b.node.DataAtom == atom.Svg && b.node.FirstChild != nil {
+			// What in it is visible, or filtered, is drawn.
+			p.replaced(b)
+		}
 		return
 	}
 	if b.kind == kRow || b.kind == kRowGroup || b.st.Display == "table-column" || b.st.Display == "table-column-group" {
