@@ -32,6 +32,7 @@ type svgWriter struct {
 	seen map[*xhtml.Node]bool
 	ids  int
 	vp   [2]float64 // the size of the viewport, in user units
+	st   *Style     // the style of the root, which lengths of CSS are in
 	fr   float64    // the focal radius of the gradient written, as a fraction of its radius
 }
 
@@ -49,7 +50,7 @@ var svgShapes = map[string]bool{"path": true, "rect": true, "circle": true, "ell
 // svgMarkup returns the markup of the inline <svg> element n, of style
 // st, drawn at vw by vh CSS pixels.
 func (d *Document) svgMarkup(n *xhtml.Node, st *Style, vw, vh float64) string {
-	w := &svgWriter{d: d, seen: map[*xhtml.Node]bool{}, vp: [2]float64{vw, vh}}
+	w := &svgWriter{d: d, seen: map[*xhtml.Node]bool{}, vp: [2]float64{vw, vh}, st: st}
 	if vb := strings.Fields(strings.ReplaceAll(attrOf(n, "viewBox"), ",", " ")); len(vb) == 4 {
 		w.vp = [2]float64{svgNum(vb[2]), svgNum(vb[3])}
 	}
@@ -391,8 +392,13 @@ func (w *svgWriter) attrs(c *xhtml.Node, props map[string]string, env svgEnv, ro
 		}
 	}
 	for i, a := range out {
-		if a[0] == "fill" || a[0] == "stroke" {
+		switch a[0] {
+		case "fill", "stroke":
 			out[i][1] = w.paint(a[1])
+		case "clip-path":
+			if v := strings.TrimSpace(a[1]); v != "none" && !strings.HasPrefix(strings.ToLower(v), "url(") && !root {
+				out[i][1] = w.clipShape(c, out, v)
+			}
 		}
 	}
 	// The renderer knows a non-scaling stroke by its miter limit, see
@@ -788,30 +794,11 @@ func (w *svgWriter) origin(c *xhtml.Node, attrs [][2]string, origin, box string)
 	if origin == "" {
 		return 0, 0, false
 	}
-	get := func(k string) float64 {
-		for _, a := range attrs {
-			if a[0] == k {
-				return svgNum(a[1])
-			}
-		}
-		return 0
-	}
 	// The reference box: the viewport, or the bounding box of a shape.
 	bx, by, bw, bh := 0.0, 0.0, w.vp[0], w.vp[1]
 	if strings.TrimSpace(strings.ToLower(box)) == "fill-box" {
-		switch c.Data {
-		case "rect", "image", "foreignObject":
-			bx, by, bw, bh = get("x"), get("y"), get("width"), get("height")
-		case "circle":
-			r := get("r")
-			bx, by, bw, bh = get("cx")-r, get("cy")-r, 2*r, 2*r
-		case "ellipse":
-			rx, ry := get("rx"), get("ry")
-			bx, by, bw, bh = get("cx")-rx, get("cy")-ry, 2*rx, 2*ry
-		case "line":
-			x1, y1, x2, y2 := get("x1"), get("y1"), get("x2"), get("y2")
-			bx, by, bw, bh = min(x1, x2), min(y1, y2), math.Abs(x2-x1), math.Abs(y2-y1)
-		default:
+		var ok bool
+		if bx, by, bw, bh, ok = svgBBox(c.Data, attrs); !ok {
 			return 0, 0, false
 		}
 	}
@@ -911,4 +898,80 @@ func (w *svgWriter) paint(v string) string {
 		return "none"
 	}
 	return fallback
+}
+
+// svgBBox returns the bounding box of a shape of attributes attrs, false
+// when it is not a shape whose box is known.
+func svgBBox(name string, attrs [][2]string) (x, y, w, h float64, ok bool) {
+	get := func(k string) float64 {
+		for _, a := range attrs {
+			if a[0] == k {
+				return svgNum(a[1])
+			}
+		}
+		return 0
+	}
+	switch name {
+	case "rect", "image", "foreignObject":
+		return get("x"), get("y"), get("width"), get("height"), true
+	case "circle":
+		r := get("r")
+		return get("cx") - r, get("cy") - r, 2 * r, 2 * r, true
+	case "ellipse":
+		rx, ry := get("rx"), get("ry")
+		return get("cx") - rx, get("cy") - ry, 2 * rx, 2 * ry, true
+	case "line":
+		x1, y1, x2, y2 := get("x1"), get("y1"), get("x2"), get("y2")
+		return min(x1, x2), min(y1, y2), math.Abs(x2 - x1), math.Abs(y2 - y1), true
+	}
+	return 0, 0, 0, 0, false
+}
+
+// clipShape writes a clipPath for a basic shape v of clip-path on an
+// element with attributes attrs, and returns the url() of it; "" when it
+// cannot be drawn.
+func (w *svgWriter) clipShape(c *xhtml.Node, attrs [][2]string, v string) string {
+	st := w.st
+	if st == nil {
+		return ""
+	}
+	cp, ok := st.parseClipPath(v, w.d.baseURL)
+	if !ok || cp == nil || cp.url != "" {
+		return ""
+	}
+	var x, y, bw, bh float64
+	if cp.box == "view-box" {
+		bw, bh = w.vp[0], w.vp[1]
+	} else if x, y, bw, bh, ok = svgBBox(c.Data, attrs); !ok {
+		return ""
+	}
+	w.ids++
+	id := fmt.Sprintf("w4w-clip-%d", w.ids)
+	if cp.shape == nil {
+		fmt.Fprintf(&w.b, `<clipPath id="%s"><rect x="%s" y="%s" width="%s" height="%s"/></clipPath>`, id, numStr(x), numStr(y), numStr(bw), numStr(bh))
+		return "url(#" + id + ")"
+	}
+	sc := st.scale
+	if sc <= 0 {
+		sc = 1
+	}
+	polys, evenOdd := cp.shape.paths(Rect{x * sc, y * sc, bw * sc, bh * sc})
+	var d strings.Builder
+	for _, poly := range polys {
+		for i, p := range poly {
+			if i == 0 {
+				d.WriteString("M")
+			} else {
+				d.WriteString("L")
+			}
+			fmt.Fprintf(&d, "%s %s ", numStr(p.X/sc), numStr(p.Y/sc))
+		}
+		d.WriteString("Z ")
+	}
+	rule := "nonzero"
+	if evenOdd {
+		rule = "evenodd"
+	}
+	fmt.Fprintf(&w.b, `<clipPath id="%s"><path d="%s" clip-rule="%s"/></clipPath>`, id, strings.TrimSpace(d.String()), rule)
+	return "url(#" + id + ")"
 }
