@@ -1,6 +1,7 @@
 // Package svg draws SVG images with oksvg: inline <svg> elements and SVG
 // files in <img> and CSS. oksvg handles shapes, paths, groups, transforms,
-// strokes and gradients; text, filters, masks and patterns are left out.
+// strokes and gradients; text, filters, masks and patterns are left out,
+// apart from noise filters on rects (see noise).
 package svg
 
 import (
@@ -164,6 +165,7 @@ func renderPart(src string, fw, fh float64, part image.Rectangle, units float64,
 	}
 	src = currentColorRe.ReplaceAllString(src, fmt.Sprintf("#%02x%02x%02x", cur.R, cur.G, cur.B))
 	src = fixArcs(src)
+	src, grain := noises(src)
 	// Percentages are resolved below, once the viewport is known.
 	icon, err := readIcon(pctRe.ReplaceAllString(src, `$1="0"`))
 	if err != nil {
@@ -220,7 +222,18 @@ func renderPart(src string, fw, fh float64, part image.Rectangle, units float64,
 		// The background of the root element is that of the canvas.
 		draw.Draw(img, img.Bounds(), image.NewUniform(c), image.Point{}, draw.Src)
 	}
+	tx, ty := ox-vb.X*s, oy-vb.Y*sy
+	for _, n := range grain {
+		if !n.over && n.resolve(vb.W, vb.H) {
+			n.draw(img, s, sy, tx, ty)
+		}
+	}
 	icon.Draw(rasterx.NewDasher(w, h, newScanner(w, h, img)), 1)
+	for _, n := range grain {
+		if n.over && n.resolve(vb.W, vb.H) {
+			n.draw(img, s, sy, tx, ty)
+		}
+	}
 	return img, nil
 }
 

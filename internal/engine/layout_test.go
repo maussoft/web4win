@@ -193,6 +193,42 @@ func TestTable(t *testing.T) {
 	}
 }
 
+// A table in <center> is centred, as other blocks are, and columns with
+// a percentage width make an auto table as wide as the other columns
+// need for the percentage left over.
+func TestTableCenterPercent(t *testing.T) {
+	p := render(t, reset+`<center><form><table id=t style="border-spacing:0"><tr><td style="padding:0">aaaa</table></form></center>`)
+	wantRect(t, p, "t", 184, 0, 32, 19.2)
+	p = render(t, reset+`<table id=t style="border-spacing:0"><tr><td id=a width="25%" style="padding:0">a<td id=b style="padding:0">bbbbbbbbbb<td width="25%" style="padding:0">c</table>`)
+	wantRect(t, p, "t", 0, 0, 160, 19.2)
+	wantRect(t, p, "a", 0, 0, 40, 19.2)
+	wantRect(t, p, "b", 40, 0, 80, 19.2)
+	// With all the room in percentages the table takes the whole width.
+	p = render(t, reset+`<table id=t style="border-spacing:0"><tr><td width="100%" style="padding:0">a<td style="padding:0">b</table>`)
+	wantRect(t, p, "t", 0, 0, 400, 19.2)
+}
+
+// A hidden input is not rendered, whatever display the page gives it.
+func TestHiddenInput(t *testing.T) {
+	p := render(t, reset+`<style>form input{display:inline-flex;width:50px}</style><form style="display:flex"><input type=hidden><input type=HIDDEN><div id=a style="width:10px;height:10px"></div></form>`)
+	wantRect(t, p, "a", 0, 0, 10, 10)
+}
+
+// A text field lines up its text with the text around it.
+func TestTextFieldBaseline(t *testing.T) {
+	p := render(t, reset+`<div>x<input value=y style="font-size:16px;padding:6px 1px;border:2px solid"> z</div>`)
+	ys := map[string]float64{}
+	for _, op := range p.Ops {
+		if op.Kind == OpText {
+			ys[strings.TrimSpace(op.Text)] = op.Y
+		}
+	}
+	// The text in the field is on a whole pixel.
+	if math.Abs(ys["y"]-ys["x"]) > 0.5 || ys["z"] != ys["x"] {
+		t.Errorf("baselines x %v, y %v, z %v, want the same", ys["x"], ys["y"], ys["z"])
+	}
+}
+
 func TestFlex(t *testing.T) {
 	p := render(t, reset+`<div style="display:flex;height:50px"><div id=a style="flex:1"></div><div id=b style="flex:3"></div><div id=c style="width:40px"></div></div>`)
 	wantRect(t, p, "a", 0, 0, 90, 50)

@@ -565,15 +565,28 @@ func (l *layouter) layoutTable(t *Box, x, avail, cbW float64) {
 		w = max(sumMax, sumMin) + gaps + t.bpH()
 	default:
 		w = min(room, sumMax+gaps+t.bpH())
-		// Percentage columns want the table wider.
-		var pctSum float64
+		// Percentage columns want the table wider: as wide as each
+		// needs for its content to be its percentage, and as wide as
+		// the other columns need for their content to fit in the
+		// percentage left over.
+		var pctSum, otherMax float64
 		for c := range pcts {
 			pctSum += pcts[c]
+			if pcts[c] == 0 {
+				otherMax += maxs[c]
+			}
 		}
 		if pctSum > 0 {
 			for c := range pcts {
 				if pcts[c] > 0 {
 					w = max(w, min(room, maxs[c]*100/pcts[c]))
+				}
+			}
+			if otherMax > 0 {
+				if pctSum < 100 {
+					w = max(w, min(room, otherMax*100/(100-pctSum)+gaps+t.bpH()))
+				} else {
+					w = max(w, room)
 				}
 			}
 		}
@@ -813,6 +826,18 @@ func (l *layouter) placeTable(t *Box, g *tableGrid, x, room, w float64, widths [
 		t.m[1], t.m[3] = free/2, free/2
 	case t.st.Margin[3].Auto && free > 0:
 		t.m[3] = free
+	case t.st.Margin[1].Auto || free <= 0 || t.isFloat():
+	case containerAlign(t) != "":
+		// Over-constrained in a block with an align attribute of HTML
+		// or <center>, as for other blocks.
+		switch containerAlign(t) {
+		case "left":
+			t.m[1] += free
+		case "right":
+			t.m[3] += free
+		default:
+			t.m[3], t.m[1] = t.m[3]+free/2, t.m[1]+free/2
+		}
 	}
 	t.x = x + t.m[3] + t.b[3] + t.p[3]
 	t.colWidths = widths
