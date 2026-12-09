@@ -3,6 +3,7 @@ package engine
 import (
 	"slices"
 	"strings"
+	"unicode"
 
 	"golang.org/x/text/unicode/bidi"
 )
@@ -521,13 +522,17 @@ func (l *layouter) bidiItems(b *Box, items []item) ([]item, bool) {
 			cls = append(cls, bidiClass(r))
 		}
 	}
+	// The embeddings and isolates open at each item, which a paragraph
+	// break closes and the next paragraph opens again.
+	var open [][]rune
 	if override {
 		// The block's own override covers all of its content.
 		if rtl {
-			add(cRLO)
+			open = append(open, []rune{cRLO})
 		} else {
-			add(cLRO)
+			open = append(open, []rune{cLRO})
 		}
+		add(open[0]...)
 	}
 	for i := range items {
 		it := &items[i]
@@ -549,15 +554,33 @@ func (l *layouter) bidiItems(b *Box, items []item) ([]item, bool) {
 				}
 			}
 		case itOpen:
-			add(opener(it.box.st)...)
+			o := opener(it.box.st)
+			open = append(open, o)
+			add(o...)
 		case itClose:
+			if len(open) > 0 {
+				open = open[:len(open)-1]
+			}
 			add(closer(it.box.st)...)
 		case itAtomic, itAbs:
 			// An absolute box takes a neutral's level, for its static
 			// position.
 			add(cObj)
 		case itBreak:
+			for n := len(open) - 1; n >= 0; n-- {
+				for _, r := range slices.Backward(open[n]) {
+					switch r {
+					case cRLE, cLRE, cRLO, cLRO:
+						add(cPDF)
+					default:
+						add(cPDI)
+					}
+				}
+			}
 			add('\n')
+			for _, o := range open {
+				add(o...)
+			}
 		}
 	}
 	base := int8(0)
@@ -689,9 +712,32 @@ func spacedRunes(s string) int {
 }
 
 // Spaced tells whether letter-spacing spaces r, as spacedRunes counts it:
-// for the painters, which add the spacing letter by letter.
+// combining marks are spaced with the character they combine with.
 func Spaced(r rune) bool {
-	return !isBidiFormat(r) && !Cursive(r) && !(r >= 0x200b && r <= 0x200d || r >= 0x2060 && r <= 0x2064 || r == 0xfeff || r == 0x034f || r == 0x180e)
+	return !isBidiFormat(r) && !Cursive(r) && !isMark(r) && !(r >= 0x200b && r <= 0x200d || r >= 0x2060 && r <= 0x2064 || r == 0xfeff || r == 0x034f || r == 0x180e)
+}
+
+func isMark(r rune) bool {
+	return r >= 0x300 && unicode.In(r, unicode.Mn, unicode.Mc, unicode.Me)
+}
+
+// SpacedAt tells whether letter-spacing goes after rs[i], for the
+// painters, which add it character by character: after the last
+// character of a cluster whose first character is spaced. In reversed
+// text, as VisualText makes it, the marks come before that character.
+func SpacedAt(rs []rune, i int, spaced func(rune) bool, reversed bool) bool {
+	if reversed {
+		return !isMark(rs[i]) && spaced(rs[i])
+	}
+	if i+1 < len(rs) && isMark(rs[i+1]) {
+		return false
+	}
+	for j := i; j >= 0; j-- {
+		if !isMark(rs[j]) {
+			return spaced(rs[j])
+		}
+	}
+	return false
 }
 
 func (l *layouter) textWidth(st *Style, f Font, s string) float64 {

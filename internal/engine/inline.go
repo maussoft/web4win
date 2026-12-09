@@ -57,7 +57,7 @@ type item struct {
 const (
 	hangAlways = 1 + iota
 	hangCond
-	hangOther // an other space separator: hangs like hangCond, but does not count for intrinsic sizes
+	hangOther // an other space separator of collapsible white space: hangs, and does not count for intrinsic sizes
 )
 
 type fragKind int
@@ -354,6 +354,10 @@ func (z *itemizer) word(st *Style, f Font, s string, wrap bool) {
 		if p.kind == itAtomic && glue(first) {
 			// A glue character keeps an atomic inline on its line.
 			p.breakAfter = false
+		} else if p.kind == itAtomic {
+			if w, ok := z.boundaryWrap(); ok && w {
+				p.breakAfter = true
+			}
 		}
 		break
 	}
@@ -399,7 +403,7 @@ func (z *itemizer) word(st *Style, f Font, s string, wrap bool) {
 		if otherSpace(r) {
 			piece(i, wrap && st.LineBreak == "anywhere")
 			n := utf8.RuneLen(r)
-			z.add(item{kind: itText, text: s[i : i+n], st: st, font: f, w: z.width(st, f, s[i:i+n]), hang: spHang, breakAfter: wrap && r != 0x2007 && r != 0x202f})
+			z.add(item{kind: itText, text: s[i : i+n], st: st, font: f, w: z.width(st, f, s[i:i+n]), hang: spHang, breakAfter: wrap && (r != 0x2007 && r != 0x202f || st.LineBreak == "anywhere")})
 			start, prev = i+n, r
 			continue
 		}
@@ -413,6 +417,12 @@ func (z *itemizer) word(st *Style, f Font, s string, wrap bool) {
 					piece(i, false)
 					z.items[len(z.items)-1].keepBreak = true
 				}
+			} else if st.WordBreak != "keep-all" && st.WordBreak != "manual" && saBreak(prev, r) {
+				// Between the clusters of the scripts that need a
+				// dictionary to find words, when nothing else breaks
+				// the line.
+				piece(i, false)
+				z.items[len(z.items)-1].keepBreak = true
 			}
 		}
 		prev = r
@@ -443,7 +453,7 @@ func (z *itemizer) segmentBreaks(s string, st *Style) string {
 	ws := func(r rune) bool { return r == ' ' || r == '\t' || r == '\n' || r == '\r' }
 	var out []rune
 	for i := 0; i < len(rs); i++ {
-		if rs[i] != '\n' && rs[i] != '\r' {
+		if rs[i] != '\n' {
 			out = append(out, rs[i])
 			continue
 		}
@@ -493,13 +503,18 @@ func removesBreak(a, b rune, st *Style) bool {
 	if spaceDiscarding(a) && spaceDiscarding(b) {
 		return true
 	}
-	if wideKind(a) && wideKind(b) {
+	// Between wide characters, but currency signs keep their spaces.
+	if wideKind(a) && wideKind(b) && !unicode.Is(unicode.Sc, a) && !unicode.Is(unicode.Sc, b) {
+		return true
+	}
+	// Next to wide punctuation or an ideographic space, as in browsers.
+	if widePunct(a) || widePunct(b) {
 		return true
 	}
 	switch lang := strings.ToLower(st.fx.lang); {
 	case strings.HasPrefix(lang, "zh"), strings.HasPrefix(lang, "ja"), strings.HasPrefix(lang, "yi"):
 		amb := func(r rune) bool {
-			return width.LookupRune(r).Kind() == width.EastAsianAmbiguous && (unicode.IsPunct(r) || unicode.IsSymbol(r))
+			return width.LookupRune(r).Kind() == width.EastAsianAmbiguous && (unicode.IsPunct(r) || unicode.IsSymbol(r) && !unicode.Is(unicode.Sc, r))
 		}
 		return amb(a) && wideKind(b) || amb(b) && wideKind(a)
 	}
@@ -508,6 +523,13 @@ func removesBreak(a, b rune, st *Style) bool {
 
 // wideKind tells whether r has an East Asian Width of fullwidth, wide or
 // halfwidth and is not Hangul.
+// widePunct tells whether r is punctuation or a symbol other than a
+// currency sign of East Asian width full, wide or half, or the
+// ideographic space.
+func widePunct(r rune) bool {
+	return r == 0x3000 || (unicode.IsPunct(r) || unicode.IsSymbol(r) && !unicode.Is(unicode.Sc, r)) && wideKind(r)
+}
+
 func wideKind(r rune) bool {
 	if unicode.Is(unicode.Hangul, r) {
 		return false
@@ -567,10 +589,28 @@ func (z *itemizer) endsInGlue() bool {
 	return false
 }
 
+// afterSpaceBreak tells whether the line li ends in a collapsible space
+// at a break opportunity, lastBreak, right after content that does not
+// hang.
+func afterSpaceBreak(items []item, li []int, lastBreak int) bool {
+	n := len(li) - 1
+	if n < 1 || lastBreak != n || items[li[n]].kind != itSpace || !items[li[n]].collapsible {
+		return false
+	}
+	for n--; n >= 0; n-- {
+		p := &items[li[n]]
+		if p.kind == itOpen || p.kind == itClose {
+			continue
+		}
+		return p.kind == itText && p.hang == 0 || p.kind == itAtomic
+	}
+	return false
+}
+
 // otherSpace tells whether r is a space separator other than the space
-// and the no-break spaces, which hangs at the end of a line.
+// and the no-break space, which hangs at the end of a line.
 func otherSpace(r rune) bool {
-	return r == 0x1680 || r >= 0x2000 && r <= 0x200a && r != 0x2007 || r == 0x205f || r == 0x3000
+	return r == 0x1680 || r >= 0x2000 && r <= 0x200a || r == 0x202f || r == 0x205f || r == 0x3000
 }
 
 // canBreak tells whether a line may break between the characters a and b
@@ -608,6 +648,34 @@ func canBreak(st *Style, a, b rune) bool {
 	return b == 0x2014
 }
 
+// saScript tells whether r is a letter or mark of the scripts without
+// spaces between words that UAX 14 leaves to a dictionary (class SA):
+// Thai, Lao, Myanmar, Khmer, Tai Tham and Javanese.
+func saScript(r rune) bool {
+	return r >= 0x0e01 && r <= 0x0e4e || r >= 0x0e81 && r <= 0x0ece || r >= 0x1000 && r <= 0x103f ||
+		r >= 0x1050 && r <= 0x108f || r >= 0x1780 && r <= 0x17d3 || r >= 0x1a20 && r <= 0x1a7f ||
+		r >= 0xa980 && r <= 0xa9c0 || r >= 0xa9e0 && r <= 0xa9fe
+}
+
+// saBreak tells whether a line may break between a and b of a script
+// of class SA without a dictionary: between clusters, so not before a
+// mark, after a vowel written before its consonant or after a virama
+// that stacks the next consonant.
+func saBreak(a, b rune) bool {
+	if !saScript(a) || !saScript(b) || unicode.In(b, unicode.Mn, unicode.Mc) {
+		return false
+	}
+	switch {
+	case a >= 0x0e40 && a <= 0x0e44, a >= 0x0ec0 && a <= 0x0ec4, a == 0x1a55:
+		return false // a vowel before its consonant
+	case a == 0x1039, a == 0x17d2, a == 0x1a60:
+		return false // a virama or coeng
+	case b == 0x0e46 || b == 0x0ec6 || b == 0x17d4 || b == 0x17d5:
+		return false // repetition marks and Khmer stops
+	}
+	return true
+}
+
 // isCJKPunct tells whether r is punctuation of the CJK scripts, at which
 // a line may break even with word-break: keep-all.
 func isCJKPunct(r rune) bool {
@@ -630,7 +698,8 @@ func noBreakBefore(r rune, st *Style) bool {
 		0x3001, 0x3002, 0xff0c, 0xff0e, 0xff09, 0x300d, 0x300f, 0x3011, 0x3015, 0x3009, 0x300b,
 		0x3019, 0x3017, 0x301f, 0xff5d, 0xff3d, 0x00b7, 0xfe50, 0xfe52, 0xff61, 0xff64,
 		0xfe10, 0xfe11, 0xfe12, 0xfe13, 0xfe14,
-		0x0964, 0x0965, 0x0e5a, 0x0e5b, 0x0f0b, 0x1361, 0x17d4, 0x17d5, 0x17d8, 0x17da, 0x2027:
+		0x0964, 0x0965, 0x0e5a, 0x0e5b, 0x0f0b, 0x1361, 0x17d4, 0x17d5, 0x17d8, 0x17da, 0x2027,
+		0x17d6, 0x303c, 0x309b, 0x309c, 0xfe54, 0xfe55, 0xfe56, 0xfe57, 0xff9e, 0xff9f:
 		return true
 	}
 	cj := chineseOrJapanese(st)
@@ -755,8 +824,15 @@ func (z *itemizer) text(s string, st *Style) {
 			case ' ', '\t', '\n', '\r':
 				if r == '\n' && st.preserveBreaks() {
 					flush()
-					if n := len(z.items); n > 0 && z.items[n-1].kind == itSpace && z.items[n-1].collapsible {
-						z.items = z.items[:n-1]
+					// The collapsible space before it goes, also before
+					// inline box edges.
+					for n := len(z.items) - 1; n >= 0; n-- {
+						if it := z.items[n]; it.kind == itSpace && it.collapsible {
+							z.items = slices.Delete(z.items, n, n+1)
+						} else if it.kind == itOpen || it.kind == itClose {
+							continue
+						}
+						break
 					}
 					z.add(item{kind: itBreak, st: st, font: f})
 					z.lastSpace, z.midWord = true, false
@@ -810,6 +886,17 @@ func (z *itemizer) text(s string, st *Style) {
 		hang = hangAlways
 	}
 	space := func(it item) {
+		if breakSpaces && wrap && st.LineBreak == "anywhere" {
+			// The line may also break before each space.
+			for n := len(z.items) - 1; n >= 0; n-- {
+				if p := &z.items[n]; p.kind == itText || p.kind == itSpace {
+					p.breakAfter = true
+					break
+				} else if p.kind != itOpen && p.kind != itClose {
+					break
+				}
+			}
+		}
 		if !breakSpaces {
 			// The line may break only after the last of a run of spaces.
 			for n := len(z.items) - 1; n >= 0; n-- {
@@ -823,7 +910,9 @@ func (z *itemizer) text(s string, st *Style) {
 		}
 		z.add(it)
 	}
-	text := strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\r", "\n")
+	// A carriage return is like a space (the parser leaves only those of
+	// character references).
+	text := strings.ReplaceAll(s, "\r", " ")
 	if !st.preserveBreaks() {
 		text = strings.ReplaceAll(text, "\n", " ")
 	}
@@ -947,7 +1036,16 @@ func (z *itemizer) walk(k *Box) {
 		if k.st.WSTrim&trimBefore != 0 && trimsAround(k) {
 			z.trimEnd(0, false)
 		}
-		if n := len(z.items); n > 0 && wrap && !z.endsInGlue() {
+		if w, ok := z.boundaryWrap(); ok {
+			// Past inline box edges: the break goes after the content
+			// before them.
+			for n := len(z.items) - 1; n >= 0 && w && !z.endsInGlue(); n-- {
+				if p := &z.items[n]; p.kind != itOpen && p.kind != itClose {
+					p.breakAfter = true
+					break
+				}
+			}
+		} else if n := len(z.items); n > 0 && wrap && !z.endsInGlue() {
 			z.items[n-1].breakAfter = true
 		}
 		z.add(it)
@@ -956,6 +1054,35 @@ func (z *itemizer) walk(k *Box) {
 			z.dropWS = trimAfter
 		}
 	}
+}
+
+// boundaryWrap tells whether the line may wrap at the end of the items,
+// when inline box edges separate it from the content before: the
+// nearest common ancestor of the two sides decides, the parent of the
+// outermost box whose edge is passed. ok is false without such edges.
+func (z *itemizer) boundaryWrap() (wrap, ok bool) {
+	// The last end edge, or else the first start edge, is of the
+	// outermost box.
+	var lastClose, firstOpen *Box
+	for n := len(z.items) - 1; n >= 0; n-- {
+		p := &z.items[n]
+		if p.kind != itOpen && p.kind != itClose {
+			break
+		}
+		if p.kind == itClose && lastClose == nil {
+			lastClose = p.box
+		} else if p.kind == itOpen {
+			firstOpen = p.box
+		}
+	}
+	outer := lastClose
+	if outer == nil {
+		outer = firstOpen
+	}
+	if outer == nil || outer.parent == nil {
+		return false, false
+	}
+	return !outer.parent.st.NoWrap, true
 }
 
 func (l *layouter) itemize(b *Box, measure bool) []item {
@@ -1024,7 +1151,7 @@ func (l *layouter) transformWordSpaces(items []item) []item {
 		}
 		st := it.st
 		wrap := !st.NoWrap
-		if st.WordSpaceTransform == "ideographic-space" || strings.Contains(st.TextTransform, "full-width") {
+		if st.WordSpaceTransform == "ideographic-space" {
 			sp := "\u3000"
 			var hang int8 = hangOther
 			if st.preserveSpaces() {
@@ -1036,13 +1163,14 @@ func (l *layouter) transformWordSpaces(items []item) []item {
 			*it = item{kind: itText, text: sp, st: st, font: it.font, w: l.textWidth(st, it.font, sp), hang: hang, breakAfter: wrap}
 			continue
 		}
-		w := l.textWidth(st, it.font, " ") + st.WordSpacing
+		sp := fullWidthSpace(st)
+		w := l.textWidth(st, it.font, sp) + st.WordSpacing
 		if st.preserveSpaces() {
 			var hang int8 = hangCond
 			if wrap && st.WSCollapse != "break-spaces" {
 				hang = hangAlways
 			}
-			*it = item{kind: itSpace, text: " ", st: st, font: it.font, w: w, breakAfter: wrap, hang: hang}
+			*it = item{kind: itSpace, text: sp, st: st, font: it.font, w: w, breakAfter: wrap, hang: hang}
 			continue
 		}
 		// A collapsible space collapses with one next to it, and so do
@@ -1064,7 +1192,7 @@ func (l *layouter) transformWordSpaces(items []item) []item {
 			n--
 			continue
 		}
-		*it = item{kind: itSpace, text: " ", st: st, font: it.font, w: w, breakAfter: wrap, collapsible: true}
+		*it = item{kind: itSpace, text: sp, st: st, font: it.font, w: w, breakAfter: wrap, collapsible: true}
 	}
 	return items
 }
@@ -1535,7 +1663,17 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 			if it.kind == itText {
 				trim += l.endHang(it, restEmpty(items[i+1:]), true)
 			}
-			if content && width+it.w+tail+ends-trim > avail-cut+0.01 && it.hang == 0 && !it.collapsible && it.kind != itClose {
+			// An other space separator right after a collapsible space at
+			// a break opportunity after content starts the next line when
+			// it does not fit, as in browsers, rather than hang after the
+			// space.
+			hangs := it.hang != 0 && !(it.hang == hangOther && afterSpaceBreak(items, li, lastBreak))
+			// Text that takes no room, as a zero width space after
+			// spaces that hang, does not overflow.
+			if it.kind == itText && it.w == 0 && tail == 0 {
+				hangs = true
+			}
+			if content && width+it.w+tail+ends-trim > avail-cut+0.01 && !hangs && !it.collapsible && it.kind != itClose {
 				// Without a break opportunity, a break that keep-all
 				// forbids is taken.
 				at := lastBreak
@@ -1852,6 +1990,9 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 			}
 			later = nil
 		}
+		if !forced && pos < len(items) {
+			l.carryHyphen(items, li, pos)
+		}
 		// Update the stack of open inline boxes.
 		for _, k := range li {
 			switch items[k].kind {
@@ -1948,6 +2089,86 @@ func (l *layouter) cloneEdges(items []item, li []int, stack []*Box) ([]item, []i
 		}
 	}
 	return items, nli, stack
+}
+
+// nextText returns the text item that follows item n, past inline box
+// edges, or nil.
+func nextText(items []item, n int) *item {
+	for k := n + 1; k < len(items); k++ {
+		switch it := &items[k]; it.kind {
+		case itOpen, itClose:
+			continue
+		case itText:
+			return it
+		}
+		break
+	}
+	return nil
+}
+
+func langOf(st *Style) string { return strings.ToLower(st.fx.lang) }
+
+// hyphenSpelling returns the hyphen of a line that breaks at the soft
+// hyphen after item n, with the letters that the spelling of its
+// language adds before it: Hungarian writes the long consonants of
+// digraphs, as ssz, in full on both sides.
+func hyphenSpelling(items []item, n int, hyphen string) string {
+	it := &items[n]
+	if !strings.HasPrefix(langOf(it.st), "hu") {
+		return hyphen
+	}
+	next := nextText(items, n)
+	if next == nil {
+		return hyphen
+	}
+	a, _ := utf8.DecodeLastRuneInString(it.text)
+	rs := []rune(next.text)
+	if len(rs) < 2 || unicode.ToLower(rs[0]) != unicode.ToLower(a) {
+		return hyphen
+	}
+	switch strings.ToLower(string(rs[:2])) {
+	case "cs", "dz", "gy", "ly", "ny", "sz", "ty", "zs":
+		return string(rs[1]) + hyphen
+	}
+	return hyphen
+}
+
+// carryHyphen changes the start of the line at pos after the line li
+// that breaks at a hyphen, as the spelling of Pinyin has it: an
+// apostrophe after a soft hyphen goes, and a hyphen is written again.
+func (l *layouter) carryHyphen(items []item, li []int, pos int) {
+	var last *item
+	for n := len(li) - 1; n >= 0; n-- {
+		it := &items[li[n]]
+		if it.kind == itClose || it.kind == itOpen || it.kind == itAbs || it.kind == itFloat || it.collapsible || it.hang != 0 {
+			continue
+		}
+		if it.kind == itText {
+			last = it
+		}
+		break
+	}
+	if last == nil || !strings.HasPrefix(langOf(last.st), "zh-latn") {
+		return
+	}
+	next := nextText(items, pos-1)
+	if next == nil {
+		return
+	}
+	r, _ := utf8.DecodeLastRuneInString(last.text)
+	switch {
+	case last.shy:
+		t := strings.TrimPrefix(strings.TrimPrefix(next.text, "\u2019"), "'")
+		if t == next.text || t == "" {
+			return
+		}
+		next.text = t
+	case r == '-' || r == 0x2010:
+		next.text = string(r) + next.text
+	default:
+		return
+	}
+	next.w = l.contextWidth(next)
 }
 
 // endsHyphen tells whether the line li of items ends at a soft hyphen.
@@ -2111,6 +2332,15 @@ func trailSpacing(it *item) float64 {
 	return it.st.LetterSpacing
 }
 
+// seq returns 0 to n-1.
+func seq(n int) []int {
+	s := make([]int, n)
+	for i := range s {
+		s[i] = i
+	}
+	return s
+}
+
 // openEdges tells whether one of the inline boxes that start among the
 // items li has a margin, border or padding at its start: the line is not
 // empty then (CSS 2 9.4.2).
@@ -2152,7 +2382,12 @@ trail:
 			// A collapsible space before preserved ones hangs with them.
 			hanging[li[n]] = true
 			hangW += it.w
-			if it.hang != hangAlways || forcedEnd {
+			if it.hang == hangOther {
+				// An other space separator of collapsible white space
+				// hangs unconditionally: the spaces before it are not
+				// at a forced break.
+				forcedEnd = false
+			} else if it.hang != hangAlways || forcedEnd {
 				condW += it.w
 			}
 		default:
@@ -2168,7 +2403,7 @@ trail:
 				continue
 			}
 			if it.kind == itText && it.shy {
-				hyphenAt, hyphen = li[n], hyphenChar(it.st)
+				hyphenAt, hyphen = li[n], hyphenSpelling(items, li[n], hyphenChar(it.st))
 				hyphenW = l.textWidth(it.st, it.font, hyphen)
 			}
 			break
@@ -2525,10 +2760,18 @@ trail:
 			lastContent = n
 		}
 	}
+	// Tab stops stay where they are: only what follows the last tab is
+	// justified.
+	lastTab := -1
+	for n, k := range li {
+		if items[k].tab {
+			lastTab = n
+		}
+	}
 	// The justification opportunities: spaces, and with text-justify:
 	// inter-character also the characters but the last on the line.
 	for n, k := range li {
-		if n > lastContent || trailing[k] {
+		if n > lastContent || n <= lastTab || trailing[k] {
 			continue
 		}
 		spaces += justifyGaps(&items[k], n == lastContent)
@@ -2584,6 +2827,18 @@ trail:
 	ents := make([]lineEntry, 0, len(li))
 	for _, k := range li {
 		ents = append(ents, lineEntry{&items[k], trailing[k]})
+	}
+	// Spaces from the last content on get no extra room: in logical
+	// order, since bidi reordering can put them anywhere.
+	noExtra := map[*item]bool{}
+	beforeTab := map[*item]bool{}
+	for n, k := range li {
+		if n >= lastContent || n <= lastTab {
+			noExtra[&items[k]] = true
+		}
+		if n <= lastTab {
+			beforeTab[&items[k]] = true
+		}
 	}
 	if b.bidiOn {
 		ents = visualOrder(ents, stack, base)
@@ -2711,7 +2966,7 @@ trail:
 			if hyphenAt >= 0 && it == &items[hyphenAt] && hyphenBox == nil {
 				w, text = w+hyphenW, text+hyphen
 			}
-			if it.kind == itSpace && extra > 0 && n < lastContent && it.st.TextJustify != "none" && !it.autospace {
+			if it.kind == itSpace && extra > 0 && !noExtra[it] && it.st.TextJustify != "none" && !it.autospace {
 				w += extra
 			}
 			var dx, dy, s float64
@@ -2728,7 +2983,7 @@ trail:
 				continue
 			}
 			rtl := it.level%2 == 1
-			if it.kind == itText && extra > 0 && justifyGaps(it, false) > 0 {
+			if it.kind == itText && extra > 0 && justifyGaps(it, false) > 0 && !beforeTab[it] {
 				// Each cluster of characters on its own, with the extra
 				// room after it.
 				flushRun()
@@ -2801,7 +3056,7 @@ trail:
 			}
 			ln.frags = append(ln.frags, frag{kind: fAtomic, box: k2})
 			x += it.w
-			if extra > 0 && justifyGaps(it, n == lastContent) > 0 {
+			if extra > 0 && justifyGaps(it, n == lastContent) > 0 && !beforeTab[it] {
 				x += extra
 			}
 		case itAbs:
@@ -2875,7 +3130,12 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 	// The start and end edges of the inline boxes with
 	// box-decoration-break: clone that are open, which each line has.
 	cloneS, cloneE := 0.0, 0.0
-	for _, it := range items {
+	// Punctuation that hangs at the start of the first line and at the
+	// end of the last does not count.
+	first := true
+	var last *item // the text at the end of the content so far
+	for n := range items {
+		it := items[n]
 		if broken {
 			if it.kind == itClose {
 				chunk += it.w
@@ -2900,6 +3160,19 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 		}
 		if it.kind != itOpen && it.kind != itClose && it.kind != itAbs {
 			lineStart = false
+			if first && it.kind == itText && !openEdges(items, seq(n)) {
+				h := l.startHang(&it)
+				lineW -= h
+				chunk -= h
+			}
+			if it.kind != itFloat {
+				first = false
+			}
+			if it.kind == itText {
+				last = &items[n]
+			} else if it.kind != itSpace || !it.collapsible {
+				last = nil
+			}
 		}
 		switch it.kind {
 		case itBreak:
@@ -2955,6 +3228,13 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 			}
 			continue
 		}
+		if (it.kind == itClose || it.kind == itOpen) && it.w == 0 {
+			// The spaces before still hang if nothing follows.
+			if it.breakAfter {
+				hang, broken = 0, true
+			}
+			continue
+		}
 		chunk += hang
 		hang = 0
 		if it.kind == itText && it.st.breakAnywhere() {
@@ -2974,6 +3254,11 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 			mn = max(mn, chunk+l.textWidth(it.st, it.font, hyphenChar(it.st))-it.st.LetterSpacing)
 			chunk = 0
 		}
+	}
+	if last != nil && trailing == 0 {
+		h := l.endHang(last, true, false)
+		chunk -= h
+		lineW -= h
 	}
 	mn = max(mn, chunk-ls)
 	mx = max(mx, lineW-trailing-ls)

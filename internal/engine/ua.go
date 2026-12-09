@@ -95,11 +95,12 @@ input[type=file] { border: none; background: none; width: auto }
 input[type=range] { width: 129px; border: none; background: none }
 input[type=color] { width: 50px; height: 27px }
 option { display: block; white-space: nowrap }
-[dir=rtl i] { direction: rtl }
-[dir=ltr i] { direction: ltr }
+[dir]:dir(ltr) { direction: ltr }
+[dir]:dir(rtl) { direction: rtl }
 [dir]:not(html):not(bdo), bdi { unicode-bidi: isolate }
 bdo { unicode-bidi: bidi-override }
 bdi:not([dir]) { unicode-bidi: plaintext }
+:is(pre, textarea)[dir=auto i]:not(bdo) { unicode-bidi: plaintext }
 q::before { content: open-quote }
 q::after { content: close-quote }
 br::before { content: "\A"; white-space: pre-line }

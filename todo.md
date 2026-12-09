@@ -76,7 +76,7 @@ v0.1.21.
     automatic minimum size (cases 13-15, 35, 37-39) and no browser passes
     them; the column half needs the intrinsic size algorithm the spec
     calls not web-compatible
-- **css/css-text**: 1277 of 1466 pass.
+- **css/css-text**: 1357 of 1466 pass.
   - [x] white-space, line breaking (UAX 14 basics), word-break,
     overflow-wrap, soft hyphens, tab-size, text-align
   - [x] web fonts, shaping across inline boxes (boundary-shaping),
@@ -90,12 +90,31 @@ v0.1.21.
   - [x] `text-fit` (text-box and writing-mode pass only because neither
     side does those), `hyphenate-limit-chars` and `-lines`, soft hyphens
     styled by their inline box and taken when nothing else fits
+  - [x] other space separators (also U+2007, U+202F, ogham) hanging,
+    U+3000 after a breakable space, breaks before spaces with
+    `line-break: anywhere`, the common ancestor deciding breaks at atomic
+    inlines, more UAX 14 nonstarters, carriage returns as spaces
+  - [x] `dir=auto` from the content (also `pre` and `textarea` as
+    plaintext), embeddings reopened after paragraph breaks, justification
+    in bidi lines and only after the last tab
+  - [x] cluster breaks of Thai, Lao, Khmer, Myanmar and Javanese when
+    nothing else breaks the line (no dictionary), segment breaks next to
+    wide punctuation, percentages of letter-spacing and word-spacing
+    inherited, combining marks spaced with their base, no optional
+    ligatures with inter-character justification, hanging punctuation out
+    of intrinsic widths, Pinyin and Hungarian spelling at hyphens
   - [ ] `text-autospace` in vertical text and the TR #59 punctuation of
-    text-autospace-zh-001, auto-phrase, hyphenation of other languages,
-    U+3000 after a breakable space (hyphens-auto-004), Thai dictionary breaks,
-    letter-spacing in bidi and ligatures, hanging-punctuation-first-ascii-quote
-    (its reference needs script)
-- **css/css-text-decor**: 294 of 311 pass.
+    text-autospace-zh-001, auto-phrase (10, also word-space-transform
+    016-019, 030), hyphenation dictionaries of other languages (Dutch,
+    Hungarian, Uyghur, Cree), tab stops (pre-tab-001, tab-bidi-001,
+    break-spaces-tab-006), marks on spaces (word-spacing-combining-mark),
+    hanging-punctuation-first-ascii-quote (its reference needs script)
+  - [ ] tests of the older letter-spacing model, between the letters of
+    an element (letter-spacing-bidi-*, -nesting-*, 200-206), which
+    conflict with the current one; tests that depend on font metrics or
+    glyphs the test fonts lack (tab-size-spacing-001, opclns-201,
+    trailing-other-space-separators-001/003/004, word-space-transform-003)
+- **css/css-text-decor**: 296 of 311 pass.
   - [x] decoration lines, styles, colors, thickness, offsets, `text-shadow`
   - [x] `text-decoration-inset`, `-skip-ink`, `-skip-spaces`,
     `-webkit-text-stroke`, blurred text shadows, `from-font` thickness
@@ -208,7 +227,7 @@ v0.1.21.
     all the remaining baseline tests), subgrid grid-gap-002/003 (the
     references put the edges in one track),
     subgrid-item-with-margin-left-auto (its reference text differs)
-- **css/css-fonts**: 325 of 349 pass.
+- **css/css-fonts**: 326 of 349 pass.
   - [x] web fonts: `@font-face` with WOFF/WOFF2, font matching, OpenType
     shaping and features, variable fonts, `font-size-adjust`
   - [x] installed font families (the test harness installs the CSSTest

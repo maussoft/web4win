@@ -669,6 +669,10 @@ func autoDirection(n *html.Node) string {
 func strongDirection(s string) string {
 	for _, r := range s {
 		switch {
+		case r == 0x200f || r == 0x61c: // the right-to-left and Arabic letter marks
+			return "rtl"
+		case r == 0x200e: // the left-to-right mark
+			return "ltr"
 		case unicode.In(r, unicode.Hebrew, unicode.Arabic, unicode.Syriac, unicode.Thaana, unicode.Nko, unicode.Samaritan, unicode.Mandaic) ||
 			r >= 0xFB1D && r <= 0xFDFF || r >= 0xFE70 && r <= 0xFEFF:
 			if unicode.IsLetter(r) {

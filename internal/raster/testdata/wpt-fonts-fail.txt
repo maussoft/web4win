@@ -1,6 +1,5 @@
 # The reftests of css/css-fonts in the Web Platform Tests that fail, see runWPT.
 css/css-fonts/font-default-04.html
-css/css-fonts/font-feature-settings-tibetan.html
 css/css-fonts/font-kerning-03.html
 css/css-fonts/font-variant-emoji-003.html
 css/css-fonts/font-variant-emoji-004.html

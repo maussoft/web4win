@@ -78,12 +78,7 @@ type fitState struct {
 func scaledStyle(st *Style, s float64) *Style {
 	c := *st
 	c.FontSize *= s
-	if c.spacingPct&1 != 0 {
-		c.LetterSpacing *= s
-	}
-	if c.spacingPct&2 != 0 {
-		c.WordSpacing *= s
-	}
+	c.spacingPct()
 	return &c
 }
 
