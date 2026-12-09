@@ -1,6 +1,7 @@
 package css
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -45,16 +46,68 @@ bad { color: ; } ok { color: green }
 }
 
 func TestContainer(t *testing.T) {
-	// The rules in @container and @scope apply, with the media around them.
+	// The rules in @container and @scope are there, with the media
+	// around them and the conditions of the @container rules.
 	sh := Parse(`@container(min-width:460px){.a{color:red}@media print{.b{color:blue}}}
-@media screen{@container card (width > 1px){.c{color:green}}}@scope (.x){.d{color:navy}}.e{color:gray}`)
+@media screen{@container card (width > 1px){.c{color:green}@container style(--x: 1){.f{color:red}}}}@scope (.x){.d{color:navy}}.e{color:gray}
+@container none (width > 1px){.g{color:red}}`)
 	var got []string
 	for _, r := range sh.Rules {
-		got = append(got, r.Selector+"|"+r.Media)
+		got = append(got, r.Selector+"|"+r.Media+"|"+strconv.Itoa(len(r.Container)))
 	}
-	want := ".a||.b|print|.c|screen|.d||.e|"
+	want := ".a||1|.b|print|1|.c|screen|1|.f|screen|2|.d||0|.e||0"
 	if strings.Join(got, "|") != want {
 		t.Fatalf("%q", got)
+	}
+	if c := sh.Rules[2].Container[0][0]; c.Name != "card" || c.Axes != 1 {
+		t.Fatalf("%+v", c)
+	}
+}
+
+func TestContainerQuery(t *testing.T) {
+	vars := func(name string) (string, bool) {
+		if name == "--a" {
+			return " b  c ", true
+		}
+		return "", false
+	}
+	env := ContainerEnv{Width: 200, Height: 100, Var: vars}
+	for _, c := range []struct {
+		prelude   string
+		ok, match bool
+		axes      uint8
+	}{
+		{"(min-width: 150px)", true, true, 1},
+		{"(width < 150px), (height = 100px)", true, true, 3},
+		{"card (inline-size > 100px) and (block-size < 50px)", true, false, 3},
+		{"not (width > 300px)", true, true, 1},
+		{"(aspect-ratio > 1 / 1)", true, true, 3},
+		{"(orientation: landscape)", true, true, 3},
+		{"style(--a: b c)", true, true, 0},
+		{"style(not (--a: b))", true, true, 0},
+		{"style(--x)", true, false, 0},
+		{"--name", true, true, 0},
+		{"(unknown: 1)", true, false, 0},
+		{"none (width > 1px)", false, false, 0},
+		{"(width > 1px) and", false, false, 0},
+	} {
+		conds, ok := ParseContainer(c.prelude)
+		if ok != c.ok {
+			t.Errorf("%q: ok %v", c.prelude, ok)
+			continue
+		}
+		if !ok {
+			continue
+		}
+		match := false
+		var axes uint8
+		for _, cond := range conds {
+			match = match || cond.Match(env)
+			axes |= cond.Axes
+		}
+		if match != c.match || axes != c.axes {
+			t.Errorf("%q: match %v, axes %d", c.prelude, match, axes)
+		}
 	}
 }
 

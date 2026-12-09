@@ -229,16 +229,20 @@ func (l Length) IsZero() bool { return !l.Auto && l.Pct == 0 && l.Px == 0 }
 
 // Units are the sizes used to turn relative lengths into pixels.
 type Units struct {
-	Em, Rem, Ex   float64
-	Ch            float64 // the advance of "0", when ChSet
-	ChSet         bool    // without it, ch is half an em
-	Ic            float64 // the advance of the ideograph 水, when IcSet
-	IcSet         bool    // without it, ic is an em
-	Lh, Rlh       float64 // the line height of the element and of the root
-	Cap           float64 // the cap height; 0 means 0.7 em
-	VW, VH        float64 // the viewport, in pixels
-	PctIsEm       bool    // for font-size, where % is of the parent font size
-	AllowUnitless bool    // a plain number is pixels (quirks, HTML attributes)
+	Em, Rem, Ex float64
+	Ch          float64 // the advance of "0", when ChSet
+	ChSet       bool    // without it, ch is half an em
+	Ic          float64 // the advance of the ideograph 水, when IcSet
+	IcSet       bool    // without it, ic is an em
+	Lh, Rlh     float64 // the line height of the element and of the root
+	Cap         float64 // the cap height; 0 means 0.7 em
+	VW, VH      float64 // the viewport, in pixels
+	// The content box of the query containers for the cq units, when
+	// CqSet; without it the small viewport.
+	CqW, CqH      float64
+	CqSet         bool
+	PctIsEm       bool // for font-size, where % is of the parent font size
+	AllowUnitless bool // a plain number is pixels (quirks, HTML attributes)
 	// Scale is the number of device pixels per CSS pixel (zoom and DPI),
 	// applied to absolute units. 0 means 1.
 	Scale float64
@@ -348,6 +352,20 @@ func ParseLength(s string, u Units) (Length, bool) {
 		return Px(num * u.VH / 100), true
 	case "svw", "lvw", "dvw", "vi", "svi", "lvi", "dvi":
 		return Px(num * u.VW / 100), true
+	case "cqw", "cqh", "cqi", "cqb", "cqmin", "cqmax":
+		w, h := u.VW, u.VH
+		if u.CqSet {
+			w, h = u.CqW, u.CqH
+		}
+		switch unit {
+		case "cqw", "cqi":
+			return Px(num * w / 100), true
+		case "cqh", "cqb":
+			return Px(num * h / 100), true
+		case "cqmin":
+			return Px(num * min(w, h) / 100), true
+		}
+		return Px(num * max(w, h) / 100), true
 	case "":
 		if u.AllowUnitless {
 			return Px(num * sc), true

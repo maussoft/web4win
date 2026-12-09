@@ -140,9 +140,10 @@ type sheetParser struct {
 	sh         *Sheet
 	toks       []tcss.Token
 	group      int
-	seenAtRule bool   // an at-rule that @import must come before
-	seenBlock  bool   // an at-rule with a block, which @namespace must come before
-	layer      string // the cascade layer of the rules, its names joined by "."
+	seenAtRule bool              // an at-rule that @import must come before
+	seenBlock  bool              // an at-rule with a block, which @namespace must come before
+	layer      string            // the cascade layer of the rules, its names joined by "."
+	container  [][]ContainerCond // the conditions of the enclosing @container rules
 	anonLayers int
 }
 
@@ -379,9 +380,29 @@ func (p *sheetParser) atRule(i, b int, top bool, media string, parent []string) 
 			in(media)
 			p.layer = outer
 		}
-	case "@document", "@-moz-document", "@container", "@scope":
-		// The rules of a @container apply whatever its size.
+	case "@container":
+		if conds, ok := ParseContainer(p.text(i+1, j)); ok {
+			outer := p.container
+			p.container = append(outer[:len(outer):len(outer)], conds)
+			in(media)
+			p.container = outer
+		}
+	case "@document", "@-moz-document", "@scope":
 		in(media)
+	case "@property":
+		name := strings.TrimSpace(p.text(i+1, j))
+		if parent == nil && strings.HasPrefix(name, "--") && !strings.ContainsAny(name, " \t\n") {
+			syntax := ""
+			p.block(j+1, end, nil, func(d Decl) {
+				if d.Prop == "syntax" {
+					syntax = strings.Trim(strings.TrimSpace(d.Value), `"'`)
+				}
+			})
+			if p.sh.Syntaxes == nil {
+				p.sh.Syntaxes = map[string]string{}
+			}
+			p.sh.Syntaxes[Unescape(name)] = syntax
+		}
 	case "@font-feature-values":
 		if parent == nil {
 			p.featureValues(p.text(i+1, j), j+1, end)
@@ -566,7 +587,7 @@ func (p *sheetParser) block(a, b int, sels []string, add func(Decl), media ...st
 			p.group++
 			for _, sel := range sels {
 				idx = append(idx, len(p.sh.Rules))
-				p.sh.Rules = append(p.sh.Rules, Rule{Selector: sel, Group: p.group, Media: m, Layer: p.layer})
+				p.sh.Rules = append(p.sh.Rules, Rule{Selector: sel, Group: p.group, Media: m, Layer: p.layer, Container: p.container})
 			}
 		}
 		// The rules are there even without declarations: they count

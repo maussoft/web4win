@@ -75,6 +75,13 @@ func (d *Document) Render(fonts FontSource, vw, vh, scale float64) *Page {
 	}
 	l.stickyOffsets(rb)
 	translations(rb)
+	if d.containerSizes(rb) && d.cqPass < maxContainerPasses {
+		// The query containers have other sizes than the styles took.
+		d.styles = nil
+		d.cqPass++
+		defer func() { d.cqPass-- }()
+		return d.Render(fonts, vw, vh, scale)
+	}
 	if d.layoutStates && !d.rerender && d.updateCanScroll(rb) {
 		// The scroll buttons are enabled or disabled by the layout.
 		d.styles, d.rerender = nil, true

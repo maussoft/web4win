@@ -110,7 +110,7 @@ func supportsStyle(kind int) *Style {
 		v := reflect.ValueOf(s).Elem()
 		for i := range v.NumField() {
 			switch v.Type().Field(i).Name {
-			case "rootSize", "vw", "vh", "scale", "initial", "rootLH", "rootFont", "fonts", "elem", "Vars":
+			case "rootSize", "vw", "vh", "scale", "initial", "rootLH", "rootFont", "fonts", "elem", "Vars", "cqW", "cqH", "cqKids":
 				continue
 			}
 			f := v.Field(i)

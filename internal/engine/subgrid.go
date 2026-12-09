@@ -30,7 +30,7 @@ type subgridInfo struct {
 // formatting context is not a subgrid.
 func subgridAxes(k *Box) (axes [2]bool, tls [2]trackList) {
 	st := k.st
-	if k.kind != kGrid || st.ContainPaint || st.Cols.containLayout || st.containerSize || st.outOfFlow() {
+	if k.kind != kGrid || st.ContainPaint || st.Cols.containLayout || st.containerType != 0 || st.outOfFlow() {
 		return axes, tls
 	}
 	u := st.units()

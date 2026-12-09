@@ -175,11 +175,14 @@ type Style struct {
 	OutlineColor                   css.Color
 	OutlineOffset                  float64
 	outlineWSet, outlineColorSet   bool
-	inlineOrigin                   bool   // inline-level before it was made a block
-	Mask                           bool   // mask-image is set
-	ContainPaint                   bool   // contain: paint clips like overflow
-	containerSize                  bool   // container-type: size or inline-size, which contains layout
-	boxParent                      string // the display of the parent box, past display: contents
+	inlineOrigin                   bool       // inline-level before it was made a block
+	Mask                           bool       // mask-image is set
+	ContainPaint                   bool       // contain: paint clips like overflow
+	containerType                  uint8      // container-type: 1 for inline-size, 3 for size, which contain the size
+	containerNames                 []string   // container-name
+	cqW, cqH                       float64    // the sizes the cq units are of, see cqKids
+	cqKids                         [2]float64 // cqW and cqH of the children: those of the element when it is a size container
+	boxParent                      string     // the display of the parent box, past display: contents
 	rootSize, vw, vh, scale        float64
 	initial                        bool        // the style of the parent of the root element
 	rootLH                         float64     // the line height of the root, for rlh
@@ -236,6 +239,7 @@ func (s *Style) inherit() *Style {
 	c.Decos, c.UnderOffset, c.UnderPos, c.TextShadow = s.Decos, s.UnderOffset, s.UnderPos, s.TextShadow
 	c.SkipSpaces, c.SkipInk = s.SkipSpaces, s.SkipInk
 	c.rootSize, c.vw, c.vh, c.scale, c.rootLH, c.rootFont = s.rootSize, s.vw, s.vh, s.scale, s.rootLH, s.rootFont
+	c.cqW, c.cqH, c.cqKids = s.cqKids[0], s.cqKids[1], s.cqKids
 	c.fonts = s.fonts
 	c.Clamp.Ellipsis = s.Clamp.Ellipsis // block-ellipsis is inherited
 	c.Cols.Orphans, c.Cols.Widows = s.Cols.Orphans, s.Cols.Widows
@@ -317,6 +321,7 @@ func rootStyle(vw, vh, scale float64) *Style {
 		FontWeight: 400, TextAlign: "start", TabSize: 8, Visibility: "visible", UnderOffset: css.Auto,
 		ListType: "disc", ListPos: "outside", Cursor: "auto", TextIndent: css.Px(0), SkipSpaces: skipStart | skipEnd,
 		AutospaceSize: 0.125, rootSize: 16 * scale, vw: vw, vh: vh, scale: scale, sizeKW: true,
+		cqKids: [2]float64{vw, vh},
 	}
 	s.rootLH = s.lineHeightPx(s.normalLineHeight())
 	s.setRootFont()
@@ -334,7 +339,7 @@ func (s *Style) units() css.Units {
 	}
 	capH *= s.adjustScale()
 	return css.Units{Em: s.FontSize, Rem: s.rootSize, Ex: s.FontSize * s.exRatio(), Ch: s.FontSize * s.chRatio(), ChSet: true, Ic: s.FontSize * s.icRatio(), IcSet: true, Cap: s.FontSize * capH,
-		Lh: s.lineHeightPx(s.normalLineHeight()), Rlh: s.rootLH, VW: s.vw, VH: s.vh, Scale: s.scale,
+		Lh: s.lineHeightPx(s.normalLineHeight()), Rlh: s.rootLH, VW: s.vw, VH: s.vh, CqW: s.cqW, CqH: s.cqH, CqSet: true, Scale: s.scale,
 		Rex: s.rootFont[0], Rch: s.rootFont[1], Rcap: s.rootFont[2], Ric: s.rootFont[3]}
 }
 
@@ -672,6 +677,15 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 				s.ContainSize |= 1
 			}
 		}
+	case "container-name":
+		n := css.Fields(lv)
+		if !validContainerNames(n) {
+			return
+		}
+		s.containerNames = nil
+		if n[0] != "none" {
+			s.containerNames = n
+		}
 	case "container-type", "container":
 		f := css.Fields(lv)
 		if prop == "container" {
@@ -685,18 +699,22 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 				}
 			}
 			n := css.Fields(names)
-			if len(n) == 0 || len(n) > 1 && slices.Contains(n, "none") {
+			if !validContainerNames(n) {
 				return
 			}
-			for _, x := range n {
-				if !isIdent(x) || cssWideKeyword(x) || x == "and" || x == "or" || x == "not" {
-					return
-				}
+			s.containerNames = nil
+			if n[0] != "none" {
+				s.containerNames = n
 			}
 		} else if !validContainerType(f) {
 			return
 		}
-		s.containerSize = slices.Contains(f, "size") || slices.Contains(f, "inline-size")
+		s.containerType = 0
+		if slices.Contains(f, "size") {
+			s.containerType = 3
+		} else if slices.Contains(f, "inline-size") {
+			s.containerType = 1
+		}
 	case "contain-intrinsic-size", "contain-intrinsic-width", "contain-intrinsic-height",
 		"contain-intrinsic-inline-size", "contain-intrinsic-block-size":
 		s.containIntrinsic(prop, lv)
@@ -2680,6 +2698,7 @@ func initialStyle(parent *Style) *Style {
 	r.fonts = parent.fonts
 	r.rootSize, r.rootLH, r.rootFont = parent.rootSize, parent.rootLH, parent.rootFont
 	r.Vars = parent.Vars
+	r.cqW, r.cqH, r.cqKids = parent.cqKids[0], parent.cqKids[1], parent.cqKids
 	r.FontSize = 16 * parent.scale
 	return r
 }
@@ -2786,6 +2805,9 @@ func (s *Style) finish(parent *Style) {
 		// and paint containment.
 		s.ContainPaint, s.Cols.containLayout, s.ContainSize = true, true, 3
 	}
+	// A size container has size containment: inline-size containment
+	// for container-type: inline-size.
+	s.ContainSize |= s.containerType
 	s.monoSize()
 	s.finishColumns()
 	if !s.outlineWSet {

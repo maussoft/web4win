@@ -74,6 +74,16 @@ type Document struct {
 	styles   map[*html.Node]*nodeStyle
 	inline   map[string][]css.Decl
 
+	// The query containers, see container.go: the sizes of their
+	// content boxes in the last layout, whether the styles depend on
+	// them, whether a style attribute has a cq unit, and the layouts of
+	// a Render for them.
+	cqSizes     map[*html.Node][2]float64
+	cqSizesUsed bool
+	cqAny       bool // there is a size container
+	cqInline    bool
+	cqPass      int
+
 	// Images holds decoded images by absolute URL.
 	Images map[string]image.Image
 	failed map[string]bool
@@ -711,6 +721,8 @@ func (d *Document) cascade(fonts FontSource, vw, vh, scale float64) {
 	}
 	d.styleKey = key
 	d.styles = map[*html.Node]*nodeStyle{}
+	d.cqSizesUsed, d.cqAny = false, false
+	d.index.container = func(conds [][]css.ContainerCond, n *html.Node) bool { return d.containerMatch(conds, n, nil) }
 	d.index.ctx.targetCurrent = map[*html.Node]bool{}
 	d.layoutStates = false
 	root := rootStyle(vw, vh, scale)
@@ -748,6 +760,7 @@ func (d *Document) cascade(fonts FontSource, vw, vh, scale float64) {
 					inl = css.ParseInline(sa)
 					d.inline[sa] = inl
 				}
+				d.cqInline = d.cqInline || hasCQUnit(sa)
 			}
 			h := hints(c, parent.units())
 			elem := &elemCtx{c, d.xml}
@@ -756,6 +769,8 @@ func (d *Document) cascade(fonts FontSource, vw, vh, scale float64) {
 			if n == d.Root {
 				st.blockifyRoot()
 			}
+			buf = d.filterPseudoContainers(buf, c, st)
+			d.containerKids(c, st)
 			if legend && c.DataAtom == atom.Legend && htmlElement(c) && !st.floats() && !st.outOfFlow() && st.Display != "none" && st.Display != "contents" {
 				st.blockifyLegend()
 				legend = false

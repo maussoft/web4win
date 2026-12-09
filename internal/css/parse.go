@@ -24,7 +24,10 @@ type Rule struct {
 	Group    int    // the rules of one selector list share it
 	Media    string // the media query list of the enclosing @media blocks, "" for all
 	Layer    string // the full name of its cascade layer, "" when in none
-	Decls    []Decl
+	// Container are the conditions of the enclosing @container rules,
+	// outermost first: one of each must match.
+	Container [][]ContainerCond
+	Decls     []Decl
 }
 
 // Import is an @import of another style sheet.
@@ -67,6 +70,9 @@ type Sheet struct {
 	// Layers are the declarations of the cascade layers, in order: a
 	// layer is declared again only in other media.
 	Layers []LayerDecl
+	// Syntaxes are the syntax descriptors of the custom properties that
+	// @property rules register, by name; only style queries use them.
+	Syntaxes map[string]string
 }
 
 // LayerDecl declares a cascade layer: its full name, such as "a.b", and

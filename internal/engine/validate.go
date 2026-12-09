@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/maussoft/web4win/internal/css"
@@ -282,4 +283,18 @@ func validContainerType(f []string) bool {
 		}
 	}
 	return len(f) > 0
+}
+
+// validContainerNames tells whether the fields f are a value of
+// container-name: none, or names.
+func validContainerNames(f []string) bool {
+	if len(f) == 0 || len(f) > 1 && slices.Contains(f, "none") {
+		return false
+	}
+	for _, x := range f {
+		if !isIdent(x) || cssWideKeyword(x) || x == "and" || x == "or" || x == "not" || x == "default" {
+			return false
+		}
+	}
+	return true
 }

@@ -50,7 +50,8 @@ type compiledRule struct {
 	lname  string // the full name of its cascade layer, "" for none
 	decls  []css.Decl
 	media  string
-	pseudo string // before, after, first-letter, first-line, marker, before::marker or after::marker
+	pseudo string                // before, after, first-letter, first-line, marker, before::marker or after::marker
+	cq     [][]css.ContainerCond // the conditions of the @container rules it is in
 	ua     bool
 	base   string
 }
@@ -65,6 +66,12 @@ type ruleIndex struct {
 	rank                 func(string) int
 	counterStyles        []counterStyleRule
 	ctx                  *selCtx
+	// container evaluates the conditions of @container rules for an
+	// element, from its parent up; cqUnits tells that a declaration
+	// uses a cq unit.
+	container func(conds [][]css.ContainerCond, n *html.Node) bool
+	cqUnits   bool
+	syntaxes  map[string]string // of the custom properties that @property registers
 }
 
 // counterStyleRule is an @counter-style rule with the media it is in.
@@ -106,6 +113,12 @@ func compileRules(sheets []*sheetSource, xml bool) *ruleIndex {
 			}
 			return sel
 		}
+		for k, v := range src.sheet.Syntaxes {
+			if ix.syntaxes == nil {
+				ix.syntaxes = map[string]string{}
+			}
+			ix.syntaxes[k] = v // the last one wins
+		}
 		for _, r := range src.sheet.CounterStyles {
 			if fixedCounterStyle(r.Name) {
 				continue
@@ -141,7 +154,10 @@ func compileRules(sheets []*sheetSource, xml bool) *ruleIndex {
 			}
 			media := css.JoinMedia(src.media, r.Media)
 			order++
-			cr := &compiledRule{sel: sel, spec: sel.Specificity(), order: order, lname: src.layer(r.Layer), decls: r.Decls, media: media, pseudo: pseudo, ua: src.ua, base: src.base}
+			cr := &compiledRule{sel: sel, spec: sel.Specificity(), order: order, lname: src.layer(r.Layer), decls: r.Decls, media: media, pseudo: pseudo, cq: r.Container, ua: src.ua, base: src.base}
+			for _, d := range r.Decls {
+				ix.cqUnits = ix.cqUnits || hasCQUnit(d.Value)
+			}
 			if media != "" {
 				ix.media[media] = false
 			}
@@ -221,6 +237,11 @@ func (ix *ruleIndex) match(n *html.Node, buf []*compiledRule) []*compiledRule {
 			if r.media != "" && !ix.media[r.media] {
 				continue
 			}
+			// Those of pseudo-elements are checked once the style of
+			// the element is known, see filterPseudoContainers.
+			if r.cq != nil && r.pseudo == "" && (ix.container == nil || !ix.container(r.cq, n.Parent)) {
+				continue
+			}
 			if r.sel.Match(n) {
 				buf = append(buf, r)
 			}
@@ -248,6 +269,21 @@ func (ix *ruleIndex) match(n *html.Node, buf []*compiledRule) []*compiledRule {
 	try(ix.byTag[asciiLower(n.Data)])
 	try(ix.other)
 	return buf
+}
+
+// hasCQUnit tells whether a value has a length in a cq unit.
+func hasCQUnit(v string) bool {
+	for i := strings.Index(v, "cq"); i >= 0; {
+		if i > 0 && (v[i-1] >= '0' && v[i-1] <= '9' || v[i-1] == '.') {
+			return true
+		}
+		j := strings.Index(v[i+2:], "cq")
+		if j < 0 {
+			break
+		}
+		i += 2 + j
+	}
+	return false
 }
 
 // declsFor sorts the matching declarations into cascade order, lowest
