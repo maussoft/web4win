@@ -482,7 +482,6 @@ func (w *svgWriter) attrs(c *xhtml.Node, props map[string]string, env svgEnv, ro
 			}
 		}
 	}
-	out = svgSplitAlpha(out)
 	// The renderer knows a non-scaling stroke by its miter limit, see
 	// svg.NonScalingBase. vector-effect is not inherited.
 	if i, ok := set["vector-effect"]; ok && strings.EqualFold(strings.TrimSpace(out[i][1]), "non-scaling-stroke") && svgShapes[c.Data] {
