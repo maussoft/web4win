@@ -860,7 +860,7 @@ func (p *gdiPainter) backdrop(op *engine.Op, sx, sy, alpha float64) {
 	area := image.Rect(int(math.Floor(op.R.X-sx)), int(math.Floor(op.R.Y-sy)), int(math.Ceil(op.R.X+op.R.W-sx)), int(math.Ceil(op.R.Y+op.R.H-sy)))
 	area = area.Intersect(image.Rect(int(cb.l), int(cb.t), int(cb.r), int(cb.b)))
 	w, h := area.Dx(), area.Dy()
-	m := engine.FilterMargin(op.Backdrop)
+	m := min(engine.FilterMargin(op.Backdrop), max(w, h)) // mirrored, no more is needed
 	pw, ph := w+2*m, h+2*m
 	if w <= 0 || h <= 0 || pw*ph > 8<<20 {
 		return

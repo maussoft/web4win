@@ -427,74 +427,65 @@ func pathMatrix(p *oksvg.SvgPath) rasterx.Matrix2D {
 }
 
 // drawFiltered draws the paths of icon into img, those of the filtered
-// elements fe filtered. t is the transform of the icon, and vw and vh
-// the size of the viewport in user units.
+// elements fe filtered. vw and vh are the size of the viewport in user
+// units.
 func drawFiltered(icon *oksvg.SvgIcon, img *image.RGBA, fe []*filtered, vw, vh float64, cur color.RGBA) {
 	w, h := img.Rect.Dx(), img.Rect.Dy()
-	dasher := func(m *image.RGBA) *rasterx.Dasher { return rasterx.NewDasher(w, h, newScanner(w, h, m)) }
-	main := dasher(img)
-	// The filtered element being drawn: what is drawn of it, its paths,
-	// its user space, and what clips and masks it.
-	var in *filtered
-	var layer, clip, mask *image.RGBA
-	var target *rasterx.Dasher
-	var group []*oksvg.SvgPath
-	var space rasterx.Matrix2D
-	part := 0 // 0 the element, 1 the clip path, 2 the mask
-	done := func() {
-		applyFiltered(img, layer, clip, mask, in, group, space, icon.Transform, vw, vh, cur)
-		in, layer, clip, mask, target = nil, nil, nil, nil, nil
-	}
-	for i := range icon.SVGPaths {
-		p := &icon.SVGPaths[i]
+	main := rasterx.NewDasher(w, h, newScanner(w, h, img))
+	paths := icon.SVGPaths
+	for i := 0; i < len(paths); i++ {
+		p := &paths[i]
 		k := markerOf(p)
 		if k < 0 || k/6 >= len(fe) {
-			switch {
-			case in == nil:
-				p.DrawTransformed(main, 1, icon.Transform)
-			case target != nil:
-				if part == 0 {
-					group = append(group, p)
-					if in.hidden {
-						continue
-					}
-				}
-				p.DrawTransformed(target, 1, icon.Transform)
-			}
+			p.DrawTransformed(main, 1, icon.Transform)
 			continue
 		}
+		if k%6 != 0 {
+			continue
+		}
+		// The paths of the element, and of its clip path and mask,
+		// up to the marker of its end.
 		f := fe[k/6]
-		switch k % 6 {
-		case 0:
-			in, part = f, 0
-			layer = image.NewRGBA(img.Rect)
-			target, group, space = dasher(layer), nil, pathMatrix(p)
-		case 2:
-			part, clip = 1, image.NewRGBA(img.Rect)
-			target = dasher(clip)
-		case 4:
-			part, mask = 2, image.NewRGBA(img.Rect)
-			target = dasher(mask)
-		default:
-			if in != f {
+		g := &filterGroup{f: f, space: pathMatrix(p)}
+		part := &g.paths
+		j := i + 1
+		for ; j < len(paths); j++ {
+			q := &paths[j]
+			mk := markerOf(q)
+			if mk < 0 || mk/6 != k/6 {
+				*part = append(*part, q)
 				continue
 			}
-			target = nil
-			if k%6 == 5 || k%6 == 3 && !f.mask || k%6 == 1 && !f.clip && !f.mask {
-				done()
+			if mk%6 == 2 {
+				part = &g.clip
+			} else if mk%6 == 4 {
+				part = &g.mask
+			}
+			if mk%6 == 5 || mk%6 == 3 && !f.mask || mk%6 == 1 && !f.clip && !f.mask {
+				break
 			}
 		}
+		i = j
+		g.draw(img, icon.Transform, vw, vh, cur)
 	}
 }
 
-// applyFiltered filters the layer of a filtered element f, of the paths
-// group in the user space m, and draws it over img, through the clip and
-// the mask, if any: the coverage of the one, the luminance of the other.
-func applyFiltered(img, layer, clip, mask *image.RGBA, f *filtered, group []*oksvg.SvgPath, m, t rasterx.Matrix2D, vw, vh float64, cur color.RGBA) {
+// A filterGroup is a filtered element as drawn: its paths, its user
+// space, and the paths of its clip path and mask.
+type filterGroup struct {
+	f                 *filtered
+	space             rasterx.Matrix2D
+	paths, clip, mask []*oksvg.SvgPath
+}
+
+// draw filters the element and draws it over img, through its clip path
+// and mask, if any: the coverage of the one, the luminance of the
+// other. t is the transform of the icon.
+func (g *filterGroup) draw(img *image.RGBA, t rasterx.Matrix2D, vw, vh float64, cur color.RGBA) {
 	// The bounding box in the user space of the element.
-	inv := m.Invert()
+	inv := g.space.Invert()
 	x0, y0, x1, y1 := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
-	for _, p := range group {
+	for _, p := range g.paths {
 		pm := inv.Mult(pathMatrix(p))
 		eachPoint(p.Path, func(x, y float64) {
 			x, y = pm.Transform(x, y)
@@ -505,37 +496,70 @@ func applyFiltered(img, layer, clip, mask *image.RGBA, f *filtered, group []*oks
 	if x0 <= x1 {
 		bbox = [4]float64{x0, y0, x1 - x0, y1 - y0}
 	}
-	dev := t.Mult(m)
+	dev := t.Mult(g.space)
 	sp := Space{BBox: bbox, VW: vw, VH: vh, A: dev.A, D: dev.D, C: dev.E, F: dev.F,
 		Color: css.Color{R: cur.R, G: cur.G, B: cur.B, A: 255}}
-	w, h := layer.Rect.Dx(), layer.Rect.Dy()
-	px := make([]float32, w*h*4)
-	for i, v := range layer.Pix[:w*h*4] {
+	// The filters work on their regions, beyond the image too, as far as
+	// is reasonable.
+	w, h := img.Rect.Dx(), img.Rect.Dy()
+	limit := max(w, h, 256)
+	var l, tp, r, b int
+	for _, f := range g.f.filters {
+		pr := sp.pixels(f.Region(sp))
+		l, tp = max(l, min(limit, -pr.x0)), max(tp, min(limit, -pr.y0))
+		r, b = max(r, min(limit, pr.x1-w)), max(b, min(limit, pr.y1-h))
+	}
+	pw, ph := w+l+r, h+tp+b
+	moved := rasterx.Identity.Translate(float64(l), float64(tp)).Mult(t)
+	sp.C, sp.F = sp.C+float64(l), sp.F+float64(tp)
+	layer := func(paths []*oksvg.SvgPath) *image.RGBA {
+		m := image.NewRGBA(image.Rect(0, 0, pw, ph))
+		d := rasterx.NewDasher(pw, ph, newScanner(pw, ph, m))
+		for _, p := range paths {
+			p.DrawTransformed(d, 1, moved)
+		}
+		return m
+	}
+	var src *image.RGBA
+	if g.f.hidden {
+		src = image.NewRGBA(image.Rect(0, 0, pw, ph))
+	} else {
+		src = layer(g.paths)
+	}
+	px := make([]float32, pw*ph*4)
+	for i, v := range src.Pix {
 		px[i] = float32(v) / 255
 	}
-	for _, flt := range f.filters {
-		flt.Apply(px, w, h, sp)
+	tainted := false
+	for _, f := range g.f.filters {
+		sp.Tainted = tainted
+		tainted = f.Apply(px, pw, ph, sp)
 	}
-	for i := 0; i+3 < len(px); i += 4 {
-		if clip != nil {
-			for c, a := 0, float32(clip.Pix[i+3])/255; c < 4; c++ {
-				px[i+c] *= a
+	var clip, mask *image.RGBA
+	if g.f.clip {
+		clip = layer(g.clip)
+	}
+	if g.f.mask {
+		mask = layer(g.mask)
+	}
+	for y := range h {
+		for x := range w {
+			i, j := (y*w+x)*4, ((y+tp)*pw+x+l)*4
+			k := float32(1)
+			if clip != nil {
+				k *= float32(clip.Pix[j+3]) / 255
 			}
-		}
-		if mask != nil {
-			l := (0.2125*float32(mask.Pix[i]) + 0.7154*float32(mask.Pix[i+1]) + 0.0721*float32(mask.Pix[i+2])) / 255
+			if mask != nil {
+				k *= (0.2125*float32(mask.Pix[j]) + 0.7154*float32(mask.Pix[j+1]) + 0.0721*float32(mask.Pix[j+2])) / 255
+			}
+			a := px[j+3] * k
+			if a <= 0 {
+				continue
+			}
 			for c := range 4 {
-				px[i+c] *= l
+				v := float64(px[j+c]*k)*255 + float64(img.Pix[i+c])*float64(1-a)
+				img.Pix[i+c] = uint8(max(0, min(255, math.Round(v))))
 			}
-		}
-		a := px[i+3]
-		if a <= 0 {
-			continue
-		}
-		k := 1 - a
-		for c := range 4 {
-			v := float64(px[i+c])*255 + float64(img.Pix[i+c])*float64(k)
-			img.Pix[i+c] = uint8(max(0, min(255, math.Round(v))))
 		}
 	}
 }

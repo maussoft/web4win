@@ -18,7 +18,6 @@ css/filter-effects/feImage-with-hidden-container-mask.html
 css/filter-effects/feImage-with-hidden-container-pattern.html
 css/filter-effects/feImage-with-hidden-container-radialGradient.html
 css/filter-effects/feImage-with-text-viewport-dependence.html
-css/filter-effects/fedisplacementmap-non-uniform-transform-001.html
 css/filter-effects/feimage-subregion-beyond-filter-region.html
 css/filter-effects/feimage-svg-fragment.html
 css/filter-effects/feimage-svg-preserveaspectratio-slice.html
@@ -55,8 +54,6 @@ css/filter-effects/filter-url-cross-origin-iframe-012.tentative.sub.html
 css/filter-effects/filter-url-cross-origin-iframe-015.tentative.sub.html
 css/filter-effects/filter-url-cross-origin-object-001.tentative.sub.html
 css/filter-effects/filter-url-same-origin-iframe-001.html
-css/filter-effects/lighting-region.html
-css/filter-effects/svg-data-uri-filter-resource.html
 css/filter-effects/svg-external-filter-resource.html
 css/filter-effects/svg-feimage-001.html
 css/filter-effects/svg-feimage-002.html
@@ -64,7 +61,4 @@ css/filter-effects/svg-feimage-003.html
 css/filter-effects/svg-feimage-005.html
 css/filter-effects/svg-filter-filter-units-user-space.html
 css/filter-effects/svg-filter-primitive-units-user-space.html
-css/filter-effects/svg-shorthand-hue-rotate-001.html
 css/filter-effects/svg-visibility-hidden-element-with-filter-002.html
-css/filter-effects/tainting-css-dropshadow-001.html
-css/filter-effects/tainting-femorphology-001.html

@@ -274,7 +274,7 @@ func ApplyFilters(px []float32, w, h int, ox, oy float64, fs []Filter) {
 		switch f.Name {
 		case "url":
 			if f.SVG != nil {
-				f.SVG.Apply(px, w, h, f.space(ox, oy, tainted))
+				tainted = f.SVG.Apply(px, w, h, f.space(ox, oy, tainted))
 			}
 		case "blur":
 			blurPixels(px, w, h, 2*f.V)

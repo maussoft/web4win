@@ -311,13 +311,14 @@ type fctx struct {
 }
 
 // Apply filters the w by h pixels px, premultiplied red, green, blue and
-// alpha from 0 to 1, with f, in the space sp.
-func (f *Filter) Apply(px []float32, w, h int, sp Space) {
+// alpha from 0 to 1, with f, in the space sp. It reports whether the
+// result is tainted, see Space.
+func (f *Filter) Apply(px []float32, w, h int, sp Space) bool {
 	region := f.Region(sp)
 	if region[2] <= 0 || region[3] <= 0 {
 		// A filter region of no size: the element is not drawn.
 		clear(px)
-		return
+		return sp.Tainted
 	}
 	c := &fctx{f: f, sp: sp, w: w, h: h, region: region, results: map[string]*fimg{}}
 	c.reg = sp.pixels(region).intersect(prect{0, 0, w, h})
@@ -335,10 +336,11 @@ func (f *Filter) Apply(px []float32, w, h int, sp Space) {
 	}
 	clear(px)
 	if c.last == nil {
-		return
+		return sp.Tainted
 	}
 	res := c.convert(c.last, false)
 	c.copyRect(px, res.px, res.r.intersect(c.reg))
+	return res.tainted
 }
 
 // copyRect copies the pixels of r from src to dst.

@@ -1053,7 +1053,9 @@ func backdrop(dst *image.RGBA64, area image.Rectangle, below []backdropLayer, pt
 	if area.Empty() || len(below) == 0 {
 		return
 	}
-	m := engine.FilterMargin(fs)
+	// Mirrored, the pixels repeat beyond the width or height: no more
+	// is needed.
+	m := min(engine.FilterMargin(fs), max(area.Dx(), area.Dy()))
 	rr := area.Inset(-m)
 	buf := image.NewRGBA64(rr)
 	for i, l := range below {
