@@ -104,6 +104,11 @@ type Document struct {
 	// by their markup; see svgTree.
 	svgTrees map[string]*html.Node
 	linked   map[linkedKey]image.Image // see linkedImage
+	// The fonts of the last layout, which draw the text of SVG images,
+	// and the documents of those images, by their markup; see
+	// svgImageSource.
+	fonts   FontSource
+	svgDocs map[string]*Document
 
 	// The web fonts, see fontface.go.
 	faces     []*fontFace
