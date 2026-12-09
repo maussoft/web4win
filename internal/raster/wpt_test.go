@@ -83,6 +83,11 @@ func TestWPTTextDecor(t *testing.T) {
 	runWPT(t, "css/css-text-decor", "testdata/wpt-text-decor-fail.txt")
 }
 
+// TestWPTRuby runs the reftests of css/css-ruby, see runWPT.
+func TestWPTRuby(t *testing.T) {
+	runWPT(t, "css/css-ruby", "testdata/wpt-ruby-fail.txt")
+}
+
 // TestWPTValues runs the reftests of css/css-values, see runWPT.
 func TestWPTValues(t *testing.T) {
 	runWPT(t, "css/css-values", "testdata/wpt-values-fail.txt")
