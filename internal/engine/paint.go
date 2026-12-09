@@ -237,6 +237,22 @@ func (p *painter) stackingContext(b *Box) {
 		p.pushClip(Rect{X: bb.X + left, Y: bb.Y + top, W: max(0, right-left), H: max(0, bottom-top)})
 		defer p.popClip()
 	}
+	// It fades with the inlines with opacity that it is in, which are
+	// stacking contexts too, though painted with the line.
+	for c := b; ; {
+		up := c.inlineParent
+		if up == nil {
+			up = c.parent
+		}
+		if up == nil || up.kind != kInline || stacks(up) {
+			break
+		}
+		if o := up.st.Opacity; o < 1 {
+			p.emit(Op{Kind: OpLayer, Width: o})
+			defer p.emit(Op{Kind: OpLayerEnd, Width: o})
+		}
+		c = up
+	}
 	// Faded and filtered inside the clips, which apply after.
 	gst := b.st
 	if b.parent == nil && b.st.Backdropped {

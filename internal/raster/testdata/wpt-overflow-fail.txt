@@ -11,7 +11,6 @@ css/css-overflow/line-clamp/line-clamp-auto-with-ruby-003.html
 css/css-overflow/line-clamp/line-clamp-auto-with-ruby-004.html
 css/css-overflow/line-clamp/line-clamp-auto-with-ruby-005.tentative.html
 css/css-overflow/line-clamp/line-clamp-form-select-001.tentative.html
-css/css-overflow/line-clamp/line-clamp-with-abspos-024.html
 css/css-overflow/line-clamp/line-clamp-with-text-overflow-grapheme-001.html
 css/css-overflow/margin-block-end-scroll-area-001.html
 css/css-overflow/orthogonal-writing-mode-with-scrollable-descendant.html
