@@ -3518,9 +3518,11 @@ func markerBox(b *Box) *Box {
 }
 
 // indented reports whether the first line of b is indented: not when b
-// is an anonymous block after other boxes of its parent.
+// is an anonymous block after other boxes of its parent. An anonymous
+// flex or grid item is a block container of its own, whose first line
+// is.
 func indented(b *Box) bool {
-	if b.node != nil || b.parent == nil || b.pseudo != "" {
+	if b.node != nil || b.parent == nil || b.pseudo != "" || b.parent.kind == kFlex || b.parent.kind == kGrid {
 		return true
 	}
 	for _, k := range b.parent.kids {

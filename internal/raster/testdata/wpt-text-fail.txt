@@ -41,8 +41,6 @@ css/css-text/shaping/shaping-arabic-diacritics-002.html
 css/css-text/tab-size/tab-size-spacing-001.html
 css/css-text/text-autospace/text-autospace-004.html
 css/css-text/text-autospace/text-autospace-zh-001.html
-css/css-text/text-indent/anonymous-flex-item-001.html
-css/css-text/text-indent/anonymous-grid-item-001.html
 css/css-text/text-justify/text-justify-001.html
 css/css-text/text-justify/text-justify-inter-character-atomic-inline.html
 css/css-text/text-spacing-trim/text-spacing-trim-end-span-001.html
