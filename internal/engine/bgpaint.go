@@ -393,6 +393,7 @@ func (p *painter) bgLayer(st *Style, l bgLayer, g bgBox, pr Rect, prad Radii) {
 			p.l.doc.wantImage(l.img.URL)
 			return
 		}
+		img = p.l.doc.unoriented(l.img.URL, img, st)
 		if s, ok := img.(*svg.Image); ok && s.Src != "" {
 			si = s
 			nw, nh, ratio = svg.Natural(s.Src)

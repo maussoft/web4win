@@ -375,7 +375,7 @@ var (
 	wptRelRe   = regexp.MustCompile(`(?is)\brel\s*=\s*["']?(match|mismatch)\b`)
 	wptHrefRe  = regexp.MustCompile(`(?is)\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))`)
 	wptFlagsRe = regexp.MustCompile(`(?is)<meta\s+name=["']flags["']\s+content=["']([^"']*)["']`)
-	wptFuzzyRe = regexp.MustCompile(`(?is)<meta\s+name=["']fuzzy["']\s+content=["']([^"']*)["']`)
+	wptFuzzyRe = regexp.MustCompile(`(?is)<meta\s+name=["']?fuzzy["']?\s+content=["']([^"']*)["']`)
 	wptRangeRe = regexp.MustCompile(`(?:(maxDifference|totalPixels)\s*=\s*)?(\d+)(?:\s*-\s*(\d+))?`)
 )
 

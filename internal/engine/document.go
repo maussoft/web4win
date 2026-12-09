@@ -90,8 +90,11 @@ type Document struct {
 	// Images holds decoded images by absolute URL.
 	Images map[string]image.Image
 	failed map[string]bool
-	wanted map[string]bool
-	svgs   map[svgKey]image.Image // inline <svg> drawn, see inlineSVG
+	// rawImages holds the images that EXIF data turns, as their files
+	// have them, for image-orientation: none; Images has them upright.
+	rawImages map[string]image.Image
+	wanted    map[string]bool
+	svgs      map[svgKey]image.Image // inline <svg> drawn, see inlineSVG
 
 	// The web fonts, see fontface.go.
 	faces     []*fontFace
@@ -419,6 +422,15 @@ func (d *Document) SetImage(u string, img image.Image) {
 // the url()s with an integrity() modifier check; img nil marks it as
 // failed.
 func (d *Document) SetImageData(u string, img image.Image, data []byte) {
+	if o := exifOrientation(data); o > 1 && img != nil {
+		if _, isSVG := img.(*svg.Image); !isSVG {
+			if d.rawImages == nil {
+				d.rawImages = map[string]image.Image{}
+			}
+			d.rawImages[u] = img
+			img = orientImage(img, o)
+		}
+	}
 	var ds digests
 	for k := range d.wanted {
 		ku, meta := splitIntegrity(k)

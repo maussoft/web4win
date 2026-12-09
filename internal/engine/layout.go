@@ -2254,6 +2254,7 @@ func (l *layouter) markerImage(st *Style) (image.Image, float64, float64) {
 		l.doc.wantImage(st.ListImage)
 		return nil, 0, 0
 	}
+	img = l.doc.unoriented(st.ListImage, img, st)
 	si, ok := img.(*svg.Image)
 	if !ok || si.Src == "" {
 		w, h := imageSize(img)

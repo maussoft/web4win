@@ -1193,6 +1193,7 @@ func (bd *builder) pseudoBox(n *html.Node, st, ms *Style, which string) []*Box {
 				ist := st.inherit()
 				ist.Display = "inline-block"
 				ib := bd.newBox(kReplaced, nil, ist)
+				img = bd.d.unoriented(u, img, st)
 				ib.img, ib.imgURL = img, u
 				iw, ih := imageSize(img)
 				ib.intrW, ib.intrH = iw*st.scale/res, ih*st.scale/res
@@ -1238,6 +1239,7 @@ func (bd *builder) contentImage(n *html.Node, st *Style) *Box {
 		return nil
 	}
 	b := bd.newBox(kReplaced, n, st)
+	img = bd.d.unoriented(u, img, st)
 	b.img, b.imgURL = img, u
 	setNatural(b, img, st.scale)
 	if res != 1 {
@@ -1290,6 +1292,7 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 			return b
 		}
 		b := bd.newBox(kReplaced, n, st)
+		img = bd.d.unoriented(src, img, st)
 		b.img, b.imgURL = img, src
 		setNatural(b, img, sc)
 		if density != 1 {

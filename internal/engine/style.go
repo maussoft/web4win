@@ -130,6 +130,7 @@ type Style struct {
 	ListType, ListPos, ListImage   string
 	ListGradient                   *Gradient // list-style-image as a gradient
 	ListRes                        float64   // the resolution of ListImage, from image-set(), 0 for 1
+	NoOrient                       bool      // image-orientation: none
 	BorderCollapse                 bool
 	BorderSpacing, BorderSpacingV  float64 // horizontal and vertical
 	FlexDir, FlexWrap              string
@@ -236,6 +237,7 @@ func (s *Style) inherit() *Style {
 	c.CaptionBottom = s.CaptionBottom
 	c.ListType, c.ListPos, c.ListImage, c.ListGradient, c.ListRes = s.ListType, s.ListPos, s.ListImage, s.ListGradient, s.ListRes
 	c.Visibility, c.BorderCollapse, c.BorderSpacing, c.Cursor = s.Visibility, s.BorderCollapse, s.BorderSpacing, s.Cursor
+	c.NoOrient = s.NoOrient
 	c.BorderSpacingV = s.BorderSpacingV
 	c.Vars, c.DecoAll, c.WordBreak, c.Hyphens = s.Vars, s.DecoAll, s.WordBreak, s.Hyphens
 	c.HyphChars, c.HyphLines = s.HyphChars, s.HyphLines
@@ -1017,6 +1019,10 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	case "visibility":
 		if lv == "visible" || lv == "hidden" || lv == "collapse" {
 			s.Visibility = lv
+		}
+	case "image-orientation":
+		if lv == "none" || lv == "from-image" {
+			s.NoOrient = lv == "none"
 		}
 	case "z-index":
 		if lv == "auto" {
@@ -2582,6 +2588,8 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.TextIndent = p.TextIndent
 	case "visibility":
 		s.Visibility = p.Visibility
+	case "image-orientation":
+		s.NoOrient = p.NoOrient
 	case "overflow", "overflow-x", "overflow-y", "overflow-clip-margin":
 		s.Overflow, s.OvClip = p.Overflow, p.OvClip
 	case "scroll-marker-group":
@@ -2711,7 +2719,7 @@ var inheritedProps = map[string]bool{
 	"font-style": true, "font-variant": true, "line-height": true, "text-align": true, "text-align-all": true, "text-align-last": true, "empty-cells": true,
 	"text-transform": true, "white-space": true, "text-indent": true, "letter-spacing": true,
 	"word-spacing": true, "list-style": true, "list-style-type": true, "list-style-position": true,
-	"list-style-image": true, "visibility": true, "border-collapse": true, "border-spacing": true,
+	"list-style-image": true, "visibility": true, "image-orientation": true, "border-collapse": true, "border-spacing": true,
 	"cursor": true, "quotes": true, "direction": true, "word-break": true, "overflow-wrap": true,
 	"word-wrap": true, "white-space-collapse": true, "text-wrap": true, "text-wrap-mode": true,
 	"text-wrap-style": true, "word-space-transform": true, "hanging-punctuation": true, "text-autospace": true, "text-autospace-size": true, "writing-mode": true, "text-orientation": true, "text-combine-upright": true, "text-justify": true, "tab-size": true, "-moz-tab-size": true, "line-break": true, "hyphens": true,
