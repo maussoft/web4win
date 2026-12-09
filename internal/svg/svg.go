@@ -238,9 +238,8 @@ func renderDepth(src string, fw, fh float64, part image.Rectangle, units float64
 	icon.Transform = rasterx.Identity.Translate(ox-vb.X*s, oy-vb.Y*sy).Scale(s, sy)
 	rootScale := 1.0
 	if t := attr(rootTag(src), "transform"); t != "" {
-		if ri, err := readIcon(`<svg><g transform="` + html.EscapeString(t) + `"><path d="M0 0L1 1"/></g></svg>`); err == nil && len(ri.SVGPaths) > 0 {
-			m := pathMatrix(&ri.SVGPaths[0])
-			rootScale = math.Sqrt(math.Abs(m.A*m.D - m.B*m.C))
+		if det, ok := TransformDet(t); ok {
+			rootScale = math.Sqrt(math.Abs(det))
 		}
 	}
 	// oksvg does not scale the width of lines with the transform, of
@@ -656,4 +655,15 @@ func fixPathArcs(d string) string {
 		}
 	}
 	return b.String()
+}
+
+// TransformDet returns the determinant of the SVG transform list t, false
+// when it cannot be read.
+func TransformDet(t string) (float64, bool) {
+	ri, err := readIcon(`<svg><g transform="` + html.EscapeString(t) + `"><path d="M0 0L1 1"/></g></svg>`)
+	if err != nil || len(ri.SVGPaths) == 0 {
+		return 0, false
+	}
+	m := pathMatrix(&ri.SVGPaths[0])
+	return m.A*m.D - m.B*m.C, true
 }

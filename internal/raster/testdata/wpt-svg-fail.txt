@@ -61,7 +61,6 @@ svg/linking/reftests/media-fragment-spatial-percent-zero-size.html
 svg/linking/reftests/media-fragment-spatial-svg-image-element.html
 svg/linking/reftests/url-processing-fetch-properties-001.sub.svg
 svg/linking/reftests/url-processing-whitespace-001.svg
-svg/linking/reftests/url-processing-whitespace-003.svg
 svg/linking/reftests/url-reference-local-textpath.svg
 svg/linking/reftests/use-keyframes.html
 svg/linking/reftests/view-viewbox-invalid-fallback.html
@@ -107,18 +106,13 @@ svg/path/distance/pathlength-path-zero.svg
 svg/path/property/d-none.svg
 svg/path/property/mpath.svg
 svg/pservers/reftests/css-color-visited-currentcolor-svg-fill.html
-svg/pservers/reftests/fill-fallback-currentcolor-1.svg
-svg/pservers/reftests/fill-fallback-currentcolor-2.svg
-svg/pservers/reftests/fill-fallback-none-1.svg
 svg/pservers/reftests/gradient-color-interpolation.svg
 svg/pservers/reftests/gradient-inheritance-not-in-rendertree-01.tentative.svg
-svg/pservers/reftests/gradient-inheritance-not-in-rendertree-02.tentative.svg
 svg/pservers/reftests/pattern-inheritance-not-in-rendertree-02.tentative.svg
 svg/pservers/reftests/pattern-nested-different-scales.svg
 svg/pservers/reftests/pattern-opacity-01.svg
 svg/pservers/reftests/pattern-transform-empty-attr.svg
 svg/pservers/reftests/percent-encoded-fragment-fill-stroke.html
-svg/pservers/reftests/radialgradient-fully-overlapping.svg
 svg/render/order/z-index.tentative.svg
 svg/render/reftests/blending-002.svg
 svg/render/reftests/blending-svg-2d-transform.html

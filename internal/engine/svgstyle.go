@@ -114,8 +114,13 @@ func (w *svgWriter) props(c *xhtml.Node, env svgEnv) (map[string]string, svgEnv)
 			props[p] = strings.TrimSpace(r)
 		}
 	}
-	if v, ok := props["color"]; ok {
-		if col, cur, ok := css.ParseColor(v); ok && !cur {
+	// The color presentation attribute is below every rule.
+	v, ok := props["color"]
+	if !ok {
+		v, ok = getAttr(c, "color")
+	}
+	if ok {
+		if col, cur, ok := css.ParseColor(strings.TrimSpace(v)); ok && !cur {
 			env.color = col
 		}
 	}
@@ -1172,16 +1177,26 @@ func svgShapeLength(name string, attrs [][2]string) float64 {
 // or none.
 func (w *svgWriter) paint(v string) string {
 	v = strings.TrimSpace(v)
-	u := css.URL(v)
 	if !strings.HasPrefix(strings.ToLower(v), "url(") {
 		return v
 	}
 	fallback := ""
+	u := css.URL(v)
 	if i := strings.IndexByte(v, ')'); i >= 0 {
-		fallback = strings.TrimSpace(v[i+1:])
+		u, fallback = css.URL(v[:i+1]), strings.TrimSpace(v[i+1:])
 	}
 	if id, ok := strings.CutPrefix(u, "#"); ok {
-		if ref := elementByID(w.d.Root, id); ref != nil && ref.Namespace == "svg" && (ref.Data == "linearGradient" || ref.Data == "radialGradient") {
+		ref := elementByID(w.d.Root, id)
+		if ref != nil {
+			// A gradient that cannot be drawn, as its transform has no
+			// inverse, is as if it were not there.
+			if t := strings.TrimSpace(attrOf(ref, "gradientTransform")); t != "" {
+				if det, ok := svg.TransformDet(t); ok && math.Abs(det) < 1e-12 {
+					ref = nil
+				}
+			}
+		}
+		if ref != nil && ref.Namespace == "svg" && (ref.Data == "linearGradient" || ref.Data == "radialGradient") {
 			// oksvg draws nothing for a gradient of one stop, which is
 			// the colour of that stop; without stops it is none.
 			stops := w.stops(ref)
