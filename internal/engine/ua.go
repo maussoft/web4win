@@ -93,7 +93,7 @@ select[multiple] { height: auto }
 textarea { white-space: pre-wrap; font-size: 13.333px; vertical-align: text-bottom }
 input:not([type=range i], [type=checkbox i], [type=radio i]) { overflow: clip !important; overflow-clip-margin: 0 !important }
 input[type=file] { border: none; background: none; width: auto }
-input[type=range] { width: 129px; border: none; background: none }
+input[type=range] { padding: 0; border: none; background: none }
 input[type=color] { width: 50px; height: 27px }
 option { display: block; white-space: nowrap }
 [dir]:dir(ltr) { direction: ltr }
