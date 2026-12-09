@@ -215,6 +215,7 @@ func (d *Document) restyleContainers() {
 			delete(d.index.ctx.targetCurrent, n)
 		})
 		legend := false
+		cx.anc.reset(r)
 		cx.element(r, d.styles[r.Parent].st, false, &legend)
 	}
 	d.layoutStates = false

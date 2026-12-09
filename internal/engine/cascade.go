@@ -62,6 +62,9 @@ type compiledRule struct {
 	prox int
 	// multi tells that the rule is in the index under several keys.
 	multi bool
+	// anc are the hashes of what its ancestors must have, see
+	// ancestorHashes.
+	anc []uint32
 }
 
 // scopeRule is a compiled @scope rule.
@@ -222,6 +225,7 @@ func compileRules(sheets []*sheetSource, xml bool) *ruleIndex {
 			if media != "" {
 				ix.media[media] = false
 			}
+			cr.anc = ancestorHashes(sel)
 			keys := sel.keys()
 			// A rule under several keys can be found more than once.
 			cr.multi = len(keys) > 1
@@ -303,6 +307,11 @@ type matched struct {
 // match returns the rules for an element: those of the element itself and
 // those of its ::before and ::after.
 func (ix *ruleIndex) match(n *html.Node, buf []*compiledRule) []*compiledRule {
+	return ix.matchIn(n, buf, nil)
+}
+
+// matchIn is match with a filter of the ancestors of n, if not nil.
+func (ix *ruleIndex) matchIn(n *html.Node, buf []*compiledRule, anc *ancestorFilter) []*compiledRule {
 	buf = buf[:0]
 	try := func(rs []*compiledRule) {
 		for _, r := range rs {
@@ -315,6 +324,9 @@ func (ix *ruleIndex) match(n *html.Node, buf []*compiledRule) []*compiledRule {
 			// Those of pseudo-elements are checked once the style of
 			// the element is known, see filterPseudoContainers.
 			if r.cq != nil && r.pseudo == "" && (ix.container == nil || !ix.container(r.cq, n.Parent)) {
+				continue
+			}
+			if anc != nil && !anc.mayMatch(r.anc) {
 				continue
 			}
 			if r.scope != nil {
