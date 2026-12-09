@@ -727,7 +727,7 @@ func (w *svgWriter) element(c *xhtml.Node, env svgEnv, root bool, extra [][2]str
 		x, y := svgNum(get("x")), svgNum(get("y"))
 		g := drop("x", "y", "width", "height", "href", "xlink:href", "id")
 		t := strings.TrimSpace(get("transform") + fmt.Sprintf(" translate(%s %s)", numStr(x), numStr(y)))
-		g = setAttr(g, "transform", t)
+		g = setAttr(setAttr(g, "transform", t), "data-w4w-use", "")
 		w.open("g", g)
 		var sub [][2]string
 		if ref.Data == "symbol" || ref.Data == "svg" {

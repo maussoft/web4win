@@ -320,6 +320,7 @@ func refContent(tree *xnode, src string, n *xnode, prop, kind, chain string) (st
 	content := src[r.content:r.close]
 	units := "maskContentUnits"
 	if kind == "clipPath" {
+		content = clipContent(r, src)
 		units = "clipPathUnits"
 		content = paintAttrRe.ReplaceAllString(content, "")
 		content = clipRuleAttrRe.ReplaceAllString(content, " fill-rule=")
@@ -354,6 +355,29 @@ func refContent(tree *xnode, src string, n *xnode, prop, kind, chain string) (st
 	}
 	return content, bboxUnits, id
 }
+
+// clipContent returns the content of the clipPath r in the markup src
+// without the containers in it, which a clip path may not have: groups,
+// but for those that a <use> was written as (see svgWriter.element).
+func clipContent(r *xnode, src string) string {
+	var b strings.Builder
+	at := r.content
+	for _, k := range r.kids {
+		if k.start < at || k.end > r.close {
+			continue
+		}
+		if _, use := k.attrs["data-w4w-use"]; svgContainers[k.name] && !(k.name == "g" && use) {
+			b.WriteString(src[at:k.start])
+			at = k.end
+		}
+	}
+	b.WriteString(src[at:r.close])
+	return b.String()
+}
+
+// svgContainers are the container elements, which a clip path may not
+// have.
+var svgContainers = map[string]bool{"g": true, "svg": true, "a": true, "switch": true}
 
 // The placeholders of the transforms to and from the bounding box of
 // an element, around the clip path of a clip path in its units.
