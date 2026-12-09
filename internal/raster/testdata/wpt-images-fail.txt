@@ -5,4 +5,3 @@ css/css-images/css-image-fallbacks-and-annotations005.html
 css/css-images/image-orientation/image-orientation-none-cross-origin-background-repeat.sub.html
 css/css-images/image-orientation/image-orientation-none-cross-origin-border-image-repeat.sub.html
 css/css-images/image-orientation/image-orientation-none-cross-origin-border-image.sub.html
-css/css-images/image-set/image-set-resolution-003.html
