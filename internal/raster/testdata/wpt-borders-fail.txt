@@ -34,9 +34,7 @@ css/css-borders/border-shape/border-shape-shape-arc-miter-limit.html
 css/css-borders/border-shape/border-shape-stroke-from-border.html
 css/css-borders/border-shape/border-shape-two-shapes-shadow.html
 css/css-borders/border-shape-absolute-coords-shape.tentative.html
-css/css-borders/corner-shape/corner-shape-bevel-round-scoop-square-outset.html
 css/css-borders/corner-shape/corner-shape-iframe-border.html
-css/css-borders/corner-shape/corner-shape-notch-squircle-outset.html
 css/css-borders/corner-shape/corner-shape-offset-path-coord-box-001.html
 css/css-borders/corner-shape/corner-shape-offset-path-coord-box-002.html
 css/css-borders/corner-shape/corner-shape-opposite-scale-elliptical.html
@@ -45,15 +43,9 @@ css/css-borders/corner-shape/corner-shape-opposite-scale-notch.html
 css/css-borders/corner-shape/corner-shape-opposite-scale-scoop.html
 css/css-borders/corner-shape/corner-shape-opposite-scale-superellipse.html
 css/css-borders/corner-shape/corner-shape-outline-auto-001.html
-css/css-borders/corner-shape/corner-shape-outline-auto-002.html
 css/css-borders/corner-shape/corner-shape-outline-auto-003.html
-css/css-borders/corner-shape/corner-shape-outline-negative-offset-bevel.html
-css/css-borders/corner-shape/corner-shape-outline-negative-offset-notch001.html
 css/css-borders/corner-shape/corner-shape-outline-negative-offset-notch002.html
-css/css-borders/corner-shape/corner-shape-outline-negative-offset-notch003.html
-css/css-borders/corner-shape/corner-shape-outline-negative-offset-square.html
 css/css-borders/corner-shape/corner-shape-outline-offset-bevel.html
 css/css-borders/corner-shape/corner-shape-outline-offset-elliptical.html
-css/css-borders/corner-shape/corner-shape-superellipse-concave-outset.html
 css/css-borders/tentative/border-radius-side-shorthands/border-radius-side-shorthands-001.html
 css/css-borders/tentative/border-radius-side-shorthands/border-radius-side-shorthands-002.html

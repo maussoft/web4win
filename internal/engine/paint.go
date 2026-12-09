@@ -451,6 +451,18 @@ func (p *painter) outline(b *Box) {
 			rad = usedRadii(st, r)
 		}
 		in := Rect{r.X - o, r.Y - o, r.W + 2*o, r.H + 2*o}
+		if k := st.cornerShapes(); k != nil && !rad.zero() && sty == "solid" {
+			// Shaped corners, offset from those of the border box.
+			out := contourPath(r, rad, *k, [4]float64{-o - w, -o - w, -o - w, -o - w})
+			if len(out) >= 3 {
+				op := Op{Kind: OpPoly, Pts: out, Color: os.BorderColor[0], Smooth: true}
+				if in.W > 0 && in.H > 0 {
+					op.Hole = contourPath(r, rad, *k, [4]float64{-o, -o, -o, -o})
+				}
+				p.emit(op)
+			}
+			continue
+		}
 		r = Rect{r.X - o - w, r.Y - o - w, r.W + 2*(o+w), r.H + 2*(o+w)}
 		if r.W <= 0 || r.H <= 0 {
 			continue
