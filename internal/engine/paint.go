@@ -405,6 +405,13 @@ func (p *painter) outlines(b *Box) {
 			continue // in a stacking context or a group of its own, or painted there
 		}
 		p.outline(k)
+		if clips(k) {
+			// Those in a box that clips are clipped with its content.
+			p.pushOverflow(clipBox(k))
+			p.outlines(k)
+			p.popClip()
+			continue
+		}
 		p.outlines(k)
 	}
 }

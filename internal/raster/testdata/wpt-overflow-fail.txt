@@ -1,5 +1,4 @@
 # The reftests of css/css-overflow in the Web Platform Tests that fail, see runWPT.
-css/css-overflow/clip-003.html
 css/css-overflow/grid-orthogonal-writing-mode-with-scrollable-descendant.html
 css/css-overflow/line-clamp/block-ellipsis-030.html
 css/css-overflow/line-clamp/block-ellipsis-043.tentative.html
