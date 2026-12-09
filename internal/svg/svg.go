@@ -230,6 +230,7 @@ func renderDepth(src string, fw, fh float64, part image.Rectangle, units float64
 		}
 		src = replaceImages(src, vw, vh)
 	}
+	hasImages = hasImages || placedRe.MatchString(src)
 	src, fe := filterElements(src, cur, depth)
 	src = currentColorRe.ReplaceAllString(src, fmt.Sprintf("#%02x%02x%02x", cur.R, cur.G, cur.B))
 	src = rgbFuncRe.ReplaceAllStringFunc(src, strings.ToLower)

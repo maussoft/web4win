@@ -50,6 +50,11 @@ func scaleUnits(markup string, k float64) (string, bool) {
 	if strings.Contains(markup, "style=") || strings.Contains(markup, "%") || strings.Contains(markup, "url(") {
 		return "", false
 	}
+	// An image is drawn by the transform of the path that stands in for
+	// it, not by its geometry.
+	if placedRe.MatchString(markup) {
+		return "", false
+	}
 	ok := true
 	num := func(s string) string {
 		f, err := strconv.ParseFloat(s, 64)
