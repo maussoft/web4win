@@ -1076,7 +1076,10 @@ func (l *layouter) mcRows(b *Box, m *multicol, segs []mcSeg, cssH, avail float64
 			}
 			set := colSet{top: y, h: h, n: s.filled(row), cols: len(row)}
 			used := h // the height the row takes
-			if short && !more && len(row) == 1 {
+			// A single column of content is as high as that content,
+			// also where max-height alone limits the height.
+			capped := st.Cols.FillAuto && cssH < 0 && !colH && outer == nil && !wrap
+			if (short || capped) && !more && len(row) == 1 {
 				used = max(0, min(h, s.end-row[0]))
 				set.h = used
 			}

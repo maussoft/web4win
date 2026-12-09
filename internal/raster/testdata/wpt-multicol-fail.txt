@@ -4,7 +4,6 @@ css/css-multicol/balance-break-avoidance-002.html
 css/css-multicol/baseline-002.html
 css/css-multicol/column-fill-balance-orthog-block-001.html
 css/css-multicol/column-height-024.html
-css/css-multicol/columnfill-auto-max-height-003.html
 css/css-multicol/multicol-fill-balance-031.html
 css/css-multicol/multicol-nested-014.html
 css/css-multicol/multicol-nested-016.html
