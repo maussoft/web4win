@@ -7,6 +7,10 @@ type OverflowClip struct {
 	X, Y   string  // the used overflow of each axis, "" for visible
 	Margin float64 // overflow-clip-margin
 	Box    string  // the box the margin is around: "" for the padding box
+	// VisX and VisY are set when overflow-x and -y are visible as given:
+	// replaced elements clip their content otherwise, as with the
+	// overflow: clip of the user agent style sheet of browsers.
+	VisX, VisY bool
 }
 
 func (s *Style) setOverflow(prop, lv string) {
@@ -25,16 +29,19 @@ func (s *Style) setOverflow(prop, lv string) {
 			return
 		}
 		c.X, c.Y = f[0], f[len(f)-1]
+		c.VisX, c.VisY = c.X == "visible", c.Y == "visible"
 	case "overflow-x":
 		if len(f) != 1 || !valid(f[0]) {
 			return
 		}
 		c.X = f[0]
+		c.VisX = c.X == "visible"
 	case "overflow-y":
 		if len(f) != 1 || !valid(f[0]) {
 			return
 		}
 		c.Y = f[0]
+		c.VisY = c.Y == "visible"
 	case "overflow-clip-margin":
 		box, margin, seen := "", 0.0, false
 		for _, v := range f {

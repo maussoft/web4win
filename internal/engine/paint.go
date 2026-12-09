@@ -1369,7 +1369,18 @@ func (p *painter) dashes(i int, r Rect, bw [4]float64, c css.Color, dotted bool)
 func (p *painter) replaced(b *Box) {
 	cr := Rect{b.x, b.y, b.w, b.h}
 	st := b.st
-	if b.img != nil || b.node != nil && b.node.DataAtom == atom.Svg {
+	// The content is clipped to the content box, but not along an axis
+	// whose overflow is visible as given.
+	clip := cr
+	visX := st.OvClip.VisX && st.OvClip.X == ""
+	visY := st.OvClip.VisY && st.OvClip.Y == ""
+	if visX {
+		clip.X, clip.W = -1e7, 2e7
+	}
+	if visY {
+		clip.Y, clip.H = -1e7, 2e7
+	}
+	if (b.img != nil || b.node != nil && b.node.DataAtom == atom.Svg) && !visX && !visY {
 		// An image is clipped to the inner curve of rounded corners.
 		if r, rad := p.boxGeom(b, b.borderBox()).area("content-box"); !rad.zero() {
 			p.pushRoundClip(r, rad)
@@ -1402,7 +1413,7 @@ func (p *painter) replaced(b *Box) {
 			dst = Rect{cr.X + st.ObjectPosX.Resolve(cr.W-dw), cr.Y + st.ObjectPosY.Resolve(cr.H-dh), dw, dh}
 		}
 		if dst != cr {
-			p.pushClip(cr)
+			p.pushClip(clip)
 			p.emit(Op{Kind: OpImage, R: dst, Img: b.img})
 			p.popClip()
 		} else {
