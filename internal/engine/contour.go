@@ -76,6 +76,19 @@ func outsetRadius(coverage, r, o float64) float64 {
 // radii rad and shapes k, inset by in (top, right, bottom and left;
 // negative outward), clockwise.
 func contourPath(r Rect, rad Radii, k CornerShapes, in [4]float64) []Point {
+	return contour(r, rad, k, in, true)
+}
+
+// offsetPath returns the outline of the border box r with corners of
+// radii rad and shapes k, offset outward by o along their normals, as an
+// outline is: the radii are not those of a shadow's spread.
+func offsetPath(r Rect, rad Radii, k CornerShapes, o float64) []Point {
+	return contour(r, rad, k, [4]float64{-o, -o, -o, -o}, false)
+}
+
+// contour returns the outline of contourPath, or of offsetPath when
+// spread is not set.
+func contour(r Rect, rad Radii, k CornerShapes, in [4]float64, spread bool) []Point {
 	t := Rect{r.X + in[3], r.Y + in[0], r.W - in[1] - in[3], r.H - in[0] - in[2]}
 	if t.W <= 0 || t.H <= 0 || r.W <= 0 || r.H <= 0 {
 		return nil
@@ -86,7 +99,10 @@ func contourPath(r Rect, rad Radii, k CornerShapes, in [4]float64) []Point {
 	for i := range 4 {
 		cov := 2 * min(rad[i][0]/r.W, rad[i][1]/r.H)
 		for j := range 2 {
-			ins[i][j] = rad[i][j] - outsetRadius(cov, rad[i][j], -in[side[i][j]])
+			ins[i][j] = in[side[i][j]]
+			if spread {
+				ins[i][j] = rad[i][j] - outsetRadius(cov, rad[i][j], -in[side[i][j]])
+			}
 		}
 	}
 	x0, y0, x1, y1 := t.X, t.Y, t.Right(), t.Bottom()

@@ -40,7 +40,5 @@ css/css-borders/corner-shape/corner-shape-offset-path-coord-box-002.html
 css/css-borders/corner-shape/corner-shape-outline-auto-001.html
 css/css-borders/corner-shape/corner-shape-outline-auto-003.html
 css/css-borders/corner-shape/corner-shape-outline-negative-offset-notch002.html
-css/css-borders/corner-shape/corner-shape-outline-offset-bevel.html
-css/css-borders/corner-shape/corner-shape-outline-offset-elliptical.html
 css/css-borders/tentative/border-radius-side-shorthands/border-radius-side-shorthands-001.html
 css/css-borders/tentative/border-radius-side-shorthands/border-radius-side-shorthands-002.html
