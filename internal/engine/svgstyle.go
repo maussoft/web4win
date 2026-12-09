@@ -72,6 +72,9 @@ type svgEnv struct {
 	ctxFill, ctxStroke string
 	text               svgTextEnv
 	hidden             bool // visibility: hidden or collapse
+	// The inherited fill and stroke when they use currentColor, which is
+	// the color of each element that inherits them; "" otherwise.
+	curPaint [2]string
 }
 
 // svgShapes are the elements that are drawn as one path.
@@ -259,14 +262,19 @@ func (w *svgWriter) props(c *xhtml.Node, env svgEnv) (map[string]string, svgEnv)
 	case "visible":
 		env.hidden = false
 	}
-	// The color presentation attribute is below every rule.
-	v, ok := props["color"]
-	if !ok {
-		v, ok = getAttr(c, "color")
-	}
-	if ok {
-		if col, cur, ok := css.ParseColor(strings.TrimSpace(v)); ok && !cur {
-			env.color = col
+	env.color = svgOwnColor(c, props, env.color)
+	for i, p := range [2]string{"fill", "stroke"} {
+		v, ok := props[p]
+		if !ok {
+			v, ok = getAttr(c, p)
+		}
+		lv := strings.ToLower(strings.TrimSpace(v))
+		switch {
+		case !ok || lv == "inherit" || lv == "unset" || lv == "":
+		case strings.Contains(lv, "currentcolor"):
+			env.curPaint[i] = v
+		default:
+			env.curPaint[i] = ""
 		}
 	}
 	if v, ok := props["font-size"]; ok {
@@ -279,6 +287,22 @@ func (w *svgWriter) props(c *xhtml.Node, env svgEnv) (map[string]string, svgEnv)
 		}
 	}
 	return props, env
+}
+
+// svgOwnColor returns the color of c, of properties props, that inherits
+// the color inherited.
+func svgOwnColor(c *xhtml.Node, props map[string]string, inherited css.Color) css.Color {
+	// The color presentation attribute is below every rule.
+	v, ok := props["color"]
+	if !ok {
+		v, ok = getAttr(c, "color")
+	}
+	if ok {
+		if col, cur, ok := css.ParseColor(strings.TrimSpace(v)); ok && !cur {
+			return col
+		}
+	}
+	return inherited
 }
 
 // svgUserLength returns a length in user units, with font size fs for em.
@@ -439,6 +463,9 @@ func svgTransform(v string) string {
 // attrs returns the attributes of c with the properties of the cascade
 // over them, in the order of c, the others after.
 func (w *svgWriter) attrs(c *xhtml.Node, props map[string]string, env svgEnv, root bool) [][2]string {
+	// currentColor is the color of c itself.
+	parent := env.color
+	env.color = svgOwnColor(c, props, env.color)
 	var out [][2]string
 	set := map[string]int{}
 	add := func(k, v string) {
@@ -489,6 +516,16 @@ func (w *svgWriter) attrs(c *xhtml.Node, props map[string]string, env svgEnv, ro
 		}
 		if vv, ok := svgValue(p, v, env); ok {
 			add(p, vv)
+		}
+	}
+	// A fill or stroke inherited with currentColor is in the color of c.
+	if !root && env.color != parent {
+		for i, p := range [2]string{"fill", "stroke"} {
+			if _, ok := set[p]; !ok && env.curPaint[i] != "" {
+				if v, ok := svgValue(p, env.curPaint[i], env); ok {
+					add(p, v)
+				}
+			}
 		}
 	}
 	// Percentages of the lengths of shapes are of the viewport.
