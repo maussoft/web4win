@@ -8,7 +8,6 @@ css/filter-effects/backdrop-filter-reference-filter.html
 css/filter-effects/backdrop-filter-svg-displacement.html
 css/filter-effects/backdrop-filter-svg-foreignObject.html
 css/filter-effects/feImage-with-text-viewport-dependence.html
-css/filter-effects/feimage-svg-root-preserveaspectratio.html
 css/filter-effects/filter-function-cross-origin-iframe-001.sub.html
 css/filter-effects/filter-scale-001.html
 css/filter-effects/filter-url-cross-origin-iframe-001.tentative.sub.html
