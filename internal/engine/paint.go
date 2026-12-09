@@ -1389,9 +1389,21 @@ func (p *painter) replaced(b *Box) {
 	}
 	if si, ok := b.img.(*svg.Image); ok && si.Src != "" && (st.ObjectFit == "" || st.ObjectFit == "fill") {
 		// Drawn at its size, sharp; without a viewBox it is not scaled.
-		w, h := int(math.Round(cr.W)), int(math.Round(cr.H))
-		if img := p.l.doc.svgImage(si, w, h, p.l.scale, false); img != nil {
-			p.emit(Op{Kind: OpImage, R: Rect{math.Round(cr.X), math.Round(cr.Y), float64(w), float64(h)}, Img: img})
+		// Its edges are snapped to pixels, so that images next to each
+		// other meet. An image whose ratio is that of its box fills
+		// the snapped box, as it would the box.
+		x0, y0 := math.Round(cr.X), math.Round(cr.Y)
+		w, h := int(math.Round(cr.Right())-x0), int(math.Round(cr.Bottom())-y0)
+		fill := false
+		if float64(w) != cr.W || float64(h) != cr.H {
+			if _, _, ratio := svg.Natural(si.Src); ratio > 0 && cr.H > 0 && math.Abs(cr.W/cr.H/ratio-1) < 1e-6 {
+				fill = true
+			}
+		}
+		if w > 0 && h > 0 {
+			if img := p.l.doc.svgImage(si, w, h, p.l.scale, fill); img != nil {
+				p.emit(Op{Kind: OpImage, R: Rect{x0, y0, float64(w), float64(h)}, Img: img})
+			}
 		}
 		return
 	}
