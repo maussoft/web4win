@@ -1318,9 +1318,15 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 				}
 			}
 		}
+		if w == 0 && h == 0 && !b.fillW && st.AspectRatio > 0 {
+			// Without a natural size, aspect-ratio gives the ratio
+			// that a viewBox would.
+			b.fillW = true
+			w, h = 300, 300/st.AspectRatio
+		}
 		// Without a size or a viewBox, the default size of replaced
 		// elements, as in browsers.
-		if w == 0 && !strings.HasSuffix(attrVal(n, "width"), "%") {
+		if w == 0 {
 			w = 300
 		}
 		if h == 0 && !strings.HasSuffix(attrVal(n, "height"), "%") {
@@ -1340,8 +1346,9 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 				b.intrH = float64(v) * sc
 			}
 		}
-		// Without data a video has the default size but no ratio.
-		b.noRatio = n.DataAtom == atom.Iframe || n.DataAtom == atom.Video
+		// Without data a video has the default size but no ratio, nor
+		// have the controls of audio.
+		b.noRatio = n.DataAtom == atom.Iframe || n.DataAtom == atom.Video || n.DataAtom == atom.Audio
 		if n.DataAtom == atom.Audio {
 			b.intrH = 54 * sc
 		}

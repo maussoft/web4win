@@ -12,7 +12,8 @@ Script-driven tests (testharness.js, Acid3) are out of scope.
 
 Each suite runs as its own test (`TestWPTCSS2`, `TestWPTSelectors` and so
 on) with its own list of known failures in
-`internal/raster/testdata/wpt-*-fail.txt`. Counts are of v0.1.21.
+`internal/raster/testdata/wpt-*-fail.txt`. Counts are of v0.1.21 with the
+sizing fixes after it.
 
 - **css/CSS2**: 5803 of 5860 pass.
   - [x] XHTML, bidi, collapsing borders, outlines, floats, clearance and
@@ -67,7 +68,10 @@ on) with its own list of known failures in
   - [x] intrinsic sizes of items with a width: the larger of the width and
     the content, and the automatic minimum from the content
   - [ ] writing modes (55, also all baseline synthesis), scrollbars that
-    take room, gap-015 and row-001 that conflict with row-003/004
+    take room, gap-015 and row-001 that conflict with row-003/004,
+    flexbox-baseline-multi-line-horiz-004 (baseline from the first line of
+    a wrap-reverse row) that conflicts with flex-order-wrap-reverse-baseline
+    (from the line at the top)
   - [ ] flex-container-min/max-content-001: their references go below the
     automatic minimum size (cases 13-15, 35, 37-39) and no browser passes
     them; the column half needs the intrinsic size algorithm the spec
@@ -117,16 +121,24 @@ on) with its own list of known failures in
     on screen (GDI fades each op)
 - **css/css-box**: 39 of 39 pass.
   - [x] `margin-trim`, multicol spanners
-- **css/css-sizing**: 527 of 572 pass.
+- **css/css-sizing**: 539 of 572 pass.
   - [x] `aspect-ratio`, `min-content`/`max-content`/`fit-content`/
     `stretch` sizes, size containment, `contain-intrinsic-size`
   - [x] aspect-ratio on grid items and column flex items, `stretch` in
     min/max sizes and beside floats, clearance with percentage padding,
     the quirks-mode line height on lines without text
-  - [ ] iframes, replaced elements like video, audio and range inputs,
-    writing modes, `stretch()` on tables, inline SVG without a natural
-    size (svg-intrinsic-size-005/006), images snapped to pixels
-    (image-fractional-height-with-wide-aspect-ratio)
+  - [x] `stretch()` on tables and cells, `min-content` and `max-content`
+    table widths, inline SVG without a natural width, audio controls
+    without a ratio, content-keyword heights with aspect-ratio, the
+    automatic minimum width of selects with aspect-ratio, percentage
+    heights in column flex items and table cells for intrinsic widths,
+    radial gradients (intrinsic-percent-replaced-023)
+  - [ ] iframes, range inputs, writing modes, images snapped to pixels
+    (image-fractional-height-with-wide-aspect-ratio), script
+    (replaced-element-dynamic-aspect-ratio); max-content-input-001 needs
+    textarea rows and cols in its font, which makes the textarea of
+    line-clamp-form-textarea-003 too wide for the ellipsis, which its
+    reference then clips
 - **css/css-position**: 105 of 135 pass.
   - [x] sticky at the initial scroll position, inline containing blocks,
     transforms as containing blocks, translate transforms, static
@@ -135,8 +147,8 @@ on) with its own list of known failures in
   - [x] inlines as containing blocks when they start right after a soft
     break or are broken by columns (008a/b, 010 and 012 pass only because
     their `vertical-rl` is ignored on both sides)
-  - [ ] writing modes (also in multicol, position-absolute-center-002),
-    sticky after scrolling (needs script), print iframes
+  - [ ] writing modes (all 19 left, also in multicol and
+    position-absolute-center-002), sticky after scrolling (needs script)
 - **css/css-tables**: 139 of 145 pass.
   - [x] column widths from `<col>`, spanning cells, empty columns,
     intrinsic sizes with min and max widths, percentage padding
@@ -302,6 +314,7 @@ on) with its own list of known failures in
 
 Found while fixing the above, outside the reftests:
 
+- `conic-gradient()` is drawn as a linear gradient.
 - SVG `clip-path` is ignored (oksvg); a newer oksvg parses `fill-rule`
   itself, which would replace the pre-pass in internal/svg/scan.go.
 - The Windows painter rounds letter-spacing of right-to-left runs to

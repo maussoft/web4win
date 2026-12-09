@@ -1897,6 +1897,10 @@ func (l *layouter) layoutAbsolute(b *Box) {
 
 // ---- replaced elements ----
 
+// isAudio reports whether b is an audio element, whose controls do not
+// take an aspect-ratio, as in browsers.
+func (b *Box) isAudio() bool { return b.node != nil && b.node.DataAtom == atom.Audio }
+
 // replacedSize sets the content size of a replaced element.
 func (l *layouter) replacedSize(b *Box, cbW, cbH float64) {
 	st := b.st
@@ -1943,7 +1947,7 @@ func (l *layouter) replacedSize(b *Box, cbW, cbH float64) {
 	// aspect-ratio replaces the natural ratio, unless it has auto and
 	// there is one. Without auto, it is of the box that box-sizing names.
 	onBorder := false
-	if st.AspectRatio > 0 && (!st.AspectAuto || ratio == 0) {
+	if st.AspectRatio > 0 && (!st.AspectAuto || ratio == 0) && !b.isAudio() {
 		ratio = st.AspectRatio
 		onBorder = !st.AspectAuto && st.BoxSizing == "border-box"
 	}
@@ -1997,6 +2001,11 @@ func (l *layouter) replacedSize(b *Box, cbW, cbH float64) {
 		h = specH()
 		if ratio > 0 {
 			w = wOf(h)
+			if b.ctl == CtlSelect && st.MinWidth.Auto && st.MinWidth.Kw == css.KwNone && !st.MinWidth.CalcSize() {
+				// The automatic minimum of a box with aspect-ratio:
+				// no narrower than its content.
+				w = max(w, iw)
+			}
 		} else {
 			w = iw
 		}
@@ -2020,8 +2029,13 @@ func (l *layouter) replacedSize(b *Box, cbW, cbH float64) {
 	b.cMinW += b.bpH()
 	b.cMaxW = b.cMinW
 	autoH := func(w float64) float64 {
-		if wSet && ratio > 0 {
+		switch {
+		case wSet && ratio > 0:
 			return hOf(w)
+		case ratio > 0 && ratio == st.AspectRatio && iw > 0 && !b.fillW && b.ctl == CtlNone:
+			// The natural width with the ratio of aspect-ratio, as the
+			// natural size is above.
+			return hOf(iw)
 		}
 		return ih
 	}

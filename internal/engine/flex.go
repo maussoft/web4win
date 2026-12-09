@@ -555,6 +555,16 @@ func (l *layouter) layoutFlexSized(c *Box, cssH, pctH float64) {
 					l.flexItemLayout(k, c, w, it.main, c.cssHeight >= 0 || it.defBasis, false)
 					l.flexItemCross(it, row)
 				}
+			} else if !row && c.cssHeight >= 0 && it.align != "stretch" && k.kind != kReplaced && !it.ratioCross &&
+				ks.Width.Auto && ks.Width.Kw == css.KwNone && pctHeightsInside(k) {
+				// Its used main size is definite: the percentage heights
+				// inside resolve against it, also for its width.
+				mn, mx := l.intrinsicAtHeight(k, it.main)
+				w := k.clampW(min(max(mn, ln.cross-k.m[1]-k.m[3]), mx)-k.bpH(), c.w)
+				if math.Abs(w-k.w) > 0.01 {
+					l.flexItemLayout(k, c, w, it.main, true, false)
+					l.flexItemCross(it, row)
+				}
 			}
 			var autoS, autoE bool // physical: top and bottom, or left and right
 			if row {
@@ -1543,6 +1553,24 @@ func (l *layouter) intrinsicWith(b *Box, f func(*Style)) (float64, float64) {
 	b.st, b.intrDone = &cp, false
 	mn, mx := l.intrinsic(b)
 	b.st, b.minW, b.maxW, b.intrDone = saved, mn0, mx0, done
+	return mn, mx
+}
+
+// intrinsicAtHeight returns the min-content and max-content widths of the
+// border box of b as they are with its content height h.
+func (l *layouter) intrinsicAtHeight(b *Box, h float64) (float64, float64) {
+	if b.st.BoxSizing == "border-box" {
+		h += b.bpV()
+	}
+	saved, mn0, mx0 := b.st, b.minW, b.maxW
+	cp := *saved
+	cp.Height = css.Px(h)
+	b.st = &cp
+	clearIntrinsic(b)
+	mn, mx := l.intrinsic(b)
+	b.st = saved
+	clearIntrinsic(b)
+	b.minW, b.maxW = mn0, mx0
 	return mn, mx
 }
 
