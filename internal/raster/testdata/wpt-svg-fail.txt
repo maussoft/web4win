@@ -13,7 +13,6 @@ svg/coordinate-systems/view-invalid-viewBox.html
 svg/coordinate-systems/view-transform-viewBox.html
 svg/coordinate-systems/viewBox-scaling-path-001.html
 svg/coordinate-systems/viewBox-synthesized-in-img-002.tentative.html
-svg/coordinate-systems/viewBox-zero-disables-rendering-pattern.svg
 svg/embedded/image-embedding-nested-data-url-png.html
 svg/embedded/image-embedding-nested-data-url.html
 svg/embedded/image-embedding-nested-external-data-url-png.html
@@ -101,7 +100,6 @@ svg/linking/reftests/svgview-transform.html
 svg/linking/reftests/svgview-viewbox-then-transform.html
 svg/linking/reftests/svgview-viewbox-zero.html
 svg/linking/reftests/url-processing-fetch-properties-001.sub.svg
-svg/linking/reftests/url-processing-fetch-properties-002.sub.svg
 svg/linking/reftests/url-processing-whitespace-001.svg
 svg/linking/reftests/url-processing-whitespace-003.svg
 svg/linking/reftests/url-reference-local-textpath.svg
@@ -114,8 +112,6 @@ svg/painting/marker-007.svg
 svg/painting/marker-008.svg
 svg/painting/marker-009.svg
 svg/painting/reftests/display-none-mask.html
-svg/painting/reftests/fallback-001.svg
-svg/painting/reftests/fallback-002.svg
 svg/painting/reftests/gradient-external-reference.svg
 svg/painting/reftests/large-transform-001.html
 svg/painting/reftests/marker-context-fill-transform.html
@@ -142,10 +138,8 @@ svg/painting/reftests/non-scaling-stroke-with-none-preserve-aspect-ratio.html
 svg/painting/reftests/paint-context-001.svg
 svg/painting/reftests/paint-context-002.svg
 svg/painting/reftests/paint-context-003.svg
-svg/painting/reftests/paint-context-004.svg
 svg/painting/reftests/paint-context-006.svg
 svg/painting/reftests/paint-context-007.svg
-svg/painting/reftests/paint-context-008.svg
 svg/painting/reftests/paint-order-001.svg
 svg/painting/reftests/paint-order-002.svg
 svg/painting/reftests/pattern-external-reference.svg
@@ -166,21 +160,13 @@ svg/path/property/mpath.svg
 svg/pservers/reftests/css-color-visited-currentcolor-svg-fill.html
 svg/pservers/reftests/fill-fallback-currentcolor-1.svg
 svg/pservers/reftests/fill-fallback-currentcolor-2.svg
-svg/pservers/reftests/fill-fallback-invalid-uri.svg
 svg/pservers/reftests/fill-fallback-none-1.svg
-svg/pservers/reftests/fill-fallback-none-2.svg
-svg/pservers/reftests/fill-fallback-none-3.svg
 svg/pservers/reftests/gradient-color-interpolation.svg
 svg/pservers/reftests/gradient-inheritance-not-in-rendertree-01.tentative.svg
 svg/pservers/reftests/gradient-inheritance-not-in-rendertree-02.tentative.svg
-svg/pservers/reftests/gradient-transform-01.svg
-svg/pservers/reftests/gradient-transform-02.svg
-svg/pservers/reftests/pattern-inheritance-not-in-rendertree-01.tentative.svg
 svg/pservers/reftests/pattern-inheritance-not-in-rendertree-02.tentative.svg
 svg/pservers/reftests/pattern-nested-different-scales.svg
 svg/pservers/reftests/pattern-opacity-01.svg
-svg/pservers/reftests/pattern-text-01.svg
-svg/pservers/reftests/pattern-transform-02.svg
 svg/pservers/reftests/pattern-transform-empty-attr.svg
 svg/pservers/reftests/percent-encoded-fragment-fill-stroke.html
 svg/pservers/reftests/radialgradient-fully-overlapping.svg
@@ -191,7 +177,6 @@ svg/render/reftests/blending-002.svg
 svg/render/reftests/blending-svg-2d-transform.html
 svg/render/reftests/blending-svg-root.html
 svg/render/reftests/blending-svg-stacking-context.html
-svg/render/reftests/filter-effects-on-pattern.html
 svg/render/reftests/outer-svg-transform-overflow-clip.html
 svg/render/reftests/visibility-hidden-container-mask-clip.html
 svg/shapes/ellipse-05.svg

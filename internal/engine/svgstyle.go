@@ -390,6 +390,11 @@ func (w *svgWriter) attrs(c *xhtml.Node, props map[string]string, env svgEnv, ro
 			out[i][1] = svg.CleanPath(a[1])
 		}
 	}
+	for i, a := range out {
+		if a[0] == "fill" || a[0] == "stroke" {
+			out[i][1] = w.paint(a[1])
+		}
+	}
 	// The renderer knows a non-scaling stroke by its miter limit, see
 	// svg.NonScalingBase. vector-effect is not inherited.
 	if i, ok := set["vector-effect"]; ok && strings.EqualFold(strings.TrimSpace(out[i][1]), "non-scaling-stroke") && svgShapes[c.Data] {
@@ -882,4 +887,28 @@ func svgShapeLength(name string, attrs [][2]string) float64 {
 		return math.Pi * (a + b) * (1 + 3*h/(10+math.Sqrt(4-3*h)))
 	}
 	return 0
+}
+
+// paint returns a value of fill or stroke as the renderer reads it: a
+// reference to a gradient that is there, else the fallback colour after it,
+// or none.
+func (w *svgWriter) paint(v string) string {
+	v = strings.TrimSpace(v)
+	u := css.URL(v)
+	if !strings.HasPrefix(strings.ToLower(v), "url(") {
+		return v
+	}
+	fallback := ""
+	if i := strings.IndexByte(v, ')'); i >= 0 {
+		fallback = strings.TrimSpace(v[i+1:])
+	}
+	if id, ok := strings.CutPrefix(u, "#"); ok {
+		if ref := elementByID(w.d.Root, id); ref != nil && ref.Namespace == "svg" && (ref.Data == "linearGradient" || ref.Data == "radialGradient") {
+			return "url(#" + id + ")"
+		}
+	}
+	if fallback == "" {
+		return "none"
+	}
+	return fallback
 }
