@@ -51,6 +51,9 @@ type Style struct {
 	// border-radius: top left, top right, bottom right and bottom left,
 	// horizontal and vertical
 	Radius [4][2]css.Length
+	// corner-shape: the superellipse parameters of the corners, in the
+	// order of Radius; nil when all are round. Shared, never changed.
+	CornerShape *CornerShapes
 	// box-shadow, and box-decoration-break: clone, which only the shadows
 	// follow
 	Shadows     []Shadow
@@ -997,6 +1000,19 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		}
 	case "border-radius", "border-top-left-radius", "border-top-right-radius", "border-bottom-left-radius", "border-bottom-right-radius":
 		s.setRadius(prop, v)
+	case "border-top-radius", "border-right-radius", "border-bottom-radius", "border-left-radius",
+		"border-block-start-radius", "border-block-end-radius", "border-inline-start-radius", "border-inline-end-radius",
+		"border-start-start-radius", "border-start-end-radius", "border-end-start-radius", "border-end-end-radius":
+		s.setSideRadius(prop, v)
+	case "corner-shape", "corner-top-left-shape", "corner-top-right-shape", "corner-bottom-right-shape", "corner-bottom-left-shape",
+		"corner-start-start-shape", "corner-start-end-shape", "corner-end-start-shape", "corner-end-end-shape",
+		"corner-top-shape", "corner-right-shape", "corner-bottom-shape", "corner-left-shape",
+		"corner-block-start-shape", "corner-block-end-shape", "corner-inline-start-shape", "corner-inline-end-shape",
+		"corner", "corner-top-left", "corner-top-right", "corner-bottom-right", "corner-bottom-left",
+		"corner-start-start", "corner-start-end", "corner-end-start", "corner-end-end",
+		"corner-top", "corner-right", "corner-bottom", "corner-left",
+		"corner-block-start", "corner-block-end", "corner-inline-start", "corner-inline-end":
+		s.setCorner(prop, lv)
 	case "box-shadow", "-webkit-box-shadow":
 		s.setShadows(v)
 	case "transform":
@@ -2834,6 +2850,8 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.TextOverflow = p.TextOverflow
 	case "cursor":
 		s.Cursor = p.Cursor
+	default:
+		s.copyCorner(prop, p)
 	}
 }
 

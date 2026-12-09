@@ -667,6 +667,18 @@ func (gm geom) refBox(which string) (Rect, Radii) {
 	return g.r, g.radii
 }
 
+// refPath returns the outline of a reference box, as refBox, with the
+// shapes of its corners.
+func (gm geom) refPath(which string) []Point {
+	r, rad := gm.refBox(which)
+	g := gm.g
+	if g.shape == nil || g.radii.zero() {
+		return roundPath(r, rad)
+	}
+	in := [4]float64{r.Y - g.r.Y, g.r.Right() - r.Right(), g.r.Bottom() - r.Bottom(), r.X - g.r.X}
+	return contourPath(g.r, g.radii, *g.shape, in)
+}
+
 // shapePaths returns the outline of a basic shape in its reference box
 // r, as closed polygons, and whether it fills even-odd.
 func (sh *basicShape) paths(r Rect) ([][]Point, bool) {

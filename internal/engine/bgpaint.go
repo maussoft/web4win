@@ -71,6 +71,8 @@ type bgBox struct {
 	bw    [4]float64
 	pad   [4]float64
 	radii Radii
+	// The shapes of the corners, nil when they are round.
+	shape *CornerShapes
 	// In a transformed box a fixed background scrolls with the box.
 	noFixed bool
 	// The padding box grown to the content that scrolls in it, for
@@ -85,7 +87,7 @@ func (g bgBox) local() bgBox {
 		return g
 	}
 	r := Rect{g.scroll.X - g.bw[3], g.scroll.Y - g.bw[0], g.scroll.W + g.bw[1] + g.bw[3], g.scroll.H + g.bw[0] + g.bw[2]}
-	return bgBox{r: r, bw: g.bw, pad: g.pad, radii: g.radii, noFixed: g.noFixed}
+	return bgBox{r: r, bw: g.bw, pad: g.pad, radii: g.radii, shape: g.shape, noFixed: g.noFixed}
 }
 
 // area returns the border box, padding box or content box, with the radii
@@ -106,9 +108,30 @@ func (g bgBox) area(which string) (Rect, Radii) {
 	return r, g.radii.inset(in)
 }
 
+// areaPath returns the outline of the border box, padding box or content
+// box when its corners have shapes, or nil.
+func (g bgBox) areaPath(which string) []Point {
+	if g.shape == nil || g.radii.zero() {
+		return nil
+	}
+	var in [4]float64
+	switch which {
+	case "padding-box":
+		in = g.bw
+	case "content-box":
+		for i := range in {
+			in[i] = g.bw[i] + g.pad[i]
+		}
+	}
+	if pts := contourPath(g.r, g.radii, *g.shape, in); pts != nil {
+		return pts
+	}
+	return []Point{}
+}
+
 // boxGeom returns the background geometry of a block-level box.
 func (p *painter) boxGeom(b *Box, r Rect) bgBox {
-	g := bgBox{r: r, bw: b.b, pad: b.p, radii: usedRadii(b.st, r)}
+	g := bgBox{r: r, bw: b.b, pad: b.p, radii: usedRadii(b.st, r), shape: b.st.cornerShapes()}
 	if b.legend != nil && b.legend.parent == b {
 		// A fieldset: from its top border, which is lower.
 		g.r.Y += b.legendOff
@@ -147,7 +170,16 @@ func (p *painter) scrollArea(b *Box) Rect {
 // usedRadii returns the radii of the corners of a border box r: when two
 // next to each other are longer than the side, all are made smaller.
 func usedRadii(st *Style, r Rect) Radii {
-	return fitRadii(resolveRadii(st.Radius, r), r)
+	rad := fitRadii(resolveRadii(st.Radius, r), r)
+	if k := st.cornerShapes(); k != nil {
+		if f := oppositeScale(rad, *k, r); f < 1 {
+			for i := range rad {
+				rad[i][0] *= f
+				rad[i][1] *= f
+			}
+		}
+	}
+	return rad
 }
 
 // resolveRadii resolves the radii of border-radius against the size of r.
@@ -212,6 +244,17 @@ func (p *painter) pushRoundClip(r Rect, rad Radii) {
 	p.reclip(clipArea{r: cr, pts: roundPath(r, rad)})
 }
 
+// pushPathClip clips to the polygon pts in r.
+func (p *painter) pushPathClip(r Rect, pts []Point) {
+	if t, ok := p.top(); ok {
+		r = r.Intersect(t)
+	}
+	if len(pts) < 3 {
+		r.W, r.H = 0, 0
+	}
+	p.reclip(clipArea{r: r, pts: pts})
+}
+
 // paintBackground paints the background colour and images of a box with
 // style st in g. When paint is not nil, it is the painting area of each
 // layer instead of the one background-clip gives: the canvas for the
@@ -273,6 +316,10 @@ func (p *painter) paintBackground(st *Style, g bgBox, paint *Rect, color bool, t
 		}
 		if !isBoxKW(bottom.clip) {
 			inMask(bottom.clip, r, func() { p.emit(Op{Kind: OpFill, R: r, Color: st.BgColor}) })
+		} else if pts := g.areaPath(bottom.clip); pts != nil && paint == nil {
+			if len(pts) >= 3 {
+				p.emit(Op{Kind: OpPoly, Pts: pts, Color: st.BgColor, Smooth: true})
+			}
 		} else {
 			p.fillRound(r, rad, st.BgColor)
 		}
@@ -297,10 +344,19 @@ func (p *painter) paintBackground(st *Style, g bgBox, paint *Rect, color bool, t
 		if l.blend != "normal" {
 			p.emit(Op{Kind: OpLayer, Width: 1, Text: l.blend})
 		}
+		shaped := false
+		if pts := g.areaPath(l.clip); pts != nil && paint == nil {
+			// Clipped to the shape of the corners.
+			p.pushPathClip(pr, pts)
+			shaped, prad = true, Radii{}
+		}
 		if !isBoxKW(l.clip) {
 			inMask(l.clip, pr, func() { p.bgLayer(st, l, lg, pr, prad) })
 		} else {
 			p.bgLayer(st, l, lg, pr, prad)
+		}
+		if shaped {
+			p.popClip()
 		}
 		if l.blend != "normal" {
 			p.emit(Op{Kind: OpLayerEnd, Width: 1, Text: l.blend})
@@ -775,10 +831,25 @@ func sideWedges(r Rect, bw [4]float64, rad Radii) [4][]Point {
 // is the part of the ring between the outer and the inner curve that is in
 // its wedge.
 func (p *painter) roundBorders(st *Style, r Rect, bw [4]float64, rad Radii) {
+	shape := st.cornerShapes()
 	ring := func(f0, f1 float64, c css.Color) {
 		or, orad := insetBox(r, rad, bw, f0)
 		ir, irad := insetBox(r, rad, bw, f1)
 		if c.IsZero() || or.W <= 0 || or.H <= 0 {
+			return
+		}
+		if shape != nil {
+			// The edges of shaped corners are offset from the outer one.
+			at := func(f float64) []Point {
+				return contourPath(r, rad, *shape, [4]float64{bw[0] * f, bw[1] * f, bw[2] * f, bw[3] * f})
+			}
+			op := Op{Kind: OpPoly, Pts: at(f0), Color: c, Smooth: true}
+			if ir.W > 0 && ir.H > 0 {
+				op.Hole = at(f1)
+			}
+			if len(op.Pts) >= 3 {
+				p.emit(op)
+			}
 			return
 		}
 		op := Op{Kind: OpPoly, Pts: roundPath(or, orad), Color: c, Smooth: true}
@@ -793,7 +864,11 @@ func (p *painter) roundBorders(st *Style, r Rect, bw [4]float64, rad Radii) {
 		topLeft := i == 0 || i == 3
 		switch style := st.BorderStyle[i]; style {
 		case "dashed", "dotted":
-			p.pushRoundClip(r, rad)
+			if shape != nil {
+				p.pushPathClip(r, contourPath(r, rad, *shape, [4]float64{}))
+			} else {
+				p.pushRoundClip(r, rad)
+			}
 			p.dashes(i, r, bw, c, style == "dotted")
 			p.popClip()
 		case "double":
