@@ -17,16 +17,16 @@ type subgridInfo struct {
 	areas [2]map[string][2]int // the named areas of the parent that overlap it, clamped to it
 	defs  [2][]gridTrack       // the sizing functions of the tracks of the parent
 	gap   [2]float64           // the gaps of the parent
-	rtl   bool                 // the direction of the parent
-	rev   bool                 // the subgrid has the other direction: its columns run the other way
+	prev  [2]bool              // the tracks of the parent run the other way in an axis, see gridRev
+	rev   [2]bool              // the tracks of the subgrid run the other way than those of the parent
 	// The layout of the parent and the item of the subgrid in it, that
 	// last laid it out.
 	pg  *gridLayout
 	pit *gridItem
 }
 
-// subgridAxes tells in which axes a grid item can be a subgrid, and
-// returns its track lists. A box that establishes an independent
+// subgridAxes tells in which physical axes a grid item can be a subgrid,
+// and returns its track lists. A box that establishes an independent
 // formatting context is not a subgrid.
 func subgridAxes(k *Box) (axes [2]bool, tls [2]trackList) {
 	st := k.st
@@ -37,7 +37,7 @@ func subgridAxes(k *Box) (axes [2]bool, tls [2]trackList) {
 	for ax, spec := range []string{st.Grid.Cols, st.Grid.Rows} {
 		tl, ok := parseTrackList(spec, u)
 		if ok && tl.subgrid {
-			axes[ax], tls[ax] = true, tl
+			axes[logical(k, ax)], tls[logical(k, ax)] = true, tl
 		}
 	}
 	return axes, tls
@@ -65,8 +65,11 @@ func (g *gridLayout) setupSubgrids() {
 		if !axes[0] && !axes[1] {
 			continue
 		}
-		sg := &subgridInfo{axes: axes, rtl: g.c.st.Direction == "rtl", pg: g, pit: it}
-		sg.rev = k.st.Direction != g.c.st.Direction
+		sg := &subgridInfo{axes: axes, pg: g, pit: it}
+		for ax := range 2 {
+			sg.prev[ax] = g.rev(ax)
+			sg.rev[ax] = gridRev(k, ax) != g.rev(ax)
+		}
 		for ax := range 2 {
 			if !axes[ax] {
 				continue
@@ -74,7 +77,7 @@ func (g *gridLayout) setupSubgrids() {
 			a := g.ax[ax]
 			lo, hi := it.lo[ax], it.hi[ax]
 			n := hi - lo
-			rev := ax == 0 && sg.rev
+			rev := sg.rev[ax]
 			line := func(x int) int {
 				if rev {
 					return n - (x - lo)
@@ -130,14 +133,14 @@ func (g *gridLayout) buildSizing() {
 }
 
 // subEdges returns the margin, border and padding of a subgrid at the
-// start and end of an axis, the start being on the right in a
-// right-to-left grid.
-func subEdges(k *Box, axis int, rtl bool) (float64, float64) {
-	if axis == 1 {
-		return k.m[0] + k.b[0] + k.p[0], k.m[2] + k.b[2] + k.p[2]
-	}
+// start and end of an axis, the start being on the right or at the bottom
+// with rev.
+func subEdges(k *Box, axis int, rev bool) (float64, float64) {
 	s, e := k.m[3]+k.b[3]+k.p[3], k.m[1]+k.b[1]+k.p[1]
-	if rtl {
+	if axis == 1 {
+		s, e = k.m[0]+k.b[0]+k.p[0], k.m[2]+k.b[2]+k.p[2]
+	}
+	if rev {
 		s, e = e, s
 	}
 	return s, e
@@ -151,10 +154,10 @@ func (g *gridLayout) proxies(it *gridItem, axis int) []*gridItem {
 	s := it.sub
 	k := it.b
 	g.l.resolveEdges(k, max(0, g.c.w))
-	ms, me := subEdges(k, axis, k.sg.rtl)
+	ms, me := subEdges(k, axis, k.sg.prev[axis])
 	n := it.hi[axis] - it.lo[axis]
 	d := (s.ax[axis].gap - g.ax[axis].gap) / 2
-	rev := axis == 0 && k.sg.rev
+	rev := k.sg.rev[axis]
 	var out []*gridItem
 	add := func(sp *gridItem, lo, hi int) {
 		p := &gridItem{b: sp.b, src: sp, own: s, ext: sp.ext, hollow: sp.hollow, edge: sp.edge}
@@ -233,11 +236,11 @@ func (g *gridLayout) deriveTracks(axis int) {
 	sg := g.c.sg
 	pg, pit := sg.pg, sg.pit
 	pa, a := pg.ax[axis], g.ax[axis]
-	ms, me := subEdges(g.c, axis, sg.rtl)
+	ms, me := subEdges(g.c, axis, sg.prev[axis])
 	d := (pa.gap - a.gap) / 2
 	lo, hi := pit.lo[axis], pit.hi[axis]
 	x0, x1 := pg.edges(axis, lo, hi)
-	rev := axis == 0 && sg.rev
+	rev := sg.rev[axis]
 	for i, t := range a.tracks {
 		j := lo + i
 		if rev {

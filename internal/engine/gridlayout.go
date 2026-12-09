@@ -265,13 +265,14 @@ func (g *gridLayout) selfAlign(k *Box, axis int) (string, bool) {
 	if k.sg != nil && k.sg.axes[axis] {
 		return "stretch", false // a subgrid fills its area in its subgridded axes
 	}
+	la := logical(g.c, axis)
 	v := k.st.Grid.JustifySelf
-	if axis == 1 {
+	if la == 1 {
 		v = k.st.AlignSelf
 	}
 	if v == "" || v == "auto" {
 		v = g.c.st.Grid.JustifyItems
-		if axis == 1 {
+		if la == 1 {
 			v = g.c.st.AlignItems
 		}
 	}
@@ -291,12 +292,12 @@ func (g *gridLayout) selfAlign(k *Box, axis int) (string, bool) {
 		}
 		return v, safe
 	case "start", "flex-start", "self-start":
-		if v == "self-start" && axis == 0 && k.st.Direction != g.c.st.Direction {
+		if v == "self-start" && la == 0 && k.st.Direction != g.c.st.Direction {
 			return "end", safe
 		}
 		return "start", safe
 	case "end", "flex-end", "self-end":
-		if v == "self-end" && axis == 0 && k.st.Direction != g.c.st.Direction {
+		if v == "self-end" && la == 0 && k.st.Direction != g.c.st.Direction {
 			return "start", safe
 		}
 		return "end", safe
@@ -324,7 +325,7 @@ func (g *gridLayout) normalAlign(k *Box, axis int) bool {
 		return false
 	}
 	v, c := k.st.Grid.JustifySelf, g.c.st.Grid.JustifyItems
-	if axis == 1 {
+	if logical(g.c, axis) == 1 {
 		v, c = k.st.AlignSelf, g.c.st.AlignItems
 	}
 	if v == "" || v == "auto" {
@@ -492,7 +493,6 @@ func (g *gridLayout) placeItem(it *gridItem, x, y, aw, ah float64) {
 	k := it.b
 	st := k.st
 	mb := k.marginBox()
-	rtl := g.c.st.Direction == "rtl"
 	offset := func(free float64, align string, safe, autoA, autoB bool, axis int) float64 {
 		switch {
 		case autoA && autoB:
@@ -503,12 +503,12 @@ func (g *gridLayout) placeItem(it *gridItem, x, y, aw, ah float64) {
 			return 0
 		}
 		if free < 0 && safe {
-			if axis == 0 && rtl {
+			if g.rev(axis) {
 				return free
 			}
 			return 0
 		}
-		return alignOffset(free, align, axis == 0 && rtl)
+		return alignOffset(free, align, g.rev(axis))
 	}
 	jus, safeJ := g.selfAlign(k, 0)
 	als, safeA := g.selfAlign(k, 1)
@@ -518,13 +518,13 @@ func (g *gridLayout) placeItem(it *gridItem, x, y, aw, ah float64) {
 }
 
 // alignOffset returns the offset of a box in free room by an alignment
-// from selfAlign, where rtl reverses the start and end.
-func alignOffset(free float64, align string, rtl bool) float64 {
+// from selfAlign, where rev reverses the start and end.
+func alignOffset(free float64, align string, rev bool) float64 {
 	switch align {
 	case "center":
 		return free / 2
 	case "end", "last baseline":
-		if rtl {
+		if rev {
 			return 0
 		}
 		return free
@@ -533,7 +533,7 @@ func alignOffset(free float64, align string, rtl bool) float64 {
 	case "left":
 		return 0
 	}
-	if rtl {
+	if rev {
 		return free
 	}
 	return 0
@@ -642,7 +642,7 @@ func (l *layouter) layoutGrid(c *Box, cssH float64) {
 		// Sizes inside the items depend on the heights of their rows: the
 		// columns are sized again with what they contribute now (§12.1).
 		if !subRows {
-			g.ax[1].gap = max(0, st.RowGap.Resolve(max(cssH, 0)))
+			g.ax[1].gap = max(0, g.gapLen(1).Resolve(max(cssH, 0)))
 		}
 		sizeCols()
 		h = sizeRows()
@@ -657,11 +657,14 @@ func (l *layouter) layoutGrid(c *Box, cssH float64) {
 		y0, y1 := g.edges(1, it.lo[1], it.hi[1])
 		x1, y1 = max(x1, x0), max(y1, y0) // the tracks of a subgrid can be negative
 		g.layoutItem(it, x1-x0, y1-y0)
-		px := c.x + x0
-		if rtl {
+		px, py := c.x+x0, c.y+y0
+		if g.rev(0) {
 			px = c.x + c.w - x1
 		}
-		g.placeItem(it, px, c.y+y0, x1-x0, y1-y0)
+		if g.rev(1) {
+			py = c.y + h - y1
+		}
+		g.placeItem(it, px, py, x1-x0, y1-y0)
 		g.measureBaseline(it)
 	}
 	shims := g.items
@@ -721,7 +724,7 @@ func (g *gridLayout) sizeRows(cssH, arH, ph float64) float64 {
 		if arH >= 0 {
 			h = max(h, arH)
 		}
-		again := st.RowGap.IsPct()
+		again := g.gapLen(1).IsPct()
 		for _, t := range g.ax[1].tracks {
 			again = again || t.def.min.kind == tLen && t.def.min.len.IsPct() ||
 				t.def.max.kind == tLen && t.def.max.len.IsPct() || t.def.max.kind == tFr
@@ -729,7 +732,7 @@ func (g *gridLayout) sizeRows(cssH, arH, ph float64) float64 {
 		if again {
 			// Sized again in the height that came out: percentages and
 			// flexible tracks resolve against it.
-			g.ax[1].gap = max(0, st.RowGap.Resolve(h))
+			g.ax[1].gap = max(0, g.gapLen(1).Resolve(h))
 			g.sizeTracks(1, h, sizeDefinite, -1, -1)
 		} else if free := h - g.ax[1].total(); free > 0 && g.stretchContent(1) {
 			// A min-height stretches the auto tracks.
@@ -747,12 +750,20 @@ func (g *gridLayout) sizeRows(cssH, arH, ph float64) float64 {
 	return h
 }
 
+// gapLen returns the gap between the tracks of a physical axis.
+func (g *gridLayout) gapLen(axis int) css.Length {
+	if logical(g.c, axis) == 1 {
+		return g.c.st.RowGap
+	}
+	return g.c.st.ColGap
+}
+
 // position places the tracks of an axis in a content size, by
 // justify-content or align-content.
 func (g *gridLayout) position(axis int, size float64) {
 	a := g.ax[axis]
 	v := g.c.st.Justify
-	if axis == 1 {
+	if logical(g.c, axis) == 1 {
 		v = g.c.st.AlignContent
 	}
 	safe := strings.HasPrefix(v, "safe ")
@@ -764,7 +775,6 @@ func (g *gridLayout) position(axis int, size float64) {
 		}
 	}
 	free := size - a.total()
-	rtl := axis == 0 && g.c.st.Direction == "rtl"
 	var start, between float64
 	switch v {
 	case "end", "flex-end":
@@ -772,7 +782,7 @@ func (g *gridLayout) position(axis int, size float64) {
 	case "center":
 		start = free / 2
 	case "left", "right":
-		if axis == 0 && (v == "right") != rtl {
+		if axis == 0 && (v == "right") != g.rev(0) {
 			start = free
 		}
 	case "space-between":
@@ -876,19 +886,19 @@ func (g *gridLayout) containerBaselines() {
 // whose containing block the grid container is: its grid area (§9).
 func (g *gridLayout) absArea(k *Box) Rect {
 	c := g.c
-	rtl := c.st.Direction == "rtl"
 	var r [2][2]float64
 	for axis := range 2 {
 		a := g.ax[axis]
 		size, ps, pe := c.w, c.p[3], c.p[1]
-		if axis == 0 && rtl {
-			ps, pe = pe, ps
-		}
 		if axis == 1 {
 			size, ps, pe = g.h, c.p[0], c.p[2]
 		}
+		rev := g.rev(axis)
+		if rev {
+			ps, pe = pe, ps
+		}
 		lo, hi := -ps, size+pe
-		s, e := itemPos(k, axis)
+		s, e := g.itemPos(k, axis)
 		n := len(a.tracks)
 		sl, el := 0, 0
 		sAuto, eAuto := true, true
@@ -923,7 +933,7 @@ func (g *gridLayout) absArea(k *Box) Rect {
 			_, hi = g.edges(axis, el, el)
 		}
 		hi = max(hi, lo)
-		if axis == 0 && rtl {
+		if rev {
 			lo, hi = size-hi, size-lo
 		}
 		r[axis] = [2]float64{lo, hi}
@@ -946,11 +956,11 @@ func (l *layouter) gridStaticPos(b *Box, w, h float64) (float64, float64) {
 	x, y := pb.X, pb.Y
 	if w >= 0 {
 		j, _ := g.selfAlign(b, 0)
-		x += alignOffset(pb.W-w, j, c.st.Direction == "rtl")
+		x += alignOffset(pb.W-w, j, g.rev(0))
 	}
 	if h >= 0 {
 		a, _ := g.selfAlign(b, 1)
-		y += alignOffset(pb.H-h, a, false)
+		y += alignOffset(pb.H-h, a, g.rev(1))
 	}
 	return x, y
 }
