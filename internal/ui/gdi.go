@@ -617,6 +617,13 @@ func (p *gdiPainter) blendLayer(ops []engine.Op, mode string, sx, sy, alpha floa
 			for _, pt := range o.Pts {
 				add(pt.X, pt.Y)
 			}
+		case engine.OpText:
+			// The run with room for overhangs and strokes.
+			if f, ok := o.Font.(*gdiFont); ok {
+				m := f.asc/2 + o.Width
+				add(o.X-m, o.Y-f.asc-m)
+				add(o.X+f.Width(o.Text)+float64(len(o.Text))*max(0, o.Spacing)+m, o.Y+f.desc+m)
+			}
 		}
 	}
 	l, t := max(int(clip.l), int(math.Floor(x0))), max(int(clip.t), int(math.Floor(y0)))
@@ -973,6 +980,14 @@ func (p *gdiPainter) paint(ops []engine.Op, sx0, sy0 float64) {
 			if !ok || op.Color.A == 0 && !stroke || op.Text == "" {
 				continue
 			}
+			if op.Color.A < 255 && op.Color.A > 0 && !masking {
+				// GDI draws text opaque: translucent text is drawn
+				// opaque into a bitmap and blended in.
+				opaque := *op
+				opaque.Color.A = 255
+				p.blendLayer([]engine.Op{opaque}, "normal", sx, sy, float64(op.Color.A)/255)
+				continue
+			}
 			u := utf16(op.Text)
 			if len(u) == 0 {
 				continue
@@ -1025,7 +1040,12 @@ func (p *gdiPainter) paint(ops []engine.Op, sx0, sy0 float64) {
 			if d == nil {
 				continue
 			}
-			blend := uintptr(255<<16 | 1<<24)
+			// The opacity of the layers it is in, as the constant alpha.
+			a := rnd(255 * alphas[len(alphas)-1])
+			if a <= 0 {
+				continue
+			}
+			blend := uintptr(min(255, a))<<16 | 1<<24
 			procAlphaBlend.Call(hdc, uintptr(x0), uintptr(y0), uintptr(w), uintptr(h), d.dc, 0, 0, uintptr(w), uintptr(h), blend)
 		}
 	}
