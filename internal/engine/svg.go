@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"image"
 	"image/png"
+	"regexp"
 	"strings"
 
 	"image/color"
@@ -72,18 +73,24 @@ func setNatural(b *Box, img image.Image, sc float64) {
 	b.intrW, b.intrH = w*sc, h*sc
 }
 
-// svgImage draws the SVG image img at w by h device pixels.
-func (d *Document) svgImage(img *svg.Image, w, h int, scale float64, fill bool) image.Image {
-	key := svgKey{src: img, w: w, h: h, fill: fill}
+// svgImage draws the SVG image img at w by h device pixels, for a box
+// whose used color scheme is dark when dark is set: the image prefers it.
+func (d *Document) svgImage(img *svg.Image, w, h int, scale float64, fill, dark bool) image.Image {
+	src := img.Src
+	dark = svgDark(src, dark)
+	key := svgKey{src: img, w: w, h: h, fill: fill, dark: dark}
 	if m, ok := d.svgs[key]; ok {
 		return m
+	}
+	if dark {
+		src = darkColors(src)
 	}
 	var m image.Image
 	render := svg.RenderInline
 	if fill {
 		render = svg.RenderFill
 	}
-	if rgba, err := render(img.Src, w, h, scale, color.RGBA{A: 255}); err == nil {
+	if rgba, err := render(src, w, h, scale, color.RGBA{A: 255}); err == nil {
 		m = rgba
 	}
 	if d.svgs == nil || len(d.svgs) > 512 {
@@ -142,7 +149,105 @@ type svgKey struct {
 	w, h int
 	c    css.Color
 	fill bool
+	dark bool
 	m    int
+}
+
+// schemeRe matches the name of a color scheme, a custom identifier.
+var schemeRe = regexp.MustCompile(`^-?[a-z_][a-z0-9_-]*$`)
+
+// parseColorScheme parses a value of color-scheme: normal, or schemes
+// with only before or after them. It returns the schemes, "" for normal.
+func parseColorScheme(v string) (string, bool) {
+	if v == "normal" {
+		return "", true
+	}
+	f := strings.Fields(v)
+	only := 0
+	for _, w := range f {
+		switch {
+		case w == "only":
+			only++
+		case w == "normal" || !schemeRe.MatchString(w):
+			return "", false
+		}
+	}
+	if len(f) == 0 || len(f) == only || only > 1 || only == 1 && f[0] != "only" && f[len(f)-1] != "only" {
+		return "", false
+	}
+	return strings.Join(f, " "), true
+}
+
+// usedDark tells whether the color schemes of color-scheme make the used
+// color scheme dark, where the preferred one is dark when preferDark is
+// set: the preferred one if it is listed, else the first one listed.
+func usedDark(schemes string, preferDark bool) bool {
+	var light, dark bool
+	first := ""
+	for _, w := range strings.Fields(schemes) {
+		if w == "light" || w == "dark" {
+			light, dark = light || w == "light", dark || w == "dark"
+			if first == "" {
+				first = w
+			}
+		}
+	}
+	if light && dark {
+		return preferDark
+	}
+	return first == "dark"
+}
+
+// Dark tells whether the used color scheme of s is dark. Pages are shown
+// in the light scheme, which is preferred.
+func (s *Style) Dark() bool { return usedDark(s.ColorScheme, false) }
+
+// svgRootScheme finds the color-scheme in the style of the root element
+// of an SVG image.
+var svgRootScheme = regexp.MustCompile(`(?is)^[^<]*(?:<[!?][^>]*>[^<]*)*<svg\b[^>]*\bstyle\s*=\s*(?:"[^"]*?|'[^']*?)\bcolor-scheme\s*:\s*([^;"']*)`)
+
+// svgDark tells whether an SVG image is drawn in the dark scheme: as the
+// color-scheme of its root element has it, with the dark scheme preferred
+// when the box it is drawn for is dark.
+func svgDark(src string, preferDark bool) bool {
+	m := svgRootScheme.FindStringSubmatch(src)
+	if m == nil {
+		return false
+	}
+	sc, ok := parseColorScheme(strings.ToLower(strings.TrimSpace(m[1])))
+	return ok && usedDark(sc, preferDark)
+}
+
+// darkColors returns the markup with each light-dark() its dark colour.
+func darkColors(src string) string {
+	var b strings.Builder
+	for {
+		i := strings.Index(strings.ToLower(src), "light-dark(")
+		if i < 0 {
+			break
+		}
+		open := i + len("light-dark(")
+		depth, end := 1, -1
+		for j := open; j < len(src) && end < 0; j++ {
+			switch src[j] {
+			case '(':
+				depth++
+			case ')':
+				if depth--; depth == 0 {
+					end = j
+				}
+			}
+		}
+		parts := css.SplitTop(src[open:max(open, end)], ',')
+		if end < 0 || len(parts) != 2 {
+			b.WriteString(src[:open])
+			src = src[open:]
+			continue
+		}
+		b.WriteString(src[:i] + strings.TrimSpace(parts[1]))
+		src = src[end+1:]
+	}
+	return b.String() + src
 }
 
 // inlineSVG draws an inline <svg> element at w by h device pixels, with c

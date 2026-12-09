@@ -2286,7 +2286,7 @@ func (l *layouter) markerImage(st *Style) (image.Image, float64, float64) {
 	default:
 		w, h = em, em
 	}
-	if m := l.doc.svgImage(si, int(math.Round(w)), int(math.Round(h)), l.scale, true); m != nil {
+	if m := l.doc.svgImage(si, int(math.Round(w)), int(math.Round(h)), l.scale, true, st.Dark()); m != nil {
 		return m, w, h
 	}
 	return nil, 0, 0

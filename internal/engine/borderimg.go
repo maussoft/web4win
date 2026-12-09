@@ -406,7 +406,7 @@ func (p *painter) borderImage(st *Style, r Rect, bw [4]float64) bool {
 		// Filtered below, at the scale it is drawn at.
 		img = image.NewRGBA(image.Rect(0, 0, max(1, int(math.Round(iw))), max(1, int(math.Round(ih)))))
 	case si != nil:
-		img = d.svgImage(si, max(1, int(math.Round(iw))), max(1, int(math.Round(ih))), sc, true)
+		img = d.svgImage(si, max(1, int(math.Round(iw))), max(1, int(math.Round(ih))), sc, true, st.Dark())
 	case bi.Source.Gradient != nil:
 		img = d.gradientImage(bi.Source.Gradient, iw, ih, st.Color)
 		// A gradient that changes along one axis only is drawn a

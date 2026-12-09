@@ -597,7 +597,7 @@ func (p *painter) bgRender(bi BgImage, img image.Image, si *svg.Image, w, h, rat
 		// size; at another ratio preserveAspectRatio places the
 		// viewBox in it.
 		fill := ratio > 0 && math.Abs(w/h/ratio-1) < 1e-6
-		return p.l.doc.svgImage(si, iw, ih, p.l.scale, fill)
+		return p.l.doc.svgImage(si, iw, ih, p.l.scale, fill, st.Dark())
 	case bi.Gradient != nil:
 		return p.l.doc.gradientImage(bi.Gradient, w, h, st.Color)
 	case bi.Fade != nil:

@@ -197,6 +197,7 @@ type Style struct {
 	ContainSize                    uint8   // contain: 1 for inline-size, 3 for size
 	CISW, CISH                     float64 // contain-intrinsic-size: the width and the height, -1 for none
 	Hyphens                        string  // "" for manual, none or auto
+	ColorScheme                    string  // the schemes of color-scheme, "" for normal
 	HyphChars                      [3]int  // hyphenate-limit-chars: the fewest letters of a word, before and after a hyphen; 0 for auto
 	HyphLines                      int     // hyphenate-limit-lines plus one: 0 for no-limit
 	WordBreak                      string
@@ -292,6 +293,7 @@ func (s *Style) inherit() *Style {
 	c.Pixelated, c.NoOrient = s.Pixelated, s.NoOrient
 	c.BorderSpacingV = s.BorderSpacingV
 	c.Vars, c.DecoAll, c.WordBreak, c.Hyphens = s.Vars, s.DecoAll, s.WordBreak, s.Hyphens
+	c.ColorScheme = s.ColorScheme
 	c.HyphChars, c.HyphLines = s.HyphChars, s.HyphLines
 	c.Decos, c.UnderOffset, c.UnderPos, c.TextShadow = s.Decos, s.UnderOffset, s.UnderPos, s.TextShadow
 	c.SkipSpaces, c.SkipInk = s.SkipSpaces, s.SkipInk
@@ -1873,6 +1875,10 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		default:
 			s.CounterIncrement = ops
 		}
+	case "color-scheme":
+		if sc, ok := parseColorScheme(lv); ok {
+			s.ColorScheme = sc
+		}
 	case "cursor":
 		if g := css.Groups(css.Fields(lv)); len(g) > 0 && len(g[len(g)-1]) == 1 && validCursor(g) {
 			s.Cursor = g[len(g)-1][0]
@@ -3019,6 +3025,8 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.TextOverflow = p.TextOverflow
 	case "cursor":
 		s.Cursor = p.Cursor
+	case "color-scheme":
+		s.ColorScheme = p.ColorScheme
 	default:
 		s.copyCorner(prop, p)
 	}
@@ -3032,7 +3040,7 @@ var inheritedProps = map[string]bool{
 	"text-emphasis-color": true, "-webkit-text-emphasis-color": true, "text-emphasis-position": true, "-webkit-text-emphasis-position": true,
 	"text-emphasis": true, "-webkit-text-emphasis": true, "list-style": true, "list-style-type": true, "list-style-position": true,
 	"list-style-image": true, "visibility": true, "border-collapse": true, "border-spacing": true,
-	"cursor": true, "quotes": true, "direction": true, "word-break": true, "overflow-wrap": true,
+	"cursor": true, "color-scheme": true, "quotes": true, "direction": true, "word-break": true, "overflow-wrap": true,
 	"word-wrap": true, "white-space-collapse": true, "text-wrap": true, "text-wrap-mode": true,
 	"text-wrap-style": true, "word-space-transform": true, "hanging-punctuation": true, "text-autospace": true, "text-autospace-size": true, "writing-mode": true, "text-orientation": true, "text-combine-upright": true, "text-justify": true, "tab-size": true, "-moz-tab-size": true, "line-break": true, "hyphens": true,
 	"-webkit-hyphens": true, "text-underline-offset": true, "text-decoration-skip-spaces": true, "text-decoration-skip-ink": true, "text-underline-position": true, "text-shadow": true,

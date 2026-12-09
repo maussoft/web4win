@@ -1830,7 +1830,7 @@ func (p *painter) replaced(b *Box) {
 			if w <= 0 || h <= 0 {
 				return
 			}
-			img := p.l.doc.svgImage(si, w, h, p.l.scale, fill)
+			img := p.l.doc.svgImage(si, w, h, p.l.scale, fill, st.Dark())
 			if img == nil {
 				return
 			}
