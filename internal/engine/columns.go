@@ -853,13 +853,27 @@ func (l *layouter) layoutMulticol(b *Box, cssH float64, mc *margins, fl *floats)
 		l.discardAfter(b, r.discard)
 	}
 	p := mcPlacer{owner: b, pieces: pieces, atomic: map[*Box]int{}, bySeg: true}
+	// The first baseline is the highest of those of the columns of the
+	// first row: that of the first line in it, unless a column after
+	// it starts higher with a line.
+	first := math.Inf(1)
+	if b.hasBase && pieces[0].span == nil {
+		row := pieces[0].s + pieces[0].dy
+		lineBaselines(b, func(y float64) {
+			if c := pieces[p.atFrom(0, y)]; c.span == nil && math.Abs(c.s+c.dy-row) <= mcEps {
+				first = min(first, y+c.dy)
+			}
+		})
+	}
 	p.content(b)
 	p.bySeg, p.after = false, 0
 	p.markers(b)
-	// The baselines are those of the first and the last line.
+	// The baselines are those of the first and the last line, or the
+	// higher one above.
 	if b.hasBase {
 		b.baseline += pieces[p.at(b.baseline)].dy
 		b.lastBase += pieces[p.at(b.lastBase)].dy
+		b.baseline = min(b.baseline, first)
 	}
 	total := y - b.y
 	h := total
@@ -868,6 +882,18 @@ func (l *layouter) layoutMulticol(b *Box, cssH float64, mc *margins, fl *floats)
 	}
 	b.contentH = total
 	b.h = b.kwClampH(b.clampH(max(0, h), b.parentHeight()), total)
+}
+
+// lineBaselines calls f with the baselines of the lines in the flow in b.
+func lineBaselines(b *Box, f func(y float64)) {
+	for _, ln := range b.lines {
+		f(ln.baseline)
+	}
+	for _, k := range b.kids {
+		if !k.outOfFlow() && !k.isFloat() && !k.isInlineLevel() {
+			lineBaselines(k, f)
+		}
+	}
 }
 
 // mcRows is where the content of a multi-column container goes.
