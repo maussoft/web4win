@@ -706,6 +706,11 @@ func (p *gdiPainter) filterLayer(ops []engine.Op, fs []engine.Filter, mask *engi
 	// clip and as far around it as the filters take the pixels from.
 	m := engine.FilterMargin(fs)
 	x0, y0, x1, y1 := opsBounds(ops, sx, sy)
+	if r, ok := engine.FilterRegion(fs); ok {
+		// An SVG filter can draw in all of its region.
+		x0, y0 = min(x0, r.X-sx), min(y0, r.Y-sy)
+		x1, y1 = max(x1, r.X+r.W-sx), max(y1, r.Y+r.H-sy)
+	}
 	if x0 > x1 || y0 > y1 {
 		return true // draws nothing
 	}
@@ -723,7 +728,7 @@ func (p *gdiPainter) filterLayer(ops []engine.Op, fs []engine.Filter, mask *engi
 	}
 	defer out.free()
 	if len(fs) > 0 {
-		engine.ApplyFilters(px, w, h, fs)
+		engine.ApplyFilters(px, w, h, sx+float64(l), sy+float64(t), fs)
 	}
 	if mask != nil {
 		cov := mask.Coverage(l, t, w, h, sx, sy, func(ops []engine.Op) []float32 {
@@ -884,6 +889,71 @@ func (p *gdiPainter) smoothClip(ops []engine.Op, clip *engine.Op, sx, sy, sx0, s
 	procAlphaBlend.Call(p.hdc, uintptr(r.Min.X), uintptr(r.Min.Y), uintptr(w), uintptr(h), d.dc, 0, 0, uintptr(w), uintptr(h), blend)
 }
 
+// backdrop draws the backdrop of the engine.OpLayer op: what is drawn
+// below in its box, filtered with its backdrop filters, with opacity
+// alpha, scrolled by (sx, sy). The filters take pixels beyond the edges
+// of the box from it, mirrored.
+func (p *gdiPainter) backdrop(op *engine.Op, sx, sy, alpha float64) {
+	var cb struct{ l, t, r, b int32 }
+	if k, _, _ := procGetClipBox.Call(p.hdc, uintptr(unsafe.Pointer(&cb))); k == 0 || k == 1 { // ERROR, NULLREGION
+		return
+	}
+	area := image.Rect(int(math.Floor(op.R.X-sx)), int(math.Floor(op.R.Y-sy)), int(math.Ceil(op.R.X+op.R.W-sx)), int(math.Ceil(op.R.Y+op.R.H-sy)))
+	area = area.Intersect(image.Rect(int(cb.l), int(cb.t), int(cb.r), int(cb.b)))
+	w, h := area.Dx(), area.Dy()
+	m := min(engine.FilterMargin(op.Backdrop), max(w, h)) // mirrored, no more is needed
+	pw, ph := w+2*m, h+2*m
+	if w <= 0 || h <= 0 || pw*ph > 8<<20 {
+		return
+	}
+	d, buf := newDIB(w, h)
+	if d == nil {
+		return
+	}
+	defer d.free()
+	procBitBlt.Call(d.dc, 0, 0, uintptr(w), uintptr(h), p.hdc, uintptr(area.Min.X), uintptr(area.Min.Y), srcCopy)
+	procGdiFlush.Call()
+	mirror := func(v, n int) int {
+		for k := 0; k < 4 && (v < 0 || v >= n); k++ {
+			if v < 0 {
+				v = -v - 1
+			} else {
+				v = 2*n - v - 1
+			}
+		}
+		return max(0, min(n-1, v))
+	}
+	px := make([]float32, pw*ph*4)
+	for y := range ph {
+		by := mirror(y-m, h)
+		for x := range pw {
+			i, j := (by*w+mirror(x-m, w))*4, (y*pw+x)*4
+			for c := range 3 {
+				px[j+c] = float32(buf[i+2-c]) / 255 // BGR in the DIB
+			}
+			px[j+3] = 1
+		}
+	}
+	engine.ApplyFilters(px, pw, ph, sx+float64(area.Min.X-m), sy+float64(area.Min.Y-m), op.Backdrop)
+	var cov []byte
+	if len(op.Pts) >= 3 {
+		cov = p.cov.rasterize([]figure{figurePoints(op.Pts, sx, sy)}, area)
+	}
+	for y := range h {
+		for x := range w {
+			i, j := (y*w+x)*4, ((y+m)*pw+x+m)*4
+			k := alpha
+			if cov != nil {
+				k *= float64(cov[y*w+x]) / 255
+			}
+			to8 := func(v float32) byte { return byte(math.Round(float64(max(0, min(1, v))) * k * 255)) }
+			buf[i], buf[i+1], buf[i+2], buf[i+3] = to8(px[j+2]), to8(px[j+1]), to8(px[j]), to8(px[j+3])
+		}
+	}
+	blend := uintptr(255<<16 | 1<<24) // AC_SRC_OVER, constant 255, AC_SRC_ALPHA
+	procAlphaBlend.Call(p.hdc, uintptr(area.Min.X), uintptr(area.Min.Y), uintptr(w), uintptr(h), d.dc, 0, 0, uintptr(w), uintptr(h), blend)
+}
+
 // gdiPoints returns the points of a polygon in device pixels, scrolled.
 func gdiPoints(ps []engine.Point, sx, sy float64) []point {
 	pts := make([]point, len(ps))
@@ -907,6 +977,13 @@ func (p *gdiPainter) paint(ops []engine.Op, sx0, sy0 float64) {
 		op := &ops[i]
 		switch op.Kind {
 		case engine.OpLayer:
+			if len(op.Backdrop) > 0 {
+				sx, sy := sx0, sy0
+				if op.Fixed {
+					sx, sy = 0, 0
+				}
+				p.backdrop(op, sx, sy, alphas[len(alphas)-1]*op.Width)
+			}
 			if op.Radius > 0 {
 				// Blurred: drawn here, up to its end.
 				j := layerEnd(ops, i)

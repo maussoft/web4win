@@ -18,7 +18,7 @@ func TestParseFilters(t *testing.T) {
 		"drop-shadow(red 1px 2px 3px)": {{Name: "drop-shadow", X: 1, Y: 2, V: 3,
 			Color: css.Color{R: 255, A: 255}}},
 		"drop-shadow(1px 2px)":  {{Name: "drop-shadow", X: 1, Y: 2, Cur: true}},
-		"url(#f) brightness(2)": nil,
+		"url(#f) brightness(2)": {{Name: "url"}, {Name: "brightness", V: 2}},
 	} {
 		s := rootStyle(800, 600, 1)
 		s.set("filter", v, s, "")
@@ -56,7 +56,7 @@ func TestApplyFilters(t *testing.T) {
 	} {
 		// Half transparent red, premultiplied.
 		got := []float32{0.5, 0, 0, 0.5}
-		ApplyFilters(got, 1, 1, c.fs)
+		ApplyFilters(got, 1, 1, 0, 0, c.fs)
 		for i := range got {
 			if math.Abs(float64(got[i]-c.want[i])) > 1e-3 {
 				t.Errorf("%+v: got %v, want %v", c.fs, got, c.want)

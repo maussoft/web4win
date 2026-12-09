@@ -34,8 +34,6 @@ css/css-borders/border-shape/border-shape-shape-arc-miter-limit.html
 css/css-borders/border-shape/border-shape-stroke-from-border.html
 css/css-borders/border-shape/border-shape-two-shapes-shadow.html
 css/css-borders/border-shape-absolute-coords-shape.tentative.html
-css/css-borders/corner-shape/corner-shape-backdrop-filter-overflow.html
-css/css-borders/corner-shape/corner-shape-backdrop-filter.html
 css/css-borders/corner-shape/corner-shape-bevel-overflow-composite.html
 css/css-borders/corner-shape/corner-shape-bevel-overflow.html
 css/css-borders/corner-shape/corner-shape-bevel-round-scoop-square-outset.html

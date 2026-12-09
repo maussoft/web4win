@@ -86,6 +86,15 @@ type Sheet struct {
 	// Syntaxes are the syntax descriptors of the custom properties that
 	// @property rules register, by name; only style queries use them.
 	Syntaxes map[string]string
+	// Keyframes are the @keyframes rules by name, the last of a name.
+	Keyframes map[string][]Keyframe
+}
+
+// Keyframe is a keyframe of an @keyframes rule: where it is in the
+// animation, from 0 to 1, and its declarations.
+type Keyframe struct {
+	At    float64
+	Decls []Decl
 }
 
 // LayerDecl declares a cascade layer: its full name, such as "a.b", and

@@ -57,6 +57,7 @@ type Document struct {
 	URL        string
 	baseURL    string
 	Root       *html.Node
+	filters    map[string]*svg.Filter // the SVG filters by id, see svgFilter
 	Title      string
 	Refresh    *Refresh
 	// canScroll holds the scroll buttons whose element can scroll their
@@ -826,6 +827,7 @@ func (d *Document) cascade(fonts FontSource, vw, vh, scale float64) {
 			h := hints(c, parent.units())
 			elem := &elemCtx{c, d.xml}
 			st := computeStyle(declsFor(buf, inl, h, "", d.baseURL), parent, elem)
+			d.index.animate(st, parent)
 			st.finish(parent)
 			if n == d.Root {
 				st.blockifyRoot()

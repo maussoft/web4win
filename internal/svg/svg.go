@@ -172,10 +172,12 @@ func renderPart(src string, fw, fh float64, part image.Rectangle, units float64,
 			return image.NewRGBA(image.Rect(0, 0, w, h)), nil
 		}
 	}
+	src, fe := filterElements(src, cur)
 	src = currentColorRe.ReplaceAllString(src, fmt.Sprintf("#%02x%02x%02x", cur.R, cur.G, cur.B))
 	src = rgbFuncRe.ReplaceAllStringFunc(src, strings.ToLower)
 	src = hiddenRe.ReplaceAllString(src, "")
 	src = fixArcs(src)
+	src = fixColors(src)
 	src, grain := noises(src)
 	// Percentages are resolved below, once the viewport is known.
 	icon, err := readIcon(pctRe.ReplaceAllString(src, `$1="0"`))
@@ -242,7 +244,11 @@ func renderPart(src string, fw, fh float64, part image.Rectangle, units float64,
 			n.draw(img, s, sy, tx, ty)
 		}
 	}
-	icon.Draw(rasterx.NewDasher(w, h, newScanner(w, h, img)), 1)
+	if len(fe) > 0 {
+		drawFiltered(icon, img, fe, vb.W, vb.H, cur)
+	} else {
+		icon.Draw(rasterx.NewDasher(w, h, newScanner(w, h, img)), 1)
+	}
 	for _, n := range grain {
 		if n.over && n.resolve(vb.W, vb.H) {
 			n.draw(img, s, sy, tx, ty)
@@ -456,6 +462,47 @@ func readIcon(src string) (*oksvg.SvgIcon, error) {
 	}
 	readFillRules(icon)
 	return icon, nil
+}
+
+var (
+	colorAttrRe = regexp.MustCompile(`(\s(?:fill|stroke|stop-color)\s*=\s*)("[^"]*"|'[^']*')`)
+	colorPropRe = regexp.MustCompile(`([;\s"'{](?:fill|stroke|stop-color)\s*:\s*)([^;"'}]+)`)
+)
+
+// fixColors writes the colours of fills, strokes and gradient stops in
+// src that oksvg does not read, as rgb() with percentages or hsl(), as
+// hexadecimal ones, when they are opaque.
+func fixColors(src string) string {
+	if !strings.Contains(src, "(") {
+		return src
+	}
+	hex := func(v string) (string, bool) {
+		v = strings.TrimSpace(v)
+		lv := strings.ToLower(v)
+		if !strings.Contains(v, "(") || strings.HasPrefix(lv, "url(") {
+			return "", false
+		}
+		c, cur, ok := css.ParseColor(v)
+		if !ok || cur || c.A != 255 {
+			return "", false
+		}
+		return fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B), true
+	}
+	src = colorAttrRe.ReplaceAllStringFunc(src, func(m string) string {
+		sm := colorAttrRe.FindStringSubmatch(m)
+		q := sm[2][:1]
+		if h, ok := hex(sm[2][1 : len(sm[2])-1]); ok {
+			return sm[1] + q + h + q
+		}
+		return m
+	})
+	return colorPropRe.ReplaceAllStringFunc(src, func(m string) string {
+		sm := colorPropRe.FindStringSubmatch(m)
+		if h, ok := hex(sm[2]); ok {
+			return sm[1] + h
+		}
+		return m
+	})
 }
 
 // pathDataRe finds the d attribute of an element, with its value.

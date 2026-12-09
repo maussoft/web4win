@@ -211,6 +211,12 @@ func parseNoise(attrs, body string) *noise {
 func colorMatrix(tag string) ([20]float64, bool) {
 	typ, _ := anyAttr(tag, "type")
 	vs, has := anyAttr(tag, "values")
+	return colorMatrixOf(typ, vs, has)
+}
+
+// colorMatrixOf returns the matrix of an feColorMatrix of the type and
+// values, has telling whether it has values.
+func colorMatrixOf(typ, vs string, has bool) ([20]float64, bool) {
 	var vals []float64
 	for _, f := range strings.Fields(strings.ReplaceAll(vs, ",", " ")) {
 		v, err := strconv.ParseFloat(f, 64)
@@ -222,6 +228,9 @@ func colorMatrix(tag string) ([20]float64, bool) {
 	identity := [20]float64{1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0}
 	switch typ {
 	case "", "matrix":
+		if vs == "" {
+			has = false
+		}
 		if !has {
 			return identity, true
 		}

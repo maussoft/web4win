@@ -186,13 +186,20 @@ func TestRenderTurbulence(t *testing.T) {
 			}
 		}
 	}
-	// Other filters are left out: the rect is drawn as it is.
-	img, err := Render(`<svg width="8" height="8"><filter id="f"><feGaussianBlur stdDeviation="2"/></filter><rect width="8" height="8" fill="red" filter="url(#f)"/></svg>`, 8, 8, color.RGBA{A: 255})
+	// Other filters apply too: the rect is blurred into its filter
+	// region, and fades at its edges.
+	img, err := Render(`<svg width="20" height="20"><filter id="f"><feGaussianBlur stdDeviation="2"/></filter><rect x="5" y="5" width="10" height="10" fill="red" filter="url(#f)"/></svg>`, 20, 20, color.RGBA{A: 255})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p := img.RGBAAt(4, 4); p.R != 255 || p.A != 255 {
-		t.Errorf("blurred rect: %v", p)
+	if p := img.RGBAAt(10, 10); p.R < 200 || p.A < 200 {
+		t.Errorf("blurred rect, centre: %v", p)
+	}
+	if p := img.RGBAAt(5, 10); p.A > 200 || p.A < 50 {
+		t.Errorf("blurred rect, edge: %v", p)
+	}
+	if p := img.RGBAAt(2, 10); p.A != 0 {
+		t.Errorf("blurred rect, out of the filter region: %v", p)
 	}
 }
 

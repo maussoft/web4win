@@ -6,12 +6,15 @@ import (
 	"strings"
 
 	"github.com/maussoft/web4win/internal/css"
+	"github.com/maussoft/web4win/internal/svg"
+	"golang.org/x/net/html"
 )
 
 // A Filter is one function of the filter property, see Filter Effects 1.
 type Filter struct {
 	// Name is blur, brightness, contrast, drop-shadow, grayscale,
-	// hue-rotate, invert, opacity, saturate or sepia.
+	// hue-rotate, invert, opacity, saturate or sepia, or url for a
+	// reference to an SVG filter.
 	Name string
 	// V is the amount; for blur the standard deviation and for
 	// drop-shadow the blur radius, in px; for hue-rotate the angle in
@@ -20,21 +23,33 @@ type Filter struct {
 	X, Y  float64   // drop-shadow: the offset
 	Color css.Color // drop-shadow
 	Cur   bool      // drop-shadow: the color is currentcolor
+	// drop-shadow: the color was currentcolor, which taints what an SVG
+	// filter after it makes, see Filter Effects 1.
+	Tainted bool
+	// url: the address, the filter element once found, the box that
+	// the filter is for, in page coordinates, and the device pixels per
+	// CSS pixel.
+	URL   string
+	SVG   *svg.Filter
+	Box   Rect
+	Scale float64
 }
 
 // parseFilters parses a value of filter that validFuncList accepts. A
-// url() leaves no functions: references to SVG filters are not drawn.
+// url() is resolved when the filter is painted, see usedFilters.
 func (s *Style) parseFilters(lv string) ([]Filter, bool) {
-	if lv == "none" {
+	if strings.EqualFold(lv, "none") {
 		return nil, true
 	}
 	var out []Filter
-	ref := false
 	for _, x := range css.Fields(lv) {
-		name, args, ok := css.Func(x)
-		if !ok || css.URL(x) != "" {
-			ref = true
+		if u := css.URL(x); u != "" {
+			out = append(out, Filter{Name: "url", URL: u, Scale: s.scale})
 			continue
+		}
+		name, args, ok := css.Func(x)
+		if !ok {
+			return nil, true
 		}
 		name = strings.ToLower(name)
 		args = strings.TrimSpace(args)
@@ -104,9 +119,6 @@ func (s *Style) parseFilters(lv string) ([]Filter, bool) {
 		}
 		out = append(out, f)
 	}
-	if ref {
-		return nil, true
-	}
 	return out, true
 }
 
@@ -118,33 +130,152 @@ func usedFilters(st *Style) []Filter {
 	fs := slices.Clone(st.Filters)
 	for i := range fs {
 		if fs[i].Cur {
-			fs[i].Color, fs[i].Cur = st.Color, false
+			fs[i].Color, fs[i].Cur, fs[i].Tainted = st.Color, false, true
+		}
+		if fs[i].Name == "url" {
+			fs[i].Color = st.Color
 		}
 	}
 	return fs
 }
 
+// refFilters resolves the references to SVG filters in fs for the box
+// ref: when one is not found, the filters are not applied at all.
+func (d *Document) refFilters(fs []Filter, ref Rect) []Filter {
+	for i := range fs {
+		if fs[i].Name != "url" {
+			continue
+		}
+		if fs[i].SVG == nil {
+			fs[i].SVG = d.svgFilter(fs[i].URL)
+		}
+		if fs[i].SVG == nil {
+			return nil
+		}
+		fs[i].Box = ref
+	}
+	return fs
+}
+
+// svgFilter returns the SVG filter element that the url u names, nil
+// when there is none. Only the filters in the document are found.
+func (d *Document) svgFilter(u string) *svg.Filter {
+	id, ok := strings.CutPrefix(u, "#")
+	if !ok || id == "" || d.Root == nil {
+		return nil
+	}
+	if f, ok := d.filters[id]; ok {
+		return f
+	}
+	var n *html.Node
+	var find func(*html.Node)
+	find = func(c *html.Node) {
+		for ; c != nil && n == nil; c = c.NextSibling {
+			if c.Type == html.ElementNode && attrVal(c, "id") == id {
+				n = c
+				return
+			}
+			find(c.FirstChild)
+		}
+	}
+	find(d.Root)
+	var f *svg.Filter
+	if n != nil && n.Data == "filter" && n.Namespace == "svg" {
+		// The svg element around it, which it inherits from.
+		root := n
+		for p := n.Parent; p != nil && p.Namespace == "svg"; p = p.Parent {
+			root = p
+		}
+		var b strings.Builder
+		html.Render(&b, root)
+		f = svg.FindFilter(b.String(), id)
+	}
+	if d.filters == nil {
+		d.filters = map[string]*svg.Filter{}
+	}
+	d.filters[id] = f
+	return f
+}
+
 // FilterMargin returns how far the filters fs reach: how far beyond an
 // area they draw, and how far around it they take the pixels from.
 func FilterMargin(fs []Filter) int {
+	// What an SVG filter takes from far away hardly matters: a layer
+	// grows no more than this.
+	const most = 2000
 	m := 0.0
 	for _, f := range fs {
 		switch f.Name {
+		case "url":
+			if r, ok := f.region(); ok {
+				m += max(f.Box.X-r.X, f.Box.Y-r.Y, r.X+r.W-f.Box.X-f.Box.W, r.Y+r.H-f.Box.Y-f.Box.H, 0)
+			}
 		case "blur":
 			m += 3 * f.V
 		case "drop-shadow":
 			m += 1.5*f.V + max(math.Abs(f.X), math.Abs(f.Y))
 		}
 	}
-	return int(math.Ceil(m))
+	return int(math.Ceil(min(m, most)))
+}
+
+// FilterRegion returns the part of the page that the references to SVG
+// filters in fs draw in, and whether there are any.
+func FilterRegion(fs []Filter) (Rect, bool) {
+	var out Rect
+	found := false
+	for _, f := range fs {
+		if r, ok := f.region(); ok {
+			if found {
+				out = out.Union(r)
+			} else {
+				out, found = r, true
+			}
+		}
+	}
+	return out, found
+}
+
+// space returns the user space of an SVG filter: a user unit is a CSS
+// pixel, from the top left of the box. A pixel of the buffer at (0, 0)
+// is at (ox, oy) on the page.
+func (f *Filter) space(ox, oy float64, tainted bool) svg.Space {
+	sc := f.Scale
+	if sc <= 0 {
+		sc = 1
+	}
+	return svg.Space{
+		BBox: [4]float64{0, 0, f.Box.W / sc, f.Box.H / sc},
+		VW:   f.Box.W / sc, VH: f.Box.H / sc,
+		A: sc, D: sc, C: f.Box.X - ox, F: f.Box.Y - oy,
+		Tainted: tainted, Color: f.Color,
+	}
+}
+
+// region returns the filter region of a reference to an SVG filter, in
+// page coordinates.
+func (f *Filter) region() (Rect, bool) {
+	if f.Name != "url" || f.SVG == nil {
+		return Rect{}, false
+	}
+	sp := f.space(0, 0, false)
+	r := f.SVG.Region(sp)
+	return Rect{X: r[0]*sp.A + sp.C, Y: r[1]*sp.D + sp.F, W: r[2] * sp.A, H: r[3] * sp.D}, true
 }
 
 // ApplyFilters applies the filters fs in turn to the w by h pixels px:
-// premultiplied red, green, blue and alpha, from 0 to 1. The colour
-// functions work in sRGB, as Filter Effects 1 has them.
-func ApplyFilters(px []float32, w, h int, fs []Filter) {
+// premultiplied red, green, blue and alpha, from 0 to 1, of which the
+// one at (0, 0) is at (ox, oy) on the page. The colour functions work in
+// sRGB, as Filter Effects 1 has them.
+func ApplyFilters(px []float32, w, h int, ox, oy float64, fs []Filter) {
+	tainted := false
 	for _, f := range fs {
+		tainted = tainted || f.Tainted
 		switch f.Name {
+		case "url":
+			if f.SVG != nil {
+				tainted = f.SVG.Apply(px, w, h, f.space(ox, oy, tainted))
+			}
 		case "blur":
 			blurPixels(px, w, h, 2*f.V)
 		case "drop-shadow":

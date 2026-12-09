@@ -385,7 +385,7 @@ var (
 	wptRelRe   = regexp.MustCompile(`(?is)\brel\s*=\s*["']?(match|mismatch)\b`)
 	wptHrefRe  = regexp.MustCompile(`(?is)\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))`)
 	wptFlagsRe = regexp.MustCompile(`(?is)<meta\s+name=["']flags["']\s+content=["']([^"']*)["']`)
-	wptFuzzyRe = regexp.MustCompile(`(?is)<meta\s+name=["']?fuzzy["']?\s+content=["']([^"']*)["']`)
+	wptFuzzyRe = regexp.MustCompile(`(?is)<meta\s+name=(?:"fuzzy"|'fuzzy'|fuzzy)\s+content=(?:"([^"]*)"|'([^']*)'|([^\s>]*))`)
 	wptRangeRe = regexp.MustCompile(`(?:(maxDifference|totalPixels)\s*=\s*)?(\d+)(?:\s*-\s*(\d+))?`)
 )
 
@@ -459,7 +459,7 @@ func wptTests(t *testing.T, root, dir string, filter *regexp.Regexp) []wptTest {
 			// The ranges are named, or the maximum difference and the
 			// number of pixels in that order; a reference URL may come
 			// first.
-			fz := m[1]
+			fz := m[1] + m[2] + m[3]
 			if i := strings.LastIndexByte(fz, ':'); i >= 0 {
 				fz = fz[i+1:]
 			}
