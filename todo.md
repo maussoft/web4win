@@ -272,13 +272,23 @@ on) with its own list of known failures in
     `box-decoration-break: clone` on blocks (multicol-breaking-004),
     writing modes (span-all-rule-002, span-auto-size-in-vertical-\*)
 
+- **css/css-conditional**: 132 of 145 pass.
+  - [x] `@supports` by the engine's own property parsing, shorthands
+    valid only as a whole, SVG properties by their values, `selector()`
+    with known `-webkit-` pseudo-elements, `font-tech()` with COLRv0
+    and palettes, `font-format()`
+  - [x] media queries by Media Queries 4: unknown features and values
+    are unknown (`not (unknown)` is false), malformed queries are
+    `not all`, nested `@media` and `@import` lists joined as lists
+  - [ ] container queries (11): `@container` rules apply whatever the
+    size, style() queries and cq units are not evaluated
+  - [ ] `@keyframes` in `@media` and `@supports` (at-media-content-003,
+    at-supports-content-003): needs animations
+
 ## Other open work
 
 Found while fixing the above, outside the reftests:
 
-- `@supports` is evaluated by the engine's own property parsing (129 of
-  145 css-conditional tests pass, not yet a suite); shorthands with one
-  valid part still count as supported, and SVG-only properties as not.
 - Style rules ignore `@layer` order; only `@font-feature-values` use it.
 - SVG `clip-path` is ignored (oksvg); a newer oksvg parses `fill-rule`
   itself, which would replace the pre-pass in internal/svg/scan.go.
