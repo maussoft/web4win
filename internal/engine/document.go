@@ -297,7 +297,7 @@ func (d *Document) scan() {
 					foundBase = true
 				}
 			case atom.Title:
-				if d.Title == "" {
+				if d.Title == "" && (n.Namespace == "" || n.Parent != nil && n.Parent.Parent == d.Root) {
 					d.Title = strings.Join(strings.Fields(textContent(n)), " ")
 				}
 			case atom.Meta:
@@ -326,7 +326,7 @@ func (d *Document) scan() {
 						d.slots = append(d.slots, &sheetSlot{url: u, media: attrVal(n, "media"), base: u, charset: attrVal(n, "charset"), owner: n})
 					}
 				}
-			case atom.Svg, atom.Math:
+			case atom.Math:
 				return
 			}
 		}

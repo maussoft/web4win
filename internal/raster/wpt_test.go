@@ -186,6 +186,11 @@ func TestWPTCompositing(t *testing.T) {
 	runWPT(t, "css/compositing", "testdata/wpt-compositing-fail.txt")
 }
 
+// TestWPTSVG runs the reftests of svg, see runWPT.
+func TestWPTSVG(t *testing.T) {
+	runWPT(t, "svg", "testdata/wpt-svg-fail.txt")
+}
+
 // runWPT renders each reftest under dir and its reference and compares
 // them. The tests that fail are listed in the file fails; the test fails
 // when another one fails, and logs the listed ones that pass.
@@ -394,11 +399,11 @@ type wptTest struct {
 }
 
 var (
-	wptLinkRe  = regexp.MustCompile(`(?is)<link\b[^>]*>`)
+	wptLinkRe  = regexp.MustCompile(`(?is)<(?:[a-z]+:)?link\b[^>]*>`)
 	wptRelRe   = regexp.MustCompile(`(?is)\brel\s*=\s*["']?(match|mismatch)\b`)
 	wptHrefRe  = regexp.MustCompile(`(?is)\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))`)
-	wptFlagsRe = regexp.MustCompile(`(?is)<meta\s+name=["']flags["']\s+content=["']([^"']*)["']`)
-	wptFuzzyRe = regexp.MustCompile(`(?is)<meta\s+name=(?:"fuzzy"|'fuzzy'|fuzzy)\s+content=(?:"([^"]*)"|'([^']*)'|([^\s>]*))`)
+	wptFlagsRe = regexp.MustCompile(`(?is)<(?:[a-z]+:)?meta\s+name=["']flags["']\s+content=["']([^"']*)["']`)
+	wptFuzzyRe = regexp.MustCompile(`(?is)<(?:[a-z]+:)?meta\s+name=(?:"fuzzy"|'fuzzy'|fuzzy)\s+content=(?:"([^"]*)"|'([^']*)'|([^\s>]*))`)
 	wptRangeRe = regexp.MustCompile(`(?:(maxDifference|totalPixels)\s*=\s*)?(\d+)(?:\s*-\s*(\d+))?`)
 )
 
@@ -420,7 +425,7 @@ func wptTests(t *testing.T, root, dir string, filter *regexp.Regexp) []wptTest {
 			return nil
 		}
 		switch pathpkg.Ext(d.Name()) {
-		case ".xht", ".html", ".htm", ".xhtml":
+		case ".xht", ".html", ".htm", ".xhtml", ".svg":
 		default:
 			return nil
 		}
@@ -583,7 +588,7 @@ func wptRender(root, rel string, fonts *Fonts) (*image.RGBA, error) {
 		return nil, fmt.Errorf("%s not found", rel)
 	}
 	parse := engine.Parse
-	if ext := pathpkg.Ext(rel); ext == ".xht" || ext == ".xhtml" {
+	if ext := pathpkg.Ext(rel); ext == ".xht" || ext == ".xhtml" || ext == ".svg" {
 		parse = engine.ParseXHTML
 	}
 	// A UTF-8 byte order mark is not text, as when the browser decodes it.
@@ -592,7 +597,7 @@ func wptRender(root, rel string, fonts *Fonts) (*image.RGBA, error) {
 		return nil, err
 	}
 	ct := "text/html"
-	if ext := pathpkg.Ext(rel); ext == ".xht" || ext == ".xhtml" {
+	if ext := pathpkg.Ext(rel); ext == ".xht" || ext == ".xhtml" || ext == ".svg" {
 		ct = "application/xhtml+xml"
 	}
 	doc.Charset = fetch.DocCharset(src, ct)

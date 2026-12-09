@@ -3,5 +3,4 @@ css/css-cascade/all-prop-initial-visited.html
 css/css-cascade/important-prop.html
 css/css-cascade/revert-layer-010.html
 css/css-cascade/revert-layer-011.html
-css/css-cascade/scope-implicit-003-print.html
 css/css-cascade/scope-implicit-005-print.html

@@ -6,6 +6,7 @@ css/css-borders/border-shape/border-shape-collapsed-shape-clips-background.html
 css/css-borders/border-shape/border-shape-combined-shadow.html
 css/css-borders/border-shape/border-shape-geometry-box.html
 css/css-borders/border-shape/border-shape-ignore-radius.html
+css/css-borders/border-shape/border-shape-inner-outer.html
 css/css-borders/border-shape/border-shape-outline-auto-forms.html
 css/css-borders/border-shape/border-shape-outline-double-shape.html
 css/css-borders/border-shape/border-shape-outline-double.html
@@ -25,7 +26,6 @@ css/css-borders/border-shape/border-shape-polygon-miter-limit.html
 css/css-borders/border-shape/border-shape-shadow-circle.html
 css/css-borders/border-shape/border-shape-shadow-ellipse.html
 css/css-borders/border-shape/border-shape-shadow-inset-blur.html
-css/css-borders/border-shape/border-shape-shadow-negative-spread.html
 css/css-borders/border-shape/border-shape-shadow-semitransparent.html
 css/css-borders/border-shape/border-shape-shadow-transparent.html
 css/css-borders/border-shape/border-shape-shadow.html

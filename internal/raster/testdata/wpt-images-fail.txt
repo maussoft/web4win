@@ -7,4 +7,3 @@ css/css-images/image-orientation/image-orientation-none-cross-origin-background-
 css/css-images/image-orientation/image-orientation-none-cross-origin-border-image-repeat.sub.html
 css/css-images/image-orientation/image-orientation-none-cross-origin-border-image.sub.html
 css/css-images/image-set/image-set-resolution-003.html
-css/css-images/svg-script-is-ignored.html
