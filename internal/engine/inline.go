@@ -1125,7 +1125,7 @@ func (l *layouter) transformWordSpaces(items []item) []item {
 		}
 		st := it.st
 		wrap := !st.NoWrap
-		if st.WordSpaceTransform == "ideographic-space" || strings.Contains(st.TextTransform, "full-width") {
+		if st.WordSpaceTransform == "ideographic-space" {
 			sp := "\u3000"
 			var hang int8 = hangOther
 			if st.preserveSpaces() {
@@ -1137,13 +1137,14 @@ func (l *layouter) transformWordSpaces(items []item) []item {
 			*it = item{kind: itText, text: sp, st: st, font: it.font, w: l.textWidth(st, it.font, sp), hang: hang, breakAfter: wrap}
 			continue
 		}
-		w := l.textWidth(st, it.font, " ") + st.WordSpacing
+		sp := fullWidthSpace(st)
+		w := l.textWidth(st, it.font, sp) + st.WordSpacing
 		if st.preserveSpaces() {
 			var hang int8 = hangCond
 			if wrap && st.WSCollapse != "break-spaces" {
 				hang = hangAlways
 			}
-			*it = item{kind: itSpace, text: " ", st: st, font: it.font, w: w, breakAfter: wrap, hang: hang}
+			*it = item{kind: itSpace, text: sp, st: st, font: it.font, w: w, breakAfter: wrap, hang: hang}
 			continue
 		}
 		// A collapsible space collapses with one next to it, and so do
@@ -1165,7 +1166,7 @@ func (l *layouter) transformWordSpaces(items []item) []item {
 			n--
 			continue
 		}
-		*it = item{kind: itSpace, text: " ", st: st, font: it.font, w: w, breakAfter: wrap, collapsible: true}
+		*it = item{kind: itSpace, text: sp, st: st, font: it.font, w: w, breakAfter: wrap, collapsible: true}
 	}
 	return items
 }

@@ -127,7 +127,6 @@ css/css-text/word-break/word-break-keep-all-001.html
 css/css-text/word-break/word-break-keep-all-002.html
 css/css-text/word-break/word-break-min-content-006.html
 css/css-text/word-space-transform/word-space-transform-003.html
-css/css-text/word-space-transform/word-space-transform-009.html
 css/css-text/word-space-transform/word-space-transform-016.html
 css/css-text/word-space-transform/word-space-transform-017.html
 css/css-text/word-space-transform/word-space-transform-018.html
