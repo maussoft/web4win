@@ -7,7 +7,8 @@ h1, h2, h3, h4, h5, h6, noframes, ol, p, ul, center, dir, hr, menu, pre,
 article, aside, footer, header, hgroup, main, nav, section, figure, figcaption,
 legend, details, summary, dialog[open], search, optgroup { display: block }
 head, script, style, link, meta, title, template, noembed, param, datalist,
-area, base, basefont, [hidden], input[type=hidden], dialog, rp, source, track, noscript[data-web4win-hide] { display: none }
+area, base, basefont, [hidden], dialog, rp, source, track, noscript[data-web4win-hide] { display: none }
+input[type=hidden i] { display: none !important }
 li { display: list-item; text-align: match-parent }
 table { display: table; border-spacing: 2px; border-collapse: separate; box-sizing: border-box; text-indent: 0 }
 caption { display: table-caption; text-align: center }
