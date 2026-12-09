@@ -1,5 +1,4 @@
 # The reftests of css/css-sizing in the Web Platform Tests that fail, see runWPT.
-css/css-sizing/aspect-ratio/replaced-element-035.html
 css/css-sizing/aspect-ratio/replaced-element-dynamic-aspect-ratio.html
 css/css-sizing/block-size-with-min-or-max-content-1a.html
 css/css-sizing/block-size-with-min-or-max-content-table-1a.html

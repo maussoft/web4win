@@ -1897,6 +1897,10 @@ func (l *layouter) layoutAbsolute(b *Box) {
 
 // ---- replaced elements ----
 
+// isAudio reports whether b is an audio element, whose controls do not
+// take an aspect-ratio, as in browsers.
+func (b *Box) isAudio() bool { return b.node != nil && b.node.DataAtom == atom.Audio }
+
 // replacedSize sets the content size of a replaced element.
 func (l *layouter) replacedSize(b *Box, cbW, cbH float64) {
 	st := b.st
@@ -1943,7 +1947,7 @@ func (l *layouter) replacedSize(b *Box, cbW, cbH float64) {
 	// aspect-ratio replaces the natural ratio, unless it has auto and
 	// there is one. Without auto, it is of the box that box-sizing names.
 	onBorder := false
-	if st.AspectRatio > 0 && (!st.AspectAuto || ratio == 0) {
+	if st.AspectRatio > 0 && (!st.AspectAuto || ratio == 0) && !b.isAudio() {
 		ratio = st.AspectRatio
 		onBorder = !st.AspectAuto && st.BoxSizing == "border-box"
 	}

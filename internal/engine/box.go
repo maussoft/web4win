@@ -1337,8 +1337,9 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 				b.intrH = float64(v) * sc
 			}
 		}
-		// Without data a video has the default size but no ratio.
-		b.noRatio = n.DataAtom == atom.Iframe || n.DataAtom == atom.Video
+		// Without data a video has the default size but no ratio, nor
+		// have the controls of audio.
+		b.noRatio = n.DataAtom == atom.Iframe || n.DataAtom == atom.Video || n.DataAtom == atom.Audio
 		if n.DataAtom == atom.Audio {
 			b.intrH = 54 * sc
 		}
