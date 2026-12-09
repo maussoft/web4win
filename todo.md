@@ -53,10 +53,12 @@ on) with its own list of known failures in
     `background-attachment: local`, inline backgrounds and shadows painted
     over earlier text, SVG `<view>` fragments, currentColor from
     `::first-line`
+  - [x] `box-decoration-break: clone` on inlines: each line has the
+    margins, borders and padding of both sides, in the line and in the
+    min-content width, and its own rounded corners and shadows
   - [ ] extreme SVG viewBox sizes (oksvg's 26.6 fixed point overflows),
     tests that conflict with CSS2 (root-propagation-001, vector
-    percent-width-percent-height), `box-decoration-break: clone` on inlines,
-    animations
+    percent-width-percent-height), animations
 - **css/css-flexbox**: 898 of 958 pass.
   - [x] the flex layout algorithm of the spec, alignment, baselines,
     wrap, percentages, aspect-ratio, abspos children, paint order
@@ -108,7 +110,7 @@ on) with its own list of known failures in
   - [ ] vertical ic, vertical ch (ch-unit-002..004, 009..012, 017, 019),
     animations, iframes (vh-support-*), scrollbars, and the url modifier
     tests that need the WPT server's host substitution and CORS
-- **css/css-color**: 298 of 309 pass.
+- **css/css-color**: 299 of 309 pass.
   - [x] CSS Color 4 and 5 syntax, color spaces, `color-mix()`, relative
     colors, group opacity in the test renderer
   - [ ] :visited, ICC profiles, xyz-d50-004 (its reference clips), group opacity
@@ -235,7 +237,7 @@ on) with its own list of known failures in
   - [ ] legend-tall and fieldset-painting-order expect a fieldset content
     box below 0, which the standard rules out; no browser passes
     legend-tall
-- **css/css-multicol**: 374 of 405 pass.
+- **css/css-multicol**: 377 of 405 pass.
   - [x] `column-count`, `column-width`, `columns`, `column-gap`, column
     rules in all border styles, `column-fill` (balance and auto, with
     height and max-height, overflow columns), `column-span: all`
@@ -267,9 +269,11 @@ on) with its own list of known failures in
     fragmentainer, as done, yet the three empty inner columns before them
     green; unclear how. multicol-nested-032 needs an abspos box in a
     nested multicol whose containing block does not break to break
+  - [x] `box-decoration-break: clone` on blocks: each piece has the top and
+    bottom borders and padding, which take room in its column, and at
+    least a pixel of content (multicol-breaking-004, zero-height-003)
   - [ ] multicol-nested-column-rule-002, table-cell-multicol-nested-\*,
     fixed positioning in multicol (fixed-in-\*, fixedpos-static-pos-\*),
-    `box-decoration-break: clone` on blocks (multicol-breaking-004),
     writing modes (span-all-rule-002, span-auto-size-in-vertical-\*)
 
 ## Other open work
