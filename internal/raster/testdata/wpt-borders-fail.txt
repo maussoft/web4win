@@ -1,7 +1,6 @@
 # The reftests of css/css-borders in the Web Platform Tests that fail, see runWPT.
 css/css-borders/border-image-color-scheme.html
 css/css-borders/border-radius-greater-than-width.html
-css/css-borders/border-shape/border-shape-outline-dashed.html
 css/css-borders/corner-shape/corner-shape-offset-path-coord-box-001.html
 css/css-borders/corner-shape/corner-shape-offset-path-coord-box-002.html
 css/css-borders/corner-shape/corner-shape-outline-negative-offset-notch002.html

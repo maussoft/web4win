@@ -534,21 +534,47 @@ func (p *painter) outline(b *Box) {
 		if r.W <= 0 || r.H <= 0 {
 			continue
 		}
-		if !rad.zero() && (sty == "solid" || sty == "double") && in.W > 0 && in.H > 0 {
-			// A ring from d0 to d1 out of the border box, its corners
-			// grown as those of a shadow, by how much of the box they
-			// cover.
-			ring := func(d0, d1 float64) {
-				var inRad, outRad Radii
-				for i := range rad {
-					cov := 2 * min(rad[i][0]/box.W, rad[i][1]/box.H)
-					for j := range rad[i] {
-						inRad[i][j], outRad[i][j] = outsetRadius(cov, rad[i][j], d0), outsetRadius(cov, rad[i][j], d1)
-					}
+		// The border box grown by d, its corners grown as those of a
+		// shadow, by how much of the box they cover.
+		grown := func(d float64) []Point {
+			var gr Radii
+			for i := range rad {
+				cov := 2 * min(rad[i][0]/box.W, rad[i][1]/box.H)
+				for j := range rad[i] {
+					gr[i][j] = outsetRadius(cov, rad[i][j], d)
 				}
-				out := Rect{box.X - d1, box.Y - d1, box.W + 2*d1, box.H + 2*d1}
-				in := Rect{box.X - d0, box.Y - d0, box.W + 2*d0, box.H + 2*d0}
-				p.emit(Op{Kind: OpPoly, Pts: roundPath(out, outRad), Hole: roundPath(in, inRad), Color: os.BorderColor[0], Smooth: true})
+			}
+			return roundPath(Rect{box.X - d, box.Y - d, box.W + 2*d, box.H + 2*d}, gr)
+		}
+		if !rad.zero() && (sty == "dashed" || sty == "dotted") && in.W > 0 && in.H > 0 {
+			// Dashes along the middle of the ring, from the middle of
+			// the right side up, as along an ellipse.
+			mid := grown(o + w/2)
+			k := 0
+			for i, q := range mid {
+				if q.X > mid[k].X+1e-9 {
+					k = i
+				}
+			}
+			// The right side goes down from mid[k] to the next point.
+			next := mid[(k+1)%len(mid)]
+			start := Point{mid[k].X, mid[k].Y}
+			if math.Abs(next.X-start.X) < 1e-9 {
+				start.Y = (start.Y + next.Y) / 2
+			}
+			mid = append(append([]Point{start}, mid[k+1:]...), mid[:k+1]...)
+			slices.Reverse(mid[1:])
+			dash := []float64{2 * w, w}
+			if sty == "dotted" {
+				dash = []float64{w, w}
+			}
+			p.paintLines(strokeLines(polyPath([][]Point{mid}), w, dash...), os.BorderColor[0])
+			continue
+		}
+		if !rad.zero() && (sty == "solid" || sty == "double") && in.W > 0 && in.H > 0 {
+			// A ring from d0 to d1 out of the border box.
+			ring := func(d0, d1 float64) {
+				p.emit(Op{Kind: OpPoly, Pts: grown(d1), Hole: grown(d0), Color: os.BorderColor[0], Smooth: true})
 			}
 			if sty == "double" && w >= 3 {
 				t := w / 3
