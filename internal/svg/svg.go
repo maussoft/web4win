@@ -146,6 +146,12 @@ func RenderInline(src string, w, h int, scale float64, cur color.RGBA) (*image.R
 	return render(src, w, h, scale, cur, false)
 }
 
+// RenderInlinePart is RenderInline for the part of the plane around the
+// image of w by h, for what overflows its viewport.
+func RenderInlinePart(src string, w, h int, part image.Rectangle, scale float64, cur color.RGBA) (*image.RGBA, error) {
+	return renderPart(src, float64(w), float64(h), part, scale, cur, false)
+}
+
 // RenderFill is RenderInline, but a viewBox is stretched to fill w by h,
 // for an image whose size was made to fit its ratio and then rounded.
 func RenderFill(src string, w, h int, scale float64, cur color.RGBA) (*image.RGBA, error) {
@@ -382,6 +388,8 @@ func rootTag(src string) string {
 var attrRe = map[string]*regexp.Regexp{}
 
 func init() {
+	// Lines join with a miter by default, as SVG says, where oksvg bevels.
+	oksvg.DefaultStyle.LineJoin = rasterx.Miter
 	for _, name := range []string{"width", "height", "viewBox", "preserveAspectRatio", "style", "id", "transform"} {
 		attrRe[name] = regexp.MustCompile(`\s` + name + `\s*=\s*("([^"]*)"|'([^']*)')`)
 	}

@@ -1713,8 +1713,16 @@ func (p *painter) replaced(b *Box) {
 	}
 	if b.node != nil && b.node.DataAtom == atom.Svg {
 		w, h := int(math.Round(cr.W)), int(math.Round(cr.H))
-		if img := p.l.doc.inlineSVG(b.node, w, h, p.l.scale, st.Color); img != nil {
-			p.emit(Op{Kind: OpImage, R: Rect{math.Round(cr.X), math.Round(cr.Y), float64(w), float64(h)}, Img: img})
+		m := 0
+		if st.OvClip.VisX && st.OvClip.VisY {
+			// What overflows the viewport shows, as far as half the size
+			// of the image around it.
+			m = min(max(w, h)/2, 1024)
+		}
+		x, y := math.Round(cr.X), math.Round(cr.Y)
+		if img := p.l.doc.inlineSVG(b.node, w, h, m, p.l.scale, st.Color); img != nil {
+			fm := float64(m)
+			p.emit(Op{Kind: OpImage, R: Rect{x - fm, y - fm, float64(w) + 2*fm, float64(h) + 2*fm}, Img: img})
 		}
 		return
 	}

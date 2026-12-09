@@ -480,11 +480,55 @@ func (w *svgWriter) attrs(c *xhtml.Node, props map[string]string, env svgEnv, ro
 }
 
 func (w *svgWriter) open(name string, attrs [][2]string) {
+	attrs = opaquePaints(attrs)
 	w.b.WriteString("<" + name)
 	for _, a := range attrs {
 		fmt.Fprintf(&w.b, ` %s="%s"`, a[0], html.EscapeString(a[1]))
 	}
 	w.b.WriteString(">")
+}
+
+// opaquePaints returns attrs with translucent colours of fill, stroke and
+// stop-color made opaque, and their alpha in fill-opacity, stroke-opacity
+// and stop-opacity, which the renderer reads where it does not read rgba().
+func opaquePaints(attrs [][2]string) [][2]string {
+	var out [][2]string
+	for i, a := range attrs {
+		op := map[string]string{"fill": "fill-opacity", "stroke": "stroke-opacity", "stop-color": "stop-opacity"}[a[0]]
+		if op == "" || !strings.Contains(a[1], "(") {
+			continue
+		}
+		c, cur, ok := css.ParseColor(strings.TrimSpace(a[1]))
+		if !ok || cur || c.A == 255 {
+			continue
+		}
+		if out == nil {
+			out = append([][2]string{}, attrs...)
+		}
+		out[i][1] = fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B)
+		alpha := float64(c.A) / 255
+		found := false
+		for j := range out {
+			if out[j][0] == op {
+				v, pct := strings.CutSuffix(strings.TrimSpace(out[j][1]), "%")
+				if f, err := strconv.ParseFloat(v, 64); err == nil {
+					if pct {
+						f /= 100
+					}
+					alpha *= min(1, max(0, f))
+				}
+				out[j][1] = numStr(alpha)
+				found = true
+			}
+		}
+		if !found {
+			out = append(out, [2]string{op, numStr(alpha)})
+		}
+	}
+	if out == nil {
+		return attrs
+	}
+	return out
 }
 
 // element writes the element c. extra are attributes it gets besides its
@@ -986,7 +1030,7 @@ func (w *svgWriter) viewport(c *xhtml.Node, env svgEnv, extra [][2]string) {
 		outer = append(outer, [2]string{"transform", tr})
 	}
 	ov := strings.ToLower(get("overflow"))
-	if ov != "visible" && ov != "auto" {
+	if ov != "visible" {
 		w.ids++
 		id := fmt.Sprintf("w4w-viewport-%d", w.ids)
 		fmt.Fprintf(&w.b, `<clipPath id="%s"><rect x="%s" y="%s" width="%s" height="%s"/></clipPath>`, id, numStr(x), numStr(y), numStr(width), numStr(height))
