@@ -967,7 +967,7 @@ func (w *svgWriter) element(c *xhtml.Node, env svgEnv, root bool, extra [][2]str
 		if href == "" {
 			href = strings.TrimSpace(attrOf(c, "xlink:href"))
 		}
-		data := w.d.svgImageData(href, w.st)
+		data := w.d.svgImageData(href, w.st, w.linkParams(props, kenv))
 		if data == "" {
 			return
 		}
@@ -978,6 +978,19 @@ func (w *svgWriter) element(c *xhtml.Node, env svgEnv, root bool, extra [][2]str
 	case c.Data == "svg" && !root:
 		w.viewport(c, env, extra)
 		return
+	case c.Data == "feImage":
+		// An image in another file is written as a data: URL, as for
+		// <image>; an element of the document is left to the renderer.
+		href := strings.TrimSpace(get("href"))
+		if href == "" {
+			href = strings.TrimSpace(get("xlink:href"))
+		}
+		if href != "" && !strings.HasPrefix(href, "#") {
+			attrs = drop("href", "xlink:href")
+			if data := w.d.svgImageData(href, w.st, w.linkParams(props, kenv)); data != "" {
+				attrs = append(attrs, [2]string{"href", data})
+			}
+		}
 	case c.Data == "switch":
 		w.open("g", drop("requiredExtensions", "requiredFeatures", "systemLanguage"))
 		for k := c.FirstChild; k != nil; k = k.NextSibling {
@@ -1305,6 +1318,16 @@ func (w *svgWriter) ancestorEnv(n *xhtml.Node) (svgEnv, map[string]string) {
 		env = kenv
 	}
 	return env, inherited
+}
+
+// linkParams returns the linked parameters of the element of properties
+// props, whose content inherits env, for an image it refers to: those of
+// its link-parameters, else those of the root.
+func (w *svgWriter) linkParams(props map[string]string, env svgEnv) map[string]string {
+	if v := strings.TrimSpace(props["link-parameters"]); v != "" && !strings.EqualFold(v, "none") {
+		return linkParams(v, env.color)
+	}
+	return nil
 }
 
 // svgFraction parses a number or a percentage as a fraction.

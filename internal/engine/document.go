@@ -546,22 +546,8 @@ func (d *Document) image(u string, st *Style) image.Image {
 // colour of the element for currentcolor, and is left out when it is no
 // colour.
 func (d *Document) linkedImage(si *svg.Image, st *Style) image.Image {
-	params := map[string]string{}
+	params := linkParams(st.LinkParams, st.Color)
 	var key strings.Builder
-	for _, p := range svg.ParseParams(st.LinkParams) {
-		v := p.Value
-		if strings.EqualFold(p.Type, "<color>") {
-			c, cur, ok := css.ParseColor(v)
-			if !ok {
-				continue
-			}
-			if cur {
-				c = st.Color
-			}
-			v = svgColorString(c)
-		}
-		params[p.Name] = v
-	}
 	for _, k := range slices.Sorted(maps.Keys(params)) {
 		key.WriteString(k + ":" + params[k] + ";")
 	}
@@ -575,6 +561,27 @@ func (d *Document) linkedImage(si *svg.Image, st *Style) image.Image {
 	}
 	d.linked[lk] = m
 	return m
+}
+
+// linkParams returns the parameters of the value v of link-parameters,
+// with cur as currentcolor.
+func linkParams(v string, cur css.Color) map[string]string {
+	params := map[string]string{}
+	for _, p := range svg.ParseParams(v) {
+		v := p.Value
+		if strings.EqualFold(p.Type, "<color>") {
+			c, isCur, ok := css.ParseColor(v)
+			if !ok {
+				continue
+			}
+			if isCur {
+				c = cur
+			}
+			v = svgColorString(c)
+		}
+		params[p.Name] = v
+	}
+	return params
 }
 
 // linkedKey is an SVG image with linked parameters, see linkedImage.

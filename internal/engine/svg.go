@@ -5,6 +5,8 @@ import (
 	"encoding/base64"
 	"image"
 	"image/png"
+	"maps"
+	"slices"
 	"strings"
 
 	"image/color"
@@ -95,8 +97,9 @@ func (d *Document) svgImage(img *svg.Image, w, h int, scale float64, fill bool) 
 
 // svgImageData returns the image at the URL href of an SVG <image> as a
 // data: URL, for the renderer, which reads no other: "" when it is not
-// loaded yet, which asks for it, or failed.
-func (d *Document) svgImageData(href string, st *Style) string {
+// loaded yet, which asks for it, or failed. An SVG image gets the linked
+// parameters params.
+func (d *Document) svgImageData(href string, st *Style, params map[string]string) string {
 	if href == "" {
 		return ""
 	}
@@ -114,12 +117,16 @@ func (d *Document) svgImageData(href string, st *Style) string {
 	if img != d.Images[u] {
 		key += "\x00unoriented"
 	}
+	for _, k := range slices.Sorted(maps.Keys(params)) {
+		key += "\x00" + k + ":" + params[k]
+	}
 	if m, ok := d.svgData[key]; ok {
 		return m
 	}
 	var out string
 	if si, ok := img.(*svg.Image); ok && si.Src != "" {
-		out = "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(si.Src))
+		src := si.LinkedSrc(params)
+		out = "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(src))
 		if _, frag, ok := strings.Cut(u, "#"); ok {
 			out += "#" + frag
 		}
