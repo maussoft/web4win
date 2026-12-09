@@ -13,7 +13,7 @@ Script-driven tests (testharness.js, Acid3) are out of scope.
 Each suite runs as its own test (`TestWPTCSS2`, `TestWPTSelectors` and so
 on) with its own list of known failures in
 `internal/raster/testdata/wpt-*-fail.txt`. Counts are of main after
-v0.1.21.
+v0.1.22.
 
 - **css/CSS2**: 5803 of 5860 pass.
   - [x] XHTML, bidi, collapsing borders, outlines, floats, clearance and
@@ -47,7 +47,7 @@ v0.1.21.
     `:nth-child(An+B of S)`, `:lang()`, `:dir()`, form states, `:open`
   - [ ] shadow DOM (`:host`, featureless), `:visited`, SVG `<use>`,
     Arabic glyphs in `::first-line`
-- **css/css-backgrounds**: 474 of 490 pass.
+- **css/css-backgrounds**: 475 of 490 pass.
   - [x] background layers, origin, clip (also `text` and `border-area`),
     `round`/`space`, gradients, `border-radius`, `box-shadow`
   - [x] `background-blend-mode` (also in the GDI painter),
@@ -57,6 +57,8 @@ v0.1.21.
   - [x] `box-decoration-break: clone` on inlines: each line has the
     margins, borders and padding of both sides, in the line and in the
     min-content width, and its own rounded corners and shadows
+  - [x] conic gradients (also repeating, `from`, `at`, angle stops),
+    color hints in all gradients, gradients in `image-set()`
   - [ ] extreme SVG viewBox sizes (oksvg's 26.6 fixed point overflows),
     tests that conflict with CSS2 (root-propagation-001, vector
     percent-width-percent-height), animations
@@ -140,7 +142,7 @@ v0.1.21.
     on screen (GDI fades each op)
 - **css/css-box**: 39 of 39 pass.
   - [x] `margin-trim`, multicol spanners
-- **css/css-sizing**: 539 of 572 pass.
+- **css/css-sizing**: 540 of 572 pass.
   - [x] `aspect-ratio`, `min-content`/`max-content`/`fit-content`/
     `stretch` sizes, size containment, `contain-intrinsic-size`
   - [x] aspect-ratio on grid items and column flex items, `stretch` in
@@ -152,8 +154,10 @@ v0.1.21.
     automatic minimum width of selects with aspect-ratio, percentage
     heights in column flex items and table cells for intrinsic widths,
     radial gradients (intrinsic-percent-replaced-023)
-  - [ ] iframes, range inputs, writing modes, images snapped to pixels
-    (image-fractional-height-with-wide-aspect-ratio), script
+  - [x] SVG images snapped to pixels
+    (image-fractional-height-with-wide-aspect-ratio)
+  - [ ] iframes, range inputs (range-percent-intrinsic-size-*), writing
+    modes, script
     (replaced-element-dynamic-aspect-ratio); max-content-input-001 needs
     textarea rows and cols in its font, which makes the textarea of
     line-clamp-form-textarea-003 too wide for the ellipsis, which its
@@ -168,7 +172,7 @@ v0.1.21.
     their `vertical-rl` is ignored on both sides)
   - [ ] writing modes (all 19 left, also in multicol and
     position-absolute-center-002), sticky after scrolling (needs script)
-- **css/css-tables**: 139 of 145 pass.
+- **css/css-tables**: 141 of 145 pass.
   - [x] column widths from `<col>`, spanning cells, empty columns,
     intrinsic sizes with min and max widths, percentage padding
   - [x] abspos tables
@@ -178,9 +182,10 @@ v0.1.21.
     clips without captions
   - [x] percentage heights in cells of a table of known height, and
     percentage-height scroll containers in cells measured as 0
-  - [ ] writing modes, print,
-    background-image-column (gradient edge pixels),
-    collapsed-border-background-inset
+  - [x] background-image-column (hard stops snapped), cell backgrounds
+    kept out of wider half borders at the table edges
+    (collapsed-border-background-inset)
+  - [ ] writing modes, print
 - **css/css-lists**: 152 of 160 pass.
   - [x] list-item counter, reversed lists, `::marker`, `counter-set`,
     `@counter-style`, markers as bidi isolates, gradient markers,
@@ -188,7 +193,7 @@ v0.1.21.
   - [ ] reversed lists nested directly in a list (8 tests expect the
     ancestor scoping of csswg issue 5477 that the spec dropped, and
     would break counter-list-item-2)
-- **css/css-overflow**: 551 of 583 pass.
+- **css/css-overflow**: 554 of 583 pass.
   - [x] `text-overflow`, `line-clamp`, `overflow-x`/`-y`,
     `overflow-clip-margin`
   - [x] `::scroll-marker`, `::scroll-marker-group` and `::scroll-button`
@@ -200,11 +205,16 @@ v0.1.21.
   - [x] line-clamp with floats (clipped at the clamp edge), `max-lines`
     with and without `auto`, the lines a block ellipsis displaces,
     `text-wrap: balance` with a clamp, `overflow: clip` not a BFC
+  - [x] `overflow: visible` on images leaves their content unclipped
+    (overflow-img-*), text-autospace before a text-overflow string,
+    out-of-flow `::scroll-marker-group` without size containment
   - [ ] line-clamp with ruby, opacity on inlines as stacking contexts
     (line-clamp-with-abspos-024), tentative block-ellipsis-043..045 that
     contradict 039, missing glyphs, CSS styling of SVG children
     (rounded-overflow-clip-visible and -visible-clip fail on their SVG
-    halves only), scrollbars
+    halves only), scrollbars, anchor positioning
+    (scroll-marker-group-016), listbox selects, U+0301 as a missing glyph
+    (grapheme tests), block-ellipsis-030 (its reference is 5.1ch wide)
 - **css/css-display**: 120 of 123 pass.
   - [x] multi-keyword `display`, `run-in`, `display: contents`
   - [x] table-internal displays on fieldsets and buttons
@@ -248,7 +258,7 @@ v0.1.21.
   - [ ] the GDI painter still adds letter-spacing after the letters of
     cursive scripts, which layout leaves out (only the test painter
     follows it)
-- **html/rendering**: 250 of 280 pass.
+- **html/rendering**: 251 of 280 pass.
   - [x] presentational hints as the HTML standard maps them (tables with
     border, frame, rules, cellpadding and dimension parsing, hr, br clear,
     align on div and cells with their blocks, image attributes, list
@@ -261,8 +271,8 @@ v0.1.21.
     shorthand, option and select details, video posters
   - [ ] iframes and frames (body-margin tests, framesets), print tests,
     writing modes, `appearance: base-select`
-  - [ ] `filter` (fieldset-containing-block: the fieldset parts are right,
-    with a transform in place of the filter), listbox selects with their
+  - [x] `filter` (fieldset-containing-block)
+  - [ ] listbox selects with their
     children (listbox-abspos-descendant), ruby layout
     (legend-display-rendering)
   - [ ] legend-tall and fieldset-painting-order expect a fieldset content
@@ -306,17 +316,19 @@ v0.1.21.
   - [ ] multicol-nested-column-rule-002, table-cell-multicol-nested-\*,
     fixed positioning in multicol (fixed-in-\*, fixedpos-static-pos-\*),
     writing modes (span-all-rule-002, span-auto-size-in-vertical-\*)
-- **css/css-cascade**: 32 of 41 pass (most of the suite is script).
+- **css/css-cascade**: 35 of 41 pass (most of the suite is script).
   - [x] cascade layers: named, anonymous and nested layers, `@layer`
     statements, `@import ... layer()`, layers declared only in the media
     that match, unlayered rules over layered ones and the other way round
     for `!important`, `revert-layer` (also in `all`)
+  - [x] layers order `@font-face` and `@counter-style` too, `all:
+    inherit`, `@scope` with scoping roots, limits, implicit roots and
+    scope proximity
   - [ ] `revert-layer` in `@keyframes` and `!important` against animations
-    (no animations), `:visited`, `@scope` in print and on pseudo-elements,
-    all-prop-002 (`all: inherit` in an inline parent)
-  - [ ] layers order only style rules and `@font-feature-values`, not
-    `@font-face`, `@keyframes`, `@counter-style` or `@property`
-- **css/css-conditional**: 132 of 145 pass.
+    (no animations, so `@keyframes` and `@property` are not ordered),
+    `:visited`, `@scope` in style sheets of inline SVG and in declarative
+    shadow DOM, `<style>` in `<template>` applies to the document
+- **css/css-conditional**: 141 of 145 pass.
   - [x] `@supports` by the engine's own property parsing, shorthands
     valid only as a whole, SVG properties by their values, `selector()`
     with known `-webkit-` pseudo-elements, `font-tech()` with COLRv0
@@ -324,16 +336,35 @@ v0.1.21.
   - [x] media queries by Media Queries 4: unknown features and values
     are unknown (`not (unknown)` is false), malformed queries are
     `not all`, nested `@media` and `@import` lists joined as lists
-  - [ ] container queries (11): `@container` rules apply whatever the
-    size, style() queries and cq units are not evaluated
+  - [x] container queries: size queries against the sizes of their
+    containers (laid out again until they settle), `container-type`,
+    `-name`, cq units, style() queries, `@property` syntax for them
+  - [ ] inline-size-bfc-floats (queries evaluated while placing a
+    container beside floats), query-style-color (`none` components,
+    full `@property`), scroll-state(), vertical writing modes
   - [ ] `@keyframes` in `@media` and `@supports` (at-media-content-003,
     at-supports-content-003): needs animations
+- **css/css-images**: 247 of 428 pass.
+  - [x] linear, radial and conic gradients, `image-set()`
+  - [ ] `in <colorspace>` interpolation of gradients (all mix in sRGB),
+    `cross-fade()`, `image()`, `image-orientation`, `object-view-box`,
+    `object-fit` with SVG
+- **css/filter-effects**: 170 of 326 pass.
+  - [x] the `filter` functions, in the test painter and on GDI, as
+    stacking contexts and containing blocks
+  - [ ] `url()` SVG filters, `backdrop-filter`, the `filter()` image
+    function, animations; on GDI glyphs reaching past the estimated
+    bounds of a filtered group are cut
 
 ## Other open work
 
 Found while fixing the above, outside the reftests:
 
-- `conic-gradient()` is drawn as a linear gradient.
+- `mask-image` is parsed only, `border-image` is not implemented.
+- A `<select>` sits on its bottom edge, not its text baseline (text
+  fields do now): the tall test fonts break 5 WPT select tests with it.
+- SVG `feTurbulence` is drawn only on rects (usecue.com grain); other
+  SVG filter primitives are ignored.
 - SVG `clip-path` is ignored (oksvg); a newer oksvg parses `fill-rule`
   itself, which would replace the pre-pass in internal/svg/scan.go.
 - The Windows painter rounds letter-spacing of right-to-left runs to

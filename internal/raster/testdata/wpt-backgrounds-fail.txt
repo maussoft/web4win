@@ -4,7 +4,6 @@ css/css-backgrounds/animations/background-color-animation-with-images.html
 css/css-backgrounds/background-color-root-propagation-001.html
 css/css-backgrounds/background-origin/origin-border-box_with_radius.html
 css/css-backgrounds/background-origin/origin-padding-box_with_radius.html
-css/css-backgrounds/background-position/background-position-right-in-body.html
 css/css-backgrounds/background-size/vector/tall--auto--percent-width-percent-height.html
 css/css-backgrounds/background-size/vector/tall--cover--height.html
 css/css-backgrounds/background-size/vector/tall--cover--width.html

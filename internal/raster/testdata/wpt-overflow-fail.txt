@@ -18,10 +18,6 @@ css/css-overflow/orthogonal-writing-mode-with-scrollable-descendant.html
 css/css-overflow/overflow-clip-margin-svg.html
 css/css-overflow/overflow-clip-x-visible-y-svg.html
 css/css-overflow/overflow-clip-y-visible-x-svg.html
-css/css-overflow/overflow-img-border-radius.html
-css/css-overflow/overflow-img-object-position.html
-css/css-overflow/overflow-img-svg.html
-css/css-overflow/overflow-img.html
 css/css-overflow/paint-containment-svg.html
 css/css-overflow/rounded-overflow-clip-visible.html
 css/css-overflow/rounded-overflow-visible-clip.html
