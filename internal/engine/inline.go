@@ -1018,6 +1018,23 @@ func (z *itemizer) walk(k *Box) {
 				}
 			}
 		}
+		if k.st.Ruby != "" {
+			// A ruby breaks only before and after its columns.
+			col := func(it *item) bool { return it.kind == itAtomic && it.box.rubyCol }
+			for n := open; n < len(z.items)-1; n++ {
+				it := &z.items[n]
+				if !it.breakAfter || col(it) {
+					continue
+				}
+				m := n + 1
+				for m < len(z.items)-1 && (z.items[m].kind == itOpen || z.items[m].kind == itClose) {
+					m++
+				}
+				if !col(&z.items[m]) {
+					it.breakAfter = false
+				}
+			}
+		}
 		z.add(item{kind: itClose, box: k, st: k.st, font: f, w: k.m[ei] + k.b[ei] + k.p[ei], synthetic: k.noEnd})
 		if k.st.WSTrim&trimAfter != 0 && !k.noEnd {
 			z.dropWS = trimAfter
@@ -2295,8 +2312,8 @@ func justifyClusters(s string, st *Style) []string {
 // justifyGaps is the number of justification opportunities after the
 // item: after a space unless text-justify is none, and with
 // inter-character after each character and atomic box, but not after the
-// last of the line.
-func justifyGaps(it *item, lastOfLine bool) int {
+// last of the line. With ic, as in ruby, every character is one.
+func justifyGaps(it *item, lastOfLine, ic bool) int {
 	n := 0
 	switch it.kind {
 	case itSpace:
@@ -2304,16 +2321,17 @@ func justifyGaps(it *item, lastOfLine bool) int {
 			n = 1
 		}
 	case itText:
-		for _, c := range justifyClusters(it.text, it.st) {
-			if justifyAfter(c, it.st) {
+		st := interChar(it.st, ic)
+		for _, c := range justifyClusters(it.text, st) {
+			if justifyAfter(c, st) {
 				n++
 			}
 		}
-		if lastOfLine && n > 0 && !justifyAfter(it.text, it.st) {
+		if lastOfLine && n > 0 && !justifyAfter(it.text, st) {
 			return n // the last character takes no room after it anyway
 		}
 	case itAtomic:
-		if it.box != nil && it.box.parent != nil && it.box.parent.st.TextJustify == "inter-character" {
+		if ic || it.box != nil && it.box.parent != nil && it.box.parent.st.TextJustify == "inter-character" {
 			n = 1
 		}
 	}
@@ -2321,6 +2339,16 @@ func justifyGaps(it *item, lastOfLine bool) int {
 		n--
 	}
 	return n
+}
+
+// interChar returns st, with text-justify: inter-character when ic.
+func interChar(st *Style, ic bool) *Style {
+	if !ic || st.TextJustify == "inter-character" || st.TextJustify == "none" {
+		return st
+	}
+	c := *st
+	c.TextJustify = "inter-character"
+	return &c
 }
 
 // trailSpacing is the letter-spacing after the last character of the
@@ -2781,13 +2809,15 @@ trail:
 			lastTab = n
 		}
 	}
+	// ruby-align spreads the room between all the characters.
+	ic := b.st.TextAlign == "ruby-around" || b.st.TextAlign == "ruby-between"
 	// The justification opportunities: spaces, and with text-justify:
 	// inter-character also the characters but the last on the line.
 	for n, k := range li {
 		if n > lastContent || n <= lastTab || trailing[k] {
 			continue
 		}
-		spaces += justifyGaps(&items[k], n == lastContent)
+		spaces += justifyGaps(&items[k], n == lastContent, ic)
 	}
 	align := b.st.TextAlign
 	justifyLast := false
@@ -3009,11 +3039,12 @@ trail:
 				continue
 			}
 			rtl := it.level%2 == 1
-			if it.kind == itText && extra > 0 && justifyGaps(it, false) > 0 && !beforeTab[it] {
+			if it.kind == itText && extra > 0 && justifyGaps(it, false, ic) > 0 && !beforeTab[it] {
 				// Each cluster of characters on its own, with the extra
 				// room after it.
 				flushRun()
-				cl := justifyClusters(text, it.st)
+				jst := interChar(it.st, ic)
+				cl := justifyClusters(text, jst)
 				last := n == lastContent
 				if rtl {
 					slices.Reverse(cl)
@@ -3024,7 +3055,7 @@ trail:
 					x += cw
 					// Not after the last character of the line, which is the
 					// first cluster drawn of a right-to-left run.
-					if !(last && (rtl && i == 0 || !rtl && i == len(cl)-1)) && justifyAfter(c, it.st) {
+					if !(last && (rtl && i == 0 || !rtl && i == len(cl)-1)) && justifyAfter(c, jst) {
 						x += extra
 						fr.w += extra
 					}
@@ -3082,7 +3113,7 @@ trail:
 			}
 			ln.frags = append(ln.frags, frag{kind: fAtomic, box: k2})
 			x += it.w
-			if extra > 0 && justifyGaps(it, n == lastContent) > 0 && !beforeTab[it] {
+			if extra > 0 && justifyGaps(it, n == lastContent, ic) > 0 && !beforeTab[it] {
 				x += extra
 			}
 		case itAbs:

@@ -261,6 +261,7 @@ type builder struct {
 	counting    bool // the first build, which fills revInit
 	elem        revKey
 	transformed int // how many transformed elements the boxes are in
+	inRuby      int // how many ruby boxes they are in, where forced breaks are suppressed
 	// The declarations of the @counter-style rules by name, and the
 	// counter styles made of them.
 	csDefs map[string][]css.Decl
@@ -640,6 +641,10 @@ func (bd *builder) buildNode(n *html.Node, parent *Style) []*Box {
 		}
 		b := bd.newBox(kText, nil, textStyle(parent))
 		b.text, b.textOf = n.Data, parent
+		if bd.inRuby > 0 && parent.preserveBreaks() {
+			// Preserved breaks in ruby are spaces.
+			b.text = strings.ReplaceAll(b.text, "\n", " ")
+		}
 		return []*Box{b}
 	case html.DocumentNode:
 		var out []*Box
@@ -680,6 +685,9 @@ func (bd *builder) buildNode(n *html.Node, parent *Style) []*Box {
 	}
 	bd.applyCounters(st)
 	if n.DataAtom == atom.Br {
+		if bd.inRuby > 0 {
+			return nil // a forced break in ruby is suppressed
+		}
 		b := bd.newBox(kBr, n, st)
 		return []*Box{b}
 	}
@@ -1012,6 +1020,10 @@ func (bd *builder) children(n *html.Node, st *Style, ns *nodeStyle, b *Box) []*B
 	if st.containsFixed() {
 		bd.transformed++
 		defer func() { bd.transformed-- }()
+	}
+	if st.Ruby != "" && st.Display == "inline" {
+		bd.inRuby++
+		defer func() { bd.inRuby-- }()
 	}
 	if b != nil && st.isListItem() {
 		// ::marker comes first, before ::before.

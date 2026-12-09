@@ -109,7 +109,7 @@ ruby { display: ruby }
 rb { display: ruby-base; white-space: nowrap }
 rt { display: ruby-text }
 rtc { display: ruby-text-container }
-rtc, rt { white-space: nowrap; font-size: 50%; line-height: 1; text-emphasis: none }
+rtc, rt { white-space: nowrap; font-size: 50%; line-height: 1; text-emphasis: none; text-indent: 0 }
 rtc:lang(zh), rt:lang(zh) { ruby-align: center }
 rtc:lang(zh-TW), rt:lang(zh-TW) { font-size: 30% }
 rtc > rt { font-size: inherit }

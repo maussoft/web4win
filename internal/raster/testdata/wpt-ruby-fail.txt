@@ -1,6 +1,5 @@
 # The reftests of css/css-ruby in the Web Platform Tests that fail, see runWPT.
 css/css-ruby/abs-in-ruby-base-container.html
-css/css-ruby/block-ruby-001.html
 css/css-ruby/break-within-bases/basic.html
 css/css-ruby/break-within-bases/no-break-opportunity-at-end.html
 css/css-ruby/break-within-bases/nowrap.html
@@ -11,10 +10,7 @@ css/css-ruby/intra-base-white-space-001.html
 css/css-ruby/nested-ruby-pairing-001.html
 css/css-ruby/pseudo-first-letter.html
 css/css-ruby/pseudo-first-line.html
-css/css-ruby/rbc-rtc-basic-001.html
 css/css-ruby/rt-display-001.html
-css/css-ruby/rt-text-indent-001.html
-css/css-ruby/ruby-align-space-around.html
 css/css-ruby/ruby-annotation-with-margin.html
 css/css-ruby/ruby-bidi-002.html
 css/css-ruby/ruby-bidi-003.html
@@ -29,9 +25,6 @@ css/css-ruby/ruby-inlinize-recursive-simple.html
 css/css-ruby/ruby-justification-001.html
 css/css-ruby/ruby-justification-002.html
 css/css-ruby/ruby-layout-internal-boxes.html
-css/css-ruby/ruby-line-break-suppression-001.html
-css/css-ruby/ruby-line-break-suppression-002.html
-css/css-ruby/ruby-line-break-suppression-003.html
 css/css-ruby/ruby-line-break-suppression-004.html
 css/css-ruby/ruby-line-breaking-001.html
 css/css-ruby/ruby-line-breaking-002.html
