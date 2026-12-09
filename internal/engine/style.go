@@ -203,6 +203,7 @@ type Style struct {
 	ContainSize                    uint8   // contain: 1 for inline-size, 3 for size
 	CISW, CISH                     float64 // contain-intrinsic-size: the width and the height, -1 for none
 	Hyphens                        string  // "" for manual, none or auto
+	ColorScheme                    string  // the schemes of color-scheme, "" for normal
 	HyphChars                      [3]int  // hyphenate-limit-chars: the fewest letters of a word, before and after a hyphen; 0 for auto
 	HyphLines                      int     // hyphenate-limit-lines plus one: 0 for no-limit
 	WordBreak                      string
@@ -298,6 +299,7 @@ func (s *Style) inherit() *Style {
 	c.Pixelated, c.NoOrient = s.Pixelated, s.NoOrient
 	c.BorderSpacingV = s.BorderSpacingV
 	c.Vars, c.DecoAll, c.WordBreak, c.Hyphens = s.Vars, s.DecoAll, s.WordBreak, s.Hyphens
+	c.ColorScheme = s.ColorScheme
 	c.HyphChars, c.HyphLines = s.HyphChars, s.HyphLines
 	c.Decos, c.UnderOffset, c.UnderPos, c.TextShadow = s.Decos, s.UnderOffset, s.UnderPos, s.TextShadow
 	c.SkipSpaces, c.SkipInk = s.SkipSpaces, s.SkipInk
@@ -1931,8 +1933,12 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			s.Direction = lv
 		}
 	case "color-scheme":
+		// Both are kept: dark for light-dark(), the schemes for SVG
+		// images, which may prefer dark.
 		if dark, ok := colorScheme(lv); ok {
-			s.dark = dark
+			if sc, ok := parseColorScheme(lv); ok {
+				s.dark, s.ColorScheme = dark, sc
+			}
 		}
 	case "unicode-bidi":
 		switch lv {
@@ -3010,7 +3016,7 @@ func (s *Style) copyProp(prop string, p *Style) {
 	case "direction":
 		s.Direction = p.Direction
 	case "color-scheme":
-		s.dark = p.dark
+		s.dark, s.ColorScheme = p.dark, p.ColorScheme
 	case "unicode-bidi":
 		s.UnicodeBidi = p.UnicodeBidi
 	case "table-layout":

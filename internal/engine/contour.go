@@ -1,6 +1,10 @@
 package engine
 
-import "math"
+import (
+	"image"
+	"math"
+	"slices"
+)
 
 // Corner shapes (corner-shape of CSS Borders 4) are superellipses, given
 // by a parameter k for each corner: round is 1, squircle 2, bevel 0,
@@ -89,9 +93,28 @@ func offsetPath(r Rect, rad Radii, k CornerShapes, o float64) []Point {
 // contour returns the outline of contourPath, or of offsetPath when
 // spread is not set.
 func contour(r Rect, rad Radii, k CornerShapes, in [4]float64, spread bool) []Point {
-	t := Rect{r.X + in[3], r.Y + in[0], r.W - in[1] - in[3], r.H - in[0] - in[2]}
-	if t.W <= 0 || t.H <= 0 || r.W <= 0 || r.H <= 0 {
+	t, cs, ok := cornerCurves(r, rad, k, in, spread)
+	if !ok {
 		return nil
+	}
+	// Where the curves of two corners cross, the box is without both.
+	for i := range 4 {
+		cs[i], cs[(i+1)%4] = cutCrossing(cs[i], cs[(i+1)%4])
+	}
+	var pts []Point
+	for _, c := range cs {
+		pts = append(pts, c...)
+	}
+	return clipToRect(pts, t)
+}
+
+// cornerCurves returns the box r inset by in, and the curves of its
+// corners as contour has them, from the top right one round: a square
+// corner is its point. ok is false when nothing is left of the box.
+func cornerCurves(r Rect, rad Radii, k CornerShapes, in [4]float64, spread bool) (t Rect, cs [4][]Point, ok bool) {
+	t = Rect{r.X + in[3], r.Y + in[0], r.W - in[1] - in[3], r.H - in[0] - in[2]}
+	if t.W <= 0 || t.H <= 0 || r.W <= 0 || r.H <= 0 {
+		return t, cs, false
 	}
 	// The insets of the corners, as their radii change.
 	var ins [4][2]float64
@@ -106,7 +129,7 @@ func contour(r Rect, rad Radii, k CornerShapes, in [4]float64, spread bool) []Po
 		}
 	}
 	x0, y0, x1, y1 := t.X, t.Y, t.Right(), t.Bottom()
-	cs := [4][]Point{
+	cs = [4][]Point{
 		cornerCurve(rad[1][1], rad[1][0], ins[1][1], ins[1][0], Point{x1, y0}, Point{-1, 0}, Point{0, 1}, k[1]),
 		cornerCurve(rad[2][0], rad[2][1], ins[2][0], ins[2][1], Point{x1, y1}, Point{0, -1}, Point{-1, 0}, k[2]),
 		cornerCurve(rad[3][1], rad[3][0], ins[3][1], ins[3][0], Point{x0, y1}, Point{1, 0}, Point{0, -1}, k[3]),
@@ -117,15 +140,30 @@ func contour(r Rect, rad Radii, k CornerShapes, in [4]float64, spread bool) []Po
 			cs[i] = []Point{o}
 		}
 	}
-	// Where the curves of two corners cross, the box is without both.
-	for i := range 4 {
-		cs[i], cs[(i+1)%4] = cutCrossing(cs[i], cs[(i+1)%4])
+	return t, cs, true
+}
+
+// insetCoverage returns how much of each pixel of b, row by row, the
+// border box r with corners of radii rad and shapes k covers when inset
+// by d along their normals, as an outline is: the inset box without the
+// area between each corner's curve and its corner. Those areas may
+// overlap, where contour can only cut the curves.
+func insetCoverage(b image.Rectangle, r Rect, rad Radii, k CornerShapes, d float64) []float32 {
+	t, cs, ok := cornerCurves(r, rad, k, [4]float64{d, d, d, d}, false)
+	if !ok {
+		return make([]float32, b.Dx()*b.Dy())
 	}
-	var pts []Point
-	for _, c := range cs {
-		pts = append(pts, c...)
+	closed := func(pts []Point) [][]Point { return [][]Point{append(slices.Clone(pts), pts[0])} }
+	cov := linesCoverage(b, closed(roundPath(t, Radii{})))
+	for i, o := range []Point{{t.Right(), t.Y}, {t.Right(), t.Bottom()}, {t.X, t.Bottom()}, {t.X, t.Y}} {
+		if len(cs[i]) < 2 {
+			continue
+		}
+		for j, v := range linesCoverage(b, closed(append(slices.Clone(cs[i]), o))) {
+			cov[j] *= 1 - v
+		}
 	}
-	return clipToRect(pts, t)
+	return cov
 }
 
 // cornerCurve returns the curve of one corner, from the side before it to

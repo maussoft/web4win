@@ -5,7 +5,6 @@ import (
 	"math"
 
 	"github.com/maussoft/web4win/internal/css"
-	"golang.org/x/image/vector"
 )
 
 // spreadRadii returns the radii of a shadow made larger by spread s (or
@@ -278,7 +277,7 @@ func coverage(b image.Rectangle, r Rect, rad Radii, pts []Point) []float32 {
 		}
 		return out
 	}
-	z := vector.NewRasterizer(w, h)
+	z := NewRasterizer(w, h)
 	if pts == nil {
 		pts = roundPath(r, rad)
 	}
@@ -288,12 +287,7 @@ func coverage(b image.Rectangle, r Rect, rad Radii, pts []Point) []float32 {
 		z.LineTo(float32(pt.X-ox), float32(pt.Y-oy))
 	}
 	z.ClosePath()
-	m := image.NewAlpha(image.Rect(0, 0, w, h))
-	z.Draw(m, m.Bounds(), image.Opaque, image.Point{})
-	for i, v := range m.Pix {
-		out[i] = float32(v) / 255
-	}
-	return out
+	return maskCoverage(z, w, h)
 }
 
 // gaussBlur blurs the w by h values in m, approximating a Gaussian blur of
