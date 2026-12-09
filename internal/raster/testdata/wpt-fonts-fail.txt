@@ -16,7 +16,6 @@ css/css-fonts/standard-font-family-15.html
 css/css-fonts/standard-font-family-16.html
 css/css-fonts/standard-font-family-19.html
 css/css-fonts/standard-font-family-20.html
-css/css-fonts/standard-font-family.html
 css/css-fonts/system-ui-ja-vs-zh.html
 css/css-fonts/system-ui-ur-vs-ar.html
 css/css-fonts/test-synthetic-italic-2.html

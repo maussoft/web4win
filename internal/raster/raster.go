@@ -193,6 +193,11 @@ func (fs *Fonts) Font(d engine.FontDesc) engine.Font {
 			continue
 		}
 		lf := strings.ToLower(fam)
+		if strings.HasPrefix(lf, ".") {
+			// The hidden system fonts of macOS, whose names start with a
+			// dot, are not for pages: no installed font matches them.
+			continue
+		}
 		if f := fs.Extra[lf]; f != nil {
 			parts = append(parts, part{ot: f})
 			key.WriteString("extra:" + lf + ";")
