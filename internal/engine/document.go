@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"image"
 	"io"
+	"maps"
 	"net/url"
 	"regexp"
 	"slices"
@@ -101,6 +102,7 @@ type Document struct {
 	// The elements of SVG files that clip-path and mask-image refer to,
 	// by their markup; see svgTree.
 	svgTrees map[string]*html.Node
+	linked   map[linkedKey]image.Image // see linkedImage
 
 	// The web fonts, see fontface.go.
 	faces     []*fontFace
@@ -474,6 +476,8 @@ func (d *Document) SetImage(u string, img image.Image) {
 // the url()s with an integrity() modifier check; img nil marks it as
 // failed.
 func (d *Document) SetImageData(u string, img image.Image, data []byte) {
+	// Inline SVG may use what it refers to in the file.
+	d.svgs = nil
 	for _, c := range d.subDocs() {
 		c.SetImageData(u, img, data)
 	}
@@ -530,7 +534,53 @@ func (d *Document) image(u string, st *Style) image.Image {
 			return m
 		}
 	}
-	return d.Images[u]
+	m := d.Images[u]
+	if si, ok := m.(*svg.Image); ok && st != nil && st.LinkParams != "" {
+		return d.linkedImage(si, st)
+	}
+	return m
+}
+
+// linkedImage returns the SVG image si drawn with the parameters of the
+// link-parameters property of st. A typed <color> parameter takes the
+// colour of the element for currentcolor, and is left out when it is no
+// colour.
+func (d *Document) linkedImage(si *svg.Image, st *Style) image.Image {
+	params := map[string]string{}
+	var key strings.Builder
+	for _, p := range svg.ParseParams(st.LinkParams) {
+		v := p.Value
+		if strings.EqualFold(p.Type, "<color>") {
+			c, cur, ok := css.ParseColor(v)
+			if !ok {
+				continue
+			}
+			if cur {
+				c = st.Color
+			}
+			v = svgColorString(c)
+		}
+		params[p.Name] = v
+	}
+	for _, k := range slices.Sorted(maps.Keys(params)) {
+		key.WriteString(k + ":" + params[k] + ";")
+	}
+	lk := linkedKey{si, key.String()}
+	if m, ok := d.linked[lk]; ok {
+		return m
+	}
+	m := si.Linked(params, nil)
+	if d.linked == nil || len(d.linked) > 256 {
+		d.linked = map[linkedKey]image.Image{}
+	}
+	d.linked[lk] = m
+	return m
+}
+
+// linkedKey is an SVG image with linked parameters, see linkedImage.
+type linkedKey struct {
+	img    *svg.Image
+	params string
 }
 
 // sameOrigin tells whether u has the origin of the document; a data: URL

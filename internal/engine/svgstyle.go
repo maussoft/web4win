@@ -26,16 +26,31 @@ var svgCSSProps = []string{"opacity", "display", "visibility", "transform", "cli
 
 // svgWriter writes the markup of an inline <svg> element.
 type svgWriter struct {
-	d     *Document
-	fonts FontSource // of SVG text; nil draws none
-	clip  bool       // in a clip path, where only the shapes of text count
-	b     strings.Builder
-	buf   []*compiledRule
-	seen  map[*xhtml.Node]bool
-	ids   int
-	vp    [2]float64 // the size of the viewport, in user units
-	st    *Style     // the style of the root, which lengths of CSS are in
-	fr    float64    // the focal radius of the gradient written, as a fraction of its radius
+	d      *Document
+	fonts  FontSource // of SVG text; nil draws none
+	clip   bool       // in a clip path, where only the shapes of text count
+	b      strings.Builder
+	buf    []*compiledRule
+	seen   map[*xhtml.Node]bool
+	ids    int
+	vp     [2]float64             // the size of the viewport, in user units
+	st     *Style                 // the style of the root, which lengths of CSS are in
+	fr     float64                // the focal radius of the gradient written, as a fraction of its radius
+	defs   strings.Builder        // elements of other files that are referred to
+	defIDs map[*xhtml.Node]string // the ids of those
+	// The document of the elements written, when it is an SVG file that a
+	// <use> refers to, and its URL; nil and "" for the page.
+	ext    *xhtml.Node
+	extURL string
+}
+
+// root returns the root of the document whose elements are written, in
+// which their references are looked up.
+func (w *svgWriter) root() *xhtml.Node {
+	if w.ext != nil {
+		return w.ext
+	}
+	return w.d.Root
 }
 
 // svgEnv is what an element inherits from its parent.
@@ -70,7 +85,14 @@ func (d *Document) svgMarkup(n *xhtml.Node, st *Style, vw, vh float64, fonts Fon
 		env.color, env.vars, env.fs = st.Color, st.Vars, st.FontSize/max(st.scale, 1e-9)
 	}
 	w.element(n, env, true, nil)
-	return w.b.String()
+	out := w.b.String()
+	if w.defs.Len() > 0 {
+		// After the start tag of the root.
+		if i := strings.IndexByte(out, '>'); i >= 0 {
+			out = out[:i+1] + "<defs>" + w.defs.String() + "</defs>" + out[i+1:]
+		}
+	}
+	return out
 }
 
 // props returns the properties that the cascade gives the element c, by
@@ -117,8 +139,13 @@ func (w *svgWriter) props(c *xhtml.Node, env svgEnv) (map[string]string, svgEnv)
 			props[p] = strings.TrimSpace(r)
 		}
 	}
-	if v, ok := props["color"]; ok {
-		if col, cur, ok := css.ParseColor(v); ok && !cur {
+	// The color presentation attribute is below every rule.
+	v, ok := props["color"]
+	if !ok {
+		v, ok = getAttr(c, "color")
+	}
+	if ok {
+		if col, cur, ok := css.ParseColor(strings.TrimSpace(v)); ok && !cur {
 			env.color = col
 		}
 	}
@@ -308,6 +335,13 @@ func (w *svgWriter) attrs(c *xhtml.Node, props map[string]string, env svgEnv, ro
 			continue
 		}
 		v := a.Val
+		if root && k == "transform" {
+			// The transform of the root moves its CSS box, see hints.
+			continue
+		}
+		if root && k == "style" {
+			v = withoutTransform(v)
+		}
 		if !root && k != "style" {
 			if vv, ok := svgValue(k, v, env); ok {
 				v = vv
@@ -659,14 +693,12 @@ func (w *svgWriter) element(c *xhtml.Node, env svgEnv, root bool, extra [][2]str
 		if href == "" {
 			href = attrOf(c, "xlink:href")
 		}
-		id, ok := strings.CutPrefix(strings.TrimSpace(href), "#")
-		if !ok {
-			return
-		}
-		ref := elementByID(w.d.Root, id)
+		ref, ext, extURL := w.useRef(strings.TrimSpace(href))
 		if ref == nil || ref.Namespace != "svg" {
 			return
 		}
+		defer func(e *xhtml.Node, u string) { w.ext, w.extURL = e, u }(w.ext, w.extURL)
+		w.ext, w.extURL = ext, extURL
 		x, y := svgNum(get("x")), svgNum(get("y"))
 		g := drop("x", "y", "width", "height", "href", "xlink:href", "id")
 		t := strings.TrimSpace(get("transform") + fmt.Sprintf(" translate(%s %s)", numStr(x), numStr(y)))
@@ -846,15 +878,14 @@ func (w *svgWriter) markers(c *xhtml.Node, attrs [][2]string, env svgEnv) {
 			which = 2
 		}
 		ref := env.markers[which]
-		id, ok := strings.CutPrefix(css.URL(ref), "#")
-		if !ok {
-			continue
-		}
-		m := elementByID(w.d.Root, id)
+		m, ext, extURL := w.useRef(strings.TrimSpace(css.URL(ref)))
 		if m == nil || m.Namespace != "svg" || m.Data != "marker" || w.seen[m] {
 			continue
 		}
+		oldExt, oldURL := w.ext, w.extURL
+		w.ext, w.extURL = ext, extURL
 		w.marker(m, v, sw, i == 0, env)
+		w.ext, w.extURL = oldExt, oldURL
 	}
 }
 
@@ -1270,16 +1301,42 @@ func svgShapeLength(name string, attrs [][2]string) float64 {
 // or none.
 func (w *svgWriter) paint(v string) string {
 	v = strings.TrimSpace(v)
-	u := css.URL(v)
 	if !strings.HasPrefix(strings.ToLower(v), "url(") {
 		return v
 	}
 	fallback := ""
+	u := css.URL(v)
 	if i := strings.IndexByte(v, ')'); i >= 0 {
-		fallback = strings.TrimSpace(v[i+1:])
+		u, fallback = css.URL(v[:i+1]), strings.TrimSpace(v[i+1:])
 	}
-	if id, ok := strings.CutPrefix(u, "#"); ok {
-		if ref := elementByID(w.d.Root, id); ref != nil && ref.Namespace == "svg" && (ref.Data == "linearGradient" || ref.Data == "radialGradient") {
+	var ref *xhtml.Node
+	id, local := strings.CutPrefix(u, "#")
+	if local {
+		ref = elementByID(w.root(), id)
+	} else if u != "" {
+		// In another file: written into the definitions with an id of
+		// its own.
+		r, ext, extURL := w.useRef(u)
+		if r != nil && (r.Data == "linearGradient" || r.Data == "radialGradient") {
+			if id = w.extDef(r, ext, extURL); id != "" {
+				ref = r
+				oldExt, oldURL := w.ext, w.extURL
+				w.ext, w.extURL = ext, extURL
+				defer func() { w.ext, w.extURL = oldExt, oldURL }()
+			}
+		}
+	}
+	if ref != nil || local {
+		if ref != nil {
+			// A gradient that cannot be drawn, as its transform has no
+			// inverse, is as if it were not there.
+			if t := strings.TrimSpace(attrOf(ref, "gradientTransform")); t != "" {
+				if det, ok := svg.TransformDet(t); ok && math.Abs(det) < 1e-12 {
+					ref = nil
+				}
+			}
+		}
+		if ref != nil && ref.Namespace == "svg" && (ref.Data == "linearGradient" || ref.Data == "radialGradient") {
 			// oksvg draws nothing for a gradient of one stop, which is
 			// the colour of that stop; without stops it is none.
 			stops := w.stops(ref)
@@ -1419,10 +1476,188 @@ func (w *svgWriter) stops(g *xhtml.Node) []svgStop {
 		if !ok {
 			return nil
 		}
-		g = elementByID(w.d.Root, id)
+		g = elementByID(w.root(), id)
 		if g == nil || g.Namespace != "svg" || g.Data != "linearGradient" && g.Data != "radialGradient" {
 			return nil
 		}
 	}
 	return nil
+}
+
+// cssTransformOfSVG reads the transform attribute of an outer svg element,
+// in the SVG syntax or the CSS one, as a CSS transform: lengths without a
+// unit are pixels, angles without one degrees, and rotate() about a point
+// turns about it. It returns false for a value that is neither.
+func cssTransformOfSVG(v string) (string, bool) {
+	v = strings.TrimSpace(v)
+	if v == "" || strings.EqualFold(v, "none") {
+		return "none", v != ""
+	}
+	unit := func(a, u string) string {
+		if _, err := strconv.ParseFloat(a, 64); err == nil {
+			return a + u
+		}
+		return a
+	}
+	var out []string
+	rest := v
+	for rest = strings.TrimLeft(rest, " \t\r\n,"); rest != ""; rest = strings.TrimLeft(rest, " \t\r\n,") {
+		open := strings.IndexByte(rest, '(')
+		end := strings.IndexByte(rest, ')')
+		if open <= 0 || end < open {
+			return "", false
+		}
+		name := strings.ToLower(strings.TrimSpace(rest[:open]))
+		args := strings.FieldsFunc(rest[open+1:end], func(r rune) bool { return r == ',' || r == ' ' || r == '\t' || r == '\r' || r == '\n' })
+		rest = rest[end+1:]
+		n := len(args)
+		switch name {
+		case "matrix":
+			if n != 6 {
+				return "", false
+			}
+			out = append(out, "matrix("+strings.Join(args, ",")+")")
+		case "translate":
+			if n < 1 || n > 2 {
+				return "", false
+			}
+			y := "0"
+			if n == 2 {
+				y = args[1]
+			}
+			out = append(out, "translate("+unit(args[0], "px")+","+unit(y, "px")+")")
+		case "translatex", "translatey":
+			if n != 1 {
+				return "", false
+			}
+			out = append(out, name+"("+unit(args[0], "px")+")")
+		case "scale", "scalex", "scaley":
+			if n < 1 || n > 2 || name != "scale" && n != 1 {
+				return "", false
+			}
+			out = append(out, name+"("+strings.Join(args, ",")+")")
+		case "rotate":
+			switch n {
+			case 1:
+				out = append(out, "rotate("+unit(args[0], "deg")+")")
+			case 3:
+				cx, cy := unit(args[1], "px"), unit(args[2], "px")
+				out = append(out, "translate("+cx+","+cy+")", "rotate("+unit(args[0], "deg")+")", "translate(calc(-1 * "+cx+"),calc(-1 * "+cy+"))")
+			default:
+				return "", false
+			}
+		case "skewx", "skewy", "skew":
+			if n < 1 || n > 2 || name != "skew" && n != 1 {
+				return "", false
+			}
+			for i := range args {
+				args[i] = unit(args[i], "deg")
+			}
+			out = append(out, name+"("+strings.Join(args, ",")+")")
+		default:
+			return "", false
+		}
+	}
+	return strings.Join(out, " "), len(out) > 0
+}
+
+// withoutTransform returns a style attribute without its transform
+// declarations, which the CSS box of an outer svg element has.
+func withoutTransform(style string) string {
+	var b strings.Builder
+	for _, d := range css.ParseInline(style) {
+		switch strings.ToLower(d.Prop) {
+		case "transform", "translate", "rotate", "scale", "transform-origin", "transform-box":
+			continue
+		}
+		b.WriteString(d.Prop + ":" + d.Value)
+		if d.Important {
+			b.WriteString(" !important")
+		}
+		b.WriteString(";")
+	}
+	return b.String()
+}
+
+// useRef returns the element that the href of a <use> refers to: in the
+// document written, or in an SVG file, which is loaded as an image is,
+// with the root and the URL of that file. Without a fragment the root
+// element of the file is meant.
+func (w *svgWriter) useRef(href string) (ref, ext *xhtml.Node, extURL string) {
+	if href == "" || href == "#" || strings.HasPrefix(strings.ToLower(href), "data:") {
+		// As in browsers, <use> loads no data: URLs.
+		return nil, nil, ""
+	}
+	base, id, _ := strings.Cut(href, "#")
+	if base == "" {
+		return elementByID(w.root(), id), w.ext, w.extURL
+	}
+	from := w.d.baseURL
+	if w.ext != nil {
+		from = w.extURL
+	}
+	u := resolveURL(from, base)
+	if i := strings.IndexByte(u, '#'); i >= 0 {
+		u = u[:i]
+	}
+	if u == w.extURL && w.ext != nil {
+		ext = w.ext
+	} else if w.ext == nil && w.d.isPageURL(u) {
+		ext = nil
+	} else {
+		img := w.d.Images[u]
+		if img == nil {
+			w.d.wantImage(u)
+			return nil, nil, ""
+		}
+		si, ok := img.(*svg.Image)
+		if !ok || si.Src == "" {
+			return nil, nil, ""
+		}
+		ext, extURL = w.d.svgTree(si.Src), u
+	}
+	r := ext
+	if r == nil {
+		r = w.d.Root
+	}
+	if id != "" {
+		return elementByID(r, id), ext, extURL
+	}
+	for c := r.FirstChild; c != nil; c = c.NextSibling {
+		if c.Type == xhtml.ElementNode {
+			return c, ext, extURL
+		}
+	}
+	return nil, nil, ""
+}
+
+// extDef writes the element ref of the file ext at extURL into the
+// definitions, once, and returns the id it has there.
+func (w *svgWriter) extDef(ref, ext *xhtml.Node, extURL string) string {
+	if id, ok := w.defIDs[ref]; ok {
+		return id
+	}
+	w.ids++
+	id := fmt.Sprintf("w4w-ext-%d", w.ids)
+	if w.defIDs == nil {
+		w.defIDs = map[*xhtml.Node]string{}
+	}
+	w.defIDs[ref] = id
+	oldExt, oldURL := w.ext, w.extURL
+	w.ext, w.extURL = ext, extURL
+	start := w.b.Len()
+	w.element(ref, svgEnv{color: css.Color{A: 255}, fs: 16}, false, nil)
+	el := w.b.String()[start:]
+	w.ext, w.extURL = oldExt, oldURL
+	// Taken out of the output again, into the definitions.
+	written := w.b.String()[:start]
+	w.b.Reset()
+	w.b.WriteString(written)
+	if own := attrOf(ref, "id"); own != "" {
+		el = strings.Replace(el, `id="`+html.EscapeString(own)+`"`, `id="`+id+`"`, 1)
+	} else {
+		el = strings.Replace(el, ">", ` id="`+id+`">`, 1)
+	}
+	w.defs.WriteString(el)
+	return id
 }

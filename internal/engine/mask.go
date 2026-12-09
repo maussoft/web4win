@@ -363,12 +363,16 @@ func (p *painter) sameDoc(u string) bool {
 	if i < 0 {
 		return false
 	}
-	base := u[:i]
-	doc := p.l.doc
-	if j := strings.IndexByte(doc.URL, '#'); j >= 0 {
-		return base == doc.URL[:j]
+	return p.l.doc.isPageURL(u[:i])
+}
+
+// isPageURL tells whether the URL u, without its fragment, is that of
+// the document.
+func (d *Document) isPageURL(u string) bool {
+	if j := strings.IndexByte(d.URL, '#'); j >= 0 {
+		return u == d.URL[:j]
 	}
-	return base == doc.URL || base == doc.baseURL || base == ""
+	return u == d.URL || u == d.baseURL || u == ""
 }
 
 // svgStyleAttr returns a presentation attribute of an SVG element, or the

@@ -116,14 +116,22 @@ func URLIntegrity(s string) (string, string) {
 	}
 	integrity := ""
 	seen := map[string]bool{}
+	var params []string
 	for _, m := range f[1:] {
 		fn, a, ok := Func(m)
 		a = strings.TrimSpace(a)
-		if !ok || seen[fn] {
+		if !ok || seen[fn] && fn != "param" {
 			return "", ""
 		}
 		seen[fn] = true
 		switch fn {
+		case "param":
+			// Linked parameters, which beat those of the fragment:
+			// handed on after them, as a fragment directive.
+			if !strings.HasPrefix(a, "--") {
+				return "", ""
+			}
+			params = append(params, "param("+a+")")
 		case "cross-origin":
 			if a = strings.ToLower(a); a != "anonymous" && a != "use-credentials" {
 				return "", ""
@@ -144,7 +152,19 @@ func URLIntegrity(s string) (string, string) {
 			return "", ""
 		}
 	}
-	return Unquote(f[0]), integrity
+	u := Unquote(f[0])
+	if len(params) > 0 {
+		switch {
+		case !strings.Contains(u, "#"):
+			u += "#:~:"
+		case !strings.Contains(u, ":~:"):
+			u += ":~:"
+		default:
+			u += "&"
+		}
+		u += strings.Join(params, "&")
+	}
+	return u, integrity
 }
 
 // Length is a length that may depend on a percentage base: Px + Pct% of the
