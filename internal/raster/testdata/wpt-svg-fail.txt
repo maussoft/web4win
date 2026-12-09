@@ -120,7 +120,6 @@ svg/pservers/reftests/pattern-opacity-01.svg
 svg/pservers/reftests/pattern-transform-empty-attr.svg
 svg/pservers/reftests/percent-encoded-fragment-fill-stroke.html
 svg/pservers/reftests/radialgradient-fully-overlapping.svg
-svg/pservers/reftests/stroke-fallback-invalid-uri.svg
 svg/render/order/z-index.tentative.svg
 svg/render/reftests/blending-002.svg
 svg/render/reftests/blending-svg-2d-transform.html
@@ -129,7 +128,6 @@ svg/render/reftests/outer-svg-transform-overflow-clip.html
 svg/render/reftests/visibility-hidden-container-mask-clip.html
 svg/shapes/ellipse-05.svg
 svg/shapes/ellipse-06.svg
-svg/shapes/rect-02.svg
 svg/shapes/reftests/pathlength-002.svg
 svg/shapes/reftests/pathlength-005.html
 svg/struct/reftests/conditional-processing-never-rendered-resources.svg

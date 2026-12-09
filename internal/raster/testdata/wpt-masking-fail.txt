@@ -41,5 +41,4 @@ css/css-masking/mask-image/mask-repeat-1-svg.html
 css/css-masking/mask-image/mask-repeat-2-svg.html
 css/css-masking/mask-image/mask-repeat-3-svg.html
 css/css-masking/mask-svg-content/mask-in-pattern-different-scales.svg
-css/css-masking/mask-svg-content/mask-with-filter.svg
 css/css-masking/mask-svg-content/mask-with-rotation.svg

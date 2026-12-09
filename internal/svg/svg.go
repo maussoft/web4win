@@ -382,6 +382,8 @@ func rootTag(src string) string {
 var attrRe = map[string]*regexp.Regexp{}
 
 func init() {
+	// The initial stroke-linejoin of SVG is miter, where oksvg bevels.
+	oksvg.DefaultStyle.LineJoin = rasterx.Miter
 	for _, name := range []string{"width", "height", "viewBox", "preserveAspectRatio", "style", "id", "transform"} {
 		attrRe[name] = regexp.MustCompile(`\s` + name + `\s*=\s*("([^"]*)"|'([^']*)')`)
 	}
