@@ -518,6 +518,23 @@ func (p *painter) outline(b *Box) {
 		}
 		in := Rect{r.X - o, r.Y - o, r.W + 2*o, r.H + 2*o}
 		box := r
+		if k := st.cornerShapes(); k != nil && !rad.zero() && sty == "solid" && o+w <= 0 {
+			// Shaped corners, inset from those of the border box, which
+			// can take the whole box away.
+			b := image.Rect(int(math.Floor(box.X)), int(math.Floor(box.Y)), int(math.Ceil(box.Right())), int(math.Ceil(box.Bottom())))
+			if t, ok := p.top(); ok {
+				b = b.Intersect(image.Rect(int(math.Floor(t.X)), int(math.Floor(t.Y)), int(math.Ceil(t.Right())), int(math.Ceil(t.Bottom()))))
+			}
+			if b.Empty() || b.Dx()*b.Dy() > 1<<24 {
+				continue
+			}
+			cov := insetCoverage(b, box, rad, *k, -(o + w))
+			for i, v := range insetCoverage(b, box, rad, *k, -o) {
+				cov[i] *= 1 - v
+			}
+			p.paintCoverage(b, cov, os.BorderColor[0])
+			continue
+		}
 		if k := st.cornerShapes(); k != nil && !rad.zero() && sty == "solid" {
 			// Shaped corners, offset from those of the border box.
 			out := offsetPath(r, rad, *k, o+w)

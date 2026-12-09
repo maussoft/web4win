@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"image"
 	"image/color"
+	"image/draw"
 	"math"
 	"slices"
 
@@ -298,4 +299,19 @@ func translatedPath(p rasterx.Path, o Point) rasterx.Path {
 	var out rasterx.Path
 	p.AddTo(&rasterx.MatrixAdder{M: rasterx.Identity.Translate(o.X, o.Y), Adder: &out})
 	return out
+}
+
+// paintCoverage paints colour c over the pixels b by their coverage cov,
+// row by row, as an image, as paintLines does.
+func (p *painter) paintCoverage(b image.Rectangle, cov []float32, c css.Color) {
+	if b.Empty() || c.A == 0 || !slices.ContainsFunc(cov, func(v float32) bool { return v > 0 }) {
+		return
+	}
+	m := image.NewAlpha(image.Rect(0, 0, b.Dx(), b.Dy()))
+	for i, v := range cov {
+		m.Pix[i] = uint8(max(0, min(1, v))*255 + 0.5)
+	}
+	img := image.NewRGBA(m.Rect)
+	draw.DrawMask(img, img.Rect, image.NewUniform(color.NRGBA{c.R, c.G, c.B, c.A}), image.Point{}, m, image.Point{}, draw.Over)
+	p.emit(Op{Kind: OpImage, R: Rect{float64(b.Min.X), float64(b.Min.Y), float64(b.Dx()), float64(b.Dy())}, Img: img})
 }
