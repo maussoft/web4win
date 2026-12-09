@@ -305,6 +305,13 @@ func (w *svgWriter) attrs(c *xhtml.Node, props map[string]string, env svgEnv, ro
 			continue
 		}
 		v := a.Val
+		if root && k == "transform" {
+			// The transform of the root moves its CSS box, see hints.
+			continue
+		}
+		if root && k == "style" {
+			v = withoutTransform(v)
+		}
 		if !root && k != "style" {
 			if vv, ok := svgValue(k, v, env); ok {
 				v = vv
@@ -1320,4 +1327,99 @@ func (w *svgWriter) stops(g *xhtml.Node) []svgStop {
 		}
 	}
 	return nil
+}
+
+// cssTransformOfSVG reads the transform attribute of an outer svg element,
+// in the SVG syntax or the CSS one, as a CSS transform: lengths without a
+// unit are pixels, angles without one degrees, and rotate() about a point
+// turns about it. It returns false for a value that is neither.
+func cssTransformOfSVG(v string) (string, bool) {
+	v = strings.TrimSpace(v)
+	if v == "" || strings.EqualFold(v, "none") {
+		return "none", v != ""
+	}
+	unit := func(a, u string) string {
+		if _, err := strconv.ParseFloat(a, 64); err == nil {
+			return a + u
+		}
+		return a
+	}
+	var out []string
+	rest := v
+	for rest = strings.TrimLeft(rest, " \t\r\n,"); rest != ""; rest = strings.TrimLeft(rest, " \t\r\n,") {
+		open := strings.IndexByte(rest, '(')
+		end := strings.IndexByte(rest, ')')
+		if open <= 0 || end < open {
+			return "", false
+		}
+		name := strings.ToLower(strings.TrimSpace(rest[:open]))
+		args := strings.FieldsFunc(rest[open+1:end], func(r rune) bool { return r == ',' || r == ' ' || r == '\t' || r == '\r' || r == '\n' })
+		rest = rest[end+1:]
+		n := len(args)
+		switch name {
+		case "matrix":
+			if n != 6 {
+				return "", false
+			}
+			out = append(out, "matrix("+strings.Join(args, ",")+")")
+		case "translate":
+			if n < 1 || n > 2 {
+				return "", false
+			}
+			y := "0"
+			if n == 2 {
+				y = args[1]
+			}
+			out = append(out, "translate("+unit(args[0], "px")+","+unit(y, "px")+")")
+		case "translatex", "translatey":
+			if n != 1 {
+				return "", false
+			}
+			out = append(out, name+"("+unit(args[0], "px")+")")
+		case "scale", "scalex", "scaley":
+			if n < 1 || n > 2 || name != "scale" && n != 1 {
+				return "", false
+			}
+			out = append(out, name+"("+strings.Join(args, ",")+")")
+		case "rotate":
+			switch n {
+			case 1:
+				out = append(out, "rotate("+unit(args[0], "deg")+")")
+			case 3:
+				cx, cy := unit(args[1], "px"), unit(args[2], "px")
+				out = append(out, "translate("+cx+","+cy+")", "rotate("+unit(args[0], "deg")+")", "translate(calc(-1 * "+cx+"),calc(-1 * "+cy+"))")
+			default:
+				return "", false
+			}
+		case "skewx", "skewy", "skew":
+			if n < 1 || n > 2 || name != "skew" && n != 1 {
+				return "", false
+			}
+			for i := range args {
+				args[i] = unit(args[i], "deg")
+			}
+			out = append(out, name+"("+strings.Join(args, ",")+")")
+		default:
+			return "", false
+		}
+	}
+	return strings.Join(out, " "), len(out) > 0
+}
+
+// withoutTransform returns a style attribute without its transform
+// declarations, which the CSS box of an outer svg element has.
+func withoutTransform(style string) string {
+	var b strings.Builder
+	for _, d := range css.ParseInline(style) {
+		switch strings.ToLower(d.Prop) {
+		case "transform", "translate", "rotate", "scale", "transform-origin", "transform-box":
+			continue
+		}
+		b.WriteString(d.Prop + ":" + d.Value)
+		if d.Important {
+			b.WriteString(" !important")
+		}
+		b.WriteString(";")
+	}
+	return b.String()
 }

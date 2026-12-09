@@ -7,7 +7,6 @@ svg/coordinate-systems/outer-svg-transform-attribute-002.html
 svg/coordinate-systems/outer-svg-transform-attribute-003.html
 svg/coordinate-systems/outer-svg-transform-attribute-individual-transform-properties-001.html
 svg/coordinate-systems/outer-svg-transform-attribute-stacking-context-001.html
-svg/coordinate-systems/outer-svg-transform-attribute-zoom-001.html
 svg/coordinate-systems/outer-svg-transform-attribute-zoom-002.html
 svg/coordinate-systems/view-invalid-viewBox.html
 svg/coordinate-systems/view-transform-viewBox.html
@@ -87,7 +86,6 @@ svg/painting/reftests/non-scaling-stroke-008.html
 svg/painting/reftests/non-scaling-stroke-009.html
 svg/painting/reftests/non-scaling-stroke-010.html
 svg/painting/reftests/non-scaling-stroke-non-uniform-scale.html
-svg/painting/reftests/non-scaling-stroke-outer-svg-transform.html
 svg/painting/reftests/non-scaling-stroke-paint-server-transform.html
 svg/painting/reftests/non-scaling-stroke-with-none-preserve-aspect-ratio.html
 svg/painting/reftests/paint-context-003.svg
@@ -136,7 +134,6 @@ svg/shapes/reftests/pathlength-005.html
 svg/struct/reftests/conditional-processing-never-rendered-resources.svg
 svg/struct/reftests/outer-svg-css-transform-in-html-scale.html
 svg/struct/reftests/outer-svg-transform-in-html-scale.html
-svg/struct/reftests/outer-svg-transform-in-html.html
 svg/struct/reftests/requiredextensions-xhtml.tentative.svg
 svg/struct/reftests/use-encoding.svg
 svg/struct/reftests/use-external-html-resource-with-content-type-svg.html

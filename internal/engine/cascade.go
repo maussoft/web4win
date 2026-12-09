@@ -846,6 +846,15 @@ func hints(n *html.Node, u css.Units, container *html.Node) []css.Decl {
 				}
 			}
 		}
+		if n.DataAtom == atom.Svg {
+			// The transform attribute of an outer svg element moves its
+			// box, as the transform property does.
+			if v, ok := attr("transform"); ok {
+				if t, ok := cssTransformOfSVG(v); ok {
+					add("transform", t)
+				}
+			}
+		}
 		if n.DataAtom == atom.Video || n.DataAtom == atom.Svg {
 			break
 		}
