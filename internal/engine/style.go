@@ -132,6 +132,7 @@ type Style struct {
 	TextFit                        TextFit // text-fit
 	ListType, ListPos, ListImage   string
 	ListGradient                   *Gradient // list-style-image as a gradient
+	ListRes                        float64   // the resolution of ListImage, from image-set(), 0 for 1
 	BorderCollapse                 bool
 	BorderSpacing, BorderSpacingV  float64 // horizontal and vertical
 	FlexDir, FlexWrap              string
@@ -238,7 +239,7 @@ func (s *Style) inherit() *Style {
 	c.fill, c.stroke, c.StrokeW = s.fill, s.stroke, s.StrokeW
 	c.Direction = s.Direction
 	c.CaptionBottom = s.CaptionBottom
-	c.ListType, c.ListPos, c.ListImage, c.ListGradient = s.ListType, s.ListPos, s.ListImage, s.ListGradient
+	c.ListType, c.ListPos, c.ListImage, c.ListGradient, c.ListRes = s.ListType, s.ListPos, s.ListImage, s.ListGradient, s.ListRes
 	c.Visibility, c.BorderCollapse, c.BorderSpacing, c.Cursor = s.Visibility, s.BorderCollapse, s.BorderSpacing, s.Cursor
 	c.Pixelated, c.NoOrient = s.Pixelated, s.NoOrient
 	c.BorderSpacingV = s.BorderSpacingV
@@ -1435,7 +1436,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		}
 	case "list-style-image":
 		if img, ok := s.parseBgImage(v, baseURL); ok {
-			s.ListImage, s.ListGradient = img.URL, img.Gradient
+			s.ListImage, s.ListGradient, s.ListRes = img.URL, img.Gradient, img.Res
 		}
 	case "list-style":
 		// The shorthand sets what it does not name to the initial value.
@@ -1443,6 +1444,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		// ever is not named, or both.
 		typ, pos, img := "disc", "outside", ""
 		var grad *Gradient
+		var res float64
 		hasType, hasImg, hasPos, nones := false, false, false, 0
 		for _, x := range css.Fields(v) {
 			lx := strings.ToLower(x)
@@ -1452,12 +1454,13 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 					return
 				}
 				pos, hasPos = lx, true
-			case css.URL(x) != "" || strings.Contains(lx, "gradient("):
+			case css.URL(x) != "" || strings.Contains(lx, "gradient(") || strings.HasPrefix(lx, "image(") ||
+				strings.HasPrefix(lx, "image-set(") || strings.HasPrefix(lx, "-webkit-image-set("):
 				bi, ok := s.parseBgImage(x, baseURL)
 				if hasImg || !ok {
 					return
 				}
-				img, grad, hasImg = bi.URL, bi.Gradient, true
+				img, grad, res, hasImg = bi.URL, bi.Gradient, bi.Res, true
 			case lx == "none":
 				nones++
 			default:
@@ -1476,7 +1479,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		case nones >= 1 && !hasType:
 			typ = "none"
 		}
-		s.ListType, s.ListPos, s.ListImage, s.ListGradient = typ, pos, img, grad
+		s.ListType, s.ListPos, s.ListImage, s.ListGradient, s.ListRes = typ, pos, img, grad, res
 	case "border-collapse":
 		if lv == "collapse" || lv == "separate" {
 			s.BorderCollapse = lv == "collapse"
@@ -2274,6 +2277,20 @@ func parseContent(v string) ([]string, bool) {
 			out = append(out, "\x00attr:"+strings.TrimSpace(a))
 		case strings.HasPrefix(lx, "url("):
 			out = append(out, "\x00url:"+css.URL(x))
+		case strings.HasPrefix(lx, "image-set(") || strings.HasPrefix(lx, "-webkit-image-set("):
+			_, args, _ := css.Func(x)
+			img, ok := (&Style{}).parseImageSet(args, "")
+			if !ok {
+				return nil, false
+			}
+			if img.URL != "" {
+				// The resolution follows the URL.
+				c := "\x00url:" + img.URL
+				if img.Res > 0 {
+					c += "\x00" + strconv.FormatFloat(img.Res, 'g', -1, 64)
+				}
+				out = append(out, c)
+			}
 		case lx == "/":
 			return out, true // alt text follows
 		case strings.Contains(lx, "gradient(") || strings.Contains(lx, "image-set(") || strings.HasPrefix(lx, "image(") ||
@@ -2607,12 +2624,12 @@ func (s *Style) copyProp(prop string, p *Style) {
 	case "list-style", "list-style-type":
 		s.ListType = p.ListType
 		if prop == "list-style" {
-			s.ListPos, s.ListImage, s.ListGradient = p.ListPos, p.ListImage, p.ListGradient
+			s.ListPos, s.ListImage, s.ListGradient, s.ListRes = p.ListPos, p.ListImage, p.ListGradient, p.ListRes
 		}
 	case "list-style-position":
 		s.ListPos = p.ListPos
 	case "list-style-image":
-		s.ListImage, s.ListGradient = p.ListImage, p.ListGradient
+		s.ListImage, s.ListGradient, s.ListRes = p.ListImage, p.ListGradient, p.ListRes
 	case "appearance", "-webkit-appearance", "-moz-appearance":
 		s.AppearanceNone = p.AppearanceNone
 	case "box-sizing":
@@ -2978,11 +2995,19 @@ func familyKey(f string) string {
 
 // Gradient is a linear, radial or conic gradient.
 type Gradient struct {
-	Angle     float64 // in degrees: 180 runs to the bottom, 90 to the right
+	Angle float64 // in degrees: 180 runs to the bottom, 90 to the right
+	// To a corner, the direction: -1 or 1 across and down, and the
+	// angle is that of the box, where the middle of the gradient runs
+	// through the other two corners.
+	Corner    [2]float64
 	Stops     []GradientStop
 	Repeating bool
 	Radial    *RadialShape // nil for a linear or conic gradient
 	Conic     *ConicShape  // nil for a linear or radial gradient
+	// The colour space the stops are mixed in and its hue interpolation
+	// method, "" for the default: sRGB when all stops are legacy
+	// colours, else Oklab.
+	Space, HueMethod string
 }
 
 // ConicShape is where a conic gradient starts: the angle of its first
@@ -2991,6 +3016,8 @@ type Gradient struct {
 type ConicShape struct {
 	From   float64    // in degrees
 	CX, CY css.Length // the centre
+
+	space, hueMethod string // the colour interpolation method, as parsed
 }
 
 // RadialShape is the ending shape of a radial gradient: a circle or an
@@ -3006,6 +3033,7 @@ type RadialShape struct {
 // A colour hint, a position between two stops, is a stop with Hint set.
 type GradientStop struct {
 	Color css.Color
+	Val   css.ColorValue // the colour as written, to mix in other spaces
 	Pos   css.Length
 	// The colour as written when it uses currentColor, which it is
 	// resolved with for each box.
@@ -3018,9 +3046,29 @@ type GradientStop struct {
 func (s *Style) parseGradient(name, args string) *Gradient {
 	g := &Gradient{Angle: 180, Repeating: strings.Contains(name, "repeating-")}
 	parts := css.SplitTop(args, ',')
-	if len(parts) > 0 && strings.Contains(name, "radial-gradient") {
-		r, isShape, ok := s.parseRadialShape(css.Fields(strings.TrimSpace(parts[0])))
+	// The colour interpolation method, before or after the direction or
+	// shape; conic gradients parse it with their shape.
+	first, methodOnly := "", false
+	if len(parts) > 0 && !strings.Contains(name, "conic-gradient") {
+		ws, space, hue, found, ok := cutInterpolation(css.Fields(strings.TrimSpace(parts[0])))
 		if !ok {
+			return nil
+		}
+		if found {
+			g.Space, g.HueMethod = space, hue
+			first = strings.Join(ws, " ")
+			if first == "" {
+				parts, methodOnly = parts[1:], true
+			} else {
+				parts[0] = first
+			}
+		}
+	}
+	if methodOnly && strings.Contains(name, "radial-gradient") {
+		g.Radial = &RadialShape{Size: "farthest-corner", CX: css.Pct(50), CY: css.Pct(50)}
+	} else if len(parts) > 0 && strings.Contains(name, "radial-gradient") {
+		r, isShape, ok := s.parseRadialShape(css.Fields(strings.TrimSpace(parts[0])))
+		if !ok || first != "" && !isShape {
 			return nil
 		}
 		g.Radial = r
@@ -3034,12 +3082,13 @@ func (s *Style) parseGradient(name, args string) *Gradient {
 		if !ok {
 			return nil
 		}
-		g.Conic = c
+		g.Conic, g.Space, g.HueMethod = c, c.space, c.hueMethod
 		if isShape {
 			parts = parts[1:]
 		}
 	}
-	if len(parts) > 0 && strings.Contains(name, "linear-gradient") {
+	if len(parts) > 0 && !methodOnly && strings.Contains(name, "linear-gradient") {
+		dir := first
 		first := strings.ToLower(strings.TrimSpace(parts[0]))
 		if strings.HasPrefix(first, "to ") {
 			var dx, dy float64
@@ -3056,20 +3105,27 @@ func (s *Style) parseGradient(name, args string) *Gradient {
 				}
 			}
 			g.Angle = math.Mod(math.Atan2(dx, -dy)*180/math.Pi+360, 360)
+			if dx != 0 && dy != 0 {
+				g.Corner = [2]float64{dx, dy}
+			}
 			parts = parts[1:]
 		} else if a, ok := parseAngle(first); ok {
 			g.Angle = a
 			parts = parts[1:]
+		} else if dir != "" {
+			return nil // an interpolation method with something else
 		}
 	}
 	for _, part := range parts {
 		var c css.Color
+		var val css.ColorValue
 		var cur string
 		found := false
 		var pos []css.Length
 		for _, w := range css.Fields(part) {
 			if cc, uc, ok := css.ParseColor(w); ok && !found {
 				c, found = cc, true
+				val, _ = css.ParseColorValue(w, css.Color{})
 				if uc {
 					cur = w
 				}
@@ -3095,7 +3151,7 @@ func (s *Style) parseGradient(name, args string) *Gradient {
 			pos = []css.Length{css.Auto}
 		}
 		for _, l := range pos {
-			g.Stops = append(g.Stops, GradientStop{Color: c, Pos: l, Cur: cur})
+			g.Stops = append(g.Stops, GradientStop{Color: c, Val: val, Pos: l, Cur: cur})
 		}
 	}
 	if len(g.Stops) == 0 || g.Stops[len(g.Stops)-1].Hint {
@@ -3105,9 +3161,8 @@ func (s *Style) parseGradient(name, args string) *Gradient {
 }
 
 // parseConicShape parses the first argument of conic-gradient(): the
-// angle it starts at, its centre and its colour interpolation method,
-// which is accepted but not used: the stops are mixed in sRGB as in the
-// other gradients. isShape is false when it is a colour stop.
+// angle it starts at, its centre and its colour interpolation method.
+// isShape is false when it is a colour stop.
 func (s *Style) parseConicShape(ws []string) (c *ConicShape, isShape, ok bool) {
 	c = &ConicShape{CX: css.Pct(50), CY: css.Pct(50)}
 	if len(ws) == 0 {
@@ -3142,10 +3197,14 @@ func (s *Style) parseConicShape(ws []string) (c *ConicShape, isShape, ok bool) {
 			// A colour space, maybe with a hue interpolation method,
 			// before or after the angle and position.
 			in = true
-			i += 2
-			if i+1 < len(ws) && strings.EqualFold(ws[i+1], "hue") {
-				i += 2
+			n := 2
+			if i+3 < len(ws) && strings.EqualFold(ws[i+3], "hue") {
+				n = 4
 			}
+			if c.space, c.hueMethod, ok = css.ParseInterpolation(ws[i : i+n]); !ok {
+				return c, true, false
+			}
+			i += n
 			if i < len(ws) && (from || at) {
 				return c, true, false
 			}
@@ -3157,6 +3216,36 @@ func (s *Style) parseConicShape(ws []string) (c *ConicShape, isShape, ok bool) {
 		c.From = 0
 	}
 	return c, true, true
+}
+
+// cutInterpolation takes the <color-interpolation-method> from the
+// start or the end of the words of a gradient's first argument. found
+// tells that there is one; ok is false when it is not valid.
+func cutInterpolation(ws []string) (rest []string, space, hueMethod string, found, ok bool) {
+	for i, w := range ws {
+		if !strings.EqualFold(w, "in") {
+			continue
+		}
+		n := 2
+		if i+3 < len(ws) && strings.EqualFold(ws[i+3], "hue") {
+			n = 4
+		}
+		if i+n > len(ws) || i != 0 && i+n != len(ws) {
+			return ws, "", "", true, false
+		}
+		space, hueMethod, ok = css.ParseInterpolation(ws[i : i+n])
+		if !ok {
+			return ws, "", "", true, false
+		}
+		rest = append(append([]string(nil), ws[:i]...), ws[i+n:]...)
+		for _, x := range rest {
+			if strings.EqualFold(x, "in") {
+				return ws, "", "", true, false
+			}
+		}
+		return rest, space, hueMethod, true, true
+	}
+	return ws, "", "", false, true
 }
 
 // conicPctRe matches the percentages in a math function of a position of

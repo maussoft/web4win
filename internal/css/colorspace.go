@@ -198,11 +198,7 @@ func fromXYZ(space string, x [3]float64) [3]float64 {
 	case "hsl":
 		return rgbToHSL(fromXYZ("srgb", x))
 	case "hwb":
-		h := rgbToHSL(fromXYZ("srgb", x))
-		rgb := fromXYZ("srgb", x)
-		w := min(rgb[0], rgb[1], rgb[2])
-		b := 1 - max(rgb[0], rgb[1], rgb[2])
-		return [3]float64{h[0], w * 100, b * 100}
+		return rgbToHWB(fromXYZ("srgb", x))
 	case "lab":
 		return xyz50ToLab(d65ToD50.mul(x))
 	case "lch":
@@ -316,6 +312,14 @@ func rgbToHSL(c [3]float64) [3]float64 {
 	return [3]float64{h, s * 100, l * 100}
 }
 
+// rgbToHWB converts sRGB to HWB.
+func rgbToHWB(rgb [3]float64) [3]float64 {
+	h := rgbToHSL(rgb)
+	w := min(rgb[0], rgb[1], rgb[2])
+	b := 1 - max(rgb[0], rgb[1], rgb[2])
+	return [3]float64{h[0], w * 100, b * 100}
+}
+
 // convertColor converts the channels of a colour from one space to
 // another.
 func convertColor(from, to string, c [3]float64) [3]float64 {
@@ -328,6 +332,16 @@ func convertColor(from, to string, c [3]float64) [3]float64 {
 	}
 	if from == "hwb" && to == "srgb" {
 		return hwbToRGB(c[0], c[1]/100, c[2]/100)
+	}
+	// Between the forms of sRGB directly, so that grays keep a hue of
+	// 0 and no rounding errors of XYZ.
+	if from == "srgb" || from == "hsl" || from == "hwb" {
+		switch to {
+		case "hsl":
+			return rgbToHSL(convertColor(from, "srgb", c))
+		case "hwb":
+			return rgbToHWB(convertColor(from, "srgb", c))
+		}
 	}
 	return fromXYZ(to, toXYZ(from, c))
 }

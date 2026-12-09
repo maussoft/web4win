@@ -2,9 +2,13 @@ package fetch
 
 import (
 	"bytes"
+	"compress/zlib"
 	"encoding/binary"
+	"encoding/hex"
 	"image"
 	"image/draw"
+	"io"
+	"strings"
 )
 
 // Oriented is an image whose EXIF data says to show it turned or
@@ -57,6 +61,11 @@ func exifOrientation(data []byte) int {
 			}
 			if typ == "eXIf" {
 				return tiffOrientation(data[i+8 : i+8+n])
+			}
+			if typ == "zTXt" {
+				if e := rawProfileExif(data[i+8 : i+8+n]); e != nil {
+					return tiffOrientation(e)
+				}
 			}
 			i += 12 + n
 		}
@@ -138,4 +147,31 @@ func Orient(img image.Image, o int) image.Image {
 		}
 	}
 	return out
+}
+
+// rawProfileExif returns the EXIF data of a zTXt chunk of a PNG file
+// with the keyword "Raw profile type exif", as ImageMagick writes it:
+// compressed text of a name, a length and the data in hexadecimal.
+func rawProfileExif(chunk []byte) []byte {
+	key, rest, ok := bytes.Cut(chunk, []byte{0})
+	if !ok || string(key) != "Raw profile type exif" && string(key) != "Raw profile type APP1" || len(rest) < 1 || rest[0] != 0 {
+		return nil
+	}
+	zr, err := zlib.NewReader(bytes.NewReader(rest[1:]))
+	if err != nil {
+		return nil
+	}
+	text, err := io.ReadAll(io.LimitReader(zr, 1<<20))
+	if err != nil {
+		return nil
+	}
+	f := strings.Fields(string(text))
+	if len(f) < 3 {
+		return nil
+	}
+	b, err := hex.DecodeString(strings.Join(f[2:], ""))
+	if err != nil {
+		return nil
+	}
+	return bytes.TrimPrefix(b, []byte("Exif\x00\x00"))
 }

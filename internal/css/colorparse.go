@@ -28,6 +28,10 @@ type colorVal struct {
 	c     [3]float64
 	a     float64
 	none  [4]bool
+	// legacy tells that the colour is one of the legacy sRGB forms:
+	// a hex or named colour, or rgb(), hsl() or hwb() without missing
+	// channels, which gradients mix in sRGB.
+	legacy bool
 }
 
 type colorParser struct {
@@ -60,7 +64,7 @@ func (v colorVal) rgba() Color {
 }
 
 func srgbVal(c Color) colorVal {
-	return colorVal{space: "srgb", c: [3]float64{float64(c.R) / 255, float64(c.G) / 255, float64(c.B) / 255}, a: float64(c.A) / 255}
+	return colorVal{space: "srgb", c: [3]float64{float64(c.R) / 255, float64(c.G) / 255, float64(c.B) / 255}, a: float64(c.A) / 255, legacy: true}
 }
 
 // deprecatedColors are the system colours that CSS Color 4 makes the same
@@ -83,7 +87,7 @@ func (p *colorParser) parse(s string) (colorVal, bool) {
 		p.usedCur = true
 		return srgbVal(p.cur), true
 	case "transparent":
-		return colorVal{space: "srgb"}, true
+		return colorVal{space: "srgb", legacy: true}, true
 	}
 	if strings.HasPrefix(s, "#") {
 		c, ok := parseHex(s[1:])
@@ -125,9 +129,9 @@ func (p *colorParser) parse(s string) (colorVal, bool) {
 			lum += srgbToXYZ[1][i] * srgbLinear(float64(ch)/255)
 		}
 		if 1.05/(lum+0.05) >= (lum+0.05)/0.05 {
-			return colorVal{space: "srgb", c: [3]float64{1, 1, 1}, a: 1}, true
+			return colorVal{space: "srgb", c: [3]float64{1, 1, 1}, a: 1, legacy: true}, true
 		}
-		return colorVal{space: "srgb", a: 1}, true
+		return colorVal{space: "srgb", a: 1, legacy: true}, true
 	case "rgb", "rgba", "hsl", "hsla", "hwb", "lab", "lch", "oklab", "oklch", "color":
 		return p.fn(name, args)
 	}
@@ -256,6 +260,7 @@ func (p *colorParser) fn(name, args string) (colorVal, bool) {
 		v.a, v.none[3] = origin.a, origin.none[3]
 	}
 	v.clampChannels(name != "color")
+	v.legacy = origin == nil && (space == "srgb" && name != "color" || space == "hsl" || space == "hwb") && v.none == [4]bool{}
 	return v, true
 }
 
@@ -314,7 +319,7 @@ func legacyColorFn(name string, parts []string) (colorVal, bool) {
 	if len(parts) != 3 && len(parts) != 4 {
 		return colorVal{}, false
 	}
-	v := colorVal{a: 1}
+	v := colorVal{a: 1, legacy: true}
 	var d [3]Dim
 	for i := range 3 {
 		var ok bool
@@ -421,36 +426,58 @@ func convertVal(v colorVal, to string) colorVal {
 	return r
 }
 
+// ParseInterpolation parses a <color-interpolation-method>, the words
+// "in", a colour space and for a polar space maybe a hue interpolation
+// method and "hue". The hue method is "shorter" when not given.
+func ParseInterpolation(f []string) (space, hueMethod string, ok bool) {
+	if len(f) < 2 || !strings.EqualFold(f[0], "in") {
+		return "", "", false
+	}
+	space, hueMethod = strings.ToLower(f[1]), "shorter"
+	switch {
+	case len(f) == 2:
+	case len(f) == 4 && strings.EqualFold(f[3], "hue"):
+		hueMethod = strings.ToLower(f[2])
+		switch hueMethod {
+		case "shorter", "longer", "increasing", "decreasing":
+		default:
+			return "", "", false
+		}
+		if hueIndex(space) < 0 {
+			return "", "", false
+		}
+	default:
+		return "", "", false
+	}
+	if space == "xyz" {
+		space = "xyz-d65"
+	}
+	if !predefinedSpaces[space] && channelNames[space] == [3]string{} {
+		return "", "", false
+	}
+	return space, hueMethod, true
+}
+
 // mix parses color-mix(in space, a p1, b p2).
 func (p *colorParser) mix(args string) (colorVal, bool) {
 	parts := SplitTop(args, ',')
 	space, hueMethod := "oklab", "shorter"
 	if f := Fields(parts[0]); len(f) > 0 && f[0] == "in" {
 		parts = parts[1:]
-		switch {
-		case len(f) == 2:
-		case len(f) == 4 && f[3] == "hue" && (f[2] == "shorter" || f[2] == "longer" || f[2] == "increasing" || f[2] == "decreasing"):
-			hueMethod = f[2]
-		default:
-			return colorVal{}, false
-		}
-		space = f[1]
-		if space == "xyz" {
-			space = "xyz-d65"
-		}
-		if !predefinedSpaces[space] && channelNames[space] == [3]string{} {
-			return colorVal{}, false
-		}
-		if len(f) == 4 && hueIndex(space) < 0 {
+		var ok bool
+		if space, hueMethod, ok = ParseInterpolation(f); !ok {
 			return colorVal{}, false
 		}
 	}
-	if len(parts) != 2 {
+	// One colour or more, each with an optional percentage.
+	n := len(parts)
+	if n == 0 {
 		return colorVal{}, false
 	}
-	var cols [2]colorVal
-	var pcts [2]float64
-	var given [2]bool
+	cols := make([]colorVal, n)
+	pcts := make([]float64, n)
+	given := make([]bool, n)
+	sumGiven, nGiven := 0.0, 0
 	for i, part := range parts {
 		f := Fields(part)
 		if len(f) == 0 || len(f) > 2 {
@@ -469,6 +496,8 @@ func (p *colorParser) mix(args string) (colorVal, bool) {
 				return colorVal{}, false
 			}
 			pcts[i], given[i] = d.V, true
+			sumGiven += d.V
+			nGiven++
 		}
 		c, ok := p.parse(f[ci])
 		if !ok {
@@ -476,22 +505,37 @@ func (p *colorParser) mix(args string) (colorVal, bool) {
 		}
 		cols[i] = c
 	}
-	switch {
-	case !given[0] && !given[1]:
-		pcts = [2]float64{50, 50}
-	case !given[0]:
-		pcts[0] = 100 - pcts[1]
-	case !given[1]:
-		pcts[1] = 100 - pcts[0]
+	// The colours without a percentage share what the others leave.
+	if nGiven < n {
+		each := max(0, 100-sumGiven) / float64(n-nGiven)
+		for i := range pcts {
+			if !given[i] {
+				pcts[i] = each
+			}
+		}
 	}
-	sum := pcts[0] + pcts[1]
+	sum := 0.0
+	for _, v := range pcts {
+		sum += v
+	}
 	if sum == 0 {
 		return colorVal{}, false
 	}
 	mult := min(1, sum/100)
-	t := pcts[1] / sum
-	r := interpolate(convertVal(cols[0], space), convertVal(cols[1], space), t, hueMethod)
+	// Mixed one after the other, each with its share of the colours so
+	// far.
+	r := convertVal(cols[0], space)
+	acc := pcts[0]
+	for i := 1; i < n; i++ {
+		acc += pcts[i]
+		t := 0.0
+		if acc > 0 {
+			t = pcts[i] / acc
+		}
+		r = interpolate(r, convertVal(cols[i], space), t, hueMethod)
+	}
 	r.a *= mult
+	r.legacy = false
 	return r, true
 }
 
@@ -566,4 +610,55 @@ func interpolate(a, b colorVal, t float64, hueMethod string) colorVal {
 		r.a = 0
 	}
 	return r
+}
+
+// ColorValue is a colour as written, in its own colour space and with
+// its missing channels, for mixing in another space.
+type ColorValue struct{ v colorVal }
+
+// ParseColorValue parses a colour value with cur as currentColor.
+func ParseColorValue(s string, cur Color) (ColorValue, bool) {
+	p := colorParser{cur: cur}
+	v, ok := p.parse(s)
+	return ColorValue{v}, ok
+}
+
+// ColorValueOf is the sRGB colour c as a ColorValue, a legacy colour.
+func ColorValueOf(c Color) ColorValue { return ColorValue{srgbVal(c)} }
+
+// Legacy tells that the colour is in one of the legacy sRGB forms: hex,
+// named, rgb(), hsl() or hwb() without missing channels.
+func (c ColorValue) Legacy() bool { return c.v.legacy }
+
+// RGBA maps the colour into sRGB.
+func (c ColorValue) RGBA() Color { return c.v.rgba() }
+
+// HasMissing tells that a channel or the alpha of the colour is missing.
+func (c ColorValue) HasMissing() bool { return c.v.none != [4]bool{} }
+
+// Valid tells that the colour is set: the zero ColorValue is not.
+func (c ColorValue) Valid() bool { return c.v.space != "" }
+
+// ColorRamp returns the colour a fraction t of the way from a to b,
+// mixed in space with the hue interpolation method, as in a gradient:
+// red, green, blue and alpha from 0 to 1, mapped into sRGB, the colour
+// premultiplied by the alpha.
+func ColorRamp(a, b ColorValue, space, hueMethod string) func(t float64) [4]float64 {
+	x, y := convertVal(a.v, space), convertVal(b.v, space)
+	return func(t float64) [4]float64 {
+		v := interpolate(x, y, t, hueMethod)
+		c := v.c
+		for i := range 3 {
+			if v.none[i] {
+				c[i] = 0
+			}
+		}
+		al := v.a
+		if v.none[3] {
+			al = 0
+		}
+		al = max(0, min(1, al))
+		rgb := toSRGB(v.space, c)
+		return [4]float64{rgb[0] * al, rgb[1] * al, rgb[2] * al, al}
+	}
 }

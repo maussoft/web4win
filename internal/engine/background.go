@@ -10,9 +10,21 @@ import (
 type BgImage struct {
 	URL      string
 	Gradient *Gradient
+	Alt      *BgImage // with a URL, the image to show when it fails to load
+	// The resolution of the image in image pixels per CSS pixel, from
+	// image-set(), 0 for 1: its natural size is divided by it.
+	Res float64
+	// The images of a cross-fade(), with their percentages.
+	Fade []FadeImage
 }
 
-func (i BgImage) none() bool { return i.URL == "" && i.Gradient == nil }
+// FadeImage is an image of a cross-fade() and its percentage.
+type FadeImage struct {
+	Img BgImage
+	Pct float64
+}
+
+func (i BgImage) none() bool { return i.URL == "" && i.Gradient == nil && i.Fade == nil }
 
 // BgSize is a value of background-size.
 type BgSize struct {
@@ -129,29 +141,17 @@ func (s *Style) parseBgImage(x, baseURL string) (BgImage, bool) {
 			}
 		}
 		return BgImage{}, false
+	case name == "image":
+		return s.parseImageFn(args, baseURL)
+	case name == "cross-fade":
+		return s.parseCrossFade(args, baseURL)
 	case strings.Contains(name, "gradient"):
 		if g := s.parseGradient(name, args); g != nil {
 			return BgImage{Gradient: g}, true
 		}
 		return BgImage{}, false
 	case name == "image-set" || name == "-webkit-image-set":
-		// The first image of the set.
-		for _, w := range css.Fields(args) {
-			if u, meta := css.URLIntegrity(w); u != "" {
-				return BgImage{URL: withIntegrity(resolveURL(baseURL, u), meta)}, true
-			}
-			if q := css.Unquote(w); q != w {
-				return BgImage{URL: resolveURL(baseURL, q)}, true
-			}
-			// A gradient, which has no natural size for a resolution
-			// to change.
-			if gn, ga, ok := css.Func(w); ok && strings.HasSuffix(gn, "gradient") {
-				if g := s.parseGradient(gn, ga); g != nil {
-					return BgImage{Gradient: g}, true
-				}
-				return BgImage{}, false
-			}
-		}
+		return s.parseImageSet(args, baseURL)
 	}
 	return BgImage{}, false
 }
@@ -728,4 +728,207 @@ func (s *Style) setShadows(v string) {
 		out = append(out, sh)
 	}
 	s.Shadows = out
+}
+
+// parseImageFn parses the arguments of image(): an image and a colour
+// to show when it cannot be loaded, or a colour by itself, an image of
+// that colour without a natural size. As in earlier drafts, there may be
+// more images, each shown when the ones before cannot be loaded. The
+// direction it may start with is not used.
+func (s *Style) parseImageFn(args, baseURL string) (BgImage, bool) {
+	args = strings.TrimSpace(args)
+	if f := css.Fields(args); len(f) > 0 {
+		if w := strings.ToLower(f[0]); w == "ltr" || w == "rtl" {
+			args = strings.TrimSpace(args[len(f[0]):])
+		}
+	}
+	parts := css.SplitTop(args, ',')
+	if len(parts) == 0 {
+		return BgImage{}, false
+	}
+	var img BgImage
+	if col := strings.TrimSpace(parts[len(parts)-1]); col != "" {
+		if c, uc, ok := css.ParseColor(col); ok {
+			val, _ := css.ParseColorValue(col, css.Color{})
+			stop := GradientStop{Color: c, Val: val, Pos: css.Auto}
+			if uc {
+				stop.Cur = col
+			}
+			img.Gradient = &Gradient{Angle: 180, Stops: []GradientStop{stop}}
+			parts = parts[:len(parts)-1]
+		}
+	}
+	for i := len(parts) - 1; i >= 0; i-- {
+		src := strings.TrimSpace(parts[i])
+		u := css.URL(src)
+		if q := css.Unquote(src); u == "" && q != src {
+			u = q
+		}
+		if u == "" {
+			return BgImage{}, false
+		}
+		alt := img
+		img = BgImage{URL: resolveURL(baseURL, u)}
+		if !alt.none() {
+			img.Alt = &alt
+		}
+	}
+	return img, !img.none()
+}
+
+// imageSetTypes are the media types image-set() can pick.
+var imageSetTypes = map[string]bool{
+	"image/png": true, "image/jpeg": true, "image/jpg": true, "image/pjpeg": true, "image/gif": true,
+	"image/webp": true, "image/bmp": true, "image/x-ms-bmp": true, "image/svg+xml": true,
+	"image/x-icon": true, "image/vnd.microsoft.icon": true,
+}
+
+// parseImageSet parses the arguments of image-set(): images, each with
+// a resolution and a type. Of those of a type that can be shown it picks
+// the one with the lowest resolution of at least 1 dppx, or else the
+// highest. A resolution of 0 shows nothing, as does a set without an
+// image of a type that can be shown.
+func (s *Style) parseImageSet(args, baseURL string) (BgImage, bool) {
+	var best BgImage
+	found := false
+	better := func(r, than float64) bool {
+		if r >= 1 && than >= 1 {
+			return r < than
+		}
+		return r > than
+	}
+	for _, opt := range css.SplitTop(args, ',') {
+		f := css.Fields(strings.TrimSpace(opt))
+		if len(f) == 0 || len(f) > 3 {
+			return BgImage{}, false
+		}
+		var img BgImage
+		if u, meta := css.URLIntegrity(f[0]); u != "" {
+			img.URL = withIntegrity(resolveURL(baseURL, u), meta)
+		} else if strings.HasPrefix(strings.ToLower(f[0]), "url(") || f[0] == `""` || f[0] == "''" {
+			// An empty URL, an image that does not load.
+		} else if q := css.Unquote(f[0]); q != f[0] {
+			img.URL = resolveURL(baseURL, q)
+		} else if gn, ga, ok := css.Func(f[0]); ok && strings.HasSuffix(strings.ToLower(gn), "gradient") {
+			// A gradient, which has no natural size for a resolution
+			// to change.
+			g := s.parseGradient(strings.ToLower(gn), ga)
+			if g == nil {
+				return BgImage{}, false
+			}
+			img.Gradient = g
+		} else {
+			return BgImage{}, false
+		}
+		res, hasRes, supported, hasType := 1.0, false, true, false
+		for _, w := range f[1:] {
+			if n, a, ok := css.Func(w); ok && strings.EqualFold(n, "type") && !hasType {
+				t := css.Unquote(strings.TrimSpace(a))
+				if t == strings.TrimSpace(a) {
+					return BgImage{}, false
+				}
+				supported, hasType = imageSetTypes[strings.ToLower(strings.TrimSpace(t))], true
+				continue
+			}
+			d, ok := css.EvalMath(w, nil)
+			if !ok || d.Unit != "dppx" || hasRes {
+				return BgImage{}, false
+			}
+			if d.V < 0 {
+				// A negative resolution is not valid; one from a math
+				// function is clamped.
+				if _, _, isFn := css.Func(w); !isFn {
+					return BgImage{}, false
+				}
+				d.V = 0
+			}
+			res, hasRes = d.V, true
+		}
+		if !supported {
+			continue
+		}
+		img.Res = res
+		if !found || better(res, best.Res) {
+			best, found = img, true
+		}
+	}
+	if !found || best.Res == 0 {
+		return BgImage{}, true
+	}
+	if best.Res == 1 {
+		best.Res = 0
+	}
+	return best, true
+}
+
+// parseCrossFade parses the arguments of cross-fade(): images or colours,
+// each with a percentage. Those without one share what the others leave
+// of 100%; percentages that add up to more are scaled down to 100%.
+func (s *Style) parseCrossFade(args, baseURL string) (BgImage, bool) {
+	var fade []FadeImage
+	var given []bool
+	sum, nGiven := 0.0, 0
+	for _, part := range css.SplitTop(args, ',') {
+		f := css.Fields(strings.TrimSpace(part))
+		if len(f) == 0 || len(f) > 2 {
+			return BgImage{}, false
+		}
+		pct, has := 0.0, false
+		if len(f) == 2 {
+			i := 0
+			d, ok := css.EvalMath(f[0], nil)
+			if !ok || d.Unit != "%" {
+				i = 1
+				if d, ok = css.EvalMath(f[1], nil); !ok || d.Unit != "%" {
+					return BgImage{}, false
+				}
+			}
+			if d.V < 0 || d.V > 100 {
+				return BgImage{}, false
+			}
+			pct, has = d.V, true
+			f = append(f[:i], f[i+1:]...)
+		}
+		var img BgImage
+		if c, uc, ok := css.ParseColor(f[0]); ok {
+			val, _ := css.ParseColorValue(f[0], css.Color{})
+			stop := GradientStop{Color: c, Val: val, Pos: css.Auto}
+			if uc {
+				stop.Cur = f[0]
+			}
+			img.Gradient = &Gradient{Angle: 180, Stops: []GradientStop{stop}}
+		} else {
+			if strings.EqualFold(f[0], "none") {
+				return BgImage{}, false
+			}
+			var ok bool
+			if img, ok = s.parseBgImage(f[0], baseURL); !ok {
+				return BgImage{}, false
+			}
+		}
+		fade = append(fade, FadeImage{Img: img, Pct: pct})
+		given = append(given, has)
+		if has {
+			sum += pct
+			nGiven++
+		}
+	}
+	if len(fade) == 0 {
+		return BgImage{}, false
+	}
+	if nGiven < len(fade) {
+		each := max(0, 100-sum) / float64(len(fade)-nGiven)
+		for i := range fade {
+			if !given[i] {
+				fade[i].Pct = each
+				sum += each
+			}
+		}
+	}
+	if sum > 100 {
+		for i := range fade {
+			fade[i].Pct *= 100 / sum
+		}
+	}
+	return BgImage{Fade: fade}, true
 }
