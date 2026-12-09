@@ -305,6 +305,15 @@ func avoidBreak(v string) bool {
 func (p *painter) inPieces(b *Box, paint func()) {
 	const far = 1e7
 	for _, f := range b.colFrags {
+		if f.clone {
+			// A whole box of its own.
+			y, h := b.y, b.h
+			b.x, b.y = b.x+f.dx, f.top+b.b[0]+b.p[0]
+			b.h = max(0, f.bottom-f.top-b.b[0]-b.p[0]-b.b[2]-b.p[2])
+			paint()
+			b.x, b.y, b.h = b.x-f.dx, y, h
+			continue
+		}
 		top, bottom := max(f.top, -far), min(f.bottom, far)
 		p.pushClip(Rect{-far, top, 2 * far, bottom - top})
 		b.x, b.y = b.x+f.dx, b.y+f.dy
