@@ -214,7 +214,7 @@ type Style struct {
 	// isolation: isolate, which makes the box a group that the boxes
 	// in it blend in.
 	Isolated bool
-	anim         *animSpec // the animation properties, see animate
+	anim     *animSpec // the animation properties, see animate
 }
 
 var logicalSizes = map[string]string{
