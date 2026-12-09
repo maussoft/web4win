@@ -429,18 +429,27 @@ func (t *Tab) loadImages() {
 		return
 	}
 	a, doc, ctx := t.a, t.doc, t.imgCtx
-	t.setStatus(fmt.Sprintf("Loading %d images", len(urls)))
-	go browser.LoadImages(ctx, a.client, urls, doc.URL, func(u string, img image.Image, data []byte) {
+	status := fmt.Sprintf("Loading %d images", len(urls))
+	t.setStatus(status)
+	go func() {
+		browser.LoadImages(ctx, a.client, urls, doc.URL, func(u string, img image.Image, data []byte) {
+			a.post(func() {
+				if t.doc != doc {
+					return
+				}
+				doc.SetImageData(u, img, data)
+				if t.active() {
+					a.wnd.Hwnd().SetTimer(timerRender, 120)
+				}
+			})
+		})
 		a.post(func() {
-			if t.doc != doc {
-				return
-			}
-			doc.SetImageData(u, img, data)
-			if t.active() {
-				a.wnd.Hwnd().SetTimer(timerRender, 120)
+			// Unless something else has been reported since.
+			if t.doc == doc && t.status == status && ctx.Err() == nil {
+				t.setStatus("Done")
 			}
 		})
-	})
+	}()
 }
 
 // loadFonts loads the font files of @font-face rules that the last
