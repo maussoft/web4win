@@ -186,6 +186,47 @@ func RenderInlinePart(src string, w, h int, part image.Rectangle, scale float64,
 	return renderPart(src, float64(w), float64(h), part, scale, cur, false)
 }
 
+// RenderInlineAffine is RenderInline for an element whose w by h device
+// pixels are mapped by the affine transform t (a, b, c, d, e, f) into an
+// image of size out. With clip the viewport clips its content.
+func RenderInlineAffine(src string, w, h int, t [6]float64, out image.Point, clip bool, scale float64, cur color.RGBA) (*image.RGBA, error) {
+	m := rasterx.Matrix2D{A: t[0], B: t[1], C: t[2], D: t[3], E: t[4], F: t[5]}
+	img, err := renderAffine(src, float64(w), float64(h), image.Rectangle{Max: out}, scale, cur, false, 0, &m)
+	if err != nil || !clip {
+		return img, err
+	}
+	clipQuad(img, m, float64(w), float64(h))
+	return img, nil
+}
+
+// clipQuad clears what is outside the rectangle of w by h mapped by m in
+// img, and fades its edges by how much of each pixel is in it.
+func clipQuad(img *image.RGBA, m rasterx.Matrix2D, w, h float64) {
+	inv := m.Invert()
+	const n = 4 // samples per pixel on each axis
+	b := img.Bounds()
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			in := 0
+			for j := range n {
+				for i := range n {
+					u, v := inv.Transform(float64(x)+(float64(i)+0.5)/n, float64(y)+(float64(j)+0.5)/n)
+					if u >= 0 && u <= w && v >= 0 && v <= h {
+						in++
+					}
+				}
+			}
+			if in == n*n {
+				continue
+			}
+			o := img.PixOffset(x, y)
+			for c := range 4 {
+				img.Pix[o+c] = uint8(int(img.Pix[o+c]) * in / (n * n))
+			}
+		}
+	}
+}
+
 // RenderFill is RenderInline, but a viewBox is stretched to fill w by h,
 // for an image whose size was made to fit its ratio and then rounded.
 func RenderFill(src string, w, h int, scale float64, cur color.RGBA) (*image.RGBA, error) {
@@ -209,6 +250,12 @@ func renderPart(src string, fw, fh float64, part image.Rectangle, units float64,
 // renderDepth is renderPart for a clip path or mask drawn depth layers
 // deep, see renderLayer.
 func renderDepth(src string, fw, fh float64, part image.Rectangle, units float64, cur color.RGBA, fill bool, depth int) (*image.RGBA, error) {
+	return renderAffine(src, fw, fh, part, units, cur, fill, depth, nil)
+}
+
+// renderAffine is renderDepth with the pixels of the viewport mapped by
+// the affine transform pre, when it is not nil, into the part.
+func renderAffine(src string, fw, fh float64, part image.Rectangle, units float64, cur color.RGBA, fill bool, depth int, pre *rasterx.Matrix2D) (*image.RGBA, error) {
 	if fw <= 0 || fh <= 0 || part.Empty() {
 		return nil, errors.New("svg: empty size")
 	}
@@ -284,6 +331,11 @@ func renderDepth(src string, fw, fh float64, part image.Rectangle, units float64
 		}
 	}
 	icon.Transform = rasterx.Identity.Translate(ox-vb.X*s, oy-vb.Y*sy).Scale(s, sy)
+	preScale := 1.0
+	if pre != nil {
+		icon.Transform = pre.Mult(icon.Transform)
+		preScale = math.Sqrt(math.Abs(pre.A*pre.D - pre.B*pre.C))
+	}
 	rootScale := 1.0
 	if t := attr(rootTag(src), "transform"); t != "" {
 		if det, ok := TransformDet(t); ok {
@@ -307,6 +359,7 @@ func renderDepth(src string, fw, fh float64, part image.Rectangle, units float64
 			m := pathMatrix(p)
 			k *= math.Sqrt(math.Abs(m.A*m.D - m.B*m.C))
 		}
+		k *= preScale
 		p.LineWidth *= k
 		p.DashOffset *= k
 		for j := range p.Dash {

@@ -1832,6 +1832,26 @@ func (p *painter) replaced(b *Box) {
 			m = min(max(w, h)/2, 1024)
 		}
 		x, y := math.Round(cr.X), math.Round(cr.Y)
+		if t, ok := svgBoxTransform(b); ok {
+			// Transformed, it is drawn in the bounds of its corners, or
+			// of what overflows around them.
+			fm := float64(m)
+			x0, y0, x1, y1 := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
+			for _, c := range [4][2]float64{{x - fm, y - fm}, {x + float64(w) + fm, y - fm}, {x - fm, y + float64(h) + fm}, {x + float64(w) + fm, y + float64(h) + fm}} {
+				px, py := t.apply(c[0], c[1])
+				x0, y0, x1, y1 = min(x0, px), min(y0, py), max(x1, px), max(y1, py)
+			}
+			x0, y0, x1, y1 = math.Floor(x0), math.Floor(y0), math.Ceil(x1), math.Ceil(y1)
+			if w <= 0 || h <= 0 || x1-x0 < 1 || y1-y0 < 1 || x1-x0 > 8192 || y1-y0 > 8192 {
+				return
+			}
+			pre := translation2D(-x0, -y0).then(t).then(translation2D(x, y))
+			out := image.Pt(int(x1-x0), int(y1-y0))
+			if img := p.l.doc.inlineSVGAffine(b.node, w, h, m, &pre, out, m == 0, p.l.scale, st.Color, p.l.fonts); img != nil {
+				p.emit(Op{Kind: OpImage, R: Rect{x0, y0, x1 - x0, y1 - y0}, Img: img})
+			}
+			return
+		}
 		if img := p.l.doc.inlineSVG(b.node, w, h, m, p.l.scale, st.Color, p.l.fonts); img != nil {
 			fm := float64(m)
 			p.emit(Op{Kind: OpImage, R: Rect{x - fm, y - fm, float64(w) + 2*fm, float64(h) + 2*fm}, Img: img})
