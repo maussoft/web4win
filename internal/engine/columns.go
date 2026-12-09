@@ -740,12 +740,15 @@ func (l *layouter) layoutMulticol(b *Box, cssH float64, mc *margins, fl *floats)
 	// The height the columns may have: column-height, else that of the
 	// container, else its max-height.
 	avail := cssH
-	if st.Display == "table-cell" {
-		avail = -1 // the height of a cell is the least it gets
+	cell := st.Display == "table-cell"
+	if cell {
+		// The height of a cell is the least it gets, and max-height
+		// does not apply to it.
+		avail = -1
 	}
 	if avail < 0 {
 		avail = math.Inf(1)
-		if !st.MaxHeight.Auto {
+		if !st.MaxHeight.Auto && !cell {
 			avail = b.clampH(math.Inf(1), b.parentHeight())
 		}
 	}
