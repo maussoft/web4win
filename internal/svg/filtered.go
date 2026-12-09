@@ -40,7 +40,7 @@ type filtered struct {
 	// The clip paths and masks being drawn around this one, by their
 	// ids between bars: a reference to one of them is ignored.
 	clipChain, maskChain string
-	opacity               float64 // the group opacity, 1 for none
+	opacity              float64 // the group opacity, 1 for none
 }
 
 // maskRegion is the area outside which a mask hides everything.
