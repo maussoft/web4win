@@ -41,17 +41,10 @@ css/css-images/image-color-currentcolor.html
 css/css-images/image-color-layered.html
 css/css-images/image-light-dark.html
 css/css-images/image-orientation/image-orientation-background-image.html
-css/css-images/image-orientation/image-orientation-background-position.html
 css/css-images/image-orientation/image-orientation-background-properties-border-radius.html
-css/css-images/image-orientation/image-orientation-background-properties.html
-css/css-images/image-orientation/image-orientation-default.html
-css/css-images/image-orientation/image-orientation-exif-png-2.html
-css/css-images/image-orientation/image-orientation-exif-png-3.html
 css/css-images/image-orientation/image-orientation-exif-png.html
-css/css-images/image-orientation/image-orientation-from-image-composited.html
 css/css-images/image-orientation/image-orientation-from-image-content-images.html
 css/css-images/image-orientation/image-orientation-from-image-embedded-content.html
-css/css-images/image-orientation/image-orientation-from-image.html
 css/css-images/image-orientation/image-orientation-iframe.html
 css/css-images/image-orientation/image-orientation-img-object-fit.html
 css/css-images/image-orientation/image-orientation-list-style-image.html

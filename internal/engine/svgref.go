@@ -69,9 +69,6 @@ func (p *painter) svgMaskOps(root, n *html.Node, gm geom) []Op {
 	reg := func(name string, def float64, of float64) float64 {
 		v := attrOf(n, name)
 		if v == "" {
-			if userSpace {
-				return def * of
-			}
 			return def * of
 		}
 		if strings.HasSuffix(v, "%") {

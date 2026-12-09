@@ -652,19 +652,10 @@ func (gm geom) refBox(which string) (Rect, Radii) {
 	case "margin-box":
 		m := gm.margin
 		r := Rect{g.r.X - m[3], g.r.Y - m[0], g.r.W + m[1] + m[3], g.r.H + m[0] + m[2]}
-		// The radii grow with the margin, as for shape-outside: less
-		// where they are smaller than the margin.
+		// The radii grow with the margin, as for shape-outside, and as
+		// those of a shadow with its spread.
 		rad := g.radii
-		grow := func(v, d float64) float64 {
-			if v <= 0 {
-				return 0
-			}
-			if d > 0 && v < d {
-				f := v/d - 1
-				return v + d*(1+f*f*f)
-			}
-			return v + d
-		}
+		grow := func(v, d float64) float64 { return max(0, spreadRadius(v, d)) }
 		rad = Radii{
 			{grow(rad[0][0], m[3]), grow(rad[0][1], m[0])},
 			{grow(rad[1][0], m[1]), grow(rad[1][1], m[0])},

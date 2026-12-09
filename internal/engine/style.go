@@ -1641,7 +1641,18 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		if !ok || name != "rect" {
 			return
 		}
-		f := css.Fields(strings.ReplaceAll(args, ",", " "))
+		// Four values, all separated by commas or none.
+		f := css.Fields(args)
+		if strings.Contains(args, ",") {
+			g := css.Groups(f)
+			f = nil
+			for _, x := range g {
+				if len(x) != 1 {
+					return
+				}
+				f = append(f, x[0])
+			}
+		}
 		if len(f) != 4 {
 			return
 		}

@@ -34,6 +34,85 @@ type MaskLayer struct {
 	Composite string
 }
 
+// Bounds returns an area in page coordinates outside of which the mask
+// hides all, and false when it does not know one.
+func (m *Mask) Bounds() (Rect, bool) {
+	var r Rect
+	have := false
+	cut := func(b Rect) {
+		if !have {
+			r, have = b, true
+		} else {
+			r = r.Intersect(b)
+		}
+	}
+	for _, c := range m.Clips {
+		if c.Ops != nil {
+			if b, ok := opsArea(c.Ops); ok {
+				cut(b)
+			} else {
+				cut(Rect{})
+			}
+			continue
+		}
+		var pts []Point
+		for _, p := range c.Paths {
+			pts = append(pts, p...)
+		}
+		cut(pointsArea(pts))
+	}
+	if len(m.Layers) > 0 {
+		var u Rect
+		for i, l := range m.Layers {
+			b, ok := opsArea(l.Ops)
+			if !ok {
+				continue
+			}
+			if i == 0 || u.W <= 0 && u.H <= 0 {
+				u = b
+			} else {
+				x0, y0 := min(u.X, b.X), min(u.Y, b.Y)
+				u = Rect{x0, y0, max(u.Right(), b.Right()) - x0, max(u.Bottom(), b.Bottom()) - y0}
+			}
+		}
+		cut(u)
+	}
+	return r, have
+}
+
+// pointsArea returns the bounds of points.
+func pointsArea(pts []Point) Rect {
+	if len(pts) == 0 {
+		return Rect{}
+	}
+	x0, y0, x1, y1 := pts[0].X, pts[0].Y, pts[0].X, pts[0].Y
+	for _, p := range pts {
+		x0, y0, x1, y1 = min(x0, p.X), min(y0, p.Y), max(x1, p.X), max(y1, p.Y)
+	}
+	return Rect{x0, y0, x1 - x0, y1 - y0}
+}
+
+// opsArea returns the bounds of what operations draw, as far as their
+// rectangles and points tell, and false for text, which they do not.
+func opsArea(ops []Op) (Rect, bool) {
+	var pts []Point
+	for _, o := range ops {
+		switch o.Kind {
+		case OpFill, OpImage, OpEllipse, OpStroke:
+			pts = append(pts, Point{o.R.X, o.R.Y}, Point{o.R.Right(), o.R.Bottom()})
+		case OpPoly:
+			pts = append(pts, o.Pts...)
+		case OpText:
+			return Rect{}, false
+		case OpLayer:
+			if len(o.Filters) > 0 {
+				return Rect{}, false
+			}
+		}
+	}
+	return pointsArea(pts), true
+}
+
 // Coverage returns the mask in the w by h pixels at (x0, y0) of the
 // canvas that the page is drawn on scrolled by (sx, sy): a value from 0
 // to 1 for each pixel, a row after the other. paint draws operations into
@@ -311,7 +390,4 @@ func svgStyleAttr(n *html.Node, name string) string {
 	}
 	return strings.TrimSpace(v)
 }
-
-// clamp01 keeps v from 0 to 1.
-func clamp01(v float64) float64 { return math.Max(0, math.Min(1, v)) }
 

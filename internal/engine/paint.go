@@ -424,8 +424,25 @@ func (p *painter) outline(b *Box) {
 		if b.kind == kInline && r.W == 0 && r.H == 0 {
 			continue // on a line without content
 		}
+		// The corners follow those of the border box, as a shadow's do
+		// its spread.
+		var rad Radii
+		if b.kind != kInline {
+			rad = usedRadii(st, r)
+		}
+		in := Rect{r.X - o, r.Y - o, r.W + 2*o, r.H + 2*o}
 		r = Rect{r.X - o - w, r.Y - o - w, r.W + 2*(o+w), r.H + 2*(o+w)}
 		if r.W <= 0 || r.H <= 0 {
+			continue
+		}
+		if !rad.zero() && sty == "solid" && in.W > 0 && in.H > 0 {
+			var inRad, outRad Radii
+			for i := range rad {
+				for j := range rad[i] {
+					inRad[i][j], outRad[i][j] = spreadRadius(rad[i][j], o), spreadRadius(rad[i][j], o+w)
+				}
+			}
+			p.emit(Op{Kind: OpPoly, Pts: roundPath(r, outRad), Hole: roundPath(in, inRad), Color: os.BorderColor[0], Smooth: true})
 			continue
 		}
 		p.borders(&os, r, [4]float64{w, w, w, w}, Radii{})

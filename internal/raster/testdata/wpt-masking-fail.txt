@@ -1,9 +1,6 @@
 # The reftests of css/css-masking in the Web Platform Tests that fail, see runWPT.
 css/css-masking/animations/clip-path-interpolation-shape-arc-direction-agnostic-radius.html
 css/css-masking/clip/clip-fixed-pos-transform-descendant-001.html
-css/css-masking/clip/clip-rect-comma-002.html
-css/css-masking/clip/clip-rect-comma-003.html
-css/css-masking/clip/clip-rect-comma-004.html
 css/css-masking/clip-path/animations/clip-path-path-interpolation-with-zoom.html
 css/css-masking/clip-path/animations/clip-path-shape-interpolation-with-zoom.html
 css/css-masking/clip-path/clip-path-borderBox-1b.html
@@ -14,7 +11,6 @@ css/css-masking/clip-path/clip-path-foreignobject-non-zero-xy.html
 css/css-masking/clip-path/clip-path-inline-002.html
 css/css-masking/clip-path/clip-path-inline-003.html
 css/css-masking/clip-path/clip-path-marginBox-1a.html
-css/css-masking/clip-path/clip-path-marginBox-1c.html
 css/css-masking/clip-path/clip-path-mix-blend-mode-1.html
 css/css-masking/clip-path/clip-path-nested-clippath-zoom.html
 css/css-masking/clip-path/clip-path-paddingBox-1b.html

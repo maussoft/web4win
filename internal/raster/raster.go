@@ -710,6 +710,14 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
 			if op.Radius > 0 {
 				r = toRect(op.R).Intersect(r)
 			}
+			if op.Mask != nil && len(op.Filters) == 0 {
+				// Only where the mask shows anything.
+				if b, ok := op.Mask.Bounds(); ok {
+					b.X, b.Y = b.X-1, b.Y-1
+					b.W, b.H = b.W+2, b.H+2
+					r = toRect(b).Intersect(r)
+				}
+			}
 			if m := engine.FilterMargin(op.Filters); m > 0 {
 				// What is clipped away, also by the edge of the page,
 				// can be blurred or shadowed into view.
@@ -1034,8 +1042,8 @@ func (f *Font) WebMetric(metric string) (float64, bool) {
 
 // maskOf returns the mask of a layer in r of the page drawn scrolled by
 // (sx, sy), times the opacity alpha; sx0 and sy0 are the scroll position
-// of the operations that are not fixed. When there is no opacity, the
-// mask is not multiplied, as that makes the alpha a little different.
+// of the operations that are not fixed. The layer is drawn through it,
+// as a shape is drawn through its coverage.
 func maskOf(r image.Rectangle, mask *engine.Mask, sx, sy, sx0, sy0 float64, alpha uint8) *image.Alpha {
 	w, h := r.Dx(), r.Dy()
 	m := image.NewAlpha(r)
