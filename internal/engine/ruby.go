@@ -156,11 +156,12 @@ func (bd *builder) fixRuby(b *Box) {
 }
 
 // wrapMisparented wraps each run of ruby bases, annotations and their
-// containers among the children of b that are not in a ruby, with the
-// white space between them, in an anonymous ruby container.
+// containers among the children of b that are not where they belong (in
+// a ruby, or bases in a base container and annotations in an annotation
+// container), with the white space between them, in an anonymous ruby
+// container.
 func (bd *builder) wrapMisparented(b *Box) {
-	switch b.st.Ruby {
-	case "ruby", "ruby-base-container", "ruby-text-container":
+	if b.st.Ruby == "ruby" {
 		return
 	}
 	mis := func(k *Box) bool {
@@ -168,8 +169,10 @@ func (bd *builder) wrapMisparented(b *Box) {
 			return false
 		}
 		switch k.st.Ruby {
-		case "ruby-base", "ruby-text", "ruby-base-container", "ruby-text-container":
-			return true
+		case "ruby-base", "ruby-base-container":
+			return b.st.Ruby != "ruby-base-container" || k.st.Ruby != "ruby-base"
+		case "ruby-text", "ruby-text-container":
+			return b.st.Ruby != "ruby-text-container" || k.st.Ruby != "ruby-text"
 		}
 		return false
 	}
