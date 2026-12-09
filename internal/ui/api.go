@@ -78,7 +78,6 @@ var (
 	procSetTextColor           = gdi32.NewProc("SetTextColor")
 	procSetBkMode              = gdi32.NewProc("SetBkMode")
 	procSetTextAlign           = gdi32.NewProc("SetTextAlign")
-	procSetTextCharacterExtra  = gdi32.NewProc("SetTextCharacterExtra")
 	procCreateSolidBrush       = gdi32.NewProc("CreateSolidBrush")
 	procCreatePen              = gdi32.NewProc("CreatePen")
 	procGetStockObject         = gdi32.NewProc("GetStockObject")

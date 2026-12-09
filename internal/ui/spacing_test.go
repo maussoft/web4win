@@ -22,6 +22,9 @@ func TestSpacedAdvances(t *testing.T) {
 		{"abcd", []int32{8, 16, 24, 32}, 0, 0.5, []int32{9, 8, 9, 8}},
 		// The second unit of a surrogate pair gets the spacing, a joiner none.
 		{"a\U0001F600\u200db", []int32{8, 8, 24, 24, 32}, 0, 2, []int32{10, 0, 18, 0, 10}},
+		// A right-to-left run in logical order: the Arabic letters are
+		// cursive and get none, the space between them 1.5px.
+		{"\u0644\u0627 \u0628", []int32{5, 9, 13, 20}, 0, 1.5, []int32{5, 4, 6, 7}},
 	} {
 		got := spacedAdvances(c.s, c.ext, c.frac, c.spacing, engine.Spaced)
 		if !slices.Equal(got, c.want) {
