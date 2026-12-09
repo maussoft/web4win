@@ -917,13 +917,15 @@ func (p *painter) deco(fr *frag, ln *line) {
 	// box-decoration-break: clone, each fragment has them all.
 	var radii Radii
 	if fr.first || fr.last {
-		radii = usedRadii(st, r)
+		// Fitted to the fragment without the corners it does not have.
+		radii = resolveRadii(st.Radius, r)
 		if !fr.first {
 			radii[0], radii[3] = [2]float64{}, [2]float64{}
 		}
 		if !fr.last {
 			radii[1], radii[2] = [2]float64{}, [2]float64{}
 		}
+		radii = fitRadii(radii, r)
 	}
 	g := bgBox{r: r, bw: bw, pad: pad, radii: radii}
 	p.sliceShadows(st, g, fr.first, fr.last, false)

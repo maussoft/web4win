@@ -345,7 +345,7 @@ func (p *painter) paintBackground(st *Style, g bgBox, paint *Rect, color bool, t
 			p.emit(Op{Kind: OpLayer, Width: 1, Text: l.blend})
 		}
 		shaped := false
-		if pts := g.areaPath(l.clip); pts != nil && paint == nil && isBoxKW(l.clip) {
+		if pts := g.areaPath(l.clip); pts != nil && paint == nil {
 			// Clipped to the shape of the corners.
 			p.pushPathClip(pr, pts)
 			shaped, prad = true, Radii{}
