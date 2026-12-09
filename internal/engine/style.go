@@ -45,7 +45,7 @@ type Style struct {
 	inRuby                         bool           // in the inline content of a ruby, see inlinify
 	RubyPos                        string         // ruby-position: "" for alternate, over, under or inter-character
 	RubyAlign                      string         // ruby-align: "" for space-around, start, center or space-between
-	RubyOverhang                   string         // ruby-overhang: "" for auto, or spaces
+	RubyOverhang                   string         // ruby-overhang: "" for auto, spaces or none
 	EmphStyle                      string         // text-emphasis-style: "" for none, else "filled|open shape" or the string in quotes
 	EmphColor                      css.Color      // text-emphasis-color, unless emphColorCur
 	emphColorSet                   bool           // text-emphasis-color is not currentcolor
@@ -696,7 +696,8 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		switch lv {
 		case "auto":
 			s.RubyOverhang = ""
-		case "spaces":
+		case "spaces", "none":
+			// none is the legacy value of browsers for no overhang.
 			s.RubyOverhang = lv
 		}
 	case "text-emphasis", "-webkit-text-emphasis":

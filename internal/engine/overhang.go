@@ -34,13 +34,13 @@ func (l *layouter) rubyOverhang(items []item, measure, rtl bool) {
 }
 
 // overhangs tells whether the annotations of ruby column c may overhang
-// spaces.
+// what is next to the ruby.
 func overhangs(c *Box, rtl bool) bool {
 	if rtl || c.st.Direction == "rtl" {
 		return false
 	}
 	for _, a := range c.kids[1:] {
-		if a.st.RubyOverhang == "spaces" {
+		if a.st.RubyOverhang != "none" {
 			return true
 		}
 	}
@@ -51,10 +51,15 @@ func overhangs(c *Box, rtl bool) bool {
 // overhang, and keeps its margins without overhang.
 func prepOverhang(it *item, rtl bool) {
 	c := it.box
-	c.rubyGap, it.ov = [2]float64{}, [2]float64{}
+	c.rubyGap, it.ov, c.rubyAuto = [2]float64{}, [2]float64{}, 0
 	if overhangs(c, rtl) {
 		c.rubyGap[0], c.rubyGap[1] = rubyGaps(c)
 		c.rubyM = [2]float64{c.m[3], c.m[1]}
+		for _, a := range c.kids[1:] {
+			if a.st.RubyOverhang == "" {
+				c.rubyAuto = max(c.rubyAuto, a.st.FontSize/2)
+			}
+		}
 	}
 }
 
@@ -101,12 +106,23 @@ func (l *layouter) overhang(b *Box, items []item, i int, at float64, start, shor
 		return 0
 	}
 	left, right := 0.0, 0.0
-	if start && c.rubyGap[0] > 0 {
-		left = min(c.rubyGap[0], l.spacesBefore(items, i))
-	}
-	if c.rubyGap[1] > 0 {
-		end := at + it.w + it.ov[0] + it.ov[1]
-		right = min(c.rubyGap[1], l.spacesEnd(b, items, i, end, short)-end)
+	if c.rubyAuto > 0 {
+		// ruby-overhang: auto: as in browsers, up to half the size of
+		// the annotations over text next to the ruby.
+		if start && textNext(items, i, -1) {
+			left = min(c.rubyGap[0], c.rubyAuto)
+		}
+		if textNext(items, i, 1) {
+			right = min(c.rubyGap[1], c.rubyAuto)
+		}
+	} else {
+		if start && c.rubyGap[0] > 0 {
+			left = min(c.rubyGap[0], l.spacesBefore(items, i))
+		}
+		if c.rubyGap[1] > 0 {
+			end := at + it.w + it.ov[0] + it.ov[1]
+			right = min(c.rubyGap[1], l.spacesEnd(b, items, i, end, short)-end)
+		}
 	}
 	setOverhang(it, 0, left)
 	setOverhang(it, 1, right)
@@ -241,6 +257,22 @@ func hasTab(b *Box) bool {
 		if hasTab(k) {
 			return true
 		}
+	}
+	return false
+}
+
+// textNext tells whether text comes right before (dir -1) or after (dir
+// 1) items[i], with only edges of inline boxes that ruby annotations may
+// overhang between them.
+func textNext(items []item, i, dir int) bool {
+	for n := i + dir; n >= 0 && n < len(items); n += dir {
+		switch it := &items[n]; {
+		case overhangSkips(it):
+			continue
+		case it.kind == itText:
+			return it.w > 0
+		}
+		return false
 	}
 	return false
 }

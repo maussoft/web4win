@@ -22,7 +22,6 @@ css/css-ruby/ruby-justification-002.html
 css/css-ruby/ruby-line-break-suppression-004.html
 css/css-ruby/ruby-line-breaking-001.html
 css/css-ruby/ruby-line-breaking-002.html
-css/css-ruby/ruby-overhang-none.html
 css/css-ruby/ruby-overhang-spaces-015.html
 css/css-ruby/ruby-overhang-spaces-019.html
 css/css-ruby/ruby-overhang-spaces-vertical-004.html
