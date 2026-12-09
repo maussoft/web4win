@@ -170,6 +170,11 @@ type Box struct {
 	colPieces   []colPiece // and the columns those pieces are in
 	staticFlow  bool       // its static position is in the single column of the columns that break its containing block
 	spanner     bool       // it spans the columns of the multi-column container it is in
+	// A ruby column, see ruby.go: how far its annotations reach above
+	// its top and below its bottom.
+	rubyCol             bool
+	rubyOver, rubyBelow float64
+	rubyUnder           bool // an annotation of a ruby column that goes under the base
 }
 
 func (b *Box) isInlineLevel() bool {
@@ -805,6 +810,18 @@ func (bd *builder) buildNode(n *html.Node, parent *Style) []*Box {
 	}
 	if n.DataAtom == atom.Fieldset && htmlElement(n) && b.kind == kBlock {
 		kids = bd.renderedLegend(b, kids)
+	}
+	if st.Ruby == "ruby" && b.kind != kInline {
+		// A block ruby: a block with an inline ruby in it.
+		rst := st.inherit()
+		rst.Ruby = "ruby"
+		r := bd.newBox(kInline, nil, rst)
+		r.kids = kids
+		for _, k := range kids {
+			k.parent = r
+		}
+		bd.fixup(r)
+		kids = []*Box{r}
 	}
 	for _, k := range kids {
 		k.parent = b
@@ -1717,6 +1734,9 @@ func (bd *builder) fixup(b *Box) {
 				b.blockInside = true
 				break
 			}
+		}
+		if b.st.Ruby == "ruby" && !b.blockInside {
+			bd.fixRuby(b)
 		}
 		return
 	}

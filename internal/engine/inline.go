@@ -2622,6 +2622,11 @@ trail:
 			}
 			s := curShift()
 			grow(a-s, d+s)
+			if it.kind == itText && it.st.EmphStyle != "" {
+				// The line holds the emphasis marks, as it would ruby.
+				ea, ed := l.emphExtent(it.st, it.font)
+				grow(ea-s, ed+s)
+			}
 		case itOpen:
 			os = push(os, it.box)
 			if va := it.box.st.VAlign; va == "top" || va == "bottom" {
@@ -2657,6 +2662,10 @@ trail:
 			default:
 				base := atomicBase(k2)
 				grow(base-s, mb.H-base+s)
+				if k2.rubyCol {
+					// The line holds the annotations too.
+					grow(base-k2.rubyOver-s, mb.H-base+k2.rubyBelow+s)
+				}
 			}
 		}
 	}
@@ -2802,6 +2811,19 @@ trail:
 		off = avail - width
 	case "center":
 		off = (avail - width) / 2
+	case "ruby-around", "ruby-between":
+		// ruby-align: the room is shared by the justification
+		// opportunities, with half of one at each end for space-around;
+		// without them the content is centered.
+		switch {
+		case spaces > 0 && avail > width && align == "ruby-around":
+			extra = (avail - width) / float64(spaces+1)
+			off = extra / 2
+		case spaces > 0 && avail > width:
+			extra = (avail - width) / float64(spaces)
+		default:
+			off = (avail - width) / 2
+		}
 	case "justify":
 		if (!last || justifyLast) && spaces > 0 && avail > width {
 			extra = (avail - width) / float64(spaces)

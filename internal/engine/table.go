@@ -136,6 +136,9 @@ func (l *layouter) intrinsic(b *Box) (float64, float64) {
 			mx = max(mx, kx+m)
 		}
 	}
+	if b.rubyCol {
+		mn = mx // a column does not break
+	}
 	if b.blockRatio() > 0 && st.Width.Auto {
 		mn, mx = l.ratioIntrinsic(b, mn, mx)
 	}

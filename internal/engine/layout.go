@@ -1490,6 +1490,10 @@ func (l *layouter) layoutFloat(k *Box, parent *Box, y float64, fl *floats) {
 // a float, a positioned box) with its margin box at (0, 0). Its width is
 // its specified width or shrinks to fit.
 func (l *layouter) layoutAtomic(b *Box, cbW, cbH float64) {
+	if b.rubyCol {
+		l.layoutRubyColumn(b)
+		return
+	}
 	if !b.outOfFlow() {
 		cbH = l.measuredCellPct(b, cbH)
 	}

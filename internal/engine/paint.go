@@ -966,6 +966,7 @@ func (p *painter) text(fr *frag) {
 	}
 	asc, desc := fr.font.Ascent(), fr.font.Descent()
 	p.extent(Rect{fr.x, fr.y - asc, fr.w, asc + desc})
+	p.emphasis(fr)
 	p.decorations(fr, decoLineThrough)
 }
 
