@@ -292,6 +292,13 @@ func (bd *builder) markerGroup(n *html.Node, ns *nodeStyle, sink *markerSink) *B
 	if st.Display == "none" {
 		return nil
 	}
+	if st.ContainSize != 0 && (st.outOfFlow() || st.floats()) {
+		// Size containment is of an in-flow group only (csswg-drafts
+		// issue 11166): one out of flow is as large as its markers.
+		c := *st
+		c.ContainSize = 0
+		st = &c
+	}
 	g := bd.newBox(kindOf(st), nil, st)
 	g.pseudo = "scroll-marker-group"
 	g.kids = sink.markers

@@ -231,8 +231,16 @@ func stopColors(g *Gradient, length float64) func(float64) color.NRGBA {
 		pos, hint, stops = append(pos, all[i]), append(hint, -1), append(stops, st)
 	}
 	n := len(pos)
+	// Positions are snapped to a fine grid, so that a point on a hard
+	// stop gets the same colour wherever the box is, not as rounding
+	// errors of the sines go.
+	snap := func(v float64) float64 { return math.Round(v*(1<<20)) / (1 << 20) }
+	for i := range pos {
+		pos[i] = snap(pos[i])
+	}
 	first, period := pos[0], pos[n-1]-pos[0]
 	return func(t float64) color.NRGBA {
+		t = snap(t)
 		if g.Repeating && period > 1e-6 {
 			t = first + math.Mod(math.Mod(t-first, period)+period, period)
 		} else if g.Repeating && g.Conic != nil {

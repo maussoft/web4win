@@ -1187,7 +1187,13 @@ func (p *painter) background(b *Box) {
 		}
 		g := p.boxGeom(b, r)
 		p.shadows(b.st, g, false)
-		p.paintBackground(b.st, g, paint, color, func() []Op { return p.textOps(b) })
+		if in := b.cbInset; b.cb != nil && in != [2]float64{} {
+			p.pushClip(Rect{r.X + in[0], r.Y, r.W - in[0] - in[1], r.H})
+			p.paintBackground(b.st, g, paint, color, func() []Op { return p.textOps(b) })
+			p.popClip()
+		} else {
+			p.paintBackground(b.st, g, paint, color, func() []Op { return p.textOps(b) })
+		}
 		p.shadows(b.st, g, true)
 	}
 	if b.cb == nil && b.legend != nil && b.legend.parent == b {
@@ -1401,7 +1407,18 @@ func (p *painter) dashes(i int, r Rect, bw [4]float64, c css.Color, dotted bool)
 func (p *painter) replaced(b *Box) {
 	cr := Rect{b.x, b.y, b.w, b.h}
 	st := b.st
-	if b.img != nil || b.node != nil && b.node.DataAtom == atom.Svg {
+	// The content is clipped to the content box, but not along an axis
+	// whose overflow is visible as given.
+	clip := cr
+	visX := st.OvClip.VisX && st.OvClip.X == ""
+	visY := st.OvClip.VisY && st.OvClip.Y == ""
+	if visX {
+		clip.X, clip.W = -1e7, 2e7
+	}
+	if visY {
+		clip.Y, clip.H = -1e7, 2e7
+	}
+	if (b.img != nil || b.node != nil && b.node.DataAtom == atom.Svg) && !visX && !visY {
 		// An image is clipped to the inner curve of rounded corners.
 		if r, rad := p.boxGeom(b, b.borderBox()).area("content-box"); !rad.zero() {
 			p.pushRoundClip(r, rad)
@@ -1410,9 +1427,21 @@ func (p *painter) replaced(b *Box) {
 	}
 	if si, ok := b.img.(*svg.Image); ok && si.Src != "" && (st.ObjectFit == "" || st.ObjectFit == "fill") {
 		// Drawn at its size, sharp; without a viewBox it is not scaled.
-		w, h := int(math.Round(cr.W)), int(math.Round(cr.H))
-		if img := p.l.doc.svgImage(si, w, h, p.l.scale, false); img != nil {
-			p.emit(Op{Kind: OpImage, R: Rect{math.Round(cr.X), math.Round(cr.Y), float64(w), float64(h)}, Img: img})
+		// Its edges are snapped to pixels, so that images next to each
+		// other meet. An image whose ratio is that of its box fills
+		// the snapped box, as it would the box.
+		x0, y0 := math.Round(cr.X), math.Round(cr.Y)
+		w, h := int(math.Round(cr.Right())-x0), int(math.Round(cr.Bottom())-y0)
+		fill := false
+		if float64(w) != cr.W || float64(h) != cr.H {
+			if _, _, ratio := svg.Natural(si.Src); ratio > 0 && cr.H > 0 && math.Abs(cr.W/cr.H/ratio-1) < 1e-6 {
+				fill = true
+			}
+		}
+		if w > 0 && h > 0 {
+			if img := p.l.doc.svgImage(si, w, h, p.l.scale, fill); img != nil {
+				p.emit(Op{Kind: OpImage, R: Rect{x0, y0, float64(w), float64(h)}, Img: img})
+			}
 		}
 		return
 	}
@@ -1434,7 +1463,7 @@ func (p *painter) replaced(b *Box) {
 			dst = Rect{cr.X + st.ObjectPosX.Resolve(cr.W-dw), cr.Y + st.ObjectPosY.Resolve(cr.H-dh), dw, dh}
 		}
 		if dst != cr {
-			p.pushClip(cr)
+			p.pushClip(clip)
 			p.emit(Op{Kind: OpImage, R: dst, Img: b.img})
 			p.popClip()
 		} else {

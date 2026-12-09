@@ -325,6 +325,29 @@ func (l *layouter) collapse(t *Box, g *tableGrid) {
 			cell.cb = &cb
 		}
 	}
+	// At the left and right edges of the table a column is as wide as the
+	// widest half border of its cells there: a cell with a narrower one
+	// paints its own background inside that room, not over the borders
+	// of the others, as in WebKit. Row and column backgrounds fill it.
+	var edge [2]float64
+	at := func(f func(cell *Box, side int)) {
+		for ri := range g.rows {
+			for ci, cell := range g.cells[ri] {
+				r0, r1, c0, c1 := span(ri, ci)
+				if r0 == r1 || c0 == c1 {
+					continue
+				}
+				if c0 == 0 {
+					f(cell, 0)
+				}
+				if c1 == nc {
+					f(cell, 1)
+				}
+			}
+		}
+	}
+	at(func(cell *Box, side int) { edge[side] = max(edge[side], cell.cb[3-2*side]) })
+	at(func(cell *Box, side int) { cell.cbInset[side] = edge[side] - cell.cb[3-2*side] })
 }
 
 // collapsedBorders paints the borders of a table with collapsed borders:

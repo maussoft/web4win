@@ -294,16 +294,26 @@ func (l *layouter) ellipsize(b *Box, ln *line, ell string, edge float64, rtl, al
 	// Remove what goes and find where the content now ends.
 	drop := map[int]bool{}
 	contentEnd := start
+	var last *frag // the text that ends the content, if any
 	for n, pc := range pcs {
 		fr := &ln.frags[pc.i]
 		switch {
 		case n < cut:
+			if pc.e >= contentEnd {
+				last = nil
+				if fr.kind == fText {
+					last = fr
+				}
+			}
 			contentEnd = max(contentEnd, pc.e)
 		case n == cut && kept != "":
 			w := l.textWidth(fr.st, fr.font, kept)
 			fr.text, fr.w = kept, w
 			if rtl {
 				fr.x = -pc.s - w
+			}
+			if pc.s+w >= contentEnd {
+				last = fr
 			}
 			contentEnd = max(contentEnd, pc.s+w)
 		default:
@@ -342,6 +352,17 @@ func (l *layouter) ellipsize(b *Box, ln *line, ell string, edge float64, rtl, al
 				mr = fr.box.m[3]
 			}
 			contentEnd = max(contentEnd, e+mr)
+		}
+	}
+	// text-autospace between the content and the ellipsis.
+	if last != nil && last.text != "" && ell != "" {
+		rs := []rune(last.text)
+		r := rs[len(rs)-1]
+		if !prefix(last) {
+			r = rs[0]
+		}
+		if autospaced(autospaceClass(r), autospaceClass([]rune(ell)[0]), st.NoAutospace) {
+			contentEnd += l.autospaceItem(st, false, false).w
 		}
 	}
 	frags := ln.frags[:0]
