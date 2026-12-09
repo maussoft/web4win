@@ -10,8 +10,6 @@ css/css-multicol/fixed-in-nested-multicol-with-transform-container.html
 css/css-multicol/fixed-in-nested-multicol-with-viewport-container.html
 css/css-multicol/fixedpos-static-pos-with-viewport-cb-001.html
 css/css-multicol/fixedpos-static-pos-with-viewport-cb-003.html
-css/css-multicol/multicol-breaking-004.html
-css/css-multicol/multicol-breaking-nobackground-004.html
 css/css-multicol/multicol-nested-014.html
 css/css-multicol/multicol-nested-016.html
 css/css-multicol/multicol-nested-032.html
@@ -23,7 +21,6 @@ css/css-multicol/multicol-span-all-rule-002.html
 css/css-multicol/multicol-span-auto-size-in-vertical-writing-mode-001.html
 css/css-multicol/multicol-span-auto-size-in-vertical-writing-mode-002.html
 css/css-multicol/multicol-width-005.html
-css/css-multicol/multicol-zero-height-003.html
 css/css-multicol/nested-floated-multicol-with-monolithic-child.html
 css/css-multicol/table/table-cell-multicol-nested-001.html
 css/css-multicol/table/table-cell-multicol-nested-002.html

@@ -101,11 +101,14 @@ type Box struct {
 	// An inline that holds blocks is split; noStart and noEnd tell that a
 	// piece has not got the left or right edge.
 	blockInside, noStart, noEnd bool
-	firstLine                   *Style  // the style of ::first-line
-	markerOf                    *Box    // the list item whose inside marker starts these lines
-	noRatio                     bool    // a replaced element without an intrinsic aspect ratio
-	fillW                       bool    // a replaced box without a natural width: it fills the line
-	contentH                    float64 // the height of the content, before height and min/max-height
+	// With box-decoration-break: clone, the widths of the open and close
+	// items of an inline box, which each of its lines has.
+	cloneOpen, cloneClose float64
+	firstLine             *Style  // the style of ::first-line
+	markerOf              *Box    // the list item whose inside marker starts these lines
+	noRatio               bool    // a replaced element without an intrinsic aspect ratio
+	fillW                 bool    // a replaced box without a natural width: it fills the line
+	contentH              float64 // the height of the content, before height and min/max-height
 	// A table's captions are in its content box but outside the box that
 	// is painted: capTop above the top border, capBottom below the bottom.
 	capTop, capBottom float64

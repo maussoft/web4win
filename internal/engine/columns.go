@@ -40,6 +40,9 @@ type colFrag struct {
 	top, bottom float64
 	dx, dy      float64
 	grow        float64 // how far it reaches below where the column breaks it, to the end of the column
+	// With box-decoration-break: clone, top and bottom are the edges of
+	// the border box of the piece, which has all its borders.
+	clone bool
 }
 
 // columnGap is the used column-gap of a multi-column container: normal
@@ -91,12 +94,48 @@ type mcUnit struct {
 type mcSeg struct {
 	units      []mcUnit
 	start, end float64
-	spanner    *Box // the spanner after it, if any
-	discardAt  int  // the column from which continue: discard discards, 0 for none
+	spanner    *Box      // the spanner after it, if any
+	discardAt  int       // the column from which continue: discard discards, 0 for none
+	clones     []mcClone // the blocks with box-decoration-break: clone
+}
+
+// mcClone is a block with box-decoration-break: clone in the columns,
+// from top to bot in the single column: where the columns break it, each
+// piece has its top and bottom borders and padding, et and eb high,
+// which take room in the column.
+type mcClone struct {
+	box      *Box
+	top, bot float64
+	et, eb   float64
+}
+
+// cloneTop returns the room that the top edges of the cloned blocks that
+// a column starting at y breaks take at its start.
+func (s *mcSeg) cloneTop(y float64) float64 {
+	e := 0.0
+	for _, c := range s.clones {
+		if c.top < y-mcEps && c.bot > y+mcEps {
+			e += c.et
+		}
+	}
+	return e
+}
+
+// cloneBottom returns the room that the bottom edges of the cloned blocks
+// that a break at y goes through take at the end of the column before it.
+func (s *mcSeg) cloneBottom(y float64) float64 {
+	e := 0.0
+	for _, c := range s.clones {
+		if c.top < y-mcEps && c.bot > y+mcEps {
+			e += c.eb
+		}
+	}
+	return e
 }
 
 type mcCollect struct {
 	segs      []mcSeg
+	clones    []mcClone
 	pendTop   float64
 	pendForce bool
 	pendAvoid bool
@@ -230,6 +269,11 @@ func (c *mcCollect) collect(b *Box) {
 			c.pendAvoid = true
 		}
 		c.pendTop = min(c.pendTop, r.Y)
+		if !monolithic(k) && k.st.DecoClone {
+			if et, eb := k.b[0]+k.p[0], k.b[2]+k.p[2]; et+eb > 0 {
+				c.clones = append(c.clones, mcClone{k, r.Y, r.Bottom(), et, eb})
+			}
+		}
 		if monolithic(k) {
 			c.add(mcUnit{top: r.Y, bot: r.Bottom(), kind: uMono})
 		} else if k.mcol != nil {
@@ -360,7 +404,30 @@ func (s *mcSeg) columns(h float64) ([]float64, float64, int) {
 	// Empty space breaks at least a pixel apart, into a limited number
 	// of columns.
 	const maxCols = 1000
-	step := max(h, 1)
+	// lim is where the column ends for content up to y: the edges of
+	// cloned blocks that it breaks take room at its start and end.
+	lim := func(y float64) float64 {
+		if len(s.clones) == 0 {
+			return start + h
+		}
+		return start + h - s.cloneTop(start) - s.cloneBottom(y)
+	}
+	// step is how far a column of content that breaks anywhere reaches.
+	step := func() float64 { return max(lim(start+h)-start, 1) }
+	// progress moves a break at y in the edges of a cloned block out of
+	// them: a piece of it has at least a pixel of its content, and the
+	// last piece more than its bottom edge.
+	progress := func(y float64) float64 {
+		for _, c := range s.clones {
+			if c.top >= start-mcEps && y > c.top+mcEps && y < c.top+c.et+1-mcEps {
+				y = min(c.top+c.et+1, c.bot)
+			}
+			if y > c.bot-c.eb-mcEps && y < c.bot-mcEps {
+				y = c.bot
+			}
+		}
+		return y
+	}
 	newCol := func(y, more float64) {
 		starts = append(starts, y)
 		start, used = y, y
@@ -395,15 +462,15 @@ func (s *mcSeg) columns(h float64) ([]float64, float64, int) {
 	}
 	for i := 0; i < len(s.units); i++ {
 		u := s.units[i]
-		if u.avoid && u.breakY > start+mcEps && (u.breakY >= start+h-mcEps || u.bot > start+h+mcEps) {
+		if u.avoid && u.breakY > start+mcEps && (u.breakY >= lim(u.breakY)-mcEps || u.bot > lim(u.bot)+mcEps) {
 			// break-before or break-after avoids the break before it:
 			// it goes before an earlier box that allows it, when it
 			// breaks there.
-			breaks := u.breakY >= start+h-mcEps || u.kind != uSoft && (u.kind != uAvoid || u.bot-u.breakY <= h+mcEps)
+			breaks := u.breakY >= lim(u.breakY)-mcEps || u.kind != uSoft && (u.kind != uAvoid || u.bot-u.breakY <= h+mcEps)
 			if j := s.earlierBreak(i, start); breaks && j >= 0 && len(starts) < maxCols {
-				more := u.breakY - (start + h) + mcEps
+				more := u.breakY - lim(u.breakY) + mcEps
 				if u.kind != uSoft {
-					more = u.bot - (start + h)
+					more = u.bot - lim(u.bot)
 				}
 				newCol(s.units[j].breakY, more)
 				i = j - 1
@@ -414,17 +481,18 @@ func (s *mcSeg) columns(h float64) ([]float64, float64, int) {
 		if u.forced && u.breakY > start+mcEps {
 			newCol(u.breakY, math.Inf(1))
 		}
-		for u.breakY > start+mcEps && u.breakY >= start+h-mcEps && len(starts) < maxCols {
-			more := u.breakY - (start + h) + mcEps
+		for u.breakY > start+mcEps && u.breakY >= lim(u.breakY)-mcEps && len(starts) < maxCols {
+			more := u.breakY - lim(u.breakY) + mcEps
 			if u.kind != uSoft {
-				more = u.bot - (start + h)
+				more = u.bot - lim(u.bot)
 			}
-			at := max(start+step, min(used, u.breakY))
-			if max(used, softEnd) <= start+h+mcEps && u.breakY < start+h+step {
+			st := step()
+			at := progress(max(start+st, min(used, u.breakY)))
+			if max(used, softEnd) <= lim(max(used, softEnd))+mcEps && u.breakY < start+h+st {
 				// Only margins before it: they are truncated.
 				at = u.breakY
 			}
-			if u.kind == uLine && u.breakY < start+h+step {
+			if u.kind == uLine && u.breakY < start+h+st {
 				if y, ok := lineBreak(i, u); !ok {
 					bad++
 				} else if y < u.breakY-mcEps {
@@ -433,12 +501,12 @@ func (s *mcSeg) columns(h float64) ([]float64, float64, int) {
 			}
 			newCol(at, more)
 		}
-		if u.kind != uSoft && u.bot > start+h+mcEps && u.breakY > start+mcEps && (u.kind != uAvoid || u.bot-u.breakY <= h+mcEps) {
+		if u.kind != uSoft && u.bot > lim(u.bot)+mcEps && u.breakY > start+mcEps && (u.kind != uAvoid || u.bot-u.breakY <= h+mcEps) {
 			at, ok := lineBreak(i, u)
 			if !ok {
 				bad++
 			}
-			newCol(at, u.bot-(start+h))
+			newCol(at, u.bot-lim(u.bot))
 		}
 		if u.kind == uAvoid && u.bot-u.breakY > h+mcEps {
 			// Taller than a column, it breaks as its content does.
@@ -451,8 +519,12 @@ func (s *mcSeg) columns(h float64) ([]float64, float64, int) {
 			avoidTop, avoidBot = u.top, u.bot
 		}
 	}
-	for s.end > max(start+step, used)+mcEps && len(starts) < maxCols {
-		newCol(max(start+step, used), s.end-(start+h))
+	for len(starts) < maxCols {
+		at := progress(max(start+step(), used))
+		if s.end <= at+mcEps {
+			break
+		}
+		newCol(at, s.end-lim(s.end))
 	}
 	return starts, need, bad
 }
@@ -491,7 +563,7 @@ func (s *mcSeg) from(y float64) *mcSeg {
 	if y <= s.start+mcEps {
 		return s
 	}
-	r := &mcSeg{start: y, end: max(y, s.end), spanner: s.spanner}
+	r := &mcSeg{start: y, end: max(y, s.end), spanner: s.spanner, clones: s.clones}
 	for _, u := range s.units {
 		if u.bot > y+mcEps || u.breakY >= y-mcEps {
 			r.units = append(r.units, u)
@@ -569,6 +641,7 @@ type colPiece struct {
 	dx, dy float64
 	h      float64 // the height of the column
 	span   *Box    // the spanner, if it is one
+	te     float64 // the top edges of the cloned blocks it starts in, above s in the column
 }
 
 // fragCtx is how a multi-column container breaks its content, for the
@@ -711,6 +784,9 @@ func (l *layouter) layoutMulticol(b *Box, cssH float64, mc *margins, fl *floats)
 		// The bottom margin of the last box is in the columns too.
 		last := &c.segs[len(c.segs)-1]
 		last.end = max(last.end, b.y+b.contentH)
+		for i := range c.segs {
+			c.segs[i].clones = c.clones
+		}
 		return ctx, c.segs
 	}
 	// settle lays out the content until it agrees with the columns, and
@@ -759,7 +835,7 @@ func (l *layouter) layoutMulticol(b *Box, cssH float64, mc *margins, fl *floats)
 	if !math.IsInf(r.discard, 1) {
 		l.discardAfter(b, r.discard)
 	}
-	p := mcPlacer{pieces: pieces, atomic: map[*Box]int{}, bySeg: true}
+	p := mcPlacer{owner: b, pieces: pieces, atomic: map[*Box]int{}, bySeg: true}
 	p.content(b)
 	p.bySeg, p.after = false, 0
 	p.markers(b)
@@ -1013,8 +1089,13 @@ func (l *layouter) mcRows(b *Box, m *multicol, segs []mcSeg, cssH, avail float64
 			}
 			m.sets = append(m.sets, set)
 			for i, sy := range row {
-				r.pieces = append(r.pieces, colPiece{s: sy, dx: colX(i), dy: y - sy, h: h})
-				r.frags = append(r.frags, fragRange{sy, sy + h})
+				// The edges of cloned blocks that the columns break take
+				// room at the start and end of the column.
+				te := s.cloneTop(sy)
+				bot := sy + h - te
+				bot -= s.cloneBottom(bot)
+				r.pieces = append(r.pieces, colPiece{s: sy, dx: colX(i), dy: y - sy + te, h: h, te: te})
+				r.frags = append(r.frags, fragRange{sy, bot})
 			}
 			r.lastH, r.lastN = h, len(row)
 			if !more {
@@ -1073,6 +1154,7 @@ func (l *layouter) mcRows(b *Box, m *multicol, segs []mcSeg, cssH, avail float64
 
 // mcPlacer moves the content of a multi-column container to its columns.
 type mcPlacer struct {
+	owner  *Box // the multi-column container
 	pieces []colPiece
 	atomic map[*Box]int // the piece of the line of an atomic inline
 	nested int          // in a multi-column container that it breaks, which placed its content already
@@ -1224,6 +1306,8 @@ func (p *mcPlacer) flow(k *Box) {
 			y := f.top
 			if math.IsInf(y, -1) {
 				y = r.Y + f.dy
+			} else if f.clone {
+				y = (f.top + f.bottom) / 2
 			}
 			c := p.pieces[p.at(y)]
 			f.top += c.dy
@@ -1274,6 +1358,7 @@ func (p *mcPlacer) flow(k *Box) {
 		}
 	} else {
 		// The columns break it: it paints in pieces.
+		clone := k.st.DecoClone && k.b[0]+k.p[0]+k.b[2]+k.p[2] > 0
 		for i := c0; i <= c1; i++ {
 			c := p.pieces[i]
 			if c.span != nil {
@@ -1288,6 +1373,20 @@ func (p *mcPlacer) flow(k *Box) {
 				f.bottom = p.pieces[i+1].s + c.dy
 				if end := c.s + c.dy + c.h; k.kind == kBlock && end > f.bottom {
 					f.grow, f.bottom = end-f.bottom, end
+				}
+			}
+			if clone {
+				// Each piece is a whole box, from the top edges of the
+				// cloned blocks around it to their bottom edges.
+				f.clone = true
+				f.top, f.bottom = r.Y+c.dy, r.Bottom()+c.dy
+				if i > c0 {
+					f.top = c.s + c.dy - c.te + p.cloneAround(k, true)
+				}
+				if i < c1 {
+					// To the end of the column, or below it with the
+					// content that overflows it.
+					f.bottom = max(c.s+c.dy-c.te+c.h-p.cloneAround(k, false), p.pieces[i+1].s+c.dy+k.b[2]+k.p[2])
 				}
 			}
 			k.colFrags = append(k.colFrags, f)
@@ -1306,6 +1405,23 @@ func (p *mcPlacer) flow(k *Box) {
 	defer func(first int) { p.first = first }(p.first)
 	p.first = c0
 	p.content(k)
+}
+
+// cloneAround returns the top or bottom edges of the blocks with
+// box-decoration-break: clone around k in the multi-column container,
+// which the columns break where they break k.
+func (p *mcPlacer) cloneAround(k *Box, top bool) float64 {
+	e := 0.0
+	for a := k.parent; a != nil && a != p.owner; a = a.parent {
+		if a.st.DecoClone {
+			if top {
+				e += a.b[0] + a.p[0]
+			} else {
+				e += a.b[2] + a.p[2]
+			}
+		}
+	}
+	return e
 }
 
 // staticFlow tells that an absolutely positioned box goes in pieces as
