@@ -1,30 +1,23 @@
-//go:build windows
-
 package update
 
 import (
 	"errors"
 	"fmt"
-	"os"
-	"os/exec"
-	"path/filepath"
-	"strings"
-	"syscall"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
 
-// Signer is the name in the code signing certificate of web4win.
-const Signer = "Maussoft B.V."
-
-var procCryptMsgGetParam = windows.NewLazySystemDLL("crypt32.dll").NewProc("CryptMsgGetParam")
+var (
+	crypt32              = windows.NewLazySystemDLL("crypt32.dll")
+	procCryptMsgGetParam = crypt32.NewProc("CryptMsgGetParam")
+	procCryptMsgClose    = crypt32.NewProc("CryptMsgClose")
+)
 
 const cmsgSignerCertInfoParam = 7 // CMSG_SIGNER_CERT_INFO_PARAM
 
-// verifySignature checks that the file (an exe or an MSI) has a valid
-// Authenticode signature that Windows trusts, and that it is signed by
-// Signer.
+// verifySignature checks that the file has a valid Authenticode signature
+// that Windows trusts, and that it is signed by Signer.
 func verifySignature(path string) error {
 	p, err := windows.UTF16PtrFromString(path)
 	if err != nil {
@@ -68,7 +61,7 @@ func signerName(p *uint16) (string, error) {
 		return "", fmt.Errorf("reading the signature: %w", err)
 	}
 	defer windows.CertCloseStore(store, 0)
-	defer cryptMsgClose(msg)
+	defer procCryptMsgClose.Call(uintptr(msg))
 
 	var n uint32
 	if r, _, err := procCryptMsgGetParam.Call(uintptr(msg), cmsgSignerCertInfoParam, 0, 0, uintptr(unsafe.Pointer(&n))); r == 0 {
@@ -90,61 +83,4 @@ func signerName(p *uint16) (string, error) {
 		return "", errors.New("the signer certificate has no name")
 	}
 	return windows.UTF16ToString(name[:l]), nil
-}
-
-var procCryptMsgClose = windows.NewLazySystemDLL("crypt32.dll").NewProc("CryptMsgClose")
-
-func cryptMsgClose(msg windows.Handle) { procCryptMsgClose.Call(uintptr(msg)) }
-
-// InstallOnExit installs a downloaded MSI silently, for the current user,
-// when this is the last running web4win: with other windows open the exe
-// is in use. It starts msiexec and returns; the caller then exits.
-func (u *Updater) InstallOnExit(p *Pending) {
-	if !u.Installed || p == nil || others(u.Exe) {
-		return
-	}
-	if _, err := os.Stat(p.Path); err != nil {
-		return
-	}
-	cmd := exec.Command("msiexec.exe", "/i", p.Path, "/qn", "/norestart",
-		"/l", filepath.Join(u.Dir, "install.log"))
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
-	cmd.Start()
-}
-
-// others tells whether another process runs the same exe.
-func others(exe string) bool {
-	snap, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
-	if err != nil {
-		return false
-	}
-	defer windows.CloseHandle(snap)
-	self := uint32(os.Getpid())
-	base := strings.ToLower(filepath.Base(exe))
-	var pe windows.ProcessEntry32
-	pe.Size = uint32(unsafe.Sizeof(pe))
-	for err = windows.Process32First(snap, &pe); err == nil; err = windows.Process32Next(snap, &pe) {
-		if pe.ProcessID == self || strings.ToLower(windows.UTF16ToString(pe.ExeFile[:])) != base {
-			continue
-		}
-		if path := processPath(pe.ProcessID); path == "" || strings.EqualFold(path, exe) {
-			return true
-		}
-	}
-	return false
-}
-
-// processPath returns the exe of a process, or "" when it cannot be read.
-func processPath(pid uint32) string {
-	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
-	if err != nil {
-		return ""
-	}
-	defer windows.CloseHandle(h)
-	buf := make([]uint16, windows.MAX_LONG_PATH)
-	n := uint32(len(buf))
-	if err := windows.QueryFullProcessImageName(h, 0, &buf[0], &n); err != nil {
-		return ""
-	}
-	return windows.UTF16ToString(buf[:n])
 }

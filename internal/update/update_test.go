@@ -3,181 +3,123 @@ package update
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"path/filepath"
+	"strings"
 	"testing"
 )
 
 func TestNewer(t *testing.T) {
-	for _, c := range []struct {
+	for _, tc := range []struct {
 		a, b string
 		want bool
 	}{
-		{"0.1.3", "0.1.2", true},
-		{"0.2.0", "0.1.9", true},
-		{"0.1.10", "0.1.9", true},
-		{"1.0.0", "0.9.9", true},
-		{"0.1.2", "0.1.2", false},
-		{"0.1.1", "0.1.2", false},
-		{"0.1.3", "dev", false},
-		{"x", "0.1.2", false},
-		{"0.1", "0.0.1", false},
+		{"0.3.0", "0.2.0", true},
+		{"v0.2.1", "0.2.0", true},
+		{"0.10.0", "0.9.9", true},
+		{"1.0", "0.9.9", true},
+		{"0.2.0", "0.2.0", false},
+		{"0.1.9", "0.2.0", false},
+		{"0.2", "0.2.0", false},
+		{"0.3.0", "", false},
+		{"0.3.0", "dev", false},
+		{"0.3.0-beta", "0.2.0", false},
 	} {
-		if got := Newer(c.a, c.b); got != c.want {
-			t.Errorf("Newer(%q, %q) = %v", c.a, c.b, got)
+		if got := Newer(tc.a, tc.b); got != tc.want {
+			t.Errorf("Newer(%q, %q) = %v, want %v", tc.a, tc.b, got, tc.want)
+		}
+	}
+	if IsRelease("dev") || !IsRelease("0.1.0") {
+		t.Error("IsRelease")
+	}
+}
+
+func TestParseRelease(t *testing.T) {
+	data := []byte(`{
+		"tag_name": "v0.3.0", "draft": false, "prerelease": false,
+		"assets": [
+			{"name": "notes.txt", "browser_download_url": "https://example.com/notes.txt", "size": 10},
+			{"name": "web4win-0.3.0-amd64.msi", "browser_download_url": "https://github.com/maussoft/web4win/releases/download/v0.3.0/web4win-0.3.0-amd64.msi", "size": 3412992},
+			{"name": "SHA256SUMS", "browser_download_url": "https://github.com/maussoft/web4win/releases/download/v0.3.0/SHA256SUMS", "size": 300}
+		]}`)
+	r, ok := ParseRelease(data)
+	if !ok {
+		t.Fatal("no release found")
+	}
+	want := Release{Version: "0.3.0", MsiName: "web4win-0.3.0-amd64.msi", MsiSize: 3412992,
+		MsiURL:  "https://github.com/maussoft/web4win/releases/download/v0.3.0/web4win-0.3.0-amd64.msi",
+		SumsURL: "https://github.com/maussoft/web4win/releases/download/v0.3.0/SHA256SUMS"}
+	if r != want {
+		t.Errorf("got %+v", r)
+	}
+	for name, bad := range map[string]string{
+		"no msi":     `{"tag_name": "v0.3.0", "assets": [{"name": "a.zip", "browser_download_url": "https://x/a.zip"}]}`,
+		"prerelease": `{"tag_name": "v0.3.0", "prerelease": true, "assets": [{"name": "a.msi", "browser_download_url": "https://x/a.msi"}]}`,
+		"not https":  `{"tag_name": "v0.3.0", "assets": [{"name": "a.msi", "browser_download_url": "http://x/a.msi"}]}`,
+		"invalid":    `not json`,
+	} {
+		if _, ok := ParseRelease([]byte(bad)); ok {
+			t.Errorf("%s: expected no release", name)
 		}
 	}
 }
 
-func TestSumOf(t *testing.T) {
-	h := hex.EncodeToString(make([]byte, 32))
-	sums := h + "  web4win-0.2.0-amd64.msi\n" + "zz  web4win-0.2.0-arm64.exe\n" + h + " *web4win-0.2.0-amd64.exe\n"
-	if s, ok := SumOf(sums, "web4win-0.2.0-amd64.msi"); !ok || s != h {
-		t.Fatal("msi")
-	}
-	if _, ok := SumOf(sums, "web4win-0.2.0-arm64.exe"); ok {
-		t.Fatal("a bad hash was accepted")
-	}
-	if _, ok := SumOf(sums, "web4win-0.2.0-amd64.exe"); !ok {
-		t.Fatal("binary mode line")
-	}
-	if _, ok := SumOf(sums, "nope"); ok {
-		t.Fatal("missing name")
-	}
-}
+func TestDownload(t *testing.T) {
+	body := strings.Repeat("m", 200000)
+	sums := fmt.Sprintf("%x  other.exe\n%x *../evil/x.msi\n", sha256.Sum256([]byte("other")), sha256.Sum256([]byte(body)))
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if req.URL.Path == "/SHA256SUMS" {
+			w.Write([]byte(sums))
+			return
+		}
+		w.Header().Set("Content-Length", fmt.Sprint(len(body)))
+		w.Write([]byte(body))
+	}))
+	defer srv.Close()
+	var verified string
+	verify = func(path string) error { verified = path; return nil }
+	defer func() { verify = verifySignature }()
 
-// release serves a fake GitHub release of version v with one asset.
-func release(t *testing.T, v, asset string, content []byte, badSum bool) {
-	sum := sha256.Sum256(content)
-	hexSum := hex.EncodeToString(sum[:])
-	if badSum {
-		hexSum = hex.EncodeToString(make([]byte, 32))
-	}
-	mux := http.NewServeMux()
-	mux.HandleFunc("/releases/latest", func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, "/releases/tag/v"+v, http.StatusFound)
-	})
-	mux.HandleFunc("/releases/tag/", func(w http.ResponseWriter, r *http.Request) {
-		t.Error("the release page was loaded")
-	})
-	mux.HandleFunc("/releases/download/v"+v+"/SHA256SUMS", func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprintf(w, "%s  %s\n", hexSum, asset)
-	})
-	mux.HandleFunc("/releases/download/v"+v+"/"+asset, func(w http.ResponseWriter, r *http.Request) {
-		w.Write(content)
-	})
-	srv := httptest.NewServer(mux)
-	t.Cleanup(srv.Close)
-	old := Releases
-	Releases = srv.URL + "/releases"
-	t.Cleanup(func() { Releases = old })
-}
-
-func portable(t *testing.T, version string) *Updater {
 	dir := t.TempDir()
-	exe := filepath.Join(dir, "web4win.exe")
-	if err := os.WriteFile(exe, []byte("old"), 0o755); err != nil {
+	var last int64
+	r := Release{MsiURL: srv.URL + "/x.msi", MsiName: "../evil/x.msi", MsiSize: int64(len(body)), SumsURL: srv.URL + "/SHA256SUMS"}
+	path, err := Download(context.Background(), r, dir, func(done, total int64) { last = done })
+	if err != nil {
 		t.Fatal(err)
 	}
-	return &Updater{Version: version, Exe: exe, Dir: filepath.Join(dir, "update"), Arch: "amd64",
-		Verify: func(string) error { return nil }}
-}
+	if !strings.HasPrefix(path, dir) || last != int64(len(body)) || verified != path {
+		t.Fatalf("path %s, progress %d, verified %s", path, last, verified)
+	}
+	data, _ := os.ReadFile(path)
+	if len(data) != len(body) {
+		t.Fatal("incomplete file")
+	}
+	os.Remove(path)
+	r.MsiName = "x.msi"
 
-func TestUpToDate(t *testing.T) {
-	release(t, "0.1.2", "web4win-0.1.2-amd64.exe", []byte("new"), false)
-	u := portable(t, "0.1.2")
-	p, err := u.Check(context.Background())
-	if err != nil || p != nil {
-		t.Fatalf("%v %v", p, err)
+	fail := func(name string, r Release) {
+		t.Helper()
+		if _, err := Download(context.Background(), r, dir, nil); err == nil {
+			t.Fatalf("%s must fail", name)
+		}
+		if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+			t.Fatalf("%s left a file", name)
+		}
 	}
-}
-
-func TestPortableUpdate(t *testing.T) {
-	release(t, "0.2.0", "web4win-0.2.0-amd64.exe", []byte("new"), false)
-	u := portable(t, "0.1.2")
-	p, err := u.Check(context.Background())
-	if err != nil || p == nil || p.Version != "0.2.0" {
-		t.Fatalf("%v %v", p, err)
-	}
-	if err := u.Apply(p); err != nil {
-		t.Fatal(err)
-	}
-	if b, _ := os.ReadFile(u.Exe); string(b) != "new" {
-		t.Fatalf("exe is %q", b)
-	}
-	if b, _ := os.ReadFile(u.Exe + ".old"); string(b) != "old" {
-		t.Fatalf("old exe is %q", b)
-	}
-	u.Cleanup()
-	if _, err := os.Stat(u.Exe + ".old"); !os.IsNotExist(err) {
-		t.Fatal("the old exe was not removed")
-	}
-	if _, err := os.Stat(filepath.Join(u.Dir, "lock")); !os.IsNotExist(err) {
-		t.Fatal("the lock was left")
-	}
-}
-
-func TestInstalledAsset(t *testing.T) {
-	release(t, "0.2.0", "web4win-0.2.0-amd64.msi", []byte("msi"), false)
-	u := portable(t, "0.1.2")
-	u.Installed = true
-	p, err := u.Check(context.Background())
-	if err != nil || p == nil || filepath.Base(p.Path) != "web4win-0.2.0-amd64.msi" {
-		t.Fatalf("%v %v", p, err)
-	}
-	// Apply leaves an installed exe alone: the MSI is installed at exit.
-	if err := u.Apply(p); err != nil {
-		t.Fatal(err)
-	}
-	if b, _ := os.ReadFile(u.Exe); string(b) != "old" {
-		t.Fatalf("exe is %q", b)
-	}
-}
-
-func TestBadSum(t *testing.T) {
-	release(t, "0.2.0", "web4win-0.2.0-amd64.exe", []byte("tampered"), true)
-	u := portable(t, "0.1.2")
-	if p, err := u.Check(context.Background()); err == nil || p != nil {
-		t.Fatalf("a file with the wrong SHA-256 was accepted: %v", p)
-	}
-	if entries, _ := os.ReadDir(u.Dir); len(entries) != 0 {
-		t.Fatalf("left behind: %v", entries)
-	}
-}
-
-func TestBadSignature(t *testing.T) {
-	release(t, "0.2.0", "web4win-0.2.0-amd64.exe", []byte("new"), false)
-	u := portable(t, "0.1.2")
-	u.Verify = func(string) error { return errors.New("not signed") }
-	if p, err := u.Check(context.Background()); err == nil || p != nil {
-		t.Fatalf("an unsigned file was accepted: %v", p)
-	}
-	if _, err := os.Stat(filepath.Join(u.Dir, "web4win-0.2.0-amd64.exe")); !os.IsNotExist(err) {
-		t.Fatal("the unsigned file was kept")
-	}
-}
-
-func TestLocked(t *testing.T) {
-	release(t, "0.2.0", "web4win-0.2.0-amd64.exe", []byte("new"), false)
-	u := portable(t, "0.1.2")
-	os.MkdirAll(u.Dir, 0o755)
-	os.WriteFile(filepath.Join(u.Dir, "lock"), nil, 0o644)
-	// Another process is downloading: this one leaves it, and says so.
-	if p, err := u.Check(context.Background()); !errors.Is(err, ErrBusy) || p != nil {
-		t.Fatalf("%v %v", p, err)
-	}
-}
-
-func TestEnabled(t *testing.T) {
-	if (&Updater{Version: "dev", Arch: "amd64"}).Enabled() {
-		t.Fatal("dev build")
-	}
-	if !(&Updater{Version: "0.1.2", Arch: "arm64"}).Enabled() {
-		t.Fatal("release build")
-	}
+	fail("a name that is not in SHA256SUMS", r)
+	sums = fmt.Sprintf("%x  x.msi\n", sha256.Sum256([]byte(body)))
+	bad := r
+	bad.MsiSize = 5
+	fail("a size mismatch", bad)
+	bad = r
+	bad.SumsURL = ""
+	fail("a release without SHA256SUMS", bad)
+	sums = fmt.Sprintf("%x  x.msi\n", sha256.Sum256([]byte("other")))
+	fail("a checksum mismatch", r)
+	sums = fmt.Sprintf("%x  x.msi\n", sha256.Sum256([]byte(body)))
+	verify = func(string) error { return errors.New("unsigned") }
+	fail("an unsigned file", r)
 }

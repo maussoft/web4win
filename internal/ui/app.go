@@ -14,13 +14,11 @@ import (
 	"strings"
 	"sync"
 	"syscall"
-	"time"
 	"unsafe"
 
 	"github.com/maussoft/web4win/internal/browser"
 	"github.com/maussoft/web4win/internal/engine"
 	"github.com/maussoft/web4win/internal/fetch"
-	"github.com/maussoft/web4win/internal/update"
 	"github.com/rodrigocfd/windigo/co"
 	"github.com/rodrigocfd/windigo/ui"
 	"github.com/rodrigocfd/windigo/win"
@@ -104,11 +102,6 @@ type App struct {
 	hover    stripHit
 	tracking bool
 
-	updater   *update.Updater
-	pending   *update.Pending // a downloaded update, for the About box and to install at exit
-	updateErr error           // of the last check
-	updMu     sync.Mutex      // one check at a time
-
 	mu    sync.Mutex
 	queue []func()
 }
@@ -145,103 +138,7 @@ func Run(version, start string) int {
 		FixedPart(ui.DpiX(360), ""))
 	a.events(start)
 	a.stripEvents()
-	if u, err := update.New(version); err == nil && u.Enabled() {
-		a.updater = u
-		u.Cleanup()
-		go a.checkUpdates()
-	}
-	code := a.wnd.RunAsMain()
-	if a.updater != nil {
-		a.updater.InstallOnExit(a.pending)
-	}
-	return code
-}
-
-// checkUpdates keeps web4win evergreen: shortly after the start and then
-// once a day it looks for a newer release and gets it ready. A portable
-// exe is replaced right away; an installed web4win installs the update
-// when its last window closes.
-func (a *App) checkUpdates() {
-	time.Sleep(15 * time.Second)
-	for {
-		a.checkUpdate(nil)
-		time.Sleep(24 * time.Hour)
-	}
-}
-
-// checkUpdate looks for an update and gets it ready, off the UI thread.
-// done, when not nil, is called on the UI thread with the result.
-func (a *App) checkUpdate(done func(p *update.Pending, err error)) {
-	a.updMu.Lock()
-	ctx, cancel := context.WithTimeout(context.Background(), time.Hour)
-	p, err := a.updater.Check(ctx)
-	cancel()
-	if err == nil && p != nil {
-		if err = a.updater.Apply(p); err == nil && !a.updater.Installed {
-			// The exe on disk is the new version now: the next check
-			// compares with that.
-			a.updater.Version = p.Version
-		}
-	}
-	a.updMu.Unlock()
-	a.post(func() {
-		a.updateErr = err
-		if err == nil && p != nil {
-			a.pending = p
-			if a.dlStatus == "" {
-				a.setDownloadStatus(a.pendingText())
-			}
-		}
-		if done != nil {
-			done(p, err)
-		}
-	})
-}
-
-// checkNow checks for an update when asked to in the menu, and says what
-// it found.
-func (a *App) checkNow() {
-	if a.updater == nil {
-		return
-	}
-	t := a.cur
-	t.setStatus("Checking for updates")
-	go a.checkUpdate(func(p *update.Pending, err error) {
-		t.setStatus("")
-		switch {
-		case err != nil:
-			messageBox(uintptr(a.wnd.Hwnd()), "The check for updates failed:\n"+err.Error(), appName, 0x30) // MB_ICONWARNING
-		case p != nil:
-			messageBox(uintptr(a.wnd.Hwnd()), a.pendingText()+".", appName, 0x40)
-		case a.pending != nil:
-			// Found earlier: already downloaded and waiting.
-			messageBox(uintptr(a.wnd.Hwnd()), a.pendingText()+".", appName, 0x40)
-		default:
-			messageBox(uintptr(a.wnd.Hwnd()), appName+" "+a.version+" is the latest version.", appName, 0x40)
-		}
-	})
-}
-
-// pendingText says what happens with the downloaded update.
-func (a *App) pendingText() string {
-	if a.updater.Installed {
-		return appName + " " + a.pending.Version + " is installed when you close " + appName
-	}
-	return appName + " " + a.pending.Version + " starts the next time you open " + appName
-}
-
-// updateText is the update state for the About box.
-func (a *App) updateText() string {
-	switch {
-	case a.updater == nil:
-		return "This build does not update itself."
-	case a.pending != nil:
-		return a.pendingText() + "."
-	case a.updateErr != nil:
-		return "web4win updates itself, but the last check failed: " + a.updateErr.Error()
-	default:
-		return "web4win updates itself: it checks for a new version every day."
-	}
+	return a.wnd.RunAsMain()
 }
 
 func accelerators() win.HACCEL {
@@ -389,7 +286,7 @@ func (a *App) events(start string) {
 	cmds := map[uint16]func(){
 		cmdBack:         func() { a.cur.goBack() },
 		cmdMenu:         a.showMenu,
-		cmdCheckUpdates: a.checkNow,
+		cmdCheckUpdates: a.checkForUpdates,
 		cmdForward:      func() { a.cur.goForward() },
 		cmdReload:       func() { a.cur.reloadPage() },
 		cmdStop: func() {
@@ -949,7 +846,7 @@ func (a *App) contextMenu(pt win.POINT, l *engine.Link) {
 	appendMenu(m, 0, uintptr(cmdSelectAll), "Select &all\tCtrl+A")
 	appendMenu(m, 0x0800, 0, "")
 	appendMenu(m, 0, uintptr(cmdZoomIn), "Zoom &in\tCtrl+Plus")
-	appendMenu(m, 0, uintptr(cmdZoomOut), "Zoom o&ut\tCtrl+Minus")
+	appendMenu(m, 0, uintptr(cmdZoomOut), "Zoom &out\tCtrl+Minus")
 	appendMenu(m, 0, uintptr(cmdZoomReset), "Actual si&ze\tCtrl+0")
 	appendMenu(m, 0x0800, 0, "")
 	appendMenu(m, 0, uintptr(cmdViewSource), "View page &source\tCtrl+U")
@@ -965,17 +862,13 @@ func (a *App) showMenu() {
 	appendMenu(m, 0, uintptr(cmdNewWindow), "&New window\tCtrl+N")
 	appendMenu(m, 0x0800, 0, "")
 	appendMenu(m, 0, uintptr(cmdZoomIn), "Zoom &in\tCtrl+Plus")
-	appendMenu(m, 0, uintptr(cmdZoomOut), "Zoom o&ut\tCtrl+Minus")
+	appendMenu(m, 0, uintptr(cmdZoomOut), "Zoom &out\tCtrl+Minus")
 	appendMenu(m, 0, uintptr(cmdZoomReset), "Actual si&ze\tCtrl+0")
 	appendMenu(m, 0x0800, 0, "")
 	appendMenu(m, 0, uintptr(cmdViewSource), "View page &source\tCtrl+U")
 	appendMenu(m, 0, uintptr(cmdDownloads), "Open &Downloads folder\tCtrl+J")
 	appendMenu(m, 0x0800, 0, "")
-	flags := uintptr(0)
-	if a.updater == nil {
-		flags = 0x0001 // MF_GRAYED: a development build does not update
-	}
-	appendMenu(m, flags, uintptr(cmdCheckUpdates), "Check for &updates")
+	appendMenu(m, 0, uintptr(cmdCheckUpdates), "Check for &updates...")
 	appendMenu(m, 0, uintptr(cmdAbout), "&About "+appName)
 	rc, _ := a.menu.Hwnd().GetWindowRect()
 	// TPM_RIGHTALIGN | TPM_TOPALIGN | TPM_LEFTBUTTON
@@ -993,9 +886,8 @@ func (a *App) copySelection() {
 }
 
 func (a *App) about() {
-	iconMessageBox(uintptr(a.wnd.Hwnd()),
-		fmt.Sprintf("%s %s\n\nA web browser without JavaScript, written in Go with Windigo.\nIt renders HTML and CSS itself and draws with GDI.\n\n%s", appName, a.version, a.updateText()),
-		"About "+appName, iconID)
+	showAboutWindow(a.wnd, func(o *ui.VarOptsModal) *ui.Modal { return plainModal(a.wnd, o) },
+		a.version, "A web browser for Windows without JavaScript.", iconID, aboutLinkLight)
 }
 
 // ---- downloads ----
