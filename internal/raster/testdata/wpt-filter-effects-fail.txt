@@ -1,6 +1,5 @@
 # The reftests of css/filter-effects in the Web Platform Tests that fail, see runWPT.
 css/filter-effects/backdrop-filter-backdrop-root-clip-path-2.html
-css/filter-effects/backdrop-filter-inline-positioning.html
 css/filter-effects/backdrop-filter-isolation-fixed.html
 css/filter-effects/backdrop-filter-isolation-isolate.html
 css/filter-effects/backdrop-filter-on-transformed-layer.html
