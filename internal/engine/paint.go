@@ -477,6 +477,7 @@ func (p *painter) outline(b *Box) {
 			rad = usedRadii(st, r)
 		}
 		in := Rect{r.X - o, r.Y - o, r.W + 2*o, r.H + 2*o}
+		box := r
 		if k := st.cornerShapes(); k != nil && !rad.zero() && sty == "solid" {
 			// Shaped corners, offset from those of the border box.
 			out := offsetPath(r, rad, *k, o+w)
@@ -493,14 +494,29 @@ func (p *painter) outline(b *Box) {
 		if r.W <= 0 || r.H <= 0 {
 			continue
 		}
-		if !rad.zero() && sty == "solid" && in.W > 0 && in.H > 0 {
-			var inRad, outRad Radii
-			for i := range rad {
-				for j := range rad[i] {
-					inRad[i][j], outRad[i][j] = spreadRadius(rad[i][j], o), spreadRadius(rad[i][j], o+w)
+		if !rad.zero() && (sty == "solid" || sty == "double") && in.W > 0 && in.H > 0 {
+			// A ring from d0 to d1 out of the border box, its corners
+			// grown as those of a shadow, by how much of the box they
+			// cover.
+			ring := func(d0, d1 float64) {
+				var inRad, outRad Radii
+				for i := range rad {
+					cov := 2 * min(rad[i][0]/box.W, rad[i][1]/box.H)
+					for j := range rad[i] {
+						inRad[i][j], outRad[i][j] = outsetRadius(cov, rad[i][j], d0), outsetRadius(cov, rad[i][j], d1)
+					}
 				}
+				out := Rect{box.X - d1, box.Y - d1, box.W + 2*d1, box.H + 2*d1}
+				in := Rect{box.X - d0, box.Y - d0, box.W + 2*d0, box.H + 2*d0}
+				p.emit(Op{Kind: OpPoly, Pts: roundPath(out, outRad), Hole: roundPath(in, inRad), Color: os.BorderColor[0], Smooth: true})
 			}
-			p.emit(Op{Kind: OpPoly, Pts: roundPath(r, outRad), Hole: roundPath(in, inRad), Color: os.BorderColor[0], Smooth: true})
+			if sty == "double" && w >= 3 {
+				t := w / 3
+				ring(o, o+t)
+				ring(o+w-t, o+w)
+			} else {
+				ring(o, o+w)
+			}
 			continue
 		}
 		p.borders(&os, r, [4]float64{w, w, w, w}, Radii{})
