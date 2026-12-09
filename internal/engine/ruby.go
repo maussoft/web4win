@@ -4,6 +4,7 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/maussoft/web4win/internal/css"
 )
@@ -268,6 +269,12 @@ func (bd *builder) rubySegment(ruby *Box, s *rubySeg) []*Box {
 				return
 			}
 		}
+		if len(s.levels) > 0 && rubyText(boxes) != "" {
+			// A base without annotations in a segment with them is a
+			// column of its own too, which the line may break around.
+			out = append(out, bd.rubyColumn(ruby, boxes, annos, s.levels)...)
+			return
+		}
 		out = append(out, boxes...)
 	}
 	if len(s.levels) == 1 {
@@ -423,6 +430,12 @@ func hoistFloats(boxes []*Box, fl *[]*Box) []*Box {
 // rubyText returns the text of the boxes, without collapsible white space
 // at either end.
 func rubyText(boxes []*Box) string {
+	return strings.Trim(rubyRawText(boxes), " \t\n\r\f")
+}
+
+// rubyRawText returns the text of the boxes, with an object replacement
+// character for each box that is not text.
+func rubyRawText(boxes []*Box) string {
 	var sb strings.Builder
 	var walk func(ks []*Box)
 	walk = func(ks []*Box) {
@@ -438,7 +451,7 @@ func rubyText(boxes []*Box) string {
 		}
 	}
 	walk(boxes)
-	return strings.Trim(sb.String(), " \t\n\r\f")
+	return sb.String()
 }
 
 // loneSpace keeps the white space of a base or annotation that has only
@@ -617,4 +630,262 @@ func rubyBaseEdges(l *layouter, base *Box) (float64, float64) {
 		return bl - f.Ascent(), bl + f.Descent()
 	}
 	return top, bottom
+}
+
+// Breaking within bases (CSS Ruby 1 3.4.2): a ruby column that does not
+// fit in its line breaks where its base may break and where each of its
+// annotations may, into two columns. The annotations break where the
+// part before is the closest to the part of the base before.
+
+// rubyBreak is where the content of a base or an annotation may break: x
+// from its start, without the white space there, after the text box at,
+// at byte off of its text, or after the box at when off is -1.
+type rubyBreak struct {
+	x   float64
+	at  *Box
+	off int
+}
+
+// rubyBreaks returns where the content of block b of a ruby column may
+// break, and its width.
+func (l *layouter) rubyBreaks(b *Box) ([]rubyBreak, float64) {
+	// The base or annotation itself wraps as the ruby does.
+	st, edge := b.st, l.edgeWrap
+	ns := *st
+	ns.NoWrap = b.parent.st.NoWrap
+	b.st, l.edgeWrap = &ns, true
+	items := l.itemize(b, true)
+	b.st, l.edgeWrap = st, edge
+	var out []rubyBreak
+	x, solid := 0.0, 0.0
+	count := map[*Box]int{}    // the characters of each text box so far
+	more := func(n int) bool { // there is content after item n
+		for _, it := range items[n+1:] {
+			if it.kind == itAtomic || it.kind == itText && strings.TrimFunc(it.text, isWS) != "" {
+				return true
+			}
+		}
+		return false
+	}
+	for n, it := range items {
+		x += it.w
+		if it.kind == itAtomic || it.kind == itText || it.kind == itSpace && !it.collapsible {
+			solid = x
+		}
+		if it.src != nil {
+			for _, r := range it.text {
+				if !isWS(r) {
+					count[it.src]++
+				}
+			}
+		}
+		if !it.breakAfter || !more(n) {
+			continue
+		}
+		switch {
+		case it.src != nil:
+			out = append(out, rubyBreak{solid, it.src, textOffset(it.src.text, count[it.src])})
+		case it.kind == itAtomic || it.kind == itClose:
+			out = append(out, rubyBreak{solid, it.box, -1})
+		}
+	}
+	return out, x
+}
+
+// textOffset returns the byte offset in s after its first n characters
+// other than white space and soft hyphens.
+func textOffset(s string, n int) int {
+	if n == 0 {
+		return 0
+	}
+	for i, r := range s {
+		if isWS(r) || r == 0xad {
+			continue
+		}
+		if n--; n == 0 {
+			return i + utf8.RuneLen(r)
+		}
+	}
+	return len(s)
+}
+
+// breakRubyColumn breaks ruby column c, laid out, into two columns whose
+// first fits in room, at the last place where it does; with force, at
+// the first place when it fits nowhere. It returns nil when c cannot
+// break.
+func (l *layouter) breakRubyColumn(c *Box, room float64, force bool) (*Box, *Box) {
+	bbs, bw := l.rubyBreaks(c.kids[0])
+	if len(bbs) == 0 || bw <= 0 {
+		return nil, nil
+	}
+	type anno struct {
+		bs []rubyBreak
+		w  float64
+	}
+	annos := make([]anno, len(c.kids)-1)
+	for i, a := range c.kids[1:] {
+		if len(a.kids) == 0 {
+			continue
+		}
+		annos[i].bs, annos[i].w = l.rubyBreaks(a)
+		if len(annos[i].bs) == 0 {
+			return nil, nil
+		}
+	}
+	for n := len(bbs) - 1; n >= 0; n-- {
+		cut := bbs[n]
+		cuts := make([]*rubyBreak, len(annos))
+		est := cut.x
+		for i, a := range annos {
+			// The annotation breaks closest to the same part of it.
+			target := cut.x / bw * a.w
+			for k := range a.bs {
+				if cuts[i] == nil || math.Abs(a.bs[k].x-target) < math.Abs(cuts[i].x-target) {
+					cuts[i] = &a.bs[k]
+				}
+			}
+			if cuts[i] != nil {
+				est = max(est, cuts[i].x)
+			}
+		}
+		last := n == 0 && force
+		if est > room+0.01 && !last {
+			continue
+		}
+		h, r := splitRubyColumn(c, cut, cuts)
+		l.layoutRubyColumn(h)
+		if h.marginBox().W > room+0.01 && !last {
+			continue
+		}
+		l.layoutRubyColumn(r)
+		return h, r
+	}
+	return nil, nil
+}
+
+// splitRubyColumn splits ruby column c into two, with its base broken at
+// cut and each annotation at cuts, or empty in both where it is nil.
+func splitRubyColumn(c *Box, cut rubyBreak, cuts []*rubyBreak) (*Box, *Box) {
+	h, r := rubyShell(c), rubyShell(c)
+	for i, k := range c.kids {
+		hk, rk := rubyShell(k), rubyShell(k)
+		at := &cut
+		if i > 0 {
+			at = cuts[i-1]
+		}
+		if at != nil {
+			hk.kids, rk.kids, _ = splitBoxes(k.kids, at.at, at.off)
+			for _, x := range hk.kids {
+				x.parent = hk
+			}
+			for _, x := range rk.kids {
+				x.parent = rk
+			}
+		}
+		hk.parent, rk.parent = h, r
+		h.kids, r.kids = append(h.kids, hk), append(r.kids, rk)
+	}
+	return h, r
+}
+
+// splitBoxes splits the inline content kids after the box at, or at byte
+// off of its text when it is a text box: the inline boxes that the break
+// is in are split in two, the first without its end edge and the second
+// without its start edge.
+func splitBoxes(kids []*Box, at *Box, off int) (head, rest []*Box, ok bool) {
+	for i, k := range kids {
+		var hk, rk *Box
+		switch {
+		case k == at && (off < 0 || off >= len(k.text)):
+			return slices.Clone(kids[:i+1]), slices.Clone(kids[i+1:]), true
+		case k == at && off == 0:
+			return slices.Clone(kids[:i]), slices.Clone(kids[i:]), true
+		case k == at:
+			hk, rk = rubyShell(k), rubyShell(k)
+			hk.text, rk.text = k.text[:off], k.text[off:]
+		case k.kind == kInline:
+			h, r, ok := splitBoxes(k.kids, at, off)
+			if !ok {
+				continue
+			}
+			hk, rk = rubyShell(k), rubyShell(k)
+			hk.kids, rk.kids = h, r
+			hk.noEnd, rk.noStart = true, true
+			for _, x := range h {
+				x.parent = hk
+			}
+			for _, x := range r {
+				x.parent = rk
+			}
+		default:
+			continue
+		}
+		head = append(slices.Clone(kids[:i]), hk)
+		rest = append([]*Box{rk}, kids[i+1:]...)
+		return head, rest, true
+	}
+	return nil, nil, false
+}
+
+// rubyShell returns a box like k, without content and layout.
+func rubyShell(k *Box) *Box {
+	return &Box{kind: k.kind, node: k.node, st: k.st, text: k.text, textOf: k.textOf, pseudo: k.pseudo,
+		inlineFC: k.inlineFC, rubyCol: k.rubyCol, rubyAlt: k.rubyAlt, noStart: k.noStart, noEnd: k.noEnd,
+		cssHeight: -1, colSpan: 1, rowSpan: 1}
+}
+
+// splitRubyItem breaks the ruby column of item i of a line, which has
+// room for it, as breakRubyColumn does, into an item for each piece. The
+// items of the lines after the first, later, get them too.
+func (l *layouter) splitRubyItem(items, later *[]item, i int, room float64, force, rtl bool) bool {
+	it := (*items)[i]
+	h, r := l.breakRubyColumn(it.box, room, force)
+	if h == nil {
+		return false
+	}
+	hi, ri := it, it
+	hi.box, hi.w, hi.breakAfter = h, h.marginBox().W, true
+	ri.box, ri.w = r, r.marginBox().W
+	prepOverhang(&hi, rtl)
+	prepOverhang(&ri, rtl)
+	if *later != nil && len(*later) == len(*items) {
+		(*later)[i] = hi
+		*later = slices.Insert(*later, i+1, ri)
+	}
+	(*items)[i] = hi
+	*items = slices.Insert(*items, i+1, ri)
+	return true
+}
+
+// splitRubyBack breaks the last ruby column of the line li that is after
+// its last break opportunity at, which overflows avail, so that the line
+// can end with its first piece. It returns the index in li of that piece,
+// or -1 when there is no such column or it does not break.
+func (l *layouter) splitRubyBack(items, later *[]item, li []int, at int, stack []*Box, avail float64, rtl bool) int {
+	for j := len(li) - 1; j > at; j-- {
+		it := &(*items)[li[j]]
+		if it.kind != itAtomic || !it.box.rubyCol {
+			continue
+		}
+		w, ends := 0.0, 0.0
+		for _, k := range stack {
+			w += k.cloneOpen
+			ends += k.cloneClose
+		}
+		for _, n := range li[:j] {
+			p := &(*items)[n]
+			w += p.w
+			switch p.kind {
+			case itOpen:
+				ends += p.box.cloneClose
+			case itClose:
+				ends -= p.box.cloneClose
+			}
+		}
+		if l.splitRubyItem(items, later, li[j], avail-w-ends, false, rtl) {
+			return j
+		}
+		return -1
+	}
+	return -1
 }

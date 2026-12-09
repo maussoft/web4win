@@ -1,7 +1,4 @@
 # The reftests of css/css-ruby in the Web Platform Tests that fail, see runWPT.
-css/css-ruby/break-within-bases/basic.html
-css/css-ruby/break-within-bases/no-break-opportunity-at-end.html
-css/css-ruby/break-within-bases/nowrap.html
 css/css-ruby/collapse-trailing-whitespace.html
 css/css-ruby/improperly-contained-annotation-001.html
 css/css-ruby/intra-base-white-space-001.html
@@ -15,7 +12,6 @@ css/css-ruby/ruby-box-generation-004.html
 css/css-ruby/ruby-box-generation-005.html
 css/css-ruby/ruby-justification-001.html
 css/css-ruby/ruby-line-breaking-001.html
-css/css-ruby/ruby-line-breaking-002.html
 css/css-ruby/ruby-overhang-spaces-015.html
 css/css-ruby/ruby-overhang-spaces-019.html
 css/css-ruby/ruby-overhang-spaces-vertical-004.html
