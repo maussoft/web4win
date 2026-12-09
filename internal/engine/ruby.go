@@ -268,6 +268,12 @@ func (bd *builder) rubySegment(ruby *Box, s *rubySeg) []*Box {
 				return
 			}
 		}
+		if len(s.levels) > 0 && rubyText(boxes) != "" {
+			// A base without annotations in a segment with them is a
+			// column of its own too, which the line may break around.
+			out = append(out, bd.rubyColumn(ruby, boxes, annos, s.levels)...)
+			return
+		}
 		out = append(out, boxes...)
 	}
 	if len(s.levels) == 1 {

@@ -375,6 +375,13 @@ func (z *itemizer) word(st *Style, f Font, s string, wrap bool) {
 		if p.kind == itAtomic && glue(first) {
 			// A glue character keeps an atomic inline on its line.
 			p.breakAfter = false
+		} else if p.kind == itAtomic && p.box.rubyCol {
+			// As its base text would.
+			w, ok := z.boundaryWrap()
+			p.breakAfter = ok && w || !ok && p.breakAfter
+			if _, l := rubyEdges(p.box); p.breakAfter && l >= 0 {
+				p.breakAfter = canBreak(st, l, first)
+			}
 		} else if p.kind == itAtomic {
 			if w, ok := z.boundaryWrap(); ok && w {
 				p.breakAfter = true
@@ -1090,7 +1097,25 @@ func (z *itemizer) walk(k *Box) {
 		if k.st.WSTrim&trimBefore != 0 && trimsAround(k) {
 			z.trimEnd(0, false)
 		}
-		if w, ok := z.boundaryWrap(); ok {
+		if k.rubyCol {
+			// A ruby column breaks from what is before it as its base
+			// text would.
+			for n := len(z.items) - 1; n >= 0; n-- {
+				if p := &z.items[n]; p.kind != itOpen && p.kind != itClose {
+					w, ok := z.boundaryWrap()
+					brk := (ok && w || !ok && wrap) && !z.endsInGlue()
+					if r := lastRune(p); brk && r >= 0 {
+						if f, _ := rubyEdges(k); f >= 0 {
+							brk = canBreak(k.st, r, f)
+						}
+					}
+					if brk || p.kind == itAtomic && p.box.rubyCol {
+						p.breakAfter = brk
+					}
+					break
+				}
+			}
+		} else if w, ok := z.boundaryWrap(); ok {
 			// Past inline box edges: the break goes after the content
 			// before them.
 			for n := len(z.items) - 1; n >= 0 && w && !z.endsInGlue(); n-- {
@@ -1108,6 +1133,40 @@ func (z *itemizer) walk(k *Box) {
 			z.dropWS = trimAfter
 		}
 	}
+}
+
+// lastRune returns the last character of the content of item p, for line
+// breaking: of its text, or of the base text of a ruby column; -1 for
+// other content.
+func lastRune(p *item) rune {
+	switch {
+	case p.kind == itText && p.text != "":
+		r, _ := utf8.DecodeLastRuneInString(p.text)
+		return r
+	case p.kind == itAtomic && p.box.rubyCol:
+		_, r := rubyEdges(p.box)
+		return r
+	}
+	return -1
+}
+
+// rubyEdges returns the first and the last character of the base text of
+// ruby column c, which it breaks from the content around it as; -1 when
+// the base does not start or end with text.
+func rubyEdges(c *Box) (rune, rune) {
+	t := rubyText(c.kids[0].kids)
+	f, _ := utf8.DecodeRuneInString(t)
+	l, _ := utf8.DecodeLastRuneInString(t)
+	if t == "" {
+		return -1, -1
+	}
+	if f == '￼' {
+		f = -1
+	}
+	if l == '￼' {
+		l = -1
+	}
+	return f, l
 }
 
 // boundaryWrap tells whether the line may wrap at the end of the items,
