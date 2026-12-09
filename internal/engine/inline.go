@@ -413,6 +413,12 @@ func (z *itemizer) word(st *Style, f Font, s string, wrap bool) {
 					piece(i, false)
 					z.items[len(z.items)-1].keepBreak = true
 				}
+			} else if st.WordBreak != "keep-all" && st.WordBreak != "manual" && saBreak(prev, r) {
+				// Between the clusters of the scripts that need a
+				// dictionary to find words, when nothing else breaks
+				// the line.
+				piece(i, false)
+				z.items[len(z.items)-1].keepBreak = true
 			}
 		}
 		prev = r
@@ -624,6 +630,34 @@ func canBreak(st *Style, a, b rune) bool {
 		return b != 0x2014
 	}
 	return b == 0x2014
+}
+
+// saScript tells whether r is a letter or mark of the scripts without
+// spaces between words that UAX 14 leaves to a dictionary (class SA):
+// Thai, Lao, Myanmar, Khmer, Tai Tham and Javanese.
+func saScript(r rune) bool {
+	return r >= 0x0e01 && r <= 0x0e4e || r >= 0x0e81 && r <= 0x0ece || r >= 0x1000 && r <= 0x103f ||
+		r >= 0x1050 && r <= 0x108f || r >= 0x1780 && r <= 0x17d3 || r >= 0x1a20 && r <= 0x1a7f ||
+		r >= 0xa980 && r <= 0xa9c0 || r >= 0xa9e0 && r <= 0xa9fe
+}
+
+// saBreak tells whether a line may break between a and b of a script
+// of class SA without a dictionary: between clusters, so not before a
+// mark, after a vowel written before its consonant or after a virama
+// that stacks the next consonant.
+func saBreak(a, b rune) bool {
+	if !saScript(a) || !saScript(b) || unicode.In(b, unicode.Mn, unicode.Mc) {
+		return false
+	}
+	switch {
+	case a >= 0x0e40 && a <= 0x0e44, a >= 0x0ec0 && a <= 0x0ec4, a == 0x1a55:
+		return false // a vowel before its consonant
+	case a == 0x1039, a == 0x17d2, a == 0x1a60:
+		return false // a virama or coeng
+	case b == 0x0e46 || b == 0x0ec6 || b == 0x17d4 || b == 0x17d5:
+		return false // repetition marks and Khmer stops
+	}
+	return true
 }
 
 // isCJKPunct tells whether r is punctuation of the CJK scripts, at which

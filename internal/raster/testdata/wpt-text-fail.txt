@@ -53,11 +53,6 @@ css/css-text/letter-spacing/letter-spacing-percent-001.html
 css/css-text/line-break/line-break-loose-015.xht
 css/css-text/line-breaking/line-breaking-014.html
 css/css-text/line-breaking/line-breaking-022.html
-css/css-text/line-breaking/line-breaking-023.html
-css/css-text/line-breaking/line-breaking-024.html
-css/css-text/line-breaking/line-breaking-025.html
-css/css-text/line-breaking/line-breaking-026.html
-css/css-text/line-breaking/line-breaking-027.html
 css/css-text/line-breaking/line-breaking-030.html
 css/css-text/line-breaking/line-breaking-031.html
 css/css-text/line-breaking/line-breaking-032.html
@@ -138,9 +133,6 @@ css/css-text/word-break/word-break-break-all-inline-009.html
 css/css-text/word-break/word-break-keep-all-001.html
 css/css-text/word-break/word-break-keep-all-002.html
 css/css-text/word-break/word-break-min-content-006.html
-css/css-text/word-break/word-break-normal-002.html
-css/css-text/word-break/word-break-normal-003.html
-css/css-text/word-break/word-break-normal-th-001.html
 css/css-text/word-space-transform/word-space-transform-003.html
 css/css-text/word-space-transform/word-space-transform-009.html
 css/css-text/word-space-transform/word-space-transform-016.html
