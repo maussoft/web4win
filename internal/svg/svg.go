@@ -7,6 +7,7 @@ package svg
 import (
 	"errors"
 	"fmt"
+	"html"
 	"image"
 	"image/color"
 	"image/draw"
@@ -224,13 +225,34 @@ func renderPart(src string, fw, fh float64, part image.Rectangle, units float64,
 		}
 	}
 	icon.Transform = rasterx.Identity.Translate(ox-vb.X*s, oy-vb.Y*sy).Scale(s, sy)
-	// oksvg does not scale the width of lines with the transform.
+	rootScale := 1.0
+	if t := attr(rootTag(src), "transform"); t != "" {
+		if ri, err := readIcon(`<svg><g transform="` + html.EscapeString(t) + `"><path d="M0 0L1 1"/></g></svg>`); err == nil && len(ri.SVGPaths) > 0 {
+			m := pathMatrix(&ri.SVGPaths[0])
+			rootScale = math.Sqrt(math.Abs(m.A*m.D - m.B*m.C))
+		}
+	}
+	// oksvg does not scale the width of lines with the transform, of
+	// the image or of the element; a non-scaling stroke keeps its width
+	// in CSS pixels.
 	for i := range icon.SVGPaths {
 		p := &icon.SVGPaths[i]
-		p.LineWidth *= s
-		p.DashOffset *= s
+		k := s
+		if ml, ok := nonScaling(p.MiterLimit); ok {
+			p.MiterLimit = ml
+			if units > 0 {
+				// The transform of the root is outside the host
+				// coordinate space.
+				k = units * rootScale
+			}
+		} else {
+			m := pathMatrix(p)
+			k *= math.Sqrt(math.Abs(m.A*m.D - m.B*m.C))
+		}
+		p.LineWidth *= k
+		p.DashOffset *= k
 		for j := range p.Dash {
-			p.Dash[j] *= s
+			p.Dash[j] *= k
 		}
 	}
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
@@ -255,6 +277,20 @@ func renderPart(src string, fw, fh float64, part image.Rectangle, units float64,
 		}
 	}
 	return img, nil
+}
+
+// NonScalingBase marks the stroke-miterlimit of an element with
+// vector-effect: non-scaling-stroke: it is NonScalingBase plus a thousand
+// times its own.
+const NonScalingBase = 876500000
+
+// nonScaling returns the stroke-miterlimit m of a path as it was, and
+// whether it marks a non-scaling stroke.
+func nonScaling(m float64) (float64, bool) {
+	if m >= NonScalingBase && m < markerBase {
+		return (m - NonScalingBase) / 1000, true
+	}
+	return m, false
 }
 
 // aspect parses a preserveAspectRatio value: the alignment of the viewBox
@@ -335,7 +371,7 @@ func rootTag(src string) string {
 var attrRe = map[string]*regexp.Regexp{}
 
 func init() {
-	for _, name := range []string{"width", "height", "viewBox", "preserveAspectRatio", "style", "id"} {
+	for _, name := range []string{"width", "height", "viewBox", "preserveAspectRatio", "style", "id", "transform"} {
 		attrRe[name] = regexp.MustCompile(`\s` + name + `\s*=\s*("([^"]*)"|'([^']*)')`)
 	}
 }

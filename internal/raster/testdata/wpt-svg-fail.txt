@@ -136,6 +136,7 @@ svg/painting/reftests/non-scaling-stroke-008.html
 svg/painting/reftests/non-scaling-stroke-009.html
 svg/painting/reftests/non-scaling-stroke-010.html
 svg/painting/reftests/non-scaling-stroke-non-uniform-scale.html
+svg/painting/reftests/non-scaling-stroke-outer-svg-transform.html
 svg/painting/reftests/non-scaling-stroke-paint-server-transform.html
 svg/painting/reftests/non-scaling-stroke-with-none-preserve-aspect-ratio.html
 svg/painting/reftests/paint-context-001.svg
@@ -251,7 +252,6 @@ svg/styling/css-var-on-length-attributes-03.svg
 svg/styling/css-var-on-length-attributes-06.html
 svg/styling/css-var-on-length-attributes-quirk.html
 svg/styling/rect-sizing-viewport-units.svg
-svg/styling/render/transform-box.svg
 svg/styling/render/transform-origin-not-explicit-style-visual.svg
 svg/styling/svg-filter-render-srcdoc-frame.tentative.https.html
 svg/text/reftests/dominant-baseline-hanging-small-font-size.svg

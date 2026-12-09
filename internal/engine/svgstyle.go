@@ -40,7 +40,11 @@ type svgEnv struct {
 	color css.Color
 	vars  map[string]string
 	fs    float64 // the font size in pixels
+	miter string  // the stroke-miterlimit
 }
+
+// svgShapes are the elements that are drawn as one path.
+var svgShapes = map[string]bool{"path": true, "rect": true, "circle": true, "ellipse": true, "line": true, "polyline": true, "polygon": true}
 
 // svgMarkup returns the markup of the inline <svg> element n, of style
 // st, drawn at vw by vh CSS pixels.
@@ -386,6 +390,27 @@ func (w *svgWriter) attrs(c *xhtml.Node, props map[string]string, env svgEnv, ro
 			out[i][1] = svg.CleanPath(a[1])
 		}
 	}
+	// The renderer knows a non-scaling stroke by its miter limit, see
+	// svg.NonScalingBase. vector-effect is not inherited.
+	if i, ok := set["vector-effect"]; ok && strings.EqualFold(strings.TrimSpace(out[i][1]), "non-scaling-stroke") && svgShapes[c.Data] {
+		ml := 4.0
+		if j, ok := set["stroke-miterlimit"]; ok {
+			if f, err := strconv.ParseFloat(strings.TrimSpace(out[j][1]), 64); err == nil && f >= 1 {
+				ml = f
+			}
+		} else if v := env.miter; v != "" {
+			if f, err := strconv.ParseFloat(v, 64); err == nil && f >= 1 {
+				ml = f
+			}
+		}
+		k := len(out)
+		if j, ok := set["stroke-miterlimit"]; ok {
+			k = j
+		} else {
+			out = append(out, [2]string{"stroke-miterlimit", ""})
+		}
+		out[k][1] = numStr(svg.NonScalingBase + ml*1000)
+	}
 	// A transform turns about its origin.
 	if t, ok := set["transform"]; ok && out[t][1] != "" && !root {
 		origin := props["transform-origin"]
@@ -431,6 +456,11 @@ func (w *svgWriter) element(c *xhtml.Node, env svgEnv, root bool, extra [][2]str
 	w.seen[c] = true
 	defer delete(w.seen, c)
 	attrs := w.attrs(c, props, env, root)
+	for _, a := range attrs {
+		if a[0] == "stroke-miterlimit" && !strings.HasPrefix(a[1], "8765") {
+			kenv.miter = a[1]
+		}
+	}
 	if root && attrOf(c, "viewBox") == "" && w.vp[0] > 0 && w.vp[1] > 0 {
 		// Without a viewBox the content is not scaled to the size of
 		// the box: the renderer takes the width and height for one.
