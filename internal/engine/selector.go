@@ -55,6 +55,10 @@ type selCtx struct {
 	// scope is the scoping root of the @scope rule whose selectors are
 	// matched, which :scope matches; nil for the root element.
 	scope *html.Node
+	// visited is the visited link that :visited matches, and :link not,
+	// while the style of an element is matched for its visited link,
+	// the link it is in, see visitedStyle; nil for none.
+	visited *html.Node
 }
 
 // selector is a complex selector: compounds joined by combinators.
@@ -448,6 +452,12 @@ func (x *simple) matchPseudo(n *html.Node, ctx *selCtx) bool {
 		}
 		return true
 	case "has":
+		// Links count as unvisited in :has().
+		if ctx != nil && ctx.visited != nil {
+			old := ctx.visited
+			ctx.visited = nil
+			defer func() { ctx.visited = old }()
+		}
 		for _, s := range x.list {
 			if matchHas(s, n) {
 				return true
@@ -514,12 +524,12 @@ func (x *simple) matchPseudo(n *html.Node, ctx *selCtx) bool {
 		return slices.Contains(x.args, strconv.Itoa(lv))
 	case "dir":
 		return x.args[0] == directionality(n)
-	case "link", "any-link":
-		if !htmlElement(n) || n.DataAtom != atom.A && n.DataAtom != atom.Area {
-			return false
-		}
-		_, ok := getAttr(n, "href")
-		return ok
+	case "link":
+		return isLink(n) && (ctx == nil || ctx.visited != n)
+	case "any-link":
+		return isLink(n)
+	case "visited":
+		return ctx != nil && ctx.visited == n
 	case "checked":
 		return isCheckedAttr(n)
 	case "default":
@@ -580,6 +590,15 @@ func (x *simple) matchPseudo(n *html.Node, ctx *selCtx) bool {
 	}
 	// User actions, script and states this engine does not have.
 	return false
+}
+
+// isLink tells that n is a hyperlink: an a or area with an href.
+func isLink(n *html.Node) bool {
+	if !htmlElement(n) || n.DataAtom != atom.A && n.DataAtom != atom.Area {
+		return false
+	}
+	_, ok := getAttr(n, "href")
+	return ok
 }
 
 // matchHas matches the relative selector s of :has() at the anchor n.

@@ -60,7 +60,10 @@ type Document struct {
 	Root       *html.Node
 	filters    map[string]*svg.Filter // the SVG filters by id, see svgFilter
 	Title      string
-	Refresh    *Refresh
+	// Visited reports whether a URL is in the history, for :visited
+	// besides the page itself; nil for none.
+	Visited func(url string) bool
+	Refresh *Refresh
 	// canScroll holds the scroll buttons whose element can scroll their
 	// way, from the last layout, see scrollmarker.go.
 	canScroll map[scrollKey]bool
@@ -915,9 +918,9 @@ func (d *Document) cascade(fonts FontSource, vw, vh, scale float64) {
 
 // cascader computes the styles of elements, see cascade.
 type cascader struct {
-	d   *Document
-	buf []*compiledRule
-	anc ancestorFilter // of the element being styled
+	d         *Document
+	buf, vbuf []*compiledRule
+	anc       ancestorFilter // of the element being styled
 }
 
 // kids computes the styles of the children of n, whose style is parent,
@@ -970,6 +973,12 @@ func (cx *cascader) element(c *html.Node, parent *Style, root bool, legend *bool
 	h := hints(c, parent.units(), d.container)
 	elem := &elemCtx{c, d.xml}
 	st := computeStyle(declsFor(buf, inl, h, "", d.baseURL), parent, elem)
+	if link := d.visitedLink(c); link != nil {
+		d.index.ctx.visited = link
+		cx.vbuf = d.index.match(c, cx.vbuf)
+		d.index.ctx.visited = nil
+		st.takeVisited(computeStyle(declsFor(cx.vbuf, inl, h, "", d.baseURL), parent, elem))
+	}
 	d.index.animate(st, parent)
 	st.finish(parent)
 	if root {
