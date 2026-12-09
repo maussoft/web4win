@@ -978,6 +978,7 @@ func textOps(fr *frag) []Op {
 	if st.WordSpacing != 0 && strings.ContainsAny(text, "  ") {
 		// Each word on its own: the spaces are wider than the font's.
 		x := fr.x
+		var ws []float64 // the widths of the ops
 		for text != "" {
 			i := strings.IndexAny(text, "  ")
 			w := text
@@ -986,14 +987,36 @@ func textOps(fr *frag) []Op {
 			}
 			if w != "" {
 				ops = append(ops, Op{Kind: OpText, X: x, Y: fr.y - st.posShift, Text: w, Font: fr.font, Color: st.fillColor(), Spacing: st.LetterSpacing, RTL: fr.rtl})
-				x += fr.font.Width(w) + st.LetterSpacing*float64(spacedRunes(w))
+				ws = append(ws, fr.font.Width(w)+st.LetterSpacing*float64(spacedRunes(w)))
+				x += ws[len(ws)-1]
 			}
 			if i < 0 {
 				break
 			}
 			_, n := utf8.DecodeRuneInString(text[i:])
-			x += fr.font.Width(text[i:i+n]) + st.WordSpacing + st.LetterSpacing
+			sp := n
+			// Combining marks stay on their space, before the spacing.
+			for i+n < len(text) {
+				r, m := utf8.DecodeRuneInString(text[i+n:])
+				if !isMark(r) {
+					break
+				}
+				n += m
+			}
+			sw := fr.font.Width(text[i : i+n])
+			if n > sp {
+				ops = append(ops, Op{Kind: OpText, X: x, Y: fr.y - st.posShift, Text: text[i : i+n], Font: fr.font, Color: st.fillColor(), Spacing: st.LetterSpacing, RTL: fr.rtl})
+				ws = append(ws, sw)
+			}
+			x += sw + st.WordSpacing + st.LetterSpacing
 			text = text[i+n:]
+		}
+		if fr.rtl {
+			// Right to left: the first word on the right, with the
+			// spacing of a space on its left.
+			for k := range ops {
+				ops[k].X = fr.x + x - ops[k].X - ws[k]
+			}
 		}
 	} else {
 		ops = append(ops, Op{Kind: OpText, X: fr.x, Y: fr.y - st.posShift, Text: text, Font: fr.font, Color: st.fillColor(), Spacing: st.LetterSpacing, RTL: fr.rtl, Ctx: fr.ctx})

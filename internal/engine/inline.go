@@ -312,6 +312,25 @@ func (z *itemizer) width(st *Style, f Font, s string) float64 {
 	return z.l.textWidth(st, f, s)
 }
 
+// markOnSpace puts the combining mark r on the space just before it, as
+// one typographic character unit: shaped with the space, and with the
+// word-spacing after both. A space with a mark shows: it neither collapses
+// nor hangs. It reports whether there was such a space.
+func (z *itemizer) markOnSpace(r rune) bool {
+	if !isMark(r) || len(z.items) == 0 {
+		return false
+	}
+	it := &z.items[len(z.items)-1]
+	if it.kind != itSpace || it.text == "" || it.tab || it.autospace {
+		return false
+	}
+	it.text += string(r)
+	it.w = z.width(it.st, it.font, it.text) + it.st.WordSpacing
+	it.collapsible, it.hang = false, 0
+	z.lastSpace = false
+	return true
+}
+
 func (z *itemizer) word(st *Style, f Font, s string, wrap bool) {
 	if s == "" {
 		return
@@ -868,6 +887,9 @@ func (z *itemizer) text(s string, st *Style) {
 				z.add(item{kind: itSpace, st: st, font: f, breakAfter: wrap})
 				z.lastSpace = false
 			default:
+				if word.Len() == 0 && z.markOnSpace(r) {
+					continue
+				}
 				word.WriteRune(r)
 			}
 		}
@@ -942,6 +964,9 @@ func (z *itemizer) text(s string, st *Style) {
 				sp := fullWidthSpace(st)
 				space(item{kind: itSpace, text: sp, st: st, font: f, w: z.width(st, f, sp) + st.WordSpacing, breakAfter: wrap, hang: hang})
 			default:
+				if word.Len() == 0 && z.markOnSpace(r) {
+					continue
+				}
 				word.WriteRune(r)
 			}
 		}
