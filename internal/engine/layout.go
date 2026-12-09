@@ -2249,7 +2249,7 @@ func (l *layouter) markerImage(st *Style) (image.Image, float64, float64) {
 	if g := st.ListGradient; g != nil {
 		return l.doc.gradientImage(g, em, em, st.Color), em, em
 	}
-	img := l.doc.Images[st.ListImage]
+	img := l.doc.image(st.ListImage, st)
 	if img == nil {
 		l.doc.wantImage(st.ListImage)
 		return nil, 0, 0

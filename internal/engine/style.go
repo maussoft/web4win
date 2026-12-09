@@ -55,8 +55,11 @@ type Style struct {
 	// follow
 	Shadows     []Shadow
 	DecoClone   bool
-	Transformed bool // transform is not none, which is not drawn
-	Filtered    bool // filter is not none
+	BorderImg   BorderImage // border-image, see borderimg.go
+	Pixelated   bool        // image-rendering: pixelated or crisp-edges
+	NoOrient    bool        // image-orientation: none
+	Transformed bool        // transform is not none, which is not drawn
+	Filtered    bool        // filter is not none
 	Filters     []Filter
 	BoxSizing   string
 	Overflow    string
@@ -214,7 +217,8 @@ func (s *Style) inherit() *Style {
 		ObjectFit: "fill", decoColorCur: true, DecoThick: css.Auto,
 		ObjectPosX: css.Pct(50), ObjectPosY: css.Pct(50),
 		CISW: -1, CISH: -1,
-		Cols: ColumnStyle{Width: css.Auto, Height: css.Auto, ruleCur: "currentcolor"},
+		Cols:      ColumnStyle{Width: css.Auto, Height: css.Auto, ruleCur: "currentcolor"},
+		BorderImg: initialBorderImage,
 	}
 	c.Color, c.FontFamily, c.FontSize, c.FontWeight, c.Italic, c.SmallCaps = s.Color, s.FontFamily, s.FontSize, s.FontWeight, s.Italic, s.SmallCaps
 	c.sizeKW, c.monoScaled = s.sizeKW, s.monoScaled
@@ -235,6 +239,7 @@ func (s *Style) inherit() *Style {
 	c.CaptionBottom = s.CaptionBottom
 	c.ListType, c.ListPos, c.ListImage, c.ListGradient = s.ListType, s.ListPos, s.ListImage, s.ListGradient
 	c.Visibility, c.BorderCollapse, c.BorderSpacing, c.Cursor = s.Visibility, s.BorderCollapse, s.BorderSpacing, s.Cursor
+	c.Pixelated, c.NoOrient = s.Pixelated, s.NoOrient
 	c.BorderSpacingV = s.BorderSpacingV
 	c.Vars, c.DecoAll, c.WordBreak, c.Hyphens = s.Vars, s.DecoAll, s.WordBreak, s.Hyphens
 	c.HyphChars, c.HyphLines = s.HyphChars, s.HyphLines
@@ -985,6 +990,19 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			if fs, ok := s.parseFilters(lv); ok {
 				s.Filtered, s.Filters = lv != "none", fs
 			}
+		}
+	case "border-image", "border-image-source", "border-image-slice", "border-image-width", "border-image-outset", "border-image-repeat":
+		s.setBorderImage(prop, v, baseURL)
+	case "image-orientation":
+		if lv == "from-image" || lv == "none" {
+			s.NoOrient = lv == "none"
+		}
+	case "image-rendering":
+		switch lv {
+		case "auto", "smooth", "high-quality", "optimizequality", "-webkit-optimize-contrast":
+			s.Pixelated = false
+		case "pixelated", "crisp-edges", "-moz-crisp-edges", "optimizespeed":
+			s.Pixelated = true
 		}
 	case "box-decoration-break", "-webkit-box-decoration-break":
 		if lv == "clone" || lv == "slice" {
@@ -2436,6 +2454,12 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.Shadows = p.Shadows
 	case "box-decoration-break", "-webkit-box-decoration-break":
 		s.DecoClone = p.DecoClone
+	case "border-image", "border-image-source", "border-image-slice", "border-image-width", "border-image-outset", "border-image-repeat":
+		s.copyBorderImage(prop, p)
+	case "image-rendering":
+		s.Pixelated = p.Pixelated
+	case "image-orientation":
+		s.NoOrient = p.NoOrient
 	case "transform":
 		s.Transformed, s.Translate = p.Transformed, p.Translate
 	case "filter":
@@ -2699,7 +2723,7 @@ var inheritedProps = map[string]bool{
 	"word-wrap": true, "white-space-collapse": true, "text-wrap": true, "text-wrap-mode": true,
 	"text-wrap-style": true, "word-space-transform": true, "hanging-punctuation": true, "text-autospace": true, "text-autospace-size": true, "writing-mode": true, "text-orientation": true, "text-combine-upright": true, "text-justify": true, "tab-size": true, "-moz-tab-size": true, "line-break": true, "hyphens": true,
 	"-webkit-hyphens": true, "text-underline-offset": true, "text-decoration-skip-spaces": true, "text-decoration-skip-ink": true, "text-underline-position": true, "text-shadow": true,
-	"hyphenate-character": true, "text-fit": true, "hyphenate-limit-chars": true, "hyphenate-limit-lines": true, "-webkit-hyphenate-character": true, "block-ellipsis": true, "orphans": true, "widows": true,
+	"hyphenate-character": true, "text-fit": true, "hyphenate-limit-chars": true, "hyphenate-limit-lines": true, "-webkit-hyphenate-character": true, "block-ellipsis": true, "orphans": true, "widows": true, "image-rendering": true, "image-orientation": true,
 }
 
 // initialStyle returns a style with initial values, for "initial".

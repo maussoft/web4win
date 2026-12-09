@@ -850,6 +850,10 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
 				draw.Draw(cur(), r, op.Img, b.Min, draw.Over)
 				continue
 			}
+			if op.Pixelated {
+				xdraw.NearestNeighbor.Scale(cur(), r, op.Img, op.Img.Bounds(), xdraw.Over, nil)
+				continue
+			}
 			xdraw.ApproxBiLinear.Scale(cur(), r, op.Img, op.Img.Bounds(), xdraw.Over, nil)
 		}
 	}

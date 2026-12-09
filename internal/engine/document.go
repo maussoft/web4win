@@ -48,11 +48,12 @@ type Refresh struct {
 
 // Document is a parsed HTML document with the resources it uses.
 type Document struct {
-	Charset    string                  // the encoding of the page, which its style sheets default to
-	langMarked bool                    // the elements have their language attribute
-	tiles      map[tileKey]image.Image // small background images repeated
-	grads      map[gradKey]image.Image // gradients drawn at a size
-	xml        bool                    // parsed as XML: element names are case-sensitive
+	Charset    string                     // the encoding of the page, which its style sheets default to
+	langMarked bool                       // the elements have their language attribute
+	tiles      map[tileKey]image.Image    // small background images repeated
+	biSlices   map[biSliceKey]image.Image // the parts of border images, see imageSlice
+	grads      map[gradKey]image.Image    // gradients drawn at a size
+	xml        bool                       // parsed as XML: element names are case-sensitive
 	URL        string
 	baseURL    string
 	Root       *html.Node
@@ -90,8 +91,11 @@ type Document struct {
 	// Images holds decoded images by absolute URL.
 	Images map[string]image.Image
 	failed map[string]bool
-	wanted map[string]bool
-	svgs   map[svgKey]image.Image // inline <svg> drawn, see inlineSVG
+	// unoriented holds the images with an EXIF orientation as they are
+	// stored, for image-orientation: none.
+	unoriented map[string]image.Image
+	wanted     map[string]bool
+	svgs       map[svgKey]image.Image // inline <svg> drawn, see inlineSVG
 
 	// The web fonts, see fontface.go.
 	faces     []*fontFace
@@ -438,7 +442,50 @@ func (d *Document) SetImageData(u string, img image.Image, data []byte) {
 		d.failed[u] = true
 		return
 	}
+	if o, ok := img.(orientedImage); ok {
+		// Shown turned as its EXIF data says, unless image-orientation
+		// is none.
+		if d.unoriented == nil {
+			d.unoriented = map[string]image.Image{}
+		}
+		d.unoriented[u] = o.Unoriented()
+		for k, m := range d.Images {
+			if m == img {
+				d.Images[k] = o.Shown()
+			}
+		}
+		img = o.Shown()
+	}
 	d.Images[u] = d.imageView(u, img)
+}
+
+// orientedImage is an image with an EXIF orientation, see fetch.Oriented.
+type orientedImage interface {
+	Shown() image.Image
+	Unoriented() image.Image
+}
+
+// image returns the loaded image at u as a box with style st shows it:
+// as stored when image-orientation is none, which an image from another
+// origin does not take.
+func (d *Document) image(u string, st *Style) image.Image {
+	if st != nil && st.NoOrient {
+		if m := d.unoriented[u]; m != nil && d.sameOrigin(u) {
+			return m
+		}
+	}
+	return d.Images[u]
+}
+
+// sameOrigin tells whether u has the origin of the document; a data: URL
+// has.
+func (d *Document) sameOrigin(u string) bool {
+	if strings.HasPrefix(strings.ToLower(u), "data:") {
+		return true
+	}
+	a, err1 := url.Parse(u)
+	b, err2 := url.Parse(d.URL)
+	return err1 == nil && err2 == nil && strings.EqualFold(a.Scheme, b.Scheme) && strings.EqualFold(a.Host, b.Host)
 }
 
 // imageView is the image at u: an SVG image may have a view that the

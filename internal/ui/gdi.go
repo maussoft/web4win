@@ -275,8 +275,9 @@ func itoa(i int) string {
 // ---- images ----
 
 type imgKey struct {
-	img  image.Image
-	w, h int
+	img       image.Image
+	w, h      int
+	pixelated bool // scaled to the nearest pixel
 }
 
 type dib struct {
@@ -326,8 +327,8 @@ func (d *dib) free() {
 	deleteObject(d.bmp)
 }
 
-func (c *imageCache) get(img image.Image, w, h int) *dib {
-	k := imgKey{img, w, h}
+func (c *imageCache) get(img image.Image, w, h int, pixelated bool) *dib {
+	k := imgKey{img, w, h, pixelated}
 	if d, ok := c.m[k]; ok {
 		c.used[k] = true
 		return d
@@ -355,6 +356,8 @@ func (c *imageCache) get(img image.Image, w, h int) *dib {
 		rgba = image.NewRGBA(image.Rect(0, 0, w, h))
 		if b.Dx() == w && b.Dy() == h {
 			xdraw.Draw(rgba, rgba.Bounds(), src, b.Min, xdraw.Src)
+		} else if pixelated {
+			xdraw.NearestNeighbor.Scale(rgba, rgba.Bounds(), src, b, xdraw.Src, nil)
 		} else if w < b.Dx()/2 || h < b.Dy()/2 {
 			xdraw.ApproxBiLinear.Scale(rgba, rgba.Bounds(), src, b, xdraw.Src, nil)
 		} else {
@@ -1128,7 +1131,7 @@ func (p *gdiPainter) paint(ops []engine.Op, sx0, sy0 float64) {
 			if w <= 0 || h <= 0 || op.Img == nil {
 				continue
 			}
-			d := p.images.get(op.Img, w, h)
+			d := p.images.get(op.Img, w, h, op.Pixelated)
 			if d == nil {
 				continue
 			}
