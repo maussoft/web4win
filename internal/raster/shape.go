@@ -7,6 +7,7 @@ import (
 	"image/color"
 	"image/draw"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -227,19 +228,22 @@ func (f *tsFace) shapeIn(text string, c engine.Context) shaped {
 	if rtlScript(text) {
 		dir = di.DirectionRTL
 	}
-	script := language.Latin
-	for _, r := range runes {
-		if s := language.LookupScript(r); s.Strong() {
-			script = s
-			break
-		}
+	// Each script is shaped by itself, with the features of the font for
+	// it and the language.
+	var glyphs []shaping.Glyph
+	runs := scriptRuns(runes, runStart, runEnd)
+	if dir == di.DirectionRTL {
+		slices.Reverse(runs)
 	}
-	out := f.shaper.Shape(shaping.Input{
-		Text: runes, RunStart: runStart, RunEnd: runEnd, Direction: dir, Face: f.face,
-		FontFeatures: f.feats, Size: fixed.Int26_6(math.Round(f.size * 64)), Script: script, Language: f.lang,
-	})
+	for _, r := range runs {
+		out := f.shaper.Shape(shaping.Input{
+			Text: runes, RunStart: r.start, RunEnd: r.end, Direction: dir, Face: f.face,
+			FontFeatures: f.feats, Size: fixed.Int26_6(math.Round(f.size * 64)), Script: r.script, Language: f.lang,
+		})
+		glyphs = append(glyphs, out.Glyphs...)
+	}
 	var s shaped
-	for _, g := range out.Glyphs {
+	for _, g := range glyphs {
 		if g.ClusterIndex < start || g.ClusterIndex >= end {
 			continue // of the text around it
 		}
@@ -253,6 +257,45 @@ func (f *tsFace) shapeIn(text string, c engine.Context) shaped {
 	}
 	f.shaped[key] = s
 	return s
+}
+
+// scriptRun is a run of text in one script.
+type scriptRun struct {
+	start, end int
+	script     language.Script
+}
+
+// scriptRuns splits runes[start:end] into runs of one script. Characters
+// of no script of their own, as spaces, punctuation and combining marks,
+// are in the run before them, or at the start in the one after them; the
+// script of text without letters is that of the text around it, else
+// Latin.
+func scriptRuns(runes []rune, start, end int) []scriptRun {
+	var out []scriptRun
+	cur := scriptRun{start: start, end: start, script: language.Unknown}
+	for i := start; i < end; i++ {
+		sc := language.LookupScript(runes[i])
+		if sc == language.Hiragana {
+			sc = language.Katakana // one script in OpenType, kana
+		}
+		if sc.Strong() && cur.script != language.Unknown && sc != cur.script {
+			out = append(out, cur)
+			cur = scriptRun{start: i, end: i, script: sc}
+		} else if sc.Strong() {
+			cur.script = sc
+		}
+		cur.end = i + 1
+	}
+	if cur.script == language.Unknown {
+		cur.script = language.Latin
+		for _, r := range runes {
+			if sc := language.LookupScript(r); sc.Strong() {
+				cur.script = sc
+				break
+			}
+		}
+	}
+	return append(out, cur)
 }
 
 // mask returns the coverage of a glyph, with the origin of the glyph at

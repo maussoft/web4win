@@ -6,7 +6,6 @@ css/css-fonts/font-variant-emoji-004.html
 css/css-fonts/font-variant-emoji-005.html
 css/css-fonts/font-variant-emoji-1.html
 css/css-fonts/font-variant-emoji-2.html
-css/css-fonts/lang-attribute-affects-rendering-of-second-text-run.html
 css/css-fonts/matching/font-unicode-PUA-primary-font.html
 css/css-fonts/math-script-level-and-math-style/math-script-level-auto-and-math-style-002.tentative.html
 css/css-fonts/standard-font-family-11.html
