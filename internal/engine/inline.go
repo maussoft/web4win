@@ -536,8 +536,8 @@ func removesBreak(a, b rune, st *Style) bool {
 	if widePunct(a) || widePunct(b) {
 		return true
 	}
-	switch lang := strings.ToLower(st.fx.lang); {
-	case strings.HasPrefix(lang, "zh"), strings.HasPrefix(lang, "ja"), strings.HasPrefix(lang, "yi"):
+	// Next to ambiguous punctuation in Chinese, Japanese and Yi.
+	if chineseOrJapanese(st) || yiWritingSystem(st) {
 		amb := func(r rune) bool {
 			return width.LookupRune(r).Kind() == width.EastAsianAmbiguous && (unicode.IsPunct(r) || unicode.IsSymbol(r) && !unicode.Is(unicode.Sc, r))
 		}
@@ -773,20 +773,36 @@ func noBreakBefore(r rune, st *Style) bool {
 // st is Chinese or Japanese, for line-break: that of the script subtag of
 // its language when it has one, else of the language.
 func chineseOrJapanese(st *Style) bool {
+	lang, script := langScript(st)
+	switch script {
+	case "":
+		return lang == "ja" || lang == "zh"
+	case "hani", "hans", "hant", "hanb", "bopo", "hira", "kana", "hrkt", "jpan":
+		return true
+	}
+	return false
+}
+
+// yiWritingSystem tells whether the writing system of text with style st
+// is Yi.
+func yiWritingSystem(st *Style) bool {
+	lang, script := langScript(st)
+	return script == "yiii" || script == "" && lang == "ii"
+}
+
+// langScript returns the primary language subtag of the language of
+// text with style st and its script subtag, if it has one, in lower case.
+func langScript(st *Style) (lang, script string) {
 	tags := strings.Split(strings.ToLower(st.fx.lang), "-")
 	for _, t := range tags[1:] {
 		if len(t) == 4 && t[0] >= 'a' && t[0] <= 'z' {
-			switch t {
-			case "hani", "hans", "hant", "hanb", "bopo", "hira", "kana", "hrkt", "jpan":
-				return true
-			}
-			return false
+			return tags[0], t
 		}
 		if len(t) == 1 {
 			break // extensions and private use
 		}
 	}
-	return tags[0] == "ja" || tags[0] == "zh"
+	return tags[0], ""
 }
 
 // prefix and postfix tell whether r is of the UAX 14 classes PR and PO

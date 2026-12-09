@@ -75,4 +75,3 @@ css/css-text/word-space-transform/word-space-transform-017.html
 css/css-text/word-space-transform/word-space-transform-018.html
 css/css-text/word-space-transform/word-space-transform-019.html
 css/css-text/word-space-transform/word-space-transform-030.html
-css/css-text/writing-system/writing-system-segment-break-001.html
