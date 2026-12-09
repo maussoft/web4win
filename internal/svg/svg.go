@@ -163,6 +163,7 @@ func renderPart(src string, fw, fh float64, part image.Rectangle, units float64,
 			return image.NewRGBA(image.Rect(0, 0, w, h)), nil
 		}
 	}
+	src, fe := filterElements(src, cur)
 	src = currentColorRe.ReplaceAllString(src, fmt.Sprintf("#%02x%02x%02x", cur.R, cur.G, cur.B))
 	src = fixArcs(src)
 	src, grain := noises(src)
@@ -228,7 +229,11 @@ func renderPart(src string, fw, fh float64, part image.Rectangle, units float64,
 			n.draw(img, s, sy, tx, ty)
 		}
 	}
-	icon.Draw(rasterx.NewDasher(w, h, newScanner(w, h, img)), 1)
+	if len(fe) > 0 {
+		drawFiltered(icon, img, fe, vb.W, vb.H, cur)
+	} else {
+		icon.Draw(rasterx.NewDasher(w, h, newScanner(w, h, img)), 1)
+	}
 	for _, n := range grain {
 		if n.over && n.resolve(vb.W, vb.H) {
 			n.draw(img, s, sy, tx, ty)

@@ -645,6 +645,7 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
 		blur    float64         // the blur radius of a layer of OpLayer
 		blend   string          // the blend mode of a layer of OpLayer, "" for normal
 		filters []engine.Filter // the filters of a layer of OpLayer
+		ox, oy  float64         // where the pixel at (0, 0) of a layer of OpLayer is on the page
 	}
 	clips := []clip{{r: dst.Bounds(), layer: dst}}
 	target := func() canvas {
@@ -714,7 +715,7 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
 				r = r.Inset(-m)
 			}
 			a := uint8(math.Round(max(0, min(1, op.Width)) * 255))
-			c := clip{r: r, layer: image.NewRGBA64(r), alpha: a, blur: op.Radius, filters: op.Filters}
+			c := clip{r: r, layer: image.NewRGBA64(r), alpha: a, blur: op.Radius, filters: op.Filters, ox: sx, oy: sy}
 			if op.Text != "normal" {
 				c.blend = op.Text
 			}
@@ -727,7 +728,7 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
 					blurLayer(c.layer.(*image.RGBA64), c.blur)
 				}
 				if len(c.filters) > 0 {
-					filterLayer(c.layer.(*image.RGBA64), c.filters)
+					filterLayer(c.layer.(*image.RGBA64), c.filters, c.ox, c.oy)
 				}
 				r := c.r.Intersect(clips[len(clips)-1].r)
 				if c.alpha > 0 && c.blend != "" {
@@ -1017,8 +1018,9 @@ func (f *Font) WebMetric(metric string) (float64, bool) {
 	return v, v > 0
 }
 
-// filterLayer applies the filters fs to a layer.
-func filterLayer(m *image.RGBA64, fs []engine.Filter) {
+// filterLayer applies the filters fs to a layer, whose pixel at (0, 0)
+// is at (ox, oy) on the page.
+func filterLayer(m *image.RGBA64, fs []engine.Filter, ox, oy float64) {
 	w, h := m.Rect.Dx(), m.Rect.Dy()
 	if w <= 0 || h <= 0 {
 		return
@@ -1032,7 +1034,7 @@ func filterLayer(m *image.RGBA64, fs []engine.Filter) {
 			}
 		}
 	}
-	engine.ApplyFilters(px, w, h, fs)
+	engine.ApplyFilters(px, w, h, ox+float64(m.Rect.Min.X), oy+float64(m.Rect.Min.Y), fs)
 	for y := range h {
 		for x := range w {
 			i := y*m.Stride + x*8

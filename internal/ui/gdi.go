@@ -703,6 +703,11 @@ func (p *gdiPainter) filterLayer(ops []engine.Op, fs []engine.Filter, sx, sy, al
 	// clip and as far around it as the filters take the pixels from.
 	m := engine.FilterMargin(fs)
 	x0, y0, x1, y1 := opsBounds(ops, sx, sy)
+	if r, ok := engine.FilterRegion(fs); ok {
+		// An SVG filter can draw in all of its region.
+		x0, y0 = min(x0, r.X-sx), min(y0, r.Y-sy)
+		x1, y1 = max(x1, r.X+r.W-sx), max(y1, r.Y+r.H-sy)
+	}
 	if x0 > x1 || y0 > y1 {
 		return true // draws nothing
 	}
@@ -753,7 +758,7 @@ func (p *gdiPainter) filterLayer(ops []engine.Op, fs []engine.Filter, sx, sy, al
 		}
 		px[i+3] = float32(cov)
 	}
-	engine.ApplyFilters(px, w, h, fs)
+	engine.ApplyFilters(px, w, h, sx+float64(l), sy+float64(t), fs)
 	to8 := func(v float32) byte { return byte(math.Round(float64(max(0, min(1, v))) * alpha * 255)) }
 	for i := 0; i < len(black); i += 4 {
 		black[i], black[i+1], black[i+2], black[i+3] = to8(px[i+2]), to8(px[i+1]), to8(px[i]), to8(px[i+3])

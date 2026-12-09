@@ -235,7 +235,7 @@ func (p *painter) stackingContext(b *Box) {
 		defer p.popClip()
 	}
 	// Faded and filtered inside the clips, which apply after.
-	defer p.group(b.st)()
+	defer p.group(b.st, b.borderBox())()
 	if !hidden {
 		p.background(b)
 	}
@@ -465,7 +465,7 @@ func (p *painter) atomic(b *Box) {
 	if b.clamped {
 		return
 	}
-	defer p.group(b.st)()
+	defer p.group(b.st, b.borderBox())()
 	p.background(b)
 	p.clipped(b, func() {
 		p.flowBlocks(b)
@@ -588,7 +588,7 @@ func (p *painter) flowFloats(b *Box) {
 		if k.kind == kInline && k.st.grouped() {
 			// The floats in an inline with opacity or a filter fade or
 			// are filtered with it.
-			end := p.group(k.st)
+			end := p.group(k.st, inlineRect(b, k))
 			p.flowFloats(k)
 			end()
 			continue
@@ -712,7 +712,7 @@ func (p *painter) lines(b *Box) {
 			if st != nil {
 				gst.Color = st.Color
 			}
-			end := p.group(&gst)
+			end := p.group(&gst, inlineRect(b, f))
 			for _, ln := range b.lines[i:j] {
 				for k := range ln.frags {
 					if fadedInline(b, ln.frags[k].box) == f {
@@ -724,6 +724,28 @@ func (p *painter) lines(b *Box) {
 			i = j
 		}
 	}
+}
+
+// inlineRect returns the box around the fragments of the inline f in
+// the block b.
+func inlineRect(b, f *Box) Rect {
+	var r Rect
+	found := false
+	for _, ln := range b.lines {
+		for k := range ln.frags {
+			fr := &ln.frags[k]
+			if fr.kind != fDeco || fr.box != f {
+				continue
+			}
+			fb := Rect{fr.x, fr.y, fr.w, fr.h}
+			if found {
+				r = r.Union(fb)
+			} else {
+				r, found = fb, true
+			}
+		}
+	}
+	return r
 }
 
 // lineStyle returns the style of the inline f on the line ln, as
@@ -738,13 +760,41 @@ func lineStyle(f *Box, ln *line) *Style {
 }
 
 // group starts the layer of a box that paints as a group, with its
-// opacity and filters, if it does, and returns what ends it.
-func (p *painter) group(st *Style) func() {
+// opacity and filters, if it does, and returns what ends it. ref is the
+// box that SVG filters are for.
+func (p *painter) group(st *Style, ref Rect) func() {
 	if !st.grouped() {
 		return func() {}
 	}
-	p.emit(Op{Kind: OpLayer, Width: st.Opacity, Filters: usedFilters(st)})
-	return func() { p.emit(Op{Kind: OpLayerEnd, Width: st.Opacity}) }
+	fs := p.l.doc.refFilters(usedFilters(st), ref)
+	i := len(*p.ops)
+	p.emit(Op{Kind: OpLayer, Width: st.Opacity, Filters: fs})
+	return func() {
+		if ref.W <= 0 || ref.H <= 0 {
+			// A box of no size, as one whose content is all
+			// positioned: SVG filters are for what is drawn in it.
+			var r Rect
+			found := false
+			for _, op := range (*p.ops)[min(i+1, len(*p.ops)):] {
+				switch op.Kind {
+				case OpFill, OpImage, OpEllipse, OpStroke:
+				default:
+					continue
+				}
+				if found {
+					r = r.Union(op.R)
+				} else {
+					r, found = op.R, true
+				}
+			}
+			for k := range fs {
+				if found && fs[k].Name == "url" {
+					fs[k].Box = r
+				}
+			}
+		}
+		p.emit(Op{Kind: OpLayerEnd, Width: st.Opacity})
+	}
 }
 
 func (p *painter) frag(fr *frag, ln *line) {

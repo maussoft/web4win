@@ -56,6 +56,7 @@ type Document struct {
 	URL        string
 	baseURL    string
 	Root       *html.Node
+	filters    map[string]*svg.Filter // the SVG filters by id, see svgFilter
 	Title      string
 	Refresh    *Refresh
 	// canScroll holds the scroll buttons whose element can scroll their

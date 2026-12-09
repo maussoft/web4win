@@ -143,6 +143,13 @@ func (r Rect) Intersect(o Rect) Rect {
 	return Rect{x0, y0, x1 - x0, y1 - y0}
 }
 
+// Union returns the smallest rectangle around both.
+func (r Rect) Union(o Rect) Rect {
+	x0, y0 := min(r.X, o.X), min(r.Y, o.Y)
+	x1, y1 := max(r.Right(), o.Right()), max(r.Bottom(), o.Bottom())
+	return Rect{x0, y0, x1 - x0, y1 - y0}
+}
+
 // Point is a point in page coordinates.
 type Point struct{ X, Y float64 }
 
