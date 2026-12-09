@@ -123,10 +123,7 @@ type Style struct {
 	VAlignLen                      css.Length
 	TextIndent                     css.Length
 	LetterSpacing, WordSpacing     float64
-	// letter-spacing and word-spacing as a length and a fraction of the
-	// font size, which the inherited value keeps: the used ones are
-	// LetterSpacing and WordSpacing.
-	lsAbs, lsPct, wsAbs, wsPct float64
+	lsAbs, lsPct, wsAbs, wsPct     float64 // letter-spacing and word-spacing as a length and a fraction of the font size, which inherit
 	TextFit                        TextFit // text-fit
 	ListType, ListPos, ListImage   string
 	ListGradient                   *Gradient // list-style-image as a gradient
