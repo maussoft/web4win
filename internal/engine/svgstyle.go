@@ -870,6 +870,26 @@ func (w *svgWriter) markers(c *xhtml.Node, attrs [][2]string, env svgEnv) {
 			sw = f
 		}
 	}
+	// The markers are clipped and masked with the shape, in units of its
+	// bounding box, which they do not change.
+	var effects [][2]string
+	for _, a := range attrs {
+		if (a[0] == "clip-path" || a[0] == "mask") && strings.TrimSpace(a[1]) != "none" {
+			effects = append(effects, a)
+		}
+	}
+	if len(effects) > 0 && get("transform") == "" {
+		x0, y0, x1, y1 := vs[0].X, vs[0].Y, vs[0].X, vs[0].Y
+		for _, v := range vs {
+			x0, y0, x1, y1 = min(x0, v.X), min(y0, v.Y), max(x1, v.X), max(y1, v.Y)
+		}
+		if x, y, bw, bh, ok := svgBBox(c.Data, attrs); ok {
+			x0, y0, x1, y1 = x, y, x+bw, y+bh
+		}
+		effects = append(effects, [2]string{"data-w4w-bbox", fmt.Sprintf("%s %s %s %s", numStr(x0), numStr(y0), numStr(x1-x0), numStr(y1-y0))})
+		w.open("g", effects)
+		defer w.b.WriteString("</g>")
+	}
 	for i, v := range vs {
 		which := 1
 		if i == 0 {
