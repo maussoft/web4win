@@ -312,23 +312,29 @@ func colorScheme(lv string) (dark, ok bool) {
 	if lv == "normal" {
 		return false, true
 	}
-	light, only := false, false
+	light, only, names := false, false, 0
 	for _, f := range strings.Fields(lv) {
 		switch f {
-		case "light":
-			light = true
-		case "dark":
-			dark = true
 		case "only":
 			if only {
 				return false, false
 			}
 			only = true
+			continue
+		case "light":
+			light = true
+		case "dark":
+			dark = true
 		case "normal", "inherit", "initial", "unset", "default", "revert", "revert-layer":
 			return false, false
+		default:
+			if !isIdent(f) {
+				return false, false
+			}
 		}
+		names++
 	}
-	return dark && !light, true
+	return dark && !light, names > 0
 }
 
 // darkValue makes each light-dark() in a value pick its dark side, as it
