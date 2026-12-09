@@ -77,6 +77,7 @@ func (d *Document) gradientImage(g *Gradient, w, h float64, cur css.Color) image
 		for i, st := range r.Stops {
 			if st.Cur != "" {
 				r.Stops[i].Color, _ = css.ParseColorWith(st.Cur, cur)
+				r.Stops[i].Val, _ = css.ParseColorValue(st.Cur, cur)
 			}
 		}
 		g = &r
@@ -95,6 +96,9 @@ func (d *Document) gradientImage(g *Gradient, w, h float64, cur css.Color) image
 		return m
 	}
 	a := g.Angle * math.Pi / 180
+	if c := g.Corner; c[0] != 0 && c[1] != 0 {
+		a = math.Atan2(c[0]*h, -c[1]*w)
+	}
 	sin, cos := math.Sin(a), math.Cos(a)
 	if math.Abs(sin) < 1e-9 {
 		sin = 0
@@ -114,7 +118,7 @@ func (d *Document) gradientImage(g *Gradient, w, h float64, cur css.Color) image
 		iw, ih = max(1, iw/2), max(1, ih/2)
 	}
 	length := math.Abs(w*sin) + math.Abs(h*cos)
-	colorAt := stopColors(g, length)
+	colorAt := stopColors(g, length, iw*ih)
 	m := image.NewNRGBA(image.Rect(0, 0, iw, ih))
 	for j := range ih {
 		y := (float64(j)+0.5)*h/float64(ih) - h/2
@@ -176,7 +180,7 @@ func radialImage(g *Gradient, w, h float64) image.Image {
 		rx, ry = r.RX.Resolve(w), r.RY.Resolve(h)
 	}
 	rx, ry = max(rx, 1e-3), max(ry, 1e-3)
-	colorAt := stopColors(g, rx)
+	colorAt := stopColors(g, rx, iw*ih)
 	m := image.NewNRGBA(image.Rect(0, 0, iw, ih))
 	for j := range ih {
 		y := (float64(j)+0.5)*h/float64(ih) - cy
@@ -199,7 +203,7 @@ func conicImage(g *Gradient, w, h float64) image.Image {
 		iw, ih = max(1, iw/2), max(1, ih/2)
 	}
 	cx, cy := c.CX.Resolve(w), c.CY.Resolve(h)
-	colorAt := stopColors(g, 360)
+	colorAt := stopColors(g, 360, iw*ih)
 	m := image.NewNRGBA(image.Rect(0, 0, iw, ih))
 	for j := range ih {
 		y := (float64(j)+0.5)*h/float64(ih) - cy
@@ -214,8 +218,8 @@ func conicImage(g *Gradient, w, h float64) image.Image {
 }
 
 // stopColors returns the colour of g at a distance along its gradient
-// line of the length.
-func stopColors(g *Gradient, length float64) func(float64) color.NRGBA {
+// line of the length, for an image of that many pixels.
+func stopColors(g *Gradient, length float64, pixels int) func(float64) color.NRGBA {
 	all := stopPositions(g, length)
 	// The colour stops, and the colour hint after each, as the fraction
 	// of the way to the next stop, or -1.
@@ -239,6 +243,74 @@ func stopColors(g *Gradient, length float64) func(float64) color.NRGBA {
 		pos[i] = snap(pos[i])
 	}
 	first, period := pos[0], pos[n-1]-pos[0]
+	// The stops are mixed in sRGB, as 8 bits, when the gradient says
+	// so or all its stops are legacy colours, and none misses a
+	// channel; else in their colour space, for large images through a
+	// table for each pair of stops.
+	space, hueMethod := g.Space, g.HueMethod
+	vals := make([]css.ColorValue, n)
+	legacy, missing := true, false
+	for i, st := range stops {
+		vals[i] = st.Val
+		if !vals[i].Valid() {
+			vals[i] = css.ColorValueOf(st.Color)
+		}
+		legacy = legacy && vals[i].Legacy()
+		missing = missing || vals[i].HasMissing()
+	}
+	if space == "" {
+		space, hueMethod = "oklab", "shorter"
+		if legacy {
+			space = "srgb"
+		}
+	}
+	var ramps [][]float64
+	var mixes []func(float64) [4]float64
+	if space != "srgb" || missing {
+		ramps = make([][]float64, n)
+		mixes = make([]func(float64) [4]float64, n)
+	}
+	const steps = 4096
+	ramp := func(i int, f float64) color.NRGBA {
+		lut := ramps[i]
+		var c [4]float64
+		if pixels <= 1<<16 {
+			if mixes[i] == nil {
+				mixes[i] = css.ColorRamp(vals[i], vals[i+1], space, hueMethod)
+			}
+			c = mixes[i](max(0, min(1, f)))
+		} else if lut == nil {
+			mix := css.ColorRamp(vals[i], vals[i+1], space, hueMethod)
+			lut = make([]float64, 4*(steps+1))
+			for k := range steps + 1 {
+				c := mix(float64(k) / steps)
+				copy(lut[4*k:], c[:])
+			}
+			ramps[i] = lut
+		}
+		if lut != nil {
+			x := max(0, min(1, f)) * steps
+			k := min(int(x), steps-1)
+			u := x - float64(k)
+			for j := range 4 {
+				c[j] = lut[4*k+j]*(1-u) + lut[4*k+4+j]*u
+			}
+		}
+		if c[3] <= 0 {
+			return color.NRGBA{}
+		}
+		ch := func(v float64) uint8 { return uint8(math.Round(max(0, min(255, v/c[3]*255)))) }
+		return color.NRGBA{ch(c[0]), ch(c[1]), ch(c[2]), uint8(math.Round(min(1, c[3]) * 255))}
+	}
+	// The colour of a stop by itself, with its missing channels as 0.
+	solid := func(i int) color.NRGBA {
+		if ramps == nil {
+			c := stops[i].Color
+			return color.NRGBA{c.R, c.G, c.B, c.A}
+		}
+		c := vals[i].RGBA()
+		return color.NRGBA{c.R, c.G, c.B, c.A}
+	}
 	return func(t float64) color.NRGBA {
 		t = snap(t)
 		if g.Repeating && period > 1e-6 {
@@ -249,8 +321,7 @@ func stopColors(g *Gradient, length float64) func(float64) color.NRGBA {
 			t = math.Inf(1)
 		}
 		if t <= pos[0] {
-			c := stops[0].Color
-			return color.NRGBA{c.R, c.G, c.B, c.A}
+			return solid(0)
 		}
 		for i := 0; i+1 < n; i++ {
 			if t >= pos[i+1] {
@@ -268,6 +339,9 @@ func stopColors(g *Gradient, length float64) func(float64) color.NRGBA {
 					f = math.Pow(f, math.Log(0.5)/math.Log(h))
 				}
 			}
+			if ramps != nil {
+				return ramp(i, f)
+			}
 			c0, c1 := stops[i].Color, stops[i+1].Color
 			// Interpolated premultiplied, so that transparent adds no
 			// colour.
@@ -281,7 +355,6 @@ func stopColors(g *Gradient, length float64) func(float64) color.NRGBA {
 			}
 			return color.NRGBA{mix(c0.R, c1.R), mix(c0.G, c1.G), mix(c0.B, c1.B), uint8(math.Round(al * 255))}
 		}
-		c := stops[n-1].Color
-		return color.NRGBA{c.R, c.G, c.B, c.A}
+		return solid(n - 1)
 	}
 }

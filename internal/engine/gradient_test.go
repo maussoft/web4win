@@ -50,7 +50,7 @@ func TestGradientHint(t *testing.T) {
 	if g == nil {
 		t.Fatal("linear-gradient(black, 25%, white) does not parse")
 	}
-	colorAt := stopColors(g, 100)
+	colorAt := stopColors(g, 100, 0)
 	// Half way between the colours at the hint, and sqrt(1/2) of the way
 	// half way along.
 	if c := colorAt(25); c.R < 127 || c.R > 128 {

@@ -1,5 +1,4 @@
 # The reftests of css/css-images in the Web Platform Tests that fail, see runWPT.
-css/css-images/color-stop-color-mix-variadic.html
 css/css-images/cross-fade-basic.html
 css/css-images/cross-fade-cross-origin-orientation.sub.html
 css/css-images/cross-fade-natural-size-gradients.html
@@ -9,28 +8,7 @@ css/css-images/css-image-fallbacks-and-annotations002.html
 css/css-images/css-image-fallbacks-and-annotations003.html
 css/css-images/css-image-fallbacks-and-annotations004.html
 css/css-images/css-image-fallbacks-and-annotations005.html
-css/css-images/gradient/color-mix-variadic-gradient.html
-css/css-images/gradient/gradient-decreasing-hue-hsl.html
-css/css-images/gradient/gradient-decreasing-hue-lch.html
-css/css-images/gradient/gradient-eval-004.html
-css/css-images/gradient/gradient-increasing-hue-hsl.html
-css/css-images/gradient/gradient-increasing-hue-lch.html
-css/css-images/gradient/gradient-longer-hue-hsl-001.html
-css/css-images/gradient/gradient-longer-hue-hsl-002.html
-css/css-images/gradient/gradient-longer-hue-hsl-004.html
-css/css-images/gradient/gradient-longer-hue-hsl-005.html
-css/css-images/gradient/gradient-longer-hue-hsl-006.html
-css/css-images/gradient/gradient-longer-hue-lch-001.html
-css/css-images/gradient/gradient-longer-hue-lch-002.html
-css/css-images/gradient/gradient-longer-hue-lch-004.html
-css/css-images/gradient/gradient-longer-hue-lch-005.html
-css/css-images/gradient/gradient-longer-hue-lch-006.html
-css/css-images/gradient/gradient-longer-hue-lch-007.html
-css/css-images/gradient/gradient-none-interpolation.html
-css/css-images/gradient/gradient-powerless-hue-hsl.html
-css/css-images/gradient/gradient-powerless-hue-hwb.html
 css/css-images/gradient/gradient-powerless-hue-lch.html
-css/css-images/gradient/gradient-powerless-hue-oklch.html
 css/css-images/image-color-background-combined.html
 css/css-images/image-color-background-position.html
 css/css-images/image-color-background-repeat.html
@@ -72,7 +50,6 @@ css/css-images/image-set/image-set-type-unsupported-rendering.html
 css/css-images/image-set/image-set-unordered-res-rendering.html
 css/css-images/image-set/image-set-zero-resolution-rendering-2.html
 css/css-images/image-set/image-set-zero-resolution-rendering.html
-css/css-images/linear-gradient-non-square.html
 css/css-images/object-fit-contain-svg-001e.html
 css/css-images/object-fit-contain-svg-001i.html
 css/css-images/object-fit-contain-svg-001o.html
