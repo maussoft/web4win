@@ -12,8 +12,8 @@ Script-driven tests (testharness.js, Acid3) are out of scope.
 
 Each suite runs as its own test (`TestWPTCSS2`, `TestWPTSelectors` and so
 on) with its own list of known failures in
-`internal/raster/testdata/wpt-*-fail.txt`. Counts are of v0.1.21 with the
-sizing fixes after it.
+`internal/raster/testdata/wpt-*-fail.txt`. Counts are of main after
+v0.1.21.
 
 - **css/CSS2**: 5803 of 5860 pass.
   - [x] XHTML, bidi, collapsing borders, outlines, floats, clearance and
