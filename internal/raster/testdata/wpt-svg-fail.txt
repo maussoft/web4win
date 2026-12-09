@@ -97,7 +97,6 @@ svg/painting/reftests/paint-order-001.svg
 svg/painting/reftests/paint-order-002.svg
 svg/painting/reftests/pattern-external-reference.svg
 svg/painting/reftests/text-shadow-03.html
-svg/painting/reftests/visibility-collapse-001.html
 svg/painting/svg-with-outline.html
 svg/path/bearing/absolute.svg
 svg/path/bearing/relative.svg

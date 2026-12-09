@@ -53,6 +53,7 @@ type svgEnv struct {
 	// context-stroke.
 	fill, strokePaint  string
 	ctxFill, ctxStroke string
+	hidden             bool // visibility: hidden or collapse
 }
 
 // svgShapes are the elements that are drawn as one path.
@@ -69,6 +70,7 @@ func (d *Document) svgMarkup(n *xhtml.Node, st *Style, vw, vh float64) (string, 
 	env := svgEnv{color: css.Color{A: 255}, fs: 16}
 	if st != nil {
 		env.color, env.vars, env.fs = st.Color, st.Vars, st.FontSize/max(st.scale, 1e-9)
+		env.hidden = st.Visibility == "hidden" || st.Visibility == "collapse"
 	}
 	w.element(n, env, true, nil)
 	src := w.withOuterDefs(w.b.String(), env)
@@ -222,6 +224,16 @@ func (w *svgWriter) props(c *xhtml.Node, env svgEnv) (map[string]string, svgEnv)
 			}
 			props[p] = strings.TrimSpace(r)
 		}
+	}
+	vis, ok := props["visibility"]
+	if !ok {
+		vis = attrOf(c, "visibility")
+	}
+	switch strings.ToLower(strings.TrimSpace(vis)) {
+	case "hidden", "collapse":
+		env.hidden = true
+	case "visible":
+		env.hidden = false
 	}
 	if v, ok := props["color"]; ok {
 		if col, cur, ok := css.ParseColor(v); ok && !cur {
@@ -617,9 +629,25 @@ func (w *svgWriter) element(c *xhtml.Node, env svgEnv, root bool, extra [][2]str
 			return
 		}
 	}
+	hiddenFiltered := false
+	if kenv.hidden && (svgShapes[c.Data] || c.Data == "text" || c.Data == "image") {
+		// A hidden element is not drawn, but the result of its filter
+		// is, which knows it from the attribute.
+		f, ok := props["filter"]
+		if !ok {
+			f = attrOf(c, "filter")
+		}
+		if f = strings.TrimSpace(f); f == "" || strings.EqualFold(f, "none") {
+			return
+		}
+		hiddenFiltered = true
+	}
 	w.seen[c] = true
 	defer delete(w.seen, c)
 	attrs := w.attrs(c, props, env, root)
+	if hiddenFiltered {
+		attrs = setAttr(attrs, "visibility", "hidden")
+	}
 	for _, a := range attrs {
 		switch a[0] {
 		case "stroke-miterlimit":

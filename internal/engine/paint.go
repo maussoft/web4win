@@ -1335,6 +1335,10 @@ func (p *painter) background(b *Box) {
 	}
 	p.extent(r)
 	if b.st.Visibility != "visible" {
+		if b.kind == kReplaced && b.node != nil && b.node.DataAtom == atom.Svg && b.node.FirstChild != nil {
+			// What in it is visible, or filtered, is drawn.
+			p.replaced(b)
+		}
 		return
 	}
 	if b.kind == kRow || b.kind == kRowGroup || b.st.Display == "table-column" || b.st.Display == "table-column-group" {

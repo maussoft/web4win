@@ -17,7 +17,6 @@ css/css-masking/clip-path/clip-path-viewBox-1d.html
 css/css-masking/clip-path/clip-path-with-transform-and-zoom.html
 css/css-masking/clip-path-svg-content/clip-path-clip-rule-010.svg
 css/css-masking/clip-path-svg-content/clip-path-content-clip-002.svg
-css/css-masking/clip-path-svg-content/clip-path-content-invisible.svg
 css/css-masking/clip-path-svg-content/clip-path-inset-stroke-001.svg
 css/css-masking/clip-path-svg-content/clip-path-inset-stroke-002.svg
 css/css-masking/clip-path-svg-content/clip-path-invalid.svg
