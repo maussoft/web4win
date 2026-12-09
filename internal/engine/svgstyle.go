@@ -1306,6 +1306,24 @@ func (w *svgWriter) clipShape(c *xhtml.Node, attrs [][2]string, v string) string
 	} else if x, y, bw, bh, ok = svgBBox(c.Data, attrs); !ok {
 		return ""
 	}
+	if cp.box == "stroke-box" && c.Data != "line" {
+		// The stroke reaches half its width out of the fill box of a
+		// rectangle or an ellipse, also at the corners of a rectangle.
+		stroke, sw := "none", 1.0
+		for _, a := range attrs {
+			switch a[0] {
+			case "stroke":
+				stroke = strings.TrimSpace(a[1])
+			case "stroke-width":
+				if f, ok := svgUserLength(a[1], 16); ok && !strings.HasSuffix(a[1], "%") {
+					sw = f
+				}
+			}
+		}
+		if stroke != "none" && stroke != "" && sw > 0 {
+			x, y, bw, bh = x-sw/2, y-sw/2, bw+sw, bh+sw
+		}
+	}
 	w.ids++
 	id := fmt.Sprintf("w4w-clip-%d", w.ids)
 	if cp.shape == nil {
