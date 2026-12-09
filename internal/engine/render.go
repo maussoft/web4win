@@ -80,7 +80,7 @@ func (d *Document) Render(fonts FontSource, vw, vh, scale float64) *Page {
 	translations(rb)
 	if d.containerSizes(rb) && d.cqPass < maxContainerPasses {
 		// The query containers have other sizes than the styles took.
-		d.styles = nil
+		d.restyleContainers()
 		d.cqPass++
 		defer func() { d.cqPass-- }()
 		return d.Render(fonts, vw, vh, scale)

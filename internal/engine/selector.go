@@ -356,22 +356,30 @@ func (x *simple) match(n *html.Node, ctx *selCtx) bool {
 	return x.matchPseudo(n, ctx)
 }
 
-// hasToken reports whether tok is one of the words of the space-separated
-// list v, without splitting v: class selectors are checked against every
-// element and its ancestors, and the words would be allocated each time.
-func hasToken(v, tok string) bool {
-	for i := 0; ; {
-		j := strings.Index(v[i:], tok)
-		if j < 0 {
-			return false
+// hasToken tells whether want is one of the words of v that are
+// separated by HTML white space, without splitting v.
+func hasToken(v, want string) bool {
+	if want == "" {
+		return false
+	}
+	for i := 0; i < len(v); {
+		for i < len(v) && isHTMLSpaceByte(v[i]) {
+			i++
 		}
-		j += i
-		end := j + len(tok)
-		if (j == 0 || isHTMLSpace(rune(v[j-1]))) && (end == len(v) || isHTMLSpace(rune(v[end]))) {
+		j := i
+		for j < len(v) && !isHTMLSpaceByte(v[j]) {
+			j++
+		}
+		if j-i == len(want) && v[i:j] == want {
 			return true
 		}
-		i = j + 1
+		i = j
 	}
+	return false
+}
+
+func isHTMLSpaceByte(c byte) bool {
+	return c == ' ' || c == '\t' || c == '\n' || c == '\f' || c == '\r'
 }
 
 func isHTMLSpace(r rune) bool {

@@ -78,21 +78,21 @@ type WebMetricer interface {
 	WebMetric(metric string) (float64, bool)
 }
 
-// webMetric is the metric of the font of s, when a web font has it.
-func (s *Style) webMetric(metric string) (float64, bool) {
-	if m, ok := s.fonts.font(s).(WebMetricer); ok {
+// webMetric is the metric of font f, when a web font has it.
+func webMetric(f Font, metric string) (float64, bool) {
+	if m, ok := f.(WebMetricer); ok {
 		return m.WebMetric(metric)
 	}
 	return 0, false
 }
 
 // adjustScale is how much font-size-adjust scales the first available
-// font: 1 without it.
-func (s *Style) adjustScale() float64 {
+// font: 1 without it. f is the font of s.
+func (s *Style) adjustScale(f Font) float64 {
 	if s.fx.adjustMetric == "" || s.fx.fromFont {
 		return 1
 	}
-	if a, ok := s.fonts.font(s).(Aspecter); ok {
+	if a, ok := f.(Aspecter); ok {
 		if v := a.Aspect(s.fx.adjustMetric); v > 0 {
 			return s.fx.adjust / v
 		}

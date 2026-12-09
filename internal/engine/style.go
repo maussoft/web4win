@@ -393,15 +393,17 @@ func rootStyle(vw, vh, scale float64) *Style {
 }
 
 func (s *Style) units() css.Units {
+	// The font is looked up once for all the units of it.
+	f := s.fonts.font(s)
 	capH := 0.7 // the cap height in em, as the fonts do not tell it
-	if v, ok := s.webMetric("cap-height"); ok {
+	if v, ok := webMetric(f, "cap-height"); ok {
 		capH = v
 	} else if len(s.FontFamily) > 0 && strings.EqualFold(s.FontFamily[0], "ahem") {
 		capH = 0.8
 	}
-	capH *= s.adjustScale()
-	return css.Units{Em: s.FontSize, Rem: s.rootSize, Ex: s.FontSize * s.exRatio(), Ch: s.FontSize * s.chRatio(), ChSet: true, Ic: s.FontSize * s.icRatio(), IcSet: true, Cap: s.FontSize * capH,
-		Lh: s.lineHeightPx(s.normalLineHeight()), Rlh: s.rootLH, VW: s.vw, VH: s.vh, CqW: s.cqW, CqH: s.cqH, CqSet: true, Scale: s.scale,
+	capH *= s.adjustScale(f)
+	return css.Units{Em: s.FontSize, Rem: s.rootSize, Ex: s.FontSize * s.exRatio(f), Ch: s.FontSize * s.chRatio(f), ChSet: true, Ic: s.FontSize * s.icRatio(f), IcSet: true, Cap: s.FontSize * capH,
+		Lh: s.lineHeightPx(s.normalLineHeightOf(f)), Rlh: s.rootLH, VW: s.vw, VH: s.vh, CqW: s.cqW, CqH: s.cqH, CqSet: true, Scale: s.scale,
 		Rex: s.rootFont[0], Rch: s.rootFont[1], Rcap: s.rootFont[2], Ric: s.rootFont[3]}
 }
 
@@ -415,19 +417,20 @@ func (s *Style) setRootFont() {
 // chRatio is the advance of "0" in em, in the font that draws it, which
 // may be 0. Without the fonts, or when none has the glyph, it is guessed
 // from the font family: 1 for Ahem, 0.6 for a monospace font, else 0.5,
-// the half em that CSS Values gives when the advance is not known.
-func (s *Style) chRatio() float64 {
-	if r, ok := s.glyphRatio('0'); ok {
+// the half em that CSS Values gives when the advance is not known. f is
+// the font of s.
+func (s *Style) chRatio(f Font) float64 {
+	if r, ok := s.glyphRatio(f, '0'); ok {
 		return r
 	}
 	if len(s.FontFamily) == 0 {
 		return 0.5
 	}
-	f := strings.ToLower(s.FontFamily[0])
+	fam := strings.ToLower(s.FontFamily[0])
 	switch {
-	case f == "ahem":
+	case fam == "ahem":
 		return 1
-	case f == "monospace" || strings.Contains(f, "mono") || strings.Contains(f, "courier") || f == "consolas":
+	case fam == "monospace" || strings.Contains(fam, "mono") || strings.Contains(fam, "courier") || fam == "consolas":
 		return 0.6
 	}
 	return 0.5
@@ -435,9 +438,8 @@ func (s *Style) chRatio() float64 {
 
 // icRatio is the advance of the ideograph 水 in em in the font that draws
 // it, which may be 0; 1 when the font is not known. The fonts draw the
-// ideographs they lack 1em wide.
-func (s *Style) icRatio() float64 {
-	f := s.fonts.font(s)
+// ideographs they lack 1em wide. f is the font of s.
+func (s *Style) icRatio(f Font) float64 {
 	if f == nil {
 		return 1
 	}
@@ -446,15 +448,15 @@ func (s *Style) icRatio() float64 {
 
 // exRatio is the x-height of the font in em. Web fonts tell it, the
 // other fonts know it only rounded to pixels: it is 0.5 except for Ahem,
-// the test font, whose x-height is 0.8.
-func (s *Style) exRatio() float64 {
+// the test font, whose x-height is 0.8. f is the font of s.
+func (s *Style) exRatio(f Font) float64 {
 	r := 0.5
-	if v, ok := s.webMetric("ex-height"); ok {
+	if v, ok := webMetric(f, "ex-height"); ok {
 		r = v
 	} else if len(s.FontFamily) > 0 && strings.EqualFold(s.FontFamily[0], "ahem") {
 		r = 0.8
 	}
-	return r * s.adjustScale()
+	return r * s.adjustScale(f)
 }
 
 func (s *Style) length(v string) (css.Length, bool) { return css.ParseLength(v, s.units()) }

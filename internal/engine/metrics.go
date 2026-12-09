@@ -35,7 +35,12 @@ func (f *styleFonts) font(s *Style) Font {
 
 // normalLineHeight is the line height of line-height: normal.
 func (s *Style) normalLineHeight() float64 {
-	if f := s.fonts.font(s); f != nil {
+	return s.normalLineHeightOf(s.fonts.font(s))
+}
+
+// normalLineHeightOf is normalLineHeight with f, the font of s.
+func (s *Style) normalLineHeightOf(f Font) float64 {
+	if f != nil {
 		return f.LineHeight() * s.FontSize / math.Round(max(1, s.FontSize))
 	}
 	return s.FontSize * 1.2
@@ -66,12 +71,11 @@ func (s *Style) hasFeature(tag string) bool {
 	return ok && f.HasFeature(tag)
 }
 
-// glyphRatio returns the advance of the glyph of r in the font of s that
+// glyphRatio returns the advance of the glyph of r in f, the font of s, that
 // draws it, in em. ok is false when the font is not known or has no
 // glyph for r. An advance of 0 counts only when the font tells that it has
 // the glyph, as a font that fails to measure gives 0 too.
-func (s *Style) glyphRatio(r rune) (float64, bool) {
-	f := s.fonts.font(s)
+func (s *Style) glyphRatio(f Font, r rune) (float64, bool) {
 	if f == nil {
 		return 0, false
 	}

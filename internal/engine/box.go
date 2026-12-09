@@ -595,6 +595,9 @@ type nodeStyle struct {
 	// details is the style of the ::details-content of a details, with
 	// those of its pseudo-elements.
 	details *nodeStyle
+	// layoutStates tells that the scroll pseudo-elements of the element
+	// depend on the layout, see Document.layoutStates.
+	layoutStates bool
 }
 
 func (bd *builder) newBox(kind boxKind, n *html.Node, st *Style) *Box {
