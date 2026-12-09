@@ -602,6 +602,11 @@ func (w *svgWriter) attrs(c *xhtml.Node, props map[string]string, env svgEnv, ro
 			}
 		}
 	}
+	if !root {
+		if v, ok := w.cssMask(c, out, props); ok {
+			out = setAttr(out, "mask", v)
+		}
+	}
 	if c.Data == "text" || c.Data == "tspan" || c.Data == "textPath" {
 		// Text shadows take the alpha of the fill, which is split off
 		// here as it was written; shapes get theirs in open.

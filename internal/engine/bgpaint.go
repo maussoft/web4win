@@ -467,11 +467,37 @@ func (p *painter) bgLayer(st *Style, l bgLayer, g bgBox, pr Rect, prad Radii) {
 	if !ok {
 		return
 	}
-	w, h := bgSize(l.size, area, nw, nh, ratio)
-	if si != nil && nw == 0 && nh == 0 && ratio == 0 && l.size.Keyword == "" && l.size.W.Auto && l.size.H.Auto {
+	src := ""
+	if si != nil {
+		src = si.Src
+	}
+	w, h, ok := tileSize(l, area, nw, nh, ratio, src)
+	if !ok {
+		return
+	}
+	if si != nil && (w > 4096 || h > 4096) {
+		if int(math.Round(w)) >= 1 && int(math.Round(h)) >= 1 {
+			p.svgParts(si, w, h, l, area, pr, prad)
+		}
+		return
+	}
+	img = p.bgRender(l.img, img, si, w, h, ratio, st)
+	if img == nil {
+		return
+	}
+	p.tileLayer(img, w, h, l, area, pr, prad, st.Pixelated)
+}
+
+// tileSize returns the size of the tiles of the layer l in its
+// positioning area, of an image of natural size nw by nh and ratio, 0
+// when it has none; src is that of an SVG image. ok is false when the
+// tiles have no size.
+func tileSize(l bgLayer, area Rect, nw, nh, ratio float64, src string) (w, h float64, ok bool) {
+	w, h = bgSize(l.size, area, nw, nh, ratio)
+	if src != "" && nw == 0 && nh == 0 && ratio == 0 && l.size.Keyword == "" && l.size.W.Auto && l.size.H.Auto {
 		// Percentages on the svg element are of the area, as CSS 2.1
 		// has it.
-		if wp, hp := svg.NaturalPercent(si.Src); wp > 0 && hp > 0 {
+		if wp, hp := svg.NaturalPercent(src); wp > 0 && hp > 0 {
 			w, h = area.W*wp/100, area.H*hp/100
 		}
 	}
@@ -492,7 +518,7 @@ func (p *painter) bgLayer(st *Style, l bgLayer, g bgBox, pr Rect, prad Radii) {
 		}
 	}
 	if w <= 0 || h <= 0 || math.IsNaN(w) || math.IsNaN(h) {
-		return
+		return 0, 0, false
 	}
 	// A repeated image is at least a pixel, so that it shows.
 	if l.repeat[0] != "no-repeat" {
@@ -501,17 +527,7 @@ func (p *painter) bgLayer(st *Style, l bgLayer, g bgBox, pr Rect, prad Radii) {
 	if l.repeat[1] != "no-repeat" {
 		h = max(h, 1)
 	}
-	if si != nil && (w > 4096 || h > 4096) {
-		if int(math.Round(w)) >= 1 && int(math.Round(h)) >= 1 {
-			p.svgParts(si, w, h, l, area, pr, prad)
-		}
-		return
-	}
-	img = p.bgRender(l.img, img, si, w, h, ratio, st)
-	if img == nil {
-		return
-	}
-	p.tileLayer(img, w, h, l, area, pr, prad, st.Pixelated)
+	return w, h, true
 }
 
 // bgNatural returns the image of a background image bi, an SVG image
