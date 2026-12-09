@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/maussoft/web4win/internal/css"
+	"github.com/maussoft/web4win/internal/svg"
 	xhtml "golang.org/x/net/html"
 )
 
@@ -340,6 +341,49 @@ func (w *svgWriter) attrs(c *xhtml.Node, props map[string]string, env svgEnv, ro
 				base = w.vp[1]
 			}
 			out[i][1] = numStr(f / 100 * base)
+		}
+	}
+	// Strokes in percent are of the diagonal of the viewport, and
+	// dashes are scaled by the author's length of the path.
+	diag := math.Hypot(w.vp[0], w.vp[1]) / math.Sqrt2
+	dashLen := func(v string) (float64, bool) {
+		v = strings.TrimSpace(v)
+		if p, ok := strings.CutSuffix(v, "%"); ok {
+			f, err := strconv.ParseFloat(p, 64)
+			return f / 100 * diag, err == nil
+		}
+		return svgUserLength(v, env.fs)
+	}
+	for i, a := range out {
+		switch a[0] {
+		case "stroke-width", "stroke-dashoffset":
+			if f, ok := dashLen(a[1]); ok {
+				out[i][1] = numStr(f)
+			}
+		case "stroke-dasharray":
+			if strings.EqualFold(strings.TrimSpace(a[1]), "none") {
+				continue
+			}
+			var ds []string
+			k := 1.0
+			if pl := svgNum(attrOf(c, "pathLength")); pl > 0 {
+				if l := svgShapeLength(c.Data, out); l > 0 {
+					k = l / pl
+				}
+			}
+			for _, f := range strings.FieldsFunc(a[1], func(r rune) bool { return r == ',' || r == ' ' }) {
+				d, ok := dashLen(f)
+				if !ok {
+					ds = nil
+					break
+				}
+				ds = append(ds, numStr(d*k))
+			}
+			if ds != nil {
+				out[i][1] = strings.Join(ds, " ")
+			}
+		case "d":
+			out[i][1] = svg.CleanPath(a[1])
 		}
 	}
 	// A transform turns about its origin.
@@ -700,7 +744,7 @@ func setAttr(attrs [][2]string, k, v string) [][2]string {
 }
 
 // numStr writes a number of user units in full.
-func numStr(f float64) string { return strconv.FormatFloat(f, 'f', -1, 64) }
+func numStr(f float64) string { return strconv.FormatFloat(math.Round(f*1e6)/1e6, 'f', -1, 64) }
 
 // origin returns the point that the transform of c turns about, from its
 // transform-origin and transform-box; attrs are its attributes.
@@ -766,4 +810,46 @@ func (w *svgWriter) origin(c *xhtml.Node, attrs [][2]string, origin, box string)
 	x, okx := val(f[0], bw)
 	y, oky := val(f[1], bh)
 	return bx + x, by + y, okx && oky
+}
+
+// svgShapeLength returns the length of the outline of a basic shape, 0
+// when it is not one.
+func svgShapeLength(name string, attrs [][2]string) float64 {
+	get := func(k string) float64 {
+		for _, a := range attrs {
+			if a[0] == k {
+				return svgNum(a[1])
+			}
+		}
+		return 0
+	}
+	switch name {
+	case "path":
+		for _, a := range attrs {
+			if a[0] == "d" {
+				return svg.PathLength(a[1])
+			}
+		}
+	case "polygon", "polyline":
+		for _, a := range attrs {
+			if a[0] == "points" {
+				d := "M" + a[1]
+				if name == "polygon" {
+					d += "z"
+				}
+				return svg.PathLength(d)
+			}
+		}
+	case "line":
+		return math.Hypot(get("x2")-get("x1"), get("y2")-get("y1"))
+	case "rect":
+		return 2 * (get("width") + get("height"))
+	case "circle":
+		return 2 * math.Pi * get("r")
+	case "ellipse":
+		a, b := get("rx"), get("ry")
+		h := (a - b) * (a - b) / ((a + b) * (a + b))
+		return math.Pi * (a + b) * (1 + 3*h/(10+math.Sqrt(4-3*h)))
+	}
+	return 0
 }

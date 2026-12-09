@@ -8,4 +8,3 @@ css/selectors/first-line-bidi-001.html
 css/selectors/first-line-bidi-002.html
 css/selectors/invalidation/any-link-attribute-removal.html
 css/selectors/is-where-visited.html
-css/selectors/sharing-in-svg-use.html
