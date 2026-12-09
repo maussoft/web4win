@@ -24,6 +24,17 @@ func cellWidth(w css.Length) css.Length {
 	return w
 }
 
+// cellParent reports whether the containing block of b is a table cell.
+func cellParent(b *Box) bool {
+	for p := b.parent; p != nil; p = p.parent {
+		if p.node == nil && p.pseudo == "" || p.kind == kInline || p.fromInline {
+			continue
+		}
+		return p.st.Display == "table-cell"
+	}
+	return false
+}
+
 func (l *layouter) intrinsic(b *Box) (float64, float64) {
 	if b.intrDone {
 		return b.minW, b.maxW
@@ -48,6 +59,11 @@ func (l *layouter) intrinsic(b *Box) (float64, float64) {
 		cbH := -1.0
 		if st.Height.IsPct() || st.MinHeight.IsPct() || st.MaxHeight.IsPct() {
 			cbH = l.heightBase(b)
+			if cellParent(b) {
+				// The height of a cell is not known before the widths
+				// of the columns are: the percentage is cyclic here.
+				cbH = -1
+			}
 		}
 		l.replacedSize(b, -1, cbH)
 		mn, mx = b.w, b.w
@@ -395,12 +411,9 @@ func (l *layouter) columnWidths(t *Box, g *tableGrid) (mins, maxs, pcts []float6
 			if cw := cellWidth(cell.st.Width); cw.IsPct() {
 				pcts[col] = max(pcts[col], cw.Pct)
 			} else if !cw.Auto {
-				w := cell.st.Width.Px
+				w := cell.cellBorderW(cell.st.Width, 0)
 				if mw := cell.st.MaxWidth; !mw.Auto && !mw.IsPct() {
-					w = min(w, mw.Px) // max-width limits the width
-				}
-				if cell.st.BoxSizing != "border-box" {
-					w += cell.bpH()
+					w = min(w, cell.cellBorderW(mw, 0)) // max-width limits the width
 				}
 				mx = max(mn, w)
 				if cell.colSpan == 1 {
@@ -537,9 +550,14 @@ func (l *layouter) layoutTable(t *Box, x, avail, cbW float64) {
 		l.placeTable(t, g, x, room, w, widths)
 		return
 	}
-	if hasW {
+	switch k := t.st.Width; {
+	case hasW:
 		w = max(specW, sumMin+gaps+t.bpH())
-	} else {
+	case k.Kw == css.KwMinContent && !k.CalcSize():
+		w = sumMin + gaps + t.bpH()
+	case k.Kw == css.KwMaxContent && !k.CalcSize():
+		w = max(sumMax, sumMin) + gaps + t.bpH()
+	default:
 		w = min(room, sumMax+gaps+t.bpH())
 		// Percentage columns want the table wider.
 		var pctSum float64
@@ -682,8 +700,23 @@ func (t *Box) tableWidth(cbW, room float64) (float64, bool) {
 // width of its border box.
 func (t *Box) borderBoxW(l css.Length, cbW float64) float64 {
 	w := l.Resolve(cbW)
+	if l.Kw == css.KwStretch {
+		// stretch(): the size of the margin box.
+		return max(0, w-t.m[1]-t.m[3])
+	}
 	if t.st.BoxSizing != "border-box" {
 		w += t.bpH()
+	}
+	return w
+}
+
+// cellBorderW resolves a width or max-width of a table cell to the width
+// of its border box. Margins do not apply to cells, so stretch() gives the
+// border box.
+func (cell *Box) cellBorderW(l css.Length, cbW float64) float64 {
+	w := l.Resolve(cbW)
+	if cell.st.BoxSizing != "border-box" && l.Kw != css.KwStretch {
+		w += cell.bpH()
 	}
 	return w
 }
@@ -722,10 +755,7 @@ func (l *layouter) fixedColumns(t *Box, g *tableGrid, w, cbW float64) (float64, 
 				continue
 			}
 			l.resolveEdges(cell, inner)
-			cw := cell.st.Width.Resolve(inner)
-			if cell.st.BoxSizing != "border-box" {
-				cw += cell.bpH()
-			}
+			cw := cell.cellBorderW(cell.st.Width, inner)
 			span := min(cell.colSpan, n-col)
 			for c := col; c < col+span; c++ {
 				if !set[c] {
