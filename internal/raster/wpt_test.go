@@ -39,8 +39,9 @@ var wptDirs = []string{"css/support", "css/reference", "fonts", "images"}
 
 // wptSuiteDirs are the directories outside a suite that its tests use.
 var wptSuiteDirs = map[string][]string{
-	"html/rendering": {"common", "css/css-sizing/aspect-ratio/support"},
-	"css/css-grid":   {"quirks/reference"},
+	"html/rendering":   {"common", "css/css-sizing/aspect-ratio/support"},
+	"css/css-grid":     {"quirks/reference"},
+	"css/css-overflow": {"css/css-images/support"},
 }
 
 // Tests with these flags need a feature that a reftest cannot check here:
@@ -150,6 +151,11 @@ func TestWPTConditional(t *testing.T) {
 // TestWPTCascade runs the reftests of css/css-cascade, see runWPT.
 func TestWPTCascade(t *testing.T) {
 	runWPT(t, "css/css-cascade", "testdata/wpt-cascade-fail.txt")
+}
+
+// TestWPTImages runs the reftests of css/css-images, see runWPT.
+func TestWPTImages(t *testing.T) {
+	runWPT(t, "css/css-images", "testdata/wpt-images-fail.txt")
 }
 
 // runWPT renders each reftest under dir and its reference and compares
@@ -380,7 +386,7 @@ func wptTests(t *testing.T, root, dir string, filter *regexp.Regexp) []wptTest {
 		}
 		if d.IsDir() {
 			switch d.Name() {
-			case "support", "reference", "reftest", "generate":
+			case "support", "reference", "reftest", "generate", "tools":
 				return filepath.SkipDir
 			}
 			return nil
