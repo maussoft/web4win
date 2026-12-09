@@ -41,6 +41,8 @@ type Style struct {
 	CounterSet                     []CounterOp
 	RunIn                          bool           // display: run-in, a block that can run into the next one as an inline
 	Ruby                           string         // the ruby part display makes it: ruby, ruby-base, ruby-text, ruby-base-container or ruby-text-container
+	rubyGone                       bool           // display: ruby that a rendered legend made a plain block
+	inRuby                         bool           // in the inline content of a ruby, see inlinify
 	RubyPos                        string         // ruby-position: "" for alternate, over, under or inter-character
 	RubyAlign                      string         // ruby-align: "" for space-around, start, center or space-between
 	EmphStyle                      string         // text-emphasis-style: "" for none, else "filled|open shape" or the string in quotes
@@ -2963,6 +2965,8 @@ func (s *Style) monoSize() {
 // fieldset, which is a block-level box whatever its display: a block,
 // unless it is a list item, table, flex or grid container.
 func (s *Style) blockifyLegend() {
+	// A ruby too is a plain block, whose annotations are blocks.
+	s.rubyGone, s.Ruby = s.Ruby == "ruby", ""
 	switch s.Display {
 	case "inline", "inline-block", "table-row", "table-cell", "table-row-group", "table-header-group",
 		"table-footer-group", "table-caption", "table-column", "table-column-group":
@@ -3107,8 +3111,16 @@ func (s *Style) finish(parent *Style) {
 	if s.Display == "contents" {
 		s.boxParent = pd
 	}
-	if parent != nil && parent.Ruby != "" && parent.Display == "inline" && !s.outOfFlow() && !s.floats() {
+	// The inline content of a ruby, all the way down, is inline-level
+	// (in Gecko's way, which the ruby tests follow).
+	s.inRuby = parent != nil && parent.Display == "inline" && (parent.Ruby != "" || parent.inRuby)
+	if s.inRuby && !s.outOfFlow() && !s.floats() {
 		s.inlinify()
+	}
+	if s.Ruby == "ruby-text" && s.Display == "inline" && parent != nil && parent.rubyGone {
+		// An annotation in a ruby that is a rendered legend, which is
+		// a plain block, is a block too, as in browsers.
+		s.Display, s.Ruby = "block", ""
 	}
 	s.inlineOrigin = s.Display == "inline" || s.Display == "inline-block" || s.Display == "inline-table" || s.Display == "inline-flex" || s.Display == "inline-grid"
 	s.blockify(pd)

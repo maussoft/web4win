@@ -20,11 +20,8 @@ css/css-ruby/ruby-box-generation-003.html
 css/css-ruby/ruby-box-generation-004.html
 css/css-ruby/ruby-box-generation-005.html
 css/css-ruby/ruby-float-handling-001.html
-css/css-ruby/ruby-inlinize-blocks-004.html
-css/css-ruby/ruby-inlinize-recursive-simple.html
 css/css-ruby/ruby-justification-001.html
 css/css-ruby/ruby-justification-002.html
-css/css-ruby/ruby-layout-internal-boxes.html
 css/css-ruby/ruby-line-break-suppression-004.html
 css/css-ruby/ruby-line-breaking-001.html
 css/css-ruby/ruby-line-breaking-002.html
