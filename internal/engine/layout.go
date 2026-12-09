@@ -968,7 +968,7 @@ func (l *layouter) layoutChildren(b *Box, cssH float64, mc *margins, fl *floats,
 	if c := l.clamp; c != nil && cssH >= 0 && b != c.box {
 		c.heights[b] = cssH
 	}
-	if l.spanCtx != nil && (b.establishesBFC() || b.st.Transformed || b.st.Cols.filter || b.st.ContainPaint || b.st.Cols.containLayout) {
+	if l.spanCtx != nil && (b.establishesBFC() || b.st.Transformed || b.st.Filtered || b.st.ContainPaint || b.st.Cols.containLayout) {
 		// A spanner spans the columns of its own formatting context only.
 		save := l.spanCtx
 		l.spanCtx = nil
@@ -1562,7 +1562,7 @@ func (l *layouter) containingBlockOf(b *Box) (Rect, *Box) {
 	}
 	fixed := b.st.Position == "fixed"
 	for p := next(b); p != nil; p = next(p) {
-		if !fixed && p.st.positioned() || p.st.containsFixed() && p.kind != kInline {
+		if !fixed && p.st.positioned() || p.containsFixed() {
 			if p.kind == kGrid && p.gridLast != nil {
 				return p.gridLast.absArea(b), p // its grid area
 			}
