@@ -163,6 +163,12 @@ func render(src string, w, h int, units float64, cur color.RGBA, fill bool) (*im
 }
 
 func renderPart(src string, fw, fh float64, part image.Rectangle, units float64, cur color.RGBA, fill bool) (*image.RGBA, error) {
+	return renderDepth(src, fw, fh, part, units, cur, fill, 0)
+}
+
+// renderDepth is renderPart for a clip path or mask drawn depth layers
+// deep, see renderLayer.
+func renderDepth(src string, fw, fh float64, part image.Rectangle, units float64, cur color.RGBA, fill bool, depth int) (*image.RGBA, error) {
 	if fw <= 0 || fh <= 0 || part.Empty() {
 		return nil, errors.New("svg: empty size")
 	}
@@ -176,7 +182,7 @@ func renderPart(src string, fw, fh float64, part image.Rectangle, units float64,
 			return image.NewRGBA(image.Rect(0, 0, w, h)), nil
 		}
 	}
-	src, fe := filterElements(src, cur)
+	src, fe := filterElements(src, cur, depth)
 	src = currentColorRe.ReplaceAllString(src, fmt.Sprintf("#%02x%02x%02x", cur.R, cur.G, cur.B))
 	src = rgbFuncRe.ReplaceAllStringFunc(src, strings.ToLower)
 	src = hiddenRe.ReplaceAllString(src, "")

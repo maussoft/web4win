@@ -25,14 +25,22 @@ import (
 type filtered struct {
 	filters []*Filter
 	hidden  bool // visibility: hidden: only its geometry counts
-	clip    bool // clipped by a clipPath, drawn between markers too
-	mask    bool // masked by a mask, drawn between markers too
+	clip    bool // clipped by a clipPath
+	mask    bool // masked by a mask
 	// The content of the clip path and the mask is in the bounding box
 	// of the element, as clipPathUnits and maskContentUnits say.
 	clipBBox, maskBBox bool
 	region             maskRegion // of the mask
-
-	opacity float64 // the group opacity, 1 for none
+	// The markup of the content of the clip path and the mask, drawn
+	// on their own with the document doc around them for what they
+	// refer to; depth counts the layers drawn this way, against loops.
+	clipSrc, maskSrc, doc string
+	maskAlpha             bool // mask-type: alpha
+	depth                 int
+	// The clip paths and masks being drawn around this one, by their
+	// ids between bars: a reference to one of them is ignored.
+	clipChain, maskChain string
+	opacity               float64 // the group opacity, 1 for none
 }
 
 // maskRegion is the area outside which a mask hides everything.
@@ -75,11 +83,15 @@ var (
 // those not drawn where they are, and returns src with each wrapped in
 // markers, see filtered. A filter that is not found leaves the element
 // unfiltered. cur is the colour of currentColor.
-func filterElements(src string, cur color.RGBA) (string, []*filtered) {
+func filterElements(src string, cur color.RGBA, depth int) (string, []*filtered) {
 	if !strings.Contains(src, "filter") && !strings.Contains(src, "clip-path") && !strings.Contains(src, "mask") && !strings.Contains(src, "opacity") {
 		return src, nil
 	}
 	tree := parseTree(src)
+	chain := "|"
+	if m := chainRe.FindStringSubmatch(rootTag(src)); m != nil {
+		chain = m[1]
+	}
 	d := xml.NewDecoder(strings.NewReader(src))
 	d.Strict = false
 	d.AutoClose = xml.HTMLAutoClose
@@ -129,8 +141,8 @@ func filterElements(src string, cur color.RGBA) (string, []*filtered) {
 				if v, ok := n.prop("filter"); ok && v != "" && v != "none" {
 					fs, filter = filtersOf(tree, v, cur)
 				}
-				clipSrc, clipBBox := refContent(tree, src, n, "clip-path", "clipPath")
-				maskSrc, maskBBox := refContent(tree, src, n, "mask", "mask")
+				clipSrc, clipBBox, clipID := refContent(tree, src, n, "clip-path", "clipPath", chain)
+				maskSrc, maskBBox, maskID := refContent(tree, src, n, "mask", "mask", chain)
 				op := 1.0
 				if v, ok := n.prop("opacity"); ok && groupElement[n.name] {
 					if f, err := strconv.ParseFloat(strings.TrimSpace(v), 64); err == nil && f < 1 {
@@ -138,11 +150,14 @@ func filterElements(src string, cur color.RGBA) (string, []*filtered) {
 					}
 				}
 				if filter || clipSrc != "" || maskSrc != "" || op < 1 {
-					o.f = &filtered{filters: fs, clipBBox: clipBBox, maskBBox: maskBBox, opacity: op}
+					o.f = &filtered{filters: fs, clipBBox: clipBBox, maskBBox: maskBBox, opacity: op, depth: depth,
+						clipSrc: clipSrc, maskSrc: maskSrc, doc: docContent(src),
+						clipChain: chain + clipID + "|", maskChain: chain + maskID + "|"}
 					o.clipSrc, o.maskSrc = clipSrc, maskSrc
 					o.f.clip, o.f.mask = o.clipSrc != "", o.maskSrc != ""
 					if o.f.mask {
 						o.f.region = regionOf(tree, n)
+						o.f.maskAlpha = maskType(tree, n) == "alpha"
 					}
 					if vis, ok := n.prop("visibility"); ok && (vis == "hidden" || vis == "collapse") {
 						o.f.hidden = true
@@ -180,16 +195,6 @@ func filterElements(src string, cur color.RGBA) (string, []*filtered) {
 			b.WriteString(tag)
 			b.WriteString(src[o.tag:end])
 			b.WriteString(marker(markerBase + 6*i + 1))
-			if o.f.clip {
-				b.WriteString(marker(markerBase + 6*i + 2))
-				b.WriteString(`<g fill="black" stroke="none">` + o.clipSrc + "</g>")
-				b.WriteString(marker(markerBase + 6*i + 3))
-			}
-			if o.f.mask {
-				b.WriteString(marker(markerBase + 6*i + 4))
-				b.WriteString("<g>" + o.maskSrc + "</g>")
-				b.WriteString(marker(markerBase + 6*i + 5))
-			}
 			b.WriteString("</g>")
 			last = end
 		}
@@ -232,18 +237,18 @@ func noGeometry(n *xnode) bool {
 // kind that the property prop of n refers to, "" when there is none, and
 // whether it is in units of the bounding box. The content of a clip path
 // counts only for its geometry, filled by its clip-rule.
-func refContent(tree *xnode, src string, n *xnode, prop, kind string) (string, bool) {
+func refContent(tree *xnode, src string, n *xnode, prop, kind, chain string) (string, bool, string) {
 	v, ok := n.prop(prop)
 	if !ok {
-		return "", false
+		return "", false, ""
 	}
 	id, ok := strings.CutPrefix(css.URL(v), "#")
-	if !ok {
-		return "", false
+	if !ok || strings.Contains(chain, "|"+id+"|") {
+		return "", false, ""
 	}
 	r := tree.byID(id)
 	if r == nil || r.name != kind || r.close <= r.content || r.close > len(src) {
-		return "", false
+		return "", false, ""
 	}
 	content := src[r.content:r.close]
 	units := "maskContentUnits"
@@ -251,6 +256,10 @@ func refContent(tree *xnode, src string, n *xnode, prop, kind string) (string, b
 		units = "clipPathUnits"
 		content = paintAttrRe.ReplaceAllString(content, "")
 		content = clipRuleAttrRe.ReplaceAllString(content, " fill-rule=")
+	}
+	if v, ok := r.prop("clip-path"); ok && kind == "clipPath" && strings.HasPrefix(strings.TrimSpace(v), "url(") {
+		// A clip path clipped by another one.
+		content = `<g clip-path="` + html.EscapeString(v) + `">` + content + "</g>"
 	}
 	if t, ok := r.attrs["transform"]; ok && kind == "clipPath" {
 		content = `<g transform="` + html.EscapeString(t) + `">` + content + "</g>"
@@ -260,8 +269,12 @@ func refContent(tree *xnode, src string, n *xnode, prop, kind string) (string, b
 		// nothing in it.
 		content = "<g></g>"
 	}
-	return content, strings.TrimSpace(r.attrs[units]) == "objectBoundingBox"
+	return content, strings.TrimSpace(r.attrs[units]) == "objectBoundingBox", id
 }
+
+// chainRe finds the clip paths and masks that a layer is drawn for, see
+// filtered.
+var chainRe = regexp.MustCompile(`\sdata-w4w-chain="([^"]*)"`)
 
 // regionOf returns the region of the mask that n refers to.
 func regionOf(tree *xnode, n *xnode) maskRegion {
@@ -551,12 +564,7 @@ func drawFiltered(icon *oksvg.SvgIcon, img *image.RGBA, fe []*filtered, vw, vh f
 				*part = append(*part, q)
 				continue
 			}
-			if mk%6 == 2 {
-				part = &g.clip
-			} else if mk%6 == 4 {
-				part = &g.mask
-			}
-			if mk%6 == 5 || mk%6 == 3 && !f.mask || mk%6 == 1 && !f.clip && !f.mask {
+			if mk%6 == 1 {
 				break
 			}
 		}
@@ -568,9 +576,9 @@ func drawFiltered(icon *oksvg.SvgIcon, img *image.RGBA, fe []*filtered, vw, vh f
 // A filterGroup is a filtered element as drawn: its paths, its user
 // space, and the paths of its clip path and mask.
 type filterGroup struct {
-	f                 *filtered
-	space             rasterx.Matrix2D
-	paths, clip, mask []*oksvg.SvgPath
+	f     *filtered
+	space rasterx.Matrix2D
+	paths []*oksvg.SvgPath
 }
 
 // draw filters the element and draws it over img, through its clip path
@@ -607,18 +615,14 @@ func (g *filterGroup) draw(img *image.RGBA, t rasterx.Matrix2D, vw, vh float64, 
 	pw, ph := w+l+r, h+tp+b
 	moved := rasterx.Identity.Translate(float64(l), float64(tp)).Mult(t)
 	sp.C, sp.F = sp.C+float64(l), sp.F+float64(tp)
-	layerT := func(paths []*oksvg.SvgPath, t rasterx.Matrix2D) *image.RGBA {
+	layer := func(paths []*oksvg.SvgPath) *image.RGBA {
 		m := image.NewRGBA(image.Rect(0, 0, pw, ph))
 		d := rasterx.NewDasher(pw, ph, newScanner(pw, ph, m))
 		for _, p := range paths {
-			p.DrawTransformed(d, 1, t)
+			p.DrawTransformed(d, 1, moved)
 		}
 		return m
 	}
-	layer := func(paths []*oksvg.SvgPath) *image.RGBA { return layerT(paths, moved) }
-	// Content in units of the bounding box is drawn in the user space of
-	// the element, scaled to its bounding box.
-	inBBox := moved.Mult(g.space).Mult(rasterx.Identity.Translate(bbox[0], bbox[1]).Scale(bbox[2], bbox[3])).Mult(inv)
 	var src *image.RGBA
 	if g.f.hidden {
 		src = image.NewRGBA(image.Rect(0, 0, pw, ph))
@@ -634,28 +638,24 @@ func (g *filterGroup) draw(img *image.RGBA, t rasterx.Matrix2D, vw, vh float64, 
 		sp.Tainted = tainted
 		tainted = f.Apply(px, pw, ph, sp)
 	}
+	// The clip path and the mask are drawn on their own, in the user
+	// space of the element or its bounding box.
+	content := func(markup string, bboxUnits bool, chain string) *image.RGBA {
+		m := moved.Mult(g.space)
+		if bboxUnits {
+			if bbox[2] <= 0 || bbox[3] <= 0 {
+				return image.NewRGBA(image.Rect(0, 0, pw, ph))
+			}
+			m = m.Mult(rasterx.Identity.Translate(bbox[0], bbox[1]).Scale(bbox[2], bbox[3]))
+		}
+		return renderLayer(g.f.doc, markup, m, pw, ph, cur, g.f.depth+1, chain)
+	}
 	var clip, mask *image.RGBA
 	if g.f.clip {
-		if g.f.clipBBox {
-			if bbox[2] > 0 && bbox[3] > 0 {
-				clip = layerT(g.clip, inBBox)
-			} else {
-				clip = image.NewRGBA(image.Rect(0, 0, pw, ph))
-			}
-		} else {
-			clip = layer(g.clip)
-		}
+		clip = content(`<g fill="black" stroke="none">`+g.f.clipSrc+"</g>", g.f.clipBBox, g.f.clipChain)
 	}
 	if g.f.mask {
-		if g.f.maskBBox {
-			if bbox[2] > 0 && bbox[3] > 0 {
-				mask = layerT(g.mask, inBBox)
-			} else {
-				mask = image.NewRGBA(image.Rect(0, 0, pw, ph))
-			}
-		} else {
-			mask = layer(g.mask)
-		}
+		mask = content(g.f.maskSrc, g.f.maskBBox, g.f.maskChain)
 		if reg := g.f.region; reg.set {
 			x, y, rw, rh := reg.x, reg.y, reg.w, reg.h
 			if reg.bbox {
@@ -684,7 +684,9 @@ func (g *filterGroup) draw(img *image.RGBA, t rasterx.Matrix2D, vw, vh float64, 
 			if clip != nil {
 				k *= float32(clip.Pix[j+3]) / 255
 			}
-			if mask != nil {
+			if mask != nil && g.f.maskAlpha {
+				k *= float32(mask.Pix[j+3]) / 255
+			} else if mask != nil {
 				k *= (0.2125*float32(mask.Pix[j]) + 0.7154*float32(mask.Pix[j+1]) + 0.0721*float32(mask.Pix[j+2])) / 255
 			}
 			a := px[j+3] * k
@@ -697,6 +699,55 @@ func (g *filterGroup) draw(img *image.RGBA, t rasterx.Matrix2D, vw, vh float64, 
 			}
 		}
 	}
+}
+
+// maxLayers is how deep clip paths and masks are drawn in each other.
+const maxLayers = 8
+
+// renderLayer draws the markup of the content of a clip path or mask into
+// a w by h layer, its user space mapped by m, with the content doc of the
+// document around it, not drawn, for what it refers to.
+func renderLayer(doc, markup string, m rasterx.Matrix2D, w, h int, cur color.RGBA, depth int, chain string) *image.RGBA {
+	if depth > maxLayers || w <= 0 || h <= 0 {
+		return image.NewRGBA(image.Rect(0, 0, max(w, 0), max(h, 0)))
+	}
+	num := func(f float64) string { return strconv.FormatFloat(f, 'g', -1, 64) }
+	src := `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="` + strconv.Itoa(w) + `" height="` + strconv.Itoa(h) + `" data-w4w-chain="` + html.EscapeString(chain) + `">` +
+		"<defs>" + doc + "</defs>" +
+		`<g transform="matrix(` + num(m.A) + " " + num(m.B) + " " + num(m.C) + " " + num(m.D) + " " + num(m.E) + " " + num(m.F) + `)">` + markup + "</g></svg>"
+	img, err := renderDepth(src, float64(w), float64(h), image.Rect(0, 0, w, h), 1, cur, false, depth)
+	if err != nil {
+		return image.NewRGBA(image.Rect(0, 0, w, h))
+	}
+	return img
+}
+
+// docContent returns the content of the root element of src.
+func docContent(src string) string {
+	i := strings.Index(src, "<svg")
+	if i < 0 {
+		return ""
+	}
+	j := strings.IndexByte(src[i:], '>')
+	k := strings.LastIndex(src, "</svg")
+	if j < 0 || k < i+j+1 {
+		return ""
+	}
+	// Its own defs would end those it is put in.
+	return defsTagRe.ReplaceAllString(src[i+j+1:k], "")
+}
+
+var defsTagRe = regexp.MustCompile(`</?defs\b[^>]*>`)
+
+// maskType returns the mask-type of the mask that n refers to.
+func maskType(tree *xnode, n *xnode) string {
+	v, _ := n.prop("mask")
+	id, _ := strings.CutPrefix(css.URL(v), "#")
+	if r := tree.byID(id); r != nil {
+		t, _ := r.prop("mask-type")
+		return strings.ToLower(t)
+	}
+	return ""
 }
 
 // regionMask returns the coverage of each pixel of a w by h layer by the
