@@ -140,23 +140,48 @@ func (bd *builder) fixRuby(b *Box) {
 // rubySegment returns the boxes of a segment: its columns, and its bases
 // without annotations and the white space between them as they are.
 func (bd *builder) rubySegment(ruby *Box, s *rubySeg) []*Box {
-	span := false
-	for _, lv := range s.levels {
-		if lv.span {
-			span = true
+	span := -1 // the first level that spans the bases
+	nested := true
+	for i, lv := range s.levels {
+		switch {
+		case lv.span && span < 0:
+			span = i
+		case !lv.span && span >= 0:
+			nested = false
 		}
 	}
-	if span {
-		// A spanning annotation: the bases are one column.
-		var all []*Box
-		for _, b := range s.bases {
-			all = append(all, b.boxes...)
-		}
+	if span >= 0 {
+		// A spanning annotation: the bases are one column. With levels
+		// that do not span closer to the bases, they are paired with
+		// those and that is the base of the column, as in nested ruby.
+		inner := &rubySeg{bases: s.bases}
 		var annos []*Box
-		for _, lv := range s.levels {
-			annos = append(annos, lv.annos...)
+		var levels []rubyLevel
+		for i, lv := range s.levels {
+			if nested && i < span {
+				inner.levels = append(inner.levels, lv)
+				continue
+			}
+			for _, a := range lv.annos {
+				annos, levels = append(annos, a), append(levels, lv)
+			}
 		}
-		return bd.rubyColumn(ruby, all, annos, s.levels)
+		var base []*Box
+		if len(inner.levels) > 0 {
+			base = bd.rubySegment(ruby, inner)
+		} else {
+			for _, b := range s.bases {
+				base = append(base, b.boxes...)
+			}
+		}
+		out := bd.rubyColumn(ruby, base, annos, levels)
+		if len(inner.levels)%2 == 1 {
+			// ruby-position: alternate goes on from the inner levels.
+			for _, a := range out[len(out)-1].kids[1:] {
+				a.rubyAlt = !a.rubyAlt
+			}
+		}
+		return out
 	}
 	var out []*Box
 	pair := func(boxes []*Box, annos []*Box) {
@@ -425,8 +450,33 @@ func (l *layouter) layoutRubyColumn(c *Box) {
 			shift(a, 0, over-mb.Y)
 		}
 	}
+	emphOutside(base, over, under)
+	c.rubyReach = [2]float64{over - c.y, under - (c.y + c.h)}
 	c.rubyOver = min(0, over-c.y)
 	c.rubyBelow = max(0, under-(c.y+c.h))
+}
+
+// emphOutside puts the emphasis marks of the text of base, also in ruby
+// nested in it, outside its annotations, which reach up to over and down
+// to under.
+func emphOutside(base *Box, over, under float64) {
+	for _, ln := range base.lines {
+		for i := range ln.frags {
+			fr := &ln.frags[i]
+			if fr.kind == fAtomic && fr.box != nil && fr.box.rubyCol {
+				emphOutside(fr.box.kids[0], over, under)
+				continue
+			}
+			if fr.kind != fText || fr.font == nil || fr.st.EmphStyle == "" {
+				continue
+			}
+			if emphUnder(fr.st) {
+				fr.emphOut = max(fr.emphOut, under-(fr.y+fr.font.Descent()))
+			} else {
+				fr.emphOut = max(fr.emphOut, fr.y-fr.font.Ascent()-over)
+			}
+		}
+	}
 }
 
 // rubyColumnWidth returns the width of ruby column c, that of its widest
@@ -461,11 +511,19 @@ func trailingSpacing(b *Box) float64 {
 }
 
 // rubyBaseEdges returns the top and the bottom of the content area of the
-// text of a base, which its annotations go above and below.
+// text of a base, which its annotations go above and below, and of the
+// annotations of the ruby nested in it.
 func rubyBaseEdges(l *layouter, base *Box) (float64, float64) {
 	top, bottom := math.Inf(1), math.Inf(-1)
 	for _, ln := range base.lines {
 		for _, fr := range ln.frags {
+			if fr.kind == fAtomic && fr.box != nil && fr.box.rubyCol {
+				c := fr.box
+				t, b := rubyBaseEdges(l, c.kids[0])
+				top = min(top, t, c.y+c.rubyReach[0])
+				bottom = max(bottom, b, c.y+c.h+c.rubyReach[1])
+				continue
+			}
 			if fr.kind != fText || fr.font == nil {
 				continue
 			}

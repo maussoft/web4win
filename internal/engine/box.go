@@ -180,8 +180,9 @@ type Box struct {
 	// its top and below its bottom.
 	rubyCol             bool
 	rubyOver, rubyBelow float64
-	rubyAlt             bool // an annotation of a ruby column that ruby-position: alternate puts under the base
-	rubyFirst           bool // a ruby column laid out with the style of ::first-line
+	rubyReach           [2]float64 // where the annotations end above its top and below its bottom
+	rubyAlt             bool       // an annotation of a ruby column that ruby-position: alternate puts under the base
+	rubyFirst           bool       // a ruby column laid out with the style of ::first-line
 	// How far the annotations of a ruby column may overhang on the left
 	// and the right, and its left and right margins without overhang;
 	// see overhang.go.

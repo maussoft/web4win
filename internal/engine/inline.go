@@ -88,6 +88,7 @@ type frag struct {
 	shys        []int    // where in left-to-right text soft hyphens were
 	decoAt      []decoAt // where the decorations of each box in st.Decos are
 	ctx         Context  // the text around it, for shaping
+	emphOut     float64  // how far ruby annotations on the side of its emphasis marks reach past it, which the marks go outside
 }
 
 // decoAt is where the decorations of a box are drawn on a piece of text:

@@ -180,9 +180,9 @@ func (p *painter) emphasis(fr *frag) {
 	mw := mf.Width(mark)
 	var y float64
 	if emphUnder(st) {
-		y = fr.y + fr.font.Descent() + (lh-(ma+md))/2 + ma
+		y = fr.y + fr.font.Descent() + (lh-(ma+md))/2 + ma + fr.emphOut
 	} else {
-		y = fr.y - fr.font.Ascent() - lh + (lh-(ma+md))/2 + ma
+		y = fr.y - fr.font.Ascent() - lh + (lh-(ma+md))/2 + ma - fr.emphOut
 	}
 	col := emphColor(st)
 	rs := []rune(fr.text)
