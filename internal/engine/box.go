@@ -185,6 +185,7 @@ type Box struct {
 	// and the right, and its left and right margins without overhang;
 	// see overhang.go.
 	rubyGap, rubyM [2]float64
+	tabAt          float64 // where a ruby column is in its line, which its tab stops are from
 }
 
 func (b *Box) isInlineLevel() bool {

@@ -1574,6 +1574,7 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 		for i < len(items) {
 			it := &items[i]
 			if it.kind == itAtomic && it.box.rubyCol {
+				l.rubyTabs(b, it, x0-b.x+indent+width+pulled, false)
 				pulled += l.overhang(b, items, i, x0-b.x+indent+width+pulled, content, true)
 			}
 			switch it.kind {
@@ -3166,13 +3167,14 @@ trail:
 	return ln
 }
 
-// inlineIntrinsic returns the min-content and max-content widths of
-// inline content.
 // tabWidth returns the width of a tab of style st at position at of a
 // line of b: to the next tab stop. They are tab-size apart, in spaces of
 // the block's font or as a length, from the start of the block's content
-// box. With short, a tab narrower than half a 0 goes to the stop after.
+// box, or in a ruby base or annotation from that of the block of the line
+// the ruby is in. With short, a tab narrower than half a 0 goes to the
+// stop after.
 func (l *layouter) tabWidth(b *Box, st *Style, at float64, short bool) float64 {
+	at += tabOrigin(b)
 	f := l.font(b.st)
 	ts := st.TabSize * (l.textWidth(b.st, f, " ") + b.st.WordSpacing)
 	if st.TabPx {
@@ -3188,6 +3190,8 @@ func (l *layouter) tabWidth(b *Box, st *Style, at float64, short bool) float64 {
 	return w
 }
 
+// inlineIntrinsic returns the min-content and max-content widths of
+// inline content.
 func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 	items := l.itemize(b, true)
 	var mn, mx, chunk, lineW, trailing, hang float64
@@ -3235,6 +3239,7 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 			continue
 		}
 		if it.kind == itAtomic && it.box.rubyCol {
+			l.rubyTabs(b, &items[n], lineW+pulled, true)
 			pulled += l.overhang(b, items, n, lineW+pulled, !lineStart, false)
 			it = items[n]
 		}

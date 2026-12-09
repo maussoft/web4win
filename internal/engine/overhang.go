@@ -2,6 +2,7 @@ package engine
 
 import (
 	"math"
+	"strings"
 	"unicode"
 	"unicode/utf8"
 )
@@ -24,21 +25,34 @@ func (l *layouter) rubyOverhang(items []item, measure, rtl bool) {
 		if it.kind != itAtomic || !it.box.rubyCol {
 			continue
 		}
-		c := it.box
-		c.rubyGap = [2]float64{}
-		spaces := false
-		for _, a := range c.kids[1:] {
-			if a.st.RubyOverhang == "spaces" {
-				spaces = true
-			}
+		if measure && overhangs(it.box, rtl) {
+			l.layoutRubyColumn(it.box)
+			it.w = it.box.marginBox().W
 		}
-		if !spaces || rtl || c.st.Direction == "rtl" {
-			continue
+		prepOverhang(it, rtl)
+	}
+}
+
+// overhangs tells whether the annotations of ruby column c may overhang
+// spaces.
+func overhangs(c *Box, rtl bool) bool {
+	if rtl || c.st.Direction == "rtl" {
+		return false
+	}
+	for _, a := range c.kids[1:] {
+		if a.st.RubyOverhang == "spaces" {
+			return true
 		}
-		if measure {
-			l.layoutRubyColumn(c)
-			it.w = c.marginBox().W
-		}
+	}
+	return false
+}
+
+// prepOverhang finds how far the ruby column of item it, laid out, may
+// overhang, and keeps its margins without overhang.
+func prepOverhang(it *item, rtl bool) {
+	c := it.box
+	c.rubyGap, it.ov = [2]float64{}, [2]float64{}
+	if overhangs(c, rtl) {
 		c.rubyGap[0], c.rubyGap[1] = rubyGaps(c)
 		c.rubyM = [2]float64{c.m[3], c.m[1]}
 	}
@@ -187,4 +201,46 @@ func overhangBlank(r rune, w float64, st *Style, after bool) float64 {
 		return w / 2
 	}
 	return 0
+}
+
+// tabOrigin returns where the tab stops of the lines of b start, from
+// the start of its content box: in a ruby base or annotation they are
+// those of the line the ruby is in.
+func tabOrigin(b *Box) float64 {
+	if b.parent != nil && b.parent.rubyCol {
+		return b.parent.tabAt
+	}
+	return 0
+}
+
+// rubyTabs lays out ruby column item it again when it has tabs and is
+// now at another position at in a line of b, which its tab stops are
+// from.
+func (l *layouter) rubyTabs(b *Box, it *item, at float64, measure bool) {
+	c := it.box
+	at += tabOrigin(b)
+	if c.tabAt == at || !hasTab(c) {
+		return
+	}
+	c.tabAt = at
+	clearIntrinsic(c)
+	l.layoutRubyColumn(c)
+	it.w = c.marginBox().W
+	if measure {
+		it.minW = it.w
+	}
+	prepOverhang(it, b.st.Direction == "rtl")
+}
+
+// hasTab tells whether there is a preserved tab in b.
+func hasTab(b *Box) bool {
+	if b.kind == kText {
+		return b.st.preserveSpaces() && strings.Contains(b.text, "\t")
+	}
+	for _, k := range b.kids {
+		if hasTab(k) {
+			return true
+		}
+	}
+	return false
 }
