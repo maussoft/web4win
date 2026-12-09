@@ -42,6 +42,14 @@ type svgEnv struct {
 	vars  map[string]string
 	fs    float64 // the font size in pixels
 	miter string  // the stroke-miterlimit
+	// The inherited markers (start, mid and end) and stroke width.
+	markers [3]string
+	stroke  string // the stroke-width
+	// The fill and stroke, and those of the context element (the shape
+	// of a marker, the <use> of its content) for context-fill and
+	// context-stroke.
+	fill, strokePaint  string
+	ctxFill, ctxStroke string
 }
 
 // svgShapes are the elements that are drawn as one path.
@@ -293,7 +301,7 @@ func (w *svgWriter) attrs(c *xhtml.Node, props map[string]string, env svgEnv, ro
 	}
 	for _, a := range c.Attr {
 		k := attrName(a)
-		if k == "style" && !root || k == "class" {
+		if k == "style" && !root || k == "class" || k == "marker" {
 			continue
 		}
 		v := a.Val
@@ -394,7 +402,17 @@ func (w *svgWriter) attrs(c *xhtml.Node, props map[string]string, env svgEnv, ro
 	for i, a := range out {
 		switch a[0] {
 		case "fill", "stroke":
-			out[i][1] = w.paint(a[1])
+			switch strings.ToLower(strings.TrimSpace(a[1])) {
+			case "context-fill":
+				out[i][1] = env.ctxFill
+			case "context-stroke":
+				out[i][1] = env.ctxStroke
+			default:
+				out[i][1] = w.paint(a[1])
+			}
+			if out[i][1] == "" {
+				out[i][1] = "none"
+			}
 		case "clip-path":
 			if v := strings.TrimSpace(a[1]); v != "none" && !strings.HasPrefix(strings.ToLower(v), "url(") && !root {
 				out[i][1] = w.clipShape(c, out, v)
@@ -468,8 +486,25 @@ func (w *svgWriter) element(c *xhtml.Node, env svgEnv, root bool, extra [][2]str
 	defer delete(w.seen, c)
 	attrs := w.attrs(c, props, env, root)
 	for _, a := range attrs {
-		if a[0] == "stroke-miterlimit" && !strings.HasPrefix(a[1], "8765") {
-			kenv.miter = a[1]
+		switch a[0] {
+		case "stroke-miterlimit":
+			if !strings.HasPrefix(a[1], "8765") {
+				kenv.miter = a[1]
+			}
+		case "stroke-width":
+			kenv.stroke = a[1]
+		case "fill":
+			kenv.fill = a[1]
+		case "stroke":
+			kenv.strokePaint = a[1]
+		case "marker":
+			kenv.markers = [3]string{a[1], a[1], a[1]}
+		case "marker-start":
+			kenv.markers[0] = a[1]
+		case "marker-mid":
+			kenv.markers[1] = a[1]
+		case "marker-end":
+			kenv.markers[2] = a[1]
 		}
 	}
 	if root && attrOf(c, "viewBox") == "" && w.vp[0] > 0 && w.vp[1] > 0 {
@@ -537,6 +572,10 @@ func (w *svgWriter) element(c *xhtml.Node, env svgEnv, root bool, extra [][2]str
 				sub = append(sub, [2]string{"height", v})
 			}
 		}
+		kenv.ctxFill, kenv.ctxStroke = kenv.fill, kenv.strokePaint
+		if kenv.ctxFill == "" {
+			kenv.ctxFill = "black"
+		}
 		if ref.Data == "symbol" {
 			w.viewport(ref, kenv, sub)
 		} else {
@@ -597,10 +636,226 @@ func (w *svgWriter) element(c *xhtml.Node, env svgEnv, root bool, extra [][2]str
 			attrs = setAttr(attrs, "offset", numStr(oldFR+min(1, max(0, svgFraction(get("offset"))))*(1-oldFR)))
 		}
 	}
+	// paint-order puts the stroke before the fill: the shape is drawn
+	// twice, its stroke and then its fill.
+	strokeFirst := false
+	if po := strings.Fields(strings.ToLower(get("paint-order"))); len(po) > 0 && svgShapes[name] {
+		strokeFirst = po[0] == "stroke" || po[0] == "markers" && len(po) > 1 && po[1] == "stroke"
+	}
+	markersFirst := false
+	if po := strings.Fields(strings.ToLower(get("paint-order"))); len(po) > 0 && po[0] == "markers" {
+		markersFirst = true
+	}
+	if markersFirst {
+		w.markers(c, attrs, kenv)
+	}
+	if strokeFirst {
+		w.open(name, setAttr(setAttr(drop("id"), "fill", "none"), "marker", "none"))
+		w.b.WriteString("</" + name + ">")
+		attrs = setAttr(attrs, "stroke", "none")
+	}
 	w.open(name, attrs)
 	w.children(c, kenv)
 	w.fr = oldFR
 	w.b.WriteString("</" + name + ">")
+	if !markersFirst {
+		w.markers(c, attrs, kenv)
+	}
+}
+
+// markers writes the markers of the shape c, of attributes attrs, at its
+// vertices.
+func (w *svgWriter) markers(c *xhtml.Node, attrs [][2]string, env svgEnv) {
+	switch c.Data {
+	case "path", "line", "polyline", "polygon":
+	default:
+		return
+	}
+	if env.markers == [3]string{} {
+		return
+	}
+	get := func(k string) string {
+		for _, a := range attrs {
+			if a[0] == k {
+				return a[1]
+			}
+		}
+		return ""
+	}
+	var d string
+	switch c.Data {
+	case "path":
+		d = get("d")
+	case "line":
+		d = fmt.Sprintf("M%s %s L%s %s", numStr(svgNum(get("x1"))), numStr(svgNum(get("y1"))), numStr(svgNum(get("x2"))), numStr(svgNum(get("y2"))))
+	default:
+		d = "M" + get("points")
+		if c.Data == "polygon" {
+			d += "z"
+		}
+	}
+	vs := svg.Vertices(d)
+	if len(vs) == 0 {
+		return
+	}
+	sw := 1.0
+	if env.stroke != "" {
+		if f, ok := svgUserLength(env.stroke, env.fs); ok {
+			sw = f
+		}
+	}
+	for i, v := range vs {
+		which := 1
+		if i == 0 {
+			which = 0
+		} else if i == len(vs)-1 {
+			which = 2
+		}
+		ref := env.markers[which]
+		id, ok := strings.CutPrefix(css.URL(ref), "#")
+		if !ok {
+			continue
+		}
+		m := elementByID(w.d.Root, id)
+		if m == nil || m.Namespace != "svg" || m.Data != "marker" || w.seen[m] {
+			continue
+		}
+		w.marker(m, v, sw, i == 0, env)
+	}
+}
+
+// marker writes the marker m at the vertex v of a shape whose stroke is
+// sw wide.
+func (w *svgWriter) marker(m *xhtml.Node, v svg.Vertex, sw float64, start bool, shape svgEnv) {
+	// The marker inherits from its own ancestors, not from the shape:
+	// what they set, or else the initial values, go on its group.
+	env := svgEnv{color: css.Color{A: 255}, fs: 16}
+	if w.st != nil {
+		env.color, env.vars, env.fs = w.st.Color, w.st.Vars, w.st.FontSize/max(w.st.scale, 1e-9)
+	}
+	inherited := map[string]string{"fill": "black", "stroke": "none", "stroke-width": "1", "stroke-linecap": "butt",
+		"stroke-linejoin": "miter", "stroke-miterlimit": "4", "fill-rule": "nonzero"}
+	var chain []*xhtml.Node
+	for a := m.Parent; a != nil && a.Type == xhtml.ElementNode && a.Namespace == "svg"; a = a.Parent {
+		chain = append(chain, a)
+	}
+	for i := len(chain) - 1; i >= 0; i-- {
+		a := chain[i]
+		props, kenv := w.props(a, env)
+		for _, kv := range w.attrs(a, props, env, false) {
+			if _, ok := inherited[kv[0]]; ok {
+				inherited[kv[0]] = kv[1]
+			}
+		}
+		env = kenv
+	}
+	env.ctxFill, env.ctxStroke = shape.fill, shape.strokePaint
+	if env.ctxFill == "" {
+		env.ctxFill = "black"
+	}
+	props, kenv := w.props(m, env)
+	kenv.markers = [3]string{}
+	attrs := w.attrs(m, props, env, false)
+	get := func(k string) string {
+		for _, a := range attrs {
+			if a[0] == k {
+				return strings.TrimSpace(a[1])
+			}
+		}
+		return ""
+	}
+	if strings.EqualFold(get("display"), "none") {
+		return
+	}
+	mw, mh := 3.0, 3.0
+	if s := get("markerWidth"); s != "" {
+		mw = svgNum(s)
+	}
+	if s := get("markerHeight"); s != "" {
+		mh = svgNum(s)
+	}
+	if mw <= 0 || mh <= 0 {
+		return
+	}
+	angle := 0.0
+	switch o := get("orient"); o {
+	case "auto":
+		angle = v.Angle
+	case "auto-start-reverse":
+		angle = v.Angle
+		if start {
+			angle += 180
+		}
+	default:
+		if a, ok := strings.CutSuffix(o, "deg"); ok {
+			o = a
+		}
+		if f, err := strconv.ParseFloat(o, 64); err == nil {
+			angle = f
+		} else if f, ok := parseAngle(o); ok {
+			angle = f
+		}
+	}
+	t := fmt.Sprintf("translate(%s %s) rotate(%s)", numStr(v.X), numStr(v.Y), numStr(angle))
+	if get("markerUnits") != "userSpaceOnUse" {
+		t += fmt.Sprintf(" scale(%s)", numStr(sw))
+	}
+	// The viewBox of the marker in its viewport of markerWidth by
+	// markerHeight, and refX and refY at the vertex.
+	sx, sy, ox, oy := 1.0, 1.0, 0.0, 0.0
+	vbx, vby := 0.0, 0.0
+	if vb := strings.Fields(strings.ReplaceAll(get("viewBox"), ",", " ")); len(vb) == 4 {
+		var b [4]float64
+		for i := range b {
+			b[i] = svgNum(vb[i])
+		}
+		if b[2] <= 0 || b[3] <= 0 {
+			return
+		}
+		sx, sy = mw/b[2], mh/b[3]
+		ax, ay, slice := svgAspect(get("preserveAspectRatio"))
+		if ax >= 0 {
+			s := min(sx, sy)
+			if slice {
+				s = max(sx, sy)
+			}
+			sx, sy = s, s
+			ox, oy = (mw-b[2]*s)*ax, (mh-b[3]*s)*ay
+		}
+		vbx, vby = b[0], b[1]
+	}
+	rx, ry := svgNum(get("refX")), svgNum(get("refY"))
+	// The point of the viewport that refX and refY map to.
+	px, py := ox+(rx-vbx)*sx, oy+(ry-vby)*sy
+	t += fmt.Sprintf(" translate(%s %s)", numStr(-px), numStr(-py))
+	var outer [][2]string
+	outer = append(outer, [2]string{"transform", t})
+	if ov := strings.ToLower(get("overflow")); ov != "visible" && ov != "auto" {
+		w.ids++
+		id := fmt.Sprintf("w4w-marker-%d", w.ids)
+		fmt.Fprintf(&w.b, `<clipPath id="%s"><rect x="0" y="0" width="%s" height="%s" transform="%s"/></clipPath>`, id, numStr(mw), numStr(mh), html.EscapeString(t))
+		w.open("g", [][2]string{{"clip-path", "url(#" + id + ")"}})
+		defer w.b.WriteString("</g>")
+	}
+	var g [][2]string
+	for _, k := range []string{"fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "stroke-miterlimit", "fill-rule"} {
+		g = append(g, [2]string{k, inherited[k]})
+	}
+	for _, a := range attrs {
+		switch a[0] {
+		case "markerWidth", "markerHeight", "viewBox", "preserveAspectRatio", "refX", "refY", "orient", "markerUnits",
+			"id", "transform", "overflow", "display", "clip-path", "mask", "filter", "opacity":
+			continue
+		}
+		g = append(g, a)
+	}
+	w.open("g", outer)
+	g = setAttr(g, "transform", "")
+	w.open("g", setAttr(g, "transform", fmt.Sprintf("translate(%s %s) scale(%s %s) translate(%s %s)", numStr(ox), numStr(oy), numStr(sx), numStr(sy), numStr(-vbx), numStr(-vby))))
+	w.seen[m] = true
+	w.children(m, kenv)
+	delete(w.seen, m)
+	w.b.WriteString("</g></g>")
 }
 
 // svgFraction parses a number or a percentage as a fraction.
