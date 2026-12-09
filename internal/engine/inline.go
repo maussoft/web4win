@@ -966,6 +966,10 @@ func (z *itemizer) walk(k *Box) {
 	case k.kind == kInline:
 		f := z.l.font(k.st)
 		z.l.resolveEdges(k, z.cbW)
+		if k.st.Ruby == "ruby-base-container" {
+			// A ruby base container has no margins, borders or padding.
+			k.m, k.b, k.p = [4]float64{}, [4]float64{}, [4]float64{}
+		}
 		// A piece of an inline split around a block has the edges only
 		// where the inline begins and ends.
 		// The start of a right-to-left box is on the right. The open item

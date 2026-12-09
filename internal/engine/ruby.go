@@ -37,6 +37,7 @@ type rubyLevel struct {
 type rubySeg struct {
 	bases  []rubyBase
 	levels []rubyLevel
+	rbc    *Box // the ruby base container of the bases, if any
 }
 
 // fixRuby pairs the children of ruby container b into columns.
@@ -47,12 +48,23 @@ func (bd *builder) fixRuby(b *Box) {
 	var ws []*Box
 	flush := func() {
 		if len(cur.bases) > 0 || len(cur.levels) > 0 {
-			out = append(out, bd.rubySegment(b, cur)...)
+			seg := bd.rubySegment(b, cur)
+			if c := cur.rbc; c != nil {
+				// The base container stays around the columns, for
+				// bidi.
+				c.kids = seg
+				for _, k := range seg {
+					k.parent = c
+				}
+				seg = []*Box{c}
+			}
+			out = append(out, seg...)
 		}
 		cur = &rubySeg{}
 	}
+	inRBC := false
 	addBase := func(rb rubyBase) {
-		if len(cur.levels) > 0 {
+		if len(cur.levels) > 0 || cur.rbc != nil && !inRBC {
 			flush()
 			if len(ws) > 0 {
 				// White space between segments is content of its own.
@@ -104,8 +116,8 @@ func (bd *builder) fixRuby(b *Box) {
 		ws = nil
 		last = 2
 	}
-	var walk func(kids []*Box, inRBC bool)
-	walk = func(kids []*Box, inRBC bool) {
+	var walk func(kids []*Box)
+	walk = func(kids []*Box) {
 		for _, k := range kids {
 			switch {
 			case k.kind == kText && k.whitespaceOnly():
@@ -117,11 +129,16 @@ func (bd *builder) fixRuby(b *Box) {
 			case k.kind == kInline && k.st.Ruby == "ruby-text-container":
 				addAnno(k, true)
 			case k.kind == kInline && k.st.Ruby == "ruby-base-container" && !inRBC:
-				if len(cur.levels) > 0 {
-					addBase(rubyBase{})
-					cur.bases = cur.bases[:0]
+				// A base container starts a segment.
+				if len(cur.bases) > 0 || len(cur.levels) > 0 {
+					flush()
+					out = append(out, ws...)
 				}
-				walk(k.kids, true)
+				ws, last = nil, 0
+				cur.rbc = k
+				inRBC = true
+				walk(k.kids)
+				inRBC = false
 			case k.kind == kInline && k.st.Ruby == "ruby-base":
 				addBase(rubyBase{boxes: []*Box{k}})
 			default:
@@ -129,7 +146,7 @@ func (bd *builder) fixRuby(b *Box) {
 			}
 		}
 	}
-	walk(b.kids, false)
+	walk(b.kids)
 	flush()
 	for _, k := range out {
 		k.parent = b
