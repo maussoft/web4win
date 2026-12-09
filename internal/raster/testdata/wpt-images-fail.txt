@@ -179,8 +179,4 @@ css/css-images/object-view-box-rect.html
 css/css-images/object-view-box-size-containment.html
 css/css-images/object-view-box-xywh-percentage.html
 css/css-images/object-view-box-xywh.html
-css/css-images/radial-gradient-container-relative-units-001.html
-css/css-images/radial-gradient-container-relative-units-002.html
-css/css-images/radial-gradient-container-relative-units-003.html
-css/css-images/radial-gradient-container-relative-units-004.html
 css/css-images/svg-script-is-ignored.html
