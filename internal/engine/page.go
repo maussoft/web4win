@@ -3,6 +3,7 @@ package engine
 import (
 	"fmt"
 	"image"
+	"strconv"
 	"strings"
 
 	"github.com/maussoft/web4win/internal/css"
@@ -81,29 +82,52 @@ func (p *Palette) Key() string {
 }
 
 func (f FontDesc) key() string {
-	var b strings.Builder
+	// The key is built for every font lookup, often several times for
+	// one style: one buffer, without strings in between.
+	b := make([]byte, 0, 64)
 	for i, x := range f.Family {
-		b.WriteString(strings.ToLower(x))
-		if i < len(f.Web) && f.Web[i] != nil {
-			b.WriteByte('[')
-			for _, w := range f.Web[i] {
-				b.WriteString(w.ID + " ")
+		for j := 0; j < len(x); j++ {
+			c := x[j]
+			if c >= 'A' && c <= 'Z' {
+				c += 'a' - 'A'
+			} else if c >= 0x80 {
+				b = append(b, strings.ToLower(x[j:])...)
+				break
 			}
-			b.WriteByte(']')
+			b = append(b, c)
 		}
-		b.WriteByte(',')
+		if i < len(f.Web) && f.Web[i] != nil {
+			b = append(b, '[')
+			for _, w := range f.Web[i] {
+				b = append(append(b, w.ID...), ' ')
+			}
+			b = append(b, ']')
+		}
+		b = append(b, ',')
 	}
-	b.WriteString("|" + ftoa(f.Size) + "|" + itoa(f.Weight) + "|" + map[bool]string{true: "i", false: ""}[f.Italic])
+	num := func(v float64) { b = strconv.AppendFloat(append(b, '|'), v, 'f', 2, 64) }
+	num(f.Size)
+	b = strconv.AppendInt(append(b, '|'), int64(f.Weight), 10)
+	b = append(b, '|')
+	if f.Italic {
+		b = append(b, 'i')
+	}
 	if f.AdjustMetric != "" {
-		b.WriteString("|" + f.AdjustMetric + ftoa(f.Adjust))
+		b = append(append(b, '|'), f.AdjustMetric...)
+		b = strconv.AppendFloat(b, f.Adjust, 'f', 2, 64)
 	}
 	for _, p := range f.Palettes {
-		b.WriteString("|" + p.Key())
+		b = append(append(b, '|'), p.Key()...)
 	}
 	if f.Web != nil {
-		b.WriteString("|" + ftoa(f.Stretch) + "|" + ftoa(f.Oblique) + "|" + ftoa(f.OpticalSize) + "|" + f.Features + "|" + f.Variations + "|" + f.Lang)
+		num(f.Stretch)
+		num(f.Oblique)
+		num(f.OpticalSize)
+		b = append(append(b, '|'), f.Features...)
+		b = append(append(b, '|'), f.Variations...)
+		b = append(append(b, '|'), f.Lang...)
 	}
-	return b.String()
+	return string(b)
 }
 
 // Font is a font that the painter can draw with.

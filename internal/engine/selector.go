@@ -144,24 +144,79 @@ func (s *selector) matchAt(i int, n, anchor *html.Node) bool {
 	return false
 }
 
-// key returns the best index key of the rightmost compound: '#' and an
-// id, '.' and a class, 't' and a lower case tag, or 0.
-func (s *selector) key() (byte, string) {
-	c := s.parts[len(s.parts)-1]
+// selKey is an index key of a selector: '#' and an id, '.' and a class,
+// 't' and a lower case tag, '[' and a lower case attribute name, or ':'
+// and root.
+type selKey struct {
+	kind byte
+	name string
+}
+
+// keys returns the index keys of the rightmost compound of s, one of which
+// an element must have to match it, or nil when it has none.
+func (s *selector) keys() []selKey {
+	return compoundKeys(s.parts[len(s.parts)-1])
+}
+
+func compoundKeys(c *compound) []selKey {
 	for _, x := range c.subs {
 		if x.kind == '#' {
-			return '#', x.name
+			return []selKey{{'#', x.name}}
 		}
 	}
 	for _, x := range c.subs {
 		if x.kind == '.' {
-			return '.', x.name
+			return []selKey{{'.', x.name}}
 		}
 	}
 	if c.tag != "" {
-		return 't', c.tagLower
+		return []selKey{{'t', c.tagLower}}
 	}
-	return 0, ""
+	// Pages have many rules on attributes alone, as [data-color-mode=dark]
+	// [data-kbd-chord], and on :root: only elements with the attribute and
+	// the root element need to try them.
+	for _, x := range c.subs {
+		if x.kind == '[' {
+			return []selKey{{'[', asciiLower(x.name)}}
+		}
+	}
+	for _, x := range c.subs {
+		if x.kind == ':' && x.name == "root" {
+			return []selKey{{':', x.name}}
+		}
+	}
+	// An element matches :is() and :where() when it matches one of their
+	// selectors: when each of those has keys, the element has one of them.
+	for _, x := range c.subs {
+		if x.kind != ':' {
+			continue
+		}
+		switch x.name {
+		case "is", "where", "matches", "-webkit-any", "-moz-any":
+		default:
+			continue
+		}
+		var keys []selKey
+		for _, alt := range x.list {
+			if alt.never {
+				continue
+			}
+			ks := alt.keys()
+			if ks == nil {
+				keys = nil
+				break
+			}
+			for _, k := range ks {
+				if !slices.Contains(keys, k) {
+					keys = append(keys, k)
+				}
+			}
+		}
+		if keys != nil {
+			return keys
+		}
+	}
+	return nil
 }
 
 // compound is a compound selector.
@@ -291,12 +346,7 @@ func (x *simple) match(n *html.Node, ctx *selCtx) bool {
 	case '.':
 		for _, a := range n.Attr {
 			if a.Key == "class" && a.Namespace == "" {
-				for _, c := range strings.FieldsFunc(a.Val, isHTMLSpace) {
-					if c == x.name {
-						return true
-					}
-				}
-				return false
+				return hasToken(a.Val, x.name)
 			}
 		}
 		return false
@@ -304,6 +354,24 @@ func (x *simple) match(n *html.Node, ctx *selCtx) bool {
 		return x.matchAttr(n, ctx)
 	}
 	return x.matchPseudo(n, ctx)
+}
+
+// hasToken reports whether tok is one of the words of the space-separated
+// list v, without splitting v: class selectors are checked against every
+// element and its ancestors, and the words would be allocated each time.
+func hasToken(v, tok string) bool {
+	for i := 0; ; {
+		j := strings.Index(v[i:], tok)
+		if j < 0 {
+			return false
+		}
+		j += i
+		end := j + len(tok)
+		if (j == 0 || isHTMLSpace(rune(v[j-1]))) && (end == len(v) || isHTMLSpace(rune(v[end]))) {
+			return true
+		}
+		i = j + 1
+	}
 }
 
 func isHTMLSpace(r rune) bool {
@@ -336,14 +404,7 @@ func (x *simple) matchAttr(n *html.Node, ctx *selCtx) bool {
 		case '=':
 			ok = v == want
 		case '~':
-			if want != "" && !strings.ContainsAny(want, " \t\n\r\f") {
-				for _, w := range strings.FieldsFunc(v, isHTMLSpace) {
-					if w == want {
-						ok = true
-						break
-					}
-				}
-			}
+			ok = want != "" && !strings.ContainsAny(want, " \t\n\r\f") && hasToken(v, want)
 		case '|':
 			ok = v == want || strings.HasPrefix(v, want+"-")
 		case '^':

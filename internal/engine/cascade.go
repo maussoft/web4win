@@ -60,6 +60,8 @@ type compiledRule struct {
 	// one more than the generations between the element and its
 	// scoping root; 0 for rules in none.
 	prox int
+	// multi tells that the rule is in the index under several keys.
+	multi bool
 }
 
 // scopeRule is a compiled @scope rule.
@@ -76,6 +78,8 @@ type scopeRule struct {
 // or the tag of the rightmost part of their selector.
 type ruleIndex struct {
 	byID, byClass, byTag map[string][]*compiledRule
+	byAttr               map[string][]*compiledRule // by lower case attribute name
+	root                 []*compiledRule            // on :root
 	other                []*compiledRule
 	media                map[string]bool           // results of the media queries used
 	keyframes            map[string][]css.Keyframe // the @keyframes rules by name
@@ -99,7 +103,7 @@ type counterStyleRule struct {
 }
 
 func compileRules(sheets []*sheetSource, xml bool) *ruleIndex {
-	ix := &ruleIndex{byID: map[string][]*compiledRule{}, byClass: map[string][]*compiledRule{}, byTag: map[string][]*compiledRule{}, media: map[string]bool{}}
+	ix := &ruleIndex{byID: map[string][]*compiledRule{}, byClass: map[string][]*compiledRule{}, byTag: map[string][]*compiledRule{}, byAttr: map[string][]*compiledRule{}, media: map[string]bool{}}
 	ix.keyframes = keyframesIn(sheets)
 	ctx := &selCtx{xml: xml}
 	ix.ctx = ctx
@@ -218,16 +222,25 @@ func compileRules(sheets []*sheetSource, xml bool) *ruleIndex {
 			if media != "" {
 				ix.media[media] = false
 			}
-			kind, key := sel.key()
-			switch kind {
-			case '#':
-				ix.byID[key] = append(ix.byID[key], cr)
-			case '.':
-				ix.byClass[key] = append(ix.byClass[key], cr)
-			case 't':
-				ix.byTag[key] = append(ix.byTag[key], cr)
-			default:
+			keys := sel.keys()
+			// A rule under several keys can be found more than once.
+			cr.multi = len(keys) > 1
+			if keys == nil {
 				ix.other = append(ix.other, cr)
+			}
+			for _, k := range keys {
+				switch k.kind {
+				case '#':
+					ix.byID[k.name] = append(ix.byID[k.name], cr)
+				case '.':
+					ix.byClass[k.name] = append(ix.byClass[k.name], cr)
+				case 't':
+					ix.byTag[k.name] = append(ix.byTag[k.name], cr)
+				case '[':
+					ix.byAttr[k.name] = append(ix.byAttr[k.name], cr)
+				case ':':
+					ix.root = append(ix.root, cr)
+				}
 			}
 		}
 	}
@@ -245,10 +258,12 @@ func (ix *ruleIndex) rankLayers() {
 		}
 	}
 	ix.rank = layerRanks(names)
-	for _, r := range ix.other {
-		r.layer = ix.rank(r.lname)
+	for _, rs := range [][]*compiledRule{ix.other, ix.root} {
+		for _, r := range rs {
+			r.layer = ix.rank(r.lname)
+		}
 	}
-	for _, m := range []map[string][]*compiledRule{ix.byID, ix.byClass, ix.byTag} {
+	for _, m := range []map[string][]*compiledRule{ix.byID, ix.byClass, ix.byTag, ix.byAttr} {
 		for _, rs := range m {
 			for _, r := range rs {
 				r.layer = ix.rank(r.lname)
@@ -294,6 +309,9 @@ func (ix *ruleIndex) match(n *html.Node, buf []*compiledRule) []*compiledRule {
 			if r.media != "" && !ix.media[r.media] {
 				continue
 			}
+			if r.multi && slices.ContainsFunc(buf, func(b *compiledRule) bool { return b.order == r.order }) {
+				continue
+			}
 			// Those of pseudo-elements are checked once the style of
 			// the element is known, see filterPseudoContainers.
 			if r.cq != nil && r.pseudo == "" && (ix.container == nil || !ix.container(r.cq, n.Parent)) {
@@ -332,6 +350,17 @@ func (ix *ruleIndex) match(n *html.Node, buf []*compiledRule) []*compiledRule {
 		}
 	}
 	try(ix.byTag[asciiLower(n.Data)])
+	if len(ix.byAttr) > 0 {
+		for i, a := range n.Attr {
+			k := asciiLower(a.Key)
+			if rs := ix.byAttr[k]; rs != nil && !slices.ContainsFunc(n.Attr[:i], func(b html.Attribute) bool { return asciiLower(b.Key) == k }) {
+				try(rs)
+			}
+		}
+	}
+	if n.Parent != nil && n.Parent.Type == html.DocumentNode {
+		try(ix.root)
+	}
 	try(ix.other)
 	return buf
 }
