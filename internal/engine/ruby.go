@@ -319,7 +319,7 @@ func (bd *builder) rubyColumn(ruby *Box, base, annos []*Box, levels []rubyLevel)
 		ab := bd.newBox(kBlock, nil, ast)
 		ab.inlineFC = true
 		ab.kids = []*Box{a}
-		if t := rubyText(ab.kids); a.st.Visibility == "collapse" || t != "" && t == baseText && len(annos) == 1 {
+		if t := rubyText(ab.kids); a.st.Visibility == "collapse" || t != "" && t == baseText && !strings.Contains(t, "￼") && len(annos) == 1 {
 			// A collapsed annotation is there, but empty, and so is
 			// one that is the same as its base.
 			ab.kids = nil
