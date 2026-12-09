@@ -293,13 +293,8 @@ func (bd *builder) rubyColumn(ruby *Box, base, annos []*Box, levels []rubyLevel)
 		}
 		loneSpace(ab.kids)
 		ab.parent = col
-		switch a.st.RubyPos {
-		case "under":
-			ab.rubyUnder = true
-		case "":
-			// alternate: over, under, over, ...
-			ab.rubyUnder = !over
-		}
+		// Where alternate puts it: over, under, over, ...
+		ab.rubyAlt = !over
 		over = !over
 		col.kids = append(col.kids, ab)
 	}
@@ -421,7 +416,8 @@ func (l *layouter) layoutRubyColumn(c *Box) {
 	over, under := top, bottom
 	for _, a := range c.kids[1:] {
 		mb := a.marginBox()
-		if a.rubyUnder {
+		// ruby-position, which can be that of ::first-line.
+		if a.st.RubyPos == "under" || a.st.RubyPos == "" && a.rubyAlt {
 			shift(a, 0, under-mb.Y)
 			under += mb.H
 		} else {

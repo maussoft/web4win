@@ -7,7 +7,6 @@ css/css-ruby/collapse-trailing-whitespace.html
 css/css-ruby/improperly-contained-annotation-001.html
 css/css-ruby/intra-base-white-space-001.html
 css/css-ruby/nested-ruby-pairing-001.html
-css/css-ruby/pseudo-first-line.html
 css/css-ruby/rt-display-001.html
 css/css-ruby/ruby-annotation-with-margin.html
 css/css-ruby/ruby-bidi-002.html

@@ -1573,6 +1573,13 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 	fill:
 		for i < len(items) {
 			it := &items[i]
+			if it.kind == itAtomic && it.box.rubyFirst && !first {
+				// Laid out for the first line, it is on a later one.
+				it.box.rubyFirst = false
+				l.layoutRubyColumn(it.box)
+				it.w = it.box.marginBox().W
+				prepOverhang(it, b.st.Direction == "rtl")
+			}
 			if it.kind == itAtomic && it.box.rubyCol {
 				l.rubyTabs(b, it, x0-b.x+indent+width+pulled, false)
 				pulled += l.overhang(b, items, i, x0-b.x+indent+width+pulled, content, true)
@@ -3388,7 +3395,9 @@ func (l *layouter) firstLineItems(b *Box, fls *Style) []item {
 		inheritFirstLine(&c, old, oldParent, newParent)
 		k.st = &c
 		for _, kid := range k.kids {
-			if kid.kind == kInline || kid.kind == kText || kid.kind == kBr {
+			if kid.kind == kInline || kid.kind == kText || kid.kind == kBr || kid.rubyCol || k.rubyCol {
+				// The content of a ruby column is on the line too.
+				kid.rubyFirst = kid.rubyFirst || kid.rubyCol
 				walk(kid, old, k.st)
 			} else if kid.isFloat() && !l.firstLineDone[kid] {
 				// A float in an inline inherits from it: for good,
@@ -3473,6 +3482,9 @@ func inheritFirstLine(c, st, op, np *Style) {
 	}
 	if all || st.TextTransform == op.TextTransform {
 		c.TextTransform = np.TextTransform
+	}
+	if all || st.RubyPos == op.RubyPos {
+		c.RubyPos = np.RubyPos
 	}
 	if all {
 		c.DecoAll = np.DecoAll
