@@ -35,6 +35,8 @@ type svgWriter struct {
 	vp   [2]float64 // the size of the viewport, in user units
 	st   *Style     // the style of the root, which lengths of CSS are in
 	fr   float64    // the focal radius of the gradient written, as a fraction of its radius
+	// pending tells that the markup refers to a file not loaded yet.
+	pending bool
 }
 
 // svgEnv is what an element inherits from its parent.
@@ -57,8 +59,9 @@ type svgEnv struct {
 var svgShapes = map[string]bool{"path": true, "rect": true, "circle": true, "ellipse": true, "line": true, "polyline": true, "polygon": true}
 
 // svgMarkup returns the markup of the inline <svg> element n, of style
-// st, drawn at vw by vh CSS pixels.
-func (d *Document) svgMarkup(n *xhtml.Node, st *Style, vw, vh float64) string {
+// st, drawn at vw by vh CSS pixels, and whether it refers to a file not
+// loaded yet.
+func (d *Document) svgMarkup(n *xhtml.Node, st *Style, vw, vh float64) (string, bool) {
 	w := &svgWriter{d: d, seen: map[*xhtml.Node]bool{}, vp: [2]float64{vw, vh}, st: st}
 	if vb := strings.Fields(strings.ReplaceAll(attrOf(n, "viewBox"), ",", " ")); len(vb) == 4 {
 		w.vp = [2]float64{svgNum(vb[2]), svgNum(vb[3])}
@@ -68,7 +71,8 @@ func (d *Document) svgMarkup(n *xhtml.Node, st *Style, vw, vh float64) string {
 		env.color, env.vars, env.fs = st.Color, st.Vars, st.FontSize/max(st.scale, 1e-9)
 	}
 	w.element(n, env, true, nil)
-	return w.withOuterDefs(w.b.String(), env)
+	src := w.withOuterDefs(w.b.String(), env)
+	return src, w.pending
 }
 
 // svgURLRef matches the references of paint servers, filters, clip paths
@@ -87,11 +91,13 @@ func (w *svgWriter) withOuterDefs(src string, env svgEnv) string {
 	if end < 0 {
 		return src
 	}
+	var defs strings.Builder
+	src = w.externalRefs(src, env, &defs)
+	end = strings.LastIndex(src, "</svg>")
 	have := map[string]bool{}
 	for _, m := range svgIDAttr.FindAllStringSubmatch(src, -1) {
 		have[html.UnescapeString(m[1])] = true
 	}
-	var defs strings.Builder
 	todo := src
 	for range 16 {
 		var found []*xhtml.Node
@@ -122,6 +128,52 @@ func (w *svgWriter) withOuterDefs(src string, env svgEnv) string {
 		return src
 	}
 	return src[:end] + "<defs>" + defs.String() + "</defs>" + src[end:]
+}
+
+// svgExternalRef matches references to elements in other files.
+var svgExternalRef = regexp.MustCompile(`url\(\s*(?:&#34;|&#39;|["'])?([^)"'&#\s][^)"'\s]*?#[^)"'&\s]+)(?:&#34;|&#39;|["'])?\s*\)`)
+
+// externalRefs writes the elements in SVG files that src refers to into
+// defs, with ids of their own, and returns src referring to those. A
+// file that is not loaded yet is asked for, and the reference left.
+func (w *svgWriter) externalRefs(src string, env svgEnv, defs *strings.Builder) string {
+	done := map[string]string{}
+	return svgExternalRef.ReplaceAllStringFunc(src, func(m string) string {
+		u := html.UnescapeString(svgExternalRef.FindStringSubmatch(m)[1])
+		if id, ok := done[u]; ok {
+			return "url(#" + id + ")"
+		}
+		full := resolveURL(w.d.baseURL, u)
+		i := strings.IndexByte(full, '#')
+		if i < 0 {
+			return m
+		}
+		var ref *xhtml.Node
+		if img := w.d.Images[full[:i]]; img != nil {
+			if si, ok := img.(*svg.Image); ok && si.Src != "" {
+				ref = elementByID(w.d.svgTree(si.Src), full[i+1:])
+			}
+		} else if !w.d.failed[full[:i]] {
+			w.d.wantImage(full[:i])
+			w.pending = true
+		}
+		if ref == nil || ref.Namespace != "svg" || !svgOuterDefs[ref.Data] {
+			return m
+		}
+		w.ids++
+		id := fmt.Sprintf("w4w-ext-%d", w.ids)
+		old := w.b.Len()
+		w.element(ref, env, false, nil)
+		el := w.b.String()[old:]
+		w.b.Reset()
+		el = svgIDAttr.ReplaceAllString(el, "")
+		if j := strings.IndexAny(el, " />"); j > 0 {
+			el = el[:j] + ` id="` + id + `"` + el[j:]
+		}
+		defs.WriteString(el)
+		done[u] = id
+		return "url(#" + id + ")"
+	})
 }
 
 // svgIDAttr matches the id attributes of markup.
