@@ -24,7 +24,7 @@ func (f *styleFonts) font(s *Style) Font {
 	}
 	d := f.doc.fontDesc(s, f.src)
 	d.Size = math.Round(max(1, s.FontSize))
-	var buf [128]byte
+	var buf [256]byte
 	k := d.appendKey(buf[:0])
 	ft, ok := f.cache[string(k)]
 	if !ok {

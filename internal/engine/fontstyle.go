@@ -336,7 +336,7 @@ func (d *Document) fontDesc(st *Style, fonts FontSource) FontDesc {
 	q := st.fontQuery()
 	synth := [2]bool{st.fx.noSynth&synthWeight == 0, st.fx.noSynth&synthStyle == 0 && !q.obliqueOnly}
 	// The key is built in a buffer, made a string only to be kept.
-	var buf [128]byte
+	var buf [256]byte
 	k := buf[:0]
 	for _, f := range st.FontFamily {
 		k = append(append(k, f...), ',')
