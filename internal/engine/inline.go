@@ -39,17 +39,18 @@ type item struct {
 	box         *Box
 	breakAfter  bool // a line may break after this item
 	collapsible bool
-	level       int8    // the bidi embedding level
-	para        int8    // the level of the bidi paragraph the item is in
-	synthetic   bool    // an open or close made for a piece of a box split by bidi reordering
-	tab         bool    // a preserved tab: its width depends on where it is in the line
-	hang        int8    // white space that hangs at the end of a line: hangAlways or hangCond
-	keepBreak   bool    // word-break: keep-all forbids a break after this item, unless the line has no other
-	shy         bool    // a soft hyphen follows: the line may break after it with a hyphen
-	shySt       *Style  // the style of the soft hyphen, when it is in an inline box of its own
-	shyBox      *Box    // that box
-	ctx         Context // the text around it, which its shaping depends on; see shapeContext
-	autospace   bool    // the spacing of text-autospace, a collapsible space without text
+	level       int8       // the bidi embedding level
+	para        int8       // the level of the bidi paragraph the item is in
+	synthetic   bool       // an open or close made for a piece of a box split by bidi reordering
+	tab         bool       // a preserved tab: its width depends on where it is in the line
+	hang        int8       // white space that hangs at the end of a line: hangAlways or hangCond
+	keepBreak   bool       // word-break: keep-all forbids a break after this item, unless the line has no other
+	shy         bool       // a soft hyphen follows: the line may break after it with a hyphen
+	shySt       *Style     // the style of the soft hyphen, when it is in an inline box of its own
+	shyBox      *Box       // that box
+	ctx         Context    // the text around it, which its shaping depends on; see shapeContext
+	autospace   bool       // the spacing of text-autospace, a collapsible space without text
+	ov          [2]float64 // how far a ruby column overhangs on the left and the right, see overhang.go
 }
 
 // How white space at the end of a line hangs: always, or only the part of
@@ -87,6 +88,7 @@ type frag struct {
 	shys        []int    // where in left-to-right text soft hyphens were
 	decoAt      []decoAt // where the decorations of each box in st.Decos are
 	ctx         Context  // the text around it, for shaping
+	emphOut     float64  // how far ruby annotations on the side of its emphasis marks reach past it, which the marks go outside
 }
 
 // decoAt is where the decorations of a box are drawn on a piece of text:
@@ -995,6 +997,10 @@ func (z *itemizer) walk(k *Box) {
 	case k.kind == kInline:
 		f := z.l.font(k.st)
 		z.l.resolveEdges(k, z.cbW)
+		if k.st.Ruby == "ruby-base-container" {
+			// A ruby base container has no margins, borders or padding.
+			k.m, k.b, k.p = [4]float64{}, [4]float64{}, [4]float64{}
+		}
 		// A piece of an inline split around a block has the edges only
 		// where the inline begins and ends.
 		// The start of a right-to-left box is on the right. The open item
@@ -1167,6 +1173,14 @@ func (l *layouter) itemize(b *Box, measure bool) []item {
 	}
 	z.items = l.autospace(z.items)
 	z.l.shapeContext(z.items)
+	l.rubyOverhang(z.items, measure, z.rtl)
+	if b.parent != nil && b.parent.rubyCol {
+		// The end of a ruby base or annotation is not the end of a line:
+		// its preserved spaces and other space separators take room.
+		for n := range z.items {
+			z.items[n].hang = 0
+		}
+	}
 	// Trailing collapsible spaces of the block do not count.
 	return z.items
 }
@@ -1584,6 +1598,7 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 		// open at the start of the line have their start edges on it,
 		// and those open where it breaks their end edges.
 		width, cloneEnd := 0.0, 0.0
+		pulled := 0.0 // how much ruby overhang pulls in the line so far, see overhang
 		for _, k := range stack {
 			width += k.cloneOpen
 			cloneEnd += k.cloneClose
@@ -1602,6 +1617,17 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 	fill:
 		for i < len(items) {
 			it := &items[i]
+			if it.kind == itAtomic && it.box.rubyFirst && !first {
+				// Laid out for the first line, it is on a later one.
+				it.box.rubyFirst = false
+				l.layoutRubyColumn(it.box)
+				it.w = it.box.marginBox().W
+				prepOverhang(it, b.st.Direction == "rtl")
+			}
+			if it.kind == itAtomic && it.box.rubyCol {
+				l.rubyTabs(b, it, x0-b.x+indent+width+pulled, false)
+				pulled += l.overhang(b, items, i, x0-b.x+indent+width+pulled, content, true)
+			}
 			switch it.kind {
 			case itBreak:
 				li = append(li, i)
@@ -1706,7 +1732,7 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 				}
 				it.w = 0
 				if ts > 0 {
-					at := x0 - b.x + indent + width
+					at := x0 - b.x + indent + width + pulled + tabOrigin(b)
 					// A negative text-indent puts the start before the
 					// content edge, and the stops before it too.
 					it.w = ts - math.Mod(at, ts)
@@ -3269,6 +3295,29 @@ trail:
 	return ln
 }
 
+// tabWidth returns the width of a tab of style st at position at of a
+// line of b: to the next tab stop. They are tab-size apart, in spaces of
+// the block's font or as a length, from the start of the block's content
+// box, or in a ruby base or annotation from that of the block of the line
+// the ruby is in. With short, a tab narrower than half a 0 goes to the
+// stop after.
+func (l *layouter) tabWidth(b *Box, st *Style, at float64, short bool) float64 {
+	at += tabOrigin(b)
+	f := l.font(b.st)
+	ts := st.TabSize * (l.textWidth(b.st, f, " ") + b.st.WordSpacing)
+	if st.TabPx {
+		ts = st.TabSize
+	}
+	if ts <= 0 {
+		return 0
+	}
+	w := ts - math.Mod(at, ts)
+	if short && w < f.Width("0")/2 {
+		w += ts
+	}
+	return w
+}
+
 // inlineIntrinsic returns the min-content and max-content widths of
 // inline content.
 func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
@@ -3292,6 +3341,7 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 	// end of the last does not count.
 	first := true
 	var last *item // the text at the end of the content so far
+	pulled := 0.0  // how much ruby overhang pulls in the line so far, see overhang
 	for n := range items {
 		it := items[n]
 		if broken {
@@ -3316,6 +3366,11 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 		if lineStart && it.kind == itSpace && it.collapsible {
 			continue
 		}
+		if it.kind == itAtomic && it.box.rubyCol {
+			l.rubyTabs(b, &items[n], lineW+pulled, true)
+			pulled += l.overhang(b, items, n, lineW+pulled, !lineStart, false)
+			it = items[n]
+		}
 		if it.kind != itOpen && it.kind != itClose && it.kind != itAbs {
 			lineStart = false
 			if first && it.kind == itText && !openEdges(items, seq(n)) {
@@ -3337,6 +3392,7 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 			mx = max(mx, lineW+cloneE-trailing-ls)
 			mn = max(mn, chunk+cloneE-ls)
 			lineW, chunk, trailing, hang, ls = cloneS, cloneS, 0, 0, 0
+			pulled = 0
 			lineStart = true
 			continue
 		case itAbs:
@@ -3351,22 +3407,21 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 			lineW += it.w
 			continue
 		case itAtomic:
-			mn = max(mn, chunk+it.minW)
+			w := it.minW
+			if chunk > 0 {
+				// A ruby column on the line with the spaces before it
+				// overhangs them.
+				w -= it.ov[0]
+			}
+			mn = max(mn, chunk+w)
 			chunk = 0
 			lineW += it.w
 			trailing, ls = 0, 0
 			continue
 		}
 		if it.tab {
-			sp := l.textWidth(b.st, l.font(b.st), " ") + b.st.WordSpacing
-			ts := it.st.TabSize * sp
-			if it.st.TabPx {
-				ts = it.st.TabSize
-			}
-			it.w = 0
-			if ts > 0 {
-				it.w = ts - math.Mod(lineW, ts)
-			}
+			it.w = l.tabWidth(b, it.st, lineW+pulled, false)
+			items[n].w = it.w
 		}
 		// White space that would hang or go at the end of a line does not
 		// count, unless more content follows it.
@@ -3462,7 +3517,9 @@ func (l *layouter) firstLineItems(b *Box, fls *Style) []item {
 		inheritFirstLine(&c, old, oldParent, newParent)
 		k.st = &c
 		for _, kid := range k.kids {
-			if kid.kind == kInline || kid.kind == kText || kid.kind == kBr {
+			if kid.kind == kInline || kid.kind == kText || kid.kind == kBr || kid.rubyCol || k.rubyCol {
+				// The content of a ruby column is on the line too.
+				kid.rubyFirst = kid.rubyFirst || kid.rubyCol
 				walk(kid, old, k.st)
 			} else if kid.isFloat() && !l.firstLineDone[kid] {
 				// A float in an inline inherits from it: for good,
@@ -3547,6 +3604,9 @@ func inheritFirstLine(c, st, op, np *Style) {
 	}
 	if all || st.TextTransform == op.TextTransform {
 		c.TextTransform = np.TextTransform
+	}
+	if all || st.RubyPos == op.RubyPos {
+		c.RubyPos = np.RubyPos
 	}
 	if all {
 		c.DecoAll = np.DecoAll

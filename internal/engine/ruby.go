@@ -2,6 +2,7 @@ package engine
 
 import (
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/maussoft/web4win/internal/css"
@@ -37,6 +38,7 @@ type rubyLevel struct {
 type rubySeg struct {
 	bases  []rubyBase
 	levels []rubyLevel
+	rbc    *Box // the ruby base container of the bases, if any
 }
 
 // fixRuby pairs the children of ruby container b into columns.
@@ -47,12 +49,23 @@ func (bd *builder) fixRuby(b *Box) {
 	var ws []*Box
 	flush := func() {
 		if len(cur.bases) > 0 || len(cur.levels) > 0 {
-			out = append(out, bd.rubySegment(b, cur)...)
+			seg := bd.rubySegment(b, cur)
+			if c := cur.rbc; c != nil {
+				// The base container stays around the columns, for
+				// bidi.
+				c.kids = seg
+				for _, k := range seg {
+					k.parent = c
+				}
+				seg = []*Box{c}
+			}
+			out = append(out, seg...)
 		}
 		cur = &rubySeg{}
 	}
+	inRBC := false
 	addBase := func(rb rubyBase) {
-		if len(cur.levels) > 0 {
+		if len(cur.levels) > 0 || cur.rbc != nil && !inRBC {
 			flush()
 			if len(ws) > 0 {
 				// White space between segments is content of its own.
@@ -104,8 +117,8 @@ func (bd *builder) fixRuby(b *Box) {
 		ws = nil
 		last = 2
 	}
-	var walk func(kids []*Box, inRBC bool)
-	walk = func(kids []*Box, inRBC bool) {
+	var walk func(kids []*Box)
+	walk = func(kids []*Box) {
 		for _, k := range kids {
 			switch {
 			case k.kind == kText && k.whitespaceOnly():
@@ -117,11 +130,16 @@ func (bd *builder) fixRuby(b *Box) {
 			case k.kind == kInline && k.st.Ruby == "ruby-text-container":
 				addAnno(k, true)
 			case k.kind == kInline && k.st.Ruby == "ruby-base-container" && !inRBC:
-				if len(cur.levels) > 0 {
-					addBase(rubyBase{})
-					cur.bases = cur.bases[:0]
+				// A base container starts a segment.
+				if len(cur.bases) > 0 || len(cur.levels) > 0 {
+					flush()
+					out = append(out, ws...)
 				}
-				walk(k.kids, true)
+				ws, last = nil, 0
+				cur.rbc = k
+				inRBC = true
+				walk(k.kids)
+				inRBC = false
 			case k.kind == kInline && k.st.Ruby == "ruby-base":
 				addBase(rubyBase{boxes: []*Box{k}})
 			default:
@@ -129,7 +147,7 @@ func (bd *builder) fixRuby(b *Box) {
 			}
 		}
 	}
-	walk(b.kids, false)
+	walk(b.kids)
 	flush()
 	for _, k := range out {
 		k.parent = b
@@ -137,26 +155,110 @@ func (bd *builder) fixRuby(b *Box) {
 	b.kids = out
 }
 
+// wrapMisparented wraps each run of ruby bases, annotations and their
+// containers among the children of b that are not where they belong (in
+// a ruby, or bases in a base container and annotations in an annotation
+// container), with the white space between them, in an anonymous ruby
+// container.
+func (bd *builder) wrapMisparented(b *Box) {
+	if b.st.Ruby == "ruby" {
+		return
+	}
+	mis := func(k *Box) bool {
+		if k.kind != kInline {
+			return false
+		}
+		switch k.st.Ruby {
+		case "ruby-base", "ruby-base-container":
+			return b.st.Ruby != "ruby-base-container" || k.st.Ruby != "ruby-base"
+		case "ruby-text", "ruby-text-container":
+			return b.st.Ruby != "ruby-text-container" || k.st.Ruby != "ruby-text"
+		}
+		return false
+	}
+	if !slices.ContainsFunc(b.kids, mis) {
+		return
+	}
+	var out []*Box
+	for i := 0; i < len(b.kids); {
+		if !mis(b.kids[i]) {
+			out = append(out, b.kids[i])
+			i++
+			continue
+		}
+		end := i
+		for j := i + 1; j < len(b.kids); j++ {
+			k := b.kids[j]
+			if mis(k) {
+				end = j
+			} else if k.kind != kText || strings.Trim(k.text, " \t\n\r\f") != "" {
+				break
+			}
+		}
+		st := b.st.inherit()
+		st.Display, st.Ruby, st.UnicodeBidi = "inline", "ruby", "isolate"
+		r := bd.newBox(kInline, nil, st)
+		r.parent = b
+		for _, k := range b.kids[i : end+1] {
+			if k.kind == kText {
+				// Preserved breaks in ruby are spaces.
+				k.text = strings.ReplaceAll(k.text, "\n", " ")
+			}
+			k.parent = r
+			r.kids = append(r.kids, k)
+		}
+		bd.fixRuby(r)
+		out = append(out, r)
+		i = end + 1
+	}
+	b.kids = out
+}
+
 // rubySegment returns the boxes of a segment: its columns, and its bases
 // without annotations and the white space between them as they are.
 func (bd *builder) rubySegment(ruby *Box, s *rubySeg) []*Box {
-	span := false
-	for _, lv := range s.levels {
-		if lv.span {
-			span = true
+	span := -1 // the first level that spans the bases
+	nested := true
+	for i, lv := range s.levels {
+		switch {
+		case lv.span && span < 0:
+			span = i
+		case !lv.span && span >= 0:
+			nested = false
 		}
 	}
-	if span {
-		// A spanning annotation: the bases are one column.
-		var all []*Box
-		for _, b := range s.bases {
-			all = append(all, b.boxes...)
-		}
+	if span >= 0 {
+		// A spanning annotation: the bases are one column. With levels
+		// that do not span closer to the bases, they are paired with
+		// those and that is the base of the column, as in nested ruby.
+		inner := &rubySeg{bases: s.bases}
 		var annos []*Box
-		for _, lv := range s.levels {
-			annos = append(annos, lv.annos...)
+		var levels []rubyLevel
+		for i, lv := range s.levels {
+			if nested && i < span {
+				inner.levels = append(inner.levels, lv)
+				continue
+			}
+			for _, a := range lv.annos {
+				annos, levels = append(annos, a), append(levels, lv)
+			}
 		}
-		return bd.rubyColumn(ruby, all, annos, s.levels)
+		var base []*Box
+		if len(inner.levels) > 0 {
+			base = bd.rubySegment(ruby, inner)
+		} else {
+			for _, b := range s.bases {
+				base = append(base, b.boxes...)
+			}
+		}
+		out := bd.rubyColumn(ruby, base, annos, levels)
+		if len(inner.levels)%2 == 1 {
+			// ruby-position: alternate goes on from the inner levels.
+			for _, a := range out[len(out)-1].kids[1:] {
+				a.rubyAlt = !a.rubyAlt
+			}
+		}
+		return out
 	}
 	var out []*Box
 	pair := func(boxes []*Box, annos []*Box) {
@@ -277,7 +379,7 @@ func (bd *builder) rubyColumn(ruby *Box, base, annos []*Box, levels []rubyLevel)
 		ab := bd.newBox(kBlock, nil, ast)
 		ab.inlineFC = true
 		ab.kids = []*Box{a}
-		if t := rubyText(ab.kids); a.st.Visibility == "collapse" || t != "" && t == baseText && len(annos) == 1 {
+		if t := rubyText(ab.kids); a.st.Visibility == "collapse" || t != "" && t == baseText && !strings.Contains(t, "￼") && len(annos) == 1 {
 			// A collapsed annotation is there, but empty, and so is
 			// one that is the same as its base.
 			ab.kids = nil
@@ -293,13 +395,8 @@ func (bd *builder) rubyColumn(ruby *Box, base, annos []*Box, levels []rubyLevel)
 		}
 		loneSpace(ab.kids)
 		ab.parent = col
-		switch a.st.RubyPos {
-		case "under":
-			ab.rubyUnder = true
-		case "":
-			// alternate: over, under, over, ...
-			ab.rubyUnder = !over
-		}
+		// Where alternate puts it: over, under, over, ...
+		ab.rubyAlt = !over
 		over = !over
 		col.kids = append(col.kids, ab)
 	}
@@ -421,7 +518,8 @@ func (l *layouter) layoutRubyColumn(c *Box) {
 	over, under := top, bottom
 	for _, a := range c.kids[1:] {
 		mb := a.marginBox()
-		if a.rubyUnder {
+		// ruby-position, which can be that of ::first-line.
+		if a.st.RubyPos == "under" || a.st.RubyPos == "" && a.rubyAlt {
 			shift(a, 0, under-mb.Y)
 			under += mb.H
 		} else {
@@ -429,8 +527,33 @@ func (l *layouter) layoutRubyColumn(c *Box) {
 			shift(a, 0, over-mb.Y)
 		}
 	}
+	emphOutside(base, over, under)
+	c.rubyReach = [2]float64{over - c.y, under - (c.y + c.h)}
 	c.rubyOver = min(0, over-c.y)
 	c.rubyBelow = max(0, under-(c.y+c.h))
+}
+
+// emphOutside puts the emphasis marks of the text of base, also in ruby
+// nested in it, outside its annotations, which reach up to over and down
+// to under.
+func emphOutside(base *Box, over, under float64) {
+	for _, ln := range base.lines {
+		for i := range ln.frags {
+			fr := &ln.frags[i]
+			if fr.kind == fAtomic && fr.box != nil && fr.box.rubyCol {
+				emphOutside(fr.box.kids[0], over, under)
+				continue
+			}
+			if fr.kind != fText || fr.font == nil || fr.st.EmphStyle == "" {
+				continue
+			}
+			if emphUnder(fr.st) {
+				fr.emphOut = max(fr.emphOut, under-(fr.y+fr.font.Descent()))
+			} else {
+				fr.emphOut = max(fr.emphOut, fr.y-fr.font.Ascent()-over)
+			}
+		}
+	}
 }
 
 // rubyColumnWidth returns the width of ruby column c, that of its widest
@@ -465,11 +588,19 @@ func trailingSpacing(b *Box) float64 {
 }
 
 // rubyBaseEdges returns the top and the bottom of the content area of the
-// text of a base, which its annotations go above and below.
+// text of a base, which its annotations go above and below, and of the
+// annotations of the ruby nested in it.
 func rubyBaseEdges(l *layouter, base *Box) (float64, float64) {
 	top, bottom := math.Inf(1), math.Inf(-1)
 	for _, ln := range base.lines {
 		for _, fr := range ln.frags {
+			if fr.kind == fAtomic && fr.box != nil && fr.box.rubyCol {
+				c := fr.box
+				t, b := rubyBaseEdges(l, c.kids[0])
+				top = min(top, t, c.y+c.rubyReach[0])
+				bottom = max(bottom, b, c.y+c.h+c.rubyReach[1])
+				continue
+			}
 			if fr.kind != fText || fr.font == nil {
 				continue
 			}
