@@ -10,6 +10,7 @@ css/css-multicol/fixed-in-nested-multicol-with-transform-container.html
 css/css-multicol/fixed-in-nested-multicol-with-viewport-container.html
 css/css-multicol/fixedpos-static-pos-with-viewport-cb-001.html
 css/css-multicol/fixedpos-static-pos-with-viewport-cb-003.html
+css/css-multicol/multicol-fill-balance-031.html
 css/css-multicol/multicol-nested-014.html
 css/css-multicol/multicol-nested-016.html
 css/css-multicol/multicol-nested-032.html

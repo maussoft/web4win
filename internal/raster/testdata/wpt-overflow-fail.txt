@@ -6,9 +6,6 @@ css/css-overflow/line-clamp/block-ellipsis-043.tentative.html
 css/css-overflow/line-clamp/block-ellipsis-044.tentative.html
 css/css-overflow/line-clamp/block-ellipsis-045.tentative.html
 css/css-overflow/line-clamp/block-ellipsis-vertical-001.html
-css/css-overflow/line-clamp/line-clamp-auto-with-ruby-001.html
-css/css-overflow/line-clamp/line-clamp-auto-with-ruby-003.html
-css/css-overflow/line-clamp/line-clamp-auto-with-ruby-004.html
 css/css-overflow/line-clamp/line-clamp-auto-with-ruby-005.tentative.html
 css/css-overflow/line-clamp/line-clamp-form-select-001.tentative.html
 css/css-overflow/line-clamp/line-clamp-with-abspos-024.html
@@ -27,4 +24,3 @@ css/css-overflow/scrollbar-gutter-root-both-edges.html
 css/css-overflow/text-overflow-ellipsis-bidi-grapheme-001.html
 css/css-overflow/text-overflow-ellipsis-vertical-001.html
 css/css-overflow/text-overflow-ellipsis-vertical-rtl-001.html
-css/css-overflow/text-overflow-ruby.html

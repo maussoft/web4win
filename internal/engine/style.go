@@ -40,6 +40,17 @@ type Style struct {
 	CounterReset, CounterIncrement []CounterOp
 	CounterSet                     []CounterOp
 	RunIn                          bool           // display: run-in, a block that can run into the next one as an inline
+	Ruby                           string         // the ruby part display makes it: ruby, ruby-base, ruby-text, ruby-base-container or ruby-text-container
+	rubyGone                       bool           // display: ruby that a rendered legend made a plain block
+	inRuby                         bool           // in the inline content of a ruby, see inlinify
+	RubyPos                        string         // ruby-position: "" for alternate, over, under or inter-character
+	RubyAlign                      string         // ruby-align: "" for space-around, start, center or space-between
+	EmphStyle                      string         // text-emphasis-style: "" for none, else "filled|open shape" or the string in quotes
+	EmphColor                      css.Color      // text-emphasis-color, unless emphColorCur
+	emphColorSet                   bool           // text-emphasis-color is not currentcolor
+	EmphUnder                      bool           // text-emphasis-position has under
+	EmphLeft                       bool           // and left
+	EmphAuto                       bool           // or is auto
 	ListItem                       bool           // display has list-item: with the display list-item, or inline or inline-block
 	ListRoot                       bool           // display: flow-root list-item
 	TableLayout                    string         // auto or fixed
@@ -263,6 +274,9 @@ func (s *Style) inherit() *Style {
 	c.Quotes = s.Quotes
 	c.fill, c.stroke, c.StrokeW = s.fill, s.stroke, s.StrokeW
 	c.Direction = s.Direction
+	c.RubyPos, c.RubyAlign = s.RubyPos, s.RubyAlign
+	c.EmphStyle, c.EmphColor, c.emphColorSet, c.EmphUnder = s.EmphStyle, s.EmphColor, s.emphColorSet, s.EmphUnder
+	c.EmphLeft, c.EmphAuto = s.EmphLeft, s.EmphAuto
 	c.CaptionBottom = s.CaptionBottom
 	c.ListType, c.ListPos, c.ListImage, c.ListGradient, c.ListRes = s.ListType, s.ListPos, s.ListImage, s.ListGradient, s.ListRes
 	c.Visibility, c.BorderCollapse, c.BorderSpacing, c.Cursor = s.Visibility, s.BorderCollapse, s.BorderSpacing, s.Cursor
@@ -657,9 +671,59 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	}
 	switch prop {
 	case "display":
-		d, runIn, li, lr, wb := s.Display, s.RunIn, s.ListItem, s.ListRoot, s.WebkitBox
+		d, runIn, li, lr, wb, rb := s.Display, s.RunIn, s.ListItem, s.ListRoot, s.WebkitBox, s.Ruby
 		if !s.setDisplay(lv) {
-			s.Display, s.RunIn, s.ListItem, s.ListRoot, s.WebkitBox = d, runIn, li, lr, wb
+			s.Display, s.RunIn, s.ListItem, s.ListRoot, s.WebkitBox, s.Ruby = d, runIn, li, lr, wb, rb
+		}
+	case "ruby-position":
+		switch lv {
+		case "alternate", "over alternate", "alternate over":
+			s.RubyPos = ""
+		case "over", "under", "inter-character":
+			s.RubyPos = lv
+		case "under alternate", "alternate under":
+			s.RubyPos = "under"
+		}
+	case "ruby-align":
+		switch lv {
+		case "space-around":
+			s.RubyAlign = ""
+		case "start", "center", "space-between":
+			s.RubyAlign = lv
+		}
+	case "text-emphasis", "-webkit-text-emphasis":
+		s.setEmphasis(strings.TrimSpace(v), true)
+	case "text-emphasis-style", "-webkit-text-emphasis-style":
+		s.setEmphasis(strings.TrimSpace(v), false)
+	case "text-emphasis-color", "-webkit-text-emphasis-color":
+		if lv == "currentcolor" {
+			s.emphColorSet = false
+		} else if c, ok := css.ParseColorWith(lv, s.Color); ok {
+			s.EmphColor, s.emphColorSet = c, true
+		}
+	case "text-emphasis-position", "-webkit-text-emphasis-position":
+		// [ over | under ] && [ right | left ]?
+		f := strings.Fields(lv)
+		var over, under, side, left int
+		for _, x := range f {
+			switch x {
+			case "over":
+				over++
+			case "under":
+				under++
+			case "left":
+				side++
+				left++
+			case "right":
+				side++
+			default:
+				side = 9
+			}
+		}
+		if lv == "auto" {
+			s.EmphUnder, s.EmphLeft, s.EmphAuto = false, false, true
+		} else if over+under == 1 && side <= 1 && len(f) <= 2 {
+			s.EmphUnder, s.EmphLeft, s.EmphAuto = under == 1, left == 1, false
 		}
 	case "position":
 		switch lv {
@@ -2004,8 +2068,12 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 // setDisplay sets display, and reports false when lv is not a value of it.
 func (s *Style) setDisplay(lv string) bool {
 	f := strings.Fields(lv)
-	s.Display, s.RunIn, s.ListItem, s.ListRoot = "", false, false, false
+	s.Display, s.RunIn, s.ListItem, s.ListRoot, s.Ruby = "", false, false, false, ""
 	switch {
+	case len(f) == 2 && (f[0] == "inline" && f[1] == "ruby" || f[0] == "ruby" && f[1] == "inline"):
+		s.Display, s.Ruby = "inline", "ruby"
+	case len(f) == 2 && (f[0] == "block" && f[1] == "ruby" || f[0] == "ruby" && f[1] == "block"):
+		s.Display, s.Ruby = "block", "ruby"
 	case len(f) > 1 && slices.Contains(f, "list-item"):
 		// list-item with an outer display, block or inline, and an
 		// inner one, flow or flow-root, in any order.
@@ -2044,7 +2112,7 @@ func (s *Style) setDisplay(lv string) bool {
 	case len(f) == 2 && f[0] == "inline" && (f[1] == "flex" || f[1] == "grid"):
 		s.Display = "inline-" + f[1]
 	case len(f) == 2 && f[0] == "block":
-		s.Display = map[string]string{"flex": "flex", "grid": "grid", "flow": "block", "flow-root": "flow-root", "table": "table", "ruby": "block", "math": "block"}[f[1]]
+		s.Display = map[string]string{"flex": "flex", "grid": "grid", "flow": "block", "flow-root": "flow-root", "table": "table", "math": "block"}[f[1]]
 	case len(f) == 1:
 		s.WebkitBox = lv == "-webkit-box" || lv == "-webkit-inline-box"
 		switch lv {
@@ -2057,7 +2125,9 @@ func (s *Style) setDisplay(lv string) bool {
 			s.Display = "flex"
 		case "-webkit-inline-box", "-ms-inline-flexbox", "-webkit-inline-flex":
 			s.Display = "inline-flex"
-		case "ruby", "ruby-text", "ruby-base", "math":
+		case "ruby", "ruby-text", "ruby-base", "ruby-text-container", "ruby-base-container":
+			s.Display, s.Ruby = "inline", lv
+		case "math":
 			s.Display = "inline"
 		}
 	}
@@ -2518,7 +2588,20 @@ func (s *Style) copyProp(prop string, p *Style) {
 	}
 	switch prop {
 	case "display":
-		s.Display, s.RunIn, s.ListItem, s.ListRoot = p.Display, p.RunIn, p.ListItem, p.ListRoot
+		s.Display, s.RunIn, s.ListItem, s.ListRoot, s.Ruby = p.Display, p.RunIn, p.ListItem, p.ListRoot, p.Ruby
+	case "ruby-position":
+		s.RubyPos = p.RubyPos
+	case "ruby-align":
+		s.RubyAlign = p.RubyAlign
+	case "text-emphasis", "-webkit-text-emphasis":
+		s.EmphStyle, s.EmphColor, s.emphColorSet = p.EmphStyle, p.EmphColor, p.emphColorSet
+	case "text-emphasis-style", "-webkit-text-emphasis-style":
+		s.EmphStyle = p.EmphStyle
+	case "text-emphasis-color", "-webkit-text-emphasis-color":
+		s.EmphColor, s.emphColorSet = p.EmphColor, p.emphColorSet
+	case "text-emphasis-position", "-webkit-text-emphasis-position":
+		s.EmphUnder, s.EmphLeft, s.EmphAuto = p.EmphUnder, p.EmphLeft, p.EmphAuto
+
 	case "position":
 		s.Position, s.Sticky = p.Position, p.Sticky
 	case "float":
@@ -2900,7 +2983,9 @@ var inheritedProps = map[string]bool{
 	"color": true, "-webkit-text-fill-color": true, "-webkit-text-stroke": true, "-webkit-text-stroke-width": true, "-webkit-text-stroke-color": true, "font": true, "font-family": true, "font-size": true, "font-weight": true,
 	"font-style": true, "font-variant": true, "line-height": true, "text-align": true, "text-align-all": true, "text-align-last": true, "empty-cells": true,
 	"text-transform": true, "white-space": true, "text-indent": true, "letter-spacing": true,
-	"word-spacing": true, "list-style": true, "list-style-type": true, "list-style-position": true,
+	"word-spacing": true, "ruby-position": true, "ruby-align": true, "text-emphasis-style": true, "-webkit-text-emphasis-style": true,
+	"text-emphasis-color": true, "-webkit-text-emphasis-color": true, "text-emphasis-position": true, "-webkit-text-emphasis-position": true,
+	"text-emphasis": true, "-webkit-text-emphasis": true, "list-style": true, "list-style-type": true, "list-style-position": true,
 	"list-style-image": true, "visibility": true, "border-collapse": true, "border-spacing": true,
 	"cursor": true, "quotes": true, "direction": true, "word-break": true, "overflow-wrap": true,
 	"word-wrap": true, "white-space-collapse": true, "text-wrap": true, "text-wrap-mode": true,
@@ -2939,6 +3024,8 @@ func (s *Style) monoSize() {
 // fieldset, which is a block-level box whatever its display: a block,
 // unless it is a list item, table, flex or grid container.
 func (s *Style) blockifyLegend() {
+	// A ruby too is a plain block, whose annotations are blocks.
+	s.rubyGone, s.Ruby = s.Ruby == "ruby", ""
 	switch s.Display {
 	case "inline", "inline-block", "table-row", "table-cell", "table-row-group", "table-header-group",
 		"table-footer-group", "table-caption", "table-column", "table-column-group":
@@ -2989,6 +3076,30 @@ func (s *Style) blockify(pd string) {
 		s.Display = "table"
 	case "inline-grid":
 		s.Display = "grid"
+	}
+}
+
+// inlinify makes the display of a box in a ruby container inline-level
+// (css-ruby-1 2.2, css-display-3 2.7): a block container stays one, as an
+// inline-block, other blocks become their inline counterparts.
+func (s *Style) inlinify() {
+	switch s.Display {
+	case "block":
+		if s.Ruby == "ruby" {
+			s.Display = "inline"
+		} else {
+			s.Display = "inline-block"
+		}
+	case "list-item":
+		s.Display = "inline-block"
+	case "flow-root":
+		s.Display = "inline-block"
+	case "table":
+		s.Display = "inline-table"
+	case "flex":
+		s.Display = "inline-flex"
+	case "grid":
+		s.Display = "inline-grid"
 	}
 }
 
@@ -3059,8 +3170,24 @@ func (s *Style) finish(parent *Style) {
 	if s.Display == "contents" {
 		s.boxParent = pd
 	}
+	// The inline content of a ruby, all the way down, is inline-level
+	// (in Gecko's way, which the ruby tests follow).
+	s.inRuby = parent != nil && parent.Display == "inline" && (parent.Ruby != "" || parent.inRuby)
+	if s.inRuby && !s.outOfFlow() && !s.floats() {
+		s.inlinify()
+	}
+	if s.Ruby == "ruby-text" && s.Display == "inline" && parent != nil && parent.rubyGone {
+		// An annotation in a ruby that is a rendered legend, which is
+		// a plain block, is a block too, as in browsers.
+		s.Display, s.Ruby = "block", ""
+	}
 	s.inlineOrigin = s.Display == "inline" || s.Display == "inline-block" || s.Display == "inline-table" || s.Display == "inline-flex" || s.Display == "inline-grid"
 	s.blockify(pd)
+	if s.Display != "inline" && s.Ruby != "ruby" {
+		// A blockified ruby is a block with a ruby in it; the internal
+		// ruby boxes are blocks then.
+		s.Ruby = ""
+	}
 	if s.decoColorCur {
 		// As in browsers, currentcolor is the color of the stroke around
 		// the text when there is one, else that the text is filled with.

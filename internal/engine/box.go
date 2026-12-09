@@ -176,6 +176,11 @@ type Box struct {
 	colPieces   []colPiece // and the columns those pieces are in
 	staticFlow  bool       // its static position is in the single column of the columns that break its containing block
 	spanner     bool       // it spans the columns of the multi-column container it is in
+	// A ruby column, see ruby.go: how far its annotations reach above
+	// its top and below its bottom.
+	rubyCol             bool
+	rubyOver, rubyBelow float64
+	rubyUnder           bool // an annotation of a ruby column that goes under the base
 }
 
 func (b *Box) isInlineLevel() bool {
@@ -262,6 +267,7 @@ type builder struct {
 	counting    bool // the first build, which fills revInit
 	elem        revKey
 	transformed int // how many transformed elements the boxes are in
+	inRuby      int // how many ruby boxes they are in, where forced breaks are suppressed
 	// The declarations of the @counter-style rules by name, and the
 	// counter styles made of them.
 	csDefs map[string][]css.Decl
@@ -641,6 +647,10 @@ func (bd *builder) buildNode(n *html.Node, parent *Style) []*Box {
 		}
 		b := bd.newBox(kText, nil, textStyle(parent))
 		b.text, b.textOf = n.Data, parent
+		if bd.inRuby > 0 && parent.preserveBreaks() {
+			// Preserved breaks in ruby are spaces.
+			b.text = strings.ReplaceAll(b.text, "\n", " ")
+		}
 		return []*Box{b}
 	case html.DocumentNode:
 		var out []*Box
@@ -681,6 +691,9 @@ func (bd *builder) buildNode(n *html.Node, parent *Style) []*Box {
 	}
 	bd.applyCounters(st)
 	if n.DataAtom == atom.Br {
+		if bd.inRuby > 0 {
+			return nil // a forced break in ruby is suppressed
+		}
 		b := bd.newBox(kBr, n, st)
 		return []*Box{b}
 	}
@@ -812,6 +825,18 @@ func (bd *builder) buildNode(n *html.Node, parent *Style) []*Box {
 	if n.DataAtom == atom.Fieldset && htmlElement(n) && b.kind == kBlock {
 		kids = bd.renderedLegend(b, kids)
 	}
+	if st.Ruby == "ruby" && b.kind != kInline {
+		// A block ruby: a block with an inline ruby in it.
+		rst := st.inherit()
+		rst.Ruby = "ruby"
+		r := bd.newBox(kInline, nil, rst)
+		r.kids = kids
+		for _, k := range kids {
+			k.parent = r
+		}
+		bd.fixup(r)
+		kids = []*Box{r}
+	}
 	for _, k := range kids {
 		k.parent = b
 	}
@@ -922,6 +947,19 @@ func (bd *builder) firstLetter(kids []*Box, parent *Box, fl *Style) ([]*Box, boo
 			if k.st.floats() || k.st.Position == "absolute" || k.st.Position == "fixed" {
 				continue
 			}
+			if k.rubyCol {
+				// The letter is in the base of a ruby column.
+				b := k.kids[0]
+				nk, done := bd.firstLetter(b.kids, b, fl)
+				for _, c := range nk {
+					c.parent = b
+				}
+				b.kids = nk
+				if done {
+					return kids, true
+				}
+				continue
+			}
 			if k.kind == kBlock && k.node == nil && k.pseudo == "" && k.st.Display != "block" {
 				return kids, true
 			}
@@ -1001,6 +1039,10 @@ func (bd *builder) children(n *html.Node, st *Style, ns *nodeStyle, b *Box) []*B
 	if st.containsFixed() {
 		bd.transformed++
 		defer func() { bd.transformed-- }()
+	}
+	if st.Ruby != "" && st.Display == "inline" {
+		bd.inRuby++
+		defer func() { bd.inRuby-- }()
 	}
 	if b != nil && st.isListItem() {
 		// ::marker comes first, before ::before.
@@ -1744,6 +1786,9 @@ func (bd *builder) fixup(b *Box) {
 				b.blockInside = true
 				break
 			}
+		}
+		if b.st.Ruby == "ruby" && !b.blockInside {
+			bd.fixRuby(b)
 		}
 		return
 	}
