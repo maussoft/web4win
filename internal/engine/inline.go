@@ -648,6 +648,10 @@ func canBreak(st *Style, a, b rune) bool {
 	if noBreakAfter(a) || noBreakBefore(b, st) || unicode.Is(unicode.Mn, b) || glue(a) || glue(b) || a == 0xa0 || b == 0xa0 {
 		return false
 	}
+	// Nor in an emoji sequence: before a skin tone modifier or a tag.
+	if b >= 0x1f3fb && b <= 0x1f3ff || b >= 0xe0020 && b <= 0xe007f {
+		return false
+	}
 	// No break after a prefix or before a postfix next to an ideograph
 	// (UAX 14 LB23a), unless line-break is loose in Chinese or Japanese.
 	if (prefix(a) && isCJK(b) || isCJK(a) && postfix(b)) && (st.LineBreak != "loose" || !chineseOrJapanese(st)) {
