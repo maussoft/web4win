@@ -222,3 +222,24 @@ func TestAspect(t *testing.T) {
 		}
 	}
 }
+
+// A raster image of feImage is fitted into the filter region, its aspect
+// ratio kept.
+func TestRenderFeImageRaster(t *testing.T) {
+	src := `<svg width="40" height="40"><filter id="f" filterUnits="userSpaceOnUse" x="0" y="10" width="40" height="20">` +
+		`<feImage href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAFElEQVR4nAAHAPj/Av8AAAAA/wMABw4CAZBteiQAAAAASUVORK5CYII="/>` +
+		`</filter><rect width="40" height="40" fill="green" filter="url(#f)"/></svg>`
+	img, err := Render(src, 40, 40, color.RGBA{A: 255})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := img.RGBAAt(5, 20); c.R < 200 || c.B > 50 {
+		t.Errorf("left half: %v", c)
+	}
+	if c := img.RGBAAt(35, 20); c.B < 200 || c.R > 50 {
+		t.Errorf("right half: %v", c)
+	}
+	if c := img.RGBAAt(20, 5); c.A != 0 {
+		t.Errorf("above the region: %v", c)
+	}
+}

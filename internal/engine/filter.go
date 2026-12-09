@@ -1,7 +1,9 @@
 package engine
 
 import (
+	stdhtml "html"
 	"math"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -207,7 +209,11 @@ func (d *Document) svgFilter(u string) *svg.Filter {
 		}
 		var b strings.Builder
 		html.Render(&b, root)
-		f = svg.FindFilter(b.String(), id)
+		src, pending := d.feImageData(b.String(), d.baseURL)
+		f = svg.FindFilter(src, id)
+		if pending {
+			return f
+		}
 	}
 	if d.filters == nil {
 		d.filters = map[string]*svg.Filter{}
@@ -233,12 +239,48 @@ func (d *Document) fileFilter(u, id string) *svg.Filter {
 	if f, ok := d.filters[key]; ok {
 		return f
 	}
-	f := svg.FindFilter(si.Src, id)
+	src, pending := d.feImageData(si.Src, u)
+	f := svg.FindFilter(src, id)
+	if pending {
+		return f
+	}
 	if d.filters == nil {
 		d.filters = map[string]*svg.Filter{}
 	}
 	d.filters[key] = f
 	return f
+}
+
+var (
+	// feImageTagRe matches the start tags of feImage elements, and
+	// hrefAttrRe their references.
+	feImageTagRe = regexp.MustCompile(`<feImage\b(?:[^>"']|"[^"]*"|'[^']*')*>`)
+	hrefAttrRe   = regexp.MustCompile(`(\s(?:xlink:)?href\s*=\s*)("[^"]*"|'[^']*')`)
+)
+
+// feImageData returns the markup src of SVG with the images of its
+// feImage elements, at URLs relative to base, in data: URLs, the only
+// ones that the renderer reads. pending tells that one is not loaded
+// yet, which it asks for.
+func (d *Document) feImageData(src, base string) (string, bool) {
+	pending := false
+	out := feImageTagRe.ReplaceAllStringFunc(src, func(tag string) string {
+		return hrefAttrRe.ReplaceAllStringFunc(tag, func(a string) string {
+			m := hrefAttrRe.FindStringSubmatch(a)
+			v := strings.TrimSpace(stdhtml.UnescapeString(m[2][1 : len(m[2])-1]))
+			if v == "" || strings.HasPrefix(v, "#") || strings.HasPrefix(strings.ToLower(v), "data:") {
+				return a
+			}
+			u := resolveURL(base, v)
+			data := d.svgImageData(u, nil)
+			if data == "" {
+				pending = pending || !d.failed[u]
+				return ""
+			}
+			return m[1] + `"` + stdhtml.EscapeString(data) + `"`
+		})
+	})
+	return out, pending
 }
 
 // FilterMargin returns how far the filters fs reach: how far beyond an
