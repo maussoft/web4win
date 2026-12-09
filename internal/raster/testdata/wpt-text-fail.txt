@@ -65,7 +65,6 @@ css/css-text/text-stroke-width-subpixel.html
 css/css-text/text-transform/math/text-transform-math-auto-001.html
 css/css-text/text-transform/math/text-transform-math-auto-002.html
 css/css-text/text-transform/text-transform-capitalize-035.html
-css/css-text/text-transform/text-transform-fullwidth-008.html
 css/css-text/text-transform/text-transform-fullwidth-012.html
 css/css-text/text-transform/text-transform-letter-spacing-002.html
 css/css-text/text-transform/text-transform-lowercase-102.xht
@@ -75,7 +74,6 @@ css/css-text/text-transform/text-transform-tailoring-005.html
 css/css-text/text-transform/text-transform-upperlower-016.html
 css/css-text/text-transform/text-transform-upperlower-044.html
 css/css-text/white-space/break-spaces-tab-006.html
-css/css-text/white-space/hanging-whitespace-002.tentative.html
 css/css-text/white-space/hanging-whitespace-003.tentative.html
 css/css-text/white-space/pre-tab-001.html
 css/css-text/white-space/seg-break-transformation-018.tentative.html
@@ -83,7 +81,6 @@ css/css-text/white-space/seg-break-transformation-019.tentative.html
 css/css-text/white-space/tab-bidi-001.html
 css/css-text/white-space/textarea-pre-wrap-012.html
 css/css-text/white-space/textarea-pre-wrap-013.html
-css/css-text/white-space/trailing-ideographic-space-028.html
 css/css-text/white-space/trailing-other-space-separators-001.html
 css/css-text/white-space/trailing-other-space-separators-003.html
 css/css-text/white-space/trailing-other-space-separators-004.html

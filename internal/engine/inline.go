@@ -57,7 +57,7 @@ type item struct {
 const (
 	hangAlways = 1 + iota
 	hangCond
-	hangOther // an other space separator: hangs like hangCond, but does not count for intrinsic sizes
+	hangOther // an other space separator of collapsible white space: hangs, and does not count for intrinsic sizes
 )
 
 type fragKind int
@@ -2232,7 +2232,12 @@ trail:
 			// A collapsible space before preserved ones hangs with them.
 			hanging[li[n]] = true
 			hangW += it.w
-			if it.hang != hangAlways || forcedEnd {
+			if it.hang == hangOther {
+				// An other space separator of collapsible white space
+				// hangs unconditionally: the spaces before it are not
+				// at a forced break.
+				forcedEnd = false
+			} else if it.hang != hangAlways || forcedEnd {
 				condW += it.w
 			}
 		default:
