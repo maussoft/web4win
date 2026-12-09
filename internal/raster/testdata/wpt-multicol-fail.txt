@@ -14,7 +14,6 @@ css/css-multicol/multicol-rule-outset-000.xht
 css/css-multicol/multicol-span-all-rule-002.html
 css/css-multicol/multicol-span-auto-size-in-vertical-writing-mode-001.html
 css/css-multicol/multicol-span-auto-size-in-vertical-writing-mode-002.html
-css/css-multicol/multicol-width-005.html
 css/css-multicol/nested-floated-multicol-with-monolithic-child.html
 css/css-multicol/with-custom-layout-on-same-element.https.html
 css/css-multicol/zero-column-width-layout.html

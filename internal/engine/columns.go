@@ -1492,7 +1492,9 @@ func (p *mcPlacer) rows(k *Box, own bool) {
 // multicolIntrinsic returns the min-content and max-content widths of the
 // content box of a multi-column container: those of a column times the
 // column count with the gaps when it is given, or those of a
-// spanner when wider.
+// spanner when wider. A column is as wide as its content, or as
+// column-width when that is given: then its min-content width is the
+// smaller of the two.
 func (l *layouter) multicolIntrinsic(b *Box) (float64, float64) {
 	var mn, mx, smn, smx float64
 	if b.inlineFC {
@@ -1503,7 +1505,7 @@ func (l *layouter) multicolIntrinsic(b *Box) (float64, float64) {
 	c := &b.st.Cols
 	if !c.Width.Auto {
 		cw := c.Width.Resolve(0)
-		mn, mx = min(mn, cw), max(mx, cw)
+		mn, mx = min(mn, cw), cw
 		mn = min(mn, mx)
 	}
 	if c.Count > 0 {
