@@ -1005,9 +1005,15 @@ func (l *layouter) mcRows(b *Box, m *multicol, segs []mcSeg, cssH, avail float64
 			short := st.Cols.FillAuto && !fill && outer != nil && cut && !math.IsInf(room, 1) && last
 			fill = fill || short
 			if (slotted || outer != nil) && !fill && !math.IsInf(room, 1) {
-				// Rows before the last are full.
+				// Rows before the last are full, but for those of
+				// column-height that column-fill balances: each is
+				// balanced, with the content that fills it.
 				if starts, _, _ = s.columns(room); len(starts) > n {
-					fill = true
+					if slotted && outer == nil && !st.Cols.FillAuto {
+						rowEnd, byBreaks = starts[n], true
+					} else {
+						fill = true
+					}
 				}
 			}
 			switch {
