@@ -371,6 +371,53 @@ func (w *svgWriter) text(c *xhtml.Node, attrs [][2]string, kenv svgEnv) {
 	if len(chars) > 0 && chars[0].hasX {
 		lineX = chars[0].x
 	}
+	// How far each line reaches above and below its baseline, as CSS
+	// lays out the line boxes of the text and the inline boxes of its
+	// content in it, each with its line-height around its font.
+	lineHeight := func(env svgEnv) float64 {
+		if st := env.text.font; st != nil && st.lineZero {
+			return 0
+		} else if st != nil && st.lineFactor > 0 {
+			return env.fs * st.lineFactor
+		} else if st != nil && st.LineHeight > 0 {
+			return st.LineHeight / max(st.scale, 1e-9)
+		}
+		return env.fs * 1.2
+	}
+	extent := func(e *svgTextElem) (float64, float64) {
+		lh := lineHeight(e.env)
+		f := fontOf(e)
+		if f == nil {
+			return lh / 2, lh / 2
+		}
+		k := e.env.fs / svgFontRef
+		a, d := f.Ascent()*k, f.Descent()*k
+		return (lh + a - d) / 2, (lh - a + d) / 2
+	}
+	strut := &svgTextElem{n: c, env: kenv}
+	var lines [][2]float64 // above and below
+	{
+		a, b := extent(strut)
+		lines = append(lines, [2]float64{a, b})
+		seen := map[*svgTextElem]bool{}
+		for i, ch := range chars {
+			if ch.brk || ch.wrap {
+				a, b := extent(strut)
+				lines = append(lines, [2]float64{a, b})
+				clear(seen)
+				if ch.brk {
+					continue
+				}
+			}
+			if e := elemOf[i]; !seen[e] && e.n != c {
+				seen[e] = true
+				a, b := extent(e)
+				l := &lines[len(lines)-1]
+				l[0], l[1] = max(l[0], a), max(l[1], b)
+			}
+		}
+	}
+	line := 0
 	newLine := false
 	for i := 0; i < len(chars); {
 		e := elemOf[i]
@@ -378,12 +425,11 @@ func (w *svgWriter) text(c *xhtml.Node, attrs [][2]string, kenv svgEnv) {
 		if ch.brk || ch.wrap {
 			// A line break: the next line starts below, at the x
 			// of the first.
-			lh := e.env.fs * 1.2
-			if st := e.env.text.font; st != nil && st.lineFactor > 0 {
-				lh = e.env.fs * st.lineFactor
-			} else if st != nil && st.LineHeight > 0 {
-				lh = st.LineHeight / max(st.scale, 1e-9)
+			lh := lineHeight(e.env)
+			if line+1 < len(lines) {
+				lh = lines[line][1] + lines[line+1][0]
 			}
+			line++
 			if len(chunks) > 0 {
 				chunks[len(chunks)-1].x1 = px
 			}
@@ -673,40 +719,45 @@ func (w *svgWriter) inlineSize(c *xhtml.Node, env svgEnv) float64 {
 // wrapText breaks the lines of chars that are wider than size at spaces,
 // which become line breaks.
 func (w *svgWriter) wrapText(chars []svgTextChar, elemOf []*svgTextElem, fontOf func(*svgTextElem) Font, size float64) {
-	adv := func(i int) float64 {
-		e := elemOf[i]
-		f, ok := fontOf(e).(Outliner)
-		if !ok {
-			return 0
+	// width measures the characters from i to j, shaped as runs of an
+	// element each, with their kerning.
+	width := func(i, j int) float64 {
+		wd := 0.0
+		for i < j {
+			e := elemOf[i]
+			k := i + 1
+			for k < j && elemOf[k] == e {
+				k++
+			}
+			if f, ok := fontOf(e).(Outliner); ok {
+				var s strings.Builder
+				for _, c := range chars[i:k] {
+					s.WriteRune(c.r)
+				}
+				_, a := f.Outline(s.String(), 0, 0, e.env.fs/svgFontRef)
+				wd += a + e.env.text.letter*float64(k-i)
+			}
+			i = k
 		}
-		_, a := f.Outline(string(chars[i].r), 0, 0, e.env.fs/svgFontRef)
-		return a + e.env.text.letter
+		return wd
 	}
-	lineW := 0.0
+	start := 0
 	lastSpace := -1
 	for i := 0; i < len(chars); i++ {
 		ch := &chars[i]
 		if ch.brk {
-			lineW, lastSpace = 0, -1
+			start, lastSpace = i+1, -1
 			continue
 		}
 		if ch.r == ' ' {
 			lastSpace = i
-			lineW += adv(i)
 			continue
 		}
-		a := adv(i)
-		if lineW+a > size && lastSpace >= 0 {
+		if lastSpace >= 0 && (i+1 == len(chars) || chars[i+1].r == ' ' || chars[i+1].brk) && width(start, i+1) > size {
 			// The word goes to the next line.
 			chars[lastSpace+1].wrap = true
-			lineW = 0
-			for k := lastSpace + 1; k <= i; k++ {
-				lineW += adv(k)
-			}
-			lastSpace = -1
-			continue
+			start, lastSpace = lastSpace+1, -1
 		}
-		lineW += a
 	}
 }
 
