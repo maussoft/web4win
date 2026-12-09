@@ -77,8 +77,9 @@ type scopeRule struct {
 type ruleIndex struct {
 	byID, byClass, byTag map[string][]*compiledRule
 	other                []*compiledRule
-	media                map[string]bool // results of the media queries used
-	layers               []css.LayerDecl // the declarations of the cascade layers
+	media                map[string]bool           // results of the media queries used
+	keyframes            map[string][]css.Keyframe // the @keyframes rules by name
+	layers               []css.LayerDecl           // the declarations of the cascade layers
 	rank                 func(string) int
 	counterStyles        []counterStyleRule
 	ctx                  *selCtx
@@ -99,6 +100,7 @@ type counterStyleRule struct {
 
 func compileRules(sheets []*sheetSource, xml bool) *ruleIndex {
 	ix := &ruleIndex{byID: map[string][]*compiledRule{}, byClass: map[string][]*compiledRule{}, byTag: map[string][]*compiledRule{}, media: map[string]bool{}}
+	ix.keyframes = keyframesIn(sheets)
 	ctx := &selCtx{xml: xml}
 	ix.ctx = ctx
 	shared := map[string]*selector{} // for sheets without namespaces

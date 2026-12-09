@@ -191,6 +191,15 @@ type Style struct {
 	rootFont                       [4]float64  // ex, ch, cap and ic of the root, for rex, rch, rcap and ric
 	fonts                          *styleFonts // for the units that measure the font
 	elem                           *elemCtx    // the element, for attr(), while the style is computed
+
+	Backdropped bool     // backdrop-filter is not none
+	Backdrop    []Filter // backdrop-filter
+	// The box is a Backdrop Root, see Filter Effects 2: with a
+	// mix-blend-mode, a clip-path, a mask or a will-change of such a
+	// property. Like opacity, this makes it a group and a stacking
+	// context.
+	BackdropRoot bool
+	anim         *animSpec // the animation properties, see animate
 }
 
 var logicalSizes = map[string]string{
@@ -462,12 +471,14 @@ func (s *Style) positioned() bool { return s.Position != "static" && s.Position 
 // of its fixed and absolutely positioned descendants: it is transformed
 // or filtered, or contains its layout or paint.
 func (s *Style) containsFixed() bool {
-	return s.Transformed || s.Filtered || s.ContainPaint || s.Cols.containLayout
+	return s.Transformed || s.Filtered || s.Backdropped || s.ContainPaint || s.Cols.containLayout
 }
 
 // grouped tells that the box with the style paints as a group, which is
 // faded or filtered as a whole.
-func (s *Style) grouped() bool { return s.Opacity < 1 || s.Filtered }
+func (s *Style) grouped() bool {
+	return s.Opacity < 1 || s.Filtered || s.Backdropped || s.BackdropRoot || s.Mask
+}
 
 func (s *Style) outOfFlow() bool { return s.Position == "absolute" || s.Position == "fixed" }
 
@@ -616,6 +627,9 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	}
 	if gridProps[prop] {
 		s.setGrid(prop, strings.TrimSpace(v))
+		return
+	}
+	if s.setAnimation(prop, strings.TrimSpace(v)) {
 		return
 	}
 	switch prop {
@@ -982,8 +996,14 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		}
 	case "filter":
 		if validFuncList(lv, filterFuncs, true) {
-			if fs, ok := s.parseFilters(lv); ok {
+			if fs, ok := s.parseFilters(strings.TrimSpace(v)); ok {
 				s.Filtered, s.Filters = lv != "none", fs
+			}
+		}
+	case "backdrop-filter", "-webkit-backdrop-filter":
+		if validFuncList(lv, filterFuncs, true) {
+			if fs, ok := s.parseFilters(strings.TrimSpace(v)); ok {
+				s.Backdropped, s.Backdrop = len(fs) > 0, fs
 			}
 		}
 	case "box-decoration-break", "-webkit-box-decoration-break":
@@ -1700,6 +1720,19 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	case "cursor":
 		if g := css.Groups(css.Fields(lv)); len(g) > 0 && len(g[len(g)-1]) == 1 && validCursor(g) {
 			s.Cursor = g[len(g)-1][0]
+		}
+	case "mix-blend-mode":
+		if BlendModes[lv] || lv == "plus-lighter" || lv == "plus-darker" {
+			s.BackdropRoot = lv != "normal"
+		}
+	case "clip-path", "-webkit-clip-path":
+		s.BackdropRoot = lv != "none"
+	case "will-change":
+		for _, f := range strings.Split(lv, ",") {
+			switch strings.TrimSpace(f) {
+			case "filter", "opacity", "mask", "mask-image", "mask-border", "clip-path", "backdrop-filter", "mix-blend-mode":
+				s.BackdropRoot = true
+			}
 		}
 	case "mask", "mask-image", "-webkit-mask", "-webkit-mask-image":
 		if validMask(lv, strings.HasSuffix(prop, "-image")) {
@@ -2440,6 +2473,8 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.Transformed, s.Translate = p.Transformed, p.Translate
 	case "filter":
 		s.Filtered, s.Filters = p.Filtered, p.Filters
+	case "backdrop-filter", "-webkit-backdrop-filter":
+		s.Backdropped, s.Backdrop = p.Backdropped, p.Backdrop
 	case "background-image":
 		s.Bg.Images = p.Bg.Images
 	case "font":

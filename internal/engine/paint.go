@@ -235,7 +235,14 @@ func (p *painter) stackingContext(b *Box) {
 		defer p.popClip()
 	}
 	// Faded and filtered inside the clips, which apply after.
-	defer p.group(b.st, b.borderBox())()
+	gst := b.st
+	if b.parent == nil && b.st.Backdropped {
+		// Nothing is below the root to filter.
+		st := *b.st
+		st.Backdropped = false
+		gst = &st
+	}
+	defer p.group(gst, b.borderBox())()
 	if !hidden {
 		p.background(b)
 	}
@@ -768,7 +775,17 @@ func (p *painter) group(st *Style, ref Rect) func() {
 	}
 	fs := p.l.doc.refFilters(usedFilters(st), ref)
 	i := len(*p.ops)
-	p.emit(Op{Kind: OpLayer, Width: st.Opacity, Filters: fs})
+	op := Op{Kind: OpLayer, Width: st.Opacity, Filters: fs}
+	if st.Backdropped && ref.W > 0 && ref.H > 0 {
+		bst := *st
+		bst.Filters = st.Backdrop
+		op.Backdrop = p.l.doc.refFilters(usedFilters(&bst), ref)
+		op.R = ref
+		if rad := usedRadii(st, ref); !rad.zero() {
+			op.Pts = roundPath(ref, rad)
+		}
+	}
+	p.emit(op)
 	return func() {
 		if ref.W <= 0 || ref.H <= 0 {
 			// A box of no size, as one whose content is all

@@ -3,6 +3,7 @@ package css
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/tdewolff/parse/v2"
@@ -426,6 +427,11 @@ func (p *sheetParser) atRule(i, b int, top bool, media string, parent []string) 
 			p.block(j+1, end, nil, func(d Decl) { pv.Decls = append(pv.Decls, d) })
 			p.sh.PaletteValues = append(p.sh.PaletteValues, pv)
 		}
+	case "@keyframes", "@-webkit-keyframes":
+		name := Unquote(strings.TrimSpace(p.text(i+1, j)))
+		if parent == nil && name != "" {
+			p.keyframes(name, j+1, end)
+		}
 	case "@font-face":
 		if parent == nil && p.text(i+1, j) == "" {
 			ff := FontFace{Media: media, Layer: p.layer}
@@ -434,6 +440,52 @@ func (p *sheetParser) atRule(i, b int, top bool, media string, parent []string) 
 		}
 	}
 	return next
+}
+
+// keyframes adds the @keyframes rule of the name whose block is in
+// toks[a:b].
+func (p *sheetParser) keyframes(name string, a, b int) {
+	var kfs []Keyframe
+	for i := a; i < b; {
+		j := i
+		for j < b && p.toks[j].TokenType != tcss.LeftBraceToken {
+			j = p.skip(j, b)
+		}
+		if j >= b {
+			break
+		}
+		end := p.blockEnd(j, b)
+		var decls []Decl
+		p.block(j+1, end, nil, func(d Decl) {
+			if !d.Important {
+				decls = append(decls, d)
+			}
+		})
+		for _, sel := range strings.Split(p.text(i, j), ",") {
+			sel = strings.ToLower(strings.TrimSpace(sel))
+			at := -1.0
+			switch sel {
+			case "from":
+				at = 0
+			case "to":
+				at = 1
+			default:
+				if v, ok := strings.CutSuffix(sel, "%"); ok {
+					if f, err := strconv.ParseFloat(v, 64); err == nil && f >= 0 && f <= 100 {
+						at = f / 100
+					}
+				}
+			}
+			if at >= 0 {
+				kfs = append(kfs, Keyframe{At: at, Decls: decls})
+			}
+		}
+		i = min(end+1, b)
+	}
+	if p.sh.Keyframes == nil {
+		p.sh.Keyframes = map[string][]Keyframe{}
+	}
+	p.sh.Keyframes[name] = kfs
 }
 
 // featureValues adds the @font-feature-values rule for families whose

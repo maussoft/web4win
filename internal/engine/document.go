@@ -769,6 +769,7 @@ func (d *Document) cascade(fonts FontSource, vw, vh, scale float64) {
 			h := hints(c, parent.units())
 			elem := &elemCtx{c, d.xml}
 			st := computeStyle(declsFor(buf, inl, h, "", d.baseURL), parent, elem)
+			d.index.animate(st, parent)
 			st.finish(parent)
 			if n == d.Root {
 				st.blockifyRoot()

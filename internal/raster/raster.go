@@ -646,6 +646,7 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
 		blend   string          // the blend mode of a layer of OpLayer, "" for normal
 		filters []engine.Filter // the filters of a layer of OpLayer
 		ox, oy  float64         // where the pixel at (0, 0) of a layer of OpLayer is on the page
+		group   bool            // a layer of OpLayer or OpMask, the root of the backdrop of those in it
 	}
 	clips := []clip{{r: dst.Bounds(), layer: dst}}
 	target := func() canvas {
@@ -683,7 +684,7 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
 			// Drawn into a layer, whose alpha becomes the mask at
 			// OpMaskEnd.
 			r := toRect(op.R).Intersect(clips[len(clips)-1].r)
-			clips = append(clips, clip{r: r, layer: image.NewRGBA64(r)})
+			clips = append(clips, clip{r: r, layer: image.NewRGBA64(r), group: true})
 		case engine.OpMaskEnd:
 			c := &clips[len(clips)-1]
 			if c.layer != nil && c.mask == nil {
@@ -715,9 +716,29 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
 				r = r.Inset(-m)
 			}
 			a := uint8(math.Round(max(0, min(1, op.Width)) * 255))
-			c := clip{r: r, layer: image.NewRGBA64(r), alpha: a, blur: op.Radius, filters: op.Filters, ox: sx, oy: sy}
+			c := clip{r: r, layer: image.NewRGBA64(r), alpha: a, blur: op.Radius, filters: op.Filters, ox: sx, oy: sy, group: true}
 			if op.Text != "normal" {
 				c.blend = op.Text
+			}
+			if len(op.Backdrop) > 0 {
+				// What is below, from the layers since the last group,
+				// filtered, in the box.
+				area := toRect(op.R).Intersect(clips[len(clips)-1].r)
+				root := len(clips) - 1
+				for root > 0 && !clips[root].group {
+					root--
+				}
+				var below []backdropLayer
+				for i, k := range clips[root:] {
+					if k.layer != nil && (i == 0 || k.mask != nil) {
+						below = append(below, backdropLayer{k.layer, k.mask})
+					}
+				}
+				var pts [][2]float64
+				for _, p := range op.Pts {
+					pts = append(pts, [2]float64{p.X - sx, p.Y - sy})
+				}
+				backdrop(c.layer.(*image.RGBA64), area, below, pts, op.Backdrop, sx, sy)
 			}
 			clips = append(clips, c)
 		case engine.OpLayerEnd:
@@ -1016,6 +1037,62 @@ func (f *Font) WebMetric(metric string) (float64, bool) {
 		v *= f.web.SizeAdjust
 	}
 	return v, v > 0
+}
+
+// A backdropLayer is a layer that a backdrop is made of, drawn through
+// its mask when it has one.
+type backdropLayer struct {
+	m    image.Image
+	mask *image.Alpha
+}
+
+// backdrop draws into the layer dst the area of the layers below,
+// composited, filtered with fs, through the polygon pts if any. The
+// filters take pixels beyond the edges of the area from it, mirrored. A pixel at (0, 0) is at (sx, sy) on the page.
+func backdrop(dst *image.RGBA64, area image.Rectangle, below []backdropLayer, pts [][2]float64, fs []engine.Filter, sx, sy float64) {
+	if area.Empty() || len(below) == 0 {
+		return
+	}
+	m := engine.FilterMargin(fs)
+	rr := area.Inset(-m)
+	buf := image.NewRGBA64(rr)
+	for i, l := range below {
+		if i == 0 || l.mask == nil {
+			draw.Draw(buf, area, l.m, area.Min, draw.Over)
+		} else {
+			draw.DrawMask(buf, area, l.m, area.Min, l.mask, area.Min, draw.Over)
+		}
+	}
+	if m > 0 {
+		// Mirrored at the edges.
+		mirror := func(v, lo, hi int) int {
+			for n := 0; n < 4 && (v < lo || v >= hi); n++ {
+				if v < lo {
+					v = 2*lo - v - 1
+				} else {
+					v = 2*hi - v - 1
+				}
+			}
+			return max(lo, min(hi-1, v))
+		}
+		for y := rr.Min.Y; y < rr.Max.Y; y++ {
+			cy := mirror(y, area.Min.Y, area.Max.Y)
+			for x := rr.Min.X; x < rr.Max.X; x++ {
+				if (image.Point{x, y}).In(area) {
+					continue
+				}
+				buf.SetRGBA64(x, y, buf.RGBA64At(mirror(x, area.Min.X, area.Max.X), cy))
+			}
+		}
+	}
+	filterLayer(buf, fs, sx, sy)
+	var mask image.Image = image.Opaque
+	if len(pts) >= 3 {
+		a := image.NewAlpha(area)
+		path(a, pts, nil, color.NRGBA{A: 255}, false)
+		mask = a
+	}
+	draw.DrawMask(dst, area.Intersect(dst.Rect), buf, area.Min, mask, area.Min, draw.Over)
 }
 
 // filterLayer applies the filters fs to a layer, whose pixel at (0, 0)

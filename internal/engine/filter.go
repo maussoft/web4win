@@ -38,7 +38,7 @@ type Filter struct {
 // parseFilters parses a value of filter that validFuncList accepts. A
 // url() is resolved when the filter is painted, see usedFilters.
 func (s *Style) parseFilters(lv string) ([]Filter, bool) {
-	if lv == "none" {
+	if strings.EqualFold(lv, "none") {
 		return nil, true
 	}
 	var out []Filter

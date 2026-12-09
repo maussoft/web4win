@@ -208,6 +208,10 @@ type Op struct {
 	Ctx Context
 	// OpLayer: the filters of the filter property, see ApplyFilters.
 	Filters []Filter
+	// OpLayer: the filters of backdrop-filter. The layer starts with
+	// what is drawn below it, up to the layer of the last group or the
+	// page, in R and in the polygon Pts if any, with these filters.
+	Backdrop []Filter
 }
 
 // Link is a clickable area.
