@@ -71,10 +71,8 @@ svg/painting/marker-006.svg
 svg/painting/marker-007.svg
 svg/painting/marker-009.svg
 svg/painting/reftests/display-none-mask.html
-svg/painting/reftests/gradient-external-reference.svg
 svg/painting/reftests/marker-context-fill-transform.html
 svg/painting/reftests/marker-data-uri-reference.svg
-svg/painting/reftests/marker-external-reference.svg
 svg/painting/reftests/marker-units-strokewidth-non-scaling-stroke-bounds.svg
 svg/painting/reftests/marker-units-strokewidth-non-scaling-stroke.svg
 svg/painting/reftests/marker-units-userspaceonuse-non-scaling-stroke.svg

@@ -26,14 +26,16 @@ var svgCSSProps = []string{"opacity", "display", "visibility", "transform", "cli
 
 // svgWriter writes the markup of an inline <svg> element.
 type svgWriter struct {
-	d    *Document
-	b    strings.Builder
-	buf  []*compiledRule
-	seen map[*xhtml.Node]bool
-	ids  int
-	vp   [2]float64 // the size of the viewport, in user units
-	st   *Style     // the style of the root, which lengths of CSS are in
-	fr   float64    // the focal radius of the gradient written, as a fraction of its radius
+	d      *Document
+	b      strings.Builder
+	buf    []*compiledRule
+	seen   map[*xhtml.Node]bool
+	ids    int
+	vp     [2]float64             // the size of the viewport, in user units
+	st     *Style                 // the style of the root, which lengths of CSS are in
+	fr     float64                // the focal radius of the gradient written, as a fraction of its radius
+	defs   strings.Builder        // elements of other files that are referred to
+	defIDs map[*xhtml.Node]string // the ids of those
 	// The document of the elements written, when it is an SVG file that a
 	// <use> refers to, and its URL; nil and "" for the page.
 	ext    *xhtml.Node
@@ -80,7 +82,14 @@ func (d *Document) svgMarkup(n *xhtml.Node, st *Style, vw, vh float64) string {
 		env.color, env.vars, env.fs = st.Color, st.Vars, st.FontSize/max(st.scale, 1e-9)
 	}
 	w.element(n, env, true, nil)
-	return w.b.String()
+	out := w.b.String()
+	if w.defs.Len() > 0 {
+		// After the start tag of the root.
+		if i := strings.IndexByte(out, '>'); i >= 0 {
+			out = out[:i+1] + "<defs>" + w.defs.String() + "</defs>" + out[i+1:]
+		}
+	}
+	return out
 }
 
 // props returns the properties that the cascade gives the element c, by
@@ -764,15 +773,14 @@ func (w *svgWriter) markers(c *xhtml.Node, attrs [][2]string, env svgEnv) {
 			which = 2
 		}
 		ref := env.markers[which]
-		id, ok := strings.CutPrefix(css.URL(ref), "#")
-		if !ok {
-			continue
-		}
-		m := elementByID(w.root(), id)
+		m, ext, extURL := w.useRef(strings.TrimSpace(css.URL(ref)))
 		if m == nil || m.Namespace != "svg" || m.Data != "marker" || w.seen[m] {
 			continue
 		}
+		oldExt, oldURL := w.ext, w.extURL
+		w.ext, w.extURL = ext, extURL
 		w.marker(m, v, sw, i == 0, env)
+		w.ext, w.extURL = oldExt, oldURL
 	}
 }
 
@@ -1196,8 +1204,24 @@ func (w *svgWriter) paint(v string) string {
 	if i := strings.IndexByte(v, ')'); i >= 0 {
 		u, fallback = css.URL(v[:i+1]), strings.TrimSpace(v[i+1:])
 	}
-	if id, ok := strings.CutPrefix(u, "#"); ok {
-		ref := elementByID(w.root(), id)
+	var ref *xhtml.Node
+	id, local := strings.CutPrefix(u, "#")
+	if local {
+		ref = elementByID(w.root(), id)
+	} else if u != "" {
+		// In another file: written into the definitions with an id of
+		// its own.
+		r, ext, extURL := w.useRef(u)
+		if r != nil && (r.Data == "linearGradient" || r.Data == "radialGradient") {
+			if id = w.extDef(r, ext, extURL); id != "" {
+				ref = r
+				oldExt, oldURL := w.ext, w.extURL
+				w.ext, w.extURL = ext, extURL
+				defer func() { w.ext, w.extURL = oldExt, oldURL }()
+			}
+		}
+	}
+	if ref != nil || local {
 		if ref != nil {
 			// A gradient that cannot be drawn, as its transform has no
 			// inverse, is as if it were not there.
@@ -1455,7 +1479,7 @@ func withoutTransform(style string) string {
 // with the root and the URL of that file. Without a fragment the root
 // element of the file is meant.
 func (w *svgWriter) useRef(href string) (ref, ext *xhtml.Node, extURL string) {
-	if strings.HasPrefix(strings.ToLower(href), "data:") {
+	if href == "" || href == "#" || strings.HasPrefix(strings.ToLower(href), "data:") {
 		// As in browsers, <use> loads no data: URLs.
 		return nil, nil, ""
 	}
@@ -1500,4 +1524,35 @@ func (w *svgWriter) useRef(href string) (ref, ext *xhtml.Node, extURL string) {
 		}
 	}
 	return nil, nil, ""
+}
+
+// extDef writes the element ref of the file ext at extURL into the
+// definitions, once, and returns the id it has there.
+func (w *svgWriter) extDef(ref, ext *xhtml.Node, extURL string) string {
+	if id, ok := w.defIDs[ref]; ok {
+		return id
+	}
+	w.ids++
+	id := fmt.Sprintf("w4w-ext-%d", w.ids)
+	if w.defIDs == nil {
+		w.defIDs = map[*xhtml.Node]string{}
+	}
+	w.defIDs[ref] = id
+	oldExt, oldURL := w.ext, w.extURL
+	w.ext, w.extURL = ext, extURL
+	start := w.b.Len()
+	w.element(ref, svgEnv{color: css.Color{A: 255}, fs: 16}, false, nil)
+	el := w.b.String()[start:]
+	w.ext, w.extURL = oldExt, oldURL
+	// Taken out of the output again, into the definitions.
+	written := w.b.String()[:start]
+	w.b.Reset()
+	w.b.WriteString(written)
+	if own := attrOf(ref, "id"); own != "" {
+		el = strings.Replace(el, `id="`+html.EscapeString(own)+`"`, `id="`+id+`"`, 1)
+	} else {
+		el = strings.Replace(el, ">", ` id="`+id+`">`, 1)
+	}
+	w.defs.WriteString(el)
+	return id
 }
