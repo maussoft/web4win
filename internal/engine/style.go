@@ -1181,6 +1181,14 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 				s.TextAlign = map[bool]string{true: "left", false: "right"}[(a == "start") == (parent.Direction != "rtl")]
 			}
 			last, blocks = parent.TextAlignLast, parent.AlignBlocks
+			// So is text-align-last, which with auto is that of the
+			// parent's last lines, which text-align-all may not change.
+			if last == "" && s.TextAlign != "justify" {
+				last = s.TextAlign
+			}
+			if (last == "start" || last == "end") && !parent.initial {
+				last = map[bool]string{true: "left", false: "right"}[(last == "start") == (parent.Direction != "rtl")]
+			}
 		case "-webkit-center", "-moz-center":
 			s.TextAlign, blocks = "center", "center"
 		case "-web4win-th-center":
