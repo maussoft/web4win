@@ -106,10 +106,10 @@ q::before { content: open-quote }
 q::after { content: close-quote }
 br::before { content: "\A"; white-space: pre-line }
 ruby { display: ruby }
-rb { display: ruby-base; white-space: nowrap }
+rb { display: ruby-base }
 rt { display: ruby-text }
 rtc { display: ruby-text-container }
-rtc, rt { white-space: nowrap; font-size: 50%; line-height: 1; text-emphasis: none; text-indent: 0 }
+rtc, rt { font-size: 50%; line-height: 1; text-emphasis: none; text-indent: 0 }
 rtc:lang(zh), rt:lang(zh) { ruby-align: center }
 rtc:lang(zh-TW), rt:lang(zh-TW) { font-size: 30% }
 rtc > rt { font-size: inherit }

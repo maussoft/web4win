@@ -43,6 +43,7 @@ type layouter struct {
 	spanned       [][3]float64     // where the spanners laid out so far start, their height with the margin below, and where their border box ends
 	afterSpan     bool             // a spanner was the last box laid out, its bottom margin is pending
 	measureCell   *Box             // the cell of a table with a height whose rows are measured
+	edgeWrap      bool             // itemizing a ruby base or annotation to break it: inline box edges break as their nearest common ancestor allows, see rubyBreaks
 }
 
 func (l *layouter) font(st *Style) Font {

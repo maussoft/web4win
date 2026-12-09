@@ -51,6 +51,7 @@ type item struct {
 	ctx         Context    // the text around it, which its shaping depends on; see shapeContext
 	autospace   bool       // the spacing of text-autospace, a collapsible space without text
 	ov          [2]float64 // how far a ruby column overhangs on the left and the right, see overhang.go
+	src         *Box       // the text box a piece of text or white space is from
 }
 
 // How white space at the end of a line hangs: always, or only the part of
@@ -368,7 +369,11 @@ func (z *itemizer) word(st *Style, f Font, s string, wrap bool) {
 		if p.kind == itText && p.text != "" {
 			r, _ := utf8.DecodeLastRuneInString(p.text)
 
-			if (wrap || !p.st.NoWrap) && !otherSpace(r) && !otherSpace(first) && canBreak(st, r, first) {
+			ok := wrap || !p.st.NoWrap
+			if w, edges := z.boundaryWrap(); edges && z.l.edgeWrap {
+				ok = w
+			}
+			if ok && !otherSpace(r) && !otherSpace(first) && canBreak(st, r, first) {
 				p.breakAfter = true
 			}
 		}
@@ -987,7 +992,13 @@ func (z *itemizer) text(s string, st *Style) {
 func (z *itemizer) walk(k *Box) {
 	switch {
 	case k.kind == kText:
+		from := len(z.items)
 		z.text(k.text, k.st)
+		for n := min(from, len(z.items)); n < len(z.items); n++ {
+			if it := &z.items[n]; it.kind == itText || it.kind == itSpace {
+				it.src = k
+			}
+		}
 	case k.kind == kBr:
 		z.add(item{kind: itBreak, st: k.st, font: z.l.font(k.st), box: k})
 		z.lastSpace, z.midWord = true, false
@@ -1062,8 +1073,9 @@ func (z *itemizer) walk(k *Box) {
 				}
 			}
 		}
-		if k.st.Ruby != "" {
-			// A ruby breaks only before and after its columns.
+		if k.st.Ruby != "" && !z.l.edgeWrap {
+			// A ruby breaks only before and after its columns, and in
+			// them as breakRubyColumn breaks them.
 			col := func(it *item) bool { return it.kind == itAtomic && it.box.rubyCol }
 			for n := open; n < len(z.items)-1; n++ {
 				it := &z.items[n]
@@ -1683,9 +1695,11 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 				it.w = it.box.marginBox().W
 				prepOverhang(it, b.st.Direction == "rtl")
 			}
+			pull := 0.0
 			if it.kind == itAtomic && it.box.rubyCol {
 				l.rubyTabs(b, it, x0-b.x+indent+width+pulled, false)
-				pulled += l.overhang(b, items, i, x0-b.x+indent+width+pulled, content, true)
+				pull = l.overhang(b, items, i, x0-b.x+indent+width+pulled, content, true)
+				pulled += pull
 			}
 			switch it.kind {
 			case itBreak:
@@ -1832,6 +1846,17 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 			// it does not fit, as in browsers, rather than hang after the
 			// space.
 			hangs := it.hang != 0 && !(it.hang == hangOther && afterSpaceBreak(items, li, lastBreak))
+			if it.kind == itAtomic && it.box.rubyCol && width+it.w+ends-trim > avail-cut+0.01 {
+				// A ruby column that does not fit breaks inside, where
+				// it may, so that the first piece fits, or with nothing
+				// before it to break at, where the first piece is
+				// smallest. The line then breaks after that piece.
+				force := !content || lastBreak < 0 && lastKeep < 0
+				if l.splitRubyItem(&items, &later, i, avail-cut-width-ends, force, b.st.Direction == "rtl") {
+					pulled -= pull
+					continue
+				}
+			}
 			// Text that takes no room, as a zero width space after
 			// spaces that hang, does not overflow.
 			if it.kind == itText && it.w == 0 && tail == 0 {
@@ -1846,6 +1871,21 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 				}
 				if at < 0 {
 					at, overHyphen = lastShy, lastShy >= 0
+				}
+				if j := l.splitRubyBack(&items, &later, li, at, stack, avail-cut, b.st.Direction == "rtl"); j >= 0 {
+					// A ruby column after the last break opportunity
+					// breaks inside instead, and its first piece ends the
+					// line.
+					li = li[:j+1]
+					i = li[j] + 1
+					for n := len(pending) - 1; n >= 0; n-- {
+						if pendingAt[n] >= i {
+							pending[n].placed = false
+							pending = append(pending[:n], pending[n+1:]...)
+							pendingAt = append(pendingAt[:n], pendingAt[n+1:]...)
+						}
+					}
+					break fill
 				}
 				if at >= 0 {
 					// Inline boxes without start edges that begin at the
