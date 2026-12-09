@@ -97,6 +97,7 @@ type Document struct {
 	unoriented map[string]image.Image
 	wanted     map[string]bool
 	svgs       map[svgKey]image.Image // inline <svg> drawn, see inlineSVG
+	svgData    map[string]string      // the images of SVG <image> elements as data: URLs, see svgImageData
 	// The elements of SVG files that clip-path and mask-image refer to,
 	// by their markup; see svgTree.
 	svgTrees map[string]*html.Node
@@ -491,6 +492,8 @@ func (d *Document) SetImageData(u string, img image.Image, data []byte) {
 			d.Images[k] = d.imageView(u, img)
 		}
 	}
+	// Inline SVG drawn before is drawn again, with the image.
+	d.svgs = nil
 	if img == nil {
 		d.failed[u] = true
 		return

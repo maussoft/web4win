@@ -612,6 +612,21 @@ func (w *svgWriter) element(c *xhtml.Node, env svgEnv, root bool, extra [][2]str
 		}
 		w.b.WriteString("</g>")
 		return
+	case c.Data == "image":
+		// The renderer draws images in data: URLs: another image is
+		// written as one once it is loaded.
+		href := strings.TrimSpace(attrOf(c, "href"))
+		if href == "" {
+			href = strings.TrimSpace(attrOf(c, "xlink:href"))
+		}
+		data := w.d.svgImageData(href, w.st)
+		if data == "" {
+			return
+		}
+		attrs = setAttr(drop("href", "xlink:href"), "href", data)
+		w.open("image", attrs)
+		w.b.WriteString("</image>")
+		return
 	case c.Data == "svg" && !root:
 		w.viewport(c, env, extra)
 		return
