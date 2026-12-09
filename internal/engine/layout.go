@@ -1806,9 +1806,12 @@ func (l *layouter) layoutAbsolute(b *Box) {
 	top, bottom := st.Top.Resolve(cb.H), st.Bottom.Resolve(cb.H)
 	cssH := b.definiteHeight(cb.H)
 	b.ratioGrow = false
+	// Size containment sets the height of the contents, not the one
+	// that the insets give.
+	insetH := !autoT && !autoB && b.kind != kReplaced && b.kind != kTable && !st.Height.Content() && alignY == ""
 	if ratioH >= 0 {
 		cssH = ratioH
-	} else if ch := b.containHeight(cb.H); ch >= 0 {
+	} else if ch := b.containHeight(cb.H); ch >= 0 && !insetH {
 		cssH = ch
 	} else if rh := b.ratioHeight(cb.H); rh >= 0 && b.kind != kFlex && b.kind != kGrid {
 		cssH, b.ratioGrow = rh, b.ratioGrows()
