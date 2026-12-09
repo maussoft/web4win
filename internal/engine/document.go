@@ -96,6 +96,9 @@ type Document struct {
 	unoriented map[string]image.Image
 	wanted     map[string]bool
 	svgs       map[svgKey]image.Image // inline <svg> drawn, see inlineSVG
+	// The elements of SVG files that clip-path and mask-image refer to,
+	// by their markup; see svgTree.
+	svgTrees map[string]*html.Node
 
 	// The web fonts, see fontface.go.
 	faces     []*fontFace

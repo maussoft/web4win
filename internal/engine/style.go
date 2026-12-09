@@ -182,14 +182,17 @@ type Style struct {
 	OutlineColor                   css.Color
 	OutlineOffset                  float64
 	outlineWSet, outlineColorSet   bool
-	inlineOrigin                   bool       // inline-level before it was made a block
-	Mask                           bool       // mask-image is set
-	ContainPaint                   bool       // contain: paint clips like overflow
-	containerType                  uint8      // container-type: 1 for inline-size, 3 for size, which contain the size
-	containerNames                 []string   // container-name
-	cqW, cqH                       float64    // the sizes the cq units are of, see cqKids
-	cqKids                         [2]float64 // cqW and cqH of the children: those of the element when it is a size container
-	boxParent                      string     // the display of the parent box, past display: contents
+	inlineOrigin                   bool         // inline-level before it was made a block
+	Mask                           bool         // a layer of mask-image is not none
+	Masks                          MaskLayers   // the mask layer properties
+	ClipPath                       *ClipPath    // clip-path, nil for none
+	BorderShape                    *borderShape // border-shape, nil for none
+	ContainPaint                   bool         // contain: paint clips like overflow
+	containerType                  uint8        // container-type: 1 for inline-size, 3 for size, which contain the size
+	containerNames                 []string     // container-name
+	cqW, cqH                       float64      // the sizes the cq units are of, see cqKids
+	cqKids                         [2]float64   // cqW and cqH of the children: those of the element when it is a size container
+	boxParent                      string       // the display of the parent box, past display: contents
 	rootSize, vw, vh, scale        float64
 	initial                        bool        // the style of the parent of the root element
 	rootLH                         float64     // the line height of the root, for rlh
@@ -474,7 +477,9 @@ func (s *Style) containsFixed() bool {
 
 // grouped tells that the box with the style paints as a group, which is
 // faded or filtered as a whole.
-func (s *Style) grouped() bool { return s.Opacity < 1 || s.Filtered }
+func (s *Style) grouped() bool {
+	return s.Opacity < 1 || s.Filtered || s.ClipPath != nil || s.Mask
+}
 
 func (s *Style) outOfFlow() bool { return s.Position == "absolute" || s.Position == "fixed" }
 
@@ -995,10 +1000,6 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		}
 	case "border-image", "border-image-source", "border-image-slice", "border-image-width", "border-image-outset", "border-image-repeat":
 		s.setBorderImage(prop, v, baseURL)
-	case "image-orientation":
-		if lv == "from-image" || lv == "none" {
-			s.NoOrient = lv == "none"
-		}
 	case "image-rendering":
 		switch lv {
 		case "auto", "smooth", "high-quality", "optimizequality", "-webkit-optimize-contrast":
@@ -1656,7 +1657,18 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		if !ok || name != "rect" {
 			return
 		}
-		f := css.Fields(strings.ReplaceAll(args, ",", " "))
+		// Four values, all separated by commas or none.
+		f := css.Fields(args)
+		if strings.Contains(args, ",") {
+			g := css.Groups(f)
+			f = nil
+			for _, x := range g {
+				if len(x) != 1 {
+					return
+				}
+				f = append(f, x[0])
+			}
+		}
 		if len(f) != 4 {
 			return
 		}
@@ -1723,9 +1735,41 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		if g := css.Groups(css.Fields(lv)); len(g) > 0 && len(g[len(g)-1]) == 1 && validCursor(g) {
 			s.Cursor = g[len(g)-1][0]
 		}
-	case "mask", "mask-image", "-webkit-mask", "-webkit-mask-image":
-		if validMask(lv, strings.HasSuffix(prop, "-image")) {
-			s.Mask = lv != "none"
+	case "mask", "-webkit-mask":
+		s.setMask(v, baseURL)
+	case "mask-image", "mask-repeat", "mask-position", "mask-position-x", "mask-position-y", "mask-size",
+		"mask-origin", "mask-clip", "mask-mode", "mask-composite":
+		s.setMaskList(prop, v, baseURL, false)
+	case "-webkit-mask-image", "-webkit-mask-repeat", "-webkit-mask-position", "-webkit-mask-position-x",
+		"-webkit-mask-position-y", "-webkit-mask-size", "-webkit-mask-origin", "-webkit-mask-clip", "-webkit-mask-composite":
+		s.setMaskList(prop[len("-webkit-"):], v, baseURL, true)
+	case "clip-path", "-webkit-clip-path":
+		if cp, ok := s.parseClipPath(v, baseURL); ok {
+			s.ClipPath = cp
+		}
+	case "border-shape":
+		if lv == "none" {
+			s.BorderShape = nil
+			return
+		}
+		if bs, ok := s.parseBorderShape(v); ok {
+			s.BorderShape = bs
+		}
+	case "image-orientation":
+		switch {
+		case lv == "none":
+			s.NoOrient = true
+		case lv == "from-image":
+			s.NoOrient = false
+		default:
+			// The angles of CSS Images 3, which are deprecated.
+			f := css.Fields(lv)
+			if len(f) == 0 || len(f) > 2 || len(f) == 2 && f[1] != "flip" {
+				return
+			}
+			if _, ok := parseAngle(f[0]); ok || f[0] == "flip" && len(f) == 1 {
+				s.NoOrient = false
+			}
 		}
 	case "margin-trim":
 		if t, ok := marginTrim(lv); ok {
@@ -2648,6 +2692,32 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.CaptionBottom = p.CaptionBottom
 	case "clip":
 		s.ClipRect = p.ClipRect
+	case "clip-path", "-webkit-clip-path":
+		s.ClipPath = p.ClipPath
+	case "border-shape":
+		s.BorderShape = p.BorderShape
+	case "mask", "-webkit-mask":
+		s.Masks, s.Mask = p.Masks, p.Mask
+	case "mask-image", "-webkit-mask-image":
+		s.Masks.Images, s.Mask = p.Masks.Images, p.Mask
+	case "mask-repeat", "-webkit-mask-repeat":
+		s.Masks.Repeat = p.Masks.Repeat
+	case "mask-position", "-webkit-mask-position":
+		s.Masks.PosX, s.Masks.PosY = p.Masks.PosX, p.Masks.PosY
+	case "mask-position-x", "-webkit-mask-position-x":
+		s.Masks.PosX = p.Masks.PosX
+	case "mask-position-y", "-webkit-mask-position-y":
+		s.Masks.PosY = p.Masks.PosY
+	case "mask-size", "-webkit-mask-size":
+		s.Masks.Size = p.Masks.Size
+	case "mask-origin", "-webkit-mask-origin":
+		s.Masks.Origin = p.Masks.Origin
+	case "mask-clip", "-webkit-mask-clip":
+		s.Masks.Clip = p.Masks.Clip
+	case "mask-mode":
+		s.Masks.Mode = p.Masks.Mode
+	case "mask-composite", "-webkit-mask-composite":
+		s.Masks.Composite = p.Masks.Composite
 	case "background-position":
 		s.Bg.PosX, s.Bg.PosY = p.Bg.PosX, p.Bg.PosY
 	case "background-position-x":

@@ -1898,6 +1898,13 @@ func splitInlines(kids []*Box) []*Box {
 						st.Filtered = true
 						st.Filters = append(slices.Clip(st.Filters), usedFilters(k.st)...)
 					}
+					// And masked, with its own box.
+					if k.st.Mask && !st.Mask {
+						st.Mask, st.Masks = true, k.st.Masks
+					}
+					if k.st.ClipPath != nil && st.ClipPath == nil {
+						st.ClipPath = k.st.ClipPath
+					}
 					c.st = &st
 				}
 				pieces = append(pieces, c)

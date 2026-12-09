@@ -74,6 +74,15 @@ func (i *Image) LogicalSize() (float64, float64) { return i.W, i.H }
 
 var currentColorRe = regexp.MustCompile(`(?i)currentcolor`)
 
+// rgbFuncRe finds rgb() and rgba() in any case, which oksvg reads only in
+// lower case.
+var rgbFuncRe = regexp.MustCompile(`(?i)\brgba?\(`)
+
+// hiddenRe finds the elements that are not drawn where they are, but
+// where something refers to them: clip paths and masks, which oksvg
+// would draw.
+var hiddenRe = regexp.MustCompile(`(?s)<(clipPath|mask)\b(?:[^>]*/>|.*?</(?:clipPath|mask)\s*>)`)
+
 // IsSVG tells whether data looks like an SVG file.
 func IsSVG(data []byte) bool {
 	head := strings.TrimSpace(string(data[:min(len(data), 1024)]))
@@ -164,6 +173,8 @@ func renderPart(src string, fw, fh float64, part image.Rectangle, units float64,
 		}
 	}
 	src = currentColorRe.ReplaceAllString(src, fmt.Sprintf("#%02x%02x%02x", cur.R, cur.G, cur.B))
+	src = rgbFuncRe.ReplaceAllStringFunc(src, strings.ToLower)
+	src = hiddenRe.ReplaceAllString(src, "")
 	src = fixArcs(src)
 	src, grain := noises(src)
 	// Percentages are resolved below, once the viewport is known.

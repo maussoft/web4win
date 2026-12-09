@@ -7,7 +7,6 @@ css/filter-effects/animation/css-filters-animation-invert.html
 css/filter-effects/animation/css-filters-animation-saturate.html
 css/filter-effects/backdrop-filter-3d-transform-perspective.html
 css/filter-effects/backdrop-filter-backdrop-root-clip-path-2.html
-css/filter-effects/backdrop-filter-backdrop-root-mask.html
 css/filter-effects/backdrop-filter-basic.html
 css/filter-effects/backdrop-filter-clip-radius-zoom.html
 css/filter-effects/backdrop-filter-clip-rect-2.html

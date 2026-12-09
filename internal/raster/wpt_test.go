@@ -168,6 +168,11 @@ func TestWPTFilterEffects(t *testing.T) {
 	runWPT(t, "css/filter-effects", "testdata/wpt-filter-effects-fail.txt")
 }
 
+// TestWPTMasking runs the reftests of css/css-masking, see runWPT.
+func TestWPTMasking(t *testing.T) {
+	runWPT(t, "css/css-masking", "testdata/wpt-masking-fail.txt")
+}
+
 // runWPT renders each reftest under dir and its reference and compares
 // them. The tests that fail are listed in the file fails; the test fails
 // when another one fails, and logs the listed ones that pass.

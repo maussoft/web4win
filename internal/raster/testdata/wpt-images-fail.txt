@@ -10,6 +10,4 @@ css/css-images/image-orientation/image-orientation-none-cross-origin-border-imag
 css/css-images/image-orientation/image-orientation-none-cross-origin-border-image.sub.html
 css/css-images/image-orientation/image-orientation-none-image-document.html
 css/css-images/image-set/image-set-resolution-003.html
-css/css-images/object-view-box-contain-intrinsic-size.html
-css/css-images/object-view-box-size-containment.html
 css/css-images/svg-script-is-ignored.html

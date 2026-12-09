@@ -692,12 +692,12 @@ func opsBounds(ops []engine.Op, sx, sy float64) (x0, y0, x1, y1 float64) {
 	return
 }
 
-// filterLayer paints the operations ops of a layer with filters, see
-// engine.OpLayer, with opacity alpha. They are drawn twice, on black and
-// on white, which gives the colour and the alpha of each pixel, then
-// filtered and blended in. It reports false when the layer is too large,
-// to be drawn without its filters.
-func (p *gdiPainter) filterLayer(ops []engine.Op, fs []engine.Filter, sx, sy, alpha float64) bool {
+// filterLayer paints the operations ops of a layer with filters or a
+// mask, see engine.OpLayer, with opacity alpha. They are drawn twice, on
+// black and on white, which gives the colour and the alpha of each pixel,
+// then filtered, masked and blended in. It reports false when the layer
+// is too large, to be drawn without its filters and mask.
+func (p *gdiPainter) filterLayer(ops []engine.Op, fs []engine.Filter, mask *engine.Mask, sx, sy, alpha float64) bool {
 	var clip struct{ l, t, r, b int32 }
 	if k, _, _ := procGetClipBox.Call(p.hdc, uintptr(unsafe.Pointer(&clip))); k == 0 || k == 1 { // ERROR, NULLREGION
 		return true
@@ -717,6 +717,51 @@ func (p *gdiPainter) filterLayer(ops []engine.Op, fs []engine.Filter, sx, sy, al
 	if w*h > 8<<20 {
 		return false
 	}
+	px, out, ok := p.drawRGBA(ops, sx, sy, l, t, w, h)
+	if !ok {
+		return false
+	}
+	defer out.free()
+	if len(fs) > 0 {
+		engine.ApplyFilters(px, w, h, fs)
+	}
+	if mask != nil {
+		cov := mask.Coverage(l, t, w, h, sx, sy, func(ops []engine.Op) []float32 {
+			mpx, d, ok := p.drawRGBA(ops, sx, sy, l, t, w, h)
+			if !ok {
+				return make([]float32, w*h*4)
+			}
+			d.free()
+			return mpx
+		})
+		for i, c := range cov {
+			for k := range 4 {
+				px[i*4+k] *= c
+			}
+		}
+	}
+	buf := out.buf
+	to8 := func(v float32) byte { return byte(math.Round(float64(max(0, min(1, v))) * alpha * 255)) }
+	for i := 0; i < len(buf); i += 4 {
+		buf[i], buf[i+1], buf[i+2], buf[i+3] = to8(px[i+2]), to8(px[i+1]), to8(px[i]), to8(px[i+3])
+	}
+	blend := uintptr(255<<16 | 1<<24) // AC_SRC_OVER, constant 255, AC_SRC_ALPHA
+	procAlphaBlend.Call(p.hdc, uintptr(l), uintptr(t), uintptr(w), uintptr(h), out.dc, 0, 0, uintptr(w), uintptr(h), blend)
+	return true
+}
+
+// drawnDIB is a DIB that drawRGBA drew in, with its pixels.
+type drawnDIB struct {
+	*dib
+	buf []byte
+}
+
+// drawRGBA draws the operations ops, scrolled by (sx, sy), in the w by h
+// pixels at (l, t), twice, on black and on white, which gives the colour
+// and the alpha of each pixel: it returns them premultiplied, red, green,
+// blue and alpha from 0 to 1, and the DIB drawn on black, which the
+// caller frees. It reports false when the DIBs cannot be made.
+func (p *gdiPainter) drawRGBA(ops []engine.Op, sx, sy float64, l, t, w, h int) ([]float32, drawnDIB, bool) {
 	var dibs [2]*dib
 	var bufs [2][]byte
 	for k := range dibs {
@@ -724,10 +769,10 @@ func (p *gdiPainter) filterLayer(ops []engine.Op, fs []engine.Filter, sx, sy, al
 			for _, d := range dibs[:k] {
 				d.free()
 			}
-			return false
+			return nil, drawnDIB{}, false
 		}
-		defer dibs[k].free()
 	}
+	defer dibs[1].free()
 	for i := range bufs[1] {
 		bufs[1][i] = 255
 	}
@@ -756,14 +801,7 @@ func (p *gdiPainter) filterLayer(ops []engine.Op, fs []engine.Filter, sx, sy, al
 		}
 		px[i+3] = float32(cov)
 	}
-	engine.ApplyFilters(px, w, h, fs)
-	to8 := func(v float32) byte { return byte(math.Round(float64(max(0, min(1, v))) * alpha * 255)) }
-	for i := 0; i < len(black); i += 4 {
-		black[i], black[i+1], black[i+2], black[i+3] = to8(px[i+2]), to8(px[i+1]), to8(px[i]), to8(px[i+3])
-	}
-	blend := uintptr(255<<16 | 1<<24) // AC_SRC_OVER, constant 255, AC_SRC_ALPHA
-	procAlphaBlend.Call(p.hdc, uintptr(l), uintptr(t), uintptr(w), uintptr(h), dibs[0].dc, 0, 0, uintptr(w), uintptr(h), blend)
-	return true
+	return px, drawnDIB{dibs[0], black}, true
 }
 
 // clipEnd returns the index of the OpUnclip of the OpClip at i, or
@@ -880,14 +918,14 @@ func (p *gdiPainter) paint(ops []engine.Op, sx0, sy0 float64) {
 				i = j
 				continue
 			}
-			if len(op.Filters) > 0 {
-				// Filtered: drawn here, up to its end.
+			if len(op.Filters) > 0 || op.Mask != nil {
+				// Filtered or masked: drawn here, up to its end.
 				j := layerEnd(ops, i)
 				sx, sy := sx0, sy0
 				if op.Fixed {
 					sx, sy = 0, 0
 				}
-				if p.filterLayer(ops[i+1:j], op.Filters, sx, sy, alphas[len(alphas)-1]*op.Width) {
+				if p.filterLayer(ops[i+1:j], op.Filters, op.Mask, sx, sy, alphas[len(alphas)-1]*op.Width) {
 					i = j
 					continue
 				}
