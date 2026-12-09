@@ -824,8 +824,15 @@ func (z *itemizer) text(s string, st *Style) {
 			case ' ', '\t', '\n', '\r':
 				if r == '\n' && st.preserveBreaks() {
 					flush()
-					if n := len(z.items); n > 0 && z.items[n-1].kind == itSpace && z.items[n-1].collapsible {
-						z.items = z.items[:n-1]
+					// The collapsible space before it goes, also before
+					// inline box edges.
+					for n := len(z.items) - 1; n >= 0; n-- {
+						if it := z.items[n]; it.kind == itSpace && it.collapsible {
+							z.items = slices.Delete(z.items, n, n+1)
+						} else if it.kind == itOpen || it.kind == itClose {
+							continue
+						}
+						break
 					}
 					z.add(item{kind: itBreak, st: st, font: f})
 					z.lastSpace, z.midWord = true, false
