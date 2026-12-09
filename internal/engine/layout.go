@@ -488,6 +488,12 @@ func (b *Box) establishesBFC() bool {
 	if st.floats() || st.outOfFlow() || st.ListRoot || clampsLines(b) || b.kind == kBlock && st.Cols.multicol() || b.spanner {
 		return true
 	}
+	// Layout and paint containment make an independent formatting context
+	// (CSS Containment 2, 3.3 and 3.5), and so does a size container,
+	// though it does not contain its layout (CSS Conditional 5).
+	if st.ContainPaint || st.Cols.containLayout || st.containerType != 0 {
+		return true
+	}
 	// overflow: clip does not make a formatting context (css-overflow-3).
 	if st.Overflow != "visible" && st.Overflow != "clip" && !viewportOverflow(b) {
 		return true
