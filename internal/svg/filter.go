@@ -506,9 +506,11 @@ func (c *fctx) run(n *xnode) *fimg {
 		c.offset(out, conv(in1), dx, dy)
 	case "feGaussianBlur":
 		sx, sy, ok := c.pair(n.attrs["stdDeviation"], 0)
-		if !ok || sx < 0 || sy < 0 {
+		if !ok {
 			return out // an error: transparent
 		}
+		// A negative deviation is taken as zero: no blur that way.
+		sx, sy = max(sx, 0), max(sy, 0)
 		sx, sy = c.scaleLen(sx, sy)
 		c.copyRect(out.px, conv(in1).px, r)
 		blurImage(out.px, c.w, c.h, r, sx, sy)
@@ -1080,9 +1082,10 @@ func (c *fctx) tile(out, in *fimg) {
 // dropShadow draws in over its shadow.
 func (c *fctx) dropShadow(out, in *fimg, n *xnode, linear bool) {
 	sx, sy, ok := c.pair(n.attrs["stdDeviation"], 2)
-	if !ok || sx < 0 || sy < 0 {
+	if !ok {
 		return
 	}
+	sx, sy = max(sx, 0), max(sy, 0)
 	sx, sy = c.scaleLen(sx, sy)
 	dx, dy := c.lengths(n.attrs["dx"], n.attrs["dy"], 2, 2)
 	col := c.floodColor(out, n, "flood-color", "black", "flood-opacity", linear)
