@@ -13,7 +13,7 @@ Script-driven tests (testharness.js, Acid3) are out of scope.
 Each suite runs as its own test (`TestWPTCSS2`, `TestWPTSelectors` and so
 on) with its own list of known failures in
 `internal/raster/testdata/wpt-*-fail.txt`. Counts are of main after
-v0.1.22.
+v0.1.23.
 
 - **css/CSS2**: 5803 of 5860 pass.
   - [x] XHTML, bidi, collapsing borders, outlines, floats, clearance and
@@ -344,29 +344,57 @@ v0.1.22.
     full `@property`), scroll-state(), vertical writing modes
   - [ ] `@keyframes` in `@media` and `@supports` (at-media-content-003,
     at-supports-content-003): needs animations
-- **css/css-images**: 247 of 428 pass.
+- **css/css-images**: 416 of 428 pass.
   - [x] linear, radial and conic gradients, `image-set()`
-  - [ ] `in <colorspace>` interpolation of gradients (all mix in sRGB),
-    `cross-fade()`, `image()`, `image-orientation`, `object-view-box`,
-    `object-fit` with SVG
-- **css/filter-effects**: 170 of 326 pass.
+  - [x] `object-fit` and `object-position` with SVG images (all
+    `preserveAspectRatio` values, sharp at the used size), `object-view-box`
+  - [x] gradients `in <colorspace>` with hue methods (Oklab when a stop is
+    not a legacy color), `image()`, `cross-fade()`, image-set `type()`
+    and resolutions (also srcset densities), `image-orientation` from
+    EXIF in JPEG and PNG (eXIf and ImageMagick zTXt), `image-rendering`
+  - [ ] `.sub` cross-origin tests (the runner does not substitute WPT
+    hosts), iframes and image documents, per-element `color-scheme`
+    (image-light-dark), image markers inside (image-set-resolution-003),
+    fallbacks-and-annotations004/005 (their references cannot match)
+- **css/filter-effects**: 264 of 326 pass.
   - [x] the `filter` functions, in the test painter and on GDI, as
     stacking contexts and containing blocks
-  - [ ] `url()` SVG filters, `backdrop-filter`, the `filter()` image
-    function, animations; on GDI glyphs reaching past the estimated
-    bounds of a filtered group are cut
+  - [x] `url()` SVG filters with all primitives but feImage, filter and
+    primitive regions, linearRGB, on HTML and inline SVG elements;
+    `backdrop-filter` (also on GDI); paused animations of filters
+  - [ ] feImage, the `filter()` image function on gradients, iframes and
+    external resources, transforms (filter-scale-001,
+    backdrop-filter-on-transformed-layer), backdrop isolation,
+    backdrop-filter-reference-filter (its reference inverts in sRGB);
+    on GDI glyphs reaching past the estimated bounds of a filtered group
+    are cut
+- **css/css-borders**: 151 of 239 pass.
+  - [x] `border-image` with all longhands, on inlines broken over lines
+    (slice and clone) and on GDI
+  - [ ] `border-shape` (a minimal one draws the border along the shape),
+    `corner-shape`, the border-radius side shorthands,
+    border-image-color-scheme
+- **css/css-masking**: 240 of 298 pass.
+  - [x] `clip-path` with all basic shapes and reference boxes, `url()` to
+    SVG `<clipPath>`; `mask` and its longhands with images, gradients and
+    SVG `<mask>`, composite and mode; `clip: rect()`; in the test painter
+    and on GDI
+  - [ ] CSS clip-path and mask on elements inside SVG (about 30, no CSS
+    styling of SVG children), zoom, animations, mix-blend-mode, vertical
+    writing modes, antialiasing of curved clip paths
 
 ## Other open work
 
 Found while fixing the above, outside the reftests:
 
-- `mask-image` is parsed only, `border-image` is not implemented.
 - A `<select>` sits on its bottom edge, not its text baseline (text
   fields do now): the tall test fonts break 5 WPT select tests with it.
-- SVG `feTurbulence` is drawn only on rects (usecue.com grain); other
-  SVG filter primitives are ignored.
-- SVG `clip-path` is ignored (oksvg); a newer oksvg parses `fill-rule`
-  itself, which would replace the pre-pass in internal/svg/scan.go.
+- SVG `clip-path` and `mask` attributes on elements inside an SVG image
+  are ignored (oksvg); a newer oksvg parses `fill-rule` itself, which
+  would replace the pre-pass in internal/svg/scan.go.
+- The WPT runner does not fill in `{{hosts}}` and port templates of
+  `.sub` tests; doing it needs CORS checks in the loader first, or the
+  cross-origin negative tests of css-values load what they must not.
 - The Windows painter rounds letter-spacing of right-to-left runs to
   whole pixels (left-to-right runs are placed letter by letter).
 - Web fonts that GDI refuses now fall back to the next families of the
