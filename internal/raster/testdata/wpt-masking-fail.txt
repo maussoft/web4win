@@ -21,5 +21,4 @@ css/css-masking/mask-image/mask-clip-6.html
 css/css-masking/mask-image/mask-image-cross-site-iframe-offset.sub.html
 css/css-masking/mask-image/mask-image-svg-foreignobject-zoomed.html
 css/css-masking/mask-image/mask-image-svg-gradient-zoomed.html
-css/css-masking/mask-svg-content/mask-in-pattern-different-scales.svg
 css/css-masking/mask-svg-content/mask-with-rotation.svg

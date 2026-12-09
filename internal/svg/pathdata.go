@@ -179,9 +179,6 @@ func PathLength(d string) float64 {
 		up := cmd &^ 0x20
 		rel := cmd != up
 		n := pathArgs[up]
-		if up == 'A' {
-			return 0
-		}
 		args := make([]float64, n)
 		if i+n-1 >= len(f) {
 			return 0
@@ -221,6 +218,10 @@ func PathLength(d string) float64 {
 		case 'Z':
 			total += math.Hypot(sx-x, sy-y)
 			x, y = sx, sy
+		case 'A':
+			nx, ny := ox+args[5], oy+args[6]
+			total += arcLength(x, y, args[0], args[1], args[2], args[3] != 0, args[4] != 0, nx, ny)
+			x, y = nx, ny
 		case 'C', 'S', 'Q', 'T':
 			var pts [][2]float64
 			switch up {
@@ -246,6 +247,56 @@ func PathLength(d string) float64 {
 			x, y = pts[len(pts)-1][0], pts[len(pts)-1][1]
 		}
 		last = up
+	}
+	return total
+}
+
+// arcLength returns the length of the elliptical arc from x1, y1 to x2,
+// y2 with radii rx and ry turned by phi degrees, and the large-arc and
+// sweep flags, from its centre (SVG 2, B.2.4), flattened.
+func arcLength(x1, y1, rx, ry, phi float64, large, sweep bool, x2, y2 float64) float64 {
+	rx, ry = math.Abs(rx), math.Abs(ry)
+	if rx == 0 || ry == 0 {
+		return math.Hypot(x2-x1, y2-y1)
+	}
+	if x1 == x2 && y1 == y2 {
+		return 0
+	}
+	sin, cos := math.Sincos(phi * math.Pi / 180)
+	dx, dy := (x1-x2)/2, (y1-y2)/2
+	px, py := cos*dx+sin*dy, -sin*dx+cos*dy
+	// Radii too small are scaled up.
+	if l := px*px/(rx*rx) + py*py/(ry*ry); l > 1 {
+		rx, ry = rx*math.Sqrt(l), ry*math.Sqrt(l)
+	}
+	num := rx*rx*ry*ry - rx*rx*py*py - ry*ry*px*px
+	den := rx*rx*py*py + ry*ry*px*px
+	k := 0.0
+	if den > 0 && num > 0 {
+		k = math.Sqrt(num / den)
+	}
+	if large == sweep {
+		k = -k
+	}
+	cx, cy := k*rx*py/ry, -k*ry*px/rx
+	angle := func(ux, uy, vx, vy float64) float64 {
+		return math.Atan2(ux*vy-uy*vx, ux*vx+uy*vy)
+	}
+	t1 := angle(1, 0, (px-cx)/rx, (py-cy)/ry)
+	dt := angle((px-cx)/rx, (py-cy)/ry, (-px-cx)/rx, (-py-cy)/ry)
+	if !sweep && dt > 0 {
+		dt -= 2 * math.Pi
+	} else if sweep && dt < 0 {
+		dt += 2 * math.Pi
+	}
+	const n = 64
+	total := 0.0
+	qx, qy := rx*math.Cos(t1), ry*math.Sin(t1)
+	for i := 1; i <= n; i++ {
+		t := t1 + dt*float64(i)/n
+		ex, ey := rx*math.Cos(t), ry*math.Sin(t)
+		total += math.Hypot(ex-qx, ey-qy)
+		qx, qy = ex, ey
 	}
 	return total
 }

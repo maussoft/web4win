@@ -166,6 +166,21 @@ func (i *Image) Linked(under, over map[string]string) *Image {
 	return m
 }
 
+// LinkedSrc returns the markup of the image with the linked parameters
+// under, which those of the fragment of its URL override.
+func (i *Image) LinkedSrc(under map[string]string) string {
+	if len(under) == 0 {
+		return i.Src
+	}
+	merged := map[string]string{}
+	for _, m := range []map[string]string{under, i.Params} {
+		for k, v := range m {
+			merged[k] = v
+		}
+	}
+	return WithParams(i.raw(), merged)
+}
+
 // raw returns the markup with its env() references.
 func (i *Image) raw() string {
 	if i.Raw != "" {

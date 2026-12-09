@@ -5,6 +5,8 @@ import (
 	"encoding/base64"
 	"image"
 	"image/png"
+	"maps"
+	"slices"
 	"strings"
 
 	"image/color"
@@ -95,8 +97,9 @@ func (d *Document) svgImage(img *svg.Image, w, h int, scale float64, fill bool) 
 
 // svgImageData returns the image at the URL href of an SVG <image> as a
 // data: URL, for the renderer, which reads no other: "" when it is not
-// loaded yet, which asks for it, or failed.
-func (d *Document) svgImageData(href string, st *Style) string {
+// loaded yet, which asks for it, or failed. An SVG image gets the linked
+// parameters params.
+func (d *Document) svgImageData(href string, st *Style, params map[string]string) string {
 	if href == "" {
 		return ""
 	}
@@ -114,12 +117,16 @@ func (d *Document) svgImageData(href string, st *Style) string {
 	if img != d.Images[u] {
 		key += "\x00unoriented"
 	}
+	for _, k := range slices.Sorted(maps.Keys(params)) {
+		key += "\x00" + k + ":" + params[k]
+	}
 	if m, ok := d.svgData[key]; ok {
 		return m
 	}
 	var out string
 	if si, ok := img.(*svg.Image); ok && si.Src != "" {
-		out = "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(si.Src))
+		src := si.LinkedSrc(params)
+		out = "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(src))
 		if _, frag, ok := strings.Cut(u, "#"); ok {
 			out += "#" + frag
 		}
@@ -143,6 +150,9 @@ type svgKey struct {
 	c    css.Color
 	fill bool
 	m    int
+	t    affine      // the transform of an inline <svg>, see inlineSVGAffine
+	out  image.Point // and the size it is drawn at
+	clip bool
 }
 
 // inlineSVG draws an inline <svg> element at w by h device pixels, with c
@@ -151,7 +161,17 @@ type svgKey struct {
 // cannot be drawn. The images are kept, as a page is painted again on
 // every scroll.
 func (d *Document) inlineSVG(n *html.Node, w, h, m int, scale float64, c css.Color, fonts FontSource) image.Image {
-	key := svgKey{n: n, w: w, h: h, c: c, m: m}
+	return d.inlineSVGAffine(n, w, h, m, nil, image.Point{}, false, scale, c, fonts)
+}
+
+// inlineSVGAffine is inlineSVG for an element whose pixels are mapped by
+// t, when it is not nil, into an image of size out. With clip the
+// viewport clips its content.
+func (d *Document) inlineSVGAffine(n *html.Node, w, h, m int, t *affine, out image.Point, clip bool, scale float64, c css.Color, fonts FontSource) image.Image {
+	key := svgKey{n: n, w: w, h: h, c: c, m: m, out: out, clip: clip}
+	if t != nil {
+		key.t = *t
+	}
 	if img, ok := d.svgs[key]; ok {
 		return img
 	}
@@ -162,7 +182,11 @@ func (d *Document) inlineSVG(n *html.Node, w, h, m int, scale float64, c css.Col
 	src, pending := d.svgMarkup(n, st, float64(w)/scale, float64(h)/scale, fonts)
 	var img image.Image
 	cur := color.RGBA{c.R, c.G, c.B, 255}
-	if m > 0 {
+	if t != nil {
+		if rgba, err := svg.RenderInlineAffine(src, w, h, *t, out, clip, scale, cur); err == nil {
+			img = rgba
+		}
+	} else if m > 0 {
 		if rgba, err := svg.RenderInlinePart(src, w, h, image.Rect(-m, -m, w+m, h+m), scale, cur); err == nil {
 			img = rgba
 		}

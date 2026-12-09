@@ -72,6 +72,19 @@ type svgEnv struct {
 	ctxFill, ctxStroke string
 	text               svgTextEnv
 	hidden             bool // visibility: hidden or collapse
+	// The inherited fill and stroke when they use currentColor, which is
+	// the color of each element that inherits them; "" otherwise.
+	curPaint [2]string
+	// The patterns of the fill and stroke, see pattern, and the
+	// bounding boxes they are for when they are of the context element
+	// (nil for the element's own); those of the context element.
+	patterns    [2]svgPatternRef
+	patBoxes    [2]*[4]float64
+	ctxPatterns [2]svgPatternRef
+	ctxBox      *[4]float64
+	// The transforms from the user space to the viewport of the root,
+	// in CSS pixels, for what does not scale with them.
+	ctm string
 }
 
 // svgShapes are the elements that are drawn as one path.
@@ -82,10 +95,21 @@ var svgShapes = map[string]bool{"path": true, "rect": true, "circle": true, "ell
 // loaded yet.
 func (d *Document) svgMarkup(n *xhtml.Node, st *Style, vw, vh float64, fonts FontSource) (string, bool) {
 	w := &svgWriter{d: d, fonts: fonts, seen: map[*xhtml.Node]bool{}, vp: [2]float64{vw, vh}, st: st}
+	env := svgEnv{color: css.Color{A: 255}, fs: 16}
 	if vb := strings.Fields(strings.ReplaceAll(attrOf(n, "viewBox"), ",", " ")); len(vb) == 4 {
 		w.vp = [2]float64{svgNum(vb[2]), svgNum(vb[3])}
+		if w.vp[0] > 0 && w.vp[1] > 0 {
+			sx, sy := vw/w.vp[0], vh/w.vp[1]
+			if ax, _, slice := svgAspect(attrOf(n, "preserveAspectRatio")); ax >= 0 {
+				sx = min(sx, sy)
+				if slice {
+					sx = max(vw/w.vp[0], sy)
+				}
+				sy = sx
+			}
+			env.ctm = fmt.Sprintf("scale(%s %s)", numStr(sx), numStr(sy))
+		}
 	}
-	env := svgEnv{color: css.Color{A: 255}, fs: 16}
 	if st != nil {
 		env.color, env.vars, env.fs = st.Color, st.Vars, st.FontSize/max(st.scale, 1e-9)
 		env.hidden = st.Visibility == "hidden" || st.Visibility == "collapse"
@@ -259,14 +283,39 @@ func (w *svgWriter) props(c *xhtml.Node, env svgEnv) (map[string]string, svgEnv)
 	case "visible":
 		env.hidden = false
 	}
-	// The color presentation attribute is below every rule.
-	v, ok := props["color"]
-	if !ok {
-		v, ok = getAttr(c, "color")
-	}
-	if ok {
-		if col, cur, ok := css.ParseColor(strings.TrimSpace(v)); ok && !cur {
-			env.color = col
+	env.color = svgOwnColor(c, props, env.color)
+	for i, p := range [2]string{"fill", "stroke"} {
+		v, ok := props[p]
+		if !ok {
+			v, ok = getAttr(c, p)
+		}
+		lv := strings.ToLower(strings.TrimSpace(v))
+		switch {
+		case !ok || lv == "inherit" || lv == "unset" || lv == "":
+			continue
+		case strings.Contains(lv, "currentcolor"):
+			env.curPaint[i] = v
+		default:
+			env.curPaint[i] = ""
+		}
+		env.patterns[i], env.patBoxes[i] = svgPatternRef{}, nil
+		switch lv {
+		case "context-fill":
+			env.patterns[i], env.patBoxes[i] = env.ctxPatterns[0], env.ctxBox
+		case "context-stroke":
+			env.patterns[i], env.patBoxes[i] = env.ctxPatterns[1], env.ctxBox
+		}
+		if strings.HasPrefix(lv, "url(") {
+			u := strings.TrimSpace(v)
+			if j := strings.IndexByte(u, ')'); j >= 0 {
+				u = u[:j+1]
+			}
+			if ref, ext, extURL := w.useRef(css.URL(u)); ref != nil && ref.Namespace == "svg" && ref.Data == "pattern" {
+				r := svgPatternRef{ref, ext, extURL}
+				if w.pattern(r).drawable() {
+					env.patterns[i] = r
+				}
+			}
 		}
 	}
 	if v, ok := props["font-size"]; ok {
@@ -279,6 +328,22 @@ func (w *svgWriter) props(c *xhtml.Node, env svgEnv) (map[string]string, svgEnv)
 		}
 	}
 	return props, env
+}
+
+// svgOwnColor returns the color of c, of properties props, that inherits
+// the color inherited.
+func svgOwnColor(c *xhtml.Node, props map[string]string, inherited css.Color) css.Color {
+	// The color presentation attribute is below every rule.
+	v, ok := props["color"]
+	if !ok {
+		v, ok = getAttr(c, "color")
+	}
+	if ok {
+		if col, cur, ok := css.ParseColor(strings.TrimSpace(v)); ok && !cur {
+			return col
+		}
+	}
+	return inherited
 }
 
 // svgUserLength returns a length in user units, with font size fs for em.
@@ -439,6 +504,9 @@ func svgTransform(v string) string {
 // attrs returns the attributes of c with the properties of the cascade
 // over them, in the order of c, the others after.
 func (w *svgWriter) attrs(c *xhtml.Node, props map[string]string, env svgEnv, root bool) [][2]string {
+	// currentColor is the color of c itself.
+	parent := env.color
+	env.color = svgOwnColor(c, props, env.color)
 	var out [][2]string
 	set := map[string]int{}
 	add := func(k, v string) {
@@ -491,6 +559,16 @@ func (w *svgWriter) attrs(c *xhtml.Node, props map[string]string, env svgEnv, ro
 			add(p, vv)
 		}
 	}
+	// A fill or stroke inherited with currentColor is in the color of c.
+	if !root && env.color != parent {
+		for i, p := range [2]string{"fill", "stroke"} {
+			if _, ok := set[p]; !ok && env.curPaint[i] != "" {
+				if v, ok := svgValue(p, env.curPaint[i], env); ok {
+					add(p, v)
+				}
+			}
+		}
+	}
 	// Percentages of the lengths of shapes are of the viewport.
 	switch c.Data {
 	case "rect", "circle", "ellipse", "line", "image", "use", "foreignObject":
@@ -522,9 +600,9 @@ func (w *svgWriter) attrs(c *xhtml.Node, props map[string]string, env svgEnv, ro
 			case "width", "height", "r", "rx", "ry":
 				if f, ok := svgUserLength(a[1], env.fs); ok && f < 0 {
 					if a[0] == "rx" || a[0] == "ry" {
-						// A negative radius of an ellipse is auto, the
-						// other one; both negative draw nothing.
-						if c.Data == "ellipse" {
+						// A negative radius of an ellipse or a
+						// rectangle is auto, the other one.
+						if c.Data != "circle" {
 							neg++
 							out[i][1] = "auto"
 						}
@@ -546,10 +624,33 @@ func (w *svgWriter) attrs(c *xhtml.Node, props map[string]string, env svgEnv, ro
 		}
 		return svgUserLength(v, env.fs)
 	}
-	k := 1.0
-	if pl := svgNum(attrOf(c, "pathLength")); pl > 0 && svgShapes[c.Data] {
-		if l := svgShapeLength(c.Data, out); l > 0 {
-			k = l / pl
+	// The author's length of the path: the path-length property over the
+	// pathLength attribute. Zero scales the dashes infinitely.
+	k, solid := 1.0, false
+	plv, fromCSS := props["path-length"]
+	has := fromCSS
+	if !has {
+		plv, has = getAttr(c, "pathLength")
+	}
+	if has && svgShapes[c.Data] {
+		var pl float64
+		var err error
+		if fromCSS {
+			var ok bool
+			if pl, ok = svgUserLength(plv, env.fs); !ok {
+				err = strconv.ErrSyntax
+			}
+		} else {
+			pl, err = strconv.ParseFloat(strings.TrimSpace(plv), 64)
+		}
+		switch {
+		case err != nil:
+		case pl > 0:
+			if l := svgShapeLength(c.Data, out); l > 0 {
+				k = l / pl
+			}
+		case pl == 0:
+			solid = true
 		}
 	}
 	for i, a := range out {
@@ -564,6 +665,10 @@ func (w *svgWriter) attrs(c *xhtml.Node, props map[string]string, env svgEnv, ro
 			}
 		case "stroke-dasharray":
 			if strings.EqualFold(strings.TrimSpace(a[1]), "none") {
+				continue
+			}
+			if solid {
+				out[i][1] = "none"
 				continue
 			}
 			var ds []string
@@ -765,6 +870,9 @@ func (w *svgWriter) element(c *xhtml.Node, env svgEnv, root bool, extra [][2]str
 	w.seen[c] = true
 	defer delete(w.seen, c)
 	attrs := w.attrs(c, props, env, root)
+	if t := getAttrOf(attrs, "transform"); t != "" && !root {
+		kenv.ctm = strings.TrimSpace(kenv.ctm + " " + t)
+	}
 	kenv.fs = svgFontSize(attrs, props, env.fs, kenv.fs)
 	kenv.text = w.textEnv(c, props, attrs, kenv)
 	if hiddenFiltered {
@@ -862,6 +970,16 @@ func (w *svgWriter) element(c *xhtml.Node, env svgEnv, root bool, extra [][2]str
 		if kenv.ctxFill == "" {
 			kenv.ctxFill = "black"
 		}
+		kenv.ctxPatterns, kenv.ctxBox = kenv.patterns, nil
+		if kenv.patterns != [2]svgPatternRef{} {
+			var ra [][2]string
+			for _, a := range ref.Attr {
+				ra = append(ra, [2]string{attrName(a), a.Val})
+			}
+			if x, y, bw, bh, ok := svgShapeBox(ref, ra, false); ok {
+				kenv.ctxBox = &[4]float64{x, y, bw, bh}
+			}
+		}
 		if ref.Data == "symbol" {
 			w.viewport(ref, kenv, sub)
 		} else {
@@ -881,7 +999,7 @@ func (w *svgWriter) element(c *xhtml.Node, env svgEnv, root bool, extra [][2]str
 		if href == "" {
 			href = strings.TrimSpace(attrOf(c, "xlink:href"))
 		}
-		data := w.d.svgImageData(href, w.st)
+		data := w.d.svgImageData(href, w.st, w.linkParams(props, kenv))
 		if data == "" {
 			return
 		}
@@ -897,7 +1015,7 @@ func (w *svgWriter) element(c *xhtml.Node, env svgEnv, root bool, extra [][2]str
 		}
 		if href != "" && !strings.HasPrefix(href, "#") {
 			attrs = drop("href", "xlink:href")
-			if data := w.d.svgImageData(href, w.st); data != "" {
+			if data := w.d.svgImageData(href, w.st, w.linkParams(props, kenv)); data != "" {
 				attrs = append(attrs, [2]string{"href", data})
 			} else if !w.d.failed[resolveURL(w.d.baseURL, href)] {
 				w.pending = true
@@ -925,13 +1043,18 @@ func (w *svgWriter) element(c *xhtml.Node, env svgEnv, root bool, extra [][2]str
 		return
 	}
 	if c.Data == "ellipse" || c.Data == "rect" {
-		// An auto radius is the other one.
+		// An auto radius, also one not given, is the other one.
 		rx, ry := strings.TrimSpace(get("rx")), strings.TrimSpace(get("ry"))
-		if rx == "auto" && ry != "auto" {
+		auto := func(v string) bool { return v == "auto" || v == "" }
+		if auto(rx) && !auto(ry) {
 			attrs = setAttr(attrs, "rx", ry)
 		}
-		if ry == "auto" && rx != "auto" {
+		if auto(ry) && !auto(rx) {
 			attrs = setAttr(attrs, "ry", rx)
+		}
+		if c.Data == "rect" && auto(rx) && auto(ry) && (rx != "" || ry != "") {
+			// Both auto: square corners.
+			attrs = setAttr(setAttr(attrs, "rx", "0"), "ry", "0")
 		}
 	}
 	name := c.Data
@@ -973,6 +1096,10 @@ func (w *svgWriter) element(c *xhtml.Node, env svgEnv, root bool, extra [][2]str
 	if markersFirst {
 		w.markers(c, attrs, kenv)
 	}
+	shapeAttrs, after := attrs, func() {}
+	if svgShapes[name] && !w.clip && kenv.patterns != [2]svgPatternRef{} {
+		attrs, after = w.patternPaints(c, attrs, kenv)
+	}
 	if strokeFirst {
 		w.open(name, setAttr(setAttr(drop("id"), "fill", "none"), "marker", "none"))
 		w.b.WriteString("</" + name + ">")
@@ -987,8 +1114,9 @@ func (w *svgWriter) element(c *xhtml.Node, env svgEnv, root bool, extra [][2]str
 	w.clip = oldClip
 	w.fr = oldFR
 	w.b.WriteString("</" + name + ">")
+	after()
 	if !markersFirst {
-		w.markers(c, attrs, kenv)
+		w.markers(c, shapeAttrs, kenv)
 	}
 }
 
@@ -1033,6 +1161,19 @@ func (w *svgWriter) markers(c *xhtml.Node, attrs [][2]string, env svgEnv) {
 			sw = f
 		}
 	}
+	// The markers are in the user space of the shape, after its
+	// transform.
+	if t := strings.TrimSpace(get("transform")); t != "" {
+		w.open("g", [][2]string{{"transform", t}})
+		defer w.b.WriteString("</g>")
+	}
+	// A non-scaling stroke is as wide in the viewport of the root,
+	// whatever the transforms.
+	if strings.EqualFold(strings.TrimSpace(get("vector-effect")), "non-scaling-stroke") && env.ctm != "" {
+		if det, ok := svg.TransformDet(env.ctm); ok && det != 0 {
+			sw /= math.Sqrt(math.Abs(det))
+		}
+	}
 	// The markers are clipped and masked with the shape, in units of its
 	// bounding box, which they do not change.
 	var effects [][2]string
@@ -1041,7 +1182,7 @@ func (w *svgWriter) markers(c *xhtml.Node, attrs [][2]string, env svgEnv) {
 			effects = append(effects, a)
 		}
 	}
-	if len(effects) > 0 && get("transform") == "" {
+	if len(effects) > 0 {
 		x0, y0, x1, y1 := vs[0].X, vs[0].Y, vs[0].X, vs[0].Y
 		for _, v := range vs {
 			x0, y0, x1, y1 = min(x0, v.X), min(y0, v.Y), max(x1, v.X), max(y1, v.Y)
@@ -1075,28 +1216,8 @@ func (w *svgWriter) markers(c *xhtml.Node, attrs [][2]string, env svgEnv) {
 // marker writes the marker m at the vertex v of a shape whose stroke is
 // sw wide.
 func (w *svgWriter) marker(m *xhtml.Node, v svg.Vertex, sw float64, start bool, shape svgEnv) {
-	// The marker inherits from its own ancestors, not from the shape:
-	// what they set, or else the initial values, go on its group.
-	env := svgEnv{color: css.Color{A: 255}, fs: 16}
-	if w.st != nil {
-		env.color, env.vars, env.fs = w.st.Color, w.st.Vars, w.st.FontSize/max(w.st.scale, 1e-9)
-	}
-	inherited := map[string]string{"fill": "black", "stroke": "none", "stroke-width": "1", "stroke-linecap": "butt",
-		"stroke-linejoin": "miter", "stroke-miterlimit": "4", "fill-rule": "nonzero"}
-	var chain []*xhtml.Node
-	for a := m.Parent; a != nil && a.Type == xhtml.ElementNode && a.Namespace == "svg"; a = a.Parent {
-		chain = append(chain, a)
-	}
-	for i := len(chain) - 1; i >= 0; i-- {
-		a := chain[i]
-		props, kenv := w.props(a, env)
-		for _, kv := range w.attrs(a, props, env, false) {
-			if _, ok := inherited[kv[0]]; ok {
-				inherited[kv[0]] = kv[1]
-			}
-		}
-		env = kenv
-	}
+	// The marker inherits from its own ancestors, not from the shape.
+	env, inherited := w.ancestorEnv(m)
 	env.ctxFill, env.ctxStroke = shape.fill, shape.strokePaint
 	if env.ctxFill == "" {
 		env.ctxFill = "black"
@@ -1186,8 +1307,8 @@ func (w *svgWriter) marker(m *xhtml.Node, v svg.Vertex, sw float64, start bool, 
 		defer w.b.WriteString("</g>")
 	}
 	var g [][2]string
-	for _, k := range []string{"fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "stroke-miterlimit", "fill-rule"} {
-		g = append(g, [2]string{k, inherited[k]})
+	for i := 0; i < len(svgInheritedPaint); i += 2 {
+		g = append(g, [2]string{svgInheritedPaint[i], inherited[svgInheritedPaint[i]]})
 	}
 	for _, a := range attrs {
 		switch a[0] {
@@ -1204,6 +1325,51 @@ func (w *svgWriter) marker(m *xhtml.Node, v svg.Vertex, sw float64, start bool, 
 	w.children(m, kenv)
 	delete(w.seen, m)
 	w.b.WriteString("</g></g>")
+}
+
+// svgInheritedPaint are the properties that an element drawn elsewhere
+// than where it is, as a marker or pattern, inherits from its own
+// ancestors, with their initial values.
+var svgInheritedPaint = []string{"fill", "black", "stroke", "none", "stroke-width", "1", "stroke-linecap", "butt",
+	"stroke-linejoin", "miter", "stroke-miterlimit", "4", "fill-rule", "nonzero"}
+
+// ancestorEnv returns the environment that the ancestors of n give it,
+// and the values of svgInheritedPaint that they set, or else the initial
+// ones, which go on the group that n is drawn as.
+func (w *svgWriter) ancestorEnv(n *xhtml.Node) (svgEnv, map[string]string) {
+	env := svgEnv{color: css.Color{A: 255}, fs: 16}
+	if w.st != nil {
+		env.color, env.vars, env.fs = w.st.Color, w.st.Vars, w.st.FontSize/max(w.st.scale, 1e-9)
+	}
+	inherited := map[string]string{}
+	for i := 0; i < len(svgInheritedPaint); i += 2 {
+		inherited[svgInheritedPaint[i]] = svgInheritedPaint[i+1]
+	}
+	var chain []*xhtml.Node
+	for a := n.Parent; a != nil && a.Type == xhtml.ElementNode && a.Namespace == "svg"; a = a.Parent {
+		chain = append(chain, a)
+	}
+	for i := len(chain) - 1; i >= 0; i-- {
+		a := chain[i]
+		props, kenv := w.props(a, env)
+		for _, kv := range w.attrs(a, props, env, false) {
+			if _, ok := inherited[kv[0]]; ok {
+				inherited[kv[0]] = kv[1]
+			}
+		}
+		env = kenv
+	}
+	return env, inherited
+}
+
+// linkParams returns the linked parameters of the element of properties
+// props, whose content inherits env, for an image it refers to: those of
+// its link-parameters, else those of the root.
+func (w *svgWriter) linkParams(props map[string]string, env svgEnv) map[string]string {
+	if v := strings.TrimSpace(props["link-parameters"]); v != "" && !strings.EqualFold(v, "none") {
+		return linkParams(v, env.color)
+	}
+	return nil
 }
 
 // svgFraction parses a number or a percentage as a fraction.
@@ -1316,6 +1482,7 @@ func (w *svgWriter) viewport(c *xhtml.Node, env svgEnv, extra [][2]string) {
 		defer w.b.WriteString("</g>")
 	}
 	w.open("g", setAttr(g, "transform", t))
+	kenv.ctm = strings.TrimSpace(strings.Join([]string{kenv.ctm, get("transform"), t}, " "))
 	old := w.vp
 	if vb := strings.Fields(strings.ReplaceAll(get("viewBox"), ",", " ")); len(vb) == 4 {
 		w.vp = [2]float64{svgNum(vb[2]), svgNum(vb[3])}
@@ -1374,6 +1541,16 @@ func svgNum(v string) float64 {
 		return 0
 	}
 	return f
+}
+
+// getAttrOf returns an attribute in a list of them, "" if it is not there.
+func getAttrOf(attrs [][2]string, k string) string {
+	for _, a := range attrs {
+		if a[0] == k {
+			return a[1]
+		}
+	}
+	return ""
 }
 
 // setAttr sets an attribute in a list of them.

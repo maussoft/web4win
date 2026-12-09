@@ -2,6 +2,7 @@ package engine
 
 import (
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/maussoft/web4win/internal/css"
 	xhtml "golang.org/x/net/html"
+	"golang.org/x/text/unicode/bidi"
 )
 
 // SVG text is drawn as the outlines of its glyphs: a <text> element is
@@ -49,12 +51,15 @@ type svgTextEnv struct {
 	vertical, lr bool
 	letter       float64
 	word         float64
+	rtl          bool   // direction: rtl
+	bidi         string // unicode-bidi, of the element only
 }
 
 // textEnv returns the text environment of the element c, of
 // properties props and attributes attrs, within env.
 func (w *svgWriter) textEnv(c *xhtml.Node, props map[string]string, attrs [][2]string, env svgEnv) svgTextEnv {
 	t := env.text
+	t.bidi = ""
 	if t.font == nil {
 		t.font = &Style{FontFamily: []string{"serif"}, FontWeight: 400, FontSize: 16, scale: 1}
 		if w.st != nil {
@@ -112,6 +117,22 @@ func (w *svgWriter) textEnv(c *xhtml.Node, props map[string]string, attrs [][2]s
 	if v := strings.ToLower(get("visibility")); v != "" {
 		t.hidden = v == "hidden" || v == "collapse"
 	}
+	attrOr := func(k string) string {
+		if v := get(k); v != "" {
+			return strings.ToLower(v)
+		}
+		return strings.ToLower(strings.TrimSpace(attrOf(c, k)))
+	}
+	switch attrOr("direction") {
+	case "rtl":
+		t.rtl = true
+	case "ltr":
+		t.rtl = false
+	}
+	switch v := attrOr("unicode-bidi"); v {
+	case "embed", "isolate", "bidi-override", "isolate-override", "plaintext":
+		t.bidi = v
+	}
 	for _, a := range c.Attr {
 		if a.Key == "xml:space" || a.Key == "space" && strings.Contains(a.Namespace, "xml") {
 			if a.Val == "preserve" {
@@ -140,6 +161,8 @@ type svgTextChar struct {
 	hasX, hasY, hasR  bool
 	brk               bool // a line break, not drawn
 	wrap              bool // the first of a line that is wrapped
+	first             bool // in the ::first-letter
+	level             int8 // the bidi embedding level
 }
 
 // svgTextRun is a run of glyphs drawn as one path.
@@ -154,6 +177,7 @@ type svgTextRun struct {
 	hidden bool
 	// the stroke goes under the fill
 	strokeFirst bool
+	first       bool // the ::first-letter
 }
 
 // svgTextElem is an element of SVG text: where its characters are, and
@@ -325,6 +349,7 @@ func (w *svgWriter) text(c *xhtml.Node, attrs [][2]string, kenv svgEnv) {
 			chars[i].rot, chars[i].hasR = v, true
 		}
 	}
+	firstAttrs := w.firstLetter(c, kenv, chars)
 	// The element each character is in.
 	elemOf := make([]*svgTextElem, len(chars))
 	for _, e := range elems {
@@ -332,6 +357,7 @@ func (w *svgWriter) text(c *xhtml.Node, attrs [][2]string, kenv svgEnv) {
 			elemOf[i] = e
 		}
 	}
+	w.reorder(chars, elems, elemOf, kenv.text.rtl)
 	// Runs of glyphs, in chunks that text-anchor moves.
 	var runs []svgTextRun
 	type chunk struct {
@@ -371,6 +397,53 @@ func (w *svgWriter) text(c *xhtml.Node, attrs [][2]string, kenv svgEnv) {
 	if len(chars) > 0 && chars[0].hasX {
 		lineX = chars[0].x
 	}
+	// How far each line reaches above and below its baseline, as CSS
+	// lays out the line boxes of the text and the inline boxes of its
+	// content in it, each with its line-height around its font.
+	lineHeight := func(env svgEnv) float64 {
+		if st := env.text.font; st != nil && st.lineZero {
+			return 0
+		} else if st != nil && st.lineFactor > 0 {
+			return env.fs * st.lineFactor
+		} else if st != nil && st.LineHeight > 0 {
+			return st.LineHeight / max(st.scale, 1e-9)
+		}
+		return env.fs * 1.2
+	}
+	extent := func(e *svgTextElem) (float64, float64) {
+		lh := lineHeight(e.env)
+		f := fontOf(e)
+		if f == nil {
+			return lh / 2, lh / 2
+		}
+		k := e.env.fs / svgFontRef
+		a, d := f.Ascent()*k, f.Descent()*k
+		return (lh + a - d) / 2, (lh - a + d) / 2
+	}
+	strut := &svgTextElem{n: c, env: kenv}
+	var lines [][2]float64 // above and below
+	{
+		a, b := extent(strut)
+		lines = append(lines, [2]float64{a, b})
+		seen := map[*svgTextElem]bool{}
+		for i, ch := range chars {
+			if ch.brk || ch.wrap {
+				a, b := extent(strut)
+				lines = append(lines, [2]float64{a, b})
+				clear(seen)
+				if ch.brk {
+					continue
+				}
+			}
+			if e := elemOf[i]; !seen[e] && e.n != c {
+				seen[e] = true
+				a, b := extent(e)
+				l := &lines[len(lines)-1]
+				l[0], l[1] = max(l[0], a), max(l[1], b)
+			}
+		}
+	}
+	line := 0
 	newLine := false
 	for i := 0; i < len(chars); {
 		e := elemOf[i]
@@ -378,12 +451,11 @@ func (w *svgWriter) text(c *xhtml.Node, attrs [][2]string, kenv svgEnv) {
 		if ch.brk || ch.wrap {
 			// A line break: the next line starts below, at the x
 			// of the first.
-			lh := e.env.fs * 1.2
-			if st := e.env.text.font; st != nil && st.lineFactor > 0 {
-				lh = e.env.fs * st.lineFactor
-			} else if st != nil && st.LineHeight > 0 {
-				lh = st.LineHeight / max(st.scale, 1e-9)
+			lh := lineHeight(e.env)
+			if line+1 < len(lines) {
+				lh = lines[line][1] + lines[line+1][0]
 			}
+			line++
 			if len(chunks) > 0 {
 				chunks[len(chunks)-1].x1 = px
 			}
@@ -421,14 +493,23 @@ func (w *svgWriter) text(c *xhtml.Node, attrs [][2]string, kenv svgEnv) {
 		j := i + 1
 		t := e.env.text
 		if !ch.hasR && t.letter == 0 && t.word == 0 {
-			for j < len(chars) && chars[j].node == ch.node && !chars[j].brk && !chars[j].wrap && !chars[j].hasX && !chars[j].hasY && chars[j].dx == 0 && chars[j].dy == 0 && !chars[j].hasR {
+			for j < len(chars) && chars[j].node == ch.node && chars[j].first == ch.first && chars[j].level == ch.level && !chars[j].brk && !chars[j].wrap && !chars[j].hasX && !chars[j].hasY && chars[j].dx == 0 && chars[j].dy == 0 && !chars[j].hasR {
 				j++
 			}
 		}
 		var s strings.Builder
+		rs := make([]rune, 0, j-i)
 		for _, c := range chars[i:j] {
-			s.WriteRune(c.r)
+			if !isBidiFormat(c.r) {
+				rs = append(rs, c.r)
+			}
 		}
+		if ch.level%2 == 1 && svgRTLScript(rs) {
+			// The font lays out right-to-left text from the logical
+			// order.
+			slices.Reverse(rs)
+		}
+		s.WriteString(string(rs))
 		f := fontOf(e)
 		if f == nil {
 			i = j
@@ -442,7 +523,7 @@ func (w *svgWriter) text(c *xhtml.Node, attrs [][2]string, kenv svgEnv) {
 		by := svgBaseline(f, bl) * k
 		_, adv := f.(Outliner).Outline(s.String(), 0, 0, k)
 		runs = append(runs, svgTextRun{node: ch.node, text: s.String(), font: f.(Outliner), k: k, x: px, y: py + by, rot: ch.rot, hasR: ch.hasR,
-			hidden: t.hidden, strokeFirst: t.strokeFirst})
+			hidden: t.hidden, strokeFirst: t.strokeFirst, first: ch.first})
 		px += adv + t.letter*float64(utf8.RuneCountInString(s.String()))
 		if s.String() == " " {
 			px += t.word
@@ -460,7 +541,17 @@ func (w *svgWriter) text(c *xhtml.Node, attrs [][2]string, kenv svgEnv) {
 		}
 		width := ck.x1 - ck.x0
 		shift := 0.0
-		switch ck.anchor {
+		anchor := ck.anchor
+		if kenv.text.rtl && !vert {
+			// The start of right-to-left text is on the right.
+			switch anchor {
+			case "", "start":
+				anchor = "end"
+			case "end":
+				anchor = "start"
+			}
+		}
+		switch anchor {
 		case "middle":
 			shift = -width / 2
 		case "end":
@@ -567,6 +658,15 @@ func (w *svgWriter) text(c *xhtml.Node, attrs [][2]string, kenv svgEnv) {
 					if t != "" {
 						pa = append(pa, [2]string{"transform", strings.TrimSpace(t)})
 					}
+					if r.first && !w.clip {
+						for _, a := range firstAttrs {
+							if sh != nil && (a[0] == "fill" || a[0] == "stroke") {
+								a[1] = shadowPaint(a[1], sh)
+							}
+							pa = append(pa, a)
+						}
+						pa = svgSplitAlpha(pa)
+					}
 					if r.strokeFirst {
 						w.open("path", append(pa, [2]string{"fill", "none"}))
 						w.b.WriteString("</path>")
@@ -583,6 +683,194 @@ func (w *svgWriter) text(c *xhtml.Node, attrs [][2]string, kenv svgEnv) {
 		}
 	}
 	write(c, attrs, nil)
+}
+
+// svgRTLScript tells that rs has letters of a script written from right
+// to left, which the fonts lay out so.
+func svgRTLScript(rs []rune) bool {
+	for _, r := range rs {
+		if r >= 0x590 && r <= 0x8ff || r >= 0xfb1d && r <= 0xfdff || r >= 0xfe70 && r <= 0xfeff || r >= 0x10800 && r <= 0x10fff || r >= 0x1e800 && r <= 0x1efff {
+			return true
+		}
+	}
+	return false
+}
+
+// reorder resolves the bidi levels of chars, in elements elems whose
+// unicode-bidi opens embeddings, isolates and overrides around their
+// content, in a paragraph from right to left with rtl, and puts the
+// characters of each line and of each chunk that is placed on its own
+// in visual order, with elemOf.
+func (w *svgWriter) reorder(chars []svgTextChar, elems []*svgTextElem, elemOf []*svgTextElem, rtl bool) {
+	need := false
+	for _, ch := range chars {
+		if ch.r >= 0x590 && needsBidi(string(ch.r)) {
+			need = true
+			break
+		}
+	}
+	for _, e := range elems {
+		need = need || e.env.text.bidi != "" && e.end > e.start || e.env.text.rtl
+	}
+	if !need {
+		return
+	}
+	// The classes of the characters, with the controls that the
+	// elements put around them.
+	opens := make([][]bidi.Class, len(chars)+1)
+	closes := make([][]bidi.Class, len(chars)+1)
+	for _, e := range elems {
+		if e.end <= e.start || e.unboxed {
+			continue
+		}
+		r := e.env.text.rtl
+		var o []bidi.Class
+		switch e.env.text.bidi {
+		case "embed":
+			o = []bidi.Class{map[bool]bidi.Class{false: bidi.LRE, true: bidi.RLE}[r]}
+		case "bidi-override":
+			o = []bidi.Class{map[bool]bidi.Class{false: bidi.LRO, true: bidi.RLO}[r]}
+		case "isolate":
+			o = []bidi.Class{map[bool]bidi.Class{false: bidi.LRI, true: bidi.RLI}[r]}
+		case "isolate-override":
+			o = []bidi.Class{map[bool]bidi.Class{false: bidi.LRI, true: bidi.RLI}[r], map[bool]bidi.Class{false: bidi.LRO, true: bidi.RLO}[r]}
+		case "plaintext":
+			o = []bidi.Class{bidi.FSI}
+		}
+		opens[e.start] = append(opens[e.start], o...)
+		var cl []bidi.Class
+		for i := len(o) - 1; i >= 0; i-- {
+			if isIsolateInit(o[i]) {
+				cl = append(cl, bidi.PDI)
+			} else {
+				cl = append(cl, bidi.PDF)
+			}
+		}
+		closes[e.end] = append(cl, closes[e.end]...)
+	}
+	var cls []bidi.Class
+	at := make([]int, len(chars)) // where each character is in cls
+	for i, ch := range chars {
+		cls = append(cls, closes[i]...)
+		cls = append(cls, opens[i]...)
+		at[i] = len(cls)
+		c := bidiClass(ch.r)
+		if ch.brk {
+			c = bidi.WS
+		}
+		cls = append(cls, c)
+	}
+	cls = append(cls, closes[len(chars)]...)
+	base := int8(0)
+	if rtl {
+		base = 1
+	}
+	lv := bidiLevels(cls, base)
+	for i := range chars {
+		chars[i].level = lv[at[i]]
+	}
+	// Each line and chunk in visual order (rule L2).
+	start := 0
+	for i := 1; i <= len(chars); i++ {
+		if i < len(chars) && !chars[i].brk && !chars[i].wrap && !chars[i].hasX && !chars[i].hasY && !chars[i-1].brk {
+			continue
+		}
+		seg := chars[start:i]
+		hi, lo := int8(0), int8(127)
+		for _, ch := range seg {
+			hi, lo = max(hi, ch.level), min(lo, ch.level)
+		}
+		if lo%2 == 0 {
+			lo++
+		}
+		order := make([]int, len(seg))
+		for k := range order {
+			order[k] = k
+		}
+		for l := hi; l >= lo; l-- {
+			for k := 0; k < len(order); {
+				if seg[order[k]].level < l {
+					k++
+					continue
+				}
+				m := k
+				for m < len(order) && seg[order[m]].level >= l {
+					m++
+				}
+				slices.Reverse(order[k:m])
+				k = m
+			}
+		}
+		moved := make([]svgTextChar, len(seg))
+		movedElems := make([]*svgTextElem, len(seg))
+		for k, o := range order {
+			moved[k], movedElems[k] = seg[o], elemOf[start+o]
+		}
+		if order[0] != 0 {
+			// The first in logical order places the chunk and starts
+			// the line: the first in visual order does that now.
+			first := seg[0]
+			for k := range moved {
+				if order[k] == 0 {
+					moved[k].x, moved[k].y, moved[k].hasX, moved[k].hasY, moved[k].wrap = 0, 0, false, false, false
+				}
+			}
+			moved[0].x, moved[0].y, moved[0].hasX, moved[0].hasY, moved[0].wrap = first.x, first.y, first.hasX, first.hasY, first.wrap
+		}
+		copy(seg, moved)
+		copy(elemOf[start:i], movedElems)
+		start = i
+	}
+}
+
+// svgFirstLetterProps are the properties of ::first-letter that SVG text
+// is drawn with.
+var svgFirstLetterProps = map[string]bool{"fill": true, "stroke": true, "fill-opacity": true, "stroke-opacity": true,
+	"stroke-width": true}
+
+// firstLetter marks the characters of the ::first-letter of the <text>
+// element c, whose content inherits env, and returns the attributes they
+// are drawn with: its first letter or digit, with the punctuation around
+// it.
+func (w *svgWriter) firstLetter(c *xhtml.Node, env svgEnv, chars []svgTextChar) [][2]string {
+	if w.d.index == nil {
+		return nil
+	}
+	w.buf = w.d.index.match(c, w.buf)
+	var attrs [][2]string
+	for _, m := range declsFor(w.buf, nil, nil, "first-letter", w.d.baseURL) {
+		p := m.d.Prop
+		if !svgFirstLetterProps[p] {
+			continue
+		}
+		v, ok := svgValue(p, strings.TrimSpace(m.d.Value), env)
+		if !ok {
+			continue
+		}
+		if p == "fill" || p == "stroke" {
+			v = w.paint(v)
+		}
+		attrs = setAttr(attrs, p, v)
+	}
+	if attrs == nil {
+		return nil
+	}
+	punct := func(r rune) bool { return unicode.In(r, unicode.Ps, unicode.Pe, unicode.Pi, unicode.Pf, unicode.Po) }
+	i := 0
+	for i < len(chars) && punct(chars[i].r) {
+		i++
+	}
+	if i == len(chars) || !unicode.IsLetter(chars[i].r) && !unicode.IsDigit(chars[i].r) {
+		return nil
+	}
+	i++
+	for i < len(chars) && (unicode.Is(unicode.Mn, chars[i].r) || punct(chars[i].r)) {
+		i++
+	}
+	for k := range chars[:i] {
+		chars[k].first = true
+	}
+	return attrs
 }
 
 // svgFontRef is the size that the fonts of SVG text are asked for at:
@@ -673,40 +961,45 @@ func (w *svgWriter) inlineSize(c *xhtml.Node, env svgEnv) float64 {
 // wrapText breaks the lines of chars that are wider than size at spaces,
 // which become line breaks.
 func (w *svgWriter) wrapText(chars []svgTextChar, elemOf []*svgTextElem, fontOf func(*svgTextElem) Font, size float64) {
-	adv := func(i int) float64 {
-		e := elemOf[i]
-		f, ok := fontOf(e).(Outliner)
-		if !ok {
-			return 0
+	// width measures the characters from i to j, shaped as runs of an
+	// element each, with their kerning.
+	width := func(i, j int) float64 {
+		wd := 0.0
+		for i < j {
+			e := elemOf[i]
+			k := i + 1
+			for k < j && elemOf[k] == e {
+				k++
+			}
+			if f, ok := fontOf(e).(Outliner); ok {
+				var s strings.Builder
+				for _, c := range chars[i:k] {
+					s.WriteRune(c.r)
+				}
+				_, a := f.Outline(s.String(), 0, 0, e.env.fs/svgFontRef)
+				wd += a + e.env.text.letter*float64(k-i)
+			}
+			i = k
 		}
-		_, a := f.Outline(string(chars[i].r), 0, 0, e.env.fs/svgFontRef)
-		return a + e.env.text.letter
+		return wd
 	}
-	lineW := 0.0
+	start := 0
 	lastSpace := -1
 	for i := 0; i < len(chars); i++ {
 		ch := &chars[i]
 		if ch.brk {
-			lineW, lastSpace = 0, -1
+			start, lastSpace = i+1, -1
 			continue
 		}
 		if ch.r == ' ' {
 			lastSpace = i
-			lineW += adv(i)
 			continue
 		}
-		a := adv(i)
-		if lineW+a > size && lastSpace >= 0 {
+		if lastSpace >= 0 && (i+1 == len(chars) || chars[i+1].r == ' ' || chars[i+1].brk) && width(start, i+1) > size {
 			// The word goes to the next line.
 			chars[lastSpace+1].wrap = true
-			lineW = 0
-			for k := lastSpace + 1; k <= i; k++ {
-				lineW += adv(k)
-			}
-			lastSpace = -1
-			continue
+			start, lastSpace = lastSpace+1, -1
 		}
-		lineW += a
 	}
 }
 

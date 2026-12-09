@@ -286,7 +286,7 @@ func (w *svgWriter) svgMaskLayer(l maskLayer, box func(string) [4]float64, big, 
 			}
 		}
 		nw, nh = nw*sc, nh*sc
-		if data = w.d.svgImageData(img.URL, w.st); data == "" {
+		if data = w.d.svgImageData(img.URL, w.st, nil); data == "" {
 			return none, true
 		}
 	}

@@ -272,7 +272,7 @@ func (d *Document) feImageData(src, base string) (string, bool) {
 				return a
 			}
 			u := resolveURL(base, v)
-			data := d.svgImageData(u, nil)
+			data := d.svgImageData(u, nil, nil)
 			if data == "" {
 				pending = pending || !d.failed[u]
 				return ""
