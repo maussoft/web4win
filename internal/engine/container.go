@@ -5,6 +5,7 @@ import (
 
 	"github.com/maussoft/web4win/internal/css"
 	"golang.org/x/net/html"
+	"golang.org/x/net/html/atom"
 )
 
 // Container queries. The size of a query container is known only after
@@ -144,4 +145,81 @@ func (d *Document) containerSizes(root *Box) bool {
 	}
 	d.cqSizes = sizes
 	return changed
+}
+
+// restyleContainers computes the styles again for the sizes of the
+// query containers in the last layout. Only those of the containers
+// whose sizes changed and of their descendants can depend on them: the
+// conditions of @container rules are of the ancestors of an element,
+// or of the element itself for its pseudo-elements, and the cq units
+// are of the nearest container. The styles of the other elements stay.
+func (d *Document) restyleContainers() {
+	var roots []*html.Node
+	dirty := func(n *html.Node) bool {
+		if d.styles[n] == nil {
+			// Not styled, so in no subtree that is.
+			return true
+		}
+		// The children of a fieldset and of a details depend on
+		// their siblings and their parent: they are restyled with
+		// the parent.
+		r := n
+		for {
+			p := r.Parent
+			if p == nil || p == d.Root || p.Type != html.ElementNode || d.styles[p] == nil {
+				return false
+			}
+			if (p.DataAtom == atom.Fieldset || p.DataAtom == atom.Details) && htmlElement(p) {
+				r = p
+				continue
+			}
+			break
+		}
+		roots = append(roots, r)
+		return true
+	}
+	ok := true
+	for n, sz := range d.cqSizes {
+		if old, had := d.cqStyled[n]; !had || old != sz {
+			ok = ok && dirty(n)
+		}
+	}
+	for n := range d.cqStyled {
+		if _, has := d.cqSizes[n]; !has {
+			ok = ok && dirty(n)
+		}
+	}
+	if !ok {
+		d.styles = nil
+		return
+	}
+	// The roots in the subtree of another are restyled with it.
+	in := map[*html.Node]bool{}
+	for _, r := range roots {
+		in[r] = true
+	}
+	cx := &cascader{d: d}
+	for _, r := range roots {
+		nested := false
+		for a := r.Parent; a != nil; a = a.Parent {
+			if in[a] {
+				nested = true
+				break
+			}
+		}
+		if nested || d.styles[r] == nil {
+			continue
+		}
+		walkElements(r, func(n *html.Node) {
+			delete(d.styles, n)
+			delete(d.index.ctx.targetCurrent, n)
+		})
+		legend := false
+		cx.element(r, d.styles[r.Parent].st, false, &legend)
+	}
+	d.layoutStates = false
+	for _, ns := range d.styles {
+		d.layoutStates = d.layoutStates || ns.layoutStates
+	}
+	d.cqStyled = d.cqSizes
 }

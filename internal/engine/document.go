@@ -85,6 +85,7 @@ type Document struct {
 	// them, whether a style attribute has a cq unit, and the layouts of
 	// a Render for them.
 	cqSizes     map[*html.Node][2]float64
+	cqStyled    map[*html.Node][2]float64 // the sizes the styles were computed with
 	cqSizesUsed bool
 	cqAny       bool // there is a size container
 	cqInline    bool
@@ -891,137 +892,162 @@ func (d *Document) cascade(fonts FontSource, vw, vh, scale float64) {
 	d.layoutStates = false
 	root := rootStyle(vw, vh, scale)
 	root.fonts = newStyleFonts(fonts, d)
-	var buf []*compiledRule
-	var walk func(n *html.Node, parent *Style)
-	walk = func(n *html.Node, parent *Style) {
-		// The children of a details but its summary are in its
-		// ::details-content, which they inherit from.
-		var dc *Style
-		var summary *html.Node
-		if ns := d.styles[n]; ns != nil && ns.details != nil {
-			dc, summary = ns.details.st, detailsSummary(n)
+	d.cqStyled = d.cqSizes
+	cx := &cascader{d: d}
+	cx.kids(d.Root, root)
+}
+
+// cascader computes the styles of elements, see cascade.
+type cascader struct {
+	d   *Document
+	buf []*compiledRule
+}
+
+// kids computes the styles of the children of n, whose style is parent,
+// and of their descendants.
+func (cx *cascader) kids(n *html.Node, parent *Style) {
+	d := cx.d
+	// The children of a details but its summary are in its
+	// ::details-content, which they inherit from.
+	var dc *Style
+	var summary *html.Node
+	if ns := d.styles[n]; ns != nil && ns.details != nil {
+		dc, summary = ns.details.st, detailsSummary(n)
+	}
+	outer := parent
+	// The first legend of a fieldset that is not floated or out of
+	// the flow is its rendered legend.
+	legend := n.DataAtom == atom.Fieldset && htmlElement(n) && parent.Display != "contents"
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		if c.Type != html.ElementNode {
+			continue
 		}
-		outer := parent
-		// The first legend of a fieldset that is not floated or out of
-		// the flow is its rendered legend.
-		legend := n.DataAtom == atom.Fieldset && htmlElement(n) && parent.Display != "contents"
-		for c := n.FirstChild; c != nil; c = c.NextSibling {
-			if c.Type != html.ElementNode {
+		parent := outer
+		if dc != nil && c != summary {
+			parent = dc
+		}
+		if c.Namespace == "svg" && c.Data != "svg" || c.Namespace == "math" && c.Data != "math" {
+			continue
+		}
+		cx.element(c, parent, n == d.Root, &legend)
+	}
+}
+
+// element computes the style of element c, whose parent has style
+// parent, and those of its descendants. root tells that c is the root
+// element; legend that c may be the rendered legend of its fieldset,
+// which it then clears when c is.
+func (cx *cascader) element(c *html.Node, parent *Style, root bool, legend *bool) {
+	d := cx.d
+	cx.buf = d.index.match(c, cx.buf)
+	buf := cx.buf
+	var inl []css.Decl
+	if sa, ok := getAttr(c, "style"); ok && sa != "" {
+		inl, ok = d.inline[sa]
+		if !ok {
+			inl = css.ParseInline(sa)
+			d.inline[sa] = inl
+		}
+		d.cqInline = d.cqInline || hasCQUnit(sa)
+	}
+	h := hints(c, parent.units(), d.container)
+	elem := &elemCtx{c, d.xml}
+	st := computeStyle(declsFor(buf, inl, h, "", d.baseURL), parent, elem)
+	d.index.animate(st, parent)
+	st.finish(parent)
+	if root {
+		st.blockifyRoot()
+	}
+	buf = d.filterPseudoContainers(buf, c, st)
+	cx.buf = buf
+	d.containerKids(c, st)
+	if *legend && c.DataAtom == atom.Legend && htmlElement(c) && !st.floats() && !st.outOfFlow() && st.Display != "none" && st.Display != "contents" {
+		st.blockifyLegend()
+		*legend = false
+	}
+	st.fx.lang = attrVal(c, langAttr)
+	st.resolveFromFont()
+	if c.DataAtom == atom.Html {
+		st.rootSize = st.FontSize
+		st.rootLH = st.lineHeightPx(st.normalLineHeight())
+		st.setRootFont()
+	}
+	ns := &nodeStyle{st: st}
+	hasPseudo, scrolls := false, st.ScrollMarkerGroup != ""
+	for _, r := range buf {
+		if r.pseudo != "" && !r.ua {
+			hasPseudo = true
+			scrolls = true
+			break
+		}
+		hasPseudo = hasPseudo || r.pseudo != "" && !scrollPseudo(r.pseudo) && r.pseudo != "scroll-marker-group"
+	}
+	if scrolls {
+		states := d.layoutStates
+		d.layoutStates = false
+		d.scrollPseudos(c, buf, st, elem, ns)
+		ns.layoutStates = d.layoutStates
+		d.layoutStates = states || ns.layoutStates
+	}
+	d.targetGroups(c, st, d.index.ctx.targetCurrent)
+	if hasPseudo && st.isListItem() {
+		if ds := declsFor(buf, nil, nil, "marker", d.baseURL); len(ds) > 0 {
+			ps := computeStyle(ds, st, elem)
+			ps.finish(st)
+			ns.marker = ps
+		}
+	}
+	if hasPseudo && (!isVoid(c) || st.AppearanceNone && isCheckable(c)) {
+		for _, which := range []string{"before", "after", "first-letter", "first-line"} {
+			ds := declsFor(buf, nil, nil, which, d.baseURL)
+			if len(ds) == 0 {
 				continue
 			}
-			parent := outer
-			if dc != nil && c != summary {
-				parent = dc
-			}
-			if c.Namespace == "svg" && c.Data != "svg" || c.Namespace == "math" && c.Data != "math" {
+			if which == "first-letter" || which == "first-line" {
+				ps := computeStyle(ds, st, elem)
+				ps.finish(st)
+				if which == "first-letter" {
+					ns.firstLetter, ns.letterDecls = ps, ds
+				} else {
+					ns.firstLine = ps
+				}
 				continue
 			}
-			buf = d.index.match(c, buf)
-			var inl []css.Decl
-			if sa, ok := getAttr(c, "style"); ok && sa != "" {
-				inl, ok = d.inline[sa]
-				if !ok {
-					inl = css.ParseInline(sa)
-					d.inline[sa] = inl
-				}
-				d.cqInline = d.cqInline || hasCQUnit(sa)
-			}
-			h := hints(c, parent.units(), d.container)
-			elem := &elemCtx{c, d.xml}
-			st := computeStyle(declsFor(buf, inl, h, "", d.baseURL), parent, elem)
-			d.index.animate(st, parent)
-			st.finish(parent)
-			if n == d.Root {
-				st.blockifyRoot()
-			}
-			buf = d.filterPseudoContainers(buf, c, st)
-			d.containerKids(c, st)
-			if legend && c.DataAtom == atom.Legend && htmlElement(c) && !st.floats() && !st.outOfFlow() && st.Display != "none" && st.Display != "contents" {
-				st.blockifyLegend()
-				legend = false
-			}
-			st.fx.lang = attrVal(c, langAttr)
-			st.resolveFromFont()
-			if c.DataAtom == atom.Html {
-				st.rootSize = st.FontSize
-				st.rootLH = st.lineHeightPx(st.normalLineHeight())
-				st.setRootFont()
-			}
-			ns := &nodeStyle{st: st}
-			hasPseudo, scrolls := false, st.ScrollMarkerGroup != ""
-			for _, r := range buf {
-				if r.pseudo != "" && !r.ua {
-					hasPseudo = true
-					scrolls = true
-					break
-				}
-				hasPseudo = hasPseudo || r.pseudo != "" && !scrollPseudo(r.pseudo) && r.pseudo != "scroll-marker-group"
-			}
-			if scrolls {
-				d.scrollPseudos(c, buf, st, elem, ns)
-			}
-			d.targetGroups(c, st, d.index.ctx.targetCurrent)
-			if hasPseudo && st.isListItem() {
-				if ds := declsFor(buf, nil, nil, "marker", d.baseURL); len(ds) > 0 {
-					ps := computeStyle(ds, st, elem)
-					ps.finish(st)
-					ns.marker = ps
+			ps := computeStyle(ds, st, elem)
+			if ps.Content == nil || len(ps.Content) == 0 && ps.Display == "inline" && ps.Width.Auto && ps.Height.Auto && ps.Clear == "none" && ps.BgColor.IsZero() && ps.BorderWidth == [4]float64{} {
+				if ps.Content == nil {
+					continue
 				}
 			}
-			if hasPseudo && (!isVoid(c) || st.AppearanceNone && isCheckable(c)) {
-				for _, which := range []string{"before", "after", "first-letter", "first-line"} {
-					ds := declsFor(buf, nil, nil, which, d.baseURL)
-					if len(ds) == 0 {
-						continue
-					}
-					if which == "first-letter" || which == "first-line" {
-						ps := computeStyle(ds, st, elem)
-						ps.finish(st)
-						if which == "first-letter" {
-							ns.firstLetter, ns.letterDecls = ps, ds
-						} else {
-							ns.firstLine = ps
-						}
-						continue
-					}
-					ps := computeStyle(ds, st, elem)
-					if ps.Content == nil || len(ps.Content) == 0 && ps.Display == "inline" && ps.Width.Auto && ps.Height.Auto && ps.Clear == "none" && ps.BgColor.IsZero() && ps.BorderWidth == [4]float64{} {
-						if ps.Content == nil {
-							continue
-						}
-					}
-					ps.finish(st)
-					var ms *Style
-					if ps.isListItem() {
-						if ds := declsFor(buf, nil, nil, which+"::marker", d.baseURL); len(ds) > 0 {
-							ms = computeStyle(ds, ps, elem)
-							ms.finish(ps)
-						}
-					}
-					if which == "before" {
-						ns.before, ns.beforeMarker = ps, ms
-					} else {
-						ns.after, ns.afterMarker = ps, ms
-					}
+			ps.finish(st)
+			var ms *Style
+			if ps.isListItem() {
+				if ds := declsFor(buf, nil, nil, which+"::marker", d.baseURL); len(ds) > 0 {
+					ms = computeStyle(ds, ps, elem)
+					ms.finish(ps)
 				}
 			}
-			if (c.DataAtom == atom.Input || c.DataAtom == atom.Textarea) && htmlElement(c) {
-				if ds := declsFor(buf, nil, nil, "placeholder", d.baseURL); len(ds) > 0 {
-					ps := computeStyle(ds, st, elem)
-					ps.finish(st)
-					ns.placeholder = ps
-				}
-			}
-			if c.DataAtom == atom.Details && htmlElement(c) {
-				ns.details = d.detailsContent(c, buf, st, elem)
-			}
-			d.styles[c] = ns
-			if st.Display != "none" {
-				walk(c, st)
+			if which == "before" {
+				ns.before, ns.beforeMarker = ps, ms
+			} else {
+				ns.after, ns.afterMarker = ps, ms
 			}
 		}
 	}
-	walk(d.Root, root)
+	if (c.DataAtom == atom.Input || c.DataAtom == atom.Textarea) && htmlElement(c) {
+		if ds := declsFor(buf, nil, nil, "placeholder", d.baseURL); len(ds) > 0 {
+			ps := computeStyle(ds, st, elem)
+			ps.finish(st)
+			ns.placeholder = ps
+		}
+	}
+	if c.DataAtom == atom.Details && htmlElement(c) {
+		ns.details = d.detailsContent(c, buf, st, elem)
+	}
+	d.styles[c] = ns
+	if st.Display != "none" {
+		cx.kids(c, st)
+	}
 }
 
 // isCheckable reports whether n is a checkbox or a radio button.
