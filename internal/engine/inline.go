@@ -1797,10 +1797,11 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 			}
 			if it.kind == itText && width+it.w+cloneEnd > avail+0.01 && it.st.breakWord() && utf8.RuneCountInString(it.text) > 1 {
 				// No break opportunity: split the word at the last
-				// character that fits.
+				// grapheme cluster that fits.
 				room := avail - width - cloneEnd
 				cut := 0
-				for j := range it.text {
+				starts := clusterStarts(it.text)
+				for _, j := range starts {
 					if j > 0 {
 						// Shaped as in the whole word.
 						head := *it
@@ -1813,8 +1814,10 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 					cut = j
 				}
 				if cut == 0 && !content {
-					_, n := utf8.DecodeRuneInString(it.text)
-					cut = n
+					cut = len(it.text)
+					if len(starts) > 1 {
+						cut = starts[1]
+					}
 				}
 				if cut > 0 {
 					// The pieces keep the shaping of the whole word.
@@ -3340,9 +3343,10 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 		chunk += hang
 		hang = 0
 		if it.kind == itText && it.st.breakAnywhere() {
-			// Each character may start a line.
-			for _, r := range it.text {
-				w := l.textWidth(it.st, it.font, string(r))
+			// Each grapheme cluster may start a line.
+			starts := append(clusterStarts(it.text), len(it.text))
+			for k := 1; k < len(starts); k++ {
+				w := l.textWidth(it.st, it.font, it.text[starts[k-1]:starts[k]])
 				mn = max(mn, chunk-ls, w-it.st.LetterSpacing)
 				chunk = w
 			}
@@ -3519,6 +3523,21 @@ func markerBox(b *Box) *Box {
 		return b
 	}
 	return nil
+}
+
+// clusterStarts returns where the grapheme clusters of s start, as byte
+// offsets.
+func clusterStarts(s string) []int {
+	rs := []rune(s)
+	var at []int
+	b := 0
+	for i := 0; i < len(rs); {
+		at = append(at, b)
+		e := graphemeEnd(rs, i)
+		b += len(string(rs[i:e]))
+		i = e
+	}
+	return at
 }
 
 // indented reports whether the first line of b is indented: not when b

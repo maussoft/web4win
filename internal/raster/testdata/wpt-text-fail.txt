@@ -34,9 +34,6 @@ css/css-text/line-breaking/line-breaking-022.html
 css/css-text/line-breaking/line-breaking-ic-003.html
 css/css-text/overflow-wrap/overflow-wrap-anywhere-inline-002.tentative.html
 css/css-text/overflow-wrap/overflow-wrap-anywhere-inline-004.tentative.html
-css/css-text/overflow-wrap/overflow-wrap-cluster-001.html
-css/css-text/overflow-wrap/overflow-wrap-cluster-002.html
-css/css-text/overflow-wrap/overflow-wrap-min-content-size-002.html
 css/css-text/shaping/shaping-arabic-diacritics-002.html
 css/css-text/tab-size/tab-size-spacing-001.html
 css/css-text/text-autospace/text-autospace-004.html
@@ -79,7 +76,6 @@ css/css-text/word-break/auto-phrase/word-break-auto-phrase-wbr-nobr-001.html
 css/css-text/word-break/auto-phrase/word-break-auto-phrase-wbr-nobr-002.html
 css/css-text/word-break/word-break-break-all-inline-009.html
 css/css-text/word-break/word-break-keep-all-001.html
-css/css-text/word-break/word-break-min-content-006.html
 css/css-text/word-space-transform/word-space-transform-003.html
 css/css-text/word-space-transform/word-space-transform-016.html
 css/css-text/word-space-transform/word-space-transform-017.html
