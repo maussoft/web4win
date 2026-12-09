@@ -207,6 +207,13 @@ type Style struct {
 	// property. Like opacity, this makes it a group and a stacking
 	// context.
 	BackdropRoot bool
+	// mix-blend-mode, "" for normal: the box blends with what is below
+	// it in its stacking context (see BlendModes; also plus-lighter and
+	// plus-darker).
+	Blend string
+	// isolation: isolate, which makes the box a group that the boxes
+	// in it blend in.
+	Isolated bool
 	anim         *animSpec // the animation properties, see animate
 }
 
@@ -487,7 +494,7 @@ func (s *Style) containsFixed() bool {
 // grouped tells that the box with the style paints as a group, which is
 // faded or filtered as a whole.
 func (s *Style) grouped() bool {
-	return s.Opacity < 1 || s.Filtered || s.Backdropped || s.BackdropRoot || s.ClipPath != nil || s.Mask
+	return s.Opacity < 1 || s.Filtered || s.Backdropped || s.BackdropRoot || s.ClipPath != nil || s.Mask || s.Blend != "" || s.Isolated
 }
 
 func (s *Style) outOfFlow() bool { return s.Position == "absolute" || s.Position == "fixed" }
@@ -1793,6 +1800,17 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	case "mix-blend-mode":
 		if BlendModes[lv] || lv == "plus-lighter" || lv == "plus-darker" {
 			s.BackdropRoot = lv != "normal"
+			s.Blend = lv
+			if lv == "normal" {
+				s.Blend = ""
+			}
+		}
+	case "isolation":
+		switch lv {
+		case "auto":
+			s.Isolated = false
+		case "isolate":
+			s.Isolated = true
 		}
 	case "will-change":
 		for _, f := range strings.Split(lv, ",") {
@@ -2818,6 +2836,10 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.BorderSpacing, s.BorderSpacingV = p.BorderSpacing, p.BorderSpacingV
 	case "opacity":
 		s.Opacity = p.Opacity
+	case "mix-blend-mode":
+		s.Blend = p.Blend
+	case "isolation":
+		s.Isolated = p.Isolated
 	case "line-clamp", "-webkit-line-clamp", "max-lines", "block-ellipsis", "continue":
 		s.copyClamp(prop, p)
 	case "gap", "grid-gap":

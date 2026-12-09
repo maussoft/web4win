@@ -105,10 +105,12 @@ func (d *Document) Render(fonts FontSource, vw, vh, scale float64) *Page {
 	bg := rb.st.BgColor
 	// A clip path or mask of the root applies to its background, which
 	// is then painted with it, on a white canvas.
-	if !bg.IsZero() && rb.st.ClipPath == nil && !rb.st.Mask {
+	// So is one in a group that filters it, fades it or blends with it.
+	rootGroup := rb.st.Filtered || rb.st.Opacity < 1 || blendsIn(rb)
+	if !bg.IsZero() && rb.st.ClipPath == nil && !rb.st.Mask && !rootGroup {
 		page.Background = bg.Over(css.Color{R: 255, G: 255, B: 255, A: 255})
 	}
-	p := &painter{l: l, page: page, linkOf: linkTargets(d)}
+	p := &painter{l: l, page: page, linkOf: linkTargets(d), rootGroup: rootGroup}
 	p.ops = &page.Ops
 	p.stackingContext(rb)
 	page.W = math.Ceil(max(vw, p.extX))

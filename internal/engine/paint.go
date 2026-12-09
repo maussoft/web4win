@@ -31,6 +31,10 @@ type painter struct {
 	// The size of the user space of SVG content that clips or masks a
 	// box, which its percentages are of; see svgPct.
 	svgVP [2]float64
+	// The root paints in a group of its own, as it is filtered or faded
+	// or something in it blends: its background then is in the group,
+	// not on the canvas.
+	rootGroup bool
 }
 
 func (p *painter) emit(op Op) {
@@ -246,6 +250,13 @@ func (p *painter) stackingContext(b *Box) {
 		gst = &st
 	}
 	defer p.group(b, gst, b.borderBox())()
+	if !gst.grouped() && blendsIn(b) {
+		// A stacking context is an isolated group: what blends in it
+		// blends with its layer only. That of the root has the root's
+		// background, but not the white of the canvas below it.
+		p.emit(Op{Kind: OpLayer, Width: 1})
+		defer p.emit(Op{Kind: OpLayerEnd, Width: 1})
+	}
 	if !hidden {
 		p.background(b)
 	}
@@ -368,6 +379,16 @@ func (p *painter) stackingContext(b *Box) {
 		p.popClip()
 	}
 	p.outline(b)
+}
+
+// blendsIn tells that a descendant of b has a mix-blend-mode.
+func blendsIn(b *Box) bool {
+	for _, k := range b.kids {
+		if k.st.Blend != "" || blendsIn(k) {
+			return true
+		}
+	}
+	return false
 }
 
 // hasShownPositioned tells that a positioned box in b is not hidden by
@@ -806,7 +827,7 @@ func (p *painter) group(b *Box, st *Style, ref Rect) func() {
 	}
 	fs := p.l.doc.refFilters(usedFilters(st), ref)
 	i := len(*p.ops)
-	op := Op{Kind: OpLayer, Width: st.Opacity, Filters: fs, Mask: p.maskOf(b, st)}
+	op := Op{Kind: OpLayer, Width: st.Opacity, Filters: fs, Mask: p.maskOf(b, st), Text: st.Blend}
 	if st.Backdropped && ref.W > 0 && ref.H > 0 {
 		bst := *st
 		bst.Filters = st.Backdrop
@@ -1290,7 +1311,7 @@ func (p *painter) background(b *Box) {
 			// The root's background covers the canvas, which has its
 			// colour already.
 			paint = &Rect{0, 0, max(p.l.vw, r.X+r.W+b.m[1]), max(p.l.vh, r.Y+r.H+b.m[2])}
-			color = b.st.BgColor != p.page.Background
+			color = b.st.BgColor.Over(css.Color{R: 255, G: 255, B: 255, A: 255}) != p.page.Background || p.rootGroup
 		}
 		g := p.boxGeom(b, r)
 		p.shadows(b.st, g, false)

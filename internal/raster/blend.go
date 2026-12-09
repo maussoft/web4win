@@ -29,13 +29,27 @@ func blendOnto(dst draw.Image, r image.Rectangle, src *image.RGBA64, mode string
 			if ba > 0 {
 				cb = [3]float64{float64(br) / float64(ba), float64(bg) / float64(ba), float64(bb) / float64(ba)}
 			}
-			mix := engine.Blend(mode, cb, cs)
 			ao := as + ab*(1-as)
 			var out [3]float64
-			for i := range out {
-				// The premultiplied result.
-				c := (1-ab)*cs[i] + ab*mix[i]
-				out[i] = as*c + (1-as)*ab*cb[i]
+			switch mode {
+			case "plus-lighter", "plus-darker":
+				// Porter-Duff plus, clamped, of the colours or of
+				// their complements.
+				ao = min(1, as+ab)
+				for i := range out {
+					if mode == "plus-lighter" {
+						out[i] = min(ao, as*cs[i]+ab*cb[i])
+					} else {
+						out[i] = max(0, ao-(as-as*cs[i])-(ab-ab*cb[i]))
+					}
+				}
+			default:
+				mix := engine.Blend(mode, cb, cs)
+				for i := range out {
+					// The premultiplied result.
+					c := (1-ab)*cs[i] + ab*mix[i]
+					out[i] = as*c + (1-as)*ab*cb[i]
+				}
 			}
 			to16 := func(v float64) uint16 { return uint16(math.Round(max(0, min(1, v)) * 0xffff)) }
 			dst.Set(x, y, color.RGBA64{to16(out[0]), to16(out[1]), to16(out[2]), to16(ao)})
