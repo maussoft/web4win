@@ -417,10 +417,10 @@ func revertToUA(decls []matched) []matched {
 // applyAll applies the last declaration of the all shorthand, with a
 // CSS-wide keyword: the declarations before it of the properties it
 // covers, all but direction, unicode-bidi and custom properties, go; with
-// revert those of the UA style sheet stay. It reports whether the style
-// starts from the initial values, else from those inherited where the
-// property inherits.
-func applyAll(decls []matched) ([]matched, bool) {
+// revert those of the UA style sheet stay. It returns what the style
+// starts from: "initial" for the initial values, "inherit" for the values
+// of the parent, else those inherited where the property inherits.
+func applyAll(decls []matched) ([]matched, string) {
 	at, kw := -1, ""
 	for i, m := range decls {
 		if m.d.Prop == "all" {
@@ -428,12 +428,12 @@ func applyAll(decls []matched) ([]matched, bool) {
 		}
 	}
 	if at < 0 {
-		return decls, false
+		return decls, ""
 	}
 	switch kw {
-	case "initial", "unset", "revert", "revert-layer":
+	case "initial", "inherit", "unset", "revert", "revert-layer":
 	default:
-		return decls, false
+		return decls, ""
 	}
 	// revert keeps the declarations of the UA style sheet, revert-layer
 	// those of the cascade layers before its own.
@@ -446,18 +446,28 @@ func applyAll(decls []matched) ([]matched, bool) {
 			out = append(out, m)
 		}
 	}
-	return out, kw == "initial"
+	if kw != "initial" && kw != "inherit" {
+		kw = ""
+	}
+	return out, kw
 }
 
 // computeStyle computes the style of an element (or pseudo-element) from
 // its sorted declarations.
 func computeStyle(decls []matched, parent *Style, elem *elemCtx) *Style {
 	decls = revertToUA(decls)
-	decls, initial := applyAll(decls)
+	decls, from := applyAll(decls)
 	s := parent.inherit()
-	if initial {
+	switch from {
+	case "initial":
 		s = initialStyle(parent)
 		s.Direction = parent.Direction // all leaves direction out
+	case "inherit":
+		// Every property of the parent but unicode-bidi, which all
+		// leaves out.
+		c := *parent
+		c.UnicodeBidi, c.initial = s.UnicodeBidi, false
+		s = &c
 	}
 	s.elem = elem
 	defer func() { s.elem = nil }()
