@@ -104,7 +104,8 @@ func (s *Style) setColumns(prop, lv string) {
 		for _, x := range f {
 			switch {
 			case x == "auto":
-			case !haveN && isInteger(x):
+			case !haveN && isInteger(x) && x != "0":
+				// A 0 is not a column count but a column width.
 				v, ok := count(x)
 				if !ok {
 					return
@@ -341,6 +342,14 @@ func (p *painter) columnRules(b *Box) {
 	rs := Style{}
 	rs.BorderStyle[3] = c.RuleStyle
 	rs.BorderColor[3] = c.RuleColor
+	// The styles are those of the collapsing border model: inset is
+	// drawn as ridge and outset as groove.
+	switch c.RuleStyle {
+	case "inset":
+		rs.BorderStyle[3] = "ridge"
+	case "outset":
+		rs.BorderStyle[3] = "groove"
+	}
 	rtl := b.st.Direction == "rtl"
 	for _, s := range m.sets {
 		if s.h <= 0 {

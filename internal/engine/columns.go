@@ -21,6 +21,11 @@ type multicol struct {
 	spanners []*Box
 	sets     []colSet
 	broken   bool // its rows go in the columns of the multi-column container it is in
+	outer    *Box // that multi-column container
+	// Where its content goes, with the columns that absolutely
+	// positioned boxes in it add when they reach below the content, see
+	// colsTo.
+	pieces []colPiece
 }
 
 // colSet is a row of columns between spanners, in page coordinates: its
@@ -155,7 +160,7 @@ func (c *mcCollect) add(u mcUnit) {
 
 // monolithic tells that a box in the columns is not broken.
 func monolithic(k *Box) bool {
-	return k.kind != kBlock && k.kind != kGrid && k.kind != kFlex || clips(k) && scrolls(k) || k.mcol != nil && !k.mcol.broken || k.isInlineLevel() || k.st.ContainSize&2 != 0
+	return k.kind != kBlock && k.kind != kGrid && k.kind != kFlex && k.kind != kTable && k.kind != kRowGroup && k.kind != kRow || clips(k) && scrolls(k) || k.mcol != nil && !k.mcol.broken || k.isInlineLevel() || k.st.ContainSize&2 != 0
 }
 
 // float adds the units of a float, which breaks as a block does.
@@ -228,6 +233,7 @@ func (c *mcCollect) collect(b *Box) {
 		floats = func(k *Box) {
 			for _, f := range k.kids {
 				f.colFrags = nil
+				f.colDX, f.colDY = 0, 0
 				switch {
 				case f.isFloat():
 					c.float(f)
@@ -241,6 +247,7 @@ func (c *mcCollect) collect(b *Box) {
 	}
 	for _, k := range b.kids {
 		k.colFrags = nil
+		k.colDX, k.colDY = 0, 0
 		if k.outOfFlow() || k == b.legend && b.mcol != nil {
 			continue // the legend of a fieldset is in its border
 		}
@@ -468,9 +475,11 @@ func (s *mcSeg) columns(h float64) ([]float64, float64, int) {
 			// breaks there.
 			breaks := u.breakY >= lim(u.breakY)-mcEps || u.kind != uSoft && (u.kind != uAvoid || u.bot-u.breakY <= h+mcEps)
 			if j := s.earlierBreak(i, start); breaks && j >= 0 && len(starts) < maxCols {
-				more := u.breakY - lim(u.breakY) + mcEps
-				if u.kind != uSoft {
-					more = u.bot - lim(u.bot)
+				// A taller column would save the break when it takes
+				// the box, also one without content.
+				more := u.bot - lim(u.bot)
+				if more <= mcEps {
+					more = u.breakY - lim(u.breakY) + mcEps
 				}
 				newCol(s.units[j].breakY, more)
 				i = j - 1
@@ -642,6 +651,7 @@ type colPiece struct {
 	h      float64 // the height of the column
 	span   *Box    // the spanner, if it is one
 	te     float64 // the top edges of the cloned blocks it starts in, above s in the column
+	col    int     // the column in its row
 }
 
 // fragCtx is how a multi-column container breaks its content, for the
@@ -732,12 +742,15 @@ func (l *layouter) layoutMulticol(b *Box, cssH float64, mc *margins, fl *floats)
 	// The height the columns may have: column-height, else that of the
 	// container, else its max-height.
 	avail := cssH
-	if st.Display == "table-cell" {
-		avail = -1 // the height of a cell is the least it gets
+	cell := st.Display == "table-cell"
+	if cell {
+		// The height of a cell is the least it gets, and max-height
+		// does not apply to it.
+		avail = -1
 	}
 	if avail < 0 {
 		avail = math.Inf(1)
-		if !st.MaxHeight.Auto {
+		if !st.MaxHeight.Auto && !cell {
 			avail = b.clampH(math.Inf(1), b.parentHeight())
 		}
 	}
@@ -832,17 +845,35 @@ func (l *layouter) layoutMulticol(b *Box, cssH float64, mc *margins, fl *floats)
 		settle(prefix, hi)
 	}
 	pieces, y := r.pieces, r.y
+	b.mcol.pieces = pieces
+	if outer != nil {
+		b.mcol.outer = outer.owner
+	}
 	if !math.IsInf(r.discard, 1) {
 		l.discardAfter(b, r.discard)
 	}
 	p := mcPlacer{owner: b, pieces: pieces, atomic: map[*Box]int{}, bySeg: true}
+	// The first baseline is the highest of those of the columns of the
+	// first row: that of the first line in it, unless a column after
+	// it starts higher with a line.
+	first := math.Inf(1)
+	if b.hasBase && pieces[0].span == nil {
+		row := pieces[0].s + pieces[0].dy
+		lineBaselines(b, func(y float64) {
+			if c := pieces[p.atFrom(0, y)]; c.span == nil && math.Abs(c.s+c.dy-row) <= mcEps {
+				first = min(first, y+c.dy)
+			}
+		})
+	}
 	p.content(b)
 	p.bySeg, p.after = false, 0
 	p.markers(b)
-	// The baselines are those of the first and the last line.
+	// The baselines are those of the first and the last line, or the
+	// higher one above.
 	if b.hasBase {
 		b.baseline += pieces[p.at(b.baseline)].dy
 		b.lastBase += pieces[p.at(b.lastBase)].dy
+		b.baseline = min(b.baseline, first)
 	}
 	total := y - b.y
 	h := total
@@ -851,6 +882,18 @@ func (l *layouter) layoutMulticol(b *Box, cssH float64, mc *margins, fl *floats)
 	}
 	b.contentH = total
 	b.h = b.kwClampH(b.clampH(max(0, h), b.parentHeight()), total)
+}
+
+// lineBaselines calls f with the baselines of the lines in the flow in b.
+func lineBaselines(b *Box, f func(y float64)) {
+	for _, ln := range b.lines {
+		f(ln.baseline)
+	}
+	for _, k := range b.kids {
+		if !k.outOfFlow() && !k.isFloat() && !k.isInlineLevel() {
+			lineBaselines(k, f)
+		}
+	}
 }
 
 // mcRows is where the content of a multi-column container goes.
@@ -990,9 +1033,15 @@ func (l *layouter) mcRows(b *Box, m *multicol, segs []mcSeg, cssH, avail float64
 			short := st.Cols.FillAuto && !fill && outer != nil && cut && !math.IsInf(room, 1) && last
 			fill = fill || short
 			if (slotted || outer != nil) && !fill && !math.IsInf(room, 1) {
-				// Rows before the last are full.
+				// Rows before the last are full, but for those of
+				// column-height that column-fill balances: each is
+				// balanced, with the content that fills it.
 				if starts, _, _ = s.columns(room); len(starts) > n {
-					fill = true
+					if slotted && outer == nil && !st.Cols.FillAuto {
+						rowEnd, byBreaks = starts[n], true
+					} else {
+						fill = true
+					}
 				}
 			}
 			switch {
@@ -1061,7 +1110,10 @@ func (l *layouter) mcRows(b *Box, m *multicol, segs []mcSeg, cssH, avail float64
 			}
 			set := colSet{top: y, h: h, n: s.filled(row), cols: len(row)}
 			used := h // the height the row takes
-			if short && !more && len(row) == 1 {
+			// A single column of content is as high as that content,
+			// also where max-height alone limits the height.
+			capped := st.Cols.FillAuto && cssH < 0 && !colH && outer == nil && !wrap
+			if (short || capped) && !more && len(row) == 1 {
 				used = max(0, min(h, s.end-row[0]))
 				set.h = used
 			}
@@ -1094,7 +1146,7 @@ func (l *layouter) mcRows(b *Box, m *multicol, segs []mcSeg, cssH, avail float64
 				te := s.cloneTop(sy)
 				bot := sy + h - te
 				bot -= s.cloneBottom(bot)
-				r.pieces = append(r.pieces, colPiece{s: sy, dx: colX(i), dy: y - sy + te, h: h, te: te})
+				r.pieces = append(r.pieces, colPiece{s: sy, dx: colX(i), dy: y - sy + te, h: h, te: te, col: i})
 				r.frags = append(r.frags, fragRange{sy, bot})
 			}
 			r.lastH, r.lastN = h, len(row)
@@ -1349,6 +1401,8 @@ func (p *mcPlacer) flow(k *Box) {
 	p.rows(k, c0 == c1)
 	if c0 == c1 {
 		moveOwn(k, c.dx, c.dy)
+		k.colDX += c.dx
+		k.colDY += c.dy
 		if k.floatList != nil {
 			k.floatList.minY += c.dy
 			for i := range k.floatList.list {
@@ -1390,7 +1444,6 @@ func (p *mcPlacer) flow(k *Box) {
 				}
 			}
 			k.colFrags = append(k.colFrags, f)
-			k.colPieces = p.pieces
 		}
 		if k.hasBase {
 			k.baseline += p.pieces[p.at(k.baseline)].dy
@@ -1425,19 +1478,19 @@ func (p *mcPlacer) cloneAround(k *Box, top bool) float64 {
 }
 
 // staticFlow tells that an absolutely positioned box goes in pieces as
-// its containing block, which these columns break, see absInColumns: its
-// static position stays in the single column. One at its static position
-// goes from there.
+// its containing block, which these columns or those of a multi-column
+// container in them break, see absInColumns: its static position stays in
+// the single column.
 func (p *mcPlacer) staticFlow(k *Box) bool {
-	k.staticFlow = false
 	if k.st.Position != "absolute" {
 		return false
 	}
-	if cb := absCB(k); cb == nil || cb.kind != kBlock || len(cb.colPieces) == 0 || &cb.colPieces[0] != &p.pieces[0] {
+	cb := absCB(k)
+	if cb == nil || cb.kind != kBlock || len(cb.colFrags) == 0 {
 		return false
 	}
-	k.staticFlow = k.st.Top.Auto && k.st.Bottom.Auto
-	return true
+	m := colContext(cb)
+	return m != nil && p.owner != nil && isInside(m, p.owner)
 }
 
 // markers moves the list marker of k with the line it is on.
@@ -1476,7 +1529,9 @@ func (p *mcPlacer) rows(k *Box, own bool) {
 // multicolIntrinsic returns the min-content and max-content widths of the
 // content box of a multi-column container: those of a column times the
 // column count with the gaps when it is given, or those of a
-// spanner when wider.
+// spanner when wider. A column is as wide as its content, or as
+// column-width when that is given: then its min-content width is the
+// smaller of the two.
 func (l *layouter) multicolIntrinsic(b *Box) (float64, float64) {
 	var mn, mx, smn, smx float64
 	if b.inlineFC {
@@ -1487,7 +1542,7 @@ func (l *layouter) multicolIntrinsic(b *Box) (float64, float64) {
 	c := &b.st.Cols
 	if !c.Width.Auto {
 		cw := c.Width.Resolve(0)
-		mn, mx = min(mn, cw), max(mx, cw)
+		mn, mx = min(mn, cw), cw
 		mn = min(mn, mx)
 	}
 	if c.Count > 0 {
@@ -1539,9 +1594,13 @@ func hasSpanner(b *Box) bool {
 }
 
 // absInColumns moves an absolutely positioned box whose containing block
-// columns break into those columns, in pieces as the content of that
-// block. One at its static position is there already, unless it is in
-// that block, see mcPlacer.box.
+// is in the columns of a multi-column container into those columns, in
+// pieces as the content there (CSS Fragmentation 3, 4.1 and CSS
+// Positioned Layout 3, 3.3): from where it is in their single column,
+// also when that block does not break, or ends above it. The columns
+// that it reaches below the content are added, see colsTo. One at its
+// static position in a block that the columns break is in that single
+// column already, see mcPlacer.box.
 //
 // One whose containing block is an inline box in columns is laid out
 // where the fragments of that box are in the single column, and moves to
@@ -1549,21 +1608,147 @@ func hasSpanner(b *Box) bool {
 // columns break is one rectangle in the single column, and the box is in
 // as many pieces as that rectangle.
 func absInColumns(b *Box) {
-	if !absFlows(b) && !b.staticFlow {
+	cb := absCB(b)
+	if cb == nil {
 		return
 	}
-	var pieces []colPiece
-	switch p := absCB(b); {
-	case p == nil:
-	case p.kind == kBlock && len(p.colFrags) > 0:
-		pieces = p.colPieces
-	case p.kind == kInline && absFlows(b):
-		_, pieces, _ = inlineCB(p, true)
+	if cb.kind == kInline {
+		if _, pieces, _ := inlineCB(cb, true); pieces != nil && absFlows(b) {
+			pl := mcPlacer{pieces: pieces, atomic: map[*Box]int{}}
+			pl.flow(b)
+		}
+		return
 	}
-	if pieces != nil {
-		pl := mcPlacer{pieces: pieces, atomic: map[*Box]int{}}
-		pl.flow(b)
+	if len(cb.colFrags) > 0 && cb.kind != kBlock {
+		return
 	}
+	m := colContext(cb)
+	if m == nil || len(m.mcol.pieces) == 0 {
+		return
+	}
+	// The columns moved the containing block, and the box with it.
+	shift(b, -cb.colDX, -cb.colDY)
+	b.colDX, b.colDY = 0, 0
+	pl := mcPlacer{owner: m, pieces: m.colsTo(b.borderBox().Bottom()), atomic: map[*Box]int{}}
+	pl.flow(b)
+}
+
+// colContext returns the multi-column container whose columns the
+// absolutely positioned boxes that cb is the containing block of go in:
+// the one whose content cb is in, unless a box that does not break, an
+// inline box or a spanner is between them.
+func colContext(cb *Box) *Box {
+	var path []*Box
+	for p := cb; p != nil; {
+		if p.kind != kInline && monolithic(p) {
+			return nil
+		}
+		path = append(path, p)
+		if p.outOfFlow() {
+			// It goes in the columns that its containing block is in.
+			if p.st.Position != "absolute" {
+				return nil
+			}
+			if p = absCB(p); p == nil || p.kind == kInline {
+				return nil
+			}
+			continue
+		}
+		a := p.parent
+		if a != nil && a.mcol != nil {
+			for _, k := range path {
+				if containsBox(a.mcol.spanners, k) || k == a.legend {
+					return nil
+				}
+			}
+			return a
+		}
+		p = a
+	}
+	return nil
+}
+
+// colsTo returns the pieces of the content of multi-column container b,
+// with the columns added after its last one that reach y in its single
+// column, each with how far it moves its content on the page: also by
+// the columns of the multi-column containers that b is in.
+func (b *Box) colsTo(y float64) []colPiece {
+	m := b.mcol
+	b.addCols(y)
+	ps := slices.Clone(m.pieces)
+	if m.outer == nil {
+		return ps
+	}
+	for i := range ps {
+		top := ps[i].s + ps[i].dy // in the single column of outer
+		ops := m.outer.colsTo(top)
+		o := ops[pieceAt(ops, top)]
+		ps[i].dx += o.dx
+		ps[i].dy += o.dy
+	}
+	return ps
+}
+
+// pieceAt returns the last of pieces that starts at or above y.
+func pieceAt(pieces []colPiece, y float64) int {
+	i := 0
+	for j, c := range pieces {
+		if c.s <= y+mcEps {
+			i = j
+		}
+	}
+	return i
+}
+
+// addCols adds columns after the last one of multi-column container b,
+// as high as it, until they reach y in its single column: in its row,
+// also beyond its column count, or in a new row in the next
+// fragmentainer of the multi-column container that b is in.
+func (b *Box) addCols(y float64) {
+	m := b.mcol
+	for range 1000 {
+		last := m.pieces[len(m.pieces)-1]
+		if last.span != nil || last.h <= mcEps || last.s+last.h >= y-mcEps || len(m.sets) == 0 {
+			return
+		}
+		c := colPiece{s: last.s + last.h, h: last.h, col: last.col + 1}
+		top := last.s + last.dy // where the row is
+		set := &m.sets[len(m.sets)-1]
+		if o := m.outer; o != nil && c.col >= m.n {
+			// The next fragmentainer of the outer one.
+			op := o.mcol.pieces
+			i := pieceAt(op, top)
+			next := op[i].s + op[i].h
+			if i+1 < len(op) {
+				next = op[i+1].s
+			}
+			o.addCols(next + mcEps*2)
+			op = o.mcol.pieces
+			on := op[pieceAt(op, next)]
+			c.col, c.h, top = 0, on.h, next
+			// The new row is placed where the columns of o and those
+			// that o is in put that fragmentainer.
+			ops := o.colsTo(next)
+			f := ops[pieceAt(ops, next)]
+			m.sets = append(m.sets, colSet{top: next + f.dy, h: c.h, dx: f.dx - b.colDX, n: 1, cols: 1})
+		} else {
+			set.n, set.cols = max(set.n, c.col+1), max(set.cols, c.col+1)
+			set.h = max(set.h, c.h)
+		}
+		c.dx = b.columnX(c.col)
+		c.dy = top - c.s
+		m.pieces = append(m.pieces, c)
+	}
+}
+
+// columnX returns where column i of multi-column container b is from its
+// content box.
+func (b *Box) columnX(i int) float64 {
+	m := b.mcol
+	if b.st.Direction == "rtl" {
+		return m.fullW - m.w - float64(i)*(m.w+m.gap)
+	}
+	return float64(i) * (m.w + m.gap)
 }
 
 // absFlows tells that an absolutely positioned box is placed from its
@@ -1574,7 +1759,7 @@ func absFlows(b *Box) bool {
 }
 
 // absCB returns the box that is the containing block of an absolutely
-// positioned box.
+// or fixed positioned box.
 func absCB(b *Box) *Box {
 	next := func(p *Box) *Box {
 		if p.inlineParent != nil {
@@ -1582,8 +1767,9 @@ func absCB(b *Box) *Box {
 		}
 		return cbParent(p)
 	}
+	fixed := b.st.Position == "fixed" || b.st.fixedIn
 	for p := next(b); p != nil; p = next(p) {
-		if p.st.positioned() || p.containsFixed() {
+		if !fixed && p.st.positioned() || p.containsFixed() {
 			return p
 		}
 	}

@@ -173,8 +173,9 @@ type Box struct {
 	legendGap   [3]float64 // the left and right of the legend from the content box, without a relative offset, and its margin bottom from the border box
 	mcol        *multicol  // the columns of a multi-column container
 	colFrags    []colFrag  // the pieces of a block that the columns break, see multicol.go
-	colPieces   []colPiece // and the columns those pieces are in
-	staticFlow  bool       // its static position is in the single column of the columns that break its containing block
+	colPieces   []colPiece // the columns that the fragments of an inline box are in, see colRects
+	colDX       float64    // how far the columns moved it, when they did not break it, see absInColumns
+	colDY       float64    // and down
 	spanner     bool       // it spans the columns of the multi-column container it is in
 	// A ruby column, see ruby.go: how far its annotations reach above
 	// its top and below its bottom.
@@ -635,7 +636,7 @@ func (bd *builder) build(n *html.Node, parent *Style) []*Box {
 	st := ns.st
 	if st.Position == "fixed" && bd.transformed > 0 {
 		c := *st
-		c.Position = "absolute"
+		c.Position, c.fixedIn = "absolute", true
 		st = &c
 	}
 	own, sink, done := bd.enterScroll(n, st)
@@ -686,7 +687,7 @@ func (bd *builder) buildNode(n *html.Node, parent *Style) []*Box {
 		// A transformed ancestor is its containing block, as for an
 		// absolutely positioned box.
 		c := *st
-		c.Position = "absolute"
+		c.Position, c.fixedIn = "absolute", true
 		st = &c
 	}
 	if st.Display == "contents" {

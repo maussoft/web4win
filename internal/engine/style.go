@@ -25,6 +25,10 @@ type Style struct {
 	Position string
 	Float    string
 	Clear    string
+	// Position is absolute for a fixed box in a transformed box, or
+	// another that is the containing block of fixed boxes, which then
+	// is its containing block.
+	fixedIn bool
 
 	Top, Right, Bottom, Left       css.Length
 	Width, Height                  css.Length

@@ -567,6 +567,9 @@ func shift(b *Box, dx, dy float64) {
 		for i := range b.mcol.sets {
 			b.mcol.sets[i].top += dy
 		}
+		for i := range b.mcol.pieces {
+			b.mcol.pieces[i].s += dy
+		}
 	}
 	if b.floatList != nil {
 		b.floatList.minY += dy
@@ -1580,7 +1583,7 @@ func (l *layouter) containingBlockOf(b *Box) (Rect, *Box) {
 		}
 		return cbParent(p)
 	}
-	fixed := b.st.Position == "fixed"
+	fixed := b.st.Position == "fixed" || b.st.fixedIn
 	for p := next(b); p != nil; p = next(p) {
 		if !fixed && p.st.positioned() || p.containsFixed() {
 			if p.kind == kGrid && p.gridLast != nil {
