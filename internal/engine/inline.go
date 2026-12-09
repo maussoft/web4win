@@ -1842,7 +1842,7 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 				content = true
 			}
 			hyphOK := it.shy && (b.st.HyphLines == 0 || hyphRun < b.st.HyphLines-1)
-			if it.breakAfter || hyphOK && width+cloneEnd+l.textWidth(it.st, it.font, hyphenChar(it.st))-it.st.LetterSpacing <= avail-cut+0.01 {
+			if it.breakAfter || hyphOK && width+cloneEnd+l.hyphenWidth(items, i) <= avail-cut+0.01 {
 				lastBreak = len(li) - 1
 			} else if it.kind == itClose && lastBreak == len(li)-2 && !it.shy {
 				// The end of an inline box right at a break opportunity
@@ -2140,28 +2140,69 @@ func nextText(items []item, n int) *item {
 func langOf(st *Style) string { return strings.ToLower(st.fx.lang) }
 
 // hyphenSpelling returns the hyphen of a line that breaks at the soft
-// hyphen after item n, with the letters that the spelling of its
-// language adds before it: Hungarian writes the long consonants of
-// digraphs, as ssz, in full on both sides.
-func hyphenSpelling(items []item, n int, hyphen string) string {
+// hyphen after item n, with the changes that the spelling of its language
+// makes before it: the number of bytes of the item that go, and the
+// letters that the hyphen comes after. Hungarian writes the long
+// consonants of digraphs, as ssz, in full on both sides; Dutch undoes the
+// doubled vowel of a diminutive, as in cafeetje, café-tje.
+func hyphenSpelling(items []item, n int, hyphen string) (int, string) {
 	it := &items[n]
-	if !strings.HasPrefix(langOf(it.st), "hu") {
-		return hyphen
+	lang := langOf(it.st)
+	hu := strings.HasPrefix(lang, "hu")
+	nl := lang == "nl" || strings.HasPrefix(lang, "nl-")
+	if !hu && !nl {
+		return 0, hyphen
 	}
 	next := nextText(items, n)
 	if next == nil {
-		return hyphen
+		return 0, hyphen
 	}
 	a, _ := utf8.DecodeLastRuneInString(it.text)
 	rs := []rune(next.text)
+	if nl {
+		// The word may be in several items, split at its other hyphens.
+		word := it.text
+		for k := n - 1; k >= 0; k-- {
+			if p := &items[k]; p.kind == itText {
+				word = p.text + word
+			} else if p.kind != itOpen && p.kind != itClose {
+				break
+			}
+		}
+		if i := strings.LastIndexFunc(word, func(r rune) bool { return !unicode.IsLetter(r) }); i >= 0 {
+			word = word[i+1:]
+		}
+		if !strings.HasSuffix(word, it.text) || !dutchDiminutive(word, next.text) {
+			return 0, hyphen
+		}
+		if a == 'e' || a == 'E' {
+			e := "é"
+			if a == 'E' {
+				e = "É"
+			}
+			return 2, e + hyphen
+		}
+		return 1, hyphen
+	}
 	if len(rs) < 2 || unicode.ToLower(rs[0]) != unicode.ToLower(a) {
-		return hyphen
+		return 0, hyphen
 	}
 	switch strings.ToLower(string(rs[:2])) {
 	case "cs", "dz", "gy", "ly", "ny", "sz", "ty", "zs":
-		return string(rs[1]) + hyphen
+		return 0, string(rs[1]) + hyphen
 	}
-	return hyphen
+	return 0, hyphen
+}
+
+// hyphenWidth returns the room that a line that breaks at the soft hyphen
+// after item n takes for the hyphen, with what the spelling changes.
+func (l *layouter) hyphenWidth(items []item, n int) float64 {
+	it := &items[n]
+	cut, h := hyphenSpelling(items, n, hyphenChar(it.st))
+	if cut > 0 {
+		return l.textWidth(it.st, it.font, it.text[:len(it.text)-cut]+h) - it.w - it.st.LetterSpacing
+	}
+	return l.textWidth(it.st, it.font, h) - it.st.LetterSpacing
 }
 
 // carryHyphen changes the start of the line at pos after the line li
@@ -2426,7 +2467,7 @@ trail:
 		}
 	}
 	// A line that breaks at a soft hyphen ends with a hyphen.
-	hyphenAt, hyphen, hyphenW := -1, "", 0.0
+	hyphenAt, hyphen, hyphenW, hyphenCut := -1, "", 0.0, 0
 	if !last {
 		for n := len(li) - 1; n >= 0; n-- {
 			it := &items[li[n]]
@@ -2434,8 +2475,13 @@ trail:
 				continue
 			}
 			if it.kind == itText && it.shy {
-				hyphenAt, hyphen = li[n], hyphenSpelling(items, li[n], hyphenChar(it.st))
+				hyphenCut, hyphen = hyphenSpelling(items, li[n], hyphenChar(it.st))
+				hyphenAt = li[n]
 				hyphenW = l.textWidth(it.st, it.font, hyphen)
+				if hyphenCut > 0 {
+					// What it takes, less what goes.
+					hyphenW = l.textWidth(it.st, it.font, it.text[:len(it.text)-hyphenCut]+hyphen) - it.w
+				}
 			}
 			break
 		}
@@ -2446,7 +2492,7 @@ trail:
 	var hyphenBox *Box
 	if hyphenAt >= 0 {
 		if sh, sb := items[hyphenAt].shySt, items[hyphenAt].shyBox; sb != nil && slices.ContainsFunc(li, func(k int) bool { return k > hyphenAt && items[k].kind == itClose && items[k].box == sb }) {
-			hyphenSt, hyphenBox, hyphen = sh, sb, hyphenChar(sh)
+			hyphenSt, hyphenBox, hyphen, hyphenCut = sh, sb, hyphenChar(sh), 0
 			hyphenW = l.textWidth(sh, l.font(sh), hyphen)
 		}
 	}
@@ -2754,7 +2800,7 @@ trail:
 			}
 			continue
 		}
-		if hyphenW > 0 {
+		if hyphenW > 0 || hyphenCut > 0 {
 			width -= it.st.LetterSpacing
 		} else {
 			width -= trailSpacing(it)
@@ -2999,7 +3045,7 @@ trail:
 			}
 			w, text := it.w, it.text
 			if hyphenAt >= 0 && it == &items[hyphenAt] && hyphenBox == nil {
-				w, text = w+hyphenW, text+hyphen
+				w, text = w+hyphenW, text[:len(text)-hyphenCut]+hyphen
 			}
 			if it.kind == itSpace && extra > 0 && !noExtra[it] && it.st.TextJustify != "none" && !it.autospace {
 				w += extra

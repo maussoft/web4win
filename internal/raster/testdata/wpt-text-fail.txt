@@ -7,11 +7,9 @@ css/css-text/hanging-punctuation/hanging-punctuation-first-ascii-quote.html
 css/css-text/hanging-punctuation/hanging-punctuation-force-end-001.xht
 css/css-text/hanging-punctuation/hanging-punctuation-last-001.xht
 css/css-text/hanging-punctuation/hanging-punctuation-last-whitespace.html
-css/css-text/hyphens/i18n/hyphens-i18n-auto-001.html
 css/css-text/hyphens/i18n/hyphens-i18n-auto-002.html
 css/css-text/hyphens/i18n/hyphens-i18n-auto-005.html
 css/css-text/hyphens/i18n/hyphens-i18n-auto-006.html
-css/css-text/hyphens/i18n/hyphens-i18n-manual-001.html
 css/css-text/hyphens/i18n/hyphens-i18n-manual-005.html
 css/css-text/i18n/css3-text-line-break-opclns-201.html
 css/css-text/letter-spacing/letter-spacing-200.html
