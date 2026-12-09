@@ -1967,6 +1967,9 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 			}
 			later = nil
 		}
+		if !forced && pos < len(items) {
+			l.carryHyphen(items, li, pos)
+		}
 		// Update the stack of open inline boxes.
 		for _, k := range li {
 			switch items[k].kind {
@@ -2022,6 +2025,86 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 }
 
 // endsHyphen tells whether the line li of items ends at a soft hyphen.
+// nextText returns the text item that follows item n, past inline box
+// edges, or nil.
+func nextText(items []item, n int) *item {
+	for k := n + 1; k < len(items); k++ {
+		switch it := &items[k]; it.kind {
+		case itOpen, itClose:
+			continue
+		case itText:
+			return it
+		}
+		break
+	}
+	return nil
+}
+
+func langOf(st *Style) string { return strings.ToLower(st.fx.lang) }
+
+// hyphenSpelling returns the hyphen of a line that breaks at the soft
+// hyphen after item n, with the letters that the spelling of its
+// language adds before it: Hungarian writes the long consonants of
+// digraphs, as ssz, in full on both sides.
+func hyphenSpelling(items []item, n int, hyphen string) string {
+	it := &items[n]
+	if !strings.HasPrefix(langOf(it.st), "hu") {
+		return hyphen
+	}
+	next := nextText(items, n)
+	if next == nil {
+		return hyphen
+	}
+	a, _ := utf8.DecodeLastRuneInString(it.text)
+	rs := []rune(next.text)
+	if len(rs) < 2 || unicode.ToLower(rs[0]) != unicode.ToLower(a) {
+		return hyphen
+	}
+	switch strings.ToLower(string(rs[:2])) {
+	case "cs", "dz", "gy", "ly", "ny", "sz", "ty", "zs":
+		return string(rs[1]) + hyphen
+	}
+	return hyphen
+}
+
+// carryHyphen changes the start of the line at pos after the line li
+// that breaks at a hyphen, as the spelling of Pinyin has it: an
+// apostrophe after a soft hyphen goes, and a hyphen is written again.
+func (l *layouter) carryHyphen(items []item, li []int, pos int) {
+	var last *item
+	for n := len(li) - 1; n >= 0; n-- {
+		it := &items[li[n]]
+		if it.kind == itClose || it.kind == itOpen || it.kind == itAbs || it.kind == itFloat || it.collapsible || it.hang != 0 {
+			continue
+		}
+		if it.kind == itText {
+			last = it
+		}
+		break
+	}
+	if last == nil || !strings.HasPrefix(langOf(last.st), "zh-latn") {
+		return
+	}
+	next := nextText(items, pos-1)
+	if next == nil {
+		return
+	}
+	r, _ := utf8.DecodeLastRuneInString(last.text)
+	switch {
+	case last.shy:
+		t := strings.TrimPrefix(strings.TrimPrefix(next.text, "\u2019"), "'")
+		if t == next.text || t == "" {
+			return
+		}
+		next.text = t
+	case r == '-' || r == 0x2010:
+		next.text = string(r) + next.text
+	default:
+		return
+	}
+	next.w = l.contextWidth(next)
+}
+
 func endsHyphen(items []item, li []int) bool {
 	for n := len(li) - 1; n >= 0; n-- {
 		it := &items[li[n]]
@@ -2253,7 +2336,7 @@ trail:
 				continue
 			}
 			if it.kind == itText && it.shy {
-				hyphenAt, hyphen = li[n], hyphenChar(it.st)
+				hyphenAt, hyphen = li[n], hyphenSpelling(items, li[n], hyphenChar(it.st))
 				hyphenW = l.textWidth(it.st, it.font, hyphen)
 			}
 			break

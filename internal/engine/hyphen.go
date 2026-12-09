@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 	"unicode"
+	"unicode/utf8"
 )
 
 // The TeX hyphenation patterns of American English, by Liang's algorithm,
@@ -75,6 +76,17 @@ func englishHyphenator() *hyphenator {
 
 // hyphenates tells whether hyphens: auto hyphenates text of the language
 // lang: only English is known.
+// pinyinApostrophe tells whether the text of it has an apostrophe at i
+// that separates the syllables of Pinyin, with hyphens: auto.
+func pinyinApostrophe(it *item, i int) bool {
+	r, n := utf8.DecodeRuneInString(it.text[i:])
+	if r != 0x2019 && r != '\'' || it.st.Hyphens != "auto" || it.st.NoWrap || !strings.HasPrefix(langOf(it.st), "zh-latn") {
+		return false
+	}
+	b, _ := utf8.DecodeRuneInString(it.text[i+n:])
+	return unicode.IsLetter(b)
+}
+
 func hyphenates(lang string) bool {
 	lang = strings.ToLower(lang)
 	return lang == "en" || strings.HasPrefix(lang, "en-")
@@ -165,6 +177,15 @@ func (l *layouter) hyphenate(items []item) []item {
 					word = append(word, letter{n, i})
 					text = append(text, r)
 				} else if !isBidiFormat(r) {
+					if len(word) > 0 && pinyinApostrophe(it, i) {
+						// The syllables of Pinyin may be hyphenated
+						// where an apostrophe separates them.
+						if a := word[len(word)-1]; a.item == n {
+							splits = append(splits, split{n, i})
+						} else {
+							items[a.item].shy = true
+						}
+					}
 					flush()
 				}
 			}
