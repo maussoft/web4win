@@ -1783,6 +1783,9 @@ func (p *painter) fieldLine(b *Box, st *Style, s string, cr Rect) {
 	f := p.l.font(st)
 	rtl := st.Direction == "rtl"
 	indent := st.TextIndent.Resolve(cr.W)
+	if st.IndentHanging {
+		indent = 0 // the one line is the first
+	}
 	avail := cr.W - 1 - indent
 	w := f.Width(s)
 	if w > avail {

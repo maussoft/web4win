@@ -1541,16 +1541,20 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 		dx, dy := relativeOffset(k.st, b.w, b.cssHeight, b.st.Direction == "rtl")
 		shift(k, dx, dy)
 	}
-	tryH := strutH // the height the line is taken to have beside floats
-	hyphRun := 0   // the lines in a row that end with a hyphen, for hyphenate-limit-lines
-	lineTop := y   // where the line goes, before floats move it down
-	shown := -1    // the items after the content a block ellipsis leaves
+	tryH := strutH       // the height the line is taken to have beside floats
+	hyphRun := 0         // the lines in a row that end with a hyphen, for hyphenate-limit-lines
+	afterForced := false // the line before ends with a forced break
+	lineTop := y         // where the line goes, before floats move it down
+	shown := -1          // the items after the content a block ellipsis leaves
 	for guard := 0; pos < len(items) && guard < 100000; guard++ {
 		x0, x1 := fl.space(y, tryH, b.x, b.x+b.w)
 		start := pos
 		ellOnly := false // the line keeps only the block ellipsis
+		// The first line is indented, with each-line also those after
+		// forced breaks and after blocks, and with hanging the other lines
+		// instead.
 		indent := 0.0
-		if first && indented(b) {
+		if (first && (indented(b) || b.st.IndentEach) || b.st.IndentEach && afterForced) != b.st.IndentHanging {
 			indent = b.st.TextIndent.Resolve(b.w)
 		}
 		avail := x1 - x0 - indent
@@ -2014,7 +2018,7 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 			}
 		}
 		tryH = strutH
-		first = false
+		first, afterForced = false, forced
 		if endsHyphen(items, li) && !forced && pos < len(items) {
 			hyphRun++
 		} else {
