@@ -14,9 +14,17 @@ type BgImage struct {
 	// The resolution of the image in image pixels per CSS pixel, from
 	// image-set(), 0 for 1: its natural size is divided by it.
 	Res float64
+	// The images of a cross-fade(), with their percentages.
+	Fade []FadeImage
 }
 
-func (i BgImage) none() bool { return i.URL == "" && i.Gradient == nil }
+// FadeImage is an image of a cross-fade() and its percentage.
+type FadeImage struct {
+	Img BgImage
+	Pct float64
+}
+
+func (i BgImage) none() bool { return i.URL == "" && i.Gradient == nil && i.Fade == nil }
 
 // BgSize is a value of background-size.
 type BgSize struct {
@@ -135,6 +143,8 @@ func (s *Style) parseBgImage(x, baseURL string) (BgImage, bool) {
 		return BgImage{}, false
 	case name == "image":
 		return s.parseImageFn(args, baseURL)
+	case name == "cross-fade":
+		return s.parseCrossFade(args, baseURL)
 	case strings.Contains(name, "gradient"):
 		if g := s.parseGradient(name, args); g != nil {
 			return BgImage{Gradient: g}, true
@@ -849,4 +859,76 @@ func (s *Style) parseImageSet(args, baseURL string) (BgImage, bool) {
 		best.Res = 0
 	}
 	return best, true
+}
+
+// parseCrossFade parses the arguments of cross-fade(): images or colours,
+// each with a percentage. Those without one share what the others leave
+// of 100%; percentages that add up to more are scaled down to 100%.
+func (s *Style) parseCrossFade(args, baseURL string) (BgImage, bool) {
+	var fade []FadeImage
+	var given []bool
+	sum, nGiven := 0.0, 0
+	for _, part := range css.SplitTop(args, ',') {
+		f := css.Fields(strings.TrimSpace(part))
+		if len(f) == 0 || len(f) > 2 {
+			return BgImage{}, false
+		}
+		pct, has := 0.0, false
+		if len(f) == 2 {
+			i := 0
+			d, ok := css.EvalMath(f[0], nil)
+			if !ok || d.Unit != "%" {
+				i = 1
+				if d, ok = css.EvalMath(f[1], nil); !ok || d.Unit != "%" {
+					return BgImage{}, false
+				}
+			}
+			if d.V < 0 || d.V > 100 {
+				return BgImage{}, false
+			}
+			pct, has = d.V, true
+			f = append(f[:i], f[i+1:]...)
+		}
+		var img BgImage
+		if c, uc, ok := css.ParseColor(f[0]); ok {
+			val, _ := css.ParseColorValue(f[0], css.Color{})
+			stop := GradientStop{Color: c, Val: val, Pos: css.Auto}
+			if uc {
+				stop.Cur = f[0]
+			}
+			img.Gradient = &Gradient{Angle: 180, Stops: []GradientStop{stop}}
+		} else {
+			if strings.EqualFold(f[0], "none") {
+				return BgImage{}, false
+			}
+			var ok bool
+			if img, ok = s.parseBgImage(f[0], baseURL); !ok {
+				return BgImage{}, false
+			}
+		}
+		fade = append(fade, FadeImage{Img: img, Pct: pct})
+		given = append(given, has)
+		if has {
+			sum += pct
+			nGiven++
+		}
+	}
+	if len(fade) == 0 {
+		return BgImage{}, false
+	}
+	if nGiven < len(fade) {
+		each := max(0, 100-sum) / float64(len(fade)-nGiven)
+		for i := range fade {
+			if !given[i] {
+				fade[i].Pct = each
+				sum += each
+			}
+		}
+	}
+	if sum > 100 {
+		for i := range fade {
+			fade[i].Pct *= 100 / sum
+		}
+	}
+	return BgImage{Fade: fade}, true
 }

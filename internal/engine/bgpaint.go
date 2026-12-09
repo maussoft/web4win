@@ -374,49 +374,15 @@ func (p *painter) bgLayer(st *Style, l bgLayer, g bgBox, pr Rect, prad Radii) {
 	if pr.W <= 0 || pr.H <= 0 {
 		return
 	}
-	sc := p.l.scale
 	area, _ := g.area(l.origin)
 	if l.attach == "fixed" && !g.noFixed {
 		// Placed in the viewport; as the page is painted for any scroll
 		// position, that is the viewport at the top of the page.
 		area = Rect{0, 0, p.l.vw, p.l.vh}
 	}
-	var img image.Image
-	var si *svg.Image
-	var nw, nh, ratio float64
-	for l.img.URL != "" && l.img.Alt != nil && p.l.doc.failed[l.img.URL] {
-		l.img = *l.img.Alt
-	}
-	if l.img.URL != "" {
-		img = p.l.doc.Images[l.img.URL]
-		if img == nil {
-			p.l.doc.wantImage(l.img.URL)
-			return
-		}
-		img = p.l.doc.unoriented(l.img.URL, img, st)
-		if s, ok := img.(*svg.Image); ok && s.Src != "" {
-			si = s
-			nw, nh, ratio = svg.Natural(s.Src)
-			nw, nh = nw*sc, nh*sc
-			switch {
-			case nw > 0 && nh > 0 && ratio == 0:
-				ratio = nw / nh
-			case nw > 0 && nh == 0 && ratio > 0:
-				nh = nw / ratio
-			case nh > 0 && nw == 0 && ratio > 0:
-				nw = nh * ratio
-			}
-		} else {
-			nw, nh = imageSize(img)
-			nw, nh = nw*sc, nh*sc
-			if l.img.Res > 0 {
-				nw, nh = nw/l.img.Res, nh/l.img.Res
-			}
-			if nw <= 0 || nh <= 0 {
-				return
-			}
-			ratio = nw / nh
-		}
+	img, si, nw, nh, ratio, ok := p.bgNatural(&l.img, st)
+	if !ok {
+		return
 	}
 	w, h := bgSize(l.size, area, nw, nh, ratio)
 	if si != nil && nw == 0 && nh == 0 && ratio == 0 && l.size.Keyword == "" && l.size.W.Auto && l.size.H.Auto {
@@ -452,24 +418,144 @@ func (p *painter) bgLayer(st *Style, l bgLayer, g bgBox, pr Rect, prad Radii) {
 	if l.repeat[1] != "no-repeat" {
 		h = max(h, 1)
 	}
-	switch {
-	case si != nil:
-		iw, ih := int(math.Round(w)), int(math.Round(h))
-		if iw < 1 || ih < 1 {
-			return
-		}
-		if w > 4096 || h > 4096 {
+	if si != nil && (w > 4096 || h > 4096) {
+		if int(math.Round(w)) >= 1 && int(math.Round(h)) >= 1 {
 			p.svgParts(si, w, h, l, area, pr, prad)
-			return
 		}
-		img = p.l.doc.svgImage(si, iw, ih, sc, true)
-	case l.img.Gradient != nil:
-		img = p.l.doc.gradientImage(l.img.Gradient, w, h, st.Color)
+		return
 	}
+	img = p.bgRender(l.img, img, si, w, h, st)
 	if img == nil {
 		return
 	}
 	p.tileLayer(img, w, h, l, area, pr, prad)
+}
+
+// bgNatural returns the image of a background image bi, an SVG image
+// when it is one, and its natural size and ratio in device pixels, 0
+// when it has none. ok is false while it is not loaded. An image() that
+// does not load is replaced in bi by its fallback.
+func (p *painter) bgNatural(bi *BgImage, st *Style) (img image.Image, si *svg.Image, nw, nh, ratio float64, ok bool) {
+	sc := p.l.scale
+	for bi.URL != "" && bi.Alt != nil && p.l.doc.failed[bi.URL] {
+		*bi = *bi.Alt
+	}
+	if bi.Fade != nil {
+		// The natural size of a cross-fade() is the average of those
+		// of its images that have one, weighed by their percentages.
+		var sw, sh, sum float64
+		for i := range bi.Fade {
+			_, _, w, h, _, ok := p.bgNatural(&bi.Fade[i].Img, st)
+			if !ok {
+				return nil, nil, 0, 0, 0, false
+			}
+			if w > 0 && h > 0 {
+				f := bi.Fade[i].Pct
+				sw, sh, sum = sw+w*f, sh+h*f, sum+f
+			}
+		}
+		if sum > 0 {
+			nw, nh = sw/sum, sh/sum
+			ratio = nw / nh
+		}
+		return nil, nil, nw, nh, ratio, true
+	}
+	if bi.URL == "" {
+		return nil, nil, 0, 0, 0, true
+	}
+	img = p.l.doc.Images[bi.URL]
+	if img == nil {
+		p.l.doc.wantImage(bi.URL)
+		return nil, nil, 0, 0, 0, false
+	}
+	img = p.l.doc.unoriented(bi.URL, img, st)
+	if s, ok := img.(*svg.Image); ok && s.Src != "" {
+		si = s
+		nw, nh, ratio = svg.Natural(s.Src)
+		nw, nh = nw*sc, nh*sc
+		switch {
+		case nw > 0 && nh > 0 && ratio == 0:
+			ratio = nw / nh
+		case nw > 0 && nh == 0 && ratio > 0:
+			nh = nw / ratio
+		case nh > 0 && nw == 0 && ratio > 0:
+			nw = nh * ratio
+		}
+		return img, si, nw, nh, ratio, true
+	}
+	nw, nh = imageSize(img)
+	nw, nh = nw*sc, nh*sc
+	if bi.Res > 0 {
+		nw, nh = nw/bi.Res, nh/bi.Res
+	}
+	if nw <= 0 || nh <= 0 {
+		return nil, nil, 0, 0, 0, false
+	}
+	return img, nil, nw, nh, nw / nh, true
+}
+
+// bgRender returns the background image bi drawn at w by h device
+// pixels, from the image and SVG image bgNatural returned for it; a
+// raster image as it is, to be scaled.
+func (p *painter) bgRender(bi BgImage, img image.Image, si *svg.Image, w, h float64, st *Style) image.Image {
+	switch {
+	case si != nil:
+		iw, ih := int(math.Round(w)), int(math.Round(h))
+		if iw < 1 || ih < 1 {
+			return nil
+		}
+		return p.l.doc.svgImage(si, iw, ih, p.l.scale, true)
+	case bi.Gradient != nil:
+		return p.l.doc.gradientImage(bi.Gradient, w, h, st.Color)
+	case bi.Fade != nil:
+		return p.crossFade(bi, w, h, st)
+	}
+	return img
+}
+
+// crossFade draws the images of a cross-fade() at w by h device pixels
+// and adds them up, each with the opacity of its percentage.
+func (p *painter) crossFade(bi BgImage, w, h float64, st *Style) image.Image {
+	iw, ih := int(math.Round(w)), int(math.Round(h))
+	if iw < 1 || ih < 1 || iw*ih > 1<<22 {
+		return nil
+	}
+	acc := make([]float64, 4*iw*ih)
+	m := image.NewNRGBA(image.Rect(0, 0, iw, ih))
+	for _, it := range bi.Fade {
+		cimg, csi, _, _, _, ok := p.bgNatural(&it.Img, st)
+		if !ok {
+			return nil
+		}
+		cimg = p.bgRender(it.Img, cimg, csi, w, h, st)
+		if cimg == nil || it.Pct <= 0 {
+			continue
+		}
+		// Each image fills the size of the cross-fade.
+		clear(m.Pix)
+		xdraw.ApproxBiLinear.Scale(m, m.Bounds(), cimg, cimg.Bounds(), xdraw.Src, nil)
+		f := it.Pct / 100
+		for i := 0; i < len(acc); i += 4 {
+			a := float64(m.Pix[i+3]) / 255 * f
+			acc[i] += float64(m.Pix[i]) * a
+			acc[i+1] += float64(m.Pix[i+1]) * a
+			acc[i+2] += float64(m.Pix[i+2]) * a
+			acc[i+3] += a
+		}
+	}
+	for i := 0; i < len(acc); i += 4 {
+		a := min(1, acc[i+3])
+		if a <= 0 {
+			m.Pix[i], m.Pix[i+1], m.Pix[i+2], m.Pix[i+3] = 0, 0, 0, 0
+			continue
+		}
+		// Rounded down, as browsers do.
+		for j := range 3 {
+			m.Pix[i+j] = uint8(min(255, acc[i+j]/acc[i+3]+1e-6))
+		}
+		m.Pix[i+3] = uint8(a*255 + 1e-6)
+	}
+	return m
 }
 
 // bgSize returns the size of a background image in the positioning area,
