@@ -453,7 +453,7 @@ func (z *itemizer) segmentBreaks(s string, st *Style) string {
 	ws := func(r rune) bool { return r == ' ' || r == '\t' || r == '\n' || r == '\r' }
 	var out []rune
 	for i := 0; i < len(rs); i++ {
-		if rs[i] != '\n' && rs[i] != '\r' {
+		if rs[i] != '\n' {
 			out = append(out, rs[i])
 			continue
 		}
@@ -903,7 +903,9 @@ func (z *itemizer) text(s string, st *Style) {
 		}
 		z.add(it)
 	}
-	text := strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\r", "\n")
+	// A carriage return is like a space (the parser leaves only those of
+	// character references).
+	text := strings.ReplaceAll(s, "\r", " ")
 	if !st.preserveBreaks() {
 		text = strings.ReplaceAll(text, "\n", " ")
 	}
