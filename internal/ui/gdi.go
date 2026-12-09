@@ -474,7 +474,11 @@ func (p *gdiPainter) smoothFill(figs []figure, c css.Color) {
 	if k, _, _ := procGetClipBox.Call(p.hdc, uintptr(unsafe.Pointer(&clip))); k == 0 || k == 1 { // ERROR, NULLREGION
 		return
 	}
-	r := figs[0].bounds().Intersect(image.Rect(int(clip.l), int(clip.t), int(clip.r), int(clip.b)))
+	r := figs[0].bounds()
+	for _, f := range figs[1:] {
+		r = r.Union(f.bounds())
+	}
+	r = r.Intersect(image.Rect(int(clip.l), int(clip.t), int(clip.r), int(clip.b)))
 	w, h := r.Dx(), r.Dy()
 	if w <= 0 || h <= 0 || w*h > 16<<20 {
 		return
@@ -697,6 +701,11 @@ func opsBounds(ops []engine.Op, sx, sy float64) (x0, y0, x1, y1 float64) {
 		case engine.OpPoly:
 			for _, pt := range o.Pts {
 				add(pt.X, pt.Y)
+			}
+			for _, m := range o.More {
+				for _, pt := range m {
+					add(pt.X, pt.Y)
+				}
 			}
 		case engine.OpText:
 			if o.Font != nil {
@@ -1156,6 +1165,9 @@ func (p *gdiPainter) paint(ops []engine.Op, sx0, sy0 float64) {
 				// of borders, stay aliased, so that they meet without a
 				// seam.
 				figs := []figure{figurePoints(op.Pts, sx, sy)}
+				for _, m := range op.More {
+					figs = append(figs, figurePoints(m, sx, sy))
+				}
 				if len(op.Hole) >= 3 {
 					hole := figurePoints(op.Hole, sx, sy)
 					if hole.clockwise() == figs[0].clockwise() {
@@ -1202,6 +1214,14 @@ func (p *gdiPainter) paint(ops []engine.Op, sx0, sy0 float64) {
 				counts := []int32{int32(len(op.Pts)), int32(len(op.Hole))}
 				procSetPolyFillMode.Call(hdc, 1) // ALTERNATE
 				procPolyPolygon.Call(hdc, uintptr(unsafe.Pointer(&pts[0])), uintptr(unsafe.Pointer(&counts[0])), 2)
+			} else if len(op.More) > 0 {
+				counts := []int32{int32(len(op.Pts))}
+				for _, m := range op.More {
+					pts = append(pts, gdiPoints(m, sx, sy)...)
+					counts = append(counts, int32(len(m)))
+				}
+				procSetPolyFillMode.Call(hdc, 2) // WINDING
+				procPolyPolygon.Call(hdc, uintptr(unsafe.Pointer(&pts[0])), uintptr(unsafe.Pointer(&counts[0])), uintptr(len(counts)))
 			} else {
 				procPolygon.Call(hdc, uintptr(unsafe.Pointer(&pts[0])), uintptr(len(pts)))
 			}

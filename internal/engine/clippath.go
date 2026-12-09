@@ -684,83 +684,13 @@ func (gm geom) refPath(which string) []Point {
 func (sh *basicShape) paths(r Rect) ([][]Point, bool) {
 	switch sh.kind {
 	case "inset":
-		t, ri, b, l := sh.inset[0], sh.inset[1], sh.inset[2], sh.inset[3]
-		var top, right, bottom, left float64
-		switch {
-		case sh.rect:
-			res := func(v css.Length, base, auto float64) float64 {
-				if v.Auto {
-					return auto
-				}
-				return v.Resolve(base)
-			}
-			top, left = res(t, r.H, 0), res(l, r.W, 0)
-			bot, rgt := max(top, res(b, r.H, r.H)), max(left, res(ri, r.W, r.W))
-			right, bottom = r.W-rgt, r.H-bot
-		case sh.xywh:
-			// x, y, width and height.
-			left, top = t.Resolve(r.W), ri.Resolve(r.H)
-			right, bottom = r.W-left-b.Resolve(r.W), r.H-top-l.Resolve(r.H)
-		default:
-			top, right, bottom, left = t.Resolve(r.H), ri.Resolve(r.W), b.Resolve(r.H), l.Resolve(r.W)
-			// Insets that add up to more than the box are made smaller
-			// in proportion.
-			if s := left + right; s > r.W && s > 0 {
-				left, right = left*r.W/s, right*r.W/s
-			}
-			if s := top + bottom; s > r.H && s > 0 {
-				top, bottom = top*r.H/s, bottom*r.H/s
-			}
-		}
-		ir := Rect{r.X + left, r.Y + top, r.W - left - right, r.H - top - bottom}
-		if ir.W <= 0 || ir.H <= 0 {
+		ir, rad, ok := sh.insetRect(r)
+		if !ok {
 			return nil, false
-		}
-		var rad Radii
-		if sh.round != nil {
-			// Percentages are of the reference box.
-			rad = fitRadii(resolveRadii(*sh.round, r), ir)
 		}
 		return [][]Point{roundPath(ir, rad)}, false
 	case "circle", "ellipse":
-		cx, cy := r.X+sh.at[0].Resolve(r.W), r.Y+sh.at[1].Resolve(r.H)
-		dx0, dx1, dy0, dy1 := math.Abs(cx-r.X), math.Abs(r.Right()-cx), math.Abs(cy-r.Y), math.Abs(r.Bottom()-cy)
-		res := func(i int, base float64) float64 {
-			switch sh.radKW[i] {
-			case "closest-side":
-				if sh.kind == "circle" {
-					return min(dx0, dx1, dy0, dy1)
-				}
-				if i == 0 {
-					return min(dx0, dx1)
-				}
-				return min(dy0, dy1)
-			case "farthest-side":
-				if sh.kind == "circle" {
-					return max(dx0, dx1, dy0, dy1)
-				}
-				if i == 0 {
-					return max(dx0, dx1)
-				}
-				return max(dy0, dy1)
-			case "closest-corner", "farthest-corner":
-				dx, dy := min(dx0, dx1), min(dy0, dy1)
-				if sh.radKW[i] == "farthest-corner" {
-					dx, dy = max(dx0, dx1), max(dy0, dy1)
-				}
-				// The distance to the corner, also for each radius
-				// of an ellipse.
-				return math.Hypot(dx, dy)
-			}
-			return sh.radius[i].Resolve(base)
-		}
-		var rx, ry float64
-		if sh.kind == "circle" {
-			rx = res(0, math.Hypot(r.W, r.H)/math.Sqrt2)
-			ry = rx
-		} else {
-			rx, ry = res(0, r.W), res(1, r.H)
-		}
+		cx, cy, rx, ry := sh.ellipse(r)
 		if rx <= 0 || ry <= 0 {
 			return nil, false
 		}
@@ -778,6 +708,92 @@ func (sh *basicShape) paths(r Rect) ([][]Point, bool) {
 	default:
 		return flattenPath(sh.cmds, r), sh.evenOdd
 	}
+}
+
+// insetRect returns the rectangle and the corners of an inset shape in
+// the reference box r, false when it is empty.
+func (sh *basicShape) insetRect(r Rect) (Rect, Radii, bool) {
+	t, ri, b, l := sh.inset[0], sh.inset[1], sh.inset[2], sh.inset[3]
+	var top, right, bottom, left float64
+	switch {
+	case sh.rect:
+		res := func(v css.Length, base, auto float64) float64 {
+			if v.Auto {
+				return auto
+			}
+			return v.Resolve(base)
+		}
+		top, left = res(t, r.H, 0), res(l, r.W, 0)
+		bot, rgt := max(top, res(b, r.H, r.H)), max(left, res(ri, r.W, r.W))
+		right, bottom = r.W-rgt, r.H-bot
+	case sh.xywh:
+		// x, y, width and height.
+		left, top = t.Resolve(r.W), ri.Resolve(r.H)
+		right, bottom = r.W-left-b.Resolve(r.W), r.H-top-l.Resolve(r.H)
+	default:
+		top, right, bottom, left = t.Resolve(r.H), ri.Resolve(r.W), b.Resolve(r.H), l.Resolve(r.W)
+		// Insets that add up to more than the box are made smaller
+		// in proportion.
+		if s := left + right; s > r.W && s > 0 {
+			left, right = left*r.W/s, right*r.W/s
+		}
+		if s := top + bottom; s > r.H && s > 0 {
+			top, bottom = top*r.H/s, bottom*r.H/s
+		}
+	}
+	ir := Rect{r.X + left, r.Y + top, r.W - left - right, r.H - top - bottom}
+	if ir.W <= 0 || ir.H <= 0 {
+		return ir, Radii{}, false
+	}
+	var rad Radii
+	if sh.round != nil {
+		// Percentages are of the reference box.
+		rad = fitRadii(resolveRadii(*sh.round, r), ir)
+	}
+	return ir, rad, true
+}
+
+// ellipse returns the center and the radii of a circle or ellipse in the
+// reference box r.
+func (sh *basicShape) ellipse(r Rect) (cx, cy, rx, ry float64) {
+	cx, cy = r.X+sh.at[0].Resolve(r.W), r.Y+sh.at[1].Resolve(r.H)
+	dx0, dx1, dy0, dy1 := math.Abs(cx-r.X), math.Abs(r.Right()-cx), math.Abs(cy-r.Y), math.Abs(r.Bottom()-cy)
+	res := func(i int, base float64) float64 {
+		switch sh.radKW[i] {
+		case "closest-side":
+			if sh.kind == "circle" {
+				return min(dx0, dx1, dy0, dy1)
+			}
+			if i == 0 {
+				return min(dx0, dx1)
+			}
+			return min(dy0, dy1)
+		case "farthest-side":
+			if sh.kind == "circle" {
+				return max(dx0, dx1, dy0, dy1)
+			}
+			if i == 0 {
+				return max(dx0, dx1)
+			}
+			return max(dy0, dy1)
+		case "closest-corner", "farthest-corner":
+			dx, dy := min(dx0, dx1), min(dy0, dy1)
+			if sh.radKW[i] == "farthest-corner" {
+				dx, dy = max(dx0, dx1), max(dy0, dy1)
+			}
+			// The distance to the corner, also for each radius
+			// of an ellipse.
+			return math.Hypot(dx, dy)
+		}
+		return sh.radius[i].Resolve(base)
+	}
+	if sh.kind == "circle" {
+		rx = res(0, math.Hypot(r.W, r.H)/math.Sqrt2)
+		ry = rx
+	} else {
+		rx, ry = res(0, r.W), res(1, r.H)
+	}
+	return cx, cy, rx, ry
 }
 
 // roundPolygon rounds the corners of a polygon with arcs of radius rd,
@@ -821,20 +837,77 @@ func roundPolygon(pts []Point, rd float64) []Point {
 // flattenPath returns the subpaths of a path in the reference box r as
 // polygons.
 func flattenPath(cmds []pathCmd, r Rect) [][]Point {
-	var out [][]Point
-	var cur []Point
+	f := &flattener{r: r}
+	walkPath(cmds, r, f)
+	f.flush()
+	return f.out
+}
+
+// A pathSink takes the segments of a path, in coordinates from the
+// origin of its reference box.
+type pathSink interface {
+	moveTo(p Point)
+	lineTo(p Point)
+	cubeTo(from, c1, c2, to Point)
+	quadTo(from, c1, to Point)
+	arcTo(from Point, rx, ry, rot float64, large, sweep bool, to Point)
+	closePath()
+}
+
+// flattener is a pathSink that makes polygons of the subpaths, in r.
+type flattener struct {
+	r   Rect
+	out [][]Point
+	cur []Point
+}
+
+func (f *flattener) add(p Point) { f.cur = append(f.cur, Point{f.r.X + p.X, f.r.Y + p.Y}) }
+
+func (f *flattener) flush() {
+	if len(f.cur) >= 2 {
+		f.out = append(f.out, f.cur)
+	}
+	f.cur = nil
+}
+
+func (f *flattener) moveTo(p Point) { f.flush(); f.add(p) }
+func (f *flattener) lineTo(p Point) { f.add(p) }
+func (f *flattener) closePath()     { f.flush() }
+
+func (f *flattener) cubeTo(from, c1, c2, to Point) {
+	x, y, ex, ey := from.X, from.Y, to.X, to.Y
+	n := curveSteps(x, y, ex, ey, c1, c2)
+	for k := 1; k <= n; k++ {
+		t := float64(k) / float64(n)
+		u := 1 - t
+		f.add(Point{u*u*u*x + 3*u*u*t*c1.X + 3*u*t*t*c2.X + t*t*t*ex, u*u*u*y + 3*u*u*t*c1.Y + 3*u*t*t*c2.Y + t*t*t*ey})
+	}
+}
+
+func (f *flattener) quadTo(from, c1, to Point) {
+	x, y, ex, ey := from.X, from.Y, to.X, to.Y
+	n := curveSteps(x, y, ex, ey, c1, c1)
+	for k := 1; k <= n; k++ {
+		t := float64(k) / float64(n)
+		u := 1 - t
+		f.add(Point{u*u*x + 2*u*t*c1.X + t*t*ex, u*u*y + 2*u*t*c1.Y + t*t*ey})
+	}
+}
+
+func (f *flattener) arcTo(from Point, rx, ry, rot float64, large, sweep bool, to Point) {
+	for _, p := range arcPoints(from.X, from.Y, to.X, to.Y, rx, ry, rot, large, sweep) {
+		f.add(p)
+	}
+}
+
+// walkPath gives the segments of a path in the reference box r to sink.
+func walkPath(cmds []pathCmd, r Rect, sink pathSink) {
 	diag := math.Hypot(r.W, r.H) / math.Sqrt2
 	x, y := 0.0, 0.0   // the current point, from the origin of r
 	sx, sy := 0.0, 0.0 // the start of the subpath
 	var lastC Point    // the last control point, for S and T
 	lastOp := byte(0)
-	add := func(px, py float64) { cur = append(cur, Point{r.X + px, r.Y + py}) }
-	flush := func() {
-		if len(cur) >= 2 {
-			out = append(out, cur)
-		}
-		cur = nil
-	}
+	open := false // a subpath is started
 	for _, c := range cmds {
 		ex, ey := c.p[0].Resolve(r.W), c.p[1].Resolve(r.H)
 		switch c.op {
@@ -865,23 +938,26 @@ func flattenPath(cmds []pathCmd, r Rect) [][]Point {
 		var c1, c2 Point
 		switch c.op {
 		case 'M':
-			flush()
 			x, y, sx, sy = ex, ey, ex, ey
-			add(x, y)
+			sink.moveTo(Point{x, y})
+			open = true
 			lastOp = 'M'
 			continue
 		case 'Z':
-			flush()
+			sink.closePath()
+			open = false
 			x, y = sx, sy
 			lastOp = 'Z'
 			continue
 		}
-		if len(cur) == 0 {
-			add(x, y)
+		if !open {
+			sink.moveTo(Point{x, y})
+			open = true
 		}
+		from, to := Point{x, y}, Point{ex, ey}
 		switch c.op {
 		case 'L', 'H', 'V':
-			add(ex, ey)
+			sink.lineTo(to)
 		case 'C', 'S':
 			if c.op == 'C' {
 				c1 = ctl(c.c1, c.a1)
@@ -891,12 +967,7 @@ func flattenPath(cmds []pathCmd, r Rect) [][]Point {
 				c1 = Point{x, y}
 			}
 			c2 = ctl(c.c2, c.a2)
-			n := curveSteps(x, y, ex, ey, c1, c2)
-			for k := 1; k <= n; k++ {
-				t := float64(k) / float64(n)
-				u := 1 - t
-				add(u*u*u*x+3*u*u*t*c1.X+3*u*t*t*c2.X+t*t*t*ex, u*u*u*y+3*u*u*t*c1.Y+3*u*t*t*c2.Y+t*t*t*ey)
-			}
+			sink.cubeTo(from, c1, c2, to)
 			lastC = c2
 		case 'Q', 'T':
 			if c.op == 'Q' {
@@ -906,12 +977,7 @@ func flattenPath(cmds []pathCmd, r Rect) [][]Point {
 			} else {
 				c1 = Point{x, y}
 			}
-			n := curveSteps(x, y, ex, ey, c1, c1)
-			for k := 1; k <= n; k++ {
-				t := float64(k) / float64(n)
-				u := 1 - t
-				add(u*u*x+2*u*t*c1.X+t*t*ex, u*u*y+2*u*t*c1.Y+t*t*ey)
-			}
+			sink.quadTo(from, c1, to)
 			lastC = c1
 		case 'A':
 			var rx, ry float64
@@ -921,15 +987,11 @@ func flattenPath(cmds []pathCmd, r Rect) [][]Point {
 			} else {
 				rx, ry = c.r[0].Resolve(r.W), c.r[1].Resolve(r.H)
 			}
-			for _, p := range arcPoints(x, y, ex, ey, rx, ry, c.rot, c.large, c.sweep) {
-				add(p.X, p.Y)
-			}
+			sink.arcTo(from, rx, ry, c.rot, c.large, c.sweep, to)
 		}
 		x, y = ex, ey
 		lastOp = c.op
 	}
-	flush()
-	return out
 }
 
 // curveSteps returns how many lines a curve is drawn with.

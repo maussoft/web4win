@@ -71,6 +71,8 @@ type bgBox struct {
 	bw    [4]float64
 	pad   [4]float64
 	radii Radii
+	// The margins, for a border shape in the margin box.
+	margin [4]float64
 	// The shapes of the corners, nil when they are round.
 	shape *CornerShapes
 	// In a transformed box a fixed background scrolls with the box.
@@ -131,7 +133,7 @@ func (g bgBox) areaPath(which string) []Point {
 
 // boxGeom returns the background geometry of a block-level box.
 func (p *painter) boxGeom(b *Box, r Rect) bgBox {
-	g := bgBox{r: r, bw: b.b, pad: b.p, radii: usedRadii(b.st, r), shape: b.st.cornerShapes()}
+	g := bgBox{r: r, bw: b.b, pad: b.p, radii: usedRadii(b.st, r), shape: b.st.cornerShapes(), margin: b.m}
 	if b.legend != nil && b.legend.parent == b {
 		// A fieldset: from its top border, which is lower.
 		g.r.Y += b.legendOff
@@ -170,6 +172,10 @@ func (p *painter) scrollArea(b *Box) Rect {
 // usedRadii returns the radii of the corners of a border box r: when two
 // next to each other are longer than the side, all are made smaller.
 func usedRadii(st *Style, r Rect) Radii {
+	if st.BorderShape != nil {
+		// A border shape takes the place of the corners.
+		return Radii{}
+	}
 	rad := fitRadii(resolveRadii(st.Radius, r), r)
 	if k := st.cornerShapes(); k != nil {
 		if f := oppositeScale(rad, *k, r); f < 1 {
@@ -376,7 +382,7 @@ func (p *painter) borderOps(st *Style, g bgBox) []Op {
 		bs.BorderColor[i] = css.Color{A: 255}
 	}
 	if st.BorderShape != nil {
-		q.shapeBorders(&bs, g)
+		q.shapeBorders(&bs, g, true)
 	} else {
 		q.borders(&bs, g.r, g.bw, g.radii)
 	}

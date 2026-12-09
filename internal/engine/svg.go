@@ -94,13 +94,16 @@ type svgKey struct {
 	w, h int
 	c    css.Color
 	fill bool
+	m    int
 }
 
 // inlineSVG draws an inline <svg> element at w by h device pixels, with c
-// as its currentColor. It returns nil when it cannot be drawn. The images
-// are kept, as a page is painted again on every scroll.
-func (d *Document) inlineSVG(n *html.Node, w, h int, scale float64, c css.Color) image.Image {
-	key := svgKey{n: n, w: w, h: h, c: c}
+// as its currentColor, and m pixels around it on each side for what
+// overflows a viewport whose overflow is visible. It returns nil when it
+// cannot be drawn. The images are kept, as a page is painted again on
+// every scroll.
+func (d *Document) inlineSVG(n *html.Node, w, h, m int, scale float64, c css.Color) image.Image {
+	key := svgKey{n: n, w: w, h: h, c: c, m: m}
 	if img, ok := d.svgs[key]; ok {
 		return img
 	}
@@ -110,7 +113,12 @@ func (d *Document) inlineSVG(n *html.Node, w, h int, scale float64, c css.Color)
 	}
 	src := d.svgMarkup(n, st, float64(w)/scale, float64(h)/scale)
 	var img image.Image
-	if rgba, err := svg.RenderInline(src, w, h, scale, color.RGBA{c.R, c.G, c.B, 255}); err == nil {
+	cur := color.RGBA{c.R, c.G, c.B, 255}
+	if m > 0 {
+		if rgba, err := svg.RenderInlinePart(src, w, h, image.Rect(-m, -m, w+m, h+m), scale, cur); err == nil {
+			img = rgba
+		}
+	} else if rgba, err := svg.RenderInline(src, w, h, scale, cur); err == nil {
 		img = rgba
 	}
 	if d.svgs == nil || len(d.svgs) > 512 {
