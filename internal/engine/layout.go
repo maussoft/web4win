@@ -887,6 +887,11 @@ func (l *layouter) blockWidth(b *Box, x, avail, cbW, cbH float64) {
 		} else if b.isLegend || isButton(b) {
 			mn, mx := l.intrinsic(b)
 			w = min(max(mn, avail-b.m[1]-b.m[3]), mx) - b.bpH()
+		} else if b.kind == kGrid && isVert(b) && b.parent != nil && !isVert(b.parent) {
+			// A grid container in an orthogonal flow: its width is its
+			// block size, which its rows give (CSS Writing Modes 3, 7.3).
+			_, mx := l.intrinsic(b)
+			w = mx - b.bpH()
 		}
 		if b.blockRatio() > 0 {
 			mn, _ := l.intrinsic(b)

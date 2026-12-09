@@ -15,7 +15,7 @@ const maxGridLine = 10000
 // gridItem is an item of a grid container while it is laid out.
 type gridItem struct {
 	b      *Box
-	lo, hi [2]int // the lines it is between, per axis: 0 columns, 1 rows
+	lo, hi [2]int // the lines it is between, per physical axis (see logical)
 	// What it contributes to the size of its tracks, per axis, once known.
 	minC, maxC, minimum [2]float64
 	known               [2]bool
@@ -71,9 +71,43 @@ type gridLayout struct {
 	sizing  [2][]*gridItem // the items that size the tracks of each axis, see buildSizing
 	ax      [2]*gridAxis
 	dense   bool
-	colFlow bool
+	colFlow bool    // the auto-placement goes down (axis 1) before across
 	h       float64 // the content height, once known
 }
+
+// The axes of a gridLayout are physical: 0 horizontal and 1 vertical. In
+// a vertical writing mode the rows (the block axis) run horizontally and
+// the columns (the inline axis) vertically.
+
+// isVert tells that a box has a vertical writing mode.
+func isVert(b *Box) bool { return b.st.WritingMode != "" }
+
+// logical returns the logical axis of a box for a physical axis: 0 for
+// the columns (inline axis), 1 for the rows (block axis).
+func logical(b *Box, axis int) int {
+	if isVert(b) {
+		return 1 - axis
+	}
+	return axis
+}
+
+// gridRev tells that the tracks of a grid container run the other way
+// in a physical axis: from the right or from the bottom.
+func gridRev(b *Box, axis int) bool {
+	st := b.st
+	rtl := st.Direction == "rtl"
+	switch {
+	case !isVert(b):
+		return axis == 0 && rtl
+	case axis == 0:
+		return st.WritingMode == "vertical-rl" || st.WritingMode == "sideways-rl"
+	}
+	return rtl != (st.WritingMode == "sideways-lr")
+}
+
+// rev tells that the tracks of the container run the other way in an
+// axis, see gridRev.
+func (g *gridLayout) rev(axis int) bool { return gridRev(g.c, axis) }
 
 // Sizing modes of the track sizing algorithm.
 const (
@@ -91,18 +125,19 @@ const (
 	cLimitedMax
 )
 
-// gridAxisDef builds the explicit grid of an axis (0 columns, 1 rows) for
-// a container whose content size in it is avail, or -1 when that is not
-// known, and with a minimum and maximum size (or -1).
+// gridAxisDef builds the explicit grid of a physical axis (0 horizontal,
+// 1 vertical) for a container whose content size in it is avail, or -1
+// when that is not known, and with a minimum and maximum size (or -1).
 func (l *layouter) gridAxisDef(c *Box, axis int, avail, minAvail, maxAvail float64, ga gridAreas) *gridAxis {
 	st := c.st
 	u := st.units()
+	la := logical(c, axis)
 	spec, autoSpec := st.Grid.Cols, st.Grid.AutoCols
-	gapL := st.ColGap
+	gapL, gapSet := st.ColGap, st.colGapSet
 	areaN := ga.cols
-	if axis == 1 {
+	if la == 1 {
 		spec, autoSpec = st.Grid.Rows, st.Grid.AutoRows
-		gapL = st.RowGap
+		gapL, gapSet = st.RowGap, st.rowGapSet
 		areaN = ga.rows
 	}
 	a := &gridAxis{names: map[string][]int{}, areaLines: map[string][][2]int{}}
@@ -114,7 +149,7 @@ func (l *layouter) gridAxisDef(c *Box, axis int, avail, minAvail, maxAvail float
 	if sg != nil && !sg.axes[axis] {
 		sg = nil
 	}
-	if sg != nil && (axis == 0 && !st.colGapSet || axis == 1 && !st.rowGapSet) {
+	if sg != nil && !gapSet {
 		a.gap = sg.gap[axis] // normal: the gaps of the parent
 	}
 	a.auto = []gridTrack{{trackFn{kind: tAuto}, trackFn{kind: tAuto}}}
@@ -257,7 +292,7 @@ func (l *layouter) gridAxisDef(c *Box, axis int, avail, minAvail, maxAvail float
 	}
 	for n, r := range ga.areas {
 		s, e := r[1], r[3]
-		if axis == 1 {
+		if la == 1 {
 			s, e = r[0], r[2]
 		}
 		if sg != nil {
@@ -408,10 +443,11 @@ func (a *gridAxis) clamp(lo, hi int) (int, int) {
 	return max(lo, 0), min(hi, n)
 }
 
-// itemPos returns the placement properties of an item in an axis.
-func itemPos(k *Box, axis int) (gridPos, gridPos) {
+// itemPos returns the placement properties of an item in a physical axis
+// of the grid.
+func (g *gridLayout) itemPos(k *Box, axis int) (gridPos, gridPos) {
 	s, e := k.st.Grid.ColStart, k.st.Grid.ColEnd
-	if axis == 1 {
+	if logical(g.c, axis) == 1 {
 		s, e = k.st.Grid.RowStart, k.st.Grid.RowEnd
 	}
 	ps, ok := parseGridPos(s)
@@ -466,7 +502,7 @@ func (l *layouter) newGridLayout(c *Box, kids []*Box, w, h float64) *gridLayout 
 	g.ax[0] = l.gridAxisDef(c, 0, w, minW, maxW, ga)
 	g.ax[1] = l.gridAxisDef(c, 1, h, minH, maxH, ga)
 	flow := strings.Fields(st.Grid.AutoFlow)
-	g.colFlow = len(flow) > 0 && flow[0] == "column"
+	g.colFlow = (len(flow) > 0 && flow[0] == "column") != isVert(c)
 	g.dense = strings.Contains(st.Grid.AutoFlow, "dense")
 	g.place(kids)
 	g.setupSubgrids()
@@ -505,7 +541,7 @@ func (g *gridLayout) place(kids []*Box) {
 		p := &pending{it: it}
 		axes, tls := subgridAxes(k)
 		for ax := range 2 {
-			s, e := itemPos(k, ax)
+			s, e := g.itemPos(k, ax)
 			as := 1
 			if axes[ax] {
 				as = autoSpan(tls[ax])

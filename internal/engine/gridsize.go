@@ -555,7 +555,7 @@ func (g *gridLayout) findFr(axis, lo, hi int, space float64) float64 {
 // (rows) stretches auto tracks.
 func (g *gridLayout) stretchContent(axis int) bool {
 	v := g.c.st.Justify
-	if axis == 1 {
+	if logical(g.c, axis) == 1 {
 		v = g.c.st.AlignContent
 	}
 	v = stripSafe(v)
