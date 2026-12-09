@@ -715,7 +715,7 @@ func fixPathArcs(d string) string {
 // TransformDet returns the determinant of the SVG transform list t, false
 // when it cannot be read.
 func TransformDet(t string) (float64, bool) {
-	ri, err := readIcon(`<svg><g transform="` + html.EscapeString(t) + `"><path d="M0 0L1 1"/></g></svg>`)
+	ri, err := readIcon(`<svg><g transform="` + html.EscapeString(scaleRe.ReplaceAllString(t, "scale($1 $1)")) + `"><path d="M0 0L1 1"/></g></svg>`)
 	if err != nil || len(ri.SVGPaths) == 0 {
 		return 0, false
 	}

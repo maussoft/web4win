@@ -75,6 +75,9 @@ type svgEnv struct {
 	// The inherited fill and stroke when they use currentColor, which is
 	// the color of each element that inherits them; "" otherwise.
 	curPaint [2]string
+	// The transforms from the user space to the viewport of the root,
+	// in CSS pixels, for what does not scale with them.
+	ctm string
 }
 
 // svgShapes are the elements that are drawn as one path.
@@ -85,10 +88,21 @@ var svgShapes = map[string]bool{"path": true, "rect": true, "circle": true, "ell
 // loaded yet.
 func (d *Document) svgMarkup(n *xhtml.Node, st *Style, vw, vh float64, fonts FontSource) (string, bool) {
 	w := &svgWriter{d: d, fonts: fonts, seen: map[*xhtml.Node]bool{}, vp: [2]float64{vw, vh}, st: st}
+	env := svgEnv{color: css.Color{A: 255}, fs: 16}
 	if vb := strings.Fields(strings.ReplaceAll(attrOf(n, "viewBox"), ",", " ")); len(vb) == 4 {
 		w.vp = [2]float64{svgNum(vb[2]), svgNum(vb[3])}
+		if w.vp[0] > 0 && w.vp[1] > 0 {
+			sx, sy := vw/w.vp[0], vh/w.vp[1]
+			if ax, _, slice := svgAspect(attrOf(n, "preserveAspectRatio")); ax >= 0 {
+				sx = min(sx, sy)
+				if slice {
+					sx = max(vw/w.vp[0], sy)
+				}
+				sy = sx
+			}
+			env.ctm = fmt.Sprintf("scale(%s %s)", numStr(sx), numStr(sy))
+		}
 	}
-	env := svgEnv{color: css.Color{A: 255}, fs: 16}
 	if st != nil {
 		env.color, env.vars, env.fs = st.Color, st.Vars, st.FontSize/max(st.scale, 1e-9)
 		env.hidden = st.Visibility == "hidden" || st.Visibility == "collapse"
@@ -797,6 +811,9 @@ func (w *svgWriter) element(c *xhtml.Node, env svgEnv, root bool, extra [][2]str
 	w.seen[c] = true
 	defer delete(w.seen, c)
 	attrs := w.attrs(c, props, env, root)
+	if t := getAttrOf(attrs, "transform"); t != "" && !root {
+		kenv.ctm = strings.TrimSpace(kenv.ctm + " " + t)
+	}
 	kenv.fs = svgFontSize(attrs, props, env.fs, kenv.fs)
 	kenv.text = w.textEnv(c, props, attrs, kenv)
 	if hiddenFiltered {
@@ -1047,6 +1064,19 @@ func (w *svgWriter) markers(c *xhtml.Node, attrs [][2]string, env svgEnv) {
 			sw = f
 		}
 	}
+	// The markers are in the user space of the shape, after its
+	// transform.
+	if t := strings.TrimSpace(get("transform")); t != "" {
+		w.open("g", [][2]string{{"transform", t}})
+		defer w.b.WriteString("</g>")
+	}
+	// A non-scaling stroke is as wide in the viewport of the root,
+	// whatever the transforms.
+	if strings.EqualFold(strings.TrimSpace(get("vector-effect")), "non-scaling-stroke") && env.ctm != "" {
+		if det, ok := svg.TransformDet(env.ctm); ok && det != 0 {
+			sw /= math.Sqrt(math.Abs(det))
+		}
+	}
 	// The markers are clipped and masked with the shape, in units of its
 	// bounding box, which they do not change.
 	var effects [][2]string
@@ -1055,7 +1085,7 @@ func (w *svgWriter) markers(c *xhtml.Node, attrs [][2]string, env svgEnv) {
 			effects = append(effects, a)
 		}
 	}
-	if len(effects) > 0 && get("transform") == "" {
+	if len(effects) > 0 {
 		x0, y0, x1, y1 := vs[0].X, vs[0].Y, vs[0].X, vs[0].Y
 		for _, v := range vs {
 			x0, y0, x1, y1 = min(x0, v.X), min(y0, v.Y), max(x1, v.X), max(y1, v.Y)
@@ -1330,6 +1360,7 @@ func (w *svgWriter) viewport(c *xhtml.Node, env svgEnv, extra [][2]string) {
 		defer w.b.WriteString("</g>")
 	}
 	w.open("g", setAttr(g, "transform", t))
+	kenv.ctm = strings.TrimSpace(strings.Join([]string{kenv.ctm, get("transform"), t}, " "))
 	old := w.vp
 	if vb := strings.Fields(strings.ReplaceAll(get("viewBox"), ",", " ")); len(vb) == 4 {
 		w.vp = [2]float64{svgNum(vb[2]), svgNum(vb[3])}
@@ -1388,6 +1419,16 @@ func svgNum(v string) float64 {
 		return 0
 	}
 	return f
+}
+
+// getAttrOf returns an attribute in a list of them, "" if it is not there.
+func getAttrOf(attrs [][2]string, k string) string {
+	for _, a := range attrs {
+		if a[0] == k {
+			return a[1]
+		}
+	}
+	return ""
 }
 
 // setAttr sets an attribute in a list of them.
