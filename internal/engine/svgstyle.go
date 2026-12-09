@@ -1,0 +1,769 @@
+package engine
+
+import (
+	"fmt"
+	"html"
+	"math"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/maussoft/web4win/internal/css"
+	xhtml "golang.org/x/net/html"
+)
+
+// The SVG renderer reads the attributes of the markup only. Before an
+// inline <svg> is drawn its content is written out again with the style
+// sheets of the document applied: the properties that the cascade gives
+// each element become its attributes, <use> is replaced by what it refers
+// to, and nested viewports become groups.
+
+// svgCSSProps are the properties written out as attributes, besides those
+// of svgProps.
+var svgCSSProps = []string{"opacity", "display", "visibility", "transform", "clip-path", "mask", "filter",
+	"width", "height", "font-size", "font-family", "font-weight", "font-style", "overflow", "color"}
+
+// svgWriter writes the markup of an inline <svg> element.
+type svgWriter struct {
+	d    *Document
+	b    strings.Builder
+	buf  []*compiledRule
+	seen map[*xhtml.Node]bool
+	ids  int
+	vp   [2]float64 // the size of the viewport, in user units
+	fr   float64    // the focal radius of the gradient written, as a fraction of its radius
+}
+
+// svgEnv is what an element inherits from its parent.
+type svgEnv struct {
+	color css.Color
+	vars  map[string]string
+	fs    float64 // the font size in pixels
+}
+
+// svgMarkup returns the markup of the inline <svg> element n, of style
+// st, drawn at vw by vh CSS pixels.
+func (d *Document) svgMarkup(n *xhtml.Node, st *Style, vw, vh float64) string {
+	w := &svgWriter{d: d, seen: map[*xhtml.Node]bool{}, vp: [2]float64{vw, vh}}
+	if vb := strings.Fields(strings.ReplaceAll(attrOf(n, "viewBox"), ",", " ")); len(vb) == 4 {
+		w.vp = [2]float64{svgNum(vb[2]), svgNum(vb[3])}
+	}
+	env := svgEnv{color: css.Color{A: 255}, fs: 16}
+	if st != nil {
+		env.color, env.vars, env.fs = st.Color, st.Vars, st.FontSize/max(st.scale, 1e-9)
+	}
+	w.element(n, env, true, nil)
+	return w.b.String()
+}
+
+// props returns the properties that the cascade gives the element c, by
+// name, and its environment for its children.
+func (w *svgWriter) props(c *xhtml.Node, env svgEnv) (map[string]string, svgEnv) {
+	props := map[string]string{}
+	if w.d.index == nil {
+		return props, env
+	}
+	w.buf = w.d.index.match(c, w.buf)
+	var inl []css.Decl
+	if sa, ok := getAttr(c, "style"); ok && sa != "" {
+		inl = css.ParseInline(sa)
+	}
+	ds := declsFor(w.buf, inl, nil, "", w.d.baseURL)
+	vars := env.vars
+	copied := false
+	for _, m := range ds {
+		if m.r != nil && m.r.ua {
+			continue
+		}
+		p := m.d.Prop
+		if strings.HasPrefix(p, "--") {
+			if !copied {
+				vars = make(map[string]string, len(env.vars)+1)
+				for k, v := range env.vars {
+					vars[k] = v
+				}
+				copied = true
+			}
+			vars[p] = m.d.Value
+			continue
+		}
+		props[p] = strings.TrimSpace(m.d.Value)
+	}
+	env.vars = vars
+	for p, v := range props {
+		if strings.Contains(v, "var(") {
+			r, ok := resolveVars(v, vars, 0)
+			if !ok {
+				delete(props, p)
+				continue
+			}
+			props[p] = strings.TrimSpace(r)
+		}
+	}
+	if v, ok := props["color"]; ok {
+		if col, cur, ok := css.ParseColor(v); ok && !cur {
+			env.color = col
+		}
+	}
+	if v, ok := props["font-size"]; ok {
+		if f, ok := svgUserLength(v, env.fs); ok && !strings.HasSuffix(v, "%") {
+			env.fs = f
+		} else if p, ok := strings.CutSuffix(v, "%"); ok {
+			if f, err := strconv.ParseFloat(p, 64); err == nil {
+				env.fs *= f / 100
+			}
+		}
+	}
+	return props, env
+}
+
+// svgUserLength returns a length in user units, with font size fs for em.
+// A percentage or a number is returned as it is, false for neither.
+func svgUserLength(v string, fs float64) (float64, bool) {
+	v = strings.TrimSpace(strings.ToLower(v))
+	unit := strings.TrimLeft(v, "+-0123456789.e")
+	// An exponent is a number, as in 1e2; "em" and "ex" are units.
+	if strings.HasPrefix(unit, "m") || strings.HasPrefix(unit, "x") {
+		if strings.HasSuffix(v[:len(v)-len(unit)], "e") {
+			unit = "e" + unit
+		}
+	}
+	num, err := strconv.ParseFloat(v[:len(v)-len(unit)], 64)
+	if err != nil {
+		return 0, false
+	}
+	switch unit {
+	case "", "px":
+		return num, true
+	case "em":
+		return num * fs, true
+	case "ex":
+		return num * fs / 2, true
+	case "rem":
+		return num * 16, true
+	case "in":
+		return num * 96, true
+	case "cm":
+		return num * 96 / 2.54, true
+	case "mm":
+		return num * 96 / 25.4, true
+	case "q":
+		return num * 96 / 101.6, true
+	case "pt":
+		return num * 96 / 72, true
+	case "pc":
+		return num * 16, true
+	}
+	return 0, false
+}
+
+// svgLengthAttrs are the attributes that are lengths, written out in user
+// units unless they are percentages.
+var svgLengthAttrs = map[string]bool{"x": true, "y": true, "width": true, "height": true, "cx": true, "cy": true,
+	"r": true, "rx": true, "ry": true, "x1": true, "y1": true, "x2": true, "y2": true, "stroke-width": true,
+	"stroke-dashoffset": true, "font-size": true}
+
+// svgPaintProps are the properties whose currentColor is replaced by the colour. The
+// filters taint what flood-color and lighting-color make of it, and read the
+// color property themselves.
+var svgPaintProps = map[string]bool{"fill": true, "stroke": true, "stop-color": true}
+
+// svgUndrawn are the elements whose content is not drawn where it is, and
+// that the renderer would draw.
+var svgUndrawn = map[string]bool{"symbol": true, "marker": true, "pattern": true, "script": true, "style": true,
+	"metadata": true, "title": true, "desc": true, "view": true, "cursor": true, "font": true, "font-face": true}
+
+// svgShapeLike are the elements that display: none keeps from being drawn.
+var svgShapeLike = map[string]bool{"rect": true, "circle": true, "ellipse": true, "line": true, "polyline": true,
+	"polygon": true, "path": true, "g": true, "use": true, "text": true, "svg": true, "image": true, "a": true,
+	"switch": true, "foreignObject": true, "tspan": true, "textPath": true}
+
+// value writes a value of a property for the renderer.
+func svgValue(p, v string, env svgEnv) (string, bool) {
+	lv := strings.ToLower(v)
+	switch lv {
+	case "inherit", "unset", "initial", "revert", "revert-layer", "":
+		return "", false
+	}
+	switch {
+	case svgPaintProps[p]:
+		if strings.Contains(lv, "currentcolor") {
+			return strings.ReplaceAll(strings.ReplaceAll(v, "currentColor", svgColorString(env.color)), "currentcolor", svgColorString(env.color)), true
+		}
+	case svgLengthAttrs[p]:
+		if strings.HasSuffix(v, "%") {
+			return v, true
+		}
+		if f, ok := svgUserLength(v, env.fs); ok {
+			return numStr(f), true
+		}
+		if p == "width" || p == "height" {
+			return "", false
+		}
+	case p == "transform":
+		return svgTransform(v), true
+	case p == "d":
+		if name, args, ok := css.Func(v); ok && strings.EqualFold(name, "path") {
+			return css.Unquote(strings.TrimSpace(args)), true
+		}
+		return "", false
+	}
+	return v, true
+}
+
+// svgColorString writes a colour for the renderer.
+func svgColorString(c css.Color) string {
+	if c.A == 255 {
+		return fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B)
+	}
+	return fmt.Sprintf("rgba(%d,%d,%d,%s)", c.R, c.G, c.B, numStr(float64(c.A)/255))
+}
+
+// svgTransform writes a CSS transform as an SVG one: without units, and
+// the one-axis functions as two-axis ones.
+func svgTransform(v string) string {
+	if strings.EqualFold(strings.TrimSpace(v), "none") {
+		return ""
+	}
+	var b strings.Builder
+	for _, f := range css.Fields(v) {
+		name, args, ok := css.Func(f)
+		if !ok {
+			return v
+		}
+		var nums []string
+		for _, a := range strings.FieldsFunc(args, func(r rune) bool { return r == ',' || r == ' ' || r == '\t' || r == '\n' }) {
+			la := strings.ToLower(a)
+			switch {
+			case strings.HasSuffix(la, "deg"):
+				a = strings.TrimSuffix(la, "deg")
+			case strings.HasSuffix(la, "grad"):
+				g, _ := strconv.ParseFloat(strings.TrimSuffix(la, "grad"), 64)
+				a = numStr(g * 0.9)
+			case strings.HasSuffix(la, "rad"):
+				r, _ := strconv.ParseFloat(strings.TrimSuffix(la, "rad"), 64)
+				a = numStr(r * 180 / math.Pi)
+			case strings.HasSuffix(la, "turn"):
+				t, _ := strconv.ParseFloat(strings.TrimSuffix(la, "turn"), 64)
+				a = numStr(t * 360)
+			default:
+				if l, ok := svgUserLength(a, 16); ok {
+					a = numStr(l)
+				}
+			}
+			nums = append(nums, a)
+		}
+		switch strings.ToLower(name) {
+		case "translatex":
+			name, nums = "translate", append(nums, "0")
+		case "translatey":
+			name, nums = "translate", append([]string{"0"}, nums...)
+		case "scalex":
+			name, nums = "scale", append(nums, "1")
+		case "scaley":
+			name, nums = "scale", append([]string{"1"}, nums...)
+		case "skew":
+			if len(nums) > 0 {
+				name, nums = "skewX", nums[:1]
+			}
+		}
+		fmt.Fprintf(&b, "%s(%s) ", name, strings.Join(nums, " "))
+	}
+	return strings.TrimSpace(b.String())
+}
+
+// attrs returns the attributes of c with the properties of the cascade
+// over them, in the order of c, the others after.
+func (w *svgWriter) attrs(c *xhtml.Node, props map[string]string, env svgEnv, root bool) [][2]string {
+	var out [][2]string
+	set := map[string]int{}
+	add := func(k, v string) {
+		if i, ok := set[k]; ok {
+			out[i][1] = v
+			return
+		}
+		set[k] = len(out)
+		out = append(out, [2]string{k, v})
+	}
+	for _, a := range c.Attr {
+		k := attrName(a)
+		if k == "style" && !root || k == "class" {
+			continue
+		}
+		v := a.Val
+		if !root && k != "style" {
+			if vv, ok := svgValue(k, v, env); ok {
+				v = vv
+			} else if svgLengthAttrs[k] || svgPaintProps[k] {
+				continue
+			}
+		}
+		add(k, v)
+	}
+	keys := make([]string, 0, len(props))
+	for p := range props {
+		keys = append(keys, p)
+	}
+	slices.Sort(keys)
+	for _, p := range keys {
+		v := props[p]
+		if _, ok := svgProps[p]; !ok && !slices.Contains(svgCSSProps, p) {
+			continue
+		}
+		if root && (p == "width" || p == "height" || p == "transform" || p == "display") {
+			continue
+		}
+		if (p == "width" || p == "height") && !slices.Contains([]string{"rect", "image", "foreignObject"}, c.Data) {
+			continue
+		}
+		if vv, ok := svgValue(p, v, env); ok {
+			add(p, vv)
+		}
+	}
+	// Percentages of the lengths of shapes are of the viewport.
+	switch c.Data {
+	case "rect", "circle", "ellipse", "line", "image", "use", "foreignObject":
+		for i, a := range out {
+			p, ok := strings.CutSuffix(strings.TrimSpace(a[1]), "%")
+			if !ok || !svgLengthAttrs[a[0]] {
+				continue
+			}
+			f, err := strconv.ParseFloat(p, 64)
+			if err != nil {
+				continue
+			}
+			base := math.Hypot(w.vp[0], w.vp[1]) / math.Sqrt2
+			switch a[0] {
+			case "x", "width", "cx", "rx", "x1", "x2":
+				base = w.vp[0]
+			case "y", "height", "cy", "ry", "y1", "y2":
+				base = w.vp[1]
+			}
+			out[i][1] = numStr(f / 100 * base)
+		}
+	}
+	// A transform turns about its origin.
+	if t, ok := set["transform"]; ok && out[t][1] != "" && !root {
+		origin := props["transform-origin"]
+		if origin == "" {
+			origin = attrOf(c, "transform-origin")
+		}
+		if ox, oy, ok := w.origin(c, out, origin, props["transform-box"]); ok && (ox != 0 || oy != 0) {
+			out[t][1] = fmt.Sprintf("translate(%s %s) %s translate(%s %s)", numStr(ox), numStr(oy), out[t][1], numStr(-ox), numStr(-oy))
+		}
+	}
+	return out
+}
+
+func (w *svgWriter) open(name string, attrs [][2]string) {
+	w.b.WriteString("<" + name)
+	for _, a := range attrs {
+		fmt.Fprintf(&w.b, ` %s="%s"`, a[0], html.EscapeString(a[1]))
+	}
+	w.b.WriteString(">")
+}
+
+// element writes the element c. extra are attributes it gets besides its
+// own, from a <use>.
+func (w *svgWriter) element(c *xhtml.Node, env svgEnv, root bool, extra [][2]string) {
+	if c.Namespace != "svg" && !root {
+		return
+	}
+	if w.seen[c] {
+		return
+	}
+	if svgUndrawn[c.Data] {
+		return
+	}
+	props, kenv := w.props(c, env)
+	if !root && svgShapeLike[c.Data] && strings.EqualFold(props["display"], "none") {
+		return
+	}
+	if !root && strings.EqualFold(attrOf(c, "display"), "none") && svgShapeLike[c.Data] {
+		if _, ok := props["display"]; !ok {
+			return
+		}
+	}
+	w.seen[c] = true
+	defer delete(w.seen, c)
+	attrs := w.attrs(c, props, env, root)
+	if root && attrOf(c, "viewBox") == "" && w.vp[0] > 0 && w.vp[1] > 0 {
+		// Without a viewBox the content is not scaled to the size of
+		// the box: the renderer takes the width and height for one.
+		attrs = setAttr(setAttr(attrs, "width", numStr(w.vp[0])), "height", numStr(w.vp[1]))
+	}
+	get := func(k string) string {
+		for _, a := range attrs {
+			if a[0] == k {
+				return a[1]
+			}
+		}
+		return ""
+	}
+	drop := func(keys ...string) [][2]string {
+		var out [][2]string
+		for _, a := range attrs {
+			if !slices.Contains(keys, a[0]) {
+				out = append(out, a)
+			}
+		}
+		return out
+	}
+	for _, e := range extra {
+		attrs = append(attrs, e)
+	}
+	switch {
+	case c.Data == "foreignObject":
+		// Only the SVG content of a foreignObject is drawn, at its
+		// place.
+		t := strings.TrimSpace(get("transform") + fmt.Sprintf(" translate(%s %s)", numStr(svgNum(get("x"))), numStr(svgNum(get("y")))))
+		w.open("g", setAttr(drop("x", "y", "width", "height", "id"), "transform", t))
+		for k := c.FirstChild; k != nil; k = k.NextSibling {
+			if k.Type == xhtml.ElementNode && k.Namespace == "svg" && k.Data == "svg" {
+				w.viewport(k, kenv, nil)
+			}
+		}
+		w.b.WriteString("</g>")
+		return
+	case c.Data == "use":
+		href := attrOf(c, "href")
+		if href == "" {
+			href = attrOf(c, "xlink:href")
+		}
+		id, ok := strings.CutPrefix(strings.TrimSpace(href), "#")
+		if !ok {
+			return
+		}
+		ref := elementByID(w.d.Root, id)
+		if ref == nil || ref.Namespace != "svg" {
+			return
+		}
+		x, y := svgNum(get("x")), svgNum(get("y"))
+		g := drop("x", "y", "width", "height", "href", "xlink:href", "id")
+		t := strings.TrimSpace(get("transform") + fmt.Sprintf(" translate(%s %s)", numStr(x), numStr(y)))
+		g = setAttr(g, "transform", t)
+		w.open("g", g)
+		var sub [][2]string
+		if ref.Data == "symbol" || ref.Data == "svg" {
+			if v := get("width"); v != "" {
+				sub = append(sub, [2]string{"width", v})
+			}
+			if v := get("height"); v != "" {
+				sub = append(sub, [2]string{"height", v})
+			}
+		}
+		if ref.Data == "symbol" {
+			w.viewport(ref, kenv, sub)
+		} else {
+			w.element(ref, kenv, false, sub)
+		}
+		w.b.WriteString("</g>")
+		return
+	case c.Data == "svg" && !root:
+		w.viewport(c, env, extra)
+		return
+	case c.Data == "switch":
+		w.open("g", drop("requiredExtensions", "requiredFeatures", "systemLanguage"))
+		for k := c.FirstChild; k != nil; k = k.NextSibling {
+			if k.Type == xhtml.ElementNode && k.Namespace == "svg" && svgConditionsPass(k) {
+				w.element(k, kenv, false, nil)
+				break
+			}
+		}
+		w.b.WriteString("</g>")
+		return
+	}
+	if !root && !svgConditionsPass(c) {
+		return
+	}
+	if c.Data == "ellipse" || c.Data == "rect" {
+		// An auto radius is the other one.
+		rx, ry := strings.TrimSpace(get("rx")), strings.TrimSpace(get("ry"))
+		if rx == "auto" && ry != "auto" {
+			attrs = setAttr(attrs, "rx", ry)
+		}
+		if ry == "auto" && rx != "auto" {
+			attrs = setAttr(attrs, "ry", rx)
+		}
+	}
+	name := c.Data
+	if name == "a" {
+		name = "g"
+	}
+	// oksvg has no focal radius: with the focus at the centre it is
+	// the same as stops moved out by fr.
+	oldFR := w.fr
+	w.fr = 0
+	switch name {
+	case "radialGradient":
+		fr, r := get("fr"), get("r")
+		if fr != "" && (get("fx") == "" || svgNum(get("fx")) == svgNum(get("cx"))) && (get("fy") == "" || svgNum(get("fy")) == svgNum(get("cy"))) {
+			f, r := svgFraction(fr), svgFraction(r)
+			if r == 0 && get("r") == "" {
+				r = 0.5
+			}
+			if f > 0 && r > 0 && f < r {
+				w.fr = f / r
+			}
+		}
+		attrs = drop("fr")
+	case "stop":
+		if oldFR > 0 {
+			attrs = setAttr(attrs, "offset", numStr(oldFR+min(1, max(0, svgFraction(get("offset"))))*(1-oldFR)))
+		}
+	}
+	w.open(name, attrs)
+	w.children(c, kenv)
+	w.fr = oldFR
+	w.b.WriteString("</" + name + ">")
+}
+
+// svgFraction parses a number or a percentage as a fraction.
+func svgFraction(v string) float64 {
+	v = strings.TrimSpace(v)
+	if p, ok := strings.CutSuffix(v, "%"); ok {
+		f, _ := strconv.ParseFloat(p, 64)
+		return f / 100
+	}
+	return svgNum(v)
+}
+
+// children writes the content of c.
+func (w *svgWriter) children(c *xhtml.Node, env svgEnv) {
+	for k := c.FirstChild; k != nil; k = k.NextSibling {
+		switch k.Type {
+		case xhtml.TextNode:
+			w.b.WriteString(html.EscapeString(k.Data))
+		case xhtml.ElementNode:
+			w.element(k, env, false, nil)
+		}
+	}
+}
+
+// viewport writes a nested <svg> or a <symbol> that a <use> refers to as
+// a group, with the transform of its viewBox. extra has the width and
+// height of the <use>.
+func (w *svgWriter) viewport(c *xhtml.Node, env svgEnv, extra [][2]string) {
+	props, kenv := w.props(c, env)
+	if strings.EqualFold(props["display"], "none") {
+		return
+	}
+	w.seen[c] = true
+	defer delete(w.seen, c)
+	attrs := w.attrs(c, props, env, false)
+	attrs = append(attrs, extra...)
+	get := func(k string) string {
+		v := ""
+		for _, a := range attrs {
+			if a[0] == k {
+				v = a[1]
+			}
+		}
+		return v
+	}
+	vw, vh := w.vp[0], w.vp[1]
+	dim := func(k string, base float64) float64 {
+		v := strings.TrimSpace(get(k))
+		if v == "" || v == "auto" {
+			v = "100%"
+		}
+		if p, ok := strings.CutSuffix(v, "%"); ok {
+			f, _ := strconv.ParseFloat(p, 64)
+			return f / 100 * base
+		}
+		return svgNum(v)
+	}
+	x, y := svgNum(get("x")), svgNum(get("y"))
+	if c.Data == "symbol" {
+		x, y = 0, 0
+	}
+	width, height := dim("width", vw), dim("height", vh)
+	t := fmt.Sprintf("translate(%s %s)", numStr(x), numStr(y))
+	if vb := strings.Fields(strings.ReplaceAll(get("viewBox"), ",", " ")); len(vb) == 4 {
+		var v [4]float64
+		for i := range v {
+			v[i] = svgNum(vb[i])
+		}
+		if v[2] <= 0 || v[3] <= 0 {
+			return
+		}
+		sx, sy := width/v[2], height/v[3]
+		ax, ay, slice := svgAspect(get("preserveAspectRatio"))
+		ox, oy := 0.0, 0.0
+		if ax >= 0 {
+			s := min(sx, sy)
+			if slice {
+				s = max(sx, sy)
+			}
+			sx, sy = s, s
+			ox, oy = (width-v[2]*s)*ax, (height-v[3]*s)*ay
+		}
+		t += fmt.Sprintf(" translate(%s %s) scale(%s %s) translate(%s %s)", numStr(ox), numStr(oy), numStr(sx), numStr(sy), numStr(-v[0]), numStr(-v[1]))
+	}
+	var g [][2]string
+	for _, a := range attrs {
+		switch a[0] {
+		case "x", "y", "width", "height", "viewBox", "preserveAspectRatio", "id", "transform", "overflow", "xmlns", "xmlns:xlink", "display":
+			continue
+		}
+		g = append(g, a)
+	}
+	if strings.EqualFold(get("display"), "none") || width <= 0 || height <= 0 {
+		return
+	}
+	// The viewport clips, unless its overflow is visible.
+	var outer [][2]string
+	if tr := get("transform"); tr != "" {
+		outer = append(outer, [2]string{"transform", tr})
+	}
+	ov := strings.ToLower(get("overflow"))
+	if ov != "visible" && ov != "auto" {
+		w.ids++
+		id := fmt.Sprintf("w4w-viewport-%d", w.ids)
+		fmt.Fprintf(&w.b, `<clipPath id="%s"><rect x="%s" y="%s" width="%s" height="%s"/></clipPath>`, id, numStr(x), numStr(y), numStr(width), numStr(height))
+		outer = append(outer, [2]string{"clip-path", "url(#" + id + ")"})
+	}
+	if len(outer) > 0 {
+		w.open("g", outer)
+		defer w.b.WriteString("</g>")
+	}
+	w.open("g", setAttr(g, "transform", t))
+	old := w.vp
+	if vb := strings.Fields(strings.ReplaceAll(get("viewBox"), ",", " ")); len(vb) == 4 {
+		w.vp = [2]float64{svgNum(vb[2]), svgNum(vb[3])}
+	} else {
+		w.vp = [2]float64{width, height}
+	}
+	w.children(c, kenv)
+	w.vp = old
+	w.b.WriteString("</g>")
+}
+
+// svgConditionsPass tells whether the conditional processing attributes
+// of c let it be drawn.
+func svgConditionsPass(c *xhtml.Node) bool {
+	if v, ok := getAttr(c, "requiredExtensions"); ok && strings.TrimSpace(v) != "" || ok && v == "" {
+		return false
+	}
+	if v, ok := getAttr(c, "systemLanguage"); ok {
+		for _, l := range strings.Split(v, ",") {
+			l = strings.ToLower(strings.TrimSpace(l))
+			if l == "en" || strings.HasPrefix(l, "en-") {
+				return true
+			}
+		}
+		return false
+	}
+	return true
+}
+
+// svgAspect parses preserveAspectRatio: the alignment as fractions, ax < 0
+// for none, and whether it slices.
+func svgAspect(v string) (ax, ay float64, slice bool) {
+	f := strings.Fields(v)
+	if len(f) == 0 {
+		return 0.5, 0.5, false
+	}
+	slice = len(f) > 1 && f[1] == "slice"
+	if f[0] == "none" {
+		return -1, -1, false
+	}
+	frac := map[string]float64{"Min": 0, "Mid": 0.5, "Max": 1}
+	if len(f[0]) == 8 && f[0][0] == 'x' && f[0][4] == 'Y' {
+		x, okx := frac[f[0][1:4]]
+		y, oky := frac[f[0][5:8]]
+		if okx && oky {
+			return x, y, slice
+		}
+	}
+	return 0.5, 0.5, slice
+}
+
+// svgNum parses a number of user units, 0 when it is not one.
+func svgNum(v string) float64 {
+	f, ok := svgUserLength(v, 16)
+	if !ok {
+		return 0
+	}
+	return f
+}
+
+// setAttr sets an attribute in a list of them.
+func setAttr(attrs [][2]string, k, v string) [][2]string {
+	for i := range attrs {
+		if attrs[i][0] == k {
+			attrs[i][1] = v
+			return attrs
+		}
+	}
+	return append(attrs, [2]string{k, v})
+}
+
+// numStr writes a number of user units in full.
+func numStr(f float64) string { return strconv.FormatFloat(f, 'f', -1, 64) }
+
+// origin returns the point that the transform of c turns about, from its
+// transform-origin and transform-box; attrs are its attributes.
+func (w *svgWriter) origin(c *xhtml.Node, attrs [][2]string, origin, box string) (float64, float64, bool) {
+	origin = strings.ToLower(strings.TrimSpace(origin))
+	if origin == "" {
+		return 0, 0, false
+	}
+	get := func(k string) float64 {
+		for _, a := range attrs {
+			if a[0] == k {
+				return svgNum(a[1])
+			}
+		}
+		return 0
+	}
+	// The reference box: the viewport, or the bounding box of a shape.
+	bx, by, bw, bh := 0.0, 0.0, w.vp[0], w.vp[1]
+	if strings.TrimSpace(strings.ToLower(box)) == "fill-box" {
+		switch c.Data {
+		case "rect", "image", "foreignObject":
+			bx, by, bw, bh = get("x"), get("y"), get("width"), get("height")
+		case "circle":
+			r := get("r")
+			bx, by, bw, bh = get("cx")-r, get("cy")-r, 2*r, 2*r
+		case "ellipse":
+			rx, ry := get("rx"), get("ry")
+			bx, by, bw, bh = get("cx")-rx, get("cy")-ry, 2*rx, 2*ry
+		case "line":
+			x1, y1, x2, y2 := get("x1"), get("y1"), get("x2"), get("y2")
+			bx, by, bw, bh = min(x1, x2), min(y1, y2), math.Abs(x2-x1), math.Abs(y2-y1)
+		default:
+			return 0, 0, false
+		}
+	}
+	f := strings.Fields(origin)
+	if len(f) == 1 {
+		switch f[0] {
+		case "top", "bottom":
+			f = []string{"center", f[0]}
+		default:
+			f = append(f, "center")
+		}
+	}
+	if f[0] == "top" || f[0] == "bottom" || f[1] == "left" || f[1] == "right" {
+		f[0], f[1] = f[1], f[0]
+	}
+	val := func(v string, base float64) (float64, bool) {
+		switch v {
+		case "left", "top":
+			return 0, true
+		case "center":
+			return base / 2, true
+		case "right", "bottom":
+			return base, true
+		}
+		if p, ok := strings.CutSuffix(v, "%"); ok {
+			f, err := strconv.ParseFloat(p, 64)
+			return f / 100 * base, err == nil
+		}
+		return svgUserLength(v, 16)
+	}
+	x, okx := val(f[0], bw)
+	y, oky := val(f[1], bh)
+	return bx + x, by + y, okx && oky
+}

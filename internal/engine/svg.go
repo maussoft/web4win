@@ -3,7 +3,6 @@ package engine
 import (
 	"image"
 	"image/color"
-	"strings"
 
 	"github.com/maussoft/web4win/internal/css"
 	"github.com/maussoft/web4win/internal/svg"
@@ -105,10 +104,13 @@ func (d *Document) inlineSVG(n *html.Node, w, h int, scale float64, c css.Color)
 	if img, ok := d.svgs[key]; ok {
 		return img
 	}
-	var b strings.Builder
-	html.Render(&b, n)
+	var st *Style
+	if ns := d.styles[n]; ns != nil {
+		st = ns.st
+	}
+	src := d.svgMarkup(n, st, float64(w)/scale, float64(h)/scale)
 	var img image.Image
-	if rgba, err := svg.RenderInline(b.String(), w, h, scale, color.RGBA{c.R, c.G, c.B, 255}); err == nil {
+	if rgba, err := svg.RenderInline(src, w, h, scale, color.RGBA{c.R, c.G, c.B, 255}); err == nil {
 		img = rgba
 	}
 	if d.svgs == nil || len(d.svgs) > 512 {

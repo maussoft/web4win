@@ -2,7 +2,6 @@
 css/filter-effects/backdrop-filter-backdrop-root-clip-path-2.html
 css/filter-effects/backdrop-filter-containing-block.html
 css/filter-effects/backdrop-filter-inline-positioning.html
-css/filter-effects/backdrop-filter-invalid.html
 css/filter-effects/backdrop-filter-isolation-fixed.html
 css/filter-effects/backdrop-filter-isolation-isolate.html
 css/filter-effects/backdrop-filter-on-transformed-layer.html
@@ -11,6 +10,8 @@ css/filter-effects/backdrop-filter-svg-displacement.html
 css/filter-effects/backdrop-filter-svg-foreignObject.html
 css/filter-effects/blur-text.html
 css/filter-effects/feComposite-intersection-feTile-input-svg.html
+css/filter-effects/feDropShadow-negative-deviation.svg
+css/filter-effects/feGaussianBlur-negative-deviation.svg
 css/filter-effects/feImage-with-hidden-container-filter.html
 css/filter-effects/feImage-with-hidden-container-linearGradient.html
 css/filter-effects/feImage-with-hidden-container-mask.html
@@ -36,7 +37,6 @@ css/filter-effects/filter-function/filter-function-repeating-conic-gradient.html
 css/filter-effects/filter-function/filter-function-repeating-linear-gradient.html
 css/filter-effects/filter-function/filter-function-repeating-radial-gradient.html
 css/filter-effects/filter-function-cross-origin-iframe-001.sub.html
-css/filter-effects/filter-invalid.html
 css/filter-effects/filter-scale-001.html
 css/filter-effects/filter-turbulence-invalid-001.html
 css/filter-effects/filter-url-cross-origin-iframe-001.tentative.sub.html

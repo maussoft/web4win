@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/xml"
 	"fmt"
+	"html"
 	"image"
 	"image/color"
 	"math"
@@ -26,6 +27,19 @@ type filtered struct {
 	hidden  bool // visibility: hidden: only its geometry counts
 	clip    bool // clipped by a clipPath, drawn between markers too
 	mask    bool // masked by a mask, drawn between markers too
+	// The content of the clip path and the mask is in the bounding box
+	// of the element, as clipPathUnits and maskContentUnits say.
+	clipBBox, maskBBox bool
+	region             maskRegion // of the mask
+
+	opacity float64 // the group opacity, 1 for none
+}
+
+// maskRegion is the area outside which a mask hides everything.
+type maskRegion struct {
+	set        bool
+	bbox       bool // in fractions of the bounding box, else user units
+	x, y, w, h float64
 }
 
 // markerBase is the stroke-miterlimit of the marker paths around the
@@ -46,7 +60,13 @@ var undrawn = map[string]bool{
 	"title": true, "desc": true, "metadata": true,
 }
 
+// groupElement are the elements whose opacity is that of a group.
+var groupElement = map[string]bool{"g": true, "svg": true, "a": true, "switch": true}
+
 var (
+	opacityAttrRe   = regexp.MustCompile(`\sopacity\s*=\s*("[^"]*"|'[^']*')`)
+	paintAttrRe     = regexp.MustCompile(`\s(fill|stroke|fill-opacity|stroke-opacity|opacity|stroke-width|stroke-dasharray|fill-rule)\s*=\s*("[^"]*"|'[^']*')`)
+	clipRuleAttrRe  = regexp.MustCompile(`\sclip-rule\s*=`)
 	filterAttrRe    = regexp.MustCompile(`\sfilter\s*=\s*("[^"]*"|'[^']*')`)
 	transformAttrRe = regexp.MustCompile(`\stransform\s*=\s*("[^"]*"|'[^']*')`)
 )
@@ -56,7 +76,7 @@ var (
 // markers, see filtered. A filter that is not found leaves the element
 // unfiltered. cur is the colour of currentColor.
 func filterElements(src string, cur color.RGBA) (string, []*filtered) {
-	if !strings.Contains(src, "filter") {
+	if !strings.Contains(src, "filter") && !strings.Contains(src, "clip-path") && !strings.Contains(src, "mask") && !strings.Contains(src, "opacity") {
 		return src, nil
 	}
 	tree := parseTree(src)
@@ -104,16 +124,30 @@ func filterElements(src string, cur color.RGBA) (string, []*filtered) {
 			skip := len(stack) > 0 && stack[len(stack)-1].skip
 			o := open{name: t.Name.Local, start: start, tag: int(d.InputOffset()), skip: skip || undrawn[t.Name.Local]}
 			if !o.skip && n != nil && strings.EqualFold(n.name, t.Name.Local) && !noGeometry(n) {
+				var fs []*Filter
+				filter := false
 				if v, ok := n.prop("filter"); ok && v != "" && v != "none" {
-					if fs, ok := filtersOf(tree, v, cur); ok {
-						o.f = &filtered{filters: fs}
-						o.clipSrc, o.maskSrc = refContent(tree, src, n, "clip-path", "clipPath"), refContent(tree, src, n, "mask", "mask")
-						o.f.clip, o.f.mask = o.clipSrc != "", o.maskSrc != ""
-						if vis, ok := n.prop("visibility"); ok && (vis == "hidden" || vis == "collapse") {
-							o.f.hidden = true
-						}
-						o.skip = true
+					fs, filter = filtersOf(tree, v, cur)
+				}
+				clipSrc, clipBBox := refContent(tree, src, n, "clip-path", "clipPath")
+				maskSrc, maskBBox := refContent(tree, src, n, "mask", "mask")
+				op := 1.0
+				if v, ok := n.prop("opacity"); ok && groupElement[n.name] {
+					if f, err := strconv.ParseFloat(strings.TrimSpace(v), 64); err == nil && f < 1 {
+						op = max(0, f)
 					}
+				}
+				if filter || clipSrc != "" || maskSrc != "" || op < 1 {
+					o.f = &filtered{filters: fs, clipBBox: clipBBox, maskBBox: maskBBox, opacity: op}
+					o.clipSrc, o.maskSrc = clipSrc, maskSrc
+					o.f.clip, o.f.mask = o.clipSrc != "", o.maskSrc != ""
+					if o.f.mask {
+						o.f.region = regionOf(tree, n)
+					}
+					if vis, ok := n.prop("visibility"); ok && (vis == "hidden" || vis == "collapse") {
+						o.f.hidden = true
+					}
+					o.skip = true
 				}
 			}
 			stack = append(stack, o)
@@ -136,6 +170,10 @@ func filterElements(src string, cur color.RGBA) (string, []*filtered) {
 			}
 			tag = transformAttrRe.ReplaceAllString(filterAttrRe.ReplaceAllString(tag, ""), "")
 			tag = strings.ReplaceAll(tag, "filter:", "x-filter:")
+			if o.f.opacity < 1 {
+				// The group is faded as a whole, not each of its paths.
+				tag = opacityAttrRe.ReplaceAllString(tag, "")
+			}
 			b.WriteString(src[last:o.start])
 			b.WriteString("<g" + transform + ">")
 			b.WriteString(marker(markerBase + 6*i))
@@ -191,21 +229,78 @@ func noGeometry(n *xnode) bool {
 }
 
 // refContent returns the markup of the content of the element of the
-// kind that the property prop of n refers to, "" when there is none.
-func refContent(tree *xnode, src string, n *xnode, prop, kind string) string {
+// kind that the property prop of n refers to, "" when there is none, and
+// whether it is in units of the bounding box. The content of a clip path
+// counts only for its geometry, filled by its clip-rule.
+func refContent(tree *xnode, src string, n *xnode, prop, kind string) (string, bool) {
 	v, ok := n.prop(prop)
 	if !ok {
-		return ""
+		return "", false
 	}
 	id, ok := strings.CutPrefix(css.URL(v), "#")
 	if !ok {
-		return ""
+		return "", false
 	}
 	r := tree.byID(id)
 	if r == nil || r.name != kind || r.close <= r.content || r.close > len(src) {
-		return ""
+		return "", false
 	}
-	return src[r.content:r.close]
+	content := src[r.content:r.close]
+	units := "maskContentUnits"
+	if kind == "clipPath" {
+		units = "clipPathUnits"
+		content = paintAttrRe.ReplaceAllString(content, "")
+		content = clipRuleAttrRe.ReplaceAllString(content, " fill-rule=")
+	}
+	if t, ok := r.attrs["transform"]; ok && kind == "clipPath" {
+		content = `<g transform="` + html.EscapeString(t) + `">` + content + "</g>"
+	}
+	if strings.TrimSpace(content) == "" {
+		// An empty clip path or mask hides all: it is drawn with
+		// nothing in it.
+		content = "<g></g>"
+	}
+	return content, strings.TrimSpace(r.attrs[units]) == "objectBoundingBox"
+}
+
+// regionOf returns the region of the mask that n refers to.
+func regionOf(tree *xnode, n *xnode) maskRegion {
+	v, _ := n.prop("mask")
+	id, _ := strings.CutPrefix(css.URL(v), "#")
+	r := tree.byID(id)
+	if r == nil {
+		return maskRegion{}
+	}
+	reg := maskRegion{set: true, bbox: strings.TrimSpace(r.attrs["maskUnits"]) != "userSpaceOnUse", x: -0.1, y: -0.1, w: 1.2, h: 1.2}
+	num := func(name string, def float64) float64 {
+		v, ok := r.attrs[name]
+		if !ok {
+			if !reg.bbox {
+				return math.NaN()
+			}
+			return def
+		}
+		v = strings.TrimSpace(v)
+		if p, ok := strings.CutSuffix(v, "%"); ok {
+			f, err := strconv.ParseFloat(p, 64)
+			if err != nil {
+				return def
+			}
+			if reg.bbox {
+				return f / 100
+			}
+			return math.NaN()
+		}
+		f := length(v)
+		return f
+	}
+	reg.x, reg.y, reg.w, reg.h = num("x", -0.1), num("y", -0.1), num("width", 1.2), num("height", 1.2)
+	if math.IsNaN(reg.x + reg.y + reg.w + reg.h) {
+		// Percentages of the viewport, and the defaults in user
+		// units, are left out.
+		return maskRegion{}
+	}
+	return reg
 }
 
 // filtersOf returns the filters of a value of the filter property in
@@ -512,14 +607,18 @@ func (g *filterGroup) draw(img *image.RGBA, t rasterx.Matrix2D, vw, vh float64, 
 	pw, ph := w+l+r, h+tp+b
 	moved := rasterx.Identity.Translate(float64(l), float64(tp)).Mult(t)
 	sp.C, sp.F = sp.C+float64(l), sp.F+float64(tp)
-	layer := func(paths []*oksvg.SvgPath) *image.RGBA {
+	layerT := func(paths []*oksvg.SvgPath, t rasterx.Matrix2D) *image.RGBA {
 		m := image.NewRGBA(image.Rect(0, 0, pw, ph))
 		d := rasterx.NewDasher(pw, ph, newScanner(pw, ph, m))
 		for _, p := range paths {
-			p.DrawTransformed(d, 1, moved)
+			p.DrawTransformed(d, 1, t)
 		}
 		return m
 	}
+	layer := func(paths []*oksvg.SvgPath) *image.RGBA { return layerT(paths, moved) }
+	// Content in units of the bounding box is drawn in the user space of
+	// the element, scaled to its bounding box.
+	inBBox := moved.Mult(g.space).Mult(rasterx.Identity.Translate(bbox[0], bbox[1]).Scale(bbox[2], bbox[3])).Mult(inv)
 	var src *image.RGBA
 	if g.f.hidden {
 		src = image.NewRGBA(image.Rect(0, 0, pw, ph))
@@ -537,15 +636,51 @@ func (g *filterGroup) draw(img *image.RGBA, t rasterx.Matrix2D, vw, vh float64, 
 	}
 	var clip, mask *image.RGBA
 	if g.f.clip {
-		clip = layer(g.clip)
+		if g.f.clipBBox {
+			if bbox[2] > 0 && bbox[3] > 0 {
+				clip = layerT(g.clip, inBBox)
+			} else {
+				clip = image.NewRGBA(image.Rect(0, 0, pw, ph))
+			}
+		} else {
+			clip = layer(g.clip)
+		}
 	}
 	if g.f.mask {
-		mask = layer(g.mask)
+		if g.f.maskBBox {
+			if bbox[2] > 0 && bbox[3] > 0 {
+				mask = layerT(g.mask, inBBox)
+			} else {
+				mask = image.NewRGBA(image.Rect(0, 0, pw, ph))
+			}
+		} else {
+			mask = layer(g.mask)
+		}
+		if reg := g.f.region; reg.set {
+			x, y, rw, rh := reg.x, reg.y, reg.w, reg.h
+			if reg.bbox {
+				x, y, rw, rh = bbox[0]+x*bbox[2], bbox[1]+y*bbox[3], rw*bbox[2], rh*bbox[3]
+			}
+			// The region is a rectangle in the user space of the
+			// element: what of the mask is outside it goes.
+			m := moved.Mult(g.space)
+			area := regionMask(pw, ph, m, x, y, rw, rh)
+			for i := 3; i < len(mask.Pix); i += 4 {
+				if area[i/4] == 0 {
+					mask.Pix[i-3], mask.Pix[i-2], mask.Pix[i-1], mask.Pix[i] = 0, 0, 0, 0
+				} else if area[i/4] < 1 {
+					a := area[i/4]
+					for c := 3; c >= 0; c-- {
+						mask.Pix[i-c] = uint8(float32(mask.Pix[i-c]) * a)
+					}
+				}
+			}
+		}
 	}
 	for y := range h {
 		for x := range w {
 			i, j := (y*w+x)*4, ((y+tp)*pw+x+l)*4
-			k := float32(1)
+			k := float32(g.f.opacity)
 			if clip != nil {
 				k *= float32(clip.Pix[j+3]) / 255
 			}
@@ -562,6 +697,17 @@ func (g *filterGroup) draw(img *image.RGBA, t rasterx.Matrix2D, vw, vh float64, 
 			}
 		}
 	}
+}
+
+// regionMask returns the coverage of each pixel of a w by h layer by the
+// rectangle x, y, rw, rh in a user space that t maps to the layer.
+func regionMask(w, h int, t rasterx.Matrix2D, x, y, rw, rh float64) []float32 {
+	var pts [][2]float32
+	for _, p := range [][2]float64{{x, y}, {x + rw, y}, {x + rw, y + rh}, {x, y + rh}} {
+		px, py := t.Transform(p[0], p[1])
+		pts = append(pts, [2]float32{float32(px), float32(py)})
+	}
+	return Coverage([][][2]float32{pts}, w, h, false)
 }
 
 // eachPoint calls f with each point of the path p, control points too.
