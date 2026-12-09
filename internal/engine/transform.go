@@ -27,6 +27,16 @@ func (m affine) apply(x, y float64) (float64, float64) {
 	return m[0]*x + m[2]*y + m[4], m[1]*x + m[3]*y + m[5]
 }
 
+// invert returns the inverse of m, false when it has none.
+func (m affine) invert() (affine, bool) {
+	det := m[0]*m[3] - m[1]*m[2]
+	if det == 0 || math.IsNaN(det) {
+		return identity, false
+	}
+	a, b, c, d := m[3]/det, -m[1]/det, -m[2]/det, m[0]/det
+	return affine{a, b, c, d, -(a*m[4] + c*m[5]), -(b*m[4] + d*m[5])}, true
+}
+
 func translation2D(x, y float64) affine { return affine{1, 0, 0, 1, x, y} }
 
 func rotation2D(deg float64) affine {
