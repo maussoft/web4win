@@ -304,7 +304,7 @@ func (p *sheetParser) atRule(i, b int, top bool, media string, parent []string) 
 			p.sh.CounterStyles = append(p.sh.CounterStyles, cs)
 		}
 	case "@media":
-		in(joinMedia(media, p.text(i+1, j)))
+		in(JoinMedia(media, p.text(i+1, j)))
 	case "@supports":
 		if supportsTokens(p.toks[i+1:j], false, p.namespaces()) {
 			in(media)
@@ -436,16 +436,6 @@ func knownAtRule(name string) bool {
 		return true
 	}
 	return false
-}
-
-func joinMedia(outer, inner string) string {
-	switch {
-	case outer == "":
-		return inner
-	case inner == "":
-		return outer
-	}
-	return outer + " and " + inner
 }
 
 // qualified parses the style rule at i and returns the index after it.

@@ -631,11 +631,7 @@ func (d *Document) sheets() []*sheetSource {
 			}
 			m := media
 			if s.media != "" && !strings.EqualFold(strings.TrimSpace(s.media), "all") {
-				if m != "" {
-					m += " and " + s.media
-				} else {
-					m = s.media
-				}
+				m = css.JoinMedia(m, s.media)
 			}
 			if depth < 8 {
 				walk(s.imports, m, depth+1) // imports come first

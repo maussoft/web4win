@@ -73,7 +73,7 @@ func compileRules(sheets []*sheetSource, xml bool) *ruleIndex {
 			if fixedCounterStyle(r.Name) {
 				continue
 			}
-			media := joinMediaQuery(src.media, r.Media)
+			media := css.JoinMedia(src.media, r.Media)
 			if media != "" {
 				ix.media[media] = false
 			}
@@ -102,7 +102,7 @@ func compileRules(sheets []*sheetSource, xml bool) *ruleIndex {
 				pseudo != "details-content" && !strings.HasPrefix(pseudo, "details-content::") && pseudo != "placeholder" {
 				continue
 			}
-			media := joinMediaQuery(src.media, r.Media)
+			media := css.JoinMedia(src.media, r.Media)
 			order++
 			cr := &compiledRule{sel: sel, spec: sel.Specificity(), order: order, decls: r.Decls, media: media, pseudo: pseudo, ua: src.ua, base: src.base}
 			if media != "" {
@@ -122,18 +122,6 @@ func compileRules(sheets []*sheetSource, xml bool) *ruleIndex {
 		}
 	}
 	return ix
-}
-
-// joinMediaQuery returns the media of a rule in media query list inner
-// in a sheet for media outer.
-func joinMediaQuery(outer, inner string) string {
-	switch {
-	case outer == "":
-		return inner
-	case inner == "":
-		return outer
-	}
-	return outer + " and " + inner
 }
 
 // validSelector reports whether s is a selector that is understood.
