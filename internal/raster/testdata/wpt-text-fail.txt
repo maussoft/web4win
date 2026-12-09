@@ -1,6 +1,5 @@
 # The reftests of css/css-text in the Web Platform Tests that fail, see runWPT.
 css/css-text/bidi/bidi-lines-002.html
-css/css-text/bidi/bidi-tab-001.html
 css/css-text/hanging-punctuation/hanging-punctuation-allow-end-001.xht
 css/css-text/hanging-punctuation/hanging-punctuation-allow-end-inlines.html
 css/css-text/hanging-punctuation/hanging-punctuation-first-002.html
@@ -68,12 +67,9 @@ css/css-text/text-transform/text-transform-tailoring-003.html
 css/css-text/text-transform/text-transform-tailoring-005.html
 css/css-text/text-transform/text-transform-upperlower-016.html
 css/css-text/text-transform/text-transform-upperlower-044.html
-css/css-text/white-space/break-spaces-tab-006.html
 css/css-text/white-space/hanging-whitespace-003.tentative.html
-css/css-text/white-space/pre-tab-001.html
 css/css-text/white-space/seg-break-transformation-018.tentative.html
 css/css-text/white-space/seg-break-transformation-019.tentative.html
-css/css-text/white-space/tab-bidi-001.html
 css/css-text/white-space/textarea-pre-wrap-012.html
 css/css-text/white-space/textarea-pre-wrap-013.html
 css/css-text/white-space/trailing-other-space-separators-001.html

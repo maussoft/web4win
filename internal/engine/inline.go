@@ -930,7 +930,13 @@ func (z *itemizer) text(s string, st *Style) {
 			switch r {
 			case '\t':
 				flush()
-				space(item{kind: itSpace, text: " ", st: st, font: f, w: z.width(st, f, " "), breakAfter: wrap, tab: true, hang: hang})
+				// A tab that does not wrap does not hang either: it
+				// overflows, and the line breaks before it.
+				th := hang
+				if !wrap {
+					th = 0
+				}
+				space(item{kind: itSpace, text: " ", st: st, font: f, w: z.width(st, f, " "), breakAfter: wrap, tab: true, hang: th})
 			case ' ':
 				flush()
 				sp := fullWidthSpace(st)
@@ -1639,6 +1645,24 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 					continue
 				}
 			}
+			if it.tab {
+				// To the next tab stop: they are tab-size apart, in spaces
+				// of the block's font or as a length, from the start of
+				// the block's content box.
+				sp := l.textWidth(b.st, f, " ") + b.st.WordSpacing
+				ts := it.st.TabSize * sp
+				if it.st.TabPx {
+					ts = it.st.TabSize
+				}
+				it.w = 0
+				if ts > 0 {
+					at := x0 - b.x + indent + width
+					it.w = ts - math.Mod(at, ts)
+					if it.w < f.Width("0")/2 {
+						it.w += ts
+					}
+				}
+			}
 			// The ends of inline boxes right after an item, with their
 			// margins, borders and padding, stay with it on the line.
 			tail := 0.0
@@ -1767,24 +1791,6 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 					items = append(items[:i+1], append([]item{rest}, items[i+1:]...)...)
 				} else if content {
 					break fill
-				}
-			}
-			if it.tab {
-				// To the next tab stop: they are tab-size apart, in spaces
-				// of the block's font or as a length, from the start of
-				// the block's content box.
-				sp := l.textWidth(b.st, f, " ") + b.st.WordSpacing
-				ts := it.st.TabSize * sp
-				if it.st.TabPx {
-					ts = it.st.TabSize
-				}
-				it.w = 0
-				if ts > 0 {
-					at := x0 - b.x + indent + width
-					it.w = ts - math.Mod(at, ts)
-					if it.w < f.Width("0")/2 {
-						it.w += ts
-					}
 				}
 			}
 			li = append(li, i)
