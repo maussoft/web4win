@@ -25,6 +25,7 @@ type sheetSource struct {
 	layerPrefix string
 	id          int
 	layerOrder  *[]css.LayerDecl
+	owner       *html.Node // the element of the sheet, see sheetSlot
 }
 
 // layer returns the full name among all sheets of the cascade layer that
@@ -53,6 +54,21 @@ type compiledRule struct {
 	pseudo string // before, after, first-letter, first-line, marker, before::marker or after::marker
 	ua     bool
 	base   string
+	scope  *scopeRule // the @scope rule it is in, nil for none
+	// prox is the scope proximity of a match of a rule in an @scope:
+	// one more than the generations between the element and its
+	// scoping root; 0 for rules in none.
+	prox int
+}
+
+// scopeRule is a compiled @scope rule.
+type scopeRule struct {
+	start, end []*selector // start is nil for the implicit scoping root
+	// root is the implicit scoping root: the parent of the element of
+	// the style sheet, nil for the root element.
+	root   *html.Node
+	parent *scopeRule
+	bad    bool // a selector of its prelude or of an outer one is invalid
 }
 
 // ruleIndex finds the rules that may match an element by the id, a class
@@ -117,6 +133,40 @@ func compileRules(sheets []*sheetSource, xml bool) *ruleIndex {
 			}
 			ix.counterStyles = append(ix.counterStyles, counterStyleRule{name: counterStyleName(r.Name), media: media, layer: src.layer(r.Layer), decls: r.Decls})
 		}
+		scopes := map[*css.Scope]*scopeRule{}
+		var compileScope func(sc *css.Scope) *scopeRule
+		compileScope = func(sc *css.Scope) *scopeRule {
+			if sc == nil {
+				return nil
+			}
+			if c, ok := scopes[sc]; ok {
+				return c
+			}
+			c := &scopeRule{parent: compileScope(sc.Parent)}
+			c.bad = c.parent != nil && c.parent.bad
+			list := func(text string) []*selector {
+				var out []*selector
+				for _, t := range css.SplitTop(text, ',') {
+					sel := parseSel(strings.TrimSpace(t))
+					if sel == nil {
+						c.bad = true
+					} else if !sel.never && sel.pseudo == "" {
+						out = append(out, sel)
+					}
+				}
+				return out
+			}
+			if sc.Start != "" {
+				c.start = list(sc.Start)
+			} else if o := src.owner; o != nil && o.Parent != nil && o.Parent.Type == html.ElementNode {
+				c.root = o.Parent
+			}
+			if sc.End != "" {
+				c.end = list(sc.End)
+			}
+			scopes[sc] = c
+			return c
+		}
 		// A selector list with an invalid selector is invalid as a whole.
 		badGroup := map[int]bool{}
 		for i := range src.sheet.Rules {
@@ -142,7 +192,11 @@ func compileRules(sheets []*sheetSource, xml bool) *ruleIndex {
 			}
 			media := css.JoinMedia(src.media, r.Media)
 			order++
-			cr := &compiledRule{sel: sel, spec: sel.Specificity(), order: order, lname: src.layer(r.Layer), decls: r.Decls, media: media, pseudo: pseudo, ua: src.ua, base: src.base}
+			sc := compileScope(r.Scope)
+			if sc != nil && sc.bad {
+				continue
+			}
+			cr := &compiledRule{sel: sel, spec: sel.Specificity(), order: order, lname: src.layer(r.Layer), decls: r.Decls, media: media, pseudo: pseudo, ua: src.ua, base: src.base, scope: sc}
 			if media != "" {
 				ix.media[media] = false
 			}
@@ -222,6 +276,14 @@ func (ix *ruleIndex) match(n *html.Node, buf []*compiledRule) []*compiledRule {
 			if r.media != "" && !ix.media[r.media] {
 				continue
 			}
+			if r.scope != nil {
+				if prox, ok := ix.matchScoped(r, n); ok {
+					c := *r
+					c.prox = prox
+					buf = append(buf, &c)
+				}
+				continue
+			}
 			if r.sel.Match(n) {
 				buf = append(buf, r)
 			}
@@ -249,6 +311,80 @@ func (ix *ruleIndex) match(n *html.Node, buf []*compiledRule) []*compiledRule {
 	try(ix.byTag[asciiLower(n.Data)])
 	try(ix.other)
 	return buf
+}
+
+// matchScoped matches a rule in an @scope at n with the nearest scoping
+// root that n is in the scope of, and returns the scope proximity.
+func (ix *ruleIndex) matchScoped(r *compiledRule, n *html.Node) (int, bool) {
+	for _, root := range ix.scopeRoots(r.scope, n) {
+		if ix.matchWith(root, n, r.sel) {
+			prox := 1
+			for p := n; p != root; p = p.Parent {
+				prox++
+			}
+			return prox, true
+		}
+	}
+	return 0, false
+}
+
+// matchWith reports whether a selector of list matches n, with root as
+// the element that :scope matches.
+func (ix *ruleIndex) matchWith(root, n *html.Node, list ...*selector) bool {
+	old := ix.ctx.scope
+	ix.ctx.scope = root
+	defer func() { ix.ctx.scope = old }()
+	for _, s := range list {
+		if s.Match(n) {
+			return true
+		}
+	}
+	return false
+}
+
+// scopeRoots returns the scoping roots of sc whose scope n is in, the
+// nearest first: n or ancestors of it that are roots, with no scoping
+// limit from n up to them.
+func (ix *ruleIndex) scopeRoots(sc *scopeRule, n *html.Node) []*html.Node {
+	var out []*html.Node
+	for a := n; a != nil && a.Type == html.ElementNode; a = a.Parent {
+		ok := false
+		switch {
+		case sc.start == nil:
+			ok = a == sc.root || sc.root == nil && (a.Parent == nil || a.Parent.Type != html.ElementNode)
+		case sc.parent == nil:
+			ok = ix.matchWith(nil, a, sc.start...)
+		default:
+			for _, pr := range ix.scopeRoots(sc.parent, a) {
+				if ix.matchWith(pr, a, sc.start...) {
+					ok = true
+					break
+				}
+			}
+		}
+		if ok && !ix.limited(sc, n, a) {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+// limited reports whether n is past a scoping limit of sc for the
+// scoping root root: an element from n up to the root that matches the
+// scope end.
+func (ix *ruleIndex) limited(sc *scopeRule, n, root *html.Node) bool {
+	if sc.end == nil {
+		return false
+	}
+	for e := n; e != nil; e = e.Parent {
+		if ix.matchWith(root, e, sc.end...) {
+			return true
+		}
+		if e == root {
+			break
+		}
+	}
+	return false
 }
 
 // declsFor sorts the matching declarations into cascade order, lowest
@@ -357,6 +493,11 @@ func declsWhere(rules []*compiledRule, inline []css.Decl, hints []css.Decl, pseu
 		}
 		if a.r.spec != b.r.spec {
 			return a.r.spec.Less(b.r.spec)
+		}
+		// The nearer scoping root wins, and rules in an @scope over
+		// those in none.
+		if a.r.prox != b.r.prox {
+			return b.r.prox != 0 && (a.r.prox == 0 || a.r.prox > b.r.prox)
 		}
 		return a.r.order < b.r.order
 	})

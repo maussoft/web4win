@@ -24,7 +24,19 @@ type Rule struct {
 	Group    int    // the rules of one selector list share it
 	Media    string // the media query list of the enclosing @media blocks, "" for all
 	Layer    string // the full name of its cascade layer, "" when in none
+	Scope    *Scope // the innermost @scope rule it is in, nil for none
 	Decls    []Decl
+}
+
+// Scope is an @scope rule: the selector lists of its scope start and
+// end, as written, "" for none, and the @scope rule it is in. Without a
+// start the scoping root is the parent of the element that owns the
+// style sheet. The selectors of the rules in it are relative to the
+// scoping root: those without :scope or & get ":where(:scope) " before
+// them.
+type Scope struct {
+	Start, End string
+	Parent     *Scope
 }
 
 // Import is an @import of another style sheet.

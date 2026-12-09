@@ -52,6 +52,9 @@ type selCtx struct {
 	// selector in a forgiving list or an unknown -webkit- pseudo-element
 	// makes the selector invalid.
 	strict bool
+	// scope is the scoping root of the @scope rule whose selectors are
+	// matched, which :scope matches; nil for the root element.
+	scope *html.Node
 }
 
 // selector is a complex selector: compounds joined by combinators.
@@ -382,7 +385,12 @@ func (x *simple) matchPseudo(n *html.Node, ctx *selCtx) bool {
 			}
 		}
 		return false
-	case "root", "scope":
+	case "scope":
+		if ctx != nil && ctx.scope != nil {
+			return n == ctx.scope
+		}
+		return n.Parent != nil && n.Parent.Type == html.DocumentNode
+	case "root":
 		return n.Parent != nil && n.Parent.Type == html.DocumentNode
 	case "empty", "blank":
 		for c := n.FirstChild; c != nil; c = c.NextSibling {
