@@ -200,7 +200,7 @@ func cornerCurve(startR, endR, startIn, endIn float64, outer, v3, v2 Point, k fl
 		// t = cos² θ: x = t^(1/n) and y = (1-t)^(1/n).
 		for i := 0; i <= n; i++ {
 			th := math.Pi / 2 * float64(n-i) / float64(n)
-			pts = append(pts, at(math.Pow(math.Cos(th), e), math.Pow(math.Sin(th), e), c))
+			pts = append(pts, at(math.Pow(max(0, math.Cos(th)), e), math.Pow(max(0, math.Sin(th)), e), c))
 		}
 	case k < 0:
 		c, ok := lineCross(aStart, aStart.add(sTan), aEnd, aEnd.add(eTan))
@@ -213,6 +213,100 @@ func cornerCurve(startR, endR, startIn, endIn float64, outer, v3, v2 Point, k fl
 		}
 	}
 	return append(pts, mEnd)
+}
+
+// cornerHull returns the normalized inner hull of a corner of shape k:
+// what of the unit square, from the centre of the corner at (0, 0) to the
+// corner at (1, 1), the corner can cover.
+func cornerHull(k float64) []Point {
+	if k >= 0 {
+		return []Point{{1, 1}, {1, 0}, {0, 1}}
+	}
+	h := 1 - math.Pow(0.5, 1/math.Pow(2, -k))
+	return []Point{{1, 1}, {1, 0}, {2 * h, 0}, {0, 2 * h}, {0, 1}}
+}
+
+// oppositeScale returns the factor that the radii rad of a box r are made
+// smaller by, at most 1, so that concave corners do not reach into the
+// ones opposite them (the opposite corner scale factor of CSS Borders 4).
+func oppositeScale(rad Radii, k CornerShapes, r Rect) float64 {
+	concave := false
+	for _, v := range k {
+		concave = concave || v < 0
+	}
+	if !concave {
+		return 1
+	}
+	w, h := r.W, r.H
+	hull := func(i int, s float64) []Point {
+		rw, rh := rad[i][0]*s, rad[i][1]*s
+		var start, end, c Point
+		switch i {
+		case 0:
+			start, end, c = Point{0, rh}, Point{rw, 0}, Point{rw, rh}
+		case 1:
+			start, end, c = Point{w - rw, 0}, Point{w, rh}, Point{w - rw, rh}
+		case 2:
+			start, end, c = Point{w, h - rh}, Point{w - rw, h}, Point{w - rw, h - rh}
+		default:
+			start, end, c = Point{rw, h}, Point{0, h - rh}, Point{rw, h - rh}
+		}
+		var out []Point
+		for _, p := range cornerHull(k[i]) {
+			out = append(out, c.add(end.sub(c).mul(p.X)).add(start.sub(c).mul(p.Y)))
+		}
+		return out
+	}
+	f := 1.0
+	for _, pair := range [2][2]int{{0, 2}, {1, 3}} {
+		a, b := pair[0], pair[1]
+		if rad[a] == [2]float64{} || rad[b] == [2]float64{} || k[a] >= 0 && k[b] >= 0 {
+			continue
+		}
+		if !convexOverlap(hull(a, 1), hull(b, 1)) {
+			continue
+		}
+		lo, hi := 0.0, 1.0
+		for range 40 {
+			m := (lo + hi) / 2
+			if convexOverlap(hull(a, m), hull(b, m)) {
+				hi = m
+			} else {
+				lo = m
+			}
+		}
+		f = min(f, lo)
+	}
+	return f
+}
+
+// convexOverlap reports whether the convex polygons a and b overlap by
+// more than touching.
+func convexOverlap(a, b []Point) bool {
+	for _, poly := range [2][]Point{a, b} {
+		for i := range poly {
+			e := poly[(i+1)%len(poly)].sub(poly[i])
+			n := Point{-e.Y, e.X}
+			if n.X == 0 && n.Y == 0 {
+				continue
+			}
+			amin, amax := math.Inf(1), math.Inf(-1)
+			for _, p := range a {
+				v := n.dot(p)
+				amin, amax = min(amin, v), max(amax, v)
+			}
+			bmin, bmax := math.Inf(1), math.Inf(-1)
+			for _, p := range b {
+				v := n.dot(p)
+				bmin, bmax = min(bmin, v), max(bmax, v)
+			}
+			eps := 1e-9 * math.Hypot(n.X, n.Y)
+			if amax <= bmin+eps || bmax <= amin+eps {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // cutCrossing cuts the curves a and b of two corners, one after the

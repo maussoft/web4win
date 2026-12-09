@@ -37,11 +37,6 @@ css/css-borders/border-shape-absolute-coords-shape.tentative.html
 css/css-borders/corner-shape/corner-shape-iframe-border.html
 css/css-borders/corner-shape/corner-shape-offset-path-coord-box-001.html
 css/css-borders/corner-shape/corner-shape-offset-path-coord-box-002.html
-css/css-borders/corner-shape/corner-shape-opposite-scale-elliptical.html
-css/css-borders/corner-shape/corner-shape-opposite-scale-mixed.html
-css/css-borders/corner-shape/corner-shape-opposite-scale-notch.html
-css/css-borders/corner-shape/corner-shape-opposite-scale-scoop.html
-css/css-borders/corner-shape/corner-shape-opposite-scale-superellipse.html
 css/css-borders/corner-shape/corner-shape-outline-auto-001.html
 css/css-borders/corner-shape/corner-shape-outline-auto-003.html
 css/css-borders/corner-shape/corner-shape-outline-negative-offset-notch002.html

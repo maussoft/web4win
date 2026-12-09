@@ -170,7 +170,16 @@ func (p *painter) scrollArea(b *Box) Rect {
 // usedRadii returns the radii of the corners of a border box r: when two
 // next to each other are longer than the side, all are made smaller.
 func usedRadii(st *Style, r Rect) Radii {
-	return fitRadii(resolveRadii(st.Radius, r), r)
+	rad := fitRadii(resolveRadii(st.Radius, r), r)
+	if k := st.cornerShapes(); k != nil {
+		if f := oppositeScale(rad, *k, r); f < 1 {
+			for i := range rad {
+				rad[i][0] *= f
+				rad[i][1] *= f
+			}
+		}
+	}
+	return rad
 }
 
 // resolveRadii resolves the radii of border-radius against the size of r.
