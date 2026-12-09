@@ -56,6 +56,8 @@ type Style struct {
 	Shadows     []Shadow
 	DecoClone   bool
 	Transformed bool // transform is not none, which is not drawn
+	Filtered    bool // filter is not none
+	Filters     []Filter
 	BoxSizing   string
 	Overflow    string
 	Visibility  string
@@ -457,11 +459,15 @@ func (s *Style) IsBlockLevel() bool {
 func (s *Style) positioned() bool { return s.Position != "static" && s.Position != "" }
 
 // containsFixed tells that a box with the style is the containing block
-// of its fixed and absolutely positioned descendants: it is transformed,
-// or contains its layout or paint.
+// of its fixed and absolutely positioned descendants: it is transformed
+// or filtered, or contains its layout or paint.
 func (s *Style) containsFixed() bool {
-	return s.Transformed || s.ContainPaint || s.Cols.containLayout
+	return s.Transformed || s.Filtered || s.ContainPaint || s.Cols.containLayout
 }
+
+// grouped tells that the box with the style paints as a group, which is
+// faded or filtered as a whole.
+func (s *Style) grouped() bool { return s.Opacity < 1 || s.Filtered }
 
 func (s *Style) outOfFlow() bool { return s.Position == "absolute" || s.Position == "fixed" }
 
@@ -976,7 +982,9 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		}
 	case "filter":
 		if validFuncList(lv, filterFuncs, true) {
-			s.Cols.filter = lv != "none"
+			if fs, ok := s.parseFilters(lv); ok {
+				s.Filtered, s.Filters = lv != "none", fs
+			}
 		}
 	case "box-decoration-break", "-webkit-box-decoration-break":
 		if lv == "clone" || lv == "slice" {
@@ -2430,6 +2438,8 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.DecoClone = p.DecoClone
 	case "transform":
 		s.Transformed, s.Translate = p.Transformed, p.Translate
+	case "filter":
+		s.Filtered, s.Filters = p.Filtered, p.Filters
 	case "background-image":
 		s.Bg.Images = p.Bg.Images
 	case "font":
@@ -2937,12 +2947,21 @@ func familyKey(f string) string {
 	return strings.ToLower(f)
 }
 
-// Gradient is a linear gradient; others are drawn as linear ones.
+// Gradient is a linear, radial or conic gradient.
 type Gradient struct {
 	Angle     float64 // in degrees: 180 runs to the bottom, 90 to the right
 	Stops     []GradientStop
 	Repeating bool
-	Radial    *RadialShape // nil for a linear gradient
+	Radial    *RadialShape // nil for a linear or conic gradient
+	Conic     *ConicShape  // nil for a linear or radial gradient
+}
+
+// ConicShape is where a conic gradient starts: the angle of its first
+// stop, clockwise from the top, and its centre. Its stops are at
+// percentages of a turn.
+type ConicShape struct {
+	From   float64    // in degrees
+	CX, CY css.Length // the centre
 }
 
 // RadialShape is the ending shape of a radial gradient: a circle or an
@@ -2955,12 +2974,14 @@ type RadialShape struct {
 }
 
 // GradientStop is a colour stop; a stop without a position has Pos.Auto.
+// A colour hint, a position between two stops, is a stop with Hint set.
 type GradientStop struct {
 	Color css.Color
 	Pos   css.Length
 	// The colour as written when it uses currentColor, which it is
 	// resolved with for each box.
-	Cur string
+	Cur  string
+	Hint bool
 }
 
 // parseGradient parses the arguments of a gradient function; nil when
@@ -2974,6 +2995,17 @@ func (s *Style) parseGradient(name, args string) *Gradient {
 			return nil
 		}
 		g.Radial = r
+		if isShape {
+			parts = parts[1:]
+		}
+	}
+	conic := strings.Contains(name, "conic-gradient")
+	if conic && len(parts) > 0 {
+		c, isShape, ok := s.parseConicShape(css.Fields(strings.TrimSpace(parts[0])))
+		if !ok {
+			return nil
+		}
+		g.Conic = c
 		if isShape {
 			parts = parts[1:]
 		}
@@ -3012,26 +3044,124 @@ func (s *Style) parseGradient(name, args string) *Gradient {
 				if uc {
 					cur = w
 				}
-			} else if l, ok := s.length(w); ok {
+			} else if l, ok := conicStopPos(w); conic && ok {
 				pos = append(pos, l)
-			} else if !strings.Contains(name, "radial") && !strings.Contains(name, "conic") {
+			} else if l, ok := s.length(w); ok && !conic {
+				pos = append(pos, l)
+			} else if !strings.Contains(name, "radial") && !conic {
 				return nil // neither a colour nor a position: invalid
 			}
 		}
 		if !found {
+			// A colour hint: one position between two colour stops.
+			if len(pos) == 1 {
+				if len(g.Stops) == 0 || g.Stops[len(g.Stops)-1].Hint {
+					return nil
+				}
+				g.Stops = append(g.Stops, GradientStop{Pos: pos[0], Hint: true})
+			}
 			continue
 		}
 		if len(pos) == 0 {
 			pos = []css.Length{css.Auto}
 		}
 		for _, l := range pos {
-			g.Stops = append(g.Stops, GradientStop{c, l, cur})
+			g.Stops = append(g.Stops, GradientStop{Color: c, Pos: l, Cur: cur})
 		}
 	}
-	if len(g.Stops) == 0 {
+	if len(g.Stops) == 0 || g.Stops[len(g.Stops)-1].Hint {
 		return nil
 	}
 	return g
+}
+
+// parseConicShape parses the first argument of conic-gradient(): the
+// angle it starts at, its centre and its colour interpolation method,
+// which is accepted but not used: the stops are mixed in sRGB as in the
+// other gradients. isShape is false when it is a colour stop.
+func (s *Style) parseConicShape(ws []string) (c *ConicShape, isShape, ok bool) {
+	c = &ConicShape{CX: css.Pct(50), CY: css.Pct(50)}
+	if len(ws) == 0 {
+		return c, false, false
+	}
+	if w := strings.ToLower(ws[0]); w != "from" && w != "at" && w != "in" {
+		return c, false, true
+	}
+	var from, at, in bool
+	for i := 0; i < len(ws); {
+		switch w := strings.ToLower(ws[i]); {
+		case w == "from" && !from && !at && i+1 < len(ws):
+			a, ok := css.EvalMath(ws[i+1], nil)
+			if !ok || a.Unit != "deg" && (a.Unit != "" || a.V != 0) {
+				return c, true, false
+			}
+			c.From, from = a.V, true
+			i += 2
+		case w == "at" && !at:
+			// The position runs to "in" or to the end.
+			j := i + 1
+			for j < len(ws) && !strings.EqualFold(ws[j], "in") {
+				j++
+			}
+			x, y, ok := s.parseBgPos(ws[i+1 : j])
+			if !ok {
+				return c, true, false
+			}
+			c.CX, c.CY, at = x, y, true
+			i = j
+		case w == "in" && !in && i+1 < len(ws):
+			// A colour space, maybe with a hue interpolation method,
+			// before or after the angle and position.
+			in = true
+			i += 2
+			if i+1 < len(ws) && strings.EqualFold(ws[i+1], "hue") {
+				i += 2
+			}
+			if i < len(ws) && (from || at) {
+				return c, true, false
+			}
+		default:
+			return c, true, false
+		}
+	}
+	if math.IsNaN(c.From) || math.IsInf(c.From, 0) {
+		c.From = 0
+	}
+	return c, true, true
+}
+
+// conicPctRe matches the percentages in a math function of a position of
+// a conic gradient's stop, which are of a turn.
+var conicPctRe = regexp.MustCompile(`(?i)([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)%`)
+
+// conicStopPos parses a position of a conic gradient's stop, an angle or
+// a percentage of a turn, as a percentage of a turn.
+func conicStopPos(w string) (css.Length, bool) {
+	d, ok := css.ParseDim(w)
+	if !ok {
+		name, _, isFunc := css.Func(w)
+		if !isFunc || !css.IsMathFunc(name) {
+			return css.Length{}, false
+		}
+		d, ok = css.EvalMath(conicPctRe.ReplaceAllString(w, "(${1}*3.6deg)"), nil)
+		if !ok {
+			return css.Length{}, false
+		}
+	}
+	var pct float64
+	switch {
+	case d.Unit == "%":
+		pct = d.V
+	case d.Unit == "deg":
+		pct = d.V / 3.6
+	case d.Unit == "" && d.V == 0:
+	default:
+		return css.Length{}, false
+	}
+	if math.IsNaN(pct) {
+		pct = 0
+	}
+	return css.Pct(max(-1e7, min(1e7, pct))), true
 }
 
 // parseRadialShape parses the first argument of radial-gradient(): its
@@ -3450,4 +3580,11 @@ func relativeWeight(w int, bolder bool) int {
 		return 400
 	}
 	return 700
+}
+
+// containsFixed tells that the box is the containing block of its fixed
+// and absolutely positioned descendants. A transform does not apply to
+// an inline box, but a filter does.
+func (b *Box) containsFixed() bool {
+	return b.st.containsFixed() && b.kind != kInline || b.st.Filtered
 }

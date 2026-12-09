@@ -3,7 +3,6 @@ html/rendering/bindings/the-select-element-0/listbox-abspos-descendant.html
 html/rendering/non-replaced-elements/tables/table-background-print.html
 html/rendering/non-replaced-elements/tables/table-row-pagination-001-print.html
 html/rendering/non-replaced-elements/tables/table-rules-rows-vertical.html
-html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-containing-block.html
 html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-painting-order.html
 html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-vertical.html
 html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-display-rendering.html

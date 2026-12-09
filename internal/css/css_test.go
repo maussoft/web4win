@@ -47,7 +47,8 @@ bad { color: ; } ok { color: green }
 
 func TestContainer(t *testing.T) {
 	// The rules in @container and @scope are there, with the media
-	// around them and the conditions of the @container rules.
+	// around them and the conditions of the @container rules; those in
+	// @scope are relative to the scoping root.
 	sh := Parse(`@container(min-width:460px){.a{color:red}@media print{.b{color:blue}}}
 @media screen{@container card (width > 1px){.c{color:green}@container style(--x: 1){.f{color:red}}}}@scope (.x){.d{color:navy}}.e{color:gray}
 @container none (width > 1px){.g{color:red}}`)
@@ -55,7 +56,7 @@ func TestContainer(t *testing.T) {
 	for _, r := range sh.Rules {
 		got = append(got, r.Selector+"|"+r.Media+"|"+strconv.Itoa(len(r.Container)))
 	}
-	want := ".a||1|.b|print|1|.c|screen|1|.f|screen|2|.d||0|.e||0"
+	want := ".a||1|.b|print|1|.c|screen|1|.f|screen|2|:where(:scope) .d||0|.e||0"
 	if strings.Join(got, "|") != want {
 		t.Fatalf("%q", got)
 	}

@@ -26,7 +26,6 @@ type ColumnStyle struct {
 	Before, After, Inside string
 	Orphans, Widows       int  // 0 for the initial 2
 	containLayout         bool // contain: layout, which spanners do not span out of
-	filter                bool // filter is not none, which spanners do not span out of either
 }
 
 // multicol tells that the style makes a block container a multi-column

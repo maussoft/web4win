@@ -2,6 +2,7 @@ package engine
 
 import (
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -81,6 +82,7 @@ type fontFace struct {
 	family     string // lower case
 	srcs       []fontSrc
 	media      string
+	layer      string     // the full name of its cascade layer, "" for none
 	features   string     // font-feature-settings
 	variations string     // font-variation-settings
 	weight     [2]float64 // a range; 0 for auto
@@ -129,6 +131,7 @@ func (d *Document) fontFaces() []*fontFace {
 				media = css.JoinMedia(s.media, media)
 			}
 			if f := parseFontFace(ff.Decls, s.base, media); f != nil {
+				f.layer = s.layer(ff.Layer)
 				d.faces = append(d.faces, f)
 			}
 		}
@@ -592,6 +595,13 @@ func (d *Document) webFamily(family string, q fontQuery, synth [2]bool, fonts Fo
 	}
 	if len(cands) == 0 {
 		return nil, false
+	}
+	// The rules of later cascade layers count as later ones, and those in
+	// none as the latest.
+	if d.index != nil {
+		slices.SortStableFunc(cands, func(a, b *fontFace) int {
+			return d.index.rank(a.layer) - d.index.rank(b.layer)
+		})
 	}
 	cands = matchStretch(cands, q.stretch)
 	cands = matchStyle(cands, q)

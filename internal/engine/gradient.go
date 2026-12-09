@@ -81,8 +81,13 @@ func (d *Document) gradientImage(g *Gradient, w, h float64, cur css.Color) image
 		}
 		g = &r
 	}
-	if g.Radial != nil {
-		m := radialImage(g, w, h)
+	if g.Radial != nil || g.Conic != nil {
+		var m image.Image
+		if g.Radial != nil {
+			m = radialImage(g, w, h)
+		} else {
+			m = conicImage(g, w, h)
+		}
 		if d.grads == nil || len(d.grads) > 256 {
 			d.grads = map[gradKey]image.Image{}
 		}
@@ -183,18 +188,60 @@ func radialImage(g *Gradient, w, h float64) image.Image {
 	return m
 }
 
+// conicImage draws the conic gradient g into an image of w by h: the
+// colour of a pixel is that of its angle around the centre, clockwise
+// from the top and from the starting angle, on a gradient line of 360
+// degrees.
+func conicImage(g *Gradient, w, h float64) image.Image {
+	c := g.Conic
+	iw, ih := max(1, int(math.Round(w))), max(1, int(math.Round(h)))
+	for iw*ih > 1<<22 {
+		iw, ih = max(1, iw/2), max(1, ih/2)
+	}
+	cx, cy := c.CX.Resolve(w), c.CY.Resolve(h)
+	colorAt := stopColors(g, 360)
+	m := image.NewNRGBA(image.Rect(0, 0, iw, ih))
+	for j := range ih {
+		y := (float64(j)+0.5)*h/float64(ih) - cy
+		for i := range iw {
+			x := (float64(i)+0.5)*w/float64(iw) - cx
+			a := math.Atan2(x, -y)*180/math.Pi - c.From
+			a = math.Mod(math.Mod(a, 360)+360, 360)
+			m.SetNRGBA(i, j, colorAt(a))
+		}
+	}
+	return m
+}
+
 // stopColors returns the colour of g at a distance along its gradient
 // line of the length.
 func stopColors(g *Gradient, length float64) func(float64) color.NRGBA {
-	pos := stopPositions(g, length)
+	all := stopPositions(g, length)
+	// The colour stops, and the colour hint after each, as the fraction
+	// of the way to the next stop, or -1.
+	var pos, hint []float64
+	var stops []GradientStop
+	for i, st := range g.Stops {
+		if st.Hint {
+			if d := all[i+1] - pos[len(pos)-1]; d > 0 {
+				hint[len(hint)-1] = (all[i] - pos[len(pos)-1]) / d
+			}
+			continue
+		}
+		pos, hint, stops = append(pos, all[i]), append(hint, -1), append(stops, st)
+	}
 	n := len(pos)
 	first, period := pos[0], pos[n-1]-pos[0]
 	return func(t float64) color.NRGBA {
 		if g.Repeating && period > 1e-6 {
 			t = first + math.Mod(math.Mod(t-first, period)+period, period)
+		} else if g.Repeating && g.Conic != nil {
+			// A repeating gradient of no length: the last colour, as
+			// browsers draw it.
+			t = math.Inf(1)
 		}
 		if t <= pos[0] {
-			c := g.Stops[0].Color
+			c := stops[0].Color
 			return color.NRGBA{c.R, c.G, c.B, c.A}
 		}
 		for i := 0; i+1 < n; i++ {
@@ -202,7 +249,18 @@ func stopColors(g *Gradient, length float64) func(float64) color.NRGBA {
 				continue
 			}
 			f := (t - pos[i]) / (pos[i+1] - pos[i])
-			c0, c1 := g.Stops[i].Color, g.Stops[i+1].Color
+			if h := hint[i]; h >= 0 {
+				// The colour is half way at the hint.
+				switch {
+				case h <= 0:
+					f = 1
+				case h >= 1:
+					f = 0
+				default:
+					f = math.Pow(f, math.Log(0.5)/math.Log(h))
+				}
+			}
+			c0, c1 := stops[i].Color, stops[i+1].Color
 			// Interpolated premultiplied, so that transparent adds no
 			// colour.
 			a0, a1 := float64(c0.A)/255, float64(c1.A)/255
@@ -215,7 +273,7 @@ func stopColors(g *Gradient, length float64) func(float64) color.NRGBA {
 			}
 			return color.NRGBA{mix(c0.R, c1.R), mix(c0.G, c1.G), mix(c0.B, c1.B), uint8(math.Round(al * 255))}
 		}
-		c := g.Stops[n-1].Color
+		c := stops[n-1].Color
 		return color.NRGBA{c.R, c.G, c.B, c.A}
 	}
 }

@@ -604,21 +604,7 @@ func (p *gdiPainter) blendLayer(ops []engine.Op, mode string, sx, sy, alpha floa
 		return
 	}
 	// Only where the operations draw.
-	x0, y0, x1, y1 := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
-	for _, o := range ops {
-		add := func(x, y float64) {
-			x0, y0, x1, y1 = min(x0, x-sx), min(y0, y-sy), max(x1, x-sx), max(y1, y-sy)
-		}
-		switch o.Kind {
-		case engine.OpFill, engine.OpImage, engine.OpEllipse, engine.OpStroke, engine.OpMask:
-			add(o.R.X, o.R.Y)
-			add(o.R.X+o.R.W, o.R.Y+o.R.H)
-		case engine.OpPoly:
-			for _, pt := range o.Pts {
-				add(pt.X, pt.Y)
-			}
-		}
-	}
+	x0, y0, x1, y1 := opsBounds(ops, sx, sy)
 	l, t := max(int(clip.l), int(math.Floor(x0))), max(int(clip.t), int(math.Floor(y0)))
 	w, h := min(int(clip.r), int(math.Ceil(x1)))-l, min(int(clip.b), int(math.Ceil(y1)))-t
 	if w <= 0 || h <= 0 || w*h > 8<<20 {
@@ -674,6 +660,107 @@ func (p *gdiPainter) blendLayer(ops []engine.Op, mode string, sx, sy, alpha floa
 		}
 	}
 	procBitBlt.Call(p.hdc, uintptr(l), uintptr(t), uintptr(w), uintptr(h), dibs[0].dc, 0, 0, srcCopy)
+}
+
+// opsBounds returns the area that ops draw in, scrolled by (sx, sy).
+func opsBounds(ops []engine.Op, sx, sy float64) (x0, y0, x1, y1 float64) {
+	x0, y0, x1, y1 = math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
+	add := func(x, y float64) {
+		x0, y0, x1, y1 = min(x0, x-sx), min(y0, y-sy), max(x1, x-sx), max(y1, y-sy)
+	}
+	for _, o := range ops {
+		switch o.Kind {
+		case engine.OpFill, engine.OpImage, engine.OpEllipse, engine.OpStroke, engine.OpMask:
+			add(o.R.X, o.R.Y)
+			add(o.R.X+o.R.W, o.R.Y+o.R.H)
+		case engine.OpPoly:
+			for _, pt := range o.Pts {
+				add(pt.X, pt.Y)
+			}
+		case engine.OpText:
+			if o.Font != nil {
+				// With room for glyphs that reach out of their advance.
+				pad := o.Font.Ascent() + o.Font.Descent() + o.Width
+				add(o.X-pad, o.Y-pad)
+				add(o.X+o.Font.Width(o.Text)+o.Spacing*float64(len([]rune(o.Text)))+pad, o.Y+pad)
+			}
+		}
+	}
+	return
+}
+
+// filterLayer paints the operations ops of a layer with filters, see
+// engine.OpLayer, with opacity alpha. They are drawn twice, on black and
+// on white, which gives the colour and the alpha of each pixel, then
+// filtered and blended in. It reports false when the layer is too large,
+// to be drawn without its filters.
+func (p *gdiPainter) filterLayer(ops []engine.Op, fs []engine.Filter, sx, sy, alpha float64) bool {
+	var clip struct{ l, t, r, b int32 }
+	if k, _, _ := procGetClipBox.Call(p.hdc, uintptr(unsafe.Pointer(&clip))); k == 0 || k == 1 { // ERROR, NULLREGION
+		return true
+	}
+	// Where the operations draw and the filters reach from there, in the
+	// clip and as far around it as the filters take the pixels from.
+	m := engine.FilterMargin(fs)
+	x0, y0, x1, y1 := opsBounds(ops, sx, sy)
+	if x0 > x1 || y0 > y1 {
+		return true // draws nothing
+	}
+	l, t := max(int(clip.l), int(math.Floor(x0)))-m, max(int(clip.t), int(math.Floor(y0)))-m
+	w, h := min(int(clip.r), int(math.Ceil(x1)))+m-l, min(int(clip.b), int(math.Ceil(y1)))+m-t
+	if w <= 0 || h <= 0 {
+		return true
+	}
+	if w*h > 8<<20 {
+		return false
+	}
+	var dibs [2]*dib
+	var bufs [2][]byte
+	for k := range dibs {
+		if dibs[k], bufs[k] = newDIB(w, h); dibs[k] == nil {
+			for _, d := range dibs[:k] {
+				d.free()
+			}
+			return false
+		}
+		defer dibs[k].free()
+	}
+	for i := range bufs[1] {
+		bufs[1][i] = 255
+	}
+	// sx and sy are those of the layer, which the operations in it share.
+	moved := make([]engine.Op, len(ops))
+	for k, o := range ops {
+		o.Fixed = false
+		moved[k] = o
+	}
+	for k := range dibs {
+		sub := &gdiPainter{hdc: dibs[k].dc, images: p.images}
+		sub.paint(moved, sx+float64(l), sy+float64(t))
+		sub.free()
+	}
+	procGdiFlush.Call()
+	black, white := bufs[0], bufs[1]
+	px := make([]float32, w*h*4)
+	for i := 0; i < len(black); i += 4 {
+		// The coverage, from how much the white shows through.
+		cov := 1 - (float64(white[i])+float64(white[i+1])+float64(white[i+2])-float64(black[i])-float64(black[i+1])-float64(black[i+2]))/(3*255)
+		cov = max(0, min(1, cov))
+		for c := range 3 {
+			// BGR in the DIB, RGB in the filters; on black the colour
+			// is premultiplied.
+			px[i+2-c] = float32(min(cov, float64(black[i+c])/255))
+		}
+		px[i+3] = float32(cov)
+	}
+	engine.ApplyFilters(px, w, h, fs)
+	to8 := func(v float32) byte { return byte(math.Round(float64(max(0, min(1, v))) * alpha * 255)) }
+	for i := 0; i < len(black); i += 4 {
+		black[i], black[i+1], black[i+2], black[i+3] = to8(px[i+2]), to8(px[i+1]), to8(px[i]), to8(px[i+3])
+	}
+	blend := uintptr(255<<16 | 1<<24) // AC_SRC_OVER, constant 255, AC_SRC_ALPHA
+	procAlphaBlend.Call(p.hdc, uintptr(l), uintptr(t), uintptr(w), uintptr(h), dibs[0].dc, 0, 0, uintptr(w), uintptr(h), blend)
+	return true
 }
 
 // clipEnd returns the index of the OpUnclip of the OpClip at i, or
@@ -789,6 +876,18 @@ func (p *gdiPainter) paint(ops []engine.Op, sx0, sy0 float64) {
 				p.blurLayer(ops[i+1:j], op, sx, sy, alphas[len(alphas)-1]*op.Width)
 				i = j
 				continue
+			}
+			if len(op.Filters) > 0 {
+				// Filtered: drawn here, up to its end.
+				j := layerEnd(ops, i)
+				sx, sy := sx0, sy0
+				if op.Fixed {
+					sx, sy = 0, 0
+				}
+				if p.filterLayer(ops[i+1:j], op.Filters, sx, sy, alphas[len(alphas)-1]*op.Width) {
+					i = j
+					continue
+				}
 			}
 			if op.Text != "" && op.Text != "normal" {
 				// Blended: drawn here, up to its end.

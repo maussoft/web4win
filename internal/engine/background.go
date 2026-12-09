@@ -143,6 +143,14 @@ func (s *Style) parseBgImage(x, baseURL string) (BgImage, bool) {
 			if q := css.Unquote(w); q != w {
 				return BgImage{URL: resolveURL(baseURL, q)}, true
 			}
+			// A gradient, which has no natural size for a resolution
+			// to change.
+			if gn, ga, ok := css.Func(w); ok && strings.HasSuffix(gn, "gradient") {
+				if g := s.parseGradient(gn, ga); g != nil {
+					return BgImage{Gradient: g}, true
+				}
+				return BgImage{}, false
+			}
 		}
 	}
 	return BgImage{}, false

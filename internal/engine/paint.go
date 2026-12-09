@@ -215,10 +215,6 @@ func (p *painter) stackingContext(b *Box) {
 			}
 		}()
 	}
-	if b.st.Opacity < 1 {
-		p.emit(Op{Kind: OpLayer, Width: b.st.Opacity})
-		defer p.emit(Op{Kind: OpLayerEnd, Width: b.st.Opacity})
-	}
 	defer func() { p.fixed, p.clips = oldFixed, oldClips }()
 	for _, r := range b.flowClips {
 		p.pushOverflow(r)
@@ -238,6 +234,8 @@ func (p *painter) stackingContext(b *Box) {
 		p.pushClip(Rect{X: bb.X + left, Y: bb.Y + top, W: max(0, right-left), H: max(0, bottom-top)})
 		defer p.popClip()
 	}
+	// Faded and filtered inside the clips, which apply after.
+	defer p.group(b.st)()
 	if !hidden {
 		p.background(b)
 	}
@@ -433,14 +431,15 @@ func (p *painter) outline(b *Box) {
 
 // stacks tells that a box is painted in the layers of a stacking context:
 // when it is positioned, a flex or grid item with a z-index, or has
-// opacity, which makes a stacking context of
-// a box that is not positioned too.
+// opacity or a filter, which make a stacking context of a box that is not
+// positioned too.
 func stacks(b *Box) bool {
-	return b.layered() || b.st.Opacity < 1 && b.kind != kInline && b.kind != kText && b.kind != kBr
+	return b.layered() || b.st.grouped() && b.kind != kInline && b.kind != kText && b.kind != kBr
 }
 
 // stacks is stacks(b), but the text for background-clip: text counts the
-// boxes that only opacity makes a stacking context, as part of the flow.
+// boxes that only opacity or a filter make a stacking context, as part of
+// the flow.
 func (p *painter) stacks(b *Box) bool {
 	if p.allText {
 		return b.layered()
@@ -449,9 +448,9 @@ func (p *painter) stacks(b *Box) bool {
 }
 
 // ownContext tells that a positioned box makes a stacking context of its
-// own: with a z-index, with opacity, or fixed.
+// own: with a z-index, with opacity or a filter, or fixed.
 func ownContext(b *Box) bool {
-	return !b.st.ZAuto || b.st.Opacity < 1 || b.st.Position == "fixed"
+	return !b.st.ZAuto || b.st.grouped() || b.st.Position == "fixed"
 }
 
 func zOf(b *Box) int {
@@ -466,10 +465,7 @@ func (p *painter) atomic(b *Box) {
 	if b.clamped {
 		return
 	}
-	if b.st.Opacity < 1 {
-		p.emit(Op{Kind: OpLayer, Width: b.st.Opacity})
-		defer p.emit(Op{Kind: OpLayerEnd, Width: b.st.Opacity})
-	}
+	defer p.group(b.st)()
 	p.background(b)
 	p.clipped(b, func() {
 		p.flowBlocks(b)
@@ -589,11 +585,12 @@ func (p *painter) flowFloats(b *Box) {
 			p.atomic(k)
 			continue
 		}
-		if k.kind == kInline && k.st.Opacity < 1 {
-			// The floats in an inline with opacity fade with it.
-			p.emit(Op{Kind: OpLayer, Width: k.st.Opacity})
+		if k.kind == kInline && k.st.grouped() {
+			// The floats in an inline with opacity or a filter fade or
+			// are filtered with it.
+			end := p.group(k.st)
 			p.flowFloats(k)
-			p.emit(Op{Kind: OpLayerEnd, Width: k.st.Opacity})
+			end()
 			continue
 		}
 		p.outsideClip(b, k, func() {
@@ -695,18 +692,59 @@ func (p *painter) lines(b *Box) {
 			p.frag(fr, ln)
 		}
 	}
-	// An inline with opacity is painted as a group, after the rest.
+	// An inline with opacity or a filter is painted as a group, after
+	// the rest.
+	// The lines on which currentcolor differs, as on ::first-line, are
+	// groups of their own.
 	for _, f := range faded {
-		p.emit(Op{Kind: OpLayer, Width: f.st.Opacity})
-		for _, ln := range b.lines {
-			for i := range ln.frags {
-				if fadedInline(b, ln.frags[i].box) == f {
-					p.frag(&ln.frags[i], ln)
+		cur := slices.ContainsFunc(f.st.Filters, func(x Filter) bool { return x.Cur })
+		for i := 0; i < len(b.lines); {
+			st := lineStyle(f, b.lines[i])
+			j := i + 1
+			for ; j < len(b.lines); j++ {
+				if s := lineStyle(f, b.lines[j]); st == nil {
+					st = s
+				} else if cur && s != nil && s.Color != st.Color {
+					break
 				}
 			}
+			gst := *f.st
+			if st != nil {
+				gst.Color = st.Color
+			}
+			end := p.group(&gst)
+			for _, ln := range b.lines[i:j] {
+				for k := range ln.frags {
+					if fadedInline(b, ln.frags[k].box) == f {
+						p.frag(&ln.frags[k], ln)
+					}
+				}
+			}
+			end()
+			i = j
 		}
-		p.emit(Op{Kind: OpLayerEnd, Width: f.st.Opacity})
 	}
+}
+
+// lineStyle returns the style of the inline f on the line ln, as
+// ::first-line has it, or nil when it is not on the line.
+func lineStyle(f *Box, ln *line) *Style {
+	for k := range ln.frags {
+		if fr := &ln.frags[k]; fr.kind == fDeco && fr.box == f {
+			return fr.st
+		}
+	}
+	return nil
+}
+
+// group starts the layer of a box that paints as a group, with its
+// opacity and filters, if it does, and returns what ends it.
+func (p *painter) group(st *Style) func() {
+	if !st.grouped() {
+		return func() {}
+	}
+	p.emit(Op{Kind: OpLayer, Width: st.Opacity, Filters: usedFilters(st)})
+	return func() { p.emit(Op{Kind: OpLayerEnd, Width: st.Opacity}) }
 }
 
 func (p *painter) frag(fr *frag, ln *line) {
@@ -722,12 +760,12 @@ func (p *painter) frag(fr *frag, ln *line) {
 	}
 }
 
-// fadedInline returns the outermost inline with opacity that k is in
-// inside the block b, or nil.
+// fadedInline returns the outermost inline with opacity or a filter that
+// k is in inside the block b, or nil.
 func fadedInline(b, k *Box) *Box {
 	var f *Box
 	for c := k; c != nil && c != b; c = c.parent {
-		if c.kind == kInline && c.st.Opacity < 1 {
+		if c.kind == kInline && c.st.grouped() {
 			f = c
 		}
 	}
