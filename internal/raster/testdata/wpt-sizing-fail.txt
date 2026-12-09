@@ -30,8 +30,6 @@ css/css-sizing/responsive-iframe/responsive-iframe-request-resize.html
 css/css-sizing/responsive-iframe/responsive-iframe.html
 css/css-sizing/stretch-function-block-size-vertical-001.html
 css/css-sizing/stretch-function-inline-size-vertical-001.html
-css/css-sizing/svg-intrinsic-size-005.html
-css/css-sizing/svg-intrinsic-size-006.html
 css/css-sizing/vert-block-size-small-or-larger-than-container-with-min-or-max-content-1.html
 css/css-sizing/vert-block-size-small-or-larger-than-container-with-min-or-max-content-2a.html
 css/css-sizing/vert-block-size-small-or-larger-than-container-with-min-or-max-content-2b.html

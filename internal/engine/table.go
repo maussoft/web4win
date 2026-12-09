@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/maussoft/web4win/internal/css"
+	"golang.org/x/net/html/atom"
 )
 
 // tableMaxWidth is the largest width of a table, as in browsers.
@@ -67,6 +68,11 @@ func (l *layouter) intrinsic(b *Box) (float64, float64) {
 		}
 		l.replacedSize(b, -1, cbH)
 		mn, mx = b.w, b.w
+		if b.fillW && st.Width.Auto && st.Height.Auto && st.ContainSize == 0 && b.node != nil && b.node.DataAtom == atom.Svg {
+			// An inline SVG with a ratio and no natural width
+			// contributes nothing, as in browsers.
+			mn, mx = 0, 0
+		}
 		if st.Width.IsPct() || st.MaxWidth.IsPct() || b.fillW && st.Width.Auto && st.Height.Auto {
 			// Without a natural width, it is as wide as the line, as
 			// with a percentage width.
