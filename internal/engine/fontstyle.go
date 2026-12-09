@@ -595,7 +595,8 @@ var variantFeatures = map[string]string{
 
 // fontFeatures returns the OpenType features that the style asks for, in
 // the order of CSS Fonts: font-kerning and font-variant, the ligatures
-// that letter-spacing turns off, then font-feature-settings.
+// that letter-spacing and inter-character justification turn off, then
+// font-feature-settings.
 func (d *Document) fontFeatures(st *Style) string {
 	var out []string
 	switch st.fx.kerning {
@@ -620,7 +621,8 @@ func (d *Document) fontFeatures(st *Style) string {
 			}
 		}
 	}
-	if st.LetterSpacing != 0 {
+	if st.LetterSpacing != 0 || st.TextJustify == "inter-character" && (st.TextAlign == "justify" || st.TextAlignLast == "justify") {
+		// Spacing between the characters, also of justification.
 		out = append(out, "liga=0,clig=0,dlig=0,hlig=0,calt=0")
 	}
 	if st.fx.features != "" {
