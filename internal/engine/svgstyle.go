@@ -624,10 +624,33 @@ func (w *svgWriter) attrs(c *xhtml.Node, props map[string]string, env svgEnv, ro
 		}
 		return svgUserLength(v, env.fs)
 	}
-	k := 1.0
-	if pl := svgNum(attrOf(c, "pathLength")); pl > 0 && svgShapes[c.Data] {
-		if l := svgShapeLength(c.Data, out); l > 0 {
-			k = l / pl
+	// The author's length of the path: the path-length property over the
+	// pathLength attribute. Zero scales the dashes infinitely.
+	k, solid := 1.0, false
+	plv, fromCSS := props["path-length"]
+	has := fromCSS
+	if !has {
+		plv, has = getAttr(c, "pathLength")
+	}
+	if has && svgShapes[c.Data] {
+		var pl float64
+		var err error
+		if fromCSS {
+			var ok bool
+			if pl, ok = svgUserLength(plv, env.fs); !ok {
+				err = strconv.ErrSyntax
+			}
+		} else {
+			pl, err = strconv.ParseFloat(strings.TrimSpace(plv), 64)
+		}
+		switch {
+		case err != nil:
+		case pl > 0:
+			if l := svgShapeLength(c.Data, out); l > 0 {
+				k = l / pl
+			}
+		case pl == 0:
+			solid = true
 		}
 	}
 	for i, a := range out {
@@ -642,6 +665,10 @@ func (w *svgWriter) attrs(c *xhtml.Node, props map[string]string, env svgEnv, ro
 			}
 		case "stroke-dasharray":
 			if strings.EqualFold(strings.TrimSpace(a[1]), "none") {
+				continue
+			}
+			if solid {
+				out[i][1] = "none"
 				continue
 			}
 			var ds []string
