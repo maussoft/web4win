@@ -2531,10 +2531,18 @@ trail:
 			lastContent = n
 		}
 	}
+	// Tab stops stay where they are: only what follows the last tab is
+	// justified.
+	lastTab := -1
+	for n, k := range li {
+		if items[k].tab {
+			lastTab = n
+		}
+	}
 	// The justification opportunities: spaces, and with text-justify:
 	// inter-character also the characters but the last on the line.
 	for n, k := range li {
-		if n > lastContent || trailing[k] {
+		if n > lastContent || n <= lastTab || trailing[k] {
 			continue
 		}
 		spaces += justifyGaps(&items[k], n == lastContent)
@@ -2594,9 +2602,13 @@ trail:
 	// Spaces from the last content on get no extra room: in logical
 	// order, since bidi reordering can put them anywhere.
 	noExtra := map[*item]bool{}
+	beforeTab := map[*item]bool{}
 	for n, k := range li {
-		if n >= lastContent {
+		if n >= lastContent || n <= lastTab {
 			noExtra[&items[k]] = true
+		}
+		if n <= lastTab {
+			beforeTab[&items[k]] = true
 		}
 	}
 	if b.bidiOn {
@@ -2742,7 +2754,7 @@ trail:
 				continue
 			}
 			rtl := it.level%2 == 1
-			if it.kind == itText && extra > 0 && justifyGaps(it, false) > 0 {
+			if it.kind == itText && extra > 0 && justifyGaps(it, false) > 0 && !beforeTab[it] {
 				// Each cluster of characters on its own, with the extra
 				// room after it.
 				flushRun()
@@ -2815,7 +2827,7 @@ trail:
 			}
 			ln.frags = append(ln.frags, frag{kind: fAtomic, box: k2})
 			x += it.w
-			if extra > 0 && justifyGaps(it, n == lastContent) > 0 {
+			if extra > 0 && justifyGaps(it, n == lastContent) > 0 && !beforeTab[it] {
 				x += extra
 			}
 		case itAbs:

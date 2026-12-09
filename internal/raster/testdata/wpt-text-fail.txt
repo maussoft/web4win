@@ -69,10 +69,6 @@ css/css-text/overflow-wrap/overflow-wrap-min-content-size-002.html
 css/css-text/shaping/shaping-arabic-diacritics-002.html
 css/css-text/tab-size/tab-size-spacing-001.html
 css/css-text/text-align/text-align-end-016.html
-css/css-text/text-align/text-align-justify-tabs-001.html
-css/css-text/text-align/text-align-justify-tabs-002.html
-css/css-text/text-align/text-align-justify-tabs-003.html
-css/css-text/text-align/text-align-justify-tabs-004.html
 css/css-text/text-align/text-align-last-justify-br.html
 css/css-text/text-align/text-align-match-parent-05.html
 css/css-text/text-align/text-align-start-016.html
