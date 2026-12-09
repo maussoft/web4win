@@ -41,7 +41,6 @@ css/css-masking/mask-image/mask-clip-4.html
 css/css-masking/mask-image/mask-clip-5.html
 css/css-masking/mask-image/mask-clip-6.html
 css/css-masking/mask-image/mask-composite-2d.html
-css/css-masking/mask-image/mask-image-3h.html
 css/css-masking/mask-image/mask-image-3i.html
 css/css-masking/mask-image/mask-image-cross-site-iframe-offset.sub.html
 css/css-masking/mask-image/mask-image-svg-foreignobject-zoomed.html

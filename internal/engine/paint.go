@@ -31,6 +31,9 @@ type painter struct {
 	// The size of the user space of SVG content that clips or masks a
 	// box, which its percentages are of; see svgPct.
 	svgVP [2]float64
+	// The style of the box that SVG content masks, which a CSS shape
+	// of clip-path in it is in.
+	svgSt *Style
 	// blockPhase tells that the backgrounds of blocks are painted, and
 	// deferred holds the block-level frames whose documents paint later,
 	// with the inline content.

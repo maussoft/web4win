@@ -320,7 +320,7 @@ func (p *painter) maskLayer(st *Style, l maskLayer, pieces []maskPiece) MaskLaye
 	if u := l.img.URL; strings.Contains(u, "#") {
 		n, root := p.svgRef(u)
 		if n != nil && n.Data == "mask" {
-			ml.Ops = p.svgMaskOps(root, n, pieces[0].gm)
+			ml.Ops = p.svgMaskOps(st, root, n, pieces[0].gm)
 			if l.mode == "match-source" {
 				ml.Luminance = !strings.EqualFold(svgStyleAttr(n, "mask-type"), "alpha")
 			}
