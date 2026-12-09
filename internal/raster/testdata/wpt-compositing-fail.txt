@@ -4,4 +4,3 @@ css/compositing/mix-blend-mode/mix-blend-mode-iframe-sibling.html
 css/compositing/mix-blend-mode/mix-blend-mode-plus-lighter-svg-basic.html
 css/compositing/mix-blend-mode/mix-blend-mode-sibling-with-3D-transform.html
 css/compositing/mix-blend-mode/mix-blend-mode-video.html
-css/compositing/svg/mix-blend-mode-svg-rectangle.html
