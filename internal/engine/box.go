@@ -181,6 +181,10 @@ type Box struct {
 	rubyCol             bool
 	rubyOver, rubyBelow float64
 	rubyUnder           bool // an annotation of a ruby column that goes under the base
+	// How far the annotations of a ruby column may overhang on the left
+	// and the right, and its left and right margins without overhang;
+	// see overhang.go.
+	rubyGap, rubyM [2]float64
 }
 
 func (b *Box) isInlineLevel() bool {

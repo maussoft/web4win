@@ -45,6 +45,7 @@ type Style struct {
 	inRuby                         bool           // in the inline content of a ruby, see inlinify
 	RubyPos                        string         // ruby-position: "" for alternate, over, under or inter-character
 	RubyAlign                      string         // ruby-align: "" for space-around, start, center or space-between
+	RubyOverhang                   string         // ruby-overhang: "" for auto, or spaces
 	EmphStyle                      string         // text-emphasis-style: "" for none, else "filled|open shape" or the string in quotes
 	EmphColor                      css.Color      // text-emphasis-color, unless emphColorCur
 	emphColorSet                   bool           // text-emphasis-color is not currentcolor
@@ -274,7 +275,7 @@ func (s *Style) inherit() *Style {
 	c.Quotes = s.Quotes
 	c.fill, c.stroke, c.StrokeW = s.fill, s.stroke, s.StrokeW
 	c.Direction = s.Direction
-	c.RubyPos, c.RubyAlign = s.RubyPos, s.RubyAlign
+	c.RubyPos, c.RubyAlign, c.RubyOverhang = s.RubyPos, s.RubyAlign, s.RubyOverhang
 	c.EmphStyle, c.EmphColor, c.emphColorSet, c.EmphUnder = s.EmphStyle, s.EmphColor, s.emphColorSet, s.EmphUnder
 	c.EmphLeft, c.EmphAuto = s.EmphLeft, s.EmphAuto
 	c.CaptionBottom = s.CaptionBottom
@@ -690,6 +691,13 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			s.RubyAlign = ""
 		case "start", "center", "space-between":
 			s.RubyAlign = lv
+		}
+	case "ruby-overhang":
+		switch lv {
+		case "auto":
+			s.RubyOverhang = ""
+		case "spaces":
+			s.RubyOverhang = lv
 		}
 	case "text-emphasis", "-webkit-text-emphasis":
 		s.setEmphasis(strings.TrimSpace(v), true)
@@ -2593,6 +2601,8 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.RubyPos = p.RubyPos
 	case "ruby-align":
 		s.RubyAlign = p.RubyAlign
+	case "ruby-overhang":
+		s.RubyOverhang = p.RubyOverhang
 	case "text-emphasis", "-webkit-text-emphasis":
 		s.EmphStyle, s.EmphColor, s.emphColorSet = p.EmphStyle, p.EmphColor, p.emphColorSet
 	case "text-emphasis-style", "-webkit-text-emphasis-style":
@@ -2983,7 +2993,7 @@ var inheritedProps = map[string]bool{
 	"color": true, "-webkit-text-fill-color": true, "-webkit-text-stroke": true, "-webkit-text-stroke-width": true, "-webkit-text-stroke-color": true, "font": true, "font-family": true, "font-size": true, "font-weight": true,
 	"font-style": true, "font-variant": true, "line-height": true, "text-align": true, "text-align-all": true, "text-align-last": true, "empty-cells": true,
 	"text-transform": true, "white-space": true, "text-indent": true, "letter-spacing": true,
-	"word-spacing": true, "ruby-position": true, "ruby-align": true, "text-emphasis-style": true, "-webkit-text-emphasis-style": true,
+	"word-spacing": true, "ruby-position": true, "ruby-align": true, "ruby-overhang": true, "text-emphasis-style": true, "-webkit-text-emphasis-style": true,
 	"text-emphasis-color": true, "-webkit-text-emphasis-color": true, "text-emphasis-position": true, "-webkit-text-emphasis-position": true,
 	"text-emphasis": true, "-webkit-text-emphasis": true, "list-style": true, "list-style-type": true, "list-style-position": true,
 	"list-style-image": true, "visibility": true, "border-collapse": true, "border-spacing": true,
