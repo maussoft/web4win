@@ -632,7 +632,7 @@ func (bd *builder) build(n *html.Node, parent *Style) []*Box {
 	st := ns.st
 	if st.Position == "fixed" && bd.transformed > 0 {
 		c := *st
-		c.Position = "absolute"
+		c.Position, c.fixedIn = "absolute", true
 		st = &c
 	}
 	own, sink, done := bd.enterScroll(n, st)
@@ -683,7 +683,7 @@ func (bd *builder) buildNode(n *html.Node, parent *Style) []*Box {
 		// A transformed ancestor is its containing block, as for an
 		// absolutely positioned box.
 		c := *st
-		c.Position = "absolute"
+		c.Position, c.fixedIn = "absolute", true
 		st = &c
 	}
 	if st.Display == "contents" {

@@ -584,7 +584,7 @@ func (p *painter) stacks(b *Box) bool {
 // ownContext tells that a positioned box makes a stacking context of its
 // own: with a z-index, with opacity or a filter, or fixed.
 func ownContext(b *Box) bool {
-	return !b.st.ZAuto || b.st.grouped() || b.st.Position == "fixed"
+	return !b.st.ZAuto || b.st.grouped() || b.st.Position == "fixed" || b.st.fixedIn
 }
 
 func zOf(b *Box) int {
