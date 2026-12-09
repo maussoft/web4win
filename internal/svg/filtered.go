@@ -655,7 +655,13 @@ func (g *filterGroup) draw(img *image.RGBA, t rasterx.Matrix2D, vw, vh float64, 
 			if bbox[2] <= 0 || bbox[3] <= 0 {
 				return image.NewRGBA(image.Rect(0, 0, pw, ph))
 			}
-			m = m.Mult(rasterx.Identity.Translate(bbox[0], bbox[1]).Scale(bbox[2], bbox[3]))
+			sx, sy := bbox[2], bbox[3]
+			if k := bboxScale(bbox[2], bbox[3], math.Sqrt(math.Abs(m.A*m.D-m.B*m.C))); k > 1 {
+				if big, ok := scaleUnits(markup, k); ok {
+					markup, sx, sy = big, sx/k, sy/k
+				}
+			}
+			m = m.Mult(rasterx.Identity.Translate(bbox[0], bbox[1]).Scale(sx, sy))
 		}
 		return renderLayer(g.f.doc, markup, m, pw, ph, cur, g.f.depth+1, chain)
 	}
