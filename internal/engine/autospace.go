@@ -168,6 +168,6 @@ func (l *layouter) autospace(items []item) []item {
 
 // autospaceItem is the space of text-autospace in an element of style st.
 func (l *layouter) autospaceItem(st *Style, breakAfter, keepBreak bool) item {
-	w := st.AutospaceSize * st.icRatio() * st.FontSize
+	w := st.AutospaceSize * st.icRatio(st.fonts.font(st)) * st.FontSize
 	return item{kind: itSpace, st: st, font: l.font(st), w: w, collapsible: true, autospace: true, breakAfter: breakAfter, keepBreak: keepBreak}
 }
