@@ -35,6 +35,9 @@ type sheetSlot struct {
 	// layers that sheet declares before the @import.
 	layer        string
 	layersBefore int
+	// owner is the <style> or <link> element of the sheet, or of the
+	// sheet that imports it; nil for the UA style sheet.
+	owner *html.Node
 }
 
 // Refresh is a <meta http-equiv="refresh">.
@@ -257,7 +260,7 @@ func (d *Document) scan() {
 				}
 			case atom.Style:
 				if isStyleType(attrVal(n, "type")) {
-					d.slots = append(d.slots, &sheetSlot{media: attrVal(n, "media"), base: d.baseURL, loaded: true, sheet: css.Parse(textContent(n))})
+					d.slots = append(d.slots, &sheetSlot{media: attrVal(n, "media"), base: d.baseURL, loaded: true, sheet: css.Parse(textContent(n)), owner: n})
 				}
 			case atom.Link:
 				rel := strings.Fields(strings.ToLower(attrVal(n, "rel")))
@@ -274,7 +277,7 @@ func (d *Document) scan() {
 				if isSheet && !alt && href != "" && isStyleType(attrVal(n, "type")) {
 					if _, disabled := getAttr(n, "disabled"); !disabled {
 						u := resolveURL(d.baseURL, href)
-						d.slots = append(d.slots, &sheetSlot{url: u, media: attrVal(n, "media"), base: u, charset: attrVal(n, "charset")})
+						d.slots = append(d.slots, &sheetSlot{url: u, media: attrVal(n, "media"), base: u, charset: attrVal(n, "charset"), owner: n})
 					}
 				}
 			case atom.Svg, atom.Math:
@@ -335,7 +338,7 @@ func (d *Document) addImports(s *sheetSlot) {
 		if len(s.imports) > 32 {
 			break
 		}
-		s.imports = append(s.imports, &sheetSlot{url: u, media: im.Media, base: u, layer: im.Layer, layersBefore: im.Layers})
+		s.imports = append(s.imports, &sheetSlot{url: u, media: im.Media, base: u, layer: im.Layer, layersBefore: im.Layers, owner: s.owner})
 	}
 }
 
@@ -650,7 +653,7 @@ func (d *Document) sheets() []*sheetSource {
 			}
 			m := sheetMedia(media, s.media)
 			id++
-			src := &sheetSource{sheet: s.sheet, base: s.base, media: m, layerPrefix: prefix, id: id, layerOrder: order}
+			src := &sheetSource{sheet: s.sheet, base: s.base, media: m, layerPrefix: prefix, id: id, layerOrder: order, owner: s.owner}
 			done := 0
 			declareUpTo := func(n int) {
 				for ; done < n && done < len(s.sheet.Layers); done++ {

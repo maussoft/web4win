@@ -143,6 +143,7 @@ type sheetParser struct {
 	seenAtRule bool   // an at-rule that @import must come before
 	seenBlock  bool   // an at-rule with a block, which @namespace must come before
 	layer      string // the cascade layer of the rules, its names joined by "."
+	scope      *Scope // the @scope rule that the rules are in
 	anonLayers int
 }
 
@@ -362,7 +363,7 @@ func (p *sheetParser) atRule(i, b int, top bool, media string, parent []string) 
 			}
 		}
 		if len(name) == 1 && name[0].TokenType == tcss.IdentToken {
-			cs := CounterStyle{Name: Unescape(string(name[0].Data)), Media: media}
+			cs := CounterStyle{Name: Unescape(string(name[0].Data)), Media: media, Layer: p.layer}
 			p.block(j+1, end, nil, func(d Decl) { cs.Decls = append(cs.Decls, d) })
 			p.sh.CounterStyles = append(p.sh.CounterStyles, cs)
 		}
@@ -379,7 +380,18 @@ func (p *sheetParser) atRule(i, b int, top bool, media string, parent []string) 
 			in(media)
 			p.layer = outer
 		}
-	case "@document", "@-moz-document", "@container", "@scope":
+	case "@scope":
+		if parent != nil {
+			in(media) // in a style rule: as if it were not there
+			break
+		}
+		if sc, ok := scopePrelude(prelude); ok {
+			sc.Parent = p.scope
+			p.scope = sc
+			in(media)
+			p.scope = sc.Parent
+		}
+	case "@document", "@-moz-document", "@container":
 		// The rules of a @container apply whatever its size.
 		in(media)
 	case "@font-feature-values":
@@ -395,7 +407,7 @@ func (p *sheetParser) atRule(i, b int, top bool, media string, parent []string) 
 		}
 	case "@font-face":
 		if parent == nil && p.text(i+1, j) == "" {
-			ff := FontFace{Media: media}
+			ff := FontFace{Media: media, Layer: p.layer}
 			p.block(j+1, end, nil, func(d Decl) { ff.Decls = append(ff.Decls, d) })
 			p.sh.FontFaces = append(p.sh.FontFaces, ff)
 		}
@@ -522,6 +534,9 @@ func (p *sheetParser) qualified(i, b int, media string, parent []string, nested 
 	}
 	end := p.blockEnd(j, b)
 	sels := selectorList(p.text(i, j), parent)
+	if parent == nil && p.scope != nil {
+		sels = scopeRelative(sels)
+	}
 	p.styleRule(j+1, end, sels, media)
 	return min(end+1, b)
 }
@@ -541,6 +556,62 @@ func selectorList(text string, parent []string) []string {
 		sels = nestSelectors(parent, sels)
 	}
 	return sels
+}
+
+// scopePrelude parses the prelude of an @scope rule: an optional scope
+// start and an optional scope end after "to", each a selector list in
+// parentheses.
+func scopePrelude(toks []tcss.Token) (*Scope, bool) {
+	toks = trimSpace(toks)
+	sc := &Scope{}
+	// list returns the text of the selector list in the parentheses at
+	// toks[0] and the tokens after them.
+	list := func(toks []tcss.Token) (string, []tcss.Token, bool) {
+		if len(toks) == 0 || toks[0].TokenType != tcss.LeftParenthesisToken {
+			return "", nil, false
+		}
+		k := skipToks(toks, 0, len(toks))
+		if toks[k-1].TokenType != tcss.RightParenthesisToken || k < 3 {
+			return "", nil, false
+		}
+		text := strings.TrimSpace(tokensText(toks[1 : k-1]))
+		if text == "" {
+			return "", nil, false
+		}
+		return text, trimSpace(toks[k:]), true
+	}
+	if len(toks) > 0 && toks[0].TokenType == tcss.LeftParenthesisToken {
+		var ok bool
+		if sc.Start, toks, ok = list(toks); !ok {
+			return nil, false
+		}
+	}
+	if len(toks) > 0 {
+		if toks[0].TokenType != tcss.IdentToken || !strings.EqualFold(string(toks[0].Data), "to") {
+			return nil, false
+		}
+		var ok bool
+		if sc.End, toks, ok = list(trimSpace(toks[1:])); !ok || len(toks) > 0 {
+			return nil, false
+		}
+		sc.End = strings.Join(scopeRelative(selectorList(sc.End, nil)), ", ")
+	}
+	return sc, true
+}
+
+// scopeRelative makes the selectors of a rule in an @scope relative to
+// the scoping root: a selector without :scope or & is of a descendant of
+// it, or stands in the relation of its leading combinator to it.
+func scopeRelative(sels []string) []string {
+	out := make([]string, len(sels))
+	for i, s := range sels {
+		if strings.Contains(s, "&") || strings.Contains(strings.ToLower(s), ":scope") {
+			out[i] = s
+		} else {
+			out[i] = ":where(:scope) " + s
+		}
+	}
+	return out
 }
 
 // styleRule adds the rule with the declarations in toks[a:b] for sels,
@@ -566,7 +637,7 @@ func (p *sheetParser) block(a, b int, sels []string, add func(Decl), media ...st
 			p.group++
 			for _, sel := range sels {
 				idx = append(idx, len(p.sh.Rules))
-				p.sh.Rules = append(p.sh.Rules, Rule{Selector: sel, Group: p.group, Media: m, Layer: p.layer})
+				p.sh.Rules = append(p.sh.Rules, Rule{Selector: sel, Group: p.group, Media: m, Layer: p.layer, Scope: p.scope})
 			}
 		}
 		// The rules are there even without declarations: they count

@@ -2,6 +2,7 @@ package engine
 
 import (
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -75,7 +76,13 @@ func (bd *builder) counterStyle(name string) *counterStyle {
 		bd.csDefs = map[string][]css.Decl{}
 		bd.csDone = map[string]*counterStyle{}
 		if ix := bd.d.index; ix != nil {
-			for _, r := range ix.counterStyles {
+			// A rule replaces those before it of the same name, and
+			// those of earlier cascade layers.
+			rules := slices.Clone(ix.counterStyles)
+			slices.SortStableFunc(rules, func(a, b counterStyleRule) int {
+				return ix.rank(a.layer) - ix.rank(b.layer)
+			})
+			for _, r := range rules {
 				if r.media == "" || ix.media[r.media] {
 					bd.csDefs[r.name] = r.decls
 				}

@@ -65,3 +65,18 @@ func TestCounterStyles(t *testing.T) {
 		t.Errorf("counter(): %q, want %q", g, "A/1|B/2")
 	}
 }
+
+// TestCounterStyleLayers checks that an @counter-style rule in a later
+// cascade layer, or in none, replaces one of the same name.
+func TestCounterStyleLayers(t *testing.T) {
+	for _, c := range []struct{ css, want string }{
+		{`@layer b { @counter-style x { system: cyclic; symbols: B } } @layer a { @counter-style x { system: cyclic; symbols: A } }`, "A. "},
+		{`@layer a, b; @layer b { @counter-style x { system: cyclic; symbols: B } } @layer a { @counter-style x { system: cyclic; symbols: A } }`, "B. "},
+		{`@counter-style x { system: cyclic; symbols: N } @layer a { @counter-style x { system: cyclic; symbols: A } }`, "N. "},
+	} {
+		p := render(t, `<style>`+c.css+` ol { list-style: x inside; font: 16px serif }</style><ol><li></ol>`)
+		if g := texts(p); g != c.want {
+			t.Errorf("%s: marker %q, want %q", c.css, g, c.want)
+		}
+	}
+}
