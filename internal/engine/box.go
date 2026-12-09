@@ -173,8 +173,9 @@ type Box struct {
 	legendGap   [3]float64 // the left and right of the legend from the content box, without a relative offset, and its margin bottom from the border box
 	mcol        *multicol  // the columns of a multi-column container
 	colFrags    []colFrag  // the pieces of a block that the columns break, see multicol.go
-	colPieces   []colPiece // and the columns those pieces are in
-	staticFlow  bool       // its static position is in the single column of the columns that break its containing block
+	colPieces   []colPiece // the columns that the fragments of an inline box are in, see colRects
+	colDX       float64    // how far the columns moved it, when they did not break it, see absInColumns
+	colDY       float64    // and down
 	spanner     bool       // it spans the columns of the multi-column container it is in
 	// A ruby column, see ruby.go: how far its annotations reach above
 	// its top and below its bottom.

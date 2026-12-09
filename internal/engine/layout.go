@@ -560,6 +560,9 @@ func shift(b *Box, dx, dy float64) {
 		for i := range b.mcol.sets {
 			b.mcol.sets[i].top += dy
 		}
+		for i := range b.mcol.pieces {
+			b.mcol.pieces[i].s += dy
+		}
 	}
 	if b.floatList != nil {
 		b.floatList.minY += dy
