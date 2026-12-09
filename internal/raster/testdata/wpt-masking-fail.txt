@@ -35,7 +35,6 @@ css/css-masking/clip-path-svg-content/clip-path-on-marker-003.svg
 css/css-masking/clip-path-svg-content/clip-path-on-svg-004.svg
 css/css-masking/clip-path-svg-content/clip-path-on-use-002.svg
 css/css-masking/clip-path-svg-content/clip-path-shape-circle-004.svg
-css/css-masking/clip-path-svg-content/clip-path-userspaceonuse-001.svg
 css/css-masking/clip-path-svg-content/mask-nested-clip-path-002.svg
 css/css-masking/clip-path-svg-content/mask-nested-clip-path-003.svg
 css/css-masking/mask-image/bad-mask-image-svg.html

@@ -42,7 +42,11 @@ type filtered struct {
 	// ids between bars: a reference to one of them is ignored.
 	clipChain, maskChain string
 	opacity              float64 // the group opacity, 1 for none
-	blend                string  // its mix-blend-mode, "" for normal
+	// The bounding box that objectBoundingBox units are of, when it is
+	// not that of the element: of the element that the clip path it is
+	// in clips.
+	bbox  *[4]float64
+	blend string // its mix-blend-mode, "" for normal
 }
 
 // maskRegion is the area outside which a mask hides everything.
@@ -51,6 +55,10 @@ type maskRegion struct {
 	bbox       bool // in fractions of the bounding box, else user units
 	x, y, w, h float64
 }
+
+// bboxAttr is the attribute of the group of a clip path that is clipped
+// itself, with the bounding box of the element clipped by it.
+const bboxAttr = "data-w4w-bbox"
 
 // markerBase is the stroke-miterlimit of the marker paths around the
 // filtered element i: markerBase+6i before it and markerBase+6i+1 after,
@@ -171,6 +179,11 @@ func filterElements(src string, cur color.RGBA, depth int) (string, []*filtered)
 					if vis, ok := n.prop("visibility"); ok && (vis == "hidden" || vis == "collapse") {
 						o.f.hidden = true
 					}
+					if b, ok := n.attrs[bboxAttr]; ok {
+						if v, ok := numbers(b); ok && len(v) == 4 {
+							o.f.bbox = &[4]float64{v[0], v[1], v[2], v[3]}
+						}
+					}
 					o.skip = true
 				}
 			}
@@ -267,8 +280,13 @@ func refContent(tree *xnode, src string, n *xnode, prop, kind, chain string) (st
 		content = clipRuleAttrRe.ReplaceAllString(content, " fill-rule=")
 	}
 	if v, ok := r.prop("clip-path"); ok && kind == "clipPath" && strings.HasPrefix(strings.TrimSpace(v), "url(") {
-		// A clip path clipped by another one.
-		content = `<g clip-path="` + html.EscapeString(v) + `">` + content + "</g>"
+		// A clip path clipped by another one, whose bounding box is
+		// that of the element clipped, filled in by bboxOf.
+		box := ""
+		if _, ok := r.attrs["transform"]; !ok {
+			box = ` ` + bboxAttr + `="@"`
+		}
+		content = `<g clip-path="` + html.EscapeString(v) + `"` + box + `>` + content + "</g>"
 	}
 	if t, ok := r.attrs["transform"]; ok && kind == "clipPath" {
 		content = `<g transform="` + html.EscapeString(t) + `">` + content + "</g>"
@@ -608,6 +626,9 @@ func (g *filterGroup) draw(img *image.RGBA, t rasterx.Matrix2D, vw, vh float64, 
 	if x0 <= x1 {
 		bbox = [4]float64{x0, y0, x1 - x0, y1 - y0}
 	}
+	if g.f.bbox != nil {
+		bbox = *g.f.bbox
+	}
 	dev := t.Mult(g.space)
 	sp := Space{BBox: bbox, VW: vw, VH: vh, A: dev.A, D: dev.D, C: dev.E, F: dev.F,
 		Color: css.Color{R: cur.R, G: cur.G, B: cur.B, A: 255}}
@@ -651,6 +672,11 @@ func (g *filterGroup) draw(img *image.RGBA, t rasterx.Matrix2D, vw, vh float64, 
 	// space of the element or its bounding box.
 	content := func(markup string, bboxUnits bool, chain string) *image.RGBA {
 		m := moved.Mult(g.space)
+		if bboxUnits {
+			markup = strings.ReplaceAll(markup, bboxAttr+`="@"`, bboxAttr+`="0 0 1 1"`)
+		} else {
+			markup = strings.ReplaceAll(markup, bboxAttr+`="@"`, fmt.Sprintf(`%s="%g %g %g %g"`, bboxAttr, bbox[0], bbox[1], bbox[2], bbox[3]))
+		}
 		if bboxUnits {
 			if bbox[2] <= 0 || bbox[3] <= 0 {
 				return image.NewRGBA(image.Rect(0, 0, pw, ph))
