@@ -227,7 +227,7 @@ func validMask(lv string, image bool) bool {
 		for _, x := range layer {
 			isImage := x == "none" || css.URL(x) != ""
 			if name, _, ok := css.Func(x); ok && (strings.Contains(name, "gradient") || strings.HasSuffix(name, "image-set") ||
-				name == "image" || name == "element" || name == "cross-fade" || name == "paint") {
+				name == "image" || name == "element" || name == "cross-fade" || name == "filter" || name == "paint") {
 				isImage = true
 			}
 			if image && !isImage {

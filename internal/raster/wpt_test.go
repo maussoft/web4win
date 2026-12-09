@@ -176,6 +176,11 @@ func TestWPTMasking(t *testing.T) {
 	runWPT(t, "css/css-masking", "testdata/wpt-masking-fail.txt")
 }
 
+// TestWPTCompositing runs the reftests of css/compositing, see runWPT.
+func TestWPTCompositing(t *testing.T) {
+	runWPT(t, "css/compositing", "testdata/wpt-compositing-fail.txt")
+}
+
 // runWPT renders each reftest under dir and its reference and compares
 // them. The tests that fail are listed in the file fails; the test fails
 // when another one fails, and logs the listed ones that pass.

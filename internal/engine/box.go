@@ -66,13 +66,18 @@ type Box struct {
 	// display: contents, when the text is in one.
 	textOf *Style
 
-	img     image.Image
-	imgURL  string
-	frame   *Document // the document of a frame, see frame.go
-	intrW   float64   // intrinsic size of a replaced box, in device pixels
-	intrH   float64
-	ctl     ControlKind
-	ctlText string // text drawn in a control
+	img    image.Image
+	imgURL string
+	// The filters of a filter() that content gives the image of, and
+	// the image filtered, for imgScale.
+	imgFilters []Filter
+	imgFilt    image.Image
+	imgScale   [2]float64
+	frame      *Document // the document of a frame, see frame.go
+	intrW      float64   // intrinsic size of a replaced box, in device pixels
+	intrH      float64
+	ctl        ControlKind
+	ctlText    string // text drawn in a control
 	// The filled part of a meter or progress bar, from 0 to 1, with its
 	// color; a progress bar without a value has a negative one.
 	gauge      float64
@@ -1240,6 +1245,11 @@ func (bd *builder) contentImage(n *html.Node, st *Style) *Box {
 	}
 	b := bd.newBox(kReplaced, n, st)
 	b.img, b.imgURL = img, u
+	if parts := strings.SplitN(st.Content[0], "\x00", 4); len(parts) == 4 {
+		if fs, ok := (&Style{scale: st.scale}).parseFilters(parts[3]); ok {
+			b.imgFilters = slices.DeleteFunc(fs, func(f Filter) bool { return f.Name == "url" })
+		}
+	}
 	setNatural(b, img, st.scale)
 	if res != 1 {
 		b.intrW, b.intrH = b.intrW/res, b.intrH/res

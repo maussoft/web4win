@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/maussoft/web4win/internal/css"
@@ -16,6 +17,14 @@ type BgImage struct {
 	Res float64
 	// The images of a cross-fade(), with their percentages.
 	Fade []FadeImage
+	// The image of a filter() and its filters.
+	Filter *FilterImage
+}
+
+// FilterImage is the image of a filter() and the filters on it.
+type FilterImage struct {
+	Img     BgImage
+	Filters []Filter
 }
 
 // FadeImage is an image of a cross-fade() and its percentage.
@@ -24,7 +33,9 @@ type FadeImage struct {
 	Pct float64
 }
 
-func (i BgImage) none() bool { return i.URL == "" && i.Gradient == nil && i.Fade == nil }
+func (i BgImage) none() bool {
+	return i.URL == "" && i.Gradient == nil && i.Fade == nil && i.Filter == nil
+}
 
 // BgSize is a value of background-size.
 type BgSize struct {
@@ -145,6 +156,8 @@ func (s *Style) parseBgImage(x, baseURL string) (BgImage, bool) {
 		return s.parseImageFn(args, baseURL)
 	case name == "cross-fade":
 		return s.parseCrossFade(args, baseURL)
+	case name == "filter":
+		return s.parseFilterImage(args, baseURL)
 	case strings.Contains(name, "gradient"):
 		if g := s.parseGradient(name, args); g != nil {
 			return BgImage{Gradient: g}, true
@@ -859,6 +872,26 @@ func (s *Style) parseImageSet(args, baseURL string) (BgImage, bool) {
 		best.Res = 0
 	}
 	return best, true
+}
+
+// parseFilterImage parses the arguments of filter(): an image and the
+// filter functions on it. References to SVG filters are left out.
+func (s *Style) parseFilterImage(args, baseURL string) (BgImage, bool) {
+	parts := css.SplitTop(args, ',')
+	if len(parts) != 2 {
+		return BgImage{}, false
+	}
+	img, ok := s.parseBgImage(strings.TrimSpace(parts[0]), baseURL)
+	if !ok || img.none() {
+		return BgImage{}, false
+	}
+	v := strings.TrimSpace(parts[1])
+	fs, ok := s.parseFilters(v)
+	if !ok || fs == nil && !strings.EqualFold(v, "none") {
+		return BgImage{}, false
+	}
+	fs = slices.DeleteFunc(fs, func(f Filter) bool { return f.Name == "url" })
+	return BgImage{Filter: &FilterImage{Img: img, Filters: fs}}, true
 }
 
 // parseCrossFade parses the arguments of cross-fade(): images or colours,

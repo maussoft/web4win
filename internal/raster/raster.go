@@ -649,6 +649,8 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
 		sx, sy  float64         // the scroll position of a layer of OpLayer
 		ox, oy  float64         // where the pixel at (0, 0) of a layer of OpLayer is on the page
 		group   bool            // a layer of OpLayer or OpMask, the root of the backdrop of those in it
+		copied  bool            // a layer of a polygon clip, which starts as a copy of the one below
+		isolate bool            // a layer of OpLayer that isolates only, part of the backdrop of those in it
 	}
 	clips := []clip{{r: dst.Bounds(), layer: dst}}
 	target := func() canvas {
@@ -673,7 +675,11 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
 		case engine.OpClip:
 			c := clip{r: toRect(op.R).Intersect(clips[len(clips)-1].r)}
 			if len(op.Pts) >= 3 && !c.r.Empty() {
-				c.layer = image.NewRGBA64(c.r)
+				// A copy of what is below, so that what blends or
+				// filters a backdrop in it sees that.
+				l := image.NewRGBA64(c.r)
+				draw.Draw(l, c.r, target(), c.r.Min, draw.Src)
+				c.layer, c.copied = l, true
 				c.mask = image.NewAlpha(c.r)
 				var pts [][2]float64
 				for _, p := range op.Pts {
@@ -703,7 +709,9 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
 			if len(clips) > 1 {
 				c := clips[len(clips)-1]
 				clips = clips[:len(clips)-1]
-				if c.layer != nil {
+				if c.copied {
+					throughMask(target(), c.r, c.layer.(*image.RGBA64), c.mask)
+				} else if c.layer != nil {
 					draw.DrawMask(target(), c.r, c.layer, c.r.Min, c.mask, c.r.Min, draw.Over)
 				}
 			}
@@ -726,7 +734,7 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
 				r = r.Inset(-m)
 			}
 			a := uint8(math.Round(max(0, min(1, op.Width)) * 255))
-			c := clip{r: r, layer: image.NewRGBA64(r), alpha: a, blur: op.Radius, filters: op.Filters, cmask: op.Mask, sx: sx, sy: sy, ox: sx, oy: sy, group: true}
+			c := clip{r: r, layer: image.NewRGBA64(r), alpha: a, blur: op.Radius, filters: op.Filters, cmask: op.Mask, sx: sx, sy: sy, ox: sx, oy: sy, group: !op.Isolate, isolate: op.Isolate}
 			if op.Text != "normal" {
 				c.blend = op.Text
 			}
@@ -740,7 +748,11 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
 				}
 				var below []backdropLayer
 				for i, k := range clips[root:] {
-					if k.layer != nil && (i == 0 || k.mask != nil) {
+					if k.copied && len(below) > 0 {
+						// It has the one below, which it copied.
+						below = below[:len(below)-1]
+					}
+					if k.layer != nil && (i == 0 || k.mask != nil || k.isolate) {
 						below = append(below, backdropLayer{k.layer, k.mask})
 					}
 				}
@@ -1096,6 +1108,35 @@ func maskOf(r image.Rectangle, mask *engine.Mask, sx, sy, sx0, sy0 float64, alph
 		}
 	}
 	return m
+}
+
+// throughMask puts src on dst in r where the mask m covers it: in
+// between, a mix of the two by the coverage.
+func throughMask(dst draw.Image, r image.Rectangle, src *image.RGBA64, m *image.Alpha) {
+	r = r.Intersect(dst.Bounds()).Intersect(src.Rect).Intersect(m.Rect)
+	d, _ := dst.(*image.RGBA64)
+	for y := r.Min.Y; y < r.Max.Y; y++ {
+		for x := r.Min.X; x < r.Max.X; x++ {
+			a := uint32(m.Pix[m.PixOffset(x, y)])
+			if a == 0 {
+				continue
+			}
+			s := src.RGBA64At(x, y)
+			if a == 255 {
+				dst.Set(x, y, s)
+				continue
+			}
+			var b color.RGBA64
+			if d != nil {
+				b = d.RGBA64At(x, y)
+			} else {
+				r, g, bl, al := dst.At(x, y).RGBA()
+				b = color.RGBA64{uint16(r), uint16(g), uint16(bl), uint16(al)}
+			}
+			mix := func(s, b uint16) uint16 { return uint16((uint32(s)*a + uint32(b)*(255-a) + 127) / 255) }
+			dst.Set(x, y, color.RGBA64{mix(s.R, b.R), mix(s.G, b.G), mix(s.B, b.B), mix(s.A, b.A)})
+		}
+	}
 }
 
 // A backdropLayer is a layer that a backdrop is made of, drawn through

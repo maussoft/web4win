@@ -361,7 +361,13 @@ func (p *painter) borderImage(st *Style, r Rect, bw [4]float64) bool {
 	var img image.Image
 	var si *svg.Image
 	var nw, nh, ratio float64
-	if u := bi.Source.URL; u != "" {
+	if bi.Source.Filter != nil {
+		src := bi.Source
+		var ok bool
+		if _, _, nw, nh, ratio, ok = p.bgNatural(&src, st); !ok {
+			return true
+		}
+	} else if u := bi.Source.URL; u != "" {
 		img = d.image(u, st)
 		if img == nil {
 			if d.failed[u] {
@@ -396,6 +402,9 @@ func (p *painter) borderImage(st *Style, r Rect, bw [4]float64) bool {
 		return true
 	}
 	switch {
+	case bi.Source.Filter != nil:
+		// Filtered below, at the scale it is drawn at.
+		img = image.NewRGBA(image.Rect(0, 0, max(1, int(math.Round(iw))), max(1, int(math.Round(ih)))))
 	case si != nil:
 		img = d.svgImage(si, max(1, int(math.Round(iw))), max(1, int(math.Round(ih))), sc, true)
 	case bi.Source.Gradient != nil:
@@ -451,6 +460,21 @@ func (p *painter) borderImage(st *Style, r Rect, bw [4]float64) bool {
 	}
 	for i := range w {
 		w[i] *= f
+	}
+	if fi := bi.Source.Filter; fi != nil {
+		// The lengths of the filters are those of the border, which
+		// the slices are scaled to.
+		k := func(a, b int) float64 {
+			for _, i := range []int{a, b} {
+				if w[i] > 0 && sl[i] > 0 {
+					return sl[i] / w[i]
+				}
+			}
+			return 1
+		}
+		if img = p.filterScaled(fi, iw, ih, k(1, 3), k(0, 2), st); img == nil {
+			return true
+		}
 	}
 	p.extent(area)
 	// The pixels of the image for a part of the sized image.

@@ -517,6 +517,11 @@ func (p *painter) bgNatural(bi *BgImage, st *Style) (img image.Image, si *svg.Im
 	for bi.URL != "" && bi.Alt != nil && p.l.doc.failed[bi.URL] {
 		*bi = *bi.Alt
 	}
+	if bi.Filter != nil {
+		// That of its image.
+		_, _, nw, nh, ratio, ok = p.bgNatural(&bi.Filter.Img, st)
+		return nil, nil, nw, nh, ratio, ok
+	}
 	if bi.Fade != nil {
 		// The natural size of a cross-fade() is the average of those
 		// of its images that have one, weighed by their percentages.
@@ -575,6 +580,8 @@ func (p *painter) bgNatural(bi *BgImage, st *Style) (img image.Image, si *svg.Im
 // raster image as it is, to be scaled.
 func (p *painter) bgRender(bi BgImage, img image.Image, si *svg.Image, w, h, ratio float64, st *Style) image.Image {
 	switch {
+	case bi.Filter != nil:
+		return p.filterImage(bi.Filter, w, h, st)
 	case si != nil:
 		iw, ih := int(math.Round(w)), int(math.Round(h))
 		if iw < 1 || ih < 1 {
@@ -591,6 +598,88 @@ func (p *painter) bgRender(bi BgImage, img image.Image, si *svg.Image, w, h, rat
 		return p.crossFade(bi, w, h, st)
 	}
 	return img
+}
+
+// filterImage draws the image of a filter() for a size of w by h device
+// pixels and filters it: what the filters draw outside is cut off. An
+// image with a natural size is filtered at that size, with the lengths of
+// the filters scaled to it, and scaled after.
+func (p *painter) filterImage(fi *FilterImage, w, h float64, st *Style) image.Image {
+	in := fi.Img
+	_, _, nw, nh, _, ok := p.bgNatural(&in, st)
+	if !ok {
+		return nil
+	}
+	if nw > 0 && nh > 0 && w > 0 && h > 0 {
+		return p.filterScaled(fi, nw, nh, nw/w, nh/h, st)
+	}
+	return p.filterScaled(fi, w, h, 1, 1, st)
+}
+
+// filterScaled draws the image of a filter() at w by h device pixels and
+// filters it there, with the lengths of the filters scaled by kx across
+// and ky down: the image is drawn at another size after.
+func (p *painter) filterScaled(fi *FilterImage, w, h, kx, ky float64, st *Style) image.Image {
+	in := fi.Img
+	cimg, csi, _, _, cratio, ok := p.bgNatural(&in, st)
+	if !ok {
+		return nil
+	}
+	iw, ih := int(math.Round(w)), int(math.Round(h))
+	if iw < 1 || ih < 1 || iw*ih > 1<<22 {
+		return nil
+	}
+	cimg = p.bgRender(in, cimg, csi, w, h, cratio, st)
+	if cimg == nil {
+		return nil
+	}
+	m := image.NewRGBA(image.Rect(0, 0, iw, ih))
+	if st.Pixelated {
+		xdraw.NearestNeighbor.Scale(m, m.Bounds(), cimg, cimg.Bounds(), xdraw.Src, nil)
+	} else {
+		xdraw.ApproxBiLinear.Scale(m, m.Bounds(), cimg, cimg.Bounds(), xdraw.Src, nil)
+	}
+	return filterRaster(m, usedFilters(&Style{Filters: fi.Filters, Color: st.Color}), kx, ky, true)
+}
+
+// filterRaster returns the image img filtered with fs, whose lengths are
+// scaled by kx across and ky down; what they draw outside it is cut off.
+// When mine, img is an *image.RGBA that is filtered in place.
+func filterRaster(img image.Image, fs []Filter, kx, ky float64, mine bool) image.Image {
+	m, ok := img.(*image.RGBA)
+	if !ok || !mine {
+		b := img.Bounds()
+		if b.Dx() < 1 || b.Dy() < 1 || b.Dx()*b.Dy() > 1<<22 {
+			return nil
+		}
+		m = image.NewRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
+		xdraw.Draw(m, m.Bounds(), img, b.Min, xdraw.Src)
+	}
+	if len(fs) == 0 {
+		return m
+	}
+	fs = slices.Clone(fs)
+	for i := range fs {
+		switch fs[i].Name {
+		case "blur", "drop-shadow":
+			fs[i].X, fs[i].Y, fs[i].V = fs[i].X*kx, fs[i].Y*ky, fs[i].V*math.Sqrt(kx*ky)
+		}
+	}
+	w, h := m.Rect.Dx(), m.Rect.Dy()
+	px := make([]float32, w*h*4)
+	for y := range h {
+		copy8 := m.Pix[y*m.Stride : y*m.Stride+4*w]
+		for x, v := range copy8 {
+			px[y*w*4+x] = float32(v) / 255
+		}
+	}
+	ApplyFilters(px, w, h, 0, 0, fs)
+	for y := range h {
+		for x := range 4 * w {
+			m.Pix[y*m.Stride+x] = uint8(math.Round(float64(max(0, min(1, px[y*w*4+x]))) * 255))
+		}
+	}
+	return m
 }
 
 // crossFade draws the images of a cross-fade() at w by h device pixels

@@ -1,0 +1,6 @@
+# The reftests of css/compositing in the Web Platform Tests that fail, see runWPT.
+css/compositing/mix-blend-mode/mix-blend-mode-iframe-parent.html
+css/compositing/mix-blend-mode/mix-blend-mode-iframe-sibling.html
+css/compositing/mix-blend-mode/mix-blend-mode-plus-lighter-svg-basic.html
+css/compositing/mix-blend-mode/mix-blend-mode-sibling-with-3D-transform.html
+css/compositing/mix-blend-mode/mix-blend-mode-video.html

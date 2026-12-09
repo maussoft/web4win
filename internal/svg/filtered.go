@@ -18,14 +18,16 @@ import (
 	"github.com/srwiley/rasterx"
 )
 
-// A filtered is an element drawn with the filter property. oksvg draws
+// A filtered is an element drawn with the filter or the mix-blend-mode
+// property. oksvg draws
 // it with the rest, between two marker paths (see marker), and its paths
 // are drawn into a layer of their own that is filtered.
 type filtered struct {
 	filters []*Filter
-	hidden  bool // visibility: hidden: only its geometry counts
-	clip    bool // clipped by a clipPath, drawn between markers too
-	mask    bool // masked by a mask, drawn between markers too
+	hidden  bool   // visibility: hidden: only its geometry counts
+	clip    bool   // clipped by a clipPath, drawn between markers too
+	mask    bool   // masked by a mask, drawn between markers too
+	blend   string // its mix-blend-mode, "" for normal
 }
 
 // markerBase is the stroke-miterlimit of the marker paths around the
@@ -56,7 +58,7 @@ var (
 // markers, see filtered. A filter that is not found leaves the element
 // unfiltered. cur is the colour of currentColor.
 func filterElements(src string, cur color.RGBA) (string, []*filtered) {
-	if !strings.Contains(src, "filter") {
+	if !strings.Contains(src, "filter") && !strings.Contains(src, "mix-blend-mode") {
 		return src, nil
 	}
 	tree := parseTree(src)
@@ -113,6 +115,21 @@ func filterElements(src string, cur color.RGBA) (string, []*filtered) {
 							o.f.hidden = true
 						}
 						o.skip = true
+					}
+				}
+				if v, ok := n.prop("mix-blend-mode"); ok {
+					v = strings.ToLower(v)
+					if v != "normal" && (BlendModes[v] || v == "plus-lighter" || v == "plus-darker") {
+						if o.f == nil {
+							o.f = &filtered{}
+							o.clipSrc, o.maskSrc = refContent(tree, src, n, "clip-path", "clipPath"), refContent(tree, src, n, "mask", "mask")
+							o.f.clip, o.f.mask = o.clipSrc != "", o.maskSrc != ""
+							if vis, ok := n.prop("visibility"); ok && (vis == "hidden" || vis == "collapse") {
+								o.f.hidden = true
+							}
+							o.skip = true
+						}
+						o.f.blend = v
 					}
 				}
 			}
@@ -556,12 +573,59 @@ func (g *filterGroup) draw(img *image.RGBA, t rasterx.Matrix2D, vw, vh float64, 
 			if a <= 0 {
 				continue
 			}
+			if g.f.blend != "" {
+				var src [4]float32
+				for c := range 4 {
+					src[c] = px[j+c] * k
+				}
+				blendPixel(img.Pix[i:i+4], src, g.f.blend)
+				continue
+			}
 			for c := range 4 {
 				v := float64(px[j+c]*k)*255 + float64(img.Pix[i+c])*float64(1-a)
 				img.Pix[i+c] = uint8(max(0, min(255, math.Round(v))))
 			}
 		}
 	}
+}
+
+// blendPixel blends the premultiplied colour s, in [0, 1], onto the
+// pixel d with the blend mode mode, as Compositing and Blending Level 1
+// has it: plus-lighter and plus-darker add up the colours or their
+// complements, the other modes mix the blend function in where the
+// backdrop is opaque.
+func blendPixel(d []uint8, s [4]float32, mode string) {
+	as, ab := float64(s[3]), float64(d[3])/255
+	var cs, cb [3]float64
+	for c := range 3 {
+		if as > 0 {
+			cs[c] = min(1, float64(s[c])/as)
+		}
+		if ab > 0 {
+			cb[c] = min(1, float64(d[c])/255/ab)
+		}
+	}
+	ao := as + ab*(1-as)
+	var out [3]float64
+	switch mode {
+	case "plus-lighter":
+		ao = min(1, as+ab)
+		for c := range out {
+			out[c] = min(ao, as*cs[c]+ab*cb[c])
+		}
+	case "plus-darker":
+		ao = min(1, as+ab)
+		for c := range out {
+			out[c] = max(0, ao-(as-as*cs[c])-(ab-ab*cb[c]))
+		}
+	default:
+		mix := Blend(mode, cb, cs)
+		for c := range out {
+			out[c] = as*((1-ab)*cs[c]+ab*mix[c]) + (1-as)*ab*cb[c]
+		}
+	}
+	to8 := func(v float64) uint8 { return uint8(math.Round(max(0, min(1, v)) * 255)) }
+	d[0], d[1], d[2], d[3] = to8(out[0]), to8(out[1]), to8(out[2]), to8(ao)
 }
 
 // eachPoint calls f with each point of the path p, control points too.

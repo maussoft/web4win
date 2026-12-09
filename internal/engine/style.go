@@ -62,15 +62,18 @@ type Style struct {
 	Pixelated   bool        // image-rendering: pixelated or crisp-edges
 	NoOrient    bool        // image-orientation: none
 	Transformed bool        // transform is not none, which is not drawn
-	Filtered    bool        // filter is not none
-	Filters     []Filter
-	BoxSizing   string
-	Overflow    string
-	Visibility  string
-	ZIndex      int
-	ZAuto       bool
-	Opacity     float64
-	Color       css.Color
+	// will-change names transform or a property like it, which makes the
+	// box a containing block as one would.
+	WillTransform bool
+	Filtered      bool // filter is not none
+	Filters       []Filter
+	BoxSizing     string
+	Overflow      string
+	Visibility    string
+	ZIndex        int
+	ZAuto         bool
+	Opacity       float64
+	Color         css.Color
 	// fill is -webkit-text-fill-color as written when it is not
 	// currentcolor, the color that text is filled with.
 	fill string
@@ -210,7 +213,14 @@ type Style struct {
 	// property. Like opacity, this makes it a group and a stacking
 	// context.
 	BackdropRoot bool
-	anim         *animSpec // the animation properties, see animate
+	// mix-blend-mode, "" for normal: the box blends with what is below
+	// it in its stacking context (see BlendModes; also plus-lighter and
+	// plus-darker).
+	Blend string
+	// isolation: isolate, which makes the box a group that the boxes
+	// in it blend in.
+	Isolated bool
+	anim     *animSpec // the animation properties, see animate
 }
 
 var logicalSizes = map[string]string{
@@ -484,13 +494,13 @@ func (s *Style) positioned() bool { return s.Position != "static" && s.Position 
 // of its fixed and absolutely positioned descendants: it is transformed
 // or filtered, or contains its layout or paint.
 func (s *Style) containsFixed() bool {
-	return s.Transformed || s.Filtered || s.Backdropped || s.ContainPaint || s.Cols.containLayout
+	return s.Transformed || s.WillTransform || s.Filtered || s.Backdropped || s.ContainPaint || s.Cols.containLayout
 }
 
 // grouped tells that the box with the style paints as a group, which is
 // faded or filtered as a whole.
 func (s *Style) grouped() bool {
-	return s.Opacity < 1 || s.Filtered || s.Backdropped || s.BackdropRoot || s.ClipPath != nil || s.Mask
+	return s.Opacity < 1 || s.Filtered || s.Backdropped || s.BackdropRoot || s.ClipPath != nil || s.Mask || s.Blend != "" || s.Isolated
 }
 
 func (s *Style) outOfFlow() bool { return s.Position == "absolute" || s.Position == "fixed" }
@@ -1809,12 +1819,28 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	case "mix-blend-mode":
 		if BlendModes[lv] || lv == "plus-lighter" || lv == "plus-darker" {
 			s.BackdropRoot = lv != "normal"
+			s.Blend = lv
+			if lv == "normal" {
+				s.Blend = ""
+			}
+		}
+	case "isolation":
+		switch lv {
+		case "auto":
+			s.Isolated = false
+		case "isolate":
+			s.Isolated = true
 		}
 	case "will-change":
+		s.WillTransform = false
 		for _, f := range strings.Split(lv, ",") {
 			switch strings.TrimSpace(f) {
 			case "filter", "opacity", "mask", "mask-image", "mask-border", "clip-path", "backdrop-filter", "mix-blend-mode":
 				s.BackdropRoot = true
+			}
+			switch strings.TrimSpace(f) {
+			case "transform", "translate", "rotate", "scale", "perspective", "filter", "backdrop-filter", "contain":
+				s.WillTransform = true
 			}
 		}
 	case "margin-trim":
@@ -2367,6 +2393,17 @@ func parseContent(v string) ([]string, bool) {
 			out = append(out, "\x00attr:"+strings.TrimSpace(a))
 		case strings.HasPrefix(lx, "url("):
 			out = append(out, "\x00url:"+css.URL(x))
+		case strings.HasPrefix(lx, "filter("):
+			// The filters of a filter() of a URL follow it, after its
+			// resolution; one of another image is not drawn.
+			_, args, _ := css.Func(x)
+			parts := css.SplitTop(args, ',')
+			if len(parts) != 2 {
+				return nil, false
+			}
+			if u := css.URL(strings.TrimSpace(parts[0])); u != "" {
+				out = append(out, "\x00url:"+u+"\x001\x00"+strings.TrimSpace(parts[1]))
+			}
 		case strings.HasPrefix(lx, "image-set(") || strings.HasPrefix(lx, "-webkit-image-set("):
 			_, args, _ := css.Func(x)
 			img, ok := (&Style{}).parseImageSet(args, "")
@@ -2834,6 +2871,10 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.BorderSpacing, s.BorderSpacingV = p.BorderSpacing, p.BorderSpacingV
 	case "opacity":
 		s.Opacity = p.Opacity
+	case "mix-blend-mode":
+		s.Blend = p.Blend
+	case "isolation":
+		s.Isolated = p.Isolated
 	case "line-clamp", "-webkit-line-clamp", "max-lines", "block-ellipsis", "continue":
 		s.copyClamp(prop, p)
 	case "gap", "grid-gap":
