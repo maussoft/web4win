@@ -58,6 +58,7 @@ type Style struct {
 	TableLayout                    string         // auto or fixed
 	CaptionBottom                  bool           // caption-side: bottom
 	Direction                      string         // ltr ("") or rtl
+	dark                           bool           // color-scheme makes the element dark, which light-dark() picks by
 	UnicodeBidi                    string         // normal (""), embed, bidi-override, isolate, ...
 	Quotes                         []string       // pairs of open and close quotes; nil is the default, empty none
 	ClipRect                       *[4]css.Length // clip: rect(top, right, bottom, left), for absolute boxes
@@ -282,7 +283,7 @@ func (s *Style) inherit() *Style {
 	c.TextFit = s.TextFit
 	c.Quotes = s.Quotes
 	c.fill, c.stroke, c.StrokeW = s.fill, s.stroke, s.StrokeW
-	c.Direction = s.Direction
+	c.Direction, c.dark = s.Direction, s.dark
 	c.RubyPos, c.RubyAlign, c.RubyOverhang = s.RubyPos, s.RubyAlign, s.RubyOverhang
 	c.EmphStyle, c.EmphColor, c.emphColorSet, c.EmphUnder = s.EmphStyle, s.EmphColor, s.emphColorSet, s.EmphUnder
 	c.EmphLeft, c.EmphAuto = s.EmphLeft, s.EmphAuto
@@ -301,6 +302,74 @@ func (s *Style) inherit() *Style {
 	c.Clamp.Ellipsis = s.Clamp.Ellipsis // block-ellipsis is inherited
 	c.Cols.Orphans, c.Cols.Widows = s.Cols.Orphans, s.Cols.Widows
 	return c
+}
+
+// colorScheme parses color-scheme: normal, or the schemes that the
+// element supports, which may be other names, and only. dark tells that
+// the element is shown dark: with dark among them and light not, as the
+// user prefers the light scheme.
+func colorScheme(lv string) (dark, ok bool) {
+	if lv == "normal" {
+		return false, true
+	}
+	light, only := false, false
+	for _, f := range strings.Fields(lv) {
+		switch f {
+		case "light":
+			light = true
+		case "dark":
+			dark = true
+		case "only":
+			if only {
+				return false, false
+			}
+			only = true
+		case "normal", "inherit", "initial", "unset", "default", "revert", "revert-layer":
+			return false, false
+		}
+	}
+	return dark && !light, true
+}
+
+// darkValue makes each light-dark() in a value pick its dark side, as it
+// does on an element in the dark scheme: light-dark(a, b) becomes
+// light-dark(b, b), which leaves it as valid as it was.
+func darkValue(v string) string {
+	var b strings.Builder
+	for {
+		i := indexFold(v, "light-dark(")
+		if i < 0 || i > 0 && isNameByte(v[i-1]) {
+			if i < 0 {
+				b.WriteString(v)
+				return b.String()
+			}
+			b.WriteString(v[:i+11])
+			v = v[i+11:]
+			continue
+		}
+		open := i + len("light-dark(")
+		d, j := 1, open
+		for ; j < len(v) && d > 0; j++ {
+			if v[j] == '(' {
+				d++
+			} else if v[j] == ')' {
+				d--
+			}
+		}
+		if d > 0 {
+			b.WriteString(v)
+			return b.String()
+		}
+		args := darkValue(v[open : j-1])
+		b.WriteString(v[:open])
+		if parts := css.SplitTop(args, ','); len(parts) == 2 {
+			b.WriteString(parts[1] + "," + parts[1])
+		} else {
+			b.WriteString(args)
+		}
+		b.WriteString(")")
+		v = v[j:]
+	}
 }
 
 // fillColor returns the color that text is filled with: that of
@@ -652,6 +721,9 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		} else {
 			v = "unset"
 		}
+	}
+	if s.dark && indexFold(v, "light-dark(") >= 0 {
+		v = darkValue(v)
 	}
 	lv := strings.ToLower(strings.TrimSpace(v))
 	switch lv {
@@ -1827,6 +1899,10 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		if lv == "ltr" || lv == "rtl" {
 			s.Direction = lv
 		}
+	case "color-scheme":
+		if dark, ok := colorScheme(lv); ok {
+			s.dark = dark
+		}
 	case "unicode-bidi":
 		switch lv {
 		case "normal", "embed", "bidi-override", "isolate", "isolate-override", "plaintext":
@@ -2897,6 +2973,8 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.Quotes = p.Quotes
 	case "direction":
 		s.Direction = p.Direction
+	case "color-scheme":
+		s.dark = p.dark
 	case "unicode-bidi":
 		s.UnicodeBidi = p.UnicodeBidi
 	case "table-layout":
@@ -3032,7 +3110,7 @@ var inheritedProps = map[string]bool{
 	"text-emphasis-color": true, "-webkit-text-emphasis-color": true, "text-emphasis-position": true, "-webkit-text-emphasis-position": true,
 	"text-emphasis": true, "-webkit-text-emphasis": true, "list-style": true, "list-style-type": true, "list-style-position": true,
 	"list-style-image": true, "visibility": true, "border-collapse": true, "border-spacing": true,
-	"cursor": true, "quotes": true, "direction": true, "word-break": true, "overflow-wrap": true,
+	"cursor": true, "quotes": true, "direction": true, "color-scheme": true, "word-break": true, "overflow-wrap": true,
 	"word-wrap": true, "white-space-collapse": true, "text-wrap": true, "text-wrap-mode": true,
 	"text-wrap-style": true, "word-space-transform": true, "hanging-punctuation": true, "text-autospace": true, "text-autospace-size": true, "writing-mode": true, "text-orientation": true, "text-combine-upright": true, "text-justify": true, "tab-size": true, "-moz-tab-size": true, "line-break": true, "hyphens": true,
 	"-webkit-hyphens": true, "text-underline-offset": true, "text-decoration-skip-spaces": true, "text-decoration-skip-ink": true, "text-underline-position": true, "text-shadow": true,
