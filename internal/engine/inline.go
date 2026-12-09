@@ -3324,11 +3324,20 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 	items := l.itemize(b, true)
 	var mn, mx, chunk, lineW, trailing, hang float64
 	ls := 0.0 // the letter-spacing after the last character so far, which a line end leaves out
-	// The indent is part of the first line, and of its first piece that
-	// cannot be broken.
-	if ind := b.st.TextIndent; indented(b) {
-		// Percentages are of 0 for the intrinsic widths.
-		chunk, lineW = ind.Resolve(0), ind.Resolve(0)
+	// The indent is part of the lines that layout indents, and of their
+	// first pieces that cannot be broken: the first line, with each-line
+	// also those after forced breaks, and with hanging the others
+	// instead. Percentages are of 0 for the intrinsic widths.
+	ind := b.st.TextIndent.Resolve(0)
+	softInd, forcedInd := 0.0, 0.0 // after soft and forced breaks
+	if b.st.IndentHanging {
+		softInd = ind
+	}
+	if b.st.IndentEach != b.st.IndentHanging {
+		forcedInd = ind
+	}
+	if (indented(b) || b.st.IndentEach) != b.st.IndentHanging {
+		chunk, lineW = ind, ind
 	}
 	lineStart := true // nothing on the line yet: collapsible spaces go
 	// After a break opportunity the ends of the inline boxes that close
@@ -3353,7 +3362,7 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 				continue
 			}
 			mn = max(mn, chunk+cloneE-ls)
-			chunk, broken = cloneS, false
+			chunk, broken = cloneS+softInd, false
 		}
 		switch it.kind {
 		case itOpen:
@@ -3391,7 +3400,7 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 		case itBreak:
 			mx = max(mx, lineW+cloneE-trailing-ls)
 			mn = max(mn, chunk+cloneE-ls)
-			lineW, chunk, trailing, hang, ls = cloneS, cloneS, 0, 0, 0
+			lineW, chunk, trailing, hang, ls = cloneS+forcedInd, cloneS+forcedInd, 0, 0, 0
 			pulled = 0
 			lineStart = true
 			continue
@@ -3414,7 +3423,7 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 				w -= it.ov[0]
 			}
 			mn = max(mn, chunk+w)
-			chunk = 0
+			chunk = softInd
 			lineW += it.w
 			trailing, ls = 0, 0
 			continue
@@ -3455,8 +3464,8 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 			starts := append(clusterStarts(it.text), len(it.text))
 			for k := 1; k < len(starts); k++ {
 				w := l.textWidth(it.st, it.font, it.text[starts[k-1]:starts[k]])
-				mn = max(mn, chunk-ls, w-it.st.LetterSpacing)
-				chunk = w
+				mn = max(mn, chunk-ls, softInd+w-it.st.LetterSpacing)
+				chunk = softInd + w
 			}
 		} else {
 			chunk += it.w
@@ -3466,7 +3475,7 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 		} else if it.shy {
 			// A line may end here, with a hyphen.
 			mn = max(mn, chunk+l.textWidth(it.st, it.font, hyphenChar(it.st))-it.st.LetterSpacing)
-			chunk = 0
+			chunk = softInd
 		}
 	}
 	if last != nil && trailing == 0 {
