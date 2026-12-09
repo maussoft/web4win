@@ -489,6 +489,12 @@ func (b *Box) establishesBFC() bool {
 	if st.floats() || st.outOfFlow() || st.ListRoot || clampsLines(b) || b.kind == kBlock && st.Cols.multicol() || b.spanner {
 		return true
 	}
+	// Layout and paint containment make an independent formatting context
+	// (CSS Containment 2, 3.3 and 3.5), and so does a size container,
+	// though it does not contain its layout (CSS Conditional 5).
+	if st.ContainPaint || st.Cols.containLayout || st.containerType != 0 {
+		return true
+	}
 	// overflow: clip does not make a formatting context (css-overflow-3).
 	if st.Overflow != "visible" && st.Overflow != "clip" && !viewportOverflow(b) {
 		return true
@@ -818,17 +824,26 @@ func (l *layouter) layoutBlockLevel(b *Box, x, y, cbW, cbH float64, mc *margins,
 		l.layoutChildren(b, cbHeight, mc, inner, collapseTop)
 		// A box beside floats that turns out taller than assumed may
 		// reach floats that leave less room: it is laid out again in
-		// that room.
-		for try := 0; bfc && st.Width.Auto && b.kind == kBlock && fl != nil && len(fl.list) > 0 && try < 4; try++ {
+		// that room. Where they leave none, it goes down past them.
+		for try, moves := 0, 0; bfc && st.Width.Auto && b.kind == kBlock && fl != nil && len(fl.list) > 0 && try < 4 && moves < 100; try++ {
 			bt := b.y - b.b[0] - b.p[0]
 			bh := max(1, b.h+b.bpV())
 			l0, r0 := fl.avoid(bt, bh, x, x+cbW)
 			// Its margins may still overlap the floats.
 			lb, rb := l.besideEdges(b, fl, bt, bh, l0, r0, x, cbW, false)
-			rb = max(lb, rb)
-			if rb+b.m[1]-(lb-b.m[3]) >= avail-0.01 {
+			if rb <= lb && avail-b.m[1]-b.m[3] > 0 {
+				ny := fl.nextY(bt)
+				if ny <= bt {
+					break
+				}
+				l0, r0 = fl.avoid(ny, 1, x, x+cbW)
+				lb, rb = l.besideEdges(b, fl, ny, 1, l0, r0, x, cbW, false)
+				b.y = ny + b.b[0] + b.p[0]
+				try, moves = -1, moves+1
+			} else if rb+b.m[1]-(lb-b.m[3]) >= avail-0.01 {
 				break
 			}
+			rb = max(lb, rb)
 			ax, avail = lb-b.m[3], rb+b.m[1]-(lb-b.m[3])
 			l.blockWidth(b, ax, avail, cbW, cbH)
 			unplaceFloats(b)

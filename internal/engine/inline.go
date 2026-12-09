@@ -4,6 +4,7 @@ import (
 	"golang.org/x/text/cases"
 	"golang.org/x/text/language"
 	"golang.org/x/text/width"
+	"image"
 	"math"
 	"slices"
 	"sort"
@@ -12,6 +13,8 @@ import (
 	"unicode/utf8"
 
 	"golang.org/x/net/html/atom"
+
+	"github.com/maussoft/web4win/internal/css"
 )
 
 type itemKind int
@@ -1229,7 +1232,26 @@ func (l *layouter) itemize(b *Box, measure bool) []item {
 			ist.UnicodeBidi = "isolate"
 			iso := &Box{kind: kInline, st: ist, parent: b, cssHeight: -1, colSpan: 1, rowSpan: 1}
 			z.add(item{kind: itOpen, box: iso, st: ist, font: f})
-			z.add(item{kind: itText, text: t, st: st, font: f, w: f.Width(t)})
+			var img image.Image
+			var w, h float64
+			if mb.markerKind == markerNormal && (st.ListImage != "" || st.ListGradient != nil) {
+				img, w, h = l.markerImage(st)
+			}
+			if img != nil {
+				// An image marker is an image on the line, with the gap
+				// browsers leave after it.
+				rst := st.inherit()
+				rst.Display = "inline-block"
+				end := 1
+				if st.Direction == "rtl" {
+					end = 3
+				}
+				rst.Margin[end] = css.Px(7 * l.scale)
+				ib := &Box{kind: kReplaced, st: rst, parent: iso, img: img, intrW: w, intrH: h, cssHeight: -1, colSpan: 1, rowSpan: 1}
+				z.walk(ib)
+			} else {
+				z.add(item{kind: itText, text: t, st: st, font: f, w: f.Width(t)})
+			}
 			z.add(item{kind: itClose, box: iso, st: ist, font: f})
 			z.lastSpace = false
 		}

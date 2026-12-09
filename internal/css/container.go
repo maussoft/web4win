@@ -316,6 +316,13 @@ func styleQuery(s string, env ContainerEnv) tri {
 		a, curA, okA := ParseColor(have)
 		b, curB, okB := ParseColor(val)
 		if okA && okB && !curA && !curB {
+			// A missing channel is not a zero one: a colour with one
+			// equals only one with the same missing in the same space.
+			va, _ := ParseColorValue(have, Color{})
+			vb, _ := ParseColorValue(val, Color{})
+			if va.HasMissing() || vb.HasMissing() {
+				return triOf(va.v.space == vb.v.space && va.v.none == vb.v.none && a == b)
+			}
 			return triOf(a == b)
 		}
 	}
