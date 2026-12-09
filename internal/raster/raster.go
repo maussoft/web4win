@@ -809,10 +809,18 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
 			for _, p := range op.Hole {
 				hole = append(hole, [2]float64{p.X - sx, p.Y - sy})
 			}
+			var more [][][2]float64
+			for _, poly := range op.More {
+				var m [][2]float64
+				for _, p := range poly {
+					m = append(m, [2]float64{p.X - sx, p.Y - sy})
+				}
+				more = append(more, m)
+			}
 			// Aliased, like GDI's Polygon, unless smooth: the sides of a
 			// border then meet without a seam that lets the background
 			// show through.
-			path(cur(), pts, hole, rgba(op.Color), !op.Smooth)
+			path(cur(), pts, hole, rgba(op.Color), !op.Smooth, more...)
 		case engine.OpEllipse:
 			outer := ellipse(op.R, sx, sy)
 			var inner [][2]float64
@@ -918,7 +926,7 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
 
 // path fills a polygon, with an optional hole; aliased sets each pixel
 // that is at least half covered.
-func path(dst draw.Image, pts, hole [][2]float64, c color.NRGBA, aliased bool) {
+func path(dst draw.Image, pts, hole [][2]float64, c color.NRGBA, aliased bool, more ...[][2]float64) {
 	b := dst.Bounds()
 	if len(pts) < 3 || b.Empty() {
 		return
@@ -927,6 +935,12 @@ func path(dst draw.Image, pts, hole [][2]float64, c color.NRGBA, aliased bool) {
 	for _, p := range pts {
 		minX, maxX = math.Min(minX, p[0]), math.Max(maxX, p[0])
 		minY, maxY = math.Min(minY, p[1]), math.Max(maxY, p[1])
+	}
+	for _, m := range more {
+		for _, p := range m {
+			minX, maxX = math.Min(minX, p[0]), math.Max(maxX, p[0])
+			minY, maxY = math.Min(minY, p[1]), math.Max(maxY, p[1])
+		}
 	}
 	r := image.Rect(int(math.Floor(minX)), int(math.Floor(minY)), int(math.Ceil(maxX)), int(math.Ceil(maxY))).Intersect(b)
 	if r.Empty() {
@@ -953,6 +967,11 @@ func path(dst draw.Image, pts, hole [][2]float64, c color.NRGBA, aliased bool) {
 		z.ClosePath()
 	}
 	add(pts, false)
+	for _, m := range more {
+		if len(m) >= 3 {
+			add(m, false)
+		}
+	}
 	if len(hole) >= 3 {
 		// Same direction as the outer path: the even-odd effect comes
 		// from drawing the hole reversed under the non-zero rule.

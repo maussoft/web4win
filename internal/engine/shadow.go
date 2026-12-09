@@ -70,6 +70,10 @@ func (p *painter) shadows(st *Style, g bgBox, inset bool) {
 		if c.A == 0 {
 			continue
 		}
+		if st.BorderShape != nil {
+			p.shapeShadow(st.BorderShape.geometry(st, g), sh, c)
+			continue
+		}
 		if inset {
 			p.innerShadow(sh, c, g)
 		} else {
@@ -198,10 +202,22 @@ func (p *painter) shadowImage(b image.Rectangle, shape Rect, srad Radii, spts []
 	}
 	e := b.Inset(-ext)
 	m := coverage(e, shape, srad, spts)
+	cm := coverage(b, clip, crad, cpts)
+	p.shadowPixels(b, m, sigma, invert, cm, clipOut, c)
+}
+
+// shadowPixels paints a shadow in the pixels b as an image: m is the
+// coverage of the shape in b and as far around it as a blur of sigma
+// reaches, cm that of the clip in b. See shadowImage.
+func (p *painter) shadowPixels(b image.Rectangle, m []float32, sigma float64, invert bool, cm []float32, clipOut bool, c css.Color) {
+	ext := 0
+	if sigma >= 0.25 {
+		ext = int(math.Ceil(sigma * 3))
+	}
+	e := b.Inset(-ext)
 	if ext > 0 {
 		gaussBlur(m, e.Dx(), e.Dy(), sigma)
 	}
-	cm := coverage(b, clip, crad, cpts)
 	a := float64(c.A)
 	img := image.NewRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
 	any := false

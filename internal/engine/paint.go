@@ -151,6 +151,15 @@ func clipBox(b *Box) overflowArea {
 		bb.Y += b.capTop
 		bb.H -= b.capTop + b.capBottom
 	}
+	if b.st.BorderShape != nil {
+		// The inner border shape clips, as the corners would.
+		g := bgBox{r: bb, bw: b.b, pad: b.p, margin: b.m}
+		a := overflowArea{r: r, pts: []Point{}}
+		if polys := loops(b.st.BorderShape.geometry(b.st, g).innerEdge()); len(polys) > 0 {
+			a.pts = polys[0]
+		}
+		return a
+	}
 	a := overflowArea{r: r, rad: overflowRadii(b, bb, r)}
 	if k := b.st.cornerShapes(); k != nil && !a.rad.zero() {
 		// The corners offset from those of the border box.
@@ -460,6 +469,11 @@ func (p *painter) outline(b *Box) {
 	}
 	os.BorderStyle = [4]string{sty, sty, sty, sty}
 	os.BorderColor = [4]css.Color{st.OutlineColor, st.OutlineColor, st.OutlineColor, st.OutlineColor}
+	if st.BorderShape != nil && b.kind != kInline {
+		// Along the border shape.
+		p.shapeOutline(st, p.boxGeom(b, b.borderBox()), w, o, sty, st.OutlineColor)
+		return
+	}
 	for i, r := range rects {
 		os := os
 		if b.kind == kInline && len(b.spanSt) == len(b.spanRects) && i < len(b.spanSt) && b.spanSt[i] != nil {
@@ -1323,6 +1337,7 @@ func (p *painter) background(b *Box) {
 		}
 		return
 	}
+	plain := false // the background is painted with a border shape
 	r := b.borderBox()
 	if b.kind == kTable {
 		r.Y += b.capTop
@@ -1379,15 +1394,22 @@ func (p *painter) background(b *Box) {
 		}
 		g := p.boxGeom(b, r)
 		p.shadows(b.st, g, false)
-		end := p.inBorderShape(b.st, g)
-		if in := b.cbInset; b.cb != nil && in != [2]float64{} {
-			p.pushClip(Rect{r.X + in[0], r.Y, r.W - in[0] - in[1], r.H})
-			p.paintBackground(b.st, g, paint, color, func() []Op { return p.textOps(b) })
-			p.popClip()
+		if b.cb == nil && b != p.l.root && plainShape(b.st) {
+			// The background with the border, in one, as SVG draws a
+			// shape.
+			p.shapeBox(b.st, g)
+			plain = true
 		} else {
-			p.paintBackground(b.st, g, paint, color, func() []Op { return p.textOps(b) })
+			end := p.inBorderShape(b.st, g)
+			if in := b.cbInset; b.cb != nil && in != [2]float64{} {
+				p.pushClip(Rect{r.X + in[0], r.Y, r.W - in[0] - in[1], r.H})
+				p.paintBackground(b.st, g, paint, color, func() []Op { return p.textOps(b) })
+				p.popClip()
+			} else {
+				p.paintBackground(b.st, g, paint, color, func() []Op { return p.textOps(b) })
+			}
+			end()
 		}
-		end()
 		p.shadows(b.st, g, true)
 	}
 	if b.cb == nil && p.borderImage(b.st, r, b.b) {
@@ -1395,7 +1417,9 @@ func (p *painter) background(b *Box) {
 	} else if b.cb == nil && b.legend != nil && b.legend.parent == b {
 		p.legendBorders(b, r)
 	} else if b.cb == nil && b.st.BorderShape != nil {
-		p.shapeBorders(b.st, p.boxGeom(b, r))
+		if !plain {
+			p.shapeBorders(b.st, p.boxGeom(b, r), false)
+		}
 	} else if b.cb == nil {
 		p.borders(b.st, r, b.b, usedRadii(b.st, r))
 	}
@@ -1625,7 +1649,11 @@ func (p *painter) replaced(b *Box) {
 	if (b.img != nil || b.frame != nil || b.node != nil && b.node.DataAtom == atom.Svg) && !visX && !visY {
 		// An image is clipped to the inner curve of rounded corners.
 		g := p.boxGeom(b, b.borderBox())
-		if r, rad := g.area("content-box"); !rad.zero() {
+		if a := clipBox(b); b.st.BorderShape != nil {
+			// And to the inner edge of a border shape.
+			p.pushPathClip(cr, a.pts)
+			defer p.popClip()
+		} else if r, rad := g.area("content-box"); !rad.zero() {
 			if pts := g.areaPath("content-box"); pts != nil {
 				p.pushPathClip(r, pts)
 			} else {

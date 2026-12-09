@@ -90,54 +90,58 @@ type Style struct {
 	fill string
 	// stroke is -webkit-text-stroke-color as written when it is not
 	// currentcolor, StrokeW -webkit-text-stroke-width.
-	stroke                         string
-	StrokeW                        float64
-	BgColor                        css.Color
-	Bg                             Backgrounds
-	FontFamily                     []string
-	FontSize                       float64
-	FontWeight                     int
-	Italic                         bool
-	SmallCaps                      bool
-	fx                             fontExtra
-	posShift                       float64 // how far the text is raised, for synthesized super- and subscripts
-	LineHeight                     float64 // px; 0 is normal
-	lineZero                       bool    // line-height is 0
-	sizeKW                         bool    // font-size comes from the keywords (medium at first)
-	monoScaled                     bool    // font-size has the monospace adjustment
-	lineFactor                     float64 // a unitless line-height, which is inherited as such
-	TextAlign                      string
-	TextAlignLast                  string        // "" for auto
-	AlignBlocks                    string        // left, center, right: aligns over-constrained blocks, as align attributes do
-	HideEmpty                      bool          // empty-cells: hide
-	computedBorderW                [4]float64    // BorderWidth before a style of none makes it 0
-	Deco                           int           // text-decoration-line of this box
-	DecoAll                        int           // with those of its ancestors
-	DecoStyle                      string        // text-decoration-style: "" for solid
-	DecoColor                      css.Color     // text-decoration-color, unless decoColorCur
-	decoColorCur                   bool          // text-decoration-color is currentColor
-	DecoThick                      css.Length    // text-decoration-thickness in px; Auto for auto
-	decoThickFont                  bool          // text-decoration-thickness is from-font
-	UnderOffset                    css.Length    // text-underline-offset; Auto for auto
-	UnderPos                       string        // text-underline-position: "" for auto, or under
-	DecoInset                      [2]css.Length // text-decoration-inset at the start and end; Auto for auto
-	SkipSpaces                     int           // text-decoration-skip-spaces: skipStart, skipEnd and skipAll bits
-	SkipInk                        string        // text-decoration-skip-ink: "" for auto, none or all
-	Decos                          []*Style      // the styles of the boxes whose decorations the text has
-	TextShadow                     []Shadow
-	TextTransform                  string
-	WSCollapse                     string // white-space-collapse: "" for collapse, preserve, preserve-breaks, ...
-	NoWrap                         bool   // text-wrap-mode: nowrap
-	WrapStyle                      string // text-wrap-style: "" for auto, balance, pretty, stable
-	TabSize                        float64
-	AutospaceSize                  float64
-	TabPx                          bool   // tab-size is a length, else a number of spaces
-	WrapAvoid                      bool   // wrap-inside: avoid
-	WSTrim                         uint8  // white-space-trim: trimBefore, trimAfter and trimInner
-	WordSpaceTransform             string // word-space-transform: "" for none, space or ideographic-space
-	HangPunct                      uint8  // hanging-punctuation: hangFirst, hangLast, hangForceEnd, hangAllowEnd
-	NoAutospace                    uint8  // the spacing that text-autospace leaves out: autospaceAlpha, autospaceNumeric
-	Upright                        uint8  // the text is upright: uprightVertical, uprightOrient, uprightCombine
+	stroke             string
+	StrokeW            float64
+	BgColor            css.Color
+	Bg                 Backgrounds
+	FontFamily         []string
+	FontSize           float64
+	FontWeight         int
+	Italic             bool
+	SmallCaps          bool
+	fx                 fontExtra
+	posShift           float64 // how far the text is raised, for synthesized super- and subscripts
+	LineHeight         float64 // px; 0 is normal
+	lineZero           bool    // line-height is 0
+	sizeKW             bool    // font-size comes from the keywords (medium at first)
+	monoScaled         bool    // font-size has the monospace adjustment
+	lineFactor         float64 // a unitless line-height, which is inherited as such
+	TextAlign          string
+	TextAlignLast      string        // "" for auto
+	AlignBlocks        string        // left, center, right: aligns over-constrained blocks, as align attributes do
+	HideEmpty          bool          // empty-cells: hide
+	computedBorderW    [4]float64    // BorderWidth before a style of none makes it 0
+	Deco               int           // text-decoration-line of this box
+	DecoAll            int           // with those of its ancestors
+	DecoStyle          string        // text-decoration-style: "" for solid
+	DecoColor          css.Color     // text-decoration-color, unless decoColorCur
+	decoColorCur       bool          // text-decoration-color is currentColor
+	DecoThick          css.Length    // text-decoration-thickness in px; Auto for auto
+	decoThickFont      bool          // text-decoration-thickness is from-font
+	UnderOffset        css.Length    // text-underline-offset; Auto for auto
+	UnderPos           string        // text-underline-position: "" for auto, or under
+	DecoInset          [2]css.Length // text-decoration-inset at the start and end; Auto for auto
+	SkipSpaces         int           // text-decoration-skip-spaces: skipStart, skipEnd and skipAll bits
+	SkipInk            string        // text-decoration-skip-ink: "" for auto, none or all
+	Decos              []*Style      // the styles of the boxes whose decorations the text has
+	TextShadow         []Shadow
+	TextTransform      string
+	WSCollapse         string // white-space-collapse: "" for collapse, preserve, preserve-breaks, ...
+	NoWrap             bool   // text-wrap-mode: nowrap
+	WrapStyle          string // text-wrap-style: "" for auto, balance, pretty, stable
+	TabSize            float64
+	AutospaceSize      float64
+	TabPx              bool   // tab-size is a length, else a number of spaces
+	WrapAvoid          bool   // wrap-inside: avoid
+	WSTrim             uint8  // white-space-trim: trimBefore, trimAfter and trimInner
+	WordSpaceTransform string // word-space-transform: "" for none, space or ideographic-space
+	HangPunct          uint8  // hanging-punctuation: hangFirst, hangLast, hangForceEnd, hangAllowEnd
+	NoAutospace        uint8  // the spacing that text-autospace leaves out: autospaceAlpha, autospaceNumeric
+	Upright            uint8  // the text is upright: uprightVertical, uprightOrient, uprightCombine
+	// WritingMode is writing-mode, "" for horizontal-tb, else vertical-rl,
+	// vertical-lr, sideways-rl or sideways-lr. Vertical text is not laid
+	// out; border-shape reads the sides it starts at.
+	WritingMode                    string
 	TextJustify                    string // text-justify: "" for auto, none, inter-word or inter-character
 	HyphenChar                     string // hyphenate-character, when hyphenCharSet
 	hyphenCharSet                  bool
@@ -265,7 +269,7 @@ func (s *Style) inherit() *Style {
 	c.TextAlign, c.TextTransform, c.TextIndent = s.TextAlign, s.TextTransform, s.TextIndent
 	c.WSCollapse, c.NoWrap, c.WrapStyle, c.TabSize, c.TabPx = s.WSCollapse, s.NoWrap, s.WrapStyle, s.TabSize, s.TabPx
 	c.WordSpaceTransform, c.HangPunct, c.TextJustify = s.WordSpaceTransform, s.HangPunct, s.TextJustify
-	c.NoAutospace, c.AutospaceSize, c.Upright = s.NoAutospace, s.AutospaceSize, s.Upright
+	c.NoAutospace, c.AutospaceSize, c.Upright, c.WritingMode = s.NoAutospace, s.AutospaceSize, s.Upright, s.WritingMode
 	c.OverflowWrap, c.LineBreak, c.HyphenChar, c.hyphenCharSet = s.OverflowWrap, s.LineBreak, s.HyphenChar, s.hyphenCharSet
 	c.TextAlignLast, c.HideEmpty, c.AlignBlocks = s.TextAlignLast, s.HideEmpty, s.AlignBlocks
 	c.LetterSpacing, c.WordSpacing = s.LetterSpacing, s.WordSpacing
@@ -1439,6 +1443,16 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			s.Upright &^= bit
 			if on {
 				s.Upright |= bit
+			}
+			if prop == "writing-mode" {
+				switch lv {
+				case "vertical-rl", "vertical-lr", "sideways-rl", "sideways-lr":
+					s.WritingMode = lv
+				case "tb", "tb-rl":
+					s.WritingMode = "vertical-rl"
+				default:
+					s.WritingMode = ""
+				}
 			}
 		}
 	case "word-space-transform":
@@ -2785,6 +2799,7 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.AutospaceSize = p.AutospaceSize
 	case "writing-mode":
 		s.Upright = s.Upright&^uprightVertical | p.Upright&uprightVertical
+		s.WritingMode = p.WritingMode
 	case "text-orientation":
 		s.Upright = s.Upright&^uprightOrient | p.Upright&uprightOrient
 	case "text-combine-upright":

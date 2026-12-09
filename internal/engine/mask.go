@@ -102,6 +102,9 @@ func opsArea(ops []Op) (Rect, bool) {
 			pts = append(pts, Point{o.R.X, o.R.Y}, Point{o.R.Right(), o.R.Bottom()})
 		case OpPoly:
 			pts = append(pts, o.Pts...)
+			for _, m := range o.More {
+				pts = append(pts, m...)
+			}
 		case OpText:
 			return Rect{}, false
 		case OpLayer:

@@ -187,14 +187,16 @@ const (
 
 // Op is one drawing operation.
 type Op struct {
-	Kind    OpKind
-	R       Rect
-	Color   css.Color
-	Radius  float64
-	Width   float64
-	Pts     []Point
-	Hole    []Point // OpPoly: a polygon inside Pts that is not filled
-	Smooth  bool    // OpPoly: antialiased edges, for curves
+	Kind   OpKind
+	R      Rect
+	Color  css.Color
+	Radius float64
+	Width  float64
+	Pts    []Point
+	Hole   []Point // OpPoly: a polygon inside Pts that is not filled
+	// OpPoly: more polygons, filled with Pts by the nonzero rule.
+	More    [][]Point
+	Smooth  bool // OpPoly: antialiased edges, for curves
 	X, Y    float64
 	Text    string
 	Font    Font
