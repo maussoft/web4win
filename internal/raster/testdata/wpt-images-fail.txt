@@ -75,8 +75,6 @@ css/css-images/image-set/image-set-zero-resolution-rendering.html
 css/css-images/linear-gradient-non-square.html
 css/css-images/object-view-box-contain-intrinsic-size.html
 css/css-images/object-view-box-rect-percentage.html
-css/css-images/object-view-box-rect.html
 css/css-images/object-view-box-size-containment.html
 css/css-images/object-view-box-xywh-percentage.html
-css/css-images/object-view-box-xywh.html
 css/css-images/svg-script-is-ignored.html

@@ -150,7 +150,8 @@ type Style struct {
 	Cursor                         string
 	Vars                           map[string]string
 	ObjectFit                      string
-	ObjectPosX, ObjectPosY         css.Length // object-position, as a background position
+	ObjectPosX, ObjectPosY         css.Length     // object-position, as a background position
+	ObjectViewBox                  *ObjectViewBox // object-view-box, nil for none
 	TextOverflow                   string
 	Clamp                          LineClamp        // line-clamp and its longhands, see clamp.go
 	Translate                      *[2][]css.Length // a transform that only translates, see translations
@@ -1717,6 +1718,10 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	case "object-position":
 		if x, y, ok := s.parseBgPos(css.Fields(lv)); ok {
 			s.ObjectPosX, s.ObjectPosY = x, y
+		}
+	case "object-view-box":
+		if vb, ok := s.parseObjectViewBox(lv); ok {
+			s.ObjectViewBox = vb
 		}
 	case "text-overflow":
 		if validTextOverflow(strings.TrimSpace(v)) {

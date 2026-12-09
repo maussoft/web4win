@@ -1403,57 +1403,6 @@ func (p *painter) dashes(i int, r Rect, bw [4]float64, c css.Color, dotted bool)
 	}
 }
 
-// objectRect returns where object-fit and object-position place an image
-// of natural size nw by nh and ratio (0 where it has none) in the content
-// box cr: the concrete object size is found as the default sizing
-// algorithm of CSS Images 3 has it, with cr as the default object size.
-func objectRect(st *Style, cr Rect, nw, nh, ratio float64) Rect {
-	// contain is the largest size of the ratio inside cr, or cover the
-	// smallest that covers it; without a ratio it is cr.
-	fit := func(cover bool) (float64, float64) {
-		if ratio <= 0 || cr.W <= 0 || cr.H <= 0 {
-			return cr.W, cr.H
-		}
-		w, h := cr.W, cr.W/ratio
-		if (h > cr.H) != cover {
-			w, h = cr.H*ratio, cr.H
-		}
-		return w, h
-	}
-	// natural is the size as object-fit: none has it.
-	natural := func() (float64, float64) {
-		switch {
-		case nw > 0 && nh > 0:
-			return nw, nh
-		case nw > 0 && ratio > 0:
-			return nw, nw / ratio
-		case nh > 0 && ratio > 0:
-			return nh * ratio, nh
-		case nw > 0:
-			return nw, cr.H
-		case nh > 0:
-			return cr.W, nh
-		}
-		return fit(false)
-	}
-	w, h := cr.W, cr.H
-	switch st.ObjectFit {
-	case "contain":
-		w, h = fit(false)
-	case "cover":
-		w, h = fit(true)
-	case "none":
-		w, h = natural()
-	case "scale-down":
-		w, h = natural()
-		if cw, ch := fit(false); cw*ch < w*h {
-			w, h = cw, ch
-		}
-	}
-	// object-position places it as a background position would.
-	return Rect{cr.X + st.ObjectPosX.Resolve(cr.W-w), cr.Y + st.ObjectPosY.Resolve(cr.H-h), w, h}
-}
-
 // replaced paints the content of an image or a form control.
 func (p *painter) replaced(b *Box) {
 	cr := Rect{b.x, b.y, b.w, b.h}
@@ -1493,6 +1442,24 @@ func (p *painter) replaced(b *Box) {
 			ratio = nw / nh
 		}
 		dst := objectRect(st, cr, nw, nh, ratio)
+		if st.ObjectViewBox != nil {
+			// The view box, a part of the image at its natural size,
+			// is its natural size, and it is fitted and placed as the
+			// image would be; the image is scaled with it.
+			w, h := nw, nh
+			switch {
+			case w == 0 && h > 0 && ratio > 0:
+				w = h * ratio
+			case h == 0 && w > 0 && ratio > 0:
+				h = w / ratio
+			}
+			if vb, ok := st.ObjectViewBox.rect(w, h); ok && w > 0 && h > 0 {
+				d := objectRect(st, cr, vb.W, vb.H, vb.W/vb.H)
+				kx, ky := d.W/vb.W, d.H/vb.H
+				dst = Rect{d.X - vb.X*kx, d.Y - vb.Y*ky, w * kx, h * ky}
+				ratio = w / h
+			}
+		}
 		if si != nil {
 			// Drawn at its size, sharp; without a viewBox it is not
 			// scaled. Its edges are snapped to pixels, so that images

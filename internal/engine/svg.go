@@ -25,11 +25,17 @@ func imageSize(img image.Image) (float64, float64) {
 // img, at sc device pixels per CSS pixel. An SVG image may lack a natural
 // width, height or ratio: a missing width fills the line (see
 // replacedSize), a missing height is 150px unless the ratio gives it.
+// With object-view-box the view box gives the natural size.
 func setNatural(b *Box, img image.Image, sc float64) {
 	si, ok := img.(*svg.Image)
 	if !ok || si.Src == "" {
 		iw, ih := imageSize(img)
 		b.intrW, b.intrH = iw*sc, ih*sc
+		if vb := b.st.ObjectViewBox; vb != nil && iw > 0 && ih > 0 {
+			if r, ok := vb.rect(b.intrW, b.intrH); ok {
+				b.intrW, b.intrH = r.W, r.H
+			}
+		}
 		return
 	}
 	w, h, ratio := svg.Natural(si.Src)
@@ -38,6 +44,13 @@ func setNatural(b *Box, img image.Image, sc float64) {
 		w = h * ratio
 	case h == 0 && w > 0 && ratio > 0:
 		h = w / ratio
+	}
+	if vb := b.st.ObjectViewBox; vb != nil && w > 0 && h > 0 {
+		// object-view-box makes a part of the image its natural size.
+		if r, ok := vb.rect(w*sc, h*sc); ok {
+			w, h = r.W/sc, r.H/sc
+			ratio = w / h
+		}
 	}
 	b.noRatio = ratio == 0
 	if w == 0 {
