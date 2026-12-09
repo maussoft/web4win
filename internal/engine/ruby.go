@@ -2,6 +2,7 @@ package engine
 
 import (
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/maussoft/web4win/internal/css"
@@ -150,6 +151,62 @@ func (bd *builder) fixRuby(b *Box) {
 	flush()
 	for _, k := range out {
 		k.parent = b
+	}
+	b.kids = out
+}
+
+// wrapMisparented wraps each run of ruby bases, annotations and their
+// containers among the children of b that are not in a ruby, with the
+// white space between them, in an anonymous ruby container.
+func (bd *builder) wrapMisparented(b *Box) {
+	switch b.st.Ruby {
+	case "ruby", "ruby-base-container", "ruby-text-container":
+		return
+	}
+	mis := func(k *Box) bool {
+		if k.kind != kInline {
+			return false
+		}
+		switch k.st.Ruby {
+		case "ruby-base", "ruby-text", "ruby-base-container", "ruby-text-container":
+			return true
+		}
+		return false
+	}
+	if !slices.ContainsFunc(b.kids, mis) {
+		return
+	}
+	var out []*Box
+	for i := 0; i < len(b.kids); {
+		if !mis(b.kids[i]) {
+			out = append(out, b.kids[i])
+			i++
+			continue
+		}
+		end := i
+		for j := i + 1; j < len(b.kids); j++ {
+			k := b.kids[j]
+			if mis(k) {
+				end = j
+			} else if k.kind != kText || strings.Trim(k.text, " \t\n\r\f") != "" {
+				break
+			}
+		}
+		st := b.st.inherit()
+		st.Display, st.Ruby, st.UnicodeBidi = "inline", "ruby", "isolate"
+		r := bd.newBox(kInline, nil, st)
+		r.parent = b
+		for _, k := range b.kids[i : end+1] {
+			if k.kind == kText {
+				// Preserved breaks in ruby are spaces.
+				k.text = strings.ReplaceAll(k.text, "\n", " ")
+			}
+			k.parent = r
+			r.kids = append(r.kids, k)
+		}
+		bd.fixRuby(r)
+		out = append(out, r)
+		i = end + 1
 	}
 	b.kids = out
 }

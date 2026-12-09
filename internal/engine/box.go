@@ -1784,6 +1784,7 @@ func (bd *builder) fixup(b *Box) {
 		b.kids = kids
 		return
 	case kInline:
+		bd.wrapMisparented(b)
 		// Table parts in an inline go into an inline-table.
 		bd.wrapTableParts(b)
 		// An inline that holds blocks is split around them by the block
@@ -1801,6 +1802,7 @@ func (bd *builder) fixup(b *Box) {
 		return
 	}
 	bd.runIns(b)
+	bd.wrapMisparented(b)
 	b.kids = splitInlines(b.kids)
 	bd.wrapTableParts(b)
 	// A block container.
