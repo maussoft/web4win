@@ -158,7 +158,8 @@ func (l *layouter) autospace(items []item) []item {
 		for g < len(gaps) && gaps[g].off == 0 && gaps[g].after == i {
 			p := &out[pos[gaps[g].prev]]
 			sp := l.autospaceItem(gaps[g].st, p.breakAfter, p.keepBreak)
-			p.breakAfter, p.keepBreak = false, false
+			sp.avoid = p.avoid
+			p.breakAfter, p.keepBreak, p.avoid = false, false, 0
 			out = append(out, sp)
 			g++
 		}

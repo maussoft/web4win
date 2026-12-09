@@ -45,6 +45,7 @@ type item struct {
 	tab         bool       // a preserved tab: its width depends on where it is in the line
 	hang        int8       // white space that hangs at the end of a line: hangAlways or hangCond
 	keepBreak   bool       // word-break: keep-all forbids a break after this item, unless the line has no other
+	avoid       int8       // the boxes with wrap-inside: avoid that the keepBreak is in: the fewest break first
 	shy         bool       // a soft hyphen follows: the line may break after it with a hyphen
 	shySt       *Style     // the style of the soft hyphen, when it is in an inline box of its own
 	shyBox      *Box       // that box
@@ -1060,10 +1061,12 @@ func (z *itemizer) walk(k *Box) {
 			}
 		}
 		if k.st.WrapAvoid {
-			// The line breaks inside only when it cannot elsewhere.
+			// The line breaks inside only when it cannot elsewhere, and
+			// in a box inside only when it cannot in this one.
 			for n := open; n < len(z.items)-1; n++ {
-				if it := &z.items[n]; it.breakAfter {
+				if it := &z.items[n]; it.breakAfter || it.keepBreak && it.avoid > 0 {
 					it.breakAfter, it.keepBreak = false, true
+					it.avoid++
 				}
 			}
 		}
@@ -1619,12 +1622,15 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 		var below []*Box    // block-level absolute boxes after content on the line
 		solid := 0.0        // the width without trailing collapsible spaces
 		lastBreak := -1     // index in li after which the line may break
-		lastKeep := -1      // the same for a break that keep-all forbids
+		lastKeep := -1      // the same for a break that keep-all or wrap-inside forbids
 		lastShy := -1       // the same for the first soft hyphen whose hyphen does not fit
 		overHyphen := false // the line breaks there
 		endLS := 0.0        // the letter-spacing after the last character on the line
 		hung := 0.0         // the room of punctuation that hangs at the start
 		forced := false
+		// The avoid of lastKeep: of the breaks in the fewest boxes with
+		// wrap-inside: avoid, the last.
+		keepAvoid := int8(0)
 		i := pos
 	fill:
 		for i < len(items) {
@@ -1919,8 +1925,8 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 				// The end of an inline box right at a break opportunity
 				// stays on the line before it.
 				lastBreak = len(li) - 1
-			} else if it.keepBreak && (keepAllOK || it.st.WordBreak != "keep-all") {
-				lastKeep = len(li) - 1
+			} else if it.keepBreak && (keepAllOK || it.st.WordBreak != "keep-all") && (lastKeep < 0 || it.avoid <= keepAvoid) {
+				lastKeep, keepAvoid = len(li)-1, it.avoid
 			} else if hyphOK && lastShy < 0 {
 				// Without other break opportunities, the line breaks
 				// there even though the hyphen does not fit.

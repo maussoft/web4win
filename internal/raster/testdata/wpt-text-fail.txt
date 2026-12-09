@@ -80,8 +80,6 @@ css/css-text/word-space-transform/word-space-transform-017.html
 css/css-text/word-space-transform/word-space-transform-018.html
 css/css-text/word-space-transform/word-space-transform-019.html
 css/css-text/word-space-transform/word-space-transform-030.html
-css/css-text/wrap-inside/wrap-inside-avoid-nested-deep.html
-css/css-text/wrap-inside/wrap-inside-avoid-nested-only.html
 css/css-text/writing-system/writing-system-line-break-001.html
 css/css-text/writing-system/writing-system-line-break-002.html
 css/css-text/writing-system/writing-system-segment-break-001.html
