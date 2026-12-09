@@ -1930,7 +1930,11 @@ func (l *layouter) replacedSize(b *Box, cbW, cbH float64) {
 			iw, ih = b.intrW, f.LineHeight()
 			noRatio = true
 		case CtlTextArea:
-			// The content box, of its columns and rows.
+			// The content box, of its columns and rows of its line
+			// height.
+			if st.ContainSize&2 == 0 {
+				ih = b.intrH * st.lineHeightPx(f.LineHeight())
+			}
 			noRatio = true
 		case CtlSelect, CtlCheckbox, CtlRadio:
 			// These sizes are of the border box. A form control has a
