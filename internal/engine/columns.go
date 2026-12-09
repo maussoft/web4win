@@ -160,7 +160,7 @@ func (c *mcCollect) add(u mcUnit) {
 
 // monolithic tells that a box in the columns is not broken.
 func monolithic(k *Box) bool {
-	return k.kind != kBlock && k.kind != kGrid && k.kind != kFlex || clips(k) && scrolls(k) || k.mcol != nil && !k.mcol.broken || k.isInlineLevel() || k.st.ContainSize&2 != 0
+	return k.kind != kBlock && k.kind != kGrid && k.kind != kFlex && k.kind != kTable && k.kind != kRowGroup && k.kind != kRow || clips(k) && scrolls(k) || k.mcol != nil && !k.mcol.broken || k.isInlineLevel() || k.st.ContainSize&2 != 0
 }
 
 // float adds the units of a float, which breaks as a block does.
