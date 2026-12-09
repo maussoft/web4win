@@ -148,3 +148,50 @@ func TestRenderFillRule(t *testing.T) {
 		t.Errorf("edge alpha %d, want about 128", a)
 	}
 }
+
+// A rect filtered by feTurbulence is drawn as the noise, as browsers draw
+// it: the colours on white are those of Chromium, give or take a little.
+func TestRenderTurbulence(t *testing.T) {
+	type sample struct {
+		x, y    int
+		r, g, b uint8
+	}
+	for _, c := range []struct {
+		filter, turbulence string
+		want               []sample
+	}{
+		{`color-interpolation-filters="sRGB"`, `type="fractalNoise" seed="7"`,
+			[]sample{{8, 8, 194, 181, 227}, {40, 20, 195, 191, 193}, {60, 60, 197, 195, 202}, {20, 50, 169, 193, 166}}},
+		{`color-interpolation-filters="sRGB"`, `type="fractalNoise" stitchTiles="stitch"`,
+			[]sample{{8, 8, 217, 191, 216}, {40, 20, 189, 183, 190}, {60, 60, 207, 218, 223}, {20, 50, 167, 196, 212}}},
+		{``, `type="fractalNoise"`, // in linearRGB
+			[]sample{{8, 8, 235, 216, 234}, {40, 20, 223, 223, 224}, {60, 60, 225, 219, 220}, {20, 50, 219, 225, 230}}},
+	} {
+		src := `<svg width="64" height="64"><filter id="f" x="0" y="0" width="1" height="1" ` + c.filter +
+			`><feTurbulence baseFrequency="0.05" numOctaves="2" ` + c.turbulence + `/></filter>` +
+			`<rect width="64" height="64" filter="url(#f)"/></svg>`
+		img, err := Render(src, 64, 64, color.RGBA{A: 255})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, s := range c.want {
+			p := img.RGBAAt(s.x, s.y)
+			// Premultiplied, over white.
+			got := [3]int{int(p.R) + 255 - int(p.A), int(p.G) + 255 - int(p.A), int(p.B) + 255 - int(p.A)}
+			for i, w := range []uint8{s.r, s.g, s.b} {
+				if d := got[i] - int(w); d < -10 || d > 10 {
+					t.Errorf("%s %s at %d,%d: %v, want %d %d %d", c.filter, c.turbulence, s.x, s.y, got, s.r, s.g, s.b)
+					break
+				}
+			}
+		}
+	}
+	// Other filters are left out: the rect is drawn as it is.
+	img, err := Render(`<svg width="8" height="8"><filter id="f"><feGaussianBlur stdDeviation="2"/></filter><rect width="8" height="8" fill="red" filter="url(#f)"/></svg>`, 8, 8, color.RGBA{A: 255})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := img.RGBAAt(4, 4); p.R != 255 || p.A != 255 {
+		t.Errorf("blurred rect: %v", p)
+	}
+}
