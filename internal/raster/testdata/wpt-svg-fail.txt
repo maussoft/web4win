@@ -190,7 +190,6 @@ svg/text/reftests/lengthAdjust-large-font-vertical.svg
 svg/text/reftests/lengthAdjust-large-font.svg
 svg/text/reftests/text-path-transformed-fill-box-path-after-text.html
 svg/text/reftests/text-path-transformed-fill-box.html
-svg/text/reftests/text-path-transformed.html
 svg/text/reftests/textLength-list-x-spacingAndGlyphs.svg
 svg/text/reftests/tiny-text-with-scaling.html
 svg/text/reftests/xml-lang-attribute.svg
