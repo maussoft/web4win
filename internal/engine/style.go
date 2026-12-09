@@ -59,15 +59,18 @@ type Style struct {
 	Pixelated   bool        // image-rendering: pixelated or crisp-edges
 	NoOrient    bool        // image-orientation: none
 	Transformed bool        // transform is not none, which is not drawn
-	Filtered    bool        // filter is not none
-	Filters     []Filter
-	BoxSizing   string
-	Overflow    string
-	Visibility  string
-	ZIndex      int
-	ZAuto       bool
-	Opacity     float64
-	Color       css.Color
+	// will-change names transform or a property like it, which makes the
+	// box a containing block as one would.
+	WillTransform bool
+	Filtered      bool // filter is not none
+	Filters       []Filter
+	BoxSizing     string
+	Overflow      string
+	Visibility    string
+	ZIndex        int
+	ZAuto         bool
+	Opacity       float64
+	Color         css.Color
 	// fill is -webkit-text-fill-color as written when it is not
 	// currentcolor, the color that text is filled with.
 	fill string
@@ -488,7 +491,7 @@ func (s *Style) positioned() bool { return s.Position != "static" && s.Position 
 // of its fixed and absolutely positioned descendants: it is transformed
 // or filtered, or contains its layout or paint.
 func (s *Style) containsFixed() bool {
-	return s.Transformed || s.Filtered || s.Backdropped || s.ContainPaint || s.Cols.containLayout
+	return s.Transformed || s.WillTransform || s.Filtered || s.Backdropped || s.ContainPaint || s.Cols.containLayout
 }
 
 // grouped tells that the box with the style paints as a group, which is
@@ -1813,10 +1816,15 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			s.Isolated = true
 		}
 	case "will-change":
+		s.WillTransform = false
 		for _, f := range strings.Split(lv, ",") {
 			switch strings.TrimSpace(f) {
 			case "filter", "opacity", "mask", "mask-image", "mask-border", "clip-path", "backdrop-filter", "mix-blend-mode":
 				s.BackdropRoot = true
+			}
+			switch strings.TrimSpace(f) {
+			case "transform", "translate", "rotate", "scale", "perspective", "filter", "backdrop-filter", "contain":
+				s.WillTransform = true
 			}
 		}
 	case "margin-trim":
