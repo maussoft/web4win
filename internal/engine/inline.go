@@ -460,15 +460,18 @@ func (z *itemizer) word(st *Style, f Font, s string, wrap bool) {
 // collapses.
 func (z *itemizer) segmentBreaks(s string, st *Style) string {
 	rs := []rune(s)
-	// The character before the text, in the content before it.
+	// The character before the text, in the content before it, past
+	// inline box edges and out-of-flow boxes.
 	before := rune(-1)
 	for n := len(z.items) - 1; n >= 0; n-- {
 		p := &z.items[n]
-		if p.kind == itOpen || p.kind == itClose {
+		if p.kind == itOpen || p.kind == itClose || p.kind == itAbs || p.kind == itFloat || p.kind == itText && p.text == "" {
 			continue
 		}
-		if p.kind == itText && p.text != "" {
+		if p.kind == itText {
 			before, _ = utf8.DecodeLastRuneInString(p.text)
+		} else if p.kind == itSpace && !p.collapsible && p.text == "" {
+			before = 0x200b // the item of a zero width space in collapsible text
 		}
 		break
 	}
