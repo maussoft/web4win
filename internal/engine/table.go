@@ -137,7 +137,8 @@ func (l *layouter) intrinsic(b *Box) (float64, float64) {
 		}
 	}
 	if b.rubyCol {
-		mn = mx // a column does not break
+		w, trail := l.rubyColumnWidth(b) // a column does not break
+		mn, mx = w+trail, w+trail
 	}
 	if b.blockRatio() > 0 && st.Width.Auto {
 		mn, mx = l.ratioIntrinsic(b, mn, mx)

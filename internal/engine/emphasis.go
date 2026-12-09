@@ -170,7 +170,7 @@ func (l *layouter) emphExtent(st *Style, f Font) (above, below float64) {
 func (p *painter) emphasis(fr *frag) {
 	st := fr.st
 	mark := emphMark(st)
-	if mark == "" || fr.font == nil {
+	if mark == "" || fr.font == nil || fr.ellipsis {
 		return
 	}
 	ms := emphStyle(st)
