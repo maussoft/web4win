@@ -30,6 +30,10 @@ type Image struct {
 	*image.RGBA
 	W, H float64 // the size in CSS pixels
 	Src  string  // the markup, to draw it again at another size
+	// The markup with its env() references, and the linked parameters
+	// of the fragment of its URL, see Linked.
+	Raw    string
+	Params map[string]string
 }
 
 // Natural returns the natural width and height of an SVG document in CSS
@@ -118,7 +122,16 @@ func Size(src string) (float64, float64) {
 // Decode draws an SVG file at its own size, at scale device pixels per CSS
 // pixel, in black where it uses currentColor.
 func Decode(data []byte, scale float64) (image.Image, error) {
-	src := string(data)
+	m, err := decodeWith(string(data), scale, nil)
+	if err != nil {
+		return nil, err
+	}
+	return m, nil
+}
+
+// decodeWith is Decode of the markup raw with the linked parameters.
+func decodeWith(raw string, scale float64, params map[string]string) (*Image, error) {
+	src := WithParams(raw, params)
 	w, h := Size(src)
 	pw, ph := int(w*scale+0.5), int(h*scale+0.5)
 	if pw > maxSide || ph > maxSide {
@@ -129,7 +142,7 @@ func Decode(data []byte, scale float64) (image.Image, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Image{RGBA: img, W: w, H: h, Src: src}, nil
+	return &Image{RGBA: img, W: w, H: h, Src: src, Raw: raw, Params: params}, nil
 }
 
 // Render draws SVG markup into a w by h image. The viewBox is fitted in,
@@ -428,15 +441,17 @@ func WithView(src, id string) string {
 // View returns the image as seen through its <view> element with the id,
 // see WithView: i itself when there is none.
 func (i *Image) View(id string) *Image {
-	src := WithFragment(i.Src, id)
-	if src == i.Src || i.RGBA == nil || i.W <= 0 {
+	frag, params := splitDirectives(id)
+	raw := i.raw()
+	src := WithFragment(raw, frag)
+	if src == raw && len(params) == 0 || i.RGBA == nil || i.W <= 0 {
 		return i
 	}
-	m, err := Decode([]byte(src), float64(i.RGBA.Rect.Dx())/i.W)
+	m, err := decodeWith(src, float64(i.RGBA.Rect.Dx())/i.W, params)
 	if err != nil {
 		return i
 	}
-	return m.(*Image)
+	return m
 }
 
 func attr(tag, name string) string {

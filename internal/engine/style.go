@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/maussoft/web4win/internal/css"
+	"github.com/maussoft/web4win/internal/svg"
 )
 
 // Text decoration lines.
@@ -171,6 +172,7 @@ type Style struct {
 	Cursor                         string
 	Vars                           map[string]string
 	ObjectFit                      string
+	LinkParams                     string         // link-parameters, "" for none
 	ObjectPosX, ObjectPosY         css.Length     // object-position, as a background position
 	ObjectViewBox                  *ObjectViewBox // object-view-box, nil for none
 	TextOverflow                   string
@@ -1911,6 +1913,12 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		if t, ok := marginTrim(lv); ok {
 			s.MarginTrim = t
 		}
+	case "link-parameters":
+		if lv == "none" {
+			s.LinkParams = ""
+		} else if len(svg.ParseParams(v)) > 0 {
+			s.LinkParams = strings.TrimSpace(v)
+		}
 	case "object-fit":
 		switch lv {
 		case "fill", "contain", "cover", "none", "scale-down":
@@ -2690,6 +2698,8 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.copyBorderImage(prop, p)
 	case "image-rendering":
 		s.Pixelated = p.Pixelated
+	case "link-parameters":
+		s.LinkParams = p.LinkParams
 	case "image-orientation":
 		s.NoOrient = p.NoOrient
 	case "transform":
