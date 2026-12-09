@@ -48,6 +48,7 @@ type item struct {
 	tab         bool       // a preserved tab: its width depends on where it is in the line
 	hang        int8       // white space that hangs at the end of a line: hangAlways or hangCond
 	keepBreak   bool       // word-break: keep-all forbids a break after this item, unless the line has no other
+	avoid       int8       // the boxes with wrap-inside: avoid that the keepBreak is in: the fewest break first
 	shy         bool       // a soft hyphen follows: the line may break after it with a hyphen
 	shySt       *Style     // the style of the soft hyphen, when it is in an inline box of its own
 	shyBox      *Box       // that box
@@ -474,15 +475,18 @@ func (z *itemizer) word(st *Style, f Font, s string, wrap bool) {
 // collapses.
 func (z *itemizer) segmentBreaks(s string, st *Style) string {
 	rs := []rune(s)
-	// The character before the text, in the content before it.
+	// The character before the text, in the content before it, past
+	// inline box edges and out-of-flow boxes.
 	before := rune(-1)
 	for n := len(z.items) - 1; n >= 0; n-- {
 		p := &z.items[n]
-		if p.kind == itOpen || p.kind == itClose {
+		if p.kind == itOpen || p.kind == itClose || p.kind == itAbs || p.kind == itFloat || p.kind == itText && p.text == "" {
 			continue
 		}
-		if p.kind == itText && p.text != "" {
+		if p.kind == itText {
 			before, _ = utf8.DecodeLastRuneInString(p.text)
+		} else if p.kind == itSpace && !p.collapsible && p.text == "" {
+			before = 0x200b // the item of a zero width space in collapsible text
 		}
 		break
 	}
@@ -547,8 +551,8 @@ func removesBreak(a, b rune, st *Style) bool {
 	if widePunct(a) || widePunct(b) {
 		return true
 	}
-	switch lang := strings.ToLower(st.fx.lang); {
-	case strings.HasPrefix(lang, "zh"), strings.HasPrefix(lang, "ja"), strings.HasPrefix(lang, "yi"):
+	// Next to ambiguous punctuation in Chinese, Japanese and Yi.
+	if chineseOrJapanese(st) || yiWritingSystem(st) {
 		amb := func(r rune) bool {
 			return width.LookupRune(r).Kind() == width.EastAsianAmbiguous && (unicode.IsPunct(r) || unicode.IsSymbol(r) && !unicode.Is(unicode.Sc, r))
 		}
@@ -659,6 +663,10 @@ func canBreak(st *Style, a, b rune) bool {
 	if noBreakAfter(a) || noBreakBefore(b, st) || unicode.Is(unicode.Mn, b) || glue(a) || glue(b) || a == 0xa0 || b == 0xa0 {
 		return false
 	}
+	// Nor in an emoji sequence: before a skin tone modifier or a tag.
+	if b >= 0x1f3fb && b <= 0x1f3ff || b >= 0xe0020 && b <= 0xe007f {
+		return false
+	}
 	// No break after a prefix or before a postfix next to an ideograph
 	// (UAX 14 LB23a), unless line-break is loose in Chinese or Japanese.
 	if (prefix(a) && isCJK(b) || isCJK(a) && postfix(b)) && (st.LineBreak != "loose" || !chineseOrJapanese(st)) {
@@ -669,7 +677,16 @@ func canBreak(st *Style, a, b rune) bool {
 		return true
 	}
 	if isCJK(a) || isCJK(b) {
-		return st.WordBreak != "keep-all" || isCJKPunct(a) || isCJKPunct(b)
+		if st.WordBreak != "keep-all" {
+			return true
+		}
+		// With keep-all ideographs are letters of words, which keep
+		// their brackets as LB30 keeps those of other letters: no break
+		// before an opening bracket or after a closing one.
+		if unicode.Is(unicode.Ps, b) && wordChar(a) || unicode.In(a, unicode.Pe, unicode.Pf) && wordChar(b) {
+			return false
+		}
+		return isCJKPunct(a) || isCJKPunct(b)
 	}
 	switch a {
 	case '-':
@@ -712,6 +729,9 @@ func saBreak(a, b rune) bool {
 	return true
 }
 
+// wordChar tells whether r is a letter or number.
+func wordChar(r rune) bool { return unicode.IsLetter(r) || unicode.IsNumber(r) }
+
 // isCJKPunct tells whether r is punctuation of the CJK scripts, at which
 // a line may break even with word-break: keep-all.
 func isCJKPunct(r rune) bool {
@@ -722,8 +742,9 @@ func isCJKPunct(r rune) bool {
 // punctuation and the other characters of UAX 14 that do not start a
 // line, with the exceptions that line-break makes for Chinese and
 // Japanese (CSS Text 3 5.2): small kana with strict, hyphens with loose
-// (and normal in Chinese or Japanese), and with loose iteration marks,
-// inseparable characters and centered punctuation.
+// (〜 and ゠ only in Chinese or Japanese, where normal allows them too),
+// and in Chinese or Japanese with loose iteration marks, inseparable
+// characters and centered punctuation.
 func noBreakBefore(r rune, st *Style) bool {
 	lb := st.LineBreak
 	if unicode.Is(unicode.Pe, r) {
@@ -746,10 +767,13 @@ func noBreakBefore(r rune, st *Style) bool {
 		return lb != "loose" || !cj
 	case 0x3005, 0x303b, 0x309d, 0x309e, 0x30fd, 0x30fe:
 		// Iteration marks.
+		return lb != "loose" || !cj
+	case 0x301c, 0x30a0:
+		// Hyphens of Chinese and Japanese.
+		return lb == "strict" || !cj
+	case 0x2010, 0x2013:
+		// Other hyphens.
 		return lb != "loose"
-	case 0x301c, 0x30a0, 0x2010, 0x2013:
-		// Hyphens.
-		return lb != "loose" && (lb != "normal" || !cj)
 	}
 	if lb == "strict" {
 		// Small kana and the prolonged sound mark.
@@ -765,10 +789,39 @@ func noBreakBefore(r rune, st *Style) bool {
 }
 
 // chineseOrJapanese tells whether the writing system of text with style
-// st is Chinese or Japanese, for line-break.
+// st is Chinese or Japanese, for line-break: that of the script subtag of
+// its language when it has one, else of the language.
 func chineseOrJapanese(st *Style) bool {
-	lang := strings.ToLower(st.fx.lang)
-	return strings.HasPrefix(lang, "ja") || strings.HasPrefix(lang, "zh")
+	lang, script := langScript(st)
+	switch script {
+	case "":
+		return lang == "ja" || lang == "zh"
+	case "hani", "hans", "hant", "hanb", "bopo", "hira", "kana", "hrkt", "jpan":
+		return true
+	}
+	return false
+}
+
+// yiWritingSystem tells whether the writing system of text with style st
+// is Yi.
+func yiWritingSystem(st *Style) bool {
+	lang, script := langScript(st)
+	return script == "yiii" || script == "" && lang == "ii"
+}
+
+// langScript returns the primary language subtag of the language of
+// text with style st and its script subtag, if it has one, in lower case.
+func langScript(st *Style) (lang, script string) {
+	tags := strings.Split(strings.ToLower(st.fx.lang), "-")
+	for _, t := range tags[1:] {
+		if len(t) == 4 && t[0] >= 'a' && t[0] <= 'z' {
+			return tags[0], t
+		}
+		if len(t) == 1 {
+			break // extensions and private use
+		}
+	}
+	return tags[0], ""
 }
 
 // prefix and postfix tell whether r is of the UAX 14 classes PR and PO
@@ -1069,10 +1122,12 @@ func (z *itemizer) walk(k *Box) {
 			}
 		}
 		if k.st.WrapAvoid {
-			// The line breaks inside only when it cannot elsewhere.
+			// The line breaks inside only when it cannot elsewhere, and
+			// in a box inside only when it cannot in this one.
 			for n := open; n < len(z.items)-1; n++ {
-				if it := &z.items[n]; it.breakAfter {
+				if it := &z.items[n]; it.breakAfter || it.keepBreak && it.avoid > 0 {
 					it.breakAfter, it.keepBreak = false, true
+					it.avoid++
 				}
 			}
 		}
@@ -1701,12 +1756,15 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 		var below []*Box    // block-level absolute boxes after content on the line
 		solid := 0.0        // the width without trailing collapsible spaces
 		lastBreak := -1     // index in li after which the line may break
-		lastKeep := -1      // the same for a break that keep-all forbids
+		lastKeep := -1      // the same for a break that keep-all or wrap-inside forbids
 		lastShy := -1       // the same for the first soft hyphen whose hyphen does not fit
 		overHyphen := false // the line breaks there
 		endLS := 0.0        // the letter-spacing after the last character on the line
 		hung := 0.0         // the room of punctuation that hangs at the start
 		forced := false
+		// The avoid of lastKeep: of the breaks in the fewest boxes with
+		// wrap-inside: avoid, the last.
+		keepAvoid := int8(0)
 		i := pos
 	fill:
 		for i < len(items) {
@@ -1959,6 +2017,16 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 				if it.st.breakWord() && (it.kind == itSpace || it.kind == itText && utf8.RuneCountInString(it.text) == 1) {
 					break fill
 				}
+				// Nor after the last character of text that it breaks,
+				// before content that it does not.
+				for n := len(li) - 1; n >= 0 && !it.st.breakWord(); n-- {
+					if p := &items[li[n]]; p.kind != itOpen && p.kind != itClose {
+						if p.kind == itText && p.st.breakWord() {
+							break fill
+						}
+						break
+					}
+				}
 			}
 			if it.kind == itText && width+it.w+cloneEnd > avail+0.01 && it.st.breakWord() && utf8.RuneCountInString(it.text) > 1 {
 				// No break opportunity: split the word at the last
@@ -2029,8 +2097,8 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 				// The end of an inline box right at a break opportunity
 				// stays on the line before it.
 				lastBreak = len(li) - 1
-			} else if it.keepBreak && (keepAllOK || it.st.WordBreak != "keep-all") {
-				lastKeep = len(li) - 1
+			} else if it.keepBreak && (keepAllOK || it.st.WordBreak != "keep-all") && (lastKeep < 0 || it.avoid <= keepAvoid) {
+				lastKeep, keepAvoid = len(li)-1, it.avoid
 			} else if hyphOK && lastShy < 0 {
 				// Without other break opportunities, the line breaks
 				// there even though the hyphen does not fit.
@@ -3446,11 +3514,20 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 	items := l.itemize(b, true)
 	var mn, mx, chunk, lineW, trailing, hang float64
 	ls := 0.0 // the letter-spacing after the last character so far, which a line end leaves out
-	// The indent is part of the first line, and of its first piece that
-	// cannot be broken.
-	if ind := b.st.TextIndent; indented(b) {
-		// Percentages are of 0 for the intrinsic widths.
-		chunk, lineW = ind.Resolve(0), ind.Resolve(0)
+	// The indent is part of the lines that layout indents, and of their
+	// first pieces that cannot be broken: the first line, with each-line
+	// also those after forced breaks, and with hanging the others
+	// instead. Percentages are of 0 for the intrinsic widths.
+	ind := b.st.TextIndent.Resolve(0)
+	softInd, forcedInd := 0.0, 0.0 // after soft and forced breaks
+	if b.st.IndentHanging {
+		softInd = ind
+	}
+	if b.st.IndentEach != b.st.IndentHanging {
+		forcedInd = ind
+	}
+	if (indented(b) || b.st.IndentEach) != b.st.IndentHanging {
+		chunk, lineW = ind, ind
 	}
 	lineStart := true // nothing on the line yet: collapsible spaces go
 	// After a break opportunity the ends of the inline boxes that close
@@ -3475,7 +3552,7 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 				continue
 			}
 			mn = max(mn, chunk+cloneE-ls)
-			chunk, broken = cloneS, false
+			chunk, broken = cloneS+softInd, false
 		}
 		switch it.kind {
 		case itOpen:
@@ -3513,7 +3590,7 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 		case itBreak:
 			mx = max(mx, lineW+cloneE-trailing-ls)
 			mn = max(mn, chunk+cloneE-ls)
-			lineW, chunk, trailing, hang, ls = cloneS, cloneS, 0, 0, 0
+			lineW, chunk, trailing, hang, ls = cloneS+forcedInd, cloneS+forcedInd, 0, 0, 0
 			pulled = 0
 			lineStart = true
 			continue
@@ -3536,7 +3613,7 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 				w -= it.ov[0]
 			}
 			mn = max(mn, chunk+w)
-			chunk = 0
+			chunk = softInd
 			lineW += it.w
 			trailing, ls = 0, 0
 			continue
@@ -3573,22 +3650,23 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 		chunk += hang
 		hang = 0
 		if it.kind == itText && it.st.breakAnywhere() {
-			// Each grapheme cluster may start a line.
+			// Each grapheme cluster may start a line, and so may what
+			// follows them.
 			starts := append(clusterStarts(it.text), len(it.text))
 			for k := 1; k < len(starts); k++ {
 				w := l.textWidth(it.st, it.font, it.text[starts[k-1]:starts[k]])
-				mn = max(mn, chunk-ls, w-it.st.LetterSpacing)
-				chunk = w
+				mn = max(mn, chunk-ls, softInd+w-it.st.LetterSpacing)
+				chunk = softInd + w
 			}
 		} else {
 			chunk += it.w
 		}
-		if it.breakAfter || it.keepBreak && it.st.WordBreak != "keep-all" {
+		if it.breakAfter || it.keepBreak && it.st.WordBreak != "keep-all" || it.kind == itText && it.st.breakAnywhere() {
 			broken = true
 		} else if it.shy {
 			// A line may end here, with a hyphen.
 			mn = max(mn, chunk+l.textWidth(it.st, it.font, hyphenChar(it.st))-it.st.LetterSpacing)
-			chunk = 0
+			chunk = softInd
 		}
 	}
 	if last != nil && trailing == 0 {

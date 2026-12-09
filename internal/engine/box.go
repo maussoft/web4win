@@ -1554,14 +1554,15 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 		b := bd.newBox(kReplaced, n, st)
 		b.ctl = CtlTextArea
 		b.ctlText = bd.d.inputValue(n)
-		// The natural size of the content box: 20 columns and 2 rows by
-		// default.
-		b.intrW, b.intrH = 174*sc, 30*sc
+		// The natural width of the content box: 20 columns by default.
+		// Its height, of 2 rows by default, takes its line height in
+		// layout.
+		b.intrW, b.intrH, b.noRatio = 174*sc, 2, true
 		if v, ok := htmlNonNegative(attrVal(n, "cols")); ok && v > 0 {
 			b.intrW = float64(v*8+14) * sc
 		}
 		if v, ok := htmlNonNegative(attrVal(n, "rows")); ok && v > 0 {
-			b.intrH = float64(v*15) * sc
+			b.intrH = float64(v)
 		}
 		return b
 	case atom.Select:
