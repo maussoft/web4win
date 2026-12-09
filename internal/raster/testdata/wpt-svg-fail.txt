@@ -45,13 +45,8 @@ svg/extensibility/foreignObject/stacking-context.html
 svg/extensibility/foreignObject/will-change-in-transformed-foreign-object.html
 svg/fonts/font-size-adjust-scale-text.svg
 svg/geometry/reftests/circle-004.svg
-svg/geometry/reftests/circle-006.svg
 svg/geometry/reftests/ellipse-004.svg
-svg/geometry/reftests/ellipse-005.svg
-svg/geometry/reftests/ellipse-007.svg
 svg/geometry/reftests/rect-004.svg
-svg/geometry/reftests/rect-005.svg
-svg/geometry/reftests/rect-006.svg
 svg/geometry/reftests/rect-007.svg
 svg/layout/svg-negative-viewbox.html
 svg/layout/svg-use-symbol-animateMotion-print.html
@@ -112,8 +107,6 @@ svg/path/distance/path-length-css-property.tentative.svg
 svg/path/distance/path-length-css-zero.tentative.svg
 svg/path/distance/path-length-css-zoom.tentative.svg
 svg/path/distance/pathlength-path-zero.svg
-svg/path/distance/pathlength-path.svg
-svg/path/distance/pathlength-rect.svg
 svg/path/property/d-none.svg
 svg/path/property/mpath.svg
 svg/pservers/reftests/css-color-visited-currentcolor-svg-fill.html
@@ -141,11 +134,9 @@ svg/render/reftests/visibility-hidden-container-mask-clip.html
 svg/shapes/ellipse-05.svg
 svg/shapes/ellipse-06.svg
 svg/shapes/rect-02.svg
-svg/shapes/reftests/disabled-shapes-01.svg
 svg/shapes/reftests/pathlength-002.svg
 svg/shapes/reftests/pathlength-005.html
 svg/struct/reftests/conditional-processing-never-rendered-resources.svg
-svg/struct/reftests/gradient-in-symbol.svg
 svg/struct/reftests/outer-svg-css-transform-in-html-scale.html
 svg/struct/reftests/outer-svg-transform-in-html-scale.html
 svg/struct/reftests/outer-svg-transform-in-html.html

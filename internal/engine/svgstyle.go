@@ -338,12 +338,8 @@ func (w *svgWriter) attrs(c *xhtml.Node, props map[string]string, env svgEnv, ro
 	switch c.Data {
 	case "rect", "circle", "ellipse", "line", "image", "use", "foreignObject":
 		for i, a := range out {
-			p, ok := strings.CutSuffix(strings.TrimSpace(a[1]), "%")
-			if !ok || !svgLengthAttrs[a[0]] {
-				continue
-			}
-			f, err := strconv.ParseFloat(p, 64)
-			if err != nil {
+			v := strings.TrimSpace(a[1])
+			if !svgLengthAttrs[a[0]] || !strings.HasSuffix(v, "%") && !strings.Contains(strings.ToLower(v), "calc(") {
 				continue
 			}
 			base := math.Hypot(w.vp[0], w.vp[1]) / math.Sqrt2
@@ -353,7 +349,33 @@ func (w *svgWriter) attrs(c *xhtml.Node, props map[string]string, env svgEnv, ro
 			case "y", "height", "cy", "ry", "y1", "y2":
 				base = w.vp[1]
 			}
-			out[i][1] = numStr(f / 100 * base)
+			l, ok := css.ParseLength(v, css.Units{Em: env.fs, Rem: 16, Ex: env.fs / 2, AllowUnitless: true, Scale: 1})
+			if !ok || l.Auto {
+				continue
+			}
+			out[i][1] = numStr(l.Resolve(base))
+		}
+	}
+	// A negative size is an error, and the shape is not drawn.
+	switch c.Data {
+	case "rect", "circle", "ellipse":
+		neg := 0
+		for i, a := range out {
+			switch a[0] {
+			case "width", "height", "r", "rx", "ry":
+				if f, ok := svgUserLength(a[1], env.fs); ok && f < 0 {
+					if a[0] == "rx" || a[0] == "ry" {
+						// A negative radius of an ellipse is auto, the
+						// other one; both negative draw nothing.
+						if c.Data == "ellipse" {
+							neg++
+							out[i][1] = "auto"
+						}
+						continue
+					}
+					return append(out, [2]string{"display", "none"})
+				}
+			}
 		}
 	}
 	// Strokes in percent are of the diagonal of the viewport, and
@@ -367,23 +389,27 @@ func (w *svgWriter) attrs(c *xhtml.Node, props map[string]string, env svgEnv, ro
 		}
 		return svgUserLength(v, env.fs)
 	}
+	k := 1.0
+	if pl := svgNum(attrOf(c, "pathLength")); pl > 0 && svgShapes[c.Data] {
+		if l := svgShapeLength(c.Data, out); l > 0 {
+			k = l / pl
+		}
+	}
 	for i, a := range out {
 		switch a[0] {
-		case "stroke-width", "stroke-dashoffset":
+		case "stroke-width":
 			if f, ok := dashLen(a[1]); ok {
 				out[i][1] = numStr(f)
+			}
+		case "stroke-dashoffset":
+			if f, ok := dashLen(a[1]); ok {
+				out[i][1] = numStr(f * k)
 			}
 		case "stroke-dasharray":
 			if strings.EqualFold(strings.TrimSpace(a[1]), "none") {
 				continue
 			}
 			var ds []string
-			k := 1.0
-			if pl := svgNum(attrOf(c, "pathLength")); pl > 0 {
-				if l := svgShapeLength(c.Data, out); l > 0 {
-					k = l / pl
-				}
-			}
 			for _, f := range strings.FieldsFunc(a[1], func(r rune) bool { return r == ',' || r == ' ' }) {
 				d, ok := dashLen(f)
 				if !ok {
@@ -519,6 +545,9 @@ func (w *svgWriter) element(c *xhtml.Node, env svgEnv, root bool, extra [][2]str
 			}
 		}
 		return ""
+	}
+	if svgShapes[c.Data] && get("display") == "none" {
+		return
 	}
 	drop := func(keys ...string) [][2]string {
 		var out [][2]string
@@ -1146,6 +1175,26 @@ func (w *svgWriter) paint(v string) string {
 	}
 	if id, ok := strings.CutPrefix(u, "#"); ok {
 		if ref := elementByID(w.d.Root, id); ref != nil && ref.Namespace == "svg" && (ref.Data == "linearGradient" || ref.Data == "radialGradient") {
+			// oksvg draws nothing for a gradient of one stop, which is
+			// the colour of that stop; without stops it is none.
+			stops := w.stops(ref)
+			switch len(stops) {
+			case 0:
+				return "none"
+			case 1:
+				col := stops[0].color
+				if col == "" {
+					col = "black"
+				}
+				if c, cur, ok := css.ParseColor(col); ok && !cur {
+					if op := stops[0].opacity; op != "" {
+						if f, err := strconv.ParseFloat(strings.TrimSpace(op), 64); err == nil {
+							c.A = uint8(math.Round(float64(c.A) * min(1, max(0, f))))
+						}
+					}
+					return svgColorString(c)
+				}
+			}
 			return "url(#" + id + ")"
 		}
 	}
@@ -1229,4 +1278,46 @@ func (w *svgWriter) clipShape(c *xhtml.Node, attrs [][2]string, v string) string
 	}
 	fmt.Fprintf(&w.b, `<clipPath id="%s"><path d="%s" clip-rule="%s"/></clipPath>`, id, strings.TrimSpace(d.String()), rule)
 	return "url(#" + id + ")"
+}
+
+type svgStop struct{ color, opacity string }
+
+// stops returns the stops of the gradient g, or of the one it refers to
+// with href when it has none.
+func (w *svgWriter) stops(g *xhtml.Node) []svgStop {
+	seen := map[*xhtml.Node]bool{}
+	for g != nil && !seen[g] {
+		seen[g] = true
+		var out []svgStop
+		for k := g.FirstChild; k != nil; k = k.NextSibling {
+			if k.Type != xhtml.ElementNode || k.Namespace != "svg" || k.Data != "stop" {
+				continue
+			}
+			props, _ := w.props(k, svgEnv{color: css.Color{A: 255}, fs: 16})
+			st := svgStop{color: attrOf(k, "stop-color"), opacity: attrOf(k, "stop-opacity")}
+			if v, ok := props["stop-color"]; ok {
+				st.color = v
+			}
+			if v, ok := props["stop-opacity"]; ok {
+				st.opacity = v
+			}
+			out = append(out, st)
+		}
+		if len(out) > 0 {
+			return out
+		}
+		href := attrOf(g, "href")
+		if href == "" {
+			href = attrOf(g, "xlink:href")
+		}
+		id, ok := strings.CutPrefix(strings.TrimSpace(href), "#")
+		if !ok {
+			return nil
+		}
+		g = elementByID(w.d.Root, id)
+		if g == nil || g.Namespace != "svg" || g.Data != "linearGradient" && g.Data != "radialGradient" {
+			return nil
+		}
+	}
+	return nil
 }
