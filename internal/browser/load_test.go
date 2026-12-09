@@ -79,6 +79,10 @@ func server(t *testing.T) *httptest.Server {
 		http.SetCookie(w, &http.Cookie{Name: "k", Value: "v", Path: "/"})
 		http.Redirect(w, r, "/cookie", http.StatusFound)
 	})
+	mux.HandleFunc("/frames", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		io.WriteString(w, `<!doctype html><title>Frames</title><iframe src=/page></iframe><iframe src=/frames></iframe><iframe srcdoc="<link rel=stylesheet href=/style.css>"></iframe><iframe src=file:///etc/passwd></iframe>`)
+	})
 	s := httptest.NewServer(mux)
 	t.Cleanup(s.Close)
 	return s
@@ -275,5 +279,25 @@ func TestIncludeFragment(t *testing.T) {
 	}
 	if len(res.Doc.FragmentRequests()) != 0 {
 		t.Error("fragments are left to load")
+	}
+}
+
+// The frames of a page are loaded with it, those in them too, up to a
+// depth that ends a page that holds itself; a local file is not shown in
+// a page from the web.
+func TestLoadFrames(t *testing.T) {
+	s := server(t)
+	r := load(t, fetch.New(), fetch.Request{URL: s.URL + "/frames"})
+	if r.Err != nil || r.Doc == nil {
+		t.Fatalf("%+v", r)
+	}
+	if reqs := r.Doc.FrameRequests(); len(reqs) != 0 {
+		t.Errorf("frames not loaded: %v", reqs)
+	}
+	if reqs := r.Doc.SheetRequests(); len(reqs) != 0 {
+		t.Errorf("style sheets of frames not loaded: %v", reqs)
+	}
+	if localFrame("file:///etc/passwd", s.URL) != true || localFrame("file:///a", "file:///b") {
+		t.Error("local frames")
 	}
 }

@@ -229,6 +229,12 @@ func LoadFrames(ctx context.Context, c *fetch.Client, doc *engine.Document, stat
 	LoadSheets(ctx, c, doc, status)
 }
 
+// localFrame tells that u is a local file in a page from elsewhere, which
+// does not show it.
+func localFrame(u, referer string) bool {
+	return strings.HasPrefix(strings.ToLower(u), "file:") && !strings.HasPrefix(strings.ToLower(referer), "file:")
+}
+
 // LoadFrameDocs loads the documents of frames, a few at a time, with
 // their style sheets but not their frames, and calls got for each one
 // (nil for a failure) from the loading goroutines.
@@ -241,7 +247,7 @@ func LoadFrameDocs(ctx context.Context, c *fetch.Client, urls []string, referer 
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			if ctx.Err() != nil {
+			if ctx.Err() != nil || localFrame(u, referer) {
 				got(u, nil)
 				return
 			}
