@@ -4,7 +4,6 @@ css/filter-effects/backdrop-filter-isolation-fixed.html
 css/filter-effects/backdrop-filter-isolation-isolate.html
 css/filter-effects/backdrop-filter-on-transformed-layer.html
 css/filter-effects/backdrop-filter-reference-filter.html
-css/filter-effects/backdrop-filter-svg-displacement.html
 css/filter-effects/backdrop-filter-svg-foreignObject.html
 css/filter-effects/filter-function-cross-origin-iframe-001.sub.html
 css/filter-effects/filter-scale-001.html

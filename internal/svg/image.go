@@ -75,6 +75,9 @@ func imageOf(p *oksvg.SvgPath) *svgImage {
 var (
 	imageElemRe = regexp.MustCompile(`(?s)<image\b((?:[^>"']|"[^"]*"|'[^']*')*?)(?:/>|>.*?</image\s*>)`)
 	anyAttrRe   = regexp.MustCompile(`([^\s=/>]+)\s*=\s*("[^"]*"|'[^']*')`)
+	// placedRe finds the paths that stand in for images, as in the
+	// content of a mask drawn on its own.
+	placedRe = regexp.MustCompile(`stroke-miterlimit="2\d{9}"`)
 )
 
 // replaceImages replaces each <image> element of src with a group of its
@@ -126,9 +129,10 @@ func imageElement(attrs map[string]string, vw, vh float64) (x, y, w, h float64, 
 	}
 	im = &svgImage{place: [4]float64{0, 0, 1, 1}}
 	var nw, nh, ratio float64
+	doc := ""      // an SVG image
 	sized := false // an image of a natural size, placed as preserveAspectRatio says
 	if strings.HasPrefix(mime, "image/svg+xml") || IsSVG(data) {
-		doc := WithFragment(string(data), frag)
+		doc = WithFragment(string(data), frag)
 		nw, nh, ratio = Natural(doc)
 		if nw > 0 && nh > 0 {
 			// The image has a natural size, which its viewBox is
@@ -179,6 +183,15 @@ func imageElement(attrs map[string]string, vw, vh float64) (x, y, w, h float64, 
 		h = w / ratio
 	case autoH:
 		h = nh
+	}
+	if doc != "" && !sized && nw == 0 && nh == 0 && ratio == 0 && w > 0 && h > 0 {
+		if tag := rootTag(doc); tag != "" && attr(tag, "viewBox") == "" {
+			// Of no size and without a viewBox, the image is as large
+			// as its viewport.
+			i := strings.Index(doc, tag)
+			doc = doc[:i] + strings.Replace(tag, "<svg", fmt.Sprintf(`<svg viewBox="0 0 %g %g"`, w, h), 1) + doc[i+len(tag):]
+			im.doc = imageDoc(doc, attrs["preserveAspectRatio"])
+		}
 	}
 	if sized && nw > 0 && nh > 0 && w > 0 && h > 0 {
 		if ax, ay, slice := aspect(attrs["preserveAspectRatio"]); ax >= 0 {

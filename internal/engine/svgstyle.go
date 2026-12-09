@@ -602,6 +602,11 @@ func (w *svgWriter) attrs(c *xhtml.Node, props map[string]string, env svgEnv, ro
 			}
 		}
 	}
+	if !root {
+		if v, ok := w.cssMask(c, out, props); ok {
+			out = setAttr(out, "mask", v)
+		}
+	}
 	if c.Data == "text" || c.Data == "tspan" || c.Data == "textPath" {
 		// Text shadows take the alpha of the fill, which is split off
 		// here as it was written; shapes get theirs in open.
@@ -883,6 +888,24 @@ func (w *svgWriter) element(c *xhtml.Node, env svgEnv, root bool, extra [][2]str
 		attrs = setAttr(drop("href", "xlink:href"), "href", data)
 		w.open("image", attrs)
 		w.b.WriteString("</image>")
+		return
+	case c.Data == "feImage":
+		// So is the image of an feImage; one of an element stays.
+		href := strings.TrimSpace(attrOf(c, "href"))
+		if href == "" {
+			href = strings.TrimSpace(attrOf(c, "xlink:href"))
+		}
+		if href != "" && !strings.HasPrefix(href, "#") {
+			attrs = drop("href", "xlink:href")
+			if data := w.d.svgImageData(href, w.st); data != "" {
+				attrs = append(attrs, [2]string{"href", data})
+			} else if !w.d.failed[resolveURL(w.d.baseURL, href)] {
+				w.pending = true
+			}
+		}
+		w.open(c.Data, attrs)
+		w.children(c, kenv)
+		w.b.WriteString("</" + c.Data + ">")
 		return
 	case c.Data == "svg" && !root:
 		w.viewport(c, env, extra)

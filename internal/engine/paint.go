@@ -945,6 +945,11 @@ func (p *painter) group(b *Box, st *Style, ref Rect) func() {
 		bst := *st
 		bst.Filters = st.Backdrop
 		op.Backdrop = p.l.doc.refFilters(usedFilters(&bst), ref)
+		// The backdrop is tainted, as it may show content of other
+		// origins: an SVG filter does not displace by it.
+		for i := range op.Backdrop {
+			op.Backdrop[i].Tainted = true
+		}
 		op.R = ref
 		if rad := usedRadii(st, ref); !rad.zero() {
 			op.Pts = roundPath(ref, rad)

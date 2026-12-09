@@ -7,6 +7,8 @@ import (
 	"math"
 	"regexp"
 	"strings"
+
+	"github.com/srwiley/rasterx"
 )
 
 // Elements that a drawn element can refer to, which the markup an
@@ -19,17 +21,22 @@ var refTargets = map[string]bool{
 var parAttrRe = regexp.MustCompile(`\spreserveAspectRatio\s*=\s*("[^"]*"|'[^']*')`)
 
 // image draws the image of the feImage n into out: an element of the
-// document, drawn in the user space of the filtered element, or an SVG
-// image in a data: URL, fitted into the subregion as its
-// preserveAspectRatio says. Other images are not loaded: transparent.
+// document, drawn in the user space of the filtered element, or an image
+// in a data: URL, fitted into the subregion as its preserveAspectRatio
+// says. Other images are not loaded: transparent.
 func (c *fctx) image(out *fimg, n *xnode, linear bool) {
 	href := strings.TrimSpace(n.attrs["href"])
+	if href == "" {
+		href = strings.TrimSpace(n.attrs["xlink:href"])
+	}
 	cur := color.RGBA{c.sp.Color.R, c.sp.Color.G, c.sp.Color.B, 255}
 	var img *image.RGBA
 	if id, ok := strings.CutPrefix(href, "#"); ok {
 		img = c.elementImage(n, id, cur)
 	} else if doc, frag, ok := dataSVG(href); ok {
 		img = c.svgImage(out, n, WithFragment(doc, frag), cur)
+	} else {
+		img = c.rasterImage(out, n, href)
 	}
 	if img == nil {
 		return
@@ -125,5 +132,29 @@ func (c *fctx) svgImage(out *fimg, n *xnode, doc string, cur color.RGBA) *image.
 		return nil
 	}
 	img.Rect = img.Rect.Add(image.Pt(out.r.x0, out.r.y0))
+	return img
+}
+
+// rasterImage draws the raster image in the data: URL href fitted into
+// the subregion of out, as an <image> element of that size and the
+// preserveAspectRatio of the feImage n draws it, into an image of the
+// buffer.
+func (c *fctx) rasterImage(out *fimg, n *xnode, href string) *image.RGBA {
+	if out.r.empty() {
+		return nil
+	}
+	u := out.user
+	attrs := map[string]string{"href": href, "x": fmt.Sprint(u[0]), "y": fmt.Sprint(u[1]),
+		"width": fmt.Sprint(u[2]), "height": fmt.Sprint(u[3])}
+	if par, ok := n.attrs["preserveAspectRatio"]; ok {
+		attrs["preserveAspectRatio"] = par
+	}
+	x, y, w, h, im := imageElement(attrs, c.sp.VW, c.sp.VH)
+	if im == nil || im.img == nil || w <= 0 || h <= 0 {
+		return nil
+	}
+	img := image.NewRGBA(image.Rect(0, 0, c.w, c.h))
+	m := rasterx.Matrix2D{A: c.sp.A, D: c.sp.D, E: c.sp.C, F: c.sp.F}.Mult(rasterx.Identity.Translate(x, y).Scale(w, h))
+	im.draw(img, m, color.RGBA{})
 	return img
 }
