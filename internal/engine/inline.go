@@ -354,6 +354,10 @@ func (z *itemizer) word(st *Style, f Font, s string, wrap bool) {
 		if p.kind == itAtomic && glue(first) {
 			// A glue character keeps an atomic inline on its line.
 			p.breakAfter = false
+		} else if p.kind == itAtomic {
+			if w, ok := z.boundaryWrap(); ok && w {
+				p.breakAfter = true
+			}
 		}
 		break
 	}
@@ -1006,7 +1010,16 @@ func (z *itemizer) walk(k *Box) {
 		if k.st.WSTrim&trimBefore != 0 && trimsAround(k) {
 			z.trimEnd(0, false)
 		}
-		if n := len(z.items); n > 0 && wrap && !z.endsInGlue() {
+		if w, ok := z.boundaryWrap(); ok {
+			// Past inline box edges: the break goes after the content
+			// before them.
+			for n := len(z.items) - 1; n >= 0 && w && !z.endsInGlue(); n-- {
+				if p := &z.items[n]; p.kind != itOpen && p.kind != itClose {
+					p.breakAfter = true
+					break
+				}
+			}
+		} else if n := len(z.items); n > 0 && wrap && !z.endsInGlue() {
 			z.items[n-1].breakAfter = true
 		}
 		z.add(it)
@@ -1015,6 +1028,35 @@ func (z *itemizer) walk(k *Box) {
 			z.dropWS = trimAfter
 		}
 	}
+}
+
+// boundaryWrap tells whether the line may wrap at the end of the items,
+// when inline box edges separate it from the content before: the
+// nearest common ancestor of the two sides decides, the parent of the
+// outermost box whose edge is passed. ok is false without such edges.
+func (z *itemizer) boundaryWrap() (wrap, ok bool) {
+	// The last end edge, or else the first start edge, is of the
+	// outermost box.
+	var lastClose, firstOpen *Box
+	for n := len(z.items) - 1; n >= 0; n-- {
+		p := &z.items[n]
+		if p.kind != itOpen && p.kind != itClose {
+			break
+		}
+		if p.kind == itClose && lastClose == nil {
+			lastClose = p.box
+		} else if p.kind == itOpen {
+			firstOpen = p.box
+		}
+	}
+	outer := lastClose
+	if outer == nil {
+		outer = firstOpen
+	}
+	if outer == nil || outer.parent == nil {
+		return false, false
+	}
+	return !outer.parent.st.NoWrap, true
 }
 
 func (l *layouter) itemize(b *Box, measure bool) []item {

@@ -53,9 +53,6 @@ css/css-text/letter-spacing/letter-spacing-percent-001.html
 css/css-text/line-break/line-break-loose-015.xht
 css/css-text/line-breaking/line-breaking-014.html
 css/css-text/line-breaking/line-breaking-022.html
-css/css-text/line-breaking/line-breaking-030.html
-css/css-text/line-breaking/line-breaking-031.html
-css/css-text/line-breaking/line-breaking-032.html
 css/css-text/line-breaking/line-breaking-ic-003.html
 css/css-text/line-breaking/segment-break-transformation-currency-001.html
 css/css-text/line-breaking/segment-break-transformation-punctuation-001.html
