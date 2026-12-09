@@ -12,10 +12,6 @@ css/css-masking/clip-path/clip-path-nested-clippath-zoom.html
 css/css-masking/clip-path/clip-path-path-003.html
 css/css-masking/clip-path/clip-path-path-with-zoom-001.html
 css/css-masking/clip-path/clip-path-path-with-zoom-002.html
-css/css-masking/clip-path/clip-path-shape-007.html
-css/css-masking/clip-path/clip-path-shape-008.html
-css/css-masking/clip-path/clip-path-shape-009.html
-css/css-masking/clip-path/clip-path-shape-010.html
 css/css-masking/clip-path/clip-path-shape-foreignobject-non-zero-xy.html
 css/css-masking/clip-path/clip-path-shape-svg-rotated-container.html
 css/css-masking/clip-path/clip-path-strokeBox-1b.html

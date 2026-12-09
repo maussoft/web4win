@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image/color"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -26,6 +27,9 @@ func (p *painter) clipPathRef(u string, gm geom) (MaskClip, bool) {
 		return MaskClip{}, false
 	}
 	box, _ := gm.refBox("border-box")
+	if c, ok := p.clipPathShape(n, box); ok {
+		return c, true
+	}
 	var b strings.Builder
 	q := *p
 	q.svgVP = [2]float64{box.W / p.l.scale, box.H / p.l.scale}
@@ -49,6 +53,68 @@ func (p *painter) clipPathRef(u string, gm geom) (MaskClip, bool) {
 		ops = []Op{}
 	}
 	return MaskClip{Ops: ops}, true
+}
+
+// clipPathShape returns the clip of a <clipPath> n that is one plain
+// <path> in the user space of the box, as the polygons a path() of
+// clip-path gives: drawn the same way, the two clip the same pixels. It
+// reports false for other clip paths, which are drawn as SVG images.
+func (p *painter) clipPathShape(n *html.Node, box Rect) (MaskClip, bool) {
+	plain := func(e *html.Node, keys ...string) bool {
+		for _, a := range e.Attr {
+			switch a.Key {
+			case "id", "clip-rule", "clipPathUnits", "fill", "stroke", "fill-rule":
+				continue
+			}
+			if !slices.Contains(keys, a.Key) {
+				return false
+			}
+		}
+		return true
+	}
+	styled := func(e *html.Node) bool {
+		if p.l.doc.index == nil {
+			return false
+		}
+		for _, r := range p.l.doc.index.match(e, nil) {
+			if !r.ua {
+				return true
+			}
+		}
+		return false
+	}
+	if !plain(n) || styled(n) {
+		return MaskClip{}, false
+	}
+	var path *html.Node
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		switch {
+		case c.Type == html.TextNode && strings.TrimSpace(c.Data) == "", c.Type == html.CommentNode:
+		case c.Type == html.ElementNode && c.Namespace == "svg" && c.Data == "path" && path == nil:
+			path = c
+		default:
+			return MaskClip{}, false
+		}
+	}
+	if path == nil || !plain(path, "d") || styled(path) {
+		return MaskClip{}, false
+	}
+	cmds, ok := parsePathData(attrOf(path, "d"))
+	if !ok || len(cmds) == 0 {
+		return MaskClip{}, false
+	}
+	sc := p.l.scale
+	paths := flattenPath(cmds, Rect{0, 0, box.W / sc, box.H / sc})
+	for _, ps := range paths {
+		for i, q := range ps {
+			ps[i] = Point{box.X + q.X*sc, box.Y + q.Y*sc}
+		}
+	}
+	rule := attrOf(path, "clip-rule")
+	if rule == "" {
+		rule = attrOf(n, "clip-rule")
+	}
+	return MaskClip{Paths: paths, EvenOdd: rule == "evenodd"}, true
 }
 
 // clipArea returns the area that a clip or mask of SVG content is drawn
