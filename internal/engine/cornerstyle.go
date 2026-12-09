@@ -104,31 +104,52 @@ func (s *Style) parseRadiusCorner(ws []string) ([2]css.Length, bool) {
 	return t.Radius[0], true
 }
 
-// parseSideRadius parses the radii of the corners of a side or of one
-// corner: the radius of each corner, one or two lengths, the corners
-// separated by a slash.
+// parseSideRadius parses the radii of the corners of a side, as
+// border-radius does those of the box: one or two horizontal radii, in the
+// order of the corners, and after a slash one or two vertical ones. Of
+// one corner it is the value of border-top-left-radius.
 func (s *Style) parseSideRadius(ws []string, corners int) ([][2]css.Length, bool) {
-	var out [][2]css.Length
-	group := []string{}
-	for i := 0; i <= len(ws); i++ {
-		if i < len(ws) && ws[i] != "/" {
-			group = append(group, ws[i])
-			continue
-		}
-		r, ok := s.parseRadiusCorner(group)
-		if !ok {
-			return nil, false
-		}
-		out = append(out, r)
-		group = []string{}
+	if corners == 1 {
+		r, ok := s.parseRadiusCorner(ws)
+		return [][2]css.Length{r}, ok
 	}
-	if len(out) > corners {
+	hs, vs := ws, []string(nil)
+	for i, w := range ws {
+		if w == "/" {
+			hs, vs = ws[:i], ws[i+1:]
+			if len(vs) == 0 {
+				return nil, false
+			}
+			break
+		}
+	}
+	two := func(ws []string) ([2]css.Length, bool) {
+		if len(ws) == 0 || len(ws) > 2 {
+			return [2]css.Length{}, false
+		}
+		a, ok := s.parseRadiusCorner(ws[:1])
+		if !ok {
+			return [2]css.Length{}, false
+		}
+		b := a
+		if len(ws) == 2 {
+			if b, ok = s.parseRadiusCorner(ws[1:]); !ok {
+				return [2]css.Length{}, false
+			}
+		}
+		return [2]css.Length{a[0], b[0]}, true
+	}
+	h, ok := two(hs)
+	if !ok {
 		return nil, false
 	}
-	for len(out) < corners {
-		out = append(out, out[0])
+	v := h
+	if vs != nil {
+		if v, ok = two(vs); !ok {
+			return nil, false
+		}
 	}
-	return out, true
+	return [][2]css.Length{{h[0], v[0]}, {h[1], v[1]}}, true
 }
 
 // setSideRadius sets a border-radius shorthand of a side, such as
