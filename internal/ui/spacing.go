@@ -1,6 +1,10 @@
 package ui
 
-import "math"
+import (
+	"math"
+
+	"github.com/maussoft/web4win/internal/engine"
+)
 
 // spacedAdvances returns the advance of each UTF-16 unit of s for drawing
 // it with letter-spacing, as the lpDx of ExtTextOut. ext holds the
@@ -16,13 +20,14 @@ import "math"
 func spacedAdvances(s string, ext []int32, frac, spacing float64, spaced func(rune) bool) []int32 {
 	dx := make([]int32, len(ext))
 	j, extra, prev := 0, 0.0, 0.0
-	for _, r := range s {
+	rs := []rune(s)
+	for i, r := range rs {
 		n := 1
 		if r >= 0x10000 {
 			n = 2 // a surrogate pair
 		}
 		for k := 0; k < n && j < len(ext); k++ {
-			if k == n-1 && spaced(r) {
+			if k == n-1 && engine.SpacedAt(rs, i, spaced, false) {
 				extra += spacing
 			}
 			end := math.Round(frac + float64(ext[j]) + extra)

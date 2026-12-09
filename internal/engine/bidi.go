@@ -3,6 +3,7 @@ package engine
 import (
 	"slices"
 	"strings"
+	"unicode"
 
 	"golang.org/x/text/unicode/bidi"
 )
@@ -711,9 +712,32 @@ func spacedRunes(s string) int {
 }
 
 // Spaced tells whether letter-spacing spaces r, as spacedRunes counts it:
-// for the painters, which add the spacing letter by letter.
+// combining marks are spaced with the character they combine with.
 func Spaced(r rune) bool {
-	return !isBidiFormat(r) && !Cursive(r) && !(r >= 0x200b && r <= 0x200d || r >= 0x2060 && r <= 0x2064 || r == 0xfeff || r == 0x034f || r == 0x180e)
+	return !isBidiFormat(r) && !Cursive(r) && !isMark(r) && !(r >= 0x200b && r <= 0x200d || r >= 0x2060 && r <= 0x2064 || r == 0xfeff || r == 0x034f || r == 0x180e)
+}
+
+func isMark(r rune) bool {
+	return r >= 0x300 && unicode.In(r, unicode.Mn, unicode.Mc, unicode.Me)
+}
+
+// SpacedAt tells whether letter-spacing goes after rs[i], for the
+// painters, which add it character by character: after the last
+// character of a cluster whose first character is spaced. In reversed
+// text, as VisualText makes it, the marks come before that character.
+func SpacedAt(rs []rune, i int, spaced func(rune) bool, reversed bool) bool {
+	if reversed {
+		return !isMark(rs[i]) && spaced(rs[i])
+	}
+	if i+1 < len(rs) && isMark(rs[i+1]) {
+		return false
+	}
+	for j := i; j >= 0; j-- {
+		if !isMark(rs[j]) {
+			return spaced(rs[j])
+		}
+	}
+	return false
 }
 
 func (l *layouter) textWidth(st *Style, f Font, s string) float64 {

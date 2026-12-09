@@ -439,6 +439,10 @@ func (f *Font) runs(text string) []textRun {
 
 func joiner(r rune) bool { return r == 0x200d || r == 0x200c }
 
+// spacedRune tells whether letter-spacing spaces the cluster that
+// starts with r.
+func spacedRune(r rune) bool { return !unspaced(r) }
+
 // unspaced tells whether letter-spacing leaves out the space after r.
 func unspaced(r rune) bool { return joiner(r) || engine.Cursive(r) }
 
@@ -600,9 +604,10 @@ func (f *Font) drawShaped(d *font.Drawer, ct *colorTarget, text string, c engine
 			t = engine.VisualText(t)
 		}
 		if spacing != 0 {
-			for _, c := range t {
+			rs := []rune(t)
+			for i, c := range rs {
 				d.DrawString(string(c))
-				if !unspaced(c) {
+				if engine.SpacedAt(rs, i, spacedRune, rtl) {
 					d.Dot.X += fixed.Int26_6(spacing * 64)
 				}
 			}
