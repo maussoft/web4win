@@ -147,7 +147,7 @@ type svgKey struct {
 // inlineSVG draws an inline <svg> element at w by h device pixels, with c
 // as its currentColor. It returns nil when it cannot be drawn. The images
 // are kept, as a page is painted again on every scroll.
-func (d *Document) inlineSVG(n *html.Node, w, h int, scale float64, c css.Color) image.Image {
+func (d *Document) inlineSVG(n *html.Node, w, h int, scale float64, c css.Color, fonts FontSource) image.Image {
 	key := svgKey{n: n, w: w, h: h, c: c}
 	if img, ok := d.svgs[key]; ok {
 		return img
@@ -156,7 +156,7 @@ func (d *Document) inlineSVG(n *html.Node, w, h int, scale float64, c css.Color)
 	if ns := d.styles[n]; ns != nil {
 		st = ns.st
 	}
-	src := d.svgMarkup(n, st, float64(w)/scale, float64(h)/scale)
+	src := d.svgMarkup(n, st, float64(w)/scale, float64(h)/scale, fonts)
 	var img image.Image
 	if rgba, err := svg.RenderInline(src, w, h, scale, color.RGBA{c.R, c.G, c.B, 255}); err == nil {
 		img = rgba

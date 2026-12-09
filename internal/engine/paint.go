@@ -1713,7 +1713,7 @@ func (p *painter) replaced(b *Box) {
 	}
 	if b.node != nil && b.node.DataAtom == atom.Svg {
 		w, h := int(math.Round(cr.W)), int(math.Round(cr.H))
-		if img := p.l.doc.inlineSVG(b.node, w, h, p.l.scale, st.Color); img != nil {
+		if img := p.l.doc.inlineSVG(b.node, w, h, p.l.scale, st.Color, p.l.fonts); img != nil {
 			p.emit(Op{Kind: OpImage, R: Rect{math.Round(cr.X), math.Round(cr.Y), float64(w), float64(h)}, Img: img})
 		}
 		return

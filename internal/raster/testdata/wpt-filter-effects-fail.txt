@@ -11,7 +11,6 @@ css/filter-effects/blur-text.html
 css/filter-effects/feComposite-intersection-feTile-input-svg.html
 css/filter-effects/feDropShadow-negative-deviation.svg
 css/filter-effects/feGaussianBlur-negative-deviation.svg
-css/filter-effects/feImage-with-text-viewport-dependence.html
 css/filter-effects/feimage-svg-root-preserveaspectratio.html
 css/filter-effects/filter-external-002-test.html
 css/filter-effects/filter-function-cross-origin-iframe-001.sub.html

@@ -213,8 +213,11 @@ func (p *painter) svgElement(b *strings.Builder, root, c *html.Node, clip bool, 
 	}
 	switch c.Data {
 	case "rect", "circle", "ellipse", "path", "polygon", "polyline", "line", "g":
+	case "text":
+		b.WriteString(p.l.doc.svgTextMarkup(c, p.l.fonts, p.svgVP, true))
+		return
 	default:
-		return // text is not drawn, nor what is not a shape
+		return // what is not a shape is not drawn
 	}
 	if v := svgStyleAttr(c, "visibility"); v == "hidden" || v == "collapse" {
 		if c.Data != "g" {

@@ -1,0 +1,797 @@
+package engine
+
+import (
+	"math"
+	"strconv"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/maussoft/web4win/internal/css"
+	xhtml "golang.org/x/net/html"
+)
+
+// SVG text is drawn as the outlines of its glyphs: a <text> element is
+// written out as groups for it and its <tspan> elements, with a path for
+// each run of glyphs, placed as its x, y, dx, dy and rotate attributes,
+// text-anchor and dominant-baseline say. Fonts that do not give their
+// outlines draw no SVG text.
+
+// Outliner is a Font that gives the outlines of its glyphs.
+type Outliner interface {
+	// Outline returns the outlines of the glyphs of text as SVG path
+	// data, scaled by k with the pen at x, y on the baseline and y
+	// down, and the advance of the pen, scaled.
+	Outline(text string, x, y, k float64) (d string, advance float64)
+}
+
+// svgFontProps are the properties of the font of SVG text, besides
+// font-size, which the environment keeps in user units.
+var svgFontProps = []string{"font", "font-family", "font-weight", "font-style", "font-stretch", "font-width", "font-variant",
+	"font-variant-caps", "font-variant-ligatures", "font-variant-numeric", "font-variant-east-asian", "font-variant-position",
+	"font-feature-settings", "font-variation-settings", "font-kerning", "font-size-adjust", "font-synthesis",
+	"font-synthesis-weight", "font-synthesis-style", "font-optical-sizing", "letter-spacing", "word-spacing", "text-transform", "line-height", "text-shadow"}
+
+// svgTextEnv is what the text of an element inherits.
+type svgTextEnv struct {
+	font     *Style // the font, its size aside
+	anchor   string // text-anchor
+	baseline string // dominant-baseline
+	// The white space handling: "" collapses, "preserve" (xml:space)
+	// keeps spaces, "pre", "pre-wrap" and "pre-line" also break lines.
+	space  string
+	hidden bool // visibility: hidden or collapse
+	// paint-order puts the stroke under the fill.
+	strokeFirst bool
+	// A vertical writing-mode: the text is laid out as horizontal text
+	// turned a quarter clockwise, its lines from the right, or from the
+	// left with lr.
+	vertical, lr bool
+	letter       float64
+	word         float64
+}
+
+// textEnv returns the text environment of the element c, of
+// properties props and attributes attrs, within env.
+func (w *svgWriter) textEnv(c *xhtml.Node, props map[string]string, attrs [][2]string, env svgEnv) svgTextEnv {
+	t := env.text
+	if t.font == nil {
+		t.font = &Style{FontFamily: []string{"serif"}, FontWeight: 400, FontSize: 16, scale: 1}
+		if w.st != nil {
+			t.font = w.st
+		}
+	}
+	get := func(k string) string {
+		v := ""
+		for _, a := range attrs {
+			if a[0] == k {
+				v = a[1]
+			}
+		}
+		if p, ok := props[k]; ok {
+			v = p
+		}
+		return strings.TrimSpace(v)
+	}
+	var font *Style
+	for _, p := range svgFontProps {
+		v := get(p)
+		if v == "" {
+			v = strings.TrimSpace(attrOf(c, p))
+		}
+		if v == "" {
+			continue
+		}
+		if font == nil {
+			font = t.font.inherit()
+			font.scale = max(t.font.scale, 1e-9)
+		}
+		font.set(p, v, t.font, w.d.baseURL)
+	}
+	if font != nil {
+		t.font = font
+		t.letter, t.word = font.LetterSpacing, font.WordSpacing
+	}
+	if v := strings.ToLower(get("text-anchor")); v != "" {
+		t.anchor = v
+	}
+	if v := strings.ToLower(get("dominant-baseline")); v != "" {
+		t.baseline = v
+	}
+	if po := strings.Fields(strings.ToLower(get("paint-order"))); len(po) > 0 {
+		t.strokeFirst = po[0] == "stroke" || po[0] == "markers" && len(po) > 1 && po[1] == "stroke"
+	}
+	switch strings.ToLower(get("writing-mode")) {
+	case "tb", "tb-rl", "vertical-rl", "sideways-rl":
+		t.vertical, t.lr = true, false
+	case "vertical-lr", "sideways-lr":
+		t.vertical, t.lr = true, true
+	case "horizontal-tb", "lr", "lr-tb", "rl", "rl-tb":
+		t.vertical = false
+	}
+	if v := strings.ToLower(get("visibility")); v != "" {
+		t.hidden = v == "hidden" || v == "collapse"
+	}
+	for _, a := range c.Attr {
+		if a.Key == "xml:space" || a.Key == "space" && strings.Contains(a.Namespace, "xml") {
+			if a.Val == "preserve" {
+				t.space = "preserve"
+			} else {
+				t.space = ""
+			}
+		}
+	}
+	switch ws := strings.ToLower(get("white-space")); ws {
+	case "pre", "pre-wrap", "pre-line":
+		t.space = ws
+	case "break-spaces":
+		t.space = "pre-wrap"
+	case "normal", "nowrap":
+		t.space = ""
+	}
+	return t
+}
+
+// svgTextChar is a character of SVG text, with what places it.
+type svgTextChar struct {
+	r                 rune
+	node              *xhtml.Node // the text node it is in
+	x, y, dx, dy, rot float64
+	hasX, hasY, hasR  bool
+	brk               bool // a line break, not drawn
+	wrap              bool // the first of a line that is wrapped
+}
+
+// svgTextRun is a run of glyphs drawn as one path.
+type svgTextRun struct {
+	node   *xhtml.Node
+	text   string
+	font   Outliner
+	k      float64 // the scale of the font
+	x, y   float64
+	rot    float64
+	hasR   bool
+	hidden bool
+	// the stroke goes under the fill
+	strokeFirst bool
+}
+
+// svgTextElem is an element of SVG text: where its characters are, and
+// what it inherits.
+type svgTextElem struct {
+	n          *xhtml.Node
+	start, end int
+	env        svgEnv
+	attrs      [][2]string
+	unboxed    bool // display: contents: its attributes do not count
+}
+
+// text writes the <text> element c, of attributes attrs; env is what it
+// inherits, kenv what its content does.
+func (w *svgWriter) text(c *xhtml.Node, attrs [][2]string, kenv svgEnv) {
+	vert := kenv.text.vertical
+	var chars []svgTextChar
+	var elems []*svgTextElem
+	byNode := map[*xhtml.Node]*svgTextElem{}
+	// envs holds the environment of the content of each element.
+	envs := map[*xhtml.Node]svgEnv{c: kenv}
+	space := false    // the last character is a collapsible space
+	wrapNext := false // the next character starts a line
+	var gather func(n *xhtml.Node, env svgEnv, a [][2]string)
+	gather = func(n *xhtml.Node, env svgEnv, a [][2]string) {
+		e := &svgTextElem{n: n, start: len(chars), env: env, attrs: a}
+		elems = append(elems, e)
+		byNode[n] = e
+		envs[n] = env
+		for k := n.FirstChild; k != nil; k = k.NextSibling {
+			switch k.Type {
+			case xhtml.TextNode:
+				data := k.Data
+				if tt := env.text.font.TextTransform; tt != "" && tt != "none" {
+					mid := len(chars) > 0 && (unicode.IsLetter(chars[len(chars)-1].r) || unicode.IsDigit(chars[len(chars)-1].r))
+					data = transform(data, env.text.font, mid)
+				}
+				for _, r := range data {
+					switch env.text.space {
+					case "preserve":
+						if r == '\n' || r == '\r' || r == '\t' {
+							r = ' '
+						}
+					case "pre", "pre-wrap":
+						if r == '\r' {
+							continue
+						}
+						if r == '\t' {
+							r = ' '
+						}
+					case "pre-line":
+						if r == '\r' {
+							continue
+						}
+						if r == '\t' {
+							r = ' '
+						}
+						if r == '\n' {
+							// The spaces around a break collapse into
+							// one at the end of the line, as browsers
+							// lay it out.
+							for len(chars) > 0 && chars[len(chars)-1].r == ' ' {
+								chars = chars[:len(chars)-1]
+							}
+							space, wrapNext = true, true
+							chars = append(chars, svgTextChar{r: ' ', node: k})
+							continue
+						}
+						if r == ' ' && space {
+							continue
+						}
+						space = r == ' '
+					default:
+						if r == '\n' || r == '\r' {
+							continue
+						}
+						if r == '\t' {
+							r = ' '
+						}
+						if r == ' ' && (space || len(chars) == 0) {
+							continue
+						}
+						space = r == ' '
+					}
+					chars = append(chars, svgTextChar{r: r, node: k, brk: r == '\n', wrap: wrapNext})
+					wrapNext = false
+				}
+			case xhtml.ElementNode:
+				if k.Namespace != "svg" || k.Data != "tspan" && k.Data != "a" {
+					continue
+				}
+				props, kenv := w.props(k, env)
+				if strings.EqualFold(props["display"], "none") || strings.EqualFold(attrOf(k, "display"), "none") {
+					continue
+				}
+				if !svgConditionsPass(k) {
+					continue
+				}
+				ka := w.attrs(k, props, env, false)
+				if strings.EqualFold(props["display"], "contents") {
+					idx := len(elems)
+					kenv.text = w.textEnv(k, props, ka, kenv)
+					gather(k, kenv, svgInherited(ka))
+					elems[idx].unboxed = true
+					continue
+				}
+				kenv.fs = svgFontSize(ka, props, env.fs, kenv.fs)
+				kenv.text = w.textEnv(k, props, ka, kenv)
+				gather(k, kenv, ka)
+			}
+		}
+		e.end = len(chars)
+	}
+	gather(c, kenv, attrs)
+	if kenv.text.space == "" || kenv.text.space == "pre-line" {
+		// Spaces at the end go.
+		for len(chars) > 0 && chars[len(chars)-1].r == ' ' {
+			chars = chars[:len(chars)-1]
+		}
+		for _, e := range elems {
+			e.start, e.end = min(e.start, len(chars)), min(e.end, len(chars))
+		}
+	}
+	// The positions of the attributes, the inner elements over the
+	// outer ones.
+	for _, e := range elems {
+		if e.unboxed {
+			continue
+		}
+		set := func(name string, base float64, f func(ch *svgTextChar, v float64)) {
+			vals := strings.FieldsFunc(attrOf(e.n, name), func(r rune) bool { return r == ',' || r == ' ' || r == '\t' || r == '\n' || r == '\r' })
+			for i, s := range vals {
+				if e.start+i >= e.end {
+					break
+				}
+				v, ok := svgTextLength(s, base, e.env.fs)
+				if !ok {
+					break
+				}
+				if unicode.Is(unicode.Mn, chars[e.start+i].r) {
+					// A mark stays with its base.
+					continue
+				}
+				f(&chars[e.start+i], v)
+			}
+		}
+		if vert {
+			// In the turned frame x is down and y is left.
+			set("y", w.vp[1], func(ch *svgTextChar, v float64) { ch.x, ch.hasX = v, true })
+			set("x", w.vp[0], func(ch *svgTextChar, v float64) { ch.y, ch.hasY = -v, true })
+			set("dy", w.vp[1], func(ch *svgTextChar, v float64) { ch.dx = v })
+			set("dx", w.vp[0], func(ch *svgTextChar, v float64) { ch.dy = -v })
+		} else {
+			set("x", w.vp[0], func(ch *svgTextChar, v float64) { ch.x, ch.hasX = v, true })
+			set("y", w.vp[1], func(ch *svgTextChar, v float64) { ch.y, ch.hasY = v, true })
+			set("dx", w.vp[0], func(ch *svgTextChar, v float64) { ch.dx = v })
+			set("dy", w.vp[1], func(ch *svgTextChar, v float64) { ch.dy = v })
+		}
+		rots := strings.FieldsFunc(attrOf(e.n, "rotate"), func(r rune) bool { return r == ',' || r == ' ' || r == '\t' || r == '\n' || r == '\r' })
+		for i := e.start; i < e.end && len(rots) > 0; i++ {
+			s := rots[min(i-e.start, len(rots)-1)]
+			v, ok := svgTextLength(s, 0, 0)
+			if !ok {
+				break
+			}
+			if unicode.Is(unicode.Mn, chars[i].r) {
+				continue
+			}
+			chars[i].rot, chars[i].hasR = v, true
+		}
+	}
+	// The element each character is in.
+	elemOf := make([]*svgTextElem, len(chars))
+	for _, e := range elems {
+		for i := e.start; i < e.end; i++ {
+			elemOf[i] = e
+		}
+	}
+	// Runs of glyphs, in chunks that text-anchor moves.
+	var runs []svgTextRun
+	type chunk struct {
+		x0, x1 float64 // where the pen starts and ends
+		start  int     // the first run
+		anchor string
+	}
+	var chunks []*chunk
+	px, py := 0.0, 0.0
+	type fontKey struct {
+		st *Style
+		fs float64
+	}
+	fonts := map[fontKey]Font{}
+	fontOf := func(e *svgTextElem) Font {
+		st := e.env.text.font
+		k := fontKey{st, e.env.fs}
+		if f, ok := fonts[k]; ok {
+			return f
+		}
+		var f Font
+		if w.fonts != nil && st != nil && e.env.fs > 0 {
+			fd := w.d.fontDesc(st, w.fonts)
+			fd.Size = svgFontRef
+			fd.OpticalSize = 0
+			if ff, ok := w.fonts.Font(fd).(Outliner); ok {
+				f = ff.(Font)
+			}
+		}
+		fonts[k] = f
+		return f
+	}
+	if size := w.inlineSize(c, kenv); size > 0 {
+		w.wrapText(chars, elemOf, fontOf, size)
+	}
+	lineX := 0.0 // where lines start
+	if len(chars) > 0 && chars[0].hasX {
+		lineX = chars[0].x
+	}
+	newLine := false
+	for i := 0; i < len(chars); {
+		e := elemOf[i]
+		ch := chars[i]
+		if ch.brk || ch.wrap {
+			// A line break: the next line starts below, at the x
+			// of the first.
+			lh := e.env.fs * 1.2
+			if st := e.env.text.font; st != nil && st.lineFactor > 0 {
+				lh = e.env.fs * st.lineFactor
+			} else if st != nil && st.LineHeight > 0 {
+				lh = st.LineHeight / max(st.scale, 1e-9)
+			}
+			if len(chunks) > 0 {
+				chunks[len(chunks)-1].x1 = px
+			}
+			px = lineX
+			if vert && kenv.text.lr {
+				py -= lh
+			} else {
+				py += lh
+			}
+			newLine = true
+			if ch.wrap {
+				chars[i].wrap = false
+			} else {
+				i++
+			}
+			continue
+		}
+		if ch.hasX || ch.hasY || len(chunks) == 0 || newLine {
+			if len(chunks) > 0 && !newLine {
+				chunks[len(chunks)-1].x1 = px
+			}
+			if ch.hasX {
+				px = ch.x
+			}
+			if ch.hasY {
+				py = ch.y
+			}
+			chunks = append(chunks, &chunk{start: len(runs), x0: px, anchor: e.env.text.anchor})
+			newLine = false
+		}
+		px += ch.dx
+		py += ch.dy
+		// The run goes on up to a character that is placed, or in
+		// another node.
+		j := i + 1
+		t := e.env.text
+		if !ch.hasR && t.letter == 0 && t.word == 0 {
+			for j < len(chars) && chars[j].node == ch.node && !chars[j].brk && !chars[j].wrap && !chars[j].hasX && !chars[j].hasY && chars[j].dx == 0 && chars[j].dy == 0 && !chars[j].hasR {
+				j++
+			}
+		}
+		var s strings.Builder
+		for _, c := range chars[i:j] {
+			s.WriteRune(c.r)
+		}
+		f := fontOf(e)
+		if f == nil {
+			i = j
+			continue
+		}
+		k := e.env.fs / svgFontRef
+		bl := t.baseline
+		if vert && (bl == "" || bl == "auto") {
+			bl = "central"
+		}
+		by := svgBaseline(f, bl) * k
+		_, adv := f.(Outliner).Outline(s.String(), 0, 0, k)
+		runs = append(runs, svgTextRun{node: ch.node, text: s.String(), font: f.(Outliner), k: k, x: px, y: py + by, rot: ch.rot, hasR: ch.hasR,
+			hidden: t.hidden, strokeFirst: t.strokeFirst})
+		px += adv + t.letter*float64(utf8.RuneCountInString(s.String()))
+		if s.String() == " " {
+			px += t.word
+		}
+		i = j
+	}
+	if len(chunks) > 0 {
+		chunks[len(chunks)-1].x1 = px
+	}
+	// text-anchor moves each chunk by its advance.
+	for k, ck := range chunks {
+		end := len(runs)
+		if k+1 < len(chunks) {
+			end = chunks[k+1].start
+		}
+		width := ck.x1 - ck.x0
+		shift := 0.0
+		switch ck.anchor {
+		case "middle":
+			shift = -width / 2
+		case "end":
+			shift = -width
+		}
+		for r := ck.start; r < end; r++ {
+			runs[r].x += shift
+		}
+	}
+	byText := map[*xhtml.Node][]svgTextRun{}
+	for _, r := range runs {
+		byText[r.node] = append(byText[r.node], r)
+	}
+	// shadowPaint is the paint of a fill or stroke v in the shadow sh.
+	shadowPaint := func(v string, sh *Shadow) string {
+		lv := strings.ToLower(strings.TrimSpace(v))
+		if lv == "" || lv == "none" {
+			return "none"
+		}
+		col := sh.Color
+		if c, _, ok := css.ParseColor(lv); ok {
+			col.A = uint8(math.Round(float64(col.A) * float64(c.A) / 255))
+		}
+		return svgColorString(col)
+	}
+	var write func(n *xhtml.Node, a [][2]string, sh *Shadow)
+	var content func(n *xhtml.Node, sh *Shadow)
+	write = func(n *xhtml.Node, a [][2]string, sh *Shadow) {
+		var g [][2]string
+		for _, at := range a {
+			switch at[0] {
+			case "x", "y", "dx", "dy", "rotate", "textLength", "lengthAdjust", "id", "width", "height", "href", "xlink:href":
+				continue
+			case "fill", "stroke":
+				if w.clip {
+					continue
+				}
+				if sh != nil {
+					at[1] = shadowPaint(at[1], sh)
+				}
+			}
+			g = append(g, at)
+		}
+		if w.clip && n == c {
+			g = append(g, [2]string{"fill", "#000"}, [2]string{"stroke", "none"})
+		}
+		w.open("g", svgSplitAlpha(g))
+		if n == c && sh == nil && !w.clip {
+			// The shadows go under the text, the first on top.
+			shadows := kenv.text.font.TextShadow
+			sc := max(kenv.text.font.scale, 1e-9)
+			for i := len(shadows) - 1; i >= 0; i-- {
+				s := &shadows[i]
+				if s.Cur {
+					s2 := *s
+					s2.Color = kenv.color
+					s = &s2
+				}
+				fill := kenv.fill
+				if fill == "" {
+					fill = "black"
+				}
+				ga := [][2]string{{"transform", "translate(" + numStr(s.X/sc) + " " + numStr(s.Y/sc) + ")"},
+					{"fill", shadowPaint(fill, s)}, {"stroke", shadowPaint(kenv.strokePaint, s)}}
+				if s.Blur > 0 {
+					w.ids++
+					id := "w4w-text-shadow-" + strconv.Itoa(w.ids)
+					w.b.WriteString(`<filter id="` + id + `" x="-1" y="-1" width="3" height="3"><feGaussianBlur stdDeviation="` + numStr(s.Blur/sc/2) + `"/></filter>`)
+					ga = append(ga, [2]string{"filter", "url(#" + id + ")"})
+				}
+				w.open("g", svgSplitAlpha(ga))
+				content(n, s)
+				w.b.WriteString("</g>")
+			}
+		}
+		content(n, sh)
+		w.b.WriteString("</g>")
+	}
+	content = func(n *xhtml.Node, sh *Shadow) {
+		for k := n.FirstChild; k != nil; k = k.NextSibling {
+			switch k.Type {
+			case xhtml.TextNode:
+				for _, r := range byText[k] {
+					if r.hidden {
+						continue
+					}
+					d, _ := r.font.Outline(r.text, r.x, r.y, r.k)
+					if d == "" {
+						continue
+					}
+					pa := [][2]string{{"d", d}}
+					t := ""
+					if vert {
+						t = "rotate(90)"
+					}
+					if r.hasR && r.rot != 0 {
+						t += " rotate(" + numStr(r.rot) + " " + numStr(r.x) + " " + numStr(r.y) + ")"
+					}
+					if t != "" {
+						pa = append(pa, [2]string{"transform", strings.TrimSpace(t)})
+					}
+					if r.strokeFirst {
+						w.open("path", append(pa, [2]string{"fill", "none"}))
+						w.b.WriteString("</path>")
+						pa = append(pa, [2]string{"stroke", "none"})
+					}
+					w.open("path", pa)
+					w.b.WriteString("</path>")
+				}
+			case xhtml.ElementNode:
+				if e := byNode[k]; e != nil {
+					write(k, e.attrs, sh)
+				}
+			}
+		}
+	}
+	write(c, attrs, nil)
+}
+
+// svgFontRef is the size that the fonts of SVG text are asked for at:
+// their outlines are scaled to the font size, which may be a fraction of
+// a pixel.
+const svgFontRef = 500
+
+// svgBaseline returns how far below the y of text in font f its
+// alphabetic baseline is, for a dominant-baseline.
+func svgBaseline(f Font, b string) float64 {
+	asc, desc := f.Ascent(), f.Descent()
+	switch b {
+	case "central":
+		return (asc - desc) / 2
+	case "middle":
+		if xh, ok := f.(XHeighter); ok && xh.XHeight() > 0 {
+			return xh.XHeight() / 2
+		}
+		return (asc - desc) / 2
+	case "hanging":
+		return asc * 0.8
+	case "mathematical":
+		return asc / 2
+	case "text-before-edge", "text-top":
+		return asc
+	case "text-after-edge", "text-bottom", "ideographic":
+		return -desc
+	}
+	return 0
+}
+
+// svgTextLength parses a coordinate of SVG text: a length in user units,
+// or a percentage of base.
+func svgTextLength(s string, base, fs float64) (float64, bool) {
+	s = strings.TrimSpace(s)
+	if p, ok := strings.CutSuffix(s, "%"); ok {
+		v, ok := svgUserLength(p, fs)
+		return v / 100 * base, ok
+	}
+	v, ok := svgUserLength(s, fs)
+	if ok && (math.IsNaN(v) || math.IsInf(v, 0)) {
+		return 0, false
+	}
+	return v, ok
+}
+
+// svgFontSize returns the font size of an element of attributes attrs and
+// properties props, whose parent's is parent; cascaded is what the
+// properties gave it.
+func svgFontSize(attrs [][2]string, props map[string]string, parent, cascaded float64) float64 {
+	if _, ok := props["font-size"]; ok {
+		return cascaded
+	}
+	for _, a := range attrs {
+		if a[0] != "font-size" {
+			continue
+		}
+		v := strings.TrimSpace(a[1])
+		if p, ok := strings.CutSuffix(v, "%"); ok {
+			if f, ok := svgUserLength(p, parent); ok {
+				return parent * f / 100
+			}
+		} else if f, ok := svgUserLength(v, parent); ok && f >= 0 {
+			return f
+		}
+	}
+	return cascaded
+}
+
+// inlineSize returns the inline-size of the <text> element c, 0 for
+// none.
+func (w *svgWriter) inlineSize(c *xhtml.Node, env svgEnv) float64 {
+	props, _ := w.props(c, env)
+	v := strings.TrimSpace(props["inline-size"])
+	if v == "" {
+		v = strings.TrimSpace(attrOf(c, "inline-size"))
+	}
+	if v == "" {
+		return 0
+	}
+	f, ok := svgTextLength(v, w.vp[0], env.fs)
+	if !ok || f < 0 {
+		return 0
+	}
+	return f
+}
+
+// wrapText breaks the lines of chars that are wider than size at spaces,
+// which become line breaks.
+func (w *svgWriter) wrapText(chars []svgTextChar, elemOf []*svgTextElem, fontOf func(*svgTextElem) Font, size float64) {
+	adv := func(i int) float64 {
+		e := elemOf[i]
+		f, ok := fontOf(e).(Outliner)
+		if !ok {
+			return 0
+		}
+		_, a := f.Outline(string(chars[i].r), 0, 0, e.env.fs/svgFontRef)
+		return a + e.env.text.letter
+	}
+	lineW := 0.0
+	lastSpace := -1
+	for i := 0; i < len(chars); i++ {
+		ch := &chars[i]
+		if ch.brk {
+			lineW, lastSpace = 0, -1
+			continue
+		}
+		if ch.r == ' ' {
+			lastSpace = i
+			lineW += adv(i)
+			continue
+		}
+		a := adv(i)
+		if lineW+a > size && lastSpace >= 0 {
+			// The word goes to the next line.
+			chars[lastSpace+1].wrap = true
+			lineW = 0
+			for k := lastSpace + 1; k <= i; k++ {
+				lineW += adv(k)
+			}
+			lastSpace = -1
+			continue
+		}
+		lineW += a
+	}
+}
+
+// svgInherited returns the attributes of attrs that are inherited
+// properties, which an element unboxed by display: contents keeps for
+// its content.
+func svgInherited(attrs [][2]string) [][2]string {
+	var out [][2]string
+	for _, a := range attrs {
+		switch a[0] {
+		case "opacity", "filter", "clip-path", "mask", "transform", "display", "x", "y", "dx", "dy", "rotate",
+			"mix-blend-mode", "isolation", "id", "class", "style", "textLength", "lengthAdjust", "width", "height",
+			"href", "xlink:href", "viewBox", "preserveAspectRatio":
+			continue
+		}
+		out = append(out, a)
+	}
+	return out
+}
+
+// svgSplitAlpha writes the fills and strokes of attrs in colours that are
+// not opaque, which the renderer does not read, as opaque colours with
+// their alpha in fill-opacity and stroke-opacity.
+func svgSplitAlpha(attrs [][2]string) [][2]string {
+	for i := 0; i < len(attrs); i++ {
+		k := attrs[i][0]
+		if k != "fill" && k != "stroke" {
+			continue
+		}
+		v := strings.TrimSpace(attrs[i][1])
+		if !strings.Contains(v, "(") || strings.HasPrefix(strings.ToLower(v), "url(") {
+			continue
+		}
+		c, cur, ok := css.ParseColor(v)
+		if !ok || cur || c.A == 255 {
+			continue
+		}
+		a := float64(c.A) / 255
+		if k := math.Round(a*100) / 100; math.Abs(k-a) <= 0.5/255 {
+			// The alpha as it was written, more likely than not.
+			a = k
+		}
+		c.A = 255
+		attrs[i][1] = svgColorString(c)
+		found := false
+		for j := range attrs {
+			if attrs[j][0] == k+"-opacity" {
+				attrs[j][1] = numStr(svgFraction(attrs[j][1]) * a)
+				found = true
+			}
+		}
+		if !found {
+			attrs = append(attrs, [2]string{k + "-opacity", numStr(a)})
+		}
+	}
+	return attrs
+}
+
+// svgTextMarkup returns the markup of the SVG <text> element n, for the
+// shape of a clip path when clip is set, with a viewport of vp user units.
+func (d *Document) svgTextMarkup(n *xhtml.Node, fonts FontSource, vp [2]float64, clip bool) string {
+	var chain []*xhtml.Node
+	var root *xhtml.Node
+	for a := n.Parent; a != nil && a.Type == xhtml.ElementNode && a.Namespace == "svg"; a = a.Parent {
+		chain = append(chain, a)
+		root = a
+	}
+	var st *Style
+	if root != nil {
+		if ns := d.styles[root]; ns != nil {
+			st = ns.st
+		}
+		chain = chain[:len(chain)-1]
+	}
+	w := &svgWriter{d: d, fonts: fonts, seen: map[*xhtml.Node]bool{}, vp: vp, st: st, clip: clip}
+	env := svgEnv{color: css.Color{A: 255}, fs: 16}
+	if st != nil {
+		env.color, env.vars, env.fs = st.Color, st.Vars, st.FontSize/max(st.scale, 1e-9)
+	}
+	if root != nil {
+		env.text = w.textEnv(root, nil, nil, env)
+	}
+	for i := len(chain) - 1; i >= 0; i-- {
+		a := chain[i]
+		props, kenv := w.props(a, env)
+		attrs := w.attrs(a, props, env, false)
+		kenv.fs = svgFontSize(attrs, props, env.fs, kenv.fs)
+		kenv.text = w.textEnv(a, props, attrs, kenv)
+		env = kenv
+	}
+	w.element(n, env, false, nil)
+	return w.b.String()
+}
