@@ -473,6 +473,8 @@ func (d *Document) SetImage(u string, img image.Image) {
 // the url()s with an integrity() modifier check; img nil marks it as
 // failed.
 func (d *Document) SetImageData(u string, img image.Image, data []byte) {
+	// Inline SVG may use what it refers to in the file.
+	d.svgs = nil
 	for _, c := range d.subDocs() {
 		c.SetImageData(u, img, data)
 	}

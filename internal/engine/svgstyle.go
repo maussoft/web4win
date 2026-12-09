@@ -34,6 +34,19 @@ type svgWriter struct {
 	vp   [2]float64 // the size of the viewport, in user units
 	st   *Style     // the style of the root, which lengths of CSS are in
 	fr   float64    // the focal radius of the gradient written, as a fraction of its radius
+	// The document of the elements written, when it is an SVG file that a
+	// <use> refers to, and its URL; nil and "" for the page.
+	ext    *xhtml.Node
+	extURL string
+}
+
+// root returns the root of the document whose elements are written, in
+// which their references are looked up.
+func (w *svgWriter) root() *xhtml.Node {
+	if w.ext != nil {
+		return w.ext
+	}
+	return w.d.Root
 }
 
 // svgEnv is what an element inherits from its parent.
@@ -591,14 +604,12 @@ func (w *svgWriter) element(c *xhtml.Node, env svgEnv, root bool, extra [][2]str
 		if href == "" {
 			href = attrOf(c, "xlink:href")
 		}
-		id, ok := strings.CutPrefix(strings.TrimSpace(href), "#")
-		if !ok {
-			return
-		}
-		ref := elementByID(w.d.Root, id)
+		ref, ext, extURL := w.useRef(strings.TrimSpace(href))
 		if ref == nil || ref.Namespace != "svg" {
 			return
 		}
+		defer func(e *xhtml.Node, u string) { w.ext, w.extURL = e, u }(w.ext, w.extURL)
+		w.ext, w.extURL = ext, extURL
 		x, y := svgNum(get("x")), svgNum(get("y"))
 		g := drop("x", "y", "width", "height", "href", "xlink:href", "id")
 		t := strings.TrimSpace(get("transform") + fmt.Sprintf(" translate(%s %s)", numStr(x), numStr(y)))
@@ -757,7 +768,7 @@ func (w *svgWriter) markers(c *xhtml.Node, attrs [][2]string, env svgEnv) {
 		if !ok {
 			continue
 		}
-		m := elementByID(w.d.Root, id)
+		m := elementByID(w.root(), id)
 		if m == nil || m.Namespace != "svg" || m.Data != "marker" || w.seen[m] {
 			continue
 		}
@@ -1186,7 +1197,7 @@ func (w *svgWriter) paint(v string) string {
 		u, fallback = css.URL(v[:i+1]), strings.TrimSpace(v[i+1:])
 	}
 	if id, ok := strings.CutPrefix(u, "#"); ok {
-		ref := elementByID(w.d.Root, id)
+		ref := elementByID(w.root(), id)
 		if ref != nil {
 			// A gradient that cannot be drawn, as its transform has no
 			// inverse, is as if it were not there.
@@ -1336,7 +1347,7 @@ func (w *svgWriter) stops(g *xhtml.Node) []svgStop {
 		if !ok {
 			return nil
 		}
-		g = elementByID(w.d.Root, id)
+		g = elementByID(w.root(), id)
 		if g == nil || g.Namespace != "svg" || g.Data != "linearGradient" && g.Data != "radialGradient" {
 			return nil
 		}
@@ -1437,4 +1448,56 @@ func withoutTransform(style string) string {
 		b.WriteString(";")
 	}
 	return b.String()
+}
+
+// useRef returns the element that the href of a <use> refers to: in the
+// document written, or in an SVG file, which is loaded as an image is,
+// with the root and the URL of that file. Without a fragment the root
+// element of the file is meant.
+func (w *svgWriter) useRef(href string) (ref, ext *xhtml.Node, extURL string) {
+	if strings.HasPrefix(strings.ToLower(href), "data:") {
+		// As in browsers, <use> loads no data: URLs.
+		return nil, nil, ""
+	}
+	base, id, _ := strings.Cut(href, "#")
+	if base == "" {
+		return elementByID(w.root(), id), w.ext, w.extURL
+	}
+	from := w.d.baseURL
+	if w.ext != nil {
+		from = w.extURL
+	}
+	u := resolveURL(from, base)
+	if i := strings.IndexByte(u, '#'); i >= 0 {
+		u = u[:i]
+	}
+	if u == w.extURL && w.ext != nil {
+		ext = w.ext
+	} else if w.ext == nil && w.d.isPageURL(u) {
+		ext = nil
+	} else {
+		img := w.d.Images[u]
+		if img == nil {
+			w.d.wantImage(u)
+			return nil, nil, ""
+		}
+		si, ok := img.(*svg.Image)
+		if !ok || si.Src == "" {
+			return nil, nil, ""
+		}
+		ext, extURL = w.d.svgTree(si.Src), u
+	}
+	r := ext
+	if r == nil {
+		r = w.d.Root
+	}
+	if id != "" {
+		return elementByID(r, id), ext, extURL
+	}
+	for c := r.FirstChild; c != nil; c = c.NextSibling {
+		if c.Type == xhtml.ElementNode {
+			return c, ext, extURL
+		}
+	}
+	return nil, nil, ""
 }
