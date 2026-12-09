@@ -902,7 +902,7 @@ func (d *Document) cascade(fonts FontSource, vw, vh, scale float64) {
 	d.cqStyled = d.cqSizes
 	cx := &cascader{d: d}
 	if d.Root.Type == html.ElementNode {
-		cx.anc.reset(d.Root)
+		cx.anc.at(d.Root)
 		cx.anc.push(d.Root)
 	}
 	cx.kids(d.Root, root)

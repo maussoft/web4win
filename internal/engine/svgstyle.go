@@ -45,6 +45,7 @@ type svgWriter struct {
 	extURL string
 	// pending tells that the markup refers to a file not loaded yet.
 	pending bool
+	anc     *ancestorFilter // of the element whose properties are found
 }
 
 // root returns the root of the document whose elements are written, in
@@ -236,7 +237,11 @@ func (w *svgWriter) props(c *xhtml.Node, env svgEnv) (map[string]string, svgEnv)
 	if w.d.index == nil {
 		return props, env
 	}
-	w.buf = w.d.index.match(c, w.buf)
+	if w.anc == nil {
+		w.anc = &ancestorFilter{}
+	}
+	w.anc.at(c)
+	w.buf = w.d.index.matchIn(c, w.buf, w.anc)
 	var inl []css.Decl
 	if sa, ok := getAttr(c, "style"); ok && sa != "" {
 		inl = css.ParseInline(sa)

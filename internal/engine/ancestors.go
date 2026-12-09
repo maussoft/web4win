@@ -1,6 +1,10 @@
 package engine
 
-import "golang.org/x/net/html"
+import (
+	"slices"
+
+	"golang.org/x/net/html"
+)
 
 // ancestorFilter is a counting Bloom filter of the ids, classes and tags
 // of the ancestors of the element that the cascade styles. A selector
@@ -8,8 +12,10 @@ import "golang.org/x/net/html"
 // its rule is passed over without walking up the tree, as browsers do.
 type ancestorFilter struct {
 	counts [ancestorBits]uint32
-	pushed []uint32 // the hashes of the elements pushed, in order
-	sizes  []int    // how many hashes each element pushed
+	pushed []uint32     // the hashes of the elements pushed, in order
+	sizes  []int        // how many hashes each element pushed
+	nodes  []*html.Node // the elements pushed, outermost first
+	chain  []*html.Node // scratch for at
 }
 
 const ancestorBits = 1 << 12
@@ -67,6 +73,7 @@ func (f *ancestorFilter) push(n *html.Node) {
 		f.counts[b]++
 	}
 	f.sizes = append(f.sizes, len(f.pushed)-start)
+	f.nodes = append(f.nodes, n)
 }
 
 // pop takes the innermost ancestor away.
@@ -78,21 +85,29 @@ func (f *ancestorFilter) pop() {
 		f.counts[a]--
 		f.counts[b]--
 	}
-	f.pushed, f.sizes = f.pushed[:start], f.sizes[:k]
+	f.pushed, f.sizes, f.nodes = f.pushed[:start], f.sizes[:k], f.nodes[:k]
 }
 
-// reset empties the filter and pushes the element ancestors of n.
-func (f *ancestorFilter) reset(n *html.Node) {
-	for len(f.sizes) > 0 {
-		f.pop()
-	}
-	var chain []*html.Node
+// at makes the filter that of the element ancestors of n, keeping those
+// it has in common with the elements pushed.
+func (f *ancestorFilter) at(n *html.Node) {
+	chain := f.chain[:0]
 	for p := parentElement(n); p != nil; p = parentElement(p) {
 		chain = append(chain, p)
 	}
-	for i := len(chain) - 1; i >= 0; i-- {
-		f.push(chain[i])
+	slices.Reverse(chain)
+	k := 0
+	for k < len(chain) && k < len(f.nodes) && chain[k] == f.nodes[k] {
+		k++
 	}
+	for len(f.nodes) > k {
+		f.pop()
+	}
+	for _, p := range chain[k:] {
+		f.push(p)
+	}
+	clear(chain)
+	f.chain = chain[:0]
 }
 
 // mayMatch tells whether the ancestors may have all of the hashes.
