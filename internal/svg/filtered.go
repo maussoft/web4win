@@ -45,7 +45,10 @@ type filtered struct {
 	// The bounding box that objectBoundingBox units are of, when it is
 	// not that of the element: of the element that the clip path it is
 	// in clips.
-	bbox  *[4]float64
+	bbox *[4]float64
+	// The markup of a group with effects in it, drawn on its own,
+	// without its own effects, as the paths of the group have none.
+	inner string
 	blend string // its mix-blend-mode, "" for normal
 }
 
@@ -82,6 +85,11 @@ var undrawn = map[string]bool{
 var groupElement = map[string]bool{"g": true, "svg": true, "a": true, "switch": true}
 
 var (
+	// nestedEffectRe finds effects in the content of a group, and
+	// effectAttrRe and effectPropRe those of the group itself.
+	nestedEffectRe  = regexp.MustCompile(`\s(clip-path|mask|filter|mix-blend-mode)\s*=|(clip-path|mask|filter|mix-blend-mode)\s*:`)
+	effectAttrRe    = regexp.MustCompile(`\s(clip-path|mask|filter|mix-blend-mode|opacity)\s*=\s*("[^"]*"|'[^']*')`)
+	effectPropRe    = regexp.MustCompile(`(?i)(^|;|"|')\s*(clip-path|mask|x-filter|filter|mix-blend-mode|opacity)\s*:[^;"']*`)
 	opacityAttrRe   = regexp.MustCompile(`\sopacity\s*=\s*("[^"]*"|'[^']*')`)
 	paintAttrRe     = regexp.MustCompile(`\s(fill|stroke|fill-opacity|stroke-opacity|opacity|stroke-width|stroke-dasharray|fill-rule)\s*=\s*("[^"]*"|'[^']*')`)
 	clipRuleAttrRe  = regexp.MustCompile(`\sclip-rule\s*=`)
@@ -113,6 +121,8 @@ func filterElements(src string, cur color.RGBA, depth int) (string, []*filtered)
 		skip       bool // in an element not drawn where it is, or filtered
 		// The content of the clipPath and the mask of a filtered element.
 		clipSrc, maskSrc string
+		// The attributes that a filtered group inherits, see inherited.
+		inherit string
 	}
 	var stack []open
 	var out []*filtered
@@ -184,6 +194,9 @@ func filterElements(src string, cur color.RGBA, depth int) (string, []*filtered)
 							o.f.bbox = &[4]float64{v[0], v[1], v[2], v[3]}
 						}
 					}
+					if groupElement[n.name] {
+						o.inherit = inherited(n)
+					}
 					o.skip = true
 				}
 			}
@@ -211,6 +224,9 @@ func filterElements(src string, cur color.RGBA, depth int) (string, []*filtered)
 				// The group is faded as a whole, not each of its paths.
 				tag = opacityAttrRe.ReplaceAllString(tag, "")
 			}
+			if groupElement[o.name] && nestedEffectRe.MatchString(src[o.tag:end]) {
+				o.f.inner = "<g" + o.inherit + ">" + withoutEffects(tag) + src[o.tag:end] + "</g>"
+			}
 			b.WriteString(src[last:o.start])
 			b.WriteString("<g" + transform + ">")
 			b.WriteString(marker(markerBase + 6*i))
@@ -226,6 +242,35 @@ func filterElements(src string, cur color.RGBA, depth int) (string, []*filtered)
 	}
 	b.WriteString(src[last:])
 	return b.String(), out
+}
+
+// inheritedProps are the properties that an element inherits.
+var inheritedProps = []string{"fill", "fill-opacity", "fill-rule", "stroke", "stroke-width", "stroke-opacity",
+	"stroke-linecap", "stroke-linejoin", "stroke-miterlimit", "stroke-dasharray", "stroke-dashoffset",
+	"clip-rule", "color", "visibility", "font-family", "font-size", "font-weight", "font-style",
+	"paint-order", "marker-start", "marker-mid", "marker-end"}
+
+// inherited returns as attributes the properties that the ancestors of
+// n give it, for it to be drawn on its own.
+func inherited(n *xnode) string {
+	var b strings.Builder
+	for _, p := range inheritedProps {
+		for e := n.parent; e != nil; e = e.parent {
+			if v, ok := e.prop(p); ok && v != "" && v != "inherit" {
+				b.WriteString(" " + p + `="` + html.EscapeString(v) + `"`)
+				break
+			}
+		}
+	}
+	return b.String()
+}
+
+// withoutEffects returns the start tag of an element without the clip
+// path, mask, filter, opacity and blend mode it has, as attributes or in
+// its style.
+func withoutEffects(tag string) string {
+	tag = effectAttrRe.ReplaceAllString(tag, "")
+	return effectPropRe.ReplaceAllString(tag, "$1")
 }
 
 // noGeometry tells whether n is a shape whose geometry disables its
@@ -656,6 +701,8 @@ func (g *filterGroup) draw(img *image.RGBA, t rasterx.Matrix2D, vw, vh float64, 
 	var src *image.RGBA
 	if g.f.hidden {
 		src = image.NewRGBA(image.Rect(0, 0, pw, ph))
+	} else if g.f.inner != "" {
+		src = renderLayer(g.f.doc, g.f.inner, moved.Mult(g.space), pw, ph, cur, g.f.depth+1, "|")
 	} else {
 		src = layer(g.paths)
 	}
