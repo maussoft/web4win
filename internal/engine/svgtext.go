@@ -140,6 +140,7 @@ type svgTextChar struct {
 	hasX, hasY, hasR  bool
 	brk               bool // a line break, not drawn
 	wrap              bool // the first of a line that is wrapped
+	first             bool // in the ::first-letter
 }
 
 // svgTextRun is a run of glyphs drawn as one path.
@@ -154,6 +155,7 @@ type svgTextRun struct {
 	hidden bool
 	// the stroke goes under the fill
 	strokeFirst bool
+	first       bool // the ::first-letter
 }
 
 // svgTextElem is an element of SVG text: where its characters are, and
@@ -325,6 +327,7 @@ func (w *svgWriter) text(c *xhtml.Node, attrs [][2]string, kenv svgEnv) {
 			chars[i].rot, chars[i].hasR = v, true
 		}
 	}
+	firstAttrs := w.firstLetter(c, kenv, chars)
 	// The element each character is in.
 	elemOf := make([]*svgTextElem, len(chars))
 	for _, e := range elems {
@@ -467,7 +470,7 @@ func (w *svgWriter) text(c *xhtml.Node, attrs [][2]string, kenv svgEnv) {
 		j := i + 1
 		t := e.env.text
 		if !ch.hasR && t.letter == 0 && t.word == 0 {
-			for j < len(chars) && chars[j].node == ch.node && !chars[j].brk && !chars[j].wrap && !chars[j].hasX && !chars[j].hasY && chars[j].dx == 0 && chars[j].dy == 0 && !chars[j].hasR {
+			for j < len(chars) && chars[j].node == ch.node && chars[j].first == ch.first && !chars[j].brk && !chars[j].wrap && !chars[j].hasX && !chars[j].hasY && chars[j].dx == 0 && chars[j].dy == 0 && !chars[j].hasR {
 				j++
 			}
 		}
@@ -488,7 +491,7 @@ func (w *svgWriter) text(c *xhtml.Node, attrs [][2]string, kenv svgEnv) {
 		by := svgBaseline(f, bl) * k
 		_, adv := f.(Outliner).Outline(s.String(), 0, 0, k)
 		runs = append(runs, svgTextRun{node: ch.node, text: s.String(), font: f.(Outliner), k: k, x: px, y: py + by, rot: ch.rot, hasR: ch.hasR,
-			hidden: t.hidden, strokeFirst: t.strokeFirst})
+			hidden: t.hidden, strokeFirst: t.strokeFirst, first: ch.first})
 		px += adv + t.letter*float64(utf8.RuneCountInString(s.String()))
 		if s.String() == " " {
 			px += t.word
@@ -613,6 +616,15 @@ func (w *svgWriter) text(c *xhtml.Node, attrs [][2]string, kenv svgEnv) {
 					if t != "" {
 						pa = append(pa, [2]string{"transform", strings.TrimSpace(t)})
 					}
+					if r.first && !w.clip {
+						for _, a := range firstAttrs {
+							if sh != nil && (a[0] == "fill" || a[0] == "stroke") {
+								a[1] = shadowPaint(a[1], sh)
+							}
+							pa = append(pa, a)
+						}
+						pa = svgSplitAlpha(pa)
+					}
 					if r.strokeFirst {
 						w.open("path", append(pa, [2]string{"fill", "none"}))
 						w.b.WriteString("</path>")
@@ -629,6 +641,56 @@ func (w *svgWriter) text(c *xhtml.Node, attrs [][2]string, kenv svgEnv) {
 		}
 	}
 	write(c, attrs, nil)
+}
+
+// svgFirstLetterProps are the properties of ::first-letter that SVG text
+// is drawn with.
+var svgFirstLetterProps = map[string]bool{"fill": true, "stroke": true, "fill-opacity": true, "stroke-opacity": true,
+	"stroke-width": true}
+
+// firstLetter marks the characters of the ::first-letter of the <text>
+// element c, whose content inherits env, and returns the attributes they
+// are drawn with: its first letter or digit, with the punctuation around
+// it.
+func (w *svgWriter) firstLetter(c *xhtml.Node, env svgEnv, chars []svgTextChar) [][2]string {
+	if w.d.index == nil {
+		return nil
+	}
+	w.buf = w.d.index.match(c, w.buf)
+	var attrs [][2]string
+	for _, m := range declsFor(w.buf, nil, nil, "first-letter", w.d.baseURL) {
+		p := m.d.Prop
+		if !svgFirstLetterProps[p] {
+			continue
+		}
+		v, ok := svgValue(p, strings.TrimSpace(m.d.Value), env)
+		if !ok {
+			continue
+		}
+		if p == "fill" || p == "stroke" {
+			v = w.paint(v)
+		}
+		attrs = setAttr(attrs, p, v)
+	}
+	if attrs == nil {
+		return nil
+	}
+	punct := func(r rune) bool { return unicode.In(r, unicode.Ps, unicode.Pe, unicode.Pi, unicode.Pf, unicode.Po) }
+	i := 0
+	for i < len(chars) && punct(chars[i].r) {
+		i++
+	}
+	if i == len(chars) || !unicode.IsLetter(chars[i].r) && !unicode.IsDigit(chars[i].r) {
+		return nil
+	}
+	i++
+	for i < len(chars) && (unicode.Is(unicode.Mn, chars[i].r) || punct(chars[i].r)) {
+		i++
+	}
+	for k := range chars[:i] {
+		chars[k].first = true
+	}
+	return attrs
 }
 
 // svgFontRef is the size that the fonts of SVG text are asked for at:
