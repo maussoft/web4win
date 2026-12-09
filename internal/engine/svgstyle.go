@@ -26,14 +26,16 @@ var svgCSSProps = []string{"opacity", "display", "visibility", "transform", "cli
 
 // svgWriter writes the markup of an inline <svg> element.
 type svgWriter struct {
-	d    *Document
-	b    strings.Builder
-	buf  []*compiledRule
-	seen map[*xhtml.Node]bool
-	ids  int
-	vp   [2]float64 // the size of the viewport, in user units
-	st   *Style     // the style of the root, which lengths of CSS are in
-	fr   float64    // the focal radius of the gradient written, as a fraction of its radius
+	d     *Document
+	fonts FontSource // of SVG text; nil draws none
+	clip  bool       // in a clip path, where only the shapes of text count
+	b     strings.Builder
+	buf   []*compiledRule
+	seen  map[*xhtml.Node]bool
+	ids   int
+	vp    [2]float64 // the size of the viewport, in user units
+	st    *Style     // the style of the root, which lengths of CSS are in
+	fr    float64    // the focal radius of the gradient written, as a fraction of its radius
 }
 
 // svgEnv is what an element inherits from its parent.
@@ -50,6 +52,7 @@ type svgEnv struct {
 	// context-stroke.
 	fill, strokePaint  string
 	ctxFill, ctxStroke string
+	text               svgTextEnv
 }
 
 // svgShapes are the elements that are drawn as one path.
@@ -57,8 +60,8 @@ var svgShapes = map[string]bool{"path": true, "rect": true, "circle": true, "ell
 
 // svgMarkup returns the markup of the inline <svg> element n, of style
 // st, drawn at vw by vh CSS pixels.
-func (d *Document) svgMarkup(n *xhtml.Node, st *Style, vw, vh float64) string {
-	w := &svgWriter{d: d, seen: map[*xhtml.Node]bool{}, vp: [2]float64{vw, vh}, st: st}
+func (d *Document) svgMarkup(n *xhtml.Node, st *Style, vw, vh float64, fonts FontSource) string {
+	w := &svgWriter{d: d, fonts: fonts, seen: map[*xhtml.Node]bool{}, vp: [2]float64{vw, vh}, st: st}
 	if vb := strings.Fields(strings.ReplaceAll(attrOf(n, "viewBox"), ",", " ")); len(vb) == 4 {
 		w.vp = [2]float64{svgNum(vb[2]), svgNum(vb[3])}
 	}
@@ -445,6 +448,7 @@ func (w *svgWriter) attrs(c *xhtml.Node, props map[string]string, env svgEnv, ro
 			}
 		}
 	}
+	out = svgSplitAlpha(out)
 	// The renderer knows a non-scaling stroke by its miter limit, see
 	// svg.NonScalingBase. vector-effect is not inherited.
 	if i, ok := set["vector-effect"]; ok && strings.EqualFold(strings.TrimSpace(out[i][1]), "non-scaling-stroke") && svgShapes[c.Data] {
@@ -552,9 +556,41 @@ func (w *svgWriter) element(c *xhtml.Node, env svgEnv, root bool, extra [][2]str
 			return
 		}
 	}
+	if !root && strings.EqualFold(props["display"], "contents") && svgShapeLike[c.Data] {
+		// A container is unboxed: its content is drawn as if it were
+		// not there. Other elements are not drawn.
+		switch c.Data {
+		case "g", "svg", "a", "switch":
+			w.seen[c] = true
+			defer delete(w.seen, c)
+			w.open("g", svgInherited(w.attrs(c, props, env, false)))
+			w.children(c, kenv)
+			w.b.WriteString("</g>")
+		case "use":
+			delete(props, "display")
+			for _, p := range []string{"opacity", "filter", "clip-path", "mask", "transform"} {
+				delete(props, p)
+			}
+			var keep []xhtml.Attribute
+			for _, a := range c.Attr {
+				switch attrName(a) {
+				case "x", "y", "width", "height", "href", "xlink:href":
+					keep = append(keep, a)
+				}
+			}
+			u := *c
+			u.Attr = keep
+			w.seen[c] = true
+			defer delete(w.seen, c)
+			w.element(&u, env, false, extra)
+		}
+		return
+	}
 	w.seen[c] = true
 	defer delete(w.seen, c)
 	attrs := w.attrs(c, props, env, root)
+	kenv.fs = svgFontSize(attrs, props, env.fs, kenv.fs)
+	kenv.text = w.textEnv(c, props, attrs, kenv)
 	for _, a := range attrs {
 		switch a[0] {
 		case "stroke-miterlimit":
@@ -656,6 +692,26 @@ func (w *svgWriter) element(c *xhtml.Node, env svgEnv, root bool, extra [][2]str
 		}
 		w.b.WriteString("</g>")
 		return
+	case c.Data == "text":
+		if svgConditionsPass(c) {
+			w.text(c, attrs, kenv)
+		}
+		return
+	case c.Data == "image":
+		// The renderer draws images in data: URLs: another image is
+		// written as one once it is loaded.
+		href := strings.TrimSpace(attrOf(c, "href"))
+		if href == "" {
+			href = strings.TrimSpace(attrOf(c, "xlink:href"))
+		}
+		data := w.d.svgImageData(href, w.st)
+		if data == "" {
+			return
+		}
+		attrs = setAttr(drop("href", "xlink:href"), "href", data)
+		w.open("image", attrs)
+		w.b.WriteString("</image>")
+		return
 	case c.Data == "svg" && !root:
 		w.viewport(c, env, extra)
 		return
@@ -728,7 +784,12 @@ func (w *svgWriter) element(c *xhtml.Node, env svgEnv, root bool, extra [][2]str
 		attrs = setAttr(attrs, "stroke", "none")
 	}
 	w.open(name, attrs)
+	oldClip := w.clip
+	if name == "clipPath" {
+		w.clip = true
+	}
 	w.children(c, kenv)
+	w.clip = oldClip
 	w.fr = oldFR
 	w.b.WriteString("</" + name + ">")
 	if !markersFirst {

@@ -81,6 +81,10 @@ type Font struct {
 	ulPos, ulThick   float64         // where the first available font puts underlines
 	ulOK             bool
 	primary          font.Face // of the first available font
+	// The OpenType fonts that the faces draw with, for their outlines;
+	// goFace is the face of the Go font.
+	sources map[font.Face]otSource
+	goFace  font.Face
 }
 
 // Underline implements engine.Underliner.
@@ -258,6 +262,7 @@ func (fs *Fonts) Font(d engine.FontDesc) engine.Font {
 	primarySize := goSize
 	primaryAspect := func(m string) float64 { return orDefault(m, otAspect(faces[name], m)) }
 	chain := chainFace{}
+	sources := map[font.Face]otSource{}
 	for _, p := range parts {
 		o := *opts
 		w := p.w
@@ -282,11 +287,15 @@ func (fs *Fonts) Font(d engine.FontDesc) engine.Font {
 				continue
 			}
 			face = ff
+			src := otSource{font: p.ot, size: o.Size}
 			if w != nil && (w.SynthBold || w.SynthItalic) {
 				face = synthFace{Face: ff, bold: w.SynthBold, italic: w.SynthItalic, size: o.Size}
+				src.italic = w.SynthItalic
 			} else if p.bold || p.slant {
 				face = synthFace{Face: ff, bold: p.bold, italic: p.slant, size: o.Size}
+				src.italic = p.slant
 			}
+			sources[face] = src
 		}
 		chain.faces = append(chain.faces, face)
 		chain.webs = append(chain.webs, w)
@@ -315,7 +324,8 @@ func (fs *Fonts) Font(d engine.FontDesc) engine.Font {
 		face = chain
 	}
 	face = blankSpaces{face, fixed.Int26_6(size * 64)}
-	f := &Font{face: face, widths: map[string]float64{}, aliased: fs.Aliased, aspect: primaryAspect}
+	sources[goFace] = otSource{font: faces[name], size: goSize}
+	f := &Font{face: face, widths: map[string]float64{}, aliased: fs.Aliased, aspect: primaryAspect, sources: sources, goFace: goFace}
 	f.asc, f.desc, f.lineH = faceMetrics(primary, primaryWeb, primarySize)
 	f.xh = float64(primary.Metrics().XHeight) / 64
 	f.web = primaryWeb

@@ -552,6 +552,10 @@ func drawFiltered(icon *oksvg.SvgIcon, img *image.RGBA, fe []*filtered, vw, vh f
 	paths := icon.SVGPaths
 	for i := 0; i < len(paths); i++ {
 		p := &paths[i]
+		if im := imageOf(p); im != nil {
+			im.draw(img, icon.Transform.Mult(pathMatrix(p)), cur)
+			continue
+		}
 		k := markerOf(p)
 		if k < 0 || k/6 >= len(fe) {
 			p.DrawTransformed(main, 1, icon.Transform)
@@ -628,6 +632,10 @@ func (g *filterGroup) draw(img *image.RGBA, t rasterx.Matrix2D, vw, vh float64, 
 		m := image.NewRGBA(image.Rect(0, 0, pw, ph))
 		d := rasterx.NewDasher(pw, ph, newScanner(pw, ph, m))
 		for _, p := range paths {
+			if im := imageOf(p); im != nil {
+				im.draw(m, moved.Mult(pathMatrix(p)), cur)
+				continue
+			}
 			p.DrawTransformed(d, 1, moved)
 		}
 		return m

@@ -499,6 +499,7 @@ func (d *Document) SetFont(u string, data []byte) {
 	d.fontFiles[u] = ff
 	d.fontCache = nil
 	d.styles = nil
+	d.svgs = nil // SVG text may use the font
 }
 
 // advance moves to the first source of f that loaded, or that is not

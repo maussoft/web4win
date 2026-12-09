@@ -1027,12 +1027,17 @@ func (p *selParser) complex(relative, inner bool) *selector {
 			p.ws()
 		}
 	}
+	var untyped []*compound // the compounds without a type selector
 	for {
+		typed := p.peek() == '*' || p.peek() == '|' || p.identStart()
 		c := p.compound(s, inner)
 		if c == nil {
 			return p.fail()
 		}
 		s.parts = append(s.parts, c)
+		if !typed {
+			untyped = append(untyped, c)
+		}
 		space := p.ws()
 		if atSelectorEnd(p.peek()) {
 			break
@@ -1050,6 +1055,15 @@ func (p *selParser) complex(relative, inner bool) *selector {
 				return p.fail()
 			}
 			s.combs = append(s.combs, ' ')
+		}
+	}
+	if uri, ok := p.ns[""]; ok && inner {
+		// In the arguments of pseudo-classes the default namespace
+		// applies to the compounds other than the subject.
+		for _, c := range untyped {
+			if c != s.parts[len(s.parts)-1] {
+				c.anyNS, c.ns = false, uri
+			}
 		}
 	}
 	return s

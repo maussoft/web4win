@@ -87,6 +87,27 @@ var rgbFuncRe = regexp.MustCompile(`(?i)\brgba?\(`)
 // would draw.
 var hiddenRe = regexp.MustCompile(`(?s)<(clipPath|mask)\b(?:[^>]*/>|.*?</(?:clipPath|mask)\s*>)`)
 
+var (
+	// symbolRe finds the symbol elements, with the id of each.
+	symbolRe   = regexp.MustCompile(`(?s)<symbol\b(?:[^>]*/>|.*?</symbol\s*>)`)
+	symbolIDRe = regexp.MustCompile(`^<symbol\b[^>]*?\sid\s*=\s*(?:"([^"]*)"|'([^']*)')`)
+)
+
+// hideSymbols removes the symbols of src that nothing refers to, which
+// oksvg would draw; it draws those that a use refers to where they are,
+// which stands in for the use.
+func hideSymbols(src string) string {
+	if !strings.Contains(src, "<symbol") {
+		return src
+	}
+	return symbolRe.ReplaceAllStringFunc(src, func(m string) string {
+		if sm := symbolIDRe.FindStringSubmatch(m); sm != nil && strings.Contains(src, "#"+sm[1]+sm[2]) {
+			return m
+		}
+		return ""
+	})
+}
+
 // IsSVG tells whether data looks like an SVG file.
 func IsSVG(data []byte) bool {
 	head := strings.TrimSpace(string(data[:min(len(data), 1024)]))
@@ -188,10 +209,18 @@ func renderDepth(src string, fw, fh float64, part image.Rectangle, units float64
 			return image.NewRGBA(image.Rect(0, 0, w, h)), nil
 		}
 	}
+	hasImages := strings.Contains(src, "<image")
+	if hasImages {
+		vw, vh := Size(src)
+		if vb := viewBox(attr(rootTag(src), "viewBox")); vb[2] > 0 && vb[3] > 0 {
+			vw, vh = vb[2], vb[3]
+		}
+		src = replaceImages(src, vw, vh)
+	}
 	src, fe := filterElements(src, cur, depth)
 	src = currentColorRe.ReplaceAllString(src, fmt.Sprintf("#%02x%02x%02x", cur.R, cur.G, cur.B))
 	src = rgbFuncRe.ReplaceAllStringFunc(src, strings.ToLower)
-	src = hiddenRe.ReplaceAllString(src, "")
+	src = hideSymbols(hiddenRe.ReplaceAllString(src, ""))
 	src = fixArcs(src)
 	// oksvg reads scale(s) as scale(s, 0).
 	src = scaleRe.ReplaceAllString(src, "scale($1 $1)")
@@ -283,7 +312,7 @@ func renderDepth(src string, fw, fh float64, part image.Rectangle, units float64
 			n.draw(img, s, sy, tx, ty)
 		}
 	}
-	if len(fe) > 0 {
+	if len(fe) > 0 || hasImages {
 		drawFiltered(icon, img, fe, vb.W, vb.H, cur)
 	} else {
 		icon.Draw(rasterx.NewDasher(w, h, newScanner(w, h, img)), 1)
@@ -527,14 +556,17 @@ var (
 
 // fixColors writes the colours of fills, strokes and gradient stops in
 // src that oksvg does not read, as rgb() with percentages or hsl(), as
-// hexadecimal ones, when they are opaque.
+// hexadecimal ones, when they are opaque, and transparent as none.
 func fixColors(src string) string {
-	if !strings.Contains(src, "(") {
+	if !strings.Contains(src, "(") && !strings.Contains(strings.ToLower(src), "transparent") {
 		return src
 	}
 	hex := func(v string) (string, bool) {
 		v = strings.TrimSpace(v)
 		lv := strings.ToLower(v)
+		if lv == "transparent" {
+			return "none", true
+		}
 		if !strings.Contains(v, "(") || strings.HasPrefix(lv, "url(") {
 			return "", false
 		}

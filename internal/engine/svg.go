@@ -1,7 +1,12 @@
 package engine
 
 import (
+	"bytes"
+	"encoding/base64"
 	"image"
+	"image/png"
+	"strings"
+
 	"image/color"
 
 	"github.com/maussoft/web4win/internal/css"
@@ -88,6 +93,49 @@ func (d *Document) svgImage(img *svg.Image, w, h int, scale float64, fill bool) 
 	return m
 }
 
+// svgImageData returns the image at the URL href of an SVG <image> as a
+// data: URL, for the renderer, which reads no other: "" when it is not
+// loaded yet, which asks for it, or failed.
+func (d *Document) svgImageData(href string, st *Style) string {
+	if href == "" {
+		return ""
+	}
+	if strings.HasPrefix(strings.ToLower(href), "data:") {
+		return href
+	}
+	u := resolveURL(d.baseURL, href)
+	if d.Images[u] == nil {
+		d.wantImage(u)
+		return ""
+	}
+	// image-orientation of the svg element applies to its images.
+	img := d.image(u, st)
+	key := u
+	if img != d.Images[u] {
+		key += "\x00unoriented"
+	}
+	if m, ok := d.svgData[key]; ok {
+		return m
+	}
+	var out string
+	if si, ok := img.(*svg.Image); ok && si.Src != "" {
+		out = "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(si.Src))
+		if _, frag, ok := strings.Cut(u, "#"); ok {
+			out += "#" + frag
+		}
+	} else {
+		var b bytes.Buffer
+		if err := png.Encode(&b, img); err == nil {
+			out = "data:image/png;base64," + base64.StdEncoding.EncodeToString(b.Bytes())
+		}
+	}
+	if d.svgData == nil {
+		d.svgData = map[string]string{}
+	}
+	d.svgData[key] = out
+	return out
+}
+
 type svgKey struct {
 	src  *svg.Image
 	n    *html.Node
@@ -102,7 +150,7 @@ type svgKey struct {
 // overflows a viewport whose overflow is visible. It returns nil when it
 // cannot be drawn. The images are kept, as a page is painted again on
 // every scroll.
-func (d *Document) inlineSVG(n *html.Node, w, h, m int, scale float64, c css.Color) image.Image {
+func (d *Document) inlineSVG(n *html.Node, w, h, m int, scale float64, c css.Color, fonts FontSource) image.Image {
 	key := svgKey{n: n, w: w, h: h, c: c, m: m}
 	if img, ok := d.svgs[key]; ok {
 		return img
@@ -111,7 +159,7 @@ func (d *Document) inlineSVG(n *html.Node, w, h, m int, scale float64, c css.Col
 	if ns := d.styles[n]; ns != nil {
 		st = ns.st
 	}
-	src := d.svgMarkup(n, st, float64(w)/scale, float64(h)/scale)
+	src := d.svgMarkup(n, st, float64(w)/scale, float64(h)/scale, fonts)
 	var img image.Image
 	cur := color.RGBA{c.R, c.G, c.B, 255}
 	if m > 0 {
