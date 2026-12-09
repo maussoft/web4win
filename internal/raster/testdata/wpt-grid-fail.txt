@@ -863,7 +863,6 @@ css/css-grid/grid-model/grid-container-scrollbar-vertical-rl-001.html
 css/css-grid/grid-with-orthogonal-child-within-flexbox.html
 css/css-grid/subgrid/grid-gap-002.html
 css/css-grid/subgrid/grid-gap-003.html
-css/css-grid/subgrid/grid-gap-007.html
 css/css-grid/subgrid/orthogonal-writing-mode-001.html
 css/css-grid/subgrid/orthogonal-writing-mode-002.html
 css/css-grid/subgrid/orthogonal-writing-mode-003.html
