@@ -323,15 +323,26 @@ func refContent(tree *xnode, src string, n *xnode, prop, kind, chain string) (st
 		units = "clipPathUnits"
 		content = paintAttrRe.ReplaceAllString(content, "")
 		content = clipRuleAttrRe.ReplaceAllString(content, " fill-rule=")
+		// The clip-rule of the clip path, which its content inherits.
+		if v, ok := r.prop("clip-rule"); ok && (v == "evenodd" || v == "nonzero") {
+			content = `<g fill-rule="` + v + `">` + content + "</g>"
+		}
 	}
+	bboxUnits := strings.TrimSpace(r.attrs[units]) == "objectBoundingBox"
 	if v, ok := r.prop("clip-path"); ok && kind == "clipPath" && strings.HasPrefix(strings.TrimSpace(v), "url(") {
 		// A clip path clipped by another one, whose bounding box is
-		// that of the element clipped, filled in by bboxOf.
+		// that of the element clipped, filled in where it is drawn. The
+		// other one is in the user space of the element, also when
+		// this one is in units of its bounding box.
+		_, transformed := r.attrs["transform"]
 		box := ""
-		if _, ok := r.attrs["transform"]; !ok {
+		if !transformed {
 			box = ` ` + bboxAttr + `="@"`
 		}
-		content = `<g clip-path="` + html.EscapeString(v) + `"` + box + `>` + content + "</g>"
+		content = `<g clip-path="` + html.EscapeString(v) + `"` + box + `>` + `<g transform="` + bboxFwd + `">` + content + "</g></g>"
+		if bboxUnits && !transformed {
+			content = `<g transform="` + bboxInv + `">` + content + "</g>"
+		}
 	}
 	if t, ok := r.attrs["transform"]; ok && kind == "clipPath" {
 		content = `<g transform="` + html.EscapeString(t) + `">` + content + "</g>"
@@ -341,8 +352,15 @@ func refContent(tree *xnode, src string, n *xnode, prop, kind, chain string) (st
 		// nothing in it.
 		content = "<g></g>"
 	}
-	return content, strings.TrimSpace(r.attrs[units]) == "objectBoundingBox", id
+	return content, bboxUnits, id
 }
+
+// The placeholders of the transforms to and from the bounding box of
+// an element, around the clip path of a clip path in its units.
+const (
+	bboxFwd = "@bbox"
+	bboxInv = "@bbox-inverse"
+)
 
 // chainRe finds the clip paths and masks that a layer is drawn for, see
 // filtered.
@@ -719,11 +737,14 @@ func (g *filterGroup) draw(img *image.RGBA, t rasterx.Matrix2D, vw, vh float64, 
 	// space of the element or its bounding box.
 	content := func(markup string, bboxUnits bool, chain string) *image.RGBA {
 		m := moved.Mult(g.space)
-		if bboxUnits {
-			markup = strings.ReplaceAll(markup, bboxAttr+`="@"`, bboxAttr+`="0 0 1 1"`)
-		} else {
-			markup = strings.ReplaceAll(markup, bboxAttr+`="@"`, fmt.Sprintf(`%s="%g %g %g %g"`, bboxAttr, bbox[0], bbox[1], bbox[2], bbox[3]))
+		markup = strings.ReplaceAll(markup, bboxAttr+`="@"`, fmt.Sprintf(`%s="%g %g %g %g"`, bboxAttr, bbox[0], bbox[1], bbox[2], bbox[3]))
+		fwd, inv := "", ""
+		if bboxUnits && bbox[2] > 0 && bbox[3] > 0 {
+			fwd = fmt.Sprintf("matrix(%g 0 0 %g %g %g)", bbox[2], bbox[3], bbox[0], bbox[1])
+			inv = fmt.Sprintf("matrix(%g 0 0 %g %g %g)", 1/bbox[2], 1/bbox[3], -bbox[0]/bbox[2], -bbox[1]/bbox[3])
 		}
+		markup = strings.ReplaceAll(markup, `transform="`+bboxInv+`"`, `transform="`+inv+`"`)
+		markup = strings.ReplaceAll(markup, `transform="`+bboxFwd+`"`, `transform="`+fwd+`"`)
 		if bboxUnits {
 			if bbox[2] <= 0 || bbox[3] <= 0 {
 				return image.NewRGBA(image.Rect(0, 0, pw, ph))

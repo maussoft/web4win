@@ -15,10 +15,8 @@ css/css-masking/clip-path/clip-path-shape-foreignobject-non-zero-xy.html
 css/css-masking/clip-path/clip-path-url-reference-svg-foreignobject-zoomed.html
 css/css-masking/clip-path/clip-path-viewBox-1d.html
 css/css-masking/clip-path/clip-path-with-transform-and-zoom.html
-css/css-masking/clip-path-svg-content/clip-path-clip-rule-010.svg
 css/css-masking/clip-path-svg-content/clip-path-content-clip-002.svg
 css/css-masking/clip-path-svg-content/clip-path-invalid.svg
-css/css-masking/clip-path-svg-content/clip-path-objectboundingbox-004.svg
 css/css-masking/clip-path-svg-content/clip-path-on-marker-001.svg
 css/css-masking/clip-path-svg-content/clip-path-on-marker-003.svg
 css/css-masking/mask-image/bad-mask-image-svg.html
