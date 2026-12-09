@@ -247,7 +247,7 @@ func hideClamped(b *Box, posHidden bool) {
 // boxes in it is hidden.
 func hideFixed(b *Box, posHidden, fixedHidden bool) {
 	b.clamped = true
-	cb := b.st.containsFixed() && b.kind != kInline
+	cb := b.containsFixed()
 	posHidden = posHidden || b.st.positioned() || cb
 	fixedHidden = fixedHidden || cb
 	for _, k := range b.kids {

@@ -1583,7 +1583,7 @@ func absCB(b *Box) *Box {
 		return cbParent(p)
 	}
 	for p := next(b); p != nil; p = next(p) {
-		if p.st.positioned() || p.st.containsFixed() && p.kind != kInline {
+		if p.st.positioned() || p.containsFixed() {
 			return p
 		}
 	}

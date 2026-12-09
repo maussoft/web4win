@@ -638,12 +638,13 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
 		SubImage(image.Rectangle) image.Image
 	}
 	type clip struct {
-		r     image.Rectangle
-		layer canvas // nil: draws into the layer below
-		mask  *image.Alpha
-		alpha uint8   // a layer of OpLayer, put on the one below with this opacity
-		blur  float64 // the blur radius of a layer of OpLayer
-		blend string  // the blend mode of a layer of OpLayer, "" for normal
+		r       image.Rectangle
+		layer   canvas // nil: draws into the layer below
+		mask    *image.Alpha
+		alpha   uint8           // a layer of OpLayer, put on the one below with this opacity
+		blur    float64         // the blur radius of a layer of OpLayer
+		blend   string          // the blend mode of a layer of OpLayer, "" for normal
+		filters []engine.Filter // the filters of a layer of OpLayer
 	}
 	clips := []clip{{r: dst.Bounds(), layer: dst}}
 	target := func() canvas {
@@ -707,8 +708,13 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
 			if op.Radius > 0 {
 				r = toRect(op.R).Intersect(r)
 			}
+			if m := engine.FilterMargin(op.Filters); m > 0 {
+				// What is clipped away, also by the edge of the page,
+				// can be blurred or shadowed into view.
+				r = r.Inset(-m)
+			}
 			a := uint8(math.Round(max(0, min(1, op.Width)) * 255))
-			c := clip{r: r, layer: image.NewRGBA64(r), alpha: a, blur: op.Radius}
+			c := clip{r: r, layer: image.NewRGBA64(r), alpha: a, blur: op.Radius, filters: op.Filters}
 			if op.Text != "normal" {
 				c.blend = op.Text
 			}
@@ -720,10 +726,14 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
 				if c.blur > 0 {
 					blurLayer(c.layer.(*image.RGBA64), c.blur)
 				}
+				if len(c.filters) > 0 {
+					filterLayer(c.layer.(*image.RGBA64), c.filters)
+				}
+				r := c.r.Intersect(clips[len(clips)-1].r)
 				if c.alpha > 0 && c.blend != "" {
-					blendOnto(target(), c.r, c.layer.(*image.RGBA64), c.blend, float64(c.alpha)/255)
+					blendOnto(target(), r, c.layer.(*image.RGBA64), c.blend, float64(c.alpha)/255)
 				} else if c.alpha > 0 {
-					draw.DrawMask(target(), c.r, c.layer, c.r.Min, image.NewUniform(color.Alpha{A: c.alpha}), image.Point{}, draw.Over)
+					draw.DrawMask(target(), r, c.layer, r.Min, image.NewUniform(color.Alpha{A: c.alpha}), image.Point{}, draw.Over)
 				}
 			}
 		case engine.OpFill:
@@ -1005,6 +1015,33 @@ func (f *Font) WebMetric(metric string) (float64, bool) {
 		v *= f.web.SizeAdjust
 	}
 	return v, v > 0
+}
+
+// filterLayer applies the filters fs to a layer.
+func filterLayer(m *image.RGBA64, fs []engine.Filter) {
+	w, h := m.Rect.Dx(), m.Rect.Dy()
+	if w <= 0 || h <= 0 {
+		return
+	}
+	px := make([]float32, w*h*4)
+	for y := range h {
+		for x := range w {
+			i := y*m.Stride + x*8
+			for c := range 4 {
+				px[(y*w+x)*4+c] = float32(uint16(m.Pix[i+c*2])<<8|uint16(m.Pix[i+c*2+1])) / 0xffff
+			}
+		}
+	}
+	engine.ApplyFilters(px, w, h, fs)
+	for y := range h {
+		for x := range w {
+			i := y*m.Stride + x*8
+			for c := range 4 {
+				v := uint16(math.Round(float64(max(0, min(1, px[(y*w+x)*4+c]))) * 0xffff))
+				m.Pix[i+c*2], m.Pix[i+c*2+1] = uint8(v>>8), uint8(v)
+			}
+		}
+	}
 }
 
 // blurLayer blurs the premultiplied channels of a layer as a shadow is

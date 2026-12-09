@@ -56,6 +56,8 @@ type Style struct {
 	Shadows     []Shadow
 	DecoClone   bool
 	Transformed bool // transform is not none, which is not drawn
+	Filtered    bool // filter is not none
+	Filters     []Filter
 	BoxSizing   string
 	Overflow    string
 	Visibility  string
@@ -452,11 +454,15 @@ func (s *Style) IsBlockLevel() bool {
 func (s *Style) positioned() bool { return s.Position != "static" && s.Position != "" }
 
 // containsFixed tells that a box with the style is the containing block
-// of its fixed and absolutely positioned descendants: it is transformed,
-// or contains its layout or paint.
+// of its fixed and absolutely positioned descendants: it is transformed
+// or filtered, or contains its layout or paint.
 func (s *Style) containsFixed() bool {
-	return s.Transformed || s.ContainPaint || s.Cols.containLayout
+	return s.Transformed || s.Filtered || s.ContainPaint || s.Cols.containLayout
 }
+
+// grouped tells that the box with the style paints as a group, which is
+// faded or filtered as a whole.
+func (s *Style) grouped() bool { return s.Opacity < 1 || s.Filtered }
 
 func (s *Style) outOfFlow() bool { return s.Position == "absolute" || s.Position == "fixed" }
 
@@ -958,7 +964,9 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		}
 	case "filter":
 		if validFuncList(lv, filterFuncs, true) {
-			s.Cols.filter = lv != "none"
+			if fs, ok := s.parseFilters(lv); ok {
+				s.Filtered, s.Filters = lv != "none", fs
+			}
 		}
 	case "box-decoration-break", "-webkit-box-decoration-break":
 		if lv == "clone" || lv == "slice" {
@@ -2412,6 +2420,8 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.DecoClone = p.DecoClone
 	case "transform":
 		s.Transformed, s.Translate = p.Transformed, p.Translate
+	case "filter":
+		s.Filtered, s.Filters = p.Filtered, p.Filters
 	case "background-image":
 		s.Bg.Images = p.Bg.Images
 	case "font":
@@ -3428,4 +3438,11 @@ func relativeWeight(w int, bolder bool) int {
 		return 400
 	}
 	return 700
+}
+
+// containsFixed tells that the box is the containing block of its fixed
+// and absolutely positioned descendants. A transform does not apply to
+// an inline box, but a filter does.
+func (b *Box) containsFixed() bool {
+	return b.st.containsFixed() && b.kind != kInline || b.st.Filtered
 }

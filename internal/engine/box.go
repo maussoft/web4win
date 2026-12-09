@@ -1872,10 +1872,14 @@ func splitInlines(kids []*Box) []*Box {
 					w := &Box{kind: kBlock, st: st, cssHeight: -1, colSpan: 1, rowSpan: 1, kids: []*Box{c}}
 					c.parent, c = w, w
 				}
-				// It fades with the inline too.
-				if k.st.Opacity < 1 {
+				// It fades and is filtered with the inline too.
+				if k.st.grouped() {
 					st := *c.st
 					st.Opacity *= k.st.Opacity
+					if k.st.Filtered {
+						st.Filtered = true
+						st.Filters = append(slices.Clip(st.Filters), usedFilters(k.st)...)
+					}
 					c.st = &st
 				}
 				pieces = append(pieces, c)

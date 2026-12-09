@@ -169,7 +169,8 @@ const (
 	// opacity Width. When Radius is above 0, the layer is R, which it is
 	// blurred in, as a shadow is by a blur radius of Radius. When Text is
 	// a blend mode other than normal, the layer is blended with the one
-	// below in that mode (see BlendModes).
+	// below in that mode (see BlendModes). Filters, if any, apply to the
+	// layer first, in turn (see ApplyFilters).
 	OpLayer
 	OpLayerEnd // composites the layer of the last OpLayer with opacity Width
 )
@@ -198,6 +199,8 @@ type Op struct {
 	// OpText: the text around it, in other elements or on other lines,
 	// which a ContextShaper shapes it with.
 	Ctx Context
+	// OpLayer: the filters of the filter property, see ApplyFilters.
+	Filters []Filter
 }
 
 // Link is a clickable area.
