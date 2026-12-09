@@ -291,12 +291,7 @@ func (x *simple) match(n *html.Node, ctx *selCtx) bool {
 	case '.':
 		for _, a := range n.Attr {
 			if a.Key == "class" && a.Namespace == "" {
-				for _, c := range strings.FieldsFunc(a.Val, isHTMLSpace) {
-					if c == x.name {
-						return true
-					}
-				}
-				return false
+				return hasToken(a.Val, x.name)
 			}
 		}
 		return false
@@ -306,8 +301,30 @@ func (x *simple) match(n *html.Node, ctx *selCtx) bool {
 	return x.matchPseudo(n, ctx)
 }
 
-func isHTMLSpace(r rune) bool {
-	return r == ' ' || r == '\t' || r == '\n' || r == '\f' || r == '\r'
+// hasToken tells whether want is one of the words of v that are
+// separated by HTML white space, without splitting v.
+func hasToken(v, want string) bool {
+	if want == "" {
+		return false
+	}
+	for i := 0; i < len(v); {
+		for i < len(v) && isHTMLSpaceByte(v[i]) {
+			i++
+		}
+		j := i
+		for j < len(v) && !isHTMLSpaceByte(v[j]) {
+			j++
+		}
+		if j-i == len(want) && v[i:j] == want {
+			return true
+		}
+		i = j
+	}
+	return false
+}
+
+func isHTMLSpaceByte(c byte) bool {
+	return c == ' ' || c == '\t' || c == '\n' || c == '\f' || c == '\r'
 }
 
 func (x *simple) matchAttr(n *html.Node, ctx *selCtx) bool {
@@ -337,12 +354,7 @@ func (x *simple) matchAttr(n *html.Node, ctx *selCtx) bool {
 			ok = v == want
 		case '~':
 			if want != "" && !strings.ContainsAny(want, " \t\n\r\f") {
-				for _, w := range strings.FieldsFunc(v, isHTMLSpace) {
-					if w == want {
-						ok = true
-						break
-					}
-				}
+				ok = hasToken(v, want)
 			}
 		case '|':
 			ok = v == want || strings.HasPrefix(v, want+"-")
