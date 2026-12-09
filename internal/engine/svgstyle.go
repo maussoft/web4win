@@ -600,9 +600,9 @@ func (w *svgWriter) attrs(c *xhtml.Node, props map[string]string, env svgEnv, ro
 			case "width", "height", "r", "rx", "ry":
 				if f, ok := svgUserLength(a[1], env.fs); ok && f < 0 {
 					if a[0] == "rx" || a[0] == "ry" {
-						// A negative radius of an ellipse is auto, the
-						// other one; both negative draw nothing.
-						if c.Data == "ellipse" {
+						// A negative radius of an ellipse or a
+						// rectangle is auto, the other one.
+						if c.Data != "circle" {
 							neg++
 							out[i][1] = "auto"
 						}
@@ -1033,13 +1033,18 @@ func (w *svgWriter) element(c *xhtml.Node, env svgEnv, root bool, extra [][2]str
 		return
 	}
 	if c.Data == "ellipse" || c.Data == "rect" {
-		// An auto radius is the other one.
+		// An auto radius, also one not given, is the other one.
 		rx, ry := strings.TrimSpace(get("rx")), strings.TrimSpace(get("ry"))
-		if rx == "auto" && ry != "auto" {
+		auto := func(v string) bool { return v == "auto" || v == "" }
+		if auto(rx) && !auto(ry) {
 			attrs = setAttr(attrs, "rx", ry)
 		}
-		if ry == "auto" && rx != "auto" {
+		if auto(ry) && !auto(rx) {
 			attrs = setAttr(attrs, "ry", rx)
+		}
+		if c.Data == "rect" && auto(rx) && auto(ry) && (rx != "" || ry != "") {
+			// Both auto: square corners.
+			attrs = setAttr(setAttr(attrs, "rx", "0"), "ry", "0")
 		}
 	}
 	name := c.Data
