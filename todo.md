@@ -13,7 +13,7 @@ Script-driven tests (testharness.js, Acid3) are out of scope.
 Each suite runs as its own test (`TestWPTCSS2`, `TestWPTSelectors` and so
 on) with its own list of known failures in
 `internal/raster/testdata/wpt-*-fail.txt`. Counts are of main after
-v0.1.24.
+v0.1.25.
 
 - **css/CSS2**: 5804 of 5860 pass.
   - [x] XHTML, bidi, collapsing borders, outlines, floats, clearance and
@@ -79,7 +79,7 @@ v0.1.24.
     automatic minimum size (cases 13-15, 35, 37-39) and no browser passes
     them; the column half needs the intrinsic size algorithm the spec
     calls not web-compatible
-- **css/css-text**: 1357 of 1466 pass.
+- **css/css-text**: 1378 of 1466 pass.
   - [x] white-space, line breaking (UAX 14 basics), word-break,
     overflow-wrap, soft hyphens, tab-size, text-align
   - [x] web fonts, shaping across inline boxes (boundary-shaping),
@@ -106,18 +106,27 @@ v0.1.24.
     inherited, combining marks spaced with their base, no optional
     ligatures with inter-character justification, hanging punctuation out
     of intrinsic widths, Pinyin and Hungarian spelling at hyphens
+  - [x] tab stops fitted before the break and at the paragraph level in
+    bidi, also before a negative text-indent, combining marks on spaces,
+    Dutch hyphenation (with diminutive respelling), `text-indent: hanging
+    each-line`, justification between CJK with `text-justify: auto`,
+    `keep-all` breaks only as a last resort, overflow-wrap between
+    grapheme clusters
   - [ ] `text-autospace` in vertical text and the TR #59 punctuation of
     text-autospace-zh-001, auto-phrase (10, also word-space-transform
-    016-019, 030), hyphenation dictionaries of other languages (Dutch,
-    Hungarian, Uyghur, Cree), tab stops (pre-tab-001, tab-bidi-001,
-    break-spaces-tab-006), marks on spaces (word-spacing-combining-mark),
-    hanging-punctuation-first-ascii-quote (its reference needs script)
+    016-019, 030), Hungarian hyphenation (the patterns are 876 KB),
+    Uyghur and Cree (no patterns), word-break-keep-all-001 (ICU rules
+    around CJK punctuation), word-break-break-all-inline-009 (conflicts
+    with the tentative -007), line-breaking-022 (its &#x85; becomes an
+    ellipsis), textarea-pre-wrap-012/013, intrinsic widths with hanging
+    and each-line indents, hanging-punctuation-first-ascii-quote (its
+    reference needs script)
   - [ ] tests of the older letter-spacing model, between the letters of
     an element (letter-spacing-bidi-*, -nesting-*, 200-206), which
     conflict with the current one; tests that depend on font metrics or
     glyphs the test fonts lack (tab-size-spacing-001, opclns-201,
     trailing-other-space-separators-001/003/004, word-space-transform-003)
-- **css/css-text-decor**: 293 of 311 pass.
+- **css/css-text-decor**: 294 of 311 pass.
   - [x] decoration lines, styles, colors, thickness, offsets, `text-shadow`
   - [x] `text-decoration-inset`, `-skip-ink`, `-skip-spaces`,
     `-webkit-text-stroke`, blurred text shadows, `from-font` thickness
@@ -198,7 +207,7 @@ v0.1.24.
   - [ ] reversed lists nested directly in a list (8 tests expect the
     ancestor scoping of csswg issue 5477 that the spec dropped, and
     would break counter-list-item-2)
-- **css/css-overflow**: 558 of 583 pass.
+- **css/css-overflow**: 560 of 583 pass.
   - [x] `text-overflow`, `line-clamp`, `overflow-x`/`-y`,
     `overflow-clip-margin`
   - [x] `::scroll-marker`, `::scroll-marker-group` and `::scroll-button`
@@ -215,8 +224,9 @@ v0.1.24.
     out-of-flow `::scroll-marker-group` without size containment
   - [x] line-clamp with ruby (but 005.tentative, which keeps the ruby
     line and puts the ellipsis after it), text-overflow-ruby
-  - [ ] opacity on inlines as stacking contexts
-    (line-clamp-with-abspos-024), tentative block-ellipsis-043..045 that
+  - [x] positioned boxes faded with the inline with opacity they are in,
+    outlines clipped by a clipping box
+  - [ ] margin-block-end-scroll-area-001 (script), tentative block-ellipsis-043..045 that
     contradict 039, missing glyphs, CSS styling of SVG children
     (rounded-overflow-clip-visible and -visible-clip fail on their SVG
     halves only), scrollbars, anchor positioning
@@ -367,7 +377,7 @@ v0.1.24.
     hosts), per-element `color-scheme`
     (image-light-dark), image markers inside (image-set-resolution-003),
     fallbacks-and-annotations004/005 (their references cannot match)
-- **css/filter-effects**: 294 of 328 pass.
+- **css/filter-effects**: 307 of 328 pass.
   - [x] the `filter` functions, in the test painter and on GDI, as
     stacking contexts and containing blocks
   - [x] `url()` SVG filters with all primitives but feImage, filter and
@@ -377,57 +387,84 @@ v0.1.24.
     preserveAspectRatio and svgView fragments), the `filter()` image
     function in backgrounds, masks, border-image and content, backdrop
     roots skip isolation-only layers
-  - [ ] feImage of raster images, filters across separate `<svg>`
-    elements (svg-filter-*-units-user-space), cross-origin iframes,
+  - [x] filters of other `<svg>` elements and of SVG files, negative
+    stdDeviation and baseFrequency, hidden elements that a filter draws
+  - [ ] feImage of raster images, backdrop-filter-backdrop-root-clip-path-2
+    (inline stacking contexts painted as one group), cross-origin iframes,
     transforms (filter-scale-001,
     backdrop-filter-on-transformed-layer), backdrop-filter-isolation-*
     (1 off in a channel from 16-to-8-bit compositing),
     backdrop-filter-reference-filter (its reference inverts in sRGB);
     on GDI glyphs reaching past the estimated bounds of a filtered group
     are cut
-- **css/css-borders**: 198 of 239 pass.
+- **css/css-borders**: 231 of 239 pass.
   - [x] `border-image` with all longhands, on inlines broken over lines
     (slice and clone) and on GDI
   - [x] `corner-shape` (all keywords and `superellipse()`, the `corner`
     shorthands) on backgrounds, borders, shadows, outlines and clips,
     concave corners scaled down, the side and logical border-radius
     shorthands
-  - [ ] `border-shape` (30 tests), the tentative side-shorthands-001/002
-    (cases 2 and 4 read the slash unlike border-radius), outline-auto-001
-    and -003 (join of the reference stroke), negative-offset-notch002
-    (needs polygon booleans), `offset-path`, border-image-color-scheme
-- **css/css-masking**: 326 of 405 pass (the .svg tests run now).
+  - [x] `border-shape` with one or two shapes, backgrounds, overflow,
+    shadows and outlines following it (also on GDI), double outlines and
+    outline corners grown as shadows are
+  - [ ] border-shape-outline-dashed (dashes along rounded corners), the
+    tentative side-shorthands-001/002, negative-offset-notch002 (needs
+    polygon booleans), `offset-path`, border-image-color-scheme,
+    border-radius-greater-than-width (1 off in green)
+- **css/css-masking**: 369 of 405 pass.
   - [x] `clip-path` with all basic shapes and reference boxes, `url()` to
     SVG `<clipPath>`; `mask` and its longhands with images, gradients and
     SVG `<mask>`, composite and mode; `clip: rect()`; in the test painter
     and on GDI
   - [x] CSS styling of inline SVG children, clip-path and mask on
     elements inside SVG, mix-blend-mode
-  - [ ] zoom, animations, vertical writing modes, antialiasing of curved
-    clip paths
+  - [x] clip paths, masks and filters of other svg elements and of SVG
+    files, clipPath units and clip-rule, reference boxes, objectBoundingBox
+    content scaled up against the fixed point of oksvg
+  - [ ] zoom (not implemented), CSS mask layers (image, repeat, position,
+    composite) on SVG elements, foreignObject, transforms other than
+    translate, animations, vertical writing modes, mask-with-rotation and
+    clip-path-content-clip-002 (oksvg precision),
+    clip-path-element-userSpaceOnUse-004 (its reference cannot match)
 
 - **css/compositing**: 50 of 52 pass.
   - [x] `mix-blend-mode` (also plus-lighter and plus-darker, inside SVG
     and over iframes), `isolation`, on GDI too (against the page: no
     isolated groups on screen)
   - [ ] video, sibling-with-3D-transform
-- **css/css-ruby**: 54 of 118 pass.
+- **css/css-ruby**: 97 of 118 pass.
   - [x] ruby, rb, rt, rtc, rp and the ruby display values, pairing,
     over and under, `ruby-align`, breaks between columns only
-  - [ ] nested ruby pairing, bidi ruby, ruby in `::first-line`,
-    annotations overhanging neighbouring text, tabs in bases, some white
-    space cases, vertical ruby
-- **svg**: 383 of 581 pass.
+  - [x] `ruby-overhang` (spaces and adjacent text), tab stops in bases,
+    ruby in `::first-line`, nested pairing of spanning annotations, base
+    containers kept for bidi and containing blocks, anonymous ruby around
+    stray bases and annotations
+  - [ ] breaking inside bases (break-within-bases, ruby-line-breaking),
+    the old box model of ruby-box-generation-001..005 and
+    intra-base-white-space-001, refs that conflict (ruby-bidi-003 with
+    ruby-align-space-around, improperly-contained-annotation-001 with
+    empty-ruby-base-container), rt-display-001, ruby-justification-001,
+    collapse-trailing-whitespace, ruby-overhang-spaces-015/019 (font
+    and subpixel), ruby-reflow-001-opaqueruby, vertical ruby
+- **svg**: 422 of 581 pass.
   - [x] .svg tests as documents, CSS styling of inline SVG (selectors,
     var(), units, transforms, d:path()), `<use>`, symbol, switch, nested
     viewports, markers, paint-order, context-fill/-stroke,
     non-scaling-stroke, pathLength, path data up to its first error,
     svgView() and xywh= fragments, nested clips and masks, group opacity
-  - [ ] text and image elements, foreignObject HTML, patterns (oksvg),
-    external `use` and marker references, transforms of the outer svg
-    other than translate, markers on non-scaling strokes,
-    non-scaling-stroke-outer-svg-transform and border-shape-inner-outer
-    (passed by accident before)
+  - [x] `<image>` (raster and SVG), `<text>` and `<tspan>` as glyph
+    outlines (positions, anchors, baselines, inline-size, spacing,
+    paint-order, shadows, in clip paths), the transform attribute of the
+    outer svg, paint fallbacks, miter joins and width 1 by default,
+    `<use>`, markers and gradients in other files, linked parameters
+    (`link-parameters`, `param()` url modifiers and `:~:param()`)
+  - [ ] textPath (about 40 pass only as both sides skip it), bidi and
+    `::first-letter` in SVG text, text in SVG images (no fonts there),
+    inline-size with mixed font sizes, foreignObject HTML, patterns
+    (oksvg), transforms of the outer svg other than translate, markers on
+    non-scaling strokes, linked parameters in feImage and with :target,
+    inherited currentColor in paint fallbacks
+    (currentColor-override-pserver-fallback)
 
 ## Other open work
 
