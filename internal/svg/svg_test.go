@@ -195,3 +195,23 @@ func TestRenderTurbulence(t *testing.T) {
 		t.Errorf("blurred rect: %v", p)
 	}
 }
+
+func TestAspect(t *testing.T) {
+	for _, c := range []struct {
+		v      string
+		ax, ay float64
+		slice  bool
+	}{
+		{"", 0.5, 0.5, false},
+		{"none", -1, -1, false},
+		{"xMinYMax slice", 0, 1, true},
+		{"defer xMaxYMin meet", 1, 0, false},
+		{"xMidYMid bogus", 0.5, 0.5, false},
+		{"xLeftYTop", 0.5, 0.5, false},
+	} {
+		ax, ay, slice := aspect(c.v)
+		if ax != c.ax || ay != c.ay || slice != c.slice {
+			t.Errorf("aspect(%q) = %v %v %v, want %v %v %v", c.v, ax, ay, slice, c.ax, c.ay, c.slice)
+		}
+	}
+}

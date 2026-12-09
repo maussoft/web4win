@@ -1403,6 +1403,57 @@ func (p *painter) dashes(i int, r Rect, bw [4]float64, c css.Color, dotted bool)
 	}
 }
 
+// objectRect returns where object-fit and object-position place an image
+// of natural size nw by nh and ratio (0 where it has none) in the content
+// box cr: the concrete object size is found as the default sizing
+// algorithm of CSS Images 3 has it, with cr as the default object size.
+func objectRect(st *Style, cr Rect, nw, nh, ratio float64) Rect {
+	// contain is the largest size of the ratio inside cr, or cover the
+	// smallest that covers it; without a ratio it is cr.
+	fit := func(cover bool) (float64, float64) {
+		if ratio <= 0 || cr.W <= 0 || cr.H <= 0 {
+			return cr.W, cr.H
+		}
+		w, h := cr.W, cr.W/ratio
+		if (h > cr.H) != cover {
+			w, h = cr.H*ratio, cr.H
+		}
+		return w, h
+	}
+	// natural is the size as object-fit: none has it.
+	natural := func() (float64, float64) {
+		switch {
+		case nw > 0 && nh > 0:
+			return nw, nh
+		case nw > 0 && ratio > 0:
+			return nw, nw / ratio
+		case nh > 0 && ratio > 0:
+			return nh * ratio, nh
+		case nw > 0:
+			return nw, cr.H
+		case nh > 0:
+			return cr.W, nh
+		}
+		return fit(false)
+	}
+	w, h := cr.W, cr.H
+	switch st.ObjectFit {
+	case "contain":
+		w, h = fit(false)
+	case "cover":
+		w, h = fit(true)
+	case "none":
+		w, h = natural()
+	case "scale-down":
+		w, h = natural()
+		if cw, ch := fit(false); cw*ch < w*h {
+			w, h = cw, ch
+		}
+	}
+	// object-position places it as a background position would.
+	return Rect{cr.X + st.ObjectPosX.Resolve(cr.W-w), cr.Y + st.ObjectPosY.Resolve(cr.H-h), w, h}
+}
+
 // replaced paints the content of an image or a form control.
 func (p *painter) replaced(b *Box) {
 	cr := Rect{b.x, b.y, b.w, b.h}
@@ -1425,42 +1476,50 @@ func (p *painter) replaced(b *Box) {
 			defer p.popClip()
 		}
 	}
-	if si, ok := b.img.(*svg.Image); ok && si.Src != "" && (st.ObjectFit == "" || st.ObjectFit == "fill") {
-		// Drawn at its size, sharp; without a viewBox it is not scaled.
-		// Its edges are snapped to pixels, so that images next to each
-		// other meet. An image whose ratio is that of its box fills
-		// the snapped box, as it would the box.
-		x0, y0 := math.Round(cr.X), math.Round(cr.Y)
-		w, h := int(math.Round(cr.Right())-x0), int(math.Round(cr.Bottom())-y0)
-		fill := false
-		if float64(w) != cr.W || float64(h) != cr.H {
-			if _, _, ratio := svg.Natural(si.Src); ratio > 0 && cr.H > 0 && math.Abs(cr.W/cr.H/ratio-1) < 1e-6 {
-				fill = true
-			}
-		}
-		if w > 0 && h > 0 {
-			if img := p.l.doc.svgImage(si, w, h, p.l.scale, fill); img != nil {
-				p.emit(Op{Kind: OpImage, R: Rect{x0, y0, float64(w), float64(h)}, Img: img})
-			}
-		}
-		return
-	}
 	if b.img != nil {
-		dst := cr
-		iw, ih := imageSize(b.img)
-		if iw > 0 && ih > 0 && (st.ObjectFit == "contain" || st.ObjectFit == "cover" || st.ObjectFit == "scale-down" || st.ObjectFit == "none") {
-			s := min(cr.W/iw, cr.H/ih)
-			switch st.ObjectFit {
-			case "cover":
-				s = max(cr.W/iw, cr.H/ih)
-			case "scale-down":
-				s = min(s, p.l.scale)
-			case "none":
-				s = p.l.scale
+		// The natural size in device pixels, 0 where the image has none.
+		var nw, nh, ratio float64
+		si, _ := b.img.(*svg.Image)
+		if si != nil && si.Src != "" {
+			nw, nh, ratio = svg.Natural(si.Src)
+			nw, nh = nw*p.l.scale, nh*p.l.scale
+		} else {
+			si = nil
+			nw, nh = imageSize(b.img)
+			nw, nh = nw*p.l.scale, nh*p.l.scale
+			if nw <= 0 || nh <= 0 {
+				return
 			}
-			// object-position places it as a background position would.
-			dw, dh := iw*s, ih*s
-			dst = Rect{cr.X + st.ObjectPosX.Resolve(cr.W-dw), cr.Y + st.ObjectPosY.Resolve(cr.H-dh), dw, dh}
+			ratio = nw / nh
+		}
+		dst := objectRect(st, cr, nw, nh, ratio)
+		if si != nil {
+			// Drawn at its size, sharp; without a viewBox it is not
+			// scaled. Its edges are snapped to pixels, so that images
+			// next to each other meet. An image drawn at its ratio
+			// fills the snapped box, as it would the box.
+			x0, y0 := math.Round(dst.X), math.Round(dst.Y)
+			w, h := int(math.Round(dst.Right())-x0), int(math.Round(dst.Bottom())-y0)
+			fill := false
+			if float64(w) != dst.W || float64(h) != dst.H {
+				fill = ratio > 0 && dst.H > 0 && math.Abs(dst.W/dst.H/ratio-1) < 1e-6
+			}
+			if w <= 0 || h <= 0 {
+				return
+			}
+			img := p.l.doc.svgImage(si, w, h, p.l.scale, fill)
+			if img == nil {
+				return
+			}
+			r := Rect{x0, y0, float64(w), float64(h)}
+			if r.X < math.Round(clip.X) || r.Y < math.Round(clip.Y) || r.Right() > math.Round(clip.Right()) || r.Bottom() > math.Round(clip.Bottom()) {
+				p.pushClip(clip)
+				p.emit(Op{Kind: OpImage, R: r, Img: img})
+				p.popClip()
+			} else {
+				p.emit(Op{Kind: OpImage, R: r, Img: img})
+			}
+			return
 		}
 		if dst != cr {
 			p.pushClip(clip)

@@ -455,7 +455,11 @@ func (p *painter) bgLayer(st *Style, l bgLayer, g bgBox, pr Rect, prad Radii) {
 			p.svgParts(si, w, h, l, area, pr, prad)
 			return
 		}
-		img = p.l.doc.svgImage(si, iw, ih, sc, true)
+		// A size of the image's ratio is stretched over the rounded
+		// size; at another ratio preserveAspectRatio places the
+		// viewBox in it.
+		fill := ratio > 0 && math.Abs(w/h/ratio-1) < 1e-6
+		img = p.l.doc.svgImage(si, iw, ih, sc, fill)
 	case l.img.Gradient != nil:
 		img = p.l.doc.gradientImage(l.img.Gradient, w, h, st.Color)
 	}

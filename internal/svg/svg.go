@@ -189,12 +189,15 @@ func renderPart(src string, fw, fh float64, part image.Rectangle, units float64,
 		}
 		vb.X, vb.Y = 0, 0
 		vb.W, vb.H = fw/s, fh/s
-	} else if fill || strings.TrimSpace(attr(rootTag(src), "preserveAspectRatio")) == "none" {
+	} else if ax, ay, slice := aspect(attr(rootTag(src), "preserveAspectRatio")); fill || ax < 0 {
 		s, sy = fw/vb.W, fh/vb.H
 	} else {
 		s = min(fw/vb.W, fh/vb.H)
-		ox = (fw - vb.W*s) / 2
-		oy = (fh - vb.H*s) / 2
+		if slice {
+			s = max(fw/vb.W, fh/vb.H)
+		}
+		ox = (fw - vb.W*s) * ax
+		oy = (fh - vb.H*s) * ay
 	}
 	ox -= float64(part.Min.X)
 	oy -= float64(part.Min.Y)
@@ -235,6 +238,41 @@ func renderPart(src string, fw, fh float64, part image.Rectangle, units float64,
 		}
 	}
 	return img, nil
+}
+
+// aspect parses a preserveAspectRatio value: the alignment of the viewBox
+// in the viewport as fractions of the room left (ax < 0 for none, which
+// stretches it), and whether it slices rather than meets. An invalid
+// value is the default, xMidYMid meet.
+func aspect(v string) (ax, ay float64, slice bool) {
+	f := strings.Fields(v)
+	if len(f) > 0 && f[0] == "defer" {
+		f = f[1:]
+	}
+	if len(f) == 0 || len(f) > 2 {
+		return 0.5, 0.5, false
+	}
+	if len(f) == 2 {
+		switch f[1] {
+		case "slice":
+			slice = true
+		case "meet":
+		default:
+			return 0.5, 0.5, false
+		}
+	}
+	if f[0] == "none" {
+		return -1, -1, false
+	}
+	frac := map[string]float64{"Min": 0, "Mid": 0.5, "Max": 1}
+	if len(f[0]) == 8 && f[0][0] == 'x' && f[0][4] == 'Y' {
+		x, okx := frac[f[0][1:4]]
+		y, oky := frac[f[0][5:8]]
+		if okx && oky {
+			return x, y, slice
+		}
+	}
+	return 0.5, 0.5, false
 }
 
 // rootBackground returns the background colour that the style attribute
