@@ -126,7 +126,7 @@ func (d *Document) fontFaces() []*fontFace {
 		for _, ff := range s.sheet.FontFaces {
 			media := ff.Media
 			if s.media != "" {
-				media = joinMediaQ(s.media, media)
+				media = css.JoinMedia(s.media, media)
 			}
 			if f := parseFontFace(ff.Decls, s.base, media); f != nil {
 				d.faces = append(d.faces, f)
@@ -134,13 +134,6 @@ func (d *Document) fontFaces() []*fontFace {
 		}
 	}
 	return d.faces
-}
-
-func joinMediaQ(a, b string) string {
-	if b == "" {
-		return a
-	}
-	return a + " and " + b
 }
 
 // parseFontFace reads the descriptors of an @font-face rule.
@@ -310,7 +303,8 @@ func supportedFormat(args string) bool {
 }
 
 // supportedTech tells whether all the font technologies of a tech() hint
-// are supported.
+// are supported. Color glyphs of COLR version 0 are drawn by the
+// renderer, see internal/raster/color.go.
 func supportedTech(args string) bool {
 	groups := css.Groups(css.Fields(args))
 	for _, g := range groups {
@@ -318,7 +312,7 @@ func supportedTech(args string) bool {
 			return false
 		}
 		switch strings.ToLower(g[0]) {
-		case "features-opentype", "variations":
+		case "features-opentype", "variations", "color-colrv0", "palettes":
 		default:
 			return false
 		}

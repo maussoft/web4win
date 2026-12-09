@@ -1274,7 +1274,12 @@ func init() {
 		file-selector-button cue grammar-error spelling-error target-text details-content checkmark picker-icon
 		scroll-marker scroll-marker-group column view-transition -moz-selection -moz-focus-inner -moz-placeholder
 		-moz-range-thumb -moz-range-track -moz-range-progress -moz-color-swatch -moz-list-bullet -ms-clear -ms-reveal
-		-ms-expand -ms-input-placeholder`) {
+		-ms-expand -ms-input-placeholder -webkit-slider-thumb -webkit-slider-runnable-track -webkit-inner-spin-button
+		-webkit-outer-spin-button -webkit-search-cancel-button -webkit-search-decoration -webkit-input-placeholder
+		-webkit-file-upload-button -webkit-details-marker -webkit-scrollbar -webkit-scrollbar-thumb -webkit-scrollbar-track
+		-webkit-scrollbar-button -webkit-scrollbar-corner -webkit-scrollbar-track-piece -webkit-resizer
+		-webkit-color-swatch -webkit-color-swatch-wrapper -webkit-progress-bar -webkit-progress-value
+		-webkit-meter-bar -webkit-meter-optimum-value -webkit-meter-suboptimum-value -webkit-meter-even-less-good-value`) {
 		pseudoElements[p] = true
 	}
 	for _, p := range strings.Fields(`part slotted highlight cue picker view-transition-group view-transition-image-pair

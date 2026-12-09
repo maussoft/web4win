@@ -52,6 +52,9 @@ func supportsDecl(prop, v string) bool {
 	if strings.Contains(lv, "var(") || strings.Contains(lv, "attr(") {
 		return knownProperty(prop)
 	}
+	if check := svgProps[prop]; check != nil {
+		return check(lv)
+	}
 	for kind := range 4 {
 		if changes(kind, func(s, parent *Style) { s.set(prop, v, parent, "") }) {
 			return true
@@ -64,6 +67,9 @@ func supportsDecl(prop, v string) bool {
 // that inherit takes from a parent that differs, or that takes one of
 // some common values.
 func knownProperty(prop string) bool {
+	if svgProps[prop] != nil {
+		return true
+	}
 	for kind := 1; kind < 4; kind++ {
 		if changes(0, func(s, _ *Style) { s.copyProp(prop, supportsStyle(kind)) }) {
 			return true

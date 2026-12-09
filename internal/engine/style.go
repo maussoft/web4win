@@ -612,11 +612,11 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			s.Clear = "right"
 		}
 	case "top", "right", "bottom", "left":
-		if l, ok := s.length(lv); ok {
+		if l, ok := s.length(lv); ok && lv != "none" {
 			*s.offsetPtr(prop) = l
 		}
 	case "inset":
-		if f, ok := sides(css.Fields(lv)); ok {
+		if f, ok := sides(css.Fields(lv)); ok && s.validParts("top", f[:]) {
 			for i, n := range sideNames {
 				s.set(n, f[i], parent, baseURL)
 			}
@@ -675,7 +675,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	case "inset-inline", "inset-block", "inset-inline-start", "inset-inline-end", "inset-block-start", "inset-block-end":
 		// Logical offsets, for horizontal left-to-right text.
 		f := css.Fields(lv)
-		if len(f) == 0 || len(f) > 2 || len(f) > 1 && strings.Count(prop, "-") > 1 {
+		if len(f) == 0 || len(f) > 2 || len(f) > 1 && strings.Count(prop, "-") > 1 || !s.validParts("top", f) {
 			return
 		}
 		second := f[0]
@@ -755,7 +755,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		var ls [4]css.Length
 		for i, x := range vals {
 			l, ok := s.length(x)
-			if !ok || prop == "padding" && badPadding(x, l) {
+			if !ok || x == "none" || prop == "padding" && badPadding(x, l) {
 				return
 			}
 			ls[i] = l
@@ -769,7 +769,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		"padding-top", "padding-right", "padding-bottom", "padding-left":
 		kind, side, _ := strings.Cut(prop, "-")
 		l, ok := s.length(lv)
-		if !ok || kind == "padding" && badPadding(lv, l) {
+		if !ok || lv == "none" || kind == "padding" && badPadding(lv, l) {
 			return
 		}
 		if kind == "margin" {
@@ -782,7 +782,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		"padding-inline-start", "padding-inline-end", "padding-block-start", "padding-block-end":
 		kind, rest, _ := strings.Cut(prop, "-")
 		f := css.Fields(lv)
-		if len(f) == 0 || len(f) > 2 || len(f) > 1 && strings.Contains(rest, "-") {
+		if len(f) == 0 || len(f) > 2 || len(f) > 1 && strings.Contains(rest, "-") || !s.validParts(kind+"-top", f) {
 			return
 		}
 		pick := func(i int) string {
@@ -852,11 +852,11 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			s.borderWidthSet[i] = true
 		}
 	case "border-width", "border-style", "border-color":
+		kind := strings.TrimPrefix(prop, "border-")
 		vals, ok := sides(css.Fields(lv))
-		if !ok {
+		if !ok || !s.validParts("border-top-"+kind, vals[:]) {
 			return
 		}
-		kind := strings.TrimPrefix(prop, "border-")
 		for i, x := range vals {
 			s.set("border-"+sideNames[i]+"-"+kind, x, parent, baseURL)
 		}
@@ -875,7 +875,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			start, end = end, start
 		}
 		f := css.Fields(lv)
-		if len(f) == 0 || len(f) > 2 {
+		if len(f) == 0 || len(f) > 2 || len(f) > 1 && strings.Contains(where, "-") || !s.validParts("border-top"+kind, f) {
 			return
 		}
 		pick := func(i int) string {
@@ -1915,6 +1915,38 @@ func parseFlexWrap(f []string) (wrap string, balance, ok bool) {
 // badPadding reports whether a length is not valid for padding: auto, or
 // a negative dimension. A math function such as calc() that resolves to a
 // negative length is valid; it is clamped to 0 when used.
+// validParts tells whether each of the values of a shorthand is one of
+// the longhand prop, which is top, margin-top, padding-top or one of
+// border-top-width, -style and -color: a shorthand with an invalid part
+// is invalid as a whole.
+func (s *Style) validParts(prop string, vals []string) bool {
+	for _, x := range vals {
+		ok := false
+		switch prop {
+		case "top", "margin-top":
+			_, ok = s.length(x)
+			ok = ok && x != "none"
+		case "padding-top":
+			l, lok := s.length(x)
+			ok = lok && !badPadding(x, l)
+		case "border-top-width":
+			if _, kw := borderWidthKeywords[x]; kw {
+				ok = true
+			} else if l, lok := s.length(x); lok && !l.Auto && l.Pct == 0 && l.Px >= 0 {
+				ok = true
+			}
+		case "border-top-style":
+			ok = isBorderStyle(x)
+		case "border-top-color":
+			_, _, ok = css.ParseColor(x)
+		}
+		if !ok {
+			return false
+		}
+	}
+	return true
+}
+
 func badPadding(v string, l css.Length) bool {
 	return l.Auto || !strings.Contains(v, "(") && (l.Px < 0 || l.Pct < 0)
 }
