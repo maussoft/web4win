@@ -342,6 +342,14 @@ func (p *painter) columnRules(b *Box) {
 	rs := Style{}
 	rs.BorderStyle[3] = c.RuleStyle
 	rs.BorderColor[3] = c.RuleColor
+	// The styles are those of the collapsing border model: inset is
+	// drawn as ridge and outset as groove.
+	switch c.RuleStyle {
+	case "inset":
+		rs.BorderStyle[3] = "ridge"
+	case "outset":
+		rs.BorderStyle[3] = "groove"
+	}
 	rtl := b.st.Direction == "rtl"
 	for _, s := range m.sets {
 		if s.h <= 0 {
