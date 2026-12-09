@@ -399,7 +399,7 @@ func (z *itemizer) word(st *Style, f Font, s string, wrap bool) {
 		if otherSpace(r) {
 			piece(i, wrap && st.LineBreak == "anywhere")
 			n := utf8.RuneLen(r)
-			z.add(item{kind: itText, text: s[i : i+n], st: st, font: f, w: z.width(st, f, s[i:i+n]), hang: spHang, breakAfter: wrap && r != 0x2007 && r != 0x202f})
+			z.add(item{kind: itText, text: s[i : i+n], st: st, font: f, w: z.width(st, f, s[i:i+n]), hang: spHang, breakAfter: wrap && (r != 0x2007 && r != 0x202f || st.LineBreak == "anywhere")})
 			start, prev = i+n, r
 			continue
 		}
@@ -567,10 +567,28 @@ func (z *itemizer) endsInGlue() bool {
 	return false
 }
 
+// afterSpaceBreak tells whether the line li ends in a collapsible space
+// at a break opportunity, lastBreak, right after content that does not
+// hang.
+func afterSpaceBreak(items []item, li []int, lastBreak int) bool {
+	n := len(li) - 1
+	if n < 1 || lastBreak != n || items[li[n]].kind != itSpace || !items[li[n]].collapsible {
+		return false
+	}
+	for n--; n >= 0; n-- {
+		p := &items[li[n]]
+		if p.kind == itOpen || p.kind == itClose {
+			continue
+		}
+		return p.kind == itText && p.hang == 0 || p.kind == itAtomic
+	}
+	return false
+}
+
 // otherSpace tells whether r is a space separator other than the space
-// and the no-break spaces, which hangs at the end of a line.
+// and the no-break space, which hangs at the end of a line.
 func otherSpace(r rune) bool {
-	return r == 0x1680 || r >= 0x2000 && r <= 0x200a && r != 0x2007 || r == 0x205f || r == 0x3000
+	return r == 0x1680 || r >= 0x2000 && r <= 0x200a || r == 0x202f || r == 0x205f || r == 0x3000
 }
 
 // canBreak tells whether a line may break between the characters a and b
@@ -810,6 +828,17 @@ func (z *itemizer) text(s string, st *Style) {
 		hang = hangAlways
 	}
 	space := func(it item) {
+		if breakSpaces && wrap && st.LineBreak == "anywhere" {
+			// The line may also break before each space.
+			for n := len(z.items) - 1; n >= 0; n-- {
+				if p := &z.items[n]; p.kind == itText || p.kind == itSpace {
+					p.breakAfter = true
+					break
+				} else if p.kind != itOpen && p.kind != itClose {
+					break
+				}
+			}
+		}
 		if !breakSpaces {
 			// The line may break only after the last of a run of spaces.
 			for n := len(z.items) - 1; n >= 0; n-- {
@@ -1519,7 +1548,17 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 			if it.kind == itText {
 				trim += l.endHang(it, restEmpty(items[i+1:]), true)
 			}
-			if content && width+it.w+tail-trim > avail-cut+0.01 && it.hang == 0 && !it.collapsible && it.kind != itClose {
+			// An other space separator right after a collapsible space at
+			// a break opportunity after content starts the next line when
+			// it does not fit, as in browsers, rather than hang after the
+			// space.
+			hangs := it.hang != 0 && !(it.hang == hangOther && afterSpaceBreak(items, li, lastBreak))
+			// Text that takes no room, as a zero width space after
+			// spaces that hang, does not overflow.
+			if it.kind == itText && it.w == 0 && tail == 0 {
+				hangs = true
+			}
+			if content && width+it.w+tail-trim > avail-cut+0.01 && !hangs && !it.collapsible && it.kind != itClose {
 				// Without a break opportunity, a break that keep-all
 				// forbids is taken.
 				at := lastBreak
@@ -2871,6 +2910,13 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 		if it.collapsible || it.hang == hangAlways || it.hang == hangOther {
 			hang += it.w
 			if it.breakAfter || it.keepBreak && it.st.WordBreak != "keep-all" {
+				hang, broken = 0, true
+			}
+			continue
+		}
+		if (it.kind == itClose || it.kind == itOpen) && it.w == 0 {
+			// The spaces before still hang if nothing follows.
+			if it.breakAfter {
 				hang, broken = 0, true
 			}
 			continue

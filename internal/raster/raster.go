@@ -418,7 +418,7 @@ type blankSpaces struct {
 var spaceFrac = map[rune][2]int{
 	0x2000: {1, 2}, 0x2001: {1, 1}, 0x2002: {1, 2}, 0x2003: {1, 1}, 0x2004: {1, 3},
 	0x2005: {1, 4}, 0x2006: {1, 6}, 0x2009: {1, 5}, 0x200A: {1, 10}, 0x202F: {1, 5},
-	0x205F: {2, 9}, 0x3000: {1, 1},
+	0x205F: {2, 9}, 0x3000: {1, 1}, 0x1680: {1, 2},
 }
 
 // spaceWidth returns the width of the space character r, or 0 when r is
@@ -441,7 +441,7 @@ func (f blankSpaces) spaceWidth(r rune) fixed.Int26_6 {
 }
 
 func (f blankSpaces) blank(r rune) (fixed.Int26_6, bool) {
-	if r < 0x2000 {
+	if r < 0x2000 && r != 0x1680 {
 		return 0, false
 	}
 	if _, ok := f.Face.GlyphAdvance(r); ok {
