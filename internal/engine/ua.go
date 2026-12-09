@@ -97,10 +97,10 @@ input[type=color] { width: 50px; height: 27px }
 option { display: block; white-space: nowrap }
 [dir]:dir(ltr) { direction: ltr }
 [dir]:dir(rtl) { direction: rtl }
-textarea[dir=auto i], pre[dir=auto i] { unicode-bidi: plaintext }
 [dir]:not(html):not(bdo), bdi { unicode-bidi: isolate }
 bdo { unicode-bidi: bidi-override }
 bdi:not([dir]) { unicode-bidi: plaintext }
+:is(pre, textarea)[dir=auto i]:not(bdo) { unicode-bidi: plaintext }
 q::before { content: open-quote }
 q::after { content: close-quote }
 br::before { content: "\A"; white-space: pre-line }
