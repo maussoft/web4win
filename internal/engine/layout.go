@@ -1997,6 +1997,11 @@ func (l *layouter) replacedSize(b *Box, cbW, cbH float64) {
 		h = specH()
 		if ratio > 0 {
 			w = wOf(h)
+			if b.ctl == CtlSelect && st.MinWidth.Auto && st.MinWidth.Kw == css.KwNone && !st.MinWidth.CalcSize() {
+				// The automatic minimum of a box with aspect-ratio:
+				// no narrower than its content.
+				w = max(w, iw)
+			}
 		} else {
 			w = iw
 		}
@@ -2020,8 +2025,13 @@ func (l *layouter) replacedSize(b *Box, cbW, cbH float64) {
 	b.cMinW += b.bpH()
 	b.cMaxW = b.cMinW
 	autoH := func(w float64) float64 {
-		if wSet && ratio > 0 {
+		switch {
+		case wSet && ratio > 0:
 			return hOf(w)
+		case ratio > 0 && ratio == st.AspectRatio && iw > 0 && !b.fillW && b.ctl == CtlNone:
+			// The natural width with the ratio of aspect-ratio, as the
+			// natural size is above.
+			return hOf(iw)
 		}
 		return ih
 	}

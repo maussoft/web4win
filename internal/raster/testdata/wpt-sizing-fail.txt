@@ -1,17 +1,12 @@
 # The reftests of css/css-sizing in the Web Platform Tests that fail, see runWPT.
 css/css-sizing/aspect-ratio/replaced-element-035.html
-css/css-sizing/aspect-ratio/replaced-element-047.tentative.html
-css/css-sizing/aspect-ratio/replaced-element-048.tentative.html
 css/css-sizing/aspect-ratio/replaced-element-dynamic-aspect-ratio.html
-css/css-sizing/aspect-ratio/select-element-001.html
 css/css-sizing/block-size-with-min-or-max-content-1a.html
 css/css-sizing/block-size-with-min-or-max-content-table-1a.html
 css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-logical-002.html
 css/css-sizing/image-fractional-height-with-wide-aspect-ratio.html
 css/css-sizing/intrinsic-percent-replaced-008.html
 css/css-sizing/intrinsic-percent-replaced-017.html
-css/css-sizing/intrinsic-percent-replaced-018.html
-css/css-sizing/intrinsic-percent-replaced-023.html
 css/css-sizing/intrinsic-percent-replaced-030.tentative.html
 css/css-sizing/max-content-input-001.html
 css/css-sizing/ortho-writing-mode-001.html
@@ -36,9 +31,6 @@ css/css-sizing/responsive-iframe/responsive-iframe-request-resize.html
 css/css-sizing/responsive-iframe/responsive-iframe.html
 css/css-sizing/stretch-function-block-size-vertical-001.html
 css/css-sizing/stretch-function-inline-size-vertical-001.html
-css/css-sizing/stretch-function-table-001.html
-css/css-sizing/stretch-function-table-cell-001.html
-css/css-sizing/stretch-function-table-percentage-001.html
 css/css-sizing/svg-intrinsic-size-005.html
 css/css-sizing/svg-intrinsic-size-006.html
 css/css-sizing/vert-block-size-small-or-larger-than-container-with-min-or-max-content-1.html
