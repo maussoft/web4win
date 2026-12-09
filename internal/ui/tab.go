@@ -418,6 +418,7 @@ func (t *Tab) loadImages() {
 		return
 	}
 	t.loadFonts()
+	t.loadFrames()
 	var urls []string
 	for _, u := range t.doc.ImageRequests() {
 		if !t.imgReq[u] && fetchable(u) {
@@ -450,6 +451,36 @@ func (t *Tab) loadImages() {
 			}
 		})
 	}()
+}
+
+// loadFrames loads the documents of frames that the page asks for after
+// it was shown: those of frames in frames, and of objects whose data is
+// no image.
+func (t *Tab) loadFrames() {
+	var urls []string
+	for _, u := range t.doc.FrameRequests() {
+		if !t.imgReq["frame:"+u] && fetchable(u) {
+			t.imgReq["frame:"+u] = true
+			urls = append(urls, u)
+		} else if !t.imgReq["frame:"+u] {
+			t.doc.SetFrame(u, nil)
+		}
+	}
+	if len(urls) == 0 {
+		return
+	}
+	a, doc, ctx := t.a, t.doc, t.imgCtx
+	go browser.LoadFrameDocs(ctx, a.client, urls, doc.URL, func(u string, d *engine.Document) {
+		a.post(func() {
+			if t.doc != doc {
+				return
+			}
+			doc.SetFrame(u, d)
+			if t.active() {
+				a.wnd.Hwnd().SetTimer(timerRender, 120)
+			}
+		})
+	})
 }
 
 // loadFonts loads the font files of @font-face rules that the last

@@ -45,14 +45,12 @@ css/filter-effects/filter-url-cross-origin-iframe-003.tentative.html
 css/filter-effects/filter-url-cross-origin-iframe-004.tentative.sub.html
 css/filter-effects/filter-url-cross-origin-iframe-005.tentative.sub.html
 css/filter-effects/filter-url-cross-origin-iframe-006.tentative.sub.html
-css/filter-effects/filter-url-cross-origin-iframe-007.tentative.sub.html
 css/filter-effects/filter-url-cross-origin-iframe-008.tentative.sub.html
 css/filter-effects/filter-url-cross-origin-iframe-009.tentative.sub.html
 css/filter-effects/filter-url-cross-origin-iframe-010.tentative.sub.html
 css/filter-effects/filter-url-cross-origin-iframe-012.tentative.sub.html
 css/filter-effects/filter-url-cross-origin-iframe-015.tentative.sub.html
 css/filter-effects/filter-url-cross-origin-object-001.tentative.sub.html
-css/filter-effects/filter-url-same-origin-iframe-001.html
 css/filter-effects/svg-external-filter-resource.html
 css/filter-effects/svg-feimage-001.html
 css/filter-effects/svg-feimage-002.html

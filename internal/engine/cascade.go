@@ -725,8 +725,9 @@ var fontLonghand = map[string]bool{
 	"font-variant-caps": true, "font-stretch": true, "line-height": true,
 }
 
-// hints returns the presentational attributes of an element as CSS.
-func hints(n *html.Node, u css.Units) []css.Decl {
+// hints returns the presentational attributes of an element as CSS;
+// container is the frame element that shows the document, if any.
+func hints(n *html.Node, u css.Units, container *html.Node) []css.Decl {
 	var d []css.Decl
 	add := func(p, v string) { d = append(d, css.Decl{Prop: p, Value: v}) }
 	addColor := func(p, v string) {
@@ -766,15 +767,24 @@ func hints(n *html.Node, u css.Units) []css.Decl {
 		if v, ok := attr("background"); ok {
 			add("background-image", "url("+v+")")
 		}
-		for _, side := range [][2]string{{"marginwidth", "left"}, {"leftmargin", "left"}, {"marginheight", "top"}, {"topmargin", "top"}} {
-			if v, ok := attr(side[0]); ok {
+		// Each side from the first of these attributes that is there,
+		// of the body or of the frame that shows the document. As in
+		// browsers, leftmargin and topmargin also give the opposite
+		// side when it has no attribute of its own.
+		for _, side := range [][4]string{{"top", "marginheight", "topmargin", ""}, {"right", "marginwidth", "rightmargin", "leftmargin"}, {"bottom", "marginheight", "bottommargin", "topmargin"}, {"left", "marginwidth", "leftmargin", ""}} {
+			v, ok := attr(side[1])
+			if !ok {
+				v, ok = attr(side[2])
+			}
+			if !ok && side[3] != "" {
+				v, ok = attr(side[3])
+			}
+			if !ok && container != nil {
+				v, ok = getAttr(container, side[1])
+			}
+			if ok {
 				if l, ok := length(v); ok {
-					add("margin-"+side[1], l)
-					if side[1] == "left" {
-						add("margin-right", l)
-					} else {
-						add("margin-bottom", l)
-					}
+					add("margin-"+side[0], l)
 				}
 			}
 		}

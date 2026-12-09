@@ -107,6 +107,7 @@ func (d *Document) Render(fonts FontSource, vw, vh, scale float64) *Page {
 	// is then painted with it, on a white canvas.
 	if !bg.IsZero() && rb.st.ClipPath == nil && !rb.st.Mask {
 		page.Background = bg.Over(css.Color{R: 255, G: 255, B: 255, A: 255})
+		page.canvas = bg
 	}
 	p := &painter{l: l, page: page, linkOf: linkTargets(d)}
 	p.ops = &page.Ops

@@ -122,6 +122,9 @@ type FontSource interface {
 // Rect is a rectangle in page coordinates.
 type Rect struct{ X, Y, W, H float64 }
 
+// Translate returns r moved by dx, dy.
+func (r Rect) Translate(dx, dy float64) Rect { return Rect{r.X + dx, r.Y + dy, r.W, r.H} }
+
 // Bottom returns the bottom edge.
 func (r Rect) Bottom() float64 { return r.Y + r.H }
 
@@ -244,10 +247,14 @@ type Page struct {
 	Ops        []Op // in page coordinates, or the viewport's when Fixed
 	W, H       float64
 	Background css.Color
-	Links      []Link
-	Controls   []Control
-	anchors    map[string]float64
-	boxes      *Box
+	// canvas is the background of the root as given, without the white
+	// below it; zero when it has none, as a frame then shows what is
+	// behind it.
+	canvas   css.Color
+	Links    []Link
+	Controls []Control
+	anchors  map[string]float64
+	boxes    *Box
 }
 
 // Anchor returns the position of the element with the id or name, for a

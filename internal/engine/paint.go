@@ -31,6 +31,11 @@ type painter struct {
 	// The size of the user space of SVG content that clips or masks a
 	// box, which its percentages are of; see svgPct.
 	svgVP [2]float64
+	// blockPhase tells that the backgrounds of blocks are painted, and
+	// deferred holds the block-level frames whose documents paint later,
+	// with the inline content.
+	blockPhase bool
+	deferred   []*Box
 }
 
 func (p *painter) emit(op Op) {
@@ -555,7 +560,9 @@ func (p *painter) flowBlocks(b *Box) {
 			continue
 		}
 		p.outsideClip(b, k, func() {
+			p.blockPhase = true
 			p.background(k)
+			p.blockPhase = false
 			if !hasRenderedLegend(k) {
 				p.clipped(k, func() { p.flowBlocks(k) })
 			}
@@ -636,6 +643,10 @@ func (p *painter) flowInline(b *Box) {
 			}
 		}
 		return
+	}
+	if i := slices.Index(p.deferred, b); i >= 0 {
+		p.deferred = slices.Delete(p.deferred, i, i+1)
+		p.replaced(b)
 	}
 	p.lines(b)
 	for _, k := range b.kids {
@@ -1315,7 +1326,13 @@ func (p *painter) background(b *Box) {
 		p.borders(b.st, r, b.b, usedRadii(b.st, r))
 	}
 	if b.kind == kReplaced {
-		p.replaced(b)
+		if b.frame != nil && p.blockPhase {
+			// A block-level frame paints its document with the inline
+			// content, over the backgrounds of the blocks after it.
+			p.deferred = append(p.deferred, b)
+		} else {
+			p.replaced(b)
+		}
 	}
 	if b.mcol != nil && len(b.colFrags) == 0 {
 		p.columnRules(b)
@@ -1531,12 +1548,16 @@ func (p *painter) replaced(b *Box) {
 	if visY {
 		clip.Y, clip.H = -1e7, 2e7
 	}
-	if (b.img != nil || b.node != nil && b.node.DataAtom == atom.Svg) && !visX && !visY {
+	if (b.img != nil || b.frame != nil || b.node != nil && b.node.DataAtom == atom.Svg) && !visX && !visY {
 		// An image is clipped to the inner curve of rounded corners.
 		if r, rad := p.boxGeom(b, b.borderBox()).area("content-box"); !rad.zero() {
 			p.pushRoundClip(r, rad)
 			defer p.popClip()
 		}
+	}
+	if b.frame != nil {
+		p.paintFrame(b, b.frame, cr)
+		return
 	}
 	if b.img != nil {
 		// The natural size in device pixels, 0 where the image has none.
@@ -1711,13 +1732,6 @@ func (p *painter) replaced(b *Box) {
 	}
 	if b.node != nil {
 		switch b.node.DataAtom {
-		case atom.Iframe:
-			if b.ctlText != "" {
-				g := css.Color{R: 0, G: 0, B: 0xee, A: 255}
-				p.pushClip(cr)
-				p.emit(Op{Kind: OpText, X: cr.X + 4, Y: cr.Y + 4 + f.Ascent(), Text: "Frame: " + b.ctlText, Font: f, Color: g})
-				p.popClip()
-			}
 		case atom.Audio:
 			// Its controls; a video without data or a poster shows
 			// nothing, its background shows through.

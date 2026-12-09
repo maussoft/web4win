@@ -41,7 +41,6 @@ css/css-borders/corner-shape/corner-shape-bevel.html
 css/css-borders/corner-shape/corner-shape-box-shadow-spread-bevel.html
 css/css-borders/corner-shape/corner-shape-box-shadow-spread-elliptical.html
 css/css-borders/corner-shape/corner-shape-fill.html
-css/css-borders/corner-shape/corner-shape-iframe-border.html
 css/css-borders/corner-shape/corner-shape-notch-mixed.html
 css/css-borders/corner-shape/corner-shape-notch-squircle-outset.html
 css/css-borders/corner-shape/corner-shape-notch.html

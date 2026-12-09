@@ -68,7 +68,8 @@ type Box struct {
 
 	img     image.Image
 	imgURL  string
-	intrW   float64 // intrinsic size of a replaced box, in device pixels
+	frame   *Document // the document of a frame, see frame.go
+	intrW   float64   // intrinsic size of a replaced box, in device pixels
 	intrH   float64
 	ctl     ControlKind
 	ctlText string // text drawn in a control
@@ -1297,6 +1298,16 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 		}
 		return b
 	case atom.Object, atom.Embed:
+		switch doc, state := bd.d.frameDoc(n); state {
+		case frameLoaded:
+			b := bd.newBox(kReplaced, n, st)
+			b.frame = doc
+			b.intrW, b.intrH = 300*sc, 150*sc
+			b.noRatio = true
+			return b
+		case framePending, frameFailed:
+			return nil // the fallback content
+		}
 		data := attrVal(n, "data")
 		if n.DataAtom == atom.Embed {
 			data = attrVal(n, "src")
@@ -1384,7 +1395,7 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 			}
 		}
 		if n.DataAtom == atom.Iframe {
-			b.ctlText = attrVal(n, "src")
+			b.frame, _ = bd.d.frameDoc(n)
 		}
 		return b
 	case atom.Meter, atom.Progress:

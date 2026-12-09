@@ -2,10 +2,12 @@ package raster
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"image"
 	"image/draw"
 	"image/png"
+	"io"
 	"io/fs"
 	"net/url"
 	"os"
@@ -21,6 +23,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/maussoft/web4win/internal/browser"
 	"github.com/maussoft/web4win/internal/engine"
 	"github.com/maussoft/web4win/internal/fetch"
 	"golang.org/x/image/font/opentype"
@@ -583,6 +586,31 @@ func wptRender(root, rel string, fonts *Fonts) (*image.RGBA, error) {
 		ct = "application/xhtml+xml"
 	}
 	doc.Charset = fetch.DocCharset(src, ct)
+	var page *engine.Page
+	// The frames are loaded first; an <object> whose data is no image
+	// asks for a document only after its image failed, so then the
+	// resources are loaded once more.
+	for range 2 {
+		for range 5 {
+			urls := doc.FrameRequests()
+			if len(urls) == 0 {
+				break
+			}
+			for _, u := range urls {
+				doc.SetFrame(u, wptFrame(root, u))
+			}
+		}
+		page = wptResources(root, doc, read, fonts, w, h)
+		if len(doc.FrameRequests()) == 0 {
+			break
+		}
+	}
+	return Paint(page, w, h, 0), nil
+}
+
+// wptResources loads the style sheets, fonts and images of a document
+// and its frames from the checkout, as it asks for them, and renders it.
+func wptResources(root string, doc *engine.Document, read func(string) []byte, fonts *Fonts, w, h float64) *engine.Page {
 	for range 4 {
 		urls := doc.SheetRequests()
 		if len(urls) == 0 {
@@ -625,7 +653,71 @@ func wptRender(root, rel string, fonts *Fonts) (*image.RGBA, error) {
 		}
 		page = doc.Render(fonts, w, h, 1)
 	}
-	return Paint(page, w, h, 0), nil
+	return page
+}
+
+// wptFrame returns the document of a frame at u, as the server of the
+// test suite sends it, or nil.
+func wptFrame(root, u string) *engine.Document {
+	if strings.HasPrefix(u, "data:") {
+		r, err := fetch.New().Open(context.Background(), fetch.Request{URL: u})
+		if err != nil {
+			return nil
+		}
+		defer r.Body.Close()
+		data, _ := io.ReadAll(r.Body)
+		return browser.NewDocument(u, r.Header.Get("Content-Type"), data)
+	}
+	if !strings.HasPrefix(u, wptHost) {
+		return nil
+	}
+	p, err := url.PathUnescape(strings.TrimPrefix(u, wptHost))
+	if err != nil {
+		return nil
+	}
+	if i := strings.IndexAny(p, "?#"); i >= 0 {
+		p = p[:i]
+	}
+	f := filepath.Join(root, filepath.FromSlash(pathpkg.Clean("/"+p)))
+	data, err := os.ReadFile(f)
+	if err != nil {
+		return nil
+	}
+	return browser.NewDocument(u, wptContentType(f), data)
+}
+
+// wptContentType is the Content-Type that the server of the test suite
+// sends file f with: from the .headers file next to it, else by its
+// extension.
+func wptContentType(f string) string {
+	if h, err := os.ReadFile(f + ".headers"); err == nil {
+		for _, line := range strings.Split(string(h), "\n") {
+			if k, v, ok := strings.Cut(line, ":"); ok && strings.EqualFold(strings.TrimSpace(k), "content-type") {
+				return strings.TrimSpace(v)
+			}
+		}
+	}
+	switch strings.ToLower(pathpkg.Ext(f)) {
+	case ".html", ".htm":
+		return "text/html"
+	case ".xht", ".xhtml", ".xml":
+		return "application/xhtml+xml"
+	case ".svg":
+		return "image/svg+xml"
+	case ".png":
+		return "image/png"
+	case ".jpg", ".jpeg":
+		return "image/jpeg"
+	case ".gif":
+		return "image/gif"
+	case ".webp":
+		return "image/webp"
+	case ".css":
+		return "text/css"
+	case ".txt":
+		return "text/plain"
+	}
+	return "application/octet-stream"
 }
 
 // isCSSFile reports whether the server of the test suite sends the file

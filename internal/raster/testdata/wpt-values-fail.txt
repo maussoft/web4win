@@ -24,7 +24,5 @@ css/css-values/urls/referrer-policy/no-referrer/url-image-set-referrer-policy.su
 css/css-values/vh-interpolate-pct.html
 css/css-values/vh-interpolate-px.html
 css/css-values/vh-interpolate-vh.html
-css/css-values/vh-support-transform-origin.html
-css/css-values/vh-support-transform-translate.html
 css/css-values/viewport-units-scrollbars-auto-vhw-001.html
 css/css-values/viewport-units-writing-mode-font-size.html

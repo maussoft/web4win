@@ -469,12 +469,23 @@ func (d *Document) FontRequests() []string {
 			out = append(out, u)
 		}
 	}
+	for _, c := range d.subDocs() {
+		for _, u := range c.FontRequests() {
+			if !seen[u] {
+				seen[u] = true
+				out = append(out, u)
+			}
+		}
+	}
 	return out
 }
 
 // SetFont hands in a font file that was requested; nil marks it as
 // failed.
 func (d *Document) SetFont(u string, data []byte) {
+	for _, c := range d.subDocs() {
+		c.SetFont(u, data)
+	}
 	if d.fontFiles == nil {
 		d.fontFiles = map[string]*fontFile{}
 	}

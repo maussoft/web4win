@@ -114,6 +114,17 @@ type Document struct {
 	// Checked holds the state of checkboxes and radio buttons that the
 	// user changed.
 	Checked map[*html.Node]bool
+
+	// The nested documents, see frame.go: those of frames by URL, nil
+	// when one did not load, and those of srcdoc attributes; the srcdoc
+	// a document was made from, how deep it is nested, the document
+	// that holds it and the element it was last shown in.
+	frames    map[string]*Document
+	srcdocs   map[*html.Node]*Document
+	srcdoc    string
+	depth     int
+	parent    *Document
+	container *html.Node
 }
 
 var uaSheet = css.Parse(uaCSS)
@@ -126,6 +137,15 @@ func Parse(r io.Reader, pageURL string) (*Document, error) {
 	if err != nil {
 		return nil, err
 	}
+	root, err := parseHTML(src)
+	if err != nil {
+		return nil, err
+	}
+	return newDocument(root, pageURL), nil
+}
+
+// parseHTML parses an HTML document (UTF-8).
+func parseHTML(src []byte) (*html.Node, error) {
 	src = bytes.TrimPrefix(src, []byte("\xef\xbb\xbf")) // a byte order mark is not text
 	src = fixDoctype(src)
 	root, err := html.ParseWithOptions(bytes.NewReader(src), html.ParseOptionEnableScripting(false))
@@ -133,16 +153,19 @@ func Parse(r io.Reader, pageURL string) (*Document, error) {
 		// The parser refuses documents nested more than 512 deep. Drop
 		// the tags below a depth it accepts and try again.
 		root, err = html.ParseWithOptions(bytes.NewReader(flatten(src, 200)), html.ParseOptionEnableScripting(false))
-		if err != nil {
-			return nil, err
-		}
 	}
-	return newDocument(root, pageURL), nil
+	return root, err
 }
 
 func newDocument(root *html.Node, pageURL string) *Document {
+	return newDocumentAt(root, pageURL, pageURL)
+}
+
+// newDocumentAt makes a document whose relative URLs resolve against base
+// when it has no <base> of its own.
+func newDocumentAt(root *html.Node, pageURL, base string) *Document {
 	d := &Document{
-		URL: pageURL, baseURL: pageURL, Root: root,
+		URL: pageURL, baseURL: base, Root: root,
 		uaSheet: &sheetSource{sheet: uaSheet, ua: true},
 		Images:  map[string]image.Image{}, failed: map[string]bool{}, wanted: map[string]bool{},
 		Values: map[*html.Node]string{}, Checked: map[*html.Node]bool{}, inline: map[string][]css.Decl{},
@@ -250,6 +273,11 @@ func (d *Document) SheetCharset(u string) string {
 			return s.charset
 		}
 	}
+	for _, c := range d.subDocs() {
+		if slices.Contains(c.SheetRequests(), u) {
+			return c.SheetCharset(u)
+		}
+	}
 	return d.Charset
 }
 
@@ -265,7 +293,7 @@ func (d *Document) scan() {
 			switch n.DataAtom {
 			case atom.Base:
 				if h, ok := getAttr(n, "href"); ok && !foundBase {
-					d.baseURL = resolveURL(d.URL, h)
+					d.baseURL = resolveURL(d.baseURL, h)
 					foundBase = true
 				}
 			case atom.Title:
@@ -376,6 +404,13 @@ func (d *Document) SheetRequests() []string {
 		}
 	}
 	walk(d.slots, 0)
+	for _, c := range d.subDocs() {
+		for _, u := range c.SheetRequests() {
+			if !slices.Contains(out, u) {
+				out = append(out, u)
+			}
+		}
+	}
 	return out
 }
 
@@ -397,6 +432,9 @@ func (d *Document) SetSheet(u, text string, ok bool) {
 	}
 	walk(d.slots)
 	d.index = nil
+	for _, c := range d.subDocs() {
+		c.SetSheet(u, text, ok)
+	}
 }
 
 // ImageRequests returns the URLs of the images that the last Render needed
@@ -408,6 +446,14 @@ func (d *Document) ImageRequests() []string {
 		if _, ok := d.Images[k]; !ok && !d.failed[k] {
 			// An image with an integrity check is the file at its URL.
 			if u, _ := splitIntegrity(k); !seen[u] {
+				seen[u] = true
+				out = append(out, u)
+			}
+		}
+	}
+	for _, c := range d.subDocs() {
+		for _, u := range c.ImageRequests() {
+			if !seen[u] {
 				seen[u] = true
 				out = append(out, u)
 			}
@@ -427,6 +473,9 @@ func (d *Document) SetImage(u string, img image.Image) {
 // the url()s with an integrity() modifier check; img nil marks it as
 // failed.
 func (d *Document) SetImageData(u string, img image.Image, data []byte) {
+	for _, c := range d.subDocs() {
+		c.SetImageData(u, img, data)
+	}
 	var ds digests
 	for k := range d.wanted {
 		ku, meta := splitIntegrity(k)
@@ -824,7 +873,7 @@ func (d *Document) cascade(fonts FontSource, vw, vh, scale float64) {
 				}
 				d.cqInline = d.cqInline || hasCQUnit(sa)
 			}
-			h := hints(c, parent.units())
+			h := hints(c, parent.units(), d.container)
 			elem := &elemCtx{c, d.xml}
 			st := computeStyle(declsFor(buf, inl, h, "", d.baseURL), parent, elem)
 			d.index.animate(st, parent)

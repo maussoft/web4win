@@ -12,6 +12,7 @@ import (
 	"html"
 	"image"
 	"io"
+	"mime"
 	"net/http"
 	"net/url"
 	"strings"
@@ -43,12 +44,21 @@ type Result struct {
 	Err      error
 }
 
-// Load loads a URL and the style sheets of the page. status reports
-// progress and may be nil.
+// Load loads a URL and the style sheets and frames of the page. status
+// reports progress and may be nil.
 func Load(ctx context.Context, c *fetch.Client, req fetch.Request, status func(string)) *Result {
 	if status == nil {
 		status = func(string) {}
 	}
+	res := loadPage(ctx, c, req, status)
+	if res.Doc != nil && res.Err == nil {
+		LoadFrames(ctx, c, res.Doc, status)
+	}
+	return res
+}
+
+// loadPage loads a URL and the style sheets of the page, not its frames.
+func loadPage(ctx context.Context, c *fetch.Client, req fetch.Request, status func(string)) *Result {
 	frag := ""
 	if i := strings.IndexByte(req.URL, '#'); i >= 0 && !strings.HasPrefix(req.URL, "data:") {
 		frag = req.URL[i:]
@@ -104,9 +114,7 @@ func Load(ctx context.Context, c *fetch.Client, req fetch.Request, status func(s
 			res.Err = err
 			return res
 		}
-		text := fetch.DecodeText(data, resp.Header.Get("Content-Type"))
-		page := "<!doctype html><title>" + html.EscapeString(fileTitle(resp.URL)) + "</title><pre style=\"white-space:pre-wrap;word-wrap:break-word;margin:8px\">" + html.EscapeString(text) + "</pre>"
-		res.Doc = engine.ParseString(page, resp.URL)
+		res.Doc = NewDocument(resp.URL, resp.Header.Get("Content-Type"), data)
 		return res
 	case fetch.IsImageType(ct):
 		data, err := fetch.ReadAll(resp, maxImage)
@@ -114,13 +122,7 @@ func Load(ctx context.Context, c *fetch.Client, req fetch.Request, status func(s
 			res.Err = err
 			return res
 		}
-		img, err := fetch.DecodeImage(data)
-		page := "<!doctype html><title>" + html.EscapeString(fileTitle(resp.URL)) + "</title><body style=\"margin:0;background:#222\"><img style=\"display:block;margin:auto;max-width:100%\" src=\"" + html.EscapeString(resp.URL) + "\">"
-		res.Doc = engine.ParseString(page, resp.URL)
-		res.Doc.SetImage(resp.URL, img)
-		if err != nil {
-			res.Doc.SetImage(resp.URL, nil)
-		}
+		res.Doc = NewDocument(resp.URL, ct, data)
 		return res
 	default:
 		if resp.Status >= 400 {
@@ -141,21 +143,116 @@ func Load(ctx context.Context, c *fetch.Client, req fetch.Request, status func(s
 		return res
 	}
 	status("Reading " + hostOf(resp.URL))
-	text := fetch.DecodeText(data, resp.Header.Get("Content-Type"))
-	parse := engine.Parse
-	if ct == "application/xhtml+xml" {
-		parse = engine.ParseXHTML
+	header := resp.Header.Get("Content-Type")
+	if ct != "text/html" && ct != "application/xhtml+xml" {
+		// Untyped, or an error page: read as HTML.
+		header = "text/html"
+		if cs := resp.Charset(); cs != "" {
+			header += "; charset=" + cs
+		}
 	}
-	doc, err := parse(strings.NewReader(text), resp.URL)
-	if err != nil {
-		res.Err = err
+	doc := NewDocument(resp.URL, header, data)
+	if doc == nil {
+		res.Err = errors.New("the page could not be read")
 		return res
 	}
-	doc.Charset = fetch.DocCharset(data, resp.Header.Get("Content-Type"))
 	res.Doc = doc
 	LoadFragments(ctx, c, doc, status)
 	LoadSheets(ctx, c, doc, status)
 	return res
+}
+
+// NewDocument makes the document that shows data loaded from u, sent as
+// the Content-Type header: an HTML or XHTML page, plain text or other text
+// in a <pre>, or a page with the image. It returns nil for other types.
+// The style sheets and frames are still to be loaded.
+func NewDocument(u, header string, data []byte) *engine.Document {
+	ct, _, _ := mime.ParseMediaType(header)
+	ct = strings.ToLower(ct)
+	switch {
+	case ct == "text/html" || ct == "application/xhtml+xml" || ct == "":
+		text := fetch.DecodeText(data, header)
+		parse := engine.Parse
+		if ct == "application/xhtml+xml" {
+			parse = engine.ParseXHTML
+		}
+		doc, err := parse(strings.NewReader(text), u)
+		if err != nil {
+			return nil
+		}
+		doc.Charset = fetch.DocCharset(data, header)
+		return doc
+	case fetch.IsImageType(ct):
+		img, err := fetch.DecodeImage(data)
+		page := "<!doctype html><title>" + html.EscapeString(fileTitle(u)) + "</title><body style=\"margin:0;background:#222\"><img style=\"display:block;margin:auto;max-width:100%\" src=\"" + html.EscapeString(u) + "\">"
+		doc := engine.ParseString(page, u)
+		if err != nil {
+			img = nil
+		}
+		doc.SetImageData(u, img, data)
+		return doc
+	case strings.HasPrefix(ct, "text/") || ct == "application/json" || ct == "application/xml" || ct == "application/javascript" || strings.HasSuffix(ct, "+json") || strings.HasSuffix(ct, "+xml"):
+		text := fetch.DecodeText(data, header)
+		page := "<!doctype html><title>" + html.EscapeString(fileTitle(u)) + "</title><pre style=\"white-space:pre-wrap;word-wrap:break-word;margin:8px\">" + html.EscapeString(text) + "</pre>"
+		return engine.ParseString(page, u)
+	}
+	return nil
+}
+
+// maxFrames is how many documents of frames are loaded for a page.
+const maxFrames = 32
+
+// LoadFrames loads the documents of the frames of a page, and those of
+// the frames in them, with their style sheets.
+func LoadFrames(ctx context.Context, c *fetch.Client, doc *engine.Document, status func(string)) {
+	loaded := 0
+	for round := 0; round < 5 && loaded < maxFrames; round++ {
+		urls := doc.FrameRequests()
+		if len(urls) == 0 || ctx.Err() != nil {
+			break
+		}
+		urls = urls[:min(len(urls), maxFrames-loaded)]
+		loaded += len(urls)
+		status(fmt.Sprintf("Loading %d frames", len(urls)))
+		var mu sync.Mutex
+		got := map[string]*engine.Document{}
+		LoadFrameDocs(ctx, c, urls, doc.URL, func(u string, d *engine.Document) {
+			mu.Lock()
+			got[u] = d
+			mu.Unlock()
+		})
+		for _, u := range urls {
+			doc.SetFrame(u, got[u])
+		}
+	}
+	// The documents of srcdoc attributes have style sheets of their own.
+	LoadSheets(ctx, c, doc, status)
+}
+
+// LoadFrameDocs loads the documents of frames, a few at a time, with
+// their style sheets but not their frames, and calls got for each one
+// (nil for a failure) from the loading goroutines.
+func LoadFrameDocs(ctx context.Context, c *fetch.Client, urls []string, referer string, got func(u string, doc *engine.Document)) {
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, 6)
+	for _, u := range urls {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			if ctx.Err() != nil {
+				got(u, nil)
+				return
+			}
+			r := loadPage(ctx, c, fetch.Request{URL: u, Referer: referer}, func(string) {})
+			if r.Download != nil {
+				r.Download.Body.Close()
+			}
+			got(u, r.Doc)
+		}()
+	}
+	wg.Wait()
 }
 
 type readCloser struct {
