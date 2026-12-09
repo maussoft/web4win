@@ -7,10 +7,6 @@ html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-p
 html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-vertical.html
 html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-display-rendering.html
 html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-tall.html
-html/rendering/non-replaced-elements/the-frameset-and-frame-elements/large-cols-abssize.html
-html/rendering/non-replaced-elements/the-frameset-and-frame-elements/large-cols-percentage.html
-html/rendering/non-replaced-elements/the-frameset-and-frame-elements/large-rows-abssize.html
-html/rendering/non-replaced-elements/the-frameset-and-frame-elements/large-rows-percentage.html
 html/rendering/replaced-elements/images/abs-pos-transferred-max-width-from-percentage-max-height-in-auto-height-containing-block.html
 html/rendering/replaced-elements/the-select-element/customizable-select/min-size-empty-001.html
 html/rendering/replaced-elements/the-select-element/customizable-select/min-size-empty-002.html

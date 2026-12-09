@@ -97,6 +97,8 @@ func main() {
 		for u, l := range got {
 			doc.SetImageData(u, l.img, l.data)
 		}
+		// An object whose data is no image shows it as a document.
+		browser.LoadFrames(ctx, c, doc, func(s string) { fmt.Fprintln(os.Stderr, s) })
 		page = doc.Render(fonts, vw, vh, *scale)
 	}
 	if *cpuprofile != "" {

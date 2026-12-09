@@ -1556,7 +1556,11 @@ func (p *painter) replaced(b *Box) {
 		}
 	}
 	if b.frame != nil {
-		p.paintFrame(b, b.frame, cr)
+		p.paintFrame(b.node, b.frame, cr)
+		return
+	}
+	if b.node != nil && b.node.DataAtom == atom.Frameset {
+		p.paintFrameset(b.node, cr, 0)
 		return
 	}
 	if b.img != nil {

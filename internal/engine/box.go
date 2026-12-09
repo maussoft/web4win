@@ -1398,6 +1398,12 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 			b.frame, _ = bd.d.frameDoc(n)
 		}
 		return b
+	case atom.Frameset:
+		// It fills the viewport with its frames, see paintFrameset.
+		b := bd.newBox(kReplaced, n, st)
+		b.intrW, b.intrH = st.vw, st.vh
+		b.noRatio = true
+		return b
 	case atom.Meter, atom.Progress:
 		// A bar 5em or 10em wide and 1em high, with the part that its
 		// value fills.
