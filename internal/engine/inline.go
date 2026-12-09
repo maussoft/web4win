@@ -723,8 +723,9 @@ func isCJKPunct(r rune) bool {
 // punctuation and the other characters of UAX 14 that do not start a
 // line, with the exceptions that line-break makes for Chinese and
 // Japanese (CSS Text 3 5.2): small kana with strict, hyphens with loose
-// (and normal in Chinese or Japanese), and with loose iteration marks,
-// inseparable characters and centered punctuation.
+// (〜 and ゠ only in Chinese or Japanese, where normal allows them too),
+// and in Chinese or Japanese with loose iteration marks, inseparable
+// characters and centered punctuation.
 func noBreakBefore(r rune, st *Style) bool {
 	lb := st.LineBreak
 	if unicode.Is(unicode.Pe, r) {
@@ -747,10 +748,13 @@ func noBreakBefore(r rune, st *Style) bool {
 		return lb != "loose" || !cj
 	case 0x3005, 0x303b, 0x309d, 0x309e, 0x30fd, 0x30fe:
 		// Iteration marks.
+		return lb != "loose" || !cj
+	case 0x301c, 0x30a0:
+		// Hyphens of Chinese and Japanese.
+		return lb == "strict" || !cj
+	case 0x2010, 0x2013:
+		// Other hyphens.
 		return lb != "loose"
-	case 0x301c, 0x30a0, 0x2010, 0x2013:
-		// Hyphens.
-		return lb != "loose" && (lb != "normal" || !cj)
 	}
 	if lb == "strict" {
 		// Small kana and the prolonged sound mark.
@@ -766,10 +770,23 @@ func noBreakBefore(r rune, st *Style) bool {
 }
 
 // chineseOrJapanese tells whether the writing system of text with style
-// st is Chinese or Japanese, for line-break.
+// st is Chinese or Japanese, for line-break: that of the script subtag of
+// its language when it has one, else of the language.
 func chineseOrJapanese(st *Style) bool {
-	lang := strings.ToLower(st.fx.lang)
-	return strings.HasPrefix(lang, "ja") || strings.HasPrefix(lang, "zh")
+	tags := strings.Split(strings.ToLower(st.fx.lang), "-")
+	for _, t := range tags[1:] {
+		if len(t) == 4 && t[0] >= 'a' && t[0] <= 'z' {
+			switch t {
+			case "hani", "hans", "hant", "hanb", "bopo", "hira", "kana", "hrkt", "jpan":
+				return true
+			}
+			return false
+		}
+		if len(t) == 1 {
+			break // extensions and private use
+		}
+	}
+	return tags[0] == "ja" || tags[0] == "zh"
 }
 
 // prefix and postfix tell whether r is of the UAX 14 classes PR and PO
