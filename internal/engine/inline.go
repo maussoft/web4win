@@ -1858,6 +1858,16 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 				if it.st.breakWord() && (it.kind == itSpace || it.kind == itText && utf8.RuneCountInString(it.text) == 1) {
 					break fill
 				}
+				// Nor after the last character of text that it breaks,
+				// before content that it does not.
+				for n := len(li) - 1; n >= 0 && !it.st.breakWord(); n-- {
+					if p := &items[li[n]]; p.kind != itOpen && p.kind != itClose {
+						if p.kind == itText && p.st.breakWord() {
+							break fill
+						}
+						break
+					}
+				}
 			}
 			if it.kind == itText && width+it.w+cloneEnd > avail+0.01 && it.st.breakWord() && utf8.RuneCountInString(it.text) > 1 {
 				// No break opportunity: split the word at the last
@@ -3481,7 +3491,8 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 		chunk += hang
 		hang = 0
 		if it.kind == itText && it.st.breakAnywhere() {
-			// Each grapheme cluster may start a line.
+			// Each grapheme cluster may start a line, and so may what
+			// follows them.
 			starts := append(clusterStarts(it.text), len(it.text))
 			for k := 1; k < len(starts); k++ {
 				w := l.textWidth(it.st, it.font, it.text[starts[k-1]:starts[k]])
@@ -3491,7 +3502,7 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 		} else {
 			chunk += it.w
 		}
-		if it.breakAfter || it.keepBreak && it.st.WordBreak != "keep-all" {
+		if it.breakAfter || it.keepBreak && it.st.WordBreak != "keep-all" || it.kind == itText && it.st.breakAnywhere() {
 			broken = true
 		} else if it.shy {
 			// A line may end here, with a hyphen.

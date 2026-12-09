@@ -32,8 +32,6 @@ css/css-text/line-break/line-break-loose-015.xht
 css/css-text/line-breaking/line-breaking-014.html
 css/css-text/line-breaking/line-breaking-022.html
 css/css-text/line-breaking/line-breaking-ic-003.html
-css/css-text/overflow-wrap/overflow-wrap-anywhere-inline-002.tentative.html
-css/css-text/overflow-wrap/overflow-wrap-anywhere-inline-004.tentative.html
 css/css-text/shaping/shaping-arabic-diacritics-002.html
 css/css-text/tab-size/tab-size-spacing-001.html
 css/css-text/text-autospace/text-autospace-004.html
