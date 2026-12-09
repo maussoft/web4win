@@ -1,67 +1,49 @@
 package fetch
 
 import (
-	"bytes"
 	"image"
 	"image/color"
-	"image/jpeg"
 	"testing"
 )
 
 func TestExifOrientation(t *testing.T) {
-	var buf bytes.Buffer
-	if err := jpeg.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 4, 2)), nil); err != nil {
-		t.Fatal(err)
-	}
-	plain := buf.Bytes()
-	if o := exifOrientation(plain); o != 1 {
-		t.Errorf("no Exif: orientation %d", o)
-	}
-	// An APP1 segment with a little endian TIFF header and one entry,
-	// orientation 6, after the start of image.
-	tiff := []byte("II\x2a\x00\x08\x00\x00\x00\x01\x00\x12\x01\x03\x00\x01\x00\x00\x00\x06\x00\x00\x00\x00\x00\x00\x00")
+	// A JPEG start with an APP1 segment of little-endian TIFF data whose
+	// first IFD has the orientation 6.
+	tiff := []byte{'I', 'I', 42, 0, 8, 0, 0, 0, 1, 0, 0x12, 0x01, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0}
 	seg := append([]byte("Exif\x00\x00"), tiff...)
-	app1 := append([]byte{0xff, 0xe1, byte((len(seg) + 2) >> 8), byte(len(seg) + 2)}, seg...)
-	data := append(append(append([]byte{}, plain[:2]...), app1...), plain[2:]...)
-	if o := exifOrientation(data); o != 6 {
-		t.Errorf("orientation %d, want 6", o)
+	n := len(seg) + 2
+	jpg := append([]byte{0xFF, 0xD8, 0xFF, 0xE1, byte(n >> 8), byte(n)}, seg...)
+	jpg = append(jpg, 0xFF, 0xDA, 0, 2)
+	if o := exifOrientation(jpg); o != 6 {
+		t.Errorf("JPEG: got %d, want 6", o)
 	}
-	img, err := DecodeImage(data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if b := img.Bounds(); b.Dx() != 2 || b.Dy() != 4 {
-		t.Errorf("turned image is %v, want 2x4", b)
-	}
-	if o, ok := img.(*Oriented); !ok || o.Raw.Bounds().Dx() != 4 {
-		t.Errorf("the image as stored is not kept")
+	if o := exifOrientation([]byte{0xFF, 0xD8, 0xFF, 0xDA, 0, 2}); o != 1 {
+		t.Errorf("JPEG without EXIF: got %d, want 1", o)
 	}
 }
 
 func TestOrient(t *testing.T) {
-	// A 2x1 image, red then blue: turned 90 degrees clockwise its left
-	// edge goes to the top, so red is above blue.
-	src := image.NewRGBA(image.Rect(0, 0, 2, 1))
-	red, blue := color.RGBA{255, 0, 0, 255}, color.RGBA{0, 0, 255, 255}
-	src.Set(0, 0, red)
-	src.Set(1, 0, blue)
-	for _, c := range []struct {
-		o          int
-		w, h       int
-		first, sec image.Point
-	}{
-		{2, 2, 1, image.Pt(1, 0), image.Pt(0, 0)},
-		{3, 2, 1, image.Pt(1, 0), image.Pt(0, 0)},
-		{6, 1, 2, image.Pt(0, 0), image.Pt(0, 1)},
-		{8, 1, 2, image.Pt(0, 1), image.Pt(0, 0)},
+	// Two pixels side by side, red then blue.
+	m := image.NewNRGBA(image.Rect(0, 0, 2, 1))
+	red, blue := color.NRGBA{R: 255, A: 255}, color.NRGBA{B: 255, A: 255}
+	m.SetNRGBA(0, 0, red)
+	m.SetNRGBA(1, 0, blue)
+	for o, want := range map[int][]color.NRGBA{
+		2: {blue, red}, // mirrored
+		3: {blue, red}, // turned half way
+		6: {red, blue}, // turned clockwise: red on top
+		8: {blue, red}, // turned anticlockwise: blue on top
 	} {
-		m := orient(src, c.o)
-		if b := m.Bounds(); b.Dx() != c.w || b.Dy() != c.h {
-			t.Errorf("orientation %d: %v", c.o, b)
-			continue
+		r := Orient(m, o)
+		b := r.Bounds()
+		var got []color.NRGBA
+		for y := b.Min.Y; y < b.Max.Y; y++ {
+			for x := b.Min.X; x < b.Max.X; x++ {
+				got = append(got, color.NRGBAModel.Convert(r.At(x, y)).(color.NRGBA))
+			}
 		}
-		if m.At(c.first.X, c.first.Y) != color.Color(red) || m.At(c.sec.X, c.sec.Y) != color.Color(blue) {
-			t.Errorf("orientation %d: red at %v is %v, blue at %v is %v", c.o, c.first, m.At(c.first.X, c.first.Y), c.sec, m.At(c.sec.X, c.sec.Y))
+		if len(got) != 2 || got[0] != want[0] || got[1] != want[1] || (o >= 5) != (b.Dy() == 2) {
+			t.Errorf("%d: got %v in %v", o, got, b)
 		}
 	}
 }

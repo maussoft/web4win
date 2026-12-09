@@ -803,7 +803,9 @@ func (p *painter) deco(fr *frag, ln *line) {
 	p.sliceShadows(st, g, fr.first, fr.last, false)
 	p.paintBackground(st, g, nil, true, func() []Op { return p.lineTextOps(r, ln) })
 	p.sliceShadows(st, g, fr.first, fr.last, true)
-	p.borders(st, r, bw, radii)
+	if !p.sliceBorderImage(st, k, r, fr.first, fr.last) {
+		p.borders(st, r, bw, radii)
+	}
 	p.extent(r)
 }
 
@@ -1196,7 +1198,9 @@ func (p *painter) background(b *Box) {
 		}
 		p.shadows(b.st, g, true)
 	}
-	if b.cb == nil && b.legend != nil && b.legend.parent == b {
+	if b.cb == nil && p.borderImage(b.st, r, b.b) {
+		// The border image takes the place of the border styles.
+	} else if b.cb == nil && b.legend != nil && b.legend.parent == b {
 		p.legendBorders(b, r)
 	} else if b.cb == nil {
 		p.borders(b.st, r, b.b, usedRadii(b.st, r))
@@ -1490,10 +1494,10 @@ func (p *painter) replaced(b *Box) {
 		}
 		if dst != cr {
 			p.pushClip(clip)
-			p.emit(Op{Kind: OpImage, R: dst, Img: b.img})
+			p.emit(Op{Kind: OpImage, R: dst, Img: b.img, Pixelated: st.Pixelated})
 			p.popClip()
 		} else {
-			p.emit(Op{Kind: OpImage, R: dst, Img: b.img})
+			p.emit(Op{Kind: OpImage, R: dst, Img: b.img, Pixelated: st.Pixelated})
 		}
 		return
 	}

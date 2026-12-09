@@ -193,9 +193,12 @@ type Op struct {
 	// drawn over the text filled with Color.
 	Stroke css.Color
 	Img    image.Image
-	Fixed  bool // in viewport coordinates: does not scroll
-	RTL    bool // OpText: a right-to-left run in logical order; see VisualText
-	Mono   bool // OpText: color glyphs are drawn in Color too, as for a shadow
+	// OpImage: scaled to the nearest pixel, for image-rendering:
+	// pixelated, not smoothly.
+	Pixelated bool
+	Fixed     bool // in viewport coordinates: does not scroll
+	RTL       bool // OpText: a right-to-left run in logical order; see VisualText
+	Mono      bool // OpText: color glyphs are drawn in Color too, as for a shadow
 	// OpText: the text around it, in other elements or on other lines,
 	// which a ContextShaper shapes it with.
 	Ctx Context

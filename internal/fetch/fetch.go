@@ -501,7 +501,8 @@ func DocCharset(data []byte, ct string) string {
 var xmlEncodingRe = regexp.MustCompile(`^<\?xml[^>]*encoding=["']([-_.a-zA-Z0-9]+)["']`)
 
 // DecodeImage decodes PNG, JPEG, GIF, WebP, BMP and ICO images. Images larger
-// than 64 megapixels are refused.
+// than 64 megapixels are refused. An image with an EXIF orientation is an
+// *Oriented.
 func DecodeImage(data []byte) (img image.Image, err error) {
 	defer func() {
 		// The decoders are not all hardened against broken files.
@@ -521,12 +522,12 @@ func DecodeImage(data []byte) (img image.Image, err error) {
 		return nil, errors.New("image too large")
 	}
 	img, _, err = image.Decode(bytes.NewReader(data))
-	if err != nil {
-		return nil, err
+	if err == nil {
+		if o := exifOrientation(data); o > 1 {
+			return &Oriented{Image: Orient(img, o), Raw: img, Orientation: o}, nil
+		}
 	}
-	// Turned upright as its Exif orientation says, as image-orientation:
-	// from-image has it.
-	return orient(img, exifOrientation(data)), nil
+	return img, err
 }
 
 // IsImageType tells whether a media type is an image this package decodes.

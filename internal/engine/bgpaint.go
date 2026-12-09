@@ -466,7 +466,7 @@ func (p *painter) bgLayer(st *Style, l bgLayer, g bgBox, pr Rect, prad Radii) {
 	if img == nil {
 		return
 	}
-	p.tileLayer(img, w, h, l, area, pr, prad)
+	p.tileLayer(img, w, h, l, area, pr, prad, st.Pixelated)
 }
 
 // bgSize returns the size of a background image in the positioning area,
@@ -558,7 +558,7 @@ func tileAxis(rep string, a0, n, t float64, pos css.Length, c0, c1 float64) (fir
 
 // tileLayer paints img at w by h, placed and repeated in the positioning
 // area as l says, clipped to pr with corners prad.
-func (p *painter) tileLayer(img image.Image, w, h float64, l bgLayer, area, pr Rect, prad Radii) {
+func (p *painter) tileLayer(img image.Image, w, h float64, l bgLayer, area, pr Rect, prad Radii, pix bool) {
 	clip := pr
 	if t, ok := p.top(); ok {
 		clip = clip.Intersect(t)
@@ -605,7 +605,7 @@ func (p *painter) tileLayer(img image.Image, w, h float64, l bgLayer, area, pr R
 	p.pushRoundClip(pr, prad)
 	for j := range ny {
 		for i := range nx {
-			p.emit(Op{Kind: OpImage, R: Rect{x0 + float64(i)*sx, y0 + float64(j)*sy, w, h}, Img: img})
+			p.emit(Op{Kind: OpImage, R: Rect{x0 + float64(i)*sx, y0 + float64(j)*sy, w, h}, Img: img, Pixelated: pix})
 		}
 	}
 	p.popClip()

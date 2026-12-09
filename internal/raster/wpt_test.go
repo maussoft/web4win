@@ -63,6 +63,11 @@ func TestWPTBackgrounds(t *testing.T) {
 	runWPT(t, "css/css-backgrounds", "testdata/wpt-backgrounds-fail.txt")
 }
 
+// TestWPTBorders runs the reftests of css/css-borders, see runWPT.
+func TestWPTBorders(t *testing.T) {
+	runWPT(t, "css/css-borders", "testdata/wpt-borders-fail.txt")
+}
+
 // TestWPTFlexbox runs the reftests of css/css-flexbox, see runWPT.
 func TestWPTFlexbox(t *testing.T) {
 	runWPT(t, "css/css-flexbox", "testdata/wpt-flexbox-fail.txt")
