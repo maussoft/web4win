@@ -2557,6 +2557,14 @@ trail:
 	for _, k := range li {
 		ents = append(ents, lineEntry{&items[k], trailing[k]})
 	}
+	// Spaces from the last content on get no extra room: in logical
+	// order, since bidi reordering can put them anywhere.
+	noExtra := map[*item]bool{}
+	for n, k := range li {
+		if n >= lastContent {
+			noExtra[&items[k]] = true
+		}
+	}
 	if b.bidiOn {
 		ents = visualOrder(ents, stack, base)
 		stack = nil
@@ -2683,7 +2691,7 @@ trail:
 			if hyphenAt >= 0 && it == &items[hyphenAt] && hyphenBox == nil {
 				w, text = w+hyphenW, text+hyphen
 			}
-			if it.kind == itSpace && extra > 0 && n < lastContent && it.st.TextJustify != "none" && !it.autospace {
+			if it.kind == itSpace && extra > 0 && !noExtra[it] && it.st.TextJustify != "none" && !it.autospace {
 				w += extra
 			}
 			var dx, dy, s float64

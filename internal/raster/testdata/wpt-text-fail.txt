@@ -90,10 +90,6 @@ css/css-text/text-indent/text-indent-each-line-after-block-level-box.html
 css/css-text/text-indent/text-indent-each-line-hanging.html
 css/css-text/text-indent/text-indent-tab-positions-001.html
 css/css-text/text-justify/text-justify-001.html
-css/css-text/text-justify/text-justify-and-trailing-spaces-003.html
-css/css-text/text-justify/text-justify-and-trailing-spaces-004.html
-css/css-text/text-justify/text-justify-and-trailing-spaces-005.html
-css/css-text/text-justify/text-justify-and-trailing-spaces-006.html
 css/css-text/text-justify/text-justify-inter-character-atomic-inline.html
 css/css-text/text-spacing-trim/text-spacing-trim-end-span-001.html
 css/css-text/text-spacing-trim/text-spacing-trim-start-002.html
@@ -115,11 +111,6 @@ css/css-text/white-space/control-chars-00D.html
 css/css-text/white-space/hanging-whitespace-002.tentative.html
 css/css-text/white-space/hanging-whitespace-003.tentative.html
 css/css-text/white-space/pre-tab-001.html
-css/css-text/white-space/pre-wrap-align-center-003.html
-css/css-text/white-space/pre-wrap-align-end-003.html
-css/css-text/white-space/pre-wrap-align-left-003.html
-css/css-text/white-space/pre-wrap-align-right-003.html
-css/css-text/white-space/pre-wrap-align-start-003.html
 css/css-text/white-space/seg-break-transformation-018.tentative.html
 css/css-text/white-space/seg-break-transformation-019.tentative.html
 css/css-text/white-space/tab-bidi-001.html
@@ -133,7 +124,6 @@ css/css-text/white-space/trailing-space-and-text-alignment-rtl-004.html
 css/css-text/white-space/white-space-collapse-preserve-breaks-001.xht
 css/css-text/white-space/white-space-intrinsic-size-024.html
 css/css-text/white-space/white-space-intrinsic-size-025.html
-css/css-text/white-space/white-space-pre-wrap-justify-004.html
 css/css-text/word-break/auto-phrase/word-break-auto-phrase-001.html
 css/css-text/word-break/auto-phrase/word-break-auto-phrase-002.html
 css/css-text/word-break/auto-phrase/word-break-auto-phrase-003.html
