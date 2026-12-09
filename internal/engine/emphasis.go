@@ -58,9 +58,7 @@ func (s *Style) setEmphasis(v string, shorthand bool) {
 		if fill == "" {
 			fill = "filled"
 		}
-		if shape == "" {
-			shape = "circle" // in horizontal writing modes
-		}
+		// Without a shape: circle, or sesame in vertical writing modes.
 		s.EmphStyle = fill + " " + shape
 	case shorthand && hasCol:
 		s.EmphStyle = ""
@@ -87,13 +85,20 @@ func emphMark(st *Style) string {
 		return string(rs[:graphemeEnd(rs, 0)])
 	}
 	filled := strings.HasPrefix(e, "filled")
+	shape := e[strings.IndexByte(e, ' ')+1:]
+	if shape == "" {
+		shape = "circle"
+		if st.Upright&uprightVertical != 0 {
+			shape = "sesame"
+		}
+	}
 	marks := map[string][2]string{
 		"dot":           {"•", "◦"},
 		"circle":        {"●", "○"},
 		"double-circle": {"◉", "◎"},
 		"triangle":      {"▲", "△"},
 		"sesame":        {"﹅", "﹆"},
-	}[e[strings.IndexByte(e, ' ')+1:]]
+	}[shape]
 	if filled {
 		return marks[0]
 	}
@@ -118,7 +123,15 @@ func emphasized(r rune) bool {
 	case unicode.IsControl(r), unicode.Is(unicode.Cf, r), unicode.Is(unicode.Zl, r), unicode.Is(unicode.Zp, r):
 		return false
 	case unicode.IsPunct(r):
+		// But for a few that are like symbols, and those that
+		// decompose to them.
+		switch r {
+		case '#', '%', '&', '@', 0xa7, 0xb6, 0x609, 0x60a, 0x66a, 0x2030, 0x2031, 0x204a, 0x204b, 0x2053, 0x303d,
+			0xfe5f, 0xfe60, 0xfe6a, 0xfe6b, 0xff03, 0xff05, 0xff06, 0xff20:
+			return true
+		}
 		return false
+
 	}
 	return true
 }
@@ -145,7 +158,7 @@ func (l *layouter) emphExtent(st *Style, f Font) (above, below float64) {
 	}
 	ms := emphStyle(st)
 	lh := ms.lineHeightPx(l.font(ms).LineHeight())
-	if st.EmphUnder {
+	if emphUnder(st) {
 		return 0, f.Descent() + lh
 	}
 	return f.Ascent() + lh, 0
@@ -166,7 +179,7 @@ func (p *painter) emphasis(fr *frag) {
 	lh := ms.lineHeightPx(mf.LineHeight())
 	mw := mf.Width(mark)
 	var y float64
-	if st.EmphUnder {
+	if emphUnder(st) {
 		y = fr.y + fr.font.Descent() + (lh-(ma+md))/2 + ma
 	} else {
 		y = fr.y - fr.font.Ascent() - lh + (lh-(ma+md))/2 + ma
@@ -193,4 +206,19 @@ func (p *painter) emphasis(fr *frag) {
 		x += w
 		i = j
 	}
+}
+
+// emphUnder tells whether the emphasis marks of st go under the text. In
+// vertical writing modes, which are laid out horizontally, the side of
+// text-emphasis-position decides: right is over, as for ruby.
+func emphUnder(st *Style) bool {
+	if st.Upright&uprightVertical != 0 {
+		return st.EmphLeft
+	}
+	if st.EmphAuto {
+		// Under in Chinese, over in the other languages.
+		lang := strings.ToLower(st.fx.lang)
+		return lang == "zh" || strings.HasPrefix(lang, "zh-")
+	}
+	return st.EmphUnder
 }

@@ -47,6 +47,8 @@ type Style struct {
 	EmphColor                      css.Color      // text-emphasis-color, unless emphColorCur
 	emphColorSet                   bool           // text-emphasis-color is not currentcolor
 	EmphUnder                      bool           // text-emphasis-position has under
+	EmphLeft                       bool           // and left
+	EmphAuto                       bool           // or is auto
 	ListItem                       bool           // display has list-item: with the display list-item, or inline or inline-block
 	ListRoot                       bool           // display: flow-root list-item
 	TableLayout                    string         // auto or fixed
@@ -259,6 +261,7 @@ func (s *Style) inherit() *Style {
 	c.Direction = s.Direction
 	c.RubyPos, c.RubyAlign = s.RubyPos, s.RubyAlign
 	c.EmphStyle, c.EmphColor, c.emphColorSet, c.EmphUnder = s.EmphStyle, s.EmphColor, s.emphColorSet, s.EmphUnder
+	c.EmphLeft, c.EmphAuto = s.EmphLeft, s.EmphAuto
 	c.CaptionBottom = s.CaptionBottom
 	c.ListType, c.ListPos, c.ListImage, c.ListGradient, c.ListRes = s.ListType, s.ListPos, s.ListImage, s.ListGradient, s.ListRes
 	c.Visibility, c.BorderCollapse, c.BorderSpacing, c.Cursor = s.Visibility, s.BorderCollapse, s.BorderSpacing, s.Cursor
@@ -686,21 +689,26 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	case "text-emphasis-position", "-webkit-text-emphasis-position":
 		// [ over | under ] && [ right | left ]?
 		f := strings.Fields(lv)
-		var over, under, side int
+		var over, under, side, left int
 		for _, x := range f {
 			switch x {
 			case "over":
 				over++
 			case "under":
 				under++
-			case "left", "right":
+			case "left":
+				side++
+				left++
+			case "right":
 				side++
 			default:
 				side = 9
 			}
 		}
-		if over+under == 1 && side <= 1 && len(f) <= 2 {
-			s.EmphUnder = under == 1
+		if lv == "auto" {
+			s.EmphUnder, s.EmphLeft, s.EmphAuto = false, false, true
+		} else if over+under == 1 && side <= 1 && len(f) <= 2 {
+			s.EmphUnder, s.EmphLeft, s.EmphAuto = under == 1, left == 1, false
 		}
 	case "position":
 		switch lv {
@@ -2537,7 +2545,8 @@ func (s *Style) copyProp(prop string, p *Style) {
 	case "text-emphasis-color", "-webkit-text-emphasis-color":
 		s.EmphColor, s.emphColorSet = p.EmphColor, p.emphColorSet
 	case "text-emphasis-position", "-webkit-text-emphasis-position":
-		s.EmphUnder = p.EmphUnder
+		s.EmphUnder, s.EmphLeft, s.EmphAuto = p.EmphUnder, p.EmphLeft, p.EmphAuto
+
 	case "position":
 		s.Position, s.Sticky = p.Position, p.Sticky
 	case "float":
