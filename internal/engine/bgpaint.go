@@ -385,7 +385,7 @@ func (p *painter) bgLayer(st *Style, l bgLayer, g bgBox, pr Rect, prad Radii) {
 	var si *svg.Image
 	var nw, nh, ratio float64
 	if l.img.URL != "" {
-		img = p.l.doc.Images[l.img.URL]
+		img = p.l.doc.image(l.img.URL, st)
 		if img == nil {
 			p.l.doc.wantImage(l.img.URL)
 			return

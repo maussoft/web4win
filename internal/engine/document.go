@@ -452,6 +452,19 @@ func (d *Document) imageView(u string, img image.Image) image.Image {
 	return img
 }
 
+// image returns the image at u as the style st shows it, or nil while it
+// is not loaded: with image-orientation: none an image is not turned
+// upright as its Exif orientation says.
+func (d *Document) image(u string, st *Style) image.Image {
+	img := d.Images[u]
+	if st != nil && st.ImageOrientationNone {
+		if o, ok := img.(interface{ Unoriented() image.Image }); ok {
+			return o.Unoriented()
+		}
+	}
+	return img
+}
+
 func (d *Document) wantImage(u string) {
 	if u == "" || strings.HasPrefix(u, "javascript:") {
 		return

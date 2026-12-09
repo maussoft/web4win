@@ -152,6 +152,7 @@ type Style struct {
 	ObjectFit                      string
 	ObjectPosX, ObjectPosY         css.Length     // object-position, as a background position
 	ObjectViewBox                  *ObjectViewBox // object-view-box, nil for none
+	ImageOrientationNone           bool           // image-orientation: none
 	TextOverflow                   string
 	Clamp                          LineClamp        // line-clamp and its longhands, see clamp.go
 	Translate                      *[2][]css.Length // a transform that only translates, see translations
@@ -233,6 +234,7 @@ func (s *Style) inherit() *Style {
 	c.Quotes = s.Quotes
 	c.fill, c.stroke, c.StrokeW = s.fill, s.stroke, s.StrokeW
 	c.Direction = s.Direction
+	c.ImageOrientationNone = s.ImageOrientationNone
 	c.CaptionBottom = s.CaptionBottom
 	c.ListType, c.ListPos, c.ListImage, c.ListGradient = s.ListType, s.ListPos, s.ListImage, s.ListGradient
 	c.Visibility, c.BorderCollapse, c.BorderSpacing, c.Cursor = s.Visibility, s.BorderCollapse, s.BorderSpacing, s.Cursor
@@ -1718,6 +1720,12 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	case "object-position":
 		if x, y, ok := s.parseBgPos(css.Fields(lv)); ok {
 			s.ObjectPosX, s.ObjectPosY = x, y
+		}
+	case "image-orientation":
+		// The angles of CSS Images 3 are not supported, as in browsers.
+		switch lv {
+		case "from-image", "none":
+			s.ImageOrientationNone = lv == "none"
 		}
 	case "object-view-box":
 		if vb, ok := s.parseObjectViewBox(lv); ok {

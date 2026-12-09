@@ -1189,7 +1189,7 @@ func (bd *builder) pseudoBox(n *html.Node, st, ms *Style, which string) []*Box {
 			text.WriteString(bd.contentItem(n, st, c))
 		case strings.HasPrefix(c, "\x00url:"):
 			u := resolveURL(bd.d.baseURL, strings.TrimPrefix(c, "\x00url:"))
-			if img := bd.d.Images[u]; img != nil {
+			if img := bd.d.image(u, st); img != nil {
 				ist := st.inherit()
 				ist.Display = "inline-block"
 				ib := bd.newBox(kReplaced, nil, ist)
@@ -1232,7 +1232,7 @@ func (bd *builder) contentImage(n *html.Node, st *Style) *Box {
 		return nil
 	}
 	u := resolveURL(bd.d.baseURL, strings.TrimPrefix(st.Content[0], "\x00url:"))
-	img := bd.d.Images[u]
+	img := bd.d.image(u, st)
 	if img == nil {
 		bd.d.wantImage(u)
 		return nil
@@ -1249,7 +1249,7 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 	switch n.DataAtom {
 	case atom.Img, atom.Image:
 		src := bd.d.imageSource(n)
-		img := bd.d.Images[src]
+		img := bd.d.image(src, st)
 		if img == nil {
 			bd.d.wantImage(src)
 			alt := attrVal(n, "alt")
@@ -1288,7 +1288,7 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 			return nil
 		}
 		u := resolveURL(bd.d.baseURL, data)
-		if img := bd.d.Images[u]; img != nil {
+		if img := bd.d.image(u, st); img != nil {
 			b := bd.newBox(kReplaced, n, st)
 			b.img, b.imgURL = img, u
 			setNatural(b, img, sc)
@@ -1356,7 +1356,7 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 		if n.DataAtom == atom.Video {
 			if p := attrVal(n, "poster"); p != "" {
 				u := resolveURL(bd.d.baseURL, p)
-				if img := bd.d.Images[u]; img != nil {
+				if img := bd.d.image(u, st); img != nil {
 					// The poster gives its natural size.
 					b.img, b.imgURL = img, u
 					setNatural(b, img, sc)
@@ -1405,7 +1405,7 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 		case "image":
 			b.ctl = CtlSubmit
 			src := resolveURL(bd.d.baseURL, attrVal(n, "src"))
-			if img := bd.d.Images[src]; img != nil {
+			if img := bd.d.image(src, st); img != nil {
 				b.img, b.imgURL = img, src
 				iw, ih := imageSize(img)
 				b.intrW, b.intrH = iw*sc, ih*sc

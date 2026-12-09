@@ -521,7 +521,12 @@ func DecodeImage(data []byte) (img image.Image, err error) {
 		return nil, errors.New("image too large")
 	}
 	img, _, err = image.Decode(bytes.NewReader(data))
-	return img, err
+	if err != nil {
+		return nil, err
+	}
+	// Turned upright as its Exif orientation says, as image-orientation:
+	// from-image has it.
+	return orient(img, exifOrientation(data)), nil
 }
 
 // IsImageType tells whether a media type is an image this package decodes.
