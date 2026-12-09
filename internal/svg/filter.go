@@ -17,6 +17,9 @@ type xnode struct {
 	parent *xnode
 	// Where its content starts and ends in the markup.
 	content, close int
+	// Where its start tag starts and its end tag ends.
+	start, end int
+	src        string // of the root: the markup
 }
 
 // parseTree reads SVG markup into a tree of elements, leniently: the
@@ -26,7 +29,7 @@ func parseTree(src string) *xnode {
 	d.Strict = false
 	d.AutoClose = xml.HTMLAutoClose
 	d.Entity = xml.HTMLEntity
-	root := &xnode{attrs: map[string]string{}}
+	root := &xnode{attrs: map[string]string{}, src: src}
 	cur := root
 	for {
 		at := int(d.InputOffset())
@@ -40,7 +43,7 @@ func parseTree(src string) *xnode {
 			if c, ok := svgNames[strings.ToLower(name)]; ok {
 				name = c
 			}
-			n := &xnode{name: name, attrs: map[string]string{}, parent: cur}
+			n := &xnode{name: name, attrs: map[string]string{}, parent: cur, start: at}
 			for _, a := range t.Attr {
 				if a.Name.Space == "xmlns" || a.Name.Local == "xmlns" {
 					continue
@@ -54,6 +57,7 @@ func parseTree(src string) *xnode {
 		case xml.EndElement:
 			if cur.parent != nil {
 				cur.close = max(cur.content, at)
+				cur.end = int(d.InputOffset())
 				cur = cur.parent
 			}
 		}
@@ -552,6 +556,8 @@ func (c *fctx) run(n *xnode) *fimg {
 		out.linear = in1.linear
 	case "feTurbulence":
 		c.turbulence(out, n)
+	case "feImage":
+		c.image(out, n, linear)
 	case "feDiffuseLighting", "feSpecularLighting":
 		c.lighting(out, conv(in1), n, linear)
 	}
