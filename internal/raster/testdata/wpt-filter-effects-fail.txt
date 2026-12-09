@@ -9,7 +9,6 @@ css/filter-effects/backdrop-filter-3d-transform-perspective.html
 css/filter-effects/backdrop-filter-backdrop-root-clip-path-2.html
 css/filter-effects/backdrop-filter-backdrop-root-mask.html
 css/filter-effects/backdrop-filter-basic.html
-css/filter-effects/backdrop-filter-blur-large-value.html
 css/filter-effects/backdrop-filter-clip-radius-zoom.html
 css/filter-effects/backdrop-filter-clip-rect-2.html
 css/filter-effects/backdrop-filter-clip-rounded-clip.html
@@ -32,7 +31,6 @@ css/filter-effects/backdrop-filter-plus-mask-large.html
 css/filter-effects/backdrop-filter-plus-mask.html
 css/filter-effects/backdrop-filter-plus-will-change-opacity.html
 css/filter-effects/backdrop-filter-scale-transform.html
-css/filter-effects/backdrop-filter-svg-blur.html
 css/filter-effects/backdrop-filter-svg-displacement.html
 css/filter-effects/backdrop-filter-svg-foreignObject.html
 css/filter-effects/backdrop-filter-transform.html

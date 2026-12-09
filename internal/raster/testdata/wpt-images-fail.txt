@@ -40,15 +40,9 @@ css/css-images/image-color-cross-fade.html
 css/css-images/image-color-currentcolor.html
 css/css-images/image-color-layered.html
 css/css-images/image-light-dark.html
-css/css-images/image-orientation/image-orientation-background-image.html
-css/css-images/image-orientation/image-orientation-background-properties-border-radius.html
 css/css-images/image-orientation/image-orientation-exif-png.html
-css/css-images/image-orientation/image-orientation-from-image-content-images.html
 css/css-images/image-orientation/image-orientation-from-image-embedded-content.html
 css/css-images/image-orientation/image-orientation-iframe.html
-css/css-images/image-orientation/image-orientation-img-object-fit.html
-css/css-images/image-orientation/image-orientation-list-style-image.html
-css/css-images/image-orientation/image-orientation-none-content-images.html
 css/css-images/image-orientation/image-orientation-none-cross-origin-background-repeat.sub.html
 css/css-images/image-orientation/image-orientation-none-image-document.html
 css/css-images/image-rendering-border-image.html
