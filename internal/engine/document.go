@@ -92,6 +92,11 @@ type Document struct {
 	failed map[string]bool
 	wanted map[string]bool
 	svgs   map[svgKey]image.Image // inline <svg> drawn, see inlineSVG
+	// The elements of SVG files that clip-path and mask-image refer to,
+	// by their markup; see svgTree.
+	svgTrees map[string]*html.Node
+	// The images as they are stored, which EXIF data turns in Images.
+	rawImages map[string]image.Image
 
 	// The web fonts, see fontface.go.
 	faces     []*fontFace
@@ -437,6 +442,15 @@ func (d *Document) SetImageData(u string, img image.Image, data []byte) {
 	if img == nil {
 		d.failed[u] = true
 		return
+	}
+	if o := exifOrientation(data); o > 1 {
+		// Turned as its EXIF data says, unless image-orientation is
+		// none.
+		if d.rawImages == nil {
+			d.rawImages = map[string]image.Image{}
+		}
+		d.rawImages[u] = img
+		img = orient(img, o)
 	}
 	d.Images[u] = d.imageView(u, img)
 }

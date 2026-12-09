@@ -645,6 +645,8 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
 		blur    float64         // the blur radius of a layer of OpLayer
 		blend   string          // the blend mode of a layer of OpLayer, "" for normal
 		filters []engine.Filter // the filters of a layer of OpLayer
+		cmask   *engine.Mask    // the clip-path and mask of a layer of OpLayer
+		sx, sy  float64         // the scroll position of a layer of OpLayer
 	}
 	clips := []clip{{r: dst.Bounds(), layer: dst}}
 	target := func() canvas {
@@ -714,7 +716,7 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
 				r = r.Inset(-m)
 			}
 			a := uint8(math.Round(max(0, min(1, op.Width)) * 255))
-			c := clip{r: r, layer: image.NewRGBA64(r), alpha: a, blur: op.Radius, filters: op.Filters}
+			c := clip{r: r, layer: image.NewRGBA64(r), alpha: a, blur: op.Radius, filters: op.Filters, cmask: op.Mask, sx: sx, sy: sy}
 			if op.Text != "normal" {
 				c.blend = op.Text
 			}
@@ -729,11 +731,24 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
 				if len(c.filters) > 0 {
 					filterLayer(c.layer.(*image.RGBA64), c.filters)
 				}
+				var mask image.Image = image.NewUniform(color.Alpha{A: c.alpha})
+				if c.cmask != nil {
+					m := maskOf(c.layer.(*image.RGBA64).Rect, c.cmask, c.sx, c.sy, sx0, sy0, c.alpha)
+					if c.blend != "" {
+						// Masked first, then blended.
+						l := c.layer.(*image.RGBA64)
+						masked := image.NewRGBA64(l.Rect)
+						draw.DrawMask(masked, l.Rect, l, l.Rect.Min, m, l.Rect.Min, draw.Src)
+						c.layer = masked
+					} else {
+						mask = m
+					}
+				}
 				r := c.r.Intersect(clips[len(clips)-1].r)
 				if c.alpha > 0 && c.blend != "" {
 					blendOnto(target(), r, c.layer.(*image.RGBA64), c.blend, float64(c.alpha)/255)
 				} else if c.alpha > 0 {
-					draw.DrawMask(target(), r, c.layer, r.Min, image.NewUniform(color.Alpha{A: c.alpha}), image.Point{}, draw.Over)
+					draw.DrawMask(target(), r, c.layer, r.Min, mask, r.Min, draw.Over)
 				}
 			}
 		case engine.OpFill:
@@ -1015,6 +1030,38 @@ func (f *Font) WebMetric(metric string) (float64, bool) {
 		v *= f.web.SizeAdjust
 	}
 	return v, v > 0
+}
+
+// maskOf returns the mask of a layer in r of the page drawn scrolled by
+// (sx, sy), times the opacity alpha; sx0 and sy0 are the scroll position
+// of the operations that are not fixed. When there is no opacity, the
+// mask is not multiplied, as that makes the alpha a little different.
+func maskOf(r image.Rectangle, mask *engine.Mask, sx, sy, sx0, sy0 float64, alpha uint8) *image.Alpha {
+	w, h := r.Dx(), r.Dy()
+	m := image.NewAlpha(r)
+	if w <= 0 || h <= 0 {
+		return m
+	}
+	paint := func(ops []engine.Op) []float32 {
+		dst := image.NewRGBA(r)
+		paintOps(dst, ops, sx0, sy0)
+		px := make([]float32, w*h*4)
+		for y := range h {
+			row := dst.Pix[y*dst.Stride : y*dst.Stride+w*4]
+			for i, v := range row {
+				px[y*w*4+i] = float32(v) / 255
+			}
+		}
+		return px
+	}
+	cov := mask.Coverage(r.Min.X, r.Min.Y, w, h, sx, sy, paint)
+	a := float32(alpha) / 255
+	for y := range h {
+		for x := range w {
+			m.Pix[y*m.Stride+x] = uint8(cov[y*w+x]*a*255 + 0.5)
+		}
+	}
+	return m
 }
 
 // filterLayer applies the filters fs to a layer.

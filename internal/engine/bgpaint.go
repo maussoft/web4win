@@ -147,13 +147,24 @@ func (p *painter) scrollArea(b *Box) Rect {
 // usedRadii returns the radii of the corners of a border box r: when two
 // next to each other are longer than the side, all are made smaller.
 func usedRadii(st *Style, r Rect) Radii {
+	return fitRadii(resolveRadii(st.Radius, r), r)
+}
+
+// resolveRadii resolves the radii of border-radius against the size of r.
+func resolveRadii(radius [4][2]css.Length, r Rect) Radii {
 	var rad Radii
-	for i, c := range st.Radius {
+	for i, c := range radius {
 		rad[i] = [2]float64{max(0, c[0].Resolve(r.W)), max(0, c[1].Resolve(r.H))}
 		if rad[i][0] == 0 || rad[i][1] == 0 {
 			rad[i] = [2]float64{}
 		}
 	}
+	return rad
+}
+
+// fitRadii makes the radii of the corners of r smaller, all of them,
+// when two next to each other are longer than the side.
+func fitRadii(rad Radii, r Rect) Radii {
 	if rad.zero() {
 		return rad
 	}
@@ -218,6 +229,12 @@ func (p *painter) paintBackground(st *Style, g bgBox, paint *Rect, color bool, t
 				borderMask = p.borderOps(st, g)
 			}
 			mask = append(mask, borderMask...)
+			if st.BorderShape != nil {
+				// As far as the border reaches out of the box.
+				a := borderShapeArea(st, g)
+				x0, y0 := min(r.X, a.X), min(r.Y, a.Y)
+				r = Rect{x0, y0, max(r.Right(), a.Right()) - x0, max(r.Bottom(), a.Bottom()) - y0}
+			}
 		}
 		if strings.Contains(clip, "text") && text != nil {
 			if textMask == nil {
@@ -302,7 +319,11 @@ func (p *painter) borderOps(st *Style, g bgBox) []Op {
 	for i := range bs.BorderColor {
 		bs.BorderColor[i] = css.Color{A: 255}
 	}
-	q.borders(&bs, g.r, g.bw, g.radii)
+	if st.BorderShape != nil {
+		q.shapeBorders(&bs, g)
+	} else {
+		q.borders(&bs, g.r, g.bw, g.radii)
+	}
 	if ops == nil {
 		ops = []Op{}
 	}
@@ -385,7 +406,7 @@ func (p *painter) bgLayer(st *Style, l bgLayer, g bgBox, pr Rect, prad Radii) {
 	var si *svg.Image
 	var nw, nh, ratio float64
 	if l.img.URL != "" {
-		img = p.l.doc.Images[l.img.URL]
+		img = p.l.doc.image(l.img.URL, st)
 		if img == nil {
 			p.l.doc.wantImage(l.img.URL)
 			return

@@ -170,7 +170,7 @@ const (
 	// blurred in, as a shadow is by a blur radius of Radius. When Text is
 	// a blend mode other than normal, the layer is blended with the one
 	// below in that mode (see BlendModes). Filters, if any, apply to the
-	// layer first, in turn (see ApplyFilters).
+	// layer first, in turn (see ApplyFilters), then Mask, if any.
 	OpLayer
 	OpLayerEnd // composites the layer of the last OpLayer with opacity Width
 )
@@ -201,6 +201,9 @@ type Op struct {
 	Ctx Context
 	// OpLayer: the filters of the filter property, see ApplyFilters.
 	Filters []Filter
+	// OpLayer: the clip-path and mask of the layer, applied after the
+	// filters, before the opacity.
+	Mask *Mask
 }
 
 // Link is a clickable area.

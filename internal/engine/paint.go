@@ -28,6 +28,9 @@ type painter struct {
 	allText bool    // collecting the text for background-clip: text
 	inText  bool    // painting text and its decorations
 	inFrag  bool    // painting a piece of a block that columns break
+	// The size of the user space of SVG content that clips or masks a
+	// box, which its percentages are of; see svgPct.
+	svgVP [2]float64
 }
 
 func (p *painter) emit(op Op) {
@@ -235,7 +238,7 @@ func (p *painter) stackingContext(b *Box) {
 		defer p.popClip()
 	}
 	// Faded and filtered inside the clips, which apply after.
-	defer p.group(b.st)()
+	defer p.group(b, b.st)()
 	if !hidden {
 		p.background(b)
 	}
@@ -375,8 +378,8 @@ func hasShownPositioned(b *Box) bool {
 // context.
 func (p *painter) outlines(b *Box) {
 	for _, k := range b.kids {
-		if stacks(k) || k.clamped {
-			continue // in a stacking context of its own, or painted there
+		if stacks(k) || k.clamped || clipsInline(k) {
+			continue // in a stacking context or a group of its own, or painted there
 		}
 		p.outline(k)
 		p.outlines(k)
@@ -465,7 +468,7 @@ func (p *painter) atomic(b *Box) {
 	if b.clamped {
 		return
 	}
-	defer p.group(b.st)()
+	defer p.group(b, b.st)()
 	p.background(b)
 	p.clipped(b, func() {
 		p.flowBlocks(b)
@@ -588,7 +591,7 @@ func (p *painter) flowFloats(b *Box) {
 		if k.kind == kInline && k.st.grouped() {
 			// The floats in an inline with opacity or a filter fade or
 			// are filtered with it.
-			end := p.group(k.st)
+			end := p.group(k, k.st)
 			p.flowFloats(k)
 			end()
 			continue
@@ -712,7 +715,7 @@ func (p *painter) lines(b *Box) {
 			if st != nil {
 				gst.Color = st.Color
 			}
-			end := p.group(&gst)
+			end := p.group(f, &gst)
 			for _, ln := range b.lines[i:j] {
 				for k := range ln.frags {
 					if fadedInline(b, ln.frags[k].box) == f {
@@ -720,10 +723,21 @@ func (p *painter) lines(b *Box) {
 					}
 				}
 			}
+			if j == len(b.lines) && clipsInline(f) {
+				// The outlines too are clipped and masked.
+				p.outline(f)
+				p.outlines(f)
+			}
 			end()
 			i = j
 		}
 	}
+}
+
+// clipsInline tells that b is an inline box with a clip path or a mask,
+// which its outlines are painted in.
+func clipsInline(b *Box) bool {
+	return b.kind == kInline && (b.st.ClipPath != nil || b.st.Mask)
 }
 
 // lineStyle returns the style of the inline f on the line ln, as
@@ -739,11 +753,11 @@ func lineStyle(f *Box, ln *line) *Style {
 
 // group starts the layer of a box that paints as a group, with its
 // opacity and filters, if it does, and returns what ends it.
-func (p *painter) group(st *Style) func() {
+func (p *painter) group(b *Box, st *Style) func() {
 	if !st.grouped() {
 		return func() {}
 	}
-	p.emit(Op{Kind: OpLayer, Width: st.Opacity, Filters: usedFilters(st)})
+	p.emit(Op{Kind: OpLayer, Width: st.Opacity, Filters: usedFilters(st), Mask: p.maskOf(b, st)})
 	return func() { p.emit(Op{Kind: OpLayerEnd, Width: st.Opacity}) }
 }
 
@@ -1172,13 +1186,20 @@ func (p *painter) background(b *Box) {
 		if b.kind == kRow {
 			p.shadows(b.st, g, false)
 		}
-		for _, c := range tablePartCells(b) {
+		rects, cells := tablePartCells(b)
+		for i, c := range rects {
+			// In the border shape of the cell, if it has one.
+			end := func() {}
+			if k := cells[i]; k != nil {
+				end = p.inBorderShape(k.st, p.boxGeom(k, k.borderBox()))
+			}
 			p.paintBackground(b.st, g, &c, true, nil)
+			end()
 		}
 		return
 	} else {
 		var paint *Rect
-		color := !b.st.Mask // a mask shapes the background into an icon; without masks a solid square would show
+		color := true
 		if b == p.l.root {
 			// The root's background covers the canvas, which has its
 			// colour already.
@@ -1187,6 +1208,7 @@ func (p *painter) background(b *Box) {
 		}
 		g := p.boxGeom(b, r)
 		p.shadows(b.st, g, false)
+		end := p.inBorderShape(b.st, g)
 		if in := b.cbInset; b.cb != nil && in != [2]float64{} {
 			p.pushClip(Rect{r.X + in[0], r.Y, r.W - in[0] - in[1], r.H})
 			p.paintBackground(b.st, g, paint, color, func() []Op { return p.textOps(b) })
@@ -1194,10 +1216,13 @@ func (p *painter) background(b *Box) {
 		} else {
 			p.paintBackground(b.st, g, paint, color, func() []Op { return p.textOps(b) })
 		}
+		end()
 		p.shadows(b.st, g, true)
 	}
 	if b.cb == nil && b.legend != nil && b.legend.parent == b {
 		p.legendBorders(b, r)
+	} else if b.cb == nil && b.st.BorderShape != nil {
+		p.shapeBorders(b.st, p.boxGeom(b, r))
 	} else if b.cb == nil {
 		p.borders(b.st, r, b.b, usedRadii(b.st, r))
 	}
@@ -1711,16 +1736,17 @@ func collapsedTableOf(b *Box) *Box {
 // tablePartCells returns the border boxes of the cells that start in a
 // row, row group, column or column group: its background shows behind
 // each of them whole, also where the cell spans other rows or columns.
-func tablePartCells(b *Box) []Rect {
+func tablePartCells(b *Box) ([]Rect, []*Box) {
 	t := b.parent
 	for t != nil && t.kind != kTable {
 		t = t.parent
 	}
 	if t == nil || t.grid == nil {
-		return []Rect{b.borderBox()}
+		return []Rect{b.borderBox()}, []*Box{nil}
 	}
 	g := t.grid
 	var out []Rect
+	var cells []*Box
 	for ri, row := range g.rows {
 		for ci, c := range g.cells[ri] {
 			col := g.cols[ri][ci]
@@ -1742,11 +1768,12 @@ func tablePartCells(b *Box) []Rect {
 						r.X, r.Y = r.X-dx, r.Y-dy
 					}
 					out = append(out, r)
+					cells = append(cells, c)
 				}
 			}
 		}
 	}
-	return out
+	return out, cells
 }
 
 type tileKey struct {

@@ -1,0 +1,367 @@
+package engine
+
+import (
+	"fmt"
+	"image/color"
+	"math"
+	"strconv"
+	"strings"
+
+	"github.com/maussoft/web4win/internal/css"
+	"github.com/maussoft/web4win/internal/svg"
+	"golang.org/x/net/html"
+	"golang.org/x/net/html/atom"
+)
+
+// The SVG elements that clip-path: url() and mask-image: url() refer to
+// are drawn as SVG images of their content, in the user space of the box
+// that refers to them: its border box, in CSS pixels.
+
+// clipPathRef returns the clip of an SVG <clipPath> that the URL u refers
+// to, for a box of geometry gm. It reports false when there is no such
+// element, which does not clip.
+func (p *painter) clipPathRef(u string, gm geom) (MaskClip, bool) {
+	n, root := p.svgRef(u)
+	if n == nil || n.Data != "clipPath" {
+		return MaskClip{}, false
+	}
+	box, _ := gm.refBox("border-box")
+	var b strings.Builder
+	q := *p
+	q.svgVP = [2]float64{box.W / p.l.scale, box.H / p.l.scale}
+	if strings.EqualFold(attrOf(n, "clipPathUnits"), "objectBoundingBox") {
+		q.svgVP = [2]float64{1, 1}
+	}
+	q.svgChildren(&b, root, n, true, map[*html.Node]bool{n: true})
+	content := b.String()
+	if r := clipRuleAttr(n, true); r != "" {
+		content = "<g" + r + ">" + content + "</g>"
+	}
+	if t := attrOf(n, "transform"); t != "" {
+		content = `<g transform="` + html.EscapeString(t) + `">` + content + `</g>`
+	}
+	if strings.EqualFold(attrOf(n, "clipPathUnits"), "objectBoundingBox") {
+		sc := p.l.scale
+		content = fmt.Sprintf(`<g transform="matrix(%s 0 0 %s 0 0)">`, ftoa(box.W/sc), ftoa(box.H/sc)) + content + `</g>`
+	}
+	ops := p.svgOps(root, content, box, p.clipArea(box))
+	if ops == nil {
+		ops = []Op{}
+	}
+	return MaskClip{Ops: ops}, true
+}
+
+// clipArea returns the area that a clip or mask of SVG content is drawn
+// in for a box r: the box with as much room around it again, in which
+// the content of the box and its shadows are, mostly.
+func (p *painter) clipArea(r Rect) Rect {
+	return Rect{math.Floor(r.X - r.W - 50), math.Floor(r.Y - r.H - 50), math.Ceil(r.W*3 + 100), math.Ceil(r.H*3 + 100)}
+}
+
+// svgMaskOps returns the operations that draw an SVG <mask> for a box of
+// geometry gm.
+func (p *painter) svgMaskOps(root, n *html.Node, gm geom) []Op {
+	box, _ := gm.refBox("border-box")
+	sc := p.l.scale
+	bw, bh := box.W/sc, box.H/sc
+	// The mask region, by default 10% larger than the box on each side.
+	userSpace := strings.EqualFold(attrOf(n, "maskUnits"), "userSpaceOnUse")
+	reg := func(name string, def float64, of float64) float64 {
+		v := attrOf(n, name)
+		if v == "" {
+			if userSpace {
+				return def * of
+			}
+			return def * of
+		}
+		if strings.HasSuffix(v, "%") {
+			f, _ := strconv.ParseFloat(strings.TrimSuffix(v, "%"), 64)
+			return f / 100 * of
+		}
+		f, err := strconv.ParseFloat(strings.TrimSuffix(v, "px"), 64)
+		if err != nil {
+			return def * of
+		}
+		if userSpace {
+			return f
+		}
+		return f * of
+	}
+	rx, ry := reg("x", -0.1, bw), reg("y", -0.1, bh)
+	rw, rh := reg("width", 1.2, bw), reg("height", 1.2, bh)
+	region := Rect{box.X + rx*sc, box.Y + ry*sc, rw * sc, rh * sc}
+	var b strings.Builder
+	q := *p
+	q.svgVP = [2]float64{bw, bh}
+	if strings.EqualFold(attrOf(n, "maskContentUnits"), "objectBoundingBox") {
+		q.svgVP = [2]float64{1, 1}
+	}
+	q.svgChildren(&b, root, n, false, map[*html.Node]bool{n: true})
+	content := b.String()
+	if strings.EqualFold(attrOf(n, "maskContentUnits"), "objectBoundingBox") {
+		content = fmt.Sprintf(`<g transform="matrix(%s 0 0 %s 0 0)">`, ftoa(bw), ftoa(bh)) + content + `</g>`
+	}
+	area := p.clipArea(box).Intersect(region)
+	area = Rect{math.Floor(area.X), math.Floor(area.Y), math.Ceil(area.W), math.Ceil(area.H)}
+	if area.W <= 0 || area.H <= 0 {
+		return []Op{}
+	}
+	ops := p.svgOps(root, content, box, area)
+	if ops == nil {
+		return []Op{}
+	}
+	return append(append([]Op{{Kind: OpClip, R: region, Fixed: p.fixed}}, ops...), Op{Kind: OpUnclip, Fixed: p.fixed})
+}
+
+// svgOps returns the operations that draw the SVG content, in the user
+// space of a box r, in the area a.
+func (p *painter) svgOps(root *html.Node, content string, r, a Rect) []Op {
+	a = Rect{math.Floor(a.X), math.Floor(a.Y), math.Ceil(a.W), math.Ceil(a.H)}
+	w, h := int(a.W), int(a.H)
+	if w <= 0 || h <= 0 || w > 4096 || h > 4096 {
+		return nil
+	}
+	sc := p.l.scale
+	src := fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="%s %s %s %s" preserveAspectRatio="none">%s%s</svg>`,
+		ftoa((a.X-r.X)/sc), ftoa((a.Y-r.Y)/sc), ftoa(a.W/sc), ftoa(a.H/sc), svgDefs(root), content)
+	img, err := svg.RenderFill(src, w, h, sc, color.RGBA{A: 255})
+	if err != nil || img == nil {
+		return nil
+	}
+	return []Op{{Kind: OpImage, R: a, Img: img, Fixed: p.fixed}}
+}
+
+// svgDefs returns the gradients and patterns of the document root,
+// which content drawn by svgOps may refer to.
+func svgDefs(root *html.Node) string {
+	var b strings.Builder
+	var walk func(n *html.Node)
+	walk = func(n *html.Node) {
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			if c.Type == html.ElementNode && c.Namespace == "svg" {
+				switch c.Data {
+				case "linearGradient", "radialGradient", "pattern":
+					html.Render(&b, c)
+					continue
+				}
+			}
+			walk(c)
+		}
+	}
+	if root != nil {
+		walk(root)
+	}
+	if b.Len() == 0 {
+		return ""
+	}
+	return "<defs>" + b.String() + "</defs>"
+}
+
+// svgChildren writes the children of the SVG element n. For a clip path
+// only their shapes count: they are filled black, by their clip-rule, and
+// not stroked. A <use> is replaced by what it refers to; seen keeps the
+// elements on the way, against loops.
+func (p *painter) svgChildren(b *strings.Builder, root, n *html.Node, clip bool, seen map[*html.Node]bool) {
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		if c.Type != html.ElementNode {
+			continue
+		}
+		p.svgElement(b, root, c, clip, seen)
+	}
+}
+
+func (p *painter) svgElement(b *strings.Builder, root, c *html.Node, clip bool, seen map[*html.Node]bool) {
+	if seen[c] || strings.EqualFold(svgStyleAttr(c, "display"), "none") {
+		return
+	}
+	switch c.Data {
+	case "use":
+		href := attrOf(c, "href")
+		if href == "" {
+			href = attrOf(c, "xlink:href")
+		}
+		ref := elementByID(root, strings.TrimPrefix(href, "#"))
+		if ref == nil || !strings.HasPrefix(href, "#") {
+			return
+		}
+		x, _ := strconv.ParseFloat(strings.TrimSuffix(attrOf(c, "x"), "px"), 64)
+		y, _ := strconv.ParseFloat(strings.TrimSuffix(attrOf(c, "y"), "px"), 64)
+		t := attrOf(c, "transform")
+		fmt.Fprintf(b, `<g transform="%s translate(%s %s)"%s>`, html.EscapeString(t), ftoa(x), ftoa(y), clipRuleAttr(c, clip))
+		seen[c] = true
+		p.svgElement(b, root, ref, clip, seen)
+		delete(seen, c)
+		b.WriteString("</g>")
+		return
+	case "title", "desc", "metadata", "script", "style", "linearGradient", "radialGradient", "pattern", "clipPath", "mask", "filter":
+		return
+	}
+	if !clip {
+		seen[c] = true
+		defer delete(seen, c)
+		b.WriteString("<" + c.Data)
+		for _, a := range c.Attr {
+			fmt.Fprintf(b, ` %s="%s"`, attrName(a), html.EscapeString(p.svgPct(a.Key, a.Val)))
+		}
+		b.WriteString(">")
+		for k := c.FirstChild; k != nil; k = k.NextSibling {
+			if k.Type == html.TextNode {
+				b.WriteString(html.EscapeString(k.Data))
+			} else if k.Type == html.ElementNode {
+				p.svgElement(b, root, k, clip, seen)
+			}
+		}
+		b.WriteString("</" + c.Data + ">")
+		return
+	}
+	switch c.Data {
+	case "rect", "circle", "ellipse", "path", "polygon", "polyline", "line", "g":
+	default:
+		return // text is not drawn, nor what is not a shape
+	}
+	if v := svgStyleAttr(c, "visibility"); v == "hidden" || v == "collapse" {
+		if c.Data != "g" {
+			return
+		}
+	}
+	seen[c] = true
+	defer delete(seen, c)
+	b.WriteString("<" + c.Data)
+	for _, a := range c.Attr {
+		switch a.Key {
+		case "fill", "stroke", "style", "opacity", "fill-opacity", "stroke-width", "fill-rule", "clip-rule", "class", "id", "filter", "mask", "clip-path":
+			continue
+		}
+		fmt.Fprintf(b, ` %s="%s"`, attrName(a), html.EscapeString(p.svgPct(a.Key, a.Val)))
+	}
+	// Geometry given in the style attribute, as CSS properties.
+	for _, prop := range []string{"x", "y", "width", "height", "cx", "cy", "r", "rx", "ry", "d", "transform"} {
+		if v := styleProp(c, prop); v != "" {
+			fmt.Fprintf(b, ` %s="%s"`, prop, html.EscapeString(strings.TrimSuffix(css.Unquote(v), "px")))
+		}
+	}
+	b.WriteString(` fill="#000" stroke="none"` + clipRuleAttr(c, true) + ">")
+	if c.Data == "g" {
+		p.svgChildren(b, root, c, true, seen)
+	}
+	b.WriteString("</" + c.Data + ">")
+}
+
+// clipRuleAttr returns the fill-rule attribute for the clip-rule of an
+// element of a clip path, if it has one.
+func clipRuleAttr(c *html.Node, clip bool) string {
+	if !clip {
+		return ""
+	}
+	if r := svgStyleAttr(c, "clip-rule"); r == "evenodd" || r == "nonzero" {
+		return ` fill-rule="` + r + `"`
+	}
+	return ""
+}
+
+// styleProp returns a property in the style attribute of an element only.
+func styleProp(n *html.Node, name string) string {
+	for _, a := range n.Attr {
+		if a.Key != "style" {
+			continue
+		}
+		v := ""
+		for _, d := range strings.Split(a.Val, ";") {
+			if k, val, ok := strings.Cut(d, ":"); ok && strings.EqualFold(strings.TrimSpace(k), name) {
+				v = strings.TrimSpace(val)
+			}
+		}
+		return v
+	}
+	return ""
+}
+
+// attrName returns the name of an attribute as SVG has it.
+func attrName(a html.Attribute) string {
+	if a.Namespace != "" {
+		switch a.Namespace {
+		case "xlink", "http://www.w3.org/1999/xlink":
+			return "xlink:" + a.Key
+		}
+	}
+	return a.Key
+}
+
+// attrOf returns an attribute of an element, or "".
+func attrOf(n *html.Node, name string) string {
+	for _, a := range n.Attr {
+		if a.Key == name || a.Namespace != "" && "xlink:"+a.Key == name {
+			return a.Val
+		}
+	}
+	return ""
+}
+
+// svgRef returns the SVG element that the URL u refers to by its
+// fragment, in the page or in an SVG file, and the root of its document;
+// nil when there is none, or the file is not loaded yet.
+func (p *painter) svgRef(u string) (n, root *html.Node) {
+	i := strings.IndexByte(u, '#')
+	if i < 0 {
+		return nil, nil
+	}
+	id := u[i+1:]
+	d := p.l.doc
+	if p.sameDoc(u) {
+		return elementByID(d.Root, id), d.Root
+	}
+	img := d.Images[u]
+	if img == nil {
+		d.wantImage(u)
+		return nil, nil
+	}
+	si, ok := img.(*svg.Image)
+	if !ok || si.Src == "" {
+		return nil, nil
+	}
+	root = d.svgTree(si.Src)
+	return elementByID(root, id), root
+}
+
+// svgTree returns the elements of the markup of an SVG file, parsed once.
+func (d *Document) svgTree(src string) *html.Node {
+	if t, ok := d.svgTrees[src]; ok {
+		return t
+	}
+	body := &html.Node{Type: html.ElementNode, Data: "body", DataAtom: atom.Body}
+	root := &html.Node{Type: html.DocumentNode}
+	if ns, err := html.ParseFragment(strings.NewReader(src), body); err == nil {
+		for _, n := range ns {
+			root.AppendChild(n)
+		}
+	}
+	if d.svgTrees == nil {
+		d.svgTrees = map[string]*html.Node{}
+	}
+	d.svgTrees[src] = root
+	return root
+}
+
+// svgPct resolves a percentage in an attribute of a length of SVG content
+// that clips or masks a box: of the width or height of its user space,
+// svgVP, or of the diagonal for a radius.
+func (p *painter) svgPct(name, v string) string {
+	t := strings.TrimSpace(v)
+	if !strings.HasSuffix(t, "%") || p.svgVP == [2]float64{} {
+		return v
+	}
+	f, err := strconv.ParseFloat(strings.TrimSuffix(t, "%"), 64)
+	if err != nil {
+		return v
+	}
+	w, h := p.svgVP[0], p.svgVP[1]
+	switch name {
+	case "x", "cx", "width", "x1", "x2", "rx":
+		return ftoa(f / 100 * w)
+	case "y", "cy", "height", "y1", "y2", "ry":
+		return ftoa(f / 100 * h)
+	case "r":
+		return ftoa(f / 100 * math.Hypot(w, h) / math.Sqrt2)
+	}
+	return v
+}

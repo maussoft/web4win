@@ -103,7 +103,9 @@ func (d *Document) Render(fonts FontSource, vw, vh, scale float64) *Page {
 		}
 	}
 	bg := rb.st.BgColor
-	if !bg.IsZero() {
+	// A clip path or mask of the root applies to its background, which
+	// is then painted with it, on a white canvas.
+	if !bg.IsZero() && rb.st.ClipPath == nil && !rb.st.Mask {
 		page.Background = bg.Over(css.Color{R: 255, G: 255, B: 255, A: 255})
 	}
 	p := &painter{l: l, page: page, linkOf: linkTargets(d)}

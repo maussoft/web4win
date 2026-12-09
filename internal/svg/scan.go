@@ -257,3 +257,42 @@ func readFillRules(icon *oksvg.SvgIcon) {
 		}
 	}
 }
+
+// Coverage returns how much of each pixel of a w by h area the closed
+// polygons paths cover, by the nonzero or the even-odd fill rule, from 0
+// to 1 in 256 steps, a row after the other.
+func Coverage(paths [][][2]float32, w, h int, evenOdd bool) []float32 {
+	out := make([]float32, max(0, w*h))
+	if w <= 0 || h <= 0 {
+		return out
+	}
+	s := &scanner{w: w, h: h, buf: make([]float32, (w+1)*h)}
+	for _, p := range paths {
+		if len(p) < 2 {
+			continue
+		}
+		s.penX, s.penY = p[0][0], p[0][1]
+		for _, q := range p[1:] {
+			s.lineTo(q[0], q[1])
+		}
+		s.lineTo(p[0][0], p[0][1])
+	}
+	stride := w + 1
+	for y := range h {
+		row := s.buf[y*stride : y*stride+stride]
+		acc := float32(0)
+		for x := range w {
+			acc += row[x]
+			a := float32(math.Abs(float64(acc)))
+			if evenOdd {
+				a -= 2 * float32(math.Floor(float64(a/2)))
+				if a > 1 {
+					a = 2 - a
+				}
+			}
+			// In 256 steps, as golang.org/x/image/vector has them.
+			out[y*w+x] = float32(int(min(1, a)*255.99998)) / 255
+		}
+	}
+	return out
+}
