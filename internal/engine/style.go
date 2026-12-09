@@ -2369,6 +2369,17 @@ func parseContent(v string) ([]string, bool) {
 			out = append(out, "\x00attr:"+strings.TrimSpace(a))
 		case strings.HasPrefix(lx, "url("):
 			out = append(out, "\x00url:"+css.URL(x))
+		case strings.HasPrefix(lx, "filter("):
+			// The filters of a filter() of a URL follow it, after its
+			// resolution; one of another image is not drawn.
+			_, args, _ := css.Func(x)
+			parts := css.SplitTop(args, ',')
+			if len(parts) != 2 {
+				return nil, false
+			}
+			if u := css.URL(strings.TrimSpace(parts[0])); u != "" {
+				out = append(out, "\x00url:"+u+"\x001\x00"+strings.TrimSpace(parts[1]))
+			}
 		case strings.HasPrefix(lx, "image-set(") || strings.HasPrefix(lx, "-webkit-image-set("):
 			_, args, _ := css.Func(x)
 			img, ok := (&Style{}).parseImageSet(args, "")

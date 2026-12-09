@@ -1628,12 +1628,25 @@ func (p *painter) replaced(b *Box) {
 			}
 			return
 		}
+		img := b.img
+		if b.imgFilters != nil && dst.W > 0 && dst.H > 0 {
+			// Filtered at its natural size, with the lengths of the
+			// filters scaled from the size it is drawn at.
+			k := [2]float64{nw / dst.W, nh / dst.H}
+			if b.imgFilt == nil || b.imgScale != k {
+				fs := usedFilters(&Style{Filters: b.imgFilters, Color: st.Color})
+				b.imgFilt, b.imgScale = filterRaster(b.img, fs, k[0], k[1], false), k
+			}
+			if img = b.imgFilt; img == nil {
+				return
+			}
+		}
 		if dst != cr {
 			p.pushClip(clip)
-			p.emit(Op{Kind: OpImage, R: dst, Img: b.img, Pixelated: st.Pixelated})
+			p.emit(Op{Kind: OpImage, R: dst, Img: img, Pixelated: st.Pixelated})
 			p.popClip()
 		} else {
-			p.emit(Op{Kind: OpImage, R: dst, Img: b.img, Pixelated: st.Pixelated})
+			p.emit(Op{Kind: OpImage, R: dst, Img: img, Pixelated: st.Pixelated})
 		}
 		return
 	}
