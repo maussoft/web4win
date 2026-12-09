@@ -156,13 +156,13 @@ func (bd *builder) rubySegment(ruby *Box, s *rubySeg) []*Box {
 		for _, lv := range s.levels {
 			annos = append(annos, lv.annos...)
 		}
-		return []*Box{bd.rubyColumn(ruby, all, annos, s.levels)}
+		return bd.rubyColumn(ruby, all, annos, s.levels)
 	}
 	var out []*Box
 	pair := func(boxes []*Box, annos []*Box) {
 		for _, a := range annos {
 			if a != nil {
-				out = append(out, bd.rubyColumn(ruby, boxes, annos, s.levels))
+				out = append(out, bd.rubyColumn(ruby, boxes, annos, s.levels)...)
 				return
 			}
 		}
@@ -231,7 +231,16 @@ func (bd *builder) rubySegment(ruby *Box, s *rubySeg) []*Box {
 
 // rubyColumn makes the column of a base and its annotations, one per
 // level, nil where a level has none.
-func (bd *builder) rubyColumn(ruby *Box, base, annos []*Box, levels []rubyLevel) *Box {
+// The floats in it come first, out of the column: they float in the line
+// the ruby is in.
+func (bd *builder) rubyColumn(ruby *Box, base, annos []*Box, levels []rubyLevel) []*Box {
+	var fl []*Box
+	base = hoistFloats(base, &fl)
+	for _, a := range annos {
+		if a != nil {
+			a.kids = hoistFloats(a.kids, &fl)
+		}
+	}
 	cst := ruby.st.inherit()
 	cst.Display = "inline-block"
 	col := bd.newBox(kBlock, nil, cst)
@@ -294,7 +303,24 @@ func (bd *builder) rubyColumn(ruby *Box, base, annos []*Box, levels []rubyLevel)
 		over = !over
 		col.kids = append(col.kids, ab)
 	}
-	return col
+	return append(fl, col)
+}
+
+// hoistFloats returns the boxes without the floats in them, in them or in
+// their inline boxes, which it adds to fl.
+func hoistFloats(boxes []*Box, fl *[]*Box) []*Box {
+	var out []*Box
+	for _, k := range boxes {
+		switch {
+		case k.isFloat():
+			*fl = append(*fl, k)
+			continue
+		case k.kind == kInline:
+			k.kids = hoistFloats(k.kids, fl)
+		}
+		out = append(out, k)
+	}
+	return out
 }
 
 // rubyText returns the text of the boxes, without collapsible white space

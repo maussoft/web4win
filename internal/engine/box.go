@@ -941,6 +941,19 @@ func (bd *builder) firstLetter(kids []*Box, parent *Box, fl *Style) ([]*Box, boo
 			if k.st.floats() || k.st.Position == "absolute" || k.st.Position == "fixed" {
 				continue
 			}
+			if k.rubyCol {
+				// The letter is in the base of a ruby column.
+				b := k.kids[0]
+				nk, done := bd.firstLetter(b.kids, b, fl)
+				for _, c := range nk {
+					c.parent = b
+				}
+				b.kids = nk
+				if done {
+					return kids, true
+				}
+				continue
+			}
 			if k.kind == kBlock && k.node == nil && k.pseudo == "" && k.st.Display != "block" {
 				return kids, true
 			}
