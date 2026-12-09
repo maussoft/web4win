@@ -23,6 +23,7 @@ type Rule struct {
 	Selector string
 	Group    int    // the rules of one selector list share it
 	Media    string // the media query list of the enclosing @media blocks, "" for all
+	Layer    string // the full name of its cascade layer, "" when in none
 	Decls    []Decl
 }
 
@@ -35,6 +36,11 @@ type Import struct {
 	// Late tells that another at-rule came before it.
 	Rules int
 	Late  bool
+	// Layer is the full name of the cascade layer the sheet goes into,
+	// "" for none; Layers is the number of layers of the sheet declared
+	// before it.
+	Layer  string
+	Layers int
 }
 
 // CounterStyle is an @counter-style rule.
@@ -58,10 +64,16 @@ type Sheet struct {
 	FeatureValues []FeatureValues
 	// PaletteValues are the @font-palette-values rules, in order.
 	PaletteValues []PaletteValues
-	// Layers are the full names of the cascade layers, such as "a.b", in
-	// the order they are first declared. Anonymous layers have names that
-	// start with "\x00".
-	Layers []string
+	// Layers are the declarations of the cascade layers, in order: a
+	// layer is declared again only in other media.
+	Layers []LayerDecl
+}
+
+// LayerDecl declares a cascade layer: its full name, such as "a.b", and
+// the media query list of the @media blocks it is in. Anonymous layers
+// have names that start with "\x00".
+type LayerDecl struct {
+	Name, Media string
 }
 
 // PaletteValues is an @font-palette-values rule: its name, a dashed

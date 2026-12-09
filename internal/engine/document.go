@@ -30,6 +30,11 @@ type sheetSlot struct {
 	loaded  bool
 	imports []*sheetSlot
 	charset string // of the <link>
+	// layer is the cascade layer of the @import, in the layers of the
+	// sheet that imports it, "" for none; layersBefore is the number of
+	// layers that sheet declares before the @import.
+	layer        string
+	layersBefore int
 }
 
 // Refresh is a <meta http-equiv="refresh">.
@@ -330,7 +335,7 @@ func (d *Document) addImports(s *sheetSlot) {
 		if len(s.imports) > 32 {
 			break
 		}
-		s.imports = append(s.imports, &sheetSlot{url: u, media: im.Media, base: u})
+		s.imports = append(s.imports, &sheetSlot{url: u, media: im.Media, base: u, layer: im.Layer, layersBefore: im.Layers})
 	}
 }
 
@@ -623,24 +628,64 @@ func (d *Document) sheets() []*sheetSource {
 	if d.Quirks() {
 		out = append(out, uaQuirksSheet)
 	}
-	var walk func(ss []*sheetSlot, media string, depth int)
-	walk = func(ss []*sheetSlot, media string, depth int) {
+	// The cascade layers of all author sheets, in the order they are
+	// declared: the layers of a sheet go inside the layer of its
+	// @import, and the anonymous ones are told apart by the sheet.
+	order := &[]css.LayerDecl{}
+	declare := func(full, media string) {
+		for i := 0; i <= len(full); i++ {
+			if i == len(full) || full[i] == '.' {
+				if l := (css.LayerDecl{Name: full[:i], Media: media}); !slices.Contains(*order, l) {
+					*order = append(*order, l)
+				}
+			}
+		}
+	}
+	id := 0
+	var walk func(ss []*sheetSlot, media, prefix string, depth int)
+	walk = func(ss []*sheetSlot, media, prefix string, depth int) {
 		for _, s := range ss {
 			if s.sheet == nil {
 				continue
 			}
-			m := media
-			if s.media != "" && !strings.EqualFold(strings.TrimSpace(s.media), "all") {
-				m = css.JoinMedia(m, s.media)
+			m := sheetMedia(media, s.media)
+			id++
+			src := &sheetSource{sheet: s.sheet, base: s.base, media: m, layerPrefix: prefix, id: id, layerOrder: order}
+			done := 0
+			declareUpTo := func(n int) {
+				for ; done < n && done < len(s.sheet.Layers); done++ {
+					l := s.sheet.Layers[done]
+					declare(src.layer(l.Name), css.JoinMedia(m, l.Media))
+				}
 			}
 			if depth < 8 {
-				walk(s.imports, m, depth+1) // imports come first
+				// Imports come first, with the layers declared before
+				// them.
+				for _, im := range s.imports {
+					declareUpTo(im.layersBefore)
+					p := prefix
+					if im.layer != "" {
+						p = src.layer(im.layer)
+						declare(p, sheetMedia(m, im.media))
+					}
+					walk([]*sheetSlot{im}, m, p, depth+1)
+				}
 			}
-			out = append(out, &sheetSource{sheet: s.sheet, base: s.base, media: m})
+			declareUpTo(len(s.sheet.Layers))
+			out = append(out, src)
 		}
 	}
-	walk(d.slots, "", 0)
+	walk(d.slots, "", "", 0)
 	return out
+}
+
+// sheetMedia is the media query list of a sheet with the media own in a
+// sheet for media outer.
+func sheetMedia(outer, own string) string {
+	if own == "" || strings.EqualFold(strings.TrimSpace(own), "all") {
+		return outer
+	}
+	return css.JoinMedia(outer, own)
 }
 
 // cascade computes the style of every element for a viewport. The fonts
@@ -659,7 +704,7 @@ func (d *Document) cascade(fonts FontSource, vw, vh, scale float64) {
 	d.mediaEnv = css.MediaEnv{Width: vw / scale, Height: vh / scale}
 	changed := d.index.updateMedia(d.mediaEnv)
 	if changed {
-		d.fontCache = nil
+		d.fontCache, d.featVals = nil, nil
 	}
 	if d.styles != nil && !changed && key == d.styleKey {
 		return

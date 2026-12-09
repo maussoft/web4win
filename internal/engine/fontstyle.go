@@ -690,16 +690,16 @@ func (d *Document) featureValues() map[string]map[string]map[string][]int {
 	// The rules apply from the lowest cascade layer to the rules in none,
 	// each later one replacing the names of earlier ones.
 	var all []css.FeatureValues
-	var layers []string
+	rank := layerRanks(nil)
+	if d.index != nil {
+		rank = d.index.rank
+	}
 	for _, sh := range d.sheets() {
-		all = append(all, sh.sheet.FeatureValues...)
-		for _, l := range sh.sheet.Layers {
-			if !slices.Contains(layers, l) {
-				layers = append(layers, l)
-			}
+		for _, fv := range sh.sheet.FeatureValues {
+			fv.Layer = sh.layer(fv.Layer)
+			all = append(all, fv)
 		}
 	}
-	rank := layerRanks(layers)
 	slices.SortStableFunc(all, func(a, b css.FeatureValues) int {
 		return rank(a.Layer) - rank(b.Layer)
 	})
