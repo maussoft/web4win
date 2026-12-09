@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"html"
 	"math"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -67,8 +68,64 @@ func (d *Document) svgMarkup(n *xhtml.Node, st *Style, vw, vh float64) string {
 		env.color, env.vars, env.fs = st.Color, st.Vars, st.FontSize/max(st.scale, 1e-9)
 	}
 	w.element(n, env, true, nil)
-	return w.b.String()
+	return w.withOuterDefs(w.b.String(), env)
 }
+
+// svgURLRef matches the references of paint servers, filters, clip paths
+// and masks.
+var svgURLRef = regexp.MustCompile(`url\(\s*["']?#([^)"'\s]+)["']?\s*\)`)
+
+// svgOuterDefs are the elements that content of an inline <svg> may refer
+// to in another <svg> of the document.
+var svgOuterDefs = map[string]bool{"filter": true, "linearGradient": true, "radialGradient": true, "pattern": true, "clipPath": true, "mask": true, "marker": true}
+
+// withOuterDefs adds to the markup src of an inline <svg> the elements
+// outside it that it refers to: an id is of the whole document, so a
+// filter or gradient of one <svg> applies in another one.
+func (w *svgWriter) withOuterDefs(src string, env svgEnv) string {
+	end := strings.LastIndex(src, "</svg>")
+	if end < 0 {
+		return src
+	}
+	have := map[string]bool{}
+	for _, m := range svgIDAttr.FindAllStringSubmatch(src, -1) {
+		have[html.UnescapeString(m[1])] = true
+	}
+	var defs strings.Builder
+	todo := src
+	for range 16 {
+		var found []*xhtml.Node
+		for _, m := range svgURLRef.FindAllStringSubmatch(todo, -1) {
+			id := html.UnescapeString(m[1])
+			if have[id] {
+				continue
+			}
+			have[id] = true
+			if ref := elementByID(w.d.Root, id); ref != nil && ref.Namespace == "svg" && svgOuterDefs[ref.Data] {
+				found = append(found, ref)
+			}
+		}
+		if len(found) == 0 {
+			break
+		}
+		w.b.Reset()
+		for _, ref := range found {
+			w.element(ref, env, false, nil)
+		}
+		todo = w.b.String()
+		for _, m := range svgIDAttr.FindAllStringSubmatch(todo, -1) {
+			have[html.UnescapeString(m[1])] = true
+		}
+		defs.WriteString(todo)
+	}
+	if defs.Len() == 0 {
+		return src
+	}
+	return src[:end] + "<defs>" + defs.String() + "</defs>" + src[end:]
+}
+
+// svgIDAttr matches the id attributes of markup.
+var svgIDAttr = regexp.MustCompile(`\sid="([^"]*)"`)
 
 // props returns the properties that the cascade gives the element c, by
 // name, and its environment for its children.

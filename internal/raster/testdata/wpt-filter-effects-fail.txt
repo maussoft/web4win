@@ -30,6 +30,4 @@ css/filter-effects/filter-url-cross-origin-iframe-012.tentative.sub.html
 css/filter-effects/filter-url-cross-origin-iframe-015.tentative.sub.html
 css/filter-effects/filter-url-cross-origin-object-001.tentative.sub.html
 css/filter-effects/svg-external-filter-resource.html
-css/filter-effects/svg-filter-filter-units-user-space.html
-css/filter-effects/svg-filter-primitive-units-user-space.html
 css/filter-effects/svg-visibility-hidden-element-with-filter-002.html
