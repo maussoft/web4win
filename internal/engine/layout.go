@@ -1908,6 +1908,20 @@ func (l *layouter) layoutAbsolute(b *Box) {
 // take an aspect-ratio, as in browsers.
 func (b *Box) isAudio() bool { return b.node != nil && b.node.DataAtom == atom.Audio }
 
+// compressible reports whether b is a form control whose min-content
+// contribution a percentage size can compress: one that is not like a
+// button (CSS Sizing 3, 5.2.2).
+func (b *Box) compressible() bool {
+	if b.kind != kReplaced || b.img != nil {
+		return false
+	}
+	switch b.ctl {
+	case CtlText, CtlPassword, CtlTextArea, CtlSelect, CtlCheckbox, CtlRadio:
+		return true
+	}
+	return b.isGauge
+}
+
 // replacedSize sets the content size of a replaced element.
 func (l *layouter) replacedSize(b *Box, cbW, cbH float64) {
 	st := b.st
@@ -2035,6 +2049,11 @@ func (l *layouter) replacedSize(b *Box, cbW, cbH float64) {
 	}
 	b.cMinW += b.bpH()
 	b.cMaxW = b.cMinW
+	if b.compressible() && st.Width.IsPct() {
+		// A percentage width of a form control is of 0 for its
+		// min-content size (CSS Sizing 3, 5.2.2).
+		b.cMinW = b.contentWidth(st.Width, 0) + b.bpH()
+	}
 	autoH := func(w float64) float64 {
 		switch {
 		case wSet && ratio > 0:
