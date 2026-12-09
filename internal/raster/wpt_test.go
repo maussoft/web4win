@@ -142,6 +142,11 @@ func TestWPTMulticol(t *testing.T) {
 	runWPT(t, "css/css-multicol", "testdata/wpt-multicol-fail.txt")
 }
 
+// TestWPTCascade runs the reftests of css/css-cascade, see runWPT.
+func TestWPTCascade(t *testing.T) {
+	runWPT(t, "css/css-cascade", "testdata/wpt-cascade-fail.txt")
+}
+
 // runWPT renders each reftest under dir and its reference and compares
 // them. The tests that fail are listed in the file fails; the test fails
 // when another one fails, and logs the listed ones that pass.

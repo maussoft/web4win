@@ -149,28 +149,91 @@ type sheetParser struct {
 // addLayers declares the layers whose names, separated by commas, are in
 // the prelude of an @layer rule, inside the current layer. It returns the
 // full name of the last one; an empty prelude names an anonymous layer.
-func (p *sheetParser) addLayers(prelude string) string {
+// A prelude that is not a list of layer names declares none and returns
+// false; a block takes at most one name and a statement at least one.
+func (p *sheetParser) addLayers(prelude []tcss.Token, block bool, media string) (string, bool) {
+	names, ok := layerNames(prelude)
+	if !ok || block && len(names) > 1 || !block && len(names) == 0 {
+		return "", false
+	}
+	if len(names) == 0 {
+		names = []string{""}
+	}
 	var full string
-	for _, n := range strings.Split(prelude, ",") {
-		n = strings.Join(strings.Fields(n), "")
-		if n == "" {
-			p.anonLayers++
-			n = fmt.Sprintf("\x00%d", p.anonLayers)
-		}
-		full = n
-		if p.layer != "" {
-			full = p.layer + "." + n
-		}
-		// Each part of a dotted name is a layer of its own.
-		for i := len(p.layer); i <= len(full); i++ {
-			if i == len(full) || full[i] == '.' && i > len(p.layer) {
-				if l := full[:i]; !slices.Contains(p.sh.Layers, l) {
-					p.sh.Layers = append(p.sh.Layers, l)
-				}
+	for _, n := range names {
+		full = p.declareLayer(n, media)
+	}
+	return full, true
+}
+
+// declareLayer declares the layer n, "" for an anonymous one, inside the
+// current layer for media and returns its full name.
+func (p *sheetParser) declareLayer(n, media string) string {
+	if n == "" {
+		p.anonLayers++
+		n = fmt.Sprintf("\x00%d", p.anonLayers)
+	}
+	full := n
+	if p.layer != "" {
+		full = p.layer + "." + n
+	}
+	// Each part of a dotted name is a layer of its own.
+	for i := len(p.layer); i <= len(full); i++ {
+		if i == len(full) || full[i] == '.' && i > len(p.layer) {
+			if l := (LayerDecl{full[:i], media}); !slices.Contains(p.sh.Layers, l) {
+				p.sh.Layers = append(p.sh.Layers, l)
 			}
 		}
 	}
 	return full
+}
+
+// layerNames parses a list of layer names separated by commas: each one
+// identifiers joined by dots, without white space between them. The
+// CSS-wide keywords are not names.
+func layerNames(toks []tcss.Token) ([]string, bool) {
+	toks = trimSpace(toks)
+	if len(toks) == 0 {
+		return nil, true
+	}
+	var names []string
+	var cur strings.Builder
+	want := true // an identifier
+	done := false
+	for _, t := range toks {
+		switch {
+		case t.TokenType == tcss.WhitespaceToken:
+			if !want {
+				done = true
+			}
+		case t.TokenType == tcss.CommaToken:
+			if want {
+				return nil, false
+			}
+			names = append(names, cur.String())
+			cur.Reset()
+			want, done = true, false
+		case done:
+			return nil, false
+		case want && t.TokenType == tcss.IdentToken:
+			id := Unescape(string(t.Data))
+			switch strings.ToLower(id) {
+			case "initial", "inherit", "unset", "revert", "revert-layer", "default":
+				return nil, false
+			}
+			cur.WriteString(id)
+			want = false
+		case !want && t.TokenType == tcss.DelimToken && string(t.Data) == ".":
+			cur.WriteByte('.')
+			want = true
+		default:
+			return nil, false
+		}
+	}
+	if want {
+		return nil, false
+	}
+	return append(names, cur.String()), true
 }
 
 // skip returns the index after the component value at i, which is a whole
@@ -266,7 +329,7 @@ func (p *sheetParser) atRule(i, b int, top bool, media string, parent []string) 
 		if name == "@import" && top {
 			p.addImport(prelude)
 		} else if name == "@layer" {
-			p.addLayers(p.text(i+1, j))
+			p.addLayers(prelude, false, media)
 		} else if name == "@namespace" {
 			p.seenAtRule = true
 			if top && len(p.sh.Rules) == 0 && !p.seenBlock {
@@ -310,10 +373,12 @@ func (p *sheetParser) atRule(i, b int, top bool, media string, parent []string) 
 			in(media)
 		}
 	case "@layer":
-		outer := p.layer
-		p.layer = p.addLayers(p.text(i+1, j))
-		in(media)
-		p.layer = outer
+		if l, ok := p.addLayers(prelude, true, media); ok {
+			outer := p.layer
+			p.layer = l
+			in(media)
+			p.layer = outer
+		}
 	case "@document", "@-moz-document", "@container", "@scope":
 		// The rules of a @container apply whatever its size.
 		in(media)
@@ -511,7 +576,7 @@ func (p *sheetParser) block(a, b int, sels []string, add func(Decl), media ...st
 			p.group++
 			for _, sel := range sels {
 				idx = append(idx, len(p.sh.Rules))
-				p.sh.Rules = append(p.sh.Rules, Rule{Selector: sel, Group: p.group, Media: m})
+				p.sh.Rules = append(p.sh.Rules, Rule{Selector: sel, Group: p.group, Media: m, Layer: p.layer})
 			}
 		}
 		// The rules are there even without declarations: they count
@@ -684,12 +749,25 @@ func (p *sheetParser) addImport(vals []tcss.Token) {
 		return
 	}
 	// The media query list may follow a layer and a supports()
-	// condition (CSS Cascade 5). Layers do not order the cascade here,
-	// as with @layer blocks; a condition that fails drops the @import.
+	// condition (CSS Cascade 5); a condition that fails drops the
+	// @import, as does a layer() without a valid name.
 	rest = trimSpace(rest)
-	if len(rest) > 0 && (rest[0].TokenType == tcss.IdentToken && strings.EqualFold(Unescape(string(rest[0].Data)), "layer") ||
-		rest[0].TokenType == tcss.FunctionToken && strings.EqualFold(Unescape(string(rest[0].Data)), "layer(")) {
-		rest = trimSpace(rest[skipToks(rest, 0, len(rest)):])
+	layer, inLayer := "", false
+	if len(rest) > 0 && rest[0].TokenType == tcss.IdentToken && strings.EqualFold(Unescape(string(rest[0].Data)), "layer") {
+		inLayer = true
+		rest = trimSpace(rest[1:])
+	} else if len(rest) > 0 && rest[0].TokenType == tcss.FunctionToken && strings.EqualFold(Unescape(string(rest[0].Data)), "layer(") {
+		end := skipToks(rest, 0, len(rest))
+		arg := rest[1:end]
+		if n := len(arg); n > 0 && arg[n-1].TokenType == tcss.RightParenthesisToken {
+			arg = arg[:n-1]
+		}
+		names, ok := layerNames(arg)
+		if !ok || len(names) != 1 {
+			return
+		}
+		layer, inLayer = names[0], true
+		rest = trimSpace(rest[end:])
 	}
 	if len(rest) > 0 && rest[0].TokenType == tcss.FunctionToken && strings.EqualFold(Unescape(string(rest[0].Data)), "supports(") {
 		end := skipToks(rest, 0, len(rest))
@@ -703,6 +781,14 @@ func (p *sheetParser) addImport(vals []tcss.Token) {
 		rest = rest[end:]
 	}
 	im.Rules, im.Late = len(p.sh.Rules), p.seenAtRule
+	im.Layers = len(p.sh.Layers)
+	if inLayer {
+		if layer == "" {
+			p.anonLayers++
+			layer = fmt.Sprintf("\x00%d", p.anonLayers)
+		}
+		im.Layer = layer
+	}
 	im.Media = strings.TrimSpace(tokensText(rest))
 	p.sh.Imports = append(p.sh.Imports, im)
 }

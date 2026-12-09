@@ -271,6 +271,16 @@ on) with its own list of known failures in
     fixed positioning in multicol (fixed-in-\*, fixedpos-static-pos-\*),
     `box-decoration-break: clone` on blocks (multicol-breaking-004),
     writing modes (span-all-rule-002, span-auto-size-in-vertical-\*)
+- **css/css-cascade**: 32 of 41 pass (most of the suite is script).
+  - [x] cascade layers: named, anonymous and nested layers, `@layer`
+    statements, `@import ... layer()`, layers declared only in the media
+    that match, unlayered rules over layered ones and the other way round
+    for `!important`, `revert-layer` (also in `all`)
+  - [ ] `revert-layer` in `@keyframes` and `!important` against animations
+    (no animations), `:visited`, `@scope` in print and on pseudo-elements,
+    all-prop-002 (`all: inherit` in an inline parent)
+  - [ ] layers order only style rules and `@font-feature-values`, not
+    `@font-face`, `@keyframes`, `@counter-style` or `@property`
 
 ## Other open work
 
@@ -279,7 +289,6 @@ Found while fixing the above, outside the reftests:
 - `@supports` is evaluated by the engine's own property parsing (129 of
   145 css-conditional tests pass, not yet a suite); shorthands with one
   valid part still count as supported, and SVG-only properties as not.
-- Style rules ignore `@layer` order; only `@font-feature-values` use it.
 - SVG `clip-path` is ignored (oksvg); a newer oksvg parses `fill-rule`
   itself, which would replace the pre-pass in internal/svg/scan.go.
 - The Windows painter rounds letter-spacing of right-to-left runs to

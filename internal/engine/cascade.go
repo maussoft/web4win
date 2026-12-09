@@ -18,12 +18,36 @@ type sheetSource struct {
 	base  string
 	media string // of the <link> or @import
 	ua    bool
+	// layerPrefix is the full name of the cascade layer that the sheet
+	// is imported into, "" for none; id tells its anonymous layers from
+	// those of other sheets. layerOrder are the full names of the layers
+	// of all sheets, in the order they are declared.
+	layerPrefix string
+	id          int
+	layerOrder  *[]css.LayerDecl
+}
+
+// layer returns the full name among all sheets of the cascade layer that
+// is named l in the sheet, "" for none.
+func (s *sheetSource) layer(l string) string {
+	if strings.Contains(l, "\x00") {
+		l = strings.ReplaceAll(l, "\x00", "\x00"+strconv.Itoa(s.id)+":")
+	}
+	switch {
+	case s.layerPrefix == "":
+		return l
+	case l == "":
+		return s.layerPrefix
+	}
+	return s.layerPrefix + "." + l
 }
 
 type compiledRule struct {
 	sel    *selector
 	spec   specificity
 	order  int
+	layer  int    // the rank of its cascade layer, see layerRanks
+	lname  string // the full name of its cascade layer, "" for none
 	decls  []css.Decl
 	media  string
 	pseudo string // before, after, first-letter, first-line, marker, before::marker or after::marker
@@ -37,6 +61,8 @@ type ruleIndex struct {
 	byID, byClass, byTag map[string][]*compiledRule
 	other                []*compiledRule
 	media                map[string]bool // results of the media queries used
+	layers               []css.LayerDecl // the declarations of the cascade layers
+	rank                 func(string) int
 	counterStyles        []counterStyleRule
 	ctx                  *selCtx
 }
@@ -53,6 +79,17 @@ func compileRules(sheets []*sheetSource, xml bool) *ruleIndex {
 	ix.ctx = ctx
 	shared := map[string]*selector{} // for sheets without namespaces
 	order := 0
+	for _, s := range sheets {
+		if s.layerOrder != nil {
+			ix.layers = *s.layerOrder
+			break
+		}
+	}
+	for _, l := range ix.layers {
+		if l.Media != "" {
+			ix.media[l.Media] = false
+		}
+	}
 	for _, src := range sheets {
 		cache := shared
 		ns := src.sheet.Namespaces
@@ -104,7 +141,7 @@ func compileRules(sheets []*sheetSource, xml bool) *ruleIndex {
 			}
 			media := joinMediaQuery(src.media, r.Media)
 			order++
-			cr := &compiledRule{sel: sel, spec: sel.Specificity(), order: order, decls: r.Decls, media: media, pseudo: pseudo, ua: src.ua, base: src.base}
+			cr := &compiledRule{sel: sel, spec: sel.Specificity(), order: order, lname: src.layer(r.Layer), decls: r.Decls, media: media, pseudo: pseudo, ua: src.ua, base: src.base}
 			if media != "" {
 				ix.media[media] = false
 			}
@@ -121,7 +158,30 @@ func compileRules(sheets []*sheetSource, xml bool) *ruleIndex {
 			}
 		}
 	}
+	ix.rankLayers()
 	return ix
+}
+
+// rankLayers ranks the cascade layers of the rules by the declarations of
+// the layers in the media that match.
+func (ix *ruleIndex) rankLayers() {
+	var names []string
+	for _, l := range ix.layers {
+		if (l.Media == "" || ix.media[l.Media]) && !slices.Contains(names, l.Name) {
+			names = append(names, l.Name)
+		}
+	}
+	ix.rank = layerRanks(names)
+	for _, r := range ix.other {
+		r.layer = ix.rank(r.lname)
+	}
+	for _, m := range []map[string][]*compiledRule{ix.byID, ix.byClass, ix.byTag} {
+		for _, rs := range m {
+			for _, r := range rs {
+				r.layer = ix.rank(r.lname)
+			}
+		}
+	}
 }
 
 // joinMediaQuery returns the media of a rule in media query list inner
@@ -151,6 +211,9 @@ func (ix *ruleIndex) updateMedia(env css.MediaEnv) bool {
 			ix.media[q] = v
 			changed = true
 		}
+	}
+	if changed && len(ix.layers) > 0 {
+		ix.rankLayers()
 	}
 	return changed
 }
@@ -223,6 +286,52 @@ func stateDecls(rules []*compiledRule, pseudos []string, state func(string) bool
 	})
 }
 
+// cascadeLevel is the origin and importance of a declaration, from low to
+// high precedence: 0 UA, 1 presentational hints, 2 author, 3 inline,
+// 4 author important, 5 inline important, 6 UA important.
+func cascadeLevel(m matched) int {
+	switch {
+	case m.r == nil:
+		return 0
+	case m.r.ua && m.important:
+		return 6
+	case m.r.ua:
+		return 0
+	case m.r.order == -1: // hint
+		return 1
+	case m.r.order == -2 && m.important: // inline
+		return 5
+	case m.r.order == -2:
+		return 3
+	case m.important:
+		return 4
+	}
+	return 2
+}
+
+// revertsTo tells that revert-layer in m rolls back to u, which comes
+// before it in cascade order: u is in a cascade layer before that of m.
+// For an important m those are the normal declarations of the layers
+// before its own, not those of the layers after it, whose important
+// declarations come before its in cascade order.
+func revertsTo(u, m matched) bool {
+	lm, lu := cascadeLevel(m), cascadeLevel(u)
+	if lm == 4 {
+		return lu < 2 || lu == 2 && u.r.layer < m.r.layer
+	}
+	return cascadeLayer(u) != cascadeLayer(m)
+}
+
+// cascadeLayer tells the cascade layer of an author declaration from the
+// others: two declarations with the same level and layer are in one.
+func cascadeLayer(m matched) [2]int {
+	l := cascadeLevel(m)
+	if l == 2 || l == 4 {
+		return [2]int{l, m.r.layer}
+	}
+	return [2]int{l, -1}
+}
+
 func declsWhere(rules []*compiledRule, inline []css.Decl, hints []css.Decl, pseudo, base string, use func(*compiledRule) bool) []matched {
 	var out []matched
 	for _, r := range rules {
@@ -232,31 +341,6 @@ func declsWhere(rules []*compiledRule, inline []css.Decl, hints []css.Decl, pseu
 		for i := range r.decls {
 			out = append(out, matched{r: r, important: r.decls[i].Important, d: &r.decls[i]})
 		}
-	}
-	level := func(m matched) int {
-		// 0 UA, 1 presentational hints, 2 author, 3 inline, 4 author important, 5 inline important
-		if m.r == nil {
-			return 0
-		}
-		if m.r.ua {
-			if m.important {
-				return 6
-			}
-			return 0
-		}
-		if m.r.order == -1 { // hint
-			return 1
-		}
-		if m.r.order == -2 { // inline
-			if m.important {
-				return 5
-			}
-			return 3
-		}
-		if m.important {
-			return 4
-		}
-		return 2
 	}
 	hintRule := &compiledRule{order: -1}
 	inlineRule := &compiledRule{order: -2, base: base}
@@ -270,12 +354,17 @@ func declsWhere(rules []*compiledRule, inline []css.Decl, hints []css.Decl, pseu
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		a, b := out[i], out[j]
-		la, lb := level(a), level(b)
+		la, lb := cascadeLevel(a), cascadeLevel(b)
 		if la != lb {
 			return la < lb
 		}
 		if a.r.order < 0 || b.r.order < 0 {
 			return false
+		}
+		// Later cascade layers win, and the rules in none; important
+		// declarations the other way round.
+		if a.r.layer != b.r.layer {
+			return a.r.layer < b.r.layer != (la == 4)
 		}
 		if a.r.spec != b.r.spec {
 			return a.r.spec.Less(b.r.spec)
@@ -285,32 +374,48 @@ func declsWhere(rules []*compiledRule, inline []css.Decl, hints []css.Decl, pseu
 	return out
 }
 
-// revertToUA replaces revert and revert-layer in the declarations of
-// authors by the declarations of the UA style sheet for the property, the
-// value that the cascade rolls back to. Without one it stays, which acts
-// as unset.
+// revertToUA replaces revert in the declarations of authors by the
+// declarations of the UA style sheet for the property, the value that the
+// cascade rolls back to, and revert-layer by the declarations for it in
+// the cascade layers before its own. Without one it stays, which acts as
+// unset.
 func revertToUA(decls []matched) []matched {
-	reverts := func(m matched) bool {
+	keyword := func(m matched) string {
 		if m.r == nil || m.r.ua {
-			return false
+			return ""
 		}
 		v := strings.ToLower(strings.TrimSpace(m.d.Value))
-		return v == "revert" || v == "revert-layer"
+		if v == "revert" || v == "revert-layer" {
+			return v
+		}
+		return ""
 	}
-	if !slices.ContainsFunc(decls, reverts) {
+	if !slices.ContainsFunc(decls, func(m matched) bool { return keyword(m) != "" }) {
 		return decls
+	}
+	// The property, or a longhand of it.
+	sets := func(u, m matched) bool {
+		return u.d.Prop == m.d.Prop || !strings.HasPrefix(m.d.Prop, "--") && strings.HasPrefix(u.d.Prop, m.d.Prop+"-")
 	}
 	out := make([]matched, 0, len(decls))
 	for _, m := range decls {
-		if !reverts(m) {
+		kw := keyword(m)
+		if kw == "" {
 			out = append(out, m)
 			continue
 		}
 		n := len(out)
-		for _, u := range decls {
-			// The property, or a longhand of it.
-			if u.r != nil && u.r.ua && !u.important && (u.d.Prop == m.d.Prop || strings.HasPrefix(u.d.Prop, m.d.Prop+"-")) {
-				out = append(out, u)
+		if kw == "revert-layer" {
+			for _, u := range out[:n] {
+				if revertsTo(u, m) && keyword(u) == "" && sets(u, m) {
+					out = append(out, u)
+				}
+			}
+		} else {
+			for _, u := range decls {
+				if u.r != nil && u.r.ua && !u.important && sets(u, m) {
+					out = append(out, u)
+				}
 			}
 		}
 		if len(out) == n {
@@ -341,11 +446,14 @@ func applyAll(decls []matched) ([]matched, bool) {
 	default:
 		return decls, false
 	}
+	// revert keeps the declarations of the UA style sheet, revert-layer
+	// those of the cascade layers before its own.
 	out := make([]matched, 0, len(decls))
 	for i, m := range decls {
 		p := m.d.Prop
 		if i > at || p == "direction" || p == "unicode-bidi" || strings.HasPrefix(p, "--") ||
-			i < at && kw != "initial" && kw != "unset" && m.r != nil && m.r.ua {
+			i < at && kw == "revert" && m.r != nil && m.r.ua ||
+			i < at && kw == "revert-layer" && revertsTo(m, decls[at]) {
 			out = append(out, m)
 		}
 	}
