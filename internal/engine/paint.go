@@ -1149,7 +1149,13 @@ func (p *painter) background(b *Box) {
 		}
 		g := p.boxGeom(b, r)
 		p.shadows(b.st, g, false)
-		p.paintBackground(b.st, g, paint, color, func() []Op { return p.textOps(b) })
+		if in := b.cbInset; b.cb != nil && in != [2]float64{} {
+			p.pushClip(Rect{r.X + in[0], r.Y, r.W - in[0] - in[1], r.H})
+			p.paintBackground(b.st, g, paint, color, func() []Op { return p.textOps(b) })
+			p.popClip()
+		} else {
+			p.paintBackground(b.st, g, paint, color, func() []Op { return p.textOps(b) })
+		}
 		p.shadows(b.st, g, true)
 	}
 	if b.cb == nil && b.legend != nil && b.legend.parent == b {

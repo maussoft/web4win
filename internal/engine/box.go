@@ -50,6 +50,7 @@ const (
 // in page coordinates.
 type Box struct {
 	cb       *[4]float64 // border widths from the collapsing border model
+	cbInset  [2]float64  // the left and right insets of a cell's own background, see collapse
 	bidiOn   bool        // the lines have right-to-left text: reorder them
 	bidiBase int8        // the paragraph level of the lines
 	coll     *collapsed  // the collapsed borders of a table
