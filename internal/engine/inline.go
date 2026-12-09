@@ -1164,18 +1164,19 @@ func lastRune(p *item) rune {
 
 // rubyEdges returns the first and the last character of the base text of
 // ruby column c, which it breaks from the content around it as; -1 when
-// the base does not start or end with text.
+// the base does not start or end with text, or with white space, which
+// the line may break at.
 func rubyEdges(c *Box) (rune, rune) {
-	t := rubyText(c.kids[0].kids)
+	t := rubyRawText(c.kids[0].kids)
 	f, _ := utf8.DecodeRuneInString(t)
 	l, _ := utf8.DecodeLastRuneInString(t)
 	if t == "" {
 		return -1, -1
 	}
-	if f == '￼' {
+	if f == '￼' || isWS(f) {
 		f = -1
 	}
-	if l == '￼' {
+	if l == '￼' || isWS(l) {
 		l = -1
 	}
 	return f, l

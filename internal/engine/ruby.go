@@ -430,6 +430,12 @@ func hoistFloats(boxes []*Box, fl *[]*Box) []*Box {
 // rubyText returns the text of the boxes, without collapsible white space
 // at either end.
 func rubyText(boxes []*Box) string {
+	return strings.Trim(rubyRawText(boxes), " \t\n\r\f")
+}
+
+// rubyRawText returns the text of the boxes, with an object replacement
+// character for each box that is not text.
+func rubyRawText(boxes []*Box) string {
 	var sb strings.Builder
 	var walk func(ks []*Box)
 	walk = func(ks []*Box) {
@@ -445,7 +451,7 @@ func rubyText(boxes []*Box) string {
 		}
 	}
 	walk(boxes)
-	return strings.Trim(sb.String(), " \t\n\r\f")
+	return sb.String()
 }
 
 // loneSpace keeps the white space of a base or annotation that has only
