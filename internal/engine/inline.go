@@ -1544,8 +1544,12 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 	tryH := strutH       // the height the line is taken to have beside floats
 	hyphRun := 0         // the lines in a row that end with a hyphen, for hyphenate-limit-lines
 	afterForced := false // the line before ends with a forced break
-	lineTop := y         // where the line goes, before floats move it down
-	shown := -1          // the items after the content a block ellipsis leaves
+	// The breaks that keep-all forbids are taken only in text that has
+	// no other place to break at all, as words that overflow-wrap does
+	// not break: with other breaks the words overflow, as in browsers.
+	keepAllOK := !slices.ContainsFunc(items, func(it item) bool { return it.breakAfter })
+	lineTop := y // where the line goes, before floats move it down
+	shown := -1  // the items after the content a block ellipsis leaves
 	for guard := 0; pos < len(items) && guard < 100000; guard++ {
 		x0, x1 := fl.space(y, tryH, b.x, b.x+b.w)
 		start := pos
@@ -1857,7 +1861,7 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 				// The end of an inline box right at a break opportunity
 				// stays on the line before it.
 				lastBreak = len(li) - 1
-			} else if it.keepBreak {
+			} else if it.keepBreak && (keepAllOK || it.st.WordBreak != "keep-all") {
 				lastKeep = len(li) - 1
 			} else if hyphOK && lastShy < 0 {
 				// Without other break opportunities, the line breaks
