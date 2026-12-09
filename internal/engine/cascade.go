@@ -110,7 +110,13 @@ func compileRules(sheets []*sheetSource, xml bool) *ruleIndex {
 	ix.keyframes = keyframesIn(sheets)
 	ctx := &selCtx{xml: xml}
 	ix.ctx = ctx
-	shared := map[string]*selector{} // for sheets without namespaces
+	n := 0
+	for _, src := range sheets {
+		if len(src.sheet.Namespaces) == 0 {
+			n += len(src.sheet.Rules)
+		}
+	}
+	shared := make(map[string]*selector, n) // for sheets without namespaces
 	order := 0
 	for _, s := range sheets {
 		if s.layerOrder != nil {
@@ -191,10 +197,14 @@ func compileRules(sheets []*sheetSource, xml bool) *ruleIndex {
 		}
 		// A selector list with an invalid selector is invalid as a whole.
 		badGroup := map[int]bool{}
+		sels := make([]*selector, len(src.sheet.Rules))
 		for i := range src.sheet.Rules {
 			r := &src.sheet.Rules[i]
-			if len(r.Decls) > 0 && r.Group != 0 && parseSel(r.Selector) == nil {
-				badGroup[r.Group] = true
+			if len(r.Decls) > 0 {
+				sels[i] = parseSel(r.Selector)
+				if r.Group != 0 && sels[i] == nil {
+					badGroup[r.Group] = true
+				}
 			}
 		}
 		for i := range src.sheet.Rules {
@@ -202,7 +212,7 @@ func compileRules(sheets []*sheetSource, xml bool) *ruleIndex {
 			if len(r.Decls) == 0 || badGroup[r.Group] && r.Group != 0 {
 				continue
 			}
-			sel := parseSel(r.Selector)
+			sel := sels[i]
 			if sel == nil || sel.never {
 				continue
 			}
