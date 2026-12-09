@@ -1316,6 +1316,16 @@ func (w *svgWriter) clipShape(c *xhtml.Node, attrs [][2]string, v string) string
 	if sc <= 0 {
 		sc = 1
 	}
+	if k := cp.shape.kind; k == "circle" || k == "ellipse" {
+		// As an <ellipse>, drawn as the renderer draws those.
+		cx, cy, rx, ry, ok := cp.shape.ellipse(Rect{x * sc, y * sc, bw * sc, bh * sc})
+		if !ok {
+			fmt.Fprintf(&w.b, `<clipPath id="%s"></clipPath>`, id)
+		} else {
+			fmt.Fprintf(&w.b, `<clipPath id="%s"><ellipse cx="%s" cy="%s" rx="%s" ry="%s"/></clipPath>`, id, numStr(cx/sc), numStr(cy/sc), numStr(rx/sc), numStr(ry/sc))
+		}
+		return "url(#" + id + ")"
+	}
 	polys, evenOdd := cp.shape.paths(Rect{x * sc, y * sc, bw * sc, bh * sc})
 	var d strings.Builder
 	for _, poly := range polys {

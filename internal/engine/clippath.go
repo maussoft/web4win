@@ -723,45 +723,8 @@ func (sh *basicShape) paths(r Rect) ([][]Point, bool) {
 		}
 		return [][]Point{roundPath(ir, rad)}, false
 	case "circle", "ellipse":
-		cx, cy := r.X+sh.at[0].Resolve(r.W), r.Y+sh.at[1].Resolve(r.H)
-		dx0, dx1, dy0, dy1 := math.Abs(cx-r.X), math.Abs(r.Right()-cx), math.Abs(cy-r.Y), math.Abs(r.Bottom()-cy)
-		res := func(i int, base float64) float64 {
-			switch sh.radKW[i] {
-			case "closest-side":
-				if sh.kind == "circle" {
-					return min(dx0, dx1, dy0, dy1)
-				}
-				if i == 0 {
-					return min(dx0, dx1)
-				}
-				return min(dy0, dy1)
-			case "farthest-side":
-				if sh.kind == "circle" {
-					return max(dx0, dx1, dy0, dy1)
-				}
-				if i == 0 {
-					return max(dx0, dx1)
-				}
-				return max(dy0, dy1)
-			case "closest-corner", "farthest-corner":
-				dx, dy := min(dx0, dx1), min(dy0, dy1)
-				if sh.radKW[i] == "farthest-corner" {
-					dx, dy = max(dx0, dx1), max(dy0, dy1)
-				}
-				// The distance to the corner, also for each radius
-				// of an ellipse.
-				return math.Hypot(dx, dy)
-			}
-			return sh.radius[i].Resolve(base)
-		}
-		var rx, ry float64
-		if sh.kind == "circle" {
-			rx = res(0, math.Hypot(r.W, r.H)/math.Sqrt2)
-			ry = rx
-		} else {
-			rx, ry = res(0, r.W), res(1, r.H)
-		}
-		if rx <= 0 || ry <= 0 {
+		cx, cy, rx, ry, ok := sh.ellipse(r)
+		if !ok {
 			return nil, false
 		}
 		er := Rect{cx - rx, cy - ry, 2 * rx, 2 * ry}
@@ -778,6 +741,52 @@ func (sh *basicShape) paths(r Rect) ([][]Point, bool) {
 	default:
 		return flattenPath(sh.cmds, r), sh.evenOdd
 	}
+}
+
+// ellipse returns the centre and radii of a circle() or ellipse() in the
+// reference box r, false when it is empty.
+func (sh *basicShape) ellipse(r Rect) (cx, cy, rx, ry float64, ok bool) {
+	cx, cy = r.X+sh.at[0].Resolve(r.W), r.Y+sh.at[1].Resolve(r.H)
+	dx0, dx1, dy0, dy1 := math.Abs(cx-r.X), math.Abs(r.Right()-cx), math.Abs(cy-r.Y), math.Abs(r.Bottom()-cy)
+	res := func(i int, base float64) float64 {
+		switch sh.radKW[i] {
+		case "closest-side":
+			if sh.kind == "circle" {
+				return min(dx0, dx1, dy0, dy1)
+			}
+			if i == 0 {
+				return min(dx0, dx1)
+			}
+			return min(dy0, dy1)
+		case "farthest-side":
+			if sh.kind == "circle" {
+				return max(dx0, dx1, dy0, dy1)
+			}
+			if i == 0 {
+				return max(dx0, dx1)
+			}
+			return max(dy0, dy1)
+		case "closest-corner", "farthest-corner":
+			dx, dy := min(dx0, dx1), min(dy0, dy1)
+			if sh.radKW[i] == "farthest-corner" {
+				dx, dy = max(dx0, dx1), max(dy0, dy1)
+			}
+			// The distance to the corner, also for each radius
+			// of an ellipse.
+			return math.Hypot(dx, dy)
+		}
+		return sh.radius[i].Resolve(base)
+	}
+	if sh.kind == "circle" {
+		rx = res(0, math.Hypot(r.W, r.H)/math.Sqrt2)
+		ry = rx
+	} else {
+		rx, ry = res(0, r.W), res(1, r.H)
+	}
+	if rx <= 0 || ry <= 0 {
+		return 0, 0, 0, 0, false
+	}
+	return cx, cy, rx, ry, true
 }
 
 // roundPolygon rounds the corners of a polygon with arcs of radius rd,
