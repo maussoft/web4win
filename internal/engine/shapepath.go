@@ -207,10 +207,36 @@ func linesCoverage(b image.Rectangle, lines [][]Point) []float32 {
 	if w <= 0 || h <= 0 || len(lines) == 0 {
 		return out
 	}
-	m := image.NewAlpha(image.Rect(0, 0, w, h))
-	linesRasterizer(b, lines).Draw(m, m.Bounds(), image.Opaque, image.Point{})
-	for i, v := range m.Pix {
-		out[i] = float32(v) / 255
+	return maskCoverage(linesRasterizer(b, lines), w, h)
+}
+
+// NewRasterizer returns a rasterizer of at least w by h pixels that works
+// in floating point, which vector does only above 512 pixels: in fixed
+// point it covers the pixels at an edge a little differently, so that an
+// edge would not look the same in a small shape as in a large one. It is
+// for shadows and the shapes of boxes; the shapes that tests compare with
+// SVG are drawn as rasterx draws SVG, at their size.
+func NewRasterizer(w, h int) *vector.Rasterizer {
+	if w <= 512 && h <= 512 {
+		if h <= w {
+			w = 513
+		} else {
+			h = 513
+		}
+	}
+	return vector.NewRasterizer(w, h)
+}
+
+// maskCoverage draws z into a mask of its whole size and returns how much
+// of each of its top left w by h pixels is covered, row by row.
+func maskCoverage(z *vector.Rasterizer, w, h int) []float32 {
+	m := image.NewAlpha(z.Bounds())
+	z.Draw(m, m.Bounds(), image.Opaque, image.Point{})
+	out := make([]float32, w*h)
+	for y := range h {
+		for x, v := range m.Pix[y*m.Stride : y*m.Stride+w] {
+			out[y*w+x] = float32(v) / 255
+		}
 	}
 	return out
 }

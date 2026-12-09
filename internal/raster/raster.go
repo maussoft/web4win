@@ -962,6 +962,10 @@ func path(dst draw.Image, pts, hole [][2]float64, c color.NRGBA, aliased bool, m
 		return
 	}
 	z := vector.NewRasterizer(w, h)
+	if !aliased {
+		// In floating point, as the engine draws shadows.
+		z = engine.NewRasterizer(w, h)
+	}
 	add := func(ps [][2]float64, reverse bool) {
 		if reverse {
 			rev := make([][2]float64, len(ps))
@@ -987,7 +991,7 @@ func path(dst draw.Image, pts, hole [][2]float64, c color.NRGBA, aliased bool, m
 		// from drawing the hole reversed under the non-zero rule.
 		add(hole, true)
 	}
-	mask := image.NewAlpha(image.Rect(0, 0, w, h))
+	mask := image.NewAlpha(z.Bounds())
 	z.Draw(mask, mask.Bounds(), image.Opaque, image.Point{})
 	if aliased {
 		for i, v := range mask.Pix {
