@@ -144,6 +144,7 @@ type Style struct {
 	VAlign                         string
 	VAlignLen                      css.Length
 	TextIndent                     css.Length
+	IndentHanging, IndentEach      bool // text-indent: hanging and each-line
 	LetterSpacing, WordSpacing     float64
 	lsAbs, lsPct, wsAbs, wsPct     float64 // letter-spacing and word-spacing as a length and a fraction of the font size, which inherit
 	TextFit                        TextFit // text-fit
@@ -263,6 +264,7 @@ func (s *Style) inherit() *Style {
 	c.fx = s.fx
 	c.LineHeight, c.lineFactor, c.lineZero = s.LineHeight, s.lineFactor, s.lineZero
 	c.TextAlign, c.TextTransform, c.TextIndent = s.TextAlign, s.TextTransform, s.TextIndent
+	c.IndentHanging, c.IndentEach = s.IndentHanging, s.IndentEach
 	c.WSCollapse, c.NoWrap, c.WrapStyle, c.TabSize, c.TabPx = s.WSCollapse, s.NoWrap, s.WrapStyle, s.TabSize, s.TabPx
 	c.WordSpaceTransform, c.HangPunct, c.TextJustify = s.WordSpaceTransform, s.HangPunct, s.TextJustify
 	c.NoAutospace, c.AutospaceSize, c.Upright = s.NoAutospace, s.AutospaceSize, s.Upright
@@ -1271,6 +1273,14 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 				s.TextAlign = map[bool]string{true: "left", false: "right"}[(a == "start") == (parent.Direction != "rtl")]
 			}
 			last, blocks = parent.TextAlignLast, parent.AlignBlocks
+			// So is text-align-last, which with auto is that of the
+			// parent's last lines, which text-align-all may not change.
+			if last == "" && s.TextAlign != "justify" {
+				last = s.TextAlign
+			}
+			if (last == "start" || last == "end") && !parent.initial {
+				last = map[bool]string{true: "left", false: "right"}[(last == "start") == (parent.Direction != "rtl")]
+			}
 		case "-webkit-center", "-moz-center":
 			s.TextAlign, blocks = "center", "center"
 		case "-web4win-th-center":
@@ -1493,8 +1503,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			}
 		}
 	case "text-indent":
-		// A length and the keywords hanging and each-line, which do
-		// nothing here.
+		// A length and the keywords hanging and each-line.
 		f := css.Fields(lv)
 		var l css.Length
 		lenSet, hanging, eachLine := false, false, false
@@ -1515,7 +1524,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			}
 		}
 		if lenSet {
-			s.TextIndent = l
+			s.TextIndent, s.IndentHanging, s.IndentEach = l, hanging, eachLine
 		}
 	case "letter-spacing":
 		if a, pc, ok := s.spacing(lv); ok {
@@ -2820,7 +2829,7 @@ func (s *Style) copyProp(prop string, p *Style) {
 	case "vertical-align":
 		s.VAlign, s.VAlignLen = p.VAlign, p.VAlignLen
 	case "text-indent":
-		s.TextIndent = p.TextIndent
+		s.TextIndent, s.IndentHanging, s.IndentEach = p.TextIndent, p.IndentHanging, p.IndentEach
 	case "visibility":
 		s.Visibility = p.Visibility
 	case "overflow", "overflow-x", "overflow-y", "overflow-clip-margin":

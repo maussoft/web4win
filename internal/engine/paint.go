@@ -259,6 +259,22 @@ func (p *painter) stackingContext(b *Box) {
 		p.pushClip(Rect{X: bb.X + left, Y: bb.Y + top, W: max(0, right-left), H: max(0, bottom-top)})
 		defer p.popClip()
 	}
+	// It fades with the inlines with opacity that it is in, which are
+	// stacking contexts too, though painted with the line.
+	for c := b; ; {
+		up := c.inlineParent
+		if up == nil {
+			up = c.parent
+		}
+		if up == nil || up.kind != kInline || stacks(up) {
+			break
+		}
+		if o := up.st.Opacity; o < 1 {
+			p.emit(Op{Kind: OpLayer, Width: o})
+			defer p.emit(Op{Kind: OpLayerEnd, Width: o})
+		}
+		c = up
+	}
 	// Faded and filtered inside the clips, which apply after.
 	gst := b.st
 	if b.parent == nil && b.st.Backdropped {
@@ -428,6 +444,13 @@ func (p *painter) outlines(b *Box) {
 			continue // in a stacking context or a group of its own, or painted there
 		}
 		p.outline(k)
+		if clips(k) {
+			// Those in a box that clips are clipped with its content.
+			p.pushOverflow(clipBox(k))
+			p.outlines(k)
+			p.popClip()
+			continue
+		}
 		p.outlines(k)
 	}
 }
@@ -1047,6 +1070,7 @@ func textOps(fr *frag) []Op {
 	if st.WordSpacing != 0 && strings.ContainsAny(text, "  ") {
 		// Each word on its own: the spaces are wider than the font's.
 		x := fr.x
+		var ws []float64 // the widths of the ops
 		for text != "" {
 			i := strings.IndexAny(text, "  ")
 			w := text
@@ -1055,14 +1079,36 @@ func textOps(fr *frag) []Op {
 			}
 			if w != "" {
 				ops = append(ops, Op{Kind: OpText, X: x, Y: fr.y - st.posShift, Text: w, Font: fr.font, Color: st.fillColor(), Spacing: st.LetterSpacing, RTL: fr.rtl})
-				x += fr.font.Width(w) + st.LetterSpacing*float64(spacedRunes(w))
+				ws = append(ws, fr.font.Width(w)+st.LetterSpacing*float64(spacedRunes(w)))
+				x += ws[len(ws)-1]
 			}
 			if i < 0 {
 				break
 			}
 			_, n := utf8.DecodeRuneInString(text[i:])
-			x += fr.font.Width(text[i:i+n]) + st.WordSpacing + st.LetterSpacing
+			sp := n
+			// Combining marks stay on their space, before the spacing.
+			for i+n < len(text) {
+				r, m := utf8.DecodeRuneInString(text[i+n:])
+				if !isMark(r) {
+					break
+				}
+				n += m
+			}
+			sw := fr.font.Width(text[i : i+n])
+			if n > sp {
+				ops = append(ops, Op{Kind: OpText, X: x, Y: fr.y - st.posShift, Text: text[i : i+n], Font: fr.font, Color: st.fillColor(), Spacing: st.LetterSpacing, RTL: fr.rtl})
+				ws = append(ws, sw)
+			}
+			x += sw + st.WordSpacing + st.LetterSpacing
 			text = text[i+n:]
+		}
+		if fr.rtl {
+			// Right to left: the first word on the right, with the
+			// spacing of a space on its left.
+			for k := range ops {
+				ops[k].X = fr.x + x - ops[k].X - ws[k]
+			}
 		}
 	} else {
 		ops = append(ops, Op{Kind: OpText, X: fr.x, Y: fr.y - st.posShift, Text: text, Font: fr.font, Color: st.fillColor(), Spacing: st.LetterSpacing, RTL: fr.rtl, Ctx: fr.ctx})
@@ -1831,6 +1877,9 @@ func (p *painter) fieldLine(b *Box, st *Style, s string, cr Rect) {
 	f := p.l.font(st)
 	rtl := st.Direction == "rtl"
 	indent := st.TextIndent.Resolve(cr.W)
+	if st.IndentHanging {
+		indent = 0 // the one line is the first
+	}
 	avail := cr.W - 1 - indent
 	w := f.Width(s)
 	if w > avail {

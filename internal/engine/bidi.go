@@ -284,6 +284,20 @@ func paragraphLevels(cls []bidi.Class, base int8) []int8 {
 			}
 		}
 	}
+	// L1: segment separators (tabs) go to the paragraph level, with the
+	// white space and isolate formatting characters before them.
+	for i := range n {
+		if cls[i] != bidi.S {
+			continue
+		}
+		lv[i] = base
+		for j := i - 1; j >= 0; j-- {
+			if c := cls[j]; c != bidi.WS && c != bidi.BN && !isIsolateInit(c) && c != bidi.PDI && !removed[j] {
+				break
+			}
+			lv[j] = base
+		}
+	}
 	return lv
 }
 
@@ -548,6 +562,8 @@ func (l *layouter) bidiItems(b *Box, items []item) ([]item, bool) {
 				// around it, see below.
 			} else if it.text == "" {
 				add('​')
+			} else if it.tab {
+				add('\t') // a segment separator
 			} else {
 				for _, r := range it.text {
 					add(r)

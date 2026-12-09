@@ -2,7 +2,6 @@
 css/css-text-decor/ruby-text-decoration-01.html
 css/css-text-decor/text-decoration-inset-012.html
 css/css-text-decor/text-decoration-inset-013.html
-css/css-text-decor/text-decoration-inset-023.html
 css/css-text-decor/text-decoration-inset-orthogonal-block-001.html
 css/css-text-decor/text-decoration-skip-spaces-001.html
 css/css-text-decor/text-decoration-thickness-vertical-001.html
