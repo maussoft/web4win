@@ -48,7 +48,6 @@ css/css-text/text-indent/anonymous-grid-item-001.html
 css/css-text/text-indent/text-indent-abspos-hanging-001.html
 css/css-text/text-indent/text-indent-each-line-after-block-level-box.html
 css/css-text/text-indent/text-indent-each-line-hanging.html
-css/css-text/text-indent/text-indent-tab-positions-001.html
 css/css-text/text-justify/text-justify-001.html
 css/css-text/text-justify/text-justify-inter-character-atomic-inline.html
 css/css-text/text-spacing-trim/text-spacing-trim-end-span-001.html

@@ -1682,7 +1682,12 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 				it.w = 0
 				if ts > 0 {
 					at := x0 - b.x + indent + width
+					// A negative text-indent puts the start before the
+					// content edge, and the stops before it too.
 					it.w = ts - math.Mod(at, ts)
+					if at < 0 {
+						it.w -= ts
+					}
 					if it.w < f.Width("0")/2 {
 						it.w += ts
 					}
