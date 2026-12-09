@@ -1341,6 +1341,11 @@ func (w *svgWriter) paint(v string) string {
 	return fallback
 }
 
+// svgStrokeBox are the reference boxes of clip-path that are the stroke
+// box of an SVG element, which has no CSS boxes: also the default,
+// border-box.
+var svgStrokeBox = map[string]bool{"": true, "stroke-box": true, "border-box": true, "margin-box": true}
+
 // svgShapeBox returns the fill box of the SVG element c of attributes
 // attrs, or its stroke box: of a group, that of its content.
 func svgShapeBox(c *xhtml.Node, attrs [][2]string, stroke bool) (x, y, w, h float64, ok bool) {
@@ -1445,7 +1450,7 @@ func (w *svgWriter) clipShape(c *xhtml.Node, attrs [][2]string, v string) string
 	var x, y, bw, bh float64
 	if cp.box == "view-box" {
 		bw, bh = w.vp[0], w.vp[1]
-	} else if x, y, bw, bh, ok = svgShapeBox(c, attrs, cp.box == "stroke-box"); !ok {
+	} else if x, y, bw, bh, ok = svgShapeBox(c, attrs, svgStrokeBox[cp.box]); !ok {
 		return ""
 	}
 	w.ids++
