@@ -475,9 +475,11 @@ func (s *mcSeg) columns(h float64) ([]float64, float64, int) {
 			// breaks there.
 			breaks := u.breakY >= lim(u.breakY)-mcEps || u.kind != uSoft && (u.kind != uAvoid || u.bot-u.breakY <= h+mcEps)
 			if j := s.earlierBreak(i, start); breaks && j >= 0 && len(starts) < maxCols {
-				more := u.breakY - lim(u.breakY) + mcEps
-				if u.kind != uSoft {
-					more = u.bot - lim(u.bot)
+				// A taller column would save the break when it takes
+				// the box, also one without content.
+				more := u.bot - lim(u.bot)
+				if more <= mcEps {
+					more = u.breakY - lim(u.breakY) + mcEps
 				}
 				newCol(s.units[j].breakY, more)
 				i = j - 1

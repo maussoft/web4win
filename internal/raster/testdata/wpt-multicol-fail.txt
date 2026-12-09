@@ -1,6 +1,5 @@
 # The reftests of css/css-multicol in the Web Platform Tests that fail, see runWPT.
 css/css-multicol/abspos-multicol-in-second-outer-clipped.html
-css/css-multicol/balance-break-avoidance-002.html
 css/css-multicol/baseline-002.html
 css/css-multicol/column-fill-balance-orthog-block-001.html
 css/css-multicol/multicol-fill-balance-031.html
