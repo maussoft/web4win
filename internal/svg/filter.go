@@ -1151,8 +1151,12 @@ func (c *fctx) turbulence(out *fimg, n *xnode) {
 		return
 	}
 	fx, fy, ok := c.pair(n.attrs["baseFrequency"], 0)
-	if !ok || fx < 0 || fy < 0 {
+	if !ok {
 		return
+	}
+	if fx < 0 || fy < 0 {
+		// An error: the initial value, 0.
+		fx, fy = 0, 0
 	}
 	t.fx, t.fy = fx, fy
 	if v, ok := n.attrs["numOctaves"]; ok {

@@ -12,7 +12,6 @@ css/filter-effects/feImage-with-text-viewport-dependence.html
 css/filter-effects/feimage-svg-root-preserveaspectratio.html
 css/filter-effects/filter-function-cross-origin-iframe-001.sub.html
 css/filter-effects/filter-scale-001.html
-css/filter-effects/filter-turbulence-invalid-001.html
 css/filter-effects/filter-url-cross-origin-iframe-001.tentative.sub.html
 css/filter-effects/filter-url-cross-origin-iframe-002.tentative.sub.html
 css/filter-effects/filter-url-cross-origin-iframe-003.tentative.html
