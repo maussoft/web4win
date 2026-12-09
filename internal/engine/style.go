@@ -123,7 +123,10 @@ type Style struct {
 	VAlignLen                      css.Length
 	TextIndent                     css.Length
 	LetterSpacing, WordSpacing     float64
-	spacingPct                     uint8   // letter-spacing (1) and word-spacing (2) are percentages of the font size
+	// letter-spacing and word-spacing as a length and a fraction of the
+	// font size, which the inherited value keeps: the used ones are
+	// LetterSpacing and WordSpacing.
+	lsAbs, lsPct, wsAbs, wsPct float64
 	TextFit                        TextFit // text-fit
 	ListType, ListPos, ListImage   string
 	ListGradient                   *Gradient // list-style-image as a gradient
@@ -221,7 +224,8 @@ func (s *Style) inherit() *Style {
 	c.NoAutospace, c.AutospaceSize, c.Upright = s.NoAutospace, s.AutospaceSize, s.Upright
 	c.OverflowWrap, c.LineBreak, c.HyphenChar, c.hyphenCharSet = s.OverflowWrap, s.LineBreak, s.HyphenChar, s.hyphenCharSet
 	c.TextAlignLast, c.HideEmpty, c.AlignBlocks = s.TextAlignLast, s.HideEmpty, s.AlignBlocks
-	c.LetterSpacing, c.WordSpacing, c.spacingPct = s.LetterSpacing, s.WordSpacing, s.spacingPct
+	c.LetterSpacing, c.WordSpacing = s.LetterSpacing, s.WordSpacing
+	c.lsAbs, c.lsPct, c.wsAbs, c.wsPct = s.lsAbs, s.lsPct, s.wsAbs, s.wsPct
 	c.TextFit = s.TextFit
 	c.Quotes = s.Quotes
 	c.fill, c.stroke, c.StrokeW = s.fill, s.stroke, s.StrokeW
@@ -390,6 +394,33 @@ func (s *Style) exRatio() float64 {
 }
 
 func (s *Style) length(v string) (css.Length, bool) { return css.ParseLength(v, s.units()) }
+
+// spacing parses a value of letter-spacing or word-spacing: normal or a
+// length, of which a percentage is of the font size. It returns the
+// length and the fraction of the font size.
+func (s *Style) spacing(v string) (abs, pct float64, ok bool) {
+	if v == "normal" {
+		return 0, 0, true
+	}
+	l, ok := s.length(v)
+	if !ok || l.Auto {
+		return 0, 0, false
+	}
+	abs = l.Resolve(0)
+	return abs, l.Resolve(1) - abs, true
+}
+
+// spacingPct sets the letter-spacing and word-spacing that are
+// percentages of the font size for the font size of s, as when they are
+// inherited.
+func (s *Style) spacingPct() {
+	if s.lsPct != 0 {
+		s.LetterSpacing = s.lsAbs + s.lsPct*s.FontSize
+	}
+	if s.wsPct != 0 {
+		s.WordSpacing = s.wsAbs + s.wsPct*s.FontSize
+	}
+}
 
 func (s *Style) px(v string) (float64, bool) {
 	l, ok := s.length(v)
@@ -1335,26 +1366,14 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			s.TextIndent = l
 		}
 	case "letter-spacing":
-		if lv == "normal" {
-			s.LetterSpacing = 0
-			s.spacingPct &^= 1
-		} else if pc, ok := css.Percent(lv); ok && strings.HasSuffix(lv, "%") {
-			s.LetterSpacing = pc * s.FontSize // of the font size
-			s.spacingPct |= 1
-		} else if p, ok := s.px(lv); ok {
-			s.LetterSpacing = p
-			s.spacingPct &^= 1
+		if a, pc, ok := s.spacing(lv); ok {
+			s.lsAbs, s.lsPct = a, pc
+			s.LetterSpacing = a + pc*s.FontSize
 		}
 	case "word-spacing":
-		if lv == "normal" {
-			s.WordSpacing = 0
-			s.spacingPct &^= 2
-		} else if pc, ok := css.Percent(lv); ok && strings.HasSuffix(lv, "%") {
-			s.WordSpacing = pc * s.FontSize // of the font size
-			s.spacingPct |= 2
-		} else if p, ok := s.px(lv); ok {
-			s.WordSpacing = p
-			s.spacingPct &^= 2
+		if a, pc, ok := s.spacing(lv); ok {
+			s.wsAbs, s.wsPct = a, pc
+			s.WordSpacing = a + pc*s.FontSize
 		}
 	case "text-fit":
 		if v, ok := parseTextFit(lv); ok {
@@ -2575,11 +2594,17 @@ func (s *Style) copyProp(prop string, p *Style) {
 	case "justify-content":
 		s.Justify = p.Justify
 	case "letter-spacing":
+		s.lsAbs, s.lsPct = p.lsAbs, p.lsPct
 		s.LetterSpacing = p.LetterSpacing
-		s.spacingPct = s.spacingPct&^1 | p.spacingPct&1
+		if s.lsPct != 0 {
+			s.LetterSpacing = s.lsAbs + s.lsPct*s.FontSize
+		}
 	case "word-spacing":
+		s.wsAbs, s.wsPct = p.wsAbs, p.wsPct
 		s.WordSpacing = p.WordSpacing
-		s.spacingPct = s.spacingPct&^2 | p.spacingPct&2
+		if s.wsPct != 0 {
+			s.WordSpacing = s.wsAbs + s.wsPct*s.FontSize
+		}
 	case "text-fit":
 		s.TextFit = p.TextFit
 	case "border-collapse":

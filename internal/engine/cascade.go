@@ -423,6 +423,7 @@ func computeStyle(decls []matched, parent *Style, elem *elemCtx) *Style {
 			s.set(m.d.Prop, m.d.Value, parent, base(m))
 		}
 	}
+	s.spacingPct()
 	s.fixClamp()
 	return s
 }
