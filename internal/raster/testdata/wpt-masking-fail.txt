@@ -38,8 +38,6 @@ css/css-masking/clip-path-svg-content/clip-path-shape-circle-004.svg
 css/css-masking/clip-path-svg-content/clip-path-userspaceonuse-001.svg
 css/css-masking/clip-path-svg-content/mask-nested-clip-path-002.svg
 css/css-masking/clip-path-svg-content/mask-nested-clip-path-003.svg
-css/css-masking/clip-path-svg-content/mask-objectboundingbox-content-clip.svg
-css/css-masking/clip-path-svg-content/mask-userspaceonuse-content-clip.svg
 css/css-masking/mask-image/bad-mask-image-svg.html
 css/css-masking/mask-image/mask-clip-2.html
 css/css-masking/mask-image/mask-clip-4.html

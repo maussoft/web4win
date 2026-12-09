@@ -662,6 +662,12 @@ func (g *filterGroup) draw(img *image.RGBA, t rasterx.Matrix2D, vw, vh float64, 
 				}
 			}
 			m = m.Mult(rasterx.Identity.Translate(bbox[0], bbox[1]).Scale(sx, sy))
+		} else if k := math.Sqrt(math.Abs(m.A*m.D - m.B*m.C)); k >= 2 && k <= 1e6 {
+			// Content in a user space scaled up, as that of a mask in
+			// objectBoundingBox units, is as imprecise.
+			if big, ok := scaleUnits(markup, k); ok {
+				markup, m = big, m.Mult(rasterx.Identity.Scale(1/k, 1/k))
+			}
 		}
 		return renderLayer(g.f.doc, markup, m, pw, ph, cur, g.f.depth+1, chain)
 	}
