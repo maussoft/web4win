@@ -55,7 +55,6 @@ css/css-images/image-orientation/image-orientation-from-image.html
 css/css-images/image-orientation/image-orientation-iframe.html
 css/css-images/image-orientation/image-orientation-img-object-fit.html
 css/css-images/image-orientation/image-orientation-list-style-image.html
-css/css-images/image-orientation/image-orientation-none-content-images.html
 css/css-images/image-orientation/image-orientation-none-cross-origin-background-repeat.sub.html
 css/css-images/image-orientation/image-orientation-none-image-document.html
 css/css-images/image-rendering-border-image.html
