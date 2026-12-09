@@ -70,6 +70,7 @@ type ruleIndex struct {
 // counterStyleRule is an @counter-style rule with the media it is in.
 type counterStyleRule struct {
 	name, media string
+	layer       string // the full name of its cascade layer, "" for none
 	decls       []css.Decl
 }
 
@@ -114,7 +115,7 @@ func compileRules(sheets []*sheetSource, xml bool) *ruleIndex {
 			if media != "" {
 				ix.media[media] = false
 			}
-			ix.counterStyles = append(ix.counterStyles, counterStyleRule{name: counterStyleName(r.Name), media: media, decls: r.Decls})
+			ix.counterStyles = append(ix.counterStyles, counterStyleRule{name: counterStyleName(r.Name), media: media, layer: src.layer(r.Layer), decls: r.Decls})
 		}
 		// A selector list with an invalid selector is invalid as a whole.
 		badGroup := map[int]bool{}

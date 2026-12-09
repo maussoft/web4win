@@ -47,6 +47,7 @@ type Import struct {
 type CounterStyle struct {
 	Name  string // as written: the names are case sensitive
 	Media string // the media query list of the enclosing @media blocks
+	Layer string // the full name of its cascade layer, "" when in none
 	Decls []Decl
 }
 
@@ -100,11 +101,12 @@ type FeatureBlock struct {
 	Decls []Decl
 }
 
-// FontFace is an @font-face rule: its descriptors, and the media query
-// list of the @media blocks it is in.
+// FontFace is an @font-face rule: its descriptors, the media query list
+// of the @media blocks it is in and its cascade layer.
 type FontFace struct {
 	Decls []Decl
 	Media string
+	Layer string // the full name of its cascade layer, "" when in none
 }
 
 var importantRe = regexp.MustCompile(`(?i)\s*!\s*important\s*$`)

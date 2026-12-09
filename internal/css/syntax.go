@@ -362,7 +362,7 @@ func (p *sheetParser) atRule(i, b int, top bool, media string, parent []string) 
 			}
 		}
 		if len(name) == 1 && name[0].TokenType == tcss.IdentToken {
-			cs := CounterStyle{Name: Unescape(string(name[0].Data)), Media: media}
+			cs := CounterStyle{Name: Unescape(string(name[0].Data)), Media: media, Layer: p.layer}
 			p.block(j+1, end, nil, func(d Decl) { cs.Decls = append(cs.Decls, d) })
 			p.sh.CounterStyles = append(p.sh.CounterStyles, cs)
 		}
@@ -395,7 +395,7 @@ func (p *sheetParser) atRule(i, b int, top bool, media string, parent []string) 
 		}
 	case "@font-face":
 		if parent == nil && p.text(i+1, j) == "" {
-			ff := FontFace{Media: media}
+			ff := FontFace{Media: media, Layer: p.layer}
 			p.block(j+1, end, nil, func(d Decl) { ff.Decls = append(ff.Decls, d) })
 			p.sh.FontFaces = append(p.sh.FontFaces, ff)
 		}
