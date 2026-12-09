@@ -2345,7 +2345,14 @@ func justifyAfter(c string, st *Style) bool {
 	case "inter-character":
 		return !Cursive(r)
 	}
-	return wordSeparator(r)
+	return wordSeparator(r) || st.TextJustify != "inter-word" && cjkJustify(r)
+}
+
+// cjkJustify tells whether text-justify: auto justifies after r: the
+// Chinese and Japanese characters, which are not written with spaces
+// between words.
+func cjkJustify(r rune) bool {
+	return isCJK(r) && !(r >= 0xAC00 && r <= 0xD7AF)
 }
 
 // justifyClusters splits the text s with style st where justification
@@ -2353,11 +2360,12 @@ func justifyAfter(c string, st *Style) bool {
 // characters, but not inside a run of cursive ones.
 func justifyClusters(s string, st *Style) []string {
 	ic := st.TextJustify == "inter-character"
+	cjk := st.TextJustify != "inter-word" && st.TextJustify != "none"
 	var cl []string
 	start := 0
 	prev := rune(-1)
 	for i, r := range s {
-		if i > 0 && !unicode.Is(unicode.Mn, r) && (ic && !(Cursive(prev) && Cursive(r)) || wordSeparator(prev)) {
+		if i > 0 && !unicode.Is(unicode.Mn, r) && (ic && !(Cursive(prev) && Cursive(r)) || wordSeparator(prev) || cjk && cjkJustify(prev)) {
 			cl = append(cl, s[start:i])
 			start = i
 		}
