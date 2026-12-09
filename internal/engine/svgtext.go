@@ -159,10 +159,11 @@ type svgTextChar struct {
 	node              *xhtml.Node // the text node it is in
 	x, y, dx, dy, rot float64
 	hasX, hasY, hasR  bool
-	brk               bool // a line break, not drawn
-	wrap              bool // the first of a line that is wrapped
-	first             bool // in the ::first-letter
-	level             int8 // the bidi embedding level
+	brk               bool         // a line break, not drawn
+	wrap              bool         // the first of a line that is wrapped
+	first             bool         // in the ::first-letter
+	level             int8         // the bidi embedding level
+	path              *svgTextPath // the path of the <textPath> it is in
 }
 
 // svgTextRun is a run of glyphs drawn as one path.
@@ -178,6 +179,11 @@ type svgTextRun struct {
 	// the stroke goes under the fill
 	strokeFirst bool
 	first       bool // the ::first-letter
+	// On a <textPath>: its path, x along it and y across it, and the
+	// advance of the glyphs; tf is the transform that places them.
+	path *svgTextPath
+	adv  float64
+	tf   string
 }
 
 // svgTextElem is an element of SVG text: where its characters are, and
@@ -187,7 +193,8 @@ type svgTextElem struct {
 	start, end int
 	env        svgEnv
 	attrs      [][2]string
-	unboxed    bool // display: contents: its attributes do not count
+	unboxed    bool         // display: contents: its attributes do not count
+	path       *svgTextPath // of a <textPath>
 }
 
 // text writes the <text> element c, of attributes attrs; env is what it
@@ -266,7 +273,9 @@ func (w *svgWriter) text(c *xhtml.Node, attrs [][2]string, kenv svgEnv) {
 					wrapNext = false
 				}
 			case xhtml.ElementNode:
-				if k.Namespace != "svg" || k.Data != "tspan" && k.Data != "a" {
+				// A <textPath> is in the <text> itself.
+				isPath := k.Namespace == "svg" && k.Data == "textPath" && n == c && !vert
+				if k.Namespace != "svg" || k.Data != "tspan" && k.Data != "a" && !isPath {
 					continue
 				}
 				props, kenv := w.props(k, env)
@@ -286,7 +295,15 @@ func (w *svgWriter) text(c *xhtml.Node, attrs [][2]string, kenv svgEnv) {
 				}
 				kenv.fs = svgFontSize(ka, props, env.fs, kenv.fs)
 				kenv.text = w.textEnv(k, props, ka, kenv)
+				var path *svgTextPath
+				if isPath {
+					if path = w.textPath(k, props, kenv); path == nil {
+						continue
+					}
+				}
+				idx := len(elems)
 				gather(k, kenv, ka)
+				elems[idx].path = path
 			}
 		}
 		e.end = len(chars)
@@ -350,11 +367,14 @@ func (w *svgWriter) text(c *xhtml.Node, attrs [][2]string, kenv svgEnv) {
 		}
 	}
 	firstAttrs := w.firstLetter(c, kenv, chars)
-	// The element each character is in.
+	// The element each character is in, and the path it is on.
 	elemOf := make([]*svgTextElem, len(chars))
 	for _, e := range elems {
 		for i := e.start; i < e.end; i++ {
 			elemOf[i] = e
+			if e.path != nil {
+				chars[i].path = e.path
+			}
 		}
 	}
 	w.reorder(chars, elems, elemOf, kenv.text.rtl)
@@ -445,9 +465,33 @@ func (w *svgWriter) text(c *xhtml.Node, attrs [][2]string, kenv svgEnv) {
 	}
 	line := 0
 	newLine := false
+	var onPath *svgTextPath // the path of the last character
 	for i := 0; i < len(chars); {
 		e := elemOf[i]
 		ch := chars[i]
+		if p := ch.path; p != onPath {
+			// A <textPath> starts a chunk at its start offset; the
+			// text after it goes on at its end.
+			if len(chunks) > 0 {
+				chunks[len(chunks)-1].x1 = px
+			}
+			if onPath != nil {
+				at := max(0, min(px, onPath.total))
+				if g, ok := onPath.seg(at); ok {
+					px, py, _ = g.place(at, 0)
+				}
+			}
+			if p != nil {
+				px, py = p.start, 0
+			}
+			onPath = p
+			chunks = append(chunks, &chunk{start: len(runs), x0: px, anchor: e.env.text.anchor})
+			newLine = false
+		}
+		if onPath != nil {
+			// Across the path only dy moves the glyphs.
+			ch.hasY = false
+		}
 		if ch.brk || ch.wrap {
 			// A line break: the next line starts below, at the x
 			// of the first.
@@ -492,7 +536,18 @@ func (w *svgWriter) text(c *xhtml.Node, attrs [][2]string, kenv svgEnv) {
 		// another node.
 		j := i + 1
 		t := e.env.text
-		if !ch.hasR && t.letter == 0 && t.word == 0 {
+		if onPath != nil {
+			// A glyph at a time, with the marks on it, which follow it
+			// or, in right-to-left order, go before it.
+			for j < len(chars) && chars[j].node == ch.node && unicode.Is(unicode.Mn, chars[j].r) {
+				j++
+			}
+			if unicode.Is(unicode.Mn, ch.r) && j < len(chars) && chars[j].node == ch.node {
+				j++
+				slices.Reverse(chars[i:j])
+				ch = chars[i]
+			}
+		} else if !ch.hasR && t.letter == 0 && t.word == 0 {
 			for j < len(chars) && chars[j].node == ch.node && chars[j].first == ch.first && chars[j].level == ch.level && !chars[j].brk && !chars[j].wrap && !chars[j].hasX && !chars[j].hasY && chars[j].dx == 0 && chars[j].dy == 0 && !chars[j].hasR {
 				j++
 			}
@@ -504,14 +559,14 @@ func (w *svgWriter) text(c *xhtml.Node, attrs [][2]string, kenv svgEnv) {
 				rs = append(rs, c.r)
 			}
 		}
-		if ch.level%2 == 1 && svgRTLScript(rs) {
+		if ch.level%2 == 1 && svgRTLScript(rs) && onPath == nil {
 			// The font lays out right-to-left text from the logical
 			// order.
 			slices.Reverse(rs)
 		}
 		s.WriteString(string(rs))
 		f := fontOf(e)
-		if f == nil {
+		if f == nil || len(rs) == 0 {
 			i = j
 			continue
 		}
@@ -523,7 +578,7 @@ func (w *svgWriter) text(c *xhtml.Node, attrs [][2]string, kenv svgEnv) {
 		by := svgBaseline(f, bl) * k
 		_, adv := f.(Outliner).Outline(s.String(), 0, 0, k)
 		runs = append(runs, svgTextRun{node: ch.node, text: s.String(), font: f.(Outliner), k: k, x: px, y: py + by, rot: ch.rot, hasR: ch.hasR,
-			hidden: t.hidden, strokeFirst: t.strokeFirst, first: ch.first})
+			hidden: t.hidden, strokeFirst: t.strokeFirst, first: ch.first, path: onPath, adv: adv})
 		px += adv + t.letter*float64(utf8.RuneCountInString(s.String()))
 		if s.String() == " " {
 			px += t.word
@@ -561,6 +616,24 @@ func (w *svgWriter) text(c *xhtml.Node, attrs [][2]string, kenv svgEnv) {
 			runs[r].x += shift
 		}
 	}
+	// The glyphs on a path go where their middle is on it.
+	for i := range runs {
+		r := &runs[i]
+		if r.path == nil {
+			continue
+		}
+		g, ok := r.path.seg(r.x + r.adv/2)
+		if !ok {
+			r.hidden = true
+			continue
+		}
+		// The origin of the glyph, on the line its middle is on.
+		var a float64
+		r.x, r.y, a = g.place(r.x, r.y)
+		if a != 0 {
+			r.tf = "rotate(" + numStr(a) + " " + numStr(r.x) + " " + numStr(r.y) + ")"
+		}
+	}
 	byText := map[*xhtml.Node][]svgTextRun{}
 	for _, r := range runs {
 		byText[r.node] = append(byText[r.node], r)
@@ -583,7 +656,8 @@ func (w *svgWriter) text(c *xhtml.Node, attrs [][2]string, kenv svgEnv) {
 		var g [][2]string
 		for _, at := range a {
 			switch at[0] {
-			case "x", "y", "dx", "dy", "rotate", "textLength", "lengthAdjust", "id", "width", "height", "href", "xlink:href":
+			case "x", "y", "dx", "dy", "rotate", "textLength", "lengthAdjust", "id", "width", "height", "href", "xlink:href",
+				"path", "startOffset", "side", "method", "spacing":
 				continue
 			case "fill", "stroke":
 				if w.clip {
@@ -648,7 +722,7 @@ func (w *svgWriter) text(c *xhtml.Node, attrs [][2]string, kenv svgEnv) {
 						continue
 					}
 					pa := [][2]string{{"d", d}}
-					t := ""
+					t := r.tf
 					if vert {
 						t = "rotate(90)"
 					}
@@ -772,7 +846,7 @@ func (w *svgWriter) reorder(chars []svgTextChar, elems []*svgTextElem, elemOf []
 	// Each line and chunk in visual order (rule L2).
 	start := 0
 	for i := 1; i <= len(chars); i++ {
-		if i < len(chars) && !chars[i].brk && !chars[i].wrap && !chars[i].hasX && !chars[i].hasY && !chars[i-1].brk {
+		if i < len(chars) && !chars[i].brk && !chars[i].wrap && !chars[i].hasX && !chars[i].hasY && !chars[i-1].brk && chars[i].path == chars[i-1].path {
 			continue
 		}
 		seg := chars[start:i]

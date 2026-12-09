@@ -1816,6 +1816,17 @@ func svgBBox(name string, attrs [][2]string) (x, y, w, h float64, ok bool) {
 	case "line":
 		x1, y1, x2, y2 := get("x1"), get("y1"), get("x2"), get("y2")
 		return min(x1, x2), min(y1, y2), math.Abs(x2 - x1), math.Abs(y2 - y1), true
+	case "path", "polyline", "polygon":
+		x0, y0, x1, y1 := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
+		for _, s := range svg.Flatten(svgShapeD(name, attrs)) {
+			for _, p := range s.Pts {
+				x0, y0, x1, y1 = min(x0, p[0]), min(y0, p[1]), max(x1, p[0]), max(y1, p[1])
+			}
+		}
+		if x0 > x1 {
+			return 0, 0, 0, 0, false
+		}
+		return x0, y0, x1 - x0, y1 - y0, true
 	}
 	return 0, 0, 0, 0, false
 }

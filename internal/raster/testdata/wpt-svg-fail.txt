@@ -43,7 +43,6 @@ svg/linking/reftests/media-fragment-spatial-percent-full.html
 svg/linking/reftests/media-fragment-spatial-percent-zero-size.html
 svg/linking/reftests/url-processing-fetch-properties-001.sub.svg
 svg/linking/reftests/url-processing-whitespace-001.svg
-svg/linking/reftests/url-reference-local-textpath.svg
 svg/linking/reftests/use-keyframes.html
 svg/linking/reftests/view-viewbox-invalid-fallback.html
 svg/painting/marker-001.svg
@@ -122,9 +121,6 @@ svg/text/reftests/text-inline-size-006.svg
 svg/text/reftests/text-inline-size-007.svg
 svg/text/reftests/text-inline-size-201.svg
 svg/text/reftests/text-multiline-002.svg
-svg/text/reftests/text-path-transformed-fill-box-path-after-text.html
-svg/text/reftests/text-path-transformed-fill-box.html
 svg/text/reftests/textLength-list-x-spacingAndGlyphs.svg
-svg/text/reftests/textpath-letter-spacing-01.svg
 svg/text/reftests/tiny-text-with-scaling.html
 svg/text/reftests/xml-lang-attribute.svg
