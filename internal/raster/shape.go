@@ -82,11 +82,13 @@ func newTSFace(src *tsfont.Face, w *engine.WebFont, d engine.FontDesc, pal *engi
 	f.face.SetVariations(variations(d, w))
 	f.palette = fontPalette(face, w.Data, pal)
 	ext, _ := face.FontHExtents()
-	// Rounded up to whole pixels, as the Go fonts are.
+	// The ascent, descent and line gap each rounded to whole pixels, as
+	// in browsers; the others up, as the Go fonts are.
 	up := func(v float64) fixed.Int26_6 { return fixed.Int26_6(math.Ceil(v*f.scale)) << 6 }
+	round := func(v float64) fixed.Int26_6 { return fixed.Int26_6(math.Round(v*f.scale)) << 6 }
 	asc, desc := float64(ext.Ascender), -float64(ext.Descender)
 	f.metrics = font.Metrics{
-		Ascent: up(asc), Descent: up(desc), Height: up(asc + desc + float64(ext.LineGap)),
+		Ascent: round(asc), Descent: round(desc), Height: round(asc) + round(desc) + round(float64(ext.LineGap)),
 		XHeight: up(float64(face.LineMetric(tsfont.XHeight))), CapHeight: up(float64(face.LineMetric(tsfont.CapHeight))),
 	}
 	return f
