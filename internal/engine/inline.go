@@ -2182,6 +2182,15 @@ func trailSpacing(it *item) float64 {
 	return it.st.LetterSpacing
 }
 
+// seq returns 0 to n-1.
+func seq(n int) []int {
+	s := make([]int, n)
+	for i := range s {
+		s[i] = i
+	}
+	return s
+}
+
 // openEdges tells whether one of the inline boxes that start among the
 // items li has a margin, border or padding at its start: the line is not
 // empty then (CSS 2 9.4.2).
@@ -2963,7 +2972,12 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 	// After a break opportunity the ends of the inline boxes that close
 	// right there still go on the line before it.
 	broken := false
-	for _, it := range items {
+	// Punctuation that hangs at the start of the first line and at the
+	// end of the last does not count.
+	first := true
+	var last *item // the text at the end of the content so far
+	for n := range items {
+		it := items[n]
 		if broken {
 			if it.kind == itClose {
 				chunk += it.w
@@ -2978,6 +2992,19 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 		}
 		if it.kind != itOpen && it.kind != itClose && it.kind != itAbs {
 			lineStart = false
+			if first && it.kind == itText && !openEdges(items, seq(n)) {
+				h := l.startHang(&it)
+				lineW -= h
+				chunk -= h
+			}
+			if it.kind != itFloat {
+				first = false
+			}
+			if it.kind == itText {
+				last = &items[n]
+			} else if it.kind != itSpace || !it.collapsible {
+				last = nil
+			}
 		}
 		switch it.kind {
 		case itBreak:
@@ -3059,6 +3086,11 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 			mn = max(mn, chunk+l.textWidth(it.st, it.font, hyphenChar(it.st))-it.st.LetterSpacing)
 			chunk = 0
 		}
+	}
+	if last != nil && trailing == 0 {
+		h := l.endHang(last, true, false)
+		chunk -= h
+		lineW -= h
 	}
 	mn = max(mn, chunk-ls)
 	mx = max(mx, lineW-trailing-ls)
