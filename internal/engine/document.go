@@ -340,6 +340,11 @@ func (d *Document) scan() {
 				}
 			case atom.Math:
 				return
+			case atom.Template:
+				// The contents of a template are not in the document.
+				if htmlElement(n) {
+					return
+				}
 			}
 		}
 		for c := n.FirstChild; c != nil; c = c.NextSibling {
