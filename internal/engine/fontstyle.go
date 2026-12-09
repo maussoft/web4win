@@ -335,20 +335,24 @@ func (d *Document) fontDesc(st *Style, fonts FontSource) FontDesc {
 	}
 	q := st.fontQuery()
 	synth := [2]bool{st.fx.noSynth&synthWeight == 0, st.fx.noSynth&synthStyle == 0 && !q.obliqueOnly}
-	var k strings.Builder
+	// The key is built in a buffer, made a string only to be kept.
+	var buf [128]byte
+	k := buf[:0]
 	for _, f := range st.FontFamily {
-		k.WriteString(f)
-		k.WriteByte(',')
+		k = append(append(k, f...), ',')
 	}
-	k.WriteString(ftoa(q.weight) + "|" + ftoa(q.stretch) + "|" + itoa(q.style) + "|" + ftoa(q.angle) + "|" + strconv.FormatBool(q.obliqueOnly))
+	k = strconv.AppendFloat(k, q.weight, 'f', 2, 64)
+	k = strconv.AppendFloat(append(k, '|'), q.stretch, 'f', 2, 64)
+	k = strconv.AppendInt(append(k, '|'), int64(q.style), 10)
+	k = strconv.AppendFloat(append(k, '|'), q.angle, 'f', 2, 64)
+	k = strconv.AppendBool(append(k, '|'), q.obliqueOnly)
 	if synth[0] {
-		k.WriteString("b")
+		k = append(k, 'b')
 	}
 	if synth[1] {
-		k.WriteString("i")
+		k = append(k, 'i')
 	}
-	key := k.String()
-	web, ok := d.fontCache[key]
+	web, ok := d.fontCache[string(k)]
 	if !ok {
 		for i, f := range st.FontFamily {
 			w, ok := d.webFamily(f, q, synth, fonts)
@@ -362,7 +366,7 @@ func (d *Document) fontDesc(st *Style, fonts FontSource) FontDesc {
 		if d.fontCache == nil {
 			d.fontCache = map[string][][]*WebFont{}
 		}
-		d.fontCache[key] = web
+		d.fontCache[string(k)] = web
 	}
 	fd.Web = web
 	if web != nil {
