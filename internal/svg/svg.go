@@ -73,6 +73,9 @@ func NaturalPercent(src string) (wp, hp float64) {
 // LogicalSize returns the size in CSS pixels.
 func (i *Image) LogicalSize() (float64, float64) { return i.W, i.H }
 
+// scaleRe finds a scale() with one factor.
+var scaleRe = regexp.MustCompile(`\bscale\(\s*([-+0-9.eE]+)\s*\)`)
+
 var currentColorRe = regexp.MustCompile(`(?i)currentcolor`)
 
 // rgbFuncRe finds rgb() and rgba() in any case, which oksvg reads only in
@@ -178,6 +181,8 @@ func renderPart(src string, fw, fh float64, part image.Rectangle, units float64,
 	src = rgbFuncRe.ReplaceAllStringFunc(src, strings.ToLower)
 	src = hiddenRe.ReplaceAllString(src, "")
 	src = fixArcs(src)
+	// oksvg reads scale(s) as scale(s, 0).
+	src = scaleRe.ReplaceAllString(src, "scale($1 $1)")
 	src = fixColors(src)
 	src, grain := noises(src)
 	// Percentages are resolved below, once the viewport is known.
@@ -415,7 +420,7 @@ func WithView(src, id string) string {
 // View returns the image as seen through its <view> element with the id,
 // see WithView: i itself when there is none.
 func (i *Image) View(id string) *Image {
-	src := WithView(i.Src, id)
+	src := WithFragment(i.Src, id)
 	if src == i.Src || i.RGBA == nil || i.W <= 0 {
 		return i
 	}
