@@ -28,7 +28,7 @@ func (c *fctx) image(out *fimg, n *xnode, linear bool) {
 	if id, ok := strings.CutPrefix(href, "#"); ok {
 		img = c.elementImage(n, id, cur)
 	} else if doc, frag, ok := dataSVG(href); ok {
-		img = c.svgImage(out, n, WithView(doc, frag), cur)
+		img = c.svgImage(out, n, WithFragment(doc, frag), cur)
 	}
 	if img == nil {
 		return

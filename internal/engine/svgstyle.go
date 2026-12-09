@@ -21,7 +21,7 @@ import (
 
 // svgCSSProps are the properties written out as attributes, besides those
 // of svgProps.
-var svgCSSProps = []string{"opacity", "display", "visibility", "transform", "clip-path", "mask", "filter",
+var svgCSSProps = []string{"opacity", "display", "visibility", "transform", "clip-path", "mask", "filter", "mix-blend-mode", "isolation",
 	"width", "height", "font-size", "font-family", "font-weight", "font-style", "overflow", "color"}
 
 // svgWriter writes the markup of an inline <svg> element.

@@ -398,18 +398,6 @@ func WithView(src, id string) string {
 		return src
 	}
 	views := viewRe.FindAllString(src, -1)
-	if in, ok := strings.CutPrefix(id, "svgView("); ok {
-		// A view of the URL: svgView(viewBox(...);preserveAspectRatio(...)).
-		view := `<view id="` + id + `"`
-		for spec := range strings.SplitSeq(strings.TrimSuffix(in, ")"), ";") {
-			name, args, ok := strings.Cut(strings.TrimSpace(spec), "(")
-			if ok && (name == "viewBox" || name == "preserveAspectRatio") {
-				args = strings.ReplaceAll(strings.TrimSuffix(args, ")"), ",", " ")
-				view += " " + name + `="` + strings.ReplaceAll(args, `"`, "") + `"`
-			}
-		}
-		views = []string{view + ">"}
-	}
 	for _, view := range views {
 		if attr(view, "id") != id {
 			continue

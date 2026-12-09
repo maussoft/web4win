@@ -55,7 +55,6 @@ svg/layout/svg-use-symbol-opacity-print.html
 svg/layout/svg-use-symbol-path-print.html
 svg/linking/reftests/href-gradient-element.html
 svg/linking/reftests/media-fragment-spatial-bare-name.html
-svg/linking/reftests/media-fragment-spatial-iframe.html
 svg/linking/reftests/media-fragment-spatial-invalid-number-syntax.html
 svg/linking/reftests/media-fragment-spatial-invalid-percent-overflow.html
 svg/linking/reftests/media-fragment-spatial-percent-full.html
@@ -124,10 +123,8 @@ svg/pservers/reftests/percent-encoded-fragment-fill-stroke.html
 svg/pservers/reftests/radialgradient-fully-overlapping.svg
 svg/pservers/reftests/stroke-fallback-invalid-uri.svg
 svg/render/order/z-index.tentative.svg
-svg/render/reftests/blending-001.svg
 svg/render/reftests/blending-002.svg
 svg/render/reftests/blending-svg-2d-transform.html
-svg/render/reftests/blending-svg-root.html
 svg/render/reftests/blending-svg-stacking-context.html
 svg/render/reftests/outer-svg-transform-overflow-clip.html
 svg/render/reftests/visibility-hidden-container-mask-clip.html
@@ -188,7 +185,6 @@ svg/styling/css-var-on-length-attributes-06.html
 svg/styling/css-var-on-length-attributes-quirk.html
 svg/styling/rect-sizing-viewport-units.svg
 svg/styling/render/transform-origin-not-explicit-style-visual.svg
-svg/styling/svg-filter-render-srcdoc-frame.tentative.https.html
 svg/text/reftests/dominant-baseline-hanging-small-font-size.svg
 svg/text/reftests/dominant-baseline-text-after-edge.svg
 svg/text/reftests/dominant-baseline-text-before-edge.svg
