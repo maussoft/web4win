@@ -577,11 +577,12 @@ func wptRender(root, rel string, fonts *Fonts) (*image.RGBA, error) {
 		if err != nil {
 			return nil
 		}
+		query := ""
 		if i := strings.IndexAny(p, "?#"); i >= 0 {
-			p = p[:i]
+			p, query = p[:i], p[i:]
 		}
 		b, _ := os.ReadFile(filepath.Join(root, filepath.FromSlash(pathpkg.Clean("/"+p))))
-		return b
+		return wptSlice(b, query)
 	}
 	src := read(wptHost + rel)
 	if src == nil {
@@ -621,6 +622,26 @@ func wptRender(root, rel string, fonts *Fonts) (*image.RGBA, error) {
 		}
 	}
 	return Paint(page, w, h, 0), nil
+}
+
+// wptSliceRe matches the slice pipe of the server of the test suite in
+// a query, which sends only the bytes from start up to end.
+var wptSliceRe = regexp.MustCompile(`[?&]pipe=slice\((\d+),\s*(\d+)\)`)
+
+// wptSlice returns the bytes of a file b as the server sends them with
+// the query q.
+func wptSlice(b []byte, q string) []byte {
+	m := wptSliceRe.FindStringSubmatch(q)
+	if m == nil || b == nil {
+		return b
+	}
+	start, _ := strconv.Atoi(m[1])
+	end, _ := strconv.Atoi(m[2])
+	end = min(end, len(b))
+	if start >= end {
+		return []byte{}
+	}
+	return b[start:end]
 }
 
 // wptResources loads the style sheets, fonts and images of a document
