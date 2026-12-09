@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"slices"
 	"strings"
 
 	"golang.org/x/text/unicode/bidi"
@@ -760,14 +761,18 @@ func visualOrder(ents []lineEntry, stack []*Box, base int8) []lineEntry {
 		switch e.it.kind {
 		case itOpen:
 			chain = append(chain, e.it.box)
-			openIn[e.it.box] = e.it
+			if !e.it.synthetic {
+				openIn[e.it.box] = e.it
+			}
 			// An empty box still shows its edges.
 			if i+1 < len(ents) && ents[i+1].it.kind == itClose && ents[i+1].it.box == e.it.box {
 				leaves = append(leaves, leaf{chain: append([]*Box{}, chain...), level: lastLevel})
 			}
 		case itClose:
-			if len(chain) > 0 {
+			if len(chain) > 0 && !e.it.synthetic {
 				closeIn[chain[len(chain)-1]] = e.it
+			}
+			if len(chain) > 0 {
 				chain = chain[:len(chain)-1]
 			}
 		case itAbs:
@@ -854,12 +859,32 @@ func visualOrder(ents []lineEntry, stack []*Box, base int8) []lineEntry {
 		if rtl {
 			leftHere, rightHere = rightHere, leftHere
 		}
+		// A piece with only the white space at the end of the line, which
+		// L1 moves to its side, gets no edge while another piece shows.
+		shown := func(p piece) bool {
+			for _, e := range out[p.open+1 : p.close] {
+				if !e.trailing && e.it.kind != itOpen && e.it.kind != itClose {
+					return true
+				}
+			}
+			return false
+		}
+		lp, rp := ps[0], ps[len(ps)-1]
+		if i := slices.IndexFunc(ps, shown); i >= 0 {
+			lp = ps[i]
+			for j := len(ps) - 1; j >= i; j-- {
+				if shown(ps[j]) {
+					rp = ps[j]
+					break
+				}
+			}
+		}
 		if leftHere {
-			o := ps[0].open
+			o := lp.open
 			out[o].it = &item{kind: itOpen, box: bx, st: bx.st, font: out[o].it.font, w: bx.m[3] + bx.b[3] + bx.p[3]}
 		}
 		if rightHere {
-			c := ps[len(ps)-1].close
+			c := rp.close
 			out[c].it = &item{kind: itClose, box: bx, st: bx.st, w: bx.m[1] + bx.b[1] + bx.p[1]}
 		}
 	}

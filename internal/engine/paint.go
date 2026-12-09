@@ -748,12 +748,24 @@ func (p *painter) deco(fr *frag, ln *line) {
 	if !fr.last {
 		bw[1], pad[1] = 0, 0
 	}
-	g := bgBox{r: r, bw: bw, pad: pad}
 	st := fr.st // with what it inherits from ::first-line on the first line
+	// The corners at the edges of the box are rounded: with
+	// box-decoration-break: clone, each fragment has them all.
+	var radii Radii
+	if fr.first || fr.last {
+		radii = usedRadii(st, r)
+		if !fr.first {
+			radii[0], radii[3] = [2]float64{}, [2]float64{}
+		}
+		if !fr.last {
+			radii[1], radii[2] = [2]float64{}, [2]float64{}
+		}
+	}
+	g := bgBox{r: r, bw: bw, pad: pad, radii: radii}
 	p.sliceShadows(st, g, fr.first, fr.last, false)
 	p.paintBackground(st, g, nil, true, func() []Op { return p.lineTextOps(r, ln) })
 	p.sliceShadows(st, g, fr.first, fr.last, true)
-	p.borders(st, r, bw, Radii{})
+	p.borders(st, r, bw, radii)
 	p.extent(r)
 }
 

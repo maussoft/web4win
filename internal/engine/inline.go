@@ -897,6 +897,10 @@ func (z *itemizer) walk(k *Box) {
 			z.trimEnd(0, false)
 		}
 		z.add(item{kind: itOpen, box: k, st: k.st, font: f, w: k.m[si] + k.b[si] + k.p[si], synthetic: k.noStart})
+		k.cloneOpen, k.cloneClose = 0, 0
+		if k.st.DecoClone {
+			k.cloneOpen, k.cloneClose = k.m[si]+k.b[si]+k.p[si], k.m[ei]+k.b[ei]+k.p[ei]
+		}
 		open := len(z.items)
 		outer := z.dropWS
 		if k.st.WSTrim&trimInner != 0 && !k.noStart {
@@ -1392,7 +1396,14 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 		}
 		avail := x1 - x0 - indent
 		var li []int
-		width := 0.0
+		// The inline boxes with box-decoration-break: clone that are
+		// open at the start of the line have their start edges on it,
+		// and those open where it breaks their end edges.
+		width, cloneEnd := 0.0, 0.0
+		for _, k := range stack {
+			width += k.cloneOpen
+			cloneEnd += k.cloneClose
+		}
 		content := false
 		var below []*Box    // block-level absolute boxes after content on the line
 		solid := 0.0        // the width without trailing collapsible spaces
@@ -1503,9 +1514,14 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 			// The ends of inline boxes right after an item, with their
 			// margins, borders and padding, stay with it on the line.
 			tail := 0.0
+			ends := cloneEnd // the end edges of the boxes still open after it
+			if it.kind == itOpen {
+				ends += it.box.cloneClose
+			}
 			if !it.breakAfter && it.kind != itSpace {
 				for j := i + 1; j < len(items) && items[j].kind == itClose; j++ {
 					tail += items[j].w
+					ends -= items[j].box.cloneClose
 					if items[j].breakAfter {
 						break
 					}
@@ -1519,7 +1535,7 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 			if it.kind == itText {
 				trim += l.endHang(it, restEmpty(items[i+1:]), true)
 			}
-			if content && width+it.w+tail-trim > avail-cut+0.01 && it.hang == 0 && !it.collapsible && it.kind != itClose {
+			if content && width+it.w+tail+ends-trim > avail-cut+0.01 && it.hang == 0 && !it.collapsible && it.kind != itClose {
 				// Without a break opportunity, a break that keep-all
 				// forbids is taken.
 				at := lastBreak
@@ -1579,10 +1595,10 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 					break fill
 				}
 			}
-			if it.kind == itText && width+it.w > avail+0.01 && it.st.breakWord() && utf8.RuneCountInString(it.text) > 1 {
+			if it.kind == itText && width+it.w+cloneEnd > avail+0.01 && it.st.breakWord() && utf8.RuneCountInString(it.text) > 1 {
 				// No break opportunity: split the word at the last
 				// character that fits.
-				room := avail - width
+				room := avail - width - cloneEnd
 				cut := 0
 				for j := range it.text {
 					if j > 0 {
@@ -1635,6 +1651,12 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 			}
 			li = append(li, i)
 			width += it.w
+			switch it.kind {
+			case itOpen:
+				cloneEnd += it.box.cloneClose
+			case itClose:
+				cloneEnd -= it.box.cloneClose
+			}
 			if !it.collapsible && it.hang == 0 {
 				solid = width
 			}
@@ -1651,7 +1673,7 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 				content = true
 			}
 			hyphOK := it.shy && (b.st.HyphLines == 0 || hyphRun < b.st.HyphLines-1)
-			if it.breakAfter || hyphOK && width+l.textWidth(it.st, it.font, hyphenChar(it.st))-it.st.LetterSpacing <= avail-cut+0.01 {
+			if it.breakAfter || hyphOK && width+cloneEnd+l.textWidth(it.st, it.font, hyphenChar(it.st))-it.st.LetterSpacing <= avail-cut+0.01 {
 				lastBreak = len(li) - 1
 			} else if it.kind == itClose && lastBreak == len(li)-2 && !it.shy {
 				// The end of an inline box right at a break opportunity
@@ -1745,7 +1767,8 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 				b.st = &bs
 				defer func() { b.st = old }()
 			}
-			return l.finishLine(b, lineItems, li, stack, lx, avail-hung-ellW, y, forced || pos >= len(items), first)
+			lineItems, lineLi, lineStack := l.cloneEdges(lineItems, li, stack)
+			return l.finishLine(b, lineItems, lineLi, lineStack, lx, avail-hung-ellW, y, forced || pos >= len(items), first)
 		}
 		ln := finish()
 		l.lineWrap, l.ellLine = nil, false
@@ -1881,6 +1904,50 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 	l.decoInsets(b)
 	markLineEdges(b)
 	return y
+}
+
+// cloneEdges gives the line li of items the edges of the inline boxes
+// with box-decoration-break: clone that do not start or end on it: those
+// open at its start, in stack, get open items and those open at its end
+// close items, with the widths of their margins, borders and padding.
+// Boxes outside them get empty ones, so that they nest; stack keeps the
+// boxes before them.
+func (l *layouter) cloneEdges(items []item, li []int, stack []*Box) ([]item, []int, []*Box) {
+	end := append([]*Box{}, stack...)
+	for _, k := range li {
+		switch items[k].kind {
+		case itOpen:
+			end = append(end, items[k].box)
+		case itClose:
+			if i := slices.Index(end, items[k].box); i >= 0 {
+				end = slices.Delete(end, i, i+1)
+			}
+		}
+	}
+	clone := func(k *Box) bool { return k.cloneOpen+k.cloneClose != 0 }
+	s := slices.IndexFunc(stack, clone)
+	e := slices.IndexFunc(end, clone)
+	if s < 0 && e < 0 {
+		return items, li, stack
+	}
+	items = slices.Clip(items)
+	var nli []int
+	if s >= 0 {
+		for _, k := range stack[s:] {
+			items = append(items, item{kind: itOpen, box: k, st: k.st, font: l.font(k.st), w: k.cloneOpen, synthetic: !clone(k)})
+			nli = append(nli, len(items)-1)
+		}
+		stack = stack[:s]
+	}
+	nli = append(nli, li...)
+	if e >= 0 {
+		for n := len(end) - 1; n >= e; n-- {
+			k := end[n]
+			items = append(items, item{kind: itClose, box: k, st: k.st, font: l.font(k.st), w: k.cloneClose, synthetic: !clone(k)})
+			nli = append(nli, len(items)-1)
+		}
+	}
+	return items, nli, stack
 }
 
 // endsHyphen tells whether the line li of items ends at a soft hyphen.
@@ -2805,15 +2872,28 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 	// After a break opportunity the ends of the inline boxes that close
 	// right there still go on the line before it.
 	broken := false
+	// The start and end edges of the inline boxes with
+	// box-decoration-break: clone that are open, which each line has.
+	cloneS, cloneE := 0.0, 0.0
 	for _, it := range items {
 		if broken {
 			if it.kind == itClose {
 				chunk += it.w
 				lineW += it.w
+				cloneS -= it.box.cloneOpen
+				cloneE -= it.box.cloneClose
 				continue
 			}
-			mn = max(mn, chunk-ls)
-			chunk, broken = 0, false
+			mn = max(mn, chunk+cloneE-ls)
+			chunk, broken = cloneS, false
+		}
+		switch it.kind {
+		case itOpen:
+			cloneS += it.box.cloneOpen
+			cloneE += it.box.cloneClose
+		case itClose:
+			cloneS -= it.box.cloneOpen
+			cloneE -= it.box.cloneClose
 		}
 		if lineStart && it.kind == itSpace && it.collapsible {
 			continue
@@ -2823,9 +2903,9 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 		}
 		switch it.kind {
 		case itBreak:
-			mx = max(mx, lineW-trailing-ls)
-			mn = max(mn, chunk-ls)
-			lineW, chunk, trailing, hang, ls = 0, 0, 0, 0, 0
+			mx = max(mx, lineW+cloneE-trailing-ls)
+			mn = max(mn, chunk+cloneE-ls)
+			lineW, chunk, trailing, hang, ls = cloneS, cloneS, 0, 0, 0
 			lineStart = true
 			continue
 		case itAbs:
