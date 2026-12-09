@@ -218,6 +218,10 @@ type Op struct {
 	// what is drawn below it, up to the layer of the last group or the
 	// page, in R and in the polygon Pts if any, with these filters.
 	Backdrop []Filter
+	// OpLayer: the layer only isolates what blends in it, as that of
+	// isolation: isolate: it is not the root of the backdrop of those in
+	// it.
+	Isolate bool
 }
 
 // Link is a clickable area.

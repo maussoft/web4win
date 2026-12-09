@@ -650,6 +650,7 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
 		ox, oy  float64         // where the pixel at (0, 0) of a layer of OpLayer is on the page
 		group   bool            // a layer of OpLayer or OpMask, the root of the backdrop of those in it
 		copied  bool            // a layer of a polygon clip, which starts as a copy of the one below
+		isolate bool            // a layer of OpLayer that isolates only, part of the backdrop of those in it
 	}
 	clips := []clip{{r: dst.Bounds(), layer: dst}}
 	target := func() canvas {
@@ -733,7 +734,7 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
 				r = r.Inset(-m)
 			}
 			a := uint8(math.Round(max(0, min(1, op.Width)) * 255))
-			c := clip{r: r, layer: image.NewRGBA64(r), alpha: a, blur: op.Radius, filters: op.Filters, cmask: op.Mask, sx: sx, sy: sy, ox: sx, oy: sy, group: true}
+			c := clip{r: r, layer: image.NewRGBA64(r), alpha: a, blur: op.Radius, filters: op.Filters, cmask: op.Mask, sx: sx, sy: sy, ox: sx, oy: sy, group: !op.Isolate, isolate: op.Isolate}
 			if op.Text != "normal" {
 				c.blend = op.Text
 			}
@@ -747,11 +748,11 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
 				}
 				var below []backdropLayer
 				for i, k := range clips[root:] {
-					if k.copied {
-						// It has those below.
-						below = below[:0]
+					if k.copied && len(below) > 0 {
+						// It has the one below, which it copied.
+						below = below[:len(below)-1]
 					}
-					if k.layer != nil && (i == 0 || k.mask != nil) {
+					if k.layer != nil && (i == 0 || k.mask != nil || k.isolate) {
 						below = append(below, backdropLayer{k.layer, k.mask})
 					}
 				}

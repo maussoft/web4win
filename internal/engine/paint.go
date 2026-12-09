@@ -254,7 +254,7 @@ func (p *painter) stackingContext(b *Box) {
 		// A stacking context is an isolated group: what blends in it
 		// blends with its layer only. That of the root has the root's
 		// background, but not the white of the canvas below it.
-		p.emit(Op{Kind: OpLayer, Width: 1})
+		p.emit(Op{Kind: OpLayer, Width: 1, Isolate: true})
 		defer p.emit(Op{Kind: OpLayerEnd, Width: 1})
 	}
 	if !hidden {
@@ -828,6 +828,12 @@ func (p *painter) group(b *Box, st *Style, ref Rect) func() {
 	fs := p.l.doc.refFilters(usedFilters(st), ref)
 	i := len(*p.ops)
 	op := Op{Kind: OpLayer, Width: st.Opacity, Filters: fs, Mask: p.maskOf(b, st), Text: st.Blend}
+	if st.Isolated {
+		// Unless something else makes it one, it is no backdrop root.
+		ist := *st
+		ist.Isolated = false
+		op.Isolate = !ist.grouped()
+	}
 	if st.Backdropped && ref.W > 0 && ref.H > 0 {
 		bst := *st
 		bst.Filters = st.Backdrop
