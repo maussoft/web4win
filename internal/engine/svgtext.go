@@ -507,7 +507,7 @@ func (w *svgWriter) text(c *xhtml.Node, attrs [][2]string, kenv svgEnv) {
 		if w.clip && n == c {
 			g = append(g, [2]string{"fill", "#000"}, [2]string{"stroke", "none"})
 		}
-		w.open("g", g)
+		w.open("g", svgSplitAlpha(g))
 		if n == c && sh == nil && !w.clip {
 			// The shadows go under the text, the first on top.
 			shadows := kenv.text.font.TextShadow
@@ -531,7 +531,7 @@ func (w *svgWriter) text(c *xhtml.Node, attrs [][2]string, kenv svgEnv) {
 					w.b.WriteString(`<filter id="` + id + `" x="-1" y="-1" width="3" height="3"><feGaussianBlur stdDeviation="` + numStr(s.Blur/sc/2) + `"/></filter>`)
 					ga = append(ga, [2]string{"filter", "url(#" + id + ")"})
 				}
-				w.open("g", ga)
+				w.open("g", svgSplitAlpha(ga))
 				content(n, s)
 				w.b.WriteString("</g>")
 			}
@@ -720,6 +720,44 @@ func svgInherited(attrs [][2]string) [][2]string {
 		out = append(out, a)
 	}
 	return out
+}
+
+// svgSplitAlpha writes the fills and strokes of attrs in colours that are
+// not opaque, which the renderer does not read, as opaque colours with
+// their alpha in fill-opacity and stroke-opacity.
+func svgSplitAlpha(attrs [][2]string) [][2]string {
+	for i := 0; i < len(attrs); i++ {
+		k := attrs[i][0]
+		if k != "fill" && k != "stroke" {
+			continue
+		}
+		v := strings.TrimSpace(attrs[i][1])
+		if !strings.Contains(v, "(") || strings.HasPrefix(strings.ToLower(v), "url(") {
+			continue
+		}
+		c, cur, ok := css.ParseColor(v)
+		if !ok || cur || c.A == 255 {
+			continue
+		}
+		a := float64(c.A) / 255
+		if k := math.Round(a*100) / 100; math.Abs(k-a) <= 0.5/255 {
+			// The alpha as it was written, more likely than not.
+			a = k
+		}
+		c.A = 255
+		attrs[i][1] = svgColorString(c)
+		found := false
+		for j := range attrs {
+			if attrs[j][0] == k+"-opacity" {
+				attrs[j][1] = numStr(svgFraction(attrs[j][1]) * a)
+				found = true
+			}
+		}
+		if !found {
+			attrs = append(attrs, [2]string{k + "-opacity", numStr(a)})
+		}
+	}
+	return attrs
 }
 
 // svgTextMarkup returns the markup of the SVG <text> element n, for the
