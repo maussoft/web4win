@@ -104,7 +104,8 @@ func (s *Style) setColumns(prop, lv string) {
 		for _, x := range f {
 			switch {
 			case x == "auto":
-			case !haveN && isInteger(x):
+			case !haveN && isInteger(x) && x != "0":
+				// A 0 is not a column count but a column width.
 				v, ok := count(x)
 				if !ok {
 					return
