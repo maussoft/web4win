@@ -1541,6 +1541,10 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 				b.intrW = float64(v) * 7 * sc
 			}
 		}
+		if t == "range" {
+			// A slider 129px wide, as in browsers.
+			b.intrW = 129 * sc
+		}
 		return b
 	case atom.Textarea:
 		b := bd.newBox(kReplaced, n, st)
