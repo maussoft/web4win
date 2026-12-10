@@ -1591,8 +1591,8 @@ func (l *layouter) layoutAtomic(b *Box, cbW, cbH float64) {
 // ---- absolute positioning ----
 
 func (l *layouter) containingBlock(b *Box) Rect {
-	r, _ := l.containingBlockOf(b)
-	return r
+	r, cbBox := l.containingBlockOf(b)
+	return l.cbInFrame(r, cbBox, b)
 }
 
 // containingBlockOf returns the containing block of the positioned box b

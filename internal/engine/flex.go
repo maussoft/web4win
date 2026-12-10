@@ -762,6 +762,8 @@ func (l *layouter) layoutFlexSized(c *Box, cssH, pctH float64) {
 // height h (-1 when not asked): where it would be as the sole flex item.
 func (l *layouter) flexStaticPos(b *Box, w, h float64) (float64, float64) {
 	c := b.staticFlex
+	// The containing block in the frame of b, which is that of c inside.
+	cb := l.containingBlock(b)
 	defer c.inside()()
 	if c.kind == kGrid {
 		return l.gridStaticPos(b, w, h)
@@ -833,7 +835,6 @@ func (l *layouter) flexStaticPos(b *Box, w, h float64) (float64, float64) {
 	crossStartRev := ax.crossRev != ax.wrapRev
 	// Safe alignment keeps the box from overflowing its containing block
 	// at the start.
-	cb := l.containingBlock(b)
 	safeX, safeY := safeA, safeA
 	if ax.row {
 		safeX = safeJ
