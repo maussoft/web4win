@@ -224,7 +224,7 @@ func (bd *builder) enterScroll(n *html.Node, st *Style) (own, sink *markerSink, 
 // scrollContainer tells that element n with style st is a scroll
 // container: the root is that of the viewport.
 func (bd *builder) scrollContainer(n *html.Node, st *Style) bool {
-	if n.Parent != nil && n.Parent.Type == html.DocumentNode {
+	if isRootElement(n) {
 		return true
 	}
 	switch st.Overflow {
@@ -327,7 +327,7 @@ func (bd *builder) scrollButtons(n *html.Node, ns *nodeStyle, parent *Style) []*
 // around its boxes: before or after them, or for the root in its box.
 // parent is the style of the parent of n.
 func (bd *builder) withScrollPseudos(n *html.Node, ns *nodeStyle, sink *markerSink, boxes []*Box, parent *Style) []*Box {
-	root := n.Parent != nil && n.Parent.Type == html.DocumentNode
+	root := isRootElement(n)
 	if root {
 		parent = ns.st
 	}

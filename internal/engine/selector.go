@@ -55,6 +55,14 @@ type selCtx struct {
 	// scope is the scoping root of the @scope rule whose selectors are
 	// matched, which :scope matches; nil for the root element.
 	scope *html.Node
+	// visited is the visited link that :visited matches, and :link not,
+	// while the style of an element is matched for its visited link,
+	// the link it is in, see visitedStyle; nil for none.
+	visited *html.Node
+	// host and shadow are the shadow host and root of the shadow tree
+	// whose style sheets the selectors are of, nil for the document.
+	// The host is featureless there, see compound.featureless.
+	host, shadow *html.Node
 }
 
 // selector is a complex selector: compounds joined by combinators.
@@ -123,7 +131,7 @@ func (s *selector) matchAt(i int, n, anchor *html.Node) bool {
 	}
 	switch s.combs[i-1] {
 	case '>':
-		p := parentElement(n)
+		p := s.ctx.parent(n)
 		return p != nil && s.matchAt(i-1, p, anchor)
 	case '+':
 		p := prevElement(n)
@@ -135,7 +143,7 @@ func (s *selector) matchAt(i int, n, anchor *html.Node) bool {
 			}
 		}
 	default:
-		for p := parentElement(n); p != nil; p = parentElement(p) {
+		for p := s.ctx.parent(n); p != nil; p = s.ctx.parent(p) {
 			if s.matchAt(i-1, p, anchor) {
 				return true
 			}
@@ -222,6 +230,7 @@ func compoundKeys(c *compound) []selKey {
 // compound is a compound selector.
 type compound struct {
 	tag, tagLower string // "" for any
+	universal     bool   // has the type selector *
 	anyNS         bool
 	ns            string // the namespace URI if not anyNS; "" for none
 	subs          []simple
@@ -247,6 +256,9 @@ func (c *compound) match(n *html.Node, ctx *selCtx) bool {
 	if n.Type != html.ElementNode {
 		return false
 	}
+	if ctx != nil && ctx.host == n {
+		return c.featureless(n, ctx) == fMatch
+	}
 	if c.tag != "" {
 		if htmlElement(n) && !ctx.xml {
 			if c.tagLower != n.Data {
@@ -268,6 +280,21 @@ func (c *compound) match(n *html.Node, ctx *selCtx) bool {
 }
 
 func htmlElement(n *html.Node) bool { return n.Namespace == "" }
+
+// parent returns the parent element of n for matching: in a shadow tree
+// the host is the parent of the elements at its top, and has none.
+func (ctx *selCtx) parent(n *html.Node) *html.Node {
+	if ctx == nil || ctx.shadow == nil {
+		return parentElement(n)
+	}
+	switch {
+	case n == ctx.host:
+		return nil
+	case n.Parent == ctx.shadow:
+		return ctx.host
+	}
+	return parentElement(n)
+}
 
 // elementNS returns the namespace URI of an element.
 func elementNS(n *html.Node) string {
@@ -448,7 +475,19 @@ func (x *simple) matchPseudo(n *html.Node, ctx *selCtx) bool {
 		}
 		return true
 	case "has":
+		// Links count as unvisited in :has().
+		if ctx != nil && ctx.visited != nil {
+			old := ctx.visited
+			ctx.visited = nil
+			defer func() { ctx.visited = old }()
+		}
 		for _, s := range x.list {
+			if ctx != nil && ctx.host == n {
+				if matchHasIn(s, ctx.shadow) {
+					return true
+				}
+				continue
+			}
 			if matchHas(s, n) {
 				return true
 			}
@@ -458,9 +497,21 @@ func (x *simple) matchPseudo(n *html.Node, ctx *selCtx) bool {
 		if ctx != nil && ctx.scope != nil {
 			return n == ctx.scope
 		}
-		return n.Parent != nil && n.Parent.Type == html.DocumentNode
+		return isRootElement(n)
 	case "root":
-		return n.Parent != nil && n.Parent.Type == html.DocumentNode
+		return isRootElement(n)
+	case "host":
+		return ctx != nil && ctx.host == n && (x.list == nil || ctx.matchHost(x.list, n))
+	case "host-context":
+		if ctx == nil || ctx.host != n {
+			return false
+		}
+		for a := n; a != nil; a = parentElement(a) {
+			if ctx.matchHost(x.list, a) {
+				return true
+			}
+		}
+		return false
 	case "empty", "blank":
 		for c := n.FirstChild; c != nil; c = c.NextSibling {
 			switch c.Type {
@@ -514,12 +565,12 @@ func (x *simple) matchPseudo(n *html.Node, ctx *selCtx) bool {
 		return slices.Contains(x.args, strconv.Itoa(lv))
 	case "dir":
 		return x.args[0] == directionality(n)
-	case "link", "any-link":
-		if !htmlElement(n) || n.DataAtom != atom.A && n.DataAtom != atom.Area {
-			return false
-		}
-		_, ok := getAttr(n, "href")
-		return ok
+	case "link":
+		return isLink(n) && (ctx == nil || ctx.visited != n)
+	case "any-link":
+		return isLink(n)
+	case "visited":
+		return ctx != nil && ctx.visited == n
 	case "checked":
 		return isCheckedAttr(n)
 	case "default":
@@ -582,8 +633,22 @@ func (x *simple) matchPseudo(n *html.Node, ctx *selCtx) bool {
 	return false
 }
 
+// isLink tells that n is a hyperlink: an a or area with an href.
+func isLink(n *html.Node) bool {
+	if !htmlElement(n) || n.DataAtom != atom.A && n.DataAtom != atom.Area {
+		return false
+	}
+	_, ok := getAttr(n, "href")
+	return ok
+}
+
 // matchHas matches the relative selector s of :has() at the anchor n.
-func matchHas(s *selector, n *html.Node) bool {
+func matchHas(s *selector, n *html.Node) bool { return matchHasIn(s, n) }
+
+// matchHasIn matches the relative selector s of :has() at the anchor n,
+// which is a shadow root for the shadow host, whose children its tree
+// has.
+func matchHasIn(s *selector, n *html.Node) bool {
 	last := len(s.parts) - 1
 	var walk func(c *html.Node) bool
 	walk = func(c *html.Node) bool {
@@ -1200,6 +1265,8 @@ func (p *selParser) compound(s *selector, inner bool) *compound {
 		if local != "*" {
 			c.tag, c.tagLower = local, asciiLower(local)
 			s.spec[2]++
+		} else {
+			c.universal = true
 		}
 		empty = false
 	} else if uri, ok := p.ns[""]; ok && !inner {
@@ -1579,6 +1646,15 @@ func (p *selParser) pseudo(s *selector, c *compound, inner bool) bool {
 			return false
 		}
 		x.args = []string{asciiLower(v)}
+		s.spec[1]++
+	case "host", "host-context":
+		// A compound selector, matched in the tree the host is in.
+		sel := sub.complex(false, true)
+		if sub.err || sub.i < len(sub.s) || sel == nil || len(sel.parts) != 1 || sel.pseudo != "" {
+			return false
+		}
+		x.list = []*selector{sel}
+		s.spec = s.spec.add(sel.spec)
 		s.spec[1]++
 	default:
 		// :host(), :state() and the like, which match nothing here.

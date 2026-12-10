@@ -71,7 +71,6 @@ svg/path/bearing/absolute.svg
 svg/path/bearing/relative.svg
 svg/path/property/d-none.svg
 svg/path/property/mpath.svg
-svg/pservers/reftests/css-color-visited-currentcolor-svg-fill.html
 svg/pservers/reftests/gradient-color-interpolation.svg
 svg/pservers/reftests/gradient-inheritance-not-in-rendertree-01.tentative.svg
 svg/pservers/reftests/percent-encoded-fragment-fill-stroke.html

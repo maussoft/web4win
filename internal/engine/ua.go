@@ -59,6 +59,8 @@ sup { vertical-align: super; font-size: smaller }
 nobr { white-space: nowrap }
 center { text-align: -webkit-center }
 a:link, a[href] { color: #0000EE; text-decoration: underline; cursor: pointer }
+a:visited { color: #551A8B }
+slot { display: contents }
 mark { background-color: yellow; color: black }
 abbr[title], acronym[title] { text-decoration: underline }
 hr { color: gray; border-style: inset; border-width: 1px; margin: 0.5em auto; overflow: hidden }

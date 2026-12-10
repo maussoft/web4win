@@ -1,10 +1,4 @@
 # The reftests of css/selectors in the Web Platform Tests that fail, see runWPT.
-css/selectors/featureless-001.html
-css/selectors/featureless-002.html
-css/selectors/featureless-003.html
-css/selectors/featureless-004.html
-css/selectors/featureless-005.html
 css/selectors/first-line-bidi-001.html
 css/selectors/first-line-bidi-002.html
 css/selectors/invalidation/any-link-attribute-removal.html
-css/selectors/is-where-visited.html

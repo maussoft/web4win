@@ -60,6 +60,14 @@ type Document struct {
 	Root       *html.Node
 	filters    map[string]*svg.Filter // the SVG filters by id, see svgFilter
 	Title      string
+	// Visited reports whether a URL is in the history, for :visited
+	// besides the page itself; nil for none.
+	Visited func(url string) bool
+	// The shadow trees by host, in tree order, and the nodes assigned to
+	// the slots in them, see shadowdom.go.
+	shadows    map[*html.Node]*shadowTree
+	shadowList []*shadowTree
+	assigned   map[*html.Node][]*html.Node
 	Refresh    *Refresh
 	// canScroll holds the scroll buttons whose element can scroll their
 	// way, from the last layout, see scrollmarker.go.
@@ -173,13 +181,23 @@ func newDocument(root *html.Node, pageURL string) *Document {
 // newDocumentAt makes a document whose relative URLs resolve against base
 // when it has no <base> of its own.
 func newDocumentAt(root *html.Node, pageURL, base string) *Document {
+	return makeDocument(root, pageURL, base, false)
+}
+
+// makeDocument makes a document of a tree that the HTML parser made, or
+// the XML parser with xml, which leaves templates as they are.
+func makeDocument(root *html.Node, pageURL, base string, xml bool) *Document {
 	d := &Document{
-		URL: pageURL, baseURL: base, Root: root,
+		URL: pageURL, baseURL: base, Root: root, xml: xml,
 		uaSheet: &sheetSource{sheet: uaSheet, ua: true},
 		Images:  map[string]image.Image{}, failed: map[string]bool{}, wanted: map[string]bool{},
 		Values: map[*html.Node]string{}, Checked: map[*html.Node]bool{}, inline: map[string][]css.Decl{},
 	}
+	if !xml {
+		d.attachShadowRoots(root, nil)
+	}
 	d.scan()
+	d.assignSlots()
 	return d
 }
 
@@ -337,6 +355,11 @@ func (d *Document) scan() {
 				}
 			case atom.Math:
 				return
+			case atom.Template:
+				// The contents of a template are not in the document.
+				if htmlElement(n) {
+					return
+				}
 			}
 		}
 		for c := n.FirstChild; c != nil; c = c.NextSibling {
@@ -810,7 +833,11 @@ func FormOf(n *html.Node) *html.Node {
 }
 
 // sheets returns the style sheets in cascade order.
-func (d *Document) sheets() []*sheetSource {
+func (d *Document) sheets() []*sheetSource { return d.sheetsFrom(d.slots) }
+
+// sheetsFrom returns the style sheets of slots in cascade order, after
+// those of the UA.
+func (d *Document) sheetsFrom(slots []*sheetSlot) []*sheetSource {
 	out := []*sheetSource{d.uaSheet}
 	if d.Quirks() {
 		out = append(out, uaQuirksSheet)
@@ -862,7 +889,7 @@ func (d *Document) sheets() []*sheetSource {
 			out = append(out, src)
 		}
 	}
-	walk(d.slots, "", "", 0)
+	walk(slots, "", "", 0)
 	return out
 }
 
@@ -882,14 +909,21 @@ func (d *Document) cascade(fonts FontSource, vw, vh, scale float64) {
 	if d.index == nil {
 		if !d.langMarked {
 			markLanguages(d.Root, "")
+			for _, t := range d.shadowList {
+				markLanguages(t.root, attrVal(t.host, langAttr))
+			}
 			d.langMarked = true
 		}
 		d.index = compileRules(d.sheets(), d.xml)
+		d.compileShadows()
 		d.styles = nil
 		d.faces, d.fontCache, d.featVals, d.palettes = nil, nil, nil, nil
 	}
 	d.mediaEnv = css.MediaEnv{Width: vw / scale, Height: vh / scale}
 	changed := d.index.updateMedia(d.mediaEnv)
+	for _, t := range d.shadowList {
+		changed = t.index.updateMedia(d.mediaEnv) || changed
+	}
 	if changed {
 		d.fontCache, d.featVals = nil, nil
 	}
@@ -901,6 +935,9 @@ func (d *Document) cascade(fonts FontSource, vw, vh, scale float64) {
 	d.cqSizesUsed, d.cqAny = false, false
 	d.index.container = func(conds [][]css.ContainerCond, n *html.Node) bool { return d.containerMatch(conds, n, nil) }
 	d.index.ctx.targetCurrent = map[*html.Node]bool{}
+	for _, t := range d.shadowList {
+		t.index.container, t.index.ctx.targetCurrent = d.index.container, d.index.ctx.targetCurrent
+	}
 	d.layoutStates = false
 	root := rootStyle(vw, vh, scale)
 	root.fonts = newStyleFonts(fonts, d)
@@ -915,9 +952,10 @@ func (d *Document) cascade(fonts FontSource, vw, vh, scale float64) {
 
 // cascader computes the styles of elements, see cascade.
 type cascader struct {
-	d   *Document
-	buf []*compiledRule
-	anc ancestorFilter // of the element being styled
+	d         *Document
+	buf, vbuf []*compiledRule
+	anc       ancestorFilter // of the element being styled
+	tree      *shadowTree    // of the elements being styled, nil for the document
 }
 
 // kids computes the styles of the children of n, whose style is parent,
@@ -935,19 +973,49 @@ func (cx *cascader) kids(n *html.Node, parent *Style) {
 	// The first legend of a fieldset that is not floated or out of
 	// the flow is its rendered legend.
 	legend := n.DataAtom == atom.Fieldset && htmlElement(n) && parent.Display != "contents"
-	for c := n.FirstChild; c != nil; c = c.NextSibling {
+	// The children in the flat tree: those of a shadow tree, or the
+	// nodes assigned to a slot, which are in the tree of its host.
+	tree, inner := cx.tree, cx.tree
+	if t := d.shadows[n]; t != nil {
+		inner = t
+	} else if _, ok := d.assigned[n]; ok && tree != nil {
+		inner = tree.outer
+	}
+	d.flatChildren(n, func(c *html.Node) {
 		if c.Type != html.ElementNode {
-			continue
+			return
 		}
 		parent := outer
 		if dc != nil && c != summary {
 			parent = dc
 		}
 		if c.Namespace == "svg" && c.Data != "svg" || c.Namespace == "math" && c.Data != "math" {
-			continue
+			return
 		}
+		cx.tree = inner
 		cx.element(c, parent, n == d.Root, &legend)
+	})
+	cx.tree = tree
+}
+
+// match returns the rules that match element c: those of its tree, and
+// for a shadow host those of its shadow tree.
+func (cx *cascader) match(c *html.Node, buf []*compiledRule) []*compiledRule {
+	ix := cx.d.index
+	if cx.tree != nil {
+		ix = cx.tree.index
 	}
+	buf = ix.matchIn(c, buf, &cx.anc)
+	if t := cx.d.shadows[c]; t != nil {
+		for _, r := range t.index.match(c, nil) {
+			if !r.ua {
+				in := *r
+				in.inner = true
+				buf = append(buf, &in)
+			}
+		}
+	}
+	return buf
 }
 
 // element computes the style of element c, whose parent has style
@@ -956,7 +1024,7 @@ func (cx *cascader) kids(n *html.Node, parent *Style) {
 // which it then clears when c is.
 func (cx *cascader) element(c *html.Node, parent *Style, root bool, legend *bool) {
 	d := cx.d
-	cx.buf = d.index.matchIn(c, cx.buf, &cx.anc)
+	cx.buf = cx.match(c, cx.buf)
 	buf := cx.buf
 	var inl []css.Decl
 	if sa, ok := getAttr(c, "style"); ok && sa != "" {
@@ -970,6 +1038,16 @@ func (cx *cascader) element(c *html.Node, parent *Style, root bool, legend *bool
 	h := hints(c, parent.units(), d.container)
 	elem := &elemCtx{c, d.xml}
 	st := computeStyle(declsFor(buf, inl, h, "", d.baseURL), parent, elem)
+	if link := d.visitedLink(c); link != nil {
+		ix := d.index
+		if cx.tree != nil {
+			ix = cx.tree.index
+		}
+		ix.ctx.visited = link
+		cx.vbuf = cx.match(c, cx.vbuf)
+		ix.ctx.visited = nil
+		st.takeVisited(computeStyle(declsFor(cx.vbuf, inl, h, "", d.baseURL), parent, elem))
+	}
 	d.index.animate(st, parent)
 	st.finish(parent)
 	if root {

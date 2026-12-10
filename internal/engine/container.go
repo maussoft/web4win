@@ -189,7 +189,8 @@ func (d *Document) restyleContainers() {
 			ok = ok && dirty(n)
 		}
 	}
-	if !ok {
+	// Shadow trees are restyled as a whole.
+	if !ok || d.shadowList != nil {
 		d.styles = nil
 		return
 	}

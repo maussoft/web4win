@@ -1272,14 +1272,13 @@ func (p *gdiPainter) paint(ops []engine.Op, sx0, sy0 float64) {
 			var adv []int32
 			if op.RTL {
 				opts = etoRTLReading
-				// Windows reorders the run, so it is not given advances
-				// in logical order: the spacing stays in whole pixels.
-				if op.Spacing != 0 {
-					procSetTextCharacterExtra.Call(hdc, uintptr(rnd(op.Spacing)))
-				}
-			} else if op.Spacing != 0 {
+			}
+			if op.Spacing != 0 {
 				// Each glyph where the layout put it, with the spacing
-				// to the fraction of a pixel.
+				// to the fraction of a pixel and none after the letters
+				// of cursive scripts. The advances are in logical order,
+				// also of a right-to-left run: the language pack gives
+				// them to Uniscribe as its logical widths.
 				adv = spacedAdvances(op.Text, f.extents(u), op.X-sx-math.Round(op.X-sx), op.Spacing, engine.Spaced)
 				dx = uintptr(unsafe.Pointer(&adv[0]))
 			}
@@ -1298,9 +1297,6 @@ func (p *gdiPainter) paint(ops []engine.Op, sx0, sy0 float64) {
 				deleteObject(pen)
 			}
 			runtime.KeepAlive(adv) // dx points into it
-			if op.RTL && op.Spacing != 0 {
-				procSetTextCharacterExtra.Call(hdc, 0)
-			}
 		case engine.OpImage:
 			x0, y0 := rnd(op.R.X-sx), rnd(op.R.Y-sy)
 			x1, y1 := rnd(op.R.X+op.R.W-sx), rnd(op.R.Y+op.R.H-sy)
