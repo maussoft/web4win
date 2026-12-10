@@ -512,7 +512,8 @@ func (s *Style) containIntrinsic(prop, v string) {
 		return
 	case prop == "contain-intrinsic-size":
 		s.CISW, s.CISH = sizes[0], sizes[len(sizes)-1]
-	case prop == "contain-intrinsic-width" || prop == "contain-intrinsic-inline-size":
+	case prop == "contain-intrinsic-width" || prop == "contain-intrinsic-inline-size" && !wmOf(s).vertical() ||
+		prop == "contain-intrinsic-block-size" && wmOf(s).vertical():
 		s.CISW = sizes[0]
 	default:
 		s.CISH = sizes[0]

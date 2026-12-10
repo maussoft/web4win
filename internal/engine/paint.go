@@ -43,6 +43,29 @@ type painter struct {
 	// or something in it blends: its background then is in the group,
 	// not on the canvas.
 	rootGroup bool
+	// While the lines of a box in a frame of a writing mode are painted,
+	// curT maps them onto the page: the operations from segStart on and
+	// the links from segLinks on are mapped when it changes, see setT.
+	curT               *affine
+	segStart, segLinks int
+}
+
+// setT maps what was painted since the last call by the transform then,
+// and returns it; from now on t applies, nil for none.
+func (p *painter) setT(t *affine) *affine {
+	old := p.curT
+	if old != nil {
+		ops := *p.ops
+		for i := p.segStart; i < len(ops); i++ {
+			mapOp(&ops[i], *old)
+		}
+		for i := p.segLinks; i < len(p.page.Links); i++ {
+			p.page.Links[i].R = mapRect(*old, p.page.Links[i].R)
+		}
+	}
+	p.curT = t
+	p.segStart, p.segLinks = len(*p.ops), len(p.page.Links)
+	return old
 }
 
 func (p *painter) emit(op Op) {
@@ -61,6 +84,9 @@ func (p *painter) emit(op Op) {
 func (p *painter) extent(r Rect) {
 	if p.fixed || r.W <= 0 && r.H <= 0 {
 		return
+	}
+	if p.curT != nil {
+		r = mapRect(*p.curT, r)
 	}
 	if t, ok := p.top(); ok {
 		r = r.Intersect(t)
@@ -88,7 +114,7 @@ func (p *painter) top() (Rect, bool) {
 }
 
 func (p *painter) pushClip(r Rect) {
-	if t, ok := p.top(); ok {
+	if t, ok := p.top(); ok && p.curT == nil {
 		r = r.Intersect(t)
 	}
 	p.reclip(clipArea{r: r})
@@ -96,6 +122,16 @@ func (p *painter) pushClip(r Rect) {
 
 // reclip clips to c again, as it was before it was popped.
 func (p *painter) reclip(c clipArea) {
+	if p.curT != nil {
+		// In the frame of the lines: what the clip keeps on the page.
+		r := mapRect(*p.curT, c.r)
+		if t, ok := p.top(); ok {
+			r = r.Intersect(t)
+		}
+		p.clips = append(p.clips, clipArea{r: r})
+		p.emit(Op{Kind: OpClip, R: c.r, Pts: c.pts})
+		return
+	}
 	p.clips = append(p.clips, c)
 	p.emit(Op{Kind: OpClip, R: c.r, Pts: c.pts})
 }
@@ -861,6 +897,10 @@ func (p *painter) outsideClip(b, k *Box, f func()) {
 
 // lines paints the line boxes of a block container and its list marker.
 func (p *painter) lines(b *Box) {
+	if b.lineT != nil {
+		old := p.setT(b.lineT)
+		defer p.setT(old)
+	}
 	if b.st.Visibility == "visible" {
 		for _, op := range b.markerOp {
 			p.emit(op)
@@ -879,6 +919,9 @@ func (p *painter) lines(b *Box) {
 				p.emit(Op{Kind: OpFill, R: Rect{x0, ln.baseline + ln.firstShift - f.Ascent(), x1 - x0, f.Ascent() + f.Descent()}, Color: fls.BgColor})
 			}
 		}
+		if b.lineT != nil {
+			p.setT(lineMap(b, ln))
+		}
 		for i := range ln.frags {
 			fr := &ln.frags[i]
 			if f := fadedInline(b, fr.box); f != nil {
@@ -889,6 +932,9 @@ func (p *painter) lines(b *Box) {
 			}
 			p.frag(fr, ln)
 		}
+	}
+	if b.lineT != nil {
+		p.setT(b.lineT)
 	}
 	// An inline with opacity or a filter is painted as a group, after
 	// the rest.
@@ -912,11 +958,17 @@ func (p *painter) lines(b *Box) {
 			}
 			end := p.group(f, &gst, inlineRect(b, f))
 			for _, ln := range b.lines[i:j] {
+				if b.lineT != nil {
+					p.setT(lineMap(b, ln))
+				}
 				for k := range ln.frags {
 					if fadedInline(b, ln.frags[k].box) == f {
 						p.frag(&ln.frags[k], ln)
 					}
 				}
+			}
+			if b.lineT != nil {
+				p.setT(b.lineT)
 			}
 			if j == len(b.lines) && clipsInline(f) {
 				// The outlines too are clipped and masked.
@@ -1038,7 +1090,10 @@ func (p *painter) frag(fr *frag, ln *line) {
 		p.text(fr)
 	case fAtomic:
 		if !p.stacks(fr.box) {
+			// On the page, not in the frame of the line.
+			t := p.setT(nil)
 			p.atomic(fr.box)
+			p.setT(t)
 		}
 	}
 }

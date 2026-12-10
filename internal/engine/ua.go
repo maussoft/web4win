@@ -28,26 +28,26 @@ table:is([rules=none i], [rules=groups i], [rules=rows i], [rules=cols i], [rule
   > :is(tr, thead > tr, tbody > tr, tfoot > tr) > :is(td, th) { border-color: black }
 colgroup { display: table-column-group }
 body { margin: 8px }
-p, dl, multicol { margin: 1em 0 }
-blockquote, figure { margin: 1em 40px }
+p, dl, multicol { margin-block: 1em }
+blockquote, figure { margin-block: 1em; margin-inline: 40px }
 dd { margin-inline-start: 40px }
 address, cite, dfn, em, i, var { font-style: italic }
 b, strong { font-weight: bolder }
 :where(:heading) { font-weight: bold }
-:where(:heading(1)) { font-size: 2em; margin: 0.67em 0 }
-:where(:heading(2)) { font-size: 1.5em; margin: 0.83em 0 }
-:where(:heading(3)) { font-size: 1.17em; margin: 1em 0 }
-:where(:heading(4)) { margin: 1.33em 0 }
-:where(:heading(5)) { font-size: 0.83em; margin: 1.67em 0 }
-:where(:heading(6, 7, 8, 9)) { font-size: 0.67em; margin: 2.33em 0 }
-article h1, aside h1, nav h1, section h1 { font-size: 1.5em; margin: 0.83em 0 }
-pre, listing, xmp, plaintext { white-space: pre; margin: 1em 0 }
+:where(:heading(1)) { font-size: 2em; margin-block: 0.67em }
+:where(:heading(2)) { font-size: 1.5em; margin-block: 0.83em }
+:where(:heading(3)) { font-size: 1.17em; margin-block: 1em }
+:where(:heading(4)) { margin-block: 1.33em }
+:where(:heading(5)) { font-size: 0.83em; margin-block: 1.67em }
+:where(:heading(6, 7, 8, 9)) { font-size: 0.67em; margin-block: 2.33em }
+article h1, aside h1, nav h1, section h1 { font-size: 1.5em; margin-block: 0.83em }
+pre, listing, xmp, plaintext { white-space: pre; margin-block: 1em }
 pre, code, kbd, samp, tt, listing, xmp, plaintext { font-family: monospace; text-autospace: no-autospace }
 pre code, pre kbd, pre samp, pre tt { font-size: 1em }
 textarea { font-family: monospace }
-ul, ol, menu, dir { margin: 1em 0; padding-inline-start: 40px; counter-reset: list-item }
+ul, ol, menu, dir { margin-block: 1em; padding-inline-start: 40px; counter-reset: list-item }
 ol { list-style-type: decimal }
-ul ul, ol ul, ul ol, ol ol, menu ul, ul menu { margin-top: 0; margin-bottom: 0 }
+ul ul, ol ul, ul ol, ol ol, menu ul, ul menu { margin-block: 0 }
 ul ul, ol ul, menu ul { list-style-type: circle }
 ul ul ul, ul ol ul, ol ul ul, ol ol ul { list-style-type: square }
 u, ins { text-decoration: underline }

@@ -759,7 +759,7 @@ func computeStyle(decls []matched, parent *Style, elem *elemCtx) *Style {
 		}
 	}
 	for _, m := range decls {
-		if m.d.Prop == "color" || m.d.Prop == "direction" {
+		if m.d.Prop == "color" || m.d.Prop == "direction" || m.d.Prop == "writing-mode" {
 			s.set(m.d.Prop, m.d.Value, parent, base(m))
 		}
 	}

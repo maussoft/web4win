@@ -1,20 +1,6 @@
 # The reftests of css/css-values in the Web Platform Tests that fail, see runWPT.
-css/css-values/ch-unit-002.html
-css/css-values/ch-unit-003.html
-css/css-values/ch-unit-004.html
-css/css-values/ch-unit-009.html
-css/css-values/ch-unit-010.html
-css/css-values/ch-unit-011.html
-css/css-values/ch-unit-012.html
 css/css-values/ch-unit-017.html
 css/css-values/ch-unit-019.html
-css/css-values/ic-unit-002.html
-css/css-values/ic-unit-003.html
-css/css-values/ic-unit-004.html
-css/css-values/ic-unit-009.html
-css/css-values/ic-unit-010.html
-css/css-values/ic-unit-011.html
-css/css-values/ic-unit-012.html
 css/css-values/min-max-percentage-length-interpolation.html
 css/css-values/urls/cross-origin/url-image-cross-origin-anonymous.sub.html
 css/css-values/urls/cross-origin/url-image-cross-origin-use-credentials.sub.html

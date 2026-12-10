@@ -35,15 +35,18 @@ type layouter struct {
 	balanceTrial  bool    // lines are laid out to find how to balance them
 	root          *Box
 	depth         int
-	flexStruts    map[*Box]float64 // collapsed flex items: the cross size of their lines
-	clamp         *clampCtx        // the line-clamp container whose lines are laid out
-	ellLine       bool             // the line being finished has only a block ellipsis, see ellipsisBesideFloats
-	spanCtx       *Box             // the multi-column container whose content is laid out, for spanners
-	frag          *fragCtx         // how that container breaks its content
-	spanned       [][3]float64     // where the spanners laid out so far start, their height with the margin below, and where their border box ends
-	afterSpan     bool             // a spanner was the last box laid out, its bottom margin is pending
-	measureCell   *Box             // the cell of a table with a height whose rows are measured
-	edgeWrap      bool             // itemizing a ruby base or annotation to break it: inline box edges break as their nearest common ancestor allows, see rubyBreaks
+	flexStruts    map[*Box]float64   // collapsed flex items: the cross size of their lines
+	clamp         *clampCtx          // the line-clamp container whose lines are laid out
+	ellLine       bool               // the line being finished has only a block ellipsis, see ellipsisBesideFloats
+	spanCtx       *Box               // the multi-column container whose content is laid out, for spanners
+	frag          *fragCtx           // how that container breaks its content
+	spanned       [][3]float64       // where the spanners laid out so far start, their height with the margin below, and where their border box ends
+	afterSpan     bool               // a spanner was the last box laid out, its bottom margin is pending
+	measureCell   *Box               // the cell of a table with a height whose rows are measured
+	edgeWrap      bool               // itemizing a ruby base or annotation to break it: inline box edges break as their nearest common ancestor allows, see rubyBreaks
+	views         map[viewKey]*Style // the styles as frames see them, see view
+	edgeW         map[*Box]float64   // what the percentages of the edges of frame roots are of, while laid out
+	pvw, pvh      float64            // the size of the viewport on the page, where vw and vh are that of the frame of the page
 }
 
 func (l *layouter) font(st *Style) Font {
@@ -329,6 +332,9 @@ func (f *floats) place(w, h, y, x0, x1 float64, left bool) (float64, float64) {
 // ---- box model ----
 
 func (l *layouter) resolveEdges(b *Box, cbW float64) {
+	if w, ok := l.edgeW[b]; ok {
+		cbW = w // a frame root, see frameLayout
+	}
 	st := b.st
 	b.legendExtra, b.legendOff = 0, 0
 	if b.kind == kTable && st.BorderCollapse && b.coll == nil {
@@ -533,6 +539,9 @@ func shift(b *Box, dx, dy float64) {
 	b.staticY += dy
 	b.baseline += dy
 	b.lastBase += dy
+	if b.fr != nil {
+		return // its content is in its own frame, which moves with it
+	}
 	for _, ln := range b.lines {
 		ln.y += dy
 		ln.baseline += dy
@@ -617,6 +626,9 @@ func relativeOffset(st *Style, cbW, cbH float64, rtl bool) (float64, float64) {
 // wide. It returns the bottom of its border box; the bottom margin stays
 // in mc to collapse with what follows.
 func (l *layouter) layoutBlockLevel(b *Box, x, y, cbW, cbH float64, mc *margins, fl *floats) float64 {
+	if b.fr != nil {
+		return l.frameBlock(b, x, y, cbW, cbH, mc, fl)
+	}
 	cbH = l.measuredCellPct(b, cbH)
 	l.resolveEdges(b, cbW)
 	st := b.st
@@ -1515,6 +1527,10 @@ func (l *layouter) layoutFloat(k *Box, parent *Box, y float64, fl *floats) {
 // a float, a positioned box) with its margin box at (0, 0). Its width is
 // its specified width or shrinks to fit.
 func (l *layouter) layoutAtomic(b *Box, cbW, cbH float64) {
+	if b.fr != nil {
+		l.frameLayout(b, -1, -1, cbW, cbH)
+		return
+	}
 	if b.rubyCol {
 		l.layoutRubyColumn(b)
 		return
@@ -1575,8 +1591,8 @@ func (l *layouter) layoutAtomic(b *Box, cbW, cbH float64) {
 // ---- absolute positioning ----
 
 func (l *layouter) containingBlock(b *Box) Rect {
-	r, _ := l.containingBlockOf(b)
-	return r
+	r, cbBox := l.containingBlockOf(b)
+	return l.cbInFrame(r, cbBox, b)
 }
 
 // containingBlockOf returns the containing block of the positioned box b
@@ -1664,6 +1680,11 @@ func absSelfAlign(b *Box, cbRTL bool, axis int) string {
 
 func (l *layouter) layoutAbsolute(b *Box) {
 	cb, cbBox := l.containingBlockOf(b)
+	cb = l.cbInFrame(cb, cbBox, b)
+	if b.fr != nil {
+		l.frameAbsolute(b, cb)
+		return
+	}
 	if cbBox == nil {
 		cbBox = l.root
 	}

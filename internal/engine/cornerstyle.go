@@ -51,7 +51,10 @@ func (s *Style) cornerSet(name string) ([]int, bool) {
 	if s.Direction == "rtl" {
 		start, end = 1, 0
 	}
-	bottom := func(i int) int { return 3 - i } // the corner below
+	// The corners of the logical box, on the page in the writing mode.
+	lin := wmOf(s).linear()
+	at := func(i int) int { return physCorner(lin, i) }
+	bottom := func(i int) int { return at(3 - i) } // the corner at the block end
 	switch name {
 	case "top-left":
 		return []int{0}, true
@@ -62,9 +65,9 @@ func (s *Style) cornerSet(name string) ([]int, bool) {
 	case "bottom-left":
 		return []int{3}, true
 	case "start-start":
-		return []int{start}, true
+		return []int{at(start)}, true
 	case "start-end":
-		return []int{end}, true
+		return []int{at(end)}, true
 	case "end-start":
 		return []int{bottom(start)}, true
 	case "end-end":
@@ -78,13 +81,13 @@ func (s *Style) cornerSet(name string) ([]int, bool) {
 	case "left":
 		return []int{0, 3}, true
 	case "block-start":
-		return []int{start, end}, true
+		return []int{at(start), at(end)}, true
 	case "block-end":
 		return []int{bottom(start), bottom(end)}, true
 	case "inline-start":
-		return []int{start, bottom(start)}, true
+		return []int{at(start), bottom(start)}, true
 	case "inline-end":
-		return []int{end, bottom(end)}, true
+		return []int{at(end), bottom(end)}, true
 	}
 	return nil, false
 }

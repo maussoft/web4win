@@ -1,5 +1,3 @@
 # The reftests of css/css-tables in the Web Platform Tests that fail, see runWPT.
-css/css-tables/baseline-vertical.html
-css/css-tables/height-distribution/td-different-subpixel-padding-in-same-row-vertical-rl.html
 css/css-tables/paint/col-paint-vrl-rtl.html
 css/css-tables/table-cell-percent-height-row-groups-print.html

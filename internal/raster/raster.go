@@ -859,67 +859,11 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
 			if !ok {
 				continue
 			}
-			dst := cur()
-			stroke := op.Width > 0 && op.Stroke.A > 0
-			var mask *image.Alpha
-			if f.aliased || stroke {
-				mask = image.NewAlpha(dst.Bounds())
-				if stroke {
-					// Only around the text, for the stroke.
-					pad := f.asc + f.desc + op.Width
-					w := f.Width(op.Text) + math.Abs(op.Spacing)*float64(len([]rune(op.Text)))
-					r := image.Rect(int(op.X-sx-pad), int(op.Y-sy-pad), int(op.X-sx+w+pad), int(op.Y-sy+pad))
-					mask = image.NewAlpha(r.Intersect(dst.Bounds()))
-				}
+			if op.Rot%4 != 0 {
+				drawTurned(cur(), f, op, sx, sy)
+				continue
 			}
-			d := font.Drawer{Dst: dst, Src: image.NewUniform(rgba(op.Color)), Face: f.face,
-				Dot: fixed.Point26_6{X: fixed.Int26_6(math.Round(op.X-sx) * 64), Y: fixed.Int26_6(math.Round(op.Y-sy) * 64)}}
-			if mask != nil {
-				d.Dst, d.Src = mask, image.Opaque
-			}
-			text := dropIgnorable(op.Text)
-			if f.shapes() {
-				var ct *colorTarget
-				if !op.Mono {
-					ct = &colorTarget{dst: dst, text: rgba(op.Color), aliased: f.aliased}
-				}
-				f.drawShaped(&d, ct, keepJoiners(op.Text), keepJoinersIn(op.Ctx), op.RTL, op.Spacing)
-			} else if op.RTL {
-				text = engine.VisualText(text)
-			}
-			if f.shapes() {
-			} else if op.Spacing != 0 {
-				rs := []rune(text)
-				for i, r := range rs {
-					d.DrawString(string(r))
-					if engine.SpacedAt(rs, i, spacedRune, op.RTL) {
-						d.Dot.X += fixed.Int26_6(op.Spacing * 64)
-					}
-				}
-			} else {
-				d.DrawString(text)
-			}
-			if mask != nil {
-				var sm *image.Alpha
-				if stroke {
-					sm = strokeMask(mask, op.Width, f.aliased)
-				}
-				if f.aliased {
-					for i, v := range mask.Pix {
-						if v >= 128 {
-							mask.Pix[i] = 255
-						} else {
-							mask.Pix[i] = 0
-						}
-					}
-				}
-				if op.Color.A > 0 {
-					draw.DrawMask(dst, mask.Rect, image.NewUniform(rgba(op.Color)), image.Point{}, mask, mask.Rect.Min, draw.Over)
-				}
-				if sm != nil {
-					draw.DrawMask(dst, sm.Rect, image.NewUniform(rgba(op.Stroke)), image.Point{}, sm, sm.Rect.Min, draw.Over)
-				}
-			}
+			drawText(cur(), f, op, sx, sy)
 		case engine.OpImage:
 			// Rounded like fills, so an image lines up with boxes.
 			r := image.Rect(int(math.Round(op.R.X-sx)), int(math.Round(op.R.Y-sy)), int(math.Round(op.R.X+op.R.W-sx)), int(math.Round(op.R.Y+op.R.H-sy)))
@@ -1361,4 +1305,126 @@ func strokeMask(m *image.Alpha, w float64, aliased bool) *image.Alpha {
 		}
 	}
 	return out
+}
+
+// drawText draws the text of op, which is in font f, on dst; sx and sy
+// are the scroll position.
+func drawText(dst draw.Image, f *Font, op engine.Op, sx, sy float64) {
+	stroke := op.Width > 0 && op.Stroke.A > 0
+	var mask *image.Alpha
+	if f.aliased || stroke {
+		mask = image.NewAlpha(dst.Bounds())
+		if stroke {
+			// Only around the text, for the stroke.
+			pad := f.asc + f.desc + op.Width
+			w := f.Width(op.Text) + math.Abs(op.Spacing)*float64(len([]rune(op.Text)))
+			r := image.Rect(int(op.X-sx-pad), int(op.Y-sy-pad), int(op.X-sx+w+pad), int(op.Y-sy+pad))
+			mask = image.NewAlpha(r.Intersect(dst.Bounds()))
+		}
+	}
+	d := font.Drawer{Dst: dst, Src: image.NewUniform(rgba(op.Color)), Face: f.face,
+		Dot: fixed.Point26_6{X: fixed.Int26_6(math.Round(op.X-sx) * 64), Y: fixed.Int26_6(math.Round(op.Y-sy) * 64)}}
+	if mask != nil {
+		d.Dst, d.Src = mask, image.Opaque
+	}
+	text := dropIgnorable(op.Text)
+	if f.shapes() {
+		var ct *colorTarget
+		if !op.Mono {
+			ct = &colorTarget{dst: dst, text: rgba(op.Color), aliased: f.aliased}
+		}
+		f.drawShaped(&d, ct, keepJoiners(op.Text), keepJoinersIn(op.Ctx), op.RTL, op.Spacing)
+	} else if op.RTL {
+		text = engine.VisualText(text)
+	}
+	if f.shapes() {
+	} else if op.Spacing != 0 {
+		rs := []rune(text)
+		for i, r := range rs {
+			d.DrawString(string(r))
+			if engine.SpacedAt(rs, i, spacedRune, op.RTL) {
+				d.Dot.X += fixed.Int26_6(op.Spacing * 64)
+			}
+		}
+	} else {
+		d.DrawString(text)
+	}
+	if mask != nil {
+		var sm *image.Alpha
+		if stroke {
+			sm = strokeMask(mask, op.Width, f.aliased)
+		}
+		if f.aliased {
+			for i, v := range mask.Pix {
+				if v >= 128 {
+					mask.Pix[i] = 255
+				} else {
+					mask.Pix[i] = 0
+				}
+			}
+		}
+		if op.Color.A > 0 {
+			draw.DrawMask(dst, mask.Rect, image.NewUniform(rgba(op.Color)), image.Point{}, mask, mask.Rect.Min, draw.Over)
+		}
+		if sm != nil {
+			draw.DrawMask(dst, sm.Rect, image.NewUniform(rgba(op.Stroke)), image.Point{}, sm, sm.Rect.Min, draw.Over)
+		}
+	}
+}
+
+// drawTurned draws text that is turned op.Rot quarter turns clockwise
+// about its origin: drawn straight in an image of its own, which is
+// turned and put on dst.
+func drawTurned(dst draw.Image, f *Font, op engine.Op, sx, sy float64) {
+	pad := math.Ceil(f.asc+f.desc) + 2 + op.Width
+	w := f.Width(op.Text) + math.Abs(op.Spacing)*float64(len([]rune(op.Text)))
+	// The straight text, with its origin at (pad, pad).
+	tw, th := int(math.Ceil(w+2*pad)), int(2*pad)
+	if tw <= 0 || tw > 20000 {
+		return
+	}
+	tmp := image.NewRGBA(image.Rect(0, 0, tw, th))
+	top := op
+	top.X, top.Y, top.Rot = pad, pad, 0
+	drawText(tmp, f, top, 0, 0)
+	// The origin on dst, rounded as straight text is.
+	ox, oy := math.Round(op.X-sx), math.Round(op.Y-sy)
+	rot := op.Rot % 4
+	var rw, rh int
+	if rot == 2 {
+		rw, rh = tw, th
+	} else {
+		rw, rh = th, tw
+	}
+	out := image.NewRGBA(image.Rect(0, 0, rw, rh))
+	for y := 0; y < th; y++ {
+		for x := 0; x < tw; x++ {
+			i := tmp.PixOffset(x, y)
+			if tmp.Pix[i+3] == 0 {
+				continue
+			}
+			var nx, ny int
+			switch rot {
+			case 1: // clockwise: (x, y) goes to (th-1-y, x)
+				nx, ny = th-1-y, x
+			case 2:
+				nx, ny = tw-1-x, th-1-y
+			default:
+				nx, ny = y, tw-1-x
+			}
+			copy(out.Pix[out.PixOffset(nx, ny):], tmp.Pix[i:i+4])
+		}
+	}
+	// Where the origin (pad, pad) of tmp went in out.
+	var px, py float64
+	switch rot {
+	case 1:
+		px, py = float64(th)-pad, pad
+	case 2:
+		px, py = float64(tw)-pad, float64(th)-pad
+	default:
+		px, py = pad, float64(tw)-pad
+	}
+	r := image.Rect(int(ox-px), int(oy-py), int(ox-px)+rw, int(oy-py)+rh)
+	draw.Draw(dst, r, out, image.Point{}, draw.Over)
 }

@@ -940,7 +940,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		"contain-intrinsic-inline-size", "contain-intrinsic-block-size":
 		s.containIntrinsic(prop, lv)
 	case "inset-inline", "inset-block", "inset-inline-start", "inset-inline-end", "inset-block-start", "inset-block-end":
-		// Logical offsets, for horizontal left-to-right text.
+		// Logical offsets, on the sides of the writing mode.
 		f := css.Fields(lv)
 		if len(f) == 0 || len(f) > 2 || len(f) > 1 && strings.Count(prop, "-") > 1 || !s.validParts("top", f) {
 			return
@@ -949,26 +949,31 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		if len(f) > 1 {
 			second = f[1]
 		}
+		is, ie, bs, be := s.physSideOf("inline-start"), s.physSideOf("inline-end"), s.physSideOf("block-start"), s.physSideOf("block-end")
 		switch prop {
 		case "inset-inline":
-			s.set("left", f[0], parent, baseURL)
-			s.set("right", second, parent, baseURL)
+			s.set(is, f[0], parent, baseURL)
+			s.set(ie, second, parent, baseURL)
 		case "inset-block":
-			s.set("top", f[0], parent, baseURL)
-			s.set("bottom", second, parent, baseURL)
+			s.set(bs, f[0], parent, baseURL)
+			s.set(be, second, parent, baseURL)
 		case "inset-inline-start":
-			s.set("left", f[0], parent, baseURL)
+			s.set(is, f[0], parent, baseURL)
 		case "inset-inline-end":
-			s.set("right", f[0], parent, baseURL)
+			s.set(ie, f[0], parent, baseURL)
 		case "inset-block-start":
-			s.set("top", f[0], parent, baseURL)
+			s.set(bs, f[0], parent, baseURL)
 		case "inset-block-end":
-			s.set("bottom", f[0], parent, baseURL)
+			s.set(be, f[0], parent, baseURL)
 		}
 	case "width", "height", "min-width", "min-height", "max-width", "max-height",
 		"inline-size", "block-size", "min-inline-size", "max-inline-size", "min-block-size", "max-block-size":
 		if m, ok := logicalSizes[prop]; ok {
 			prop = m
+			if wmOf(s).vertical() {
+				// The inline size is the height in a vertical writing mode.
+				prop = strings.NewReplacer("width", "height", "height", "width").Replace(prop)
+			}
 		}
 		l, ok, sized := s.sizeValue(lv)
 		if sized {
@@ -1058,43 +1063,44 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			}
 			return f[0]
 		}
-		// The inline start is on the right in right-to-left text.
-		start, end := "-left", "-right"
-		if s.Direction == "rtl" {
-			start, end = end, start
-		}
+		// The sides of the writing mode and the direction.
+		start, end := "-"+s.physSideOf("inline-start"), "-"+s.physSideOf("inline-end")
+		top, bottom := "-"+s.physSideOf("block-start"), "-"+s.physSideOf("block-end")
 		switch rest {
 		case "inline":
 			s.set(kind+start, pick(0), parent, baseURL)
 			s.set(kind+end, pick(1), parent, baseURL)
 		case "block":
-			s.set(kind+"-top", pick(0), parent, baseURL)
-			s.set(kind+"-bottom", pick(1), parent, baseURL)
+			s.set(kind+top, pick(0), parent, baseURL)
+			s.set(kind+bottom, pick(1), parent, baseURL)
 		case "inline-start":
 			s.set(kind+start, f[0], parent, baseURL)
 		case "inline-end":
 			s.set(kind+end, f[0], parent, baseURL)
 		case "block-start":
-			s.set(kind+"-top", f[0], parent, baseURL)
+			s.set(kind+top, f[0], parent, baseURL)
 		case "block-end":
-			s.set(kind+"-bottom", f[0], parent, baseURL)
+			s.set(kind+bottom, f[0], parent, baseURL)
 		}
 	case "border", "border-top", "border-right", "border-bottom", "border-left",
 		"border-inline", "border-block", "border-inline-start", "border-inline-end", "border-block-start", "border-block-end":
 		which := []int{0, 1, 2, 3}
+		side := func(n string) int { return sideIndex(s.physSideOf(n)) }
 		switch prop {
-		case "border-top", "border-block-start":
+		case "border-top":
 			which = []int{0}
-		case "border-right", "border-inline-end":
+		case "border-right":
 			which = []int{1}
-		case "border-bottom", "border-block-end":
+		case "border-bottom":
 			which = []int{2}
-		case "border-left", "border-inline-start":
+		case "border-left":
 			which = []int{3}
+		case "border-block-start", "border-block-end", "border-inline-start", "border-inline-end":
+			which = []int{side(strings.TrimPrefix(prop, "border-"))}
 		case "border-inline":
-			which = []int{1, 3}
+			which = []int{side("inline-start"), side("inline-end")}
 		case "border-block":
-			which = []int{0, 2}
+			which = []int{side("block-start"), side("block-end")}
 		}
 		width, style, color, cur := 3*s.scale, "none", css.Color{}, "currentcolor"
 		var seenW, seenS, seenC bool // each may be given once
@@ -1136,11 +1142,9 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		rest := strings.TrimPrefix(prop, "border-")
 		i := strings.LastIndex(rest, "-")
 		where, kind := rest[:i], rest[i:]
-		// The inline start is on the right in right-to-left text.
-		start, end := "left", "right"
-		if s.Direction == "rtl" {
-			start, end = end, start
-		}
+		// The sides of the writing mode and the direction.
+		start, end := s.physSideOf("inline-start"), s.physSideOf("inline-end")
+		top, bottom := s.physSideOf("block-start"), s.physSideOf("block-end")
 		f := css.Fields(lv)
 		if len(f) == 0 || len(f) > 2 || len(f) > 1 && strings.Contains(where, "-") || !s.validParts("border-top"+kind, f) {
 			return
@@ -1153,16 +1157,16 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		}
 		switch where {
 		case "block-start":
-			s.set("border-top"+kind, lv, parent, baseURL)
+			s.set("border-"+top+kind, lv, parent, baseURL)
 		case "block-end":
-			s.set("border-bottom"+kind, lv, parent, baseURL)
+			s.set("border-"+bottom+kind, lv, parent, baseURL)
 		case "inline-start":
 			s.set("border-"+start+kind, lv, parent, baseURL)
 		case "inline-end":
 			s.set("border-"+end+kind, lv, parent, baseURL)
 		case "block":
-			s.set("border-top"+kind, pick(0), parent, baseURL)
-			s.set("border-bottom"+kind, pick(1), parent, baseURL)
+			s.set("border-"+top+kind, pick(0), parent, baseURL)
+			s.set("border-"+bottom+kind, pick(1), parent, baseURL)
 		case "inline":
 			s.set("border-"+start+kind, pick(0), parent, baseURL)
 			s.set("border-"+end+kind, pick(1), parent, baseURL)

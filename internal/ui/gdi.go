@@ -711,8 +711,15 @@ func opsBounds(ops []engine.Op, sx, sy float64) (x0, y0, x1, y1 float64) {
 			if o.Font != nil {
 				// With room for glyphs that reach out of their advance.
 				pad := o.Font.Ascent() + o.Font.Descent() + o.Width
+				w := o.Font.Width(o.Text) + o.Spacing*float64(len([]rune(o.Text)))
+				if o.Rot%4 != 0 {
+					// Turned about its origin, any way.
+					add(o.X-w-pad, o.Y-w-pad)
+					add(o.X+w+pad, o.Y+w+pad)
+					continue
+				}
 				add(o.X-pad, o.Y-pad)
-				add(o.X+o.Font.Width(o.Text)+o.Spacing*float64(len([]rune(o.Text)))+pad, o.Y+pad)
+				add(o.X+w+pad, o.Y+pad)
 			}
 		}
 	}
@@ -1282,6 +1289,10 @@ func (p *gdiPainter) paint(ops []engine.Op, sx0, sy0 float64) {
 				adv = spacedAdvances(op.Text, f.extents(u), op.X-sx-math.Round(op.X-sx), op.Spacing, engine.Spaced)
 				dx = uintptr(unsafe.Pointer(&adv[0]))
 			}
+			if op.Rot%4 != 0 {
+				// Turned about its origin, as in vertical text.
+				turnText(hdc, float64(rnd(op.X-sx)), float64(rnd(op.Y-sy)), op.Rot%4)
+			}
 			if op.Color.A > 0 {
 				procExtTextOutW.Call(hdc, uintptr(rnd(op.X-sx)), uintptr(rnd(op.Y-sy)), opts, 0, uintptr(unsafe.Pointer(&u[0])), uintptr(len(u)), dx)
 			}
@@ -1297,6 +1308,9 @@ func (p *gdiPainter) paint(ops []engine.Op, sx0, sy0 float64) {
 				deleteObject(pen)
 			}
 			runtime.KeepAlive(adv) // dx points into it
+			if op.Rot%4 != 0 {
+				turnText(hdc, 0, 0, 0)
+			}
 		case engine.OpImage:
 			x0, y0 := rnd(op.R.X-sx), rnd(op.R.Y-sy)
 			x1, y1 := rnd(op.R.X+op.R.W-sx), rnd(op.R.Y+op.R.H-sy)
@@ -1320,4 +1334,19 @@ func (p *gdiPainter) paint(ops []engine.Op, sx0, sy0 float64) {
 	for ; depth > 0; depth-- {
 		procRestoreDC.Call(hdc, ^uintptr(0))
 	}
+}
+
+// turnText turns what is drawn next on hdc rot quarter turns clockwise
+// about (x, y); with rot 0 it undoes that.
+func turnText(hdc uintptr, x, y float64, rot uint8) {
+	if rot == 0 {
+		procModifyWorldTransform.Call(hdc, 0, 1) // MWT_IDENTITY
+		procSetGraphicsMode.Call(hdc, 1)         // GM_COMPATIBLE
+		return
+	}
+	s, c := math.Sincos(float64(rot) * math.Pi / 2)
+	s, c = math.Round(s), math.Round(c)
+	xf := [6]float32{float32(c), float32(s), float32(-s), float32(c), float32(x - c*x + s*y), float32(y - s*x - c*y)}
+	procSetGraphicsMode.Call(hdc, 2) // GM_ADVANCED
+	procSetWorldTransform.Call(hdc, uintptr(unsafe.Pointer(&xf[0])))
 }

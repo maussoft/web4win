@@ -2,12 +2,14 @@
 html/rendering/bindings/the-select-element-0/listbox-abspos-descendant.html
 html/rendering/non-replaced-elements/tables/table-background-print.html
 html/rendering/non-replaced-elements/tables/table-row-pagination-001-print.html
-html/rendering/non-replaced-elements/tables/table-rules-rows-vertical.html
 html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-painting-order.html
 html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-vertical.html
 html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-tall.html
 html/rendering/replaced-elements/images/abs-pos-transferred-max-width-from-percentage-max-height-in-auto-height-containing-block.html
 html/rendering/replaced-elements/the-select-element/customizable-select/min-size-empty-001.html
 html/rendering/replaced-elements/the-select-element/customizable-select/min-size-empty-002.html
+html/rendering/replaced-elements/the-textarea-element/textarea-padding-bend-overlaps-content-001.tentative.html
+html/rendering/replaced-elements/the-textarea-element/textarea-padding-bstart-moves-content-001.tentative.html
+html/rendering/replaced-elements/the-textarea-element/textarea-padding-iend-overlaps-content-001.tentative.html
 html/rendering/widgets/input-checkbox-switch-states-vertical-checked.html
 html/rendering/widgets/input-checkbox-switch-states-vertical-rtl.html

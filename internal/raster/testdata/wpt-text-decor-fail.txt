@@ -1,10 +1,7 @@
 # The reftests of css/css-text-decor in the Web Platform Tests that fail, see runWPT.
 css/css-text-decor/ruby-text-decoration-01.html
-css/css-text-decor/text-decoration-inset-012.html
-css/css-text-decor/text-decoration-inset-013.html
 css/css-text-decor/text-decoration-inset-orthogonal-block-001.html
 css/css-text-decor/text-decoration-skip-spaces-001.html
-css/css-text-decor/text-decoration-thickness-vertical-001.html
 css/css-text-decor/text-decoration-thickness-vertical-002.html
 css/css-text-decor/text-shadow/dynamic-blur.html
 css/css-text-decor/text-underline-offset-vertical-001.html

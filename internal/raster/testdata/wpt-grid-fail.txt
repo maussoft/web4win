@@ -8,7 +8,9 @@ css/css-grid/abspos/grid-abspos-staticpos-justify-self-vertWM-001.html
 css/css-grid/abspos/grid-abspos-staticpos-justify-self-vertWM-002.html
 css/css-grid/abspos/grid-abspos-staticpos-justify-self-vertWM-003.html
 css/css-grid/abspos/grid-abspos-staticpos-justify-self-vertWM-004.html
-css/css-grid/abspos/grid-positioned-children-writing-modes-001.html
+css/css-grid/abspos/orthogonal-positioned-grid-items-015.html
+css/css-grid/abspos/orthogonal-positioned-grid-items-016.html
+css/css-grid/abspos/positioned-grid-items-sizing-001.html
 css/css-grid/alignment/grid-baseline-justify-001.html
 css/css-grid/alignment/grid-item-content-baseline-001.html
 css/css-grid/alignment/grid-item-content-baseline-002.html
@@ -25,7 +27,6 @@ css/css-grid/alignment/self-baseline/grid-self-baseline-002.html
 css/css-grid/alignment/self-baseline/grid-self-baseline-003.html
 css/css-grid/alignment/self-baseline/grid-self-baseline-004.html
 css/css-grid/alignment/self-baseline/grid-self-baseline-005.html
-css/css-grid/alignment/self-baseline/grid-self-baseline-006.html
 css/css-grid/alignment/self-baseline/grid-self-baseline-007.html
 css/css-grid/alignment/self-baseline/grid-self-baseline-changes-grid-area-size-007.html
 css/css-grid/alignment/self-baseline/grid-self-baseline-changes-grid-area-size-008.html
@@ -33,22 +34,18 @@ css/css-grid/alignment/self-baseline/grid-self-baseline-changes-grid-area-size-0
 css/css-grid/alignment/self-baseline/grid-self-baseline-changes-grid-area-size-010.html
 css/css-grid/alignment/self-baseline/grid-self-baseline-changes-grid-area-size-011.html
 css/css-grid/alignment/self-baseline/grid-self-baseline-changes-grid-area-size-012.html
-css/css-grid/alignment/self-baseline/grid-self-baseline-horiz-002.html
 css/css-grid/alignment/self-baseline/grid-self-baseline-horiz-004.html
 css/css-grid/alignment/self-baseline/grid-self-baseline-horiz-005.html
 css/css-grid/alignment/self-baseline/grid-self-baseline-horiz-006.html
 css/css-grid/alignment/self-baseline/grid-self-baseline-horiz-007.html
 css/css-grid/alignment/self-baseline/grid-self-baseline-vertical-lr-001.html
 css/css-grid/alignment/self-baseline/grid-self-baseline-vertical-lr-002.html
-css/css-grid/alignment/self-baseline/grid-self-baseline-vertical-lr-003.html
 css/css-grid/alignment/self-baseline/grid-self-baseline-vertical-lr-007.html
 css/css-grid/alignment/self-baseline/grid-self-baseline-vertical-rl-001.html
 css/css-grid/alignment/self-baseline/grid-self-baseline-vertical-rl-002.html
 css/css-grid/alignment/self-baseline/grid-self-baseline-vertical-rl-003.html
 css/css-grid/alignment/self-baseline/grid-self-baseline-vertical-rl-007.html
 css/css-grid/grid-definition/grid-template-rows-fit-content-001.html
-css/css-grid/grid-items/grid-item-margins-and-writing-modes-001.html
-css/css-grid/grid-items/grid-item-paddings-and-writing-modes-001.html
 css/css-grid/grid-items/grid-size-with-orthogonal-child-001.html
 css/css-grid/grid-items/grid-size-with-orthogonal-child-002.html
 css/css-grid/grid-lanes/abspos/column-grid-lanes-alignment.html
@@ -278,7 +275,6 @@ css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-contain-intrinsic-size-014.h
 css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-contain-intrinsic-size-column-001.html
 css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-contain-intrinsic-size-column-002.html
 css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-contain-intrinsic-size-column-003.html
-css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-contain-intrinsic-size-logical-001.html
 css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-contain-intrinsic-size-row-001.html
 css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-contain-intrinsic-size-row-002.html
 css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-contain-intrinsic-size-row-003.html
@@ -440,6 +436,7 @@ css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/alignment/alignmen
 css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/column/grid-lanes-subgrid-001a.html
 css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/column/grid-lanes-subgrid-002a.html
 css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/column/grid-lanes-subgrid-004.html
+css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/column/grid-lanes-subgrid-005.html
 css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/column/independent-formatting-context.html
 css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/row/grid-lanes-subgrid-001a.html
 css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/row/grid-lanes-subgrid-002a.html
@@ -502,6 +499,7 @@ css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/track-sizing
 css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/track-sizing/grid-lanes-subgrid-flex.html
 css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/track-sizing/grid-lanes-subgrid-intrinsic-sizing.html
 css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/track-sizing/grid-lanes-subgrid.html
+css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/track-sizing/row-auto-placed-subgrid-standalone-columns-004.html
 css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/track-sizing/row-auto-placed-subgrid-standalone-columns-007.html
 css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/track-sizing/row-auto-placed-subgrid-standalone-columns-008.html
 css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/track-sizing/row-subgrid-with-different-borders-padding-and-gaps-001.html
@@ -857,9 +855,6 @@ css/css-grid/grid-lanes/track-sizing/row-track-sizing-002.html
 css/css-grid/grid-lanes/track-sizing/row-track-sizing-003.html
 css/css-grid/grid-lanes/track-sizing/row-track-sizing-004.html
 css/css-grid/grid-lanes/track-sizing/row-track-sizing-005.html
-css/css-grid/grid-model/grid-container-percentage-padding-orthogonal-parent-001.html
-css/css-grid/grid-model/grid-container-scrollbar-vertical-lr-001.html
-css/css-grid/grid-model/grid-container-scrollbar-vertical-rl-001.html
 css/css-grid/grid-with-orthogonal-child-within-flexbox.html
 css/css-grid/subgrid/grid-gap-002.html
 css/css-grid/subgrid/grid-gap-003.html
@@ -867,8 +862,6 @@ css/css-grid/subgrid/orthogonal-writing-mode-001.html
 css/css-grid/subgrid/orthogonal-writing-mode-002.html
 css/css-grid/subgrid/orthogonal-writing-mode-003.html
 css/css-grid/subgrid/orthogonal-writing-mode-004.html
-css/css-grid/subgrid/scrollbar-gutter-001.html
-css/css-grid/subgrid/scrollbar-gutter-002.html
 css/css-grid/subgrid/standalone-axis-size-010.html
 css/css-grid/subgrid/standalone-axis-size-011.html
 css/css-grid/subgrid/standalone-axis-size-012.html

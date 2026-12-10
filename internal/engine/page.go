@@ -235,6 +235,9 @@ type Op struct {
 	Fixed     bool // in viewport coordinates: does not scroll
 	RTL       bool // OpText: a right-to-left run in logical order; see VisualText
 	Mono      bool // OpText: color glyphs are drawn in Color too, as for a shadow
+	// OpText: the glyphs are turned this many quarter turns clockwise
+	// about (X, Y), as in vertical writing modes.
+	Rot uint8
 	// OpText: the text around it, in other elements or on other lines,
 	// which a ContextShaper shapes it with.
 	Ctx Context

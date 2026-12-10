@@ -190,6 +190,15 @@ type Box struct {
 	rubyGap, rubyM [2]float64
 	rubyAuto       float64 // with ruby-overhang: auto, how far its annotations may overhang text
 	tabAt          float64 // where a ruby column is in its line, which its tab stops are from
+
+	// Writing modes, see writing.go: the box's own style, which st is as
+	// its frame sees it during layout; what a frame root keeps of its
+	// frame; and after layout the map of the coordinates of its lines
+	// onto the page, nil when they are those of the page.
+	pst   *Style
+	fr    *frameInfo
+	lineT *affine
+	geoT  *affine // the map of the frame b was laid out in, for the pieces that columns break it in
 }
 
 func (b *Box) isInlineLevel() bool {

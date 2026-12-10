@@ -191,6 +191,11 @@ func TestWPTSVG(t *testing.T) {
 	runWPT(t, "svg", "testdata/wpt-svg-fail.txt")
 }
 
+// TestWPTWritingModes runs the reftests of css/css-writing-modes, see runWPT.
+func TestWPTWritingModes(t *testing.T) {
+	runWPT(t, "css/css-writing-modes", "testdata/wpt-writing-modes-fail.txt")
+}
+
 // runWPT renders each reftest under dir and its reference and compares
 // them. The tests that fail are listed in the file fails; the test fails
 // when another one fails, and logs the listed ones that pass.

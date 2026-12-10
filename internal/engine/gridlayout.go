@@ -563,6 +563,16 @@ func (l *layouter) gridKids(c *Box, abs bool) []*Box {
 	return kids
 }
 
+// intrPctBase returns what the percentages of the width of c are of
+// while its intrinsic sizes are measured: its containing block when
+// intrinsicAt knows it, else -1.
+func (l *layouter) intrPctBase(c *Box) float64 {
+	if l.intrAt == c && l.intrAtW > 0 {
+		return l.intrAtW
+	}
+	return -1
+}
+
 // gridIntrinsic returns the min-content and max-content widths of the
 // content box of a grid container.
 func (l *layouter) gridIntrinsic(c *Box) (float64, float64) {
@@ -573,11 +583,12 @@ func (l *layouter) gridIntrinsic(c *Box) (float64, float64) {
 	mn := g.ax[0].total()
 	minW, maxW := -1.0, -1.0
 	st := c.st
-	if !st.MaxWidth.Auto && !st.MaxWidth.IsPct() {
-		maxW = c.contentWidth(st.MaxWidth, 0)
+	cbW := l.intrPctBase(c)
+	if !st.MaxWidth.Auto && (!st.MaxWidth.IsPct() || cbW > 0) {
+		maxW = c.contentWidth(st.MaxWidth, max(cbW, 0))
 	}
-	if !st.MinWidth.Auto && !st.MinWidth.IsPct() {
-		minW = c.contentWidth(st.MinWidth, 0)
+	if !st.MinWidth.Auto && (!st.MinWidth.IsPct() || cbW > 0) {
+		minW = c.contentWidth(st.MinWidth, max(cbW, 0))
 	}
 	g.sizeTracks(0, -1, sizeMaxContent, minW, maxW)
 	return mn, g.ax[0].total()
