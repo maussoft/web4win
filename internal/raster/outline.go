@@ -4,6 +4,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/go-text/typesetting/di"
 	ot "github.com/go-text/typesetting/font/opentype"
@@ -13,6 +14,7 @@ import (
 	"golang.org/x/image/font/opentype"
 	"golang.org/x/image/font/sfnt"
 	"golang.org/x/image/math/fixed"
+	"golang.org/x/text/unicode/norm"
 )
 
 // otSource is the OpenType font that a face draws with, at a size in
@@ -136,6 +138,7 @@ func (f *Font) outlineShaped(w *pathWriter, ts *tsFace, text string) {
 // with the kerning of the font between them.
 func (f *Font) outlineRunes(w *pathWriter, text string) {
 	var buf sfnt.Buffer
+	text = f.composed(&buf, text)
 	var prev sfnt.GlyphIndex
 	var prevFace font.Face
 	bs, _ := f.face.(blankSpaces)
@@ -203,4 +206,44 @@ func (f *Font) outlineRunes(w *pathWriter, text string) {
 		}
 		prev, prevFace = gi, face
 	}
+}
+
+// composed returns text with each character and the marks on it as one
+// character where Unicode composes them and the font has a glyph for
+// that, as a shaper draws them.
+func (f *Font) composed(buf *sfnt.Buffer, text string) string {
+	if norm.NFC.IsNormalString(text) {
+		return text
+	}
+	var b strings.Builder
+	rs := []rune(text)
+	for i := 0; i < len(rs); {
+		j := i + 1
+		for j < len(rs) && unicode.Is(unicode.Mn, rs[j]) {
+			j++
+		}
+		cluster := string(rs[i:j])
+		if j > i+1 {
+			if c := []rune(norm.NFC.String(cluster)); len(c) == 1 && f.hasGlyph(buf, c[0]) {
+				cluster = string(c)
+			}
+		}
+		b.WriteString(cluster)
+		i = j
+	}
+	return b.String()
+}
+
+// hasGlyph reports whether the font draws r with a glyph of its own.
+func (f *Font) hasGlyph(buf *sfnt.Buffer, r rune) bool {
+	face := f.goFace
+	if f.chain != nil {
+		face = f.chain.pick(r)
+	}
+	src, ok := f.sources[face]
+	if !ok {
+		return false
+	}
+	gi, err := src.font.GlyphIndex(buf, r)
+	return err == nil && gi != 0
 }

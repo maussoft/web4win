@@ -92,7 +92,7 @@ func (d *Document) svgImage(img *svg.Image, w, h int, scale float64, fill, dark 
 	if fill {
 		render = svg.RenderFill
 	}
-	if rgba, err := render(src, w, h, scale, color.RGBA{A: 255}); err == nil {
+	if rgba, err := render(d.svgImageSource(src, float64(w)/scale, float64(h)/scale), w, h, scale, color.RGBA{A: 255}); err == nil {
 		m = rgba
 	}
 	if d.svgs == nil || len(d.svgs) > 512 {
@@ -307,4 +307,46 @@ func (d *Document) inlineSVGAffine(n *html.Node, w, h, m int, t *affine, out ima
 	}
 	d.svgs[key] = img
 	return img
+}
+
+// svgImageSource returns the markup that the SVG image of markup src is
+// drawn with at vw by vh CSS pixels. Its text is drawn with the fonts of
+// the document, as browsers draw it with the fonts of the system: the
+// image is made a document of its own, whose <svg> is written out as an
+// inline one is, with its text as glyph outlines.
+func (d *Document) svgImageSource(src string, vw, vh float64) string {
+	if d.fonts == nil || !strings.Contains(src, "<text") {
+		return src
+	}
+	sub, ok := d.svgDocs[src]
+	if !ok {
+		sub, _ = ParseXHTML(strings.NewReader(src), "about:blank")
+		if d.svgDocs == nil || len(d.svgDocs) > 64 {
+			d.svgDocs = map[string]*Document{}
+		}
+		d.svgDocs[src] = sub
+	}
+	if sub == nil {
+		return src
+	}
+	var root *html.Node
+	for c := sub.Root.FirstChild; c != nil; c = c.NextSibling {
+		if c.Type == html.ElementNode {
+			root = c
+			break
+		}
+	}
+	if root == nil || root.Namespace != "svg" || root.Data != "svg" {
+		return src
+	}
+	sub.cascade(d.fonts, vw, vh, 1)
+	var st *Style
+	if ns := sub.styles[root]; ns != nil {
+		st = ns.st
+	}
+	out, _ := sub.svgMarkup(root, st, vw, vh, d.fonts)
+	if out == "" {
+		return src
+	}
+	return out
 }
