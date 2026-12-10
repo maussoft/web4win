@@ -13,7 +13,7 @@ Script-driven tests (testharness.js, Acid3) are out of scope.
 Each suite runs as its own test (`TestWPTCSS2`, `TestWPTSelectors` and so
 on) with its own list of known failures in
 `internal/raster/testdata/wpt-*-fail.txt`. Counts are of main after
-v0.1.26.
+v0.1.27.
 
 - **css/CSS2**: 5805 of 5860 pass.
   - [x] XHTML, bidi, collapsing borders, outlines, floats, clearance and
@@ -43,11 +43,15 @@ v0.1.26.
     runs to the next `;` (declarations-009, as in CSS 2.1): CSS Syntax 3
     and CSS Nesting end it at its `}` and apply the declarations after
     `@media {...}` in a style rule, as browsers do, so this one stays
-- **css/selectors**: 111 of 120 pass.
+- **css/selectors**: 117 of 120 pass.
   - [x] own Selectors Level 4 engine: `:is`, `:where`, `:not`, `:has`,
     `:nth-child(An+B of S)`, `:lang()`, `:dir()`, form states, `:open`
-  - [ ] shadow DOM (`:host`, featureless), `:visited`,
-    Arabic glyphs in `::first-line`
+  - [x] `:visited` (a link to the page itself; only colors, as browsers
+    do), declarative shadow DOM with slots, `:host`, `:host()`,
+    `:host-context()` and a featureless host
+  - [ ] first-line-bidi-001/002 (no Arabic glyphs in the Go fonts),
+    any-link-attribute-removal (script), `::slotted()`, `::part()`,
+    `<link>` and `@import` in shadow trees
 - **css/css-backgrounds**: 476 of 490 pass.
   - [x] background layers, origin, clip (also `text` and `border-area`),
     `round`/`space`, gradients, `border-radius`, `box-shadow`
@@ -67,7 +71,7 @@ v0.1.26.
     need clipping to the visible part first), origin-padding-box_with_radius
     (its reference leaves the image unclipped), tests that conflict with CSS2 (root-propagation-001, vector
     percent-width-percent-height), animations
-- **css/css-flexbox**: 899 of 958 pass.
+- **css/css-flexbox**: 934 of 958 pass.
   - [x] the flex layout algorithm of the spec, alignment, baselines,
     wrap, percentages, aspect-ratio, abspos children, paint order
   - [x] images without a natural size, tables as items, stretched form
@@ -83,7 +87,7 @@ v0.1.26.
     automatic minimum size (cases 13-15, 35, 37-39) and no browser passes
     them; the column half needs the intrinsic size algorithm the spec
     calls not web-compatible
-- **css/css-text**: 1391 of 1466 pass.
+- **css/css-text**: 1392 of 1466 pass.
   - [x] white-space, line breaking (UAX 14 basics), word-break,
     overflow-wrap, soft hyphens, tab-size, text-align
   - [x] web fonts, shaping across inline boxes (boundary-shaping),
@@ -138,7 +142,7 @@ v0.1.26.
     conflict with the current one; tests that depend on font metrics or
     glyphs the test fonts lack (tab-size-spacing-001, opclns-201,
     trailing-other-space-separators-001/003/004, word-space-transform-003)
-- **css/css-text-decor**: 298 of 311 pass.
+- **css/css-text-decor**: 301 of 311 pass.
   - [x] decoration lines, styles, colors, thickness, offsets, `text-shadow`
   - [x] `text-decoration-inset`, `-skip-ink`, `-skip-spaces`,
     `-webkit-text-stroke`, blurred text shadows, `from-font` thickness
@@ -148,7 +152,7 @@ v0.1.26.
   - [x] the four text-emphasis-position-*-002 (ruby breaking as its base
     text)
   - [ ] vertical writing modes
-- **css/css-values**: 150 of 177 pass.
+- **css/css-values**: 164 of 177 pass.
   - [x] calc() and the math functions, viewport and font units, `attr()`
     (also with namespace prefixes), `sibling-index()`, ex units of web
     fonts, the ic unit, ch of a zero-width 0
@@ -160,7 +164,7 @@ v0.1.26.
   - [ ] vertical ic, vertical ch (ch-unit-002..004, 009..012, 017, 019),
     animations, scrollbars, and the url modifier
     tests that need the WPT server's host substitution and CORS
-- **css/css-color**: 299 of 309 pass.
+- **css/css-color**: 302 of 309 pass.
   - [x] CSS Color 4 and 5 syntax, color spaces, `color-mix()`, relative
     colors, group opacity in the test renderer
   - [ ] :visited, ICC profiles, xyz-d50-004 (its reference is 0.03 off
@@ -168,7 +172,7 @@ v0.1.26.
     on screen (GDI fades each op)
 - **css/css-box**: 39 of 39 pass.
   - [x] `margin-trim`, multicol spanners
-- **css/css-sizing**: 547 of 572 pass.
+- **css/css-sizing**: 556 of 572 pass.
   - [x] `aspect-ratio`, `min-content`/`max-content`/`fit-content`/
     `stretch` sizes, size containment, `contain-intrinsic-size`
   - [x] aspect-ratio on grid items and column flex items, `stretch` in
@@ -193,7 +197,7 @@ v0.1.26.
     textarea rows and cols in its font, which makes the textarea of
     line-clamp-form-textarea-003 too wide for the ellipsis, which its
     reference then clips
-- **css/css-position**: 105 of 135 pass.
+- **css/css-position**: 111 of 135 pass.
   - [x] sticky at the initial scroll position, inline containing blocks,
     transforms as containing blocks, translate transforms, static
     positions in right-to-left lines, abspos centering in flex
@@ -203,7 +207,7 @@ v0.1.26.
     their `vertical-rl` is ignored on both sides)
   - [ ] writing modes (all 19 left, also in multicol and
     position-absolute-center-002), sticky after scrolling (needs script)
-- **css/css-tables**: 141 of 145 pass.
+- **css/css-tables**: 143 of 145 pass.
   - [x] column widths from `<col>`, spanning cells, empty columns,
     intrinsic sizes with min and max widths, percentage padding
   - [x] abspos tables
@@ -224,7 +228,7 @@ v0.1.26.
   - [ ] reversed lists nested directly in a list (8 tests expect the
     ancestor scoping of csswg issue 5477 that the spec dropped, and
     would break counter-list-item-2)
-- **css/css-overflow**: 561 of 583 pass.
+- **css/css-overflow**: 565 of 583 pass.
   - [x] `text-overflow`, `line-clamp`, `overflow-x`/`-y`,
     `overflow-clip-margin`
   - [x] `::scroll-marker`, `::scroll-marker-group` and `::scroll-button`
@@ -262,7 +266,7 @@ v0.1.26.
     without rows have no line to align, so by CSS 2.1 17.5.3 and 10.8.1
     their bottom edge goes on the baseline; run-in-replaced-001: its
     reference leaves out the text "Start of block." of the test
-- **css/css-grid**: 799 of 1674 pass.
+- **css/css-grid**: 806 of 1674 pass.
   - [x] the grid track sizing algorithm, placement, named areas,
     alignment, baselines, abspos in grid areas
   - [x] subgrid (71 of 89), `align-content: baseline` on items,
@@ -276,7 +280,7 @@ v0.1.26.
     tests), subgrid grid-gap-002/003 (the
     references put the edges in one track),
     subgrid-item-with-margin-left-auto (its reference text differs)
-- **css/css-fonts**: 326 of 349 pass.
+- **css/css-fonts**: 328 of 349 pass.
   - [x] web fonts: `@font-face` with WOFF/WOFF2, font matching, OpenType
     shaping and features, variable fonts, `font-size-adjust`
   - [x] installed font families (the test harness installs the CSSTest
@@ -294,10 +298,12 @@ v0.1.26.
     (standard-font-family, system-ui-ja-vs-zh/ur-vs-ar, PUA), writing
     modes (test-synthetic-italic-2/3, font-kerning-03, font-default-04),
     Tibetan features, variable-gpos-avar2, MathML
-  - [ ] the GDI painter still adds letter-spacing after the letters of
-    cursive scripts, which layout leaves out (only the test painter
-    follows it)
-- **html/rendering**: 268 of 280 pass.
+  - [x] hidden system font names (a leading dot), each script of a run
+    shaped by itself
+  - [x] the GDI painter spaces right-to-left runs by the advances of the
+    layout, without letter-spacing after cursive letters (untried on
+    Windows)
+- **html/rendering**: 266 of 280 pass.
   - [x] presentational hints as the HTML standard maps them (tables with
     border, frame, rules, cellpadding and dimension parsing, hr, br clear,
     align on div and cells with their blocks, image attributes, list
@@ -319,7 +325,7 @@ v0.1.26.
   - [ ] legend-tall and fieldset-painting-order expect a fieldset content
     box below 0, which the standard rules out; no browser passes
     legend-tall
-- **css/css-multicol**: 394 of 405 pass.
+- **css/css-multicol**: 395 of 405 pass.
   - [x] `column-count`, `column-width`, `columns`, `column-gap`, column
     rules in all border styles, `column-fill` (balance and auto, with
     height and max-height, overflow columns), `column-span: all`
@@ -365,7 +371,7 @@ v0.1.26.
   - [ ] multicol-fill-balance-031 (passed only while ruby annotations
     were hidden; with them the word FAIL goes to column 2 and sticks out
     by 4px, probably font widths), writing modes (span-all-rule-002, span-auto-size-in-vertical-\*)
-- **css/css-cascade**: 36 of 41 pass (most of the suite is script).
+- **css/css-cascade**: 38 of 41 pass (most of the suite is script).
   - [x] cascade layers: named, anonymous and nested layers, `@layer`
     statements, `@import ... layer()`, layers declared only in the media
     that match, unlayered rules over layered ones and the other way round
@@ -373,10 +379,10 @@ v0.1.26.
   - [x] layers order `@font-face` and `@counter-style` too, `all:
     inherit`, `@scope` with scoping roots, limits, implicit roots and
     scope proximity
+  - [x] `<style>`, `<base>` and `<title>` in a `<template>` left out of
+    the document, implicit `@scope` in shadow trees, `:visited`
   - [ ] `revert-layer` in `@keyframes` and `!important` against animations
-    (no animations, so `@keyframes` and `@property` are not ordered),
-    `:visited`, `@scope` in style sheets of inline SVG and in declarative
-    shadow DOM, `<style>` in `<template>` applies to the document
+    (no animations, so `@keyframes` and `@property` are not ordered)
 - **css/css-conditional**: 142 of 145 pass.
   - [x] `@supports` by the engine's own property parsing, shorthands
     valid only as a whole, SVG properties by their values, `selector()`
@@ -442,7 +448,7 @@ v0.1.26.
     from shaped corners by coverage, SVG images in the color scheme of
     their root (border-image-color-scheme)
   - [ ] the tentative side-shorthands-001/002, `offset-path`
-- **css/css-masking**: 382 of 405 pass.
+- **css/css-masking**: 384 of 405 pass.
   - [x] `clip-path` with all basic shapes and reference boxes, `url()` to
     SVG `<clipPath>`; `mask` and its longhands with images, gradients and
     SVG `<mask>`, composite and mode; `clip: rect()`; in the test painter
@@ -464,7 +470,7 @@ v0.1.26.
     and over iframes), `isolation`, on GDI too (against the page: no
     isolated groups on screen)
   - [ ] video
-- **css/css-ruby**: 101 of 118 pass.
+- **css/css-ruby**: 98 of 118 pass.
   - [x] ruby, rb, rt, rtc, rp and the ruby display values, pairing,
     over and under, `ruby-align`, breaks between columns only
   - [x] `ruby-overhang` (spaces and adjacent text), tab stops in bases,
@@ -481,7 +487,7 @@ v0.1.26.
     on rt, which 99 text-emphasis references do not), ruby-justification-001
     (rtc as a plain inline), collapse-trailing-whitespace, ruby-overhang-spaces-015/019 (font
     and subpixel), ruby-reflow-001-opaqueruby, vertical ruby
-- **svg**: 452 of 581 pass.
+- **svg**: 457 of 581 pass.
   - [x] .svg tests as documents, CSS styling of inline SVG (selectors,
     var(), units, transforms, d:path()), `<use>`, symbol, switch, nested
     viewports, markers, paint-order, context-fill/-stroke,
@@ -497,11 +503,28 @@ v0.1.26.
     `::first-letter` in SVG text, markers on non-scaling strokes, linked
     parameters in feImage, inherited currentColor in paint fallbacks, the
     path-length property, missing and negative radii
-  - [ ] textPath (about 40 pass only as both sides skip it), text in SVG
-    images (no fonts there), inline-size with mixed font sizes (the
+  - [x] `<textPath>` (startOffset, side, the path attribute, basic shapes
+    and transformed hrefs, bidi), text of SVG images and backgrounds in
+    the fonts of the document
+  - [ ] textPath `method="stretch"`, `spacing` and in vertical writing
+    modes, text in SVG `<image>` and feImage (no fonts there), `@font-face`
+    in SVG images, inline-size with mixed font sizes (the
     references fit 325 units in 320), foreignObject HTML, zoom, :target in
     linked parameters (SVG images get no style sheets), pathlength-002
     (oksvg starts circles at the right, counterclockwise)
+- **css/css-writing-modes**: 737 of 1131 pass.
+  - [x] vertical-rl, vertical-lr and sideways writing modes laid out in
+    frames mapped onto the page, orthogonal flows sized as in
+    css-writing-modes 7.3, text turned by quarter turns (also on GDI),
+    logical properties by writing mode and direction, grid containers
+  - [ ] upright and mixed text-orientation, text-combine-upright,
+    writing-mode propagated from the body to the root, backgrounds and
+    borders of inline boxes in frames, text-shadow in frames, ruby in
+    vertical lines (ruby-overhang-spaces-vertical-*), vertical textarea
+    content, multicol and tables in vertical frames, writing-mode on
+    inline elements; these also fail elsewhere (ruby, html/rendering,
+    position, grid, flexbox, sizing) where both sides were horizontal
+    before
 
 ## Other open work
 
@@ -513,10 +536,22 @@ Found while fixing the above, outside the reftests:
   breaks 5 WPT select tests that pass in browsers by a rounding tie.
   Rounding the Go fonts' metrics to the nearest pixel would add 12 CSS2
   passes but break 4 others.
-- Performance: the first render of a page is mostly the cascade.
-  Selector matching is still about 40% of it, then allocation and flex
-  measuring; GDI painting takes 80-220ms a paint under Wine and has not
-  been profiled.
+- Scrollbars inside the page (branch worktree-agent-aa511203435e8f1d9,
+  not merged): classic 15px scrollbars that take room, for `overflow:
+  scroll` and overflowing `overflow: auto`, with `scrollbar-gutter` and
+  `scrollbar-width`. It is 13 tests fewer (1 passes, 14 flip: 6
+  references measure the width by script, 4 need grid-lanes, 3 need
+  vertical block layout, clip-003 may assume overlay scrollbars), and the
+  bars cannot be scrolled in the app yet. Before merging: rebase on main
+  (writing modes), scroll inner boxes in the app (wheel, thumb, arrows),
+  and lay out only the boxes that get a bar again, not the whole page.
+- Performance: after the ancestor filter the first render of a page is
+  about a quarter flex measuring (text itemized again for each measure),
+  a quarter GC (style copies on inheritance, line items), 12% building
+  styles and 10% compiling rules; GDI painting takes 80-220ms a paint
+  under Wine and has not been profiled.
+- `:visited` only counts links to the page itself: the app does not set
+  `Document.Visited` from its history yet.
 - A newer oksvg parses `fill-rule` itself, which would replace the
   pre-pass in internal/svg/scan.go.
 - Frames: no scrollbars or scrolling inside them, forms in them do not
@@ -525,18 +560,14 @@ Found while fixing the above, outside the reftests:
 - The WPT runner does not fill in `{{hosts}}` and port templates of
   `.sub` tests; doing it needs CORS checks in the loader first, or the
   cross-origin negative tests of css-values load what they must not.
-- The Windows painter rounds letter-spacing of right-to-left runs to
-  whole pixels (left-to-right runs are placed letter by letter).
 - Web fonts that GDI refuses now fall back to the next families of the
   list; not yet checked on real Windows whether GDI refuses any (seen on
   maussoft.com, not reproduced under Wine).
 
 ## Next suites
 
-Add each to the WPT runner as its own test with its own failure list, in
-this order (most used on real pages first):
-
-1. **css/css-writing-modes**: vertical text (not implemented, low priority).
+Add each to the WPT runner as its own test with its own failure list.
+All the suites planned so far run.
 
 ## Other external tests
 
