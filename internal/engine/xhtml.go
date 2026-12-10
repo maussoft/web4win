@@ -31,9 +31,7 @@ func ParseXHTML(r io.Reader, pageURL string) (*Document, error) {
 	if err != nil {
 		return Parse(bytes.NewReader(src), pageURL)
 	}
-	d := newDocument(root, pageURL)
-	d.xml = true
-	return d, nil
+	return makeDocument(root, pageURL, pageURL, true), nil
 }
 
 // parseXML builds the tree of an XHTML document in the form the HTML parser

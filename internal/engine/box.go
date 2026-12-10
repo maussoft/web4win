@@ -1075,9 +1075,9 @@ func (bd *builder) children(n *html.Node, st *Style, ns *nodeStyle, b *Box) []*B
 	} else if ns != nil && ns.details != nil {
 		out = append(out, bd.detailsContent(n, st, ns.details)...)
 	} else {
-		for c := n.FirstChild; c != nil; c = c.NextSibling {
+		bd.d.flatChildren(n, func(c *html.Node) {
 			out = append(out, bd.build(c, st)...)
-		}
+		})
 	}
 	if ns != nil && ns.after != nil {
 		out = append(out, bd.pseudoBox(n, ns.after, ns.afterMarker, "after")...)
@@ -1104,11 +1104,11 @@ func (bd *builder) detailsContent(n *html.Node, st *Style, ns *nodeStyle) []*Box
 		if ns.before != nil {
 			kids = append(kids, bd.pseudoBox(n, ns.before, nil, "details-content::before")...)
 		}
-		for c := n.FirstChild; c != nil; c = c.NextSibling {
+		bd.d.flatChildren(n, func(c *html.Node) {
 			if c != summary {
 				kids = append(kids, bd.build(c, dc)...)
 			}
-		}
+		})
 		if ns.after != nil {
 			kids = append(kids, bd.pseudoBox(n, ns.after, nil, "details-content::after")...)
 		}

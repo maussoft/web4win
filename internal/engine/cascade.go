@@ -65,13 +65,18 @@ type compiledRule struct {
 	// anc are the hashes of what its ancestors must have, see
 	// ancestorHashes.
 	anc []uint32
+	// inner tells that the rule is of the shadow tree of the shadow host
+	// it matched, whose normal declarations lose to those of the tree
+	// of the host and whose important ones win.
+	inner bool
 }
 
 // scopeRule is a compiled @scope rule.
 type scopeRule struct {
 	start, end []*selector // start is nil for the implicit scoping root
 	// root is the implicit scoping root: the parent of the element of
-	// the style sheet, nil for the root element.
+	// the style sheet, nil for the root element. A shadow root stands for
+	// its host, see scopeRoots.
 	root   *html.Node
 	parent *scopeRule
 	bad    bool // a selector of its prelude or of an outer one is invalid
@@ -186,7 +191,7 @@ func compileRules(sheets []*sheetSource, xml bool) *ruleIndex {
 			}
 			if sc.Start != "" {
 				c.start = list(sc.Start)
-			} else if o := src.owner; o != nil && o.Parent != nil && o.Parent.Type == html.ElementNode {
+			} else if o := src.owner; o != nil && o.Parent != nil && (o.Parent.Type == html.ElementNode || isShadowRoot(o.Parent)) {
 				c.root = o.Parent
 			}
 			if sc.End != "" {
@@ -408,7 +413,7 @@ func (ix *ruleIndex) matchScoped(r *compiledRule, n *html.Node) (int, bool) {
 	for _, root := range ix.scopeRoots(r.scope, n) {
 		if ix.matchWith(root, n, r.sel) {
 			prox := 1
-			for p := n; p != root; p = p.Parent {
+			for p := n; p != root && p != nil; p = ix.ctx.parent(p) {
 				prox++
 			}
 			return prox, true
@@ -436,11 +441,11 @@ func (ix *ruleIndex) matchWith(root, n *html.Node, list ...*selector) bool {
 // limit from n up to them.
 func (ix *ruleIndex) scopeRoots(sc *scopeRule, n *html.Node) []*html.Node {
 	var out []*html.Node
-	for a := n; a != nil && a.Type == html.ElementNode; a = a.Parent {
+	for a := n; a != nil && a.Type == html.ElementNode; a = ix.ctx.parent(a) {
 		ok := false
 		switch {
 		case sc.start == nil:
-			ok = a == sc.root || sc.root == nil && (a.Parent == nil || a.Parent.Type != html.ElementNode)
+			ok = a == sc.root || isShadowRoot(sc.root) && a == ix.ctx.host || sc.root == nil && ix.ctx.parent(a) == nil
 		case sc.parent == nil:
 			ok = ix.matchWith(nil, a, sc.start...)
 		default:
@@ -465,7 +470,7 @@ func (ix *ruleIndex) limited(sc *scopeRule, n, root *html.Node) bool {
 	if sc.end == nil {
 		return false
 	}
-	for e := n; e != nil; e = e.Parent {
+	for e := n; e != nil; e = ix.ctx.parent(e) {
 		if ix.matchWith(root, e, sc.end...) {
 			return true
 		}
@@ -574,6 +579,9 @@ func declsWhere(rules []*compiledRule, inline []css.Decl, hints []css.Decl, pseu
 		}
 		if a.r.order < 0 || b.r.order < 0 {
 			return false
+		}
+		if a.r.inner != b.r.inner {
+			return a.r.inner != (la == 4)
 		}
 		// Later cascade layers win, and the rules in none; important
 		// declarations the other way round.
