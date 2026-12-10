@@ -988,7 +988,16 @@ func (p *selParser) identStart() bool {
 
 // name reads name characters and escapes.
 func (p *selParser) name() string {
+	// Without escapes, the name is a part of the text.
+	start := p.i
+	for p.i < len(p.s) && isNameChar(p.s[p.i]) {
+		p.i++
+	}
+	if !p.validEscape(0) {
+		return p.s[start:p.i]
+	}
 	var b strings.Builder
+	b.WriteString(p.s[start:p.i])
 	for p.i < len(p.s) {
 		c := p.s[p.i]
 		switch {

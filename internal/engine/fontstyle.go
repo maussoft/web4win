@@ -335,20 +335,24 @@ func (d *Document) fontDesc(st *Style, fonts FontSource) FontDesc {
 	}
 	q := st.fontQuery()
 	synth := [2]bool{st.fx.noSynth&synthWeight == 0, st.fx.noSynth&synthStyle == 0 && !q.obliqueOnly}
-	var k strings.Builder
+	// The key is built in a buffer, made a string only to be kept.
+	var buf [256]byte
+	k := buf[:0]
 	for _, f := range st.FontFamily {
-		k.WriteString(f)
-		k.WriteByte(',')
+		k = append(append(k, f...), ',')
 	}
-	k.WriteString(ftoa(q.weight) + "|" + ftoa(q.stretch) + "|" + itoa(q.style) + "|" + ftoa(q.angle) + "|" + strconv.FormatBool(q.obliqueOnly))
+	k = strconv.AppendFloat(k, q.weight, 'f', 2, 64)
+	k = strconv.AppendFloat(append(k, '|'), q.stretch, 'f', 2, 64)
+	k = strconv.AppendInt(append(k, '|'), int64(q.style), 10)
+	k = strconv.AppendFloat(append(k, '|'), q.angle, 'f', 2, 64)
+	k = strconv.AppendBool(append(k, '|'), q.obliqueOnly)
 	if synth[0] {
-		k.WriteString("b")
+		k = append(k, 'b')
 	}
 	if synth[1] {
-		k.WriteString("i")
+		k = append(k, 'i')
 	}
-	key := k.String()
-	web, ok := d.fontCache[key]
+	web, ok := d.fontCache[string(k)]
 	if !ok {
 		for i, f := range st.FontFamily {
 			w, ok := d.webFamily(f, q, synth, fonts)
@@ -362,7 +366,7 @@ func (d *Document) fontDesc(st *Style, fonts FontSource) FontDesc {
 		if d.fontCache == nil {
 			d.fontCache = map[string][][]*WebFont{}
 		}
-		d.fontCache[key] = web
+		d.fontCache[string(k)] = web
 	}
 	fd.Web = web
 	if web != nil {
@@ -861,29 +865,83 @@ func (l *layouter) shapeContext(items []item) {
 		}
 		return -1, false
 	}
+	// The boundaries found, by item and direction, as the walks of the
+	// items next to each other cross the same ones.
+	type found struct {
+		j          int
+		same, done bool
+	}
+	var memo []found
+	next := func(i, step int) (int, bool) {
+		if memo == nil {
+			memo = make([]found, 2*len(items))
+		}
+		k := 2 * i
+		if step > 0 {
+			k++
+		}
+		if f := memo[k]; f.done {
+			return f.j, f.same
+		}
+		j, same := boundary(i, step)
+		memo[k] = found{j, same, true}
+		return j, same
+	}
+	// The runs of text items that are shaped as one, as a boundary of the
+	// same formatting joins the items on both sides of it: the text of
+	// each run and where each of its items starts in it, the end last.
+	type run struct {
+		text string
+		off  []int
+	}
+	var runs []run
+	var runOf, posOf []int // by item: the run + 1, 0 for none, and the position in it
+	inRun := func(i int) (*run, int) {
+		if runOf == nil {
+			runOf, posOf = make([]int, len(items)), make([]int, len(items))
+		}
+		if runOf[i] == 0 {
+			start := i
+			for {
+				j, same := next(start, -1)
+				if j < 0 || !same {
+					break
+				}
+				start = j
+			}
+			var b strings.Builder
+			r := run{off: []int{0}}
+			for k := start; ; {
+				runOf[k], posOf[k] = len(runs)+1, len(r.off)-1
+				b.WriteString(items[k].text)
+				r.off = append(r.off, b.Len())
+				j, same := next(k, 1)
+				if j < 0 || !same {
+					break
+				}
+				k = j
+			}
+			r.text = b.String()
+			runs = append(runs, r)
+		}
+		return &runs[runOf[i]-1], posOf[i]
+	}
 	// around is the text of the same formatting in the direction step,
-	// up to a limit, and the text next to it when that is not of the
+	// up to 16 items, and the text next to it when that is not of the
 	// same formatting.
 	around := func(i, step int) (string, bool) {
-		var parts []string
-		for n := 0; n < 16; n++ {
-			j, same := boundary(i, step)
-			if j < 0 {
-				break
-			}
-			if !same {
-				if n == 0 {
-					return items[j].text, false
-				}
-				break
-			}
-			parts = append(parts, items[j].text)
-			i = j
+		j, same := next(i, step)
+		if j < 0 {
+			return "", false
 		}
+		if !same {
+			return items[j].text, false
+		}
+		r, p := inRun(i)
 		if step < 0 {
-			slices.Reverse(parts)
+			return r.text[r.off[max(p-16, 0)]:r.off[p]], true
 		}
-		return strings.Join(parts, ""), len(parts) > 0
+		return r.text[r.off[p+1]:r.off[min(p+17, len(r.off)-1)]], true
 	}
 	for i := range items {
 		it := &items[i]

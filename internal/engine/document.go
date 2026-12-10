@@ -901,6 +901,10 @@ func (d *Document) cascade(fonts FontSource, vw, vh, scale float64) {
 	root.fonts = newStyleFonts(fonts, d)
 	d.cqStyled = d.cqSizes
 	cx := &cascader{d: d}
+	if d.Root.Type == html.ElementNode {
+		cx.anc.at(d.Root)
+		cx.anc.push(d.Root)
+	}
 	cx.kids(d.Root, root)
 }
 
@@ -908,6 +912,7 @@ func (d *Document) cascade(fonts FontSource, vw, vh, scale float64) {
 type cascader struct {
 	d   *Document
 	buf []*compiledRule
+	anc ancestorFilter // of the element being styled
 }
 
 // kids computes the styles of the children of n, whose style is parent,
@@ -946,7 +951,7 @@ func (cx *cascader) kids(n *html.Node, parent *Style) {
 // which it then clears when c is.
 func (cx *cascader) element(c *html.Node, parent *Style, root bool, legend *bool) {
 	d := cx.d
-	cx.buf = d.index.match(c, cx.buf)
+	cx.buf = d.index.matchIn(c, cx.buf, &cx.anc)
 	buf := cx.buf
 	var inl []css.Decl
 	if sa, ok := getAttr(c, "style"); ok && sa != "" {
@@ -1053,7 +1058,9 @@ func (cx *cascader) element(c *html.Node, parent *Style, root bool, legend *bool
 	}
 	d.styles[c] = ns
 	if st.Display != "none" {
+		cx.anc.push(c)
 		cx.kids(c, st)
+		cx.anc.pop()
 	}
 }
 

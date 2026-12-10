@@ -81,10 +81,10 @@ func (p *Palette) Key() string {
 	return p.key
 }
 
-func (f FontDesc) key() string {
-	// The key is built for every font lookup, often several times for
-	// one style: one buffer, without strings in between.
-	b := make([]byte, 0, 64)
+// appendKey appends the key of the font to b. The key is built for every
+// font lookup, often several times for one style: one buffer, without
+// strings in between.
+func (f FontDesc) appendKey(b []byte) []byte {
 	for i, x := range f.Family {
 		for j := 0; j < len(x); j++ {
 			c := x[j]
@@ -127,7 +127,7 @@ func (f FontDesc) key() string {
 		b = append(append(b, '|'), f.Variations...)
 		b = append(append(b, '|'), f.Lang...)
 	}
-	return string(b)
+	return b
 }
 
 // Font is a font that the painter can draw with.

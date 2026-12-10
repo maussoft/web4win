@@ -52,11 +52,12 @@ func (l *layouter) font(st *Style) Font {
 	}
 	d := l.doc.fontDesc(st, l.fonts)
 	d.Size = math.Round(max(1, st.FontSize))
-	k := d.key()
-	f, ok := l.fcache[k]
+	var buf [256]byte
+	k := d.appendKey(buf[:0])
+	f, ok := l.fcache[string(k)]
 	if !ok {
 		f = l.fonts.Font(d)
-		l.fcache[k] = f
+		l.fcache[string(k)] = f
 	}
 	return f
 }
