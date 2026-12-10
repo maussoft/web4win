@@ -6,7 +6,6 @@ css/css-multicol/multicol-nested-014.html
 css/css-multicol/multicol-nested-016.html
 css/css-multicol/multicol-oof-inline-cb-002.html
 css/css-multicol/multicol-span-all-rule-002.html
-css/css-multicol/multicol-span-auto-size-in-vertical-writing-mode-001.html
-css/css-multicol/multicol-span-auto-size-in-vertical-writing-mode-002.html
+css/css-multicol/multicol-under-vertical-rl-scroll.html
 css/css-multicol/nested-floated-multicol-with-monolithic-child.html
 css/css-multicol/with-custom-layout-on-same-element.https.html

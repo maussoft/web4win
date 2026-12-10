@@ -33,7 +33,6 @@ css/css-text/line-breaking/line-breaking-022.html
 css/css-text/line-breaking/line-breaking-ic-003.html
 css/css-text/shaping/shaping-arabic-diacritics-002.html
 css/css-text/tab-size/tab-size-spacing-001.html
-css/css-text/text-autospace/text-autospace-004.html
 css/css-text/text-autospace/text-autospace-zh-001.html
 css/css-text/text-justify/text-justify-inter-character-atomic-inline.html
 css/css-text/text-spacing-trim/text-spacing-trim-end-span-001.html

@@ -1,23 +1,17 @@
 # The reftests of css/css-position in the Web Platform Tests that fail, see runWPT.
+css/css-position/multicol/static-position/vlr-ltr-ltr-in-multicol.html
+css/css-position/multicol/static-position/vlr-ltr-rtl-in-multicol.tentative.html
 css/css-position/multicol/static-position/vlr-rtl-ltr-in-multicol.tentative.html
 css/css-position/multicol/static-position/vlr-rtl-rtl-in-multicol.html
-css/css-position/multicol/static-position/vrl-rtl-ltr-in-multicol.tentative.html
-css/css-position/multicol/static-position/vrl-rtl-rtl-in-multicol.html
 css/css-position/multicol/vlr-ltr-rtl-in-multicols.tentative.html
 css/css-position/multicol/vlr-rtl-ltr-in-multicols.tentative.html
-css/css-position/multicol/vlr-rtl-rtl-in-multicols.html
 css/css-position/multicol/vrl-ltr-rtl-in-multicols.tentative.html
 css/css-position/multicol/vrl-rtl-ltr-in-multicols.tentative.html
-css/css-position/multicol/vrl-rtl-rtl-in-multicols.html
 css/css-position/position-absolute-center-002.html
 css/css-position/static-position/vlr-ltr-ltr.html
 css/css-position/static-position/vlr-ltr-rtl.tentative.html
 css/css-position/static-position/vlr-rtl-ltr.tentative.html
 css/css-position/static-position/vlr-rtl-rtl.html
-css/css-position/static-position/vrl-ltr-ltr.html
-css/css-position/static-position/vrl-ltr-rtl.tentative.html
-css/css-position/static-position/vrl-rtl-ltr.tentative.html
-css/css-position/static-position/vrl-rtl-rtl.html
 css/css-position/sticky/position-sticky-bottom-002.html
 css/css-position/sticky/position-sticky-bottom-003.html
 css/css-position/sticky/position-sticky-left-002.html

@@ -3,7 +3,6 @@ css/css-ruby/collapse-trailing-whitespace.html
 css/css-ruby/improperly-contained-annotation-001.html
 css/css-ruby/intra-base-white-space-001.html
 css/css-ruby/rt-display-001.html
-css/css-ruby/ruby-annotation-with-margin.html
 css/css-ruby/ruby-bidi-003.html
 css/css-ruby/ruby-box-generation-001.html
 css/css-ruby/ruby-box-generation-002.html
@@ -14,5 +13,9 @@ css/css-ruby/ruby-justification-001.html
 css/css-ruby/ruby-line-breaking-001.html
 css/css-ruby/ruby-overhang-spaces-015.html
 css/css-ruby/ruby-overhang-spaces-019.html
+css/css-ruby/ruby-overhang-spaces-vertical-001.html
+css/css-ruby/ruby-overhang-spaces-vertical-002.html
+css/css-ruby/ruby-overhang-spaces-vertical-003.html
 css/css-ruby/ruby-overhang-spaces-vertical-004.html
+css/css-ruby/ruby-overhang-spaces-vertical-005.html
 css/css-ruby/ruby-reflow-001-opaqueruby.html
