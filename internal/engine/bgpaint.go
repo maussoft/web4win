@@ -244,7 +244,7 @@ func (p *painter) pushRoundClip(r Rect, rad Radii) {
 		return
 	}
 	cr := r
-	if t, ok := p.top(); ok {
+	if t, ok := p.top(); ok && p.curT == nil {
 		cr = r.Intersect(t)
 	}
 	p.reclip(clipArea{r: cr, pts: roundPath(r, rad)})
@@ -252,7 +252,7 @@ func (p *painter) pushRoundClip(r Rect, rad Radii) {
 
 // pushPathClip clips to the polygon pts in r.
 func (p *painter) pushPathClip(r Rect, pts []Point) {
-	if t, ok := p.top(); ok {
+	if t, ok := p.top(); ok && p.curT == nil {
 		r = r.Intersect(t)
 	}
 	if len(pts) < 3 {

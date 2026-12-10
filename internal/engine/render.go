@@ -46,7 +46,16 @@ func (d *Document) Render(fonts FontSource, vw, vh, scale float64) *Page {
 		rb = bd.anonBlock(nil, boxes)
 		rb.st = root
 	}
-	l := &layouter{doc: d, fonts: fonts, fcache: map[string]Font{}, vw: vw, vh: vh, scale: scale, root: rb, quirks: d.Quirks()}
+	l := &layouter{doc: d, fonts: fonts, fcache: map[string]Font{}, vw: vw, vh: vh, pvw: vw, pvh: vh, scale: scale, root: rb, quirks: d.Quirks()}
+	// The page is laid out in the writing mode of the root, see
+	// writing.go: vw and vh are the size of the viewport in it.
+	pk := wmOf(rb.st)
+	l.setFrames(rb, pk)
+	if swapsAxes(pk.linear()) {
+		l.vw, l.vh = vh, vw
+	}
+	pageMap := fitMap(pk.linear(), l.vw, l.vh)
+	vw, vh = l.vw, l.vh
 	mc := margins{}
 	rb.floatList = &floats{}
 	if rb.st.Position == "absolute" || rb.st.Position == "fixed" {
@@ -79,6 +88,9 @@ func (d *Document) Render(fonts FontSource, vw, vh, scale float64) *Page {
 		shift(rb, dx, dy)
 	}
 	translations(rb)
+	vw, vh = l.pvw, l.pvh
+	l.vw, l.vh = vw, vh
+	l.toPhysical(rb, pageMap)
 	if d.containerSizes(rb) && d.cqPass < maxContainerPasses {
 		// The query containers have other sizes than the styles took.
 		d.restyleContainers()

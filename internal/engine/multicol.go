@@ -315,19 +315,47 @@ func (p *painter) inPieces(b *Box, paint func()) {
 			continue
 		}
 		top, bottom := max(f.top, -far), min(f.bottom, far)
-		p.pushClip(Rect{-far, top, 2 * far, bottom - top})
-		b.x, b.y = b.x+f.dx, b.y+f.dy
+		clip := Rect{-far, top, 2 * far, bottom - top}
+		dx, dy := f.dx, f.dy
 		// A piece that the column breaks reaches its end, with the
 		// bottom border and padding below it.
 		grow := 0.0
 		if f.grow > 0 {
 			grow = f.grow + b.p[2] + b.b[2]
 		}
-		b.h += grow
+		// In a vertical writing mode the pieces are in the frame of
+		// the box, which maps onto the page by geoT.
+		end := 2
+		if t := b.geoT; t != nil {
+			clip = mapRect(*t, clip)
+			dx, dy = linearPart(*t).apply(f.dx, f.dy)
+			end = physSide(*t, 2)
+			grow = f.grow
+			if grow > 0 {
+				grow += b.p[end] + b.b[end]
+			}
+		}
+		p.pushClip(clip)
+		b.x, b.y = b.x+dx, b.y+dy
+		growBox(b, end, grow)
 		paint()
-		b.h -= grow
-		b.x, b.y = b.x-f.dx, b.y-f.dy
+		growBox(b, end, -grow)
+		b.x, b.y = b.x-dx, b.y-dy
 		p.popClip()
+	}
+}
+
+// growBox makes the content box of b longer by d at its side s.
+func growBox(b *Box, s int, d float64) {
+	switch s {
+	case 0:
+		b.y, b.h = b.y-d, b.h+d
+	case 1:
+		b.w += d
+	case 2:
+		b.h += d
+	default:
+		b.x, b.w = b.x-d, b.w+d
 	}
 }
 

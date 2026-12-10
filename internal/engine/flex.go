@@ -762,6 +762,7 @@ func (l *layouter) layoutFlexSized(c *Box, cssH, pctH float64) {
 // height h (-1 when not asked): where it would be as the sole flex item.
 func (l *layouter) flexStaticPos(b *Box, w, h float64) (float64, float64) {
 	c := b.staticFlex
+	defer c.inside()()
 	if c.kind == kGrid {
 		return l.gridStaticPos(b, w, h)
 	}
@@ -1713,6 +1714,13 @@ func resolveFlexible(ln []*flexItem, space, gap float64, outer func(*flexItem) f
 // inside do not resolve against it. With ignoreH, the height property
 // does not count either, for the height of the content.
 func (l *layouter) flexItemLayout(k, c *Box, w, h float64, hDef, ignoreH bool) {
+	if k.fr != nil {
+		l.frameLayout(k, w, h, c.w, c.cssHeight)
+		if h >= 0 {
+			k.h = h
+		}
+		return
+	}
 	// An item is laid out several times, and so are the items inside it:
 	// the same layout as the last one only moves back to the origin.
 	key := flexKey{w, h, c.w, c.cssHeight, hDef, ignoreH, true}
@@ -1822,6 +1830,10 @@ func (l *layouter) flexItemLayout(k, c *Box, w, h float64, hDef, ignoreH bool) {
 // main size) or, when w is -1, at its own width. h is a forced content
 // height or -1.
 func (l *layouter) flexCrossLayout(k *Box, c *Box, row bool, w, h float64) {
+	if k.fr != nil {
+		l.frameLayout(k, w, h, c.w, c.cssHeight)
+		return
+	}
 	l.resolveEdges(k, c.w)
 	switch {
 	case w >= 0:

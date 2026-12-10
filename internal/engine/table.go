@@ -40,6 +40,11 @@ func (l *layouter) intrinsic(b *Box) (float64, float64) {
 	if b.intrDone {
 		return b.minW, b.maxW
 	}
+	if b.fr != nil {
+		mn, mx := l.frameIntrinsic(b)
+		b.minW, b.maxW, b.intrDone = mn, mx, true
+		return mn, mx
+	}
 	l.depth++
 	defer func() { l.depth-- }()
 	if l.depth > 300 {

@@ -79,8 +79,9 @@ type gridLayout struct {
 // a vertical writing mode the rows (the block axis) run horizontally and
 // the columns (the inline axis) vertically.
 
-// isVert tells that a box has a vertical writing mode.
-func isVert(b *Box) bool { return b.st.WritingMode != "" }
+// isVert tells that a box has a vertical writing mode that its frame
+// does not lay it out in (see writing.go): it is seen as it is.
+func isVert(b *Box) bool { return b.st.WritingMode != "" && (b.pst == nil || b.st == b.pst) }
 
 // logical returns the logical axis of a box for a physical axis: 0 for
 // the columns (inline axis), 1 for the rows (block axis).
@@ -472,11 +473,12 @@ func (l *layouter) newGridLayout(c *Box, kids []*Box, w, h float64) *gridLayout 
 	}
 	minW, maxW, minH, maxH := -1.0, -1.0, -1.0, -1.0
 	if w < 0 {
-		if !st.MaxWidth.Auto && !st.MaxWidth.IsPct() {
-			maxW = c.contentWidth(st.MaxWidth, 0)
+		cbW := l.intrPctBase(c)
+		if !st.MaxWidth.Auto && (!st.MaxWidth.IsPct() || cbW > 0) {
+			maxW = c.contentWidth(st.MaxWidth, max(cbW, 0))
 		}
-		if !st.MinWidth.Auto && !st.MinWidth.IsPct() {
-			minW = c.contentWidth(st.MinWidth, 0)
+		if !st.MinWidth.Auto && (!st.MinWidth.IsPct() || cbW > 0) {
+			minW = c.contentWidth(st.MinWidth, max(cbW, 0))
 		}
 		// Through aspect-ratio, min-height and max-height limit the
 		// width too.
