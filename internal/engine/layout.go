@@ -1681,15 +1681,16 @@ func absSelfAlign(b *Box, cbRTL bool, axis int) string {
 func (l *layouter) layoutAbsolute(b *Box) {
 	cb, cbBox := l.containingBlockOf(b)
 	cb = l.cbInFrame(cb, cbBox, b)
-	if b.fr != nil {
-		l.frameAbsolute(b, cb)
-		return
-	}
 	if cbBox == nil {
 		cbBox = l.root
 	}
-	// Over-constrained, the direction of the containing block decides.
-	cbRTL := cbBox.st.Direction == "rtl"
+	// Over-constrained, the end sides of the containing block give way.
+	ends := absEnds(b, cbBox)
+	if b.fr != nil {
+		l.frameAbsolute(b, cb, ends)
+		return
+	}
+	cbRTL := ends.left
 	st := b.st
 	// The static position moves with the relatively positioned inline
 	// boxes the box is in.
@@ -1814,16 +1815,7 @@ func (l *layouter) layoutAbsolute(b *Box) {
 	var x float64
 	switch {
 	case !autoL && !autoR && st.Margin[1].Auto && st.Margin[3].Auto:
-		free := cb.W - left - right - b.w - b.bpH()
-		switch {
-		case free > 0:
-			b.m[1], b.m[3] = free/2, free/2
-		case cbRTL:
-			// Negative: the left margin takes it in a right-to-left block.
-			b.m[1], b.m[3] = 0, free
-		default:
-			b.m[1], b.m[3] = free, 0
-		}
+		b.m[3], b.m[1] = ends.autoMargins(cb.W-left-right-b.w-b.bpH(), 0)
 		x = cb.X + left
 	case !autoL && !autoR && st.Margin[1].Auto != st.Margin[3].Auto:
 		// One auto margin: it takes what is left, even when negative.
@@ -1877,8 +1869,7 @@ func (l *layouter) layoutAbsolute(b *Box) {
 	if cssH >= 0 && !autoT && !autoB && st.Margin[0].Auto && st.Margin[2].Auto && b.kind != kReplaced {
 		// Auto margins center the box between top and bottom, also when
 		// that makes them negative.
-		free := cb.H - top - bottom - b.clampH(cssH, cb.H) - b.bpV()
-		b.m[0], b.m[2] = free/2, free/2
+		b.m[0], b.m[2] = ends.autoMargins(cb.H-top-bottom-b.clampH(cssH, cb.H)-b.bpV(), 1)
 	} else if cssH >= 0 && !autoT && !autoB && st.Margin[0].Auto != st.Margin[2].Auto && b.kind != kReplaced {
 		// One auto margin takes what is left.
 		free := cb.H - top - bottom - b.clampH(cssH, cb.H) - b.bpV() - b.m[0] - b.m[2]
@@ -1920,7 +1911,7 @@ func (l *layouter) layoutAbsolute(b *Box) {
 		free := cb.H - top - bottom - b.h - b.bpV() - b.m[0] - b.m[2]
 		switch {
 		case st.Margin[0].Auto && st.Margin[2].Auto:
-			b.m[0], b.m[2] = free/2, free/2
+			b.m[0], b.m[2] = ends.autoMargins(free, 1)
 		case st.Margin[0].Auto:
 			b.m[0] = free
 		default:
@@ -1932,8 +1923,8 @@ func (l *layouter) layoutAbsolute(b *Box) {
 	switch {
 	case !autoT && !autoB && alignY != "" && !st.Margin[0].Auto && !st.Margin[2].Auto:
 		// Aligned by align-self between the insets.
-		y = cb.Y + top + alignOffset(cb.H-top-bottom-mb.H, alignY, false)
-	case !autoT:
+		y = cb.Y + top + alignOffset(cb.H-top-bottom-mb.H, alignY, ends.top)
+	case !autoT && (autoB || !ends.top || st.Margin[0].Auto || st.Margin[2].Auto):
 		y = cb.Y + top
 	case !autoB:
 		y = cb.Bottom() - bottom - mb.H

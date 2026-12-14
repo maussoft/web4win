@@ -614,9 +614,60 @@ func (l *layouter) frameBlock(b *Box, x, y, cbW, cbH float64, mc *margins, fl *f
 	return top + bb.H
 }
 
+// boxEnds tells where the inline-end and block-end sides of a containing
+// block are in a frame.
+type boxEnds struct {
+	left, top bool // at the left and at the top, else at the right and bottom
+	inline    int  // the axis that its inline axis is: 0 horizontal, 1 vertical
+}
+
+// absEnds returns where the end sides of the containing block that cbBox
+// makes are in the frame that the absolutely positioned box b is in.
+func absEnds(b, cbBox *Box) boxEnds {
+	st := cbBox.pst
+	if st == nil {
+		st = cbBox.st
+	}
+	k := wmH
+	if b.parent != nil {
+		k = b.parent.inner
+	}
+	if k == wmH && wmOf(st) == wmH {
+		return boxEnds{left: st.Direction == "rtl"}
+	}
+	var e boxEnds
+	for _, name := range []string{"inline-end", "block-end"} {
+		for s := range 4 {
+			if sideNames[physSide(k.linear(), s)] != st.physSideOf(name) {
+				continue
+			}
+			e.top, e.left = e.top || s == 0, e.left || s == 3
+			if name == "inline-end" && s%2 == 0 {
+				e.inline = 1
+			}
+		}
+	}
+	return e
+}
+
+// autoMargins shares the room free in an axis between two auto margins,
+// that on the left or top first. In the inline axis of the containing
+// block the end margin takes room that is negative.
+func (e boxEnds) autoMargins(free float64, axis int) (float64, float64) {
+	start := axis == 0 && e.left || axis == 1 && e.top
+	switch {
+	case free > 0 || axis != e.inline:
+		return free / 2, free / 2
+	case start:
+		return free, 0
+	}
+	return 0, free
+}
+
 // frameAbsolute lays out an absolutely positioned frame root in its
-// containing block cb, in the frame it is in.
-func (l *layouter) frameAbsolute(b *Box, cb Rect) {
+// containing block cb, in the frame it is in. The end sides of cb there
+// are ends.
+func (l *layouter) frameAbsolute(b *Box, cb Rect, ends boxEnds) {
 	st := b.st
 	l.resolveEdges(b, cb.W)
 	autoL, autoR, autoT, autoB := st.Left.Auto, st.Right.Auto, st.Top.Auto, st.Bottom.Auto
@@ -631,10 +682,10 @@ func (l *layouter) frameAbsolute(b *Box, cb Rect) {
 	}
 	l.frameLayout(b, w, h, cb.W, cb.H)
 	// Auto margins take what is left between the insets.
-	autoMargins := func(free float64, a, z *float64, autoA, autoZ bool) {
+	autoMargins := func(free float64, axis int, a, z *float64, autoA, autoZ bool) {
 		switch {
 		case autoA && autoZ:
-			*a, *z = *a+free/2, *z+free/2
+			*a, *z = ends.autoMargins(free, axis)
 		case autoA:
 			*a += free
 		case autoZ:
@@ -643,16 +694,16 @@ func (l *layouter) frameAbsolute(b *Box, cb Rect) {
 	}
 	if !autoL && !autoR {
 		mb := b.marginBox()
-		autoMargins(cb.W-left-right-mb.W, &b.m[3], &b.m[1], st.Margin[3].Auto, st.Margin[1].Auto)
+		autoMargins(cb.W-left-right-mb.W, 0, &b.m[3], &b.m[1], st.Margin[3].Auto, st.Margin[1].Auto)
 	}
 	if !autoT && !autoB {
 		mb := b.marginBox()
-		autoMargins(cb.H-top-bottom-mb.H, &b.m[0], &b.m[2], st.Margin[0].Auto, st.Margin[2].Auto)
+		autoMargins(cb.H-top-bottom-mb.H, 1, &b.m[0], &b.m[2], st.Margin[0].Auto, st.Margin[2].Auto)
 	}
 	mb := b.marginBox()
 	var x, y float64
 	switch {
-	case !autoL:
+	case !autoL && (autoR || !ends.left):
 		x = cb.X + left
 	case !autoR:
 		x = cb.Right() - right - mb.W
@@ -664,7 +715,7 @@ func (l *layouter) frameAbsolute(b *Box, cb Rect) {
 		x = b.staticX
 	}
 	switch {
-	case !autoT:
+	case !autoT && (autoB || !ends.top):
 		y = cb.Y + top
 	case !autoB:
 		y = cb.Bottom() - bottom - mb.H
