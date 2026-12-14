@@ -2862,6 +2862,11 @@ trail:
 			_, d := half(k.st, l.font(k.st))
 			_, pd := b.fontExtent(l.font(ps))
 			s = pd - d
+		case "middle":
+			// The middle of the box half the x-height above the baseline
+			// of the parent.
+			a, d := half(k.st, l.font(k.st))
+			s = math.Round((a-d)/2 - l.halfXHeight(ps))
 		}
 		var dx, dy float64
 		if len(os) > 0 {
