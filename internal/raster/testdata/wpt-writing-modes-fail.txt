@@ -189,14 +189,6 @@ css/css-writing-modes/text-combine-upright-value-all-001.html
 css/css-writing-modes/text-combine-upright-value-digits2-001.html
 css/css-writing-modes/text-shadow-orientation-upright-001.html
 css/css-writing-modes/text-shadow-sideways-001.html
-css/css-writing-modes/vertical-alignment-slr-041.xht
-css/css-writing-modes/vertical-alignment-srl-040.xht
-css/css-writing-modes/vertical-alignment-vlr-023.xht
-css/css-writing-modes/vertical-alignment-vlr-025.xht
-css/css-writing-modes/vertical-alignment-vlr-027.xht
-css/css-writing-modes/vertical-alignment-vrl-022.xht
-css/css-writing-modes/vertical-alignment-vrl-024.xht
-css/css-writing-modes/vertical-alignment-vrl-026.xht
 css/css-writing-modes/vertical-space-glyph-001.html
 css/css-writing-modes/wm-propagation-body-042.html
 css/css-writing-modes/wm-propagation-svg-root-scrollbar.svg

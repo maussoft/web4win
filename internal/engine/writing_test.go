@@ -106,3 +106,15 @@ func TestAxisUnits(t *testing.T) {
 		t.Errorf("the box in the container is %v", r)
 	}
 }
+
+// vertical-align: middle puts the middle of an inline box half an x-height
+// (here a quarter em) above the baseline of its parent.
+func TestInlineMiddle(t *testing.T) {
+	p := render(t, `<body style="margin:0;line-height:40px">a<span id=a style="font-size:8px;line-height:10px;vertical-align:middle">b</span>`)
+	// The baseline is at 24.8px: the middle of the box is at 20.8px, and
+	// its text of 8px is around it.
+	r := byID(t, p, "a").spanRects[0]
+	if !near(r.Y, 16.8) || !near(r.H, 8) {
+		t.Errorf("the box is at %v, %v high", r.Y, r.H)
+	}
+}

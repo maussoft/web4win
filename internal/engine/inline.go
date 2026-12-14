@@ -2858,6 +2858,11 @@ trail:
 			a, _ := half(k.st, l.font(k.st))
 			pa, _ := b.fontExtent(l.font(ps))
 			s = a - pa
+		case "middle":
+			// The middle of the box, leading included, half the x-height
+			// of the parent above its baseline.
+			a, d := half(k.st, l.font(k.st))
+			s = (a-d)/2 - l.halfXHeight(ps)
 		case "text-bottom":
 			_, d := half(k.st, l.font(k.st))
 			_, pd := b.fontExtent(l.font(ps))
