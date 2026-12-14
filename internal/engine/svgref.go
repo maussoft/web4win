@@ -18,20 +18,20 @@ import (
 // that refers to them: its border box, in CSS pixels.
 
 // clipPathRef returns the clip of an SVG <clipPath> that the URL u refers
-// to, for a box of geometry gm. It reports false when there is no such
+// to, for a box of geometry gm with sc device pixels per CSS pixel. It reports false when there is no such
 // element, which does not clip.
-func (p *painter) clipPathRef(u string, gm geom) (MaskClip, bool) {
+func (p *painter) clipPathRef(u string, gm geom, sc float64) (MaskClip, bool) {
 	n, root := p.svgRef(u)
 	if n == nil || n.Data != "clipPath" {
 		return MaskClip{}, false
 	}
 	box, _ := gm.refBox("border-box")
-	if c, ok := p.clipPathShape(n, box); ok {
+	if c, ok := p.clipPathShape(n, box, sc); ok {
 		return c, true
 	}
 	var b strings.Builder
 	q := *p
-	q.svgVP = [2]float64{box.W / p.l.scale, box.H / p.l.scale}
+	q.svgVP = [2]float64{box.W / sc, box.H / sc}
 	if strings.EqualFold(attrOf(n, "clipPathUnits"), "objectBoundingBox") {
 		q.svgVP = [2]float64{1, 1}
 	}
@@ -40,25 +40,35 @@ func (p *painter) clipPathRef(u string, gm geom) (MaskClip, bool) {
 	if r := clipRuleAttr(n, true); r != "" {
 		content = "<g" + r + ">" + content + "</g>"
 	}
-	if t := attrOf(n, "transform"); t != "" {
-		content = `<g transform="` + html.EscapeString(t) + `">` + content + `</g>`
-	}
 	if strings.EqualFold(attrOf(n, "clipPathUnits"), "objectBoundingBox") {
-		sc := p.l.scale
 		content = fmt.Sprintf(`<g transform="matrix(%s 0 0 %s 0 0)">`, ftoa(box.W/sc), ftoa(box.H/sc)) + content + `</g>`
 	}
-	ops := p.svgOps(root, content, box, p.clipArea(box))
+	if t := attrOf(n, "transform"); t != "" {
+		// In user units, also when the content is in those of the box.
+		content = `<g transform="` + html.EscapeString(t) + `">` + content + `</g>`
+	}
+	ops := p.svgOps(root, content, box, p.clipArea(box), sc)
 	if ops == nil {
 		ops = []Op{}
 	}
 	return MaskClip{Ops: ops}, true
 }
 
+// nestedClip returns the URL of the clip path that clips the <clipPath>
+// that the URL u refers to, "" for none.
+func (p *painter) nestedClip(u string) string {
+	n, _ := p.svgRef(u)
+	if n == nil || n.Data != "clipPath" {
+		return ""
+	}
+	return css.URL(strings.TrimSpace(svgStyleAttr(n, "clip-path")))
+}
+
 // clipPathShape returns the clip of a <clipPath> n that is one plain
 // <path> in the user space of the box, as the polygons a path() of
 // clip-path gives: drawn the same way, the two clip the same pixels. It
 // reports false for other clip paths, which are drawn as SVG images.
-func (p *painter) clipPathShape(n *html.Node, box Rect) (MaskClip, bool) {
+func (p *painter) clipPathShape(n *html.Node, box Rect, sc float64) (MaskClip, bool) {
 	plain := func(e *html.Node, keys ...string) bool {
 		for _, a := range e.Attr {
 			switch a.Key {
@@ -102,7 +112,6 @@ func (p *painter) clipPathShape(n *html.Node, box Rect) (MaskClip, bool) {
 	if !ok || len(cmds) == 0 {
 		return MaskClip{}, false
 	}
-	sc := p.l.scale
 	paths := flattenPath(cmds, Rect{0, 0, box.W / sc, box.H / sc})
 	for _, ps := range paths {
 		for i, q := range ps {
@@ -127,7 +136,7 @@ func (p *painter) clipArea(r Rect) Rect {
 // style st and geometry gm.
 func (p *painter) svgMaskOps(st *Style, root, n *html.Node, gm geom) []Op {
 	box, _ := gm.refBox("border-box")
-	sc := p.l.scale
+	sc := st.scale
 	bw, bh := box.W/sc, box.H/sc
 	// The mask region, by default 10% larger than the box on each side.
 	userSpace := strings.EqualFold(attrOf(n, "maskUnits"), "userSpaceOnUse")
@@ -168,7 +177,7 @@ func (p *painter) svgMaskOps(st *Style, root, n *html.Node, gm geom) []Op {
 	if area.W <= 0 || area.H <= 0 {
 		return []Op{}
 	}
-	ops := p.svgOps(root, content, box, area)
+	ops := p.svgOps(root, content, box, area, sc)
 	if ops == nil {
 		return []Op{}
 	}
@@ -176,14 +185,13 @@ func (p *painter) svgMaskOps(st *Style, root, n *html.Node, gm geom) []Op {
 }
 
 // svgOps returns the operations that draw the SVG content, in the user
-// space of a box r, in the area a.
-func (p *painter) svgOps(root *html.Node, content string, r, a Rect) []Op {
+// space of a box r, in the area a, with sc device pixels per unit.
+func (p *painter) svgOps(root *html.Node, content string, r, a Rect, sc float64) []Op {
 	a = Rect{math.Floor(a.X), math.Floor(a.Y), math.Ceil(a.W), math.Ceil(a.H)}
 	w, h := int(a.W), int(a.H)
 	if w <= 0 || h <= 0 || w > 4096 || h > 4096 {
 		return nil
 	}
-	sc := p.l.scale
 	src := fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="%s %s %s %s" preserveAspectRatio="none">%s%s</svg>`,
 		ftoa((a.X-r.X)/sc), ftoa((a.Y-r.Y)/sc), ftoa(a.W/sc), ftoa(a.H/sc), svgDefs(root), content)
 	img, err := svg.RenderFill(src, w, h, sc, color.RGBA{A: 255})

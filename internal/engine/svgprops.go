@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"maps"
 	"slices"
 	"strings"
 
@@ -68,6 +69,36 @@ var svgProps = map[string]func(v string) bool{
 		args = strings.TrimSpace(args)
 		return ok && name == "path" && len(args) >= 2 && (args[0] == '"' || args[0] == '\'') && args[len(args)-1] == args[0]
 	},
+}
+
+// svgInheritedProps are those that an inline <svg> inherits from the
+// elements around it, see Style.svg. The other inherited ones are rarely
+// set outside of SVG.
+var svgInheritedProps = map[string]bool{
+	"fill": true, "fill-opacity": true, "fill-rule": true, "stroke": true, "stroke-opacity": true, "stroke-width": true,
+	"stroke-dasharray": true, "stroke-dashoffset": true, "stroke-linecap": true, "stroke-linejoin": true,
+	"stroke-miterlimit": true,
+}
+
+// setSVG keeps the value v of the inherited property prop of SVG.
+func (s *Style) setSVG(prop, v string) {
+	if check := svgProps[prop]; check != nil && !check(strings.ToLower(v)) {
+		return
+	}
+	if strings.HasPrefix(prop, "stroke-") && strings.ContainsAny(v, "mxhcr(") {
+		// Lengths are inherited as computed, in user units.
+		f := css.Fields(v)
+		for i, x := range f {
+			if l, ok := s.length(x); ok && !l.Auto && !l.IsPct() && s.scale > 0 {
+				f[i] = numStr(l.Px / s.scale)
+			}
+		}
+		v = strings.Join(f, " ")
+	}
+	m := make(map[string]string, len(s.svg)+1)
+	maps.Copy(m, s.svg)
+	m[prop] = v
+	s.svg = m
 }
 
 func svgKeyword(kws ...string) func(string) bool {

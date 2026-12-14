@@ -38,11 +38,14 @@ type svgWriter struct {
 	// The copies of elements that a <use> draws, see shadowed.
 	shadows map[*xhtml.Node]*xhtml.Node
 	ids     int
-	vp      [2]float64             // the size of the viewport, in user units
-	st      *Style                 // the style of the root, which lengths of CSS are in
-	fr      float64                // the focal radius of the gradient written, as a fraction of its radius
-	defs    strings.Builder        // elements of other files that are referred to
-	defIDs  map[*xhtml.Node]string // the ids of those
+	vp      [2]float64 // the size of the viewport, in user units
+	st      *Style     // the style of the root, which lengths of CSS are in
+	// The properties of SVG that the root inherits, until it is written.
+	inherited map[string]string
+	unitsOf   *css.Units             // the units of st, once asked for
+	fr        float64                // the focal radius of the gradient written, as a fraction of its radius
+	defs      strings.Builder        // elements of other files that are referred to
+	defIDs    map[*xhtml.Node]string // the ids of those
 	// The document of the elements written, when it is an SVG file that a
 	// <use> refers to, and its URL; nil and "" for the page.
 	ext    *xhtml.Node
@@ -168,6 +171,7 @@ func (d *Document) svgMarkup(n *xhtml.Node, st *Style, vw, vh, zoom float64, fon
 		}
 	}
 	if st != nil {
+		w.inherited = st.svg
 		env.color, env.vars, env.fs = st.Color, st.Vars, st.FontSize/max(st.scale, 1e-9)
 		env.hidden = st.Visibility == "hidden" || st.Visibility == "collapse"
 	}
@@ -291,6 +295,11 @@ var svgIDAttr = regexp.MustCompile(`\sid="([^"]*)"`)
 // name, and its environment for its children.
 func (w *svgWriter) props(c *xhtml.Node, env svgEnv) (map[string]string, svgEnv) {
 	props := map[string]string{}
+	if w.inherited != nil {
+		// The root inherits from the elements around it.
+		maps.Copy(props, w.inherited)
+		w.inherited = nil
+	}
 	index := w.rules()
 	if index == nil {
 		return props, env
@@ -305,6 +314,33 @@ func (w *svgWriter) props(c *xhtml.Node, env svgEnv) (map[string]string, svgEnv)
 		inl = css.ParseInline(sa)
 	}
 	ds := declsFor(w.buf, inl, nil, "", w.base())
+	ds = w.d.animateSVG(ds, env.vars, index, func(p string) string {
+		v := ""
+		for _, m := range ds {
+			if m.d.Prop == p && (m.r == nil || !m.r.ua) {
+				v, _ = resolveVars(m.d.Value, env.vars, 0)
+			}
+		}
+		if v == "" {
+			v, _ = getAttr(c, p)
+		}
+		if v != "" {
+			return strings.TrimSpace(v)
+		}
+		switch p {
+		case "font-size":
+			return numStr(env.fs) + "px"
+		case "color":
+			return svgColorString(env.color)
+		case "fill":
+			return "black"
+		case "transform", "clip-path", "filter", "mask":
+			return "none"
+		case "opacity", "fill-opacity", "stroke-opacity", "stop-opacity", "flood-opacity", "stroke-width":
+			return "1"
+		}
+		return ""
+	})
 	vars := env.vars
 	copied := false
 	for _, m := range ds {
@@ -421,6 +457,7 @@ func (w *svgWriter) props(c *xhtml.Node, env svgEnv) (map[string]string, svgEnv)
 		}
 	}
 	if v, ok := props["font-size"]; ok {
+		v = w.viewportLength("font-size", v, env.fs)
 		if f, ok := svgUserLength(v, env.fs); ok && !strings.HasSuffix(v, "%") {
 			env.fs = f
 		} else if p, ok := strings.CutSuffix(v, "%"); ok {
@@ -466,9 +503,31 @@ func (w *svgWriter) ownFontSize(c *xhtml.Node, props map[string]string, parent f
 	return parent
 }
 
+// units returns the sizes of the units of lengths in user units, for a
+// font size of fs: an inline <svg> is in a page, whose viewport and root
+// font its lengths are in, and its text has the font of the <svg>.
+func (w *svgWriter) units(fs float64) css.Units {
+	if w.st == nil || w.st.scale <= 0 || w.st.FontSize <= 0 {
+		return css.Units{Em: fs, Rem: 16, Ex: fs / 2, VW: w.size[0], VH: w.size[1], Scale: 1}
+	}
+	if w.unitsOf == nil {
+		u := w.st.units()
+		w.unitsOf = &u
+	}
+	u, k, f := *w.unitsOf, 1/w.st.scale, fs/w.st.FontSize
+	u.Scale, u.Em = 1, fs
+	for _, p := range []*float64{&u.Ex, &u.Ch, &u.Ic, &u.Cap, &u.Lh} {
+		*p *= f
+	}
+	for _, p := range []*float64{&u.Rem, &u.Rlh, &u.Rex, &u.Rch, &u.Rcap, &u.Ric, &u.VW, &u.VH, &u.CqW, &u.CqH} {
+		*p *= k
+	}
+	return u
+}
+
 // viewportLength returns the length v of the attribute k in user units when
-// it is in units of the viewport, of which the size is that of the image,
-// or a calculated width or height, else v itself.
+// it is in units of the page, its root font or the font, or it is
+// calculated, else v itself.
 func (w *svgWriter) viewportLength(k, v string, fs float64) string {
 	lv := strings.ToLower(v)
 	if (k == "width" || k == "height") && strings.Contains(lv, "calc(") {
@@ -476,16 +535,23 @@ func (w *svgWriter) viewportLength(k, v string, fs float64) string {
 		if k == "height" {
 			base = w.vp[1]
 		}
-		l, ok := css.ParseLength(v, css.Units{Em: fs, Rem: 16, Ex: fs / 2, VW: w.size[0], VH: w.size[1], Scale: 1})
+		l, ok := css.ParseLength(v, w.units(fs))
 		if !ok || l.Auto {
 			return v
 		}
 		return numStr(l.Resolve(base))
 	}
-	if !strings.Contains(lv, "v") || strings.Contains(lv, "calc(") && strings.Contains(lv, "%") {
+	if strings.Contains(lv, "%") {
 		return v
 	}
-	l, ok := css.ParseLength(v, css.Units{Em: fs, Rem: 16, Ex: fs / 2, VW: w.size[0], VH: w.size[1], Scale: 1})
+	if !strings.Contains(lv, "(") {
+		// Plain numbers and the units that svgUserLength knows.
+		u := strings.TrimLeft(lv, " +-0123456789.")
+		if u = strings.TrimSpace(u); u == "" || u == "px" || u == "em" || !strings.ContainsAny(u, "vrlhxci") {
+			return v
+		}
+	}
+	l, ok := css.ParseLength(v, w.units(fs))
 	if !ok || l.Auto || l.IsPct() {
 		return v
 	}
@@ -738,7 +804,7 @@ func (w *svgWriter) attrs(c *xhtml.Node, props map[string]string, env svgEnv, ro
 			continue
 		}
 		if root && k == "style" {
-			v = withoutTransform(v)
+			v = withoutBox(v, c.Parent != nil && c.Parent.Type == xhtml.ElementNode)
 		}
 		if k == "clip-path" {
 			v = svgShapeLengths(v)
@@ -819,7 +885,9 @@ func (w *svgWriter) attrs(c *xhtml.Node, props map[string]string, env svgEnv, ro
 			case "y", "height", "cy", "ry", "y1", "y2":
 				base = w.vp[1]
 			}
-			l, ok := css.ParseLength(v, css.Units{Em: fs, Rem: 16, Ex: fs / 2, VW: w.size[0], VH: w.size[1], AllowUnitless: true, Scale: 1})
+			u := w.units(fs)
+			u.AllowUnitless = true
+			l, ok := css.ParseLength(v, u)
 			if !ok || l.Auto {
 				continue
 			}
@@ -975,6 +1043,11 @@ func (w *svgWriter) attrs(c *xhtml.Node, props map[string]string, env svgEnv, ro
 	}
 	// A transform turns about its origin.
 	if t, ok := set["transform"]; ok && out[t][1] != "" && !root {
+		if v := props["transform"]; strings.Contains(v, "%") {
+			if _, _, bw, bh, ok := w.refBox(c, out, props["transform-box"]); ok {
+				out[t][1] = svgTransform(transformPct(v, bw, bh))
+			}
+		}
 		origin := props["transform-origin"]
 		if origin == "" {
 			origin = attrOf(c, "transform-origin")
@@ -1927,6 +2000,40 @@ func setAttr(attrs [][2]string, k, v string) [][2]string {
 // numStr writes a number of user units in full.
 func numStr(f float64) string { return strconv.FormatFloat(math.Round(f*1e6)/1e6, 'f', -1, 64) }
 
+// refBox returns the reference box of the transform of c with the
+// transform-box given: the viewport, or the bounding box of a shape.
+func (w *svgWriter) refBox(c *xhtml.Node, attrs [][2]string, box string) (x, y, bw, bh float64, ok bool) {
+	if strings.TrimSpace(strings.ToLower(box)) == "fill-box" {
+		return svgBBox(c.Data, attrs)
+	}
+	return 0, 0, w.vp[0], w.vp[1], true
+}
+
+// transformPct returns the transform v with the percentages that its
+// translations have of a box of bw by bh as lengths.
+func transformPct(v string, bw, bh float64) string {
+	var out []string
+	for _, f := range css.Fields(v) {
+		name, args, ok := css.Func(f)
+		if !ok || !strings.HasPrefix(name, "translate") {
+			out = append(out, f)
+			continue
+		}
+		as := css.SplitTop(args, ',')
+		for i, a := range as {
+			base := bw
+			if i == 1 || name == "translatey" {
+				base = bh
+			}
+			if l, ok := css.ParseLength(strings.TrimSpace(a), css.Units{Em: 16, Rem: 16, Ex: 8}); ok && l.IsPct() {
+				as[i] = numStr(l.Resolve(base)) + "px"
+			}
+		}
+		out = append(out, name+"("+strings.Join(as, ",")+")")
+	}
+	return strings.Join(out, " ")
+}
+
 // origin returns the point that the transform of c turns about, from its
 // transform-origin and transform-box; attrs are its attributes.
 func (w *svgWriter) origin(c *xhtml.Node, attrs [][2]string, origin, box string) (float64, float64, bool) {
@@ -1934,13 +2041,9 @@ func (w *svgWriter) origin(c *xhtml.Node, attrs [][2]string, origin, box string)
 	if origin == "" {
 		return 0, 0, false
 	}
-	// The reference box: the viewport, or the bounding box of a shape.
-	bx, by, bw, bh := 0.0, 0.0, w.vp[0], w.vp[1]
-	if strings.TrimSpace(strings.ToLower(box)) == "fill-box" {
-		var ok bool
-		if bx, by, bw, bh, ok = svgBBox(c.Data, attrs); !ok {
-			return 0, 0, false
-		}
+	bx, by, bw, bh, ok := w.refBox(c, attrs, box)
+	if !ok {
+		return 0, 0, false
 	}
 	f := strings.Fields(origin)
 	if len(f) == 1 {
@@ -2358,14 +2461,19 @@ func cssTransformOfSVG(v string) (string, bool) {
 	return strings.Join(out, " "), len(out) > 0
 }
 
-// withoutTransform returns a style attribute without its transform
-// declarations, which the CSS box of an outer svg element has.
-func withoutTransform(style string) string {
+// withoutBox returns a style attribute without the declarations that the
+// CSS box of an outer svg element has: its transform, and for an inline
+// one its background, which the page paints.
+func withoutBox(style string, inline bool) string {
 	var b strings.Builder
 	for _, d := range css.ParseInline(style) {
 		switch strings.ToLower(d.Prop) {
 		case "transform", "translate", "rotate", "scale", "transform-origin", "transform-box":
 			continue
+		case "background", "background-color", "background-image":
+			if inline {
+				continue
+			}
 		}
 		b.WriteString(d.Prop + ":" + d.Value)
 		if d.Important {

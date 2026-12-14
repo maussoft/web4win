@@ -1352,7 +1352,7 @@ func (l *layouter) itemize(b *Box, measure bool) []item {
 				if st.Direction == "rtl" {
 					end = 3
 				}
-				rst.Margin[end] = css.Px(7 * l.scale)
+				rst.Margin[end] = css.Px(7 * st.scale)
 				ib := &Box{kind: kReplaced, st: rst, parent: iso, img: img, intrW: w, intrH: h, cssHeight: -1, colSpan: 1, rowSpan: 1}
 				z.walk(ib)
 			} else {

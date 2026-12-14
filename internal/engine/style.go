@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"maps"
 	"math"
 	"regexp"
 	"slices"
@@ -234,12 +235,16 @@ type Style struct {
 	cqKids                         [2]float64   // cqW and cqH of the children: those of the element when it is a size container
 	boxParent                      string       // the display of the parent box, past display: contents
 	boxParentWM                    string       // and its writing mode
-	rootSize, vw, vh, scale        float64
-	initial                        bool        // the style of the parent of the root element
-	rootLH                         float64     // the line height of the root, for rlh
-	rootFont                       [4]float64  // ex, ch, cap and ic of the root, for rex, rch, rcap and ric
-	fonts                          *styleFonts // for the units that measure the font
-	elem                           *elemCtx    // the element, for attr(), while the style is computed
+	rootSize, vw, vh               float64
+	scale                          float64           // device pixels per CSS pixel of the element: those of the page times the zoom of it and its ancestors
+	svg                            map[string]string // the inherited properties of SVG, see svgInheritedProps; shared, never changed
+	Zoom                           float64           // zoom, as its own factor
+	zoomLH                         float64           // of the style that zoomed makes: the line height before it, zoomed
+	initial                        bool              // the style of the parent of the root element
+	rootLH                         float64           // the line height of the root, for rlh
+	rootFont                       [4]float64        // ex, ch, cap and ic of the root, for rex, rch, rcap and ric
+	fonts                          *styleFonts       // for the units that measure the font
+	elem                           *elemCtx          // the element, for attr(), while the style is computed
 
 	Backdropped bool     // backdrop-filter is not none
 	Backdrop    []Filter // backdrop-filter
@@ -255,7 +260,7 @@ type Style struct {
 	// isolation: isolate, which makes the box a group that the boxes
 	// in it blend in.
 	Isolated bool
-	anim     *animSpec // the animation properties, see animate
+	anim     *animSpec // the animation properties, see animatedStyle
 }
 
 var logicalSizes = map[string]string{
@@ -278,7 +283,7 @@ func (s *Style) inherit() *Style {
 		Shrink: 1, Basis: css.Auto, RowGap: css.Px(0), ColGap: css.Px(0),
 		ObjectFit: "fill", decoColorCur: true, DecoThick: css.Auto,
 		ObjectPosX: css.Pct(50), ObjectPosY: css.Pct(50),
-		CISW: -1, CISH: -1,
+		CISW: -1, CISH: -1, Zoom: 1,
 		Cols:      ColumnStyle{Width: css.Auto, Height: css.Auto, ruleCur: "currentcolor"},
 		BorderImg: &initialBorderImage,
 	}
@@ -314,7 +319,7 @@ func (s *Style) inherit() *Style {
 	c.SkipSpaces, c.SkipInk = s.SkipSpaces, s.SkipInk
 	c.rootSize, c.vw, c.vh, c.scale, c.rootLH, c.rootFont = s.rootSize, s.vw, s.vh, s.scale, s.rootLH, s.rootFont
 	c.cqW, c.cqH, c.cqKids = s.cqKids[0], s.cqKids[1], s.cqKids
-	c.fonts = s.fonts
+	c.fonts, c.svg = s.fonts, s.svg
 	c.Clamp.Ellipsis = s.Clamp.Ellipsis // block-ellipsis is inherited
 	c.Cols.Orphans, c.Cols.Widows = s.Cols.Orphans, s.Cols.Widows
 	return c
@@ -488,8 +493,12 @@ func (s *Style) units() css.Units {
 		capH = 0.8
 	}
 	capH *= s.adjustScale(f)
+	lh := s.zoomLH
+	if lh == 0 {
+		lh = s.lineHeightPx(s.normalLineHeightOf(f))
+	}
 	return css.Units{Em: s.FontSize, Rem: s.rootSize, Ex: s.FontSize * s.exRatio(f), Ch: s.FontSize * s.chRatio(f), ChSet: true, Ic: s.FontSize * s.icRatio(f), IcSet: true, Cap: s.FontSize * capH,
-		Lh: s.lineHeightPx(s.normalLineHeightOf(f)), Rlh: s.rootLH, VW: s.vw, VH: s.vh, Vertical: wmOf(s).vertical(), CqW: s.cqW, CqH: s.cqH, CqSet: true, Scale: s.scale,
+		Lh: lh, Rlh: s.rootLH, VW: s.vw, VH: s.vh, Vertical: wmOf(s).vertical(), CqW: s.cqW, CqH: s.cqH, CqSet: true, Scale: s.scale,
 		Rex: s.rootFont[0], Rch: s.rootFont[1], Rcap: s.rootFont[2], Ric: s.rootFont[3]}
 }
 
@@ -777,7 +786,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	case "unset", "revert", "revert-layer":
 		// revert without a declaration of the UA style sheet to roll
 		// back to, see revertToUA.
-		if inheritedProps[prop] {
+		if inheritedProps[prop] || svgInheritedProps[prop] {
 			s.copyProp(prop, parent)
 		} else {
 			s.copyProp(prop, initialStyle(parent))
@@ -791,7 +800,13 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	if s.setAnimation(prop, strings.TrimSpace(v)) {
 		return
 	}
+	if svgInheritedProps[prop] {
+		s.setSVG(prop, strings.TrimSpace(v))
+		return
+	}
 	switch prop {
+	case "zoom":
+		s.setZoom(lv)
 	case "display":
 		d, runIn, li, lr, wb, rb := s.Display, s.RunIn, s.ListItem, s.ListRoot, s.WebkitBox, s.Ruby
 		if !s.setDisplay(lv) {
@@ -2781,7 +2796,25 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.copyGrid(prop, p)
 		return
 	}
+	if strings.HasPrefix(prop, "animation") {
+		s.copyAnimation(prop, p)
+		return
+	}
+	if svgInheritedProps[prop] {
+		m := maps.Clone(s.svg)
+		delete(m, prop)
+		if v, ok := p.svg[prop]; ok {
+			if m == nil {
+				m = map[string]string{}
+			}
+			m[prop] = v
+		}
+		s.svg = m
+		return
+	}
 	switch prop {
+	case "zoom":
+		s.Zoom = p.Zoom
 	case "display":
 		s.Display, s.RunIn, s.ListItem, s.ListRoot, s.Ruby = p.Display, p.RunIn, p.ListItem, p.ListRoot, p.Ruby
 	case "ruby-position":
@@ -2836,7 +2869,7 @@ func (s *Style) copyProp(prop string, p *Style) {
 		i := sideIndex(strings.TrimPrefix(prop, "padding-"))
 		s.Padding[i] = p.Padding[i]
 	case "border":
-		s.BorderWidth, s.BorderStyle, s.BorderColor, s.borderCur = p.BorderWidth, p.BorderStyle, p.BorderColor, p.borderCur
+		s.BorderWidth, s.BorderStyle, s.BorderColor, s.borderCur = p.computedBorderW, p.BorderStyle, p.BorderColor, p.borderCur
 		s.borderWidthSet = [4]bool{true, true, true, true}
 	case "border-width":
 		// The computed value, also without a border style.
@@ -2847,7 +2880,7 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.BorderColor, s.borderCur = p.BorderColor, p.borderCur
 	case "border-top", "border-right", "border-bottom", "border-left":
 		i := sideIndex(strings.TrimPrefix(prop, "border-"))
-		s.BorderWidth[i], s.BorderStyle[i], s.BorderColor[i], s.borderCur[i] = p.BorderWidth[i], p.BorderStyle[i], p.BorderColor[i], p.borderCur[i]
+		s.BorderWidth[i], s.BorderStyle[i], s.BorderColor[i], s.borderCur[i] = p.computedBorderW[i], p.BorderStyle[i], p.BorderColor[i], p.borderCur[i]
 		s.borderWidthSet[i] = true
 	case "border-top-color", "border-right-color", "border-bottom-color", "border-left-color":
 		i := sideIndex(strings.Split(prop, "-")[1])
@@ -3211,6 +3244,10 @@ func initialStyle(parent *Style) *Style {
 	r.Vars = parent.Vars
 	r.cqW, r.cqH, r.cqKids = parent.cqKids[0], parent.cqKids[1], parent.cqKids
 	r.FontSize = 16 * parent.scale
+	// The widths of borders, outlines and column rules are medium.
+	m := 3 * parent.scale
+	r.BorderWidth = [4]float64{m, m, m, m}
+	r.computedBorderW, r.OutlineW, r.Cols.ruleWComp = r.BorderWidth, m, m
 	return r
 }
 

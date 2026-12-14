@@ -2052,7 +2052,7 @@ func (l *layouter) replacedSize(b *Box, cbW, cbH float64) {
 			// These sizes are of the border box. A form control has a
 			// natural size, not a ratio.
 			if b.ctl == CtlSelect {
-				iw, ih = f.Width(b.imgURL)+28*l.scale, st.lineHeightPx(f.LineHeight())+4*l.scale
+				iw, ih = f.Width(b.imgURL)+28*st.scale, st.lineHeightPx(f.LineHeight())+4*st.scale
 				if st.AppearanceNone {
 					// Without its native look its content box is a
 					// line high.
@@ -2309,7 +2309,7 @@ func (l *layouter) marker(b *Box, lx float64) {
 	base += b.alphaShift(f)
 	if b.markerKind == markerNormal && (st.ListImage != "" || st.ListGradient != nil) {
 		if img, w, h := l.markerImage(st); img != nil {
-			x := lx - w - 7*l.scale // the gap browsers leave after an image marker
+			x := lx - w - 7*st.scale // the gap browsers leave after an image marker
 			b.markerOp = append(b.markerOp, Op{Kind: OpImage, R: Rect{x, base - h, w, h}, Img: img})
 			return
 		}
@@ -2404,10 +2404,10 @@ func (l *layouter) markerImage(st *Style) (image.Image, float64, float64) {
 		if res <= 0 {
 			res = 1
 		}
-		return img, w * l.scale / res, h * l.scale / res
+		return img, w * st.scale / res, h * st.scale / res
 	}
 	w, h, ratio := svg.Natural(si.Src)
-	w, h = w*l.scale, h*l.scale
+	w, h = w*st.scale, h*st.scale
 	switch {
 	case w > 0 && h > 0:
 	case w > 0:
@@ -2425,7 +2425,7 @@ func (l *layouter) markerImage(st *Style) (image.Image, float64, float64) {
 	default:
 		w, h = em, em
 	}
-	if m := l.doc.svgImage(si, int(math.Round(w)), int(math.Round(h)), l.scale, true, st.Dark()); m != nil {
+	if m := l.doc.svgImage(si, int(math.Round(w)), int(math.Round(h)), st.scale, true, st.Dark()); m != nil {
 		return m, w, h
 	}
 	return nil, 0, 0

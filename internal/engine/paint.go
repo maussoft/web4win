@@ -1537,7 +1537,7 @@ func (p *painter) svgLayers(b *Box, layers []svg.Layer, links []Link, r Rect, t 
 		return
 	}
 	for _, l := range links {
-		l.R = mapBounds(t.then(affine{p.l.scale, 0, 0, p.l.scale, 0, 0}), l.R)
+		l.R = mapBounds(t.then(affine{b.st.scale, 0, 0, b.st.scale, 0, 0}), l.R)
 		l.Fixed = p.fixed
 		p.page.Links = append(p.page.Links, l)
 	}
@@ -1948,7 +1948,7 @@ func (p *painter) replaced(b *Box) {
 		}
 	}
 	if b.frame != nil {
-		p.paintFrame(b.node, b.frame, cr)
+		p.paintFrame(b.node, b.frame, cr, b.st.scale)
 		return
 	}
 	if b.node != nil && b.node.DataAtom == atom.Frameset {
@@ -1961,11 +1961,11 @@ func (p *painter) replaced(b *Box) {
 		si, _ := b.img.(*svg.Image)
 		if si != nil && si.Src != "" {
 			nw, nh, ratio = svg.Natural(si.Src)
-			nw, nh = nw*p.l.scale, nh*p.l.scale
+			nw, nh = nw*b.st.scale, nh*b.st.scale
 		} else {
 			si = nil
 			nw, nh = imageSize(b.img)
-			nw, nh = nw*p.l.scale, nh*p.l.scale
+			nw, nh = nw*b.st.scale, nh*b.st.scale
 			if nw <= 0 || nh <= 0 {
 				return
 			}
@@ -2004,7 +2004,7 @@ func (p *painter) replaced(b *Box) {
 			if w <= 0 || h <= 0 {
 				return
 			}
-			img := p.l.doc.svgImage(si, w, h, p.l.scale, fill, st.Dark())
+			img := p.l.doc.svgImage(si, w, h, b.st.scale, fill, st.Dark())
 			if img == nil {
 				return
 			}
@@ -2065,7 +2065,7 @@ func (p *painter) replaced(b *Box) {
 			}
 			pre := translation2D(-x0, -y0).then(t).then(translation2D(x, y))
 			out := image.Pt(int(x1-x0), int(y1-y0))
-			layers, links := p.l.doc.inlineSVGAffine(b.node, w, h, m, &pre, out, m == 0, p.l.scale, st.Color, p.l.fonts)
+			layers, links := p.l.doc.inlineSVGAffine(b.node, w, h, m, &pre, out, m == 0, b.st.scale, st.Color, p.l.fonts)
 			p.svgLayers(b, layers, links, Rect{x0, y0, x1 - x0, y1 - y0}, t.then(translation2D(x, y)))
 			return
 		}
@@ -2074,11 +2074,11 @@ func (p *painter) replaced(b *Box) {
 			r := Rect{x - fm, y - fm, float64(w) + 2*fm, float64(h) + 2*fm}
 			pre := affine{k, 0, 0, k, fm * k, fm * k}
 			out := image.Pt(int(math.Round(r.W*k)), int(math.Round(r.H*k)))
-			layers, links := p.l.doc.inlineSVGAffine(b.node, w, h, m, &pre, out, m == 0, p.l.scale, st.Color, p.l.fonts)
+			layers, links := p.l.doc.inlineSVGAffine(b.node, w, h, m, &pre, out, m == 0, b.st.scale, st.Color, p.l.fonts)
 			p.svgLayers(b, layers, links, r, translation2D(x, y))
 			return
 		}
-		layers, links := p.l.doc.inlineSVG(b.node, w, h, m, p.l.scale, st.Color, p.l.fonts)
+		layers, links := p.l.doc.inlineSVG(b.node, w, h, m, b.st.scale, st.Color, p.l.fonts)
 		fm := float64(m)
 		p.svgLayers(b, layers, links, Rect{x - fm, y - fm, float64(w) + 2*fm, float64(h) + 2*fm}, translation2D(x, y))
 		return
@@ -2097,7 +2097,7 @@ func (p *painter) replaced(b *Box) {
 		// A gray track with the filled part, in the content box.
 		r := p.snapControl(cr)
 		if r.W > 0 && r.H > 0 {
-			rad := min(r.H/2, 4*p.l.scale)
+			rad := min(r.H/2, 4*b.st.scale)
 			p.emit(Op{Kind: OpFill, R: r, Color: css.Color{R: 0xef, G: 0xef, B: 0xef, A: 255}, Radius: rad})
 			if b.gauge > 0 {
 				w := math.Round(r.W * b.gauge)
@@ -2132,11 +2132,11 @@ func (p *painter) replaced(b *Box) {
 		p.lines(p.l.textAreaLines(b))
 		p.popClip()
 	case CtlSelect:
-		textAt(b.ctlText, cr.X+2, Rect{cr.X, cr.Y, cr.W - 16*p.l.scale, cr.H})
+		textAt(b.ctlText, cr.X+2, Rect{cr.X, cr.Y, cr.W - 16*b.st.scale, cr.H})
 		// The arrow.
-		s := 4 * p.l.scale
+		s := 4 * b.st.scale
 		top, lh := controlLine(st, f, cr)
-		cx, cy := cr.Right()-8*p.l.scale, top+lh/2
+		cx, cy := cr.Right()-8*b.st.scale, top+lh/2
 		p.emit(Op{Kind: OpPoly, Pts: []Point{{cx - s, cy - s/2}, {cx + s, cy - s/2}, {cx, cy + s/2}}, Color: st.Color})
 	case CtlCheckbox:
 		r := snapRect(b.borderBox())
@@ -2146,11 +2146,11 @@ func (p *painter) replaced(b *Box) {
 		if b.node == nil || !p.l.doc.IsChecked(b.node) {
 			// The native look: a white box with a gray edge, drawn in
 			// the border box rounded to whole pixels, wherever it is.
-			e := min(p.l.scale, r.W/2, r.H/2)
-			p.emit(Op{Kind: OpFill, R: r, Color: css.Color{R: 0x76, G: 0x76, B: 0x76, A: 255}, Radius: 2 * p.l.scale})
-			p.emit(Op{Kind: OpFill, R: Rect{r.X + e, r.Y + e, r.W - 2*e, r.H - 2*e}, Color: css.Color{R: 255, G: 255, B: 255, A: 255}, Radius: max(0, 2*p.l.scale-e)})
+			e := min(b.st.scale, r.W/2, r.H/2)
+			p.emit(Op{Kind: OpFill, R: r, Color: css.Color{R: 0x76, G: 0x76, B: 0x76, A: 255}, Radius: 2 * b.st.scale})
+			p.emit(Op{Kind: OpFill, R: Rect{r.X + e, r.Y + e, r.W - 2*e, r.H - 2*e}, Color: css.Color{R: 255, G: 255, B: 255, A: 255}, Radius: max(0, 2*b.st.scale-e)})
 		} else {
-			p.emit(Op{Kind: OpFill, R: r, Color: css.Color{R: 0x00, G: 0x75, B: 0xff, A: 255}, Radius: 2 * p.l.scale})
+			p.emit(Op{Kind: OpFill, R: r, Color: css.Color{R: 0x00, G: 0x75, B: 0xff, A: 255}, Radius: 2 * b.st.scale})
 			w := r.W
 			pts := []Point{
 				{r.X + w*0.18, r.Y + w*0.50}, {r.X + w*0.30, r.Y + w*0.38}, {r.X + w*0.43, r.Y + w*0.52},
@@ -2164,7 +2164,7 @@ func (p *painter) replaced(b *Box) {
 			break
 		}
 		if b.node == nil || !p.l.doc.IsChecked(b.node) {
-			e := min(p.l.scale, r.W/2, r.H/2)
+			e := min(b.st.scale, r.W/2, r.H/2)
 			p.emit(Op{Kind: OpEllipse, R: r, Color: css.Color{R: 0x76, G: 0x76, B: 0x76, A: 255}})
 			p.emit(Op{Kind: OpEllipse, R: Rect{r.X + e, r.Y + e, r.W - 2*e, r.H - 2*e}, Color: css.Color{R: 255, G: 255, B: 255, A: 255}})
 		} else {

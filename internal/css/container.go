@@ -25,6 +25,8 @@ type ContainerEnv struct {
 	// Syntax returns the syntax that @property registers a custom
 	// property with, "" for none.
 	Syntax func(name string) string
+	// Initial returns the initial value that it gives it.
+	Initial func(name string) string
 }
 
 // ParseContainer parses the prelude of a @container rule, a list of
@@ -316,6 +318,9 @@ func styleQuery(s string, env ContainerEnv) tri {
 	have, set := env.Var(name)
 	have = normalizeSpace(have)
 	if !hasVal {
+		if env.Initial != nil && have != "" && have == normalizeSpace(env.Initial(name)) {
+			return triFalse
+		}
 		return triOf(set && have != "" && !strings.EqualFold(have, "initial"))
 	}
 	val = normalizeSpace(strings.TrimSuffix(strings.TrimSpace(val), "!important"))

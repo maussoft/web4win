@@ -36,6 +36,7 @@ func init() {
 // supportsDecl reports whether the declaration prop: v is one the engine
 // takes.
 func supportsDecl(prop, v string) bool {
+	prop = css.Unprefix(prop)
 	lv := strings.ToLower(strings.TrimSpace(v))
 	if prop == "all" {
 		switch lv {

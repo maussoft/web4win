@@ -477,7 +477,7 @@ func (p *painter) bgLayer(st *Style, l bgLayer, g bgBox, pr Rect, prad Radii) {
 	}
 	if si != nil && (w > 4096 || h > 4096) {
 		if int(math.Round(w)) >= 1 && int(math.Round(h)) >= 1 {
-			p.svgParts(si, w, h, l, area, pr, prad)
+			p.svgParts(si, w, h, st.scale, l, area, pr, prad)
 		}
 		return
 	}
@@ -535,7 +535,7 @@ func tileSize(l bgLayer, area Rect, nw, nh, ratio float64, src string) (w, h flo
 // when it has none. ok is false while it is not loaded. An image() that
 // does not load is replaced in bi by its fallback.
 func (p *painter) bgNatural(bi *BgImage, st *Style) (img image.Image, si *svg.Image, nw, nh, ratio float64, ok bool) {
-	sc := p.l.scale
+	sc := st.scale
 	for bi.URL != "" && bi.Alt != nil && p.l.doc.failed[bi.URL] {
 		*bi = *bi.Alt
 	}
@@ -616,7 +616,7 @@ func (p *painter) bgRender(bi BgImage, img image.Image, si *svg.Image, w, h, rat
 		// size; at another ratio preserveAspectRatio places the
 		// viewBox in it.
 		fill := ratio > 0 && math.Abs(w/h/ratio-1) < 1e-6
-		return p.l.doc.svgImage(si, iw, ih, p.l.scale, fill, st.Dark())
+		return p.l.doc.svgImage(si, iw, ih, st.scale, fill, st.Dark())
 	case bi.Gradient != nil:
 		return p.l.doc.gradientImage(bi.Gradient, w, h, st.Color)
 	case bi.Fade != nil:
@@ -1059,7 +1059,7 @@ func (p *painter) roundBorders(st *Style, r Rect, bw [4]float64, rad Radii) {
 
 // svgParts paints an SVG background image that is too large to draw
 // whole: only the parts of its tiles that show are drawn.
-func (p *painter) svgParts(si *svg.Image, w, h float64, l bgLayer, area, pr Rect, prad Radii) {
+func (p *painter) svgParts(si *svg.Image, w, h, sc float64, l bgLayer, area, pr Rect, prad Radii) {
 	clip := pr
 	if t, ok := p.top(); ok {
 		clip = clip.Intersect(t)
@@ -1081,7 +1081,7 @@ func (p *painter) svgParts(si *svg.Image, w, h float64, l bgLayer, area, pr Rect
 				continue
 			}
 			part := image.Rect(int(math.Floor(vis.X-t.X)), int(math.Floor(vis.Y-t.Y)), int(math.Ceil(vis.Right()-t.X)), int(math.Ceil(vis.Bottom()-t.Y)))
-			m, err := svg.RenderFillPart(si.Src, w, h, part, p.l.scale, color.RGBA{A: 255})
+			m, err := svg.RenderFillPart(si.Src, w, h, part, sc, color.RGBA{A: 255})
 			if err != nil {
 				continue
 			}
