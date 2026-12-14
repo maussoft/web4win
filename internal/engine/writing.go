@@ -680,7 +680,13 @@ func (l *layouter) frameAbsolute(b *Box, cb Rect, ends boxEnds) {
 	if st.Height.Auto && st.Height.Kw == css.KwNone && !autoT && !autoB {
 		h = max(0, cb.H-top-bottom-b.m[0]-b.m[2]-b.bpV())
 	}
+	of, room := l.roomOf, l.roomW
+	l.roomOf, l.roomW = b, l.absRoom(b, cb, 0)
+	if b.fr.orth() {
+		l.roomW = l.absRoom(b, cb, 1)
+	}
 	l.frameLayout(b, w, h, cb.W, cb.H)
+	l.roomOf, l.roomW = of, room
 	// Auto margins take what is left between the insets.
 	autoMargins := func(free float64, axis int, a, z *float64, autoA, autoZ bool) {
 		switch {

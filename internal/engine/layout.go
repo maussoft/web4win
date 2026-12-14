@@ -46,6 +46,8 @@ type layouter struct {
 	edgeWrap      bool               // itemizing a ruby base or annotation to break it: inline box edges break as their nearest common ancestor allows, see rubyBreaks
 	views         map[viewKey]*Style // the styles as frames see them, see view
 	edgeW         map[*Box]float64   // what the percentages of the edges of frame roots are of, while laid out
+	roomOf        *Box               // the absolutely positioned frame root that is laid out,
+	roomW         float64            // and the room for its margin box in its inline axis
 	frameH        map[*Box]float64   // the heights of their containing blocks in their own frames, or -1
 	pvw, pvh      float64            // the size of the viewport on the page, where vw and vh are that of the frame of the page
 }
@@ -1558,6 +1560,9 @@ func (l *layouter) layoutAtomic(b *Box, cbW, cbH float64) {
 	default:
 		mn, mx := l.intrinsicAt(b, cbW)
 		avail := cbW - b.m[1] - b.m[3]
+		if b == l.roomOf {
+			avail = l.roomW - b.m[1] - b.m[3]
+		}
 		w := min(max(mn, avail), mx) - b.bpH()
 		if st.Width.Kw != css.KwNone {
 			w = b.kwWidth(st.Width, b.cMinW, b.cMaxW, cbW, cbW)
@@ -1679,6 +1684,54 @@ func absSelfAlign(b *Box, cbRTL bool, axis int) string {
 	return ""
 }
 
+// absRoom returns the room that the margin box of the absolutely
+// positioned box b has in the containing block cb, between its insets or
+// from its static position on, horizontally (axis 0) or vertically (1).
+func (l *layouter) absRoom(b *Box, cb Rect, axis int) float64 {
+	st := b.st
+	start, size, at, rtl := cb.X, cb.W, b.staticX, b.staticRTL
+	a, z := st.Left, st.Right
+	if axis == 1 {
+		start, size, at, rtl = cb.Y, cb.H, b.staticY, false
+		if b.staticTop != nil {
+			at = b.staticTop.y
+		}
+		a, z = st.Top, st.Bottom
+	}
+	end := start + size
+	switch {
+	case !a.Auto && !z.Auto:
+		return size - a.Resolve(size) - z.Resolve(size)
+	case !a.Auto:
+		return size - a.Resolve(size)
+	case !z.Auto:
+		return size - z.Resolve(size)
+	case b.staticFlex != nil:
+		// The room from where the alignment puts the box (CSS Box
+		// Alignment 3, 5.1): to the far edge of the containing block, or
+		// twice to the nearer one when centered.
+		pos := func(size float64) float64 {
+			if axis == 1 {
+				_, y := l.flexStaticPos(b, -1, size)
+				return y
+			}
+			x, _ := l.flexStaticPos(b, size, -1)
+			return x
+		}
+		p0 := pos(0)
+		switch k := p0 - pos(1); {
+		case k > 0.75:
+			return p0 - start
+		case k > 0.25:
+			return 2 * min(p0-start, end-p0)
+		}
+		return end - p0
+	case rtl:
+		return b.staticR - start // right is the static position (CSS 2 10.3.7)
+	}
+	return end - at
+}
+
 func (l *layouter) layoutAbsolute(b *Box) {
 	cb, cbBox := l.containingBlockOf(b)
 	cb = l.cbInFrame(cb, cbBox, b)
@@ -1777,34 +1830,7 @@ func (l *layouter) layoutAbsolute(b *Box) {
 		w = b.clampW(w, cb.W)
 	default:
 		mn, mx := l.intrinsic(b)
-		avail := cb.W - b.m[1] - b.m[3]
-		switch {
-		case !autoL && !autoR:
-			avail -= left + right
-		case !autoL:
-			avail -= left
-		case !autoR:
-			avail -= right
-		case b.staticFlex != nil:
-			// The room from where the alignment puts the box (CSS Box
-			// Alignment 3, 5.1): to the far edge of the containing
-			// block, or twice to the nearer one when centered.
-			x0, _ := l.flexStaticPos(b, 0, -1)
-			x1, _ := l.flexStaticPos(b, 1, -1)
-			switch k := x0 - x1; {
-			case k > 0.75:
-				avail = x0 - cb.X - b.m[1] - b.m[3]
-			case k > 0.25:
-				avail = 2*min(x0-cb.X, cb.Right()-x0) - b.m[1] - b.m[3]
-			default:
-				avail = cb.Right() - x0 - b.m[1] - b.m[3]
-			}
-		case b.staticRTL:
-			// right is the static position (CSS 2 10.3.7).
-			avail -= cb.Right() - b.staticR
-		default:
-			avail -= b.staticX - cb.X
-		}
+		avail := l.absRoom(b, cb, 0) - b.m[1] - b.m[3]
 		w = min(max(mn, avail), mx) - b.bpH()
 		if st.Width.Content() {
 			w = b.kwWidth(st.Width, b.cMinW, b.cMaxW, avail+b.m[1]+b.m[3], cb.W)
