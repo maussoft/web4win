@@ -79,8 +79,11 @@ func newView(w *Window) (*view, *gtk.Widget) {
 	click.SetButton(0) // all of them
 	down := func(_ gtk.GestureClick, _ int32, x, y float64) {
 		v.area.GrabFocus()
-		if click.GetCurrentButton() == 1 {
+		switch click.GetCurrentButton() {
+		case 1:
 			v.mouseDown(w.pixel(x), w.pixel(y))
+		case 3:
+			w.commandMenu(w.b.PageMenu(v.LinkAt(w.pixel(x), w.pixel(y))), &v.area.Widget, gdk.Rectangle{X: int32(x), Y: int32(y), Width: 1, Height: 1}, gtk.AlignStartValue)
 		}
 	}
 	click.ConnectPressed(&down)

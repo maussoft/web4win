@@ -137,9 +137,8 @@ unexpectedly, the reason is in `%LOCALAPPDATA%\web4win\crash.log`, or in
 
 On Linux there is the start of a version with [GTK](https://gtk.org) 4.12 or
 newer, which has to be installed (`libgtk-4-1` on Debian and Ubuntu; building
-needs no C compiler or header files). It shows pages, with links, scrolling,
-zoom, tabs and the keys of the table above, but has no address bar, tab strip,
-menus or text in form fields yet:
+needs no C compiler or header files). It works as on Windows, but has no text
+in form fields yet:
 
     go run ./cmd/web4win https://example.com
 

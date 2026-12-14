@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jwijenbergh/puregotk/v4/gdk"
 	"github.com/jwijenbergh/puregotk/v4/glib"
 	"github.com/jwijenbergh/puregotk/v4/gtk"
 	"github.com/maussoft/web4win/internal/app"
@@ -140,10 +141,67 @@ func TestWindow(t *testing.T) {
 	w.b.Run(app.CmdBack)
 	until("going back", title("/one"))
 
+	// Typing shows the list, as the page that is set does not.
+	if w.addr.Text() != srv.URL+"/one" || w.list.Visible() {
+		t.Errorf("the address is %q, the list is open: %v", w.addr.Text(), w.list.Visible())
+	}
+	w.b.Run(app.CmdAddress)
+	if !w.addr.Focused() {
+		t.Error("the address bar has no focus")
+	}
+	w.addr.entry.SetText("two")
+	until("the list", w.list.Visible)
+	if n := len(w.b.Sug.Items); n != 1 || w.list.rows.GetRowAtIndex(0) == nil || w.list.rows.GetRowAtIndex(1) != nil {
+		t.Errorf("%d pages match", n)
+	}
+	w.addr.key(gdk.KEY_Down, false, false)
+	if w.addr.Text() != srv.URL+"/two" {
+		t.Errorf("the first row gives %q", w.addr.Text())
+	}
+	w.b.Run(app.CmdStop)
+	if w.addr.Text() != "two" || w.list.Visible() {
+		t.Errorf("after Escape: %q, the list is open: %v", w.addr.Text(), w.list.Visible())
+	}
+	w.b.Run(app.CmdStop)
+	if w.addr.Text() != srv.URL+"/one" {
+		t.Errorf("after Escape again: %q", w.addr.Text())
+	}
+
+	// More menus than there can be functions that GTK calls.
+	items := w.b.MainMenu()
+	closed := 0
+	for range 2100 {
+		w.popup(items, &v.area.Widget, gdk.Rectangle{}, gtk.AlignStartValue, func(int) { closed++ })
+	}
+	until("the menu", func() bool { return w.menu.pop.GetMapped() })
+	w.menu.pop.ActivateActionVariant("menu.i1", nil)
+	chosen := -1
+	w.menu.done = func(i int) { chosen = i }
+	w.menu.pop.Popdown()
+	until("the choice", func() bool { return w.menu == nil })
+	if closed != 2099 || chosen != 1 {
+		t.Errorf("%d menus closed, chosen is %d", closed, chosen)
+	}
+
+	for range 30 {
+		w.b.Run(app.CmdNewTab)
+	}
+	a := w.strip.scroll.GetHadjustment()
+	until("the last tab", func() bool { return !w.strip.reveals && a.GetValue() > 0 })
+	if n := len(w.strip.tabs); n != 31 || !w.strip.tabs[30].active || w.strip.tabs[0].active {
+		t.Errorf("%d tabs, or not the last one is active", n)
+	}
+	w.b.Run(app.CmdTab1)
+	until("the first tab", func() bool { return a.GetValue() < float64(tabMin) })
+	w.b.TabMenu(w.b.Current())
+	w.b.Run(app.CmdTabCloseOthers)
+	if len(w.strip.tabs) != 1 {
+		t.Errorf("%d tabs are left", len(w.strip.tabs))
+	}
+
 	w.b.Run(app.CmdCloseTab)
 	if !w.quit {
 		t.Error("closing the last tab does not close the window")
 	}
-	w.b.Shutdown()
-	w.win.Destroy()
+	w.destroy()
 }
