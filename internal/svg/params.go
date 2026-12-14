@@ -1,6 +1,7 @@
 package svg
 
 import (
+	"net/url"
 	"strings"
 )
 
@@ -85,7 +86,11 @@ func splitDirectives(frag string) (string, map[string]string) {
 		return frag, nil
 	}
 	params := map[string]string{}
-	for _, p := range ParseParams(frag[i+3:]) {
+	dir := frag[i+3:]
+	if d, err := url.PathUnescape(dir); err == nil {
+		dir = d
+	}
+	for _, p := range ParseParams(dir) {
 		params[p.Name] = p.Value
 	}
 	return frag[:i], params

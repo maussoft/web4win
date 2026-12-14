@@ -6,6 +6,7 @@ import (
 	"image"
 	"image/png"
 	"maps"
+	"math"
 	"regexp"
 	"slices"
 	"strings"
@@ -92,7 +93,7 @@ func (d *Document) svgImage(img *svg.Image, w, h int, scale float64, fill, dark 
 	if fill {
 		render = svg.RenderFill
 	}
-	if rgba, err := render(d.svgImageSource(src, float64(w)/scale, float64(h)/scale), w, h, scale, color.RGBA{A: 255}); err == nil {
+	if rgba, err := render(d.svgImageSource(src, float64(w)/scale, float64(h)/scale, scale), w, h, scale, color.RGBA{A: 255}); err == nil {
 		m = rgba
 	}
 	if d.svgs == nil || len(d.svgs) > 512 {
@@ -161,6 +162,14 @@ type svgKey struct {
 	t    affine      // the transform of an inline <svg>, see inlineSVGAffine
 	out  image.Point // and the size it is drawn at
 	clip bool
+}
+
+// svgLayers are the layers of an inline <svg> as drawn, see
+// svg.RenderLayers, and the links in them, in CSS pixels from the top left
+// of its viewport.
+type svgLayers struct {
+	layers []svg.Layer
+	links  []Link
 }
 
 // schemeRe matches the name of a color scheme, a custom identifier.
@@ -265,57 +274,70 @@ func darkColors(src string) string {
 // overflows a viewport whose overflow is visible. It returns nil when it
 // cannot be drawn. The images are kept, as a page is painted again on
 // every scroll.
-func (d *Document) inlineSVG(n *html.Node, w, h, m int, scale float64, c css.Color, fonts FontSource) image.Image {
+func (d *Document) inlineSVG(n *html.Node, w, h, m int, scale float64, c css.Color, fonts FontSource) ([]svg.Layer, []Link) {
 	return d.inlineSVGAffine(n, w, h, m, nil, image.Point{}, false, scale, c, fonts)
 }
 
 // inlineSVGAffine is inlineSVG for an element whose pixels are mapped by
 // t, when it is not nil, into an image of size out. With clip the
 // viewport clips its content.
-func (d *Document) inlineSVGAffine(n *html.Node, w, h, m int, t *affine, out image.Point, clip bool, scale float64, c css.Color, fonts FontSource) image.Image {
+func (d *Document) inlineSVGAffine(n *html.Node, w, h, m int, t *affine, out image.Point, clip bool, scale float64, c css.Color, fonts FontSource) ([]svg.Layer, []Link) {
 	key := svgKey{n: n, w: w, h: h, c: c, m: m, out: out, clip: clip}
 	if t != nil {
 		key.t = *t
 	}
-	if img, ok := d.svgs[key]; ok {
-		return img
+	if l, ok := d.svgLayers[key]; ok {
+		return l.layers, l.links
 	}
 	var st *Style
 	if ns := d.styles[n]; ns != nil {
 		st = ns.st
 	}
-	src, pending := d.svgMarkup(n, st, float64(w)/scale, float64(h)/scale, fonts)
-	var img image.Image
-	cur := color.RGBA{c.R, c.G, c.B, 255}
+	zoom := scale
 	if t != nil {
-		if rgba, err := svg.RenderInlineAffine(src, w, h, *t, out, clip, scale, cur); err == nil {
-			img = rgba
-		}
-	} else if m > 0 {
-		if rgba, err := svg.RenderInlinePart(src, w, h, image.Rect(-m, -m, w+m, h+m), scale, cur); err == nil {
-			img = rgba
-		}
-	} else if rgba, err := svg.RenderInline(src, w, h, scale, cur); err == nil {
-		img = rgba
+		zoom *= math.Sqrt(math.Abs(t[0]*t[3] - t[1]*t[2]))
 	}
+	src, links, pending := d.svgMarkup(n, st, float64(w)/scale, float64(h)/scale, zoom, fonts)
+	part := image.Rect(-m, -m, w+m, h+m)
+	if t != nil {
+		part = image.Rectangle{Max: out}
+	}
+	layers, _ := svg.RenderLayers(src, w, h, part, (*[6]float64)(t), clip, scale, color.RGBA{c.R, c.G, c.B, 255})
 	if pending {
 		// Drawn again when the file it refers to is in.
-		return img
+		return layers, links
 	}
-	if d.svgs == nil || len(d.svgs) > 512 {
-		d.svgs = map[svgKey]image.Image{}
+	if d.svgLayers == nil || len(d.svgLayers) > 512 {
+		d.svgLayers = map[svgKey]svgLayers{}
 	}
-	d.svgs[key] = img
-	return img
+	d.svgLayers[key] = svgLayers{layers, links}
+	return layers, links
+}
+
+// maxImageDepth is how deep SVG images in each other are written out.
+const maxImageDepth = 8
+
+// svgImageIn returns the data: URL data of an <image> element of w by h user
+// units with its markup written out as svgImageSource does.
+func (d *Document) svgImageIn(data string, w, h, scale float64) string {
+	src, frag, ok := svg.DataSVG(data)
+	if !ok || !(w > 0) || !(h > 0) {
+		return data
+	}
+	if frag != "" {
+		src = svg.WithTarget(svg.WithFragment(src, frag), frag)
+	}
+	return "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(d.svgImageSource(src, w, h, scale)))
 }
 
 // svgImageSource returns the markup that the SVG image of markup src is
-// drawn with at vw by vh CSS pixels. Its text is drawn with the fonts of
-// the document, as browsers draw it with the fonts of the system: the
-// image is made a document of its own, whose <svg> is written out as an
-// inline one is, with its text as glyph outlines.
-func (d *Document) svgImageSource(src string, vw, vh float64) string {
-	if d.fonts == nil || !strings.Contains(src, "<text") {
+// drawn with at vw by vh CSS pixels, of scale device pixels. Its text is
+// drawn with the fonts of the document, as browsers draw it with the
+// fonts of the system: the image is made a document of its own, whose
+// <svg> is written out as an inline one is, with its text as glyph
+// outlines.
+func (d *Document) svgImageSource(src string, vw, vh, scale float64) string {
+	if d.fonts == nil || !strings.Contains(src, "<") {
 		return src
 	}
 	sub, ok := d.svgDocs[src]
@@ -326,9 +348,10 @@ func (d *Document) svgImageSource(src string, vw, vh float64) string {
 		}
 		d.svgDocs[src] = sub
 	}
-	if sub == nil {
+	if sub == nil || d.imageDepth >= maxImageDepth {
 		return src
 	}
+	sub.fonts, sub.imageDepth = d.fonts, d.imageDepth+1
 	var root *html.Node
 	for c := sub.Root.FirstChild; c != nil; c = c.NextSibling {
 		if c.Type == html.ElementNode {
@@ -339,12 +362,43 @@ func (d *Document) svgImageSource(src string, vw, vh float64) string {
 	if root == nil || root.Namespace != "svg" || root.Data != "svg" {
 		return src
 	}
+	if id := attrOf(root, svg.TargetAttr); id != "" && sub.target == nil {
+		sub.target = elementByID(sub.Root, id)
+	}
+	if attrOf(root, "viewBox") == "" {
+		// The size that an image without a viewBox has is what it is
+		// laid out in, and stretched from.
+		if w, h, _ := svg.Natural(src); w > 0 && h > 0 {
+			scale *= vw / w
+			vw, vh = w, h
+		}
+	}
 	sub.cascade(d.fonts, vw, vh, 1)
 	var st *Style
 	if ns := sub.styles[root]; ns != nil {
 		st = ns.st
 	}
-	out, _ := sub.svgMarkup(root, st, vw, vh, d.fonts)
+	out, _, _ := sub.svgMarkup(root, st, vw, vh, scale, d.fonts)
+	// Its web fonts are only those in data: URLs. A source that fails
+	// asks for the next one.
+	for range 8 {
+		us := sub.FontRequests()
+		if len(us) == 0 {
+			break
+		}
+		for _, u := range us {
+			_, data, _, ok := svg.DataURL(u)
+			if !ok {
+				data = nil
+			}
+			sub.SetFont(u, data)
+		}
+		sub.cascade(d.fonts, vw, vh, 1)
+		if ns := sub.styles[root]; ns != nil {
+			st = ns.st
+		}
+		out, _, _ = sub.svgMarkup(root, st, vw, vh, scale, d.fonts)
+	}
 	if out == "" {
 		return src
 	}

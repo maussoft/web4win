@@ -91,7 +91,7 @@ func (w *svgWriter) textEnv(c *xhtml.Node, props map[string]string, attrs [][2]s
 			font = t.font.inherit()
 			font.scale = max(t.font.scale, 1e-9)
 		}
-		font.set(p, v, t.font, w.d.baseURL)
+		font.set(p, v, t.font, w.base())
 	}
 	if font != nil {
 		t.font = font
@@ -164,6 +164,19 @@ type svgTextChar struct {
 	first             bool         // in the ::first-letter
 	level             int8         // the bidi embedding level
 	path              *svgTextPath // the path of the <textPath> it is in
+	fit               *svgTextFit  // the textLength it is in
+}
+
+// svgTextFit is the textLength of an element: what its glyphs are moved
+// apart by, or stretched by with lengthAdjust="spacingAndGlyphs".
+type svgTextFit struct {
+	length  float64
+	glyphs  bool
+	extra   float64 // after each glyph but the last one
+	scale   float64
+	last    int // the last character
+	natural float64
+	n       int // the glyphs
 }
 
 // svgTextRun is a run of glyphs drawn as one path.
@@ -184,6 +197,7 @@ type svgTextRun struct {
 	path *svgTextPath
 	adv  float64
 	tf   string
+	sx   float64 // how the glyphs are stretched along the line, 0 for not
 }
 
 // svgTextElem is an element of SVG text: where its characters are, and
@@ -377,6 +391,24 @@ func (w *svgWriter) text(c *xhtml.Node, attrs [][2]string, kenv svgEnv) {
 			}
 		}
 	}
+	fitted := false
+	for _, e := range elems {
+		if v := attrOf(e.n, "textLength"); v != "" && !e.unboxed && e.path == nil {
+			base := w.vp[0]
+			if vert {
+				base = w.vp[1]
+			}
+			if l, ok := svgTextLength(v, base, e.env.fs); ok && l > 0 {
+				// An inner element has its own length.
+				fit := &svgTextFit{length: l, glyphs: attrOf(e.n, "lengthAdjust") == "spacingAndGlyphs", scale: 1}
+				for i := e.start; i < e.end; i++ {
+					if chars[i].path == nil {
+						chars[i].fit, fitted = fit, true
+					}
+				}
+			}
+		}
+	}
 	w.reorder(chars, elems, elemOf, kenv.text.rtl)
 	// Runs of glyphs, in chunks that text-anchor moves.
 	var runs []svgTextRun
@@ -412,6 +444,9 @@ func (w *svgWriter) text(c *xhtml.Node, attrs [][2]string, kenv svgEnv) {
 	}
 	if size := w.inlineSize(c, kenv); size > 0 {
 		w.wrapText(chars, elemOf, fontOf, size)
+	}
+	if fitted {
+		fitText(chars, elemOf, fontOf)
 	}
 	lineX := 0.0 // where lines start
 	if len(chars) > 0 && chars[0].hasX {
@@ -533,7 +568,9 @@ func (w *svgWriter) text(c *xhtml.Node, attrs [][2]string, kenv svgEnv) {
 		px += ch.dx
 		py += ch.dy
 		// The run goes on up to a character that is placed, or in
-		// another node.
+		// another node. A chunk that starts where the text is already
+		// needs no run of its own, unless it is anchored by itself.
+		stays := (e.env.text.anchor == "" || e.env.text.anchor == "start") && !kenv.text.rtl
 		j := i + 1
 		t := e.env.text
 		if onPath != nil {
@@ -547,8 +584,8 @@ func (w *svgWriter) text(c *xhtml.Node, attrs [][2]string, kenv svgEnv) {
 				slices.Reverse(chars[i:j])
 				ch = chars[i]
 			}
-		} else if !ch.hasR && t.letter == 0 && t.word == 0 {
-			for j < len(chars) && chars[j].node == ch.node && chars[j].first == ch.first && chars[j].level == ch.level && !chars[j].brk && !chars[j].wrap && !chars[j].hasX && !chars[j].hasY && chars[j].dx == 0 && chars[j].dy == 0 && !chars[j].hasR {
+		} else if !ch.hasR && t.letter == 0 && t.word == 0 && (ch.fit == nil || ch.fit.extra == 0) {
+			for j < len(chars) && chars[j].node == ch.node && chars[j].fit == ch.fit && chars[j].first == ch.first && chars[j].level == ch.level && !chars[j].brk && !chars[j].wrap && !chars[j].hasX && (!chars[j].hasY || stays && chars[j].y == py) && chars[j].dx == 0 && chars[j].dy == 0 && !chars[j].hasR {
 				j++
 			}
 		}
@@ -579,10 +616,18 @@ func (w *svgWriter) text(c *xhtml.Node, attrs [][2]string, kenv svgEnv) {
 		_, adv := f.(Outliner).Outline(s.String(), 0, 0, k)
 		runs = append(runs, svgTextRun{node: ch.node, text: s.String(), font: f.(Outliner), k: k, x: px, y: py + by, rot: ch.rot, hasR: ch.hasR,
 			hidden: t.hidden, strokeFirst: t.strokeFirst, first: ch.first, path: onPath, adv: adv})
-		px += adv + t.letter*float64(utf8.RuneCountInString(s.String()))
+		adv += t.letter * float64(utf8.RuneCountInString(s.String()))
 		if s.String() == " " {
-			px += t.word
+			adv += t.word
 		}
+		if ft := ch.fit; ft != nil {
+			adv *= ft.scale
+			runs[len(runs)-1].sx = ft.scale
+			if j <= ft.last {
+				adv += ft.extra
+			}
+		}
+		px += adv
 		i = j
 	}
 	if len(chunks) > 0 {
@@ -729,6 +774,9 @@ func (w *svgWriter) text(c *xhtml.Node, attrs [][2]string, kenv svgEnv) {
 					if r.hasR && r.rot != 0 {
 						t += " rotate(" + numStr(r.rot) + " " + numStr(r.x) + " " + numStr(r.y) + ")"
 					}
+					if r.sx != 0 && r.sx != 1 {
+						t += " translate(" + numStr(r.x) + " 0) scale(" + numStr(r.sx) + " 1) translate(" + numStr(-r.x) + " 0)"
+					}
 					if t != "" {
 						pa = append(pa, [2]string{"transform", strings.TrimSpace(t)})
 					}
@@ -757,6 +805,53 @@ func (w *svgWriter) text(c *xhtml.Node, attrs [][2]string, kenv svgEnv) {
 		}
 	}
 	write(c, attrs, nil)
+}
+
+// fitText works out how the glyphs of chars fit in the textLength of the
+// elements they are in, by the advances that they have themselves.
+func fitText(chars []svgTextChar, elemOf []*svgTextElem, fontOf func(*svgTextElem) Font) {
+	var fits []*svgTextFit
+	for i := 0; i < len(chars); {
+		ft, e := chars[i].fit, elemOf[i]
+		j := i + 1
+		for j < len(chars) && chars[j].fit == ft && elemOf[j] == e && !chars[j].hasX && chars[j].brk == chars[i].brk {
+			j++
+		}
+		f := fontOf(e)
+		if ft == nil || f == nil || chars[i].brk {
+			i = j
+			continue
+		}
+		if !slices.Contains(fits, ft) {
+			fits = append(fits, ft)
+		}
+		rs := make([]rune, 0, j-i)
+		for k := i; k < j; k++ {
+			if r := chars[k].r; !isBidiFormat(r) {
+				rs = append(rs, r)
+				if !unicode.Is(unicode.Mn, r) {
+					ft.n, ft.last = ft.n+1, k
+					ft.natural += e.env.text.letter
+					if r == ' ' {
+						ft.natural += e.env.text.word
+					}
+				}
+			}
+		}
+		_, adv := f.(Outliner).Outline(string(rs), 0, 0, e.env.fs/svgFontRef)
+		ft.natural += adv
+		i = j
+	}
+	for _, ft := range fits {
+		if ft.natural <= 0 {
+			continue
+		}
+		if ft.glyphs {
+			ft.scale = ft.length / ft.natural
+		} else if ft.n > 1 {
+			ft.extra = (ft.length - ft.natural) / float64(ft.n-1)
+		}
+	}
 }
 
 // svgRTLScript tells that rs has letters of a script written from right
@@ -907,12 +1002,13 @@ var svgFirstLetterProps = map[string]bool{"fill": true, "stroke": true, "fill-op
 // are drawn with: its first letter or digit, with the punctuation around
 // it.
 func (w *svgWriter) firstLetter(c *xhtml.Node, env svgEnv, chars []svgTextChar) [][2]string {
-	if w.d.index == nil {
+	index := w.rules()
+	if index == nil {
 		return nil
 	}
-	w.buf = w.d.index.match(c, w.buf)
+	w.buf = index.match(c, w.buf)
 	var attrs [][2]string
-	for _, m := range declsFor(w.buf, nil, nil, "first-letter", w.d.baseURL) {
+	for _, m := range declsFor(w.buf, nil, nil, "first-letter", w.base()) {
 		p := m.d.Prop
 		if !svgFirstLetterProps[p] {
 			continue

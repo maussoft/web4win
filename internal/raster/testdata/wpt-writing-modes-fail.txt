@@ -5,7 +5,6 @@ css/css-writing-modes/forms/checkbox-appearance-native-vertical-lr-baseline.opti
 css/css-writing-modes/forms/checkbox-appearance-native-vertical-rl-baseline.optional.html
 css/css-writing-modes/forms/radio-appearance-native-vertical-lr-baseline.optional.html
 css/css-writing-modes/forms/radio-appearance-native-vertical-rl-baseline.optional.html
-css/css-writing-modes/sideways-inline-001.html
 css/css-writing-modes/sideways-inline-002.html
 css/css-writing-modes/sideways-inline-003.html
 css/css-writing-modes/sizing-orthog-htb-in-vrl-001.xht
@@ -14,7 +13,6 @@ css/css-writing-modes/sizing-orthog-htb-in-vrl-013.xht
 css/css-writing-modes/text-combine-upright-compression-007.html
 css/css-writing-modes/text-combine-upright-value-all-001.html
 css/css-writing-modes/text-combine-upright-value-digits2-001.html
-css/css-writing-modes/text-shadow-sideways-001.html
 css/css-writing-modes/wm-propagation-body-042.html
 css/css-writing-modes/wm-propagation-body-054.html
 css/css-writing-modes/wm-propagation-svg-root-scrollbar.svg

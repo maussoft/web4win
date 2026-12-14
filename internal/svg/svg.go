@@ -12,6 +12,7 @@ import (
 	"image/color"
 	"image/draw"
 	"math"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -90,6 +91,12 @@ var rgbFuncRe = regexp.MustCompile(`(?i)\brgba?\(`)
 // where something refers to them: clip paths and masks, which oksvg
 // would draw.
 var hiddenRe = regexp.MustCompile(`(?s)<(clipPath|mask)\b(?:[^>]*/>|.*?</(?:clipPath|mask)\s*>)`)
+
+// styleRe finds style sheets.
+var styleRe = regexp.MustCompile(`(?s)<style\b.*?</style\s*>`)
+
+// animationRe finds the tags of animations, whose fill is no paint.
+var animationRe = regexp.MustCompile(`</?(?:set|animate|animateTransform|animateMotion|animateColor|mpath)\b[^>]*>`)
 
 var (
 	// symbolRe finds the symbol elements, with the id of each.
@@ -180,23 +187,40 @@ func RenderInline(src string, w, h int, scale float64, cur color.RGBA) (*image.R
 	return render(src, w, h, scale, cur, false)
 }
 
-// RenderInlinePart is RenderInline for the part of the plane around the
-// image of w by h, for what overflows its viewport.
-func RenderInlinePart(src string, w, h int, part image.Rectangle, scale float64, cur color.RGBA) (*image.RGBA, error) {
-	return renderPart(src, float64(w), float64(h), part, scale, cur, false)
+// A Layer is a part of an inline <svg> element as drawn, over the parts
+// before it.
+type Layer struct {
+	*image.RGBA
+	Blend string // how it blends with what is below it, "" for normal
 }
 
-// RenderInlineAffine is RenderInline for an element whose w by h device
-// pixels are mapped by the affine transform t (a, b, c, d, e, f) into an
-// image of size out. With clip the viewport clips its content.
-func RenderInlineAffine(src string, w, h int, t [6]float64, out image.Point, clip bool, scale float64, cur color.RGBA) (*image.RGBA, error) {
-	m := rasterx.Matrix2D{A: t[0], B: t[1], C: t[2], D: t[3], E: t[4], F: t[5]}
-	img, err := renderAffine(src, float64(w), float64(h), image.Rectangle{Max: out}, scale, cur, false, 0, &m)
-	if err != nil || !clip {
-		return img, err
+// maxBlended is the number of elements of an image that blend with what
+// is below the image; further ones only blend with the image.
+const maxBlended = 16
+
+// RenderLayers is RenderInline for the part of the plane around the image
+// of w by h, for what overflows its viewport. With t the device pixels are
+// mapped by that affine transform (a, b, c, d, e, f) into the part, and
+// with clip the viewport clips them. The elements with a mix-blend-mode in
+// no group of their own blend with the page below the image too: they come
+// as layers.
+func RenderLayers(src string, w, h int, part image.Rectangle, t *[6]float64, clip bool, scale float64, cur color.RGBA) ([]Layer, error) {
+	var pre *rasterx.Matrix2D
+	if t != nil {
+		pre = &rasterx.Matrix2D{A: t[0], B: t[1], C: t[2], D: t[3], E: t[4], F: t[5]}
 	}
-	clipQuad(img, m, float64(w), float64(h))
-	return img, nil
+	var out []Layer
+	img, err := renderAffine(src, float64(w), float64(h), part, scale, cur, false, 0, pre, &out)
+	if err != nil {
+		return nil, err
+	}
+	out = append(out, Layer{RGBA: img})
+	if clip && pre != nil {
+		for _, l := range out {
+			clipQuad(l.RGBA, *pre, float64(w), float64(h))
+		}
+	}
+	return out, nil
 }
 
 // clipQuad clears what is outside the rectangle of w by h mapped by m in
@@ -250,12 +274,14 @@ func renderPart(src string, fw, fh float64, part image.Rectangle, units float64,
 // renderDepth is renderPart for a clip path or mask drawn depth layers
 // deep, see renderLayer.
 func renderDepth(src string, fw, fh float64, part image.Rectangle, units float64, cur color.RGBA, fill bool, depth int) (*image.RGBA, error) {
-	return renderAffine(src, fw, fh, part, units, cur, fill, depth, nil)
+	return renderAffine(src, fw, fh, part, units, cur, fill, depth, nil, nil)
 }
 
 // renderAffine is renderDepth with the pixels of the viewport mapped by
-// the affine transform pre, when it is not nil, into the part.
-func renderAffine(src string, fw, fh float64, part image.Rectangle, units float64, cur color.RGBA, fill bool, depth int, pre *rasterx.Matrix2D) (*image.RGBA, error) {
+// the affine transform pre, when it is not nil, into the part. With below
+// the layers that go below the image returned are added to it, see
+// RenderLayers.
+func renderAffine(src string, fw, fh float64, part image.Rectangle, units float64, cur color.RGBA, fill bool, depth int, pre *rasterx.Matrix2D, below *[]Layer) (*image.RGBA, error) {
 	if fw <= 0 || fh <= 0 || part.Empty() {
 		return nil, errors.New("svg: empty size")
 	}
@@ -281,12 +307,16 @@ func renderAffine(src string, fw, fh float64, part image.Rectangle, units float6
 	src, fe := filterElements(src, cur, depth)
 	src = currentColorRe.ReplaceAllString(src, fmt.Sprintf("#%02x%02x%02x", cur.R, cur.G, cur.B))
 	src = rgbFuncRe.ReplaceAllStringFunc(src, strings.ToLower)
+	src = animationRe.ReplaceAllString(src, "")
 	src = hideSymbols(hiddenRe.ReplaceAllString(src, ""))
-	src = fixArcs(src)
+	src = fixPolylines(fixArcs(dashedCircles(src)))
 	// oksvg reads scale(s) as scale(s, 0).
 	src = scaleRe.ReplaceAllString(src, "scale($1 $1)")
 	src = fixColors(src)
 	src, grain := noises(src)
+	if len(fe) == 0 && len(grain) == 0 {
+		src = magnify(src, fw, fh)
+	}
 	// Percentages are resolved below, once the viewport is known.
 	icon, err := readIcon(pctRe.ReplaceAllString(src, `$1="0"`))
 	if err != nil {
@@ -355,6 +385,9 @@ func renderAffine(src string, fw, fh float64, part image.Rectangle, units float6
 				// The transform of the root is outside the host
 				// coordinate space.
 				k = units * rootScale
+			} else {
+				// An image has the pixels it is drawn at.
+				k = 1
 			}
 		} else {
 			m := pathMatrix(p)
@@ -379,7 +412,7 @@ func renderAffine(src string, fw, fh float64, part image.Rectangle, units float6
 		}
 	}
 	if len(fe) > 0 || hasImages {
-		drawFiltered(icon, img, fe, vb.W, vb.H, cur)
+		drawFiltered(icon, img, fe, vb.W, vb.H, cur, below)
 	} else {
 		icon.Draw(rasterx.NewDasher(w, h, newScanner(w, h, img)), 1)
 	}
@@ -487,7 +520,7 @@ func init() {
 	// and its stroke-width 1, where oksvg has 2.
 	oksvg.DefaultStyle.LineJoin = rasterx.Miter
 	oksvg.DefaultStyle.LineWidth = 1
-	for _, name := range []string{"width", "height", "viewBox", "preserveAspectRatio", "style", "id", "transform"} {
+	for _, name := range []string{"width", "height", "viewBox", "preserveAspectRatio", "style", "id", "transform", "cx", "cy", "r", "rx", "ry"} {
 		attrRe[name] = regexp.MustCompile(`\s` + name + `\s*=\s*("([^"]*)"|'([^']*)')`)
 	}
 }
@@ -518,6 +551,12 @@ func WithView(src, id string) string {
 			if v == "" {
 				continue
 			}
+			if name == "viewBox" {
+				// One that is not valid is as if it were not there.
+				if n, ok := numbers(v); !ok || len(n) != 4 || n[2] < 0 || n[3] < 0 {
+					continue
+				}
+			}
 			tag = attrRe[name].ReplaceAllLiteralString(tag, "")
 			tag += " " + name + `="` + v + `"`
 		}
@@ -534,7 +573,7 @@ func WithView(src, id string) string {
 func (i *Image) View(id string) *Image {
 	frag, params := splitDirectives(id)
 	raw := i.raw()
-	src := WithFragment(raw, frag)
+	src := WithTarget(WithFragment(raw, frag), frag)
 	if src == raw && len(params) == 0 || i.RGBA == nil || i.W <= 0 {
 		return i
 	}
@@ -543,6 +582,22 @@ func (i *Image) View(id string) *Image {
 		return i
 	}
 	return m
+}
+
+// TargetAttr is the attribute of the root element with the id of the
+// element that the fragment of the URL of the image names.
+const TargetAttr = "data-w4w-target"
+
+// WithTarget puts the element that the fragment frag names, for what a
+// style sheet in src shows with :target.
+func WithTarget(src, frag string) string {
+	if frag == "" || !strings.Contains(src, ":target") {
+		return src
+	}
+	if f, err := url.PathUnescape(frag); err == nil {
+		frag = f
+	}
+	return setRootAttr(src, TargetAttr, frag)
 }
 
 func attr(tag, name string) string {
@@ -611,7 +666,12 @@ func readWithPercents(src string, vw, vh float64) (*oksvg.SvgIcon, error) {
 
 // readIcon reads SVG markup with oksvg, with the fill rules it leaves out.
 func readIcon(src string) (*oksvg.SvgIcon, error) {
-	icon, err := oksvg.ReadIconStream(strings.NewReader(markFillRules(src)), oksvg.IgnoreErrorMode)
+	src = markFillRules(src)
+	icon, err := oksvg.ReadIconStream(strings.NewReader(src), oksvg.IgnoreErrorMode)
+	if err != nil && strings.Contains(src, "<style") {
+		// It knows only the simplest style sheets.
+		icon, err = oksvg.ReadIconStream(strings.NewReader(styleRe.ReplaceAllString(src, "")), oksvg.IgnoreErrorMode)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -623,6 +683,22 @@ var (
 	colorAttrRe = regexp.MustCompile(`(\s(?:fill|stroke|stop-color)\s*=\s*)("[^"]*"|'[^']*')`)
 	colorPropRe = regexp.MustCompile(`([;\s"'{](?:fill|stroke|stop-color)\s*:\s*)([^;"'}]+)`)
 )
+
+// pointsRe finds the points of the lines and polygons.
+var pointsRe = regexp.MustCompile(`\spoints\s*=\s*("[^"]*"|'[^']*')`)
+
+// fixPolylines repeats the last point of those of two, which oksvg does
+// not draw.
+func fixPolylines(src string) string {
+	return pointsRe.ReplaceAllStringFunc(src, func(m string) string {
+		i := strings.IndexAny(m, `"'`)
+		v, ok := numbers(m[i+1 : len(m)-1])
+		if !ok || len(v) != 4 {
+			return m
+		}
+		return fmt.Sprintf("%s%s %g %g%s", m[:i+1], m[i+1:len(m)-1], v[2], v[3], m[len(m)-1:])
+	})
+}
 
 // fixColors writes the colours of fills, strokes and gradient stops in
 // src that oksvg does not read, as rgb() with percentages or hsl(), as
@@ -682,6 +758,52 @@ func fixArcs(src string) string {
 		return sm[1] + q + fixPathArcs(d) + q
 	})
 }
+
+// dashedCircles writes the circles and ellipses of markup with dashes as
+// paths that go clockwise from the right, as dashes do; oksvg draws them
+// the other way round.
+func dashedCircles(src string) string {
+	if !strings.Contains(src, "stroke-dasharray") {
+		return src
+	}
+	return roundRe.ReplaceAllStringFunc(src, func(el string) string {
+		tag := el[:strings.IndexByte(el, '>')]
+		if tag == el[:len(el)-1] && !strings.HasSuffix(tag, "/") {
+			return el // with content, left to oksvg
+		}
+		tag = strings.TrimSuffix(tag, "/") + ">"
+		get := func(k string) float64 {
+			f, _ := strconv.ParseFloat(strings.TrimSpace(attr(tag, k)), 64)
+			return f
+		}
+		for _, k := range []string{"cx", "cy", "r", "rx", "ry"} {
+			if v := strings.TrimSpace(attr(tag, k)); v != "" {
+				if _, err := strconv.ParseFloat(v, 64); err != nil {
+					return el
+				}
+			}
+		}
+		rx, ry := get("r"), get("r")
+		if strings.HasPrefix(tag, "<ellipse") {
+			rx, ry = get("rx"), get("ry")
+		}
+		if rx <= 0 || ry <= 0 {
+			return el
+		}
+		num := func(f float64) string { return strconv.FormatFloat(f, 'f', -1, 64) }
+		cx, cy := get("cx"), get("cy")
+		arc := func(x, y float64) string {
+			return " A " + num(rx) + " " + num(ry) + " 0 0 1 " + num(x) + " " + num(y)
+		}
+		d := "M " + num(cx+rx) + " " + num(cy) + arc(cx-rx, cy) + arc(cx+rx, cy) + " Z"
+		return `<path d="` + d + `"` + strings.TrimSuffix(roundAttrRe.ReplaceAllString(tag[strings.IndexAny(tag, " \t\r\n"):], ""), ">") + "/>"
+	})
+}
+
+var (
+	roundRe     = regexp.MustCompile(`<(?:circle|ellipse)\s[^>]*>(?:\s*</(?:circle|ellipse)\s*>)?`)
+	roundAttrRe = regexp.MustCompile(`\s(?:cx|cy|r|rx|ry)\s*=\s*(?:"[^"]*"|'[^']*')`)
+)
 
 // fixPathArcs gives each arc of path data d its own command letter.
 func fixPathArcs(d string) string {

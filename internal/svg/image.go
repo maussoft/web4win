@@ -61,6 +61,13 @@ func addImage(im *svgImage) int {
 	return images.next
 }
 
+// Placed returns the markup that draws the premultiplied image img, whose
+// edges are those of the unit square mapped by the transform t.
+func Placed(img *image.RGBA, t string) string {
+	id := addImage(&svgImage{img: img, place: [4]float64{0, 0, 1, 1}})
+	return fmt.Sprintf(`<path d="M0 0L1 0L1 1L0 1Z" transform="%s" fill="none" stroke="none" stroke-miterlimit="%d"/>`, t, int64(imageBase)+int64(id))
+}
+
 // imageOf returns the image that the path p stands in for, or nil.
 func imageOf(p *oksvg.SvgPath) *svgImage {
 	m := p.MiterLimit
@@ -123,7 +130,7 @@ func imageElement(attrs map[string]string, vw, vh float64) (x, y, w, h float64, 
 	if href == "" {
 		href = strings.TrimSpace(attrs["xlink:href"])
 	}
-	mime, data, frag, ok := dataURL(href)
+	mime, data, frag, ok := DataURL(href)
 	if !ok {
 		return
 	}
@@ -264,9 +271,9 @@ func imageDoc(doc, par string) string {
 	return doc[:i] + nt + doc[i+len(tag):]
 }
 
-// dataURL returns the media type, the data and the fragment of a data:
+// DataURL returns the media type, the data and the fragment of a data:
 // URL.
-func dataURL(u string) (mime string, data []byte, frag string, ok bool) {
+func DataURL(u string) (mime string, data []byte, frag string, ok bool) {
 	rest, ok := strings.CutPrefix(u, "data:")
 	if !ok {
 		return "", nil, "", false

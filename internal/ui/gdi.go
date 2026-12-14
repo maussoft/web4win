@@ -35,7 +35,8 @@ type gdiFont struct {
 	asc, desc, lineH float64
 	em               float64 // the size
 	widths           map[string]float64
-	ul               *[2]float64 // the position and thickness of underlines, once known
+	ul               *[2]float64     // the position and thickness of underlines, once known
+	by               engine.FontDesc // what it was found by, see Scaled
 }
 
 // Underline implements engine.Underliner, with the underline metrics of
@@ -56,6 +57,13 @@ func (f *gdiFont) Underline() (pos, thick float64, ok bool) {
 		}
 	}
 	return f.ul[0], f.ul[1], f.ul[1] > 0
+}
+
+// Scaled implements engine.ScalableFont.
+func (f *gdiFont) Scaled(k float64) engine.Font {
+	d := f.by
+	d.Size = math.Max(1, d.Size) * k
+	return f.fs.Font(d)
 }
 
 func (f *gdiFont) Ascent() float64     { return f.asc }
@@ -232,9 +240,13 @@ func (fs *gdiFonts) resolve(families []string) string {
 // Font implements engine.FontSource.
 func (fs *gdiFonts) Font(d engine.FontDesc) engine.Font {
 	if d.Web != nil {
+		full := d
 		w, rest := pickWeb(d)
 		if w != nil {
 			if f := fs.webFont(d, w); f != nil {
+				if gf, ok := f.(*gdiFont); ok {
+					gf.by = full
+				}
 				return f
 			}
 		}
@@ -263,6 +275,7 @@ func (fs *gdiFonts) Font(d engine.FontDesc) engine.Font {
 	if f.lineH < float64(px)*1.1 {
 		f.lineH = math.Round(float64(px) * 1.15)
 	}
+	f.by = d
 	fs.cache[key] = f
 	return f
 }
@@ -625,7 +638,7 @@ func (p *gdiPainter) blendLayer(ops []engine.Op, mode string, sx, sy, alpha floa
 		return
 	}
 	// Only where the operations draw.
-	x0, y0, x1, y1 := opsBounds(ops, sx, sy)
+	x0, y0, x1, y1 := engine.OpsBounds(ops, sx, sy)
 	l, t := max(int(clip.l), int(math.Floor(x0))), max(int(clip.t), int(math.Floor(y0)))
 	w, h := min(int(clip.r), int(math.Ceil(x1)))-l, min(int(clip.b), int(math.Ceil(y1)))-t
 	if w <= 0 || h <= 0 || w*h > 8<<20 {
@@ -701,45 +714,6 @@ func blendOpaque(mode string, cb, cs [3]float64, a float64) [3]float64 {
 	return out
 }
 
-// opsBounds returns the area that ops draw in, scrolled by (sx, sy).
-func opsBounds(ops []engine.Op, sx, sy float64) (x0, y0, x1, y1 float64) {
-	x0, y0, x1, y1 = math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
-	add := func(x, y float64) {
-		x0, y0, x1, y1 = min(x0, x-sx), min(y0, y-sy), max(x1, x-sx), max(y1, y-sy)
-	}
-	for _, o := range ops {
-		switch o.Kind {
-		case engine.OpFill, engine.OpImage, engine.OpEllipse, engine.OpStroke, engine.OpMask:
-			add(o.R.X, o.R.Y)
-			add(o.R.X+o.R.W, o.R.Y+o.R.H)
-		case engine.OpPoly:
-			for _, pt := range o.Pts {
-				add(pt.X, pt.Y)
-			}
-			for _, m := range o.More {
-				for _, pt := range m {
-					add(pt.X, pt.Y)
-				}
-			}
-		case engine.OpText:
-			if o.Font != nil {
-				// With room for glyphs that reach out of their advance.
-				pad := o.Font.Ascent() + o.Font.Descent() + o.Width
-				w := o.Font.Width(o.Text) + o.Spacing*float64(len([]rune(o.Text)))
-				if o.Rot%4 != 0 {
-					// Turned about its origin, any way.
-					add(o.X-w-pad, o.Y-w-pad)
-					add(o.X+w+pad, o.Y+w+pad)
-					continue
-				}
-				add(o.X-pad, o.Y-pad)
-				add(o.X+w+pad, o.Y+pad)
-			}
-		}
-	}
-	return
-}
-
 // filterLayer paints the operations ops of a layer with filters or a
 // mask, see engine.OpLayer, with opacity alpha and the blend mode mode
 // ("" or "normal" for none). They are drawn twice, on black and on white,
@@ -754,7 +728,7 @@ func (p *gdiPainter) filterLayer(ops []engine.Op, fs []engine.Filter, mask *engi
 	// Where the operations draw and the filters reach from there, in the
 	// clip and as far around it as the filters take the pixels from.
 	m := engine.FilterMargin(fs)
-	x0, y0, x1, y1 := opsBounds(ops, sx, sy)
+	x0, y0, x1, y1 := engine.OpsBounds(ops, sx, sy)
 	if r, ok := engine.FilterRegion(fs); ok {
 		// An SVG filter can draw in all of its region.
 		x0, y0 = min(x0, r.X-sx), min(y0, r.Y-sy)
@@ -1379,4 +1353,20 @@ func turnText(hdc uintptr, x, y float64, rot uint8, scale float64) {
 	xf := [6]float32{float32(c * k), float32(s * k), float32(-s), float32(c), float32(x - c*k*x + s*y), float32(y - s*k*x - c*y)}
 	procSetGraphicsMode.Call(hdc, 2) // GM_ADVANCED
 	procSetWorldTransform.Call(hdc, uintptr(unsafe.Pointer(&xf[0])))
+}
+
+// DrawOps implements engine.OpDrawer.
+func (fs *gdiFonts) DrawOps(ops []engine.Op, w, h int) *image.RGBA {
+	p := &gdiPainter{images: newImageCache()}
+	defer p.images.clear()
+	px, d, ok := p.drawRGBA(ops, 0, 0, 0, 0, w, h)
+	if !ok {
+		return nil
+	}
+	d.free()
+	m := image.NewRGBA(image.Rect(0, 0, w, h))
+	for i, v := range px {
+		m.Pix[i] = uint8(math.Round(float64(v) * 255))
+	}
+	return m
 }

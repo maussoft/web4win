@@ -86,6 +86,8 @@ type Font struct {
 	// goFace is the face of the Go font.
 	sources map[font.Face]otSource
 	goFace  font.Face
+	fs      *Fonts // and the description it was found by, see Scaled
+	by      engine.FontDesc
 }
 
 // Underline implements engine.Underliner.
@@ -100,6 +102,13 @@ func otUnderline(f *opentype.Font, size float64) (pos, thick float64, ok bool) {
 	}
 	scale := size / float64(f.UnitsPerEm())
 	return -float64(p.UnderlinePosition) * scale, float64(p.UnderlineThickness) * scale, true
+}
+
+// Scaled implements engine.ScalableFont.
+func (f *Font) Scaled(k float64) engine.Font {
+	d := f.by
+	d.Size = max(1, d.Size) * k
+	return f.fs.Font(d)
 }
 
 // Ascent implements engine.Font.
@@ -331,7 +340,7 @@ func (fs *Fonts) Font(d engine.FontDesc) engine.Font {
 	}
 	face = blankSpaces{face, fixed.Int26_6(size * 64)}
 	sources[goFace] = otSource{font: faces[name], size: goSize}
-	f := &Font{face: face, widths: map[string]float64{}, aliased: fs.Aliased, aspect: primaryAspect, sources: sources, goFace: goFace}
+	f := &Font{face: face, widths: map[string]float64{}, aliased: fs.Aliased, aspect: primaryAspect, sources: sources, goFace: goFace, fs: fs, by: d}
 	f.asc, f.desc, f.lineH = faceMetrics(primary, primaryWeb, primarySize)
 	f.xh = float64(primary.Metrics().XHeight) / 64
 	f.web = primaryWeb
@@ -646,6 +655,13 @@ func Paint(p *engine.Page, w, h int, sy float64) *image.RGBA {
 	dst := image.NewRGBA(image.Rect(0, 0, w, h))
 	draw.Draw(dst, dst.Bounds(), image.NewUniform(rgba(p.Background)), image.Point{}, draw.Src)
 	paintOps(dst, p.Ops, 0, sy)
+	return dst
+}
+
+// DrawOps implements engine.OpDrawer.
+func (fs *Fonts) DrawOps(ops []engine.Op, w, h int) *image.RGBA {
+	dst := image.NewRGBA(image.Rect(0, 0, w, h))
+	paintOps(dst, ops, 0, 0)
 	return dst
 }
 

@@ -106,17 +106,26 @@ type Document struct {
 	// stored, for image-orientation: none.
 	unoriented map[string]image.Image
 	wanted     map[string]bool
-	svgs       map[svgKey]image.Image // inline <svg> drawn, see inlineSVG
+	svgs       map[svgKey]image.Image // SVG images drawn at their size
+	svgLayers  map[svgKey]svgLayers   // inline <svg> drawn, see inlineSVG
 	svgData    map[string]string      // the images of SVG <image> elements as data: URLs, see svgImageData
 	// The elements of SVG files that clip-path and mask-image refer to,
 	// by their markup; see svgTree.
 	svgTrees map[string]*html.Node
+	svgFiles map[*html.Node]*Document  // the documents of those, by root
 	linked   map[linkedKey]image.Image // see linkedImage
 	// The fonts of the last layout, which draw the text of SVG images,
 	// and the documents of those images, by their markup; see
 	// svgImageSource.
 	fonts   FontSource
 	svgDocs map[string]*Document
+	// How deep the document is in SVG images, see maxImageDepth.
+	imageDepth int
+	target     *html.Node // of the fragment of the URL of an SVG image
+	// The foreignObjects being drawn, in each other, see fobject.go, and
+	// the links in those of the inline <svg>s drawn.
+	foreign   int
+	foreignIn []*html.Node
 
 	// The web fonts, see fontface.go.
 	faces     []*fontFace
@@ -506,7 +515,7 @@ func (d *Document) SetImage(u string, img image.Image) {
 // failed.
 func (d *Document) SetImageData(u string, img image.Image, data []byte) {
 	// Inline SVG may use what it refers to in the file.
-	d.svgs = nil
+	d.svgs, d.svgLayers = nil, nil
 	for _, c := range d.subDocs() {
 		c.SetImageData(u, img, data)
 	}
@@ -526,7 +535,7 @@ func (d *Document) SetImageData(u string, img image.Image, data []byte) {
 		}
 	}
 	// Inline SVG drawn before is drawn again, with the image.
-	d.svgs = nil
+	d.svgs, d.svgLayers = nil, nil
 	if img == nil {
 		d.failed[u] = true
 		return
@@ -935,6 +944,7 @@ func (d *Document) cascade(fonts FontSource, vw, vh, scale float64) {
 	d.cqSizesUsed, d.cqAny = false, false
 	d.index.container = func(conds [][]css.ContainerCond, n *html.Node) bool { return d.containerMatch(conds, n, nil) }
 	d.index.ctx.targetCurrent = map[*html.Node]bool{}
+	d.index.ctx.target = d.target
 	for _, t := range d.shadowList {
 		t.index.container, t.index.ctx.targetCurrent = d.index.container, d.index.ctx.targetCurrent
 	}
@@ -956,6 +966,7 @@ type cascader struct {
 	buf, vbuf []*compiledRule
 	anc       ancestorFilter // of the element being styled
 	tree      *shadowTree    // of the elements being styled, nil for the document
+	alone     bool           // only the element itself is styled, not its content
 }
 
 // kids computes the styles of the children of n, whose style is parent,
@@ -1036,6 +1047,9 @@ func (cx *cascader) element(c *html.Node, parent *Style, root bool, legend *bool
 		d.cqInline = d.cqInline || hasCQUnit(sa)
 	}
 	h := hints(c, parent.units(), d.container)
+	if c.Namespace == "svg" && (c.Data != "svg" || cx.alone) {
+		h = append(h, svgHints(c)...)
+	}
 	elem := &elemCtx{c, d.xml}
 	st := computeStyle(declsFor(buf, inl, h, "", d.baseURL), parent, elem)
 	if link := d.visitedLink(c); link != nil {
@@ -1140,7 +1154,7 @@ func (cx *cascader) element(c *html.Node, parent *Style, root bool, legend *bool
 		ns.details = d.detailsContent(c, buf, st, elem)
 	}
 	d.styles[c] = ns
-	if st.Display != "none" {
+	if st.Display != "none" && !cx.alone {
 		cx.anc.push(c)
 		cx.kids(c, st)
 		cx.anc.pop()

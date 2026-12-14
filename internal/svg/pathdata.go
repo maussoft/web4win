@@ -71,23 +71,30 @@ func CleanPath(d string) string {
 	}
 	skip(false)
 	first := true
+	bearing := 0.0
 	var cmd byte
 	for i < len(d) {
 		c := d[i]
 		up := c &^ 0x20
 		if up == 'B' && !first {
-			// A bearing of 0, which changes nothing, is left out;
-			// others are not drawn.
+			// The bearing turns what relative commands after it draw.
 			i++
 			skip(false)
-			a, ok := number()
-			if v, err := strconv.ParseFloat(a, 64); !ok || err != nil || v != 0 {
-				break
+			any := false
+			for {
+				a, ok := number()
+				v, err := strconv.ParseFloat(a, 64)
+				if !ok || err != nil {
+					break
+				}
+				if any = true; c == 'B' {
+					bearing = 0
+				}
+				bearing += v
+				skip(true)
 			}
-			skip(false)
-			if i < len(d) && d[i] == ',' {
-				i++
-				skip(false)
+			if !any {
+				break
 			}
 			cmd = 0
 			continue
@@ -129,7 +136,12 @@ func CleanPath(d string) string {
 		if !ok {
 			break
 		}
-		b.WriteByte(cmd)
+		if out, turned := turnSegment(cmd, args, bearing); bearing != 0 {
+			b.WriteByte(out)
+			args = turned
+		} else {
+			b.WriteByte(cmd)
+		}
 		b.WriteString(strings.Join(args, " "))
 		b.WriteByte(' ')
 		first = false
@@ -146,6 +158,39 @@ func CleanPath(d string) string {
 		}
 	}
 	return strings.TrimSpace(b.String())
+}
+
+// turnSegment returns the segment of the command cmd with arguments args
+// turned by deg degrees about the current point, when it is relative to
+// that.
+func turnSegment(cmd byte, args []string, deg float64) (byte, []string) {
+	if cmd < 'a' {
+		return cmd, args
+	}
+	v := make([]float64, len(args))
+	for i, a := range args {
+		v[i], _ = strconv.ParseFloat(a, 64)
+	}
+	sin, cos := math.Sincos(deg * math.Pi / 180)
+	switch cmd {
+	case 'h':
+		cmd, v = 'l', []float64{v[0], 0}
+	case 'v':
+		cmd, v = 'l', []float64{0, v[0]}
+	}
+	i := 0
+	if cmd == 'a' {
+		v[2] += deg
+		i = 5
+	}
+	for ; i+1 < len(v); i += 2 {
+		v[i], v[i+1] = v[i]*cos-v[i+1]*sin, v[i]*sin+v[i+1]*cos
+	}
+	out := make([]string, len(v))
+	for i := range v {
+		out[i] = strconv.FormatFloat(math.Round(v[i]*1e9)/1e9, 'f', -1, 64)
+	}
+	return cmd, out
 }
 
 // PathLength returns the length of path data d, 0 when it has arcs or is

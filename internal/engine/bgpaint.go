@@ -573,6 +573,9 @@ func (p *painter) bgNatural(bi *BgImage, st *Style) (img image.Image, si *svg.Im
 		return nil, nil, 0, 0, 0, false
 	}
 	if s, ok := img.(*svg.Image); ok && s.Src != "" {
+		if svg.Empty(s.Src) {
+			return nil, nil, 0, 0, 0, false
+		}
 		si = s
 		nw, nh, ratio = svg.Natural(s.Src)
 		nw, nh = nw*sc, nh*sc

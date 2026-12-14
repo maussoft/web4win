@@ -1414,7 +1414,9 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 		w, _ := strconv.ParseFloat(strings.TrimSuffix(attrVal(n, "width"), "px"), 64)
 		h, _ := strconv.ParseFloat(strings.TrimSuffix(attrVal(n, "height"), "px"), 64)
 		// The aspect ratio comes from the viewBox, or a width and height.
-		b.noRatio = (w == 0 || h == 0) && len(strings.Fields(attrVal(n, "viewBox"))) == 0
+		// A viewBox with an error, or of no size, gives none.
+		vb := strings.Fields(strings.ReplaceAll(attrVal(n, "viewBox"), ",", " "))
+		b.noRatio = (w == 0 || h == 0) && !(len(vb) == 4 && svgNum(vb[2]) > 0 && svgNum(vb[3]) > 0)
 		if w == 0 || h == 0 {
 			if f := strings.Fields(strings.ReplaceAll(attrVal(n, "viewBox"), ",", " ")); len(f) == 4 {
 				vw, _ := strconv.ParseFloat(f[2], 64)
