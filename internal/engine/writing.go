@@ -336,12 +336,16 @@ func (l *layouter) view(st *Style, k wmode) *Style {
 }
 
 // canFrame tells that a box in a frame of orientation k can be a frame
-// root: a block container, flex or grid container or table that is not
+// root: a block container, flex or grid container, form control or table that is not
 // part of a ruby, nor of a table other than a cell or a caption. A grid container in a horizontal frame lays out
 // its tracks in a vertical writing mode itself (see isVert), and so do
 // its subgrids.
 func canFrame(b *Box, k wmode) bool {
 	switch b.kind {
+	case kReplaced:
+		if !b.isControl() {
+			return false // an image has no writing mode of its own
+		}
 	case kBlock, kFlex, kTable:
 	case kGrid:
 		if k == wmH {
@@ -384,7 +388,7 @@ func (l *layouter) setFrames(b *Box, k wmode) {
 		b.st = l.view(b.pst, wmRL)
 	default:
 		b.st = l.view(b.pst, k)
-		if k.vertical() && b.kind == kReplaced && swapsAxes(k.linear()) {
+		if k.vertical() && b.kind == kReplaced && !b.isControl() && swapsAxes(k.linear()) {
 			b.intrW, b.intrH = b.intrH, b.intrW
 		}
 	}
@@ -565,7 +569,7 @@ func (l *layouter) frameBlock(b *Box, x, y, cbW, cbH float64, mc *margins, fl *f
 	cbH = l.measuredCellPct(b, cbH)
 	st := b.st
 	w := -1.0
-	if !b.fr.orth() && st.Width.Auto && st.Width.Kw == css.KwNone {
+	if !b.fr.orth() && st.Width.Auto && st.Width.Kw == css.KwNone && b.kind != kTable && b.kind != kReplaced {
 		// Its inline axis is that of its container: it fills it.
 		l.resolveEdges(b, cbW)
 		w = b.clampW(max(0, cbW-b.mbpH()), cbW)
@@ -760,7 +764,7 @@ func physGeometry(b *Box, t affine) {
 	}
 	b.x, b.y = bb.X+b.b[3]+b.p[3], bb.Y+b.b[0]+b.p[0]
 	b.w, b.h = bb.W-b.bpH(), bb.H-b.bpV()
-	if b.kind == kReplaced && swapsAxes(lin) {
+	if b.kind == kReplaced && !b.isControl() && swapsAxes(lin) {
 		b.intrW, b.intrH = b.intrH, b.intrW
 	}
 }

@@ -1522,7 +1522,7 @@ func (p *painter) background(b *Box) {
 		p.anchor(b.node, r.Y)
 		if b.ctl != CtlNone {
 			p.page.Controls = append(p.page.Controls, Control{R: r, Content: Rect{b.x, b.y, b.w, b.h}, Node: b.node, Kind: b.ctl, Fixed: p.fixed,
-				Font: p.l.doc.fontDesc(b.st, p.l.fonts)})
+				Font: p.l.doc.fontDesc(b.st, p.l.fonts), Start: b.startSide(), Thumb: p.thumb(b)})
 		}
 		if b.kind == kReplaced && b.node.DataAtom == atom.Iframe {
 			if src := attrVal(b.node, "src"); src != "" {
@@ -1806,6 +1806,12 @@ func (p *painter) dashes(i int, r Rect, bw [4]float64, c css.Color, dotted bool)
 
 // replaced paints the content of an image or a form control.
 func (p *painter) replaced(b *Box) {
+	if b.isControl() && b.lineT != nil && b.ctl != CtlCheckbox && b.ctl != CtlRadio {
+		// A form control is drawn in its frame, see writing.go.
+		t, undo := b.controlFrame()
+		defer undo()
+		defer p.setT(p.setT(t))
+	}
 	cr := Rect{b.x, b.y, b.w, b.h}
 	st := b.st
 	// The content is clipped to the content box, but not along an axis
@@ -1975,7 +1981,7 @@ func (p *painter) replaced(b *Box) {
 	}
 	if b.isGauge {
 		// A gray track with the filled part, in the content box.
-		r := snapRect(cr)
+		r := p.snapControl(cr)
 		if r.W > 0 && r.H > 0 {
 			rad := min(r.H/2, 4*p.l.scale)
 			p.emit(Op{Kind: OpFill, R: r, Color: css.Color{R: 0xef, G: 0xef, B: 0xef, A: 255}, Radius: rad})
@@ -2054,6 +2060,8 @@ func (p *painter) replaced(b *Box) {
 		}
 	case CtlFile:
 		textAt(b.ctlText, cr.X, cr)
+	case CtlRange:
+		p.slider(b, p.snapControl(cr))
 	}
 	if b.node != nil {
 		switch b.node.DataAtom {

@@ -272,6 +272,8 @@ type Control struct {
 	Kind    ControlKind
 	Font    FontDesc
 	Fixed   bool
+	Start   int     // the side that its lines start on: 0 top, 1 right, 2 bottom, 3 left
+	Thumb   float64 // the size of the thumb of a range input
 }
 
 // Page is a laid out document, ready to paint.

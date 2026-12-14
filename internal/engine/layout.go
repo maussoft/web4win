@@ -1973,7 +1973,7 @@ func (b *Box) compressible() bool {
 		return false
 	}
 	switch b.ctl {
-	case CtlText, CtlPassword, CtlTextArea, CtlSelect, CtlCheckbox, CtlRadio:
+	case CtlText, CtlPassword, CtlRange, CtlTextArea, CtlSelect, CtlCheckbox, CtlRadio:
 		return true
 	}
 	return b.isGauge
@@ -1995,7 +1995,7 @@ func (l *layouter) replacedSize(b *Box, cbW, cbH float64) {
 	if b.ctl != CtlNone && b.img == nil {
 		f := l.font(st)
 		switch b.ctl {
-		case CtlText, CtlPassword:
+		case CtlText, CtlPassword, CtlRange:
 			// The content box: as wide as the size attribute says,
 			// and a line high.
 			iw, ih = b.intrW, f.LineHeight()

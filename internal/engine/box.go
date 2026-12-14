@@ -44,6 +44,7 @@ const (
 	CtlButton // a button that does nothing without scripts
 	CtlReset
 	CtlFile
+	CtlRange
 )
 
 // Box is a node of the box tree. Positions are those of the content box,
@@ -223,6 +224,12 @@ func (b *Box) atomic() bool {
 }
 
 func (b *Box) outOfFlow() bool { return b.st.outOfFlow() }
+
+// isControl tells that b is a form control or a meter or progress bar that
+// is drawn in its writing mode, unlike the image of an image button.
+func (b *Box) isControl() bool {
+	return b.kind == kReplaced && (b.ctl != CtlNone || b.isGauge) && b.img == nil
+}
 
 func (b *Box) isFloat() bool { return b.st.floats() }
 
@@ -1538,7 +1545,12 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 		case "password":
 			b.ctl = CtlPassword
 			b.ctlText = strings.Repeat("•", len([]rune(bd.d.inputValue(n))))
-		case "range", "color", "date", "time", "datetime-local", "month", "week":
+		case "range":
+			// A slider 129px wide, as in browsers.
+			b.ctl = CtlRange
+			b.gauge = bd.d.rangeFill(n)
+			b.intrW = 129 * sc
+		case "color", "date", "time", "datetime-local", "month", "week":
 			b.ctl = CtlText
 			b.ctlText = bd.d.inputValue(n)
 		default:
@@ -1554,10 +1566,6 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 			} else if v, ok := numberFieldSize(n); ok && t == "number" {
 				b.intrW = float64(v) * 7 * sc
 			}
-		}
-		if t == "range" {
-			// A slider 129px wide, as in browsers.
-			b.intrW = 129 * sc
 		}
 		return b
 	case atom.Textarea:

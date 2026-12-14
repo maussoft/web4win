@@ -2893,7 +2893,7 @@ trail:
 		if k.kind == kGrid && k.hasBase {
 			return k.baseline - mb.Y // an inline grid lines up its first baseline
 		}
-		if k.kind == kReplaced && k.img == nil && (k.ctl == CtlText || k.ctl == CtlPassword) {
+		if k.kind == kReplaced && k.img == nil && k.fr == nil && (k.ctl == CtlText || k.ctl == CtlPassword || k.ctl == CtlRange) {
 			// A text field lines up the text it shows.
 			return lineInControl(k.st, l.font(k.st), Rect{k.x, k.y, k.w, k.h}) - mb.Y
 		}
