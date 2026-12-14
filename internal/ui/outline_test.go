@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/maussoft/web4win/internal/engine"
+	"github.com/maussoft/web4win/internal/fetch"
 	"golang.org/x/image/font/gofont/gomonobold"
 )
 
@@ -164,5 +165,20 @@ func TestOutlineWebFont(t *testing.T) {
 	}
 	if d, a := o.Outline("", 0, 0, 1); d != "" || a != 0 {
 		t.Errorf("no text has the outline %q and advance %v", d, a)
+	}
+}
+
+// TestSVGImageText checks that the text of an SVG image shows.
+func TestSVGImageText(t *testing.T) {
+	data := []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50"><text x="10" y="40" font-family="sans-serif" font-size="30">HH</text></svg>`)
+	img, err := fetch.DecodeImage(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := engine.ParseString(`<!DOCTYPE html><style>body{margin:0}img{display:block}</style><img src="a.svg">`, "https://example.com/")
+	doc.SetImageData("https://example.com/a.svg", img, data)
+	m := paintOps(t, doc.Render(newGDIFonts(), 100, 50, 1).Ops, 100, 50)
+	if r, want := ink(m, m.Rect), image.Rect(12, 18, 51, 40); !near(r, want, 3) {
+		t.Errorf("text in %v, want about %v", r, want)
 	}
 }
