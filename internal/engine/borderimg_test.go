@@ -25,7 +25,7 @@ func TestBorderImageShorthand(t *testing.T) {
 		"url(a.png) 10px":                   false,
 	} {
 		s := rootStyle(800, 600, 1).inherit()
-		s.BorderImg.Repeat = [2]string{"x", "x"}
+		s.BorderImg = &BorderImage{Repeat: [2]string{"x", "x"}}
 		s.set("border-image", v, s, "http://h/")
 		if got := s.BorderImg.Repeat != [2]string{"x", "x"}; got != ok {
 			t.Errorf("%s: valid %v, want %v", v, got, ok)

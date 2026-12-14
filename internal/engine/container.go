@@ -65,7 +65,7 @@ func (d *Document) containerCond(c css.ContainerCond, n *html.Node, self *Style)
 				v, ok = resolveVars(v, st.Vars, 0)
 			}
 			if ok {
-				v, ok = resolveAttrs(resolveTree(v, &elemCtx{a, d.xml}), &elemCtx{a, d.xml})
+				v, ok = resolveAttrs(resolveTree(v, &elemCtx{n: a, xml: d.xml}), &elemCtx{n: a, xml: d.xml})
 			}
 			return v, ok
 		}, Syntax: func(name string) string { return d.index.syntaxes[name] }}

@@ -145,7 +145,9 @@ func (s *Style) setBorderImage(prop, v, baseURL string) {
 	if len(ws) == 0 {
 		return
 	}
-	bi := &s.BorderImg
+	n := *s.BorderImg
+	bi := &n
+	s.BorderImg = bi
 	switch prop {
 	case "border-image-source":
 		if len(ws) == 1 {
@@ -257,20 +259,22 @@ func (s *Style) parseBIShorthand(ws []string, baseURL string) (BorderImage, bool
 
 // copyBorderImage copies border-image or a longhand of it from p.
 func (s *Style) copyBorderImage(prop string, p *Style) {
+	n := *s.BorderImg
 	switch prop {
 	case "border-image":
-		s.BorderImg = p.BorderImg
+		n = *p.BorderImg
 	case "border-image-source":
-		s.BorderImg.Source = p.BorderImg.Source
+		n.Source = p.BorderImg.Source
 	case "border-image-slice":
-		s.BorderImg.Slice, s.BorderImg.Fill = p.BorderImg.Slice, p.BorderImg.Fill
+		n.Slice, n.Fill = p.BorderImg.Slice, p.BorderImg.Fill
 	case "border-image-width":
-		s.BorderImg.Width = p.BorderImg.Width
+		n.Width = p.BorderImg.Width
 	case "border-image-outset":
-		s.BorderImg.Outset = p.BorderImg.Outset
+		n.Outset = p.BorderImg.Outset
 	case "border-image-repeat":
-		s.BorderImg.Repeat = p.BorderImg.Repeat
+		n.Repeat = p.BorderImg.Repeat
 	}
+	s.BorderImg = &n
 }
 
 // borderImageArea returns the border image area of the border box r with
@@ -347,8 +351,8 @@ func (d *Document) imageScaled(img image.Image, w, h int) image.Image {
 // not, or its image cannot be shown, the borders take their styles. An
 // image that is still loading paints nothing yet.
 func (p *painter) borderImage(st *Style, r Rect, bw [4]float64) bool {
-	bi := &st.BorderImg
-	if bi.Source.none() {
+	bi := st.BorderImg
+	if bi == nil || bi.Source.none() {
 		return false
 	}
 	d := p.l.doc
@@ -603,7 +607,7 @@ func biTiles(rep string, a0, n, t float64) (first, size, step float64, count int
 // its fragments, r on its line: when box-decoration-break is slice, that
 // of the whole box laid out on one line, cut where the fragment ends.
 func (p *painter) sliceBorderImage(st *Style, k *Box, r Rect, bw [4]float64, cut [4]bool) bool {
-	if st.BorderImg.Source.none() {
+	if st.BorderImg == nil || st.BorderImg.Source.none() {
 		return false
 	}
 	if cut == [4]bool{} || st.DecoClone || len(k.spanRects) < 2 {

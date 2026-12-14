@@ -13,6 +13,16 @@ import (
 type elemCtx struct {
 	n   *html.Node
 	xml bool
+	// used tells that a value took an attribute or the place of the
+	// element among its siblings.
+	used bool
+}
+
+// setUsed sets used; e may be nil.
+func (e *elemCtx) setUsed() {
+	if e != nil {
+		e.used = true
+	}
 }
 
 // attr finds an attribute in the namespace ns ("" for none) by a name

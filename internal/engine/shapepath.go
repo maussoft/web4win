@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"bytes"
 	"cmp"
 	"image"
 	"image/color"
@@ -233,9 +234,18 @@ func maskCoverage(z *vector.Rasterizer, w, h int) []float32 {
 	m := image.NewAlpha(z.Bounds())
 	z.Draw(m, m.Bounds(), image.Opaque, image.Point{})
 	out := make([]float32, w*h)
+	var last []uint8
 	for y := range h {
-		for x, v := range m.Pix[y*m.Stride : y*m.Stride+w] {
-			out[y*w+x] = float32(v) / 255
+		row := m.Pix[y*m.Stride : y*m.Stride+w]
+		if bytes.Equal(row, last) {
+			copy(out[y*w:(y+1)*w], out[(y-1)*w:]) // as between the corners of a box
+			continue
+		}
+		last = row
+		for x, v := range row {
+			if v != 0 {
+				out[y*w+x] = float32(v) / 255
+			}
 		}
 	}
 	return out
