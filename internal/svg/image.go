@@ -130,7 +130,7 @@ func imageElement(attrs map[string]string, vw, vh float64) (x, y, w, h float64, 
 	if href == "" {
 		href = strings.TrimSpace(attrs["xlink:href"])
 	}
-	mime, data, frag, ok := dataURL(href)
+	mime, data, frag, ok := DataURL(href)
 	if !ok {
 		return
 	}
@@ -271,9 +271,9 @@ func imageDoc(doc, par string) string {
 	return doc[:i] + nt + doc[i+len(tag):]
 }
 
-// dataURL returns the media type, the data and the fragment of a data:
+// DataURL returns the media type, the data and the fragment of a data:
 // URL.
-func dataURL(u string) (mime string, data []byte, frag string, ok bool) {
+func DataURL(u string) (mime string, data []byte, frag string, ok bool) {
 	rest, ok := strings.CutPrefix(u, "data:")
 	if !ok {
 		return "", nil, "", false

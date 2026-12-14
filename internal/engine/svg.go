@@ -379,6 +379,26 @@ func (d *Document) svgImageSource(src string, vw, vh, scale float64) string {
 		st = ns.st
 	}
 	out, _, _ := sub.svgMarkup(root, st, vw, vh, scale, d.fonts)
+	// Its web fonts are only those in data: URLs. A source that fails
+	// asks for the next one.
+	for range 8 {
+		us := sub.FontRequests()
+		if len(us) == 0 {
+			break
+		}
+		for _, u := range us {
+			_, data, _, ok := svg.DataURL(u)
+			if !ok {
+				data = nil
+			}
+			sub.SetFont(u, data)
+		}
+		sub.cascade(d.fonts, vw, vh, 1)
+		if ns := sub.styles[root]; ns != nil {
+			st = ns.st
+		}
+		out, _, _ = sub.svgMarkup(root, st, vw, vh, scale, d.fonts)
+	}
 	if out == "" {
 		return src
 	}
