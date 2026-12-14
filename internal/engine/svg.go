@@ -314,6 +314,22 @@ func (d *Document) inlineSVGAffine(n *html.Node, w, h, m int, t *affine, out ima
 	return layers, links
 }
 
+// maxImageDepth is how deep SVG images in each other are written out.
+const maxImageDepth = 8
+
+// svgImageIn returns the data: URL data of an <image> element of w by h user
+// units with its markup written out as svgImageSource does.
+func (d *Document) svgImageIn(data string, w, h, scale float64) string {
+	src, frag, ok := svg.DataSVG(data)
+	if !ok || !(w > 0) || !(h > 0) {
+		return data
+	}
+	if frag != "" {
+		src = svg.WithTarget(svg.WithFragment(src, frag), frag)
+	}
+	return "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(d.svgImageSource(src, w, h, scale)))
+}
+
 // svgImageSource returns the markup that the SVG image of markup src is
 // drawn with at vw by vh CSS pixels, of scale device pixels. Its text is
 // drawn with the fonts of the document, as browsers draw it with the
@@ -321,7 +337,7 @@ func (d *Document) inlineSVGAffine(n *html.Node, w, h, m int, t *affine, out ima
 // <svg> is written out as an inline one is, with its text as glyph
 // outlines.
 func (d *Document) svgImageSource(src string, vw, vh, scale float64) string {
-	if d.fonts == nil || !strings.Contains(src, "<text") && !strings.Contains(src, "<foreignObject") {
+	if d.fonts == nil || !strings.Contains(src, "<") {
 		return src
 	}
 	sub, ok := d.svgDocs[src]
@@ -332,9 +348,10 @@ func (d *Document) svgImageSource(src string, vw, vh, scale float64) string {
 		}
 		d.svgDocs[src] = sub
 	}
-	if sub == nil {
+	if sub == nil || d.imageDepth >= maxImageDepth {
 		return src
 	}
+	sub.fonts, sub.imageDepth = d.fonts, d.imageDepth+1
 	var root *html.Node
 	for c := sub.Root.FirstChild; c != nil; c = c.NextSibling {
 		if c.Type == html.ElementNode {
@@ -344,6 +361,17 @@ func (d *Document) svgImageSource(src string, vw, vh, scale float64) string {
 	}
 	if root == nil || root.Namespace != "svg" || root.Data != "svg" {
 		return src
+	}
+	if id := attrOf(root, svg.TargetAttr); id != "" && sub.target == nil {
+		sub.target = elementByID(sub.Root, id)
+	}
+	if attrOf(root, "viewBox") == "" {
+		// The size that an image without a viewBox has is what it is
+		// laid out in, and stretched from.
+		if w, h, _ := svg.Natural(src); w > 0 && h > 0 {
+			scale *= vw / w
+			vw, vh = w, h
+		}
 	}
 	sub.cascade(d.fonts, vw, vh, 1)
 	var st *Style

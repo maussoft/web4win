@@ -118,6 +118,9 @@ type Document struct {
 	// svgImageSource.
 	fonts   FontSource
 	svgDocs map[string]*Document
+	// How deep the document is in SVG images, see maxImageDepth.
+	imageDepth int
+	target     *html.Node // of the fragment of the URL of an SVG image
 	// The foreignObjects being drawn, in each other, see fobject.go, and
 	// the links in those of the inline <svg>s drawn.
 	foreign   int
@@ -940,6 +943,7 @@ func (d *Document) cascade(fonts FontSource, vw, vh, scale float64) {
 	d.cqSizesUsed, d.cqAny = false, false
 	d.index.container = func(conds [][]css.ContainerCond, n *html.Node) bool { return d.containerMatch(conds, n, nil) }
 	d.index.ctx.targetCurrent = map[*html.Node]bool{}
+	d.index.ctx.target = d.target
 	for _, t := range d.shadowList {
 		t.index.container, t.index.ctx.targetCurrent = d.index.container, d.index.ctx.targetCurrent
 	}

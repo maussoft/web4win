@@ -12,6 +12,7 @@ import (
 	"image/color"
 	"image/draw"
 	"math"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -90,6 +91,9 @@ var rgbFuncRe = regexp.MustCompile(`(?i)\brgba?\(`)
 // where something refers to them: clip paths and masks, which oksvg
 // would draw.
 var hiddenRe = regexp.MustCompile(`(?s)<(clipPath|mask)\b(?:[^>]*/>|.*?</(?:clipPath|mask)\s*>)`)
+
+// animationRe finds the tags of animations, whose fill is no paint.
+var animationRe = regexp.MustCompile(`</?(?:set|animate|animateTransform|animateMotion|animateColor|mpath)\b[^>]*>`)
 
 var (
 	// symbolRe finds the symbol elements, with the id of each.
@@ -300,6 +304,7 @@ func renderAffine(src string, fw, fh float64, part image.Rectangle, units float6
 	src, fe := filterElements(src, cur, depth)
 	src = currentColorRe.ReplaceAllString(src, fmt.Sprintf("#%02x%02x%02x", cur.R, cur.G, cur.B))
 	src = rgbFuncRe.ReplaceAllStringFunc(src, strings.ToLower)
+	src = animationRe.ReplaceAllString(src, "")
 	src = hideSymbols(hiddenRe.ReplaceAllString(src, ""))
 	src = fixPolylines(fixArcs(src))
 	// oksvg reads scale(s) as scale(s, 0).
@@ -559,7 +564,7 @@ func WithView(src, id string) string {
 func (i *Image) View(id string) *Image {
 	frag, params := splitDirectives(id)
 	raw := i.raw()
-	src := WithFragment(raw, frag)
+	src := WithTarget(WithFragment(raw, frag), frag)
 	if src == raw && len(params) == 0 || i.RGBA == nil || i.W <= 0 {
 		return i
 	}
@@ -568,6 +573,22 @@ func (i *Image) View(id string) *Image {
 		return i
 	}
 	return m
+}
+
+// TargetAttr is the attribute of the root element with the id of the
+// element that the fragment of the URL of the image names.
+const TargetAttr = "data-w4w-target"
+
+// WithTarget puts the element that the fragment frag names, for what a
+// style sheet in src shows with :target.
+func WithTarget(src, frag string) string {
+	if frag == "" || !strings.Contains(src, ":target") {
+		return src
+	}
+	if f, err := url.PathUnescape(frag); err == nil {
+		frag = f
+	}
+	return setRootAttr(src, TargetAttr, frag)
 }
 
 func attr(tag, name string) string {
