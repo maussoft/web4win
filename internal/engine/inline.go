@@ -3287,7 +3287,7 @@ trail:
 			right -= k.m[1]
 		}
 		r := Rect{left, top, max(0, right-left), bot - top}
-		k.spanRects = append(k.spanRects, r)
+		k.spanRects = append(k.spanRects, b.fromLine(ln, r))
 		st := sp.st
 		if st == nil {
 			st = k.st
@@ -3450,9 +3450,12 @@ trail:
 				ty = baseline + s - atomicBase(k2)
 			}
 			rx, ry := relativeOffset(k2.st, b.w, b.cssHeight, b.st.Direction == "rtl")
+			if b.mirror {
+				ry = -ry // its style is that of the frame, not of the line
+			}
 			shift(k2, x-mb.X+dx+rx, ty-mb.Y+dy+ry)
 			for _, sp := range spans {
-				sp.box.atomRects = append(sp.box.atomRects, k2.borderBox())
+				sp.box.atomRects = append(sp.box.atomRects, b.fromLine(ln, k2.borderBox()))
 			}
 			ln.frags = append(ln.frags, frag{kind: fAtomic, box: k2})
 			x += it.w

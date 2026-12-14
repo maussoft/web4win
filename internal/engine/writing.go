@@ -892,6 +892,15 @@ func (b *Box) alphaShift(f Font) float64 {
 	return f.Ascent() - above
 }
 
+// fromLine returns r, in the coordinates of the line ln of b, in those of
+// the frame of b.
+func (b *Box) fromLine(ln *line, r Rect) Rect {
+	if b.mirror {
+		r.Y = 2*ln.y + ln.h - r.Y - r.H
+	}
+	return r
+}
+
 // synthBaseline returns where the baseline synthesized from a box of
 // height h in the frame of b is, from its top there: the line-under side
 // or, for the central baseline, the middle.

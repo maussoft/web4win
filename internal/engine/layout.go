@@ -1699,6 +1699,9 @@ func (l *layouter) layoutAbsolute(b *Box) {
 		dx, dy := relativeOffset(p.st, b.parent.w, b.parent.cssHeight, b.parent.st.Direction == "rtl")
 		b.staticX += dx
 		b.staticR += dx
+		if b.parent.mirror {
+			dy = -dy // in the line
+		}
 		b.staticY += dy
 	}
 	l.resolveEdges(b, cb.W)
