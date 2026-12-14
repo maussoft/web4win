@@ -477,6 +477,25 @@ func svgColorString(c css.Color) string {
 	return fmt.Sprintf("rgba(%d,%d,%d,%s)", c.R, c.G, c.B, numStr(float64(c.A)/255))
 }
 
+// unitlessRe matches a number without a unit between the arguments of a
+// function.
+var unitlessRe = regexp.MustCompile(`([\s(,])([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)([\s,)])`)
+
+// svgShapeLengths gives the numbers in a basic shape of a clip-path
+// attribute, which may be lengths in user units, the unit that the
+// property needs.
+func svgShapeLengths(v string) string {
+	lv := strings.ToLower(v)
+	if !strings.Contains(v, "(") || strings.Contains(lv, "url(") || strings.Contains(lv, "path(") || strings.Contains(lv, "shape(") {
+		return v
+	}
+	// Twice, as numbers next to each other share the space between them.
+	for range 2 {
+		v = unitlessRe.ReplaceAllString(v, "${1}${2}px${3}")
+	}
+	return v
+}
+
 // svgTransform writes a CSS transform as an SVG one: without units, and
 // the one-axis functions as two-axis ones.
 func svgTransform(v string) string {
@@ -558,6 +577,9 @@ func (w *svgWriter) attrs(c *xhtml.Node, props map[string]string, env svgEnv, ro
 		}
 		if root && k == "style" {
 			v = withoutTransform(v)
+		}
+		if k == "clip-path" {
+			v = svgShapeLengths(v)
 		}
 		if !root && k != "style" {
 			if vv, ok := svgValue(k, v, env); ok {

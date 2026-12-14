@@ -165,7 +165,8 @@ func (w *svgWriter) foreign(c *xhtml.Node, env svgEnv, width, height float64) {
 		return
 	}
 	if inv, ok := m.invert(); ok {
-		a := mapRect(inv, Rect{-w.size[0] / 2, -w.size[1] / 2, 2 * w.size[0], 2 * w.size[1]})
+		pad := max(w.size[0]/2, w.size[1]/2, 256)
+		a := mapRect(inv, Rect{-pad, -pad, w.size[0] + 2*pad, w.size[1] + 2*pad})
 		x0, y0 = max(x0, a.X*res), max(y0, a.Y*res)
 		x1, y1 = min(x1, a.Right()*res), min(y1, a.Bottom()*res)
 	}
