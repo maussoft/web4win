@@ -229,6 +229,7 @@ type Style struct {
 	cqW, cqH                       float64      // the sizes the cq units are of, see cqKids
 	cqKids                         [2]float64   // cqW and cqH of the children: those of the element when it is a size container
 	boxParent                      string       // the display of the parent box, past display: contents
+	boxParentWM                    string       // and its writing mode
 	rootSize, vw, vh, scale        float64
 	initial                        bool        // the style of the parent of the root element
 	rootLH                         float64     // the line height of the root, for rlh
@@ -3346,8 +3347,15 @@ func (s *Style) finish(parent *Style) {
 			pd = parent.boxParent
 		}
 	}
+	pw := s.WritingMode
+	if parent != nil {
+		pw = parent.WritingMode
+		if parent.Display == "contents" {
+			pw = parent.boxParentWM
+		}
+	}
 	if s.Display == "contents" {
-		s.boxParent = pd
+		s.boxParent, s.boxParentWM = pd, pw
 	}
 	// The inline content of a ruby, all the way down, is inline-level
 	// (in Gecko's way, which the ruby tests follow).
@@ -3362,6 +3370,11 @@ func (s *Style) finish(parent *Style) {
 	}
 	s.inlineOrigin = s.Display == "inline" || s.Display == "inline-block" || s.Display == "inline-table" || s.Display == "inline-flex" || s.Display == "inline-grid"
 	s.blockify(pd)
+	if s.Display == "inline" && s.Ruby == "" && s.WritingMode != pw {
+		// An inline in another writing mode than its parent is an
+		// orthogonal flow of its own (CSS Writing Modes 3, 3.2).
+		s.Display = "inline-block"
+	}
 	if s.Display != "inline" && s.Ruby != "ruby" {
 		// A blockified ruby is a block with a ruby in it; the internal
 		// ruby boxes are blocks then.

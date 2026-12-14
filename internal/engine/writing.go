@@ -384,6 +384,12 @@ func (l *layouter) setFrames(b *Box, k wmode) {
 	switch {
 	case own != k && canFrame(b, k):
 		b.fr = &frameInfo{kind: own, outer: k, inSt: l.view(b.pst, own), outSt: l.view(b.pst, k)}
+		if c := b.pst.ContainSize; b.fr.orth() && (c == 1 || c == 2) {
+			// The containment of its inline size is of its height there.
+			st := *b.fr.outSt
+			st.ContainSize = 3 - c
+			b.fr.outSt = &st
+		}
 		b.st = b.fr.outSt
 		inner = own
 	case k == wmLR && (b.kind == kInline || b.kind == kText || b.kind == kBr):
@@ -491,27 +497,25 @@ func (l *layouter) frameLayout(b *Box, w, h, cbW, cbH float64) {
 
 // orthogonalRoom returns the room in the inline axis for the orthogonal
 // flow b in a containing block without a definite size there: that of the
-// initial containing block, but no more than the maximum size of the
-// containing block and the size, or else the maximum size, of the nearest
-// scroll container (7.3.1).
+// initial containing block, but no more than the size, or else the maximum
+// size, of the containing block (whose size is not told while the content
+// is measured) and of the nearest scroll container (7.3.1).
 func (l *layouter) orthogonalRoom(b *Box) float64 {
 	vert := b.inner.vertical()
 	room := l.pvw
 	if vert {
 		room = l.pvh
 	}
-	limit := func(a *Box, sized bool) {
+	limit := func(a *Box) {
 		if a.inner.vertical() == vert {
-			if sized {
-				room = min(room, a.w)
+			if a.w > 0 {
+				room = min(room, a.w) // the axis is its inline axis
 			}
-			return // the axis is its inline axis
+			return
 		}
-		if sized {
-			if h := a.definiteHeight(a.parentHeight()); h >= 0 {
-				room = min(room, h)
-				return
-			}
+		if h := a.definiteHeight(a.parentHeight()); h >= 0 {
+			room = min(room, h)
+			return
 		}
 		if m := a.st.MaxHeight; !m.Auto && (!m.IsPct() || a.parentHeight() >= 0) {
 			room = min(room, a.clampH(math.Inf(1), a.parentHeight()))
@@ -524,7 +528,7 @@ func (l *layouter) orthogonalRoom(b *Box) float64 {
 		}
 		sc := scrolls(a)
 		if first || sc {
-			limit(a, sc)
+			limit(a)
 		}
 		if sc {
 			break
@@ -591,6 +595,9 @@ func (l *layouter) frameBlock(b *Box, x, y, cbW, cbH float64, mc *margins, fl *f
 		}
 	}
 	l.frameLayout(b, w, -1, cbW, cbH)
+	if fl != nil && len(fl.list) > 0 {
+		x, y, cbW = l.frameBeside(b, x, y, cbW, cbH, w >= 0, mc, fl)
+	}
 	// Auto margins center it in its container.
 	free := cbW - b.marginBox().W
 	switch {
@@ -612,6 +619,48 @@ func (l *layouter) frameBlock(b *Box, x, y, cbW, cbH float64, mc *margins, fl *f
 	dx, dy := relativeOffset(st, cbW, cbH, containerDir(b) == "rtl")
 	shift(b, dx, dy)
 	return top + bb.H
+}
+
+// frameBeside finds where the frame root b, just laid out, goes beside the
+// floats in fl: as high as the room between them fits its border box over
+// its whole height. One that fills its container is laid out again in that
+// room. It returns the left and the width of the room for the margin box,
+// and the new y, with what is left of the margins before it in mc.
+func (l *layouter) frameBeside(b *Box, x, y, cbW, cbH float64, fills bool, mc *margins, fl *floats) (float64, float64, float64) {
+	hyp := *mc
+	hyp.add(b.m[0])
+	top := y + hyp.val()
+	for range 100 {
+		bb := b.borderBox()
+		h := max(1, bb.H)
+		l0, r0 := fl.avoid(top, h, x, x+cbW)
+		if l0 <= x && r0 >= x+cbW {
+			break
+		}
+		lb, rb := l.besideEdges(b, fl, top, h, l0, r0, x, cbW, true)
+		if fills && rb-lb >= b.bpH() {
+			w := b.clampW(rb-lb-b.bpH(), cbW)
+			if math.Abs(w-b.w) < 0.01 {
+				return lb - b.m[3], y, rb - lb + b.m[1] + b.m[3]
+			}
+			l.frameLayout(b, w, -1, cbW, cbH)
+			if b.borderBox().H <= h+0.01 {
+				return lb - b.m[3], y, rb - lb + b.m[1] + b.m[3]
+			}
+			continue // it is taller there
+		}
+		if !fills && bb.W <= rb-lb+0.01 {
+			return lb - b.m[3], y, rb - lb + b.m[1] + b.m[3]
+		}
+		ny := fl.nextY(top)
+		if ny <= top {
+			break
+		}
+		mc.resolve(y)
+		top, y = ny, ny-b.m[0]
+		*mc = margins{}
+	}
+	return x, y, cbW
 }
 
 // boxEnds tells where the inline-end and block-end sides of a containing
@@ -675,10 +724,10 @@ func (l *layouter) frameAbsolute(b *Box, cb Rect, ends boxEnds) {
 	top, bottom := st.Top.Resolve(cb.H), st.Bottom.Resolve(cb.H)
 	w, h := -1.0, -1.0
 	if st.Width.Auto && st.Width.Kw == css.KwNone && !autoL && !autoR {
-		w = max(0, cb.W-left-right-b.mbpH())
+		w = b.clampW(max(0, cb.W-left-right-b.mbpH()), cb.W)
 	}
 	if st.Height.Auto && st.Height.Kw == css.KwNone && !autoT && !autoB {
-		h = max(0, cb.H-top-bottom-b.m[0]-b.m[2]-b.bpV())
+		h = b.clampH(max(0, cb.H-top-bottom-b.m[0]-b.m[2]-b.bpV()), cb.H)
 	}
 	of, room := l.roomOf, l.roomW
 	l.roomOf, l.roomW = b, l.absRoom(b, cb, 0)

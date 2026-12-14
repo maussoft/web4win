@@ -499,6 +499,9 @@ func (b *Box) establishesBFC() bool {
 	if st.floats() || st.outOfFlow() || st.ListRoot || clampsLines(b) || b.kind == kBlock && st.Cols.multicol() || b.spanner {
 		return true
 	}
+	if p := b.parent; p != nil && p.pst != nil && b.pst != nil && b.pst.WritingMode != p.pst.WritingMode {
+		return true // another writing mode (CSS Writing Modes 3, 3.2)
+	}
 	// Layout and paint containment make an independent formatting context
 	// (CSS Containment 2, 3.3 and 3.5), and so does a size container,
 	// though it does not contain its layout (CSS Conditional 5).
@@ -1196,7 +1199,7 @@ func (l *layouter) layoutFlow(b *Box, cssH float64, mc *margins, fl *floats, col
 			}
 			if k.hasBase && !k.synthBase {
 				b.lastBase = klb
-			} else if k.kind == kBlock && k.st.Overflow != "visible" && k.node != nil {
+			} else if k.kind == kBlock && k.st.Overflow != "visible" && k.node != nil && (k.fr == nil || !k.fr.orth()) {
 				// A block that clips without lines has its baseline at
 				// its bottom border edge.
 				bb := k.y + k.h + k.p[2] + k.b[2]
