@@ -231,12 +231,13 @@ func viewStyle(st *Style, m affine) *Style {
 
 // frameInfo is what a frame root keeps of its frame.
 type frameInfo struct {
-	kind  wmode  // the orientation of its own frame
-	outer wmode  // and of the frame it is in
-	inSt  *Style // its style as its own frame sees it
-	outSt *Style // and as the frame it is in sees it
-	in    Rect   // its border box in its own frame, at its last layout
-	inGeo boxGeo // and its geometry there
+	kind  wmode   // the orientation of its own frame
+	outer wmode   // and of the frame it is in
+	inSt  *Style  // its style as its own frame sees it
+	outSt *Style  // and as the frame it is in sees it
+	in    Rect    // its border box in its own frame, at its last layout
+	inGeo boxGeo  // and its geometry there
+	inH   float64 // the height of its content there, as contentH
 }
 
 // boxGeo is the geometry of a box.
@@ -491,12 +492,14 @@ func (l *layouter) frameLayout(b *Box, w, h, cbW, cbH float64) {
 func (b *Box) setOuter(f *frameInfo) {
 	f.in = b.borderBox()
 	f.inGeo = b.geo()
+	f.inH = b.contentH
 	rel := f.rel()
 	b.m = physicalSides(rel, b.m)
 	b.b = physicalSides(rel, b.b)
 	b.p = physicalSides(rel, b.p)
 	if swapsAxes(rel) {
 		b.w, b.h = b.h, b.w
+		b.contentH = b.h
 	}
 	b.x = b.m[3] + b.b[3] + b.p[3]
 	b.y = b.m[0] + b.b[0] + b.p[0]
@@ -549,7 +552,7 @@ func (l *layouter) frameCell(cell *Box, w, h, cbW float64) {
 	defer cell.inFrame()()
 	content := cell.h
 	if !cell.st.Height.Auto {
-		content = cell.contentH
+		content = f.inH
 	}
 	if block < 0 {
 		// Never less than its content, whatever its block size is.
@@ -565,6 +568,54 @@ func (l *layouter) frameCell(cell *Box, w, h, cbW float64) {
 			shiftContent(cell, free)
 		}
 	}
+}
+
+// orthContent returns the width of the border box of the orthogonal frame
+// root b in the frame it is in as its content makes it, whatever its width,
+// min-width and max-width: the block size of its content in the height h
+// of its content box, or -1 for the one it takes in a containing block cbW
+// by cbH (-1 when not definite).
+func (l *layouter) orthContent(b *Box, h, cbW, cbH float64) float64 {
+	f := b.fr
+	saved := f.inSt
+	cp := *saved
+	cp.Height, cp.MinHeight, cp.MaxHeight = css.Auto, css.Auto, css.Auto
+	f.inSt = &cp
+	l.frameLayout(b, -1, h, cbW, cbH)
+	f.inSt = saved
+	return b.borderBox().W
+}
+
+// orthInline returns the min-content and max-content heights of the border
+// box of the orthogonal frame root b in the frame it is in: its inline
+// sizes in its own.
+func (l *layouter) orthInline(b *Box) (float64, float64) {
+	defer b.enterFrame()()
+	mn0, mx0, done := b.minW, b.maxW, b.intrDone
+	b.intrDone = false
+	mn, mx := l.contentIntrinsic(b)
+	b.minW, b.maxW, b.intrDone = mn0, mx0, done
+	return mn, mx
+}
+
+// selfStart returns the side of the page that b starts on in its own
+// writing mode in the axis that is the inline or the block axis of c, and
+// the side that c starts on.
+func selfStart(b, c *Box, inline bool) (own, cont string) {
+	side := "block-start"
+	if inline {
+		side = "inline-start"
+	}
+	if b.pst == nil || c.pst == nil {
+		return side, side
+	}
+	cont = c.pst.physSideOf(side)
+	horizontal := func(s string) bool { return s == "left" || s == "right" }
+	own = b.pst.physSideOf("inline-start")
+	if horizontal(own) != horizontal(cont) {
+		own = b.pst.physSideOf("block-start")
+	}
+	return own, cont
 }
 
 // frameBlock lays out a frame root in normal flow, as layoutBlockLevel
