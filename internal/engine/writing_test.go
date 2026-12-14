@@ -92,3 +92,17 @@ func TestMovedInFrames(t *testing.T) {
 	wantRect(t, p, "a", 370, 5, 20, 10)
 	wantRect(t, p, "b", 300, 7, 20, 10)
 }
+
+// The units of the inline and block axes follow the writing mode, also in
+// font-size, as do the features of container queries.
+func TestAxisUnits(t *testing.T) {
+	p := render(t, `<body style="margin:0"><div id=a style="width:10vi;height:10vb"></div>`+
+		`<div id=b style="font-size:1vi;writing-mode:vertical-lr;width:10vb;height:10em"></div>`)
+	wantRect(t, p, "a", 0, 0, 40, 30)
+	wantRect(t, p, "b", 0, 30, 40, 30)
+	p = render(t, `<style>@container (inline-size = 70px) { i { width: 30px } } @container (width > 0px) { i { height: 1px } }</style>`+
+		`<body style="margin:0"><div style="writing-mode:vertical-rl;height:70px;container-type:inline-size"><i id=a style="display:block"></i></div>`)
+	if r := border(t, p, "a"); !near(r.W, 30) || !near(r.H, 70) {
+		t.Errorf("the box in the container is %v", r)
+	}
+}

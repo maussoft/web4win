@@ -485,7 +485,7 @@ func (s *Style) units() css.Units {
 	}
 	capH *= s.adjustScale(f)
 	return css.Units{Em: s.FontSize, Rem: s.rootSize, Ex: s.FontSize * s.exRatio(f), Ch: s.FontSize * s.chRatio(f), ChSet: true, Ic: s.FontSize * s.icRatio(f), IcSet: true, Cap: s.FontSize * capH,
-		Lh: s.lineHeightPx(s.normalLineHeightOf(f)), Rlh: s.rootLH, VW: s.vw, VH: s.vh, CqW: s.cqW, CqH: s.cqH, CqSet: true, Scale: s.scale,
+		Lh: s.lineHeightPx(s.normalLineHeightOf(f)), Rlh: s.rootLH, VW: s.vw, VH: s.vh, Vertical: wmOf(s).vertical(), CqW: s.cqW, CqH: s.cqH, CqSet: true, Scale: s.scale,
 		Rex: s.rootFont[0], Rch: s.rootFont[1], Rcap: s.rootFont[2], Ric: s.rootFont[3]}
 }
 
@@ -1334,7 +1334,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			s.sizeKW, s.monoScaled = false, false
 		} else {
 			u := parent.units()
-			u.PctIsEm = true
+			u.PctIsEm, u.Vertical = true, wmOf(s).vertical()
 			if l, ok := css.ParseLength(lv, u); ok && !l.Auto && l.Px >= 0 {
 				s.FontSize = l.Px
 				s.sizeKW, s.monoScaled = false, false

@@ -257,6 +257,7 @@ type Units struct {
 	Lh, Rlh     float64 // the line height of the element and of the root
 	Cap         float64 // the cap height; 0 means 0.7 em
 	VW, VH      float64 // the viewport, in pixels
+	Vertical    bool    // the writing mode is vertical: the inline axis is the height
 	// The content box of the query containers for the cq units, when
 	// CqSet; without it the small viewport.
 	CqW, CqH      float64
@@ -367,15 +368,27 @@ func ParseLength(s string, u Units) (Length, bool) {
 		return Px(num * min(u.VW, u.VH) / 100), true
 	case "vmax", "svmax", "lvmax", "dvmax":
 		return Px(num * max(u.VW, u.VH) / 100), true
-	case "svh", "lvh", "dvh", "vb", "svb", "lvb", "dvb":
-		// The block and inline axes are those of horizontal text.
+	case "vb", "svb", "lvb", "dvb":
+		if u.Vertical {
+			return Px(num * u.VW / 100), true
+		}
 		return Px(num * u.VH / 100), true
-	case "svw", "lvw", "dvw", "vi", "svi", "lvi", "dvi":
+	case "vi", "svi", "lvi", "dvi":
+		if u.Vertical {
+			return Px(num * u.VH / 100), true
+		}
+		return Px(num * u.VW / 100), true
+	case "svh", "lvh", "dvh":
+		return Px(num * u.VH / 100), true
+	case "svw", "lvw", "dvw":
 		return Px(num * u.VW / 100), true
 	case "cqw", "cqh", "cqi", "cqb", "cqmin", "cqmax":
 		w, h := u.VW, u.VH
 		if u.CqSet {
 			w, h = u.CqW, u.CqH
+		}
+		if u.Vertical && (unit == "cqi" || unit == "cqb") {
+			w, h = h, w
 		}
 		switch unit {
 		case "cqw", "cqi":
