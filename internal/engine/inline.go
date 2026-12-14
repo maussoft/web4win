@@ -58,6 +58,7 @@ type item struct {
 	ov          [2]float64 // how far a ruby column overhangs on the left and the right, see overhang.go
 	combined    bool       // the text of text-combine-upright, which counts as one character
 	punct       *punct     // the text is punctuation that text-spacing-trim can make half-width
+	seg         bool       // a segment break is in the collapsible white space that this is or ends with
 	src         *Box       // the text box a piece of text or white space is from
 }
 
@@ -491,6 +492,8 @@ func (z *itemizer) segmentBreaks(s string, st *Style) string {
 		}
 		if p.kind == itText {
 			before, _ = utf8.DecodeLastRuneInString(p.text)
+		} else if p.kind == itAtomic && p.box.rubyCol {
+			before = z.breakRune(n)
 		} else if p.kind == itSpace && !p.collapsible && p.text == "" {
 			before = 0x200b // the item of a zero width space in collapsible text
 		}
@@ -915,6 +918,16 @@ func (z *itemizer) plainText(s string, st *Style) {
 		}
 		z.dropWS = 0
 	}
+	if !st.preserveSpaces() && z.lastSpace {
+		if b := contentRune(s, 1); b >= 0 {
+			if i := strings.IndexRune(s, b); strings.Contains(s[:i], "\n") && !st.preserveBreaks() {
+				z.breakSpace()
+			}
+			if z.endBreak(b, st) {
+				s = strings.TrimLeftFunc(s, isWS)
+			}
+		}
+	}
 	if !st.preserveBreaks() && strings.ContainsAny(s, "\n\r") {
 		s = z.segmentBreaks(s, st)
 	}
@@ -957,6 +970,9 @@ func (z *itemizer) plainText(s string, st *Style) {
 				if z.lastSpace && end > start && strings.TrimFunc(s[start:end], isBidiFormat) == "" {
 					flush()
 				}
+				if z.lastSpace && end == start && r == '\n' {
+					z.breakSpace()
+				}
 				if z.lastSpace && end == start {
 					// The space collapses into the one before, which
 					// becomes a break opportunity if this one is.
@@ -975,7 +991,7 @@ func (z *itemizer) plainText(s string, st *Style) {
 				flush()
 				sp := fullWidthSpace(st)
 				w := z.spaceWidth(st, f, sp) + st.WordSpacing
-				z.add(item{kind: itSpace, text: sp, st: st, font: f, w: w, breakAfter: wrap, collapsible: true})
+				z.add(item{kind: itSpace, text: sp, st: st, font: f, w: w, breakAfter: wrap, collapsible: true, seg: r == '\n'})
 				z.lastSpace = true
 			case '​':
 				// A break opportunity without width, which is not white
@@ -1195,6 +1211,14 @@ func (z *itemizer) walk(k *Box) {
 		z.sized = true
 		wrap := k.parent == nil || !k.parent.st.NoWrap
 		it := item{kind: itAtomic, box: k, st: k.st, breakAfter: wrap}
+		trail := false // it ends in a space
+		if k.rubyCol {
+			old := k.rubyKeep
+			trail, it.seg = z.rubySpaces(k)
+			if k.rubyKeep != old {
+				clearIntrinsic(k)
+			}
+		}
 		if z.measure {
 			mn, mx := z.l.intrinsic(k)
 			z.l.resolveEdges(k, 0)
@@ -1237,7 +1261,7 @@ func (z *itemizer) walk(k *Box) {
 			z.items[n-1].breakAfter = true
 		}
 		z.add(it)
-		z.lastSpace, z.dropWS = false, 0
+		z.lastSpace, z.dropWS = trail, 0
 		if k.st.WSTrim&trimAfter != 0 && trimsAround(k) {
 			z.dropWS = trimAfter
 		}
@@ -1315,6 +1339,9 @@ func (z *itemizer) boundaryWrap() (wrap, ok bool) {
 // they do not depend on the size, measuring keeps a copy for the layout.
 func (l *layouter) itemize(b *Box, measure bool) []item {
 	z := &itemizer{l: l, lastSpace: true, measure: measure, cbW: b.w, cbH: b.cssHeight, rtl: b.st.Direction == "rtl"}
+	if b.parent != nil && b.parent.rubyCol && b == b.parent.kids[0] && b.parent.rubyKeep[0] {
+		z.lastSpace = false
+	}
 	kept := b.items
 	b.items = nil
 	if kept != nil && !measure && !l.restyled && !l.edgeWrap && b.itemsRTL == z.rtl {
@@ -1367,6 +1394,9 @@ func (l *layouter) itemize(b *Box, measure bool) []item {
 	for _, k := range b.kids {
 		k.parent = b
 		z.walk(k)
+	}
+	if b.parent != nil && b.parent.rubyCol {
+		z.items = keepEdgeSpaces(z.items, b)
 	}
 	z.items = l.phrases(z.items)
 	z.items = l.transformWordSpaces(z.items)
@@ -1844,6 +1874,9 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 				it.w = it.box.marginBox().W
 				prepOverhang(it, b.st.Direction == "rtl")
 			}
+			if it.kind == itAtomic && it.box.rubyWS != [2]bool{} {
+				l.setRubySpaces(it, it.box.rubyWS[0] && content, it.box.rubyWS[1], false, b.st.Direction == "rtl")
+			}
 			pull := 0.0
 			if it.kind == itAtomic && it.box.rubyCol {
 				l.rubyTabs(b, it, x0-b.x+indent+width+pulled, false)
@@ -1990,6 +2023,7 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 			if it.kind != itText && it.w == 0 && tail == 0 {
 				trim = endLS
 			}
+			trim += l.rubyTrail(it)
 			if it.kind == itText {
 				if h := l.endHang(it, restEmpty(items[i+1:]), true); h > 0 {
 					trim += h
@@ -2222,6 +2256,7 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 		if firstFL {
 			flsOf = fls
 		}
+		l.trimRubyEnd(items, li, b.st.Direction == "rtl")
 		trimLineEnd(items, li, avail-cloneEnd)
 		fit := 0.0 // the text-fit factor of the line, 0 when none
 		if fs != nil {
@@ -3657,10 +3692,17 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 	// Punctuation that hangs at the start of the first line and at the
 	// end of the last does not count.
 	first := true
-	var last *item // the text at the end of the content so far
-	pulled := 0.0  // how much ruby overhang pulls in the line so far, see overhang
+	var last *item  // the text at the end of the content so far
+	pulled := 0.0   // how much ruby overhang pulls in the line so far, see overhang
+	endSpace := 0.0 // the space that a ruby column at the end so far ends with
 	for n := range items {
 		it := items[n]
+		if it.kind == itBreak {
+			lineW -= endSpace
+		}
+		if it.kind != itOpen && it.kind != itClose && it.kind != itAbs && it.kind != itFloat {
+			endSpace = 0
+		}
 		if broken {
 			if it.kind == itClose {
 				chunk += it.w
@@ -3733,6 +3775,10 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 			continue
 		case itAtomic:
 			w := it.minW
+			if it.box.rubyCol {
+				endSpace = l.rubyTrail(&it)
+				w -= endSpace
+			}
 			if chunk > 0 {
 				// A ruby column on the line with the spaces before it
 				// overhangs them.
@@ -3801,7 +3847,7 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 		lineW -= h
 	}
 	mn = max(mn, chunk-ls)
-	mx = max(mx, lineW-trailing-ls)
+	mx = max(mx, lineW-trailing-ls-endSpace)
 	return mn, max(mx, mn)
 }
 
