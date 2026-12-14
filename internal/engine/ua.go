@@ -85,7 +85,7 @@ input[type=checkbox], input[type=radio] { margin: 3px 3px 3px 4px; padding: 0; b
 input[type=submit], input[type=button], input[type=reset], button {
   width: auto; height: auto; padding-block: 1px; padding-inline: 6px; border: 2px outset #767676; background-color: #efefef; text-align: center; white-space: nowrap }
 ::scroll-button(*) { display: inline-block; font: 13.333px Arial, sans-serif; color: black; letter-spacing: normal; word-spacing: normal;
-  text-transform: none; text-indent: 0; box-sizing: border-box; padding: 1px 6px; border: 2px outset #767676; background-color: #efefef;
+  text-transform: none; text-indent: 0; box-sizing: border-box; padding-block: 1px; padding-inline: 6px; border: 2px outset #767676; background-color: #efefef;
   text-align: center; white-space: nowrap }
 ::scroll-marker, ::column::scroll-marker { color: #0000EE; text-decoration: underline; cursor: pointer }
 ::scroll-marker-group { contain: layout size !important }
