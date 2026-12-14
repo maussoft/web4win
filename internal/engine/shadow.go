@@ -214,7 +214,11 @@ func (p *painter) shadowImage(b image.Rectangle, shape Rect, srad Radii, spts []
 	d := p.l.doc
 	img, ok := d.shadowImgs[key]
 	if !ok {
-		img = shadowDraw(b, shape, srad, nil, blur, invert, clip, crad, nil, clipOut, c)
+		if fp, is := p.l.fonts.(FastPainter); is && fp.FastPaint() && key.w*key.h > 1<<18 {
+			img = shadowSliced(key)
+		} else {
+			img = shadowDraw(b, shape, srad, nil, blur, invert, clip, crad, nil, clipOut, c)
+		}
 		if d.shadowImgs == nil || len(d.shadowImgs) > 256 {
 			d.shadowImgs = map[shadowKey]*image.RGBA{}
 		}
@@ -232,6 +236,63 @@ type shadowKey struct {
 	blur            float64
 	invert, clipOut bool
 	c               css.Color
+}
+
+// FastPainter is a FontSource that tells whether pages are painted for a
+// screen, where a colour may be off by one step of 255 when that is faster.
+type FastPainter interface {
+	FastPaint() bool
+}
+
+// shadowSliced draws the shadow k, or returns nil when nothing of it shows.
+// Along the straight edges of a large box all rows or columns of the
+// shadow are the same: a box without most of them is drawn, and the row
+// and column in the middle are repeated. A few pixels may round to one
+// step of 255 more or less than when all of it is drawn.
+func shadowSliced(k shadowKey) *image.RGBA {
+	reach := 0 // how far the blur reaches
+	if k.blur/2 >= 0.25 {
+		reach = int(math.Ceil(k.blur/2*3)) + 3
+	}
+	// span returns a row or column after which n others are the same, for
+	// the range of the shape and the clip and their corners there.
+	span := func(size int, s0, s1, sr0, sr1, c0, c1, cr0, cr1 float64) (at, n int) {
+		lo := max(0, int(math.Ceil(max(s0+max(0, sr0), 0)))+reach, int(math.Ceil(c0+max(0, cr0))))
+		hi := min(size, int(math.Floor(min(s1-max(0, sr1), float64(size))))-reach, int(math.Floor(c1-max(0, cr1))))
+		if n = hi - lo - 3; n < 16 {
+			return 0, 0
+		}
+		return lo + 1, n
+	}
+	s, c, sr, cr := k.shape, k.clip, k.srad, k.crad
+	x, nx := span(k.w, s.X, s.Right(), max(sr[0][0], sr[3][0]), max(sr[1][0], sr[2][0]), c.X, c.Right(), max(cr[0][0], cr[3][0]), max(cr[1][0], cr[2][0]))
+	y, ny := span(k.h, s.Y, s.Bottom(), max(sr[0][1], sr[1][1]), max(sr[2][1], sr[3][1]), c.Y, c.Bottom(), max(cr[0][1], cr[1][1]), max(cr[2][1], cr[3][1]))
+	s.W, s.H, c.W, c.H = s.W-float64(nx), s.H-float64(ny), c.W-float64(nx), c.H-float64(ny)
+	small := shadowDraw(image.Rect(0, 0, k.w-nx, k.h-ny), s, sr, nil, k.blur, k.invert, c, cr, nil, k.clipOut, k.c)
+	if small == nil || nx == 0 && ny == 0 {
+		return small
+	}
+	img := image.NewRGBA(image.Rect(0, 0, k.w, k.h))
+	for i := range k.h {
+		dst := img.Pix[i*img.Stride:][:img.Stride]
+		if i > y && i <= y+ny {
+			copy(dst, img.Pix[y*img.Stride:][:img.Stride])
+			continue
+		}
+		j := i
+		if i > y+ny {
+			j -= ny
+		}
+		src := small.Pix[j*small.Stride:][:small.Stride]
+		copy(dst, src[:(x+1)*4])
+		if px := src[x*4:][:4]; px[3] != 0 {
+			for q := x + 1; q <= x+nx; q++ {
+				copy(dst[q*4:], px)
+			}
+		}
+		copy(dst[(x+1+nx)*4:], src[(x+1)*4:])
+	}
+	return img
 }
 
 // shadowDraw draws the shadow of shadowImage, or returns nil when nothing

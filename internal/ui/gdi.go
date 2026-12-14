@@ -1474,6 +1474,9 @@ func turnText(hdc uintptr, x, y float64, rot uint8, scale float64) {
 	procSetWorldTransform.Call(hdc, uintptr(unsafe.Pointer(&xf[0])))
 }
 
+// FastPaint implements engine.FastPainter.
+func (fs *gdiFonts) FastPaint() bool { return true }
+
 // DrawOps implements engine.OpDrawer.
 func (fs *gdiFonts) DrawOps(ops []engine.Op, w, h int) *image.RGBA {
 	p := &gdiPainter{images: newImageCache()}
