@@ -33,6 +33,7 @@ type pathWriter struct {
 	open bool    // a contour is open
 	// The path is scaled by k and moved by ox, oy.
 	ox, oy, k float64
+	res       float64 // coordinates are rounded to 1/res
 }
 
 // close closes the open contour.
@@ -57,9 +58,9 @@ func (w *pathWriter) cmd(c byte, pts ...float64) {
 		if i > 0 {
 			w.b.WriteByte(' ')
 		}
-		w.b.WriteString(strconv.FormatFloat(math.Round((w.ox+(x+w.x)*w.k)*1000)/1000, 'f', -1, 64))
+		w.b.WriteString(strconv.FormatFloat(math.Round((w.ox+(x+w.x)*w.k)*w.res)/w.res, 'f', -1, 64))
 		w.b.WriteByte(' ')
-		w.b.WriteString(strconv.FormatFloat(math.Round((w.oy+(y+w.y)*w.k)*1000)/1000, 'f', -1, 64))
+		w.b.WriteString(strconv.FormatFloat(math.Round((w.oy+(y+w.y)*w.k)*w.res)/w.res, 'f', -1, 64))
 	}
 }
 
@@ -67,7 +68,12 @@ func (w *pathWriter) cmd(c byte, pts ...float64) {
 // text as path data, unhinted, scaled by k with the pen at x, y on the
 // baseline and y down, and the advance, scaled.
 func (f *Font) Outline(text string, x, y, k float64) (string, float64) {
-	w := &pathWriter{ox: x, oy: y, k: k}
+	// Thousandths are fine for text of a usual size; tiny text, which is
+	// shown enlarged, has more digits.
+	w := &pathWriter{ox: x, oy: y, k: k, res: 1000}
+	for em := float64(f.by.Size) * k; em > 0 && em*w.res < 10000 && w.res < 1e9; {
+		w.res *= 10
+	}
 	text = keepJoiners(text)
 	var runs []textRun
 	if f.chain != nil && f.shapes() {

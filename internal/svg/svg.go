@@ -309,11 +309,14 @@ func renderAffine(src string, fw, fh float64, part image.Rectangle, units float6
 	src = rgbFuncRe.ReplaceAllStringFunc(src, strings.ToLower)
 	src = animationRe.ReplaceAllString(src, "")
 	src = hideSymbols(hiddenRe.ReplaceAllString(src, ""))
-	src = fixPolylines(fixArcs(src))
+	src = fixPolylines(fixArcs(dashedCircles(src)))
 	// oksvg reads scale(s) as scale(s, 0).
 	src = scaleRe.ReplaceAllString(src, "scale($1 $1)")
 	src = fixColors(src)
 	src, grain := noises(src)
+	if len(fe) == 0 && len(grain) == 0 {
+		src = magnify(src, fw, fh)
+	}
 	// Percentages are resolved below, once the viewport is known.
 	icon, err := readIcon(pctRe.ReplaceAllString(src, `$1="0"`))
 	if err != nil {
@@ -755,6 +758,52 @@ func fixArcs(src string) string {
 		return sm[1] + q + fixPathArcs(d) + q
 	})
 }
+
+// dashedCircles writes the circles and ellipses of markup with dashes as
+// paths that go clockwise from the right, as dashes do; oksvg draws them
+// the other way round.
+func dashedCircles(src string) string {
+	if !strings.Contains(src, "stroke-dasharray") {
+		return src
+	}
+	return roundRe.ReplaceAllStringFunc(src, func(el string) string {
+		tag := el[:strings.IndexByte(el, '>')]
+		if tag == el[:len(el)-1] && !strings.HasSuffix(tag, "/") {
+			return el // with content, left to oksvg
+		}
+		tag = strings.TrimSuffix(tag, "/") + ">"
+		get := func(k string) float64 {
+			f, _ := strconv.ParseFloat(strings.TrimSpace(attr(tag, k)), 64)
+			return f
+		}
+		for _, k := range []string{"cx", "cy", "r", "rx", "ry"} {
+			if v := strings.TrimSpace(attr(tag, k)); v != "" {
+				if _, err := strconv.ParseFloat(v, 64); err != nil {
+					return el
+				}
+			}
+		}
+		rx, ry := get("r"), get("r")
+		if strings.HasPrefix(tag, "<ellipse") {
+			rx, ry = get("rx"), get("ry")
+		}
+		if rx <= 0 || ry <= 0 {
+			return el
+		}
+		num := func(f float64) string { return strconv.FormatFloat(f, 'f', -1, 64) }
+		cx, cy := get("cx"), get("cy")
+		arc := func(x, y float64) string {
+			return " A " + num(rx) + " " + num(ry) + " 0 0 1 " + num(x) + " " + num(y)
+		}
+		d := "M " + num(cx+rx) + " " + num(cy) + arc(cx, cy+ry) + arc(cx-rx, cy) + arc(cx, cy-ry) + arc(cx+rx, cy) + " Z"
+		return `<path d="` + d + `"` + strings.TrimSuffix(roundAttrRe.ReplaceAllString(tag[strings.IndexAny(tag, " \t\r\n"):], ""), ">") + "/>"
+	})
+}
+
+var (
+	roundRe     = regexp.MustCompile(`<(?:circle|ellipse)\s[^>]*>(?:\s*</(?:circle|ellipse)\s*>)?`)
+	roundAttrRe = regexp.MustCompile(`\s(?:cx|cy|r|rx|ry)\s*=\s*(?:"[^"]*"|'[^']*')`)
+)
 
 // fixPathArcs gives each arc of path data d its own command letter.
 func fixPathArcs(d string) string {
