@@ -243,7 +243,13 @@ func filterElements(src string, cur color.RGBA, depth int) (string, []*filtered)
 				tag = opacityAttrRe.ReplaceAllString(tag, "")
 			}
 			if groupElement[o.name] && nestedEffectRe.MatchString(src[o.tag:end]) {
-				o.f.inner = "<g" + o.inherit + ">" + withoutEffects(tag) + src[o.tag:end] + "</g>"
+				in := withoutEffects(tag) + src[o.tag:end]
+				if n := strings.LastIndex(in, "</"); o.name == "svg" && n > 0 && strings.HasPrefix(tag, "<svg") {
+					// Its viewBox maps it already, and would map the
+					// layer again.
+					in = "<g" + in[len("<svg"):n] + "</g>"
+				}
+				o.f.inner = "<g" + o.inherit + ">" + in + "</g>"
 			}
 			b.WriteString(src[last:o.start])
 			b.WriteString("<g" + transform + ">")
@@ -782,6 +788,17 @@ func (g *filterGroup) draw(img *image.RGBA, t rasterx.Matrix2D, vw, vh float64, 
 		l, tp = max(l, min(limit, -pr.x0)), max(tp, min(limit, -pr.y0))
 		r, b = max(r, min(limit, pr.x1-w)), max(b, min(limit, pr.y1-h))
 	}
+	if g.bounded() {
+		// Without a filter, it is enough to draw where it is.
+		if g.f.hidden {
+			return
+		}
+		area := g.area(t).Intersect(image.Rect(0, 0, w, h))
+		if area.Empty() {
+			return
+		}
+		l, tp, r, b = -area.Min.X, -area.Min.Y, area.Max.X-w, area.Max.Y-h
+	}
 	pw, ph := w+l+r, h+tp+b
 	moved := rasterx.Identity.Translate(float64(l), float64(tp)).Mult(t)
 	sp.C, sp.F = sp.C+float64(l), sp.F+float64(tp)
@@ -875,8 +892,8 @@ func (g *filterGroup) draw(img *image.RGBA, t rasterx.Matrix2D, vw, vh float64, 
 			}
 		}
 	}
-	for y := range h {
-		for x := range w {
+	for y := max(0, -tp); y < min(h, ph-tp); y++ {
+		for x := max(0, -l); x < min(w, pw-l); x++ {
 			i, j := (y*w+x)*4, ((y+tp)*pw+x+l)*4
 			k := float32(g.f.opacity)
 			if clip != nil {
@@ -905,6 +922,41 @@ func (g *filterGroup) draw(img *image.RGBA, t rasterx.Matrix2D, vw, vh float64, 
 			}
 		}
 	}
+}
+
+// bounded tells whether the element is drawn within the area of its paths:
+// no filter spreads it. Percentages in it are of the size of the layer that
+// it is drawn in, which has to be that of the image then.
+func (g *filterGroup) bounded() bool {
+	return len(g.f.filters) == 0 && g.src == nil && !strings.Contains(g.f.inner, "filter") && !g.f.doc.percent
+}
+
+// area returns the pixels that the paths of the element can be in, with
+// their strokes, for the transform t of the icon.
+func (g *filterGroup) area(t rasterx.Matrix2D) image.Rectangle {
+	x0, y0, x1, y1 := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
+	for _, p := range g.paths {
+		pad := 0.0
+		if imageOf(p) == nil {
+			if markerOf(p) >= 0 {
+				continue
+			}
+			// A miter reaches further than half of the width, and the
+			// corner of a square cap too.
+			pad = p.LineWidth / 2 * max(2, min(p.MiterLimit, 1e6))
+		}
+		m := t.Mult(pathMatrix(p))
+		eachPoint(p.Path, func(x, y float64) {
+			x, y = m.Transform(x, y)
+			x0, y0, x1, y1 = min(x0, x-pad), min(y0, y-pad), max(x1, x+pad), max(y1, y+pad)
+		})
+	}
+	if !(x0 <= x1 && y0 <= y1) {
+		return image.Rectangle{}
+	}
+	const far = 1 << 20
+	at := func(v float64) int { return int(max(-far, min(far, v))) }
+	return image.Rect(at(math.Floor(x0))-1, at(math.Floor(y0))-1, at(math.Ceil(x1))+1, at(math.Ceil(y1))+1)
 }
 
 // blendPixel blends the premultiplied colour s, in [0, 1], onto the

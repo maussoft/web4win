@@ -16,10 +16,12 @@ type document struct {
 	ids  map[string]*xnode // the first element with each id
 	// The style sheets, which apply to any markup.
 	styles []*xnode
+	// It has lengths in percent of its viewport.
+	percent bool
 }
 
 func newDocument(tree *xnode) *document {
-	d := &document{tree: tree, ids: map[string]*xnode{}}
+	d := &document{tree: tree, ids: map[string]*xnode{}, percent: pctRe.MatchString(tree.src)}
 	var walk func(n *xnode)
 	walk = func(n *xnode) {
 		for _, k := range n.kids {
