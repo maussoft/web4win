@@ -3,6 +3,7 @@ package engine
 import (
 	"image"
 	"math"
+	"slices"
 
 	"github.com/maussoft/web4win/internal/css"
 )
@@ -317,25 +318,29 @@ func shadowPixels(b image.Rectangle, m []float32, sigma float64, invert bool, cm
 	img := image.NewRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
 	any := false
 	for y := range b.Dy() {
-		for x := range b.Dx() {
-			v := m[(y+ext)*e.Dx()+x+ext]
-			if invert {
-				v = 1 - v
-			}
-			k := cm[y*b.Dx()+x]
+		ms := m[(y+ext)*e.Dx()+ext:][:b.Dx()]
+		pix := img.Pix[y*img.Stride:][:img.Stride]
+		for x, k := range cm[y*b.Dx():][:b.Dx()] {
 			if clipOut {
 				k = 1 - k
+			}
+			if k == 0 {
+				continue
+			}
+			v := ms[x]
+			if invert {
+				v = 1 - v
 			}
 			al := max(0, min(1, float64(v*k))) * a
 			if al < 0.5 {
 				continue
 			}
 			any = true
-			i := y*img.Stride + x*4
-			img.Pix[i] = uint8(float64(c.R)*al/255 + 0.5)
-			img.Pix[i+1] = uint8(float64(c.G)*al/255 + 0.5)
-			img.Pix[i+2] = uint8(float64(c.B)*al/255 + 0.5)
-			img.Pix[i+3] = uint8(al + 0.5)
+			px := pix[x*4:][:4]
+			px[0] = uint8(float64(c.R)*al/255 + 0.5)
+			px[1] = uint8(float64(c.G)*al/255 + 0.5)
+			px[2] = uint8(float64(c.B)*al/255 + 0.5)
+			px[3] = uint8(al + 0.5)
 		}
 	}
 	if !any {
@@ -374,10 +379,36 @@ func coverage(b image.Rectangle, r Rect, rad Radii, pts []Point) []float32 {
 		}
 		return out
 	}
-	z := NewRasterizer(w, h)
 	if pts == nil {
-		pts = roundPath(r, rad)
+		// The rows between the corners are the same: one is drawn.
+		lo := max(b.Min.Y, int(math.Ceil(r.Y+max(0, rad[0][1], rad[1][1])))+1)
+		hi := min(b.Max.Y, int(math.Floor(r.Bottom()-max(0, rad[2][1], rad[3][1])))-1)
+		if n := hi - lo - 1; n >= 8 {
+			b.Max.Y -= n
+			r.H -= float64(n)
+			part := coverageRound(b, r, rad)
+			at := (lo - b.Min.Y) * w
+			copy(out, part[:at+w])
+			for i := range n {
+				copy(out[at+(i+1)*w:], part[at:at+w])
+			}
+			copy(out[at+(n+1)*w:], part[at+w:])
+			return out
+		}
+		return coverageRound(b, r, rad)
 	}
+	return coveragePath(b, pts)
+}
+
+// coverageRound is coverage of r with its corners drawn as a whole.
+func coverageRound(b image.Rectangle, r Rect, rad Radii) []float32 {
+	return coveragePath(b, roundPath(r, rad))
+}
+
+// coveragePath is coverage of the outline pts.
+func coveragePath(b image.Rectangle, pts []Point) []float32 {
+	w, h := b.Dx(), b.Dy()
+	z := NewRasterizer(w, h)
 	ox, oy := float64(b.Min.X), float64(b.Min.Y)
 	z.MoveTo(float32(pts[0].X-ox), float32(pts[0].Y-oy))
 	for _, pt := range pts[1:] {
@@ -418,31 +449,63 @@ func gaussBlur(m []float32, w, h int, sigma float64) {
 		if r <= 0 {
 			continue
 		}
-		boxBlur(m, tmp, w, h, r, 1, w)
-		boxBlur(tmp, m, h, w, r, w, 1)
+		blurRows(m, tmp, w, h, r)
+		blurColumns(tmp, m, w, h, r)
 	}
 }
 
-// boxBlur blurs lines of src into dst with a box 2r+1 wide: n lines of
-// length values each, the values step apart and the lines stride apart.
-func boxBlur(src, dst []float32, length, n, r, step, stride int) {
+// blurRows blurs the rows of the w by h values src into dst with a box
+// 2r+1 wide.
+func blurRows(src, dst []float32, w, h, r int) {
 	inv := 1 / float32(2*r+1)
-	for line := range n {
-		base := line * stride
+	for y := range h {
+		in, out := src[y*w:(y+1)*w], dst[y*w:(y+1)*w]
+		if y > 0 && slices.Equal(in, src[(y-1)*w:y*w]) {
+			copy(out, dst[(y-1)*w:y*w]) // as between the corners of a box
+			continue
+		}
 		var sum float32
-		for i := -r - 1; i < r; i++ {
-			if i >= 0 && i < length {
-				sum += src[base+i*step]
+		for _, v := range in[:min(r, w)] {
+			sum += v
+		}
+		for x := range out {
+			if j := x + r; j < w {
+				sum += in[j]
+			}
+			if j := x - r - 1; j >= 0 {
+				sum -= in[j]
+			}
+			out[x] = sum * inv
+		}
+	}
+}
+
+// blurColumns blurs the columns of the w by h values src into dst with a
+// box 2r+1 high. It goes row by row, which is faster than column by
+// column: the values of a row are next to each other.
+func blurColumns(src, dst []float32, w, h, r int) {
+	inv := 1 / float32(2*r+1)
+	sums := make([]float32, w)
+	add := func(y int) {
+		for x, v := range src[y*w : (y+1)*w] {
+			sums[x] += v
+		}
+	}
+	for y := range min(r, h) {
+		add(y)
+	}
+	for y := range h {
+		if y+r < h {
+			add(y + r)
+		}
+		if j := y - r - 1; j >= 0 {
+			for x, v := range src[j*w : (j+1)*w] {
+				sums[x] -= v
 			}
 		}
-		for i := range length {
-			if j := i + r; j < length {
-				sum += src[base+j*step]
-			}
-			if j := i - r - 1; j >= 0 {
-				sum -= src[base+j*step]
-			}
-			dst[base+i*step] = sum * inv
+		out := dst[y*w : (y+1)*w]
+		for x, v := range sums {
+			out[x] = v * inv
 		}
 	}
 }

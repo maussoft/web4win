@@ -70,3 +70,23 @@ func TestShadowShared(t *testing.T) {
 		t.Errorf("%d shadows, want 2 with the same image", len(imgs))
 	}
 }
+
+// TestCoverageRows compares the coverage of boxes with round corners, of
+// which only one row between the corners is drawn, with that of the whole.
+func TestCoverageRows(t *testing.T) {
+	r := rand.New(rand.NewSource(2))
+	for range 300 {
+		box := Rect{r.Float64()*40 - 20, r.Float64()*40 - 20, 20 + r.Float64()*300, 60 + r.Float64()*300}
+		b := image.Rect(r.Intn(10)-10, r.Intn(10)-10, 50+r.Intn(400), 50+r.Intn(400))
+		var rad Radii
+		for i := range rad {
+			rad[i] = [2]float64{r.Float64() * 10, r.Float64() * 30}
+		}
+		got, want := coverage(b, box, rad, nil), coverageRound(b, box, rad)
+		for i := range want {
+			if got[i] != want[i] {
+				t.Fatalf("%v %v in %v: at %d,%d %v, want %v", box, rad, b, i%b.Dx(), i/b.Dx(), got[i], want[i])
+			}
+		}
+	}
+}
