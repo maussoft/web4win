@@ -875,6 +875,14 @@ func mirrorAtomics(b *Box, t affine) {
 			}
 			mb := fr.box.marginBox()
 			shift(fr.box, 0, 2*c-2*mb.Y-mb.H)
+			if fr.box.rubyCol {
+				// Its annotations are on the other side of its base.
+				m := fr.box.marginBox()
+				for _, k := range fr.box.kids {
+					r := k.marginBox()
+					shift(k, 0, 2*m.Y+m.H-2*r.Y-r.H)
+				}
+			}
 		}
 	}
 }
