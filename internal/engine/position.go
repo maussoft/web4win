@@ -260,7 +260,9 @@ func inlineCB(p *Box, single bool) (Rect, []colPiece, bool) {
 		top, bottom = min(top, r.Y), max(bottom, r.Bottom())
 	}
 	left, right := first.X, last.Right()
-	if p.st.Direction == "rtl" {
+	if containerDir(p) == "rtl" {
+		// The direction of the lines decides, as in browsers, not that
+		// of the inline.
 		left, right = last.X, first.Right()
 	}
 	if right < left {
