@@ -238,6 +238,9 @@ type Op struct {
 	// OpText: the glyphs are turned this many quarter turns clockwise
 	// about (X, Y), as in vertical writing modes.
 	Rot uint8
+	// OpText: the text is made narrower by this factor along its
+	// baseline from (X, Y) on, for text-combine-upright; 0 for none.
+	ScaleX float64
 	// OpText: the text around it, in other elements or on other lines,
 	// which a ContextShaper shapes it with.
 	Ctx Context

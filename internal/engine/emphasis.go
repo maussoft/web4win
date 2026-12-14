@@ -146,6 +146,9 @@ func emphStyle(st *Style) *Style {
 	ms.LetterSpacing, ms.WordSpacing = 0, 0
 	ms.Decos, ms.TextShadow = nil, nil
 	ms.posShift = 0
+	// The marks are upright in vertical text.
+	ms.Upright |= uprightOrient
+	ms.combined = false
 	return &ms
 }
 
@@ -189,6 +192,9 @@ func (p *painter) emphasis(fr *frag) {
 	x := 0.0
 	for i := 0; i < len(rs); {
 		j := graphemeEnd(rs, i)
+		if st.combined {
+			j = len(rs) // one mark
+		}
 		c := string(rs[i:j])
 		w := fr.font.Width(c) + st.LetterSpacing
 		if wordSeparator(rs[i]) {

@@ -368,6 +368,10 @@ func ParseLength(s string, u Units) (Length, bool) {
 		return Px(num * min(u.VW, u.VH) / 100), true
 	case "vmax", "svmax", "lvmax", "dvmax":
 		return Px(num * max(u.VW, u.VH) / 100), true
+	case "svh", "lvh", "dvh":
+		return Px(num * u.VH / 100), true
+	case "svw", "lvw", "dvw":
+		return Px(num * u.VW / 100), true
 	case "vb", "svb", "lvb", "dvb":
 		if u.Vertical {
 			return Px(num * u.VW / 100), true
@@ -377,10 +381,6 @@ func ParseLength(s string, u Units) (Length, bool) {
 		if u.Vertical {
 			return Px(num * u.VH / 100), true
 		}
-		return Px(num * u.VW / 100), true
-	case "svh", "lvh", "dvh":
-		return Px(num * u.VH / 100), true
-	case "svw", "lvw", "dvw":
 		return Px(num * u.VW / 100), true
 	case "cqw", "cqh", "cqi", "cqb", "cqmin", "cqmax":
 		w, h := u.VW, u.VH

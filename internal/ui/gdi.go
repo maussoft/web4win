@@ -33,6 +33,7 @@ type gdiFont struct {
 	fs               *gdiFonts
 	h                uintptr
 	asc, desc, lineH float64
+	em               float64 // the size
 	widths           map[string]float64
 	ul               *[2]float64 // the position and thickness of underlines, once known
 }
@@ -60,6 +61,19 @@ func (f *gdiFont) Underline() (pos, thick float64, ok bool) {
 func (f *gdiFont) Ascent() float64     { return f.asc }
 func (f *gdiFont) Descent() float64    { return f.desc }
 func (f *gdiFont) LineHeight() float64 { return f.lineH }
+
+// Upright implements engine.UprightFont. GDI does not tell the vertical
+// advances of a font: an ideograph has the em, in the middle of the ascent
+// and descent, and other characters have the ascent and descent.
+func (f *gdiFont) Upright(s string) (adv, base float64) {
+	for _, r := range s {
+		if engine.WideRune(r) && f.em > 0 {
+			return f.em, math.Round((f.em-f.asc-f.desc)/2 + f.asc)
+		}
+		break
+	}
+	return f.asc + f.desc, f.asc
+}
 
 func (f *gdiFont) Width(s string) float64 {
 	if w, ok := f.widths[s]; ok {
@@ -242,7 +256,7 @@ func (fs *gdiFonts) Font(d engine.FontDesc) engine.Font {
 	fs.selectFont(h)
 	var tm textMetric
 	procGetTextMetricsW.Call(fs.dc, uintptr(unsafe.Pointer(&tm)))
-	f := &gdiFont{fs: fs, h: h, asc: float64(tm.Ascent), desc: float64(tm.Descent),
+	f := &gdiFont{fs: fs, h: h, em: float64(px), asc: float64(tm.Ascent), desc: float64(tm.Descent),
 		lineH: float64(tm.Height + tm.ExternalLeading), widths: map[string]float64{}}
 	// The normal line height of browsers is close to the font's height;
 	// some fonts have none of the external leading.
@@ -1287,11 +1301,22 @@ func (p *gdiPainter) paint(ops []engine.Op, sx0, sy0 float64) {
 				// also of a right-to-left run: the language pack gives
 				// them to Uniscribe as its logical widths.
 				adv = spacedAdvances(op.Text, f.extents(u), op.X-sx-math.Round(op.X-sx), op.Spacing, engine.Spaced)
+			}
+			if t, ok := engine.OverrideText(op.Text, op.RTL); ok {
+				// Against the direction of its letters: the characters
+				// that override it take no room.
+				u = utf16(t)
+				if adv != nil {
+					adv = append(append([]int32{0}, adv...), 0)
+				}
+			}
+			if adv != nil {
 				dx = uintptr(unsafe.Pointer(&adv[0]))
 			}
-			if op.Rot%4 != 0 {
-				// Turned about its origin, as in vertical text.
-				turnText(hdc, float64(rnd(op.X-sx)), float64(rnd(op.Y-sy)), op.Rot%4)
+			if op.Rot%4 != 0 || op.ScaleX > 0 {
+				// Turned about its origin or made narrower, as in vertical
+				// text.
+				turnText(hdc, float64(rnd(op.X-sx)), float64(rnd(op.Y-sy)), op.Rot%4, op.ScaleX)
 			}
 			if op.Color.A > 0 {
 				procExtTextOutW.Call(hdc, uintptr(rnd(op.X-sx)), uintptr(rnd(op.Y-sy)), opts, 0, uintptr(unsafe.Pointer(&u[0])), uintptr(len(u)), dx)
@@ -1308,8 +1333,8 @@ func (p *gdiPainter) paint(ops []engine.Op, sx0, sy0 float64) {
 				deleteObject(pen)
 			}
 			runtime.KeepAlive(adv) // dx points into it
-			if op.Rot%4 != 0 {
-				turnText(hdc, 0, 0, 0)
+			if op.Rot%4 != 0 || op.ScaleX > 0 {
+				turnText(hdc, 0, 0, 0, 0)
 			}
 		case engine.OpImage:
 			x0, y0 := rnd(op.R.X-sx), rnd(op.R.Y-sy)
@@ -1337,16 +1362,21 @@ func (p *gdiPainter) paint(ops []engine.Op, sx0, sy0 float64) {
 }
 
 // turnText turns what is drawn next on hdc rot quarter turns clockwise
-// about (x, y); with rot 0 it undoes that.
-func turnText(hdc uintptr, x, y float64, rot uint8) {
-	if rot == 0 {
+// about (x, y), made narrower by scale along its baseline when that is not
+// 0; with rot and scale 0 it undoes that.
+func turnText(hdc uintptr, x, y float64, rot uint8, scale float64) {
+	if rot == 0 && scale == 0 {
 		procModifyWorldTransform.Call(hdc, 0, 1) // MWT_IDENTITY
 		procSetGraphicsMode.Call(hdc, 1)         // GM_COMPATIBLE
 		return
 	}
 	s, c := math.Sincos(float64(rot) * math.Pi / 2)
 	s, c = math.Round(s), math.Round(c)
-	xf := [6]float32{float32(c), float32(s), float32(-s), float32(c), float32(x - c*x + s*y), float32(y - s*x - c*y)}
+	k := 1.0
+	if scale > 0 {
+		k = scale
+	}
+	xf := [6]float32{float32(c * k), float32(s * k), float32(-s), float32(c), float32(x - c*k*x + s*y), float32(y - s*k*x - c*y)}
 	procSetGraphicsMode.Call(hdc, 2) // GM_ADVANCED
 	procSetWorldTransform.Call(hdc, uintptr(unsafe.Pointer(&xf[0])))
 }

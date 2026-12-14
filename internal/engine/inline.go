@@ -55,6 +55,7 @@ type item struct {
 	ctx         Context    // the text around it, which its shaping depends on; see shapeContext
 	autospace   bool       // the spacing of text-autospace, a collapsible space without text
 	ov          [2]float64 // how far a ruby column overhangs on the left and the right, see overhang.go
+	combined    bool       // the text of text-combine-upright, which counts as one character
 	src         *Box       // the text box a piece of text or white space is from
 }
 
@@ -859,19 +860,26 @@ func noBreakAfter(r rune) bool {
 func (z *itemizer) add(it item) { z.items = append(z.items, it) }
 
 func (z *itemizer) text(s string, st *Style) {
+	if !z.combine(s, st) {
+		z.plainText(s, st)
+	}
+}
+
+// plainText adds text that is not combined.
+func (z *itemizer) plainText(s string, st *Style) {
 	st = z.l.positionSynth(st, s)
 	f := z.l.font(st)
 	if i := strings.IndexAny(s, "\v\f\u0085\u2028\u2029"); i >= 0 {
 		// The characters of the UAX 14 classes BK and NL force a break
 		// after them; the control characters among them are visible.
 		r, n := utf8.DecodeRuneInString(s[i:])
-		z.text(s[:i], st)
+		z.plainText(s[:i], st)
 		if unicode.IsControl(r) {
 			z.word(st, f, s[i:i+n], !st.NoWrap)
 		}
 		z.add(item{kind: itBreak, st: st, font: f})
 		z.lastSpace, z.midWord = true, false
-		z.text(s[i+n:], st)
+		z.plainText(s[i+n:], st)
 		return
 	}
 	in := s
@@ -947,7 +955,7 @@ func (z *itemizer) text(s string, st *Style) {
 				}
 				flush()
 				sp := fullWidthSpace(st)
-				w := z.width(st, f, sp) + st.WordSpacing
+				w := z.spaceWidth(st, f, sp) + st.WordSpacing
 				z.add(item{kind: itSpace, text: sp, st: st, font: f, w: w, breakAfter: wrap, collapsible: true})
 				z.lastSpace = true
 			case '​':
@@ -1032,7 +1040,7 @@ func (z *itemizer) text(s string, st *Style) {
 			case ' ':
 				flush()
 				sp := fullWidthSpace(st)
-				space(item{kind: itSpace, text: sp, st: st, font: f, w: z.width(st, f, sp) + st.WordSpacing, breakAfter: wrap, hang: hang})
+				space(item{kind: itSpace, text: sp, st: st, font: f, w: z.spaceWidth(st, f, sp) + st.WordSpacing, breakAfter: wrap, hang: hang})
 			default:
 				if word.Len() == 0 && z.markOnSpace(r) {
 					continue
@@ -3311,12 +3319,9 @@ trail:
 		at := make([]decoAt, len(st.Decos))
 		for i, ds := range st.Decos {
 			at[i] = decoAt{dy: -s, font: b.st}
-			if ds == b.st {
-				at[i].font = ds
-			}
 			for _, ob := range os {
-				if ob.box.st == ds {
-					at[i] = decoAt{dy: ob.shift - s, font: ds}
+				if ob.box.st.is(ds) {
+					at[i] = decoAt{dy: ob.shift - s, font: ob.box.st}
 				}
 			}
 			if b.central {

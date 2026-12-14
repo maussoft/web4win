@@ -80,7 +80,7 @@ func (l *layouter) decoInsets(b *Box) {
 		inline := false
 		for li, ln := range b.lines {
 			for _, fr := range ln.frags {
-				if fr.kind == fDeco && fr.box != nil && fr.box.st == ds {
+				if fr.kind == fDeco && fr.box != nil && fr.box.st.is(ds) {
 					inline = true
 					sizes[li] += fr.w
 				}

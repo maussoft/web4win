@@ -38,7 +38,8 @@ const (
 // writing mode and direction of the body, when the root is an html
 // element with one, and neither has containment (8). Only their used
 // values on the root change, which its children do not inherit but its
-// anonymous boxes have.
+// anonymous boxes have. The text of its inline boxes is set in the writing
+// mode of the lines it is in.
 func (d *Document) propagateBody(rb *Box) {
 	if rb.node == nil || rb.node.DataAtom != atom.Html {
 		return
@@ -59,6 +60,19 @@ func (d *Document) propagateBody(rb *Box) {
 		body.WritingMode == rb.st.WritingMode && body.Direction == rb.st.Direction {
 		return
 	}
+	from := rb.st.WritingMode
+	var lines func(b *Box)
+	lines = func(b *Box) {
+		st := *b.st
+		st.WritingMode = body.WritingMode
+		st.Upright = st.Upright&^uprightVertical | body.Upright&uprightVertical
+		b.st = &st
+		for _, k := range b.kids {
+			if (k.kind == kInline || k.kind == kText) && k.st.WritingMode == from {
+				lines(k)
+			}
+		}
+	}
 	var set func(b *Box)
 	set = func(b *Box) {
 		st := *b.st
@@ -68,6 +82,8 @@ func (d *Document) propagateBody(rb *Box) {
 		for _, k := range b.kids {
 			if k.node == nil && k.pseudo == "" && k.kind == kBlock {
 				set(k)
+			} else if (k.kind == kInline || k.kind == kText) && k.st.WritingMode == from {
+				lines(k)
 			}
 		}
 	}
@@ -116,7 +132,7 @@ func (s *Style) physSideOf(name string) string {
 	case "inline-end":
 		i = 1
 	}
-	if i != 0 && i != 2 && s.Direction == "rtl" {
+	if i != 0 && i != 2 && s.usedDirection() == "rtl" {
 		i = 4 - i
 	}
 	return sideNames[physSide(wmOf(s).linear(), i)]
@@ -343,6 +359,8 @@ func (l *layouter) view(st *Style, k wmode) *Style {
 		l.views = map[viewKey]*Style{}
 	}
 	v := viewStyle(st, k.linear())
+	v.viewOf = st
+	v.Direction = st.usedDirection()
 	l.views[key] = v
 	return v
 }
@@ -897,17 +915,37 @@ func lineMap(b *Box, ln *line) *affine {
 }
 
 // mirrorAtomics moves the atomic inlines in the lines of b to where the
-// lines are mirrored, see lineMap; t maps the lines onto the page.
+// lines are mirrored, see lineMap, with the rectangles that the inline
+// boxes keep of their fragments and of the atomic inlines in them; t maps
+// the lines onto the page.
 func mirrorAtomics(b *Box, t affine) {
 	if !mirrors(t) {
 		return
 	}
 	for _, ln := range b.lines {
 		c := ln.y + ln.h/2
+		// mirror finds r in rs and mirrors it.
+		mirror := func(rs []Rect, r Rect) {
+			for i, s := range rs {
+				if math.Abs(s.X-r.X) < 0.01 && math.Abs(s.Y-r.Y) < 0.01 && math.Abs(s.W-r.W) < 0.01 && math.Abs(s.H-r.H) < 0.01 {
+					rs[i].Y = 2*c - s.Y - s.H
+					return
+				}
+			}
+		}
 		for i := range ln.frags {
 			fr := &ln.frags[i]
-			if fr.kind != fAtomic || fr.box == nil {
+			if fr.box == nil {
 				continue
+			}
+			if fr.kind == fDeco {
+				mirror(fr.box.spanRects, Rect{fr.x, fr.y, fr.w, fr.h})
+			}
+			if fr.kind != fAtomic {
+				continue
+			}
+			for k := fr.box.parent; k != nil && k != b; k = k.parent {
+				mirror(k.atomRects, fr.box.borderBox())
 			}
 			mb := fr.box.marginBox()
 			shift(fr.box, 0, 2*c-2*mb.Y-mb.H)
@@ -977,6 +1015,18 @@ func (b *Box) lineBase(ln *line) float64 {
 	}
 	return ln.baseline
 }
+
+// usedDirection is the direction, but ltr in text that text-orientation
+// sets upright (5.1).
+func (s *Style) usedDirection() string {
+	if s.Upright&uprightOrient != 0 && s.verticalText() {
+		return "ltr"
+	}
+	return s.Direction
+}
+
+// is tells that s is the style d, or d as a frame sees it.
+func (s *Style) is(d *Style) bool { return s == d || d != nil && s.viewOf == d }
 
 // mapOp maps an operation drawn in a frame onto the page by t.
 func mapOp(op *Op, t affine) {

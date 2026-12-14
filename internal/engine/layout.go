@@ -26,6 +26,7 @@ type layouter struct {
 	doc           *Document
 	fonts         FontSource
 	fcache        map[string]Font
+	combinedSt    map[*Style]*Style // see combinedStyle
 	posSynth      map[*Style]*Style // the styles of synthesized super- and subscripts, see positionSynth
 	vw, vh        float64
 	scale         float64
@@ -60,9 +61,22 @@ func (l *layouter) font(st *Style) Font {
 	d.Size = math.Round(max(1, st.FontSize))
 	var buf [256]byte
 	k := d.appendKey(buf[:0])
+	mode := st.orientVert()
+	if mode != vertNone {
+		k = append(k, '|', 'v', '0'+byte(mode))
+	}
 	f, ok := l.fcache[string(k)]
 	if !ok {
 		f = l.fonts.Font(d)
+		if mode != vertNone {
+			vf := &vertFont{Font: f, up: f, mode: mode, em: d.Size}
+			if d.Web != nil {
+				// With the glyphs of the font for vertical text.
+				d.Features = strings.TrimPrefix(d.Features+",vert=1", ",")
+				vf.up = l.fonts.Font(d)
+			}
+			f = vf
+		}
 		l.fcache[string(k)] = f
 	}
 	return f

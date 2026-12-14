@@ -1914,6 +1914,10 @@ func (bd *builder) insideMarker(b *Box) {
 func (bd *builder) anonBlock(parent *Box, kids []*Box) *Box {
 	st := parent.st.inherit()
 	st.Display = "block"
+	if parent.kind == kBlock {
+		// The unicode-bidi of a block container is for all its lines.
+		st.UnicodeBidi = parent.st.UnicodeBidi
+	}
 	a := bd.newBox(kBlock, nil, st)
 	a.parent = parent
 	a.kids = kids

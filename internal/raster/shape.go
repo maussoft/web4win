@@ -200,16 +200,21 @@ func rtlScript(text string) bool {
 }
 
 // shape shapes text, a run of characters that the face has.
-func (f *tsFace) shape(text string) shaped { return f.shapeIn(text, engine.Context{}) }
+func (f *tsFace) shape(text string) shaped { return f.shapeIn(text, engine.Context{}, false) }
 
 // shapeIn shapes text between the text of c. Text of the same formatting
 // is shaped with it as one, so that ligatures may span the boundary: a
 // glyph belongs to the text its first character is in. Other text is
-// only the context of the shaping.
-func (f *tsFace) shapeIn(text string, c engine.Context) shaped {
+// only the context of the shaping. The letters of a right-to-left script
+// are shaped right to left, unless ltr, as a bidi override makes them.
+func (f *tsFace) shapeIn(text string, c engine.Context, ltr bool) shaped {
+	ltr = ltr && rtlScript(text)
 	key := text
 	if c.Pre != "" || c.Post != "" {
 		key = fmt.Sprintf("%s\x00%s\x00%s\x00%t%t", text, c.Pre, c.Post, c.SamePre, c.SamePost)
+	}
+	if ltr {
+		key = "\x00ltr" + key
 	}
 	if s, ok := f.shaped[key]; ok {
 		return s
@@ -225,7 +230,7 @@ func (f *tsFace) shapeIn(text string, c engine.Context) shaped {
 		runEnd = len(runes)
 	}
 	dir := di.DirectionLTR
-	if rtlScript(text) {
+	if rtlScript(text) && !ltr {
 		dir = di.DirectionRTL
 	}
 	// Each script is shaped by itself, with the features of the font for
@@ -455,7 +460,7 @@ func (f *Font) runs(text string) []textRun {
 	var cur *tsFace
 	for i, r := range text {
 		var ts *tsFace
-		if t, ok := f.chain.pick(r).(*tsFace); ok && t.has(r) {
+		if t, ok := f.chain.pick(r).(*tsFace); ok && (t.has(r) || r == 0xa0 && t.has(' ')) {
 			ts = t
 		} else if cur != nil && (unicode.Is(unicode.Mn, r) || joiner(r)) {
 			ts = cur // a mark stays with its base
@@ -602,7 +607,7 @@ func (f *Font) shapedWidth(text string, c engine.Context) float64 {
 	w := 0.0
 	for _, r := range f.shapedRuns(text, c) {
 		if r.ts != nil {
-			w += r.ts.shapeIn(r.text, r.ctx).width
+			w += r.ts.shapeIn(r.text, r.ctx, false).width
 		} else {
 			w += float64(font.MeasureString(f.face, dropIgnorable(r.text))) / 64
 		}
@@ -635,7 +640,7 @@ func (f *Font) drawShaped(d *font.Drawer, ct *colorTarget, text string, c engine
 	}
 	for _, r := range runs {
 		if r.ts != nil {
-			s := r.ts.shapeIn(r.text, r.ctx)
+			s := r.ts.shapeIn(r.text, r.ctx, !rtl)
 			if rtl && !rtlScript(r.text) {
 				// Shaped left to right: in visual order.
 				s = r.ts.shape(engine.VisualText(r.text))
