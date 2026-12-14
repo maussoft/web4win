@@ -770,7 +770,7 @@ func (w *svgWriter) attrs(c *xhtml.Node, props map[string]string, env svgEnv, ro
 	}
 	// The renderer knows a non-scaling stroke by its miter limit, see
 	// svg.NonScalingBase. vector-effect is not inherited.
-	if i, ok := set["vector-effect"]; ok && strings.EqualFold(strings.TrimSpace(out[i][1]), "non-scaling-stroke") && svgShapes[c.Data] {
+	if i, ok := set["vector-effect"]; ok && strings.EqualFold(strings.TrimSpace(out[i][1]), "non-scaling-stroke") && (svgShapes[c.Data] || c.Data == "text" || c.Data == "tspan" || c.Data == "textPath") {
 		ml := 4.0
 		if j, ok := set["stroke-miterlimit"]; ok {
 			if f, err := strconv.ParseFloat(strings.TrimSpace(out[j][1]), 64); err == nil && f >= 1 {

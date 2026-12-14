@@ -38,7 +38,10 @@ type painter struct {
 	// deferred holds the block-level frames whose documents paint later,
 	// with the inline content.
 	blockPhase bool
-	deferred   []*Box
+	// How many times as large what is painted is shown, by the transforms
+	// it is in: SVG is drawn at that resolution. 0 is none.
+	sharp    float64
+	deferred []*Box
 	// The root paints in a group of its own, as it is filtered or faded
 	// or something in it blends: its background then is in the group,
 	// not on the canvas.
@@ -293,6 +296,7 @@ func (p *painter) stackingContext(b *Box) {
 		p.pushOverflow(r)
 		defer p.popClip()
 	}
+	defer p.transform(b)()
 	if r := b.st.ClipRect; r != nil && b.st.outOfFlow() {
 		// clip: rect() offsets are from the top left of the border box;
 		// auto is the edge.
@@ -1931,11 +1935,12 @@ func (p *painter) replaced(b *Box) {
 		m := 0
 		if st.OvClip.VisX && st.OvClip.VisY {
 			// What overflows the viewport shows, as far as half the size
-			// of the image around it, or further around a small one.
-			m = min(max(max(w, h)/2, min(2*max(w, h), 256)), 1024)
+			// of the image around it, or further around a small one, for
+			// an image of up to 512 pixels, which costs little.
+			m = min(max(max(w, h)/2, min(2*max(w, h), (512-max(w, h))/2)), 1024)
 		}
 		x, y := math.Round(cr.X), math.Round(cr.Y)
-		if t, ok := svgBoxTransform(b); ok {
+		if t, ok := paintTransform(b); ok {
 			// Transformed, it is drawn in the bounds of its corners, or
 			// of what overflows around them.
 			fm := float64(m)
@@ -1952,6 +1957,16 @@ func (p *painter) replaced(b *Box) {
 			out := image.Pt(int(x1-x0), int(y1-y0))
 			if img := p.l.doc.inlineSVGAffine(b.node, w, h, m, &pre, out, m == 0, p.l.scale, st.Color, p.l.fonts); img != nil {
 				p.emit(Op{Kind: OpImage, R: Rect{x0, y0, x1 - x0, y1 - y0}, Img: img})
+			}
+			return
+		}
+		if k := min(p.sharp, 8); k > 1 && float64(max(w, h)+2*m)*k <= 4096 {
+			fm := float64(m)
+			r := Rect{x - fm, y - fm, float64(w) + 2*fm, float64(h) + 2*fm}
+			pre := affine{k, 0, 0, k, fm * k, fm * k}
+			out := image.Pt(int(math.Round(r.W*k)), int(math.Round(r.H*k)))
+			if img := p.l.doc.inlineSVGAffine(b.node, w, h, m, &pre, out, m == 0, p.l.scale, st.Color, p.l.fonts); img != nil {
+				p.emit(Op{Kind: OpImage, R: r, Img: img})
 			}
 			return
 		}

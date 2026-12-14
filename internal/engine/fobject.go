@@ -166,7 +166,7 @@ func (w *svgWriter) foreign(c *xhtml.Node, env svgEnv, width, height float64) {
 	}
 	if inv, ok := m.invert(); ok {
 		pad := max(w.size[0]/2, w.size[1]/2, 256)
-		a := mapRect(inv, Rect{-pad, -pad, w.size[0] + 2*pad, w.size[1] + 2*pad})
+		a := mapBounds(inv, Rect{-pad, -pad, w.size[0] + 2*pad, w.size[1] + 2*pad})
 		x0, y0 = max(x0, a.X*res), max(y0, a.Y*res)
 		x1, y1 = min(x1, a.Right()*res), min(y1, a.Bottom()*res)
 	}
@@ -183,7 +183,7 @@ func (w *svgWriter) foreign(c *xhtml.Node, env svgEnv, width, height float64) {
 	w.b.WriteString(svg.Placed(img, t))
 	for _, l := range links {
 		r := l.R
-		l.R = mapRect(m, Rect{r.X / res, r.Y / res, r.W / res, r.H / res})
+		l.R = mapBounds(m, Rect{r.X / res, r.Y / res, r.W / res, r.H / res})
 		l.Fixed = false
 		w.links = append(w.links, l)
 	}
@@ -246,14 +246,40 @@ func (d *Document) layoutForeign(c *xhtml.Node, styles map[*xhtml.Node]*nodeStyl
 	return page.Ops, page.Links
 }
 
-// OpsBounds returns the area that ops draw in, scrolled by (sx, sy).
+// OpsBounds returns the area that ops draw in, scrolled by (sx, sy), with
+// what the filters of the layers in them add.
 func OpsBounds(ops []Op, sx, sy float64) (x0, y0, x1, y1 float64) {
 	x0, y0, x1, y1 = math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
 	add := func(x, y float64) {
 		x0, y0, x1, y1 = min(x0, x-sx), min(y0, y-sy), max(x1, x-sx), max(y1, y-sy)
 	}
+	// The layers with filters that are open, with the area before them.
+	type layer struct {
+		fs             []Filter
+		x0, y0, x1, y1 float64
+	}
+	var open []layer
 	for _, o := range ops {
 		switch o.Kind {
+		case OpLayer:
+			open = append(open, layer{o.Filters, x0, y0, x1, y1})
+			if o.Filters != nil {
+				x0, y0, x1, y1 = math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
+			}
+		case OpLayerEnd:
+			if len(open) == 0 {
+				continue
+			}
+			l := open[len(open)-1]
+			if open = open[:len(open)-1]; l.fs == nil {
+				continue
+			}
+			m := float64(FilterMargin(l.fs))
+			x0, y0, x1, y1 = min(l.x0, x0-m), min(l.y0, y0-m), max(l.x1, x1+m), max(l.y1, y1+m)
+			if r, ok := FilterRegion(l.fs); ok {
+				add(r.X, r.Y)
+				add(r.Right(), r.Bottom())
+			}
 		case OpFill, OpImage, OpEllipse, OpStroke, OpMask:
 			add(o.R.X, o.R.Y)
 			add(o.R.X+o.R.W, o.R.Y+o.R.H)

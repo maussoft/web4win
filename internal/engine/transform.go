@@ -135,10 +135,61 @@ func scaleFactor(v string) (float64, bool) {
 	return 0, false
 }
 
+// matrix4 is a 3D transform, by rows: it maps the column x, y, z, 1.
+type matrix4 [4][4]float64
+
+var identity4 = matrix4{{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}}
+
+// then returns the transform that applies n first and then m.
+func (m matrix4) then(n matrix4) matrix4 {
+	var out matrix4
+	for i := range 4 {
+		for j := range 4 {
+			for k := range 4 {
+				out[i][j] += m[i][k] * n[k][j]
+			}
+		}
+	}
+	return out
+}
+
+// flat returns what m does to the plane z = 0, seen from the front, false
+// when that is no 2D transform, as it is not seen at one distance.
+func (m matrix4) flat() (affine, bool) {
+	w := m[3][3]
+	if math.Abs(m[3][0]) > 1e-9 || math.Abs(m[3][1]) > 1e-9 || w <= 1e-9 {
+		return identity, false
+	}
+	return affine{m[0][0] / w, m[1][0] / w, m[0][1] / w, m[1][1] / w, m[0][3] / w, m[1][3] / w}, true
+}
+
+// matrix4 returns the 2D transform m as a 3D one.
+func (m affine) matrix4() matrix4 {
+	return matrix4{{m[0], m[2], 0, m[4]}, {m[1], m[3], 0, m[5]}, {0, 0, 1, 0}, {0, 0, 0, 1}}
+}
+
+// rotation3D turns by deg about the axis x, y, z.
+func rotation3D(x, y, z, deg float64) matrix4 {
+	l := math.Sqrt(x*x + y*y + z*z)
+	if l == 0 {
+		return identity4
+	}
+	x, y, z = x/l, y/l, z/l
+	s, c := math.Sincos(deg * math.Pi / 180)
+	k := 1 - c
+	return matrix4{
+		{x*x*k + c, x*y*k - z*s, x*z*k + y*s, 0},
+		{x*y*k + z*s, y*y*k + c, y*z*k - x*s, 0},
+		{x*z*k - y*s, y*z*k + x*s, z*z*k + c, 0},
+		{0, 0, 0, 1},
+	}
+}
+
 // transformList returns the transform of the value v of the transform
-// property, false when a function of it is not 2D.
+// property, false when what it shows of the box is not a 2D transform of
+// it.
 func transformList(st *Style, v string, bb Rect) (affine, bool) {
-	m := identity
+	m := identity4
 	for _, f := range css.Fields(v) {
 		name, args, ok := css.Func(f)
 		if !ok {
@@ -148,98 +199,144 @@ func transformList(st *Style, v string, bb Rect) (affine, bool) {
 		for _, g := range css.Groups(css.Fields(args)) {
 			as = append(as, strings.Join(g, " "))
 		}
-		n := len(as)
-		length := func(i int, base float64) (float64, bool) {
-			l, ok := st.length(as[i])
-			if !ok || l.Auto {
-				return 0, false
-			}
-			return l.Resolve(base), true
-		}
-		nums := func() ([]float64, bool) {
-			var out []float64
-			for _, a := range as {
-				f, ok := scaleFactor(a)
-				if !ok {
-					return nil, false
-				}
-				out = append(out, f)
-			}
-			return out, true
-		}
-		var t affine
-		switch name {
-		case "translate", "translate3d", "translatex", "translatey", "translatez":
-			var x, y float64
-			ok := true
-			switch {
-			case name == "translatey" && n == 1:
-				y, ok = length(0, bb.H)
-			case name == "translatez" && n == 1:
-			case (name == "translatex" || name == "translate") && n >= 1 || name == "translate3d" && n == 3:
-				x, ok = length(0, bb.W)
-				if ok && n > 1 {
-					y, ok = length(1, bb.H)
-				}
-			default:
-				ok = false
-			}
-			if !ok {
-				return identity, false
-			}
-			t = translation2D(x, y)
-		case "scale", "scalex", "scaley", "scale3d":
-			k, ok := nums()
-			if !ok || n == 0 || n > 3 {
-				return identity, false
-			}
-			switch {
-			case name == "scalex":
-				t = affine{k[0], 0, 0, 1, 0, 0}
-			case name == "scaley":
-				t = affine{1, 0, 0, k[0], 0, 0}
-			case n == 1:
-				t = affine{k[0], 0, 0, k[0], 0, 0}
-			default:
-				t = affine{k[0], 0, 0, k[1], 0, 0}
-			}
-		case "rotate", "rotatez":
-			if n != 1 {
-				return identity, false
-			}
-			a, ok := transformAngle(as[0])
-			if !ok {
-				return identity, false
-			}
-			t = rotation2D(a)
-		case "skew", "skewx", "skewy":
-			var ax, ay float64
-			ok := n >= 1 && n <= 2
-			if ok {
-				ax, ok = transformAngle(as[0])
-			}
-			if ok && n == 2 {
-				ay, ok = transformAngle(as[1])
-			}
-			if !ok || name != "skew" && n != 1 {
-				return identity, false
-			}
-			if name == "skewy" {
-				ax, ay = 0, ax
-			}
-			t = affine{1, math.Tan(ay * math.Pi / 180), math.Tan(ax * math.Pi / 180), 1, 0, 0}
-		case "matrix":
-			k, ok := nums()
-			if !ok || n != 6 {
-				return identity, false
-			}
-			t = affine{k[0], k[1], k[2], k[3], k[4] * st.scale, k[5] * st.scale}
-		default:
+		t, ok := transformFunc(st, name, as, bb)
+		if !ok {
 			return identity, false
 		}
 		m = m.then(t)
 	}
-	return m, true
+	return m.flat()
+}
+
+// transformFunc returns the transform of the function name of arguments
+// as.
+func transformFunc(st *Style, name string, as []string, bb Rect) (matrix4, bool) {
+	n := len(as)
+	// lengths parses the arguments as lengths, percentages of bases.
+	lengths := func(bases ...float64) ([3]float64, bool) {
+		var out [3]float64
+		if n == 0 || n > len(bases) {
+			return out, false
+		}
+		for i, a := range as {
+			l, ok := st.length(a)
+			if !ok || l.Auto {
+				return out, false
+			}
+			out[i] = l.Resolve(bases[i])
+		}
+		return out, true
+	}
+	move := func(x, y, z float64) matrix4 {
+		return matrix4{{1, 0, 0, x}, {0, 1, 0, y}, {0, 0, 1, z}, {0, 0, 0, 1}}
+	}
+	nums := func(as []string) ([]float64, bool) {
+		var out []float64
+		for _, a := range as {
+			f, ok := scaleFactor(a)
+			if !ok {
+				return nil, false
+			}
+			out = append(out, f)
+		}
+		return out, len(out) > 0
+	}
+	switch name {
+	case "translate", "translate3d":
+		l, ok := lengths(bb.W, bb.H, 0)
+		return move(l[0], l[1], l[2]), ok && (n == 3) == (name == "translate3d")
+	case "translatex":
+		l, ok := lengths(bb.W)
+		return move(l[0], 0, 0), ok
+	case "translatey":
+		l, ok := lengths(bb.H)
+		return move(0, l[0], 0), ok
+	case "translatez":
+		l, ok := lengths(0)
+		return move(0, 0, l[0]), ok
+	case "perspective":
+		m := identity4
+		if n == 1 && strings.EqualFold(as[0], "none") {
+			return m, true
+		}
+		l, ok := lengths(0)
+		m[3][2] = -1 / max(l[0], st.scale)
+		return m, ok && l[0] >= 0
+	case "scale", "scalex", "scaley", "scalez", "scale3d":
+		k, ok := nums(as)
+		if !ok || name != "scale" && name != "scale3d" && n != 1 || name == "scale" && n > 2 || name == "scale3d" && n != 3 {
+			return identity4, false
+		}
+		x, y, z := 1.0, 1.0, 1.0
+		switch name {
+		case "scalex":
+			x = k[0]
+		case "scaley":
+			y = k[0]
+		case "scalez":
+			z = k[0]
+		case "scale3d":
+			x, y, z = k[0], k[1], k[2]
+		default:
+			x, y = k[0], k[len(k)-1]
+		}
+		return matrix4{{x, 0, 0, 0}, {0, y, 0, 0}, {0, 0, z, 0}, {0, 0, 0, 1}}, true
+	case "rotate", "rotatez", "rotatex", "rotatey", "rotate3d":
+		axis := []float64{0, 0, 1}
+		ok := n == 1
+		switch name {
+		case "rotatex":
+			axis = []float64{1, 0, 0}
+		case "rotatey":
+			axis = []float64{0, 1, 0}
+		case "rotate3d":
+			if n != 4 {
+				return identity4, false
+			}
+			axis, ok = nums(as[:3])
+		}
+		if !ok {
+			return identity4, false
+		}
+		a, ok := transformAngle(as[n-1])
+		return rotation3D(axis[0], axis[1], axis[2], a), ok
+	case "skew", "skewx", "skewy":
+		if n < 1 || n > 2 || name != "skew" && n != 1 {
+			return identity4, false
+		}
+		ax, ok := transformAngle(as[0])
+		ay := 0.0
+		if ok && n == 2 {
+			ay, ok = transformAngle(as[1])
+		}
+		if name == "skewy" {
+			ax, ay = 0, ax
+		}
+		return affine{1, math.Tan(ay * math.Pi / 180), math.Tan(ax * math.Pi / 180), 1, 0, 0}.matrix4(), ok
+	case "matrix":
+		k, ok := nums(as)
+		if !ok || n != 6 {
+			return identity4, false
+		}
+		return affine{k[0], k[1], k[2], k[3], k[4] * st.scale, k[5] * st.scale}.matrix4(), true
+	case "matrix3d":
+		k, ok := nums(as)
+		if !ok || n != 16 {
+			return identity4, false
+		}
+		var m matrix4
+		for i := range 4 {
+			for j := range 4 {
+				m[i][j] = k[j*4+i]
+			}
+			if i < 3 {
+				m[i][3] *= st.scale
+				m[3][i] /= st.scale
+			}
+		}
+		return m, true
+	}
+	return identity4, false
 }
 
 // transformOrigin returns the point of the page that the transform of a
@@ -282,10 +379,10 @@ func transformOrigin(st *Style, bb Rect) (float64, float64, bool) {
 	return bb.X + o[0], bb.Y + o[1], true
 }
 
-// svgBoxTransform returns the transform of the outer svg element b, in
+// paintTransform returns the transform that the box b is painted with, in
 // device pixels of the page as it is laid out, false when it has none
 // or it only translates, which layout did, see translations.
-func svgBoxTransform(b *Box) (affine, bool) {
+func paintTransform(b *Box) (affine, bool) {
 	dx, dy := translation(b)
 	bb := b.borderBox()
 	bb.X, bb.Y = bb.X-dx, bb.Y-dy

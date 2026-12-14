@@ -147,8 +147,8 @@ func stripSafe(v string) string {
 // flexAlign returns the alignment of a flex item in the cross axis.
 func flexAlign(k, c *Box, ax flexAxes) string {
 	a := k.st.AlignSelf
-	if a == "auto" || a == "" {
-		a = c.st.AlignItems
+	if a == "auto" || a == "" || c.st.WebkitBox {
+		a = c.st.AlignItems // a -webkit-box has no align-self
 	}
 	switch a = stripSafe(a); a {
 	case "normal", "", "stretch":
@@ -888,7 +888,7 @@ func (l *layouter) newFlexItem(k, c *Box, ax flexAxes, pctMain float64) *flexIte
 	l.resolveEdges(k, c.w)
 	it := &flexItem{b: k, maxMain: math.Inf(1)}
 	it.align = flexAlign(k, c, ax)
-	it.safe = strings.HasPrefix(k.st.AlignSelf, "safe ") || (k.st.AlignSelf == "auto" || k.st.AlignSelf == "") && strings.HasPrefix(c.st.AlignItems, "safe ")
+	it.safe = !c.st.WebkitBox && strings.HasPrefix(k.st.AlignSelf, "safe ") || (k.st.AlignSelf == "auto" || k.st.AlignSelf == "") && strings.HasPrefix(c.st.AlignItems, "safe ")
 	row := ax.row
 	// Stretching needs an auto cross size and no auto margins there.
 	var noStretch bool

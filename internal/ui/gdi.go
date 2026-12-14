@@ -34,7 +34,8 @@ type gdiFont struct {
 	h                uintptr
 	asc, desc, lineH float64
 	widths           map[string]float64
-	ul               *[2]float64 // the position and thickness of underlines, once known
+	ul               *[2]float64     // the position and thickness of underlines, once known
+	by               engine.FontDesc // what it was found by, see Scaled
 }
 
 // Underline implements engine.Underliner, with the underline metrics of
@@ -55,6 +56,13 @@ func (f *gdiFont) Underline() (pos, thick float64, ok bool) {
 		}
 	}
 	return f.ul[0], f.ul[1], f.ul[1] > 0
+}
+
+// Scaled implements engine.ScalableFont.
+func (f *gdiFont) Scaled(k float64) engine.Font {
+	d := f.by
+	d.Size = math.Max(1, d.Size) * k
+	return f.fs.Font(d)
 }
 
 func (f *gdiFont) Ascent() float64     { return f.asc }
@@ -218,9 +226,13 @@ func (fs *gdiFonts) resolve(families []string) string {
 // Font implements engine.FontSource.
 func (fs *gdiFonts) Font(d engine.FontDesc) engine.Font {
 	if d.Web != nil {
+		full := d
 		w, rest := pickWeb(d)
 		if w != nil {
 			if f := fs.webFont(d, w); f != nil {
+				if gf, ok := f.(*gdiFont); ok {
+					gf.by = full
+				}
 				return f
 			}
 		}
@@ -249,6 +261,7 @@ func (fs *gdiFonts) Font(d engine.FontDesc) engine.Font {
 	if f.lineH < float64(px)*1.1 {
 		f.lineH = math.Round(float64(px) * 1.15)
 	}
+	f.by = d
 	fs.cache[key] = f
 	return f
 }
