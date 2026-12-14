@@ -301,7 +301,7 @@ func renderAffine(src string, fw, fh float64, part image.Rectangle, units float6
 	src = currentColorRe.ReplaceAllString(src, fmt.Sprintf("#%02x%02x%02x", cur.R, cur.G, cur.B))
 	src = rgbFuncRe.ReplaceAllStringFunc(src, strings.ToLower)
 	src = hideSymbols(hiddenRe.ReplaceAllString(src, ""))
-	src = fixArcs(src)
+	src = fixPolylines(fixArcs(src))
 	// oksvg reads scale(s) as scale(s, 0).
 	src = scaleRe.ReplaceAllString(src, "scale($1 $1)")
 	src = fixColors(src)
@@ -537,6 +537,12 @@ func WithView(src, id string) string {
 			if v == "" {
 				continue
 			}
+			if name == "viewBox" {
+				// One that is not valid is as if it were not there.
+				if n, ok := numbers(v); !ok || len(n) != 4 || n[2] < 0 || n[3] < 0 {
+					continue
+				}
+			}
 			tag = attrRe[name].ReplaceAllLiteralString(tag, "")
 			tag += " " + name + `="` + v + `"`
 		}
@@ -642,6 +648,22 @@ var (
 	colorAttrRe = regexp.MustCompile(`(\s(?:fill|stroke|stop-color)\s*=\s*)("[^"]*"|'[^']*')`)
 	colorPropRe = regexp.MustCompile(`([;\s"'{](?:fill|stroke|stop-color)\s*:\s*)([^;"'}]+)`)
 )
+
+// pointsRe finds the points of the lines and polygons.
+var pointsRe = regexp.MustCompile(`\spoints\s*=\s*("[^"]*"|'[^']*')`)
+
+// fixPolylines repeats the last point of those of two, which oksvg does
+// not draw.
+func fixPolylines(src string) string {
+	return pointsRe.ReplaceAllStringFunc(src, func(m string) string {
+		i := strings.IndexAny(m, `"'`)
+		v, ok := numbers(m[i+1 : len(m)-1])
+		if !ok || len(v) != 4 {
+			return m
+		}
+		return fmt.Sprintf("%s%s %g %g%s", m[:i+1], m[i+1:len(m)-1], v[2], v[3], m[len(m)-1:])
+	})
+}
 
 // fixColors writes the colours of fills, strokes and gradient stops in
 // src that oksvg does not read, as rgb() with percentages or hsl(), as

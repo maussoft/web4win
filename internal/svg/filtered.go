@@ -460,7 +460,7 @@ func filtersOf(tree *xnode, v string, cur color.RGBA) ([]*Filter, bool) {
 				if n := tree.byID(id); n != nil && n.name == "filter" {
 					f = newFilter(n)
 				}
-			} else if doc, id, ok := dataSVG(u); ok {
+			} else if doc, id, ok := DataSVG(u); ok {
 				f = FindFilter(doc, id)
 			}
 			if f == nil {
@@ -478,9 +478,9 @@ func filtersOf(tree *xnode, v string, cur color.RGBA) ([]*Filter, bool) {
 	return fs, len(fs) > 0
 }
 
-// dataSVG returns the markup of a data: URL of an SVG image, and the
+// DataSVG returns the markup of a data: URL of an SVG image, and the
 // fragment of the URL.
-func dataSVG(u string) (string, string, bool) {
+func DataSVG(u string) (string, string, bool) {
 	rest, ok := strings.CutPrefix(u, "data:")
 	if !ok {
 		return "", "", false

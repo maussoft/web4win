@@ -291,6 +291,18 @@ func (w *svgWriter) props(c *xhtml.Node, env svgEnv) (map[string]string, svgEnv)
 		}
 		props[p] = strings.TrimSpace(m.d.Value)
 	}
+	if an := svgAnimations(c); an != nil {
+		for p, v := range an.vals {
+			if _, ok := svgProps[p]; ok || slices.Contains(svgCSSProps, p) {
+				if p == "d" {
+					v = `path("` + v + `")`
+				}
+				if p != "transform" {
+					props[p] = v
+				}
+			}
+		}
+	}
 	env.vars = vars
 	for p, v := range props {
 		if strings.Contains(v, "var(") {
@@ -464,9 +476,37 @@ func svgValue(p, v string, env svgEnv) (string, bool) {
 		if name, args, ok := css.Func(v); ok && strings.EqualFold(name, "path") {
 			return css.Unquote(strings.TrimSpace(args)), true
 		}
+		if lv == "none" {
+			return "", true
+		}
 		return "", false
 	}
 	return v, true
+}
+
+// svgContextPaint returns the paint v of the context element for an
+// element in env: its currentColor is that of the element.
+func svgContextPaint(v string, env svgEnv) string {
+	if strings.Contains(strings.ToLower(v), "currentcolor") {
+		v, _ = svgValue("fill", v, env)
+	}
+	return v
+}
+
+// contextPaints returns the fill and stroke that env gives as those of a
+// context element, with currentColor as it is written.
+func (env svgEnv) contextPaints() (fill, stroke string) {
+	fill, stroke = env.fill, env.strokePaint
+	if env.curPaint[0] != "" {
+		fill = env.curPaint[0]
+	}
+	if env.curPaint[1] != "" {
+		stroke = env.curPaint[1]
+	}
+	if fill == "" {
+		fill = "black"
+	}
+	return fill, stroke
 }
 
 // svgColorString writes a colour for the renderer.
@@ -565,7 +605,21 @@ func (w *svgWriter) attrs(c *xhtml.Node, props map[string]string, env svgEnv, ro
 		set[k] = len(out)
 		out = append(out, [2]string{k, v})
 	}
-	for _, a := range c.Attr {
+	own := c.Attr
+	if an := svgAnimations(c); an != nil && !root {
+		// What is animated replaces the attribute.
+		own = slices.Clone(own)
+		for k, v := range an.vals {
+			own = slices.DeleteFunc(own, func(a xhtml.Attribute) bool { return attrName(a) == k })
+			own = append(own, xhtml.Attribute{Key: k, Val: v})
+		}
+		if an.motion != "" {
+			t := strings.TrimSpace(attrOf(&xhtml.Node{Attr: own}, "transform") + " " + an.motion)
+			own = slices.DeleteFunc(own, func(a xhtml.Attribute) bool { return attrName(a) == "transform" })
+			own = append(own, xhtml.Attribute{Key: "transform", Val: t})
+		}
+	}
+	for _, a := range own {
 		k := attrName(a)
 		if k == "style" && !root || k == "class" || k == "marker" {
 			continue
@@ -752,9 +806,9 @@ func (w *svgWriter) attrs(c *xhtml.Node, props map[string]string, env svgEnv, ro
 		case "fill", "stroke":
 			switch strings.ToLower(strings.TrimSpace(a[1])) {
 			case "context-fill":
-				out[i][1] = env.ctxFill
+				out[i][1] = svgContextPaint(env.ctxFill, env)
 			case "context-stroke":
-				out[i][1] = env.ctxStroke
+				out[i][1] = svgContextPaint(env.ctxStroke, env)
 			default:
 				out[i][1] = w.paint(a[1])
 			}
@@ -1038,10 +1092,7 @@ func (w *svgWriter) element(c *xhtml.Node, env svgEnv, root bool, extra [][2]str
 				sub = append(sub, [2]string{"height", v})
 			}
 		}
-		kenv.ctxFill, kenv.ctxStroke = kenv.fill, kenv.strokePaint
-		if kenv.ctxFill == "" {
-			kenv.ctxFill = "black"
-		}
+		kenv.ctxFill, kenv.ctxStroke = kenv.contextPaints()
 		kenv.ctxPatterns, kenv.ctxBox = kenv.patterns, nil
 		if kenv.patterns != [2]svgPatternRef{} {
 			var ra [][2]string
@@ -1138,7 +1189,14 @@ func (w *svgWriter) element(c *xhtml.Node, env svgEnv, root bool, extra [][2]str
 	oldFR := w.fr
 	w.fr = 0
 	switch name {
-	case "radialGradient":
+	case "linearGradient", "radialGradient":
+		if href := get("href"); href != "" {
+			// The renderer only knows it by its old name.
+			attrs = setAttr(drop("href"), "xlink:href", href)
+		}
+		if name == "linearGradient" {
+			break
+		}
 		fr, r := get("fr"), get("r")
 		if fr != "" && (get("fx") == "" || svgNum(get("fx")) == svgNum(get("cx"))) && (get("fy") == "" || svgNum(get("fy")) == svgNum(get("cy"))) {
 			f, r := svgFraction(fr), svgFraction(r)
@@ -1149,47 +1207,69 @@ func (w *svgWriter) element(c *xhtml.Node, env svgEnv, root bool, extra [][2]str
 				w.fr = f / r
 			}
 		}
-		attrs = drop("fr")
+		attrs = slices.DeleteFunc(attrs, func(a [2]string) bool { return a[0] == "fr" })
 	case "stop":
 		if oldFR > 0 {
 			attrs = setAttr(attrs, "offset", numStr(oldFR+min(1, max(0, svgFraction(get("offset"))))*(1-oldFR)))
 		}
 	}
-	// paint-order puts the stroke before the fill: the shape is drawn
-	// twice, its stroke and then its fill.
-	strokeFirst := false
-	if po := strings.Fields(strings.ToLower(get("paint-order"))); len(po) > 0 && svgShapes[name] {
-		strokeFirst = po[0] == "stroke" || po[0] == "markers" && len(po) > 1 && po[1] == "stroke"
-	}
-	markersFirst := false
-	if po := strings.Fields(strings.ToLower(get("paint-order"))); len(po) > 0 && po[0] == "markers" {
-		markersFirst = true
-	}
-	if markersFirst {
-		w.markers(c, attrs, kenv)
-	}
 	shapeAttrs, after := attrs, func() {}
+	order := svgPaintSteps(get("paint-order"))
+	if order[0] == "markers" {
+		w.markers(c, shapeAttrs, kenv)
+	}
 	if svgShapes[name] && !w.clip && kenv.patterns != [2]svgPatternRef{} {
 		attrs, after = w.patternPaints(c, attrs, kenv)
 	}
-	if strokeFirst {
-		w.open(name, setAttr(setAttr(drop("id"), "fill", "none"), "marker", "none"))
+	if fill := slices.Index(order, "fill"); svgShapes[name] && (order[(fill+1)%3] != "stroke" || fill == 2) {
+		// The stroke is not right over the fill: the shape is drawn
+		// twice, for each of them.
+		noID := slices.DeleteFunc(slices.Clone(attrs), func(a [2]string) bool { return a[0] == "id" })
+		for i, o := range order {
+			switch o {
+			case "fill":
+				w.open(name, setAttr(slices.Clone(attrs), "stroke", "none"))
+				w.b.WriteString("</" + name + ">")
+			case "stroke":
+				w.open(name, setAttr(setAttr(slices.Clone(noID), "fill", "none"), "marker", "none"))
+				w.b.WriteString("</" + name + ">")
+			case "markers":
+				if i == 1 {
+					w.markers(c, shapeAttrs, kenv)
+				}
+			}
+		}
+		w.fr = oldFR
+	} else {
+		w.open(name, attrs)
+		oldClip := w.clip
+		if name == "clipPath" {
+			w.clip = true
+		}
+		w.children(c, kenv)
+		w.clip = oldClip
+		w.fr = oldFR
 		w.b.WriteString("</" + name + ">")
-		attrs = setAttr(attrs, "stroke", "none")
 	}
-	w.open(name, attrs)
-	oldClip := w.clip
-	if name == "clipPath" {
-		w.clip = true
-	}
-	w.children(c, kenv)
-	w.clip = oldClip
-	w.fr = oldFR
-	w.b.WriteString("</" + name + ">")
 	after()
-	if !markersFirst {
+	if order[2] == "markers" {
 		w.markers(c, shapeAttrs, kenv)
 	}
+}
+
+// svgPaintSteps returns the order of fill, stroke and markers that the
+// value v of paint-order gives: those it names first.
+func svgPaintSteps(v string) []string {
+	var out []string
+	for _, p := range append(strings.Fields(strings.ToLower(v)), "fill", "stroke", "markers") {
+		switch p {
+		case "fill", "stroke", "markers":
+			if !slices.Contains(out, p) {
+				out = append(out, p)
+			}
+		}
+	}
+	return out
 }
 
 // markers writes the markers of the shape c, of attributes attrs, at its
@@ -1274,7 +1354,7 @@ func (w *svgWriter) markers(c *xhtml.Node, attrs [][2]string, env svgEnv) {
 			which = 2
 		}
 		ref := env.markers[which]
-		m, ext, extURL := w.useRef(strings.TrimSpace(css.URL(ref)))
+		m, ext, extURL := w.markerRef(strings.TrimSpace(css.URL(ref)))
 		if m == nil || m.Namespace != "svg" || m.Data != "marker" || w.seen[m] {
 			continue
 		}
@@ -1290,10 +1370,7 @@ func (w *svgWriter) markers(c *xhtml.Node, attrs [][2]string, env svgEnv) {
 func (w *svgWriter) marker(m *xhtml.Node, v svg.Vertex, sw float64, start bool, shape svgEnv) {
 	// The marker inherits from its own ancestors, not from the shape.
 	env, inherited := w.ancestorEnv(m)
-	env.ctxFill, env.ctxStroke = shape.fill, shape.strokePaint
-	if env.ctxFill == "" {
-		env.ctxFill = "black"
-	}
+	env.ctxFill, env.ctxStroke = shape.contextPaints()
 	props, kenv := w.props(m, env)
 	kenv.markers = [3]string{}
 	attrs := w.attrs(m, props, env, false)
@@ -1304,9 +1381,6 @@ func (w *svgWriter) marker(m *xhtml.Node, v svg.Vertex, sw float64, start bool, 
 			}
 		}
 		return ""
-	}
-	if strings.EqualFold(get("display"), "none") {
-		return
 	}
 	mw, mh := 3.0, 3.0
 	if s := get("markerWidth"); s != "" {
@@ -1749,6 +1823,7 @@ func (w *svgWriter) paint(v string) string {
 	if i := strings.IndexByte(v, ')'); i >= 0 {
 		u, fallback = css.URL(v[:i+1]), strings.TrimSpace(v[i+1:])
 	}
+	u = strings.TrimSpace(u)
 	var ref *xhtml.Node
 	id, local := strings.CutPrefix(u, "#")
 	if local {
@@ -2105,6 +2180,16 @@ func withoutTransform(style string) string {
 		b.WriteString(";")
 	}
 	return b.String()
+}
+
+// markerRef is useRef for the marker at u, which may be in a data: URL.
+func (w *svgWriter) markerRef(u string) (ref, ext *xhtml.Node, extURL string) {
+	src, id, ok := svg.DataSVG(u)
+	if !ok || id == "" {
+		return w.useRef(u)
+	}
+	ext = w.d.svgTree(src)
+	return elementByID(ext, id), ext, u
 }
 
 // useRef returns the element that the href of a <use> refers to: in the
