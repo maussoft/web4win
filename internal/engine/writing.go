@@ -431,10 +431,10 @@ func (l *layouter) frameLayout(b *Box, w, h, cbW, cbH float64) {
 	// Percentages of margins and padding are of the inline size of the
 	// containing block, in its own writing mode.
 	if l.edgeW == nil {
-		l.edgeW = map[*Box]float64{}
+		l.edgeW, l.frameH = map[*Box]float64{}, map[*Box]float64{}
 	}
-	l.edgeW[b] = max(cbW, 0)
-	defer delete(l.edgeW, b)
+	l.edgeW[b], l.frameH[b] = max(cbW, 0), icH
+	defer func() { delete(l.edgeW, b); delete(l.frameH, b) }()
 	st := f.inSt
 	b.st, b.fr = st, nil
 	// The intrinsic sizes it keeps are those of the frame it is in.
