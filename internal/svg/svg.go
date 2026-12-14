@@ -520,7 +520,7 @@ func init() {
 	// and its stroke-width 1, where oksvg has 2.
 	oksvg.DefaultStyle.LineJoin = rasterx.Miter
 	oksvg.DefaultStyle.LineWidth = 1
-	for _, name := range []string{"width", "height", "viewBox", "preserveAspectRatio", "style", "id", "transform"} {
+	for _, name := range []string{"width", "height", "viewBox", "preserveAspectRatio", "style", "id", "transform", "cx", "cy", "r", "rx", "ry"} {
 		attrRe[name] = regexp.MustCompile(`\s` + name + `\s*=\s*("([^"]*)"|'([^']*)')`)
 	}
 }
@@ -795,7 +795,7 @@ func dashedCircles(src string) string {
 		arc := func(x, y float64) string {
 			return " A " + num(rx) + " " + num(ry) + " 0 0 1 " + num(x) + " " + num(y)
 		}
-		d := "M " + num(cx+rx) + " " + num(cy) + arc(cx, cy+ry) + arc(cx-rx, cy) + arc(cx, cy-ry) + arc(cx+rx, cy) + " Z"
+		d := "M " + num(cx+rx) + " " + num(cy) + arc(cx-rx, cy) + arc(cx+rx, cy) + " Z"
 		return `<path d="` + d + `"` + strings.TrimSuffix(roundAttrRe.ReplaceAllString(tag[strings.IndexAny(tag, " \t\r\n"):], ""), ">") + "/>"
 	})
 }
