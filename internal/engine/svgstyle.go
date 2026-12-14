@@ -38,12 +38,14 @@ type svgWriter struct {
 	// The copies of elements that a <use> draws, see shadowed.
 	shadows map[*xhtml.Node]*xhtml.Node
 	ids     int
-	vp      [2]float64             // the size of the viewport, in user units
-	st      *Style                 // the style of the root, which lengths of CSS are in
-	unitsOf *css.Units             // the units of st, once asked for
-	fr      float64                // the focal radius of the gradient written, as a fraction of its radius
-	defs    strings.Builder        // elements of other files that are referred to
-	defIDs  map[*xhtml.Node]string // the ids of those
+	vp      [2]float64 // the size of the viewport, in user units
+	st      *Style     // the style of the root, which lengths of CSS are in
+	// The properties of SVG that the root inherits, until it is written.
+	inherited map[string]string
+	unitsOf   *css.Units             // the units of st, once asked for
+	fr        float64                // the focal radius of the gradient written, as a fraction of its radius
+	defs      strings.Builder        // elements of other files that are referred to
+	defIDs    map[*xhtml.Node]string // the ids of those
 	// The document of the elements written, when it is an SVG file that a
 	// <use> refers to, and its URL; nil and "" for the page.
 	ext    *xhtml.Node
@@ -169,6 +171,7 @@ func (d *Document) svgMarkup(n *xhtml.Node, st *Style, vw, vh, zoom float64, fon
 		}
 	}
 	if st != nil {
+		w.inherited = st.svg
 		env.color, env.vars, env.fs = st.Color, st.Vars, st.FontSize/max(st.scale, 1e-9)
 		env.hidden = st.Visibility == "hidden" || st.Visibility == "collapse"
 	}
@@ -292,6 +295,11 @@ var svgIDAttr = regexp.MustCompile(`\sid="([^"]*)"`)
 // name, and its environment for its children.
 func (w *svgWriter) props(c *xhtml.Node, env svgEnv) (map[string]string, svgEnv) {
 	props := map[string]string{}
+	if w.inherited != nil {
+		// The root inherits from the elements around it.
+		maps.Copy(props, w.inherited)
+		w.inherited = nil
+	}
 	index := w.rules()
 	if index == nil {
 		return props, env
@@ -769,7 +777,7 @@ func (w *svgWriter) attrs(c *xhtml.Node, props map[string]string, env svgEnv, ro
 			continue
 		}
 		if root && k == "style" {
-			v = withoutTransform(v)
+			v = withoutBox(v, c.Parent != nil && c.Parent.Type == xhtml.ElementNode)
 		}
 		if k == "clip-path" {
 			v = svgShapeLengths(v)
@@ -2391,14 +2399,19 @@ func cssTransformOfSVG(v string) (string, bool) {
 	return strings.Join(out, " "), len(out) > 0
 }
 
-// withoutTransform returns a style attribute without its transform
-// declarations, which the CSS box of an outer svg element has.
-func withoutTransform(style string) string {
+// withoutBox returns a style attribute without the declarations that the
+// CSS box of an outer svg element has: its transform, and for an inline
+// one its background, which the page paints.
+func withoutBox(style string, inline bool) string {
 	var b strings.Builder
 	for _, d := range css.ParseInline(style) {
 		switch strings.ToLower(d.Prop) {
 		case "transform", "translate", "rotate", "scale", "transform-origin", "transform-box":
 			continue
+		case "background", "background-color", "background-image":
+			if inline {
+				continue
+			}
 		}
 		b.WriteString(d.Prop + ":" + d.Value)
 		if d.Important {

@@ -2,6 +2,7 @@ package engine
 
 import (
 	"math"
+	"reflect"
 	"strconv"
 	"strings"
 
@@ -224,6 +225,8 @@ func (s *Style) parseBasicShape(v string) (*basicShape, bool) {
 		if !ok {
 			return nil, false
 		}
+		// The data is in CSS pixels.
+		scaleLengths(reflect.ValueOf(&cmds).Elem(), s.scale)
 		sh.cmds = cmds
 	case "shape":
 		if !s.parseShapeFunc(sh, f) {

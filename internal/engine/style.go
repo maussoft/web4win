@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"maps"
 	"math"
 	"regexp"
 	"slices"
@@ -235,14 +236,15 @@ type Style struct {
 	boxParent                      string       // the display of the parent box, past display: contents
 	boxParentWM                    string       // and its writing mode
 	rootSize, vw, vh               float64
-	scale                          float64     // device pixels per CSS pixel of the element: those of the page times the zoom of it and its ancestors
-	Zoom                           float64     // zoom, as its own factor
-	zoomLH                         float64     // of the style that zoomed makes: the line height before it, zoomed
-	initial                        bool        // the style of the parent of the root element
-	rootLH                         float64     // the line height of the root, for rlh
-	rootFont                       [4]float64  // ex, ch, cap and ic of the root, for rex, rch, rcap and ric
-	fonts                          *styleFonts // for the units that measure the font
-	elem                           *elemCtx    // the element, for attr(), while the style is computed
+	scale                          float64           // device pixels per CSS pixel of the element: those of the page times the zoom of it and its ancestors
+	svg                            map[string]string // the inherited properties of SVG, see svgInheritedProps; shared, never changed
+	Zoom                           float64           // zoom, as its own factor
+	zoomLH                         float64           // of the style that zoomed makes: the line height before it, zoomed
+	initial                        bool              // the style of the parent of the root element
+	rootLH                         float64           // the line height of the root, for rlh
+	rootFont                       [4]float64        // ex, ch, cap and ic of the root, for rex, rch, rcap and ric
+	fonts                          *styleFonts       // for the units that measure the font
+	elem                           *elemCtx          // the element, for attr(), while the style is computed
 
 	Backdropped bool     // backdrop-filter is not none
 	Backdrop    []Filter // backdrop-filter
@@ -317,7 +319,7 @@ func (s *Style) inherit() *Style {
 	c.SkipSpaces, c.SkipInk = s.SkipSpaces, s.SkipInk
 	c.rootSize, c.vw, c.vh, c.scale, c.rootLH, c.rootFont = s.rootSize, s.vw, s.vh, s.scale, s.rootLH, s.rootFont
 	c.cqW, c.cqH, c.cqKids = s.cqKids[0], s.cqKids[1], s.cqKids
-	c.fonts = s.fonts
+	c.fonts, c.svg = s.fonts, s.svg
 	c.Clamp.Ellipsis = s.Clamp.Ellipsis // block-ellipsis is inherited
 	c.Cols.Orphans, c.Cols.Widows = s.Cols.Orphans, s.Cols.Widows
 	return c
@@ -784,7 +786,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	case "unset", "revert", "revert-layer":
 		// revert without a declaration of the UA style sheet to roll
 		// back to, see revertToUA.
-		if inheritedProps[prop] {
+		if inheritedProps[prop] || svgInheritedProps[prop] {
 			s.copyProp(prop, parent)
 		} else {
 			s.copyProp(prop, initialStyle(parent))
@@ -796,6 +798,10 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		return
 	}
 	if s.setAnimation(prop, strings.TrimSpace(v)) {
+		return
+	}
+	if svgInheritedProps[prop] {
+		s.setSVG(prop, strings.TrimSpace(v))
 		return
 	}
 	switch prop {
@@ -2788,6 +2794,18 @@ func isIdent(s string) bool {
 func (s *Style) copyProp(prop string, p *Style) {
 	if gridProps[prop] {
 		s.copyGrid(prop, p)
+		return
+	}
+	if svgInheritedProps[prop] {
+		m := maps.Clone(s.svg)
+		delete(m, prop)
+		if v, ok := p.svg[prop]; ok {
+			if m == nil {
+				m = map[string]string{}
+			}
+			m[prop] = v
+		}
+		s.svg = m
 		return
 	}
 	switch prop {

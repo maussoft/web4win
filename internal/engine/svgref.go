@@ -40,17 +40,28 @@ func (p *painter) clipPathRef(u string, gm geom, sc float64) (MaskClip, bool) {
 	if r := clipRuleAttr(n, true); r != "" {
 		content = "<g" + r + ">" + content + "</g>"
 	}
-	if t := attrOf(n, "transform"); t != "" {
-		content = `<g transform="` + html.EscapeString(t) + `">` + content + `</g>`
-	}
 	if strings.EqualFold(attrOf(n, "clipPathUnits"), "objectBoundingBox") {
 		content = fmt.Sprintf(`<g transform="matrix(%s 0 0 %s 0 0)">`, ftoa(box.W/sc), ftoa(box.H/sc)) + content + `</g>`
+	}
+	if t := attrOf(n, "transform"); t != "" {
+		// In user units, also when the content is in those of the box.
+		content = `<g transform="` + html.EscapeString(t) + `">` + content + `</g>`
 	}
 	ops := p.svgOps(root, content, box, p.clipArea(box), sc)
 	if ops == nil {
 		ops = []Op{}
 	}
 	return MaskClip{Ops: ops}, true
+}
+
+// nestedClip returns the URL of the clip path that clips the <clipPath>
+// that the URL u refers to, "" for none.
+func (p *painter) nestedClip(u string) string {
+	n, _ := p.svgRef(u)
+	if n == nil || n.Data != "clipPath" {
+		return ""
+	}
+	return css.URL(strings.TrimSpace(svgStyleAttr(n, "clip-path")))
 }
 
 // clipPathShape returns the clip of a <clipPath> n that is one plain
