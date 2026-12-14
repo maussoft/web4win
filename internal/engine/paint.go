@@ -1968,7 +1968,7 @@ func (p *painter) replaced(b *Box) {
 		}
 		y := lineInControl(st, f, clip)
 		p.pushClip(clip)
-		p.emit(Op{Kind: OpText, X: x, Y: math.Round(y), Text: s, Font: f, Color: st.fillColor()})
+		p.controlText(x, math.Round(y), s, st.Direction == "rtl", f, st.fillColor())
 		p.popClip()
 	}
 	if b.isGauge {
@@ -2119,8 +2119,17 @@ func (p *painter) fieldLine(b *Box, st *Style, s string, cr Rect) {
 		clip.Y, clip.H = pb.Y, pb.H
 	}
 	p.pushClip(clip)
-	p.emit(Op{Kind: OpText, X: x, Y: math.Round(y), Text: s, Font: f, Color: c})
+	p.controlText(x, math.Round(y), s, rtl, f, c)
 	p.popClip()
+}
+
+// controlText draws the text s of a form control from x with its baseline
+// at y: its bidi runs in the order they are shown.
+func (p *painter) controlText(x, y float64, s string, rtl bool, f Font, c css.Color) {
+	for _, r := range visualRuns(s, rtl) {
+		p.emit(Op{Kind: OpText, X: x, Y: y, Text: r.text, Font: f, Color: c, RTL: r.rtl})
+		x += f.Width(r.text)
+	}
 }
 
 // lineInControl returns the baseline of the line of text in font f of a

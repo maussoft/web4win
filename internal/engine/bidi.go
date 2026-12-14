@@ -973,6 +973,30 @@ func VisualText(s string) string {
 	return string(rs)
 }
 
+// OverrideText returns the text of a run between the characters that
+// override its direction, for a platform that orders text by the bidi
+// classes of its characters, and whether it needs them: a left-to-right run
+// with right-to-left letters, or the other way round, as bidi overrides
+// make.
+func OverrideText(s string, rtl bool) (string, bool) {
+	for _, r := range s {
+		if r < 0x590 && !rtl {
+			continue
+		}
+		switch bidiClass(r) {
+		case bidi.R, bidi.AL, bidi.AN:
+			if !rtl {
+				return "\u202d" + s + "\u202c", true
+			}
+		case bidi.L, bidi.EN:
+			if rtl {
+				return "\u202e" + s + "\u202c", true
+			}
+		}
+	}
+	return s, false
+}
+
 // textRun is a piece of a line of text at one embedding level.
 type textRun struct {
 	text string // in logical order

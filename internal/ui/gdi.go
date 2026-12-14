@@ -1287,6 +1287,16 @@ func (p *gdiPainter) paint(ops []engine.Op, sx0, sy0 float64) {
 				// also of a right-to-left run: the language pack gives
 				// them to Uniscribe as its logical widths.
 				adv = spacedAdvances(op.Text, f.extents(u), op.X-sx-math.Round(op.X-sx), op.Spacing, engine.Spaced)
+			}
+			if t, ok := engine.OverrideText(op.Text, op.RTL); ok {
+				// Against the direction of its letters: the characters
+				// that override it take no room.
+				u = utf16(t)
+				if adv != nil {
+					adv = append(append([]int32{0}, adv...), 0)
+				}
+			}
+			if adv != nil {
 				dx = uintptr(unsafe.Pointer(&adv[0]))
 			}
 			if op.Rot%4 != 0 {
