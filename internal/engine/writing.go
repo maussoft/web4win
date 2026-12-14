@@ -4,6 +4,7 @@ import (
 	"math"
 
 	"github.com/maussoft/web4win/internal/css"
+	"golang.org/x/net/html/atom"
 )
 
 // Vertical writing modes (CSS Writing Modes 3) are laid out by the same
@@ -32,6 +33,46 @@ const (
 	wmLR               // vertical-lr: mirrored about the diagonal, its lines turned as in wmRL
 	wmSLR              // sideways-lr: turned a quarter counterclockwise
 )
+
+// propagateBody gives the root box rb the principal writing mode: the
+// writing mode and direction of the body, when the root is an html
+// element with one, and neither has containment (8). Only their used
+// values on the root change, which its children do not inherit but its
+// anonymous boxes have.
+func (d *Document) propagateBody(rb *Box) {
+	if rb.node == nil || rb.node.DataAtom != atom.Html {
+		return
+	}
+	var body *Style
+	for c := rb.node.FirstChild; c != nil; c = c.NextSibling {
+		if c.DataAtom == atom.Body {
+			if ns := d.styles[c]; ns != nil {
+				body = ns.st
+			}
+			break
+		}
+	}
+	contained := func(st *Style) bool {
+		return st.ContainPaint || st.Cols.containLayout || st.ContainSize != 0
+	}
+	if body == nil || body.Display == "none" || contained(body) || contained(rb.st) ||
+		body.WritingMode == rb.st.WritingMode && body.Direction == rb.st.Direction {
+		return
+	}
+	var set func(b *Box)
+	set = func(b *Box) {
+		st := *b.st
+		st.WritingMode, st.Direction = body.WritingMode, body.Direction
+		st.Upright = st.Upright&^uprightVertical | body.Upright&uprightVertical
+		b.st = &st
+		for _, k := range b.kids {
+			if k.node == nil && k.pseudo == "" && k.kind == kBlock {
+				set(k)
+			}
+		}
+	}
+	set(rb)
+}
 
 // wmOf returns the orientation of the writing mode of a style.
 func wmOf(st *Style) wmode {
