@@ -9,14 +9,14 @@ import (
 	"strings"
 
 	"github.com/maussoft/web4win/internal/diag"
-	"github.com/maussoft/web4win/internal/sdlui"
+	"github.com/maussoft/web4win/internal/gtkui"
 )
 
 // version is set at build time (-ldflags -X main.version=...).
 var version = "dev"
 
 func main() {
-	runtime.LockOSThread() // SDL wants its events on the main thread
+	runtime.LockOSThread() // GTK has to stay on one thread
 	diag.Start("web4win", version)
 	defer func() {
 		if r := recover(); r != nil {
@@ -25,5 +25,5 @@ func main() {
 			os.Exit(2)
 		}
 	}()
-	diag.Exit(sdlui.Run(version, strings.Join(os.Args[1:], " ")))
+	diag.Exit(gtkui.Run(version, strings.Join(os.Args[1:], " ")))
 }
