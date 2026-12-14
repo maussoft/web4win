@@ -181,7 +181,7 @@ func withXYWH(src, v string) string {
 	if !ok {
 		return src
 	}
-	if emptySize(src) {
+	if Empty(src) {
 		return src // of no size
 	}
 	w, h := Size(src)
@@ -214,8 +214,8 @@ func withXYWH(src, v string) string {
 	return setRootAttr(src, "viewBox", num(ux)+" "+num(uy)+" "+num(uw)+" "+num(uh))
 }
 
-// emptySize tells that the width or the height of src is given as 0.
-func emptySize(src string) bool {
+// Empty tells that the width or the height of src is given as 0.
+func Empty(src string) bool {
 	for _, k := range []string{"width", "height"} {
 		if v := attr(rootTag(src), k); v != "" && !strings.HasSuffix(strings.TrimSpace(v), "%") && length(v) == 0 {
 			return true

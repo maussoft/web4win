@@ -112,6 +112,7 @@ type Document struct {
 	// The elements of SVG files that clip-path and mask-image refer to,
 	// by their markup; see svgTree.
 	svgTrees map[string]*html.Node
+	svgFiles map[*html.Node]*Document  // the documents of those, by root
 	linked   map[linkedKey]image.Image // see linkedImage
 	// The fonts of the last layout, which draw the text of SVG images,
 	// and the documents of those images, by their markup; see

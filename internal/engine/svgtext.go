@@ -91,7 +91,7 @@ func (w *svgWriter) textEnv(c *xhtml.Node, props map[string]string, attrs [][2]s
 			font = t.font.inherit()
 			font.scale = max(t.font.scale, 1e-9)
 		}
-		font.set(p, v, t.font, w.d.baseURL)
+		font.set(p, v, t.font, w.base())
 	}
 	if font != nil {
 		t.font = font
@@ -1002,12 +1002,13 @@ var svgFirstLetterProps = map[string]bool{"fill": true, "stroke": true, "fill-op
 // are drawn with: its first letter or digit, with the punctuation around
 // it.
 func (w *svgWriter) firstLetter(c *xhtml.Node, env svgEnv, chars []svgTextChar) [][2]string {
-	if w.d.index == nil {
+	index := w.rules()
+	if index == nil {
 		return nil
 	}
-	w.buf = w.d.index.match(c, w.buf)
+	w.buf = index.match(c, w.buf)
 	var attrs [][2]string
-	for _, m := range declsFor(w.buf, nil, nil, "first-letter", w.d.baseURL) {
+	for _, m := range declsFor(w.buf, nil, nil, "first-letter", w.base()) {
 		p := m.d.Prop
 		if !svgFirstLetterProps[p] {
 			continue

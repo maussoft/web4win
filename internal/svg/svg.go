@@ -379,6 +379,9 @@ func renderAffine(src string, fw, fh float64, part image.Rectangle, units float6
 				// The transform of the root is outside the host
 				// coordinate space.
 				k = units * rootScale
+			} else {
+				// An image has the pixels it is drawn at.
+				k = 1
 			}
 		} else {
 			m := pathMatrix(p)

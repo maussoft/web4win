@@ -11,7 +11,6 @@ import (
 	"github.com/maussoft/web4win/internal/css"
 	"github.com/maussoft/web4win/internal/svg"
 	"golang.org/x/net/html"
-	"golang.org/x/net/html/atom"
 )
 
 // The SVG elements that clip-path: url() and mask-image: url() refer to
@@ -420,18 +419,48 @@ func (d *Document) svgTree(src string) *html.Node {
 	if t, ok := d.svgTrees[src]; ok {
 		return t
 	}
-	body := &html.Node{Type: html.ElementNode, Data: "body", DataAtom: atom.Body}
 	root := &html.Node{Type: html.DocumentNode}
-	if ns, err := html.ParseFragment(strings.NewReader(src), body); err == nil {
-		for _, n := range ns {
-			root.AppendChild(n)
+	sub, err := ParseXHTML(strings.NewReader(src), "about:blank")
+	if err == nil {
+		root = sub.Root
+		// Markup that is no XML is in the body of a page.
+		var el *html.Node
+		walkElements(root, func(n *html.Node) {
+			if el == nil && n.Namespace == "svg" && n.Data == "svg" {
+				el = n
+			}
+		})
+		if el != nil && el.Parent != root {
+			el.Parent.RemoveChild(el)
+			for root.FirstChild != nil {
+				root.RemoveChild(root.FirstChild)
+			}
+			root.AppendChild(el)
 		}
 	}
 	if d.svgTrees == nil {
 		d.svgTrees = map[string]*html.Node{}
+		d.svgFiles = map[*html.Node]*Document{}
 	}
-	d.svgTrees[src] = root
+	d.svgTrees[src], d.svgFiles[root] = root, sub
 	return root
+}
+
+// svgRules returns the style rules of the SVG file of which svgTree
+// returned root: its elements have those, not those of the page. target is
+// its element that is referred to.
+func (d *Document) svgRules(root, target *html.Node) *ruleIndex {
+	sub := d.svgFiles[root]
+	if sub == nil {
+		return nil
+	}
+	if sub.index == nil {
+		sub.cascade(d.fonts, d.mediaEnv.Width, d.mediaEnv.Height, 1)
+	}
+	if sub.index != nil {
+		sub.index.ctx.target = target
+	}
+	return sub.index
 }
 
 // svgPct resolves a percentage in an attribute of a length of SVG content

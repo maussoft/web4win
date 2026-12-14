@@ -47,6 +47,8 @@ type svgWriter struct {
 	// <use> refers to, and its URL; nil and "" for the page.
 	ext    *xhtml.Node
 	extURL string
+	// The element in ext that the page refers to, its :target.
+	extTarget *xhtml.Node
 	// pending tells that the markup refers to a file not loaded yet.
 	pending bool
 	anc     *ancestorFilter // of the element whose properties are found
@@ -68,6 +70,30 @@ func (w *svgWriter) root() *xhtml.Node {
 		return w.ext
 	}
 	return w.d.Root
+}
+
+// base returns the base URL of the references of the elements written.
+func (w *svgWriter) base() string {
+	if w.ext != nil {
+		return w.extURL
+	}
+	return w.d.baseURL
+}
+
+// resolve returns the URL href of an image relative to base.
+func (w *svgWriter) resolve(href string) string {
+	if w.ext == nil || strings.HasPrefix(strings.ToLower(href), "data:") {
+		return href
+	}
+	return resolveURL(w.extURL, href)
+}
+
+// rules returns the style rules for the elements written.
+func (w *svgWriter) rules() *ruleIndex {
+	if w.ext != nil {
+		return w.d.svgRules(w.ext, w.extTarget)
+	}
+	return w.d.index
 }
 
 // enter marks that the content of c is being written, until the function
@@ -265,19 +291,20 @@ var svgIDAttr = regexp.MustCompile(`\sid="([^"]*)"`)
 // name, and its environment for its children.
 func (w *svgWriter) props(c *xhtml.Node, env svgEnv) (map[string]string, svgEnv) {
 	props := map[string]string{}
-	if w.d.index == nil {
+	index := w.rules()
+	if index == nil {
 		return props, env
 	}
 	if w.anc == nil {
 		w.anc = &ancestorFilter{}
 	}
 	w.anc.at(c)
-	w.buf = w.d.index.matchIn(c, w.buf, w.anc)
+	w.buf = index.matchIn(c, w.buf, w.anc)
 	var inl []css.Decl
 	if sa, ok := getAttr(c, "style"); ok && sa != "" {
 		inl = css.ParseInline(sa)
 	}
-	ds := declsFor(w.buf, inl, nil, "", w.d.baseURL)
+	ds := declsFor(w.buf, inl, nil, "", w.base())
 	vars := env.vars
 	copied := false
 	for _, m := range ds {
@@ -331,7 +358,7 @@ func (w *svgWriter) props(c *xhtml.Node, env svgEnv) (map[string]string, svgEnv)
 		parent := &Style{FontFamily: []string{"serif"}, FontWeight: 400, FontSize: env.fs, scale: 1}
 		st := parent.inherit()
 		st.scale, st.FontSize = 1, -1
-		if st.set("font", v, parent, w.d.baseURL); st.FontSize >= 0 {
+		if st.set("font", v, parent, w.base()); st.FontSize >= 0 {
 			props["font-size"] = numStr(st.FontSize) + "px"
 		}
 	}
@@ -1222,7 +1249,10 @@ func (w *svgWriter) element(c *xhtml.Node, env svgEnv, root bool, extra [][2]str
 		if ref == nil || ref.Namespace != "svg" {
 			return
 		}
-		defer func(e *xhtml.Node, u string) { w.ext, w.extURL = e, u }(w.ext, w.extURL)
+		defer func(e *xhtml.Node, u string, t *xhtml.Node) { w.ext, w.extURL, w.extTarget = e, u, t }(w.ext, w.extURL, w.extTarget)
+		if ext != w.ext {
+			w.extTarget = ref
+		}
 		w.ext, w.extURL = ext, extURL
 		x, y := svgNum(get("x")), svgNum(get("y"))
 		g := drop("x", "y", "width", "height", "href", "xlink:href", "id")
@@ -1256,7 +1286,11 @@ func (w *svgWriter) element(c *xhtml.Node, env svgEnv, root bool, extra [][2]str
 		}
 		w.seen[ref] = true
 		defer delete(w.seen, ref)
-		ref = w.shadowed(ref)
+		if c := w.shadowed(ref); w.extTarget == ref {
+			ref, w.extTarget = c, c
+		} else {
+			ref = c
+		}
 		if ref.Data == "symbol" {
 			w.viewport(ref, kenv, sub)
 		} else {
@@ -1276,6 +1310,7 @@ func (w *svgWriter) element(c *xhtml.Node, env svgEnv, root bool, extra [][2]str
 		if href == "" {
 			href = strings.TrimSpace(attrOf(c, "xlink:href"))
 		}
+		href = w.resolve(href)
 		data := w.d.svgImageData(href, w.st, w.linkParams(props, kenv))
 		if data == "" {
 			return
@@ -1294,6 +1329,7 @@ func (w *svgWriter) element(c *xhtml.Node, env svgEnv, root bool, extra [][2]str
 			href = strings.TrimSpace(attrOf(c, "xlink:href"))
 		}
 		if href != "" && !strings.HasPrefix(href, "#") {
+			href = w.resolve(href)
 			attrs = drop("href", "xlink:href")
 			if data := w.d.svgImageData(href, w.st, w.linkParams(props, kenv)); data != "" {
 				attrs = append(attrs, [2]string{"href", data})
@@ -2398,11 +2434,7 @@ func (w *svgWriter) useRef(href string) (ref, ext *xhtml.Node, extURL string) {
 	if base == "" {
 		return svgByFragment(w.root(), id), w.ext, w.extURL
 	}
-	from := w.d.baseURL
-	if w.ext != nil {
-		from = w.extURL
-	}
-	u := resolveURL(from, base)
+	u := resolveURL(w.base(), base)
 	if i := strings.IndexByte(u, '#'); i >= 0 {
 		u = u[:i]
 	}
