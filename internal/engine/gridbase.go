@@ -237,10 +237,6 @@ func (it *gridItem) shimBy(axis int, shim float64) {
 // stands for, with its extra margins.
 func (g *gridLayout) proxyBase(it *gridItem, axis int) {
 	it.base[axis] = it.src.base[axis]
-	if it.edge {
-		it.base[axis] = gridBase{}
-		return
-	}
 	end := 0
 	if it.base[axis].high != g.rev(axis) {
 		end = 1
