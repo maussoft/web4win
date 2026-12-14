@@ -5,6 +5,7 @@ package ui
 import (
 	"unsafe"
 
+	"github.com/maussoft/web4win/internal/app"
 	"github.com/rodrigocfd/windigo/ui"
 	"github.com/rodrigocfd/windigo/win"
 )
@@ -29,9 +30,9 @@ func (a *App) tabRects() ([]win.RECT, win.RECT) {
 	left, top, bottom := ui.DpiX(8), int32(ui.DpiY(6)), int32(a.stripHeight())
 	pw := ui.DpiX(32)
 	room := int(rc.Right) - left - pw - ui.DpiX(40)
-	n := max(1, len(a.tabs))
+	n := max(1, len(a.b.Tabs()))
 	w := min(ui.DpiX(240), max(ui.DpiX(40), room/n))
-	out := make([]win.RECT, len(a.tabs))
+	out := make([]win.RECT, len(a.b.Tabs()))
 	x := int32(left)
 	for i := range out {
 		out[i] = win.RECT{Left: x, Top: top, Right: x + int32(w), Bottom: bottom}
@@ -66,7 +67,7 @@ func (a *App) stripHitTest(p win.POINT) stripHit {
 	}
 	for i, r := range rects {
 		if inRect(r, p) {
-			return stripHit{tab: i, close: inRect(a.closeRect(r, a.tabs[i] == a.cur), p)}
+			return stripHit{tab: i, close: inRect(a.closeRect(r, a.b.Tabs()[i] == a.b.Current()), p)}
 		}
 	}
 	return noHit
@@ -100,8 +101,8 @@ func (a *App) paintStrip(hdc uintptr, w int32) {
 	procSelectObject.Call(hdc, a.barFont)
 	procSetBkMode.Call(hdc, 1) // TRANSPARENT
 	for i, r := range rects {
-		t := a.tabs[i]
-		active := t == a.cur
+		t := a.b.Tabs()[i]
+		active := t == a.b.Current()
 		hover := a.hover.tab == i
 		switch {
 		case active:
@@ -111,7 +112,7 @@ func (a *App) paintStrip(hdc uintptr, w int32) {
 			roundRect(hdc, r.Left+2, r.Top+2, r.Right-2, r.Bottom-3, r6, colHover)
 		}
 		// A line between two tabs that are both plain.
-		if i+1 < len(rects) && !active && !hover && a.tabs[i+1] != a.cur && a.hover.tab != i+1 {
+		if i+1 < len(rects) && !active && !hover && a.b.Tabs()[i+1] != a.b.Current() && a.hover.tab != i+1 {
 			fillRect(hdc, &win.RECT{Left: r.Right - 1, Top: r.Top + int32(ui.DpiY(8)), Right: r.Right, Bottom: r.Bottom - int32(ui.DpiY(8))}, colSep)
 		}
 		cr := a.closeRect(r, active)
@@ -123,7 +124,7 @@ func (a *App) paintStrip(hdc uintptr, w int32) {
 		if active {
 			col = colText
 		}
-		if t.loading {
+		if t.Loading() {
 			// A dot before the title while the page loads.
 			d := int32(ui.DpiX(6))
 			cy := (r.Top + r.Bottom) / 2
@@ -131,7 +132,7 @@ func (a *App) paintStrip(hdc uintptr, w int32) {
 			text.Left += d + int32(ui.DpiX(6))
 		}
 		procSetTextColor.Call(hdc, uintptr(col))
-		drawText(hdc, t.title(), &text, 0x20|0x04|0x8000|0x0800) // DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS|DT_NOPREFIX
+		drawText(hdc, t.Title(), &text, 0x20|0x04|0x8000|0x0800) // DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS|DT_NOPREFIX
 		if cr.Right > 0 {
 			if hover && a.hover.close {
 				roundRect(hdc, cr.Left, cr.Top, cr.Right, cr.Bottom, uintptr(cr.Right-cr.Left), colBtnOver)
@@ -201,28 +202,28 @@ func (a *App) stripEvents() {
 		h := a.stripHitTest(p.Pos())
 		switch {
 		case h.plus:
-			a.newTab("about:home", len(a.tabs), true)
+			a.b.Run(app.CmdNewTab)
 		case h.tab >= 0 && h.close:
-			a.closeTab(a.tabs[h.tab])
+			a.b.CloseTab(a.b.Tabs()[h.tab])
 		case h.tab >= 0:
-			a.switchTo(a.tabs[h.tab])
+			a.b.SwitchTo(a.b.Tabs()[h.tab])
 		}
 	})
 	on.WmLButtonDblClk(func(p ui.WmMouse) {
 		if pt := p.Pos(); pt.Y < int32(a.stripHeight()) && a.stripHitTest(pt) == noHit {
-			a.newTab("about:home", len(a.tabs), true)
+			a.b.Run(app.CmdNewTab)
 		}
 	})
 	on.WmMButtonUp(func(p ui.WmMouse) {
 		if h := a.stripHitTest(p.Pos()); h.tab >= 0 {
-			a.closeTab(a.tabs[h.tab])
+			a.b.CloseTab(a.b.Tabs()[h.tab])
 		}
 	})
 	on.WmRButtonUp(func(p ui.WmMouse) {
 		if h := a.stripHitTest(p.Pos()); h.tab >= 0 {
 			pt := p.Pos()
 			a.wnd.Hwnd().ClientToScreenPt(&pt)
-			a.tabMenu(a.tabs[h.tab], pt)
+			a.popup(a.b.TabMenu(a.b.Tabs()[h.tab]), pt)
 		}
 	})
 	on.WmMouseMove(func(p ui.WmMouse) {
@@ -249,14 +250,10 @@ func (a *App) setHover(h stripHit) {
 		a.hover = h
 		a.invalidateStrip()
 		tip := ""
-		if h.tab >= 0 && h.tab < len(a.tabs) {
-			tip = a.tabs[h.tab].title()
+		if h.tab >= 0 && h.tab < len(a.b.Tabs()) {
+			tip = a.b.Tabs()[h.tab].Title()
 		}
-		if tip != "" {
-			a.sbText(0, tip)
-		} else if a.cur != nil {
-			a.sbText(0, a.cur.status)
-		}
+		a.b.Hover(tip)
 	}
 }
 
@@ -277,4 +274,3 @@ func (a *App) paintBars(hdc uintptr) {
 	deleteObject(bmp)
 	procDeleteDC.Call(mem)
 }
-

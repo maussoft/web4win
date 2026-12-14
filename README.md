@@ -169,7 +169,8 @@ have.
 | `internal/browser` | Loading a page with its style sheets and images, the start page, downloads |
 | `internal/raster` | Draws the operations into an image with the Go fonts (for tests and web4png) |
 | `internal/icons` | The Fluent icons of the toolbar buttons, drawn at the size the screen needs |
-| `internal/ui` | The window: tabs, toolbar, address bar, page view, GDI fonts and painting |
+| `internal/app` | The browser without its window: tabs, navigation, commands, menus and scrolling, with the interfaces that a window implements |
+| `internal/ui` | The window on Windows: tab strip, toolbar, address bar, page view, GDI fonts and painting |
 | `internal/svg` | SVG images, drawn with oksvg |
 
 ## Licenses

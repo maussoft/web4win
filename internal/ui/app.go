@@ -3,77 +3,31 @@
 package ui
 
 import (
-	"context"
-	"errors"
-	"fmt"
-	"html"
-	"net/url"
 	"os"
-	"path/filepath"
-	"runtime/debug"
 	"strings"
 	"sync"
 	"syscall"
 	"unsafe"
 
+	"github.com/maussoft/web4win/internal/app"
 	"github.com/maussoft/web4win/internal/browser"
 	"github.com/maussoft/web4win/internal/engine"
 	"github.com/maussoft/web4win/internal/fetch"
 	"github.com/rodrigocfd/windigo/co"
 	"github.com/rodrigocfd/windigo/ui"
 	"github.com/rodrigocfd/windigo/win"
-	xhtml "golang.org/x/net/html"
-	"golang.org/x/net/html/atom"
 )
 
 const (
-	appName = "web4win"
+	appName = app.Name
 	iconID  = 1
 
 	timerRender = 1
 	wmRun       = wmApp + 1
 )
 
-// Commands of the accelerators and menus.
-const (
-	cmdBack uint16 = 0x9000 + iota
-	cmdForward
-	cmdReload
-	cmdStop
-	cmdHome
-	cmdAddress
-	cmdZoomIn
-	cmdZoomOut
-	cmdZoomReset
-	cmdNewWindow
-	cmdClose
-	cmdViewSource
-	cmdCopy
-	cmdSelectAll
-	cmdDownloads
-	cmdOpenLink
-	cmdOpenLinkNew
-	cmdCopyLink
-	cmdMenu
-	cmdCheckUpdates
-	cmdSaveLink
-	cmdAbout
-	cmdFind
-	cmdNewTab
-	cmdCloseTab
-	cmdNextTab
-	cmdPrevTab
-	cmdLastTab
-	cmdReopenTab
-	cmdOpenLinkTab
-	cmdTabReload
-	cmdTabDuplicate
-	cmdTabClose
-	cmdTabCloseOthers
-	cmdTab1 // to cmdTab1+7: Ctrl+1 to Ctrl+8
-)
-
-// App is the browser window.
+// App is the browser window. The browser in it, with its tabs and commands,
+// is b; App is its app.Window.
 type App struct {
 	wnd      *ui.Main
 	back     *ui.Button
@@ -83,22 +37,13 @@ type App struct {
 	menu     *ui.Button // the menu button right of the address bar
 	drop     *ui.Button // the arrow that shows the history of the address bar
 	addr     *ui.Edit
-	history  *browser.History
 	sug      *suggest
 	view     *View
 	sb       *ui.StatusBar
 	version  string
 	barFont  uintptr
-	client   *fetch.Client
 	fonts    *gdiFonts
-	ctxLink  *engine.Link
-	dlStatus string
-
-	tabs     []*Tab
-	cur      *Tab            // the tab shown
-	opened   int             // tabs opened from links of cur, placed after it
-	closed   []fetch.Request // of closed tabs, to open again
-	ctxTab   *Tab            // of the tab menu
+	b        *app.Browser
 	hover    stripHit
 	tracking bool
 
@@ -108,8 +53,7 @@ type App struct {
 
 // Run shows the window and returns the exit code.
 func Run(version, start string) int {
-	a := &App{version: version, client: fetch.New(), hover: noHit}
-	a.history = browser.OpenHistory(browser.HistoryPath())
+	a := &App{version: version, hover: noHit}
 	if start == "" {
 		start = "about:home"
 	}
@@ -136,6 +80,9 @@ func Run(version, start string) int {
 	a.sb = ui.NewStatusBar(a.wnd, ui.OptsStatusBar().
 		FlexPart(1, "").
 		FixedPart(ui.DpiX(360), ""))
+	a.sug = &suggest{a: a, hover: -1}
+	a.b = app.New(a, a.view, addressBar{a.addr}, a.sug, browser.OpenHistory(browser.HistoryPath()), fetch.New())
+	a.sug.m = a.b.Sug
 	a.events(start)
 	a.stripEvents()
 	return a.wnd.RunAsMain()
@@ -146,49 +93,49 @@ func accelerators() win.HACCEL {
 	const alt = co.ACCELF_VIRTKEY | co.ACCELF_ALT
 	const vk = co.ACCELF_VIRTKEY
 	keys := []win.ACCEL{
-		win.ACCEL{FVirt: alt, Key: co.VK_LEFT, Cmd: cmdBack},
-		win.ACCEL{FVirt: alt, Key: co.VK_RIGHT, Cmd: cmdForward},
-		win.ACCEL{FVirt: vk, Key: co.VK_BROWSER_BACK, Cmd: cmdBack},
-		win.ACCEL{FVirt: vk, Key: co.VK_BROWSER_FORWARD, Cmd: cmdForward},
-		win.ACCEL{FVirt: vk, Key: co.VK_F5, Cmd: cmdReload},
-		win.ACCEL{FVirt: ctrl, Key: co.VK('R'), Cmd: cmdReload},
-		win.ACCEL{FVirt: alt, Key: co.VK_HOME, Cmd: cmdHome},
-		win.ACCEL{FVirt: alt, Key: co.VK('F'), Cmd: cmdMenu},
-		win.ACCEL{FVirt: ctrl, Key: co.VK('L'), Cmd: cmdAddress},
-		win.ACCEL{FVirt: alt, Key: co.VK('D'), Cmd: cmdAddress},
-		win.ACCEL{FVirt: vk, Key: co.VK_F6, Cmd: cmdAddress},
-		win.ACCEL{FVirt: ctrl, Key: co.VK_OEM_PLUS, Cmd: cmdZoomIn},
-		win.ACCEL{FVirt: ctrl, Key: co.VK_ADD, Cmd: cmdZoomIn},
-		win.ACCEL{FVirt: ctrl, Key: co.VK_OEM_MINUS, Cmd: cmdZoomOut},
-		win.ACCEL{FVirt: ctrl, Key: co.VK_SUBTRACT, Cmd: cmdZoomOut},
-		win.ACCEL{FVirt: ctrl, Key: co.VK('0'), Cmd: cmdZoomReset},
-		win.ACCEL{FVirt: ctrl, Key: co.VK_NUMPAD0, Cmd: cmdZoomReset},
-		win.ACCEL{FVirt: ctrl, Key: co.VK('N'), Cmd: cmdNewWindow},
-		win.ACCEL{FVirt: ctrl, Key: co.VK('W'), Cmd: cmdCloseTab},
-		win.ACCEL{FVirt: ctrl, Key: co.VK_F4, Cmd: cmdCloseTab},
-		win.ACCEL{FVirt: ctrl, Key: co.VK('T'), Cmd: cmdNewTab},
-		win.ACCEL{FVirt: ctrl | co.ACCELF_SHIFT, Key: co.VK('T'), Cmd: cmdReopenTab},
-		win.ACCEL{FVirt: ctrl, Key: co.VK_TAB, Cmd: cmdNextTab},
-		win.ACCEL{FVirt: ctrl | co.ACCELF_SHIFT, Key: co.VK_TAB, Cmd: cmdPrevTab},
-		win.ACCEL{FVirt: ctrl, Key: co.VK_NEXT, Cmd: cmdNextTab},
-		win.ACCEL{FVirt: ctrl, Key: co.VK_PRIOR, Cmd: cmdPrevTab},
-		win.ACCEL{FVirt: ctrl, Key: co.VK('9'), Cmd: cmdLastTab},
-		win.ACCEL{FVirt: ctrl, Key: co.VK('U'), Cmd: cmdViewSource},
-		win.ACCEL{FVirt: ctrl, Key: co.VK('J'), Cmd: cmdDownloads},
-		win.ACCEL{FVirt: vk, Key: co.VK_ESCAPE, Cmd: cmdStop},
-		win.ACCEL{FVirt: ctrl, Key: co.VK('C'), Cmd: cmdCopy},
-		win.ACCEL{FVirt: ctrl, Key: co.VK_INSERT, Cmd: cmdCopy},
-		win.ACCEL{FVirt: ctrl, Key: co.VK('A'), Cmd: cmdSelectAll},
+		win.ACCEL{FVirt: alt, Key: co.VK_LEFT, Cmd: uint16(app.CmdBack)},
+		win.ACCEL{FVirt: alt, Key: co.VK_RIGHT, Cmd: uint16(app.CmdForward)},
+		win.ACCEL{FVirt: vk, Key: co.VK_BROWSER_BACK, Cmd: uint16(app.CmdBack)},
+		win.ACCEL{FVirt: vk, Key: co.VK_BROWSER_FORWARD, Cmd: uint16(app.CmdForward)},
+		win.ACCEL{FVirt: vk, Key: co.VK_F5, Cmd: uint16(app.CmdReload)},
+		win.ACCEL{FVirt: ctrl, Key: co.VK('R'), Cmd: uint16(app.CmdReload)},
+		win.ACCEL{FVirt: alt, Key: co.VK_HOME, Cmd: uint16(app.CmdHome)},
+		win.ACCEL{FVirt: alt, Key: co.VK('F'), Cmd: uint16(app.CmdMenu)},
+		win.ACCEL{FVirt: ctrl, Key: co.VK('L'), Cmd: uint16(app.CmdAddress)},
+		win.ACCEL{FVirt: alt, Key: co.VK('D'), Cmd: uint16(app.CmdAddress)},
+		win.ACCEL{FVirt: vk, Key: co.VK_F6, Cmd: uint16(app.CmdAddress)},
+		win.ACCEL{FVirt: ctrl, Key: co.VK_OEM_PLUS, Cmd: uint16(app.CmdZoomIn)},
+		win.ACCEL{FVirt: ctrl, Key: co.VK_ADD, Cmd: uint16(app.CmdZoomIn)},
+		win.ACCEL{FVirt: ctrl, Key: co.VK_OEM_MINUS, Cmd: uint16(app.CmdZoomOut)},
+		win.ACCEL{FVirt: ctrl, Key: co.VK_SUBTRACT, Cmd: uint16(app.CmdZoomOut)},
+		win.ACCEL{FVirt: ctrl, Key: co.VK('0'), Cmd: uint16(app.CmdZoomReset)},
+		win.ACCEL{FVirt: ctrl, Key: co.VK_NUMPAD0, Cmd: uint16(app.CmdZoomReset)},
+		win.ACCEL{FVirt: ctrl, Key: co.VK('N'), Cmd: uint16(app.CmdNewWindow)},
+		win.ACCEL{FVirt: ctrl, Key: co.VK('W'), Cmd: uint16(app.CmdCloseTab)},
+		win.ACCEL{FVirt: ctrl, Key: co.VK_F4, Cmd: uint16(app.CmdCloseTab)},
+		win.ACCEL{FVirt: ctrl, Key: co.VK('T'), Cmd: uint16(app.CmdNewTab)},
+		win.ACCEL{FVirt: ctrl | co.ACCELF_SHIFT, Key: co.VK('T'), Cmd: uint16(app.CmdReopenTab)},
+		win.ACCEL{FVirt: ctrl, Key: co.VK_TAB, Cmd: uint16(app.CmdNextTab)},
+		win.ACCEL{FVirt: ctrl | co.ACCELF_SHIFT, Key: co.VK_TAB, Cmd: uint16(app.CmdPrevTab)},
+		win.ACCEL{FVirt: ctrl, Key: co.VK_NEXT, Cmd: uint16(app.CmdNextTab)},
+		win.ACCEL{FVirt: ctrl, Key: co.VK_PRIOR, Cmd: uint16(app.CmdPrevTab)},
+		win.ACCEL{FVirt: ctrl, Key: co.VK('9'), Cmd: uint16(app.CmdLastTab)},
+		win.ACCEL{FVirt: ctrl, Key: co.VK('U'), Cmd: uint16(app.CmdViewSource)},
+		win.ACCEL{FVirt: ctrl, Key: co.VK('J'), Cmd: uint16(app.CmdDownloads)},
+		win.ACCEL{FVirt: vk, Key: co.VK_ESCAPE, Cmd: uint16(app.CmdStop)},
+		win.ACCEL{FVirt: ctrl, Key: co.VK('C'), Cmd: uint16(app.CmdCopy)},
+		win.ACCEL{FVirt: ctrl, Key: co.VK_INSERT, Cmd: uint16(app.CmdCopy)},
+		win.ACCEL{FVirt: ctrl, Key: co.VK('A'), Cmd: uint16(app.CmdSelectAll)},
 	}
 	for i := range 8 {
-		keys = append(keys, win.ACCEL{FVirt: ctrl, Key: co.VK('1' + i), Cmd: cmdTab1 + uint16(i)})
+		keys = append(keys, win.ACCEL{FVirt: ctrl, Key: co.VK('1' + i), Cmd: uint16(app.CmdTab1) + uint16(i)})
 	}
 	h, _ := win.CreateAcceleratorTable(keys...)
 	return h
 }
 
-// post runs f on the UI thread.
-func (a *App) post(f func()) {
+// Post implements app.Window.
+func (a *App) Post(f func()) {
 	a.mu.Lock()
 	a.queue = append(a.queue, f)
 	a.mu.Unlock()
@@ -211,14 +158,13 @@ func (a *App) events(start string) {
 		sendMessage(uintptr(a.addr.Hwnd()), wmSetFont, a.barFont, 1)
 		procSetWindowSubclass.Call(uintptr(a.addr.Hwnd()), addrSubclass, 0x4144, 0)
 		addrOwner = a
-		a.sug = newSuggest(a)
+		a.sug.create()
 		a.layout()
-		a.updateButtons()
 		a.wnd.Hwnd().PostMessage(co.WM(wmApp+2), 0, 0)
 		return 0
 	})
 	on.Wm(co.WM(wmApp+2), func(_ ui.Wm) uintptr {
-		a.newTab(start, 0, true)
+		a.b.NewTab(start, 0, true)
 		return 0
 	})
 	on.Wm(co.WM(wmRun), func(_ ui.Wm) uintptr {
@@ -231,9 +177,9 @@ func (a *App) events(start string) {
 		}
 		return 0
 	})
-	on.WmMove(func(_ ui.WmMove) { a.sug.hide() })
+	on.WmMove(func(_ ui.WmMove) { a.b.Sug.Hide() })
 	on.WmSize(func(p ui.WmSize) {
-		a.sug.hide()
+		a.b.Sug.Hide()
 		if p.Request() != co.SIZE_REQ_MINIMIZED {
 			a.layout()
 		}
@@ -252,26 +198,17 @@ func (a *App) events(start string) {
 		p.Info().PtMinTrackSize = win.POINT{X: int32(ui.DpiX(320)), Y: int32(ui.DpiY(200))}
 	})
 	on.WmDestroy(func() {
-		for _, t := range a.tabs {
-			t.close()
-		}
+		a.b.Shutdown()
 	})
 	on.WmTimer(timerRender, func() {
 		a.wnd.Hwnd().KillTimer(timerRender)
-		a.render(true)
-		a.cur.loadImages()
+		a.b.RenderLoaded()
 	})
-	a.back.On().BnClicked(func() { a.cur.goBack() })
-	a.forward.On().BnClicked(func() { a.cur.goForward() })
-	a.reload.On().BnClicked(func() {
-		if a.cur.loading {
-			a.cur.stop()
-		} else {
-			a.cur.reloadPage()
-		}
-	})
-	a.home.On().BnClicked(func() { a.cur.open("about:home", true) })
-	a.menu.On().BnClicked(a.showMenu)
+	a.back.On().BnClicked(func() { a.b.Run(app.CmdBack) })
+	a.forward.On().BnClicked(func() { a.b.Run(app.CmdForward) })
+	a.reload.On().BnClicked(a.b.ReloadOrStop)
+	a.home.On().BnClicked(func() { a.b.Run(app.CmdHome) })
+	a.menu.On().BnClicked(a.ShowMenu)
 	a.drop.On().BnClicked(func() {
 		// A click that closed the list only gives the focus back.
 		closed := a.sug.byDrop
@@ -279,158 +216,41 @@ func (a *App) events(start string) {
 		a.addr.Hwnd().SetFocus()
 		if !closed {
 			a.addr.SetSelection(0, -1)
-			a.sug.openList(false)
+			a.b.Sug.Open(false)
 		}
 	})
 
-	cmds := map[uint16]func(){
-		cmdBack:         func() { a.cur.goBack() },
-		cmdMenu:         a.showMenu,
-		cmdCheckUpdates: a.checkForUpdates,
-		cmdForward:      func() { a.cur.goForward() },
-		cmdReload:       func() { a.cur.reloadPage() },
-		cmdStop: func() {
-			focus, _, _ := procGetFocus.Call()
-			if focus == uintptr(a.addr.Hwnd()) && a.sug.visible() {
-				// Escape closes the history list first.
-				a.sug.cancel()
-				return
-			}
-			if focus == uintptr(a.addr.Hwnd()) && !a.cur.loading {
-				// Escape in the address bar undoes the typing.
-				a.cur.showAddress()
-				a.addr.SetSelection(0, -1)
-				return
-			}
-			a.cur.stop()
-		},
-		cmdHome: func() { a.cur.open("about:home", true) },
-		cmdAddress: func() {
-			a.addr.Hwnd().SetFocus()
-			a.addr.SetSelection(0, -1)
-		},
-		cmdZoomIn:    func() { a.setZoom(a.cur.zoom + 10) },
-		cmdZoomOut:   func() { a.setZoom(a.cur.zoom - 10) },
-		cmdZoomReset: func() { a.setZoom(100) },
-		cmdNewWindow: func() { a.newWindow("about:home") },
-		cmdClose:     func() { a.wnd.Hwnd().SendMessage(co.WM_CLOSE, 0, 0) },
-		cmdNewTab:    func() { a.newTab("about:home", len(a.tabs), true) },
-		cmdCloseTab:  func() { a.closeTab(a.cur) },
-		cmdNextTab:   func() { a.switchTo(a.tabs[(a.tabIndex(a.cur)+1)%len(a.tabs)]) },
-		cmdPrevTab:   func() { a.switchTo(a.tabs[(a.tabIndex(a.cur)+len(a.tabs)-1)%len(a.tabs)]) },
-		cmdLastTab:   func() { a.switchTo(a.tabs[len(a.tabs)-1]) },
-		cmdReopenTab: a.reopenTab,
-		cmdTabReload: func() {
-			if a.ctxTab != nil {
-				a.ctxTab.reloadPage()
-			}
-		},
-		cmdTabDuplicate: func() {
-			if t := a.ctxTab; t != nil && t.index >= 0 {
-				n := a.newTabReq(t.history[t.index].req, a.tabIndex(t)+1, true)
-				n.zoom = t.zoom
-			}
-		},
-		cmdTabClose: func() {
-			if a.ctxTab != nil {
-				a.closeTab(a.ctxTab)
-			}
-		},
-		cmdTabCloseOthers: func() {
-			for _, t := range append([]*Tab(nil), a.tabs...) {
-				if t != a.ctxTab {
-					a.closeTab(t)
-				}
-			}
-		},
-		cmdViewSource: func() {
-			if d := a.cur.doc; d != nil && !strings.HasPrefix(d.URL, "about:") {
-				a.newTab("view-source:"+a.cur.currentURL(), a.tabIndex(a.cur)+1, true)
-			}
-		},
-		cmdCopy: a.copySelection,
-		cmdSelectAll: func() {
-			if focus, _, _ := procGetFocus.Call(); focus != uintptr(a.view.Hwnd()) {
-				sendMessage(focus, 0x00B1, 0, ^uintptr(0)) // EM_SETSEL all in the edit that has the focus
-				return
-			}
-			a.view.SelectAll()
-		},
-		cmdDownloads: func() { shellOpen(uintptr(a.wnd.Hwnd()), browser.DownloadsDir()) },
-		cmdOpenLink: func() {
-			if a.ctxLink != nil {
-				a.cur.followLink(a.ctxLink.URL)
-			}
-		},
-		cmdOpenLinkTab: func() {
-			if a.ctxLink != nil {
-				a.openInTab(a.ctxLink.URL)
-			}
-		},
-		cmdOpenLinkNew: func() {
-			if a.ctxLink != nil {
-				a.newWindow(a.ctxLink.URL)
-			}
-		},
-		cmdCopyLink: func() {
-			if a.ctxLink != nil {
-				copyText(uintptr(a.wnd.Hwnd()), a.ctxLink.URL)
-			}
-		},
-		cmdSaveLink: func() {
-			if a.ctxLink != nil {
-				a.saveLink(a.ctxLink.URL)
-			}
-		},
-		cmdAbout: a.about,
-	}
-	for i := range 8 {
-		cmds[cmdTab1+uint16(i)] = func() {
-			if i < len(a.tabs) {
-				a.switchTo(a.tabs[i])
-			}
-		}
-	}
-	for id, f := range cmds {
-		on.WmCommandAccelMenu(id, f)
+	for c := app.CmdBack; c < app.CmdEnd; c++ {
+		on.WmCommandAccelMenu(uint16(c), func() { a.run(c) })
 	}
 
 	v := a.view
-	v.OnResize = func() { a.render(true) }
-	v.OnHover = func(u string) {
-		if u == "" {
-			a.sbText(0, a.cur.status)
-		} else {
-			a.sbText(0, u)
+	v.OnResize = func() { a.b.Render(true) }
+	v.OnHover = a.b.Hover
+	v.OnLink = a.b.ClickLink
+	v.OnControl = a.b.Control
+	v.OnSubmit = a.b.SubmitField
+	v.OnEdit = a.b.Edit
+	v.OnContext = func(pt win.POINT, l *engine.Link) { a.popup(a.b.PageMenu(l), pt) }
+	v.OnBack = func() { a.b.Run(app.CmdBack) }
+	v.OnForward = func() { a.b.Run(app.CmdForward) }
+	v.OnZoom = a.b.Zoom
+}
+
+// run runs a command. Copy and select all are for the edit that has the
+// focus, if any.
+func (a *App) run(c app.Command) {
+	if c == app.CmdCopy || c == app.CmdSelectAll {
+		if focus, _, _ := procGetFocus.Call(); focus != uintptr(a.view.Hwnd()) {
+			if c == app.CmdCopy {
+				sendMessage(focus, 0x0301, 0, 0) // WM_COPY
+			} else {
+				sendMessage(focus, 0x00B1, 0, ^uintptr(0)) // EM_SETSEL all
+			}
+			return
 		}
 	}
-	v.OnLink = func(l *engine.Link, where int) {
-		switch {
-		case l.Node != nil && engine.Attr(l.Node, "download") != "":
-			a.saveLink(l.URL)
-		case where == linkNewWindow:
-			a.newWindow(l.URL)
-		case where == linkNewTab:
-			a.openInTab(l.URL)
-		default:
-			a.cur.followLink(l.URL)
-		}
-	}
-	v.OnControl = a.control
-	v.OnSubmit = func(n *xhtml.Node) {
-		if a.cur.doc != nil {
-			a.submit(engine.FormOf(n), nil)
-		}
-	}
-	v.OnEdit = func(n *xhtml.Node, text string) {
-		if a.cur.doc != nil {
-			a.cur.doc.SetValue(n, strings.ReplaceAll(text, "\r\n", "\n"))
-		}
-	}
-	v.OnContext = a.contextMenu
-	v.OnBack = func() { a.cur.goBack() }
-	v.OnForward = func() { a.cur.goForward() }
-	v.OnZoom = func(dir int) { a.setZoom(a.cur.zoom + 10*dir) }
+	a.b.Run(c)
 }
 
 func (a *App) barHeight() int { return ui.DpiY(38) }
@@ -468,267 +288,68 @@ func (a *App) sbText(part int, s string) {
 	sendMessage(uintptr(a.sb.Hwnd()), 0x040B, uintptr(part), uintptr(unsafe.Pointer(utf16Ptr(s)))) // SB_SETTEXTW
 }
 
-func (a *App) setDownloadStatus(s string) {
-	a.dlStatus = s
-	a.sbText(1, s)
+// ---- app.Window ----
+
+// RenderSoon implements app.Window.
+func (a *App) RenderSoon() { a.wnd.Hwnd().SetTimer(timerRender, 120) }
+
+// Fonts implements app.Window.
+func (a *App) Fonts() engine.FontSource {
+	if a.fonts == nil {
+		return nil
+	}
+	return a.fonts
 }
 
-func (a *App) updateButtons() {
-	t := a.cur
-	if t == nil {
-		return
-	}
-	a.back.Hwnd().EnableWindow(t.index > 0)
-	a.forward.Hwnd().EnableWindow(t.index < len(t.history)-1)
-	if t.loading {
+// Scale implements app.Window.
+func (a *App) Scale() float64 { return float64(ui.DpiX(96)) / 96 }
+
+// SetTitle implements app.Window.
+func (a *App) SetTitle(s string) { a.wnd.Hwnd().SetWindowText(s) }
+
+// SetStatus implements app.Window.
+func (a *App) SetStatus(s string) { a.sbText(0, s) }
+
+// SetDownloadStatus implements app.Window.
+func (a *App) SetDownloadStatus(s string) { a.sbText(1, s) }
+
+// SetButtons implements app.Window.
+func (a *App) SetButtons(back, forward, loading bool) {
+	a.back.Hwnd().EnableWindow(back)
+	a.forward.Hwnd().EnableWindow(forward)
+	if loading {
 		setButtonIcon(a.reload, "dismiss")
 	} else {
 		setButtonIcon(a.reload, "arrow_clockwise")
 	}
 }
 
-// updateTitle shows the title of the page of the active tab in the title
-// bar.
-func (a *App) updateTitle() {
-	if title := a.cur.title(); a.cur.doc != nil && title != "New tab" {
-		a.wnd.Hwnd().SetWindowText(title + " - " + appName)
-	} else {
-		a.wnd.Hwnd().SetWindowText(appName)
-	}
-}
-
-func (a *App) dpiScale() float64 { return float64(ui.DpiX(96)) / 96 }
-
-func (a *App) setZoom(z int) {
-	t := a.cur
-	z = max(30, min(300, z))
-	if z == t.zoom {
-		return
-	}
-	frac := 0.0
-	if p := a.view.Page(); p != nil && p.H > 0 {
-		frac = a.view.ScrollY() / p.H
-	}
-	t.zoom = z
-	a.render(true)
-	if p := a.view.Page(); p != nil {
-		a.view.ScrollTo(frac * p.H)
-	}
-	t.setStatus(fmt.Sprintf("Zoom %d%%", z))
-}
-
-// render lays out the document of the active tab for the current size and
-// shows it.
-func (a *App) render(keepScroll bool) {
-	t := a.cur
-	if t == nil || a.fonts == nil {
-		return
-	}
-	if t.doc == nil {
-		a.view.SetPage(nil, false)
-		return
-	}
-	a.view.FlushEdits()
-	w, h := a.view.Size()
-	if w <= 0 || h <= 0 {
-		return
-	}
-	a.view.SetPage(a.safeRender(t.doc, w, h, t.scale()), keepScroll)
-}
-
-// safeRender lays out doc. A bug in the layout of one page shows an error
-// page instead of ending the program.
-func (a *App) safeRender(doc *engine.Document, w, h, scale float64) (page *engine.Page) {
-	defer func() {
-		if r := recover(); r != nil {
-			msg := fmt.Sprintf("web4win could not lay out this page: %v\n\n%s", r, debug.Stack())
-			errDoc := engine.ParseString(errorPage(doc.URL, errors.New(msg)), doc.URL)
-			page = errDoc.Render(a.fonts, w, h, scale)
-			page.Doc = doc
-		}
-	}()
-	return doc.Render(a.fonts, w, h, scale)
-}
-
-// searchURL is where what is typed in the address bar is looked up when
-// it is not an address.
-const searchURL = "https://html.duckduckgo.com/html/?q="
-
-func normalizeInput(text string) string {
-	t := strings.TrimSpace(text)
-	if t == "" {
-		return "about:home"
-	}
-	lower := strings.ToLower(t)
-	for _, p := range []string{"http://", "https://", "file:", "about:", "data:", "view-source:"} {
-		if strings.HasPrefix(lower, p) {
-			return t
-		}
-	}
-	// A Windows path.
-	if len(t) > 2 && t[1] == ':' && (t[2] == '\\' || t[2] == '/') || strings.HasPrefix(t, `\\`) {
-		return "file:///" + filepath.ToSlash(t)
-	}
-	if !strings.ContainsAny(t, " ") && (strings.Contains(t, ".") || strings.HasPrefix(lower, "localhost")) {
-		return "https://" + t
-	}
-	return searchURL + url.QueryEscape(t)
-}
-
-func (a *App) scrollToFragment(frag string) {
-	if frag == "" || a.view.Page() == nil {
-		return
-	}
-	name, _ := url.PathUnescape(frag)
-	if y, ok := a.view.Page().Anchor(name); ok {
-		a.view.ScrollTo(y)
-	} else if name == "top" {
-		a.view.ScrollTo(0)
-	}
-}
-
-// ---- tabs ----
-
-func (a *App) tabIndex(t *Tab) int {
-	for i, x := range a.tabs {
-		if x == t {
-			return i
-		}
-	}
-	return -1
-}
-
-// newTab opens text (as typed in the address bar) in a new tab at
-// position at.
-func (a *App) newTab(text string, at int, activate bool) *Tab {
-	return a.newTabReq(fetch.Request{URL: normalizeInput(text)}, at, activate)
-}
-
-func (a *App) newTabReq(req fetch.Request, at int, activate bool) *Tab {
-	t := newTab(a)
-	at = max(0, min(at, len(a.tabs)))
-	a.tabs = append(a.tabs[:at], append([]*Tab{t}, a.tabs[at:]...)...)
-	if activate || a.cur == nil {
-		a.switchTo(t)
-	}
-	t.navigate(req, true)
-	a.invalidateStrip()
-	return t
-}
-
-// openInTab opens a link of the active page in a new tab in the
-// background, after the tabs opened from it before.
-func (a *App) openInTab(u string) {
-	a.opened++
-	t := newTab(a)
-	at := min(a.tabIndex(a.cur)+a.opened, len(a.tabs))
-	a.tabs = append(a.tabs[:at], append([]*Tab{t}, a.tabs[at:]...)...)
-	t.navigate(fetch.Request{URL: u, Referer: a.cur.currentURL()}, true)
-	a.invalidateStrip()
-}
-
-// switchTo shows tab t.
-func (a *App) switchTo(t *Tab) {
-	if t == a.cur {
-		return
-	}
-	a.opened = 0
-	if old := a.cur; old != nil && !old.closed {
-		a.view.FlushEdits() // into the document of the old tab
-		old.sx, old.sy = a.view.sx, a.view.sy
-	}
-	a.cur = t
-	a.sug.hide()
-	a.view.SetPage(nil, false)
-	a.view.sx, a.view.sy = t.sx, t.sy
-	a.render(true)
-	a.addr.SetText(t.address)
-	a.sbText(0, t.status)
-	a.updateButtons()
-	a.updateTitle()
-	a.invalidateStrip()
-	if t.doc == nil || t.address == "" {
-		a.addr.Hwnd().SetFocus()
-		a.addr.SetSelection(0, -1)
-	} else {
-		a.view.Hwnd().SetFocus()
-	}
-	t.loadImages()
-}
-
-// closeTab closes a tab, and the window with its last tab.
-func (a *App) closeTab(t *Tab) {
-	i := a.tabIndex(t)
-	if i < 0 {
-		return
-	}
-	if t.index >= 0 {
-		a.closed = append(a.closed, t.history[t.index].req)
-		if len(a.closed) > 25 {
-			a.closed = a.closed[1:]
-		}
-	}
-	if len(a.tabs) == 1 {
-		a.wnd.Hwnd().SendMessage(co.WM_CLOSE, 0, 0)
-		return
-	}
-	if t == a.cur {
-		a.view.FlushEdits()
-	}
-	t.close()
-	a.tabs = append(a.tabs[:i], a.tabs[i+1:]...)
-	if t == a.cur {
-		a.cur = nil
-		a.switchTo(a.tabs[min(i, len(a.tabs)-1)])
-	}
-	if a.hover.tab >= len(a.tabs) {
+// TabsChanged implements app.Window.
+func (a *App) TabsChanged() {
+	if a.hover.tab >= len(a.b.Tabs()) {
 		a.hover = noHit
 	}
 	a.invalidateStrip()
 }
 
-// dropEmpty closes a tab that was opened for a download or a link to
-// another program, and so has no page.
-func (a *App) dropEmpty(t *Tab) {
-	if t.doc == nil && len(a.tabs) > 1 {
-		t.index = -1 // nothing to reopen
-		a.closeTab(t)
-	}
+// ShowError implements app.Window.
+func (a *App) ShowError(text string) {
+	messageBox(uintptr(a.wnd.Hwnd()), text, appName, 0x10) // MB_ICONERROR
 }
 
-func (a *App) reopenTab() {
-	if n := len(a.closed); n > 0 {
-		req := a.closed[n-1]
-		a.closed = a.closed[:n-1]
-		a.newTabReq(req, a.tabIndex(a.cur)+1, true)
-	}
+// Confirm implements app.Window.
+func (a *App) Confirm(title, text string) bool {
+	return messageBox(uintptr(a.wnd.Hwnd()), text, title, 0x04|0x20) == 6 // MB_YESNO|MB_ICONQUESTION, IDYES
 }
 
-// tabMenu is the menu of a tab, at pt.
-func (a *App) tabMenu(t *Tab, pt win.POINT) {
-	a.ctxTab = t
-	m, _ := win.CreatePopupMenu()
-	defer m.DestroyMenu()
-	appendMenu(m, 0, uintptr(cmdNewTab), "&New tab\tCtrl+T")
-	appendMenu(m, 0x0800, 0, "")
-	appendMenu(m, 0, uintptr(cmdTabReload), "&Reload")
-	appendMenu(m, 0, uintptr(cmdTabDuplicate), "&Duplicate")
-	appendMenu(m, 0x0800, 0, "")
-	appendMenu(m, 0, uintptr(cmdTabClose), "&Close tab\tCtrl+W")
-	gray := uintptr(0)
-	if len(a.tabs) < 2 {
-		gray = 0x0001
-	}
-	appendMenu(m, gray, uintptr(cmdTabCloseOthers), "Close &other tabs")
-	gray = 0
-	if len(a.closed) == 0 {
-		gray = 0x0001
-	}
-	appendMenu(m, gray, uintptr(cmdReopenTab), "Reopen closed &tab\tCtrl+Shift+T")
-	procTrackPopupMenu.Call(uintptr(m), 0x0002, uintptr(pt.X), uintptr(pt.Y), 0, uintptr(a.wnd.Hwnd()), 0)
-}
+// CopyText implements app.Window.
+func (a *App) CopyText(s string) { copyText(uintptr(a.wnd.Hwnd()), s) }
 
-func (a *App) newWindow(u string) {
+// OpenExternal implements app.Window.
+func (a *App) OpenExternal(target string) bool { return shellOpen(uintptr(a.wnd.Hwnd()), target) }
+
+// OpenWindow implements app.Window.
+func (a *App) OpenWindow(u string) {
 	exe, err := os.Executable()
 	if err != nil {
 		return
@@ -736,249 +357,96 @@ func (a *App) newWindow(u string) {
 	shellRun(uintptr(a.wnd.Hwnd()), exe, `"`+strings.ReplaceAll(u, `"`, "%22")+`"`)
 }
 
-// ---- forms ----
+// Close implements app.Window.
+func (a *App) Close() { a.wnd.Hwnd().SendMessage(co.WM_CLOSE, 0, 0) }
 
-// control handles a click on a form control.
-func (a *App) control(c *engine.Control) {
-	doc := a.cur.doc
-	if doc == nil {
-		return
-	}
-	n := c.Node
-	switch c.Kind {
-	case engine.CtlCheckbox:
-		doc.SetChecked(n, !doc.IsChecked(n))
-		a.render(true)
-	case engine.CtlRadio:
-		doc.SetChecked(n, true)
-		a.render(true)
-	case engine.CtlSelect:
-		a.selectMenu(c)
-	case engine.CtlSubmit:
-		btn := n
-		if n.DataAtom != atom.Button && n.DataAtom != atom.Input {
-			btn = engine.ButtonAt(n)
-		}
-		if btn != nil {
-			a.submit(engine.FormOf(btn), btn)
-		}
-	case engine.CtlReset:
-		if f := engine.FormOf(n); f != nil {
-			doc.ResetForm(f)
-			a.view.clearEdits()
-			a.render(true)
-		}
-	}
-}
-
-func (a *App) submit(form, button *xhtml.Node) {
-	doc := a.cur.doc
-	if form == nil || doc == nil {
-		return
-	}
-	a.view.FlushEdits()
-	s := doc.Submit(form, button)
-	if s == nil {
-		return
-	}
-	req := fetch.Request{URL: s.URL, Method: s.Method, Body: s.Body, ContentType: s.ContentType, Referer: doc.URL}
-	a.cur.navigate(req, true)
-}
-
-func (a *App) selectMenu(c *engine.Control) {
-	opts := engine.SelectOptions(c.Node)
-	if len(opts) == 0 {
-		return
-	}
-	doc := a.cur.doc
-	m, _ := win.CreatePopupMenu()
-	defer m.DestroyMenu()
-	for i, o := range opts {
-		flags := uintptr(0)
-		if o.Selected {
-			flags |= 0x0008 // MF_CHECKED
-		}
-		if o.Disabled {
-			flags |= 0x0001 // MF_GRAYED
-		}
-		label := o.Label
-		if label == "" {
-			label = " "
-		}
-		appendMenu(m, flags, uintptr(i+1), strings.ReplaceAll(label, "&", "&&"))
-	}
-	pt := win.POINT{X: int32(c.R.X - a.view.sx), Y: int32(c.R.Y + c.R.H - a.view.sy)}
-	a.view.Hwnd().ClientToScreenPt(&pt)
-	r, _, _ := procTrackPopupMenu.Call(uintptr(m), 0x0100|0x0002, uintptr(pt.X), uintptr(pt.Y), 0, uintptr(a.wnd.Hwnd()), 0) // TPM_RETURNCMD|TPM_RIGHTBUTTON
-	if r == 0 {
-		return
-	}
-	doc.SelectOption(c.Node, int(r)-1)
-	a.render(true)
+// About implements app.Window.
+func (a *App) About() {
+	showAboutWindow(a.wnd, func(o *ui.VarOptsModal) *ui.Modal { return plainModal(a.wnd, o) },
+		a.version, "A web browser for Windows without JavaScript.", iconID, aboutLinkLight)
 }
 
 // ---- menus ----
 
-func (a *App) contextMenu(pt win.POINT, l *engine.Link) {
-	a.ctxLink = l
-	m, _ := win.CreatePopupMenu()
-	defer m.DestroyMenu()
-	gray := func(on bool) uintptr {
-		if on {
-			return 0
+// fillMenu adds items to m.
+func fillMenu(m win.HMENU, items []app.MenuItem) {
+	for _, it := range items {
+		if it.Label == "" {
+			appendMenu(m, 0x0800, 0, "") // MF_SEPARATOR
+			continue
 		}
-		return 0x0001
+		flags := uintptr(0)
+		if it.Checked {
+			flags |= 0x0008 // MF_CHECKED
+		}
+		if it.Disabled {
+			flags |= 0x0001 // MF_GRAYED
+		}
+		label := it.Label
+		if it.Key != "" {
+			label += "\t" + it.Key
+		}
+		appendMenu(m, flags, uintptr(it.Cmd), label)
 	}
-	if l != nil {
-		appendMenu(m, 0, uintptr(cmdOpenLink), "&Open link")
-		appendMenu(m, 0, uintptr(cmdOpenLinkTab), "Open link in new &tab")
-		appendMenu(m, 0, uintptr(cmdOpenLinkNew), "Open link in new &window")
-		appendMenu(m, 0, uintptr(cmdSaveLink), "&Save link as download")
-		appendMenu(m, 0, uintptr(cmdCopyLink), "Copy link &address")
-		appendMenu(m, 0x0800, 0, "")
-	}
-	t := a.cur
-	appendMenu(m, gray(t.index > 0), uintptr(cmdBack), "&Back\tAlt+Left")
-	appendMenu(m, gray(t.index < len(t.history)-1), uintptr(cmdForward), "&Forward\tAlt+Right")
-	appendMenu(m, 0, uintptr(cmdReload), "&Reload\tF5")
-	appendMenu(m, 0x0800, 0, "")
-	appendMenu(m, gray(a.view.SelectedText() != ""), uintptr(cmdCopy), "&Copy\tCtrl+C")
-	appendMenu(m, 0, uintptr(cmdSelectAll), "Select &all\tCtrl+A")
-	appendMenu(m, 0x0800, 0, "")
-	appendMenu(m, 0, uintptr(cmdZoomIn), "Zoom &in\tCtrl+Plus")
-	appendMenu(m, 0, uintptr(cmdZoomOut), "Zoom &out\tCtrl+Minus")
-	appendMenu(m, 0, uintptr(cmdZoomReset), "Actual si&ze\tCtrl+0")
-	appendMenu(m, 0x0800, 0, "")
-	appendMenu(m, 0, uintptr(cmdViewSource), "View page &source\tCtrl+U")
-	procTrackPopupMenu.Call(uintptr(m), 0x0002, uintptr(pt.X), uintptr(pt.Y), 0, uintptr(a.wnd.Hwnd()), 0)
 }
 
-// showMenu shows the menu of the menu button, under the button and
-// aligned to its right edge.
-func (a *App) showMenu() {
+// popup shows a menu at pt, whose commands come as messages.
+func (a *App) popup(items []app.MenuItem, pt win.POINT) {
 	m, _ := win.CreatePopupMenu()
 	defer m.DestroyMenu()
-	appendMenu(m, 0, uintptr(cmdNewTab), "New &tab\tCtrl+T")
-	appendMenu(m, 0, uintptr(cmdNewWindow), "&New window\tCtrl+N")
-	appendMenu(m, 0x0800, 0, "")
-	appendMenu(m, 0, uintptr(cmdZoomIn), "Zoom &in\tCtrl+Plus")
-	appendMenu(m, 0, uintptr(cmdZoomOut), "Zoom &out\tCtrl+Minus")
-	appendMenu(m, 0, uintptr(cmdZoomReset), "Actual si&ze\tCtrl+0")
-	appendMenu(m, 0x0800, 0, "")
-	appendMenu(m, 0, uintptr(cmdViewSource), "View page &source\tCtrl+U")
-	appendMenu(m, 0, uintptr(cmdDownloads), "Open &Downloads folder\tCtrl+J")
-	appendMenu(m, 0x0800, 0, "")
-	appendMenu(m, 0, uintptr(cmdCheckUpdates), "Check for &updates...")
-	appendMenu(m, 0, uintptr(cmdAbout), "&About "+appName)
+	fillMenu(m, items)
+	procTrackPopupMenu.Call(uintptr(m), 0x0002, uintptr(pt.X), uintptr(pt.Y), 0, uintptr(a.wnd.Hwnd()), 0) // TPM_RIGHTBUTTON
+}
+
+// ShowMenu shows the menu of the menu button, under the button and
+// aligned to its right edge.
+func (a *App) ShowMenu() {
+	m, _ := win.CreatePopupMenu()
+	defer m.DestroyMenu()
+	fillMenu(m, a.b.MainMenu())
 	rc, _ := a.menu.Hwnd().GetWindowRect()
 	// TPM_RIGHTALIGN | TPM_TOPALIGN | TPM_LEFTBUTTON
 	procTrackPopupMenu.Call(uintptr(m), 0x0008, uintptr(rc.Right), uintptr(rc.Bottom), 0, uintptr(a.wnd.Hwnd()), 0)
 }
 
-func (a *App) copySelection() {
-	if focus, _, _ := procGetFocus.Call(); focus != uintptr(a.view.Hwnd()) {
-		sendMessage(focus, 0x0301, 0, 0) // WM_COPY to the edit that has the focus
-		return
+// ChooseOption implements app.Window.
+func (a *App) ChooseOption(c *engine.Control, opts []app.MenuItem) int {
+	items := make([]app.MenuItem, len(opts))
+	for i, o := range opts {
+		o.Cmd = app.Command(i + 1)
+		o.Label = strings.ReplaceAll(o.Label, "&", "&&")
+		if o.Label == "" {
+			o.Label = " "
+		}
+		items[i] = o
 	}
-	if t := a.view.SelectedText(); t != "" {
-		copyText(uintptr(a.wnd.Hwnd()), t)
-	}
-}
-
-func (a *App) about() {
-	showAboutWindow(a.wnd, func(o *ui.VarOptsModal) *ui.Modal { return plainModal(a.wnd, o) },
-		a.version, "A web browser for Windows without JavaScript.", iconID, aboutLinkLight)
-}
-
-// ---- downloads ----
-
-func (a *App) saveLink(u string) {
-	go func() {
-		ctx := context.Background()
-		r, err := a.client.Open(ctx, fetch.Request{URL: u, Referer: a.cur.currentURL()})
-		a.post(func() {
-			if err != nil {
-				messageBox(uintptr(a.wnd.Hwnd()), "The download failed: "+err.Error(), appName, 0x10)
-				return
-			}
-			a.startDownload(r)
-		})
-	}()
-}
-
-func (a *App) startDownload(r *fetch.Response) {
-	name := r.Filename()
-	dir := browser.DownloadsDir()
-	a.setDownloadStatus("Downloading " + name)
-	go func() {
-		path, err := browser.Save(context.Background(), r, dir, func(done, total int64) {
-			a.post(func() {
-				if total > 0 {
-					a.setDownloadStatus(fmt.Sprintf("%s: %s of %s", name, mb(done), mb(total)))
-				} else {
-					a.setDownloadStatus(fmt.Sprintf("%s: %s", name, mb(done)))
-				}
-			})
-		})
-		a.post(func() {
-			if err != nil {
-				a.setDownloadStatus("Download failed: " + name)
-				messageBox(uintptr(a.wnd.Hwnd()), "The download of "+name+" failed:\n"+err.Error(), appName, 0x10)
-				return
-			}
-			a.setDownloadStatus("Downloaded " + filepath.Base(path))
-			msg := fmt.Sprintf("%s was saved in %s.\n\nOpen it now?", filepath.Base(path), filepath.Dir(path))
-			if strings.EqualFold(filepath.Ext(path), ".exe") || strings.EqualFold(filepath.Ext(path), ".msi") {
-				msg = fmt.Sprintf("%s was saved in %s.\n\nRun it now? Only run programs from sites you trust.", filepath.Base(path), filepath.Dir(path))
-			}
-			if messageBox(uintptr(a.wnd.Hwnd()), msg, "Download complete", 0x04|0x20) == 6 { // MB_YESNO|MB_ICONQUESTION, IDYES
-				if !shellOpen(uintptr(a.wnd.Hwnd()), path) {
-					shellOpen(uintptr(a.wnd.Hwnd()), filepath.Dir(path))
-				}
-			}
-		})
-	}()
-}
-
-func mb(n int64) string {
-	switch {
-	case n >= 1<<30:
-		return fmt.Sprintf("%.2f GB", float64(n)/(1<<30))
-	case n >= 1<<20:
-		return fmt.Sprintf("%.1f MB", float64(n)/(1<<20))
-	case n >= 1<<10:
-		return fmt.Sprintf("%.0f KB", float64(n)/(1<<10))
-	}
-	return fmt.Sprintf("%d bytes", n)
-}
-
-func errorPage(u string, err error) string {
-	return `<!doctype html><title>Cannot open page</title>
-<body style="font-family:'Segoe UI',sans-serif;margin:0;background:#f7f7f7">
-<div style="max-width:640px;margin:80px auto;padding:0 24px">
-<h1 style="font-weight:600;font-size:26px">This page cannot be opened</h1>
-<p style="color:#444">` + html.EscapeString(u) + `</p>
-<p style="color:#a00;white-space:pre-wrap">` + html.EscapeString(err.Error()) + `</p>
-<p><a href="` + html.EscapeString(u) + `">Try again</a></p>
-</div>`
+	m, _ := win.CreatePopupMenu()
+	defer m.DestroyMenu()
+	fillMenu(m, items)
+	pt := win.POINT{X: int32(c.R.X - a.view.SX), Y: int32(c.R.Y + c.R.H - a.view.SY)}
+	a.view.Hwnd().ClientToScreenPt(&pt)
+	r, _, _ := procTrackPopupMenu.Call(uintptr(m), 0x0100|0x0002, uintptr(pt.X), uintptr(pt.Y), 0, uintptr(a.wnd.Hwnd()), 0) // TPM_RETURNCMD|TPM_RIGHTBUTTON
+	return int(r) - 1
 }
 
 // ---- the address bar ----
 
-// openTyped opens what was typed in the address bar, or picked from its
-// list, and remembers it.
-func (a *App) openTyped(text string) {
-	a.sug.hide()
-	if u := normalizeInput(text); !strings.HasPrefix(u, searchURL) && a.history.Add(u, "") {
-		a.saveHistory()
-	}
-	a.cur.open(text, true)
-	a.view.Hwnd().SetFocus()
+// addressBar is the app.AddressBar on an edit control.
+type addressBar struct{ ed *ui.Edit }
+
+func (b addressBar) Text() string     { return windowText(uintptr(b.ed.Hwnd())) }
+func (b addressBar) SetText(s string) { b.ed.SetText(s) }
+func (b addressBar) SelectAll()       { b.ed.SetSelection(0, -1) }
+func (b addressBar) Focus()           { b.ed.Hwnd().SetFocus() }
+
+func (b addressBar) CaretToEnd() {
+	n := len(utf16(b.Text()))
+	b.ed.SetSelection(n, n)
 }
 
-// saveHistory writes the history of the address bar in the background.
-func (a *App) saveHistory() {
-	go a.history.Save()
+func (b addressBar) Focused() bool {
+	focus, _, _ := procGetFocus.Call()
+	return focus == uintptr(b.ed.Hwnd())
 }
 
 var addrOwner *App
@@ -1014,16 +482,11 @@ func newAddrSubclass() uintptr {
 				break
 			}
 			if wp == uintptr(co.VK_RETURN) {
-				a.openTyped(windowText(hwnd))
+				a.b.OpenTyped(windowText(hwnd))
 				return 0
 			}
 			if wp == uintptr(co.VK_ESCAPE) {
-				if a.sug.visible() {
-					a.sug.cancel()
-				} else {
-					a.cur.showAddress()
-					a.addr.SetSelection(0, -1)
-				}
+				a.b.EscapeAddress()
 				return 0
 			}
 			if wp == uintptr('A') && keyDown(co.VK_CONTROL) {
@@ -1045,9 +508,9 @@ func newAddrSubclass() uintptr {
 				a.sug.byDrop = false
 			}
 		case 0x0008: // WM_KILLFOCUS: the list closes, wp has the focus now
-			if a != nil && a.sug.visible() {
+			if a != nil && a.sug.Visible() {
 				a.sug.byDrop = wp == uintptr(a.drop.Hwnd())
-				a.sug.hide()
+				a.b.Sug.Hide()
 			}
 		case 0x0201: // WM_LBUTTONDOWN: select all on the first click
 			focus, _, _ := procGetFocus.Call()
@@ -1071,7 +534,7 @@ func (a *App) addrEdit(hwnd, msg, wp, lp uintptr) uintptr {
 	before := windowText(hwnd)
 	r, _, _ := procDefSubclassProc.Call(hwnd, msg, wp, lp)
 	if windowText(hwnd) != before {
-		a.sug.edited()
+		a.b.Sug.Edited()
 	}
 	return r
 }

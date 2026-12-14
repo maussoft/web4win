@@ -8,6 +8,7 @@ import (
 	"syscall"
 	"unsafe"
 
+	"github.com/maussoft/web4win/internal/app"
 	"github.com/maussoft/web4win/internal/css"
 	"github.com/maussoft/web4win/internal/engine"
 	"github.com/rodrigocfd/windigo/co"
@@ -20,25 +21,23 @@ import (
 // the engine, scrolls, follows links and puts native edit boxes over the
 // text fields of forms.
 type View struct {
-	ctl    *ui.Control
-	page   *engine.Page
+	ctl *ui.Control
+	app.Viewport
 	fonts  *gdiFonts
 	images *imageCache
-	sx, sy float64
 	cw, ch int32
 
 	memDC, memBmp, oldBmp uintptr
 	memW, memH            int32
 
-	hover     *engine.Link
-	hoverCtl  *engine.Control
-	pressed   bool
-	dragged   bool
-	downX     int32
-	downY     int32
-	selection engine.Rect // in page coordinates; W == 0 when none
-	tracking  bool
-	wheelAcc  int
+	hover    *engine.Link
+	hoverCtl *engine.Control
+	pressed  bool
+	dragged  bool
+	downX    int32
+	downY    int32
+	tracking bool
+	wheelAcc int
 
 	hbar          bool
 	edits         map[*html.Node]*editBox
@@ -86,27 +85,14 @@ func NewView(parent ui.Parent) *View {
 // Hwnd returns the window of the view.
 func (v *View) Hwnd() win.HWND { return v.ctl.Hwnd() }
 
-// Size returns the size of the area that shows the page.
-func (v *View) Size() (float64, float64) { return float64(v.cw), float64(v.ch) }
-
-// Page returns the page shown.
-func (v *View) Page() *engine.Page { return v.page }
-
 // SetPage shows a page. keepScroll keeps the scroll position (a relayout
 // of the same document); otherwise it goes to the top.
 func (v *View) SetPage(p *engine.Page, keepScroll bool) {
-	sameDoc := v.page != nil && p != nil && v.page.Doc == p.Doc
-	if !sameDoc {
-		v.clearEdits()
+	if !v.Show(p, keepScroll) {
+		v.ClearEdits()
 		v.images.clear()
-		v.selection = engine.Rect{}
 	}
-	v.page = p
 	v.hover, v.hoverCtl = nil, nil
-	if !keepScroll {
-		v.sx, v.sy = 0, 0
-	}
-	v.clampScroll()
 	v.syncEdits()
 	v.updateScrollBars()
 	v.Hwnd().InvalidateRect(nil, false)
@@ -114,24 +100,24 @@ func (v *View) SetPage(p *engine.Page, keepScroll bool) {
 
 // ScrollTo scrolls to a vertical position.
 func (v *View) ScrollTo(y float64) {
-	v.sy = y
-	v.clampScroll()
+	v.SY = y
+	v.Clamp()
 	v.scrolled()
 }
 
-// ScrollY returns the vertical scroll position.
-func (v *View) ScrollY() float64 { return v.sy }
+// Focus implements app.PageView.
+func (v *View) Focus() { v.Hwnd().SetFocus() }
 
 func (v *View) events() {
 	on := v.ctl.On()
 	on.WmCreate(func(_ ui.WmCreate) int {
 		v.memDC, _, _ = procCreateCompatibleDC.Call(0)
 		rc, _ := v.Hwnd().GetClientRect()
-		v.cw, v.ch = rc.Right, rc.Bottom
+		v.setSize(rc.Right, rc.Bottom)
 		return 0
 	})
 	on.WmDestroy(func() {
-		v.clearEdits()
+		v.ClearEdits()
 		v.images.clear()
 		if v.oldBmp != 0 {
 			procSelectObject.Call(v.memDC, v.oldBmp)
@@ -144,7 +130,7 @@ func (v *View) events() {
 		if sz.Cx == v.cw && sz.Cy == v.ch {
 			return
 		}
-		v.cw, v.ch = sz.Cx, sz.Cy
+		v.setSize(sz.Cx, sz.Cy)
 		if v.OnResize != nil {
 			v.OnResize()
 		}
@@ -197,9 +183,7 @@ func (v *View) events() {
 				v.dragged = true
 			}
 			if v.dragged {
-				x0, y0 := float64(min(pt.X, v.downX))+v.sx, float64(min(pt.Y, v.downY))+v.sy
-				x1, y1 := float64(max(pt.X, v.downX))+v.sx, float64(max(pt.Y, v.downY))+v.sy
-				v.selection = engine.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}
+				v.Drag(float64(pt.X), float64(pt.Y), float64(v.downX), float64(v.downY))
 				// Scroll when dragging past the edges.
 				if pt.Y > v.ch {
 					v.scrollBy(0, v.lineStep())
@@ -226,9 +210,8 @@ func (v *View) events() {
 		if p.Hwnd() != v.Hwnd() || uint16(p.Raw.LParam) != 1 { // HTCLIENT
 			return false
 		}
-		c := v.hoverCtl
 		switch {
-		case v.hover != nil, c != nil && (c.Kind == engine.CtlSubmit || c.Kind == engine.CtlCheckbox || c.Kind == engine.CtlRadio || c.Kind == engine.CtlSelect || c.Kind == engine.CtlReset):
+		case v.hover != nil, app.Clickable(v.hoverCtl):
 			setCursor(idcHand)
 		default:
 			setCursor(idcArrow)
@@ -240,8 +223,8 @@ func (v *View) events() {
 		v.Hwnd().SetCapture()
 		v.pressed, v.dragged = true, false
 		v.downX, v.downY = p.Pos().X, p.Pos().Y
-		if v.selection.W > 0 {
-			v.selection = engine.Rect{}
+		if v.Selection.W > 0 {
+			v.Selection = engine.Rect{}
 			v.Hwnd().InvalidateRect(nil, false)
 		}
 	})
@@ -251,35 +234,32 @@ func (v *View) events() {
 		}
 		v.pressed = false
 		win.ReleaseCapture()
-		if v.dragged || v.page == nil {
+		if v.dragged || v.Page() == nil {
 			return
 		}
 		pt := p.Pos()
 		x, y := float64(pt.X), float64(pt.Y)
-		if c := v.page.ControlAt(x, y, v.sx, v.sy); c != nil && v.OnControl != nil {
+		if c := v.ControlAt(x, y); c != nil && v.OnControl != nil {
 			v.OnControl(c)
 			return
 		}
-		if l := v.page.LinkAt(x, y, v.sx, v.sy); l != nil && v.OnLink != nil {
-			v.OnLink(l, linkTarget(p.HasCtrl(), p.HasShift()))
+		if l := v.LinkAt(x, y); l != nil && v.OnLink != nil {
+			v.OnLink(l, app.LinkTarget(p.HasCtrl(), p.HasShift()))
 		}
 	})
 	on.WmCaptureChanged(func(_ ui.WmCaptureChanged) { v.pressed = false })
 	on.WmMButtonUp(func(p ui.WmMouse) {
-		if v.page == nil {
+		if v.Page() == nil {
 			return
 		}
 		pt := p.Pos()
-		if l := v.page.LinkAt(float64(pt.X), float64(pt.Y), v.sx, v.sy); l != nil && v.OnLink != nil {
-			v.OnLink(l, linkNewTab)
+		if l := v.LinkAt(float64(pt.X), float64(pt.Y)); l != nil && v.OnLink != nil {
+			v.OnLink(l, app.LinkNewTab)
 		}
 	})
 	on.WmRButtonUp(func(p ui.WmMouse) {
 		pt := p.Pos()
-		var l *engine.Link
-		if v.page != nil {
-			l = v.page.LinkAt(float64(pt.X), float64(pt.Y), v.sx, v.sy)
-		}
+		l := v.LinkAt(float64(pt.X), float64(pt.Y))
 		v.Hwnd().ClientToScreenPt(&pt)
 		if v.OnContext != nil {
 			v.OnContext(pt, l)
@@ -316,6 +296,11 @@ func (v *View) events() {
 	})
 }
 
+func (v *View) setSize(w, h int32) {
+	v.cw, v.ch = w, h
+	v.W, v.H = float64(w), float64(h)
+}
+
 func abs32(v int32) int32 {
 	if v < 0 {
 		return -v
@@ -326,12 +311,12 @@ func abs32(v int32) int32 {
 func (v *View) lineStep() float64 { return math.Round(40 * float64(ui.DpiY(96)) / 96) }
 
 func (v *View) updateHover(pt win.POINT) {
-	if v.page == nil {
+	if v.Page() == nil {
 		return
 	}
 	x, y := float64(pt.X), float64(pt.Y)
-	l := v.page.LinkAt(x, y, v.sx, v.sy)
-	c := v.page.ControlAt(x, y, v.sx, v.sy)
+	l := v.LinkAt(x, y)
+	c := v.ControlAt(x, y)
 	changed := (l == nil) != (v.hover == nil) || l != nil && v.hover != nil && l.URL != v.hover.URL
 	v.hover, v.hoverCtl = l, c
 	if changed && v.OnHover != nil {
@@ -345,26 +330,13 @@ func (v *View) updateHover(pt win.POINT) {
 
 // ---- scrolling ----
 
-func (v *View) maxScroll() (float64, float64) {
-	if v.page == nil {
-		return 0, 0
-	}
-	return math.Max(0, v.page.W-float64(v.cw)), math.Max(0, v.page.H-float64(v.ch))
-}
-
-func (v *View) clampScroll() {
-	mx, my := v.maxScroll()
-	v.sx = math.Max(0, math.Min(v.sx, mx))
-	v.sy = math.Max(0, math.Min(v.sy, my))
-}
-
 func (v *View) updateScrollBars() {
 	h := v.Hwnd()
 	ph, pw := float64(v.ch), float64(v.cw)
-	if v.page != nil {
-		ph, pw = v.page.H, v.page.W
+	if v.Page() != nil {
+		ph, pw = v.Page().H, v.Page().W
 	}
-	si := win.SCROLLINFO{Mask: co.SIF_ALL | co.SIF_DISABLENOSCROLL, Min: 0, Max: int32(ph) - 1, Page: uint32(v.ch), Pos: int32(v.sy)}
+	si := win.SCROLLINFO{Mask: co.SIF_ALL | co.SIF_DISABLENOSCROLL, Min: 0, Max: int32(ph) - 1, Page: uint32(v.ch), Pos: int32(v.SY)}
 	si.SetCbSize()
 	h.SetScrollInfo(co.SBB_VERT, &si, true)
 	// The horizontal bar only when the page is wider than the view.
@@ -374,18 +346,14 @@ func (v *View) updateScrollBars() {
 		procShowScrollBar.Call(uintptr(h), 0, boolArg(wide)) // SB_HORZ
 	}
 	if wide {
-		si = win.SCROLLINFO{Mask: co.SIF_ALL, Min: 0, Max: int32(pw) - 1, Page: uint32(v.cw), Pos: int32(v.sx)}
+		si = win.SCROLLINFO{Mask: co.SIF_ALL, Min: 0, Max: int32(pw) - 1, Page: uint32(v.cw), Pos: int32(v.SX)}
 		si.SetCbSize()
 		h.SetScrollInfo(co.SBB_HORZ, &si, true)
 	}
 }
 
 func (v *View) scrollBy(dx, dy float64) {
-	ox, oy := v.sx, v.sy
-	v.sx += dx
-	v.sy += dy
-	v.clampScroll()
-	if v.sx != ox || v.sy != oy {
+	if v.Move(dx, dy) {
 		v.scrolled()
 	}
 }
@@ -394,7 +362,7 @@ func (v *View) scrolled() {
 	v.updateScrollBars()
 	v.syncEdits()
 	v.Hwnd().InvalidateRect(nil, false)
-	if v.page != nil {
+	if v.Page() != nil {
 		if pt, err := win.GetCursorPos(); err == nil {
 			v.Hwnd().ScreenToClientPt(&pt)
 			if pt.X >= 0 && pt.Y >= 0 && pt.X < v.cw && pt.Y < v.ch {
@@ -414,9 +382,9 @@ func (v *View) onScroll(p ui.WmScroll, vertical bool) {
 	si := win.SCROLLINFO{Mask: co.SIF_ALL}
 	si.SetCbSize()
 	v.Hwnd().GetScrollInfo(bar, &si)
-	pos := v.sx
+	pos := v.SX
 	if vertical {
-		pos = v.sy
+		pos = v.SY
 	}
 	line := v.lineStep()
 	switch p.Request() {
@@ -438,38 +406,37 @@ func (v *View) onScroll(p ui.WmScroll, vertical bool) {
 		return
 	}
 	if vertical {
-		v.scrollBy(0, pos-v.sy)
+		v.scrollBy(0, pos-v.SY)
 	} else {
-		v.scrollBy(pos-v.sx, 0)
+		v.scrollBy(pos-v.SX, 0)
 	}
 }
 
 func (v *View) onKey(p ui.WmKey) {
-	line := v.lineStep()
-	page := float64(v.ch) - line
+	scroll := func(k app.ScrollKey) { v.scrollBy(v.KeyDelta(k, v.lineStep())) }
 	switch p.VirtualKeyCode() {
 	case co.VK_DOWN:
-		v.scrollBy(0, line)
+		scroll(app.KeyDown)
 	case co.VK_UP:
-		v.scrollBy(0, -line)
+		scroll(app.KeyUp)
 	case co.VK_RIGHT:
-		v.scrollBy(line, 0)
+		scroll(app.KeyRight)
 	case co.VK_LEFT:
-		v.scrollBy(-line, 0)
+		scroll(app.KeyLeft)
 	case co.VK_NEXT:
-		v.scrollBy(0, page)
+		scroll(app.KeyPageDown)
 	case co.VK_PRIOR:
-		v.scrollBy(0, -page)
+		scroll(app.KeyPageUp)
 	case co.VK_SPACE:
 		if keyDown(co.VK_SHIFT) {
-			v.scrollBy(0, -page)
+			scroll(app.KeyPageUp)
 		} else {
-			v.scrollBy(0, page)
+			scroll(app.KeyPageDown)
 		}
 	case co.VK_HOME:
-		v.scrollBy(-v.sx, -v.sy)
+		scroll(app.KeyHome)
 	case co.VK_END:
-		v.scrollBy(0, 1e12)
+		scroll(app.KeyEnd)
 	case co.VK_BACK:
 		if keyDown(co.VK_SHIFT) {
 			if v.OnForward != nil {
@@ -504,73 +471,32 @@ func (v *View) paint() {
 		v.oldBmp, _, _ = procSelectObject.Call(v.memDC, v.memBmp)
 	}
 	bg := css.Color{R: 255, G: 255, B: 255, A: 255}
-	if v.page != nil {
-		bg = v.page.Background
+	if v.Page() != nil {
+		bg = v.Page().Background
 	}
 	rc := win.RECT{Right: v.cw, Bottom: v.ch}
 	fillRect(v.memDC, &rc, cref(bg))
-	if v.page != nil {
+	if v.Page() != nil {
 		gp := &gdiPainter{hdc: v.memDC, images: v.images}
 		// Only the operations that can be on screen.
-		gp.paint(visibleOps(v.page.Ops, v.sy, float64(v.ch)), v.sx, v.sy)
+		gp.paint(app.VisibleOps(v.Page().Ops, v.SY, float64(v.ch)), v.SX, v.SY)
 		gp.free()
-		if v.selection.W > 0 {
+		if v.Selection.W > 0 {
 			gp2 := &gdiPainter{hdc: v.memDC}
-			s := v.selection
-			gp2.alphaFill(rnd(s.X-v.sx), rnd(s.Y-v.sy), rnd(s.X+s.W-v.sx), rnd(s.Y+s.H-v.sy), css.Color{R: 0, G: 120, B: 215, A: 60})
+			s := v.Selection
+			gp2.alphaFill(rnd(s.X-v.SX), rnd(s.Y-v.SY), rnd(s.X+s.W-v.SX), rnd(s.Y+s.H-v.SY), css.Color{R: 0, G: 120, B: 215, A: 60})
 			gp2.free()
 		}
 	}
 	procBitBlt.Call(hdc, 0, 0, uintptr(v.cw), uintptr(v.ch), v.memDC, 0, 0, srcCopy)
 }
 
-// visibleOps drops drawing operations that are far outside the viewport,
-// keeping clips balanced.
-func visibleOps(ops []engine.Op, sy, h float64) []engine.Op {
-	if len(ops) < 2000 {
-		return ops
-	}
-	out := make([]engine.Op, 0, 512)
-	top, bottom := sy-200, sy+h+200
-	for _, op := range ops {
-		if op.Fixed {
-			out = append(out, op)
-			continue
-		}
-		switch op.Kind {
-		case engine.OpClip, engine.OpUnclip, engine.OpMask, engine.OpMaskEnd, engine.OpLayer, engine.OpLayerEnd:
-			out = append(out, op)
-		case engine.OpText:
-			if op.Y < top || op.Y-200 > bottom {
-				continue
-			}
-			out = append(out, op)
-		case engine.OpPoly:
-			out = append(out, op)
-		default:
-			if op.R.Y > bottom || op.R.Y+op.R.H < top {
-				continue
-			}
-			out = append(out, op)
-		}
-	}
-	return out
-}
-
-// SelectedText returns the text in the selection rectangle.
-func (v *View) SelectedText() string {
-	if v.page == nil || v.selection.W == 0 {
-		return ""
-	}
-	return v.page.TextInRect(v.selection)
-}
-
 // SelectAll selects the whole page.
 func (v *View) SelectAll() {
-	if v.page == nil {
+	if v.Page() == nil {
 		return
 	}
-	v.selection = engine.Rect{X: 0, Y: 0, W: v.page.W, H: v.page.H}
+	v.SelectPage()
 	v.Hwnd().InvalidateRect(nil, false)
 }
 
@@ -617,7 +543,8 @@ var editSubclass = syscall.NewCallback(func(hwnd, msg, wp, lp, id, ref uintptr) 
 	return r
 })
 
-func (v *View) clearEdits() {
+// ClearEdits implements app.PageView.
+func (v *View) ClearEdits() {
 	for _, e := range v.edits {
 		delete(editOwners, e.hwnd)
 		procDestroyWindow.Call(e.hwnd)
@@ -631,14 +558,14 @@ var editID uintptr = 2000
 // syncEdits creates, moves and removes the edit boxes for the text fields
 // of the page.
 func (v *View) syncEdits() {
-	if v.page == nil {
-		v.clearEdits()
+	if v.Page() == nil {
+		v.ClearEdits()
 		return
 	}
 	seen := map[*html.Node]bool{}
 	hdwp, _, _ := procBeginDeferWindowPos.Call(uintptr(len(v.edits) + 4))
-	for i := range v.page.Controls {
-		c := &v.page.Controls[i]
+	for i := range v.Page().Controls {
+		c := &v.Page().Controls[i]
 		if c.Kind != engine.CtlText && c.Kind != engine.CtlPassword && c.Kind != engine.CtlTextArea {
 			continue
 		}
@@ -660,7 +587,7 @@ func (v *View) syncEdits() {
 			v.edits[c.Node] = e
 		}
 		e.r, e.fixed = c.Content, c.Fixed
-		x, y := c.Content.X-v.sx, c.Content.Y-v.sy
+		x, y := c.Content.X-v.SX, c.Content.Y-v.SY
 		if c.Fixed {
 			x, y = c.Content.X, c.Content.Y
 		}
@@ -728,7 +655,7 @@ func (v *View) newEdit(c *engine.Control) *editBox {
 	procSelectObject.Call(v.fonts.dc, prev)
 	// No margins inside: the page draws the padding.
 	sendMessage(h, 0x00D3, 3, 0) // EM_SETMARGINS left and right 0
-	text := v.page.Doc.InputValue(c.Node)
+	text := v.Page().Doc.InputValue(c.Node)
 	if multi {
 		text = strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\n", "\r\n")
 	}
@@ -756,21 +683,21 @@ func (v *View) newEdit(c *engine.Control) *editBox {
 
 // FlushEdits stores the text of every edit box in the document.
 func (v *View) FlushEdits() {
-	if v.page == nil {
+	if v.Page() == nil {
 		return
 	}
 	for n, e := range v.edits {
-		v.page.Doc.SetValue(n, strings.ReplaceAll(windowText(e.hwnd), "\r\n", "\n"))
+		v.Page().Doc.SetValue(n, strings.ReplaceAll(windowText(e.hwnd), "\r\n", "\n"))
 	}
 }
 
 // FocusFirstField puts the caret in the first text field that has the
 // autofocus attribute.
 func (v *View) FocusFirstField() bool {
-	if v.page == nil {
+	if v.Page() == nil {
 		return false
 	}
-	for _, c := range v.page.Controls {
+	for _, c := range v.Page().Controls {
 		if e := v.edits[c.Node]; e != nil {
 			if _, ok := attrOK(c.Node, "autofocus"); ok {
 				procSetFocus.Call(e.hwnd)

@@ -556,7 +556,7 @@ Found while fixing the above, outside the reftests:
   pre-pass in internal/svg/scan.go.
 - Frames: no scrollbars or scrolling inside them, forms in them do not
   respond in the app, borders are flat gray; the frame loading in
-  internal/ui/tab.go is untried on Windows, as are the GDI blend changes.
+  internal/app/tab.go is untried on Windows, as are the GDI blend changes.
 - The WPT runner does not fill in `{{hosts}}` and port templates of
   `.sub` tests; doing it needs CORS checks in the loader first, or the
   cross-origin negative tests of css-values load what they must not.
