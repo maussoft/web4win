@@ -153,12 +153,25 @@ func TestNavigation(t *testing.T) {
 	if !f.w.back || f.w.forward || f.v.SY != 0 {
 		t.Errorf("after a link: back %v, forward %v, scrolled to %v", f.w.back, f.w.forward, f.v.SY)
 	}
+	f.v.ScrollTo(321)
 	f.Run(CmdBack)
 	f.loaded()
 	f.at("/one", "one")
-	if f.w.back || !f.w.forward {
-		t.Errorf("after back: back %v, forward %v", f.w.back, f.w.forward)
+	if f.w.back || !f.w.forward || f.v.SY != 1234 {
+		t.Errorf("after back: back %v, forward %v, scrolled to %v", f.w.back, f.w.forward, f.v.SY)
 	}
+	f.Run(CmdForward)
+	f.loaded()
+	if f.at("/two", "two"); f.v.SY != 321 {
+		t.Errorf("after forward: scrolled to %v", f.v.SY)
+	}
+	f.Run(CmdReload)
+	f.loaded()
+	if f.at("/two", "two"); f.v.SY != 321 {
+		t.Errorf("after a reload: scrolled to %v", f.v.SY)
+	}
+	f.Run(CmdBack)
+	f.loaded()
 	// A place in the same page scrolls without loading.
 	f.ClickLink(&engine.Link{URL: f.base + "/one#end"}, LinkHere)
 	if f.cur.loading || f.v.SY < 4000 || !f.w.back || f.w.forward {

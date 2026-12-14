@@ -50,6 +50,7 @@ type Tab struct {
 	doc     *engine.Document
 	history []entry
 	index   int
+	shown   int // the index of the page shown, which differs from index while going back or forward
 	zoom    int
 	loading bool
 	closed  bool
@@ -65,7 +66,7 @@ type Tab struct {
 	sx, sy  float64 // the scroll position while not shown
 }
 
-func newTab(b *Browser) *Tab { return &Tab{b: b, zoom: 100, index: -1} }
+func newTab(b *Browser) *Tab { return &Tab{b: b, zoom: 100, index: -1, shown: -1} }
 
 func (t *Tab) active() bool { return t.b.cur == t && !t.closed }
 
@@ -128,6 +129,13 @@ func (t *Tab) Title() string {
 
 func (t *Tab) scale() float64 { return t.b.win.Scale() * float64(t.zoom) / 100 }
 
+// saveScroll remembers where the page shown is scrolled to.
+func (t *Tab) saveScroll() {
+	if t.shown >= 0 && t.shown < len(t.history) {
+		t.history[t.shown].scroll = t.scrollY()
+	}
+}
+
 func (t *Tab) scrollY() float64 {
 	if t.active() {
 		_, y := t.b.view.Scroll()
@@ -152,10 +160,10 @@ func (t *Tab) followLink(target string) {
 			base = base[:j]
 		}
 		if target[:i] == base {
-			t.history = t.history[:t.index+1]
-			t.history[t.index].scroll = t.scrollY()
-			t.history = append(t.history, entry{url: target, req: fetch.Request{URL: target}, title: t.doc.Title})
+			t.saveScroll()
+			t.history = append(t.history[:t.index+1], entry{url: target, req: fetch.Request{URL: target}, title: t.doc.Title})
 			t.index++
+			t.shown = t.index
 			t.setAddress(target)
 			t.b.scrollToFragment(target[i+1:])
 			t.changed()
@@ -314,10 +322,7 @@ func fetchable(u string) bool {
 func (t *Tab) commit(req fetch.Request, res *browser.Result, push bool, requested map[string]bool) {
 	t.loading = false
 	t.changed()
-	// Remember where the old page was scrolled to.
-	if t.index >= 0 && t.index < len(t.history) {
-		t.history[t.index].scroll = t.scrollY()
-	}
+	t.saveScroll()
 	e := entry{url: res.URL, req: req, title: res.Doc.Title}
 	e.req.URL = res.URL
 	if req.Method == "POST" {
@@ -335,6 +340,7 @@ func (t *Tab) commit(req fetch.Request, res *browser.Result, push bool, requeste
 		t.history = append(t.history, e)
 		t.index = 0
 	}
+	t.shown = t.index
 	t.show(res.Doc, res.URL, scroll, requested)
 	if res.Err == nil && t.b.history.Add(res.URL, res.Doc.Title) {
 		t.b.saveHistory()
@@ -542,7 +548,7 @@ func (t *Tab) reloadPage() {
 	if t.index < 0 {
 		return
 	}
-	t.history[t.index].scroll = t.scrollY()
+	t.saveScroll()
 	t.navigate(t.history[t.index].req, false)
 }
 
@@ -565,9 +571,7 @@ func (t *Tab) goForward() {
 }
 
 func (t *Tab) goTo(i int) {
-	if t.index >= 0 && t.index < len(t.history) {
-		t.history[t.index].scroll = t.scrollY()
-	}
+	t.saveScroll()
 	t.index = i
 	t.navigate(t.history[i].req, false)
 }
