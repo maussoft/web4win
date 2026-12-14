@@ -109,6 +109,9 @@ func scaleInline(b *Box, s float64) func() {
 func (l *layouter) fitItems(b *Box, fls *Style, s float64) []item {
 	restore := scaleInline(b, s)
 	defer restore()
+	was := l.restyled
+	l.restyled = true
+	defer func() { l.restyled = was }()
 	if fls != nil {
 		return l.firstLineItems(b, scaledStyle(fls, s))
 	}

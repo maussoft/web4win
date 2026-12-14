@@ -99,6 +99,8 @@ type Box struct {
 	x, y, w, h float64
 	m, b, p    [4]float64
 	lines      []*line
+	items      []item // the inline content as it was measured, for the layout, see itemize
+	itemsRTL   bool   // the direction of the block then
 	inlineFC   bool   // the children are laid out in lines
 	absKids    []*Box // absolutely positioned boxes positioned against this one
 	staticX    float64

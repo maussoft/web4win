@@ -266,6 +266,9 @@ type itemizer struct {
 	// (trimInner).
 	dropWS uint8
 	in     *Box // the inline box the items are in
+	// sized tells that the items depend on more than the text and the
+	// styles: on the size of the block, or on whether they are measured.
+	sized bool
 }
 
 // isWS tells whether r is a white space character for white-space-trim.
@@ -660,6 +663,9 @@ func canBreak(st *Style, a, b rune) bool {
 	if st.LineBreak == "anywhere" {
 		return true
 	}
+	if asciiWord(a) && asciiWord(b) {
+		return st.WordBreak == "break-all" // most text, without the tables
+	}
 	if noBreakAfter(a) || noBreakBefore(b, st) || unicode.Is(unicode.Mn, b) || glue(a) || glue(b) || a == 0xa0 || b == 0xa0 {
 		return false
 	}
@@ -699,6 +705,11 @@ func canBreak(st *Style, a, b rune) bool {
 		return b != 0x2014
 	}
 	return b == 0x2014
+}
+
+// asciiWord tells whether r is an ASCII letter or digit.
+func asciiWord(r rune) bool {
+	return r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9'
 }
 
 // saScript tells whether r is a letter or mark of the scripts without
@@ -758,6 +769,9 @@ func noBreakBefore(r rune, st *Style) bool {
 		0x0964, 0x0965, 0x0e5a, 0x0e5b, 0x0f0b, 0x1361, 0x17d4, 0x17d5, 0x17d8, 0x17da, 0x2027,
 		0x17d6, 0x303c, 0x309b, 0x309c, 0xfe54, 0xfe55, 0xfe56, 0xfe57, 0xff9e, 0xff9f:
 		return true
+	}
+	if r < 0x2010 {
+		return false // before the characters below
 	}
 	cj := chineseOrJapanese(st)
 	switch r {
@@ -902,13 +916,16 @@ func (z *itemizer) text(s string, st *Style) {
 			return r
 		}, s)
 	}
+	if !utf8.ValidString(s) {
+		s = string([]rune(s)) // with replacement characters
+	}
 	if !st.preserveSpaces() {
-		var word strings.Builder
+		start, end := 0, 0 // the word so far in s
 		flush := func() {
-			z.word(st, f, word.String(), wrap)
-			word.Reset()
+			z.word(st, f, s[start:end], wrap)
+			start = end
 		}
-		for _, r := range s {
+		for i, r := range s {
 			switch r {
 			case ' ', '\t', '\n', '\r':
 				if r == '\n' && st.preserveBreaks() {
@@ -927,10 +944,10 @@ func (z *itemizer) text(s string, st *Style) {
 					z.lastSpace, z.midWord = true, false
 					continue
 				}
-				if z.lastSpace && word.Len() > 0 && strings.TrimFunc(word.String(), isBidiFormat) == "" {
+				if z.lastSpace && end > start && strings.TrimFunc(s[start:end], isBidiFormat) == "" {
 					flush()
 				}
-				if z.lastSpace && word.Len() == 0 {
+				if z.lastSpace && end == start {
 					// The space collapses into the one before, which
 					// becomes a break opportunity if this one is.
 					if wrap {
@@ -957,10 +974,13 @@ func (z *itemizer) text(s string, st *Style) {
 				z.add(item{kind: itSpace, st: st, font: f, breakAfter: wrap})
 				z.lastSpace = false
 			default:
-				if word.Len() == 0 && z.markOnSpace(r) {
-					continue
+				if end == start {
+					if z.markOnSpace(r) {
+						continue
+					}
+					start = i
 				}
-				word.WriteRune(r)
+				end = i + utf8.RuneLen(r)
 			}
 		}
 		flush()
@@ -1013,12 +1033,12 @@ func (z *itemizer) text(s string, st *Style) {
 			z.add(item{kind: itBreak, st: st, font: f})
 			z.midWord = false
 		}
-		var word strings.Builder
+		start, end := 0, 0 // the word so far in ln
 		flush := func() {
-			z.word(st, f, word.String(), wrap)
-			word.Reset()
+			z.word(st, f, ln[start:end], wrap)
+			start = end
 		}
-		for _, r := range ln {
+		for i, r := range ln {
 			switch r {
 			case '\t':
 				flush()
@@ -1034,10 +1054,13 @@ func (z *itemizer) text(s string, st *Style) {
 				sp := fullWidthSpace(st)
 				space(item{kind: itSpace, text: sp, st: st, font: f, w: z.width(st, f, sp) + st.WordSpacing, breakAfter: wrap, hang: hang})
 			default:
-				if word.Len() == 0 && z.markOnSpace(r) {
-					continue
+				if end == start {
+					if z.markOnSpace(r) {
+						continue
+					}
+					start = i
 				}
-				word.WriteRune(r)
+				end = i + utf8.RuneLen(r)
 			}
 		}
 		flush()
@@ -1061,6 +1084,7 @@ func (z *itemizer) walk(k *Box) {
 	case k.outOfFlow():
 		z.add(item{kind: itAbs, box: k, st: k.st})
 	case k.isFloat():
+		z.sized = true
 		it := item{kind: itFloat, box: k, st: k.st}
 		if z.measure {
 			mn, mx := z.l.intrinsic(k)
@@ -1071,6 +1095,10 @@ func (z *itemizer) walk(k *Box) {
 	case k.kind == kInline:
 		f := z.l.font(k.st)
 		z.l.resolveEdges(k, z.cbW)
+		for i := range 4 {
+			z.sized = z.sized || k.st.Margin[i].IsPct() || k.st.Padding[i].IsPct()
+		}
+		z.sized = z.sized || k.st.Ruby != ""
 		if k.st.Ruby == "ruby-base-container" {
 			// A ruby base container has no margins, borders or padding.
 			k.m, k.b, k.p = [4]float64{}, [4]float64{}, [4]float64{}
@@ -1154,6 +1182,7 @@ func (z *itemizer) walk(k *Box) {
 			z.dropWS = trimAfter
 		}
 	default:
+		z.sized = true
 		wrap := k.parent == nil || !k.parent.st.NoWrap
 		it := item{kind: itAtomic, box: k, st: k.st, breakAfter: wrap}
 		if z.measure {
@@ -1271,12 +1300,21 @@ func (z *itemizer) boundaryWrap() (wrap, ok bool) {
 
 // itemize returns the items of the inline content of b. Once they are done
 // with, releaseItems makes their room free for the next content.
+//
+// Most content is measured once and laid out once, from the same items: when
+// they do not depend on the size, measuring keeps a copy for the layout.
 func (l *layouter) itemize(b *Box, measure bool) []item {
 	z := &itemizer{l: l, lastSpace: true, measure: measure, cbW: b.w, cbH: b.cssHeight, rtl: b.st.Direction == "rtl"}
+	kept := b.items
+	b.items = nil
+	if kept != nil && !measure && !l.restyled && !l.edgeWrap && b.itemsRTL == z.rtl {
+		return kept
+	}
 	if n := len(l.freeItems); n > 0 {
 		z.items, l.freeItems = l.freeItems[n-1], l.freeItems[:n-1]
 	}
 	if mb := markerBox(b); mb != nil {
+		z.sized = true
 		if st, t, shape, ok := listMarker(mb); ok {
 			if shape {
 				// Triangles from WGL4, which every Windows text font has.
@@ -1334,6 +1372,10 @@ func (l *layouter) itemize(b *Box, measure bool) []item {
 		for n := range z.items {
 			z.items[n].hang = 0
 		}
+		z.sized = true
+	}
+	if measure && !z.sized && b.st.WSTrim == 0 && !l.restyled && !l.edgeWrap {
+		b.items, b.itemsRTL = slices.Clone(z.items), z.rtl
 	}
 	// Trailing collapsible spaces of the block do not count.
 	return z.items
@@ -1342,7 +1384,9 @@ func (l *layouter) itemize(b *Box, measure bool) []item {
 // releaseItems takes back items that itemize returned, which nothing may
 // refer to any more.
 func (l *layouter) releaseItems(items []item) {
-	l.freeItems = append(l.freeItems, items[:0])
+	if cap(items) >= 64 { // not the small copies of measured content
+		l.freeItems = append(l.freeItems, items[:0])
+	}
 }
 
 // transformWordSpaces turns the zero width spaces (also of <wbr>) into
@@ -3760,7 +3804,10 @@ func (l *layouter) firstLineItems(b *Box, fls *Style) []item {
 			walk(kid, old, b.st)
 		}
 	}
+	was := l.restyled
+	l.restyled = true
 	items := l.itemize(b, false)
+	l.restyled = was
 	items, _ = l.bidiItems(b, items)
 	for k, st := range saved {
 		k.st = st
@@ -3774,7 +3821,7 @@ func restyle(k *Box, op, np *Style) {
 	old := k.st
 	c := *old
 	inheritFirstLine(&c, old, op, np)
-	k.st = &c
+	k.st, k.items = &c, nil
 	for _, kid := range k.kids {
 		restyle(kid, old, k.st)
 	}

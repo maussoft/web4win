@@ -763,7 +763,7 @@ func (l *layouter) textWidth(st *Style, f Font, s string) float64 {
 
 // dropBidiFormats leaves out the bidi formatting characters of s.
 func dropBidiFormats(s string) string {
-	if strings.IndexFunc(s, isBidiFormat) < 0 {
+	if isASCII(s) || strings.IndexFunc(s, isBidiFormat) < 0 {
 		return s
 	}
 	return strings.Map(func(r rune) rune {
@@ -1053,4 +1053,14 @@ func visualRuns(s string, rtl bool) []textRun {
 		}
 	}
 	return out
+}
+
+// isASCII tells whether s has only ASCII characters.
+func isASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= 0x80 {
+			return false
+		}
+	}
+	return true
 }

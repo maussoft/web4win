@@ -26,6 +26,7 @@ type layouter struct {
 	doc           *Document
 	fonts         FontSource
 	fcache        map[string]Font
+	restyled      bool              // the inline content has other styles for a moment, see itemize
 	freeItems     [][]item          // the room of items that are done with, see itemize
 	posSynth      map[*Style]*Style // the styles of synthesized super- and subscripts, see positionSynth
 	vw, vh        float64
