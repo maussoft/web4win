@@ -480,7 +480,7 @@ func (l *layouter) bidiItems(b *Box, items []item) ([]item, bool) {
 		// the other way round too. Without right-to-left text or boxes
 		// all levels are even: embeddings, isolates and overrides then
 		// change nothing.
-		if it.kind == itOpen && it.box.st.Direction != b.st.Direction || it.kind == itText && needsBidi(it.text) {
+		if it.kind == itOpen && it.box.st.Direction != b.st.Direction || it.kind == itText && !it.combined && it.st.orientVert() != vertUpright && needsBidi(it.text) {
 			need = true
 			break
 		}
@@ -553,8 +553,29 @@ func (l *layouter) bidiItems(b *Box, items []item) ([]item, bool) {
 		start[i] = len(cls)
 		switch it.kind {
 		case itText:
-			for _, r := range it.text {
-				add(r)
+			switch {
+			case it.combined:
+				add(cObj) // as one character
+				// Its own text is ordered when it is painted, which an
+				// override around it also applies to.
+				for _, o := range slices.Backward(open) {
+					if len(o) == 0 {
+						continue
+					}
+					if o[len(o)-1] == cRLO {
+						it.text = string(rune(cRLO)) + it.text + string(rune(cPDF))
+					}
+					break
+				}
+			case it.st.orientVert() == vertUpright:
+				// All its characters are strong left-to-right ones.
+				for range it.text {
+					add('A')
+				}
+			default:
+				for _, r := range it.text {
+					add(r)
+				}
 			}
 		case itSpace:
 			if it.autospace {
@@ -627,6 +648,11 @@ func (l *layouter) bidiItems(b *Box, items []item) ([]item, bool) {
 		it.para = paraOf(s)
 		switch it.kind {
 		case itText:
+			if it.combined {
+				it.level = lv[s]
+				out = append(out, it)
+				continue
+			}
 			// Split where the level changes.
 			text := it.text
 			p, from := s, 0
@@ -684,7 +710,7 @@ func (l *layouter) bidiItems(b *Box, items []item) ([]item, bool) {
 	// The formatting characters have done their work: they are not drawn.
 	for i := range out {
 		it := &out[i]
-		if it.kind == itText && strings.IndexFunc(it.text, isBidiFormat) >= 0 {
+		if it.kind == itText && !it.combined && strings.IndexFunc(it.text, isBidiFormat) >= 0 {
 			it.text = strings.Map(func(r rune) rune {
 				if isBidiFormat(r) {
 					return -1

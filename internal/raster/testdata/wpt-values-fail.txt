@@ -1,5 +1,4 @@
 # The reftests of css/css-values in the Web Platform Tests that fail, see runWPT.
-css/css-values/ch-unit-017.html
 css/css-values/ch-unit-019.html
 css/css-values/min-max-percentage-length-interpolation.html
 css/css-values/urls/cross-origin/url-image-cross-origin-anonymous.sub.html
@@ -11,4 +10,3 @@ css/css-values/vh-interpolate-pct.html
 css/css-values/vh-interpolate-px.html
 css/css-values/vh-interpolate-vh.html
 css/css-values/viewport-units-scrollbars-auto-vhw-001.html
-css/css-values/viewport-units-writing-mode-font-size.html

@@ -75,7 +75,7 @@ func (s *Style) physSideOf(name string) string {
 	case "inline-end":
 		i = 1
 	}
-	if i != 0 && i != 2 && s.Direction == "rtl" {
+	if i != 0 && i != 2 && s.usedDirection() == "rtl" {
 		i = 4 - i
 	}
 	return sideNames[physSide(wmOf(s).linear(), i)]
@@ -302,6 +302,8 @@ func (l *layouter) view(st *Style, k wmode) *Style {
 		l.views = map[viewKey]*Style{}
 	}
 	v := viewStyle(st, k.linear())
+	v.viewOf = st
+	v.Direction = st.usedDirection()
 	l.views[key] = v
 	return v
 }
@@ -753,6 +755,18 @@ func mirrorAtomics(b *Box, t affine) {
 func (s *Style) verticalText() bool {
 	return s.Upright&(uprightVertical|uprightSideways) == uprightVertical
 }
+
+// usedDirection is the direction, but ltr in text that text-orientation
+// sets upright (5.1).
+func (s *Style) usedDirection() string {
+	if s.Upright&uprightOrient != 0 && s.verticalText() {
+		return "ltr"
+	}
+	return s.Direction
+}
+
+// is tells that s is the style d, or d as a frame sees it.
+func (s *Style) is(d *Style) bool { return s == d || d != nil && s.viewOf == d }
 
 // fontExtent returns how far the font f reaches above and below the
 // dominant baseline of the lines of b: the alphabetic baseline, or the

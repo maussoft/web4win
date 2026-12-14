@@ -259,8 +259,11 @@ type Units struct {
 	VW, VH      float64 // the viewport, in pixels
 	// The content box of the query containers for the cq units, when
 	// CqSet; without it the small viewport.
-	CqW, CqH      float64
-	CqSet         bool
+	CqW, CqH float64
+	CqSet    bool
+	// Vertical tells that the inline axis, of the units vi and vb, is
+	// vertical.
+	Vertical      bool
 	PctIsEm       bool // for font-size, where % is of the parent font size
 	AllowUnitless bool // a plain number is pixels (quirks, HTML attributes)
 	// Scale is the number of device pixels per CSS pixel (zoom and DPI),
@@ -367,10 +370,19 @@ func ParseLength(s string, u Units) (Length, bool) {
 		return Px(num * min(u.VW, u.VH) / 100), true
 	case "vmax", "svmax", "lvmax", "dvmax":
 		return Px(num * max(u.VW, u.VH) / 100), true
-	case "svh", "lvh", "dvh", "vb", "svb", "lvb", "dvb":
-		// The block and inline axes are those of horizontal text.
+	case "svh", "lvh", "dvh":
 		return Px(num * u.VH / 100), true
-	case "svw", "lvw", "dvw", "vi", "svi", "lvi", "dvi":
+	case "svw", "lvw", "dvw":
+		return Px(num * u.VW / 100), true
+	case "vb", "svb", "lvb", "dvb":
+		if u.Vertical {
+			return Px(num * u.VW / 100), true
+		}
+		return Px(num * u.VH / 100), true
+	case "vi", "svi", "lvi", "dvi":
+		if u.Vertical {
+			return Px(num * u.VH / 100), true
+		}
 		return Px(num * u.VW / 100), true
 	case "cqw", "cqh", "cqi", "cqb", "cqmin", "cqmax":
 		w, h := u.VW, u.VH

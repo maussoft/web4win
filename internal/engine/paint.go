@@ -76,6 +76,12 @@ func (p *painter) emit(op Op) {
 		if _, ok := op.Font.(zeroFont); ok {
 			return
 		}
+		if vf, ok := op.Font.(*vertFont); ok {
+			for _, o := range vf.ops(op) {
+				p.emit(o)
+			}
+			return
+		}
 	}
 	op.Fixed = p.fixed
 	*p.ops = append(*p.ops, op)
@@ -1368,6 +1374,32 @@ func (p *painter) decorations(fr *frag, mask int) {
 			for _, pc := range cutGaps(x, x+w, g) {
 				p.decoLine(ds, pc[0], y, pc[1]-pc[0], th)
 			}
+		}
+		if fr.st.orientVert() != vertNone {
+			// In vertical text the underline is on the left of the text or
+			// on the right, and an overline on the other side.
+			under, over := lines&decoUnderline != 0, lines&decoOverline != 0
+			off := 0.0
+			if o := ds.UnderOffset; !o.Auto {
+				off = o.Px + o.Pct/100*ds.FontSize
+			}
+			left, right := math.Round(base+desc), math.Round(base-asc)-(th-th0)
+			if ds.underOver() {
+				if under {
+					line(math.Round(right-off), true)
+				}
+				if over {
+					line(left, true)
+				}
+			} else {
+				if under {
+					line(math.Round(left+off), true)
+				}
+				if over {
+					line(right, true)
+				}
+			}
+			lines &^= decoUnderline | decoOverline
 		}
 		if lines&decoUnderline != 0 {
 			y := math.Round(base + max(1, desc*0.4))

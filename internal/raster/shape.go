@@ -460,7 +460,7 @@ func (f *Font) runs(text string) []textRun {
 	var cur *tsFace
 	for i, r := range text {
 		var ts *tsFace
-		if t, ok := f.chain.pick(r).(*tsFace); ok && t.has(r) {
+		if t, ok := f.chain.pick(r).(*tsFace); ok && (t.has(r) || r == 0xa0 && t.has(' ')) {
 			ts = t
 		} else if cur != nil && (unicode.Is(unicode.Mn, r) || joiner(r)) {
 			ts = cur // a mark stays with its base

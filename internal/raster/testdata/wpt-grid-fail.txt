@@ -46,7 +46,6 @@ css/css-grid/alignment/self-baseline/grid-self-baseline-vertical-rl-002.html
 css/css-grid/alignment/self-baseline/grid-self-baseline-vertical-rl-003.html
 css/css-grid/alignment/self-baseline/grid-self-baseline-vertical-rl-007.html
 css/css-grid/grid-definition/grid-template-rows-fit-content-001.html
-css/css-grid/grid-items/grid-size-with-orthogonal-child-001.html
 css/css-grid/grid-items/grid-size-with-orthogonal-child-002.html
 css/css-grid/grid-lanes/abspos/column-grid-lanes-alignment.html
 css/css-grid/grid-lanes/abspos/column-grid-lanes-oof-align-content-001.html
