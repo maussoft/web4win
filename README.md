@@ -136,6 +136,13 @@ committed. `run.sh` and `release.sh` generate it.
 unexpectedly, the reason is in `%LOCALAPPDATA%\web4win\crash.log`, or in
 `%LOCALAPPDATA%\bugs4win\diag\web4win` while logging is on in bugs4win.
 
+On Linux there is the start of a version with
+[SDL](https://libsdl.org), which is in the program itself. It shows pages,
+with links, scrolling, zoom, tabs and the keys of the table above, but has no
+address bar, tab strip, menus or text in form fields yet:
+
+    go run ./cmd/web4win https://example.com
+
 `cmd/web4png` renders a page to a PNG image without Windows, with the Go
 fonts. It is handy for working on the layout engine:
 
@@ -174,6 +181,7 @@ have.
 | `internal/icons` | The Fluent icons of the toolbar buttons, drawn at the size the screen needs |
 | `internal/app` | The browser without its window: tabs, navigation, commands, menus and scrolling, with the interfaces that a window implements |
 | `internal/ui` | The window on Windows: tab strip, toolbar, address bar, page view, GDI fonts and painting |
+| `internal/sdlui` | The window on Linux, with SDL and the software painter of `internal/raster` |
 | `internal/svg` | SVG images, drawn with oksvg |
 
 ## Licenses
@@ -183,6 +191,9 @@ web4win is MIT licensed. It uses only libraries that allow commercial use:
 | Library | License |
 | --- | --- |
 | [Windigo](https://github.com/rodrigocfd/windigo) | MIT |
+| [go-sdl3](https://github.com/Zyko0/go-sdl3), [purego-gen](https://github.com/Zyko0/purego-gen) (only on Linux) | MIT |
+| [SDL](https://libsdl.org) (only on Linux) | Zlib |
+| [purego](https://github.com/ebitengine/purego) (only on Linux) | Apache-2.0 |
 | [golang.org/x/net](https://pkg.go.dev/golang.org/x/net) (HTML parser, charsets, public suffix list) | BSD-3-Clause |
 | [golang.org/x/image](https://pkg.go.dev/golang.org/x/image) (WebP, BMP, scaling, Go fonts) | BSD-3-Clause |
 | [golang.org/x/sys](https://pkg.go.dev/golang.org/x/sys), [golang.org/x/text](https://pkg.go.dev/golang.org/x/text) | BSD-3-Clause |

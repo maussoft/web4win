@@ -3,6 +3,7 @@ module github.com/maussoft/web4win
 go 1.27.4
 
 require (
+	github.com/Zyko0/go-sdl3 v0.1.4
 	github.com/andybalholm/brotli v1.3.0
 	github.com/go-text/typesetting v0.3.5
 	github.com/rodrigocfd/windigo v0.2.7
@@ -13,4 +14,9 @@ require (
 	golang.org/x/net v0.63.0
 	golang.org/x/sys v0.50.0
 	golang.org/x/text v0.44.0
+)
+
+require (
+	github.com/Zyko0/purego-gen v0.0.2 // indirect
+	github.com/ebitengine/purego v0.10.2 // indirect
 )

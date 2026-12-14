@@ -1,4 +1,4 @@
-//go:build !windows
+//go:build !windows && !linux
 
 package main
 
@@ -8,6 +8,6 @@ import (
 )
 
 func main() {
-	fmt.Fprintln(os.Stderr, "web4win is a Windows application; build it with GOOS=windows, or try cmd/web4png")
+	fmt.Fprintln(os.Stderr, "web4win runs on Windows and Linux; build it for one of those, or try cmd/web4png")
 	os.Exit(1)
 }
