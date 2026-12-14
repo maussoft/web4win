@@ -92,6 +92,9 @@ var rgbFuncRe = regexp.MustCompile(`(?i)\brgba?\(`)
 // would draw.
 var hiddenRe = regexp.MustCompile(`(?s)<(clipPath|mask)\b(?:[^>]*/>|.*?</(?:clipPath|mask)\s*>)`)
 
+// styleRe finds style sheets.
+var styleRe = regexp.MustCompile(`(?s)<style\b.*?</style\s*>`)
+
 // animationRe finds the tags of animations, whose fill is no paint.
 var animationRe = regexp.MustCompile(`</?(?:set|animate|animateTransform|animateMotion|animateColor|mpath)\b[^>]*>`)
 
@@ -660,7 +663,12 @@ func readWithPercents(src string, vw, vh float64) (*oksvg.SvgIcon, error) {
 
 // readIcon reads SVG markup with oksvg, with the fill rules it leaves out.
 func readIcon(src string) (*oksvg.SvgIcon, error) {
-	icon, err := oksvg.ReadIconStream(strings.NewReader(markFillRules(src)), oksvg.IgnoreErrorMode)
+	src = markFillRules(src)
+	icon, err := oksvg.ReadIconStream(strings.NewReader(src), oksvg.IgnoreErrorMode)
+	if err != nil && strings.Contains(src, "<style") {
+		// It knows only the simplest style sheets.
+		icon, err = oksvg.ReadIconStream(strings.NewReader(styleRe.ReplaceAllString(src, "")), oksvg.IgnoreErrorMode)
+	}
 	if err != nil {
 		return nil, err
 	}
