@@ -196,9 +196,34 @@ func plainName(s string) bool {
 	return s != ""
 }
 
+// webkitAliases are the properties whose names with -webkit- before them
+// are other names for them, as the Compatibility Standard lists them.
+var webkitAliases = map[string]bool{
+	"align-content": true, "align-items": true, "align-self": true, "animation": true, "animation-delay": true,
+	"animation-direction": true, "animation-duration": true, "animation-fill-mode": true,
+	"animation-iteration-count": true, "animation-name": true, "animation-play-state": true,
+	"animation-timing-function": true, "backface-visibility": true, "background-clip": true,
+	"background-origin": true, "background-size": true, "border-bottom-left-radius": true,
+	"border-bottom-right-radius": true, "border-top-left-radius": true, "border-top-right-radius": true,
+	"border-radius": true, "box-shadow": true, "box-sizing": true, "filter": true, "flex": true,
+	"flex-basis": true, "flex-direction": true, "flex-flow": true, "flex-grow": true, "flex-shrink": true,
+	"flex-wrap": true, "justify-content": true, "order": true, "perspective": true, "perspective-origin": true,
+	"transform": true, "transform-origin": true, "transform-style": true, "transition": true,
+	"transition-delay": true, "transition-duration": true, "transition-property": true,
+	"transition-timing-function": true,
+}
+
+// Unprefix returns the property that the name prop, in lower case, is for.
+func Unprefix(prop string) string {
+	if p, ok := strings.CutPrefix(prop, "-webkit-"); ok && webkitAliases[p] {
+		return p
+	}
+	return prop
+}
+
 func decl(prop []byte, toks []tcss.Token) (Decl, bool) {
 	name := Unescape(string(prop))
-	d := Decl{Prop: strings.ToLower(name)}
+	d := Decl{Prop: Unprefix(strings.ToLower(name))}
 	if strings.HasPrefix(d.Prop, "--") {
 		d.Prop = name // custom properties are case sensitive
 	}

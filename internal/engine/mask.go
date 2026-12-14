@@ -269,7 +269,7 @@ func (p *painter) maskOf(b *Box, st *Style) *Mask {
 	if cp := st.ClipPath; cp != nil {
 		switch {
 		case cp.url != "":
-			if c, ok := p.clipPathRef(cp.url, gm); ok {
+			if c, ok := p.clipPathRef(cp.url, gm, st.scale); ok {
 				m.Clips = append(m.Clips, c)
 			}
 		case cp.shape != nil:

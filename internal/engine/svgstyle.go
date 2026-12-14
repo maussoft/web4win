@@ -40,6 +40,7 @@ type svgWriter struct {
 	ids     int
 	vp      [2]float64             // the size of the viewport, in user units
 	st      *Style                 // the style of the root, which lengths of CSS are in
+	unitsOf *css.Units             // the units of st, once asked for
 	fr      float64                // the focal radius of the gradient written, as a fraction of its radius
 	defs    strings.Builder        // elements of other files that are referred to
 	defIDs  map[*xhtml.Node]string // the ids of those
@@ -421,6 +422,7 @@ func (w *svgWriter) props(c *xhtml.Node, env svgEnv) (map[string]string, svgEnv)
 		}
 	}
 	if v, ok := props["font-size"]; ok {
+		v = w.viewportLength("font-size", v, env.fs)
 		if f, ok := svgUserLength(v, env.fs); ok && !strings.HasSuffix(v, "%") {
 			env.fs = f
 		} else if p, ok := strings.CutSuffix(v, "%"); ok {
@@ -466,9 +468,31 @@ func (w *svgWriter) ownFontSize(c *xhtml.Node, props map[string]string, parent f
 	return parent
 }
 
+// units returns the sizes of the units of lengths in user units, for a
+// font size of fs: an inline <svg> is in a page, whose viewport and root
+// font its lengths are in, and its text has the font of the <svg>.
+func (w *svgWriter) units(fs float64) css.Units {
+	if w.st == nil || w.st.scale <= 0 || w.st.FontSize <= 0 {
+		return css.Units{Em: fs, Rem: 16, Ex: fs / 2, VW: w.size[0], VH: w.size[1], Scale: 1}
+	}
+	if w.unitsOf == nil {
+		u := w.st.units()
+		w.unitsOf = &u
+	}
+	u, k, f := *w.unitsOf, 1/w.st.scale, fs/w.st.FontSize
+	u.Scale, u.Em = 1, fs
+	for _, p := range []*float64{&u.Ex, &u.Ch, &u.Ic, &u.Cap, &u.Lh} {
+		*p *= f
+	}
+	for _, p := range []*float64{&u.Rem, &u.Rlh, &u.Rex, &u.Rch, &u.Rcap, &u.Ric, &u.VW, &u.VH, &u.CqW, &u.CqH} {
+		*p *= k
+	}
+	return u
+}
+
 // viewportLength returns the length v of the attribute k in user units when
-// it is in units of the viewport, of which the size is that of the image,
-// or a calculated width or height, else v itself.
+// it is in units of the page, its root font or the font, or it is
+// calculated, else v itself.
 func (w *svgWriter) viewportLength(k, v string, fs float64) string {
 	lv := strings.ToLower(v)
 	if (k == "width" || k == "height") && strings.Contains(lv, "calc(") {
@@ -476,16 +500,23 @@ func (w *svgWriter) viewportLength(k, v string, fs float64) string {
 		if k == "height" {
 			base = w.vp[1]
 		}
-		l, ok := css.ParseLength(v, css.Units{Em: fs, Rem: 16, Ex: fs / 2, VW: w.size[0], VH: w.size[1], Scale: 1})
+		l, ok := css.ParseLength(v, w.units(fs))
 		if !ok || l.Auto {
 			return v
 		}
 		return numStr(l.Resolve(base))
 	}
-	if !strings.Contains(lv, "v") || strings.Contains(lv, "calc(") && strings.Contains(lv, "%") {
+	if strings.Contains(lv, "%") {
 		return v
 	}
-	l, ok := css.ParseLength(v, css.Units{Em: fs, Rem: 16, Ex: fs / 2, VW: w.size[0], VH: w.size[1], Scale: 1})
+	if !strings.Contains(lv, "(") {
+		// Plain numbers and the units that svgUserLength knows.
+		u := strings.TrimLeft(lv, " +-0123456789.")
+		if u = strings.TrimSpace(u); u == "" || u == "px" || u == "em" || !strings.ContainsAny(u, "vrlhxci") {
+			return v
+		}
+	}
+	l, ok := css.ParseLength(v, w.units(fs))
 	if !ok || l.Auto || l.IsPct() {
 		return v
 	}
@@ -819,7 +850,9 @@ func (w *svgWriter) attrs(c *xhtml.Node, props map[string]string, env svgEnv, ro
 			case "y", "height", "cy", "ry", "y1", "y2":
 				base = w.vp[1]
 			}
-			l, ok := css.ParseLength(v, css.Units{Em: fs, Rem: 16, Ex: fs / 2, VW: w.size[0], VH: w.size[1], AllowUnitless: true, Scale: 1})
+			u := w.units(fs)
+			u.AllowUnitless = true
+			l, ok := css.ParseLength(v, u)
 			if !ok || l.Auto {
 				continue
 			}

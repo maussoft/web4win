@@ -616,3 +616,20 @@ func orElse(v, els float64) float64 {
 	}
 	return v
 }
+
+// Scale returns the length with its pixels, not its percentages,
+// multiplied by k.
+func (l Length) Scale(k float64) Length {
+	if l.Auto && l.Kw != KwFitContent {
+		return l
+	}
+	if !l.HasArg() && l.Kw == KwFitContent {
+		return l // the Px of a keyword marks it
+	}
+	l.Px *= k
+	if l.expr != nil {
+		f := l.expr.f
+		l.expr = &lengthExpr{func(base float64) float64 { return k * f(base/k) }}
+	}
+	return l
+}

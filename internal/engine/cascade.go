@@ -695,18 +695,22 @@ func applyAll(decls []matched) ([]matched, string) {
 func computeStyle(decls []matched, parent *Style, elem *elemCtx) *Style {
 	decls = revertToUA(decls)
 	decls, from := applyAll(decls)
-	s := parent.inherit()
-	switch from {
-	case "initial":
-		s = initialStyle(parent)
-		s.Direction = parent.Direction // all leaves direction out
-	case "inherit":
-		// Every property of the parent but unicode-bidi, which all
-		// leaves out.
-		c := *parent
-		c.UnicodeBidi, c.initial = s.UnicodeBidi, false
-		s = &c
+	start := func() *Style {
+		s := parent.inherit()
+		switch from {
+		case "initial":
+			s = initialStyle(parent)
+			s.Direction = parent.Direction // all leaves direction out
+		case "inherit":
+			// Every property of the parent but unicode-bidi, which all
+			// leaves out.
+			c := *parent
+			c.UnicodeBidi, c.initial = s.UnicodeBidi, false
+			s = &c
+		}
+		return s
 	}
+	s := start()
 	s.elem = elem
 	defer func() { s.elem = nil }()
 	// Custom properties first, then the font size and family (em and ch
@@ -729,6 +733,18 @@ func computeStyle(decls []matched, parent *Style, elem *elemCtx) *Style {
 			return m.r.base
 		}
 		return ""
+	}
+	// The zoom, which all the lengths after it are multiplied by.
+	for _, m := range decls {
+		if m.d.Prop == "zoom" {
+			s.set("zoom", m.d.Value, parent, "")
+		}
+	}
+	if s.Zoom != 1 {
+		z, v := s.Zoom, s.Vars
+		parent = parent.zoomed(z)
+		s = start()
+		s.elem, s.Zoom, s.Vars = elem, z, v
 	}
 	// The axes of the text, which ch, ic, vi and vb are along.
 	for _, m := range decls {
@@ -773,7 +789,7 @@ func computeStyle(decls []matched, parent *Style, elem *elemCtx) *Style {
 	// when they come after it.
 	for i, m := range decls {
 		switch {
-		case m.d.Prop == "writing-mode" || m.d.Prop == "text-orientation" || m.d.Prop == "font-size" || m.d.Prop == "font" || fontFirst[m.d.Prop] || m.d.Prop == "line-height" || m.d.Prop == "color" || m.d.Prop == "color-scheme" || m.d.Prop == "direction" || strings.HasPrefix(m.d.Prop, "--"):
+		case m.d.Prop == "zoom" || m.d.Prop == "writing-mode" || m.d.Prop == "text-orientation" || m.d.Prop == "font-size" || m.d.Prop == "font" || fontFirst[m.d.Prop] || m.d.Prop == "line-height" || m.d.Prop == "color" || m.d.Prop == "color-scheme" || m.d.Prop == "direction" || strings.HasPrefix(m.d.Prop, "--"):
 		case i < lastFont && fontLonghand[m.d.Prop]:
 		default:
 			s.set(m.d.Prop, m.d.Value, parent, base(m))

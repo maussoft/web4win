@@ -356,7 +356,7 @@ func (p *painter) borderImage(st *Style, r Rect, bw [4]float64) bool {
 		return false
 	}
 	d := p.l.doc
-	sc := p.l.scale
+	sc := st.scale
 	area := borderImageArea(st, r, bw)
 	if area.W <= 0 || area.H <= 0 {
 		return true

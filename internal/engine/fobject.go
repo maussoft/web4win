@@ -62,6 +62,10 @@ func svgHints(c *xhtml.Node) []css.Decl {
 // of its user space. chain are the elements from the root of the document
 // down to it, which are not those around it when a <use> refers to it.
 func (d *Document) foreignStyles(chain []*xhtml.Node, fonts FontSource, res float64) (map[*xhtml.Node]*nodeStyle, *Style) {
+	if ns := d.styles[parentSVG(chain)]; ns != nil {
+		// The zoom of the elements around it is in res already.
+		res *= d.styleKey[2] / max(ns.st.scale, 1e-9)
+	}
 	k := res / max(d.styleKey[2], 1e-9)
 	parent := rootStyle(d.styleKey[0]*k, d.styleKey[1]*k, res)
 	parent.fonts = newStyleFonts(fonts, d)
@@ -309,4 +313,14 @@ func OpsBounds(ops []Op, sx, sy float64) (x0, y0, x1, y1 float64) {
 		}
 	}
 	return
+}
+
+// parentSVG returns the outermost element of the SVG that the last one of
+// chain, elements from the root of the document down, is in.
+func parentSVG(chain []*xhtml.Node) *xhtml.Node {
+	i := len(chain) - 1
+	for i > 0 && chain[i-1].Namespace == "svg" {
+		i--
+	}
+	return chain[i]
 }
