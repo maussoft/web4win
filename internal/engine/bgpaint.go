@@ -143,7 +143,7 @@ func (p *painter) boxGeom(b *Box, r Rect) bgBox {
 		g.radii = usedRadii(b.st, g.r)
 	}
 	for k := b; k != nil && !g.noFixed; k = k.parent {
-		g.noFixed = k.st.Transformed
+		g.noFixed = (k.st.Transforms != [4]string{} || k.st.WillTransform) && k != p.l.root || k.st.Transforms != [4]string{} && b != k
 	}
 	if b != p.l.root && clips(b) && slices.Contains(b.st.Bg.Attach, "local") {
 		g.scroll = p.scrollArea(b)

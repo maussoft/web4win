@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/srwiley/oksvg"
 	"github.com/srwiley/rasterx"
@@ -232,11 +233,20 @@ var (
 
 // gradientFractions writes the percentages of the gradients in src that
 // are measured on the bounding box as fractions of it: those of other
-// elements, and of gradients in user space, are of the viewport.
+// elements, and of gradients in user space, are of the viewport. What a
+// gradient in user space does not say is written out, as oksvg takes it
+// for a fraction too.
 func gradientFractions(src string) string {
 	return gradientTagRe.ReplaceAllStringFunc(src, func(tag string) string {
 		if gradientUserRe.MatchString(tag) {
-			return tag
+			name := strings.Fields(tag)[0]
+			out := name
+			for _, d := range [][3]string{{"<linearGradient", "x2", "100%"}, {"<radialGradient", "cx", "50%"}, {"<radialGradient", "cy", "50%"}, {"<radialGradient", "r", "50%"}} {
+				if d[0] == name && !regexp.MustCompile(`\s`+d[1]+`\s*=`).MatchString(tag) {
+					out += " " + d[1] + `="` + d[2] + `"`
+				}
+			}
+			return out + tag[len(name):]
 		}
 		return gradientPctRe.ReplaceAllStringFunc(tag, func(m string) string {
 			sm := gradientPctRe.FindStringSubmatch(m)

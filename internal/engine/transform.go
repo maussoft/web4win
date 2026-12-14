@@ -2,7 +2,12 @@ package engine
 
 import (
 	"math"
+	"regexp"
+	"slices"
+	"strconv"
 	"strings"
+
+	"golang.org/x/net/html/atom"
 
 	"github.com/maussoft/web4win/internal/css"
 )
@@ -44,71 +49,150 @@ func rotation2D(deg float64) affine {
 	return affine{c, s, -s, c, 0, 0}
 }
 
-// boxTransform returns the transform of a box of style st, whose border
-// box is bb, in device pixels: its transform, translate, rotate and scale
-// about its transform-origin. It returns false when there is none, or it
-// is not 2D.
-func boxTransform(st *Style, bb Rect) (affine, bool) {
+// boxMatrix returns the transform of a box of style st, whose reference
+// box is bb, in device pixels: its translate, rotate, scale and transform
+// about its transform-origin. It returns false when there is none.
+func boxMatrix(st *Style, bb Rect) (matrix4, bool) {
 	if st.Transforms == [4]string{} {
-		return identity, false
+		return identity4, false
 	}
-	m := identity
-	if v := st.Transforms[1]; v != "" {
-		f := css.Fields(v)
-		if len(f) < 1 || len(f) > 3 {
-			return identity, false
+	m := identity4
+	for _, i := range [4]int{1, 2, 3, 0} {
+		v := st.Transforms[i]
+		if v == "" {
+			continue
 		}
-		var t [2]float64
-		for i := range min(len(f), 2) {
-			l, ok := st.length(f[i])
-			if !ok || l.Auto {
-				return identity, false
-			}
-			t[i] = l.Resolve([2]float64{bb.W, bb.H}[i])
-		}
-		m = m.then(translation2D(t[0], t[1]))
-	}
-	if v := st.Transforms[2]; v != "" {
-		f := css.Fields(v)
-		if len(f) == 2 && strings.EqualFold(f[0], "z") {
-			f = f[1:]
-		}
-		a, ok := transformAngle(strings.Join(f, " "))
+		t, ok := transformValue(st, i, v, bb)
 		if !ok {
-			return identity, false
-		}
-		m = m.then(rotation2D(a))
-	}
-	if v := st.Transforms[3]; v != "" {
-		f := css.Fields(v)
-		if len(f) < 1 || len(f) > 3 {
-			return identity, false
-		}
-		var k []float64
-		for _, a := range f {
-			n, ok := scaleFactor(a)
-			if !ok {
-				return identity, false
-			}
-			k = append(k, n)
-		}
-		if len(k) == 1 {
-			k = append(k, k[0])
-		}
-		m = m.then(affine{k[0], 0, 0, k[1], 0, 0})
-	}
-	if v := st.Transforms[0]; v != "" {
-		t, ok := transformList(st, v, bb)
-		if !ok {
-			return identity, false
+			return identity4, false
 		}
 		m = m.then(t)
 	}
-	ox, oy, ok := transformOrigin(st, bb)
+	o, ok := originPoint(st, st.TransformOrigin, bb)
 	if !ok {
-		return identity, false
+		o = [3]float64{bb.W / 2, bb.H / 2}
+		if st.svgOrigin {
+			o = [3]float64{}
+		}
 	}
-	return translation2D(ox, oy).then(m).then(translation2D(-ox, -oy)), true
+	x, y, z := bb.X+o[0], bb.Y+o[1], o[2]
+	return translation3D(x, y, z).then(m).then(translation3D(-x, -y, -z)), true
+}
+
+// transformValue returns the transform of the value v of one of the
+// properties of Style.Transforms: transform, translate, rotate or scale.
+// It returns false when v is not a value of it.
+func transformValue(st *Style, prop int, v string, bb Rect) (matrix4, bool) {
+	f := css.Fields(v)
+	if len(f) == 0 {
+		return identity4, false
+	}
+	switch prop {
+	case 1:
+		if len(f) > 3 {
+			return identity4, false
+		}
+		var t [3]float64
+		for i, a := range f {
+			var ok bool
+			if t[i], ok = transformLength(st, a, [3]float64{bb.W, bb.H}[i], i < 2); !ok {
+				return identity4, false
+			}
+		}
+		return translation3D(t[0], t[1], t[2]), true
+	case 2:
+		// An axis, by name or as three numbers, before or after the
+		// angle.
+		axis := [3]float64{0, 0, 1}
+		if len(f) == 1 {
+			a, ok := transformAngle(f[0])
+			return rotation3D(0, 0, 1, a), ok
+		}
+		ang, rest := f[0], f[1:]
+		if _, ok := transformAngle(ang); !ok || len(f) == 4 && !angleUnit(ang) {
+			ang, rest = f[len(f)-1], f[:len(f)-1]
+		}
+		a, ok := transformAngle(ang)
+		if !ok {
+			return identity4, false
+		}
+		switch len(rest) {
+		case 1:
+			i := strings.IndexByte("xyz", (strings.ToLower(rest[0]) + " ")[0])
+			if i < 0 || len(rest[0]) != 1 {
+				return identity4, false
+			}
+			axis = [3]float64{}
+			axis[i] = 1
+		case 3:
+			for i, n := range rest {
+				if axis[i], ok = css.Number(n); !ok {
+					return identity4, false
+				}
+			}
+		default:
+			return identity4, false
+		}
+		return rotation3D(axis[0], axis[1], axis[2], a), true
+	case 3:
+		if len(f) > 3 {
+			return identity4, false
+		}
+		k := [3]float64{1, 1, 1}
+		for i, a := range f {
+			n, ok := scaleFactor(a)
+			if !ok {
+				return identity4, false
+			}
+			k[i] = n
+		}
+		if len(f) == 1 {
+			k[1] = k[0]
+		}
+		return matrix4{{k[0], 0, 0, 0}, {0, k[1], 0, 0}, {0, 0, k[2], 0}, {0, 0, 0, 1}}, true
+	}
+	return transformList(st, v, bb)
+}
+
+// validTransform tells whether v is a value of the property prop of
+// Style.Transforms other than none.
+func validTransform(st *Style, prop int, v string) bool {
+	_, ok := transformValue(st, prop, v, Rect{W: 100, H: 100})
+	return ok
+}
+
+// transformLength parses a length of a transform; a percentage, of base,
+// only with pct.
+func transformLength(st *Style, v string, base float64, pct bool) (float64, bool) {
+	l, ok := st.length(v)
+	if !ok || l.Auto || !pct && l.Resolve(100) != l.Resolve(0) {
+		return 0, false
+	}
+	return l.Resolve(base), true
+}
+
+// lengthTokenRe matches a number with a unit.
+var lengthTokenRe = regexp.MustCompile(`(?i)[-+]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:e[-+]?[0-9]+)?[a-z]+`)
+
+// absLengths returns the value v of a property of the style st with its
+// lengths in pixels, as what inherits it takes them.
+func absLengths(st *Style, v string) string {
+	if v == "" {
+		return v
+	}
+	return lengthTokenRe.ReplaceAllStringFunc(v, func(t string) string {
+		l, ok := st.length(t)
+		if !ok || l.Auto {
+			return t // an angle, or in the name of a function
+		}
+		return strconv.FormatFloat(l.Resolve(0)/max(st.scale, 1e-9), 'f', -1, 64) + "px"
+	})
+}
+
+// angleUnit tells that v is an angle with a unit, not a bare zero.
+func angleUnit(v string) bool {
+	_, num := css.Number(v)
+	return !num
 }
 
 // transformAngle parses an angle of a transform, in degrees: a unitless
@@ -130,7 +214,7 @@ func scaleFactor(v string) (float64, bool) {
 		return f, true
 	}
 	if p, ok := css.Percent(v); ok {
-		return p / 100, true
+		return p, true
 	}
 	return 0, false
 }
@@ -153,19 +237,102 @@ func (m matrix4) then(n matrix4) matrix4 {
 	return out
 }
 
-// flat returns what m does to the plane z = 0, seen from the front, false
-// when that is no 2D transform, as it is not seen at one distance.
-func (m matrix4) flat() (affine, bool) {
-	w := m[3][3]
-	if math.Abs(m[3][0]) > 1e-9 || math.Abs(m[3][1]) > 1e-9 || w <= 1e-9 {
+// flat returns what m does to the plane z = 0, seen from the front.
+func (m matrix4) flat() homography {
+	var h homography
+	for i, r := range [3]int{0, 1, 3} {
+		h[i] = [3]float64{m[r][0], m[r][1], m[r][3]}
+	}
+	return h
+}
+
+// det returns the determinant of m.
+func (m matrix4) det() float64 {
+	d := 0.0
+	for c := range 4 {
+		var h homography
+		for i := range 3 {
+			k := 0
+			for j := range 4 {
+				if j != c {
+					h[i][k] = m[i+1][j]
+					k++
+				}
+			}
+		}
+		if c%2 == 0 {
+			d += m[0][c] * h.det()
+		} else {
+			d -= m[0][c] * h.det()
+		}
+	}
+	return d
+}
+
+// backFacing tells that m turns the back of the plane z = 0 to the
+// viewer.
+func (m matrix4) backFacing() bool {
+	// The sign of how the inverse maps the direction to the viewer.
+	return m.flat().det()*m.det() < -1e-12
+}
+
+// homography is a projective transform of the plane, by rows: it maps the
+// column x, y, 1 to what is to be divided by its last one.
+type homography [3][3]float64
+
+func (h homography) det() float64 {
+	return h[0][0]*(h[1][1]*h[2][2]-h[1][2]*h[2][1]) - h[0][1]*(h[1][0]*h[2][2]-h[1][2]*h[2][0]) + h[0][2]*(h[1][0]*h[2][1]-h[1][1]*h[2][0])
+}
+
+// affine returns h as a 2D transform, false when it is none, as what it
+// shows is not all at one distance.
+func (h homography) affine() (affine, bool) {
+	w := h[2][2]
+	if math.Abs(h[2][0]) > 1e-9 || math.Abs(h[2][1]) > 1e-9 || w <= 1e-9 {
 		return identity, false
 	}
-	return affine{m[0][0] / w, m[1][0] / w, m[0][1] / w, m[1][1] / w, m[0][3] / w, m[1][3] / w}, true
+	t := affine{h[0][0] / w, h[1][0] / w, h[0][1] / w, h[1][1] / w, h[0][2] / w, h[1][2] / w}
+	for i, v := range t {
+		// The rounding of sines and cosines would take a quarter turn
+		// off the pixels.
+		if r := math.Round(v); math.Abs(v-r) < 1e-9 {
+			t[i] = r
+		}
+	}
+	return t, true
+}
+
+// apply maps the point x, y; w is what it was divided by, which is not
+// above zero behind the viewer.
+func (h homography) apply(x, y float64) (px, py, w float64) {
+	w = h[2][0]*x + h[2][1]*y + h[2][2]
+	return (h[0][0]*x + h[0][1]*y + h[0][2]) / w, (h[1][0]*x + h[1][1]*y + h[1][2]) / w, w
+}
+
+// invert returns the inverse of h, up to a factor, false when it has
+// none.
+func (h homography) invert() (homography, bool) {
+	d := h.det()
+	if math.Abs(d) < 1e-12 || math.IsNaN(d) || math.IsInf(d, 0) {
+		return h, false
+	}
+	var out homography
+	for i := range 3 {
+		for j := range 3 {
+			a, b, c, e := (j+1)%3, (j+2)%3, (i+1)%3, (i+2)%3
+			out[i][j] = (h[a][c]*h[b][e] - h[a][e]*h[b][c]) / d
+		}
+	}
+	return out, true
 }
 
 // matrix4 returns the 2D transform m as a 3D one.
 func (m affine) matrix4() matrix4 {
 	return matrix4{{m[0], m[2], 0, m[4]}, {m[1], m[3], 0, m[5]}, {0, 0, 1, 0}, {0, 0, 0, 1}}
+}
+
+func translation3D(x, y, z float64) matrix4 {
+	return matrix4{{1, 0, 0, x}, {0, 1, 0, y}, {0, 0, 1, z}, {0, 0, 0, 1}}
 }
 
 // rotation3D turns by deg about the axis x, y, z.
@@ -186,14 +353,13 @@ func rotation3D(x, y, z, deg float64) matrix4 {
 }
 
 // transformList returns the transform of the value v of the transform
-// property, false when what it shows of the box is not a 2D transform of
-// it.
-func transformList(st *Style, v string, bb Rect) (affine, bool) {
+// property, false when it is not one.
+func transformList(st *Style, v string, bb Rect) (matrix4, bool) {
 	m := identity4
 	for _, f := range css.Fields(v) {
 		name, args, ok := css.Func(f)
 		if !ok {
-			return identity, false
+			return identity4, false
 		}
 		var as []string
 		for _, g := range css.Groups(css.Fields(args)) {
@@ -201,39 +367,39 @@ func transformList(st *Style, v string, bb Rect) (affine, bool) {
 		}
 		t, ok := transformFunc(st, name, as, bb)
 		if !ok {
-			return identity, false
+			return identity4, false
 		}
 		m = m.then(t)
 	}
-	return m.flat()
+	return m, true
 }
 
 // transformFunc returns the transform of the function name of arguments
 // as.
 func transformFunc(st *Style, name string, as []string, bb Rect) (matrix4, bool) {
 	n := len(as)
-	// lengths parses the arguments as lengths, percentages of bases.
+	// lengths parses the arguments as lengths, percentages of bases; a
+	// base below zero takes none.
 	lengths := func(bases ...float64) ([3]float64, bool) {
 		var out [3]float64
 		if n == 0 || n > len(bases) {
 			return out, false
 		}
 		for i, a := range as {
-			l, ok := st.length(a)
-			if !ok || l.Auto {
+			var ok bool
+			if out[i], ok = transformLength(st, a, bases[i], bases[i] >= 0); !ok {
 				return out, false
 			}
-			out[i] = l.Resolve(bases[i])
 		}
 		return out, true
-	}
-	move := func(x, y, z float64) matrix4 {
-		return matrix4{{1, 0, 0, x}, {0, 1, 0, y}, {0, 0, 1, z}, {0, 0, 0, 1}}
 	}
 	nums := func(as []string) ([]float64, bool) {
 		var out []float64
 		for _, a := range as {
-			f, ok := scaleFactor(a)
+			f, ok := css.Number(a)
+			if !ok && strings.HasPrefix(name, "scale") {
+				f, ok = scaleFactor(a)
+			}
 			if !ok {
 				return nil, false
 			}
@@ -243,23 +409,23 @@ func transformFunc(st *Style, name string, as []string, bb Rect) (matrix4, bool)
 	}
 	switch name {
 	case "translate", "translate3d":
-		l, ok := lengths(bb.W, bb.H, 0)
-		return move(l[0], l[1], l[2]), ok && (n == 3) == (name == "translate3d")
+		l, ok := lengths(bb.W, bb.H, -1)
+		return translation3D(l[0], l[1], l[2]), ok && (n == 3) == (name == "translate3d")
 	case "translatex":
 		l, ok := lengths(bb.W)
-		return move(l[0], 0, 0), ok
+		return translation3D(l[0], 0, 0), ok
 	case "translatey":
 		l, ok := lengths(bb.H)
-		return move(0, l[0], 0), ok
+		return translation3D(0, l[0], 0), ok
 	case "translatez":
-		l, ok := lengths(0)
-		return move(0, 0, l[0]), ok
+		l, ok := lengths(-1)
+		return translation3D(0, 0, l[0]), ok
 	case "perspective":
 		m := identity4
 		if n == 1 && strings.EqualFold(as[0], "none") {
 			return m, true
 		}
-		l, ok := lengths(0)
+		l, ok := lengths(-1)
 		m[3][2] = -1 / max(l[0], st.scale)
 		return m, ok && l[0] >= 0
 	case "scale", "scalex", "scaley", "scalez", "scale3d":
@@ -339,62 +505,146 @@ func transformFunc(st *Style, name string, as []string, bb Rect) (matrix4, bool)
 	return identity4, false
 }
 
-// transformOrigin returns the point of the page that the transform of a
-// box of style st with border box bb is about.
-func transformOrigin(st *Style, bb Rect) (float64, float64, bool) {
-	f := css.Fields(st.TransformOrigin)
-	if len(f) == 0 {
-		return bb.X + bb.W/2, bb.Y + bb.H/2, true
+// originPoint returns the point that v, a value of transform-origin or
+// perspective-origin, is in a box bb, from its top left. It returns false
+// when v is not a value of it.
+func originPoint(st *Style, v string, bb Rect) (o [3]float64, ok bool) {
+	f := css.Fields(v)
+	if len(f) == 0 || len(f) > 3 {
+		return o, false
 	}
-	if len(f) > 3 {
-		return 0, 0, false
+	if len(f) == 3 {
+		if o[2], ok = transformLength(st, f[2], 0, false); !ok {
+			return o, false
+		}
+		f = f[:2]
 	}
-	f = f[:min(len(f), 2)]
+	for i := range f {
+		f[i] = strings.ToLower(f[i])
+	}
 	if len(f) == 1 {
 		f = append(f, "center")
 	}
 	vertical := func(s string) bool { return s == "top" || s == "bottom" }
 	horizontal := func(s string) bool { return s == "left" || s == "right" }
 	if vertical(f[0]) || horizontal(f[1]) {
+		// The other way around only as keywords.
+		if f[0] != "center" && !vertical(f[0]) || f[1] != "center" && !horizontal(f[1]) {
+			return o, false
+		}
 		f[0], f[1] = f[1], f[0]
 	}
-	var o [2]float64
 	for i, v := range f {
 		base := [2]float64{bb.W, bb.H}[i]
-		switch v {
-		case "left", "top":
-			o[i] = 0
-		case "center":
+		switch {
+		case v == "center":
 			o[i] = base / 2
-		case "right", "bottom":
+		case i == 0 && v == "left", i == 1 && v == "top":
+		case i == 0 && v == "right", i == 1 && v == "bottom":
 			o[i] = base
 		default:
-			l, ok := st.length(v)
-			if !ok || l.Auto {
-				return 0, 0, false
+			if o[i], ok = transformLength(st, v, base, true); !ok {
+				return o, false
 			}
-			o[i] = l.Resolve(base)
 		}
 	}
-	return bb.X + o[0], bb.Y + o[1], true
+	return o, true
 }
 
-// paintTransform returns the transform that the box b is painted with, in
-// device pixels of the page as it is laid out, false when it has none
-// or it only translates, which layout did, see translations.
-func paintTransform(b *Box) (affine, bool) {
+// refBox returns the box of b that its transform is of, by its
+// transform-box.
+func refBox(b *Box, bb Rect) Rect {
+	if b.st.TransformBox == "content-box" || b.st.TransformBox == "fill-box" {
+		return inset(inset(bb, b.b), b.p)
+	}
+	return bb
+}
+
+// transformed tells that a transform applies to the box b.
+func transformable(b *Box) bool {
+	return b.kind != kInline && b.kind != kText && b.kind != kBr
+}
+
+// paintMatrix returns the transform of the box b in device pixels of the
+// page as it is laid out, false when it has none. What layout moved it by
+// is taken off, see translations.
+func paintMatrix(b *Box) (matrix4, bool) {
+	if !transformable(b) {
+		return identity4, false
+	}
 	dx, dy := translation(b)
+	if b.parent == nil {
+		dx, dy = 0, 0 // layout leaves the root
+	}
 	bb := b.borderBox()
 	bb.X, bb.Y = bb.X-dx, bb.Y-dy
-	t, ok := boxTransform(b.st, bb)
+	m, ok := boxMatrix(b.st, refBox(b, bb))
+	if !ok {
+		return identity4, false
+	}
+	return m.then(translation3D(-dx, -dy, 0)), true
+}
+
+// perspectiveOf returns the perspective that the box b gives its
+// children, false when it has none.
+func perspectiveOf(b *Box) (matrix4, bool) {
+	if b.st.Perspective == "" || !transformable(b) {
+		return identity4, false
+	}
+	d, ok := transformLength(b.st, b.st.Perspective, 0, false)
+	if !ok || d < 0 {
+		return identity4, false
+	}
+	bb := b.borderBox()
+	o, ok := originPoint(b.st, b.st.PerspectiveOrigin, bb)
+	if !ok {
+		o = [3]float64{bb.W / 2, bb.H / 2}
+	}
+	m := identity4
+	m[3][2] = -1 / max(d, b.st.scale)
+	x, y := bb.X+o[0], bb.Y+o[1]
+	return translation3D(x, y, 0).then(m).then(translation3D(-x, -y, 0)), true
+}
+
+// keeps3D tells that the box b has its children in the 3D space that it
+// is in itself: transform-style is preserve-3d, and nothing makes it paint
+// as one flat group.
+func keeps3D(b *Box) bool {
+	return b.st.Preserve3D && transformable(b) && !b.st.grouped() && !clips(b) && (b.st.ClipRect == nil || !b.st.outOfFlow())
+}
+
+// boxParent returns the parent of b, without the anonymous boxes around
+// it, or nil when that is an inline box split around b, which has no
+// transforms.
+func boxParent(b *Box) *Box {
+	k := b.parent
+	for k != nil && k.node == nil && k.parent != nil {
+		k = k.parent
+	}
+	if k == nil || b.node == nil || b.node.Parent == nil || k.node == b.node.Parent || k.node == b.node {
+		return k
+	}
+	var split func(a *Box) bool
+	split = func(a *Box) bool {
+		return slices.ContainsFunc(a.kids, func(c *Box) bool {
+			return c.kind == kInline && c.node == b.node.Parent || c.node == nil && split(c)
+		})
+	}
+	if split(k) {
+		return nil
+	}
+	return k
+}
+
+// rootTransform returns the transform of the root element, false when it
+// has none. The background of the canvas does not have it.
+func rootTransform(b *Box) (affine, bool) {
+	if b.parent != nil || b.node == nil || b.node.DataAtom != atom.Html {
+		return identity, false
+	}
+	m, ok := paintMatrix(b)
 	if !ok {
 		return identity, false
 	}
-	t = t.then(translation2D(-dx, -dy))
-	for i, v := range identity {
-		if math.Abs(t[i]-v) > 1e-9 {
-			return t, true
-		}
-	}
-	return identity, false
+	return m.flat().affine()
 }

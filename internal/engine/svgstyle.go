@@ -323,6 +323,9 @@ func (w *svgWriter) props(c *xhtml.Node, env svgEnv) (map[string]string, svgEnv)
 			vars[p] = m.d.Value
 			continue
 		}
+		if !svgTransformDecl(p, strings.TrimSpace(m.d.Value)) {
+			continue
+		}
 		if p == "font" {
 			// The shorthand resets what came before it.
 			maps.DeleteFunc(props, func(l, _ string) bool {
@@ -576,8 +579,6 @@ func svgValue(p, v string, env svgEnv) (string, bool) {
 		if p == "width" || p == "height" {
 			return "", false
 		}
-	case p == "transform":
-		return svgTransform(v), true
 	case p == "d":
 		if name, args, ok := css.Func(v); ok && strings.EqualFold(name, "path") {
 			return css.Unquote(strings.TrimSpace(args)), true
@@ -642,59 +643,6 @@ func svgShapeLengths(v string) string {
 	return v
 }
 
-// svgTransform writes a CSS transform as an SVG one: without units, and
-// the one-axis functions as two-axis ones.
-func svgTransform(v string) string {
-	if strings.EqualFold(strings.TrimSpace(v), "none") {
-		return ""
-	}
-	var b strings.Builder
-	for _, f := range css.Fields(v) {
-		name, args, ok := css.Func(f)
-		if !ok {
-			return v
-		}
-		var nums []string
-		for _, a := range strings.FieldsFunc(args, func(r rune) bool { return r == ',' || r == ' ' || r == '\t' || r == '\n' }) {
-			la := strings.ToLower(a)
-			switch {
-			case strings.HasSuffix(la, "deg"):
-				a = strings.TrimSuffix(la, "deg")
-			case strings.HasSuffix(la, "grad"):
-				g, _ := strconv.ParseFloat(strings.TrimSuffix(la, "grad"), 64)
-				a = numStr(g * 0.9)
-			case strings.HasSuffix(la, "rad"):
-				r, _ := strconv.ParseFloat(strings.TrimSuffix(la, "rad"), 64)
-				a = numStr(r * 180 / math.Pi)
-			case strings.HasSuffix(la, "turn"):
-				t, _ := strconv.ParseFloat(strings.TrimSuffix(la, "turn"), 64)
-				a = numStr(t * 360)
-			default:
-				if l, ok := svgUserLength(a, 16); ok {
-					a = numStr(l)
-				}
-			}
-			nums = append(nums, a)
-		}
-		switch strings.ToLower(name) {
-		case "translatex":
-			name, nums = "translate", append(nums, "0")
-		case "translatey":
-			name, nums = "translate", append([]string{"0"}, nums...)
-		case "scalex":
-			name, nums = "scale", append(nums, "1")
-		case "scaley":
-			name, nums = "scale", append([]string{"1"}, nums...)
-		case "skew":
-			if len(nums) > 0 {
-				name, nums = "skewX", nums[:1]
-			}
-		}
-		fmt.Fprintf(&b, "%s(%s) ", name, strings.Join(nums, " "))
-	}
-	return strings.TrimSpace(b.String())
-}
-
 // attrs returns the attributes of c with the properties of the cascade
 // over them, in the order of c, the others after.
 func (w *svgWriter) attrs(c *xhtml.Node, props map[string]string, env svgEnv, root bool) [][2]string {
@@ -712,6 +660,7 @@ func (w *svgWriter) attrs(c *xhtml.Node, props map[string]string, env svgEnv, ro
 		out = append(out, [2]string{k, v})
 	}
 	own := c.Attr
+	transform, motion := "", ""
 	parentFS := env.fs
 	fs := w.ownFontSize(c, props, env.fs)
 	if an := svgAnimations(c); an != nil && !root {
@@ -722,9 +671,7 @@ func (w *svgWriter) attrs(c *xhtml.Node, props map[string]string, env svgEnv, ro
 			own = append(own, xhtml.Attribute{Key: k, Val: v})
 		}
 		if an.motion != "" {
-			t := strings.TrimSpace(attrOf(&xhtml.Node{Attr: own}, "transform") + " " + an.motion)
-			own = slices.DeleteFunc(own, func(a xhtml.Attribute) bool { return attrName(a) == "transform" })
-			own = append(own, xhtml.Attribute{Key: "transform", Val: t})
+			motion = an.motion
 		}
 	}
 	for _, a := range own {
@@ -733,9 +680,13 @@ func (w *svgWriter) attrs(c *xhtml.Node, props map[string]string, env svgEnv, ro
 			continue
 		}
 		v := a.Val
-		if root && k == "transform" {
-			// The transform of the root moves its CSS box, see hints.
+		if k == "transform" {
+			// See below; that of the root moves its CSS box, see hints.
+			transform = v
 			continue
+		}
+		if k == "gradientTransform" {
+			v = svgTransformAttr(v)
 		}
 		if root && k == "style" {
 			v = withoutTransform(v)
@@ -770,7 +721,7 @@ func (w *svgWriter) attrs(c *xhtml.Node, props map[string]string, env svgEnv, ro
 		if _, ok := svgProps[p]; !ok && !slices.Contains(svgCSSProps, p) {
 			continue
 		}
-		if root && (p == "width" || p == "height" || p == "transform" || p == "display") {
+		if p == "transform" || root && (p == "width" || p == "height" || p == "display") {
 			continue
 		}
 		if (p == "width" || p == "height") && !slices.Contains([]string{"rect", "image", "foreignObject"}, c.Data) {
@@ -973,14 +924,14 @@ func (w *svgWriter) attrs(c *xhtml.Node, props map[string]string, env svgEnv, ro
 		}
 		out[k][1] = numStr(svg.NonScalingBase + ml*1000)
 	}
-	// A transform turns about its origin.
-	if t, ok := set["transform"]; ok && out[t][1] != "" && !root {
-		origin := props["transform-origin"]
-		if origin == "" {
-			origin = attrOf(c, "transform-origin")
-		}
-		if ox, oy, ok := w.origin(c, out, origin, props["transform-box"]); ok && (ox != 0 || oy != 0) {
-			out[t][1] = fmt.Sprintf("translate(%s %s) %s translate(%s %s)", numStr(ox), numStr(oy), out[t][1], numStr(-ox), numStr(-oy))
+	if _, ok := set["points"]; !ok && (c.Data == "polygon" || c.Data == "polyline") {
+		// Else the renderer takes the numbers that it read last, those
+		// of the transform.
+		add("points", "")
+	}
+	if !root {
+		if t := w.transformOf(c, transform, motion, props, out, env); t != "" {
+			out = append([][2]string{{"transform", t}}, out...)
 		}
 	}
 	return out
@@ -1927,53 +1878,6 @@ func setAttr(attrs [][2]string, k, v string) [][2]string {
 // numStr writes a number of user units in full.
 func numStr(f float64) string { return strconv.FormatFloat(math.Round(f*1e6)/1e6, 'f', -1, 64) }
 
-// origin returns the point that the transform of c turns about, from its
-// transform-origin and transform-box; attrs are its attributes.
-func (w *svgWriter) origin(c *xhtml.Node, attrs [][2]string, origin, box string) (float64, float64, bool) {
-	origin = strings.ToLower(strings.TrimSpace(origin))
-	if origin == "" {
-		return 0, 0, false
-	}
-	// The reference box: the viewport, or the bounding box of a shape.
-	bx, by, bw, bh := 0.0, 0.0, w.vp[0], w.vp[1]
-	if strings.TrimSpace(strings.ToLower(box)) == "fill-box" {
-		var ok bool
-		if bx, by, bw, bh, ok = svgBBox(c.Data, attrs); !ok {
-			return 0, 0, false
-		}
-	}
-	f := strings.Fields(origin)
-	if len(f) == 1 {
-		switch f[0] {
-		case "top", "bottom":
-			f = []string{"center", f[0]}
-		default:
-			f = append(f, "center")
-		}
-	}
-	if f[0] == "top" || f[0] == "bottom" || f[1] == "left" || f[1] == "right" {
-		f[0], f[1] = f[1], f[0]
-	}
-	val := func(v string, base float64) (float64, bool) {
-		switch v {
-		case "left", "top":
-			return 0, true
-		case "center":
-			return base / 2, true
-		case "right", "bottom":
-			return base, true
-		}
-		if p, ok := strings.CutSuffix(v, "%"); ok {
-			f, err := strconv.ParseFloat(p, 64)
-			return f / 100 * base, err == nil
-		}
-		return svgUserLength(v, 16)
-	}
-	x, okx := val(f[0], bw)
-	y, oky := val(f[1], bh)
-	return bx + x, by + y, okx && oky
-}
-
 // svgShapeLength returns the length of the outline of a basic shape, 0
 // when it is not one.
 func svgShapeLength(name string, attrs [][2]string) float64 {
@@ -2053,10 +1957,8 @@ func (w *svgWriter) paint(v string) string {
 		if ref != nil {
 			// A gradient that cannot be drawn, as its transform has no
 			// inverse, is as if it were not there.
-			if t := strings.TrimSpace(attrOf(ref, "gradientTransform")); t != "" {
-				if det, ok := svg.TransformDet(t); ok && math.Abs(det) < 1e-12 {
-					ref = nil
-				}
+			if m, _ := parseSVGTransform(attrOf(ref, "gradientTransform")); math.Abs(m[0]*m[3]-m[1]*m[2]) < 1e-12 {
+				ref = nil
 			}
 		}
 		if ref != nil && ref.Namespace == "svg" && (ref.Data == "linearGradient" || ref.Data == "radialGradient") {
@@ -2099,7 +2001,7 @@ var svgStrokeBox = map[string]bool{"": true, "stroke-box": true, "border-box": t
 func svgShapeBox(c *xhtml.Node, attrs [][2]string, stroke bool) (x, y, w, h float64, ok bool) {
 	if c.Data == "g" {
 		// The union of the boxes of the children, in the user space of
-		// the group: of those moved by a translation only.
+		// the group.
 		x0, y0, x1, y1 := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
 		for k := c.FirstChild; k != nil; k = k.NextSibling {
 			if k.Type != xhtml.ElementNode || k.Namespace != "svg" {
@@ -2114,15 +2016,9 @@ func svgShapeBox(c *xhtml.Node, attrs [][2]string, stroke bool) (x, y, w, h floa
 				return 0, 0, 0, 0, false
 			}
 			if t := strings.TrimSpace(attrOf(k, "transform")); t != "" {
-				m := translateRe.FindStringSubmatch(t)
-				if m == nil {
-					return 0, 0, 0, 0, false
-				}
-				f := strings.Fields(strings.ReplaceAll(m[1], ",", " "))
-				kx += svgNum(f[0])
-				if len(f) > 1 {
-					ky += svgNum(f[1])
-				}
+				m, _ := parseSVGTransform(t)
+				r := mapBounds(m, Rect{kx, ky, kw, kh})
+				kx, ky, kw, kh = r.X, r.Y, r.W, r.H
 			}
 			x0, y0, x1, y1 = min(x0, kx), min(y0, ky), max(x1, kx+kw), max(y1, ky+kh)
 		}
@@ -2152,9 +2048,6 @@ func svgShapeBox(c *xhtml.Node, attrs [][2]string, stroke bool) (x, y, w, h floa
 	}
 	return x, y, w, h, true
 }
-
-// translateRe matches a transform that is one translation.
-var translateRe = regexp.MustCompile(`^translate\(\s*([-+0-9.eE]+(?:[\s,]+[-+0-9.eE]+)?)\s*\)$`)
 
 // svgBBox returns the bounding box of a shape of attributes attrs, false
 // when it is not a shape whose box is known.
