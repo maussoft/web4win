@@ -355,6 +355,10 @@ func (l *layouter) setFrames(b *Box, k wmode) {
 			b.intrW, b.intrH = b.intrH, b.intrW
 		}
 	}
+	// The dominant baseline of vertical text is the central one, but not
+	// with text-orientation: sideways (4.2).
+	b.central = (inner == wmRL || inner == wmLR) && b.pst.verticalText()
+	b.mirror = inner == wmLR
 	if b.markerSt != nil {
 		b.markerSt = l.view(b.markerSt, inner)
 	}
@@ -738,6 +742,60 @@ func mirrorAtomics(b *Box, t affine) {
 			shift(fr.box, 0, 2*c-2*mb.Y-mb.H)
 		}
 	}
+}
+
+// verticalText tells that the style sets its text in vertical typographic
+// mode: the writing mode is vertical-rl or vertical-lr, and
+// text-orientation is not sideways. In a vertical frame (see Box.central)
+// the dominant baseline is then the central one. The y of a text fragment
+// is that of the alphabetic baseline of its turned text all the same; the
+// central line is alphaShift of its font above that.
+func (s *Style) verticalText() bool {
+	return s.Upright&(uprightVertical|uprightSideways) == uprightVertical
+}
+
+// fontExtent returns how far the font f reaches above and below the
+// dominant baseline of the lines of b: the alphabetic baseline, or the
+// central one, halfway.
+func (b *Box) fontExtent(f Font) (above, below float64) {
+	a, d := f.Ascent(), f.Descent()
+	if b.central {
+		below = math.Floor((a + d) / 2)
+		return a + d - below, below
+	}
+	return a, d
+}
+
+// alphaShift returns how far the alphabetic baseline of the font f is
+// below the dominant baseline of the lines of b.
+func (b *Box) alphaShift(f Font) float64 {
+	if !b.central {
+		return 0
+	}
+	above, _ := b.fontExtent(f)
+	return f.Ascent() - above
+}
+
+// synthBaseline returns where the baseline synthesized from a box of
+// height h in the frame of b is, from its top there: the line-under side
+// or, for the central baseline, the middle.
+func (b *Box) synthBaseline(h float64) float64 {
+	switch {
+	case b.central:
+		return h / 2
+	case b.mirror:
+		return 0
+	}
+	return h
+}
+
+// lineBase returns the baseline of the line ln of b in the frame of b,
+// where the lines of a frame that mirrors lie upside down.
+func (b *Box) lineBase(ln *line) float64 {
+	if b.mirror {
+		return 2*ln.y + ln.h - ln.baseline
+	}
+	return ln.baseline
 }
 
 // mapOp maps an operation drawn in a frame onto the page by t.

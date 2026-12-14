@@ -519,7 +519,7 @@ func (l *layouter) layoutRubyColumn(c *Box) {
 	if !base.hasBase {
 		// An empty base still has the height of a line.
 		f := l.font(base.st)
-		a, d := f.Ascent(), f.Descent()
+		a, d := base.fontExtent(f)
 		lh := base.st.lineHeightPx(f.LineHeight())
 		base.h = lh
 		base.baseline = base.y + (lh-(a+d))/2 + a
@@ -627,7 +627,8 @@ func rubyBaseEdges(l *layouter, base *Box) (float64, float64) {
 		if len(base.lines) > 0 {
 			bl = base.lines[0].baseline
 		}
-		return bl - f.Ascent(), bl + f.Descent()
+		a, d := base.fontExtent(f)
+		return bl - a, bl + d
 	}
 	return top, bottom
 }
