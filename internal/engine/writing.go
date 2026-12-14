@@ -242,6 +242,10 @@ type frameInfo struct {
 	// one from the bottom, if it has any.
 	first, last float64
 	hasBase     bool
+	// While the intrinsic sizes of a grid item are measured: the height of
+	// its grid area and the content height that has it fill that, when they
+	// are known and else 0.
+	areaH, fillH float64
 }
 
 // boxGeo is the geometry of a box.
@@ -527,7 +531,14 @@ func (l *layouter) frameIntrinsic(b *Box) (float64, float64) {
 		return mn, mx
 	}
 	// The block size of the content laid out in the room it has (7.3.2).
-	l.frameLayout(b, -1, -1, -1, -1)
+	h, cbH := -1.0, -1.0
+	if f.areaH > 0 {
+		cbH = f.areaH
+	}
+	if f.fillH > 0 {
+		h = f.fillH
+	}
+	l.frameLayout(b, -1, h, -1, cbH)
 	w := b.borderBox().W
 	return w, w
 }
@@ -611,14 +622,18 @@ func selfStart(b, c *Box, inline bool) (own, cont string) {
 	if inline {
 		side = "inline-start"
 	}
-	if b.pst == nil || c.pst == nil {
-		return side, side
+	bst, cst := b.st, c.st
+	if b.pst != nil {
+		bst = b.pst
 	}
-	cont = c.pst.physSideOf(side)
+	if c.pst != nil {
+		cst = c.pst
+	}
+	cont = cst.physSideOf(side)
 	horizontal := func(s string) bool { return s == "left" || s == "right" }
-	own = b.pst.physSideOf("inline-start")
+	own = bst.physSideOf("inline-start")
 	if horizontal(own) != horizontal(cont) {
-		own = b.pst.physSideOf("block-start")
+		own = bst.physSideOf("block-start")
 	}
 	return own, cont
 }

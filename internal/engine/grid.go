@@ -19,6 +19,8 @@ type gridItem struct {
 	// What it contributes to the size of its tracks, per axis, once known.
 	minC, maxC, minimum [2]float64
 	known               [2]bool
+	grow                [2]float64  // added to its size while it is laid out, see growContent
+	colShim             float64     // what lining up baselines added to its contributions to the columns
 	base                [2]gridBase // its baseline alignment, per axis
 	sub                 *gridLayout // the layout of a subgrid, for the sizing of the tracks
 	// An item of a subgrid as an item of this grid (a proxy): src is the

@@ -84,9 +84,10 @@ func (g *gridLayout) colContrib(it *gridItem) {
 }
 
 // dependsOnHeight tells that the width of a grid item can depend on its
-// height: through percentages inside it, or its aspect ratio.
+// height: through percentages inside it, its aspect ratio, or as its lines
+// are vertical.
 func dependsOnHeight(k *Box) bool {
-	return k.kind != kReplaced && pctHeightsInside(k) || k.aspectRatio() > 0 && k.st.Width.Auto && k.st.Width.Px != -1
+	return orthogonalItem(k) || k.kind != kReplaced && pctHeightsInside(k) || k.aspectRatio() > 0 && k.st.Width.Auto && k.st.Width.Px != -1
 }
 
 // ratioWidth returns the content width that the aspect ratio of a box
@@ -108,20 +109,43 @@ func ratioWidth(k *Box, h float64) float64 {
 // tells whether that changed.
 func (g *gridLayout) recontrib() bool {
 	changed := false
-	for _, it := range g.sizing[0] {
-		k := it.b
-		if it.src != nil || it.hollow || !dependsOnHeight(k) {
+	was := make([][2]float64, len(g.sizing[0]))
+	for i, it := range g.sizing[0] {
+		was[i] = [2]float64{it.minC[0], it.maxC[0]}
+		it.minC[0] -= it.colShim
+		it.maxC[0] -= it.colShim
+		if it.hollow || !dependsOnHeight(it.b) {
 			continue
 		}
-		mn, mx := it.minC[0], it.maxC[0]
-		g.withAreaHeight(it, g.areaSize(it, 1), func() {
-			g.colContrib(it)
+		own, src := g, it
+		if it.src != nil {
+			// An item of a subgrid, whose rows were sized with it.
+			own, src = it.own.c.gridLast, it.src
+			if own == nil || own.ax[1] == nil || !orthogonalItem(it.b) {
+				continue
+			}
+		}
+		own.withAreaHeight(src, own.areaSize(src, 1), func() {
+			own.colContrib(src)
 		})
-		if math.Abs(mn-it.minC[0]) > 0.01 || math.Abs(mx-it.maxC[0]) > 0.01 {
+		if it.src != nil {
+			it.minC[0], it.maxC[0] = it.outer(0, src.minC[0]), it.outer(0, src.maxC[0])
+			g.proxyBase(it, 0)
+		}
+	}
+	g.addShims(0)
+	for i, it := range g.sizing[0] {
+		if math.Abs(was[i][0]-it.minC[0]) > 0.01 || math.Abs(was[i][1]-it.maxC[0]) > 0.01 {
 			changed = true
 		}
 	}
 	return changed
+}
+
+// orthogonalItem tells that the lines of a grid item run across those of
+// its grid.
+func orthogonalItem(k *Box) bool {
+	return k.fr != nil && k.fr.orth() && k.kind != kReplaced
 }
 
 // withAreaHeight runs f with the height of an item fixed at what its area
@@ -136,6 +160,18 @@ func (g *gridLayout) withAreaHeight(it *gridItem, ah float64, f func()) {
 		hc = k.contentHeight(st.Height, ah)
 	case st.Height.Auto && st.Height.Px != -1 && als == "stretch" && !st.Margin[0].Auto && !st.Margin[2].Auto:
 		hc = ah - k.bpV() - gridMargin(st.Margin[0]) - gridMargin(st.Margin[2])
+	}
+	if fr := k.fr; fr != nil && fr.orth() {
+		// Its lines run in the area.
+		fr.areaH, fr.fillH = ah, 0
+		if hc >= 0 && k.sg == nil {
+			fr.fillH = k.clampH(hc, ah)
+		}
+		clearIntrinsic(k)
+		f()
+		fr.areaH, fr.fillH = 0, 0
+		clearIntrinsic(k)
+		return
 	}
 	if hc < 0 {
 		f()
@@ -185,17 +221,33 @@ func (g *gridLayout) rowContribs() {
 			src := it.src
 			it.own.layoutItem(src, it.own.areaSize(src, 0), -1)
 			mb := src.b.marginBox()
-			it.minC[1], it.maxC[1] = it.outer(1, mb.H), it.outer(1, mb.H)
+			it.minC[1], it.maxC[1] = it.outer(1, it.own.minHeightContrib(src)), it.outer(1, mb.H)
 			it.own.measureBaselines(src, mb)
 			g.proxyBase(it, 1)
 			continue
 		}
 		g.layoutItem(it, g.areaSize(it, 0), -1)
 		mb := it.b.marginBox()
-		it.minC[1], it.maxC[1] = mb.H, mb.H
+		it.minC[1], it.maxC[1] = g.minHeightContrib(it), mb.H
 		g.measureBaselines(it, mb)
 	}
 	g.addShims(1)
+}
+
+// minHeightContrib returns the min-content contribution of a laid out item
+// to the rows: its height, but for an item whose lines run in that axis the
+// size that its content can be broken to.
+func (g *gridLayout) minHeightContrib(it *gridItem) float64 {
+	k := it.b
+	h := k.marginBox().H
+	if !orthogonalItem(k) || !k.st.Height.Auto || k.st.Height.Px == -1 || k.sg != nil {
+		return h
+	}
+	geo := k.geo()
+	mn, _ := g.l.orthInline(k)
+	k.setGeo(geo)
+	mn = k.clampH(max(0, mn-k.bpV()), -1) + k.bpV() + gridMargin(k.st.Margin[0]) + gridMargin(k.st.Margin[2])
+	return min(h, mn)
 }
 
 // ---- alignment ----
@@ -228,19 +280,32 @@ func (g *gridLayout) selfAlign(k *Box, axis int) (string, bool) {
 			return "start", safe
 		}
 		return "stretch", safe
-	case "stretch", "center", "left", "right":
-		if axis == 1 && (v == "left" || v == "right") {
+	case "stretch", "center":
+		return v, safe
+	case "left", "right":
+		// In vertical lines, the sides that they have their left and right
+		// on.
+		switch {
+		case axis == 1 && la == 1:
 			return "start", safe
+		case axis == 1 && g.c.st.WritingMode == "sideways-lr" && v == "left":
+			return "right", safe
+		case axis == 1 && g.c.st.WritingMode == "sideways-lr":
+			return "left", safe
 		}
 		return v, safe
 	case "start", "flex-start", "self-start":
-		if v == "self-start" && la == 0 && k.st.Direction != g.c.st.Direction {
-			return "end", safe
+		if v == "self-start" {
+			if own, cont := selfStart(k, g.c, la == 0); own != cont {
+				return "end", safe
+			}
 		}
 		return "start", safe
 	case "end", "flex-end", "self-end":
-		if v == "self-end" && la == 0 && k.st.Direction != g.c.st.Direction {
-			return "start", safe
+		if v == "self-end" {
+			if own, cont := selfStart(k, g.c, la == 0); own != cont {
+				return "start", safe
+			}
 		}
 		return "end", safe
 	case "baseline", "first baseline":
@@ -294,6 +359,10 @@ func (g *gridLayout) layoutItem(it *gridItem, aw, ah float64) {
 		forgetFlexLayouts(k)
 	}
 	w, h := g.itemSize(it, aw, ah)
+	w += it.grow[0]
+	if it.grow[1] > 0 {
+		h = it.b.h + it.grow[1]
+	}
 	l.flexItemLayout(k, c, max(0, w), h, true, false)
 }
 
@@ -509,6 +578,16 @@ func (l *layouter) gridIntrinsic(c *Box) (float64, float64) {
 	kids := l.gridKids(c, false)
 	g := l.newGridLayout(c, kids, -1, -1)
 	g.colContribs()
+	if slices.ContainsFunc(g.sizing[0], func(it *gridItem) bool { return orthogonalItem(it.b) }) {
+		// What these contribute depends on the rows, which are sized in
+		// the columns that they have for now (§12.1).
+		g.sizeTracks(0, -1, sizeMaxContent, -1, -1)
+		g.position(0, g.ax[0].total())
+		g.prepareSubgrids()
+		g.rowContribs()
+		g.sizeRows(c.definiteHeight(c.parentHeight()), -1, c.parentHeight())
+		g.recontrib()
+	}
 	g.sizeTracks(0, -1, sizeMinContent, -1, -1)
 	mn := g.ax[0].total()
 	minW, maxW := -1.0, -1.0
@@ -593,11 +672,24 @@ func (l *layouter) layoutGrid(c *Box, cssH float64) {
 	}
 	// Lay out the items in their areas.
 	rtl := st.Direction == "rtl"
+	area := func(it *gridItem) (x0, y0, x1, y1 float64) {
+		x0, x1 = g.edges(0, it.lo[0], it.hi[0])
+		y0, y1 = g.edges(1, it.lo[1], it.hi[1])
+		return x0, y0, max(x1, x0), max(y1, y0) // the tracks of a subgrid can be negative
+	}
 	for _, it := range g.items {
-		x0, x1 := g.edges(0, it.lo[0], it.hi[0])
-		y0, y1 := g.edges(1, it.lo[1], it.hi[1])
-		x1, y1 = max(x1, x0), max(y1, y0) // the tracks of a subgrid can be negative
+		x0, y0, x1, y1 := area(it)
 		g.layoutItem(it, x1-x0, y1-y0)
+		g.measureBaselines(it, it.b.marginBox())
+	}
+	shims := g.finalShims([2]bool{subCols, subRows})
+	for _, it := range g.items {
+		// The room that lines up its content makes an item larger.
+		x0, y0, x1, y1 := area(it)
+		g.growContent(it, shims[it], x1-x0, y1-y0)
+	}
+	for _, it := range g.items {
+		x0, y0, x1, y1 := area(it)
 		px, py := c.x+x0, c.y+y0
 		if g.rev(0) {
 			px = c.x + c.w - x1
@@ -606,29 +698,10 @@ func (l *layouter) layoutGrid(c *Box, cssH float64) {
 			py = c.y + h - y1
 		}
 		g.placeItem(it, px, py, x1-x0, y1-y0)
-		g.measureBaselines(it, it.b.marginBox())
 	}
-	for axis, sub := range [2]bool{subCols, subRows} {
-		if sub {
-			// The items line up with those of the grid that sizes the
-			// tracks.
-			for _, it := range g.items {
-				it.shimBy(axis, it.b.sgShim[axis])
-			}
-			continue
-		}
-		// With those of subgrids in its tracks, as they were measured.
-		shims := slices.Clip(g.items)
-		for _, it := range g.sizing[axis] {
-			if it.src != nil {
-				shims = append(shims, it)
-			}
-		}
-		g.baselineShims(axis, shims, func(it *gridItem, shim float64) {
-			if it.src == nil {
-				it.shimBy(axis, shim)
-			}
-		})
+	for it, sh := range shims {
+		it.shimBy(0, sh[0])
+		it.shimBy(1, sh[1])
 	}
 	for _, it := range g.items {
 		x0, x1 := g.edges(0, it.lo[0], it.hi[0])
@@ -898,12 +971,20 @@ func (l *layouter) gridStaticPos(b *Box, w, h float64) (float64, float64) {
 	}
 	x, y := pb.X, pb.Y
 	if w >= 0 {
-		j, _ := g.selfAlign(b, 0)
-		x += alignOffset(pb.W-w, j, g.rev(0))
+		x += g.staticOffset(b, 0, pb.W-w)
 	}
 	if h >= 0 {
-		a, _ := g.selfAlign(b, 1)
-		y += alignOffset(pb.H-h, a, g.rev(1))
+		y += g.staticOffset(b, 1, pb.H-h)
 	}
 	return x, y
+}
+
+// staticOffset returns the offset of an absolutely positioned child in the
+// free room of its static position in an axis.
+func (g *gridLayout) staticOffset(b *Box, axis int, free float64) float64 {
+	al, safe := g.selfAlign(b, axis)
+	if safe && free < 0 {
+		al = "start"
+	}
+	return alignOffset(free, al, g.rev(axis))
 }

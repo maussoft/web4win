@@ -1,5 +1,7 @@
 package engine
 
+import "slices"
+
 // Baseline alignment in grids, after §9 of CSS Box Alignment 3: the items
 // aligned by their baselines in a row, or with justify-self in a column,
 // line up with those of their baseline-sharing group. An item has its own
@@ -249,7 +251,15 @@ func (g *gridLayout) proxyBase(it *gridItem, axis int) {
 // addShims adds the room that lines up the baselines in an axis to what
 // the items contribute to the tracks.
 func (g *gridLayout) addShims(axis int) {
+	if axis == 0 {
+		for _, it := range g.sizing[0] {
+			it.colShim = 0
+		}
+	}
 	g.baselineShims(axis, g.sizing[axis], func(it *gridItem, shim float64) {
+		if axis == 0 {
+			it.colShim = shim
+		}
 		it.minC[axis] += shim
 		it.maxC[axis] += shim
 		if it.src != nil {
@@ -257,4 +267,59 @@ func (g *gridLayout) addShims(axis int) {
 			it.src.b.sgShim[axis] = shim
 		}
 	})
+}
+
+// finalShims returns the room that lines up the baselines of the laid out
+// items in both axes, of which sub tells which are subgridded: there the
+// items line up with those of the grid that sizes the tracks.
+func (g *gridLayout) finalShims(sub [2]bool) map[*gridItem][2]float64 {
+	out := map[*gridItem][2]float64{}
+	for axis := range 2 {
+		if sub[axis] {
+			for _, it := range g.items {
+				if it.base[axis].kind != noBase {
+					s := out[it]
+					s[axis] = it.b.sgShim[axis]
+					out[it] = s
+				}
+			}
+			continue
+		}
+		// With those of subgrids in its tracks, as they were measured.
+		items := slices.Clip(g.items)
+		for _, it := range g.sizing[axis] {
+			if it.src != nil {
+				items = append(items, it)
+			}
+		}
+		g.baselineShims(axis, items, func(it *gridItem, shim float64) {
+			if it.src == nil {
+				s := out[it]
+				s[axis] = shim
+				out[it] = s
+			}
+		})
+	}
+	return out
+}
+
+// growContent lays out an item whose content is aligned by its baselines
+// again, with the room for that added to its size in its block axis, when
+// the content gives it that size. The area of the item is aw by ah.
+func (g *gridLayout) growContent(it *gridItem, shim [2]float64, aw, ah float64) {
+	for axis := range 2 {
+		if !it.base[axis].byContent || shim[axis] < 0.01 {
+			continue
+		}
+		size := it.b.st.Width
+		if axis == 1 {
+			size = it.b.st.Height
+		}
+		if al, _ := g.selfAlign(it.b, axis); al == "stretch" || !size.Auto {
+			continue
+		}
+		it.grow[axis] = shim[axis]
+		g.layoutItem(it, aw, ah)
+		it.grow[axis] = 0
+	}
 }
