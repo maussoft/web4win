@@ -201,6 +201,7 @@ type Box struct {
 	// Its lines have the central baseline as their dominant one, see
 	// setFrames, or lie mirrored in its frame, as those of vertical-lr.
 	central, mirror bool
+	inner           wmode   // the orientation of the frame of its content
 	geoT            *affine // the map of the frame b was laid out in, for the pieces that columns break it in
 }
 

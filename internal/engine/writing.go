@@ -400,6 +400,7 @@ func (l *layouter) setFrames(b *Box, k wmode) {
 	// with text-orientation: sideways (4.2).
 	b.central = (inner == wmRL || inner == wmLR) && b.pst.verticalText()
 	b.mirror = inner == wmLR
+	b.inner = inner
 	if b.markerSt != nil {
 		b.markerSt = l.view(b.markerSt, inner)
 	}
@@ -420,14 +421,12 @@ func (l *layouter) frameLayout(b *Box, w, h, cbW, cbH float64) {
 	if f.orth() {
 		iw, ih, icW, icH = h, w, cbH, cbW
 	}
+	if p := b.parent; f.orth() && p != nil && p.containHeight(p.parentHeight()) >= 0 {
+		icW = -1 // the height of its size containment is not definite
+	}
 	pctW := icW >= 0
 	if icW < 0 {
-		// The room of an orthogonal flow in a containing block of no
-		// definite size is that of the initial containing block (7.3.1).
-		icW = l.pvw
-		if f.kind.vertical() {
-			icW = l.pvh
-		}
+		icW = l.orthogonalRoom(b)
 	}
 	// Percentages of margins and padding are of the inline size of the
 	// containing block, in its own writing mode.
@@ -488,6 +487,51 @@ func (l *layouter) frameLayout(b *Box, w, h, cbW, cbH float64) {
 	l.layoutAtomic(b, icW, icH)
 	b.st = st
 	l.setOuter(b, f)
+}
+
+// orthogonalRoom returns the room in the inline axis for the orthogonal
+// flow b in a containing block without a definite size there: that of the
+// initial containing block, but no more than the maximum size of the
+// containing block and the size, or else the maximum size, of the nearest
+// scroll container (7.3.1).
+func (l *layouter) orthogonalRoom(b *Box) float64 {
+	vert := b.inner.vertical()
+	room := l.pvw
+	if vert {
+		room = l.pvh
+	}
+	limit := func(a *Box, sized bool) {
+		if a.inner.vertical() == vert {
+			if sized {
+				room = min(room, a.w)
+			}
+			return // the axis is its inline axis
+		}
+		if sized {
+			if h := a.definiteHeight(a.parentHeight()); h >= 0 {
+				room = min(room, h)
+				return
+			}
+		}
+		if m := a.st.MaxHeight; !m.Auto && (!m.IsPct() || a.parentHeight() >= 0) {
+			room = min(room, a.clampH(math.Inf(1), a.parentHeight()))
+		}
+	}
+	first := true
+	for a := b.parent; a != nil && a.parent != nil; a = a.parent {
+		if a.kind == kInline || a.node == nil && a.pseudo == "" {
+			continue
+		}
+		sc := scrolls(a)
+		if first || sc {
+			limit(a, sc)
+		}
+		if sc {
+			break
+		}
+		first = false
+	}
+	return room
 }
 
 // setOuter sets the geometry of the frame root b in the frame it is in,
