@@ -65,3 +65,40 @@ func TestCoverageClipped(t *testing.T) {
 		}
 	}
 }
+
+func TestEdges(t *testing.T) {
+	var c coverage
+	for name, tc := range map[string]struct {
+		f    figure
+		most int // pixels in the parts
+	}{
+		"rounded box":        {roundRectFigure(10, 10, 110, 210, 12), 4 * 13 * 13},
+		"box between pixels": {roundRectFigure(10.5, 10, 110, 210, 0), 200},
+		"circle":             {ellipseFigure(10, 10, 110, 110), 100 * 100},
+		"outside":            {roundRectFigure(-100, -100, 300, 300, 5), 0},
+	} {
+		r := tc.f.bounds().Intersect(image.Rect(0, 0, 150, 250))
+		cov := append([]byte{}, c.rasterize([]figure{tc.f}, r)...)
+		n := 0
+		for _, e := range c.edges(tc.f, r) {
+			for y := e.r.Min.Y; y < e.r.Max.Y; y++ {
+				for x := e.r.Min.X; x < e.r.Max.X; x++ {
+					i := (y-r.Min.Y)*r.Dx() + x - r.Min.X
+					if got := e.cov[((y-e.r.Min.Y)*e.r.Dx()+x-e.r.Min.X)%len(e.cov)]; int(got)-int(cov[i]) > 1 || int(cov[i])-int(got) > 1 { // rounded
+						t.Fatalf("%s: %d at %d,%d, want %d", name, got, x, y, cov[i])
+					}
+					cov[i] = 255
+					n++
+				}
+			}
+		}
+		for i, v := range cov {
+			if v != 255 {
+				t.Fatalf("%s: the pixel at %d,%d is in no part", name, r.Min.X+i%r.Dx(), r.Min.Y+i/r.Dx())
+			}
+		}
+		if n > tc.most {
+			t.Errorf("%s: %d pixels in the parts, want at most %d", name, n, tc.most)
+		}
+	}
+}

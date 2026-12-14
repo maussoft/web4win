@@ -62,18 +62,21 @@ func (l *layouter) font(st *Style) Font {
 	}
 	d := l.doc.fontDesc(st, l.fonts)
 	d.Size = math.Round(max(1, st.FontSize))
+	mode := st.orientVert()
+	if mode != vertNone && d.Web == nil {
+		d.Lang = st.fx.lang // which font has the ideographs depends on it
+	}
 	var buf [256]byte
 	k := d.appendKey(buf[:0])
-	mode := st.orientVert()
 	if mode != vertNone {
-		k = append(k, '|', 'v', '0'+byte(mode))
+		k = append(append(k, '|', 'v', '0'+byte(mode)), d.Lang...)
 	}
 	f, ok := l.fcache[string(k)]
 	if !ok {
 		f = l.fonts.Font(d)
 		if mode != vertNone {
 			vf := &vertFont{Font: f, up: f, mode: mode, em: d.Size}
-			if d.Web != nil {
+			if _, ok := f.(SubstitutionChecker); ok || d.Web != nil {
 				// With the glyphs of the font for vertical text.
 				d.Features = strings.TrimPrefix(d.Features+",vert=1", ",")
 				vf.up = l.fonts.Font(d)
