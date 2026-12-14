@@ -64,6 +64,7 @@ type Document struct {
 	// Visited reports whether a URL is in the history, for :visited
 	// besides the page itself; nil for none.
 	Visited func(url string) bool
+	visits  map[string]visitState // of the links by href, see linkVisited
 	// The shadow trees by host, in tree order, and the nodes assigned to
 	// the slots in them, see shadowdom.go.
 	shadows    map[*html.Node]*shadowTree
@@ -928,11 +929,12 @@ func (d *Document) cascade(fonts FontSource, vw, vh, scale float64) {
 	if changed {
 		d.fontCache, d.featVals = nil, nil
 	}
-	if d.styles != nil && !changed && key == d.styleKey {
+	if d.styles != nil && !changed && key == d.styleKey && !d.visitsChanged() {
 		return
 	}
 	d.styleKey = key
 	d.styles = map[*html.Node]*nodeStyle{}
+	d.visits = nil
 	d.cqSizesUsed, d.cqAny = false, false
 	d.index.container = func(conds [][]css.ContainerCond, n *html.Node) bool { return d.containerMatch(conds, n, nil) }
 	d.index.ctx.targetCurrent = map[*html.Node]bool{}

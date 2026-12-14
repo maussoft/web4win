@@ -117,3 +117,37 @@ func TestHistoryFileMerge(t *testing.T) {
 		t.Errorf("broken file gave %v", got)
 	}
 }
+
+func TestHistoryVisited(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "history.json")
+	h := OpenHistory(path)
+	h.Add("https://example.com/", "Example")
+	h.Visit("https://example.com/doc#part")
+	h.Visit("about:home")
+	for u, want := range map[string]bool{
+		"https://EXAMPLE.com":          true,
+		"https://example.com/doc#part": true,
+		"https://example.com/doc":      false,
+		"about:home":                   false,
+	} {
+		if got := h.Visited(u); got != want {
+			t.Errorf("visited %s: %v, want %v", u, got, want)
+		}
+	}
+	if n := len(h.Recent(10)); n != 1 {
+		t.Errorf("%d pages in the list, want 1", n)
+	}
+	if err := h.Save(); err != nil {
+		t.Fatal(err)
+	}
+	// What was only visited is not in the file.
+	other := OpenHistory(path)
+	if !other.Visited("https://example.com/") || other.Visited("https://example.com/doc#part") {
+		t.Error("the file has other pages than the list")
+	}
+	h.Visit("https://example.com/")
+	h.Remove("https://example.com/")
+	if h.Visited("https://example.com/") {
+		t.Error("a removed page is still visited")
+	}
+}

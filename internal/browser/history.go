@@ -30,6 +30,8 @@ type History struct {
 	visits  []Visit
 	pending []Visit              // added here since the file was last read
 	removed map[string]time.Time // key -> when it was removed here
+	session map[string]bool      // the keys of what was visited here, never saved
+	keys    map[string]bool      // the keys of visits, nil when they changed, see Visited
 	modTime time.Time            // of the file when it was last read
 	saveMu  sync.Mutex
 }
@@ -153,7 +155,7 @@ func (h *History) reload() {
 	// The file has the pages of all windows, without those another window
 	// removed; what was added here since it was last read is not in it yet.
 	disk, mt := readVisits(h.path)
-	h.visits = merge(h.pending, disk, h.removed)
+	h.visits, h.keys = merge(h.pending, disk, h.removed), nil
 	h.modTime = mt
 }
 
@@ -181,7 +183,7 @@ func (h *History) Add(u, title string) bool {
 			break
 		}
 	}
-	h.visits = slices.Insert(h.visits, 0, v)
+	h.visits, h.keys = slices.Insert(h.visits, 0, v), nil
 	if len(h.visits) > MaxHistory {
 		h.visits = h.visits[:MaxHistory]
 	}
@@ -189,6 +191,37 @@ func (h *History) Add(u, title string) bool {
 		h.pending = append(h.pending, v)
 	}
 	return true
+}
+
+// Visit remembers a page as visited for as long as the program runs,
+// without a place in the list or the file: also the places within a page
+// that links went to, and the pages that the list has no more room for.
+func (h *History) Visit(u string) {
+	if !remembered(u) {
+		return
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.session == nil {
+		h.session = map[string]bool{}
+	}
+	h.session[historyKey(u)] = true
+}
+
+// Visited tells whether a page is in the history, for the colour of links
+// to it. It is asked for all links of a page, so it does not look whether
+// another window changed the file.
+func (h *History) Visited(u string) bool {
+	k := historyKey(u)
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.keys == nil {
+		h.keys = make(map[string]bool, len(h.visits))
+		for _, v := range h.visits {
+			h.keys[historyKey(v.URL)] = true
+		}
+	}
+	return h.keys[k] || h.session[k]
 }
 
 // Remove takes a page out of the history.
@@ -204,6 +237,8 @@ func (h *History) Remove(u string) {
 		}
 	}
 	h.removed[k] = t
+	h.keys = nil
+	delete(h.session, k)
 	h.visits = slices.DeleteFunc(h.visits, func(v Visit) bool { return historyKey(v.URL) == k })
 	h.pending = slices.DeleteFunc(h.pending, func(v Visit) bool { return historyKey(v.URL) == k })
 }
@@ -309,7 +344,7 @@ func (h *History) Save() error {
 	defer h.saveMu.Unlock()
 	disk, _ := readVisits(h.path)
 	h.mu.Lock()
-	h.visits = merge(h.pending, disk, h.removed)
+	h.visits, h.keys = merge(h.pending, disk, h.removed), nil
 	h.pending = nil
 	data, err := json.MarshalIndent(h.visits, "", "\t")
 	h.mu.Unlock()

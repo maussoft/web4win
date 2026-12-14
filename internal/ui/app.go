@@ -547,6 +547,7 @@ func (a *App) safeRender(doc *engine.Document, w, h, scale float64) (page *engin
 			page.Doc = doc
 		}
 	}()
+	doc.Visited = a.history.Visited
 	return doc.Render(a.fonts, w, h, scale)
 }
 
