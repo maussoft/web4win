@@ -160,8 +160,9 @@ func (s *scanner) drawEvenOdd() {
 	draw.DrawMask(s.dest, s.win, s.src, s.win.Min, s.mask, image.Point{}, draw.Over)
 }
 
-// drawNonZero draws the coverage by the nonzero rule, as
-// golang.org/x/image/vector does.
+// drawNonZero draws the coverage by the nonzero rule. It is in 256 steps, as
+// the alpha of a layer is, and the colours are rounded, as those of a layer
+// drawn: a shape then looks the same drawn through a layer.
 func (s *scanner) drawNonZero() {
 	w := s.win.Dx()
 	uniform, _ := s.src.(*image.Uniform)
@@ -182,7 +183,7 @@ func (s *scanner) drawNonZero() {
 			if a > 1 {
 				a = 1
 			}
-			ma := uint32(255.99998 * 256 * snap(a))
+			ma := uint32(255.99998*snap(a)) * 0x101
 			if ma == 0 {
 				continue
 			}
@@ -192,10 +193,10 @@ func (s *scanner) drawNonZero() {
 			}
 			k := 0xffff - sa*ma/0xffff
 			d := s.dest.Pix[s.dest.PixOffset(px, y):][:4]
-			d[0] = uint8((uint32(d[0])*0x101*k + sr*ma) / 0xffff >> 8)
-			d[1] = uint8((uint32(d[1])*0x101*k + sg*ma) / 0xffff >> 8)
-			d[2] = uint8((uint32(d[2])*0x101*k + sb*ma) / 0xffff >> 8)
-			d[3] = uint8((uint32(d[3])*0x101*k + sa*ma) / 0xffff >> 8)
+			d[0] = uint8((uint32(d[0])*k + sr*ma/0x101 + 0x7fff) / 0xffff)
+			d[1] = uint8((uint32(d[1])*k + sg*ma/0x101 + 0x7fff) / 0xffff)
+			d[2] = uint8((uint32(d[2])*k + sb*ma/0x101 + 0x7fff) / 0xffff)
+			d[3] = uint8((uint32(d[3])*k + sa*ma/0x101 + 0x7fff) / 0xffff)
 		}
 	}
 }

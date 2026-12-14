@@ -9,8 +9,6 @@ css/css-masking/clip-path/clip-path-path-with-zoom-001.html
 css/css-masking/clip-path/clip-path-path-with-zoom-002.html
 css/css-masking/clip-path/clip-path-url-reference-svg-foreignobject-zoomed.html
 css/css-masking/clip-path/clip-path-with-transform-and-zoom.html
-css/css-masking/clip-path-svg-content/clip-path-content-clip-002.svg
 css/css-masking/mask-image/mask-image-cross-site-iframe-offset.sub.html
 css/css-masking/mask-image/mask-image-svg-foreignobject-zoomed.html
 css/css-masking/mask-image/mask-image-svg-gradient-zoomed.html
-css/css-masking/mask-svg-content/mask-with-rotation.svg

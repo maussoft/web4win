@@ -39,8 +39,8 @@ func TestScanner(t *testing.T) {
 			s.Draw()
 			z.Draw(want, want.Rect, image.NewUniform(c), image.Point{})
 			for i, v := range want.Pix {
-				// Floating point math adds up in another order.
-				if d := int(v) - int(img.Pix[i]); d < -1 || d > 1 {
+				// Vector adds up in 32 bits, and rounds down.
+				if d := int(v) - int(img.Pix[i]); d < -2 || d > 2 {
 					t.Fatalf("width %d: %d, %d is %v, want %v", w, i/4%w, i/4/w, img.Pix[i/4*4:i/4*4+4], want.Pix[i/4*4:i/4*4+4])
 				}
 			}
