@@ -24,7 +24,7 @@ import (
 	"golang.org/x/image/vector"
 )
 
-// tsFace is a web font, shaped with its OpenType features and drawn with
+// tsFace is a web font or a font of the system, shaped with its OpenType features and drawn with
 // go-text/typesetting. As a font.Face it draws single characters, for the
 // text that is not shaped.
 type tsFace struct {
@@ -37,9 +37,35 @@ type tsFace struct {
 	italic  bool
 	metrics font.Metrics
 	palette []color.NRGBA // of the color glyphs; nil for none
-	glyphs  map[tsfont.GID]*image.Alpha
+	glyphs  map[glyphKey]*image.Alpha
+	images  map[tsfont.GID]*image.RGBA // the glyphs that are bitmaps in color
+	fine    bool                       // placed at fractions of a pixel
 	shaped  map[string]shaped
 	shaper  *shaping.HarfbuzzShaper
+}
+
+// glyphKey is a glyph at a fraction of a pixel, in quarters.
+type glyphKey struct {
+	gid  tsfont.GID
+	part uint8
+}
+
+// round rounds a distance along the text to whole pixels, or those of a
+// fine face to 64ths, which add up without error.
+func (f *tsFace) round(v float64) float64 {
+	if f.fine {
+		return math.Round(v*64) / 64
+	}
+	return math.Round(v)
+}
+
+// place splits the place of a glyph into a whole pixel and a fraction.
+func (f *tsFace) place(x float64) (int, uint8) {
+	if !f.fine {
+		return int(math.Round(x)), 0
+	}
+	q := int(math.Floor(x*4 + 0.5))
+	return q >> 2, uint8(q & 3)
 }
 
 // shaped is a run of text shaped into glyphs, in visual order.
@@ -69,11 +95,11 @@ func parseTS(data []byte) *tsfont.Face {
 }
 
 // newTSFace makes a face of a web font at a size, for the font asked for
-// in d.
-func newTSFace(src *tsfont.Face, w *engine.WebFont, d engine.FontDesc, pal *engine.Palette, size float64) *tsFace {
+// in d. A fine face places its glyphs at fractions of a pixel.
+func newTSFace(src *tsfont.Face, w *engine.WebFont, d engine.FontDesc, pal *engine.Palette, size float64, fine bool) *tsFace {
 	// A face of its own: the variations are set on it.
 	face := tsfont.NewFace(src.Font)
-	f := &tsFace{face: face, size: size, glyphs: map[tsfont.GID]*image.Alpha{}, shaped: map[string]shaped{}, shaper: &shaping.HarfbuzzShaper{}}
+	f := &tsFace{face: face, size: size, fine: fine, glyphs: map[glyphKey]*image.Alpha{}, shaped: map[string]shaped{}, shaper: &shaping.HarfbuzzShaper{}}
 	f.scale = size / float64(face.Upem())
 	f.bold, f.italic = w.SynthBold, w.SynthItalic
 	f.feats = append(parseFeatures(w.Features), parseFeatures(d.Features)...)
@@ -185,7 +211,7 @@ func (f *tsFace) has(r rune) bool {
 }
 
 func (f *tsFace) advance(gid tsfont.GID) float64 {
-	return math.Round(float64(f.face.HorizontalAdvance(gid)) * f.scale)
+	return f.round(float64(f.face.HorizontalAdvance(gid)) * f.scale)
 }
 
 // rtlScript tells whether text has characters of a right-to-left
@@ -247,8 +273,8 @@ func (f *tsFace) shapeIn(text string, c engine.Context) shaped {
 		if g.ClusterIndex < start || g.ClusterIndex >= end {
 			continue // of the text around it
 		}
-		adv := math.Round(float64(g.XAdvance) / 64)
-		s.glyphs = append(s.glyphs, shapedGlyph{gid: g.GlyphID, x: math.Round(float64(g.XOffset) / 64), y: -math.Round(float64(g.YOffset) / 64),
+		adv := f.round(float64(g.XAdvance) / 64)
+		s.glyphs = append(s.glyphs, shapedGlyph{gid: g.GlyphID, x: f.round(float64(g.XOffset) / 64), y: -math.Round(float64(g.YOffset) / 64),
 			adv: adv, cluster: g.ClusterIndex, noSpace: g.ClusterIndex < len(runes) && unspaced(runes[g.ClusterIndex])})
 		s.width += adv
 	}
@@ -300,31 +326,35 @@ func scriptRuns(runes []rune, start, end int) []scriptRun {
 
 // mask returns the coverage of a glyph, with the origin of the glyph at
 // 0, 0.
-func (f *tsFace) mask(gid tsfont.GID) *image.Alpha {
-	if m, ok := f.glyphs[gid]; ok {
+func (f *tsFace) mask(gid tsfont.GID) *image.Alpha { return f.maskAt(gid, 0) }
+
+// maskAt is mask with the origin part quarters of a pixel to the right.
+func (f *tsFace) maskAt(gid tsfont.GID, part uint8) *image.Alpha {
+	key := glyphKey{gid, part}
+	if m, ok := f.glyphs[key]; ok {
 		return m
 	}
 	var m *image.Alpha
 	if out, ok := f.face.GlyphDataOutline(gid); ok && len(out.Segments) > 0 {
-		m = f.rasterize(out)
+		m = f.rasterize(out, float64(part)/4)
 	}
 	if m != nil && f.bold {
 		m = embolden(m, f.size)
 	}
 	if len(f.glyphs) > 5000 {
-		f.glyphs = map[tsfont.GID]*image.Alpha{}
+		f.glyphs = map[glyphKey]*image.Alpha{}
 	}
-	f.glyphs[gid] = m
+	f.glyphs[key] = m
 	return m
 }
 
-func (f *tsFace) rasterize(out tsfont.GlyphOutline) *image.Alpha {
+func (f *tsFace) rasterize(out tsfont.GlyphOutline, dx float64) *image.Alpha {
 	pt := func(p ot.SegmentPoint) (float64, float64) {
 		x, y := float64(p.X)*f.scale, -float64(p.Y)*f.scale
 		if f.italic {
 			x -= y * skew
 		}
-		return x, y
+		return x + dx, y
 	}
 	x0, y0, x1, y1 := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
 	for i := range out.Segments {
@@ -389,9 +419,10 @@ func embolden(src *image.Alpha, size float64) *image.Alpha {
 func (f *tsFace) draw(dst draw.Image, src image.Image, ct *colorTarget, s shaped, x, y, spacing float64) float64 {
 	start := x
 	for i, g := range s.glyphs {
-		px, py := int(math.Round(x+g.x)), int(math.Round(y+g.y))
-		if ct != nil && f.drawColor(ct, g.gid, px, py) {
-		} else if m := f.mask(g.gid); m != nil {
+		px, part := f.place(x + g.x)
+		py := int(math.Round(y + g.y))
+		if ct != nil && (f.drawColor(ct, g.gid, px, py) || f.drawBitmap(ct, g.gid, px, py)) {
+		} else if m := f.maskAt(g.gid, part); m != nil {
 			r := m.Rect.Add(image.Pt(px, py))
 			draw.DrawMask(dst, r, src, image.Point{}, m, m.Rect.Min, draw.Over)
 		}
@@ -414,11 +445,12 @@ func (f *tsFace) Kern(r0, r1 rune) fixed.Int26_6 { return 0 }
 func (f *tsFace) Glyph(dot fixed.Point26_6, r rune) (image.Rectangle, image.Image, image.Point, fixed.Int26_6, bool) {
 	gid, ok := f.nominal(r)
 	adv := fixed.Int26_6(f.advance(gid) * 64)
-	m := f.mask(gid)
+	px, part := f.place(float64(dot.X) / 64)
+	m := f.maskAt(gid, part)
 	if m == nil {
 		return image.Rectangle{}, emptyMask, image.Point{}, adv, ok
 	}
-	dr := m.Rect.Add(image.Pt(dot.X.Round(), dot.Y.Round()))
+	dr := m.Rect.Add(image.Pt(px, dot.Y.Round()))
 	return dr, m, m.Rect.Min, adv, ok
 }
 
@@ -455,7 +487,11 @@ func (f *Font) runs(text string) []textRun {
 	var cur *tsFace
 	for i, r := range text {
 		var ts *tsFace
-		if t, ok := f.chain.pick(r).(*tsFace); ok && t.has(r) {
+		if cur != nil && cur.fine && (unicode.Is(unicode.Mn, r) || joiner(r)) && cur.has(r) {
+			// Of the fonts of the system most have the joiners: those in
+			// an emoji stay with the font of the emoji.
+			ts = cur
+		} else if t, ok := f.chain.pick(r).(*tsFace); ok && t.has(r) {
 			ts = t
 		} else if cur != nil && (unicode.Is(unicode.Mn, r) || joiner(r)) {
 			ts = cur // a mark stays with its base

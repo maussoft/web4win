@@ -13,6 +13,7 @@ import (
 // installedFace is a face of an installed font family.
 type installedFace struct {
 	font   *opentype.Font
+	system *systemFace // instead of font, in SystemFonts
 	weight int
 	italic bool
 }

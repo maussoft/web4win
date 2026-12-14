@@ -141,6 +141,9 @@ fonts. It is handy for working on the layout engine:
 
     go run ./cmd/web4png -w 1100 -h 800 https://example.com page.png
     go run ./cmd/web4png -full -dump https://example.com page.png
+    go run ./cmd/web4png -system https://example.com page.png
+
+With `-system` it uses the fonts of the computer.
 
 `./release.sh` releases a new version: it raises the version in
 `winres/winres.json`, runs the tests, builds and signs the exes and the MSI
@@ -167,7 +170,7 @@ have.
 | `internal/engine` | The document, the cascade, the box tree, layout and painting to a list of drawing operations |
 | `internal/fetch` | HTTP(S), `data:` and `file:` loading with cookies and charsets |
 | `internal/browser` | Loading a page with its style sheets and images, the start page, downloads |
-| `internal/raster` | Draws the operations into an image with the Go fonts (for tests and web4png) |
+| `internal/raster` | Draws the operations into an image in software, with the Go fonts (for tests and web4png) or the installed fonts |
 | `internal/icons` | The Fluent icons of the toolbar buttons, drawn at the size the screen needs |
 | `internal/app` | The browser without its window: tabs, navigation, commands, menus and scrolling, with the interfaces that a window implements |
 | `internal/ui` | The window on Windows: tab strip, toolbar, address bar, page view, GDI fonts and painting |

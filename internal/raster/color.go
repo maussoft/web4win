@@ -1,16 +1,19 @@
 package raster
 
 import (
+	"bytes"
 	"encoding/binary"
 	"image"
 	"image/color"
 	"image/draw"
+	"image/png"
 	"math"
 
 	tsfont "github.com/go-text/typesetting/font"
 	"github.com/go-text/typesetting/font/opentype/tables"
 	"github.com/maussoft/web4win/internal/engine"
 	"github.com/maussoft/web4win/internal/webfont"
+	xdraw "golang.org/x/image/draw"
 )
 
 // colorTarget is where the color glyphs of text are drawn, in the colors
@@ -124,6 +127,49 @@ func (f *tsFace) drawColor(ct *colorTarget, gid tsfont.GID, x, y int) bool {
 		draw.DrawMask(ct.dst, r, image.NewUniform(c), image.Point{}, m, m.Rect.Min, draw.Over)
 	}
 	return true
+}
+
+// drawBitmap draws the glyph gid with its origin at x, y when it is an
+// image in color, as in some emoji fonts.
+func (f *tsFace) drawBitmap(ct *colorTarget, gid tsfont.GID, x, y int) bool {
+	if len(f.face.BitmapSizes()) == 0 {
+		return false
+	}
+	m, ok := f.images[gid]
+	if !ok {
+		m = f.bitmap(gid)
+		if f.images == nil || len(f.images) > 1000 {
+			f.images = map[tsfont.GID]*image.RGBA{}
+		}
+		f.images[gid] = m
+	}
+	if m == nil {
+		return false
+	}
+	draw.DrawMask(ct.dst, m.Rect.Add(image.Pt(x, y)), m, m.Rect.Min, image.NewUniform(color.Alpha{A: ct.text.A}), image.Point{}, draw.Over)
+	return true
+}
+
+// bitmap returns the image of the glyph gid at the size of the face, with
+// the origin of the glyph at 0, 0, or nil when it has none.
+func (f *tsFace) bitmap(gid tsfont.GID) *image.RGBA {
+	b, ok := f.face.GlyphData(gid).(tsfont.GlyphBitmap)
+	if !ok || b.Format != tsfont.PNG {
+		return nil
+	}
+	e, ok := f.face.GlyphExtents(gid)
+	src, err := png.Decode(bytes.NewReader(b.Data))
+	if !ok || err != nil {
+		return nil
+	}
+	x0, y0 := float64(e.XBearing)*f.scale, -float64(e.YBearing)*f.scale
+	r := image.Rect(int(math.Round(x0)), int(math.Round(y0)), int(math.Round(x0+float64(e.Width)*f.scale)), int(math.Round(y0-float64(e.Height)*f.scale)))
+	if r.Empty() || r.Dx() > 4096 || r.Dy() > 4096 {
+		return nil
+	}
+	m := image.NewRGBA(r)
+	xdraw.CatmullRom.Scale(m, r, src, src.Bounds(), xdraw.Src, nil)
+	return m
 }
 
 // mixColor mixes two colors in sRGB with premultiplied alpha, t of b.
