@@ -80,7 +80,7 @@ func TestContainerQuery(t *testing.T) {
 	}{
 		{"(min-width: 150px)", true, true, 1},
 		{"(width < 150px), (height = 100px)", true, true, 3},
-		{"card (inline-size > 100px) and (block-size < 50px)", true, false, 3},
+		{"card (inline-size > 100px) and (block-size < 50px)", true, false, 12},
 		{"not (width > 300px)", true, true, 1},
 		{"(aspect-ratio > 1 / 1)", true, true, 3},
 		{"(orientation: landscape)", true, true, 3},

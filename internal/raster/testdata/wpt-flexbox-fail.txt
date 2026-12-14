@@ -4,11 +4,7 @@ css/css-flexbox/abspos/flex-abspos-align-self-safe-outer-cb-002.tentative.html
 css/css-flexbox/alignment/flex-align-baseline-column-vert-lr-rtl-wrap-reverse.html
 css/css-flexbox/alignment/flex-align-baseline-column-vert-rl-rtl-wrap-reverse.html
 css/css-flexbox/balance/balance-available-size-002.html
-css/css-flexbox/baseline-synthesis-001.html
-css/css-flexbox/baseline-synthesis-003.html
-css/css-flexbox/baseline-synthesis-vert-lr-line-under.html
 css/css-flexbox/content-height-with-scrollbars.html
-css/css-flexbox/flex-aspect-ratio-img-column-008.html
 css/css-flexbox/flex-container-line-if-empty-vertical-writing-mode.html
 css/css-flexbox/flex-container-max-content-001.html
 css/css-flexbox/flex-container-min-content-001.html

@@ -903,6 +903,13 @@ func (p *painter) lines(b *Box) {
 	}
 	if b.st.Visibility == "visible" {
 		for _, op := range b.markerOp {
+			if b.mirror && b.lineT != nil && op.Kind == OpText {
+				// About the dominant baseline of its line.
+				p.setT(lineMap(b, &line{y: op.Y - b.alphaShift(op.Font)}))
+				p.emit(op)
+				p.setT(b.lineT)
+				continue
+			}
 			p.emit(op)
 		}
 	}
@@ -916,7 +923,7 @@ func (p *painter) lines(b *Box) {
 			}
 			f := p.l.font(fls)
 			if x1 > x0 {
-				p.emit(Op{Kind: OpFill, R: Rect{x0, ln.baseline + ln.firstShift - f.Ascent(), x1 - x0, f.Ascent() + f.Descent()}, Color: fls.BgColor})
+				p.emit(Op{Kind: OpFill, R: Rect{x0, ln.baseline + ln.firstShift + b.alphaShift(f) - f.Ascent(), x1 - x0, f.Ascent() + f.Descent()}, Color: fls.BgColor})
 			}
 		}
 		if b.lineT != nil {

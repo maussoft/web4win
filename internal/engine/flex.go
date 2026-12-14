@@ -739,7 +739,7 @@ func (l *layouter) layoutFlexSized(c *Box, cssH, pctH float64) {
 			c.baseline = k.baseline
 		} else {
 			bb := k.borderBox()
-			c.baseline = bb.Bottom()
+			c.baseline = bb.Y + c.synthBaseline(bb.H)
 		}
 		c.hasBase = true
 		c.lastBase = c.baseline
@@ -1593,8 +1593,9 @@ func (l *layouter) flexItemCross(it *flexItem, row bool) {
 		it.descent = mb.Bottom() - k.lastBase
 	} else {
 		// A baseline synthesized from the border box.
-		it.ascent = mb.H - k.m[2]
-		it.descent = k.m[2]
+		h := mb.H - k.m[0] - k.m[2]
+		it.ascent = k.m[0] + k.parent.synthBaseline(h)
+		it.descent = mb.H - it.ascent
 	}
 }
 
@@ -1606,8 +1607,8 @@ func (it *flexItem) crossOf(k *Box, s flexSize) {
 		it.ascent = k.m[0] + s.baseline
 		it.descent = bh + k.m[2] - s.lastBase
 	} else {
-		it.ascent = k.m[0] + bh
-		it.descent = k.m[2]
+		it.ascent = k.m[0] + k.parent.synthBaseline(bh)
+		it.descent = it.cross - it.ascent
 	}
 }
 

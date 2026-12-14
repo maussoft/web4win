@@ -229,6 +229,7 @@ type Style struct {
 	cqW, cqH                       float64      // the sizes the cq units are of, see cqKids
 	cqKids                         [2]float64   // cqW and cqH of the children: those of the element when it is a size container
 	boxParent                      string       // the display of the parent box, past display: contents
+	boxParentWM                    string       // and its writing mode
 	rootSize, vw, vh, scale        float64
 	initial                        bool        // the style of the parent of the root element
 	rootLH                         float64     // the line height of the root, for rlh
@@ -484,7 +485,7 @@ func (s *Style) units() css.Units {
 	}
 	capH *= s.adjustScale(f)
 	return css.Units{Em: s.FontSize, Rem: s.rootSize, Ex: s.FontSize * s.exRatio(f), Ch: s.FontSize * s.chRatio(f), ChSet: true, Ic: s.FontSize * s.icRatio(f), IcSet: true, Cap: s.FontSize * capH,
-		Lh: s.lineHeightPx(s.normalLineHeightOf(f)), Rlh: s.rootLH, VW: s.vw, VH: s.vh, CqW: s.cqW, CqH: s.cqH, CqSet: true, Scale: s.scale,
+		Lh: s.lineHeightPx(s.normalLineHeightOf(f)), Rlh: s.rootLH, VW: s.vw, VH: s.vh, Vertical: wmOf(s).vertical(), CqW: s.cqW, CqH: s.cqH, CqSet: true, Scale: s.scale,
 		Rex: s.rootFont[0], Rch: s.rootFont[1], Rcap: s.rootFont[2], Ric: s.rootFont[3]}
 }
 
@@ -1333,7 +1334,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			s.sizeKW, s.monoScaled = false, false
 		} else {
 			u := parent.units()
-			u.PctIsEm = true
+			u.PctIsEm, u.Vertical = true, wmOf(s).vertical()
 			if l, ok := css.ParseLength(lv, u); ok && !l.Auto && l.Px >= 0 {
 				s.FontSize = l.Px
 				s.sizeKW, s.monoScaled = false, false
@@ -1559,9 +1560,14 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			switch lv {
 			case "upright":
 				on = true
-			case "mixed", "sideways", "sideways-right":
+			case "mixed":
+			case "sideways", "sideways-right":
+				s.Upright |= uprightSideways
 			default:
 				ok = false
+			}
+			if ok && lv != "sideways" && lv != "sideways-right" {
+				s.Upright &^= uprightSideways
 			}
 		default:
 			bit = uprightCombine
@@ -2957,7 +2963,8 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.Upright = s.Upright&^uprightVertical | p.Upright&uprightVertical
 		s.WritingMode = p.WritingMode
 	case "text-orientation":
-		s.Upright = s.Upright&^uprightOrient | p.Upright&uprightOrient
+		const bits = uprightOrient | uprightSideways
+		s.Upright = s.Upright&^bits | p.Upright&bits
 	case "text-combine-upright":
 		s.Upright = s.Upright&^uprightCombine | p.Upright&uprightCombine
 	case "text-justify":
@@ -3340,8 +3347,15 @@ func (s *Style) finish(parent *Style) {
 			pd = parent.boxParent
 		}
 	}
+	pw := s.WritingMode
+	if parent != nil {
+		pw = parent.WritingMode
+		if parent.Display == "contents" {
+			pw = parent.boxParentWM
+		}
+	}
 	if s.Display == "contents" {
-		s.boxParent = pd
+		s.boxParent, s.boxParentWM = pd, pw
 	}
 	// The inline content of a ruby, all the way down, is inline-level
 	// (in Gecko's way, which the ruby tests follow).
@@ -3356,6 +3370,11 @@ func (s *Style) finish(parent *Style) {
 	}
 	s.inlineOrigin = s.Display == "inline" || s.Display == "inline-block" || s.Display == "inline-table" || s.Display == "inline-flex" || s.Display == "inline-grid"
 	s.blockify(pd)
+	if s.Display == "inline" && s.Ruby == "" && s.WritingMode != pw {
+		// An inline in another writing mode than its parent is an
+		// orthogonal flow of its own (CSS Writing Modes 3, 3.2).
+		s.Display = "inline-block"
+	}
 	if s.Display != "inline" && s.Ruby != "ruby" {
 		// A blockified ruby is a block with a ruby in it; the internal
 		// ruby boxes are blocks then.
@@ -3913,18 +3932,19 @@ const (
 	autospaceNumeric
 )
 
-// The bits of Upright: a vertical writing mode, text-orientation: upright
-// and text-combine-upright.
+// The bits of Upright: a vertical writing mode, text-orientation: upright,
+// text-combine-upright and text-orientation: sideways.
 const (
 	uprightVertical = 1 << iota
 	uprightOrient
 	uprightCombine
+	uprightSideways
 )
 
 // upright tells whether the text is set upright in a vertical writing
 // mode, with text-orientation or text-combine-upright.
 func (s *Style) upright() bool {
-	return s.Upright&uprightVertical != 0 && s.Upright != uprightVertical
+	return s.Upright&uprightVertical != 0 && s.Upright&(uprightOrient|uprightCombine) != 0
 }
 
 // parseAutospace parses text-autospace: normal | auto | no-autospace |

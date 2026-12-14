@@ -78,7 +78,10 @@ func (l *layouter) intrinsic(b *Box) (float64, float64) {
 			// contributes nothing, as in browsers.
 			mn, mx = 0, 0
 		}
-		if st.Width.IsPct() || st.MaxWidth.IsPct() || b.fillW && st.Width.Auto && st.Height.Auto {
+		// Only in its own inline axis: a percentage block size does not
+		// compress it.
+		own := b.pst == nil || b.parent == nil || wmOf(b.pst).vertical() == b.parent.inner.vertical()
+		if own && (st.Width.IsPct() || st.MaxWidth.IsPct()) || b.fillW && st.Width.Auto && st.Height.Auto {
 			// Without a natural width, it is as wide as the line, as
 			// with a percentage width.
 			mn = 0

@@ -13,9 +13,4 @@ css/css-ruby/ruby-justification-001.html
 css/css-ruby/ruby-line-breaking-001.html
 css/css-ruby/ruby-overhang-spaces-015.html
 css/css-ruby/ruby-overhang-spaces-019.html
-css/css-ruby/ruby-overhang-spaces-vertical-001.html
-css/css-ruby/ruby-overhang-spaces-vertical-002.html
-css/css-ruby/ruby-overhang-spaces-vertical-003.html
-css/css-ruby/ruby-overhang-spaces-vertical-004.html
-css/css-ruby/ruby-overhang-spaces-vertical-005.html
 css/css-ruby/ruby-reflow-001-opaqueruby.html

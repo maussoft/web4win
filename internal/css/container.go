@@ -10,13 +10,15 @@ type ContainerCond struct {
 	Name  string   // the container name, "" for the nearest container
 	query []string // the tokens of the query, as mqTokens splits them; nil for none
 	// Axes tells the sizes the query needs the container to have: 1 for
-	// the width (the inline size), 2 for the height; 0 for none.
+	// the width, 2 for the height, 4 for the inline size and 8 for the
+	// block size; 0 for none.
 	Axes uint8
 }
 
 // ContainerEnv is the query container a condition is evaluated against.
 type ContainerEnv struct {
 	Width, Height float64 // the size of its content box in CSS pixels
+	Vertical      bool    // its writing mode is vertical: its inline size is the height
 	// Var returns the computed value of a custom property of the
 	// container, false when it has none.
 	Var func(name string) (string, bool)
@@ -114,10 +116,14 @@ func cqFeatureAxes(inner string) uint8 {
 	name := cqFeatureName(inner)
 	name = strings.TrimPrefix(strings.TrimPrefix(name, "min-"), "max-")
 	switch name {
-	case "width", "inline-size":
+	case "width":
 		return 1
-	case "height", "block-size":
+	case "height":
 		return 2
+	case "inline-size":
+		return 4
+	case "block-size":
+		return 8
 	case "aspect-ratio", "orientation":
 		return 3
 	}
@@ -181,8 +187,7 @@ func cqInParens(t string, env ContainerEnv) tri {
 	return cqFeature(strings.ToLower(inner), env)
 }
 
-// cqFeature evaluates a size feature, with the inline and block sizes
-// those of horizontal text.
+// cqFeature evaluates a size feature.
 func cqFeature(inner string, env ContainerEnv) tri {
 	if cqFeatureAxes(inner) == 0 {
 		return triUnknown
@@ -191,8 +196,11 @@ func cqFeature(inner string, env ContainerEnv) tri {
 	if strings.Contains(strings.TrimPrefix(strings.TrimPrefix(name, "min-"), "max-"), "-device-") {
 		return triUnknown
 	}
-	r := strings.NewReplacer("inline-size", "width", "block-size", "height")
-	inner = r.Replace(inner)
+	inline, block := "width", "height"
+	if env.Vertical {
+		inline, block = block, inline
+	}
+	inner = strings.NewReplacer("inline-size", inline, "block-size", block).Replace(inner)
 	m := MediaEnv{Width: env.Width, Height: env.Height}
 	if strings.ContainsAny(inner, "<>=") && strings.Contains(inner, "aspect-ratio") {
 		return cqRatioRange(inner, m)

@@ -730,7 +730,14 @@ func computeStyle(decls []matched, parent *Style, elem *elemCtx) *Style {
 		}
 		return ""
 	}
-	// The font first, which the font-relative units depend on: with web
+	// The writing mode first, which the units of the inline and block axes
+	// depend on.
+	for _, m := range decls {
+		if m.d.Prop == "writing-mode" {
+			s.set(m.d.Prop, m.d.Value, parent, base(m))
+		}
+	}
+	// Then the font, which the font-relative units depend on: with web
 	// fonts the weight, style and width choose the face too.
 	for _, m := range decls {
 		if m.d.Prop == "font-size" || m.d.Prop == "font" || fontFirst[m.d.Prop] {
@@ -759,7 +766,7 @@ func computeStyle(decls []matched, parent *Style, elem *elemCtx) *Style {
 		}
 	}
 	for _, m := range decls {
-		if m.d.Prop == "color" || m.d.Prop == "direction" || m.d.Prop == "writing-mode" {
+		if m.d.Prop == "color" || m.d.Prop == "direction" {
 			s.set(m.d.Prop, m.d.Value, parent, base(m))
 		}
 	}
@@ -767,7 +774,7 @@ func computeStyle(decls []matched, parent *Style, elem *elemCtx) *Style {
 	// when they come after it.
 	for i, m := range decls {
 		switch {
-		case m.d.Prop == "font-size" || m.d.Prop == "font" || fontFirst[m.d.Prop] || m.d.Prop == "line-height" || m.d.Prop == "color" || m.d.Prop == "color-scheme" || m.d.Prop == "direction" || strings.HasPrefix(m.d.Prop, "--"):
+		case m.d.Prop == "font-size" || m.d.Prop == "font" || fontFirst[m.d.Prop] || m.d.Prop == "line-height" || m.d.Prop == "color" || m.d.Prop == "color-scheme" || m.d.Prop == "direction" || m.d.Prop == "writing-mode" || strings.HasPrefix(m.d.Prop, "--"):
 		case i < lastFont && fontLonghand[m.d.Prop]:
 		default:
 			s.set(m.d.Prop, m.d.Value, parent, base(m))

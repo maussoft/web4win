@@ -46,6 +46,9 @@ type layouter struct {
 	edgeWrap      bool               // itemizing a ruby base or annotation to break it: inline box edges break as their nearest common ancestor allows, see rubyBreaks
 	views         map[viewKey]*Style // the styles as frames see them, see view
 	edgeW         map[*Box]float64   // what the percentages of the edges of frame roots are of, while laid out
+	roomOf        *Box               // the absolutely positioned frame root that is laid out,
+	roomW         float64            // and the room for its margin box in its inline axis
+	frameH        map[*Box]float64   // the heights of their containing blocks in their own frames, or -1
 	pvw, pvh      float64            // the size of the viewport on the page, where vw and vh are that of the frame of the page
 }
 
@@ -495,6 +498,9 @@ func (b *Box) establishesBFC() bool {
 	st := b.st
 	if st.floats() || st.outOfFlow() || st.ListRoot || clampsLines(b) || b.kind == kBlock && st.Cols.multicol() || b.spanner {
 		return true
+	}
+	if p := b.parent; p != nil && p.pst != nil && b.pst != nil && b.pst.WritingMode != p.pst.WritingMode {
+		return true // another writing mode (CSS Writing Modes 3, 3.2)
 	}
 	// Layout and paint containment make an independent formatting context
 	// (CSS Containment 2, 3.3 and 3.5), and so does a size container,
@@ -1076,8 +1082,8 @@ func (l *layouter) layoutFlow(b *Box, cssH float64, mc *margins, fl *floats, col
 		l.lineOverflow(b)
 		b.hasBase = len(b.lines) > 0
 		if b.hasBase {
-			b.baseline = b.lines[0].baseline
-			b.lastBase = b.lines[len(b.lines)-1].baseline
+			b.baseline = b.lineBase(b.lines[0])
+			b.lastBase = b.lineBase(b.lines[len(b.lines)-1])
 		}
 	} else if l.depth > 400 {
 		end = b.y
@@ -1193,7 +1199,7 @@ func (l *layouter) layoutFlow(b *Box, cssH float64, mc *margins, fl *floats, col
 			}
 			if k.hasBase && !k.synthBase {
 				b.lastBase = klb
-			} else if k.kind == kBlock && k.st.Overflow != "visible" && k.node != nil {
+			} else if k.kind == kBlock && k.st.Overflow != "visible" && k.node != nil && (k.fr == nil || !k.fr.orth()) {
 				// A block that clips without lines has its baseline at
 				// its bottom border edge.
 				bb := k.y + k.h + k.p[2] + k.b[2]
@@ -1557,6 +1563,9 @@ func (l *layouter) layoutAtomic(b *Box, cbW, cbH float64) {
 	default:
 		mn, mx := l.intrinsicAt(b, cbW)
 		avail := cbW - b.m[1] - b.m[3]
+		if b == l.roomOf {
+			avail = l.roomW - b.m[1] - b.m[3]
+		}
 		w := min(max(mn, avail), mx) - b.bpH()
 		if st.Width.Kw != css.KwNone {
 			w = b.kwWidth(st.Width, b.cMinW, b.cMaxW, cbW, cbW)
@@ -1678,18 +1687,67 @@ func absSelfAlign(b *Box, cbRTL bool, axis int) string {
 	return ""
 }
 
+// absRoom returns the room that the margin box of the absolutely
+// positioned box b has in the containing block cb, between its insets or
+// from its static position on, horizontally (axis 0) or vertically (1).
+func (l *layouter) absRoom(b *Box, cb Rect, axis int) float64 {
+	st := b.st
+	start, size, at, rtl := cb.X, cb.W, b.staticX, b.staticRTL
+	a, z := st.Left, st.Right
+	if axis == 1 {
+		start, size, at, rtl = cb.Y, cb.H, b.staticY, false
+		if b.staticTop != nil {
+			at = b.staticTop.y
+		}
+		a, z = st.Top, st.Bottom
+	}
+	end := start + size
+	switch {
+	case !a.Auto && !z.Auto:
+		return size - a.Resolve(size) - z.Resolve(size)
+	case !a.Auto:
+		return size - a.Resolve(size)
+	case !z.Auto:
+		return size - z.Resolve(size)
+	case b.staticFlex != nil:
+		// The room from where the alignment puts the box (CSS Box
+		// Alignment 3, 5.1): to the far edge of the containing block, or
+		// twice to the nearer one when centered.
+		pos := func(size float64) float64 {
+			if axis == 1 {
+				_, y := l.flexStaticPos(b, -1, size)
+				return y
+			}
+			x, _ := l.flexStaticPos(b, size, -1)
+			return x
+		}
+		p0 := pos(0)
+		switch k := p0 - pos(1); {
+		case k > 0.75:
+			return p0 - start
+		case k > 0.25:
+			return 2 * min(p0-start, end-p0)
+		}
+		return end - p0
+	case rtl:
+		return b.staticR - start // right is the static position (CSS 2 10.3.7)
+	}
+	return end - at
+}
+
 func (l *layouter) layoutAbsolute(b *Box) {
 	cb, cbBox := l.containingBlockOf(b)
 	cb = l.cbInFrame(cb, cbBox, b)
-	if b.fr != nil {
-		l.frameAbsolute(b, cb)
-		return
-	}
 	if cbBox == nil {
 		cbBox = l.root
 	}
-	// Over-constrained, the direction of the containing block decides.
-	cbRTL := cbBox.st.Direction == "rtl"
+	// Over-constrained, the end sides of the containing block give way.
+	ends := absEnds(b, cbBox)
+	if b.fr != nil {
+		l.frameAbsolute(b, cb, ends)
+		return
+	}
+	cbRTL := ends.left
 	st := b.st
 	// The static position moves with the relatively positioned inline
 	// boxes the box is in.
@@ -1697,6 +1755,9 @@ func (l *layouter) layoutAbsolute(b *Box) {
 		dx, dy := relativeOffset(p.st, b.parent.w, b.parent.cssHeight, b.parent.st.Direction == "rtl")
 		b.staticX += dx
 		b.staticR += dx
+		if b.parent.mirror {
+			dy = -dy // in the line
+		}
 		b.staticY += dy
 	}
 	l.resolveEdges(b, cb.W)
@@ -1772,34 +1833,7 @@ func (l *layouter) layoutAbsolute(b *Box) {
 		w = b.clampW(w, cb.W)
 	default:
 		mn, mx := l.intrinsic(b)
-		avail := cb.W - b.m[1] - b.m[3]
-		switch {
-		case !autoL && !autoR:
-			avail -= left + right
-		case !autoL:
-			avail -= left
-		case !autoR:
-			avail -= right
-		case b.staticFlex != nil:
-			// The room from where the alignment puts the box (CSS Box
-			// Alignment 3, 5.1): to the far edge of the containing
-			// block, or twice to the nearer one when centered.
-			x0, _ := l.flexStaticPos(b, 0, -1)
-			x1, _ := l.flexStaticPos(b, 1, -1)
-			switch k := x0 - x1; {
-			case k > 0.75:
-				avail = x0 - cb.X - b.m[1] - b.m[3]
-			case k > 0.25:
-				avail = 2*min(x0-cb.X, cb.Right()-x0) - b.m[1] - b.m[3]
-			default:
-				avail = cb.Right() - x0 - b.m[1] - b.m[3]
-			}
-		case b.staticRTL:
-			// right is the static position (CSS 2 10.3.7).
-			avail -= cb.Right() - b.staticR
-		default:
-			avail -= b.staticX - cb.X
-		}
+		avail := l.absRoom(b, cb, 0) - b.m[1] - b.m[3]
 		w = min(max(mn, avail), mx) - b.bpH()
 		if st.Width.Content() {
 			w = b.kwWidth(st.Width, b.cMinW, b.cMaxW, avail+b.m[1]+b.m[3], cb.W)
@@ -1814,16 +1848,7 @@ func (l *layouter) layoutAbsolute(b *Box) {
 	var x float64
 	switch {
 	case !autoL && !autoR && st.Margin[1].Auto && st.Margin[3].Auto:
-		free := cb.W - left - right - b.w - b.bpH()
-		switch {
-		case free > 0:
-			b.m[1], b.m[3] = free/2, free/2
-		case cbRTL:
-			// Negative: the left margin takes it in a right-to-left block.
-			b.m[1], b.m[3] = 0, free
-		default:
-			b.m[1], b.m[3] = free, 0
-		}
+		b.m[3], b.m[1] = ends.autoMargins(cb.W-left-right-b.w-b.bpH(), 0)
 		x = cb.X + left
 	case !autoL && !autoR && st.Margin[1].Auto != st.Margin[3].Auto:
 		// One auto margin: it takes what is left, even when negative.
@@ -1877,8 +1902,7 @@ func (l *layouter) layoutAbsolute(b *Box) {
 	if cssH >= 0 && !autoT && !autoB && st.Margin[0].Auto && st.Margin[2].Auto && b.kind != kReplaced {
 		// Auto margins center the box between top and bottom, also when
 		// that makes them negative.
-		free := cb.H - top - bottom - b.clampH(cssH, cb.H) - b.bpV()
-		b.m[0], b.m[2] = free/2, free/2
+		b.m[0], b.m[2] = ends.autoMargins(cb.H-top-bottom-b.clampH(cssH, cb.H)-b.bpV(), 1)
 	} else if cssH >= 0 && !autoT && !autoB && st.Margin[0].Auto != st.Margin[2].Auto && b.kind != kReplaced {
 		// One auto margin takes what is left.
 		free := cb.H - top - bottom - b.clampH(cssH, cb.H) - b.bpV() - b.m[0] - b.m[2]
@@ -1920,7 +1944,7 @@ func (l *layouter) layoutAbsolute(b *Box) {
 		free := cb.H - top - bottom - b.h - b.bpV() - b.m[0] - b.m[2]
 		switch {
 		case st.Margin[0].Auto && st.Margin[2].Auto:
-			b.m[0], b.m[2] = free/2, free/2
+			b.m[0], b.m[2] = ends.autoMargins(free, 1)
 		case st.Margin[0].Auto:
 			b.m[0] = free
 		default:
@@ -1932,8 +1956,8 @@ func (l *layouter) layoutAbsolute(b *Box) {
 	switch {
 	case !autoT && !autoB && alignY != "" && !st.Margin[0].Auto && !st.Margin[2].Auto:
 		// Aligned by align-self between the insets.
-		y = cb.Y + top + alignOffset(cb.H-top-bottom-mb.H, alignY, false)
-	case !autoT:
+		y = cb.Y + top + alignOffset(cb.H-top-bottom-mb.H, alignY, ends.top)
+	case !autoT && (autoB || !ends.top || st.Margin[0].Auto || st.Margin[2].Auto):
 		y = cb.Y + top
 	case !autoB:
 		y = cb.Bottom() - bottom - mb.H
@@ -2230,13 +2254,31 @@ func (l *layouter) marker(b *Box, lx float64) {
 			}
 		}()
 	}
-	a, _ := l.markerLine(b)
+	a, d := l.markerLine(b)
 	base := b.y + a
+	if b.mirror {
+		base = b.y + d
+	}
 	if b.hasBase {
 		base = b.baseline
 	} else if fb := firstBaseline(b); fb != 0 {
 		base = fb
 	}
+	if b.mirror {
+		// The shapes are placed in the line, which lies upside down in
+		// the frame. Text is mirrored when it is painted.
+		n0, dom := len(b.markerOp), base
+		defer func() {
+			for i := n0; i < len(b.markerOp); i++ {
+				op := &b.markerOp[i]
+				op.R.Y = 2*dom - op.R.Y - op.R.H
+				for j := range op.Pts {
+					op.Pts[j].Y = 2*dom - op.Pts[j].Y
+				}
+			}
+		}()
+	}
+	base += b.alphaShift(f)
 	if b.markerKind == markerNormal && (st.ListImage != "" || st.ListGradient != nil) {
 		if img, w, h := l.markerImage(st); img != nil {
 			x := lx - w - 7*l.scale // the gap browsers leave after an image marker
@@ -2296,7 +2338,7 @@ func (l *layouter) marker(b *Box, lx float64) {
 func (l *layouter) markerLine(b *Box) (above, below float64) {
 	half := func(st *Style) (float64, float64) {
 		f := l.font(st)
-		a, d := f.Ascent(), f.Descent()
+		a, d := b.fontExtent(f)
 		hl := (st.lineHeightPx(f.LineHeight()) - (a + d)) / 2
 		return a + hl, d + hl
 	}
@@ -2400,7 +2442,7 @@ func hasMarker(b *Box) bool {
 
 func firstBaseline(b *Box) float64 {
 	if len(b.lines) > 0 {
-		return b.lines[0].baseline
+		return b.lineBase(b.lines[0])
 	}
 	for _, k := range b.kids {
 		if k.outOfFlow() || k.isFloat() {

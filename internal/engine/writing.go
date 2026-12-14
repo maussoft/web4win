@@ -4,6 +4,7 @@ import (
 	"math"
 
 	"github.com/maussoft/web4win/internal/css"
+	"golang.org/x/net/html/atom"
 )
 
 // Vertical writing modes (CSS Writing Modes 3) are laid out by the same
@@ -32,6 +33,46 @@ const (
 	wmLR               // vertical-lr: mirrored about the diagonal, its lines turned as in wmRL
 	wmSLR              // sideways-lr: turned a quarter counterclockwise
 )
+
+// propagateBody gives the root box rb the principal writing mode: the
+// writing mode and direction of the body, when the root is an html
+// element with one, and neither has containment (8). Only their used
+// values on the root change, which its children do not inherit but its
+// anonymous boxes have.
+func (d *Document) propagateBody(rb *Box) {
+	if rb.node == nil || rb.node.DataAtom != atom.Html {
+		return
+	}
+	var body *Style
+	for c := rb.node.FirstChild; c != nil; c = c.NextSibling {
+		if c.DataAtom == atom.Body {
+			if ns := d.styles[c]; ns != nil {
+				body = ns.st
+			}
+			break
+		}
+	}
+	contained := func(st *Style) bool {
+		return st.ContainPaint || st.Cols.containLayout || st.ContainSize != 0
+	}
+	if body == nil || body.Display == "none" || contained(body) || contained(rb.st) ||
+		body.WritingMode == rb.st.WritingMode && body.Direction == rb.st.Direction {
+		return
+	}
+	var set func(b *Box)
+	set = func(b *Box) {
+		st := *b.st
+		st.WritingMode, st.Direction = body.WritingMode, body.Direction
+		st.Upright = st.Upright&^uprightVertical | body.Upright&uprightVertical
+		b.st = &st
+		for _, k := range b.kids {
+			if k.node == nil && k.pseudo == "" && k.kind == kBlock {
+				set(k)
+			}
+		}
+	}
+	set(rb)
+}
 
 // wmOf returns the orientation of the writing mode of a style.
 func wmOf(st *Style) wmode {
@@ -343,6 +384,12 @@ func (l *layouter) setFrames(b *Box, k wmode) {
 	switch {
 	case own != k && canFrame(b, k):
 		b.fr = &frameInfo{kind: own, outer: k, inSt: l.view(b.pst, own), outSt: l.view(b.pst, k)}
+		if c := b.pst.ContainSize; b.fr.orth() && (c == 1 || c == 2) {
+			// The containment of its inline size is of its height there.
+			st := *b.fr.outSt
+			st.ContainSize = 3 - c
+			b.fr.outSt = &st
+		}
 		b.st = b.fr.outSt
 		inner = own
 	case k == wmLR && (b.kind == kInline || b.kind == kText || b.kind == kBr):
@@ -355,6 +402,11 @@ func (l *layouter) setFrames(b *Box, k wmode) {
 			b.intrW, b.intrH = b.intrH, b.intrW
 		}
 	}
+	// The dominant baseline of vertical text is the central one, but not
+	// with text-orientation: sideways (4.2).
+	b.central = (inner == wmRL || inner == wmLR) && b.pst.verticalText()
+	b.mirror = inner == wmLR
+	b.inner = inner
 	if b.markerSt != nil {
 		b.markerSt = l.view(b.markerSt, inner)
 	}
@@ -375,22 +427,20 @@ func (l *layouter) frameLayout(b *Box, w, h, cbW, cbH float64) {
 	if f.orth() {
 		iw, ih, icW, icH = h, w, cbH, cbW
 	}
+	if p := b.parent; f.orth() && p != nil && p.containHeight(p.parentHeight()) >= 0 {
+		icW = -1 // the height of its size containment is not definite
+	}
 	pctW := icW >= 0
 	if icW < 0 {
-		// The room of an orthogonal flow in a containing block of no
-		// definite size is that of the initial containing block (7.3.1).
-		icW = l.pvw
-		if f.kind.vertical() {
-			icW = l.pvh
-		}
+		icW = l.orthogonalRoom(b)
 	}
 	// Percentages of margins and padding are of the inline size of the
 	// containing block, in its own writing mode.
 	if l.edgeW == nil {
-		l.edgeW = map[*Box]float64{}
+		l.edgeW, l.frameH = map[*Box]float64{}, map[*Box]float64{}
 	}
-	l.edgeW[b] = max(cbW, 0)
-	defer delete(l.edgeW, b)
+	l.edgeW[b], l.frameH[b] = max(cbW, 0), icH
+	defer func() { delete(l.edgeW, b); delete(l.frameH, b) }()
 	st := f.inSt
 	b.st, b.fr = st, nil
 	// The intrinsic sizes it keeps are those of the frame it is in.
@@ -443,6 +493,49 @@ func (l *layouter) frameLayout(b *Box, w, h, cbW, cbH float64) {
 	l.layoutAtomic(b, icW, icH)
 	b.st = st
 	l.setOuter(b, f)
+}
+
+// orthogonalRoom returns the room in the inline axis for the orthogonal
+// flow b in a containing block without a definite size there: that of the
+// initial containing block, but no more than the size, or else the maximum
+// size, of the containing block (whose size is not told while the content
+// is measured) and of the nearest scroll container (7.3.1).
+func (l *layouter) orthogonalRoom(b *Box) float64 {
+	vert := b.inner.vertical()
+	room := l.pvw
+	if vert {
+		room = l.pvh
+	}
+	limit := func(a *Box) {
+		if a.inner.vertical() == vert {
+			if a.w > 0 {
+				room = min(room, a.w) // the axis is its inline axis
+			}
+			return
+		}
+		if h := a.definiteHeight(a.parentHeight()); h >= 0 {
+			room = min(room, h)
+			return
+		}
+		if m := a.st.MaxHeight; !m.Auto && (!m.IsPct() || a.parentHeight() >= 0) {
+			room = min(room, a.clampH(math.Inf(1), a.parentHeight()))
+		}
+	}
+	first := true
+	for a := b.parent; a != nil && a.parent != nil; a = a.parent {
+		if a.kind == kInline || a.node == nil && a.pseudo == "" {
+			continue
+		}
+		sc := scrolls(a)
+		if first || sc {
+			limit(a)
+		}
+		if sc {
+			break
+		}
+		first = false
+	}
+	return room
 }
 
 // setOuter sets the geometry of the frame root b in the frame it is in,
@@ -502,6 +595,9 @@ func (l *layouter) frameBlock(b *Box, x, y, cbW, cbH float64, mc *margins, fl *f
 		}
 	}
 	l.frameLayout(b, w, -1, cbW, cbH)
+	if fl != nil && len(fl.list) > 0 {
+		x, y, cbW = l.frameBeside(b, x, y, cbW, cbH, w >= 0, mc, fl)
+	}
 	// Auto margins center it in its container.
 	free := cbW - b.marginBox().W
 	switch {
@@ -525,9 +621,102 @@ func (l *layouter) frameBlock(b *Box, x, y, cbW, cbH float64, mc *margins, fl *f
 	return top + bb.H
 }
 
+// frameBeside finds where the frame root b, just laid out, goes beside the
+// floats in fl: as high as the room between them fits its border box over
+// its whole height. One that fills its container is laid out again in that
+// room. It returns the left and the width of the room for the margin box,
+// and the new y, with what is left of the margins before it in mc.
+func (l *layouter) frameBeside(b *Box, x, y, cbW, cbH float64, fills bool, mc *margins, fl *floats) (float64, float64, float64) {
+	hyp := *mc
+	hyp.add(b.m[0])
+	top := y + hyp.val()
+	for range 100 {
+		bb := b.borderBox()
+		h := max(1, bb.H)
+		l0, r0 := fl.avoid(top, h, x, x+cbW)
+		if l0 <= x && r0 >= x+cbW {
+			break
+		}
+		lb, rb := l.besideEdges(b, fl, top, h, l0, r0, x, cbW, true)
+		if fills && rb-lb >= b.bpH() {
+			w := b.clampW(rb-lb-b.bpH(), cbW)
+			if math.Abs(w-b.w) < 0.01 {
+				return lb - b.m[3], y, rb - lb + b.m[1] + b.m[3]
+			}
+			l.frameLayout(b, w, -1, cbW, cbH)
+			if b.borderBox().H <= h+0.01 {
+				return lb - b.m[3], y, rb - lb + b.m[1] + b.m[3]
+			}
+			continue // it is taller there
+		}
+		if !fills && bb.W <= rb-lb+0.01 {
+			return lb - b.m[3], y, rb - lb + b.m[1] + b.m[3]
+		}
+		ny := fl.nextY(top)
+		if ny <= top {
+			break
+		}
+		mc.resolve(y)
+		top, y = ny, ny-b.m[0]
+		*mc = margins{}
+	}
+	return x, y, cbW
+}
+
+// boxEnds tells where the inline-end and block-end sides of a containing
+// block are in a frame.
+type boxEnds struct {
+	left, top bool // at the left and at the top, else at the right and bottom
+	inline    int  // the axis that its inline axis is: 0 horizontal, 1 vertical
+}
+
+// absEnds returns where the end sides of the containing block that cbBox
+// makes are in the frame that the absolutely positioned box b is in.
+func absEnds(b, cbBox *Box) boxEnds {
+	st := cbBox.pst
+	if st == nil {
+		st = cbBox.st
+	}
+	k := wmH
+	if b.parent != nil {
+		k = b.parent.inner
+	}
+	if k == wmH && wmOf(st) == wmH {
+		return boxEnds{left: st.Direction == "rtl"}
+	}
+	var e boxEnds
+	for _, name := range []string{"inline-end", "block-end"} {
+		for s := range 4 {
+			if sideNames[physSide(k.linear(), s)] != st.physSideOf(name) {
+				continue
+			}
+			e.top, e.left = e.top || s == 0, e.left || s == 3
+			if name == "inline-end" && s%2 == 0 {
+				e.inline = 1
+			}
+		}
+	}
+	return e
+}
+
+// autoMargins shares the room free in an axis between two auto margins,
+// that on the left or top first. In the inline axis of the containing
+// block the end margin takes room that is negative.
+func (e boxEnds) autoMargins(free float64, axis int) (float64, float64) {
+	start := axis == 0 && e.left || axis == 1 && e.top
+	switch {
+	case free > 0 || axis != e.inline:
+		return free / 2, free / 2
+	case start:
+		return free, 0
+	}
+	return 0, free
+}
+
 // frameAbsolute lays out an absolutely positioned frame root in its
-// containing block cb, in the frame it is in.
-func (l *layouter) frameAbsolute(b *Box, cb Rect) {
+// containing block cb, in the frame it is in. The end sides of cb there
+// are ends.
+func (l *layouter) frameAbsolute(b *Box, cb Rect, ends boxEnds) {
 	st := b.st
 	l.resolveEdges(b, cb.W)
 	autoL, autoR, autoT, autoB := st.Left.Auto, st.Right.Auto, st.Top.Auto, st.Bottom.Auto
@@ -535,17 +724,23 @@ func (l *layouter) frameAbsolute(b *Box, cb Rect) {
 	top, bottom := st.Top.Resolve(cb.H), st.Bottom.Resolve(cb.H)
 	w, h := -1.0, -1.0
 	if st.Width.Auto && st.Width.Kw == css.KwNone && !autoL && !autoR {
-		w = max(0, cb.W-left-right-b.mbpH())
+		w = b.clampW(max(0, cb.W-left-right-b.mbpH()), cb.W)
 	}
 	if st.Height.Auto && st.Height.Kw == css.KwNone && !autoT && !autoB {
-		h = max(0, cb.H-top-bottom-b.m[0]-b.m[2]-b.bpV())
+		h = b.clampH(max(0, cb.H-top-bottom-b.m[0]-b.m[2]-b.bpV()), cb.H)
+	}
+	of, room := l.roomOf, l.roomW
+	l.roomOf, l.roomW = b, l.absRoom(b, cb, 0)
+	if b.fr.orth() {
+		l.roomW = l.absRoom(b, cb, 1)
 	}
 	l.frameLayout(b, w, h, cb.W, cb.H)
+	l.roomOf, l.roomW = of, room
 	// Auto margins take what is left between the insets.
-	autoMargins := func(free float64, a, z *float64, autoA, autoZ bool) {
+	autoMargins := func(free float64, axis int, a, z *float64, autoA, autoZ bool) {
 		switch {
 		case autoA && autoZ:
-			*a, *z = *a+free/2, *z+free/2
+			*a, *z = ends.autoMargins(free, axis)
 		case autoA:
 			*a += free
 		case autoZ:
@@ -554,16 +749,16 @@ func (l *layouter) frameAbsolute(b *Box, cb Rect) {
 	}
 	if !autoL && !autoR {
 		mb := b.marginBox()
-		autoMargins(cb.W-left-right-mb.W, &b.m[3], &b.m[1], st.Margin[3].Auto, st.Margin[1].Auto)
+		autoMargins(cb.W-left-right-mb.W, 0, &b.m[3], &b.m[1], st.Margin[3].Auto, st.Margin[1].Auto)
 	}
 	if !autoT && !autoB {
 		mb := b.marginBox()
-		autoMargins(cb.H-top-bottom-mb.H, &b.m[0], &b.m[2], st.Margin[0].Auto, st.Margin[2].Auto)
+		autoMargins(cb.H-top-bottom-mb.H, 1, &b.m[0], &b.m[2], st.Margin[0].Auto, st.Margin[2].Auto)
 	}
 	mb := b.marginBox()
 	var x, y float64
 	switch {
-	case !autoL:
+	case !autoL && (autoR || !ends.left):
 		x = cb.X + left
 	case !autoR:
 		x = cb.Right() - right - mb.W
@@ -575,7 +770,7 @@ func (l *layouter) frameAbsolute(b *Box, cb Rect) {
 		x = b.staticX
 	}
 	switch {
-	case !autoT:
+	case !autoT && (autoB || !ends.top):
 		y = cb.Y + top
 	case !autoB:
 		y = cb.Bottom() - bottom - mb.H
@@ -718,6 +913,69 @@ func mirrorAtomics(b *Box, t affine) {
 			shift(fr.box, 0, 2*c-2*mb.Y-mb.H)
 		}
 	}
+}
+
+// verticalText tells that the style sets its text in vertical typographic
+// mode: the writing mode is vertical-rl or vertical-lr, and
+// text-orientation is not sideways. In a vertical frame (see Box.central)
+// the dominant baseline is then the central one. The y of a text fragment
+// is that of the alphabetic baseline of its turned text all the same; the
+// central line is alphaShift of its font above that.
+func (s *Style) verticalText() bool {
+	return s.Upright&(uprightVertical|uprightSideways) == uprightVertical
+}
+
+// fontExtent returns how far the font f reaches above and below the
+// dominant baseline of the lines of b: the alphabetic baseline, or the
+// central one, halfway.
+func (b *Box) fontExtent(f Font) (above, below float64) {
+	a, d := f.Ascent(), f.Descent()
+	if b.central {
+		below = math.Floor((a + d) / 2)
+		return a + d - below, below
+	}
+	return a, d
+}
+
+// alphaShift returns how far the alphabetic baseline of the font f is
+// below the dominant baseline of the lines of b.
+func (b *Box) alphaShift(f Font) float64 {
+	if !b.central {
+		return 0
+	}
+	above, _ := b.fontExtent(f)
+	return f.Ascent() - above
+}
+
+// fromLine returns r, in the coordinates of the line ln of b, in those of
+// the frame of b.
+func (b *Box) fromLine(ln *line, r Rect) Rect {
+	if b.mirror {
+		r.Y = 2*ln.y + ln.h - r.Y - r.H
+	}
+	return r
+}
+
+// synthBaseline returns where the baseline synthesized from a box of
+// height h in the frame of b is, from its top there: the line-under side
+// or, for the central baseline, the middle.
+func (b *Box) synthBaseline(h float64) float64 {
+	switch {
+	case b.central:
+		return h / 2
+	case b.mirror:
+		return 0
+	}
+	return h
+}
+
+// lineBase returns the baseline of the line ln of b in the frame of b,
+// where the lines of a frame that mirrors lie upside down.
+func (b *Box) lineBase(ln *line) float64 {
+	if b.mirror {
+		return 2*ln.y + ln.h - ln.baseline
+	}
+	return ln.baseline
 }
 
 // mapOp maps an operation drawn in a frame onto the page by t.
