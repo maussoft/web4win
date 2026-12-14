@@ -34,11 +34,12 @@ type filtered struct {
 	clipBBox, maskBBox bool
 	region             maskRegion // of the mask
 	// The markup of the content of the clip path and the mask, drawn
-	// on their own with the document doc around them for what they
-	// refer to; depth counts the layers drawn this way, against loops.
-	clipSrc, maskSrc, doc string
-	maskAlpha             bool // mask-type: alpha
-	depth                 int
+	// on their own with what they refer to of the document doc; depth
+	// counts the layers drawn this way, against loops.
+	clipSrc, maskSrc string
+	doc              *document
+	maskAlpha        bool // mask-type: alpha
+	depth            int
 	// The clip paths and masks being drawn around this one, by their
 	// ids between bars: a reference to one of them is ignored.
 	clipChain, maskChain string
@@ -113,6 +114,7 @@ func filterElements(src string, cur color.RGBA, depth int) (string, []*filtered)
 		return src, nil
 	}
 	tree := parseTree(src)
+	doc := newDocument(tree)
 	chain := "|"
 	if m := chainRe.FindStringSubmatch(rootTag(src)); m != nil {
 		chain = m[1]
@@ -191,7 +193,7 @@ func filterElements(src string, cur color.RGBA, depth int) (string, []*filtered)
 				}
 				if filter || clipSrc != "" || maskSrc != "" || op < 1 || blend != "" || isolate {
 					o.f = &filtered{filters: fs, clipBBox: clipBBox, maskBBox: maskBBox, opacity: op, depth: depth, blend: blend,
-						clipSrc: clipSrc, maskSrc: maskSrc, doc: docContent(src),
+						clipSrc: clipSrc, maskSrc: maskSrc, doc: doc,
 						clipChain: chain + clipID + "|", maskChain: chain + maskID + "|"}
 					o.clipSrc, o.maskSrc = clipSrc, maskSrc
 					o.f.clip, o.f.mask = o.clipSrc != "", o.maskSrc != ""
@@ -948,16 +950,16 @@ func blendPixel(d []uint8, s [4]float32, mode string) {
 const maxLayers = 8
 
 // renderLayer draws the markup of the content of a clip path or mask into
-// a w by h layer, its user space mapped by m, with the content doc of the
-// document around it, not drawn, for what it refers to. below is that of
+// a w by h layer, its user space mapped by m, with what it refers to of
+// the document doc around it, not drawn. below is that of
 // renderAffine.
-func renderLayer(doc, markup string, m rasterx.Matrix2D, w, h int, cur color.RGBA, depth int, chain string, below *[]Layer) *image.RGBA {
+func renderLayer(doc *document, markup string, m rasterx.Matrix2D, w, h int, cur color.RGBA, depth int, chain string, below *[]Layer) *image.RGBA {
 	if depth > maxLayers || w <= 0 || h <= 0 {
 		return image.NewRGBA(image.Rect(0, 0, max(w, 0), max(h, 0)))
 	}
 	num := func(f float64) string { return strconv.FormatFloat(f, 'g', -1, 64) }
 	src := `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="` + strconv.Itoa(w) + `" height="` + strconv.Itoa(h) + `" data-w4w-chain="` + html.EscapeString(chain) + `">` +
-		"<defs>" + doc + "</defs>" +
+		"<defs>" + doc.defs(markup) + "</defs>" +
 		`<g transform="matrix(` + num(m.A) + " " + num(m.B) + " " + num(m.C) + " " + num(m.D) + " " + num(m.E) + " " + num(m.F) + `)">` + markup + "</g></svg>"
 	img, err := renderAffine(src, float64(w), float64(h), image.Rect(0, 0, w, h), 1, cur, false, depth, nil, below)
 	if err != nil {
@@ -965,23 +967,6 @@ func renderLayer(doc, markup string, m rasterx.Matrix2D, w, h int, cur color.RGB
 	}
 	return img
 }
-
-// docContent returns the content of the root element of src.
-func docContent(src string) string {
-	i := strings.Index(src, "<svg")
-	if i < 0 {
-		return ""
-	}
-	j := strings.IndexByte(src[i:], '>')
-	k := strings.LastIndex(src, "</svg")
-	if j < 0 || k < i+j+1 {
-		return ""
-	}
-	// Its own defs would end those it is put in.
-	return defsTagRe.ReplaceAllString(src[i+j+1:k], "")
-}
-
-var defsTagRe = regexp.MustCompile(`</?defs\b[^>]*>`)
 
 // maskType returns the mask-type of the mask that n refers to.
 func maskType(tree *xnode, n *xnode) string {
