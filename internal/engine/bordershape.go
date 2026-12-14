@@ -318,7 +318,7 @@ func (p *painter) shapeShadow(sg shapeGeom, sh Shadow, c css.Color) {
 	}
 	m := linesCoverage(b.Inset(-ext), shape)
 	cm := linesCoverage(b, clip)
-	p.shadowPixels(b, m, sigma, sh.Inset, cm, !sh.Inset, c)
+	p.emitShadow(b, shadowPixels(b, m, sigma, sh.Inset, cm, !sh.Inset, c))
 }
 
 // fill returns the area that the backgrounds fill, as polylines: in the

@@ -54,6 +54,7 @@ type Document struct {
 	tiles      map[tileKey]image.Image    // small background images repeated
 	biSlices   map[biSliceKey]image.Image // the parts of border images, see imageSlice
 	grads      map[gradKey]image.Image    // gradients drawn at a size
+	shadowImgs map[shadowKey]*image.RGBA  // the shadows of boxes, see shadowImage
 	xml        bool                       // parsed as XML: element names are case-sensitive
 	URL        string
 	baseURL    string
