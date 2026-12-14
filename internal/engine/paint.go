@@ -88,8 +88,9 @@ func (p *painter) emit(op Op) {
 		if _, ok := op.Font.(zeroFont); ok {
 			return
 		}
-		if vf, ok := op.Font.(*vertFont); ok {
-			for _, o := range vf.ops(op) {
+		if f, ok := op.Font.(interface{ ops(Op) []Op }); ok {
+			// Vertical text or trimmed punctuation.
+			for _, o := range f.ops(op) {
 				p.emit(o)
 			}
 			return

@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"strings"
 	"unicode"
 
 	"golang.org/x/text/width"
@@ -41,6 +42,36 @@ func autospaceClass(r rune) int {
 		}
 	}
 	return asOther
+}
+
+// autospaceChinese tells whether r, a character of no class, is spaced from
+// ideographs as a letter in Chinese: the punctuation that goes with words
+// and numbers, as in 20% and C#, which has the value Conditional in Unicode
+// Technical Report 59.
+func autospaceChinese(r rune) bool {
+	switch r {
+	case '"', '\'', '*', '/', 0xb7, 0x2020, 0x2021, 0x2026:
+		return false
+	}
+	if !unicode.Is(unicode.Po, r) {
+		return false
+	}
+	switch width.LookupRune(r).Kind() {
+	case width.EastAsianWide, width.EastAsianFullwidth, width.EastAsianHalfwidth:
+		return false
+	}
+	return true
+}
+
+// chineseLang tells whether the language of st is Chinese or one of the
+// languages that the tag zh includes.
+func chineseLang(st *Style) bool {
+	l, _, _ := strings.Cut(langOf(st), "-")
+	switch l {
+	case "zh", "cmn", "yue", "wuu", "hak", "nan", "gan", "hsn", "lzh", "cdo", "cjy", "cpx", "czh", "czo", "mnp":
+		return true
+	}
+	return false
 }
 
 // clusterExtend tells whether r belongs to the typographic character unit
@@ -105,7 +136,10 @@ func (l *layouter) autospace(items []item) []item {
 				continue
 			}
 			c := autospaceClass(r)
-			if (c == asLetter || c == asNumeral) && (it.combined || it.st.upright()) {
+			if c == asOther && autospaceChinese(r) && chineseLang(it.st) {
+				c = asLetter
+			}
+			if (c == asLetter || c == asNumeral) && (it.combined || it.st.upright() || it.st.orientVert() == vertMixed && inRanges(uprightRunes, r)) {
 				c = asOther
 			}
 			if prev >= 0 {
