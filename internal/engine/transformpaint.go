@@ -211,7 +211,7 @@ func (p *painter) place(pl plane3D) {
 	if flat {
 		out, ok = p.transformOps(pl.ops, t)
 	} else {
-		out, ok = p.projectOps(pl.ops, h)
+		out, ok = p.projectOps(pl.ops, h, pl.box.borderBox())
 	}
 	if !ok {
 		h, t, flat, out = identity4.flat(), identity, true, pl.ops
@@ -247,9 +247,9 @@ func (p *painter) place(pl plane3D) {
 // perspective, what is shown can be.
 const nearest = 1e-3
 
-// farOut bounds where a projection is drawn, which grows without end
-// close to the viewer.
-const farOut = 4096
+// farOut bounds how far around its box a projection is drawn, which grows
+// without end close to the viewer.
+const farOut = 1536
 
 // corners returns r as a polygon.
 func (r Rect) corners() []Point {
@@ -294,9 +294,9 @@ func cutPolygon(ps []Point, f func(Point) float64) []Point {
 	return out
 }
 
-// projectOps returns the operations that draw ops as h shows them, false
-// when they cannot be.
-func (p *painter) projectOps(ops []Op, h homography) ([]Op, bool) {
+// projectOps returns the operations that draw ops, of a box bb, as h shows
+// them, false when they cannot be.
+func (p *painter) projectOps(ops []Op, h homography, bb Rect) ([]Op, bool) {
 	inv, ok := h.invert()
 	if len(ops) == 0 || !ok {
 		return nil, true // nothing is seen of it
@@ -321,7 +321,7 @@ func (p *painter) projectOps(ops []Op, h homography) ([]Op, bool) {
 	if !ok {
 		return none, true
 	}
-	r = r.Intersect(Rect{-farOut / 4, -farOut / 4, farOut, p.l.vh + farOut/2})
+	r = r.Intersect(Rect{bb.X - farOut, bb.Y - farOut, min(bb.W, 1000) + 2*farOut, min(bb.H, 1000) + 2*farOut})
 	r = Rect{math.Floor(r.X), math.Floor(r.Y), math.Ceil(r.Right()) - math.Floor(r.X), math.Ceil(r.Bottom()) - math.Floor(r.Y)}
 	if r.W <= 0 || r.H <= 0 {
 		return none, true
