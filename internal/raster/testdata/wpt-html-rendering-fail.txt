@@ -8,8 +8,5 @@ html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-tal
 html/rendering/replaced-elements/images/abs-pos-transferred-max-width-from-percentage-max-height-in-auto-height-containing-block.html
 html/rendering/replaced-elements/the-select-element/customizable-select/min-size-empty-001.html
 html/rendering/replaced-elements/the-select-element/customizable-select/min-size-empty-002.html
-html/rendering/replaced-elements/the-textarea-element/textarea-padding-bend-overlaps-content-001.tentative.html
-html/rendering/replaced-elements/the-textarea-element/textarea-padding-bstart-moves-content-001.tentative.html
-html/rendering/replaced-elements/the-textarea-element/textarea-padding-iend-overlaps-content-001.tentative.html
 html/rendering/widgets/input-checkbox-switch-states-vertical-checked.html
 html/rendering/widgets/input-checkbox-switch-states-vertical-rtl.html

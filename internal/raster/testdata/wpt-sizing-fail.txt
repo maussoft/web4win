@@ -1,6 +1,5 @@
 # The reftests of css/css-sizing in the Web Platform Tests that fail, see runWPT.
 css/css-sizing/aspect-ratio/replaced-element-dynamic-aspect-ratio.html
-css/css-sizing/intrinsic-percent-replaced-011.html
 css/css-sizing/intrinsic-percent-replaced-029.tentative.html
 css/css-sizing/intrinsic-percent-replaced-030.tentative.html
 css/css-sizing/max-content-input-001.html
