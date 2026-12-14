@@ -277,7 +277,6 @@ func viewStyle(st *Style, m affine) *Style {
 		c.MinWidth, c.MinHeight = st.MinHeight, st.MinWidth
 		c.MaxWidth, c.MaxHeight = st.MaxHeight, st.MaxWidth
 		c.CISW, c.CISH = st.CISH, st.CISW
-		c.BorderSpacing, c.BorderSpacingV = st.BorderSpacingV, st.BorderSpacing
 		if st.AspectRatio > 0 {
 			c.AspectRatio = 1 / st.AspectRatio
 		}
@@ -289,12 +288,21 @@ func viewStyle(st *Style, m affine) *Style {
 
 // frameInfo is what a frame root keeps of its frame.
 type frameInfo struct {
-	kind  wmode  // the orientation of its own frame
-	outer wmode  // and of the frame it is in
-	inSt  *Style // its style as its own frame sees it
-	outSt *Style // and as the frame it is in sees it
-	in    Rect   // its border box in its own frame, at its last layout
-	inGeo boxGeo // and its geometry there
+	kind  wmode   // the orientation of its own frame
+	outer wmode   // and of the frame it is in
+	inSt  *Style  // its style as its own frame sees it
+	outSt *Style  // and as the frame it is in sees it
+	in    Rect    // its border box in its own frame, at its last layout
+	inGeo boxGeo  // and its geometry there
+	inH   float64 // the height of its content there, as contentH
+	// Its first baseline there from the top of its border box and its last
+	// one from the bottom, if it has any.
+	first, last float64
+	hasBase     bool
+	// While the intrinsic sizes of a grid item are measured: the height of
+	// its grid area and the content height that has it fill that, when they
+	// are known and else 0.
+	areaH, fillH float64
 }
 
 // boxGeo is the geometry of a box.
@@ -319,6 +327,36 @@ func (b *Box) inside() func() {
 	b.setGeo(f.inGeo)
 	b.st, b.fr = f.inSt, nil
 	return func() { b.setGeo(g); b.st, b.fr = st, f }
+}
+
+// inFrame gives the frame root b its geometry and style in its own frame
+// like inside, for a change of its size there: what it returns sets its
+// geometry in the frame it is in from that, with its margin box at (0, 0).
+func (b *Box) inFrame() func() {
+	f := b.fr
+	b.inside()
+	return func() {
+		b.st, b.fr = f.outSt, f
+		b.setOuter(f)
+	}
+}
+
+// enterFrame gives the frame root b its style in its own frame, to lay it
+// out there, and returns what gives it back that of the frame it is in.
+func (b *Box) enterFrame() func() {
+	f, cb := b.fr, b.cb
+	if cb != nil && b.kind != kTable {
+		// A cell: the borders that its table gives it.
+		c := logicalSides(f.rel(), *cb)
+		b.cb = &c
+	}
+	b.st, b.fr = f.inSt, nil
+	return func() {
+		b.st, b.fr = f.outSt, f
+		if b.kind != kTable {
+			b.cb = cb
+		}
+	}
 }
 
 // orth tells that the frame of a frame root is orthogonal to the one it
@@ -366,12 +404,16 @@ func (l *layouter) view(st *Style, k wmode) *Style {
 }
 
 // canFrame tells that a box in a frame of orientation k can be a frame
-// root: a block container, flex or grid container or table that is not
-// part of a table or ruby. A grid container in a horizontal frame lays out
+// root: a block container, flex or grid container, form control or table that is not
+// part of a ruby, nor of a table other than a cell or a caption. A grid container in a horizontal frame lays out
 // its tracks in a vertical writing mode itself (see isVert), and so do
 // its subgrids.
 func canFrame(b *Box, k wmode) bool {
 	switch b.kind {
+	case kReplaced:
+		if !b.isControl() {
+			return false // an image has no writing mode of its own
+		}
 	case kBlock, kFlex, kTable:
 	case kGrid:
 		if k == wmH {
@@ -384,7 +426,11 @@ func canFrame(b *Box, k wmode) bool {
 		return false
 	}
 	switch b.parent.kind {
-	case kTable, kRowGroup, kRow:
+	case kTable:
+		return b.st.Display == "table-caption"
+	case kRow:
+		return b.kind == kBlock && b.st.Display == "table-cell"
+	case kRowGroup:
 		return false
 	}
 	return !internalTable(b.st.Display) && b.st.Display != "table-caption"
@@ -416,7 +462,7 @@ func (l *layouter) setFrames(b *Box, k wmode) {
 		b.st = l.view(b.pst, wmRL)
 	default:
 		b.st = l.view(b.pst, k)
-		if k.vertical() && b.kind == kReplaced && swapsAxes(k.linear()) {
+		if k.vertical() && b.kind == kReplaced && !b.isControl() && swapsAxes(k.linear()) {
 			b.intrW, b.intrH = b.intrH, b.intrW
 		}
 	}
@@ -460,13 +506,13 @@ func (l *layouter) frameLayout(b *Box, w, h, cbW, cbH float64) {
 	l.edgeW[b], l.frameH[b] = max(cbW, 0), icH
 	defer func() { delete(l.edgeW, b); delete(l.frameH, b) }()
 	st := f.inSt
-	b.st, b.fr = st, nil
+	leave := b.enterFrame()
 	// The intrinsic sizes it keeps are those of the frame it is in.
 	outer := [4]float64{b.minW, b.maxW, b.cMinW, b.cMaxW}
 	done, cDone := b.intrDone, b.cDone
 	b.intrDone, b.cDone = false, false
 	defer func() {
-		b.fr, b.st = f, f.outSt
+		leave()
 		b.minW, b.maxW, b.cMinW, b.cMaxW = outer[0], outer[1], outer[2], outer[3]
 		b.intrDone, b.cDone = done, cDone
 	}()
@@ -510,14 +556,15 @@ func (l *layouter) frameLayout(b *Box, w, h, cbW, cbH float64) {
 	}
 	l.layoutAtomic(b, icW, icH)
 	b.st = st
-	l.setOuter(b, f)
+	b.setOuter(f)
 }
 
 // orthogonalRoom returns the room in the inline axis for the orthogonal
 // flow b in a containing block without a definite size there: that of the
 // initial containing block, but no more than the size, or else the maximum
 // size, of the containing block (whose size is not told while the content
-// is measured) and of the nearest scroll container (7.3.1).
+// is measured) and of the nearest scroll container (7.3.1). The containing
+// block of a grid item is its area, whose size is not known here.
 func (l *layouter) orthogonalRoom(b *Box) float64 {
 	vert := b.inner.vertical()
 	room := l.pvw
@@ -539,7 +586,7 @@ func (l *layouter) orthogonalRoom(b *Box) float64 {
 			room = min(room, a.clampH(math.Inf(1), a.parentHeight()))
 		}
 	}
-	first := true
+	first := b.parent == nil || b.parent.kind != kGrid
 	for a := b.parent; a != nil && a.parent != nil; a = a.parent {
 		if a.kind == kInline || a.node == nil && a.pseudo == "" {
 			continue
@@ -558,15 +605,18 @@ func (l *layouter) orthogonalRoom(b *Box) float64 {
 
 // setOuter sets the geometry of the frame root b in the frame it is in,
 // from its layout in its own frame, with its margin box at (0, 0).
-func (l *layouter) setOuter(b *Box, f *frameInfo) {
+func (b *Box) setOuter(f *frameInfo) {
 	f.in = b.borderBox()
 	f.inGeo = b.geo()
+	f.inH = b.contentH
+	f.first, f.last, f.hasBase = b.baseline-f.in.Y, f.in.Bottom()-b.lastBase, b.hasBase
 	rel := f.rel()
 	b.m = physicalSides(rel, b.m)
 	b.b = physicalSides(rel, b.b)
 	b.p = physicalSides(rel, b.p)
 	if swapsAxes(rel) {
 		b.w, b.h = b.h, b.w
+		b.contentH = b.h
 	}
 	b.x = b.m[3] + b.b[3] + b.p[3]
 	b.y = b.m[0] + b.b[0] + b.p[0]
@@ -581,17 +631,119 @@ func (l *layouter) setOuter(b *Box, f *frameInfo) {
 func (l *layouter) frameIntrinsic(b *Box) (float64, float64) {
 	f := b.fr
 	if !f.orth() {
-		b.st, b.fr = f.inSt, nil
+		leave := b.enterFrame()
 		b.intrDone = false
 		mn, mx := l.intrinsic(b)
 		b.intrDone = false
-		b.fr, b.st = f, f.outSt
+		leave()
 		return mn, mx
 	}
 	// The block size of the content laid out in the room it has (7.3.2).
-	l.frameLayout(b, -1, -1, -1, -1)
+	h, cbH := -1.0, -1.0
+	if f.areaH > 0 {
+		cbH = f.areaH
+	}
+	if f.fillH > 0 {
+		h = f.fillH
+	}
+	l.frameLayout(b, -1, h, -1, cbH)
 	w := b.borderBox().W
 	return w, w
+}
+
+// frameCell lays out a table cell that is a frame root, with a border box
+// of size w by h in the frame of its table, h being -1 for the height of
+// its content, and its margin box at (0, 0). cbW is what its percentages
+// are of. Its content is aligned in the block axis of its own frame.
+func (l *layouter) frameCell(cell *Box, w, h, cbW float64) {
+	f := cell.fr
+	l.resolveEdges(cell, cbW)
+	cw, ch := max(0, w-cell.bpH()), -1.0
+	if h >= 0 {
+		ch = max(0, h-cell.bpV())
+	}
+	// Its inline size is that of the room it has, its block size at first
+	// that of its content.
+	if f.orth() {
+		l.frameLayout(cell, -1, ch, cbW, -1)
+	} else {
+		l.frameLayout(cell, cw, -1, cbW, -1)
+	}
+	block := ch
+	if f.orth() {
+		block = cw
+	}
+	defer cell.inFrame()()
+	content := cell.h
+	if !cell.st.Height.Auto {
+		content = f.inH
+	}
+	if block < 0 {
+		// Never less than its content, whatever its block size is.
+		block = max(cell.h, content)
+	}
+	free := block - content
+	cell.h = block
+	if h >= 0 && free > 0 {
+		switch cell.st.VAlign {
+		case "middle":
+			shiftContent(cell, free/2)
+		case "bottom":
+			shiftContent(cell, free)
+		}
+	}
+}
+
+// orthContent returns the width of the border box of the orthogonal frame
+// root b in the frame it is in as its content makes it, whatever its width,
+// min-width and max-width: the block size of its content in the height h
+// of its content box, or -1 for the one it takes in a containing block cbW
+// by cbH (-1 when not definite).
+func (l *layouter) orthContent(b *Box, h, cbW, cbH float64) float64 {
+	f := b.fr
+	saved := f.inSt
+	cp := *saved
+	cp.Height, cp.MinHeight, cp.MaxHeight = css.Auto, css.Auto, css.Auto
+	f.inSt = &cp
+	l.frameLayout(b, -1, h, cbW, cbH)
+	f.inSt = saved
+	return b.borderBox().W
+}
+
+// orthInline returns the min-content and max-content heights of the border
+// box of the orthogonal frame root b in the frame it is in: its inline
+// sizes in its own.
+func (l *layouter) orthInline(b *Box) (float64, float64) {
+	defer b.enterFrame()()
+	mn0, mx0, done := b.minW, b.maxW, b.intrDone
+	b.intrDone = false
+	mn, mx := l.contentIntrinsic(b)
+	b.minW, b.maxW, b.intrDone = mn0, mx0, done
+	return mn, mx
+}
+
+// selfStart returns the side of the page that b starts on in its own
+// writing mode in the axis that is the inline or the block axis of c, and
+// the side that c starts on.
+func selfStart(b, c *Box, inline bool) (own, cont string) {
+	side := "block-start"
+	if inline {
+		side = "inline-start"
+	}
+	bst, cst := b.st, c.st
+	if b.pst != nil {
+		bst = b.pst
+	}
+	if c.pst != nil {
+		cst = c.pst
+	}
+	cont = cst.physSideOf(side)
+	horizontal := func(s string) bool { return s == "left" || s == "right" }
+	own = bst.physSideOf("inline-start")
+	if horizontal(own) != horizontal(cont) {
+		own = bst.physSideOf("block-start")
+	}
+	return own, cont
 }
 
 // frameBlock lays out a frame root in normal flow, as layoutBlockLevel
@@ -600,7 +752,7 @@ func (l *layouter) frameBlock(b *Box, x, y, cbW, cbH float64, mc *margins, fl *f
 	cbH = l.measuredCellPct(b, cbH)
 	st := b.st
 	w := -1.0
-	if !b.fr.orth() && st.Width.Auto && st.Width.Kw == css.KwNone {
+	if !b.fr.orth() && st.Width.Auto && st.Width.Kw == css.KwNone && b.kind != kTable && b.kind != kReplaced {
 		// Its inline axis is that of its container: it fills it.
 		l.resolveEdges(b, cbW)
 		w = b.clampW(max(0, cbW-b.mbpH()), cbW)
@@ -851,6 +1003,9 @@ func (l *layouter) toPhysical(b *Box, t affine) {
 	if !isIdentity(t) {
 		physGeometry(b, t)
 	}
+	if b.kind == kTable {
+		b.caps = physicalSides(linearPart(inner), [4]float64{b.capTop, 0, b.capBottom, 0})
+	}
 	if !isIdentity(inner) {
 		m := inner
 		b.lineT = &m
@@ -890,10 +1045,11 @@ func physGeometry(b *Box, t affine) {
 	if b.cb != nil {
 		c := physicalSides(lin, *b.cb)
 		b.cb = &c
+		b.cbInset = physicalSides(lin, b.cbInset)
 	}
 	b.x, b.y = bb.X+b.b[3]+b.p[3], bb.Y+b.b[0]+b.p[0]
 	b.w, b.h = bb.W-b.bpH(), bb.H-b.bpV()
-	if b.kind == kReplaced && swapsAxes(lin) {
+	if b.kind == kReplaced && !b.isControl() && swapsAxes(lin) {
 		b.intrW, b.intrH = b.intrH, b.intrW
 	}
 }
@@ -949,6 +1105,14 @@ func mirrorAtomics(b *Box, t affine) {
 			}
 			mb := fr.box.marginBox()
 			shift(fr.box, 0, 2*c-2*mb.Y-mb.H)
+			if fr.box.rubyCol {
+				// Its annotations are on the other side of its base.
+				m := fr.box.marginBox()
+				for _, k := range fr.box.kids {
+					r := k.marginBox()
+					shift(k, 0, 2*m.Y+m.H-2*r.Y-r.H)
+				}
+			}
 		}
 	}
 }
@@ -1056,4 +1220,9 @@ func mapOp(op *Op, t affine) {
 			op.Rot = (op.Rot + q) % 4
 		}
 	}
+}
+
+// inset returns r without the widths w at its sides.
+func inset(r Rect, w [4]float64) Rect {
+	return Rect{r.X + w[3], r.Y + w[0], r.W - w[1] - w[3], r.H - w[0] - w[2]}
 }

@@ -367,17 +367,28 @@ func (p *painter) columnRules(b *Box) {
 	if c.RuleW <= 0 {
 		return
 	}
+	// The columns are in the frame of the lines, side is that of the page
+	// that their left is on.
+	x0, side, t := b.x, 3, identity
+	if b.lineT != nil {
+		t = *b.lineT
+		inv, _ := t.invert()
+		x0 = mapRect(inv, Rect{b.x, b.y, b.w, b.h}).X
+		side = physSide(linearPart(t), 3)
+	}
 	rs := Style{}
-	rs.BorderStyle[3] = c.RuleStyle
-	rs.BorderColor[3] = c.RuleColor
+	rs.BorderStyle[side] = c.RuleStyle
+	rs.BorderColor[side] = c.RuleColor
 	// The styles are those of the collapsing border model: inset is
 	// drawn as ridge and outset as groove.
 	switch c.RuleStyle {
 	case "inset":
-		rs.BorderStyle[3] = "ridge"
+		rs.BorderStyle[side] = "ridge"
 	case "outset":
-		rs.BorderStyle[3] = "groove"
+		rs.BorderStyle[side] = "groove"
 	}
+	var widths [4]float64
+	widths[side] = c.RuleW
 	rtl := b.st.Direction == "rtl"
 	for _, s := range m.sets {
 		if s.h <= 0 {
@@ -385,12 +396,12 @@ func (p *painter) columnRules(b *Box) {
 		}
 		for i := 1; i < s.n; i++ {
 			// In the middle of the gap.
-			x := b.x + s.dx + float64(i)*(m.w+m.gap) - m.gap/2
+			x := x0 + s.dx + float64(i)*(m.w+m.gap) - m.gap/2
 			if rtl {
-				x = b.x + s.dx + m.fullW - float64(i)*(m.w+m.gap) + m.gap/2
+				x = x0 + s.dx + m.fullW - float64(i)*(m.w+m.gap) + m.gap/2
 			}
 			x = math.Round(x - c.RuleW/2)
-			p.borders(&rs, Rect{x, s.top, c.RuleW, s.h}, [4]float64{0, 0, 0, c.RuleW}, Radii{})
+			p.borders(&rs, mapRect(t, Rect{x, s.top, c.RuleW, s.h}), widths, Radii{})
 		}
 	}
 }

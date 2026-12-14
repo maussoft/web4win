@@ -1842,3 +1842,10 @@ func headingOffset(n *html.Node) int {
 	}
 	return min(off, 8)
 }
+
+// editingHost tells that the contenteditable attribute of n makes it
+// editable.
+func editingHost(n *html.Node) bool {
+	v, ok := getAttr(n, "contenteditable")
+	return ok && asciiLower(v) != "false" && htmlElement(n)
+}

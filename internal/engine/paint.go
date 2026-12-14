@@ -188,13 +188,16 @@ func clipBox(b *Box) overflowArea {
 	if b.kind == kTable {
 		// The padding box of the table is without its captions; a clip
 		// in x only stays open in y.
-		if pad := b.paddingBox(); r.Y >= pad.Y {
-			y0 := max(r.Y, b.y+b.capTop-b.p[0])
-			y1 := min(r.Bottom(), b.y+b.h-b.capBottom+b.p[2])
+		pad, in := b.paddingBox(), inset(b.paddingBox(), b.caps)
+		if r.Y >= pad.Y && b.caps[0]+b.caps[2] > 0 {
+			y0, y1 := max(r.Y, in.Y), min(r.Bottom(), in.Bottom())
 			r.Y, r.H = y0, max(0, y1-y0)
 		}
-		bb.Y += b.capTop
-		bb.H -= b.capTop + b.capBottom
+		if r.X >= pad.X && b.caps[1]+b.caps[3] > 0 {
+			x0, x1 := max(r.X, in.X), min(r.Right(), in.Right())
+			r.X, r.W = x0, max(0, x1-x0)
+		}
+		bb = inset(bb, b.caps)
 	}
 	if b.st.BorderShape != nil {
 		// The inner border shape clips, as the corners would.
@@ -1581,8 +1584,7 @@ func (p *painter) background(b *Box) {
 	plain := false // the background is painted with a border shape
 	r := b.borderBox()
 	if b.kind == kTable {
-		r.Y += b.capTop
-		r.H -= b.capTop + b.capBottom
+		r = inset(r, b.caps)
 	}
 	// A box with visibility hidden takes no clicks, but is a target.
 	if b.node != nil && b.st.Visibility != "visible" {
@@ -1594,7 +1596,7 @@ func (p *painter) background(b *Box) {
 		p.anchor(b.node, r.Y)
 		if b.ctl != CtlNone {
 			p.page.Controls = append(p.page.Controls, Control{R: r, Content: Rect{b.x, b.y, b.w, b.h}, Node: b.node, Kind: b.ctl, Fixed: p.fixed,
-				Font: p.l.doc.fontDesc(b.st, p.l.fonts)})
+				Font: p.l.doc.fontDesc(b.st, p.l.fonts), Start: b.startSide(), Thumb: p.thumb(b)})
 		}
 		if b.kind == kReplaced && b.node.DataAtom == atom.Iframe {
 			if src := attrVal(b.node, "src"); src != "" {
@@ -1646,8 +1648,8 @@ func (p *painter) background(b *Box) {
 			plain = true
 		} else {
 			end := p.inBorderShape(b.st, g)
-			if in := b.cbInset; b.cb != nil && in != [2]float64{} {
-				p.pushClip(Rect{r.X + in[0], r.Y, r.W - in[0] - in[1], r.H})
+			if in := b.cbInset; b.cb != nil && in != [4]float64{} {
+				p.pushClip(inset(r, in))
 				p.paintBackground(b.st, g, paint, color, func() []Op { return p.textOps(b) })
 				p.popClip()
 			} else {
@@ -1878,6 +1880,12 @@ func (p *painter) dashes(i int, r Rect, bw [4]float64, c css.Color, dotted bool)
 
 // replaced paints the content of an image or a form control.
 func (p *painter) replaced(b *Box) {
+	if b.isControl() && b.lineT != nil && b.ctl != CtlCheckbox && b.ctl != CtlRadio {
+		// A form control is drawn in its frame, see writing.go.
+		t, undo := b.controlFrame()
+		defer undo()
+		defer p.setT(p.setT(t))
+	}
 	cr := Rect{b.x, b.y, b.w, b.h}
 	st := b.st
 	// The content is clipped to the content box, but not along an axis
@@ -2047,7 +2055,7 @@ func (p *painter) replaced(b *Box) {
 	}
 	if b.isGauge {
 		// A gray track with the filled part, in the content box.
-		r := snapRect(cr)
+		r := p.snapControl(cr)
 		if r.W > 0 && r.H > 0 {
 			rad := min(r.H/2, 4*p.l.scale)
 			p.emit(Op{Kind: OpFill, R: r, Color: css.Color{R: 0xef, G: 0xef, B: 0xef, A: 255}, Radius: rad})
@@ -2126,6 +2134,8 @@ func (p *painter) replaced(b *Box) {
 		}
 	case CtlFile:
 		textAt(b.ctlText, cr.X, cr)
+	case CtlRange:
+		p.slider(b, p.snapControl(cr))
 	}
 	if b.node != nil {
 		switch b.node.DataAtom {

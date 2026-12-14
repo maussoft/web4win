@@ -738,8 +738,8 @@ func (a *App) newWindow(u string) {
 
 // ---- forms ----
 
-// control handles a click on a form control.
-func (a *App) control(c *engine.Control) {
+// control handles a click on a form control, at x, y on the page.
+func (a *App) control(c *engine.Control, x, y float64) {
 	doc := a.cur.doc
 	if doc == nil {
 		return
@@ -751,6 +751,9 @@ func (a *App) control(c *engine.Control) {
 		a.render(true)
 	case engine.CtlRadio:
 		doc.SetChecked(n, true)
+		a.render(true)
+	case engine.CtlRange:
+		doc.SetRangeAt(c, x, y)
 		a.render(true)
 	case engine.CtlSelect:
 		a.selectMenu(c)

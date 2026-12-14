@@ -347,7 +347,7 @@ func (l *layouter) collapse(t *Box, g *tableGrid) {
 		}
 	}
 	at(func(cell *Box, side int) { edge[side] = max(edge[side], cell.cb[3-2*side]) })
-	at(func(cell *Box, side int) { cell.cbInset[side] = edge[side] - cell.cb[3-2*side] })
+	at(func(cell *Box, side int) { cell.cbInset[3-2*side] = edge[side] - cell.cb[3-2*side] })
 }
 
 // collapsedBorders paints the borders of a table with collapsed borders:
@@ -361,19 +361,27 @@ func (p *painter) collapsedBorders(t *Box) {
 	if nr == 0 || nc == 0 || len(co.h) != nr+1 || len(co.h[0]) != nc || len(t.colX) < g.ncols {
 		return
 	}
+	// The lines are those of the frame of the table, where the rows run
+	// down, and are mapped onto the page.
+	toPage, toFrame := identity, identity
+	if t.lineT != nil {
+		toPage = *t.lineT
+		toFrame, _ = toPage.invert()
+	}
+	box := mapRect(toFrame, Rect{t.x, t.y, t.w, t.h})
 	colX := make([]float64, nc+1)
 	for c, gc := range co.cols {
-		colX[c], colX[c+1] = t.x+t.colX[gc], t.x+t.colEnd[gc]
+		colX[c], colX[c+1] = box.X+t.colX[gc], box.X+t.colEnd[gc]
 		if t.st.Direction == "rtl" {
 			// Mirrored, as the cells are.
-			colX[c], colX[c+1] = t.x+t.w-t.colEnd[gc], t.x+t.w-t.colX[gc]
+			colX[c], colX[c+1] = box.Right()-t.colEnd[gc], box.Right()-t.colX[gc]
 		}
 	}
 	rowY := make([]float64, nr+1)
 	for r, ri := range co.rows {
 		row := g.rows[ri]
-		rowY[r] = row.y
-		rowY[r+1] = row.y + row.h
+		rr := mapRect(toFrame, Rect{row.x, row.y, row.w, row.h})
+		rowY[r], rowY[r+1] = rr.Y, rr.Bottom()
 	}
 	width := func(b cborder) float64 {
 		if b.style == "none" || b.style == "hidden" {
@@ -387,6 +395,7 @@ func (p *painter) collapsedBorders(t *Box) {
 		if width(b) <= 0 || r.W <= 0 || r.H <= 0 || b.color.IsZero() {
 			return
 		}
+		r, side = mapRect(toPage, r), physSide(toPage, side)
 		if b.style == "solid" {
 			p.emit(Op{Kind: OpFill, R: r, Color: b.color})
 			return

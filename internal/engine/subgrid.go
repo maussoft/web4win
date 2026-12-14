@@ -160,7 +160,7 @@ func (g *gridLayout) proxies(it *gridItem, axis int) []*gridItem {
 	rev := k.sg.rev[axis]
 	var out []*gridItem
 	add := func(sp *gridItem, lo, hi int) {
-		p := &gridItem{b: sp.b, src: sp, own: s, ext: sp.ext, hollow: sp.hollow, edge: sp.edge}
+		p := &gridItem{b: sp.b, src: sp, own: s, ext: sp.ext, hollow: sp.hollow}
 		switch {
 		case sp.hollow:
 			p.src, p.own = nil, nil
@@ -194,26 +194,37 @@ func (g *gridLayout) proxies(it *gridItem, axis int) []*gridItem {
 		add(sp, sp.lo[axis], sp.hi[axis])
 		first, last = min(first, sp.lo[axis]), max(last, sp.hi[axis])
 	}
-	if len(out) == 0 {
+	if len(out) == 0 && n == 1 {
 		// An empty subgrid still has its margin, border and padding.
 		add(&gridItem{b: k, hollow: true}, 0, n)
 		return out
 	}
-	// The items in the occupied tracks closest to the edges, stretched
-	// to the edges, account for the margin, border and padding there
-	// when the tracks at the edges are empty (§9).
-	for _, sp := range s.sizing[axis] {
-		lo, hi := sp.lo[axis], sp.hi[axis]
-		if first > 0 && lo == first {
-			lo = 0
+	// Empty tracks at the edges take the margin, border and padding there,
+	// without the difference of the gaps as there is no item to keep it
+	// from.
+	edge := func(lo, hi, end int, m float64) {
+		add(&gridItem{b: k, hollow: true}, lo, hi)
+		p := out[len(out)-1]
+		p.ext[axis], p.gext[axis] = [2]float64{}, 0
+		p.ext[axis][end] = m
+	}
+	// at returns the track of the subgrid that is track i of those it
+	// spans.
+	at := func(i int) int {
+		if rev {
+			return n - 1 - i
 		}
-		if last < n && hi == last {
-			hi = n
-		}
-		if lo != sp.lo[axis] || hi != sp.hi[axis] {
-			add(sp, lo, hi)
-			out[len(out)-1].edge = true
-		}
+		return i
+	}
+	lead, trail := first, n-last
+	if rev {
+		lead, trail = trail, lead
+	}
+	if lead > 0 && ms != 0 {
+		edge(at(0), at(0)+1, 0, ms)
+	}
+	if trail > 0 && me != 0 {
+		edge(at(n-1), at(n-1)+1, 1, me)
 	}
 	return out
 }

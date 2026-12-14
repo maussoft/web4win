@@ -47,7 +47,7 @@ type View struct {
 	// Callbacks to the window.
 	OnLink    func(l *engine.Link, where int)
 	OnHover   func(url string)
-	OnControl func(c *engine.Control)
+	OnControl func(c *engine.Control, x, y float64) // x, y is where it is clicked, as its rectangles are
 	OnSubmit  func(n *html.Node)
 	OnEdit    func(n *html.Node, text string)
 	OnResize  func()
@@ -228,7 +228,7 @@ func (v *View) events() {
 		}
 		c := v.hoverCtl
 		switch {
-		case v.hover != nil, c != nil && (c.Kind == engine.CtlSubmit || c.Kind == engine.CtlCheckbox || c.Kind == engine.CtlRadio || c.Kind == engine.CtlSelect || c.Kind == engine.CtlReset):
+		case v.hover != nil, c != nil && (c.Kind == engine.CtlSubmit || c.Kind == engine.CtlCheckbox || c.Kind == engine.CtlRadio || c.Kind == engine.CtlSelect || c.Kind == engine.CtlReset || c.Kind == engine.CtlRange):
 			setCursor(idcHand)
 		default:
 			setCursor(idcArrow)
@@ -257,7 +257,11 @@ func (v *View) events() {
 		pt := p.Pos()
 		x, y := float64(pt.X), float64(pt.Y)
 		if c := v.page.ControlAt(x, y, v.sx, v.sy); c != nil && v.OnControl != nil {
-			v.OnControl(c)
+			if c.Fixed {
+				v.OnControl(c, x, y)
+			} else {
+				v.OnControl(c, x+v.sx, y+v.sy)
+			}
 			return
 		}
 		if l := v.page.LinkAt(x, y, v.sx, v.sy); l != nil && v.OnLink != nil {

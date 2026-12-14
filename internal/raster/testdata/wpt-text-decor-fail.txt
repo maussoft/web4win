@@ -2,4 +2,3 @@
 css/css-text-decor/ruby-text-decoration-01.html
 css/css-text-decor/text-decoration-skip-spaces-001.html
 css/css-text-decor/text-shadow/dynamic-blur.html
-css/css-text-decor/text-underline-offset-vertical-003.html

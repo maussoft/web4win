@@ -44,13 +44,14 @@ const (
 	CtlButton // a button that does nothing without scripts
 	CtlReset
 	CtlFile
+	CtlRange
 )
 
 // Box is a node of the box tree. Positions are those of the content box,
 // in page coordinates.
 type Box struct {
 	cb       *[4]float64 // border widths from the collapsing border model
-	cbInset  [2]float64  // the left and right insets of a cell's own background, see collapse
+	cbInset  [4]float64  // the insets on its sides of a cell's own background, see collapse
 	bidiOn   bool        // the lines have right-to-left text: reorder them
 	bidiBase int8        // the paragraph level of the lines
 	coll     *collapsed  // the collapsed borders of a table
@@ -119,6 +120,7 @@ type Box struct {
 	// A table's captions are in its content box but outside the box that
 	// is painted: capTop above the top border, capBottom below the bottom.
 	capTop, capBottom float64
+	caps              [4]float64 // and what they take on the sides of the box on the page
 	staticY           float64
 	staticTop         *Box       // when set, the static position is the top of its content
 	staticFlex        *Box       // when set, the flex or grid container whose static position rules apply
@@ -162,7 +164,7 @@ type Box struct {
 
 	gridLast *gridLayout  // the last layout of a grid container, for the grid areas of positioned boxes
 	sg       *subgridInfo // what a subgrid inherits from its parent grid, nil when it is none
-	sgShim   float64      // the room above (or below) an item of a subgrid that lines up its baseline in the rows of an ancestor grid
+	sgShim   [2]float64   // the room beside and above (or below) an item of a subgrid that lines up its baselines in the tracks of an ancestor grid
 
 	// The rendered legend of a fieldset, which is in its top border, and
 	// how much that border grew for it and where it is painted.
@@ -226,6 +228,12 @@ func (b *Box) atomic() bool {
 }
 
 func (b *Box) outOfFlow() bool { return b.st.outOfFlow() }
+
+// isControl tells that b is a form control or a meter or progress bar that
+// is drawn in its writing mode, unlike the image of an image button.
+func (b *Box) isControl() bool {
+	return b.kind == kReplaced && (b.ctl != CtlNone || b.isGauge) && b.img == nil
+}
 
 func (b *Box) isFloat() bool { return b.st.floats() }
 
@@ -1541,7 +1549,12 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 		case "password":
 			b.ctl = CtlPassword
 			b.ctlText = strings.Repeat("•", len([]rune(bd.d.inputValue(n))))
-		case "range", "color", "date", "time", "datetime-local", "month", "week":
+		case "range":
+			// A slider 129px wide, as in browsers.
+			b.ctl = CtlRange
+			b.gauge = bd.d.rangeFill(n)
+			b.intrW = 129 * sc
+		case "color", "date", "time", "datetime-local", "month", "week":
 			b.ctl = CtlText
 			b.ctlText = bd.d.inputValue(n)
 		default:
@@ -1557,10 +1570,6 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 			} else if v, ok := numberFieldSize(n); ok && t == "number" {
 				b.intrW = float64(v) * 7 * sc
 			}
-		}
-		if t == "range" {
-			// A slider 129px wide, as in browsers.
-			b.intrW = 129 * sc
 		}
 		return b
 	case atom.Textarea:

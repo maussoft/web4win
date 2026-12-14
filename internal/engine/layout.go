@@ -46,6 +46,7 @@ type layouter struct {
 	measureCell   *Box               // the cell of a table with a height whose rows are measured
 	edgeWrap      bool               // itemizing a ruby base or annotation to break it: inline box edges break as their nearest common ancestor allows, see rubyBreaks
 	views         map[viewKey]*Style // the styles as frames see them, see view
+	pk            wmode              // the orientation of the frame of the page
 	edgeW         map[*Box]float64   // what the percentages of the edges of frame roots are of, while laid out
 	roomOf        *Box               // the absolutely positioned frame root that is laid out,
 	roomW         float64            // and the room for its margin box in its inline axis
@@ -355,13 +356,24 @@ func (l *layouter) resolveEdges(b *Box, cbW float64) {
 	st := b.st
 	b.legendExtra, b.legendOff = 0, 0
 	if b.kind == kTable && st.BorderCollapse && b.coll == nil {
+		leave := func() {}
+		if b.fr != nil {
+			leave = b.enterFrame()
+		}
 		l.collapse(b, tableStructure(b))
+		leave()
+	}
+	cb := b.cb
+	if cb != nil && b.kind == kTable && b.fr != nil {
+		// Its own frame gives a table its collapsed borders.
+		c := physicalSides(b.fr.rel(), *cb)
+		cb = &c
 	}
 	for i := range 4 {
 		b.p[i] = max(0, st.Padding[i].Resolve(cbW))
 		b.b[i] = st.BorderWidth[i]
-		if b.cb != nil {
-			b.b[i] = b.cb[i]
+		if cb != nil {
+			b.b[i] = cb[i]
 			if b.kind == kTable {
 				b.p[i] = 0 // a table with collapsed borders has no padding
 			}
@@ -2000,7 +2012,7 @@ func (b *Box) compressible() bool {
 		return false
 	}
 	switch b.ctl {
-	case CtlText, CtlPassword, CtlTextArea, CtlSelect, CtlCheckbox, CtlRadio:
+	case CtlText, CtlPassword, CtlRange, CtlTextArea, CtlSelect, CtlCheckbox, CtlRadio:
 		return true
 	}
 	return b.isGauge
@@ -2022,7 +2034,7 @@ func (l *layouter) replacedSize(b *Box, cbW, cbH float64) {
 	if b.ctl != CtlNone && b.img == nil {
 		f := l.font(st)
 		switch b.ctl {
-		case CtlText, CtlPassword:
+		case CtlText, CtlPassword, CtlRange:
 			// The content box: as wide as the size attribute says,
 			// and a line high.
 			iw, ih = b.intrW, f.LineHeight()
