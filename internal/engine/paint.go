@@ -51,6 +51,15 @@ type painter struct {
 	// the links from segLinks on are mapped when it changes, see setT.
 	curT               *affine
 	segStart, segLinks int
+	// scene is the 3D space that what is painted is in the plane of its
+	// box of, see transform.
+	scene *scene3D
+	// paintCanvas tells that only the background of the canvas is painted,
+	// which a transform of the root leaves where it is, and canvasDone
+	// that it was.
+	paintCanvas, canvasDone bool
+
+	collected *Box // the last box that a plane was collected for
 }
 
 // setT maps what was painted since the last call by the transform then,
@@ -305,6 +314,11 @@ func (p *painter) stackingContext(b *Box) {
 		p.pushOverflow(r)
 		defer p.popClip()
 	}
+	if _, ok := rootTransform(b); ok && !p.rootGroup {
+		p.paintCanvas = true
+		p.background(b)
+		p.paintCanvas, p.canvasDone = false, true
+	}
 	defer p.transform(b)()
 	if r := b.st.ClipRect; r != nil && b.st.outOfFlow() {
 		// clip: rect() offsets are from the top left of the border box;
@@ -345,7 +359,7 @@ func (p *painter) stackingContext(b *Box) {
 		gst = &st
 	}
 	defer p.group(b, gst, b.borderBox())()
-	if !gst.grouped() && blendsIn(b) {
+	if !gst.grouped() && blendsIn(b) && (p.scene == nil || p.scene.box != b) {
 		// A stacking context is an isolated group: what blends in it
 		// blends with its layer only. That of the root has the root's
 		// background, but not the white of the canvas below it.
@@ -1672,8 +1686,14 @@ func (p *painter) background(b *Box) {
 			color = b.st.BgColor.Over(css.Color{R: 255, G: 255, B: 255, A: 255}) != p.page.Background || p.rootGroup
 		}
 		g := p.boxGeom(b, r)
+		if p.paintCanvas {
+			p.paintBackground(b.st, g, paint, color, func() []Op { return p.textOps(b) })
+			return
+		}
 		p.shadows(b.st, g, false)
-		if b.cb == nil && b != p.l.root && plainShape(b.st) {
+		if b == p.l.root && p.canvasDone {
+			// Only the borders are left.
+		} else if b.cb == nil && b != p.l.root && plainShape(b.st) {
 			// The background with the border, in one, as SVG draws a
 			// shape.
 			p.shapeBox(b.st, g)
@@ -2050,7 +2070,7 @@ func (p *painter) replaced(b *Box) {
 			m = min(max(max(w, h)/2, min(2*max(w, h), (512-max(w, h))/2)), 1024)
 		}
 		x, y := math.Round(cr.X), math.Round(cr.Y)
-		if t, ok := paintTransform(b); ok {
+		if t, ok := p.svgTransform(b); ok {
 			// Transformed, it is drawn in the bounds of its corners, or
 			// of what overflows around them.
 			fm := float64(m)

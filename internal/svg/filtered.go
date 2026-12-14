@@ -681,7 +681,7 @@ func drawFiltered(icon *oksvg.SvgIcon, img *image.RGBA, fe []*filtered, vw, vh f
 		}
 		k := markerOf(p)
 		if k < 0 || k/6 >= len(fe) {
-			p.DrawTransformed(main, 1, icon.Transform)
+			drawPath(p, main, icon.Transform)
 			continue
 		}
 		if k%6 != 0 {
@@ -791,7 +791,7 @@ func (g *filterGroup) draw(img *image.RGBA, t rasterx.Matrix2D, vw, vh float64, 
 				im.draw(m, moved.Mult(pathMatrix(p)), cur)
 				continue
 			}
-			p.DrawTransformed(d, 1, moved)
+			drawPath(p, d, moved)
 		}
 		return m
 	}

@@ -206,6 +206,11 @@ func TestWPTViewport(t *testing.T) {
 	runWPT(t, "css/css-viewport", "testdata/wpt-viewport-fail.txt")
 }
 
+// TestWPTTransforms runs the reftests of css/css-transforms, see runWPT.
+func TestWPTTransforms(t *testing.T) {
+	runWPT(t, "css/css-transforms", "testdata/wpt-transforms-fail.txt")
+}
+
 // runWPT renders each reftest under dir and its reference and compares
 // them. The tests that fail are listed in the file fails; the test fails
 // when another one fails, and logs the listed ones that pass.

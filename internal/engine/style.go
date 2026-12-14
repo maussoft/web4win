@@ -75,17 +75,26 @@ type Style struct {
 	CornerShape *CornerShapes
 	// box-shadow, and box-decoration-break: clone, which only the shadows
 	// follow
-	Shadows     []Shadow
-	DecoClone   bool
-	BorderImg   *BorderImage // border-image, see borderimg.go; shared, never changed
-	Pixelated   bool         // image-rendering: pixelated or crisp-edges
-	NoOrient    bool         // image-orientation: none
-	Transformed bool         // transform is not none, which is not drawn
+	Shadows   []Shadow
+	DecoClone bool
+	BorderImg *BorderImage // border-image, see borderimg.go; shared, never changed
+	Pixelated bool         // image-rendering: pixelated or crisp-edges
+	NoOrient  bool         // image-orientation: none
 	// The transform, translate, rotate and scale properties ("" for
 	// none) and transform-origin, which outer svg elements are drawn
 	// with, see svgTransform.
 	Transforms      [4]string
 	TransformOrigin string
+	TransformBox    string
+	// perspective ("" for none) and perspective-origin, which the
+	// children are seen through; transform-style: preserve-3d, and
+	// backface-visibility: hidden.
+	Perspective       string
+	PerspectiveOrigin string
+	Preserve3D        bool
+	BackHidden        bool
+	backPlane         bool // BackHidden in the 3D space of the parent: it is a plane of its own
+	svgOrigin         bool // of an element of an SVG, whose transform-origin is at first its top left
 	// will-change names transform or a property like it, which makes the
 	// box a containing block as one would.
 	WillTransform bool
@@ -628,7 +637,7 @@ func (s *Style) positioned() bool { return s.Position != "static" && s.Position 
 // of its fixed and absolutely positioned descendants: it is transformed
 // or filtered, or contains its layout or paint.
 func (s *Style) containsFixed() bool {
-	return s.Transformed || s.WillTransform || s.Filtered || s.Backdropped || s.ContainPaint || s.Cols.containLayout
+	return s.transforms() || s.WillTransform || s.Filtered || s.Backdropped || s.ContainPaint || s.Cols.containLayout
 }
 
 // grouped tells that the box with the style paints as a group, which is
@@ -640,7 +649,13 @@ func (s *Style) grouped() bool {
 // ownStack tells that a box with the style makes a stacking context of
 // its own: it is grouped or transformed.
 func (s *Style) ownStack() bool {
-	return s.grouped() || s.Transformed || s.WillTransform || s.Transforms != [4]string{}
+	return s.grouped() || s.transforms() || s.WillTransform
+}
+
+// transforms tells that the style transforms the box, or puts those in it
+// in a 3D space.
+func (s *Style) transforms() bool {
+	return s.Transforms != [4]string{} || s.Perspective != "" || s.Preserve3D || s.backPlane
 }
 
 func (s *Style) outOfFlow() bool { return s.Position == "absolute" || s.Position == "fixed" }
@@ -1238,23 +1253,47 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		s.setCorner(prop, lv)
 	case "box-shadow", "-webkit-box-shadow":
 		s.setShadows(v)
-	case "transform":
-		if validFuncList(lv, transformFuncs, false) {
-			s.Transformed = lv != "none"
-			s.Translate = s.parseTranslate(lv)
-			s.Transforms[0] = ""
-			if s.Transformed {
-				s.Transforms[0] = lv
-			}
+	case "transform", "-webkit-transform":
+		if lv == "none" {
+			s.Translate, s.Transforms[0] = nil, ""
+		} else if validTransform(s, 0, lv) {
+			s.Translate, s.Transforms[0] = s.parseTranslate(lv), lv
 		}
 	case "translate", "rotate", "scale":
 		i := map[string]int{"translate": 1, "rotate": 2, "scale": 3}[prop]
-		s.Transforms[i] = ""
-		if lv != "none" {
+		if lv == "none" {
+			s.Transforms[i] = ""
+		} else if validTransform(s, i, lv) {
 			s.Transforms[i] = lv
 		}
-	case "transform-origin":
-		s.TransformOrigin = lv
+	case "transform-origin", "-webkit-transform-origin":
+		if _, ok := originPoint(s, lv, Rect{}); ok {
+			s.TransformOrigin = lv
+		}
+	case "transform-box":
+		switch lv {
+		case "content-box", "border-box", "fill-box", "stroke-box", "view-box":
+			s.TransformBox = lv
+		}
+	case "perspective", "-webkit-perspective":
+		if lv == "none" {
+			s.Perspective = ""
+		} else if d, ok := transformLength(s, lv, 0, false); ok && d >= 0 {
+			s.Perspective = lv
+		}
+	case "perspective-origin", "-webkit-perspective-origin":
+		if _, ok := originPoint(s, lv, Rect{}); ok && len(css.Fields(lv)) < 3 {
+			s.PerspectiveOrigin = lv
+		}
+	case "transform-style", "-webkit-transform-style":
+		if lv == "flat" || lv == "preserve-3d" {
+			s.Preserve3D = lv == "preserve-3d"
+		}
+	case "backface-visibility", "-webkit-backface-visibility":
+		if lv == "visible" || lv == "hidden" {
+			s.BackHidden = lv == "hidden"
+			s.backPlane = s.BackHidden && parent != nil && parent.Preserve3D
+		}
 	case "filter":
 		if validFuncList(lv, filterFuncs, true) {
 			if fs, ok := s.parseFilters(strings.TrimSpace(v)); ok {
@@ -2924,13 +2963,23 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.LinkParams = p.LinkParams
 	case "image-orientation":
 		s.NoOrient = p.NoOrient
-	case "transform":
-		s.Transformed, s.Translate, s.Transforms[0] = p.Transformed, p.Translate, p.Transforms[0]
+	case "transform", "-webkit-transform":
+		s.Translate, s.Transforms[0] = p.Translate, absLengths(p, p.Transforms[0])
 	case "translate", "rotate", "scale":
 		i := map[string]int{"translate": 1, "rotate": 2, "scale": 3}[prop]
-		s.Transforms[i] = p.Transforms[i]
-	case "transform-origin":
-		s.TransformOrigin = p.TransformOrigin
+		s.Transforms[i] = absLengths(p, p.Transforms[i])
+	case "transform-origin", "-webkit-transform-origin":
+		s.TransformOrigin = absLengths(p, p.TransformOrigin)
+	case "transform-box":
+		s.TransformBox = p.TransformBox
+	case "perspective", "-webkit-perspective":
+		s.Perspective = absLengths(p, p.Perspective)
+	case "perspective-origin", "-webkit-perspective-origin":
+		s.PerspectiveOrigin = absLengths(p, p.PerspectiveOrigin)
+	case "transform-style", "-webkit-transform-style":
+		s.Preserve3D = p.Preserve3D
+	case "backface-visibility", "-webkit-backface-visibility":
+		s.BackHidden, s.backPlane = p.BackHidden, p.BackHidden && p.Preserve3D
 	case "filter":
 		s.Filtered, s.Filters = p.Filtered, p.Filters
 	case "backdrop-filter", "-webkit-backdrop-filter":

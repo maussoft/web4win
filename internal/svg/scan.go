@@ -27,6 +27,7 @@ type scanner struct {
 	firstX  float32
 	firstY  float32
 	ext     fixed.Rectangle26_6
+	paints  []any // what SetColor takes for the next colours, see drawPath
 }
 
 func newScanner(w, h int, dest draw.Image) *scanner {

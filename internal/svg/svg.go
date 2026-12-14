@@ -317,6 +317,7 @@ func renderAffine(src string, fw, fh float64, part image.Rectangle, units float6
 	if len(fe) == 0 && len(grain) == 0 {
 		src = magnify(src, fw, fh)
 	}
+	src = gradientFractions(src)
 	// Percentages are resolved below, once the viewport is known.
 	icon, err := readIcon(pctRe.ReplaceAllString(src, `$1="0"`))
 	if err != nil {
@@ -414,7 +415,10 @@ func renderAffine(src string, fw, fh float64, part image.Rectangle, units float6
 	if len(fe) > 0 || hasImages {
 		drawFiltered(icon, img, fe, vb.W, vb.H, cur, below)
 	} else {
-		icon.Draw(rasterx.NewDasher(w, h, newScanner(w, h, img)), 1)
+		d := rasterx.NewDasher(w, h, newScanner(w, h, img))
+		for i := range icon.SVGPaths {
+			drawPath(&icon.SVGPaths[i], d, icon.Transform)
+		}
 	}
 	for _, n := range grain {
 		if n.over && n.resolve(vb.W, vb.H) {
@@ -632,7 +636,7 @@ func viewBox(s string) [4]float64 {
 }
 
 // pctRe finds a length attribute in percent.
-var pctRe = regexp.MustCompile(`(\s(x|y|width|height|cx|cy|r|rx|ry|x1|x2|y1|y2|stroke-width))\s*=\s*["']([-+0-9.eE]+)%["']`)
+var pctRe = regexp.MustCompile(`(\s(x|y|width|height|cx|cy|r|rx|ry|fx|fy|x1|x2|y1|y2|stroke-width))\s*=\s*["']([-+0-9.eE]+)%["']`)
 
 // readWithPercents reads src with the percentages of the elements in it
 // resolved against a viewport of vw by vh user units.
@@ -654,9 +658,9 @@ func readWithPercents(src string, vw, vh float64) (*oksvg.SvgIcon, error) {
 		}
 		base := math.Hypot(vw, vh) / math.Sqrt2
 		switch sm[2] {
-		case "x", "width", "cx", "rx", "x1", "x2":
+		case "x", "width", "cx", "fx", "rx", "x1", "x2":
 			base = vw
-		case "y", "height", "cy", "ry", "y1", "y2":
+		case "y", "height", "cy", "fy", "ry", "y1", "y2":
 			base = vh
 		}
 		return sm[1] + `="` + strconv.FormatFloat(v*base/100, 'f', -1, 64) + `"`

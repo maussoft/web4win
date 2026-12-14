@@ -646,8 +646,8 @@ func interpolateTransforms(st *Style, a, b string, f float64) (string, bool) {
 		if strings.Contains(ra+rb, "%") {
 			return "", false
 		}
-		ma, ok1 := transformList(st, ra, Rect{})
-		mb, ok2 := transformList(st, rb, Rect{})
+		ma, ok1 := transformList2D(st, ra)
+		mb, ok2 := transformList2D(st, rb)
 		m, ok3 := lerpMatrix(ma, mb, f)
 		if !ok1 || !ok2 || !ok3 {
 			return "", false
@@ -663,6 +663,17 @@ func interpolateTransforms(st *Style, a, b string, f float64) (string, bool) {
 		}
 	}
 	return strings.Join(out, " "), true
+}
+
+// transformList2D returns the matrix of the transform list v, false when it
+// is not 2D.
+func transformList2D(st *Style, v string) (affine, bool) {
+	m, ok := transformList(st, v, Rect{})
+	if !ok {
+		return identity, false
+	}
+	a, ok := m.flat().affine()
+	return a, ok && a.matrix4() == m
 }
 
 // lerpMatrix interpolates between two matrices by their translation,
