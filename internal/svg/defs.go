@@ -18,10 +18,13 @@ type document struct {
 	styles []*xnode
 	// It has lengths in percent of its viewport.
 	percent bool
+	// The size of a CSS pixel in pixels, in which the width of a
+	// non-scaling stroke is.
+	unit float64
 }
 
 func newDocument(tree *xnode) *document {
-	d := &document{tree: tree, ids: map[string]*xnode{}, percent: pctRe.MatchString(tree.src)}
+	d := &document{tree: tree, unit: 1, ids: map[string]*xnode{}, percent: pctRe.MatchString(tree.src)}
 	var walk func(n *xnode)
 	walk = func(n *xnode) {
 		for _, k := range n.kids {

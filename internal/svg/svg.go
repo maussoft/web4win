@@ -370,26 +370,28 @@ func renderAffine(src string, fw, fh float64, part image.Rectangle, units float6
 			rootScale = math.Sqrt(math.Abs(det))
 		}
 	}
+	// The size of a CSS pixel, for non-scaling strokes.
+	fixed := 1.0 // an image has the pixels it is drawn at
+	if v, err := strconv.ParseFloat(attr(rootTag(src), "data-w4w-unit"), 64); err == nil {
+		fixed = v // a layer has that of what it is of
+	} else if units > 0 {
+		// The transform of the root is outside the host coordinate space.
+		fixed = units * rootScale
+	}
+	fixed *= preScale
+	for _, f := range fe {
+		f.doc.unit = fixed
+	}
 	// oksvg does not scale the width of lines with the transform, of
 	// the image or of the element; a non-scaling stroke keeps its width
 	// in CSS pixels.
 	for i := range icon.SVGPaths {
 		p := &icon.SVGPaths[i]
-		k := s
-		if _, ok := nonScaling(p.MiterLimit); ok {
-			if units > 0 {
-				// The transform of the root is outside the host
-				// coordinate space.
-				k = units * rootScale
-			} else {
-				// An image has the pixels it is drawn at.
-				k = 1
-			}
-		} else {
+		k := fixed
+		if _, ok := nonScaling(p.MiterLimit); !ok {
 			m := pathMatrix(p)
-			k *= math.Sqrt(math.Abs(m.A*m.D - m.B*m.C))
+			k = s * preScale * math.Sqrt(math.Abs(m.A*m.D-m.B*m.C))
 		}
-		k *= preScale
 		p.LineWidth *= k
 		p.DashOffset *= k
 		for j := range p.Dash {
@@ -519,7 +521,7 @@ func init() {
 	// and its stroke-width 1, where oksvg has 2.
 	oksvg.DefaultStyle.LineJoin = rasterx.Miter
 	oksvg.DefaultStyle.LineWidth = 1
-	for _, name := range []string{"width", "height", "viewBox", "preserveAspectRatio", "style", "id", "transform", "cx", "cy", "r", "rx", "ry"} {
+	for _, name := range []string{"width", "height", "viewBox", "preserveAspectRatio", "style", "id", "transform", "cx", "cy", "r", "rx", "ry", "data-w4w-unit"} {
 		attrRe[name] = regexp.MustCompile(`\s` + name + `\s*=\s*("([^"]*)"|'([^']*)')`)
 	}
 }
@@ -663,9 +665,35 @@ func readWithPercents(src string, vw, vh float64) (*oksvg.SvgIcon, error) {
 	return readIcon(head + body)
 }
 
+var (
+	gradientRe   = regexp.MustCompile(`(?s)<(?:linear|radial)Gradient\b(?:[^>]*/>|.*?</(?:linear|radial)Gradient\s*>)`)
+	gradientIDRe = regexp.MustCompile(`^<[^>]*\sid\s*=\s*["']([^"']*)["']`)
+	rootOpenRe   = regexp.MustCompile(`<svg\b[^>]*[^/]>|<svg>`)
+)
+
+// gradientsFirst moves the gradients in src to its start: oksvg gives those
+// in an element with a transform that transform, knows them only after where
+// they are, and takes the last of those with the same id.
+func gradientsFirst(src string) string {
+	at := rootOpenRe.FindStringIndex(src)
+	if at == nil || !strings.Contains(src, "Gradient") {
+		return src
+	}
+	var first strings.Builder
+	ids := map[string]bool{}
+	rest := gradientRe.ReplaceAllStringFunc(src[at[1]:], func(g string) string {
+		if m := gradientIDRe.FindStringSubmatch(g); m != nil && !ids[m[1]] {
+			ids[m[1]] = true
+			first.WriteString(g)
+		}
+		return ""
+	})
+	return src[:at[1]] + first.String() + rest
+}
+
 // readIcon reads SVG markup with oksvg, with the fill rules it leaves out.
 func readIcon(src string) (*oksvg.SvgIcon, error) {
-	src = fineShapes(markFillRules(src))
+	src = fineShapes(markFillRules(gradientsFirst(src)))
 	icon, err := oksvg.ReadIconStream(strings.NewReader(src), oksvg.IgnoreErrorMode)
 	if err != nil && strings.Contains(src, "<style") {
 		// It knows only the simplest style sheets.

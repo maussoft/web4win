@@ -850,19 +850,7 @@ func (g *filterGroup) draw(img *image.RGBA, t rasterx.Matrix2D, vw, vh float64, 
 			if bbox[2] <= 0 || bbox[3] <= 0 {
 				return image.NewRGBA(image.Rect(0, 0, pw, ph))
 			}
-			sx, sy := bbox[2], bbox[3]
-			if k := bboxScale(bbox[2], bbox[3], math.Sqrt(math.Abs(m.A*m.D-m.B*m.C))); k > 1 {
-				if big, ok := scaleUnits(markup, k); ok {
-					markup, sx, sy = big, sx/k, sy/k
-				}
-			}
-			m = m.Mult(rasterx.Identity.Translate(bbox[0], bbox[1]).Scale(sx, sy))
-		} else if k := math.Sqrt(math.Abs(m.A*m.D - m.B*m.C)); k >= 2 && k <= 1e6 {
-			// Content in a user space scaled up, as that of a mask in
-			// objectBoundingBox units, is as imprecise.
-			if big, ok := scaleUnits(markup, k); ok {
-				markup, m = big, m.Mult(rasterx.Identity.Scale(1/k, 1/k))
-			}
+			m = m.Mult(rasterx.Identity.Translate(bbox[0], bbox[1]).Scale(bbox[2], bbox[3]))
 		}
 		return renderLayer(g.f.doc, markup, m, pw, ph, cur, g.f.depth+1, chain, nil)
 	}
@@ -1010,7 +998,7 @@ func renderLayer(doc *document, markup string, m rasterx.Matrix2D, w, h int, cur
 		return image.NewRGBA(image.Rect(0, 0, max(w, 0), max(h, 0)))
 	}
 	num := func(f float64) string { return strconv.FormatFloat(f, 'g', -1, 64) }
-	src := `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="` + strconv.Itoa(w) + `" height="` + strconv.Itoa(h) + `" data-w4w-chain="` + html.EscapeString(chain) + `">` +
+	src := `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="` + strconv.Itoa(w) + `" height="` + strconv.Itoa(h) + `" data-w4w-unit="` + num(doc.unit) + `" data-w4w-chain="` + html.EscapeString(chain) + `">` +
 		"<defs>" + doc.defs(markup) + "</defs>" +
 		`<g transform="matrix(` + num(m.A) + " " + num(m.B) + " " + num(m.C) + " " + num(m.D) + " " + num(m.E) + " " + num(m.F) + `)">` + markup + "</g></svg>"
 	img, err := renderAffine(src, float64(w), float64(h), image.Rect(0, 0, w, h), 1, cur, false, depth, nil, below)

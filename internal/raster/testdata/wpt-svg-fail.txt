@@ -13,9 +13,7 @@ svg/painting/reftests/marker-context-fill-transform.html
 svg/painting/reftests/non-scaling-stroke-008.html
 svg/painting/reftests/non-scaling-stroke-009.html
 svg/painting/reftests/non-scaling-stroke-010.html
-svg/painting/reftests/non-scaling-stroke-paint-server-transform.html
 svg/painting/reftests/paint-context-006.svg
-svg/painting/reftests/paint-context-007.svg
 svg/painting/reftests/text-shadow-03.html
 svg/painting/svg-with-outline.html
 svg/path/property/mpath.svg

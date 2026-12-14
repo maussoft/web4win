@@ -4,6 +4,7 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"strconv"
 	"testing"
 )
 
@@ -28,6 +29,8 @@ func TestUserSpaceGradient(t *testing.T) {
 	for _, src := range []string{
 		`<svg viewBox="0 0 10 10"><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="10" y2="0">` + stops + `</linearGradient><rect width="10" height="10" fill="url(#g)"/></svg>`,
 		`<svg viewBox="0 0 100 100"><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="-5" y1="0" x2="5" y2="0">` + stops + `</linearGradient><g transform="translate(50 50) scale(10)"><rect x="-5" y="-5" width="10" height="10" fill="url(#g)"/></g></svg>`,
+		// What is around the gradient does not move it, also after its use.
+		`<svg viewBox="0 0 10 10"><rect width="10" height="10" fill="url(#g)"/><g transform="rotate(90)"><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="1" y2="0" gradientTransform="scale(10)">` + stops + `</linearGradient></g></svg>`,
 	} {
 		img := rendered(t, src, 100, 100)
 		for _, x := range []int{10, 50, 90} {
@@ -118,5 +121,40 @@ func TestPathReach(t *testing.T) {
 		if r := pathReach(d); r < want {
 			t.Errorf("%s reaches %v, want at least %v", d, r, want)
 		}
+	}
+}
+
+// A non-scaling stroke is as wide in a mask as without one, also where a CSS
+// pixel is more than one pixel.
+func TestNonScalingStrokeInMask(t *testing.T) {
+	line := `<path d="M0 25H50" stroke="#fff" stroke-width="10" stroke-miterlimit="` + numFor(4) + `"/>`
+	src := `<svg width="100" height="100"><mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100"><g transform="scale(2)">` + line + `</g></mask><rect width="100" height="100" mask="url(#m)"/></svg>`
+	img, err := render(src, 200, 200, 2, color.RGBA{A: 255}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for y, want := range map[int]uint8{88: 0, 92: 255, 108: 255, 112: 0} {
+		if a := img.RGBAAt(100, y).A; a != want {
+			t.Errorf("alpha %d at %d, want %d", a, y, want)
+		}
+	}
+}
+
+func numFor(miter float64) string {
+	return strconv.FormatFloat(NonScalingBase+miter*1000, 'f', -1, 64)
+}
+
+func TestScaleShape(t *testing.T) {
+	for in, want := range map[string]string{
+		`<circle cx="0.25" cy=".5" r="0.25px"/>`:           `<circle cx="25" cy="50" r="25"/>`,
+		`<path d="M0 0L1,1A.5 .5 30 0 1 1 0z"/>`:           `<path d="M0 0 L100 100 A50 50 30 0 1 100 0 z"/>`,
+		`<polygon fill="red" points="0,0 1,0 1,1" x="1"/>`: `<polygon fill="red" points="0 0 100 0 100 100" x="100"/>`,
+	} {
+		if got, ok := scaleShape(in, 100); !ok || got != want {
+			t.Errorf("%s is %s, %v, want %s", in, got, ok, want)
+		}
+	}
+	if _, ok := scaleShape(`<rect width="50%"/>`, 100); ok {
+		t.Error("a percentage is scaled")
 	}
 }

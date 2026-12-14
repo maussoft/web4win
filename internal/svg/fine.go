@@ -187,3 +187,28 @@ func scaleShape(tag string, by float64) (string, bool) {
 	})
 	return out, ok
 }
+
+// scalePath scales the coordinates of path data d as CleanPath writes it
+// with num, but not the angles and flags of arcs.
+func scalePath(d string, num func(string) string) string {
+	fs := strings.Fields(d)
+	arg := 0
+	arc := false
+	for i, f := range fs {
+		if c := f[0]; c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' {
+			arc = c&^0x20 == 'A'
+			arg = 0
+			if len(f) == 1 {
+				continue
+			}
+			fs[i] = f[:1] + num(f[1:])
+			arg++
+			continue
+		}
+		if !arc || arg < 2 || arg > 4 {
+			fs[i] = num(f)
+		}
+		arg++
+	}
+	return strings.Join(fs, " ")
+}
