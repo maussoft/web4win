@@ -308,7 +308,6 @@ css/css-writing-modes/percent-padding-vlr-005.xht
 css/css-writing-modes/percent-padding-vrl-002.xht
 css/css-writing-modes/percent-padding-vrl-004.xht
 css/css-writing-modes/replaced-content-image-004.html
-css/css-writing-modes/sideways-inline-001.html
 css/css-writing-modes/sideways-inline-002.html
 css/css-writing-modes/sideways-inline-003.html
 css/css-writing-modes/sizing-orthog-htb-in-vrl-001.xht
