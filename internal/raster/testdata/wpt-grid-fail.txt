@@ -34,7 +34,6 @@ css/css-grid/alignment/self-baseline/grid-self-baseline-changes-grid-area-size-0
 css/css-grid/alignment/self-baseline/grid-self-baseline-changes-grid-area-size-010.html
 css/css-grid/alignment/self-baseline/grid-self-baseline-changes-grid-area-size-011.html
 css/css-grid/alignment/self-baseline/grid-self-baseline-changes-grid-area-size-012.html
-css/css-grid/alignment/self-baseline/grid-self-baseline-horiz-004.html
 css/css-grid/alignment/self-baseline/grid-self-baseline-horiz-005.html
 css/css-grid/alignment/self-baseline/grid-self-baseline-horiz-006.html
 css/css-grid/alignment/self-baseline/grid-self-baseline-horiz-007.html
@@ -46,7 +45,6 @@ css/css-grid/alignment/self-baseline/grid-self-baseline-vertical-rl-002.html
 css/css-grid/alignment/self-baseline/grid-self-baseline-vertical-rl-003.html
 css/css-grid/alignment/self-baseline/grid-self-baseline-vertical-rl-007.html
 css/css-grid/grid-definition/grid-template-rows-fit-content-001.html
-css/css-grid/grid-items/grid-size-with-orthogonal-child-001.html
 css/css-grid/grid-items/grid-size-with-orthogonal-child-002.html
 css/css-grid/grid-lanes/abspos/column-grid-lanes-alignment.html
 css/css-grid/grid-lanes/abspos/column-grid-lanes-oof-align-content-001.html
@@ -855,7 +853,6 @@ css/css-grid/grid-lanes/track-sizing/row-track-sizing-002.html
 css/css-grid/grid-lanes/track-sizing/row-track-sizing-003.html
 css/css-grid/grid-lanes/track-sizing/row-track-sizing-004.html
 css/css-grid/grid-lanes/track-sizing/row-track-sizing-005.html
-css/css-grid/grid-with-orthogonal-child-within-flexbox.html
 css/css-grid/subgrid/grid-gap-002.html
 css/css-grid/subgrid/grid-gap-003.html
 css/css-grid/subgrid/orthogonal-writing-mode-001.html
