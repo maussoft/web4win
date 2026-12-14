@@ -7,7 +7,6 @@ import (
 	"image"
 	"math"
 	"runtime"
-	"slices"
 	"strings"
 	"syscall"
 	"unsafe"
@@ -312,6 +311,7 @@ type dib struct {
 	dc   uintptr
 	w, h int
 	size int
+	buf  []byte // the pixels: memory of the bitmap
 	// parts are the parts of an image that have something to draw, see
 	// visibleParts.
 	parts []image.Rectangle
@@ -323,6 +323,9 @@ type imageCache struct {
 	m     map[imgKey]*dib
 	bytes int
 	used  map[imgKey]bool
+	// What painting keeps from one paint to the next, besides images.
+	scratch scratch
+	layers  layerCache
 }
 
 func newImageCache() *imageCache {
@@ -349,7 +352,7 @@ func newDIB(w, h int) (*dib, []byte) {
 	dc, _, _ := procCreateCompatibleDC.Call(0)
 	procSelectObject.Call(dc, bmp)
 	buf := unsafe.Slice((*byte)(bits), w*h*4) // memory owned by the DIB section
-	return &dib{bmp: bmp, dc: dc, w: w, h: h, size: w * h * 4}, buf
+	return &dib{bmp: bmp, dc: dc, w: w, h: h, size: w * h * 4, buf: buf}, buf
 }
 
 func (d *dib) free() {
@@ -429,6 +432,8 @@ func (c *imageCache) clear() {
 	}
 	c.bytes = 0
 	c.used = map[imgKey]bool{}
+	c.scratch.free()
+	c.layers.clear()
 }
 
 // ---- painting ----
@@ -439,46 +444,19 @@ func (c *imageCache) clear() {
 type gdiPainter struct {
 	hdc    uintptr
 	images *imageCache
-	pixel  *dib // a 1x1 bitmap for translucent fills
-	pixBuf []byte
-	cov    coverage
-	shape  *dib // a bitmap for antialiased shapes, reused
-	shBuf  []byte
 	org    image.Point // the logical point at the device origin of hdc
-	spare  []spareDIB  // the bitmaps of small layers that are done, for the next
+	own    *scratch    // without images, which have one
 }
 
-// spareDIB is a bitmap that takeDIB returns again.
-type spareDIB struct {
-	*dib
-	buf []byte
-}
-
-// takeDIB returns a bitmap of w by h pixels, which still has what was
-// drawn in it before when it is one that keepDIB was given.
-func (p *gdiPainter) takeDIB(w, h int) (d *dib, buf []byte, used bool) {
-	for i, s := range p.spare {
-		if s.w == w && s.h == h {
-			p.spare = slices.Delete(p.spare, i, i+1)
-			return s.dib, s.buf, true
-		}
+// tmp returns the bitmaps to draw in for a moment.
+func (p *gdiPainter) tmp() *scratch {
+	if p.images != nil {
+		return &p.images.scratch
 	}
-	d, buf = newDIB(w, h)
-	return d, buf, false
-}
-
-// keepDIB keeps a bitmap that takeDIB returned for the next time, or frees
-// it when it is large or there are enough.
-func (p *gdiPainter) keepDIB(d *dib, buf []byte) {
-	if d.w*d.h > 1<<18 {
-		d.free()
-		return
+	if p.own == nil {
+		p.own = &scratch{}
 	}
-	if len(p.spare) >= 12 {
-		p.spare[0].free()
-		p.spare = slices.Delete(p.spare, 0, 1)
-	}
-	p.spare = append(p.spare, spareDIB{d, buf})
+	return p.own
 }
 
 // clipTo intersects the clip with rgn, in logical coordinates, and
@@ -491,20 +469,12 @@ func (p *gdiPainter) clipTo(rgn uintptr) {
 	deleteObject(rgn)
 }
 
-// free frees the bitmaps of the painter.
+// free frees the bitmaps of the painter that are not kept with the images.
 func (p *gdiPainter) free() {
-	if p.pixel != nil {
-		p.pixel.free()
-		p.pixel = nil
+	if p.own != nil {
+		p.own.free()
+		p.own = nil
 	}
-	if p.shape != nil {
-		p.shape.free()
-		p.shape = nil
-	}
-	for _, s := range p.spare {
-		s.free()
-	}
-	p.spare = nil
 }
 
 const nullPen = 8
@@ -514,20 +484,20 @@ func cref(c css.Color) uint32 { return colorRef(c.R, c.G, c.B) }
 const etoRTLReading = 0x80 // ETO_RTLREADING
 
 func (p *gdiPainter) alphaFill(x0, y0, x1, y1 int32, c css.Color) {
-	if p.pixel == nil {
-		p.pixel, p.pixBuf = newDIB(1, 1)
-		if p.pixel == nil {
+	t := p.tmp()
+	if t.pixel == nil {
+		if t.pixel, _ = newDIB(1, 1); t.pixel == nil {
 			return
 		}
 	}
 	a := uint32(c.A)
-	p.pixBuf[0] = byte(uint32(c.B) * a / 255)
-	p.pixBuf[1] = byte(uint32(c.G) * a / 255)
-	p.pixBuf[2] = byte(uint32(c.R) * a / 255)
-	p.pixBuf[3] = byte(a)
 	procGdiFlush.Call()
+	t.pixel.buf[0] = byte(uint32(c.B) * a / 255)
+	t.pixel.buf[1] = byte(uint32(c.G) * a / 255)
+	t.pixel.buf[2] = byte(uint32(c.R) * a / 255)
+	t.pixel.buf[3] = byte(a)
 	blend := uintptr(255<<16 | 1<<24) // AC_SRC_OVER, constant 255, AC_SRC_ALPHA
-	procAlphaBlend.Call(p.hdc, uintptr(x0), uintptr(y0), uintptr(x1-x0), uintptr(y1-y0), p.pixel.dc, 0, 0, 1, 1, blend)
+	procAlphaBlend.Call(p.hdc, uintptr(x0), uintptr(y0), uintptr(x1-x0), uintptr(y1-y0), t.pixel.dc, 0, 0, 1, 1, blend)
 }
 
 func rnd(v float64) int32 { return int32(math.Round(v)) }
@@ -570,23 +540,30 @@ func (p *gdiPainter) smoothRows(figs []figure, r image.Rectangle, c css.Color, r
 	if w <= 0 || h <= 0 {
 		return
 	}
-	cov := p.cov.rasterize(figs, r)
-	if p.shape == nil || p.shape.w < w || p.shape.h < h {
+	t := p.tmp()
+	cov := t.cov.rasterize(figs, r)
+	if t.shape == nil || t.shape.w < w || t.shape.h < h {
 		bw, bh := w, h
-		if p.shape != nil {
-			bw, bh = max(bw, p.shape.w), max(bh, p.shape.h)
-			p.shape.free()
+		if t.shape != nil {
+			bw, bh = max(bw, t.shape.w), max(bh, t.shape.h)
+			t.shape.free()
 		}
-		if p.shape, p.shBuf = newDIB(bw, bh); p.shape == nil {
+		if t.shape, _ = newDIB(bw, bh); t.shape == nil {
 			return
 		}
+	}
+	if t.shape.w*t.shape.h > 1<<22 {
+		defer func() { // too large to keep
+			t.shape.free()
+			t.shape = nil
+		}()
 	}
 	procGdiFlush.Call()
 	// Premultiplied BGRA, in rows of the bitmap's width.
 	a := uint32(c.A)
-	stride := p.shape.w * 4
+	stride := t.shape.w * 4
 	for y := range h {
-		row := p.shBuf[y*stride : y*stride+w*4]
+		row := t.shape.buf[y*stride : y*stride+w*4]
 		for x, v := range cov[y*w : (y+1)*w] {
 			al := (uint32(v)*a + 127) / 255
 			row[x*4] = byte((uint32(c.B)*al + 127) / 255)
@@ -597,7 +574,7 @@ func (p *gdiPainter) smoothRows(figs []figure, r image.Rectangle, c css.Color, r
 	}
 	blend := uintptr(255<<16 | 1<<24) // AC_SRC_OVER, constant 255, AC_SRC_ALPHA
 	if repeat == 0 {
-		procAlphaBlend.Call(p.hdc, uintptr(r.Min.X), uintptr(r.Min.Y), uintptr(w), uintptr(h), p.shape.dc, 0, 0, uintptr(w), uintptr(h), blend)
+		procAlphaBlend.Call(p.hdc, uintptr(r.Min.X), uintptr(r.Min.Y), uintptr(w), uintptr(h), t.shape.dc, 0, 0, uintptr(w), uintptr(h), blend)
 		return
 	}
 	// The runs of pixels that are covered in full, in part and not at all.
@@ -617,7 +594,7 @@ func (p *gdiPainter) smoothRows(figs []figure, r image.Rectangle, c css.Color, r
 		}
 		switch k {
 		case 1:
-			procAlphaBlend.Call(p.hdc, uintptr(r.Min.X+x), uintptr(r.Min.Y), uintptr(x1-x), uintptr(repeat), p.shape.dc, uintptr(x), 0, uintptr(x1-x), 1, blend)
+			procAlphaBlend.Call(p.hdc, uintptr(r.Min.X+x), uintptr(r.Min.Y), uintptr(x1-x), uintptr(repeat), t.shape.dc, uintptr(x), 0, uintptr(x1-x), 1, blend)
 		case 2:
 			rc := struct{ l, t, r, b int32 }{int32(r.Min.X + x), int32(r.Min.Y), int32(r.Min.X + x1), int32(r.Min.Y + repeat)}
 			procFillRect.Call(p.hdc, uintptr(unsafe.Pointer(&rc)), solidBrush(cref(c)))
@@ -647,21 +624,30 @@ func (f figure) clockwise() bool {
 	return a > 0
 }
 
-// blurLayer paints the operations ops of a blurred layer, see
-// engine.OpLayer, in the colour of the first that has one, as shadows
+// blurLayer paints a blurred layer, group with the engine.OpLayer and what
+// is in it, in the colour of the first that has one, as shadows
 // are: their shape is drawn in white into a bitmap of the layer, blurred,
 // and blended in with opacity alpha.
-func (p *gdiPainter) blurLayer(ops []engine.Op, layer *engine.Op, sx, sy, alpha float64) {
+func (p *gdiPainter) blurLayer(group []engine.Op, sx, sy, alpha float64) {
+	layer, ops := &group[0], group[1:]
 	x0, y0 := int(math.Floor(layer.R.X-sx)), int(math.Floor(layer.R.Y-sy))
 	w, h := int(math.Ceil(layer.R.X+layer.R.W-sx))-x0, int(math.Ceil(layer.R.Y+layer.R.H-sy))-y0
 	if w <= 0 || h <= 0 || w*h > 4<<20 {
+		return
+	}
+	blend := uintptr(255<<16 | 1<<24) // AC_SRC_OVER, constant 255, AC_SRC_ALPHA
+	draw := func(d *dib) {
+		procAlphaBlend.Call(p.hdc, uintptr(x0), uintptr(y0), uintptr(w), uintptr(h), d.dc, 0, 0, uintptr(w), uintptr(h), blend)
+	}
+	px, py := float64(x0)+sx, float64(y0)+sy
+	if d := p.images.layers.find(group, px, py, w, h, alpha); d != nil {
+		draw(d)
 		return
 	}
 	d, buf := newDIB(w, h)
 	if d == nil {
 		return
 	}
-	defer d.free()
 	var c css.Color
 	white := make([]engine.Op, len(ops))
 	for k, o := range ops {
@@ -691,8 +677,8 @@ func (p *gdiPainter) blurLayer(ops []engine.Op, layer *engine.Op, sx, sy, alpha 
 		buf[i*4+3] = byte(al + 0.5)
 	}
 	sub.free()
-	blend := uintptr(255<<16 | 1<<24) // AC_SRC_OVER, constant 255, AC_SRC_ALPHA
-	procAlphaBlend.Call(p.hdc, uintptr(x0), uintptr(y0), uintptr(w), uintptr(h), d.dc, 0, 0, uintptr(w), uintptr(h), blend)
+	draw(d)
+	p.images.layers.add(d, group, px, py, alpha)
 }
 
 // layerEnd returns the index of the OpLayerEnd of the OpLayer at i, or
@@ -715,8 +701,8 @@ func layerEnd(ops []engine.Op, i int) int {
 
 // blendLayer paints the operations ops of a layer with a blend mode, see
 // engine.OpLayer, blended with what is drawn below with opacity alpha.
-// They are drawn twice, on black and on white, which gives the colour and
-// the alpha of each pixel. GDI keeps no alpha, so the layer blends with
+// Other than in the mode normal they are drawn twice, on black and on
+// white, which gives the colour and the alpha of each pixel. GDI keeps no alpha, so the layer blends with
 // the page: not with an isolated group of its own, which is the same
 // where the background below is opaque.
 func (p *gdiPainter) blendLayer(ops []engine.Op, mode string, sx, sy, alpha float64) {
@@ -736,16 +722,42 @@ func (p *gdiPainter) blendLayer(ops []engine.Op, mode string, sx, sy, alpha floa
 		// drawn, so that the next one fits in the same bitmaps.
 		w, h = (w+63)&^63, (h+15)&^15
 	}
+	// sx and sy are those of the layer, which the operations in it share.
+	moved := make([]engine.Op, len(ops))
+	for k, o := range ops {
+		o.Fixed = false
+		moved[k] = o
+	}
+	draw := func(d *dib) {
+		saved, _, _ := procSaveDC.Call(d.dc)
+		sub := &gdiPainter{hdc: d.dc, images: p.images}
+		sub.paint(moved, sx+float64(l), sy+float64(t))
+		sub.free()
+		procRestoreDC.Call(d.dc, saved)
+	}
+	if mode == "normal" {
+		// Drawn opaque on a copy of what is below, of which alpha goes
+		// back.
+		d, _, _ := p.tmp().take(w, h)
+		if d == nil {
+			return
+		}
+		defer p.tmp().keep(d)
+		procBitBlt.Call(d.dc, 0, 0, uintptr(w), uintptr(h), p.hdc, uintptr(l), uintptr(t), srcCopy)
+		draw(d)
+		blend := uintptr(max(0, min(255, rnd(alpha*255)))) << 16 // AC_SRC_OVER, constant alpha
+		procAlphaBlend.Call(p.hdc, uintptr(l), uintptr(t), uintptr(w), uintptr(h), d.dc, 0, 0, uintptr(w), uintptr(h), blend)
+		return
+	}
 	var dibs [3]*dib
 	var bufs [3][]byte
 	for k := range dibs {
 		var used bool
-		if dibs[k], bufs[k], used = p.takeDIB(w, h); dibs[k] == nil {
+		if dibs[k], bufs[k], used = p.tmp().take(w, h); dibs[k] == nil {
 			return
 		}
-		defer p.keepDIB(dibs[k], bufs[k])
+		defer p.tmp().keep(dibs[k])
 		if used && k == 1 {
-			procGdiFlush.Call()
 			clear(bufs[k])
 		}
 	}
@@ -755,19 +767,8 @@ func (p *gdiPainter) blendLayer(ops []engine.Op, mode string, sx, sy, alpha floa
 	for i := range bufs[2] {
 		bufs[2][i] = 255
 	}
-	// sx and sy are those of the layer, which the operations in it share.
-	moved := make([]engine.Op, len(ops))
-	for k, o := range ops {
-		o.Fixed = false
-		moved[k] = o
-	}
-	for k := 1; k <= 2; k++ {
-		saved, _, _ := procSaveDC.Call(dibs[k].dc)
-		sub := &gdiPainter{hdc: dibs[k].dc, images: p.images}
-		sub.paint(moved, sx+float64(l), sy+float64(t))
-		sub.free()
-		procRestoreDC.Call(dibs[k].dc, saved)
-	}
+	draw(dibs[1])
+	draw(dibs[2])
 	procGdiFlush.Call()
 	back, black, white := bufs[0], bufs[1], bufs[2]
 	for i := 0; i < len(back); i += 4 {
@@ -810,13 +811,15 @@ func blendOpaque(mode string, cb, cs [3]float64, a float64) [3]float64 {
 	return out
 }
 
-// filterLayer paints the operations ops of a layer with filters or a
-// mask, see engine.OpLayer, with opacity alpha and the blend mode mode
-// ("" or "normal" for none). They are drawn twice, on black and on white,
+// filterLayer paints a layer with filters or a mask, group with the
+// engine.OpLayer and what is in it, with opacity alpha and the blend mode
+// of the layer. The operations are drawn twice, on black and on white,
 // which gives the colour and the alpha of each pixel, then filtered,
 // masked and blended in. It reports false when the layer is too large, to
 // be drawn without its filters and mask.
-func (p *gdiPainter) filterLayer(ops []engine.Op, fs []engine.Filter, mask *engine.Mask, mode string, sx, sy, alpha float64) bool {
+func (p *gdiPainter) filterLayer(group []engine.Op, sx, sy, alpha float64) bool {
+	ops, fs, mask := group[1:], group[0].Filters, group[0].Mask
+	blends := group[0].Text != "" && group[0].Text != "normal"
 	var clip struct{ l, t, r, b int32 }
 	if k, _, _ := procGetClipBox.Call(p.hdc, uintptr(unsafe.Pointer(&clip))); k == 0 || k == 1 { // ERROR, NULLREGION
 		return true
@@ -833,29 +836,45 @@ func (p *gdiPainter) filterLayer(ops []engine.Op, fs []engine.Filter, mask *engi
 	if x0 > x1 || y0 > y1 {
 		return true // draws nothing
 	}
-	l, t := max(int(clip.l), int(math.Floor(x0)))-m, max(int(clip.t), int(math.Floor(y0)))-m
-	w, h := min(int(clip.r), int(math.Ceil(x1)))+m-l, min(int(clip.b), int(math.Ceil(y1)))+m-t
-	if w <= 0 || h <= 0 {
+	all := image.Rect(int(math.Floor(max(x0, -1e6))), int(math.Floor(max(y0, -1e6))), int(math.Ceil(min(x1, 1e6))), int(math.Ceil(min(y1, 1e6))))
+	area := all.Intersect(image.Rect(int(clip.l), int(clip.t), int(clip.r), int(clip.b)))
+	if area.Empty() {
 		return true
 	}
+	if all.Dx()*all.Dy() <= max(1<<18, 2*area.Dx()*area.Dy()) && !blends {
+		// Not much more: all of it, which stays the same while it is
+		// scrolled past the edge.
+		area = all
+	}
+	area = area.Inset(-m)
+	l, t, w, h := area.Min.X, area.Min.Y, area.Dx(), area.Dy()
 	if w*h > 8<<20 {
 		return false
 	}
-	px, out, ok := p.drawRGBA(ops, sx, sy, l, t, w, h)
+	const blend = uintptr(255<<16 | 1<<24) // AC_SRC_OVER, constant 255, AC_SRC_ALPHA
+	draw := func(d *dib) {
+		procAlphaBlend.Call(p.hdc, uintptr(l), uintptr(t), uintptr(w), uintptr(h), d.dc, 0, 0, uintptr(w), uintptr(h), blend)
+	}
+	pageX, pageY := float64(l)+sx, float64(t)+sy
+	if !blends {
+		if d := p.images.layers.find(group, pageX, pageY, w, h, alpha); d != nil {
+			draw(d)
+			return true
+		}
+	}
+	px, ok := p.drawRGBA(ops, sx, sy, l, t, w, h)
 	if !ok {
 		return false
 	}
-	defer out.free()
 	if len(fs) > 0 {
 		engine.ApplyFilters(px, w, h, sx+float64(l), sy+float64(t), fs)
 	}
 	if mask != nil {
 		cov := mask.Coverage(l, t, w, h, sx, sy, func(ops []engine.Op) []float32 {
-			mpx, d, ok := p.drawRGBA(ops, sx, sy, l, t, w, h)
+			mpx, ok := p.drawRGBA(ops, sx, sy, l, t, w, h)
 			if !ok {
 				return make([]float32, w*h*4)
 			}
-			d.free()
 			return mpx
 		})
 		for i, c := range cov {
@@ -864,8 +883,12 @@ func (p *gdiPainter) filterLayer(ops []engine.Op, fs []engine.Filter, mask *engi
 			}
 		}
 	}
-	buf := out.buf
-	if mode != "" && mode != "normal" {
+	if blends {
+		out, buf, _ := p.tmp().take(w, h)
+		if out == nil {
+			return false
+		}
+		defer p.tmp().keep(out)
 		// Blended with what is below, which is opaque.
 		procBitBlt.Call(out.dc, 0, 0, uintptr(w), uintptr(h), p.hdc, uintptr(l), uintptr(t), srcCopy)
 		procGdiFlush.Call()
@@ -880,7 +903,7 @@ func (p *gdiPainter) filterLayer(ops []engine.Op, fs []engine.Filter, mask *engi
 				cb[2-c] = float64(buf[i+c]) / 255
 				cs[c] = min(1, float64(px[i+c])/cov)
 			}
-			out := blendOpaque(mode, cb, cs, cov*alpha)
+			out := blendOpaque(group[0].Text, cb, cs, cov*alpha)
 			for c := range 3 {
 				buf[i+c] = byte(math.Round(255 * out[2-c]))
 			}
@@ -888,38 +911,37 @@ func (p *gdiPainter) filterLayer(ops []engine.Op, fs []engine.Filter, mask *engi
 		procBitBlt.Call(p.hdc, uintptr(l), uintptr(t), uintptr(w), uintptr(h), out.dc, 0, 0, srcCopy)
 		return true
 	}
-	to8 := func(v float32) byte { return byte(math.Round(float64(max(0, min(1, v))) * alpha * 255)) }
+	out, buf := newDIB(w, h)
+	if out == nil {
+		return false
+	}
+	to8 := func(v float32) byte { return byte(float64(max(0, min(1, v)))*alpha*255 + 0.5) }
 	for i := 0; i < len(buf); i += 4 {
 		buf[i], buf[i+1], buf[i+2], buf[i+3] = to8(px[i+2]), to8(px[i+1]), to8(px[i]), to8(px[i+3])
 	}
-	blend := uintptr(255<<16 | 1<<24) // AC_SRC_OVER, constant 255, AC_SRC_ALPHA
-	procAlphaBlend.Call(p.hdc, uintptr(l), uintptr(t), uintptr(w), uintptr(h), out.dc, 0, 0, uintptr(w), uintptr(h), blend)
+	draw(out)
+	p.images.layers.add(out, group, pageX, pageY, alpha)
 	return true
-}
-
-// drawnDIB is a DIB that drawRGBA drew in, with its pixels.
-type drawnDIB struct {
-	*dib
-	buf []byte
 }
 
 // drawRGBA draws the operations ops, scrolled by (sx, sy), in the w by h
 // pixels at (l, t), twice, on black and on white, which gives the colour
 // and the alpha of each pixel: it returns them premultiplied, red, green,
-// blue and alpha from 0 to 1, and the DIB drawn on black, which the
-// caller frees. It reports false when the DIBs cannot be made.
-func (p *gdiPainter) drawRGBA(ops []engine.Op, sx, sy float64, l, t, w, h int) ([]float32, drawnDIB, bool) {
+// blue and alpha from 0 to 1. It reports false when the bitmaps cannot be
+// made.
+func (p *gdiPainter) drawRGBA(ops []engine.Op, sx, sy float64, l, t, w, h int) ([]float32, bool) {
 	var dibs [2]*dib
 	var bufs [2][]byte
 	for k := range dibs {
-		if dibs[k], bufs[k] = newDIB(w, h); dibs[k] == nil {
-			for _, d := range dibs[:k] {
-				d.free()
-			}
-			return nil, drawnDIB{}, false
+		var used bool
+		if dibs[k], bufs[k], used = p.tmp().take(w, h); dibs[k] == nil {
+			return nil, false
+		}
+		defer p.tmp().keep(dibs[k])
+		if used && k == 0 {
+			clear(bufs[k])
 		}
 	}
-	defer dibs[1].free()
 	for i := range bufs[1] {
 		bufs[1][i] = 255
 	}
@@ -948,7 +970,7 @@ func (p *gdiPainter) drawRGBA(ops []engine.Op, sx, sy float64, l, t, w, h int) (
 		}
 		px[i+3] = float32(cov)
 	}
-	return px, drawnDIB{dibs[0], black}, true
+	return px, true
 }
 
 // clipEnd returns the index of the OpUnclip of the OpClip at i, or
@@ -987,11 +1009,12 @@ func (p *gdiPainter) smoothClip(ops []engine.Op, clip *engine.Op, sx, sy, sx0, s
 	if w <= 0 || h <= 0 || w*h > 16<<20 {
 		return
 	}
-	d, buf := newDIB(w, h)
+	d, buf, _ := p.tmp().take(w, h)
 	if d == nil {
 		return
 	}
-	defer d.free()
+	defer p.tmp().keep(d)
+	saved, _, _ := procSaveDC.Call(d.dc)
 	procBitBlt.Call(d.dc, 0, 0, uintptr(w), uintptr(h), p.hdc, uintptr(r.Min.X), uintptr(r.Min.Y), srcCopy)
 	// The same coordinates as on the page, and the clip of the page.
 	procSetViewportOrgEx.Call(d.dc, uintptr(-r.Min.X), uintptr(-r.Min.Y), 0)
@@ -1013,7 +1036,7 @@ func (p *gdiPainter) smoothClip(ops []engine.Op, clip *engine.Op, sx, sy, sx0, s
 	sub.free()
 	procGdiFlush.Call()
 	// Premultiplied by the coverage, which is the alpha.
-	cov := p.cov.rasterize([]figure{fig}, r)
+	cov := p.tmp().cov.rasterize([]figure{fig}, r)
 	for i, c := range cov {
 		if c == 255 {
 			buf[i*4+3] = 255
@@ -1026,7 +1049,7 @@ func (p *gdiPainter) smoothClip(ops []engine.Op, clip *engine.Op, sx, sy, sx0, s
 		px[2] = byte((uint32(px[2])*a + 127) / 255)
 		px[3] = c
 	}
-	procSetViewportOrgEx.Call(d.dc, 0, 0, 0)
+	procRestoreDC.Call(d.dc, saved)
 	blend := uintptr(255<<16 | 1<<24) // AC_SRC_OVER, constant 255, AC_SRC_ALPHA
 	procAlphaBlend.Call(p.hdc, uintptr(r.Min.X), uintptr(r.Min.Y), uintptr(w), uintptr(h), d.dc, 0, 0, uintptr(w), uintptr(h), blend)
 }
@@ -1048,11 +1071,11 @@ func (p *gdiPainter) backdrop(op *engine.Op, sx, sy, alpha float64) {
 	if w <= 0 || h <= 0 || pw*ph > 8<<20 {
 		return
 	}
-	d, buf := newDIB(w, h)
+	d, buf, _ := p.tmp().take(w, h)
 	if d == nil {
 		return
 	}
-	defer d.free()
+	defer p.tmp().keep(d)
 	procBitBlt.Call(d.dc, 0, 0, uintptr(w), uintptr(h), p.hdc, uintptr(area.Min.X), uintptr(area.Min.Y), srcCopy)
 	procGdiFlush.Call()
 	mirror := func(v, n int) int {
@@ -1079,7 +1102,7 @@ func (p *gdiPainter) backdrop(op *engine.Op, sx, sy, alpha float64) {
 	engine.ApplyFilters(px, pw, ph, sx+float64(area.Min.X-m), sy+float64(area.Min.Y-m), op.Backdrop)
 	var cov []byte
 	if len(op.Pts) >= 3 {
-		cov = p.cov.rasterize([]figure{figurePoints(op.Pts, sx, sy)}, area)
+		cov = p.tmp().cov.rasterize([]figure{figurePoints(op.Pts, sx, sy)}, area)
 	}
 	for y := range h {
 		for x := range w {
@@ -1137,7 +1160,7 @@ func (p *gdiPainter) paint(ops []engine.Op, sx0, sy0 float64) {
 				if op.Fixed {
 					sx, sy = 0, 0
 				}
-				p.blurLayer(ops[i+1:j], op, sx, sy, alphas[len(alphas)-1]*op.Width)
+				p.blurLayer(ops[i:j], sx, sy, alphas[len(alphas)-1]*op.Width)
 				i = j
 				continue
 			}
@@ -1148,7 +1171,7 @@ func (p *gdiPainter) paint(ops []engine.Op, sx0, sy0 float64) {
 				if op.Fixed {
 					sx, sy = 0, 0
 				}
-				if p.filterLayer(ops[i+1:j], op.Filters, op.Mask, op.Text, sx, sy, alphas[len(alphas)-1]*op.Width) {
+				if p.filterLayer(ops[i:j], sx, sy, alphas[len(alphas)-1]*op.Width) {
 					i = j
 					continue
 				}
@@ -1467,11 +1490,10 @@ func turnText(hdc uintptr, x, y float64, rot uint8, scale float64) {
 func (fs *gdiFonts) DrawOps(ops []engine.Op, w, h int) *image.RGBA {
 	p := &gdiPainter{images: newImageCache()}
 	defer p.images.clear()
-	px, d, ok := p.drawRGBA(ops, 0, 0, 0, 0, w, h)
+	px, ok := p.drawRGBA(ops, 0, 0, 0, 0, w, h)
 	if !ok {
 		return nil
 	}
-	d.free()
 	m := image.NewRGBA(image.Rect(0, 0, w, h))
 	for i, v := range px {
 		m.Pix[i] = uint8(math.Round(float64(v) * 255))
