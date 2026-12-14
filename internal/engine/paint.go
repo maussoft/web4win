@@ -182,13 +182,16 @@ func clipBox(b *Box) overflowArea {
 	if b.kind == kTable {
 		// The padding box of the table is without its captions; a clip
 		// in x only stays open in y.
-		if pad := b.paddingBox(); r.Y >= pad.Y {
-			y0 := max(r.Y, b.y+b.capTop-b.p[0])
-			y1 := min(r.Bottom(), b.y+b.h-b.capBottom+b.p[2])
+		pad, in := b.paddingBox(), inset(b.paddingBox(), b.caps)
+		if r.Y >= pad.Y && b.caps[0]+b.caps[2] > 0 {
+			y0, y1 := max(r.Y, in.Y), min(r.Bottom(), in.Bottom())
 			r.Y, r.H = y0, max(0, y1-y0)
 		}
-		bb.Y += b.capTop
-		bb.H -= b.capTop + b.capBottom
+		if r.X >= pad.X && b.caps[1]+b.caps[3] > 0 {
+			x0, x1 := max(r.X, in.X), min(r.Right(), in.Right())
+			r.X, r.W = x0, max(0, x1-x0)
+		}
+		bb = inset(bb, b.caps)
 	}
 	if b.st.BorderShape != nil {
 		// The inner border shape clips, as the corners would.
@@ -1507,8 +1510,7 @@ func (p *painter) background(b *Box) {
 	plain := false // the background is painted with a border shape
 	r := b.borderBox()
 	if b.kind == kTable {
-		r.Y += b.capTop
-		r.H -= b.capTop + b.capBottom
+		r = inset(r, b.caps)
 	}
 	// A box with visibility hidden takes no clicks, but is a target.
 	if b.node != nil && b.st.Visibility != "visible" {
@@ -1572,8 +1574,8 @@ func (p *painter) background(b *Box) {
 			plain = true
 		} else {
 			end := p.inBorderShape(b.st, g)
-			if in := b.cbInset; b.cb != nil && in != [2]float64{} {
-				p.pushClip(Rect{r.X + in[0], r.Y, r.W - in[0] - in[1], r.H})
+			if in := b.cbInset; b.cb != nil && in != [4]float64{} {
+				p.pushClip(inset(r, in))
 				p.paintBackground(b.st, g, paint, color, func() []Op { return p.textOps(b) })
 				p.popClip()
 			} else {

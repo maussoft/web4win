@@ -975,7 +975,7 @@ func (l *layouter) tableRows(t *Box) {
 			cell.floatList = &floats{}
 			mc := margins{}
 			cssH := -1.0
-			if !cell.st.Height.Auto && !cell.st.Height.IsPct() {
+			if cell.fr == nil && !cell.st.Height.Auto && !cell.st.Height.IsPct() {
 				// Percentages inside resolve against the height of the
 				// cell; the content may still make it taller.
 				cssH = cell.st.Height.Px
@@ -984,10 +984,18 @@ func (l *layouter) tableRows(t *Box) {
 				}
 			}
 			l.measureCell = nil
-			if restricted && cssH < 0 {
-				l.measureCell = cell
+			if cell.fr != nil {
+				x := cell.borderBox().X
+				l.frameCell(cell, bw, -1, max(0, t.w-2*sp))
+				bb := cell.borderBox()
+				shift(cell, x-bb.X, y-bb.Y)
+				cell.w = max(0, bw-cell.bpH())
+			} else {
+				if restricted && cssH < 0 {
+					l.measureCell = cell
+				}
+				l.layoutChildren(cell, cssH, &mc, cell.floatList, false)
 			}
-			l.layoutChildren(cell, cssH, &mc, cell.floatList, false)
 			l.measureCell = nil
 			if cssH >= 0 {
 				cell.h = cell.contentH
@@ -1203,6 +1211,13 @@ func (l *layouter) tableRows(t *Box) {
 		full := rowTop[lr] + heights[lr] - top
 		oldTop := cell.y - cell.b[0] - cell.p[0]
 		shift(cell, 0, top-oldTop)
+		if cell.fr != nil {
+			// Its content is laid out again in the height of its rows.
+			bb := cell.borderBox()
+			l.frameCell(cell, bb.W, full, max(0, t.w-2*sp))
+			shift(cell, bb.X-cell.borderBox().X, top-cell.borderBox().Y)
+			continue
+		}
 		if definite && pctHeightInside(cell) {
 			// In a table of a known height, percentage heights in the
 			// cells are of the heights of their rows, as in browsers:

@@ -50,7 +50,7 @@ const (
 // in page coordinates.
 type Box struct {
 	cb       *[4]float64 // border widths from the collapsing border model
-	cbInset  [2]float64  // the left and right insets of a cell's own background, see collapse
+	cbInset  [4]float64  // the insets on its sides of a cell's own background, see collapse
 	bidiOn   bool        // the lines have right-to-left text: reorder them
 	bidiBase int8        // the paragraph level of the lines
 	coll     *collapsed  // the collapsed borders of a table
@@ -119,6 +119,7 @@ type Box struct {
 	// A table's captions are in its content box but outside the box that
 	// is painted: capTop above the top border, capBottom below the bottom.
 	capTop, capBottom float64
+	caps              [4]float64 // and what they take on the sides of the box on the page
 	staticY           float64
 	staticTop         *Box       // when set, the static position is the top of its content
 	staticFlex        *Box       // when set, the flex or grid container whose static position rules apply

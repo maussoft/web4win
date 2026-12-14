@@ -220,7 +220,6 @@ func viewStyle(st *Style, m affine) *Style {
 		c.MinWidth, c.MinHeight = st.MinHeight, st.MinWidth
 		c.MaxWidth, c.MaxHeight = st.MaxHeight, st.MaxWidth
 		c.CISW, c.CISH = st.CISH, st.CISW
-		c.BorderSpacing, c.BorderSpacingV = st.BorderSpacingV, st.BorderSpacing
 		if st.AspectRatio > 0 {
 			c.AspectRatio = 1 / st.AspectRatio
 		}
@@ -262,6 +261,36 @@ func (b *Box) inside() func() {
 	b.setGeo(f.inGeo)
 	b.st, b.fr = f.inSt, nil
 	return func() { b.setGeo(g); b.st, b.fr = st, f }
+}
+
+// inFrame gives the frame root b its geometry and style in its own frame
+// like inside, for a change of its size there: what it returns sets its
+// geometry in the frame it is in from that, with its margin box at (0, 0).
+func (b *Box) inFrame() func() {
+	f := b.fr
+	b.inside()
+	return func() {
+		b.st, b.fr = f.outSt, f
+		b.setOuter(f)
+	}
+}
+
+// enterFrame gives the frame root b its style in its own frame, to lay it
+// out there, and returns what gives it back that of the frame it is in.
+func (b *Box) enterFrame() func() {
+	f, cb := b.fr, b.cb
+	if cb != nil && b.kind != kTable {
+		// A cell: the borders that its table gives it.
+		c := logicalSides(f.rel(), *cb)
+		b.cb = &c
+	}
+	b.st, b.fr = f.inSt, nil
+	return func() {
+		b.st, b.fr = f.outSt, f
+		if b.kind != kTable {
+			b.cb = cb
+		}
+	}
 }
 
 // orth tells that the frame of a frame root is orthogonal to the one it
@@ -308,7 +337,7 @@ func (l *layouter) view(st *Style, k wmode) *Style {
 
 // canFrame tells that a box in a frame of orientation k can be a frame
 // root: a block container, flex or grid container or table that is not
-// part of a table or ruby. A grid container in a horizontal frame lays out
+// part of a ruby, nor of a table other than a cell or a caption. A grid container in a horizontal frame lays out
 // its tracks in a vertical writing mode itself (see isVert), and so do
 // its subgrids.
 func canFrame(b *Box, k wmode) bool {
@@ -325,7 +354,11 @@ func canFrame(b *Box, k wmode) bool {
 		return false
 	}
 	switch b.parent.kind {
-	case kTable, kRowGroup, kRow:
+	case kTable:
+		return b.st.Display == "table-caption"
+	case kRow:
+		return b.kind == kBlock && b.st.Display == "table-cell"
+	case kRowGroup:
 		return false
 	}
 	return !internalTable(b.st.Display) && b.st.Display != "table-caption"
@@ -392,13 +425,13 @@ func (l *layouter) frameLayout(b *Box, w, h, cbW, cbH float64) {
 	l.edgeW[b] = max(cbW, 0)
 	defer delete(l.edgeW, b)
 	st := f.inSt
-	b.st, b.fr = st, nil
+	leave := b.enterFrame()
 	// The intrinsic sizes it keeps are those of the frame it is in.
 	outer := [4]float64{b.minW, b.maxW, b.cMinW, b.cMaxW}
 	done, cDone := b.intrDone, b.cDone
 	b.intrDone, b.cDone = false, false
 	defer func() {
-		b.fr, b.st = f, f.outSt
+		leave()
 		b.minW, b.maxW, b.cMinW, b.cMaxW = outer[0], outer[1], outer[2], outer[3]
 		b.intrDone, b.cDone = done, cDone
 	}()
@@ -442,12 +475,12 @@ func (l *layouter) frameLayout(b *Box, w, h, cbW, cbH float64) {
 	}
 	l.layoutAtomic(b, icW, icH)
 	b.st = st
-	l.setOuter(b, f)
+	b.setOuter(f)
 }
 
 // setOuter sets the geometry of the frame root b in the frame it is in,
 // from its layout in its own frame, with its margin box at (0, 0).
-func (l *layouter) setOuter(b *Box, f *frameInfo) {
+func (b *Box) setOuter(f *frameInfo) {
 	f.in = b.borderBox()
 	f.inGeo = b.geo()
 	rel := f.rel()
@@ -470,17 +503,60 @@ func (l *layouter) setOuter(b *Box, f *frameInfo) {
 func (l *layouter) frameIntrinsic(b *Box) (float64, float64) {
 	f := b.fr
 	if !f.orth() {
-		b.st, b.fr = f.inSt, nil
+		leave := b.enterFrame()
 		b.intrDone = false
 		mn, mx := l.intrinsic(b)
 		b.intrDone = false
-		b.fr, b.st = f, f.outSt
+		leave()
 		return mn, mx
 	}
 	// The block size of the content laid out in the room it has (7.3.2).
 	l.frameLayout(b, -1, -1, -1, -1)
 	w := b.borderBox().W
 	return w, w
+}
+
+// frameCell lays out a table cell that is a frame root, with a border box
+// of size w by h in the frame of its table, h being -1 for the height of
+// its content, and its margin box at (0, 0). cbW is what its percentages
+// are of. Its content is aligned in the block axis of its own frame.
+func (l *layouter) frameCell(cell *Box, w, h, cbW float64) {
+	f := cell.fr
+	l.resolveEdges(cell, cbW)
+	cw, ch := max(0, w-cell.bpH()), -1.0
+	if h >= 0 {
+		ch = max(0, h-cell.bpV())
+	}
+	// Its inline size is that of the room it has, its block size at first
+	// that of its content.
+	if f.orth() {
+		l.frameLayout(cell, -1, ch, cbW, -1)
+	} else {
+		l.frameLayout(cell, cw, -1, cbW, -1)
+	}
+	block := ch
+	if f.orth() {
+		block = cw
+	}
+	defer cell.inFrame()()
+	content := cell.h
+	if !cell.st.Height.Auto {
+		content = cell.contentH
+	}
+	if block < 0 {
+		// Never less than its content, whatever its block size is.
+		block = max(cell.h, content)
+	}
+	free := block - content
+	cell.h = block
+	if h >= 0 && free > 0 {
+		switch cell.st.VAlign {
+		case "middle":
+			shiftContent(cell, free/2)
+		case "bottom":
+			shiftContent(cell, free)
+		}
+	}
 }
 
 // frameBlock lays out a frame root in normal flow, as layoutBlockLevel
@@ -638,6 +714,9 @@ func (l *layouter) toPhysical(b *Box, t affine) {
 	if !isIdentity(t) {
 		physGeometry(b, t)
 	}
+	if b.kind == kTable {
+		b.caps = physicalSides(linearPart(inner), [4]float64{b.capTop, 0, b.capBottom, 0})
+	}
 	if !isIdentity(inner) {
 		m := inner
 		b.lineT = &m
@@ -677,6 +756,7 @@ func physGeometry(b *Box, t affine) {
 	if b.cb != nil {
 		c := physicalSides(lin, *b.cb)
 		b.cb = &c
+		b.cbInset = physicalSides(lin, b.cbInset)
 	}
 	b.x, b.y = bb.X+b.b[3]+b.p[3], bb.Y+b.b[0]+b.p[0]
 	b.w, b.h = bb.W-b.bpH(), bb.H-b.bpV()
@@ -748,4 +828,9 @@ func mapOp(op *Op, t affine) {
 			op.Rot = (op.Rot + q) % 4
 		}
 	}
+}
+
+// inset returns r without the widths w at its sides.
+func inset(r Rect, w [4]float64) Rect {
+	return Rect{r.X + w[3], r.Y + w[0], r.W - w[1] - w[3], r.H - w[0] - w[2]}
 }

@@ -338,13 +338,24 @@ func (l *layouter) resolveEdges(b *Box, cbW float64) {
 	st := b.st
 	b.legendExtra, b.legendOff = 0, 0
 	if b.kind == kTable && st.BorderCollapse && b.coll == nil {
+		leave := func() {}
+		if b.fr != nil {
+			leave = b.enterFrame()
+		}
 		l.collapse(b, tableStructure(b))
+		leave()
+	}
+	cb := b.cb
+	if cb != nil && b.kind == kTable && b.fr != nil {
+		// Its own frame gives a table its collapsed borders.
+		c := physicalSides(b.fr.rel(), *cb)
+		cb = &c
 	}
 	for i := range 4 {
 		b.p[i] = max(0, st.Padding[i].Resolve(cbW))
 		b.b[i] = st.BorderWidth[i]
-		if b.cb != nil {
-			b.b[i] = b.cb[i]
+		if cb != nil {
+			b.b[i] = cb[i]
 			if b.kind == kTable {
 				b.p[i] = 0 // a table with collapsed borders has no padding
 			}
