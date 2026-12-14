@@ -679,7 +679,7 @@ func pathMatrix(p *oksvg.SvgPath) rasterx.Matrix2D {
 // units.
 func drawFiltered(icon *oksvg.SvgIcon, img *image.RGBA, fe []*filtered, vw, vh float64, cur color.RGBA, below *[]Layer) {
 	w, h := img.Rect.Dx(), img.Rect.Dy()
-	main := rasterx.NewDasher(w, h, newScanner(w, h, img))
+	main := newScanner(w, h, img)
 	paths := icon.SVGPaths
 	for i := 0; i < len(paths); i++ {
 		p := &paths[i]
@@ -689,7 +689,7 @@ func drawFiltered(icon *oksvg.SvgIcon, img *image.RGBA, fe []*filtered, vw, vh f
 		}
 		k := markerOf(p)
 		if k < 0 || k/6 >= len(fe) {
-			p.DrawTransformed(main, 1, icon.Transform)
+			main.draw(p, icon.Transform)
 			continue
 		}
 		if k%6 != 0 {
@@ -762,11 +762,12 @@ func (g *filterGroup) draw(img *image.RGBA, t rasterx.Matrix2D, vw, vh float64, 
 	inv := g.space.Invert()
 	x0, y0, x1, y1 := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
 	for _, p := range g.paths {
-		pm := inv.Mult(pathMatrix(p))
-		eachPoint(p.Path, func(x, y float64) {
-			x, y = pm.Transform(x, y)
-			x0, y0, x1, y1 = min(x0, x), min(y0, y), max(x1, x), max(y1, y)
-		})
+		if markerOf(p) >= 0 && imageOf(p) == nil {
+			continue
+		}
+		if b, ok := pathBounds(p, inv.Mult(pathMatrix(p))); ok {
+			x0, y0, x1, y1 = min(x0, b[0]), min(y0, b[1]), max(x1, b[0]+b[2]), max(y1, b[1]+b[3])
+		}
 	}
 	var bbox [4]float64
 	if x0 <= x1 {
@@ -804,13 +805,13 @@ func (g *filterGroup) draw(img *image.RGBA, t rasterx.Matrix2D, vw, vh float64, 
 	sp.C, sp.F = sp.C+float64(l), sp.F+float64(tp)
 	layer := func(paths []*oksvg.SvgPath) *image.RGBA {
 		m := image.NewRGBA(image.Rect(0, 0, pw, ph))
-		d := rasterx.NewDasher(pw, ph, newScanner(pw, ph, m))
+		d := newScanner(pw, ph, m)
 		for _, p := range paths {
 			if im := imageOf(p); im != nil {
 				im.draw(m, moved.Mult(pathMatrix(p)), cur)
 				continue
 			}
-			p.DrawTransformed(d, 1, moved)
+			d.draw(p, moved)
 		}
 		return m
 	}
@@ -941,15 +942,14 @@ func (g *filterGroup) area(t rasterx.Matrix2D) image.Rectangle {
 			if markerOf(p) >= 0 {
 				continue
 			}
+			ml, _ := nonScaling(p.MiterLimit)
 			// A miter reaches further than half of the width, and the
 			// corner of a square cap too.
-			pad = p.LineWidth / 2 * max(2, min(p.MiterLimit, 1e6))
+			pad = p.LineWidth / 2 * max(2, min(ml, 1e6))
 		}
-		m := t.Mult(pathMatrix(p))
-		eachPoint(p.Path, func(x, y float64) {
-			x, y = m.Transform(x, y)
-			x0, y0, x1, y1 = min(x0, x-pad), min(y0, y-pad), max(x1, x+pad), max(y1, y+pad)
-		})
+		if b, ok := pathBounds(p, t.Mult(pathMatrix(p))); ok {
+			x0, y0, x1, y1 = min(x0, b[0]-pad), min(y0, b[1]-pad), max(x1, b[0]+b[2]+pad), max(y1, b[1]+b[3]+pad)
+		}
 	}
 	if !(x0 <= x1 && y0 <= y1) {
 		return image.Rectangle{}
@@ -1040,28 +1040,4 @@ func regionMask(w, h int, t rasterx.Matrix2D, x, y, rw, rh float64) []float32 {
 		pts = append(pts, [2]float32{float32(px), float32(py)})
 	}
 	return Coverage([][][2]float32{pts}, w, h, false)
-}
-
-// eachPoint calls f with each point of the path p, control points too.
-func eachPoint(p rasterx.Path, f func(x, y float64)) {
-	for i := 0; i < len(p); {
-		n := 0
-		switch rasterx.PathCommand(p[i]) {
-		case rasterx.PathMoveTo, rasterx.PathLineTo:
-			n = 1
-		case rasterx.PathQuadTo:
-			n = 2
-		case rasterx.PathCubicTo:
-			n = 3
-		case rasterx.PathClose:
-			i++
-			continue
-		default:
-			return
-		}
-		for k := range n {
-			f(float64(p[i+1+2*k])/64, float64(p[i+2+2*k])/64)
-		}
-		i += 1 + 2*n
-	}
 }

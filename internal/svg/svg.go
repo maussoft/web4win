@@ -314,9 +314,6 @@ func renderAffine(src string, fw, fh float64, part image.Rectangle, units float6
 	src = scaleRe.ReplaceAllString(src, "scale($1 $1)")
 	src = fixColors(src)
 	src, grain := noises(src)
-	if len(fe) == 0 && len(grain) == 0 {
-		src = magnify(src, fw, fh)
-	}
 	// Percentages are resolved below, once the viewport is known.
 	icon, err := readIcon(pctRe.ReplaceAllString(src, `$1="0"`))
 	if err != nil {
@@ -379,8 +376,7 @@ func renderAffine(src string, fw, fh float64, part image.Rectangle, units float6
 	for i := range icon.SVGPaths {
 		p := &icon.SVGPaths[i]
 		k := s
-		if ml, ok := nonScaling(p.MiterLimit); ok {
-			p.MiterLimit = ml
+		if _, ok := nonScaling(p.MiterLimit); ok {
 			if units > 0 {
 				// The transform of the root is outside the host
 				// coordinate space.
@@ -414,7 +410,10 @@ func renderAffine(src string, fw, fh float64, part image.Rectangle, units float6
 	if len(fe) > 0 || hasImages {
 		drawFiltered(icon, img, fe, vb.W, vb.H, cur, below)
 	} else {
-		icon.Draw(rasterx.NewDasher(w, h, newScanner(w, h, img)), 1)
+		n := newScanner(w, h, img)
+		for i := range icon.SVGPaths {
+			n.draw(&icon.SVGPaths[i], icon.Transform)
+		}
 	}
 	for _, n := range grain {
 		if n.over && n.resolve(vb.W, vb.H) {
@@ -666,7 +665,7 @@ func readWithPercents(src string, vw, vh float64) (*oksvg.SvgIcon, error) {
 
 // readIcon reads SVG markup with oksvg, with the fill rules it leaves out.
 func readIcon(src string) (*oksvg.SvgIcon, error) {
-	src = markFillRules(src)
+	src = fineShapes(markFillRules(src))
 	icon, err := oksvg.ReadIconStream(strings.NewReader(src), oksvg.IgnoreErrorMode)
 	if err != nil && strings.Contains(src, "<style") {
 		// It knows only the simplest style sheets.
