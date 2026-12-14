@@ -83,12 +83,12 @@ func (p *painter) shadows(st *Style, g bgBox, inset bool) {
 
 // sliceShadows paints the shadows of a fragment of an inline box. When
 // box-decoration-break is slice, they are those of the whole box, cut at
-// the ends that are not the box's.
-func (p *painter) sliceShadows(st *Style, g bgBox, first, last bool, inset bool) {
+// the ends that are not the box's, the sides in cut.
+func (p *painter) sliceShadows(st *Style, g bgBox, cut [4]bool, inset bool) {
 	if len(st.Shadows) == 0 {
 		return
 	}
-	if first && last || st.DecoClone {
+	if cut == [4]bool{} || st.DecoClone {
 		p.shadows(st, g, inset)
 		return
 	}
@@ -96,19 +96,26 @@ func (p *painter) sliceShadows(st *Style, g bgBox, first, last bool, inset bool)
 	for _, sh := range st.Shadows {
 		e = max(e, math.Abs(sh.X)+math.Abs(sh.Spread)+2*sh.Blur+1)
 	}
-	o := g.r
-	clip := Rect{o.X - e, o.Y - e, o.W + 2*e, o.H + 2*e}
-	if !first {
-		g.r.X, g.r.W = g.r.X-e, g.r.W+e
-		clip.X, clip.W = o.X, clip.Right()-o.X
+	// The sides of the clip are those of the fragment where it is cut,
+	// where the box goes on.
+	var in, out [4]float64
+	for i, c := range cut {
+		if c {
+			out[i] = e
+		} else {
+			in[i] = e
+		}
 	}
-	if !last {
-		g.r.W += e
-		clip.W = o.Right() - clip.X
-	}
+	clip := growRect(g.r, in)
+	g.r = growRect(g.r, out)
 	p.pushClip(clip)
 	p.shadows(st, g, inset)
 	p.popClip()
+}
+
+// growRect returns r with each side moved out by by.
+func growRect(r Rect, by [4]float64) Rect {
+	return Rect{r.X - by[3], r.Y - by[0], r.W + by[1] + by[3], r.H + by[0] + by[2]}
 }
 
 // outerShadow paints a shadow outside the border box.

@@ -908,6 +908,9 @@ func (p *painter) lines(b *Box) {
 	}
 	var faded []*Box
 	for _, ln := range b.lines {
+		if b.lineT != nil {
+			p.setT(lineMap(b, ln))
+		}
 		if fls := ln.firstLine; fls != nil && !fls.BgColor.IsZero() && len(ln.frags) > 0 {
 			// The background of ::first-line, behind its content.
 			x0, x1 := math.Inf(1), math.Inf(-1)
@@ -918,9 +921,6 @@ func (p *painter) lines(b *Box) {
 			if x1 > x0 {
 				p.emit(Op{Kind: OpFill, R: Rect{x0, ln.baseline + ln.firstShift - f.Ascent(), x1 - x0, f.Ascent() + f.Descent()}, Color: fls.BgColor})
 			}
-		}
-		if b.lineT != nil {
-			p.setT(lineMap(b, ln))
 		}
 		for i := range ln.frags {
 			fr := &ln.frags[i]
@@ -934,7 +934,9 @@ func (p *painter) lines(b *Box) {
 		}
 	}
 	if b.lineT != nil {
-		p.setT(b.lineT)
+		// The groups are on the page, with only the pieces of the lines
+		// in their frame.
+		p.setT(nil)
 	}
 	// An inline with opacity or a filter is painted as a group, after
 	// the rest.
@@ -968,7 +970,7 @@ func (p *painter) lines(b *Box) {
 				}
 			}
 			if b.lineT != nil {
-				p.setT(b.lineT)
+				p.setT(nil)
 			}
 			if j == len(b.lines) && clipsInline(f) {
 				// The outlines too are clipped and masked.
@@ -988,7 +990,7 @@ func clipsInline(b *Box) bool {
 }
 
 // inlineRect returns the box around the fragments of the inline f in
-// the block b.
+// the block b, on the page.
 func inlineRect(b, f *Box) Rect {
 	var r Rect
 	found := false
@@ -999,6 +1001,9 @@ func inlineRect(b, f *Box) Rect {
 				continue
 			}
 			fb := Rect{fr.x, fr.y, fr.w, fr.h}
+			if b.lineT != nil {
+				fb = mapRect(*lineMap(b, ln), fb)
+			}
 			if found {
 				r = r.Union(fb)
 			} else {
@@ -1113,37 +1118,55 @@ func fadedInline(b, k *Box) *Box {
 func (p *painter) deco(fr *frag, ln *line) {
 	k := fr.box
 	r := Rect{fr.x, fr.y, fr.w, fr.h}
+	st := fr.st // with what it inherits from ::first-line on the first line
+	bw, pad := k.b, k.p
+	text := func() []Op { return p.lineTextOps(r, ln) }
+	cut := [4]bool{1: !fr.last, 3: !fr.first}
+	if t := p.curT; t != nil {
+		// In a vertical writing mode the box is painted on the page, with
+		// its own sides, images and shadows; only the text is turned.
+		defer p.setT(p.setT(nil))
+		lr, lin := r, linearPart(*t)
+		r = mapRect(*t, r)
+		inv, _ := lin.invert()
+		st = viewStyle(st, inv)
+		bw, pad, cut = physicalSides(lin, bw), physicalSides(lin, pad), physicalSides(lin, cut)
+		text = func() []Op {
+			ops := p.lineTextOps(lr, ln)
+			for i := range ops {
+				mapOp(&ops[i], *t)
+			}
+			return ops
+		}
+	}
 	p.registerInline(k, r)
 	if k.st.Visibility != "visible" {
 		return
 	}
-	bw, pad := k.b, k.p
-	if !fr.first {
-		bw[3], pad[3] = 0, 0
+	whole := bw
+	for s, c := range cut {
+		if c {
+			bw[s], pad[s] = 0, 0
+		}
 	}
-	if !fr.last {
-		bw[1], pad[1] = 0, 0
-	}
-	st := fr.st // with what it inherits from ::first-line on the first line
 	// The corners at the edges of the box are rounded: with
 	// box-decoration-break: clone, each fragment has them all.
 	var radii Radii
 	if fr.first || fr.last {
 		// Fitted to the fragment without the corners it does not have.
 		radii = resolveRadii(st.Radius, r)
-		if !fr.first {
-			radii[0], radii[3] = [2]float64{}, [2]float64{}
-		}
-		if !fr.last {
-			radii[1], radii[2] = [2]float64{}, [2]float64{}
+		for s, c := range cut {
+			if c {
+				radii[s], radii[(s+1)%4] = [2]float64{}, [2]float64{}
+			}
 		}
 		radii = fitRadii(radii, r)
 	}
 	g := bgBox{r: r, bw: bw, pad: pad, radii: radii}
-	p.sliceShadows(st, g, fr.first, fr.last, false)
-	p.paintBackground(st, g, nil, true, func() []Op { return p.lineTextOps(r, ln) })
-	p.sliceShadows(st, g, fr.first, fr.last, true)
-	if !p.sliceBorderImage(st, k, r, fr.first, fr.last) {
+	p.sliceShadows(st, g, cut, false)
+	p.paintBackground(st, g, nil, true, text)
+	p.sliceShadows(st, g, cut, true)
+	if !p.sliceBorderImage(st, k, r, whole, cut) {
 		p.borders(st, r, bw, radii)
 	}
 	p.extent(r)
@@ -1153,6 +1176,13 @@ func (p *painter) deco(fr *frag, ln *line) {
 // moved and in the colour of p.shadow.
 func (p *painter) temit(op Op) {
 	if s := p.shadow; s != nil {
+		if p.curT != nil {
+			// Its offset is on the page, also when the text is turned.
+			inv, _ := linearPart(*p.curT).invert()
+			sh := *s
+			sh.X, sh.Y = inv.apply(s.X, s.Y)
+			s = &sh
+		}
 		op.X, op.Y = op.X+s.X, op.Y+s.Y
 		op.R.X, op.R.Y = op.R.X+s.X, op.R.Y+s.Y
 		pts := make([]Point, len(op.Pts))
@@ -1191,6 +1221,11 @@ func (p *painter) text(fr *frag) {
 				// its decorations.
 				f := fr.font
 				m := math.Ceil(1.5*sh.Blur) + f.Ascent()
+				sh := sh
+				if p.curT != nil {
+					inv, _ := linearPart(*p.curT).invert()
+					sh.X, sh.Y = inv.apply(sh.X, sh.Y)
+				}
 				r := Rect{fr.x + sh.X - m, fr.y + sh.Y - f.Ascent() - m, fr.w + 2*m, f.Ascent() + f.Descent() + 2*m}
 				p.emit(Op{Kind: OpLayer, Width: 1, Radius: sh.Blur, R: r})
 				p.text(fr)

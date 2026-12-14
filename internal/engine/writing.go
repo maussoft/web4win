@@ -702,17 +702,37 @@ func lineMap(b *Box, ln *line) *affine {
 }
 
 // mirrorAtomics moves the atomic inlines in the lines of b to where the
-// lines are mirrored, see lineMap; t maps the lines onto the page.
+// lines are mirrored, see lineMap, with the rectangles that the inline
+// boxes keep of their fragments and of the atomic inlines in them; t maps
+// the lines onto the page.
 func mirrorAtomics(b *Box, t affine) {
 	if !mirrors(t) {
 		return
 	}
 	for _, ln := range b.lines {
 		c := ln.y + ln.h/2
+		// mirror finds r in rs and mirrors it.
+		mirror := func(rs []Rect, r Rect) {
+			for i, s := range rs {
+				if math.Abs(s.X-r.X) < 0.01 && math.Abs(s.Y-r.Y) < 0.01 && math.Abs(s.W-r.W) < 0.01 && math.Abs(s.H-r.H) < 0.01 {
+					rs[i].Y = 2*c - s.Y - s.H
+					return
+				}
+			}
+		}
 		for i := range ln.frags {
 			fr := &ln.frags[i]
-			if fr.kind != fAtomic || fr.box == nil {
+			if fr.box == nil {
 				continue
+			}
+			if fr.kind == fDeco {
+				mirror(fr.box.spanRects, Rect{fr.x, fr.y, fr.w, fr.h})
+			}
+			if fr.kind != fAtomic {
+				continue
+			}
+			for k := fr.box.parent; k != nil && k != b; k = k.parent {
+				mirror(k.atomRects, fr.box.borderBox())
 			}
 			mb := fr.box.marginBox()
 			shift(fr.box, 0, 2*c-2*mb.Y-mb.H)
