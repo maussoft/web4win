@@ -26,3 +26,69 @@ func TestCentralBaseline(t *testing.T) {
 		wantRect(t, p, "b", c.bx, 10, 20, 10)
 	}
 }
+
+// The body gives the page its writing mode and direction.
+func TestPropagateBody(t *testing.T) {
+	const doc = `<body style="margin:0;writing-mode:vertical-rl;direction:%"><p id=a style="margin:0;width:20px;height:10px">`
+	wantRect(t, render(t, strings.Replace(doc, "%", "ltr", 1)), "a", 380, 0, 20, 10)
+	wantRect(t, render(t, strings.Replace(doc, "%", "rtl", 1)), "a", 380, 290, 20, 10)
+	// Not with containment.
+	wantRect(t, render(t, "<style>html{contain:paint}</style>"+strings.Replace(doc, "%", "ltr", 1)), "a", 0, 0, 20, 10)
+}
+
+// An orthogonal flow without a definite room takes that of the viewport,
+// or the maximum height of its containing block, or the height of the
+// scroll container around.
+func TestOrthogonalRoom(t *testing.T) {
+	text := strings.Repeat("aaa ", 30) // 8px a character
+	for _, c := range []struct {
+		style string
+		h     float64
+	}{
+		{"", 280},                               // 9 words in 300px, with the space hanging
+		{"max-height:100px", 88},                // 3 words
+		{"height:60px;overflow:hidden", 56},     // 2 words
+		{"max-height:10px;min-height:60px", 56}, // the minimum wins
+	} {
+		p := render(t, `<body style="margin:0"><div style="`+c.style+`"><div id=a style="writing-mode:vertical-rl;width:500px"><span id=b>`+
+			text+`</span></div></div>`)
+		h := 0.0
+		for _, r := range byID(t, p, "b").spanRects {
+			h = max(h, r.H)
+		}
+		if !near(h, c.h) {
+			t.Errorf("%q: the lines are %v long, want %v", c.style, h, c.h)
+		}
+	}
+}
+
+// Over-constrained absolutely positioned boxes keep the insets at the
+// start sides of their containing block.
+func TestAbsoluteEnds(t *testing.T) {
+	for _, c := range []struct {
+		cb, box string
+		x, y    float64
+	}{
+		{"", "", 10, 10},
+		{"direction:rtl", "", 70, 10},
+		{"", "writing-mode:vertical-rl", 10, 10},
+		{"direction:rtl", "writing-mode:vertical-rl", 70, 10},
+		{"writing-mode:vertical-rl", "", 70, 10},
+		{"writing-mode:vertical-rl;direction:rtl", "", 70, 70},
+		{"writing-mode:vertical-lr;direction:rtl", "writing-mode:horizontal-tb", 10, 70},
+	} {
+		p := render(t, `<body style="margin:0"><div style="position:relative;width:100px;height:100px;`+c.cb+
+			`"><div id=a style="position:absolute;inset:10px;width:20px;height:20px;`+c.box+`"></div></div>`)
+		wantRect(t, p, "a", c.x, c.y, 20, 20)
+	}
+}
+
+// A translation moves a box on the page, also in a vertical frame, and a
+// sticky box stays in its scroll container.
+func TestMovedInFrames(t *testing.T) {
+	p := render(t, `<body style="margin:0;writing-mode:vertical-rl"><div id=a style="width:20px;height:10px;transform:translate(-50%,5px)"></div>`+
+		`<div style="width:100px;height:100px;overflow:hidden"><div style="width:300px;height:300px">`+
+		`<div style="width:50px"></div><div id=b style="width:20px;height:10px;position:sticky;right:60px;top:7px"></div></div></div>`)
+	wantRect(t, p, "a", 370, 5, 20, 10)
+	wantRect(t, p, "b", 300, 7, 20, 10)
+}

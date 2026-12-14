@@ -2254,12 +2254,29 @@ func (l *layouter) marker(b *Box, lx float64) {
 			}
 		}()
 	}
-	a, _ := l.markerLine(b)
+	a, d := l.markerLine(b)
 	base := b.y + a
+	if b.mirror {
+		base = b.y + d
+	}
 	if b.hasBase {
 		base = b.baseline
 	} else if fb := firstBaseline(b); fb != 0 {
 		base = fb
+	}
+	if b.mirror {
+		// The shapes are placed in the line, which lies upside down in
+		// the frame. Text is mirrored when it is painted.
+		n0, dom := len(b.markerOp), base
+		defer func() {
+			for i := n0; i < len(b.markerOp); i++ {
+				op := &b.markerOp[i]
+				op.R.Y = 2*dom - op.R.Y - op.R.H
+				for j := range op.Pts {
+					op.Pts[j].Y = 2*dom - op.Pts[j].Y
+				}
+			}
+		}()
 	}
 	base += b.alphaShift(f)
 	if b.markerKind == markerNormal && (st.ListImage != "" || st.ListGradient != nil) {

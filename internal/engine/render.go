@@ -85,7 +85,7 @@ func (d *Document) Render(fonts FontSource, vw, vh, scale float64) *Page {
 		absInColumns(b)
 	}
 	l.stickyOffsets(rb)
-	if dx, dy := translation(rb); dx != 0 || dy != 0 {
+	if dx, dy := frameTranslation(rb); dx != 0 || dy != 0 {
 		shift(rb, dx, dy)
 	}
 	translations(rb)

@@ -41,10 +41,10 @@ func (l *layouter) stickyOffsets(b *Box) {
 }
 
 func (l *layouter) stick(b *Box) {
-	port := Rect{0, 0, l.vw, l.vh}
+	port := l.cbInFrame(Rect{0, 0, l.vw, l.vh}, nil, b)
 	for a := b.parent; a != nil; a = a.parent {
 		if scrolls(a) {
-			port = a.paddingBox()
+			port = l.cbInFrame(a.paddingBox(), a, b)
 			break
 		}
 	}
@@ -55,7 +55,7 @@ func (l *layouter) stick(b *Box) {
 	if cbBox == nil {
 		return
 	}
-	cb := Rect{cbBox.x, cbBox.y, cbBox.w, cbBox.h}
+	cb := l.cbInFrame(Rect{cbBox.x, cbBox.y, cbBox.w, cbBox.h}, cbBox, b)
 	st := b.st
 	bb := b.borderBox()
 	var dx, dy float64
@@ -178,21 +178,37 @@ func (s *Style) parseTranslate(v string) *[2][]css.Length {
 // with everything in them, after layout: it changes how they look only.
 func translations(b *Box) {
 	for _, k := range b.kids {
-		if dx, dy := translation(k); dx != 0 || dy != 0 {
+		if dx, dy := frameTranslation(k); dx != 0 || dy != 0 {
 			shift(k, dx, dy)
 		}
 		translations(k)
 	}
 }
 
+// frameTranslation is translation during layout, in the frame that k is
+// in.
+func frameTranslation(k *Box) (dx, dy float64) {
+	m := k.inner.linear() // of the root
+	if k.parent != nil {
+		m = k.parent.inner.linear()
+	}
+	bb := k.borderBox()
+	if swapsAxes(m) {
+		bb.W, bb.H = bb.H, bb.W
+	}
+	inv, _ := m.invert()
+	return inv.apply(translationOf(k, bb))
+}
+
 // translation returns how far the transform of k moves it, when it only
 // translates it.
-func translation(k *Box) (dx, dy float64) {
+func translation(k *Box) (dx, dy float64) { return translationOf(k, k.borderBox()) }
+
+func translationOf(k *Box, bb Rect) (dx, dy float64) {
 	t := k.st.Translate
 	if t == nil || k.kind == kInline || k.kind == kText || k.kind == kBr {
 		return 0, 0
 	}
-	bb := k.borderBox()
 	for _, l := range t[0] {
 		dx += l.Resolve(bb.W)
 	}
