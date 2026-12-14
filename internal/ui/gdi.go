@@ -27,6 +27,7 @@ type gdiFonts struct {
 	webSeq    int
 	webData   [][]byte
 	outlines  map[logFont]*outlineFace // by the font, with a height of 0
+	verticals map[logFont]*vertTables  // the same
 }
 
 // gdiFont is a GDI font with its metrics.
@@ -39,6 +40,9 @@ type gdiFont struct {
 	widths           map[string]float64
 	ul               *[2]float64     // the position and thickness of underlines, once known
 	by               engine.FontDesc // what it was found by, see Scaled
+	up               *gdiFont        // the same font with upright set
+	upright          bool            // for upright characters in vertical text
+	uprights         map[rune]*uprightGlyph
 }
 
 // Underline implements engine.Underliner, with the underline metrics of
@@ -69,30 +73,19 @@ func (f *gdiFont) Ascent() float64     { return f.asc }
 func (f *gdiFont) Descent() float64    { return f.desc }
 func (f *gdiFont) LineHeight() float64 { return f.lineH }
 
-// Upright implements engine.UprightFont. GDI does not tell the vertical
-// advances of a font: an ideograph has the em, in the middle of the ascent
-// and descent, and other characters have the ascent and descent.
-func (f *gdiFont) Upright(s string) (adv, base float64) {
-	for _, r := range s {
-		if engine.WideRune(r) && f.em > 0 {
-			return f.em, math.Round((f.em-f.asc-f.desc)/2 + f.asc)
-		}
-		break
-	}
-	return f.asc + f.desc, f.asc
-}
-
 func (f *gdiFont) Width(s string) float64 {
 	if w, ok := f.widths[s]; ok {
 		return w
 	}
-	u := utf16(s)
-	var sz size
-	if len(u) > 0 {
+	var w float64
+	if g := f.drawnGlyph(s); g != nil {
+		w = g.width()
+	} else if u := utf16(s); len(u) > 0 {
+		var sz size
 		f.fs.selectFont(f.h)
 		procGetTextExtentPoint32W.Call(f.fs.dc, uintptr(unsafe.Pointer(&u[0])), uintptr(len(u)), uintptr(unsafe.Pointer(&sz)))
+		w = float64(sz.cx)
 	}
-	w := float64(sz.cx)
 	if len(f.widths) > 50000 {
 		f.widths = map[string]float64{}
 	}
@@ -238,6 +231,21 @@ func (fs *gdiFonts) resolve(families []string) string {
 
 // Font implements engine.FontSource.
 func (fs *gdiFonts) Font(d engine.FontDesc) engine.Font {
+	if rest, ok := strings.CutSuffix(d.Features, "vert=1"); ok {
+		// The same font, which draws single characters upright.
+		d.Features = strings.TrimSuffix(rest, ",")
+		f, ok := fs.Font(d).(*gdiFont)
+		if !ok {
+			return fs.Font(d)
+		}
+		if f.up == nil {
+			up := *f
+			up.widths, up.upright, up.uprights = map[string]float64{}, true, nil
+			up.by.Features = strings.TrimPrefix(up.by.Features+",vert=1", ",")
+			f.up = &up
+		}
+		return f.up
+	}
 	if d.Web != nil {
 		full := d
 		w, rest := pickWeb(d)
@@ -253,7 +261,7 @@ func (fs *gdiFonts) Font(d engine.FontDesc) engine.Font {
 	}
 	face := fs.resolve(d.Family)
 	px := int32(math.Round(math.Max(1, d.Size)))
-	key := face + "|" + itoa(int(px)) + "|" + itoa(d.Weight) + "|" + map[bool]string{true: "i"}[d.Italic]
+	key := face + "|" + itoa(int(px)) + "|" + itoa(d.Weight) + "|" + map[bool]string{true: "i"}[d.Italic] + "|" + d.Lang
 	if f, ok := fs.cache[key]; ok {
 		return f
 	}
@@ -1373,9 +1381,14 @@ func (p *gdiPainter) paint(ops []engine.Op, sx0, sy0 float64) {
 			if len(u) == 0 {
 				continue
 			}
-			if f.h != font {
-				procSelectObject.Call(hdc, f.h)
-				font = f.h
+			h := f.h
+			g := f.drawnGlyph(op.Text)
+			if g != nil {
+				h = g.f.h
+			}
+			if h != font {
+				procSelectObject.Call(hdc, h)
+				font = h
 			}
 			procSetTextColor.Call(hdc, uintptr(cref(op.Color)))
 			// A right-to-left run is in logical order: Windows lays it
@@ -1400,6 +1413,10 @@ func (p *gdiPainter) paint(ops []engine.Op, sx0, sy0 float64) {
 				if adv != nil {
 					adv = append(append([]int32{0}, adv...), 0)
 				}
+			}
+			if g != nil {
+				// A glyph for vertical text, or of another font.
+				u, adv, opts = []uint16{g.g}, nil, etoGlyphIndex
 			}
 			if adv != nil {
 				dx = uintptr(unsafe.Pointer(&adv[0]))

@@ -113,7 +113,7 @@ func (fs *gdiFonts) webFont(d engine.FontDesc, w *engine.WebFont) engine.Font {
 	}
 	italic = italic || w.SynthItalic
 	key := "web:" + face.name + "|" + itoa(int(px)) + "|" + itoa(int(weight)) + "|" + map[bool]string{true: "i"}[italic] +
-		"|" + strconv.FormatFloat(w.Ascent, 'f', -1, 64) + "|" + strconv.FormatFloat(w.Descent, 'f', -1, 64) + "|" + strconv.FormatFloat(w.LineGap, 'f', -1, 64)
+		"|" + strconv.FormatFloat(w.Ascent, 'f', -1, 64) + "|" + strconv.FormatFloat(w.Descent, 'f', -1, 64) + "|" + strconv.FormatFloat(w.LineGap, 'f', -1, 64) + "|" + d.Lang
 	if f, ok := fs.cache[key]; ok {
 		return f
 	}
