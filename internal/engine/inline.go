@@ -48,6 +48,7 @@ type item struct {
 	tab         bool       // a preserved tab: its width depends on where it is in the line
 	hang        int8       // white space that hangs at the end of a line: hangAlways or hangCond
 	keepBreak   bool       // word-break: keep-all forbids a break after this item, unless the line has no other
+	phrase      bool       // the keepBreak is of word-break: auto-phrase
 	avoid       int8       // the boxes with wrap-inside: avoid that the keepBreak is in: the fewest break first
 	shy         bool       // a soft hyphen follows: the line may break after it with a hyphen
 	shySt       *Style     // the style of the soft hyphen, when it is in an inline box of its own
@@ -1367,6 +1368,7 @@ func (l *layouter) itemize(b *Box, measure bool) []item {
 		k.parent = b
 		z.walk(k)
 	}
+	z.items = l.phrases(z.items)
 	z.items = l.transformWordSpaces(z.items)
 	z.items = l.hyphenate(z.items)
 	if b.st.WSTrim&trimInner != 0 {
@@ -2167,7 +2169,8 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 				content = true
 			}
 			hyphOK := it.shy && (b.st.HyphLines == 0 || hyphRun < b.st.HyphLines-1)
-			if it.breakAfter || hyphOK && width+cloneEnd+l.hyphenWidth(items, i) <= avail-cut+0.01 {
+			hyphFits := hyphOK && width+cloneEnd+l.hyphenWidth(items, i) <= avail-cut+0.01
+			if it.breakAfter || hyphFits && it.st.WordBreak != "auto-phrase" {
 				lastBreak = len(li) - 1
 			} else if it.kind == itClose && lastBreak == len(li)-2 && !it.shy {
 				// The end of an inline box right at a break opportunity
@@ -2175,9 +2178,10 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 				lastBreak = len(li) - 1
 			} else if it.keepBreak && (keepAllOK || it.st.WordBreak != "keep-all") && (lastKeep < 0 || it.avoid <= keepAvoid) {
 				lastKeep, keepAvoid = len(li)-1, it.avoid
-			} else if hyphOK && lastShy < 0 {
+			} else if hyphOK && (lastShy < 0 || hyphFits) {
 				// Without other break opportunities, the line breaks
-				// there even though the hyphen does not fit.
+				// there even though the hyphen does not fit. With
+				// auto-phrase only then, after the last that fits.
 				lastShy = len(li) - 1
 			}
 			i++
@@ -3757,7 +3761,7 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 		lineW += it.w
 		if it.collapsible || it.hang == hangAlways || it.hang == hangOther {
 			hang += it.w
-			if it.breakAfter || it.keepBreak && it.st.WordBreak != "keep-all" {
+			if it.breakAfter || it.keepBreak && it.st.WordBreak != "keep-all" && !it.phrase {
 				hang, broken = 0, true
 			}
 			continue
@@ -3783,9 +3787,9 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 		} else {
 			chunk += it.w
 		}
-		if it.breakAfter || it.keepBreak && it.st.WordBreak != "keep-all" || it.kind == itText && it.st.breakAnywhere() {
+		if it.breakAfter || it.keepBreak && it.st.WordBreak != "keep-all" && !it.phrase || it.kind == itText && it.st.breakAnywhere() {
 			broken = true
-		} else if it.shy {
+		} else if it.shy && it.st.WordBreak != "auto-phrase" {
 			// A line may end here, with a hyphen.
 			mn = max(mn, chunk+l.textWidth(it.st, it.font, hyphenChar(it.st))-it.st.LetterSpacing)
 			chunk = softInd

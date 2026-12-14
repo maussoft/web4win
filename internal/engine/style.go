@@ -148,6 +148,7 @@ type Style struct {
 	WrapAvoid          bool   // wrap-inside: avoid
 	WSTrim             uint8  // white-space-trim: trimBefore, trimAfter and trimInner
 	WordSpaceTransform string // word-space-transform: "" for none, space or ideographic-space
+	phraseSpaces       bool   // with auto-phrase: also between the phrases of the text
 	HangPunct          uint8  // hanging-punctuation: hangFirst, hangLast, hangForceEnd, hangAllowEnd
 	NoAutospace        uint8  // the spacing that text-autospace leaves out: autospaceAlpha, autospaceNumeric
 	SpacingTrim        uint8  // text-spacing-trim: spacingTrimStart and so on, 0 for normal
@@ -291,7 +292,7 @@ func (s *Style) inherit() *Style {
 	c.IndentHanging, c.IndentEach = s.IndentHanging, s.IndentEach
 	c.WSCollapse, c.NoWrap, c.WrapStyle, c.TabSize, c.TabPx = s.WSCollapse, s.NoWrap, s.WrapStyle, s.TabSize, s.TabPx
 	c.WordSpaceTransform, c.HangPunct, c.TextJustify = s.WordSpaceTransform, s.HangPunct, s.TextJustify
-	c.SpacingTrim = s.SpacingTrim
+	c.SpacingTrim, c.phraseSpaces = s.SpacingTrim, s.phraseSpaces
 	c.NoAutospace, c.AutospaceSize, c.Upright, c.combineDigits, c.WritingMode = s.NoAutospace, s.AutospaceSize, s.Upright, s.combineDigits, s.WritingMode
 	c.OverflowWrap, c.LineBreak, c.HyphenChar, c.hyphenCharSet = s.OverflowWrap, s.LineBreak, s.HyphenChar, s.hyphenCharSet
 	c.TextAlignLast, c.HideEmpty, c.AlignBlocks = s.TextAlignLast, s.HideEmpty, s.AlignBlocks
@@ -1632,8 +1633,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			}
 		}
 	case "word-space-transform":
-		// none | [ space | ideographic-space ] && auto-phrase?; the
-		// phrases of auto-phrase are not found.
+		// none | [ space | ideographic-space ] && auto-phrase?
 		var kind string
 		phrase := false
 		ok := true
@@ -1648,9 +1648,9 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			}
 		}
 		if lv == "none" {
-			s.WordSpaceTransform = ""
+			s.WordSpaceTransform, s.phraseSpaces = "", false
 		} else if ok && kind != "" {
-			s.WordSpaceTransform = kind
+			s.WordSpaceTransform, s.phraseSpaces = kind, phrase
 		}
 	case "hyphenate-character", "-webkit-hyphenate-character":
 		if lv == "auto" {
@@ -2988,7 +2988,7 @@ func (s *Style) copyProp(prop string, p *Style) {
 	case "white-space-trim":
 		s.WSTrim = p.WSTrim
 	case "word-space-transform":
-		s.WordSpaceTransform = p.WordSpaceTransform
+		s.WordSpaceTransform, s.phraseSpaces = p.WordSpaceTransform, p.phraseSpaces
 	case "hanging-punctuation":
 		s.HangPunct = p.HangPunct
 	case "text-autospace":
