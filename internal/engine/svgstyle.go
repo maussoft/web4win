@@ -610,6 +610,15 @@ func (w *svgWriter) attrs(c *xhtml.Node, props map[string]string, env svgEnv, ro
 			add(p, vv)
 		}
 	}
+	if v := props["will-change"]; v != "" {
+		// What it names makes a group of the element, as having it would.
+		for _, f := range strings.Split(strings.ToLower(v), ",") {
+			switch strings.TrimSpace(f) {
+			case "filter", "opacity", "mask", "clip-path", "mix-blend-mode", "isolation":
+				add("isolation", "isolate")
+			}
+		}
+	}
 	// A fill or stroke inherited with currentColor is in the color of c.
 	if !root && env.color != parent {
 		for i, p := range [2]string{"fill", "stroke"} {
@@ -1366,7 +1375,7 @@ func (w *svgWriter) marker(m *xhtml.Node, v svg.Vertex, sw float64, start bool, 
 		w.ids++
 		id := fmt.Sprintf("w4w-marker-%d", w.ids)
 		fmt.Fprintf(&w.b, `<clipPath id="%s"><rect x="0" y="0" width="%s" height="%s" transform="%s"/></clipPath>`, id, numStr(mw), numStr(mh), html.EscapeString(t))
-		w.open("g", [][2]string{{"clip-path", "url(#" + id + ")"}})
+		w.open("g", [][2]string{{"clip-path", "url(#" + id + ")"}, {"data-w4w-view", "1"}})
 		defer w.b.WriteString("</g>")
 	}
 	var g [][2]string
@@ -1537,7 +1546,7 @@ func (w *svgWriter) viewport(c *xhtml.Node, env svgEnv, extra [][2]string) {
 		w.ids++
 		id := fmt.Sprintf("w4w-viewport-%d", w.ids)
 		fmt.Fprintf(&w.b, `<clipPath id="%s"><rect x="%s" y="%s" width="%s" height="%s"/></clipPath>`, id, numStr(x), numStr(y), numStr(width), numStr(height))
-		outer = append(outer, [2]string{"clip-path", "url(#" + id + ")"})
+		outer = append(outer, [2]string{"clip-path", "url(#" + id + ")"}, [2]string{"data-w4w-view", "1"})
 	}
 	if len(outer) > 0 {
 		w.open("g", outer)

@@ -180,23 +180,40 @@ func RenderInline(src string, w, h int, scale float64, cur color.RGBA) (*image.R
 	return render(src, w, h, scale, cur, false)
 }
 
-// RenderInlinePart is RenderInline for the part of the plane around the
-// image of w by h, for what overflows its viewport.
-func RenderInlinePart(src string, w, h int, part image.Rectangle, scale float64, cur color.RGBA) (*image.RGBA, error) {
-	return renderPart(src, float64(w), float64(h), part, scale, cur, false)
+// A Layer is a part of an inline <svg> element as drawn, over the parts
+// before it.
+type Layer struct {
+	*image.RGBA
+	Blend string // how it blends with what is below it, "" for normal
 }
 
-// RenderInlineAffine is RenderInline for an element whose w by h device
-// pixels are mapped by the affine transform t (a, b, c, d, e, f) into an
-// image of size out. With clip the viewport clips its content.
-func RenderInlineAffine(src string, w, h int, t [6]float64, out image.Point, clip bool, scale float64, cur color.RGBA) (*image.RGBA, error) {
-	m := rasterx.Matrix2D{A: t[0], B: t[1], C: t[2], D: t[3], E: t[4], F: t[5]}
-	img, err := renderAffine(src, float64(w), float64(h), image.Rectangle{Max: out}, scale, cur, false, 0, &m)
-	if err != nil || !clip {
-		return img, err
+// maxBlended is the number of elements of an image that blend with what
+// is below the image; further ones only blend with the image.
+const maxBlended = 16
+
+// RenderLayers is RenderInline for the part of the plane around the image
+// of w by h, for what overflows its viewport. With t the device pixels are
+// mapped by that affine transform (a, b, c, d, e, f) into the part, and
+// with clip the viewport clips them. The elements with a mix-blend-mode in
+// no group of their own blend with the page below the image too: they come
+// as layers.
+func RenderLayers(src string, w, h int, part image.Rectangle, t *[6]float64, clip bool, scale float64, cur color.RGBA) ([]Layer, error) {
+	var pre *rasterx.Matrix2D
+	if t != nil {
+		pre = &rasterx.Matrix2D{A: t[0], B: t[1], C: t[2], D: t[3], E: t[4], F: t[5]}
 	}
-	clipQuad(img, m, float64(w), float64(h))
-	return img, nil
+	var out []Layer
+	img, err := renderAffine(src, float64(w), float64(h), part, scale, cur, false, 0, pre, &out)
+	if err != nil {
+		return nil, err
+	}
+	out = append(out, Layer{RGBA: img})
+	if clip && pre != nil {
+		for _, l := range out {
+			clipQuad(l.RGBA, *pre, float64(w), float64(h))
+		}
+	}
+	return out, nil
 }
 
 // clipQuad clears what is outside the rectangle of w by h mapped by m in
@@ -250,12 +267,14 @@ func renderPart(src string, fw, fh float64, part image.Rectangle, units float64,
 // renderDepth is renderPart for a clip path or mask drawn depth layers
 // deep, see renderLayer.
 func renderDepth(src string, fw, fh float64, part image.Rectangle, units float64, cur color.RGBA, fill bool, depth int) (*image.RGBA, error) {
-	return renderAffine(src, fw, fh, part, units, cur, fill, depth, nil)
+	return renderAffine(src, fw, fh, part, units, cur, fill, depth, nil, nil)
 }
 
 // renderAffine is renderDepth with the pixels of the viewport mapped by
-// the affine transform pre, when it is not nil, into the part.
-func renderAffine(src string, fw, fh float64, part image.Rectangle, units float64, cur color.RGBA, fill bool, depth int, pre *rasterx.Matrix2D) (*image.RGBA, error) {
+// the affine transform pre, when it is not nil, into the part. With below
+// the layers that go below the image returned are added to it, see
+// RenderLayers.
+func renderAffine(src string, fw, fh float64, part image.Rectangle, units float64, cur color.RGBA, fill bool, depth int, pre *rasterx.Matrix2D, below *[]Layer) (*image.RGBA, error) {
 	if fw <= 0 || fh <= 0 || part.Empty() {
 		return nil, errors.New("svg: empty size")
 	}
@@ -379,7 +398,7 @@ func renderAffine(src string, fw, fh float64, part image.Rectangle, units float6
 		}
 	}
 	if len(fe) > 0 || hasImages {
-		drawFiltered(icon, img, fe, vb.W, vb.H, cur)
+		drawFiltered(icon, img, fe, vb.W, vb.H, cur, below)
 	} else {
 		icon.Draw(rasterx.NewDasher(w, h, newScanner(w, h, img)), 1)
 	}

@@ -164,6 +164,14 @@ type svgKey struct {
 	clip bool
 }
 
+// svgLayers are the layers of an inline <svg> as drawn, see
+// svg.RenderLayers, and the links in them, in CSS pixels from the top left
+// of its viewport.
+type svgLayers struct {
+	layers []svg.Layer
+	links  []Link
+}
+
 // schemeRe matches the name of a color scheme, a custom identifier.
 var schemeRe = regexp.MustCompile(`^-?[a-z_][a-z0-9_-]*$`)
 
@@ -266,20 +274,20 @@ func darkColors(src string) string {
 // overflows a viewport whose overflow is visible. It returns nil when it
 // cannot be drawn. The images are kept, as a page is painted again on
 // every scroll.
-func (d *Document) inlineSVG(n *html.Node, w, h, m int, scale float64, c css.Color, fonts FontSource) image.Image {
+func (d *Document) inlineSVG(n *html.Node, w, h, m int, scale float64, c css.Color, fonts FontSource) ([]svg.Layer, []Link) {
 	return d.inlineSVGAffine(n, w, h, m, nil, image.Point{}, false, scale, c, fonts)
 }
 
 // inlineSVGAffine is inlineSVG for an element whose pixels are mapped by
 // t, when it is not nil, into an image of size out. With clip the
 // viewport clips its content.
-func (d *Document) inlineSVGAffine(n *html.Node, w, h, m int, t *affine, out image.Point, clip bool, scale float64, c css.Color, fonts FontSource) image.Image {
+func (d *Document) inlineSVGAffine(n *html.Node, w, h, m int, t *affine, out image.Point, clip bool, scale float64, c css.Color, fonts FontSource) ([]svg.Layer, []Link) {
 	key := svgKey{n: n, w: w, h: h, c: c, m: m, out: out, clip: clip}
 	if t != nil {
 		key.t = *t
 	}
-	if img, ok := d.svgs[key]; ok {
-		return img
+	if l, ok := d.svgLayers[key]; ok {
+		return l.layers, l.links
 	}
 	var st *Style
 	if ns := d.styles[n]; ns != nil {
@@ -290,43 +298,28 @@ func (d *Document) inlineSVGAffine(n *html.Node, w, h, m int, t *affine, out ima
 		zoom *= math.Sqrt(math.Abs(t[0]*t[3] - t[1]*t[2]))
 	}
 	src, links, pending := d.svgMarkup(n, st, float64(w)/scale, float64(h)/scale, zoom, fonts)
-	if len(links) > 0 {
-		if d.svgLinks == nil || len(d.svgLinks) > 512 {
-			d.svgLinks = map[svgKey][]Link{}
-		}
-		d.svgLinks[key] = links
-	} else {
-		delete(d.svgLinks, key)
-	}
-	var img image.Image
-	cur := color.RGBA{c.R, c.G, c.B, 255}
+	part := image.Rect(-m, -m, w+m, h+m)
 	if t != nil {
-		if rgba, err := svg.RenderInlineAffine(src, w, h, *t, out, clip, scale, cur); err == nil {
-			img = rgba
-		}
-	} else if m > 0 {
-		if rgba, err := svg.RenderInlinePart(src, w, h, image.Rect(-m, -m, w+m, h+m), scale, cur); err == nil {
-			img = rgba
-		}
-	} else if rgba, err := svg.RenderInline(src, w, h, scale, cur); err == nil {
-		img = rgba
+		part = image.Rectangle{Max: out}
 	}
+	layers, _ := svg.RenderLayers(src, w, h, part, (*[6]float64)(t), clip, scale, color.RGBA{c.R, c.G, c.B, 255})
 	if pending {
 		// Drawn again when the file it refers to is in.
-		return img
+		return layers, links
 	}
-	if d.svgs == nil || len(d.svgs) > 512 {
-		d.svgs = map[svgKey]image.Image{}
+	if d.svgLayers == nil || len(d.svgLayers) > 512 {
+		d.svgLayers = map[svgKey]svgLayers{}
 	}
-	d.svgs[key] = img
-	return img
+	d.svgLayers[key] = svgLayers{layers, links}
+	return layers, links
 }
 
 // svgImageSource returns the markup that the SVG image of markup src is
-// drawn with at vw by vh CSS pixels, of scale device pixels. Its text is drawn with the fonts of
-// the document, as browsers draw it with the fonts of the system: the
-// image is made a document of its own, whose <svg> is written out as an
-// inline one is, with its text as glyph outlines.
+// drawn with at vw by vh CSS pixels, of scale device pixels. Its text is
+// drawn with the fonts of the document, as browsers draw it with the
+// fonts of the system: the image is made a document of its own, whose
+// <svg> is written out as an inline one is, with its text as glyph
+// outlines.
 func (d *Document) svgImageSource(src string, vw, vh, scale float64) string {
 	if d.fonts == nil || !strings.Contains(src, "<text") && !strings.Contains(src, "<foreignObject") {
 		return src

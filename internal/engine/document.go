@@ -106,7 +106,8 @@ type Document struct {
 	// stored, for image-orientation: none.
 	unoriented map[string]image.Image
 	wanted     map[string]bool
-	svgs       map[svgKey]image.Image // inline <svg> drawn, see inlineSVG
+	svgs       map[svgKey]image.Image // SVG images drawn at their size
+	svgLayers  map[svgKey]svgLayers   // inline <svg> drawn, see inlineSVG
 	svgData    map[string]string      // the images of SVG <image> elements as data: URLs, see svgImageData
 	// The elements of SVG files that clip-path and mask-image refer to,
 	// by their markup; see svgTree.
@@ -121,7 +122,6 @@ type Document struct {
 	// the links in those of the inline <svg>s drawn.
 	foreign   int
 	foreignIn []*html.Node
-	svgLinks  map[svgKey][]Link
 
 	// The web fonts, see fontface.go.
 	faces     []*fontFace
@@ -511,7 +511,7 @@ func (d *Document) SetImage(u string, img image.Image) {
 // failed.
 func (d *Document) SetImageData(u string, img image.Image, data []byte) {
 	// Inline SVG may use what it refers to in the file.
-	d.svgs = nil
+	d.svgs, d.svgLayers = nil, nil
 	for _, c := range d.subDocs() {
 		c.SetImageData(u, img, data)
 	}
@@ -531,7 +531,7 @@ func (d *Document) SetImageData(u string, img image.Image, data []byte) {
 		}
 	}
 	// Inline SVG drawn before is drawn again, with the image.
-	d.svgs = nil
+	d.svgs, d.svgLayers = nil, nil
 	if img == nil {
 		d.failed[u] = true
 		return

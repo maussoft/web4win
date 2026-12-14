@@ -1438,6 +1438,34 @@ func (p *painter) decoLine(ds *Style, x, y, w, th float64) {
 	}
 }
 
+// svgLayers paints the layers of the inline <svg> b at r, and records the
+// links in it, which t maps from its viewport to the page.
+func (p *painter) svgLayers(b *Box, layers []svg.Layer, links []Link, r Rect, t affine) {
+	if len(layers) > 1 && (stacks(b) || b.st.ContainPaint) {
+		// A stacking context is a group that nothing blends out of.
+		p.emit(Op{Kind: OpLayer, Width: 1, Isolate: true})
+		defer p.emit(Op{Kind: OpLayerEnd, Width: 1})
+	}
+	for _, l := range layers {
+		op := Op{Kind: OpImage, R: r, Img: l.RGBA}
+		if l.Blend == "" {
+			p.emit(op)
+			continue
+		}
+		p.emit(Op{Kind: OpLayer, Width: 1, Text: l.Blend})
+		p.emit(op)
+		p.emit(Op{Kind: OpLayerEnd, Width: 1})
+	}
+	if b.st.Visibility != "visible" {
+		return
+	}
+	for _, l := range links {
+		l.R = mapBounds(t.then(affine{p.l.scale, 0, 0, p.l.scale, 0, 0}), l.R)
+		l.Fixed = p.fixed
+		p.page.Links = append(p.page.Links, l)
+	}
+}
+
 // registerInline records the link and the anchor of an inline box.
 func (p *painter) registerInline(k *Box, r Rect) {
 	if k.node == nil {
@@ -1955,9 +1983,8 @@ func (p *painter) replaced(b *Box) {
 			}
 			pre := translation2D(-x0, -y0).then(t).then(translation2D(x, y))
 			out := image.Pt(int(x1-x0), int(y1-y0))
-			if img := p.l.doc.inlineSVGAffine(b.node, w, h, m, &pre, out, m == 0, p.l.scale, st.Color, p.l.fonts); img != nil {
-				p.emit(Op{Kind: OpImage, R: Rect{x0, y0, x1 - x0, y1 - y0}, Img: img})
-			}
+			layers, links := p.l.doc.inlineSVGAffine(b.node, w, h, m, &pre, out, m == 0, p.l.scale, st.Color, p.l.fonts)
+			p.svgLayers(b, layers, links, Rect{x0, y0, x1 - x0, y1 - y0}, t.then(translation2D(x, y)))
 			return
 		}
 		if k := min(p.sharp, 8); k > 1 && float64(max(w, h)+2*m)*k <= 4096 {
@@ -1965,15 +1992,13 @@ func (p *painter) replaced(b *Box) {
 			r := Rect{x - fm, y - fm, float64(w) + 2*fm, float64(h) + 2*fm}
 			pre := affine{k, 0, 0, k, fm * k, fm * k}
 			out := image.Pt(int(math.Round(r.W*k)), int(math.Round(r.H*k)))
-			if img := p.l.doc.inlineSVGAffine(b.node, w, h, m, &pre, out, m == 0, p.l.scale, st.Color, p.l.fonts); img != nil {
-				p.emit(Op{Kind: OpImage, R: r, Img: img})
-			}
+			layers, links := p.l.doc.inlineSVGAffine(b.node, w, h, m, &pre, out, m == 0, p.l.scale, st.Color, p.l.fonts)
+			p.svgLayers(b, layers, links, r, translation2D(x, y))
 			return
 		}
-		if img := p.l.doc.inlineSVG(b.node, w, h, m, p.l.scale, st.Color, p.l.fonts); img != nil {
-			fm := float64(m)
-			p.emit(Op{Kind: OpImage, R: Rect{x - fm, y - fm, float64(w) + 2*fm, float64(h) + 2*fm}, Img: img})
-		}
+		layers, links := p.l.doc.inlineSVG(b.node, w, h, m, p.l.scale, st.Color, p.l.fonts)
+		fm := float64(m)
+		p.svgLayers(b, layers, links, Rect{x - fm, y - fm, float64(w) + 2*fm, float64(h) + 2*fm}, translation2D(x, y))
 		return
 	}
 	f := p.l.font(st)
