@@ -67,48 +67,90 @@ func (s *scratch) free() {
 // layerCache has the blurred, filtered and masked layers that were drawn
 // last: while the page scrolls, most of them are the same again.
 type layerCache struct {
-	m    []*drawnLayer // the last used at the end
-	size int
+	m       map[layerPlace][]*drawnLayer
+	n, size int // of the bitmaps, in number and bytes
+	uses    int
 }
 
-// maxLayers is how many bytes of bitmaps a layerCache has.
-const maxLayers = 64 << 20
+const (
+	maxLayers    = 1500 // each takes two of the 10000 GDI handles of a process
+	maxLayerSize = 64 << 20
+)
+
+// layerPlace is where the bitmap of a layer is on the page, with the
+// opacity of the layer.
+type layerPlace struct {
+	x, y  float64
+	w, h  int
+	alpha float64
+}
 
 // drawnLayer is a layer with how it looks, premultiplied.
 type drawnLayer struct {
 	*dib
-	ops   []engine.Op // the layer and what is in it
-	x, y  float64     // where the bitmap is on the page
-	alpha float64
+	ops  []engine.Op // the layer and what is in it
+	used int
 }
 
-// find returns the bitmap of the layer ops, w by h pixels at (x, y) on the
-// page and with opacity alpha, or nil.
-func (c *layerCache) find(ops []engine.Op, x, y float64, w, h int, alpha float64) *dib {
-	for i, l := range c.m {
-		if l.w == w && l.h == h && l.x == x && l.y == y && l.alpha == alpha && sameOps(l.ops, ops) {
-			c.m = append(slices.Delete(c.m, i, i+1), l)
+// find returns the bitmap of the layer ops at at, or nil.
+func (c *layerCache) find(ops []engine.Op, at layerPlace) *dib {
+	for _, l := range c.m[at] {
+		if sameOps(l.ops, ops) {
+			c.uses++
+			l.used = c.uses
 			return l.dib
 		}
 	}
 	return nil
 }
 
-// add adds the bitmap d, which it frees later.
-func (c *layerCache) add(d *dib, ops []engine.Op, x, y, alpha float64) {
-	c.m = append(c.m, &drawnLayer{d, slices.Clone(ops), x, y, alpha})
+// add adds the bitmap d of the layer ops at at, which the cache frees when
+// it has to make room.
+func (c *layerCache) add(d *dib, ops []engine.Op, at layerPlace) {
+	if c.n >= maxLayers || c.size+d.size > maxLayerSize {
+		c.trim()
+	}
+	if c.m == nil {
+		c.m = map[layerPlace][]*drawnLayer{}
+	}
+	c.uses++
+	c.m[at] = append(c.m[at], &drawnLayer{d, slices.Clone(ops), c.uses})
+	c.n++
 	c.size += d.size
-	for c.size > maxLayers && len(c.m) > 1 || len(c.m) > 512 {
-		c.size -= c.m[0].size
-		c.m[0].free()
-		c.m = slices.Delete(c.m, 0, 1)
+}
+
+// trim frees the bitmaps that were not used for the longest time, up to
+// half of the number and of the size that there can be.
+func (c *layerCache) trim() {
+	var all []*drawnLayer
+	for _, ls := range c.m {
+		all = append(all, ls...)
+	}
+	slices.SortFunc(all, func(a, b *drawnLayer) int { return a.used - b.used })
+	for _, l := range all {
+		if c.n <= maxLayers/2 && c.size <= maxLayerSize/2 {
+			break
+		}
+		l.free()
+		c.n--
+		c.size -= l.size
+		l.dib = nil
+	}
+	for at, ls := range c.m {
+		if ls = slices.DeleteFunc(ls, func(l *drawnLayer) bool { return l.dib == nil }); len(ls) == 0 {
+			delete(c.m, at)
+		} else {
+			c.m[at] = ls
+		}
 	}
 }
 
 // clear frees the bitmaps.
 func (c *layerCache) clear() {
-	for _, l := range c.m {
-		l.free()
+	for _, ls := range c.m {
+		for _, l := range ls {
+			l.free()
+		}
 	}
 	*c = layerCache{}
 }

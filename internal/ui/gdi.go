@@ -444,8 +444,7 @@ func (c *imageCache) clear() {
 type gdiPainter struct {
 	hdc    uintptr
 	images *imageCache
-	org    image.Point // the logical point at the device origin of hdc
-	own    *scratch    // without images, which have one
+	own    *scratch // without images, which have one
 }
 
 // tmp returns the bitmaps to draw in for a moment.
@@ -459,12 +458,8 @@ func (p *gdiPainter) tmp() *scratch {
 	return p.own
 }
 
-// clipTo intersects the clip with rgn, in logical coordinates, and
-// deletes rgn.
+// clipTo intersects the clip with rgn and deletes rgn.
 func (p *gdiPainter) clipTo(rgn uintptr) {
-	if p.org != (image.Point{}) {
-		procOffsetRgn.Call(rgn, uintptr(-p.org.X), uintptr(-p.org.Y))
-	}
 	procExtSelectClipRgn.Call(p.hdc, rgn, 1) // RGN_AND
 	deleteObject(rgn)
 }
@@ -639,8 +634,8 @@ func (p *gdiPainter) blurLayer(group []engine.Op, sx, sy, alpha float64) {
 	draw := func(d *dib) {
 		procAlphaBlend.Call(p.hdc, uintptr(x0), uintptr(y0), uintptr(w), uintptr(h), d.dc, 0, 0, uintptr(w), uintptr(h), blend)
 	}
-	px, py := float64(x0)+sx, float64(y0)+sy
-	if d := p.images.layers.find(group, px, py, w, h, alpha); d != nil {
+	at := layerPlace{float64(x0) + sx, float64(y0) + sy, w, h, alpha}
+	if d := p.images.layers.find(group, at); d != nil {
 		draw(d)
 		return
 	}
@@ -678,7 +673,7 @@ func (p *gdiPainter) blurLayer(group []engine.Op, sx, sy, alpha float64) {
 	}
 	sub.free()
 	draw(d)
-	p.images.layers.add(d, group, px, py, alpha)
+	p.images.layers.add(d, group, at)
 }
 
 // layerEnd returns the index of the OpLayerEnd of the OpLayer at i, or
@@ -855,9 +850,9 @@ func (p *gdiPainter) filterLayer(group []engine.Op, sx, sy, alpha float64) bool 
 	draw := func(d *dib) {
 		procAlphaBlend.Call(p.hdc, uintptr(l), uintptr(t), uintptr(w), uintptr(h), d.dc, 0, 0, uintptr(w), uintptr(h), blend)
 	}
-	pageX, pageY := float64(l)+sx, float64(t)+sy
+	at := layerPlace{float64(l) + sx, float64(t) + sy, w, h, alpha}
 	if !blends {
-		if d := p.images.layers.find(group, pageX, pageY, w, h, alpha); d != nil {
+		if d := p.images.layers.find(group, at); d != nil {
 			draw(d)
 			return true
 		}
@@ -920,7 +915,7 @@ func (p *gdiPainter) filterLayer(group []engine.Op, sx, sy, alpha float64) bool 
 		buf[i], buf[i+1], buf[i+2], buf[i+3] = to8(px[i+2]), to8(px[i+1]), to8(px[i]), to8(px[i+3])
 	}
 	draw(out)
-	p.images.layers.add(out, group, pageX, pageY, alpha)
+	p.images.layers.add(out, group, at)
 	return true
 }
 
@@ -992,11 +987,11 @@ func clipEnd(ops []engine.Op, i int) int {
 }
 
 // smoothClip paints ops clipped to the rectangle and the polygon of the
-// OpClip clip, with antialiased edges, as GDI clips to whole pixels. They
-// are drawn on a copy of what is below, so that text blends as it does
-// on the page, and the copy is blended back through the coverage of the
-// polygon. (sx, sy) scrolls the clip and (sx0, sy0) the page; alpha is
-// the opacity of the layers around it.
+// OpClip clip, with antialiased edges, as GDI clips to whole pixels: they
+// are drawn clipped to the rectangle, and where the polygon does not cover
+// all of a pixel, as in the corners of a rounded box, what was there before
+// is blended back. (sx, sy) scrolls the clip and (sx0, sy0) the page; alpha
+// is the opacity of the layers around it.
 func (p *gdiPainter) smoothClip(ops []engine.Op, clip *engine.Op, sx, sy, sx0, sy0, alpha float64) {
 	var cb struct{ l, t, r, b int32 }
 	if k, _, _ := procGetClipBox.Call(p.hdc, uintptr(unsafe.Pointer(&cb))); k == 0 || k == 1 { // ERROR, NULLREGION
@@ -1005,53 +1000,46 @@ func (p *gdiPainter) smoothClip(ops []engine.Op, clip *engine.Op, sx, sy, sx0, s
 	fig := figurePoints(clip.Pts, sx, sy)
 	rect := image.Rect(int(rnd(clip.R.X-sx)), int(rnd(clip.R.Y-sy)), int(rnd(clip.R.X+clip.R.W-sx)), int(rnd(clip.R.Y+clip.R.H-sy)))
 	r := fig.bounds().Intersect(rect).Intersect(image.Rect(int(cb.l), int(cb.t), int(cb.r), int(cb.b)))
-	w, h := r.Dx(), r.Dy()
-	if w <= 0 || h <= 0 || w*h > 16<<20 {
+	if r.Empty() || r.Dx()*r.Dy() > 16<<20 {
 		return
 	}
-	d, buf, _ := p.tmp().take(w, h)
-	if d == nil {
-		return
+	// What is below the edges.
+	type edge struct {
+		edgePart
+		*dib
 	}
-	defer p.tmp().keep(d)
-	saved, _, _ := procSaveDC.Call(d.dc)
-	procBitBlt.Call(d.dc, 0, 0, uintptr(w), uintptr(h), p.hdc, uintptr(r.Min.X), uintptr(r.Min.Y), srcCopy)
-	// The same coordinates as on the page, and the clip of the page.
-	procSetViewportOrgEx.Call(d.dc, uintptr(-r.Min.X), uintptr(-r.Min.Y), 0)
-	rgn, _, _ := procCreateRectRgn.Call(0, 0, 0, 0)
-	if rgn != 0 {
-		if k, _, _ := procGetClipRgn.Call(p.hdc, rgn); k == 1 {
-			// In device coordinates, of p.hdc and then of d.
-			procOffsetRgn.Call(rgn, uintptr(p.org.X-r.Min.X), uintptr(p.org.Y-r.Min.Y))
-			procExtSelectClipRgn.Call(d.dc, rgn, 5) // RGN_COPY
+	var edges []edge
+	for _, e := range p.tmp().cov.edges(fig, r) {
+		d, _, _ := p.tmp().take(e.r.Dx(), e.r.Dy())
+		if d == nil {
+			continue
 		}
-		deleteObject(rgn)
+		defer p.tmp().keep(d)
+		procBitBlt.Call(d.dc, 0, 0, uintptr(e.r.Dx()), uintptr(e.r.Dy()), p.hdc, uintptr(e.r.Min.X), uintptr(e.r.Min.Y), srcCopy)
+		edges = append(edges, edge{e, d})
 	}
-	procIntersectClipRect.Call(d.dc, uintptr(r.Min.X), uintptr(r.Min.Y), uintptr(r.Max.X), uintptr(r.Max.Y))
 	if alpha < 1 {
 		ops = append(append([]engine.Op{{Kind: engine.OpLayer, Width: alpha}}, ops...), engine.Op{Kind: engine.OpLayerEnd, Width: alpha})
 	}
-	sub := &gdiPainter{hdc: d.dc, images: p.images, org: r.Min}
-	sub.paint(ops, sx0, sy0)
-	sub.free()
+	saved, _, _ := procSaveDC.Call(p.hdc)
+	procIntersectClipRect.Call(p.hdc, uintptr(r.Min.X), uintptr(r.Min.Y), uintptr(r.Max.X), uintptr(r.Max.Y))
+	p.paint(ops, sx0, sy0)
+	procRestoreDC.Call(p.hdc, saved)
 	procGdiFlush.Call()
-	// Premultiplied by the coverage, which is the alpha.
-	cov := p.tmp().cov.rasterize([]figure{fig}, r)
-	for i, c := range cov {
-		if c == 255 {
-			buf[i*4+3] = 255
-			continue
+	for _, e := range edges {
+		// Premultiplied by what is not covered, which is the alpha.
+		w, h := e.r.Dx(), e.r.Dy()
+		for i := range w * h {
+			a := 255 - uint32(e.cov[i%len(e.cov)])
+			px := e.buf[i*4 : i*4+4]
+			px[0] = byte((uint32(px[0])*a + 127) / 255)
+			px[1] = byte((uint32(px[1])*a + 127) / 255)
+			px[2] = byte((uint32(px[2])*a + 127) / 255)
+			px[3] = byte(a)
 		}
-		px := buf[i*4 : i*4+4]
-		a := uint32(c)
-		px[0] = byte((uint32(px[0])*a + 127) / 255)
-		px[1] = byte((uint32(px[1])*a + 127) / 255)
-		px[2] = byte((uint32(px[2])*a + 127) / 255)
-		px[3] = c
+		blend := uintptr(255<<16 | 1<<24) // AC_SRC_OVER, constant 255, AC_SRC_ALPHA
+		procAlphaBlend.Call(p.hdc, uintptr(e.r.Min.X), uintptr(e.r.Min.Y), uintptr(w), uintptr(h), e.dc, 0, 0, uintptr(w), uintptr(h), blend)
 	}
-	procRestoreDC.Call(d.dc, saved)
-	blend := uintptr(255<<16 | 1<<24) // AC_SRC_OVER, constant 255, AC_SRC_ALPHA
-	procAlphaBlend.Call(p.hdc, uintptr(r.Min.X), uintptr(r.Min.Y), uintptr(w), uintptr(h), d.dc, 0, 0, uintptr(w), uintptr(h), blend)
 }
 
 // backdrop draws the backdrop of the engine.OpLayer op: what is drawn
