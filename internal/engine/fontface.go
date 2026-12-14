@@ -49,6 +49,50 @@ type WebFont struct {
 	Variations string
 }
 
+// Axes returns where the font is on its axes for d, when it is a variable
+// font: the weight, width and slant of the style, then
+// font-variation-settings.
+func (w *WebFont) Axes(d FontDesc) []webfont.Axis {
+	clamp := func(v float64, r [2]float64) float64 {
+		if r != [2]float64{} {
+			v = max(r[0], min(r[1], v))
+		}
+		return v
+	}
+	vs := []webfont.Axis{{Tag: "wght", Value: clamp(float64(d.Weight), w.WeightRange)}}
+	if d.Stretch > 0 {
+		vs = append(vs, webfont.Axis{Tag: "wdth", Value: clamp(d.Stretch, w.StretchRange)})
+	}
+	if d.Italic {
+		// The axis of the style of the face: an italic face is italic,
+		// an oblique one is slanted by the angle asked for, 14 degrees
+		// for italic.
+		switch {
+		case w.Italic:
+			vs = append(vs, webfont.Axis{Tag: "ital", Value: 1}, webfont.Axis{Tag: "slnt", Value: 0})
+		case w.Slanted:
+			a := max(w.Oblique[0], min(w.Oblique[1], d.Oblique))
+			vs = append(vs, webfont.Axis{Tag: "ital", Value: 0}, webfont.Axis{Tag: "slnt", Value: -a})
+		}
+	}
+	if d.OpticalSize > 0 {
+		vs = append(vs, webfont.Axis{Tag: "opsz", Value: d.OpticalSize})
+	}
+	for _, p := range strings.Split(w.Variations+","+d.Variations, ",") {
+		tag, v, ok := strings.Cut(p, "=")
+		if !ok || len(tag) != 4 {
+			continue
+		}
+		x, err := strconv.ParseFloat(v, 32)
+		if err != nil {
+			continue
+		}
+		vs = slices.DeleteFunc(vs, func(a webfont.Axis) bool { return a.Tag == tag })
+		vs = append(vs, webfont.Axis{Tag: tag, Value: x})
+	}
+	return vs
+}
+
 // Covers tells whether the unicode-range of the font includes r.
 func (w *WebFont) Covers(r rune) bool {
 	if w.Ranges == nil {

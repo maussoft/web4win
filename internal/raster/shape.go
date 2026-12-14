@@ -48,6 +48,7 @@ type tsFace struct {
 type glyphKey struct {
 	gid  tsfont.GID
 	part uint8
+	tone uint8 // see toned
 }
 
 // round rounds a distance along the text to whole pixels, or those of a
@@ -129,51 +130,11 @@ func (f *tsFace) underline() (pos, thick float64, ok bool) {
 	return pos, thick, thick > 0
 }
 
-// variations returns the axes of a variable font for d: the weight, width
-// and slant of the style, then font-variation-settings.
+// variations returns the axes of a variable font for d.
 func variations(d engine.FontDesc, w *engine.WebFont) []tsfont.Variation {
-	clamp := func(v float64, r [2]float64) float32 {
-		if r != [2]float64{} {
-			v = max(r[0], min(r[1], v))
-		}
-		return float32(v)
-	}
-	vs := []tsfont.Variation{{Tag: ot.MustNewTag("wght"), Value: clamp(float64(d.Weight), w.WeightRange)}}
-	if d.Stretch > 0 {
-		vs = append(vs, tsfont.Variation{Tag: ot.MustNewTag("wdth"), Value: clamp(d.Stretch, w.StretchRange)})
-	}
-	if d.Italic {
-		// The axis of the style of the face: an italic face is italic,
-		// an oblique one is slanted by the angle asked for, 14 degrees
-		// for italic.
-		switch {
-		case w.Italic:
-			vs = append(vs, tsfont.Variation{Tag: ot.MustNewTag("ital"), Value: 1}, tsfont.Variation{Tag: ot.MustNewTag("slnt"), Value: 0})
-		case w.Slanted:
-			a := max(w.Oblique[0], min(w.Oblique[1], d.Oblique))
-			vs = append(vs, tsfont.Variation{Tag: ot.MustNewTag("ital"), Value: 0}, tsfont.Variation{Tag: ot.MustNewTag("slnt"), Value: float32(-a)})
-		}
-	}
-	if d.OpticalSize > 0 {
-		vs = append(vs, tsfont.Variation{Tag: ot.MustNewTag("opsz"), Value: float32(d.OpticalSize)})
-	}
-	for _, p := range strings.Split(w.Variations+","+d.Variations, ",") {
-		tag, v, ok := strings.Cut(p, "=")
-		if !ok || len(tag) != 4 {
-			continue
-		}
-		x, err := strconv.ParseFloat(v, 32)
-		if err != nil {
-			continue
-		}
-		t := ot.MustNewTag(tag)
-		for i := range vs {
-			if vs[i].Tag == t {
-				vs = append(vs[:i], vs[i+1:]...)
-				break
-			}
-		}
-		vs = append(vs, tsfont.Variation{Tag: t, Value: float32(x)})
+	var vs []tsfont.Variation
+	for _, a := range w.Axes(d) {
+		vs = append(vs, tsfont.Variation{Tag: ot.MustNewTag(a.Tag), Value: float32(a.Value)})
 	}
 	return vs
 }
@@ -335,7 +296,7 @@ func (f *tsFace) mask(gid tsfont.GID) *image.Alpha { return f.maskAt(gid, 0) }
 
 // maskAt is mask with the origin part quarters of a pixel to the right.
 func (f *tsFace) maskAt(gid tsfont.GID, part uint8) *image.Alpha {
-	key := glyphKey{gid, part}
+	key := glyphKey{gid, part, 0}
 	if m, ok := f.glyphs[key]; ok {
 		return m
 	}
@@ -352,6 +313,48 @@ func (f *tsFace) maskAt(gid tsfont.GID, part uint8) *image.Alpha {
 	f.glyphs[key] = m
 	return m
 }
+
+// tones is the number of steps of toneOf.
+const tones = 8
+
+// toneOf returns how light the color of text on the screen is, from 1 for
+// black to tones for white, and 0 when src is not a color.
+func toneOf(src image.Image) int {
+	u, ok := src.(*image.Uniform)
+	if !ok {
+		return 0
+	}
+	c := color.NRGBAModel.Convert(u.C).(color.NRGBA)
+	l := (0.2126*float64(c.R) + 0.7152*float64(c.G) + 0.0722*float64(c.B)) / 255
+	return 1 + int(math.Round(l*(tones-1)))
+}
+
+// toned is maskAt for text on the screen in a color of the tone given, 0
+// for the plain coverage. Coverage blended in sRGB looks thin, light text
+// most of all, so browsers add contrast to it. This adds as much ink as
+// Chromium does on Linux: about 4% to black text and 14% to white.
+func (f *tsFace) toned(gid tsfont.GID, part uint8, tone int) *image.Alpha {
+	m := f.maskAt(gid, part)
+	if m == nil || tone == 0 {
+		return m
+	}
+	key := glyphKey{gid, part, uint8(tone)}
+	if t, ok := f.glyphs[key]; ok {
+		return t
+	}
+	k := toneBlack + (toneWhite-toneBlack)*float64(tone-1)/(tones-1)
+	t := image.NewAlpha(m.Rect)
+	for i, v := range m.Pix {
+		a := float64(v) / 255
+		t.Pix[i] = uint8(math.Round(255 * (a + k*a*(1-a))))
+	}
+	f.glyphs[key] = t
+	return t
+}
+
+// toneBlack and toneWhite are how much toned adds to the half covered
+// pixels of black and of white text.
+const toneBlack, toneWhite = 0.18, 0.57
 
 func (f *tsFace) rasterize(out tsfont.GlyphOutline, dx float64) *image.Alpha {
 	pt := func(p ot.SegmentPoint) (float64, float64) {
@@ -423,11 +426,15 @@ func embolden(src *image.Alpha, size float64) *image.Alpha {
 // It returns the advance.
 func (f *tsFace) draw(dst draw.Image, src image.Image, ct *colorTarget, s shaped, x, y, spacing float64) float64 {
 	start := x
+	tone := 0
+	if _, ok := dst.(*image.Alpha); f.fine && !ok {
+		tone = toneOf(src)
+	}
 	for i, g := range s.glyphs {
 		px, part := f.place(x + g.x)
 		py := int(math.Round(y + g.y))
 		if ct != nil && (f.drawColor(ct, g.gid, px, py) || f.drawBitmap(ct, g.gid, px, py)) {
-		} else if m := f.maskAt(g.gid, part); m != nil {
+		} else if m := f.toned(g.gid, part, tone); m != nil {
 			r := m.Rect.Add(image.Pt(px, py))
 			draw.DrawMask(dst, r, src, image.Point{}, m, m.Rect.Min, draw.Over)
 		}

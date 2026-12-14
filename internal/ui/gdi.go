@@ -23,8 +23,7 @@ type gdiFonts struct {
 	installed map[string]string // lower case name -> name
 	cache     map[string]*gdiFont
 	selected  uintptr
-	web       map[*byte]webFace // the web fonts installed, by their data
-	webSeq    int
+	web       map[webKey]webFace // the web fonts installed, by their data
 	webData   [][]byte
 	outlines  map[logFont]*outlineFace // by the font, with a height of 0
 	verticals map[logFont]*vertTables  // the same
