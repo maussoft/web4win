@@ -151,6 +151,7 @@ func (d *Document) flatChildren(n *html.Node, f func(c *html.Node)) {
 func (d *Document) compileShadows() {
 	for _, t := range d.shadowList {
 		t.index = compileRules(d.sheetsFrom(t.slots), d.xml)
+		t.index.tree = t
 		t.index.ctx.host, t.index.ctx.shadow = t.host, t.root
 	}
 }

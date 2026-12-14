@@ -1,0 +1,6 @@
+# The reftests of css/css-animations in the Web Platform Tests that fail, see runWPT.
+css/css-animations/animation-name-in-shadow-part-inner-match.html
+css/css-animations/animation-name-in-shadow-part-outer-match.html
+css/css-animations/animation-name-in-shadow-part.html
+css/css-animations/keyframes-tree-scoped-property-with-var.html
+css/css-animations/svg-transform-animation-zoom.html

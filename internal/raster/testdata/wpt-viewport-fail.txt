@@ -1,0 +1,7 @@
+# The reftests of css/css-viewport in the Web Platform Tests that fail, see runWPT.
+css/css-viewport/zoom/block-step-size.html
+css/css-viewport/zoom/iframe-zoom.sub.html
+css/css-viewport/zoom/shape-outside-circle.html
+css/css-viewport/zoom/shape-outside-ellipse.html
+css/css-viewport/zoom/svg-transform.html
+css/css-viewport/zoom/text-indent-svg.html

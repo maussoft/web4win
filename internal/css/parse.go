@@ -83,11 +83,29 @@ type Sheet struct {
 	// Layers are the declarations of the cascade layers, in order: a
 	// layer is declared again only in other media.
 	Layers []LayerDecl
-	// Syntaxes are the syntax descriptors of the custom properties that
-	// @property rules register, by name; only style queries use them.
-	Syntaxes map[string]string
-	// Keyframes are the @keyframes rules by name, the last of a name.
-	Keyframes map[string][]Keyframe
+	// Properties are the valid @property rules, in order.
+	Properties []Property
+	// Keyframes are the @keyframes rules, in order.
+	Keyframes []Keyframes
+}
+
+// Property is an @property rule, which registers a custom property: its
+// name and descriptors.
+type Property struct {
+	Name, Syntax string
+	Inherits     bool
+	Initial      string // initial-value, which HasInitial tells is there
+	HasInitial   bool
+	Media        string // the media query list of the enclosing @media blocks
+	Layer        string // the full name of its cascade layer, "" when in none
+}
+
+// Keyframes is an @keyframes rule.
+type Keyframes struct {
+	Name   string
+	Media  string // the media query list of the enclosing @media blocks
+	Layer  string // the full name of its cascade layer, "" when in none
+	Frames []Keyframe
 }
 
 // Keyframe is a keyframe of an @keyframes rule: where it is in the

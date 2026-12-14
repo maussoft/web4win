@@ -314,6 +314,33 @@ func (w *svgWriter) props(c *xhtml.Node, env svgEnv) (map[string]string, svgEnv)
 		inl = css.ParseInline(sa)
 	}
 	ds := declsFor(w.buf, inl, nil, "", w.base())
+	ds = w.d.animateSVG(ds, env.vars, index, func(p string) string {
+		v := ""
+		for _, m := range ds {
+			if m.d.Prop == p && (m.r == nil || !m.r.ua) {
+				v, _ = resolveVars(m.d.Value, env.vars, 0)
+			}
+		}
+		if v == "" {
+			v, _ = getAttr(c, p)
+		}
+		if v != "" {
+			return strings.TrimSpace(v)
+		}
+		switch p {
+		case "font-size":
+			return numStr(env.fs) + "px"
+		case "color":
+			return svgColorString(env.color)
+		case "fill":
+			return "black"
+		case "transform", "clip-path", "filter", "mask":
+			return "none"
+		case "opacity", "fill-opacity", "stroke-opacity", "stop-opacity", "flood-opacity", "stroke-width":
+			return "1"
+		}
+		return ""
+	})
 	vars := env.vars
 	copied := false
 	for _, m := range ds {
@@ -1016,6 +1043,11 @@ func (w *svgWriter) attrs(c *xhtml.Node, props map[string]string, env svgEnv, ro
 	}
 	// A transform turns about its origin.
 	if t, ok := set["transform"]; ok && out[t][1] != "" && !root {
+		if v := props["transform"]; strings.Contains(v, "%") {
+			if _, _, bw, bh, ok := w.refBox(c, out, props["transform-box"]); ok {
+				out[t][1] = svgTransform(transformPct(v, bw, bh))
+			}
+		}
 		origin := props["transform-origin"]
 		if origin == "" {
 			origin = attrOf(c, "transform-origin")
@@ -1968,6 +2000,40 @@ func setAttr(attrs [][2]string, k, v string) [][2]string {
 // numStr writes a number of user units in full.
 func numStr(f float64) string { return strconv.FormatFloat(math.Round(f*1e6)/1e6, 'f', -1, 64) }
 
+// refBox returns the reference box of the transform of c with the
+// transform-box given: the viewport, or the bounding box of a shape.
+func (w *svgWriter) refBox(c *xhtml.Node, attrs [][2]string, box string) (x, y, bw, bh float64, ok bool) {
+	if strings.TrimSpace(strings.ToLower(box)) == "fill-box" {
+		return svgBBox(c.Data, attrs)
+	}
+	return 0, 0, w.vp[0], w.vp[1], true
+}
+
+// transformPct returns the transform v with the percentages that its
+// translations have of a box of bw by bh as lengths.
+func transformPct(v string, bw, bh float64) string {
+	var out []string
+	for _, f := range css.Fields(v) {
+		name, args, ok := css.Func(f)
+		if !ok || !strings.HasPrefix(name, "translate") {
+			out = append(out, f)
+			continue
+		}
+		as := css.SplitTop(args, ',')
+		for i, a := range as {
+			base := bw
+			if i == 1 || name == "translatey" {
+				base = bh
+			}
+			if l, ok := css.ParseLength(strings.TrimSpace(a), css.Units{Em: 16, Rem: 16, Ex: 8}); ok && l.IsPct() {
+				as[i] = numStr(l.Resolve(base)) + "px"
+			}
+		}
+		out = append(out, name+"("+strings.Join(as, ",")+")")
+	}
+	return strings.Join(out, " ")
+}
+
 // origin returns the point that the transform of c turns about, from its
 // transform-origin and transform-box; attrs are its attributes.
 func (w *svgWriter) origin(c *xhtml.Node, attrs [][2]string, origin, box string) (float64, float64, bool) {
@@ -1975,13 +2041,9 @@ func (w *svgWriter) origin(c *xhtml.Node, attrs [][2]string, origin, box string)
 	if origin == "" {
 		return 0, 0, false
 	}
-	// The reference box: the viewport, or the bounding box of a shape.
-	bx, by, bw, bh := 0.0, 0.0, w.vp[0], w.vp[1]
-	if strings.TrimSpace(strings.ToLower(box)) == "fill-box" {
-		var ok bool
-		if bx, by, bw, bh, ok = svgBBox(c.Data, attrs); !ok {
-			return 0, 0, false
-		}
+	bx, by, bw, bh, ok := w.refBox(c, attrs, box)
+	if !ok {
+		return 0, 0, false
 	}
 	f := strings.Fields(origin)
 	if len(f) == 1 {

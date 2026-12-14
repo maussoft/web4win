@@ -633,3 +633,22 @@ func (l Length) Scale(k float64) Length {
 	}
 	return l
 }
+
+// Lerp interpolates between two lengths, ok when that is possible: both
+// are lengths or percentages, or they are the same keyword.
+func Lerp(a, b Length, f float64) (l Length, ok bool) {
+	if a.Auto || b.Auto || a.Kw != b.Kw || a.sz != nil || b.sz != nil {
+		same := a.Auto == b.Auto && a.Kw == b.Kw && a.Px == b.Px && a.Pct == b.Pct && a.sz == b.sz
+		return a, same
+	}
+	l = Length{Px: a.Px + (b.Px-a.Px)*f, Pct: a.Pct + (b.Pct-a.Pct)*f, hasPct: a.hasPct || b.hasPct, Kw: a.Kw}
+	if a.expr != nil || b.expr != nil {
+		g := func(base float64) float64 {
+			p := a.Resolve(base)
+			return p + (b.Resolve(base)-p)*f
+		}
+		l.Px, l.expr = g(0), &lengthExpr{g}
+		l.Pct = g(100) - l.Px
+	}
+	return l, true
+}

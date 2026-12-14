@@ -260,7 +260,7 @@ type Style struct {
 	// isolation: isolate, which makes the box a group that the boxes
 	// in it blend in.
 	Isolated bool
-	anim     *animSpec // the animation properties, see animate
+	anim     *animSpec // the animation properties, see animatedStyle
 }
 
 var logicalSizes = map[string]string{
@@ -2794,6 +2794,10 @@ func isIdent(s string) bool {
 func (s *Style) copyProp(prop string, p *Style) {
 	if gridProps[prop] {
 		s.copyGrid(prop, p)
+		return
+	}
+	if strings.HasPrefix(prop, "animation") {
+		s.copyAnimation(prop, p)
 		return
 	}
 	if svgInheritedProps[prop] {
