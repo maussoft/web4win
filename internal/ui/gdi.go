@@ -27,12 +27,14 @@ type gdiFonts struct {
 	web       map[*byte]webFace // the web fonts installed, by their data
 	webSeq    int
 	webData   [][]byte
+	outlines  map[logFont]*outlineFace // by the font, with a height of 0
 }
 
 // gdiFont is a GDI font with its metrics.
 type gdiFont struct {
 	fs               *gdiFonts
 	h                uintptr
+	lf               logFont // what h was made of
 	asc, desc, lineH float64
 	em               float64 // the size
 	widths           map[string]float64
@@ -46,15 +48,12 @@ func (f *gdiFont) Underline() (pos, thick float64, ok bool) {
 	if f.ul == nil {
 		f.ul = &[2]float64{}
 		f.fs.selectFont(f.h)
-		if n, _, _ := procGetOutlineTextMetricsW.Call(f.fs.dc, 0, 0); n >= 200 {
-			buf := make([]byte, n)
-			if r, _, _ := procGetOutlineTextMetricsW.Call(f.fs.dc, n, uintptr(unsafe.Pointer(&buf[0]))); r != 0 {
-				// otmsUnderscoreSize and otmsUnderscorePosition of
-				// OUTLINETEXTMETRICW, the position above the baseline.
-				size := int32(binary.LittleEndian.Uint32(buf[192:]))
-				at := int32(binary.LittleEndian.Uint32(buf[196:]))
-				f.ul = &[2]float64{float64(-at), float64(size)}
-			}
+		if otm := outlineMetrics(f.fs.dc); otm != nil {
+			// otmsUnderscoreSize and otmsUnderscorePosition, the
+			// position above the baseline.
+			size := int32(binary.LittleEndian.Uint32(otm[192:]))
+			at := int32(binary.LittleEndian.Uint32(otm[196:]))
+			f.ul = &[2]float64{float64(-at), float64(size)}
 		}
 	}
 	return f.ul[0], f.ul[1], f.ul[1] > 0
@@ -269,7 +268,7 @@ func (fs *gdiFonts) Font(d engine.FontDesc) engine.Font {
 	fs.selectFont(h)
 	var tm textMetric
 	procGetTextMetricsW.Call(fs.dc, uintptr(unsafe.Pointer(&tm)))
-	f := &gdiFont{fs: fs, h: h, em: float64(px), asc: float64(tm.Ascent), desc: float64(tm.Descent),
+	f := &gdiFont{fs: fs, h: h, lf: lf, em: float64(px), asc: float64(tm.Ascent), desc: float64(tm.Descent),
 		lineH: float64(tm.Height + tm.ExternalLeading), widths: map[string]float64{}}
 	// The normal line height of browsers is close to the font's height;
 	// some fonts have none of the external leading.

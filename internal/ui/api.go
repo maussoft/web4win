@@ -104,6 +104,8 @@ var (
 	procSetPolyFillMode        = gdi32.NewProc("SetPolyFillMode")
 	procBeginPath              = gdi32.NewProc("BeginPath")
 	procEndPath                = gdi32.NewProc("EndPath")
+	procAbortPath              = gdi32.NewProc("AbortPath")
+	procGetPath                = gdi32.NewProc("GetPath")
 	procGetOutlineTextMetricsW = gdi32.NewProc("GetOutlineTextMetricsW")
 	procStrokePath             = gdi32.NewProc("StrokePath")
 	procSelectClipPath         = gdi32.NewProc("SelectClipPath")

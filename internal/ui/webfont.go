@@ -127,7 +127,7 @@ func (fs *gdiFonts) webFont(d engine.FontDesc, w *engine.WebFont) engine.Font {
 	fs.selectFont(h)
 	var tm textMetric
 	procGetTextMetricsW.Call(fs.dc, uintptr(unsafe.Pointer(&tm)))
-	f := &gdiFont{fs: fs, h: h, em: float64(px), asc: float64(tm.Ascent), desc: float64(tm.Descent),
+	f := &gdiFont{fs: fs, h: h, lf: lf, em: float64(px), asc: float64(tm.Ascent), desc: float64(tm.Descent),
 		lineH: float64(tm.Height + tm.ExternalLeading), widths: map[string]float64{}}
 	gap := f.lineH - f.asc - f.desc
 	if w.Ascent >= 0 {
