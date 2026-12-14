@@ -12,12 +12,8 @@ css/css-transforms/scale/svg-scale-007.html
 css/css-transforms/scale/svg-scale-015.html
 css/css-transforms/scale/svg-scale-016.html
 css/css-transforms/scale-animation-with-var-001.html
-css/css-transforms/skew-test1.html
 css/css-transforms/transform-box/svgbox-stroke-box-003.html
 css/css-transforms/transform-box/svgbox-stroke-box-004.html
 css/css-transforms/transform-box/svgbox-stroke-box-005.html
 css/css-transforms/transform-origin/svg-origin-length-cm-004.html
 css/css-transforms/transform-origin/svg-origin-length-pt-004.html
-css/css-transforms/transform-translate-background-001.html
-css/css-transforms/transforms-skewX.html
-css/css-transforms/transforms-skewY.html

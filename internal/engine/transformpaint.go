@@ -205,6 +205,9 @@ func (p *painter) place(pl plane3D) {
 	t, flat := h.affine()
 	var out []Op
 	ok := true
+	if l := pl.ops; len(l) > 0 && l[0].Kind == OpLayer && l[0].Width == 0 && layerEnds(l) == len(l)-1 {
+		pl.ops = nil // faded away
+	}
 	if flat {
 		out, ok = p.transformOps(pl.ops, t)
 	} else {
@@ -378,6 +381,9 @@ func (p *painter) transformOps(ops []Op, t affine) (mapped []Op, ok bool) {
 	if t[1] == 0 && t[2] == 0 && t[0] > 0 && math.Abs(t[0]-t[3]) < 1e-9 {
 		return scaleOps(ops, t[0], t[4], t[5]), true
 	}
+	if op, ok := mapFill(ops, t); ok {
+		return []Op{op}, true
+	}
 	dr, ok := p.l.fonts.(OpDrawer)
 	if !ok {
 		return nil, false
@@ -416,6 +422,41 @@ func (p *painter) transformOps(ops []Op, t affine) (mapped []Op, ok bool) {
 		return nil, false
 	}
 	return append(out, Op{Kind: OpImage, R: r, Img: warp(img, translation2D(-r.X, -r.Y).then(m), int(r.W), int(r.H)), Fixed: p.fixed}), true
+}
+
+// mapFill returns the operation that fills what the only one of ops fills,
+// mapped by t, with sharper edges than an image of it has. It returns
+// false when there is more to draw: the edges of fills next to each other
+// would let through what is below them.
+func mapFill(ops []Op, t affine) (Op, bool) {
+	if len(ops) != 1 {
+		return Op{}, false
+	}
+	op := ops[0]
+	if op.Kind == OpFill && op.Radius == 0 {
+		op.Kind, op.Pts = OpPoly, op.R.corners()
+	}
+	if op.Kind != OpPoly {
+		return Op{}, false
+	}
+	to := func(ps []Point) []Point {
+		if ps == nil {
+			return nil
+		}
+		out := make([]Point, len(ps))
+		for i, q := range ps {
+			out[i].X, out[i].Y = t.apply(q.X, q.Y)
+		}
+		return out
+	}
+	op.Pts, op.Hole = to(op.Pts), to(op.Hole)
+	var more [][]Point
+	for _, m := range op.More {
+		more = append(more, to(m))
+	}
+	op.More, op.Smooth = more, true
+	op.R = polygonBounds(op.Pts)
+	return op, true
 }
 
 // outerLayer takes the layer that all of ops is in off them when it blends

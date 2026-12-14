@@ -206,7 +206,8 @@ func translation(k *Box) (dx, dy float64) { return translationOf(k, k.borderBox(
 
 func translationOf(k *Box, bb Rect) (dx, dy float64) {
 	t := k.st.Translate
-	if t == nil || k.st.TransformBox == "content-box" || k.st.TransformBox == "fill-box" || k.kind == kInline || k.kind == kText || k.kind == kBr {
+	// The background of the canvas does not move with the root.
+	if t == nil || isHTMLRoot(k) || k.st.TransformBox == "content-box" || k.st.TransformBox == "fill-box" || k.kind == kInline || k.kind == kText || k.kind == kBr {
 		return 0, 0
 	}
 	for _, l := range t[0] {

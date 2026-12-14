@@ -573,9 +573,6 @@ func paintMatrix(b *Box) (matrix4, bool) {
 		return identity4, false
 	}
 	dx, dy := translation(b)
-	if b.parent == nil {
-		dx, dy = 0, 0 // layout leaves the root
-	}
 	bb := b.borderBox()
 	bb.X, bb.Y = bb.X-dx, bb.Y-dy
 	m, ok := boxMatrix(b.st, refBox(b, bb))
@@ -639,7 +636,7 @@ func boxParent(b *Box) *Box {
 // rootTransform returns the transform of the root element, false when it
 // has none. The background of the canvas does not have it.
 func rootTransform(b *Box) (affine, bool) {
-	if b.parent != nil || b.node == nil || b.node.DataAtom != atom.Html {
+	if !isHTMLRoot(b) {
 		return identity, false
 	}
 	m, ok := paintMatrix(b)
@@ -647,4 +644,9 @@ func rootTransform(b *Box) (affine, bool) {
 		return identity, false
 	}
 	return m.flat().affine()
+}
+
+// isHTMLRoot tells that b is the box of the root element of HTML.
+func isHTMLRoot(b *Box) bool {
+	return b.parent == nil && b.node != nil && b.node.DataAtom == atom.Html
 }
