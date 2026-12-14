@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"image"
+	"log/slog"
 	"net/url"
 	"runtime/debug"
 	"strings"
@@ -209,6 +210,12 @@ func (t *Tab) loaded(seq int, req fetch.Request, res *browser.Result, push bool)
 			res.Download.Body.Close()
 		}
 		return
+	}
+	address, _, _ := strings.Cut(req.URL, "?") // what follows can be private
+	if res.Err != nil {
+		slog.Warn("page", "url", address, "err", strings.ReplaceAll(res.Err.Error(), req.URL, address))
+	} else {
+		slog.Info("page", "url", address, "download", res.Download != nil)
 	}
 	if res.Err != nil || res.Download != nil {
 		t.loading = false

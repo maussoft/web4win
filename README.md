@@ -109,6 +109,14 @@ SHA256SUMS and it is signed by Maussoft B.V. Nothing is checked automatically.
 | Shift+click | Open a link in a new window |
 | Ctrl+N | New window |
 
+## Data
+
+web4win keeps no log unless you switch logging on in bugs4win. It then writes to
+`%LOCALAPPDATA%\bugs4win\diag` what it does: the commands you choose, the
+messages it shows, the addresses of the pages it opens, its errors, and
+the stack traces when it crashes. The log stays on your computer and is not
+sent anywhere.
+
 ## Build (on Linux)
 
 Install the tools once:
@@ -125,7 +133,8 @@ committed. `run.sh` and `release.sh` generate it.
     ./run.sh [url]
 
 `run.sh` builds `web4win.exe` and runs it with Wine. If web4win stops
-unexpectedly, the reason is in `%LOCALAPPDATA%\web4win\crash.log`.
+unexpectedly, the reason is in `%LOCALAPPDATA%\web4win\crash.log`, or in
+`%LOCALAPPDATA%\bugs4win\diag\web4win` while logging is on in bugs4win.
 
 `cmd/web4png` renders a page to a PNG image without Windows, with the Go
 fonts. It is handy for working on the layout engine:

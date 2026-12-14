@@ -10,6 +10,7 @@ import (
 	"runtime/debug"
 	"strings"
 
+	"github.com/maussoft/web4win/internal/diag"
 	"github.com/maussoft/web4win/internal/ui"
 	wui "github.com/rodrigocfd/windigo/ui"
 )
@@ -32,12 +33,15 @@ func main() {
 		}
 	}
 
+	diag.Start("web4win", version) // after that: it takes over when bugs4win asks
+
 	defer func() {
 		if r := recover(); r != nil {
+			diag.Crash(r, debug.Stack())
 			wui.MsgError(nil, "web4win", "web4win crashed", fmt.Sprintf("%v\n\n%s", r, debug.Stack()))
 			os.Exit(2)
 		}
 	}()
 
-	os.Exit(ui.Run(version, strings.Join(os.Args[1:], " ")))
+	diag.Exit(ui.Run(version, strings.Join(os.Args[1:], " ")))
 }
