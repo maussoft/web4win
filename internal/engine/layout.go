@@ -45,6 +45,7 @@ type layouter struct {
 	measureCell   *Box               // the cell of a table with a height whose rows are measured
 	edgeWrap      bool               // itemizing a ruby base or annotation to break it: inline box edges break as their nearest common ancestor allows, see rubyBreaks
 	views         map[viewKey]*Style // the styles as frames see them, see view
+	pk            wmode              // the orientation of the frame of the page
 	edgeW         map[*Box]float64   // what the percentages of the edges of frame roots are of, while laid out
 	pvw, pvh      float64            // the size of the viewport on the page, where vw and vh are that of the frame of the page
 }

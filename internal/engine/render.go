@@ -50,6 +50,7 @@ func (d *Document) Render(fonts FontSource, vw, vh, scale float64) *Page {
 	// The page is laid out in the writing mode of the root, see
 	// writing.go: vw and vh are the size of the viewport in it.
 	pk := wmOf(rb.st)
+	l.pk = pk
 	l.setFrames(rb, pk)
 	if swapsAxes(pk.linear()) {
 		l.vw, l.vh = vh, vw

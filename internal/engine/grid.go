@@ -19,10 +19,7 @@ type gridItem struct {
 	// What it contributes to the size of its tracks, per axis, once known.
 	minC, maxC, minimum [2]float64
 	known               [2]bool
-	asc, dsc            float64     // its first baseline from the top of its margin box, and last baseline from the bottom
-	shim                float64     // the room above it (first baseline) or below it (last baseline) that aligns it
-	baseline            int         // 1 for first baseline alignment in its row, 2 for last baseline
-	byContent           bool        // aligned by its align-content: the shim moves its content, not the item
+	base                [2]gridBase // its baseline alignment, per axis
 	sub                 *gridLayout // the layout of a subgrid, for the sizing of the tracks
 	// An item of a subgrid as an item of this grid (a proxy): src is the
 	// item in the layout own of its grid container, and ext the extra

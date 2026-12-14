@@ -238,6 +238,10 @@ type frameInfo struct {
 	in    Rect    // its border box in its own frame, at its last layout
 	inGeo boxGeo  // and its geometry there
 	inH   float64 // the height of its content there, as contentH
+	// Its first baseline there from the top of its border box and its last
+	// one from the bottom, if it has any.
+	first, last float64
+	hasBase     bool
 }
 
 // boxGeo is the geometry of a box.
@@ -493,6 +497,7 @@ func (b *Box) setOuter(f *frameInfo) {
 	f.in = b.borderBox()
 	f.inGeo = b.geo()
 	f.inH = b.contentH
+	f.first, f.last, f.hasBase = b.baseline-f.in.Y, f.in.Bottom()-b.lastBase, b.hasBase
 	rel := f.rel()
 	b.m = physicalSides(rel, b.m)
 	b.b = physicalSides(rel, b.b)

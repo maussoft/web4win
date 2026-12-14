@@ -2,6 +2,7 @@ package engine
 
 import (
 	"math"
+	"slices"
 	"sort"
 	"strings"
 
@@ -20,10 +21,12 @@ func (g *gridLayout) colContribs() {
 		if it.src != nil {
 			it.own.itemColContrib(it.src)
 			it.minC[0], it.maxC[0] = it.outer(0, it.src.minC[0]), it.outer(0, it.src.maxC[0])
+			g.proxyBase(it, 0)
 			continue
 		}
 		g.itemColContrib(it)
 	}
+	g.addShims(0)
 }
 
 // itemColContrib finds what an item of this grid contributes to its
@@ -75,6 +78,8 @@ func (g *gridLayout) colContrib(it *gridItem) {
 		}
 		m := gridMargin(k.st.Margin[1]) + gridMargin(k.st.Margin[3])
 		it.minC[0], it.maxC[0] = mn+m, mx+m
+		g.setBaselines(it)
+		g.measureBaselines(it, Rect{W: mx + m})
 	}
 }
 
@@ -181,79 +186,16 @@ func (g *gridLayout) rowContribs() {
 			it.own.layoutItem(src, it.own.areaSize(src, 0), -1)
 			mb := src.b.marginBox()
 			it.minC[1], it.maxC[1] = it.outer(1, mb.H), it.outer(1, mb.H)
-			it.own.measureBaseline(src)
-			it.asc, it.dsc = src.asc+it.ext[1][0], src.dsc+it.ext[1][1]
-			it.baseline = src.baseline
-			if it.edge {
-				it.baseline = 0
-			}
+			it.own.measureBaselines(src, mb)
+			g.proxyBase(it, 1)
 			continue
 		}
 		g.layoutItem(it, g.areaSize(it, 0), -1)
 		mb := it.b.marginBox()
 		it.minC[1], it.maxC[1] = mb.H, mb.H
-		g.measureBaseline(it)
+		g.measureBaselines(it, mb)
 	}
-	g.baselineShims(g.sizing[1], func(it *gridItem, shim float64) {
-		it.minC[1] += shim
-		it.maxC[1] += shim
-		if it.src != nil {
-			// The subgrid lines it up the same (see layoutGrid).
-			it.src.b.sgShim = shim
-		}
-	})
-}
-
-// measureBaseline sets the baselines of a laid out item.
-func (g *gridLayout) measureBaseline(it *gridItem) {
-	k := it.b
-	mb := k.marginBox()
-	if k.hasBase && k.kind != kReplaced {
-		it.asc = k.baseline - mb.Y
-		it.dsc = mb.Bottom() - k.lastBase
-	} else {
-		it.asc = mb.H - k.m[2]
-		it.dsc = k.m[2]
-	}
-}
-
-// baselineShims finds, per row, the room that lines up the baselines of
-// the items aligned by them, and passes it to set.
-func (g *gridLayout) baselineShims(items []*gridItem, set func(*gridItem, float64)) {
-	first := map[int]float64{}
-	last := map[int]float64{}
-	for _, it := range items {
-		switch it.baseline {
-		case 1:
-			first[it.lo[1]] = max(first[it.lo[1]], it.asc)
-		case 2:
-			last[it.hi[1]] = max(last[it.hi[1]], it.dsc)
-		}
-	}
-	for _, it := range items {
-		switch it.baseline {
-		case 1:
-			set(it, first[it.lo[1]]-it.asc)
-		case 2:
-			set(it, last[it.hi[1]]-it.dsc)
-		}
-	}
-}
-
-// shimBy moves an item aligned by its baselines, or its content when
-// aligned by align-content, down by shim for its first baseline or up by
-// shim for its last.
-func (it *gridItem) shimBy(shim float64) {
-	if it.baseline == 2 {
-		shim = -shim
-	}
-	switch {
-	case it.baseline == 0:
-	case it.byContent:
-		shiftContent(it.b, shim)
-	default:
-		shift(it.b, 0, shim)
-	}
+	g.addShims(1)
 }
 
 // ---- alignment ----
@@ -304,12 +246,12 @@ func (g *gridLayout) selfAlign(k *Box, axis int) (string, bool) {
 	case "baseline", "first baseline":
 		// An item whose height depends on its row does not take part
 		// (§11.5 step 1): it falls back to start.
-		if axis == 0 || k.st.Height.IsPct() {
+		if axis == 0 && k.st.Width.IsPct() || axis == 1 && k.st.Height.IsPct() {
 			return "start", safe
 		}
 		return "baseline", safe
 	case "last baseline":
-		if axis == 0 || k.st.Height.IsPct() {
+		if axis == 0 && k.st.Width.IsPct() || axis == 1 && k.st.Height.IsPct() {
 			return "end", safe
 		}
 		return "last baseline", safe
@@ -345,26 +287,7 @@ func (g *gridLayout) layoutItem(it *gridItem, aw, ah float64) {
 	cw, ch := c.w, c.cssHeight
 	c.w, c.cssHeight = aw, ah
 	defer func() { c.w, c.cssHeight = cw, ch }()
-	als, _ := g.selfAlign(k, 1)
-	it.baseline, it.byContent = 0, false
-	switch als {
-	case "baseline":
-		it.baseline = 1
-	case "last baseline":
-		it.baseline = 2
-	default:
-		// Baseline content-alignment: the item keeps its own alignment
-		// and its content moves in it (CSS Box Alignment 3, 9.3).
-		// An item whose height depends on its row does not take part.
-		if k.kind == kBlock && k.ctl == CtlNone && k.sg == nil && !k.st.Height.IsPct() {
-			switch stripSafe(k.st.AlignContent) {
-			case "baseline", "first baseline":
-				it.baseline, it.byContent = 1, true
-			case "last baseline":
-				it.baseline, it.byContent = 2, true
-			}
-		}
-	}
+	g.setBaselines(it)
 	if k.sg != nil {
 		// A subgrid takes its tracks from this layout.
 		k.sg.pg, k.sg.pit = g, it
@@ -504,6 +427,13 @@ func (g *gridLayout) placeItem(it *gridItem, x, y, aw, ah float64) {
 		}
 		if free < 0 && safe {
 			if g.rev(axis) {
+				return free
+			}
+			return 0
+		}
+		if b := it.base[axis]; b.kind != noBase && !b.byContent {
+			// At the edge where its baseline-sharing group is.
+			if b.high {
 				return free
 			}
 			return 0
@@ -676,28 +606,30 @@ func (l *layouter) layoutGrid(c *Box, cssH float64) {
 			py = c.y + h - y1
 		}
 		g.placeItem(it, px, py, x1-x0, y1-y0)
-		g.measureBaseline(it)
+		g.measureBaselines(it, it.b.marginBox())
 	}
-	shims := g.items
-	if subRows {
-		// The items line up with those of the grid that sizes the rows.
-		shims = nil
-		for _, it := range g.items {
-			it.shimBy(it.b.sgShim)
+	for axis, sub := range [2]bool{subCols, subRows} {
+		if sub {
+			// The items line up with those of the grid that sizes the
+			// tracks.
+			for _, it := range g.items {
+				it.shimBy(axis, it.b.sgShim[axis])
+			}
+			continue
 		}
-	} else {
-		// With those of subgrids in its rows, as they were measured.
-		for _, it := range g.sizing[1] {
+		// With those of subgrids in its tracks, as they were measured.
+		shims := slices.Clip(g.items)
+		for _, it := range g.sizing[axis] {
 			if it.src != nil {
 				shims = append(shims, it)
 			}
 		}
+		g.baselineShims(axis, shims, func(it *gridItem, shim float64) {
+			if it.src == nil {
+				it.shimBy(axis, shim)
+			}
+		})
 	}
-	g.baselineShims(shims, func(it *gridItem, shim float64) {
-		if it.src == nil {
-			it.shimBy(shim)
-		}
-	})
 	for _, it := range g.items {
 		x0, x1 := g.edges(0, it.lo[0], it.hi[0])
 		y0, y1 := g.edges(1, it.lo[1], it.hi[1])
@@ -871,7 +803,7 @@ func (g *gridLayout) containerBaselines() {
 			if first && it.lo[1] != row || !first && it.hi[1] != row {
 				continue
 			}
-			if first && it.baseline == 1 || !first && it.baseline == 2 {
+			if first && it.base[1].kind == firstBase || !first && it.base[1].kind == lastBase {
 				return it
 			}
 			if best == nil || first && it.lo[0] < best.lo[0] || !first && it.lo[0] >= best.lo[0] {
