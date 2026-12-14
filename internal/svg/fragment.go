@@ -24,9 +24,15 @@ func WithFragment(src, frag string) string {
 	}
 	// The parameters of a media fragment, of which the last xywh counts.
 	var view, xywh string
+	bare := false // an id among them, which is no media fragment
 	for _, p := range strings.Split(frag, "&") {
-		p = strings.TrimSpace(p)
 		switch {
+		case !strings.Contains(p, "="):
+			if v := strings.TrimSpace(p); strings.HasPrefix(v, "svgView(") {
+				view = v
+			} else {
+				bare = true
+			}
 		case strings.HasPrefix(p, "svgView("):
 			view = p
 		case strings.HasPrefix(p, "xywh="):
@@ -43,7 +49,7 @@ func WithFragment(src, frag string) string {
 		}
 		src = withSVGView(src, view)
 	}
-	if xywh != "" {
+	if xywh != "" && !bare {
 		src = withXYWH(src, xywh)
 	}
 	return src
@@ -161,18 +167,22 @@ func parseXYWH(v string) ([4]float64, bool, bool) {
 		}
 		r[i] = n
 	}
-	if r[2] <= 0 || r[3] <= 0 {
+	if r[2] <= 0 || r[3] <= 0 || pct && (r[0]+r[2] > 100 || r[1]+r[3] > 100) {
 		return r, false, false
 	}
 	return r, pct, true
 }
 
-// withXYWH crops src to the region of a spatial media fragment, in pixels
-// of its natural size or percentages of it, clamped to the image.
+// withXYWH shows src through the region of a spatial media fragment, in
+// pixels of its natural size or percentages of it, clamped to the image:
+// the region is its viewBox, and its size stays.
 func withXYWH(src, v string) string {
 	r, pct, ok := parseXYWH(v)
 	if !ok {
 		return src
+	}
+	if Empty(src) {
+		return src // of no size
 	}
 	w, h := Size(src)
 	if pct {
@@ -201,8 +211,15 @@ func withXYWH(src, v string) string {
 		ux, uy, uw, uh = vb[0]+ox+r[0]*sx, vb[1]+oy+r[1]*sy, r[2]*sx, r[3]*sy
 	}
 	num := func(f float64) string { return strconv.FormatFloat(f, 'f', -1, 64) }
-	src = setRootAttr(src, "viewBox", num(ux)+" "+num(uy)+" "+num(uw)+" "+num(uh))
-	src = setRootAttr(src, "preserveAspectRatio", "none")
-	src = setRootAttr(src, "width", num(r[2]))
-	return setRootAttr(src, "height", num(r[3]))
+	return setRootAttr(src, "viewBox", num(ux)+" "+num(uy)+" "+num(uw)+" "+num(uh))
+}
+
+// Empty tells that the width or the height of src is given as 0.
+func Empty(src string) bool {
+	for _, k := range []string{"width", "height"} {
+		if v := attr(rootTag(src), k); v != "" && !strings.HasSuffix(strings.TrimSpace(v), "%") && length(v) == 0 {
+			return true
+		}
+	}
+	return false
 }

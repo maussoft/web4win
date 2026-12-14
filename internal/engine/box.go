@@ -44,13 +44,14 @@ const (
 	CtlButton // a button that does nothing without scripts
 	CtlReset
 	CtlFile
+	CtlRange
 )
 
 // Box is a node of the box tree. Positions are those of the content box,
 // in page coordinates.
 type Box struct {
 	cb       *[4]float64 // border widths from the collapsing border model
-	cbInset  [2]float64  // the left and right insets of a cell's own background, see collapse
+	cbInset  [4]float64  // the insets on its sides of a cell's own background, see collapse
 	bidiOn   bool        // the lines have right-to-left text: reorder them
 	bidiBase int8        // the paragraph level of the lines
 	coll     *collapsed  // the collapsed borders of a table
@@ -99,6 +100,8 @@ type Box struct {
 	x, y, w, h float64
 	m, b, p    [4]float64
 	lines      []*line
+	items      []item // the inline content as it was measured, for the layout, see itemize
+	itemsRTL   bool   // the direction of the block then
 	inlineFC   bool   // the children are laid out in lines
 	absKids    []*Box // absolutely positioned boxes positioned against this one
 	staticX    float64
@@ -119,6 +122,7 @@ type Box struct {
 	// A table's captions are in its content box but outside the box that
 	// is painted: capTop above the top border, capBottom below the bottom.
 	capTop, capBottom float64
+	caps              [4]float64 // and what they take on the sides of the box on the page
 	staticY           float64
 	staticTop         *Box       // when set, the static position is the top of its content
 	staticFlex        *Box       // when set, the flex or grid container whose static position rules apply
@@ -162,7 +166,7 @@ type Box struct {
 
 	gridLast *gridLayout  // the last layout of a grid container, for the grid areas of positioned boxes
 	sg       *subgridInfo // what a subgrid inherits from its parent grid, nil when it is none
-	sgShim   float64      // the room above (or below) an item of a subgrid that lines up its baseline in the rows of an ancestor grid
+	sgShim   [2]float64   // the room beside and above (or below) an item of a subgrid that lines up its baselines in the tracks of an ancestor grid
 
 	// The rendered legend of a fieldset, which is in its top border, and
 	// how much that border grew for it and where it is painted.
@@ -198,7 +202,11 @@ type Box struct {
 	pst   *Style
 	fr    *frameInfo
 	lineT *affine
-	geoT  *affine // the map of the frame b was laid out in, for the pieces that columns break it in
+	// Its lines have the central baseline as their dominant one, see
+	// setFrames, or lie mirrored in its frame, as those of vertical-lr.
+	central, mirror bool
+	inner           wmode   // the orientation of the frame of its content
+	geoT            *affine // the map of the frame b was laid out in, for the pieces that columns break it in
 }
 
 func (b *Box) isInlineLevel() bool {
@@ -222,6 +230,12 @@ func (b *Box) atomic() bool {
 }
 
 func (b *Box) outOfFlow() bool { return b.st.outOfFlow() }
+
+// isControl tells that b is a form control or a meter or progress bar that
+// is drawn in its writing mode, unlike the image of an image button.
+func (b *Box) isControl() bool {
+	return b.kind == kReplaced && (b.ctl != CtlNone || b.isGauge) && b.img == nil
+}
 
 func (b *Box) isFloat() bool { return b.st.floats() }
 
@@ -294,6 +308,24 @@ type builder struct {
 	// the marker of the element being built, see scrollmarker.go.
 	markers   markerScope
 	ownMarker *markerSink
+	// textStyles holds the styles of the text in elements by the style
+	// of the element, see textStyle.
+	textStyles map[*Style]*Style
+}
+
+// textStyle returns the style of the text in an element with style
+// parent: the same one for each piece of text in it, which is not to be
+// changed.
+func (bd *builder) textStyle(parent *Style) *Style {
+	st := bd.textStyles[parent]
+	if st == nil {
+		if bd.textStyles == nil {
+			bd.textStyles = map[*Style]*Style{}
+		}
+		st = textStyle(parent)
+		bd.textStyles[parent] = st
+	}
+	return st
 }
 
 // counter is an instance of a CSS counter. A reversed one counts down
@@ -666,7 +698,7 @@ func (bd *builder) buildNode(n *html.Node, parent *Style) []*Box {
 		if n.Data == "" {
 			return nil
 		}
-		b := bd.newBox(kText, nil, textStyle(parent))
+		b := bd.newBox(kText, nil, bd.textStyle(parent))
 		b.text, b.textOf = n.Data, parent
 		if bd.inRuby > 0 && parent.preserveBreaks() {
 			// Preserved breaks in ruby are spaces.
@@ -706,7 +738,7 @@ func (bd *builder) buildNode(n *html.Node, parent *Style) []*Box {
 	}
 	if n.DataAtom == atom.Wbr && htmlElement(n) {
 		// A break opportunity, whatever display, float and clear say.
-		b := bd.newBox(kText, nil, textStyle(st))
+		b := bd.newBox(kText, nil, bd.textStyle(st))
 		b.text = "\u200b"
 		return []*Box{b}
 	}
@@ -809,7 +841,7 @@ func (bd *builder) buildNode(n *html.Node, parent *Style) []*Box {
 			label = map[string]string{"submit": "Submit", "reset": "Reset"}[t]
 		}
 		if (t == "submit" || t == "reset" || t == "button") && label != "" {
-			k := bd.newBox(kText, nil, textStyle(st))
+			k := bd.newBox(kText, nil, bd.textStyle(st))
 			k.text = label
 			kids = append(kids, k)
 		}
@@ -936,7 +968,7 @@ func (bd *builder) firstLetter(kids []*Box, parent *Box, fl *Style) ([]*Box, boo
 			}
 			box := bd.newBox(kindOf(fl), nil, fl)
 			box.pseudo = "first-letter"
-			t := bd.newBox(kText, nil, textStyle(fl))
+			t := bd.newBox(kText, nil, bd.textStyle(fl))
 			t.text, t.parent = letter, box
 			box.kids = []*Box{t}
 			box.parent = parent
@@ -1226,7 +1258,7 @@ func (bd *builder) inlineMarker(b *Box) []*Box {
 	ms.Display, ms.WSCollapse, ms.NoWrap = "inline", "preserve", true
 	m := bd.newBox(kInline, nil, ms)
 	m.pseudo = "marker"
-	tb := bd.newBox(kText, nil, textStyle(ms))
+	tb := bd.newBox(kText, nil, bd.textStyle(ms))
 	tb.text, tb.parent = t, m
 	m.kids = []*Box{tb}
 	return []*Box{m}
@@ -1267,7 +1299,7 @@ func (bd *builder) pseudoBox(n *html.Node, st, ms *Style, which string) []*Box {
 				ib.intrW, ib.intrH = iw*st.scale/res, ih*st.scale/res
 				ib.parent = b
 				if text.Len() > 0 {
-					t := bd.newBox(kText, nil, textStyle(st))
+					t := bd.newBox(kText, nil, bd.textStyle(st))
 					t.text, t.parent = text.String(), b
 					b.kids = append(b.kids, t)
 					text.Reset()
@@ -1281,7 +1313,7 @@ func (bd *builder) pseudoBox(n *html.Node, st, ms *Style, which string) []*Box {
 		}
 	}
 	if text.Len() > 0 {
-		t := bd.newBox(kText, nil, textStyle(st))
+		t := bd.newBox(kText, nil, bd.textStyle(st))
 		t.text, t.parent = text.String(), b
 		b.kids = append(b.kids, t)
 	}
@@ -1357,7 +1389,7 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 			} else {
 				b.kind = kInline
 			}
-			t := bd.newBox(kText, nil, textStyle(st))
+			t := bd.newBox(kText, nil, bd.textStyle(st))
 			t.text, t.parent = alt, b
 			b.kids = []*Box{t}
 			bd.fixup(b)
@@ -1402,7 +1434,9 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 		w, _ := strconv.ParseFloat(strings.TrimSuffix(attrVal(n, "width"), "px"), 64)
 		h, _ := strconv.ParseFloat(strings.TrimSuffix(attrVal(n, "height"), "px"), 64)
 		// The aspect ratio comes from the viewBox, or a width and height.
-		b.noRatio = (w == 0 || h == 0) && len(strings.Fields(attrVal(n, "viewBox"))) == 0
+		// A viewBox with an error, or of no size, gives none.
+		vb := strings.Fields(strings.ReplaceAll(attrVal(n, "viewBox"), ",", " "))
+		b.noRatio = (w == 0 || h == 0) && !(len(vb) == 4 && svgNum(vb[2]) > 0 && svgNum(vb[3]) > 0)
 		if w == 0 || h == 0 {
 			if f := strings.Fields(strings.ReplaceAll(attrVal(n, "viewBox"), ",", " ")); len(f) == 4 {
 				vw, _ := strconv.ParseFloat(f[2], 64)
@@ -1522,7 +1556,7 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 					// Without its image it shows its alternative
 					// text, as an img does, in the display it has.
 					k := bd.newBox(kindOf(st), n, st)
-					t := bd.newBox(kText, nil, textStyle(st))
+					t := bd.newBox(kText, nil, bd.textStyle(st))
 					t.text, t.parent = alt, k
 					k.kids = []*Box{t}
 					bd.fixup(k)
@@ -1537,7 +1571,12 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 		case "password":
 			b.ctl = CtlPassword
 			b.ctlText = strings.Repeat("•", len([]rune(bd.d.inputValue(n))))
-		case "range", "color", "date", "time", "datetime-local", "month", "week":
+		case "range":
+			// A slider 129px wide, as in browsers.
+			b.ctl = CtlRange
+			b.gauge = bd.d.rangeFill(n)
+			b.intrW = 129 * sc
+		case "color", "date", "time", "datetime-local", "month", "week":
 			b.ctl = CtlText
 			b.ctlText = bd.d.inputValue(n)
 		default:
@@ -1553,10 +1592,6 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 			} else if v, ok := numberFieldSize(n); ok && t == "number" {
 				b.intrW = float64(v) * 7 * sc
 			}
-		}
-		if t == "range" {
-			// A slider 129px wide, as in browsers.
-			b.intrW = 129 * sc
 		}
 		return b
 	case atom.Textarea:
@@ -1910,6 +1945,10 @@ func (bd *builder) insideMarker(b *Box) {
 func (bd *builder) anonBlock(parent *Box, kids []*Box) *Box {
 	st := parent.st.inherit()
 	st.Display = "block"
+	if parent.kind == kBlock {
+		// The unicode-bidi of a block container is for all its lines.
+		st.UnicodeBidi = parent.st.UnicodeBidi
+	}
 	a := bd.newBox(kBlock, nil, st)
 	a.parent = parent
 	a.kids = kids

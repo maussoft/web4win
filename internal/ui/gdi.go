@@ -7,6 +7,7 @@ import (
 	"image"
 	"math"
 	"runtime"
+	"slices"
 	"strings"
 	"syscall"
 	"unsafe"
@@ -33,8 +34,10 @@ type gdiFont struct {
 	fs               *gdiFonts
 	h                uintptr
 	asc, desc, lineH float64
+	em               float64 // the size
 	widths           map[string]float64
-	ul               *[2]float64 // the position and thickness of underlines, once known
+	ul               *[2]float64     // the position and thickness of underlines, once known
+	by               engine.FontDesc // what it was found by, see Scaled
 }
 
 // Underline implements engine.Underliner, with the underline metrics of
@@ -57,9 +60,29 @@ func (f *gdiFont) Underline() (pos, thick float64, ok bool) {
 	return f.ul[0], f.ul[1], f.ul[1] > 0
 }
 
+// Scaled implements engine.ScalableFont.
+func (f *gdiFont) Scaled(k float64) engine.Font {
+	d := f.by
+	d.Size = math.Max(1, d.Size) * k
+	return f.fs.Font(d)
+}
+
 func (f *gdiFont) Ascent() float64     { return f.asc }
 func (f *gdiFont) Descent() float64    { return f.desc }
 func (f *gdiFont) LineHeight() float64 { return f.lineH }
+
+// Upright implements engine.UprightFont. GDI does not tell the vertical
+// advances of a font: an ideograph has the em, in the middle of the ascent
+// and descent, and other characters have the ascent and descent.
+func (f *gdiFont) Upright(s string) (adv, base float64) {
+	for _, r := range s {
+		if engine.WideRune(r) && f.em > 0 {
+			return f.em, math.Round((f.em-f.asc-f.desc)/2 + f.asc)
+		}
+		break
+	}
+	return f.asc + f.desc, f.asc
+}
 
 func (f *gdiFont) Width(s string) float64 {
 	if w, ok := f.widths[s]; ok {
@@ -218,9 +241,13 @@ func (fs *gdiFonts) resolve(families []string) string {
 // Font implements engine.FontSource.
 func (fs *gdiFonts) Font(d engine.FontDesc) engine.Font {
 	if d.Web != nil {
+		full := d
 		w, rest := pickWeb(d)
 		if w != nil {
 			if f := fs.webFont(d, w); f != nil {
+				if gf, ok := f.(*gdiFont); ok {
+					gf.by = full
+				}
 				return f
 			}
 		}
@@ -242,13 +269,14 @@ func (fs *gdiFonts) Font(d engine.FontDesc) engine.Font {
 	fs.selectFont(h)
 	var tm textMetric
 	procGetTextMetricsW.Call(fs.dc, uintptr(unsafe.Pointer(&tm)))
-	f := &gdiFont{fs: fs, h: h, asc: float64(tm.Ascent), desc: float64(tm.Descent),
+	f := &gdiFont{fs: fs, h: h, em: float64(px), asc: float64(tm.Ascent), desc: float64(tm.Descent),
 		lineH: float64(tm.Height + tm.ExternalLeading), widths: map[string]float64{}}
 	// The normal line height of browsers is close to the font's height;
 	// some fonts have none of the external leading.
 	if f.lineH < float64(px)*1.1 {
 		f.lineH = math.Round(float64(px) * 1.15)
 	}
+	f.by = d
 	fs.cache[key] = f
 	return f
 }
@@ -285,6 +313,9 @@ type dib struct {
 	dc   uintptr
 	w, h int
 	size int
+	// parts are the parts of an image that have something to draw, see
+	// visibleParts.
+	parts []image.Rectangle
 }
 
 // imageCache holds images scaled to the size they are drawn at, as DIB
@@ -373,6 +404,7 @@ func (c *imageCache) get(img image.Image, w, h int, pixelated bool) *dib {
 		}
 	}
 	procGdiFlush.Call()
+	d.parts = visibleParts(rgba)
 	c.m[k] = d
 	c.used[k] = true
 	c.bytes += d.size
@@ -414,6 +446,40 @@ type gdiPainter struct {
 	shape  *dib // a bitmap for antialiased shapes, reused
 	shBuf  []byte
 	org    image.Point // the logical point at the device origin of hdc
+	spare  []spareDIB  // the bitmaps of small layers that are done, for the next
+}
+
+// spareDIB is a bitmap that takeDIB returns again.
+type spareDIB struct {
+	*dib
+	buf []byte
+}
+
+// takeDIB returns a bitmap of w by h pixels, which still has what was
+// drawn in it before when it is one that keepDIB was given.
+func (p *gdiPainter) takeDIB(w, h int) (d *dib, buf []byte, used bool) {
+	for i, s := range p.spare {
+		if s.w == w && s.h == h {
+			p.spare = slices.Delete(p.spare, i, i+1)
+			return s.dib, s.buf, true
+		}
+	}
+	d, buf = newDIB(w, h)
+	return d, buf, false
+}
+
+// keepDIB keeps a bitmap that takeDIB returned for the next time, or frees
+// it when it is large or there are enough.
+func (p *gdiPainter) keepDIB(d *dib, buf []byte) {
+	if d.w*d.h > 1<<18 {
+		d.free()
+		return
+	}
+	if len(p.spare) >= 12 {
+		p.spare[0].free()
+		p.spare = slices.Delete(p.spare, 0, 1)
+	}
+	p.spare = append(p.spare, spareDIB{d, buf})
 }
 
 // clipTo intersects the clip with rgn, in logical coordinates, and
@@ -436,6 +502,10 @@ func (p *gdiPainter) free() {
 		p.shape.free()
 		p.shape = nil
 	}
+	for _, s := range p.spare {
+		s.free()
+	}
+	p.spare = nil
 }
 
 const nullPen = 8
@@ -483,6 +553,24 @@ func (p *gdiPainter) smoothFill(figs []figure, c css.Color) {
 	if w <= 0 || h <= 0 || w*h > 16<<20 {
 		return
 	}
+	// Between the corners of a box all rows are the same: one is
+	// rasterized, and stretched over them, without the inside of a border.
+	if y0, y1 := steadyRows(figs, r); y1-y0 > 8 {
+		p.smoothRows(figs, image.Rect(r.Min.X, r.Min.Y, r.Max.X, y0), c, 0)
+		p.smoothRows(figs, image.Rect(r.Min.X, y0, r.Max.X, y0+1), c, y1-y0)
+		p.smoothRows(figs, image.Rect(r.Min.X, y1, r.Max.X, r.Max.Y), c, 0)
+		return
+	}
+	p.smoothRows(figs, r, c, 0)
+}
+
+// smoothRows fills the part of figures in the rows r for smoothFill. With
+// repeat above 0, r is one row, which is repeated that many times down.
+func (p *gdiPainter) smoothRows(figs []figure, r image.Rectangle, c css.Color, repeat int) {
+	w, h := r.Dx(), r.Dy()
+	if w <= 0 || h <= 0 {
+		return
+	}
 	cov := p.cov.rasterize(figs, r)
 	if p.shape == nil || p.shape.w < w || p.shape.h < h {
 		bw, bh := w, h
@@ -509,7 +597,34 @@ func (p *gdiPainter) smoothFill(figs []figure, c css.Color) {
 		}
 	}
 	blend := uintptr(255<<16 | 1<<24) // AC_SRC_OVER, constant 255, AC_SRC_ALPHA
-	procAlphaBlend.Call(p.hdc, uintptr(r.Min.X), uintptr(r.Min.Y), uintptr(w), uintptr(h), p.shape.dc, 0, 0, uintptr(w), uintptr(h), blend)
+	if repeat == 0 {
+		procAlphaBlend.Call(p.hdc, uintptr(r.Min.X), uintptr(r.Min.Y), uintptr(w), uintptr(h), p.shape.dc, 0, 0, uintptr(w), uintptr(h), blend)
+		return
+	}
+	// The runs of pixels that are covered in full, in part and not at all.
+	kind := func(v byte) int {
+		switch {
+		case v == 0:
+			return 0
+		case v == 255 && c.A == 255:
+			return 2
+		}
+		return 1
+	}
+	for x := 0; x < w; {
+		k, x1 := kind(cov[x]), x+1
+		for x1 < w && kind(cov[x1]) == k {
+			x1++
+		}
+		switch k {
+		case 1:
+			procAlphaBlend.Call(p.hdc, uintptr(r.Min.X+x), uintptr(r.Min.Y), uintptr(x1-x), uintptr(repeat), p.shape.dc, uintptr(x), 0, uintptr(x1-x), 1, blend)
+		case 2:
+			rc := struct{ l, t, r, b int32 }{int32(r.Min.X + x), int32(r.Min.Y), int32(r.Min.X + x1), int32(r.Min.Y + repeat)}
+			procFillRect.Call(p.hdc, uintptr(unsafe.Pointer(&rc)), solidBrush(cref(c)))
+		}
+		x = x1
+	}
 }
 
 // figurePoints returns the points of a polygon as a figure in device
@@ -611,22 +726,29 @@ func (p *gdiPainter) blendLayer(ops []engine.Op, mode string, sx, sy, alpha floa
 		return
 	}
 	// Only where the operations draw.
-	x0, y0, x1, y1 := opsBounds(ops, sx, sy)
+	x0, y0, x1, y1 := engine.OpsBounds(ops, sx, sy)
 	l, t := max(int(clip.l), int(math.Floor(x0))), max(int(clip.t), int(math.Floor(y0)))
 	w, h := min(int(clip.r), int(math.Ceil(x1)))-l, min(int(clip.b), int(math.Ceil(y1)))-t
 	if w <= 0 || h <= 0 || w*h > 8<<20 {
 		return
 	}
+	if w*h < 1<<17 {
+		// Mostly a translucent text: a little larger, where nothing is
+		// drawn, so that the next one fits in the same bitmaps.
+		w, h = (w+63)&^63, (h+15)&^15
+	}
 	var dibs [3]*dib
 	var bufs [3][]byte
 	for k := range dibs {
-		if dibs[k], bufs[k] = newDIB(w, h); dibs[k] == nil {
-			for _, d := range dibs[:k] {
-				d.free()
-			}
+		var used bool
+		if dibs[k], bufs[k], used = p.takeDIB(w, h); dibs[k] == nil {
 			return
 		}
-		defer dibs[k].free()
+		defer p.keepDIB(dibs[k], bufs[k])
+		if used && k == 1 {
+			procGdiFlush.Call()
+			clear(bufs[k])
+		}
 	}
 	// The backdrop, and the layer on black and on white.
 	procBitBlt.Call(dibs[0].dc, 0, 0, uintptr(w), uintptr(h), p.hdc, uintptr(l), uintptr(t), srcCopy)
@@ -641,9 +763,11 @@ func (p *gdiPainter) blendLayer(ops []engine.Op, mode string, sx, sy, alpha floa
 		moved[k] = o
 	}
 	for k := 1; k <= 2; k++ {
+		saved, _, _ := procSaveDC.Call(dibs[k].dc)
 		sub := &gdiPainter{hdc: dibs[k].dc, images: p.images}
 		sub.paint(moved, sx+float64(l), sy+float64(t))
 		sub.free()
+		procRestoreDC.Call(dibs[k].dc, saved)
 	}
 	procGdiFlush.Call()
 	back, black, white := bufs[0], bufs[1], bufs[2]
@@ -687,45 +811,6 @@ func blendOpaque(mode string, cb, cs [3]float64, a float64) [3]float64 {
 	return out
 }
 
-// opsBounds returns the area that ops draw in, scrolled by (sx, sy).
-func opsBounds(ops []engine.Op, sx, sy float64) (x0, y0, x1, y1 float64) {
-	x0, y0, x1, y1 = math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
-	add := func(x, y float64) {
-		x0, y0, x1, y1 = min(x0, x-sx), min(y0, y-sy), max(x1, x-sx), max(y1, y-sy)
-	}
-	for _, o := range ops {
-		switch o.Kind {
-		case engine.OpFill, engine.OpImage, engine.OpEllipse, engine.OpStroke, engine.OpMask:
-			add(o.R.X, o.R.Y)
-			add(o.R.X+o.R.W, o.R.Y+o.R.H)
-		case engine.OpPoly:
-			for _, pt := range o.Pts {
-				add(pt.X, pt.Y)
-			}
-			for _, m := range o.More {
-				for _, pt := range m {
-					add(pt.X, pt.Y)
-				}
-			}
-		case engine.OpText:
-			if o.Font != nil {
-				// With room for glyphs that reach out of their advance.
-				pad := o.Font.Ascent() + o.Font.Descent() + o.Width
-				w := o.Font.Width(o.Text) + o.Spacing*float64(len([]rune(o.Text)))
-				if o.Rot%4 != 0 {
-					// Turned about its origin, any way.
-					add(o.X-w-pad, o.Y-w-pad)
-					add(o.X+w+pad, o.Y+w+pad)
-					continue
-				}
-				add(o.X-pad, o.Y-pad)
-				add(o.X+w+pad, o.Y+pad)
-			}
-		}
-	}
-	return
-}
-
 // filterLayer paints the operations ops of a layer with filters or a
 // mask, see engine.OpLayer, with opacity alpha and the blend mode mode
 // ("" or "normal" for none). They are drawn twice, on black and on white,
@@ -740,7 +825,7 @@ func (p *gdiPainter) filterLayer(ops []engine.Op, fs []engine.Filter, mask *engi
 	// Where the operations draw and the filters reach from there, in the
 	// clip and as far around it as the filters take the pixels from.
 	m := engine.FilterMargin(fs)
-	x0, y0, x1, y1 := opsBounds(ops, sx, sy)
+	x0, y0, x1, y1 := engine.OpsBounds(ops, sx, sy)
 	if r, ok := engine.FilterRegion(fs); ok {
 		// An SVG filter can draw in all of its region.
 		x0, y0 = min(x0, r.X-sx), min(y0, r.Y-sy)
@@ -1027,6 +1112,10 @@ func (p *gdiPainter) paint(ops []engine.Op, sx0, sy0 float64) {
 	procSetBkMode.Call(hdc, 1)     // TRANSPARENT
 	procSetTextAlign.Call(hdc, 24) // TA_BASELINE | TA_LEFT
 	depth := 0
+	// The font that is selected, and those to come back to when the clips
+	// around end: selecting a font again takes time too.
+	var font uintptr
+	var fonts []uintptr
 	masking := false // in a mask, whose text makes a path to clip to
 	// Layers are not composited here: their opacity fades each operation,
 	// which is the same unless they overlap.
@@ -1109,6 +1198,7 @@ func (p *gdiPainter) paint(ops []engine.Op, sx0, sy0 float64) {
 		case engine.OpMask:
 			procSaveDC.Call(hdc)
 			depth++
+			fonts = append(fonts, font)
 			procIntersectClipRect.Call(hdc, uintptr(rnd(op.R.X-sx)), uintptr(rnd(op.R.Y-sy)), uintptr(rnd(op.R.X+op.R.W-sx)), uintptr(rnd(op.R.Y+op.R.H-sy)))
 			procBeginPath.Call(hdc)
 			masking = true
@@ -1129,6 +1219,7 @@ func (p *gdiPainter) paint(ops []engine.Op, sx0, sy0 float64) {
 			}
 			procSaveDC.Call(hdc)
 			depth++
+			fonts = append(fonts, font)
 			procIntersectClipRect.Call(hdc, uintptr(rnd(op.R.X-sx)), uintptr(rnd(op.R.Y-sy)), uintptr(rnd(op.R.X+op.R.W-sx)), uintptr(rnd(op.R.Y+op.R.H-sy)))
 			if len(op.Pts) >= 3 {
 				pts := gdiPoints(op.Pts, sx, sy)
@@ -1141,6 +1232,7 @@ func (p *gdiPainter) paint(ops []engine.Op, sx0, sy0 float64) {
 			if depth > 0 {
 				procRestoreDC.Call(hdc, ^uintptr(0)) // -1
 				depth--
+				font, fonts = fonts[depth], fonts[:depth]
 				procSetBkMode.Call(hdc, 1)
 				procSetTextAlign.Call(hdc, 24)
 			}
@@ -1271,7 +1363,10 @@ func (p *gdiPainter) paint(ops []engine.Op, sx0, sy0 float64) {
 			if len(u) == 0 {
 				continue
 			}
-			procSelectObject.Call(hdc, f.h)
+			if f.h != font {
+				procSelectObject.Call(hdc, f.h)
+				font = f.h
+			}
 			procSetTextColor.Call(hdc, uintptr(cref(op.Color)))
 			// A right-to-left run is in logical order: Windows lays it
 			// out right to left, and shapes Arabic.
@@ -1287,11 +1382,22 @@ func (p *gdiPainter) paint(ops []engine.Op, sx0, sy0 float64) {
 				// also of a right-to-left run: the language pack gives
 				// them to Uniscribe as its logical widths.
 				adv = spacedAdvances(op.Text, f.extents(u), op.X-sx-math.Round(op.X-sx), op.Spacing, engine.Spaced)
+			}
+			if t, ok := engine.OverrideText(op.Text, op.RTL); ok {
+				// Against the direction of its letters: the characters
+				// that override it take no room.
+				u = utf16(t)
+				if adv != nil {
+					adv = append(append([]int32{0}, adv...), 0)
+				}
+			}
+			if adv != nil {
 				dx = uintptr(unsafe.Pointer(&adv[0]))
 			}
-			if op.Rot%4 != 0 {
-				// Turned about its origin, as in vertical text.
-				turnText(hdc, float64(rnd(op.X-sx)), float64(rnd(op.Y-sy)), op.Rot%4)
+			if op.Rot%4 != 0 || op.ScaleX > 0 {
+				// Turned about its origin or made narrower, as in vertical
+				// text.
+				turnText(hdc, float64(rnd(op.X-sx)), float64(rnd(op.Y-sy)), op.Rot%4, op.ScaleX)
 			}
 			if op.Color.A > 0 {
 				procExtTextOutW.Call(hdc, uintptr(rnd(op.X-sx)), uintptr(rnd(op.Y-sy)), opts, 0, uintptr(unsafe.Pointer(&u[0])), uintptr(len(u)), dx)
@@ -1308,8 +1414,8 @@ func (p *gdiPainter) paint(ops []engine.Op, sx0, sy0 float64) {
 				deleteObject(pen)
 			}
 			runtime.KeepAlive(adv) // dx points into it
-			if op.Rot%4 != 0 {
-				turnText(hdc, 0, 0, 0)
+			if op.Rot%4 != 0 || op.ScaleX > 0 {
+				turnText(hdc, 0, 0, 0, 0)
 			}
 		case engine.OpImage:
 			x0, y0 := rnd(op.R.X-sx), rnd(op.R.Y-sy)
@@ -1328,7 +1434,9 @@ func (p *gdiPainter) paint(ops []engine.Op, sx0, sy0 float64) {
 				continue
 			}
 			blend := uintptr(min(255, a))<<16 | 1<<24
-			procAlphaBlend.Call(hdc, uintptr(x0), uintptr(y0), uintptr(w), uintptr(h), d.dc, 0, 0, uintptr(w), uintptr(h), blend)
+			for _, r := range d.parts {
+				procAlphaBlend.Call(hdc, uintptr(int(x0)+r.Min.X), uintptr(int(y0)+r.Min.Y), uintptr(r.Dx()), uintptr(r.Dy()), d.dc, uintptr(r.Min.X), uintptr(r.Min.Y), uintptr(r.Dx()), uintptr(r.Dy()), blend)
+			}
 		}
 	}
 	for ; depth > 0; depth-- {
@@ -1337,16 +1445,37 @@ func (p *gdiPainter) paint(ops []engine.Op, sx0, sy0 float64) {
 }
 
 // turnText turns what is drawn next on hdc rot quarter turns clockwise
-// about (x, y); with rot 0 it undoes that.
-func turnText(hdc uintptr, x, y float64, rot uint8) {
-	if rot == 0 {
+// about (x, y), made narrower by scale along its baseline when that is not
+// 0; with rot and scale 0 it undoes that.
+func turnText(hdc uintptr, x, y float64, rot uint8, scale float64) {
+	if rot == 0 && scale == 0 {
 		procModifyWorldTransform.Call(hdc, 0, 1) // MWT_IDENTITY
 		procSetGraphicsMode.Call(hdc, 1)         // GM_COMPATIBLE
 		return
 	}
 	s, c := math.Sincos(float64(rot) * math.Pi / 2)
 	s, c = math.Round(s), math.Round(c)
-	xf := [6]float32{float32(c), float32(s), float32(-s), float32(c), float32(x - c*x + s*y), float32(y - s*x - c*y)}
+	k := 1.0
+	if scale > 0 {
+		k = scale
+	}
+	xf := [6]float32{float32(c * k), float32(s * k), float32(-s), float32(c), float32(x - c*k*x + s*y), float32(y - s*k*x - c*y)}
 	procSetGraphicsMode.Call(hdc, 2) // GM_ADVANCED
 	procSetWorldTransform.Call(hdc, uintptr(unsafe.Pointer(&xf[0])))
+}
+
+// DrawOps implements engine.OpDrawer.
+func (fs *gdiFonts) DrawOps(ops []engine.Op, w, h int) *image.RGBA {
+	p := &gdiPainter{images: newImageCache()}
+	defer p.images.clear()
+	px, d, ok := p.drawRGBA(ops, 0, 0, 0, 0, w, h)
+	if !ok {
+		return nil
+	}
+	d.free()
+	m := image.NewRGBA(image.Rect(0, 0, w, h))
+	for i, v := range px {
+		m.Pix[i] = uint8(math.Round(float64(v) * 255))
+	}
+	return m
 }

@@ -54,6 +54,7 @@ type Document struct {
 	tiles      map[tileKey]image.Image    // small background images repeated
 	biSlices   map[biSliceKey]image.Image // the parts of border images, see imageSlice
 	grads      map[gradKey]image.Image    // gradients drawn at a size
+	shadowImgs map[shadowKey]*image.RGBA  // the shadows of boxes, see shadowImage
 	xml        bool                       // parsed as XML: element names are case-sensitive
 	URL        string
 	baseURL    string
@@ -63,6 +64,7 @@ type Document struct {
 	// Visited reports whether a URL is in the history, for :visited
 	// besides the page itself; nil for none.
 	Visited func(url string) bool
+	visits  map[string]visitState // of the links by href, see linkVisited
 	// The shadow trees by host, in tree order, and the nodes assigned to
 	// the slots in them, see shadowdom.go.
 	shadows    map[*html.Node]*shadowTree
@@ -106,17 +108,26 @@ type Document struct {
 	// stored, for image-orientation: none.
 	unoriented map[string]image.Image
 	wanted     map[string]bool
-	svgs       map[svgKey]image.Image // inline <svg> drawn, see inlineSVG
+	svgs       map[svgKey]image.Image // SVG images drawn at their size
+	svgLayers  map[svgKey]svgLayers   // inline <svg> drawn, see inlineSVG
 	svgData    map[string]string      // the images of SVG <image> elements as data: URLs, see svgImageData
 	// The elements of SVG files that clip-path and mask-image refer to,
 	// by their markup; see svgTree.
 	svgTrees map[string]*html.Node
+	svgFiles map[*html.Node]*Document  // the documents of those, by root
 	linked   map[linkedKey]image.Image // see linkedImage
 	// The fonts of the last layout, which draw the text of SVG images,
 	// and the documents of those images, by their markup; see
 	// svgImageSource.
 	fonts   FontSource
 	svgDocs map[string]*Document
+	// How deep the document is in SVG images, see maxImageDepth.
+	imageDepth int
+	target     *html.Node // of the fragment of the URL of an SVG image
+	// The foreignObjects being drawn, in each other, see fobject.go, and
+	// the links in those of the inline <svg>s drawn.
+	foreign   int
+	foreignIn []*html.Node
 
 	// The web fonts, see fontface.go.
 	faces     []*fontFace
@@ -506,7 +517,7 @@ func (d *Document) SetImage(u string, img image.Image) {
 // failed.
 func (d *Document) SetImageData(u string, img image.Image, data []byte) {
 	// Inline SVG may use what it refers to in the file.
-	d.svgs = nil
+	d.svgs, d.svgLayers = nil, nil
 	for _, c := range d.subDocs() {
 		c.SetImageData(u, img, data)
 	}
@@ -526,7 +537,7 @@ func (d *Document) SetImageData(u string, img image.Image, data []byte) {
 		}
 	}
 	// Inline SVG drawn before is drawn again, with the image.
-	d.svgs = nil
+	d.svgs, d.svgLayers = nil, nil
 	if img == nil {
 		d.failed[u] = true
 		return
@@ -927,14 +938,16 @@ func (d *Document) cascade(fonts FontSource, vw, vh, scale float64) {
 	if changed {
 		d.fontCache, d.featVals = nil, nil
 	}
-	if d.styles != nil && !changed && key == d.styleKey {
+	if d.styles != nil && !changed && key == d.styleKey && !d.visitsChanged() {
 		return
 	}
 	d.styleKey = key
 	d.styles = map[*html.Node]*nodeStyle{}
+	d.visits = nil
 	d.cqSizesUsed, d.cqAny = false, false
 	d.index.container = func(conds [][]css.ContainerCond, n *html.Node) bool { return d.containerMatch(conds, n, nil) }
 	d.index.ctx.targetCurrent = map[*html.Node]bool{}
+	d.index.ctx.target = d.target
 	for _, t := range d.shadowList {
 		t.index.container, t.index.ctx.targetCurrent = d.index.container, d.index.ctx.targetCurrent
 	}
@@ -956,6 +969,62 @@ type cascader struct {
 	buf, vbuf []*compiledRule
 	anc       ancestorFilter // of the element being styled
 	tree      *shadowTree    // of the elements being styled, nil for the document
+	alone     bool           // only the element itself is styled, not its content
+	// shared holds the styles that other elements can have too, see
+	// shareKey, and key the room for its keys.
+	shared map[shareKey]*nodeStyle
+	key    []byte
+}
+
+// shareKey is what the style of most elements is made of: the style of
+// the parent and the element's name, language, rules, presentational
+// hints and style attribute, as appendShareKey writes them. Elements with
+// the same key, such as the cells of a column, share one style.
+type shareKey struct {
+	parent *Style
+	rest   string
+}
+
+// appendShareKey appends to b what the style of c is made of besides the
+// style of its parent. ok is false when it depends on more.
+func appendShareKey(b []byte, c *html.Node, rules []*compiledRule, hints []css.Decl) (key []byte, ok bool) {
+	if c.DataAtom == atom.Html || c.DataAtom == atom.Details || c.DataAtom == atom.Legend {
+		return b, false
+	}
+	str := func(s string) { b = append(append(b, s...), 0) }
+	str(c.Namespace)
+	str(c.Data)
+	str(attrVal(c, langAttr))
+	if c.DataAtom == atom.Input {
+		str(attrVal(c, "type"))
+	}
+	for _, r := range rules {
+		if r.cq != nil || r.inner {
+			return b, false
+		}
+		b = strconv.AppendInt(b, int64(r.order), 36)
+		if r.prox != 0 {
+			b = strconv.AppendInt(append(b, '~'), int64(r.prox), 36)
+		}
+		b = append(b, ',')
+	}
+	for _, h := range hints {
+		str(h.Prop)
+		str(h.Value)
+	}
+	b = append(b, 0)
+	return append(b, attrVal(c, "style")...), true
+}
+
+// shares tells whether the style ns, of an element with a share key, does
+// for the others with that key.
+func (ns *nodeStyle) shares(elem *elemCtx) bool {
+	st := ns.st
+	if ns.scrollGroup != nil || ns.scrollMarker != nil || ns.columnMarker != nil || ns.scrollButtons != [4]*Style{} || ns.layoutStates {
+		return false
+	}
+	// Decorations are found back by the style of their box.
+	return !elem.used && st.Deco == 0 && st.containerType == 0 && !st.ScrollTargetGroup
 }
 
 // kids computes the styles of the children of n, whose style is parent,
@@ -1036,9 +1105,25 @@ func (cx *cascader) element(c *html.Node, parent *Style, root bool, legend *bool
 		d.cqInline = d.cqInline || hasCQUnit(sa)
 	}
 	h := hints(c, parent.units(), d.container)
-	elem := &elemCtx{c, d.xml}
+	if c.Namespace == "svg" && (c.Data != "svg" || cx.alone) {
+		h = append(h, svgHints(c)...)
+	}
+	link := d.visitedLink(c)
+	key, share := []byte(nil), false
+	if !root && link == nil && cx.tree == nil && d.shadows[c] == nil {
+		key, share = appendShareKey(cx.key[:0], c, buf, h)
+		cx.key = key
+	}
+	if share {
+		if ns := cx.shared[shareKey{parent, string(key)}]; ns != nil {
+			d.styles[c] = ns
+			cx.descend(c, ns.st)
+			return
+		}
+	}
+	elem := &elemCtx{n: c, xml: d.xml}
 	st := computeStyle(declsFor(buf, inl, h, "", d.baseURL), parent, elem)
-	if link := d.visitedLink(c); link != nil {
+	if link != nil {
 		ix := d.index
 		if cx.tree != nil {
 			ix = cx.tree.index
@@ -1140,7 +1225,18 @@ func (cx *cascader) element(c *html.Node, parent *Style, root bool, legend *bool
 		ns.details = d.detailsContent(c, buf, st, elem)
 	}
 	d.styles[c] = ns
-	if st.Display != "none" {
+	if share && ns.shares(elem) {
+		if cx.shared == nil {
+			cx.shared = map[shareKey]*nodeStyle{}
+		}
+		cx.shared[shareKey{parent, string(key)}] = ns
+	}
+	cx.descend(c, st)
+}
+
+// descend computes the styles of the descendants of c, whose style is st.
+func (cx *cascader) descend(c *html.Node, st *Style) {
+	if st.Display != "none" && !cx.alone {
 		cx.anc.push(c)
 		cx.kids(c, st)
 		cx.anc.pop()

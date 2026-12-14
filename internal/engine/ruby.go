@@ -9,7 +9,7 @@ import (
 	"github.com/maussoft/web4win/internal/css"
 )
 
-// Ruby layout (CSS Ruby 1), in horizontal writing modes.
+// Ruby layout (CSS Ruby 1), in the frame of the lines (see writing.go).
 //
 // The children of a ruby container are paired: each base with the
 // annotations of the same index in each level. A base with annotations
@@ -380,9 +380,13 @@ func (bd *builder) rubyColumn(ruby *Box, base, annos []*Box, levels []rubyLevel)
 		ast.Display = "block"
 		ast.TextAlign, ast.TextAlignLast = rubyTextAlign(a.st.RubyAlign), ""
 		ast.TextIndent = css.Px(0)
-		// The vertical margins of the annotation keep it from the base
-		// and the line next to it.
-		ast.Padding[0], ast.Padding[2] = a.st.Margin[0], a.st.Margin[2]
+		// The margins of the annotation across the line keep it from the
+		// base and the line next to it.
+		s := 0
+		if a.st.WritingMode != "" && a.st.WritingMode != "horizontal-tb" {
+			s = 1
+		}
+		ast.Padding[s], ast.Padding[s+2] = a.st.Margin[s], a.st.Margin[s+2]
 		ab := bd.newBox(kBlock, nil, ast)
 		ab.inlineFC = true
 		ab.kids = []*Box{a}
@@ -519,7 +523,7 @@ func (l *layouter) layoutRubyColumn(c *Box) {
 	if !base.hasBase {
 		// An empty base still has the height of a line.
 		f := l.font(base.st)
-		a, d := f.Ascent(), f.Descent()
+		a, d := base.fontExtent(f)
 		lh := base.st.lineHeightPx(f.LineHeight())
 		base.h = lh
 		base.baseline = base.y + (lh-(a+d))/2 + a
@@ -627,7 +631,8 @@ func rubyBaseEdges(l *layouter, base *Box) (float64, float64) {
 		if len(base.lines) > 0 {
 			bl = base.lines[0].baseline
 		}
-		return bl - f.Ascent(), bl + f.Descent()
+		a, d := base.fontExtent(f)
+		return bl - a, bl + d
 	}
 	return top, bottom
 }

@@ -46,7 +46,7 @@ type View struct {
 	// Callbacks to the window.
 	OnLink    func(l *engine.Link, where int)
 	OnHover   func(url string)
-	OnControl func(c *engine.Control)
+	OnControl func(c *engine.Control, x, y float64) // x, y is where it is clicked, as its rectangles are
 	OnSubmit  func(n *html.Node)
 	OnEdit    func(n *html.Node, text string)
 	OnResize  func()
@@ -240,7 +240,8 @@ func (v *View) events() {
 		pt := p.Pos()
 		x, y := float64(pt.X), float64(pt.Y)
 		if c := v.ControlAt(x, y); c != nil && v.OnControl != nil {
-			v.OnControl(c)
+			px, py := v.OnPage(c, x, y)
+			v.OnControl(c, px, py)
 			return
 		}
 		if l := v.LinkAt(x, y); l != nil && v.OnLink != nil {
@@ -479,7 +480,7 @@ func (v *View) paint() {
 	if v.Page() != nil {
 		gp := &gdiPainter{hdc: v.memDC, images: v.images}
 		// Only the operations that can be on screen.
-		gp.paint(app.VisibleOps(v.Page().Ops, v.SY, float64(v.ch)), v.SX, v.SY)
+		gp.paint(visibleOps(v.Page().Ops, v.SY, float64(v.ch)), v.SX, v.SY)
 		gp.free()
 		if v.Selection.W > 0 {
 			gp2 := &gdiPainter{hdc: v.memDC}

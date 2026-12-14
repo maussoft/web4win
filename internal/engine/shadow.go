@@ -3,6 +3,8 @@ package engine
 import (
 	"image"
 	"math"
+	"slices"
+	"sync"
 
 	"github.com/maussoft/web4win/internal/css"
 )
@@ -83,12 +85,12 @@ func (p *painter) shadows(st *Style, g bgBox, inset bool) {
 
 // sliceShadows paints the shadows of a fragment of an inline box. When
 // box-decoration-break is slice, they are those of the whole box, cut at
-// the ends that are not the box's.
-func (p *painter) sliceShadows(st *Style, g bgBox, first, last bool, inset bool) {
+// the ends that are not the box's, the sides in cut.
+func (p *painter) sliceShadows(st *Style, g bgBox, cut [4]bool, inset bool) {
 	if len(st.Shadows) == 0 {
 		return
 	}
-	if first && last || st.DecoClone {
+	if cut == [4]bool{} || st.DecoClone {
 		p.shadows(st, g, inset)
 		return
 	}
@@ -96,19 +98,26 @@ func (p *painter) sliceShadows(st *Style, g bgBox, first, last bool, inset bool)
 	for _, sh := range st.Shadows {
 		e = max(e, math.Abs(sh.X)+math.Abs(sh.Spread)+2*sh.Blur+1)
 	}
-	o := g.r
-	clip := Rect{o.X - e, o.Y - e, o.W + 2*e, o.H + 2*e}
-	if !first {
-		g.r.X, g.r.W = g.r.X-e, g.r.W+e
-		clip.X, clip.W = o.X, clip.Right()-o.X
+	// The sides of the clip are those of the fragment where it is cut,
+	// where the box goes on.
+	var in, out [4]float64
+	for i, c := range cut {
+		if c {
+			out[i] = e
+		} else {
+			in[i] = e
+		}
 	}
-	if !last {
-		g.r.W += e
-		clip.W = o.Right() - clip.X
-	}
+	clip := growRect(g.r, in)
+	g.r = growRect(g.r, out)
 	p.pushClip(clip)
 	p.shadows(st, g, inset)
 	p.popClip()
+}
+
+// growRect returns r with each side moved out by by.
+func growRect(r Rect, by [4]float64) Rect {
+	return Rect{r.X - by[3], r.Y - by[0], r.W + by[1] + by[3], r.H + by[0] + by[2]}
 }
 
 // outerShadow paints a shadow outside the border box.
@@ -194,21 +203,62 @@ func (p *painter) shadowImage(b image.Rectangle, shape Rect, srad Radii, spts []
 	if b.Empty() || b.Dx()*b.Dy() > 1<<23 {
 		return
 	}
+	if spts != nil || cpts != nil {
+		p.emitShadow(b, shadowDraw(b, shape, srad, spts, blur, invert, clip, crad, cpts, clipOut, c))
+		return
+	}
+	// The boxes of a page often have the same shadow: it is drawn once for
+	// those of a size, at the same place within a pixel.
+	ox, oy := float64(b.Min.X), float64(b.Min.Y)
+	key := shadowKey{b.Dx(), b.Dy(), shape.Translate(-ox, -oy), clip.Translate(-ox, -oy), srad, crad, blur, invert, clipOut, c}
+	d := p.l.doc
+	img, ok := d.shadowImgs[key]
+	if !ok {
+		img = shadowDraw(b, shape, srad, nil, blur, invert, clip, crad, nil, clipOut, c)
+		if d.shadowImgs == nil || len(d.shadowImgs) > 256 {
+			d.shadowImgs = map[shadowKey]*image.RGBA{}
+		}
+		d.shadowImgs[key] = img
+	}
+	p.emitShadow(b, img)
+}
+
+// shadowKey is what a shadow drawn by shadowImage depends on: the size of
+// the image, and the rest relative to its top left corner.
+type shadowKey struct {
+	w, h            int
+	shape, clip     Rect
+	srad, crad      Radii
+	blur            float64
+	invert, clipOut bool
+	c               css.Color
+}
+
+// shadowDraw draws the shadow of shadowImage, or returns nil when nothing
+// of it shows.
+func shadowDraw(b image.Rectangle, shape Rect, srad Radii, spts []Point, blur float64, invert bool, clip Rect, crad Radii, cpts []Point, clipOut bool, c css.Color) *image.RGBA {
 	sigma := blur / 2
 	ext := 0
 	if sigma >= 0.25 {
 		ext = int(math.Ceil(sigma * 3))
 	}
-	e := b.Inset(-ext)
-	m := coverage(e, shape, srad, spts)
+	m := coverage(b.Inset(-ext), shape, srad, spts)
 	cm := coverage(b, clip, crad, cpts)
-	p.shadowPixels(b, m, sigma, invert, cm, clipOut, c)
+	return shadowPixels(b, m, sigma, invert, cm, clipOut, c)
 }
 
-// shadowPixels paints a shadow in the pixels b as an image: m is the
-// coverage of the shape in b and as far around it as a blur of sigma
-// reaches, cm that of the clip in b. See shadowImage.
-func (p *painter) shadowPixels(b image.Rectangle, m []float32, sigma float64, invert bool, cm []float32, clipOut bool, c css.Color) {
+// emitShadow paints img in the pixels b, if not nil.
+func (p *painter) emitShadow(b image.Rectangle, img *image.RGBA) {
+	if img != nil {
+		p.emit(Op{Kind: OpImage, R: Rect{float64(b.Min.X), float64(b.Min.Y), float64(b.Dx()), float64(b.Dy())}, Img: img})
+	}
+}
+
+// shadowPixels returns a shadow in the pixels b as an image, or nil when
+// nothing of it shows: m is the coverage of the shape in b and as far
+// around it as a blur of sigma reaches, cm that of the clip in b. See
+// shadowImage.
+func shadowPixels(b image.Rectangle, m []float32, sigma float64, invert bool, cm []float32, clipOut bool, c css.Color) *image.RGBA {
 	ext := 0
 	if sigma >= 0.25 {
 		ext = int(math.Ceil(sigma * 3))
@@ -221,30 +271,35 @@ func (p *painter) shadowPixels(b image.Rectangle, m []float32, sigma float64, in
 	img := image.NewRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
 	any := false
 	for y := range b.Dy() {
-		for x := range b.Dx() {
-			v := m[(y+ext)*e.Dx()+x+ext]
-			if invert {
-				v = 1 - v
-			}
-			k := cm[y*b.Dx()+x]
+		ms := m[(y+ext)*e.Dx()+ext:][:b.Dx()]
+		pix := img.Pix[y*img.Stride:][:img.Stride]
+		for x, k := range cm[y*b.Dx():][:b.Dx()] {
 			if clipOut {
 				k = 1 - k
+			}
+			if k == 0 {
+				continue
+			}
+			v := ms[x]
+			if invert {
+				v = 1 - v
 			}
 			al := max(0, min(1, float64(v*k))) * a
 			if al < 0.5 {
 				continue
 			}
 			any = true
-			i := y*img.Stride + x*4
-			img.Pix[i] = uint8(float64(c.R)*al/255 + 0.5)
-			img.Pix[i+1] = uint8(float64(c.G)*al/255 + 0.5)
-			img.Pix[i+2] = uint8(float64(c.B)*al/255 + 0.5)
-			img.Pix[i+3] = uint8(al + 0.5)
+			px := pix[x*4:][:4]
+			px[0] = uint8(float64(c.R)*al/255 + 0.5)
+			px[1] = uint8(float64(c.G)*al/255 + 0.5)
+			px[2] = uint8(float64(c.B)*al/255 + 0.5)
+			px[3] = uint8(al + 0.5)
 		}
 	}
-	if any {
-		p.emit(Op{Kind: OpImage, R: Rect{float64(b.Min.X), float64(b.Min.Y), float64(b.Dx()), float64(b.Dy())}, Img: img})
+	if !any {
+		return nil
 	}
+	return img
 }
 
 // coverage returns how much of each pixel of b is inside r with corners
@@ -290,6 +345,9 @@ func coverage(b image.Rectangle, r Rect, rad Radii, pts []Point) []float32 {
 	return maskCoverage(z, w, h)
 }
 
+// blurRoom has the room of blurs that are done, for the next.
+var blurRoom sync.Pool
+
 // gaussBlur blurs the w by h values in m, approximating a Gaussian blur of
 // standard deviation sigma with three box blurs.
 // GaussBlur blurs the w by h values m as a shadow is by blur radius
@@ -311,7 +369,13 @@ func gaussBlur(m []float32, w, h int, sigma float64) {
 	wu := wl + 2
 	mIdeal := (12*sigma*sigma - n*float64(wl*wl) - 4*n*float64(wl) - 3*n) / (-4*float64(wl) - 4)
 	mm := int(math.Round(mIdeal))
-	tmp := make([]float32, len(m))
+	room, _ := blurRoom.Get().(*[]float32)
+	if room == nil || cap(*room) < len(m) {
+		room = new([]float32)
+		*room = make([]float32, len(m))
+	}
+	defer blurRoom.Put(room)
+	tmp := (*room)[:len(m)] // each pass writes all of it
 	for i := range 3 {
 		size := wu
 		if i < mm {
@@ -321,31 +385,63 @@ func gaussBlur(m []float32, w, h int, sigma float64) {
 		if r <= 0 {
 			continue
 		}
-		boxBlur(m, tmp, w, h, r, 1, w)
-		boxBlur(tmp, m, h, w, r, w, 1)
+		blurRows(m, tmp, w, h, r)
+		blurColumns(tmp, m, w, h, r)
 	}
 }
 
-// boxBlur blurs lines of src into dst with a box 2r+1 wide: n lines of
-// length values each, the values step apart and the lines stride apart.
-func boxBlur(src, dst []float32, length, n, r, step, stride int) {
+// blurRows blurs the rows of the w by h values src into dst with a box
+// 2r+1 wide.
+func blurRows(src, dst []float32, w, h, r int) {
 	inv := 1 / float32(2*r+1)
-	for line := range n {
-		base := line * stride
+	for y := range h {
+		in, out := src[y*w:(y+1)*w], dst[y*w:(y+1)*w]
+		if y > 0 && slices.Equal(in, src[(y-1)*w:y*w]) {
+			copy(out, dst[(y-1)*w:y*w]) // as between the corners of a box
+			continue
+		}
 		var sum float32
-		for i := -r - 1; i < r; i++ {
-			if i >= 0 && i < length {
-				sum += src[base+i*step]
+		for _, v := range in[:min(r, w)] {
+			sum += v
+		}
+		for x := range out {
+			if j := x + r; j < w {
+				sum += in[j]
+			}
+			if j := x - r - 1; j >= 0 {
+				sum -= in[j]
+			}
+			out[x] = sum * inv
+		}
+	}
+}
+
+// blurColumns blurs the columns of the w by h values src into dst with a
+// box 2r+1 high. It goes row by row, which is faster than column by
+// column: the values of a row are next to each other.
+func blurColumns(src, dst []float32, w, h, r int) {
+	inv := 1 / float32(2*r+1)
+	sums := make([]float32, w)
+	add := func(y int) {
+		for x, v := range src[y*w : (y+1)*w] {
+			sums[x] += v
+		}
+	}
+	for y := range min(r, h) {
+		add(y)
+	}
+	for y := range h {
+		if y+r < h {
+			add(y + r)
+		}
+		if j := y - r - 1; j >= 0 {
+			for x, v := range src[j*w : (j+1)*w] {
+				sums[x] -= v
 			}
 		}
-		for i := range length {
-			if j := i + r; j < length {
-				sum += src[base+j*step]
-			}
-			if j := i - r - 1; j >= 0 {
-				sum -= src[base+j*step]
-			}
-			dst[base+i*step] = sum * inv
+		out := dst[y*w : (y+1)*w]
+		for x, v := range sums {
+			out[x] = v * inv
 		}
 	}
 }

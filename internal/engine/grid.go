@@ -19,10 +19,9 @@ type gridItem struct {
 	// What it contributes to the size of its tracks, per axis, once known.
 	minC, maxC, minimum [2]float64
 	known               [2]bool
-	asc, dsc            float64     // its first baseline from the top of its margin box, and last baseline from the bottom
-	shim                float64     // the room above it (first baseline) or below it (last baseline) that aligns it
-	baseline            int         // 1 for first baseline alignment in its row, 2 for last baseline
-	byContent           bool        // aligned by its align-content: the shim moves its content, not the item
+	grow                [2]float64  // added to its size while it is laid out, see growContent
+	colShim             float64     // what lining up baselines added to its contributions to the columns
+	base                [2]gridBase // its baseline alignment, per axis
 	sub                 *gridLayout // the layout of a subgrid, for the sizing of the tracks
 	// An item of a subgrid as an item of this grid (a proxy): src is the
 	// item in the layout own of its grid container, and ext the extra
@@ -32,7 +31,6 @@ type gridItem struct {
 	ext    [2][2]float64
 	gext   [2]float64 // the part of ext for the gaps
 	hollow bool       // stands for an empty subgrid: only its extra margins count
-	edge   bool       // a copy of an item stretched to an edge of a subgrid, for its margin, border and padding
 }
 
 // gTrack is a track while its size is resolved.

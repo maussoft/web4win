@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"github.com/maussoft/web4win/internal/css"
 	"github.com/maussoft/web4win/internal/engine"
@@ -89,7 +90,9 @@ type Font struct {
 	// goFace is the face of the Go font.
 	sources map[font.Face]otSource
 	goFace  font.Face
-	fine    bool // placed at fractions of a pixel
+	fine    bool   // placed at fractions of a pixel
+	fs      *Fonts // where it is from, and the description it was found by, see Scaled
+	by      engine.FontDesc
 }
 
 // Underline implements engine.Underliner.
@@ -104,6 +107,13 @@ func otUnderline(f *opentype.Font, size float64) (pos, thick float64, ok bool) {
 	}
 	scale := size / float64(f.UnitsPerEm())
 	return -float64(p.UnderlinePosition) * scale, float64(p.UnderlineThickness) * scale, true
+}
+
+// Scaled implements engine.ScalableFont.
+func (f *Font) Scaled(k float64) engine.Font {
+	d := f.by
+	d.Size = max(1, d.Size) * k
+	return f.fs.Font(d)
 }
 
 // Ascent implements engine.Font.
@@ -384,7 +394,7 @@ func (fs *Fonts) Font(d engine.FontDesc) engine.Font {
 	}
 	face = blankSpaces{face, fixed.Int26_6(size * 64)}
 	sources[goFace] = otSource{font: faces[name], size: goSize}
-	f := &Font{face: face, widths: map[string]float64{}, aliased: fs.Aliased, aspect: primaryAspect, sources: sources, goFace: goFace}
+	f := &Font{face: face, widths: map[string]float64{}, aliased: fs.Aliased, aspect: primaryAspect, sources: sources, goFace: goFace, fs: fs, by: d}
 	f.asc, f.desc, f.lineH = faceMetrics(primary, primaryWeb, primarySize)
 	f.xh = float64(primary.Metrics().XHeight) / 64
 	f.web = primaryWeb
@@ -611,6 +621,12 @@ func (f chainFace) pick(r rune) font.Face {
 		if _, ok := face.GlyphAdvance(r); ok {
 			return face
 		}
+		if r == 0xa0 && f.webs[i] != nil {
+			// The shaper draws it as the space.
+			if _, ok := face.GlyphAdvance(' '); ok {
+				return face
+			}
+		}
 		if first == nil {
 			first = face
 		}
@@ -709,6 +725,13 @@ func Paint(p *engine.Page, w, h int, sy float64) *image.RGBA {
 	dst := image.NewRGBA(image.Rect(0, 0, w, h))
 	draw.Draw(dst, dst.Bounds(), image.NewUniform(rgba(p.Background)), image.Point{}, draw.Src)
 	paintOps(dst, p.Ops, 0, sy)
+	return dst
+}
+
+// DrawOps implements engine.OpDrawer.
+func (fs *Fonts) DrawOps(ops []engine.Op, w, h int) *image.RGBA {
+	dst := image.NewRGBA(image.Rect(0, 0, w, h))
+	paintOps(dst, ops, 0, 0)
 	return dst
 }
 
@@ -929,7 +952,7 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
 			if !ok {
 				continue
 			}
-			if op.Rot%4 != 0 {
+			if op.Rot%4 != 0 || op.ScaleX > 0 {
 				drawTurned(cur(), f, op, sx, sy)
 				continue
 			}
@@ -1598,8 +1621,8 @@ func drawText(dst draw.Image, f *Font, op engine.Op, sx, sy float64) {
 }
 
 // drawTurned draws text that is turned op.Rot quarter turns clockwise
-// about its origin: drawn straight in an image of its own, which is
-// turned and put on dst.
+// about its origin or made narrower by op.ScaleX: drawn straight in an
+// image of its own, which is scaled, turned and put on dst.
 func drawTurned(dst draw.Image, f *Font, op engine.Op, sx, sy float64) {
 	pad := math.Ceil(f.asc+f.desc) + 2 + op.Width
 	w := f.Width(op.Text) + math.Abs(op.Spacing)*float64(len([]rune(op.Text)))
@@ -1610,13 +1633,17 @@ func drawTurned(dst draw.Image, f *Font, op engine.Op, sx, sy float64) {
 	}
 	tmp := image.NewRGBA(image.Rect(0, 0, tw, th))
 	top := op
-	top.X, top.Y, top.Rot = pad, pad, 0
+	top.X, top.Y, top.Rot, top.ScaleX = pad, pad, 0, 0
 	drawText(tmp, f, top, 0, 0)
+	if op.ScaleX > 0 {
+		tmp = narrower(tmp, int(pad), op.ScaleX, f.aliased)
+		tw = tmp.Rect.Dx()
+	}
 	// The origin on dst, rounded as straight text is.
 	ox, oy := math.Round(op.X-sx), math.Round(op.Y-sy)
 	rot := op.Rot % 4
 	var rw, rh int
-	if rot == 2 {
+	if rot%2 == 0 {
 		rw, rh = tw, th
 	} else {
 		rw, rh = th, tw
@@ -1630,6 +1657,8 @@ func drawTurned(dst draw.Image, f *Font, op engine.Op, sx, sy float64) {
 			}
 			var nx, ny int
 			switch rot {
+			case 0:
+				nx, ny = x, y
 			case 1: // clockwise: (x, y) goes to (th-1-y, x)
 				nx, ny = th-1-y, x
 			case 2:
@@ -1643,6 +1672,8 @@ func drawTurned(dst draw.Image, f *Font, op engine.Op, sx, sy float64) {
 	// Where the origin (pad, pad) of tmp went in out.
 	var px, py float64
 	switch rot {
+	case 0:
+		px, py = pad, pad
 	case 1:
 		px, py = float64(th)-pad, pad
 	case 2:
@@ -1652,4 +1683,69 @@ func drawTurned(dst draw.Image, f *Font, op engine.Op, sx, sy float64) {
 	}
 	r := image.Rect(int(ox-px), int(oy-py), int(ox-px)+rw, int(oy-py)+rh)
 	draw.Draw(dst, r, out, image.Point{}, draw.Over)
+}
+
+// narrower scales the image m horizontally by k, below 1, about the column
+// at: each pixel is the average of those it covers or, when nearest, the one
+// in its middle.
+func narrower(m *image.RGBA, at int, k float64, nearest bool) *image.RGBA {
+	w, h := m.Rect.Dx(), m.Rect.Dy()
+	o := float64(at)
+	out := image.NewRGBA(image.Rect(0, 0, max(1, int(math.Ceil(o+(float64(w)-o)*k))), h))
+	for x := range out.Rect.Dx() {
+		x0, x1 := o+(float64(x)-o)/k, o+(float64(x+1)-o)/k
+		if nearest {
+			x0 = math.Floor((x0 + x1) / 2)
+			x1 = x0 + 1
+		}
+		for y := range h {
+			var sum [4]float64
+			for sx := max(0, int(math.Floor(x0))); sx < min(w, int(math.Ceil(x1))); sx++ {
+				part := min(x1, float64(sx+1)) - max(x0, float64(sx))
+				i := m.PixOffset(sx, y)
+				for c := range 4 {
+					sum[c] += part * float64(m.Pix[i+c])
+				}
+			}
+			i := out.PixOffset(x, y)
+			for c := range 4 {
+				out.Pix[i+c] = uint8(math.Round(sum[c] / (x1 - x0)))
+			}
+		}
+	}
+	return out
+}
+
+// Upright implements engine.UprightFont: with the vertical metrics of a web
+// font that has them, else the ascent and descent of the font that draws
+// s. The missing glyph of an ideograph is 1em, as it is wide.
+func (f *Font) Upright(s string) (adv, base float64) {
+	r, _ := utf8.DecodeRuneInString(s)
+	if b, ok := f.face.(blankSpaces); ok {
+		if w, ok := b.blank(r); ok {
+			return float64(w) / 64, 0
+		}
+		if b.wide(r) {
+			adv = float64(b.em) / 64
+			return adv, (adv-f.asc-f.desc)/2 + f.asc
+		}
+	}
+	if f.chain == nil {
+		return f.asc + f.desc, f.asc
+	}
+	face := f.chain.pick(r)
+	if ts, ok := face.(*tsFace); ok {
+		if sh := ts.shape(s); ts.face.HasVerticalMetrics() && len(sh.glyphs) > 0 {
+			g := sh.glyphs[0].gid
+			_, y := ts.face.GlyphVOrigin(g)
+			return math.Round(-float64(ts.face.VerticalAdvance(g)) * ts.scale), math.Round(float64(y) * ts.scale)
+		}
+	}
+	for i, c := range f.chain.faces {
+		if c == face {
+			a, d, _ := faceMetrics(face, f.chain.webs[i], f.chain.sizes[i])
+			return a + d, a
+		}
+	}
+	return f.asc + f.desc, f.asc
 }

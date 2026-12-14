@@ -38,7 +38,10 @@ type painter struct {
 	// deferred holds the block-level frames whose documents paint later,
 	// with the inline content.
 	blockPhase bool
-	deferred   []*Box
+	// How many times as large what is painted is shown, by the transforms
+	// it is in: SVG is drawn at that resolution. 0 is none.
+	sharp    float64
+	deferred []*Box
 	// The root paints in a group of its own, as it is filtered or faded
 	// or something in it blends: its background then is in the group,
 	// not on the canvas.
@@ -74,6 +77,12 @@ func (p *painter) emit(op Op) {
 	}
 	if op.Kind == OpText {
 		if _, ok := op.Font.(zeroFont); ok {
+			return
+		}
+		if vf, ok := op.Font.(*vertFont); ok {
+			for _, o := range vf.ops(op) {
+				p.emit(o)
+			}
 			return
 		}
 	}
@@ -182,13 +191,16 @@ func clipBox(b *Box) overflowArea {
 	if b.kind == kTable {
 		// The padding box of the table is without its captions; a clip
 		// in x only stays open in y.
-		if pad := b.paddingBox(); r.Y >= pad.Y {
-			y0 := max(r.Y, b.y+b.capTop-b.p[0])
-			y1 := min(r.Bottom(), b.y+b.h-b.capBottom+b.p[2])
+		pad, in := b.paddingBox(), inset(b.paddingBox(), b.caps)
+		if r.Y >= pad.Y && b.caps[0]+b.caps[2] > 0 {
+			y0, y1 := max(r.Y, in.Y), min(r.Bottom(), in.Bottom())
 			r.Y, r.H = y0, max(0, y1-y0)
 		}
-		bb.Y += b.capTop
-		bb.H -= b.capTop + b.capBottom
+		if r.X >= pad.X && b.caps[1]+b.caps[3] > 0 {
+			x0, x1 := max(r.X, in.X), min(r.Right(), in.Right())
+			r.X, r.W = x0, max(0, x1-x0)
+		}
+		bb = inset(bb, b.caps)
 	}
 	if b.st.BorderShape != nil {
 		// The inner border shape clips, as the corners would.
@@ -293,6 +305,7 @@ func (p *painter) stackingContext(b *Box) {
 		p.pushOverflow(r)
 		defer p.popClip()
 	}
+	defer p.transform(b)()
 	if r := b.st.ClipRect; r != nil && b.st.outOfFlow() {
 		// clip: rect() offsets are from the top left of the border box;
 		// auto is the edge.
@@ -903,11 +916,21 @@ func (p *painter) lines(b *Box) {
 	}
 	if b.st.Visibility == "visible" {
 		for _, op := range b.markerOp {
+			if b.mirror && b.lineT != nil && op.Kind == OpText {
+				// About the dominant baseline of its line.
+				p.setT(lineMap(b, &line{y: op.Y - b.alphaShift(op.Font)}))
+				p.emit(op)
+				p.setT(b.lineT)
+				continue
+			}
 			p.emit(op)
 		}
 	}
 	var faded []*Box
 	for _, ln := range b.lines {
+		if b.lineT != nil {
+			p.setT(lineMap(b, ln))
+		}
 		if fls := ln.firstLine; fls != nil && !fls.BgColor.IsZero() && len(ln.frags) > 0 {
 			// The background of ::first-line, behind its content.
 			x0, x1 := math.Inf(1), math.Inf(-1)
@@ -916,11 +939,8 @@ func (p *painter) lines(b *Box) {
 			}
 			f := p.l.font(fls)
 			if x1 > x0 {
-				p.emit(Op{Kind: OpFill, R: Rect{x0, ln.baseline + ln.firstShift - f.Ascent(), x1 - x0, f.Ascent() + f.Descent()}, Color: fls.BgColor})
+				p.emit(Op{Kind: OpFill, R: Rect{x0, ln.baseline + ln.firstShift + b.alphaShift(f) - f.Ascent(), x1 - x0, f.Ascent() + f.Descent()}, Color: fls.BgColor})
 			}
-		}
-		if b.lineT != nil {
-			p.setT(lineMap(b, ln))
 		}
 		for i := range ln.frags {
 			fr := &ln.frags[i]
@@ -934,7 +954,9 @@ func (p *painter) lines(b *Box) {
 		}
 	}
 	if b.lineT != nil {
-		p.setT(b.lineT)
+		// The groups are on the page, with only the pieces of the lines
+		// in their frame.
+		p.setT(nil)
 	}
 	// An inline with opacity or a filter is painted as a group, after
 	// the rest.
@@ -968,7 +990,7 @@ func (p *painter) lines(b *Box) {
 				}
 			}
 			if b.lineT != nil {
-				p.setT(b.lineT)
+				p.setT(nil)
 			}
 			if j == len(b.lines) && clipsInline(f) {
 				// The outlines too are clipped and masked.
@@ -988,7 +1010,7 @@ func clipsInline(b *Box) bool {
 }
 
 // inlineRect returns the box around the fragments of the inline f in
-// the block b.
+// the block b, on the page.
 func inlineRect(b, f *Box) Rect {
 	var r Rect
 	found := false
@@ -999,6 +1021,9 @@ func inlineRect(b, f *Box) Rect {
 				continue
 			}
 			fb := Rect{fr.x, fr.y, fr.w, fr.h}
+			if b.lineT != nil {
+				fb = mapRect(*lineMap(b, ln), fb)
+			}
 			if found {
 				r = r.Union(fb)
 			} else {
@@ -1113,37 +1138,55 @@ func fadedInline(b, k *Box) *Box {
 func (p *painter) deco(fr *frag, ln *line) {
 	k := fr.box
 	r := Rect{fr.x, fr.y, fr.w, fr.h}
+	st := fr.st // with what it inherits from ::first-line on the first line
+	bw, pad := k.b, k.p
+	text := func() []Op { return p.lineTextOps(r, ln) }
+	cut := [4]bool{1: !fr.last, 3: !fr.first}
+	if t := p.curT; t != nil {
+		// In a vertical writing mode the box is painted on the page, with
+		// its own sides, images and shadows; only the text is turned.
+		defer p.setT(p.setT(nil))
+		lr, lin := r, linearPart(*t)
+		r = mapRect(*t, r)
+		inv, _ := lin.invert()
+		st = viewStyle(st, inv)
+		bw, pad, cut = physicalSides(lin, bw), physicalSides(lin, pad), physicalSides(lin, cut)
+		text = func() []Op {
+			ops := p.lineTextOps(lr, ln)
+			for i := range ops {
+				mapOp(&ops[i], *t)
+			}
+			return ops
+		}
+	}
 	p.registerInline(k, r)
 	if k.st.Visibility != "visible" {
 		return
 	}
-	bw, pad := k.b, k.p
-	if !fr.first {
-		bw[3], pad[3] = 0, 0
+	whole := bw
+	for s, c := range cut {
+		if c {
+			bw[s], pad[s] = 0, 0
+		}
 	}
-	if !fr.last {
-		bw[1], pad[1] = 0, 0
-	}
-	st := fr.st // with what it inherits from ::first-line on the first line
 	// The corners at the edges of the box are rounded: with
 	// box-decoration-break: clone, each fragment has them all.
 	var radii Radii
 	if fr.first || fr.last {
 		// Fitted to the fragment without the corners it does not have.
 		radii = resolveRadii(st.Radius, r)
-		if !fr.first {
-			radii[0], radii[3] = [2]float64{}, [2]float64{}
-		}
-		if !fr.last {
-			radii[1], radii[2] = [2]float64{}, [2]float64{}
+		for s, c := range cut {
+			if c {
+				radii[s], radii[(s+1)%4] = [2]float64{}, [2]float64{}
+			}
 		}
 		radii = fitRadii(radii, r)
 	}
 	g := bgBox{r: r, bw: bw, pad: pad, radii: radii}
-	p.sliceShadows(st, g, fr.first, fr.last, false)
-	p.paintBackground(st, g, nil, true, func() []Op { return p.lineTextOps(r, ln) })
-	p.sliceShadows(st, g, fr.first, fr.last, true)
-	if !p.sliceBorderImage(st, k, r, fr.first, fr.last) {
+	p.sliceShadows(st, g, cut, false)
+	p.paintBackground(st, g, nil, true, text)
+	p.sliceShadows(st, g, cut, true)
+	if !p.sliceBorderImage(st, k, r, whole, cut) {
 		p.borders(st, r, bw, radii)
 	}
 	p.extent(r)
@@ -1153,6 +1196,13 @@ func (p *painter) deco(fr *frag, ln *line) {
 // moved and in the colour of p.shadow.
 func (p *painter) temit(op Op) {
 	if s := p.shadow; s != nil {
+		if p.curT != nil {
+			// Its offset is on the page, also when the text is turned.
+			inv, _ := linearPart(*p.curT).invert()
+			sh := *s
+			sh.X, sh.Y = inv.apply(s.X, s.Y)
+			s = &sh
+		}
 		op.X, op.Y = op.X+s.X, op.Y+s.Y
 		op.R.X, op.R.Y = op.R.X+s.X, op.R.Y+s.Y
 		pts := make([]Point, len(op.Pts))
@@ -1191,6 +1241,11 @@ func (p *painter) text(fr *frag) {
 				// its decorations.
 				f := fr.font
 				m := math.Ceil(1.5*sh.Blur) + f.Ascent()
+				sh := sh
+				if p.curT != nil {
+					inv, _ := linearPart(*p.curT).invert()
+					sh.X, sh.Y = inv.apply(sh.X, sh.Y)
+				}
 				r := Rect{fr.x + sh.X - m, fr.y + sh.Y - f.Ascent() - m, fr.w + 2*m, f.Ascent() + f.Descent() + 2*m}
 				p.emit(Op{Kind: OpLayer, Width: 1, Radius: sh.Blur, R: r})
 				p.text(fr)
@@ -1334,6 +1389,32 @@ func (p *painter) decorations(fr *frag, mask int) {
 				p.decoLine(ds, pc[0], y, pc[1]-pc[0], th)
 			}
 		}
+		if fr.st.orientVert() != vertNone {
+			// In vertical text the underline is on the left of the text or
+			// on the right, and an overline on the other side.
+			under, over := lines&decoUnderline != 0, lines&decoOverline != 0
+			off := 0.0
+			if o := ds.UnderOffset; !o.Auto {
+				off = o.Px + o.Pct/100*ds.FontSize
+			}
+			left, right := math.Round(base+desc), math.Round(base-asc)-(th-th0)
+			if ds.underOver() {
+				if under {
+					line(math.Round(right-off), true)
+				}
+				if over {
+					line(left, true)
+				}
+			} else {
+				if under {
+					line(math.Round(left+off), true)
+				}
+				if over {
+					line(right, true)
+				}
+			}
+			lines &^= decoUnderline | decoOverline
+		}
 		if lines&decoUnderline != 0 {
 			y := math.Round(base + max(1, desc*0.4))
 			switch {
@@ -1434,6 +1515,34 @@ func (p *painter) decoLine(ds *Style, x, y, w, th float64) {
 	}
 }
 
+// svgLayers paints the layers of the inline <svg> b at r, and records the
+// links in it, which t maps from its viewport to the page.
+func (p *painter) svgLayers(b *Box, layers []svg.Layer, links []Link, r Rect, t affine) {
+	if len(layers) > 1 && (stacks(b) || b.st.ContainPaint) {
+		// A stacking context is a group that nothing blends out of.
+		p.emit(Op{Kind: OpLayer, Width: 1, Isolate: true})
+		defer p.emit(Op{Kind: OpLayerEnd, Width: 1})
+	}
+	for _, l := range layers {
+		op := Op{Kind: OpImage, R: r, Img: l.RGBA}
+		if l.Blend == "" {
+			p.emit(op)
+			continue
+		}
+		p.emit(Op{Kind: OpLayer, Width: 1, Text: l.Blend})
+		p.emit(op)
+		p.emit(Op{Kind: OpLayerEnd, Width: 1})
+	}
+	if b.st.Visibility != "visible" {
+		return
+	}
+	for _, l := range links {
+		l.R = mapBounds(t.then(affine{p.l.scale, 0, 0, p.l.scale, 0, 0}), l.R)
+		l.Fixed = p.fixed
+		p.page.Links = append(p.page.Links, l)
+	}
+}
+
 // registerInline records the link and the anchor of an inline box.
 func (p *painter) registerInline(k *Box, r Rect) {
 	if k.node == nil {
@@ -1507,8 +1616,7 @@ func (p *painter) background(b *Box) {
 	plain := false // the background is painted with a border shape
 	r := b.borderBox()
 	if b.kind == kTable {
-		r.Y += b.capTop
-		r.H -= b.capTop + b.capBottom
+		r = inset(r, b.caps)
 	}
 	// A box with visibility hidden takes no clicks, but is a target.
 	if b.node != nil && b.st.Visibility != "visible" {
@@ -1520,7 +1628,7 @@ func (p *painter) background(b *Box) {
 		p.anchor(b.node, r.Y)
 		if b.ctl != CtlNone {
 			p.page.Controls = append(p.page.Controls, Control{R: r, Content: Rect{b.x, b.y, b.w, b.h}, Node: b.node, Kind: b.ctl, Fixed: p.fixed,
-				Font: p.l.doc.fontDesc(b.st, p.l.fonts)})
+				Font: p.l.doc.fontDesc(b.st, p.l.fonts), Start: b.startSide(), Thumb: p.thumb(b)})
 		}
 		if b.kind == kReplaced && b.node.DataAtom == atom.Iframe {
 			if src := attrVal(b.node, "src"); src != "" {
@@ -1572,8 +1680,8 @@ func (p *painter) background(b *Box) {
 			plain = true
 		} else {
 			end := p.inBorderShape(b.st, g)
-			if in := b.cbInset; b.cb != nil && in != [2]float64{} {
-				p.pushClip(Rect{r.X + in[0], r.Y, r.W - in[0] - in[1], r.H})
+			if in := b.cbInset; b.cb != nil && in != [4]float64{} {
+				p.pushClip(inset(r, in))
 				p.paintBackground(b.st, g, paint, color, func() []Op { return p.textOps(b) })
 				p.popClip()
 			} else {
@@ -1804,6 +1912,12 @@ func (p *painter) dashes(i int, r Rect, bw [4]float64, c css.Color, dotted bool)
 
 // replaced paints the content of an image or a form control.
 func (p *painter) replaced(b *Box) {
+	if b.isControl() && b.lineT != nil && b.ctl != CtlCheckbox && b.ctl != CtlRadio {
+		// A form control is drawn in its frame, see writing.go.
+		t, undo := b.controlFrame()
+		defer undo()
+		defer p.setT(p.setT(t))
+	}
 	cr := Rect{b.x, b.y, b.w, b.h}
 	st := b.st
 	// The content is clipped to the content box, but not along an axis
@@ -1931,11 +2045,12 @@ func (p *painter) replaced(b *Box) {
 		m := 0
 		if st.OvClip.VisX && st.OvClip.VisY {
 			// What overflows the viewport shows, as far as half the size
-			// of the image around it.
-			m = min(max(w, h)/2, 1024)
+			// of the image around it, or further around a small one, for
+			// an image of up to 512 pixels, which costs little.
+			m = min(max(max(w, h)/2, min(2*max(w, h), (512-max(w, h))/2)), 1024)
 		}
 		x, y := math.Round(cr.X), math.Round(cr.Y)
-		if t, ok := svgBoxTransform(b); ok {
+		if t, ok := paintTransform(b); ok {
 			// Transformed, it is drawn in the bounds of its corners, or
 			// of what overflows around them.
 			fm := float64(m)
@@ -1950,15 +2065,22 @@ func (p *painter) replaced(b *Box) {
 			}
 			pre := translation2D(-x0, -y0).then(t).then(translation2D(x, y))
 			out := image.Pt(int(x1-x0), int(y1-y0))
-			if img := p.l.doc.inlineSVGAffine(b.node, w, h, m, &pre, out, m == 0, p.l.scale, st.Color, p.l.fonts); img != nil {
-				p.emit(Op{Kind: OpImage, R: Rect{x0, y0, x1 - x0, y1 - y0}, Img: img})
-			}
+			layers, links := p.l.doc.inlineSVGAffine(b.node, w, h, m, &pre, out, m == 0, p.l.scale, st.Color, p.l.fonts)
+			p.svgLayers(b, layers, links, Rect{x0, y0, x1 - x0, y1 - y0}, t.then(translation2D(x, y)))
 			return
 		}
-		if img := p.l.doc.inlineSVG(b.node, w, h, m, p.l.scale, st.Color, p.l.fonts); img != nil {
+		if k := min(p.sharp, 8); k > 1 && float64(max(w, h)+2*m)*k <= 4096 {
 			fm := float64(m)
-			p.emit(Op{Kind: OpImage, R: Rect{x - fm, y - fm, float64(w) + 2*fm, float64(h) + 2*fm}, Img: img})
+			r := Rect{x - fm, y - fm, float64(w) + 2*fm, float64(h) + 2*fm}
+			pre := affine{k, 0, 0, k, fm * k, fm * k}
+			out := image.Pt(int(math.Round(r.W*k)), int(math.Round(r.H*k)))
+			layers, links := p.l.doc.inlineSVGAffine(b.node, w, h, m, &pre, out, m == 0, p.l.scale, st.Color, p.l.fonts)
+			p.svgLayers(b, layers, links, r, translation2D(x, y))
+			return
 		}
+		layers, links := p.l.doc.inlineSVG(b.node, w, h, m, p.l.scale, st.Color, p.l.fonts)
+		fm := float64(m)
+		p.svgLayers(b, layers, links, Rect{x - fm, y - fm, float64(w) + 2*fm, float64(h) + 2*fm}, translation2D(x, y))
 		return
 	}
 	f := p.l.font(st)
@@ -1968,12 +2090,12 @@ func (p *painter) replaced(b *Box) {
 		}
 		y := lineInControl(st, f, clip)
 		p.pushClip(clip)
-		p.emit(Op{Kind: OpText, X: x, Y: math.Round(y), Text: s, Font: f, Color: st.fillColor()})
+		p.controlText(x, math.Round(y), s, st.Direction == "rtl", f, st.fillColor())
 		p.popClip()
 	}
 	if b.isGauge {
 		// A gray track with the filled part, in the content box.
-		r := snapRect(cr)
+		r := p.snapControl(cr)
 		if r.W > 0 && r.H > 0 {
 			rad := min(r.H/2, 4*p.l.scale)
 			p.emit(Op{Kind: OpFill, R: r, Color: css.Color{R: 0xef, G: 0xef, B: 0xef, A: 255}, Radius: rad})
@@ -2052,6 +2174,8 @@ func (p *painter) replaced(b *Box) {
 		}
 	case CtlFile:
 		textAt(b.ctlText, cr.X, cr)
+	case CtlRange:
+		p.slider(b, p.snapControl(cr))
 	}
 	if b.node != nil {
 		switch b.node.DataAtom {
@@ -2119,8 +2243,17 @@ func (p *painter) fieldLine(b *Box, st *Style, s string, cr Rect) {
 		clip.Y, clip.H = pb.Y, pb.H
 	}
 	p.pushClip(clip)
-	p.emit(Op{Kind: OpText, X: x, Y: math.Round(y), Text: s, Font: f, Color: c})
+	p.controlText(x, math.Round(y), s, rtl, f, c)
 	p.popClip()
+}
+
+// controlText draws the text s of a form control from x with its baseline
+// at y: its bidi runs in the order they are shown.
+func (p *painter) controlText(x, y float64, s string, rtl bool, f Font, c css.Color) {
+	for _, r := range visualRuns(s, rtl) {
+		p.emit(Op{Kind: OpText, X: x, Y: y, Text: r.text, Font: f, Color: c, RTL: r.rtl})
+		x += f.Width(r.text)
+	}
 }
 
 // lineInControl returns the baseline of the line of text in font f of a

@@ -76,10 +76,10 @@ type Style struct {
 	// follow
 	Shadows     []Shadow
 	DecoClone   bool
-	BorderImg   BorderImage // border-image, see borderimg.go
-	Pixelated   bool        // image-rendering: pixelated or crisp-edges
-	NoOrient    bool        // image-orientation: none
-	Transformed bool        // transform is not none, which is not drawn
+	BorderImg   *BorderImage // border-image, see borderimg.go; shared, never changed
+	Pixelated   bool         // image-rendering: pixelated or crisp-edges
+	NoOrient    bool         // image-orientation: none
+	Transformed bool         // transform is not none, which is not drawn
 	// The transform, translate, rotate and scale properties ("" for
 	// none) and transform-origin, which outer svg elements are drawn
 	// with, see svgTransform.
@@ -132,6 +132,7 @@ type Style struct {
 	decoThickFont      bool          // text-decoration-thickness is from-font
 	UnderOffset        css.Length    // text-underline-offset; Auto for auto
 	UnderPos           string        // text-underline-position: "" for auto, or under
+	underSide          string        // and its side in vertical text: "" for auto, l or r
 	DecoInset          [2]css.Length // text-decoration-inset at the start and end; Auto for auto
 	SkipSpaces         int           // text-decoration-skip-spaces: skipStart, skipEnd and skipAll bits
 	SkipInk            string        // text-decoration-skip-ink: "" for auto, none or all
@@ -150,6 +151,9 @@ type Style struct {
 	HangPunct          uint8  // hanging-punctuation: hangFirst, hangLast, hangForceEnd, hangAllowEnd
 	NoAutospace        uint8  // the spacing that text-autospace leaves out: autospaceAlpha, autospaceNumeric
 	Upright            uint8  // the text is upright: uprightVertical, uprightOrient, uprightCombine
+	combineDigits      uint8  // text-combine-upright: digits combines up to so many digits; 0 for all
+	combined           bool   // of the text that text-combine-upright combines, see combinedStyle
+	viewOf             *Style // the style that this is the view of in a frame, see layouter.view
 	// WritingMode is writing-mode, "" for horizontal-tb, else vertical-rl,
 	// vertical-lr, sideways-rl or sideways-lr. Vertical text is not laid
 	// out; border-shape reads the sides it starts at.
@@ -229,6 +233,7 @@ type Style struct {
 	cqW, cqH                       float64      // the sizes the cq units are of, see cqKids
 	cqKids                         [2]float64   // cqW and cqH of the children: those of the element when it is a size container
 	boxParent                      string       // the display of the parent box, past display: contents
+	boxParentWM                    string       // and its writing mode
 	rootSize, vw, vh, scale        float64
 	initial                        bool        // the style of the parent of the root element
 	rootLH                         float64     // the line height of the root, for rlh
@@ -275,7 +280,7 @@ func (s *Style) inherit() *Style {
 		ObjectPosX: css.Pct(50), ObjectPosY: css.Pct(50),
 		CISW: -1, CISH: -1,
 		Cols:      ColumnStyle{Width: css.Auto, Height: css.Auto, ruleCur: "currentcolor"},
-		BorderImg: initialBorderImage,
+		BorderImg: &initialBorderImage,
 	}
 	c.Color, c.FontFamily, c.FontSize, c.FontWeight, c.Italic, c.SmallCaps = s.Color, s.FontFamily, s.FontSize, s.FontWeight, s.Italic, s.SmallCaps
 	c.sizeKW, c.monoScaled = s.sizeKW, s.monoScaled
@@ -285,7 +290,7 @@ func (s *Style) inherit() *Style {
 	c.IndentHanging, c.IndentEach = s.IndentHanging, s.IndentEach
 	c.WSCollapse, c.NoWrap, c.WrapStyle, c.TabSize, c.TabPx = s.WSCollapse, s.NoWrap, s.WrapStyle, s.TabSize, s.TabPx
 	c.WordSpaceTransform, c.HangPunct, c.TextJustify = s.WordSpaceTransform, s.HangPunct, s.TextJustify
-	c.NoAutospace, c.AutospaceSize, c.Upright, c.WritingMode = s.NoAutospace, s.AutospaceSize, s.Upright, s.WritingMode
+	c.NoAutospace, c.AutospaceSize, c.Upright, c.combineDigits, c.WritingMode = s.NoAutospace, s.AutospaceSize, s.Upright, s.combineDigits, s.WritingMode
 	c.OverflowWrap, c.LineBreak, c.HyphenChar, c.hyphenCharSet = s.OverflowWrap, s.LineBreak, s.HyphenChar, s.hyphenCharSet
 	c.TextAlignLast, c.HideEmpty, c.AlignBlocks = s.TextAlignLast, s.HideEmpty, s.AlignBlocks
 	c.LetterSpacing, c.WordSpacing = s.LetterSpacing, s.WordSpacing
@@ -305,7 +310,7 @@ func (s *Style) inherit() *Style {
 	c.Vars, c.DecoAll, c.WordBreak, c.Hyphens = s.Vars, s.DecoAll, s.WordBreak, s.Hyphens
 	c.ColorScheme = s.ColorScheme
 	c.HyphChars, c.HyphLines = s.HyphChars, s.HyphLines
-	c.Decos, c.UnderOffset, c.UnderPos, c.TextShadow = s.Decos, s.UnderOffset, s.UnderPos, s.TextShadow
+	c.Decos, c.UnderOffset, c.UnderPos, c.underSide, c.TextShadow = s.Decos, s.UnderOffset, s.UnderPos, s.underSide, s.TextShadow
 	c.SkipSpaces, c.SkipInk = s.SkipSpaces, s.SkipInk
 	c.rootSize, c.vw, c.vh, c.scale, c.rootLH, c.rootFont = s.rootSize, s.vw, s.vh, s.scale, s.rootLH, s.rootFont
 	c.cqW, c.cqH, c.cqKids = s.cqKids[0], s.cqKids[1], s.cqKids
@@ -484,7 +489,7 @@ func (s *Style) units() css.Units {
 	}
 	capH *= s.adjustScale(f)
 	return css.Units{Em: s.FontSize, Rem: s.rootSize, Ex: s.FontSize * s.exRatio(f), Ch: s.FontSize * s.chRatio(f), ChSet: true, Ic: s.FontSize * s.icRatio(f), IcSet: true, Cap: s.FontSize * capH,
-		Lh: s.lineHeightPx(s.normalLineHeightOf(f)), Rlh: s.rootLH, VW: s.vw, VH: s.vh, CqW: s.cqW, CqH: s.cqH, CqSet: true, Scale: s.scale,
+		Lh: s.lineHeightPx(s.normalLineHeightOf(f)), Rlh: s.rootLH, VW: s.vw, VH: s.vh, Vertical: wmOf(s).vertical(), CqW: s.cqW, CqH: s.cqH, CqSet: true, Scale: s.scale,
 		Rex: s.rootFont[0], Rch: s.rootFont[1], Rcap: s.rootFont[2], Ric: s.rootFont[3]}
 }
 
@@ -501,6 +506,11 @@ func (s *Style) setRootFont() {
 // the half em that CSS Values gives when the advance is not known. f is
 // the font of s.
 func (s *Style) chRatio(f Font) float64 {
+	if f != nil && s.Upright&uprightOrient != 0 && s.verticalText() {
+		// Along the line of upright vertical text.
+		adv, _ := uprightMetrics(f, "0")
+		return adv / math.Round(max(1, s.FontSize))
+	}
 	if r, ok := s.glyphRatio(f, '0'); ok {
 		return r
 	}
@@ -523,6 +533,10 @@ func (s *Style) chRatio(f Font) float64 {
 func (s *Style) icRatio(f Font) float64 {
 	if f == nil {
 		return 1
+	}
+	if s.verticalText() {
+		adv, _ := uprightMetrics(f, "水")
+		return adv / math.Round(max(1, s.FontSize))
 	}
 	return f.Width("水") / math.Round(max(1, s.FontSize))
 }
@@ -739,8 +753,10 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	}
 	if strings.Contains(v, "sibling-") {
 		v = resolveTree(v, s.elem)
+		s.elem.setUsed()
 	}
 	if strings.Contains(v, "attr(") || strings.Contains(v, "ATTR(") || strings.Contains(v, "Attr(") {
+		s.elem.setUsed()
 		if r, ok := resolveAttrs(v, s.elem); ok {
 			v = r
 		} else {
@@ -1333,7 +1349,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			s.sizeKW, s.monoScaled = false, false
 		} else {
 			u := parent.units()
-			u.PctIsEm = true
+			u.PctIsEm, u.Vertical = true, wmOf(s).vertical()
 			if l, ok := css.ParseLength(lv, u); ok && !l.Auto && l.Px >= 0 {
 				s.FontSize = l.Px
 				s.sizeKW, s.monoScaled = false, false
@@ -1498,11 +1514,14 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	case "text-underline-position":
 		switch lv {
 		case "auto", "left", "right":
-			s.UnderPos = ""
+			s.UnderPos, s.underSide = "", lv[:1]
+			if lv == "auto" {
+				s.underSide = ""
+			}
 		case "from-font", "from-font left", "from-font right", "left from-font", "right from-font":
-			s.UnderPos = "from-font"
+			s.UnderPos, s.underSide = "from-font", underSide(lv)
 		case "under", "under left", "under right", "left under", "right under":
-			s.UnderPos = "under"
+			s.UnderPos, s.underSide = "under", underSide(lv)
 		}
 	case "text-transform":
 		if validTextTransform(lv) {
@@ -1559,16 +1578,31 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			switch lv {
 			case "upright":
 				on = true
-			case "mixed", "sideways", "sideways-right":
+			case "mixed":
+			case "sideways", "sideways-right":
+				s.Upright |= uprightSideways
 			default:
 				ok = false
+			}
+			if ok && lv != "sideways" && lv != "sideways-right" {
+				s.Upright &^= uprightSideways
 			}
 		default:
 			bit = uprightCombine
 			switch {
-			case lv == "all", strings.HasPrefix(lv, "digits"):
-				on = true
+			case lv == "all":
+				on, s.combineDigits = true, 0
 			case lv == "none":
+			case strings.HasPrefix(lv, "digits"):
+				// Up to 2 digits, or 2 to 4 as given.
+				n := strings.TrimSpace(lv[len("digits"):])
+				if n == "" {
+					n = "2"
+				}
+				if on = n == "2" || n == "3" || n == "4"; on {
+					s.combineDigits = n[0] - '0'
+				}
+				ok = on
 			default:
 				ok = false
 			}
@@ -2938,7 +2972,7 @@ func (s *Style) copyProp(prop string, p *Style) {
 	case "text-underline-offset":
 		s.UnderOffset = p.UnderOffset
 	case "text-underline-position":
-		s.UnderPos = p.UnderPos
+		s.UnderPos, s.underSide = p.UnderPos, p.underSide
 	case "text-transform":
 		s.TextTransform = p.TextTransform
 	case "white-space":
@@ -2957,9 +2991,11 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.Upright = s.Upright&^uprightVertical | p.Upright&uprightVertical
 		s.WritingMode = p.WritingMode
 	case "text-orientation":
-		s.Upright = s.Upright&^uprightOrient | p.Upright&uprightOrient
+		const bits = uprightOrient | uprightSideways
+		s.Upright = s.Upright&^bits | p.Upright&bits
 	case "text-combine-upright":
 		s.Upright = s.Upright&^uprightCombine | p.Upright&uprightCombine
+		s.combineDigits = p.combineDigits
 	case "text-justify":
 		s.TextJustify = p.TextJustify
 	case "white-space-collapse":
@@ -3340,8 +3376,15 @@ func (s *Style) finish(parent *Style) {
 			pd = parent.boxParent
 		}
 	}
+	pw := s.WritingMode
+	if parent != nil {
+		pw = parent.WritingMode
+		if parent.Display == "contents" {
+			pw = parent.boxParentWM
+		}
+	}
 	if s.Display == "contents" {
-		s.boxParent = pd
+		s.boxParent, s.boxParentWM = pd, pw
 	}
 	// The inline content of a ruby, all the way down, is inline-level
 	// (in Gecko's way, which the ruby tests follow).
@@ -3356,6 +3399,11 @@ func (s *Style) finish(parent *Style) {
 	}
 	s.inlineOrigin = s.Display == "inline" || s.Display == "inline-block" || s.Display == "inline-table" || s.Display == "inline-flex" || s.Display == "inline-grid"
 	s.blockify(pd)
+	if s.Display == "inline" && s.Ruby == "" && s.WritingMode != pw {
+		// An inline in another writing mode than its parent is an
+		// orthogonal flow of its own (CSS Writing Modes 3, 3.2).
+		s.Display = "inline-block"
+	}
 	if s.Display != "inline" && s.Ruby != "ruby" {
 		// A blockified ruby is a block with a ruby in it; the internal
 		// ruby boxes are blocks then.
@@ -3913,18 +3961,19 @@ const (
 	autospaceNumeric
 )
 
-// The bits of Upright: a vertical writing mode, text-orientation: upright
-// and text-combine-upright.
+// The bits of Upright: a vertical writing mode, text-orientation: upright,
+// text-combine-upright and text-orientation: sideways.
 const (
 	uprightVertical = 1 << iota
 	uprightOrient
 	uprightCombine
+	uprightSideways
 )
 
 // upright tells whether the text is set upright in a vertical writing
 // mode, with text-orientation or text-combine-upright.
 func (s *Style) upright() bool {
-	return s.Upright&uprightVertical != 0 && s.Upright != uprightVertical
+	return s.Upright&uprightVertical != 0 && (s.Upright&uprightOrient != 0 || s.Upright&uprightCombine != 0 && s.combineDigits == 0)
 }
 
 // parseAutospace parses text-autospace: normal | auto | no-autospace |
@@ -4166,4 +4215,27 @@ func relativeWeight(w int, bolder bool) int {
 // an inline box, but a filter does.
 func (b *Box) containsFixed() bool {
 	return b.st.containsFixed() && b.kind != kInline || b.st.Filtered
+}
+
+// underSide returns the side in a value v of text-underline-position, as
+// Style.underSide has it.
+func underSide(v string) string {
+	switch {
+	case strings.Contains(v, "left"):
+		return "l"
+	case strings.Contains(v, "right"):
+		return "r"
+	}
+	return ""
+}
+
+// underOver tells whether the underline of s is on the over side of its
+// vertical text, the right: by text-underline-position or else by default in
+// Japanese, Korean and Mongolian.
+func (s *Style) underOver() bool {
+	if s.underSide != "" {
+		return s.underSide == "r"
+	}
+	lang, _, _ := strings.Cut(strings.ToLower(s.fx.lang), "-")
+	return s.UnderPos == "" && (lang == "ja" || lang == "ko" || lang == "mn")
 }

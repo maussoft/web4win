@@ -410,6 +410,9 @@ func selfCollapsing(k *Box) bool {
 // follows from heights given in CSS or from the insets of a positioned
 // box.
 func (l *layouter) heightBase(b *Box) float64 {
+	if h, ok := l.frameH[b]; ok {
+		return h // a frame root, see frameLayout
+	}
 	if b.st.Position == "absolute" {
 		// The padding box of the nearest positioned ancestor.
 		for p := b.parent; p != nil; p = p.parent {

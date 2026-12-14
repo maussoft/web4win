@@ -166,6 +166,11 @@ func (t *Tab) followLink(target string) {
 			t.shown = t.index
 			t.setAddress(target)
 			t.b.scrollToFragment(target[i+1:])
+			if !t.b.history.Visited(target) {
+				// The link gets the colour of a visited one.
+				t.b.history.Visit(target)
+				t.b.win.RenderSoon()
+			}
 			t.changed()
 			return
 		}
@@ -341,6 +346,10 @@ func (t *Tab) commit(req fetch.Request, res *browser.Result, push bool, requeste
 		t.index = 0
 	}
 	t.shown = t.index
+	if res.Err == nil {
+		t.b.history.Visit(res.URL)
+		t.b.history.Visit(req.URL) // a link to it may have been redirected
+	}
 	t.show(res.Doc, res.URL, scroll, requested)
 	if res.Err == nil && t.b.history.Add(res.URL, res.Doc.Title) {
 		t.b.saveHistory()

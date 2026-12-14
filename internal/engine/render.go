@@ -49,7 +49,9 @@ func (d *Document) Render(fonts FontSource, vw, vh, scale float64) *Page {
 	l := &layouter{doc: d, fonts: fonts, fcache: map[string]Font{}, vw: vw, vh: vh, pvw: vw, pvh: vh, scale: scale, root: rb, quirks: d.Quirks()}
 	// The page is laid out in the writing mode of the root, see
 	// writing.go: vw and vh are the size of the viewport in it.
+	d.propagateBody(rb)
 	pk := wmOf(rb.st)
+	l.pk = pk
 	l.setFrames(rb, pk)
 	if swapsAxes(pk.linear()) {
 		l.vw, l.vh = vh, vw
@@ -84,7 +86,7 @@ func (d *Document) Render(fonts FontSource, vw, vh, scale float64) *Page {
 		absInColumns(b)
 	}
 	l.stickyOffsets(rb)
-	if dx, dy := translation(rb); dx != 0 || dy != 0 {
+	if dx, dy := frameTranslation(rb); dx != 0 || dy != 0 {
 		shift(rb, dx, dy)
 	}
 	translations(rb)

@@ -177,6 +177,12 @@ func TestNavigation(t *testing.T) {
 	if f.cur.loading || f.v.SY < 4000 || !f.w.back || f.w.forward {
 		t.Errorf("after a fragment: loading %v, scrolled to %v", f.cur.loading, f.v.SY)
 	}
+	// Links to these pages have the colour of visited ones.
+	for path, want := range map[string]bool{"/one": true, "/two": true, "/one#end": true, "/three": false} {
+		if got := f.v.Page().Doc.Visited(f.base + path); got != want {
+			t.Errorf("%s visited: %v", path, got)
+		}
+	}
 }
 
 func TestTabs(t *testing.T) {

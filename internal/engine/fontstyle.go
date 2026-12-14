@@ -800,6 +800,9 @@ type ContextShaper interface {
 // joins tells whether s has characters that join with their neighbours,
 // of the scripts that join, or the joiners.
 func joins(s string) bool {
+	if isASCII(s) {
+		return false
+	}
 	for _, r := range s {
 		if Cursive(r) || r == 0x200c || r == 0x200d {
 			return true

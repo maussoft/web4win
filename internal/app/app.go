@@ -171,6 +171,7 @@ func (b *Browser) safeRender(doc *engine.Document, w, h, scale float64) (page *e
 			page.Doc = doc
 		}
 	}()
+	doc.Visited = b.history.Visited
 	return doc.Render(b.win.Fonts(), w, h, scale)
 }
 
@@ -323,8 +324,8 @@ func (b *Browser) reopenTab() {
 	}
 }
 
-// Control handles a click on a form control.
-func (b *Browser) Control(c *engine.Control) {
+// Control handles a click on a form control, at x, y on the page.
+func (b *Browser) Control(c *engine.Control, x, y float64) {
 	doc := b.cur.doc
 	if doc == nil {
 		return
@@ -336,6 +337,9 @@ func (b *Browser) Control(c *engine.Control) {
 		b.Render(true)
 	case engine.CtlRadio:
 		doc.SetChecked(n, true)
+		b.Render(true)
+	case engine.CtlRange:
+		doc.SetRangeAt(c, x, y)
 		b.Render(true)
 	case engine.CtlSelect:
 		b.chooseOption(c)

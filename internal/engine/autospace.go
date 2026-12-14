@@ -105,7 +105,7 @@ func (l *layouter) autospace(items []item) []item {
 				continue
 			}
 			c := autospaceClass(r)
-			if (c == asLetter || c == asNumeral) && it.st.upright() {
+			if (c == asLetter || c == asNumeral) && (it.combined || it.st.upright()) {
 				c = asOther
 			}
 			if prev >= 0 {

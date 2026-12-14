@@ -55,7 +55,7 @@ func (d *Document) containerCond(c css.ContainerCond, n *html.Node, self *Style)
 		} else {
 			continue
 		}
-		if c.Name != "" && !hasName(st.containerNames, c.Name) || c.Axes&st.containerType != c.Axes {
+		if c.Name != "" && !hasName(st.containerNames, c.Name) || c.Axes&^containerAxes(st) != 0 {
 			continue
 		}
 		env := css.ContainerEnv{Var: func(name string) (string, bool) {
@@ -65,7 +65,7 @@ func (d *Document) containerCond(c css.ContainerCond, n *html.Node, self *Style)
 				v, ok = resolveVars(v, st.Vars, 0)
 			}
 			if ok {
-				v, ok = resolveAttrs(resolveTree(v, &elemCtx{a, d.xml}), &elemCtx{a, d.xml})
+				v, ok = resolveAttrs(resolveTree(v, &elemCtx{n: a, xml: d.xml}), &elemCtx{n: a, xml: d.xml})
 			}
 			return v, ok
 		}, Syntax: func(name string) string { return d.index.syntaxes[name] }}
@@ -75,10 +75,26 @@ func (d *Document) containerCond(c css.ContainerCond, n *html.Node, self *Style)
 				return false
 			}
 			env.Width, env.Height = sz[0]/st.scale, sz[1]/st.scale
+			env.Vertical = wmOf(st).vertical()
 		}
 		return c.Match(env)
 	}
 	return false
+}
+
+// containerAxes returns the sizes that a query can ask of a container, as
+// in css.ContainerCond.Axes: both of a size container, and only that in
+// the inline axis with container-type: inline-size.
+func containerAxes(st *Style) uint8 {
+	switch {
+	case st.containerType == 0:
+		return 0
+	case st.containerType&2 != 0:
+		return 1 | 2 | 4 | 8
+	case wmOf(st).vertical():
+		return 2 | 4
+	}
+	return 1 | 4
 }
 
 func hasName(names []string, name string) bool {

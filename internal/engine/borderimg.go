@@ -145,7 +145,9 @@ func (s *Style) setBorderImage(prop, v, baseURL string) {
 	if len(ws) == 0 {
 		return
 	}
-	bi := &s.BorderImg
+	n := *s.BorderImg
+	bi := &n
+	s.BorderImg = bi
 	switch prop {
 	case "border-image-source":
 		if len(ws) == 1 {
@@ -257,20 +259,22 @@ func (s *Style) parseBIShorthand(ws []string, baseURL string) (BorderImage, bool
 
 // copyBorderImage copies border-image or a longhand of it from p.
 func (s *Style) copyBorderImage(prop string, p *Style) {
+	n := *s.BorderImg
 	switch prop {
 	case "border-image":
-		s.BorderImg = p.BorderImg
+		n = *p.BorderImg
 	case "border-image-source":
-		s.BorderImg.Source = p.BorderImg.Source
+		n.Source = p.BorderImg.Source
 	case "border-image-slice":
-		s.BorderImg.Slice, s.BorderImg.Fill = p.BorderImg.Slice, p.BorderImg.Fill
+		n.Slice, n.Fill = p.BorderImg.Slice, p.BorderImg.Fill
 	case "border-image-width":
-		s.BorderImg.Width = p.BorderImg.Width
+		n.Width = p.BorderImg.Width
 	case "border-image-outset":
-		s.BorderImg.Outset = p.BorderImg.Outset
+		n.Outset = p.BorderImg.Outset
 	case "border-image-repeat":
-		s.BorderImg.Repeat = p.BorderImg.Repeat
+		n.Repeat = p.BorderImg.Repeat
 	}
+	s.BorderImg = &n
 }
 
 // borderImageArea returns the border image area of the border box r with
@@ -347,8 +351,8 @@ func (d *Document) imageScaled(img image.Image, w, h int) image.Image {
 // not, or its image cannot be shown, the borders take their styles. An
 // image that is still loading paints nothing yet.
 func (p *painter) borderImage(st *Style, r Rect, bw [4]float64) bool {
-	bi := &st.BorderImg
-	if bi.Source.none() {
+	bi := st.BorderImg
+	if bi == nil || bi.Source.none() {
 		return false
 	}
 	d := p.l.doc
@@ -602,43 +606,54 @@ func biTiles(rep string, a0, n, t float64) (first, size, step float64, count int
 // sliceBorderImage paints the border image of an inline box k on one of
 // its fragments, r on its line: when box-decoration-break is slice, that
 // of the whole box laid out on one line, cut where the fragment ends.
-func (p *painter) sliceBorderImage(st *Style, k *Box, r Rect, first, last bool) bool {
-	if st.BorderImg.Source.none() {
+func (p *painter) sliceBorderImage(st *Style, k *Box, r Rect, bw [4]float64, cut [4]bool) bool {
+	if st.BorderImg == nil || st.BorderImg.Source.none() {
 		return false
 	}
-	if first && last || st.DecoClone || len(k.spanRects) < 2 {
-		return p.borderImage(st, r, k.b)
+	if cut == [4]bool{} || st.DecoClone || len(k.spanRects) < 2 {
+		return p.borderImage(st, r, bw)
 	}
 	// Where the fragment is in the whole box: the fragments follow each
-	// other from the start, which is at the right in right-to-left text.
+	// other from the start, which is at the right in right-to-left text,
+	// and down the page in vertical text, up it in sideways-lr.
+	vert := cut[0] || cut[2]
+	size := func(r Rect) float64 {
+		if vert {
+			return r.H
+		}
+		return r.W
+	}
+	back := (st.Direction == "rtl") != (vert && wmOf(st) == wmSLR)
 	at, total := -1, 0.0
 	for i, s := range k.spanRects {
-		total += s.W
-		if at < 0 && math.Abs(s.X-r.X) < 0.01 && math.Abs(s.Y-r.Y) < 0.01 && math.Abs(s.W-r.W) < 0.01 {
+		total += size(s)
+		if at < 0 && math.Abs(s.X-r.X) < 0.01 && math.Abs(s.Y-r.Y) < 0.01 && math.Abs(size(s)-size(r)) < 0.01 {
 			at = i
 		}
 	}
 	if at < 0 {
-		return p.borderImage(st, r, k.b)
+		return p.borderImage(st, r, bw)
 	}
 	before := 0.0
 	for i, s := range k.spanRects {
-		if st.Direction == "rtl" && i > at || st.Direction != "rtl" && i < at {
-			before += s.W
+		if back && i > at || !back && i < at {
+			before += size(s)
 		}
 	}
 	whole := Rect{r.X - before, r.Y, total, r.H}
-	area := borderImageArea(st, whole, k.b)
-	clip := Rect{r.X, area.Y, r.W, area.H}
-	if first {
-		clip.W += clip.X - area.X
-		clip.X = area.X
+	if vert {
+		whole = Rect{r.X, r.Y - before, r.W, total}
 	}
-	if last {
-		clip.W = area.Right() - clip.X
+	area := borderImageArea(st, whole, bw)
+	// The image reaches out of the box but where it is cut.
+	out := [4]float64{whole.Y - area.Y, area.Right() - whole.Right(), area.Bottom() - whole.Bottom(), whole.X - area.X}
+	for i, c := range cut {
+		if c {
+			out[i] = 0
+		}
 	}
-	p.pushClip(clip)
-	ok := p.borderImage(st, whole, k.b)
+	p.pushClip(growRect(r, out))
+	ok := p.borderImage(st, whole, bw)
 	p.popClip()
 	return ok
 }

@@ -1,8 +1,12 @@
 package engine
 
 import (
+	"math"
 	"net/url"
+	"strconv"
 	"strings"
+
+	"github.com/maussoft/web4win/internal/css"
 
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
@@ -81,7 +85,9 @@ func (d *Document) Submit(form, submitter *html.Node) *Submission {
 				}
 			case "file":
 			default:
-				if name != "" {
+				if name != "" && t == "range" {
+					add(name, formatRange(d.rangeValue(n)))
+				} else if name != "" {
 					add(name, d.inputValue(n))
 				}
 			}
@@ -179,7 +185,7 @@ func ButtonAt(n *html.Node) *html.Node {
 func (l *layouter) textAreaLines(b *Box) *Box {
 	st := b.st.inherit()
 	st.Display = "block"
-	in := &Box{kind: kBlock, st: st, parent: b, cssHeight: -1, colSpan: 1, rowSpan: 1, inlineFC: true,
+	in := &Box{kind: kBlock, st: st, parent: b, lineT: b.lineT, cssHeight: -1, colSpan: 1, rowSpan: 1, inlineFC: true,
 		x: b.x, y: b.y, w: b.w}
 	// A textarea always preserves white space; whether lines wrap is
 	// up to text-wrap-mode.
@@ -195,4 +201,151 @@ func (l *layouter) textAreaLines(b *Box) *Box {
 	l.textOverflow(in)
 	shift(in, 0, controlShift(b.st, b.h-in.h, false))
 	return in
+}
+
+// controlFrame gives the form control b its geometry in the frame of its
+// lines, to draw it there, and returns the map of that onto the page and
+// what gives it back its own.
+func (b *Box) controlFrame() (*affine, func()) {
+	g, t := b.geo(), *b.lineT
+	inv, _ := t.invert()
+	physGeometry(b, inv)
+	if mirrors(t) && b.ctl != CtlTextArea {
+		// Its one line is mirrored, see lineMap; those of a textarea are
+		// when they are painted.
+		t = t.then(affine{1, 0, 0, -1, 0, 2*b.y + b.h})
+	}
+	return &t, func() { b.setGeo(g) }
+}
+
+// startSide returns the side of the page that the lines of b start on.
+func (b *Box) startSide() int {
+	s := 3
+	if b.st.Direction == "rtl" {
+		s = 1
+	}
+	if b.lineT == nil {
+		return s
+	}
+	return physSide(linearPart(*b.lineT), s)
+}
+
+// snapControl is snapRect on the page for a rectangle in the frame that is
+// painted in.
+func (p *painter) snapControl(r Rect) Rect {
+	if p.curT == nil {
+		return snapRect(r)
+	}
+	inv, _ := p.curT.invert()
+	return mapRect(inv, snapRect(mapRect(*p.curT, r)))
+}
+
+// thumb returns the size of the thumb of a range input, 0 for other boxes.
+func (p *painter) thumb(b *Box) float64 {
+	if b.ctl != CtlRange {
+		return 0
+	}
+	return min(16*p.l.scale, b.w, b.h)
+}
+
+// slider draws a range input in its content box r: a track, the part of it
+// up to the value, and a thumb at the value.
+func (p *painter) slider(b *Box, r Rect) {
+	if r.W <= 0 || r.H <= 0 {
+		return
+	}
+	sc := p.l.scale
+	thumb := p.thumb(b)
+	h := min(4*sc, r.H)
+	at := r.X + (r.W-thumb)*b.gauge + thumb/2
+	track := Rect{r.X, r.Y + (r.H-h)/2, r.W, h}
+	fill := Rect{r.X, track.Y, at - r.X, h}
+	if b.st.Direction == "rtl" {
+		at = 2*r.X + r.W - at
+		fill.X, fill.W = at, r.Right()-at
+	}
+	accent := css.Color{R: 0x00, G: 0x75, B: 0xff, A: 255}
+	p.emit(Op{Kind: OpFill, R: track, Color: css.Color{R: 0xb2, G: 0xb2, B: 0xb2, A: 255}, Radius: h / 2})
+	p.emit(Op{Kind: OpFill, R: fill, Color: accent, Radius: h / 2})
+	p.emit(Op{Kind: OpEllipse, R: Rect{at - thumb/2, r.Y + (r.H-thumb)/2, thumb, thumb}, Color: accent})
+}
+
+// rangeBounds returns the minimum, maximum and step of a range input, the
+// step being 0 for any.
+func rangeBounds(n *html.Node) (lo, hi, step float64) {
+	lo, hi, step = 0, 100, 1
+	if v, ok := htmlFloat(attrVal(n, "min")); ok {
+		lo = v
+	}
+	if v, ok := htmlFloat(attrVal(n, "max")); ok {
+		hi = v
+	}
+	if v, ok := htmlFloat(attrVal(n, "step")); ok && v > 0 {
+		step = v
+	} else if strings.EqualFold(strings.TrimSpace(attrVal(n, "step")), "any") {
+		step = 0
+	}
+	return lo, max(hi, lo), step
+}
+
+// clampRange returns the value of a range input nearest to v that its
+// bounds and step allow, as the HTML standard sanitizes it.
+func clampRange(n *html.Node, v float64) float64 {
+	lo, hi, step := rangeBounds(n)
+	v = min(max(v, lo), hi)
+	if step > 0 {
+		k := math.Floor((v-lo)/step + 0.5)
+		if lo+k*step > hi+1e-9 {
+			k = math.Floor((hi-lo)/step + 1e-9)
+		}
+		v = lo + k*step
+	}
+	return v
+}
+
+// rangeValue returns the value of a range input: halfway when it has none.
+func (d *Document) rangeValue(n *html.Node) float64 {
+	lo, hi, _ := rangeBounds(n)
+	v, ok := htmlFloat(d.inputValue(n))
+	if !ok {
+		v = lo + (hi-lo)/2
+	}
+	return clampRange(n, v)
+}
+
+// formatRange writes the value of a range input, without the noise of
+// adding up steps.
+func formatRange(v float64) string {
+	return strconv.FormatFloat(math.Round(v*1e9)/1e9, 'f', -1, 64)
+}
+
+// rangeFill returns how far along its track the thumb of a range input is.
+func (d *Document) rangeFill(n *html.Node) float64 {
+	lo, hi, _ := rangeBounds(n)
+	if hi <= lo {
+		return 0
+	}
+	return (d.rangeValue(n) - lo) / (hi - lo)
+}
+
+// SetRangeAt gives the range input c the value at the point x, y of the
+// page, or of the viewport when c is fixed.
+func (d *Document) SetRangeAt(c *Control, x, y float64) {
+	r := c.Content
+	at, size := x-r.X, r.W
+	if c.Start == 0 || c.Start == 2 {
+		at, size = y-r.Y, r.H
+	}
+	if c.Start == 1 || c.Start == 2 {
+		at = size - at
+	}
+	// The middle of the thumb goes from half its size to half its size
+	// from the end, see slider.
+	thumb := c.Thumb
+	f := 0.0
+	if size > thumb {
+		f = min(max((at-thumb/2)/(size-thumb), 0), 1)
+	}
+	lo, hi, _ := rangeBounds(c.Node)
+	d.SetValue(c.Node, formatRange(clampRange(c.Node, lo+f*(hi-lo))))
 }

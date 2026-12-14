@@ -55,6 +55,7 @@ type item struct {
 	ctx         Context    // the text around it, which its shaping depends on; see shapeContext
 	autospace   bool       // the spacing of text-autospace, a collapsible space without text
 	ov          [2]float64 // how far a ruby column overhangs on the left and the right, see overhang.go
+	combined    bool       // the text of text-combine-upright, which counts as one character
 	src         *Box       // the text box a piece of text or white space is from
 }
 
@@ -266,6 +267,9 @@ type itemizer struct {
 	// (trimInner).
 	dropWS uint8
 	in     *Box // the inline box the items are in
+	// sized tells that the items depend on more than the text and the
+	// styles: on the size of the block, or on whether they are measured.
+	sized bool
 }
 
 // isWS tells whether r is a white space character for white-space-trim.
@@ -417,7 +421,7 @@ func (z *itemizer) word(st *Style, f Font, s string, wrap bool) {
 				if p := &z.items[n]; p.kind == itText && p.text != "" {
 					p.shy = true
 					p.shySt, p.shyBox = nil, nil
-					if z.in != nil && p.st != st && i == 0 && len(s) == utf8.RuneLen(r) {
+					if z.in != nil && (p.st != st || p.src != nil) && i == 0 && len(s) == utf8.RuneLen(r) {
 						p.shySt, p.shyBox = st, z.in
 					}
 				} else if p.kind == itOpen || p.kind == itClose || p.kind == itAbs || p.kind == itFloat {
@@ -660,6 +664,9 @@ func canBreak(st *Style, a, b rune) bool {
 	if st.LineBreak == "anywhere" {
 		return true
 	}
+	if asciiWord(a) && asciiWord(b) {
+		return st.WordBreak == "break-all" // most text, without the tables
+	}
 	if noBreakAfter(a) || noBreakBefore(b, st) || unicode.Is(unicode.Mn, b) || glue(a) || glue(b) || a == 0xa0 || b == 0xa0 {
 		return false
 	}
@@ -699,6 +706,11 @@ func canBreak(st *Style, a, b rune) bool {
 		return b != 0x2014
 	}
 	return b == 0x2014
+}
+
+// asciiWord tells whether r is an ASCII letter or digit.
+func asciiWord(r rune) bool {
+	return r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9'
 }
 
 // saScript tells whether r is a letter or mark of the scripts without
@@ -758,6 +770,9 @@ func noBreakBefore(r rune, st *Style) bool {
 		0x0964, 0x0965, 0x0e5a, 0x0e5b, 0x0f0b, 0x1361, 0x17d4, 0x17d5, 0x17d8, 0x17da, 0x2027,
 		0x17d6, 0x303c, 0x309b, 0x309c, 0xfe54, 0xfe55, 0xfe56, 0xfe57, 0xff9e, 0xff9f:
 		return true
+	}
+	if r < 0x2010 {
+		return false // before the characters below
 	}
 	cj := chineseOrJapanese(st)
 	switch r {
@@ -859,19 +874,26 @@ func noBreakAfter(r rune) bool {
 func (z *itemizer) add(it item) { z.items = append(z.items, it) }
 
 func (z *itemizer) text(s string, st *Style) {
+	if !z.combine(s, st) {
+		z.plainText(s, st)
+	}
+}
+
+// plainText adds text that is not combined.
+func (z *itemizer) plainText(s string, st *Style) {
 	st = z.l.positionSynth(st, s)
 	f := z.l.font(st)
 	if i := strings.IndexAny(s, "\v\f\u0085\u2028\u2029"); i >= 0 {
 		// The characters of the UAX 14 classes BK and NL force a break
 		// after them; the control characters among them are visible.
 		r, n := utf8.DecodeRuneInString(s[i:])
-		z.text(s[:i], st)
+		z.plainText(s[:i], st)
 		if unicode.IsControl(r) {
 			z.word(st, f, s[i:i+n], !st.NoWrap)
 		}
 		z.add(item{kind: itBreak, st: st, font: f})
 		z.lastSpace, z.midWord = true, false
-		z.text(s[i+n:], st)
+		z.plainText(s[i+n:], st)
 		return
 	}
 	in := s
@@ -902,13 +924,16 @@ func (z *itemizer) text(s string, st *Style) {
 			return r
 		}, s)
 	}
+	if !utf8.ValidString(s) {
+		s = string([]rune(s)) // with replacement characters
+	}
 	if !st.preserveSpaces() {
-		var word strings.Builder
+		start, end := 0, 0 // the word so far in s
 		flush := func() {
-			z.word(st, f, word.String(), wrap)
-			word.Reset()
+			z.word(st, f, s[start:end], wrap)
+			start = end
 		}
-		for _, r := range s {
+		for i, r := range s {
 			switch r {
 			case ' ', '\t', '\n', '\r':
 				if r == '\n' && st.preserveBreaks() {
@@ -927,10 +952,10 @@ func (z *itemizer) text(s string, st *Style) {
 					z.lastSpace, z.midWord = true, false
 					continue
 				}
-				if z.lastSpace && word.Len() > 0 && strings.TrimFunc(word.String(), isBidiFormat) == "" {
+				if z.lastSpace && end > start && strings.TrimFunc(s[start:end], isBidiFormat) == "" {
 					flush()
 				}
-				if z.lastSpace && word.Len() == 0 {
+				if z.lastSpace && end == start {
 					// The space collapses into the one before, which
 					// becomes a break opportunity if this one is.
 					if wrap {
@@ -947,7 +972,7 @@ func (z *itemizer) text(s string, st *Style) {
 				}
 				flush()
 				sp := fullWidthSpace(st)
-				w := z.width(st, f, sp) + st.WordSpacing
+				w := z.spaceWidth(st, f, sp) + st.WordSpacing
 				z.add(item{kind: itSpace, text: sp, st: st, font: f, w: w, breakAfter: wrap, collapsible: true})
 				z.lastSpace = true
 			case '​':
@@ -957,10 +982,13 @@ func (z *itemizer) text(s string, st *Style) {
 				z.add(item{kind: itSpace, st: st, font: f, breakAfter: wrap})
 				z.lastSpace = false
 			default:
-				if word.Len() == 0 && z.markOnSpace(r) {
-					continue
+				if end == start {
+					if z.markOnSpace(r) {
+						continue
+					}
+					start = i
 				}
-				word.WriteRune(r)
+				end = i + utf8.RuneLen(r)
 			}
 		}
 		flush()
@@ -1013,12 +1041,12 @@ func (z *itemizer) text(s string, st *Style) {
 			z.add(item{kind: itBreak, st: st, font: f})
 			z.midWord = false
 		}
-		var word strings.Builder
+		start, end := 0, 0 // the word so far in ln
 		flush := func() {
-			z.word(st, f, word.String(), wrap)
-			word.Reset()
+			z.word(st, f, ln[start:end], wrap)
+			start = end
 		}
-		for _, r := range ln {
+		for i, r := range ln {
 			switch r {
 			case '\t':
 				flush()
@@ -1032,12 +1060,15 @@ func (z *itemizer) text(s string, st *Style) {
 			case ' ':
 				flush()
 				sp := fullWidthSpace(st)
-				space(item{kind: itSpace, text: sp, st: st, font: f, w: z.width(st, f, sp) + st.WordSpacing, breakAfter: wrap, hang: hang})
+				space(item{kind: itSpace, text: sp, st: st, font: f, w: z.spaceWidth(st, f, sp) + st.WordSpacing, breakAfter: wrap, hang: hang})
 			default:
-				if word.Len() == 0 && z.markOnSpace(r) {
-					continue
+				if end == start {
+					if z.markOnSpace(r) {
+						continue
+					}
+					start = i
 				}
-				word.WriteRune(r)
+				end = i + utf8.RuneLen(r)
 			}
 		}
 		flush()
@@ -1061,6 +1092,7 @@ func (z *itemizer) walk(k *Box) {
 	case k.outOfFlow():
 		z.add(item{kind: itAbs, box: k, st: k.st})
 	case k.isFloat():
+		z.sized = true
 		it := item{kind: itFloat, box: k, st: k.st}
 		if z.measure {
 			mn, mx := z.l.intrinsic(k)
@@ -1071,6 +1103,10 @@ func (z *itemizer) walk(k *Box) {
 	case k.kind == kInline:
 		f := z.l.font(k.st)
 		z.l.resolveEdges(k, z.cbW)
+		for i := range 4 {
+			z.sized = z.sized || k.st.Margin[i].IsPct() || k.st.Padding[i].IsPct()
+		}
+		z.sized = z.sized || k.st.Ruby != ""
 		if k.st.Ruby == "ruby-base-container" {
 			// A ruby base container has no margins, borders or padding.
 			k.m, k.b, k.p = [4]float64{}, [4]float64{}, [4]float64{}
@@ -1154,6 +1190,7 @@ func (z *itemizer) walk(k *Box) {
 			z.dropWS = trimAfter
 		}
 	default:
+		z.sized = true
 		wrap := k.parent == nil || !k.parent.st.NoWrap
 		it := item{kind: itAtomic, box: k, st: k.st, breakAfter: wrap}
 		if z.measure {
@@ -1269,9 +1306,23 @@ func (z *itemizer) boundaryWrap() (wrap, ok bool) {
 	return !outer.parent.st.NoWrap, true
 }
 
+// itemize returns the items of the inline content of b. Once they are done
+// with, releaseItems makes their room free for the next content.
+//
+// Most content is measured once and laid out once, from the same items: when
+// they do not depend on the size, measuring keeps a copy for the layout.
 func (l *layouter) itemize(b *Box, measure bool) []item {
 	z := &itemizer{l: l, lastSpace: true, measure: measure, cbW: b.w, cbH: b.cssHeight, rtl: b.st.Direction == "rtl"}
+	kept := b.items
+	b.items = nil
+	if kept != nil && !measure && !l.restyled && !l.edgeWrap && b.itemsRTL == z.rtl {
+		return kept
+	}
+	if n := len(l.freeItems); n > 0 {
+		z.items, l.freeItems = l.freeItems[n-1], l.freeItems[:n-1]
+	}
 	if mb := markerBox(b); mb != nil {
+		z.sized = true
 		if st, t, shape, ok := listMarker(mb); ok {
 			if shape {
 				// Triangles from WGL4, which every Windows text font has.
@@ -1329,9 +1380,21 @@ func (l *layouter) itemize(b *Box, measure bool) []item {
 		for n := range z.items {
 			z.items[n].hang = 0
 		}
+		z.sized = true
+	}
+	if measure && !z.sized && b.st.WSTrim == 0 && !l.restyled && !l.edgeWrap {
+		b.items, b.itemsRTL = slices.Clone(z.items), z.rtl
 	}
 	// Trailing collapsible spaces of the block do not count.
 	return z.items
+}
+
+// releaseItems takes back items that itemize returned, which nothing may
+// refer to any more.
+func (l *layouter) releaseItems(items []item) {
+	if cap(items) >= 64 { // not the small copies of measured content
+		l.freeItems = append(l.freeItems, items[:0])
+	}
 }
 
 // transformWordSpaces turns the zero width spaces (also of <wbr>) into
@@ -1677,6 +1740,7 @@ func (l *layouter) breakLines(b *Box, fl *floats, cut float64) float64 {
 // of text-fit when fs is not nil.
 func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float64 {
 	items := l.itemize(b, false)
+	defer l.releaseItems(items)
 	items, b.bidiOn = l.bidiItems(b, items)
 	if fs != nil && slices.ContainsFunc(items, func(it item) bool { return it.kind == itFloat }) {
 		fs = nil // floats beside the lines could change their room
@@ -2799,7 +2863,7 @@ trail:
 	// Vertical metrics.
 	f := l.font(b.st)
 	half := func(st *Style, f Font) (float64, float64) {
-		a, d := f.Ascent(), f.Descent()
+		a, d := b.fontExtent(f)
 		lh := st.lineHeightPx(f.LineHeight())
 		hl := (lh - (a + d)) / 2
 		return a + hl, d + hl
@@ -2820,7 +2884,7 @@ trail:
 	}
 	boxHalf := func(k *Box, f Font) (float64, float64) {
 		if zeroLH && (k == nil || k.b[0]+k.b[2]+k.p[0]+k.p[2] == 0 && k.m[0] == 0 && k.m[2] == 0) {
-			a, d := f.Ascent(), f.Descent()
+			a, d := b.fontExtent(f)
 			return (a - d) / 2, (d - a) / 2
 		}
 		if k == nil {
@@ -2856,10 +2920,17 @@ trail:
 			// The top of the box, leading included, at the top of the
 			// parent's text.
 			a, _ := half(k.st, l.font(k.st))
-			s = a - l.font(ps).Ascent()
+			pa, _ := b.fontExtent(l.font(ps))
+			s = a - pa
+		case "middle":
+			// The middle of the box, leading included, half the x-height
+			// of the parent above its baseline.
+			a, d := half(k.st, l.font(k.st))
+			s = (a-d)/2 - l.halfXHeight(ps)
 		case "text-bottom":
 			_, d := half(k.st, l.font(k.st))
-			s = l.font(ps).Descent() - d
+			_, pd := b.fontExtent(l.font(ps))
+			s = pd - d
 		}
 		var dx, dy float64
 		if len(os) > 0 {
@@ -2890,25 +2961,38 @@ trail:
 	var tops []deferred
 	atomicBase := func(k *Box) float64 {
 		mb := k.marginBox()
-		if k.kind == kGrid && k.hasBase {
-			return k.baseline - mb.Y // an inline grid lines up its first baseline
+		// A baseline of its own, from the over side of the line.
+		own := func(base float64) float64 {
+			if b.mirror {
+				return mb.Bottom() - base
+			}
+			return base - mb.Y
 		}
-		if k.kind == kReplaced && k.img == nil && (k.ctl == CtlText || k.ctl == CtlPassword) {
+		// Without one, it has its baseline at its under side, or in the
+		// middle for the central baseline.
+		synth := mb.H
+		if b.central {
+			synth = mb.H - math.Floor(mb.H/2)
+		}
+		if k.kind == kGrid && k.hasBase {
+			return own(k.baseline) // an inline grid lines up its first baseline
+		}
+		if k.kind == kReplaced && k.img == nil && k.fr == nil && (k.ctl == CtlText || k.ctl == CtlPassword || k.ctl == CtlRange) {
 			// A text field lines up the text it shows.
-			return lineInControl(k.st, l.font(k.st), Rect{k.x, k.y, k.w, k.h}) - mb.Y
+			return lineInControl(k.st, l.font(k.st), Rect{k.x, k.y, k.w, k.h}) - mb.Y - b.alphaShift(l.font(k.st))
 		}
 		if k.kind != kReplaced && k.hasBase {
 			if k.st.Overflow != "visible" {
 				// The last line, unless the box clips it: then its
 				// bottom margin edge.
-				if lb := k.lastBase - mb.Y; lb <= mb.H-k.m[2] {
+				if lb := own(k.lastBase); lb <= mb.H-k.m[2] {
 					return min(lb, mb.H)
 				}
-				return mb.H
+				return synth
 			}
-			return k.lastBase - mb.Y
+			return own(k.lastBase)
 		}
-		return mb.H
+		return synth
 	}
 	// An inline box aligned with the top or bottom of the line is
 	// measured on its own, from its baseline, in subA and subD.
@@ -2963,14 +3047,17 @@ trail:
 			}
 			a, d := half(it.st, it.font)
 			if fm, ok := it.font.(FallbackMetrics); ok && it.st.normalLine() {
-				a, d = fm.TextExtent(it.text, a, d)
+				as := b.alphaShift(it.font)
+				a, d = fm.TextExtent(it.text, a+as, d-as)
+				a, d = a-as, d+as
 			}
 			s := curShift()
 			grow(a-s, d+s)
 			if it.kind == itText && it.st.EmphStyle != "" {
 				// The line holds the emphasis marks, as it would ruby.
 				ea, ed := l.emphExtent(it.st, it.font)
-				grow(ea-s, ed+s)
+				as := b.alphaShift(it.font)
+				grow(ea-as-s, ed+as+s)
 			}
 		case itOpen:
 			os = push(os, it.box)
@@ -2999,10 +3086,10 @@ trail:
 				c := l.halfXHeight(ps)
 				grow(mb.H/2+c-s, mb.H/2-c+s)
 			case "text-top":
-				pa := l.font(ps).Ascent()
+				pa, _ := b.fontExtent(l.font(ps))
 				grow(pa-s, mb.H-pa+s)
 			case "text-bottom":
-				pd := l.font(ps).Descent()
+				_, pd := b.fontExtent(l.font(ps))
 				grow(mb.H-pd-s, pd+s)
 			default:
 				base := atomicBase(k2)
@@ -3257,8 +3344,9 @@ trail:
 	closeSpan := func(sp span, endX float64, isLast bool) {
 		k := sp.box
 		fk := l.font(k.st)
-		top := baseline + sp.shift - fk.Ascent() - k.p[0] - k.b[0] + sp.dy
-		bot := baseline + sp.shift + fk.Descent() + k.p[2] + k.b[2] + sp.dy
+		fa, fd := b.fontExtent(fk)
+		top := baseline + sp.shift - fa - k.p[0] - k.b[0] + sp.dy
+		bot := baseline + sp.shift + fd + k.p[2] + k.b[2] + sp.dy
 		left := sp.start + sp.dx
 		if sp.first {
 			left += k.m[3]
@@ -3268,7 +3356,7 @@ trail:
 			right -= k.m[1]
 		}
 		r := Rect{left, top, max(0, right-left), bot - top}
-		k.spanRects = append(k.spanRects, r)
+		k.spanRects = append(k.spanRects, b.fromLine(ln, r))
 		st := sp.st
 		if st == nil {
 			st = k.st
@@ -3280,25 +3368,28 @@ trail:
 	// The decorations of a box are at its baseline, not at that of the
 	// text in it that vertical-align moves; they move with the text that
 	// relative positioning moves.
-	decoBase := func(st *Style, s float64) []decoAt {
+	decoBase := func(st *Style, f Font, s float64) []decoAt {
 		if len(st.Decos) == 0 {
 			return nil
 		}
 		at := make([]decoAt, len(st.Decos))
 		for i, ds := range st.Decos {
 			at[i] = decoAt{dy: -s, font: b.st}
-			if ds == b.st {
-				at[i].font = ds
-			}
 			for _, ob := range os {
-				if ob.box.st == ds {
-					at[i] = decoAt{dy: ob.shift - s, font: ds}
+				if ob.box.st.is(ds) {
+					at[i] = decoAt{dy: ob.shift - s, font: ob.box.st}
 				}
+			}
+			if b.central {
+				// From the alphabetic baseline of the text to that of
+				// the box.
+				at[i].dy += b.alphaShift(l.font(at[i].font)) - b.alphaShift(f)
 			}
 		}
 		return at
 	}
 	var run *frag
+	var runSrc *Box // the text box of run, nil when not known
 	flushRun := func() {
 		if run != nil {
 			ln.frags = append(ln.frags, *run)
@@ -3319,7 +3410,7 @@ trail:
 			flushRun()
 			if hyphenSt != nil && it.box == hyphenBox && len(os) > 0 {
 				top := os[len(os)-1]
-				ln.frags = append(ln.frags, frag{kind: fText, x: x + top.dx, y: baseline + top.shift + top.dy, w: hyphenW, text: hyphen, st: hyphenSt, font: l.font(hyphenSt), box: top.box, rtl: it.level%2 == 1, decoAt: decoBase(hyphenSt, top.shift)})
+				ln.frags = append(ln.frags, frag{kind: fText, x: x + top.dx, y: baseline + top.shift + top.dy + b.alphaShift(l.font(hyphenSt)), w: hyphenW, text: hyphen, st: hyphenSt, font: l.font(hyphenSt), box: top.box, rtl: it.level%2 == 1, decoAt: decoBase(hyphenSt, l.font(hyphenSt), top.shift)})
 				x += hyphenW
 				hyphenSt = nil
 			}
@@ -3368,7 +3459,7 @@ trail:
 				}
 				for i, c := range cl {
 					cw := l.textWidth(it.st, it.font, c)
-					fr := frag{kind: fText, x: x + dx, y: baseline + s + dy, w: cw, text: c, st: it.st, font: it.font, box: in, rtl: rtl, decoAt: decoBase(it.st, s)}
+					fr := frag{kind: fText, x: x + dx, y: baseline + s + dy + b.alphaShift(it.font), w: cw, text: c, st: it.st, font: it.font, box: in, rtl: rtl, decoAt: decoBase(it.st, it.font, s)}
 					x += cw
 					// Not after the last character of the line, which is the
 					// first cluster drawn of a right-to-left run.
@@ -3380,7 +3471,7 @@ trail:
 				}
 				continue
 			}
-			if run != nil && run.st == it.st && run.font == it.font && run.box == in && extra == 0 && run.x+run.w == x+dx && run.rtl == rtl {
+			if run != nil && run.st == it.st && (runSrc == it.src || runSrc == nil || it.src == nil) && run.font == it.font && run.box == in && extra == 0 && run.x+run.w == x+dx && run.rtl == rtl {
 				if rtl {
 					run.text = text + run.text // logical order
 					run.ctx.Pre, run.ctx.SamePre = it.ctx.Pre, it.ctx.SamePre
@@ -3389,9 +3480,13 @@ trail:
 					run.ctx.Post, run.ctx.SamePost = it.ctx.Post, it.ctx.SamePost
 				}
 				run.w += w
+				if runSrc == nil {
+					runSrc = it.src
+				}
 			} else {
 				flushRun()
-				run = &frag{kind: fText, x: x + dx, y: baseline + s + dy, w: w, text: text, st: it.st, font: it.font, box: in, rtl: rtl, decoAt: decoBase(it.st, s), ctx: it.ctx}
+				runSrc = it.src
+				run = &frag{kind: fText, x: x + dx, y: baseline + s + dy + b.alphaShift(it.font), w: w, text: text, st: it.st, font: it.font, box: in, rtl: rtl, decoAt: decoBase(it.st, it.font, s), ctx: it.ctx}
 			}
 			if it.shy && !rtl && text == it.text {
 				run.shys = append(run.shys, len(run.text))
@@ -3417,16 +3512,21 @@ trail:
 			case "middle":
 				ty = baseline + s - l.halfXHeight(ps) - mb.H/2
 			case "text-top":
-				ty = baseline + s - l.font(ps).Ascent()
+				pa, _ := b.fontExtent(l.font(ps))
+				ty = baseline + s - pa
 			case "text-bottom":
-				ty = baseline + s + l.font(ps).Descent() - mb.H
+				_, pd := b.fontExtent(l.font(ps))
+				ty = baseline + s + pd - mb.H
 			default:
 				ty = baseline + s - atomicBase(k2)
 			}
 			rx, ry := relativeOffset(k2.st, b.w, b.cssHeight, b.st.Direction == "rtl")
+			if b.mirror {
+				ry = -ry // its style is that of the frame, not of the line
+			}
 			shift(k2, x-mb.X+dx+rx, ty-mb.Y+dy+ry)
 			for _, sp := range spans {
-				sp.box.atomRects = append(sp.box.atomRects, k2.borderBox())
+				sp.box.atomRects = append(sp.box.atomRects, b.fromLine(ln, k2.borderBox()))
 			}
 			ln.frags = append(ln.frags, frag{kind: fAtomic, box: k2})
 			x += it.w
@@ -3512,6 +3612,7 @@ func (l *layouter) tabWidth(b *Box, st *Style, at float64, short bool) float64 {
 // inline content.
 func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 	items := l.itemize(b, true)
+	defer l.releaseItems(items)
 	var mn, mx, chunk, lineW, trailing, hang float64
 	ls := 0.0 // the letter-spacing after the last character so far, which a line end leaves out
 	// The indent is part of the lines that layout indents, and of their
@@ -3742,7 +3843,10 @@ func (l *layouter) firstLineItems(b *Box, fls *Style) []item {
 			walk(kid, old, b.st)
 		}
 	}
+	was := l.restyled
+	l.restyled = true
 	items := l.itemize(b, false)
+	l.restyled = was
 	items, _ = l.bidiItems(b, items)
 	for k, st := range saved {
 		k.st = st
@@ -3756,7 +3860,7 @@ func restyle(k *Box, op, np *Style) {
 	old := k.st
 	c := *old
 	inheritFirstLine(&c, old, op, np)
-	k.st = &c
+	k.st, k.items = &c, nil
 	for _, kid := range k.kids {
 		restyle(kid, old, k.st)
 	}

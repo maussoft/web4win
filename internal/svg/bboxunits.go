@@ -30,6 +30,41 @@ var (
 	bboxFuncRe = regexp.MustCompile(`([A-Za-z]+)\s*\(([^)]*)\)`)
 )
 
+var (
+	rootOpenRe  = regexp.MustCompile(`(?s)^.*?<svg\b[^>]*>`)
+	rootStyleRe = regexp.MustCompile(`\s(?:stroke-width|stroke-dashoffset|stroke-dasharray|style|transform)\s*=`)
+)
+
+// magnify draws the content of an image of fw by fh pixels that is much
+// larger than its viewBox with larger coordinates, and scales it down by
+// a transform: oksvg keeps coordinates to 1/64. src is as it is when the
+// content is what scaleUnits cannot scale.
+func magnify(src string, fw, fh float64) string {
+	open := rootOpenRe.FindString(src)
+	end := strings.LastIndex(src, "</svg")
+	if end < len(open) || open == "" {
+		return src
+	}
+	vb := viewBox(attr(open, "viewBox"))
+	if vb[2] <= 0 || vb[3] <= 0 {
+		return src
+	}
+	sc := max(fw/vb[2], fh/vb[3])
+	if sc < 4 || sc > 1e6 || rootStyleRe.MatchString(open) || strings.Contains(src, `stroke-miterlimit="`+strconv.Itoa(NonScalingBase)[:4]) {
+		return src
+	}
+	k := 4.0
+	for k < sc {
+		k *= 2
+	}
+	in, ok := scaleUnits(src[len(open):end], k)
+	if !ok {
+		return src
+	}
+	num := func(f float64) string { return strconv.FormatFloat(f, 'g', -1, 64) }
+	return open + `<g transform="scale(` + num(1/k) + " " + num(1/k) + `)" stroke-width="` + num(k) + `">` + in + "</g>" + src[end:]
+}
+
 // bboxShapes are the elements whose geometry scaleUnits can scale.
 var bboxShapes = map[string]bool{
 	"g": true, "path": true, "rect": true, "circle": true, "ellipse": true, "line": true,

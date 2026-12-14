@@ -78,25 +78,25 @@ details[open] > summary:first-of-type { list-style-type: disclosure-open }
 details::details-content { display: block }
 details:not([open])::details-content { content-visibility: hidden }
 input, select, button, textarea { display: inline-block; font: 13.333px Arial, sans-serif; color: black; letter-spacing: normal; word-spacing: normal; text-transform: none; text-indent: 0; text-align: start }
-input, textarea { background-color: white; border: 2px inset #767676; padding: 1px 2px }
+input, textarea { background-color: white; border: 2px inset #767676; padding-block: 1px; padding-inline: 2px }
 select, button, input[type=checkbox], input[type=radio], input[type=submit], input[type=button], input[type=reset], input[type=image],
 input[type=file], input[type=range], input[type=color] { box-sizing: border-box }
 input[type=checkbox], input[type=radio] { margin: 3px 3px 3px 4px; padding: 0; border: none; background-color: transparent }
 input[type=submit], input[type=button], input[type=reset], button {
-  width: auto; height: auto; padding: 1px 6px; border: 2px outset #767676; background-color: #efefef; text-align: center; white-space: nowrap }
+  width: auto; height: auto; padding-block: 1px; padding-inline: 6px; border: 2px outset #767676; background-color: #efefef; text-align: center; white-space: nowrap }
 ::scroll-button(*) { display: inline-block; font: 13.333px Arial, sans-serif; color: black; letter-spacing: normal; word-spacing: normal;
-  text-transform: none; text-indent: 0; box-sizing: border-box; padding: 1px 6px; border: 2px outset #767676; background-color: #efefef;
+  text-transform: none; text-indent: 0; box-sizing: border-box; padding-block: 1px; padding-inline: 6px; border: 2px outset #767676; background-color: #efefef;
   text-align: center; white-space: nowrap }
 ::scroll-marker, ::column::scroll-marker { color: #0000EE; text-decoration: underline; cursor: pointer }
 ::scroll-marker-group { contain: layout size !important }
 input[type=image] { padding: 0; border: none; background-color: transparent }
-select { border: 1px solid #767676; background-color: white; padding: 0 2px }
+select { border: 1px solid #767676; background-color: white; padding-block: 0; padding-inline: 2px }
 select[multiple] { height: auto }
 textarea { white-space: pre-wrap; font-size: 13.333px; vertical-align: text-bottom }
 input:not([type=range i], [type=checkbox i], [type=radio i]) { overflow: clip !important; overflow-clip-margin: 0 !important }
 input[type=file] { border: none; background: none; width: auto }
 input[type=range] { padding: 0; border: none; background: none }
-input[type=color] { width: 50px; height: 27px }
+input[type=color] { inline-size: 50px; block-size: 27px }
 option { display: block; white-space: nowrap }
 [dir]:dir(ltr) { direction: ltr }
 [dir]:dir(rtl) { direction: rtl }

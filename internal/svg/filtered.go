@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"reflect"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -50,6 +51,9 @@ type filtered struct {
 	// without its own effects, as the paths of the group have none.
 	inner string
 	blend string // its mix-blend-mode, "" for normal
+	// It is only clipped by a viewport, which does not isolate it: what
+	// blends in it does so with what is below it.
+	open bool
 }
 
 // maskRegion is the area outside which a mask hides everything.
@@ -62,6 +66,9 @@ type maskRegion struct {
 // bboxAttr is the attribute of the group of a clip path that is clipped
 // itself, with the bounding box of the element clipped by it.
 const bboxAttr = "data-w4w-bbox"
+
+// viewAttr is the attribute of a group that is clipped by a viewport.
+const viewAttr = "data-w4w-view"
 
 // markerBase is the stroke-miterlimit of the marker paths around the
 // filtered element i: markerBase+6i before it and markerBase+6i+1 after,
@@ -88,8 +95,8 @@ var (
 	// nestedEffectRe finds effects in the content of a group, and
 	// effectAttrRe and effectPropRe those of the group itself.
 	nestedEffectRe  = regexp.MustCompile(`\s(clip-path|mask|filter|mix-blend-mode)\s*=|(clip-path|mask|filter|mix-blend-mode)\s*:`)
-	effectAttrRe    = regexp.MustCompile(`\s(clip-path|mask|filter|mix-blend-mode|opacity)\s*=\s*("[^"]*"|'[^']*')`)
-	effectPropRe    = regexp.MustCompile(`(?i)(^|;|"|')\s*(clip-path|mask|x-filter|filter|mix-blend-mode|opacity)\s*:[^;"']*`)
+	effectAttrRe    = regexp.MustCompile(`\s(clip-path|mask|filter|mix-blend-mode|isolation|opacity)\s*=\s*("[^"]*"|'[^']*')`)
+	effectPropRe    = regexp.MustCompile(`(?i)(^|;|"|')\s*(clip-path|mask|x-filter|filter|mix-blend-mode|isolation|opacity)\s*:[^;"']*`)
 	opacityAttrRe   = regexp.MustCompile(`\sopacity\s*=\s*("[^"]*"|'[^']*')`)
 	paintAttrRe     = regexp.MustCompile(`\s(fill|stroke|fill-opacity|stroke-opacity|opacity|stroke-width|stroke-dasharray|fill-rule)\s*=\s*("[^"]*"|'[^']*')`)
 	clipRuleAttrRe  = regexp.MustCompile(`\sclip-rule\s*=`)
@@ -176,7 +183,13 @@ func filterElements(src string, cur color.RGBA, depth int) (string, []*filtered)
 						blend = v
 					}
 				}
-				if filter || clipSrc != "" || maskSrc != "" || op < 1 || blend != "" {
+				// A group that is isolated is drawn on its own, for what
+				// blends in it.
+				isolate := false
+				if v, ok := n.prop("isolation"); ok && groupElement[n.name] && strings.EqualFold(strings.TrimSpace(v), "isolate") {
+					isolate = strings.Contains(src[n.content:max(n.content, n.close)], "mix-blend-mode")
+				}
+				if filter || clipSrc != "" || maskSrc != "" || op < 1 || blend != "" || isolate {
 					o.f = &filtered{filters: fs, clipBBox: clipBBox, maskBBox: maskBBox, opacity: op, depth: depth, blend: blend,
 						clipSrc: clipSrc, maskSrc: maskSrc, doc: docContent(src),
 						clipChain: chain + clipID + "|", maskChain: chain + maskID + "|"}
@@ -193,6 +206,9 @@ func filterElements(src string, cur color.RGBA, depth int) (string, []*filtered)
 						if v, ok := numbers(b); ok && len(v) == 4 {
 							o.f.bbox = &[4]float64{v[0], v[1], v[2], v[3]}
 						}
+					}
+					if _, ok := n.attrs[viewAttr]; ok && !filter && maskSrc == "" && op == 1 && blend == "" && !isolate {
+						o.f.open = strings.Contains(src[n.content:max(n.content, n.close)], "mix-blend-mode")
 					}
 					if groupElement[n.name] {
 						o.inherit = inherited(n)
@@ -444,7 +460,7 @@ func filtersOf(tree *xnode, v string, cur color.RGBA) ([]*Filter, bool) {
 				if n := tree.byID(id); n != nil && n.name == "filter" {
 					f = newFilter(n)
 				}
-			} else if doc, id, ok := dataSVG(u); ok {
+			} else if doc, id, ok := DataSVG(u); ok {
 				f = FindFilter(doc, id)
 			}
 			if f == nil {
@@ -462,9 +478,9 @@ func filtersOf(tree *xnode, v string, cur color.RGBA) ([]*Filter, bool) {
 	return fs, len(fs) > 0
 }
 
-// dataSVG returns the markup of a data: URL of an SVG image, and the
+// DataSVG returns the markup of a data: URL of an SVG image, and the
 // fragment of the URL.
-func dataSVG(u string) (string, string, bool) {
+func DataSVG(u string) (string, string, bool) {
 	rest, ok := strings.CutPrefix(u, "data:")
 	if !ok {
 		return "", "", false
@@ -653,7 +669,7 @@ func pathMatrix(p *oksvg.SvgPath) rasterx.Matrix2D {
 // drawFiltered draws the paths of icon into img, those of the filtered
 // elements fe filtered. vw and vh are the size of the viewport in user
 // units.
-func drawFiltered(icon *oksvg.SvgIcon, img *image.RGBA, fe []*filtered, vw, vh float64, cur color.RGBA) {
+func drawFiltered(icon *oksvg.SvgIcon, img *image.RGBA, fe []*filtered, vw, vh float64, cur color.RGBA, below *[]Layer) {
 	w, h := img.Rect.Dx(), img.Rect.Dy()
 	main := rasterx.NewDasher(w, h, newScanner(w, h, img))
 	paths := icon.SVGPaths
@@ -689,7 +705,18 @@ func drawFiltered(icon *oksvg.SvgIcon, img *image.RGBA, fe []*filtered, vw, vh f
 			}
 		}
 		i = j
-		g.draw(img, icon.Transform, vw, vh, cur)
+		if !f.open || f.inner == "" || f.hidden {
+			g.drawOver(img, icon.Transform, vw, vh, cur, below)
+			continue
+		}
+		var layers []Layer
+		top := renderLayer(f.doc, f.inner, icon.Transform.Mult(g.space), w, h, cur, f.depth+1, "|", &layers)
+		for _, l := range append(layers, Layer{RGBA: top}) {
+			lf := *f
+			lf.blend = l.Blend
+			lg := &filterGroup{f: &lf, space: g.space, paths: g.paths, src: l.RGBA}
+			lg.drawOver(img, icon.Transform, vw, vh, cur, below)
+		}
 	}
 }
 
@@ -699,6 +726,24 @@ type filterGroup struct {
 	f     *filtered
 	space rasterx.Matrix2D
 	paths []*oksvg.SvgPath
+	src   *image.RGBA // the element as drawn before its effects, when known
+}
+
+// drawOver is draw, but an element that blends becomes a layer when below
+// is not nil, and what is drawn so far in img the one before it, see
+// RenderLayers.
+func (g *filterGroup) drawOver(img *image.RGBA, t rasterx.Matrix2D, vw, vh float64, cur color.RGBA, below *[]Layer) {
+	if g.f.blend == "" || below == nil || len(*below) >= 2*maxBlended {
+		g.draw(img, t, vw, vh, cur)
+		return
+	}
+	f := *g.f
+	f.blend = ""
+	top := image.NewRGBA(img.Rect)
+	(&filterGroup{f: &f, space: g.space, paths: g.paths, src: g.src}).draw(top, t, vw, vh, cur)
+	*below = append(*below, Layer{RGBA: &image.RGBA{Pix: slices.Clone(img.Pix), Stride: img.Stride, Rect: img.Rect}},
+		Layer{RGBA: top, Blend: g.f.blend})
+	clear(img.Pix)
 }
 
 // draw filters the element and draws it over img, through its clip path
@@ -753,8 +798,10 @@ func (g *filterGroup) draw(img *image.RGBA, t rasterx.Matrix2D, vw, vh float64, 
 	var src *image.RGBA
 	if g.f.hidden {
 		src = image.NewRGBA(image.Rect(0, 0, pw, ph))
+	} else if g.src != nil {
+		src = g.src // has no filters, so no margins
 	} else if g.f.inner != "" {
-		src = renderLayer(g.f.doc, g.f.inner, moved.Mult(g.space), pw, ph, cur, g.f.depth+1, "|")
+		src = renderLayer(g.f.doc, g.f.inner, moved.Mult(g.space), pw, ph, cur, g.f.depth+1, "|", nil)
 	} else {
 		src = layer(g.paths)
 	}
@@ -797,7 +844,7 @@ func (g *filterGroup) draw(img *image.RGBA, t rasterx.Matrix2D, vw, vh float64, 
 				markup, m = big, m.Mult(rasterx.Identity.Scale(1/k, 1/k))
 			}
 		}
-		return renderLayer(g.f.doc, markup, m, pw, ph, cur, g.f.depth+1, chain)
+		return renderLayer(g.f.doc, markup, m, pw, ph, cur, g.f.depth+1, chain, nil)
 	}
 	var clip, mask *image.RGBA
 	if g.f.clip {
@@ -902,8 +949,9 @@ const maxLayers = 8
 
 // renderLayer draws the markup of the content of a clip path or mask into
 // a w by h layer, its user space mapped by m, with the content doc of the
-// document around it, not drawn, for what it refers to.
-func renderLayer(doc, markup string, m rasterx.Matrix2D, w, h int, cur color.RGBA, depth int, chain string) *image.RGBA {
+// document around it, not drawn, for what it refers to. below is that of
+// renderAffine.
+func renderLayer(doc, markup string, m rasterx.Matrix2D, w, h int, cur color.RGBA, depth int, chain string, below *[]Layer) *image.RGBA {
 	if depth > maxLayers || w <= 0 || h <= 0 {
 		return image.NewRGBA(image.Rect(0, 0, max(w, 0), max(h, 0)))
 	}
@@ -911,7 +959,7 @@ func renderLayer(doc, markup string, m rasterx.Matrix2D, w, h int, cur color.RGB
 	src := `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="` + strconv.Itoa(w) + `" height="` + strconv.Itoa(h) + `" data-w4w-chain="` + html.EscapeString(chain) + `">` +
 		"<defs>" + doc + "</defs>" +
 		`<g transform="matrix(` + num(m.A) + " " + num(m.B) + " " + num(m.C) + " " + num(m.D) + " " + num(m.E) + " " + num(m.F) + `)">` + markup + "</g></svg>"
-	img, err := renderDepth(src, float64(w), float64(h), image.Rect(0, 0, w, h), 1, cur, false, depth)
+	img, err := renderAffine(src, float64(w), float64(h), image.Rect(0, 0, w, h), 1, cur, false, depth, nil, below)
 	if err != nil {
 		return image.NewRGBA(image.Rect(0, 0, w, h))
 	}

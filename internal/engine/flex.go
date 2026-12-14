@@ -107,6 +107,7 @@ type flexLine struct {
 	maxAsc, maxDsc float64 // of the items aligned by their first and last baselines
 	strut          float64 // the largest cross size of a collapsed item in it
 	firstDsc       float64 // below the first baselines
+	lastAsc        float64 // above the last baselines
 }
 
 // flexAxes are the directions of a flex container.
@@ -147,8 +148,8 @@ func stripSafe(v string) string {
 // flexAlign returns the alignment of a flex item in the cross axis.
 func flexAlign(k, c *Box, ax flexAxes) string {
 	a := k.st.AlignSelf
-	if a == "auto" || a == "" {
-		a = c.st.AlignItems
+	if a == "auto" || a == "" || c.st.WebkitBox {
+		a = c.st.AlignItems // a -webkit-box has no align-self
 	}
 	switch a = stripSafe(a); a {
 	case "normal", "", "stretch":
@@ -159,10 +160,11 @@ func flexAlign(k, c *Box, ax flexAxes) string {
 		return a
 	case "start", "self-start", "end", "self-end":
 		start := a == "start" || a == "self-start"
-		if strings.HasPrefix(a, "self-") && !ax.row && k.st.Direction != c.st.Direction {
-			// Across a column is the inline axis, where the item's own
-			// start is on the other side.
-			start = !start
+		if strings.HasPrefix(a, "self-") {
+			if own, cont := selfStart(k, c, !ax.row); own != cont {
+				// The item's own start is on the other side.
+				start = !start
+			}
 		}
 		if start != ax.wrapRev {
 			return "flex-start"
@@ -408,7 +410,7 @@ func (l *layouter) layoutFlexSized(c *Box, cssH, pctH float64) {
 				other = max(other, it.cross)
 			}
 		}
-		ln.maxAsc, ln.maxDsc, ln.firstDsc = firstAsc, lastDsc, firstDsc
+		ln.maxAsc, ln.maxDsc, ln.firstDsc, ln.lastAsc = firstAsc, lastDsc, firstDsc, lastAsc
 		ln.cross = max(other, firstAsc+firstDsc, lastAsc+lastDsc)
 		if !ax.wrap {
 			if innerCross >= 0 {
@@ -517,9 +519,7 @@ func (l *layouter) layoutFlexSized(c *Box, cssH, pctH float64) {
 		mainOrigin, crossOrigin = c.y, c.x
 	}
 	justify := stripSafe(st.Justify)
-	if !row && (justify == "left" || justify == "right") {
-		justify = "start" // left and right are in the inline axis
-	}
+	justify = columnJustify(justify, c, ax)
 	switch justify {
 	case "normal", "stretch", "":
 		justify = "flex-start"
@@ -618,6 +618,10 @@ func (l *layouter) layoutFlexSized(c *Box, cssH, pctH float64) {
 					// Baselines are physical: the group of items that
 					// share one goes to the cross-start, at the bottom.
 					off += ln.cross - ln.maxAsc - ln.firstDsc
+				case align == "last baseline" && ax.crossRev:
+					// And those that share a last baseline to the
+					// cross-end, at the top.
+					off = ln.lastAsc - (it.cross - it.descent)
 				case align == "last baseline":
 				case ax.crossRev:
 					off = ln.cross - off - it.cross
@@ -739,10 +743,14 @@ func (l *layouter) layoutFlexSized(c *Box, cssH, pctH float64) {
 			c.baseline = k.baseline
 		} else {
 			bb := k.borderBox()
-			c.baseline = bb.Bottom()
+			c.baseline = bb.Y + c.synthBaseline(bb.H)
 		}
 		c.hasBase = true
 		c.lastBase = c.baseline
+	} else if c.node != nil && editingHost(c.node) {
+		// There is a line to edit in.
+		lh := st.lineHeightPx(l.font(st).LineHeight())
+		innerCross, mainSize = max(innerCross, lh), max(mainSize, lh)
 	}
 
 	// The container's height.
@@ -786,10 +794,7 @@ func (l *layouter) flexStaticPos(b *Box, w, h float64) (float64, float64) {
 		}
 		return o
 	}
-	justify := stripSafe(st.Justify)
-	if !ax.row && (justify == "left" || justify == "right") {
-		justify = "start"
-	}
+	justify := columnJustify(stripSafe(st.Justify), c, ax)
 	switch justify {
 	case "space-around", "space-evenly":
 		justify = "center"
@@ -869,6 +874,29 @@ func (l *layouter) flexStaticPos(b *Box, w, h float64) (float64, float64) {
 	return x, y
 }
 
+// lineRoom returns the height that an item in c has, -1 when it is not
+// definite: in a row with more lines, by flex-line-count, that of a line.
+func (c *Box) lineRoom() float64 {
+	h, n := c.cssHeight, c.st.FlexLineCount
+	if ax := flexAxesOf(c.st); c.kind == kFlex && ax.row && ax.wrap && n > 1 && h >= 0 {
+		return max(0, (h-float64(n-1)*c.st.RowGap.Resolve(h))/float64(n))
+	}
+	return h
+}
+
+// columnJustify resolves the left and right of justify-content in a column:
+// the main axis is the block axis, which has these sides in a vertical
+// writing mode only; else they are the start.
+func columnJustify(justify string, c *Box, ax flexAxes) string {
+	if ax.row || justify != "left" && justify != "right" {
+		return justify
+	}
+	if c.pst != nil && c.pst.physSideOf("block-end") == justify {
+		return "end"
+	}
+	return "start"
+}
+
 func b2i(b bool) int {
 	if b {
 		return 1
@@ -888,7 +916,7 @@ func (l *layouter) newFlexItem(k, c *Box, ax flexAxes, pctMain float64) *flexIte
 	l.resolveEdges(k, c.w)
 	it := &flexItem{b: k, maxMain: math.Inf(1)}
 	it.align = flexAlign(k, c, ax)
-	it.safe = strings.HasPrefix(k.st.AlignSelf, "safe ") || (k.st.AlignSelf == "auto" || k.st.AlignSelf == "") && strings.HasPrefix(c.st.AlignItems, "safe ")
+	it.safe = !c.st.WebkitBox && strings.HasPrefix(k.st.AlignSelf, "safe ") || (k.st.AlignSelf == "auto" || k.st.AlignSelf == "") && strings.HasPrefix(c.st.AlignItems, "safe ")
 	row := ax.row
 	// Stretching needs an auto cross size and no auto margins there.
 	var noStretch bool
@@ -953,6 +981,17 @@ func (l *layouter) newFlexItem(k, c *Box, ax flexAxes, pctMain float64) *flexIte
 			cross = k.clampW(min(max(mn, avail), mx)-k.bpH(), c.w)
 		}
 		it.crossW = cross
+	}
+
+	if row && k.fr != nil && k.fr.orth() {
+		// Its content has a block size here, in the cross size it gets.
+		h := -1.0
+		if it.defCross {
+			h = cross
+		}
+		cmn = l.orthContent(k, h, c.w, c.lineRoom())
+		cmx = cmn
+		l.resolveEdges(k, c.w)
 	}
 
 	// The content size in the main axis: the max-content size, which is
@@ -1030,6 +1069,8 @@ func (l *layouter) newFlexItem(k, c *Box, ax flexAxes, pctMain float64) *flexIte
 	if row {
 		if !ks.MaxWidth.Auto {
 			it.maxMain = k.contentWidth(ks.MaxWidth, c.w)
+		} else if ks.MaxWidth.Content() {
+			it.maxMain = k.kwWidth(ks.MaxWidth, cmn, cmx, c.w, c.w)
 		}
 		if !ks.MinWidth.Auto {
 			it.minMain = k.contentWidth(ks.MinWidth, c.w)
@@ -1072,6 +1113,9 @@ func (l *layouter) newFlexItem(k, c *Box, ax flexAxes, pctMain float64) *flexIte
 			}
 		case row:
 			s = cmn - k.bpH()
+		case k.fr != nil && k.fr.orth():
+			s, _ = l.orthInline(k)
+			s = max(0, s-k.bpV())
 		default:
 			s = content()
 			if ratio > 0 && k.kind != kReplaced {
@@ -1593,8 +1637,9 @@ func (l *layouter) flexItemCross(it *flexItem, row bool) {
 		it.descent = mb.Bottom() - k.lastBase
 	} else {
 		// A baseline synthesized from the border box.
-		it.ascent = mb.H - k.m[2]
-		it.descent = k.m[2]
+		h := mb.H - k.m[0] - k.m[2]
+		it.ascent = k.m[0] + k.parent.synthBaseline(h)
+		it.descent = mb.H - it.ascent
 	}
 }
 
@@ -1606,8 +1651,8 @@ func (it *flexItem) crossOf(k *Box, s flexSize) {
 		it.ascent = k.m[0] + s.baseline
 		it.descent = bh + k.m[2] - s.lastBase
 	} else {
-		it.ascent = k.m[0] + bh
-		it.descent = k.m[2]
+		it.ascent = k.m[0] + k.parent.synthBaseline(bh)
+		it.descent = it.cross - it.ascent
 	}
 }
 
@@ -1716,7 +1761,7 @@ func resolveFlexible(ln []*flexItem, space, gap float64, outer func(*flexItem) f
 // does not count either, for the height of the content.
 func (l *layouter) flexItemLayout(k, c *Box, w, h float64, hDef, ignoreH bool) {
 	if k.fr != nil {
-		l.frameLayout(k, w, h, c.w, c.cssHeight)
+		l.frameLayout(k, w, h, c.w, c.lineRoom())
 		if h >= 0 {
 			k.h = h
 		}

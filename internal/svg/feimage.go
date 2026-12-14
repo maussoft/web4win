@@ -33,7 +33,7 @@ func (c *fctx) image(out *fimg, n *xnode, linear bool) {
 	var img *image.RGBA
 	if id, ok := strings.CutPrefix(href, "#"); ok {
 		img = c.elementImage(n, id, cur)
-	} else if doc, frag, ok := dataSVG(href); ok {
+	} else if doc, frag, ok := DataSVG(href); ok {
 		img = c.svgImage(out, n, WithFragment(doc, frag), cur)
 	} else {
 		img = c.rasterImage(out, n, href)

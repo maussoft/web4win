@@ -48,6 +48,9 @@ type selCtx struct {
 	// targetCurrent holds the scroll markers that are active, which
 	// :target-current matches.
 	targetCurrent map[*html.Node]bool
+	// target is the element that the fragment of the URL of an SVG image
+	// names.
+	target *html.Node
 	// strict parses as selector() of @supports does: an invalid
 	// selector in a forgiving list or an unknown -webkit- pseudo-element
 	// makes the selector invalid.
@@ -458,6 +461,8 @@ func (x *simple) matchAttr(n *html.Node, ctx *selCtx) bool {
 
 func (x *simple) matchPseudo(n *html.Node, ctx *selCtx) bool {
 	switch x.name {
+	case "target":
+		return ctx != nil && ctx.target != nil && ctx.target == n
 	case "target-current":
 		return ctx.targetCurrent[n]
 	case "is", "where", "matches", "-webkit-any", "-moz-any":
@@ -1841,4 +1846,11 @@ func headingOffset(n *html.Node) int {
 		}
 	}
 	return min(off, 8)
+}
+
+// editingHost tells that the contenteditable attribute of n makes it
+// editable.
+func editingHost(n *html.Node) bool {
+	v, ok := getAttr(n, "contenteditable")
+	return ok && asciiLower(v) != "false" && htmlElement(n)
 }

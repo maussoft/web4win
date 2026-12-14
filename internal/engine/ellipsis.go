@@ -392,17 +392,14 @@ func (l *layouter) ellipsize(b *Box, ln *line, ell string, edge float64, rtl, al
 		ex = -contentEnd - ew + st.LetterSpacing
 	}
 	var at []decoAt
-	for _, ds := range st.Decos {
+	for range st.Decos {
 		at = append(at, decoAt{font: st})
-		if ds == st {
-			at[len(at)-1].font = ds
-		}
 	}
 	// The ellipsis is a bidi paragraph of its own in the direction of
 	// the line: its runs go from left to right.
 	for _, r := range visualRuns(ell, rtl) {
 		w := l.textWidth(st, ef, r.text)
-		frags = append(frags, frag{kind: fText, x: ex, y: ln.baseline, w: w, text: r.text, st: st, font: ef, rtl: r.rtl, decoAt: at, ellipsis: true, blockEll: always})
+		frags = append(frags, frag{kind: fText, x: ex, y: ln.baseline + b.alphaShift(ef), w: w, text: r.text, st: st, font: ef, rtl: r.rtl, decoAt: at, ellipsis: true, blockEll: always})
 		ex += w
 	}
 	ln.frags = frags

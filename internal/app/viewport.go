@@ -99,6 +99,15 @@ func (v *Viewport) SelectPage() {
 	}
 }
 
+// OnPage returns where x, y in the view is on the page, as the rectangle of
+// control c is.
+func (v *Viewport) OnPage(c *engine.Control, x, y float64) (float64, float64) {
+	if c.Fixed {
+		return x, y
+	}
+	return x + v.SX, y + v.SY
+}
+
 // Clickable tells whether a click on the control does something, so that
 // the mouse shows a hand over it.
 func Clickable(c *engine.Control) bool {
@@ -106,7 +115,7 @@ func Clickable(c *engine.Control) bool {
 		return false
 	}
 	switch c.Kind {
-	case engine.CtlSubmit, engine.CtlCheckbox, engine.CtlRadio, engine.CtlSelect, engine.CtlReset:
+	case engine.CtlSubmit, engine.CtlCheckbox, engine.CtlRadio, engine.CtlSelect, engine.CtlReset, engine.CtlRange:
 		return true
 	}
 	return false
@@ -149,37 +158,4 @@ func (v *Viewport) KeyDelta(k ScrollKey, line float64) (dx, dy float64) {
 		return 0, 1e12
 	}
 	return 0, 0
-}
-
-// VisibleOps drops drawing operations that are far outside the viewport,
-// keeping clips balanced.
-func VisibleOps(ops []engine.Op, sy, h float64) []engine.Op {
-	if len(ops) < 2000 {
-		return ops
-	}
-	out := make([]engine.Op, 0, 512)
-	top, bottom := sy-200, sy+h+200
-	for _, op := range ops {
-		if op.Fixed {
-			out = append(out, op)
-			continue
-		}
-		switch op.Kind {
-		case engine.OpClip, engine.OpUnclip, engine.OpMask, engine.OpMaskEnd, engine.OpLayer, engine.OpLayerEnd:
-			out = append(out, op)
-		case engine.OpText:
-			if op.Y < top || op.Y-200 > bottom {
-				continue
-			}
-			out = append(out, op)
-		case engine.OpPoly:
-			out = append(out, op)
-		default:
-			if op.R.Y > bottom || op.R.Y+op.R.H < top {
-				continue
-			}
-			out = append(out, op)
-		}
-	}
-	return out
 }

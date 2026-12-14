@@ -29,17 +29,56 @@ func (d *Document) visitedLink(n *html.Node) *html.Node {
 	return nil
 }
 
-// linkVisited reports whether link n points at a page in the history.
+// visitState is the URL of a link and whether it was in the history when
+// the styles were computed.
+type visitState struct {
+	url     string
+	visited bool
+}
+
+// linkVisited reports whether link n points at a page in the history. It
+// is asked for each element in a link, and remembers the answer by href
+// until the styles are computed again.
 func (d *Document) linkVisited(n *html.Node) bool {
 	href, _ := getAttr(n, "href")
-	u := d.hrefURL(href)
+	s, ok := d.visits[href]
+	if !ok {
+		s.url = d.hrefURL(href)
+		s.visited = d.urlVisited(s.url)
+		if d.visits == nil {
+			d.visits = map[string]visitState{}
+		}
+		d.visits[href] = s
+	}
+	return s.visited
+}
+
+// urlVisited reports whether the page at u is in the history. A document
+// in a frame has the history of the page around it.
+func (d *Document) urlVisited(u string) bool {
 	if u == "" {
 		return false
 	}
 	if p, err := url.Parse(d.URL); err == nil && keepHash(d.URL, p.String()) == u {
 		return true
 	}
-	return d.Visited != nil && d.Visited(u)
+	for ; d != nil; d = d.parent {
+		if d.Visited != nil {
+			return d.Visited(u)
+		}
+	}
+	return false
+}
+
+// visitsChanged tells whether a link was visited, or taken out of the
+// history, since the styles were computed.
+func (d *Document) visitsChanged() bool {
+	for _, s := range d.visits {
+		if d.urlVisited(s.url) != s.visited {
+			return true
+		}
+	}
+	return false
 }
 
 // hrefURL resolves the href of a link against the base URL: an empty one

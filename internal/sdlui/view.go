@@ -148,7 +148,8 @@ func (v *view) mouseUp(x, y float64, ctrl, shift bool) {
 		return
 	}
 	if c := v.ControlAt(x, y); c != nil {
-		v.w.b.Control(c)
+		px, py := v.OnPage(c, x, y)
+		v.w.b.Control(c, px, py)
 	} else if l := v.LinkAt(x, y); l != nil {
 		v.w.b.ClickLink(l, app.LinkTarget(ctrl, shift))
 	}
