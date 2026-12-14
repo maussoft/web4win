@@ -6,6 +6,7 @@ import (
 	"image"
 	"image/png"
 	"maps"
+	"math"
 	"regexp"
 	"slices"
 	"strings"
@@ -92,7 +93,7 @@ func (d *Document) svgImage(img *svg.Image, w, h int, scale float64, fill, dark 
 	if fill {
 		render = svg.RenderFill
 	}
-	if rgba, err := render(d.svgImageSource(src, float64(w)/scale, float64(h)/scale), w, h, scale, color.RGBA{A: 255}); err == nil {
+	if rgba, err := render(d.svgImageSource(src, float64(w)/scale, float64(h)/scale, scale), w, h, scale, color.RGBA{A: 255}); err == nil {
 		m = rgba
 	}
 	if d.svgs == nil || len(d.svgs) > 512 {
@@ -284,7 +285,19 @@ func (d *Document) inlineSVGAffine(n *html.Node, w, h, m int, t *affine, out ima
 	if ns := d.styles[n]; ns != nil {
 		st = ns.st
 	}
-	src, pending := d.svgMarkup(n, st, float64(w)/scale, float64(h)/scale, fonts)
+	zoom := scale
+	if t != nil {
+		zoom *= math.Sqrt(math.Abs(t[0]*t[3] - t[1]*t[2]))
+	}
+	src, links, pending := d.svgMarkup(n, st, float64(w)/scale, float64(h)/scale, zoom, fonts)
+	if len(links) > 0 {
+		if d.svgLinks == nil || len(d.svgLinks) > 512 {
+			d.svgLinks = map[svgKey][]Link{}
+		}
+		d.svgLinks[key] = links
+	} else {
+		delete(d.svgLinks, key)
+	}
 	var img image.Image
 	cur := color.RGBA{c.R, c.G, c.B, 255}
 	if t != nil {
@@ -310,12 +323,12 @@ func (d *Document) inlineSVGAffine(n *html.Node, w, h, m int, t *affine, out ima
 }
 
 // svgImageSource returns the markup that the SVG image of markup src is
-// drawn with at vw by vh CSS pixels. Its text is drawn with the fonts of
+// drawn with at vw by vh CSS pixels, of scale device pixels. Its text is drawn with the fonts of
 // the document, as browsers draw it with the fonts of the system: the
 // image is made a document of its own, whose <svg> is written out as an
 // inline one is, with its text as glyph outlines.
-func (d *Document) svgImageSource(src string, vw, vh float64) string {
-	if d.fonts == nil || !strings.Contains(src, "<text") {
+func (d *Document) svgImageSource(src string, vw, vh, scale float64) string {
+	if d.fonts == nil || !strings.Contains(src, "<text") && !strings.Contains(src, "<foreignObject") {
 		return src
 	}
 	sub, ok := d.svgDocs[src]
@@ -344,7 +357,7 @@ func (d *Document) svgImageSource(src string, vw, vh float64) string {
 	if ns := sub.styles[root]; ns != nil {
 		st = ns.st
 	}
-	out, _ := sub.svgMarkup(root, st, vw, vh, d.fonts)
+	out, _, _ := sub.svgMarkup(root, st, vw, vh, scale, d.fonts)
 	if out == "" {
 		return src
 	}

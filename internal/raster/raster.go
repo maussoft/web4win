@@ -642,6 +642,13 @@ func Paint(p *engine.Page, w, h int, sy float64) *image.RGBA {
 	return dst
 }
 
+// DrawOps implements engine.OpDrawer.
+func (fs *Fonts) DrawOps(ops []engine.Op, w, h int) *image.RGBA {
+	dst := image.NewRGBA(image.Rect(0, 0, w, h))
+	paintOps(dst, ops, 0, 0)
+	return dst
+}
+
 func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
 	var sx, sy float64
 	// A clip to a polygon draws into a layer of its own, which is put on

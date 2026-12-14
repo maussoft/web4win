@@ -61,6 +61,13 @@ func addImage(im *svgImage) int {
 	return images.next
 }
 
+// Placed returns the markup that draws the premultiplied image img, whose
+// edges are those of the unit square mapped by the transform t.
+func Placed(img *image.RGBA, t string) string {
+	id := addImage(&svgImage{img: img, place: [4]float64{0, 0, 1, 1}})
+	return fmt.Sprintf(`<path d="M0 0L1 0L1 1L0 1Z" transform="%s" fill="none" stroke="none" stroke-miterlimit="%d"/>`, t, int64(imageBase)+int64(id))
+}
+
 // imageOf returns the image that the path p stands in for, or nil.
 func imageOf(p *oksvg.SvgPath) *svgImage {
 	m := p.MiterLimit

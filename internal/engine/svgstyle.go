@@ -46,6 +46,15 @@ type svgWriter struct {
 	// pending tells that the markup refers to a file not loaded yet.
 	pending bool
 	anc     *ancestorFilter // of the element whose properties are found
+	// For the HTML content of a foreignObject: the elements being
+	// written, from the root, the size of the viewport in CSS pixels, how
+	// many device pixels one is, how many were drawn, and the links in
+	// them, in CSS pixels of the viewport.
+	path     []*xhtml.Node
+	size     [2]float64
+	zoom     float64
+	foreigns int
+	links    []Link
 }
 
 // root returns the root of the document whose elements are written, in
@@ -55,6 +64,17 @@ func (w *svgWriter) root() *xhtml.Node {
 		return w.ext
 	}
 	return w.d.Root
+}
+
+// enter marks that the content of c is being written, until the function
+// it returns is called.
+func (w *svgWriter) enter(c *xhtml.Node) func() {
+	w.seen[c] = true
+	w.path = append(w.path, c)
+	return func() {
+		delete(w.seen, c)
+		w.path = w.path[:len(w.path)-1]
+	}
 }
 
 // svgEnv is what an element inherits from its parent.
@@ -92,23 +112,26 @@ type svgEnv struct {
 var svgShapes = map[string]bool{"path": true, "rect": true, "circle": true, "ellipse": true, "line": true, "polyline": true, "polygon": true}
 
 // svgMarkup returns the markup of the inline <svg> element n, of style
-// st, drawn at vw by vh CSS pixels, and whether it refers to a file not
+// st, drawn at vw by vh CSS pixels of zoom device pixels, the links in
+// HTML content in it, in CSS pixels, and whether it refers to a file not
 // loaded yet.
-func (d *Document) svgMarkup(n *xhtml.Node, st *Style, vw, vh float64, fonts FontSource) (string, bool) {
-	w := &svgWriter{d: d, fonts: fonts, seen: map[*xhtml.Node]bool{}, vp: [2]float64{vw, vh}, st: st}
+func (d *Document) svgMarkup(n *xhtml.Node, st *Style, vw, vh, zoom float64, fonts FontSource) (string, []Link, bool) {
+	w := &svgWriter{d: d, fonts: fonts, seen: map[*xhtml.Node]bool{}, vp: [2]float64{vw, vh}, st: st, size: [2]float64{vw, vh}, zoom: zoom}
 	env := svgEnv{color: css.Color{A: 255}, fs: 16}
 	if vb := strings.Fields(strings.ReplaceAll(attrOf(n, "viewBox"), ",", " ")); len(vb) == 4 {
 		w.vp = [2]float64{svgNum(vb[2]), svgNum(vb[3])}
 		if w.vp[0] > 0 && w.vp[1] > 0 {
 			sx, sy := vw/w.vp[0], vh/w.vp[1]
-			if ax, _, slice := svgAspect(attrOf(n, "preserveAspectRatio")); ax >= 0 {
+			ox, oy := 0.0, 0.0
+			if ax, ay, slice := svgAspect(attrOf(n, "preserveAspectRatio")); ax >= 0 {
 				sx = min(sx, sy)
 				if slice {
 					sx = max(vw/w.vp[0], sy)
 				}
 				sy = sx
+				ox, oy = (vw-w.vp[0]*sx)*ax, (vh-w.vp[1]*sy)*ay
 			}
-			env.ctm = fmt.Sprintf("scale(%s %s)", numStr(sx), numStr(sy))
+			env.ctm = fmt.Sprintf("translate(%s %s) scale(%s %s) translate(%s %s)", numStr(ox), numStr(oy), numStr(sx), numStr(sy), numStr(-svgNum(vb[0])), numStr(-svgNum(vb[1])))
 		}
 	}
 	if st != nil {
@@ -123,7 +146,8 @@ func (d *Document) svgMarkup(n *xhtml.Node, st *Style, vw, vh float64, fonts Fon
 			out = out[:i+1] + "<defs>" + w.defs.String() + "</defs>" + out[i+1:]
 		}
 	}
-	return w.withOuterDefs(out, env), w.pending
+	out = w.withOuterDefs(out, env)
+	return out, w.links, w.pending
 }
 
 // svgURLRef matches the references of paint servers, filters, clip paths
@@ -834,8 +858,7 @@ func (w *svgWriter) element(c *xhtml.Node, env svgEnv, root bool, extra [][2]str
 		// not there. Other elements are not drawn.
 		switch c.Data {
 		case "g", "svg", "a", "switch":
-			w.seen[c] = true
-			defer delete(w.seen, c)
+			defer w.enter(c)()
 			w.open("g", svgInherited(w.attrs(c, props, env, false)))
 			w.children(c, kenv)
 			w.b.WriteString("</g>")
@@ -853,8 +876,7 @@ func (w *svgWriter) element(c *xhtml.Node, env svgEnv, root bool, extra [][2]str
 			}
 			u := *c
 			u.Attr = keep
-			w.seen[c] = true
-			defer delete(w.seen, c)
+			defer w.enter(c)()
 			w.element(&u, env, false, extra)
 		}
 		return
@@ -872,8 +894,7 @@ func (w *svgWriter) element(c *xhtml.Node, env svgEnv, root bool, extra [][2]str
 		}
 		hiddenFiltered = true
 	}
-	w.seen[c] = true
-	defer delete(w.seen, c)
+	defer w.enter(c)()
 	attrs := w.attrs(c, props, env, root)
 	if t := getAttrOf(attrs, "transform"); t != "" && !root {
 		kenv.ctm = strings.TrimSpace(kenv.ctm + " " + t)
@@ -935,10 +956,24 @@ func (w *svgWriter) element(c *xhtml.Node, env svgEnv, root bool, extra [][2]str
 	}
 	switch {
 	case c.Data == "foreignObject":
-		// Only the SVG content of a foreignObject is drawn, at its
-		// place.
-		t := strings.TrimSpace(get("transform") + fmt.Sprintf(" translate(%s %s)", numStr(svgNum(get("x"))), numStr(svgNum(get("y")))))
-		w.open("g", setAttr(drop("x", "y", "width", "height", "id"), "transform", t))
+		if !svgConditionsPass(c) {
+			return
+		}
+		x, y, fw, fh := svgNum(get("x")), svgNum(get("y")), svgNum(get("width")), svgNum(get("height"))
+		at := fmt.Sprintf(" translate(%s %s)", numStr(x), numStr(y))
+		g := drop("x", "y", "width", "height", "id", "visibility")
+		if _, ok := w.fonts.(OpDrawer); ok {
+			// Its box is the one it is clipped and masked in, whatever
+			// its content; its place is in the user space of those.
+			w.open("g", setAttr(g, "data-w4w-bbox", fmt.Sprintf("%s %s %s %s", numStr(x), numStr(y), numStr(fw), numStr(fh))))
+			w.open("g", [][2]string{{"transform", strings.TrimSpace(at)}})
+			kenv.ctm = strings.TrimSpace(kenv.ctm + at)
+			w.foreign(c, kenv, fw, fh)
+			w.b.WriteString("</g></g>")
+			return
+		}
+		// Without HTML only its SVG content is drawn, at its place.
+		w.open("g", setAttr(g, "transform", strings.TrimSpace(get("transform")+at)))
 		for k := c.FirstChild; k != nil; k = k.NextSibling {
 			if k.Type == xhtml.ElementNode && k.Namespace == "svg" && k.Data == "svg" {
 				w.viewport(k, kenv, nil)
@@ -961,6 +996,7 @@ func (w *svgWriter) element(c *xhtml.Node, env svgEnv, root bool, extra [][2]str
 		g := drop("x", "y", "width", "height", "href", "xlink:href", "id")
 		t := strings.TrimSpace(get("transform") + fmt.Sprintf(" translate(%s %s)", numStr(x), numStr(y)))
 		g = setAttr(setAttr(g, "transform", t), "data-w4w-use", "")
+		kenv.ctm = strings.TrimSpace(kenv.ctm + fmt.Sprintf(" translate(%s %s)", numStr(x), numStr(y)))
 		w.open("g", g)
 		var sub [][2]string
 		if ref.Data == "symbol" || ref.Data == "svg" {
@@ -1326,9 +1362,9 @@ func (w *svgWriter) marker(m *xhtml.Node, v svg.Vertex, sw float64, start bool, 
 	w.open("g", outer)
 	g = setAttr(g, "transform", "")
 	w.open("g", setAttr(g, "transform", fmt.Sprintf("translate(%s %s) scale(%s %s) translate(%s %s)", numStr(ox), numStr(oy), numStr(sx), numStr(sy), numStr(-vbx), numStr(-vby))))
-	w.seen[m] = true
+	leave := w.enter(m)
 	w.children(m, kenv)
-	delete(w.seen, m)
+	leave()
 	w.b.WriteString("</g></g>")
 }
 
@@ -1407,8 +1443,7 @@ func (w *svgWriter) viewport(c *xhtml.Node, env svgEnv, extra [][2]string) {
 	if strings.EqualFold(props["display"], "none") {
 		return
 	}
-	w.seen[c] = true
-	defer delete(w.seen, c)
+	defer w.enter(c)()
 	attrs := w.attrs(c, props, env, false)
 	attrs = append(attrs, extra...)
 	get := func(k string) string {
@@ -1502,8 +1537,17 @@ func (w *svgWriter) viewport(c *xhtml.Node, env svgEnv, extra [][2]string) {
 // svgConditionsPass tells whether the conditional processing attributes
 // of c let it be drawn.
 func svgConditionsPass(c *xhtml.Node) bool {
-	if v, ok := getAttr(c, "requiredExtensions"); ok && strings.TrimSpace(v) != "" || ok && v == "" {
-		return false
+	if v, ok := getAttr(c, "requiredExtensions"); ok {
+		// The one known is XHTML, in a foreignObject.
+		exts := strings.Fields(v)
+		for _, e := range exts {
+			if e != nsXHTML {
+				return false
+			}
+		}
+		if len(exts) == 0 {
+			return false
+		}
 	}
 	if v, ok := getAttr(c, "systemLanguage"); ok {
 		for _, l := range strings.Split(v, ",") {

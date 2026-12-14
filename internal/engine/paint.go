@@ -1931,8 +1931,8 @@ func (p *painter) replaced(b *Box) {
 		m := 0
 		if st.OvClip.VisX && st.OvClip.VisY {
 			// What overflows the viewport shows, as far as half the size
-			// of the image around it.
-			m = min(max(w, h)/2, 1024)
+			// of the image around it, or further around a small one.
+			m = min(max(max(w, h)/2, min(2*max(w, h), 256)), 1024)
 		}
 		x, y := math.Round(cr.X), math.Round(cr.Y)
 		if t, ok := svgBoxTransform(b); ok {

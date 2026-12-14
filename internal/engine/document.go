@@ -117,6 +117,11 @@ type Document struct {
 	// svgImageSource.
 	fonts   FontSource
 	svgDocs map[string]*Document
+	// The foreignObjects being drawn, in each other, see fobject.go, and
+	// the links in those of the inline <svg>s drawn.
+	foreign   int
+	foreignIn []*html.Node
+	svgLinks  map[svgKey][]Link
 
 	// The web fonts, see fontface.go.
 	faces     []*fontFace
@@ -956,6 +961,7 @@ type cascader struct {
 	buf, vbuf []*compiledRule
 	anc       ancestorFilter // of the element being styled
 	tree      *shadowTree    // of the elements being styled, nil for the document
+	alone     bool           // only the element itself is styled, not its content
 }
 
 // kids computes the styles of the children of n, whose style is parent,
@@ -1036,6 +1042,9 @@ func (cx *cascader) element(c *html.Node, parent *Style, root bool, legend *bool
 		d.cqInline = d.cqInline || hasCQUnit(sa)
 	}
 	h := hints(c, parent.units(), d.container)
+	if c.Namespace == "svg" && (c.Data != "svg" || cx.alone) {
+		h = append(h, svgHints(c)...)
+	}
 	elem := &elemCtx{c, d.xml}
 	st := computeStyle(declsFor(buf, inl, h, "", d.baseURL), parent, elem)
 	if link := d.visitedLink(c); link != nil {
@@ -1140,7 +1149,7 @@ func (cx *cascader) element(c *html.Node, parent *Style, root bool, legend *bool
 		ns.details = d.detailsContent(c, buf, st, elem)
 	}
 	d.styles[c] = ns
-	if st.Display != "none" {
+	if st.Display != "none" && !cx.alone {
 		cx.anc.push(c)
 		cx.kids(c, st)
 		cx.anc.pop()
