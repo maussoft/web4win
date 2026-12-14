@@ -56,6 +56,7 @@ type item struct {
 	autospace   bool       // the spacing of text-autospace, a collapsible space without text
 	ov          [2]float64 // how far a ruby column overhangs on the left and the right, see overhang.go
 	combined    bool       // the text of text-combine-upright, which counts as one character
+	punct       *punct     // the text is punctuation that text-spacing-trim can make half-width
 	src         *Box       // the text box a piece of text or white space is from
 }
 
@@ -1372,6 +1373,7 @@ func (l *layouter) itemize(b *Box, measure bool) []item {
 		z.items = trimBlockEdges(z.items)
 	}
 	z.items = l.autospace(z.items)
+	z.items = l.trimPunct(z.items)
 	z.l.shapeContext(z.items)
 	l.rubyOverhang(z.items, measure, z.rtl)
 	if b.parent != nil && b.parent.rubyCol {
@@ -1939,6 +1941,9 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 					continue
 				}
 			}
+			if it.punct != nil {
+				it.placePunct(!content, first || afterForced)
+			}
 			if it.tab {
 				// To the next tab stop: they are tab-size apart, in spaces
 				// of the block's font or as a length, from the start of
@@ -1984,7 +1989,11 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 				trim = endLS
 			}
 			if it.kind == itText {
-				trim += l.endHang(it, restEmpty(items[i+1:]), true)
+				if h := l.endHang(it, restEmpty(items[i+1:]), true); h > 0 {
+					trim += h
+				} else {
+					trim += it.endPunct()
+				}
 			}
 			// An other space separator right after a collapsible space at
 			// a break opportunity after content starts the next line when
@@ -2141,6 +2150,9 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 			}
 			if !it.collapsible && it.hang == 0 {
 				solid = width
+				if width > avail {
+					solid -= it.endPunct()
+				}
 			}
 			if it.kind == itText || it.w != 0 {
 				endLS = trailSpacing(it)
@@ -2206,6 +2218,7 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 		if firstFL {
 			flsOf = fls
 		}
+		trimLineEnd(items, li, avail-cloneEnd)
 		fit := 0.0 // the text-fit factor of the line, 0 when none
 		if fs != nil {
 			f := fs.fixed
@@ -3672,6 +3685,14 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 			it = items[n]
 		}
 		if it.kind != itOpen && it.kind != itClose && it.kind != itAbs {
+			if it.punct != nil {
+				it.placePunct(lineStart, true)
+				if c := it; !lineStart && chunk == cloneS+softInd {
+					// The room it takes when it starts a line.
+					c.placePunct(true, false)
+					chunk += c.w - it.w
+				}
+			}
 			lineStart = false
 			if first && it.kind == itText && !openEdges(items, seq(n)) {
 				h := l.startHang(&it)
