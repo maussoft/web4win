@@ -4,11 +4,9 @@ import (
 	"math"
 	"slices"
 	"strings"
-	"unicode"
 
 	"github.com/maussoft/web4win/internal/css"
 	"golang.org/x/net/html/atom"
-	"golang.org/x/text/width"
 )
 
 // LineClamp holds line-clamp and its longhands max-lines, block-ellipsis
@@ -110,7 +108,7 @@ func collapseBreaks(s string) string {
 			brk = true
 			continue
 		}
-		if brk && !(r == 0x200b || prev == 0x200b || eastAsianWide(prev) && eastAsianWide(r)) {
+		if brk && !(r == 0x200b || prev == 0x200b || wideKind(prev) && wideKind(r)) {
 			sb.WriteByte(' ')
 		}
 		brk = false
@@ -121,19 +119,6 @@ func collapseBreaks(s string) string {
 		sb.WriteByte(' ')
 	}
 	return sb.String()
-}
-
-// eastAsianWide tells that r has the East Asian Width F, W or H and is not
-// Hangul, so that a segment break next to another such one goes.
-func eastAsianWide(r rune) bool {
-	if unicode.Is(unicode.Hangul, r) {
-		return false
-	}
-	switch width.LookupRune(r).Kind() {
-	case width.EastAsianFullwidth, width.EastAsianWide, width.EastAsianHalfwidth:
-		return true
-	}
-	return false
 }
 
 func (s *Style) copyClamp(prop string, p *Style) {
