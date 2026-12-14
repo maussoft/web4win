@@ -172,8 +172,8 @@ func URLIntegrity(s string) (string, string) {
 // math, such as min(10px, 50%), has expr, which Px and Pct approximate.
 type Length struct {
 	Px, Pct float64
-	Auto    bool // also "none" for max-width and the like
 	expr    *lengthExpr
+	Auto    bool // also "none" for max-width and the like
 	hasPct  bool // calc() with percentages, as in calc(10% - 10%)
 	// Kw is a sizing keyword, such as min-content, which is also Auto.
 	// fit-content() keeps its argument in the rest, see Arg.

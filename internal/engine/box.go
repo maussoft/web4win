@@ -294,6 +294,24 @@ type builder struct {
 	// the marker of the element being built, see scrollmarker.go.
 	markers   markerScope
 	ownMarker *markerSink
+	// textStyles holds the styles of the text in elements by the style
+	// of the element, see textStyle.
+	textStyles map[*Style]*Style
+}
+
+// textStyle returns the style of the text in an element with style
+// parent: the same one for each piece of text in it, which is not to be
+// changed.
+func (bd *builder) textStyle(parent *Style) *Style {
+	st := bd.textStyles[parent]
+	if st == nil {
+		if bd.textStyles == nil {
+			bd.textStyles = map[*Style]*Style{}
+		}
+		st = textStyle(parent)
+		bd.textStyles[parent] = st
+	}
+	return st
 }
 
 // counter is an instance of a CSS counter. A reversed one counts down
@@ -666,7 +684,7 @@ func (bd *builder) buildNode(n *html.Node, parent *Style) []*Box {
 		if n.Data == "" {
 			return nil
 		}
-		b := bd.newBox(kText, nil, textStyle(parent))
+		b := bd.newBox(kText, nil, bd.textStyle(parent))
 		b.text, b.textOf = n.Data, parent
 		if bd.inRuby > 0 && parent.preserveBreaks() {
 			// Preserved breaks in ruby are spaces.
@@ -706,7 +724,7 @@ func (bd *builder) buildNode(n *html.Node, parent *Style) []*Box {
 	}
 	if n.DataAtom == atom.Wbr && htmlElement(n) {
 		// A break opportunity, whatever display, float and clear say.
-		b := bd.newBox(kText, nil, textStyle(st))
+		b := bd.newBox(kText, nil, bd.textStyle(st))
 		b.text = "\u200b"
 		return []*Box{b}
 	}
@@ -809,7 +827,7 @@ func (bd *builder) buildNode(n *html.Node, parent *Style) []*Box {
 			label = map[string]string{"submit": "Submit", "reset": "Reset"}[t]
 		}
 		if (t == "submit" || t == "reset" || t == "button") && label != "" {
-			k := bd.newBox(kText, nil, textStyle(st))
+			k := bd.newBox(kText, nil, bd.textStyle(st))
 			k.text = label
 			kids = append(kids, k)
 		}
@@ -936,7 +954,7 @@ func (bd *builder) firstLetter(kids []*Box, parent *Box, fl *Style) ([]*Box, boo
 			}
 			box := bd.newBox(kindOf(fl), nil, fl)
 			box.pseudo = "first-letter"
-			t := bd.newBox(kText, nil, textStyle(fl))
+			t := bd.newBox(kText, nil, bd.textStyle(fl))
 			t.text, t.parent = letter, box
 			box.kids = []*Box{t}
 			box.parent = parent
@@ -1226,7 +1244,7 @@ func (bd *builder) inlineMarker(b *Box) []*Box {
 	ms.Display, ms.WSCollapse, ms.NoWrap = "inline", "preserve", true
 	m := bd.newBox(kInline, nil, ms)
 	m.pseudo = "marker"
-	tb := bd.newBox(kText, nil, textStyle(ms))
+	tb := bd.newBox(kText, nil, bd.textStyle(ms))
 	tb.text, tb.parent = t, m
 	m.kids = []*Box{tb}
 	return []*Box{m}
@@ -1267,7 +1285,7 @@ func (bd *builder) pseudoBox(n *html.Node, st, ms *Style, which string) []*Box {
 				ib.intrW, ib.intrH = iw*st.scale/res, ih*st.scale/res
 				ib.parent = b
 				if text.Len() > 0 {
-					t := bd.newBox(kText, nil, textStyle(st))
+					t := bd.newBox(kText, nil, bd.textStyle(st))
 					t.text, t.parent = text.String(), b
 					b.kids = append(b.kids, t)
 					text.Reset()
@@ -1281,7 +1299,7 @@ func (bd *builder) pseudoBox(n *html.Node, st, ms *Style, which string) []*Box {
 		}
 	}
 	if text.Len() > 0 {
-		t := bd.newBox(kText, nil, textStyle(st))
+		t := bd.newBox(kText, nil, bd.textStyle(st))
 		t.text, t.parent = text.String(), b
 		b.kids = append(b.kids, t)
 	}
@@ -1357,7 +1375,7 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 			} else {
 				b.kind = kInline
 			}
-			t := bd.newBox(kText, nil, textStyle(st))
+			t := bd.newBox(kText, nil, bd.textStyle(st))
 			t.text, t.parent = alt, b
 			b.kids = []*Box{t}
 			bd.fixup(b)
@@ -1522,7 +1540,7 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 					// Without its image it shows its alternative
 					// text, as an img does, in the display it has.
 					k := bd.newBox(kindOf(st), n, st)
-					t := bd.newBox(kText, nil, textStyle(st))
+					t := bd.newBox(kText, nil, bd.textStyle(st))
 					t.text, t.parent = alt, k
 					k.kids = []*Box{t}
 					bd.fixup(k)

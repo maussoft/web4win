@@ -76,10 +76,10 @@ type Style struct {
 	// follow
 	Shadows     []Shadow
 	DecoClone   bool
-	BorderImg   BorderImage // border-image, see borderimg.go
-	Pixelated   bool        // image-rendering: pixelated or crisp-edges
-	NoOrient    bool        // image-orientation: none
-	Transformed bool        // transform is not none, which is not drawn
+	BorderImg   *BorderImage // border-image, see borderimg.go; shared, never changed
+	Pixelated   bool         // image-rendering: pixelated or crisp-edges
+	NoOrient    bool         // image-orientation: none
+	Transformed bool         // transform is not none, which is not drawn
 	// The transform, translate, rotate and scale properties ("" for
 	// none) and transform-origin, which outer svg elements are drawn
 	// with, see svgTransform.
@@ -275,7 +275,7 @@ func (s *Style) inherit() *Style {
 		ObjectPosX: css.Pct(50), ObjectPosY: css.Pct(50),
 		CISW: -1, CISH: -1,
 		Cols:      ColumnStyle{Width: css.Auto, Height: css.Auto, ruleCur: "currentcolor"},
-		BorderImg: initialBorderImage,
+		BorderImg: &initialBorderImage,
 	}
 	c.Color, c.FontFamily, c.FontSize, c.FontWeight, c.Italic, c.SmallCaps = s.Color, s.FontFamily, s.FontSize, s.FontWeight, s.Italic, s.SmallCaps
 	c.sizeKW, c.monoScaled = s.sizeKW, s.monoScaled
@@ -739,8 +739,10 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	}
 	if strings.Contains(v, "sibling-") {
 		v = resolveTree(v, s.elem)
+		s.elem.setUsed()
 	}
 	if strings.Contains(v, "attr(") || strings.Contains(v, "ATTR(") || strings.Contains(v, "Attr(") {
+		s.elem.setUsed()
 		if r, ok := resolveAttrs(v, s.elem); ok {
 			v = r
 		} else {

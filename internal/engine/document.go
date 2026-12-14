@@ -957,6 +957,61 @@ type cascader struct {
 	buf, vbuf []*compiledRule
 	anc       ancestorFilter // of the element being styled
 	tree      *shadowTree    // of the elements being styled, nil for the document
+	// shared holds the styles that other elements can have too, see
+	// shareKey, and key the room for its keys.
+	shared map[shareKey]*nodeStyle
+	key    []byte
+}
+
+// shareKey is what the style of most elements is made of: the style of
+// the parent and the element's name, language, rules, presentational
+// hints and style attribute, as appendShareKey writes them. Elements with
+// the same key, such as the cells of a column, share one style.
+type shareKey struct {
+	parent *Style
+	rest   string
+}
+
+// appendShareKey appends to b what the style of c is made of besides the
+// style of its parent. ok is false when it depends on more.
+func appendShareKey(b []byte, c *html.Node, rules []*compiledRule, hints []css.Decl) (key []byte, ok bool) {
+	if c.DataAtom == atom.Html || c.DataAtom == atom.Details || c.DataAtom == atom.Legend {
+		return b, false
+	}
+	str := func(s string) { b = append(append(b, s...), 0) }
+	str(c.Namespace)
+	str(c.Data)
+	str(attrVal(c, langAttr))
+	if c.DataAtom == atom.Input {
+		str(attrVal(c, "type"))
+	}
+	for _, r := range rules {
+		if r.cq != nil || r.inner {
+			return b, false
+		}
+		b = strconv.AppendInt(b, int64(r.order), 36)
+		if r.prox != 0 {
+			b = strconv.AppendInt(append(b, '~'), int64(r.prox), 36)
+		}
+		b = append(b, ',')
+	}
+	for _, h := range hints {
+		str(h.Prop)
+		str(h.Value)
+	}
+	b = append(b, 0)
+	return append(b, attrVal(c, "style")...), true
+}
+
+// shares tells whether the style ns, of an element with a share key, does
+// for the others with that key.
+func (ns *nodeStyle) shares(elem *elemCtx) bool {
+	st := ns.st
+	if ns.scrollGroup != nil || ns.scrollMarker != nil || ns.columnMarker != nil || ns.scrollButtons != [4]*Style{} || ns.layoutStates {
+		return false
+	}
+	// Decorations are found back by the style of their box.
+	return !elem.used && st.Deco == 0 && st.containerType == 0 && !st.ScrollTargetGroup
 }
 
 // kids computes the styles of the children of n, whose style is parent,
@@ -1037,9 +1092,22 @@ func (cx *cascader) element(c *html.Node, parent *Style, root bool, legend *bool
 		d.cqInline = d.cqInline || hasCQUnit(sa)
 	}
 	h := hints(c, parent.units(), d.container)
-	elem := &elemCtx{c, d.xml}
+	link := d.visitedLink(c)
+	key, share := []byte(nil), false
+	if !root && link == nil && cx.tree == nil && d.shadows[c] == nil {
+		key, share = appendShareKey(cx.key[:0], c, buf, h)
+		cx.key = key
+	}
+	if share {
+		if ns := cx.shared[shareKey{parent, string(key)}]; ns != nil {
+			d.styles[c] = ns
+			cx.descend(c, ns.st)
+			return
+		}
+	}
+	elem := &elemCtx{n: c, xml: d.xml}
 	st := computeStyle(declsFor(buf, inl, h, "", d.baseURL), parent, elem)
-	if link := d.visitedLink(c); link != nil {
+	if link != nil {
 		ix := d.index
 		if cx.tree != nil {
 			ix = cx.tree.index
@@ -1141,6 +1209,17 @@ func (cx *cascader) element(c *html.Node, parent *Style, root bool, legend *bool
 		ns.details = d.detailsContent(c, buf, st, elem)
 	}
 	d.styles[c] = ns
+	if share && ns.shares(elem) {
+		if cx.shared == nil {
+			cx.shared = map[shareKey]*nodeStyle{}
+		}
+		cx.shared[shareKey{parent, string(key)}] = ns
+	}
+	cx.descend(c, st)
+}
+
+// descend computes the styles of the descendants of c, whose style is st.
+func (cx *cascader) descend(c *html.Node, st *Style) {
 	if st.Display != "none" {
 		cx.anc.push(c)
 		cx.kids(c, st)

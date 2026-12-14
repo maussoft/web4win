@@ -386,7 +386,7 @@ func (p *painter) shapeBorders(st *Style, g bgBox, asPolys bool) {
 // a border image: the background and the border are then drawn together,
 // as SVG draws a shape that is filled and stroked.
 func plainShape(st *Style) bool {
-	if st.BorderShape == nil || st.BgColor.A == 0 || st.Bg.hasImage() || !st.BorderImg.Source.none() {
+	if st.BorderShape == nil || st.BgColor.A == 0 || st.Bg.hasImage() || st.BorderImg != nil && !st.BorderImg.Source.none() {
 		return false
 	}
 	if ls := st.Bg.layers(); ls[len(ls)-1].clip != "border-box" {

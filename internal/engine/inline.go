@@ -417,7 +417,7 @@ func (z *itemizer) word(st *Style, f Font, s string, wrap bool) {
 				if p := &z.items[n]; p.kind == itText && p.text != "" {
 					p.shy = true
 					p.shySt, p.shyBox = nil, nil
-					if z.in != nil && p.st != st && i == 0 && len(s) == utf8.RuneLen(r) {
+					if z.in != nil && (p.st != st || p.src != nil) && i == 0 && len(s) == utf8.RuneLen(r) {
 						p.shySt, p.shyBox = st, z.in
 					}
 				} else if p.kind == itOpen || p.kind == itClose || p.kind == itAbs || p.kind == itFloat {
@@ -1269,8 +1269,13 @@ func (z *itemizer) boundaryWrap() (wrap, ok bool) {
 	return !outer.parent.st.NoWrap, true
 }
 
+// itemize returns the items of the inline content of b. Once they are done
+// with, releaseItems makes their room free for the next content.
 func (l *layouter) itemize(b *Box, measure bool) []item {
 	z := &itemizer{l: l, lastSpace: true, measure: measure, cbW: b.w, cbH: b.cssHeight, rtl: b.st.Direction == "rtl"}
+	if n := len(l.freeItems); n > 0 {
+		z.items, l.freeItems = l.freeItems[n-1], l.freeItems[:n-1]
+	}
 	if mb := markerBox(b); mb != nil {
 		if st, t, shape, ok := listMarker(mb); ok {
 			if shape {
@@ -1332,6 +1337,12 @@ func (l *layouter) itemize(b *Box, measure bool) []item {
 	}
 	// Trailing collapsible spaces of the block do not count.
 	return z.items
+}
+
+// releaseItems takes back items that itemize returned, which nothing may
+// refer to any more.
+func (l *layouter) releaseItems(items []item) {
+	l.freeItems = append(l.freeItems, items[:0])
 }
 
 // transformWordSpaces turns the zero width spaces (also of <wbr>) into
@@ -1677,6 +1688,7 @@ func (l *layouter) breakLines(b *Box, fl *floats, cut float64) float64 {
 // of text-fit when fs is not nil.
 func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float64 {
 	items := l.itemize(b, false)
+	defer l.releaseItems(items)
 	items, b.bidiOn = l.bidiItems(b, items)
 	if fs != nil && slices.ContainsFunc(items, func(it item) bool { return it.kind == itFloat }) {
 		fs = nil // floats beside the lines could change their room
@@ -3299,6 +3311,7 @@ trail:
 		return at
 	}
 	var run *frag
+	var runSrc *Box // the text box of run, nil when not known
 	flushRun := func() {
 		if run != nil {
 			ln.frags = append(ln.frags, *run)
@@ -3380,7 +3393,7 @@ trail:
 				}
 				continue
 			}
-			if run != nil && run.st == it.st && run.font == it.font && run.box == in && extra == 0 && run.x+run.w == x+dx && run.rtl == rtl {
+			if run != nil && run.st == it.st && (runSrc == it.src || runSrc == nil || it.src == nil) && run.font == it.font && run.box == in && extra == 0 && run.x+run.w == x+dx && run.rtl == rtl {
 				if rtl {
 					run.text = text + run.text // logical order
 					run.ctx.Pre, run.ctx.SamePre = it.ctx.Pre, it.ctx.SamePre
@@ -3389,8 +3402,12 @@ trail:
 					run.ctx.Post, run.ctx.SamePost = it.ctx.Post, it.ctx.SamePost
 				}
 				run.w += w
+				if runSrc == nil {
+					runSrc = it.src
+				}
 			} else {
 				flushRun()
+				runSrc = it.src
 				run = &frag{kind: fText, x: x + dx, y: baseline + s + dy, w: w, text: text, st: it.st, font: it.font, box: in, rtl: rtl, decoAt: decoBase(it.st, s), ctx: it.ctx}
 			}
 			if it.shy && !rtl && text == it.text {
@@ -3512,6 +3529,7 @@ func (l *layouter) tabWidth(b *Box, st *Style, at float64, short bool) float64 {
 // inline content.
 func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 	items := l.itemize(b, true)
+	defer l.releaseItems(items)
 	var mn, mx, chunk, lineW, trailing, hang float64
 	ls := 0.0 // the letter-spacing after the last character so far, which a line end leaves out
 	// The indent is part of the lines that layout indents, and of their
