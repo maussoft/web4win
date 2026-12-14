@@ -524,39 +524,6 @@ func (v *View) paint() {
 	procBitBlt.Call(hdc, 0, 0, uintptr(v.cw), uintptr(v.ch), v.memDC, 0, 0, srcCopy)
 }
 
-// visibleOps drops drawing operations that are far outside the viewport,
-// keeping clips balanced.
-func visibleOps(ops []engine.Op, sy, h float64) []engine.Op {
-	if len(ops) < 2000 {
-		return ops
-	}
-	out := make([]engine.Op, 0, 512)
-	top, bottom := sy-200, sy+h+200
-	for _, op := range ops {
-		if op.Fixed {
-			out = append(out, op)
-			continue
-		}
-		switch op.Kind {
-		case engine.OpClip, engine.OpUnclip, engine.OpMask, engine.OpMaskEnd, engine.OpLayer, engine.OpLayerEnd:
-			out = append(out, op)
-		case engine.OpText:
-			if op.Y < top || op.Y-200 > bottom {
-				continue
-			}
-			out = append(out, op)
-		case engine.OpPoly:
-			out = append(out, op)
-		default:
-			if op.R.Y > bottom || op.R.Y+op.R.H < top {
-				continue
-			}
-			out = append(out, op)
-		}
-	}
-	return out
-}
-
 // SelectedText returns the text in the selection rectangle.
 func (v *View) SelectedText() string {
 	if v.page == nil || v.selection.W == 0 {
