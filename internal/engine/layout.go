@@ -1087,8 +1087,8 @@ func (l *layouter) layoutFlow(b *Box, cssH float64, mc *margins, fl *floats, col
 		l.lineOverflow(b)
 		b.hasBase = len(b.lines) > 0
 		if b.hasBase {
-			b.baseline = b.lines[0].baseline
-			b.lastBase = b.lines[len(b.lines)-1].baseline
+			b.baseline = b.lineBase(b.lines[0])
+			b.lastBase = b.lineBase(b.lines[len(b.lines)-1])
 		}
 	} else if l.depth > 400 {
 		end = b.y
@@ -2248,6 +2248,7 @@ func (l *layouter) marker(b *Box, lx float64) {
 	} else if fb := firstBaseline(b); fb != 0 {
 		base = fb
 	}
+	base += b.alphaShift(f)
 	if b.markerKind == markerNormal && (st.ListImage != "" || st.ListGradient != nil) {
 		if img, w, h := l.markerImage(st); img != nil {
 			x := lx - w - 7*l.scale // the gap browsers leave after an image marker
@@ -2307,7 +2308,7 @@ func (l *layouter) marker(b *Box, lx float64) {
 func (l *layouter) markerLine(b *Box) (above, below float64) {
 	half := func(st *Style) (float64, float64) {
 		f := l.font(st)
-		a, d := f.Ascent(), f.Descent()
+		a, d := b.fontExtent(f)
 		hl := (st.lineHeightPx(f.LineHeight()) - (a + d)) / 2
 		return a + hl, d + hl
 	}
@@ -2411,7 +2412,7 @@ func hasMarker(b *Box) bool {
 
 func firstBaseline(b *Box) float64 {
 	if len(b.lines) > 0 {
-		return b.lines[0].baseline
+		return b.lineBase(b.lines[0])
 	}
 	for _, k := range b.kids {
 		if k.outOfFlow() || k.isFloat() {

@@ -2799,7 +2799,7 @@ trail:
 	// Vertical metrics.
 	f := l.font(b.st)
 	half := func(st *Style, f Font) (float64, float64) {
-		a, d := f.Ascent(), f.Descent()
+		a, d := b.fontExtent(f)
 		lh := st.lineHeightPx(f.LineHeight())
 		hl := (lh - (a + d)) / 2
 		return a + hl, d + hl
@@ -2820,7 +2820,7 @@ trail:
 	}
 	boxHalf := func(k *Box, f Font) (float64, float64) {
 		if zeroLH && (k == nil || k.b[0]+k.b[2]+k.p[0]+k.p[2] == 0 && k.m[0] == 0 && k.m[2] == 0) {
-			a, d := f.Ascent(), f.Descent()
+			a, d := b.fontExtent(f)
 			return (a - d) / 2, (d - a) / 2
 		}
 		if k == nil {
@@ -2856,10 +2856,12 @@ trail:
 			// The top of the box, leading included, at the top of the
 			// parent's text.
 			a, _ := half(k.st, l.font(k.st))
-			s = a - l.font(ps).Ascent()
+			pa, _ := b.fontExtent(l.font(ps))
+			s = a - pa
 		case "text-bottom":
 			_, d := half(k.st, l.font(k.st))
-			s = l.font(ps).Descent() - d
+			_, pd := b.fontExtent(l.font(ps))
+			s = pd - d
 		}
 		var dx, dy float64
 		if len(os) > 0 {
@@ -2890,25 +2892,38 @@ trail:
 	var tops []deferred
 	atomicBase := func(k *Box) float64 {
 		mb := k.marginBox()
+		// A baseline of its own, from the over side of the line.
+		own := func(base float64) float64 {
+			if b.mirror {
+				return mb.Bottom() - base
+			}
+			return base - mb.Y
+		}
+		// Without one, it has its baseline at its under side, or in the
+		// middle for the central baseline.
+		synth := mb.H
+		if b.central {
+			synth = mb.H - math.Floor(mb.H/2)
+		}
 		if k.kind == kGrid && k.hasBase {
-			return k.baseline - mb.Y // an inline grid lines up its first baseline
+			return own(k.baseline) // an inline grid lines up its first baseline
 		}
 		if k.kind == kReplaced && k.img == nil && k.fr == nil && (k.ctl == CtlText || k.ctl == CtlPassword || k.ctl == CtlRange) {
 			// A text field lines up the text it shows.
-			return lineInControl(k.st, l.font(k.st), Rect{k.x, k.y, k.w, k.h}) - mb.Y
+			return lineInControl(k.st, l.font(k.st), Rect{k.x, k.y, k.w, k.h}) - mb.Y - b.alphaShift(l.font(k.st))
 		}
 		if k.kind != kReplaced && k.hasBase {
 			if k.st.Overflow != "visible" {
 				// The last line, unless the box clips it: then its
 				// bottom margin edge.
-				if lb := k.lastBase - mb.Y; lb <= mb.H-k.m[2] {
+				if lb := own(k.lastBase); lb <= mb.H-k.m[2] {
 					return min(lb, mb.H)
 				}
-				return mb.H
+				return synth
 			}
-			return k.lastBase - mb.Y
+			return own(k.lastBase)
 		}
-		return mb.H
+		return synth
 	}
 	// An inline box aligned with the top or bottom of the line is
 	// measured on its own, from its baseline, in subA and subD.
@@ -2963,14 +2978,17 @@ trail:
 			}
 			a, d := half(it.st, it.font)
 			if fm, ok := it.font.(FallbackMetrics); ok && it.st.normalLine() {
-				a, d = fm.TextExtent(it.text, a, d)
+				as := b.alphaShift(it.font)
+				a, d = fm.TextExtent(it.text, a+as, d-as)
+				a, d = a-as, d+as
 			}
 			s := curShift()
 			grow(a-s, d+s)
 			if it.kind == itText && it.st.EmphStyle != "" {
 				// The line holds the emphasis marks, as it would ruby.
 				ea, ed := l.emphExtent(it.st, it.font)
-				grow(ea-s, ed+s)
+				as := b.alphaShift(it.font)
+				grow(ea-as-s, ed+as+s)
 			}
 		case itOpen:
 			os = push(os, it.box)
@@ -2999,10 +3017,10 @@ trail:
 				c := l.halfXHeight(ps)
 				grow(mb.H/2+c-s, mb.H/2-c+s)
 			case "text-top":
-				pa := l.font(ps).Ascent()
+				pa, _ := b.fontExtent(l.font(ps))
 				grow(pa-s, mb.H-pa+s)
 			case "text-bottom":
-				pd := l.font(ps).Descent()
+				_, pd := b.fontExtent(l.font(ps))
 				grow(mb.H-pd-s, pd+s)
 			default:
 				base := atomicBase(k2)
@@ -3257,8 +3275,9 @@ trail:
 	closeSpan := func(sp span, endX float64, isLast bool) {
 		k := sp.box
 		fk := l.font(k.st)
-		top := baseline + sp.shift - fk.Ascent() - k.p[0] - k.b[0] + sp.dy
-		bot := baseline + sp.shift + fk.Descent() + k.p[2] + k.b[2] + sp.dy
+		fa, fd := b.fontExtent(fk)
+		top := baseline + sp.shift - fa - k.p[0] - k.b[0] + sp.dy
+		bot := baseline + sp.shift + fd + k.p[2] + k.b[2] + sp.dy
 		left := sp.start + sp.dx
 		if sp.first {
 			left += k.m[3]
@@ -3280,7 +3299,7 @@ trail:
 	// The decorations of a box are at its baseline, not at that of the
 	// text in it that vertical-align moves; they move with the text that
 	// relative positioning moves.
-	decoBase := func(st *Style, s float64) []decoAt {
+	decoBase := func(st *Style, f Font, s float64) []decoAt {
 		if len(st.Decos) == 0 {
 			return nil
 		}
@@ -3294,6 +3313,11 @@ trail:
 				if ob.box.st == ds {
 					at[i] = decoAt{dy: ob.shift - s, font: ds}
 				}
+			}
+			if b.central {
+				// From the alphabetic baseline of the text to that of
+				// the box.
+				at[i].dy += b.alphaShift(l.font(at[i].font)) - b.alphaShift(f)
 			}
 		}
 		return at
@@ -3319,7 +3343,7 @@ trail:
 			flushRun()
 			if hyphenSt != nil && it.box == hyphenBox && len(os) > 0 {
 				top := os[len(os)-1]
-				ln.frags = append(ln.frags, frag{kind: fText, x: x + top.dx, y: baseline + top.shift + top.dy, w: hyphenW, text: hyphen, st: hyphenSt, font: l.font(hyphenSt), box: top.box, rtl: it.level%2 == 1, decoAt: decoBase(hyphenSt, top.shift)})
+				ln.frags = append(ln.frags, frag{kind: fText, x: x + top.dx, y: baseline + top.shift + top.dy + b.alphaShift(l.font(hyphenSt)), w: hyphenW, text: hyphen, st: hyphenSt, font: l.font(hyphenSt), box: top.box, rtl: it.level%2 == 1, decoAt: decoBase(hyphenSt, l.font(hyphenSt), top.shift)})
 				x += hyphenW
 				hyphenSt = nil
 			}
@@ -3368,7 +3392,7 @@ trail:
 				}
 				for i, c := range cl {
 					cw := l.textWidth(it.st, it.font, c)
-					fr := frag{kind: fText, x: x + dx, y: baseline + s + dy, w: cw, text: c, st: it.st, font: it.font, box: in, rtl: rtl, decoAt: decoBase(it.st, s)}
+					fr := frag{kind: fText, x: x + dx, y: baseline + s + dy + b.alphaShift(it.font), w: cw, text: c, st: it.st, font: it.font, box: in, rtl: rtl, decoAt: decoBase(it.st, it.font, s)}
 					x += cw
 					// Not after the last character of the line, which is the
 					// first cluster drawn of a right-to-left run.
@@ -3391,7 +3415,7 @@ trail:
 				run.w += w
 			} else {
 				flushRun()
-				run = &frag{kind: fText, x: x + dx, y: baseline + s + dy, w: w, text: text, st: it.st, font: it.font, box: in, rtl: rtl, decoAt: decoBase(it.st, s), ctx: it.ctx}
+				run = &frag{kind: fText, x: x + dx, y: baseline + s + dy + b.alphaShift(it.font), w: w, text: text, st: it.st, font: it.font, box: in, rtl: rtl, decoAt: decoBase(it.st, it.font, s), ctx: it.ctx}
 			}
 			if it.shy && !rtl && text == it.text {
 				run.shys = append(run.shys, len(run.text))
@@ -3417,9 +3441,11 @@ trail:
 			case "middle":
 				ty = baseline + s - l.halfXHeight(ps) - mb.H/2
 			case "text-top":
-				ty = baseline + s - l.font(ps).Ascent()
+				pa, _ := b.fontExtent(l.font(ps))
+				ty = baseline + s - pa
 			case "text-bottom":
-				ty = baseline + s + l.font(ps).Descent() - mb.H
+				_, pd := b.fontExtent(l.font(ps))
+				ty = baseline + s + pd - mb.H
 			default:
 				ty = baseline + s - atomicBase(k2)
 			}

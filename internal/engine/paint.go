@@ -919,7 +919,7 @@ func (p *painter) lines(b *Box) {
 			}
 			f := p.l.font(fls)
 			if x1 > x0 {
-				p.emit(Op{Kind: OpFill, R: Rect{x0, ln.baseline + ln.firstShift - f.Ascent(), x1 - x0, f.Ascent() + f.Descent()}, Color: fls.BgColor})
+				p.emit(Op{Kind: OpFill, R: Rect{x0, ln.baseline + ln.firstShift + b.alphaShift(f) - f.Ascent(), x1 - x0, f.Ascent() + f.Descent()}, Color: fls.BgColor})
 			}
 		}
 		if b.lineT != nil {

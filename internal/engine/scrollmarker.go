@@ -398,14 +398,15 @@ func (d *Document) updateCanScroll(b *Box) bool {
 	walk = func(b *Box) {
 		if b.node != nil && b.pseudo == "" {
 			if ns := d.styles[b.node]; ns != nil && ns.scrollButtons != [4]*Style{} && scrolls(b) {
-				left, right, bottom := scrollExtent(b)
-				pb := b.paddingBox()
-				end := right > pb.X+pb.W+0.5
-				if b.st.Direction == "rtl" {
-					end = left < pb.X-0.5
+				ext, pb := scrollExtent(b), b.paddingBox()
+				past := map[string]bool{
+					"top":    ext.Y < pb.Y-0.5,
+					"right":  ext.Right() > pb.Right()+0.5,
+					"bottom": ext.Bottom() > pb.Bottom()+0.5,
+					"left":   ext.X < pb.X-0.5,
 				}
-				can[scrollKey{b.node, 2}] = end
-				can[scrollKey{b.node, 3}] = bottom > pb.Y+pb.H+0.5
+				can[scrollKey{b.node, 2}] = past[b.st.physSideOf("inline-end")]
+				can[scrollKey{b.node, 3}] = past[b.st.physSideOf("block-end")]
 			}
 		}
 		for _, k := range b.kids {
@@ -442,26 +443,33 @@ func (d *Document) updateCanScroll(b *Box) bool {
 	return changed
 }
 
-// scrollExtent returns how far the content of scroll container b reaches
-// left, right and down.
-func scrollExtent(b *Box) (left, right, bottom float64) {
-	pb := b.paddingBox()
-	left, right, bottom = pb.X, pb.X+pb.W, pb.Y+pb.H
+// scrollExtent returns the box around the padding box of the scroll
+// container b and its content, on the page.
+func scrollExtent(b *Box) Rect {
+	ext := b.paddingBox()
 	var walk func(k *Box)
 	walk = func(k *Box) {
 		for _, ln := range k.lines {
-			for _, f := range ln.frags {
-				left, right = min(left, f.x), max(right, f.x+f.w)
+			r := Rect{X: k.x, Y: ln.y, H: ln.h}
+			if k.lineT != nil && len(ln.frags) > 0 {
+				r.X = ln.frags[0].x // k.x is on the page
 			}
-			bottom = max(bottom, ln.y+ln.h)
+			for _, f := range ln.frags {
+				if f.kind != fAtomic {
+					r = r.Union(Rect{f.x, ln.y, f.w, ln.h})
+				}
+			}
+			if k.lineT != nil {
+				r = mapRect(*k.lineT, r)
+			}
+			ext = ext.Union(r)
 		}
 		for _, c := range k.kids {
 			if c.st.Position == "fixed" || c.clamped || c.kind == kText {
 				continue
 			}
 			if c.kind != kInline {
-				r := c.borderBox()
-				left, right, bottom = min(left, r.X), max(right, r.X+r.W), max(bottom, r.Y+r.H)
+				ext = ext.Union(c.borderBox())
 			}
 			if !clips(c) {
 				walk(c)
@@ -469,5 +477,5 @@ func scrollExtent(b *Box) (left, right, bottom float64) {
 		}
 	}
 	walk(b)
-	return left, right, bottom
+	return ext
 }
