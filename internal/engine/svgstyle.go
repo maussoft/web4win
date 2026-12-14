@@ -1999,7 +1999,7 @@ var svgStrokeBox = map[string]bool{"": true, "stroke-box": true, "border-box": t
 // svgShapeBox returns the fill box of the SVG element c of attributes
 // attrs, or its stroke box: of a group, that of its content.
 func svgShapeBox(c *xhtml.Node, attrs [][2]string, stroke bool) (x, y, w, h float64, ok bool) {
-	if c.Data == "g" {
+	if c.Data == "g" || c.Data == "a" || c.Data == "switch" {
 		// The union of the boxes of the children, in the user space of
 		// the group.
 		x0, y0, x1, y1 := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)

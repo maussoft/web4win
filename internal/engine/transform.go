@@ -588,17 +588,21 @@ func perspectiveOf(b *Box) (matrix4, bool) {
 	if b.st.Perspective == "" || !transformable(b) {
 		return identity4, false
 	}
-	d, ok := transformLength(b.st, b.st.Perspective, 0, false)
+	return perspective(b.st, b.borderBox())
+}
+
+// perspective returns the perspective of the style st for a box bb.
+func perspective(st *Style, bb Rect) (matrix4, bool) {
+	d, ok := transformLength(st, st.Perspective, 0, false)
 	if !ok || d < 0 {
 		return identity4, false
 	}
-	bb := b.borderBox()
-	o, ok := originPoint(b.st, b.st.PerspectiveOrigin, bb)
+	o, ok := originPoint(st, st.PerspectiveOrigin, bb)
 	if !ok {
 		o = [3]float64{bb.W / 2, bb.H / 2}
 	}
 	m := identity4
-	m[3][2] = -1 / max(d, b.st.scale)
+	m[3][2] = -1 / max(d, st.scale)
 	x, y := bb.X+o[0], bb.Y+o[1]
 	return translation3D(x, y, 0).then(m).then(translation3D(-x, -y, 0)), true
 }

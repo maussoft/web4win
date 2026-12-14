@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/maussoft/web4win/internal/svg"
 	xhtml "golang.org/x/net/html"
 )
 
@@ -173,7 +174,10 @@ func (w *svgWriter) transformOf(c *xhtml.Node, attr, motion string, props map[st
 	box := Rect{W: w.vp[0], H: w.vp[1]}
 	switch b := strings.ToLower(props["transform-box"]); b {
 	case "fill-box", "content-box", "stroke-box", "border-box":
-		x, y, bw, bh, ok := svgShapeBox(c, attrs, b == "stroke-box" || b == "border-box")
+		// A stroke that does not scale is only known after the
+		// transform: then it is the fill box.
+		stroke := (b == "stroke-box" || b == "border-box") && !w.nonScaling(c, props, env)
+		x, y, bw, bh, ok := svgShapeBox(c, attrs, stroke)
 		if !ok {
 			x, y, bw, bh = 0, 0, 0, 0
 		}
@@ -183,6 +187,9 @@ func (w *svgWriter) transformOf(c *xhtml.Node, attr, motion string, props map[st
 	if !ok {
 		return ""
 	}
+	if pm, ok := w.rootPerspective(c, env); ok {
+		m = pm.then(m)
+	}
 	t, ok := m.flat().affine()
 	if !ok {
 		return ""
@@ -191,4 +198,53 @@ func (w *svgWriter) transformOf(c *xhtml.Node, attr, motion string, props map[st
 		return ""
 	}
 	return svgMatrix(t)
+}
+
+// nonScaling tells that the element c, of properties props, or one in it
+// has a stroke that does not scale.
+func (w *svgWriter) nonScaling(c *xhtml.Node, props map[string]string, env svgEnv) bool {
+	v, ok := props["vector-effect"]
+	if !ok {
+		v = attrOf(c, "vector-effect")
+	}
+	if strings.EqualFold(strings.TrimSpace(v), "non-scaling-stroke") {
+		return true
+	}
+	for k := c.FirstChild; k != nil; k = k.NextSibling {
+		if k.Type != xhtml.ElementNode || k.Namespace != "svg" {
+			continue
+		}
+		if kp, _ := w.props(k, env); w.nonScaling(k, kp, env) {
+			return true
+		}
+	}
+	return false
+}
+
+// rootPerspective returns the perspective that the outer svg element gives
+// its child c, in the user space of c, false when it gives none.
+func (w *svgWriter) rootPerspective(c *xhtml.Node, env svgEnv) (matrix4, bool) {
+	p := c.Parent
+	if w.st == nil || w.st.Perspective == "" || w.ext != nil || p == nil || p.Data != "svg" || p.Parent != nil && p.Parent.Namespace == "svg" {
+		return identity4, false
+	}
+	st := *w.st
+	sc := max(st.scale, 1e-9)
+	m, ok := perspective(&st, Rect{W: w.size[0] * sc, H: w.size[1] * sc})
+	if !ok {
+		return identity4, false
+	}
+	// From device pixels to those of CSS, and through the viewBox.
+	view := affine{sc, 0, 0, sc, 0, 0}
+	if v, ok := svg.TransformMatrix(env.ctm); ok && env.ctm != "" {
+		view = view.then(affine(v))
+	}
+	inv, ok := view.invert()
+	if !ok {
+		return identity4, false
+	}
+	// The depth is in CSS pixels, also in a viewBox.
+	from, to := view.matrix4(), inv.matrix4()
+	from[2][2], to[2][2] = sc, 1/sc
+	return to.then(m).then(from), true
 }
