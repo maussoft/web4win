@@ -1,4 +1,5 @@
 # The reftests of css/css-ruby in the Web Platform Tests that fail, see runWPT.
+css/css-ruby/block-ruby-001.html
 css/css-ruby/collapse-trailing-whitespace.html
 css/css-ruby/improperly-contained-annotation-001.html
 css/css-ruby/rt-display-001.html

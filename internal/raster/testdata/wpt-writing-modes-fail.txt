@@ -6,7 +6,6 @@ css/css-writing-modes/forms/checkbox-appearance-native-vertical-rl-baseline.opti
 css/css-writing-modes/forms/radio-appearance-native-vertical-lr-baseline.optional.html
 css/css-writing-modes/forms/radio-appearance-native-vertical-rl-baseline.optional.html
 css/css-writing-modes/sideways-inline-002.html
-css/css-writing-modes/sideways-inline-003.html
 css/css-writing-modes/sizing-orthog-htb-in-vrl-001.xht
 css/css-writing-modes/sizing-orthog-htb-in-vrl-004.xht
 css/css-writing-modes/sizing-orthog-htb-in-vrl-013.xht

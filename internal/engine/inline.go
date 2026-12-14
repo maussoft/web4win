@@ -381,7 +381,7 @@ func (z *itemizer) word(st *Style, f Font, s string, wrap bool) {
 			r, _ := utf8.DecodeLastRuneInString(p.text)
 
 			ok := wrap || !p.st.NoWrap
-			if w, edges := z.boundaryWrap(); edges && z.l.edgeWrap {
+			if w, edges := z.boundaryWrap(); edges {
 				ok = w
 			}
 			if ok && !otherSpace(r) && !otherSpace(first) && canBreak(st, r, first) {
@@ -1187,18 +1187,21 @@ func (z *itemizer) walk(k *Box) {
 		}
 		if k.st.Ruby != "" && !z.l.edgeWrap {
 			// A ruby breaks only before and after its columns, and in
-			// them as breakRubyColumn breaks them.
+			// them as breakRubyColumn breaks them, and without
+			// annotations between its bases.
 			col := func(it *item) bool { return it.kind == itAtomic && it.box.rubyCol }
 			for n := open; n < len(z.items)-1; n++ {
 				it := &z.items[n]
 				if !it.breakAfter || col(it) {
 					continue
 				}
-				m := n + 1
+				m, base := n+1, false
 				for m < len(z.items)-1 && (z.items[m].kind == itOpen || z.items[m].kind == itClose) {
+					r := z.items[m].st.Ruby
+					base = base || r == "ruby-base" || r == "ruby-base-container"
 					m++
 				}
-				if !col(&z.items[m]) {
+				if !base && !col(&z.items[m]) {
 					it.breakAfter = false
 				}
 			}
@@ -1911,7 +1914,7 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 				// The content after the float up to where the line may
 				// break is on this line too: the float must fit with it.
 				after := 0.0
-				if content || i > pos && items[i-1].breakAfter {
+				if content && !(i > pos && items[i-1].breakAfter) {
 					for j := i + 1; j < len(items); j++ {
 						n := &items[j]
 						if n.kind == itBreak || n.kind == itFloat || n.kind == itSpace && n.collapsible && n.breakAfter {
