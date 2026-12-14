@@ -1559,9 +1559,14 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			switch lv {
 			case "upright":
 				on = true
-			case "mixed", "sideways", "sideways-right":
+			case "mixed":
+			case "sideways", "sideways-right":
+				s.Upright |= uprightSideways
 			default:
 				ok = false
+			}
+			if ok && lv != "sideways" && lv != "sideways-right" {
+				s.Upright &^= uprightSideways
 			}
 		default:
 			bit = uprightCombine
@@ -2957,7 +2962,8 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.Upright = s.Upright&^uprightVertical | p.Upright&uprightVertical
 		s.WritingMode = p.WritingMode
 	case "text-orientation":
-		s.Upright = s.Upright&^uprightOrient | p.Upright&uprightOrient
+		const bits = uprightOrient | uprightSideways
+		s.Upright = s.Upright&^bits | p.Upright&bits
 	case "text-combine-upright":
 		s.Upright = s.Upright&^uprightCombine | p.Upright&uprightCombine
 	case "text-justify":
@@ -3913,18 +3919,19 @@ const (
 	autospaceNumeric
 )
 
-// The bits of Upright: a vertical writing mode, text-orientation: upright
-// and text-combine-upright.
+// The bits of Upright: a vertical writing mode, text-orientation: upright,
+// text-combine-upright and text-orientation: sideways.
 const (
 	uprightVertical = 1 << iota
 	uprightOrient
 	uprightCombine
+	uprightSideways
 )
 
 // upright tells whether the text is set upright in a vertical writing
 // mode, with text-orientation or text-combine-upright.
 func (s *Style) upright() bool {
-	return s.Upright&uprightVertical != 0 && s.Upright != uprightVertical
+	return s.Upright&uprightVertical != 0 && s.Upright&(uprightOrient|uprightCombine) != 0
 }
 
 // parseAutospace parses text-autospace: normal | auto | no-autospace |
