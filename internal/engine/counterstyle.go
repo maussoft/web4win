@@ -222,7 +222,7 @@ func parseCounterStyle(decls []css.Decl, extends func(string) *counterStyle) *co
 			case "fixed":
 				cs.first = 1
 				if len(f) == 2 {
-					cs.first, ok = css.Integer(f[1])
+					cs.first, ok = css.DescriptorInteger(f[1])
 				} else {
 					ok = len(f) == 1
 				}
@@ -317,7 +317,7 @@ func parseCounterStyle(decls []css.Decl, extends func(string) *counterStyle) *co
 					case strings.EqualFold(x, "infinite"):
 						r[i] = math.MaxInt
 					default:
-						n, good := css.Integer(x)
+						n, good := css.DescriptorInteger(x)
 						ok = ok && good
 						r[i] = n
 					}
@@ -407,7 +407,7 @@ func parseCounterStyle(decls []css.Decl, extends func(string) *counterStyle) *co
 // nonNegative parses a <non-negative-integer>: a math function that
 // makes a negative value is clamped to 0.
 func nonNegative(s string) (int, bool) {
-	n, ok := css.Integer(s)
+	n, ok := css.DescriptorInteger(s)
 	if !ok {
 		return 0, false
 	}
