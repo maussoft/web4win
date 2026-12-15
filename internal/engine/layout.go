@@ -1053,6 +1053,7 @@ func (l *layouter) layoutBlockLevel(b *Box, x, y, cbW, cbH float64, mc *margins,
 		// mc, and what follows starts where they began.
 		b.through = false
 		dx, dy := relativeOffset(st, cbW, cbH, containerDir(b) == "rtl")
+		b.relDY = dy
 		if dx != 0 || dy != 0 {
 			shift(b, dx, dy)
 		}
