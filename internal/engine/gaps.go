@@ -38,6 +38,9 @@ type gapLine struct {
 	item *[2]float64
 	brk  string // the used rule-break
 	rule gapRuleAt
+	// pushed tells that the content after the gap went on in the next
+	// column, which suppresses the gap.
+	pushed bool
 	// gone tells that the gap is not in the piece of a container that
 	// columns break, see fragment: it still takes a value of the lists.
 	gone bool
@@ -343,7 +346,7 @@ func fragmentGaps(lines []*gapLine, f *colFrag) {
 	for _, g := range lines {
 		if !g.vert {
 			s, e := g.pos-g.w/2, g.pos+g.w/2
-			g.gone = s < lo+mcEps || e > hi+mcEps || e >= end-mcEps
+			g.gone = s < lo+mcEps || e > hi+mcEps || e >= end-mcEps || g.pushed
 		}
 	}
 	// suppressed tells that the gaps that cross at j are not in the
@@ -555,6 +558,7 @@ type flexGapLine struct {
 	pos, cross float64      // where the line is in the cross axis
 	items      [][2]float64 // where its items are in the main axis
 	ys         [][2]float64 // in a row, the tops and bottoms of the items in the content box
+	boxes      []*Box
 }
 
 // gapLines returns the gaps of a flex container whose content box is r:
@@ -597,12 +601,18 @@ func (f *flexGaps) gapLines(r Rect) []*gapLine {
 			idx++
 			s, e := alongCross(ln.pos, ln.pos+ln.cross)
 			g.segs = []gapSegment{{s: s, e: e}}
+			k := i + 1
+			if f.mainRev {
+				k = i
+			}
 			if len(ln.ys) == len(ln.items) {
-				k := i + 1
-				if f.mainRev {
-					k = i
-				}
 				g.item = &[2]float64{r.Y + ln.ys[k][0], r.Y + ln.ys[k][1]}
+			}
+			if !f.row && k < len(ln.boxes) && ln.boxes[k].gapTop {
+				// The columns pushed the content of the item below it
+				// to the next column: it is the last content before
+				// the break.
+				g.pushed = true
 			}
 			gs = append(gs, g)
 		}
