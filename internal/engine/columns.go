@@ -283,6 +283,17 @@ func (c *mcCollect) collect(b *Box) {
 			}
 		}
 		slices.SortStableFunc(items, func(a, b *Box) int { return cmp.Compare(a.borderBox().Y, b.borderBox().Y) })
+		// The rows of a grid without items break anywhere, and the
+		// gaps between them, which are not in the units, are truncated
+		// at a break as margins are.
+		empty := gridRows(b)
+		rowsTo := func(y float64) {
+			for len(empty) > 0 && empty[0][1] <= y+mcEps {
+				c.add(mcUnit{top: empty[0][0], bot: empty[0][1], kind: uSoft})
+				empty = empty[1:]
+			}
+		}
+		defer rowsTo(math.Inf(1))
 		// An item alone in its row breaks as a block does, the items
 		// side by side break together.
 		for i := 0; i < len(items); {
@@ -290,6 +301,10 @@ func (c *mcCollect) collect(b *Box) {
 			for j < len(items) && items[j].borderBox().Y < bot-mcEps {
 				bot = max(bot, items[j].borderBox().Bottom())
 				j++
+			}
+			rowsTo(items[i].borderBox().Y)
+			for len(empty) > 0 && empty[0][0] < bot-mcEps {
+				empty = empty[1:]
 			}
 			if j == i+1 {
 				c.child(b, items[i])
@@ -367,6 +382,22 @@ func (c *mcCollect) collect(b *Box) {
 	for _, k := range kids {
 		c.child(b, k)
 	}
+}
+
+// gridRows returns the rows of grid b, from top to bottom in the page,
+// when its rows run down it.
+func gridRows(b *Box) [][2]float64 {
+	g := b.gridLast
+	if b.kind != kGrid || g == nil || !g.rowAxis[1] || g.revAxis[1] || b.lineT != nil {
+		return nil
+	}
+	var out [][2]float64
+	for _, t := range g.ax[1].tracks {
+		if !t.collapsed && t.base > mcEps {
+			out = append(out, [2]float64{b.y + t.pos, b.y + t.pos + t.base})
+		}
+	}
+	return out
 }
 
 // lineTrim returns how much text-box-trim trims from line i of b at its
@@ -1880,10 +1911,10 @@ func (p *mcPlacer) box(k *Box) {
 	p.flow(k)
 }
 
-// contentEnd returns how far the children in the flow of k that start
-// above y reach, without their margins, -Inf when it has none: below the
-// end of a column, only those take k with them, not margins that the
-// break truncates.
+// contentEnd returns how far the children in the flow of k, and the
+// rows of a grid, that start above y reach, without their margins, -Inf
+// when it has none: below the end of a column, only those take k with
+// them, not margins or gaps that the break truncates.
 func contentEnd(k *Box, y float64) float64 {
 	e := math.Inf(-1)
 	for _, c := range k.kids {
@@ -1894,6 +1925,12 @@ func contentEnd(k *Box, y float64) float64 {
 	for _, ln := range k.lines {
 		if ln.y < y-mcEps {
 			e = max(e, ln.y+ln.h)
+		}
+	}
+	// So do the rows of a grid, but not the gaps after them.
+	for _, r := range gridRows(k) {
+		if r[0] < y-mcEps {
+			e = max(e, r[1])
 		}
 	}
 	return e
@@ -2030,7 +2067,7 @@ func (p *mcPlacer) flow(k *Box) {
 			if i > c0 {
 				f.top = c.s + c.dy - shift + c.trim
 			}
-			if n, end := p.pieces[i+min(1, c1-i)], c.s-shift-c.te+c.h; i < c1 && n.span == nil && !clone && c.h > 1 && empty(k) && n.s > end+mcEps {
+			if n, end := p.pieces[i+min(1, c1-i)], c.s-shift-c.te+c.h; i < c1 && n.span == nil && !clone && c.h > 1 && empty(k) && gridRows(k) == nil && n.s > end+mcEps {
 				// Truncated margins after a box of a definite height
 				// put the next column further down the single column:
 				// what overflows that box without content goes on
