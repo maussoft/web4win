@@ -45,3 +45,21 @@ document.body.append('x'); document.body.append('y'); var now = seen.length; Pro
 		t.Errorf("observe without what: %s", got)
 	}
 }
+
+func TestNamedAccess(t *testing.T) {
+	p, _ := page(t, `<!doctype html><body><div id=box></div><form name=f></form><img name=pic><a name=no></a><template><i id=in></i></template>
+<script>var first = box.nodeName + (window.f && f.nodeName) + typeof pic + typeof no + typeof window.in;</script>`, "http://example.test/")
+	for _, c := range [][2]string{
+		{`first`, "DIVFORMobjectundefinedundefined"},
+		{`document.body.insertAdjacentHTML('beforeend', '<p id=later></p>')`, ""},
+		{`later.nodeName + ('later' in window)`, "Ptrue"},
+		{`box.remove()`, ""},
+		{`typeof box`, "undefined"},
+		{`later = 5; later`, "5"},
+		{`typeof location.href`, "string"},
+	} {
+		if got := eval(t, p, c[0]); got != c[1] {
+			t.Errorf("%s: got %q, want %q", c[0], got, c[1])
+		}
+	}
+}

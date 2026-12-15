@@ -3904,6 +3904,18 @@
   }
   Object.assign(g, { MutationObserver, WebKitMutationObserver: MutationObserver, MutationRecord, IntersectionObserver, ResizeObserver, PerformanceObserver });
 
+  // The elements by id, and some by name, as globals: they are on an
+  // object between the window and Object.prototype, so that what scripts
+  // declare comes first. Go sets them before scripts run.
+  const namedProps = Object.create(Object.getPrototypeOf(g));
+  Object.setPrototypeOf(g, namedProps);
+  hidden(g, '__named', (keys, els) => {
+    for (const k of Object.getOwnPropertyNames(namedProps)) delete namedProps[k];
+    for (let i = 0; i < keys.length; i++) {
+      Object.defineProperty(namedProps, keys[i], { value: els[i], writable: true, configurable: true, enumerable: false });
+    }
+  });
+
   g.customElements = {
     define(name, cls) {
       customs.set(String(name), cls);

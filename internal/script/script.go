@@ -72,9 +72,13 @@ type Page struct {
 	make     goja.Callable             // the prelude's function that wraps a node
 	dispatch goja.Callable             // and the one that dispatches an event
 	mutated  goja.Callable             // and the one that hears of changes, see mutation.go
+	named    goja.Callable             // and the one that sets the globals of ids, see named.go
 
 	observed bool // a MutationObserver observes
 	quiet    int  // see hush
+
+	names      []name // the globals of ids, see named.go
+	namesStale bool   // they are to be set again
 
 	dirty, values bool // see Host.Changed
 	sheets        bool // a <style> or <link> changed
@@ -105,7 +109,7 @@ var limit = 10 * time.Second
 
 // New makes the scripts of a document. They run with Start.
 func New(doc *engine.Document, host Host, client *fetch.Client) *Page {
-	p := &Page{doc: doc, host: host, client: client, vm: goja.New(), wrappers: map[*html.Node]*goja.Object{}, contents: map[*html.Node]*html.Node{}, started: map[*html.Node]bool{}, written: map[*html.Node]string{}, timers: map[int]*time.Timer{}, done: make(chan struct{})}
+	p := &Page{doc: doc, host: host, client: client, vm: goja.New(), wrappers: map[*html.Node]*goja.Object{}, contents: map[*html.Node]*html.Node{}, started: map[*html.Node]bool{}, written: map[*html.Node]string{}, timers: map[int]*time.Timer{}, done: make(chan struct{}), namesStale: true}
 	p.vm.SetFieldNameMapper(goja.UncapFieldNameMapper())
 	p.vm.SetMaxCallStackSize(2000)
 	p.install()
@@ -163,6 +167,9 @@ func (p *Page) run(what string, f func() error) {
 				err = fmt.Errorf("%v", r)
 			}
 		}()
+		if p.namesStale && p.depth == 1 {
+			p.syncNames()
+		}
 		return f()
 	}()
 	if stop != nil {
@@ -197,7 +204,7 @@ func (p *Page) flush() {
 }
 
 // changed marks the tree changed.
-func (p *Page) changed() { p.dirty, p.restyled = true, false }
+func (p *Page) changed() { p.dirty, p.restyled, p.namesStale = true, false, true }
 
 // wrap returns the object of a node for scripts, the same one each time.
 func (p *Page) wrap(n *html.Node) goja.Value {
