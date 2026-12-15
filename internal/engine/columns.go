@@ -2300,7 +2300,7 @@ func (p *mcPlacer) staticFlow(k *Box) bool {
 		return false
 	}
 	cb := absCB(k)
-	if cb != nil && cb.kind == kInline && p.nested == 0 && absFlows(k) {
+	if cb != nil && cb.kind == kInline && p.nested == 0 {
 		// It is laid out where its inline containing block is in the
 		// single column, see absInColumns.
 		_, pieces, _ := inlineCB(cb, true)
@@ -2446,7 +2446,7 @@ func absInColumns(b *Box) {
 		return
 	}
 	if cb.kind == kInline {
-		if _, pieces, _ := inlineCB(cb, true); pieces != nil && absFlows(b) {
+		if _, pieces, _ := inlineCB(cb, true); pieces != nil {
 			pl := mcPlacer{pieces: pieces, atomic: map[*Box]int{}}
 			pl.flow(b)
 		}
