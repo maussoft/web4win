@@ -777,8 +777,13 @@ Found while fixing the above, outside the reftests:
   events from both views, canvas 2D (paths, text in the page's fonts,
   gradients, patterns, clip, dashes, shadows, all composite operations;
   repainted without a layout), modal `alert`, `confirm` and `prompt`,
-  and scripts in frames with their own window run in the app. Open: no
-  ES modules (goja), canvas `filter` and letter-spacing, bidi in canvas
+  and scripts in frames with their own window run in the app. ES modules,
+  import maps, dynamic `import()` and syntax goja lacks go through esbuild
+  (about 4.5 MB). Open: custom elements never upgraded (github.com's
+  turbo-frame), TransformStream and other streams, structuredClone,
+  WeakRef, regex `v`/`d` flags, code in eval and `new Function` not
+  lowered, no module MIME check, cycles that read an export too early
+  get undefined, modules in frames, canvas `filter` and letter-spacing, bidi in canvas
   text, `requestAnimationFrame` on timers, no focus event for autofocus
   before the scripts start, no `storage` event, scripts in cross-origin
   frames, `clientX` in frames relative to the top page. Not yet tried

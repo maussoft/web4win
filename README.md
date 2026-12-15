@@ -9,7 +9,7 @@ JavaScript.
 
 web4win does not embed a browser engine. It parses HTML and CSS, lays out the
 page and paints it with GDI itself, so the program is a single executable of
-about 27 MB that needs nothing but Windows 10 or later.
+about 33 MB that needs nothing but Windows 10 or later.
 
 ![web4win](screenshot.png)
 
@@ -22,7 +22,10 @@ about 27 MB that needs nothing but Windows 10 or later.
   `XMLHttpRequest` (with CORS), cookies without the HttpOnly ones,
   `localStorage` kept per site, mutation and intersection observers,
   canvas 2D drawing, `alert`, `confirm` and `prompt` dialogs, and scripts
-  in frames. A script gets 10 seconds of time at once. No ES modules.
+  in frames, ES modules with import maps and dynamic `import()`. Modules
+  and syntax that goja lacks are converted by
+  [esbuild](https://github.com/evanw/esbuild). A script gets 10 seconds of
+  time at once.
 - CSS: the cascade with specificity and `!important`, inheritance, custom
   properties (`var()`), `calc()`, `min()`, `max()` and `clamp()`, media
   queries, `@import` and `@supports`.
@@ -230,7 +233,11 @@ web4win is MIT licensed. It uses only libraries that allow commercial use:
 | [golang.org/x/net](https://pkg.go.dev/golang.org/x/net) (HTML parser, charsets, public suffix list) | BSD-3-Clause |
 | [golang.org/x/image](https://pkg.go.dev/golang.org/x/image) (WebP, BMP, scaling, Go fonts) | BSD-3-Clause |
 | [golang.org/x/sys](https://pkg.go.dev/golang.org/x/sys), [golang.org/x/text](https://pkg.go.dev/golang.org/x/text) | BSD-3-Clause |
-| [tdewolff/parse](https://github.com/tdewolff/parse) (CSS tokenizer) | MIT |
+| [tdewolff/parse](https://github.com/tdewolff/parse) (CSS and JavaScript tokenizer) | MIT |
+| [goja](https://github.com/dop251/goja) (JavaScript) | MIT |
+| [esbuild](https://github.com/evanw/esbuild) (ES modules, newer syntax) | MIT |
+| [brotli](https://github.com/andybalholm/brotli) | MIT |
+| [go-text/typesetting](https://github.com/go-text/typesetting) (text shaping) | Unlicense or BSD-3-Clause |
 | [oksvg](https://github.com/srwiley/oksvg), [rasterx](https://github.com/srwiley/rasterx) (drawing the toolbar icons) | BSD-3-Clause |
 
 The toolbar icons are from
