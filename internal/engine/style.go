@@ -4376,6 +4376,15 @@ func hyphenChar(s *Style) string {
 	if s.hyphenCharSet {
 		return s.HyphenChar
 	}
+	// That of the language: Uyghur joins a tatweel to the letter before
+	// the break, Cree has the hyphen of the Canadian syllabics.
+	lang, _, _ := strings.Cut(strings.ToLower(s.fx.lang), "-")
+	switch lang {
+	case "ug":
+		return "\u200d\u0640"
+	case "cr":
+		return "\u1400"
+	}
 	return "‐"
 }
 
