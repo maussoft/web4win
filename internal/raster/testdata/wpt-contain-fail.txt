@@ -25,10 +25,4 @@ css/css-contain/contain-size-inline-block-003.html
 css/css-contain/contain-size-inline-block-004.html
 css/css-contain/contain-size-replaced-007.html
 css/css-contain/contain-size-scrollbars-003.html
-css/css-contain/contain-size-select-001.html
-css/css-contain/contain-size-select-elem-001.html
-css/css-contain/contain-size-select-elem-002.html
-css/css-contain/contain-size-select-elem-003.html
-css/css-contain/contain-size-select-elem-004.html
-css/css-contain/contain-size-select-elem-005.html
 css/css-contain/content-visibility/content-visibility-on-ruby.html

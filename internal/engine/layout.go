@@ -2075,6 +2075,10 @@ func (l *layouter) replacedSize(b *Box, cbW, cbH float64) {
 			// natural size, not a ratio.
 			if b.ctl == CtlSelect {
 				iw, ih = f.Width(b.imgURL)+28*st.scale, st.lineHeightPx(f.LineHeight())+4*st.scale
+				if st.ContainSize&1 != 0 {
+					// Size containment: as wide as without options.
+					iw = max(0, st.CISW) + 28*st.scale
+				}
 				if st.AppearanceNone {
 					// Without its native look its content box is a
 					// line high.
