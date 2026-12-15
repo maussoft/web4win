@@ -575,7 +575,12 @@ func (l *layouter) intrPctBase(c *Box) float64 {
 // gridIntrinsic returns the min-content and max-content widths of the
 // content box of a grid container.
 func (l *layouter) gridIntrinsic(c *Box) (float64, float64) {
-	kids := l.gridKids(c, false)
+	var kids []*Box
+	if c.st.ContainSize&1 == 0 {
+		// With size containment it is sized as if it were empty, its
+		// explicit tracks and gaps still counting.
+		kids = l.gridKids(c, false)
+	}
 	g := l.newGridLayout(c, kids, -1, -1)
 	g.colContribs()
 	if slices.ContainsFunc(g.sizing[0], func(it *gridItem) bool { return orthogonalItem(it.b) }) {

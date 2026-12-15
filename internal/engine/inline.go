@@ -3124,15 +3124,16 @@ trail:
 		if k.kind == kGrid && k.hasBase {
 			return own(k.baseline) // an inline grid lines up its first baseline
 		}
-		if k.kind == kReplaced && k.img == nil && k.fr == nil && (k.ctl == CtlText || k.ctl == CtlPassword || k.ctl == CtlRange) {
+		if k.kind == kReplaced && k.img == nil && k.fr == nil && (k.ctl == CtlText || k.ctl == CtlPassword || k.ctl == CtlRange) && !k.st.Cols.containLayout {
 			// A text field lines up the text it shows.
 			return lineInControl(k.st, l.font(k.st), Rect{k.x, k.y, k.w, k.h}) - mb.Y - b.alphaShift(l.font(k.st))
 		}
 		if k.kind != kReplaced && k.hasBase {
 			if k.st.Overflow != "visible" {
 				// The last line, unless the box clips it: then its
-				// bottom margin edge.
-				if lb := own(k.lastBase); lb <= mb.H-k.m[2] {
+				// bottom margin edge, as always with size containment,
+				// whose content does not size the box it may fit in.
+				if lb := own(k.lastBase); lb <= mb.H-k.m[2] && k.st.ContainSize&2 == 0 {
 					return min(lb, mb.H)
 				}
 				return synth

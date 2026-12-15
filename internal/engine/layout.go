@@ -928,7 +928,7 @@ func (l *layouter) layoutBlockLevel(b *Box, x, y, cbW, cbH float64, mc *margins,
 	}
 	cbHeight := b.definiteHeight(cbH)
 	b.ratioGrow = false
-	if ch := b.containHeight(cbH); ch >= 0 {
+	if ch := l.containHeight(b, cbH); ch >= 0 {
 		cbHeight = ch
 	} else if rh := b.ratioHeight(cbH); rh >= 0 && b.kind != kFlex && b.kind != kGrid {
 		cbHeight, b.ratioGrow = rh, b.ratioGrows()
@@ -1304,8 +1304,19 @@ func (l *layouter) layoutFlow(b *Box, cssH float64, mc *margins, fl *floats, col
 		end = b.y
 	} else {
 		trimMargins(b)
+		skip := 0.0 // the room below the legend that the content still keeps
 		if b.legend != nil {
 			l.placeLegend(b)
+			if cssH >= 0 && b.st.ContainSize&2 != 0 && b.legendExtra > cssH {
+				// Size containment: the fieldset is as high as without
+				// its legend, which takes its room from the height; the
+				// content stays below the legend, overflowing.
+				skip = b.legendExtra - cssH
+				b.legendExtra -= skip
+				b.b[0] -= skip
+				b.y -= skip
+				b.legendOff = min(b.legendOff, b.legendExtra)
+			}
 			if cssH >= 0 {
 				// The legend takes its room past the border from the
 				// height, see also the min and max heights below.
@@ -1313,7 +1324,7 @@ func (l *layouter) layoutFlow(b *Box, cssH float64, mc *margins, fl *floats, col
 				b.cssHeight = cssH
 			}
 		}
-		y := b.y
+		y := b.y + skip
 		clearedY := math.NaN()
 		var after margins
 		for _, k := range b.kids {
@@ -1797,7 +1808,7 @@ func (l *layouter) layoutAtomic(b *Box, cbW, cbH float64) {
 	b.y = b.m[0] + b.b[0] + b.p[0]
 	cssH := b.definiteHeight(cbH)
 	b.ratioGrow = false
-	if ch := b.containHeight(cbH); ch >= 0 {
+	if ch := l.containHeight(b, cbH); ch >= 0 {
 		cssH = ch
 	} else if rh := b.ratioHeight(cbH); rh >= 0 && b.kind != kFlex && b.kind != kGrid {
 		cssH, b.ratioGrow = rh, b.ratioGrows()
@@ -2104,7 +2115,7 @@ func (l *layouter) layoutAbsolute(b *Box) {
 	insetH := !autoT && !autoB && b.kind != kReplaced && b.kind != kTable && !st.Height.Content() && alignY == ""
 	if ratioH >= 0 {
 		cssH = ratioH
-	} else if ch := b.containHeight(cb.H); ch >= 0 && !insetH {
+	} else if ch := l.containHeight(b, cb.H); ch >= 0 && !insetH {
 		cssH = ch
 	} else if rh := b.ratioHeight(cb.H); rh >= 0 && b.kind != kFlex && b.kind != kGrid {
 		cssH, b.ratioGrow = rh, b.ratioGrows()

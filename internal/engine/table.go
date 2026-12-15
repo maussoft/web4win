@@ -91,6 +91,8 @@ func (l *layouter) intrinsic(b *Box) (float64, float64) {
 		// columns take it into account.
 		w := b.contentWidth(st.Width, 0)
 		mn, mx = w, w
+	case b.st.ContainSize&1 != 0 && b.kind == kGrid && st.CISW < 0:
+		mn, mx = l.gridIntrinsic(b)
 	case b.st.ContainSize&1 != 0 && b.kind != kInline && b.kind != kTable:
 		// Size containment: the content does not count.
 		w, _ := b.containW()
@@ -866,6 +868,7 @@ func (l *layouter) placeTable(t *Box, g *tableGrid, x, room, w float64, widths [
 // tableRows lays out the captions, rows and cells of a table whose width
 // and position are set, and sets its height.
 func (l *layouter) tableRows(t *Box) {
+	defer dropBaseline(t)
 	g := t.grid
 	if g == nil {
 		return

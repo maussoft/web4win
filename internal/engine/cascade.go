@@ -963,9 +963,10 @@ func hints(n *html.Node, u css.Units, container *html.Node) []css.Decl {
 				add("height", l)
 			}
 		}
-		if n.DataAtom == atom.Video || n.DataAtom == atom.Input {
+		if n.DataAtom == atom.Img && strings.TrimSpace(attrVal(n, "src")) != "" || n.DataAtom == atom.Video || n.DataAtom == atom.Input {
 			// Both as numbers give the ratio, for as long as there is
-			// no natural one.
+			// no natural one; not that of an img without an image to
+			// show, as in browsers.
 			w, wok := attr("width")
 			h, hok := attr("height")
 			if wok && hok {

@@ -700,9 +700,10 @@ func (s *Style) grouped() bool {
 }
 
 // ownStack tells that a box with the style makes a stacking context of
-// its own: it is grouped or transformed.
+// its own: it is grouped or transformed, or contains its layout or paint
+// (CSS Containment 2, 3.3 and 3.5).
 func (s *Style) ownStack() bool {
-	return s.grouped() || s.transforms() || s.WillTransform
+	return s.grouped() || s.transforms() || s.WillTransform || s.ContainPaint || s.Cols.containLayout
 }
 
 // transforms tells that the style transforms the box, or puts those in it
@@ -3637,6 +3638,12 @@ func (s *Style) finish(parent *Style) {
 		// A blockified ruby is a block with a ruby in it; the internal
 		// ruby boxes are blocks then.
 		s.Ruby = ""
+	}
+	if s.cvHidden && (s.Display == "inline" || strings.HasPrefix(s.Display, "table") || s.Display == "inline-table") {
+		// content-visibility applies where size containment can: not to
+		// a non-atomic inline, a ruby or its parts, or a table or the
+		// boxes in one (CSS Containment 2, 3.2 and 4).
+		s.cvHidden = false
 	}
 	s.limitContainment()
 	if s.decoColorCur {
