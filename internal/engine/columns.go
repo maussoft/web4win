@@ -1930,7 +1930,7 @@ func (p *mcPlacer) box(k *Box) {
 }
 
 // contentEnd returns how far the children in the flow of k, and the
-// rows of a grid, that start above y reach, without their margins, -Inf
+// empty rows of a grid, that start above y reach, without their margins, -Inf
 // when it has none: below the end of a column, only those take k with
 // them, not margins or gaps that the break truncates.
 func contentEnd(k *Box, y float64) float64 {
@@ -1945,9 +1945,13 @@ func contentEnd(k *Box, y float64) float64 {
 			e = max(e, ln.y+ln.h)
 		}
 	}
-	// So do the rows of a grid, but not the gaps after them.
+	// So do the rows of a grid without items, but not the gaps after
+	// them.
 	for _, r := range gridRows(k) {
-		if r[0] < y-mcEps {
+		if r[0] < y-mcEps && !slices.ContainsFunc(k.kids, func(c *Box) bool {
+			b := c.borderBox()
+			return !c.outOfFlow() && b.Y < r[1]-mcEps && b.Bottom() > r[0]+mcEps
+		}) {
 			e = max(e, r[1])
 		}
 	}

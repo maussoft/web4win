@@ -340,7 +340,7 @@ func fragmentGaps(lines []*gapLine, f *colFrag) {
 	for _, g := range lines {
 		if !g.vert {
 			s, e := g.pos-g.w/2, g.pos+g.w/2
-			g.gone = s < lo+mcEps || e > hi+mcEps || e >= f.brk-mcEps
+			g.gone = s < lo+mcEps || e > hi+mcEps || e >= end-mcEps
 		}
 	}
 	// suppressed tells that the gaps that cross at j are not in the
