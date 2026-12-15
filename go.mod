@@ -5,6 +5,7 @@ go 1.27.4
 require (
 	github.com/andybalholm/brotli v1.3.0
 	github.com/dop251/goja v0.0.0-20261213222414-9017140e7b25
+	github.com/evanw/esbuild v0.28.2
 	github.com/go-text/typesetting v0.3.5
 	github.com/jwijenbergh/puregotk v0.0.0-20260226105427-9f1e25f8cc03
 	github.com/rodrigocfd/windigo v0.2.7

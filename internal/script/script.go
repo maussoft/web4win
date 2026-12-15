@@ -117,6 +117,10 @@ type Page struct {
 	session       *store
 	docs          documents // the other documents, see documents.go
 
+	modules map[string]*module // see module.go
+	imports *importMap
+	inlineN int // of the inline modules
+
 	ranges []weak.Pointer[liveRange] // see range.go
 	iters  []weak.Pointer[nodeIter]
 
@@ -146,6 +150,7 @@ func New(doc *engine.Document, host Host, client *fetch.Client) *Page {
 		panic(fmt.Sprintf("the prelude does not run: %v", err)) // a bug
 	}
 	p.installIntl()
+	p.installModules()
 	p.dispatch = p.callable("__dispatch")
 	return p
 }
@@ -400,7 +405,11 @@ func (p *Page) Eval(code string) (string, error) {
 	var err error
 	p.run("eval", func() error {
 		var v goja.Value
-		v, err = p.vm.RunString(code)
+		var prog *goja.Program
+		prog, err = compileScript("", code, p.doc.BaseURL())
+		if err == nil {
+			v, err = p.vm.RunProgram(prog)
+		}
 		if err == nil && v != nil && !goja.IsUndefined(v) {
 			out = v.String()
 		}

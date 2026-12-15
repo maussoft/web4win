@@ -692,7 +692,7 @@ func (p *Page) runFrameScripts(root *html.Node, then func()) {
 				continue
 			}
 			if c.DataAtom == atom.Script && c.Namespace == "" {
-				if j := p.job(c); j != nil {
+				if j := p.job(c, false); j != nil {
 					if src := attrVal(c, "src"); src != "" {
 						j.src = p.resolveIn(c, src)
 					}
