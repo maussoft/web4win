@@ -625,6 +625,11 @@ func declsWhere(rules []*compiledRule, inline []css.Decl, hints []css.Decl, pseu
 	return out
 }
 
+// uaPrefix starts the value of a declaration that revert rolls back to
+// the value that a shorthand in the UA style sheet gives the property:
+// the name of the shorthand and its value follow, split by a NUL.
+const uaPrefix = "\x00ua:"
+
 // revertToUA replaces revert in the declarations of authors by the
 // declarations of the UA style sheet for the property, the value that the
 // cascade rolls back to, and revert-layer by the declarations for it in
@@ -664,8 +669,16 @@ func revertToUA(decls []matched) []matched {
 			}
 		} else {
 			for _, u := range decls {
-				if u.r != nil && u.r.ua && !u.important && sets(u, m) {
+				if u.r == nil || !u.r.ua || u.important {
+					continue
+				}
+				if sets(u, m) {
 					out = append(out, u)
+				} else if !strings.HasPrefix(m.d.Prop, "--") && strings.HasPrefix(m.d.Prop, u.d.Prop+"-") {
+					// A shorthand of the property: its value for the
+					// property, see uaPrefix.
+					d := &css.Decl{Prop: m.d.Prop, Value: uaPrefix + u.d.Prop + "\x00" + u.d.Value}
+					out = append(out, matched{r: u.r, d: d})
 				}
 			}
 		}

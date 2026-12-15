@@ -849,6 +849,15 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			v = "unset"
 		}
 	}
+	if sh, ok := strings.CutPrefix(v, uaPrefix); ok {
+		// The value a shorthand of the UA style sheet gives prop.
+		name, val, _ := strings.Cut(sh, "\x00")
+		c := *s
+		c.set(name, val, parent, baseURL)
+		c.computedBorderW = c.BorderWidth
+		s.copyProp(prop, &c)
+		return
+	}
 	if s.dark && indexFold(v, "light-dark(") >= 0 {
 		v = darkValue(v)
 	}
