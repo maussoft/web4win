@@ -110,6 +110,9 @@ type mcUnit struct {
 	// ends in the column, it is not broken before it, and the box
 	// overflows the column.
 	cbot float64
+	// The space before it is a row gap of a grid, which a break
+	// truncates however tall it is.
+	gap bool
 }
 
 // mcSeg is the content between two spanners, or before or after them.
@@ -286,14 +289,29 @@ func (c *mcCollect) collect(b *Box) {
 		// The rows of a grid without items break anywhere, and the
 		// gaps between them, which are not in the units, are truncated
 		// at a break as margins are.
-		empty := gridRows(b)
+		rows := gridRows(b)
+		empty := rows
 		rowsTo := func(y float64) {
 			for len(empty) > 0 && empty[0][1] <= y+mcEps {
 				c.add(mcUnit{top: empty[0][0], bot: empty[0][1], kind: uSoft})
 				empty = empty[1:]
 			}
 		}
-		defer rowsTo(math.Inf(1))
+		seg, n := len(c.segs), len(c.seg().units)
+		defer func() {
+			rowsTo(math.Inf(1))
+			if seg != len(c.segs) {
+				return
+			}
+			for i := n; i < len(c.seg().units); i++ {
+				u := &c.seg().units[i]
+				for k := 1; k < len(rows); k++ {
+					if rows[k][0] > rows[k-1][1]+mcEps && math.Abs(u.breakY-rows[k][0]) <= mcEps {
+						u.gap = true
+					}
+				}
+			}
+		}()
 		// An item alone in its row breaks as a block does, the items
 		// side by side break together.
 		for i := 0; i < len(items); {
@@ -999,8 +1017,8 @@ func (s *mcSeg) columns(h float64) ([]float64, float64, int) {
 			}
 			st := step()
 			at := progress(max(start+st, min(used, u.breakY)))
-			if max(used, softEnd) <= lim(max(used, softEnd))+mcEps && u.breakY < start+h+st {
-				// Only margins before it: they are truncated.
+			if max(used, softEnd) <= lim(max(used, softEnd))+mcEps && (u.breakY < start+h+st || u.gap) {
+				// Only margins or a gap before it: they are truncated.
 				at = u.breakY
 			}
 			if u.kind == uLine && u.breakY < start+h+st {
