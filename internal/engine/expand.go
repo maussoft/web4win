@@ -237,6 +237,25 @@ func (l *layouter) expandLanes(root, c *Box, items []*Box, ctx *fragCtx) {
 					r = k.borderBox()
 				}
 			}
+			if i > 0 && len(lanes) > 1 && (avoidBreak(k.st.Cols.Before) || avoidBreak(lane[i-1].st.Cols.After)) {
+				// Where a column breaks their line between them, which
+				// break-before or break-after avoid, the items that
+				// they keep with it go to the next column with it.
+				if fr := ctx.at(r.Y); r.Y > top+mcEps && math.Abs(r.Y-fr.top) <= mcEps {
+					j := i - 1
+					for j > 0 && (avoidBreak(lane[j].st.Cols.Before) || avoidBreak(lane[j-1].st.Cols.After)) {
+						j--
+					}
+					if y := lane[j].borderBox().Y; y > top+mcEps && y < fr.top-mcEps && y > fr.top-(fr.bot-fr.top) {
+						for _, a := range lane[j:i] {
+							shift(a, 0, fr.top-y)
+						}
+						shift(k, 0, fr.top-y)
+						d += fr.top - y
+						r = k.borderBox()
+					}
+				}
+			}
 			if !monolithic(k) && !avoidBreak(k.st.Cols.Inside) {
 				b := k.marginBox().Bottom()
 				l.pushIn(root, c, k, top, ctx)

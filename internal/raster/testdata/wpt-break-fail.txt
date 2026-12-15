@@ -37,9 +37,6 @@ css/css-break/flexbox/flex-container-fragmentation-011.html
 css/css-break/flexbox/flex-fragmented-with-float-descendant-001.html
 css/css-break/flexbox/flex-item-content-overflow-003.html
 css/css-break/flexbox/multi-line-column-flex-fragmentation-017.html
-css/css-break/flexbox/multi-line-column-flex-fragmentation-018.html
-css/css-break/flexbox/multi-line-column-flex-fragmentation-019.html
-css/css-break/flexbox/multi-line-column-flex-fragmentation-020.html
 css/css-break/flexbox/multi-line-column-flex-fragmentation-022.html
 css/css-break/flexbox/multi-line-column-flex-fragmentation-032.html
 css/css-break/flexbox/multi-line-column-flex-fragmentation-033.html
@@ -49,7 +46,6 @@ css/css-break/flexbox/multi-line-column-flex-fragmentation-038.html
 css/css-break/flexbox/multi-line-column-flex-fragmentation-039.html
 css/css-break/flexbox/multi-line-column-flex-fragmentation-040.html
 css/css-break/flexbox/multi-line-column-flex-fragmentation-047.html
-css/css-break/flexbox/multi-line-column-flex-fragmentation-053.html
 css/css-break/flexbox/multi-line-column-flex-fragmentation-058.html
 css/css-break/flexbox/multi-line-row-flex-fragmentation-029.html
 css/css-break/flexbox/multi-line-row-flex-fragmentation-030.html
