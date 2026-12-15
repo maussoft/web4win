@@ -240,6 +240,7 @@ type Style struct {
 	ClipPath                       *ClipPath    // clip-path, nil for none
 	BorderShape                    *borderShape // border-shape, nil for none
 	ContainPaint                   bool         // contain: paint clips like overflow
+	ContainStyle                   bool         // contain: style scopes counters and quotes to the subtree
 	containerType                  uint8        // container-type: 1 for inline-size, 3 for size, which contain the size
 	containerNames                 []string     // container-name
 	cqW, cqH                       float64      // the sizes the cq units are of, see cqKids
@@ -932,8 +933,11 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		if !validContain(lv) {
 			return
 		}
-		s.ContainPaint, s.ContainSize, s.Cols.containLayout = false, 0, false
+		s.ContainPaint, s.ContainSize, s.Cols.containLayout, s.ContainStyle = false, 0, false, false
 		for _, f := range css.Fields(lv) {
+			if f == "style" || f == "strict" || f == "content" {
+				s.ContainStyle = true
+			}
 			if f == "paint" || f == "strict" || f == "content" {
 				s.ContainPaint = true
 			}
@@ -3433,12 +3437,12 @@ func (s *Style) finish(parent *Style) {
 	if s.cvAuto {
 		// It contains layout and paint; the size containment of content
 		// off screen is left out.
-		s.ContainPaint, s.Cols.containLayout = true, true
+		s.ContainPaint, s.Cols.containLayout, s.ContainStyle = true, true, true
 	}
 	if s.cvHidden {
 		// Its contents are skipped, as if it had none, under size, layout
 		// and paint containment.
-		s.ContainPaint, s.Cols.containLayout, s.ContainSize = true, true, 3
+		s.ContainPaint, s.Cols.containLayout, s.ContainSize, s.ContainStyle = true, true, 3, true
 	}
 	// A size container has size containment: inline-size containment
 	// for container-type: inline-size.

@@ -298,6 +298,10 @@ type builder struct {
 	counters     map[string][]counter
 	counterLevel map[string][]int
 	level        int
+	// contain counts the elements with style containment that the
+	// element being built is in: counters made outside the innermost one
+	// are read, but not incremented or set.
+	contain int
 	// revInit holds the initial values of the reversed counters without
 	// one, found by a first build that counts their increments.
 	revInit     map[revKey]int
@@ -339,6 +343,7 @@ type counter struct {
 	v        int
 	reversed bool
 	acc      *revAcc
+	contain  int // the style containment it was made in, see builder.contain
 }
 
 // revKey names a reversed counter by the element or pseudo-element that
@@ -412,6 +417,7 @@ func (bd *builder) applyCounters(st *Style) {
 	newCounter := func(name string, c counter) {
 		// A counter of a preceding sibling is replaced, one of an
 		// ancestor gets a nested one.
+		c.contain = bd.contain
 		lv := bd.counterLevel[name]
 		if n := len(lv); n > 0 && lv[n-1] == bd.level {
 			bd.counters[name][n-1] = c
@@ -450,7 +456,15 @@ func (bd *builder) applyCounters(st *Style) {
 		}
 		return ch
 	}
+	// Incrementing or setting a counter that is not in scope, or one made
+	// outside the style containment of the element, makes a new one.
+	own := func(name string) {
+		if cs := bd.counters[name]; len(cs) == 0 || cs[len(cs)-1].contain < bd.contain {
+			newCounter(name, counter{})
+		}
+	}
 	if listItem {
+		own("list-item")
 		inc := 1
 		if c := bd.counters["list-item"]; len(c) > 0 && c[len(c)-1].reversed {
 			inc = -1
@@ -467,9 +481,7 @@ func (bd *builder) applyCounters(st *Style) {
 	}
 	for _, name := range names {
 		ch := changes[name]
-		if len(bd.counters[name]) == 0 {
-			newCounter(name, counter{})
-		}
+		own(name)
 		cs := bd.counters[name]
 		c := &cs[len(cs)-1]
 		if v := c.v + ch.inc; v == clampCounter(v) {
@@ -1093,6 +1105,14 @@ func (bd *builder) children(n *html.Node, st *Style, ns *nodeStyle, b *Box) []*B
 	var out []*Box
 	if st.Display != "contents" {
 		defer bd.counterScope()()
+	}
+	if st.ContainStyle && st.Display != "contents" {
+		// Its subtree, with its pseudo-elements, has counters and quotes
+		// of its own: changes inside do not reach the elements after.
+		// Without a box it has no containment.
+		bd.contain++
+		q := bd.quoteDepth
+		defer func() { bd.contain, bd.quoteDepth = bd.contain-1, q }()
 	}
 	if st.containsFixed() {
 		bd.transformed++
