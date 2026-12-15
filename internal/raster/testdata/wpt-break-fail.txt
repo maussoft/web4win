@@ -17,11 +17,7 @@ css/css-break/box-decoration-break-clone-010.html
 css/css-break/box-decoration-break-clone-025.html
 css/css-break/box-decoration-break-clone-split-inline.html
 css/css-break/box-shadow-005.html
-css/css-break/break-at-end-container-edge-000.html
-css/css-break/break-at-end-container-edge-001.html
-css/css-break/break-at-end-container-edge-002.html
 css/css-break/break-at-end-container-edge-003.html
-css/css-break/break-at-end-container-edge-004.html
 css/css-break/break-between-avoid-004.html
 css/css-break/break-between-avoid-009.html
 css/css-break/break-between-avoid-013.html
@@ -35,7 +31,6 @@ css/css-break/clearance-parallel-flow-002.html
 css/css-break/fieldset-001.html
 css/css-break/fieldset-003.html
 css/css-break/fieldset-004.html
-css/css-break/fieldset-005.html
 css/css-break/fieldset-006.html
 css/css-break/fieldset-009.html
 css/css-break/flexbox/flex-container-fragmentation-006.html
@@ -100,7 +95,6 @@ css/css-break/flexbox/multi-line-row-flex-fragmentation-088.html
 css/css-break/flexbox/multi-line-row-flex-fragmentation-093.html
 css/css-break/flexbox/multi-line-row-flex-fragmentation-094.html
 css/css-break/flexbox/single-line-column-flex-fragmentation-011.html
-css/css-break/flexbox/single-line-column-flex-fragmentation-023.html
 css/css-break/flexbox/single-line-column-flex-fragmentation-026.html
 css/css-break/flexbox/single-line-column-flex-fragmentation-030.html
 css/css-break/flexbox/single-line-column-flex-fragmentation-033.html
@@ -421,7 +415,6 @@ css/css-break/table/repeated-section/variable-fragmentainer-size-001.html
 css/css-break/table/sections-and-captions-mixed-order.html
 css/css-break/table/specified-block-size-006.html
 css/css-break/table/specified-block-size-007.html
-css/css-break/table/table-border-006.html
 css/css-break/table/table-border-008.html
 css/css-break/table/table-cell-expansion-002.html
 css/css-break/table/table-cell-expansion-004.html

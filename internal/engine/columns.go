@@ -375,6 +375,9 @@ func (c *mcCollect) child(b, k *Box) {
 			for _, u := range s.units[n:] {
 				end = max(end, u.bot)
 			}
+			if e := c.glueEnd(k, n, end); e > end {
+				end = e
+			}
 			if r.Bottom() > end+mcEps {
 				// Below its content, it breaks anywhere. A forced
 				// break after its last child goes after it.
@@ -398,6 +401,36 @@ func (c *mcCollect) child(b, k *Box) {
 	if avoidBreak(k.st.Cols.After) {
 		c.pendAvoid = true
 	}
+}
+
+// glueEnd keeps the bottom border and padding of k with its last
+// content, from the n-th unit of the segment on, which ends at end: the
+// columns do not break in them (CSS Fragmentation 3, 4.4). A box that
+// avoids breaks inside goes from the last content, or the last lines
+// that widows keep together, to the bottom of k, and that is returned.
+func (c *mcCollect) glueEnd(k *Box, n int, end float64) float64 {
+	s := c.seg()
+	r := k.borderBox()
+	pe := k.p[2] + k.b[2]
+	if pe <= mcEps || n >= len(s.units) || end < r.Bottom()-pe-mcEps || end >= r.Bottom()-mcEps {
+		return end
+	}
+	i := len(s.units) - 1
+	for i > n && s.units[i].kind == uSoft {
+		i--
+	}
+	u := s.units[i]
+	if u.kind == uSoft || u.bot < r.Bottom()-pe-mcEps {
+		return end
+	}
+	if u.kind == uLine && u.line == u.lines-1 {
+		i = max(n, i-min(u.line, u.widow-1))
+	}
+	v := s.units[i]
+	g := mcUnit{top: v.top, bot: r.Bottom(), breakY: v.breakY, kind: uAvoid, forced: v.forced, avoid: v.avoid}
+	s.units = slices.Insert(s.units, i, g)
+	s.end = max(s.end, g.bot)
+	return g.bot
 }
 
 // sections returns the header and footer groups of table t that repeat
