@@ -950,6 +950,7 @@ func (d *Document) cascade(fonts FontSource, vw, vh, scale float64) {
 	d.index.container = func(conds [][]css.ContainerCond, n *html.Node) bool { return d.containerMatch(conds, n, nil) }
 	d.index.ctx.targetCurrent = map[*html.Node]bool{}
 	d.index.ctx.target = d.target
+	d.index.ctx.checked = func(n *html.Node) (bool, bool) { v, ok := d.Checked[n]; return v, ok }
 	for _, t := range d.shadowList {
 		t.index.container, t.index.ctx.targetCurrent = d.index.container, d.index.ctx.targetCurrent
 	}

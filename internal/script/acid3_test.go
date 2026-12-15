@@ -26,7 +26,7 @@ func TestAcid3(t *testing.T) {
 		"empty.css": "text/html; charset=utf-8", "empty.html": "text/html; charset=utf-8",
 		"empty.png": "image/png", "empty.txt": "text/plain; charset=utf-8",
 		"font.ttf": "application/x-truetype-font", "empty.xml": "application/xml;charset=utf-8",
-		"xhtml.1": "text/xml", "xhtml.2": "text/xml", "xhtml.3": "text/xml",
+		"xhtml.1": "text/xml", "xhtml.2": "text/xml", "xhtml.3": "text/xml", "svg.xml": "image/svg+xml",
 		"reference.html": "text/html; charset=utf-8",
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
