@@ -1789,10 +1789,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		if !validListType(strings.TrimSpace(v)) {
 			return
 		}
-		s.ListType = lv
-		if isIdent(strings.TrimSpace(v)) {
-			s.ListType = counterStyleName(strings.TrimSpace(v))
-		}
+		s.ListType = listTypeValue(strings.TrimSpace(v))
 	case "list-style-position":
 		if lv == "inside" || lv == "outside" {
 			s.ListPos = lv
@@ -1830,10 +1827,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 				if hasType || !validListType(x) {
 					return
 				}
-				typ, hasType = lx, true
-				if isIdent(x) {
-					typ = counterStyleName(x)
-				}
+				typ, hasType = listTypeValue(x), true
 			}
 		}
 		switch {
