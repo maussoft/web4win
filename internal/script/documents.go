@@ -761,6 +761,11 @@ func (p *Page) runInFrame(root *html.Node, what, code string) {
 	if !ok {
 		return
 	}
+	if _, err := parser.ParseFile(nil, "", code, 0); err != nil {
+		if lowered, err := lowerScript(code, p.baseIn(root)); err == nil {
+			code = lowered
+		}
+	}
 	names := declaredNames(code)
 	p.run(what, func() error {
 		_, err := run(goja.Undefined(), p.wrap(root), p.vm.ToValue(code), p.vm.ToValue(names))

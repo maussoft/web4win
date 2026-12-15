@@ -119,6 +119,12 @@ window.thisIs = String(this);
 	if got := eval(t, p, `got`); got != "error true" {
 		t.Errorf("a module that does not load gave %q", got)
 	}
+	// A module script that a script adds runs when it is ready.
+	eval(t, p, `window.got = null; var s = document.createElement('script'); s.type = 'module'; s.textContent = "import { v } from '/lib/dyn.js'; got = 'added ' + v"; document.body.append(s)`)
+	h.wait(t, func() bool { return eval(t, p, `String(got)`) != "null" })
+	if got := eval(t, p, `got`); got != "added 42" {
+		t.Errorf("the added module gave %q", got)
+	}
 	eval(t, p, `window.got = null; import('nothing').catch(e => got = e.name)`)
 	h.wait(t, func() bool { return eval(t, p, `String(got)`) != "null" })
 	if got := eval(t, p, `got`); got != "TypeError" {
@@ -133,8 +139,8 @@ func TestModuleTopLevelAwait(t *testing.T) {
 <script type="module" async>log.push('async');</script>
 <script type="module" src="/lib/missing.js" onerror="log.push('error event')"></script>`, srv.URL+"/")
 	h.wait(t, func() bool { return p.loaded && p.pending == 0 && eval(t, p, `log.length`) == "5" })
-	got := eval(t, p, `log.join(', ')`)
-	if !strings.HasSuffix(got, "tla start, error event, tla end, after late") || !strings.Contains(got, "async") {
+	// The async one runs when it is ready, the error event comes in turn.
+	if got := eval(t, p, `log.filter(x => x != 'async').join(', ')`); got != "tla start, error event, tla end, after late" {
 		t.Errorf("the scripts ran as %q", got)
 	}
 }

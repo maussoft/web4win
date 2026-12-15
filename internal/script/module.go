@@ -357,10 +357,14 @@ func (p *Page) runModule(m *module, finish func(error)) {
 }
 
 // fillNamespace makes the namespace of a module show the exports that its
-// code made, live.
+// code made, live. It is called again for the exports added since.
 func (p *Page) fillNamespace(ns, from *goja.Object) {
+	have := map[string]bool{"__esModule": true}
+	for _, k := range ns.GetOwnPropertyNames() {
+		have[k] = true
+	}
 	for _, k := range from.GetOwnPropertyNames() {
-		if k == "__esModule" {
+		if have[k] {
 			continue
 		}
 		k := k

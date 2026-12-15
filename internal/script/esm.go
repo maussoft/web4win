@@ -37,15 +37,26 @@ func (d modDep) key() string {
 	return d.url
 }
 
-// toolHelper is the helper of esbuild that makes a namespace of a
-// module; the page gives its own namespaces, which stay live.
-const toolHelper = "var __toESM = "
+// The helpers of esbuild that the page replaces: the one that makes a
+// namespace of an import, as the page gives its own namespaces, and the
+// one that adds the exports of the module, which then go in its namespace
+// at once, for the modules that import it in a cycle.
+const (
+	toESMHelper  = "var __toESM = "
+	exportHelper = "var __export = "
+)
 
 // transformModule turns the source of a module into the body of a function
 // that goja runs: (__w4w_meta, __w4w_dep, __w4w_toESM, __w4w_done). It
 // asks __w4w_dep for the namespaces of the modules it imports, and gives
 // its own to __w4w_done at the end. Syntax that goja lacks is lowered.
 func transformModule(src, u string, im *importMap) (string, []modDep, error) {
+	// Dynamic imports and require calls go first, so that esbuild does not
+	// look for what they name in the files of the computer.
+	src, err := lower(src, u, true)
+	if err != nil {
+		return "", nil, err
+	}
 	var deps []modDep
 	seen := map[string]bool{}
 	var resolveErr error
@@ -108,21 +119,33 @@ func transformModule(src, u string, im *importMap) (string, []modDep, error) {
 		return "", nil, errors.New("no output")
 	}
 	out := string(r.OutputFiles[0].Contents)
-	out = strings.Replace(out, toolHelper, toolHelper+"__w4w_toESM, __w4w_unused = ", 1)
-	out = rewriteImports(out, u)
+	out = strings.Replace(out, toESMHelper, toESMHelper+"__w4w_toESM, __w4w_unused = ", 1)
+	out = strings.Replace(out, exportHelper, exportHelper+`(target, all) => {
+  for (var name in all) Object.defineProperty(target, name, { get: all[name], enumerable: true });
+  __w4w_done(target);
+}, __w4w_unused2 = `, 1)
 	return out, deps, nil
 }
 
 // lowerScript lowers the syntax of a classic script that goja lacks, and
 // its dynamic imports.
 func lowerScript(src, base string) (string, error) {
-	r := api.Transform(src, api.TransformOptions{
+	return lower(src, base, false)
+}
+
+func lower(src, base string, module bool) (string, error) {
+	opts := api.TransformOptions{
 		Loader:    api.LoaderJS,
 		Target:    api.ESNext,
 		Supported: unsupported,
 		LogLevel:  api.LogLevelSilent,
 		Charset:   api.CharsetUTF8,
-	})
+	}
+	if module {
+		// A module has no require: it stays undefined.
+		opts.Define = map[string]string{"require": "__w4w_require"}
+	}
+	r := api.Transform(src, opts)
 	if len(r.Errors) > 0 {
 		return "", buildError(r.Errors)
 	}
