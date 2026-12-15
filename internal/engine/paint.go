@@ -552,6 +552,9 @@ func (p *painter) outline(b *Box) {
 		rects = append(slices.Clip(b.spanRects), b.atomRects...)
 	}
 	w, o := st.OutlineW, st.OutlineOffset
+	if st.OutlineInset {
+		o = -w
+	}
 	os := Style{}
 	sty := st.OutlineStyle
 	if sty == "auto" {
@@ -611,7 +614,10 @@ func (p *painter) outline(b *Box) {
 			}
 			continue
 		}
-		r = Rect{r.X - o - w, r.Y - o - w, r.W + 2*(o+w), r.H + 2*(o+w)}
+		// A negative offset leaves the outer edge of the outline at
+		// least twice the width apart, in each direction (CSS UI 4, 3.4).
+		ox, oy := max(o, -r.W/2), max(o, -r.H/2)
+		r = Rect{r.X - ox - w, r.Y - oy - w, r.W + 2*(ox+w), r.H + 2*(oy+w)}
 		if r.W <= 0 || r.H <= 0 {
 			continue
 		}
@@ -940,11 +946,23 @@ func (p *painter) lines(b *Box) {
 			}
 			p.emit(op)
 		}
+		if b.markerLines != nil {
+			p.lines(b.markerLines)
+		}
 	}
 	var faded []*Box
 	for _, ln := range b.lines {
 		if b.lineT != nil {
 			p.setT(lineMap(b, ln))
+		}
+		end := func() {}
+		if fls := ln.firstLine; fls != nil && fls.Opacity < 1 && len(ln.frags) > 0 {
+			// The opacity of ::first-line fades its line as a group.
+			x0, x1 := math.Inf(1), math.Inf(-1)
+			for _, fr := range ln.frags {
+				x0, x1 = min(x0, fr.x), max(x1, fr.x+fr.w)
+			}
+			end = p.group(b, &Style{Opacity: fls.Opacity}, Rect{x0, ln.y, x1 - x0, ln.h})
 		}
 		if fls := ln.firstLine; fls != nil && !fls.BgColor.IsZero() && len(ln.frags) > 0 {
 			// The background of ::first-line, behind its content.
@@ -967,6 +985,7 @@ func (p *painter) lines(b *Box) {
 			}
 			p.frag(fr, ln)
 		}
+		end()
 	}
 	if b.lineT != nil {
 		// The groups are on the page, with only the pieces of the lines
@@ -1737,6 +1756,9 @@ func (p *painter) background(b *Box) {
 	if b.mcol != nil && len(b.colFrags) == 0 {
 		p.columnRules(b)
 	}
+	if b.kind == kGrid || b.kind == kFlex {
+		p.gapRules(b)
+	}
 }
 
 // legendBorders paints the borders of a fieldset with a rendered legend:
@@ -2121,13 +2143,14 @@ func (p *painter) replaced(b *Box) {
 		r := p.snapControl(cr)
 		if r.W > 0 && r.H > 0 {
 			rad := min(r.H/2, 4*b.st.scale)
-			p.emit(Op{Kind: OpFill, R: r, Color: css.Color{R: 0xef, G: 0xef, B: 0xef, A: 255}, Radius: rad})
+			p.emit(Op{Kind: OpFill, R: r, Color: sliderColor(b, 0, css.Color{R: 0xef, G: 0xef, B: 0xef, A: 255}), Radius: rad})
 			if b.gauge > 0 {
 				w := math.Round(r.W * b.gauge)
+				fill := sliderColor(b, 1, b.gaugeColor)
 				if st.Direction == "rtl" {
-					p.emit(Op{Kind: OpFill, R: Rect{r.Right() - w, r.Y, w, r.H}, Color: b.gaugeColor, Radius: rad})
+					p.emit(Op{Kind: OpFill, R: Rect{r.Right() - w, r.Y, w, r.H}, Color: fill, Radius: rad})
 				} else {
-					p.emit(Op{Kind: OpFill, R: Rect{r.X, r.Y, w, r.H}, Color: b.gaugeColor, Radius: rad})
+					p.emit(Op{Kind: OpFill, R: Rect{r.X, r.Y, w, r.H}, Color: fill, Radius: rad})
 				}
 			}
 		}
@@ -2143,6 +2166,12 @@ func (p *painter) replaced(b *Box) {
 				if ts == nil {
 					g := *st
 					g.Color = css.Color{R: 0x75, G: 0x75, B: 0x75, A: 255}
+					ts = &g
+				} else if ts.Direction != st.Direction || ts.WritingMode != st.WritingMode || ts.Upright != st.Upright {
+					// Its writing mode, direction and text orientation
+					// are those of the field.
+					g := *ts
+					g.Direction, g.WritingMode, g.Upright = st.Direction, st.WritingMode, st.Upright
 					ts = &g
 				}
 			}
@@ -2196,7 +2225,14 @@ func (p *painter) replaced(b *Box) {
 			p.emit(Op{Kind: OpEllipse, R: Rect{r.X + in, r.Y + in, r.W - 2*in, r.H - 2*in}, Color: css.Color{R: 255, G: 255, B: 255, A: 255}})
 		}
 	case CtlFile:
-		textAt(b.ctlText, cr.X, cr)
+		x, w := cr.X, 0.0
+		if bs := b.fileButton; bs != nil {
+			w = p.fileButton(bs, cr)
+		}
+		if st.Direction != "rtl" {
+			x += w
+		}
+		textAt(b.ctlText, x, Rect{x, cr.Y, cr.W - w, cr.H})
 	case CtlRange:
 		p.slider(b, p.snapControl(cr))
 	}
@@ -2208,6 +2244,45 @@ func (p *painter) replaced(b *Box) {
 			p.emit(Op{Kind: OpFill, R: cr, Color: css.Color{R: 0x20, G: 0x20, B: 0x20, A: 255}})
 		}
 	}
+}
+
+// fileButton draws the button of a file input with content box cr, in the
+// style bs of its ::file-selector-button, at the start, and returns how
+// much room it takes with its margin.
+func (p *painter) fileButton(bs *Style, cr Rect) float64 {
+	const label = "Choose file"
+	f := p.l.font(bs)
+	var pad [4]float64
+	for i := range pad {
+		pad[i] = bs.Padding[i].Resolve(cr.W)
+	}
+	bw := bs.BorderWidth
+	for i := range bw {
+		if bs.BorderStyle[i] == "none" || bs.BorderStyle[i] == "hidden" {
+			bw[i] = 0
+		}
+	}
+	rtl := bs.Direction == "rtl"
+	w := min(cr.W, f.Width(label)+pad[1]+pad[3]+bw[1]+bw[3])
+	r := Rect{cr.X, cr.Y, w, cr.H}
+	end := 1
+	if rtl {
+		r.X, end = cr.Right()-w, 3
+	}
+	if !bs.BgColor.IsZero() {
+		p.emit(Op{Kind: OpFill, R: r, Color: bs.BgColor})
+	}
+	sides := [4]Rect{{r.X, r.Y, r.W, bw[0]}, {r.Right() - bw[1], r.Y, bw[1], r.H}, {r.X, r.Bottom() - bw[2], r.W, bw[2]}, {r.X, r.Y, bw[3], r.H}}
+	for i, s := range sides {
+		if bw[i] > 0 && !bs.BorderColor[i].IsZero() {
+			p.emit(Op{Kind: OpFill, R: s, Color: bs.BorderColor[i]})
+		}
+	}
+	in := Rect{r.X + bw[3] + pad[3], r.Y + bw[0] + pad[0], r.W - bw[1] - bw[3] - pad[1] - pad[3], r.H - bw[0] - bw[2] - pad[0] - pad[2]}
+	p.pushClip(r)
+	p.controlText(in.X, math.Round(lineInControl(bs, f, in)), label, rtl, f, bs.fillColor())
+	p.popClip()
+	return w + max(0, bs.Margin[end].Resolve(cr.W))
 }
 
 // fieldLine draws the line of text s of text field b in its content box

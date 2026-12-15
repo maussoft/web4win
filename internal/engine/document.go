@@ -1161,7 +1161,7 @@ func (cx *cascader) element(c *html.Node, parent *Style, root bool, legend *bool
 			scrolls = true
 			break
 		}
-		hasPseudo = hasPseudo || r.pseudo != "" && !scrollPseudo(r.pseudo) && r.pseudo != "scroll-marker-group"
+		hasPseudo = hasPseudo || r.pseudo != "" && !scrollPseudo(r.pseudo) && r.pseudo != "scroll-marker-group" && r.pseudo != "marker"
 	}
 	if scrolls {
 		states := d.layoutStates
@@ -1220,6 +1220,20 @@ func (cx *cascader) element(c *html.Node, parent *Style, root bool, legend *bool
 			ps := d.animatedStyle(ds, st, elem, ix)
 			ps.finish(st)
 			ns.placeholder = ps
+		}
+		if ds := declsFor(buf, nil, nil, "file-selector-button", d.baseURL); len(ds) > 0 {
+			ps := d.animatedStyle(ds, st, elem, ix)
+			ps.finish(st)
+			ns.fileButton = ps
+		}
+	}
+	if (c.DataAtom == atom.Input || c.DataAtom == atom.Meter || c.DataAtom == atom.Progress) && htmlElement(c) {
+		for i, p := range sliderParts {
+			if ds := declsFor(buf, nil, nil, p, d.baseURL); len(ds) > 0 {
+				ps := d.animatedStyle(ds, st, elem, ix)
+				ps.finish(st)
+				ns.slider[i] = ps
+			}
 		}
 	}
 	if c.DataAtom == atom.Details && htmlElement(c) {

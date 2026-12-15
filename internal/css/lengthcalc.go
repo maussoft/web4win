@@ -74,6 +74,12 @@ func evalLength(name, args string, u Units) (calcLen, bool) {
 	if name == "calc" || name == "-webkit-calc" || name == "-moz-calc" {
 		return evalLengthSum(args, u)
 	}
+	if name == "sin" || name == "cos" || name == "tan" {
+		// Of an angle: a number in a length.
+		if d, ok := EvalMath(name+"("+args+")", nil); ok && d.Unit == "" {
+			return calcLen{px: d.V, num: true}, true
+		}
+	}
 	raw := SplitTop(args, ',')
 	strategy := "nearest"
 	if name == "round" && len(raw) > 0 {

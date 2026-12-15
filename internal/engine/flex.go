@@ -237,6 +237,7 @@ func contentBottom(b *Box) float64 {
 
 // layoutFlexSized is layoutFlexPct for a height that is settled.
 func (l *layouter) layoutFlexSized(c *Box, cssH, pctH float64) {
+	defer dropBaseline(c)
 	st := c.st
 	ax := flexAxesOf(st)
 	row := ax.row
@@ -536,7 +537,13 @@ func (l *layouter) layoutFlexSized(c *Box, cssH, pctH float64) {
 			justify = "flex-start"
 		}
 	}
+	// The gaps between items follow the column-gap in a row and the
+	// row-gap in a column, and the rules of those.
+	fg := &flexGaps{row: row, mainRow: !row != isVert(c), mainRev: ax.mainRev, crossRev: ax.crossRev, dirRev: ax.dirRev, wrapRev: ax.wrapRev, mainSize: mainSize, crossSize: innerCross}
+	c.flexGaps = fg
 	for _, ln := range lines {
+		fg.lines = append(fg.lines, flexGapLine{pos: ln.pos, cross: ln.cross})
+		fgl := &fg.lines[len(fg.lines)-1]
 		// The cross axis.
 		lineStart := ln.pos
 		if ax.crossRev {
@@ -707,6 +714,7 @@ func (l *layouter) layoutFlexSized(c *Box, cssH, pctH float64) {
 			if ax.mainRev {
 				m = mainOrigin + mainSize - p - size
 			}
+			fgl.items = append(fgl.items, [2]float64{p, p + size})
 			p += size + gap
 			mb := k.marginBox()
 			if row {

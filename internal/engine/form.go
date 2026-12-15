@@ -248,6 +248,24 @@ func (p *painter) thumb(b *Box) float64 {
 	return min(16*b.st.scale, b.w, b.h)
 }
 
+// sliderParts are the pseudo-elements of the parts of a range input, a
+// meter or a progress (CSS Form Control Styling 1).
+var sliderParts = [3]string{"slider-track", "slider-fill", "slider-thumb"}
+
+// sliderPseudo tells that pseudo is one of sliderParts.
+func sliderPseudo(pseudo string) bool {
+	return pseudo == sliderParts[0] || pseudo == sliderParts[1] || pseudo == sliderParts[2]
+}
+
+// sliderColor returns the background color of part i of sliderParts of
+// b, or def when it has none.
+func sliderColor(b *Box, i int, def css.Color) css.Color {
+	if b.slider != nil && b.slider[i] != nil && !b.slider[i].BgColor.IsZero() {
+		return b.slider[i].BgColor
+	}
+	return def
+}
+
 // slider draws a range input in its content box r: a track, the part of it
 // up to the value, and a thumb at the value.
 func (p *painter) slider(b *Box, r Rect) {
@@ -265,9 +283,9 @@ func (p *painter) slider(b *Box, r Rect) {
 		fill.X, fill.W = at, r.Right()-at
 	}
 	accent := css.Color{R: 0x00, G: 0x75, B: 0xff, A: 255}
-	p.emit(Op{Kind: OpFill, R: track, Color: css.Color{R: 0xb2, G: 0xb2, B: 0xb2, A: 255}, Radius: h / 2})
-	p.emit(Op{Kind: OpFill, R: fill, Color: accent, Radius: h / 2})
-	p.emit(Op{Kind: OpEllipse, R: Rect{at - thumb/2, r.Y + (r.H-thumb)/2, thumb, thumb}, Color: accent})
+	p.emit(Op{Kind: OpFill, R: track, Color: sliderColor(b, 0, css.Color{R: 0xb2, G: 0xb2, B: 0xb2, A: 255}), Radius: h / 2})
+	p.emit(Op{Kind: OpFill, R: fill, Color: sliderColor(b, 1, accent), Radius: h / 2})
+	p.emit(Op{Kind: OpEllipse, R: Rect{at - thumb/2, r.Y + (r.H-thumb)/2, thumb, thumb}, Color: sliderColor(b, 2, accent)})
 }
 
 // rangeBounds returns the minimum, maximum and step of a range input, the

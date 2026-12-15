@@ -97,6 +97,139 @@ func (s *Style) setVar(n, v string, parent map[string]string, reg map[string]css
 	}
 }
 
+// resolveCustom substitutes the var() references in the custom
+// properties that decls set, so that they compute to values without them
+// and the children inherit those. A property that refers to one that is
+// not set, without a fallback, or that is in a cycle of references, is
+// invalid at computed-value time: as unset.
+func (s *Style) resolveCustom(decls []matched, parent map[string]string, reg map[string]css.Property) {
+	const (
+		visiting = 1
+		done     = 2
+	)
+	state := map[string]int{}
+	for _, m := range decls {
+		if n := m.d.Prop; strings.HasPrefix(n, "--") && strings.Contains(s.Vars[n], "var(") {
+			state[n] = 0
+		}
+	}
+	if len(state) == 0 {
+		return
+	}
+	var stack []string
+	cyclic := map[string]bool{}
+	invalid := func(n string) {
+		p, isReg := reg[n]
+		if pv, ok := parent[n]; ok && (!isReg || p.Inherits) {
+			s.Vars[n] = pv
+		} else if isReg && p.HasInitial {
+			s.Vars[n] = p.Initial
+		} else {
+			delete(s.Vars, n)
+		}
+	}
+	var visit func(n string) (string, bool)
+	visit = func(n string) (string, bool) {
+		st, own := state[n]
+		switch {
+		case !own || st == done:
+			v, ok := s.Vars[n]
+			return v, ok && !cyclic[n]
+		case st == visiting:
+			// A cycle: all the properties in it are invalid.
+			for i := len(stack) - 1; i >= 0; i-- {
+				cyclic[stack[i]] = true
+				if stack[i] == n {
+					break
+				}
+			}
+			return "", false
+		}
+		state[n] = visiting
+		stack = append(stack, n)
+		r, ok := substituteVars(s.Vars[n], visit, 0)
+		stack = stack[:len(stack)-1]
+		state[n] = done
+		if !ok || cyclic[n] {
+			invalid(n)
+			return "", false
+		}
+		s.Vars[n] = r
+		return r, true
+	}
+	for _, m := range decls {
+		if _, ok := state[m.d.Prop]; ok {
+			visit(m.d.Prop)
+		}
+	}
+	for n := range cyclic {
+		invalid(n)
+	}
+}
+
+// substituteVars replaces the var() functions in v by the values that
+// lookup gives, or their fallbacks; ok is false when one has neither.
+func substituteVars(v string, lookup func(string) (string, bool), depth int) (string, bool) {
+	if depth > 32 {
+		return "", false
+	}
+	var b strings.Builder
+	for {
+		i := strings.Index(v, "var(")
+		if i < 0 {
+			b.WriteString(v)
+			return b.String(), true
+		}
+		d, j := 0, i+3
+		for ; j < len(v); j++ {
+			if v[j] == '(' {
+				d++
+			} else if v[j] == ')' {
+				d--
+				if d == 0 {
+					break
+				}
+			}
+		}
+		if j >= len(v) {
+			return "", false
+		}
+		name, fallback, hasFallback := strings.Cut(v[i+4:j], ",")
+		val, ok := lookup(css.Unescape(strings.TrimSpace(name)))
+		if !ok {
+			if !hasFallback {
+				return "", false
+			}
+			if val, ok = substituteVars(strings.TrimSpace(fallback), lookup, depth+1); !ok {
+				return "", false
+			}
+		}
+		b.WriteString(v[:i])
+		writeSubstituted(&b, val, v[j+1:])
+		v = v[j+1:]
+	}
+}
+
+// writeSubstituted writes the value of a var() after what b has, where
+// rest follows it. The tokens of the value stay apart from those around
+// it: a space goes between two that would run together.
+func writeSubstituted(b *strings.Builder, val, rest string) {
+	joins := func(c byte) bool {
+		return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' ||
+			c == '-' || c == '_' || c == '.' || c == '%' || c == '\\' || c >= 0x80
+	}
+	if val == "" {
+		return
+	}
+	if s := b.String(); s != "" && joins(s[len(s)-1]) && joins(val[0]) {
+		b.WriteByte(' ')
+	}
+	b.WriteString(val)
+	if rest != "" && joins(val[len(val)-1]) && (joins(rest[0]) || rest[0] == '(') {
+		b.WriteByte(' ')
+	}
+}
+
 // computeVars turns the lengths of the registered custom property n that
 // depend on the font into pixels, once the font of s is known.
 func (s *Style) computeVars(n string, reg map[string]css.Property) {

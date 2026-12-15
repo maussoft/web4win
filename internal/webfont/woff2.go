@@ -100,7 +100,10 @@ func decodeWOFF2(data []byte) ([]byte, error) {
 	r.u16() // reserved
 	r.u32() // totalSfntSize
 	compSize := int(r.u32())
-	r.bytes(24) // versions, metadata and private data
+	r.u32() // versions
+	metaOffset, metaLen := int(r.u32()), int(r.u32())
+	r.u32() // metaOrigLength
+	privOffset, privLen := int(r.u32()), int(r.u32())
 	if r.bad || n == 0 || n > maxTables || flavor == tagOf("ttcf") {
 		return nil, errFormat
 	}
@@ -134,10 +137,35 @@ func decodeWOFF2(data []byte) ([]byte, error) {
 	if r.bad || compSize > len(r.b) || total > maxSize {
 		return nil, errFormat
 	}
-	stream := make([]byte, total)
-	if _, err := io.ReadFull(brotli.NewReader(bytes.NewReader(r.b[:compSize])), stream); err != nil {
+	// The blocks follow each other, each at a 4-byte boundary, with no
+	// data between or after them.
+	round4 := func(n int) int { return (n + 3) &^ 3 }
+	end := round4(len(data) - len(r.b) + compSize)
+	if metaOffset != 0 {
+		if metaOffset != end || metaLen > len(data)-metaOffset {
+			return nil, errFormat
+		}
+		end = round4(metaOffset + metaLen)
+	}
+	if privOffset != 0 {
+		if privOffset != end || privLen > len(data)-privOffset {
+			return nil, errFormat
+		}
+		end = round4(privOffset + privLen)
+	}
+	if end != round4(len(data)) {
+		return nil, errFormat
+	}
+	stream := make([]byte, total+1)
+	br := brotli.NewReader(bytes.NewReader(r.b[:compSize]))
+	if _, err := io.ReadFull(br, stream[:total]); err != nil {
 		return nil, err
 	}
+	// The stream has the tables and nothing more.
+	if n, _ := br.Read(stream[total:]); n > 0 {
+		return nil, errFormat
+	}
+	stream = stream[:total]
 	byTag := map[uint32]*woff2Entry{}
 	for _, e := range entries {
 		e.data, stream = stream[:e.length], stream[e.length:]
@@ -147,11 +175,20 @@ func decodeWOFF2(data []byte) ([]byte, error) {
 	if (glyf == nil) != (loca == nil) || glyf != nil && glyf.transformed != loca.transformed {
 		return nil, errFormat
 	}
+	// A transformed loca has no data of its own.
+	if loca != nil && loca.transformed && loca.length != 0 {
+		return nil, errFormat
+	}
 	var xMins []int // of the glyphs, for the hmtx transform
 	if glyf != nil && glyf.transformed {
 		g, l, mins, format, err := reconstructGlyf(glyf.data)
 		if err != nil {
 			return nil, err
+		}
+		// The loca table must come out as long as it says, the glyf
+		// table need not.
+		if len(l) != loca.origLen {
+			return nil, errFormat
 		}
 		glyf.data, loca.data, xMins = g, l, mins
 		if h := byTag[tagHead]; h != nil && len(h.data) >= 54 {
@@ -442,7 +479,9 @@ func reconstructHmtx(data []byte, numH int, xMins []int) ([]byte, error) {
 	r := &reader{b: data}
 	flags := r.u8()
 	numGlyphs := len(xMins)
-	if numH < 1 || numH > numGlyphs {
+	// Reserved flags must be 0, and one of the side bearing arrays must
+	// be left out.
+	if flags&^3 != 0 || flags == 0 || numH < 1 || numH > numGlyphs {
 		return nil, errFormat
 	}
 	adv := make([]int, numH)
