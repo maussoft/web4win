@@ -204,6 +204,8 @@ func TestLength(t *testing.T) {
 		{"calc(5)", 0, 0, false, false},
 		{"min(0, 100%)", 0, 0, false, false},
 		{"calc(1px + 1deg)", 0, 0, false, false},
+		{"calc(cos(0deg) * 10px)", 10, 0, false, true},
+		{"calc(tan(0turn) * 10px + 1px)", 1, 0, false, true},
 	} {
 		l, ok := ParseLength(c.in, u)
 		if ok != c.ok || ok && (l.Px != c.px || l.Pct != c.pct || l.Auto != c.auto) {
