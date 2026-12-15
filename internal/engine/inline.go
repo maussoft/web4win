@@ -2496,6 +2496,7 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 		if ln != nil {
 			if len(b.lines) == 0 {
 				ln.firstLine = fls
+				l.alignLetter(b, ln, items[start:pos], fl)
 			}
 			b.lines = append(b.lines, ln)
 			y += ln.h
@@ -4140,6 +4141,36 @@ func (l *layouter) firstLineItems(b *Box, fls *Style) []item {
 		k.st = st
 	}
 	return items
+}
+
+// alignLetter moves an initial letter among the items of the first line
+// ln of b down as far as the line has its baseline lower than its strut
+// alone would put it, as ruby over it does: the letter is sunk to the
+// baselines of the lines as they are laid out.
+func (l *layouter) alignLetter(b *Box, ln *line, items []item, fl *floats) {
+	if b.mirror || b.central || fl == nil {
+		return
+	}
+	for _, it := range items {
+		k := it.box
+		if it.kind != itFloat || k == nil || k.pseudo != "first-letter" || k.st.InitialLetter[0] == 0 {
+			continue
+		}
+		f := l.font(b.st)
+		a, d := b.fontExtent(f)
+		lh := b.st.lineHeightPx(f.LineHeight())
+		dy := ln.baseline - ln.y - ((lh-(a+d))/2 + a)
+		if dy <= 0.01 {
+			return
+		}
+		shift(k, 0, dy)
+		for i := range fl.list {
+			if fl.list[i].box == k {
+				fl.list[i].r.Y += dy
+			}
+		}
+		return
+	}
 }
 
 // restyle gives k and its content the text properties of the parent
