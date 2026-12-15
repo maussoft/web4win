@@ -2050,7 +2050,7 @@ func (p *mcPlacer) flow(k *Box) {
 				f.bottom = p.pieces[i+1].s + c.dy
 				// Margins truncated at the break do not take it past
 				// that end.
-				if end := c.s + c.dy - c.te + c.trim + c.h - p.cloneAround(k, false); breaksAsBlock(k) && end > f.bottom {
+				if end := c.s + c.dy - c.te + c.trim + c.h - p.cloneAround(k, false); (breaksAsBlock(k) || tablePart(k, p.pieces[i+1].s)) && end > f.bottom {
 					f.grow, f.bottom = end-f.bottom, end
 				} else if e := contentEnd(k, p.pieces[i+1].s); breaksAsBlock(k) && !math.IsInf(e, -1) {
 					f.bottom = max(end, min(f.bottom, e+c.dy))

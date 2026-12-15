@@ -362,13 +362,8 @@ css/css-break/ruby-001.html
 css/css-break/ruby-002.html
 css/css-break/ruby-003.html
 css/css-break/table/border-collapse-001.html
-css/css-break/table/break-avoidance-003.html
-css/css-break/table/break-avoidance-006.html
-css/css-break/table/break-before-expansion-001.html
-css/css-break/table/break-before-expansion-002.html
 css/css-break/table/caption-margin-002.html
 css/css-break/table/caption-margin-005.html
-css/css-break/table/inside-flex-001.html
 css/css-break/table/monolithic-overflow-006.html
 css/css-break/table/oof-static-pos-percentage-height-001.html
 css/css-break/table/oof-static-pos-percentage-height-002.html
@@ -390,10 +385,6 @@ css/css-break/table/specified-block-size-006.html
 css/css-break/table/specified-block-size-007.html
 css/css-break/table/table-border-008.html
 css/css-break/table/table-cell-expansion-002.html
-css/css-break/table/table-cell-expansion-007.html
-css/css-break/table/table-cell-expansion-008.html
-css/css-break/table/table-cell-expansion-009.html
-css/css-break/table/table-cell-expansion-010.html
 css/css-break/table/table-col-paint-htb-ltr.html
 css/css-break/table/table-col-paint-vlr-rtl.html
 css/css-break/table/table-col-paint-vrl-rtl.html

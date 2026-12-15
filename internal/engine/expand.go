@@ -286,3 +286,12 @@ func gapInline(b *Box, y, s float64) {
 		}
 	}
 }
+
+// tablePart tells that k is a table, row group or row, which fills the
+// column that breaks it at y as a block does, when its rows start above y.
+func tablePart(k *Box, y float64) bool {
+	if k.kind == kTable {
+		return k.borderBox().Y+k.capTop+k.b[0] < y-mcEps
+	}
+	return k.kind == kRowGroup || k.kind == kRow
+}
