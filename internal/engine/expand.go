@@ -46,7 +46,7 @@ func (l *layouter) expandIn(root, b *Box, ctx *fragCtx) {
 		}
 		column := b.kind == kFlex && !flexAxesOf(b.st).row
 		for _, row := range rows {
-			if len(row) > 1 && !column {
+			if (len(row) > 1 || fixedItem(row[0], b)) && !column {
 				l.expandRow(root, b, row, ctx)
 			}
 			for _, k := range row {
@@ -112,7 +112,11 @@ func (l *layouter) expandRow(root, c *Box, row []*Box, ctx *fragCtx) {
 			if push <= mcEps {
 				continue
 			}
+			h, fixed := k.h, fixedItem(k, c)
 			openGap(k, at, push, nil, nil, 0)
+			if fixed {
+				k.h = h
+			}
 			d += push
 			grew = true
 		}
@@ -134,6 +138,23 @@ func (l *layouter) expandRow(root, c *Box, row []*Box, ctx *fragCtx) {
 		}
 	}
 	openGap(root, bot, end-bot, c, row, endC)
+}
+
+// fixedItem tells that item k of c does not grow where the columns push
+// its content: it has a definite height, or is stretched to a row that
+// does not grow, as one of a container of a definite height, or one that
+// its content overflows already.
+func fixedItem(k, c *Box) bool {
+	if monolithic(k) {
+		return false
+	}
+	if !k.st.Height.Auto && k.kind != kRow {
+		return true
+	}
+	// The lines of a multi-line flex container are as high as their
+	// items, also in a container of a definite height.
+	definite := !c.st.Height.Auto && (c.kind != kFlex || !flexAxesOf(c.st).wrap)
+	return stretched(k, c) && (definite || marginEnd(k) > k.y+k.h+mcEps)
 }
 
 // stretched tells that item k of flex or grid container c is stretched
