@@ -2,6 +2,7 @@ package engine
 
 import (
 	"image"
+	"image/color"
 	"math"
 	"slices"
 	"strconv"
@@ -665,6 +666,9 @@ type nodeStyle struct {
 	beforeMarker, afterMarker *Style
 	firstLetter               *Style
 	firstLine                 *Style
+	// lineSt is the style of an inline on the first line of a block
+	// with ::first-line, which inherits from that of the line.
+	lineSt *Style
 	// letterDecls are the declarations of ::first-letter, for its style
 	// in an inline that is not the block.
 	letterDecls []matched
@@ -1304,6 +1308,10 @@ func (bd *builder) markerStyle(b *Box, n *html.Node, ms *Style, pseudo string) {
 	switch {
 	case ms.ContentNone:
 		b.markerKind = markerNone
+	case contentGradient(ms) != nil:
+		c := *ms
+		c.ListImage, c.ListGradient = "", contentGradient(ms)
+		b.markerSt, b.markerKind = &c, markerImage
 	case len(ms.Content) == 1 && strings.HasPrefix(ms.Content[0], "\x00url:"):
 		// An image, drawn as that of list-style-image.
 		c := *ms
@@ -1405,6 +1413,12 @@ func (bd *builder) pseudoBox(n *html.Node, st, ms *Style, which string) []*Box {
 	bd.elem = revKey{n: n, pseudo: which}
 	if st.Display != "contents" {
 		bd.applyCounters(st) // without a box it sets no counters
+		if contentGradient(st) != nil {
+			// A gradient replaces the pseudo-element, as an image would.
+			r := bd.contentImage(nil, st)
+			r.pseudo = which
+			return []*Box{r}
+		}
 	}
 	if st.isListItem() {
 		b.listNumber = bd.counterValue("list-item")
@@ -1459,6 +1473,13 @@ func (bd *builder) pseudoBox(n *html.Node, st, ms *Style, which string) []*Box {
 // image, which replaces it (CSS Generated Content 3, 1.2), or nil. An
 // image that does not load leaves the element as it is.
 func (bd *builder) contentImage(n *html.Node, st *Style) *Box {
+	if g := contentGradient(st); g != nil {
+		// No natural size: the default object size, 300 by 150.
+		b := bd.newBox(kReplaced, n, st)
+		b.img = &gradientContent{Uniform: image.Uniform{C: color.Transparent}, g: g}
+		b.intrW, b.intrH, b.noRatio = 300*st.scale, 150*st.scale, true
+		return b
+	}
 	if len(st.Content) != 1 || !strings.HasPrefix(st.Content[0], "\x00url:") {
 		return nil
 	}
@@ -1466,6 +1487,11 @@ func (bd *builder) contentImage(n *html.Node, st *Style) *Box {
 	img := bd.d.image(u, st)
 	if img == nil {
 		bd.d.wantImage(u)
+		if bd.d.failed[u] {
+			// A broken image still replaces the element, without its
+			// alt text (which belongs to <img>) and with no size.
+			return bd.newBox(kReplaced, n, st)
+		}
 		return nil
 	}
 	b := bd.newBox(kReplaced, n, st)
@@ -1481,6 +1507,26 @@ func (bd *builder) contentImage(n *html.Node, st *Style) *Box {
 	}
 	return b
 }
+
+// contentGradient returns the gradient that is all of the content of
+// st, or nil.
+func contentGradient(st *Style) *Gradient {
+	if len(st.Content) != 1 || !strings.HasPrefix(st.Content[0], "\x00img:") {
+		return nil
+	}
+	img, _ := st.parseBgImage(strings.TrimPrefix(st.Content[0], "\x00img:"), "")
+	return img.Gradient
+}
+
+// gradientContent is a gradient that content makes the image of a
+// replaced box. It has no natural size: it is drawn at the size of the
+// box.
+type gradientContent struct {
+	image.Uniform
+	g *Gradient
+}
+
+func (*gradientContent) Bounds() image.Rectangle { return image.Rectangle{} }
 
 // contentURL returns the URL of an image item of content and its
 // resolution, which image-set() puts after it, else 1.

@@ -282,7 +282,7 @@ func (p *painter) slider(b *Box, r Rect) {
 		at = 2*r.X + r.W - at
 		fill.X, fill.W = at, r.Right()-at
 	}
-	accent := css.Color{R: 0x00, G: 0x75, B: 0xff, A: 255}
+	accent := b.st.accentColor(defaultAccent)
 	p.emit(Op{Kind: OpFill, R: track, Color: sliderColor(b, 0, css.Color{R: 0xb2, G: 0xb2, B: 0xb2, A: 255}), Radius: h / 2})
 	p.emit(Op{Kind: OpFill, R: fill, Color: sliderColor(b, 1, accent), Radius: h / 2})
 	p.emit(Op{Kind: OpEllipse, R: Rect{at - thumb/2, r.Y + (r.H-thumb)/2, thumb, thumb}, Color: sliderColor(b, 2, accent)})

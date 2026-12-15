@@ -4004,6 +4004,11 @@ func (l *layouter) firstLineItems(b *Box, fls *Style) []item {
 		saved[k] = old
 		c := *old
 		inheritFirstLine(&c, old, oldParent, newParent)
+		if ns := l.doc.styles[k.node]; k.kind == kInline && k.node != nil && ns != nil && ns.lineSt != nil && ns.st == old {
+			// The lengths of its box on the line, in the font of the line.
+			ls := ns.lineSt
+			c.BorderWidth, c.computedBorderW, c.Padding, c.Margin = ls.BorderWidth, ls.computedBorderW, ls.Padding, ls.Margin
+		}
 		k.st = &c
 		for _, kid := range k.kids {
 			if kid.kind == kInline || kid.kind == kText || kid.kind == kBr || kid.rubyCol || k.rubyCol {
@@ -4143,6 +4148,8 @@ func (l *layouter) markerStyle(st *Style, ua bool, part int) *Style {
 		return &c
 	}
 	c := st.inherit()
+	// Seen through the same frame as st: upright text stays upright.
+	c.viewOf, c.viewK = st.viewOf, st.viewK
 	switch part {
 	case 0:
 		if ua {

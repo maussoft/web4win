@@ -154,6 +154,24 @@ func (s *Style) resolveCustom(decls []matched, parent map[string]string, reg map
 			invalid(n)
 			return "", false
 		}
+		// A CSS-wide keyword that substitution gives applies as one.
+		if kw := strings.ToLower(strings.TrimSpace(r)); len(kw) < 16 && isWideKeyword(kw) {
+			if p, isReg := reg[n]; kw == "initial" || kw != "inherit" && isReg && !p.Inherits {
+				if isReg && p.HasInitial {
+					s.Vars[n] = p.Initial
+				} else {
+					delete(s.Vars, n)
+				}
+			} else if pv, ok := parent[n]; ok {
+				s.Vars[n] = pv
+			} else if isReg && p.HasInitial {
+				s.Vars[n] = p.Initial
+			} else {
+				delete(s.Vars, n)
+			}
+			v, ok := s.Vars[n]
+			return v, ok
+		}
 		s.Vars[n] = r
 		return r, true
 	}
@@ -283,4 +301,13 @@ func validSyntax(syntax, v string) bool {
 		return ok
 	}
 	return true
+}
+
+// isWideKeyword reports whether kw, in lower case, is a CSS-wide keyword.
+func isWideKeyword(kw string) bool {
+	switch kw {
+	case "initial", "inherit", "unset", "revert", "revert-layer":
+		return true
+	}
+	return false
 }
