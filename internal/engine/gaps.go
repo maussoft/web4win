@@ -29,12 +29,15 @@ type gapLine struct {
 	// those at the start and end of the gap, nil at the container's edge.
 	joins []*gapJoin
 	ends  [2]*gapJoin
-	snap  bool   // the rule is put on whole pixels across the gap
+	snap  bool // the rule is put on whole pixels across the gap
 	// short tells that its ends are those of a flex line, which do not
 	// reach the edge of a piece where the gap past them is suppressed.
 	short bool
-	brk   string // the used rule-break
-	rule  gapRuleAt
+	// For a gap between flex items in a row: where the item on its
+	// right is, down the frame of the rules.
+	item *[2]float64
+	brk  string // the used rule-break
+	rule gapRuleAt
 	// gone tells that the gap is not in the piece of a container that
 	// columns break, see fragment: it still takes a value of the lists.
 	gone bool
@@ -350,8 +353,16 @@ func fragmentGaps(lines []*gapLine, f *colFrag) {
 		}
 		return len(j.crosses) > 0
 	}
+	// in tells that the content from y0 to y1 is in the piece.
+	in := func(y [2]float64) bool { return y[1] > lo+mcEps && y[0] < end-mcEps }
 	for _, g := range lines {
 		if !g.vert {
+			continue
+		}
+		if g.item != nil && !in(*g.item) {
+			// A gap between flex items in a row is in the piece with
+			// the item on its right, as in browsers.
+			g.gone = true
 			continue
 		}
 		// Along the gap, the content of the piece is from k0 to k1,
@@ -516,6 +527,7 @@ type flexGaps struct {
 type flexGapLine struct {
 	pos, cross float64      // where the line is in the cross axis
 	items      [][2]float64 // where its items are in the main axis
+	ys         [][2]float64 // in a row, the tops and bottoms of the items in the content box
 }
 
 // gapLines returns the gaps of a flex container whose content box is r:
@@ -558,6 +570,13 @@ func (f *flexGaps) gapLines(r Rect) []*gapLine {
 			idx++
 			s, e := alongCross(ln.pos, ln.pos+ln.cross)
 			g.segs = []gapSegment{{s: s, e: e}}
+			if len(ln.ys) == len(ln.items) {
+				k := i + 1
+				if f.mainRev {
+					k = i
+				}
+				g.item = &[2]float64{r.Y + ln.ys[k][0], r.Y + ln.ys[k][1]}
+			}
 			gs = append(gs, g)
 		}
 		mainGaps = append(mainGaps, gs)
