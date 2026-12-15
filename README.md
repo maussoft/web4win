@@ -117,11 +117,9 @@ SHA256SUMS and it is signed by Maussoft B.V. Nothing is checked automatically.
 
 ## Data
 
-web4win keeps no log unless you switch logging on in bugs4win. It then writes to
-`%LOCALAPPDATA%\bugs4win\diag` what it does: the commands you choose, the
-messages it shows, the addresses of the pages it opens, its errors, and
-the stack traces when it crashes. The log stays on your computer and is not
-sent anywhere.
+web4win keeps no log. When you record a problem in bugs4win, web4win sends to
+it what you do and what it does, with pictures of its windows, until you stop the
+recording. What you type in password boxes is left out.
 
 ## Build (on Linux)
 
@@ -139,8 +137,8 @@ committed. `run.sh` and `release.sh` generate it.
     ./run.sh [url]
 
 `run.sh` builds `web4win.exe` and runs it with Wine. If web4win stops
-unexpectedly, the reason is in `%LOCALAPPDATA%\web4win\crash.log`, or in
-`%LOCALAPPDATA%\bugs4win\diag\web4win` while logging is on in bugs4win.
+unexpectedly, the reason is in `%LOCALAPPDATA%\web4win\crash.log`, or in what
+bugs4win recorded if you were recording a problem.
 
 On Linux there is the start of a version with [GTK](https://gtk.org) 4.12 or
 newer, which has to be installed (`libgtk-4-1` on Debian and Ubuntu; building

@@ -1,38 +1,33 @@
-// Package diag records what a program of the 4win series does, to find out
-// what went wrong in it. It is off, and writes nothing, until bugs4win asks
-// for it by setting a level: for all programs or for one, also while they
-// run.
+// Package diag lets bugs4win record what a program of the 4win series does
+// while the user shows a problem.
 //
 // This package is the same in every program of the series. Change it in all
 // of them.
 //
-// Everything is in %LOCALAPPDATA%\bugs4win\diag and stays there, nothing is
-// sent:
+// Nothing is recorded, kept or written before the user starts a recording in
+// bugs4win. Then bugs4win sets the event of the program, the program connects
+// to the pipe of bugs4win and sends what happens, one JSON object per line.
+// The recording ends when the pipe does, so it cannot stay on by accident.
+// The program writes nothing to the disk.
 //
-//	control.json                 what bugs4win asks of the programs
-//	<app>\<run>.jsonl            the log of a run, one JSON object per line
-//	<app>\<run>.crash.txt        fatal errors that recover cannot catch
-//	snapshots\<id>\<app>-<pid>\  what a program was doing: when it crashed,
-//	                             or when bugs4win asked
-//
-// With a level set, the last records of every level are also kept in memory,
-// for a snapshot, and the commands and messages of the window are logged. At
-// the level debug the Go flight recorder runs too.
-//
-// Never log passwords, keys or the contents of documents.
+// A recording has everything: the records of log/slog of every level, clicks,
+// commands, what is typed, messages, pictures of the windows of the program,
+// the stacks when it hangs or crashes. The one thing that it never has is
+// what is in a password box, see ui_windows.go.
 package diag
 
 import (
+	"bufio"
+	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/base64"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
-	"path/filepath"
 	"runtime"
 	"runtime/debug"
 	"runtime/trace"
-	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -40,125 +35,154 @@ import (
 )
 
 const (
-	maxLog       = 5 << 20            // a larger log is moved to .old
-	maxRecent    = 1 << 20            // bytes of log records kept in memory
-	maxStacks    = 8 << 20            // bytes of stack traces in a snapshot
-	keepRuns     = 20                 // the runs of a program that are kept
-	keepSnapshot = 7 * 24 * time.Hour // how long a snapshot is kept
+	maxStacks = 8 << 20   // bytes of stack traces at once
+	maxQueue  = 256 << 20 // bytes that wait for bugs4win; it hangs when it gets there
+	off       = slog.Level(100)
+
+	// CrashHello is the first line of the second connection, which gets what
+	// Go writes at a fatal error.
+	CrashHello = "crash"
 )
 
-// pollEvery is how often a program looks at control.json.
-var pollEvery = 2 * time.Second
-
-// Levels are the levels of SetLevel, from nothing to everything.
-var Levels = []string{"off", "error", "warn", "info", "debug"}
-
-const off = slog.Level(100) // above every level
-
-func parseLevel(s string) slog.Level {
-	switch s {
-	case "debug":
-		return slog.LevelDebug
-	case "info":
-		return slog.LevelInfo
-	case "warn":
-		return slog.LevelWarn
-	case "error":
-		return slog.LevelError
-	}
-	return off
-}
+// What bugs4win says to the program, a line each.
+const (
+	SayMark = "mark" // the user pressed "It happened now"
+	SayStop = "stop" // send the last things and close the pipe
+)
 
 // current is the session of this process, nil before Start.
 var current atomic.Pointer[session]
 
 type session struct {
 	app, version string
-	root         string
 	started      time.Time
-	level        slog.LevelVar // of the log file
-	memory       slog.LevelVar // of the records in memory
-	log          *logFile
-	recent       *ring
-	crash        string       // the crash file
-	own          *slog.Logger // the log file and the memory
+	trust        func(path string) error
+	level        slog.LevelVar
+	out          queue
+	log          *slog.Logger // only to bugs4win
 	also         *slog.Logger // the log of the program itself, or nil
-	ui           *uiHook
-
-	mu     sync.Mutex // one snapshot or change of the level at a time
-	flight *trace.FlightRecorder
-
-	stop chan struct{}
-	done chan struct{}
-}
-
-// Dir returns the folder of the logs and snapshots.
-func Dir() (string, error) {
-	base, err := os.UserCacheDir() // %LOCALAPPDATA% on Windows
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(base, "bugs4win", "diag"), nil
+	ui           uiHook
 }
 
 // Start makes the program listen to bugs4win. Call it on the thread of the
-// window. It sets the default of log/slog, whose records also go to the
-// handlers in also: the log that the program keeps itself. That cannot be
-// the first default of log/slog, which would come back here.
-func Start(app, version string, also ...slog.Handler) {
+// window. Trust checks the executable of who calls itself bugs4win; it is not
+// asked in a development build, and may be nil.
+//
+// It sets the default of log/slog, whose records also go to the handlers in
+// also: the log that the program keeps itself. That cannot be the first
+// default of log/slog, which would come back here.
+func Start(app, version string, trust func(path string) error, also ...slog.Handler) {
 	if current.Load() != nil {
 		return
 	}
-	root, err := Dir()
-	if err != nil {
-		return
+	s := newSession(app, version, also...)
+	if version != "dev" {
+		s.trust = trust
 	}
-	current.Store(start(root, app, version, also...))
+	current.Store(s)
+	s.waitForCalls()
 }
 
-func start(root, app, version string, also ...slog.Handler) *session {
-	now := time.Now()
-	run := filepath.Join(root, app, fmt.Sprintf("%s-%d", now.UTC().Format("20060102-150405.000"), os.Getpid()))
-	s := &session{
-		app: app, version: version, root: root, started: now,
-		log: &logFile{path: run + ".jsonl"}, recent: &ring{max: maxRecent}, crash: run + ".crash.txt",
-		ui:   newUIHook(),
-		stop: make(chan struct{}), done: make(chan struct{}),
-	}
+func newSession(app, version string, also ...slog.Handler) *session {
+	s := &session{app: app, version: version, started: time.Now()}
 	s.level.Set(off)
-	s.memory.Set(off)
-	handlers := []slog.Handler{
-		slog.NewJSONHandler(s.log, &slog.HandlerOptions{AddSource: true, Level: &s.level}),
-		slog.NewJSONHandler(s.recent, &slog.HandlerOptions{AddSource: true, Level: &s.memory}),
-	}
-	s.own = slog.New(slog.NewMultiHandler(handlers...))
+	h := slog.NewJSONHandler(&s.out, &slog.HandlerOptions{AddSource: true, Level: &s.level})
+	s.log = slog.New(h)
 	if len(also) > 0 {
 		s.also = slog.New(slog.NewMultiHandler(also...))
 	}
-	slog.SetDefault(slog.New(slog.NewMultiHandler(append(handlers, also...)...)))
-
-	c := readControl(root)
-	s.setLevel(parseLevel(c.level(app)))
-	go s.watch(c.Snapshot)
+	slog.SetDefault(slog.New(slog.NewMultiHandler(append([]slog.Handler{h}, also...)...)))
+	s.ui.init(s)
 	return s
 }
 
-// Crash logs a panic that was recovered, with a snapshot, when bugs4win asked
-// for it. The log of the program itself always gets it. Call it first in the
-// recover handler of main, with debug.Stack().
+func (s *session) recording() bool { return s.level.Level() != off }
+
+// record sends what happens to bugs4win until one of both ends it.
+func (s *session) record(c io.ReadWriteCloser, crash *os.File) {
+	s.out.open()
+	s.level.Set(slog.LevelDebug)
+	s.log.Info("recording", "app", s.app, "version", s.version, "commit", commit(), "started", s.started,
+		"go", runtime.Version(), "arch", runtime.GOARCH, "pid", os.Getpid())
+	if crash != nil {
+		debug.SetTraceback("all")
+		debug.SetCrashOutput(crash, debug.CrashOptions{})
+		crash.Close() // SetCrashOutput has its own handle
+	}
+	flight := trace.NewFlightRecorder(trace.FlightRecorderConfig{MinAge: time.Minute, MaxBytes: 64 << 20})
+	if flight.Start() != nil {
+		flight = nil
+	}
+	s.ui.install()
+
+	stop := make(chan struct{}) // bugs4win asked, or is gone
+	go func() {
+		defer close(stop)
+		in := bufio.NewScanner(c)
+		for in.Scan() {
+			switch in.Text() {
+			case SayMark:
+				s.log.Info("mark")
+				s.stacks("mark")
+				s.ui.picture()
+			case SayStop:
+				return
+			}
+		}
+	}()
+	cleaned := make(chan struct{})
+	go func() {
+		defer close(cleaned)
+		<-stop
+		s.ui.remove()
+		s.stacks("end")
+		if flight != nil {
+			var b bytes.Buffer
+			flight.WriteTo(&b)
+			flight.Stop()
+			s.log.Info("trace", "data", base64.StdEncoding.EncodeToString(b.Bytes()))
+		}
+		s.log.Info("end")
+		s.level.Set(off)
+		s.out.close()
+	}()
+	s.out.sendTo(c) // returns after close, or when bugs4win is gone
+	c.Close()
+	<-cleaned
+	debug.SetCrashOutput(nil, debug.CrashOptions{})
+}
+
+func (s *session) stacks(why string) {
+	s.log.Info("stacks", "why", why, "text", string(stacks()))
+}
+
+// Crash sends a panic that was recovered, when it is being recorded. The log
+// of the program itself always gets it. Call it first in the recover handler
+// of main, with debug.Stack().
 func Crash(recovered any, stack []byte) {
 	s := current.Load()
 	log := slog.Default()
-	on := s != nil && s.level.Level() != off
-	if s != nil && !on {
+	if s != nil && !s.recording() {
 		if log = s.also; log == nil {
 			return
 		}
 	}
 	log.Error("crash", "panic", fmt.Sprint(recovered), "stack", string(stack))
-	if on {
-		s.snapshot("crash-"+time.Now().UTC().Format("20060102-150405.000"), "crash")
+	if s != nil && s.recording() {
+		s.stacks("crash")
+		s.out.flush(3 * time.Second)
 	}
+}
+
+// Exit ends the program like os.Exit, and sends what is left to send.
+func Exit(code int) {
+	if s := current.Load(); s != nil {
+		slog.Info("exit", "code", code)
+		if s.recording() {
+			s.out.flush(3 * time.Second)
+		}
+	}
+	os.Exit(code)
 }
 
 // File logs an action on a file, such as "open". Call what it returns with
@@ -172,7 +196,7 @@ func File(action, path string) func(err error) {
 	return func(err error) {
 		ms := time.Since(begin).Milliseconds()
 		if err != nil {
-			slog.Error(action+" failed", "path", path, "ms", ms, "err", err)
+			logAt(slog.LevelError, action+" failed", "path", path, "ms", ms, "err", err)
 			return
 		}
 		if !slog.Default().Enabled(context.Background(), slog.LevelInfo) {
@@ -182,162 +206,22 @@ func File(action, path string) func(err error) {
 		if i, err := os.Stat(path); err == nil {
 			size = i.Size()
 		}
-		slog.Info(action, "path", path, "ms", ms, "bytes", size)
+		logAt(slog.LevelInfo, action, "path", path, "ms", ms, "bytes", size)
 	}
 }
 
-// Exit ends the program like os.Exit, and notes that it ended normally.
-func Exit(code int) {
-	if s := current.Load(); s != nil {
-		slog.Info("exit", "code", code)
-		s.close()
-	}
-	os.Exit(code)
-}
-
-func (s *session) close() {
-	close(s.stop)
-	<-s.done
-	s.setLevel(off)
-}
-
-// watch does what control.json asks. It has a goroutine of its own, so it
-// also answers when the window hangs. Seen is the snapshot that was asked
-// for before this program started.
-func (s *session) watch(seen string) {
-	defer close(s.done)
-	tick := time.NewTicker(pollEvery)
-	defer tick.Stop()
-	for {
-		select {
-		case <-s.stop:
-			return
-		case <-tick.C:
-		}
-		c := readControl(s.root)
-		s.setLevel(parseLevel(c.level(s.app)))
-		if c.Snapshot != "" && c.Snapshot != seen {
-			seen = c.Snapshot
-			if err := s.snapshot(seen, "request"); err != nil {
-				s.own.Warn("snapshot", "err", err)
-			}
-		}
-	}
-}
-
-// setLevel switches to another level, with all that comes with it.
-func (s *session) setLevel(level slog.Level) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	was := s.level.Level()
-	if level == was {
+// logAt logs with the place in the program that called the function that File
+// returned, and not the place in this file.
+func logAt(level slog.Level, msg string, args ...any) {
+	h := slog.Default().Handler()
+	if !h.Enabled(context.Background(), level) {
 		return
 	}
-	if was == off {
-		dir := filepath.Dir(s.log.path)
-		if os.MkdirAll(dir, 0o700) != nil {
-			return // tried again at the next look
-		}
-		prune(dir)
-		// A panic in another goroutine and errors such as a concurrent
-		// map write end the program without passing a recover. This
-		// takes over from a crash output of the program itself.
-		if f, err := os.OpenFile(s.crash, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600); err == nil {
-			debug.SetTraceback("all")
-			debug.SetCrashOutput(f, debug.CrashOptions{})
-			f.Close() // SetCrashOutput has its own handle
-		}
-		s.level.Set(slog.LevelInfo) // the log starts with what it is of
-		s.memory.Set(slog.LevelDebug)
-		s.own.Info("log", "app", s.app, "version", s.version, "commit", commit(), "started", s.started,
-			"go", runtime.Version(), "arch", runtime.GOARCH, "pid", os.Getpid())
-		s.ui.install()
-	}
-	s.level.Set(level)
-	if debugging := level == slog.LevelDebug; debugging && s.flight == nil {
-		fr := trace.NewFlightRecorder(trace.FlightRecorderConfig{MinAge: 30 * time.Second, MaxBytes: 16 << 20})
-		if fr.Start() == nil {
-			s.flight = fr
-		}
-	} else if !debugging && s.flight != nil {
-		s.flight.Stop()
-		s.flight = nil
-	}
-	if level == off {
-		s.ui.remove()
-		s.memory.Set(off)
-		s.recent.Clear()
-		s.log.Close()
-		debug.SetCrashOutput(nil, debug.CrashOptions{})
-		removeEmpty(s.crash)
-	}
-}
-
-// info is info.json of a snapshot.
-type info struct {
-	App        string    `json:"app"`
-	Version    string    `json:"version"`
-	Commit     string    `json:"commit,omitempty"`
-	Reason     string    `json:"reason"` // "crash" or "request"
-	Time       time.Time `json:"time"`
-	Started    time.Time `json:"started"`
-	PID        int       `json:"pid"`
-	Go         string    `json:"go"`
-	Arch       string    `json:"arch"`
-	Goroutines int       `json:"goroutines"`
-	HeapBytes  uint64    `json:"heap_bytes"`
-	Level      string    `json:"level"`
-	Log        string    `json:"log"` // the log of this run
-}
-
-// snapshot writes what the program is doing. The folder gets its name when
-// it is complete.
-func (s *session) snapshot(id, reason string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if !validID(id) {
-		return fmt.Errorf("diag: invalid snapshot %q", id)
-	}
-	dir := filepath.Join(s.root, "snapshots", id, fmt.Sprintf("%s-%d", s.app, os.Getpid()))
-	tmp := dir + ".tmp"
-	if err := os.MkdirAll(tmp, 0o700); err != nil {
-		return err
-	}
-	var mem runtime.MemStats
-	runtime.ReadMemStats(&mem)
-	data, err := json.MarshalIndent(info{
-		App: s.app, Version: s.version, Commit: commit(), Reason: reason,
-		Time: time.Now().UTC(), Started: s.started.UTC(), PID: os.Getpid(),
-		Go: runtime.Version(), Arch: runtime.GOARCH,
-		Goroutines: runtime.NumGoroutine(), HeapBytes: mem.HeapAlloc,
-		Level: levelName(s.level.Level()), Log: s.log.path,
-	}, "", "  ")
-	if err != nil {
-		return err
-	}
-	if err := os.WriteFile(filepath.Join(tmp, "info.json"), data, 0o600); err != nil {
-		return err
-	}
-	if err := os.WriteFile(filepath.Join(tmp, "goroutines.txt"), stacks(), 0o600); err != nil {
-		return err
-	}
-	if err := os.WriteFile(filepath.Join(tmp, "recent.jsonl"), s.recent.Bytes(), 0o600); err != nil {
-		return err
-	}
-	if s.flight != nil {
-		if f, err := os.OpenFile(filepath.Join(tmp, "trace.out"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600); err == nil {
-			s.flight.WriteTo(f) // the rest is worth having without it
-			f.Close()
-		}
-	}
-	return os.Rename(tmp, dir)
-}
-
-func levelName(l slog.Level) string {
-	if l == off {
-		return "off"
-	}
-	return strings.ToLower(l.String())
+	var pc [1]uintptr
+	runtime.Callers(3, pc[:])
+	r := slog.NewRecord(time.Now(), level, msg, pc[0])
+	r.Add(args...)
+	h.Handle(context.Background(), r)
 }
 
 // stacks returns the stack traces of all goroutines.
@@ -361,247 +245,99 @@ func commit() string {
 	return ""
 }
 
-// logFile is a log that is made at the first record and is moved to .old when
-// it gets too large.
-type logFile struct {
-	path string
-	mu   sync.Mutex
-	f    *os.File
-	size int
+// queue holds what is to be sent, so that the program never waits for
+// bugs4win.
+type queue struct {
+	mu     sync.Mutex
+	wake   sync.Cond
+	lines  [][]byte
+	size   int
+	lost   int
+	busy   bool // a write is under way
+	opened bool
 }
 
-func (l *logFile) Write(p []byte) (int, error) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if l.f != nil && l.size > 0 && l.size+len(p) > maxLog {
-		l.f.Close()
-		l.f, l.size = nil, 0
-		os.Remove(l.path + ".old")
-		os.Rename(l.path, l.path+".old")
-	}
-	if l.f == nil {
-		f, err := os.OpenFile(l.path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
-		if err != nil {
-			return 0, err
+func (q *queue) open() {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.wake.L = &q.mu
+	q.lines, q.size, q.lost, q.opened = nil, 0, 0, true
+}
+
+func (q *queue) close() {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.opened = false
+	q.wake.Broadcast()
+}
+
+// Write takes a line. A handler of log/slog writes a record with one Write.
+func (q *queue) Write(p []byte) (int, error) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	switch {
+	case !q.opened:
+	case q.size+len(p) > maxQueue:
+		q.lost++
+	default:
+		if q.lost > 0 {
+			line := fmt.Appendf(nil, `{"time":%q,"level":"ERROR","msg":"lost","events":%d}`+"\n", time.Now().Format(time.RFC3339Nano), q.lost)
+			q.lines, q.size, q.lost = append(q.lines, line), q.size+len(line), 0
 		}
-		l.f = f
-	}
-	n, err := l.f.Write(p)
-	l.size += n
-	return n, err
-}
-
-func (l *logFile) Close() error {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if l.f == nil {
-		return nil
-	}
-	err := l.f.Close()
-	l.f = nil
-	return err
-}
-
-// ring keeps the last log records. A handler of log/slog writes a record
-// with one Write.
-type ring struct {
-	max   int
-	mu    sync.Mutex
-	lines [][]byte
-	size  int
-}
-
-func (r *ring) Write(p []byte) (int, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.lines = append(r.lines, slices.Clone(p))
-	r.size += len(p)
-	for r.size > r.max && len(r.lines) > 1 {
-		r.size -= len(r.lines[0])
-		r.lines[0] = nil
-		r.lines = r.lines[1:]
+		q.lines, q.size = append(q.lines, bytes.Clone(p)), q.size+len(p)
+		q.wake.Broadcast()
 	}
 	return len(p), nil
 }
 
-func (r *ring) Bytes() []byte {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return slices.Concat(r.lines...)
-}
-
-func (r *ring) Clear() {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.lines, r.size = nil, 0
-}
-
-// prune deletes the files of all but the last runs in dir, and the empty
-// crash files. Windows does not delete those of a program that is running.
-func prune(dir string) {
-	entries, err := os.ReadDir(dir) // sorted, so the oldest run first
-	if err != nil {
-		return
-	}
-	var runs []string
-	for _, e := range entries {
-		path := filepath.Join(dir, e.Name())
-		if run, ok := strings.CutSuffix(path, ".jsonl"); ok {
-			runs = append(runs, run)
-		}
-		if strings.HasSuffix(path, ".crash.txt") {
-			if i, err := e.Info(); err == nil && time.Since(i.ModTime()) > time.Minute {
-				removeEmpty(path)
-			}
-		}
-	}
-	for len(runs) >= keepRuns {
-		if os.Remove(runs[0]+".jsonl") == nil {
-			os.Remove(runs[0] + ".jsonl.old")
-			os.Remove(runs[0] + ".crash.txt")
-		}
-		runs = runs[1:]
-	}
-}
-
-func removeEmpty(path string) {
-	if i, err := os.Stat(path); err == nil && i.Size() == 0 {
-		os.Remove(path)
-	}
-}
-
-// control is control.json, for example:
-//
-//	{"level": "warn", "levels": {"note4win": "debug"}}
-type control struct {
-	Level    string            `json:"level,omitempty"`    // of all programs
-	Levels   map[string]string `json:"levels,omitempty"`   // of one program, above that
-	Snapshot string            `json:"snapshot,omitempty"` // the last one that was asked for
-}
-
-func (c control) level(app string) string {
-	level := c.Level
-	if l, ok := c.Levels[app]; ok {
-		level = l
-	}
-	if !slices.Contains(Levels, level) {
-		return "off"
-	}
-	return level
-}
-
-func readControl(root string) control {
-	var c control
-	if data, err := os.ReadFile(filepath.Join(root, "control.json")); err == nil {
-		if json.Unmarshal(data, &c) != nil {
-			return control{}
-		}
-	}
-	return c
-}
-
-func writeControl(root string, c control) error {
-	if err := os.MkdirAll(root, 0o700); err != nil {
-		return err
-	}
-	data, err := json.MarshalIndent(c, "", "  ")
-	if err != nil {
-		return err
-	}
-	path := filepath.Join(root, "control.json")
-	tmp := fmt.Sprintf("%s.%d.tmp", path, os.Getpid())
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
-		return err
-	}
-	// Windows refuses to replace the file while a program reads it.
-	for range 50 {
-		if err = os.Rename(tmp, path); err == nil {
-			return nil
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	os.Remove(tmp)
-	return err
-}
-
-// Level returns the level of a program, or of all programs when app is "".
-func Level(app string) string {
-	root, err := Dir()
-	if err != nil {
-		return "off"
-	}
-	return readControl(root).level(app)
-}
-
-// SetLevel sets the level of a program, or of all programs when app is "".
-// Programs that are running follow within seconds.
-func SetLevel(app, level string) error {
-	if !slices.Contains(Levels, level) {
-		return fmt.Errorf("diag: unknown level %q", level)
-	}
-	root, err := Dir()
-	if err != nil {
-		return err
-	}
-	c := readControl(root)
-	if app == "" {
-		c.Level, c.Levels = level, nil
-	} else {
-		if c.Levels == nil {
-			c.Levels = map[string]string{}
-		}
-		c.Levels[app] = level
-	}
-	return writeControl(root, c)
-}
-
-// RequestSnapshot asks all running programs of the series for a snapshot
-// and returns the folder where they come. A program that is complete has a
-// folder without .tmp in it; ctx tells how long to wait for the first.
-func RequestSnapshot(ctx context.Context) (string, error) {
-	root, err := Dir()
-	if err != nil {
-		return "", err
-	}
-	snapshots := filepath.Join(root, "snapshots")
-	if entries, err := os.ReadDir(snapshots); err == nil {
-		for _, e := range entries {
-			if i, err := e.Info(); err == nil && e.IsDir() && validID(e.Name()) && time.Since(i.ModTime()) > keepSnapshot {
-				os.RemoveAll(filepath.Join(snapshots, e.Name()))
-			}
-		}
-	}
-	c := readControl(root)
-	c.Snapshot = time.Now().UTC().Format("20060102-150405.000")
-	dir := filepath.Join(snapshots, c.Snapshot)
-	if err := writeControl(root, c); err != nil {
-		return "", err
-	}
+// sendTo writes the lines until the queue is closed and empty, or writing
+// fails.
+func (q *queue) sendTo(w io.Writer) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
 	for {
-		entries, _ := os.ReadDir(dir)
-		for _, e := range entries {
-			if !strings.HasSuffix(e.Name(), ".tmp") {
-				return dir, nil
+		for len(q.lines) == 0 {
+			if !q.opened {
+				return
 			}
+			q.wake.Wait()
 		}
-		select {
-		case <-ctx.Done():
-			return dir, ctx.Err()
-		case <-time.After(50 * time.Millisecond):
+		lines := q.lines
+		q.lines, q.size, q.busy = nil, 0, true
+		q.mu.Unlock()
+		_, err := w.Write(bytes.Join(lines, nil))
+		q.mu.Lock()
+		q.busy = false
+		q.wake.Broadcast()
+		if err != nil {
+			q.opened, q.lines = false, nil
+			return
 		}
 	}
 }
 
-// validID accepts what RequestSnapshot and Crash make, which is also what
-// keeps the name of a snapshot inside its folder.
-func validID(id string) bool {
-	if id == "" || len(id) > 64 || strings.Contains(id, "..") {
-		return false
-	}
-	for _, r := range id {
-		if (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '-' && r != '.' {
-			return false
+// flush waits until everything is sent, but not longer than d.
+func (q *queue) flush(d time.Duration) {
+	for end := time.Now().Add(d); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+		q.mu.Lock()
+		done := !q.opened || len(q.lines) == 0 && !q.busy
+		q.mu.Unlock()
+		if done {
+			return
 		}
 	}
-	return true
+}
+
+// keyText joins the names of keys: "Ctrl+Shift+S".
+func keyText(ctrl, alt, shift bool, key string) string {
+	var b strings.Builder
+	for _, m := range []struct {
+		on   bool
+		name string
+	}{{ctrl, "Ctrl+"}, {alt, "Alt+"}, {shift, "Shift+"}} {
+		if m.on {
+			b.WriteString(m.name)
+		}
+	}
+	return b.String() + key
 }

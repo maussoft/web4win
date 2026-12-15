@@ -10,6 +10,7 @@ import (
 
 	"github.com/maussoft/web4win/internal/diag"
 	"github.com/maussoft/web4win/internal/gtkui"
+	"github.com/maussoft/web4win/internal/update"
 )
 
 // version is set at build time (-ldflags -X main.version=...).
@@ -17,7 +18,7 @@ var version = "dev"
 
 func main() {
 	runtime.LockOSThread() // GTK has to stay on one thread
-	diag.Start("web4win", version)
+	diag.Start("web4win", version, update.Verify)
 	defer func() {
 		if r := recover(); r != nil {
 			diag.Crash(r, debug.Stack())

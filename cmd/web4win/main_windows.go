@@ -12,6 +12,7 @@ import (
 
 	"github.com/maussoft/web4win/internal/diag"
 	"github.com/maussoft/web4win/internal/ui"
+	"github.com/maussoft/web4win/internal/update"
 	wui "github.com/rodrigocfd/windigo/ui"
 )
 
@@ -33,7 +34,7 @@ func main() {
 		}
 	}
 
-	diag.Start("web4win", version) // after that: it takes over when bugs4win asks
+	diag.Start("web4win", version, update.Verify)
 
 	defer func() {
 		if r := recover(); r != nil {

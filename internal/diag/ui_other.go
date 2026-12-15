@@ -4,7 +4,7 @@ package diag
 
 type uiHook struct{}
 
-func newUIHook() *uiHook { return nil }
-
-func (*uiHook) install() {}
-func (*uiHook) remove()  {}
+func (*uiHook) init(*session) {}
+func (*uiHook) install()      {}
+func (*uiHook) remove()       {}
+func (*uiHook) picture()      {}
