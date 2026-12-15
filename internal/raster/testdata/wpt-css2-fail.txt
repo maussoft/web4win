@@ -25,8 +25,6 @@ css/CSS2/css21-errata/s-11-1-1b-002.html
 css/CSS2/css21-errata/s-11-1-1b-003.html
 css/CSS2/css21-errata/s-11-1-1b-004.html
 css/CSS2/floats/floats-wrap-bfc-006.xht
-css/CSS2/floats/floats-wrap-bfc-with-margin-008.tentative.html
-css/CSS2/floats/floats-wrap-bfc-with-margin-009.tentative.html
 css/CSS2/floats-clear/float-replaced-height-002.xht
 css/CSS2/fonts/font-family-rule-002a.xht
 css/CSS2/fonts/font-size-121.xht

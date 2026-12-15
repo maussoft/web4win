@@ -855,6 +855,21 @@ func (l *layouter) layoutBlockLevel(b *Box, x, y, cbW, cbH float64, mc *margins,
 		// One of auto width needs room for its margins, borders and
 		// padding.
 		if b.kind != kReplaced {
+			// A box that sticks out of its containing block beside the
+			// floats, past its end edge or with a negative margin, may
+			// run into floats outside it.
+			overhang := func(bw float64) bool {
+				bx0 := l0 + b.m[3]
+				if containerDir(b) == "rtl" {
+					bx0 = r0 - b.m[1] - bw
+				}
+				bx1 := bx0 + bw
+				if bx0 >= x-0.01 && bx1 <= x+cbW+0.01 {
+					return false
+				}
+				a0, a1 := fl.avoid(top, h, bx0, bx1)
+				return a0 > bx0+0.01 || a1 < bx1-0.01
+			}
 			// The border box goes between the floats and inside the
 			// margins, which may overlap the floats. A right margin
 			// without floats on the right gives way when the box is
@@ -884,7 +899,10 @@ func (l *layouter) layoutBlockLevel(b *Box, x, y, cbW, cbH float64, mc *margins,
 				}
 				return false
 			}
-			for guard := 0; need() && (l0 > x || r0 < x+cbW) && guard < 100; guard++ {
+			wide := func() bool {
+				return !st.Width.Auto && overhang(b.bpH()+b.clampW(b.contentWidth(st.Width, cbW), cbW))
+			}
+			for guard := 0; (need() && (l0 > x || r0 < x+cbW) || wide()) && guard < 100; guard++ {
 				ny := fl.nextY(top)
 				if ny <= top {
 					break
