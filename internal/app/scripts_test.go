@@ -119,3 +119,79 @@ func TestScripts(t *testing.T) {
 		t.Errorf("after a javascript: URL: loading %v, title %q", f.cur.loading, f.cur.doc.Title)
 	}
 }
+
+const eventPage = `<!doctype html><body><div id=a><span id=b>b</span></div><input id=t><button id=c>c</button>
+<script>
+var log = [];
+var put = (e) => log.push(e.type + ':' + (e.target.id || e.target.nodeName) + (e.key ? '=' + e.key + '/' + e.code + '/' + e.keyCode : '') + (e.relatedTarget ? '<' + e.relatedTarget.id : ''));
+for (var k of ['mouseover', 'mouseout', 'mousemove', 'keydown', 'keypress', 'keyup', 'focusin', 'focusout']) document.addEventListener(k, put);
+for (var id of ['a', 'b']) for (var k of ['mouseenter', 'mouseleave']) document.getElementById(id).addEventListener(k, put);
+document.addEventListener('keydown', (e) => { if (e.key === 'x') e.preventDefault(); });
+</script>`
+
+func TestScriptEvents(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		w.Write([]byte(eventPage))
+	}))
+	t.Cleanup(srv.Close)
+	f := &fixture{t: t, w: &fakeWindow{queue: make(chan func(), 1000), pick: -1}, v: &fakeView{}, a: &fakeAddress{}, base: srv.URL}
+	f.v.W, f.v.H = 800, 600
+	f.Browser = New(f.w, f.v, f.a, &fakeList{}, browser.OpenHistory(""), fetch.New())
+	f.NewTab(srv.URL+"/", 0, true)
+	f.loaded()
+	f.wait("the scripts", func() bool { return f.cur.js != nil && f.cur.js.Doc() == f.cur.doc })
+	byID := func(id string) *html.Node {
+		var found *html.Node
+		var walk func(n *html.Node)
+		walk = func(n *html.Node) {
+			if engine.Attr(n, "id") == id && n.Type == html.ElementNode {
+				found = n
+			}
+			for c := n.FirstChild; c != nil && found == nil; c = c.NextSibling {
+				walk(c)
+			}
+		}
+		walk(f.cur.doc.Root)
+		return found
+	}
+	logged := func() string {
+		t.Helper()
+		v, err := f.cur.js.Eval("var l = log.join(' '); log = []; l")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	for _, c := range []struct {
+		do   func()
+		want string
+	}{
+		{func() { f.MouseMove(byID("b"), 1, 1, false, false) }, "mouseover:b mouseenter:a mouseenter:b mousemove:b"},
+		{func() { f.MouseMove(byID("b"), 2, 1, false, false) }, "mousemove:b"},
+		{func() { f.MouseMove(byID("a"), 3, 1, false, false) }, "mouseout:b<a mouseleave:b<a mouseover:a<b mousemove:a"},
+		{func() { f.MouseMove(nil, -1, -1, false, false) }, "mouseout:a mouseleave:a"},
+		{func() {
+			if f.Key(nil, true, KeyEvent{Key: "a"}) || f.Key(nil, false, KeyEvent{Key: "a"}) {
+				t.Error("a key that nobody cancels is cancelled")
+			}
+		}, "keydown:BODY=a/KeyA/65 keypress:BODY=a/KeyA/97 keyup:BODY=a/KeyA/65"},
+		{func() {
+			if !f.Key(nil, true, KeyEvent{Key: "x"}) {
+				t.Error("a cancelled key is not")
+			}
+		}, "keydown:BODY=x/KeyX/88"},
+		{func() { f.FocusField(byID("t"), true) }, "focusin:t"},
+		{func() { f.FocusField(byID("t"), true) }, ""},
+		{func() { f.Key(byID("t"), true, KeyEvent{Key: "Enter"}) }, "keydown:t=Enter/Enter/13 keypress:t=Enter/Enter/13"},
+		{func() { f.Key(nil, true, KeyEvent{Key: "ArrowLeft", Shift: true}) }, "keydown:t=ArrowLeft/ArrowLeft/37"},
+		{func() { f.FocusField(byID("t"), false) }, "focusout:t"},
+		{func() { f.Click(byID("c"), 0, 0, false, false, func() {}) }, "focusin:c"},
+		{func() { f.Click(byID("b"), 0, 0, false, false, func() {}) }, "focusout:c"},
+	} {
+		c.do()
+		if got := logged(); got != c.want {
+			t.Errorf("got %q, want %q", got, c.want)
+		}
+	}
+}

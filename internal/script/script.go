@@ -292,13 +292,48 @@ func (p *Page) Dispatch(n *html.Node, typ string, init map[string]any) (cancelle
 		return false
 	}
 	p.run(typ+" event", func() error {
-		v, err := p.dispatch(goja.Undefined(), p.wrap(n), p.vm.ToValue(typ), p.vm.ToValue(init))
+		fields := p.vm.NewObject()
+		for k, v := range init {
+			if x, ok := v.(*html.Node); ok {
+				fields.Set(k, p.wrap(x))
+			} else {
+				fields.Set(k, v)
+			}
+		}
+		v, err := p.dispatch(goja.Undefined(), p.wrap(n), p.vm.ToValue(typ), fields)
 		if err == nil {
 			cancelled = v.ToBoolean()
 		}
 		return err
 	})
 	return cancelled
+}
+
+// Focused returns the element that has the focus in the page, or the
+// body.
+func (p *Page) Focused() *html.Node {
+	if p.closed {
+		return nil
+	}
+	var n *html.Node
+	p.run("focus", func() error {
+		v, err := p.callable("__focused")(goja.Undefined())
+		n = node(v)
+		return err
+	})
+	return n
+}
+
+// UserFocus moves the focus as the user pressing the mouse on n does: to
+// the element that takes it, or away from the one that has it.
+func (p *Page) UserFocus(n *html.Node) {
+	if p.closed || n == nil {
+		return
+	}
+	p.run("focus", func() error {
+		_, err := p.callable("__userFocus")(goja.Undefined(), p.wrap(n))
+		return err
+	})
 }
 
 // DispatchWindow fires an event at the window, as resize or scroll.

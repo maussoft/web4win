@@ -5,6 +5,7 @@ package gtkui
 import (
 	"log/slog"
 	"strconv"
+	"strings"
 
 	"github.com/jwijenbergh/puregotk/v4/gdk"
 	"github.com/jwijenbergh/puregotk/v4/glib"
@@ -132,4 +133,38 @@ func addKey(c *gtk.ShortcutController, key string, f *gtk.ShortcutFunc, arg uint
 func held(c *gtk.EventController) (ctrl, shift bool) {
 	m := c.GetCurrentEventState()
 	return m&gdk.ControlMaskValue != 0, m&gdk.ShiftMaskValue != 0
+}
+
+// keyNames are the keys that do not type, by their names in GTK, as
+// KeyboardEvent.key has them.
+var keyNames = map[string]string{
+	"Return": "Enter", "KP_Enter": "Enter", "ISO_Enter": "Enter", "BackSpace": "Backspace", "Tab": "Tab",
+	"ISO_Left_Tab": "Tab", "KP_Tab": "Tab", "Escape": "Escape", "Delete": "Delete", "KP_Delete": "Delete",
+	"Insert": "Insert", "KP_Insert": "Insert", "Home": "Home", "KP_Home": "Home", "End": "End", "KP_End": "End",
+	"Page_Up": "PageUp", "KP_Page_Up": "PageUp", "Page_Down": "PageDown", "KP_Page_Down": "PageDown",
+	"Left": "ArrowLeft", "KP_Left": "ArrowLeft", "Right": "ArrowRight", "KP_Right": "ArrowRight",
+	"Up": "ArrowUp", "KP_Up": "ArrowUp", "Down": "ArrowDown", "KP_Down": "ArrowDown",
+	"Shift_L": "Shift", "Shift_R": "Shift", "Control_L": "Control", "Control_R": "Control",
+	"Alt_L": "Alt", "Alt_R": "Alt", "Meta_L": "Meta", "Meta_R": "Meta", "Super_L": "Meta", "Super_R": "Meta",
+	"ISO_Level3_Shift": "AltGraph", "Caps_Lock": "CapsLock", "Num_Lock": "NumLock", "Scroll_Lock": "ScrollLock",
+	"Menu": "ContextMenu", "Pause": "Pause",
+}
+
+// keyEvent makes a key of GTK for the scripts.
+func keyEvent(keyval uint32, m gdk.ModifierType) app.KeyEvent {
+	k := app.KeyEvent{Ctrl: m&gdk.ControlMaskValue != 0, Shift: m&gdk.ShiftMaskValue != 0, Alt: m&gdk.AltMaskValue != 0,
+		Meta: m&(gdk.SuperMaskValue|gdk.MetaMaskValue) != 0}
+	name := gdk.KeyvalName(keyval)
+	if key, ok := keyNames[name]; ok {
+		k.Key = key
+	} else if len(name) >= 2 && name[0] == 'F' && name[1] >= '1' && name[1] <= '9' {
+		k.Key = name
+	} else if r := rune(gdk.KeyvalToUnicode(keyval)); r >= 0x20 && r != 0x7f {
+		k.Key = string(r)
+	} else if strings.HasPrefix(name, "dead_") {
+		k.Key = "Dead"
+	} else {
+		k.Key = "Unidentified"
+	}
+	return k
 }

@@ -52,6 +52,13 @@ func TestWindow(t *testing.T) {
 
 	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		rw.Header().Set("Content-Type", "text/html")
+		if r.URL.Path == "/keys" {
+			fmt.Fprint(rw, `<!doctype html><title>keys</title><input name="q" autofocus><script>
+addEventListener('focusin', (e) => { document.title = 'focus ' + e.target.name; });
+addEventListener('keydown', (e) => { document.title = 'key ' + e.key + ' in ' + (e.target.name || e.target.nodeName); e.preventDefault(); });
+</script>`)
+			return
+		}
 		if r.URL.Path == "/form" {
 			fmt.Fprint(rw, `<!doctype html><title>/form</title><form action="/sent"><input name="q" autofocus><textarea name="t">a</textarea></form>`)
 			return
@@ -211,6 +218,22 @@ func TestWindow(t *testing.T) {
 	if !strings.Contains(w.addr.Text(), "q=typed&t=b%0D%0Ac") || len(v.fields.all) != 0 {
 		t.Errorf("sent %q, %d fields are left", w.addr.Text(), len(v.fields.all))
 	}
+
+	// The scripts hear of the focus and the keys.
+	w.b.OpenTyped(srv.URL + "/keys")
+	until("the keys page", title("keys"))
+	until("the field", func() bool { return len(v.fields.all) == 1 })
+	for _, f := range v.fields.all {
+		until("the field", f.widget.GetMapped)
+	}
+	// The field has the focus before the scripts run.
+	v.Focus()
+	v.FocusFirstField()
+	until("the focus", title("focus q"))
+	if !v.onKeyDown(gtk.EventControllerKey{}, uint32(gdk.KEY_x), 0, 0) {
+		t.Error("a cancelled key is not")
+	}
+	until("the key", title("key x in q"))
 
 	// More menus than there can be functions that GTK calls.
 	items := w.b.MainMenu()

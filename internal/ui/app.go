@@ -238,6 +238,9 @@ func (a *App) events(start string) {
 	v.OnBack = func() { a.b.Run(app.CmdBack) }
 	v.OnForward = func() { a.b.Run(app.CmdForward) }
 	v.OnZoom = a.b.Zoom
+	v.OnMouseMove = a.b.MouseMove
+	v.OnKey = a.b.Key
+	v.OnFocusField = a.b.FocusField
 }
 
 // run runs a command. Copy and select all are for the edit that has the

@@ -34,6 +34,9 @@ type Browser struct {
 	opened  int             // tabs opened from links of cur, placed after it
 	closed  []fetch.Request // of closed tabs, to open again
 	ctxTab  *Tab            // of the tab menu
+
+	inField   bool // a text field of the page reports a key, see Key
+	clearLate bool // and the scripts changed the values meanwhile
 }
 
 // New returns a browser without tabs, for the parts of a window.

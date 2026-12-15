@@ -1,8 +1,11 @@
 package app
 
 import (
+	"maps"
 	"net/url"
+	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/maussoft/web4win/internal/engine"
 	"github.com/maussoft/web4win/internal/fetch"
@@ -65,8 +68,12 @@ func (h *scriptHost) Changed(values bool) {
 	}
 	if values {
 		// The fields show the values the scripts set; what was typed is
-		// in the document already.
-		t.b.view.ClearEdits()
+		// in the document already. Not while a field reports a key.
+		if t.b.inField {
+			t.b.clearLate = true
+		} else {
+			t.b.view.ClearEdits()
+		}
 	}
 	t.jsDirty = true
 	t.b.win.RenderSoon()
@@ -197,7 +204,12 @@ func (b *Browser) Click(n *html.Node, x, y float64, ctrl, shift bool, then func(
 	}
 	b.view.FlushEdits()
 	init := b.mouseInit(x, y, ctrl, shift, 0)
-	t.js.Dispatch(n, "mousedown", init)
+	if !t.js.Dispatch(n, "mousedown", init) && t.js != nil {
+		t.js.UserFocus(n)
+	}
+	if t.js == nil || t.b.cur != t {
+		return
+	}
 	t.js.Dispatch(n, "mouseup", init)
 	if t.js == nil || t.b.cur != t {
 		return // the page went away
@@ -282,4 +294,190 @@ func (t *Tab) javascriptURL(u string) bool {
 		t.js.Eval(code)
 	}
 	return true
+}
+
+// MouseMove tells the scripts that the mouse moved to x, y in the viewport,
+// over element n; nil is off the page. They hear mouseout and mouseover,
+// mouseleave and mouseenter when it went to another element, and
+// mousemove.
+func (b *Browser) MouseMove(n *html.Node, x, y float64, ctrl, shift bool) {
+	t := b.cur
+	if t == nil || t.js == nil {
+		return
+	}
+	init := b.mouseInit(x, y, ctrl, shift, 0)
+	init["detail"] = 0
+	if was := t.under; was != n {
+		t.under = n
+		if was != nil && contains(t.doc.Root, was) {
+			out := maps.Clone(init)
+			if n != nil {
+				out["relatedTarget"] = n
+			}
+			t.js.Dispatch(was, "mouseout", out)
+			for x := was; x != nil && x.Type == html.ElementNode && !contains(x, n); x = x.Parent {
+				t.js.Dispatch(x, "mouseleave", out)
+			}
+		}
+		if n != nil && t.js != nil {
+			in := maps.Clone(init)
+			if was != nil {
+				in["relatedTarget"] = was
+			}
+			t.js.Dispatch(n, "mouseover", in)
+			var enter []*html.Node
+			for x := n; x != nil && x.Type == html.ElementNode && !contains(x, was); x = x.Parent {
+				enter = append(enter, x)
+			}
+			for i := len(enter) - 1; i >= 0 && t.js != nil; i-- {
+				t.js.Dispatch(enter[i], "mouseenter", in)
+			}
+		}
+	}
+	if n != nil && t.js != nil {
+		t.js.Dispatch(n, "mousemove", init)
+	}
+}
+
+// contains tells whether b is a or below it.
+func contains(a, b *html.Node) bool {
+	for ; b != nil; b = b.Parent {
+		if a == b {
+			return true
+		}
+	}
+	return false
+}
+
+// KeyEvent is a key that went down or up, for the scripts.
+type KeyEvent struct {
+	// Key is what the key types, as "a" or "A", or its name, as "Enter"
+	// or "ArrowLeft", as KeyboardEvent.key has it.
+	Key string
+	// Code is the key on the keyboard, as "KeyA"; KeyCode is the legacy
+	// keyCode, the virtual key of Windows. Key gives them when they are
+	// not set.
+	Code    string
+	KeyCode int
+	Ctrl    bool
+	Shift   bool
+	Alt     bool
+	Meta    bool
+	Repeat  bool
+}
+
+// keyCodes are the keyCodes of the keys that do not type.
+var keyCodes = map[string]int{
+	"Backspace": 8, "Tab": 9, "Enter": 13, "Shift": 16, "Control": 17, "Alt": 18, "Pause": 19, "CapsLock": 20,
+	"Escape": 27, " ": 32, "PageUp": 33, "PageDown": 34, "End": 35, "Home": 36, "ArrowLeft": 37, "ArrowUp": 38,
+	"ArrowRight": 39, "ArrowDown": 40, "Insert": 45, "Delete": 46, "Meta": 91, "ContextMenu": 93,
+	";": 186, "=": 187, ",": 188, "-": 189, ".": 190, "/": 191, "`": 192, "[": 219, "\\": 220, "]": 221, "'": 222,
+}
+
+func init() {
+	for i := 1; i <= 12; i++ {
+		keyCodes["F"+strconv.Itoa(i)] = 111 + i
+	}
+}
+
+// fill sets the code and keyCode of the key from what it types.
+func (k *KeyEvent) fill() {
+	r := []rune(k.Key)
+	char := len(r) == 1
+	if k.KeyCode == 0 {
+		switch {
+		case char && 'a' <= unicode.ToLower(r[0]) && unicode.ToLower(r[0]) <= 'z':
+			k.KeyCode = int(unicode.ToUpper(r[0]))
+		case char && '0' <= r[0] && r[0] <= '9':
+			k.KeyCode = int(r[0])
+		default:
+			k.KeyCode = keyCodes[k.Key]
+		}
+	}
+	if k.Code == "" {
+		switch {
+		case k.KeyCode >= 'A' && k.KeyCode <= 'Z':
+			k.Code = "Key" + string(rune(k.KeyCode))
+		case k.KeyCode >= '0' && k.KeyCode <= '9':
+			k.Code = "Digit" + string(rune(k.KeyCode))
+		case k.Key == " ":
+			k.Code = "Space"
+		case k.Key == "Shift" || k.Key == "Control" || k.Key == "Alt" || k.Key == "Meta":
+			k.Code = k.Key + "Left"
+		case !char:
+			k.Code = k.Key
+		}
+	}
+}
+
+// Key tells the scripts that a key went down or up in text field n, or in
+// the page for nil: they hear keydown and, for a key that types,
+// keypress, or keyup. It reports whether they cancelled it; the browser
+// then does nothing with the key.
+func (b *Browser) Key(n *html.Node, down bool, k KeyEvent) (cancelled bool) {
+	t := b.cur
+	if t == nil || t.js == nil || k.Key == "" {
+		return false
+	}
+	k.fill()
+	b.view.FlushEdits()
+	if n == nil {
+		n = t.js.Focused()
+	} else {
+		b.inField = true
+		defer func() {
+			b.inField = false
+			if b.clearLate {
+				// After the field is done with the key.
+				b.clearLate = false
+				b.win.Post(b.view.ClearEdits)
+			}
+		}()
+	}
+	if n == nil {
+		return false
+	}
+	init := map[string]any{"key": k.Key, "code": k.Code, "keyCode": k.KeyCode, "which": k.KeyCode, "ctrlKey": k.Ctrl,
+		"shiftKey": k.Shift, "altKey": k.Alt, "metaKey": k.Meta, "repeat": k.Repeat}
+	if !down {
+		return t.js.Dispatch(n, "keyup", init)
+	}
+	if t.js.Dispatch(n, "keydown", init) {
+		return true
+	}
+	r := []rune(k.Key)
+	if t.js == nil || k.Ctrl || k.Alt || k.Meta || len(r) != 1 && k.Key != "Enter" {
+		return false
+	}
+	c := 13
+	if len(r) == 1 {
+		c = int(r[0])
+	}
+	init["charCode"], init["keyCode"], init["which"] = c, c, c
+	return t.js.Dispatch(n, "keypress", init)
+}
+
+// FocusField tells the scripts that text field n got the focus, or lost
+// it.
+func (b *Browser) FocusField(n *html.Node, focused bool) {
+	t := b.cur
+	if t == nil || t.js == nil || n == nil || !contains(t.doc.Root, n) {
+		return
+	}
+	// A script that focuses an element knows already.
+	if (t.js.Focused() == n) == focused {
+		return
+	}
+	if focused {
+		t.js.Dispatch(n, "focus", nil)
+		if t.js != nil {
+			t.js.Dispatch(n, "focusin", nil)
+		}
+	} else {
+		b.view.FlushEdits()
+		t.js.Dispatch(n, "blur", nil)
+		if t.js != nil {
+			t.js.Dispatch(n, "focusout", nil)
+		}
+	}
 }

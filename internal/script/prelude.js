@@ -382,11 +382,32 @@
     const ev = new k[0](type, Object.assign({ bubbles: k[1], cancelable: k[2], view: g }, init || {}));
     ev.isTrusted = true;
     if (type === 'focus' || type === 'focusin') active = target;
+    if (type === 'blur' && active === target) active = null;
     if (type === 'readystatechange' || type === 'DOMContentLoaded') {
       // document.readyState changed before
     }
     dispatch(target, ev);
     return ev.defaultPrevented;
+  });
+
+  // __focused returns the node of the element that has the focus, or of
+  // the body.
+  hidden(g, '__focused', () => {
+    const e = document.activeElement || document.documentElement;
+    return e ? e[H] : null;
+  });
+  // __userFocus focuses the element that the user pressed the mouse on,
+  // or what it is in, or takes the focus from the element that has it.
+  hidden(g, '__userFocus', (target) => {
+    for (let e = target; e && e.nodeType === 1; e = e.parentNode) {
+      if (e.disabled) break;
+      if (e.hasAttribute('tabindex') || (/^(A|AREA)$/.test(e.tagName) && e.hasAttribute('href')) || /^(BUTTON|INPUT|SELECT|TEXTAREA|IFRAME)$/.test(e.tagName)) {
+        if (/^(INPUT|TEXTAREA)$/.test(e.tagName) && active === e) return;
+        e.focus();
+        return;
+      }
+    }
+    if (active) active.blur();
   });
 
   // ---- nodes ----

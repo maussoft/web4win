@@ -14,6 +14,7 @@ import (
 	"github.com/maussoft/web4win/internal/engine"
 	"github.com/maussoft/web4win/internal/fetch"
 	"github.com/maussoft/web4win/internal/script"
+	"golang.org/x/net/html"
 )
 
 // Where a link opens.
@@ -68,6 +69,7 @@ type Tab struct {
 	js      *script.Page // the scripts of doc
 	jsDirty bool         // they changed doc since it was laid out
 	jsTitle string       // the title of doc the tab strip shows
+	under   *html.Node   // the element under the mouse, for the scripts
 }
 
 func newTab(b *Browser) *Tab { return &Tab{b: b, zoom: 100, index: -1, shown: -1} }
