@@ -959,7 +959,9 @@ func (s *mcSeg) columns(h float64) ([]float64, float64, int) {
 			}
 		}
 		if j < u.line {
-			if y := s.lineAt(i, j).breakY; y > start+mcEps {
+			// Not where break-before or break-after avoid a break:
+			// that is worse than orphans or widows.
+			if y := s.lineAt(i, j).breakY; y > start+mcEps && !s.avoidAt(y) {
 				return y, true
 			}
 			return u.breakY, false
@@ -1050,6 +1052,16 @@ func (s *mcSeg) columns(h float64) ([]float64, float64, int) {
 		newCol(at, s.end-lim(s.end))
 	}
 	return starts, need, bad
+}
+
+// avoidAt tells that break-before or break-after avoid a break at y.
+func (s *mcSeg) avoidAt(y float64) bool {
+	for _, u := range s.units {
+		if u.avoid && math.Abs(u.breakY-y) <= mcEps {
+			return true
+		}
+	}
+	return false
 }
 
 // lineAt returns the unit of line j of the block of line unit i, which
