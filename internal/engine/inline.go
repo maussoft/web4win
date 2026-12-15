@@ -1895,6 +1895,11 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 		fl.list = append(fl.list, floatBox{r: k.marginBox(), left: k.st.Float == "left", box: k, shape: l.floatShape(k, b.w)})
 		// Relative positioning moves it from where it takes room.
 		dx, dy := relativeOffset(k.st, b.w, b.cssHeight, b.st.Direction == "rtl")
+		// And so does that of the inline boxes it is in.
+		for p := k.inlineParent; p != nil && p != b && p.kind == kInline; p = p.parent {
+			px, py := relativeOffset(p.st, b.w, b.cssHeight, b.st.Direction == "rtl")
+			dx, dy = dx+px, dy+py
+		}
 		shift(k, dx, dy)
 	}
 	tryH := strutH       // the height the line is taken to have beside floats
