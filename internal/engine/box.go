@@ -50,6 +50,7 @@ const (
 // Box is a node of the box tree. Positions are those of the content box,
 // in page coordinates.
 type Box struct {
+	motion   *motionCB   // the containing block of the path of offset-path
 	cb       *[4]float64 // border widths from the collapsing border model
 	cbInset  [4]float64  // the insets on its sides of a cell's own background, see collapse
 	bidiOn   bool        // the lines have right-to-left text: reorder them
@@ -316,6 +317,8 @@ type builder struct {
 	// textStyles holds the styles of the text in elements by the style
 	// of the element, see textStyle.
 	textStyles map[*Style]*Style
+	// motion holds the boxes with offset-path.
+	motion []*Box
 }
 
 // textStyle returns the style of the text in an element with style
@@ -648,7 +651,11 @@ type nodeStyle struct {
 }
 
 func (bd *builder) newBox(kind boxKind, n *html.Node, st *Style) *Box {
-	return &Box{kind: kind, node: n, st: st, cssHeight: -1, colSpan: 1, rowSpan: 1}
+	b := &Box{kind: kind, node: n, st: st, cssHeight: -1, colSpan: 1, rowSpan: 1}
+	if st != nil && st.Motion != nil {
+		bd.motion = append(bd.motion, b)
+	}
+	return b
 }
 
 func kindOf(st *Style) boxKind {

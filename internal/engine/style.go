@@ -243,6 +243,10 @@ type Style struct {
 	ShapeOutside                   *ShapeOutside // shape-outside, nil for none
 	ShapeMargin                    css.Length    // shape-margin
 	ShapeThreshold                 float64       // shape-image-threshold
+	Motion                         *Motion       // offset-path, nil for none
+	OffsetDistance                 css.Length    // offset-distance
+	OffsetPos, OffsetAnchor        OffsetPos     // offset-position and offset-anchor
+	OffsetRotate                   OffsetRotate  // offset-rotate
 	ContainPaint                   bool          // contain: paint clips like overflow
 	containerType                  uint8         // container-type: 1 for inline-size, 3 for size, which contain the size
 	containerNames                 []string      // container-name
@@ -662,7 +666,7 @@ func (s *Style) ownStack() bool {
 // transforms tells that the style transforms the box, or puts those in it
 // in a 3D space.
 func (s *Style) transforms() bool {
-	return s.Transforms != [4]string{} || s.Perspective != "" || s.Preserve3D || s.backPlane
+	return s.Transforms != [4]string{} || s.Motion != nil || s.Perspective != "" || s.Preserve3D || s.backPlane
 }
 
 func (s *Style) outOfFlow() bool { return s.Position == "absolute" || s.Position == "fixed" }
@@ -2111,6 +2115,8 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			s.ClipPath = cp
 			s.BackdropRoot = cp != nil
 		}
+	case "offset-path", "offset-distance", "offset-position", "offset-anchor", "offset-rotate", "offset":
+		s.setOffset(prop, v, baseURL)
 	case "shape-outside":
 		if so, ok := s.parseShapeOutside(v, baseURL); ok {
 			s.ShapeOutside = so
@@ -3183,6 +3189,8 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.ClipPath = p.ClipPath
 	case "border-shape":
 		s.BorderShape = p.BorderShape
+	case "offset-path", "offset-distance", "offset-position", "offset-anchor", "offset-rotate", "offset":
+		s.copyOffset(prop, p)
 	case "shape-outside":
 		s.ShapeOutside = p.ShapeOutside
 	case "shape-margin":

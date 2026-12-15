@@ -93,6 +93,9 @@ func (d *Document) Render(fonts FontSource, vw, vh, scale float64) *Page {
 	vw, vh = l.pvw, l.pvh
 	l.vw, l.vh = vw, vh
 	l.toPhysical(rb, pageMap)
+	for _, b := range bd.motion {
+		l.setMotionCB(b)
+	}
 	if d.containerSizes(rb) && d.cqPass < maxContainerPasses {
 		// The query containers have other sizes than the styles took.
 		d.restyleContainers()
