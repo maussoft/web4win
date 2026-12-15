@@ -2055,7 +2055,7 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 				trim = endLS
 			}
 			trim += l.rubyTrail(it)
-			if it.kind == itText {
+			if it.kind == itText && !edgeAfter(items, i) {
 				if h := l.endHang(it, restEmpty(items[i+1:]), true); h > 0 {
 					trim += h
 				} else {
@@ -2720,6 +2720,22 @@ func (l *layouter) endHang(it *item, blockEnd, overflow bool) float64 {
 		return l.textWidth(it.st, it.font, it.text[len(it.text)-n:])
 	}
 	return 0
+}
+
+// edgeAfter tells whether the end edge of an inline box with borders or
+// padding follows item i, after white space that collapses: the
+// punctuation of i does not hang past it.
+func edgeAfter(items []item, i int) bool {
+	for _, it := range items[i+1:] {
+		switch {
+		case it.kind == itClose && it.box != nil && it.box.b[1]+it.box.p[1]+it.box.b[3]+it.box.p[3] > 0:
+			return true
+		case it.kind == itClose, it.kind == itOpen && it.w == 0, it.kind == itSpace && it.collapsible:
+			continue
+		}
+		return false
+	}
+	return false
 }
 
 // restEmpty tells whether the items have no content: the line that ends
