@@ -5,6 +5,7 @@ package css
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 
 	tcss "github.com/tdewolff/parse/v2/css"
@@ -245,6 +246,10 @@ func decl(prop []byte, toks []tcss.Token) (Decl, bool) {
 	if strings.HasPrefix(d.Prop, "--") {
 		d.Prop = name // custom properties are case sensitive
 	}
+	if d.Prop == "--" || !validVars(toks) {
+		return d, false
+	}
+	toks = lowerVars(toks)
 	v := strings.TrimSpace(tokensText(toks))
 	if !strings.HasPrefix(d.Prop, "--") {
 		v = strings.TrimSpace(valueText(toks))
@@ -256,22 +261,83 @@ func decl(prop []byte, toks []tcss.Token) (Decl, bool) {
 	d.Value = v
 	// A "!" other than that of !important makes the declaration invalid,
 	// as does a string or url() that is not closed.
-	bangs := 0
+	// A custom property takes a "!" in a block or function, as
+	// <declaration-value> says, but no unmatched closing bracket.
+	bangs, top := 0, 0
+	depth := 0
 	for _, t := range toks {
-		if t.TokenType == tcss.BadStringToken || t.TokenType == tcss.BadURLToken {
+		switch t.TokenType {
+		case tcss.BadStringToken, tcss.BadURLToken:
 			return d, false
-		}
-		if t.TokenType == tcss.DelimToken && string(t.Data) == "!" {
-			bangs++
+		case tcss.FunctionToken, tcss.LeftParenthesisToken, tcss.LeftBracketToken, tcss.LeftBraceToken:
+			depth++
+		case tcss.RightParenthesisToken, tcss.RightBracketToken, tcss.RightBraceToken:
+			if depth == 0 {
+				return d, false
+			}
+			depth--
+		case tcss.DelimToken:
+			if string(t.Data) == "!" {
+				bangs++
+				if depth == 0 {
+					top++
+				}
+			}
 		}
 	}
 	if d.Important {
 		bangs--
+		top--
 	}
-	if bangs > 0 && !strings.HasPrefix(d.Prop, "--") {
+	if strings.HasPrefix(d.Prop, "--") || strings.Contains(v, "var(") {
+		// Any tokens, the grammar is checked when var() is substituted.
+		bangs = top
+	}
+	if bangs > 0 {
 		return d, false
 	}
 	return d, d.Prop != ""
+}
+
+// validVars tells whether the var() functions in toks are valid: their
+// name and fallback have no ";" or "!" outside the blocks and functions
+// in them. The name is checked when it is substituted.
+func validVars(toks []tcss.Token) bool {
+	for i, t := range toks {
+		if t.TokenType != tcss.FunctionToken || !strings.EqualFold(string(t.Data), "var(") {
+			continue
+		}
+		end := skipToks(toks, i, len(toks))
+		if toks[end-1].TokenType == tcss.RightParenthesisToken {
+			end--
+		}
+		for k := i + 1; k < end; k = skipToks(toks, k, end) {
+			switch {
+			case toks[k].TokenType == tcss.SemicolonToken,
+				toks[k].TokenType == tcss.DelimToken && string(toks[k].Data) == "!":
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// lowerVars returns toks with the var() functions named in lower case,
+// as the engine looks for them.
+func lowerVars(toks []tcss.Token) []tcss.Token {
+	var out []tcss.Token
+	for i, t := range toks {
+		if t.TokenType == tcss.FunctionToken && string(t.Data) != "var(" && strings.EqualFold(string(t.Data), "var(") {
+			if out == nil {
+				out = slices.Clone(toks)
+			}
+			out[i].Data = []byte("var(")
+		}
+	}
+	if out == nil {
+		return toks
+	}
+	return out
 }
 
 // ParseInline parses the declarations of a style attribute.

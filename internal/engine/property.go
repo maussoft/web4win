@@ -195,7 +195,7 @@ func substituteVars(v string, lookup func(string) (string, bool), depth int) (st
 			return "", false
 		}
 		name, fallback, hasFallback := strings.Cut(v[i+4:j], ",")
-		val, ok := lookup(strings.TrimSpace(name))
+		val, ok := lookup(css.Unescape(strings.TrimSpace(name)))
 		if !ok {
 			if !hasFallback {
 				return "", false
@@ -205,8 +205,28 @@ func substituteVars(v string, lookup func(string) (string, bool), depth int) (st
 			}
 		}
 		b.WriteString(v[:i])
-		b.WriteString(val)
+		writeSubstituted(&b, val, v[j+1:])
 		v = v[j+1:]
+	}
+}
+
+// writeSubstituted writes the value of a var() after what b has, where
+// rest follows it. The tokens of the value stay apart from those around
+// it: a space goes between two that would run together.
+func writeSubstituted(b *strings.Builder, val, rest string) {
+	joins := func(c byte) bool {
+		return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' ||
+			c == '-' || c == '_' || c == '.' || c == '%' || c == '\\' || c >= 0x80
+	}
+	if val == "" {
+		return
+	}
+	if s := b.String(); s != "" && joins(s[len(s)-1]) && joins(val[0]) {
+		b.WriteByte(' ')
+	}
+	b.WriteString(val)
+	if rest != "" && joins(val[len(val)-1]) && (joins(rest[0]) || rest[0] == '(') {
+		b.WriteByte(' ')
 	}
 }
 

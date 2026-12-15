@@ -61,3 +61,19 @@ func TestDisclosureSymbol(t *testing.T) {
 		}
 	}
 }
+
+func TestSubstituteVarsKeepsTokensApart(t *testing.T) {
+	vars := map[string]string{"--a": "orange", "--dash": "-", "--0": "green"}
+	lookup := func(n string) (string, bool) { v, ok := vars[n]; return v, ok }
+	for in, want := range map[string]string{
+		"var(--a)red":       "orange red",
+		"var(--dash)-":      "- -",
+		"1px var(--a), x":   "1px orange, x",
+		"var(--\\30)":       "green",
+		"calc(var(--x, 2))": "calc(2)",
+	} {
+		if got, ok := substituteVars(in, lookup, 0); !ok || got != want {
+			t.Errorf("%q: got %q, %v, want %q", in, got, ok, want)
+		}
+	}
+}

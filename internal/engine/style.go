@@ -724,7 +724,7 @@ func resolveVars(v string, vars map[string]string, depth int) (string, bool) {
 		}
 		inner := v[i+4 : j]
 		name, fallback, hasFallback := strings.Cut(inner, ",")
-		name = strings.TrimSpace(name)
+		name = css.Unescape(strings.TrimSpace(name))
 		val, ok := vars[name]
 		if !ok {
 			if !hasFallback {
@@ -736,7 +736,10 @@ func resolveVars(v string, vars map[string]string, depth int) (string, bool) {
 		if !ok {
 			return "", false
 		}
-		v = v[:i] + val + v[j+1:]
+		var b strings.Builder
+		b.WriteString(v[:i])
+		writeSubstituted(&b, val, v[j+1:])
+		v = b.String() + v[j+1:]
 	}
 }
 
