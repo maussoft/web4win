@@ -260,6 +260,31 @@ func skipToks(toks []tcss.Token, i, end int) int {
 	return end
 }
 
+// blocksValid tells whether the value toks of a property that is not
+// custom has a {}-block only as its entire value, but for !important, as
+// CSS Syntax says.
+func blocksValid(toks []tcss.Token) bool {
+	vals, block := 0, false
+	for i := 0; i < len(toks); i = skipToks(toks, i, len(toks)) {
+		switch t := toks[i]; {
+		case t.TokenType == tcss.WhitespaceToken:
+		case t.TokenType == tcss.DelimToken && string(t.Data) == "!":
+			// !important ends the value.
+			rest := trimSpace(toks[i+1:])
+			if len(rest) == 1 && isKeyword(rest[0], "important") {
+				return !block || vals == 1
+			}
+			vals++
+		default:
+			vals++
+			if t.TokenType == tcss.LeftBraceToken {
+				block = true
+			}
+		}
+	}
+	return !block || vals == 1
+}
+
 // trimSpace returns toks without white space at the start and end.
 func trimSpace(toks []tcss.Token) []tcss.Token {
 	for len(toks) > 0 && toks[0].TokenType == tcss.WhitespaceToken {
@@ -817,18 +842,14 @@ func (p *sheetParser) declaration(i, b int, add func(Decl)) (int, bool) {
 	}
 	start := j + 1
 	end := start
-	hasBlock := false
 	for end < b && p.toks[end].TokenType != tcss.SemicolonToken {
-		if p.toks[end].TokenType == tcss.LeftBraceToken {
-			hasBlock = true
-		}
 		end = p.skip(end, b)
 	}
 	name := p.toks[i].Data
-	if hasBlock && !strings.HasPrefix(string(name), "--") {
+	val := p.toks[start:end]
+	if !strings.HasPrefix(string(name), "--") && !blocksValid(val) {
 		return i, false
 	}
-	val := p.toks[start:end]
 	if p.sh != nil && len(p.sh.Namespaces) > 0 {
 		val = p.attrNamespaces(val)
 	}

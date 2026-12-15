@@ -171,13 +171,10 @@ func (e supportsEnv) supportsDeclaration(toks []tcss.Token) (v, ok bool) {
 		return false, false
 	}
 	val := toks[j+1:]
-	block := false
 	for i := 0; i < len(val); i = skipToks(val, i, len(val)) {
 		switch val[i].TokenType {
 		case tcss.SemicolonToken, tcss.RightParenthesisToken, tcss.RightBracketToken, tcss.RightBraceToken:
 			return false, true // not a single declaration
-		case tcss.LeftBraceToken:
-			block = true
 		}
 	}
 	d, valid := decl(toks[0].Data, val)
@@ -198,7 +195,7 @@ func (e supportsEnv) supportsDeclaration(toks []tcss.Token) (v, ok bool) {
 		}
 		return bangs == 0, true
 	}
-	if block {
+	if !blocksValid(val) {
 		return false, true
 	}
 	if e.ns != nil && !e.attrPrefixes(val) {
