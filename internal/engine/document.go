@@ -1122,18 +1122,17 @@ func (cx *cascader) element(c *html.Node, parent *Style, root bool, legend *bool
 		}
 	}
 	elem := &elemCtx{n: c, xml: d.xml}
-	st := computeStyle(declsFor(buf, inl, h, "", d.baseURL), parent, elem)
+	ix := d.index
+	if cx.tree != nil {
+		ix = cx.tree.index
+	}
+	st := d.animatedStyle(declsFor(buf, inl, h, "", d.baseURL), parent, elem, ix)
 	if link != nil {
-		ix := d.index
-		if cx.tree != nil {
-			ix = cx.tree.index
-		}
 		ix.ctx.visited = link
 		cx.vbuf = cx.match(c, cx.vbuf)
 		ix.ctx.visited = nil
-		st.takeVisited(computeStyle(declsFor(cx.vbuf, inl, h, "", d.baseURL), parent, elem))
+		st.takeVisited(d.animatedStyle(declsFor(cx.vbuf, inl, h, "", d.baseURL), parent, elem, ix))
 	}
-	d.index.animate(st, parent)
 	st.finish(parent)
 	if root {
 		st.blockifyRoot()
@@ -1172,7 +1171,7 @@ func (cx *cascader) element(c *html.Node, parent *Style, root bool, legend *bool
 	d.targetGroups(c, st, d.index.ctx.targetCurrent)
 	if hasPseudo && st.isListItem() {
 		if ds := declsFor(buf, nil, nil, "marker", d.baseURL); len(ds) > 0 {
-			ps := computeStyle(ds, st, elem)
+			ps := d.animatedStyle(ds, st, elem, ix)
 			ps.finish(st)
 			ns.marker = ps
 		}
@@ -1184,7 +1183,7 @@ func (cx *cascader) element(c *html.Node, parent *Style, root bool, legend *bool
 				continue
 			}
 			if which == "first-letter" || which == "first-line" {
-				ps := computeStyle(ds, st, elem)
+				ps := d.animatedStyle(ds, st, elem, ix)
 				ps.finish(st)
 				if which == "first-letter" {
 					ns.firstLetter, ns.letterDecls = ps, ds
@@ -1193,7 +1192,7 @@ func (cx *cascader) element(c *html.Node, parent *Style, root bool, legend *bool
 				}
 				continue
 			}
-			ps := computeStyle(ds, st, elem)
+			ps := d.animatedStyle(ds, st, elem, ix)
 			if ps.Content == nil || len(ps.Content) == 0 && ps.Display == "inline" && ps.Width.Auto && ps.Height.Auto && ps.Clear == "none" && ps.BgColor.IsZero() && ps.BorderWidth == [4]float64{} {
 				if ps.Content == nil {
 					continue
@@ -1203,7 +1202,7 @@ func (cx *cascader) element(c *html.Node, parent *Style, root bool, legend *bool
 			var ms *Style
 			if ps.isListItem() {
 				if ds := declsFor(buf, nil, nil, which+"::marker", d.baseURL); len(ds) > 0 {
-					ms = computeStyle(ds, ps, elem)
+					ms = d.animatedStyle(ds, ps, elem, ix)
 					ms.finish(ps)
 				}
 			}
@@ -1216,7 +1215,7 @@ func (cx *cascader) element(c *html.Node, parent *Style, root bool, legend *bool
 	}
 	if (c.DataAtom == atom.Input || c.DataAtom == atom.Textarea) && htmlElement(c) {
 		if ds := declsFor(buf, nil, nil, "placeholder", d.baseURL); len(ds) > 0 {
-			ps := computeStyle(ds, st, elem)
+			ps := d.animatedStyle(ds, st, elem, ix)
 			ps.finish(st)
 			ns.placeholder = ps
 		}
@@ -1300,7 +1299,7 @@ func (d *Document) detailsContent(n *html.Node, buf []*compiledRule, st *Style, 
 		if len(ds) == 0 {
 			return nil, nil
 		}
-		ps := computeStyle(ds, parent, elem)
+		ps := d.animatedStyle(ds, parent, elem, d.index)
 		ps.finish(parent)
 		return ps, ds
 	}

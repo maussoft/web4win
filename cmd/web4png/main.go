@@ -1,7 +1,9 @@
 // Command web4png renders a web page to a PNG file with the web4win
 // engine and the Go fonts. It is for testing the engine without Windows:
 //
-//	web4png [-w 1024] [-h 768] [-full] URL out.png
+//	web4png [-w 1024] [-h 768] [-full] [-system] URL out.png
+//
+// With -system it uses the fonts of the computer.
 package main
 
 import (
@@ -28,12 +30,13 @@ func main() {
 	h := flag.Int("h", 768, "viewport height")
 	full := flag.Bool("full", false, "the whole page, not only the viewport")
 	scale := flag.Float64("scale", 1, "device pixels per CSS pixel")
+	system := flag.Bool("system", false, "use the installed fonts instead of the Go fonts")
 	links := flag.Bool("links", false, "print the links")
 	dump := flag.Bool("dump", false, "print the box tree")
 	cpuprofile := flag.String("cpuprofile", "", "write a CPU profile of the last render to this file")
 	flag.Parse()
 	if flag.NArg() != 2 {
-		fmt.Fprintln(os.Stderr, "usage: web4png [-w 1024] [-h 768] [-full] URL out.png")
+		fmt.Fprintln(os.Stderr, "usage: web4png [-w 1024] [-h 768] [-full] [-system] URL out.png")
 		os.Exit(2)
 	}
 	target := flag.Arg(0)
@@ -56,6 +59,16 @@ func main() {
 		return
 	}
 	fonts := &raster.Fonts{}
+	if *system {
+		dir, err := os.UserCacheDir()
+		if err == nil {
+			fonts.System, err = raster.LoadSystemFonts(filepath.Join(dir, "web4win"))
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "error:", err)
+			os.Exit(1)
+		}
+	}
 	doc := res.Doc
 	vw, vh := float64(*w)**scale, float64(*h)**scale
 	page := doc.Render(fonts, vw, vh, *scale)

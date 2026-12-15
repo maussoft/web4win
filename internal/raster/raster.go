@@ -1,5 +1,6 @@
-// Package raster paints a page into an image with the Go fonts. It is used
-// to test the engine and to render pages to PNG without Windows.
+// Package raster paints a page into an image in software: with the Go fonts
+// to test the engine and to render pages to PNG without Windows, or with the
+// fonts of the computer. A Canvas paints for the screen.
 package raster
 
 import (
@@ -63,6 +64,9 @@ type Fonts struct {
 	// which Install adds to. A family listed here is used before the Go
 	// fonts.
 	families map[string][]installedFace
+	// System are the fonts of the computer, which are used instead of the
+	// Go fonts. Text in them is placed at fractions of a pixel.
+	System *SystemFonts
 
 	mu     sync.Mutex
 	cache  map[string]*Font
@@ -86,7 +90,8 @@ type Font struct {
 	// goFace is the face of the Go font.
 	sources map[font.Face]otSource
 	goFace  font.Face
-	fs      *Fonts // and the description it was found by, see Scaled
+	fine    bool   // placed at fractions of a pixel
+	fs      *Fonts // where it is from, and the description it was found by, see Scaled
 	by      engine.FontDesc
 }
 
@@ -183,6 +188,11 @@ func (fs *Fonts) Font(d engine.FontDesc) engine.Font {
 	}
 	var parts []part
 	var key strings.Builder
+	addSystem := func(f *systemFace, bold, slant bool, w *engine.WebFont) {
+		parts = append(parts, part{ts: fs.System.load(f), bold: bold, slant: slant, w: w})
+		fmt.Fprintf(&key, "system:%p:%t:%t;", f, bold, slant)
+	}
+	generic := false
 	for i, fam := range d.Family {
 		if i < len(d.Web) && d.Web[i] != nil {
 			for _, w := range d.Web[i] {
@@ -190,6 +200,11 @@ func (fs *Fonts) Font(d engine.FontDesc) engine.Font {
 					if f := fs.Extra[strings.ToLower(w.Local)]; f != nil {
 						parts = append(parts, part{ot: f, w: w})
 						key.WriteString(w.ID + ";")
+					} else if fs.System != nil {
+						if f, _, _, _ := fs.System.find(w.Local, d); f != nil {
+							addSystem(f, w.SynthBold, w.SynthItalic, w)
+							key.WriteString(w.ID + ";")
+						}
 					}
 				} else if f := fs.webFont(w); f != nil {
 					var pal *engine.Palette
@@ -219,12 +234,27 @@ func (fs *Fonts) Font(d engine.FontDesc) engine.Font {
 			fmt.Fprintf(&key, "installed:%s:%p:%t:%t;", lf, f.font, bold, slant)
 			continue
 		}
+		if fs.System != nil {
+			f, bold, slant, gen := fs.System.find(fam, d)
+			if f != nil {
+				addSystem(f, bold, slant, nil)
+			}
+			if generic = gen; generic {
+				break
+			}
+			continue
+		}
 		if lf == "monospace" || strings.Contains(lf, "mono") || strings.Contains(lf, "courier") || strings.Contains(lf, "consolas") {
 			mono = true
 			break
 		}
 		if lf == "serif" || lf == "sans-serif" || systemFamilies[lf] || strings.Contains(lf, "arial") || strings.Contains(lf, "helvetica") || strings.Contains(lf, "times") {
 			break
+		}
+	}
+	if fs.System != nil && !generic {
+		if f, bold, slant, _ := fs.System.find("serif", d); f != nil {
+			addSystem(f, bold, slant, nil)
 		}
 	}
 	// The Go fonts have a regular and a bold face, which the font
@@ -286,7 +316,12 @@ func (fs *Fonts) Font(d engine.FontDesc) engine.Font {
 		}
 		var asp func(string) float64
 		if p.ts != nil {
-			asp = func(m string) float64 { return orDefault(m, tsAspect(p.ts, w, d, m)) }
+			// What a system font has of a web font.
+			if w == nil {
+				w = &engine.WebFont{SynthBold: p.bold, SynthItalic: p.slant}
+			}
+			web := w
+			asp = func(m string) float64 { return orDefault(m, tsAspect(p.ts, web, d, m)) }
 		} else {
 			asp = func(m string) float64 { return orDefault(m, otAspect(p.ot, m)) }
 		}
@@ -295,7 +330,8 @@ func (fs *Fonts) Font(d engine.FontDesc) engine.Font {
 		}
 		var face font.Face
 		if p.ts != nil {
-			face = newTSFace(p.ts, w, d, p.pal, o.Size)
+			face = newTSFace(p.ts, w, d, p.pal, o.Size, fs.System != nil)
+			w = p.w
 		} else {
 			ff, err := opentype.NewFace(p.ot, &o)
 			if err != nil {
@@ -335,6 +371,23 @@ func (fs *Fonts) Font(d engine.FontDesc) engine.Font {
 	}
 	chain.primary = primary
 	var face font.Face = goFace
+	if fs.System != nil {
+		sys, found := fs.System, map[rune]font.Face{}
+		made := map[*systemFace]font.Face{}
+		chain.fallback = func(r rune) font.Face {
+			face, ok := found[r]
+			if !ok {
+				if f, bold, slant := sys.fallback(r, d); f != nil {
+					if face = made[f]; face == nil {
+						face = newTSFace(sys.load(f), &engine.WebFont{SynthBold: bold, SynthItalic: slant}, d, nil, size, true)
+						made[f] = face
+					}
+				}
+				found[r] = face
+			}
+			return face
+		}
+	}
 	if len(chain.faces) > 1 {
 		face = chain
 	}
@@ -344,6 +397,7 @@ func (fs *Fonts) Font(d engine.FontDesc) engine.Font {
 	f.asc, f.desc, f.lineH = faceMetrics(primary, primaryWeb, primarySize)
 	f.xh = float64(primary.Metrics().XHeight) / 64
 	f.web = primaryWeb
+	f.fine = fs.System != nil
 	f.primary = primary
 	f.ulPos, f.ulThick, f.ulOK = ulPos, ulThick, ulOK
 	if len(chain.faces) > 1 {
@@ -429,7 +483,14 @@ func (fs *Fonts) webFont(w *engine.WebFont) *tsfont.Face {
 
 // HasLocal implements engine.LocalFonts: the extra fonts are installed.
 func (fs *Fonts) HasLocal(name string) bool {
-	return fs.Extra[strings.ToLower(name)] != nil
+	if fs.Extra[strings.ToLower(name)] != nil {
+		return true
+	}
+	if fs.System == nil {
+		return false
+	}
+	f, _, _, generic := fs.System.find(name, engine.FontDesc{Weight: 400})
+	return f != nil && !generic
 }
 
 // blankSpaces draws the Unicode spaces that Face lacks as blanks of their
@@ -542,6 +603,9 @@ type chainFace struct {
 	faces   []font.Face
 	webs    []*engine.WebFont // of faces, nil for those that are not web fonts
 	sizes   []float64         // of faces, in pixels
+	// fallback returns a face of another font that has a character, or
+	// nil; it is nil itself when there are no other fonts.
+	fallback func(rune) font.Face
 }
 
 func (f chainFace) pick(r rune) font.Face {
@@ -564,6 +628,11 @@ func (f chainFace) pick(r rune) font.Face {
 		}
 		if first == nil {
 			first = face
+		}
+	}
+	if f.fallback != nil && r >= ' ' && !ignorable(r) {
+		if face := f.fallback(r); face != nil {
+			return face
 		}
 	}
 	// None has it: the missing glyph of the first.
@@ -716,7 +785,7 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
 				// A copy of what is below, so that what blends or
 				// filters a backdrop in it sees that.
 				l := image.NewRGBA64(c.r)
-				draw.Draw(l, c.r, target(), c.r.Min, draw.Src)
+				copyBelow(l, target())
 				c.layer, c.copied = l, true
 				c.mask = image.NewAlpha(c.r)
 				var pts [][2]float64
@@ -933,22 +1002,33 @@ func path(dst draw.Image, pts, hole [][2]float64, c color.NRGBA, aliased bool, m
 	if w <= 0 || h <= 0 || w > 20000 || h > 50000 {
 		return
 	}
-	z := vector.NewRasterizer(w, h)
+	all := append([][][2]float64{pts}, more...)
+	if len(hole) >= 3 {
+		all = append(all, hole)
+	}
+	// The rows between the corners of a box are all the same: only the
+	// first of them is rasterized. Rows from, with n the same after it.
+	from, n := sameRows(all, oy, h)
+	z := vector.NewRasterizer(w, h-n)
 	if !aliased {
 		// In floating point, as the engine draws shadows.
-		z = engine.NewRasterizer(w, h)
+		z = engine.NewRasterizer(w, h-n)
 	}
 	add := func(ps [][2]float64, reverse bool) {
-		if reverse {
-			rev := make([][2]float64, len(ps))
-			for i := range ps {
-				rev[i] = ps[len(ps)-1-i]
+		for i := range ps {
+			p := ps[i]
+			if reverse {
+				p = ps[len(ps)-1-i]
 			}
-			ps = rev
-		}
-		z.MoveTo(float32(ps[0][0]-ox), float32(ps[0][1]-oy))
-		for _, p := range ps[1:] {
-			z.LineTo(float32(p[0]-ox), float32(p[1]-oy))
+			x, y := float32(p[0]-ox), p[1]-oy
+			if y > float64(from) {
+				y -= float64(n)
+			}
+			if i == 0 {
+				z.MoveTo(x, float32(y))
+			} else {
+				z.LineTo(x, float32(y))
+			}
 		}
 		z.ClosePath()
 	}
@@ -974,7 +1054,95 @@ func path(dst draw.Image, pts, hole [][2]float64, c color.NRGBA, aliased bool, m
 			}
 		}
 	}
-	draw.DrawMask(dst, r, image.NewUniform(c), image.Point{}, mask, image.Pt(r.Min.X-int(ox), r.Min.Y-int(oy)), draw.Over)
+	src := image.NewUniform(c)
+	// The mask of a clip, which is new.
+	clip, _ := dst.(*image.Alpha)
+	x0, y0 := int(ox), int(oy)
+	// part draws the rows y to y1 of the shape, from row my of the mask.
+	part := func(m *image.Alpha, y, y1, my int) {
+		pr := image.Rect(r.Min.X, y0+y, r.Max.X, y0+y1).Intersect(r)
+		mp := image.Pt(pr.Min.X-x0, my+pr.Min.Y-y0-y)
+		switch {
+		case pr.Empty():
+		case clip != nil:
+			fillMask(clip, pr, m, mp)
+		default:
+			draw.DrawMask(dst, pr, src, image.Point{}, m, mp, draw.Over)
+		}
+	}
+	if n == 0 {
+		part(mask, 0, h, 0)
+		return
+	}
+	part(mask, 0, from, 0)
+	part(mask, from+n+1, h, from+1)
+	if clip != nil {
+		part(&image.Alpha{Pix: mask.Pix[from*mask.Stride:], Rect: image.Rect(0, 0, w, n+1)}, from, from+n+1, 0)
+		return
+	}
+	// The same rows, one piece for each coverage that is not zero.
+	row := mask.Pix[from*mask.Stride:][:w]
+	for a := 0; a < w; {
+		b := a + 1
+		solid := row[a] == 255
+		for b < w && row[b] != 0 == (row[a] != 0) && (row[b] == 255) == solid {
+			b++
+		}
+		pr := image.Rect(x0+a, y0+from, x0+b, y0+from+n+1).Intersect(r)
+		switch {
+		case row[a] == 0 || pr.Empty():
+		case solid && c.A == 255:
+			draw.Draw(dst, pr, src, image.Point{}, draw.Src)
+		default:
+			// A mask of one row, repeated by its stride of 0.
+			m := &image.Alpha{Pix: row, Rect: image.Rect(0, 0, w, n+1)}
+			draw.DrawMask(dst, pr, src, image.Point{}, m, image.Pt(pr.Min.X-x0, 0), draw.Over)
+		}
+		a = b
+	}
+}
+
+// sameRows finds the most rows of a shape of h rows, whose first is at oy,
+// that only vertical lines cross, so that they are covered the same. It
+// returns the first of them and how many follow it; 0, 0 when they are too
+// few to gain from.
+func sameRows(shapes [][][2]float64, oy float64, h int) (from, n int) {
+	if h < 16 {
+		return 0, 0
+	}
+	// The rows with a corner or a line that is not vertical.
+	used := make([]bool, h)
+	for _, ps := range shapes {
+		for i, p := range ps {
+			q := ps[(i+1)%len(ps)]
+			a, b := p[1]-oy, q[1]-oy
+			if a > b {
+				a, b = b, a
+			}
+			y0, y1 := max(0, int(math.Ceil(a))-1), min(h-1, int(math.Floor(b)))
+			if p[0] != q[0] {
+				for y := y0; y <= y1; y++ {
+					used[y] = true
+				}
+			} else if y0 < h && y1 >= 0 {
+				used[y0], used[y1] = true, true
+			}
+		}
+	}
+	for y := 0; y < h; {
+		e := y
+		for e < h && !used[e] {
+			e++
+		}
+		if e-y-1 > n {
+			from, n = y, e-y-1
+		}
+		y = e + 1
+	}
+	if n < 8 {
+		return 0, 0
+	}
+	return from, n
 }
 
 func ellipse(r engine.Rect, sx, sy float64) [][2]float64 {
@@ -1115,6 +1283,37 @@ func maskOf(r image.Rectangle, mask *engine.Mask, sx, sy, sx0, sy0 float64, alph
 	return m
 }
 
+// copyBelow fills l with what is at the same place in src.
+func copyBelow(l *image.RGBA64, src image.Image) {
+	r := l.Rect.Intersect(src.Bounds())
+	if r != l.Rect {
+		draw.Draw(l, l.Rect, src, l.Rect.Min, draw.Src)
+		return
+	}
+	for y := r.Min.Y; y < r.Max.Y; y++ {
+		to := l.Pix[l.PixOffset(r.Min.X, y):][:8*r.Dx()]
+		switch src := src.(type) {
+		case *image.RGBA64:
+			copy(to, src.Pix[src.PixOffset(r.Min.X, y):])
+		case *image.RGBA:
+			for i, v := range src.Pix[src.PixOffset(r.Min.X, y):][:4*r.Dx()] {
+				to[2*i], to[2*i+1] = v, v
+			}
+		default:
+			draw.Draw(l, l.Rect, src, l.Rect.Min, draw.Src)
+			return
+		}
+	}
+}
+
+// fillMask fills r of dst, where it is still empty, with the coverage m
+// from mp.
+func fillMask(dst *image.Alpha, r image.Rectangle, m *image.Alpha, mp image.Point) {
+	for y := r.Min.Y; y < r.Max.Y; y++ {
+		copy(dst.Pix[dst.PixOffset(r.Min.X, y):][:r.Dx()], m.Pix[m.PixOffset(mp.X, mp.Y+y-r.Min.Y):])
+	}
+}
+
 // throughMask puts src on dst in r where the mask m covers it: in
 // between, a mix of the two by the coverage.
 func throughMask(dst draw.Image, r image.Rectangle, src *image.RGBA64, m *image.Alpha) {
@@ -1126,11 +1325,30 @@ func throughMask(dst draw.Image, r image.Rectangle, src *image.RGBA64, m *image.
 			if a == 0 {
 				continue
 			}
-			s := src.RGBA64At(x, y)
 			if a == 255 {
-				dst.Set(x, y, s)
+				// The pixels that are covered whole are copied.
+				e := x + 1
+				for e < r.Max.X && m.Pix[m.PixOffset(e, y)] == 255 {
+					e++
+				}
+				from := src.Pix[src.PixOffset(x, y):][:8*(e-x)]
+				switch dst := dst.(type) {
+				case *image.RGBA64:
+					copy(dst.Pix[dst.PixOffset(x, y):], from)
+				case *image.RGBA:
+					to := dst.Pix[dst.PixOffset(x, y):][:4*(e-x)]
+					for i := range to {
+						to[i] = from[2*i]
+					}
+				default:
+					for ; x < e; x++ {
+						dst.Set(x, y, src.RGBA64At(x, y))
+					}
+				}
+				x = e - 1
 				continue
 			}
+			s := src.RGBA64At(x, y)
 			var b color.RGBA64
 			if d != nil {
 				b = d.RGBA64At(x, y)
@@ -1334,6 +1552,9 @@ func strokeMask(m *image.Alpha, w float64, aliased bool) *image.Alpha {
 // are the scroll position.
 func drawText(dst draw.Image, f *Font, op engine.Op, sx, sy float64) {
 	stroke := op.Width > 0 && op.Stroke.A > 0
+	if b, far := dst.Bounds(), 4*(f.asc+f.desc)+op.Width; op.Y-sy+far < float64(b.Min.Y) || op.Y-sy-far > float64(b.Max.Y) {
+		return // nowhere near
+	}
 	var mask *image.Alpha
 	if f.aliased || stroke {
 		mask = image.NewAlpha(dst.Bounds())
@@ -1347,6 +1568,9 @@ func drawText(dst draw.Image, f *Font, op engine.Op, sx, sy float64) {
 	}
 	d := font.Drawer{Dst: dst, Src: image.NewUniform(rgba(op.Color)), Face: f.face,
 		Dot: fixed.Point26_6{X: fixed.Int26_6(math.Round(op.X-sx) * 64), Y: fixed.Int26_6(math.Round(op.Y-sy) * 64)}}
+	if f.fine {
+		d.Dot.X = fixed.Int26_6(math.Round((op.X - sx) * 64))
+	}
 	if mask != nil {
 		d.Dst, d.Src = mask, image.Opaque
 	}

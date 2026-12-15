@@ -3,9 +3,11 @@
 package ui
 
 import (
+	"fmt"
 	"math"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"unsafe"
 
 	"github.com/maussoft/web4win/internal/engine"
@@ -19,6 +21,10 @@ var procAddFontMemResourceEx = gdi32.NewProc("AddFontMemResourceEx")
 // GDI fonts. GDI draws all the text of a font with one face: the first
 // face of the first family with web fonts that has the space in its
 // unicode-range. The faces for other characters are not used.
+
+// webSeq numbers the web fonts of the process, as GDI finds the first of
+// two fonts with the same name.
+var webSeq atomic.Int32
 
 // webFace is a web font installed for the process.
 type webFace struct {
@@ -59,24 +65,41 @@ func pickWeb(d engine.FontDesc) (*engine.WebFont, []string) {
 	return web, rest
 }
 
-// install installs the font of w and returns its face name, "" when GDI
-// does not take it.
-func (fs *gdiFonts) install(w *engine.WebFont) (webFace, bool) {
+// webKey tells installed web fonts apart: the data of the font, and for a
+// variable font its place on its axes.
+type webKey struct {
+	data *byte
+	axes string
+}
+
+// install installs the font of w for text of d and returns its face name,
+// "" when GDI does not take it. A variable font is installed once for each
+// weight and other axes that the page uses.
+func (fs *gdiFonts) install(w *engine.WebFont, d engine.FontDesc) (webFace, bool) {
 	if w.Data == nil {
 		name, ok := fs.installed[strings.ToLower(w.Local)]
 		return webFace{name: name}, ok
 	}
 	if fs.web == nil {
-		fs.web = map[*byte]webFace{}
+		fs.web = map[webKey]webFace{}
 	}
-	k := &w.Data[0]
+	k := webKey{data: &w.Data[0]}
+	axes := webfont.AxesOf(w.Data, w.Axes(d))
+	if axes != nil {
+		k.axes = fmt.Sprint(axes)
+	}
 	if f, ok := fs.web[k]; ok {
 		return f, f.name != ""
 	}
-	fs.webSeq++
-	name := "web4win font " + strconv.Itoa(fs.webSeq)
-	f := webFace{info: webfont.ReadInfo(w.Data)}
-	if data, err := webfont.Rename(w.Data, name); err == nil {
+	name := "web4win font " + strconv.Itoa(int(webSeq.Add(1)))
+	src := w.Data
+	if axes != nil {
+		if data, ok := webfont.Instance(w.Data, axes); ok {
+			src = data
+		}
+	}
+	f := webFace{info: webfont.ReadInfo(src)}
+	if data, err := webfont.Rename(src, name); err == nil {
 		var n uint32
 		h, _, _ := procAddFontMemResourceEx.Call(uintptr(unsafe.Pointer(&data[0])), uintptr(len(data)), 0, uintptr(unsafe.Pointer(&n)))
 		if h != 0 && n > 0 {
@@ -91,7 +114,7 @@ func (fs *gdiFonts) install(w *engine.WebFont) (webFace, bool) {
 
 // webFont creates the GDI font of a web font.
 func (fs *gdiFonts) webFont(d engine.FontDesc, w *engine.WebFont) engine.Font {
-	face, ok := fs.install(w)
+	face, ok := fs.install(w, d)
 	if !ok {
 		return nil
 	}
@@ -113,7 +136,7 @@ func (fs *gdiFonts) webFont(d engine.FontDesc, w *engine.WebFont) engine.Font {
 	}
 	italic = italic || w.SynthItalic
 	key := "web:" + face.name + "|" + itoa(int(px)) + "|" + itoa(int(weight)) + "|" + map[bool]string{true: "i"}[italic] +
-		"|" + strconv.FormatFloat(w.Ascent, 'f', -1, 64) + "|" + strconv.FormatFloat(w.Descent, 'f', -1, 64) + "|" + strconv.FormatFloat(w.LineGap, 'f', -1, 64)
+		"|" + strconv.FormatFloat(w.Ascent, 'f', -1, 64) + "|" + strconv.FormatFloat(w.Descent, 'f', -1, 64) + "|" + strconv.FormatFloat(w.LineGap, 'f', -1, 64) + "|" + d.Lang
 	if f, ok := fs.cache[key]; ok {
 		return f
 	}
@@ -127,7 +150,7 @@ func (fs *gdiFonts) webFont(d engine.FontDesc, w *engine.WebFont) engine.Font {
 	fs.selectFont(h)
 	var tm textMetric
 	procGetTextMetricsW.Call(fs.dc, uintptr(unsafe.Pointer(&tm)))
-	f := &gdiFont{fs: fs, h: h, em: float64(px), asc: float64(tm.Ascent), desc: float64(tm.Descent),
+	f := &gdiFont{fs: fs, h: h, lf: lf, em: float64(px), asc: float64(tm.Ascent), desc: float64(tm.Descent),
 		lineH: float64(tm.Height + tm.ExternalLeading), widths: map[string]float64{}}
 	gap := f.lineH - f.asc - f.desc
 	if w.Ascent >= 0 {

@@ -135,11 +135,22 @@ committed. `run.sh` and `release.sh` generate it.
 unexpectedly, the reason is in `%LOCALAPPDATA%\web4win\crash.log`, or in
 `%LOCALAPPDATA%\bugs4win\diag\web4win` while logging is on in bugs4win.
 
+On Linux there is the start of a version with [GTK](https://gtk.org) 4.12 or
+newer, which has to be installed (`libgtk-4-1` on Debian and Ubuntu; building
+needs no C compiler or header files). It shows pages, with links, scrolling,
+zoom, tabs and the keys of the table above, but has no address bar, tab strip,
+menus or text in form fields yet:
+
+    go run ./cmd/web4win https://example.com
+
 `cmd/web4png` renders a page to a PNG image without Windows, with the Go
 fonts. It is handy for working on the layout engine:
 
     go run ./cmd/web4png -w 1100 -h 800 https://example.com page.png
     go run ./cmd/web4png -full -dump https://example.com page.png
+    go run ./cmd/web4png -system https://example.com page.png
+
+With `-system` it uses the fonts of the computer.
 
 `./release.sh` releases a new version: it raises the version in
 `winres/winres.json`, runs the tests, builds and signs the exes and the MSI
@@ -166,9 +177,11 @@ have.
 | `internal/engine` | The document, the cascade, the box tree, layout and painting to a list of drawing operations |
 | `internal/fetch` | HTTP(S), `data:` and `file:` loading with cookies and charsets |
 | `internal/browser` | Loading a page with its style sheets and images, the start page, downloads |
-| `internal/raster` | Draws the operations into an image with the Go fonts (for tests and web4png) |
+| `internal/raster` | Draws the operations into an image in software, with the Go fonts (for tests and web4png) or the installed fonts |
 | `internal/icons` | The Fluent icons of the toolbar buttons, drawn at the size the screen needs |
-| `internal/ui` | The window: tabs, toolbar, address bar, page view, GDI fonts and painting |
+| `internal/app` | The browser without its window: tabs, navigation, commands, menus and scrolling, with the interfaces that a window implements |
+| `internal/ui` | The window on Windows: tab strip, toolbar, address bar, page view, GDI fonts and painting |
+| `internal/gtkui` | The window on Linux, with GTK and the software painter of `internal/raster` |
 | `internal/svg` | SVG images, drawn with oksvg |
 
 ## Licenses
@@ -178,6 +191,8 @@ web4win is MIT licensed. It uses only libraries that allow commercial use:
 | Library | License |
 | --- | --- |
 | [Windigo](https://github.com/rodrigocfd/windigo) | MIT |
+| [puregotk](https://github.com/jwijenbergh/puregotk) (only on Linux) | MIT |
+| [purego](https://github.com/jwijenbergh/purego) (only on Linux) | Apache-2.0 |
 | [golang.org/x/net](https://pkg.go.dev/golang.org/x/net) (HTML parser, charsets, public suffix list) | BSD-3-Clause |
 | [golang.org/x/image](https://pkg.go.dev/golang.org/x/image) (WebP, BMP, scaling, Go fonts) | BSD-3-Clause |
 | [golang.org/x/sys](https://pkg.go.dev/golang.org/x/sys), [golang.org/x/text](https://pkg.go.dev/golang.org/x/text) | BSD-3-Clause |

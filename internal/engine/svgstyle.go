@@ -38,11 +38,14 @@ type svgWriter struct {
 	// The copies of elements that a <use> draws, see shadowed.
 	shadows map[*xhtml.Node]*xhtml.Node
 	ids     int
-	vp      [2]float64             // the size of the viewport, in user units
-	st      *Style                 // the style of the root, which lengths of CSS are in
-	fr      float64                // the focal radius of the gradient written, as a fraction of its radius
-	defs    strings.Builder        // elements of other files that are referred to
-	defIDs  map[*xhtml.Node]string // the ids of those
+	vp      [2]float64 // the size of the viewport, in user units
+	st      *Style     // the style of the root, which lengths of CSS are in
+	// The properties of SVG that the root inherits, until it is written.
+	inherited map[string]string
+	unitsOf   *css.Units             // the units of st, once asked for
+	fr        float64                // the focal radius of the gradient written, as a fraction of its radius
+	defs      strings.Builder        // elements of other files that are referred to
+	defIDs    map[*xhtml.Node]string // the ids of those
 	// The document of the elements written, when it is an SVG file that a
 	// <use> refers to, and its URL; nil and "" for the page.
 	ext    *xhtml.Node
@@ -172,6 +175,7 @@ func (d *Document) svgMarkup(n *xhtml.Node, st *Style, vw, vh, zoom float64, fon
 		}
 	}
 	if st != nil {
+		w.inherited = st.svg
 		env.color, env.vars, env.fs = st.Color, st.Vars, st.FontSize/max(st.scale, 1e-9)
 		env.hidden = st.Visibility == "hidden" || st.Visibility == "collapse"
 	}
@@ -295,6 +299,11 @@ var svgIDAttr = regexp.MustCompile(`\sid="([^"]*)"`)
 // name, and its environment for its children.
 func (w *svgWriter) props(c *xhtml.Node, env svgEnv) (map[string]string, svgEnv) {
 	props := map[string]string{}
+	if w.inherited != nil {
+		// The root inherits from the elements around it.
+		maps.Copy(props, w.inherited)
+		w.inherited = nil
+	}
 	index := w.rules()
 	if index == nil {
 		return props, env
@@ -309,6 +318,33 @@ func (w *svgWriter) props(c *xhtml.Node, env svgEnv) (map[string]string, svgEnv)
 		inl = css.ParseInline(sa)
 	}
 	ds := declsFor(w.buf, inl, nil, "", w.base())
+	ds = w.d.animateSVG(ds, env.vars, index, func(p string) string {
+		v := ""
+		for _, m := range ds {
+			if m.d.Prop == p && (m.r == nil || !m.r.ua) {
+				v, _ = resolveVars(m.d.Value, env.vars, 0)
+			}
+		}
+		if v == "" {
+			v, _ = getAttr(c, p)
+		}
+		if v != "" {
+			return strings.TrimSpace(v)
+		}
+		switch p {
+		case "font-size":
+			return numStr(env.fs) + "px"
+		case "color":
+			return svgColorString(env.color)
+		case "fill":
+			return "black"
+		case "transform", "clip-path", "filter", "mask":
+			return "none"
+		case "opacity", "fill-opacity", "stroke-opacity", "stop-opacity", "flood-opacity", "stroke-width":
+			return "1"
+		}
+		return ""
+	})
 	vars := env.vars
 	copied := false
 	for _, m := range ds {
@@ -325,6 +361,9 @@ func (w *svgWriter) props(c *xhtml.Node, env svgEnv) (map[string]string, svgEnv)
 				copied = true
 			}
 			vars[p] = m.d.Value
+			continue
+		}
+		if !svgTransformDecl(p, strings.TrimSpace(m.d.Value)) {
 			continue
 		}
 		if p == "font" {
@@ -425,6 +464,7 @@ func (w *svgWriter) props(c *xhtml.Node, env svgEnv) (map[string]string, svgEnv)
 		}
 	}
 	if v, ok := props["font-size"]; ok {
+		v = w.viewportLength("font-size", v, env.fs)
 		if f, ok := svgUserLength(v, env.fs); ok && !strings.HasSuffix(v, "%") {
 			env.fs = f
 		} else if p, ok := strings.CutSuffix(v, "%"); ok {
@@ -470,9 +510,31 @@ func (w *svgWriter) ownFontSize(c *xhtml.Node, props map[string]string, parent f
 	return parent
 }
 
+// units returns the sizes of the units of lengths in user units, for a
+// font size of fs: an inline <svg> is in a page, whose viewport and root
+// font its lengths are in, and its text has the font of the <svg>.
+func (w *svgWriter) units(fs float64) css.Units {
+	if w.st == nil || w.st.scale <= 0 || w.st.FontSize <= 0 {
+		return css.Units{Em: fs, Rem: 16, Ex: fs / 2, VW: w.size[0], VH: w.size[1], Scale: 1}
+	}
+	if w.unitsOf == nil {
+		u := w.st.units()
+		w.unitsOf = &u
+	}
+	u, k, f := *w.unitsOf, 1/w.st.scale, fs/w.st.FontSize
+	u.Scale, u.Em = 1, fs
+	for _, p := range []*float64{&u.Ex, &u.Ch, &u.Ic, &u.Cap, &u.Lh} {
+		*p *= f
+	}
+	for _, p := range []*float64{&u.Rem, &u.Rlh, &u.Rex, &u.Rch, &u.Rcap, &u.Ric, &u.VW, &u.VH, &u.CqW, &u.CqH} {
+		*p *= k
+	}
+	return u
+}
+
 // viewportLength returns the length v of the attribute k in user units when
-// it is in units of the viewport, of which the size is that of the image,
-// or a calculated width or height, else v itself.
+// it is in units of the page, its root font or the font, or it is
+// calculated, else v itself.
 func (w *svgWriter) viewportLength(k, v string, fs float64) string {
 	lv := strings.ToLower(v)
 	if (k == "width" || k == "height") && strings.Contains(lv, "calc(") {
@@ -480,16 +542,23 @@ func (w *svgWriter) viewportLength(k, v string, fs float64) string {
 		if k == "height" {
 			base = w.vp[1]
 		}
-		l, ok := css.ParseLength(v, css.Units{Em: fs, Rem: 16, Ex: fs / 2, VW: w.size[0], VH: w.size[1], Scale: 1})
+		l, ok := css.ParseLength(v, w.units(fs))
 		if !ok || l.Auto {
 			return v
 		}
 		return numStr(l.Resolve(base))
 	}
-	if !strings.Contains(lv, "v") || strings.Contains(lv, "calc(") && strings.Contains(lv, "%") {
+	if strings.Contains(lv, "%") {
 		return v
 	}
-	l, ok := css.ParseLength(v, css.Units{Em: fs, Rem: 16, Ex: fs / 2, VW: w.size[0], VH: w.size[1], Scale: 1})
+	if !strings.Contains(lv, "(") {
+		// Plain numbers and the units that svgUserLength knows.
+		u := strings.TrimLeft(lv, " +-0123456789.")
+		if u = strings.TrimSpace(u); u == "" || u == "px" || u == "em" || !strings.ContainsAny(u, "vrlhxci") {
+			return v
+		}
+	}
+	l, ok := css.ParseLength(v, w.units(fs))
 	if !ok || l.Auto || l.IsPct() {
 		return v
 	}
@@ -580,8 +649,6 @@ func svgValue(p, v string, env svgEnv) (string, bool) {
 		if p == "width" || p == "height" {
 			return "", false
 		}
-	case p == "transform":
-		return svgTransform(v), true
 	case p == "d":
 		if name, args, ok := css.Func(v); ok && strings.EqualFold(name, "path") {
 			return css.Unquote(strings.TrimSpace(args)), true
@@ -646,59 +713,6 @@ func svgShapeLengths(v string) string {
 	return v
 }
 
-// svgTransform writes a CSS transform as an SVG one: without units, and
-// the one-axis functions as two-axis ones.
-func svgTransform(v string) string {
-	if strings.EqualFold(strings.TrimSpace(v), "none") {
-		return ""
-	}
-	var b strings.Builder
-	for _, f := range css.Fields(v) {
-		name, args, ok := css.Func(f)
-		if !ok {
-			return v
-		}
-		var nums []string
-		for _, a := range strings.FieldsFunc(args, func(r rune) bool { return r == ',' || r == ' ' || r == '\t' || r == '\n' }) {
-			la := strings.ToLower(a)
-			switch {
-			case strings.HasSuffix(la, "deg"):
-				a = strings.TrimSuffix(la, "deg")
-			case strings.HasSuffix(la, "grad"):
-				g, _ := strconv.ParseFloat(strings.TrimSuffix(la, "grad"), 64)
-				a = numStr(g * 0.9)
-			case strings.HasSuffix(la, "rad"):
-				r, _ := strconv.ParseFloat(strings.TrimSuffix(la, "rad"), 64)
-				a = numStr(r * 180 / math.Pi)
-			case strings.HasSuffix(la, "turn"):
-				t, _ := strconv.ParseFloat(strings.TrimSuffix(la, "turn"), 64)
-				a = numStr(t * 360)
-			default:
-				if l, ok := svgUserLength(a, 16); ok {
-					a = numStr(l)
-				}
-			}
-			nums = append(nums, a)
-		}
-		switch strings.ToLower(name) {
-		case "translatex":
-			name, nums = "translate", append(nums, "0")
-		case "translatey":
-			name, nums = "translate", append([]string{"0"}, nums...)
-		case "scalex":
-			name, nums = "scale", append(nums, "1")
-		case "scaley":
-			name, nums = "scale", append([]string{"1"}, nums...)
-		case "skew":
-			if len(nums) > 0 {
-				name, nums = "skewX", nums[:1]
-			}
-		}
-		fmt.Fprintf(&b, "%s(%s) ", name, strings.Join(nums, " "))
-	}
-	return strings.TrimSpace(b.String())
-}
-
 // attrs returns the attributes of c with the properties of the cascade
 // over them, in the order of c, the others after.
 func (w *svgWriter) attrs(c *xhtml.Node, props map[string]string, env svgEnv, root bool) [][2]string {
@@ -716,6 +730,7 @@ func (w *svgWriter) attrs(c *xhtml.Node, props map[string]string, env svgEnv, ro
 		out = append(out, [2]string{k, v})
 	}
 	own := c.Attr
+	transform, motion := "", ""
 	parentFS := env.fs
 	fs := w.ownFontSize(c, props, env.fs)
 	if an := svgAnimations(c); an != nil && !root {
@@ -726,9 +741,7 @@ func (w *svgWriter) attrs(c *xhtml.Node, props map[string]string, env svgEnv, ro
 			own = append(own, xhtml.Attribute{Key: k, Val: v})
 		}
 		if an.motion != "" {
-			t := strings.TrimSpace(attrOf(&xhtml.Node{Attr: own}, "transform") + " " + an.motion)
-			own = slices.DeleteFunc(own, func(a xhtml.Attribute) bool { return attrName(a) == "transform" })
-			own = append(own, xhtml.Attribute{Key: "transform", Val: t})
+			motion = an.motion
 		}
 	}
 	for _, a := range own {
@@ -737,12 +750,16 @@ func (w *svgWriter) attrs(c *xhtml.Node, props map[string]string, env svgEnv, ro
 			continue
 		}
 		v := a.Val
-		if root && k == "transform" {
-			// The transform of the root moves its CSS box, see hints.
+		if k == "transform" {
+			// See below; that of the root moves its CSS box, see hints.
+			transform = v
 			continue
 		}
+		if k == "gradientTransform" {
+			v = svgTransformAttr(v)
+		}
 		if root && k == "style" {
-			v = withoutTransform(v)
+			v = withoutBox(v, c.Parent != nil && c.Parent.Type == xhtml.ElementNode)
 		}
 		if k == "clip-path" {
 			v = svgShapeLengths(v)
@@ -774,7 +791,7 @@ func (w *svgWriter) attrs(c *xhtml.Node, props map[string]string, env svgEnv, ro
 		if _, ok := svgProps[p]; !ok && !slices.Contains(svgCSSProps, p) {
 			continue
 		}
-		if root && (p == "width" || p == "height" || p == "transform" || p == "display") {
+		if p == "transform" || root && (p == "width" || p == "height" || p == "display") {
 			continue
 		}
 		if (p == "width" || p == "height") && !slices.Contains([]string{"rect", "image", "foreignObject"}, c.Data) {
@@ -823,7 +840,9 @@ func (w *svgWriter) attrs(c *xhtml.Node, props map[string]string, env svgEnv, ro
 			case "y", "height", "cy", "ry", "y1", "y2":
 				base = w.vp[1]
 			}
-			l, ok := css.ParseLength(v, css.Units{Em: fs, Rem: 16, Ex: fs / 2, VW: w.size[0], VH: w.size[1], AllowUnitless: true, Scale: 1})
+			u := w.units(fs)
+			u.AllowUnitless = true
+			l, ok := css.ParseLength(v, u)
 			if !ok || l.Auto {
 				continue
 			}
@@ -977,14 +996,14 @@ func (w *svgWriter) attrs(c *xhtml.Node, props map[string]string, env svgEnv, ro
 		}
 		out[k][1] = numStr(svg.NonScalingBase + ml*1000)
 	}
-	// A transform turns about its origin.
-	if t, ok := set["transform"]; ok && out[t][1] != "" && !root {
-		origin := props["transform-origin"]
-		if origin == "" {
-			origin = attrOf(c, "transform-origin")
-		}
-		if ox, oy, ok := w.origin(c, out, origin, props["transform-box"]); ok && (ox != 0 || oy != 0) {
-			out[t][1] = fmt.Sprintf("translate(%s %s) %s translate(%s %s)", numStr(ox), numStr(oy), out[t][1], numStr(-ox), numStr(-oy))
+	if _, ok := set["points"]; !ok && (c.Data == "polygon" || c.Data == "polyline") {
+		// Else the renderer takes the numbers that it read last, those
+		// of the transform.
+		add("points", "")
+	}
+	if !root {
+		if t := w.transformOf(c, transform, motion, props, out, env); t != "" {
+			out = append([][2]string{{"transform", t}}, out...)
 		}
 	}
 	return out
@@ -1938,53 +1957,6 @@ func setAttr(attrs [][2]string, k, v string) [][2]string {
 // numStr writes a number of user units in full.
 func numStr(f float64) string { return strconv.FormatFloat(math.Round(f*1e6)/1e6, 'f', -1, 64) }
 
-// origin returns the point that the transform of c turns about, from its
-// transform-origin and transform-box; attrs are its attributes.
-func (w *svgWriter) origin(c *xhtml.Node, attrs [][2]string, origin, box string) (float64, float64, bool) {
-	origin = strings.ToLower(strings.TrimSpace(origin))
-	if origin == "" {
-		return 0, 0, false
-	}
-	// The reference box: the viewport, or the bounding box of a shape.
-	bx, by, bw, bh := 0.0, 0.0, w.vp[0], w.vp[1]
-	if strings.TrimSpace(strings.ToLower(box)) == "fill-box" {
-		var ok bool
-		if bx, by, bw, bh, ok = svgBBox(c.Data, attrs); !ok {
-			return 0, 0, false
-		}
-	}
-	f := strings.Fields(origin)
-	if len(f) == 1 {
-		switch f[0] {
-		case "top", "bottom":
-			f = []string{"center", f[0]}
-		default:
-			f = append(f, "center")
-		}
-	}
-	if f[0] == "top" || f[0] == "bottom" || f[1] == "left" || f[1] == "right" {
-		f[0], f[1] = f[1], f[0]
-	}
-	val := func(v string, base float64) (float64, bool) {
-		switch v {
-		case "left", "top":
-			return 0, true
-		case "center":
-			return base / 2, true
-		case "right", "bottom":
-			return base, true
-		}
-		if p, ok := strings.CutSuffix(v, "%"); ok {
-			f, err := strconv.ParseFloat(p, 64)
-			return f / 100 * base, err == nil
-		}
-		return svgUserLength(v, 16)
-	}
-	x, okx := val(f[0], bw)
-	y, oky := val(f[1], bh)
-	return bx + x, by + y, okx && oky
-}
-
 // svgShapeLength returns the length of the outline of a basic shape, 0
 // when it is not one.
 func svgShapeLength(name string, attrs [][2]string) float64 {
@@ -2064,10 +2036,8 @@ func (w *svgWriter) paint(v string) string {
 		if ref != nil {
 			// A gradient that cannot be drawn, as its transform has no
 			// inverse, is as if it were not there.
-			if t := strings.TrimSpace(attrOf(ref, "gradientTransform")); t != "" {
-				if det, ok := svg.TransformDet(t); ok && math.Abs(det) < 1e-12 {
-					ref = nil
-				}
+			if m, _ := parseSVGTransform(attrOf(ref, "gradientTransform")); math.Abs(m[0]*m[3]-m[1]*m[2]) < 1e-12 {
+				ref = nil
 			}
 		}
 		if ref != nil && ref.Namespace == "svg" && (ref.Data == "linearGradient" || ref.Data == "radialGradient") {
@@ -2108,10 +2078,9 @@ var svgStrokeBox = map[string]bool{"": true, "stroke-box": true, "border-box": t
 // svgShapeBox returns the fill box of the SVG element c of attributes
 // attrs, or its stroke box: of a group, that of its content.
 func svgShapeBox(c *xhtml.Node, attrs [][2]string, stroke bool) (x, y, w, h float64, ok bool) {
-	if c.Data == "g" {
+	if c.Data == "g" || c.Data == "a" || c.Data == "switch" {
 		// The union of the boxes of the children, in the user space of
-		// the group: of those with a transform that keeps boxes upright
-		// only.
+		// the group.
 		x0, y0, x1, y1 := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
 		for k := c.FirstChild; k != nil; k = k.NextSibling {
 			if k.Type != xhtml.ElementNode || k.Namespace != "svg" {
@@ -2126,11 +2095,7 @@ func svgShapeBox(c *xhtml.Node, attrs [][2]string, stroke bool) (x, y, w, h floa
 				return 0, 0, 0, 0, false
 			}
 			if t := strings.TrimSpace(attrOf(k, "transform")); t != "" {
-				tm, ok := svg.TransformMatrix(t)
-				if !ok || (tm[1] != 0 || tm[2] != 0) && (math.Abs(tm[0]) > 1e-9 || math.Abs(tm[3]) > 1e-9) {
-					return 0, 0, 0, 0, false
-				}
-				m := affine(tm)
+				m, _ := parseSVGTransform(t)
 				if o := strings.Fields(attrOf(k, "transform-origin")); len(o) > 0 {
 					ox, ok1 := svgUserLength(o[0], 16)
 					oy, ok2 := svgUserLength(o[len(o)-1], 16)
@@ -2139,9 +2104,8 @@ func svgShapeBox(c *xhtml.Node, attrs [][2]string, stroke bool) (x, y, w, h floa
 					}
 					m = translation2D(ox, oy).then(m).then(translation2D(-ox, -oy))
 				}
-				ax, ay := m.apply(kx, ky)
-				bx, by := m.apply(kx+kw, ky+kh)
-				kx, ky, kw, kh = min(ax, bx), min(ay, by), math.Abs(bx-ax), math.Abs(by-ay)
+				r := mapBounds(m, Rect{kx, ky, kw, kh})
+				kx, ky, kw, kh = r.X, r.Y, r.W, r.H
 			}
 			x0, y0, x1, y1 = min(x0, kx), min(y0, ky), max(x1, kx+kw), max(y1, ky+kh)
 		}
@@ -2374,14 +2338,19 @@ func cssTransformOfSVG(v string) (string, bool) {
 	return strings.Join(out, " "), len(out) > 0
 }
 
-// withoutTransform returns a style attribute without its transform
-// declarations, which the CSS box of an outer svg element has.
-func withoutTransform(style string) string {
+// withoutBox returns a style attribute without the declarations that the
+// CSS box of an outer svg element has: its transform, and for an inline
+// one its background, which the page paints.
+func withoutBox(style string, inline bool) string {
 	var b strings.Builder
 	for _, d := range css.ParseInline(style) {
 		switch strings.ToLower(d.Prop) {
 		case "transform", "translate", "rotate", "scale", "transform-origin", "transform-box":
 			continue
+		case "background", "background-color", "background-image":
+			if inline {
+				continue
+			}
 		}
 		b.WriteString(d.Prop + ":" + d.Value)
 		if d.Important {

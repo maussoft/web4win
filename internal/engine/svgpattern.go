@@ -99,10 +99,8 @@ func (p svgPattern) drawable() bool {
 	if p.content == nil || svgFraction(p.attr["width"]) <= 0 || svgFraction(p.attr["height"]) <= 0 {
 		return false
 	}
-	if t := p.attr["patternTransform"]; t != "" {
-		if det, ok := svg.TransformDet(t); !ok || math.Abs(det) < 1e-12 {
-			return false
-		}
+	if m, _ := parseSVGTransform(p.attr["patternTransform"]); math.Abs(m[0]*m[3]-m[1]*m[2]) < 1e-12 {
+		return false
 	}
 	return true
 }
@@ -263,14 +261,7 @@ func (w *svgWriter) tiles(c *xhtml.Node, attrs [][2]string, p svgPattern, bbox, 
 		}
 		content = fmt.Sprintf("scale(%s %s)", numStr(bbox[2]), numStr(bbox[3]))
 	}
-	pt := identity
-	if t := p.attr["patternTransform"]; t != "" {
-		m, ok := svg.TransformMatrix(t)
-		if !ok {
-			return
-		}
-		pt = affine(m)
-	}
+	pt, _ := parseSVGTransform(p.attr["patternTransform"])
 	inv, ok := pt.invert()
 	if !ok {
 		return

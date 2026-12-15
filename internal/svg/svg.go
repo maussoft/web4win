@@ -314,6 +314,7 @@ func renderAffine(src string, fw, fh float64, part image.Rectangle, units float6
 	src = scaleRe.ReplaceAllString(src, "scale($1 $1)")
 	src = fixColors(src)
 	src, grain := noises(src)
+	src = gradientFractions(src)
 	// Percentages are resolved below, once the viewport is known.
 	icon, err := readIcon(pctRe.ReplaceAllString(src, `$1="0"`))
 	if err != nil {
@@ -633,7 +634,7 @@ func viewBox(s string) [4]float64 {
 }
 
 // pctRe finds a length attribute in percent.
-var pctRe = regexp.MustCompile(`(\s(x|y|width|height|cx|cy|r|rx|ry|x1|x2|y1|y2|stroke-width))\s*=\s*["']([-+0-9.eE]+)%["']`)
+var pctRe = regexp.MustCompile(`(\s(x|y|width|height|cx|cy|r|rx|ry|fx|fy|x1|x2|y1|y2|stroke-width))\s*=\s*["']([-+0-9.eE]+)%["']`)
 
 // readWithPercents reads src with the percentages of the elements in it
 // resolved against a viewport of vw by vh user units.
@@ -655,9 +656,9 @@ func readWithPercents(src string, vw, vh float64) (*oksvg.SvgIcon, error) {
 		}
 		base := math.Hypot(vw, vh) / math.Sqrt2
 		switch sm[2] {
-		case "x", "width", "cx", "rx", "x1", "x2":
+		case "x", "width", "cx", "fx", "rx", "x1", "x2":
 			base = vw
-		case "y", "height", "cy", "ry", "y1", "y2":
+		case "y", "height", "cy", "fy", "ry", "y1", "y2":
 			base = vh
 		}
 		return sm[1] + `="` + strconv.FormatFloat(v*base/100, 'f', -1, 64) + `"`

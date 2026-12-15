@@ -37,8 +37,8 @@ func plainModal(owner ui.Parent, opts *ui.VarOptsModal) *ui.Modal {
 	return wnd
 }
 
-// checkForUpdates runs from the menu; see updatecheck.go.
-func (a *App) checkForUpdates() {
+// CheckForUpdates implements app.Window; see updatecheck.go.
+func (a *App) CheckForUpdates() {
 	checkUpdates(updateHooks{
 		version: a.version,
 		owner:   func() ui.Parent { return a.wnd },

@@ -216,8 +216,9 @@ func (d *Document) frameDoc(n *html.Node) (*Document, frameState) {
 }
 
 // paintFrame paints the document of frame element n into its content box cr,
-// as its viewport: its canvas and what it draws, clipped to the box.
-func (p *painter) paintFrame(n *html.Node, doc *Document, cr Rect) {
+// as its viewport: its canvas and what it draws, clipped to the box, with
+// sc device pixels per CSS pixel.
+func (p *painter) paintFrame(n *html.Node, doc *Document, cr Rect, sc float64) {
 	if cr.W <= 0 || cr.H <= 0 {
 		return
 	}
@@ -228,7 +229,7 @@ func (p *painter) paintFrame(n *html.Node, doc *Document, cr Rect) {
 	if doc.container != container {
 		doc.container, doc.styles = container, nil
 	}
-	page := doc.Render(p.l.fonts, cr.W, cr.H, p.l.scale)
+	page := doc.Render(p.l.fonts, cr.W, cr.H, sc)
 	p.pushClip(cr)
 	defer p.popClip()
 	if !page.canvas.IsZero() {
@@ -352,7 +353,7 @@ func (p *painter) paintFrameset(n *html.Node, r Rect, depth int) {
 				if c.DataAtom == atom.Frameset {
 					p.paintFrameset(c, cell, depth+1)
 				} else if doc, state := p.l.doc.frameDoc(c); state == frameLoaded {
-					p.paintFrame(c, doc, cell)
+					p.paintFrame(c, doc, cell, p.l.scale)
 				}
 			}
 			x += w

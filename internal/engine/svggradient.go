@@ -77,7 +77,7 @@ func gradientAttrs(attrs [][2]string, gs []svgPatternRef) [][2]string {
 		for _, g := range gs[1:] {
 			if v, ok := getAttr(g.n, k); ok {
 				if k == "gradientTransform" {
-					v = svgTransform(v)
+					v = svgTransformAttr(v)
 				}
 				attrs = append(attrs, [2]string{k, v})
 				break

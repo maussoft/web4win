@@ -179,20 +179,13 @@ func validTextOverflow(v string) bool {
 	return true
 }
 
-var transformFuncs = map[string]bool{
-	"matrix": true, "matrix3d": true, "translate": true, "translatex": true, "translatey": true, "translatez": true,
-	"translate3d": true, "scale": true, "scalex": true, "scaley": true, "scalez": true, "scale3d": true, "rotate": true,
-	"rotatex": true, "rotatey": true, "rotatez": true, "rotate3d": true, "skew": true, "skewx": true, "skewy": true,
-	"perspective": true,
-}
-
 var filterFuncs = map[string]bool{
 	"blur": true, "brightness": true, "contrast": true, "drop-shadow": true, "grayscale": true, "hue-rotate": true,
 	"invert": true, "opacity": true, "saturate": true, "sepia": true,
 }
 
 // validFuncList tells whether lv is none or a list of the functions
-// named in funcs, and with url url(), as transform and filter take.
+// named in funcs, and with url url(), as filter takes.
 func validFuncList(lv string, funcs map[string]bool, url bool) bool {
 	if lv == "none" {
 		return true

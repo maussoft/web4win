@@ -1,6 +1,4 @@
-//go:build windows
-
-package ui
+package app
 
 import (
 	"context"
@@ -19,21 +17,21 @@ import (
 
 // Where a link opens.
 const (
-	linkHere = iota
-	linkNewTab
-	linkNewWindow
+	LinkHere = iota
+	LinkNewTab
+	LinkNewWindow
 )
 
-// linkTarget is where a click on a link opens it: Ctrl in a new tab, Shift
+// LinkTarget is where a click on a link opens it: Ctrl in a new tab, Shift
 // in a new window.
-func linkTarget(ctrl, shift bool) int {
+func LinkTarget(ctrl, shift bool) int {
 	switch {
 	case shift:
-		return linkNewWindow
+		return LinkNewWindow
 	case ctrl:
-		return linkNewTab
+		return LinkNewTab
 	}
-	return linkHere
+	return LinkHere
 }
 
 // entry is a page in the history.
@@ -48,10 +46,11 @@ type entry struct {
 // view, which shows the page of the active tab; a tab that is not shown
 // keeps its document and scroll position.
 type Tab struct {
-	a       *App
+	b       *Browser
 	doc     *engine.Document
 	history []entry
 	index   int
+	shown   int // the index of the page shown, which differs from index while going back or forward
 	zoom    int
 	loading bool
 	closed  bool
@@ -67,24 +66,24 @@ type Tab struct {
 	sx, sy  float64 // the scroll position while not shown
 }
 
-func newTab(a *App) *Tab { return &Tab{a: a, zoom: 100, index: -1} }
+func newTab(b *Browser) *Tab { return &Tab{b: b, zoom: 100, index: -1, shown: -1} }
 
-func (t *Tab) active() bool { return t.a.cur == t && !t.closed }
+func (t *Tab) active() bool { return t.b.cur == t && !t.closed }
 
 // changed redraws what shows the state of the tab: its title in the tab
 // strip and, when active, the buttons.
 func (t *Tab) changed() {
 	if t.active() {
-		t.a.updateButtons()
-		t.a.updateTitle()
+		t.b.updateButtons()
+		t.b.updateTitle()
 	}
-	t.a.invalidateStrip()
+	t.b.win.TabsChanged()
 }
 
 func (t *Tab) setStatus(s string) {
 	t.status = s
 	if t.active() {
-		t.a.sbText(0, s)
+		t.b.win.SetStatus(s)
 	}
 }
 
@@ -94,7 +93,7 @@ func (t *Tab) setAddress(s string) {
 	}
 	t.address = s
 	if t.active() {
-		t.a.addr.SetText(s)
+		t.b.addr.SetText(s)
 	}
 }
 
@@ -108,8 +107,8 @@ func (t *Tab) currentURL() string {
 	return ""
 }
 
-// title is the title of the page, or its URL.
-func (t *Tab) title() string {
+// Title is the title of the page, or its URL.
+func (t *Tab) Title() string {
 	if t.doc == nil {
 		if t.loading {
 			return "Loading…"
@@ -128,11 +127,19 @@ func (t *Tab) title() string {
 	return "New tab"
 }
 
-func (t *Tab) scale() float64 { return t.a.dpiScale() * float64(t.zoom) / 100 }
+func (t *Tab) scale() float64 { return t.b.win.Scale() * float64(t.zoom) / 100 }
+
+// saveScroll remembers where the page shown is scrolled to.
+func (t *Tab) saveScroll() {
+	if t.shown >= 0 && t.shown < len(t.history) {
+		t.history[t.shown].scroll = t.scrollY()
+	}
+}
 
 func (t *Tab) scrollY() float64 {
 	if t.active() {
-		return t.a.view.ScrollY()
+		_, y := t.b.view.Scroll()
+		return y
 	}
 	return t.sy
 }
@@ -153,16 +160,16 @@ func (t *Tab) followLink(target string) {
 			base = base[:j]
 		}
 		if target[:i] == base {
-			t.history = t.history[:t.index+1]
-			t.history[t.index].scroll = t.scrollY()
-			t.history = append(t.history, entry{url: target, req: fetch.Request{URL: target}, title: t.doc.Title})
+			t.saveScroll()
+			t.history = append(t.history[:t.index+1], entry{url: target, req: fetch.Request{URL: target}, title: t.doc.Title})
 			t.index++
+			t.shown = t.index
 			t.setAddress(target)
-			t.a.scrollToFragment(target[i+1:])
-			if !t.a.history.Visited(target) {
+			t.b.scrollToFragment(target[i+1:])
+			if !t.b.history.Visited(target) {
 				// The link gets the colour of a visited one.
-				t.a.history.Visit(target)
-				t.a.wnd.Hwnd().SetTimer(timerRender, 120)
+				t.b.history.Visit(target)
+				t.b.win.RenderSoon()
 			}
 			t.changed()
 			return
@@ -178,7 +185,7 @@ func (t *Tab) navigate(req fetch.Request, push bool) {
 	}
 	t.stopRefresh()
 	if t.active() {
-		t.a.sug.hide()
+		t.b.Sug.Hide()
 	}
 	t.seq++
 	seq := t.seq
@@ -190,22 +197,22 @@ func (t *Tab) navigate(req fetch.Request, push bool) {
 	}
 	t.setStatus("Loading " + req.URL)
 	t.changed()
-	a := t.a
+	b := t.b
 	go func() {
 		defer func() {
 			if r := recover(); r != nil {
 				err := fmt.Errorf("web4win failed on this page: %v\n\n%s", r, debug.Stack())
-				a.post(func() { t.loaded(seq, req, &browser.Result{URL: req.URL, Err: err}, push) })
+				b.win.Post(func() { t.loaded(seq, req, &browser.Result{URL: req.URL, Err: err}, push) })
 			}
 		}()
-		res := browser.Load(ctx, a.client, req, func(s string) {
-			a.post(func() {
+		res := browser.Load(ctx, b.client, req, func(s string) {
+			b.win.Post(func() {
 				if seq == t.seq {
 					t.setStatus(s)
 				}
 			})
 		})
-		a.post(func() { t.loaded(seq, req, res, push) })
+		b.win.Post(func() { t.loaded(seq, req, res, push) })
 	}()
 }
 
@@ -228,10 +235,10 @@ func (t *Tab) loaded(seq int, req fetch.Request, res *browser.Result, push bool)
 	}
 	switch {
 	case res.Err != nil && browser.IsExternal(res.Err):
-		shellOpen(uintptr(t.a.wnd.Hwnd()), req.URL)
+		t.b.win.OpenExternal(req.URL)
 		t.setStatus("")
 		t.showAddress()
-		t.a.dropEmpty(t)
+		t.b.dropEmpty(t)
 		return
 	case res.Err != nil && res.Err == context.Canceled:
 		t.setStatus("Stopped")
@@ -240,8 +247,8 @@ func (t *Tab) loaded(seq int, req fetch.Request, res *browser.Result, push bool)
 	case res.Download != nil:
 		t.showAddress()
 		t.setStatus("")
-		t.a.startDownload(res.Download)
-		t.a.dropEmpty(t)
+		t.b.startDownload(res.Download)
+		t.b.dropEmpty(t)
 		return
 	case res.Err != nil:
 		res.Doc = engine.ParseString(errorPage(req.URL, res.Err), req.URL)
@@ -263,12 +270,12 @@ const fontHold = 2 * time.Second
 // page before it stays meanwhile. It returns false when the page uses no
 // web fonts that are still to be loaded.
 func (t *Tab) holdForFonts(seq int, req fetch.Request, res *browser.Result, push bool) bool {
-	a, doc := t.a, res.Doc
-	w, h := a.view.Size()
-	if w <= 0 || h <= 0 || a.fonts == nil || t.navCtx == nil {
+	b, doc := t.b, res.Doc
+	w, h := b.view.Size()
+	if w <= 0 || h <= 0 || b.win.Fonts() == nil || t.navCtx == nil {
 		return false
 	}
-	a.safeRender(doc, w, h, t.scale())
+	b.safeRender(doc, w, h, t.scale())
 	var urls []string
 	requested := map[string]bool{}
 	for _, u := range doc.FontRequests() {
@@ -289,23 +296,23 @@ func (t *Tab) holdForFonts(seq int, req fetch.Request, res *browser.Result, push
 		t.commit(req, res, push, requested)
 	}
 	t.setStatus(fmt.Sprintf("Loading %d fonts", len(urls)))
-	timer := time.AfterFunc(fontHold, func() { a.post(show) })
+	timer := time.AfterFunc(fontHold, func() { b.win.Post(show) })
 	ctx := t.navCtx
 	go func() {
-		browser.LoadFonts(ctx, a.client, urls, doc.URL, func(u string, data []byte) {
-			a.post(func() {
+		browser.LoadFonts(ctx, b.client, urls, doc.URL, func(u string, data []byte) {
+			b.win.Post(func() {
 				if t.doc != doc && seq != t.seq {
 					return
 				}
 				doc.SetFont(u, data)
 				if shown && t.doc == doc && t.active() {
 					// A font that came after the page was shown.
-					a.wnd.Hwnd().SetTimer(timerRender, 120)
+					b.win.RenderSoon()
 				}
 			})
 		})
 		timer.Stop()
-		a.post(show)
+		b.win.Post(show)
 	}()
 	return true
 }
@@ -320,10 +327,7 @@ func fetchable(u string) bool {
 func (t *Tab) commit(req fetch.Request, res *browser.Result, push bool, requested map[string]bool) {
 	t.loading = false
 	t.changed()
-	// Remember where the old page was scrolled to.
-	if t.index >= 0 && t.index < len(t.history) {
-		t.history[t.index].scroll = t.scrollY()
-	}
+	t.saveScroll()
 	e := entry{url: res.URL, req: req, title: res.Doc.Title}
 	e.req.URL = res.URL
 	if req.Method == "POST" {
@@ -341,13 +345,14 @@ func (t *Tab) commit(req fetch.Request, res *browser.Result, push bool, requeste
 		t.history = append(t.history, e)
 		t.index = 0
 	}
+	t.shown = t.index
 	if res.Err == nil {
-		t.a.history.Visit(res.URL)
-		t.a.history.Visit(req.URL) // a link to it may have been redirected
+		t.b.history.Visit(res.URL)
+		t.b.history.Visit(req.URL) // a link to it may have been redirected
 	}
 	t.show(res.Doc, res.URL, scroll, requested)
-	if res.Err == nil && t.a.history.Add(res.URL, res.Doc.Title) {
-		t.a.saveHistory()
+	if res.Err == nil && t.b.history.Add(res.URL, res.Doc.Title) {
+		t.b.saveHistory()
 	}
 }
 
@@ -356,7 +361,7 @@ func (t *Tab) show(doc *engine.Document, u string, scroll float64, requested map
 	if t.imgStop != nil {
 		t.imgStop()
 	}
-	a := t.a
+	b := t.b
 	t.doc = doc
 	t.imgReq = requested
 	if t.imgReq == nil {
@@ -369,18 +374,18 @@ func (t *Tab) show(doc *engine.Document, u string, scroll float64, requested map
 		frag = u[i+1:]
 	}
 	if t.active() {
-		a.render(false)
+		b.Render(false)
 		if scroll > 0 {
-			a.view.ScrollTo(scroll)
+			b.view.ScrollTo(scroll)
 		} else if frag != "" {
-			a.scrollToFragment(frag)
+			b.scrollToFragment(frag)
 		}
-		if focus, _, _ := procGetFocus.Call(); focus != uintptr(a.addr.Hwnd()) || u == "about:home" {
-			if !a.view.FocusFirstField() {
+		if !b.addr.Focused() || u == "about:home" {
+			if !b.view.FocusFirstField() {
 				if u == "about:home" {
-					a.addr.Hwnd().SetFocus()
+					b.addr.Focus()
 				} else {
-					a.view.Hwnd().SetFocus()
+					b.view.Focus()
 				}
 			}
 		}
@@ -388,8 +393,8 @@ func (t *Tab) show(doc *engine.Document, u string, scroll float64, requested map
 		// Laid out once now, for the images it asks for and the place
 		// of the fragment.
 		t.sx, t.sy = 0, 0
-		if w, h := a.view.Size(); w > 0 && h > 0 && a.fonts != nil {
-			page := a.safeRender(doc, w, h, t.scale())
+		if w, h := b.view.Size(); w > 0 && h > 0 && b.win.Fonts() != nil {
+			page := b.safeRender(doc, w, h, t.scale())
 			if scroll > 0 {
 				t.sy = scroll
 			} else if frag != "" {
@@ -411,7 +416,7 @@ func (t *Tab) show(doc *engine.Document, u string, scroll float64, requested map
 		if target != doc.URL || r.Seconds > 0 {
 			seq := t.seq
 			t.refresh = time.AfterFunc(time.Duration(max(1, r.Seconds))*time.Second, func() {
-				a.post(func() {
+				b.win.Post(func() {
 					if t.seq == seq && !t.closed && t.doc == doc {
 						t.navigate(fetch.Request{URL: target, Referer: doc.URL}, false)
 					}
@@ -445,22 +450,22 @@ func (t *Tab) loadImages() {
 	if len(urls) == 0 {
 		return
 	}
-	a, doc, ctx := t.a, t.doc, t.imgCtx
+	b, doc, ctx := t.b, t.doc, t.imgCtx
 	status := fmt.Sprintf("Loading %d images", len(urls))
 	t.setStatus(status)
 	go func() {
-		browser.LoadImages(ctx, a.client, urls, doc.URL, func(u string, img image.Image, data []byte) {
-			a.post(func() {
+		browser.LoadImages(ctx, b.client, urls, doc.URL, func(u string, img image.Image, data []byte) {
+			b.win.Post(func() {
 				if t.doc != doc {
 					return
 				}
 				doc.SetImageData(u, img, data)
 				if t.active() {
-					a.wnd.Hwnd().SetTimer(timerRender, 120)
+					b.win.RenderSoon()
 				}
 			})
 		})
-		a.post(func() {
+		b.win.Post(func() {
 			// Unless something else has been reported since.
 			if t.doc == doc && t.status == status && ctx.Err() == nil {
 				t.setStatus("Done")
@@ -485,15 +490,15 @@ func (t *Tab) loadFrames() {
 	if len(urls) == 0 {
 		return
 	}
-	a, doc, ctx := t.a, t.doc, t.imgCtx
-	go browser.LoadFrameDocs(ctx, a.client, urls, doc.URL, func(u string, d *engine.Document) {
-		a.post(func() {
+	b, doc, ctx := t.b, t.doc, t.imgCtx
+	go browser.LoadFrameDocs(ctx, b.client, urls, doc.URL, func(u string, d *engine.Document) {
+		b.win.Post(func() {
 			if t.doc != doc {
 				return
 			}
 			doc.SetFrame(u, d)
 			if t.active() {
-				a.wnd.Hwnd().SetTimer(timerRender, 120)
+				b.win.RenderSoon()
 			}
 		})
 	})
@@ -515,15 +520,15 @@ func (t *Tab) loadFonts() {
 	if len(urls) == 0 {
 		return
 	}
-	a, doc, ctx := t.a, t.doc, t.imgCtx
-	go browser.LoadFonts(ctx, a.client, urls, doc.URL, func(u string, data []byte) {
-		a.post(func() {
+	b, doc, ctx := t.b, t.doc, t.imgCtx
+	go browser.LoadFonts(ctx, b.client, urls, doc.URL, func(u string, data []byte) {
+		b.win.Post(func() {
 			if t.doc != doc {
 				return
 			}
 			doc.SetFont(u, data)
 			if t.active() {
-				a.wnd.Hwnd().SetTimer(timerRender, 120)
+				b.win.RenderSoon()
 			}
 		})
 	})
@@ -552,26 +557,30 @@ func (t *Tab) reloadPage() {
 	if t.index < 0 {
 		return
 	}
-	t.history[t.index].scroll = t.scrollY()
+	t.saveScroll()
 	t.navigate(t.history[t.index].req, false)
 }
 
+// Loading tells whether the tab is loading a page.
+func (t *Tab) Loading() bool { return t.loading }
+
+func (t *Tab) canBack() bool    { return t.index > 0 }
+func (t *Tab) canForward() bool { return t.index < len(t.history)-1 }
+
 func (t *Tab) goBack() {
-	if t.index > 0 {
+	if t.canBack() {
 		t.goTo(t.index - 1)
 	}
 }
 
 func (t *Tab) goForward() {
-	if t.index < len(t.history)-1 {
+	if t.canForward() {
 		t.goTo(t.index + 1)
 	}
 }
 
 func (t *Tab) goTo(i int) {
-	if t.index >= 0 && t.index < len(t.history) {
-		t.history[t.index].scroll = t.scrollY()
-	}
+	t.saveScroll()
 	t.index = i
 	t.navigate(t.history[i].req, false)
 }

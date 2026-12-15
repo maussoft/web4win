@@ -26,10 +26,12 @@ type layouter struct {
 	doc           *Document
 	fonts         FontSource
 	fcache        map[string]Font
-	combinedSt    map[*Style]*Style // see combinedStyle
-	restyled      bool              // the inline content has other styles for a moment, see itemize
-	freeItems     [][]item          // the room of items that are done with, see itemize
-	posSynth      map[*Style]*Style // the styles of synthesized super- and subscripts, see positionSynth
+	combinedSt    map[*Style]*Style     // see combinedStyle
+	trimFonts     map[trimKey]*trimFont // the fonts of trimmed punctuation, see punctOf
+	blanks        map[blankKey]int      // see blankHalf
+	restyled      bool                  // the inline content has other styles for a moment, see itemize
+	freeItems     [][]item              // the room of items that are done with, see itemize
+	posSynth      map[*Style]*Style     // the styles of synthesized super- and subscripts, see positionSynth
 	vw, vh        float64
 	scale         float64
 	abs           []*Box  // absolutely positioned boxes, laid out at the end
@@ -62,18 +64,21 @@ func (l *layouter) font(st *Style) Font {
 	}
 	d := l.doc.fontDesc(st, l.fonts)
 	d.Size = math.Round(max(1, st.FontSize))
+	mode := st.orientVert()
+	if mode != vertNone && d.Web == nil {
+		d.Lang = st.fx.lang // which font has the ideographs depends on it
+	}
 	var buf [256]byte
 	k := d.appendKey(buf[:0])
-	mode := st.orientVert()
 	if mode != vertNone {
-		k = append(k, '|', 'v', '0'+byte(mode))
+		k = append(append(k, '|', 'v', '0'+byte(mode)), d.Lang...)
 	}
 	f, ok := l.fcache[string(k)]
 	if !ok {
 		f = l.fonts.Font(d)
 		if mode != vertNone {
 			vf := &vertFont{Font: f, up: f, mode: mode, em: d.Size}
-			if d.Web != nil {
+			if _, ok := f.(SubstitutionChecker); ok || d.Web != nil {
 				// With the glyphs of the font for vertical text.
 				d.Features = strings.TrimPrefix(d.Features+",vert=1", ",")
 				vf.up = l.fonts.Font(d)
@@ -1039,7 +1044,7 @@ func (l *layouter) layoutChildren(b *Box, cssH float64, mc *margins, fl *floats,
 	if c := l.clamp; c != nil && cssH >= 0 && b != c.box {
 		c.heights[b] = cssH
 	}
-	if l.spanCtx != nil && (b.establishesBFC() || b.st.Transformed || b.st.Filtered || b.st.ContainPaint || b.st.Cols.containLayout) {
+	if l.spanCtx != nil && (b.establishesBFC() || b.st.transforms() || b.st.Filtered || b.st.ContainPaint || b.st.Cols.containLayout) {
 		// A spanner spans the columns of its own formatting context only.
 		save := l.spanCtx
 		l.spanCtx = nil
@@ -2052,7 +2057,7 @@ func (l *layouter) replacedSize(b *Box, cbW, cbH float64) {
 			// These sizes are of the border box. A form control has a
 			// natural size, not a ratio.
 			if b.ctl == CtlSelect {
-				iw, ih = f.Width(b.imgURL)+28*l.scale, st.lineHeightPx(f.LineHeight())+4*l.scale
+				iw, ih = f.Width(b.imgURL)+28*st.scale, st.lineHeightPx(f.LineHeight())+4*st.scale
 				if st.AppearanceNone {
 					// Without its native look its content box is a
 					// line high.
@@ -2309,7 +2314,7 @@ func (l *layouter) marker(b *Box, lx float64) {
 	base += b.alphaShift(f)
 	if b.markerKind == markerNormal && (st.ListImage != "" || st.ListGradient != nil) {
 		if img, w, h := l.markerImage(st); img != nil {
-			x := lx - w - 7*l.scale // the gap browsers leave after an image marker
+			x := lx - w - 7*st.scale // the gap browsers leave after an image marker
 			b.markerOp = append(b.markerOp, Op{Kind: OpImage, R: Rect{x, base - h, w, h}, Img: img})
 			return
 		}
@@ -2404,10 +2409,10 @@ func (l *layouter) markerImage(st *Style) (image.Image, float64, float64) {
 		if res <= 0 {
 			res = 1
 		}
-		return img, w * l.scale / res, h * l.scale / res
+		return img, w * st.scale / res, h * st.scale / res
 	}
 	w, h, ratio := svg.Natural(si.Src)
-	w, h = w*l.scale, h*l.scale
+	w, h = w*st.scale, h*st.scale
 	switch {
 	case w > 0 && h > 0:
 	case w > 0:
@@ -2425,7 +2430,7 @@ func (l *layouter) markerImage(st *Style) (image.Image, float64, float64) {
 	default:
 		w, h = em, em
 	}
-	if m := l.doc.svgImage(si, int(math.Round(w)), int(math.Round(h)), l.scale, true, st.Dark()); m != nil {
+	if m := l.doc.svgImage(si, int(math.Round(w)), int(math.Round(h)), st.scale, true, st.Dark()); m != nil {
 		return m, w, h
 	}
 	return nil, 0, 0

@@ -1,0 +1,6 @@
+# The reftests of css/css-transforms in the Web Platform Tests that fail, see runWPT.
+css/css-transforms/css-transform-inherit-rotate.html
+css/css-transforms/css-transform-scale-001-manual.html
+css/css-transforms/matrix/svg-matrix-045.html
+css/css-transforms/matrix/svg-matrix-047.html
+css/css-transforms/scale-animation-with-var-001.html

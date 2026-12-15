@@ -24,7 +24,7 @@ import (
 	"golang.org/x/image/vector"
 )
 
-// tsFace is a web font, shaped with its OpenType features and drawn with
+// tsFace is a web font or a font of the system, shaped with its OpenType features and drawn with
 // go-text/typesetting. As a font.Face it draws single characters, for the
 // text that is not shaped.
 type tsFace struct {
@@ -37,9 +37,36 @@ type tsFace struct {
 	italic  bool
 	metrics font.Metrics
 	palette []color.NRGBA // of the color glyphs; nil for none
-	glyphs  map[tsfont.GID]*image.Alpha
+	glyphs  map[glyphKey]*image.Alpha
+	images  map[tsfont.GID]*image.RGBA // the glyphs that are bitmaps in color
+	fine    bool                       // placed at fractions of a pixel
 	shaped  map[string]shaped
 	shaper  *shaping.HarfbuzzShaper
+}
+
+// glyphKey is a glyph at a fraction of a pixel, in quarters.
+type glyphKey struct {
+	gid  tsfont.GID
+	part uint8
+	tone uint8 // see toned
+}
+
+// round rounds a distance along the text to whole pixels, or those of a
+// fine face to 64ths, which add up without error.
+func (f *tsFace) round(v float64) float64 {
+	if f.fine {
+		return math.Round(v*64) / 64
+	}
+	return math.Round(v)
+}
+
+// place splits the place of a glyph into a whole pixel and a fraction.
+func (f *tsFace) place(x float64) (int, uint8) {
+	if !f.fine {
+		return int(math.Round(x)), 0
+	}
+	q := int(math.Floor(x*4 + 0.5))
+	return q >> 2, uint8(q & 3)
 }
 
 // shaped is a run of text shaped into glyphs, in visual order.
@@ -69,11 +96,11 @@ func parseTS(data []byte) *tsfont.Face {
 }
 
 // newTSFace makes a face of a web font at a size, for the font asked for
-// in d.
-func newTSFace(src *tsfont.Face, w *engine.WebFont, d engine.FontDesc, pal *engine.Palette, size float64) *tsFace {
+// in d. A fine face places its glyphs at fractions of a pixel.
+func newTSFace(src *tsfont.Face, w *engine.WebFont, d engine.FontDesc, pal *engine.Palette, size float64, fine bool) *tsFace {
 	// A face of its own: the variations are set on it.
 	face := tsfont.NewFace(src.Font)
-	f := &tsFace{face: face, size: size, glyphs: map[tsfont.GID]*image.Alpha{}, shaped: map[string]shaped{}, shaper: &shaping.HarfbuzzShaper{}}
+	f := &tsFace{face: face, size: size, fine: fine, glyphs: map[glyphKey]*image.Alpha{}, shaped: map[string]shaped{}, shaper: &shaping.HarfbuzzShaper{}}
 	f.scale = size / float64(face.Upem())
 	f.bold, f.italic = w.SynthBold, w.SynthItalic
 	f.feats = append(parseFeatures(w.Features), parseFeatures(d.Features)...)
@@ -103,51 +130,11 @@ func (f *tsFace) underline() (pos, thick float64, ok bool) {
 	return pos, thick, thick > 0
 }
 
-// variations returns the axes of a variable font for d: the weight, width
-// and slant of the style, then font-variation-settings.
+// variations returns the axes of a variable font for d.
 func variations(d engine.FontDesc, w *engine.WebFont) []tsfont.Variation {
-	clamp := func(v float64, r [2]float64) float32 {
-		if r != [2]float64{} {
-			v = max(r[0], min(r[1], v))
-		}
-		return float32(v)
-	}
-	vs := []tsfont.Variation{{Tag: ot.MustNewTag("wght"), Value: clamp(float64(d.Weight), w.WeightRange)}}
-	if d.Stretch > 0 {
-		vs = append(vs, tsfont.Variation{Tag: ot.MustNewTag("wdth"), Value: clamp(d.Stretch, w.StretchRange)})
-	}
-	if d.Italic {
-		// The axis of the style of the face: an italic face is italic,
-		// an oblique one is slanted by the angle asked for, 14 degrees
-		// for italic.
-		switch {
-		case w.Italic:
-			vs = append(vs, tsfont.Variation{Tag: ot.MustNewTag("ital"), Value: 1}, tsfont.Variation{Tag: ot.MustNewTag("slnt"), Value: 0})
-		case w.Slanted:
-			a := max(w.Oblique[0], min(w.Oblique[1], d.Oblique))
-			vs = append(vs, tsfont.Variation{Tag: ot.MustNewTag("ital"), Value: 0}, tsfont.Variation{Tag: ot.MustNewTag("slnt"), Value: float32(-a)})
-		}
-	}
-	if d.OpticalSize > 0 {
-		vs = append(vs, tsfont.Variation{Tag: ot.MustNewTag("opsz"), Value: float32(d.OpticalSize)})
-	}
-	for _, p := range strings.Split(w.Variations+","+d.Variations, ",") {
-		tag, v, ok := strings.Cut(p, "=")
-		if !ok || len(tag) != 4 {
-			continue
-		}
-		x, err := strconv.ParseFloat(v, 32)
-		if err != nil {
-			continue
-		}
-		t := ot.MustNewTag(tag)
-		for i := range vs {
-			if vs[i].Tag == t {
-				vs = append(vs[:i], vs[i+1:]...)
-				break
-			}
-		}
-		vs = append(vs, tsfont.Variation{Tag: t, Value: float32(x)})
+	var vs []tsfont.Variation
+	for _, a := range w.Axes(d) {
+		vs = append(vs, tsfont.Variation{Tag: ot.MustNewTag(a.Tag), Value: float32(a.Value)})
 	}
 	return vs
 }
@@ -185,7 +172,7 @@ func (f *tsFace) has(r rune) bool {
 }
 
 func (f *tsFace) advance(gid tsfont.GID) float64 {
-	return math.Round(float64(f.face.HorizontalAdvance(gid)) * f.scale)
+	return f.round(float64(f.face.HorizontalAdvance(gid)) * f.scale)
 }
 
 // rtlScript tells whether text has characters of a right-to-left
@@ -252,8 +239,8 @@ func (f *tsFace) shapeIn(text string, c engine.Context, ltr bool) shaped {
 		if g.ClusterIndex < start || g.ClusterIndex >= end {
 			continue // of the text around it
 		}
-		adv := math.Round(float64(g.XAdvance) / 64)
-		s.glyphs = append(s.glyphs, shapedGlyph{gid: g.GlyphID, x: math.Round(float64(g.XOffset) / 64), y: -math.Round(float64(g.YOffset) / 64),
+		adv := f.round(float64(g.XAdvance) / 64)
+		s.glyphs = append(s.glyphs, shapedGlyph{gid: g.GlyphID, x: f.round(float64(g.XOffset) / 64), y: -math.Round(float64(g.YOffset) / 64),
 			adv: adv, cluster: g.ClusterIndex, noSpace: g.ClusterIndex < len(runes) && unspaced(runes[g.ClusterIndex])})
 		s.width += adv
 	}
@@ -305,31 +292,77 @@ func scriptRuns(runes []rune, start, end int) []scriptRun {
 
 // mask returns the coverage of a glyph, with the origin of the glyph at
 // 0, 0.
-func (f *tsFace) mask(gid tsfont.GID) *image.Alpha {
-	if m, ok := f.glyphs[gid]; ok {
+func (f *tsFace) mask(gid tsfont.GID) *image.Alpha { return f.maskAt(gid, 0) }
+
+// maskAt is mask with the origin part quarters of a pixel to the right.
+func (f *tsFace) maskAt(gid tsfont.GID, part uint8) *image.Alpha {
+	key := glyphKey{gid, part, 0}
+	if m, ok := f.glyphs[key]; ok {
 		return m
 	}
 	var m *image.Alpha
 	if out, ok := f.face.GlyphDataOutline(gid); ok && len(out.Segments) > 0 {
-		m = f.rasterize(out)
+		m = f.rasterize(out, float64(part)/4)
 	}
 	if m != nil && f.bold {
 		m = embolden(m, f.size)
 	}
 	if len(f.glyphs) > 5000 {
-		f.glyphs = map[tsfont.GID]*image.Alpha{}
+		f.glyphs = map[glyphKey]*image.Alpha{}
 	}
-	f.glyphs[gid] = m
+	f.glyphs[key] = m
 	return m
 }
 
-func (f *tsFace) rasterize(out tsfont.GlyphOutline) *image.Alpha {
+// tones is the number of steps of toneOf.
+const tones = 8
+
+// toneOf returns how light the color of text on the screen is, from 1 for
+// black to tones for white, and 0 when src is not a color.
+func toneOf(src image.Image) int {
+	u, ok := src.(*image.Uniform)
+	if !ok {
+		return 0
+	}
+	c := color.NRGBAModel.Convert(u.C).(color.NRGBA)
+	l := (0.2126*float64(c.R) + 0.7152*float64(c.G) + 0.0722*float64(c.B)) / 255
+	return 1 + int(math.Round(l*(tones-1)))
+}
+
+// toned is maskAt for text on the screen in a color of the tone given, 0
+// for the plain coverage. Coverage blended in sRGB looks thin, light text
+// most of all, so browsers add contrast to it. This adds as much ink as
+// Chromium does on Linux: about 4% to black text and 14% to white.
+func (f *tsFace) toned(gid tsfont.GID, part uint8, tone int) *image.Alpha {
+	m := f.maskAt(gid, part)
+	if m == nil || tone == 0 {
+		return m
+	}
+	key := glyphKey{gid, part, uint8(tone)}
+	if t, ok := f.glyphs[key]; ok {
+		return t
+	}
+	k := toneBlack + (toneWhite-toneBlack)*float64(tone-1)/(tones-1)
+	t := image.NewAlpha(m.Rect)
+	for i, v := range m.Pix {
+		a := float64(v) / 255
+		t.Pix[i] = uint8(math.Round(255 * (a + k*a*(1-a))))
+	}
+	f.glyphs[key] = t
+	return t
+}
+
+// toneBlack and toneWhite are how much toned adds to the half covered
+// pixels of black and of white text.
+const toneBlack, toneWhite = 0.18, 0.57
+
+func (f *tsFace) rasterize(out tsfont.GlyphOutline, dx float64) *image.Alpha {
 	pt := func(p ot.SegmentPoint) (float64, float64) {
 		x, y := float64(p.X)*f.scale, -float64(p.Y)*f.scale
 		if f.italic {
 			x -= y * skew
 		}
-		return x, y
+		return x + dx, y
 	}
 	x0, y0, x1, y1 := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
 	for i := range out.Segments {
@@ -393,10 +426,15 @@ func embolden(src *image.Alpha, size float64) *image.Alpha {
 // It returns the advance.
 func (f *tsFace) draw(dst draw.Image, src image.Image, ct *colorTarget, s shaped, x, y, spacing float64) float64 {
 	start := x
+	tone := 0
+	if _, ok := dst.(*image.Alpha); f.fine && !ok {
+		tone = toneOf(src)
+	}
 	for i, g := range s.glyphs {
-		px, py := int(math.Round(x+g.x)), int(math.Round(y+g.y))
-		if ct != nil && f.drawColor(ct, g.gid, px, py) {
-		} else if m := f.mask(g.gid); m != nil {
+		px, part := f.place(x + g.x)
+		py := int(math.Round(y + g.y))
+		if ct != nil && (f.drawColor(ct, g.gid, px, py) || f.drawBitmap(ct, g.gid, px, py)) {
+		} else if m := f.toned(g.gid, part, tone); m != nil {
 			r := m.Rect.Add(image.Pt(px, py))
 			draw.DrawMask(dst, r, src, image.Point{}, m, m.Rect.Min, draw.Over)
 		}
@@ -419,11 +457,12 @@ func (f *tsFace) Kern(r0, r1 rune) fixed.Int26_6 { return 0 }
 func (f *tsFace) Glyph(dot fixed.Point26_6, r rune) (image.Rectangle, image.Image, image.Point, fixed.Int26_6, bool) {
 	gid, ok := f.nominal(r)
 	adv := fixed.Int26_6(f.advance(gid) * 64)
-	m := f.mask(gid)
+	px, part := f.place(float64(dot.X) / 64)
+	m := f.maskAt(gid, part)
 	if m == nil {
 		return image.Rectangle{}, emptyMask, image.Point{}, adv, ok
 	}
-	dr := m.Rect.Add(image.Pt(dot.X.Round(), dot.Y.Round()))
+	dr := m.Rect.Add(image.Pt(px, dot.Y.Round()))
 	return dr, m, m.Rect.Min, adv, ok
 }
 
@@ -460,7 +499,11 @@ func (f *Font) runs(text string) []textRun {
 	var cur *tsFace
 	for i, r := range text {
 		var ts *tsFace
-		if t, ok := f.chain.pick(r).(*tsFace); ok && (t.has(r) || r == 0xa0 && t.has(' ')) {
+		if cur != nil && cur.fine && (unicode.Is(unicode.Mn, r) || joiner(r)) && cur.has(r) {
+			// Of the fonts of the system most have the joiners: those in
+			// an emoji stay with the font of the emoji.
+			ts = cur
+		} else if t, ok := f.chain.pick(r).(*tsFace); ok && (t.has(r) || r == 0xa0 && t.has(' ')) {
 			ts = t
 		} else if cur != nil && (unicode.Is(unicode.Mn, r) || joiner(r)) {
 			ts = cur // a mark stays with its base
