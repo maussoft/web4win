@@ -51,10 +51,18 @@ func (l *layouter) intrinsic(b *Box) (float64, float64) {
 		return 0, 0
 	}
 	st := b.st
+	p, bw, m := b.p, b.b, b.m
 	l.resolveEdges(b, 0)
 	if b == l.intrAt && l.intrAtW >= 0 && b.cb == nil {
 		b.p[0] = max(0, st.Padding[0].Resolve(l.intrAtW))
 		b.p[2] = max(0, st.Padding[2].Resolve(l.intrAtW))
+	}
+	if b.p != p || b.b != bw || b.m != m {
+		// The last layout of a flex item, which the next one may take
+		// again, has b with the edges it had: in b or around it.
+		for a := b; a != nil; a = a.parent {
+			a.flexLast = flexKey{}
+		}
 	}
 	bp := b.bpH()
 	var mn, mx float64

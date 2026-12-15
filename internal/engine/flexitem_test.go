@@ -50,3 +50,16 @@ func TestFlexOneInAutoColumn(t *testing.T) {
 		t.Fatal(sb.String())
 	}
 }
+
+// Sizing a grid item to its content resolved a percentage padding in it
+// against 0, and the layout of the flex item it is in, taken again from
+// before, kept that padding (theguardian.com: the card images).
+func TestPercentPaddingInFlexInGrid(t *testing.T) {
+	d := ParseString(`<!DOCTYPE html><style>.p{padding-top:50%;position:relative}.p>*{position:absolute;top:0;left:0;width:100%;height:100%}</style>`+
+		`<div style="display:grid"><div><div style="display:flex"><div style="width:400px"><div class=p id=p><span id=s></span></div></div></div></div></div>`, "http://x/")
+	p := d.Render(fakeFonts{}, 1000, 400, 1)
+	pb, s := byID(t, p, "p"), byID(t, p, "s")
+	if pb.p[0] != 200 || s.y != 8 || s.h != 200 {
+		t.Errorf("padding %v, child at %v height %v, want 200, 8 and 200", pb.p[0], s.y, s.h)
+	}
+}
