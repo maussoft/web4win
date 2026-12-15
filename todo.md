@@ -683,12 +683,12 @@ on) with its own list of known failures in
 Found while fixing the above, outside the reftests:
 
 - JavaScript (internal/script, with goja): scripts, events, timers,
-  fetch and XHR run in the app. Open: `getComputedStyle` gives only the
-  inline style, no DOMParser, MutationObserver never reports,
+  fetch and XHR run in the app. Open: MutationObserver never reports,
   IntersectionObserver reports everything as visible, localStorage is not
   kept between runs, `alert` shows in the status bar and `confirm` and
   `prompt` answer no, no ES modules, no canvas drawing, no keyboard,
-  focus and mouse-move events from the window, frames get no scripts.
+  focus and mouse-move events from the window, script changes to the
+  document of a frame do not show, `window[id]` is missing.
   Not yet tried on real Windows. The WPT runner could run testharness.js
   tests through it.
 
@@ -748,7 +748,10 @@ All the suites planned so far run.
 
 ## Other external tests
 
-- **Acid3**: needs much more of the DOM than internal/script has.
+- **Acid3**: the scripts score 98/100 (TestAcid3 with ACID3 set to a copy
+  of the test). Test 35 wants the root not to match :first-child, which
+  Selectors 4 and WPT now say it does; test 46 needs a host that lays out
+  frames. The rendering is not compared with the reference yet.
 - **CSS Zen Garden** designs: render a set of them and compare with
   screenshots from a browser as a real-world check.
 - **A list of popular sites** that work with little JavaScript (Wikipedia,

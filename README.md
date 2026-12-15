@@ -172,7 +172,10 @@ local test server, `internal/raster` renders
 [Acid1](https://www.w3.org/Style/CSS/Test/CSS1/current/test5526c.htm), the
 CSS1 conformance test, and compares it with the reference rendering. All its
 boxes match to the pixel; only the text differs, because of the fonts. Acid2
-and Acid3 need features that web4win does not have.
+needs features that web4win does not have. The scripts of
+[Acid3](http://acid3.acidtests.org/) score 98/100 in `internal/script`
+(set ACID3 to a folder with a copy of the test); its rendering is not
+compared yet.
 
 ## Code
 

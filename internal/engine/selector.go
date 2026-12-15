@@ -66,6 +66,9 @@ type selCtx struct {
 	// whose style sheets the selectors are of, nil for the document.
 	// The host is featureless there, see compound.featureless.
 	host, shadow *html.Node
+	// checked gives the state of a checkbox or radio button that was
+	// changed from that of its checked attribute, for :checked.
+	checked func(n *html.Node) (on, ok bool)
 }
 
 // selector is a complex selector: compounds joined by combinators.
@@ -577,6 +580,11 @@ func (x *simple) matchPseudo(n *html.Node, ctx *selCtx) bool {
 	case "visited":
 		return ctx != nil && ctx.visited == n
 	case "checked":
+		if ctx != nil && ctx.checked != nil && isCheckable(n) {
+			if on, ok := ctx.checked(n); ok {
+				return on
+			}
+		}
 		return isCheckedAttr(n)
 	case "default":
 		if isCheckedAttr(n) {

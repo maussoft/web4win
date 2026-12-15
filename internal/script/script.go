@@ -83,6 +83,7 @@ type Page struct {
 	started       map[*html.Node]bool   // the script elements that ran or load
 	written       map[*html.Node]string // by document.write, to go after the script
 	session       *store
+	docs          documents // the other documents, see documents.go
 
 	ranges []weak.Pointer[liveRange] // see range.go
 	iters  []weak.Pointer[nodeIter]

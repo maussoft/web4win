@@ -3863,4 +3863,436 @@
   };
   g.structuredClone = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
   g.reportError = report;
+
+  // ---- other documents ----
+  // The documents other than the page's: those that scripts make and those
+  // of frames, see documents.go. Their nodes have them as ownerDocument;
+  // the Document getters that are of the page give theirs.
+  {
+    const XHTML = 'http://www.w3.org/1999/xhtml';
+    const SVGNS = 'http://www.w3.org/2000/svg';
+    const proto = Document.prototype;
+    const getter = (k) => Object.getOwnPropertyDescriptor(proto, k).get;
+    // ours makes a getter of Document that is the page's for the page and
+    // get for other documents.
+    const ours = (k, get) => {
+      const page = getter(k);
+      const d = Object.getOwnPropertyDescriptor(proto, k);
+      Object.defineProperty(proto, k, { get() { return this === document ? page.call(this) : get.call(this); }, set: d.set, configurable: true, enumerable: true });
+    };
+    const method = (k, f) => {
+      const page = proto[k];
+      hidden(proto, k, function (...args) {
+        return this === document ? page.apply(this, args) : f.apply(this, args);
+      });
+    };
+    const info = (d) => N.docInfo(d[H]) || { url: 'about:blank', type: 'application/xml', frame: null };
+    const adopt = (n, d) => (n && n[H] !== undefined ? N.adopt(n[H], d[H]) : n);
+
+    def(Node.prototype, 'ownerDocument', function () {
+      return N.owner(this[H]);
+    });
+
+    // XML names and qualified names, for createDocumentType and the like.
+    const start = 'A-Za-z_\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u02FF\u0370-\u037D\u037F-\u1FFF\u200C-\u200D\u2070-\u218F\u2C00-\u2FEF\u3001-\uD7FF\uF900-\uFDCF\uFDF0-\uFFFD';
+    const rest = start + '\\-.0-9\u00B7\u0300-\u036F\u203F-\u2040';
+    const xmlName = new RegExp('^[:' + start + '][:' + rest + ']*$');
+    const qName = new RegExp('^[' + start + '][' + rest + ']*(:[' + start + '][' + rest + ']*)?$');
+    const checkQName = (q) => {
+      if (!xmlName.test(q)) throw new DOMException('the name is not valid', 'InvalidCharacterError');
+      if (!qName.test(q)) throw new DOMException('the name is not a valid qualified name', 'NamespaceError');
+    };
+
+    class DOMImplementation {
+      hasFeature() {
+        return true;
+      }
+      createDocumentType(name, publicId, systemId) {
+        name = String(name);
+        checkQName(name);
+        return N.doctype(name, String(publicId), String(systemId));
+      }
+      createDocument(ns, qname, doctype) {
+        const type = ns === XHTML ? 'application/xhtml+xml' : ns === SVGNS ? 'image/svg+xml' : 'application/xml';
+        const d = N.newDocument(type);
+        if (doctype !== undefined && doctype !== null) d.appendChild(doctype);
+        if (qname !== undefined && qname !== null && String(qname) !== '') d.appendChild(d.createElementNS(ns, qname));
+        return d;
+      }
+      createHTMLDocument(title) {
+        return N.newHTMLDocument(title);
+      }
+    }
+    const implementation = Object.create(DOMImplementation.prototype);
+    def(proto, 'implementation', () => implementation);
+    g.DOMImplementation = DOMImplementation;
+
+    ours('URL', function () {
+      return info(this).url;
+    });
+    ours('documentURI', function () {
+      return info(this).url;
+    });
+    ours('contentType', function () {
+      return info(this).type;
+    });
+    ours('readyState', () => 'complete');
+    ours('defaultView', function () {
+      return windowOf(this);
+    });
+    ours('location', function () {
+      const w = windowOf(this);
+      return w ? w.location : null;
+    });
+    ours('cookie', () => '');
+    ours('domain', function () {
+      const u = N.parseURL(info(this).url);
+      return u ? u.hostname : '';
+    });
+    ours('activeElement', function () {
+      return this.body || this.documentElement;
+    });
+    ours('currentScript', () => null);
+    ours('characterSet', () => 'UTF-8');
+
+    method('createElement', function (name) {
+      name = String(name);
+      const t = info(this).type;
+      const el = t === 'text/html' ? N.create(name, '') : N.create(name, t === 'application/xhtml+xml' ? XHTML : 'null');
+      return adopt(el, this);
+    });
+    for (const k of ['createElementNS', 'createTextNode', 'createComment', 'createDocumentFragment']) {
+      const page = proto[k];
+      method(k, function (...args) {
+        return adopt(page.apply(this, args), this);
+      });
+    }
+    method('createRange', function () {
+      const r = new Range();
+      r.setStart(this, 0);
+      r.setEnd(this, 0);
+      return r;
+    });
+    method('open', function () {
+      N.docOpen(this[H]);
+      return this;
+    });
+    method('write', function (...s) {
+      N.docWrite(this[H], s.join(''));
+    });
+    method('writeln', function (...s) {
+      N.docWrite(this[H], s.join('') + '\n');
+    });
+    method('close', function () {
+      N.docClose(this[H]);
+    });
+    hidden(proto, 'importNode', function (n, deep) {
+      if (N.type(h(n)) === 9) throw new DOMException('a document cannot be imported', 'NotSupportedError');
+      return adopt(n.cloneNode(!!deep), this);
+    });
+    hidden(proto, 'adoptNode', function (n) {
+      if (N.type(h(n)) === 9) throw new DOMException('a document cannot be adopted', 'NotSupportedError');
+      return adopt(n, this);
+    });
+    def(DocumentType.prototype, 'publicId', function () {
+      return N.doctypeId(this[H], 'public');
+    });
+    def(DocumentType.prototype, 'systemId', function () {
+      return N.doctypeId(this[H], 'system');
+    });
+
+    // The computed style of an element of another document.
+    const computedStyle = (el) => {
+      const vals = (el && el[H] !== undefined && N.frameComputed(el[H])) || {};
+      const t = {
+        getPropertyValue: (k) => vals[String(k).toLowerCase()] || '',
+        getPropertyPriority: () => '',
+        item: (i) => Object.keys(vals)[i] || '',
+        get length() {
+          return Object.keys(vals).length;
+        },
+        cssText: '',
+      };
+      return new Proxy(t, {
+        get(o, k) {
+          if (typeof k !== 'string' || k in o) return o[k];
+          const v = vals[k === 'cssFloat' ? 'float' : kebab(k)];
+          return v === undefined ? '' : v;
+        },
+      });
+    };
+
+    // The windows of frames: what they have of their own, and the rest of
+    // the page's.
+    const windows = new WeakMap();
+    const makeWindow = (doc, el) => {
+      const t = new EventTarget();
+      const loc = () => {
+        const u = info(doc).url;
+        const o = N.parseURL(u) || {};
+        o.href = u;
+        o.origin = o.protocol && o.host ? o.protocol + '//' + o.host : 'null';
+        o.toString = () => u;
+        o.assign = o.replace = (v) => {
+          el.src = String(v);
+        };
+        o.reload = () => {};
+        return o;
+      };
+      let w;
+      Object.defineProperties(t, {
+        document: { get: () => (N.frameDoc(el[H]) === doc ? doc : null) },
+        window: { get: () => w },
+        self: { get: () => w },
+        frames: { get: () => w },
+        globalThis: { get: () => w },
+        parent: { get: () => windowOf(el.ownerDocument) || g },
+        top: { get: () => g },
+        frameElement: { get: () => el },
+        location: { get: loc, set: (v) => (el.src = String(v)) },
+        length: { value: 0 },
+        name: { get: () => el.getAttribute('name') || '' },
+      });
+      t.getComputedStyle = (e) => (N.frameComputed(h(e)) ? computedStyle(e) : g.getComputedStyle(e));
+      t.postMessage = (data) => {
+        g.setTimeout(() => __dispatch(w, 'message', { data, origin: g.origin, source: g }), 0);
+      };
+      w = new Proxy(t, {
+        get: (o, k) => (k in o ? o[k] : g[k]),
+        has: (o, k) => k in o || k in g,
+      });
+      return w;
+    };
+    const windowOf = (d) => {
+      if (d === document) return g;
+      if (!d) return null;
+      const f = info(d).frame;
+      if (!f) return null;
+      let w = windows.get(d);
+      if (!w) windows.set(d, (w = makeWindow(d, f)));
+      return w;
+    };
+    // The window of a frame whose document is not the page's to see.
+    const closedWindows = new WeakMap();
+    const otherWindow = (el) => {
+      let w = closedWindows.get(el);
+      if (!w) {
+        w = { postMessage() {}, closed: false, length: 0, parent: g, top: g, frameElement: null, focus() {}, blur() {} };
+        w.window = w.self = w;
+        closedWindows.set(el, w);
+      }
+      return w;
+    };
+    hidden(g, '__frameRun', (doc, code) => {
+      const w = windowOf(doc);
+      new Function('window', 'self', 'document', 'parent', 'top', 'frames', 'location', String(code)).call(w, w, w, doc, w.parent, w.top, w, w.location);
+    });
+
+    reflect(g.HTMLObjectElement, ['data'], 'url');
+    reflect(g.HTMLObjectElement, ['type', 'name', 'width', 'height']);
+    for (const C of [HTMLIFrameElement, g.HTMLObjectElement, g.HTMLEmbedElement]) {
+      def(C.prototype, 'contentDocument', function () {
+        return N.frameDoc(this[H]);
+      });
+      def(C.prototype, 'contentWindow', function () {
+        const d = N.frameDoc(this[H]);
+        if (d) return windowOf(d);
+        return this.isConnected && this.tagName !== 'EMBED' ? otherWindow(this) : null;
+      });
+      hidden(C.prototype, 'getSVGDocument', function () {
+        return this.contentDocument;
+      });
+    }
+
+    g.DOMParser = class {
+      parseFromString(text, type) {
+        type = String(type);
+        if (['text/html', 'text/xml', 'application/xml', 'application/xhtml+xml', 'image/svg+xml'].indexOf(type) < 0) throw new TypeError('DOMParser cannot parse ' + type);
+        return N.parseDocument(String(text), type);
+      }
+    };
+    g.XMLSerializer = class {
+      serializeToString(n) {
+        if (n.nodeType === 9) return Array.prototype.map.call(n.childNodes, (c) => new g.XMLSerializer().serializeToString(c)).join('');
+        if (n.nodeType === 1) return n.outerHTML;
+        if (n.nodeType === 10) return '<!DOCTYPE ' + n.name + '>';
+        return n.nodeType === 8 ? '<!--' + n.data + '-->' : n.textContent;
+      }
+    };
+  }
+
+  // ---- style sheets ----
+  // document.styleSheets and the sheets of <style> and <link>: their rules
+  // are those of the text of the element, which insertRule and deleteRule
+  // change.
+  {
+    class CSSRule {
+      get type() {
+        const t = this.cssText;
+        if (!t.startsWith('@')) return 1;
+        return { '@import': 3, '@media': 4, '@font-face': 5, '@page': 6, '@keyframes': 7, '@namespace': 10, '@supports': 12 }[t.split(/[\s({;]/)[0].toLowerCase()] || 0;
+      }
+      get selectorText() {
+        return this.type === 1 ? this.cssText.slice(0, this.cssText.indexOf('{')).trim() : undefined;
+      }
+    }
+    CSSRule.STYLE_RULE = 1;
+    CSSRule.IMPORT_RULE = 3;
+    CSSRule.MEDIA_RULE = 4;
+    CSSRule.FONT_FACE_RULE = 5;
+    CSSRule.PAGE_RULE = 6;
+    const ruleOf = (sheet, text) => {
+      const r = Object.create(CSSRule.prototype);
+      r.cssText = text;
+      r.parentStyleSheet = sheet;
+      r.parentRule = null;
+      return r;
+    };
+    class CSSStyleSheet {
+      get ownerNode() {
+        return this._owner;
+      }
+      get href() {
+        return this._owner && this._owner.localName === 'link' ? this._owner.href : null;
+      }
+      get type() {
+        return 'text/css';
+      }
+      get title() {
+        return (this._owner && this._owner.getAttribute('title')) || null;
+      }
+      get disabled() {
+        return false;
+      }
+      get parentStyleSheet() {
+        return null;
+      }
+      get ownerRule() {
+        return null;
+      }
+      get media() {
+        const m = (this._owner && this._owner.getAttribute('media')) || '';
+        return { mediaText: m, length: m ? m.split(',').length : 0, toString: () => m };
+      }
+      _texts() {
+        if (this._owner && this._owner.localName === 'style') return N.cssRules(this._owner.textContent);
+        return this._own;
+      }
+      _set(texts) {
+        if (this._owner && this._owner.localName === 'style') this._owner.textContent = texts.join('\n');
+        else this._own = texts;
+      }
+      get cssRules() {
+        if (!this._rules) {
+          const sheet = this;
+          const t = { item: (i) => (i >= 0 && i < sheet._texts().length ? ruleOf(sheet, sheet._texts()[i]) : null) };
+          Object.defineProperty(t, 'length', { get: () => sheet._texts().length });
+          t[Symbol.iterator] = function* () {
+            for (const r of sheet._texts()) yield ruleOf(sheet, r);
+          };
+          hidden(this, '_rules', new Proxy(t, { get: (o, k) => (typeof k === 'string' && /^\d+$/.test(k) ? o.item(+k) || undefined : o[k]) }));
+        }
+        return this._rules;
+      }
+      get rules() {
+        return this.cssRules;
+      }
+      insertRule(rule, index) {
+        const texts = this._texts().slice();
+        index = index === undefined ? 0 : index >>> 0;
+        if (index > texts.length) throw new DOMException('the index is past the rules', 'IndexSizeError');
+        const parsed = N.cssRules(String(rule));
+        if (parsed.length !== 1) throw new DOMException('not one rule', 'SyntaxError');
+        texts.splice(index, 0, parsed[0]);
+        this._set(texts);
+        return index;
+      }
+      deleteRule(index) {
+        const texts = this._texts().slice();
+        index = index >>> 0;
+        if (index >= texts.length) throw new DOMException('no rule there', 'IndexSizeError');
+        texts.splice(index, 1);
+        this._set(texts);
+      }
+      addRule(selector, style, index) {
+        return this.insertRule(selector + ' { ' + style + ' }', index === undefined ? this.cssRules.length : index), -1;
+      }
+      removeRule(index) {
+        this.deleteRule(index === undefined ? 0 : index);
+      }
+    }
+    const sheets = new WeakMap();
+    const sheetOf = (el) => {
+      if (!el.isConnected) return null;
+      if (el.localName === 'link' && !/(^|\s)stylesheet(\s|$)/i.test(el.getAttribute('rel') || '')) return null;
+      let s = sheets.get(el);
+      if (!s) {
+        s = Object.create(CSSStyleSheet.prototype);
+        hidden(s, '_owner', el);
+        hidden(s, '_own', []);
+        sheets.set(el, s);
+      }
+      return s;
+    };
+    def(Document.prototype, 'styleSheets', function () {
+      return list(this.querySelectorAll('style, link').map(sheetOf).filter((s) => s));
+    });
+    def(HTMLStyleElement.prototype, 'sheet', function () {
+      return sheetOf(this);
+    });
+    def(HTMLLinkElement.prototype, 'sheet', function () {
+      return sheetOf(this);
+    });
+    Object.assign(g, { CSSStyleSheet, CSSRule, StyleSheet: CSSStyleSheet, CSSStyleRule: CSSRule });
+  }
+
+  // ---- SVG elements ----
+  // What the SVG DOM gives of some SVG elements: their lengths as animated
+  // lengths, and the characters of text.
+  {
+    const lengthOf = (el, name) => {
+      const value = () => {
+        const v = parseFloat(el.getAttribute(name));
+        return isNaN(v) ? 0 : v;
+      };
+      const len = {
+        get value() {
+          return value();
+        },
+        set value(v) {
+          el.setAttribute(name, String(v));
+        },
+        get valueInSpecifiedUnits() {
+          return value();
+        },
+        get valueAsString() {
+          return el.getAttribute(name) || '0';
+        },
+        unitType: 1,
+      };
+      return { baseVal: len, animVal: len };
+    };
+    const lengths = { rect: ['x', 'y', 'width', 'height', 'rx', 'ry'], svg: ['x', 'y', 'width', 'height'], image: ['x', 'y', 'width', 'height'], use: ['x', 'y', 'width', 'height'], foreignObject: ['x', 'y', 'width', 'height'], circle: ['cx', 'cy', 'r'], ellipse: ['cx', 'cy', 'rx', 'ry'], line: ['x1', 'y1', 'x2', 'y2'] };
+    for (const k of ['x', 'y', 'width', 'height', 'rx', 'ry', 'cx', 'cy', 'r', 'x1', 'y1', 'x2', 'y2']) {
+      Object.defineProperty(SVGElement.prototype, k, {
+        get() {
+          const ks = lengths[this.localName];
+          return ks && ks.indexOf(k) >= 0 ? lengthOf(this, k) : undefined;
+        },
+        configurable: true,
+      });
+    }
+    const texts = ['text', 'tspan', 'textPath'];
+    hidden(SVGElement.prototype, 'getNumberOfChars', function () {
+      if (texts.indexOf(this.localName) < 0) throw new TypeError('not a text content element');
+      return this.textContent.length;
+    });
+    hidden(SVGElement.prototype, 'getComputedTextLength', function () {
+      return this.getBBox().width;
+    });
+    def(SVGElement.prototype, 'ownerSVGElement', function () {
+      for (let n = this.parentNode; n && n.nodeType === 1; n = n.parentNode) if (n.localName === 'svg' && n.namespaceURI === 'http://www.w3.org/2000/svg') return n;
+      return null;
+    });
+  }
 })(globalThis);

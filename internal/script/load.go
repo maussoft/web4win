@@ -53,6 +53,7 @@ func (p *Page) Start() {
 		}
 	}
 	walk(p.doc.Root)
+	p.startFrames(p.doc.Root)
 	jobs := append(now, later...)
 	p.setReadyState("loading")
 	for _, j := range jobs {
@@ -80,8 +81,8 @@ func (p *Page) advance(jobs []*scriptJob) {
 		p.loaded = true
 		p.setReadyState("interactive")
 		p.fire("DOMContentLoaded", false)
-		p.setReadyState("complete")
-		p.fire("load", true)
+		p.fireLoad() // when the frames loaded
+
 	}
 }
 

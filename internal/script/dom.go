@@ -66,7 +66,7 @@ func (p *Page) install() {
 		case html.CommentNode:
 			return vm.ToValue(8)
 		case html.DocumentNode:
-			if must(c, 0) == p.doc.Root {
+			if p.isDocument(must(c, 0)) {
 				return vm.ToValue(9)
 			}
 			return vm.ToValue(11) // a fragment
@@ -166,6 +166,8 @@ func (p *Page) install() {
 		case "", "http://www.w3.org/1999/xhtml":
 			e.Data = strings.ToLower(name)
 			e.DataAtom = atom.Lookup([]byte(e.Data))
+		case "null":
+			e.Namespace, e.Data = "-", name // no namespace
 		default:
 			e.Namespace, e.Data = ns, name
 		}
@@ -228,7 +230,11 @@ func (p *Page) install() {
 		return goja.Undefined()
 	})
 	set("clone", func(c goja.FunctionCall) goja.Value {
-		return wrap(cloneNode(must(c, 0), c.Argument(1).ToBoolean()))
+		x := cloneNode(must(c, 0), c.Argument(1).ToBoolean())
+		if d := p.docOf(must(c, 0)); d != p.doc.Root {
+			p.setOwner(x, d)
+		}
+		return wrap(x)
 	})
 	set("contains", func(c goja.FunctionCall) goja.Value {
 		a, b := must(c, 0), arg(c, 1)
@@ -239,7 +245,7 @@ func (p *Page) install() {
 		}
 		return vm.ToValue(false)
 	})
-	set("inDoc", func(c goja.FunctionCall) goja.Value { return vm.ToValue(p.inDocument(must(c, 0))) })
+	set("inDoc", func(c goja.FunctionCall) goja.Value { return vm.ToValue(p.connected(must(c, 0))) })
 
 	// Text and markup.
 	set("text", func(c goja.FunctionCall) goja.Value { return vm.ToValue(textContent(must(c, 0))) })
@@ -419,7 +425,7 @@ func (p *Page) install() {
 			}
 			return vm.ToValue("")
 		}
-		return vm.ToValue(p.doc.InputValue(x))
+		return vm.ToValue(p.formDoc(x).InputValue(x))
 	})
 	set("setValue", func(c goja.FunctionCall) goja.Value {
 		x, v := must(c, 0), str(c, 1)
@@ -431,18 +437,18 @@ func (p *Page) install() {
 					break
 				}
 			}
-			p.doc.SelectOption(x, idx)
+			p.formDoc(x).SelectOption(x, idx)
 			p.changedNode(x)
 		} else {
-			p.doc.SetValue(x, v)
+			p.formDoc(x).SetValue(x, v)
 		}
 		p.values = true
 		p.changedNode(x)
 		return goja.Undefined()
 	})
-	set("checked", func(c goja.FunctionCall) goja.Value { return vm.ToValue(p.doc.IsChecked(must(c, 0))) })
+	set("checked", func(c goja.FunctionCall) goja.Value { return vm.ToValue(p.formDoc(must(c, 0)).IsChecked(must(c, 0))) })
 	set("setChecked", func(c goja.FunctionCall) goja.Value {
-		p.doc.SetChecked(must(c, 0), c.Argument(1).ToBoolean())
+		p.formDoc(must(c, 0)).SetChecked(must(c, 0), c.Argument(1).ToBoolean())
 		p.values = true
 		p.changedNode(must(c, 0))
 		return goja.Undefined()
@@ -456,7 +462,7 @@ func (p *Page) install() {
 		return vm.ToValue(-1)
 	})
 	set("setSelectedIndex", func(c goja.FunctionCall) goja.Value {
-		p.doc.SelectOption(must(c, 0), int(c.Argument(1).ToInteger()))
+		p.formDoc(must(c, 0)).SelectOption(must(c, 0), int(c.Argument(1).ToInteger()))
 		p.values = true
 		p.changedNode(must(c, 0))
 		return goja.Undefined()
@@ -473,7 +479,7 @@ func (p *Page) install() {
 		return goja.Undefined()
 	})
 	set("reset", func(c goja.FunctionCall) goja.Value {
-		p.doc.ResetForm(must(c, 0))
+		p.formDoc(must(c, 0)).ResetForm(must(c, 0))
 		p.values = true
 		p.changed()
 		return goja.Undefined()
@@ -487,6 +493,9 @@ func (p *Page) install() {
 	set("rect", func(c goja.FunctionCall) goja.Value {
 		if p.dirty {
 			p.flush() // laid out first
+		}
+		if d := p.subdocOf(must(c, 0)); d != nil {
+			return p.subRect(d, must(c, 0))
 		}
 		x, y, w, h, ok := p.host.Rect(must(c, 0))
 		if !ok {
@@ -626,6 +635,7 @@ func (p *Page) install() {
 	p.installTimers(n)
 	p.installNet(n)
 	p.installComputed(n)
+	p.installDocuments(n)
 	vm.Set("__n", n)
 }
 
@@ -873,8 +883,10 @@ func (p *Page) insert(parent, x, before *html.Node) {
 	p.adopted(kids)
 }
 
-// adopted runs the scripts that came into the document.
+// adopted runs the scripts that came into the document, and loads the
+// frames.
 func (p *Page) adopted(kids []*html.Node) {
+	p.adoptKids(kids)
 	for _, k := range kids {
 		if !p.inDocument(k) {
 			continue
@@ -883,6 +895,9 @@ func (p *Page) adopted(kids []*html.Node) {
 		walk = func(x *html.Node) {
 			if x.Type == html.ElementNode && x.DataAtom == atom.Script && x.Namespace == "" {
 				p.inserted(x)
+			}
+			if _, ok := p.frameURL(x); ok {
+				p.loadFrame(x)
 			}
 			for c := x.FirstChild; c != nil; c = c.NextSibling {
 				walk(c)
@@ -905,6 +920,8 @@ func (p *Page) inDocument(n *html.Node) bool {
 func (p *Page) changedNode(n *html.Node) {
 	if p.inDocument(n) {
 		p.changed()
+	} else {
+		p.subdocChanged(n)
 	}
 }
 
@@ -916,6 +933,9 @@ func (p *Page) attrChanged(n *html.Node, key string) {
 	p.sheetChanged(n, false)
 	if n.DataAtom == atom.Script && key == "src" && n.Namespace == "" && p.inDocument(n) {
 		p.inserted(n) // a script without a source gets one
+	}
+	if _, ok := p.frameURL(n); ok && (key == "src" || key == "data" || key == "srcdoc") && p.inDocument(n) {
+		p.loadFrame(n)
 	}
 	p.changedNode(n)
 }

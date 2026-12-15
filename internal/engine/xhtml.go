@@ -37,7 +37,11 @@ func ParseXHTML(r io.Reader, pageURL string) (*Document, error) {
 // parseXML builds the tree of an XHTML document in the form the HTML parser
 // gives: HTML elements have no namespace, SVG and MathML elements "svg" and
 // "math".
-func parseXML(src []byte) (*html.Node, error) {
+func parseXML(src []byte) (*html.Node, error) { return parseXMLTree(src, true) }
+
+// parseXMLTree is parseXML; without xhtml an element in no namespace is
+// in none, the root too, rather than taken as XHTML.
+func parseXMLTree(src []byte, xhtml bool) (*html.Node, error) {
 	dec := xml.NewDecoder(bytes.NewReader(src))
 	dec.Entity = xml.HTMLEntity
 	dec.CharsetReader = func(_ string, r io.Reader) (io.Reader, error) { return r, nil }
@@ -63,7 +67,7 @@ func parseXML(src []byte) (*html.Node, error) {
 			case "":
 				// In no namespace, under a root that has one, as with
 				// xmlns="". A document without any is taken as XHTML.
-				if cur != root && !noNS {
+				if cur != root && !noNS || !xhtml {
 					n.Namespace = nsNone
 				}
 			case nsXHTML:
