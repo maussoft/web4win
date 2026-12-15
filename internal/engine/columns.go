@@ -37,6 +37,7 @@ type colSet struct {
 	n        int     // the columns that have content
 	cols     int     // the columns, with those that only boxes go through
 	gapAbove float64 // with column-wrap, the row gap above a row of columns that follows another
+	cont     bool    // it goes on with the row before it, which a fragmentainer of the outer container cut
 }
 
 // colFrag is the piece of a block in one column: the part of it between
@@ -1558,6 +1559,7 @@ func (l *layouter) mcRows(b *Box, m *multicol, segs []mcSeg, cssH, avail float64
 	r := mcRows{discard: math.Inf(1)}
 	y := b.y
 	afterGap := false
+	cutRow := false // the last row of columns goes on in the next fragmentainer
 	for si := range segs {
 		seg := &segs[si]
 		last := si == len(segs)-1
@@ -1700,6 +1702,7 @@ func (l *layouter) mcRows(b *Box, m *multicol, segs []mcSeg, cssH, avail float64
 				}
 			}
 			afterGap = false
+			set.cont, cutRow = cutRow, false
 			used := h // the height the row takes
 			// A single column of content is as high as that content,
 			// also where max-height alone limits the height.
@@ -1755,6 +1758,7 @@ func (l *layouter) mcRows(b *Box, m *multicol, segs []mcSeg, cssH, avail float64
 			switch {
 			case cut:
 				y += room
+				cutRow = true
 			case slotted:
 				y += room + rowGap
 			default:
