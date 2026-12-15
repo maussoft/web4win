@@ -227,6 +227,10 @@ func Px(v float64) Length { return Length{Px: v} }
 // Pct returns a percentage.
 func Pct(v float64) Length { return Length{Pct: v} }
 
+// ZeroPct returns 0%, which unlike 0 is a percentage: it does not
+// resolve against an indefinite size.
+func ZeroPct() Length { return Length{hasPct: true} }
+
 // Resolve returns the length in pixels for a percentage base.
 func (l Length) Resolve(base float64) float64 {
 	if l.Auto {

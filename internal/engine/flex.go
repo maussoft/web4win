@@ -1593,8 +1593,10 @@ func (l *layouter) contentIntrinsic(b *Box) (float64, float64) {
 		}
 	}
 	b.st, b.intrDone = &cp, false
+	w, h := b.w, b.h // the size of a replaced box from its layout
 	mn, mx := l.intrinsic(b)
 	b.st, b.minW, b.maxW, b.intrDone = saved, mn0, mx0, done
+	b.w, b.h = w, h
 	return mn, mx
 }
 
@@ -1605,8 +1607,10 @@ func (l *layouter) intrinsicWith(b *Box, f func(*Style)) (float64, float64) {
 	cp := *saved
 	f(&cp)
 	b.st, b.intrDone = &cp, false
+	w, h := b.w, b.h // the size of a replaced box from its layout
 	mn, mx := l.intrinsic(b)
 	b.st, b.minW, b.maxW, b.intrDone = saved, mn0, mx0, done
+	b.w, b.h = w, h
 	return mn, mx
 }
 

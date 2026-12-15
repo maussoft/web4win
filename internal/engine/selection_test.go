@@ -36,3 +36,19 @@ func TestSelection(t *testing.T) {
 		t.Error("the text cursor is not over the text only")
 	}
 }
+
+func TestSelectWordAndParagraph(t *testing.T) {
+	// Characters are 10px wide, lines 24px high.
+	p := render(t, `<body style="margin:0;font-size:20px"><p style="margin:0 0 20px;width:100px">aaaa bbbb cccc dddd</p><p style="margin:0">eeee</p>`)
+	pos, ok := p.CharPosAt(68, 10) // in bbbb, nearer its end
+	if !ok {
+		t.Fatal("no text found")
+	}
+	if a, b := p.WordAt(pos); strings.TrimSpace(p.TextBetween(a, b)) != "bbbb" {
+		t.Errorf("the word is %q", p.TextBetween(a, b))
+	}
+	a, b := p.ParagraphAt(pos)
+	if got := strings.Join(strings.Fields(p.TextBetween(a, b)), " "); got != "aaaa bbbb cccc dddd" {
+		t.Errorf("the paragraph is %q", got)
+	}
+}

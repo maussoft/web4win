@@ -121,6 +121,38 @@ func (v *Viewport) Select(x0, y0, x1, y1 float64) {
 	v.anchor, v.focus, v.selecting = a, b, ok && ok2 && a != b
 }
 
+// SelectWord selects the word at x, y in the area, for a double click,
+// and SelectParagraph its paragraph, for a triple click. They return
+// whether they selected something.
+func (v *Viewport) SelectWord(x, y float64) bool {
+	return v.selectAt(x, y, v.pageWordAt)
+}
+
+func (v *Viewport) SelectParagraph(x, y float64) bool {
+	return v.selectAt(x, y, v.pageParagraphAt)
+}
+
+func (v *Viewport) pageWordAt(p engine.TextPos) (engine.TextPos, engine.TextPos) {
+	return v.page.WordAt(p)
+}
+
+func (v *Viewport) pageParagraphAt(p engine.TextPos) (engine.TextPos, engine.TextPos) {
+	return v.page.ParagraphAt(p)
+}
+
+func (v *Viewport) selectAt(x, y float64, f func(engine.TextPos) (engine.TextPos, engine.TextPos)) bool {
+	if v.page == nil || !v.page.OverText(x+v.SX, y+v.SY) {
+		return false
+	}
+	pos, ok := v.page.CharPosAt(x+v.SX, y+v.SY)
+	if !ok {
+		return false
+	}
+	v.anchor, v.focus = f(pos)
+	v.selecting = v.anchor != v.focus
+	return v.selecting
+}
+
 // OverText tells whether a place in the area is on text, where the mouse
 // shows a text cursor.
 func (v *Viewport) OverText(x, y float64) bool {

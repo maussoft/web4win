@@ -3,6 +3,7 @@ package engine
 import (
 	"math"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -188,4 +189,179 @@ func (p *Page) OverText(x, y float64) bool {
 		}
 	}
 	return false
+}
+
+// selWordChar tells whether r is part of a word, for selecting words.
+func selWordChar(r rune) bool {
+	return unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.IsMark(r) || r == '_' || r == '\''
+}
+
+// WordAt returns the start and end of the word at pos, as a double
+// click selects it: the letters and digits around it, or the spaces or
+// the one other character there.
+func (p *Page) WordAt(pos TextPos) (TextPos, TextPos) {
+	if pos.Op < 0 || pos.Op >= len(p.Ops) || !selectable(&p.Ops[pos.Op]) {
+		return pos, pos
+	}
+	op := &p.Ops[pos.Op]
+	s := op.Text
+	if op.RTL {
+		return TextPos{pos.Op, 0}, TextPos{pos.Op, len(s)}
+	}
+	off := min(pos.Off, len(s))
+	if off == len(s) && off > 0 {
+		// After the last letter: the word that ends there.
+		_, n := utf8.DecodeLastRuneInString(s)
+		off -= n
+	}
+	r, n := utf8.DecodeRuneInString(s[off:])
+	same := func(c rune) bool { return c == r }
+	switch {
+	case selWordChar(r):
+		same = selWordChar
+	case unicode.IsSpace(r):
+		same = unicode.IsSpace
+	}
+	from, to := off, off+n
+	for from > 0 {
+		c, n := utf8.DecodeLastRuneInString(s[:from])
+		if !same(c) {
+			break
+		}
+		from -= n
+	}
+	for to < len(s) {
+		c, n := utf8.DecodeRuneInString(s[to:])
+		if !same(c) {
+			break
+		}
+		to += n
+	}
+	a, b := TextPos{pos.Op, from}, TextPos{pos.Op, to}
+	if same(r) && selWordChar(r) {
+		// A word may go on in the next or the last op, as where its
+		// style changes.
+		a, b = p.wordBack(a), p.wordOn(b)
+	}
+	return a, b
+}
+
+// wordOn and wordBack carry a word on into the text ops after and before
+// it on the same line.
+func (p *Page) wordOn(b TextPos) TextPos {
+	for b.Off == len(p.Ops[b.Op].Text) {
+		i := p.nextText(b.Op, 1)
+		if i < 0 || !p.sameLine(b.Op, i) {
+			break
+		}
+		s, to := p.Ops[i].Text, 0
+		for to < len(s) {
+			c, n := utf8.DecodeRuneInString(s[to:])
+			if !selWordChar(c) {
+				break
+			}
+			to += n
+		}
+		if to == 0 {
+			break
+		}
+		b = TextPos{i, to}
+	}
+	return b
+}
+
+func (p *Page) wordBack(a TextPos) TextPos {
+	for a.Off == 0 {
+		i := p.nextText(a.Op, -1)
+		if i < 0 || !p.sameLine(i, a.Op) {
+			break
+		}
+		s := p.Ops[i].Text
+		from := len(s)
+		for from > 0 {
+			c, n := utf8.DecodeLastRuneInString(s[:from])
+			if !selWordChar(c) {
+				break
+			}
+			from -= n
+		}
+		if from == len(s) {
+			break
+		}
+		a = TextPos{i, from}
+	}
+	return a
+}
+
+// nextText returns the next selectable text op after i (dir 1) or before
+// it (dir -1), or -1.
+func (p *Page) nextText(i, dir int) int {
+	for i += dir; i >= 0 && i < len(p.Ops); i += dir {
+		if selectable(&p.Ops[i]) {
+			return i
+		}
+	}
+	return -1
+}
+
+// sameLine tells whether text ops i and j sit on the same line and touch.
+func (p *Page) sameLine(i, j int) bool {
+	a, b := &p.Ops[i], &p.Ops[j]
+	ra, ok := textBox(a)
+	rb, ok2 := textBox(b)
+	return ok && ok2 && math.Abs(a.Y-b.Y) < 1 && math.Abs(ra.Right()-rb.X) < 1
+}
+
+// ParagraphAt returns the start and end of the paragraph at pos, as a
+// triple click selects it: the lines of text around it that follow one
+// another without a gap.
+func (p *Page) ParagraphAt(pos TextPos) (TextPos, TextPos) {
+	if pos.Op < 0 || pos.Op >= len(p.Ops) || !selectable(&p.Ops[pos.Op]) {
+		return pos, pos
+	}
+	// near tells whether text op j comes right after i: on its line, or
+	// on the next line with no more than a third of a line between.
+	near := func(i, j int) bool {
+		ri, ok := textBox(&p.Ops[i])
+		rj, ok2 := textBox(&p.Ops[j])
+		if !ok || !ok2 {
+			return false
+		}
+		if math.Abs(p.Ops[i].Y-p.Ops[j].Y) < 1 {
+			return true
+		}
+		h := max(ri.H, rj.H)
+		return rj.Y >= ri.Y+ri.H/2 && rj.Y-ri.Bottom() <= h/3
+	}
+	first, last := pos.Op, pos.Op
+	for {
+		i := p.nextText(first, -1)
+		if i < 0 || !near(i, first) {
+			break
+		}
+		first = i
+	}
+	for {
+		i := p.nextText(last, 1)
+		if i < 0 || !near(last, i) {
+			break
+		}
+		last = i
+	}
+	return TextPos{first, 0}, TextPos{last, len(p.Ops[last].Text)}
+}
+
+// CharPosAt is TextPosAt, but before the character under x rather than at
+// the nearest boundary between characters, for picking a word.
+func (p *Page) CharPosAt(x, y float64) (TextPos, bool) {
+	pos, ok := p.TextPosAt(x, y)
+	if !ok || pos.Off == 0 {
+		return pos, ok
+	}
+	op := &p.Ops[pos.Op]
+	if !op.RTL && op.Rot == 0 && op.ScaleX == 0 && op.X+op.width(pos.Off) > x {
+		_, n := utf8.DecodeLastRuneInString(op.Text[:pos.Off])
+		pos.Off -= n
+	}
+	return pos, true
 }

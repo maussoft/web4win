@@ -93,7 +93,7 @@ func newView(w *Window) (*view, *gtk.Widget) {
 
 	click := gtk.NewGestureClick()
 	click.SetButton(0) // all of them
-	down := func(_ gtk.GestureClick, _ int32, x, y float64) {
+	down := func(_ gtk.GestureClick, n int32, x, y float64) {
 		v.area.GrabFocus()
 		switch click.GetCurrentButton() {
 		case 1:
@@ -102,7 +102,7 @@ func newView(w *Window) (*view, *gtk.Widget) {
 				v.fields.all[c.Node].focus()
 				return
 			}
-			v.mouseDown(w.pixel(x), w.pixel(y))
+			v.mouseDown(w.pixel(x), w.pixel(y), int(n))
 		case 3:
 			w.commandMenu(w.b.PageMenu(v.LinkAt(w.pixel(x), w.pixel(y))), &v.area.Widget, gdk.Rectangle{X: int32(x), Y: int32(y), Width: 1, Height: 1}, gtk.AlignStartValue)
 		}
@@ -244,9 +244,23 @@ func (v *view) wheel(dx, dy float64, steps, ctrl, shift bool) {
 	v.updateHover(v.mx, v.my)
 }
 
-func (v *view) mouseDown(x, y float64) {
+// mouseDown handles the left button going down for the nth time in a
+// row: a double click selects a word, a triple click a paragraph.
+func (v *view) mouseDown(x, y float64, n int) {
 	v.pressed, v.dragged = true, false
 	v.downX, v.downY = x, y
+	if n >= 2 && n <= 3 {
+		sel := v.SelectWord
+		if n == 3 {
+			sel = v.SelectParagraph
+		}
+		if sel(x, y) {
+			// Not a click, nor the start of a drag.
+			v.pressed = false
+			v.w.redraw()
+			return
+		}
+	}
 	if v.ClearSelection() {
 		v.w.redraw()
 	}

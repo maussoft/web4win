@@ -137,7 +137,7 @@ addEventListener('keydown', (e) => { document.title = 'key ' + e.key + ' in ' + 
 	}
 	// Dragging selects the text along the lines, not a rectangle, and
 	// does not follow the link.
-	v.mouseDown(1, 1)
+	v.mouseDown(1, 1, 1)
 	v.mouseMove(300, 60)
 	v.mouseUp(300, 60, false, false)
 	until("drawing", func() bool { return true })
@@ -153,7 +153,23 @@ addEventListener('keydown', (e) => { document.title = 'key ' + e.key + ' in ' + 
 	if in, out := px(r.X+r.W/2, r.Y+r.H-1), px(r.X+r.W+40, r.Y+r.H/2); in[1] == 255 || out[0] != 0 || out[1] != 255 || out[2] != 0 {
 		t.Errorf("the selection has the color %v, the page beside it %v", in, out)
 	}
-	v.mouseDown(10, 10)
+	// A double click selects the word, and does not follow the link.
+	v.mouseDown(10, 10, 1)
+	v.mouseUp(10, 10, false, false)
+	until("the link", title("/two"))
+	w.b.Run(app.CmdBack)
+	until("going back", title("/one"))
+	v.mouseDown(10, 10, 2)
+	v.mouseUp(10, 10, false, false)
+	if got := v.SelectedText(); got != "next" {
+		t.Errorf("a double click selected %q", got)
+	}
+	v.mouseDown(10, 10, 3)
+	v.mouseUp(10, 10, false, false)
+	if got := v.SelectedText(); got != "next" {
+		t.Errorf("a triple click selected %q", got)
+	}
+	v.mouseDown(10, 10, 1)
 	v.mouseUp(10, 10, false, false)
 	until("the link", title("/two"))
 	w.b.Run(app.CmdBack)

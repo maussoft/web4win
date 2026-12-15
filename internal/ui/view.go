@@ -6,6 +6,7 @@ import (
 	"math"
 	"strings"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"github.com/maussoft/web4win/internal/app"
@@ -37,6 +38,10 @@ type View struct {
 	dragged  bool
 	downX    int32
 	downY    int32
+	// When and where the last double click was, to tell a triple one.
+	dblAt    time.Time
+	dblX     int32
+	dblY     int32
 	tracking bool
 	wheelAcc int
 
@@ -205,13 +210,16 @@ func (v *View) events() {
 				v.dragged = true
 			}
 			if v.dragged {
-				v.Select(float64(v.downX), float64(v.downY), float64(pt.X), float64(pt.Y))
-				// Scroll when dragging past the edges.
+				// Scroll when dragging past the edges; the selection
+				// starts at the same place of the page.
+				old := v.SY
 				if pt.Y > v.ch {
 					v.scrollBy(0, v.lineStep())
 				} else if pt.Y < 0 {
 					v.scrollBy(0, -v.lineStep())
 				}
+				v.downY -= int32(math.Round(v.SY - old))
+				v.Select(float64(v.downX), float64(v.downY), float64(pt.X), float64(pt.Y))
 				v.Hwnd().InvalidateRect(nil, false)
 			}
 			return
@@ -245,15 +253,42 @@ func (v *View) events() {
 		}
 		return true
 	})
-	on.WmLButtonDown(func(p ui.WmMouse) {
+	// The window class has CS_DBLCLKS: the second press of a double
+	// click comes as WM_LBUTTONDBLCLK, and selects a word. A third press
+	// soon after it selects the paragraph.
+	down := func(p ui.WmMouse, n int) {
 		v.Hwnd().SetFocus()
 		v.Hwnd().SetCapture()
+		pt := p.Pos()
 		v.pressed, v.dragged = true, false
-		v.downX, v.downY = p.Pos().X, p.Pos().Y
+		v.downX, v.downY = pt.X, pt.Y
+		if n == 1 && time.Since(v.dblAt) <= doubleClickTime() && abs32(pt.X-v.dblX) <= 4 && abs32(pt.Y-v.dblY) <= 4 {
+			n = 3
+		}
+		if n == 2 {
+			v.dblAt, v.dblX, v.dblY = time.Now(), pt.X, pt.Y
+		} else {
+			v.dblAt = time.Time{}
+		}
+		if n > 1 && v.Page() != nil {
+			sel := v.SelectWord
+			if n == 3 {
+				sel = v.SelectParagraph
+			}
+			if sel(float64(pt.X), float64(pt.Y)) {
+				// Not a click, nor the start of a drag.
+				v.pressed = false
+				win.ReleaseCapture()
+				v.Hwnd().InvalidateRect(nil, false)
+				return
+			}
+		}
 		if v.ClearSelection() {
 			v.Hwnd().InvalidateRect(nil, false)
 		}
-	})
+	}
+	on.WmLButtonDown(func(p ui.WmMouse) { down(p, 1) })
+	on.WmLButtonDblClk(func(p ui.WmMouse) { down(p, 2) })
 	on.WmLButtonUp(func(p ui.WmMouse) {
 		if !v.pressed {
 			return
@@ -334,6 +369,13 @@ func (v *View) events() {
 func (v *View) setSize(w, h int32) {
 	v.cw, v.ch = w, h
 	v.W, v.H = float64(w), float64(h)
+}
+
+// doubleClickTime is the most time between the clicks of a double
+// click, as set in Windows.
+func doubleClickTime() time.Duration {
+	ms, _, _ := procGetDoubleClickTime.Call()
+	return time.Duration(ms) * time.Millisecond
 }
 
 func abs32(v int32) int32 {

@@ -33,6 +33,7 @@ var (
 	procSystemParametersInfoW = user32.NewProc("SystemParametersInfoW")
 	procFillRect              = user32.NewProc("FillRect")
 	procSetCursor             = user32.NewProc("SetCursor")
+	procGetDoubleClickTime    = user32.NewProc("GetDoubleClickTime")
 	procLoadCursorW           = user32.NewProc("LoadCursorW")
 	procGetSysColor           = user32.NewProc("GetSysColor")
 	procCreateWindowExW       = user32.NewProc("CreateWindowExW")

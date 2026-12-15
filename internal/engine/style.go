@@ -2100,7 +2100,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 				s.Basis = l
 			}
 		} else if l, ok := s.length(lv); ok && (l.Auto && lv == "auto" || !l.Auto && !negativeLength(l)) {
-			s.Basis = l
+			s.Basis = zeroPct(l, lv)
 		}
 	case "flex", "-webkit-flex", "-ms-flex":
 		s.setFlex(lv)
@@ -2709,6 +2709,15 @@ func (s *Style) calcSize(basis, sum string) (css.Length, bool) {
 	return css.WithCalcSize(b, f), true
 }
 
+// zeroPct keeps a flex basis of 0% a percentage, which a plain 0 is
+// not.
+func zeroPct(l css.Length, v string) css.Length {
+	if l == css.Px(0) && strings.HasSuffix(v, "%") {
+		return css.ZeroPct()
+	}
+	return l
+}
+
 func (s *Style) setFlex(lv string) {
 	switch lv {
 	case "none":
@@ -2721,7 +2730,9 @@ func (s *Style) setFlex(lv string) {
 	// flex: <grow> <shrink>? || <basis>, where a unitless basis must be
 	// 0 and follow both numbers. Anything else is not valid.
 	f := css.Fields(lv)
-	grow, shrink, basis := 1.0, 1.0, css.Px(0)
+	// An omitted basis is 0%, as browsers have it: in a container of
+	// indefinite size that is the content size, not 0.
+	grow, shrink, basis := 1.0, 1.0, css.ZeroPct()
 	var nums []float64
 	numsDone, basisSet := false, false
 	for _, x := range f {
@@ -2749,7 +2760,7 @@ func (s *Style) setFlex(lv string) {
 			}
 			basis = css.Px(0)
 		} else if l, ok := s.length(x); ok && (!l.Auto && !negativeLength(l) || x == "auto") {
-			basis = l
+			basis = zeroPct(l, x)
 		} else {
 			return
 		}
