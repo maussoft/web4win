@@ -279,6 +279,7 @@ func viewStyle(st *Style, m affine) *Style {
 		}
 		c.OvClip.X, c.OvClip.Y = st.OvClip.Y, st.OvClip.X
 		c.OvClip.VisX, c.OvClip.VisY = st.OvClip.VisY, st.OvClip.VisX
+		c.OvClip.cx, c.OvClip.cy = st.OvClip.cy, st.OvClip.cx
 	}
 	return &c
 }
