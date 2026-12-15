@@ -53,10 +53,21 @@ func validListType(v string) bool {
 	if len(v) >= 2 && (v[0] == '"' || v[0] == '\'') {
 		return true
 	}
-	if name, _, ok := css.Func(v); ok {
-		return strings.EqualFold(name, "symbols")
+	if _, _, ok := css.Func(v); ok {
+		_, ok = symbolsStyle(v)
+		return ok
 	}
 	return isIdent(v) && !cssWideKeyword(strings.ToLower(v))
+}
+
+// listTypeValue returns the value of list-style-type for the valid value
+// v: the names of predefined counter styles in lower case, strings and
+// symbols() as they are.
+func listTypeValue(v string) string {
+	if isIdent(v) {
+		return counterStyleName(v)
+	}
+	return v
 }
 
 // cssWideKeyword tells whether v is one of the keywords that every

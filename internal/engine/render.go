@@ -93,6 +93,9 @@ func (d *Document) Render(fonts FontSource, vw, vh, scale float64) *Page {
 	vw, vh = l.pvw, l.pvh
 	l.vw, l.vh = vw, vh
 	l.toPhysical(rb, pageMap)
+	for _, b := range bd.motion {
+		l.setMotionCB(b)
+	}
 	if d.containerSizes(rb) && d.cqPass < maxContainerPasses {
 		// The query containers have other sizes than the styles took.
 		d.restyleContainers()
@@ -108,10 +111,10 @@ func (d *Document) Render(fonts FontSource, vw, vh, scale float64) *Page {
 	}
 	// The canvas takes the background of the root; a root without one
 	// takes that of the body, which then has none.
-	// Neither may contain its paint.
-	if rb.st.BgColor.IsZero() && !rb.st.Bg.hasImage() && !rb.st.ContainPaint {
+	// Neither may have containment.
+	if rb.st.BgColor.IsZero() && !rb.st.Bg.hasImage() && !rb.st.contained() {
 		for _, k := range rb.kids {
-			if k.node != nil && k.node.DataAtom == atom.Body && !k.st.ContainPaint {
+			if k.node != nil && k.node.DataAtom == atom.Body && !k.st.contained() {
 				rs, bs := *rb.st, *k.st
 				rs.BgColor, rs.Bg = bs.BgColor, bs.Bg
 				bs.BgColor, bs.Bg = css.Color{}, Backgrounds{}

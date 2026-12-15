@@ -211,6 +211,86 @@ func TestWPTTransforms(t *testing.T) {
 	runWPT(t, "css/css-transforms", "testdata/wpt-transforms-fail.txt")
 }
 
+// TestWPTGaps runs the reftests of css/css-gaps, see runWPT.
+func TestWPTGaps(t *testing.T) {
+	runWPT(t, "css/css-gaps", "testdata/wpt-gaps-fail.txt")
+}
+
+// TestWPTInline runs the reftests of css/css-inline, see runWPT.
+func TestWPTInline(t *testing.T) {
+	runWPT(t, "css/css-inline", "testdata/wpt-inline-fail.txt")
+}
+
+// TestWPTBreak runs the reftests of css/css-break, see runWPT.
+func TestWPTBreak(t *testing.T) {
+	runWPT(t, "css/css-break", "testdata/wpt-break-fail.txt")
+}
+
+// TestWPTShapes runs the reftests of css/css-shapes, see runWPT.
+func TestWPTShapes(t *testing.T) {
+	runWPT(t, "css/css-shapes", "testdata/wpt-shapes-fail.txt")
+}
+
+// TestWPTMotion runs the reftests of css/motion, see runWPT.
+func TestWPTMotion(t *testing.T) {
+	runWPT(t, "css/motion", "testdata/wpt-motion-fail.txt")
+}
+
+// TestWPTCounterStyles runs the reftests of css/css-counter-styles, see runWPT.
+func TestWPTCounterStyles(t *testing.T) {
+	runWPT(t, "css/css-counter-styles", "testdata/wpt-counter-styles-fail.txt")
+}
+
+// TestWPTWOFF2 runs the reftests of css/WOFF2, see runWPT.
+func TestWPTWOFF2(t *testing.T) {
+	runWPT(t, "css/WOFF2", "testdata/wpt-woff2-fail.txt")
+}
+
+// TestWPTContent runs the reftests of css/css-content, see runWPT.
+func TestWPTContent(t *testing.T) {
+	runWPT(t, "css/css-content", "testdata/wpt-content-fail.txt")
+}
+
+// TestWPTUI runs the reftests of css/css-ui, see runWPT.
+func TestWPTUI(t *testing.T) {
+	runWPT(t, "css/css-ui", "testdata/wpt-ui-fail.txt")
+}
+
+// TestWPTAlign runs the reftests of css/css-align, see runWPT.
+func TestWPTAlign(t *testing.T) {
+	runWPT(t, "css/css-align", "testdata/wpt-align-fail.txt")
+}
+
+// TestWPTNesting runs the reftests of css/css-nesting, see runWPT.
+func TestWPTNesting(t *testing.T) {
+	runWPT(t, "css/css-nesting", "testdata/wpt-nesting-fail.txt")
+}
+
+// TestWPTVariables runs the reftests of css/css-variables, see runWPT.
+func TestWPTVariables(t *testing.T) {
+	runWPT(t, "css/css-variables", "testdata/wpt-variables-fail.txt")
+}
+
+// TestWPTMediaQueries runs the reftests of css/mediaqueries, see runWPT.
+func TestWPTMediaQueries(t *testing.T) {
+	runWPT(t, "css/mediaqueries", "testdata/wpt-mediaqueries-fail.txt")
+}
+
+// TestWPTLogical runs the reftests of css/css-logical, see runWPT.
+func TestWPTLogical(t *testing.T) {
+	runWPT(t, "css/css-logical", "testdata/wpt-logical-fail.txt")
+}
+
+// TestWPTContain runs the reftests of css/css-contain, see runWPT.
+func TestWPTContain(t *testing.T) {
+	runWPT(t, "css/css-contain", "testdata/wpt-contain-fail.txt")
+}
+
+// TestWPTPseudo runs the reftests of css/css-pseudo, see runWPT.
+func TestWPTPseudo(t *testing.T) {
+	runWPT(t, "css/css-pseudo", "testdata/wpt-pseudo-fail.txt")
+}
+
 // runWPT renders each reftest under dir and its reference and compares
 // them. The tests that fail are listed in the file fails; the test fails
 // when another one fails, and logs the listed ones that pass.

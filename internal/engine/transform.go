@@ -53,11 +53,30 @@ func rotation2D(deg float64) affine {
 // box is bb, in device pixels: its translate, rotate, scale and transform
 // about its transform-origin. It returns false when there is none.
 func boxMatrix(st *Style, bb Rect) (matrix4, bool) {
-	if st.Transforms == [4]string{} {
+	return boxMatrixOffset(st, bb, nil)
+}
+
+// boxMatrixOffset is boxMatrix with the transform of offset-path, which
+// offset returns for the origin, between scale and transform.
+func boxMatrixOffset(st *Style, bb Rect, offset func(o [3]float64) (matrix4, bool)) (matrix4, bool) {
+	if st.Transforms == [4]string{} && offset == nil {
 		return identity4, false
 	}
+	o, ok := originPoint(st, st.TransformOrigin, bb)
+	if !ok {
+		o = [3]float64{bb.W / 2, bb.H / 2}
+		if st.svgOrigin {
+			o = [3]float64{}
+		}
+	}
 	m := identity4
+	has := false
 	for _, i := range [4]int{1, 2, 3, 0} {
+		if i == 0 && offset != nil {
+			if t, ok := offset(o); ok {
+				m, has = m.then(t), true
+			}
+		}
 		v := st.Transforms[i]
 		if v == "" {
 			continue
@@ -66,14 +85,10 @@ func boxMatrix(st *Style, bb Rect) (matrix4, bool) {
 		if !ok {
 			return identity4, false
 		}
-		m = m.then(t)
+		m, has = m.then(t), true
 	}
-	o, ok := originPoint(st, st.TransformOrigin, bb)
-	if !ok {
-		o = [3]float64{bb.W / 2, bb.H / 2}
-		if st.svgOrigin {
-			o = [3]float64{}
-		}
+	if !has {
+		return identity4, false
 	}
 	x, y, z := bb.X+o[0], bb.Y+o[1], o[2]
 	return translation3D(x, y, z).then(m).then(translation3D(-x, -y, -z)), true
@@ -575,7 +590,12 @@ func paintMatrix(b *Box) (matrix4, bool) {
 	dx, dy := translation(b)
 	bb := b.borderBox()
 	bb.X, bb.Y = bb.X-dx, bb.Y-dy
-	m, ok := boxMatrix(b.st, refBox(b, bb))
+	rb := refBox(b, bb)
+	var offset func(o [3]float64) (matrix4, bool)
+	if b.st.Motion != nil && b.motion != nil {
+		offset = func(o [3]float64) (matrix4, bool) { return motionOffset(b, rb, o) }
+	}
+	m, ok := boxMatrixOffset(b.st, rb, offset)
 	if !ok {
 		return identity4, false
 	}

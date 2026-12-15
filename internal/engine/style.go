@@ -45,28 +45,32 @@ type Style struct {
 	borderWidthSet                 [4]bool   // border width given, else medium
 	CounterReset, CounterIncrement []CounterOp
 	CounterSet                     []CounterOp
-	RunIn                          bool           // display: run-in, a block that can run into the next one as an inline
-	Ruby                           string         // the ruby part display makes it: ruby, ruby-base, ruby-text, ruby-base-container or ruby-text-container
-	rubyGone                       bool           // display: ruby that a rendered legend made a plain block
-	inRuby                         bool           // in the inline content of a ruby, see inlinify
-	RubyPos                        string         // ruby-position: "" for alternate, over, under or inter-character
-	RubyAlign                      string         // ruby-align: "" for space-around, start, center or space-between
-	RubyOverhang                   string         // ruby-overhang: "" for auto, spaces or none
-	EmphStyle                      string         // text-emphasis-style: "" for none, else "filled|open shape" or the string in quotes
-	EmphColor                      css.Color      // text-emphasis-color, unless emphColorCur
-	emphColorSet                   bool           // text-emphasis-color is not currentcolor
-	EmphUnder                      bool           // text-emphasis-position has under
-	EmphLeft                       bool           // and left
-	EmphAuto                       bool           // or is auto
-	ListItem                       bool           // display has list-item: with the display list-item, or inline or inline-block
-	ListRoot                       bool           // display: flow-root list-item
-	TableLayout                    string         // auto or fixed
-	CaptionBottom                  bool           // caption-side: bottom
-	Direction                      string         // ltr ("") or rtl
-	dark                           bool           // color-scheme makes the element dark, which light-dark() picks by
-	UnicodeBidi                    string         // normal (""), embed, bidi-override, isolate, ...
-	Quotes                         []string       // pairs of open and close quotes; nil is the default, empty none
-	ClipRect                       *[4]css.Length // clip: rect(top, right, bottom, left), for absolute boxes
+	RunIn                          bool      // display: run-in, a block that can run into the next one as an inline
+	Ruby                           string    // the ruby part display makes it: ruby, ruby-base, ruby-text, ruby-base-container or ruby-text-container
+	rubyGone                       bool      // display: ruby that a rendered legend made a plain block
+	inRuby                         bool      // in the inline content of a ruby, see inlinify
+	RubyPos                        string    // ruby-position: "" for alternate, over, under or inter-character
+	RubyAlign                      string    // ruby-align: "" for space-around, start, center or space-between
+	RubyOverhang                   string    // ruby-overhang: "" for auto, spaces or none
+	EmphStyle                      string    // text-emphasis-style: "" for none, else "filled|open shape" or the string in quotes
+	EmphColor                      css.Color // text-emphasis-color, unless emphColorCur
+	emphColorSet                   bool      // text-emphasis-color is not currentcolor
+	EmphUnder                      bool      // text-emphasis-position has under
+	EmphLeft                       bool      // and left
+	EmphAuto                       bool      // or is auto
+	ListItem                       bool      // display has list-item: with the display list-item, or inline or inline-block
+	ListRoot                       bool      // display: flow-root list-item
+	TableLayout                    string    // auto or fixed
+	CaptionBottom                  bool      // caption-side: bottom
+	Direction                      string    // ltr ("") or rtl
+	dark                           bool      // color-scheme makes the element dark, which light-dark() picks by
+	UnicodeBidi                    string    // normal (""), embed, bidi-override, isolate, ...
+	Quotes                         []string  // pairs of open and close quotes; nil is the default, empty none
+	// quotesLang is the language whose quotation marks quotes: auto
+	// stands for: that of the parent where it was set, or for
+	// match-parent the one the parent used; "" for the element's own.
+	quotesLang string
+	ClipRect   *[4]css.Length // clip: rect(top, right, bottom, left), for absolute boxes
 	// border-radius: top left, top right, bottom right and bottom left,
 	// horizontal and vertical
 	Radius [4][2]css.Length
@@ -154,18 +158,25 @@ type Style struct {
 	WrapStyle          string // text-wrap-style: "" for auto, balance, pretty, stable
 	TabSize            float64
 	AutospaceSize      float64
-	TabPx              bool   // tab-size is a length, else a number of spaces
-	WrapAvoid          bool   // wrap-inside: avoid
-	WSTrim             uint8  // white-space-trim: trimBefore, trimAfter and trimInner
-	WordSpaceTransform string // word-space-transform: "" for none, space or ideographic-space
-	phraseSpaces       bool   // with auto-phrase: also between the phrases of the text
-	HangPunct          uint8  // hanging-punctuation: hangFirst, hangLast, hangForceEnd, hangAllowEnd
-	NoAutospace        uint8  // the spacing that text-autospace leaves out: autospaceAlpha, autospaceNumeric
-	SpacingTrim        uint8  // text-spacing-trim: spacingTrimStart and so on, 0 for normal
-	Upright            uint8  // the text is upright: uprightVertical, uprightOrient, uprightCombine
-	combineDigits      uint8  // text-combine-upright: digits combines up to so many digits; 0 for all
-	combined           bool   // of the text that text-combine-upright combines, see combinedStyle
-	viewOf             *Style // the style that this is the view of in a frame, see layouter.view
+	TabPx              bool       // tab-size is a length, else a number of spaces
+	WrapAvoid          bool       // wrap-inside: avoid
+	WSTrim             uint8      // white-space-trim: trimBefore, trimAfter and trimInner
+	WordSpaceTransform string     // word-space-transform: "" for none, space or ideographic-space
+	phraseSpaces       bool       // with auto-phrase: also between the phrases of the text
+	HangPunct          uint8      // hanging-punctuation: hangFirst, hangLast, hangForceEnd, hangAllowEnd
+	NoAutospace        uint8      // the spacing that text-autospace leaves out: autospaceAlpha, autospaceNumeric
+	SpacingTrim        uint8      // text-spacing-trim: spacingTrimStart and so on, 0 for normal
+	TextBoxTrim        uint8      // text-box-trim: trimStart and trimEnd, 0 for none
+	TextBoxEdge        [2]uint8   // text-box-edge: the over and under edges, edgeAuto and so on
+	InitialLetter      [2]float64 // initial-letter: the size and the sink, 0 for normal
+	alignBase          string     // alignment-baseline, "" for baseline, see setBaselineAlign
+	baseShift          string     // baseline-shift: "" for 0, a keyword, or length
+	shiftLen           css.Length // the length of baseline-shift
+	Upright            uint8      // the text is upright: uprightVertical, uprightOrient, uprightCombine
+	combineDigits      uint8      // text-combine-upright: digits combines up to so many digits; 0 for all
+	combined           bool       // of the text that text-combine-upright combines, see combinedStyle
+	viewOf             *Style     // the style that this is the view of in a frame, see layouter.view
+	viewK              wmode      // and the orientation of that frame
 	// WritingMode is writing-mode, "" for horizontal-tb, else vertical-rl,
 	// vertical-lr, sideways-rl or sideways-lr. Vertical text is not laid
 	// out; border-shape reads the sides it starts at.
@@ -197,6 +208,7 @@ type Style struct {
 	colGapSet                      bool        // column-gap is a length, not normal
 	rowGapSet                      bool        // row-gap is a length, not normal
 	Cols                           ColumnStyle // the multi-column properties, see multicol.go
+	Gaps                           GapStyle    // the gap decorations, see gapstyle.go
 	Order                          int
 	Grid                           gridStyle
 	Content                        []string // for ::before and ::after; nil is none
@@ -233,19 +245,28 @@ type Style struct {
 	OutlineStyle                   string // "" or none for no outline
 	OutlineColor                   css.Color
 	OutlineOffset                  float64
+	OutlineInset                   bool // outline-offset: inset, the outline inside the border edge
 	outlineWSet, outlineColorSet   bool
-	inlineOrigin                   bool         // inline-level before it was made a block
-	Mask                           bool         // a layer of mask-image is not none
-	Masks                          MaskLayers   // the mask layer properties
-	ClipPath                       *ClipPath    // clip-path, nil for none
-	BorderShape                    *borderShape // border-shape, nil for none
-	ContainPaint                   bool         // contain: paint clips like overflow
-	containerType                  uint8        // container-type: 1 for inline-size, 3 for size, which contain the size
-	containerNames                 []string     // container-name
-	cqW, cqH                       float64      // the sizes the cq units are of, see cqKids
-	cqKids                         [2]float64   // cqW and cqH of the children: those of the element when it is a size container
-	boxParent                      string       // the display of the parent box, past display: contents
-	boxParentWM                    string       // and its writing mode
+	inlineOrigin                   bool          // inline-level before it was made a block
+	Mask                           bool          // a layer of mask-image is not none
+	Masks                          MaskLayers    // the mask layer properties
+	ClipPath                       *ClipPath     // clip-path, nil for none
+	BorderShape                    *borderShape  // border-shape, nil for none
+	ShapeOutside                   *ShapeOutside // shape-outside, nil for none
+	ShapeMargin                    css.Length    // shape-margin
+	ShapeThreshold                 float64       // shape-image-threshold
+	Motion                         *Motion       // offset-path, nil for none
+	OffsetDistance                 css.Length    // offset-distance
+	OffsetPos, OffsetAnchor        OffsetPos     // offset-position and offset-anchor
+	OffsetRotate                   OffsetRotate  // offset-rotate
+	ContainPaint                   bool          // contain: paint clips like overflow
+	ContainStyle                   bool          // contain: style scopes counters and quotes to the subtree
+	containerType                  uint8         // container-type: 1 for inline-size, 3 for size, which contain the size
+	containerNames                 []string      // container-name
+	cqW, cqH                       float64       // the sizes the cq units are of, see cqKids
+	cqKids                         [2]float64    // cqW and cqH of the children: those of the element when it is a size container
+	boxParent                      string        // the display of the parent box, past display: contents
+	boxParentWM                    string        // and its writing mode
 	rootSize, vw, vh               float64
 	scale                          float64           // device pixels per CSS pixel of the element: those of the page times the zoom of it and its ancestors
 	svg                            map[string]string // the inherited properties of SVG, see svgInheritedProps; shared, never changed
@@ -295,7 +316,7 @@ func (s *Style) inherit() *Style {
 		ObjectFit: "fill", decoColorCur: true, DecoThick: css.Auto,
 		ObjectPosX: css.Pct(50), ObjectPosY: css.Pct(50),
 		CISW: -1, CISH: -1, Zoom: 1,
-		Cols:      ColumnStyle{Width: css.Auto, Height: css.Auto, ruleCur: "currentcolor"},
+		Cols:      ColumnStyle{Width: css.Auto, Height: css.Auto},
 		BorderImg: &initialBorderImage,
 	}
 	c.Color, c.FontFamily, c.FontSize, c.FontWeight, c.Italic, c.SmallCaps = s.Color, s.FontFamily, s.FontSize, s.FontWeight, s.Italic, s.SmallCaps
@@ -307,13 +328,14 @@ func (s *Style) inherit() *Style {
 	c.WSCollapse, c.NoWrap, c.WrapStyle, c.TabSize, c.TabPx = s.WSCollapse, s.NoWrap, s.WrapStyle, s.TabSize, s.TabPx
 	c.WordSpaceTransform, c.HangPunct, c.TextJustify = s.WordSpaceTransform, s.HangPunct, s.TextJustify
 	c.SpacingTrim, c.phraseSpaces = s.SpacingTrim, s.phraseSpaces
+	c.TextBoxEdge = s.TextBoxEdge
 	c.NoAutospace, c.AutospaceSize, c.Upright, c.combineDigits, c.WritingMode = s.NoAutospace, s.AutospaceSize, s.Upright, s.combineDigits, s.WritingMode
 	c.OverflowWrap, c.LineBreak, c.HyphenChar, c.hyphenCharSet = s.OverflowWrap, s.LineBreak, s.HyphenChar, s.hyphenCharSet
 	c.TextAlignLast, c.HideEmpty, c.AlignBlocks = s.TextAlignLast, s.HideEmpty, s.AlignBlocks
 	c.LetterSpacing, c.WordSpacing = s.LetterSpacing, s.WordSpacing
 	c.lsAbs, c.lsPct, c.wsAbs, c.wsPct = s.lsAbs, s.lsPct, s.wsAbs, s.wsPct
 	c.TextFit = s.TextFit
-	c.Quotes = s.Quotes
+	c.Quotes, c.quotesLang = s.Quotes, s.quotesLang
 	c.fill, c.stroke, c.StrokeW = s.fill, s.stroke, s.StrokeW
 	c.Direction, c.dark = s.Direction, s.dark
 	c.RubyPos, c.RubyAlign, c.RubyOverhang = s.RubyPos, s.RubyAlign, s.RubyOverhang
@@ -636,6 +658,33 @@ func (s *Style) IsBlockLevel() bool {
 
 func (s *Style) positioned() bool { return s.Position != "static" && s.Position != "" }
 
+// limitContainment drops the containment that has no effect on the box of
+// the style (CSS Containment 2, 3): size containment of a table or an
+// internal table or ruby box, and layout and paint containment of an
+// internal table box other than a cell, or of an internal ruby box.
+func (s *Style) limitContainment() {
+	if s.ContainSize == 0 && !s.ContainPaint && !s.Cols.containLayout {
+		return
+	}
+	internal := s.Ruby != "" && s.Ruby != "ruby"
+	switch s.Display {
+	case "table-row-group", "table-header-group", "table-footer-group", "table-row", "table-column", "table-column-group":
+		internal = true
+	case "table", "inline-table", "table-cell":
+		s.ContainSize = 0
+	}
+	if internal {
+		s.ContainSize, s.ContainPaint, s.Cols.containLayout = 0, false, false
+	}
+}
+
+// contained tells that the style has containment of any type. On the
+// root or the body it stops the propagation of the body's background,
+// overflow, writing mode and direction (CSS Containment 2, 3).
+func (s *Style) contained() bool {
+	return s.ContainPaint || s.Cols.containLayout || s.ContainSize != 0 || s.ContainStyle
+}
+
 // containsFixed tells that a box with the style is the containing block
 // of its fixed and absolutely positioned descendants: it is transformed
 // or filtered, or contains its layout or paint.
@@ -658,7 +707,7 @@ func (s *Style) ownStack() bool {
 // transforms tells that the style transforms the box, or puts those in it
 // in a 3D space.
 func (s *Style) transforms() bool {
-	return s.Transforms != [4]string{} || s.Perspective != "" || s.Preserve3D || s.backPlane
+	return s.Transforms != [4]string{} || s.Motion != nil || s.Perspective != "" || s.Preserve3D || s.backPlane
 }
 
 func (s *Style) outOfFlow() bool { return s.Position == "absolute" || s.Position == "fixed" }
@@ -724,9 +773,9 @@ func resolveVars(v string, vars map[string]string, depth int) (string, bool) {
 		}
 		inner := v[i+4 : j]
 		name, fallback, hasFallback := strings.Cut(inner, ",")
-		name = strings.TrimSpace(name)
+		name = css.Unescape(strings.TrimSpace(name))
 		val, ok := vars[name]
-		if !ok || strings.TrimSpace(val) == "" && !hasFallback {
+		if !ok {
 			if !hasFallback {
 				return "", false
 			}
@@ -736,7 +785,10 @@ func resolveVars(v string, vars map[string]string, depth int) (string, bool) {
 		if !ok {
 			return "", false
 		}
-		v = v[:i] + val + v[j+1:]
+		var b strings.Builder
+		b.WriteString(v[:i])
+		writeSubstituted(&b, val, v[j+1:])
+		v = b.String() + v[j+1:]
 	}
 }
 
@@ -771,7 +823,7 @@ func sideIndex(name string) int {
 func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	if strings.Contains(v, "var(") {
 		r, ok := resolveVars(v, s.Vars, 0)
-		if !ok {
+		if !ok || !strings.HasPrefix(prop, "--") && !substitutedValid(prop, r) {
 			// Invalid at computed-value time: inherited or initial.
 			v = "unset"
 		} else {
@@ -813,6 +865,10 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	}
 	if gridProps[prop] {
 		s.setGrid(prop, strings.TrimSpace(v))
+		return
+	}
+	if gapProps[prop] {
+		s.setGap(prop, v)
 		return
 	}
 	if s.setAnimation(prop, strings.TrimSpace(v)) {
@@ -896,23 +952,27 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			// Positioned like a relative box, but offset by stickies.
 			s.Position, s.Sticky = "relative", true
 		}
-	case "float":
+	case "float", "clear":
+		// The inline start and end of the containing block, whose
+		// direction is that of the parent (CSS Logical 3, 2.1).
+		rtl := parent != nil && parent.Direction == "rtl"
 		switch lv {
 		case "left", "right", "none":
-			s.Float = lv
+		case "both":
+			if prop == "float" {
+				return
+			}
 		case "inline-start":
-			s.Float = "left"
+			lv = map[bool]string{false: "left", true: "right"}[rtl]
 		case "inline-end":
-			s.Float = "right"
+			lv = map[bool]string{false: "right", true: "left"}[rtl]
+		default:
+			return
 		}
-	case "clear":
-		switch lv {
-		case "left", "right", "both", "none":
+		if prop == "float" {
+			s.Float = lv
+		} else {
 			s.Clear = lv
-		case "inline-start":
-			s.Clear = "left"
-		case "inline-end":
-			s.Clear = "right"
 		}
 	case "top", "right", "bottom", "left":
 		if l, ok := s.length(lv); ok && lv != "none" {
@@ -932,8 +992,11 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		if !validContain(lv) {
 			return
 		}
-		s.ContainPaint, s.ContainSize, s.Cols.containLayout = false, 0, false
+		s.ContainPaint, s.ContainSize, s.Cols.containLayout, s.ContainStyle = false, 0, false, false
 		for _, f := range css.Fields(lv) {
+			if f == "style" || f == "strict" || f == "content" {
+				s.ContainStyle = true
+			}
 			if f == "paint" || f == "strict" || f == "content" {
 				s.ContainPaint = true
 			}
@@ -1586,6 +1649,12 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		}
 	case "white-space", "white-space-collapse", "text-wrap", "text-wrap-mode", "text-wrap-style", "white-space-trim":
 		s.setWhiteSpace(prop, lv)
+	case "text-box", "text-box-trim", "text-box-edge":
+		s.setTextBox(prop, lv)
+	case "initial-letter":
+		if il, ok := parseInitialLetter(lv); ok {
+			s.InitialLetter = il
+		}
 	case "text-justify":
 		switch lv {
 		case "auto":
@@ -1723,7 +1792,10 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		} else if p, ok := s.px(lv); ok && p >= 0 {
 			s.TabSize, s.TabPx = p, true
 		}
+	case "alignment-baseline", "baseline-shift":
+		s.setBaselineAlign(prop, lv)
 	case "vertical-align":
+		s.alignBase, s.baseShift = "", ""
 		switch lv {
 		case "baseline", "sub", "super", "top", "text-top", "middle", "bottom", "text-bottom":
 			s.VAlign = lv
@@ -1778,10 +1850,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		if !validListType(strings.TrimSpace(v)) {
 			return
 		}
-		s.ListType = lv
-		if isIdent(strings.TrimSpace(v)) {
-			s.ListType = counterStyleName(strings.TrimSpace(v))
-		}
+		s.ListType = listTypeValue(strings.TrimSpace(v))
 	case "list-style-position":
 		if lv == "inside" || lv == "outside" {
 			s.ListPos = lv
@@ -1819,10 +1888,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 				if hasType || !validListType(x) {
 					return
 				}
-				typ, hasType = lx, true
-				if isIdent(x) {
-					typ = counterStyleName(x)
-				}
+				typ, hasType = listTypeValue(x), true
 			}
 		}
 		switch {
@@ -2055,7 +2121,20 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			s.Quotes = []string{}
 			return
 		case "auto", "initial":
-			s.Quotes = nil
+			// The marks of the language of the parent (CSS Generated
+			// Content 3, 2.1).
+			s.Quotes, s.quotesLang = nil, ""
+			if parent != nil {
+				s.quotesLang = parent.fx.lang
+			}
+			return
+		case "match-parent":
+			if parent != nil {
+				s.Quotes, s.quotesLang = parent.Quotes, parent.quotesLang
+				if s.quotesLang == "" {
+					s.quotesLang = parent.fx.lang
+				}
+			}
 			return
 		}
 		var q []string
@@ -2106,6 +2185,20 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		if cp, ok := s.parseClipPath(v, baseURL); ok {
 			s.ClipPath = cp
 			s.BackdropRoot = cp != nil
+		}
+	case "offset-path", "offset-distance", "offset-position", "offset-anchor", "offset-rotate", "offset":
+		s.setOffset(prop, v, baseURL)
+	case "shape-outside":
+		if so, ok := s.parseShapeOutside(v, baseURL); ok {
+			s.ShapeOutside = so
+		}
+	case "shape-margin":
+		if l, ok := s.lengthPct(strings.TrimSpace(v)); ok && !negLength(l) && !l.Auto {
+			s.ShapeMargin = l
+		}
+	case "shape-image-threshold":
+		if n, ok := css.Percent(lv); ok {
+			s.ShapeThreshold = max(0, min(1, n))
 		}
 	case "border-shape":
 		if lv == "none" {
@@ -2187,7 +2280,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		}
 	case "columns", "column-count", "column-width":
 		s.setColumns(prop, lv)
-	case "column-fill", "column-height", "column-wrap", "column-span", "column-rule", "column-rule-width", "column-rule-style", "column-rule-color", "orphans", "widows",
+	case "column-fill", "column-height", "column-wrap", "column-span", "orphans", "widows",
 		"break-before", "break-after", "break-inside", "page-break-before", "page-break-after", "page-break-inside",
 		"-webkit-column-break-before", "-webkit-column-break-after", "-webkit-column-break-inside":
 		s.setColumns(prop, lv)
@@ -2316,8 +2409,10 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		}
 		s.OutlineW, s.outlineWSet, s.OutlineStyle, s.OutlineColor, s.outlineColorSet, s.outlineCur = w, wset, sty, c, cset, cur
 	case "outline-offset":
-		if l, ok := s.length(lv); ok && !l.Auto && l.Pct == 0 {
-			s.OutlineOffset = l.Px
+		if lv == "inset" {
+			s.OutlineOffset, s.OutlineInset = 0, true
+		} else if l, ok := s.length(lv); ok && !l.Auto && l.Pct == 0 {
+			s.OutlineOffset, s.OutlineInset = l.Px, false
 		}
 	}
 }
@@ -2697,7 +2792,7 @@ func parseContent(v string) ([]string, bool) {
 				return nil, false
 			}
 			if n := len(parts); n > 1 && !many || n > 2 {
-				if !isIdent(parts[n-1]) {
+				if _, sym := symbolsStyle(parts[n-1]); !isIdent(parts[n-1]) && !sym {
 					return nil, false
 				}
 			}
@@ -2841,6 +2936,10 @@ func isIdent(s string) bool {
 func (s *Style) copyProp(prop string, p *Style) {
 	if gridProps[prop] {
 		s.copyGrid(prop, p)
+		return
+	}
+	if gapProps[prop] {
+		s.copyGap(prop, p)
 		return
 	}
 	if strings.HasPrefix(prop, "animation") {
@@ -3040,7 +3139,7 @@ func (s *Style) copyProp(prop string, p *Style) {
 	case "outline-color":
 		s.OutlineColor, s.outlineColorSet, s.outlineCur = p.OutlineColor, p.outlineColorSet, p.outlineCur
 	case "outline-offset":
-		s.OutlineOffset = p.OutlineOffset
+		s.OutlineOffset, s.OutlineInset = p.OutlineOffset, p.OutlineInset
 	case "text-decoration", "-webkit-text-decoration":
 		s.Deco, s.DecoStyle, s.DecoColor, s.decoColorCur, s.DecoThick, s.decoThickFont = p.Deco, p.DecoStyle, p.DecoColor, p.decoColorCur, p.DecoThick, p.decoThickFont
 	case "text-decoration-line", "-webkit-text-decoration-line":
@@ -3077,6 +3176,14 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.NoAutospace = p.NoAutospace
 	case "text-spacing-trim":
 		s.SpacingTrim = p.SpacingTrim
+	case "text-box-trim":
+		s.TextBoxTrim = p.TextBoxTrim
+	case "text-box-edge":
+		s.TextBoxEdge = p.TextBoxEdge
+	case "text-box":
+		s.TextBoxTrim, s.TextBoxEdge = p.TextBoxTrim, p.TextBoxEdge
+	case "initial-letter":
+		s.InitialLetter = p.InitialLetter
 	case "text-spacing":
 		s.SpacingTrim, s.NoAutospace = p.SpacingTrim, p.NoAutospace
 	case "text-autospace-size":
@@ -3118,8 +3225,8 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.HyphChars = p.HyphChars
 	case "hyphenate-limit-lines":
 		s.HyphLines = p.HyphLines
-	case "vertical-align":
-		s.VAlign, s.VAlignLen = p.VAlign, p.VAlignLen
+	case "vertical-align", "alignment-baseline", "baseline-shift":
+		s.VAlign, s.VAlignLen, s.alignBase, s.baseShift, s.shiftLen = p.VAlign, p.VAlignLen, p.alignBase, p.baseShift, p.shiftLen
 	case "text-indent":
 		s.TextIndent, s.IndentHanging, s.IndentEach = p.TextIndent, p.IndentHanging, p.IndentEach
 	case "visibility":
@@ -3150,7 +3257,7 @@ func (s *Style) copyProp(prop string, p *Style) {
 	case "content":
 		s.Content, s.ContentNone = p.Content, p.ContentNone
 	case "quotes":
-		s.Quotes = p.Quotes
+		s.Quotes, s.quotesLang = p.Quotes, p.quotesLang
 	case "direction":
 		s.Direction = p.Direction
 	case "color-scheme":
@@ -3167,6 +3274,14 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.ClipPath = p.ClipPath
 	case "border-shape":
 		s.BorderShape = p.BorderShape
+	case "offset-path", "offset-distance", "offset-position", "offset-anchor", "offset-rotate", "offset":
+		s.copyOffset(prop, p)
+	case "shape-outside":
+		s.ShapeOutside = p.ShapeOutside
+	case "shape-margin":
+		s.ShapeMargin = p.ShapeMargin
+	case "shape-image-threshold":
+		s.ShapeThreshold = p.ShapeThreshold
 	case "mask", "-webkit-mask":
 		s.Masks, s.Mask = p.Masks, p.Mask
 	case "mask-image", "-webkit-mask-image":
@@ -3269,7 +3384,7 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.RowGap, s.rowGapSet = p.RowGap, p.rowGapSet
 	case "column-gap", "grid-column-gap":
 		s.ColGap, s.colGapSet = p.ColGap, p.colGapSet
-	case "columns", "column-count", "column-width", "column-height", "column-wrap", "column-fill", "column-span", "column-rule", "column-rule-width", "column-rule-style", "column-rule-color", "orphans", "widows",
+	case "columns", "column-count", "column-width", "column-height", "column-wrap", "column-fill", "column-span", "orphans", "widows",
 		"break-before", "break-after", "break-inside", "page-break-before", "page-break-after", "page-break-inside",
 		"-webkit-column-break-before", "-webkit-column-break-after", "-webkit-column-break-inside":
 		s.copyColumns(prop, p)
@@ -3292,7 +3407,7 @@ var inheritedProps = map[string]bool{
 	"list-style-image": true, "visibility": true, "border-collapse": true, "border-spacing": true,
 	"cursor": true, "quotes": true, "direction": true, "color-scheme": true, "word-break": true, "overflow-wrap": true,
 	"word-wrap": true, "white-space-collapse": true, "text-wrap": true, "text-wrap-mode": true,
-	"text-wrap-style": true, "word-space-transform": true, "hanging-punctuation": true, "text-autospace": true, "text-spacing-trim": true, "text-spacing": true, "text-autospace-size": true, "writing-mode": true, "text-orientation": true, "text-combine-upright": true, "text-justify": true, "tab-size": true, "-moz-tab-size": true, "line-break": true, "hyphens": true,
+	"text-wrap-style": true, "word-space-transform": true, "hanging-punctuation": true, "text-autospace": true, "text-spacing-trim": true, "text-spacing": true, "text-box-edge": true, "text-autospace-size": true, "writing-mode": true, "text-orientation": true, "text-combine-upright": true, "text-justify": true, "tab-size": true, "-moz-tab-size": true, "line-break": true, "hyphens": true,
 	"-webkit-hyphens": true, "text-underline-offset": true, "text-decoration-skip-spaces": true, "text-decoration-skip-ink": true, "text-underline-position": true, "text-shadow": true,
 	"hyphenate-character": true, "text-fit": true, "hyphenate-limit-chars": true, "hyphenate-limit-lines": true, "-webkit-hyphenate-character": true, "block-ellipsis": true, "orphans": true, "widows": true, "image-rendering": true, "image-orientation": true,
 }
@@ -3305,10 +3420,10 @@ func initialStyle(parent *Style) *Style {
 	r.Vars = parent.Vars
 	r.cqW, r.cqH, r.cqKids = parent.cqKids[0], parent.cqKids[1], parent.cqKids
 	r.FontSize = 16 * parent.scale
-	// The widths of borders, outlines and column rules are medium.
+	// The widths of borders and outlines are medium.
 	m := 3 * parent.scale
 	r.BorderWidth = [4]float64{m, m, m, m}
-	r.computedBorderW, r.OutlineW, r.Cols.ruleWComp = r.BorderWidth, m, m
+	r.computedBorderW, r.OutlineW = r.BorderWidth, m
 	return r
 }
 
@@ -3433,21 +3548,25 @@ func (s *Style) finish(parent *Style) {
 	if s.cvAuto {
 		// It contains layout and paint; the size containment of content
 		// off screen is left out.
-		s.ContainPaint, s.Cols.containLayout = true, true
+		s.ContainPaint, s.Cols.containLayout, s.ContainStyle = true, true, true
 	}
 	if s.cvHidden {
 		// Its contents are skipped, as if it had none, under size, layout
 		// and paint containment.
-		s.ContainPaint, s.Cols.containLayout, s.ContainSize = true, true, 3
+		s.ContainPaint, s.Cols.containLayout, s.ContainSize, s.ContainStyle = true, true, 3, true
 	}
 	// A size container has size containment: inline-size containment
 	// for container-type: inline-size.
 	s.ContainSize |= s.containerType
 	s.monoSize()
-	s.finishColumns()
 	if !s.outlineWSet {
 		s.OutlineW = 3 * s.scale // medium
 	}
+	// The outline width snaps as the border widths do.
+	if s.OutlineW > 0 && s.OutlineW < 1 {
+		s.OutlineW = 1
+	}
+	s.OutlineW = math.Floor(s.OutlineW + 1e-3)
 	s.recolor()
 	for i := range 4 {
 		if !s.borderWidthSet[i] {
@@ -3507,6 +3626,7 @@ func (s *Style) finish(parent *Style) {
 		// ruby boxes are blocks then.
 		s.Ruby = ""
 	}
+	s.limitContainment()
 	if s.decoColorCur {
 		// As in browsers, currentcolor is the color of the stroke around
 		// the text when there is one, else that the text is filled with.

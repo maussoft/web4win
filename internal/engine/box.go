@@ -50,6 +50,7 @@ const (
 // Box is a node of the box tree. Positions are those of the content box,
 // in page coordinates.
 type Box struct {
+	motion   *motionCB   // the containing block of the path of offset-path
 	cb       *[4]float64 // border widths from the collapsing border model
 	cbInset  [4]float64  // the insets on its sides of a cell's own background, see collapse
 	bidiOn   bool        // the lines have right-to-left text: reorder them
@@ -86,7 +87,12 @@ type Box struct {
 	isGauge    bool
 	// placeholder is the style of ::placeholder of a text field.
 	placeholder *Style
-	listNumber  int
+	// slider holds the styles of ::slider-track, ::slider-fill and
+	// ::slider-thumb of a range input, meter or progress.
+	slider *[3]*Style
+	// fileButton is the style of ::file-selector-button of a file input.
+	fileButton *Style
+	listNumber int
 	// The marker of a list item: markerSt is the style of ::marker, and
 	// its content, when not normal, makes markerStr or no marker.
 	markerSt   *Style
@@ -135,6 +141,7 @@ type Box struct {
 	lastBase          float64
 	synthBase         bool // a table without a line in its first row: no baseline for the block around it
 	markerOp          []Op
+	markerLines       *Box     // the line of the text of an outside marker, see outsideMarker
 	through           bool     // an empty block that its margins collapsed through
 	throughY          float64  // where those margins start
 	cleared           bool     // has clearance
@@ -165,6 +172,7 @@ type Box struct {
 	trackGone, trackClip bool
 
 	gridLast *gridLayout  // the last layout of a grid container, for the grid areas of positioned boxes
+	flexGaps *flexGaps    // the last layout of a flex container, for its gap decorations
 	sg       *subgridInfo // what a subgrid inherits from its parent grid, nil when it is none
 	sgShim   [2]float64   // the room beside and above (or below) an item of a subgrid that lines up its baselines in the tracks of an ancestor grid
 
@@ -298,6 +306,10 @@ type builder struct {
 	counters     map[string][]counter
 	counterLevel map[string][]int
 	level        int
+	// contain counts the elements with style containment that the
+	// element being built is in: counters made outside the innermost one
+	// are read, but not incremented or set.
+	contain int
 	// revInit holds the initial values of the reversed counters without
 	// one, found by a first build that counts their increments.
 	revInit     map[revKey]int
@@ -309,6 +321,9 @@ type builder struct {
 	// counter styles made of them.
 	csDefs map[string][]css.Decl
 	csDone map[string]*counterStyle
+	// csStyle is the style of the element whose counter is formatted:
+	// the disclosure symbols point by its writing mode and direction.
+	csStyle *Style
 	// markers is the scope of scroll markers, and ownMarker the sink of
 	// the marker of the element being built, see scrollmarker.go.
 	markers   markerScope
@@ -316,6 +331,8 @@ type builder struct {
 	// textStyles holds the styles of the text in elements by the style
 	// of the element, see textStyle.
 	textStyles map[*Style]*Style
+	// motion holds the boxes with offset-path.
+	motion []*Box
 }
 
 // textStyle returns the style of the text in an element with style
@@ -339,6 +356,7 @@ type counter struct {
 	v        int
 	reversed bool
 	acc      *revAcc
+	contain  int // the style containment it was made in, see builder.contain
 }
 
 // revKey names a reversed counter by the element or pseudo-element that
@@ -412,6 +430,7 @@ func (bd *builder) applyCounters(st *Style) {
 	newCounter := func(name string, c counter) {
 		// A counter of a preceding sibling is replaced, one of an
 		// ancestor gets a nested one.
+		c.contain = bd.contain
 		lv := bd.counterLevel[name]
 		if n := len(lv); n > 0 && lv[n-1] == bd.level {
 			bd.counters[name][n-1] = c
@@ -450,7 +469,15 @@ func (bd *builder) applyCounters(st *Style) {
 		}
 		return ch
 	}
+	// Incrementing or setting a counter that is not in scope, or one made
+	// outside the style containment of the element, makes a new one.
+	own := func(name string) {
+		if cs := bd.counters[name]; len(cs) == 0 || cs[len(cs)-1].contain < bd.contain {
+			newCounter(name, counter{})
+		}
+	}
 	if listItem {
+		own("list-item")
 		inc := 1
 		if c := bd.counters["list-item"]; len(c) > 0 && c[len(c)-1].reversed {
 			inc = -1
@@ -467,9 +494,7 @@ func (bd *builder) applyCounters(st *Style) {
 	}
 	for _, name := range names {
 		ch := changes[name]
-		if len(bd.counters[name]) == 0 {
-			newCounter(name, counter{})
-		}
+		own(name)
 		cs := bd.counters[name]
 		c := &cs[len(cs)-1]
 		if v := c.v + ch.inc; v == clampCounter(v) {
@@ -533,7 +558,11 @@ func (bd *builder) counterValue(name string) int {
 func (bd *builder) quote(st *Style, which string) string {
 	q := st.Quotes
 	if q == nil {
-		q = []string{"\u201c", "\u201d", "\u2018", "\u2019"}
+		lang := st.quotesLang
+		if lang == "" {
+			lang = st.fx.lang
+		}
+		q = quotesFor(lang)
 	}
 	level := func(d int) int { return 2 * min(d, len(q)/2-1) }
 	switch which {
@@ -639,6 +668,8 @@ type nodeStyle struct {
 	columnMarker, columnMarkerCur *Style
 	scrollButtons                 [4]*Style
 	placeholder                   *Style
+	slider                        [3]*Style // ::slider-track, ::slider-fill and ::slider-thumb
+	fileButton                    *Style    // ::file-selector-button
 	// details is the style of the ::details-content of a details, with
 	// those of its pseudo-elements.
 	details *nodeStyle
@@ -648,7 +679,11 @@ type nodeStyle struct {
 }
 
 func (bd *builder) newBox(kind boxKind, n *html.Node, st *Style) *Box {
-	return &Box{kind: kind, node: n, st: st, cssHeight: -1, colSpan: 1, rowSpan: 1}
+	b := &Box{kind: kind, node: n, st: st, cssHeight: -1, colSpan: 1, rowSpan: 1}
+	if st != nil && st.Motion != nil {
+		bd.motion = append(bd.motion, b)
+	}
+	return b
 }
 
 func kindOf(st *Style) boxKind {
@@ -759,7 +794,10 @@ func (bd *builder) buildNode(n *html.Node, parent *Style) []*Box {
 		return []*Box{b}
 	}
 	if b := bd.replaced(n, st); b != nil {
-		b.placeholder = ns.placeholder
+		b.placeholder, b.fileButton = ns.placeholder, ns.fileButton
+		if ns.slider != [3]*Style{} {
+			b.slider = &ns.slider
+		}
 		switch b.st.Display {
 		case "table-row", "table-row-group", "table-header-group", "table-footer-group",
 			"table-cell", "table-column", "table-column-group", "table-caption":
@@ -767,6 +805,21 @@ func (bd *builder) buildNode(n *html.Node, parent *Style) []*Box {
 			c := *b.st
 			c.Display = "inline"
 			b.st = &c
+		}
+		if b.kind != kReplaced && st.isListItem() {
+			// The alternative text of an image is a list item with a
+			// marker, as an element is.
+			b.listNumber = bd.counterValue("list-item")
+			b.markerStr, b.markerCustom = bd.customMarker(st, b.listNumber)
+			if ns.marker != nil {
+				bd.markerStyle(b, n, ns.marker, "marker")
+			}
+			if st.Display != "list-item" && !st.markerOutside() {
+				b.kids = append(bd.inlineMarker(b), b.kids...)
+				for _, k := range b.kids {
+					k.parent = b
+				}
+			}
 		}
 		return []*Box{b}
 	}
@@ -947,7 +1000,12 @@ func (bd *builder) firstLetter(kids []*Box, parent *Box, fl *Style) ([]*Box, boo
 				// Punctuation alone is the first letter.
 				return kids, true
 			}
-			pre, letter, post, ok := splitFirstLetter(k.text)
+			if k.st.preserveBreaks() {
+				if t := strings.TrimLeft(k.text, " \t"); t != "" && t[0] == '\n' {
+					return kids, true // a preserved line break ends the first line
+				}
+			}
+			pre, letter, post, ok := splitFirstLetter(k.text, langOf(k.st))
 			onlyPunct := false
 			if !ok {
 				if strings.TrimSpace(k.text) == "" {
@@ -971,6 +1029,7 @@ func (bd *builder) firstLetter(kids []*Box, parent *Box, fl *Style) ([]*Box, boo
 				fl = computeStyle(bd.letterDecls, from, nil)
 				fl.finish(from)
 			}
+			fl = initialLetter(fl, blockStyleOf(parent))
 			box := bd.newBox(kindOf(fl), nil, fl)
 			box.pseudo = "first-letter"
 			t := bd.newBox(kText, nil, bd.textStyle(fl))
@@ -1002,8 +1061,8 @@ func (bd *builder) firstLetter(kids []*Box, parent *Box, fl *Style) ([]*Box, boo
 			bd.letterPunct = false
 			return append(out, kids[i+1:]...), true
 		case kInline, kBlock:
-			if k.st.floats() || k.st.Position == "absolute" || k.st.Position == "fixed" {
-				continue
+			if k.st.floats() || k.st.Position == "absolute" || k.st.Position == "fixed" || k.pseudo == "marker" {
+				continue // a marker is not part of the first letter
 			}
 			if k.rubyCol {
 				// The letter is in the base of a ruby column.
@@ -1029,7 +1088,8 @@ func (bd *builder) firstLetter(kids []*Box, parent *Box, fl *Style) ([]*Box, boo
 				c.parent = k
 			}
 			k.kids = nk
-			if done {
+			// The first line is in the first block, which may have none.
+			if done || k.kind == kBlock && !bd.letterPunct {
 				return kids, true
 			}
 		default:
@@ -1040,9 +1100,10 @@ func (bd *builder) firstLetter(kids []*Box, parent *Box, fl *Style) ([]*Box, boo
 	return kids, false
 }
 
-// splitFirstLetter splits text into the white space before the first
-// letter, the letter with its punctuation, and the rest.
-func splitFirstLetter(text string) (pre, letter, post string, ok bool) {
+// splitFirstLetter splits text in language lang into the white space
+// before the first letter, the letter with its punctuation, and the rest.
+// In Dutch the digraph IJ is one letter.
+func splitFirstLetter(text, lang string) (pre, letter, post string, ok bool) {
 	rs := []rune(text)
 	i := 0
 	// Only white space that collapses comes before it: a line that starts
@@ -1051,17 +1112,54 @@ func splitFirstLetter(text string) (pre, letter, post string, ok bool) {
 		i++
 	}
 	start := i
-	for i < len(rs) && unicode.IsPunct(rs[i]) {
-		i++
+	// Punctuation before it, and the typographic space between them,
+	// each with its combining marks.
+	for i < len(rs) && (unicode.IsPunct(rs[i]) || i > start && typographicSpace(rs[i], true)) {
+		i = graphemeEnd(rs, i)
 	}
-	if i >= len(rs) || unicode.IsSpace(rs[i]) {
+	// A space is no letter, but a control character such as U+000B is.
+	if i >= len(rs) || strings.ContainsRune(" \t\n\r\f", rs[i]) || unicode.In(rs[i], unicode.Zs, unicode.Zl, unicode.Zp) {
 		return "", "", "", false
 	}
-	i = graphemeEnd(rs, i)
-	for i < len(rs) && unicode.IsPunct(rs[i]) {
+	if l := i; l+1 < len(rs) && (lang == "nl" || strings.HasPrefix(lang, "nl-")) && (rs[l] == 'I' && rs[l+1] == 'J' || rs[l] == 'i' && rs[l+1] == 'j') {
 		i++
 	}
-	return string(rs[:start]), string(rs[start:i]), string(rs[i:]), true
+	i = graphemeEnd(rs, i)
+	// Punctuation after it, but for opening punctuation and dashes, which
+	// go with what follows; typographic space only before punctuation.
+	end := i
+	for i < len(rs) {
+		r := rs[i]
+		if !typographicSpace(r, false) && (!unicode.IsPunct(r) || unicode.In(r, unicode.Ps, unicode.Pd)) {
+			break
+		}
+		i = graphemeEnd(rs, i)
+		if unicode.IsPunct(r) {
+			end = i
+		}
+	}
+	return string(rs[:start]), string(rs[start:end]), string(rs[end:]), true
+}
+
+// typographicSpace tells that r is a space that ::first-letter takes in
+// between its letter and punctuation: one of the Zs category but U+0020
+// and the ideographic space, and after the letter not a word separator
+// such as a no-break space (CSS Pseudo-Elements 4, 2.3).
+func typographicSpace(r rune, before bool) bool {
+	if r == ' ' || r == 0x3000 || !unicode.Is(unicode.Zs, r) {
+		return false
+	}
+	return before || r != 0xA0
+}
+
+// indicLinker tells that r is a virama that joins consonants into one
+// grapheme cluster (InCB=Linker in Unicode 15.1).
+func indicLinker(r rune) bool {
+	switch r {
+	case 0x094D, 0x09CD, 0x0ACD, 0x0B4D, 0x0C4D, 0x0D4D:
+		return true
+	}
+	return false
 }
 
 // graphemeEnd returns the end of the grapheme cluster that starts at i,
@@ -1080,6 +1178,8 @@ func graphemeEnd(rs []rune, i int) int {
 			i++
 		case r == 0x200D && i+1 < len(rs):
 			i += 2
+		case indicLinker(rs[i-1]) && unicode.Is(unicode.Lo, r) && r>>7 == rs[i-1]>>7:
+			i++ // a conjunct: a consonant after a virama of its script
 		default:
 			return i
 		}
@@ -1093,6 +1193,14 @@ func (bd *builder) children(n *html.Node, st *Style, ns *nodeStyle, b *Box) []*B
 	var out []*Box
 	if st.Display != "contents" {
 		defer bd.counterScope()()
+	}
+	if st.ContainStyle && st.Display != "contents" {
+		// Its subtree, with its pseudo-elements, has counters and quotes
+		// of its own: changes inside do not reach the elements after.
+		// Without a box it has no containment.
+		bd.contain++
+		q := bd.quoteDepth
+		defer func() { bd.contain, bd.quoteDepth = bd.contain-1, q }()
 	}
 	if st.containsFixed() {
 		bd.transformed++
@@ -1187,6 +1295,12 @@ func (bd *builder) markerStyle(b *Box, n *html.Node, ms *Style, pseudo string) {
 	switch {
 	case ms.ContentNone:
 		b.markerKind = markerNone
+	case len(ms.Content) == 1 && strings.HasPrefix(ms.Content[0], "\x00url:"):
+		// An image, drawn as that of list-style-image.
+		c := *ms
+		c.ListImage, c.ListRes = bd.contentURL(ms.Content[0])
+		c.ListGradient = nil
+		b.markerSt, b.markerKind = &c, markerImage
 	case ms.Content != nil:
 		b.markerKind, b.markerStr = markerContent, bd.contentText(n, ms)
 	}
@@ -1217,6 +1331,8 @@ func (bd *builder) contentItem(n *html.Node, st *Style, c string) string {
 		kind, rest, _ := strings.Cut(c[1:], ":")
 		f := strings.SplitN(rest, "\x00", 3)
 		if len(f) == 3 {
+			bd.csStyle = st
+			defer func() { bd.csStyle = nil }()
 			return bd.counterText(f[0], f[1], f[2], kind == "counters")
 		}
 	case strings.HasPrefix(c, "\x00attr:"):
@@ -1571,7 +1687,7 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 			}
 		case "file":
 			b.ctl = CtlFile
-			b.ctlText = "Choose file (not supported)"
+			b.ctlText = "(not supported)"
 			b.intrW, b.intrH = 200*sc, 21*sc
 		case "password":
 			b.ctl = CtlPassword

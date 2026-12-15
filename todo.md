@@ -12,7 +12,7 @@ Script-driven tests (testharness.js, Acid3) are out of scope.
 
 Each suite runs as its own test (`TestWPTCSS2`, `TestWPTSelectors` and so
 on) with its own list of known failures in
-`internal/raster/testdata/wpt-*-fail.txt`. Counts are of v0.1.29.
+`internal/raster/testdata/wpt-*-fail.txt`. Counts are of v0.1.31.
 
 - **css/CSS2**: 5805 of 5860 pass.
   - [x] XHTML, bidi, collapsing borders, outlines, floats, clearance and
@@ -276,7 +276,7 @@ on) with its own list of known failures in
     without rows have no line to align, so by CSS 2.1 17.5.3 and 10.8.1
     their bottom edge goes on the baseline; run-in-replaced-001: its
     reference leaves out the text "Start of block." of the test
-- **css/css-grid**: 854 of 1674 pass.
+- **css/css-grid**: 850 of 1674 pass.
   - [x] the grid track sizing algorithm, placement, named areas,
     alignment, baselines, abspos in grid areas
   - [x] subgrid (71 of 89), `align-content: baseline` on items,
@@ -285,8 +285,10 @@ on) with its own list of known failures in
     down, tracks right to left or bottom to top, orthogonal subgrids
   - [x] baseline alignment in both axes, orthogonal items sized by their
     rows, the edge tracks of subgrids (grid-gap-002/003)
-  - [ ] grid-lanes/masonry (about 800, out of scope; two baseline tests of
-    it passed only while `justify-self: baseline` was ignored)
+  - [ ] grid-lanes/masonry (about 800, out of scope; six tests of it
+    passed only while blocks ignored `justify-self`)
+  - [ ] grid-item-mixed-baseline-004 passed only while grid items were not
+    broken in columns
   - [ ] grid-item-content-baseline-001..004, grid-item-mixed-baseline-001,
     grid-baseline-justify-001 and
     grid-self-baseline-changes-grid-area-size-009/012 expect other
@@ -449,7 +451,7 @@ on) with its own list of known failures in
     backdrop-filter-reference-filter (its reference inverts in sRGB);
     on GDI glyphs reaching past the estimated bounds of a filtered group
     are cut
-- **css/css-borders**: 235 of 239 pass.
+- **css/css-borders**: 237 of 239 pass.
   - [x] `border-image` with all longhands, on inlines broken over lines
     (slice and clone) and on GDI
   - [x] `corner-shape` (all keywords and `superellipse()`, the `corner`
@@ -462,7 +464,8 @@ on) with its own list of known failures in
   - [x] dashed and dotted outlines along rounded corners, outlines inset
     from shaped corners by coverage, SVG images in the color scheme of
     their root (border-image-color-scheme)
-  - [ ] the tentative side-shorthands-001/002, `offset-path`
+  - [x] `offset-path` with shaped corners
+  - [ ] the tentative side-shorthands-001/002
 - **css/css-masking**: 401 of 405 pass.
   - [x] `clip-path` with all basic shapes and reference boxes, `url()` to
     SVG `<clipPath>`; `mask` and its longhands with images, gradients and
@@ -576,11 +579,103 @@ on) with its own list of known failures in
     (accumulate as add), `@property` with initial values and syntax
   - [ ] `::part()` (3), anchor positioning; gradients and images swap
     halfway instead of blending
-- **css/css-viewport**: 99 of 104 pass.
+- **css/css-viewport**: 101 of 104 pass.
   - [x] `zoom`: lengths, fonts, inheritance, replaced elements, controls,
-    iframes, clip, mask and SVG references, `-webkit-` aliases
-  - [ ] `shape-outside` (2), `block-step-size`, one that needs script and
-    the WPT host, small SVG differences
+    iframes, clip, mask and SVG references, `-webkit-` aliases,
+    `shape-outside`
+  - [ ] `block-step-size`, one that needs script and the WPT host, small
+    SVG differences
+- **css/css-gaps**: 272 of 551 pass.
+  - [x] gap decorations of grid, flex and multicol: column and row rules
+    with lists and `repeat()`, `rule-break`, insets, `rule-overlap` and
+    visibility, also in vertical writing modes and in columns
+  - [ ] grid-lanes (203, out of scope); gaps split at fragmentainer breaks
+    should be dropped (most of the 70 left in the fragmentation folders,
+    also css-break multi-line-row-flex-fragmentation-094);
+    grid-gap-decorations-025 (a visited multi-value rule color),
+    multicol-gap-decorations-006/007 (nested multicol with clone)
+- **css/css-shapes**: 234 of 236 pass.
+  - [x] `shape-outside` with basic shapes, boxes, images and gradients,
+    `shape-margin`, `shape-image-threshold`, also in vertical writing
+    modes; only line boxes take the shape, floats and BFCs the margin box
+  - [ ] shape-image-024 (the image upscale blurs its edge by 1px),
+    spec-examples/shape-outside-008 (Ahem 1px lower, font metric rounding)
+- **css/motion**: 90 of 93 pass.
+  - [x] `offset-path` (ray(), basic shapes, path(), url() of SVG shapes,
+    coord boxes), `offset-distance`, `-position`, `-anchor`, `-rotate`
+  - [ ] offset-anchor-transform-box-fill-box-001..003 (offset-path on
+    elements inside SVG); not done: interpolation, the viewBox of a url()
+    shape, `offset-position` alone
+- **css/css-inline**: 109 of 185 pass.
+  - [x] `text-box-trim`, `text-box-edge` and `text-box` through nested
+    blocks, `initial-letter` (as a float sunk to its baseline),
+    `alignment-baseline` and `baseline-shift` as longhands of
+    vertical-align, quirks-mode `<br>` line heights
+  - [ ] text-box-trim in columns, of inline boxes, with line-clamp, in
+    block-in-inline and ruby, and from the BASE table; raised and sunk
+    initial letters that push the first line down, fractional sizes;
+    `baseline-shift: center` and the central, ideographic and
+    mathematical alignment baselines
+- **css/css-break**: 621 of 1182 pass (also its flexbox, grid, table and
+  grid-lanes folders).
+  - [x] flex and grid items broken in columns where all items side by side
+    can break, forced breaks in items, abspos boxes broken with their
+    containing block, clone without room for edges at a break
+  - [ ] flex items that grow when content is pushed past a break, items
+    with breaks of their own, content after a break at fragment-relative
+    positions; abspos boxes as flows of their own
+    (out-of-flow-in-multicolumn-*, 51); transforms on broken boxes,
+    repeated table headers and footers; grid-lanes (about 140); print
+- **css/css-contain**: 283 of 310 pass.
+  - [x] style containment (counters, list-item and quotes scoped), no
+    propagation from a contained root or body, no baseline under layout
+    containment, containment dropped on internal table and ruby boxes,
+    size-contained multicol and selects
+  - [ ] size-contained fieldsets with a legend, the bottom-edge baseline
+    of size-contained scroll containers, paint containment of cells,
+    captions and ruby text and some stacking contexts, fragmentation
+- **css/css-pseudo**: 103 of 111 pass (the tests without script).
+  - [x] markers laid out as text (spacing, transforms, wrapping, bidi) on
+    a line of their own when outside, image markers, a UA `::marker` rule;
+    `::first-letter` punctuation, IJ and Indic conjuncts; opacity of
+    `::first-line`; `::slider-*`, `::file-selector-button`
+  - [ ] first-letter-with-quote/-with-span (conflict with CSS2
+    first-letter-quote-002/005), em units on `::first-line` borders,
+    outside markers in vertical text, grammar and spelling errors
+- **css/css-counter-styles**: 229 of 236 pass.
+  - [x] all predefined styles (also the long CJK, hebrew and ethiopic),
+    `symbols()`, extends loops, padding by grapheme
+  - [ ] disclosure markers in Ahem (no triangle glyphs), system-additive
+    and system-symbolic (references need script)
+- **css/WOFF2**: 293 of 298 pass.
+  - [x] the file checked as OTS checks it: extra data, loca lengths,
+    reserved hmtx flags rejected
+  - [ ] tabledata-glyf-bbox-001 (CFF metrics), directory-knowntags-001 and
+    tabledata-glyf-origlength-001..003 (text 8px higher, cause unknown)
+- **css/css-variables**: 178 of 181 pass.
+  - [x] custom properties computed per element with loop detection,
+    invalid at computed-value time as `unset`, tokens kept apart
+  - [ ] variable-reference-18 and variable-supports-20 (`{}` blocks in a
+    value), wide-keyword-fallback-002
+- **css/css-ui**: 107 of 116 pass.
+  - [x] `outline-offset: inset`, negative offsets limited, outline widths
+    snapped
+  - [ ] checked controls with `accent-color`, `outline: auto`, menulist
+    buttons
+- **css/css-content**: 51 of 55 pass.
+  - [x] `quotes: auto` by language (CLDR) and `match-parent`
+  - [ ] gradients and `image-set()` as content images, element-replacement-alt
+- **css/css-align**: 42 of 67 pass.
+  - [x] `justify-self` and `justify-items` on blocks and tables
+  - [ ] self-alignment at the static position of abspos boxes, baselines
+    of scroll containers and synthesized ones, `align-content` on blocks
+    across breaks
+- **css/mediaqueries**: 44 of 48 pass.
+  - [x] math functions in values, ranges of ratios and resolutions
+  - [ ] `@custom-media`, prefers-color-scheme in SVG images, print
+- **css/css-nesting**: 10 of 12 pass. Left: `@scope (&)` and `:has(> &)`
+  nested.
+- **css/css-logical**: 5 of 5 pass.
 
 ## Other open work
 

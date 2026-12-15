@@ -1,0 +1,5 @@
+# The reftests of css/css-content in the Web Platform Tests that fail, see runWPT.
+css/css-content/element-replacement-alt.html
+css/css-content/element-replacement-gradient.html
+css/css-content/pseudo-element-gradient.html
+css/css-content/pseudo-element-image-set.html

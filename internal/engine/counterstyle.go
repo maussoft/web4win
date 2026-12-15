@@ -13,7 +13,7 @@ import (
 // Counter Styles 3 defines it. One that extends a predefined style has
 // that style in base, whose algorithm formatCounter has, and no system.
 type counterStyle struct {
-	system   string // cyclic, fixed, symbolic, alphabetic, numeric or additive
+	system   string // cyclic, fixed, symbolic, alphabetic, numeric, additive, or hebrew, longhand or ethiopic for the complex predefined styles
 	base     string
 	first    int // of a fixed system
 	symbols  []string
@@ -25,6 +25,10 @@ type counterStyle struct {
 	pad      int
 	padSym   string
 	fallback string
+	long     *longhand // of the longhand system
+	// disclosure is "open" or "closed" for the disclosure styles and
+	// those that extend them: their symbol depends on the writing mode.
+	disclosure string
 }
 
 // predefinedCounterStyles are the counter styles that formatCounter
@@ -52,7 +56,7 @@ func fixedCounterStyle(name string) bool {
 // names it: a predefined name in lower case, another as written, since
 // the names of @counter-style rules are case sensitive.
 func counterStyleName(s string) string {
-	if l := strings.ToLower(s); predefinedCounterStyles[l] {
+	if l := strings.ToLower(s); predefinedCounterStyles[l] || readyCounterStyles()[l] != nil {
 		return l
 	}
 	return s
@@ -61,6 +65,12 @@ func counterStyleName(s string) string {
 // predefinedCounterStyle returns a predefined style as a counterStyle,
 // for a style that extends it.
 func predefinedCounterStyle(name string) *counterStyle {
+	if cs := readyCounterStyles()[name]; cs != nil {
+		return cs
+	}
+	if cs := basicCounterStyles()[name]; cs != nil {
+		return cs
+	}
 	cs := &counterStyle{base: name, suffix: ". ", negative: [2]string{"-", ""}, fallback: "decimal"}
 	switch name {
 	case "disc", "circle", "square", "disclosure-open", "disclosure-closed":
@@ -69,8 +79,8 @@ func predefinedCounterStyle(name string) *counterStyle {
 	return cs
 }
 
-// counterStyle returns the style of the @counter-style rule name, nil
-// when there is none.
+// counterStyle returns the style of the @counter-style rule name, or the
+// predefined style of readyCounterStyles; nil when there is none.
 func (bd *builder) counterStyle(name string) *counterStyle {
 	if bd.csDefs == nil {
 		bd.csDefs = map[string][]css.Decl{}
@@ -89,7 +99,53 @@ func (bd *builder) counterStyle(name string) *counterStyle {
 			}
 		}
 	}
-	return bd.resolveCounterStyle(name, map[string]bool{})
+	if cs := bd.resolveCounterStyle(name, map[string]bool{}); cs != nil {
+		return cs
+	}
+	if cs := readyCounterStyles()[name]; cs != nil {
+		return cs
+	}
+	if cs, ok := bd.csDone[name]; ok {
+		return cs
+	}
+	cs, _ := symbolsStyle(name)
+	bd.csDone[name] = cs
+	return cs
+}
+
+// symbolsStyle returns the anonymous counter style of a symbols()
+// function; ok is false when s is not a valid one.
+func symbolsStyle(s string) (cs *counterStyle, ok bool) {
+	name, args, isFunc := css.Func(s)
+	if !isFunc || !strings.EqualFold(name, "symbols") {
+		return nil, false
+	}
+	f := css.Fields(args)
+	cs = &counterStyle{system: "symbolic", negative: [2]string{"-", ""}, suffix: " ", fallback: "decimal"}
+	if len(f) > 0 && isIdent(f[0]) {
+		switch sys := strings.ToLower(f[0]); sys {
+		case "cyclic", "numeric", "alphabetic", "symbolic", "fixed":
+			cs.system = sys
+			f = f[1:]
+		default:
+			return nil, false
+		}
+	}
+	for _, x := range f {
+		// Only strings: images are not supported.
+		if len(x) < 2 || x[0] != '"' && x[0] != '\'' {
+			return nil, false
+		}
+		cs.symbols = append(cs.symbols, css.Unquote(x))
+	}
+	switch {
+	case len(cs.symbols) == 0:
+		return nil, false
+	case (cs.system == "numeric" || cs.system == "alphabetic") && len(cs.symbols) < 2:
+		return nil, false
+	}
+	cs.first = 1
+	return cs, true
 }
 
 func (bd *builder) resolveCounterStyle(name string, seen map[string]bool) *counterStyle {
@@ -102,19 +158,47 @@ func (bd *builder) resolveCounterStyle(name string, seen map[string]bool) *count
 	}
 	seen[name] = true
 	cs := parseCounterStyle(decls, func(base string) *counterStyle {
-		if seen[base] {
-			base = "decimal" // a cycle of extends
+		if seen[base] || bd.extendsCycle(name) {
+			// The styles of a cycle of extends extend decimal.
+			base = "decimal"
 		}
 		if b := bd.resolveCounterStyle(base, seen); b != nil {
 			return b
 		}
-		if predefinedCounterStyles[base] {
+		if predefinedCounterStyles[base] || readyCounterStyles()[base] != nil {
 			return predefinedCounterStyle(base)
 		}
 		return predefinedCounterStyle("decimal")
 	})
 	bd.csDone[name] = cs
 	return cs
+}
+
+// extendsCycle tells that the extends systems of the @counter-style
+// rules lead from name back to it.
+func (bd *builder) extendsCycle(name string) bool {
+	extends := func(n string) string {
+		base := ""
+		for _, d := range bd.csDefs[n] {
+			if f := css.Fields(d.Value); d.Prop == "system" && len(f) > 0 {
+				base = ""
+				if len(f) == 2 && strings.EqualFold(f[0], "extends") && isIdent(f[1]) {
+					base = counterStyleName(css.Unescape(f[1]))
+				}
+			}
+		}
+		return base
+	}
+	n := name
+	for range len(bd.csDefs) {
+		if n = extends(n); n == "" {
+			return false
+		}
+		if n == name {
+			return true
+		}
+	}
+	return false
 }
 
 // parseCounterStyle makes a counter style of the descriptors of an
@@ -141,7 +225,7 @@ func parseCounterStyle(decls []css.Decl, extends func(string) *counterStyle) *co
 			case "fixed":
 				cs.first = 1
 				if len(f) == 2 {
-					cs.first, ok = css.Integer(f[1])
+					cs.first, ok = css.DescriptorInteger(f[1])
 				} else {
 					ok = len(f) == 1
 				}
@@ -236,7 +320,7 @@ func parseCounterStyle(decls []css.Decl, extends func(string) *counterStyle) *co
 					case strings.EqualFold(x, "infinite"):
 						r[i] = math.MaxInt
 					default:
-						n, good := css.Integer(x)
+						n, good := css.DescriptorInteger(x)
 						ok = ok && good
 						r[i] = n
 					}
@@ -326,7 +410,7 @@ func parseCounterStyle(decls []css.Decl, extends func(string) *counterStyle) *co
 // nonNegative parses a <non-negative-integer>: a math function that
 // makes a negative value is clamped to 0.
 func nonNegative(s string) (int, bool) {
-	n, ok := css.Integer(s)
+	n, ok := css.DescriptorInteger(s)
 	if !ok {
 		return 0, false
 	}
@@ -342,7 +426,7 @@ func counterSymbol(s string) (string, bool) {
 	if len(s) > 0 && (s[0] == '"' || s[0] == '\'') {
 		return css.Unquote(s), true
 	}
-	if isIdent(s) {
+	if isIdent(s) && !cssWideKeyword(strings.ToLower(s)) {
 		return css.Unescape(s), true
 	}
 	return "", false
@@ -381,9 +465,9 @@ func (bd *builder) counterRepr(n int, style string, depth int) string {
 		return bd.counterRepr(n, cs.fallback, depth+1)
 	}
 	if cs.pad > 0 {
-		l := len([]rune(s))
+		l := graphemes(s)
 		if neg {
-			l += len([]rune(cs.negative[0])) + len([]rune(cs.negative[1]))
+			l += graphemes(cs.negative[0]) + graphemes(cs.negative[1])
 		}
 		if l < cs.pad {
 			s = strings.Repeat(cs.padSym, cs.pad-l) + s
@@ -392,14 +476,43 @@ func (bd *builder) counterRepr(n int, style string, depth int) string {
 	if neg {
 		s = cs.negative[0] + s + cs.negative[1]
 	}
+	if cs.disclosure != "" {
+		s = disclosureSymbol(cs.disclosure == "open", bd.csStyle)
+	}
 	return s
+}
+
+// disclosureSymbol returns the triangle of disclosure-open, which points
+// to the block end, or of disclosure-closed, which points to the inline
+// end.
+func disclosureSymbol(open bool, st *Style) string {
+	wm, rtl := "", false
+	if st != nil {
+		wm, rtl = st.WritingMode, st.Direction == "rtl"
+	}
+	const right, left, down, up = "\u25b8", "\u25c2", "\u25be", "\u25b4"
+	switch {
+	case open && wm == "":
+		return down
+	case open && (wm == "vertical-lr" || wm == "sideways-lr"):
+		return right
+	case open:
+		return left
+	case wm == "" && rtl:
+		return left
+	case wm == "":
+		return right
+	case rtl:
+		return up
+	}
+	return down
 }
 
 // usesNegative tells that the style writes a negative value as the
 // positive one in the negative symbols.
 func (cs *counterStyle) usesNegative() bool {
 	switch cs.system {
-	case "symbolic", "alphabetic", "numeric", "additive":
+	case "symbolic", "alphabetic", "numeric", "additive", "longhand", "ethiopic", "hebrew":
 		return true
 	case "":
 		switch cs.base {
@@ -417,6 +530,8 @@ func (cs *counterStyle) inRange(n int) bool {
 			return n >= 1
 		case "additive":
 			return n >= 0
+		case "ethiopic":
+			return n >= 1
 		}
 		return true
 	}
@@ -467,6 +582,26 @@ func (cs *counterStyle) generate(n int) (string, bool) {
 			out = append(out, syms[n%l])
 		}
 		return reverseJoin(out), true
+	case "hebrew":
+		if n < 1 {
+			return "", false
+		}
+		add := *cs
+		add.system = "additive"
+		s := ""
+		if n >= 1000 {
+			s, _ = add.generate(n / 1000)
+			s += "׳"
+		}
+		if n%1000 > 0 {
+			r, _ := add.generate(n % 1000)
+			s += r
+		}
+		return s, true
+	case "longhand":
+		return cs.long.format(n), true
+	case "ethiopic":
+		return ethiopic(n), n >= 1
 	case "additive":
 		if n == 0 {
 			for i, w := range cs.weights {
@@ -490,6 +625,16 @@ func (cs *counterStyle) generate(n int) (string, bool) {
 	return "", false
 }
 
+// graphemes counts the grapheme clusters of s, as pad does.
+func graphemes(s string) int {
+	rs := []rune(s)
+	n := 0
+	for i := 0; i < len(rs); i = graphemeEnd(rs, i) {
+		n++
+	}
+	return n
+}
+
 func reverseJoin(s []string) string {
 	var b strings.Builder
 	for i := len(s) - 1; i >= 0; i-- {
@@ -506,5 +651,7 @@ func (bd *builder) customMarker(st *Style, n int) (string, bool) {
 	if cs == nil {
 		return "", false
 	}
+	bd.csStyle = st
+	defer func() { bd.csStyle = nil }()
 	return cs.prefix + bd.formatCounter(n, st.ListType) + cs.suffix, true
 }

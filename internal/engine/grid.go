@@ -71,6 +71,9 @@ type gridLayout struct {
 	dense   bool
 	colFlow bool    // the auto-placement goes down (axis 1) before across
 	h       float64 // the content height, once known
+	// Whether each axis has the rows and runs the other way, as the
+	// layout saw them, for the gap decorations.
+	rowAxis, revAxis [2]bool
 }
 
 // The axes of a gridLayout are physical: 0 horizontal and 1 vertical. In
