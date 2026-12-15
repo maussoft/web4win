@@ -29,6 +29,8 @@ type painter struct {
 	inText  bool     // painting text and its decorations
 	inFrag  bool     // painting a piece of a block that columns break
 	piece   *colFrag // that piece
+	// pieceUnclipped tells inPieces not to clip each piece to its column.
+	pieceUnclipped bool
 	// The size of the user space of SVG content that clips or masks a
 	// box, which its percentages are of; see svgPct.
 	svgVP [2]float64
@@ -1743,6 +1745,12 @@ func (p *painter) background(b *Box) {
 	if len(b.colFrags) > 0 && !p.inFrag {
 		p.inFrag = true
 		p.inPieces(b, func() { p.background(b) })
+		if (b.kind == kGrid || b.kind == kFlex) && b.geoT == nil {
+			// The gap decorations of each piece may reach out of it.
+			p.pieceUnclipped = true
+			p.inPieces(b, func() { p.gapRules(b) })
+			p.pieceUnclipped = false
+		}
 		p.inFrag = false
 		if b.mcol != nil {
 			p.columnRules(b) // they moved with their columns
@@ -1856,7 +1864,7 @@ func (p *painter) background(b *Box) {
 	if b.mcol != nil && len(b.colFrags) == 0 {
 		p.columnRules(b)
 	}
-	if b.kind == kGrid || b.kind == kFlex {
+	if (b.kind == kGrid || b.kind == kFlex) && (!p.inFrag || b.geoT != nil) {
 		p.gapRules(b)
 	}
 }

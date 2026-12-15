@@ -1,17 +1,12 @@
 # The reftests of css/css-gaps in the Web Platform Tests that fail, see runWPT.
-css/css-gaps/flex/fragmentation/flex-gap-decorations-fragmentation-001.html
-css/css-gaps/flex/fragmentation/flex-gap-decorations-fragmentation-003.html
 css/css-gaps/flex/fragmentation/flex-gap-decorations-fragmentation-006.html
 css/css-gaps/flex/fragmentation/flex-gap-decorations-fragmentation-008.html
 css/css-gaps/flex/fragmentation/flex-gap-decorations-fragmentation-009.html
 css/css-gaps/flex/fragmentation/flex-gap-decorations-fragmentation-012.html
 css/css-gaps/flex/fragmentation/flex-gap-decorations-fragmentation-013.html
-css/css-gaps/flex/fragmentation/flex-gap-decorations-fragmentation-023.html
-css/css-gaps/flex/fragmentation/flex-gap-decorations-fragmentation-024.html
 css/css-gaps/flex/fragmentation/flex-gap-decorations-fragmentation-025.html
 css/css-gaps/flex/fragmentation/flex-gap-decorations-fragmentation-028.html
 css/css-gaps/flex/fragmentation/flex-gap-decorations-fragmentation-030.html
-css/css-gaps/flex/fragmentation/flex-gap-decorations-fragmentation-031.html
 css/css-gaps/flex/fragmentation/flex-gap-decorations-fragmentation-034.html
 css/css-gaps/grid/fragmentation/grid-gap-decorations-fragmentation-002.html
 css/css-gaps/grid/fragmentation/grid-gap-decorations-fragmentation-003.html

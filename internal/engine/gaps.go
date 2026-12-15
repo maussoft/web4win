@@ -30,6 +30,9 @@ type gapLine struct {
 	joins []*gapJoin
 	ends  [2]*gapJoin
 	snap  bool   // the rule is put on whole pixels across the gap
+	// short tells that its ends are those of a flex line, which do not
+	// reach the edge of a piece where the gap past them is suppressed.
+	short bool
 	brk   string // the used rule-break
 	rule  gapRuleAt
 	// gone tells that the gap is not in the piece of a container that
@@ -398,10 +401,14 @@ func fragmentGaps(lines []*gapLine, f *colFrag) {
 		g.segs, g.joins = g.segs[i:j+1], g.joins[i:j]
 		first, last := &g.segs[0], &g.segs[len(g.segs)-1]
 		if e := g.ends[0]; e != nil && suppressed(e) && !math.IsInf(x0, 0) {
-			first.s, g.ends[0] = x0, nil
+			if g.ends[0] = nil; !g.short {
+				first.s = x0
+			}
 		}
 		if e := g.ends[1]; e != nil && suppressed(e) && !math.IsInf(x1, 0) {
-			last.e, g.ends[1] = x1, nil
+			if g.ends[1] = nil; !g.short {
+				last.e = x1
+			}
 		}
 	}
 }
@@ -547,7 +554,7 @@ func (f *flexGaps) gapLines(r Rect) []*gapLine {
 		for i := 0; i+1 < len(ln.items); i++ {
 			lo, hi := ln.items[i][1], ln.items[i+1][0]
 			g := &gapLine{row: f.mainRow, vert: f.row, pos: mainO + phys((lo+hi)/2, f.mainSize, f.mainRev), w: hi - lo, idx: idx,
-				rev: crossWM, size: f.crossSize, off: crossO}
+				rev: crossWM, size: f.crossSize, off: crossO, short: true}
 			idx++
 			s, e := alongCross(ln.pos, ln.pos+ln.cross)
 			g.segs = []gapSegment{{s: s, e: e}}

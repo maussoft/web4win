@@ -272,7 +272,9 @@ func (p *painter) inPieces(b *Box, paint func()) {
 				grow += b.p[end] + b.b[end]
 			}
 		}
-		p.pushClip(clip)
+		if !p.pieceUnclipped {
+			p.pushClip(clip)
+		}
 		b.x, b.y = b.x+dx, b.y+dy
 		growBox(b, end, grow)
 		p.piece = &f
@@ -280,7 +282,9 @@ func (p *painter) inPieces(b *Box, paint func()) {
 		p.piece = nil
 		growBox(b, end, -grow)
 		b.x, b.y = b.x-dx, b.y-dy
-		p.popClip()
+		if !p.pieceUnclipped {
+			p.popClip()
+		}
 	}
 }
 
