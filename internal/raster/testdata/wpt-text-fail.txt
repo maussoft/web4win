@@ -32,7 +32,6 @@ css/css-text/tab-size/tab-size-spacing-001.html
 css/css-text/text-justify/text-justify-inter-character-atomic-inline.html
 css/css-text/text-stroke-width-subpixel.html
 css/css-text/text-transform/text-transform-upperlower-016.html
-css/css-text/white-space/hanging-whitespace-003.tentative.html
 css/css-text/white-space/textarea-pre-wrap-012.html
 css/css-text/white-space/trailing-other-space-separators-001.html
 css/css-text/white-space/trailing-other-space-separators-003.html

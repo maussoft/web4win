@@ -2083,19 +2083,10 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 			if it.kind == itText && it.w == 0 && tail == 0 {
 				hangs = true
 			}
-			// The start of an inline box that takes no room keeps
-			// punctuation before it hanging.
-			if it.kind == itOpen && it.w == 0 && tail == 0 {
-				for n := len(li) - 1; n >= 0; n-- {
-					p := &items[li[n]]
-					if (p.kind == itOpen || p.kind == itClose) && p.w == 0 {
-						continue
-					}
-					if p.kind == itText {
-						trim += l.endHang(p, false, true)
-					}
-					break
-				}
+			// The start of an inline box that takes no room does not
+			// overflow: what is in it may hang, as may what is before it.
+			if it.kind == itOpen && it.w+tail == 0 {
+				hangs = true
 			}
 			if content && width+it.w+tail+ends-trim > avail-cut+0.01 && !hangs && !it.collapsible && it.kind != itClose {
 				// Without a break opportunity, a break that keep-all
@@ -2896,6 +2887,7 @@ func (l *layouter) finishLine(b *Box, items []item, li []int, stack []*Box, x0, 
 	hanging := map[int]bool{}
 	forcedEnd := last // the end of the block counts as a forced break
 	condW, hangW := 0.0, 0.0
+	var others []int // other space separators before white space that hangs conditionally
 trail:
 	for n := len(li) - 1; n >= 0; n-- {
 		it := &items[li[n]]
@@ -2909,6 +2901,9 @@ trail:
 			// A collapsible space before preserved ones hangs with them.
 			hanging[li[n]] = true
 			hangW += it.w
+			if it.hang == hangOther && condW > 0 {
+				others = append(others, li[n])
+			}
 			if it.hang == hangOther {
 				// An other space separator of collapsible white space
 				// hangs unconditionally: the spaces before it are not
@@ -2919,6 +2914,24 @@ trail:
 			}
 		default:
 			break trail
+		}
+	}
+	// Other space separators before white space that hangs conditionally
+	// hang only when none of that fits: otherwise they take room.
+	if len(others) > 0 {
+		w := 0.0
+		for _, k := range li {
+			if !trailing[k] && !hanging[k] || slices.Contains(others, k) {
+				w += items[k].w
+			}
+		}
+		if w < avail-0.01 {
+			for _, k := range others {
+				delete(hanging, k)
+				hangW -= items[k].w
+			}
+		} else {
+			condW = 0 // it starts past the end of the line
 		}
 	}
 	// A line that breaks at a soft hyphen ends with a hyphen.
