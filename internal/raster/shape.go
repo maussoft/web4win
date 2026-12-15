@@ -244,6 +244,13 @@ func (f *tsFace) shapeIn(text string, c engine.Context, ltr bool) shaped {
 			adv: adv, cluster: g.ClusterIndex, noSpace: g.ClusterIndex < len(runes) && unspaced(runes[g.ClusterIndex])})
 		s.width += adv
 	}
+	// No room after a virama that links the next letter into a conjunct,
+	// though the font may draw them apart.
+	for i := 0; i+1 < len(s.glyphs); i++ {
+		if c := s.glyphs[i+1].cluster; c != s.glyphs[i].cluster && c > 0 && c < len(runes) && engine.Conjoined(runes[c-1], runes[c]) {
+			s.glyphs[i].noSpace = true
+		}
+	}
 	if len(f.shaped) > 10000 {
 		f.shaped = map[string]shaped{}
 	}

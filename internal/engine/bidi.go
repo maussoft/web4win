@@ -750,12 +750,25 @@ func isBidiFormat(r rune) bool {
 // of the cursive scripts.
 func spacedRunes(s string) int {
 	n := 0
+	prev := rune(-1)
 	for _, r := range s {
-		if Spaced(r) {
+		if Spaced(r) && !Conjoined(prev, r) {
 			n++
 		}
+		prev = r
 	}
 	return n
+}
+
+// Conjoined tells whether the letter r after prev is in the cluster of
+// prev: after the virama of an Indic script that links consonants into
+// conjuncts (UAX 29 GB9c), and after which a yaphala joins a vowel.
+func Conjoined(prev, r rune) bool {
+	switch prev {
+	case 0x094d, 0x09cd, 0x0acd, 0x0b4d, 0x0c4d, 0x0d4d:
+		return unicode.IsLetter(r)
+	}
+	return false
 }
 
 // Spaced tells whether letter-spacing spaces r, as spacedRunes counts it:
@@ -776,7 +789,7 @@ func SpacedAt(rs []rune, i int, spaced func(rune) bool, reversed bool) bool {
 	if reversed {
 		return !isMark(rs[i]) && spaced(rs[i])
 	}
-	if i+1 < len(rs) && isMark(rs[i+1]) {
+	if i+1 < len(rs) && (isMark(rs[i+1]) || Conjoined(rs[i], rs[i+1])) {
 		return false
 	}
 	for j := i; j >= 0; j-- {

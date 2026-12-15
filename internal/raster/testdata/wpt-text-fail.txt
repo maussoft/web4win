@@ -14,7 +14,6 @@ css/css-text/letter-spacing/letter-spacing-203.html
 css/css-text/letter-spacing/letter-spacing-204.html
 css/css-text/letter-spacing/letter-spacing-205.html
 css/css-text/letter-spacing/letter-spacing-206.html
-css/css-text/letter-spacing/letter-spacing-bengali-yaphala-001.html
 css/css-text/letter-spacing/letter-spacing-bidi-001.html
 css/css-text/letter-spacing/letter-spacing-bidi-002.html
 css/css-text/letter-spacing/letter-spacing-bidi-004.xht
