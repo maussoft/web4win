@@ -2708,7 +2708,7 @@ func (b *Box) addCols(y float64) {
 		c := colPiece{s: last.s + last.h, h: last.h, col: last.col + 1}
 		top := last.s + last.dy // where the row is
 		set := &m.sets[len(m.sets)-1]
-		if o := m.outer; o != nil && c.col >= m.n {
+		if o := m.outer; o != nil && c.col >= m.n && b.continues(top) {
 			// The next fragmentainer of the outer one.
 			op := o.mcol.pieces
 			i := pieceAt(op, top)
@@ -2733,6 +2733,19 @@ func (b *Box) addCols(y float64) {
 		c.dy = top - c.s
 		m.pieces = append(m.pieces, c)
 	}
+}
+
+// continues tells that multi-column container b, in the columns of
+// another one, goes on after the fragmentainer that y is in: a box of a
+// definite height may end in it, and then its columns overflow there.
+func (b *Box) continues(y float64) bool {
+	if b.st.Height.Auto {
+		return true
+	}
+	op := b.mcol.outer.mcol.pieces
+	i := pieceAt(op, y)
+	end := op[i].s + op[i].h
+	return b.borderBox().Bottom()-b.colDY-b.b[2]-b.p[2] > end+mcEps
 }
 
 // columnX returns where column i of multi-column container b is from its
