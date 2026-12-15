@@ -2300,6 +2300,12 @@ func (p *mcPlacer) staticFlow(k *Box) bool {
 		return false
 	}
 	cb := absCB(k)
+	if cb != nil && cb.kind == kInline && p.nested == 0 && absFlows(k) {
+		// It is laid out where its inline containing block is in the
+		// single column, see absInColumns.
+		_, pieces, _ := inlineCB(cb, true)
+		return pieces != nil
+	}
 	if cb == nil || !breaksAsBlock(cb) || len(cb.colFrags) == 0 {
 		return false
 	}
