@@ -1111,6 +1111,16 @@ func typographicSpace(r rune, before bool) bool {
 	return before || r != 0xA0
 }
 
+// indicLinker tells that r is a virama that joins consonants into one
+// grapheme cluster (InCB=Linker in Unicode 15.1).
+func indicLinker(r rune) bool {
+	switch r {
+	case 0x094D, 0x09CD, 0x0ACD, 0x0B4D, 0x0C4D, 0x0D4D:
+		return true
+	}
+	return false
+}
+
 // graphemeEnd returns the end of the grapheme cluster that starts at i,
 // roughly: with its combining marks, emoji modifiers and joined emoji,
 // and a pair of regional indicators as one flag.
@@ -1127,6 +1137,8 @@ func graphemeEnd(rs []rune, i int) int {
 			i++
 		case r == 0x200D && i+1 < len(rs):
 			i += 2
+		case indicLinker(rs[i-1]) && unicode.Is(unicode.Lo, r) && r>>7 == rs[i-1]>>7:
+			i++ // a conjunct: a consonant after a virama of its script
 		default:
 			return i
 		}
