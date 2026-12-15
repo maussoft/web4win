@@ -72,6 +72,14 @@ func (a *animSpec) list(prop string) *[]string {
 
 // animKeywords are the keywords of the animation properties that take
 // only those.
+// notAnimatable holds the properties besides animation and transition
+// whose definition says "Animation type: not animatable": keyframes leave
+// them out.
+var notAnimatable = map[string]bool{
+	"contain": true, "container": true, "container-name": true, "container-type": true,
+	"direction": true, "unicode-bidi": true, "will-change": true,
+}
+
 var animKeywords = map[string][]string{
 	"animation-direction":   {"normal", "reverse", "alternate", "alternate-reverse"},
 	"animation-fill-mode":   {"none", "forwards", "backwards", "both"},
@@ -400,7 +408,7 @@ func effects(runs []animRun, ds []matched) ([]string, map[string]animEffect) {
 			}
 			for i := range k.Decls {
 				d := &k.Decls[i]
-				if strings.HasPrefix(d.Prop, "animation") || strings.HasPrefix(d.Prop, "transition") {
+				if strings.HasPrefix(d.Prop, "animation") || strings.HasPrefix(d.Prop, "transition") || notAnimatable[d.Prop] {
 					continue
 				}
 				fs := frames[d.Prop]

@@ -868,6 +868,7 @@ func (l *layouter) placeTable(t *Box, g *tableGrid, x, room, w float64, widths [
 // tableRows lays out the captions, rows and cells of a table whose width
 // and position are set, and sets its height.
 func (l *layouter) tableRows(t *Box) {
+	defer dropBaseline(t)
 	g := t.grid
 	if g == nil {
 		return

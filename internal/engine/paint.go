@@ -186,6 +186,11 @@ func clipBox(b *Box) overflowArea {
 	if b.trackClip && b.st.Overflow == "visible" {
 		return overflowArea{r: b.paddingBox()}
 	}
+	if wrapperClips(b) {
+		// Paint containment of a table is of its wrapper box, with the
+		// captions (CSS Containment 2, 3.5).
+		return overflowArea{r: b.borderBox()}
+	}
 	r := overflowClip(b)
 	if b.legend != nil && b.legend.parent == b {
 		// The overflow of a fieldset is that of the box of its content,
@@ -910,6 +915,12 @@ func hasRenderedLegend(b *Box) bool {
 	return b.legend != nil && b.legend.parent == b && b.legend.isLegend
 }
 
+// wrapperClips tells that b is a table that paint containment clips to
+// its wrapper box, captions included, and not overflow to its table box.
+func wrapperClips(b *Box) bool {
+	return b.kind == kTable && b.st.ContainPaint && b.st.Overflow == "visible" && !b.trackClip
+}
+
 // renderedLegend tells that k is the rendered legend of fieldset b.
 func renderedLegend(b, k *Box) bool {
 	return k.isLegend && b.legend == k
@@ -919,7 +930,7 @@ func renderedLegend(b, k *Box) bool {
 // of its table, and so out of reach of its overflow clip, which is the last
 // one when the table clips.
 func (p *painter) outsideClip(b, k *Box, f func()) {
-	if b.kind != kTable || k.st.Display != "table-caption" || !clips(b) || len(p.clips) == 0 {
+	if b.kind != kTable || k.st.Display != "table-caption" || !clips(b) || wrapperClips(b) || len(p.clips) == 0 {
 		f()
 		return
 	}
