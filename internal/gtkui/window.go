@@ -2,7 +2,8 @@
 
 // Package gtkui is the window on Linux, with GTK 4. It shows the pages of
 // package app, which package raster draws in software; the rest of the
-// window is made of widgets. There is no text in form fields yet.
+// window is made of widgets, as are the text fields of forms, which lie
+// over the page.
 package gtkui
 
 import (

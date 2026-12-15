@@ -12,6 +12,7 @@ import (
 	"github.com/maussoft/web4win/internal/app"
 	"github.com/maussoft/web4win/internal/engine"
 	"github.com/maussoft/web4win/internal/raster"
+	"golang.org/x/net/html"
 )
 
 // view is the app.PageView: it draws the page, with a scroll bar beside
@@ -26,6 +27,7 @@ type view struct {
 	picture *gtk.Picture     // the page, over it
 	scroll  *gtk.Adjustment  // of the scroll bar
 	syncing bool             // the scroll bar follows the page
+	fields  *fields
 
 	hover        *engine.Link
 	hand         bool    // the mouse is over something to click on
@@ -46,9 +48,12 @@ func newView(w *Window) (*view, *gtk.Widget) {
 	v.picture.SetCanShrink(true)
 	v.picture.SetContentFit(gtk.ContentFitFillValue)
 	v.picture.SetCanTarget(false)
-	over := gtk.NewOverlay()
-	over.SetChild(&v.area.Widget)
-	over.AddOverlay(&v.picture.Widget)
+	page := gtk.NewOverlay()
+	page.SetChild(&v.area.Widget)
+	page.AddOverlay(&v.picture.Widget)
+	v.fields = newFields(v, page)
+	over := gtk.NewOverlay() // the status goes over the fields
+	over.SetChild(&page.Widget)
 	over.AddOverlay(&w.label.Widget)
 	v.scroll = gtk.NewAdjustment(0, 0, 0, 0, 0, 0)
 	box := gtk.NewBox(gtk.OrientationHorizontalValue, 0)
@@ -119,8 +124,11 @@ func newView(w *Window) (*view, *gtk.Widget) {
 
 // SetPage implements app.PageView.
 func (v *view) SetPage(p *engine.Page, keepScroll bool) {
-	v.Show(p, keepScroll)
+	if !v.Show(p, keepScroll) {
+		v.ClearEdits()
+	}
 	v.hover = nil
+	v.fields.sync()
 	v.w.redraw()
 }
 
@@ -129,23 +137,47 @@ func (v *view) ScrollTo(y float64) { v.scrollBy(0, y-v.SY) }
 
 func (v *view) scrollBy(dx, dy float64) {
 	if v.Move(dx, dy) {
+		v.fields.moved()
 		v.w.redraw()
 	}
 }
 
-// The text fields of forms are not there yet.
-
 // FlushEdits implements app.PageView.
-func (v *view) FlushEdits() {}
+func (v *view) FlushEdits() {
+	if p := v.Page(); p != nil {
+		v.fields.flush(p.Doc)
+	}
+}
 
 // ClearEdits implements app.PageView.
-func (v *view) ClearEdits() {}
+func (v *view) ClearEdits() { v.fields.clear() }
 
 // Focus implements app.PageView.
 func (v *view) Focus() { v.area.GrabFocus() }
 
 // FocusFirstField implements app.PageView.
-func (v *view) FocusFirstField() bool { return false }
+func (v *view) FocusFirstField() bool {
+	p := v.Page()
+	if p == nil {
+		return false
+	}
+	for _, c := range p.Controls {
+		if f := v.fields.all[c.Node]; f != nil && hasAttr(c.Node, "autofocus") {
+			f.focus()
+			return true
+		}
+	}
+	return false
+}
+
+func hasAttr(n *html.Node, key string) bool {
+	for _, a := range n.Attr {
+		if a.Key == key {
+			return true
+		}
+	}
+	return false
+}
 
 // SelectAll implements app.PageView.
 func (v *view) SelectAll() {
