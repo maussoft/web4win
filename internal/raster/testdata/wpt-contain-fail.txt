@@ -6,7 +6,6 @@ css/css-contain/contain-layout-011.html
 css/css-contain/contain-layout-012.html
 css/css-contain/contain-layout-017.html
 css/css-contain/contain-layout-018.html
-css/css-contain/contain-layout-baseline-004.html
 css/css-contain/contain-layout-baseline-005.html
 css/css-contain/contain-layout-breaks-002.html
 css/css-contain/contain-layout-button-001.tentative.html

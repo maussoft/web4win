@@ -1310,9 +1310,10 @@ func pctHeightInside(b *Box) bool {
 }
 
 // isBaselineCell reports whether a cell is aligned on the baseline of its
-// row: one with a line in it.
+// row: one with a line in it, or one that contains its layout, which has
+// its baseline at the bottom of its content box.
 func isBaselineCell(cell *Box) bool {
-	if !cell.hasBase {
+	if !cell.hasBase && !cell.st.Cols.containLayout {
 		return false // no line: it stays at the top, as in browsers
 	}
 	switch cell.st.VAlign {
