@@ -43,7 +43,7 @@ func MatchMedia(q string, env MediaEnv) bool {
 }
 
 func matchList(q string, env MediaEnv) bool {
-	q = strings.TrimSpace(strings.ToLower(q))
+	q = strings.TrimSpace(asciiLower(q))
 	if q == "" {
 		return true
 	}
@@ -629,4 +629,15 @@ func matchRange(s string, env MediaEnv) tri {
 		}
 	}
 	return result
+}
+
+// asciiLower lowers the case of the ASCII letters of s only, as CSS
+// matches keywords: İ does not become i.
+func asciiLower(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r >= 'A' && r <= 'Z' {
+			return r + 'a' - 'A'
+		}
+		return r
+	}, s)
 }
