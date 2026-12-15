@@ -724,6 +724,10 @@ func (l *layouter) layoutFlexSized(c *Box, cssH, pctH float64) {
 			}
 			dx, dy := relativeOffset(k.st, c.w, cssH, st.Direction == "rtl")
 			shift(k, dx, dy)
+			if row {
+				bb := k.borderBox()
+				fgl.ys = append(fgl.ys, [2]float64{bb.Y - c.y, bb.Bottom() - c.y})
+			}
 		}
 	}
 

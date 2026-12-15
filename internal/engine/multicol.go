@@ -272,13 +272,19 @@ func (p *painter) inPieces(b *Box, paint func()) {
 				grow += b.p[end] + b.b[end]
 			}
 		}
-		p.pushClip(clip)
+		if !p.pieceUnclipped {
+			p.pushClip(clip)
+		}
 		b.x, b.y = b.x+dx, b.y+dy
 		growBox(b, end, grow)
+		p.piece = &f
 		paint()
+		p.piece = nil
 		growBox(b, end, -grow)
 		b.x, b.y = b.x-dx, b.y-dy
-		p.popClip()
+		if !p.pieceUnclipped {
+			p.popClip()
+		}
 	}
 }
 
@@ -340,7 +346,12 @@ func (m *multicol) gapLines(x0 float64, st *Style) []*gapLine {
 		}
 		left := x0 + s.dx
 		if last != nil && (s.dx != last.dx || s.top < last.top+last.h-mcEps) {
-			// Rows of columns elsewhere, in another fragmentainer.
+			// Rows of columns elsewhere, in another fragmentainer. The
+			// row gap that its break suppressed takes a value of the
+			// lists still, unless the row goes on there.
+			if !s.cont && st.Cols.wraps() {
+				rowIdx++
+			}
 			cols, last = nil, nil
 		}
 		var row *gapLine

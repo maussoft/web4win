@@ -37,6 +37,7 @@ type colSet struct {
 	n        int     // the columns that have content
 	cols     int     // the columns, with those that only boxes go through
 	gapAbove float64 // with column-wrap, the row gap above a row of columns that follows another
+	cont     bool    // it goes on with the row before it, which a fragmentainer of the outer container cut
 }
 
 // colFrag is the piece of a block in one column: the part of it between
@@ -46,6 +47,7 @@ type colFrag struct {
 	top, bottom float64
 	dx, dy      float64
 	grow        float64 // how far it reaches below where the column breaks it, to the end of the column
+	brk         float64 // where the content of the next piece starts, moved as this one; +Inf for none
 	// With box-decoration-break: clone, top and bottom are the edges of
 	// the border box of the piece, which has all its borders.
 	clone bool
@@ -109,6 +111,9 @@ type mcUnit struct {
 	// ends in the column, it is not broken before it, and the box
 	// overflows the column.
 	cbot float64
+	// The space before it is a row gap of a grid, which a break
+	// truncates however tall it is.
+	gap bool
 }
 
 // mcSeg is the content between two spanners, or before or after them.
@@ -282,6 +287,32 @@ func (c *mcCollect) collect(b *Box) {
 			}
 		}
 		slices.SortStableFunc(items, func(a, b *Box) int { return cmp.Compare(a.borderBox().Y, b.borderBox().Y) })
+		// The rows of a grid without items break anywhere, and the
+		// gaps between them, which are not in the units, are truncated
+		// at a break as margins are.
+		rows := gridRows(b)
+		empty := rows
+		rowsTo := func(y float64) {
+			for len(empty) > 0 && empty[0][1] <= y+mcEps {
+				c.add(mcUnit{top: empty[0][0], bot: empty[0][1], kind: uSoft})
+				empty = empty[1:]
+			}
+		}
+		seg, n := len(c.segs), len(c.seg().units)
+		defer func() {
+			rowsTo(math.Inf(1))
+			if seg != len(c.segs) {
+				return
+			}
+			for i := n; i < len(c.seg().units); i++ {
+				u := &c.seg().units[i]
+				for k := 1; k < len(rows); k++ {
+					if rows[k][0] > rows[k-1][1]+mcEps && math.Abs(u.breakY-rows[k][0]) <= mcEps {
+						u.gap = true
+					}
+				}
+			}
+		}()
 		// An item alone in its row breaks as a block does, the items
 		// side by side break together.
 		for i := 0; i < len(items); {
@@ -289,6 +320,10 @@ func (c *mcCollect) collect(b *Box) {
 			for j < len(items) && items[j].borderBox().Y < bot-mcEps {
 				bot = max(bot, items[j].borderBox().Bottom())
 				j++
+			}
+			rowsTo(items[i].borderBox().Y)
+			for len(empty) > 0 && empty[0][0] < bot-mcEps {
+				empty = empty[1:]
 			}
 			if j == i+1 {
 				c.child(b, items[i])
@@ -366,6 +401,22 @@ func (c *mcCollect) collect(b *Box) {
 	for _, k := range kids {
 		c.child(b, k)
 	}
+}
+
+// gridRows returns the rows of grid b, from top to bottom in the page,
+// when its rows run down it.
+func gridRows(b *Box) [][2]float64 {
+	g := b.gridLast
+	if b.kind != kGrid || g == nil || !g.rowAxis[1] || g.revAxis[1] || b.lineT != nil {
+		return nil
+	}
+	var out [][2]float64
+	for _, t := range g.ax[1].tracks {
+		if !t.collapsed && t.base > mcEps {
+			out = append(out, [2]float64{b.y + t.pos, b.y + t.pos + t.base})
+		}
+	}
+	return out
 }
 
 // lineTrim returns how much text-box-trim trims from line i of b at its
@@ -967,8 +1018,8 @@ func (s *mcSeg) columns(h float64) ([]float64, float64, int) {
 			}
 			st := step()
 			at := progress(max(start+st, min(used, u.breakY)))
-			if max(used, softEnd) <= lim(max(used, softEnd))+mcEps && u.breakY < start+h+st {
-				// Only margins before it: they are truncated.
+			if max(used, softEnd) <= lim(max(used, softEnd))+mcEps && (u.breakY < start+h+st || u.gap) {
+				// Only margins or a gap before it: they are truncated.
 				at = u.breakY
 			}
 			if u.kind == uLine && u.breakY < start+h+st {
@@ -1459,6 +1510,12 @@ func (l *layouter) mcRows(b *Box, m *multicol, segs []mcSeg, cssH, avail float64
 				fr = outer.at(y)
 				if y > fr.top+mcEps && y >= fr.bot-mcEps {
 					y, gridTop = fr.bot, fr.bot
+					// The next one may start further down, past the
+					// top edge of the container where it clones it.
+					if i := slices.Index(outer.frags, fr); i >= 0 && i+1 < len(outer.frags) && st.DecoClone {
+						y = max(y, min(outer.frags[i+1].top, y+b.b[0]+b.p[0]))
+						gridTop = y
+					}
 					continue
 				}
 			}
@@ -1478,8 +1535,9 @@ func (l *layouter) mcRows(b *Box, m *multicol, segs []mcSeg, cssH, avail float64
 				y = max(y, top)
 				if sr := top + avail - y; sr <= room+mcEps {
 					room, cut = sr, false
-				} else if y > fr.top+mcEps {
-					// The slot does not fit in the fragmentainer.
+				} else if y > fr.top+mcEps && y > b.y+mcEps {
+					// The slot does not fit in the fragmentainer. The
+					// first one is cut there, where the container is.
 					y, gridTop = fr.bot, fr.bot
 					continue
 				}
@@ -1508,6 +1566,7 @@ func (l *layouter) mcRows(b *Box, m *multicol, segs []mcSeg, cssH, avail float64
 	r := mcRows{discard: math.Inf(1)}
 	y := b.y
 	afterGap := false
+	cutRow := false // the last row of columns goes on in the next fragmentainer
 	for si := range segs {
 		seg := &segs[si]
 		last := si == len(segs)-1
@@ -1650,6 +1709,7 @@ func (l *layouter) mcRows(b *Box, m *multicol, segs []mcSeg, cssH, avail float64
 				}
 			}
 			afterGap = false
+			set.cont, cutRow = cutRow, false
 			used := h // the height the row takes
 			// A single column of content is as high as that content,
 			// also where max-height alone limits the height.
@@ -1705,6 +1765,7 @@ func (l *layouter) mcRows(b *Box, m *multicol, segs []mcSeg, cssH, avail float64
 			switch {
 			case cut:
 				y += room
+				cutRow = true
 			case slotted:
 				y += room + rowGap
 			default:
@@ -1879,10 +1940,10 @@ func (p *mcPlacer) box(k *Box) {
 	p.flow(k)
 }
 
-// contentEnd returns how far the children in the flow of k that start
-// above y reach, without their margins, -Inf when it has none: below the
-// end of a column, only those take k with them, not margins that the
-// break truncates.
+// contentEnd returns how far the children in the flow of k, and the
+// empty rows of a grid, that start above y reach, without their margins, -Inf
+// when it has none: below the end of a column, only those take k with
+// them, not margins or gaps that the break truncates.
 func contentEnd(k *Box, y float64) float64 {
 	e := math.Inf(-1)
 	for _, c := range k.kids {
@@ -1893,6 +1954,16 @@ func contentEnd(k *Box, y float64) float64 {
 	for _, ln := range k.lines {
 		if ln.y < y-mcEps {
 			e = max(e, ln.y+ln.h)
+		}
+	}
+	// So do the rows of a grid without items, but not the gaps after
+	// them.
+	for _, r := range gridRows(k) {
+		if r[0] < y-mcEps && !slices.ContainsFunc(k.kids, func(c *Box) bool {
+			b := c.borderBox()
+			return !c.outOfFlow() && b.Y < r[1]-mcEps && b.Bottom() > r[0]+mcEps
+		}) {
+			e = max(e, r[1])
 		}
 	}
 	return e
@@ -2022,11 +2093,14 @@ func (p *mcPlacer) flow(k *Box) {
 				continue
 			}
 			c.dy += shift
-			f := colFrag{top: math.Inf(-1), bottom: math.Inf(1), dx: c.dx, dy: c.dy}
+			f := colFrag{top: math.Inf(-1), bottom: math.Inf(1), dx: c.dx, dy: c.dy, brk: math.Inf(1)}
+			if i < c1 {
+				f.brk = p.pieces[i+1].s + c.dy
+			}
 			if i > c0 {
 				f.top = c.s + c.dy - shift + c.trim
 			}
-			if n, end := p.pieces[i+min(1, c1-i)], c.s-shift-c.te+c.h; i < c1 && n.span == nil && !clone && c.h > 1 && empty(k) && n.s > end+mcEps {
+			if n, end := p.pieces[i+min(1, c1-i)], c.s-shift-c.te+c.h; i < c1 && n.span == nil && !clone && c.h > 1 && empty(k) && gridRows(k) == nil && n.s > end+mcEps {
 				// Truncated margins after a box of a definite height
 				// put the next column further down the single column:
 				// what overflows that box without content goes on
@@ -2181,18 +2255,20 @@ func (p *mcPlacer) markers(k *Box) {
 
 // rows moves the rows of columns of a multi-column container in the
 // columns, each with the column it is in, but only down when the box
-// moves along.
+// moves along, unless they reach another column than the box.
 func (p *mcPlacer) rows(k *Box, own bool) {
 	if k.mcol == nil {
 		return
+	}
+	base := 0.0
+	if own {
+		base = p.pieces[p.at(k.borderBox().Y)].dx
 	}
 	for i := range k.mcol.sets {
 		s := &k.mcol.sets[i]
 		c := p.pieces[p.at(s.top)]
 		s.top += c.dy
-		if !own {
-			s.dx += c.dx
-		}
+		s.dx += c.dx - base
 	}
 }
 
