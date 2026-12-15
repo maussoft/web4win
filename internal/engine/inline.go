@@ -2230,7 +2230,7 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 			case itClose:
 				cloneEnd -= it.box.cloneClose
 			}
-			if !it.collapsible && it.hang == 0 {
+			if !it.collapsible && it.hang == 0 && !(it.kind == itOpen && it.w == 0) {
 				solid = width
 				if width > avail {
 					solid -= it.endPunct()
