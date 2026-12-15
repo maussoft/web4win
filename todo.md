@@ -13,7 +13,7 @@ runner to run scripts through internal/script first.
 
 Each suite runs as its own test (`TestWPTCSS2`, `TestWPTSelectors` and so
 on) with its own list of known failures in
-`internal/raster/testdata/wpt-*-fail.txt`. Counts are of v0.1.36.
+`internal/raster/testdata/wpt-*-fail.txt`. Counts are of v0.1.37.
 
 - **css/CSS2**: 5814 of 5860 pass.
   - [x] XHTML, bidi, collapsing borders, outlines, floats, clearance and
@@ -626,15 +626,20 @@ on) with its own list of known failures in
     `shape-outside`
   - [ ] `block-step-size`, one that needs script and the WPT host, small
     SVG differences
-- **css/css-gaps**: 281 of 551 pass.
+- **css/css-gaps**: 325 of 551 pass.
   - [x] gap decorations of grid, flex and multicol: column and row rules
     with lists and `repeat()`, `rule-break`, insets, `rule-overlap` and
     visibility, also in vertical writing modes and in columns
-  - [ ] grid-lanes (203, out of scope); gaps split at fragmentainer breaks
-    should be dropped (most of the 70 left in the fragmentation folders,
-    also css-break multi-line-row-flex-fragmentation-094);
-    grid-gap-decorations-025 (a visited multi-value rule color),
-    multicol-gap-decorations-006/007 (nested multicol with clone)
+  - [x] gap decorations of grid and flex containers worked out per piece
+    when columns break them (gaps at breaks dropped but counted in the
+    color lists), grids broken between empty rows, nested multicols
+    with clone, a visited link's list of rule colors
+  - [ ] grid-lanes (203, out of scope); containers of a definite height
+    that keep their height across columns (grid 017/028, flex
+    006/025/028, subgrid 009/014/015/017/018/020), other subgrids with
+    suppressed gaps (006, 011-013, 021), flex 008/009/012/013/030,
+    subgrid 002 (a 1px seam), multicol-gap-decorations-007 (a row of
+    columns after a spanner a full column-height tall)
 - **css/css-shapes**: 234 of 236 pass.
   - [x] `shape-outside` with basic shapes, boxes, images and gradients,
     `shape-margin`, `shape-image-threshold`, also in vertical writing
@@ -667,7 +672,7 @@ on) with its own list of known failures in
     basis), -float-001-vrl (references conflict), the underline of an
     initial letter; the BASE table of installed fonts, alignment
     baselines of atomic inlines
-- **css/css-break**: 735 of 1182 pass (also its flexbox, grid, table and
+- **css/css-break**: 809 of 1182 pass (also its flexbox, grid, table and
   grid-lanes folders).
   - [x] flex and grid items broken in columns where all items side by side
     can break, forced breaks in items, abspos boxes broken with their
@@ -680,13 +685,19 @@ on) with its own list of known failures in
     last content, unbreakable and empty boxes overflowing blocks of a
     definite height, abspos boxes broken between their own lines, floats
     between the lines of their block, table cells as flows of their own
+  - [x] each piece of a broken box transformed on its own, rows of flex
+    and grid items and table cells grown where columns push content in
+    them, column flex lines moved and broken line by line, row and column
+    backgrounds per piece, orphans and widows against avoided breaks
   - [ ] abspos as flows of their own (out-of-flow-in-multicolumn-*, 47:
     inline, spanner, nested multicol and fixed containing blocks), abspos
     in constrained blocks (tall-content-inside-constrained-block-003..007),
-    transforms on broken boxes (17), flex lines and grid rows and table
-    rows that grow when items are pushed past a break (about 100), more
-    repeated headers (captions, clipping boxes, abspos), floats (5),
-    negative margins across a break; grid-lanes (about 140); print
+    transforms with overflow pieces or an abspos inside a relpos box
+    (transform-008/009/013/014/020/021/025), about 50 flex fragmentation
+    tests (alignment after growth, negative margins with forced breaks,
+    aspect-ratio), grid-item-fragmentation-027/038/039 and the grid oof and
+    monolithic-overflow tests, more repeated headers (captions, clipping
+    boxes, abspos), floats (5); grid-lanes (about 140); print
 - **css/css-contain**: 300 of 310 pass.
   - [x] style containment (counters, list-item and quotes scoped), no
     propagation from a contained root or body, no baseline under layout
@@ -752,13 +763,15 @@ Found while fixing the above, outside the reftests:
 - JavaScript (internal/script, with goja): scripts, events, timers,
   fetch and XHR, MutationObserver, IntersectionObserver, `window[id]`,
   localStorage kept per origin, key, focus, mouse-move, scroll and resize
-  events from both views, and canvas 2D (paths, rectangles, images,
-  pixels) run in the app. Open: `alert` shows in the status bar and
-  `confirm` and `prompt` answer no, no ES modules (goja), canvas text,
-  gradients, patterns, clip, dashes, shadows and composite modes, a
-  canvas frame lays out the whole page, no focus event for autofocus
-  before the scripts start, no `storage` event, script changes to the
-  document of a frame do not show. Not yet tried on real Windows. The WPT runner could run testharness.js
+  events from both views, canvas 2D (paths, text in the page's fonts,
+  gradients, patterns, clip, dashes, shadows, all composite operations;
+  repainted without a layout), modal `alert`, `confirm` and `prompt`,
+  and scripts in frames with their own window run in the app. Open: no
+  ES modules (goja), canvas `filter` and letter-spacing, bidi in canvas
+  text, `requestAnimationFrame` on timers, no focus event for autofocus
+  before the scripts start, no `storage` event, scripts in cross-origin
+  frames, `clientX` in frames relative to the top page. Not yet tried
+  on real Windows (the dialogs and events are only vetted). The WPT runner could run testharness.js
   tests through it.
 
 - SVG `<text>` on GDI (outlines from ExtTextOut in a path, not
@@ -800,9 +813,17 @@ Found while fixing the above, outside the reftests:
   paints (scrolling such pages is 5 to 40 times faster under Wine), and
   `shadowSliced` draws shadows of very large boxes on GDI only. On Linux,
   text on the screen gets contrast as in Chromium.
-- Frames: no scrollbars or scrolling inside them, forms in them do not
-  respond in the app, borders are flat gray; the frame loading in
-  internal/app/tab.go is untried on Windows, as are the GDI blend changes.
+- Frames scroll with the wheel and their own bars, and their links
+  (with `target`) and forms work. Open: navigation in a frame is not in
+  the tab's history, arrow keys do not scroll a frame, two frames with
+  the same src share one document, scrolling a frame lays out the whole
+  page; untried on Windows, as are the GDI blend changes.
+- Text selection: dragging along the lines, double click for a word,
+  triple click for a paragraph (lines without a gap between them). The
+  Windows side is only vetted.
+- Linux release files: tar.gz and .deb for amd64 and arm64 from
+  release.sh (`./release.sh linux` builds only those); the arm64 build
+  has not been run.
 - The WPT runner does not fill in `{{hosts}}` and port templates of
   `.sub` tests; doing it needs CORS checks in the loader first, or the
   cross-origin negative tests of css-values load what they must not.

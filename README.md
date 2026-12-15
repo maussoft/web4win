@@ -20,9 +20,9 @@ about 27 MB that needs nothing but Windows 10 or later.
   run as the page loads, in order, with `defer`, `async` and
   `document.write`; a DOM with events, forms, timers, `fetch` and
   `XMLHttpRequest` (with CORS), cookies without the HttpOnly ones,
-  `localStorage` kept per site, mutation and intersection observers, and
-  canvas 2D drawing without text. A script gets 10 seconds of time at
-  once. No ES modules.
+  `localStorage` kept per site, mutation and intersection observers,
+  canvas 2D drawing, `alert`, `confirm` and `prompt` dialogs, and scripts
+  in frames. A script gets 10 seconds of time at once. No ES modules.
 - CSS: the cascade with specificity and `!important`, inheritance, custom
   properties (`var()`), `calc()`, `min()`, `max()` and `clamp()`, media
   queries, `@import` and `@supports`.
