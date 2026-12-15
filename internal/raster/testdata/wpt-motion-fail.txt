@@ -16,6 +16,3 @@ css/motion/offset-path-shape-inset-002.html
 css/motion/offset-path-shape-rect-002.html
 css/motion/offset-path-shape-xywh-002.html
 css/motion/offset-path-url-004.html
-css/motion/offset-path-url-008.html
-css/motion/offset-path-url-009.html
-css/motion/offset-path-url-010.html

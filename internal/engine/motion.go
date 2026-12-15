@@ -101,9 +101,6 @@ func (s *Style) parseOffsetPath(v, baseURL string) (*Motion, bool) {
 		}
 		m.shape = sh
 	}
-	if m.box != "" && m.url != "" {
-		return nil, false // a coord-box goes with a shape or a ray, or alone
-	}
 	return m, true
 }
 
