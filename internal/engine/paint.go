@@ -177,6 +177,15 @@ func (p *painter) pushOverflow(a overflowArea) {
 	p.pushRoundClip(a.r, a.rad)
 }
 
+// paintClip is the area that overflow clips to, see clipBox, in the
+// pieces that columns break b in.
+func paintClip(b *Box) overflowArea {
+	if len(b.colFrags) > 1 {
+		return piecesClip(b)
+	}
+	return clipBox(b)
+}
+
 // clipBox is the area that overflow clips to: the padding box, which for
 // a table is without its captions.
 func clipBox(b *Box) overflowArea {
@@ -385,7 +394,7 @@ func (p *painter) stackingContext(b *Box) {
 		if !clips(k) {
 			return cl
 		}
-		return append(append([]overflowArea{}, cl...), clipBox(k))
+		return append(append([]overflowArea{}, cl...), paintClip(k))
 	}
 	hoist = func(k *Box, cl, abs []overflowArea, fc *overflowArea) {
 		for _, c := range paintOrder(k) {
@@ -433,11 +442,7 @@ func (p *painter) stackingContext(b *Box) {
 				}
 				continue
 			}
-			ccl := cl
-			if clips(c) {
-				ccl = append(append([]overflowArea{}, cl...), clipBox(c))
-			}
-			collect(c, ccl, fc)
+			collect(c, withClip(cl, c), fc)
 		}
 	}
 	var fc *overflowArea
@@ -448,7 +453,7 @@ func (p *painter) stackingContext(b *Box) {
 	sort.SliceStable(pos, func(i, j int) bool { return zOf(pos[i]) < zOf(pos[j]) })
 	clip := clips(b)
 	if clip {
-		p.pushOverflow(clipBox(b))
+		p.pushOverflow(paintClip(b))
 	}
 	for _, k := range pos {
 		if zOf(k) < 0 {
@@ -478,7 +483,7 @@ func (p *painter) stackingContext(b *Box) {
 		p.collapsedBorders(t)
 		p.popClip()
 		if clip {
-			p.pushOverflow(clipBox(b))
+			p.pushOverflow(paintClip(b))
 		}
 	}
 	p.flowFloats(b)
@@ -527,7 +532,7 @@ func (p *painter) outlines(b *Box) {
 		p.outline(k)
 		if clips(k) {
 			// Those in a box that clips are clipped with its content.
-			p.pushOverflow(clipBox(k))
+			p.pushOverflow(paintClip(k))
 			p.outlines(k)
 			p.popClip()
 			continue

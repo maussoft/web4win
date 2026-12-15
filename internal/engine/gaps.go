@@ -310,7 +310,7 @@ func (p *painter) gapRules(b *Box) {
 	}
 	// They are in the overflow clip of the container, with its items.
 	if clips(b) {
-		p.pushOverflow(clipBox(b))
+		p.pushOverflow(paintClip(b))
 		defer p.popClip()
 	}
 	p.paintGapRules(gapDecorations(b.st, kind, lines), t)
