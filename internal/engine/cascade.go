@@ -754,6 +754,9 @@ func computeStyle(decls []matched, parent *Style, elem *elemCtx) *Style {
 			s.setVar(m.d.Prop, m.d.Value, parent.Vars, reg)
 		}
 	}
+	if vars {
+		s.resolveCustom(decls, parent.Vars, reg)
+	}
 	base := func(m matched) string {
 		if m.r != nil {
 			return m.r.base

@@ -726,7 +726,7 @@ func resolveVars(v string, vars map[string]string, depth int) (string, bool) {
 		name, fallback, hasFallback := strings.Cut(inner, ",")
 		name = strings.TrimSpace(name)
 		val, ok := vars[name]
-		if !ok || strings.TrimSpace(val) == "" && !hasFallback {
+		if !ok {
 			if !hasFallback {
 				return "", false
 			}
