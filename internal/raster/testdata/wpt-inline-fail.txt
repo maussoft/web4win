@@ -1,5 +1,4 @@
 # The reftests of css/css-inline in the Web Platform Tests that fail, see runWPT.
-css/css-inline/br-line-height-inherited-quirks.html
 css/css-inline/initial-letter/initial-letter-block-position-drop-over-ruby-tall.html
 css/css-inline/initial-letter/initial-letter-block-position-drop-over-ruby.html
 css/css-inline/initial-letter/initial-letter-block-position-drop-under-ruby-tall.html

@@ -3019,23 +3019,41 @@ trail:
 		hl := (lh - (a + d)) / 2
 		return a + hl, d + hl
 	}
-	// The line height calculation quirk: in quirks mode, on a line
-	// without text, the root inline box and inline boxes without
-	// vertical borders, padding and margins have a line height of 0. A
-	// line with a block ellipsis has text: the ellipsis. A line break
-	// has the line height of its own style.
+	// The line height calculation quirk: in quirks mode, the root
+	// inline box and inline boxes without vertical borders, padding and
+	// margins that have no text of their own on the line have a line
+	// height of 0. A line with a block ellipsis has text: the ellipsis. A
+	// line break has the line height of its own style, when it does not
+	// inherit it.
 	zeroLH := false
+	var withText map[*Box]bool // the boxes with text, nil for the root
 	if l.quirks && !l.ellLine {
 		zeroLH = true
+		withText = map[*Box]bool{}
+		var open []*Box
+		if l.lineWrap != nil {
+			open = append(open, l.lineWrap)
+		}
+		open = append(open, stack...)
 		for _, k := range li {
-			if it := items[k]; it.kind == itText || it.kind == itBreak && it.box == nil || it.kind == itSpace && !it.collapsible {
-				zeroLH = false
-				break
+			switch it := items[k]; {
+			case it.kind == itOpen:
+				open = append(open, it.box)
+			case it.kind == itClose:
+				if len(open) > 0 {
+					open = open[:len(open)-1]
+				}
+			case it.kind == itText || it.kind == itBreak && it.box == nil || it.kind == itSpace && !it.collapsible:
+				var in *Box
+				if len(open) > 0 {
+					in = open[len(open)-1]
+				}
+				withText[in] = true
 			}
 		}
 	}
 	boxHalf := func(k *Box, f Font) (float64, float64) {
-		if zeroLH && (k == nil || k.b[0]+k.b[2]+k.p[0]+k.p[2] == 0 && k.m[0] == 0 && k.m[2] == 0) {
+		if zeroLH && !withText[k] && (k == nil || k.b[0]+k.b[2]+k.p[0]+k.p[2] == 0 && k.m[0] == 0 && k.m[2] == 0) {
 			a, d := b.fontExtent(f)
 			return (a - d) / 2, (d - a) / 2
 		}
@@ -3224,7 +3242,7 @@ trail:
 				grow(ea-as-s, ed+as+s)
 			}
 		case itBreak:
-			if zeroLH && it.box != nil {
+			if ps := parentStyle(os); zeroLH && it.box != nil && (it.box.st.LineHeight != ps.LineHeight || it.box.st.lineFactor != ps.lineFactor || it.box.st.lineZero != ps.lineZero) {
 				a, d := half(it.box.st, l.font(it.box.st))
 				s := curShift()
 				grow(a-s, d+s)
