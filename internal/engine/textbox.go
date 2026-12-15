@@ -152,10 +152,7 @@ func (l *layouter) trimTextBox(b *Box, end float64) float64 {
 		if ln, owner, path := firstFormattedLine(b); ln != nil {
 			// The root inline box of the line has the style of
 			// ::first-line.
-			st := owner.st
-			if ln.firstLine != nil {
-				st = ln.firstLine
-			}
+			st := rootLineStyle(owner, ln)
 			t := owner.lineBase(ln) - ln.y - l.textEdge(st, owner.mirror)
 			if owner.mirror {
 				t = ln.y + ln.h - owner.lineBase(ln) - l.textEdge(st, true)
@@ -169,9 +166,10 @@ func (l *layouter) trimTextBox(b *Box, end float64) float64 {
 		// Not when a line break clears floats after it: the content
 		// ends below them.
 		if ln, owner, path := lastFormattedLine(b); ln != nil && !ln.cleared {
-			t := ln.y + ln.h - owner.lineBase(ln) - l.textEdge(owner.st, !owner.mirror)
+			st := rootLineStyle(owner, ln)
+			t := ln.y + ln.h - owner.lineBase(ln) - l.textEdge(st, !owner.mirror)
 			if owner.mirror {
-				t = owner.lineBase(ln) - ln.y - l.textEdge(owner.st, false)
+				t = owner.lineBase(ln) - ln.y - l.textEdge(st, false)
 			}
 			if trimUp(b, path, t, false) {
 				end -= t
@@ -269,4 +267,30 @@ func lastFormattedLine(b *Box) (*line, *Box, []*Box) {
 		path = append(path, next)
 		b = next
 	}
+}
+
+// rootLineStyle returns the style of the root inline box of line ln of b:
+// that of ::first-line on the first line, with the font size that
+// text-fit scales the line to.
+func rootLineStyle(b *Box, ln *line) *Style {
+	st := b.st
+	if ln.firstLine != nil {
+		st = ln.firstLine
+	}
+	if b.st.TextFit.Mode == fitNone {
+		return st
+	}
+	for _, fr := range ln.frags {
+		if fr.kind == fText && fr.st != nil {
+			from := b.st // the text is in the root inline box
+			if fr.box != nil {
+				from = fr.box.st
+			}
+			if s := fr.st.FontSize / max(from.FontSize, 0.01); s != 1 {
+				return scaledStyle(st, s)
+			}
+			break
+		}
+	}
+	return st
 }
