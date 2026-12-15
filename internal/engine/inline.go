@@ -118,6 +118,8 @@ type line struct {
 	x0, x1         float64 // the room of the line, beside the floats
 	rtl            bool    // the bidi paragraph of the line is right-to-left
 	cleared        bool    // it ends with a line break that clears floats
+	clearY         float64 // where the floats it clears end, when cleared
+	trimmed        uint8   // the sides text-box-trim trimmed: trimStart, trimEnd
 }
 
 func isCJK(r rune) bool {
@@ -1585,13 +1587,18 @@ func trimBlockEdges(items []item) []item {
 // valignShift is how far an inline box or atomic box with style st sits
 // below the baseline of its parent with style ps.
 func valignShift(st, ps *Style) float64 {
-	switch st.VAlign {
+	v, l := st.VAlign, st.VAlignLen
+	if st.alignBase != "" && v == st.alignBase {
+		// baseline-shift moves the box from its alignment baseline.
+		v, l = st.baseShift, st.shiftLen
+	}
+	switch v {
 	case "sub":
 		return ps.FontSize * 0.2
 	case "super":
 		return -ps.FontSize * 0.34
 	case "length":
-		return -st.VAlignLen.Px
+		return -l.Px
 	}
 	return 0
 }
@@ -1837,6 +1844,21 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 	f := l.font(b.st)
 	strutH := b.st.lineHeightPx(f.LineHeight())
 	y := b.y
+	for _, it := range items {
+		// An initial letter raised above the first line pushes it
+		// down, and so does one before on the same side that it would
+		// overlap: the first line clears it (CSS Inline Layout 3, 7.6).
+		if it.kind == itFloat && it.box.pseudo == "first-letter" {
+			if it.box.st.InitialLetter[0] > 0 && fl != nil {
+				y = fl.letterClear(it.box, y)
+			}
+			y += it.box.st.letterPush
+			break
+		}
+		if it.kind != itOpen && it.kind != itClose && it.kind != itAbs && (it.kind != itSpace || !it.collapsible) {
+			break
+		}
+	}
 	var stack []*Box // inline boxes open at the start of the line
 	var pending []*Box
 	var pendingAt []int // the item of each pending float
@@ -1847,12 +1869,28 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 		if fl == nil {
 			fl = &floats{}
 		}
+		letter := k.pseudo == "first-letter" && k.st.InitialLetter[0] > 0
 		if k.st.Clear != "none" {
-			if cy := fl.clearY(k.st.Clear); cy > top {
+			if cy := fl.clearOf(k.st.Clear, false); cy > top {
 				top = cy
 			}
 		}
-		x, ty := fl.place(mb.W, mb.H, top, b.x, b.x+b.w, k.st.Float == "left")
+		if !letter {
+			// A float goes below an initial letter on its side, which
+			// clear does not clear (CSS Inline Layout 3, 7.6).
+			top = fl.letterClear(k, top)
+		}
+		var x, ty float64
+		if letter {
+			// An initial letter is no float: it is at the start of
+			// its line, also when floats before it are lower.
+			minY, hasMin := fl.minY, fl.hasMin
+			fl.hasMin = false
+			x, ty = fl.place(mb.W, mb.H, top, b.x, b.x+b.w, k.st.Float == "left")
+			fl.minY, fl.hasMin = minY, hasMin
+		} else {
+			x, ty = fl.place(mb.W, mb.H, top, b.x, b.x+b.w, k.st.Float == "left")
+		}
 		shift(k, x-mb.X, ty-mb.Y)
 		fl.list = append(fl.list, floatBox{r: k.marginBox(), left: k.st.Float == "left", box: k, shape: l.floatShape(k, b.w)})
 		// Relative positioning moves it from where it takes room.
@@ -2458,6 +2496,7 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 		if ln != nil {
 			if len(b.lines) == 0 {
 				ln.firstLine = fls
+				l.alignLetter(b, ln, items[start:pos], fl)
 			}
 			b.lines = append(b.lines, ln)
 			y += ln.h
@@ -2480,10 +2519,14 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 		// A break with clear puts the next line below the floats.
 		for _, k := range li {
 			if it := items[k]; it.kind == itBreak && it.box != nil && it.box.st.Clear != "none" && fl != nil {
-				if cy := fl.clearY(it.box.st.Clear); cy > y {
+				cy := fl.clearY(it.box.st.Clear)
+				if cy > y {
 					y = cy
 				}
 				if ln != nil {
+					if !ln.cleared || cy > ln.clearY {
+						ln.clearY = cy
+					}
 					ln.cleared = true
 				}
 			}
@@ -3014,23 +3057,41 @@ trail:
 		hl := (lh - (a + d)) / 2
 		return a + hl, d + hl
 	}
-	// The line height calculation quirk: in quirks mode, on a line
-	// without text, the root inline box and inline boxes without
-	// vertical borders, padding and margins have a line height of 0. A
-	// line with a block ellipsis has text: the ellipsis. A line break
-	// has the line height of its own style.
+	// The line height calculation quirk: in quirks mode, the root
+	// inline box and inline boxes without vertical borders, padding and
+	// margins that have no text of their own on the line have a line
+	// height of 0. A line with a block ellipsis has text: the ellipsis. A
+	// line break has the line height of its own style, when it does not
+	// inherit it.
 	zeroLH := false
+	var withText map[*Box]bool // the boxes with text, nil for the root
 	if l.quirks && !l.ellLine {
 		zeroLH = true
+		withText = map[*Box]bool{}
+		var open []*Box
+		if l.lineWrap != nil {
+			open = append(open, l.lineWrap)
+		}
+		open = append(open, stack...)
 		for _, k := range li {
-			if it := items[k]; it.kind == itText || it.kind == itBreak && it.box == nil || it.kind == itSpace && !it.collapsible {
-				zeroLH = false
-				break
+			switch it := items[k]; {
+			case it.kind == itOpen:
+				open = append(open, it.box)
+			case it.kind == itClose:
+				if len(open) > 0 {
+					open = open[:len(open)-1]
+				}
+			case it.kind == itText || it.kind == itBreak && it.box == nil || it.kind == itSpace && !it.collapsible:
+				var in *Box
+				if len(open) > 0 {
+					in = open[len(open)-1]
+				}
+				withText[in] = true
 			}
 		}
 	}
 	boxHalf := func(k *Box, f Font) (float64, float64) {
-		if zeroLH && (k == nil || k.b[0]+k.b[2]+k.p[0]+k.p[2] == 0 && k.m[0] == 0 && k.m[2] == 0) {
+		if zeroLH && !withText[k] && (k == nil || k.b[0]+k.b[2]+k.p[0]+k.p[2] == 0 && k.m[0] == 0 && k.m[2] == 0) {
 			a, d := b.fontExtent(f)
 			return (a - d) / 2, (d - a) / 2
 		}
@@ -3068,16 +3129,19 @@ trail:
 			// parent's text.
 			a, _ := half(k.st, l.font(k.st))
 			pa, _ := b.fontExtent(l.font(ps))
-			s = a - pa
+			s += a - pa
 		case "middle":
 			// The middle of the box, leading included, half the x-height
 			// of the parent above its baseline.
 			a, d := half(k.st, l.font(k.st))
-			s = (a-d)/2 - l.halfXHeight(ps)
+			s += (a-d)/2 - l.halfXHeight(ps)
 		case "text-bottom":
 			_, d := half(k.st, l.font(k.st))
 			_, pd := b.fontExtent(l.font(ps))
-			s = pd - d
+			s += pd - d
+		case "central", "ideographic", "mathematical", "hanging":
+			// That baseline of the box on that of its parent.
+			s += b.baselinePos(l.font(k.st), k.st.FontSize, k.st.VAlign) - b.baselinePos(l.font(ps), ps.FontSize, k.st.VAlign)
 		}
 		var dx, dy float64
 		if len(os) > 0 {
@@ -3101,9 +3165,18 @@ trail:
 		}
 		return os[len(os)-1].shift
 	}
+	// lineEdge tells boxes aligned with the line box apart: "top",
+	// "center" (baseline-shift: center) or "bottom", else "".
+	lineEdge := func(st *Style) string {
+		switch st.VAlign {
+		case "top", "center", "bottom":
+			return st.VAlign
+		}
+		return ""
+	}
 	type deferred struct {
-		k   int
-		top bool
+		k    int
+		edge string
 	}
 	var tops []deferred
 	atomicBase := func(k *Box) float64 {
@@ -3142,11 +3215,11 @@ trail:
 		}
 		return synth
 	}
-	// An inline box aligned with the top or bottom of the line is
-	// measured on its own, from its baseline, in subA and subD.
+	// An inline box aligned with the top, center or bottom of the line
+	// is measured on its own, from its baseline, in subA and subD.
 	type subtree struct {
 		box        *Box
-		top        bool
+		edge       string
 		above, bel float64
 	}
 	// Such boxes nest: one inside another is measured on its own too.
@@ -3177,9 +3250,9 @@ trail:
 		d := det[len(det)-1]
 		det = det[:len(det)-1]
 		bx := os[d.depth].box
-		subs = append(subs, subtree{bx, bx.st.VAlign == "top", d.subA, d.subD})
+		subs = append(subs, subtree{bx, lineEdge(bx.st), d.subA, d.subD})
 	}
-	if wrap != nil && (wrap.st.VAlign == "top" || wrap.st.VAlign == "bottom") {
+	if wrap != nil && lineEdge(wrap.st) != "" {
 		startDetach(0)
 	}
 	for _, sb := range os {
@@ -3208,14 +3281,14 @@ trail:
 				grow(ea-as-s, ed+as+s)
 			}
 		case itBreak:
-			if zeroLH && it.box != nil {
+			if ps := parentStyle(os); zeroLH && it.box != nil && (it.box.st.LineHeight != ps.LineHeight || it.box.st.lineFactor != ps.lineFactor || it.box.st.lineZero != ps.lineZero) {
 				a, d := half(it.box.st, l.font(it.box.st))
 				s := curShift()
 				grow(a-s, d+s)
 			}
 		case itOpen:
 			os = push(os, it.box)
-			if va := it.box.st.VAlign; va == "top" || va == "bottom" {
+			if lineEdge(it.box.st) != "" {
 				startDetach(len(os) - 1)
 			}
 			a, d := boxHalf(it.box, it.font)
@@ -3234,8 +3307,8 @@ trail:
 			ps := parentStyle(os)
 			s := curShift() + valignShift(k2.st, ps)
 			switch k2.st.VAlign {
-			case "top", "bottom":
-				tops = append(tops, deferred{k, k2.st.VAlign == "top"})
+			case "top", "center", "bottom":
+				tops = append(tops, deferred{k, k2.st.VAlign})
 			case "middle":
 				c := l.halfXHeight(ps)
 				grow(mb.H/2+c-s, mb.H/2-c+s)
@@ -3260,32 +3333,37 @@ trail:
 		endDetach()
 	}
 	lineH := above + below
-	for _, t := range subs {
-		if h := t.above + t.bel; h > lineH {
-			if t.top {
-				below += h - lineH
-			} else {
-				above += h - lineH
-			}
-			lineH = h
+	// A box taller than the line grows it on the side away from the
+	// edge it is aligned with, or on both for the center.
+	fit := func(h float64, edge string) {
+		if h <= lineH {
+			return
 		}
+		switch edge {
+		case "top":
+			below += h - lineH
+		case "center":
+			above += (h - lineH) / 2
+			below += (h - lineH) / 2
+		default:
+			above += h - lineH
+		}
+		lineH = h
 	}
 	for _, t := range subs {
-		if t.top {
-			placedShift[t.box] = t.above - above
-		} else {
-			placedShift[t.box] = lineH - t.bel - above
-		}
+		fit(t.above+t.bel, t.edge)
 	}
 	for _, t := range tops {
-		mb := items[t.k].box.marginBox()
-		if mb.H > lineH {
-			if t.top {
-				below += mb.H - lineH
-			} else {
-				above += mb.H - lineH
-			}
-			lineH = mb.H
+		fit(items[t.k].box.marginBox().H, t.edge)
+	}
+	for _, t := range subs {
+		switch t.edge {
+		case "top":
+			placedShift[t.box] = t.above - above
+		case "center":
+			placedShift[t.box] = (lineH-t.above-t.bel)/2 + t.above - above
+		default:
+			placedShift[t.box] = lineH - t.bel - above
 		}
 	}
 	baseline := y + above
@@ -3514,6 +3592,21 @@ trail:
 		k := sp.box
 		fk := l.font(k.st)
 		fa, fd := b.fontExtent(fk)
+		if trim := k.st.TextBoxTrim; trim != 0 {
+			// text-box-trim of an inline box trims its content area
+			// to the edges of text-box-edge, on its block-start and
+			// block-end sides (CSS Inline Layout 3, 6.1).
+			over, under := trimStart, trimEnd
+			if b.mirror {
+				over, under = under, over
+			}
+			if trim&over != 0 {
+				fa = l.textEdge(k.st, false, b.central)
+			}
+			if trim&under != 0 {
+				fd = l.textEdge(k.st, true, b.central)
+			}
+		}
 		top := baseline + sp.shift - fa - k.p[0] - k.b[0] + sp.dy
 		bot := baseline + sp.shift + fd + k.p[2] + k.b[2] + sp.dy
 		left := sp.start + sp.dx
@@ -3676,6 +3769,8 @@ trail:
 			switch k2.st.VAlign {
 			case "top":
 				ty = y
+			case "center":
+				ty = y + (lineH-mb.H)/2
 			case "bottom":
 				ty = y + lineH - mb.H
 			case "middle":
@@ -4034,6 +4129,13 @@ func (l *layouter) firstLineItems(b *Box, fls *Style) []item {
 	for _, kid := range b.kids {
 		if kid.kind == kInline || kid.kind == kText || kid.kind == kBr {
 			walk(kid, old, b.st)
+		} else if kid.isFloat() && kid.pseudo == "first-letter" && !l.firstLineDone[kid] {
+			// A floating ::first-letter inherits from ::first-line.
+			if l.firstLineDone == nil {
+				l.firstLineDone = map[*Box]bool{}
+			}
+			l.firstLineDone[kid] = true
+			restyle(kid, old, b.st)
 		}
 	}
 	was := l.restyled
@@ -4045,6 +4147,36 @@ func (l *layouter) firstLineItems(b *Box, fls *Style) []item {
 		k.st = st
 	}
 	return items
+}
+
+// alignLetter moves an initial letter among the items of the first line
+// ln of b down as far as the line has its baseline lower than its strut
+// alone would put it, as ruby over it does: the letter is sunk to the
+// baselines of the lines as they are laid out.
+func (l *layouter) alignLetter(b *Box, ln *line, items []item, fl *floats) {
+	if b.mirror || b.central || fl == nil {
+		return
+	}
+	for _, it := range items {
+		k := it.box
+		if it.kind != itFloat || k == nil || k.pseudo != "first-letter" || k.st.InitialLetter[0] == 0 {
+			continue
+		}
+		f := l.font(b.st)
+		a, d := b.fontExtent(f)
+		lh := b.st.lineHeightPx(f.LineHeight())
+		dy := ln.baseline - ln.y - ((lh-(a+d))/2 + a)
+		if dy <= 0.01 {
+			return
+		}
+		shift(k, 0, dy)
+		for i := range fl.list {
+			if fl.list[i].box == k {
+				fl.list[i].r.Y += dy
+			}
+		}
+		return
+	}
 }
 
 // restyle gives k and its content the text properties of the parent

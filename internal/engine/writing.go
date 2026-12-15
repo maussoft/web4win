@@ -1135,25 +1135,92 @@ func (s *Style) verticalText() bool {
 }
 
 // fontExtent returns how far the font f reaches above and below the
-// dominant baseline of the lines of b: the alphabetic baseline, or the
-// central one, halfway.
+// dominant baseline of the lines of b: the alphabetic baseline, which
+// the BASE table of the font can put above the origin of its glyphs, or
+// the central one, halfway.
 func (b *Box) fontExtent(f Font) (above, below float64) {
 	a, d := f.Ascent(), f.Descent()
 	if b.central {
 		below = math.Floor((a + d) / 2)
 		return a + d - below, below
 	}
-	return a, d
+	r := alphaBase(f)
+	return a - r, d + r
 }
 
-// alphaShift returns how far the alphabetic baseline of the font f is
-// below the dominant baseline of the lines of b.
+// alphaShift returns how far the origin of the glyphs of the font f,
+// on its alphabetic baseline but for a BASE table that says otherwise,
+// is below the dominant baseline of the lines of b.
 func (b *Box) alphaShift(f Font) float64 {
-	if !b.central {
-		return 0
-	}
 	above, _ := b.fontExtent(f)
 	return f.Ascent() - above
+}
+
+// Baseliner is a Font whose first available font has a BASE table:
+// Baseline returns where its baseline of the OpenType tag ("romn",
+// "hang", "ideo", "idtp", "math") is above the origin of its glyphs.
+type Baseliner interface {
+	Baseline(tag string) (float64, bool)
+}
+
+// fontBaseline returns the baseline tag of the BASE table of f.
+func fontBaseline(f Font, tag string) (float64, bool) {
+	if bf, ok := f.(Baseliner); ok {
+		return bf.Baseline(tag)
+	}
+	return 0, false
+}
+
+// alphaBase returns how far the alphabetic baseline of f is above the
+// origin of its glyphs: 0, but for a BASE table that says otherwise.
+func alphaBase(f Font) float64 {
+	v, _ := fontBaseline(f, "romn")
+	return v
+}
+
+// ideoEdges returns the ideographic under and over baselines of the font
+// f of size em above the origin of its glyphs: those of its BASE table,
+// else the em box centered between its ascent and descent.
+func ideoEdges(f Font, em float64) (under, over float64) {
+	u, okU := fontBaseline(f, "ideo")
+	o, okO := fontBaseline(f, "idtp")
+	switch {
+	case okU && okO:
+		return u, o
+	case okU:
+		return u, u + em
+	case okO:
+		return o - em, o
+	}
+	mid := (f.Ascent() - f.Descent()) / 2
+	return mid - em/2, mid + em/2
+}
+
+// baselinePos returns how far the baseline which of alignment-baseline
+// ("hanging", "ideographic", "mathematical" or "central") of the font f
+// of size em is above the dominant baseline of the lines of b (CSS
+// Inline Layout 3, 4.1): from the BASE table of the font, else
+// synthesized from its ascent and em box.
+func (b *Box) baselinePos(f Font, em float64, which string) float64 {
+	origin := -b.alphaShift(f)
+	tag := func(t string, synth float64) float64 {
+		if v, ok := fontBaseline(f, t); ok {
+			return origin + v
+		}
+		return origin + synth
+	}
+	under, over := ideoEdges(f, em)
+	switch which {
+	case "ideographic":
+		return origin + under
+	case "central":
+		return origin + (under+over)/2
+	case "hanging":
+		return tag("hang", 0.8*f.Ascent())
+	case "mathematical":
+		return tag("math", f.Ascent()/2)
+	}
+	return 0
 }
 
 // fromLine returns r, in the coordinates of the line ln of b, in those of

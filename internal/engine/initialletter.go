@@ -103,12 +103,34 @@ func initialLetter(fl, para *Style) *Style {
 		// spans.
 		off = (sink-size)*lh + (size*lh-(a+d))/2
 	}
+	over := 0.0 // how far it reaches past its size, when it sinks further
+	if sink < size {
+		// Raised above the first line, it pushes the lines down: a
+		// line for each it is raised by, as though they were empty.
+		s.letterPush = (size - sink) * lh
+	} else if sink > size {
+		// It sinks no further than its size, with its cap height on
+		// that of the first line, and keeps the lines it sinks to
+		// beside it.
+		if !wmOf(para).vertical() || strings.HasPrefix(para.WritingMode, "sideways") {
+			off = (lh-(pa+pd))/2 + pa - capH - (a - s.units().Cap)
+		} else {
+			off = (size*lh - (a + d)) / 2
+		}
+		over = sink*lh - (off + a + d)
+	}
 	if side >= 0 {
 		// Its own margin moves it further.
 		if m := s.Margin[side]; !m.Auto && !m.IsPct() {
 			off += m.Px
 		}
 		s.Margin[side] = css.Px(off)
+	}
+	if end := slices.Index(sideNames[:], para.physSideOf("block-end")); end >= 0 && over > 0 {
+		if m := s.Margin[end]; !m.Auto && !m.IsPct() {
+			over += m.Px
+		}
+		s.Margin[end] = css.Px(over)
 	}
 	return s
 }

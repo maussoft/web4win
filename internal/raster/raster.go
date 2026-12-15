@@ -86,7 +86,8 @@ type Font struct {
 	web              *engine.WebFont // of the first available font, when it is a web font
 	ulPos, ulThick   float64         // where the first available font puts underlines
 	ulOK             bool
-	primary          font.Face // of the first available font
+	bases            map[string]float64 // the baselines of the BASE table of the first available font, in px
+	primary          font.Face          // of the first available font
 	// The OpenType fonts that the faces draw with, for their outlines;
 	// goFace is the face of the Go font.
 	sources map[font.Face]otSource
@@ -115,6 +116,12 @@ func (f *Font) Scaled(k float64) engine.Font {
 	d := f.by
 	d.Size = max(1, d.Size) * k
 	return f.fs.Font(d)
+}
+
+// Baseline implements engine.Baseliner.
+func (f *Font) Baseline(tag string) (float64, bool) {
+	v, ok := f.bases[tag]
+	return v, ok
 }
 
 // Ascent implements engine.Font.
@@ -413,6 +420,14 @@ func (fs *Fonts) Font(d engine.FontDesc) engine.Font {
 	f.fine = fs.System != nil
 	f.primary = primary
 	f.ulPos, f.ulThick, f.ulOK = ulPos, ulThick, ulOK
+	if primaryWeb != nil && primaryWeb.Data != nil {
+		if bt := baseTable(primaryWeb.Data); bt != nil {
+			f.bases = map[string]float64{}
+			for tag, v := range bt {
+				f.bases[tag] = v * primarySize
+			}
+		}
+	}
 	if len(chain.faces) > 1 {
 		f.chain = &chain
 	}

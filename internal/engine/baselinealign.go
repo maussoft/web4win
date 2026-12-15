@@ -10,17 +10,14 @@ func (s *Style) setBaselineAlign(prop, v string) {
 		switch v {
 		case "baseline", "alphabetic":
 			s.alignBase = ""
-		case "text-top", "text-bottom", "middle":
+		case "text-top", "text-bottom", "middle", "central", "ideographic", "mathematical", "hanging":
 			s.alignBase = v
-		case "central", "ideographic", "mathematical":
-			// Not drawn differently from the baseline yet.
-			s.alignBase = ""
 		default:
 			return
 		}
 	} else {
 		switch v {
-		case "sub", "super", "top", "bottom":
+		case "sub", "super", "top", "center", "bottom":
 			s.baseShift = v
 		default:
 			l, ok := css.ParseLength(v, s.units())
@@ -36,8 +33,16 @@ func (s *Style) setBaselineAlign(prop, v string) {
 			}
 		}
 	}
+	s.syncVAlign()
+}
+
+// syncVAlign sets the vertical-align that alignment-baseline and
+// baseline-shift make: a shift to the top, center or bottom of the line,
+// else the alignment baseline, which a shift by a length, sub or super
+// moves (see valignShift).
+func (s *Style) syncVAlign() {
 	switch {
-	case s.baseShift != "":
+	case s.baseShift != "" && s.alignBase == "", s.baseShift == "top", s.baseShift == "center", s.baseShift == "bottom":
 		s.VAlign, s.VAlignLen = s.baseShift, s.shiftLen
 	case s.alignBase != "":
 		s.VAlign = s.alignBase

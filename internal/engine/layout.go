@@ -367,12 +367,18 @@ func (f *floats) nextY(y float64) float64 {
 	return best
 }
 
-func (f *floats) clearY(side string) float64 {
+func (f *floats) clearY(side string) float64 { return f.clearOf(side, true) }
+
+// clearOf is clearY, without the initial letters unless letters.
+func (f *floats) clearOf(side string, letters bool) float64 {
 	y := math.Inf(-1)
 	if f == nil {
 		return y
 	}
 	for _, fb := range f.list {
+		if !letters && fb.isLetter() {
+			continue
+		}
 		if side == "both" || side == "left" && fb.left || side == "right" && !fb.left {
 			y = max(y, fb.r.Bottom())
 		}
@@ -381,6 +387,23 @@ func (f *floats) clearY(side string) float64 {
 }
 
 func (f *floats) bottom() float64 { return f.clearY("both") }
+
+// isLetter tells that fb is an initial letter, laid out as a float.
+func (fb *floatBox) isLetter() bool {
+	return fb.box != nil && fb.box.pseudo == "first-letter" && fb.box.st.InitialLetter[0] > 0
+}
+
+// letterClear returns where the float k goes, at top or below the
+// initial letters on its side.
+func (f *floats) letterClear(k *Box, top float64) float64 {
+	for i := range f.list {
+		fb := &f.list[i]
+		if fb.isLetter() && fb.left == (k.st.Float == "left") {
+			top = max(top, fb.r.Bottom())
+		}
+	}
+	return top
+}
 
 // place finds the position of a float with margin box w x h, at or below y.
 func (f *floats) place(w, h, y, x0, x1 float64, left bool) (float64, float64) {
@@ -1495,7 +1518,11 @@ func (l *layouter) layoutFlow(b *Box, cssH float64, mc *margins, fl *floats, col
 		}
 	}
 	if b.st.TextBoxTrim != 0 {
-		end = l.trimTextBox(b, end)
+		in := fl
+		if b.establishesBFC() {
+			in = b.floatList
+		}
+		end = l.trimTextBox(b, end, in)
 	}
 	h := end - b.y
 	if b.establishesBFC() && b.floatList != nil && !clampsLines(b) {

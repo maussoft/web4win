@@ -1,6 +1,9 @@
 package engine
 
-import "strings"
+import (
+	"math"
+	"strings"
+)
 
 // text-box-trim and text-box-edge (CSS Inline Layout 3, 6): a block
 // container trims the space above its first formatted line and below its
@@ -114,65 +117,102 @@ func (s *Style) setTextBox(prop, v string) {
 
 // textEdge returns how far the over edge (under false) or the under edge
 // of the text of the root inline box with style st is above the baseline
-// or below it, by text-box-edge.
-func (l *layouter) textEdge(st *Style, under bool) float64 {
+// or below it, by text-box-edge: the alphabetic baseline, which the BASE
+// table of the font can put above the origin of its glyphs, or in
+// central lines the central baseline, halfway.
+func (l *layouter) textEdge(st *Style, under, central bool) float64 {
 	e := st.TextBoxEdge[0]
 	if under {
 		e = st.TextBoxEdge[1]
 	}
 	f := l.font(st)
 	asc, desc := f.Ascent(), f.Descent()
+	// How far the origin of the glyphs is below the baseline.
+	o := alphaBase(f)
+	if central {
+		below := math.Floor((asc + desc) / 2)
+		o = below - desc
+	}
 	switch e {
 	case edgeCap:
-		return st.units().Cap
+		return st.units().Cap - o
 	case edgeEx:
-		return st.units().Ex
+		return st.units().Ex - o
 	case edgeAlphabetic:
-		return 0
+		return o - alphaBase(f)
 	case edgeIdeographic, edgeIdeographicInk:
 		// The ideographic em box, centred between the ascent and the
-		// descent.
-		mid := (asc - desc) / 2
+		// descent, but for a BASE table.
+		lo, hi := ideoEdges(f, st.FontSize)
 		if under {
-			return st.FontSize/2 - mid
+			return o - lo
 		}
-		return mid + st.FontSize/2
+		return hi - o
 	}
 	if under {
-		return desc
+		return desc + o
 	}
-	return asc
+	return asc - o
 }
 
 // trimTextBox trims the first formatted line of block container b at its
 // start and its last one at its end, by text-box-trim, and returns how
-// much higher its content is at its end, which is end before.
-func (l *layouter) trimTextBox(b *Box, end float64) float64 {
+// much higher its content is at its end, which is end before. The
+// floats in fl move with the content: those after the last line also
+// with its end, as the content after it starts higher.
+func (l *layouter) trimTextBox(b *Box, end float64, fl *floats) float64 {
+	moveFloats := func(owner *Box, t float64, after float64) {
+		if fl == nil {
+			return
+		}
+		for i := range fl.list {
+			fb := &fl.list[i]
+			if fb.box == nil || !isInside(fb.box, owner) || fb.r.Y < after-0.01 {
+				continue
+			}
+			fb.r.Y -= t
+			if after > math.Inf(-1) {
+				// The content moved without it.
+				shift(fb.box, 0, -t)
+			}
+		}
+	}
 	if b.st.TextBoxTrim&trimStart != 0 {
-		if ln, owner, path := firstFormattedLine(b); ln != nil {
+		// A line is trimmed once, by the innermost box.
+		if ln, owner, path := firstFormattedLine(b); ln != nil && ln.trimmed&trimStart == 0 {
 			// The root inline box of the line has the style of
 			// ::first-line.
 			st := rootLineStyle(owner, ln)
-			t := owner.lineBase(ln) - ln.y - l.textEdge(st, owner.mirror)
+			t := owner.lineBase(ln) - ln.y - l.textEdge(st, owner.mirror, owner.central)
 			if owner.mirror {
-				t = ln.y + ln.h - owner.lineBase(ln) - l.textEdge(st, true)
+				t = ln.y + ln.h - owner.lineBase(ln) - l.textEdge(st, true, owner.central)
 			}
 			if trimUp(b, path, t, true) {
+				ln.trimmed |= trimStart
 				end -= t
+				moveFloats(owner, t, math.Inf(-1))
 			}
 		}
 	}
 	if b.st.TextBoxTrim&trimEnd != 0 {
-		// Not when a line break clears floats after it: the content
-		// ends below them.
-		if ln, owner, path := lastFormattedLine(b); ln != nil && !ln.cleared {
+		if ln, owner, path := lastFormattedLine(b); ln != nil && ln.trimmed&trimEnd == 0 {
 			st := rootLineStyle(owner, ln)
-			t := ln.y + ln.h - owner.lineBase(ln) - l.textEdge(st, !owner.mirror)
+			t := ln.y + ln.h - owner.lineBase(ln) - l.textEdge(st, !owner.mirror, owner.central)
 			if owner.mirror {
-				t = owner.lineBase(ln) - ln.y - l.textEdge(st, false)
+				t = owner.lineBase(ln) - ln.y - l.textEdge(st, false, owner.central)
 			}
-			if trimUp(b, path, t, false) {
+			if ln.cleared {
+				// A line break clears floats after the line: the
+				// content ends below them all the same.
+				bottom := ln.y + ln.h
+				t = max(bottom, ln.clearY) - max(bottom-t, ln.clearY)
+			}
+			if bottom := ln.y + ln.h; trimUp(b, path, t, false) {
+				ln.trimmed |= trimEnd
 				end -= t
+				if !owner.mirror {
+					moveFloats(owner, t, bottom)
+				}
 			}
 		}
 	}
@@ -194,6 +234,11 @@ func trimUp(b *Box, path []*Box, t float64, start bool) bool {
 	owner := path[len(path)-1]
 	if start {
 		shiftContent(owner, -t)
+		// All of the content moves, and with it the baselines.
+		for _, k := range append([]*Box{b}, path[:len(path)-1]...) {
+			k.baseline -= t
+			k.lastBase -= t
+		}
 	}
 	for i := len(path) - 1; i >= 0; i-- {
 		k := path[i]
@@ -231,7 +276,7 @@ func firstFormattedLine(b *Box) (*line, *Box, []*Box) {
 		}
 		var next *Box
 		for _, k := range b.kids {
-			if !k.outOfFlow() && !k.isFloat() {
+			if !k.outOfFlow() && !k.isFloat() && !emptyAnon(k) {
 				next = k
 				break
 			}
@@ -242,6 +287,22 @@ func firstFormattedLine(b *Box) (*line, *Box, []*Box) {
 		path = append(path, next)
 		b = next
 	}
+}
+
+// emptyAnon tells that k is an anonymous block without lines around a
+// piece of an inline box that a block in it splits: white space before
+// or after the block, which a block in an inline formatting context
+// would not have a line for.
+func emptyAnon(k *Box) bool {
+	if k.node != nil || k.pseudo != "" || k.kind != kBlock || !k.inlineFC || len(k.lines) > 0 || k.h != 0 {
+		return false
+	}
+	for _, c := range k.kids {
+		if c.kind == kInline && (c.noStart || c.noEnd) {
+			return true
+		}
+	}
+	return false
 }
 
 // lastFormattedLine is firstFormattedLine for the last line.
@@ -256,7 +317,7 @@ func lastFormattedLine(b *Box) (*line, *Box, []*Box) {
 		}
 		var next *Box
 		for i := len(b.kids) - 1; i >= 0; i-- {
-			if k := b.kids[i]; !k.outOfFlow() && !k.isFloat() {
+			if k := b.kids[i]; !k.outOfFlow() && !k.isFloat() && !emptyAnon(k) {
 				next = k
 				break
 			}
