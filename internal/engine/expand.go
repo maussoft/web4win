@@ -217,11 +217,19 @@ func (l *layouter) expandLanes(root, c *Box, items []*Box, ctx *fragCtx) {
 	end := bot
 	for _, lane := range lanes {
 		d := 0.0 // how far the items moved so far
-		for _, k := range lane {
+		for i, k := range lane {
 			if d > 0 {
 				shift(k, 0, d)
 			}
 			r := k.borderBox()
+			if i > 0 && len(lanes) > 1 && (forcedBreak(k.st.Cols.Before) || forcedBreak(lane[i-1].st.Cols.After)) {
+				// A forced break between them breaks their line only.
+				if fr := ctx.at(r.Y); r.Y > fr.top+mcEps && lane[i-1].marginBox().Bottom() > fr.top+mcEps {
+					shift(k, 0, fr.bot-r.Y)
+					d += fr.bot - r.Y
+					r = k.borderBox()
+				}
+			}
 			if !monolithic(k) {
 				b := k.marginBox().Bottom()
 				l.pushIn(root, c, k, top, ctx)

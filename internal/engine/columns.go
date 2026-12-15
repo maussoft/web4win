@@ -745,9 +745,9 @@ func (c *mcCollect) parallel(b *Box, items []*Box) {
 		first := true
 		for _, s := range sub.segs {
 			for _, u := range s.units {
-				if first {
+				if first && u.breakY <= top+mcEps {
 					force, avoid, first = force || u.forced, avoid || u.avoid, false
-				} else if u.forced {
+				} else if first = false; u.forced {
 					forced = append(forced, u.breakY)
 				}
 				switch {
