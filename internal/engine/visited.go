@@ -124,6 +124,11 @@ func keepHash(ref, u string) string {
 // with the alpha of the unvisited ones u: the alpha does not tell whether
 // a link was visited.
 func visitedRuleColors(u, v ruleList[gapColor]) ruleList[gapColor] {
+	if len(v.lead)+len(v.rep)+len(v.trail) > 1 {
+		// A list of colours does not apply to visited links, which
+		// keep the initial value.
+		return ruleList[gapColor]{lead: []gapColor{{cur: "currentcolor"}}}
+	}
 	alpha := func(us, vs []gapColor) []gapColor {
 		out := slices.Clone(vs)
 		for i := range out {
