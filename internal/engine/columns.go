@@ -1472,13 +1472,35 @@ func (p *mcPlacer) box(k *Box) {
 		if p.staticFlow(k) {
 			return
 		}
-		c := p.pieces[p.at(k.staticY)]
+		i := p.at(k.staticY)
+		if i > max(p.first, p.after) && math.Abs(p.pieces[i].s-k.staticY) <= mcEps && p.pieces[i-1].span == nil && afterInFlow(k) {
+			// At a break, after content in the column before it: it is
+			// there, at its end.
+			i--
+		}
+		c := p.pieces[i]
 		k.staticX += c.dx
 		k.staticR += c.dx
 		k.staticY += c.dy
 		return
 	}
 	p.flow(k)
+}
+
+// afterInFlow tells that the out-of-flow box k follows a box in the flow
+// of its parent, without a forced break after it.
+func afterInFlow(k *Box) bool {
+	b := k.parent
+	if b == nil || b.inlineFC {
+		return false
+	}
+	i := slices.Index(b.kids, k)
+	for j := i - 1; j >= 0; j-- {
+		if s := b.kids[j]; !s.outOfFlow() {
+			return !forcedBreak(s.st.Cols.After)
+		}
+	}
+	return false
 }
 
 // flow moves a box in the flow, or an absolutely positioned one whose
