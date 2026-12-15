@@ -7,4 +7,3 @@ css/motion/offset-path-ray-contain-002.html
 css/motion/offset-path-ray-contain-003.html
 css/motion/offset-path-ray-contain-004.html
 css/motion/offset-path-ray-contain-005.html
-css/motion/offset-path-url-004.html

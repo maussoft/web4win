@@ -332,8 +332,11 @@ func (s *Style) copyOffset(prop string, p *Style) {
 }
 
 // motionPath is a path flattened to lines, with whether it is closed.
+// curved marks the points made of curves, where the path has no corner
+// unless its lines turn sharply there.
 type motionPath struct {
 	pts    []Point
+	curved []bool
 	closed bool
 }
 
@@ -346,13 +349,53 @@ func (mp motionPath) length() float64 {
 	return n
 }
 
+// chordDir returns the direction of the line from a to b in degrees.
+func chordDir(a, b Point) float64 { return math.Atan2(b.Y-a.Y, b.X-a.X) * 180 / math.Pi }
+
+// angleDiff returns b-a in (-180, 180].
+func angleDiff(a, b float64) float64 {
+	d := math.Mod(b-a, 360)
+	if d > 180 {
+		d -= 360
+	} else if d <= -180 {
+		d += 360
+	}
+	return d
+}
+
+// tangent returns the direction of the path at its point i when that is
+// on a curve: between those of the lines on either side.
+func (mp motionPath) tangent(i int) (float64, bool) {
+	if i >= len(mp.curved) || !mp.curved[i] {
+		return 0, false
+	}
+	n := len(mp.pts)
+	prev, next := i-1, i+1
+	if mp.closed && n > 2 {
+		if i == 0 {
+			prev = n - 2
+		}
+		if i == n-1 {
+			next = 1
+		}
+	}
+	if prev < 0 || next >= n {
+		return 0, false
+	}
+	in, out := chordDir(mp.pts[prev], mp.pts[i]), chordDir(mp.pts[i], mp.pts[next])
+	turn := angleDiff(in, out)
+	if math.Abs(turn) > 20 {
+		return 0, false
+	}
+	return in + turn/2, true
+}
+
 // at returns the point at the distance d along the path and the direction
 // of the path there, in degrees clockwise from the x axis.
 func (mp motionPath) at(d float64) (Point, float64) {
 	if len(mp.pts) == 0 {
 		return Point{}, 0
 	}
-	dir := func(a, b Point) float64 { return math.Atan2(b.Y-a.Y, b.X-a.X) * 180 / math.Pi }
 	last := 0.0
 	for i := 1; i < len(mp.pts); i++ {
 		a, b := mp.pts[i-1], mp.pts[i]
@@ -360,10 +403,19 @@ func (mp motionPath) at(d float64) (Point, float64) {
 		if n == 0 {
 			continue
 		}
-		last = dir(a, b)
+		last = chordDir(a, b)
 		if d <= n {
 			t := d / n
-			return Point{a.X + (b.X-a.X)*t, a.Y + (b.Y-a.Y)*t}, last
+			// On a curve the direction turns along the line, from the
+			// tangent at one end to that at the other.
+			da, db := last, last
+			if v, ok := mp.tangent(i - 1); ok {
+				da = v
+			}
+			if v, ok := mp.tangent(i); ok {
+				db = v
+			}
+			return Point{a.X + (b.X-a.X)*t, a.Y + (b.Y-a.Y)*t}, da + angleDiff(da, db)*t
 		}
 		d -= n
 	}
@@ -371,11 +423,50 @@ func (mp motionPath) at(d float64) (Point, float64) {
 }
 
 // motionSink flattens a path, keeping the subpaths in one list of points
-// and whether the last is closed.
+// and whether the last is closed, and which points are on curves.
 type motionSink struct {
 	flattener
 	closed bool
 	start  Point
+	curved []bool
+}
+
+func (m *motionSink) mark(from int) {
+	for len(m.curved) < from {
+		m.curved = append(m.curved, false)
+	}
+	for len(m.curved) < len(m.cur) {
+		m.curved = append(m.curved, true)
+	}
+}
+
+func (m *motionSink) cubeTo(from, c1, c2, to Point) {
+	n := len(m.cur)
+	m.flattener.cubeTo(from, c1, c2, to)
+	m.mark(n)
+}
+
+func (m *motionSink) quadTo(from, c1, to Point) {
+	n := len(m.cur)
+	m.flattener.quadTo(from, c1, to)
+	m.mark(n)
+}
+
+func (m *motionSink) arcTo(from Point, rx, ry, rot float64, large, sweep bool, to Point) {
+	n := len(m.cur)
+	m.flattener.arcTo(from, rx, ry, rot, large, sweep, to)
+	m.mark(n)
+}
+
+// path returns the path made.
+func (m *motionSink) path() motionPath {
+	m.mark(len(m.cur))
+	c := m.curved[:len(m.cur)]
+	// The start of a closed path is on a curve when its end is.
+	if m.closed && len(c) > 1 && c[len(c)-2] {
+		c[0], c[len(c)-1] = true, true
+	}
+	return motionPath{pts: m.cur, curved: c, closed: m.closed}
 }
 
 func (m *motionSink) moveTo(p Point) {
@@ -402,7 +493,11 @@ func ellipsePoints(cx, cy, rx, ry float64) motionPath {
 		pts[i] = Point{cx + rx*math.Cos(a), cy + ry*math.Sin(a)}
 	}
 	pts[n] = pts[0]
-	return motionPath{pts: pts, closed: true}
+	curved := make([]bool, n+1)
+	for i := range curved {
+		curved[i] = true
+	}
+	return motionPath{pts: pts, curved: curved, closed: true}
 }
 
 // motionRef returns the reference box of the path of b: the coord-box of
@@ -475,7 +570,7 @@ func motionOffset(b *Box, bb Rect, o [3]float64) (matrix4, bool) {
 		} else if b.motion.url != nil {
 			ms := &motionSink{flattener: flattener{r: ref}}
 			walkPath(b.motion.url, ref, ms)
-			mp = motionPath{pts: ms.cur, closed: ms.closed}
+			mp = ms.path()
 		} else {
 			mp = motionPath{pts: []Point{{bb.X, bb.Y}}}
 		}
@@ -540,7 +635,7 @@ func shapeMotionPath(sh *basicShape, ref, bb Rect) motionPath {
 	}
 	ms := &motionSink{flattener: flattener{r: r}}
 	walkPath(sh.cmds, r, ms)
-	return motionPath{pts: ms.cur, closed: ms.closed}
+	return ms.path()
 }
 
 // rayLength returns the length of a ray from start in the direction sin,
