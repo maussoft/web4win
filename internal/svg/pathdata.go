@@ -201,10 +201,10 @@ func PathLength(d string) float64 {
 	var last byte
 	total := 0.0
 	curve := func(pts [][2]float64) {
-		// Flattened into 32 lines.
+		// Flattened into 256 lines.
 		px, py := pts[0][0], pts[0][1]
-		for i := 1; i <= 32; i++ {
-			t := float64(i) / 32
+		for i := 1; i <= 256; i++ {
+			t := float64(i) / 256
 			var qx, qy float64
 			if len(pts) == 3 {
 				u := 1 - t
@@ -334,7 +334,7 @@ func arcLength(x1, y1, rx, ry, phi float64, large, sweep bool, x2, y2 float64) f
 	} else if sweep && dt < 0 {
 		dt += 2 * math.Pi
 	}
-	const n = 64
+	const n = 1024
 	total := 0.0
 	qx, qy := rx*math.Cos(t1), ry*math.Sin(t1)
 	for i := 1; i <= n; i++ {

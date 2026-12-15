@@ -243,3 +243,21 @@ func TestRenderFeImageRaster(t *testing.T) {
 		t.Errorf("above the region: %v", c)
 	}
 }
+
+// A root element with an effect, around an element with another, is
+// mapped by its viewBox once.
+func TestRootEffect(t *testing.T) {
+	src := `<svg width="100" height="100" viewBox="0 0 50 50" opacity="0.5"><clipPath id="c"><rect width="30" height="30"/></clipPath><rect x="10" y="10" width="30" height="30" fill="#f00" clip-path="url(#c)"/></svg>`
+	img, err := Render(src, 100, 100, color.RGBA{A: 255})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		x, y int
+		a    uint8
+	}{{15, 15, 0}, {25, 25, 128}, {55, 55, 128}, {65, 65, 0}} {
+		if a := img.RGBAAt(c.x, c.y).A; a != c.a {
+			t.Errorf("%d, %d: alpha %d, want %d", c.x, c.y, a, c.a)
+		}
+	}
+}

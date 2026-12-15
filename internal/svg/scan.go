@@ -2,6 +2,7 @@ package svg
 
 import (
 	"image"
+	"image/color"
 	"image/draw"
 	"math"
 	"reflect"
@@ -9,80 +10,85 @@ import (
 
 	"github.com/srwiley/oksvg"
 	"github.com/srwiley/rasterx"
-	"golang.org/x/image/math/fixed"
 )
 
-// scanner is rasterx's ScannerGV with the even-odd fill rule, which
-// ScannerGV ignores: golang.org/x/image/vector only fills nonzero. Paths
-// filled nonzero go to ScannerGV as before; even-odd paths are
-// rasterized here, with the same area coverage algorithm.
+// A scanner fills paths in an image by the nonzero or the even-odd rule,
+// over the pixels of the extent of each path only: going over all pixels of
+// the image, as ScannerGV of rasterx does, takes most of the time for the
+// many small paths of the tiles of a pattern.
+//
+// The coverage is that of golang.org/x/image/vector, see lineTo, but more
+// exact, for a shape to look the same wherever it is in an image: vector has
+// 32 bit floating point math, and for images of at most 512 pixels fixed
+// point math, which can be off by 1/100.
 type scanner struct {
-	*rasterx.ScannerGV
+	dest    *image.RGBA
+	src     image.Image // the paint
 	evenOdd bool
 	w, h    int
-	buf     []float32 // coverage deltas, rows of w+1
-	mask    *image.Alpha
-	penX    float32
-	penY    float32
-	firstX  float32
-	firstY  float32
-	ext     fixed.Rectangle26_6
-	paints  []any // what SetColor takes for the next colours, see drawPath
+	path    []scanPoint
+	// The extent of the path.
+	x0, y0, x1, y1 float64
+
+	win    image.Rectangle // the pixels drawn
+	buf    []float64       // coverage deltas, rows of the width of win, and 1
+	mask   *image.Alpha
+	penX   float64
+	penY   float64
+	firstX float64
+	firstY float64
 }
 
-func newScanner(w, h int, dest draw.Image) *scanner {
-	s := &scanner{ScannerGV: rasterx.NewScannerGV(w, h, dest, dest.Bounds()), w: w, h: h}
-	s.resetExtent()
+// A scanPoint is a point of the path of a scanner, the first of a subpath
+// with move.
+type scanPoint struct {
+	x, y float64
+	move bool
+}
+
+func newScanner(w, h int, dest *image.RGBA) *scanner {
+	s := &scanner{dest: dest, w: w, h: h}
+	s.Clear()
 	return s
 }
 
-func (s *scanner) resetExtent() {
-	const mx = fixed.Int26_6(math.MaxInt32)
-	s.ext = fixed.Rectangle26_6{Min: fixed.Point26_6{X: mx, Y: mx}, Max: fixed.Point26_6{X: -mx, Y: -mx}}
+// A colorFuncImage is an image of the colours that a function gives.
+type colorFuncImage struct {
+	image.Uniform
+	f rasterx.ColorFunc
 }
 
-func (s *scanner) grow(a fixed.Point26_6) {
-	s.ext.Min.X = min(s.ext.Min.X, a.X)
-	s.ext.Min.Y = min(s.ext.Min.Y, a.Y)
-	s.ext.Max.X = max(s.ext.Max.X, a.X)
-	s.ext.Max.Y = max(s.ext.Max.Y, a.Y)
+func (c *colorFuncImage) At(x, y int) color.Color { return c.f(x, y) }
+
+// SetColor sets the paint, a color.Color or a rasterx.ColorFunc.
+func (s *scanner) SetColor(c any) {
+	switch c := c.(type) {
+	case rasterx.ColorFunc:
+		s.src = &colorFuncImage{f: c}
+	case color.Color:
+		s.src = image.NewUniform(c)
+	}
 }
+
+// add adds a point to the path, the first of a subpath with move. It is
+// rounded to 1/1024 of a pixel, for the same shape to look the same when it
+// comes from other numbers: with a transform or without, for one.
+func (s *scanner) add(x, y float64, move bool) {
+	x, y = roundPixel(x), roundPixel(y)
+	s.x0, s.y0, s.x1, s.y1 = min(s.x0, x), min(s.y0, y), max(s.x1, x), max(s.y1, y)
+	s.path = append(s.path, scanPoint{x, y, move})
+}
+
+func roundPixel(x float64) float64 { return math.Round(x*1024) / 1024 }
 
 // SetWinding chooses the nonzero (true) or even-odd fill rule for the
 // path that follows.
 func (s *scanner) SetWinding(nonZero bool) { s.evenOdd = !nonZero }
 
-func (s *scanner) Start(a fixed.Point26_6) {
-	if !s.evenOdd {
-		s.ScannerGV.Start(a)
-		return
-	}
-	s.close()
-	s.grow(a)
-	s.firstX, s.firstY = float32(a.X)/64, float32(a.Y)/64
-	s.penX, s.penY = s.firstX, s.firstY
-}
-
-func (s *scanner) Line(b fixed.Point26_6) {
-	if !s.evenOdd {
-		s.ScannerGV.Line(b)
-		return
-	}
-	s.grow(b)
-	s.lineTo(float32(b.X)/64, float32(b.Y)/64)
-}
-
-func (s *scanner) GetPathExtent() fixed.Rectangle26_6 {
-	if !s.evenOdd {
-		return s.ScannerGV.GetPathExtent()
-	}
-	return s.ext
-}
-
+// Clear starts a new path.
 func (s *scanner) Clear() {
-	s.ScannerGV.Clear()
-	s.resetExtent()
-	s.penX, s.penY, s.firstX, s.firstY = 0, 0, 0, 0
+	s.x0, s.y0, s.x1, s.y1 = math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
+	s.path = s.path[:0]
 }
 
 // close closes the current subpath.
@@ -92,127 +98,185 @@ func (s *scanner) close() {
 	}
 }
 
+// Draw fills the path. Its subpaths are closed.
 func (s *scanner) Draw() {
-	if !s.evenOdd {
-		s.ScannerGV.Draw()
+	if len(s.path) == 0 {
 		return
+	}
+	// A pixel more on each side, for what rounding adds.
+	side := func(v float64, n int) int { return int(max(0, min(float64(n), v))) }
+	s.win = image.Rect(side(math.Floor(s.x0)-1, s.w), side(math.Floor(s.y0)-1, s.h), side(math.Ceil(s.x1)+1, s.w), side(math.Ceil(s.y1)+1, s.h))
+	if s.win.Empty() {
+		return
+	}
+	if n := (s.win.Dx() + 1) * s.win.Dy(); n > cap(s.buf) {
+		s.buf = make([]float64, n)
+	} else {
+		s.buf = s.buf[:n]
+		clear(s.buf)
+	}
+	for i, p := range s.path {
+		if !p.move {
+			s.lineTo(p.x, p.y)
+			continue
+		}
+		if i > 0 {
+			s.close()
+		}
+		s.firstX, s.firstY = p.x, p.y
+		s.penX, s.penY = p.x, p.y
 	}
 	s.close()
-	if s.ext.Min.X > s.ext.Max.X || s.buf == nil {
-		return
+	if s.evenOdd {
+		s.drawEvenOdd()
+	} else {
+		s.drawNonZero()
 	}
-	stride := s.w + 1
-	y0 := max(0, int(s.ext.Min.Y>>6))
-	y1 := min(s.h, int((s.ext.Max.Y+63)>>6)+1)
-	if y0 >= y1 {
-		s.clearRows(0, s.h)
-		return
+}
+
+// drawEvenOdd draws the coverage by the even-odd rule.
+func (s *scanner) drawEvenOdd() {
+	w, h := s.win.Dx(), s.win.Dy()
+	if s.mask == nil || cap(s.mask.Pix) < w*h {
+		s.mask = image.NewAlpha(image.Rect(0, 0, w, h))
 	}
-	if s.mask == nil {
-		s.mask = image.NewAlpha(image.Rect(0, 0, s.w, s.h))
-	}
-	for y := y0; y < y1; y++ {
-		row := s.buf[y*stride : y*stride+stride]
-		m := s.mask.Pix[y*s.mask.Stride : y*s.mask.Stride+s.w]
-		acc := float32(0)
+	s.mask.Pix, s.mask.Stride, s.mask.Rect = s.mask.Pix[:w*h], w, image.Rect(0, 0, w, h)
+	for y := range h {
+		row := s.buf[y*(w+1):]
+		m := s.mask.Pix[y*w : y*w+w]
+		acc := 0.0
 		for x := range m {
 			acc += row[x]
-			row[x] = 0
 			// Even-odd: the winding number taken modulo 2, folded so that
 			// a coverage of 1.5 is as much as one of 0.5.
-			a := float32(math.Abs(float64(acc)))
-			a -= 2 * float32(math.Floor(float64(a/2)))
+			a := math.Abs(acc)
+			a -= 2 * math.Floor(a/2)
 			if a > 1 {
 				a = 2 - a
 			}
-			m[x] = uint8(255.99998 * a)
+			m[x] = uint8(255.99998 * snap(a))
 		}
-		row[s.w] = 0
 	}
-	// Rows outside the extent got no deltas but those clamped to its edges.
-	s.clearRows(0, y0)
-	s.clearRows(y1, s.h)
-	r := image.Rect(0, y0, s.w, y1)
-	draw.DrawMask(s.Dest, r, s.Source, s.Offset.Add(r.Min), s.mask, r.Min, draw.Over)
+	draw.DrawMask(s.dest, s.win, s.src, s.win.Min, s.mask, image.Point{}, draw.Over)
 }
 
-func (s *scanner) clearRows(y0, y1 int) {
-	if y0 < y1 {
-		clear(s.buf[y0*(s.w+1) : y1*(s.w+1)])
+// drawNonZero draws the coverage by the nonzero rule. It is in 256 steps, as
+// the alpha of a layer is, and the colours are rounded, as those of a layer
+// drawn: a shape then looks the same drawn through a layer.
+func (s *scanner) drawNonZero() {
+	w := s.win.Dx()
+	uniform, _ := s.src.(*image.Uniform)
+	var sr, sg, sb, sa uint32
+	if uniform != nil {
+		sr, sg, sb, sa = uniform.RGBA()
+	}
+	for y := s.win.Min.Y; y < s.win.Max.Y; y++ {
+		i := (y - s.win.Min.Y) * (w + 1)
+		row := s.buf[i : i+w]
+		acc := 0.0
+		for x, v := range row {
+			acc += v
+			a := acc
+			if a < 0 {
+				a = -a
+			}
+			if a > 1 {
+				a = 1
+			}
+			ma := uint32(255.99998*snap(a)) * 0x101
+			if ma == 0 {
+				continue
+			}
+			px := s.win.Min.X + x
+			if uniform == nil {
+				sr, sg, sb, sa = s.src.At(px, y).RGBA()
+			}
+			k := 0xffff - sa*ma/0xffff
+			d := s.dest.Pix[s.dest.PixOffset(px, y):][:4]
+			d[0] = uint8((uint32(d[0])*k + sr*ma/0x101 + 0x7fff) / 0xffff)
+			d[1] = uint8((uint32(d[1])*k + sg*ma/0x101 + 0x7fff) / 0xffff)
+			d[2] = uint8((uint32(d[2])*k + sb*ma/0x101 + 0x7fff) / 0xffff)
+			d[3] = uint8((uint32(d[3])*k + sa*ma/0x101 + 0x7fff) / 0xffff)
+		}
 	}
 }
+
+// snap rounds coverage, so that what is the same but for the rounding of
+// floating point numbers gives the same colour.
+func snap(a float64) float64 { return math.Floor(a*4096+0.5) / 4096 }
 
 // lineTo accumulates the signed area that the line from the pen to (bx,
 // by) covers in each pixel, as golang.org/x/image/vector does.
-func (s *scanner) lineTo(bx, by float32) {
+func (s *scanner) lineTo(bx, by float64) {
 	ax, ay := s.penX, s.penY
 	s.penX, s.penY = bx, by
-	dir := float32(1)
+	dir := 1.0
 	if ay > by {
 		dir, ax, ay, bx, by = -1, bx, by, ax, ay
 	}
 	if by-ay <= 0.000001 {
 		return
 	}
-	if s.buf == nil {
-		s.buf = make([]float32, (s.w+1)*s.h)
-	}
 	dxdy := (bx - ax) / (by - ay)
-	width := int32(s.w)
-	stride := int32(s.w + 1)
+	// Pixels are counted from those of win. The coordinates are not, or
+	// they would round differently.
+	width := int32(s.win.Dx())
+	stride := width + 1
+	left, top := int32(s.win.Min.X), int32(s.win.Min.Y)
 	clamp := func(i int32) int32 { return max(0, min(i, width)) }
 	x := ax
-	y := int32(math.Floor(float64(ay)))
-	yMax := min(int32(math.Ceil(float64(by))), int32(s.h))
+	y := int32(math.Floor(ay))
+	yMax := min(int32(math.Ceil(by)), int32(s.win.Max.Y))
 	for ; y < yMax; y++ {
-		dy := min(float32(y+1), by) - max(float32(y), ay)
-		xNext := x + float32(dy*dxdy)
-		if y < 0 {
+		dy := min(float64(y+1), by) - max(float64(y), ay)
+		xNext := x + dy*dxdy
+		if y < top {
 			x = xNext
 			continue
 		}
-		buf := s.buf[y*stride : (y+1)*stride]
-		d := float32(dy * dir)
+		buf := s.buf[(y-top)*stride : (y-top+1)*stride]
+		d := dy * dir
 		x0, x1 := x, xNext
 		if x > xNext {
 			x0, x1 = x1, x0
 		}
-		x0i := int32(math.Floor(float64(x0)))
-		x0Floor := float32(x0i)
-		x1i := int32(math.Ceil(float64(x1)))
-		x1Ceil := float32(x1i)
+		x0i := int32(math.Floor(x0))
+		x0Floor := float64(x0i)
+		x1i := int32(math.Ceil(x1))
+		x1Ceil := float64(x1i)
+		x0i, x1i = x0i-left, x1i-left
 		if x1i <= x0i+1 {
-			xmf := float32(0.5*(x+xNext)) - x0Floor
-			buf[clamp(x0i)] += d - float32(d*xmf)
-			buf[clamp(x0i+1)] += float32(d * xmf)
+			xmf := 0.5*(x+xNext) - x0Floor
+			buf[clamp(x0i)] += d - d*xmf
+			buf[clamp(x0i+1)] += d * xmf
 		} else {
 			sc := 1 / (x1 - x0)
 			x0f := x0 - x0Floor
 			oneMinusX0f := 1 - x0f
-			a0 := float32(0.5 * sc * oneMinusX0f * oneMinusX0f)
+			a0 := 0.5 * sc * oneMinusX0f * oneMinusX0f
 			x1f := x1 - x1Ceil + 1
-			am := float32(0.5 * sc * x1f * x1f)
-			buf[clamp(x0i)] += float32(d * a0)
+			am := 0.5 * sc * x1f * x1f
+			buf[clamp(x0i)] += d * a0
 			if x1i == x0i+2 {
-				buf[clamp(x0i+1)] += float32(d * (1 - a0 - am))
+				buf[clamp(x0i+1)] += d * (1 - a0 - am)
 			} else {
-				a1 := float32(sc * (1.5 - x0f))
-				buf[clamp(x0i+1)] += float32(d * (a1 - a0))
-				dTimesS := float32(d * sc)
+				a1 := sc * (1.5 - x0f)
+				buf[clamp(x0i+1)] += d * (a1 - a0)
+				dTimesS := d * sc
 				for xi := max(x0i+2, 0); xi < min(x1i-1, width); xi++ {
 					buf[xi] += dTimesS
 				}
 				// Pixels clamped to the edges, as vector does.
 				if n := min(x1i-1, 0) - (x0i + 2); n > 0 {
-					buf[0] += float32(n) * dTimesS
+					buf[0] += float64(n) * dTimesS
 				}
 				if n := (x1i - 1) - max(x0i+2, width); n > 0 {
-					buf[width] += float32(n) * dTimesS
+					buf[width] += float64(n) * dTimesS
 				}
-				a2 := a1 + float32(sc*float32(x1i-x0i-3))
-				buf[clamp(x1i-1)] += float32(d * (1 - a2 - am))
+				a2 := a1 + sc*float64(x1i-x0i-3)
+				buf[clamp(x1i-1)] += d * (1 - a2 - am)
 			}
-			buf[clamp(x1i)] += float32(d * am)
+			buf[clamp(x1i)] += d * am
 		}
 		x = xNext
 	}
@@ -267,32 +331,32 @@ func Coverage(paths [][][2]float32, w, h int, evenOdd bool) []float32 {
 	if w <= 0 || h <= 0 {
 		return out
 	}
-	s := &scanner{w: w, h: h, buf: make([]float32, (w+1)*h)}
+	s := &scanner{win: image.Rect(0, 0, w, h), buf: make([]float64, (w+1)*h)}
 	for _, p := range paths {
 		if len(p) < 2 {
 			continue
 		}
-		s.penX, s.penY = p[0][0], p[0][1]
+		s.penX, s.penY = float64(p[0][0]), float64(p[0][1])
 		for _, q := range p[1:] {
-			s.lineTo(q[0], q[1])
+			s.lineTo(float64(q[0]), float64(q[1]))
 		}
-		s.lineTo(p[0][0], p[0][1])
+		s.lineTo(float64(p[0][0]), float64(p[0][1]))
 	}
 	stride := w + 1
 	for y := range h {
 		row := s.buf[y*stride : y*stride+stride]
-		acc := float32(0)
+		acc := 0.0
 		for x := range w {
 			acc += row[x]
-			a := float32(math.Abs(float64(acc)))
+			a := math.Abs(acc)
 			if evenOdd {
-				a -= 2 * float32(math.Floor(float64(a/2)))
+				a -= 2 * math.Floor(a/2)
 				if a > 1 {
 					a = 2 - a
 				}
 			}
 			// In 256 steps, as golang.org/x/image/vector has them.
-			out[y*w+x] = float32(int(min(1, a)*255.99998)) / 255
+			out[y*w+x] = float32(int(snap(min(1, a))*255.99998)) / 255
 		}
 	}
 	return out

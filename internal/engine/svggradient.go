@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/maussoft/web4win/internal/css"
+	"github.com/maussoft/web4win/internal/svg"
 	xhtml "golang.org/x/net/html"
 )
 
@@ -84,6 +85,191 @@ func gradientAttrs(attrs [][2]string, gs []svgPatternRef) [][2]string {
 		}
 	}
 	return attrs
+}
+
+// svgFocalRadius returns the focal radius of a radial gradient as a fraction
+// of its radius, when its focus is at its centre, from its attributes.
+func svgFocalRadius(get func(string) string) float64 {
+	fr := get("fr")
+	if fr == "" || get("fx") != "" && svgNum(get("fx")) != svgNum(get("cx")) || get("fy") != "" && svgNum(get("fy")) != svgNum(get("cy")) {
+		return 0
+	}
+	f, r := svgFraction(fr), svgFraction(get("r"))
+	if r == 0 && get("r") == "" {
+		r = 0.5
+	}
+	if f > 0 && r > 0 && f < r {
+		return f / r
+	}
+	return 0
+}
+
+// gradientGeometry returns the attributes attrs of a gradient of that name
+// with its geometry in numbers: of the box of what it paints, or of the user
+// space whose viewport is vp. The renderer knows no percentages for the first,
+// and no defaults of the second.
+func (w *svgWriter) gradientGeometry(name string, attrs [][2]string, vp [2]float64, fs float64) [][2]string {
+	user := strings.TrimSpace(getAttrOf(attrs, "gradientUnits")) == "userSpaceOnUse"
+	set := func(k, def string, base float64) {
+		v := strings.TrimSpace(getAttrOf(attrs, k))
+		f, ok := 0.0, false
+		read := func(v string) {
+			if p, pct := strings.CutSuffix(v, "%"); pct {
+				var err error
+				f, err = strconv.ParseFloat(strings.TrimSpace(p), 64)
+				f, ok = f/100*base, err == nil
+			} else {
+				f, ok = svgUserLength(v, fs)
+			}
+		}
+		if read(v); !ok {
+			read(def)
+		}
+		attrs = setAttr(attrs, k, numStr(f))
+	}
+	bw, bh, d := 1.0, 1.0, 1.0
+	if user {
+		bw, bh, d = vp[0], vp[1], math.Hypot(vp[0], vp[1])/math.Sqrt2
+	}
+	if name == "linearGradient" {
+		set("x1", "0%", bw)
+		set("y1", "0%", bh)
+		set("x2", "100%", bw)
+		set("y2", "0%", bh)
+		return attrs
+	}
+	set("cx", "50%", bw)
+	set("cy", "50%", bh)
+	set("r", "50%", d)
+	set("fx", getAttrOf(attrs, "cx"), bw)
+	set("fy", getAttrOf(attrs, "cy"), bh)
+	return attrs
+}
+
+// A svgContextGradient is the gradient of the fill or the stroke of a context
+// element, which what is painted with context-fill or context-stroke has at
+// the same place: it is in the space and for the box of the context element.
+type svgContextGradient struct {
+	ref svgPatternRef
+	// The transforms from the space of the context element to the viewport,
+	// and its viewport.
+	ctm string
+	vp  [2]float64
+	box *[4]float64
+}
+
+// contextGradients returns the gradients of the fill and stroke of a context
+// element, nil for other paints. env is what its content inherits and box its
+// bounding box, nil when it is not known.
+func (w *svgWriter) contextGradients(env svgEnv, box *[4]float64) [2]*svgContextGradient {
+	out := env.grads
+	fill, stroke := env.contextPaints()
+	for i, v := range [2]string{fill, stroke} {
+		v = strings.TrimSpace(v)
+		if out[i] != nil || !strings.HasPrefix(strings.ToLower(v), "url(") {
+			continue
+		}
+		if j := strings.IndexByte(v, ')'); j >= 0 {
+			v = v[:j+1]
+		}
+		n, ext, extURL := w.useRef(strings.TrimSpace(css.URL(v)))
+		if n != nil && n.Namespace == "svg" && (n.Data == "linearGradient" || n.Data == "radialGradient") {
+			out[i] = &svgContextGradient{svgPatternRef{n, ext, extURL}, env.ctm, w.vp, box}
+		}
+	}
+	return out
+}
+
+// contextPaint returns the attributes attrs of a shape or text in env with
+// the gradients of its context element, if it has any, which it writes for
+// the space of the shape.
+func (w *svgWriter) contextPaint(attrs [][2]string, env svgEnv) [][2]string {
+	for i, g := range env.grads {
+		if g == nil {
+			continue
+		}
+		if id := w.contextGradient(g, env.ctm); id != "" {
+			attrs = setAttr(slices.Clone(attrs), [2]string{"fill", "stroke"}[i], "url(#"+id+")")
+		}
+	}
+	return attrs
+}
+
+// contextGradient writes the gradient g for the user space that ctm maps to
+// the viewport and returns its id, "" when it cannot.
+func (w *svgWriter) contextGradient(g *svgContextGradient, ctm string) string {
+	matrix := func(t string) (affine, bool) {
+		if strings.TrimSpace(t) == "" {
+			return identity, true
+		}
+		m, ok := svg.TransformMatrix(t)
+		return affine(m), ok
+	}
+	from, ok1 := matrix(g.ctm)
+	to, ok2 := matrix(ctm)
+	inv, ok3 := to.invert()
+	if !ok1 || !ok2 || !ok3 {
+		return ""
+	}
+	id := ""
+	w.inDoc(g.ref, func() {
+		grads := w.gradients(g.ref.n)
+		if len(grads) == 0 || len(w.stops(g.ref.n)) < 2 {
+			return
+		}
+		env, _ := w.ancestorEnv(g.ref.n)
+		props, kenv := w.props(g.ref.n, env)
+		attrs := gradientAttrs(w.attrs(g.ref.n, props, env, false), grads)
+		get := func(k string) string { return strings.TrimSpace(getAttrOf(attrs, k)) }
+		m := inv.then(from)
+		if get("gradientUnits") != "userSpaceOnUse" {
+			b := g.box
+			if b == nil || b[2] <= 0 || b[3] <= 0 {
+				return
+			}
+			m = m.then(affine{b[2], 0, 0, b[3], b[0], b[1]})
+		}
+		own, ok := matrix(get("gradientTransform"))
+		if !ok {
+			return
+		}
+		m = m.then(own)
+		// What is left of the rounding of a turn by a right angle is none.
+		size := max(math.Abs(m[0]), math.Abs(m[1]), math.Abs(m[2]), math.Abs(m[3]))
+		for i := range m {
+			if math.Abs(m[i]) < size*1e-12 {
+				m[i] = 0
+			}
+		}
+		name := g.ref.n.Data
+		out := w.gradientGeometry(name, attrs, g.vp, kenv.fs)
+		oldFR := w.fr
+		w.fr = 0
+		if name == "radialGradient" {
+			w.fr = svgFocalRadius(get)
+		}
+		out = slices.DeleteFunc(slices.Clone(out), func(a [2]string) bool { return a[0] == "id" || a[0] == "fr" })
+		w.ids++
+		id = fmt.Sprintf("w4w-context-%d", w.ids)
+		out = append(out, [2]string{"id", id})
+		out = setAttr(out, "gradientUnits", "userSpaceOnUse")
+		out = setAttr(out, "gradientTransform", fmt.Sprintf("matrix(%s %s %s %s %s %s)", fullStr(m[0]), fullStr(m[1]), fullStr(m[2]), fullStr(m[3]), fullStr(m[4]), fullStr(m[5])))
+		w.open(name, out)
+		w.gradientStops(grads, strings.EqualFold(get("color-interpolation"), "linearRGB"), kenv)
+		w.b.WriteString("</" + name + ">")
+		w.fr = oldFR
+	})
+	return id
+}
+
+// fullStr writes a number of a matrix, which numStr would round, to 12
+// digits.
+func fullStr(f float64) string {
+	if f == 0 {
+		return "0"
+	}
+	k := math.Pow(10, 11-math.Floor(math.Log10(math.Abs(f))))
+	return strconv.FormatFloat(math.Round(f*k)/k, 'f', -1, 64)
 }
 
 // gradientStops writes the stops of the gradient gs[0], which may be those

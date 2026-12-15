@@ -139,6 +139,10 @@ type svgEnv struct {
 	patBoxes    [2]*[4]float64
 	ctxPatterns [2]svgPatternRef
 	ctxBox      *[4]float64
+	// The gradients of the fill and stroke that are those of a context
+	// element, and those of the context element, see contextGradients.
+	grads    [2]*svgContextGradient
+	ctxGrads [2]*svgContextGradient
 	// The transforms from the user space to the viewport of the root,
 	// in CSS pixels, for what does not scale with them.
 	ctm string
@@ -439,12 +443,12 @@ func (w *svgWriter) props(c *xhtml.Node, env svgEnv) (map[string]string, svgEnv)
 		default:
 			env.curPaint[i] = ""
 		}
-		env.patterns[i], env.patBoxes[i] = svgPatternRef{}, nil
+		env.patterns[i], env.patBoxes[i], env.grads[i] = svgPatternRef{}, nil, nil
 		switch lv {
 		case "context-fill":
-			env.patterns[i], env.patBoxes[i] = env.ctxPatterns[0], env.ctxBox
+			env.patterns[i], env.patBoxes[i], env.grads[i] = env.ctxPatterns[0], env.ctxBox, env.ctxGrads[0]
 		case "context-stroke":
-			env.patterns[i], env.patBoxes[i] = env.ctxPatterns[1], env.ctxBox
+			env.patterns[i], env.patBoxes[i], env.grads[i] = env.ctxPatterns[1], env.ctxBox, env.ctxGrads[1]
 		}
 		if strings.HasPrefix(lv, "url(") {
 			u := strings.TrimSpace(v)
@@ -1264,6 +1268,7 @@ func (w *svgWriter) element(c *xhtml.Node, env svgEnv, root bool, extra [][2]str
 		if href == "" {
 			href = attrOf(c, "xlink:href")
 		}
+		useExt, useURL := w.ext, w.extURL
 		ref, ext, extURL := w.useRef(strings.TrimSpace(href))
 		if ref == nil || ref.Namespace != "svg" {
 			return
@@ -1290,7 +1295,7 @@ func (w *svgWriter) element(c *xhtml.Node, env svgEnv, root bool, extra [][2]str
 		}
 		kenv.ctxFill, kenv.ctxStroke = kenv.contextPaints()
 		kenv.ctxPatterns, kenv.ctxBox = kenv.patterns, nil
-		if kenv.patterns != [2]svgPatternRef{} {
+		if strings.Contains(kenv.ctxFill+kenv.ctxStroke, "url(") || kenv.patterns != [2]svgPatternRef{} || kenv.grads != [2]*svgContextGradient{} {
 			var ra [][2]string
 			for _, a := range ref.Attr {
 				ra = append(ra, [2]string{attrName(a), a.Val})
@@ -1298,6 +1303,8 @@ func (w *svgWriter) element(c *xhtml.Node, env svgEnv, root bool, extra [][2]str
 			if x, y, bw, bh, ok := svgShapeBox(ref, ra, false); ok {
 				kenv.ctxBox = &[4]float64{x, y, bw, bh}
 			}
+			// The references are those of the <use>.
+			w.inDoc(svgPatternRef{c, useExt, useURL}, func() { kenv.ctxGrads = w.contextGradients(kenv, kenv.ctxBox) })
 		}
 		if w.seen[ref] {
 			w.b.WriteString("</g>")
@@ -1319,7 +1326,7 @@ func (w *svgWriter) element(c *xhtml.Node, env svgEnv, root bool, extra [][2]str
 		return
 	case c.Data == "text":
 		if svgConditionsPass(c) {
-			w.text(c, attrs, kenv)
+			w.text(c, w.contextPaint(attrs, kenv), kenv)
 		}
 		return
 	case c.Data == "image":
@@ -1408,21 +1415,18 @@ func (w *svgWriter) element(c *xhtml.Node, env svgEnv, root bool, extra [][2]str
 		if name == "linearGradient" {
 			break
 		}
-		fr, r := get("fr"), get("r")
-		if fr != "" && (get("fx") == "" || svgNum(get("fx")) == svgNum(get("cx"))) && (get("fy") == "" || svgNum(get("fy")) == svgNum(get("cy"))) {
-			f, r := svgFraction(fr), svgFraction(r)
-			if r == 0 && get("r") == "" {
-				r = 0.5
-			}
-			if f > 0 && r > 0 && f < r {
-				w.fr = f / r
-			}
-		}
+		w.fr = svgFocalRadius(get)
 		attrs = slices.DeleteFunc(attrs, func(a [2]string) bool { return a[0] == "fr" })
 	case "stop":
 		if oldFR > 0 {
 			attrs = setAttr(attrs, "offset", numStr(oldFR+min(1, max(0, svgFraction(get("offset"))))*(1-oldFR)))
 		}
+	}
+	if len(grads) > 0 {
+		attrs = w.gradientGeometry(name, attrs, w.vp, kenv.fs)
+	}
+	if svgShapes[name] && !w.clip {
+		attrs = w.contextPaint(attrs, kenv)
 	}
 	shapeAttrs, after := attrs, func() {}
 	order := svgPaintSteps(kenv.paintOrder)
@@ -1561,6 +1565,11 @@ func (w *svgWriter) markers(c *xhtml.Node, attrs [][2]string, env svgEnv) {
 		w.open("g", effects)
 		defer w.b.WriteString("</g>")
 	}
+	var box *[4]float64
+	if x, y, bw, bh, ok := svgBBox(c.Data, attrs); ok {
+		box = &[4]float64{x, y, bw, bh}
+	}
+	env.ctxGrads = w.contextGradients(env, box)
 	for i, v := range vs {
 		which := 1
 		if i == 0 {
@@ -1586,6 +1595,7 @@ func (w *svgWriter) marker(m *xhtml.Node, v svg.Vertex, sw float64, start bool, 
 	// The marker inherits from its own ancestors, not from the shape.
 	env, inherited := w.ancestorEnv(m)
 	env.ctxFill, env.ctxStroke = shape.contextPaints()
+	env.ctxGrads = shape.ctxGrads
 	props, kenv := w.props(m, env)
 	kenv.markers = [3]string{}
 	attrs := w.attrs(m, props, env, false)
@@ -1658,6 +1668,7 @@ func (w *svgWriter) marker(m *xhtml.Node, v svg.Vertex, sw float64, start bool, 
 	// The point of the viewport that refX and refY map to.
 	px, py := ox+(rx-vbx)*sx, oy+(ry-vby)*sy
 	t += fmt.Sprintf(" translate(%s %s)", numStr(-px), numStr(-py))
+	kenv.ctm = strings.TrimSpace(shape.ctm + " " + t)
 	var outer [][2]string
 	outer = append(outer, [2]string{"transform", t})
 	if ov := strings.ToLower(get("overflow")); ov != "visible" && ov != "auto" {
@@ -2085,6 +2096,14 @@ func svgShapeBox(c *xhtml.Node, attrs [][2]string, stroke bool) (x, y, w, h floa
 			}
 			if t := strings.TrimSpace(attrOf(k, "transform")); t != "" {
 				m, _ := parseSVGTransform(t)
+				if o := strings.Fields(attrOf(k, "transform-origin")); len(o) > 0 {
+					ox, ok1 := svgUserLength(o[0], 16)
+					oy, ok2 := svgUserLength(o[len(o)-1], 16)
+					if len(o) != 2 || !ok1 || !ok2 || strings.Contains(o[0]+o[1], "%") {
+						return 0, 0, 0, 0, false
+					}
+					m = translation2D(ox, oy).then(m).then(translation2D(-ox, -oy))
+				}
 				r := mapBounds(m, Rect{kx, ky, kw, kh})
 				kx, ky, kw, kh = r.X, r.Y, r.W, r.H
 			}
