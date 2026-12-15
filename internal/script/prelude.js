@@ -1550,7 +1550,7 @@
   };
   // namedCollection gives a list access by name, as HTMLCollection.
   const namedCollection = (a) => {
-    collection(a);
+    list(a);
     hidden(a, 'namedItem', (name) => namedIn(a, String(name)) || null);
     return new Proxy(a, {
       get(t, k, r) {
@@ -2772,17 +2772,6 @@
   g.Range = Range;
 
   // ---- end of Range ----
-
-  // The rows of table sections, unless the tables have them already.
-  {
-    const S = g.HTMLTableSectionElement;
-    if (!('rows' in S.prototype)) {
-      def(S.prototype, 'rows', function () {
-        return collection(this.children.filter((c) => c.tagName === 'TR'));
-      });
-    }
-    for (const t of ['thead', 'tfoot']) if (!byTag[t]) byTag[t] = S;
-  }
 
   // ---- the window ----
 
