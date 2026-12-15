@@ -438,7 +438,7 @@ func (c *mcCollect) lineTrim(b *Box, i int, start bool) (float64, bool) {
 
 // child adds the units of k, a child of b in the flow that the columns cut.
 func (c *mcCollect) child(b, k *Box) {
-	k.colFrags, k.repeats, k.repeatOff = nil, nil, false
+	k.colFrags, k.repeats, k.repeatOff, k.tfFrags = nil, nil, false, nil
 	k.colDX, k.colDY = 0, 0
 	if k.outOfFlow() || k == b.legend && b.mcol != nil {
 		return // the legend of a fieldset is in its border
@@ -1974,6 +1974,8 @@ func (p *mcPlacer) flow(k *Box) {
 		// A spanner goes in its own piece, and what follows it after it.
 		c0, c1 = i, i
 		defer func() { p.after = i + 1 }()
+	} else if p.nested == 0 && k.st.Transforms != [4]string{} {
+		p.tfPieces(k, c0)
 	}
 	if monolithic(k) {
 		c := p.pieces[c0]
@@ -2082,6 +2084,70 @@ func (p *mcPlacer) flow(k *Box) {
 		p.repeat(k, c0, c1)
 	}
 	p.content(k)
+}
+
+// tfFrag is a piece of a transformed box that the columns break: the
+// transform applies to each piece on its own, from its border box ref,
+// to what is in clip, the column of the piece (CSS Fragmentation 3, 5.4).
+type tfFrag struct {
+	ref, clip Rect
+}
+
+func (f *tfFrag) move(dx, dy float64) {
+	f.ref.X += dx
+	f.ref.Y += dy
+	f.clip.X += dx
+	f.clip.Y += dy
+}
+
+// tfPieces sets the pieces of the transformed box k, which starts in
+// piece c0: one for each column that it or the content that overflows
+// it reaches, those after its end empty at the top of their column.
+func (p *mcPlacer) tfPieces(k *Box, c0 int) {
+	r := k.borderBox()
+	c1 := p.at(max(r.Y, flowBottom(k)-2*mcEps))
+	if c1 <= c0 {
+		return
+	}
+	// Far enough for what overflows, near enough to draw the clip
+	// through the transform precisely.
+	const far = 4000
+	m := p.owner.mcol
+	row := func(c colPiece) float64 { return c.s + c.dy - c.te }
+	for i := c0; i <= c1; i++ {
+		c := p.pieces[i]
+		if c.span != nil {
+			continue
+		}
+		top, bot := max(r.Y, c.s), r.Bottom()
+		if i < c1 {
+			bot = min(bot, p.pieces[i+1].s)
+		}
+		ref := Rect{r.X + c.dx, top + c.dy, r.W, max(0, bot-top)}
+		// The column, up to the middle of the gaps beside it.
+		x0, x1 := p.owner.x+c.dx, p.owner.x+c.dx+m.w
+		left, right := x0-far, x1+far
+		cl := Rect{Y: ref.Y - far}
+		for j, o := range p.pieces {
+			if j == i || o.span != nil || math.Abs(row(o)-row(c)) > mcEps {
+				continue
+			}
+			if o.dx < c.dx {
+				left = max(left, x0-(c.dx-o.dx-m.w)/2)
+			} else if o.dx > c.dx {
+				right = min(right, x1+(o.dx-c.dx-m.w)/2)
+			}
+		}
+		cl.X, cl.W = left, right-left
+		if i > c0 {
+			cl.Y = row(c)
+		}
+		cl.H = ref.Bottom() + far - cl.Y
+		if n := p.pieces[min(i+1, c1)]; i < c1 && (n.span != nil || row(n) > row(c)+mcEps) {
+			cl.H = row(c) + c.h - cl.Y
+		}
+		k.tfFrags = append(k.tfFrags, tfFrag{ref: ref, clip: cl})
+	}
 }
 
 // repeat places the copies of the header and footer of table k, which

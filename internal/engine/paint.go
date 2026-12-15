@@ -28,6 +28,7 @@ type painter struct {
 	allText bool    // collecting the text for background-clip: text
 	inText  bool    // painting text and its decorations
 	inFrag  bool    // painting a piece of a block that columns break
+	tfClip  *Rect   // the column of the piece of a transformed box painted, see Box.tfFrags
 	// The size of the user space of SVG content that clips or masks a
 	// box, which its percentages are of; see svgPct.
 	svgVP [2]float64
@@ -299,9 +300,36 @@ func clips(b *Box) bool {
 	return true
 }
 
+// sameTransform tells that the transform of b is the same for each of its
+// pieces in columns, as a translation is.
+func sameTransform(b *Box) bool {
+	defer func() { b.tfRef = nil }()
+	var m0 matrix4
+	for i := range b.tfFrags {
+		b.tfRef = &b.tfFrags[i].ref
+		m, _ := paintMatrix(b)
+		if i > 0 && m != m0 {
+			return false
+		}
+		m0 = m
+	}
+	return true
+}
+
 // stackingContext paints a positioned box (or the root) and its content in
 // the CSS painting order.
 func (p *painter) stackingContext(b *Box) {
+	if len(b.tfFrags) > 0 && b.tfRef == nil && !p.fixed && !sameTransform(b) {
+		// Each piece that the columns break it in is transformed on its
+		// own, with what is in its column.
+		for i := range b.tfFrags {
+			f := &b.tfFrags[i]
+			b.tfRef, p.tfClip = &f.ref, &f.clip
+			p.stackingContext(b)
+		}
+		b.tfRef, p.tfClip = nil, nil
+		return
+	}
 	// A box after the clamp point of a line-clamp container is not
 	// painted, but the positioned boxes in it that are not hidden are,
 	// as part of it.
@@ -335,6 +363,11 @@ func (p *painter) stackingContext(b *Box) {
 		p.paintCanvas, p.canvasDone = false, true
 	}
 	defer p.transform(b)()
+	if c := p.tfClip; c != nil {
+		p.tfClip = nil
+		p.pushClip(*c)
+		defer p.popClip()
+	}
 	if r := b.st.ClipRect; r != nil && b.st.outOfFlow() {
 		// clip: rect() offsets are from the top left of the border box;
 		// auto is the edge.

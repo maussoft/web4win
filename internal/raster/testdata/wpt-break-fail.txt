@@ -437,8 +437,6 @@ css/css-break/transform-012.html
 css/css-break/transform-013.html
 css/css-break/transform-014.html
 css/css-break/transform-015.html
-css/css-break/transform-018.html
-css/css-break/transform-019.html
 css/css-break/transform-020.html
 css/css-break/transform-021.html
 css/css-break/transform-024-print.html
