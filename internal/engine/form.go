@@ -245,7 +245,7 @@ func (p *painter) thumb(b *Box) float64 {
 	if b.ctl != CtlRange {
 		return 0
 	}
-	return min(16*p.l.scale, b.w, b.h)
+	return min(16*b.st.scale, b.w, b.h)
 }
 
 // slider draws a range input in its content box r: a track, the part of it
@@ -254,7 +254,7 @@ func (p *painter) slider(b *Box, r Rect) {
 	if r.W <= 0 || r.H <= 0 {
 		return
 	}
-	sc := p.l.scale
+	sc := b.st.scale
 	thumb := p.thumb(b)
 	h := min(4*sc, r.H)
 	at := r.X + (r.W-thumb)*b.gauge + thumb/2

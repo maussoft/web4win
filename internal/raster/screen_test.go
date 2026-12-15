@@ -161,3 +161,26 @@ func TestFallbackRank(t *testing.T) {
 	better('😀', "", false, "notocoloremoji", "notosanssymbols")
 	better('→', "", false, "notosansmath", "notocoloremoji")
 }
+
+// TestTone checks that text on the screen gets more ink than its plain
+// coverage, light text more than dark, and text of the tests none.
+func TestTone(t *testing.T) {
+	ink := func(fs *Fonts, fg, bg string) float64 {
+		src := `<body style="margin:0;background:` + bg + `"><p style="margin:0;font:16px sans-serif;color:` + fg + `">The quick brown fox jumps over it`
+		m := Paint(engine.ParseString(src, "about:blank").Render(fs, 300, 40, 1), 300, 40, 0)
+		sum := 0.0
+		back := float64(m.RGBAAt(299, 39).R)
+		for i := 0; i < len(m.Pix); i += 4 {
+			sum += math.Abs(float64(m.Pix[i]) - back)
+		}
+		return sum
+	}
+	screen, plain := &Fonts{System: testSystem()}, &Fonts{}
+	black, white := ink(screen, "#000", "#fff"), ink(screen, "#fff", "#000")
+	if white < 1.05*black {
+		t.Errorf("white text has %v ink, black text %v", white, black)
+	}
+	if b, w := ink(plain, "#000", "#fff"), ink(plain, "#fff", "#000"); math.Abs(b-w) > 0.01*b {
+		t.Errorf("in the tests white text has %v ink, black text %v", w, b)
+	}
+}

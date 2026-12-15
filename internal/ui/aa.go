@@ -242,3 +242,64 @@ func (c *coverage) rasterize(figs []figure, r image.Rectangle) []byte {
 	c.z.Draw(&c.mask, c.mask.Rect, image.Opaque, image.Point{})
 	return c.mask.Pix
 }
+
+// edgePart is a part of a figure with pixels that it does not cover in full.
+type edgePart struct {
+	r image.Rectangle
+	// How much of each pixel is covered, row by row: of the first rows,
+	// after which they are repeated.
+	cov []byte
+}
+
+// edges returns the parts of f in r that have all the pixels it does not
+// cover in full. Those of a rounded box are its corners.
+func (c *coverage) edges(f figure, r image.Rectangle) []edgePart {
+	figs := []figure{f}
+	y0, y1 := steadyRows(figs, r)
+	if y0 == y1 {
+		y0, y1 = r.Max.Y, r.Max.Y // none
+	}
+	var out []edgePart
+	band := func(r image.Rectangle, rows int) {
+		w := r.Dx()
+		if r.Empty() {
+			return
+		}
+		cov := c.rasterize(figs, image.Rect(r.Min.X, r.Min.Y, r.Max.X, r.Min.Y+rows))
+		// Without the most columns next to each other that are covered in
+		// all the rows.
+		full := make([]bool, w)
+		for x := range full {
+			full[x] = true
+		}
+		for i, v := range cov {
+			if v != 255 {
+				full[i%w] = false
+			}
+		}
+		x0, x1 := w, w
+		for x := 0; x < w; x++ {
+			a := x
+			for x < w && full[x] {
+				x++
+			}
+			if x > a && (x0 == w || x-a > x1-x0) {
+				x0, x1 = a, x
+			}
+		}
+		for _, s := range [2][2]int{{0, x0}, {x1, w}} {
+			if s[0] == s[1] {
+				continue
+			}
+			e := edgePart{r: image.Rect(r.Min.X+s[0], r.Min.Y, r.Min.X+s[1], r.Max.Y)}
+			for y := range rows {
+				e.cov = append(e.cov, cov[y*w+s[0]:y*w+s[1]]...)
+			}
+			out = append(out, e)
+		}
+	}
+	band(image.Rect(r.Min.X, r.Min.Y, r.Max.X, y0), y0-r.Min.Y)
+	band(image.Rect(r.Min.X, y0, r.Max.X, y1), 1)
+	band(image.Rect(r.Min.X, y1, r.Max.X, r.Max.Y), r.Max.Y-y1)
+	return out
+}

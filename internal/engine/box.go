@@ -188,6 +188,11 @@ type Box struct {
 	rubyReach           [2]float64 // where the annotations end above its top and below its bottom
 	rubyAlt             bool       // an annotation of a ruby column that ruby-position: alternate puts under the base
 	rubyFirst           bool       // a ruby column laid out with the style of ::first-line
+	// The spaces at the start and the end of the base of a ruby column: those
+	// that it has in the line, and those it is laid out with now; see
+	// rubyspace.go.
+	rubyWS, rubyKeep [2]bool
+	rubyLone         bool // the base is just a collapsible space; on the block of an annotation, that is
 	// How far the annotations of a ruby column may overhang on the left
 	// and the right, and its left and right margins without overhang;
 	// see overhang.go.

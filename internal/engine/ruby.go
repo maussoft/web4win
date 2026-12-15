@@ -65,7 +65,20 @@ func (bd *builder) fixRuby(b *Box) {
 		cur = &rubySeg{}
 	}
 	inRBC := false
+	// White space next to inline content that is not in a ruby base box is
+	// part of the anonymous base around that content, but at the start and
+	// the end of the ruby.
+	addSpace := func() {
+		if n := len(cur.bases); len(ws) > 0 && last == 1 && n > 0 && cur.bases[n-1].anon && len(cur.levels) == 0 && !(cur.rbc != nil && !inRBC) {
+			cur.bases[n-1].boxes = append(cur.bases[n-1].boxes, ws...)
+			ws = nil
+		}
+	}
 	addBase := func(rb rubyBase) {
+		addSpace()
+		if rb.anon && len(ws) > 0 {
+			rb.boxes, ws = append(ws, rb.boxes...), nil
+		}
 		if len(cur.levels) > 0 || cur.rbc != nil && !inRBC {
 			flush()
 			if len(ws) > 0 {
@@ -87,6 +100,7 @@ func (bd *builder) fixRuby(b *Box) {
 		last = 1
 	}
 	addAnno := func(k *Box, rtc bool) {
+		addSpace()
 		if rtc {
 			ws = nil
 			lv := rubyLevel{rtc: true}
@@ -132,6 +146,7 @@ func (bd *builder) fixRuby(b *Box) {
 				addAnno(k, true)
 			case k.kind == kInline && k.st.Ruby == "ruby-base-container" && !inRBC:
 				// A base container starts a segment.
+				addSpace()
 				if len(cur.bases) > 0 || len(cur.levels) > 0 {
 					flush()
 					out = append(out, ws...)
@@ -302,38 +317,44 @@ func (bd *builder) rubySegment(ruby *Box, s *rubySeg) []*Box {
 		}
 		return out
 	}
-	// Each level without its white space, paired by index with the
-	// bases.
-	levels := make([][]*Box, len(s.levels))
-	n := 0
-	for k, lv := range s.levels {
-		for x, a := range lv.annos {
-			if !lv.ws[x] {
-				levels[k] = append(levels[k], a)
+	// The bases and the annotations of each level, paired by index, and
+	// the white space after them, paired with that of the other levels.
+	type part struct{ box, ws []*Box }
+	split := func(n int, at func(int) ([]*Box, bool)) []part {
+		var out []part
+		for x := range n {
+			boxes, ws := at(x)
+			if ws && len(out) > 0 {
+				out[len(out)-1].ws = append(out[len(out)-1].ws, boxes...)
+			} else {
+				out = append(out, part{box: boxes})
 			}
 		}
+		return out
+	}
+	bases := split(len(s.bases), func(x int) ([]*Box, bool) { return s.bases[x].boxes, s.bases[x].ws })
+	n := len(bases)
+	levels := make([][]part, len(s.levels))
+	for k, lv := range s.levels {
+		levels[k] = split(len(lv.annos), func(x int) ([]*Box, bool) { return lv.annos[x : x+1], lv.ws[x] })
 		n = max(n, len(levels[k]))
 	}
-	i := 0
-	emit := func(boxes []*Box) {
-		annos := make([]*Box, len(levels))
+	for i := range n {
+		var base part
+		if i < len(bases) {
+			base = bases[i]
+		}
+		annos, ws := make([]*Box, len(levels)), make([]*Box, len(levels))
 		for k, lv := range levels {
 			if i < len(lv) {
-				annos[k] = lv[i]
+				annos[k] = lv[i].box[0]
+				if len(lv[i].ws) > 0 {
+					ws[k] = lv[i].ws[0]
+				}
 			}
 		}
-		i++
-		pair(boxes, annos)
-	}
-	for _, b := range s.bases {
-		if b.ws {
-			out = append(out, b.boxes...)
-			continue
-		}
-		emit(b.boxes)
-	}
-	for i < n {
-		emit(nil)
+		pair(base.box, annos)
+		pair(base.ws, ws)
 	}
 	return out
 }
@@ -363,8 +384,8 @@ func (bd *builder) rubyColumn(ruby *Box, base, annos []*Box, levels []rubyLevel)
 	bst.TextIndent = css.Px(0)
 	bb := bd.newBox(kBlock, nil, bst)
 	bb.inlineFC = true
-	loneSpace(base)
-	baseText := rubyText(base)
+	baseText := rubyRawText(base)
+	col.rubyLone = loneSpace(base)
 	bb.kids = base
 	for _, k := range base {
 		k.parent = bb
@@ -390,7 +411,7 @@ func (bd *builder) rubyColumn(ruby *Box, base, annos []*Box, levels []rubyLevel)
 		ab := bd.newBox(kBlock, nil, ast)
 		ab.inlineFC = true
 		ab.kids = []*Box{a}
-		if t := rubyText(ab.kids); a.st.Visibility == "collapse" || t != "" && t == baseText && !strings.Contains(t, "￼") && len(annos) == 1 {
+		if t := rubyRawText(ab.kids); a.st.Visibility == "collapse" || strings.Trim(t, " \t\n\r\f") != "" && t == baseText && !strings.Contains(t, "￼") && len(annos) == 1 {
 			// A collapsed annotation is there, but empty, and so is
 			// one that is the same as its base.
 			ab.kids = nil
@@ -404,7 +425,7 @@ func (bd *builder) rubyColumn(ruby *Box, base, annos []*Box, levels []rubyLevel)
 		} else {
 			a.parent = ab
 		}
-		loneSpace(ab.kids)
+		ab.rubyLone = loneSpace(ab.kids)
 		ab.parent = col
 		// Where alternate puts it: over, under, over, ...
 		ab.rubyAlt = !over
@@ -459,8 +480,9 @@ func rubyRawText(boxes []*Box) string {
 }
 
 // loneSpace keeps the white space of a base or annotation that has only
-// white space as a space, which a line of its own would drop.
-func loneSpace(boxes []*Box) {
+// white space as a space, which a line of its own would drop. It reports
+// whether that is collapsible.
+func loneSpace(boxes []*Box) bool {
 	var texts []*Box
 	var walk func(ks []*Box) bool
 	walk = func(ks []*Box) bool {
@@ -479,8 +501,9 @@ func loneSpace(boxes []*Box) {
 		return true
 	}
 	if !walk(boxes) || len(texts) == 0 {
-		return
+		return false
 	}
+	lone := !texts[0].st.preserveSpaces()
 	for i, t := range texts {
 		t.text = ""
 		if i == 0 {
@@ -489,6 +512,7 @@ func loneSpace(boxes []*Box) {
 			t.st, t.text = &st, " "
 		}
 	}
+	return lone
 }
 
 // rubyTextAlign is the text-align that lines up the content of a base or
@@ -772,6 +796,8 @@ func (l *layouter) breakRubyColumn(c *Box, room float64, force bool) (*Box, *Box
 // cut and each annotation at cuts, or empty in both where it is nil.
 func splitRubyColumn(c *Box, cut rubyBreak, cuts []*rubyBreak) (*Box, *Box) {
 	h, r := rubyShell(c), rubyShell(c)
+	h.rubyWS[0], r.rubyWS[1] = c.rubyWS[0], c.rubyWS[1]
+	h.rubyKeep, r.rubyKeep = h.rubyWS, r.rubyWS
 	for i, k := range c.kids {
 		hk, rk := rubyShell(k), rubyShell(k)
 		at := &cut
@@ -835,7 +861,7 @@ func splitBoxes(kids []*Box, at *Box, off int) (head, rest []*Box, ok bool) {
 // rubyShell returns a box like k, without content and layout.
 func rubyShell(k *Box) *Box {
 	return &Box{kind: k.kind, node: k.node, st: k.st, text: k.text, textOf: k.textOf, pseudo: k.pseudo,
-		inlineFC: k.inlineFC, rubyCol: k.rubyCol, rubyAlt: k.rubyAlt, noStart: k.noStart, noEnd: k.noEnd,
+		inlineFC: k.inlineFC, rubyCol: k.rubyCol, rubyLone: k.rubyLone, rubyAlt: k.rubyAlt, noStart: k.noStart, noEnd: k.noEnd,
 		cssHeight: -1, colSpan: 1, rowSpan: 1}
 }
 

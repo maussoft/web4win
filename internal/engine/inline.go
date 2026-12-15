@@ -48,6 +48,7 @@ type item struct {
 	tab         bool       // a preserved tab: its width depends on where it is in the line
 	hang        int8       // white space that hangs at the end of a line: hangAlways or hangCond
 	keepBreak   bool       // word-break: keep-all forbids a break after this item, unless the line has no other
+	phrase      bool       // the keepBreak is of word-break: auto-phrase
 	avoid       int8       // the boxes with wrap-inside: avoid that the keepBreak is in: the fewest break first
 	shy         bool       // a soft hyphen follows: the line may break after it with a hyphen
 	shySt       *Style     // the style of the soft hyphen, when it is in an inline box of its own
@@ -56,6 +57,8 @@ type item struct {
 	autospace   bool       // the spacing of text-autospace, a collapsible space without text
 	ov          [2]float64 // how far a ruby column overhangs on the left and the right, see overhang.go
 	combined    bool       // the text of text-combine-upright, which counts as one character
+	punct       *punct     // the text is punctuation that text-spacing-trim can make half-width
+	seg         bool       // a segment break is in the collapsible white space that this is or ends with
 	src         *Box       // the text box a piece of text or white space is from
 }
 
@@ -378,7 +381,7 @@ func (z *itemizer) word(st *Style, f Font, s string, wrap bool) {
 			r, _ := utf8.DecodeLastRuneInString(p.text)
 
 			ok := wrap || !p.st.NoWrap
-			if w, edges := z.boundaryWrap(); edges && z.l.edgeWrap {
+			if w, edges := z.boundaryWrap(); edges {
 				ok = w
 			}
 			if ok && !otherSpace(r) && !otherSpace(first) && canBreak(st, r, first) {
@@ -489,6 +492,8 @@ func (z *itemizer) segmentBreaks(s string, st *Style) string {
 		}
 		if p.kind == itText {
 			before, _ = utf8.DecodeLastRuneInString(p.text)
+		} else if p.kind == itAtomic && p.box.rubyCol {
+			before = z.breakRune(n)
 		} else if p.kind == itSpace && !p.collapsible && p.text == "" {
 			before = 0x200b // the item of a zero width space in collapsible text
 		}
@@ -913,6 +918,16 @@ func (z *itemizer) plainText(s string, st *Style) {
 		}
 		z.dropWS = 0
 	}
+	if !st.preserveSpaces() && z.lastSpace {
+		if b := contentRune(s, 1); b >= 0 {
+			if i := strings.IndexRune(s, b); strings.Contains(s[:i], "\n") && !st.preserveBreaks() {
+				z.breakSpace()
+			}
+			if z.endBreak(b, st) {
+				s = strings.TrimLeftFunc(s, isWS)
+			}
+		}
+	}
 	if !st.preserveBreaks() && strings.ContainsAny(s, "\n\r") {
 		s = z.segmentBreaks(s, st)
 	}
@@ -955,6 +970,9 @@ func (z *itemizer) plainText(s string, st *Style) {
 				if z.lastSpace && end > start && strings.TrimFunc(s[start:end], isBidiFormat) == "" {
 					flush()
 				}
+				if z.lastSpace && end == start && r == '\n' {
+					z.breakSpace()
+				}
 				if z.lastSpace && end == start {
 					// The space collapses into the one before, which
 					// becomes a break opportunity if this one is.
@@ -973,7 +991,7 @@ func (z *itemizer) plainText(s string, st *Style) {
 				flush()
 				sp := fullWidthSpace(st)
 				w := z.spaceWidth(st, f, sp) + st.WordSpacing
-				z.add(item{kind: itSpace, text: sp, st: st, font: f, w: w, breakAfter: wrap, collapsible: true})
+				z.add(item{kind: itSpace, text: sp, st: st, font: f, w: w, breakAfter: wrap, collapsible: true, seg: r == '\n'})
 				z.lastSpace = true
 			case '​':
 				// A break opportunity without width, which is not white
@@ -1169,18 +1187,21 @@ func (z *itemizer) walk(k *Box) {
 		}
 		if k.st.Ruby != "" && !z.l.edgeWrap {
 			// A ruby breaks only before and after its columns, and in
-			// them as breakRubyColumn breaks them.
+			// them as breakRubyColumn breaks them, and without
+			// annotations between its bases.
 			col := func(it *item) bool { return it.kind == itAtomic && it.box.rubyCol }
 			for n := open; n < len(z.items)-1; n++ {
 				it := &z.items[n]
 				if !it.breakAfter || col(it) {
 					continue
 				}
-				m := n + 1
+				m, base := n+1, false
 				for m < len(z.items)-1 && (z.items[m].kind == itOpen || z.items[m].kind == itClose) {
+					r := z.items[m].st.Ruby
+					base = base || r == "ruby-base" || r == "ruby-base-container"
 					m++
 				}
-				if !col(&z.items[m]) {
+				if !base && !col(&z.items[m]) {
 					it.breakAfter = false
 				}
 			}
@@ -1193,6 +1214,14 @@ func (z *itemizer) walk(k *Box) {
 		z.sized = true
 		wrap := k.parent == nil || !k.parent.st.NoWrap
 		it := item{kind: itAtomic, box: k, st: k.st, breakAfter: wrap}
+		trail := false // it ends in a space
+		if k.rubyCol {
+			old := k.rubyKeep
+			trail, it.seg = z.rubySpaces(k)
+			if k.rubyKeep != old {
+				clearIntrinsic(k)
+			}
+		}
 		if z.measure {
 			mn, mx := z.l.intrinsic(k)
 			z.l.resolveEdges(k, 0)
@@ -1235,7 +1264,7 @@ func (z *itemizer) walk(k *Box) {
 			z.items[n-1].breakAfter = true
 		}
 		z.add(it)
-		z.lastSpace, z.dropWS = false, 0
+		z.lastSpace, z.dropWS = trail, 0
 		if k.st.WSTrim&trimAfter != 0 && trimsAround(k) {
 			z.dropWS = trimAfter
 		}
@@ -1313,6 +1342,9 @@ func (z *itemizer) boundaryWrap() (wrap, ok bool) {
 // they do not depend on the size, measuring keeps a copy for the layout.
 func (l *layouter) itemize(b *Box, measure bool) []item {
 	z := &itemizer{l: l, lastSpace: true, measure: measure, cbW: b.w, cbH: b.cssHeight, rtl: b.st.Direction == "rtl"}
+	if b.parent != nil && b.parent.rubyCol && b == b.parent.kids[0] && b.parent.rubyKeep[0] {
+		z.lastSpace = false
+	}
 	kept := b.items
 	b.items = nil
 	if kept != nil && !measure && !l.restyled && !l.edgeWrap && b.itemsRTL == z.rtl {
@@ -1352,7 +1384,7 @@ func (l *layouter) itemize(b *Box, measure bool) []item {
 				if st.Direction == "rtl" {
 					end = 3
 				}
-				rst.Margin[end] = css.Px(7 * l.scale)
+				rst.Margin[end] = css.Px(7 * st.scale)
 				ib := &Box{kind: kReplaced, st: rst, parent: iso, img: img, intrW: w, intrH: h, cssHeight: -1, colSpan: 1, rowSpan: 1}
 				z.walk(ib)
 			} else {
@@ -1366,12 +1398,17 @@ func (l *layouter) itemize(b *Box, measure bool) []item {
 		k.parent = b
 		z.walk(k)
 	}
+	if b.parent != nil && b.parent.rubyCol {
+		z.items = keepEdgeSpaces(z.items, b)
+	}
+	z.items = l.phrases(z.items)
 	z.items = l.transformWordSpaces(z.items)
 	z.items = l.hyphenate(z.items)
 	if b.st.WSTrim&trimInner != 0 {
 		z.items = trimBlockEdges(z.items)
 	}
 	z.items = l.autospace(z.items)
+	z.items = l.trimPunct(z.items)
 	z.l.shapeContext(z.items)
 	l.rubyOverhang(z.items, measure, z.rtl)
 	if b.parent != nil && b.parent.rubyCol {
@@ -1840,6 +1877,9 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 				it.w = it.box.marginBox().W
 				prepOverhang(it, b.st.Direction == "rtl")
 			}
+			if it.kind == itAtomic && it.box.rubyWS != [2]bool{} {
+				l.setRubySpaces(it, it.box.rubyWS[0] && content, it.box.rubyWS[1], false, b.st.Direction == "rtl")
+			}
 			pull := 0.0
 			if it.kind == itAtomic && it.box.rubyCol {
 				l.rubyTabs(b, it, x0-b.x+indent+width+pulled, false)
@@ -1874,7 +1914,7 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 				// The content after the float up to where the line may
 				// break is on this line too: the float must fit with it.
 				after := 0.0
-				if content || i > pos && items[i-1].breakAfter {
+				if content && !(i > pos && items[i-1].breakAfter) {
 					for j := i + 1; j < len(items); j++ {
 						n := &items[j]
 						if n.kind == itBreak || n.kind == itFloat || n.kind == itSpace && n.collapsible && n.breakAfter {
@@ -1939,6 +1979,9 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 					continue
 				}
 			}
+			if it.punct != nil {
+				it.placePunct(!content, first || afterForced)
+			}
 			if it.tab {
 				// To the next tab stop: they are tab-size apart, in spaces
 				// of the block's font or as a length, from the start of
@@ -1983,8 +2026,13 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 			if it.kind != itText && it.w == 0 && tail == 0 {
 				trim = endLS
 			}
+			trim += l.rubyTrail(it)
 			if it.kind == itText {
-				trim += l.endHang(it, restEmpty(items[i+1:]), true)
+				if h := l.endHang(it, restEmpty(items[i+1:]), true); h > 0 {
+					trim += h
+				} else {
+					trim += it.endPunct()
+				}
 			}
 			// An other space separator right after a collapsible space at
 			// a break opportunity after content starts the next line when
@@ -2141,6 +2189,9 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 			}
 			if !it.collapsible && it.hang == 0 {
 				solid = width
+				if width > avail {
+					solid -= it.endPunct()
+				}
 			}
 			if it.kind == itText || it.w != 0 {
 				endLS = trailSpacing(it)
@@ -2155,7 +2206,8 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 				content = true
 			}
 			hyphOK := it.shy && (b.st.HyphLines == 0 || hyphRun < b.st.HyphLines-1)
-			if it.breakAfter || hyphOK && width+cloneEnd+l.hyphenWidth(items, i) <= avail-cut+0.01 {
+			hyphFits := hyphOK && width+cloneEnd+l.hyphenWidth(items, i) <= avail-cut+0.01
+			if it.breakAfter || hyphFits && it.st.WordBreak != "auto-phrase" {
 				lastBreak = len(li) - 1
 			} else if it.kind == itClose && lastBreak == len(li)-2 && !it.shy {
 				// The end of an inline box right at a break opportunity
@@ -2163,9 +2215,10 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 				lastBreak = len(li) - 1
 			} else if it.keepBreak && (keepAllOK || it.st.WordBreak != "keep-all") && (lastKeep < 0 || it.avoid <= keepAvoid) {
 				lastKeep, keepAvoid = len(li)-1, it.avoid
-			} else if hyphOK && lastShy < 0 {
+			} else if hyphOK && (lastShy < 0 || hyphFits) {
 				// Without other break opportunities, the line breaks
-				// there even though the hyphen does not fit.
+				// there even though the hyphen does not fit. With
+				// auto-phrase only then, after the last that fits.
 				lastShy = len(li) - 1
 			}
 			i++
@@ -2206,6 +2259,8 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 		if firstFL {
 			flsOf = fls
 		}
+		l.trimRubyEnd(items, li, b.st.Direction == "rtl")
+		trimLineEnd(items, li, avail-cloneEnd)
 		fit := 0.0 // the text-fit factor of the line, 0 when none
 		if fs != nil {
 			f := fs.fixed
@@ -3640,10 +3695,17 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 	// Punctuation that hangs at the start of the first line and at the
 	// end of the last does not count.
 	first := true
-	var last *item // the text at the end of the content so far
-	pulled := 0.0  // how much ruby overhang pulls in the line so far, see overhang
+	var last *item  // the text at the end of the content so far
+	pulled := 0.0   // how much ruby overhang pulls in the line so far, see overhang
+	endSpace := 0.0 // the space that a ruby column at the end so far ends with
 	for n := range items {
 		it := items[n]
+		if it.kind == itBreak {
+			lineW -= endSpace
+		}
+		if it.kind != itOpen && it.kind != itClose && it.kind != itAbs && it.kind != itFloat {
+			endSpace = 0
+		}
 		if broken {
 			if it.kind == itClose {
 				chunk += it.w
@@ -3672,6 +3734,14 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 			it = items[n]
 		}
 		if it.kind != itOpen && it.kind != itClose && it.kind != itAbs {
+			if it.punct != nil {
+				it.placePunct(lineStart, true)
+				if c := it; !lineStart && chunk == cloneS+softInd {
+					// The room it takes when it starts a line.
+					c.placePunct(true, false)
+					chunk += c.w - it.w
+				}
+			}
 			lineStart = false
 			if first && it.kind == itText && !openEdges(items, seq(n)) {
 				h := l.startHang(&it)
@@ -3708,6 +3778,10 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 			continue
 		case itAtomic:
 			w := it.minW
+			if it.box.rubyCol {
+				endSpace = l.rubyTrail(&it)
+				w -= endSpace
+			}
 			if chunk > 0 {
 				// A ruby column on the line with the spaces before it
 				// overhangs them.
@@ -3736,7 +3810,7 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 		lineW += it.w
 		if it.collapsible || it.hang == hangAlways || it.hang == hangOther {
 			hang += it.w
-			if it.breakAfter || it.keepBreak && it.st.WordBreak != "keep-all" {
+			if it.breakAfter || it.keepBreak && it.st.WordBreak != "keep-all" && !it.phrase {
 				hang, broken = 0, true
 			}
 			continue
@@ -3762,9 +3836,9 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 		} else {
 			chunk += it.w
 		}
-		if it.breakAfter || it.keepBreak && it.st.WordBreak != "keep-all" || it.kind == itText && it.st.breakAnywhere() {
+		if it.breakAfter || it.keepBreak && it.st.WordBreak != "keep-all" && !it.phrase || it.kind == itText && it.st.breakAnywhere() {
 			broken = true
-		} else if it.shy {
+		} else if it.shy && it.st.WordBreak != "auto-phrase" {
 			// A line may end here, with a hyphen.
 			mn = max(mn, chunk+l.textWidth(it.st, it.font, hyphenChar(it.st))-it.st.LetterSpacing)
 			chunk = softInd
@@ -3776,7 +3850,7 @@ func (l *layouter) inlineIntrinsic(b *Box) (float64, float64) {
 		lineW -= h
 	}
 	mn = max(mn, chunk-ls)
-	mx = max(mx, lineW-trailing-ls)
+	mx = max(mx, lineW-trailing-ls-endSpace)
 	return mn, max(mx, mn)
 }
 

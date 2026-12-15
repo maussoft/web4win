@@ -68,7 +68,8 @@ func (d *Document) containerCond(c css.ContainerCond, n *html.Node, self *Style)
 				v, ok = resolveAttrs(resolveTree(v, &elemCtx{n: a, xml: d.xml}), &elemCtx{n: a, xml: d.xml})
 			}
 			return v, ok
-		}, Syntax: func(name string) string { return d.index.syntaxes[name] }}
+		}, Syntax: func(name string) string { return d.index.registered[name].Syntax },
+			Initial: func(name string) string { return d.index.registered[name].Initial }}
 		if c.Axes != 0 {
 			sz, ok := d.cqSizes[a]
 			if !ok {

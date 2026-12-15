@@ -269,7 +269,12 @@ func (p *painter) maskOf(b *Box, st *Style) *Mask {
 	if cp := st.ClipPath; cp != nil {
 		switch {
 		case cp.url != "":
-			if c, ok := p.clipPathRef(cp.url, gm); ok {
+			// A clip path can itself be clipped, by another one.
+			for u := cp.url; u != "" && len(m.Clips) < 8; u = p.nestedClip(u) {
+				c, ok := p.clipPathRef(u, gm, st.scale)
+				if !ok {
+					break
+				}
 				m.Clips = append(m.Clips, c)
 			}
 		case cp.shape != nil:

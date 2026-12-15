@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"maps"
 	"math"
 	"regexp"
 	"slices"
@@ -74,17 +75,26 @@ type Style struct {
 	CornerShape *CornerShapes
 	// box-shadow, and box-decoration-break: clone, which only the shadows
 	// follow
-	Shadows     []Shadow
-	DecoClone   bool
-	BorderImg   *BorderImage // border-image, see borderimg.go; shared, never changed
-	Pixelated   bool         // image-rendering: pixelated or crisp-edges
-	NoOrient    bool         // image-orientation: none
-	Transformed bool         // transform is not none, which is not drawn
+	Shadows   []Shadow
+	DecoClone bool
+	BorderImg *BorderImage // border-image, see borderimg.go; shared, never changed
+	Pixelated bool         // image-rendering: pixelated or crisp-edges
+	NoOrient  bool         // image-orientation: none
 	// The transform, translate, rotate and scale properties ("" for
 	// none) and transform-origin, which outer svg elements are drawn
 	// with, see svgTransform.
 	Transforms      [4]string
 	TransformOrigin string
+	TransformBox    string
+	// perspective ("" for none) and perspective-origin, which the
+	// children are seen through; transform-style: preserve-3d, and
+	// backface-visibility: hidden.
+	Perspective       string
+	PerspectiveOrigin string
+	Preserve3D        bool
+	BackHidden        bool
+	backPlane         bool // BackHidden in the 3D space of the parent: it is a plane of its own
+	svgOrigin         bool // of an element of an SVG, whose transform-origin is at first its top left
 	// will-change names transform or a property like it, which makes the
 	// box a containing block as one would.
 	WillTransform bool
@@ -148,8 +158,10 @@ type Style struct {
 	WrapAvoid          bool   // wrap-inside: avoid
 	WSTrim             uint8  // white-space-trim: trimBefore, trimAfter and trimInner
 	WordSpaceTransform string // word-space-transform: "" for none, space or ideographic-space
+	phraseSpaces       bool   // with auto-phrase: also between the phrases of the text
 	HangPunct          uint8  // hanging-punctuation: hangFirst, hangLast, hangForceEnd, hangAllowEnd
 	NoAutospace        uint8  // the spacing that text-autospace leaves out: autospaceAlpha, autospaceNumeric
+	SpacingTrim        uint8  // text-spacing-trim: spacingTrimStart and so on, 0 for normal
 	Upright            uint8  // the text is upright: uprightVertical, uprightOrient, uprightCombine
 	combineDigits      uint8  // text-combine-upright: digits combines up to so many digits; 0 for all
 	combined           bool   // of the text that text-combine-upright combines, see combinedStyle
@@ -234,12 +246,16 @@ type Style struct {
 	cqKids                         [2]float64   // cqW and cqH of the children: those of the element when it is a size container
 	boxParent                      string       // the display of the parent box, past display: contents
 	boxParentWM                    string       // and its writing mode
-	rootSize, vw, vh, scale        float64
-	initial                        bool        // the style of the parent of the root element
-	rootLH                         float64     // the line height of the root, for rlh
-	rootFont                       [4]float64  // ex, ch, cap and ic of the root, for rex, rch, rcap and ric
-	fonts                          *styleFonts // for the units that measure the font
-	elem                           *elemCtx    // the element, for attr(), while the style is computed
+	rootSize, vw, vh               float64
+	scale                          float64           // device pixels per CSS pixel of the element: those of the page times the zoom of it and its ancestors
+	svg                            map[string]string // the inherited properties of SVG, see svgInheritedProps; shared, never changed
+	Zoom                           float64           // zoom, as its own factor
+	zoomLH                         float64           // of the style that zoomed makes: the line height before it, zoomed
+	initial                        bool              // the style of the parent of the root element
+	rootLH                         float64           // the line height of the root, for rlh
+	rootFont                       [4]float64        // ex, ch, cap and ic of the root, for rex, rch, rcap and ric
+	fonts                          *styleFonts       // for the units that measure the font
+	elem                           *elemCtx          // the element, for attr(), while the style is computed
 
 	Backdropped bool     // backdrop-filter is not none
 	Backdrop    []Filter // backdrop-filter
@@ -255,7 +271,7 @@ type Style struct {
 	// isolation: isolate, which makes the box a group that the boxes
 	// in it blend in.
 	Isolated bool
-	anim     *animSpec // the animation properties, see animate
+	anim     *animSpec // the animation properties, see animatedStyle
 }
 
 var logicalSizes = map[string]string{
@@ -278,7 +294,7 @@ func (s *Style) inherit() *Style {
 		Shrink: 1, Basis: css.Auto, RowGap: css.Px(0), ColGap: css.Px(0),
 		ObjectFit: "fill", decoColorCur: true, DecoThick: css.Auto,
 		ObjectPosX: css.Pct(50), ObjectPosY: css.Pct(50),
-		CISW: -1, CISH: -1,
+		CISW: -1, CISH: -1, Zoom: 1,
 		Cols:      ColumnStyle{Width: css.Auto, Height: css.Auto, ruleCur: "currentcolor"},
 		BorderImg: &initialBorderImage,
 	}
@@ -290,6 +306,7 @@ func (s *Style) inherit() *Style {
 	c.IndentHanging, c.IndentEach = s.IndentHanging, s.IndentEach
 	c.WSCollapse, c.NoWrap, c.WrapStyle, c.TabSize, c.TabPx = s.WSCollapse, s.NoWrap, s.WrapStyle, s.TabSize, s.TabPx
 	c.WordSpaceTransform, c.HangPunct, c.TextJustify = s.WordSpaceTransform, s.HangPunct, s.TextJustify
+	c.SpacingTrim, c.phraseSpaces = s.SpacingTrim, s.phraseSpaces
 	c.NoAutospace, c.AutospaceSize, c.Upright, c.combineDigits, c.WritingMode = s.NoAutospace, s.AutospaceSize, s.Upright, s.combineDigits, s.WritingMode
 	c.OverflowWrap, c.LineBreak, c.HyphenChar, c.hyphenCharSet = s.OverflowWrap, s.LineBreak, s.HyphenChar, s.hyphenCharSet
 	c.TextAlignLast, c.HideEmpty, c.AlignBlocks = s.TextAlignLast, s.HideEmpty, s.AlignBlocks
@@ -314,7 +331,7 @@ func (s *Style) inherit() *Style {
 	c.SkipSpaces, c.SkipInk = s.SkipSpaces, s.SkipInk
 	c.rootSize, c.vw, c.vh, c.scale, c.rootLH, c.rootFont = s.rootSize, s.vw, s.vh, s.scale, s.rootLH, s.rootFont
 	c.cqW, c.cqH, c.cqKids = s.cqKids[0], s.cqKids[1], s.cqKids
-	c.fonts = s.fonts
+	c.fonts, c.svg = s.fonts, s.svg
 	c.Clamp.Ellipsis = s.Clamp.Ellipsis // block-ellipsis is inherited
 	c.Cols.Orphans, c.Cols.Widows = s.Cols.Orphans, s.Cols.Widows
 	return c
@@ -488,8 +505,12 @@ func (s *Style) units() css.Units {
 		capH = 0.8
 	}
 	capH *= s.adjustScale(f)
+	lh := s.zoomLH
+	if lh == 0 {
+		lh = s.lineHeightPx(s.normalLineHeightOf(f))
+	}
 	return css.Units{Em: s.FontSize, Rem: s.rootSize, Ex: s.FontSize * s.exRatio(f), Ch: s.FontSize * s.chRatio(f), ChSet: true, Ic: s.FontSize * s.icRatio(f), IcSet: true, Cap: s.FontSize * capH,
-		Lh: s.lineHeightPx(s.normalLineHeightOf(f)), Rlh: s.rootLH, VW: s.vw, VH: s.vh, Vertical: wmOf(s).vertical(), CqW: s.cqW, CqH: s.cqH, CqSet: true, Scale: s.scale,
+		Lh: lh, Rlh: s.rootLH, VW: s.vw, VH: s.vh, Vertical: wmOf(s).vertical(), CqW: s.cqW, CqH: s.cqH, CqSet: true, Scale: s.scale,
 		Rex: s.rootFont[0], Rch: s.rootFont[1], Rcap: s.rootFont[2], Ric: s.rootFont[3]}
 }
 
@@ -619,7 +640,7 @@ func (s *Style) positioned() bool { return s.Position != "static" && s.Position 
 // of its fixed and absolutely positioned descendants: it is transformed
 // or filtered, or contains its layout or paint.
 func (s *Style) containsFixed() bool {
-	return s.Transformed || s.WillTransform || s.Filtered || s.Backdropped || s.ContainPaint || s.Cols.containLayout
+	return s.transforms() || s.WillTransform || s.Filtered || s.Backdropped || s.ContainPaint || s.Cols.containLayout
 }
 
 // grouped tells that the box with the style paints as a group, which is
@@ -631,7 +652,13 @@ func (s *Style) grouped() bool {
 // ownStack tells that a box with the style makes a stacking context of
 // its own: it is grouped or transformed.
 func (s *Style) ownStack() bool {
-	return s.grouped() || s.Transformed || s.WillTransform || s.Transforms != [4]string{}
+	return s.grouped() || s.transforms() || s.WillTransform
+}
+
+// transforms tells that the style transforms the box, or puts those in it
+// in a 3D space.
+func (s *Style) transforms() bool {
+	return s.Transforms != [4]string{} || s.Perspective != "" || s.Preserve3D || s.backPlane
 }
 
 func (s *Style) outOfFlow() bool { return s.Position == "absolute" || s.Position == "fixed" }
@@ -777,7 +804,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	case "unset", "revert", "revert-layer":
 		// revert without a declaration of the UA style sheet to roll
 		// back to, see revertToUA.
-		if inheritedProps[prop] {
+		if inheritedProps[prop] || svgInheritedProps[prop] {
 			s.copyProp(prop, parent)
 		} else {
 			s.copyProp(prop, initialStyle(parent))
@@ -791,7 +818,13 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	if s.setAnimation(prop, strings.TrimSpace(v)) {
 		return
 	}
+	if svgInheritedProps[prop] {
+		s.setSVG(prop, strings.TrimSpace(v))
+		return
+	}
 	switch prop {
+	case "zoom":
+		s.setZoom(lv)
 	case "display":
 		d, runIn, li, lr, wb, rb := s.Display, s.RunIn, s.ListItem, s.ListRoot, s.WebkitBox, s.Ruby
 		if !s.setDisplay(lv) {
@@ -1223,23 +1256,47 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		s.setCorner(prop, lv)
 	case "box-shadow", "-webkit-box-shadow":
 		s.setShadows(v)
-	case "transform":
-		if validFuncList(lv, transformFuncs, false) {
-			s.Transformed = lv != "none"
-			s.Translate = s.parseTranslate(lv)
-			s.Transforms[0] = ""
-			if s.Transformed {
-				s.Transforms[0] = lv
-			}
+	case "transform", "-webkit-transform":
+		if lv == "none" {
+			s.Translate, s.Transforms[0] = nil, ""
+		} else if validTransform(s, 0, lv) {
+			s.Translate, s.Transforms[0] = s.parseTranslate(lv), lv
 		}
 	case "translate", "rotate", "scale":
 		i := map[string]int{"translate": 1, "rotate": 2, "scale": 3}[prop]
-		s.Transforms[i] = ""
-		if lv != "none" {
+		if lv == "none" {
+			s.Transforms[i] = ""
+		} else if validTransform(s, i, lv) {
 			s.Transforms[i] = lv
 		}
-	case "transform-origin":
-		s.TransformOrigin = lv
+	case "transform-origin", "-webkit-transform-origin":
+		if _, ok := originPoint(s, lv, Rect{}); ok {
+			s.TransformOrigin = lv
+		}
+	case "transform-box":
+		switch lv {
+		case "content-box", "border-box", "fill-box", "stroke-box", "view-box":
+			s.TransformBox = lv
+		}
+	case "perspective", "-webkit-perspective":
+		if lv == "none" {
+			s.Perspective = ""
+		} else if d, ok := transformLength(s, lv, 0, false); ok && d >= 0 {
+			s.Perspective = lv
+		}
+	case "perspective-origin", "-webkit-perspective-origin":
+		if _, ok := originPoint(s, lv, Rect{}); ok && len(css.Fields(lv)) < 3 {
+			s.PerspectiveOrigin = lv
+		}
+	case "transform-style", "-webkit-transform-style":
+		if lv == "flat" || lv == "preserve-3d" {
+			s.Preserve3D = lv == "preserve-3d"
+		}
+	case "backface-visibility", "-webkit-backface-visibility":
+		if lv == "visible" || lv == "hidden" {
+			s.BackHidden = lv == "hidden"
+			s.backPlane = s.BackHidden && parent != nil && parent.Preserve3D
+		}
 	case "filter":
 		if validFuncList(lv, filterFuncs, true) {
 			if fs, ok := s.parseFilters(strings.TrimSpace(v)); ok {
@@ -1556,6 +1613,12 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		if v, ok := parseAutospace(lv); ok {
 			s.NoAutospace = v
 		}
+	case "text-spacing-trim":
+		if v, ok := parseSpacingTrim(strings.Fields(lv)); ok {
+			s.SpacingTrim = v
+		}
+	case "text-spacing":
+		s.setTextSpacing(lv)
 	case "text-autospace-size":
 		if n, ok := css.Number(lv); ok {
 			s.AutospaceSize = n
@@ -1624,8 +1687,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			}
 		}
 	case "word-space-transform":
-		// none | [ space | ideographic-space ] && auto-phrase?; the
-		// phrases of auto-phrase are not found.
+		// none | [ space | ideographic-space ] && auto-phrase?
 		var kind string
 		phrase := false
 		ok := true
@@ -1640,9 +1702,9 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			}
 		}
 		if lv == "none" {
-			s.WordSpaceTransform = ""
+			s.WordSpaceTransform, s.phraseSpaces = "", false
 		} else if ok && kind != "" {
-			s.WordSpaceTransform = kind
+			s.WordSpaceTransform, s.phraseSpaces = kind, phrase
 		}
 	case "hyphenate-character", "-webkit-hyphenate-character":
 		if lv == "auto" {
@@ -2781,7 +2843,25 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.copyGrid(prop, p)
 		return
 	}
+	if strings.HasPrefix(prop, "animation") {
+		s.copyAnimation(prop, p)
+		return
+	}
+	if svgInheritedProps[prop] {
+		m := maps.Clone(s.svg)
+		delete(m, prop)
+		if v, ok := p.svg[prop]; ok {
+			if m == nil {
+				m = map[string]string{}
+			}
+			m[prop] = v
+		}
+		s.svg = m
+		return
+	}
 	switch prop {
+	case "zoom":
+		s.Zoom = p.Zoom
 	case "display":
 		s.Display, s.RunIn, s.ListItem, s.ListRoot, s.Ruby = p.Display, p.RunIn, p.ListItem, p.ListRoot, p.Ruby
 	case "ruby-position":
@@ -2836,7 +2916,7 @@ func (s *Style) copyProp(prop string, p *Style) {
 		i := sideIndex(strings.TrimPrefix(prop, "padding-"))
 		s.Padding[i] = p.Padding[i]
 	case "border":
-		s.BorderWidth, s.BorderStyle, s.BorderColor, s.borderCur = p.BorderWidth, p.BorderStyle, p.BorderColor, p.borderCur
+		s.BorderWidth, s.BorderStyle, s.BorderColor, s.borderCur = p.computedBorderW, p.BorderStyle, p.BorderColor, p.borderCur
 		s.borderWidthSet = [4]bool{true, true, true, true}
 	case "border-width":
 		// The computed value, also without a border style.
@@ -2847,7 +2927,7 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.BorderColor, s.borderCur = p.BorderColor, p.borderCur
 	case "border-top", "border-right", "border-bottom", "border-left":
 		i := sideIndex(strings.TrimPrefix(prop, "border-"))
-		s.BorderWidth[i], s.BorderStyle[i], s.BorderColor[i], s.borderCur[i] = p.BorderWidth[i], p.BorderStyle[i], p.BorderColor[i], p.borderCur[i]
+		s.BorderWidth[i], s.BorderStyle[i], s.BorderColor[i], s.borderCur[i] = p.computedBorderW[i], p.BorderStyle[i], p.BorderColor[i], p.borderCur[i]
 		s.borderWidthSet[i] = true
 	case "border-top-color", "border-right-color", "border-bottom-color", "border-left-color":
 		i := sideIndex(strings.Split(prop, "-")[1])
@@ -2891,13 +2971,23 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.LinkParams = p.LinkParams
 	case "image-orientation":
 		s.NoOrient = p.NoOrient
-	case "transform":
-		s.Transformed, s.Translate, s.Transforms[0] = p.Transformed, p.Translate, p.Transforms[0]
+	case "transform", "-webkit-transform":
+		s.Translate, s.Transforms[0] = p.Translate, absLengths(p, p.Transforms[0])
 	case "translate", "rotate", "scale":
 		i := map[string]int{"translate": 1, "rotate": 2, "scale": 3}[prop]
-		s.Transforms[i] = p.Transforms[i]
-	case "transform-origin":
-		s.TransformOrigin = p.TransformOrigin
+		s.Transforms[i] = absLengths(p, p.Transforms[i])
+	case "transform-origin", "-webkit-transform-origin":
+		s.TransformOrigin = absLengths(p, p.TransformOrigin)
+	case "transform-box":
+		s.TransformBox = p.TransformBox
+	case "perspective", "-webkit-perspective":
+		s.Perspective = absLengths(p, p.Perspective)
+	case "perspective-origin", "-webkit-perspective-origin":
+		s.PerspectiveOrigin = absLengths(p, p.PerspectiveOrigin)
+	case "transform-style", "-webkit-transform-style":
+		s.Preserve3D = p.Preserve3D
+	case "backface-visibility", "-webkit-backface-visibility":
+		s.BackHidden, s.backPlane = p.BackHidden, p.BackHidden && p.Preserve3D
 	case "filter":
 		s.Filtered, s.Filters = p.Filtered, p.Filters
 	case "backdrop-filter", "-webkit-backdrop-filter":
@@ -2980,11 +3070,15 @@ func (s *Style) copyProp(prop string, p *Style) {
 	case "white-space-trim":
 		s.WSTrim = p.WSTrim
 	case "word-space-transform":
-		s.WordSpaceTransform = p.WordSpaceTransform
+		s.WordSpaceTransform, s.phraseSpaces = p.WordSpaceTransform, p.phraseSpaces
 	case "hanging-punctuation":
 		s.HangPunct = p.HangPunct
 	case "text-autospace":
 		s.NoAutospace = p.NoAutospace
+	case "text-spacing-trim":
+		s.SpacingTrim = p.SpacingTrim
+	case "text-spacing":
+		s.SpacingTrim, s.NoAutospace = p.SpacingTrim, p.NoAutospace
 	case "text-autospace-size":
 		s.AutospaceSize = p.AutospaceSize
 	case "writing-mode":
@@ -3198,7 +3292,7 @@ var inheritedProps = map[string]bool{
 	"list-style-image": true, "visibility": true, "border-collapse": true, "border-spacing": true,
 	"cursor": true, "quotes": true, "direction": true, "color-scheme": true, "word-break": true, "overflow-wrap": true,
 	"word-wrap": true, "white-space-collapse": true, "text-wrap": true, "text-wrap-mode": true,
-	"text-wrap-style": true, "word-space-transform": true, "hanging-punctuation": true, "text-autospace": true, "text-autospace-size": true, "writing-mode": true, "text-orientation": true, "text-combine-upright": true, "text-justify": true, "tab-size": true, "-moz-tab-size": true, "line-break": true, "hyphens": true,
+	"text-wrap-style": true, "word-space-transform": true, "hanging-punctuation": true, "text-autospace": true, "text-spacing-trim": true, "text-spacing": true, "text-autospace-size": true, "writing-mode": true, "text-orientation": true, "text-combine-upright": true, "text-justify": true, "tab-size": true, "-moz-tab-size": true, "line-break": true, "hyphens": true,
 	"-webkit-hyphens": true, "text-underline-offset": true, "text-decoration-skip-spaces": true, "text-decoration-skip-ink": true, "text-underline-position": true, "text-shadow": true,
 	"hyphenate-character": true, "text-fit": true, "hyphenate-limit-chars": true, "hyphenate-limit-lines": true, "-webkit-hyphenate-character": true, "block-ellipsis": true, "orphans": true, "widows": true, "image-rendering": true, "image-orientation": true,
 }
@@ -3211,6 +3305,10 @@ func initialStyle(parent *Style) *Style {
 	r.Vars = parent.Vars
 	r.cqW, r.cqH, r.cqKids = parent.cqKids[0], parent.cqKids[1], parent.cqKids
 	r.FontSize = 16 * parent.scale
+	// The widths of borders, outlines and column rules are medium.
+	m := 3 * parent.scale
+	r.BorderWidth = [4]float64{m, m, m, m}
+	r.computedBorderW, r.OutlineW, r.Cols.ruleWComp = r.BorderWidth, m, m
 	return r
 }
 
