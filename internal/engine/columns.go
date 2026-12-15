@@ -1056,7 +1056,13 @@ func (s *mcSeg) columns(h float64) ([]float64, float64, int) {
 			}
 			bad++
 		}
-		for u.breakY > start+mcEps && u.breakY >= lim(u.breakY)-mcEps && len(starts) < maxCols {
+		// A box without content or height at the end of the column
+		// still fits in it.
+		edge := mcEps
+		if u.kind == uSoft && u.bot <= u.breakY+mcEps {
+			edge = -mcEps
+		}
+		for u.breakY > start+mcEps && u.breakY >= lim(u.breakY)-edge && len(starts) < maxCols {
 			more := u.breakY - lim(u.breakY) + mcEps
 			if u.kind != uSoft {
 				more = u.bot - lim(u.bot)
@@ -1411,6 +1417,9 @@ func (l *layouter) layoutMulticol(b *Box, cssH float64, mc *margins, fl *floats)
 		// The bottom margin of the last box is in the columns too.
 		last := &c.segs[len(c.segs)-1]
 		last.end = max(last.end, b.y+b.contentH)
+		if (!st.Cols.FillAuto || math.IsInf(avail, 1)) && outer == nil {
+			absRoom(b, b, c.segs)
+		}
 		for i := range c.segs {
 			c.segs[i].clones = c.clones
 			c.segs[i].first = c.segs[i].start
@@ -2560,6 +2569,56 @@ func ownColumns(pieces []colPiece, y float64) []colPiece {
 		out = append(out, q)
 	}
 	return out
+}
+
+// absRoom moves the end of the segments of multi-column container m that
+// the absolutely positioned boxes in k, which go in its columns, reach
+// below their content to their bottom: balancing gives them room in the
+// columns (CSS Positioned Layout 3, 3.3). Only those of a definite
+// height in a block in the flow count, which are laid out later.
+func absRoom(m, k *Box, segs []mcSeg) {
+	for _, a := range k.kids {
+		if !a.outOfFlow() {
+			if !monolithic(a) && a.mcol == nil {
+				absRoom(m, a, segs)
+			}
+			continue
+		}
+		if a.st.Position != "absolute" {
+			continue
+		}
+		cb := absCB(a)
+		if cb == nil || !breaksAsBlock(cb) || colContext(cb) != m {
+			continue
+		}
+		r := cb.borderBox()
+		top, bot := r.Y+cb.b[0], r.Bottom()-cb.b[2] // the padding box
+		h := a.st.Height
+		var y, hh float64
+		switch {
+		case !h.Auto && !h.IsPct():
+			hh = h.Resolve(0)
+		case !a.st.Top.Auto && !a.st.Bottom.Auto:
+			hh = bot - top - a.st.Top.Resolve(bot-top) - a.st.Bottom.Resolve(bot-top)
+		default:
+			continue
+		}
+		switch {
+		case !a.st.Top.Auto:
+			y = top + a.st.Top.Resolve(bot-top)
+		case !a.st.Bottom.Auto:
+			y = bot - a.st.Bottom.Resolve(bot-top) - hh
+		default:
+			y = a.staticY
+		}
+		i := 0
+		for j := range segs {
+			if segs[j].start <= y+mcEps {
+				i = j
+			}
+		}
+		segs[i].end = max(segs[i].end, y+hh)
+	}
 }
 
 // ownFlow returns the pieces that absolutely positioned box b breaks
