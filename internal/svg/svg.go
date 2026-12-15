@@ -83,6 +83,12 @@ var scaleRe = regexp.MustCompile(`\bscale\(\s*([-+0-9.eE]+)\s*\)`)
 
 var currentColorRe = regexp.MustCompile(`(?i)currentcolor`)
 
+// contextPaintRe finds context-fill and context-stroke, which oksvg does
+// not read: the engine writes them out as the paints of the context
+// element, so they are left only in markup drawn as it is, where they
+// paint nothing rather than fail the whole image.
+var contextPaintRe = regexp.MustCompile(`(?i)\bcontext-(?:fill|stroke)\b`)
+
 // rgbFuncRe finds rgb() and rgba() in any case, which oksvg reads only in
 // lower case.
 var rgbFuncRe = regexp.MustCompile(`(?i)\brgba?\(`)
@@ -119,11 +125,18 @@ func hideSymbols(src string) string {
 	})
 }
 
-// IsSVG tells whether data looks like an SVG file.
+// IsSVG tells whether data looks like an SVG file: markup with an <svg>
+// element or the SVG namespace near its start. That may be in another
+// root element, as in a resource document of <use>, which is read as SVG
+// whatever its type.
 func IsSVG(data []byte) bool {
 	head := strings.TrimSpace(string(data[:min(len(data), 1024)]))
 	head = strings.TrimPrefix(head, "\ufeff")
-	return strings.HasPrefix(head, "<svg") || (strings.HasPrefix(head, "<?xml") || strings.HasPrefix(head, "<!")) && strings.Contains(string(data[:min(len(data), 4096)]), "<svg")
+	if strings.HasPrefix(head, "<svg") {
+		return true
+	}
+	start := string(data[:min(len(data), 4096)])
+	return strings.HasPrefix(head, "<") && (strings.Contains(start, "<svg") || strings.Contains(start, `"http://www.w3.org/2000/svg"`))
 }
 
 // Size returns the size of an SVG in CSS pixels: its width and height
@@ -306,6 +319,7 @@ func renderAffine(src string, fw, fh float64, part image.Rectangle, units float6
 	hasImages = hasImages || placedRe.MatchString(src)
 	src, fe := filterElements(src, cur, depth)
 	src = currentColorRe.ReplaceAllString(src, fmt.Sprintf("#%02x%02x%02x", cur.R, cur.G, cur.B))
+	src = contextPaintRe.ReplaceAllString(src, "none")
 	src = rgbFuncRe.ReplaceAllStringFunc(src, strings.ToLower)
 	src = animationRe.ReplaceAllString(src, "")
 	src = hideSymbols(hiddenRe.ReplaceAllString(src, ""))

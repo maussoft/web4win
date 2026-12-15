@@ -766,7 +766,6 @@ func (w *svgWriter) text(c *xhtml.Node, attrs [][2]string, kenv svgEnv) {
 					if d == "" {
 						continue
 					}
-					pa := [][2]string{{"d", d}}
 					t := r.tf
 					if vert {
 						t = "rotate(90)"
@@ -774,6 +773,15 @@ func (w *svgWriter) text(c *xhtml.Node, attrs [][2]string, kenv svgEnv) {
 					if r.hasR && r.rot != 0 {
 						t += " rotate(" + numStr(r.rot) + " " + numStr(r.x) + " " + numStr(r.y) + ")"
 					}
+					// The turns of the glyph are in its outline: the paint
+					// servers of the text are in the user space of the
+					// text, not turned with each glyph.
+					if m, ok := parseSVGTransform(t); ok && t != "" && (r.sx == 0 || r.sx == 1) {
+						if td, ok := transformPathData(d, m); ok {
+							d, t = td, ""
+						}
+					}
+					pa := [][2]string{{"d", d}}
 					if r.sx != 0 && r.sx != 1 {
 						t += " translate(" + numStr(r.x) + " 0) scale(" + numStr(r.sx) + " 1) translate(" + numStr(-r.x) + " 0)"
 					}
@@ -1262,4 +1270,54 @@ func (d *Document) svgTextMarkup(n *xhtml.Node, fonts FontSource, vp [2]float64,
 	}
 	w.element(n, env, false, nil)
 	return w.b.String()
+}
+
+// transformPathData returns the path data d, of absolute moves, lines,
+// curves and closes only, as the outlines of glyphs are, mapped by m;
+// false for other path data.
+func transformPathData(d string, m affine) (string, bool) {
+	var b strings.Builder
+	b.Grow(len(d))
+	pair, n := false, 0.0
+	for i := 0; i < len(d); {
+		c := d[i]
+		switch {
+		case c == 'M' || c == 'L' || c == 'Q' || c == 'C' || c == 'T' || c == 'S' || c == 'Z':
+			if pair {
+				return "", false
+			}
+			b.WriteByte(c)
+			i++
+		case c == ' ' || c == ',' || c == '\t' || c == '\n' || c == '\r':
+			i++
+		case c == '-' || c == '+' || c == '.' || c >= '0' && c <= '9':
+			j := i + 1
+			for j < len(d) && (d[j] >= '0' && d[j] <= '9' || d[j] == '.' || d[j] == 'e' || d[j] == 'E' ||
+				(d[j] == '-' || d[j] == '+') && (d[j-1] == 'e' || d[j-1] == 'E')) {
+				j++
+			}
+			f, err := strconv.ParseFloat(d[i:j], 64)
+			if err != nil {
+				return "", false
+			}
+			i = j
+			if !pair {
+				n, pair = f, true
+				continue
+			}
+			x, y := m.apply(n, f)
+			pair = false
+			if last := b.Len(); last > 0 {
+				if p := b.String()[last-1]; p != 'M' && p != 'L' && p != 'Q' && p != 'C' && p != 'T' && p != 'S' && p != 'Z' {
+					b.WriteByte(' ')
+				}
+			}
+			b.WriteString(numStr(x))
+			b.WriteByte(' ')
+			b.WriteString(numStr(y))
+		default:
+			return "", false
+		}
+	}
+	return b.String(), !pair
 }

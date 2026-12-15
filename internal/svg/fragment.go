@@ -23,10 +23,14 @@ func WithFragment(src, frag string) string {
 		return v
 	}
 	// The parameters of a media fragment, of which the last xywh counts.
-	var view, xywh string
+	var view, xywh, at string
 	bare := false // an id among them, which is no media fragment
 	for _, p := range strings.Split(frag, "&") {
 		switch {
+		case strings.HasPrefix(p, "t="):
+			if t, ok := fragmentTime(p[2:]); ok {
+				at = t
+			}
 		case !strings.Contains(p, "="):
 			if v := strings.TrimSpace(p); strings.HasPrefix(v, "svgView(") {
 				view = v
@@ -51,6 +55,9 @@ func WithFragment(src, frag string) string {
 	}
 	if xywh != "" && !bare {
 		src = withXYWH(src, xywh)
+	}
+	if at != "" && !bare {
+		src = setRootAttr(src, TimeAttr, at)
 	}
 	return src
 }
@@ -222,4 +229,33 @@ func Empty(src string) bool {
 		}
 	}
 	return false
+}
+
+// TimeAttr is the attribute of the root element with the time, in
+// seconds, that the temporal media fragment of the URL of the image
+// starts its animations at.
+const TimeAttr = "data-w4w-time"
+
+// fragmentTime returns the start of the temporal media fragment v (the
+// value of t=) in seconds, as a number: a normal play time, with npt: or
+// without, of seconds or of hours, minutes and seconds.
+func fragmentTime(v string) (string, bool) {
+	v = strings.TrimPrefix(v, "npt:")
+	start, _, _ := strings.Cut(v, ",")
+	if start == "" {
+		return "0", true
+	}
+	secs := 0.0
+	parts := strings.Split(start, ":")
+	if len(parts) > 3 {
+		return "", false
+	}
+	for i, p := range parts {
+		f, err := strconv.ParseFloat(p, 64)
+		if err != nil || f < 0 || i < len(parts)-1 && strings.Contains(p, ".") {
+			return "", false
+		}
+		secs = secs*60 + f
+	}
+	return strconv.FormatFloat(secs, 'f', -1, 64), true
 }
