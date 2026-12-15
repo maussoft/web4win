@@ -11,6 +11,7 @@ css/css-grid/alignment/grid-item-content-baseline-002.html
 css/css-grid/alignment/grid-item-content-baseline-003.html
 css/css-grid/alignment/grid-item-content-baseline-004.html
 css/css-grid/alignment/grid-item-mixed-baseline-001.html
+css/css-grid/alignment/grid-item-mixed-baseline-004.html
 css/css-grid/alignment/self-baseline/grid-self-baseline-changes-grid-area-size-009.html
 css/css-grid/alignment/self-baseline/grid-self-baseline-changes-grid-area-size-012.html
 css/css-grid/grid-lanes/abspos/column-grid-lanes-alignment.html

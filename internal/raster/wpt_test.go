@@ -216,6 +216,16 @@ func TestWPTGaps(t *testing.T) {
 	runWPT(t, "css/css-gaps", "testdata/wpt-gaps-fail.txt")
 }
 
+// TestWPTInline runs the reftests of css/css-inline, see runWPT.
+func TestWPTInline(t *testing.T) {
+	runWPT(t, "css/css-inline", "testdata/wpt-inline-fail.txt")
+}
+
+// TestWPTBreak runs the reftests of css/css-break, see runWPT.
+func TestWPTBreak(t *testing.T) {
+	runWPT(t, "css/css-break", "testdata/wpt-break-fail.txt")
+}
+
 // runWPT renders each reftest under dir and its reference and compares
 // them. The tests that fail are listed in the file fails; the test fails
 // when another one fails, and logs the listed ones that pass.

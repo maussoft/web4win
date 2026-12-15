@@ -117,6 +117,7 @@ type line struct {
 	firstShift     float64 // how far vertical-align moves the ::first-line box down
 	x0, x1         float64 // the room of the line, beside the floats
 	rtl            bool    // the bidi paragraph of the line is right-to-left
+	cleared        bool    // it ends with a line break that clears floats
 }
 
 func isCJK(r rune) bool {
@@ -2434,6 +2435,9 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 				if cy := fl.clearY(it.box.st.Clear); cy > y {
 					y = cy
 				}
+				if ln != nil {
+					ln.cleared = true
+				}
 			}
 		}
 	}
@@ -2926,12 +2930,13 @@ trail:
 	// The line height calculation quirk: in quirks mode, on a line
 	// without text, the root inline box and inline boxes without
 	// vertical borders, padding and margins have a line height of 0. A
-	// line with a block ellipsis has text: the ellipsis.
+	// line with a block ellipsis has text: the ellipsis. A line break
+	// has the line height of its own style.
 	zeroLH := false
 	if l.quirks && !l.ellLine {
 		zeroLH = true
 		for _, k := range li {
-			if it := items[k]; it.kind == itText || it.kind == itBreak || it.kind == itSpace && !it.collapsible {
+			if it := items[k]; it.kind == itText || it.kind == itBreak && it.box == nil || it.kind == itSpace && !it.collapsible {
 				zeroLH = false
 				break
 			}
@@ -3113,6 +3118,12 @@ trail:
 				ea, ed := l.emphExtent(it.st, it.font)
 				as := b.alphaShift(it.font)
 				grow(ea-as-s, ed+as+s)
+			}
+		case itBreak:
+			if zeroLH && it.box != nil {
+				a, d := half(it.box.st, l.font(it.box.st))
+				s := curShift()
+				grow(a-s, d+s)
 			}
 		case itOpen:
 			os = push(os, it.box)
