@@ -1487,6 +1487,25 @@ func (p *mcPlacer) box(k *Box) {
 	p.flow(k)
 }
 
+// contentEnd returns how far the children in the flow of k that start
+// above y reach, without their margins, -Inf when it has none: below the
+// end of a column, only those take k with them, not margins that the
+// break truncates.
+func contentEnd(k *Box, y float64) float64 {
+	e := math.Inf(-1)
+	for _, c := range k.kids {
+		if r := c.borderBox(); !c.outOfFlow() && r.Y < y-mcEps {
+			e = max(e, r.Bottom())
+		}
+	}
+	for _, ln := range k.lines {
+		if ln.y < y-mcEps {
+			e = max(e, ln.y+ln.h)
+		}
+	}
+	return e
+}
+
 // afterInFlow tells that the out-of-flow box k follows a box in the flow
 // of its parent, without a forced break after it.
 func afterInFlow(k *Box) bool {
@@ -1611,8 +1630,12 @@ func (p *mcPlacer) flow(k *Box) {
 			if i < c1 {
 				// A block container fills the column it breaks in.
 				f.bottom = p.pieces[i+1].s + c.dy
+				// Margins truncated at the break do not take it past
+				// that end.
 				if end := c.s + c.dy - c.te + c.h - p.cloneAround(k, false); breaksAsBlock(k) && end > f.bottom {
 					f.grow, f.bottom = end-f.bottom, end
+				} else if e := contentEnd(k, p.pieces[i+1].s); breaksAsBlock(k) && !math.IsInf(e, -1) {
+					f.bottom = max(end, min(f.bottom, e+c.dy))
 				}
 			}
 			if clone {
