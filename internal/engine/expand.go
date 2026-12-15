@@ -48,7 +48,7 @@ func (l *layouter) expandIn(root, b *Box, ctx *fragCtx) {
 		}
 		column := b.kind == kFlex && !flexAxesOf(b.st).row
 		for _, k := range items {
-			k.gapTop = false
+			k.gapTop, k.laneBreak = false, 0
 		}
 		if column {
 			l.expandLanes(root, b, items, ctx)
@@ -230,12 +230,15 @@ func (l *layouter) expandLanes(root, c *Box, items []*Box, ctx *fragCtx) {
 			}
 			r := k.borderBox()
 			if i > 0 && len(lanes) > 1 && (forcedBreak(k.st.Cols.Before) || forcedBreak(lane[i-1].st.Cols.After)) {
-				// A forced break between them breaks their line only.
+				// A forced break between them breaks their line only,
+				// not the others, see mcCollect.parallel.
 				if fr := ctx.at(r.Y); r.Y > fr.top+mcEps && lane[i-1].marginBox().Bottom() > fr.top+mcEps {
 					shift(k, 0, fr.bot-r.Y)
 					d += fr.bot - r.Y
 					r = k.borderBox()
 				}
+				k.laneBreak |= 1
+				lane[i-1].laneBreak |= 2
 			}
 			if i > 0 && len(lanes) > 1 && (avoidBreak(k.st.Cols.Before) || avoidBreak(lane[i-1].st.Cols.After)) {
 				// Where a column breaks their line between them, which

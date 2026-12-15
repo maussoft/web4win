@@ -749,7 +749,9 @@ func (c *mcCollect) parallel(b *Box, items []*Box) {
 		first := true
 		for _, s := range sub.segs {
 			for _, u := range s.units {
-				if first && u.breakY <= top+mcEps {
+				if first && k.laneBreak&1 != 0 {
+					first = false
+				} else if first && u.breakY <= top+mcEps {
 					force, avoid, first = force || u.forced, avoid || u.avoid, false
 				} else if first = false; u.forced {
 					forced = append(forced, u.breakY)
@@ -770,7 +772,7 @@ func (c *mcCollect) parallel(b *Box, items []*Box) {
 				}
 			}
 		}
-		after, avoidAfter = after || sub.pendForce, avoidAfter || sub.pendAvoid
+		after, avoidAfter = after || sub.pendForce && k.laneBreak&2 == 0, avoidAfter || sub.pendAvoid
 		c.clones = append(c.clones, sub.clones...)
 	}
 	c.pendForce = c.pendForce || force

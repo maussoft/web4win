@@ -37,7 +37,6 @@ css/css-break/flexbox/flex-container-fragmentation-011.html
 css/css-break/flexbox/flex-fragmented-with-float-descendant-001.html
 css/css-break/flexbox/flex-item-content-overflow-003.html
 css/css-break/flexbox/multi-line-column-flex-fragmentation-017.html
-css/css-break/flexbox/multi-line-column-flex-fragmentation-022.html
 css/css-break/flexbox/multi-line-column-flex-fragmentation-032.html
 css/css-break/flexbox/multi-line-column-flex-fragmentation-033.html
 css/css-break/flexbox/multi-line-column-flex-fragmentation-035.html
