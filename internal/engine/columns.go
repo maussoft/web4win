@@ -2453,8 +2453,20 @@ func absInColumns(b *Box) {
 	if m == nil || len(m.mcol.pieces) == 0 {
 		return
 	}
-	// The columns moved the containing block, and the box with it.
-	shift(b, -cb.colDX, -cb.colDY)
+	// The columns moved the containing block, and the box with it. The
+	// relative offsets of the boxes between them move the pieces of the
+	// box as they do those of the block, after the columns.
+	rel := 0.0
+	for a := cb; a != nil && a != m; {
+		if a.outOfFlow() {
+			a = absCB(a)
+		} else {
+			rel += a.relDY
+			a = a.parent
+		}
+	}
+	shift(b, -cb.colDX, -cb.colDY-rel)
+	defer shift(b, 0, rel)
 	b.colDX, b.colDY = 0, 0
 	// What an overflow clip around it hides below its edge takes no
 	// columns, and stays in the column of that edge.
@@ -2476,7 +2488,7 @@ func absInColumns(b *Box) {
 	var top, bot, slack float64
 	if stitched {
 		r := cb.borderBox()
-		top, bot = r.Y, r.Bottom()
+		top, bot = r.Y-rel, r.Bottom()-rel
 		slack = stitch(slices.Clone(m.mcol.pieces), top, bot)
 		if b.st.Top.Auto {
 			// From its bottom, which is lower by that.
