@@ -711,6 +711,9 @@ func (l *layouter) layoutGrid(c *Box, cssH float64) {
 	}
 	g.containerBaselines()
 	g.h = h
+	for axis := range 2 {
+		g.rowAxis[axis], g.revAxis[axis] = logical(c, axis) == 1, g.rev(axis)
+	}
 	c.gridLast = g
 	c.h = h
 }

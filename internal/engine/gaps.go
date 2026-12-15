@@ -289,13 +289,21 @@ func (p *painter) gapRules(b *Box) {
 	if b.st.Gaps.Style[0].empty() && b.st.Gaps.Style[1].empty() {
 		return
 	}
+	// The container was laid out in the frame of its lines, see
+	// writing.go: so are its rules.
+	r, t := Rect{b.x, b.y, b.w, b.h}, identity
+	if b.lineT != nil {
+		t = *b.lineT
+		inv, _ := t.invert()
+		r = mapRect(inv, r)
+	}
 	var lines []*gapLine
 	kind := gapGrid
 	switch {
 	case b.kind == kGrid && b.gridLast != nil:
-		lines = b.gridLast.gapLines()
+		lines = b.gridLast.gapLines(r)
 	case b.kind == kFlex && b.flexGaps != nil:
-		lines, kind = b.flexGaps.gapLines(b), gapFlex
+		lines, kind = b.flexGaps.gapLines(r), gapFlex
 	}
 	if len(lines) == 0 {
 		return
@@ -305,13 +313,12 @@ func (p *painter) gapRules(b *Box) {
 		p.pushOverflow(clipBox(b))
 		defer p.popClip()
 	}
-	p.paintGapRules(gapDecorations(b.st, kind, lines), identity)
+	p.paintGapRules(gapDecorations(b.st, kind, lines), t)
 }
 
-// gapLines returns the gaps between the tracks of a grid, in the frame of
-// the page.
-func (g *gridLayout) gapLines() []*gapLine {
-	c := g.c
+// gapLines returns the gaps between the tracks of a grid whose content
+// box is r.
+func (g *gridLayout) gapLines(r Rect) []*gapLine {
 	// The tracks that are not collapsed, per physical axis.
 	var kept [2][]int
 	for axis := range 2 {
@@ -347,8 +354,8 @@ func (g *gridLayout) gapLines() []*gapLine {
 		}
 		return false
 	}
-	size := [2]float64{c.w, g.h}
-	origin := [2]float64{c.x, c.y}
+	size := [2]float64{r.W, r.H}
+	origin := [2]float64{r.X, r.Y}
 	var lines [2][]*gapLine // per physical axis of the tracks
 	for axis := range 2 {
 		a, ks := g.ax[axis], kept[axis]
@@ -357,16 +364,16 @@ func (g *gridLayout) gapLines() []*gapLine {
 		if len(oks) == 0 {
 			continue
 		}
-		row := logical(c, axis) == 1
+		row := g.rowAxis[axis]
 		for n := 0; n+1 < len(ks); n++ {
 			i, j := ks[n], ks[n+1]
 			lo, hi := a.tracks[i].pos+a.tracks[i].base, a.tracks[j].pos
 			mid := (lo + hi) / 2
-			if g.rev(axis) {
+			if g.revAxis[axis] {
 				mid = size[axis] - mid
 			}
 			gl := &gapLine{row: row, vert: axis == 0, pos: origin[axis] + mid, idx: n,
-				rev: g.rev(other), size: size[other], off: origin[other]}
+				rev: g.revAxis[other], size: size[other], off: origin[other]}
 			for m, k := range oks {
 				t := oa.tracks[k]
 				gl.segs = append(gl.segs, gapSegment{s: t.pos, e: t.pos + t.base,
@@ -400,6 +407,7 @@ func (g *gridLayout) gapLines() []*gapLine {
 // the order of placement and in logical positions.
 type flexGaps struct {
 	row               bool // the main axis is horizontal
+	mainRow           bool // the gaps between items are row gaps
 	mainRev, crossRev bool
 	mainSize          float64
 	crossSize         float64
@@ -413,17 +421,12 @@ type flexGapLine struct {
 
 // gapLines returns the gaps of a flex container c: those between the
 // items of each line, and those between the lines.
-func (f *flexGaps) gapLines(c *Box) []*gapLine {
-	mainO, crossO := c.x, c.y
+func (f *flexGaps) gapLines(r Rect) []*gapLine {
+	mainO, crossO := r.X, r.Y
 	if !f.row {
-		mainO, crossO = c.y, c.x
+		mainO, crossO = r.Y, r.X
 	}
-	// The gaps between items follow the column-gap in a row and the
-	// row-gap in a column, and the rules of those.
-	mainRow := !f.row
-	if isVert(c) {
-		mainRow = !mainRow
-	}
+	mainRow := f.mainRow
 	mapMain := func(x float64) float64 {
 		if f.mainRev {
 			x = f.mainSize - x
