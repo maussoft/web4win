@@ -2457,7 +2457,13 @@ func absInColumns(b *Box) {
 	}
 	if cb.kind == kInline {
 		if _, pieces, _ := inlineCB(cb, true); pieces != nil {
-			pl := mcPlacer{owner: colContext(cb), pieces: pieces, atomic: map[*Box]int{}}
+			m := colContext(cb)
+			if m != nil && m.mcol != nil && m.mcol.outer != nil && len(m.mcol.pieces) > 0 && &m.mcol.pieces[0] == &pieces[0] {
+				// The columns of the multi-column containers around
+				// place those of this one.
+				pieces = m.colsTo(flowBottom(b))
+			}
+			pl := mcPlacer{owner: m, pieces: pieces, atomic: map[*Box]int{}}
 			relShift(b, -1)
 			pl.flow(b)
 			relShift(b, 1)
