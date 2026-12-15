@@ -1,13 +1,10 @@
 # The reftests of css/css-counter-styles in the Web Platform Tests that fail, see runWPT.
-css/css-counter-styles/counter-style-at-rule/broken-symbols.html
 css/css-counter-styles/counter-style-at-rule/descriptor-calc.html
-css/css-counter-styles/counter-style-at-rule/descriptor-pad.html
 css/css-counter-styles/counter-style-at-rule/disclosure-closed-extends-direction-001.html
 css/css-counter-styles/counter-style-at-rule/disclosure-closed-extends-direction-002.html
 css/css-counter-styles/counter-style-at-rule/disclosure-closed-extends-direction-003.html
 css/css-counter-styles/counter-style-at-rule/disclosure-open-vs-closed-001.html
 css/css-counter-styles/counter-style-at-rule/disclosure-open-vs-closed-002.html
 css/css-counter-styles/counter-style-at-rule/system-additive.html
-css/css-counter-styles/counter-style-at-rule/system-extends-invalid.html
 css/css-counter-styles/counter-style-at-rule/system-symbolic.html
 css/css-counter-styles/hebrew/counter-hebrew-nested.html

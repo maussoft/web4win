@@ -155,8 +155,9 @@ func (bd *builder) resolveCounterStyle(name string, seen map[string]bool) *count
 	}
 	seen[name] = true
 	cs := parseCounterStyle(decls, func(base string) *counterStyle {
-		if seen[base] {
-			base = "decimal" // a cycle of extends
+		if seen[base] || bd.extendsCycle(name) {
+			// The styles of a cycle of extends extend decimal.
+			base = "decimal"
 		}
 		if b := bd.resolveCounterStyle(base, seen); b != nil {
 			return b
@@ -168,6 +169,33 @@ func (bd *builder) resolveCounterStyle(name string, seen map[string]bool) *count
 	})
 	bd.csDone[name] = cs
 	return cs
+}
+
+// extendsCycle tells that the extends systems of the @counter-style
+// rules lead from name back to it.
+func (bd *builder) extendsCycle(name string) bool {
+	extends := func(n string) string {
+		base := ""
+		for _, d := range bd.csDefs[n] {
+			if f := css.Fields(d.Value); d.Prop == "system" && len(f) > 0 {
+				base = ""
+				if len(f) == 2 && strings.EqualFold(f[0], "extends") && isIdent(f[1]) {
+					base = counterStyleName(css.Unescape(f[1]))
+				}
+			}
+		}
+		return base
+	}
+	n := name
+	for range len(bd.csDefs) {
+		if n = extends(n); n == "" {
+			return false
+		}
+		if n == name {
+			return true
+		}
+	}
+	return false
 }
 
 // parseCounterStyle makes a counter style of the descriptors of an
@@ -395,7 +423,7 @@ func counterSymbol(s string) (string, bool) {
 	if len(s) > 0 && (s[0] == '"' || s[0] == '\'') {
 		return css.Unquote(s), true
 	}
-	if isIdent(s) {
+	if isIdent(s) && !cssWideKeyword(strings.ToLower(s)) {
 		return css.Unescape(s), true
 	}
 	return "", false
@@ -434,9 +462,9 @@ func (bd *builder) counterRepr(n int, style string, depth int) string {
 		return bd.counterRepr(n, cs.fallback, depth+1)
 	}
 	if cs.pad > 0 {
-		l := len([]rune(s))
+		l := graphemes(s)
 		if neg {
-			l += len([]rune(cs.negative[0])) + len([]rune(cs.negative[1]))
+			l += graphemes(cs.negative[0]) + graphemes(cs.negative[1])
 		}
 		if l < cs.pad {
 			s = strings.Repeat(cs.padSym, cs.pad-l) + s
@@ -547,6 +575,16 @@ func (cs *counterStyle) generate(n int) (string, bool) {
 		return b.String(), n == 0
 	}
 	return "", false
+}
+
+// graphemes counts the grapheme clusters of s, as pad does.
+func graphemes(s string) int {
+	rs := []rune(s)
+	n := 0
+	for i := 0; i < len(rs); i = graphemeEnd(rs, i) {
+		n++
+	}
+	return n
 }
 
 func reverseJoin(s []string) string {
