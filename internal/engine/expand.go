@@ -99,14 +99,19 @@ func growIntoGaps(c *Box, items []*Box, ctx *fragCtx) {
 		if !spans {
 			continue
 		}
-		fr := ctx.at(top)
-		if fr.top < end-mcEps || fr.top > top-mcEps {
+		// The break at the start of the gap or in it.
+		fr := ctx.at(end)
+		at := fr.top
+		if at < end-mcEps {
+			at = fr.bot
+		}
+		if at > top-mcEps {
 			continue
 		}
-		d := top - fr.top
+		d := top - at
 		for _, k := range items {
 			if r := k.marginBox(); r.Y < end-mcEps && r.Bottom() > top+mcEps {
-				truncateSubgridGap(k, fr.top)
+				truncateSubgridGap(k, at)
 			}
 		}
 		for _, k := range items {
