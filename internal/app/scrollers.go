@@ -9,8 +9,8 @@ import (
 
 // Scroll containers: boxes with overflow auto or scroll that the wheel
 // and their scroll bars scroll, as frames are, and that scripts scroll
-// too, as do those with overflow hidden. Scrolling one paints the page
-// again without laying it out, see engine.Page.Repaint.
+// too, as do those with overflow hidden. Scrolling one, or a frame,
+// paints the page again without laying it out, see engine.Page.Repaint.
 
 // ScrollAt scrolls what is at x, y in the view by dx, dy: the innermost
 // scroll container or frame there that can still scroll that way, else
@@ -45,7 +45,7 @@ func (b *Browser) ScrollAt(x, y, dx, dy float64) bool {
 			return false
 		}
 		if f.ScrollTo(f.SX+dx, f.SY+dy) {
-			b.Render(true)
+			b.repaint()
 			b.cur.frameScrolled(f.Doc)
 			return true
 		}

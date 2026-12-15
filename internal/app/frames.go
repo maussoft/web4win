@@ -191,7 +191,7 @@ func (t *Tab) frameToFragment(el *html.Node, frag string) {
 		return
 	}
 	if f.ScrollTo(f.SX, y) {
-		t.b.Render(true)
+		t.b.repaint()
 	}
 }
 
@@ -281,14 +281,14 @@ func (b *Browser) BarDown(x, y float64) bool {
 			if f.VThumb.Contains(px, py) {
 				b.drag = &frameDrag{elem: f.Elem, vertical: true, from: py, start: f.SY, per: f.MaxY / max(1, f.VBar.H-f.VThumb.H)}
 			} else if step := f.R.H * 0.9; py < f.VThumb.Y && f.ScrollTo(f.SX, f.SY-step) || py >= f.VThumb.Y && f.ScrollTo(f.SX, f.SY+step) {
-				b.Render(true)
+				b.repaint()
 			}
 			return true
 		case f.HBar.Contains(px, py):
 			if f.HThumb.Contains(px, py) {
 				b.drag = &frameDrag{elem: f.Elem, from: px, start: f.SX, per: f.MaxX / max(1, f.HBar.W-f.HThumb.W)}
 			} else if step := f.R.W * 0.9; px < f.HThumb.X && f.ScrollTo(f.SX-step, f.SY) || px >= f.HThumb.X && f.ScrollTo(f.SX+step, f.SY) {
-				b.Render(true)
+				b.repaint()
 			}
 			return true
 		}
@@ -323,7 +323,7 @@ func (b *Browser) BarDrag(x, y float64) bool {
 		moved = f.ScrollTo(d.start+(x+sx-d.from)*d.per, f.SY)
 	}
 	if moved {
-		b.Render(true)
+		b.repaint()
 	}
 	return true
 }
