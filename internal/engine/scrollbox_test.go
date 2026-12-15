@@ -145,6 +145,13 @@ func TestScrollerBars(t *testing.T) {
 	if s.VThumb.Y != 0 || s.VThumb.H <= 0 || s.VThumb.H >= 110 {
 		t.Errorf("thumb %v", s.VThumb)
 	}
+	// Nor has scrollbar-width: none.
+	d = ParseString(`<!doctype html><div style="overflow:auto; height:50px; scrollbar-width:none"><div style="height:100px"></div></div>`, "http://example.com/")
+	d.FrameScrollbars = true
+	p = d.Render(fakeFonts{}, 400, 300, 1)
+	if len(p.Scrollers) != 1 || p.Scrollers[0].VBar != (Rect{}) || !p.Scrollers[0].UserY {
+		t.Errorf("scrollbar-width: none: %+v", p.Scrollers)
+	}
 	// Hidden overflow has no bar.
 	d = ParseString(`<!doctype html><div style="overflow:hidden; height:50px"><div style="height:100px"></div></div>`, "http://example.com/")
 	d.FrameScrollbars = true

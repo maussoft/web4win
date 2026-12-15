@@ -309,7 +309,7 @@ func (p *painter) placeScroller(b *Box) {
 			s.Clip = r.Intersect(clip)
 		}
 	}
-	if !p.l.doc.top().FrameScrollbars {
+	if !p.l.doc.top().FrameScrollbars || b.st.NoScrollbar {
 		return
 	}
 	var bars [4]Rect

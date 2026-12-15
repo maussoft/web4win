@@ -299,7 +299,10 @@ type Style struct {
 	// isolation: isolate, which makes the box a group that the boxes
 	// in it blend in.
 	Isolated bool
-	anim     *animSpec // the animation properties, see animatedStyle
+	// NoScrollbar is scrollbar-width: none: a scroll container shows no
+	// scroll bars.
+	NoScrollbar bool
+	anim        *animSpec // the animation properties, see animatedStyle
 }
 
 var logicalSizes = map[string]string{
@@ -2316,6 +2319,13 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		case "isolate":
 			s.Isolated = true
 		}
+	case "scrollbar-width":
+		switch lv {
+		case "auto", "thin":
+			s.NoScrollbar = false
+		case "none":
+			s.NoScrollbar = true
+		}
 	case "will-change":
 		s.WillTransform = false
 		for _, f := range strings.Split(lv, ",") {
@@ -3480,6 +3490,8 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.Blend = p.Blend
 	case "isolation":
 		s.Isolated = p.Isolated
+	case "scrollbar-width":
+		s.NoScrollbar = p.NoScrollbar
 	case "line-clamp", "-webkit-line-clamp", "max-lines", "block-ellipsis", "continue":
 		s.copyClamp(prop, p)
 	case "gap", "grid-gap":
