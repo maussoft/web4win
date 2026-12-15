@@ -29,7 +29,7 @@ type otSource struct {
 type pathWriter struct {
 	b    strings.Builder
 	x, y float64 // where the glyph is
-	skew bool    // slanted as a synthesized italic
+	skew float64 // the slant of a synthesized italic, 0 for none
 	open bool    // a contour is open
 	// The path is scaled by k and moved by ox, oy.
 	ox, oy, k float64
@@ -52,9 +52,7 @@ func (w *pathWriter) cmd(c byte, pts ...float64) {
 	w.b.WriteByte(c)
 	for i := 0; i < len(pts); i += 2 {
 		x, y := pts[i], pts[i+1]
-		if w.skew {
-			x -= y * skew
-		}
+		x -= y * w.skew
 		if i > 0 {
 			w.b.WriteByte(' ')
 		}
@@ -111,7 +109,10 @@ func (f *Font) outlineShaped(w *pathWriter, ts *tsFace, text string) {
 		FontFeatures: ts.feats, Size: fixed.Int26_6(math.Round(ts.size * 64)), Script: script, Language: ts.lang,
 	})
 	k := ts.scale
-	w.skew = ts.italic
+	w.skew = 0
+	if ts.italic {
+		w.skew = ts.slant
+	}
 	for _, g := range out.Glyphs {
 		x0, y0 := w.x, w.y
 		w.x += float64(g.XOffset) / 64
@@ -137,7 +138,7 @@ func (f *Font) outlineShaped(w *pathWriter, ts *tsFace, text string) {
 		}
 		w.x, w.y = x0+float64(g.XAdvance)/64, y0
 	}
-	w.skew = false
+	w.skew = 0
 }
 
 // outlineRunes writes the glyphs of text one character after the other,
@@ -182,7 +183,9 @@ func (f *Font) outlineRunes(w *pathWriter, text string) {
 		}
 		segs, err := src.font.LoadGlyph(&buf, gi, ppem, nil)
 		if err == nil {
-			w.skew = src.italic
+			if src.italic {
+				w.skew = skew
+			}
 			for _, s := range segs {
 				var pts []float64
 				for _, p := range s.Args {
@@ -200,7 +203,7 @@ func (f *Font) outlineRunes(w *pathWriter, text string) {
 				}
 			}
 			w.close()
-			w.skew = false
+			w.skew = 0
 		}
 		adv, err := src.font.GlyphAdvance(&buf, gi, ppem, font.HintingNone)
 		if err == nil {

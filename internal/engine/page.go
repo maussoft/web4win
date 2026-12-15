@@ -30,6 +30,12 @@ type FontDesc struct {
 	Features    string  // OpenType features, as "smcp,liga=0"
 	Variations  string  // font-variation-settings, as "wght=500"
 	Lang        string  // the language of the text
+	// Emoji is font-variant-emoji: text, emoji or unicode, or "" for
+	// normal, which picks the fonts of emoji by their presentation.
+	Emoji string
+	// Upright tells that the glyphs are set upright in vertical text: a
+	// synthesized italic slants them along the line.
+	Upright bool
 	// AdjustMetric is the metric of font-size-adjust, such as
 	// "ex-height", or "" for none: each font is scaled so that the
 	// metric is Adjust times Size.
@@ -112,6 +118,9 @@ func (f FontDesc) appendKey(b []byte) []byte {
 	if f.Italic {
 		b = append(b, 'i')
 	}
+	if f.Emoji != "" {
+		b = append(append(b, '|'), f.Emoji...)
+	}
 	if f.AdjustMetric != "" {
 		b = append(append(b, '|'), f.AdjustMetric...)
 		b = strconv.AppendFloat(b, f.Adjust, 'f', 2, 64)
@@ -126,6 +135,9 @@ func (f FontDesc) appendKey(b []byte) []byte {
 		b = append(append(b, '|'), f.Features...)
 		b = append(append(b, '|'), f.Variations...)
 		b = append(append(b, '|'), f.Lang...)
+	}
+	if f.Upright {
+		b = append(b, "|u"...)
 	}
 	return b
 }

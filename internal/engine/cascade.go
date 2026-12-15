@@ -782,6 +782,13 @@ func computeStyle(decls []matched, parent *Style, elem *elemCtx) *Style {
 			s.set(m.d.Prop, m.d.Value, parent, base(m))
 		}
 	}
+	// The math depth, which font-size: math scales by, and the math
+	// style of the children, which their math-depth: auto-add follows.
+	for _, m := range decls {
+		if m.d.Prop == "math-style" || m.d.Prop == "math-depth" {
+			s.set(m.d.Prop, m.d.Value, parent, base(m))
+		}
+	}
 	// The font first, which the font-relative units depend on: with web
 	// fonts the weight, style and width choose the face too.
 	for _, m := range decls {
@@ -826,7 +833,7 @@ func computeStyle(decls []matched, parent *Style, elem *elemCtx) *Style {
 	// when they come after it.
 	for i, m := range decls {
 		switch {
-		case m.d.Prop == "zoom" || m.d.Prop == "writing-mode" || m.d.Prop == "text-orientation" || m.d.Prop == "font-size" || m.d.Prop == "font" || fontFirst[m.d.Prop] || m.d.Prop == "line-height" || m.d.Prop == "color" || m.d.Prop == "color-scheme" || m.d.Prop == "direction" || strings.HasPrefix(m.d.Prop, "--"):
+		case m.d.Prop == "zoom" || m.d.Prop == "writing-mode" || m.d.Prop == "text-orientation" || m.d.Prop == "math-style" || m.d.Prop == "math-depth" || m.d.Prop == "font-size" || m.d.Prop == "font" || fontFirst[m.d.Prop] || m.d.Prop == "line-height" || m.d.Prop == "color" || m.d.Prop == "color-scheme" || m.d.Prop == "direction" || strings.HasPrefix(m.d.Prop, "--"):
 		case i < lastFont && fontLonghand[m.d.Prop]:
 		default:
 			s.set(m.d.Prop, m.d.Value, parent, base(m))
