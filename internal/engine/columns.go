@@ -2482,6 +2482,9 @@ func absInColumns(b *Box) {
 	}
 	shift(b, -cb.colDX, -cb.colDY-rel)
 	defer shift(b, 0, rel)
+	// So do those of the boxes in it, which the columns break first.
+	relShift(b, -1)
+	defer relShift(b, 1)
 	b.colDX, b.colDY = 0, 0
 	// What an overflow clip around it hides below its edge takes no
 	// columns, and stays in the column of that edge.
