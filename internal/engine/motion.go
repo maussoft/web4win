@@ -515,7 +515,8 @@ func shapeMotionPath(sh *basicShape, ref, bb Rect) motionPath {
 	case "circle", "ellipse":
 		cx, cy, rx, ry, ok := sh.ellipse(ref)
 		if !ok {
-			return motionPath{}
+			// Without radii, the path is its centre.
+			return motionPath{pts: []Point{{ref.X + sh.at[0].Resolve(ref.W), ref.Y + sh.at[1].Resolve(ref.H)}}}
 		}
 		return ellipsePoints(cx, cy, rx, ry)
 	case "inset":

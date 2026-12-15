@@ -8,8 +8,6 @@ css/motion/offset-path-ray-contain-002.html
 css/motion/offset-path-ray-contain-003.html
 css/motion/offset-path-ray-contain-004.html
 css/motion/offset-path-ray-contain-005.html
-css/motion/offset-path-shape-circle-002.html
-css/motion/offset-path-shape-ellipse-002.html
 css/motion/offset-path-shape-inset-002.html
 css/motion/offset-path-shape-rect-002.html
 css/motion/offset-path-shape-xywh-002.html
