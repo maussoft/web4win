@@ -355,7 +355,7 @@ func (m *multicol) gapLines(x0 float64, rtl bool) []*gapLine {
 					cs = append(cs, prev[i-1])
 				}
 				cs = append(cs, cols[i-1])
-				j := &gapJoin{w: m.gap, crosses: cs, lo: lo, hi: hi}
+				j := &gapJoin{w: m.gap, crosses: cs, lo: lo, hi: hi, abut: true}
 				joins = append(joins, j)
 				for _, c := range cs {
 					e := &gapJoin{w: s.gapAbove, crosses: []*gapLine{row},

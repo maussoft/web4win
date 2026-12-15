@@ -312,7 +312,6 @@ css/css-gaps/multicol/multicol-gap-decorations-025.html
 css/css-gaps/multicol/multicol-gap-decorations-026.html
 css/css-gaps/multicol/multicol-gap-decorations-027.html
 css/css-gaps/multicol/multicol-gap-decorations-029.html
-css/css-gaps/multicol/multicol-gap-decorations-033.html
 css/css-gaps/multicol/multicol-gap-decorations-034.html
 css/css-gaps/multicol/multicol-gap-decorations-035.html
 css/css-gaps/multicol/multicol-gap-decorations-036.html
