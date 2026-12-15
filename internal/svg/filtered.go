@@ -277,9 +277,15 @@ var inheritedProps = []string{"fill", "fill-opacity", "fill-rule", "stroke", "st
 // inherited returns as attributes the properties that the ancestors of
 // n give it, for it to be drawn on its own.
 func inherited(n *xnode) string {
+	return inheritedFrom(n.parent)
+}
+
+// inheritedFrom returns as attributes the properties that n and its
+// ancestors give their content.
+func inheritedFrom(n *xnode) string {
 	var b strings.Builder
 	for _, p := range inheritedProps {
-		for e := n.parent; e != nil; e = e.parent {
+		for e := n; e != nil; e = e.parent {
 			if v, ok := e.prop(p); ok && v != "" && v != "inherit" {
 				b.WriteString(" " + p + `="` + html.EscapeString(v) + `"`)
 				break
@@ -371,6 +377,13 @@ func refContent(tree *xnode, src string, n *xnode, prop, kind, chain string) (st
 	}
 	if t, ok := r.attrs["transform"]; ok && kind == "clipPath" {
 		content = `<g transform="` + html.EscapeString(t) + `">` + content + "</g>"
+	}
+	if kind == "mask" && strings.TrimSpace(content) != "" {
+		// The content inherits from the mask, not from the element
+		// masked.
+		if a := inheritedFrom(r); a != "" {
+			content = "<g" + a + ">" + content + "</g>"
+		}
 	}
 	if strings.TrimSpace(content) == "" {
 		// An empty clip path or mask hides all: it is drawn with

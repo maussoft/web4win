@@ -273,3 +273,19 @@ func TestRootEffect(t *testing.T) {
 		}
 	}
 }
+
+// The content of a mask inherits the fill of the mask, as on go.dev,
+// also through a <use>.
+func TestMaskInheritsFill(t *testing.T) {
+	for _, in := range []string{`<path d="M0 0h50v100H0z"/>`, `<use href="#a"/>`} {
+		src := `<svg width="100" height="100"><defs><path id="a" d="M0 0h50v100H0z"/></defs><mask id="m" fill="#fff">` + in +
+			`</mask><rect width="100" height="100" fill="#00f" mask="url(#m)"/></svg>`
+		img, err := Render(src, 100, 100, color.RGBA{A: 255})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if a, b := img.RGBAAt(25, 50), img.RGBAAt(75, 50); a.B != 255 || b.A != 0 {
+			t.Errorf("%s: %v and %v, want blue and nothing", in, a, b)
+		}
+	}
+}
