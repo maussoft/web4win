@@ -24,34 +24,45 @@ func (f *tfFrag) move(dx, dy float64) {
 
 // tfCol is where a transformed box is in the single column of the
 // multi-column container m: its border box r, and how far it and what
-// overflows it reach, end.
+// overflows it reach, from start to end.
 type tfCol struct {
-	m   *Box
-	r   Rect
-	end float64
+	m          *Box
+	r          Rect
+	start, end float64
 }
 
 // transformed keeps where the transformed box k is in the single column,
 // before p moves it, and sets its pieces.
 func (p *mcPlacer) transformed(k *Box) {
 	m := p.owner
-	if m == nil || m.mcol == nil || len(m.mcol.pieces) == 0 || len(p.pieces) == 0 || &m.mcol.pieces[0] != &p.pieces[0] || p.stop != 0 {
+	if m == nil || m.mcol == nil || len(m.mcol.pieces) == 0 || len(p.pieces) == 0 || &m.mcol.pieces[0] != &p.pieces[0] && !p.own || p.stop != 0 {
 		return
 	}
-	k.tfCol = &tfCol{m: m, r: k.borderBox(), end: flowBottom(k)}
-	k.setTfFrags(p.pieces)
+	k.tfCol = &tfCol{m: m, r: k.borderBox(), start: k.borderBox().Y, end: flowBottom(k)}
+	k.setTfFrags(p.pieces, 0)
 }
 
 // setTfFrags sets the pieces of transformed box k, from the columns
-// pieces of the multi-column container that k is in.
-func (k *Box) setTfFrags(pieces []colPiece) {
+// pieces of the multi-column container that k is in, when relative
+// offsets moved it rel down from where the columns put it.
+func (k *Box) setTfFrags(pieces []colPiece, rel float64) {
 	t := k.tfCol
 	k.tfFrags = nil
 	r := t.r
-	c0, c1 := pieceAt(pieces, r.Y), pieceAt(pieces, max(r.Y, t.end-2*mcEps))
+	r.Y -= rel
+	t.start -= rel
+	t.end -= rel
+	defer func() {
+		t.start += rel
+		t.end += rel
+	}()
+	c0, c1 := pieceAt(pieces, min(r.Y, t.start)), pieceAt(pieces, max(r.Y, t.end-2*mcEps))
 	if c1 <= c0 {
 		return
 	}
+	// Absolutely positioned boxes above it are in empty pieces of it, at
+	// their top in the column.
+	first := pieceAt(pieces, r.Y)
 	// Far enough for what overflows, near enough to draw the clip
 	// through the transform precisely.
 	const far = 4000
@@ -66,7 +77,13 @@ func (k *Box) setTfFrags(pieces []colPiece) {
 		if i < c1 {
 			bot = min(bot, pieces[i+1].s)
 		}
-		ref := Rect{r.X + c.dx, top + c.dy, r.W, max(0, bot-top)}
+		if i < first {
+			top = max(t.start, c.s)
+			bot = top
+		}
+		// The relative offsets move the pieces of the box with what is
+		// in them.
+		ref := Rect{r.X + c.dx, top + c.dy + rel, r.W, max(0, bot-top)}
 		// The column, up to the middle of the gaps beside it.
 		x0, x1 := t.m.x+c.dx, t.m.x+c.dx+w
 		left, right := x0-far, x1+far
@@ -88,6 +105,7 @@ func (k *Box) setTfFrags(pieces []colPiece) {
 		if n := pieces[min(i+1, c1)]; i < c1 && (n.span != nil || row(n) > row(c)+mcEps) {
 			cl.H = row(c) + c.h - cl.Y
 		}
+		cl.Y += rel
 		k.tfFrags = append(k.tfFrags, tfFrag{ref: ref, clip: cl})
 	}
 }
@@ -96,15 +114,17 @@ func (k *Box) setTfFrags(pieces []colPiece) {
 // pieces of the transformed boxes that it is in, after absInColumns put
 // it in them.
 func tfAbs(b *Box) {
-	end := flowBottom(b)
+	start, end := b.borderBox().Y, flowBottom(b)
 	if len(b.colFrags) == 0 {
+		start -= b.colDY
 		end -= b.colDY
 	}
 	for a := absCB(b); a != nil; a = a.parent {
-		if t := a.tfCol; t != nil && end > t.end+mcEps {
-			t.end = end
-			t.m.addCols(end)
-			a.setTfFrags(t.m.mcol.pieces)
+		if t := a.tfCol; t != nil && (end > t.end+mcEps || start < t.start-mcEps) {
+			t.start, t.end = min(t.start, start), max(t.end, end)
+			rel := relTo(a, t.m)
+			t.m.addCols(t.end - rel)
+			a.setTfFrags(t.m.mcol.pieces, rel)
 		}
 		if a.mcol != nil {
 			return

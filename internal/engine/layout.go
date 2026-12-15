@@ -217,7 +217,12 @@ func (m *margins) val() float64 { return m.pos + m.neg }
 func (m *margins) resolve(y float64) float64 {
 	ny := y + m.val()
 	for _, w := range m.waiting {
+		// The relative offsets of the empty blocks around it, and its
+		// own, move it from there.
 		w.y = ny
+		for a := w; a != nil && containsBox(m.waiting, a); a = a.parent {
+			w.y += a.throughRel
+		}
 	}
 	m.settle(ny)
 	*m = margins{}
@@ -730,6 +735,7 @@ func shift(b *Box, dx, dy float64) {
 	if t := b.tfCol; t != nil {
 		t.r.X += dx
 		t.r.Y += dy
+		t.start += dy
 		t.end += dy
 	}
 	if b.mcol != nil {
@@ -790,6 +796,7 @@ func (l *layouter) layoutBlockLevel(b *Box, x, y, cbW, cbH float64, mc *margins,
 	}
 	cbH = l.measuredCellPct(b, cbH)
 	l.resolveEdges(b, cbW)
+	b.throughRel = 0
 	st := b.st
 	// Clearance: when the top border edge would be above the floats
 	// to clear, with its margin collapsed with those before it, it goes
@@ -1053,6 +1060,10 @@ func (l *layouter) layoutBlockLevel(b *Box, x, y, cbW, cbH float64, mc *margins,
 		// mc, and what follows starts where they began.
 		b.through = false
 		dx, dy := relativeOffset(st, cbW, cbH, containerDir(b) == "rtl")
+		b.relDY = dy
+		if containsBox(mc.waiting, b) {
+			b.throughRel = dy
+		}
 		if dx != 0 || dy != 0 {
 			shift(b, dx, dy)
 		}

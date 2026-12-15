@@ -1056,7 +1056,13 @@ func (s *mcSeg) columns(h float64) ([]float64, float64, int) {
 			}
 			bad++
 		}
-		for u.breakY > start+mcEps && u.breakY >= lim(u.breakY)-mcEps && len(starts) < maxCols {
+		// A box without content or height at the end of the column
+		// still fits in it.
+		edge := mcEps
+		if u.kind == uSoft && u.bot <= u.breakY+mcEps {
+			edge = -mcEps
+		}
+		for u.breakY > start+mcEps && u.breakY >= lim(u.breakY)-edge && len(starts) < maxCols {
 			more := u.breakY - lim(u.breakY) + mcEps
 			if u.kind != uSoft {
 				more = u.bot - lim(u.bot)
@@ -1411,6 +1417,9 @@ func (l *layouter) layoutMulticol(b *Box, cssH float64, mc *margins, fl *floats)
 		// The bottom margin of the last box is in the columns too.
 		last := &c.segs[len(c.segs)-1]
 		last.end = max(last.end, b.y+b.contentH)
+		if (!st.Cols.FillAuto || math.IsInf(avail, 1)) && outer == nil {
+			absRoom(b, b, c.segs, math.NaN())
+		}
 		for i := range c.segs {
 			c.segs[i].clones = c.clones
 			c.segs[i].first = c.segs[i].start
@@ -1814,13 +1823,19 @@ func (l *layouter) mcRows(b *Box, m *multicol, segs []mcSeg, cssH, avail float64
 					c.box.repeatOff = !s.on(c)
 				}
 			}
+			ph := h
+			if len(s.units) == 0 && last && !more && st.Cols.FillAuto {
+				// Empty columns at the end are as high as the row: the
+				// absolutely positioned boxes in them fill them.
+				ph = max(h, set.h)
+			}
 			for i, sy := range row {
 				// The edges of cloned blocks that the columns break take
 				// room at the start and end of the column.
 				te, tr := s.cloneTop(sy), s.startTrim(sy)
 				bot := sy + h - te + tr
 				bot -= s.cloneBottom(bot)
-				r.pieces = append(r.pieces, colPiece{s: sy, dx: colX(i), dy: y - sy + te - tr, h: h, te: te, trim: tr, col: i})
+				r.pieces = append(r.pieces, colPiece{s: sy, dx: colX(i), dy: y - sy + te - tr, h: ph, te: te, trim: tr, col: i})
 				r.frags = append(r.frags, fragRange{sy, bot})
 			}
 			r.lastH, r.lastN = h, len(row)
@@ -1898,6 +1913,7 @@ type mcPlacer struct {
 	// limit: the content that an overflow clip hides below its edge
 	// stays in the piece of that edge.
 	stop int
+	own  bool // the pieces are those of an absolutely positioned box, see absInColumns
 }
 
 // at returns the piece that y of the single column is in.
@@ -2294,6 +2310,12 @@ func (p *mcPlacer) staticFlow(k *Box) bool {
 		return false
 	}
 	cb := absCB(k)
+	if cb != nil && cb.kind == kInline && p.nested == 0 {
+		// It is laid out where its inline containing block is in the
+		// single column, see absInColumns.
+		_, pieces, _ := inlineCB(cb, true)
+		return pieces != nil
+	}
 	if cb == nil || !breaksAsBlock(cb) || len(cb.colFrags) == 0 {
 		return false
 	}
@@ -2434,9 +2456,17 @@ func absInColumns(b *Box) {
 		return
 	}
 	if cb.kind == kInline {
-		if _, pieces, _ := inlineCB(cb, true); pieces != nil && absFlows(b) {
-			pl := mcPlacer{pieces: pieces, atomic: map[*Box]int{}}
+		if _, pieces, _ := inlineCB(cb, true); pieces != nil {
+			m := colContext(cb)
+			if m != nil && m.mcol != nil && m.mcol.outer != nil && len(m.mcol.pieces) > 0 && &m.mcol.pieces[0] == &pieces[0] {
+				// The columns of the multi-column containers around
+				// place those of this one.
+				pieces = m.colsTo(flowBottom(b))
+			}
+			pl := mcPlacer{owner: m, pieces: pieces, atomic: map[*Box]int{}}
+			relShift(b, -1)
 			pl.flow(b)
+			relShift(b, 1)
 		}
 		return
 	}
@@ -2447,8 +2477,15 @@ func absInColumns(b *Box) {
 	if m == nil || len(m.mcol.pieces) == 0 {
 		return
 	}
-	// The columns moved the containing block, and the box with it.
-	shift(b, -cb.colDX, -cb.colDY)
+	// The columns moved the containing block, and the box with it. The
+	// relative offsets of the boxes between them move the pieces of the
+	// box as they do those of the block, after the columns.
+	rel := relTo(cb, m)
+	shift(b, -cb.colDX, -cb.colDY-rel)
+	defer shift(b, 0, rel)
+	// So do those of the boxes in it, which the columns break first.
+	relShift(b, -1)
+	defer relShift(b, 1)
 	b.colDX, b.colDY = 0, 0
 	// What an overflow clip around it hides below its edge takes no
 	// columns, and stays in the column of that edge.
@@ -2470,7 +2507,7 @@ func absInColumns(b *Box) {
 	var top, bot, slack float64
 	if stitched {
 		r := cb.borderBox()
-		top, bot = r.Y, r.Bottom()
+		top, bot = r.Y-rel, r.Bottom()-rel
 		slack = stitch(slices.Clone(m.mcol.pieces), top, bot)
 		if b.st.Top.Auto {
 			// From its bottom, which is lower by that.
@@ -2485,20 +2522,167 @@ func absInColumns(b *Box) {
 	if stitched {
 		stitch(pl.pieces, top, bot)
 	}
-	if !math.IsInf(edge, 1) || !absFlows(b) {
+	if math.IsInf(edge, 1) {
+		// Below its containing block, it fills the columns after it,
+		// past spanners and rows without room.
+		start, want := cb.borderBox().Bottom()-cb.colDY-rel+slack, y-slack
+		start = max(start, b.borderBox().Y)
+		for range 100 {
+			ps := ownColumns(pl.pieces, start)
+			n := len(pl.pieces)
+			if l := ps[len(ps)-1]; l.s-l.te+l.trim+l.h >= y-mcEps {
+				pl.pieces = ps
+				break
+			} else {
+				want += y - (l.s - l.te + l.trim + l.h)
+			}
+			pl.pieces = m.colsTo(want)
+			if stitched {
+				stitch(pl.pieces, top, bot)
+			}
+			if len(pl.pieces) == n {
+				pl.pieces = ownColumns(pl.pieces, start)
+				break
+			}
+		}
+	}
+	if !math.IsInf(edge, 1) {
 		pl.flow(b)
 		return
 	}
-	pl.pieces = ownFlow(b, m, pl.pieces)
+	cbot := 0.0
+	if !cb.st.Height.Auto && cb.kind == kBlock {
+		cbot = cb.borderBox().Bottom() - cb.colDY - rel
+	}
+	pl.pieces = ownFlow(b, m, pl.pieces, cbot)
+	pl.own = true
 	pl.flow(b)
+}
+
+// relTo returns how far the relative offsets of a and the boxes around
+// it in multi-column container m move it down, after the columns.
+func relTo(a, m *Box) float64 {
+	rel := 0.0
+	for a != nil && a != m {
+		if a.outOfFlow() {
+			a = absCB(a)
+		} else {
+			rel += a.relDY
+			a = a.parent
+		}
+	}
+	return rel
+}
+
+// ownColumns returns pieces with those after the one that content
+// ending at y is in moved up in the single column to follow each other,
+// without spanners and columns without room: an absolutely positioned
+// box from y on fills each of them.
+func ownColumns(pieces []colPiece, y float64) []colPiece {
+	i := pieceAt(pieces, y-2*mcEps)
+	out := slices.Clone(pieces[:i+1])
+	for _, q := range pieces[i+1:] {
+		if q.span != nil || q.h <= mcEps {
+			continue
+		}
+		if a := out[len(out)-1]; a.span == nil {
+			top := q.s + q.dy - q.te // where the column starts on the page
+			q.s = a.s - a.te + a.trim + a.h
+			q.dy, q.te, q.trim = top-q.s, 0, 0
+		}
+		out = append(out, q)
+	}
+	return out
+}
+
+// absRoom moves the end of the segments of multi-column container m that
+// the absolutely positioned boxes in k, which go in its columns, reach
+// below their content to their bottom: balancing gives them room in the
+// columns (CSS Positioned Layout 3, 3.3). They are laid out later: only
+// those of a definite height count, and in those without, the ones in
+// them. at is where k starts when it is such a box, else NaN.
+func absRoom(m, k *Box, segs []mcSeg, at float64) {
+	for _, a := range k.kids {
+		if !a.outOfFlow() {
+			if (a.kind == kInline || !monolithic(a)) && a.mcol == nil {
+				absRoom(m, a, segs, at)
+			}
+			continue
+		}
+		if a.st.Position != "absolute" {
+			continue
+		}
+		cb := absCB(a)
+		if cb == nil || cb.kind != kInline && !breaksAsBlock(cb) || colContext(cb) != m {
+			continue
+		}
+		static := a.staticY
+		if !math.IsNaN(at) {
+			// In one that is not laid out yet, at its top.
+			static = at
+		}
+		r := cb.borderBox()
+		top, bot := r.Y+cb.b[0], r.Bottom()-cb.b[2] // the padding box
+		switch {
+		case !math.IsNaN(at) && cb.outOfFlow():
+			top, bot = at, at
+		case cb.kind == kInline:
+			// An empty one is where the box is.
+			top, bot = static, static
+			if r, _, ok := inlineCB(cb, false); ok {
+				top, bot = r.Y, r.Bottom()
+			}
+		}
+		h := a.st.Height
+		y, hh := static, -1.0
+		switch {
+		case !h.Auto && !h.IsPct():
+			hh = h.Resolve(0)
+		case !a.st.Top.Auto && !a.st.Bottom.Auto:
+			hh = bot - top - a.st.Top.Resolve(bot-top) - a.st.Bottom.Resolve(bot-top)
+		}
+		switch {
+		case !a.st.Top.Auto:
+			y = top + a.st.Top.Resolve(bot-top)
+		case !a.st.Bottom.Auto && hh >= 0:
+			y = bot - a.st.Bottom.Resolve(bot-top) - hh
+		case !a.st.Bottom.Auto:
+			continue
+		}
+		if hh < 0 {
+			// Of the height of its content: the boxes in it count.
+			if a.kind == kBlock {
+				absRoom(m, a, segs, y)
+			}
+			continue
+		}
+		i := 0
+		for j := range segs {
+			if segs[j].start <= y+mcEps {
+				i = j
+			}
+		}
+		segs[i].end = max(segs[i].end, y+hh)
+		segs[i].over = max(segs[i].over, y+hh) // the columns it fills have rules
+		if monolithic(a) && a.kind == kBlock {
+			// It does not break: the columns are as high as it.
+			us := segs[i].units
+			j := slices.IndexFunc(us, func(u mcUnit) bool { return u.breakY > y+mcEps })
+			if j < 0 {
+				j = len(us)
+			}
+			segs[i].units = slices.Insert(us, j, mcUnit{top: y, bot: y + hh, breakY: y, kind: uMono})
+		}
+	}
 }
 
 // ownFlow returns the pieces that absolutely positioned box b breaks
 // into, as a flow of its own (CSS Fragmentation 3, 4.1): from the column
 // where it starts, between its own lines and boxes, where they fit in
 // the columns after that, of multi-column container m. pieces are those
-// of the content of m.
-func ownFlow(b, m *Box, pieces []colPiece) []colPiece {
+// of the content of m, cbot the bottom of its containing block when that
+// has a definite height.
+func ownFlow(b, m *Box, pieces []colPiece, cbot float64) []colPiece {
 	if monolithic(b) {
 		return pieces
 	}
@@ -2510,6 +2694,14 @@ func ownFlow(b, m *Box, pieces []colPiece) []colPiece {
 	}
 	c := mcCollect{pendTop: math.Inf(1), m: m.mcol}
 	c.segs = []mcSeg{{start: p.s, end: p.s}}
+	// Content that overflows it, or its containing block of a definite
+	// height, cbot when not 0, goes on from their end.
+	if !b.st.Height.Auto || !b.st.Top.Auto && !b.st.Bottom.Auto {
+		c.cbot = r.Bottom()
+	}
+	if cbot > r.Y+mcEps && (c.cbot == 0 || cbot < c.cbot) {
+		c.cbot = cbot
+	}
 	c.collect(b)
 	if len(c.segs) > 1 || len(c.clones) > 0 {
 		return pieces
@@ -2560,8 +2752,10 @@ func stitch(ps []colPiece, top, bot float64) float64 {
 
 // colContext returns the multi-column container whose columns the
 // absolutely positioned boxes that cb is the containing block of go in:
-// the one whose content cb is in, unless a box that does not break, an
-// inline box or a spanner is between them.
+// the one whose content cb is in, also through the inline containing
+// blocks of absolutely positioned boxes, unless a box that does not
+// break or a spanner is between them. A spanner of one in the columns
+// of another is in those.
 func colContext(cb *Box) *Box {
 	var path []*Box
 	for p := cb; p != nil; {
@@ -2574,19 +2768,28 @@ func colContext(cb *Box) *Box {
 			if p.st.Position != "absolute" {
 				return nil
 			}
-			if p = absCB(p); p == nil || p.kind == kInline {
+			if p = absCB(p); p == nil {
 				return nil
 			}
 			continue
 		}
 		a := p.parent
 		if a != nil && a.mcol != nil {
+			spans := false
 			for _, k := range path {
-				if containsBox(a.mcol.spanners, k) || k == a.legend {
+				if k == a.legend {
 					return nil
 				}
+				spans = spans || containsBox(a.mcol.spanners, k)
 			}
-			return a
+			if !spans {
+				return a
+			}
+			if a.mcol.outer == nil {
+				return nil
+			}
+			// A spanner of a multi-column container in the columns of
+			// another one is in those.
 		}
 		p = a
 	}
@@ -2639,7 +2842,7 @@ func (b *Box) addCols(y float64) {
 		c := colPiece{s: last.s + last.h, h: last.h, col: last.col + 1}
 		top := last.s + last.dy // where the row is
 		set := &m.sets[len(m.sets)-1]
-		if o := m.outer; o != nil && c.col >= m.n {
+		if o := m.outer; o != nil && c.col >= m.n && b.continues(top) {
 			// The next fragmentainer of the outer one.
 			op := o.mcol.pieces
 			i := pieceAt(op, top)
@@ -2664,6 +2867,19 @@ func (b *Box) addCols(y float64) {
 		c.dy = top - c.s
 		m.pieces = append(m.pieces, c)
 	}
+}
+
+// continues tells that multi-column container b, in the columns of
+// another one, goes on after the fragmentainer that y is in: a box of a
+// definite height may end in it, and then its columns overflow there.
+func (b *Box) continues(y float64) bool {
+	if b.st.Height.Auto {
+		return true
+	}
+	op := b.mcol.outer.mcol.pieces
+	i := pieceAt(op, y)
+	end := op[i].s + op[i].h
+	return b.borderBox().Bottom()-b.colDY-b.b[2]-b.p[2] > end+mcEps
 }
 
 // columnX returns where column i of multi-column container b is from its
