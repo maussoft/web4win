@@ -50,8 +50,6 @@ css/css-break/flexbox/multi-line-column-flex-fragmentation-038.html
 css/css-break/flexbox/multi-line-column-flex-fragmentation-039.html
 css/css-break/flexbox/multi-line-column-flex-fragmentation-040.html
 css/css-break/flexbox/multi-line-column-flex-fragmentation-047.html
-css/css-break/flexbox/multi-line-column-flex-fragmentation-051.html
-css/css-break/flexbox/multi-line-column-flex-fragmentation-052.html
 css/css-break/flexbox/multi-line-column-flex-fragmentation-053.html
 css/css-break/flexbox/multi-line-column-flex-fragmentation-058.html
 css/css-break/flexbox/multi-line-row-flex-fragmentation-029.html

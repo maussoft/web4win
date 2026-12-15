@@ -230,7 +230,7 @@ func (l *layouter) expandLanes(root, c *Box, items []*Box, ctx *fragCtx) {
 					r = k.borderBox()
 				}
 			}
-			if !monolithic(k) {
+			if !monolithic(k) && !avoidBreak(k.st.Cols.Inside) {
 				b := k.marginBox().Bottom()
 				l.pushIn(root, c, k, top, ctx)
 				d += k.marginBox().Bottom() - b
@@ -240,10 +240,23 @@ func (l *layouter) expandLanes(root, c *Box, items []*Box, ctx *fragCtx) {
 				continue
 			}
 			fr := ctx.at(r.Y)
-			if r.Y > fr.top+mcEps && r.Bottom() > fr.bot+mcEps && r.H <= fr.bot-fr.top+mcEps {
-				shift(k, 0, fr.bot-r.Y)
-				d += fr.bot - r.Y
+			if r.Y <= fr.top+mcEps || r.Bottom() <= fr.bot+mcEps || r.H > fr.bot-fr.top+mcEps {
+				continue
 			}
+			// It goes to the next column, with the items before it that
+			// break-before and break-after keep with it.
+			j := i
+			for j > 0 && (avoidBreak(lane[j].st.Cols.Before) || avoidBreak(lane[j-1].st.Cols.After)) && lane[j-1].borderBox().Y > max(top, fr.top)+mcEps {
+				j--
+			}
+			push := fr.bot - lane[j].borderBox().Y
+			if r.Bottom()+push > fr.bot+fr.bot-fr.top+mcEps {
+				j, push = i, fr.bot-r.Y
+			}
+			for _, a := range lane[j : i+1] {
+				shift(a, 0, push)
+			}
+			d += push
 		}
 		if len(lane) > 0 {
 			end = max(end, lane[len(lane)-1].marginBox().Bottom())
@@ -318,11 +331,20 @@ func openGap(k *Box, y, d float64, target *Box, skip []*Box, end float64) float6
 				}
 			}
 		}
+		// What follows the box with the gap in the tree moves with it,
+		// also when a negative margin puts it higher.
+		after := false
 		for _, c := range k.kids {
-			if containsBox(skip, c) || containsBox(inside, c) {
+			if containsBox(inside, c) {
+				after = target != nil
+				continue
+			}
+			if containsBox(skip, c) {
 				continue
 			}
 			switch {
+			case after && !c.outOfFlow() && !c.isFloat() && c.kind != kInline && c.kind != kText && c.kind != kBr:
+				shift(c, 0, s)
 			case c.outOfFlow():
 				if c.st.Top.Auto && c.st.Bottom.Auto && c.staticY >= y-mcEps {
 					shift(c, 0, s)
