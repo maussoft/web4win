@@ -316,6 +316,20 @@ type Page struct {
 	elems     []elemRect
 	elemIndex map[*html.Node]int
 	boxes     *Box
+	// Scrollers holds the scroll containers on the page, those in frames
+	// after those of the page.
+	Scrollers []Scroller
+	scr       []*scroller  // those of the layout of the page
+	scrIndex  map[*Box]int // by box
+	// The layout that the boxes are of, for Repaint: plain when they are
+	// all in the frame of the screen.
+	l         *layouter
+	rootGroup bool
+	plain     bool
+	// clipOf holds the clip of each op, an index in clipRects or -1,
+	// see textClip.
+	clipOf    []int32
+	clipRects []Rect
 }
 
 // Anchor returns the position of the element with the id or name, for a

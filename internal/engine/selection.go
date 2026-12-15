@@ -41,6 +41,59 @@ func (op *Op) width(n int) float64 {
 	return op.Font.Width(s) + op.Spacing*float64(utf8.RuneCountInString(s))
 }
 
+// textClip returns the area that op i is clipped to on the page, false
+// when it is not clipped.
+func (p *Page) textClip(i int) (Rect, bool) {
+	if p.clipOf == nil {
+		p.clipOf = make([]int32, len(p.Ops))
+		var stack []int32 // indexes in clipRects, -1 for an unknown one
+		p.clipRects = nil
+		for j := range p.Ops {
+			op := &p.Ops[j]
+			switch op.Kind {
+			case OpClip, OpMask:
+				top := int32(-1)
+				if len(stack) > 0 {
+					top = stack[len(stack)-1]
+				}
+				r := op.R
+				if op.Fixed || op.Kind == OpMask {
+					stack = append(stack, top) // in the viewport, or of a mask: left out
+					break
+				}
+				if top >= 0 {
+					r = r.Intersect(p.clipRects[top])
+				}
+				p.clipRects = append(p.clipRects, r)
+				stack = append(stack, int32(len(p.clipRects)-1))
+			case OpUnclip:
+				if len(stack) > 0 {
+					stack = stack[:len(stack)-1]
+				}
+			}
+			p.clipOf[j] = -1
+			if len(stack) > 0 {
+				p.clipOf[j] = stack[len(stack)-1]
+			}
+		}
+	}
+	if i >= len(p.clipOf) || p.clipOf[i] < 0 {
+		return Rect{}, false
+	}
+	return p.clipRects[p.clipOf[i]], true
+}
+
+// shows tells whether the text of op i shows in the clips it is in, so
+// that a selection can start in it.
+func (p *Page) shows(i int, r Rect) bool {
+	c, ok := p.textClip(i)
+	if !ok {
+		return true
+	}
+	in := r.Intersect(c)
+	return in.W > 0 && in.H > 0
+}
+
 // TextPosAt returns the place in the text nearest to x, y on the page:
 // in the line at that height, or the nearest line. It returns false for a
 // page without text.
@@ -53,7 +106,7 @@ func (p *Page) TextPosAt(x, y float64) (TextPos, bool) {
 			continue
 		}
 		r, ok := textBox(op)
-		if !ok {
+		if !ok || !p.shows(i, r) {
 			continue
 		}
 		top, bottom = math.Min(top, r.Y), math.Max(bottom, r.Bottom())
@@ -118,7 +171,7 @@ func (p *Page) LastTextPos() TextPos {
 
 // span calls f with each op between a and b with the part of its text
 // selected, from byte from to byte to.
-func (p *Page) span(a, b TextPos, f func(op *Op, from, to int)) {
+func (p *Page) span(a, b TextPos, f func(i int, op *Op, from, to int)) {
 	if b.Before(a) {
 		a, b = b, a
 	}
@@ -138,7 +191,7 @@ func (p *Page) span(a, b TextPos, f func(op *Op, from, to int)) {
 			from, to = 0, len(op.Text)
 		}
 		if from < to {
-			f(op, from, to)
+			f(i, op, from, to)
 		}
 	}
 }
@@ -147,7 +200,7 @@ func (p *Page) span(a, b TextPos, f func(op *Op, from, to int)) {
 // to b covers.
 func (p *Page) SelectionRects(a, b TextPos) []Rect {
 	var rs []Rect
-	p.span(a, b, func(op *Op, from, to int) {
+	p.span(a, b, func(i int, op *Op, from, to int) {
 		r, ok := textBox(op)
 		if !ok {
 			return
@@ -155,6 +208,11 @@ func (p *Page) SelectionRects(a, b TextPos) []Rect {
 		if !op.RTL {
 			x0, x1 := op.X+op.width(from), op.X+op.width(to)
 			r.X, r.W = x0, x1-x0
+		}
+		if c, ok := p.textClip(i); ok {
+			if r = r.Intersect(c); r.W <= 0 || r.H <= 0 {
+				return
+			}
 		}
 		rs = append(rs, r)
 	})
@@ -166,7 +224,7 @@ func (p *Page) SelectionRects(a, b TextPos) []Rect {
 func (p *Page) TextBetween(a, b TextPos) string {
 	var sb strings.Builder
 	lastY := math.Inf(-1)
-	p.span(a, b, func(op *Op, from, to int) {
+	p.span(a, b, func(_ int, op *Op, from, to int) {
 		if !math.IsInf(lastY, -1) && op.Y > lastY+1 {
 			sb.WriteByte('\n')
 		}
@@ -184,7 +242,7 @@ func (p *Page) OverText(x, y float64) bool {
 		if !selectable(op) {
 			continue
 		}
-		if r, ok := textBox(op); ok && r.Contains(x, y) {
+		if r, ok := textBox(op); ok && r.Contains(x, y) && p.shows(i, Rect{x, y, 1, 1}) {
 			return true
 		}
 	}

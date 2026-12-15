@@ -490,6 +490,18 @@ func (p *painter) paintFrame(n *html.Node, doc *Document, cr Rect, sc float64) {
 		f.Fixed = p.fixed
 		p.page.Frames = append(p.page.Frames, f)
 	}
+	base := len(p.page.Scrollers)
+	for _, s := range page.Scrollers {
+		s.R = move(s.R, s.Fixed)
+		s.VBar, s.VThumb = move(s.VBar, s.Fixed), move(s.VThumb, s.Fixed)
+		s.HBar, s.HThumb = move(s.HBar, s.Fixed), move(s.HThumb, s.Fixed)
+		s.Clip = move(s.Clip, s.Fixed).Intersect(clip)
+		s.Fixed = p.fixed
+		if s.parent >= 0 {
+			s.parent += base
+		}
+		p.page.Scrollers = append(p.page.Scrollers, s)
+	}
 }
 
 // top returns the document that holds d, and those that hold it.

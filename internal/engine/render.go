@@ -86,6 +86,7 @@ func (d *Document) Render(fonts FontSource, vw, vh, scale float64) *Page {
 		absInColumns(b)
 		tfAbs(b)
 	}
+	scr := l.scrollBoxes(rb, pageMap)
 	l.stickyOffsets(rb)
 	if dx, dy := frameTranslation(rb); dx != 0 || dy != 0 {
 		shift(rb, dx, dy)
@@ -133,11 +134,19 @@ func (d *Document) Render(fonts FontSource, vw, vh, scale float64) *Page {
 		page.Background = bg.Over(css.Color{R: 255, G: 255, B: 255, A: 255})
 		page.canvas = bg
 	}
+	page.plain = isIdentity(pageMap) && plainLayout(rb)
+	page.setScrollers(scr)
+	d.paintPage(l, rb, page, rootGroup)
+	return page
+}
+
+// paintPage paints the boxes under rb, laid out by l, on page.
+func (d *Document) paintPage(l *layouter, rb *Box, page *Page, rootGroup bool) {
 	p := &painter{l: l, page: page, linkOf: linkTargets(d), rootGroup: rootGroup}
 	p.ops = &page.Ops
 	p.stackingContext(rb)
-	page.W = math.Ceil(max(vw, p.extX))
-	page.H = math.Ceil(max(vh, p.extY, rb.marginBox().Bottom()))
+	page.W = math.Ceil(max(l.vw, p.extX))
+	page.H = math.Ceil(max(l.vh, p.extY, rb.marginBox().Bottom()))
 	page.boxes = rb
-	return page
+	page.l, page.rootGroup = l, rootGroup
 }

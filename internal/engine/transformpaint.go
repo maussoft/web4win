@@ -162,7 +162,9 @@ func (p *painter) collect(m matrix4, b *Box) func() plane3D {
 	p.page.Links, p.page.Controls = nil, nil
 	p.curT, p.segStart, p.segLinks = nil, 0, 0
 	p.collected = b
+	p.planes++
 	return func() plane3D {
+		p.planes--
 		pl := plane3D{m: m, box: b, ops: sub, links: p.page.Links, controls: p.page.Controls, right: p.extX, bottom: p.extY}
 		p.ops, p.clips, p.extX, p.extY = ops, clips, extX, extY
 		p.page.Links, p.page.Controls = links, controls

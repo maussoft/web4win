@@ -65,6 +65,12 @@ type painter struct {
 	paintCanvas, canvasDone bool
 
 	collected *Box // the last box that a plane was collected for
+	planes    int  // how many planes are collected, see collect
+
+	// The scroll containers placed, and the scroll bars to draw at the
+	// end of the stacking context, see placeScroller.
+	scrDone map[int]bool
+	bars    []pendingBars
 }
 
 // setT maps what was painted since the last call by the transform then,
@@ -341,6 +347,9 @@ func (p *painter) stackingContext(b *Box) {
 	if hidden && !hasShownPositioned(b) {
 		return
 	}
+	oldBars := p.bars
+	p.bars = nil
+	defer func() { p.bars = oldBars }()
 	oldFixed, oldClips := p.fixed, p.clips
 	if b.st.Position == "fixed" && !p.fixed {
 		// The ops are in viewport coordinates, and the clips of the
@@ -518,6 +527,7 @@ func (p *painter) stackingContext(b *Box) {
 				p.stackingContext(k)
 			}
 		}
+		p.drawBars()
 		if clip {
 			p.popClip()
 		}
@@ -545,8 +555,10 @@ func (p *painter) stackingContext(b *Box) {
 			p.stackingContext(k)
 		}
 	}
-	// Last, the outlines of the boxes in this stacking context.
+	// Last, the outlines of the boxes in this stacking context, and the
+	// scroll bars over the scroll containers in it.
 	p.outlines(b)
+	p.drawBars()
 	if clip {
 		p.popClip()
 	}
@@ -1708,9 +1720,28 @@ func (p *painter) svgLayers(b *Box, layers []svg.Layer, links []Link, r Rect, t 
 	}
 	for _, l := range links {
 		l.R = mapBounds(t.then(affine{b.st.scale, 0, 0, b.st.scale, 0, 0}), l.R)
-		l.Fixed = p.fixed
-		p.page.Links = append(p.page.Links, l)
+		p.addLink(l)
 	}
+}
+
+// addLink records a link where it shows, inside the clips it is in.
+func (p *painter) addLink(l Link) {
+	l.Fixed = p.fixed
+	if c, ok := p.clipNow(); ok {
+		if l.R = l.R.Intersect(c); l.R.W <= 0 || l.R.H <= 0 {
+			return
+		}
+	}
+	p.page.Links = append(p.page.Links, l)
+}
+
+// clipNow returns the area that paint is clipped to now, on the page,
+// false when there is none, or it is not known there.
+func (p *painter) clipNow() (Rect, bool) {
+	if p.curT != nil {
+		return Rect{}, false
+	}
+	return p.top()
 }
 
 // registerInline records the link and the anchor of an inline box.
@@ -1720,13 +1751,34 @@ func (p *painter) registerInline(k *Box, r Rect) {
 	}
 	// A box with visibility hidden takes no clicks, but is a target.
 	if href := p.linkOf[k.node]; href != "" && k.st.Visibility == "visible" {
-		p.page.Links = append(p.page.Links, Link{R: r, URL: href, Node: k.node, Fixed: p.fixed})
+		p.addLink(Link{R: r, URL: href, Node: k.node})
 	}
 	p.anchor(k.node, r)
 }
 
+// addControl records a form control where it shows, inside the clips it
+// is in. A text field shows only when the whole of it does: the field of
+// the app goes over it.
+func (p *painter) addControl(c Control) {
+	if clip, ok := p.clipNow(); ok {
+		if c.Kind == CtlText || c.Kind == CtlPassword || c.Kind == CtlTextArea {
+			if in := c.Content.Intersect(clip); in.W < c.Content.W-1 || in.H < c.Content.H-1 {
+				return
+			}
+		}
+		if c.R = c.R.Intersect(clip); c.R.W <= 0 || c.R.H <= 0 {
+			return
+		}
+	}
+	p.page.Controls = append(p.page.Controls, c)
+}
+
 func (p *painter) anchor(n *html.Node, r Rect) {
-	p.page.placeElement(n, r, p.fixed)
+	if c, ok := p.clipNow(); ok {
+		p.page.placeElementIn(n, r, p.fixed, c)
+	} else {
+		p.page.placeElement(n, r, p.fixed)
+	}
 	if p.fixed {
 		return
 	}
@@ -1767,12 +1819,13 @@ func (p *painter) background(b *Box) {
 		if b.kind == kInline && b.node != nil && b.st.Visibility == "visible" {
 			for _, r := range append(slices.Clip(b.spanRects), b.atomRects...) {
 				if href := p.linkOf[b.node]; href != "" {
-					p.page.Links = append(p.page.Links, Link{R: r, URL: href, Node: b.node, Fixed: p.fixed})
+					p.addLink(Link{R: r, URL: href, Node: b.node})
 				}
 			}
 		}
 		return
 	}
+	p.placeScroller(b)
 	if b.st.HideEmpty && !b.st.BorderCollapse && b.st.Display == "table-cell" && emptyCell(b) {
 		return // empty-cells: hide
 	}
@@ -1801,11 +1854,11 @@ func (p *painter) background(b *Box) {
 		p.anchor(b.node, r)
 	} else if b.node != nil {
 		if href := p.linkOf[b.node]; href != "" {
-			p.page.Links = append(p.page.Links, Link{R: r, URL: href, Node: b.node, Fixed: p.fixed})
+			p.addLink(Link{R: r, URL: href, Node: b.node})
 		}
 		p.anchor(b.node, r)
 		if b.ctl != CtlNone {
-			p.page.Controls = append(p.page.Controls, Control{R: r, Content: Rect{b.x, b.y, b.w, b.h}, Node: b.node, Kind: b.ctl, Fixed: p.fixed,
+			p.addControl(Control{R: r, Content: Rect{b.x, b.y, b.w, b.h}, Node: b.node, Kind: b.ctl, Fixed: p.fixed,
 				Font: p.l.doc.fontDesc(b.st, p.l.fonts), Start: b.startSide(), Thumb: p.thumb(b)})
 		}
 	}
