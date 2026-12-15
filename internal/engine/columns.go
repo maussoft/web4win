@@ -377,6 +377,10 @@ func (c *mcCollect) child(b, k *Box) {
 			}
 			if e := c.glueEnd(k, n, end); e > end {
 				end = e
+			} else if e := lastMargin(k, end); e > end {
+				// The bottom margin of its last child is truncated
+				// at a break, and takes no room in the next column.
+				end = e
 			}
 			if r.Bottom() > end+mcEps {
 				// Below its content, it breaks anywhere. A forced
@@ -431,6 +435,26 @@ func (c *mcCollect) glueEnd(k *Box, n int, end float64) float64 {
 	s.units = slices.Insert(s.units, i, g)
 	s.end = max(s.end, g.bot)
 	return g.bot
+}
+
+// lastMargin returns the bottom of the margin box of the last child in
+// the flow of k, an auto-height block, when its border box ends at end:
+// how far k reaches by that margin alone, else end.
+func lastMargin(k *Box, end float64) float64 {
+	if !k.st.Height.Auto || k.kind != kBlock || k.inlineFC {
+		return end
+	}
+	for i := len(k.kids) - 1; i >= 0; i-- {
+		kk := k.kids[i]
+		if kk.outOfFlow() || kk.isFloat() {
+			continue
+		}
+		if math.Abs(kk.borderBox().Bottom()-end) > mcEps || kk.m[2] <= 0 {
+			return end
+		}
+		return min(kk.borderBox().Bottom()+kk.m[2], k.borderBox().Bottom()-k.p[2]-k.b[2])
+	}
+	return end
 }
 
 // sections returns the header and footer groups of table t that repeat
@@ -1744,6 +1768,11 @@ func (p *mcPlacer) flow(k *Box) {
 		moveOwn(k, c.dx, c.dy)
 		k.colDX += c.dx
 		k.colDY += c.dy
+		if end := c.s + c.dy - c.te + c.h; breaksAsBlock(k) && c0+1 < len(p.pieces) && c.span == nil && r.Bottom()+c.dy > end+mcEps && contentEnd(k, math.Inf(1))+c.dy <= end+mcEps {
+			// The bottom margin of its last child, truncated at the
+			// break, does not take it past the end of the column.
+			k.colFrags = append(k.colFrags, colFrag{top: math.Inf(-1), bottom: end})
+		}
 		if k.floatList != nil {
 			k.floatList.minY += c.dy
 			for i := range k.floatList.list {
