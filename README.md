@@ -80,6 +80,31 @@ anyway"). Do not run a file that is not signed by Maussoft B.V.
 
 It runs on 64-bit Windows 10 and 11.
 
+### Linux
+
+On Linux web4win needs GTK 4.12 or newer. On Debian and Ubuntu (Ubuntu 24.04
+or newer, Debian 13 or newer) download `web4win_<version>_amd64.deb`, or
+`web4win_<version>_arm64.deb` for 64-bit ARM, and install it with
+
+    sudo apt install ./web4win_<version>_amd64.deb
+
+which also installs `libgtk-4-1`. It puts `web4win` in `/usr/bin` and adds
+web4win to the applications menu. To remove it: `sudo apt remove web4win`.
+
+On other distributions, install GTK 4 and download
+`web4win-<version>-linux-amd64.tar.gz` (or `-linux-arm64.tar.gz`). It has
+the `web4win` program, which runs from anywhere, and `web4win.desktop` and
+`web4win.png` to add it to the menu yourself: put the program in your PATH,
+for example in `~/.local/bin`, `web4win.desktop` in
+`~/.local/share/applications` and `web4win.png` in
+`~/.local/share/icons/hicolor/256x256/apps`.
+
+The Linux files are not signed; check them against `SHA256SUMS`:
+
+    sha256sum -c --ignore-missing SHA256SUMS
+
+"Check for updates" opens the download page on Linux.
+
 web4win checks for a newer release on request: the menu button (⋯) right of
 the address bar has "Check for updates". An installed web4win downloads the
 MSI, installs it and starts again; a portable copy opens the download page.
@@ -158,9 +183,10 @@ With `-system` it uses the fonts of the computer.
 
 `./release.sh` releases a new version: it raises the version in
 `winres/winres.json`, runs the tests, builds and signs the exes and the MSI
-into `dist/`, commits, pushes and creates the GitHub release. `./release.sh
-msi` only builds, to try the installer. See the top of the script for the
-signing.
+and builds the Linux `.deb` and `.tar.gz` files into `dist/`, commits, pushes
+and creates the GitHub release. `./release.sh msi` only builds, to try the
+installer, and `./release.sh linux` only builds the Linux files (it needs
+`dpkg-deb`, from `dpkg`). See the top of the script for the signing.
 
 ## Tests
 

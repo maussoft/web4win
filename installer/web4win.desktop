@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=web4win
+GenericName=Web Browser
+Comment=A small web browser
+Exec=web4win %u
+Icon=web4win
+Terminal=false
+Categories=Network;WebBrowser;
+MimeType=text/html;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;
+StartupWMClass=web4win
