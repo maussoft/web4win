@@ -4,7 +4,6 @@ css/css-gaps/flex/fragmentation/flex-gap-decorations-fragmentation-009.html
 css/css-gaps/flex/fragmentation/flex-gap-decorations-fragmentation-012.html
 css/css-gaps/grid/subgrid/fragmentation/subgrid-gap-decorations-fragmentation-002.html
 css/css-gaps/grid/subgrid/fragmentation/subgrid-gap-decorations-fragmentation-011.html
-css/css-gaps/grid/subgrid/fragmentation/subgrid-gap-decorations-fragmentation-017.html
 css/css-gaps/grid-lanes/column-gap-decorations-001.html
 css/css-gaps/grid-lanes/column-gap-decorations-002.html
 css/css-gaps/grid-lanes/column-gap-decorations-003.html

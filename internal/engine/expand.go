@@ -109,13 +109,35 @@ func growIntoGaps(c *Box, items []*Box, ctx *fragCtx) {
 			continue
 		}
 		d := top - at
+		truncated := true
 		for _, k := range items {
 			if r := k.marginBox(); r.Y < end-mcEps && r.Bottom() > top+mcEps {
-				truncateSubgridGap(k, at)
+				truncated = truncateSubgridGap(k, at) && truncated
 			}
 		}
 		for _, k := range items {
-			if y := k.marginBox().Y; y < top-mcEps || y >= rows[i][1]-mcEps {
+			if y := k.marginBox().Y; y >= top-mcEps && y < rows[i][1]-mcEps {
+				truncated = false // they grow the row
+			}
+		}
+		last := rows[len(rows)-1][1]
+		for _, k := range items {
+			y := k.marginBox().Y
+			if truncated {
+				// Only subgrids span the gap, which they truncate, and no
+				// item starts in the row after it: the rows after it move
+				// up, and in a grid of a definite height the items of the
+				// last row reach its end.
+				if y >= top-mcEps {
+					shift(k, 0, -d)
+					if !c.st.Height.Auto && math.Abs(k.marginBox().Bottom()+d-last) <= mcEps && stretched(k, c) && !monolithic(k) {
+						k.h += d
+						forgetFlexLayouts(k)
+					}
+				}
+				continue
+			}
+			if y < top-mcEps || y >= rows[i][1]-mcEps {
 				continue
 			}
 			shift(k, 0, -d)
@@ -132,10 +154,10 @@ func growIntoGaps(c *Box, items []*Box, ctx *fragCtx) {
 // gaps: its rows and items after the gap move up, and it gets shorter.
 // Where an item of it spans the gap, its row grows into it instead, see
 // growIntoGaps.
-func truncateSubgridGap(k *Box, at float64) {
+func truncateSubgridGap(k *Box, at float64) bool {
 	g := k.gridLast
 	if k.kind != kGrid || g == nil || !g.ax[1].subgrid || !g.rowAxis[1] || g.revAxis[1] || k.lineT != nil {
-		return
+		return false
 	}
 	rows := gridRows(k)
 	i := 1
@@ -143,13 +165,13 @@ func truncateSubgridGap(k *Box, at float64) {
 		i++
 	}
 	if i == len(rows) {
-		return
+		return false
 	}
 	y0, y := rows[i-1][1], rows[i][0]
 	d := y - at
 	for _, c := range k.kids {
 		if r := c.marginBox(); !c.outOfFlow() && r.Y < y0-mcEps && r.Bottom() > y+mcEps {
-			return
+			return false
 		}
 	}
 	for i := range g.ax[1].tracks {
@@ -164,6 +186,7 @@ func truncateSubgridGap(k *Box, at float64) {
 	}
 	k.h -= d
 	k.contentH -= d
+	return true
 }
 
 // expandRow grows the row of items of container c where the columns push
