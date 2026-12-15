@@ -552,6 +552,9 @@ func (p *painter) outline(b *Box) {
 		rects = append(slices.Clip(b.spanRects), b.atomRects...)
 	}
 	w, o := st.OutlineW, st.OutlineOffset
+	if st.OutlineInset {
+		o = -w
+	}
 	os := Style{}
 	sty := st.OutlineStyle
 	if sty == "auto" {
@@ -611,7 +614,10 @@ func (p *painter) outline(b *Box) {
 			}
 			continue
 		}
-		r = Rect{r.X - o - w, r.Y - o - w, r.W + 2*(o+w), r.H + 2*(o+w)}
+		// A negative offset leaves the outer edge of the outline at
+		// least twice the width apart, in each direction (CSS UI 4, 3.4).
+		ox, oy := max(o, -r.W/2), max(o, -r.H/2)
+		r = Rect{r.X - ox - w, r.Y - oy - w, r.W + 2*(ox+w), r.H + 2*(oy+w)}
 		if r.W <= 0 || r.H <= 0 {
 			continue
 		}

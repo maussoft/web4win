@@ -1,0 +1,5 @@
+# The reftests of css/mediaqueries in the Web Platform Tests that fail, see runWPT.
+css/mediaqueries/at-custom-media-basic.html
+css/mediaqueries/prefers-color-scheme-svg-image-normal-with-meta-dark.html
+css/mediaqueries/prefers-color-scheme-svg-image.html
+css/mediaqueries/scripting-print-script.html

@@ -839,6 +839,8 @@ func (l *layouter) placeTable(t *Box, g *tableGrid, x, room, w float64, widths [
 	case t.st.Margin[3].Auto && free > 0:
 		t.m[3] = free
 	case t.st.Margin[1].Auto || free <= 0 || t.isFloat():
+	case blockJustify(t) != "":
+		alignFree(t, blockJustify(t), free)
 	case containerAlign(t) != "":
 		// Over-constrained in a block with an align attribute of HTML
 		// or <center>, as for other blocks.

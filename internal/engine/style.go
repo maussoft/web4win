@@ -66,6 +66,10 @@ type Style struct {
 	dark                           bool           // color-scheme makes the element dark, which light-dark() picks by
 	UnicodeBidi                    string         // normal (""), embed, bidi-override, isolate, ...
 	Quotes                         []string       // pairs of open and close quotes; nil is the default, empty none
+	// quotesLang is the language whose quotation marks quotes: auto
+	// stands for: that of the parent where it was set, or for
+	// match-parent the one the parent used; "" for the element's own.
+	quotesLang string
 	ClipRect                       *[4]css.Length // clip: rect(top, right, bottom, left), for absolute boxes
 	// border-radius: top left, top right, bottom right and bottom left,
 	// horizontal and vertical
@@ -241,6 +245,7 @@ type Style struct {
 	OutlineStyle                   string // "" or none for no outline
 	OutlineColor                   css.Color
 	OutlineOffset                  float64
+	OutlineInset                   bool // outline-offset: inset, the outline inside the border edge
 	outlineWSet, outlineColorSet   bool
 	inlineOrigin                   bool          // inline-level before it was made a block
 	Mask                           bool          // a layer of mask-image is not none
@@ -329,7 +334,7 @@ func (s *Style) inherit() *Style {
 	c.LetterSpacing, c.WordSpacing = s.LetterSpacing, s.WordSpacing
 	c.lsAbs, c.lsPct, c.wsAbs, c.wsPct = s.lsAbs, s.lsPct, s.wsAbs, s.wsPct
 	c.TextFit = s.TextFit
-	c.Quotes = s.Quotes
+	c.Quotes, c.quotesLang = s.Quotes, s.quotesLang
 	c.fill, c.stroke, c.StrokeW = s.fill, s.stroke, s.StrokeW
 	c.Direction, c.dark = s.Direction, s.dark
 	c.RubyPos, c.RubyAlign, c.RubyOverhang = s.RubyPos, s.RubyAlign, s.RubyOverhang
@@ -740,9 +745,9 @@ func resolveVars(v string, vars map[string]string, depth int) (string, bool) {
 		}
 		inner := v[i+4 : j]
 		name, fallback, hasFallback := strings.Cut(inner, ",")
-		name = strings.TrimSpace(name)
+		name = css.Unescape(strings.TrimSpace(name))
 		val, ok := vars[name]
-		if !ok || strings.TrimSpace(val) == "" && !hasFallback {
+		if !ok {
 			if !hasFallback {
 				return "", false
 			}
@@ -752,7 +757,10 @@ func resolveVars(v string, vars map[string]string, depth int) (string, bool) {
 		if !ok {
 			return "", false
 		}
-		v = v[:i] + val + v[j+1:]
+		var b strings.Builder
+		b.WriteString(v[:i])
+		writeSubstituted(&b, val, v[j+1:])
+		v = b.String() + v[j+1:]
 	}
 }
 
@@ -787,7 +795,7 @@ func sideIndex(name string) int {
 func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	if strings.Contains(v, "var(") {
 		r, ok := resolveVars(v, s.Vars, 0)
-		if !ok {
+		if !ok || !strings.HasPrefix(prop, "--") && !substitutedValid(prop, r) {
 			// Invalid at computed-value time: inherited or initial.
 			v = "unset"
 		} else {
@@ -916,23 +924,27 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			// Positioned like a relative box, but offset by stickies.
 			s.Position, s.Sticky = "relative", true
 		}
-	case "float":
+	case "float", "clear":
+		// The inline start and end of the containing block, whose
+		// direction is that of the parent (CSS Logical 3, 2.1).
+		rtl := parent != nil && parent.Direction == "rtl"
 		switch lv {
 		case "left", "right", "none":
-			s.Float = lv
+		case "both":
+			if prop == "float" {
+				return
+			}
 		case "inline-start":
-			s.Float = "left"
+			lv = map[bool]string{false: "left", true: "right"}[rtl]
 		case "inline-end":
-			s.Float = "right"
+			lv = map[bool]string{false: "right", true: "left"}[rtl]
+		default:
+			return
 		}
-	case "clear":
-		switch lv {
-		case "left", "right", "both", "none":
+		if prop == "float" {
+			s.Float = lv
+		} else {
 			s.Clear = lv
-		case "inline-start":
-			s.Clear = "left"
-		case "inline-end":
-			s.Clear = "right"
 		}
 	case "top", "right", "bottom", "left":
 		if l, ok := s.length(lv); ok && lv != "none" {
@@ -1807,7 +1819,8 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		if !validListType(strings.TrimSpace(v)) {
 			return
 		}
-		s.ListType = lv
+		// Strings and symbols() keep their case.
+		s.ListType = strings.TrimSpace(v)
 		if isIdent(strings.TrimSpace(v)) {
 			s.ListType = counterStyleName(strings.TrimSpace(v))
 		}
@@ -1848,7 +1861,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 				if hasType || !validListType(x) {
 					return
 				}
-				typ, hasType = lx, true
+				typ, hasType = x, true
 				if isIdent(x) {
 					typ = counterStyleName(x)
 				}
@@ -2084,7 +2097,20 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			s.Quotes = []string{}
 			return
 		case "auto", "initial":
-			s.Quotes = nil
+			// The marks of the language of the parent (CSS Generated
+			// Content 3, 2.1).
+			s.Quotes, s.quotesLang = nil, ""
+			if parent != nil {
+				s.quotesLang = parent.fx.lang
+			}
+			return
+		case "match-parent":
+			if parent != nil {
+				s.Quotes, s.quotesLang = parent.Quotes, parent.quotesLang
+				if s.quotesLang == "" {
+					s.quotesLang = parent.fx.lang
+				}
+			}
 			return
 		}
 		var q []string
@@ -2359,8 +2385,10 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		}
 		s.OutlineW, s.outlineWSet, s.OutlineStyle, s.OutlineColor, s.outlineColorSet, s.outlineCur = w, wset, sty, c, cset, cur
 	case "outline-offset":
-		if l, ok := s.length(lv); ok && !l.Auto && l.Pct == 0 {
-			s.OutlineOffset = l.Px
+		if lv == "inset" {
+			s.OutlineOffset, s.OutlineInset = 0, true
+		} else if l, ok := s.length(lv); ok && !l.Auto && l.Pct == 0 {
+			s.OutlineOffset, s.OutlineInset = l.Px, false
 		}
 	}
 }
@@ -2740,7 +2768,7 @@ func parseContent(v string) ([]string, bool) {
 				return nil, false
 			}
 			if n := len(parts); n > 1 && !many || n > 2 {
-				if !isIdent(parts[n-1]) {
+				if _, sym := symbolsStyle(parts[n-1]); !isIdent(parts[n-1]) && !sym {
 					return nil, false
 				}
 			}
@@ -3087,7 +3115,7 @@ func (s *Style) copyProp(prop string, p *Style) {
 	case "outline-color":
 		s.OutlineColor, s.outlineColorSet, s.outlineCur = p.OutlineColor, p.outlineColorSet, p.outlineCur
 	case "outline-offset":
-		s.OutlineOffset = p.OutlineOffset
+		s.OutlineOffset, s.OutlineInset = p.OutlineOffset, p.OutlineInset
 	case "text-decoration", "-webkit-text-decoration":
 		s.Deco, s.DecoStyle, s.DecoColor, s.decoColorCur, s.DecoThick, s.decoThickFont = p.Deco, p.DecoStyle, p.DecoColor, p.decoColorCur, p.DecoThick, p.decoThickFont
 	case "text-decoration-line", "-webkit-text-decoration-line":
@@ -3205,7 +3233,7 @@ func (s *Style) copyProp(prop string, p *Style) {
 	case "content":
 		s.Content, s.ContentNone = p.Content, p.ContentNone
 	case "quotes":
-		s.Quotes = p.Quotes
+		s.Quotes, s.quotesLang = p.Quotes, p.quotesLang
 	case "direction":
 		s.Direction = p.Direction
 	case "color-scheme":
@@ -3510,6 +3538,11 @@ func (s *Style) finish(parent *Style) {
 	if !s.outlineWSet {
 		s.OutlineW = 3 * s.scale // medium
 	}
+	// The outline width snaps as the border widths do.
+	if s.OutlineW > 0 && s.OutlineW < 1 {
+		s.OutlineW = 1
+	}
+	s.OutlineW = math.Floor(s.OutlineW + 1e-3)
 	s.recolor()
 	for i := range 4 {
 		if !s.borderWidthSet[i] {

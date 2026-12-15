@@ -338,9 +338,9 @@ func TestParsedMedia(t *testing.T) {
 }
 
 func TestBangMakesDeclarationInvalid(t *testing.T) {
-	s := Parse(`a { border: 5em solid red ! error; color: red !important; --x: a!b }`)
+	s := Parse(`a { border: 5em solid red ! error; color: red !important; --x: a!b; --y: (a!b) }`)
 	got := s.Rules[0].Decls
-	if len(got) != 2 || got[0].Prop != "color" || !got[0].Important || got[1].Prop != "--x" {
+	if len(got) != 2 || got[0].Prop != "color" || !got[0].Important || got[1].Prop != "--y" {
 		t.Errorf("got %+v", got)
 	}
 }
@@ -434,6 +434,34 @@ func TestSupportsGrammar(t *testing.T) {
 	} {
 		if got := Supports(cond); got != want {
 			t.Errorf("Supports(%q) = %v, want %v", cond, got, want)
+		}
+	}
+}
+
+func TestVarSyntax(t *testing.T) {
+	s := Parse(`a { --a: var(--b,!); --b: var(--c,;); --c: red); color: VAR(--d, (!)); --e: var(--f, x) }`)
+	got := s.Rules[0].Decls
+	if len(got) != 2 || got[0].Prop != "color" || got[0].Value != "var(--d, (!))" || got[1].Prop != "--e" {
+		t.Errorf("got %+v", got)
+	}
+}
+
+func TestMediaValues(t *testing.T) {
+	env := MediaEnv{Width: 800, Height: 600}
+	for q, want := range map[string]bool{
+		"(max-aspect-ratio: 0/0)":                    true,
+		"(min-aspect-ratio: calc(59/79))":            true,
+		"(aspect-ratio > calc(2 * 1) / calc(3 * 1))": true,
+		"(resolution >= calc(2x - 96dpi))":           true,
+		"(resolution <= calc(sign(50%) * 1dpi))":     false,
+		"(resolution >= calc(sign(50%) * 1dpi))":     false,
+		"(min-color: -10)":                           true,
+		"(not (max-monochrome: -10))":                true,
+		"(MIN-WIDTH: 0CM)":                           true,
+		"(heİght)":                                   false,
+	} {
+		if got := MatchMedia(q, env); got != want {
+			t.Errorf("%s: %v, want %v", q, got, want)
 		}
 	}
 }

@@ -3,6 +3,7 @@ package engine
 import (
 	"reflect"
 	"strings"
+	"sync"
 	"unsafe"
 
 	"github.com/maussoft/web4win/internal/css"
@@ -158,4 +159,34 @@ func oddValues(v reflect.Value, kind int) {
 	case reflect.Float32, reflect.Float64:
 		v.SetFloat(v.Float() + 12345.25)
 	}
+}
+
+// substituted caches substitutedValid, by property and value.
+var substituted struct {
+	sync.Mutex
+	m map[string]bool
+}
+
+// substitutedValid tells whether the value that var() substitution gave
+// is one the property takes; one that is not makes the declaration
+// invalid at computed-value time.
+func substitutedValid(prop, v string) bool {
+	if strings.Contains(v, "attr(") || strings.Contains(v, "sibling-") {
+		return true // checked when those are substituted
+	}
+	k := prop + "\x00" + v
+	substituted.Lock()
+	ok, done := substituted.m[k]
+	substituted.Unlock()
+	if done {
+		return ok
+	}
+	ok = supportsDecl(prop, v)
+	substituted.Lock()
+	if substituted.m == nil || len(substituted.m) > 4096 {
+		substituted.m = map[string]bool{}
+	}
+	substituted.m[k] = ok
+	substituted.Unlock()
+	return ok
 }
