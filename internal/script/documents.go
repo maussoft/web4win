@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"github.com/dop251/goja"
+	"github.com/dop251/goja/ast"
+	"github.com/dop251/goja/parser"
 	"github.com/maussoft/web4win/internal/browser"
 	"github.com/maussoft/web4win/internal/engine"
 	"github.com/maussoft/web4win/internal/fetch"
@@ -41,6 +43,7 @@ type subdoc struct {
 	frame *html.Node // the iframe or object element it is shown in, or nil
 	eng   *engine.Document
 	dirty bool // changed since eng styled it
+	shown bool // changed since the page showed it
 	// What document.write wrote since document.open, to parse on close.
 	open    bool
 	written strings.Builder
@@ -300,7 +303,7 @@ func (p *Page) installDocuments(n *goja.Object) {
 		return object(vm, out)
 	})
 	set("parseDocument", func(c goja.FunctionCall) goja.Value {
-		root, ctype := p.parseDocument([]byte(str(c, 0)), str(c, 1), "about:blank")
+		root, ctype, _ := p.parseDocument([]byte(str(c, 0)), str(c, 1), "about:blank")
 		p.newSubdoc(root, p.doc.URL, ctype)
 		return p.wrap(root)
 	})
@@ -327,10 +330,15 @@ func (p *Page) frameSize(d *subdoc) (w, h float64) {
 	return w, h
 }
 
-// subdocChanged notes that the tree of another document changed.
+// subdocChanged notes that the tree of another document changed, which
+// the page shows again when it is that of a frame.
 func (p *Page) subdocChanged(n *html.Node) {
 	if d := p.subdocOf(n); d != nil {
 		d.dirty = true
+		if d.frame != nil && d.eng != nil {
+			d.shown = true
+			p.framesDirty = true
+		}
 	}
 }
 
@@ -353,9 +361,10 @@ func xmlType(ct string) bool {
 }
 
 // parseDocument parses data served as header into the tree of a
-// document, and returns it with its content type. XML that is not
-// well-formed gives a document with a parsererror element.
-func (p *Page) parseDocument(data []byte, header, u string) (*html.Node, string) {
+// document, and returns it with its content type and the document of the
+// engine that shows it. XML that is not well-formed gives a document with
+// a parsererror element.
+func (p *Page) parseDocument(data []byte, header, u string) (*html.Node, string, *engine.Document) {
 	ct, params := header, ""
 	if i := strings.IndexByte(header, ';'); i >= 0 {
 		ct, params = header[:i], header[i:]
@@ -367,20 +376,20 @@ func (p *Page) parseDocument(data []byte, header, u string) (*html.Node, string)
 		}
 		d, err := engine.ParseXML(bytes.NewReader(data), u)
 		if err == nil {
-			return d.Root, ct
+			return d.Root, ct, d
 		}
 		root := &html.Node{Type: html.DocumentNode}
 		e := &html.Node{Type: html.ElementNode, Data: "parsererror", Namespace: "http://www.mozilla.org/newlayout/xml/parsererror.xml"}
 		e.AppendChild(&html.Node{Type: html.TextNode, Data: err.Error()})
 		root.AppendChild(e)
-		return root, ct
+		return root, ct, engine.NewDocument(root, u, true)
 	}
 	d := browser.NewDocument(u, header, data)
 	if d == nil {
 		root, _ := html.Parse(strings.NewReader(""))
-		return root, "text/html"
+		return root, "text/html", engine.NewDocument(root, u, false)
 	}
-	return d.Root, "text/html" // text and images too, shown in a page
+	return d.Root, "text/html", d // text and images too, shown in a page
 }
 
 // frameURL returns the URL that an iframe or object element shows, "" for
@@ -414,7 +423,9 @@ func (p *Page) startFrames(n *html.Node) {
 
 // loadFrame loads the document of an iframe or object element: at once an
 // empty one for an iframe, then the one of its URL. It fires load at the
-// element when it is there.
+// element when it is there. The first time, the document that the page
+// loaded with it is taken, which the page shows; the documents of frames
+// that scripts load are shown in their place.
 func (p *Page) loadFrame(el *html.Node) {
 	src, ok := p.frameURL(el)
 	if !ok || p.closed {
@@ -422,6 +433,7 @@ func (p *Page) loadFrame(el *html.Node) {
 	}
 	p.initDocs()
 	f := p.docs.frames[el]
+	first := f == nil
 	if f == nil {
 		f = &frame{}
 		p.docs.frames[el] = f
@@ -444,13 +456,35 @@ func (p *Page) loadFrame(el *html.Node) {
 	u := ""
 	if !hasSrcdoc {
 		if s := strings.TrimSpace(src); s != "" && s != "about:blank" {
-			u = p.doc.Resolve(s)
+			u = p.resolveIn(el, s)
+		}
+	}
+	var shown *engine.Document // what the page shows already
+	if first {
+		shown = p.doc.FrameDocument(el)
+		if shown != nil && (hasSrcdoc || u == "") != (shown.URL == "about:srcdoc" || shown.URL == "about:blank") {
+			shown = nil
 		}
 	}
 	if !isObject && (f.doc == nil || u == "" || hasSrcdoc) {
-		root, _ := html.Parse(strings.NewReader(srcdoc))
-		d := p.newSubdoc(root, "about:blank", "text/html")
-		d.frame, f.doc = el, root
+		if shown != nil && u == "" {
+			d := p.newSubdoc(shown.Root, shown.URL, "text/html")
+			d.frame, d.eng, f.doc = el, shown, shown.Root
+		} else {
+			root, _ := html.Parse(strings.NewReader(srcdoc))
+			d := p.newSubdoc(root, "about:blank", "text/html")
+			d.frame, f.doc = el, root
+			if u == "" || !first {
+				// Shown until its document is there.
+				u, base := "about:blank", ""
+				if hasSrcdoc {
+					u, base = "about:srcdoc", p.baseIn(el)
+				}
+				d.eng = engine.NewDocumentAt(root, u, base)
+				d.eng.SetScripting()
+				p.showFrame(el, d.eng)
+			}
+		}
 	}
 	if u == "" {
 		if !isObject {
@@ -458,7 +492,8 @@ func (p *Page) loadFrame(el *html.Node) {
 			p.post(func() {
 				if f.gen == gen {
 					if hasSrcdoc {
-						p.runFrameScripts(f.doc)
+						p.runFrameScripts(f.doc, func() { p.Dispatch(el, "load", nil) })
+						return
 					}
 					p.Dispatch(el, "load", nil)
 				}
@@ -469,6 +504,9 @@ func (p *Page) loadFrame(el *html.Node) {
 	if !sameOrigin(u, p.doc.URL) {
 		// Its document is not the page's to see: only load fires.
 		f.doc = nil
+		if !first && !isObject {
+			p.showFrame(el, nil) // the page loads it
+		}
 		p.post(func() {
 			if f.gen == gen {
 				p.Dispatch(el, "load", nil)
@@ -479,6 +517,49 @@ func (p *Page) loadFrame(el *html.Node) {
 	if !p.docs.fired {
 		f.blocking = true
 		p.docs.loading++
+	}
+	// got takes the document of the frame, or nil when it did not load.
+	got := func(eng *engine.Document, status int, ctype string) {
+		if f.gen != gen {
+			return
+		}
+		done := func() {
+			if f.blocking {
+				f.blocking = false
+				p.frameDone()
+			}
+		}
+		if eng == nil {
+			defer done()
+			if isObject {
+				p.Dispatch(el, "error", nil)
+				return
+			}
+			p.Dispatch(el, "load", nil)
+			return
+		}
+		if isObject && status >= 400 {
+			defer done()
+			f.doc = nil
+			p.Dispatch(el, "error", nil)
+			return
+		}
+		if isObject && fetch.IsImageType(ctype) && !xmlType(ctype) {
+			defer done()
+			f.doc = nil // an image, which has no document
+			p.Dispatch(el, "load", nil)
+			return
+		}
+		p.adoptFrame(el, f, eng, ctype, func() {
+			defer done()
+			if f.gen == gen {
+				p.Dispatch(el, "load", nil)
+			}
+		})
+	}
+	if shown != nil {
+		p.post(func() { got(shown, 200, "text/html") })
+		return
 	}
 	p.pending++
 	referrer := p.doc.URL
@@ -495,41 +576,87 @@ func (p *Page) loadFrame(el *html.Node) {
 		resp, data, err := p.client.Get(ctx, u, referrer, "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", maxFrame)
 		p.post(func() {
 			p.pending--
-			if f.gen != gen {
-				return
-			}
-			if f.blocking {
-				defer p.frameDone()
-				f.blocking = false
-			}
 			if resp == nil {
 				slog.Info("frame", "url", u, "err", err)
-				if isObject {
-					p.Dispatch(el, "error", nil)
-					return
-				}
-				p.Dispatch(el, "load", nil)
+				got(nil, 0, "")
 				return
 			}
-			if isObject && resp.Status >= 400 {
-				f.doc = nil
-				p.Dispatch(el, "error", nil)
-				return
+			_, ctype, eng := p.parseDocument(data, resp.Header.Get("Content-Type"), resp.URL)
+			if isObject && (resp.Status >= 400 || fetch.IsImageType(resp.ContentType)) {
+				ctype = resp.ContentType
 			}
-			if isObject && fetch.IsImageType(resp.ContentType) && !xmlType(resp.ContentType) {
-				f.doc = nil // an image, which has no document
-				p.Dispatch(el, "load", nil)
-				return
-			}
-			root, ctype := p.parseDocument(data, resp.Header.Get("Content-Type"), resp.URL)
-			d := p.newSubdoc(root, resp.URL, ctype)
-			d.frame, f.doc = el, root
-			if sameOrigin(resp.URL, p.doc.URL) {
-				p.runFrameScripts(root)
-			}
-			p.Dispatch(el, "load", nil)
+			got(eng, resp.Status, ctype)
 		})
 	}()
+}
+
+// adoptFrame makes eng the document of frame element el, runs its scripts
+// and then calls then.
+func (p *Page) adoptFrame(el *html.Node, f *frame, eng *engine.Document, ctype string, then func()) {
+	root := eng.Root
+	d := p.newSubdoc(root, eng.URL, ctype)
+	d.frame, d.eng, f.doc = el, eng, root
+	if el.DataAtom != atom.Object && p.doc.FrameDocument(el) != eng {
+		p.showFrame(el, eng)
+	}
+	p.startFrames(root)
+	if sameOrigin(eng.URL, p.doc.URL) {
+		eng.SetScripting()
+		p.runFrameScripts(root, then)
+		return
+	}
+	then()
+}
+
+// FrameLoaded tells that frame element el shows doc now, as after a link
+// in it was followed: its scripts run, and the element hears load.
+func (p *Page) FrameLoaded(el *html.Node, doc *engine.Document) {
+	if p.closed || doc == nil {
+		return
+	}
+	p.initDocs()
+	f := p.docs.frames[el]
+	if f == nil {
+		f = &frame{}
+		p.docs.frames[el] = f
+	}
+	f.gen++
+	if f.blocking {
+		f.blocking = false
+		p.frameDone()
+	}
+	if !sameOrigin(doc.URL, p.doc.URL) {
+		f.doc = nil
+		p.Dispatch(el, "load", nil)
+		return
+	}
+	p.adoptFrame(el, f, doc, "text/html", func() { p.Dispatch(el, "load", nil) })
+}
+
+// showFrame makes the page show doc in frame element el, or the document
+// of its src for nil.
+func (p *Page) showFrame(el *html.Node, doc *engine.Document) {
+	p.doc.SetFrameDoc(el, doc)
+	p.framesDirty = true
+	if p.depth == 0 {
+		p.flush()
+	}
+}
+
+// baseIn returns the base URL of the document of n.
+func (p *Page) baseIn(n *html.Node) string {
+	if d := p.subdocOf(n); d != nil && d.eng != nil {
+		return d.eng.BaseURL()
+	}
+	return p.doc.BaseURL()
+}
+
+// resolveIn resolves a URL in the document of n.
+func (p *Page) resolveIn(n *html.Node, ref string) string {
+	if d := p.subdocOf(n); d != nil && d.eng != nil {
+		return d.eng.Resolve(ref)
+	}
+	return p.doc.Resolve(ref)
 }
 
 // frameDone notes that a frame that the load event waits for loaded.
@@ -552,10 +679,12 @@ func (p *Page) fireLoad() {
 	p.fire("load", true)
 }
 
-// runFrameScripts runs the inline scripts of the document of a frame, with
-// its window as their global names.
-func (p *Page) runFrameScripts(root *html.Node) {
-	var codes []string
+// runFrameScripts runs the scripts of the document of a frame in turn,
+// with its window as their global object, loading the external ones at
+// the same time. Then the document hears DOMContentLoaded and the window
+// load, and then is called.
+func (p *Page) runFrameScripts(root *html.Node, then func()) {
+	var jobs []*scriptJob
 	var walk func(x *html.Node)
 	walk = func(x *html.Node) {
 		for c := x.FirstChild; c != nil; c = c.NextSibling {
@@ -563,8 +692,11 @@ func (p *Page) runFrameScripts(root *html.Node) {
 				continue
 			}
 			if c.DataAtom == atom.Script && c.Namespace == "" {
-				if j := p.job(c); j != nil && j.src == "" {
-					codes = append(codes, j.code)
+				if j := p.job(c); j != nil {
+					if src := attrVal(c, "src"); src != "" {
+						j.src = p.resolveIn(c, src)
+					}
+					jobs = append(jobs, j)
 				}
 				continue
 			}
@@ -572,20 +704,106 @@ func (p *Page) runFrameScripts(root *html.Node) {
 		}
 	}
 	walk(root)
-	if len(codes) == 0 {
-		return
+	d := p.docs.info[root]
+	next, finished := 0, false
+	var advance func()
+	advance = func() {
+		for next < len(jobs) && jobs[next].ready {
+			j := jobs[next]
+			next++
+			if p.closed {
+				return
+			}
+			if !j.ok {
+				p.Dispatch(j.n, "error", nil)
+				continue
+			}
+			name := j.src
+			if name == "" {
+				name = d.url
+			}
+			p.runInFrame(root, "script in frame "+name, j.code)
+			if j.src != "" {
+				p.Dispatch(j.n, "load", nil)
+			}
+		}
+		if next < len(jobs) || finished {
+			return
+		}
+		finished = true
+		p.Dispatch(root, "DOMContentLoaded", map[string]any{"bubbles": true})
+		p.run("load event", func() error {
+			w := p.vm.Get("__frameWindow")
+			fn, ok := goja.AssertFunction(w)
+			if !ok {
+				return nil
+			}
+			win, err := fn(goja.Undefined(), p.wrap(root))
+			if err != nil || win == nil || goja.IsNull(win) {
+				return err
+			}
+			_, err = p.dispatch(goja.Undefined(), win, p.vm.ToValue("load"), goja.Undefined())
+			return err
+		})
+		then()
 	}
+	for _, j := range jobs {
+		if !j.ready {
+			p.load(j, advance)
+		}
+	}
+	advance()
+}
+
+// runInFrame runs the code of a script of the document root of a frame.
+func (p *Page) runInFrame(root *html.Node, what, code string) {
 	run, ok := goja.AssertFunction(p.vm.Get("__frameRun"))
 	if !ok {
 		return
 	}
-	d := p.docs.info[root]
-	for _, code := range codes {
-		p.run("script in frame "+d.url, func() error {
-			_, err := run(goja.Undefined(), p.wrap(root), p.vm.ToValue(code))
-			return err
-		})
+	names := declaredNames(code)
+	p.run(what, func() error {
+		_, err := run(goja.Undefined(), p.wrap(root), p.vm.ToValue(code), p.vm.ToValue(names))
+		return err
+	})
+}
+
+// declaredNames returns the names that a script declares at its top
+// level, which become properties of its window.
+func declaredNames(code string) []string {
+	prog, err := parser.ParseFile(nil, "", code, 0)
+	if err != nil {
+		return []string{}
 	}
+	seen := map[string]bool{"arguments": true, "eval": true}
+	out := []string{}
+	add := func(id *ast.Identifier) {
+		if id != nil && !seen[string(id.Name)] {
+			seen[string(id.Name)] = true
+			out = append(out, string(id.Name))
+		}
+	}
+	bindings := func(list []*ast.Binding) {
+		for _, b := range list {
+			if id, ok := b.Target.(*ast.Identifier); ok {
+				add(id)
+			}
+		}
+	}
+	for _, d := range prog.DeclarationList {
+		bindings(d.List)
+	}
+	for _, s := range prog.Body {
+		switch s := s.(type) {
+		case *ast.FunctionDeclaration:
+			add(s.Function.Name)
+		case *ast.ClassDeclaration:
+			add(s.Class.Name)
+		case *ast.LexicalDeclaration:
+			bindings(s.List)
+		}
+	}
+	return out
 }
 
 // sameOrigin reports whether two URLs have the same scheme, host and port.

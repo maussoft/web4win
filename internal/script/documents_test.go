@@ -4,7 +4,10 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+
+	"golang.org/x/net/html"
 )
 
 // check evaluates each expression and compares what it gives.
@@ -114,4 +117,60 @@ func TestDOMParser(t *testing.T) {
 		{`var d = new DOMParser().parseFromString('<a><b c="1"/></a>', 'application/xml'); d.documentElement.firstChild.getAttribute('c') + ' ' + d.documentElement.namespaceURI`, "1 null"},
 		{`var h = new DOMParser().parseFromString('<p>x', 'text/html'); h.body.firstChild.tagName + ' ' + (h.body.ownerDocument === h)`, "P true"},
 	})
+}
+
+func TestFrameScripts(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/f.html":
+			w.Header().Set("Content-Type", "text/html")
+			fmt.Fprint(w, `<!DOCTYPE html><script>var count = 1; function bump() { count++; document.getElementById('p').textContent = 'n' + count; }</script>
+<script src="f.js"></script><p id=p onclick="bump()">x</p><script>window.onload = function () { parent.log.push('frame window ' + count); };</script>`)
+		case "/f.js":
+			w.Header().Set("Content-Type", "text/javascript")
+			fmt.Fprint(w, `count += 10;`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	p, h := page(t, `<iframe id=f src="/f.html"></iframe><script>var log = []; document.getElementById('f').onload = function () { log.push('frame'); };</script>`, srv.URL+"/")
+	h.wait(t, func() bool { return p.pending == 0 && eval(t, p, `log.length`) == "2" })
+	check(t, p, [][2]string{
+		{`log.join()`, "frame window 11,frame"},
+		{`var f = document.getElementById('f'); f.contentWindow.count + ' ' + typeof window.bump + ' ' + typeof window.count`, "11 undefined undefined"},
+		{`var q = f.contentDocument.getElementById('p'); q.click(); q.textContent + ' ' + f.contentWindow.count`, "n12 12"},
+	})
+	// The page shows the document that the scripts changed.
+	var el *html.Node
+	var find func(n *html.Node)
+	find = func(n *html.Node) {
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			if c.Type == html.ElementNode && c.Data == "iframe" {
+				el = c
+			}
+			find(c)
+		}
+	}
+	find(p.doc.Root)
+	shown := p.doc.FrameDocument(el)
+	if shown == nil || !strings.Contains(textOf(shown.Root), "n12") {
+		t.Errorf("the page does not show the frame as the scripts changed it")
+	}
+	before := h.changes
+	eval(t, p, `q.textContent = 'again'`)
+	if h.changes == before {
+		t.Errorf("the host did not hear of a change in a frame")
+	}
+}
+
+func textOf(n *html.Node) string {
+	if n.Type == html.TextNode {
+		return n.Data
+	}
+	s := ""
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		s += textOf(c)
+	}
+	return s
 }
