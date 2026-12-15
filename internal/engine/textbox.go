@@ -276,7 +276,7 @@ func firstFormattedLine(b *Box) (*line, *Box, []*Box) {
 		}
 		var next *Box
 		for _, k := range b.kids {
-			if !k.outOfFlow() && !k.isFloat() {
+			if !k.outOfFlow() && !k.isFloat() && !emptyAnon(k) {
 				next = k
 				break
 			}
@@ -287,6 +287,22 @@ func firstFormattedLine(b *Box) (*line, *Box, []*Box) {
 		path = append(path, next)
 		b = next
 	}
+}
+
+// emptyAnon tells that k is an anonymous block without lines around a
+// piece of an inline box that a block in it splits: white space before
+// or after the block, which a block in an inline formatting context
+// would not have a line for.
+func emptyAnon(k *Box) bool {
+	if k.node != nil || k.pseudo != "" || k.kind != kBlock || !k.inlineFC || len(k.lines) > 0 || k.h != 0 {
+		return false
+	}
+	for _, c := range k.kids {
+		if c.kind == kInline && (c.noStart || c.noEnd) {
+			return true
+		}
+	}
+	return false
 }
 
 // lastFormattedLine is firstFormattedLine for the last line.
@@ -301,7 +317,7 @@ func lastFormattedLine(b *Box) (*line, *Box, []*Box) {
 		}
 		var next *Box
 		for i := len(b.kids) - 1; i >= 0; i-- {
-			if k := b.kids[i]; !k.outOfFlow() && !k.isFloat() {
+			if k := b.kids[i]; !k.outOfFlow() && !k.isFloat() && !emptyAnon(k) {
 				next = k
 				break
 			}
