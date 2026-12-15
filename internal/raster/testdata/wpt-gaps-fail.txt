@@ -225,6 +225,5 @@ css/css-gaps/grid-lanes/row-subgrid-nested-decorations.html
 css/css-gaps/grid-lanes/row-subgrid-parent-rule-break-none.html
 css/css-gaps/grid-lanes/row-subgrid-rule-visibility-around-parent-between.html
 css/css-gaps/grid-lanes/row-subgrid-rule-visibility-between.html
-css/css-gaps/multicol/fragmentation/multicol-column-rule-final-row-overflow-fragmentation.html
 css/css-gaps/multicol/multicol-gap-decorations-006.html
 css/css-gaps/multicol/multicol-gap-decorations-007.html

@@ -2249,18 +2249,20 @@ func (p *mcPlacer) markers(k *Box) {
 
 // rows moves the rows of columns of a multi-column container in the
 // columns, each with the column it is in, but only down when the box
-// moves along.
+// moves along, unless they reach another column than the box.
 func (p *mcPlacer) rows(k *Box, own bool) {
 	if k.mcol == nil {
 		return
+	}
+	base := 0.0
+	if own {
+		base = p.pieces[p.at(k.borderBox().Y)].dx
 	}
 	for i := range k.mcol.sets {
 		s := &k.mcol.sets[i]
 		c := p.pieces[p.at(s.top)]
 		s.top += c.dy
-		if !own {
-			s.dx += c.dx
-		}
+		s.dx += c.dx - base
 	}
 }
 
