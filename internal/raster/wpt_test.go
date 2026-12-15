@@ -211,6 +211,16 @@ func TestWPTTransforms(t *testing.T) {
 	runWPT(t, "css/css-transforms", "testdata/wpt-transforms-fail.txt")
 }
 
+// TestWPTContain runs the reftests of css/css-contain, see runWPT.
+func TestWPTContain(t *testing.T) {
+	runWPT(t, "css/css-contain", "testdata/wpt-contain-fail.txt")
+}
+
+// TestWPTPseudo runs the reftests of css/css-pseudo, see runWPT.
+func TestWPTPseudo(t *testing.T) {
+	runWPT(t, "css/css-pseudo", "testdata/wpt-pseudo-fail.txt")
+}
+
 // runWPT renders each reftest under dir and its reference and compares
 // them. The tests that fail are listed in the file fails; the test fails
 // when another one fails, and logs the listed ones that pass.
