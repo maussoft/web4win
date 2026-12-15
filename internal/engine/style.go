@@ -165,6 +165,9 @@ type Style struct {
 	TextBoxTrim        uint8      // text-box-trim: trimStart and trimEnd, 0 for none
 	TextBoxEdge        [2]uint8   // text-box-edge: the over and under edges, edgeAuto and so on
 	InitialLetter      [2]float64 // initial-letter: the size and the sink, 0 for normal
+	alignBase          string     // alignment-baseline, "" for baseline, see setBaselineAlign
+	baseShift          string     // baseline-shift: "" for 0, a keyword, or length
+	shiftLen           css.Length // the length of baseline-shift
 	Upright            uint8      // the text is upright: uprightVertical, uprightOrient, uprightCombine
 	combineDigits      uint8      // text-combine-upright: digits combines up to so many digits; 0 for all
 	combined           bool       // of the text that text-combine-upright combines, see combinedStyle
@@ -1733,7 +1736,10 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		} else if p, ok := s.px(lv); ok && p >= 0 {
 			s.TabSize, s.TabPx = p, true
 		}
+	case "alignment-baseline", "baseline-shift":
+		s.setBaselineAlign(prop, lv)
 	case "vertical-align":
+		s.alignBase, s.baseShift = "", ""
 		switch lv {
 		case "baseline", "sub", "super", "top", "text-top", "middle", "bottom", "text-bottom":
 			s.VAlign = lv
@@ -3136,8 +3142,8 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.HyphChars = p.HyphChars
 	case "hyphenate-limit-lines":
 		s.HyphLines = p.HyphLines
-	case "vertical-align":
-		s.VAlign, s.VAlignLen = p.VAlign, p.VAlignLen
+	case "vertical-align", "alignment-baseline", "baseline-shift":
+		s.VAlign, s.VAlignLen, s.alignBase, s.baseShift, s.shiftLen = p.VAlign, p.VAlignLen, p.alignBase, p.baseShift, p.shiftLen
 	case "text-indent":
 		s.TextIndent, s.IndentHanging, s.IndentEach = p.TextIndent, p.IndentHanging, p.IndentEach
 	case "visibility":
