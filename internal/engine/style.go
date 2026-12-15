@@ -154,20 +154,21 @@ type Style struct {
 	WrapStyle          string // text-wrap-style: "" for auto, balance, pretty, stable
 	TabSize            float64
 	AutospaceSize      float64
-	TabPx              bool     // tab-size is a length, else a number of spaces
-	WrapAvoid          bool     // wrap-inside: avoid
-	WSTrim             uint8    // white-space-trim: trimBefore, trimAfter and trimInner
-	WordSpaceTransform string   // word-space-transform: "" for none, space or ideographic-space
-	phraseSpaces       bool     // with auto-phrase: also between the phrases of the text
-	HangPunct          uint8    // hanging-punctuation: hangFirst, hangLast, hangForceEnd, hangAllowEnd
-	NoAutospace        uint8    // the spacing that text-autospace leaves out: autospaceAlpha, autospaceNumeric
-	SpacingTrim        uint8    // text-spacing-trim: spacingTrimStart and so on, 0 for normal
-	TextBoxTrim        uint8    // text-box-trim: trimStart and trimEnd, 0 for none
-	TextBoxEdge        [2]uint8 // text-box-edge: the over and under edges, edgeAuto and so on
-	Upright            uint8    // the text is upright: uprightVertical, uprightOrient, uprightCombine
-	combineDigits      uint8    // text-combine-upright: digits combines up to so many digits; 0 for all
-	combined           bool     // of the text that text-combine-upright combines, see combinedStyle
-	viewOf             *Style   // the style that this is the view of in a frame, see layouter.view
+	TabPx              bool       // tab-size is a length, else a number of spaces
+	WrapAvoid          bool       // wrap-inside: avoid
+	WSTrim             uint8      // white-space-trim: trimBefore, trimAfter and trimInner
+	WordSpaceTransform string     // word-space-transform: "" for none, space or ideographic-space
+	phraseSpaces       bool       // with auto-phrase: also between the phrases of the text
+	HangPunct          uint8      // hanging-punctuation: hangFirst, hangLast, hangForceEnd, hangAllowEnd
+	NoAutospace        uint8      // the spacing that text-autospace leaves out: autospaceAlpha, autospaceNumeric
+	SpacingTrim        uint8      // text-spacing-trim: spacingTrimStart and so on, 0 for normal
+	TextBoxTrim        uint8      // text-box-trim: trimStart and trimEnd, 0 for none
+	TextBoxEdge        [2]uint8   // text-box-edge: the over and under edges, edgeAuto and so on
+	InitialLetter      [2]float64 // initial-letter: the size and the sink, 0 for normal
+	Upright            uint8      // the text is upright: uprightVertical, uprightOrient, uprightCombine
+	combineDigits      uint8      // text-combine-upright: digits combines up to so many digits; 0 for all
+	combined           bool       // of the text that text-combine-upright combines, see combinedStyle
+	viewOf             *Style     // the style that this is the view of in a frame, see layouter.view
 	// WritingMode is writing-mode, "" for horizontal-tb, else vertical-rl,
 	// vertical-lr, sideways-rl or sideways-lr. Vertical text is not laid
 	// out; border-shape reads the sides it starts at.
@@ -1591,6 +1592,10 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		s.setWhiteSpace(prop, lv)
 	case "text-box", "text-box-trim", "text-box-edge":
 		s.setTextBox(prop, lv)
+	case "initial-letter":
+		if il, ok := parseInitialLetter(lv); ok {
+			s.InitialLetter = il
+		}
 	case "text-justify":
 		switch lv {
 		case "auto":
@@ -3088,6 +3093,8 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.TextBoxEdge = p.TextBoxEdge
 	case "text-box":
 		s.TextBoxTrim, s.TextBoxEdge = p.TextBoxTrim, p.TextBoxEdge
+	case "initial-letter":
+		s.InitialLetter = p.InitialLetter
 	case "text-spacing":
 		s.SpacingTrim, s.NoAutospace = p.SpacingTrim, p.NoAutospace
 	case "text-autospace-size":

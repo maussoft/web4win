@@ -971,6 +971,7 @@ func (bd *builder) firstLetter(kids []*Box, parent *Box, fl *Style) ([]*Box, boo
 				fl = computeStyle(bd.letterDecls, from, nil)
 				fl.finish(from)
 			}
+			fl = initialLetter(fl, blockStyleOf(parent))
 			box := bd.newBox(kindOf(fl), nil, fl)
 			box.pseudo = "first-letter"
 			t := bd.newBox(kText, nil, bd.textStyle(fl))
