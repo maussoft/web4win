@@ -88,6 +88,7 @@ input[type=submit], input[type=button], input[type=reset], button {
   text-transform: none; text-indent: 0; box-sizing: border-box; padding-block: 1px; padding-inline: 6px; border: 2px outset #767676; background-color: #efefef;
   text-align: center; white-space: nowrap }
 ::scroll-marker, ::column::scroll-marker { color: #0000EE; text-decoration: underline; cursor: pointer }
+::marker { unicode-bidi: isolate; font-variant-numeric: tabular-nums; white-space: pre; text-transform: none }
 ::scroll-marker-group { contain: layout size !important }
 input[type=image] { padding: 0; border: none; background-color: transparent }
 select { border: 1px solid #767676; background-color: white; padding-block: 0; padding-inline: 2px }

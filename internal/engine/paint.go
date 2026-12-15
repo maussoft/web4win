@@ -940,6 +940,9 @@ func (p *painter) lines(b *Box) {
 			}
 			p.emit(op)
 		}
+		if b.markerLines != nil {
+			p.lines(b.markerLines)
+		}
 	}
 	var faded []*Box
 	for _, ln := range b.lines {

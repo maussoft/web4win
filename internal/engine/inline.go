@@ -1366,8 +1366,7 @@ func (l *layouter) itemize(b *Box, measure bool) []item {
 			f := l.font(st)
 			// The marker is an isolate: an inline box of its own for the
 			// bidi algorithm.
-			ist := st.inherit()
-			ist.UnicodeBidi = "isolate"
+			ist := l.markerStyle(st, mb.markerSt == nil, 0)
 			iso := &Box{kind: kInline, st: ist, parent: b, cssHeight: -1, colSpan: 1, rowSpan: 1}
 			z.add(item{kind: itOpen, box: iso, st: ist, font: f})
 			var img image.Image
@@ -1388,7 +1387,13 @@ func (l *layouter) itemize(b *Box, measure bool) []item {
 				ib := &Box{kind: kReplaced, st: rst, parent: iso, img: img, intrW: w, intrH: h, cssHeight: -1, colSpan: 1, rowSpan: 1}
 				z.walk(ib)
 			} else {
-				z.add(item{kind: itText, text: t, st: st, font: f, w: f.Width(t)})
+				// Its text is laid out as any, in its own style, with the
+				// white space of white-space: pre.
+				tst := l.markerStyle(st, mb.markerSt == nil, 1)
+				in := z.in
+				z.in = iso
+				z.walk(&Box{kind: kText, st: tst, parent: iso, text: t, cssHeight: -1, colSpan: 1, rowSpan: 1})
+				z.in = in
 			}
 			z.add(item{kind: itClose, box: iso, st: ist, font: f})
 			z.lastSpace = false
@@ -4002,6 +4007,47 @@ func inheritFirstLine(c, st, op, np *Style) {
 	if c.Color != st.Color {
 		c.recolor()
 	}
+}
+
+// markerKey names a style of the text of a marker, see markerStyle.
+type markerKey struct {
+	st   *Style
+	ua   bool
+	part int
+}
+
+// markerStyle returns a style of the marker in style st, kept for the
+// next layouts: part 0 of the isolate it is in, 1 of its text, 2 of the
+// line of an outside marker. With ua, st is that of the list item, as no
+// rule styles its ::marker: the properties of ::marker in the UA style
+// sheet are set here, so that no style is made for each marker.
+func (l *layouter) markerStyle(st *Style, ua bool, part int) *Style {
+	k := markerKey{st, ua, part}
+	if c := l.markerSts[k]; c != nil {
+		return c
+	}
+	c := st.inherit()
+	switch part {
+	case 0:
+		if ua {
+			c.UnicodeBidi = "isolate"
+		} else {
+			c.UnicodeBidi = st.UnicodeBidi
+		}
+	case 1:
+		if ua {
+			c.WSCollapse, c.NoWrap, c.TextTransform = "preserve", true, ""
+			c.fx.variant[2] = "tabular-nums"
+		}
+	case 2:
+		// text-align does not apply to it; nor does that of the item.
+		c.Display, c.TextAlign, c.TextAlignLast, c.TextIndent, c.NoWrap = "block", "left", "", css.Px(0), true
+	}
+	if l.markerSts == nil {
+		l.markerSts = map[markerKey]*Style{}
+	}
+	l.markerSts[k] = c
+	return c
 }
 
 // markerBox returns the list item whose inside marker starts the lines of

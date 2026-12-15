@@ -135,6 +135,7 @@ type Box struct {
 	lastBase          float64
 	synthBase         bool // a table without a line in its first row: no baseline for the block around it
 	markerOp          []Op
+	markerLines       *Box     // the line of the text of an outside marker, see outsideMarker
 	through           bool     // an empty block that its margins collapsed through
 	throughY          float64  // where those margins start
 	cleared           bool     // has clearance

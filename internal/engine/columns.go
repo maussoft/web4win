@@ -1508,6 +1508,10 @@ func (p *mcPlacer) markers(k *Box) {
 		op.X += c.dx
 		op.Y += c.dy
 	}
+	if m := k.markerLines; m != nil && len(m.lines) > 0 {
+		c := p.pieces[p.at(m.lines[0].baseline)]
+		shift(m, c.dx, c.dy)
+	}
 }
 
 // rows moves the rows of columns of a multi-column container in the

@@ -1159,7 +1159,7 @@ func (cx *cascader) element(c *html.Node, parent *Style, root bool, legend *bool
 			scrolls = true
 			break
 		}
-		hasPseudo = hasPseudo || r.pseudo != "" && !scrollPseudo(r.pseudo) && r.pseudo != "scroll-marker-group"
+		hasPseudo = hasPseudo || r.pseudo != "" && !scrollPseudo(r.pseudo) && r.pseudo != "scroll-marker-group" && r.pseudo != "marker"
 	}
 	if scrolls {
 		states := d.layoutStates
