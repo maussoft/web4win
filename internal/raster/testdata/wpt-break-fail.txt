@@ -368,7 +368,6 @@ css/css-break/table/monolithic-overflow-006.html
 css/css-break/table/oof-static-pos-percentage-height-001.html
 css/css-break/table/oof-static-pos-percentage-height-002.html
 css/css-break/table/oof-static-pos-percentage-height-003.html
-css/css-break/table/overflow-scroll-row.html
 css/css-break/table/overflow-scroll-section.html
 css/css-break/table/repeated-section/abspos-in-monolithic.tentative.html
 css/css-break/table/repeated-section/abspos.tentative.html
@@ -380,12 +379,7 @@ css/css-break/table/repeated-section/forced-break-before-repeated-footer-003.ten
 css/css-break/table/repeated-section/header-after-break.tentative.html
 css/css-break/table/repeated-section/tall-monolithic-after-repeated-header.tentative.html
 css/css-break/table/repeated-section/variable-fragmentainer-size-001.html
-css/css-break/table/sections-and-captions-mixed-order.html
-css/css-break/table/specified-block-size-007.html
 css/css-break/table/table-cell-expansion-002.html
-css/css-break/table/table-col-paint-htb-ltr.html
-css/css-break/table/table-col-paint-vlr-rtl.html
-css/css-break/table/table-col-paint-vrl-rtl.html
 css/css-break/table/table-collapsed-borders-paint-at-boundary.tentative.html
 css/css-break/table/table-collapsed-borders-paint-htb-ltr.html
 css/css-break/table/table-collapsed-borders-paint-vlr-rtl.html
@@ -394,12 +388,6 @@ css/css-break/table/table-fragmentation-003a-print.html
 css/css-break/table/table-fragmentation-003b-print.html
 css/css-break/table/table-fragmentation-003c-print.html
 css/css-break/table/table-fragmentation-003d-print.html
-css/css-break/table/table-row-paint-htb-ltr.html
-css/css-break/table/table-row-paint-vlr-rtl.html
-css/css-break/table/table-row-paint-vrl-rtl.html
-css/css-break/table/table-section-paint-htb-ltr.html
-css/css-break/table/table-section-paint-vlr-rtl.html
-css/css-break/table/table-section-paint-vrl-rtl.html
 css/css-break/tall-content-inside-constrained-block-003.tentative.html
 css/css-break/tall-content-inside-constrained-block-004.tentative.html
 css/css-break/tall-content-inside-constrained-block-005.tentative.html

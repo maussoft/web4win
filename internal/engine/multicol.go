@@ -240,6 +240,7 @@ func avoidBreak(v string) bool {
 
 // inPieces paints a block that columns break: each piece in its column.
 func (p *painter) inPieces(b *Box, paint func()) {
+	defer func() { p.fragD = Point{} }()
 	const far = 1e7
 	for _, f := range b.colFrags {
 		if f.clone {
@@ -247,6 +248,7 @@ func (p *painter) inPieces(b *Box, paint func()) {
 			y, h := b.y, b.h
 			b.x, b.y = b.x+f.dx, f.top+b.b[0]+b.p[0]
 			b.h = max(0, f.bottom-f.top-b.b[0]-b.p[0]-b.b[2]-b.p[2])
+			p.fragD = Point{f.dx, b.y - y}
 			paint()
 			b.x, b.y, b.h = b.x-f.dx, y, h
 			continue
@@ -275,6 +277,7 @@ func (p *painter) inPieces(b *Box, paint func()) {
 		p.pushClip(clip)
 		b.x, b.y = b.x+dx, b.y+dy
 		growBox(b, end, grow)
+		p.fragD = Point{dx, dy}
 		paint()
 		growBox(b, end, -grow)
 		b.x, b.y = b.x-dx, b.y-dy

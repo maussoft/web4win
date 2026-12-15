@@ -29,6 +29,7 @@ type painter struct {
 	inText  bool    // painting text and its decorations
 	inFrag  bool    // painting a piece of a block that columns break
 	tfClip  *Rect   // the column of the piece of a transformed box painted, see Box.tfFrags
+	fragD   Point   // how far the piece painted moved, see inPieces
 	// The size of the user space of SVG content that clips or masks a
 	// box, which its percentages are of; see svgPct.
 	svgVP [2]float64
@@ -1821,6 +1822,8 @@ func (p *painter) background(b *Box) {
 		}
 		rects, cells := tablePartCells(b)
 		for i, c := range rects {
+			// Its cells move with the piece of it painted.
+			c.X, c.Y = c.X+p.fragD.X, c.Y+p.fragD.Y
 			// In the border shape of the cell, if it has one.
 			end := func() {}
 			if k := cells[i]; k != nil {
