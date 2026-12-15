@@ -1,11 +1,4 @@
 # The reftests of css/css-variables in the Web Platform Tests that fail, see runWPT.
-css/css-variables/variable-declaration-14.html
-css/css-variables/variable-declaration-24.html
-css/css-variables/variable-declaration-25.html
-css/css-variables/variable-declaration-53.html
-css/css-variables/variable-declaration-54.html
-css/css-variables/variable-declaration-55.html
-css/css-variables/variable-reference-15.html
 css/css-variables/variable-reference-18.html
 css/css-variables/variable-supports-20.html
 css/css-variables/wide-keyword-fallback-002.html

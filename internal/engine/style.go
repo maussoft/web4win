@@ -774,7 +774,7 @@ func sideIndex(name string) int {
 func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	if strings.Contains(v, "var(") {
 		r, ok := resolveVars(v, s.Vars, 0)
-		if !ok {
+		if !ok || !strings.HasPrefix(prop, "--") && !substitutedValid(prop, r) {
 			// Invalid at computed-value time: inherited or initial.
 			v = "unset"
 		} else {
