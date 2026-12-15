@@ -235,20 +235,23 @@ func (f *floats) space(y, h, x0, x1 float64) (float64, float64) {
 	return f.room(y, h, x0, x1, false)
 }
 
+// shaped tells whether a float has shape-outside.
+func (f *floats) shaped() bool {
+	if f == nil {
+		return false
+	}
+	for _, fb := range f.list {
+		if fb.shape != nil {
+			return true
+		}
+	}
+	return false
+}
+
 // lineSpace is space for a line box: a float with shape-outside leaves
 // the room beside its float area, not its margin box.
 func (f *floats) lineSpace(y, h, x0, x1 float64) (float64, float64) {
-	if f == nil {
-		return x0, x1
-	}
-	shaped := false
-	for _, fb := range f.list {
-		if fb.shape != nil {
-			shaped = true
-			break
-		}
-	}
-	if !shaped {
+	if !f.shaped() {
 		return f.room(y, h, x0, x1, false)
 	}
 	h = max(h, 0.01)

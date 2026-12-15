@@ -1823,6 +1823,7 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 		shift(k, dx, dy)
 	}
 	tryH := strutH       // the height the line is taken to have beside floats
+	retries := 0         // how many times the line was laid out again beside a shape
 	hyphRun := 0         // the lines in a row that end with a hyphen, for hyphenate-limit-lines
 	afterForced := false // the line before ends with a forced break
 	// The breaks that keep-all forbids are taken only in text that has
@@ -2309,11 +2310,17 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 		}
 		ln := finish()
 		l.lineWrap, l.ellLine = nil, false
-		if ln != nil && ln.h > tryH+0.01 && fl != nil && len(fl.list) > 0 {
+		// Beside a float with shape-outside the room changes with the
+		// height of the line, both ways: a line laid out again in less
+		// room can come out lower and have more.
+		shapedRetry := fl.shaped() && ln != nil && math.Abs(ln.h-tryH) > 0.01 && retries < 4
+		if ln != nil && (ln.h > tryH+0.01 || shapedRetry) && fl != nil && len(fl.list) > 0 {
 			// The line is taller than was thought: if the floats leave
 			// less room over its height, lay it out again in that room.
-			if nx0, nx1 := fl.lineSpace(y, ln.h, b.x, b.x+b.w); nx0 > x0+0.01 || nx1 < x1-0.01 {
+			nx0, nx1 := fl.lineSpace(y, ln.h, b.x, b.x+b.w)
+			if nx0 > x0+0.01 || nx1 < x1-0.01 || shapedRetry && (nx0 < x0-0.01 || nx1 > x1+0.01) {
 				tryH = ln.h
+				retries++
 				pos = start
 				continue
 			}
@@ -2376,7 +2383,7 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 				}
 			}
 		}
-		tryH = strutH
+		tryH, retries = strutH, 0
 		first, afterForced = false, forced
 		if endsHyphen(items, li) && !forced && pos < len(items) {
 			hyphRun++
