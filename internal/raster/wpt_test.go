@@ -211,6 +211,16 @@ func TestWPTTransforms(t *testing.T) {
 	runWPT(t, "css/css-transforms", "testdata/wpt-transforms-fail.txt")
 }
 
+// TestWPTShapes runs the reftests of css/css-shapes, see runWPT.
+func TestWPTShapes(t *testing.T) {
+	runWPT(t, "css/css-shapes", "testdata/wpt-shapes-fail.txt")
+}
+
+// TestWPTMotion runs the reftests of css/motion, see runWPT.
+func TestWPTMotion(t *testing.T) {
+	runWPT(t, "css/motion", "testdata/wpt-motion-fail.txt")
+}
+
 // runWPT renders each reftest under dir and its reference and compares
 // them. The tests that fail are listed in the file fails; the test fails
 // when another one fails, and logs the listed ones that pass.
