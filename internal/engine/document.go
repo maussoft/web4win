@@ -564,6 +564,19 @@ func (p *Page) ReplaceCanvas(n *html.Node, img image.Image) bool {
 		}
 	}
 	d.canvases[n] = img
+	// A repaint paints it too, see Page.Repaint.
+	var walk func(b *Box)
+	walk = func(b *Box) {
+		if b.img == old {
+			b.img = img
+		}
+		for _, k := range b.kids {
+			walk(k)
+		}
+	}
+	if p.boxes != nil {
+		walk(p.boxes)
+	}
 	return true
 }
 

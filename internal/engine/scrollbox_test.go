@@ -2,6 +2,7 @@ package engine
 
 import (
 	"fmt"
+	"image"
 	"testing"
 
 	"github.com/maussoft/web4win/internal/css"
@@ -240,5 +241,22 @@ func TestScrollerInFrame(t *testing.T) {
 	}
 	if r, _ := fillOf(p, lime); r.Y != 10+100-60 {
 		t.Errorf("lime at %v", r)
+	}
+}
+
+// A repaint shows what was drawn on a canvas since the layout.
+func TestRepaintCanvas(t *testing.T) {
+	d := ParseString(`<!doctype html><canvas id=c width=20 height=10></canvas>`, "http://example.com/")
+	c := elemByID(d, "c")
+	d.SetCanvas(c, image.NewRGBA(image.Rect(0, 0, 20, 10)))
+	p := d.Render(fakeFonts{}, 400, 300, 1)
+	drawn := image.NewRGBA(image.Rect(0, 0, 20, 10))
+	if !p.ReplaceCanvas(c, drawn) {
+		t.Fatal("the canvas was not replaced")
+	}
+	for _, op := range p.Repaint().Ops {
+		if op.Kind == OpImage && op.Img != drawn {
+			t.Error("the repaint shows the canvas as it was")
+		}
 	}
 }
