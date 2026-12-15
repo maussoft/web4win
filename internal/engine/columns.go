@@ -124,6 +124,7 @@ type mcSeg struct {
 	trimStart, trimEnd bool
 	h                  float64 // the height of the columns it is cut into
 	over               float64 // how far boxes without content reach that overflow a box of a definite height
+	loose              bool    // breaks go where orphans and widows avoid them, see mcRows
 }
 
 // startTrim returns how much text-box-trim trims from the content of a
@@ -934,7 +935,7 @@ func (s *mcSeg) columns(h float64) ([]float64, float64, int) {
 	// earlier line of its block when orphans and widows ask for it and
 	// that can be, and whether they allow it.
 	lineBreak := func(i int, u mcUnit) (float64, bool) {
-		if u.kind != uLine || u.lines <= 1 || len(starts) == s.discardAt {
+		if u.kind != uLine || u.lines <= 1 || len(starts) == s.discardAt || s.loose {
 			return u.breakY, true // what is discarded does not count
 		}
 		j := u.line
@@ -1638,6 +1639,16 @@ func (l *layouter) mcRows(b *Box, m *multicol, segs []mcSeg, cssH, avail float64
 				if h > room {
 					h = room
 					starts, _, _ = s.columns(h)
+				}
+				if !endsRow(starts) && !wrap && !cut {
+					// Breaks that orphans and widows avoid are better
+					// than columns after the last.
+					s.loose = true
+					if loose, _, _ := s.columns(h); len(loose) < len(starts) {
+						starts = loose
+					} else {
+						s.loose = false
+					}
 				}
 			}
 			if st.Clamp.On && st.Clamp.discard && len(starts) > n && math.IsInf(r.discard, 1) {
