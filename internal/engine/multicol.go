@@ -318,14 +318,14 @@ func (p *painter) columnRules(b *Box) {
 // columns below each other, the row gaps and the spanners between them.
 func (m *multicol) gapLines(x0 float64, st *Style) []*gapLine {
 	rtl := st.Direction == "rtl"
-	// A row of columns has the columns of column-count, when given, and
-	// else those that the content of a row fills.
-	full := m.n
-	if st.Cols.Count == 0 {
-		full = 0
-		for _, s := range m.sets {
-			full = max(full, s.cols)
-		}
+	// Each row of columns has the gaps of the row with the most columns,
+	// and of column-count, when given.
+	full := 0
+	if st.Cols.Count > 0 {
+		full = m.n
+	}
+	for _, s := range m.sets {
+		full = max(full, s.cols)
 	}
 	var out []*gapLine
 	var cols []*gapLine // the column gaps of the rows of columns so far
@@ -350,7 +350,7 @@ func (m *multicol) gapLines(x0 float64, st *Style) []*gapLine {
 			rowIdx++
 			out = append(out, row)
 		}
-		n := max(s.cols, full)
+		n := full
 		for i := 1; i < n; i++ {
 			if i > len(cols) {
 				// In the middle of the gap.
@@ -368,9 +368,11 @@ func (m *multicol) gapLines(x0 float64, st *Style) []*gapLine {
 					// The row gap crosses it.
 					g.joins = append(g.joins, &gapJoin{w: s.gapAbove, crosses: []*gapLine{row}, lo: colX(i - 1), hi: colX(i-1) + m.gap})
 				} else {
-					// What is between, as a spanner, lies across it.
+					// What is between, as a spanner, lies across it, unless
+					// it is beside the container, between overflow columns.
+					in := colX(i-1)+m.gap/2 < m.fullW
 					g.joins = append(g.joins, &gapJoin{flanked: true})
-					g.segs = append(g.segs, gapSegment{s: prev, e: s.top, split: true, occ: [2]bool{true, true}})
+					g.segs = append(g.segs, gapSegment{s: prev, e: s.top, split: in, occ: [2]bool{in, in}})
 					g.joins = append(g.joins, &gapJoin{flanked: true})
 				}
 			}
