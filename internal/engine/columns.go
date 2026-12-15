@@ -2457,7 +2457,7 @@ func absInColumns(b *Box) {
 	}
 	if cb.kind == kInline {
 		if _, pieces, _ := inlineCB(cb, true); pieces != nil {
-			pl := mcPlacer{pieces: pieces, atomic: map[*Box]int{}}
+			pl := mcPlacer{owner: colContext(cb), pieces: pieces, atomic: map[*Box]int{}}
 			relShift(b, -1)
 			pl.flow(b)
 			relShift(b, 1)
@@ -2732,9 +2732,10 @@ func stitch(ps []colPiece, top, bot float64) float64 {
 
 // colContext returns the multi-column container whose columns the
 // absolutely positioned boxes that cb is the containing block of go in:
-// the one whose content cb is in, unless a box that does not break, an
-// inline box or a spanner is between them. A spanner of one in the
-// columns of another is in those.
+// the one whose content cb is in, also through the inline containing
+// blocks of absolutely positioned boxes, unless a box that does not
+// break or a spanner is between them. A spanner of one in the columns
+// of another is in those.
 func colContext(cb *Box) *Box {
 	var path []*Box
 	for p := cb; p != nil; {
@@ -2747,7 +2748,7 @@ func colContext(cb *Box) *Box {
 			if p.st.Position != "absolute" {
 				return nil
 			}
-			if p = absCB(p); p == nil || p.kind == kInline {
+			if p = absCB(p); p == nil {
 				return nil
 			}
 			continue
