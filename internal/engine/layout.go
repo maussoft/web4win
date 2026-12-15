@@ -57,6 +57,10 @@ type layouter struct {
 	roomW         float64            // and the room for its margin box in its inline axis
 	frameH        map[*Box]float64   // the heights of their containing blocks in their own frames, or -1
 	pvw, pvh      float64            // the size of the viewport on the page, where vw and vh are that of the frame of the page
+	// How far ruby over the first line of a block lowers its baseline
+	// under an initial letter raised above it, which takes that room
+	// from the lines the letter pushes down, see alignLetter.
+	letterUp map[*Box]float64
 }
 
 func (l *layouter) font(st *Style) Font {

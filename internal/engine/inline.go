@@ -1803,6 +1803,28 @@ func (l *layouter) saveInline(b *Box, fl *floats) func() {
 // breakLines lays out the inline content of b in lines, which break as
 // if their room were cut narrower, for text-wrap: balance.
 func (l *layouter) breakLines(b *Box, fl *floats, cut float64) float64 {
+	if !slices.ContainsFunc(b.kids, func(k *Box) bool { return k.pseudo == "first-letter" && k.st.letterPush > 0 }) {
+		return l.fitBreakLines(b, fl, cut)
+	}
+	// An initial letter raised above the first line: when ruby makes the
+	// line taller, the lines are laid out again pushed down less.
+	restore := l.saveInline(b, fl)
+	if l.letterUp == nil {
+		l.letterUp = map[*Box]float64{}
+	}
+	l.letterUp[b] = 0
+	h := l.fitBreakLines(b, fl, cut)
+	if up := l.letterUp[b]; up > 0 {
+		restore()
+		l.letterUp[b] = -up
+		h = l.fitBreakLines(b, fl, cut)
+	}
+	delete(l.letterUp, b)
+	return h
+}
+
+// fitBreakLines is breakLines with the lines fitted by text-fit.
+func (l *layouter) fitBreakLines(b *Box, fl *floats, cut float64) float64 {
 	fs := textFit(b, fl)
 	if fs == nil || fs.fit.Lines != fitConsistent {
 		return l.fitLines(b, fl, cut, fs)
@@ -1853,6 +1875,9 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 				y = fl.letterClear(it.box, y)
 			}
 			y += it.box.st.letterPush
+			if up := l.letterUp[b]; up < 0 {
+				y += up
+			}
 			break
 		}
 		if it.kind != itOpen && it.kind != itClose && it.kind != itAbs && (it.kind != itSpace || !it.collapsible) {
@@ -4168,6 +4193,11 @@ func (l *layouter) alignLetter(b *Box, ln *line, items []item, fl *floats) {
 		dy := ln.baseline - ln.y - ((lh-(a+d))/2 + a)
 		if dy <= 0.01 {
 			return
+		}
+		if up, ok := l.letterUp[b]; ok && up == 0 && k.st.letterPush > 0 {
+			// The lines go up into the room the letter takes above
+			// them, and are laid out again, see breakLines.
+			l.letterUp[b] = min(dy, k.st.letterPush)
 		}
 		shift(k, 0, dy)
 		for i := range fl.list {
