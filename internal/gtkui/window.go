@@ -60,6 +60,7 @@ type Window struct {
 	drawing     bool // frame is to be called
 	quit        bool
 	render      *time.Timer
+	renderSoon  bool // render is to call RenderLoaded
 
 	// Functions that GTK calls. The binding keeps one of each pointer, of
 	// which there can be no more than 2000.
@@ -69,6 +70,7 @@ type Window struct {
 	answer                   func(result uintptr)
 	onItem                   func(gio.SimpleAction, uintptr)
 	onMenuClosed             func(gtk.Popover)
+	dialog                   dialogFuncs
 
 	mu    sync.Mutex
 	queue []func()
@@ -275,11 +277,20 @@ func (w *Window) runPosted() {
 	}
 }
 
-// RenderSoon implements app.Window.
+// RenderSoon implements app.Window. Calls while it waits do not make it
+// wait longer, so that what changes all the time, as an animation, shows.
 func (w *Window) RenderSoon() {
 	const wait = 120 * time.Millisecond
+	if w.renderSoon {
+		return
+	}
+	w.renderSoon = true
+	render := func() {
+		w.renderSoon = false
+		w.b.RenderLoaded()
+	}
 	if w.render == nil {
-		w.render = time.AfterFunc(wait, func() { w.Post(w.b.RenderLoaded) })
+		w.render = time.AfterFunc(wait, func() { w.Post(render) })
 	} else {
 		w.render.Reset(wait)
 	}

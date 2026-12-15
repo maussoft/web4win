@@ -307,25 +307,28 @@ func (p *Page) installTimers(n *goja.Object) {
 		p.nextID++
 		id := p.nextID
 		d := time.Duration(ms * float64(time.Millisecond))
-		var fire func()
-		fire = func() {
-			p.post(func() {
-				if _, live := p.timers[id]; !live {
-					return
-				}
-				if !repeat {
-					delete(p.timers, id)
-				}
-				p.run("timer", func() error {
-					_, err := f(goja.Undefined(), args...)
-					return err
-				})
-				if t, live := p.timers[id]; live && repeat {
-					t.Reset(d)
-				}
+		var tick func()
+		tick = func() {
+			if p.paused > 0 {
+				// It goes on when the dialog is answered, see modal.
+				p.later = append(p.later, tick)
+				return
+			}
+			if _, live := p.timers[id]; !live {
+				return
+			}
+			if !repeat {
+				delete(p.timers, id)
+			}
+			p.run("timer", func() error {
+				_, err := f(goja.Undefined(), args...)
+				return err
 			})
+			if t, live := p.timers[id]; live && repeat {
+				t.Reset(d)
+			}
 		}
-		p.timers[id] = time.AfterFunc(d, fire)
+		p.timers[id] = time.AfterFunc(d, func() { p.post(tick) })
 		return vm.ToValue(id)
 	}
 	clear := func(c goja.FunctionCall) goja.Value {

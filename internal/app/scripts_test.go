@@ -1,6 +1,7 @@
 package app
 
 import (
+	"image/color"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -224,4 +225,58 @@ func TestCanvasShows(t *testing.T) {
 		}
 	}
 	t.Error("the canvas does not show what was drawn")
+}
+
+func TestPageDialogs(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		w.Write([]byte(`<!doctype html><title>t</title><script>alert('hi'); document.title = confirm('sure?') + ' ' + prompt('name', 'x')</script>`))
+	}))
+	t.Cleanup(srv.Close)
+	f := &fixture{t: t, w: &fakeWindow{queue: make(chan func(), 1000), pick: -1, answer: "bob"}, v: &fakeView{}, a: &fakeAddress{}, base: srv.URL}
+	f.v.W, f.v.H = 800, 600
+	f.Browser = New(f.w, f.v, f.a, &fakeList{}, browser.OpenHistory(""), fetch.New())
+	f.NewTab(srv.URL+"/", 0, true)
+	f.loaded()
+	f.wait("the scripts", func() bool { return f.cur.doc.Title == "true bob" })
+	host := strings.TrimPrefix(srv.URL, "http://")
+	if want := host + " says: hi," + host + " says: sure?," + host + " says: name"; strings.Join(f.w.dialogs, ",") != want {
+		t.Errorf("dialogs %q, want %q", f.w.dialogs, want)
+	}
+}
+
+// A canvas that is drawn on again shows on the page without laying it out.
+func TestCanvasRepaints(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		w.Write([]byte(`<!doctype html><canvas id=c width=20 height=10></canvas><script>var ctx = c.getContext('2d'); ctx.fillRect(0, 0, 5, 5);
+onclick = () => { ctx.fillStyle = 'red'; ctx.fillRect(0, 0, 5, 5); }</script>`))
+	}))
+	t.Cleanup(srv.Close)
+	f := &fixture{t: t, w: &fakeWindow{queue: make(chan func(), 1000), pick: -1}, v: &fakeView{}, a: &fakeAddress{}, base: srv.URL}
+	f.v.W, f.v.H = 800, 600
+	f.Browser = New(f.w, f.v, f.a, &fakeList{}, browser.OpenHistory(""), fetch.New())
+	f.NewTab(srv.URL+"/", 0, true)
+	f.loaded()
+	f.wait("the scripts", func() bool { return f.cur.jsDirty })
+	f.Render(true)
+	page := f.v.Page()
+	shown := func() color.Color {
+		for _, op := range f.v.Page().Ops {
+			if op.Kind == engine.OpImage && op.Img != nil && op.Img.Bounds().Dx() == 20 {
+				return op.Img.At(1, 1)
+			}
+		}
+		return nil
+	}
+	if r, _, _, a := shown().RGBA(); r != 0 || a != 0xffff {
+		t.Fatalf("the canvas shows %v", shown())
+	}
+	f.cur.js.Dispatch(f.cur.doc.Root, "click", nil)
+	if r, _, _, _ := shown().RGBA(); r != 0xffff {
+		t.Errorf("the canvas shows %v after it was drawn on", shown())
+	}
+	if f.v.Page() != page || f.cur.jsDirty {
+		t.Error("the page was laid out again")
+	}
 }

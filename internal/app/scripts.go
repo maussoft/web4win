@@ -1,6 +1,7 @@
 package app
 
 import (
+	"image"
 	"maps"
 	"net/url"
 	"strconv"
@@ -125,10 +126,44 @@ func (h *scriptHost) Submit(form, submitter *html.Node) {
 	}
 }
 
-func (h *scriptHost) Alert(msg string) {
-	if h.live() {
-		h.t.setStatus(strings.Join(strings.Fields(msg), " "))
+// Drawn shows what the scripts drew on a canvas on the page shown,
+// without laying it out again.
+func (h *scriptHost) Drawn(n *html.Node, img image.Image) bool {
+	if !h.live() || !h.t.active() {
+		return false
 	}
+	p := h.t.b.view.Page()
+	if p == nil || p.Doc != h.doc || !p.ReplaceCanvas(n, img) {
+		return false
+	}
+	h.t.b.view.SetPage(p, true)
+	return true
+}
+
+// Fonts are those of the window, which draw the text of canvases.
+func (h *scriptHost) Fonts() engine.FontSource { return h.t.b.win.Fonts() }
+
+func (h *scriptHost) Alert(msg string) { h.dialog(msg, false, false, "") }
+
+func (h *scriptHost) Confirm(msg string) bool {
+	_, ok := h.dialog(msg, true, false, "")
+	return ok
+}
+
+func (h *scriptHost) Prompt(msg, value string) (string, bool) {
+	return h.dialog(msg, true, true, value)
+}
+
+// dialog shows a dialog of the page, titled by its host as browsers do.
+func (h *scriptHost) dialog(msg string, cancel, input bool, value string) (string, bool) {
+	if !h.live() {
+		return "", false
+	}
+	title := Name
+	if u, err := url.Parse(h.doc.URL); err == nil && u.Host != "" {
+		title = u.Host + " says"
+	}
+	return h.t.b.win.PageDialog(title, msg, cancel, input, value)
 }
 
 func (h *scriptHost) Viewport() (w, hh, sx, sy float64) {

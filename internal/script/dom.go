@@ -603,8 +603,22 @@ func (p *Page) install() {
 		return goja.Undefined()
 	})
 	set("alert", func(c goja.FunctionCall) goja.Value {
-		p.host.Alert(str(c, 0))
+		p.modal(func() { p.host.Alert(str(c, 0)) })
 		return goja.Undefined()
+	})
+	set("confirm", func(c goja.FunctionCall) goja.Value {
+		ok := false
+		p.modal(func() { ok = p.host.Confirm(str(c, 0)) })
+		return vm.ToValue(ok)
+	})
+	set("prompt", func(c goja.FunctionCall) goja.Value {
+		var v string
+		ok := false
+		p.modal(func() { v, ok = p.host.Prompt(str(c, 0), str(c, 1)) })
+		if !ok {
+			return goja.Null()
+		}
+		return vm.ToValue(v)
 	})
 	set("log", func(c goja.FunctionCall) goja.Value {
 		p.log(str(c, 0), str(c, 1))

@@ -9,6 +9,7 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
+	"image"
 	"log/slog"
 	"strings"
 	"sync"
@@ -48,7 +49,12 @@ type Host interface {
 	SetURL(url string)
 	// Submit sends a form, as a submit button does.
 	Submit(form, submitter *html.Node)
+	// Alert, Confirm and Prompt show a dialog and return when the user
+	// answered it; the window goes on painting meanwhile, see Page.modal.
+	// Prompt returns false when it is cancelled.
 	Alert(msg string)
+	Confirm(msg string) bool
+	Prompt(msg, value string) (string, bool)
 	// Viewport returns the size of the viewport and the scroll position,
 	// in CSS pixels.
 	Viewport() (w, h, sx, sy float64)
@@ -58,6 +64,20 @@ type Host interface {
 	Rect(n *html.Node) (x, y, w, h float64, ok bool)
 	// Focus puts the focus in an element; nil takes it to the page.
 	Focus(n *html.Node)
+}
+
+// FontHost is a Host that has fonts, which draw the text of canvases.
+// Without them the fonts of the last layout of the document do.
+type FontHost interface {
+	Fonts() engine.FontSource
+}
+
+// CanvasHost is a Host that shows what scripts drew on a canvas without
+// laying out the page again.
+type CanvasHost interface {
+	// Drawn shows img on canvas n. It is false when the page has to be
+	// laid out again for it, as when nothing shows the canvas yet.
+	Drawn(n *html.Node, img image.Image) bool
 }
 
 // Page runs the scripts of a document.
@@ -77,9 +97,11 @@ type Page struct {
 	observed bool // a MutationObserver observes
 	quiet    int  // see hush
 
-	names      []name // the globals of ids, see named.go
-	canvases   map[*html.Node]*canvas
-	namesStale bool // they are to be set again
+	names       []name // the globals of ids, see named.go
+	canvases    map[*html.Node]*canvas
+	canvasDirty bool                        // a canvas was drawn on, see publishCanvases
+	rgbas       map[image.Image]*image.RGBA // see rgbaOf
+	namesStale  bool                        // they are to be set again
 
 	dirty, values bool // see Host.Changed
 	sheets        bool // a <style> or <link> changed
@@ -97,7 +119,12 @@ type Page struct {
 	ranges []weak.Pointer[liveRange] // see range.go
 	iters  []weak.Pointer[nodeIter]
 
-	timers  map[int]*time.Timer
+	timers map[int]*time.Timer
+	stop   *time.Timer // stops a script that runs too long, see run
+	// While a dialog waits for the user, what would run JavaScript
+	// waits for it, see modal.
+	paused  int
+	later   []func()
 	nextID  int
 	pending int // requests not answered yet
 
@@ -156,11 +183,16 @@ func (p *Page) run(what string, f func() error) {
 	if p.closed {
 		return
 	}
+	if p.paused > 0 {
+		p.later = append(p.later, func() { p.run(what, f) })
+		return
+	}
 	p.depth++
 	var stop *time.Timer
 	if p.depth == 1 {
 		vm := p.vm
 		stop = time.AfterFunc(limit, func() { vm.Interrupt(errors.New("the script ran too long")) })
+		p.stop = stop
 	}
 	err := func() (err error) {
 		defer func() {
@@ -175,6 +207,7 @@ func (p *Page) run(what string, f func() error) {
 	}()
 	if stop != nil {
 		stop.Stop()
+		p.stop = nil
 		p.vm.ClearInterrupt()
 	}
 	p.depth--
@@ -193,11 +226,13 @@ func (p *Page) run(what string, f func() error) {
 
 // flush tells the host of the changes the scripts made.
 func (p *Page) flush() {
+	if !p.closed {
+		p.publishCanvases()
+	}
 	if p.closed || !p.dirty && !p.values {
 		return
 	}
 	values := p.values
-	p.publishCanvases()
 	if p.dirty && !p.restyled {
 		p.doc.Changed(p.sheets)
 	}
@@ -362,6 +397,33 @@ func (p *Page) Eval(code string) (string, error) {
 		return nil
 	})
 	return out, err
+}
+
+// modal shows a dialog with f, which returns when the user answered it.
+// The window runs what is posted meanwhile, to stay painted: the page
+// first shows what the scripts changed, and what would run its scripts
+// waits until the dialog is answered, as does the time limit of the
+// script that shows it.
+func (p *Page) modal(f func()) {
+	p.flush()
+	p.paused++
+	if p.stop != nil {
+		p.stop.Stop()
+	}
+	defer func() {
+		p.paused--
+		if p.stop != nil && p.depth > 0 {
+			p.stop.Reset(limit)
+		}
+		if p.paused == 0 {
+			later := p.later
+			p.later = nil
+			for _, f := range later {
+				p.post(f)
+			}
+		}
+	}()
+	f()
 }
 
 // post runs f on the thread of the page, unless the page is closed by then.

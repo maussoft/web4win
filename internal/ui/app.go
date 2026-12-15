@@ -47,6 +47,8 @@ type App struct {
 	b        *app.Browser
 	hover    stripHit
 	tracking bool
+	// The render timer is to call RenderLoaded, see RenderSoon.
+	renderSoon bool
 
 	mu    sync.Mutex
 	queue []func()
@@ -204,6 +206,7 @@ func (a *App) events(start string) {
 	})
 	on.WmTimer(timerRender, func() {
 		a.wnd.Hwnd().KillTimer(timerRender)
+		a.renderSoon = false
 		a.b.RenderLoaded()
 	})
 	a.back.On().BnClicked(func() { a.b.Run(app.CmdBack) })
@@ -297,8 +300,14 @@ func (a *App) sbText(part int, s string) {
 
 // ---- app.Window ----
 
-// RenderSoon implements app.Window.
-func (a *App) RenderSoon() { a.wnd.Hwnd().SetTimer(timerRender, 120) }
+// RenderSoon implements app.Window. Calls while it waits do not make it
+// wait longer, so that what changes all the time, as an animation, shows.
+func (a *App) RenderSoon() {
+	if !a.renderSoon {
+		a.renderSoon = true
+		a.wnd.Hwnd().SetTimer(timerRender, 120)
+	}
+}
 
 // Fonts implements app.Window.
 func (a *App) Fonts() engine.FontSource {
