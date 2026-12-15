@@ -224,7 +224,7 @@ func newTabWidget() *tabWidget {
 
 // style is for the widgets of this program, in the colours of the theme.
 const style = `
-.field, .field text { background: white; color: black; caret-color: black; }
+.field, .field textview, .field text { background: white; color: black; caret-color: black; }
 entry.field { min-height: 0; padding: 0; margin: 0; border: none; border-radius: 0; box-shadow: none; outline: none; }
 .tabs { padding: 6px 8px 0 8px; background-color: alpha(currentColor, 0.12); }
 .tab { padding: 5px 6px 5px 12px; border-radius: 8px 8px 0 0; min-height: 20px; }

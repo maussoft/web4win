@@ -215,7 +215,7 @@ func (f *field) focus() {
 	if f.text != nil {
 		f.text.GrabFocus()
 	} else {
-		f.entry.GrabFocus()
+		f.entry.GrabFocusWithoutSelecting()
 	}
 }
 

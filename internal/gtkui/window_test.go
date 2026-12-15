@@ -52,6 +52,10 @@ func TestWindow(t *testing.T) {
 
 	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		rw.Header().Set("Content-Type", "text/html")
+		if r.URL.Path == "/form" {
+			fmt.Fprint(rw, `<!doctype html><title>/form</title><form action="/sent"><input name="q" autofocus><textarea name="t">a</textarea></form>`)
+			return
+		}
 		fmt.Fprintf(rw, `<!doctype html><title>%s</title><body style="margin:0;background:#0f0"><a href="/two" style="display:block;height:100px">next</a><div style="height:5000px"></div>`, r.URL.Path)
 	}))
 	defer srv.Close()
@@ -165,6 +169,40 @@ func TestWindow(t *testing.T) {
 	w.b.Run(app.CmdStop)
 	if w.addr.Text() != srv.URL+"/one" {
 		t.Errorf("after Escape again: %q", w.addr.Text())
+	}
+
+	// Text fields are GTK fields over the page.
+	w.b.OpenTyped(srv.URL + "/form")
+	until("the form", title("/form"))
+	if n := len(v.fields.all); n != 2 {
+		t.Fatalf("%d fields", n)
+	}
+	var q, area *field
+	for _, f := range v.fields.all {
+		if f.entry != nil {
+			q = f
+		} else {
+			area = f
+		}
+	}
+	until("the fields", func() bool { return q.widget.GetMapped() })
+	focused := v.FocusFirstField()
+	if f := w.win.GetFocus(); !focused || f == nil || !f.IsAncestor(q.widget) {
+		t.Error("the autofocus field gets no focus")
+	}
+	if r := v.fields.place(q); r.Width < 100 || r.Height < 10 {
+		t.Errorf("the field is at %v", r)
+	}
+	q.entry.SetText("typed")
+	area.text.GetBuffer().SetText("b\nc", -1)
+	v.FlushEdits()
+	if doc := v.Page().Doc; doc.InputValue(q.node) != "typed" || doc.InputValue(area.node) != "b\nc" {
+		t.Errorf("the document has %q and %q", doc.InputValue(q.node), doc.InputValue(area.node))
+	}
+	v.fields.onEnter(*q.entry) // as Enter does
+	until("sending the form", title("/sent"))
+	if !strings.Contains(w.addr.Text(), "q=typed&t=b%0D%0Ac") || len(v.fields.all) != 0 {
+		t.Errorf("sent %q, %d fields are left", w.addr.Text(), len(v.fields.all))
 	}
 
 	// More menus than there can be functions that GTK calls.

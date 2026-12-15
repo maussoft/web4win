@@ -86,6 +86,11 @@ func newView(w *Window) (*view, *gtk.Widget) {
 		v.area.GrabFocus()
 		switch click.GetCurrentButton() {
 		case 1:
+			if c := v.ControlAt(w.pixel(x), w.pixel(y)); c != nil && v.fields.all[c.Node] != nil {
+				// Its padding, around the GTK field.
+				v.fields.all[c.Node].focus()
+				return
+			}
 			v.mouseDown(w.pixel(x), w.pixel(y))
 		case 3:
 			w.commandMenu(w.b.PageMenu(v.LinkAt(w.pixel(x), w.pixel(y))), &v.area.Widget, gdk.Rectangle{X: int32(x), Y: int32(y), Width: 1, Height: 1}, gtk.AlignStartValue)
