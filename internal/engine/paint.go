@@ -1345,7 +1345,7 @@ func (p *painter) deco(fr *frag, ln *line) {
 	if k.st.Visibility != "visible" {
 		return
 	}
-	whole := bw
+	whole, wholePad := bw, pad
 	for s, c := range cut {
 		if c {
 			bw[s], pad[s] = 0, 0
@@ -1366,12 +1366,31 @@ func (p *painter) deco(fr *frag, ln *line) {
 	}
 	g := bgBox{r: r, bw: bw, pad: pad, radii: radii}
 	p.sliceShadows(st, g, cut, false)
-	p.paintBackground(st, g, nil, true, text)
+	if wr, ok := sliceWhole(st, k, r, cut); ok && hasBgImage(st) {
+		// The images of the whole box laid out on one line, cut where
+		// the fragment ends.
+		wg := bgBox{r: wr, bw: whole, pad: wholePad, radii: fitRadii(resolveRadii(st.Radius, wr), wr)}
+		p.pushClip(r)
+		p.paintBackground(st, wg, nil, true, text)
+		p.popClip()
+	} else {
+		p.paintBackground(st, g, nil, true, text)
+	}
 	p.sliceShadows(st, g, cut, true)
 	if !p.sliceBorderImage(st, k, r, whole, cut) {
 		p.borders(st, r, bw, radii)
 	}
 	p.extent(r)
+}
+
+// hasBgImage tells whether the background of st has an image.
+func hasBgImage(st *Style) bool {
+	for _, l := range st.Bg.layers() {
+		if !l.img.none() {
+			return true
+		}
+	}
+	return false
 }
 
 // temit emits an operation of text or its decorations, or of its shadow:

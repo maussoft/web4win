@@ -126,9 +126,25 @@ func isCJK(r rune) bool {
 	return r >= 0x2E80 && r <= 0x9FFF || r >= 0xAC00 && r <= 0xD7AF || r >= 0xF900 && r <= 0xFAFF || r >= 0xFF00 && r <= 0xFFEF || r >= 0x3040 && r <= 0x30FF
 }
 
+// langTag is the language of text of style st.
+func langTag(st *Style) language.Tag {
+	if st.fx.lang != "" {
+		if t, err := language.Parse(st.fx.lang); err == nil {
+			return t
+		}
+	}
+	return language.Und
+}
+
 // transform applies text-transform to s; midWord tells that the text
-// before it ends inside a word.
+// before it ends inside a word. Synthesized small caps are capitals.
 func transform(s string, st *Style, midWord bool) string {
+	return transformText(s, st, midWord, true)
+}
+
+// transformText is transform, with the capitals of synthesized small caps
+// when caps is set.
+func transformText(s string, st *Style, midWord, caps bool) string {
 	if st.TextTransform == "math-auto" {
 		// A text of one character is italic, by the mapping of MathML.
 		if r, n := utf8.DecodeRuneInString(s); n == len(s) && n > 0 {
@@ -150,12 +166,7 @@ func transform(s string, st *Style, midWord bool) string {
 			kana = true
 		}
 	}
-	tag := language.Und
-	if st.fx.lang != "" {
-		if t, err := language.Parse(st.fx.lang); err == nil {
-			tag = t
-		}
-	}
+	tag := langTag(st)
 	switch caseOp {
 	case "uppercase":
 		// With the full mappings (ß is SS) and those of the language.
@@ -199,7 +210,7 @@ func transform(s string, st *Style, midWord bool) string {
 	}
 	// Small caps are made of capitals when the font has none, unless
 	// font-synthesis-small-caps turns that off.
-	if st.SmallCaps && caseOp == "" && st.fx.noSynth&synthSmallCaps == 0 && !st.hasFeature("smcp") {
+	if caps && st.SmallCaps && caseOp == "" && st.fx.noSynth&synthSmallCaps == 0 && !st.hasFeature("smcp") {
 		s = upperCase(tag, s)
 	}
 	if full {
@@ -423,8 +434,11 @@ func (z *itemizer) word(st *Style, f Font, s string, wrap bool) {
 		}
 		break
 	}
+	small := z.l.capsSynth(st)
 	piece := func(end int, breakAfter bool) {
-		if end > start {
+		if end > start && small != nil {
+			z.smallCaps(s[start:end], st, f, small, breakAfter)
+		} else if end > start {
 			t := s[start:end]
 			z.add(item{kind: itText, text: t, st: st, font: f, w: z.width(st, f, t), breakAfter: breakAfter})
 		}
@@ -906,6 +920,33 @@ func noBreakAfter(r rune) bool {
 
 func (z *itemizer) add(it item) { z.items = append(z.items, it) }
 
+// smallCaps adds the text t of style st with synthesized small caps: the
+// letters that have capitals as capitals of the smaller style small.
+func (z *itemizer) smallCaps(t string, st *Style, f Font, small *Style, breakAfter bool) {
+	tag := langTag(st)
+	sf := z.l.font(small)
+	start, lower := 0, false
+	flush := func(end int, last bool) {
+		if end <= start {
+			return
+		}
+		run, rst, rf := t[start:end], st, f
+		if lower {
+			run, rst, rf = upperCase(tag, run), small, sf
+		}
+		z.add(item{kind: itText, text: run, st: rst, font: rf, w: z.width(rst, rf, run), breakAfter: last && breakAfter})
+		start = end
+	}
+	for i, r := range t {
+		// A combining mark goes with the letter before it.
+		if l := upperCase(tag, string(r)) != string(r); l != lower && !unicode.Is(unicode.Mn, r) {
+			flush(i, false)
+			lower = l
+		}
+	}
+	flush(len(t), true)
+}
+
 func (z *itemizer) text(s string, st *Style) {
 	if !z.combine(s, st) {
 		z.plainText(s, st)
@@ -934,7 +975,7 @@ func (z *itemizer) plainText(s string, st *Style) {
 		return
 	}
 	in := s
-	s = transform(s, st, z.midWord)
+	s = transformText(s, st, z.midWord, z.l.capsSynth(st) == nil)
 	if r, _ := utf8.DecodeLastRuneInString(in); in != "" {
 		z.midWord = unicode.IsLetter(r) || unicode.IsDigit(r) || r == '\''
 	}
@@ -3158,11 +3199,11 @@ trail:
 	// margins that have no text of their own on the line have a line
 	// height of 0. A line with a block ellipsis has text: the ellipsis. A
 	// line break has the line height of its own style, when it does not
-	// inherit it.
-	zeroLH := false
+	// inherit it or the line has nothing else.
+	zeroLH, onlyBreak := false, false
 	var withText map[*Box]bool // the boxes with text, nil for the root
 	if l.quirks && !l.ellLine {
-		zeroLH = true
+		zeroLH, onlyBreak = true, true
 		withText = map[*Box]bool{}
 		var open []*Box
 		if l.lineWrap != nil {
@@ -3177,7 +3218,10 @@ trail:
 				if len(open) > 0 {
 					open = open[:len(open)-1]
 				}
+			case it.kind == itAtomic:
+				onlyBreak = false
 			case it.kind == itText || it.kind == itBreak && it.box == nil || it.kind == itSpace && !it.collapsible:
+				onlyBreak = false
 				var in *Box
 				if len(open) > 0 {
 					in = open[len(open)-1]
@@ -3377,7 +3421,7 @@ trail:
 				grow(ea-as-s, ed+as+s)
 			}
 		case itBreak:
-			if ps := parentStyle(os); zeroLH && it.box != nil && (it.box.st.LineHeight != ps.LineHeight || it.box.st.lineFactor != ps.lineFactor || it.box.st.lineZero != ps.lineZero) {
+			if ps := parentStyle(os); zeroLH && it.box != nil && (onlyBreak || it.box.st.LineHeight != ps.LineHeight || it.box.st.lineFactor != ps.lineFactor || it.box.st.lineZero != ps.lineZero) {
 				a, d := half(it.box.st, l.font(it.box.st))
 				s := curShift()
 				grow(a-s, d+s)

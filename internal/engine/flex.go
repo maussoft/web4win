@@ -1465,7 +1465,20 @@ func (l *layouter) flexIntrinsic(b *Box) (float64, float64) {
 	}
 	mn := minLargest
 	if !ax.wrap {
-		mn = size(func(it item) float64 { return it.minC })
+		// Each item at the fraction it wants itself: one that wants
+		// none, as an empty one, does not keep the others from
+		// shrinking to their contributions, as in browsers.
+		mn = gap
+		for i, it := range items {
+			s := it.base
+			switch d := it.minC - it.base - it.outer; {
+			case d > 0:
+				s += d * min(it.grow, 1)
+			case d < 0 && it.scaled > 0:
+				s += d * min(kids[i].st.Shrink, 1)
+			}
+			mn += clampF(s, it.minM, it.maxM) + it.outer
+		}
 	}
 	return mn, mx
 }

@@ -610,8 +610,30 @@ func (p *painter) sliceBorderImage(st *Style, k *Box, r Rect, bw [4]float64, cut
 	if st.BorderImg == nil || st.BorderImg.Source.none() {
 		return false
 	}
-	if cut == [4]bool{} || st.DecoClone || len(k.spanRects) < 2 {
+	whole, ok := sliceWhole(st, k, r, cut)
+	if !ok {
 		return p.borderImage(st, r, bw)
+	}
+	area := borderImageArea(st, whole, bw)
+	// The image reaches out of the box but where it is cut.
+	out := [4]float64{whole.Y - area.Y, area.Right() - whole.Right(), area.Bottom() - whole.Bottom(), whole.X - area.X}
+	for i, c := range cut {
+		if c {
+			out[i] = 0
+		}
+	}
+	p.pushClip(growRect(r, out))
+	ok = p.borderImage(st, whole, bw)
+	p.popClip()
+	return ok
+}
+
+// sliceWhole returns the rectangle of the whole inline box k laid out on
+// one line, placed so that its fragment r on its line is where it is,
+// when box-decoration-break is slice and the box is cut.
+func sliceWhole(st *Style, k *Box, r Rect, cut [4]bool) (Rect, bool) {
+	if cut == [4]bool{} || st.DecoClone || len(k.spanRects) < 2 {
+		return r, false
 	}
 	// Where the fragment is in the whole box: the fragments follow each
 	// other from the start, which is at the right in right-to-left text,
@@ -632,7 +654,7 @@ func (p *painter) sliceBorderImage(st *Style, k *Box, r Rect, bw [4]float64, cut
 		}
 	}
 	if at < 0 {
-		return p.borderImage(st, r, bw)
+		return r, false
 	}
 	before := 0.0
 	for i, s := range k.spanRects {
@@ -644,16 +666,5 @@ func (p *painter) sliceBorderImage(st *Style, k *Box, r Rect, bw [4]float64, cut
 	if vert {
 		whole = Rect{r.X, r.Y - before, r.W, total}
 	}
-	area := borderImageArea(st, whole, bw)
-	// The image reaches out of the box but where it is cut.
-	out := [4]float64{whole.Y - area.Y, area.Right() - whole.Right(), area.Bottom() - whole.Bottom(), whole.X - area.X}
-	for i, c := range cut {
-		if c {
-			out[i] = 0
-		}
-	}
-	p.pushClip(growRect(r, out))
-	ok := p.borderImage(st, whole, bw)
-	p.popClip()
-	return ok
+	return whole, true
 }

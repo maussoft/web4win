@@ -172,7 +172,7 @@ type Box struct {
 	grid              *tableGrid
 	placed            bool           // a float or positioned box that was placed already
 	inlineParent      *Box           // the inline box a float is in, for containing blocks
-	relOf             *Box           // the inline whose relative position a block in it took: its first piece
+	relOf             *Box           // the relative inline that a block in it moves with, its first piece: the containing block for it
 	flowClips         []overflowArea // the overflow clips of the boxes between a relative box and its stacking context
 	clamped           bool           // after the clamp point of a line-clamp container: not painted
 	hoisted           bool           // positioned with a z-index under a positioned box without one: in the stacking context above
@@ -2268,7 +2268,7 @@ func splitInlines(kids []*Box) []*Box {
 					st.Display, st.Position, st.Sticky = "block", "relative", k.st.Sticky
 					st.Top, st.Right, st.Bottom, st.Left = k.st.Top, k.st.Right, k.st.Bottom, k.st.Left
 					st.ZIndex, st.ZAuto = k.st.ZIndex, k.st.ZAuto
-					w := &Box{kind: kBlock, st: st, cssHeight: -1, colSpan: 1, rowSpan: 1, kids: []*Box{c}}
+					w := &Box{kind: kBlock, st: st, cssHeight: -1, colSpan: 1, rowSpan: 1, kids: []*Box{c}, relOf: pieces[0]}
 					c.parent, c = w, w
 				}
 				// It fades and is filtered with the inline too.

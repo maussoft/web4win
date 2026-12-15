@@ -649,16 +649,31 @@ func attr(tag, name string) string {
 	return m[2] + m[3]
 }
 
-// length parses a width or height in CSS pixels; percentages and other
-// units than px count as unknown (0).
+// length parses a width or height in CSS pixels, of px or another
+// absolute unit, or of em at 16px; percentages and other units count as
+// unknown (0).
 func length(s string) float64 {
-	s = strings.TrimSuffix(strings.TrimSpace(s), "px")
+	s = strings.ToLower(strings.TrimSpace(s))
+	f := 1.0
+	for _, u := range lengthUnits {
+		if t, ok := strings.CutSuffix(s, u.name); ok {
+			s, f = t, u.px
+			break
+		}
+	}
 	v, err := strconv.ParseFloat(s, 64)
 	if err != nil || v < 0 {
 		return 0
 	}
-	return v
+	return v * f
 }
+
+// lengthUnits are the units length reads, in CSS pixels; rem before em.
+var lengthUnits = []struct {
+	name string
+	px   float64
+}{{"px", 1}, {"pt", 96.0 / 72}, {"pc", 16}, {"in", 96}, {"cm", 96 / 2.54}, {"mm", 96 / 25.4},
+	{"q", 96 / 101.6}, {"rem", 16}, {"em", 16}}
 
 func viewBox(s string) [4]float64 {
 	var out [4]float64

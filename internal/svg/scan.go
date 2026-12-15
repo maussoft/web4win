@@ -60,6 +60,13 @@ type colorFuncImage struct {
 
 func (c *colorFuncImage) At(x, y int) color.Color { return c.f(x, y) }
 
+// RGBA64At is At, in place of that of the uniform image, which has no
+// colour.
+func (c *colorFuncImage) RGBA64At(x, y int) color.RGBA64 {
+	r, g, b, a := c.f(x, y).RGBA()
+	return color.RGBA64{uint16(r), uint16(g), uint16(b), uint16(a)}
+}
+
 // SetColor sets the paint, a color.Color or a rasterx.ColorFunc.
 func (s *scanner) SetColor(c any) {
 	switch c := c.(type) {

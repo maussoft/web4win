@@ -3205,6 +3205,7 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.Bg.Images = p.Bg.Images
 	case "font":
 		s.FontFamily, s.FontSize, s.FontWeight, s.Italic, s.LineHeight, s.lineFactor = p.FontFamily, p.FontSize, p.FontWeight, p.Italic, p.LineHeight, p.lineFactor
+		s.SmallCaps = p.SmallCaps
 		s.sizeKW, s.monoScaled = p.sizeKW, p.monoScaled
 		s.lineZero = p.lineZero
 		lang := s.fx.lang

@@ -15,10 +15,22 @@ func TestSize(t *testing.T) {
 		{`<svg height="30" viewBox="0,0,20,10">`, 60, 30},
 		{`<svg viewBox="0 0 560 420">`, 560, 420},
 		{`<svg width="100%">`, 300, 150},
+		{`<svg width="30pt" height="1in" viewBox="0 0 1 1">`, 40, 96},
+		{`<svg width="2em" viewBox="0 0 2 1">`, 32, 16},
 	} {
 		if w, h := Size(c.src); w != c.w || h != c.h {
 			t.Errorf("%s: %vx%v, want %vx%v", c.src, w, h, c.w, c.h)
 		}
+	}
+}
+
+// A size in points is not an empty image.
+func TestEmptyUnits(t *testing.T) {
+	if Empty(`<svg width="100pt" height="50pt">`) {
+		t.Error("100pt by 50pt is empty")
+	}
+	if !Empty(`<svg width="0pt" height="50pt">`) {
+		t.Error("0pt by 50pt is not empty")
 	}
 }
 
@@ -259,5 +271,35 @@ func TestRootEffect(t *testing.T) {
 		if a := img.RGBAAt(c.x, c.y).A; a != c.a {
 			t.Errorf("%d, %d: alpha %d, want %d", c.x, c.y, a, c.a)
 		}
+	}
+}
+
+// The content of a mask inherits the fill of the mask, as on go.dev,
+// also through a <use>.
+func TestMaskInheritsFill(t *testing.T) {
+	for _, in := range []string{`<path d="M0 0h50v100H0z"/>`, `<use href="#a"/>`} {
+		src := `<svg width="100" height="100"><defs><path id="a" d="M0 0h50v100H0z"/></defs><mask id="m" fill="#fff">` + in +
+			`</mask><rect width="100" height="100" fill="#00f" mask="url(#m)"/></svg>`
+		img, err := Render(src, 100, 100, color.RGBA{A: 255})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if a, b := img.RGBAAt(25, 50), img.RGBAAt(75, 50); a.B != 255 || b.A != 0 {
+			t.Errorf("%s: %v and %v, want blue and nothing", in, a, b)
+		}
+	}
+}
+
+// A gradient fills a path by the even-odd rule, as in a logo on
+// nodejs.org, which crashed.
+func TestEvenOddGradient(t *testing.T) {
+	src := `<svg width="100" height="100" viewBox="0 0 100 100"><path fill-rule="evenodd" d="M0 0H100V100H0ZM25 25H75V75H25Z" fill="url(#g)"/>` +
+		`<defs><linearGradient id="g" x1="-1.70492e-07" y1="0" x2="100" y2="0" gradientUnits="userSpaceOnUse"><stop stop-color="#f00"/><stop offset="1" stop-color="#00f"/></linearGradient></defs></svg>`
+	img, err := Render(src, 100, 100, color.RGBA{A: 255})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a, b := img.RGBAAt(5, 50), img.RGBAAt(50, 50); a.R < 200 || a.A != 255 || b.A != 0 {
+		t.Errorf("%v at the left and %v in the hole, want red and nothing", a, b)
 	}
 }
