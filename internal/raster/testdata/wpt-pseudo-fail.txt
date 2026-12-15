@@ -3,7 +3,6 @@ css/css-pseudo/first-letter-with-quote.html
 css/css-pseudo/first-letter-with-span.html
 css/css-pseudo/first-line-font-relative-units-001.html
 css/css-pseudo/grammar-error-001.html
-css/css-pseudo/marker-content-017.html
 css/css-pseudo/marker-text-combine-upright-002.html
 css/css-pseudo/marker-text-combine-upright.html
 css/css-pseudo/marker-text-decoration-skip-ink.html

@@ -791,6 +791,21 @@ func (bd *builder) buildNode(n *html.Node, parent *Style) []*Box {
 			c.Display = "inline"
 			b.st = &c
 		}
+		if b.kind != kReplaced && st.isListItem() {
+			// The alternative text of an image is a list item with a
+			// marker, as an element is.
+			b.listNumber = bd.counterValue("list-item")
+			b.markerStr, b.markerCustom = bd.customMarker(st, b.listNumber)
+			if ns.marker != nil {
+				bd.markerStyle(b, n, ns.marker, "marker")
+			}
+			if st.Display != "list-item" && !st.markerOutside() {
+				b.kids = append(bd.inlineMarker(b), b.kids...)
+				for _, k := range b.kids {
+					k.parent = b
+				}
+			}
+		}
 		return []*Box{b}
 	}
 	if n.DataAtom == atom.Fieldset && st.isListItem() && htmlElement(n) {
