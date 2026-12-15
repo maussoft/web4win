@@ -24,10 +24,11 @@ type painter struct {
 	extX    float64
 	extY    float64
 	linkOf  map[*html.Node]string
-	shadow  *Shadow // the text shadow that temit draws
-	allText bool    // collecting the text for background-clip: text
-	inText  bool    // painting text and its decorations
-	inFrag  bool    // painting a piece of a block that columns break
+	shadow  *Shadow  // the text shadow that temit draws
+	allText bool     // collecting the text for background-clip: text
+	inText  bool     // painting text and its decorations
+	inFrag  bool     // painting a piece of a block that columns break
+	piece   *colFrag // that piece
 	// The size of the user space of SVG content that clips or masks a
 	// box, which its percentages are of; see svgPct.
 	svgVP [2]float64

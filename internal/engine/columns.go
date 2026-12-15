@@ -46,6 +46,7 @@ type colFrag struct {
 	top, bottom float64
 	dx, dy      float64
 	grow        float64 // how far it reaches below where the column breaks it, to the end of the column
+	brk         float64 // where the content of the next piece starts, moved as this one; +Inf for none
 	// With box-decoration-break: clone, top and bottom are the edges of
 	// the border box of the piece, which has all its borders.
 	clone bool
@@ -2022,7 +2023,10 @@ func (p *mcPlacer) flow(k *Box) {
 				continue
 			}
 			c.dy += shift
-			f := colFrag{top: math.Inf(-1), bottom: math.Inf(1), dx: c.dx, dy: c.dy}
+			f := colFrag{top: math.Inf(-1), bottom: math.Inf(1), dx: c.dx, dy: c.dy, brk: math.Inf(1)}
+			if i < c1 {
+				f.brk = p.pieces[i+1].s + c.dy
+			}
 			if i > c0 {
 				f.top = c.s + c.dy - shift + c.trim
 			}

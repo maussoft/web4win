@@ -17,6 +17,7 @@ type gapLine struct {
 	row  bool    // a row gap, with the row-rule properties, else a column gap
 	vert bool    // the gap runs vertically in the frame of the rules
 	pos  float64 // the middle of the gap across it, in that frame
+	w    float64 // the width of the gap
 	idx  int     // its place among the gaps of its kind, for the lists of values
 	// along maps a position along the gap to the frame of the rules: it
 	// is size minus the position when rev.
@@ -31,6 +32,9 @@ type gapLine struct {
 	snap  bool   // the rule is put on whole pixels across the gap
 	brk   string // the used rule-break
 	rule  gapRuleAt
+	// gone tells that the gap is not in the piece of a container that
+	// columns break, see fragment: it still takes a value of the lists.
+	gone bool
 }
 
 // gapSegment is a gap segment: the part of a gap between two junctions.
@@ -139,7 +143,7 @@ func gapDecorations(st *Style, kind int, lines []*gapLine) []gapRect {
 		// span the gap too.
 		for i := range g.segs {
 			s := &g.segs[i]
-			s.vis = !s.split || brk == "none"
+			s.vis = (!s.split || brk == "none") && !g.gone
 			switch vis {
 			case "around":
 				s.vis = s.vis && (s.occ[0] || s.occ[1])
@@ -150,7 +154,7 @@ func gapDecorations(st *Style, kind int, lines []*gapLine) []gapRect {
 	}
 	var out []gapRect
 	for _, g := range lines {
-		if g.rule.w <= 0 || len(g.segs) == 0 {
+		if g.rule.w <= 0 || len(g.segs) == 0 || g.gone {
 			continue
 		}
 		a := b2i(g.row)
@@ -308,12 +312,98 @@ func (p *painter) gapRules(b *Box) {
 	if len(lines) == 0 {
 		return
 	}
+	if f := p.piece; f != nil && len(b.colFrags) > 0 && b.lineT == nil && b.geoT == nil {
+		fragmentGaps(lines, f)
+	}
 	// They are in the overflow clip of the container, with its items.
 	if clips(b) {
 		p.pushOverflow(paintClip(b))
 		defer p.popClip()
 	}
 	p.paintGapRules(gapDecorations(b.st, kind, lines), t)
+}
+
+// fragmentGaps fits the gaps of a container that the columns break to
+// its piece f, in the block axis, which runs down the frame of the rules
+// (CSS Gap Decorations 1, 3.6). The gaps across that axis that a break
+// goes through, or that are the last content before a break, are
+// suppressed; those along it end at the edges of the piece, and reach
+// them where a suppressed gap was.
+func fragmentGaps(lines []*gapLine, f *colFrag) {
+	lo, hi, end := f.top, f.bottom, min(f.bottom, f.brk)
+	for _, g := range lines {
+		if !g.vert {
+			s, e := g.pos-g.w/2, g.pos+g.w/2
+			g.gone = s < lo-mcEps || e > hi+mcEps || e >= f.brk-mcEps
+		}
+	}
+	// suppressed tells that the gaps that cross at j are not in the
+	// piece.
+	suppressed := func(j *gapJoin) bool {
+		for _, c := range j.crosses {
+			if !c.gone {
+				return false
+			}
+		}
+		return len(j.crosses) > 0
+	}
+	for _, g := range lines {
+		if !g.vert {
+			continue
+		}
+		// Along the gap, the content of the piece is from k0 to k1,
+		// and its edges are at x0 and x1.
+		x := func(y float64) float64 {
+			if y = y - g.off; g.rev {
+				return g.size - y
+			}
+			return y
+		}
+		k0, k1, x0, x1 := x(lo), x(end), x(lo), x(hi)
+		if g.rev {
+			k0, k1, x0, x1 = k1, k0, x1, x0
+		}
+		// The segments in it, with those next to a junction in it that
+		// is not suppressed.
+		i, j := -1, -1
+		for n, sg := range g.segs {
+			e, s := sg.e, sg.s
+			if n+1 < len(g.segs) && !suppressed(g.joins[n]) {
+				e = g.segs[n+1].s
+			}
+			if n > 0 && !suppressed(g.joins[n-1]) {
+				s = g.segs[n-1].e
+			}
+			if e > k0+mcEps && s < k1-mcEps {
+				if i < 0 {
+					i = n
+				}
+				j = n
+			}
+		}
+		if i < 0 {
+			g.gone = true
+			continue
+		}
+		for n := i; n <= j; n++ {
+			sg := &g.segs[n]
+			sg.s, sg.e = min(max(sg.s, k0), k1), min(max(sg.e, k0), k1)
+		}
+		if i > 0 {
+			g.ends[0] = g.joins[i-1]
+		}
+		if j+1 < len(g.segs) {
+			g.ends[1] = g.joins[j]
+		}
+		g.segs, g.joins = g.segs[i:j+1], g.joins[i:j]
+		first, last := &g.segs[0], &g.segs[len(g.segs)-1]
+		if e := g.ends[0]; e != nil && suppressed(e) && !math.IsInf(x0, 0) {
+			first.s, g.ends[0] = x0, nil
+		}
+		if e := g.ends[1]; e != nil && suppressed(e) && !math.IsInf(x1, 0) {
+			last.e, g.ends[1] = x1, nil
+		}
+	}
 }
 
 // gapLines returns the gaps between the tracks of a grid whose content
@@ -372,7 +462,7 @@ func (g *gridLayout) gapLines(r Rect) []*gapLine {
 			if g.revAxis[axis] {
 				mid = size[axis] - mid
 			}
-			gl := &gapLine{row: row, vert: axis == 0, pos: origin[axis] + mid, idx: n,
+			gl := &gapLine{row: row, vert: axis == 0, pos: origin[axis] + mid, w: hi - lo, idx: n,
 				rev: g.revAxis[other], size: size[other], off: origin[other]}
 			for m, k := range oks {
 				t := oa.tracks[k]
@@ -456,7 +546,7 @@ func (f *flexGaps) gapLines(r Rect) []*gapLine {
 		var gs []*gapLine
 		for i := 0; i+1 < len(ln.items); i++ {
 			lo, hi := ln.items[i][1], ln.items[i+1][0]
-			g := &gapLine{row: f.mainRow, vert: f.row, pos: mainO + phys((lo+hi)/2, f.mainSize, f.mainRev), idx: idx,
+			g := &gapLine{row: f.mainRow, vert: f.row, pos: mainO + phys((lo+hi)/2, f.mainSize, f.mainRev), w: hi - lo, idx: idx,
 				rev: crossWM, size: f.crossSize, off: crossO}
 			idx++
 			s, e := alongCross(ln.pos, ln.pos+ln.cross)
@@ -467,7 +557,7 @@ func (f *flexGaps) gapLines(r Rect) []*gapLine {
 		if li+1 < len(f.lines) {
 			nx := f.lines[li+1]
 			lo, hi := ln.pos+ln.cross, nx.pos
-			g := &gapLine{row: !f.mainRow, vert: !f.row, pos: crossO + phys((lo+hi)/2, f.crossSize, f.crossRev), idx: li,
+			g := &gapLine{row: !f.mainRow, vert: !f.row, pos: crossO + phys((lo+hi)/2, f.crossSize, f.crossRev), w: hi - lo, idx: li,
 				rev: mainWM, size: f.mainSize, off: mainO}
 			crossGaps = append(crossGaps, g)
 		}
