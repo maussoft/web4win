@@ -91,8 +91,27 @@ func paletteOfType(t []byte, n int, dark bool) int {
 	return 0
 }
 
+// colored tells whether the face draws r in color.
+func (f *tsFace) colored(r rune) bool {
+	gid, ok := f.nominal(r)
+	if !ok {
+		return false
+	}
+	if f.palette != nil {
+		if _, ok := f.face.GlyphDataColor(gid); ok {
+			return true
+		}
+	}
+	if len(f.face.BitmapSizes()) > 0 {
+		if _, ok := f.face.GlyphData(gid).(tsfont.GlyphBitmap); ok {
+			return true
+		}
+	}
+	return false
+}
+
 // drawColor draws the glyph gid in its colors with its origin at x, y,
-// when it is a color glyph of version 0 of COLR.
+// when it is a color glyph of COLR.
 func (f *tsFace) drawColor(ct *colorTarget, gid tsfont.GID, x, y int) bool {
 	if f.palette == nil {
 		return false
@@ -103,7 +122,7 @@ func (f *tsFace) drawColor(ct *colorTarget, gid tsfont.GID, x, y int) bool {
 	}
 	layers, ok := g.Paint.(tables.PaintColrLayersResolved)
 	if !ok {
-		return false
+		return f.drawColorV1(ct, gid, g.Paint, x, y)
 	}
 	for _, l := range layers {
 		m := f.mask(tsfont.GID(l.GlyphID))

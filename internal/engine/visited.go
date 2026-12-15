@@ -2,6 +2,7 @@ package engine
 
 import (
 	"net/url"
+	"slices"
 	"strings"
 
 	"golang.org/x/net/html"
@@ -102,7 +103,9 @@ func (s *Style) takeVisited(v *Style) {
 	s.BgColor, s.bgCur = v.BgColor, v.bgCur
 	s.BorderColor, s.borderCur = v.BorderColor, v.borderCur
 	s.OutlineColor, s.outlineColorSet, s.outlineCur = v.OutlineColor, v.outlineColorSet, v.outlineCur
-	s.Cols.RuleColor, s.Cols.ruleCur = v.Cols.RuleColor, v.Cols.ruleCur
+	for a := range 2 {
+		s.Gaps.Color[a] = visitedRuleColors(s.Gaps.Color[a], v.Gaps.Color[a])
+	}
 	s.DecoColor, s.decoColorCur = v.DecoColor, v.decoColorCur
 	s.EmphColor, s.emphColorSet = v.EmphColor, v.emphColorSet
 	s.fill, s.stroke = v.fill, v.stroke
@@ -115,4 +118,24 @@ func keepHash(ref, u string) string {
 		return u + "#"
 	}
 	return u
+}
+
+// visitedRuleColors returns the colours of the rules of a visited link v,
+// with the alpha of the unvisited ones u: the alpha does not tell whether
+// a link was visited.
+func visitedRuleColors(u, v ruleList[gapColor]) ruleList[gapColor] {
+	alpha := func(us, vs []gapColor) []gapColor {
+		out := slices.Clone(vs)
+		for i := range out {
+			if i < len(us) && us[i].cur == "" && out[i].cur == "" {
+				out[i].c.A = us[i].c.A
+			}
+		}
+		return out
+	}
+	if v.rep != nil {
+		v.rep = alpha(u.rep, v.rep)
+	}
+	v.lead, v.trail = alpha(u.lead, v.lead), alpha(u.trail, v.trail)
+	return v
 }

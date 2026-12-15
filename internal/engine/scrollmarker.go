@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"math"
 	"strings"
 
 	"golang.org/x/net/html"
@@ -91,6 +92,8 @@ func (d *Document) scrollPseudos(n *html.Node, buf []*compiledRule, st *Style, e
 		cur := ms
 		if states {
 			cur = compute(pseudos, func(s string) bool { return s == "target-current" })
+			// Which marker is active depends on the layout.
+			d.layoutStates = d.layoutStates || p == "scroll-marker"
 		}
 		if p == "scroll-marker" {
 			ns.scrollMarker, ns.scrollMarkerCur = ms, cur
@@ -174,8 +177,10 @@ func elementByID(n *html.Node, id string) *html.Node {
 
 // markerSink collects the scroll markers of a scroll container.
 type markerSink struct {
-	group   *Style // the style of the scroll marker group, nil for none
-	markers []*Box
+	group    *Style // the style of the scroll marker group, nil for none
+	markers  []*Box
+	scroller *html.Node   // the scroll container
+	targets  []*html.Node // the elements of the markers, in tree order
 }
 
 // markerScope tells which scroll container collects the markers of an
@@ -204,10 +209,11 @@ func (bd *builder) enterScroll(n *html.Node, st *Style) (own, sink *markerSink, 
 	inner := saved
 	inner.flow = own
 	if bd.scrollContainer(n, st) {
-		sink = &markerSink{}
+		sink = &markerSink{scroller: n}
 		if st.ScrollMarkerGroup != "" {
 			sink.group = bd.styles[n].scrollGroup
 		}
+		bd.sinks = append(bd.sinks, sink)
 		inner.flow = sink
 	}
 	layout := st.containsFixed()
@@ -254,9 +260,14 @@ func (bd *builder) scrollMarker(n *html.Node, ns *nodeStyle) {
 		return
 	}
 	st := ns.scrollMarker
-	if len(sink.markers) == 0 {
-		st = ns.scrollMarkerCur // the first one is the active one
+	active := len(sink.markers) == 0 // the first one, before a layout
+	if a, ok := bd.d.activeMarker[sink.scroller]; ok {
+		active = a == n
 	}
+	if active {
+		st = ns.scrollMarkerCur
+	}
+	sink.targets = append(sink.targets, n)
 	st = laidOutIn(st, sink.group)
 	for _, m := range bd.pseudoBox(n, st, nil, "scroll-marker") {
 		sink.markers = append(sink.markers, m)
@@ -389,10 +400,10 @@ func laidOutIn(st, parent *Style) *Style {
 }
 
 // updateCanScroll finds which scroll buttons in the box tree of b can
-// scroll their element, at its initial scroll position, and how many
-// columns the containers with column scroll markers have. It tells
-// whether that changed.
-func (d *Document) updateCanScroll(b *Box) bool {
+// scroll their element, at its initial scroll position, how many
+// columns the containers with column scroll markers have and which
+// scroll markers of the sinks are active. It tells whether that changed.
+func (d *Document) updateCanScroll(b *Box, sinks []*markerSink) bool {
 	can := map[scrollKey]bool{}
 	var walk func(b *Box)
 	walk = func(b *Box) {
@@ -440,7 +451,95 @@ func (d *Document) updateCanScroll(b *Box) bool {
 		}
 	}
 	d.canScroll = can
+	active := activeMarkers(b, sinks)
+	if len(active) != len(d.activeMarker) {
+		changed = true
+	}
+	for k, v := range active {
+		if d.activeMarker[k] != v {
+			changed = true
+		}
+	}
+	d.activeMarker = active
 	return changed
+}
+
+// activeMarkers selects the active scroll marker of each scroll container
+// of sinks in the box tree of b, at the initial scroll position
+// (css-overflow-5 "Selecting the active scroll marker"): of the elements
+// of its markers, those nearest to it in the block axis, of these the
+// nearest in the inline axis, and of these the first. It returns those
+// that are not the first element, by their scroll container.
+func activeMarkers(b *Box, sinks []*markerSink) map[*html.Node]*html.Node {
+	active := map[*html.Node]*html.Node{}
+	targets := map[*html.Node][]*html.Node{}
+	for _, s := range sinks {
+		if s.group != nil && len(s.targets) > 1 && !isRootElement(s.scroller) {
+			targets[s.scroller] = s.targets
+		}
+	}
+	if len(targets) == 0 {
+		return active
+	}
+	boxes := map[*html.Node]*Box{}
+	var walk func(k *Box)
+	walk = func(k *Box) {
+		if k.node != nil && k.pseudo == "" && boxes[k.node] == nil {
+			boxes[k.node] = k
+		}
+		for _, c := range k.kids {
+			walk(c)
+		}
+	}
+	walk(b)
+	for scroller, ts := range targets {
+		sb := boxes[scroller]
+		if sb == nil || !scrolls(sb) {
+			continue
+		}
+		pb, ext := sb.paddingBox(), scrollExtent(sb)
+		// pos is the scroll position at which target box t is at the
+		// start of the scrollport in the axis with that start side.
+		pos := func(t *Box, side string) float64 {
+			r := t.borderBox()
+			var p, end float64
+			switch side {
+			case "top":
+				p, end = r.Y-pb.Y, ext.Bottom()-pb.Bottom()
+			case "bottom":
+				p, end = pb.Bottom()-r.Bottom(), pb.Y-ext.Y
+			case "left":
+				p, end = r.X-pb.X, ext.Right()-pb.Right()
+			default:
+				p, end = pb.Right()-r.Right(), pb.X-ext.X
+			}
+			return max(0, min(p, end))
+		}
+		sel := []*html.Node{}
+		for _, t := range ts {
+			if boxes[t] != nil {
+				sel = append(sel, t)
+			}
+		}
+		for _, axis := range []string{"block-start", "inline-start"} {
+			side := sb.st.physSideOf(axis)
+			best := math.Inf(1)
+			for _, t := range sel {
+				best = min(best, pos(boxes[t], side))
+			}
+			var near []*html.Node
+			for _, t := range sel {
+				if pos(boxes[t], side) <= best+0.5 {
+					near = append(near, t)
+				}
+			}
+			sel = near
+		}
+		if len(sel) > 0 && sel[0] != ts[0] {
+			active[scroller] = sel[0]
+		}
+	}
+	return active
 }
 
 // scrollExtent returns the box around the padding box of the scroll

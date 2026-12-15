@@ -11,6 +11,9 @@ type OverflowClip struct {
 	// replaced elements clip their content otherwise, as with the
 	// overflow: clip of the user agent style sheet of browsers.
 	VisX, VisY bool
+	// cx and cy are the computed overflow of each axis, "" for the
+	// initial visible: the used values are of both.
+	cx, cy string
 }
 
 func (s *Style) setOverflow(prop, lv string) {
@@ -28,20 +31,20 @@ func (s *Style) setOverflow(prop, lv string) {
 		if len(f) == 0 || len(f) > 2 || !valid(f[0]) || len(f) == 2 && !valid(f[1]) {
 			return
 		}
-		c.X, c.Y = f[0], f[len(f)-1]
-		c.VisX, c.VisY = c.X == "visible", c.Y == "visible"
+		c.cx, c.cy = f[0], f[len(f)-1]
+		c.VisX, c.VisY = c.cx == "visible", c.cy == "visible"
 	case "overflow-x":
 		if len(f) != 1 || !valid(f[0]) {
 			return
 		}
-		c.X = f[0]
-		c.VisX = c.X == "visible"
+		c.cx = f[0]
+		c.VisX = c.cx == "visible"
 	case "overflow-y":
 		if len(f) != 1 || !valid(f[0]) {
 			return
 		}
-		c.Y = f[0]
-		c.VisY = c.Y == "visible"
+		c.cy = f[0]
+		c.VisY = c.cy == "visible"
 	case "overflow-clip-margin":
 		box, margin, seen := "", 0.0, false
 		for _, v := range f {
@@ -75,7 +78,7 @@ func (s *Style) setOverflow(prop, lv string) {
 		}
 		return v
 	}
-	x, y := norm(c.X), norm(c.Y)
+	x, y := norm(c.cx), norm(c.cy)
 	scrolls := func(v string) bool { return v != "visible" && v != "clip" }
 	fix := func(v, other string) string {
 		if scrolls(other) {
@@ -112,12 +115,37 @@ func (s *Style) setOverflow(prop, lv string) {
 // box, or for overflow: clip that of overflow-clip-margin, and without
 // limit along an axis whose overflow is visible.
 func overflowClip(b *Box) Rect {
-	r := b.paddingBox()
 	c := b.st.OvClip
 	if b.st.Overflow == "visible" {
 		// contain: paint clips like overflow: clip.
 		c.X, c.Y = "clip", "clip"
 	}
+	return clipEdge(b, c)
+}
+
+// replacedClip is the area that the content of the replaced element b
+// clips to: in each axis whose overflow is not visible as given, or with
+// paint containment, its overflow clip edge, as for overflow: clip (an
+// axis that is visible stays visible beside one that would scroll),
+// around its content box unless overflow-clip-margin names another box.
+func replacedClip(b *Box) Rect {
+	c := b.st.OvClip
+	clip := func(vis bool) string {
+		if !vis || b.st.ContainPaint {
+			return "clip"
+		}
+		return ""
+	}
+	c.X, c.Y = clip(c.VisX), clip(c.VisY)
+	if c.Box == "" {
+		c.Box = "content-box"
+	}
+	return clipEdge(b, c)
+}
+
+// clipEdge is the overflow clip edge of b with overflow c.
+func clipEdge(b *Box, c OverflowClip) Rect {
+	r := b.paddingBox()
 	// overflow-clip-margin moves the edge out from its box; a scroller
 	// only clips closer than its padding box.
 	pad := r

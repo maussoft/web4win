@@ -552,6 +552,9 @@ func (p *painter) outline(b *Box) {
 		rects = append(slices.Clip(b.spanRects), b.atomRects...)
 	}
 	w, o := st.OutlineW, st.OutlineOffset
+	if st.OutlineInset {
+		o = -w
+	}
 	os := Style{}
 	sty := st.OutlineStyle
 	if sty == "auto" {
@@ -611,7 +614,10 @@ func (p *painter) outline(b *Box) {
 			}
 			continue
 		}
-		r = Rect{r.X - o - w, r.Y - o - w, r.W + 2*(o+w), r.H + 2*(o+w)}
+		// A negative offset leaves the outer edge of the outline at
+		// least twice the width apart, in each direction (CSS UI 4, 3.4).
+		ox, oy := max(o, -r.W/2), max(o, -r.H/2)
+		r = Rect{r.X - ox - w, r.Y - oy - w, r.W + 2*(ox+w), r.H + 2*(oy+w)}
 		if r.W <= 0 || r.H <= 0 {
 			continue
 		}
@@ -940,11 +946,23 @@ func (p *painter) lines(b *Box) {
 			}
 			p.emit(op)
 		}
+		if b.markerLines != nil {
+			p.lines(b.markerLines)
+		}
 	}
 	var faded []*Box
 	for _, ln := range b.lines {
 		if b.lineT != nil {
 			p.setT(lineMap(b, ln))
+		}
+		end := func() {}
+		if fls := ln.firstLine; fls != nil && fls.Opacity < 1 && len(ln.frags) > 0 {
+			// The opacity of ::first-line fades its line as a group.
+			x0, x1 := math.Inf(1), math.Inf(-1)
+			for _, fr := range ln.frags {
+				x0, x1 = min(x0, fr.x), max(x1, fr.x+fr.w)
+			}
+			end = p.group(b, &Style{Opacity: fls.Opacity}, Rect{x0, ln.y, x1 - x0, ln.h})
 		}
 		if fls := ln.firstLine; fls != nil && !fls.BgColor.IsZero() && len(ln.frags) > 0 {
 			// The background of ::first-line, behind its content.
@@ -967,6 +985,7 @@ func (p *painter) lines(b *Box) {
 			}
 			p.frag(fr, ln)
 		}
+		end()
 	}
 	if b.lineT != nil {
 		// The groups are on the page, with only the pieces of the lines
@@ -1737,30 +1756,65 @@ func (p *painter) background(b *Box) {
 	if b.mcol != nil && len(b.colFrags) == 0 {
 		p.columnRules(b)
 	}
+	if b.kind == kGrid || b.kind == kFlex {
+		p.gapRules(b)
+	}
 }
 
 // legendBorders paints the borders of a fieldset with a rendered legend:
-// the top border where legendOff puts it, and not behind the legend.
+// the block-start border where legendOff puts it, and not behind the
+// legend.
 func (p *painter) legendBorders(b *Box, r Rect) {
+	m, s := b.legendMap(r)
 	bw := b.b
-	bw[0] -= b.legendExtra
-	r.Y += b.legendOff
-	r.H -= b.legendOff
-	x0, x1 := b.x+b.legendGap[0], b.x+b.legendGap[1]
-	y := max(r.Y+bw[0], r.Y-b.legendOff+b.legendGap[2]) // below the border and the legend
-	radii := usedRadii(b.st, r)
+	bw[s] -= b.legendExtra
+	// The logical size of the border box, and its border.
+	w, h := r.W, r.H
+	if swapsAxes(m) {
+		w, h = h, w
+	}
+	lb := logicalSides(linearPart(m), b.b)
+	top := b.legendOff
+	pr := mapRect(m, Rect{0, top, w, h - top})
+	// The legend, from the left of the content box.
+	x0 := lb[3] + b.p[physSide(linearPart(m), 3)] + b.legendGap[0]
+	x1 := x0 - b.legendGap[0] + b.legendGap[1]
+	y := max(top+lb[0]-b.legendExtra, b.legendGap[2]) // below the border and the legend
+	radii := usedRadii(b.st, pr)
 	for _, c := range []Rect{
-		{r.X, r.Y, x0 - r.X, r.H},
-		{x1, r.Y, r.Right() - x1, r.H},
-		{x0, y, x1 - x0, r.Bottom() - y},
+		{0, top, x0, h - top},
+		{x1, top, w - x1, h - top},
+		{x0, y, x1 - x0, h - y},
 	} {
 		if c.W <= 0 || c.H <= 0 {
 			continue
 		}
-		p.pushClip(c)
-		p.borders(b.st, r, bw, radii)
+		// Its edges rounded, as those of the background of the legend
+		// that would cover the border are.
+		c = mapRect(m, c)
+		cx, cy := math.Round(c.X), math.Round(c.Y)
+		p.pushClip(Rect{cx, cy, math.Round(c.Right()) - cx, math.Round(c.Bottom()) - cy})
+		p.borders(b.st, pr, bw, radii)
 		p.popClip()
 	}
+}
+
+// legendMap returns the map of the logical directions of fieldset b,
+// with the origin at the start of its border box r, onto the page, and
+// the physical side of its block-start border, which holds its legend.
+func (b *Box) legendMap(r Rect) (affine, int) {
+	if b.legendLin == nil {
+		return affine{1, 0, 0, 1, r.X, r.Y}, 0
+	}
+	lin := *b.legendLin
+	w, h := r.W, r.H
+	if swapsAxes(lin) {
+		w, h = h, w
+	}
+	m := fitMap(lin, w, h)
+	m[4] += r.X
+	m[5] += r.Y
+	return m, physSide(lin, 0)
 }
 
 func shade(c css.Color, f float64) css.Color {
@@ -2017,9 +2071,12 @@ func (p *painter) replaced(b *Box) {
 			// Drawn at its size, sharp; without a viewBox it is not
 			// scaled. Its edges are snapped to pixels, so that images
 			// next to each other meet. An image drawn at its ratio
-			// fills the snapped box, as it would the box.
-			x0, y0 := math.Round(dst.X), math.Round(dst.Y)
-			w, h := int(math.Round(dst.Right())-x0), int(math.Round(dst.Bottom())-y0)
+			// fills the snapped box, as it would the box. The edges are
+			// first held to 1/64 pixel, as layout units in browsers are,
+			// so that a size a hair below a whole pixel is that pixel.
+			snap := func(v float64) float64 { return math.Round(math.Round(v*64) / 64) }
+			x0, y0 := snap(dst.X), snap(dst.Y)
+			w, h := int(snap(dst.Right())-x0), int(snap(dst.Bottom())-y0)
 			fill := false
 			if float64(w) != dst.W || float64(h) != dst.H {
 				fill = ratio > 0 && dst.H > 0 && math.Abs(dst.W/dst.H/ratio-1) < 1e-6
@@ -2032,12 +2089,16 @@ func (p *painter) replaced(b *Box) {
 				return
 			}
 			r := Rect{x0, y0, float64(w), float64(h)}
+			doc, scale, dark := p.l.doc, b.st.scale, st.Dark()
+			op := Op{Kind: OpImage, R: r, Img: img, Redraw: func(w2, h2 int) image.Image {
+				return doc.svgImage(si, w2, h2, scale*float64(w2)/float64(w), fill, dark)
+			}}
 			if r.X < math.Round(clip.X) || r.Y < math.Round(clip.Y) || r.Right() > math.Round(clip.Right()) || r.Bottom() > math.Round(clip.Bottom()) {
 				p.pushClip(clip)
-				p.emit(Op{Kind: OpImage, R: r, Img: img})
+				p.emit(op)
 				p.popClip()
 			} else {
-				p.emit(Op{Kind: OpImage, R: r, Img: img})
+				p.emit(op)
 			}
 			return
 		}
@@ -2066,14 +2127,30 @@ func (p *painter) replaced(b *Box) {
 	if b.node != nil && b.node.DataAtom == atom.Svg {
 		w, h := int(math.Round(cr.W)), int(math.Round(cr.H))
 		m := 0
-		if st.OvClip.VisX && st.OvClip.VisY {
+		vc := replacedClip(b)
+		x, y := math.Round(cr.X), math.Round(cr.Y)
+		t, transformed := p.svgTransform(b)
+		clipX, clipY := vc.X > -1e5, vc.Y > -1e5
+		if vc != cr && (!transformed || !clipX && !clipY) {
 			// What overflows the viewport shows, as far as half the size
 			// of the image around it, or further around a small one, for
-			// an image of up to 512 pixels, which costs little.
+			// an image of up to 512 pixels, which costs little; and as far
+			// as the overflow clip edge in an axis that clips.
 			m = min(max(max(w, h)/2, min(2*max(w, h), (512-max(w, h))/2)), 1024)
+			if clipX || clipY {
+				out := 0.0
+				if clipX {
+					out = max(out, cr.X-vc.X, vc.Right()-cr.Right())
+				}
+				if clipY {
+					out = max(out, cr.Y-vc.Y, vc.Bottom()-cr.Bottom())
+				}
+				m = min(max(m, int(math.Ceil(out))), 1024)
+				p.pushClip(vc)
+				defer p.popClip()
+			}
 		}
-		x, y := math.Round(cr.X), math.Round(cr.Y)
-		if t, ok := p.svgTransform(b); ok {
+		if transformed {
 			// Transformed, it is drawn in the bounds of its corners, or
 			// of what overflows around them.
 			fm := float64(m)
@@ -2121,13 +2198,14 @@ func (p *painter) replaced(b *Box) {
 		r := p.snapControl(cr)
 		if r.W > 0 && r.H > 0 {
 			rad := min(r.H/2, 4*b.st.scale)
-			p.emit(Op{Kind: OpFill, R: r, Color: css.Color{R: 0xef, G: 0xef, B: 0xef, A: 255}, Radius: rad})
+			p.emit(Op{Kind: OpFill, R: r, Color: sliderColor(b, 0, css.Color{R: 0xef, G: 0xef, B: 0xef, A: 255}), Radius: rad})
 			if b.gauge > 0 {
 				w := math.Round(r.W * b.gauge)
+				fill := sliderColor(b, 1, b.gaugeColor)
 				if st.Direction == "rtl" {
-					p.emit(Op{Kind: OpFill, R: Rect{r.Right() - w, r.Y, w, r.H}, Color: b.gaugeColor, Radius: rad})
+					p.emit(Op{Kind: OpFill, R: Rect{r.Right() - w, r.Y, w, r.H}, Color: fill, Radius: rad})
 				} else {
-					p.emit(Op{Kind: OpFill, R: Rect{r.X, r.Y, w, r.H}, Color: b.gaugeColor, Radius: rad})
+					p.emit(Op{Kind: OpFill, R: Rect{r.X, r.Y, w, r.H}, Color: fill, Radius: rad})
 				}
 			}
 		}
@@ -2144,6 +2222,12 @@ func (p *painter) replaced(b *Box) {
 					g := *st
 					g.Color = css.Color{R: 0x75, G: 0x75, B: 0x75, A: 255}
 					ts = &g
+				} else if ts.Direction != st.Direction || ts.WritingMode != st.WritingMode || ts.Upright != st.Upright {
+					// Its writing mode, direction and text orientation
+					// are those of the field.
+					g := *ts
+					g.Direction, g.WritingMode, g.Upright = st.Direction, st.WritingMode, st.Upright
+					ts = &g
 				}
 			}
 		}
@@ -2155,6 +2239,10 @@ func (p *painter) replaced(b *Box) {
 		p.lines(p.l.textAreaLines(b))
 		p.popClip()
 	case CtlSelect:
+		if !b.selectArrow() {
+			textAt(b.ctlText, cr.X, cr)
+			break
+		}
 		textAt(b.ctlText, cr.X+2, Rect{cr.X, cr.Y, cr.W - 16*b.st.scale, cr.H})
 		// The arrow.
 		s := 4 * b.st.scale
@@ -2164,6 +2252,10 @@ func (p *painter) replaced(b *Box) {
 	case CtlCheckbox:
 		r := snapRect(b.borderBox())
 		if r.W <= 0 || r.H <= 0 {
+			break
+		}
+		if b.isSwitch {
+			p.switchControl(b, r)
 			break
 		}
 		if b.node == nil || !p.l.doc.IsChecked(b.node) {
@@ -2196,7 +2288,14 @@ func (p *painter) replaced(b *Box) {
 			p.emit(Op{Kind: OpEllipse, R: Rect{r.X + in, r.Y + in, r.W - 2*in, r.H - 2*in}, Color: css.Color{R: 255, G: 255, B: 255, A: 255}})
 		}
 	case CtlFile:
-		textAt(b.ctlText, cr.X, cr)
+		x, w := cr.X, 0.0
+		if bs := b.fileButton; bs != nil {
+			w = p.fileButton(bs, cr)
+		}
+		if st.Direction != "rtl" {
+			x += w
+		}
+		textAt(b.ctlText, x, Rect{x, cr.Y, cr.W - w, cr.H})
 	case CtlRange:
 		p.slider(b, p.snapControl(cr))
 	}
@@ -2208,6 +2307,90 @@ func (p *painter) replaced(b *Box) {
 			p.emit(Op{Kind: OpFill, R: cr, Color: css.Color{R: 0x20, G: 0x20, B: 0x20, A: 255}})
 		}
 	}
+}
+
+// switchControl draws a checkbox with the switch attribute in its border
+// box r: a rounded track with a round thumb at its inline start when off,
+// at its inline end in the accent color when on.
+func (p *painter) switchControl(b *Box, r Rect) {
+	st := b.st
+	on := b.node != nil && p.l.doc.IsChecked(b.node)
+	alpha := uint8(255)
+	if b.node != nil && isDisabled(b.node) {
+		alpha = 0x66
+	}
+	gray := css.Color{R: 0x76, G: 0x76, B: 0x76, A: alpha}
+	white := css.Color{R: 255, G: 255, B: 255, A: 255}
+	blue := css.Color{R: 0x00, G: 0x75, B: 0xff, A: alpha}
+	short := min(r.W, r.H)
+	e := min(st.scale, short/2)
+	if on {
+		p.emit(Op{Kind: OpFill, R: r, Color: blue, Radius: short / 2})
+	} else {
+		p.emit(Op{Kind: OpFill, R: r, Color: gray, Radius: short / 2})
+		p.emit(Op{Kind: OpFill, R: Rect{r.X + e, r.Y + e, r.W - 2*e, r.H - 2*e}, Color: white, Radius: max(0, short/2-e)})
+	}
+	// The thumb, inset in the track.
+	in := 2 * e
+	d := max(0, short-2*in)
+	vertical := st.WritingMode != "" && st.WritingMode != "horizontal-tb"
+	// Whether the thumb is at the right or bottom end of the track.
+	end := on != (st.Direction == "rtl")
+	if st.WritingMode == "sideways-lr" {
+		end = !end // its inline start is at the bottom
+	}
+	x, y := r.X+in, r.Y+in
+	if end {
+		if vertical {
+			y = r.Bottom() - in - d
+		} else {
+			x = r.Right() - in - d
+		}
+	}
+	thumb := gray
+	if on {
+		thumb = white
+	}
+	p.emit(Op{Kind: OpEllipse, R: Rect{x, y, d, d}, Color: thumb})
+}
+
+// fileButton draws the button of a file input with content box cr, in the
+// style bs of its ::file-selector-button, at the start, and returns how
+// much room it takes with its margin.
+func (p *painter) fileButton(bs *Style, cr Rect) float64 {
+	const label = "Choose file"
+	f := p.l.font(bs)
+	var pad [4]float64
+	for i := range pad {
+		pad[i] = bs.Padding[i].Resolve(cr.W)
+	}
+	bw := bs.BorderWidth
+	for i := range bw {
+		if bs.BorderStyle[i] == "none" || bs.BorderStyle[i] == "hidden" {
+			bw[i] = 0
+		}
+	}
+	rtl := bs.Direction == "rtl"
+	w := min(cr.W, f.Width(label)+pad[1]+pad[3]+bw[1]+bw[3])
+	r := Rect{cr.X, cr.Y, w, cr.H}
+	end := 1
+	if rtl {
+		r.X, end = cr.Right()-w, 3
+	}
+	if !bs.BgColor.IsZero() {
+		p.emit(Op{Kind: OpFill, R: r, Color: bs.BgColor})
+	}
+	sides := [4]Rect{{r.X, r.Y, r.W, bw[0]}, {r.Right() - bw[1], r.Y, bw[1], r.H}, {r.X, r.Bottom() - bw[2], r.W, bw[2]}, {r.X, r.Y, bw[3], r.H}}
+	for i, s := range sides {
+		if bw[i] > 0 && !bs.BorderColor[i].IsZero() {
+			p.emit(Op{Kind: OpFill, R: s, Color: bs.BorderColor[i]})
+		}
+	}
+	in := Rect{r.X + bw[3] + pad[3], r.Y + bw[0] + pad[0], r.W - bw[1] - bw[3] - pad[1] - pad[3], r.H - bw[0] - bw[2] - pad[0] - pad[2]}
+	p.pushClip(r)
+	p.controlText(in.X, math.Round(lineInControl(bs, f, in)), label, rtl, f, bs.fillColor())
+	p.popClip()
+	return w + max(0, bs.Margin[end].Resolve(cr.W))
 }
 
 // fieldLine draws the line of text s of text field b in its content box

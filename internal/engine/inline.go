@@ -117,6 +117,7 @@ type line struct {
 	firstShift     float64 // how far vertical-align moves the ::first-line box down
 	x0, x1         float64 // the room of the line, beside the floats
 	rtl            bool    // the bidi paragraph of the line is right-to-left
+	cleared        bool    // it ends with a line break that clears floats
 }
 
 func isCJK(r rune) bool {
@@ -1355,7 +1356,7 @@ func (l *layouter) itemize(b *Box, measure bool) []item {
 	}
 	if mb := markerBox(b); mb != nil {
 		z.sized = true
-		if st, t, shape, ok := listMarker(mb); ok {
+		if st, t, shape, ok := listMarker(mb); ok || mb.markerKind == markerImage {
 			if shape {
 				// Triangles from WGL4, which every Windows text font has.
 				t = map[string]string{"circle": "◦ ", "square": "▪ ", "disclosure-closed": "► ", "disclosure-open": "▼ "}[mb.st.ListType]
@@ -1366,29 +1367,40 @@ func (l *layouter) itemize(b *Box, measure bool) []item {
 			f := l.font(st)
 			// The marker is an isolate: an inline box of its own for the
 			// bidi algorithm.
-			ist := st.inherit()
-			ist.UnicodeBidi = "isolate"
+			ist := l.markerStyle(st, mb.markerSt == nil, 0)
 			iso := &Box{kind: kInline, st: ist, parent: b, cssHeight: -1, colSpan: 1, rowSpan: 1}
 			z.add(item{kind: itOpen, box: iso, st: ist, font: f})
 			var img image.Image
 			var w, h float64
-			if mb.markerKind == markerNormal && (st.ListImage != "" || st.ListGradient != nil) {
+			if imageMarker(mb, st) {
 				img, w, h = l.markerImage(st)
 			}
 			if img != nil {
 				// An image marker is an image on the line, with the gap
-				// browsers leave after it.
+				// browsers leave after that of list-style-image.
 				rst := st.inherit()
 				rst.Display = "inline-block"
 				end := 1
 				if st.Direction == "rtl" {
 					end = 3
 				}
-				rst.Margin[end] = css.Px(7 * st.scale)
-				ib := &Box{kind: kReplaced, st: rst, parent: iso, img: img, intrW: w, intrH: h, cssHeight: -1, colSpan: 1, rowSpan: 1}
+				if mb.markerKind == markerNormal {
+					rst.Margin[end] = css.Px(7 * st.scale)
+				}
+				ib := &Box{kind: kReplaced, st: rst, parent: iso, img: img, intrW: w, intrH: h, cssHeight: -1, colSpan: 1, rowSpan: 1, pseudo: "marker"}
 				z.walk(ib)
 			} else {
-				z.add(item{kind: itText, text: t, st: st, font: f, w: f.Width(t)})
+				// Its text is laid out as any, in its own style, with the
+				// white space of white-space: pre.
+				part := 1
+				if shape {
+					part = 3
+				}
+				tst := l.markerStyle(st, mb.markerSt == nil, part)
+				in := z.in
+				z.in = iso
+				z.walk(&Box{kind: kText, st: tst, parent: iso, text: t, cssHeight: -1, colSpan: 1, rowSpan: 1})
+				z.in = in
 			}
 			z.add(item{kind: itClose, box: iso, st: ist, font: f})
 			z.lastSpace = false
@@ -1817,12 +1829,13 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 		}
 		x, ty := fl.place(mb.W, mb.H, top, b.x, b.x+b.w, k.st.Float == "left")
 		shift(k, x-mb.X, ty-mb.Y)
-		fl.list = append(fl.list, floatBox{r: k.marginBox(), left: k.st.Float == "left", box: k})
+		fl.list = append(fl.list, floatBox{r: k.marginBox(), left: k.st.Float == "left", box: k, shape: l.floatShape(k, b.w)})
 		// Relative positioning moves it from where it takes room.
 		dx, dy := relativeOffset(k.st, b.w, b.cssHeight, b.st.Direction == "rtl")
 		shift(k, dx, dy)
 	}
 	tryH := strutH       // the height the line is taken to have beside floats
+	retries := 0         // how many times the line was laid out again beside a shape
 	hyphRun := 0         // the lines in a row that end with a hyphen, for hyphenate-limit-lines
 	afterForced := false // the line before ends with a forced break
 	// The breaks that keep-all forbids are taken only in text that has
@@ -1832,7 +1845,7 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 	lineTop := y // where the line goes, before floats move it down
 	shown := -1  // the items after the content a block ellipsis leaves
 	for guard := 0; pos < len(items) && guard < 100000; guard++ {
-		x0, x1 := fl.space(y, tryH, b.x, b.x+b.w)
+		x0, x1 := fl.lineSpace(y, tryH, b.x, b.x+b.w)
 		start := pos
 		ellOnly := false // the line keeps only the block ellipsis
 		// The first line is indented, with each-line also those after
@@ -1936,7 +1949,7 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 				// too: floats keep their order.
 				if len(pending) == 0 && (!content || used+fw+after <= avail+0.01) {
 					placeFloat(k, y)
-					nx0, nx1 := fl.space(y, strutH, b.x, b.x+b.w)
+					nx0, nx1 := fl.lineSpace(y, strutH, b.x, b.x+b.w)
 					avail += (nx1 - nx0) - (x1 - x0)
 					x0, x1 = nx0, nx1
 				} else {
@@ -2231,7 +2244,7 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 					i, li = li[n], li[:n]
 				}
 				ellOnly = true
-			} else if ny := fl.nextY(y); ny > y && !b.st.NoWrap {
+			} else if ny := fl.lineNextY(y, tryH); ny > y && !b.st.NoWrap {
 				// Nothing fits beside the floats: go below them. Lines
 				// that do not wrap stay, and overflow.
 				y = ny
@@ -2309,11 +2322,17 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 		}
 		ln := finish()
 		l.lineWrap, l.ellLine = nil, false
-		if ln != nil && ln.h > tryH+0.01 && fl != nil && len(fl.list) > 0 {
+		// Beside a float with shape-outside the room changes with the
+		// height of the line, both ways: a line laid out again in less
+		// room can come out lower and have more.
+		shapedRetry := fl.shaped() && ln != nil && math.Abs(ln.h-tryH) > 0.01 && retries < 4
+		if ln != nil && (ln.h > tryH+0.01 || shapedRetry) && fl != nil && len(fl.list) > 0 {
 			// The line is taller than was thought: if the floats leave
 			// less room over its height, lay it out again in that room.
-			if nx0, nx1 := fl.space(y, ln.h, b.x, b.x+b.w); nx0 > x0+0.01 || nx1 < x1-0.01 {
+			nx0, nx1 := fl.lineSpace(y, ln.h, b.x, b.x+b.w)
+			if nx0 > x0+0.01 || nx1 < x1-0.01 || shapedRetry && (nx0 < x0-0.01 || nx1 > x1+0.01) {
 				tryH = ln.h
+				retries++
 				pos = start
 				continue
 			}
@@ -2376,7 +2395,7 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 				}
 			}
 		}
-		tryH = strutH
+		tryH, retries = strutH, 0
 		first, afterForced = false, forced
 		if endsHyphen(items, li) && !forced && pos < len(items) {
 			hyphRun++
@@ -2433,6 +2452,9 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 			if it := items[k]; it.kind == itBreak && it.box != nil && it.box.st.Clear != "none" && fl != nil {
 				if cy := fl.clearY(it.box.st.Clear); cy > y {
 					y = cy
+				}
+				if ln != nil {
+					ln.cleared = true
 				}
 			}
 		}
@@ -2926,12 +2948,13 @@ trail:
 	// The line height calculation quirk: in quirks mode, on a line
 	// without text, the root inline box and inline boxes without
 	// vertical borders, padding and margins have a line height of 0. A
-	// line with a block ellipsis has text: the ellipsis.
+	// line with a block ellipsis has text: the ellipsis. A line break
+	// has the line height of its own style.
 	zeroLH := false
 	if l.quirks && !l.ellLine {
 		zeroLH = true
 		for _, k := range li {
-			if it := items[k]; it.kind == itText || it.kind == itBreak || it.kind == itSpace && !it.collapsible {
+			if it := items[k]; it.kind == itText || it.kind == itBreak && it.box == nil || it.kind == itSpace && !it.collapsible {
 				zeroLH = false
 				break
 			}
@@ -3113,6 +3136,12 @@ trail:
 				ea, ed := l.emphExtent(it.st, it.font)
 				as := b.alphaShift(it.font)
 				grow(ea-as-s, ed+as+s)
+			}
+		case itBreak:
+			if zeroLH && it.box != nil {
+				a, d := half(it.box.st, l.font(it.box.st))
+				s := curShift()
+				grow(a-s, d+s)
 			}
 		case itOpen:
 			os = push(os, it.box)
@@ -4002,6 +4031,54 @@ func inheritFirstLine(c, st, op, np *Style) {
 	if c.Color != st.Color {
 		c.recolor()
 	}
+}
+
+// markerKey names a style of the text of a marker, see markerStyle.
+type markerKey struct {
+	st   *Style
+	ua   bool
+	part int
+}
+
+// markerStyle returns a style of the marker in style st, kept for the
+// next layouts: part 0 of the isolate it is in, 1 of its text, 2 of the
+// line of an outside marker, 3 of the text of a bullet, which is drawn as
+// a shape, not spaced as text. With ua, st is that of the list item, as no
+// rule styles its ::marker: the properties of ::marker in the UA style
+// sheet are set here, so that no style is made for each marker.
+func (l *layouter) markerStyle(st *Style, ua bool, part int) *Style {
+	k := markerKey{st, ua, part}
+	if c := l.markerSts[k]; c != nil {
+		return c
+	}
+	if part == 3 {
+		c := *l.markerStyle(st, ua, 1)
+		c.LetterSpacing, c.WordSpacing = 0, 0
+		l.markerSts[k] = &c
+		return &c
+	}
+	c := st.inherit()
+	switch part {
+	case 0:
+		if ua {
+			c.UnicodeBidi = "isolate"
+		} else {
+			c.UnicodeBidi = st.UnicodeBidi
+		}
+	case 1:
+		if ua {
+			c.WSCollapse, c.TextTransform = "preserve", ""
+			c.fx.variant[2] = "tabular-nums"
+		}
+	case 2:
+		// text-align does not apply to it; nor does that of the item.
+		c.Display, c.TextAlign, c.TextAlignLast, c.TextIndent, c.NoWrap = "block", "left", "", css.Px(0), true
+	}
+	if l.markerSts == nil {
+		l.markerSts = map[markerKey]*Style{}
+	}
+	l.markerSts[k] = c
+	return c
 }
 
 // markerBox returns the list item whose inside marker starts the lines of

@@ -1,13 +1,7 @@
 # The reftests of css/css-fonts in the Web Platform Tests that fail, see runWPT.
-css/css-fonts/font-default-04.html
-css/css-fonts/font-kerning-03.html
-css/css-fonts/font-variant-emoji-003.html
-css/css-fonts/font-variant-emoji-004.html
 css/css-fonts/font-variant-emoji-005.html
 css/css-fonts/font-variant-emoji-1.html
-css/css-fonts/font-variant-emoji-2.html
 css/css-fonts/matching/font-unicode-PUA-primary-font.html
-css/css-fonts/math-script-level-and-math-style/math-script-level-auto-and-math-style-002.tentative.html
 css/css-fonts/standard-font-family-11.html
 css/css-fonts/standard-font-family-13.html
 css/css-fonts/standard-font-family-14.html
@@ -17,6 +11,3 @@ css/css-fonts/standard-font-family-19.html
 css/css-fonts/standard-font-family-20.html
 css/css-fonts/system-ui-ja-vs-zh.html
 css/css-fonts/system-ui-ur-vs-ar.html
-css/css-fonts/test-synthetic-italic-2.html
-css/css-fonts/test-synthetic-italic-3.html
-css/css-fonts/variations/variable-gpos-avar2.html

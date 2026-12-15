@@ -83,6 +83,12 @@ var scaleRe = regexp.MustCompile(`\bscale\(\s*([-+0-9.eE]+)\s*\)`)
 
 var currentColorRe = regexp.MustCompile(`(?i)currentcolor`)
 
+// contextPaintRe finds context-fill and context-stroke, which oksvg does
+// not read: the engine writes them out as the paints of the context
+// element, so they are left only in markup drawn as it is, where they
+// paint nothing rather than fail the whole image.
+var contextPaintRe = regexp.MustCompile(`(?i)\bcontext-(?:fill|stroke)\b`)
+
 // rgbFuncRe finds rgb() and rgba() in any case, which oksvg reads only in
 // lower case.
 var rgbFuncRe = regexp.MustCompile(`(?i)\brgba?\(`)
@@ -119,11 +125,18 @@ func hideSymbols(src string) string {
 	})
 }
 
-// IsSVG tells whether data looks like an SVG file.
+// IsSVG tells whether data looks like an SVG file: markup with an <svg>
+// element or the SVG namespace near its start. That may be in another
+// root element, as in a resource document of <use>, which is read as SVG
+// whatever its type.
 func IsSVG(data []byte) bool {
 	head := strings.TrimSpace(string(data[:min(len(data), 1024)]))
 	head = strings.TrimPrefix(head, "\ufeff")
-	return strings.HasPrefix(head, "<svg") || (strings.HasPrefix(head, "<?xml") || strings.HasPrefix(head, "<!")) && strings.Contains(string(data[:min(len(data), 4096)]), "<svg")
+	if strings.HasPrefix(head, "<svg") {
+		return true
+	}
+	start := string(data[:min(len(data), 4096)])
+	return strings.HasPrefix(head, "<") && (strings.Contains(start, "<svg") || strings.Contains(start, `"http://www.w3.org/2000/svg"`))
 }
 
 // Size returns the size of an SVG in CSS pixels: its width and height
@@ -306,6 +319,7 @@ func renderAffine(src string, fw, fh float64, part image.Rectangle, units float6
 	hasImages = hasImages || placedRe.MatchString(src)
 	src, fe := filterElements(src, cur, depth)
 	src = currentColorRe.ReplaceAllString(src, fmt.Sprintf("#%02x%02x%02x", cur.R, cur.G, cur.B))
+	src = contextPaintRe.ReplaceAllString(src, "none")
 	src = rgbFuncRe.ReplaceAllStringFunc(src, strings.ToLower)
 	src = animationRe.ReplaceAllString(src, "")
 	src = hideSymbols(hiddenRe.ReplaceAllString(src, ""))
@@ -729,41 +743,63 @@ func fixPolylines(src string) string {
 }
 
 // fixColors writes the colours of fills, strokes and gradient stops in
-// src that oksvg does not read, as rgb() with percentages or hsl(), as
-// hexadecimal ones, when they are opaque, and transparent as none.
+// src that oksvg does not read, as rgb() with percentages, rgba() or hsl(),
+// as hexadecimal ones with an opacity, and transparent as none.
 func fixColors(src string) string {
 	if !strings.Contains(src, "(") && !strings.Contains(strings.ToLower(src), "transparent") {
 		return src
 	}
-	hex := func(v string) (string, bool) {
+	// A translucent colour is the opaque one with the opacity of its
+	// fill, stroke or stop, unless the file sets those opacities itself.
+	ownOpacity := strings.Contains(src, "-opacity")
+	hex := func(v string) (string, float64, bool) {
 		v = strings.TrimSpace(v)
 		lv := strings.ToLower(v)
 		if lv == "transparent" {
-			return "none", true
+			return "none", 1, true
 		}
 		if !strings.Contains(v, "(") || strings.HasPrefix(lv, "url(") {
-			return "", false
+			return "", 1, false
 		}
 		c, cur, ok := css.ParseColor(v)
-		if !ok || cur || c.A != 255 {
-			return "", false
+		if !ok || cur || c.A != 255 && ownOpacity {
+			return "", 1, false
 		}
-		return fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B), true
+		return fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B), float64(c.A) / 255, true
+	}
+	opacityOf := func(prop string) string {
+		prop = strings.TrimSpace(prop)
+		if p, ok := strings.CutSuffix(prop, "-color"); ok {
+			return p + "-opacity"
+		}
+		return prop + "-opacity"
 	}
 	src = colorAttrRe.ReplaceAllStringFunc(src, func(m string) string {
 		sm := colorAttrRe.FindStringSubmatch(m)
 		q := sm[2][:1]
-		if h, ok := hex(sm[2][1 : len(sm[2])-1]); ok {
-			return sm[1] + q + h + q
+		h, a, ok := hex(sm[2][1 : len(sm[2])-1])
+		if !ok {
+			return m
 		}
-		return m
+		out := sm[1] + q + h + q
+		if a < 1 {
+			name := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(sm[1]), "="))
+			out += fmt.Sprintf(" %s=%s%g%s", opacityOf(name), q, a, q)
+		}
+		return out
 	})
 	return colorPropRe.ReplaceAllStringFunc(src, func(m string) string {
 		sm := colorPropRe.FindStringSubmatch(m)
-		if h, ok := hex(sm[2]); ok {
-			return sm[1] + h
+		h, a, ok := hex(sm[2])
+		if !ok {
+			return m
 		}
-		return m
+		out := sm[1] + h
+		if a < 1 {
+			name := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(sm[1][1:]), ":"))
+			out += fmt.Sprintf(";%s:%g", opacityOf(name), a)
+		}
+		return out
 	})
 }
 

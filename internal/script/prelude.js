@@ -5,6 +5,7 @@
   const N = g.__n;
   delete g.__n;
   const H = Symbol('node'); // a wrapper's node in Go
+  const XHTML = 'http://www.w3.org/1999/xhtml';
   const LS = Symbol('listeners');
   const def = (o, name, get, set) => Object.defineProperty(o, name, { get, set, configurable: true, enumerable: true });
   const hidden = (o, name, value) => Object.defineProperty(o, name, { value, configurable: true, writable: true, enumerable: false });
@@ -19,6 +20,12 @@
   const collection = (a) => {
     list(a);
     hidden(a, 'namedItem', (name) => a.find((e) => e.id === name || e.getAttribute('name') === name) || null);
+    // The elements by id and by name, as properties too.
+    for (const e of a) {
+      for (const k of [e.id, e.namespaceURI === XHTML ? e.getAttribute('name') : null]) {
+        if (k && !(k in a)) hidden(a, k, e);
+      }
+    }
     return a;
   };
   const report = (e) => {
@@ -27,16 +34,39 @@
     } catch (_) {}
   };
 
+  // ---- DOMException ----
+
+  // The legacy codes of the names of DOMException, and their constants.
+  const exceptionCodes = {
+    IndexSizeError: 1, HierarchyRequestError: 3, WrongDocumentError: 4, InvalidCharacterError: 5, NoModificationAllowedError: 7,
+    NotFoundError: 8, NotSupportedError: 9, InUseAttributeError: 10, InvalidStateError: 11, SyntaxError: 12, InvalidModificationError: 13,
+    NamespaceError: 14, InvalidAccessError: 15, TypeMismatchError: 17, SecurityError: 18, NetworkError: 19, AbortError: 20,
+    URLMismatchError: 21, QuotaExceededError: 22, TimeoutError: 23, InvalidNodeTypeError: 24, DataCloneError: 25,
+  };
+  const exceptionConstants = {
+    INDEX_SIZE_ERR: 1, DOMSTRING_SIZE_ERR: 2, HIERARCHY_REQUEST_ERR: 3, WRONG_DOCUMENT_ERR: 4, INVALID_CHARACTER_ERR: 5,
+    NO_DATA_ALLOWED_ERR: 6, NO_MODIFICATION_ALLOWED_ERR: 7, NOT_FOUND_ERR: 8, NOT_SUPPORTED_ERR: 9, INUSE_ATTRIBUTE_ERR: 10,
+    INVALID_STATE_ERR: 11, SYNTAX_ERR: 12, INVALID_MODIFICATION_ERR: 13, NAMESPACE_ERR: 14, INVALID_ACCESS_ERR: 15,
+    VALIDATION_ERR: 16, TYPE_MISMATCH_ERR: 17, SECURITY_ERR: 18, NETWORK_ERR: 19, ABORT_ERR: 20, URL_MISMATCH_ERR: 21,
+    QUOTA_EXCEEDED_ERR: 22, TIMEOUT_ERR: 23, INVALID_NODE_TYPE_ERR: 24, DATA_CLONE_ERR: 25,
+  };
   class DOMException extends Error {
     constructor(message, name) {
       super(message === undefined ? '' : String(message));
-      this.name = name === undefined ? 'Error' : String(name);
+      hidden(this, 'name', name === undefined ? 'Error' : String(name));
     }
     get code() {
-      return { IndexSizeError: 1, HierarchyRequestError: 3, NotFoundError: 8, NotSupportedError: 9, InvalidStateError: 11, SyntaxError: 12, InvalidCharacterError: 5, AbortError: 20, QuotaExceededError: 22, TimeoutError: 23 }[this.name] || 0;
+      return exceptionCodes[this.name] || 0;
     }
   }
+  for (const k in exceptionConstants) {
+    const c = { value: exceptionConstants[k], enumerable: true };
+    Object.defineProperty(DOMException, k, c);
+    Object.defineProperty(DOMException.prototype, k, c);
+  }
   g.DOMException = DOMException;
+
+  // ---- end of DOMException ----
 
   // ---- events ----
 
@@ -105,6 +135,11 @@
       super(type, init);
       copy(this, init, { detail: 0, view: null, which: 0 });
     }
+    initUIEvent(type, bubbles, cancelable, view, detail) {
+      this.initEvent(type, bubbles, cancelable);
+      this.view = view === undefined ? null : view;
+      this.detail = detail | 0;
+    }
   }
   const mods = { ctrlKey: false, shiftKey: false, altKey: false, metaKey: false };
   class MouseEvent extends UIEvent {
@@ -132,6 +167,10 @@
     }
     getModifierState(k) {
       return !!this[{ Control: 'ctrlKey', Shift: 'shiftKey', Alt: 'altKey', Meta: 'metaKey' }[k]];
+    }
+    initMouseEvent(type, bubbles, cancelable, view, detail, screenX, screenY, clientX, clientY, ctrlKey, altKey, shiftKey, metaKey, button, relatedTarget) {
+      this.initUIEvent(type, bubbles, cancelable, view, detail);
+      Object.assign(this, { screenX: screenX | 0, screenY: screenY | 0, clientX: clientX | 0, clientY: clientY | 0, ctrlKey: !!ctrlKey, altKey: !!altKey, shiftKey: !!shiftKey, metaKey: !!metaKey, button: button | 0, relatedTarget: relatedTarget || null });
     }
   }
   class PointerEvent extends MouseEvent {
@@ -481,26 +520,24 @@
       }
       return 0;
     }
-    normalize() {}
+    normalize() {
+      N.normalize(this[H]);
+    }
     lookupNamespaceURI() {
       return null;
     }
   }
-  Node.ELEMENT_NODE = 1;
-  Node.ATTRIBUTE_NODE = 2;
-  Node.TEXT_NODE = 3;
-  Node.CDATA_SECTION_NODE = 4;
-  Node.PROCESSING_INSTRUCTION_NODE = 7;
-  Node.COMMENT_NODE = 8;
-  Node.DOCUMENT_NODE = 9;
-  Node.DOCUMENT_TYPE_NODE = 10;
-  Node.DOCUMENT_FRAGMENT_NODE = 11;
-  Node.DOCUMENT_POSITION_DISCONNECTED = 1;
-  Node.DOCUMENT_POSITION_PRECEDING = 2;
-  Node.DOCUMENT_POSITION_FOLLOWING = 4;
-  Node.DOCUMENT_POSITION_CONTAINS = 8;
-  Node.DOCUMENT_POSITION_CONTAINED_BY = 16;
-  Object.assign(Node.prototype, { ELEMENT_NODE: 1, TEXT_NODE: 3, COMMENT_NODE: 8, DOCUMENT_NODE: 9, DOCUMENT_FRAGMENT_NODE: 11 });
+  const nodeConstants = {
+    ELEMENT_NODE: 1, ATTRIBUTE_NODE: 2, TEXT_NODE: 3, CDATA_SECTION_NODE: 4, ENTITY_REFERENCE_NODE: 5, ENTITY_NODE: 6, PROCESSING_INSTRUCTION_NODE: 7,
+    COMMENT_NODE: 8, DOCUMENT_NODE: 9, DOCUMENT_TYPE_NODE: 10, DOCUMENT_FRAGMENT_NODE: 11, NOTATION_NODE: 12,
+    DOCUMENT_POSITION_DISCONNECTED: 1, DOCUMENT_POSITION_PRECEDING: 2, DOCUMENT_POSITION_FOLLOWING: 4, DOCUMENT_POSITION_CONTAINS: 8,
+    DOCUMENT_POSITION_CONTAINED_BY: 16, DOCUMENT_POSITION_IMPLEMENTATION_SPECIFIC: 32,
+  };
+  for (const k in nodeConstants) {
+    const c = { value: nodeConstants[k], enumerable: true };
+    Object.defineProperty(Node, k, c);
+    Object.defineProperty(Node.prototype, k, c);
+  }
 
   const nodesOf = (args) => {
     if (args.length === 1 && args[0] && args[0][H] !== undefined) return args[0];
@@ -587,22 +624,19 @@
       return this.data.length;
     }
     appendData(s) {
-      this.data += s;
+      N.replaceData(this[H], N.length(this[H]), 0, String(s));
     }
     substringData(o, c) {
-      return this.data.substr(o, c);
+      return N.substring(this[H], o, c);
     }
     insertData(o, s) {
-      const d = this.data;
-      this.data = d.slice(0, o) + s + d.slice(o);
+      N.replaceData(this[H], o, 0, String(s));
     }
     deleteData(o, c) {
-      const d = this.data;
-      this.data = d.slice(0, o) + d.slice(o + c);
+      N.replaceData(this[H], o, c, '');
     }
     replaceData(o, c, s) {
-      const d = this.data;
-      this.data = d.slice(0, o) + s + d.slice(o + c);
+      N.replaceData(this[H], o, c, String(s));
     }
     get nextElementSibling() {
       return elementSibling(this, true);
@@ -616,13 +650,16 @@
     return N.createText(data === undefined ? '' : String(data));
   }
   Text.prototype = Object.create(CharacterData.prototype, { constructor: { value: Text } });
-  Object.defineProperty(Text.prototype, 'wholeText', { get() { return this.data; } });
+  Object.defineProperty(Text.prototype, 'wholeText', {
+    get() {
+      let a = this, s = '';
+      while (a.previousSibling && a.previousSibling.nodeType === 3) a = a.previousSibling;
+      for (; a && a.nodeType === 3; a = a.nextSibling) s += a.data;
+      return s;
+    },
+  });
   Text.prototype.splitText = function (o) {
-    const rest = this.data.slice(o);
-    this.data = this.data.slice(0, o);
-    const t = N.createText(rest);
-    if (this.parentNode) this.parentNode.insertBefore(t, this.nextSibling);
-    return t;
+    return N.splitText(this[H], o);
   };
   function Comment(data) {
     return N.createComment(data === undefined ? '' : String(data));
@@ -988,19 +1025,26 @@
     return r ? new DOMRect(r[0], r[1], r[2], r[3]) : new DOMRect(0, 0, 0, 0);
   };
 
+  // The prefix and the local name of an element: only those that
+  // createElementNS made have a prefix, kept in the name.
+  const nameParts = (el) => {
+    const n = N.name(el[H]);
+    const i = n.indexOf(':');
+    return i > 0 && N.ns(el[H]) !== XHTML ? [n.slice(0, i), n.slice(i + 1)] : [null, n];
+  };
   class Element extends Node {
     get tagName() {
       const n = N.name(this[H]);
-      return N.ns(this[H]) === 'http://www.w3.org/1999/xhtml' ? n.toUpperCase() : n;
+      return N.ns(this[H]) === XHTML ? n.toUpperCase() : n;
     }
     get localName() {
-      return N.name(this[H]);
+      return nameParts(this)[1];
     }
     get namespaceURI() {
       return N.ns(this[H]);
     }
     get prefix() {
-      return null;
+      return nameParts(this)[0];
     }
     get id() {
       return this.getAttribute('id') || '';
@@ -2305,7 +2349,7 @@
       return el;
     }
     createElementNS(ns, name) {
-      return N.create(String(name).replace(/^.*:/, ''), ns === null ? 'null' : String(ns));
+      return N.createNS(ns === null || ns === undefined ? null : String(ns), String(name));
     }
     createTextNode(s) {
       return N.createText(String(s));
@@ -2320,18 +2364,22 @@
       return { name: String(name).toLowerCase(), value: '' };
     }
     createEvent(kind) {
-      const C = g[String(kind).replace(/s$/, '')] || Event;
-      return new (C.prototype instanceof Event || C === Event ? C : Event)('');
+      const C = {
+        event: Event, events: Event, htmlevents: Event, svgevents: Event, uievent: UIEvent, uievents: UIEvent, mouseevent: MouseEvent, mouseevents: MouseEvent,
+        keyboardevent: KeyboardEvent, focusevent: FocusEvent, customevent: CustomEvent, messageevent: MessageEvent, storageevent: StorageEvent,
+        hashchangeevent: HashChangeEvent, textevent: InputEvent, compositionevent: UIEvent, beforeunloadevent: Event,
+      }[String(kind).toLowerCase()];
+      if (!C) throw new DOMException("'" + kind + "' is not a kind of event", 'NotSupportedError');
+      return new C('');
     }
     createRange() {
-      return new Range();
+      return makeRange(N.rangeNew(this[H]));
     }
     createTreeWalker(root, what, filter) {
-      return treeWalker(root, what, filter);
+      return traversal(TreeWalker, root, what, filter, { current: root });
     }
     createNodeIterator(root, what, filter) {
-      const w = treeWalker(root, what, filter);
-      return { nextNode: () => w.nextNode(), previousNode: () => w.previousNode(), detach() {} };
+      return traversal(NodeIterator, root, what, filter, { it: N.iterNew(h(root)) });
     }
     importNode(n, deep) {
       return n.cloneNode(deep);
@@ -2389,92 +2437,315 @@
   const document = N.doc();
   g.document = document;
 
-  const treeWalker = (root, what, filter) => {
-    what = what === undefined ? 0xffffffff : what;
-    const accept = (n) => {
-      if (!(what & (1 << (n.nodeType - 1)))) return 3;
-      if (!filter) return 1;
-      return typeof filter === 'function' ? filter(n) : filter.acceptNode(n);
-    };
-    const order = () => {
-      const out = [];
-      const walk = (n) => {
-        for (let k = n.firstChild; k; k = k.nextSibling) {
-          const r = accept(k);
-          if (r === 1) out.push(k);
-          if (r !== 2) walk(k);
-        }
-      };
-      walk(root);
-      return out;
-    };
-    const w = {
-      root,
-      whatToShow: what,
-      filter,
-      currentNode: root,
-      nextNode() {
-        const all = order();
-        const i = all.indexOf(this.currentNode);
-        const n = all[i + 1] || null;
-        if (n) this.currentNode = n;
-        return n;
-      },
-      previousNode() {
-        const all = order();
-        const i = all.indexOf(this.currentNode);
-        const n = i > 0 ? all[i - 1] : null;
-        if (n) this.currentNode = n;
-        return n;
-      },
-      parentNode() {
-        const p = this.currentNode === root ? null : this.currentNode.parentNode;
-        if (p) this.currentNode = p;
-        return p;
-      },
-      firstChild() {
-        const n = order().find((k) => k.parentNode === this.currentNode) || null;
-        if (n) this.currentNode = n;
-        return n;
-      },
-      nextSibling() {
-        for (let n = this.currentNode.nextSibling; n; n = n.nextSibling) {
-          if (accept(n) === 1) return (this.currentNode = n);
-        }
-        return null;
-      },
-    };
-    return w;
-  };
-  g.NodeFilter = { FILTER_ACCEPT: 1, FILTER_REJECT: 2, FILTER_SKIP: 3, SHOW_ALL: 0xffffffff, SHOW_ELEMENT: 1, SHOW_TEXT: 4, SHOW_COMMENT: 128 };
+  // ---- traversal: NodeIterator and TreeWalker ----
 
+  const NodeFilter = {
+    FILTER_ACCEPT: 1, FILTER_REJECT: 2, FILTER_SKIP: 3, SHOW_ALL: 0xffffffff, SHOW_ELEMENT: 0x1, SHOW_ATTRIBUTE: 0x2, SHOW_TEXT: 0x4,
+    SHOW_CDATA_SECTION: 0x8, SHOW_ENTITY_REFERENCE: 0x10, SHOW_ENTITY: 0x20, SHOW_PROCESSING_INSTRUCTION: 0x40, SHOW_COMMENT: 0x80,
+    SHOW_DOCUMENT: 0x100, SHOW_DOCUMENT_TYPE: 0x200, SHOW_DOCUMENT_FRAGMENT: 0x400, SHOW_NOTATION: 0x800,
+  };
+  g.NodeFilter = NodeFilter;
+  const TS = Symbol('traversal'); // the state of an iterator or walker
+  const traversal = (C, root, what, filter, more) => {
+    h(root);
+    const o = Object.create(C.prototype);
+    hidden(o, TS, Object.assign({ root, what: what === undefined ? 0xffffffff : what >>> 0, filter: filter === undefined ? null : filter, active: false }, more));
+    return o;
+  };
+  // filterNode runs the filter of an iterator or walker on a node: 1 to
+  // accept it, 2 to reject it with what is below, 3 to skip it.
+  const filterNode = (t, n) => {
+    const s = t[TS];
+    if (s.active) throw new DOMException('the filter is running', 'InvalidStateError');
+    if (!(s.what & (1 << (n.nodeType - 1)))) return 3;
+    if (s.filter === null) return 1;
+    s.active = true;
+    try {
+      const f = s.filter;
+      return +(typeof f === 'function' ? f(n) : f.acceptNode(n)) & 0xffff;
+    } finally {
+      s.active = false;
+    }
+  };
+  const traversalProps = (C) => {
+    def(C.prototype, 'root', function () {
+      return this[TS].root;
+    });
+    def(C.prototype, 'whatToShow', function () {
+      return this[TS].what;
+    });
+    def(C.prototype, 'filter', function () {
+      return this[TS].filter;
+    });
+  };
+
+  class NodeIterator {
+    constructor() {
+      throw new TypeError('Illegal constructor');
+    }
+    get referenceNode() {
+      return N.iterRef(this[TS].it)[0];
+    }
+    get pointerBeforeReferenceNode() {
+      return N.iterRef(this[TS].it)[1];
+    }
+    nextNode() {
+      return iterate(this, true);
+    }
+    previousNode() {
+      return iterate(this, false);
+    }
+    detach() {}
+  }
+  traversalProps(NodeIterator);
+  // iterate moves a node iterator; Go keeps where it is as the tree changes.
+  const iterate = (t, forward) => {
+    if (t[TS].active) throw new DOMException('the filter is running', 'InvalidStateError');
+    const it = t[TS].it;
+    for (let first = true; ; first = false) {
+      const n = N.iterStep(it, forward, first);
+      if (n === null) return null;
+      let r;
+      try {
+        r = filterNode(t, n);
+      } catch (e) {
+        N.iterDone(it, false);
+        throw e;
+      }
+      if (r === 1) {
+        N.iterDone(it, true);
+        return n;
+      }
+    }
+  };
+
+  class TreeWalker {
+    constructor() {
+      throw new TypeError('Illegal constructor');
+    }
+    get currentNode() {
+      return this[TS].current;
+    }
+    set currentNode(n) {
+      h(n);
+      this[TS].current = n;
+    }
+    parentNode() {
+      const s = this[TS];
+      let n = s.current;
+      while (n && n !== s.root) {
+        n = n.parentNode;
+        if (n && filterNode(this, n) === 1) return (s.current = n);
+      }
+      return null;
+    }
+    firstChild() {
+      return walkChildren(this, true);
+    }
+    lastChild() {
+      return walkChildren(this, false);
+    }
+    nextSibling() {
+      return walkSiblings(this, true);
+    }
+    previousSibling() {
+      return walkSiblings(this, false);
+    }
+    previousNode() {
+      const s = this[TS];
+      let n = s.current;
+      while (n !== s.root) {
+        let sib = n.previousSibling;
+        while (sib) {
+          n = sib;
+          let r = filterNode(this, n);
+          while (r !== 2 && n.lastChild) {
+            n = n.lastChild;
+            r = filterNode(this, n);
+          }
+          if (r === 1) return (s.current = n);
+          sib = n.previousSibling;
+        }
+        const p = n.parentNode;
+        if (n === s.root || !p) return null;
+        n = p;
+        if (filterNode(this, n) === 1) return (s.current = n);
+      }
+      return null;
+    }
+    nextNode() {
+      const s = this[TS];
+      let n = s.current, r = 1;
+      for (;;) {
+        while (r !== 2 && n.firstChild) {
+          n = n.firstChild;
+          r = filterNode(this, n);
+          if (r === 1) return (s.current = n);
+        }
+        let next = null;
+        for (let t = n; t; t = t.parentNode) {
+          if (t === s.root) return null;
+          next = t.nextSibling;
+          if (next) break;
+        }
+        if (!next) return null;
+        n = next;
+        r = filterNode(this, n);
+        if (r === 1) return (s.current = n);
+      }
+    }
+  }
+  traversalProps(TreeWalker);
+  const walkChildren = (t, first) => {
+    const s = t[TS];
+    let n = first ? s.current.firstChild : s.current.lastChild;
+    while (n) {
+      const r = filterNode(t, n);
+      if (r === 1) return (s.current = n);
+      if (r === 3) {
+        const c = first ? n.firstChild : n.lastChild;
+        if (c) {
+          n = c;
+          continue;
+        }
+      }
+      for (;;) {
+        const sib = first ? n.nextSibling : n.previousSibling;
+        if (sib) {
+          n = sib;
+          break;
+        }
+        const p = n.parentNode;
+        if (!p || p === s.root || p === s.current) return null;
+        n = p;
+      }
+    }
+    return null;
+  };
+  const walkSiblings = (t, next) => {
+    const s = t[TS];
+    let n = s.current;
+    if (n === s.root) return null;
+    for (;;) {
+      let sib = next ? n.nextSibling : n.previousSibling;
+      while (sib) {
+        n = sib;
+        const r = filterNode(t, n);
+        if (r === 1) return (s.current = n);
+        sib = next ? n.firstChild : n.lastChild;
+        if (r === 2 || !sib) sib = next ? n.nextSibling : n.previousSibling;
+      }
+      n = n.parentNode;
+      if (!n || n === s.root) return null;
+      if (filterNode(t, n) === 1) return null;
+    }
+  };
+  Object.assign(g, { NodeIterator, TreeWalker });
+
+  // ---- end of traversal ----
+
+  // ---- Range ----
+
+  // A range is a pair of boundary points that Go keeps, and moves as the
+  // tree changes; see range.go.
+  const RG = Symbol('range');
+  const makeRange = (state) => {
+    const r = Object.create(Range.prototype);
+    hidden(r, RG, state);
+    return r;
+  };
+  // parentOf is the parent of a node that a range goes before or after.
+  const parentOf = (n) => {
+    const p = N.parent(h(n));
+    if (!p) throw new DOMException('the node has no parent', 'InvalidNodeTypeError');
+    return p[H];
+  };
+  const rangeOf = (r) => {
+    if (!r || !r[RG]) throw new TypeError('not a Range');
+    return r[RG];
+  };
   class Range {
     constructor() {
-      this.startContainer = this.endContainer = this.commonAncestorContainer = document;
-      this.startOffset = this.endOffset = 0;
-      this.collapsed = true;
+      hidden(this, RG, N.rangeNew(document[H]));
+    }
+    get startContainer() {
+      return N.rangeBounds(this[RG])[0];
+    }
+    get startOffset() {
+      return N.rangeBounds(this[RG])[1];
+    }
+    get endContainer() {
+      return N.rangeBounds(this[RG])[2];
+    }
+    get endOffset() {
+      return N.rangeBounds(this[RG])[3];
+    }
+    get commonAncestorContainer() {
+      return N.rangeBounds(this[RG])[4];
+    }
+    get collapsed() {
+      return N.rangeBounds(this[RG])[5];
     }
     setStart(n, o) {
-      this.startContainer = n;
-      this.startOffset = o;
+      N.rangeSet(this[RG], false, h(n), o);
     }
     setEnd(n, o) {
-      this.endContainer = n;
-      this.endOffset = o;
+      N.rangeSet(this[RG], true, h(n), o);
     }
-    setStartBefore() {}
-    setStartAfter() {}
-    setEndBefore() {}
-    setEndAfter() {}
+    setStartBefore(n) {
+      N.rangeSet(this[RG], false, parentOf(n), N.index(n[H]));
+    }
+    setStartAfter(n) {
+      N.rangeSet(this[RG], false, parentOf(n), N.index(n[H]) + 1);
+    }
+    setEndBefore(n) {
+      N.rangeSet(this[RG], true, parentOf(n), N.index(n[H]));
+    }
+    setEndAfter(n) {
+      N.rangeSet(this[RG], true, parentOf(n), N.index(n[H]) + 1);
+    }
+    collapse(toStart) {
+      N.rangeCollapse(this[RG], !!toStart);
+    }
     selectNode(n) {
-      this.startContainer = this.endContainer = n;
+      const p = parentOf(n), i = N.index(n[H]);
+      N.rangeSet(this[RG], false, p, i);
+      N.rangeSet(this[RG], true, p, i + 1);
     }
     selectNodeContents(n) {
-      this.startContainer = this.endContainer = n;
+      if (h(n) && n.nodeType === 10) throw new DOMException('a range cannot be in a doctype', 'InvalidNodeTypeError');
+      N.rangeSet(this[RG], false, n[H], 0);
+      N.rangeSet(this[RG], true, n[H], N.length(n[H]));
     }
-    collapse() {}
+    compareBoundaryPoints(how, other) {
+      return N.rangeCompare(this[RG], how, rangeOf(other));
+    }
+    comparePoint(n, o) {
+      return N.rangePoint(this[RG], h(n), o, false);
+    }
+    isPointInRange(n, o) {
+      return N.rangePoint(this[RG], h(n), o, true);
+    }
+    intersectsNode(n) {
+      return N.rangeIntersects(this[RG], h(n));
+    }
+    deleteContents() {
+      N.rangeContent(this[RG], 0);
+    }
+    extractContents() {
+      return N.rangeContent(this[RG], 1);
+    }
+    cloneContents() {
+      return N.rangeContent(this[RG], 2);
+    }
+    insertNode(n) {
+      N.rangeInsert(this[RG], h(n));
+    }
+    surroundContents(n) {
+      N.rangeSurround(this[RG], h(n));
+    }
     cloneRange() {
-      return new Range();
+      return makeRange(N.rangeCopy(this[RG]));
     }
     detach() {}
     getBoundingClientRect() {
@@ -2489,10 +2760,29 @@
       return t.content;
     }
     toString() {
-      return '';
+      return N.rangeText(this[RG]);
     }
   }
+  const rangeConstants = { START_TO_START: 0, START_TO_END: 1, END_TO_END: 2, END_TO_START: 3 };
+  for (const k in rangeConstants) {
+    const c = { value: rangeConstants[k], enumerable: true };
+    Object.defineProperty(Range, k, c);
+    Object.defineProperty(Range.prototype, k, c);
+  }
   g.Range = Range;
+
+  // ---- end of Range ----
+
+  // The rows of table sections, unless the tables have them already.
+  {
+    const S = g.HTMLTableSectionElement;
+    if (!('rows' in S.prototype)) {
+      def(S.prototype, 'rows', function () {
+        return collection(this.children.filter((c) => c.tagName === 'TR'));
+      });
+    }
+    for (const t of ['thead', 'tfoot']) if (!byTag[t]) byTag[t] = S;
+  }
 
   // ---- the window ----
 

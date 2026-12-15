@@ -242,7 +242,8 @@ func compileRules(sheets []*sheetSource, xml bool) *ruleIndex {
 			pseudo := sel.PseudoElement()
 			if pseudo != "" && pseudo != "before" && pseudo != "after" && pseudo != "first-letter" && pseudo != "first-line" && pseudo != "marker" &&
 				pseudo != "before::marker" && pseudo != "after::marker" && pseudo != "scroll-marker-group" && !scrollPseudo(pseudo) &&
-				pseudo != "details-content" && !strings.HasPrefix(pseudo, "details-content::") && pseudo != "placeholder" {
+				pseudo != "details-content" && !strings.HasPrefix(pseudo, "details-content::") && pseudo != "placeholder" &&
+				!sliderPseudo(pseudo) && pseudo != "file-selector-button" && pseudo != "picker-icon" {
 				continue
 			}
 			media := css.JoinMedia(src.media, r.Media)
@@ -754,6 +755,9 @@ func computeStyle(decls []matched, parent *Style, elem *elemCtx) *Style {
 			s.setVar(m.d.Prop, m.d.Value, parent.Vars, reg)
 		}
 	}
+	if vars {
+		s.resolveCustom(decls, parent.Vars, reg)
+	}
 	base := func(m matched) string {
 		if m.r != nil {
 			return m.r.base
@@ -775,6 +779,13 @@ func computeStyle(decls []matched, parent *Style, elem *elemCtx) *Style {
 	// The axes of the text, which ch, ic, vi and vb are along.
 	for _, m := range decls {
 		if m.d.Prop == "writing-mode" || m.d.Prop == "text-orientation" {
+			s.set(m.d.Prop, m.d.Value, parent, base(m))
+		}
+	}
+	// The math depth, which font-size: math scales by, and the math
+	// style of the children, which their math-depth: auto-add follows.
+	for _, m := range decls {
+		if m.d.Prop == "math-style" || m.d.Prop == "math-depth" {
 			s.set(m.d.Prop, m.d.Value, parent, base(m))
 		}
 	}
@@ -822,7 +833,7 @@ func computeStyle(decls []matched, parent *Style, elem *elemCtx) *Style {
 	// when they come after it.
 	for i, m := range decls {
 		switch {
-		case m.d.Prop == "zoom" || m.d.Prop == "writing-mode" || m.d.Prop == "text-orientation" || m.d.Prop == "font-size" || m.d.Prop == "font" || fontFirst[m.d.Prop] || m.d.Prop == "line-height" || m.d.Prop == "color" || m.d.Prop == "color-scheme" || m.d.Prop == "direction" || strings.HasPrefix(m.d.Prop, "--"):
+		case m.d.Prop == "zoom" || m.d.Prop == "writing-mode" || m.d.Prop == "text-orientation" || m.d.Prop == "math-style" || m.d.Prop == "math-depth" || m.d.Prop == "font-size" || m.d.Prop == "font" || fontFirst[m.d.Prop] || m.d.Prop == "line-height" || m.d.Prop == "color" || m.d.Prop == "color-scheme" || m.d.Prop == "direction" || strings.HasPrefix(m.d.Prop, "--"):
 		case i < lastFont && fontLonghand[m.d.Prop]:
 		default:
 			s.set(m.d.Prop, m.d.Value, parent, base(m))

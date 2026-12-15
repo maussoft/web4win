@@ -53,10 +53,7 @@ func (d *Document) propagateBody(rb *Box) {
 			break
 		}
 	}
-	contained := func(st *Style) bool {
-		return st.ContainPaint || st.Cols.containLayout || st.ContainSize != 0
-	}
-	if body == nil || body.Display == "none" || contained(body) || contained(rb.st) ||
+	if body == nil || body.Display == "none" || body.contained() || rb.st.contained() ||
 		body.WritingMode == rb.st.WritingMode && body.Direction == rb.st.Direction {
 		return
 	}
@@ -282,6 +279,7 @@ func viewStyle(st *Style, m affine) *Style {
 		}
 		c.OvClip.X, c.OvClip.Y = st.OvClip.Y, st.OvClip.X
 		c.OvClip.VisX, c.OvClip.VisY = st.OvClip.VisY, st.OvClip.VisX
+		c.OvClip.cx, c.OvClip.cy = st.OvClip.cy, st.OvClip.cx
 	}
 	return &c
 }
@@ -397,7 +395,7 @@ func (l *layouter) view(st *Style, k wmode) *Style {
 		l.views = map[viewKey]*Style{}
 	}
 	v := viewStyle(st, k.linear())
-	v.viewOf = st
+	v.viewOf, v.viewK = st, k
 	v.Direction = st.usedDirection()
 	l.views[key] = v
 	return v
@@ -1010,6 +1008,11 @@ func (l *layouter) toPhysical(b *Box, t affine) {
 		m := inner
 		b.lineT = &m
 		mirrorAtomics(b, inner)
+	}
+	b.legendLin = nil
+	if b.legend != nil && !isIdentity(linearPart(inner)) {
+		lin := linearPart(inner)
+		b.legendLin = &lin
 	}
 	for _, k := range b.kids {
 		l.toPhysical(k, inner)

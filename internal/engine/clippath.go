@@ -25,6 +25,7 @@ type basicShape struct {
 	radius  [2]css.Length // circle (the first), ellipse
 	radKW   [2]string     // closest-side, farthest-side, closest-corner or farthest-corner instead
 	at      [2]css.Length // the center of a circle or ellipse
+	atSet   bool          // given with at, not the default centre
 	round   *[4][2]css.Length
 	pts     []css.Length // polygon: x and y in turn
 	rounded css.Length   // polygon: round
@@ -174,7 +175,7 @@ func (s *Style) parseBasicShape(v string) (*basicShape, bool) {
 			if !ok {
 				return nil, false
 			}
-			sh.at = [2]css.Length{x, y}
+			sh.at, sh.atSet = [2]css.Length{x, y}, true
 		}
 	case "polygon":
 		g := css.Groups(f)

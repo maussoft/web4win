@@ -2,6 +2,7 @@ package engine
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -32,6 +33,42 @@ type fontExtra struct {
 	adjustMetric string
 	adjust       float64
 	fromFont     bool
+
+	// math-depth and math-style: compact of MathML Core, which
+	// font-size: math scales by.
+	mathDepth   int
+	mathCompact bool
+}
+
+// setMath sets math-style or math-depth.
+func (s *Style) setMath(prop, lv string, parent *Style) {
+	if prop == "math-style" {
+		if lv == "normal" || lv == "compact" {
+			s.fx.mathCompact = lv == "compact"
+		}
+		return
+	}
+	switch {
+	case lv == "auto-add":
+		s.fx.mathDepth = parent.fx.mathDepth
+		if parent.fx.mathCompact {
+			s.fx.mathDepth++
+		}
+	case strings.HasPrefix(lv, "add(") && strings.HasSuffix(lv, ")"):
+		if n, err := strconv.Atoi(strings.TrimSpace(lv[4 : len(lv)-1])); err == nil {
+			s.fx.mathDepth = parent.fx.mathDepth + n
+		}
+	default:
+		if n, err := strconv.Atoi(lv); err == nil {
+			s.fx.mathDepth = n
+		}
+	}
+}
+
+// mathScale is the factor of font-size: math, from the math-depth of the
+// parent to that of s: 0.71 a level, as for a font without a MATH table.
+func (s *Style) mathScale(parent *Style) float64 {
+	return math.Pow(0.71, float64(s.fx.mathDepth-parent.fx.mathDepth))
 }
 
 var adjustMetrics = []string{"ex-height", "cap-height", "ch-width", "ic-width", "ic-height"}
@@ -324,6 +361,10 @@ func (s *Style) fontQuery() fontQuery {
 // faces of the @font-face rules for its families.
 func (d *Document) fontDesc(st *Style, fonts FontSource) FontDesc {
 	fd := FontDesc{Family: st.FontFamily, Size: max(1, st.FontSize), Weight: st.FontWeight, Italic: st.Italic}
+	switch e := st.fx.variant[6]; e {
+	case "text", "emoji", "unicode":
+		fd.Emoji = e
+	}
 	if !st.fx.fromFont {
 		fd.AdjustMetric, fd.Adjust = st.fx.adjustMetric, st.fx.adjust
 	}
@@ -385,7 +426,7 @@ func (d *Document) fontDesc(st *Style, fonts FontSource) FontDesc {
 		if !st.fx.noOptical {
 			fd.OpticalSize = st.FontSize
 		}
-		fd.Features = d.fontFeatures(st)
+		fd.Features = d.fontFeatures(st, false)
 	}
 	return fd
 }
@@ -600,13 +641,18 @@ var variantFeatures = map[string]string{
 // fontFeatures returns the OpenType features that the style asks for, in
 // the order of CSS Fonts: font-kerning and font-variant, the ligatures
 // that letter-spacing and inter-character justification turn off, then
-// font-feature-settings.
-func (d *Document) fontFeatures(st *Style) string {
+// font-feature-settings. Glyphs set upright in vertical text take
+// their vertical forms, vert, and the kerning of vkrn rather than kern.
+func (d *Document) fontFeatures(st *Style, upright bool) string {
 	var out []string
-	switch st.fx.kerning {
-	case "normal":
+	switch {
+	case upright && st.fx.kerning == "none":
+		out = append(out, "vert=1,kern=0,vkrn=0")
+	case upright:
+		out = append(out, "vert=1,kern=0,vkrn=1")
+	case st.fx.kerning == "normal":
 		out = append(out, "kern=1")
-	case "none":
+	case st.fx.kerning == "none":
 		out = append(out, "kern=0")
 	}
 	for i, v := range st.fx.variant {

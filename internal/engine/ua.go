@@ -66,6 +66,9 @@ abbr[title], acronym[title] { text-decoration: underline }
 hr { color: gray; border-style: inset; border-width: 1px; margin: 0.5em auto; overflow: hidden }
 fieldset { margin: 0 2px; padding: 0.35em 0.75em 0.625em; border: 2px groove #ddd }
 legend { padding: 0 2px }
+legend[align=left i] { justify-self: left }
+legend[align=center i] { justify-self: center }
+legend[align=right i] { justify-self: right }
 img { display: inline-block }
 marquee { display: inline-block; text-align: initial; overflow: hidden !important }
 iframe { border: 2px inset #eee; display: inline-block }
@@ -88,6 +91,9 @@ input[type=submit], input[type=button], input[type=reset], button {
   text-transform: none; text-indent: 0; box-sizing: border-box; padding-block: 1px; padding-inline: 6px; border: 2px outset #767676; background-color: #efefef;
   text-align: center; white-space: nowrap }
 ::scroll-marker, ::column::scroll-marker { color: #0000EE; text-decoration: underline; cursor: pointer }
+input[type=file]::file-selector-button { margin-inline-end: 4px; padding-block: 1px; padding-inline: 6px; border: 2px outset #767676;
+  background-color: #efefef; color: black }
+::marker { unicode-bidi: isolate; font-variant-numeric: tabular-nums; white-space-collapse: preserve; text-transform: none }
 ::scroll-marker-group { contain: layout size !important }
 input[type=image] { padding: 0; border: none; background-color: transparent }
 select { border: 1px solid #767676; background-color: white; padding-block: 0; padding-inline: 2px }

@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/go-text/typesetting/di"
 	tsfont "github.com/go-text/typesetting/font"
@@ -28,20 +29,27 @@ import (
 // go-text/typesetting. As a font.Face it draws single characters, for the
 // text that is not shaped.
 type tsFace struct {
-	face    *tsfont.Face
-	size    float64 // in pixels
-	scale   float64 // pixels per font unit
-	feats   []shaping.FontFeature
-	lang    language.Language
-	bold    bool
-	italic  bool
+	face   *tsfont.Face
+	size   float64 // in pixels
+	scale  float64 // pixels per font unit
+	feats  []shaping.FontFeature
+	lang   language.Language
+	bold   bool
+	italic bool
+	// slant is how far a synthesized italic slants the glyphs, a run
+	// over a rise; upright ones in vertical text are slanted down the
+	// line from their middle, as skewY.
+	slant   float64
+	upright bool
 	metrics font.Metrics
 	palette []color.NRGBA // of the color glyphs; nil for none
 	glyphs  map[glyphKey]*image.Alpha
 	images  map[tsfont.GID]*image.RGBA // the glyphs that are bitmaps in color
-	fine    bool                       // placed at fractions of a pixel
-	shaped  map[string]shaped
-	shaper  *shaping.HarfbuzzShaper
+	// colrImages are the color glyphs of version 1 of COLR, drawn.
+	colrImages map[colrKey]*image.RGBA
+	fine       bool // placed at fractions of a pixel
+	shaped     map[string]shaped
+	shaper     *shaping.HarfbuzzShaper
 }
 
 // glyphKey is a glyph at a fraction of a pixel, in quarters.
@@ -103,11 +111,12 @@ func newTSFace(src *tsfont.Face, w *engine.WebFont, d engine.FontDesc, pal *engi
 	f := &tsFace{face: face, size: size, fine: fine, glyphs: map[glyphKey]*image.Alpha{}, shaped: map[string]shaped{}, shaper: &shaping.HarfbuzzShaper{}}
 	f.scale = size / float64(face.Upem())
 	f.bold, f.italic = w.SynthBold, w.SynthItalic
+	f.slant, f.upright = synthSlant(d), d.Upright
 	f.feats = append(parseFeatures(w.Features), parseFeatures(d.Features)...)
 	if d.Lang != "" {
 		f.lang = language.NewLanguage(d.Lang)
 	}
-	f.face.SetVariations(variations(d, w))
+	setVariations(f.face, d, w)
 	f.palette = fontPalette(face, w.Data, pal)
 	ext, _ := face.FontHExtents()
 	// The ascent, descent and line gap each rounded to whole pixels, as
@@ -128,6 +137,86 @@ func (f *tsFace) underline() (pos, thick float64, ok bool) {
 	pos = -float64(f.face.LineMetric(tsfont.UnderlinePosition)) * f.scale
 	thick = float64(f.face.LineMetric(tsfont.UnderlineThickness)) * f.scale
 	return pos, thick, thick > 0
+}
+
+// setVariations sets the axes of the variable font face for d: those of
+// variations, normalized, and then mapped by an avar table of version 2.
+func setVariations(face *tsfont.Face, d engine.FontDesc, w *engine.WebFont) {
+	vs := variations(d, w)
+	face.SetVariations(vs)
+	if w.Data != nil && len(face.Coords()) > 0 {
+		if m := parseAvar2(w.Data); m != nil {
+			face.SetCoords(m.apply(face.Coords()))
+		}
+	}
+}
+
+// avar2 is what version 2 of the avar table adds to version 1: deltas
+// of the normalized coordinates of the axes, which vary by those
+// coordinates as mapped by version 1.
+type avar2 struct {
+	axisMap  tables.DeltaSetMapping
+	hasMap   bool
+	varStore tables.ItemVarStore
+}
+
+// parseAvar2 returns the avar table of version 2 of the font data, or nil.
+func parseAvar2(data []byte) *avar2 {
+	ld, err := ot.NewLoader(bytes.NewReader(data))
+	if err != nil {
+		return nil
+	}
+	raw, err := ld.RawTable(ot.MustNewTag("avar"))
+	if err != nil || len(raw) < 8 || be16(raw) != 2 {
+		return nil
+	}
+	// The segment maps of version 1, then the offsets of the axis index
+	// map and of the item variation store.
+	n, p := int(be16(raw[6:])), 8
+	for range n {
+		if p+2 > len(raw) {
+			return nil
+		}
+		p += 2 + 4*int(be16(raw[p:]))
+	}
+	if p+8 > len(raw) {
+		return nil
+	}
+	mapOff, storeOff := int(be32(raw[p:])), int(be32(raw[p+4:]))
+	if storeOff == 0 || storeOff >= len(raw) {
+		return nil
+	}
+	var a avar2
+	if a.varStore, _, err = tables.ParseItemVarStore(raw[storeOff:]); err != nil {
+		return nil
+	}
+	if mapOff != 0 && mapOff < len(raw) {
+		if a.axisMap, _, err = tables.ParseDeltaSetMapping(raw[mapOff:]); err != nil {
+			return nil
+		}
+		a.hasMap = true
+	}
+	return &a
+}
+
+// apply adds the deltas of a to the coordinates mapped by version 1, as
+// HarfBuzz does.
+func (a *avar2) apply(coords []tables.Coord) []tables.Coord {
+	out := make([]tables.Coord, len(coords))
+	for i, c := range coords {
+		idx := tables.VariationStoreIndex{DeltaSetInner: uint16(i)}
+		if a.hasMap {
+			idx = a.axisMap.Index(tables.GlyphID(i))
+		}
+		v := int(c) + int(math.Round(float64(a.varStore.GetDelta(idx, coords))))
+		out[i] = tables.Coord(max(-16384, min(16384, v)))
+	}
+	return out
+}
+
+func be16(b []byte) uint16 { return uint16(b[0])<<8 | uint16(b[1]) }
+func be32(b []byte) uint32 {
+	return uint32(b[0])<<24 | uint32(b[1])<<16 | uint32(b[2])<<8 | uint32(b[3])
 }
 
 // variations returns the axes of a variable font for d.
@@ -294,7 +383,8 @@ func scriptRuns(runes []rune, start, end int) []scriptRun {
 // 0, 0.
 func (f *tsFace) mask(gid tsfont.GID) *image.Alpha { return f.maskAt(gid, 0) }
 
-// maskAt is mask with the origin part quarters of a pixel to the right.
+// maskAt is mask with the origin part&3 quarters of a pixel to the right
+// and part>>2 64ths down.
 func (f *tsFace) maskAt(gid tsfont.GID, part uint8) *image.Alpha {
 	key := glyphKey{gid, part, 0}
 	if m, ok := f.glyphs[key]; ok {
@@ -302,7 +392,7 @@ func (f *tsFace) maskAt(gid tsfont.GID, part uint8) *image.Alpha {
 	}
 	var m *image.Alpha
 	if out, ok := f.face.GlyphDataOutline(gid); ok && len(out.Segments) > 0 {
-		m = f.rasterize(out, float64(part)/4)
+		m = f.rasterize(out, float64(part&3)/4, float64(part>>2)/64, float64(f.face.HorizontalAdvance(gid))*f.scale)
 	}
 	if m != nil && f.bold {
 		m = embolden(m, f.size)
@@ -356,13 +446,18 @@ func (f *tsFace) toned(gid tsfont.GID, part uint8, tone int) *image.Alpha {
 // pixels of black and of white text.
 const toneBlack, toneWhite = 0.18, 0.57
 
-func (f *tsFace) rasterize(out tsfont.GlyphOutline, dx float64) *image.Alpha {
+// rasterize draws the outline of a glyph of the advance adv with its
+// origin dx pixels to the right and dy down.
+func (f *tsFace) rasterize(out tsfont.GlyphOutline, dx, dy, adv float64) *image.Alpha {
 	pt := func(p ot.SegmentPoint) (float64, float64) {
 		x, y := float64(p.X)*f.scale, -float64(p.Y)*f.scale
-		if f.italic {
-			x -= y * skew
+		switch {
+		case f.italic && f.upright:
+			y += (x - adv/2) * f.slant
+		case f.italic:
+			x -= y * f.slant
 		}
-		return x + dx, y
+		return x + dx, y + dy
 	}
 	x0, y0, x1, y1 := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
 	for i := range out.Segments {
@@ -433,6 +528,13 @@ func (f *tsFace) draw(dst draw.Image, src image.Image, ct *colorTarget, s shaped
 	for i, g := range s.glyphs {
 		px, part := f.place(x + g.x)
 		py := int(math.Round(y + g.y))
+		if f.upright {
+			// Upright in vertical text, the glyphs follow one another
+			// down the page: placed at 64ths of a pixel there, so that
+			// no gaps open between them.
+			q := int(math.Floor((y+g.y)*64 + 0.5))
+			py, part = q>>6, part|uint8(q&63)<<2
+		}
 		if ct != nil && (f.drawColor(ct, g.gid, px, py) || f.drawBitmap(ct, g.gid, px, py)) {
 		} else if m := f.toned(g.gid, part, tone); m != nil {
 			r := m.Rect.Add(image.Pt(px, py))
@@ -503,7 +605,7 @@ func (f *Font) runs(text string) []textRun {
 			// Of the fonts of the system most have the joiners: those in
 			// an emoji stay with the font of the emoji.
 			ts = cur
-		} else if t, ok := f.chain.pick(r).(*tsFace); ok && (t.has(r) || r == 0xa0 && t.has(' ')) {
+		} else if t, ok := f.chain.pickNext(r, nextRune(text[i:])).(*tsFace); ok && (t.has(r) || r == 0xa0 && t.has(' ')) {
 			ts = t
 		} else if cur != nil && (unicode.Is(unicode.Mn, r) || joiner(r)) {
 			ts = cur // a mark stays with its base
@@ -531,6 +633,16 @@ func (f *Font) runs(text string) []textRun {
 }
 
 func joiner(r rune) bool { return r == 0x200d || r == 0x200c }
+
+// nextRune returns the character after the first of s, or 0.
+func nextRune(s string) rune {
+	_, n := utf8.DecodeRuneInString(s)
+	r, _ := utf8.DecodeRuneInString(s[n:])
+	if r == utf8.RuneError {
+		return 0
+	}
+	return r
+}
 
 // spacedRune tells whether letter-spacing spaces the cluster that
 // starts with r.
@@ -714,7 +826,7 @@ func (f *Font) drawShaped(d *font.Drawer, ct *colorTarget, text string, c engine
 // engine.Aspecter.
 func tsAspect(src *tsfont.Face, w *engine.WebFont, d engine.FontDesc, metric string) float64 {
 	src = tsfont.NewFace(src.Font)
-	src.SetVariations(variations(d, w))
+	setVariations(src, d, w)
 	upem := float64(src.Upem())
 	adv := func(r rune) float64 {
 		g, ok := src.NominalGlyph(r)

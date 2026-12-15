@@ -1,0 +1,6 @@
+# The reftests of css/WOFF2 in the Web Platform Tests that fail, see runWPT.
+css/WOFF2/directory-knowntags-001.xht
+css/WOFF2/tabledata-glyf-bbox-001.xht
+css/WOFF2/tabledata-glyf-origlength-001.xht
+css/WOFF2/tabledata-glyf-origlength-002.xht
+css/WOFF2/tabledata-glyf-origlength-003.xht

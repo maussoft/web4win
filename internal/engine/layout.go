@@ -27,6 +27,7 @@ type layouter struct {
 	fonts         FontSource
 	fcache        map[string]Font
 	combinedSt    map[*Style]*Style     // see combinedStyle
+	markerSts     map[markerKey]*Style  // see markerStyle
 	trimFonts     map[trimKey]*trimFont // the fonts of trimmed punctuation, see punctOf
 	blanks        map[blankKey]int      // see blankHalf
 	restyled      bool                  // the inline content has other styles for a moment, see itemize
@@ -80,7 +81,12 @@ func (l *layouter) font(st *Style) Font {
 			vf := &vertFont{Font: f, up: f, mode: mode, em: d.Size}
 			if _, ok := f.(SubstitutionChecker); ok || d.Web != nil {
 				// With the glyphs of the font for vertical text.
-				d.Features = strings.TrimPrefix(d.Features+",vert=1", ",")
+				if d.Web != nil {
+					d.Features = l.doc.fontFeatures(st, true)
+				} else {
+					d.Features = strings.TrimPrefix(d.Features+",vert=1", ",")
+				}
+				d.Upright = true
 				vf.up = l.fonts.Font(d)
 			}
 			f = vf
@@ -217,9 +223,10 @@ func (m *margins) resolve(y float64) float64 {
 // ---- floats ----
 
 type floatBox struct {
-	r    Rect // margin box
-	left bool
-	box  *Box
+	r     Rect // margin box
+	left  bool
+	box   *Box
+	shape *floatShape // the float area of shape-outside, nil for the margin box
 }
 
 type floats struct {
@@ -232,6 +239,50 @@ type floats struct {
 // for something of height h at y.
 func (f *floats) space(y, h, x0, x1 float64) (float64, float64) {
 	return f.room(y, h, x0, x1, false)
+}
+
+// shaped tells whether a float has shape-outside.
+func (f *floats) shaped() bool {
+	if f == nil {
+		return false
+	}
+	for _, fb := range f.list {
+		if fb.shape != nil {
+			return true
+		}
+	}
+	return false
+}
+
+// lineSpace is space for a line box: a float with shape-outside leaves
+// the room beside its float area, not its margin box.
+func (f *floats) lineSpace(y, h, x0, x1 float64) (float64, float64) {
+	if !f.shaped() {
+		return f.room(y, h, x0, x1, false)
+	}
+	h = max(h, 0.01)
+	for _, fb := range f.list {
+		if fb.shape != nil {
+			if fb.r.Y < y+h && fb.r.Bottom() > y {
+				if lo, hi, ok := fb.shape.extent(y-fb.r.Y, y+h-fb.r.Y); ok {
+					if fb.left {
+						x0 = max(x0, fb.r.X+hi)
+					} else {
+						x1 = min(x1, fb.r.X+lo)
+					}
+				}
+			}
+			continue
+		}
+		if fb.r.Y < y+h && fb.r.Bottom() > y && fb.r.H > 0 || fb.r.H == 0 && fb.r.Y > y && fb.r.Y < y+h {
+			if fb.left {
+				x0 = max(x0, fb.r.Right())
+			} else {
+				x1 = min(x1, fb.r.X)
+			}
+		}
+	}
+	return x0, x1
 }
 
 // avoid is space for a box that avoids floats: it does not avoid one with
@@ -278,6 +329,28 @@ func (f *floats) sides(y, h float64) (left, right bool) {
 		}
 	}
 	return
+}
+
+// lineNextY is nextY for a line of height h that does not fit at y: where
+// a float with shape-outside is beside it, the room can change at any y,
+// so the line moves down a pixel at a time, or to the end of the float
+// area.
+func (f *floats) lineNextY(y, h float64) float64 {
+	ny := f.nextY(y)
+	h = max(h, 0.01)
+	for _, fb := range f.list {
+		if fb.shape == nil || fb.r.Y >= y+h || fb.r.Bottom() <= y {
+			continue
+		}
+		if _, _, ok := fb.shape.extent(y-fb.r.Y, y+h-fb.r.Y); !ok {
+			continue
+		}
+		if b := fb.r.Y + fb.shape.bottom(); b > y {
+			ny = min(ny, b)
+		}
+		ny = min(ny, math.Floor(y)+1)
+	}
+	return ny
 }
 
 // nextY returns the lowest float bottom below y, or y when there is none.
@@ -556,12 +629,12 @@ func (b *Box) establishesBFC() bool {
 }
 
 // viewportOverflow tells that the overflow of b is that of the viewport:
-// b is the body, the root's overflow is visible, and neither contains its
-// paint (CSS Containment 2, 3.3).
+// b is the body, the root's overflow is visible, and neither has
+// containment (CSS Containment 2, 3).
 func viewportOverflow(b *Box) bool {
 	p := b.parent
 	return b.node != nil && b.node.DataAtom == atom.Body && p != nil && p.node != nil &&
-		p.node.DataAtom == atom.Html && p.st.Overflow == "visible" && !b.st.ContainPaint && !p.st.ContainPaint
+		p.node.DataAtom == atom.Html && p.st.Overflow == "visible" && !b.st.contained() && !p.st.contained()
 }
 
 // ---- shifting ----
@@ -585,8 +658,12 @@ func shift(b *Box, dx, dy float64) {
 		ln.y += dy
 		ln.baseline += dy
 		for i := range ln.frags {
-			ln.frags[i].x += dx
-			ln.frags[i].y += dy
+			fr := &ln.frags[i]
+			fr.x += dx
+			fr.y += dy
+			if fr.kind == fAtomic && fr.box.pseudo == "marker" {
+				shift(fr.box, dx, dy) // the image of a marker is in no box
+			}
 		}
 	}
 	for i := range b.spanRects {
@@ -607,6 +684,9 @@ func shift(b *Box, dx, dy float64) {
 		op.R.Y += dy
 		op.X += dx
 		op.Y += dy
+	}
+	if b.markerLines != nil {
+		shift(b.markerLines, dx, dy)
 	}
 	for i := range b.colFrags {
 		b.colFrags[i].top += dy
@@ -862,7 +942,7 @@ func (l *layouter) layoutBlockLevel(b *Box, x, y, cbW, cbH float64, mc *margins,
 		l.layoutGrid(b, cbHeight)
 	case kReplaced:
 		b.room = avail + 1
-		if st.Width.Auto && st.Width.Kw == css.KwStretch {
+		if b.stretchesWidth() {
 			l.replacedSize(b, avail, cbH)
 		} else {
 			l.replacedSize(b, cbW, cbH)
@@ -944,7 +1024,7 @@ func (l *layouter) blockWidth(b *Box, x, avail, cbW, cbH float64) {
 		l.intrinsicAt(b, cbW)
 	}
 	if b.kind == kReplaced {
-		if st.Width.Auto && st.Width.Kw == css.KwStretch {
+		if b.stretchesWidth() {
 			l.replacedSize(b, avail, -1) // beside floats, it fills the room between them
 		} else {
 			l.replacedSize(b, cbW, -1)
@@ -955,7 +1035,9 @@ func (l *layouter) blockWidth(b *Box, x, avail, cbW, cbH float64) {
 		w = avail - b.mbpH()
 		if st.Width.Content() {
 			w = b.kwWidth(st.Width, b.cMinW, b.cMaxW, avail, cbW)
-		} else if b.isLegend || isButton(b) {
+		} else if b.isLegend || isButton(b) || blockJustify(b) != "" && !b.isFloat() {
+			// justify-self other than normal and stretch sizes the box
+			// to fit its content (CSS Box Alignment 3, 6.1).
 			mn, mx := l.intrinsic(b)
 			w = min(max(mn, avail-b.m[1]-b.m[3]), mx) - b.bpH()
 		} else if b.kind == kGrid && isVert(b) && b.parent != nil && !isVert(b.parent) {
@@ -991,6 +1073,8 @@ func (l *layouter) blockWidth(b *Box, x, avail, cbW, cbH float64) {
 		b.m[3] = max(0, free)
 	case st.Margin[1].Auto:
 		b.m[1] = max(0, free)
+	case free > 0 && !b.isFloat() && blockJustify(b) != "":
+		alignFree(b, blockJustify(b), free)
 	case free > 0 && !b.isFloat() && containerAlign(b) != "":
 		// Over-constrained in a block with an align attribute of HTML.
 		switch containerAlign(b) {
@@ -1020,6 +1104,95 @@ func containerDir(b *Box) string {
 	return ""
 }
 
+// blockJustify returns how justify-self places the block-level box b in
+// the room that its width leaves in its containing block (CSS Box
+// Alignment 3, 6.1): left, right or center, or "" for normal and stretch,
+// which leave it at the start. auto takes justify-items of the parent,
+// whose legacy keywords are for that.
+func blockJustify(b *Box) string {
+	if isVert(b) || b.parent == nil || isVert(b.parent) {
+		return ""
+	}
+	v := b.justifySelf()
+	rtl := containerDir(b) == "rtl"
+	switch v {
+	case "self-start", "self-end":
+		rtl = b.st.Direction == "rtl"
+		v = strings.TrimPrefix(v, "self-")
+	case "flex-start", "flex-end":
+		v = strings.TrimPrefix(v, "flex-")
+	}
+	switch v {
+	case "left", "right", "center":
+		return v
+	case "start":
+		return map[bool]string{false: "left", true: "right"}[rtl]
+	case "end":
+		return map[bool]string{false: "right", true: "left"}[rtl]
+	}
+	return ""
+}
+
+// justifySelf returns the justify-self of a block-level box, with auto
+// as the justify-items of its parent element when that is a block; an
+// anonymous box, or one in an inline, has normal.
+func (b *Box) justifySelf() string {
+	v := stripSafe(b.st.Grid.JustifySelf)
+	if v != "" && v != "auto" {
+		return v
+	}
+	if p := b.parent; p != nil && b.node != nil && p.node != nil && b.node.Parent == p.node && p.kind != kInline && !p.fromInline {
+		v = stripSafe(strings.TrimSpace(strings.Replace(b.parent.st.Grid.JustifyItems, "legacy", "", 1)))
+	}
+	return v
+}
+
+// stretchesWidth tells that a replaced box fills the width of its
+// containing block: by width: stretch, or as a block-level form control
+// that justify-self stretches (CSS Box Alignment 3, 6.1).
+func (b *Box) stretchesWidth() bool {
+	st := b.st
+	if !st.Width.Auto {
+		return false
+	}
+	if st.Width.Kw == css.KwStretch {
+		return true
+	}
+	switch st.Display {
+	case "block", "flow-root", "list-item", "block flow", "block flow-root":
+	default:
+		return false
+	}
+	return st.Width.Kw == 0 && isWidget(b) && !b.isFloat() && !st.outOfFlow() &&
+		b.parent != nil && b.parent.kind == kBlock && !st.Margin[1].Auto && !st.Margin[3].Auto &&
+		b.justifySelf() == "stretch"
+}
+
+// isWidget tells that b is a form control.
+func isWidget(b *Box) bool {
+	if b.node == nil {
+		return false
+	}
+	switch b.node.DataAtom {
+	case atom.Input, atom.Select, atom.Textarea, atom.Button, atom.Meter, atom.Progress:
+		return true
+	}
+	return false
+}
+
+// alignFree puts the room free beside a block-level box into its margins,
+// to place it at the left, right or center.
+func alignFree(b *Box, how string, free float64) {
+	switch how {
+	case "left":
+		b.m[1] += free
+	case "right":
+		b.m[3] += free
+	default:
+		b.m[3], b.m[1] = b.m[3]+free/2, b.m[1]+free/2
+	}
+}
+
 // containerAlign is how the block that contains b aligns the blocks in
 // it, see Style.AlignBlocks.
 func containerAlign(b *Box) string {
@@ -1036,6 +1209,7 @@ func containerAlign(b *Box) string {
 // the first child may collapse through the top of b (mc holds the margins
 // so far); then b.y is set when that collapsing ends.
 func (l *layouter) layoutChildren(b *Box, cssH float64, mc *margins, fl *floats, collapseTop bool) {
+	defer dropBaseline(b)
 	if b.kind == kBlock && b.st.Cols.multicol() {
 		l.layoutMulticol(b, cssH, mc, fl)
 		return
@@ -1051,6 +1225,14 @@ func (l *layouter) layoutChildren(b *Box, cssH float64, mc *margins, fl *floats,
 		defer func() { l.spanCtx = save }()
 	}
 	l.layoutFlow(b, cssH, mc, fl, collapseTop)
+}
+
+// dropBaseline forgets the baselines of b when it contains its layout:
+// it is aligned as a box without one (CSS Containment 2, 3.2).
+func dropBaseline(b *Box) {
+	if b.st.Cols.containLayout {
+		b.hasBase, b.synthBase = false, false
+	}
 }
 
 // layoutFlow is layoutChildren for a box that is not a multi-column
@@ -1300,6 +1482,9 @@ func (l *layouter) layoutFlow(b *Box, cssH float64, mc *margins, fl *floats, col
 		if cmc != mc {
 			*mc = margins{}
 		}
+	}
+	if b.st.TextBoxTrim != 0 {
+		end = l.trimTextBox(b, end)
 	}
 	h := end - b.y
 	if b.establishesBFC() && b.floatList != nil && !clampsLines(b) {
@@ -1556,7 +1741,7 @@ func (l *layouter) layoutFloat(k *Box, parent *Box, y float64, fl *floats) {
 	}
 	x, ty := fl.place(mb.W, mb.H, y, parent.x, parent.x+parent.w, k.st.Float == "left")
 	shift(k, x-mb.X, ty-mb.Y)
-	fl.list = append(fl.list, floatBox{r: k.marginBox(), left: k.st.Float == "left", box: k})
+	fl.list = append(fl.list, floatBox{r: k.marginBox(), left: k.st.Float == "left", box: k, shape: l.floatShape(k, parent.w)})
 	// Relative positioning moves it from where it takes room.
 	dx, dy := relativeOffset(k.st, parent.w, parent.cssHeight, parent.st.Direction == "rtl")
 	shift(k, dx, dy)
@@ -2057,7 +2242,16 @@ func (l *layouter) replacedSize(b *Box, cbW, cbH float64) {
 			// These sizes are of the border box. A form control has a
 			// natural size, not a ratio.
 			if b.ctl == CtlSelect {
-				iw, ih = f.Width(b.imgURL)+28*st.scale, st.lineHeightPx(f.LineHeight())+4*st.scale
+				arrow := 28 * st.scale
+				if !b.selectArrow() {
+					// Without its ::picker-icon, the text and its padding.
+					arrow = b.bpH()
+				}
+				iw, ih = f.Width(b.imgURL)+arrow, st.lineHeightPx(f.LineHeight())+4*st.scale
+				if st.ContainSize&1 != 0 {
+					// Size containment: as wide as without options.
+					iw = max(0, st.CISW) + arrow
+				}
 				if st.AppearanceNone {
 					// Without its native look its content box is a
 					// line high.
@@ -2092,11 +2286,11 @@ func (l *layouter) replacedSize(b *Box, cbW, cbH float64) {
 		return h * ratio
 	}
 	var w, h float64
-	wSet := !st.Width.Auto && (!st.Width.IsPct() || cbW >= 0) || st.Width.Kw == css.KwStretch && cbW >= 0
+	wSet := !st.Width.Auto && (!st.Width.IsPct() || cbW >= 0) || b.stretchesWidth() && cbW >= 0
 	hSet := !st.Height.Auto && (!st.Height.IsPct() || cbH >= 0) || st.Height.Kw == css.KwStretch && cbH >= 0
 	// stretch fills the containing block with the margin box.
 	specW := func() float64 {
-		if st.Width.Auto && st.Width.Kw == css.KwStretch {
+		if b.stretchesWidth() {
 			return max(0, cbW-b.m[1]-b.m[3]-b.bpH())
 		}
 		return b.contentWidth(st.Width, cbW)
@@ -2183,6 +2377,34 @@ func (l *layouter) replacedSize(b *Box, cbW, cbH float64) {
 		w = b.clampW(wOf(ch), cbW)
 	}
 	b.w, b.h = max(0, w), max(0, ch)
+	for _, k := range b.kids {
+		if k.outOfFlow() {
+			// The absolutely positioned descendants of a list box, at
+			// the start of its content box.
+			k.parent = b
+			k.staticX, k.staticR, k.staticY = b.x, b.x+b.w, b.y
+			k.staticRTL = st.Direction == "rtl"
+			l.abs = append(l.abs, k)
+		}
+	}
+	if b.ctl == CtlSelect && st.AppearanceBase && b.img == nil {
+		// The base look of a select has min-inline-size
+		// calc-size(auto, max(size, 24px)) and min-block-size
+		// calc-size(auto, max(size, 24px, 1lh)), on its border box.
+		if st.MinWidth.Auto && st.MinWidth.Kw == css.KwNone && !st.MinWidth.CalcSize() {
+			b.w = max(b.w, 24*st.scale-b.bpH())
+		}
+		if st.MinHeight.Auto && st.MinHeight.Kw == css.KwNone && !st.MinHeight.CalcSize() {
+			lh := st.lineHeightPx(l.font(st).LineHeight())
+			b.h = max(b.h, max(24*st.scale, lh)-b.bpV())
+		}
+	}
+}
+
+// selectArrow tells whether a select shows its arrow: with its native
+// look always, with its base look when its ::picker-icon is shown.
+func (b *Box) selectArrow() bool {
+	return !b.st.AppearanceBase || b.pickerIcon == nil || b.pickerIcon.Display != "none"
 }
 
 // ---- list markers ----
@@ -2261,10 +2483,11 @@ func markerText(st *Style, n int) (string, bool) {
 func (l *layouter) marker(b *Box, lx float64) {
 	// A box can be laid out more than once, as flex and grid items are:
 	// the marker of the last layout replaces the earlier ones.
-	b.markerOp = b.markerOp[:0]
+	old := b.markerLines
+	b.markerOp, b.markerLines = b.markerOp[:0], nil
 	st, text, shape, ok := listMarker(b)
-	if !hasMarker(b) {
-		return
+	if !hasMarker(b) || b.st.ListPos == "inside" {
+		return // an inside marker is laid out with the first line
 	}
 	f := l.font(st)
 	if b.st.Direction == "rtl" {
@@ -2312,18 +2535,18 @@ func (l *layouter) marker(b *Box, lx float64) {
 		}()
 	}
 	base += b.alphaShift(f)
-	if b.markerKind == markerNormal && (st.ListImage != "" || st.ListGradient != nil) {
+	if imageMarker(b, st) {
 		if img, w, h := l.markerImage(st); img != nil {
-			x := lx - w - 7*st.scale // the gap browsers leave after an image marker
+			x := lx - w
+			if b.markerKind == markerNormal {
+				x -= 7 * st.scale // the gap browsers leave after the image of list-style-image
+			}
 			b.markerOp = append(b.markerOp, Op{Kind: OpImage, R: Rect{x, base - h, w, h}, Img: img})
 			return
 		}
 		if !ok {
 			return
 		}
-	}
-	if st.ListPos == "inside" {
-		return // drawn as text in the builder
 	}
 	if shape {
 		// A bullet shape.
@@ -2349,6 +2572,15 @@ func (l *layouter) marker(b *Box, lx float64) {
 		}
 		return
 	}
+	tst := l.markerStyle(st, b.markerSt == nil, 1)
+	if !b.mirror && b.lineT == nil && !plainMarker(tst, text) {
+		l.outsideMarker(b, old, st, text, base-b.alphaShift(f), lx)
+		return
+	}
+	// Plain text is drawn as it is, which is quicker.
+	base -= b.alphaShift(f)
+	f = l.font(tst)
+	base += b.alphaShift(f)
 	// The marker is an isolate: its text is ordered on its own, and goes
 	// before the start of the line, which is on the right in a
 	// right-to-left list item.
@@ -2365,6 +2597,54 @@ func (l *layouter) marker(b *Box, lx float64) {
 	}
 }
 
+// plainMarker tells that the text of a marker in style st looks the same
+// drawn as it is as laid out on a line: it is printable ASCII, and no
+// property changes its spacing, case or look.
+func plainMarker(st *Style, text string) bool {
+	for i := range len(text) {
+		if text[i] < ' ' || text[i] > '~' {
+			return false
+		}
+	}
+	return st.LetterSpacing == 0 && st.WordSpacing == 0 && st.TextTransform == "" && st.WordSpaceTransform == "" &&
+		len(st.TextShadow) == 0 && st.DecoAll == 0 && st.StrokeW == 0 && st.Upright == 0 &&
+		(st.fx.variant[1] == "" || st.fx.variant[1] == "normal") && (st.fx.variant[5] == "" || st.fx.variant[5] == "normal")
+}
+
+// outsideMarker lays out the text of the outside marker of list item b
+// on a line of its own, as an inside marker starts a line, so that all
+// the text properties of ::marker apply. The line ends at lx, or starts
+// there in a right-to-left list item, with its baseline at base. The line
+// of an earlier layout, old, is moved when it has the same text in the
+// same style st.
+func (l *layouter) outsideMarker(b, old *Box, st *Style, text string, base, lx float64) {
+	bst := l.markerStyle(b.st, false, 2)
+	m := old
+	if m == nil || m.st != bst || m.markerSt != st || m.text != text {
+		m = &Box{kind: kBlock, st: bst, parent: b, markerOf: b, inlineFC: true, cssHeight: -1, colSpan: 1, rowSpan: 1, w: 1e6,
+			markerSt: st, text: text}
+		l.layoutInline(m, nil)
+	}
+	if len(m.lines) == 0 {
+		return
+	}
+	x0, x1 := math.Inf(1), math.Inf(-1)
+	for _, ln := range m.lines {
+		for _, fr := range ln.frags {
+			x0, x1 = min(x0, fr.x), max(x1, fr.x+fr.w)
+		}
+	}
+	if x0 > x1 {
+		return
+	}
+	dx := lx - x1
+	if b.st.Direction == "rtl" {
+		dx = lx - x0
+	}
+	shift(m, dx, base-m.lines[0].baseline)
+	b.markerLines = m
+}
+
 // markerLine returns the height above and below the baseline of the line
 // of the outside marker of list item b when b has no lines of its own:
 // the strut of b and the marker, an image on the baseline or text.
@@ -2377,7 +2657,7 @@ func (l *layouter) markerLine(b *Box) (above, below float64) {
 	}
 	above, below = half(b.st)
 	st, _, _, ok := listMarker(b)
-	if b.markerKind == markerNormal && (st.ListImage != "" || st.ListGradient != nil) {
+	if imageMarker(b, st) {
 		if img, _, h := l.markerImage(st); img != nil {
 			return max(above, h), below
 		}
@@ -2442,6 +2722,7 @@ type markerKind int8
 const (
 	markerNormal  markerKind = iota // from list-style
 	markerContent                   // the text of markerStr
+	markerImage                     // the image of content, in the ListImage of markerSt
 	markerNone                      // no marker
 )
 
@@ -2453,7 +2734,7 @@ func listMarker(b *Box) (st *Style, text string, shape, ok bool) {
 		st = b.markerSt
 	}
 	switch b.markerKind {
-	case markerNone:
+	case markerNone, markerImage:
 		return st, "", false, false
 	case markerContent:
 		return st, b.markerStr, false, true
@@ -2469,8 +2750,14 @@ func listMarker(b *Box) (st *Style, text string, shape, ok bool) {
 
 // hasMarker reports whether a list item has a marker.
 func hasMarker(b *Box) bool {
-	_, _, _, ok := listMarker(b)
-	return ok || b.markerKind == markerNormal && (b.st.ListImage != "" || b.st.ListGradient != nil)
+	st, _, _, ok := listMarker(b)
+	return ok || imageMarker(b, st)
+}
+
+// imageMarker tells that the marker of list item b, with style st, is an
+// image: that of list-style-image, or that of the content of ::marker.
+func imageMarker(b *Box, st *Style) bool {
+	return (b.markerKind == markerNormal || b.markerKind == markerImage) && (st.ListImage != "" || st.ListGradient != nil)
 }
 
 func firstBaseline(b *Box) float64 {

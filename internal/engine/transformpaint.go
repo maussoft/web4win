@@ -613,6 +613,16 @@ func scaleOps(ops []Op, k, dx, dy float64) []Op {
 	out := make([]Op, len(ops))
 	for i, op := range ops {
 		op.R = mapRect(t, op.R)
+		if op.Kind == OpImage && op.Redraw != nil && k != 1 {
+			// Drawn again at its new size, in the pixels it covers.
+			x0, y0 := math.Round(op.R.X), math.Round(op.R.Y)
+			w, h := int(math.Round(op.R.Right())-x0), int(math.Round(op.R.Bottom())-y0)
+			if w > 0 && h > 0 && w*h <= maxTransformed {
+				if img := op.Redraw(w, h); img != nil {
+					op.R, op.Img = Rect{x0, y0, float64(w), float64(h)}, img
+				}
+			}
+		}
 		op.X, op.Y = op.X*k+dx, op.Y*k+dy
 		op.Pts, op.Hole, op.More = pts(op.Pts), pts(op.Hole), lists(op.More)
 		op.Radius *= k

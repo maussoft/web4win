@@ -1,0 +1,3 @@
+# The reftests of css/css-shapes in the Web Platform Tests that fail, see runWPT.
+css/css-shapes/shape-outside/shape-image/shape-image-024.html
+css/css-shapes/spec-examples/shape-outside-008.html
