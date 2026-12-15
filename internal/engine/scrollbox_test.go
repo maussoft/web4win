@@ -176,3 +176,62 @@ func TestScrollerAt(t *testing.T) {
 		t.Errorf("scroller %+v outside them", s)
 	}
 }
+
+// A box that starts at its right, in a right-to-left or vertical-rl
+// box, scrolls to the left from there, and one whose lines go up from
+// its bottom up from there.
+func TestScrollerFromRight(t *testing.T) {
+	for _, c := range []struct {
+		style string
+		y     float64 // where it scrolls to in y, and how far it moves up
+	}{
+		{"direction:rtl", 10},
+		{"writing-mode:vertical-rl", 10},
+		{"direction:rtl; writing-mode:vertical-rl", -10},
+	} {
+		d := ParseString(`<!doctype html><body style="margin:0">
+		<div id=s style="overflow:auto; width:100px; height:100px; `+c.style+`">
+		<div style="width:300px; height:300px; background:linear-gradient(red, red)"><div style="width:10px; height:10px; background:lime"></div></div>
+		</div>`, "http://example.com/")
+		p := d.Render(fakeFonts{}, 400, 300, 1)
+		if len(p.Scrollers) != 1 {
+			t.Fatalf("%s: %d scrollers", c.style, len(p.Scrollers))
+		}
+		s := p.Scrollers[0]
+		if s.MinX != -200 || s.MaxX != 0 || s.MaxY-s.MinY != 200 {
+			t.Errorf("%s: scrolls from %v to %v, and %v to %v", c.style, s.MinX, s.MaxX, s.MinY, s.MaxY)
+		}
+		before, _ := fillOf(p, lime)
+		d.SetBoxScroll(elemByID(d, "s"), -50, c.y)
+		p = d.Render(fakeFonts{}, 400, 300, 1)
+		after, _ := fillOf(p, lime)
+		if after.X-before.X != 50 || after.Y-before.Y != -c.y {
+			t.Errorf("%s: moved from %v to %v", c.style, before, after)
+		}
+	}
+}
+
+// The scroll containers in a frame are on the page, where the frame
+// shows them, and scroll as those of the page.
+func TestScrollerInFrame(t *testing.T) {
+	d := ParseString(`<!doctype html><body style="margin:0"><iframe style="border:0; margin:10px; width:200px; height:200px"
+		srcdoc="<body style='margin:0'><div style='overflow:auto; height:50px'><div style='height:100px'></div><div style='height:10px; background:lime'></div></div>"></iframe>`, "http://example.com/")
+	p := d.Render(fakeFonts{}, 400, 300, 1)
+	if len(p.Scrollers) != 1 {
+		t.Fatalf("%d scrollers", len(p.Scrollers))
+	}
+	s := &p.Scrollers[0]
+	if s.Doc == d || s.R != (Rect{10, 10, 200, 50}) || s.MaxY != 60 {
+		t.Fatalf("scroller %+v", s)
+	}
+	if got := p.ScrollerAt(20, 20, 0, 0, s.Doc); got != s {
+		t.Errorf("scroller at the frame %v", got)
+	}
+	s.ScrollTo(0, 60)
+	if p = p.Repaint(); p == nil {
+		t.Fatal("no repaint")
+	}
+	if r, _ := fillOf(p, lime); r.Y != 10+100-60 {
+		t.Errorf("lime at %v", r)
+	}
+}
