@@ -1,6 +1,7 @@
 package script
 
 import (
+	"bytes"
 	"context"
 	"log/slog"
 	"strings"
@@ -143,7 +144,7 @@ func (p *Page) load(j *scriptJob, then func()) {
 		resp, data, err := p.client.Get(ctx, j.src, p.doc.URL, "*/*", maxScript)
 		code, ok := "", err == nil && resp != nil && resp.Status < 400
 		if ok {
-			code = fetch.DecodeText(data, resp.Header.Get("Content-Type"))
+			code = decodeText(data, resp.Header.Get("Content-Type"))
 		} else {
 			slog.Info("script", "url", j.src, "err", err)
 		}
@@ -359,4 +360,14 @@ func hasAttr(n *html.Node, k string) bool {
 		}
 	}
 	return false
+}
+
+// decodeText decodes a script or the text of a response: in the charset
+// of its type, else UTF-8, as browsers do, not the sniffing of HTML that
+// takes text with ASCII at its start for windows-1252.
+func decodeText(data []byte, contentType string) string {
+	if strings.Contains(strings.ToLower(contentType), "charset=") || bytes.HasPrefix(data, []byte{0xfe, 0xff}) || bytes.HasPrefix(data, []byte{0xff, 0xfe}) {
+		return fetch.DecodeText(data, contentType)
+	}
+	return strings.TrimPrefix(string(data), "\ufeff")
 }

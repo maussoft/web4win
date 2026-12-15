@@ -103,6 +103,7 @@ func New(doc *engine.Document, host Host, client *fetch.Client) *Page {
 	if _, err := p.vm.RunProgram(preludeProgram); err != nil {
 		panic(fmt.Sprintf("the prelude does not run: %v", err)) // a bug
 	}
+	p.installIntl()
 	p.dispatch = p.callable("__dispatch")
 	return p
 }

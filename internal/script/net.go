@@ -133,7 +133,7 @@ func (p *Page) installNet(n *goja.Object) {
 	})
 	n.Set("decode", func(c goja.FunctionCall) goja.Value {
 		ab, _ := c.Argument(0).Export().(goja.ArrayBuffer)
-		return vm.ToValue(fetch.DecodeText(ab.Bytes(), c.Argument(1).String()))
+		return vm.ToValue(decodeText(ab.Bytes(), c.Argument(1).String()))
 	})
 	n.Set("encode", func(c goja.FunctionCall) goja.Value {
 		return vm.ToValue(vm.NewArrayBuffer([]byte(c.Argument(0).String())))
