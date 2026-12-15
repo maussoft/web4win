@@ -26,7 +26,8 @@ type field struct {
 	text   *gtk.TextView // of a textarea, in widget
 	r      engine.Rect   // the content box
 	fixed  bool
-	css    string // the font
+	css    string  // the font
+	buffer uintptr // of its text
 }
 
 // fields holds the text fields of the page.
@@ -40,12 +41,16 @@ type fields struct {
 	serial int
 
 	// Functions that GTK calls, for all of them.
-	onPlace func(gtk.Overlay, uintptr, *uintptr) bool
-	onEnter func(gtk.Entry)
+	onPlace    func(gtk.Overlay, uintptr, *uintptr) bool
+	onEnter    func(gtk.Entry)
+	onInserted func(gtk.EntryBuffer, uint32, string, uint32)
+	onDeleted  func(gtk.EntryBuffer, uint32, uint32)
+	onChanged  func(gtk.TextBuffer)
+	byBuffer   map[uintptr]*field
 }
 
 func newFields(v *view, over *gtk.Overlay) *fields {
-	fs := &fields{v: v, over: over, all: map[*html.Node]*field{}, byPtr: map[uintptr]*field{}, style: gtk.NewCssProvider()}
+	fs := &fields{v: v, over: over, all: map[*html.Node]*field{}, byPtr: map[uintptr]*field{}, byBuffer: map[uintptr]*field{}, style: gtk.NewCssProvider()}
 	gtk.StyleContextAddProviderForDisplay(gdk.DisplayGetDefault(), fs.style, 600)
 	fs.onPlace = func(_ gtk.Overlay, child uintptr, alloc *uintptr) bool {
 		f := fs.byPtr[child]
@@ -63,6 +68,14 @@ func newFields(v *view, over *gtk.Overlay) *fields {
 			v.w.Post(func() { v.w.b.SubmitField(n) })
 		}
 	}
+	typed := func(buf uintptr) {
+		if f := fs.byBuffer[buf]; f != nil {
+			v.w.b.Edit(f.node, f.value())
+		}
+	}
+	fs.onInserted = func(b gtk.EntryBuffer, _ uint32, _ string, _ uint32) { typed(b.Ptr) }
+	fs.onDeleted = func(b gtk.EntryBuffer, _, _ uint32) { typed(b.Ptr) }
+	fs.onChanged = func(b gtk.TextBuffer) { typed(b.Ptr) }
 	return fs
 }
 
@@ -139,7 +152,10 @@ func (fs *fields) add(doc *engine.Document, c *engine.Control) *field {
 	if c.Kind == engine.CtlTextArea {
 		f.text = gtk.NewTextView()
 		f.text.SetWrapMode(gtk.WrapWordCharValue)
-		f.text.GetBuffer().SetText(doc.InputValue(c.Node), -1)
+		buf := f.text.GetBuffer()
+		buf.SetText(doc.InputValue(c.Node), -1)
+		buf.ConnectChanged(&fs.onChanged)
+		f.buffer = buf.Ptr
 		room := gtk.NewScrolledWindow()
 		room.SetPolicy(gtk.PolicyNeverValue, gtk.PolicyAutomaticValue)
 		room.SetChild(&f.text.Widget)
@@ -158,6 +174,10 @@ func (fs *fields) add(doc *engine.Document, c *engine.Control) *field {
 			f.entry.SetMaxLength(int32(min(n, math.MaxInt32)))
 		}
 		f.entry.ConnectActivate(&fs.onEnter)
+		buf := f.entry.GetBuffer()
+		buf.ConnectInsertedText(&fs.onInserted)
+		buf.ConnectDeletedText(&fs.onDeleted)
+		f.buffer = buf.Ptr
 		f.widget = &f.entry.Widget
 	}
 	f.widget.AddCssClass("field")
@@ -166,6 +186,7 @@ func (fs *fields) add(doc *engine.Document, c *engine.Control) *field {
 	fs.over.SetClipOverlay(f.widget, true)
 	fs.all[c.Node] = f
 	fs.byPtr[f.widget.GoPointer()] = f
+	fs.byBuffer[f.buffer] = f
 	return f
 }
 
@@ -173,6 +194,7 @@ func (fs *fields) remove(f *field) {
 	fs.over.RemoveOverlay(f.widget)
 	delete(fs.all, f.node)
 	delete(fs.byPtr, f.widget.GoPointer())
+	delete(fs.byBuffer, f.buffer)
 }
 
 func (fs *fields) clear() {

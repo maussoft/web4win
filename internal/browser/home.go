@@ -26,7 +26,7 @@ h2 { font-size: 20px; font-weight: 600; margin: 0 0 12px }
 <body>
 <div class="wrap">
 <h1>web4win</h1>
-<p class="sub">A small web browser without JavaScript.</p>
+<p class="sub">A small web browser.</p>
 <form class="search" action="https://html.duckduckgo.com/html/" method="post">
 <input type="text" name="q" placeholder="Search with DuckDuckGo or type an address above">
 <button type="submit">Search</button>

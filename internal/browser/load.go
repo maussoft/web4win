@@ -309,33 +309,51 @@ func LoadSheets(ctx context.Context, c *fetch.Client, doc *engine.Document, stat
 			text string
 			ok   bool
 		}
-		out := make([]res, len(urls))
-		var wg sync.WaitGroup
-		sem := make(chan struct{}, 6)
-		for i, u := range urls {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				sem <- struct{}{}
-				defer func() { <-sem }()
-				r, data, err := c.Get(ctx, u, doc.URL, "text/css,*/*;q=0.1", maxSheet)
-				if err != nil || r == nil {
-					out[i] = res{u: u}
-					return
-				}
-				// Outside quirks mode only a sheet sent as CSS counts.
-				if r.ContentType != "" && r.ContentType != "text/css" && !doc.Quirks() {
-					out[i] = res{u: u}
-					return
-				}
-				out[i] = res{u: u, text: fetch.DecodeText(data, "text/css; charset="+fetch.CSSCharset(r.Charset(), doc.SheetCharset(u), data)), ok: true}
-			}()
-		}
-		wg.Wait()
+		var mu sync.Mutex
+		var out []res
+		FetchSheets(ctx, c, doc, urls, func(u, text string, ok bool) {
+			mu.Lock()
+			out = append(out, res{u, text, ok})
+			mu.Unlock()
+		})
 		for _, r := range out {
 			doc.SetSheet(r.u, r.text, r.ok)
 		}
 	}
+}
+
+// FetchSheets loads style sheets of a document and hands each to got, from
+// other goroutines; it returns when all are there. It reads doc only
+// before it starts.
+func FetchSheets(ctx context.Context, c *fetch.Client, doc *engine.Document, urls []string, got func(u, text string, ok bool)) {
+	quirks := doc.Quirks()
+	charsets := make([]string, len(urls))
+	for i, u := range urls {
+		charsets[i] = doc.SheetCharset(u)
+	}
+	referer := doc.URL
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, 6)
+	for i, u := range urls {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			r, data, err := c.Get(ctx, u, referer, "text/css,*/*;q=0.1", maxSheet)
+			if err != nil || r == nil {
+				got(u, "", false)
+				return
+			}
+			// Outside quirks mode only a sheet sent as CSS counts.
+			if r.ContentType != "" && r.ContentType != "text/css" && !quirks {
+				got(u, "", false)
+				return
+			}
+			got(u, fetch.DecodeText(data, "text/css; charset="+fetch.CSSCharset(r.Charset(), charsets[i], data)), true)
+		}()
+	}
+	wg.Wait()
 }
 
 // LoadFragments loads the include-fragment elements of a page, which a

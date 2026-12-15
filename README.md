@@ -1,21 +1,28 @@
 # web4win
 
-A small web browser for Windows without JavaScript, written in Go with
+A small web browser for Windows, written in Go with
 [Windigo](https://github.com/rodrigocfd/windigo). Its first job is to get
 another browser onto a machine: the start page has direct download links for
 Firefox, Chrome and Brave, and a search box. It is also good enough for
-reading documentation, search results and most sites that work without
-scripts.
+reading documentation, search results and sites with a modest amount of
+JavaScript.
 
 web4win does not embed a browser engine. It parses HTML and CSS, lays out the
 page and paints it with GDI itself, so the program is a single executable of
-about 13 MB that needs nothing but Windows 10 or later.
+about 27 MB that needs nothing but Windows 10 or later.
 
 ![web4win](screenshot.png)
 
 ## Features
 
-- HTML5 parsing, with `<noscript>` content shown because scripts never run.
+- HTML5 parsing.
+- JavaScript (ES2020, by [goja](https://github.com/dop251/goja)): scripts
+  run as the page loads, in order, with `defer`, `async` and
+  `document.write`; a DOM with events, forms, timers, `fetch` and
+  `XMLHttpRequest` (with CORS), cookies without the HttpOnly ones, and
+  `localStorage` for as long as the browser runs. A script gets 10 seconds
+  of time at once. No ES modules, no canvas drawing and no
+  `getComputedStyle` beyond the inline style.
 - CSS: the cascade with specificity and `!important`, inheritance, custom
   properties (`var()`), `calc()`, `min()`, `max()` and `clamp()`, media
   queries, `@import` and `@supports`.
@@ -42,7 +49,7 @@ about 13 MB that needs nothing but Windows 10 or later.
   like it does for files from any other browser. When a download is done
   web4win asks whether to open it.
 
-Not supported: JavaScript. Animations do not play: each animated element
+Animations do not play: each animated element
 shows one frame.
 
 ## Install
@@ -165,8 +172,7 @@ local test server, `internal/raster` renders
 [Acid1](https://www.w3.org/Style/CSS/Test/CSS1/current/test5526c.htm), the
 CSS1 conformance test, and compares it with the reference rendering. All its
 boxes match to the pixel; only the text differs, because of the fonts. Acid2
-and Acid3 need features (and for Acid3, JavaScript) that web4win does not
-have.
+and Acid3 need features that web4win does not have.
 
 ## Code
 

@@ -1,0 +1,936 @@
+package script
+
+import (
+	"bytes"
+	"encoding/base64"
+	"math"
+	"net/url"
+	"runtime"
+	"strings"
+	"unicode/utf16"
+
+	"github.com/dop251/goja"
+	"github.com/maussoft/web4win/internal/css"
+	"github.com/maussoft/web4win/internal/engine"
+	"github.com/maussoft/web4win/internal/fetch"
+	"golang.org/x/net/html"
+	"golang.org/x/net/html/atom"
+)
+
+// install puts the functions of Go that the prelude builds the DOM with on
+// the global object, as __n.
+func (p *Page) install() {
+	vm := p.vm
+	n := vm.NewObject()
+	set := func(name string, f func(c goja.FunctionCall) goja.Value) { n.Set(name, f) }
+	str := func(c goja.FunctionCall, i int) string {
+		a := c.Argument(i)
+		if goja.IsUndefined(a) || goja.IsNull(a) {
+			return ""
+		}
+		return a.String()
+	}
+	arg := func(c goja.FunctionCall, i int) *html.Node { return node(c.Argument(i)) }
+	must := func(c goja.FunctionCall, i int) *html.Node {
+		x := arg(c, i)
+		if x == nil {
+			panic(vm.NewTypeError("not a node"))
+		}
+		return x
+	}
+	wrap := p.wrap
+
+	// The tree.
+	set("doc", func(c goja.FunctionCall) goja.Value { return wrap(p.doc.Root) })
+	set("parent", func(c goja.FunctionCall) goja.Value { return wrap(must(c, 0).Parent) })
+	set("first", func(c goja.FunctionCall) goja.Value { return wrap(must(c, 0).FirstChild) })
+	set("last", func(c goja.FunctionCall) goja.Value { return wrap(must(c, 0).LastChild) })
+	set("next", func(c goja.FunctionCall) goja.Value { return wrap(must(c, 0).NextSibling) })
+	set("prev", func(c goja.FunctionCall) goja.Value { return wrap(must(c, 0).PrevSibling) })
+	set("children", func(c goja.FunctionCall) goja.Value {
+		var out []any
+		elems := c.Argument(1).ToBoolean()
+		for k := must(c, 0).FirstChild; k != nil; k = k.NextSibling {
+			if !elems || k.Type == html.ElementNode {
+				out = append(out, wrap(k))
+			}
+		}
+		return vm.NewArray(out...)
+	})
+	set("type", func(c goja.FunctionCall) goja.Value {
+		switch must(c, 0).Type {
+		case html.ElementNode:
+			return vm.ToValue(1)
+		case html.TextNode:
+			return vm.ToValue(3)
+		case html.CommentNode:
+			return vm.ToValue(8)
+		case html.DocumentNode:
+			if must(c, 0) == p.doc.Root {
+				return vm.ToValue(9)
+			}
+			return vm.ToValue(11) // a fragment
+		case html.DoctypeNode:
+			return vm.ToValue(10)
+		}
+		return vm.ToValue(0)
+	})
+	set("name", func(c goja.FunctionCall) goja.Value { return vm.ToValue(must(c, 0).Data) })
+	set("ns", func(c goja.FunctionCall) goja.Value {
+		switch must(c, 0).Namespace {
+		case "":
+			return vm.ToValue("http://www.w3.org/1999/xhtml")
+		case "svg":
+			return vm.ToValue("http://www.w3.org/2000/svg")
+		case "math":
+			return vm.ToValue("http://www.w3.org/1998/Math/MathML")
+		}
+		return vm.ToValue(must(c, 0).Namespace)
+	})
+	set("data", func(c goja.FunctionCall) goja.Value { return vm.ToValue(must(c, 0).Data) })
+	set("setData", func(c goja.FunctionCall) goja.Value {
+		x := must(c, 0)
+		if x.Type == html.TextNode || x.Type == html.CommentNode {
+			x.Data = str(c, 1)
+			p.sheetChanged(x.Parent, false)
+			p.changedNode(x)
+		}
+		return goja.Undefined()
+	})
+
+	// Attributes.
+	set("getAttr", func(c goja.FunctionCall) goja.Value {
+		x, k := must(c, 0), attrKey(must(c, 0), str(c, 1))
+		for _, a := range x.Attr {
+			if a.Key == k && !engine.InternalAttr(k) {
+				return vm.ToValue(a.Val)
+			}
+		}
+		return goja.Null()
+	})
+	set("setAttr", func(c goja.FunctionCall) goja.Value {
+		x, k, v := must(c, 0), attrKey(must(c, 0), str(c, 1)), str(c, 2)
+		if !validName(k) || engine.InternalAttr(k) {
+			panic(domError(vm, "InvalidCharacterError", "the name of the attribute is not valid"))
+		}
+		for i := range x.Attr {
+			if x.Attr[i].Key == k {
+				if x.Attr[i].Val != v {
+					x.Attr[i].Val = v
+					p.attrChanged(x, k)
+				}
+				return goja.Undefined()
+			}
+		}
+		x.Attr = append(x.Attr, html.Attribute{Key: k, Val: v})
+		p.attrChanged(x, k)
+		return goja.Undefined()
+	})
+	set("removeAttr", func(c goja.FunctionCall) goja.Value {
+		x, k := must(c, 0), attrKey(must(c, 0), str(c, 1))
+		for i := range x.Attr {
+			if x.Attr[i].Key == k && !engine.InternalAttr(k) {
+				x.Attr = append(x.Attr[:i], x.Attr[i+1:]...)
+				p.attrChanged(x, k)
+				break
+			}
+		}
+		return goja.Undefined()
+	})
+	set("attrs", func(c goja.FunctionCall) goja.Value {
+		var out []any
+		for _, a := range must(c, 0).Attr {
+			if !engine.InternalAttr(a.Key) {
+				k := a.Key
+				if a.Namespace != "" {
+					k = a.Namespace + ":" + k
+				}
+				out = append(out, vm.NewArray(k, a.Val))
+			}
+		}
+		return vm.NewArray(out...)
+	})
+
+	// Making and moving nodes.
+	set("create", func(c goja.FunctionCall) goja.Value {
+		name, ns := str(c, 0), str(c, 1)
+		if !validName(name) {
+			panic(domError(vm, "InvalidCharacterError", "the name of the element is not valid"))
+		}
+		e := &html.Node{Type: html.ElementNode}
+		switch ns {
+		case "http://www.w3.org/2000/svg":
+			e.Namespace, e.Data = "svg", name
+		case "http://www.w3.org/1998/Math/MathML":
+			e.Namespace, e.Data = "math", name
+		case "", "http://www.w3.org/1999/xhtml":
+			e.Data = strings.ToLower(name)
+			e.DataAtom = atom.Lookup([]byte(e.Data))
+		default:
+			e.Namespace, e.Data = ns, name
+		}
+		return wrap(e)
+	})
+	set("createText", func(c goja.FunctionCall) goja.Value {
+		return wrap(&html.Node{Type: html.TextNode, Data: str(c, 0)})
+	})
+	set("createComment", func(c goja.FunctionCall) goja.Value {
+		return wrap(&html.Node{Type: html.CommentNode, Data: str(c, 0)})
+	})
+	set("createFragment", func(c goja.FunctionCall) goja.Value {
+		return wrap(&html.Node{Type: html.DocumentNode, Data: "#fragment"})
+	})
+	set("insert", func(c goja.FunctionCall) goja.Value {
+		parent, x, before := must(c, 0), must(c, 1), arg(c, 2)
+		p.insert(parent, x, before)
+		return c.Argument(1)
+	})
+	set("remove", func(c goja.FunctionCall) goja.Value {
+		x := must(c, 0)
+		if x.Parent != nil {
+			if p.inDocument(x) {
+				p.sheetChanged(x, true)
+			}
+			p.changedNode(x.Parent)
+			x.Parent.RemoveChild(x)
+		}
+		return goja.Undefined()
+	})
+	set("clone", func(c goja.FunctionCall) goja.Value {
+		return wrap(cloneNode(must(c, 0), c.Argument(1).ToBoolean()))
+	})
+	set("contains", func(c goja.FunctionCall) goja.Value {
+		a, b := must(c, 0), arg(c, 1)
+		for ; b != nil; b = b.Parent {
+			if a == b {
+				return vm.ToValue(true)
+			}
+		}
+		return vm.ToValue(false)
+	})
+	set("inDoc", func(c goja.FunctionCall) goja.Value { return vm.ToValue(p.inDocument(must(c, 0))) })
+
+	// Text and markup.
+	set("text", func(c goja.FunctionCall) goja.Value { return vm.ToValue(textContent(must(c, 0))) })
+	set("setText", func(c goja.FunctionCall) goja.Value {
+		x := must(c, 0)
+		if x.Type == html.TextNode || x.Type == html.CommentNode {
+			x.Data = str(c, 1)
+			p.sheetChanged(x.Parent, false)
+			p.changedNode(x)
+			return goja.Undefined()
+		}
+		p.sheetChanged(x, true)
+		p.removeChildren(x)
+		if s := str(c, 1); s != "" {
+			x.AppendChild(&html.Node{Type: html.TextNode, Data: s})
+		}
+		p.changedNode(x)
+		return goja.Undefined()
+	})
+	set("innerHTML", func(c goja.FunctionCall) goja.Value {
+		var b bytes.Buffer
+		x := must(c, 0)
+		if t := p.templateContent(x); t != nil {
+			x = t
+		}
+		for k := x.FirstChild; k != nil; k = k.NextSibling {
+			render(&b, k)
+		}
+		return vm.ToValue(b.String())
+	})
+	set("outerHTML", func(c goja.FunctionCall) goja.Value {
+		var b bytes.Buffer
+		render(&b, must(c, 0))
+		return vm.ToValue(b.String())
+	})
+	set("setInnerHTML", func(c goja.FunctionCall) goja.Value {
+		x := must(c, 0)
+		kids := p.parseFragment(str(c, 1), x)
+		if t := p.templateContent(x); t != nil {
+			x = t
+		}
+		p.sheetChanged(x, true)
+		p.removeChildren(x)
+		for _, k := range kids {
+			x.AppendChild(k)
+		}
+		p.changedNode(x)
+		p.adopted(kids)
+		return goja.Undefined()
+	})
+	set("insertHTML", func(c goja.FunctionCall) goja.Value {
+		x, where := must(c, 0), strings.ToLower(str(c, 1))
+		ctx := x
+		if where == "beforebegin" || where == "afterend" {
+			ctx = x.Parent
+			if ctx == nil || ctx.Type == html.DocumentNode && ctx == p.doc.Root {
+				panic(domError(vm, "NoModificationAllowedError", "the element has no parent"))
+			}
+		}
+		kids := p.parseFragment(str(c, 2), ctx)
+		for _, k := range kids {
+			switch where {
+			case "beforebegin":
+				x.Parent.InsertBefore(k, x)
+			case "afterbegin":
+				x.InsertBefore(k, x.FirstChild)
+			case "beforeend":
+				x.AppendChild(k)
+			case "afterend":
+				x.Parent.InsertBefore(k, x.NextSibling)
+			default:
+				panic(domError(vm, "SyntaxError", "insertAdjacentHTML takes beforebegin, afterbegin, beforeend or afterend"))
+			}
+		}
+		// insertAdjacentHTML keeps their order: afterbegin and afterend
+		// insert each before the next one's place, so go again in order.
+		if where == "afterbegin" || where == "afterend" {
+			for i := len(kids) - 1; i > 0; i-- {
+				kids[i].Parent.RemoveChild(kids[i])
+			}
+			for i := 1; i < len(kids); i++ {
+				kids[i-1].Parent.InsertBefore(kids[i], kids[i-1].NextSibling)
+			}
+		}
+		for _, k := range kids {
+			p.sheetChanged(k, true)
+		}
+		p.changedNode(ctx)
+		p.adopted(kids)
+		return goja.Undefined()
+	})
+	set("templateContent", func(c goja.FunctionCall) goja.Value {
+		return wrap(p.templateContent(must(c, 0)))
+	})
+
+	// Finding elements.
+	set("query", func(c goja.FunctionCall) goja.Value {
+		limit := 0
+		if c.Argument(2).ToBoolean() {
+			limit = 1
+		}
+		found, err := engine.QuerySelectorAll(must(c, 0), str(c, 1), limit)
+		if err != nil {
+			panic(domError(vm, "SyntaxError", "'"+str(c, 1)+"' is not a valid selector"))
+		}
+		if limit == 1 {
+			if len(found) == 0 {
+				return goja.Null()
+			}
+			return wrap(found[0])
+		}
+		out := make([]any, len(found))
+		for i, f := range found {
+			out[i] = wrap(f)
+		}
+		return vm.NewArray(out...)
+	})
+	set("matches", func(c goja.FunctionCall) goja.Value {
+		ok, err := engine.MatchesSelector(must(c, 0), str(c, 1))
+		if err != nil {
+			panic(domError(vm, "SyntaxError", "'"+str(c, 1)+"' is not a valid selector"))
+		}
+		return vm.ToValue(ok)
+	})
+	set("byId", func(c goja.FunctionCall) goja.Value {
+		id := str(c, 1)
+		var found *html.Node
+		var walk func(x *html.Node) bool
+		walk = func(x *html.Node) bool {
+			for k := x.FirstChild; k != nil; k = k.NextSibling {
+				if k.Type == html.ElementNode {
+					for _, a := range k.Attr {
+						if a.Key == "id" && a.Namespace == "" && a.Val == id {
+							found = k
+							return true
+						}
+					}
+					if walk(k) {
+						return true
+					}
+				}
+			}
+			return false
+		}
+		if id != "" {
+			walk(must(c, 0))
+		}
+		return wrap(found)
+	})
+	set("elements", func(c goja.FunctionCall) goja.Value {
+		// The elements below a node with a tag name, "*" for all, or the
+		// given classes.
+		x, tag, classes := must(c, 0), strings.ToLower(str(c, 1)), strings.Fields(str(c, 2))
+		var out []any
+		var walk func(x *html.Node)
+		walk = func(x *html.Node) {
+			for k := x.FirstChild; k != nil; k = k.NextSibling {
+				if k.Type != html.ElementNode {
+					continue
+				}
+				if hasClasses(k, classes) && (tag == "*" || strings.ToLower(k.Data) == tag) {
+					out = append(out, wrap(k))
+				}
+				walk(k)
+			}
+		}
+		walk(x)
+		return vm.NewArray(out...)
+	})
+
+	// Forms.
+	set("value", func(c goja.FunctionCall) goja.Value {
+		x := must(c, 0)
+		if x.DataAtom == atom.Select {
+			for _, o := range engine.SelectOptions(x) {
+				if o.Selected {
+					return vm.ToValue(o.Value)
+				}
+			}
+			return vm.ToValue("")
+		}
+		return vm.ToValue(p.doc.InputValue(x))
+	})
+	set("setValue", func(c goja.FunctionCall) goja.Value {
+		x, v := must(c, 0), str(c, 1)
+		if x.DataAtom == atom.Select {
+			idx := -1
+			for i, o := range engine.SelectOptions(x) {
+				if o.Value == v {
+					idx = i
+					break
+				}
+			}
+			p.doc.SelectOption(x, idx)
+			p.changedNode(x)
+		} else {
+			p.doc.SetValue(x, v)
+		}
+		p.values = true
+		p.changedNode(x)
+		return goja.Undefined()
+	})
+	set("checked", func(c goja.FunctionCall) goja.Value { return vm.ToValue(p.doc.IsChecked(must(c, 0))) })
+	set("setChecked", func(c goja.FunctionCall) goja.Value {
+		p.doc.SetChecked(must(c, 0), c.Argument(1).ToBoolean())
+		p.values = true
+		p.changedNode(must(c, 0))
+		return goja.Undefined()
+	})
+	set("selectedIndex", func(c goja.FunctionCall) goja.Value {
+		for i, o := range engine.SelectOptions(must(c, 0)) {
+			if o.Selected {
+				return vm.ToValue(i)
+			}
+		}
+		return vm.ToValue(-1)
+	})
+	set("setSelectedIndex", func(c goja.FunctionCall) goja.Value {
+		p.doc.SelectOption(must(c, 0), int(c.Argument(1).ToInteger()))
+		p.values = true
+		p.changedNode(must(c, 0))
+		return goja.Undefined()
+	})
+	set("options", func(c goja.FunctionCall) goja.Value {
+		var out []any
+		for _, o := range engine.SelectOptions(must(c, 0)) {
+			out = append(out, wrap(o.Node))
+		}
+		return vm.NewArray(out...)
+	})
+	set("submit", func(c goja.FunctionCall) goja.Value {
+		p.host.Submit(must(c, 0), arg(c, 1))
+		return goja.Undefined()
+	})
+	set("reset", func(c goja.FunctionCall) goja.Value {
+		p.doc.ResetForm(must(c, 0))
+		p.values = true
+		p.changed()
+		return goja.Undefined()
+	})
+	set("focus", func(c goja.FunctionCall) goja.Value {
+		p.host.Focus(arg(c, 0))
+		return goja.Undefined()
+	})
+
+	// Where things are.
+	set("rect", func(c goja.FunctionCall) goja.Value {
+		if p.dirty {
+			p.flush() // laid out first
+		}
+		x, y, w, h, ok := p.host.Rect(must(c, 0))
+		if !ok {
+			return goja.Null()
+		}
+		return vm.NewArray(x, y, w, h)
+	})
+	set("viewport", func(c goja.FunctionCall) goja.Value {
+		w, h, sx, sy := p.host.Viewport()
+		return vm.NewArray(w, h, sx, sy)
+	})
+	set("scrollTo", func(c goja.FunctionCall) goja.Value {
+		x, y := c.Argument(0).ToFloat(), c.Argument(1).ToFloat()
+		if math.IsNaN(x) {
+			x = 0
+		}
+		if math.IsNaN(y) {
+			y = 0
+		}
+		p.host.ScrollTo(x, y)
+		return goja.Undefined()
+	})
+	set("matchMedia", func(c goja.FunctionCall) goja.Value {
+		w, h, _, _ := p.host.Viewport()
+		return vm.ToValue(css.MatchMedia(str(c, 0), css.MediaEnv{Width: w, Height: h}))
+	})
+
+	// The page.
+	set("url", func(c goja.FunctionCall) goja.Value { return vm.ToValue(p.doc.URL) })
+	set("baseURL", func(c goja.FunctionCall) goja.Value { return vm.ToValue(p.doc.BaseURL()) })
+	set("resolve", func(c goja.FunctionCall) goja.Value {
+		base := p.doc.BaseURL()
+		if !goja.IsUndefined(c.Argument(1)) {
+			base = str(c, 1)
+		}
+		b, err := url.Parse(base)
+		if err != nil {
+			return goja.Null()
+		}
+		r, err := b.Parse(strings.TrimSpace(str(c, 0)))
+		if err != nil || r.Scheme == "" {
+			return goja.Null()
+		}
+		return vm.ToValue(r.String())
+	})
+	set("parseURL", func(c goja.FunctionCall) goja.Value {
+		u, err := url.Parse(strings.TrimSpace(str(c, 0)))
+		if err != nil || u.Scheme == "" {
+			return goja.Null()
+		}
+		host := u.Host
+		if u.Port() == defaultPort(u.Scheme) {
+			host = u.Hostname()
+		}
+		pass, _ := u.User.Password()
+		path := u.EscapedPath()
+		if path == "" && u.Opaque == "" && (u.Scheme == "http" || u.Scheme == "https" || u.Scheme == "file") {
+			path = "/"
+		}
+		if u.Opaque != "" {
+			path = u.Opaque
+		}
+		return object(vm, map[string]any{
+			"protocol": u.Scheme + ":", "host": host, "hostname": u.Hostname(), "port": portOf(u),
+			"pathname": path, "search": search(u.RawQuery, u.ForceQuery), "hash": fragment(u),
+			"username": u.User.Username(), "password": pass,
+		})
+	})
+	set("navigate", func(c goja.FunctionCall) goja.Value {
+		p.host.Navigate(str(c, 0), c.Argument(1).ToBoolean())
+		return goja.Undefined()
+	})
+	set("open", func(c goja.FunctionCall) goja.Value {
+		p.host.Open(str(c, 0))
+		return goja.Undefined()
+	})
+	set("reload", func(c goja.FunctionCall) goja.Value {
+		p.host.Reload()
+		return goja.Undefined()
+	})
+	set("go", func(c goja.FunctionCall) goja.Value {
+		p.host.Go(int(c.Argument(0).ToInteger()))
+		return goja.Undefined()
+	})
+	set("setURL", func(c goja.FunctionCall) goja.Value {
+		p.host.SetURL(str(c, 0))
+		p.doc.URL = str(c, 0)
+		return goja.Undefined()
+	})
+	set("alert", func(c goja.FunctionCall) goja.Value {
+		p.host.Alert(str(c, 0))
+		return goja.Undefined()
+	})
+	set("log", func(c goja.FunctionCall) goja.Value {
+		p.log(str(c, 0), str(c, 1))
+		return goja.Undefined()
+	})
+	set("currentScript", func(c goja.FunctionCall) goja.Value { return wrap(p.current) })
+	set("write", func(c goja.FunctionCall) goja.Value {
+		p.write(str(c, 0))
+		return goja.Undefined()
+	})
+	set("atob", func(c goja.FunctionCall) goja.Value {
+		s := strings.Map(func(r rune) rune {
+			if r == ' ' || r == '\t' || r == '\n' || r == '\f' || r == '\r' {
+				return -1
+			}
+			return r
+		}, str(c, 0))
+		s = strings.TrimRight(s, "=")
+		b, err := base64.RawStdEncoding.DecodeString(s)
+		if err != nil {
+			panic(domError(vm, "InvalidCharacterError", "the string is not valid base64"))
+		}
+		r := make([]rune, len(b))
+		for i, x := range b {
+			r[i] = rune(x)
+		}
+		return vm.ToValue(string(r))
+	})
+	set("btoa", func(c goja.FunctionCall) goja.Value {
+		s := c.Argument(0).String()
+		units := utf16.Encode([]rune(s))
+		b := make([]byte, len(units))
+		for i, u := range units {
+			if u > 255 {
+				panic(domError(vm, "InvalidCharacterError", "the string has characters outside Latin1"))
+			}
+			b[i] = byte(u)
+		}
+		return vm.ToValue(base64.StdEncoding.EncodeToString(b))
+	})
+
+	vm.Set("__userAgent", fetch.UserAgent)
+	vm.Set("__platform", map[string]string{"windows": "Win32", "linux": "Linux x86_64", "darwin": "MacIntel"}[runtime.GOOS])
+	p.installTimers(n)
+	p.installNet(n)
+	vm.Set("__n", n)
+}
+
+// domError makes a DOMException.
+func domError(vm *goja.Runtime, name, msg string) *goja.Object {
+	ctor, ok := goja.AssertConstructor(vm.Get("DOMException"))
+	if !ok {
+		return vm.NewTypeError(msg)
+	}
+	o, err := ctor(nil, vm.ToValue(msg), vm.ToValue(name))
+	if err != nil {
+		return vm.NewTypeError(msg)
+	}
+	return o
+}
+
+// attrKey is the name an attribute is stored under: lower case on HTML
+// elements.
+func attrKey(n *html.Node, k string) string {
+	if n.Namespace == "" {
+		return strings.ToLower(k)
+	}
+	return k
+}
+
+func validName(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, r := range s {
+		switch r {
+		case ' ', '\t', '\n', '\f', '\r', '/', '>', '<', '"', '\'', '=', 0:
+			return false
+		}
+	}
+	return true
+}
+
+func hasClasses(n *html.Node, want []string) bool {
+	if len(want) == 0 {
+		return true
+	}
+	have := ""
+	for _, a := range n.Attr {
+		if a.Key == "class" && a.Namespace == "" {
+			have = a.Val
+		}
+	}
+	fields := strings.Fields(have)
+	for _, w := range want {
+		found := false
+		for _, f := range fields {
+			if f == w {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return false
+		}
+	}
+	return true
+}
+
+func defaultPort(scheme string) string {
+	switch scheme {
+	case "http", "ws":
+		return "80"
+	case "https", "wss":
+		return "443"
+	}
+	return ""
+}
+
+func portOf(u *url.URL) string {
+	if u.Port() == defaultPort(u.Scheme) {
+		return ""
+	}
+	return u.Port()
+}
+
+func search(q string, force bool) string {
+	if q == "" && !force {
+		return ""
+	}
+	return "?" + q
+}
+
+func fragment(u *url.URL) string {
+	if u.Fragment == "" {
+		return ""
+	}
+	return "#" + u.EscapedFragment()
+}
+
+// textContent joins the text below n.
+func textContent(n *html.Node) string {
+	switch n.Type {
+	case html.TextNode, html.CommentNode:
+		return n.Data
+	}
+	var b strings.Builder
+	var walk func(x *html.Node)
+	walk = func(x *html.Node) {
+		for k := x.FirstChild; k != nil; k = k.NextSibling {
+			if k.Type == html.TextNode {
+				b.WriteString(k.Data)
+			} else if k.Type == html.ElementNode {
+				walk(k)
+			}
+		}
+	}
+	walk(n)
+	return b.String()
+}
+
+// render writes the markup of n, without the attributes of the engine.
+func render(b *bytes.Buffer, n *html.Node) {
+	if n.Type == html.DocumentNode {
+		for k := n.FirstChild; k != nil; k = k.NextSibling {
+			render(b, k)
+		}
+		return
+	}
+	if n.Type == html.ElementNode {
+		hidden := false
+		for _, a := range n.Attr {
+			if engine.InternalAttr(a.Key) {
+				hidden = true
+			}
+		}
+		if hidden {
+			c := *n
+			c.Attr = nil
+			for _, a := range n.Attr {
+				if !engine.InternalAttr(a.Key) {
+					c.Attr = append(c.Attr, a)
+				}
+			}
+			// The copy has the same children: render them from it.
+			var inner bytes.Buffer
+			for k := n.FirstChild; k != nil; k = k.NextSibling {
+				render(&inner, k)
+			}
+			c.FirstChild, c.LastChild, c.Parent, c.PrevSibling, c.NextSibling = nil, nil, nil, nil, nil
+			var outer bytes.Buffer
+			html.Render(&outer, &c)
+			s := outer.String()
+			if end := "</" + c.Data + ">"; strings.HasSuffix(s, end) {
+				b.WriteString(s[:len(s)-len(end)])
+				b.Write(inner.Bytes())
+				b.WriteString(end)
+				return
+			}
+			b.WriteString(s)
+			return
+		}
+	}
+	html.Render(b, n)
+}
+
+// templateContent returns the content of a <template>, a fragment, or nil
+// for other nodes. The parser leaves the content in the element: it moves
+// to the fragment the first time.
+func (p *Page) templateContent(n *html.Node) *html.Node {
+	if n.Type != html.ElementNode || n.DataAtom != atom.Template || n.Namespace != "" {
+		return nil
+	}
+	if f := p.contents[n]; f != nil {
+		return f
+	}
+	f := &html.Node{Type: html.DocumentNode, Data: "#fragment"}
+	for k := n.FirstChild; k != nil; k = n.FirstChild {
+		n.RemoveChild(k)
+		f.AppendChild(k)
+	}
+	p.contents[n] = f
+	return f
+}
+
+func cloneNode(n *html.Node, deep bool) *html.Node {
+	c := &html.Node{Type: n.Type, DataAtom: n.DataAtom, Data: n.Data, Namespace: n.Namespace}
+	for _, a := range n.Attr {
+		if !engine.InternalAttr(a.Key) {
+			c.Attr = append(c.Attr, a)
+		}
+	}
+	if n.Type == html.DocumentNode {
+		c.Data = "#fragment"
+	}
+	if deep {
+		for k := n.FirstChild; k != nil; k = k.NextSibling {
+			c.AppendChild(cloneNode(k, true))
+		}
+	}
+	return c
+}
+
+// parseFragment parses markup in the context of an element.
+func (p *Page) parseFragment(s string, ctx *html.Node) []*html.Node {
+	if ctx == nil || ctx.Type != html.ElementNode {
+		ctx = &html.Node{Type: html.ElementNode, Data: "body", DataAtom: atom.Body}
+	}
+	kids, err := html.ParseFragmentWithOptions(strings.NewReader(s), ctx, html.ParseOptionEnableScripting(true))
+	if err != nil {
+		return nil
+	}
+	return kids
+}
+
+func (p *Page) removeChildren(n *html.Node) {
+	for k := n.FirstChild; k != nil; k = n.FirstChild {
+		n.RemoveChild(k)
+	}
+}
+
+// insert puts x in parent before before, or last.
+func (p *Page) insert(parent, x, before *html.Node) {
+	vm := p.vm
+	if parent.Type != html.ElementNode && parent.Type != html.DocumentNode {
+		panic(domError(vm, "HierarchyRequestError", "the node cannot have children"))
+	}
+	for a := parent; a != nil; a = a.Parent {
+		if a == x {
+			panic(domError(vm, "HierarchyRequestError", "the node would contain itself"))
+		}
+	}
+	if before != nil && before.Parent != parent {
+		panic(domError(vm, "NotFoundError", "the node before which to insert is not a child"))
+	}
+	if before == x {
+		before = x.NextSibling
+	}
+	var kids []*html.Node
+	if x.Type == html.DocumentNode {
+		if x == p.doc.Root {
+			panic(domError(vm, "HierarchyRequestError", "a document cannot be inserted"))
+		}
+		for k := x.FirstChild; k != nil; k = x.FirstChild {
+			x.RemoveChild(k)
+			kids = append(kids, k)
+		}
+	} else {
+		if x.Parent != nil {
+			p.changedNode(x.Parent)
+			x.Parent.RemoveChild(x)
+		}
+		kids = []*html.Node{x}
+	}
+	for _, k := range kids {
+		parent.InsertBefore(k, before)
+	}
+	if p.inDocument(parent) {
+		for _, k := range kids {
+			p.sheetChanged(k, true)
+		}
+	}
+	p.changedNode(parent)
+	p.adopted(kids)
+}
+
+// adopted runs the scripts that came into the document.
+func (p *Page) adopted(kids []*html.Node) {
+	for _, k := range kids {
+		if !p.inDocument(k) {
+			continue
+		}
+		var walk func(x *html.Node)
+		walk = func(x *html.Node) {
+			if x.Type == html.ElementNode && x.DataAtom == atom.Script && x.Namespace == "" {
+				p.inserted(x)
+			}
+			for c := x.FirstChild; c != nil; c = c.NextSibling {
+				walk(c)
+			}
+		}
+		walk(k)
+	}
+}
+
+func (p *Page) inDocument(n *html.Node) bool {
+	for ; n != nil; n = n.Parent {
+		if n == p.doc.Root {
+			return true
+		}
+	}
+	return false
+}
+
+// changedNode marks that n changed, if it is in the document.
+func (p *Page) changedNode(n *html.Node) {
+	if p.inDocument(n) {
+		p.changed()
+	}
+}
+
+// attrChanged marks an attribute of n changed.
+func (p *Page) attrChanged(n *html.Node, key string) {
+	if n.DataAtom == atom.Input && (key == "value" || key == "checked") && n.Namespace == "" {
+		p.values = true
+	}
+	p.sheetChanged(n, false)
+	if n.DataAtom == atom.Script && key == "src" && n.Namespace == "" && p.inDocument(n) {
+		p.inserted(n) // a script without a source gets one
+	}
+	p.changedNode(n)
+}
+
+// object makes a plain object of JavaScript.
+func object(vm *goja.Runtime, fields map[string]any) goja.Value {
+	o := vm.NewObject()
+	for k, v := range fields {
+		o.Set(k, v)
+	}
+	return o
+}
+
+// sheetChanged notes that a style sheet changed when n is a <style> or
+// <link>, or with below one of them is below it.
+func (p *Page) sheetChanged(n *html.Node, below bool) {
+	if p.sheets || n == nil {
+		return
+	}
+	var walk func(x *html.Node) bool
+	walk = func(x *html.Node) bool {
+		if x.Type == html.ElementNode && x.Namespace == "" && (x.DataAtom == atom.Style || x.DataAtom == atom.Link) {
+			return true
+		}
+		if below {
+			for c := x.FirstChild; c != nil; c = c.NextSibling {
+				if walk(c) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	p.sheets = walk(n)
+}

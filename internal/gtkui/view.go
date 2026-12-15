@@ -262,12 +262,23 @@ func (v *view) mouseUp(x, y float64, ctrl, shift bool) {
 		v.updateHover(x, y)
 		return
 	}
-	if c := v.ControlAt(x, y); c != nil {
-		px, py := v.OnPage(c, x, y)
-		v.w.b.Control(c, px, py)
-	} else if l := v.LinkAt(x, y); l != nil {
-		v.w.b.ClickLink(l, app.LinkTarget(ctrl, shift))
+	v.w.b.Click(v.ElementAt(x, y), x, y, ctrl, shift, func() {
+		if c := v.ControlAt(x, y); c != nil {
+			px, py := v.OnPage(c, x, y)
+			v.w.b.Control(c, px, py)
+		} else if l := v.LinkAt(x, y); l != nil {
+			v.w.b.ClickLink(l, app.LinkTarget(ctrl, shift))
+		}
+	})
+}
+
+// FocusNode puts the caret in the text field of n, for a script.
+func (v *view) FocusNode(n *html.Node) bool {
+	if f := v.fields.all[n]; f != nil {
+		f.focus()
+		return true
 	}
+	return false
 }
 
 // updateHover shows what is under the mouse: the address of a link in the

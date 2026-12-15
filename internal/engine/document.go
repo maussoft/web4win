@@ -58,6 +58,8 @@ type Document struct {
 	xml        bool                       // parsed as XML: element names are case-sensitive
 	URL        string
 	baseURL    string
+	origBase   string // baseURL before a <base>
+	scripting  bool   // scripts run in it
 	Root       *html.Node
 	filters    map[string]*svg.Filter // the SVG filters by id, see svgFilter
 	Title      string
@@ -199,7 +201,7 @@ func newDocumentAt(root *html.Node, pageURL, base string) *Document {
 // the XML parser with xml, which leaves templates as they are.
 func makeDocument(root *html.Node, pageURL, base string, xml bool) *Document {
 	d := &Document{
-		URL: pageURL, baseURL: base, Root: root, xml: xml,
+		URL: pageURL, baseURL: base, origBase: base, Root: root, xml: xml,
 		uaSheet: &sheetSource{sheet: uaSheet, ua: true},
 		Images:  map[string]image.Image{}, failed: map[string]bool{}, wanted: map[string]bool{},
 		Values: map[*html.Node]string{}, Checked: map[*html.Node]bool{}, inline: map[string][]css.Decl{},

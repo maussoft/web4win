@@ -49,6 +49,9 @@ type View struct {
 	OnControl func(c *engine.Control, x, y float64) // x, y is where it is clicked, as its rectangles are
 	OnSubmit  func(n *html.Node)
 	OnEdit    func(n *html.Node, text string)
+	// OnClick hears of a click on element n first; it calls then for
+	// what the page does.
+	OnClick   func(n *html.Node, x, y float64, ctrl, shift bool, then func())
 	OnResize  func()
 	OnContext func(pt win.POINT, l *engine.Link)
 	OnBack    func()
@@ -239,13 +242,21 @@ func (v *View) events() {
 		}
 		pt := p.Pos()
 		x, y := float64(pt.X), float64(pt.Y)
-		if c := v.ControlAt(x, y); c != nil && v.OnControl != nil {
-			px, py := v.OnPage(c, x, y)
-			v.OnControl(c, px, py)
-			return
+		ctrl, shift := p.HasCtrl(), p.HasShift()
+		click := func() {
+			if c := v.ControlAt(x, y); c != nil && v.OnControl != nil {
+				px, py := v.OnPage(c, x, y)
+				v.OnControl(c, px, py)
+				return
+			}
+			if l := v.LinkAt(x, y); l != nil && v.OnLink != nil {
+				v.OnLink(l, app.LinkTarget(ctrl, shift))
+			}
 		}
-		if l := v.LinkAt(x, y); l != nil && v.OnLink != nil {
-			v.OnLink(l, app.LinkTarget(p.HasCtrl(), p.HasShift()))
+		if v.OnClick != nil {
+			v.OnClick(v.ElementAt(x, y), x, y, ctrl, shift, click)
+		} else {
+			click()
 		}
 	})
 	on.WmCaptureChanged(func(_ ui.WmCaptureChanged) { v.pressed = false })
@@ -690,6 +701,15 @@ func (v *View) FlushEdits() {
 	for n, e := range v.edits {
 		v.Page().Doc.SetValue(n, strings.ReplaceAll(windowText(e.hwnd), "\r\n", "\n"))
 	}
+}
+
+// FocusNode puts the caret in the edit box of n, for a script.
+func (v *View) FocusNode(n *html.Node) bool {
+	if e := v.edits[n]; e != nil {
+		procSetFocus.Call(e.hwnd)
+		return true
+	}
+	return false
 }
 
 // FocusFirstField puts the caret in the first text field that has the

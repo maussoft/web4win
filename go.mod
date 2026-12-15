@@ -4,6 +4,7 @@ go 1.27.4
 
 require (
 	github.com/andybalholm/brotli v1.3.0
+	github.com/dop251/goja v0.0.0-20261213222414-9017140e7b25
 	github.com/go-text/typesetting v0.3.5
 	github.com/jwijenbergh/puregotk v0.0.0-20260226105427-9f1e25f8cc03
 	github.com/rodrigocfd/windigo v0.2.7
@@ -16,4 +17,9 @@ require (
 	golang.org/x/text v0.44.0
 )
 
-require github.com/jwijenbergh/purego v0.0.0-20251017112123-b71757b9ba42 // indirect
+require (
+	github.com/dlclark/regexp2/v2 v2.11.0 // indirect
+	github.com/go-sourcemap/sourcemap v2.1.3+incompatible // indirect
+	github.com/google/pprof v0.0.0-20230207041349-798e818bf904 // indirect
+	github.com/jwijenbergh/purego v0.0.0-20251017112123-b71757b9ba42 // indirect
+)

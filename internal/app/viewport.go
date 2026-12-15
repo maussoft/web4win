@@ -4,6 +4,7 @@ import (
 	"math"
 
 	"github.com/maussoft/web4win/internal/engine"
+	"golang.org/x/net/html"
 )
 
 // Viewport is the page shown with its scroll position and selection, for
@@ -77,6 +78,31 @@ func (v *Viewport) ControlAt(x, y float64) *engine.Control {
 		return nil
 	}
 	return v.page.ControlAt(x, y, v.SX, v.SY)
+}
+
+// ElementAt returns the element that a click at a place in the area is
+// on, or nil.
+func (v *Viewport) ElementAt(x, y float64) *html.Node {
+	if v.page == nil {
+		return nil
+	}
+	if l := v.page.LinkAt(x, y, v.SX, v.SY); l != nil && l.Node != nil {
+		if n := v.page.ElementAt(x, y, v.SX, v.SY); n != nil && isBelow(n, l.Node) {
+			return n
+		}
+		return l.Node
+	}
+	return v.page.ElementAt(x, y, v.SX, v.SY)
+}
+
+// isBelow tells whether n is a or in it.
+func isBelow(n, a *html.Node) bool {
+	for ; n != nil; n = n.Parent {
+		if n == a {
+			return true
+		}
+	}
+	return false
 }
 
 // Drag selects what is between two places in the area.

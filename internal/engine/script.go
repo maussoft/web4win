@@ -1,0 +1,222 @@
+package engine
+
+import (
+	"strings"
+
+	"github.com/maussoft/web4win/internal/css"
+	"golang.org/x/net/html"
+	"golang.org/x/net/html/atom"
+)
+
+// This file has what package script needs of documents and pages: finding
+// elements by selector, and laying out again after the tree changed.
+
+// InternalAttr reports whether an attribute is one that the engine puts on
+// elements for itself, which scripts do not see.
+func InternalAttr(key string) bool { return strings.HasPrefix(key, "-w4w-") }
+
+// SetScripting tells the document that scripts run in it: the content of
+// its noscript elements is hidden.
+func (d *Document) SetScripting() {
+	d.scripting = true
+	d.hideNoscript()
+	d.styles = nil
+}
+
+const noscriptAttr = "-w4w-script"
+
+func (d *Document) hideNoscript() {
+	walkElements(d.Root, func(n *html.Node) {
+		if n.DataAtom == atom.Noscript && n.Namespace == "" && !hasNoscriptAttr(n) {
+			n.Attr = append(n.Attr, html.Attribute{Key: noscriptAttr})
+		}
+	})
+}
+
+// compileSelectors parses a selector list, as querySelector takes it.
+func compileSelectors(text string, scope *html.Node) ([]*selector, error) {
+	ctx := &selCtx{scope: scope}
+	var list []*selector
+	for _, t := range css.SplitTop(text, ',') {
+		s, err := parseSelector(strings.TrimSpace(t), nil, ctx)
+		if err != nil {
+			return nil, err
+		}
+		if s.pseudo != "" {
+			return nil, errSelector // a pseudo-element is never an element
+		}
+		list = append(list, s)
+	}
+	if len(list) == 0 {
+		return nil, errSelector
+	}
+	return list, nil
+}
+
+// QuerySelectorAll returns the elements below root that match the selector
+// list, in tree order. At most limit are returned when limit > 0.
+func QuerySelectorAll(root *html.Node, text string, limit int) ([]*html.Node, error) {
+	list, err := compileSelectors(text, root)
+	if err != nil {
+		return nil, err
+	}
+	var out []*html.Node
+	var walk func(n *html.Node) bool
+	walk = func(n *html.Node) bool {
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			if c.Type != html.ElementNode {
+				continue
+			}
+			if matchAny(list, c) {
+				out = append(out, c)
+				if limit > 0 && len(out) >= limit {
+					return false
+				}
+			}
+			if !(c.Data == "template" && htmlElement(c)) {
+				if !walk(c) {
+					return false
+				}
+			}
+		}
+		return true
+	}
+	walk(root)
+	return out, nil
+}
+
+// MatchesSelector reports whether element n matches the selector list.
+func MatchesSelector(n *html.Node, text string) (bool, error) {
+	list, err := compileSelectors(text, n)
+	if err != nil {
+		return false, err
+	}
+	return matchAny(list, n), nil
+}
+
+// ValidSelector reports whether text is a selector list that scripts can
+// query.
+func ValidSelector(text string) bool {
+	_, err := compileSelectors(text, nil)
+	return err == nil
+}
+
+// Changed tells the document that its tree changed: the styles of its
+// elements and its title are found again in the next Render, and with
+// sheets its style sheets too, keeping those that were loaded.
+func (d *Document) Changed(sheets bool) {
+	if d.scripting {
+		d.hideNoscript()
+	}
+	if !sheets {
+		d.Title = ""
+		walkElements(d.Root, func(n *html.Node) {
+			if d.Title == "" && n.DataAtom == atom.Title && (n.Namespace == "" || n.Parent != nil && n.Parent.Parent == d.Root) {
+				d.Title = strings.Join(strings.Fields(textContent(n)), " ")
+			}
+		})
+		d.assignSlots()
+		d.langMarked = false
+		d.styles = nil
+		return
+	}
+	loaded := map[string]*sheetSlot{}
+	var keep func(ss []*sheetSlot)
+	keep = func(ss []*sheetSlot) {
+		for _, s := range ss {
+			if s.url != "" && s.loaded {
+				loaded[s.url] = s
+			}
+			keep(s.imports)
+		}
+	}
+	keep(d.slots)
+	d.slots = nil
+	d.Title = ""
+	if d.origBase != "" {
+		d.baseURL = d.origBase
+	}
+	d.scan()
+	var reuse func(ss []*sheetSlot)
+	reuse = func(ss []*sheetSlot) {
+		for _, s := range ss {
+			if old := loaded[s.url]; old != nil && !s.loaded {
+				s.loaded, s.sheet, s.imports = true, old.sheet, old.imports
+				continue
+			}
+			reuse(s.imports)
+		}
+	}
+	reuse(d.slots)
+	d.assignSlots()
+	d.langMarked = false
+	d.index = nil
+	d.styles = nil
+}
+
+// ElementRect returns the border box of an element in the last layout:
+// the box around its fragments for an inline element. fixed tells that it
+// is in viewport coordinates. ok is false when it has no box.
+func (p *Page) ElementRect(n *html.Node) (r Rect, fixed, ok bool) {
+	i, ok := p.elemIndex[n]
+	if !ok {
+		return Rect{}, false, false
+	}
+	e := p.elems[i]
+	return e.r, e.fixed, true
+}
+
+// ElementAt returns the element painted last at a point, the one that
+// takes a click there; sx, sy is the scroll position.
+func (p *Page) ElementAt(x, y, sx, sy float64) *html.Node {
+	for i := len(p.elems) - 1; i >= 0; i-- {
+		e := &p.elems[i]
+		px, py := x+sx, y+sy
+		if e.fixed {
+			px, py = x, y
+		}
+		if e.r.Contains(px, py) {
+			return e.node
+		}
+	}
+	return nil
+}
+
+// elemRect is where an element was painted.
+type elemRect struct {
+	node  *html.Node
+	r     Rect
+	fixed bool
+}
+
+// placeElement records where an element is painted, see ElementRect.
+func (p *Page) placeElement(n *html.Node, r Rect, fixed bool) {
+	if p.elemIndex == nil {
+		p.elemIndex = map[*html.Node]int{}
+	}
+	if i, ok := p.elemIndex[n]; ok {
+		e := &p.elems[i]
+		if e.fixed == fixed {
+			e.r = joinRects(e.r, r)
+		}
+		return
+	}
+	p.elemIndex[n] = len(p.elems)
+	p.elems = append(p.elems, elemRect{n, r, fixed})
+}
+
+// joinRects joins two rectangles, of which one may be empty.
+func joinRects(a, b Rect) Rect {
+	if a.W <= 0 && a.H <= 0 {
+		return b
+	}
+	if b.W <= 0 && b.H <= 0 {
+		return a
+	}
+	return union(a, b)
+}
+
+func hasNoscriptAttr(n *html.Node) bool {
+	_, ok := getAttr(n, noscriptAttr)
+	return ok
+}

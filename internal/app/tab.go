@@ -13,6 +13,7 @@ import (
 	"github.com/maussoft/web4win/internal/browser"
 	"github.com/maussoft/web4win/internal/engine"
 	"github.com/maussoft/web4win/internal/fetch"
+	"github.com/maussoft/web4win/internal/script"
 )
 
 // Where a link opens.
@@ -62,8 +63,11 @@ type Tab struct {
 	imgStop context.CancelFunc
 	refresh *time.Timer
 	status  string
-	address string  // the text of the address bar
-	sx, sy  float64 // the scroll position while not shown
+	address string       // the text of the address bar
+	sx, sy  float64      // the scroll position while not shown
+	js      *script.Page // the scripts of doc
+	jsDirty bool         // they changed doc since it was laid out
+	jsTitle string       // the title of doc the tab strip shows
 }
 
 func newTab(b *Browser) *Tab { return &Tab{b: b, zoom: 100, index: -1, shown: -1} }
@@ -180,6 +184,9 @@ func (t *Tab) followLink(target string) {
 
 // navigate loads a page in the background and shows it when it is there.
 func (t *Tab) navigate(req fetch.Request, push bool) {
+	if t.javascriptURL(req.URL) {
+		return
+	}
 	if t.cancel != nil {
 		t.cancel()
 	}
@@ -362,6 +369,7 @@ func (t *Tab) show(doc *engine.Document, u string, scroll float64, requested map
 		t.imgStop()
 	}
 	b := t.b
+	t.stopScripts()
 	t.doc = doc
 	t.imgReq = requested
 	if t.imgReq == nil {
@@ -408,6 +416,7 @@ func (t *Tab) show(doc *engine.Document, u string, scroll float64, requested map
 	t.changed()
 	t.setStatus("Done")
 	t.loadImages()
+	t.startScripts()
 	if r := doc.Refresh; r != nil && r.Seconds <= 30 {
 		target := doc.URL
 		if r.URL != "" {
@@ -440,6 +449,7 @@ func (t *Tab) loadImages() {
 	}
 	t.loadFonts()
 	t.loadFrames()
+	t.loadSheets()
 	var urls []string
 	for _, u := range t.doc.ImageRequests() {
 		if !t.imgReq[u] && fetchable(u) {
@@ -550,7 +560,36 @@ func (t *Tab) stop() {
 // close stops all the tab does.
 func (t *Tab) close() {
 	t.stop()
+	t.stopScripts()
 	t.closed = true
+}
+
+// loadSheets loads the style sheets that scripts added to the page.
+func (t *Tab) loadSheets() {
+	var urls []string
+	for _, u := range t.doc.SheetRequests() {
+		if !t.imgReq["sheet:"+u] && fetchable(u) {
+			t.imgReq["sheet:"+u] = true
+			urls = append(urls, u)
+		} else if !t.imgReq["sheet:"+u] {
+			t.doc.SetSheet(u, "", false)
+		}
+	}
+	if len(urls) == 0 {
+		return
+	}
+	b, doc, ctx := t.b, t.doc, t.imgCtx
+	go browser.FetchSheets(ctx, b.client, doc, urls, func(u, text string, ok bool) {
+		b.win.Post(func() {
+			if t.doc != doc {
+				return
+			}
+			doc.SetSheet(u, text, ok)
+			if t.active() {
+				b.win.RenderSoon()
+			}
+		})
+	})
 }
 
 func (t *Tab) reloadPage() {

@@ -348,7 +348,7 @@ func (w *Window) Confirm(title, text string) bool { return w.ask(title, text, "Y
 
 // About implements app.Window.
 func (w *Window) About() {
-	w.ask(app.Name+" "+w.version, "A web browser without JavaScript.\n"+repoURL, "Close")
+	w.ask(app.Name+" "+w.version, "A small web browser.\n"+repoURL, "Close")
 }
 
 // CheckForUpdates implements app.Window: it opens the page of the releases.

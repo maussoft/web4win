@@ -292,7 +292,11 @@ type Page struct {
 	Links    []Link
 	Controls []Control
 	anchors  map[string]float64
-	boxes    *Box
+	// elems holds where the elements were painted, in the order they
+	// were, and elemIndex their place in it; see ElementRect.
+	elems     []elemRect
+	elemIndex map[*html.Node]int
+	boxes     *Box
 }
 
 // Anchor returns the position of the element with the id or name, for a

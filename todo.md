@@ -1,7 +1,8 @@
 # Todo: external tests to pass
 
-web4win has no JavaScript, so only tests that render without script count.
-Script-driven tests (testharness.js, Acid3) are out of scope.
+The WPT runner renders without running scripts, so only tests that render
+without script count. Script-driven tests (testharness.js, Acid3) need the
+runner to run scripts through internal/script first.
 
 ## Passing
 
@@ -586,6 +587,16 @@ on) with its own list of known failures in
 
 Found while fixing the above, outside the reftests:
 
+- JavaScript (internal/script, with goja): scripts, events, timers,
+  fetch and XHR run in the app. Open: `getComputedStyle` gives only the
+  inline style, no DOMParser, MutationObserver never reports,
+  IntersectionObserver reports everything as visible, localStorage is not
+  kept between runs, `alert` shows in the status bar and `confirm` and
+  `prompt` answer no, no ES modules, no canvas drawing, no keyboard,
+  focus and mouse-move events from the window, frames get no scripts.
+  Not yet tried on real Windows. The WPT runner could run testharness.js
+  tests through it.
+
 - SVG `<text>` on GDI (outlines from ExtTextOut in a path, not
   GetGlyphOutline, for font linking and Uniscribe), variable web fonts
   drawn by GDI at their weight (an instance without variations is made for
@@ -642,9 +653,9 @@ All the suites planned so far run.
 
 ## Other external tests
 
-- **Acid3**: needs JavaScript, out of scope.
+- **Acid3**: needs much more of the DOM than internal/script has.
 - **CSS Zen Garden** designs: render a set of them and compare with
   screenshots from a browser as a real-world check.
-- **A list of popular sites** that work without JavaScript (Wikipedia,
+- **A list of popular sites** that work with little JavaScript (Wikipedia,
   Hacker News, lite news sites, documentation sites): keep screenshots
   and check them by eye for regressions after big layout changes.

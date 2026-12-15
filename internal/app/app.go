@@ -116,7 +116,12 @@ func (b *Browser) SubmitField(n *html.Node) {
 // Edit stores the text that was typed in a text field.
 func (b *Browser) Edit(n *html.Node, text string) {
 	if b.cur.doc != nil {
-		b.cur.doc.SetValue(n, strings.ReplaceAll(text, "\r\n", "\n"))
+		text = strings.ReplaceAll(text, "\r\n", "\n")
+		if b.cur.doc.InputValue(n) == text {
+			return
+		}
+		b.cur.doc.SetValue(n, text)
+		b.changedByUser(n, true)
 	}
 }
 
@@ -153,6 +158,7 @@ func (b *Browser) Render(keepScroll bool) {
 		return
 	}
 	b.view.FlushEdits()
+	t.jsDirty = false
 	w, h := b.view.Size()
 	if w <= 0 || h <= 0 {
 		return
@@ -340,6 +346,7 @@ func (b *Browser) Control(c *engine.Control, x, y float64) {
 		b.Render(true)
 	case engine.CtlRange:
 		doc.SetRangeAt(c, x, y)
+		b.changedByUser(n, false)
 		b.Render(true)
 	case engine.CtlSelect:
 		b.chooseOption(c)
@@ -360,7 +367,22 @@ func (b *Browser) Control(c *engine.Control, x, y float64) {
 	}
 }
 
+// submit sends a form after the scripts of the page let it.
 func (b *Browser) submit(form, button *html.Node) {
+	if form == nil || b.cur.doc == nil {
+		return
+	}
+	b.view.FlushEdits()
+	if t := b.cur; t.js != nil {
+		if t.js.Dispatch(form, "submit", nil) || b.cur != t || t.js == nil {
+			return
+		}
+	}
+	b.submitNow(form, button)
+}
+
+// submitNow sends a form.
+func (b *Browser) submitNow(form, button *html.Node) {
 	doc := b.cur.doc
 	if form == nil || doc == nil {
 		return
@@ -476,5 +498,6 @@ func (b *Browser) chooseOption(c *engine.Control) {
 		return
 	}
 	doc.SelectOption(c.Node, i)
+	b.changedByUser(c.Node, false)
 	b.Render(true)
 }

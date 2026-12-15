@@ -1,0 +1,319 @@
+// Package script runs the JavaScript of pages, with goja. A Page holds the
+// scripts of one document: it runs them when the page loads, and later its
+// event handlers, timers and the answers of its requests, all on the
+// thread that the Host posts to. It changes the tree of the document; the
+// Host lays the page out again after each change.
+package script
+
+import (
+	_ "embed"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/dop251/goja"
+	"github.com/maussoft/web4win/internal/engine"
+	"github.com/maussoft/web4win/internal/fetch"
+	"golang.org/x/net/html"
+	"golang.org/x/net/html/atom"
+)
+
+//go:embed prelude.js
+var prelude string
+
+var preludeProgram = goja.MustCompile("prelude.js", prelude, true)
+
+// Host is what a page needs of the browser. All of it is called on the
+// thread that Post runs functions on.
+type Host interface {
+	// Post runs f later on the thread of the page. It may be called from
+	// any goroutine.
+	Post(f func())
+	// Changed tells that the scripts changed the document; values tells
+	// that they changed the text or state of form controls.
+	Changed(values bool)
+	// Navigate opens a URL in the tab of the page; replace replaces the
+	// page in the history.
+	Navigate(url string, replace bool)
+	// Open opens a URL in a new tab.
+	Open(url string)
+	Reload()
+	// Go goes back (-1) or forward (1) in the history.
+	Go(delta int)
+	// SetURL shows another address for the page, as history.pushState.
+	SetURL(url string)
+	// Submit sends a form, as a submit button does.
+	Submit(form, submitter *html.Node)
+	Alert(msg string)
+	// Viewport returns the size of the viewport and the scroll position,
+	// in CSS pixels.
+	Viewport() (w, h, sx, sy float64)
+	ScrollTo(x, y float64)
+	// Rect returns the border box of an element in the viewport, in CSS
+	// pixels, as getBoundingClientRect.
+	Rect(n *html.Node) (x, y, w, h float64, ok bool)
+	// Focus puts the focus in an element; nil takes it to the page.
+	Focus(n *html.Node)
+}
+
+// Page runs the scripts of a document.
+type Page struct {
+	doc    *engine.Document
+	host   Host
+	client *fetch.Client
+	vm     *goja.Runtime
+
+	wrappers map[*html.Node]*goja.Object
+	contents map[*html.Node]*html.Node // of templates, see templateContent
+	make     goja.Callable             // the prelude's function that wraps a node
+	dispatch goja.Callable             // and the one that dispatches an event
+
+	dirty, values bool // see Host.Changed
+	sheets        bool // a <style> or <link> changed
+	depth         int  // of calls into JavaScript
+	closed        bool
+	loaded        bool                  // the scripts of the page ran
+	current       *html.Node            // the script that runs
+	ran           int                   // of the scripts of the page, see advance
+	started       map[*html.Node]bool   // the script elements that ran or load
+	written       map[*html.Node]string // by document.write, to go after the script
+	session       *store
+
+	timers  map[int]*time.Timer
+	nextID  int
+	pending int // requests not answered yet
+
+	mu   sync.Mutex
+	done chan struct{} // closed by Close
+}
+
+// limit is how long a script may run before it is stopped.
+var limit = 10 * time.Second
+
+// New makes the scripts of a document. They run with Start.
+func New(doc *engine.Document, host Host, client *fetch.Client) *Page {
+	p := &Page{doc: doc, host: host, client: client, vm: goja.New(), wrappers: map[*html.Node]*goja.Object{}, contents: map[*html.Node]*html.Node{}, started: map[*html.Node]bool{}, written: map[*html.Node]string{}, timers: map[int]*time.Timer{}, done: make(chan struct{})}
+	p.vm.SetFieldNameMapper(goja.UncapFieldNameMapper())
+	p.vm.SetMaxCallStackSize(2000)
+	p.install()
+	if _, err := p.vm.RunProgram(preludeProgram); err != nil {
+		panic(fmt.Sprintf("the prelude does not run: %v", err)) // a bug
+	}
+	p.dispatch = p.callable("__dispatch")
+	return p
+}
+
+func (p *Page) callable(name string) goja.Callable {
+	f, ok := goja.AssertFunction(p.vm.Get(name))
+	if !ok {
+		panic("the prelude has no " + name)
+	}
+	return f
+}
+
+// Close stops the timers and requests of the page; nothing of it runs
+// afterwards.
+func (p *Page) Close() {
+	if p.closed {
+		return
+	}
+	p.closed = true
+	for id, t := range p.timers {
+		t.Stop()
+		delete(p.timers, id)
+	}
+	close(p.done)
+	p.vm.Interrupt(errClosed)
+}
+
+var errClosed = errors.New("the page is closed")
+
+// Doc returns the document of the page.
+func (p *Page) Doc() *engine.Document { return p.doc }
+
+// run calls f as JavaScript runs: a script that takes too long is stopped,
+// errors are logged, and the host hears of changes afterwards.
+func (p *Page) run(what string, f func() error) {
+	if p.closed {
+		return
+	}
+	p.depth++
+	var stop *time.Timer
+	if p.depth == 1 {
+		vm := p.vm
+		stop = time.AfterFunc(limit, func() { vm.Interrupt(errors.New("the script ran too long")) })
+	}
+	err := func() (err error) {
+		defer func() {
+			if r := recover(); r != nil {
+				err = fmt.Errorf("%v", r)
+			}
+		}()
+		return f()
+	}()
+	if stop != nil {
+		stop.Stop()
+		p.vm.ClearInterrupt()
+	}
+	p.depth--
+	if err != nil && !p.closed {
+		msg := err.Error()
+		var ex *goja.Exception
+		if errors.As(err, &ex) {
+			msg = ex.String()
+		}
+		slog.Info("script", "in", what, "err", strings.TrimSpace(msg), "url", p.doc.URL)
+	}
+	if p.depth == 0 {
+		p.flush()
+	}
+}
+
+// flush tells the host of the changes the scripts made.
+func (p *Page) flush() {
+	if p.closed || !p.dirty && !p.values {
+		return
+	}
+	values := p.values
+	if p.dirty {
+		p.doc.Changed(p.sheets)
+	}
+	p.dirty, p.values, p.sheets = false, false, false
+	p.host.Changed(values)
+}
+
+// changed marks the tree changed.
+func (p *Page) changed() { p.dirty = true }
+
+// wrap returns the object of a node for scripts, the same one each time.
+func (p *Page) wrap(n *html.Node) goja.Value {
+	if n == nil {
+		return goja.Null()
+	}
+	if o := p.wrappers[n]; o != nil {
+		return o
+	}
+	if p.make == nil {
+		p.make = p.callable("__make") // while the prelude runs
+	}
+	v, err := p.make(goja.Undefined(), p.vm.ToValue(n), p.vm.ToValue(nodeKind(n)), p.vm.ToValue(n.Data))
+	if err != nil {
+		panic(err)
+	}
+	o := v.ToObject(p.vm)
+	p.wrappers[n] = o
+	return o
+}
+
+// nodeKind is what the prelude makes of a node.
+func nodeKind(n *html.Node) string {
+	switch n.Type {
+	case html.ElementNode:
+		if n.Namespace == "svg" {
+			return "svg"
+		}
+		if n.Namespace != "" {
+			return "element"
+		}
+		switch n.DataAtom {
+		case atom.Input:
+			return "input"
+		case atom.Textarea:
+			return "textarea"
+		case atom.Select:
+			return "select"
+		case atom.Option:
+			return "option"
+		case atom.Form:
+			return "form"
+		case atom.A, atom.Area:
+			return "anchor"
+		case atom.Img:
+			return "image"
+		case atom.Button:
+			return "button"
+		case atom.Template:
+			return "template"
+		case atom.Script:
+			return "script"
+		case atom.Iframe:
+			return "iframe"
+		case atom.Canvas:
+			return "canvas"
+		}
+		return "html"
+	case html.TextNode:
+		return "text"
+	case html.CommentNode:
+		return "comment"
+	case html.DocumentNode:
+		return "document"
+	case html.DoctypeNode:
+		return "doctype"
+	}
+	return "node"
+}
+
+// node returns the node that a script handed in, or nil.
+func node(v goja.Value) *html.Node {
+	if v == nil || goja.IsUndefined(v) || goja.IsNull(v) {
+		return nil
+	}
+	n, _ := v.Export().(*html.Node)
+	return n
+}
+
+// Dispatch fires an event of type typ at n, as the user caused it, with
+// the fields of init on the event. It reports whether a handler cancelled
+// what the browser would do.
+func (p *Page) Dispatch(n *html.Node, typ string, init map[string]any) (cancelled bool) {
+	if p.closed || n == nil {
+		return false
+	}
+	p.run(typ+" event", func() error {
+		v, err := p.dispatch(goja.Undefined(), p.wrap(n), p.vm.ToValue(typ), p.vm.ToValue(init))
+		if err == nil {
+			cancelled = v.ToBoolean()
+		}
+		return err
+	})
+	return cancelled
+}
+
+// DispatchWindow fires an event at the window, as resize or scroll.
+func (p *Page) DispatchWindow(typ string) {
+	if p.closed {
+		return
+	}
+	p.run(typ+" event", func() error {
+		_, err := p.dispatch(goja.Undefined(), p.vm.GlobalObject(), p.vm.ToValue(typ), goja.Undefined())
+		return err
+	})
+}
+
+// Eval runs code, as a javascript: URL; for tests too.
+func (p *Page) Eval(code string) (string, error) {
+	var out string
+	var err error
+	p.run("eval", func() error {
+		var v goja.Value
+		v, err = p.vm.RunString(code)
+		if err == nil && v != nil && !goja.IsUndefined(v) {
+			out = v.String()
+		}
+		return nil
+	})
+	return out, err
+}
+
+// post runs f on the thread of the page, unless the page is closed by then.
+func (p *Page) post(f func()) {
+	p.host.Post(func() {
+		if !p.closed {
+			f()
+		}
+	})
+}

@@ -25,6 +25,7 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -37,11 +38,17 @@ import (
 
 // UserAgent is sent with every request. It is plain on purpose: sites
 // that sniff for a known browser get no scripts to send it anyway.
-var UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) web4win/0.1 (no JavaScript)"
+var UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) web4win/0.1"
 
 // Client loads resources. It is safe for use by several goroutines.
 type Client struct {
-	hc *http.Client
+	hc   *http.Client
+	bare *http.Client // without cookies
+	jar  http.CookieJar
+	// httpOnly holds the names of the cookies that scripts may not see,
+	// by site, see ScriptCookies.
+	mu       sync.Mutex
+	httpOnly map[string]map[string]bool
 }
 
 // New returns a client with its own cookie jar.
@@ -58,8 +65,9 @@ func New() *Client {
 		ResponseHeaderTimeout: 30 * time.Second,
 		ExpectContinueTimeout: time.Second,
 	}
-	return &Client{hc: &http.Client{
-		Transport: tr,
+	c := &Client{jar: jar, httpOnly: map[string]map[string]bool{}}
+	c.hc = &http.Client{
+		Transport: watchCookies{tr, c},
 		Jar:       jar,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= 20 {
@@ -72,7 +80,80 @@ func New() *Client {
 			}
 			return nil
 		},
-	}}
+	}
+	c.bare = &http.Client{Transport: tr, CheckRedirect: c.hc.CheckRedirect}
+	return c
+}
+
+// watchCookies notes the HttpOnly cookies that responses set.
+type watchCookies struct {
+	rt http.RoundTripper
+	c  *Client
+}
+
+func (w watchCookies) RoundTrip(r *http.Request) (*http.Response, error) {
+	resp, err := w.rt.RoundTrip(r)
+	if err == nil {
+		for _, k := range resp.Cookies() {
+			if k.HttpOnly {
+				w.c.mu.Lock()
+				site := siteOf(r.URL.Hostname())
+				if w.c.httpOnly[site] == nil {
+					w.c.httpOnly[site] = map[string]bool{}
+				}
+				w.c.httpOnly[site][k.Name] = true
+				w.c.mu.Unlock()
+			}
+		}
+	}
+	return resp, err
+}
+
+// siteOf returns the registrable domain of a host.
+func siteOf(host string) string {
+	if s, err := publicsuffix.EffectiveTLDPlusOne(host); err == nil {
+		return s
+	}
+	return host
+}
+
+// ScriptCookies returns the cookies that a script of a page at u sees, as
+// document.cookie: not the HttpOnly ones.
+func (c *Client) ScriptCookies(u string) string {
+	pu, err := url.Parse(u)
+	if err != nil || pu.Scheme != "http" && pu.Scheme != "https" {
+		return ""
+	}
+	c.mu.Lock()
+	hidden := c.httpOnly[siteOf(pu.Hostname())]
+	c.mu.Unlock()
+	var parts []string
+	for _, k := range c.jar.Cookies(pu) {
+		if !hidden[k.Name] {
+			parts = append(parts, k.Name+"="+k.Value)
+		}
+	}
+	return strings.Join(parts, "; ")
+}
+
+// SetScriptCookie sets a cookie as a script of a page at u does, with a
+// line as in a Set-Cookie header. It does not replace an HttpOnly cookie.
+func (c *Client) SetScriptCookie(u, line string) {
+	pu, err := url.Parse(u)
+	if err != nil || pu.Scheme != "http" && pu.Scheme != "https" {
+		return
+	}
+	k, err := http.ParseSetCookie(line)
+	if err != nil {
+		return
+	}
+	c.mu.Lock()
+	hidden := c.httpOnly[siteOf(pu.Hostname())][k.Name]
+	c.mu.Unlock()
+	if hidden || k.HttpOnly {
+		return
+	}
+	c.jar.SetCookies(pu, []*http.Cookie{k})
 }
 
 // Request is what to load.
@@ -83,6 +164,8 @@ type Request struct {
 	ContentType string // of the body
 	Referer     string
 	Accept      string
+	Header      http.Header // more headers, from scripts
+	NoCookies   bool        // sends no cookies and keeps none
 }
 
 // Response is an open response. The caller reads or closes Body.
@@ -236,6 +319,11 @@ func (c *Client) Open(ctx context.Context, req Request) (*Response, error) {
 	}
 	hr.Header.Set("Accept", accept)
 	hr.Header.Set("Accept-Language", "en-US,en;q=0.9")
+	for k, vs := range req.Header {
+		for _, v := range vs {
+			hr.Header.Add(k, v)
+		}
+	}
 	if req.ContentType != "" {
 		hr.Header.Set("Content-Type", req.ContentType)
 	}
@@ -247,7 +335,11 @@ func (c *Client) Open(ctx context.Context, req Request) (*Response, error) {
 		ru.User, ru.Fragment = nil, ""
 		hr.Header.Set("Referer", ru.String())
 	}
-	resp, err := c.hc.Do(hr)
+	hc := c.hc
+	if req.NoCookies {
+		hc = c.bare
+	}
+	resp, err := hc.Do(hr)
 	if err != nil {
 		if upgraded {
 			return nil, fmt.Errorf("%s is not available over a secure connection (https with a valid certificate), and web4win does not connect without one.\n\n%w", u.Hostname(), err)

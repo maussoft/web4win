@@ -1,0 +1,362 @@
+package script
+
+import (
+	"context"
+	"log/slog"
+	"strings"
+	"time"
+
+	"github.com/dop251/goja"
+	"github.com/maussoft/web4win/internal/fetch"
+	"golang.org/x/net/html"
+	"golang.org/x/net/html/atom"
+)
+
+// maxScript is the largest script that is loaded.
+const maxScript = 16 << 20
+
+// scriptJob is a script of the page to run in turn.
+type scriptJob struct {
+	n     *html.Node
+	code  string
+	ready bool
+	ok    bool // loaded; an external script that failed is skipped
+	src   string
+}
+
+// Start runs the scripts of the page in order, loading the external ones
+// at the same time, then tells the page it is loaded. The deferred ones
+// run after the others.
+func (p *Page) Start() {
+	var now, later []*scriptJob
+	var walk func(n *html.Node)
+	walk = func(n *html.Node) {
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			if c.Type != html.ElementNode {
+				continue
+			}
+			if c.DataAtom == atom.Script && c.Namespace == "" {
+				if j := p.job(c); j != nil {
+					if j.src != "" && hasAttr(c, "defer") && !hasAttr(c, "async") {
+						later = append(later, j)
+					} else {
+						now = append(now, j)
+					}
+				}
+				continue
+			}
+			if c.DataAtom == atom.Template && c.Namespace == "" {
+				continue
+			}
+			walk(c)
+		}
+	}
+	walk(p.doc.Root)
+	jobs := append(now, later...)
+	p.setReadyState("loading")
+	for _, j := range jobs {
+		if !j.ready {
+			p.load(j, func() { p.advance(jobs) })
+		}
+	}
+	p.advance(jobs)
+}
+
+// advance runs the scripts that are next and loaded.
+func (p *Page) advance(jobs []*scriptJob) {
+	for len(jobs) > 0 && p.ran < len(jobs) {
+		j := jobs[p.ran]
+		if !j.ready {
+			return
+		}
+		p.ran++
+		p.execute(j)
+		if p.closed {
+			return
+		}
+	}
+	if !p.loaded {
+		p.loaded = true
+		p.setReadyState("interactive")
+		p.fire("DOMContentLoaded", false)
+		p.setReadyState("complete")
+		p.fire("load", true)
+	}
+}
+
+// fire dispatches an event at the document, or the window with win.
+func (p *Page) fire(typ string, win bool) {
+	p.run(typ, func() error {
+		target := p.wrap(p.doc.Root)
+		if win {
+			target = p.vm.GlobalObject()
+		}
+		_, err := p.dispatch(goja.Undefined(), target, p.vm.ToValue(typ), goja.Undefined())
+		return err
+	})
+}
+
+func (p *Page) setReadyState(s string) {
+	p.vm.Set("__readyState", s)
+}
+
+// job returns what is to run for a script element, or nil when it does
+// not run: it ran already, or it is not JavaScript.
+func (p *Page) job(n *html.Node) *scriptJob {
+	if p.started[n] {
+		return nil
+	}
+	t := strings.ToLower(strings.TrimSpace(attrVal(n, "type")))
+	switch t {
+	case "", "text/javascript", "application/javascript", "application/x-javascript", "text/ecmascript", "application/ecmascript", "text/jscript", "text/livescript":
+	default:
+		return nil // modules too: goja has none
+	}
+	if l := strings.ToLower(attrVal(n, "language")); t == "" && l != "" && !strings.HasPrefix(l, "javascript") {
+		return nil
+	}
+	src := attrVal(n, "src")
+	if src == "" && hasAttr(n, "src") {
+		return nil // an empty src runs nothing
+	}
+	p.started[n] = true
+	if src == "" {
+		return &scriptJob{n: n, code: textContent(n), ready: true, ok: true}
+	}
+	u := p.doc.Resolve(src)
+	return &scriptJob{n: n, src: u}
+}
+
+// load loads an external script, then calls then on the thread of the page.
+func (p *Page) load(j *scriptJob, then func()) {
+	p.pending++
+	go func() {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		go func() {
+			select {
+			case <-p.done:
+				cancel()
+			case <-ctx.Done():
+			}
+		}()
+		resp, data, err := p.client.Get(ctx, j.src, p.doc.URL, "*/*", maxScript)
+		code, ok := "", err == nil && resp != nil && resp.Status < 400
+		if ok {
+			code = fetch.DecodeText(data, resp.Header.Get("Content-Type"))
+		} else {
+			slog.Info("script", "url", j.src, "err", err)
+		}
+		p.post(func() {
+			p.pending--
+			j.code, j.ok, j.ready = code, ok, true
+			then()
+		})
+	}()
+}
+
+// execute runs a script and fires load or error at its element.
+func (p *Page) execute(j *scriptJob) {
+	if !j.ok {
+		p.Dispatch(j.n, "error", nil)
+		return
+	}
+	name := j.src
+	if name == "" {
+		name = p.doc.URL
+	}
+	old := p.current
+	p.current = j.n
+	p.run("script "+name, func() error {
+		_, err := p.vm.RunScript(name, j.code)
+		return err
+	})
+	p.current = old
+	p.insertWritten(j.n)
+	if j.src != "" {
+		p.Dispatch(j.n, "load", nil)
+	}
+}
+
+// inserted runs a script element that a script put in the document.
+func (p *Page) inserted(n *html.Node) {
+	j := p.job(n)
+	if j == nil {
+		return
+	}
+	if j.ready {
+		p.execute(j)
+		return
+	}
+	p.load(j, func() { p.execute(j) })
+}
+
+// write is document.write: while a script of the page runs, the markup goes
+// after it; later it goes at the end of the body.
+func (p *Page) write(s string) {
+	if p.current != nil && p.current.Parent != nil {
+		p.written[p.current] += s
+		return
+	}
+	body := p.body()
+	if body == nil {
+		return
+	}
+	kids := p.parseFragment(s, body)
+	for _, k := range kids {
+		body.AppendChild(k)
+	}
+	p.changed()
+	p.adopted(kids)
+}
+
+// insertWritten puts what a script wrote after it.
+func (p *Page) insertWritten(n *html.Node) {
+	s, ok := p.written[n]
+	if !ok {
+		return
+	}
+	delete(p.written, n)
+	if n.Parent == nil {
+		return
+	}
+	parent, next := n.Parent, n.NextSibling
+	if parent.Type == html.ElementNode && parent.DataAtom == atom.Head && parent.Namespace == "" {
+		// The body starts here: what may be in the head stays after the
+		// script, the rest goes at the start of the body.
+		body := p.body()
+		var first *html.Node
+		if body != nil {
+			first = body.FirstChild
+		}
+		kids := p.parseFragment(s, body)
+		for _, k := range kids {
+			if k.Type == html.ElementNode && headElement(k.DataAtom) || body == nil {
+				parent.InsertBefore(k, next)
+			} else if k.Type != html.TextNode || strings.TrimSpace(k.Data) != "" || first != nil {
+				body.InsertBefore(k, first)
+			}
+		}
+		p.changed()
+		p.adopted(kids)
+		return
+	}
+	kids := p.parseFragment(s, parent)
+	for _, k := range kids {
+		parent.InsertBefore(k, next)
+	}
+	p.changed()
+	p.adopted(kids)
+}
+
+func headElement(a atom.Atom) bool {
+	switch a {
+	case atom.Script, atom.Style, atom.Link, atom.Meta, atom.Title, atom.Base, atom.Noscript, atom.Template:
+		return true
+	}
+	return false
+}
+
+func (p *Page) body() *html.Node {
+	for h := p.doc.Root.FirstChild; h != nil; h = h.NextSibling {
+		if h.Type == html.ElementNode && h.DataAtom == atom.Html {
+			for b := h.FirstChild; b != nil; b = b.NextSibling {
+				if b.Type == html.ElementNode && (b.DataAtom == atom.Body || b.DataAtom == atom.Frameset) {
+					return b
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// log writes what console writes.
+func (p *Page) log(level, msg string) {
+	if len(msg) > 2000 {
+		msg = msg[:2000] + "…"
+	}
+	switch level {
+	case "error":
+		slog.Info("console.error", "msg", msg, "url", p.doc.URL)
+	case "warn":
+		slog.Info("console.warn", "msg", msg, "url", p.doc.URL)
+	default:
+		slog.Debug("console", "msg", msg, "url", p.doc.URL)
+	}
+}
+
+// installTimers adds setTimeout and its kind.
+func (p *Page) installTimers(n *goja.Object) {
+	vm := p.vm
+	add := func(c goja.FunctionCall, repeat bool) goja.Value {
+		f, ok := goja.AssertFunction(c.Argument(0))
+		if !ok {
+			code := c.Argument(0).String()
+			f = func(goja.Value, ...goja.Value) (goja.Value, error) { return vm.RunString(code) }
+		}
+		ms := c.Argument(1).ToFloat()
+		if !(ms >= 4) { // NaN too
+			ms = 4
+		}
+		if repeat && ms < 10 {
+			ms = 10
+		}
+		args := append([]goja.Value(nil), c.Arguments[min(2, len(c.Arguments)):]...)
+		p.nextID++
+		id := p.nextID
+		d := time.Duration(ms * float64(time.Millisecond))
+		var fire func()
+		fire = func() {
+			p.post(func() {
+				if _, live := p.timers[id]; !live {
+					return
+				}
+				if !repeat {
+					delete(p.timers, id)
+				}
+				p.run("timer", func() error {
+					_, err := f(goja.Undefined(), args...)
+					return err
+				})
+				if t, live := p.timers[id]; live && repeat {
+					t.Reset(d)
+				}
+			})
+		}
+		p.timers[id] = time.AfterFunc(d, fire)
+		return vm.ToValue(id)
+	}
+	clear := func(c goja.FunctionCall) goja.Value {
+		id := int(c.Argument(0).ToInteger())
+		if t := p.timers[id]; t != nil {
+			t.Stop()
+			delete(p.timers, id)
+		}
+		return goja.Undefined()
+	}
+	n.Set("setTimeout", func(c goja.FunctionCall) goja.Value { return add(c, false) })
+	n.Set("setInterval", func(c goja.FunctionCall) goja.Value { return add(c, true) })
+	n.Set("clearTimer", clear)
+	start := time.Now()
+	n.Set("now", func(goja.FunctionCall) goja.Value {
+		return vm.ToValue(float64(time.Since(start).Microseconds()) / 1000)
+	})
+}
+
+func attrVal(n *html.Node, k string) string {
+	for _, a := range n.Attr {
+		if a.Key == k && a.Namespace == "" {
+			return a.Val
+		}
+	}
+	return ""
+}
+
+func hasAttr(n *html.Node, k string) bool {
+	for _, a := range n.Attr {
+		if a.Key == k && a.Namespace == "" {
+			return true
+		}
+	}
+	return false
+}

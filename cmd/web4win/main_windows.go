@@ -1,4 +1,4 @@
-// Command web4win is a web browser for Windows without JavaScript. It is
+// Command web4win is a small web browser for Windows. It is
 // meant first of all to get another browser onto a fresh machine.
 package main
 

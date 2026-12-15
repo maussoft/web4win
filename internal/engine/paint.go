@@ -1567,13 +1567,15 @@ func (p *painter) registerInline(k *Box, r Rect) {
 	if href := p.linkOf[k.node]; href != "" && k.st.Visibility == "visible" {
 		p.page.Links = append(p.page.Links, Link{R: r, URL: href, Node: k.node, Fixed: p.fixed})
 	}
-	p.anchor(k.node, r.Y)
+	p.anchor(k.node, r)
 }
 
-func (p *painter) anchor(n *html.Node, y float64) {
+func (p *painter) anchor(n *html.Node, r Rect) {
+	p.page.placeElement(n, r, p.fixed)
 	if p.fixed {
 		return
 	}
+	y := r.Y
 	for _, key := range []string{"id", "name"} {
 		if v := attrVal(n, key); v != "" {
 			if key == "name" && n.DataAtom != atom.A {
@@ -1635,12 +1637,12 @@ func (p *painter) background(b *Box) {
 	}
 	// A box with visibility hidden takes no clicks, but is a target.
 	if b.node != nil && b.st.Visibility != "visible" {
-		p.anchor(b.node, r.Y)
+		p.anchor(b.node, r)
 	} else if b.node != nil {
 		if href := p.linkOf[b.node]; href != "" {
 			p.page.Links = append(p.page.Links, Link{R: r, URL: href, Node: b.node, Fixed: p.fixed})
 		}
-		p.anchor(b.node, r.Y)
+		p.anchor(b.node, r)
 		if b.ctl != CtlNone {
 			p.page.Controls = append(p.page.Controls, Control{R: r, Content: Rect{b.x, b.y, b.w, b.h}, Node: b.node, Kind: b.ctl, Fixed: p.fixed,
 				Font: p.l.doc.fontDesc(b.st, p.l.fonts), Start: b.startSide(), Thumb: p.thumb(b)})

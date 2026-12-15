@@ -231,6 +231,7 @@ func (a *App) events(start string) {
 	v.OnControl = a.b.Control
 	v.OnSubmit = a.b.SubmitField
 	v.OnEdit = a.b.Edit
+	v.OnClick = a.b.Click
 	v.OnContext = func(pt win.POINT, l *engine.Link) { a.popup(a.b.PageMenu(l), pt) }
 	v.OnBack = func() { a.b.Run(app.CmdBack) }
 	v.OnForward = func() { a.b.Run(app.CmdForward) }
@@ -363,7 +364,7 @@ func (a *App) Close() { a.wnd.Hwnd().SendMessage(co.WM_CLOSE, 0, 0) }
 // About implements app.Window.
 func (a *App) About() {
 	showAboutWindow(a.wnd, func(o *ui.VarOptsModal) *ui.Modal { return plainModal(a.wnd, o) },
-		a.version, "A web browser for Windows without JavaScript.", iconID, aboutLinkLight)
+		a.version, "A small web browser for Windows.", iconID, aboutLinkLight)
 }
 
 // ---- menus ----
