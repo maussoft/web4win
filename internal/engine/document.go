@@ -161,6 +161,14 @@ type Document struct {
 	depth     int
 	parent    *Document
 	container *html.Node
+	// navs holds the documents that frame elements show in place of
+	// that of their src, after they navigated, and frameScroll where
+	// frames are scrolled to, in CSS pixels; both by frame element.
+	navs        map[*html.Node]*Document
+	frameScroll map[*html.Node]Point
+	// FrameScrollbars draws scroll bars in frames whose document does
+	// not fit, as the app does; the reftests show frames without them.
+	FrameScrollbars bool
 }
 
 var uaSheet = css.Parse(uaCSS)
@@ -761,7 +769,7 @@ func (d *Document) inputValue(n *html.Node) string {
 }
 
 // InputValue returns the current value of a text control.
-func (d *Document) InputValue(n *html.Node) string { return d.inputValue(n) }
+func (d *Document) InputValue(n *html.Node) string { return d.ownerOf(n).inputValue(n) }
 
 // autofocused returns the element that has the focus as the page loads:
 // the first with the autofocus attribute that is not disabled, or nil.
@@ -787,7 +795,9 @@ func (d *Document) autofocused() *html.Node {
 }
 
 // IsChecked tells whether a checkbox or radio button is checked.
-func (d *Document) IsChecked(n *html.Node) bool {
+func (d *Document) IsChecked(n *html.Node) bool { return d.ownerOf(n).isChecked(n) }
+
+func (d *Document) isChecked(n *html.Node) bool {
 	if v, ok := d.Checked[n]; ok {
 		return v
 	}
@@ -798,6 +808,10 @@ func (d *Document) IsChecked(n *html.Node) bool {
 // SetChecked checks or unchecks a checkbox or radio button; checking a
 // radio button unchecks the others of its group.
 func (d *Document) SetChecked(n *html.Node, on bool) {
+	if o := d.ownerOf(n); o != d {
+		o.SetChecked(n, on)
+		return
+	}
 	if on && strings.EqualFold(attrVal(n, "type"), "radio") && attrVal(n, "name") != "" {
 		// The group is of the radio buttons with the name in the same
 		// form and tree; one without a name is in none.
