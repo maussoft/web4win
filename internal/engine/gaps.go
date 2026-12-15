@@ -28,7 +28,8 @@ type gapLine struct {
 	// those at the start and end of the gap, nil at the container's edge.
 	joins []*gapJoin
 	ends  [2]*gapJoin
-	snap  bool // the rule is put on whole pixels across the gap
+	snap  bool   // the rule is put on whole pixels across the gap
+	brk   string // the used rule-break
 	rule  gapRuleAt
 }
 
@@ -118,24 +119,6 @@ func gapDecorations(st *Style, kind int, lines []*gapLine) []gapRect {
 		if kind == gapFlex {
 			vis = "all"
 		}
-		for i := range g.segs {
-			s := &g.segs[i]
-			switch vis {
-			case "all":
-				s.vis = !s.split
-			case "around":
-				s.vis = !s.split && (s.occ[0] || s.occ[1])
-			case "between":
-				s.vis = !s.split && s.occ[0] && s.occ[1]
-			}
-		}
-	}
-	var out []gapRect
-	for _, g := range lines {
-		if g.rule.w <= 0 || len(g.segs) == 0 {
-			continue
-		}
-		a := b2i(g.row)
 		brk := st.Gaps.Break[a]
 		if brk == "" {
 			switch {
@@ -150,6 +133,26 @@ func gapDecorations(st *Style, kind int, lines []*gapLine) []gapRect {
 		if kind == gapFlex && brk == "normal" {
 			brk = "none"
 		}
+		g.brk = brk
+		// With rule-break: none, the rule goes behind the items that
+		// span the gap too.
+		for i := range g.segs {
+			s := &g.segs[i]
+			s.vis = !s.split || brk == "none"
+			switch vis {
+			case "around":
+				s.vis = s.vis && (s.occ[0] || s.occ[1])
+			case "between":
+				s.vis = s.vis && s.occ[0] && s.occ[1]
+			}
+		}
+	}
+	var out []gapRect
+	for _, g := range lines {
+		if g.rule.w <= 0 || len(g.segs) == 0 {
+			continue
+		}
+		a := b2i(g.row)
 		add := func(s, e float64, js, je *gapJoin) {
 			s += g.inset(st, a, js, false)
 			e -= g.inset(st, a, je, true)
@@ -171,10 +174,6 @@ func gapDecorations(st *Style, kind int, lines []*gapLine) []gapRect {
 			}
 			out = append(out, gapRect{r: r, vert: g.vert, rule: g.rule, row: g.row})
 		}
-		if brk == "none" {
-			add(g.segs[0].s, g.segs[len(g.segs)-1].e, g.ends[0], g.ends[1])
-			continue
-		}
 		join := func(i int) *gapJoin {
 			if i < 0 {
 				return g.ends[0]
@@ -191,7 +190,7 @@ func gapDecorations(st *Style, kind int, lines []*gapLine) []gapRect {
 			j := i
 			for j+1 < len(g.segs) && g.segs[j+1].vis {
 				k := g.joins[j]
-				if brk == "intersection" && !k.flanked {
+				if g.brk == "intersection" && !k.flanked {
 					break
 				}
 				j++
