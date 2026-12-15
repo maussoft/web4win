@@ -1015,8 +1015,8 @@ func (bd *builder) firstLetter(kids []*Box, parent *Box, fl *Style) ([]*Box, boo
 			bd.letterPunct = false
 			return append(out, kids[i+1:]...), true
 		case kInline, kBlock:
-			if k.st.floats() || k.st.Position == "absolute" || k.st.Position == "fixed" {
-				continue
+			if k.st.floats() || k.st.Position == "absolute" || k.st.Position == "fixed" || k.pseudo == "marker" {
+				continue // a marker is not part of the first letter
 			}
 			if k.rubyCol {
 				// The letter is in the base of a ruby column.

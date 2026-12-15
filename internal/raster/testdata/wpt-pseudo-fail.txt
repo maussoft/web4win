@@ -4,8 +4,6 @@ css/css-pseudo/file-selector-button-float.html
 css/css-pseudo/first-letter-004.html
 css/css-pseudo/first-letter-c0.tentative.html
 css/css-pseudo/first-letter-digraph.html
-css/css-pseudo/first-letter-exclude-inline-child-marker.html
-css/css-pseudo/first-letter-exclude-inline-marker.html
 css/css-pseudo/first-letter-hi-001.html
 css/css-pseudo/first-letter-hi-002.html
 css/css-pseudo/first-letter-require-first-formatted-line.html
