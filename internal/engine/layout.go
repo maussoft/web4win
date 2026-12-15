@@ -1916,6 +1916,9 @@ func (l *layouter) containingBlockOf(b *Box) (Rect, *Box) {
 	fixed := b.st.Position == "fixed" || b.st.fixedIn
 	for p := next(b); p != nil; p = next(p) {
 		if !fixed && p.st.positioned() || p.containsFixed() {
+			if p.relOf != nil && !p.containsFixed() {
+				p = p.relOf
+			}
 			if p.kind == kGrid && p.gridLast != nil {
 				return p.gridLast.absArea(b), p // its grid area
 			}

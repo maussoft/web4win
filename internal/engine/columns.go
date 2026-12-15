@@ -2709,6 +2709,9 @@ func absCB(b *Box) *Box {
 	fixed := b.st.Position == "fixed" || b.st.fixedIn
 	for p := next(b); p != nil; p = next(p) {
 		if !fixed && p.st.positioned() || p.containsFixed() {
+			if p.relOf != nil && !p.containsFixed() {
+				return p.relOf
+			}
 			return p
 		}
 	}
