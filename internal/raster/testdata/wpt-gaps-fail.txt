@@ -73,7 +73,6 @@ css/css-gaps/grid/fragmentation/grid-gap-decorations-fragmentation-040.html
 css/css-gaps/grid/fragmentation/grid-gap-decorations-fragmentation-041.html
 css/css-gaps/grid/fragmentation/grid-gap-decorations-fragmentation-overlap-join.html
 css/css-gaps/grid/grid-gap-decorations-025.html
-css/css-gaps/grid/grid-gap-decorations-081.html
 css/css-gaps/grid/subgrid/fragmentation/subgrid-gap-decorations-fragmentation-001.html
 css/css-gaps/grid/subgrid/fragmentation/subgrid-gap-decorations-fragmentation-002.html
 css/css-gaps/grid/subgrid/fragmentation/subgrid-gap-decorations-fragmentation-003.html

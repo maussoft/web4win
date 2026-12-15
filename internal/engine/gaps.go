@@ -153,9 +153,11 @@ func gapDecorations(st *Style, kind int, lines []*gapLine) []gapRect {
 			continue
 		}
 		a := b2i(g.row)
-		add := func(s, e float64, js, je *gapJoin) {
-			s += g.inset(st, a, js, false)
-			e -= g.inset(st, a, je, true)
+		// add adds the rule of the segments from i to j.
+		add := func(i, j int) {
+			s, e := g.segs[i].s, g.segs[j].e
+			s += g.inset(st, a, i-1, false)
+			e -= g.inset(st, a, j, true)
 			if e-s <= 0.001 {
 				return
 			}
@@ -174,15 +176,6 @@ func gapDecorations(st *Style, kind int, lines []*gapLine) []gapRect {
 			}
 			out = append(out, gapRect{r: r, vert: g.vert, rule: g.rule, row: g.row})
 		}
-		join := func(i int) *gapJoin {
-			if i < 0 {
-				return g.ends[0]
-			}
-			if i >= len(g.joins) {
-				return g.ends[1]
-			}
-			return g.joins[i]
-		}
 		for i := 0; i < len(g.segs); i++ {
 			if !g.segs[i].vis {
 				continue
@@ -195,7 +188,7 @@ func gapDecorations(st *Style, kind int, lines []*gapLine) []gapRect {
 				}
 				j++
 			}
-			add(g.segs[i].s, g.segs[j].e, join(i-1), join(j))
+			add(i, j)
 			i = j
 		}
 	}
@@ -208,13 +201,32 @@ func gapDecorations(st *Style, kind int, lines []*gapLine) []gapRect {
 	return out
 }
 
-// inset returns how far the endpoint of a rule at the junction j (nil at
-// the edge of the container) moves into the rule, for the end of a
-// segment when end (CSS Gap Decorations 3.3).
-func (g *gapLine) inset(st *Style, a int, j *gapJoin, end bool) float64 {
+// join returns the junction after segment i of g: one of its ends when
+// i is -1 or the last segment.
+func (g *gapLine) join(i int) *gapJoin {
+	if i < 0 {
+		return g.ends[0]
+	}
+	if i >= len(g.joins) {
+		return g.ends[1]
+	}
+	return g.joins[i]
+}
+
+// inset returns how far the endpoint of a rule at the junction after
+// segment k (-1 for the start of the gap) moves into the rule, for the
+// end of a segment when end (CSS Gap Decorations 3.3).
+func (g *gapLine) inset(st *Style, a int, k int, end bool) float64 {
+	j := g.join(k)
 	w, junction := 0.0, false
 	if j != nil {
-		w, junction = j.w, j.painted()
+		// The segment of the gap on the other side of the junction
+		// counts too.
+		other := k
+		if end {
+			other = k + 1
+		}
+		w, junction = j.w, j.painted() || k >= 0 && k+1 < len(g.segs) && g.segs[other].vis
 	}
 	i := b2i(end)
 	if junction {
