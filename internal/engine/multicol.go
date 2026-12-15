@@ -370,12 +370,14 @@ func (m *multicol) gapLines(x0 float64, rtl bool) []*gapLine {
 			// The row gap is crossed by the column gaps, which end at it
 			// from above and below.
 			x := 0.0
+			// The columns above and below that have content.
+			occ := func(k int) [2]bool { return [2]bool{k < last.n, k < s.n} }
 			for i := 1; i < n && i <= len(cols); i++ {
-				row.segs = append(row.segs, gapSegment{s: x, e: colX(i - 1)})
+				row.segs = append(row.segs, gapSegment{s: x, e: colX(i - 1), occ: occ(i - 1)})
 				row.joins = append(row.joins, &gapJoin{w: m.gap, crosses: []*gapLine{cols[i-1]}, lo: s.top - s.gapAbove, hi: s.top, abut: true})
 				x = colX(i-1) + m.gap
 			}
-			row.segs = append(row.segs, gapSegment{s: x, e: m.fullW})
+			row.segs = append(row.segs, gapSegment{s: x, e: m.fullW, occ: occ(len(row.segs))})
 		}
 		last = s
 	}
