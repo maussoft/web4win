@@ -195,6 +195,7 @@ type Box struct {
 	colPieces   []colPiece // the columns that the fragments of an inline box are in, see colRects
 	colDX       float64    // how far the columns moved it, when they did not break it, see absInColumns
 	colDY       float64    // and down
+	relDY       float64    // the vertical offset of relative positioning of a block-level box in the flow
 	spanner     bool       // it spans the columns of the multi-column container it is in
 	// A ruby column, see ruby.go: how far its annotations reach above
 	// its top and below its bottom.

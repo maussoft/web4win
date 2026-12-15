@@ -1030,6 +1030,7 @@ func (l *layouter) layoutBlockLevel(b *Box, x, y, cbW, cbH float64, mc *margins,
 	}
 	// Relative positioning.
 	dx, dy := relativeOffset(st, cbW, cbH, containerDir(b) == "rtl")
+	b.relDY = dy
 	if dx != 0 || dy != 0 {
 		shift(b, dx, dy)
 		return b.y - dy + b.h + b.p[2] + b.b[2]

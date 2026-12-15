@@ -1054,6 +1054,9 @@ func (l *layouter) layoutMulticol(b *Box, cssH float64, mc *margins, fl *floats)
 		l.layoutFlow(b, cssH, mc, fl, false)
 		l.spanCtx, l.frag, l.spanned, l.afterSpan = saveSpan, saveFrag, l.spanned[:saveH], false
 		b.w = u
+		// Relative positioning moves the boxes after the columns
+		// break them.
+		relShift(b, -1)
 		c := mcCollect{pendTop: math.Inf(1), m: m, l: l, owner: b}
 		c.segs = []mcSeg{{start: b.y, end: b.y}}
 		c.collect(b)
@@ -1132,6 +1135,7 @@ func (l *layouter) layoutMulticol(b *Box, cssH float64, mc *margins, fl *floats)
 	p.content(b)
 	p.bySeg, p.after = false, 0
 	p.markers(b)
+	relShift(b, 1)
 	// The baselines are those of the first and the last line, or the
 	// higher one above.
 	if b.hasBase {
@@ -1146,6 +1150,23 @@ func (l *layouter) layoutMulticol(b *Box, cssH float64, mc *margins, fl *floats)
 	}
 	b.contentH = total
 	b.h = b.kwClampH(b.clampH(max(0, h), b.parentHeight()), total)
+}
+
+// relShift moves the relatively positioned blocks in the flow in b by
+// their offset times sign, but not those in a multi-column container in
+// it, whose columns did so already.
+func relShift(b *Box, sign float64) {
+	for _, k := range b.kids {
+		if k.outOfFlow() || k.isFloat() || k.isInlineLevel() {
+			continue
+		}
+		if k.relDY != 0 {
+			shift(k, 0, sign*k.relDY)
+		}
+		if k.mcol == nil && k.fr == nil {
+			relShift(k, sign)
+		}
+	}
 }
 
 // lineBaselines calls f with the baselines of the lines in the flow in b.
