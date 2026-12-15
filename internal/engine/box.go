@@ -666,6 +666,9 @@ type nodeStyle struct {
 	beforeMarker, afterMarker *Style
 	firstLetter               *Style
 	firstLine                 *Style
+	// lineSt is the style of an inline on the first line of a block
+	// with ::first-line, which inherits from that of the line.
+	lineSt *Style
 	// letterDecls are the declarations of ::first-letter, for its style
 	// in an inline that is not the block.
 	letterDecls []matched

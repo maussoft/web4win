@@ -987,6 +987,11 @@ type cascader struct {
 	// shareKey, and key the room for its keys.
 	shared map[shareKey]*nodeStyle
 	key    []byte
+	// line is the style that the part on the first line of a block with
+	// ::first-line of the element being styled inherits from: that
+	// ::first-line, or the line style of an inline it is in. nil when
+	// the element is not in the first line of such a block.
+	line *Style
 }
 
 // shareKey is what the style of most elements is made of: the style of
@@ -1123,7 +1128,7 @@ func (cx *cascader) element(c *html.Node, parent *Style, root bool, legend *bool
 	}
 	link := d.visitedLink(c)
 	key, share := []byte(nil), false
-	if !root && link == nil && cx.tree == nil && d.shadows[c] == nil {
+	if !root && link == nil && cx.tree == nil && d.shadows[c] == nil && cx.line == nil {
 		key, share = appendShareKey(cx.key[:0], c, buf, h)
 		cx.key = key
 	}
@@ -1257,6 +1262,15 @@ func (cx *cascader) element(c *html.Node, parent *Style, root bool, legend *bool
 	if c.DataAtom == atom.Details && htmlElement(c) {
 		ns.details = d.detailsContent(c, buf, st, elem)
 	}
+	if cx.line != nil && st.Display == "inline" {
+		// Its style on the first line, which inherits from that of the
+		// line: the font-relative lengths of its box follow that font.
+		ls := computeStyle(declsFor(buf, inl, h, "", d.baseURL), cx.line, elem)
+		ls.finish(cx.line)
+		ls.fx.lang = st.fx.lang
+		ls.resolveFromFont()
+		ns.lineSt = ls
+	}
 	d.styles[c] = ns
 	if share && ns.shares(elem) {
 		if cx.shared == nil {
@@ -1264,7 +1278,17 @@ func (cx *cascader) element(c *html.Node, parent *Style, root bool, legend *bool
 		}
 		cx.shared[shareKey{parent, string(key)}] = ns
 	}
+	line := cx.line
+	switch {
+	case ns.firstLine != nil:
+		cx.line = ns.firstLine
+	case ns.lineSt != nil:
+		cx.line = ns.lineSt
+	default:
+		cx.line = nil
+	}
 	cx.descend(c, st)
+	cx.line = line
 }
 
 // descend computes the styles of the descendants of c, whose style is st.

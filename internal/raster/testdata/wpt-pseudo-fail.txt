@@ -1,6 +1,5 @@
 # The reftests of css/css-pseudo in the Web Platform Tests that fail, see runWPT.
 css/css-pseudo/first-letter-with-quote.html
 css/css-pseudo/first-letter-with-span.html
-css/css-pseudo/first-line-font-relative-units-001.html
 css/css-pseudo/grammar-error-001.html
 css/css-pseudo/spelling-error-001.html
