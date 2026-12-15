@@ -782,6 +782,19 @@ func (s *mcSeg) columns(h float64) ([]float64, float64, int) {
 			j = 0
 		}
 		if j < u.line {
+			// Orphans before widows, when the block starts above the
+			// column: as many lines as orphans ask stay in it.
+			f := u.line
+			for f > 0 && s.units[i-(u.line-f)-1].breakY >= start-mcEps {
+				f--
+			}
+			if f > 0 && j-f < u.orphans {
+				if j = f + u.orphans; j >= u.line {
+					return u.breakY, false
+				}
+			}
+		}
+		if j < u.line {
 			if y := s.units[i-(u.line-j)].breakY; y > start+mcEps {
 				return y, true
 			}

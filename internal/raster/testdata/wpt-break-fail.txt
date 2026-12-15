@@ -458,6 +458,4 @@ css/css-break/transform-024-print.html
 css/css-break/transform-025.html
 css/css-break/underflow-from-next-page-print.html
 css/css-break/widows-orphans-017.html
-css/css-break/widows-orphans-018.html
-css/css-break/widows-orphans-019.html
 css/css-break/widows-orphans-020.html
