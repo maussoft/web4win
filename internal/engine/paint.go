@@ -2470,6 +2470,15 @@ func lineInControl(st *Style, f Font, cr Rect) float64 {
 	return top + (lh-(f.Ascent()+f.Descent()))/2 + f.Ascent()
 }
 
+// fieldBaseline returns the baseline of the text that the text field k
+// shows, with ok false when k is no text field: it lines up that text.
+func (l *layouter) fieldBaseline(k *Box) (y float64, ok bool) {
+	if k.kind == kReplaced && k.img == nil && k.fr == nil && (k.ctl == CtlText || k.ctl == CtlPassword || k.ctl == CtlRange) {
+		return lineInControl(k.st, l.font(k.st), Rect{k.x, k.y, k.w, k.h}), true
+	}
+	return 0, false
+}
+
 // controlLine returns the top and the height of the line box of a form
 // control, see lineInControl.
 func controlLine(st *Style, f Font, cr Rect) (top, h float64) {

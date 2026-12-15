@@ -896,6 +896,9 @@ func (g *gridLayout) containerBaselines() {
 			}
 			return k.lastBase
 		}
+		if y, ok := g.l.fieldBaseline(k); ok {
+			return y
+		}
 		return k.borderBox().Bottom()
 	}
 	f, ls := pick(firstRow, true), pick(lastRow, false)

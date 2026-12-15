@@ -614,6 +614,11 @@ func (b *Box) establishesBFC() bool {
 	if st.ContainPaint || st.Cols.containLayout || st.containerType != 0 {
 		return true
 	}
+	// So does a block container whose align-content is not normal (CSS
+	// Box Alignment 3, 5.1).
+	if b.kind == kBlock && st.AlignContent != "" && st.AlignContent != "normal" {
+		return true
+	}
 	// overflow: clip does not make a formatting context (css-overflow-3).
 	if st.Overflow != "visible" && st.Overflow != "clip" && !viewportOverflow(b) {
 		return true
@@ -1617,7 +1622,12 @@ func (l *layouter) alignContentShift(b *Box, content float64) float64 {
 	if b.st.Display == "table-cell" {
 		return 0
 	}
-	v := b.st.AlignContent
+	return contentShift(b.st.AlignContent, free)
+}
+
+// contentShift is how far align-content v moves content down in the room
+// free that is left of the box.
+func contentShift(v string, free float64) float64 {
 	unsafe := strings.HasPrefix(v, "unsafe ")
 	v = strings.TrimPrefix(strings.TrimPrefix(v, "unsafe "), "safe ")
 	if free < 0 && !unsafe {
