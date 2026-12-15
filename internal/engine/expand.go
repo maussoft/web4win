@@ -36,6 +36,9 @@ func (l *layouter) expandIn(root, b *Box, ctx *fragCtx) {
 			}
 		}
 		slices.SortStableFunc(items, func(x, y *Box) int { return cmp.Compare(x.borderBox().Y, y.borderBox().Y) })
+		if b.kind == kGrid {
+			growIntoGaps(b, items, ctx)
+		}
 		var rows [][]*Box
 		for i := 0; i < len(items); {
 			j, bot := i+1, items[i].borderBox().Bottom()
@@ -71,6 +74,45 @@ func (l *layouter) expandIn(root, b *Box, ctx *fragCtx) {
 	for _, k := range b.kids {
 		if !k.outOfFlow() && !k.isFloat() && !monolithic(k) && k.mcol == nil && !k.st.Cols.SpanAll {
 			l.expandIn(root, k, ctx)
+		}
+	}
+}
+
+// growIntoGaps lets the row after a row gap of grid c that a column break
+// truncates grow up into the gap where an item spans the gap: the rest of
+// that item after the break is in the row (CSS Gap Decorations 1, 3.6).
+// The items that start in the row move up to the break, and those
+// stretched grow by that.
+func growIntoGaps(c *Box, items []*Box, ctx *fragCtx) {
+	rows := gridRows(c)
+	for i := 1; i < len(rows); i++ {
+		end, top := rows[i-1][1], rows[i][0]
+		if top <= end+mcEps {
+			continue
+		}
+		spans := false
+		for _, k := range items {
+			if r := k.marginBox(); r.Y < end-mcEps && r.Bottom() > top+mcEps {
+				spans = true
+			}
+		}
+		if !spans {
+			continue
+		}
+		fr := ctx.at(top)
+		if fr.top < end-mcEps || fr.top > top-mcEps {
+			continue
+		}
+		d := top - fr.top
+		for _, k := range items {
+			if y := k.marginBox().Y; y < top-mcEps || y >= rows[i][1]-mcEps {
+				continue
+			}
+			shift(k, 0, -d)
+			if stretched(k, c) && !monolithic(k) {
+				k.h += d
+				forgetFlexLayouts(k)
+			}
 		}
 	}
 }
