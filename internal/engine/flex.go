@@ -538,7 +538,7 @@ func (l *layouter) layoutFlexSized(c *Box, cssH, pctH float64) {
 	}
 	// The gaps between items follow the column-gap in a row and the
 	// row-gap in a column, and the rules of those.
-	fg := &flexGaps{row: row, mainRow: !row != isVert(c), mainRev: ax.mainRev, crossRev: ax.crossRev, mainSize: mainSize, crossSize: innerCross}
+	fg := &flexGaps{row: row, mainRow: !row != isVert(c), mainRev: ax.mainRev, crossRev: ax.crossRev, dirRev: ax.dirRev, wrapRev: ax.wrapRev, mainSize: mainSize, crossSize: innerCross}
 	c.flexGaps = fg
 	for _, ln := range lines {
 		fg.lines = append(fg.lines, flexGapLine{pos: ln.pos, cross: ln.cross})

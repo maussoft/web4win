@@ -1,5 +1,4 @@
 # The reftests of css/css-gaps in the Web Platform Tests that fail, see runWPT.
-css/css-gaps/flex/flex-gap-decorations-overlap-join-wrap-reverse.html
 css/css-gaps/flex/fragmentation/flex-gap-decorations-fragmentation-001.html
 css/css-gaps/flex/fragmentation/flex-gap-decorations-fragmentation-003.html
 css/css-gaps/flex/fragmentation/flex-gap-decorations-fragmentation-004.html

@@ -404,41 +404,51 @@ func (g *gridLayout) gapLines(r Rect) []*gapLine {
 
 // flexGaps is what the layout of a flex container leaves for its gap
 // decorations: its lines and the main-axis extents of their items, in
-// the order of placement and in logical positions.
+// the order of placement and in logical positions: from the main-start
+// and cross-start edges.
 type flexGaps struct {
 	row               bool // the main axis is horizontal
 	mainRow           bool // the gaps between items are row gaps
-	mainRev, crossRev bool
+	mainRev, crossRev bool // main-start and cross-start are on the right or at the bottom
+	dirRev, wrapRev   bool // flex-direction and flex-wrap are reversed
 	mainSize          float64
 	crossSize         float64
 	lines             []flexGapLine
 }
 
 type flexGapLine struct {
-	pos, cross float64      // where the line is in the cross axis, from the cross-start edge
-	items      [][2]float64 // where its items are in the main axis, from the main-start edge
+	pos, cross float64      // where the line is in the cross axis
+	items      [][2]float64 // where its items are in the main axis
 }
 
-// gapLines returns the gaps of a flex container c: those between the
-// items of each line, and those between the lines.
+// gapLines returns the gaps of a flex container whose content box is r:
+// those between the items of each line, and those between the lines.
+// Along a gap, positions go from the start side that the writing mode
+// gives it, which the reversals of flex-direction and flex-wrap do not
+// change.
 func (f *flexGaps) gapLines(r Rect) []*gapLine {
 	mainO, crossO := r.X, r.Y
 	if !f.row {
 		mainO, crossO = r.Y, r.X
 	}
-	mainRow := f.mainRow
-	mapMain := func(x float64) float64 {
-		if f.mainRev {
-			x = f.mainSize - x
+	phys := func(x, size float64, rev bool) float64 {
+		if rev {
+			return size - x
 		}
-		return mainO + x
+		return x
 	}
-	mapCross := func(x float64) float64 {
-		if f.crossRev {
-			x = f.crossSize - x
+	// The positions along the axes from their start sides in the
+	// writing mode, and whether those are on the right or at the bottom.
+	along := func(lo, hi, size float64, rev bool) (float64, float64) {
+		if rev {
+			return size - hi, size - lo
 		}
-		return crossO + x
+		return lo, hi
 	}
+	alongMain := func(lo, hi float64) (float64, float64) { return along(lo, hi, f.mainSize, f.dirRev) }
+	alongCross := func(lo, hi float64) (float64, float64) { return along(lo, hi, f.crossSize, f.wrapRev) }
+	mainWM := f.mainRev != f.dirRev
+	crossWM := f.crossRev != f.wrapRev
 	var mainGaps [][]*gapLine // per line
 	var crossGaps []*gapLine  // between the lines
 	idx := 0
@@ -446,33 +456,40 @@ func (f *flexGaps) gapLines(r Rect) []*gapLine {
 		var gs []*gapLine
 		for i := 0; i+1 < len(ln.items); i++ {
 			lo, hi := ln.items[i][1], ln.items[i+1][0]
-			g := &gapLine{row: mainRow, vert: f.row, pos: mapMain((lo + hi) / 2), idx: idx,
-				rev: f.crossRev, size: f.crossSize, off: crossO}
+			g := &gapLine{row: f.mainRow, vert: f.row, pos: mainO + phys((lo+hi)/2, f.mainSize, f.mainRev), idx: idx,
+				rev: crossWM, size: f.crossSize, off: crossO}
 			idx++
-			g.segs = []gapSegment{{s: ln.pos, e: ln.pos + ln.cross}}
+			s, e := alongCross(ln.pos, ln.pos+ln.cross)
+			g.segs = []gapSegment{{s: s, e: e}}
 			gs = append(gs, g)
 		}
 		mainGaps = append(mainGaps, gs)
 		if li+1 < len(f.lines) {
 			nx := f.lines[li+1]
 			lo, hi := ln.pos+ln.cross, nx.pos
-			g := &gapLine{row: !mainRow, vert: !f.row, pos: mapCross((lo + hi) / 2), idx: li,
-				rev: f.mainRev, size: f.mainSize, off: mainO}
+			g := &gapLine{row: !f.mainRow, vert: !f.row, pos: crossO + phys((lo+hi)/2, f.crossSize, f.crossRev), idx: li,
+				rev: mainWM, size: f.mainSize, off: mainO}
 			crossGaps = append(crossGaps, g)
 		}
 	}
-	// The gaps between items end at the gaps between the lines.
+	// The gaps between items end at the gaps between the lines, which
+	// meet them along the extent of the gap between the items.
 	for li, gs := range mainGaps {
-		for _, g := range gs {
+		ln := f.lines[li]
+		for i, g := range gs {
+			lo, hi := alongMain(ln.items[i][1], ln.items[i+1][0])
+			var ends [2]*gapJoin
 			if li > 0 {
 				p := f.lines[li-1]
-				cg := crossGaps[li-1]
-				g.ends[0] = &gapJoin{w: f.lines[li].pos - (p.pos + p.cross), crosses: []*gapLine{cg}}
+				ends[0] = &gapJoin{w: ln.pos - (p.pos + p.cross), crosses: []*gapLine{crossGaps[li-1]}, lo: lo, hi: hi}
 			}
 			if li+1 < len(f.lines) {
-				cg := crossGaps[li]
-				g.ends[1] = &gapJoin{w: f.lines[li+1].pos - (f.lines[li].pos + f.lines[li].cross), crosses: []*gapLine{cg}}
+				ends[1] = &gapJoin{w: f.lines[li+1].pos - (ln.pos + ln.cross), crosses: []*gapLine{crossGaps[li]}, lo: lo, hi: hi}
 			}
+			if f.wrapRev {
+				ends[0], ends[1] = ends[1], ends[0]
+			}
+			g.ends = ends
 		}
 	}
 	// The gaps between lines are crossed by those between the items of
@@ -486,7 +503,8 @@ func (f *flexGaps) gapLines(r Rect) []*gapLine {
 		for _, l := range []int{li, li + 1} {
 			ln := f.lines[l]
 			for i := 0; i+1 < len(ln.items); i++ {
-				ivs = append(ivs, iv{ln.items[i][1], ln.items[i+1][0], []*gapLine{mainGaps[l][i]}})
+				lo, hi := alongMain(ln.items[i][1], ln.items[i+1][0])
+				ivs = append(ivs, iv{lo, hi, []*gapLine{mainGaps[l][i]}})
 			}
 		}
 		slices.SortFunc(ivs, func(a, b iv) int { return cmpF(a.lo, b.lo) })
@@ -500,7 +518,7 @@ func (f *flexGaps) gapLines(r Rect) []*gapLine {
 			merged = append(merged, v)
 		}
 		ln, nx := f.lines[li], f.lines[li+1]
-		lo, hi := ln.pos+ln.cross, nx.pos
+		lo, hi := alongCross(ln.pos+ln.cross, nx.pos)
 		p := 0.0
 		for _, m := range merged {
 			cg.segs = append(cg.segs, gapSegment{s: p, e: max(p, m.lo)})
@@ -508,19 +526,6 @@ func (f *flexGaps) gapLines(r Rect) []*gapLine {
 			p = m.hi
 		}
 		cg.segs = append(cg.segs, gapSegment{s: p, e: max(p, f.mainSize)})
-	}
-	// A gap between items touches the gap between lines along its
-	// extent across, from the side of that gap.
-	for li, gs := range mainGaps {
-		for i, g := range gs {
-			ln := f.lines[li]
-			lo, hi := ln.items[i][1], ln.items[i+1][0]
-			for _, e := range g.ends {
-				if e != nil {
-					e.lo, e.hi = lo, hi
-				}
-			}
-		}
 	}
 	out := crossGaps
 	for _, gs := range mainGaps {
