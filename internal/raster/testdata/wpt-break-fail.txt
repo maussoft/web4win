@@ -331,9 +331,6 @@ css/css-break/table/table-fragmentation-003a-print.html
 css/css-break/table/table-fragmentation-003b-print.html
 css/css-break/table/table-fragmentation-003c-print.html
 css/css-break/table/table-fragmentation-003d-print.html
-css/css-break/tall-content-inside-constrained-block-004.tentative.html
-css/css-break/tall-content-inside-constrained-block-006.tentative.html
-css/css-break/tall-content-inside-constrained-block-007.tentative.html
 css/css-break/tall-float-pushed-to-next-fragmentainer-000.html
 css/css-break/tall-float-pushed-to-next-fragmentainer-001.html
 css/css-break/tall-float-pushed-to-next-fragmentainer-003.html

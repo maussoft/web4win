@@ -2546,7 +2546,11 @@ func absInColumns(b *Box) {
 		pl.flow(b)
 		return
 	}
-	pl.pieces = ownFlow(b, m, pl.pieces)
+	cbot := 0.0
+	if !cb.st.Height.Auto && cb.kind == kBlock {
+		cbot = cb.borderBox().Bottom() - cb.colDY - rel
+	}
+	pl.pieces = ownFlow(b, m, pl.pieces, cbot)
 	pl.flow(b)
 }
 
@@ -2632,8 +2636,9 @@ func absRoom(m, k *Box, segs []mcSeg) {
 // into, as a flow of its own (CSS Fragmentation 3, 4.1): from the column
 // where it starts, between its own lines and boxes, where they fit in
 // the columns after that, of multi-column container m. pieces are those
-// of the content of m.
-func ownFlow(b, m *Box, pieces []colPiece) []colPiece {
+// of the content of m, cbot the bottom of its containing block when that
+// has a definite height.
+func ownFlow(b, m *Box, pieces []colPiece, cbot float64) []colPiece {
 	if monolithic(b) {
 		return pieces
 	}
@@ -2645,9 +2650,13 @@ func ownFlow(b, m *Box, pieces []colPiece) []colPiece {
 	}
 	c := mcCollect{pendTop: math.Inf(1), m: m.mcol}
 	c.segs = []mcSeg{{start: p.s, end: p.s}}
+	// Content that overflows it, or its containing block of a definite
+	// height, cbot when not 0, goes on from their end.
 	if !b.st.Height.Auto || !b.st.Top.Auto && !b.st.Bottom.Auto {
-		// Content that overflows it goes on from its end.
 		c.cbot = r.Bottom()
+	}
+	if cbot > r.Y+mcEps && (c.cbot == 0 || cbot < c.cbot) {
+		c.cbot = cbot
 	}
 	c.collect(b)
 	if len(c.segs) > 1 || len(c.clones) > 0 {
