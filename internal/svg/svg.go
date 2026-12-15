@@ -729,41 +729,63 @@ func fixPolylines(src string) string {
 }
 
 // fixColors writes the colours of fills, strokes and gradient stops in
-// src that oksvg does not read, as rgb() with percentages or hsl(), as
-// hexadecimal ones, when they are opaque, and transparent as none.
+// src that oksvg does not read, as rgb() with percentages, rgba() or hsl(),
+// as hexadecimal ones with an opacity, and transparent as none.
 func fixColors(src string) string {
 	if !strings.Contains(src, "(") && !strings.Contains(strings.ToLower(src), "transparent") {
 		return src
 	}
-	hex := func(v string) (string, bool) {
+	// A translucent colour is the opaque one with the opacity of its
+	// fill, stroke or stop, unless the file sets those opacities itself.
+	ownOpacity := strings.Contains(src, "-opacity")
+	hex := func(v string) (string, float64, bool) {
 		v = strings.TrimSpace(v)
 		lv := strings.ToLower(v)
 		if lv == "transparent" {
-			return "none", true
+			return "none", 1, true
 		}
 		if !strings.Contains(v, "(") || strings.HasPrefix(lv, "url(") {
-			return "", false
+			return "", 1, false
 		}
 		c, cur, ok := css.ParseColor(v)
-		if !ok || cur || c.A != 255 {
-			return "", false
+		if !ok || cur || c.A != 255 && ownOpacity {
+			return "", 1, false
 		}
-		return fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B), true
+		return fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B), float64(c.A) / 255, true
+	}
+	opacityOf := func(prop string) string {
+		prop = strings.TrimSpace(prop)
+		if p, ok := strings.CutSuffix(prop, "-color"); ok {
+			return p + "-opacity"
+		}
+		return prop + "-opacity"
 	}
 	src = colorAttrRe.ReplaceAllStringFunc(src, func(m string) string {
 		sm := colorAttrRe.FindStringSubmatch(m)
 		q := sm[2][:1]
-		if h, ok := hex(sm[2][1 : len(sm[2])-1]); ok {
-			return sm[1] + q + h + q
+		h, a, ok := hex(sm[2][1 : len(sm[2])-1])
+		if !ok {
+			return m
 		}
-		return m
+		out := sm[1] + q + h + q
+		if a < 1 {
+			name := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(sm[1]), "="))
+			out += fmt.Sprintf(" %s=%s%g%s", opacityOf(name), q, a, q)
+		}
+		return out
 	})
 	return colorPropRe.ReplaceAllStringFunc(src, func(m string) string {
 		sm := colorPropRe.FindStringSubmatch(m)
-		if h, ok := hex(sm[2]); ok {
-			return sm[1] + h
+		h, a, ok := hex(sm[2])
+		if !ok {
+			return m
 		}
-		return m
+		out := sm[1] + h
+		if a < 1 {
+			name := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(sm[1][1:]), ":"))
+			out += fmt.Sprintf(";%s:%g", opacityOf(name), a)
+		}
+		return out
 	})
 }
 
