@@ -103,6 +103,11 @@ func initialLetter(fl, para *Style) *Style {
 		// spans.
 		off = (sink-size)*lh + (size*lh-(a+d))/2
 	}
+	if sink < size {
+		// Raised above the first line, it pushes the lines down: a
+		// line for each it is raised by, as though they were empty.
+		s.letterPush = (size - sink) * lh
+	}
 	if side >= 0 {
 		// Its own margin moves it further.
 		if m := s.Margin[side]; !m.Auto && !m.IsPct() {

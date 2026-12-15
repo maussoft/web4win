@@ -169,6 +169,7 @@ type Style struct {
 	TextBoxTrim        uint8      // text-box-trim: trimStart and trimEnd, 0 for none
 	TextBoxEdge        [2]uint8   // text-box-edge: the over and under edges, edgeAuto and so on
 	InitialLetter      [2]float64 // initial-letter: the size and the sink, 0 for normal
+	letterPush         float64    // how far an initial letter raised above the first line pushes the lines down
 	alignBase          string     // alignment-baseline, "" for baseline, see setBaselineAlign
 	baseShift          string     // baseline-shift: "" for 0, a keyword, or length
 	shiftLen           css.Length // the length of baseline-shift

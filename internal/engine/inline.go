@@ -1844,6 +1844,16 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 	f := l.font(b.st)
 	strutH := b.st.lineHeightPx(f.LineHeight())
 	y := b.y
+	for _, it := range items {
+		// An initial letter raised above the first line pushes it down.
+		if it.kind == itFloat && it.box.pseudo == "first-letter" {
+			y += it.box.st.letterPush
+			break
+		}
+		if it.kind != itOpen && it.kind != itClose && it.kind != itAbs && (it.kind != itSpace || !it.collapsible) {
+			break
+		}
+	}
 	var stack []*Box // inline boxes open at the start of the line
 	var pending []*Box
 	var pendingAt []int // the item of each pending float
