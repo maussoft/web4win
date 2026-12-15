@@ -2629,6 +2629,15 @@ func absRoom(m, k *Box, segs []mcSeg) {
 			}
 		}
 		segs[i].end = max(segs[i].end, y+hh)
+		if monolithic(a) && a.kind == kBlock {
+			// It does not break: the columns are as high as it.
+			us := segs[i].units
+			j := slices.IndexFunc(us, func(u mcUnit) bool { return u.breakY > y+mcEps })
+			if j < 0 {
+				j = len(us)
+			}
+			segs[i].units = slices.Insert(us, j, mcUnit{top: y, bot: y + hh, breakY: y, kind: uMono})
+		}
 	}
 }
 

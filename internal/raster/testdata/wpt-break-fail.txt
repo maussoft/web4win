@@ -281,7 +281,6 @@ css/css-break/out-of-flow-in-multicolumn-079.html
 css/css-break/out-of-flow-in-multicolumn-080.html
 css/css-break/out-of-flow-in-multicolumn-086.html
 css/css-break/out-of-flow-in-multicolumn-088.html
-css/css-break/out-of-flow-in-multicolumn-095.html
 css/css-break/out-of-flow-in-multicolumn-096.html
 css/css-break/out-of-flow-in-multicolumn-098.html
 css/css-break/out-of-flow-in-multicolumn-099.html
