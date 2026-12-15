@@ -1418,7 +1418,7 @@ func (l *layouter) layoutMulticol(b *Box, cssH float64, mc *margins, fl *floats)
 		last := &c.segs[len(c.segs)-1]
 		last.end = max(last.end, b.y+b.contentH)
 		if (!st.Cols.FillAuto || math.IsInf(avail, 1)) && outer == nil {
-			absRoom(b, b, c.segs)
+			absRoom(b, b, c.segs, math.NaN())
 		}
 		for i := range c.segs {
 			c.segs[i].clones = c.clones
@@ -2592,13 +2592,14 @@ func ownColumns(pieces []colPiece, y float64) []colPiece {
 // absRoom moves the end of the segments of multi-column container m that
 // the absolutely positioned boxes in k, which go in its columns, reach
 // below their content to their bottom: balancing gives them room in the
-// columns (CSS Positioned Layout 3, 3.3). Only those of a definite
-// height in a block in the flow count, which are laid out later.
-func absRoom(m, k *Box, segs []mcSeg) {
+// columns (CSS Positioned Layout 3, 3.3). They are laid out later: only
+// those of a definite height count, and in those without, the ones in
+// them. at is where k starts when it is such a box, else NaN.
+func absRoom(m, k *Box, segs []mcSeg, at float64) {
 	for _, a := range k.kids {
 		if !a.outOfFlow() {
 			if (a.kind == kInline || !monolithic(a)) && a.mcol == nil {
-				absRoom(m, a, segs)
+				absRoom(m, a, segs, at)
 			}
 			continue
 		}
@@ -2609,32 +2610,45 @@ func absRoom(m, k *Box, segs []mcSeg) {
 		if cb == nil || cb.kind != kInline && !breaksAsBlock(cb) || colContext(cb) != m {
 			continue
 		}
+		static := a.staticY
+		if !math.IsNaN(at) {
+			// In one that is not laid out yet, at its top.
+			static = at
+		}
 		r := cb.borderBox()
 		top, bot := r.Y+cb.b[0], r.Bottom()-cb.b[2] // the padding box
-		if cb.kind == kInline {
+		switch {
+		case !math.IsNaN(at) && cb.outOfFlow():
+			top, bot = at, at
+		case cb.kind == kInline:
 			// An empty one is where the box is.
-			top, bot = a.staticY, a.staticY
+			top, bot = static, static
 			if r, _, ok := inlineCB(cb, false); ok {
 				top, bot = r.Y, r.Bottom()
 			}
 		}
 		h := a.st.Height
-		var y, hh float64
+		y, hh := static, -1.0
 		switch {
 		case !h.Auto && !h.IsPct():
 			hh = h.Resolve(0)
 		case !a.st.Top.Auto && !a.st.Bottom.Auto:
 			hh = bot - top - a.st.Top.Resolve(bot-top) - a.st.Bottom.Resolve(bot-top)
-		default:
-			continue
 		}
 		switch {
 		case !a.st.Top.Auto:
 			y = top + a.st.Top.Resolve(bot-top)
-		case !a.st.Bottom.Auto:
+		case !a.st.Bottom.Auto && hh >= 0:
 			y = bot - a.st.Bottom.Resolve(bot-top) - hh
-		default:
-			y = a.staticY
+		case !a.st.Bottom.Auto:
+			continue
+		}
+		if hh < 0 {
+			// Of the height of its content: the boxes in it count.
+			if a.kind == kBlock {
+				absRoom(m, a, segs, y)
+			}
+			continue
 		}
 		i := 0
 		for j := range segs {
