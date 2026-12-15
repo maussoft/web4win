@@ -6,5 +6,4 @@ css/css-pseudo/grammar-error-001.html
 css/css-pseudo/marker-text-combine-upright-002.html
 css/css-pseudo/marker-text-combine-upright.html
 css/css-pseudo/marker-text-decoration-skip-ink.html
-css/css-pseudo/placeholder-excluded-properties.html
 css/css-pseudo/spelling-error-001.html

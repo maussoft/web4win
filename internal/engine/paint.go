@@ -2156,6 +2156,12 @@ func (p *painter) replaced(b *Box) {
 					g := *st
 					g.Color = css.Color{R: 0x75, G: 0x75, B: 0x75, A: 255}
 					ts = &g
+				} else if ts.Direction != st.Direction || ts.WritingMode != st.WritingMode || ts.Upright != st.Upright {
+					// Its writing mode, direction and text orientation
+					// are those of the field.
+					g := *ts
+					g.Direction, g.WritingMode, g.Upright = st.Direction, st.WritingMode, st.Upright
+					ts = &g
 				}
 			}
 		}
