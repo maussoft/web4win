@@ -3,8 +3,6 @@ css/motion/offset-anchor-transform-box-fill-box-001.html
 css/motion/offset-anchor-transform-box-fill-box-002.html
 css/motion/offset-anchor-transform-box-fill-box-003.html
 css/motion/offset-path-coord-box-001.html
-css/motion/offset-path-ray-008.html
-css/motion/offset-path-ray-009.html
 css/motion/offset-path-ray-contain-001.html
 css/motion/offset-path-ray-contain-002.html
 css/motion/offset-path-ray-contain-003.html

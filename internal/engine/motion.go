@@ -444,7 +444,7 @@ func motionOffset(b *Box, bb Rect, o [3]float64) (matrix4, bool) {
 		case r.at != nil:
 			start = Point{ref.X + r.at[0].Resolve(ref.W), ref.Y + r.at[1].Resolve(ref.H)}
 		case st.OffsetPos.Auto:
-			start = Point{bb.X + anchor.X, bb.Y + anchor.Y}
+			start = Point{bb.X, bb.Y}
 		case st.OffsetPos.Set:
 			start = Point{ref.X + st.OffsetPos.X.Resolve(ref.W), ref.Y + st.OffsetPos.Y.Resolve(ref.H)}
 		}
@@ -456,8 +456,19 @@ func motionOffset(b *Box, bb Rect, o [3]float64) (matrix4, bool) {
 		dir = r.angle - 90
 	default:
 		var mp motionPath
-		if m.shape != nil {
-			mp = shapeMotionPath(m.shape, ref, bb)
+		if sh := m.shape; sh != nil {
+			if (sh.kind == "circle" || sh.kind == "ellipse") && !sh.atSet && (st.OffsetPos.Auto || st.OffsetPos.Set) {
+				// Without at, the centre is at offset-position: auto
+				// is the top left of the box.
+				c := *sh
+				if st.OffsetPos.Auto {
+					c.at = [2]css.Length{css.Px(bb.X - ref.X), css.Px(bb.Y - ref.Y)}
+				} else {
+					c.at = [2]css.Length{st.OffsetPos.X, st.OffsetPos.Y}
+				}
+				sh = &c
+			}
+			mp = shapeMotionPath(sh, ref, bb)
 		} else if m.url == "" {
 			// The outline of the box itself, from its top left.
 			pts := roundPath(ref, refRad)
