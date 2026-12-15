@@ -81,7 +81,12 @@ func (l *layouter) font(st *Style) Font {
 			vf := &vertFont{Font: f, up: f, mode: mode, em: d.Size}
 			if _, ok := f.(SubstitutionChecker); ok || d.Web != nil {
 				// With the glyphs of the font for vertical text.
-				d.Features = strings.TrimPrefix(d.Features+",vert=1", ",")
+				if d.Web != nil {
+					d.Features = l.doc.fontFeatures(st, true)
+				} else {
+					d.Features = strings.TrimPrefix(d.Features+",vert=1", ",")
+				}
+				d.Upright = true
 				vf.up = l.fonts.Font(d)
 			}
 			f = vf

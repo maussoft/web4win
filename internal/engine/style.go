@@ -1467,6 +1467,9 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		} else if lv == "smaller" {
 			s.FontSize = parent.FontSize / 1.2
 			s.sizeKW, s.monoScaled = false, false
+		} else if lv == "math" {
+			s.FontSize = parent.FontSize * s.mathScale(parent)
+			s.sizeKW, s.monoScaled = false, false
 		} else {
 			u := parent.units()
 			u.PctIsEm, u.Vertical = true, wmOf(s).vertical()
@@ -1475,6 +1478,8 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 				s.sizeKW, s.monoScaled = false, false
 			}
 		}
+	case "math-style", "math-depth":
+		s.setMath(prop, lv, parent)
 	case "font-weight":
 		switch lv {
 		case "normal":
@@ -3107,6 +3112,10 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.sizeKW, s.monoScaled = p.sizeKW, p.monoScaled
 	case "font-weight":
 		s.FontWeight = p.FontWeight
+	case "math-style":
+		s.fx.mathCompact = p.fx.mathCompact
+	case "math-depth":
+		s.fx.mathDepth = p.fx.mathDepth
 	case "font-style":
 		s.Italic = p.Italic
 		s.copyFontExtra(prop, p)
@@ -3407,7 +3416,7 @@ var inheritedProps = map[string]bool{
 	"list-style-image": true, "visibility": true, "border-collapse": true, "border-spacing": true,
 	"cursor": true, "quotes": true, "direction": true, "color-scheme": true, "word-break": true, "overflow-wrap": true,
 	"word-wrap": true, "white-space-collapse": true, "text-wrap": true, "text-wrap-mode": true,
-	"text-wrap-style": true, "word-space-transform": true, "hanging-punctuation": true, "text-autospace": true, "text-spacing-trim": true, "text-spacing": true, "text-box-edge": true, "text-autospace-size": true, "writing-mode": true, "text-orientation": true, "text-combine-upright": true, "text-justify": true, "tab-size": true, "-moz-tab-size": true, "line-break": true, "hyphens": true,
+	"text-wrap-style": true, "word-space-transform": true, "hanging-punctuation": true, "text-autospace": true, "text-spacing-trim": true, "text-spacing": true, "text-box-edge": true, "text-autospace-size": true, "math-style": true, "math-depth": true, "writing-mode": true, "text-orientation": true, "text-combine-upright": true, "text-justify": true, "tab-size": true, "-moz-tab-size": true, "line-break": true, "hyphens": true,
 	"-webkit-hyphens": true, "text-underline-offset": true, "text-decoration-skip-spaces": true, "text-decoration-skip-ink": true, "text-underline-position": true, "text-shadow": true,
 	"hyphenate-character": true, "text-fit": true, "hyphenate-limit-chars": true, "hyphenate-limit-lines": true, "-webkit-hyphenate-character": true, "block-ellipsis": true, "orphans": true, "widows": true, "image-rendering": true, "image-orientation": true,
 }
