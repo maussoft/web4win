@@ -96,7 +96,50 @@ func (bd *builder) counterStyle(name string) *counterStyle {
 	if cs := bd.resolveCounterStyle(name, map[string]bool{}); cs != nil {
 		return cs
 	}
-	return readyCounterStyles()[name]
+	if cs := readyCounterStyles()[name]; cs != nil {
+		return cs
+	}
+	if cs, ok := bd.csDone[name]; ok {
+		return cs
+	}
+	cs, _ := symbolsStyle(name)
+	bd.csDone[name] = cs
+	return cs
+}
+
+// symbolsStyle returns the anonymous counter style of a symbols()
+// function; ok is false when s is not a valid one.
+func symbolsStyle(s string) (cs *counterStyle, ok bool) {
+	name, args, isFunc := css.Func(s)
+	if !isFunc || !strings.EqualFold(name, "symbols") {
+		return nil, false
+	}
+	f := css.Fields(args)
+	cs = &counterStyle{system: "symbolic", negative: [2]string{"-", ""}, suffix: " ", fallback: "decimal"}
+	if len(f) > 0 && isIdent(f[0]) {
+		switch sys := strings.ToLower(f[0]); sys {
+		case "cyclic", "numeric", "alphabetic", "symbolic", "fixed":
+			cs.system = sys
+			f = f[1:]
+		default:
+			return nil, false
+		}
+	}
+	for _, x := range f {
+		// Only strings: images are not supported.
+		if len(x) < 2 || x[0] != '"' && x[0] != '\'' {
+			return nil, false
+		}
+		cs.symbols = append(cs.symbols, css.Unquote(x))
+	}
+	switch {
+	case len(cs.symbols) == 0:
+		return nil, false
+	case (cs.system == "numeric" || cs.system == "alphabetic") && len(cs.symbols) < 2:
+		return nil, false
+	}
+	cs.first = 1
+	return cs, true
 }
 
 func (bd *builder) resolveCounterStyle(name string, seen map[string]bool) *counterStyle {

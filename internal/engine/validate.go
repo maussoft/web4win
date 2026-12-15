@@ -53,8 +53,9 @@ func validListType(v string) bool {
 	if len(v) >= 2 && (v[0] == '"' || v[0] == '\'') {
 		return true
 	}
-	if name, _, ok := css.Func(v); ok {
-		return strings.EqualFold(name, "symbols")
+	if _, _, ok := css.Func(v); ok {
+		_, ok = symbolsStyle(v)
+		return ok
 	}
 	return isIdent(v) && !cssWideKeyword(strings.ToLower(v))
 }

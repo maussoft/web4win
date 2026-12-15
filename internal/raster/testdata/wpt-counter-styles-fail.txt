@@ -13,12 +13,3 @@ css/css-counter-styles/counter-style-at-rule/system-additive.html
 css/css-counter-styles/counter-style-at-rule/system-extends-invalid.html
 css/css-counter-styles/counter-style-at-rule/system-symbolic.html
 css/css-counter-styles/hebrew/counter-hebrew-nested.html
-css/css-counter-styles/symbols-function/invalid.html
-css/css-counter-styles/symbols-function/system-alphabetic.html
-css/css-counter-styles/symbols-function/system-cyclic.html
-css/css-counter-styles/symbols-function/system-default.html
-css/css-counter-styles/symbols-function/system-fixed.html
-css/css-counter-styles/symbols-function/system-numeric.html
-css/css-counter-styles/symbols-function/system-symbolic.html
-css/css-counter-styles/symbols-function/used-in-counter.html
-css/css-counter-styles/symbols-function/used-in-counters.html

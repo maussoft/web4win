@@ -1778,7 +1778,8 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		if !validListType(strings.TrimSpace(v)) {
 			return
 		}
-		s.ListType = lv
+		// Strings and symbols() keep their case.
+		s.ListType = strings.TrimSpace(v)
 		if isIdent(strings.TrimSpace(v)) {
 			s.ListType = counterStyleName(strings.TrimSpace(v))
 		}
@@ -1819,7 +1820,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 				if hasType || !validListType(x) {
 					return
 				}
-				typ, hasType = lx, true
+				typ, hasType = x, true
 				if isIdent(x) {
 					typ = counterStyleName(x)
 				}
@@ -2697,7 +2698,7 @@ func parseContent(v string) ([]string, bool) {
 				return nil, false
 			}
 			if n := len(parts); n > 1 && !many || n > 2 {
-				if !isIdent(parts[n-1]) {
+				if _, sym := symbolsStyle(parts[n-1]); !isIdent(parts[n-1]) && !sym {
 					return nil, false
 				}
 			}
