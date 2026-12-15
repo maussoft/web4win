@@ -1036,6 +1036,7 @@ func containerAlign(b *Box) string {
 // the first child may collapse through the top of b (mc holds the margins
 // so far); then b.y is set when that collapsing ends.
 func (l *layouter) layoutChildren(b *Box, cssH float64, mc *margins, fl *floats, collapseTop bool) {
+	defer dropBaseline(b)
 	if b.kind == kBlock && b.st.Cols.multicol() {
 		l.layoutMulticol(b, cssH, mc, fl)
 		return
@@ -1051,6 +1052,14 @@ func (l *layouter) layoutChildren(b *Box, cssH float64, mc *margins, fl *floats,
 		defer func() { l.spanCtx = save }()
 	}
 	l.layoutFlow(b, cssH, mc, fl, collapseTop)
+}
+
+// dropBaseline forgets the baselines of b when it contains its layout:
+// it is aligned as a box without one (CSS Containment 2, 3.2).
+func dropBaseline(b *Box) {
+	if b.st.Cols.containLayout {
+		b.hasBase, b.synthBase = false, false
+	}
 }
 
 // layoutFlow is layoutChildren for a box that is not a multi-column

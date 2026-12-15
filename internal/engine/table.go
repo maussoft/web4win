@@ -544,6 +544,7 @@ func (l *layouter) tableIntrinsic(t *Box) (float64, float64) {
 // left edge of the room it has and avail its width; the table's margins
 // are inside that room.
 func (l *layouter) layoutTable(t *Box, x, avail, cbW float64) {
+	defer dropBaseline(t)
 	g := tableStructure(t)
 	l.collapse(t, g)
 	l.resolveEdges(t, cbW)
