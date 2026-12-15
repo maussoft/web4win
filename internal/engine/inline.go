@@ -3360,8 +3360,23 @@ trail:
 	ic := b.st.TextAlign == "ruby-around" || b.st.TextAlign == "ruby-between"
 	// The justification opportunities: spaces, and with text-justify:
 	// inter-character also the characters but the last on the line.
+	// A run of atomic inlines is one unit: no room goes between them.
+	inRun := map[*item]bool{}
 	for n, k := range li {
-		if n > lastContent || n <= lastTab || trailing[k] {
+		if items[k].kind != itAtomic || items[k].box.rubyCol {
+			continue
+		}
+		for _, j := range li[n+1:] {
+			if p := &items[j]; p.kind == itAtomic && !p.box.rubyCol {
+				inRun[&items[k]] = true
+			} else if (p.kind == itOpen || p.kind == itClose) && p.w == 0 {
+				continue
+			}
+			break
+		}
+	}
+	for n, k := range li {
+		if n > lastContent || n <= lastTab || trailing[k] || inRun[&items[k]] {
 			continue
 		}
 		spaces += justifyGaps(&items[k], n == lastContent, ic)
@@ -3673,7 +3688,7 @@ trail:
 			}
 			ln.frags = append(ln.frags, frag{kind: fAtomic, box: k2})
 			x += it.w
-			if extra > 0 && justifyGaps(it, n == lastContent, ic) > 0 && !beforeTab[it] {
+			if extra > 0 && justifyGaps(it, n == lastContent, ic) > 0 && !beforeTab[it] && !inRun[it] {
 				x += extra
 			}
 		case itAbs:
