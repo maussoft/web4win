@@ -297,6 +297,11 @@ func (c *mcCollect) child(b, k *Box) {
 		c.pendAvoid = true
 	}
 	c.pendTop = min(c.pendTop, r.Y)
+	if c.pendForce && b.kind == kBlock {
+		// The margin after a forced break is kept (CSS Fragmentation
+		// 3, 5.2).
+		c.pendTop = min(c.pendTop, r.Y-max(0, k.m[0]))
+	}
 	if !monolithic(k) && k.st.DecoClone {
 		if et, eb := k.b[0]+k.p[0], k.b[2]+k.p[2]; et+eb > 0 {
 			c.clones = append(c.clones, mcClone{k, r.Y, r.Bottom(), et, eb})

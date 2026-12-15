@@ -135,9 +135,6 @@ css/css-break/float-016.html
 css/css-break/float-017.html
 css/css-break/float-in-self-collapsing-block-001.html
 css/css-break/forced-break-at-fragmentainer-start-000.html
-css/css-break/forced-break-before-new-fc-001.html
-css/css-break/forced-break-before-new-fc-002.html
-css/css-break/forced-break-before-new-fc-003.html
 css/css-break/fragmented-autowidth-fc-root-beside-floats.html
 css/css-break/grid/grid-container-fragmentation-006.html
 css/css-break/grid/grid-container-fragmentation-009.html
