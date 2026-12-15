@@ -692,7 +692,7 @@ func (p *Page) runFrameScripts(root *html.Node, then func()) {
 				continue
 			}
 			if c.DataAtom == atom.Script && c.Namespace == "" {
-				if j := p.job(c); j != nil {
+				if j := p.job(c, false); j != nil {
 					if src := attrVal(c, "src"); src != "" {
 						j.src = p.resolveIn(c, src)
 					}
@@ -760,6 +760,11 @@ func (p *Page) runInFrame(root *html.Node, what, code string) {
 	run, ok := goja.AssertFunction(p.vm.Get("__frameRun"))
 	if !ok {
 		return
+	}
+	if _, err := parser.ParseFile(nil, "", code, 0); err != nil {
+		if lowered, err := lowerScript(code, p.baseIn(root)); err == nil {
+			code = lowered
+		}
 	}
 	names := declaredNames(code)
 	p.run(what, func() error {

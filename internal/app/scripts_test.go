@@ -280,3 +280,54 @@ onclick = () => { ctx.fillStyle = 'red'; ctx.fillRect(0, 0, 5, 5); }</script>`))
 		t.Error("the page was laid out again")
 	}
 }
+
+func TestModuleScripts(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/":
+			w.Header().Set("Content-Type", "text/html")
+			w.Write([]byte(`<!doctype html><title>before</title><body style="margin:0">
+<script type="importmap">{"imports": {"app": "/js/app.js"}}</script>
+<script type="module">import { title, add } from 'app'; document.title = title; add();</script>
+<script nomodule>document.title = 'nomodule';</script>`))
+		case "/js/app.js":
+			w.Header().Set("Content-Type", "text/javascript")
+			w.Write([]byte(`import { make } from './dom.js';
+export const title = 'from a module';
+export function add() { document.body.append(make()) }`))
+		case "/js/dom.js":
+			w.Header().Set("Content-Type", "text/javascript")
+			w.Write([]byte(`export function make() { const p = document.createElement('p'); p.id = 'added'; p.textContent = 'added by a module'; return p }`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	f := &fixture{t: t, w: &fakeWindow{queue: make(chan func(), 1000), pick: -1}, v: &fakeView{}, a: &fakeAddress{}, base: srv.URL}
+	f.v.W, f.v.H = 800, 600
+	f.Browser = New(f.w, f.v, f.a, &fakeList{}, browser.OpenHistory(""), fetch.New())
+	f.NewTab(srv.URL+"/", 0, true)
+	f.loaded()
+	f.wait("the modules", func() bool { return f.cur.doc.Title == "from a module" && f.cur.jsDirty })
+	f.Render(true)
+	var added *html.Node
+	var walk func(n *html.Node)
+	walk = func(n *html.Node) {
+		if engine.Attr(n, "id") == "added" && n.Type == html.ElementNode {
+			added = n
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			walk(c)
+		}
+	}
+	walk(f.cur.doc.Root)
+	if added == nil {
+		t.Fatal("the module added nothing")
+	}
+	if _, _, ok := f.v.Page().ElementRect(added); !ok {
+		t.Error("the element a module added is not laid out")
+	}
+	if f.w.title != "from a module - "+Name {
+		t.Errorf("the window's title is %q", f.w.title)
+	}
+}

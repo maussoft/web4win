@@ -23,13 +23,16 @@ type scriptJob struct {
 	ready bool
 	ok    bool // loaded; an external script that failed is skipped
 	src   string
+	// A module, deferred unless async; ready once all it imports is.
+	module bool
+	mod    *module
 }
 
 // Start runs the scripts of the page in order, loading the external ones
 // at the same time, then tells the page it is loaded. The deferred ones
 // run after the others.
 func (p *Page) Start() {
-	var now, later []*scriptJob
+	var now, later, async []*scriptJob
 	var walk func(n *html.Node)
 	walk = func(n *html.Node) {
 		for c := n.FirstChild; c != nil; c = c.NextSibling {
@@ -37,10 +40,13 @@ func (p *Page) Start() {
 				continue
 			}
 			if c.DataAtom == atom.Script && c.Namespace == "" {
-				if j := p.job(c); j != nil {
-					if j.src != "" && hasAttr(c, "defer") && !hasAttr(c, "async") {
+				if j := p.job(c, true); j != nil {
+					switch {
+					case j.module && hasAttr(c, "async"):
+						async = append(async, j)
+					case j.module || j.src != "" && hasAttr(c, "defer") && !hasAttr(c, "async"):
 						later = append(later, j)
-					} else {
+					default:
 						now = append(now, j)
 					}
 				}
@@ -62,6 +68,9 @@ func (p *Page) Start() {
 		}
 	}
 	p.advance(jobs)
+	for _, j := range async {
+		p.load(j, func() { p.execute(j) })
+	}
 }
 
 // advance runs the scripts that are next and loaded.
@@ -103,16 +112,32 @@ func (p *Page) setReadyState(s string) {
 }
 
 // job returns what is to run for a script element, or nil when it does
-// not run: it ran already, or it is not JavaScript.
-func (p *Page) job(n *html.Node) *scriptJob {
+// not run: it ran already, or it is not JavaScript. Without modules, as in
+// frames, the scripts for browsers without modules run instead of them.
+func (p *Page) job(n *html.Node, modules bool) *scriptJob {
 	if p.started[n] {
 		return nil
 	}
 	t := strings.ToLower(strings.TrimSpace(attrVal(n, "type")))
+	module := false
 	switch t {
 	case "", "text/javascript", "application/javascript", "application/x-javascript", "text/ecmascript", "application/ecmascript", "text/jscript", "text/livescript":
+		if modules && hasAttr(n, "nomodule") {
+			return nil
+		}
+	case "module":
+		if !modules {
+			return nil
+		}
+		module = true
+	case "importmap":
+		if modules {
+			p.started[n] = true
+			p.addImportMap(textContent(n))
+		}
+		return nil
 	default:
-		return nil // modules too: goja has none
+		return nil
 	}
 	if l := strings.ToLower(attrVal(n, "language")); t == "" && l != "" && !strings.HasPrefix(l, "javascript") {
 		return nil
@@ -123,14 +148,18 @@ func (p *Page) job(n *html.Node) *scriptJob {
 	}
 	p.started[n] = true
 	if src == "" {
-		return &scriptJob{n: n, code: textContent(n), ready: true, ok: true}
+		return &scriptJob{n: n, code: textContent(n), ready: !module, ok: true, module: module}
 	}
 	u := p.doc.Resolve(src)
-	return &scriptJob{n: n, src: u}
+	return &scriptJob{n: n, src: u, module: module}
 }
 
 // load loads an external script, then calls then on the thread of the page.
 func (p *Page) load(j *scriptJob, then func()) {
+	if j.module {
+		p.loadModuleJob(j, then)
+		return
+	}
 	p.pending++
 	go func() {
 		ctx, cancel := context.WithCancel(context.Background())
@@ -163,14 +192,25 @@ func (p *Page) execute(j *scriptJob) {
 		p.Dispatch(j.n, "error", nil)
 		return
 	}
-	name := j.src
+	if j.module {
+		p.evaluate(j.mod, func(error) {})
+		if j.src != "" {
+			p.Dispatch(j.n, "load", nil)
+		}
+		return
+	}
+	name, base := j.src, j.src
 	if name == "" {
-		name = p.doc.URL
+		name, base = p.doc.URL, p.doc.BaseURL()
 	}
 	old := p.current
 	p.current = j.n
 	p.run("script "+name, func() error {
-		_, err := p.vm.RunScript(name, j.code)
+		prog, err := compileScript(name, j.code, base)
+		if err != nil {
+			return err
+		}
+		_, err = p.vm.RunProgram(prog)
 		return err
 	})
 	p.current = old
@@ -180,9 +220,26 @@ func (p *Page) execute(j *scriptJob) {
 	}
 }
 
+// compileScript compiles a classic script; syntax that goja lacks is
+// lowered first.
+func compileScript(name, code, base string) (*goja.Program, error) {
+	prog, err := goja.Compile(name, code, false)
+	if err == nil {
+		return prog, nil
+	}
+	lowered, lerr := lowerScript(code, base)
+	if lerr != nil {
+		return nil, err
+	}
+	if prog, lerr := goja.Compile(name, lowered, false); lerr == nil {
+		return prog, nil
+	}
+	return nil, err
+}
+
 // inserted runs a script element that a script put in the document.
 func (p *Page) inserted(n *html.Node) {
-	j := p.job(n)
+	j := p.job(n, true)
 	if j == nil {
 		return
 	}
