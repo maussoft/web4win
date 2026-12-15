@@ -203,6 +203,7 @@ type Box struct {
 	colPieces   []colPiece // the columns that the fragments of an inline box are in, see colRects
 	tfFrags     []tfFrag   // the pieces that a transform applies to one by one, see tfcols.go
 	tfCol       *tfCol     // where it is in the single column of the columns that break it
+	gapTop      bool       // the columns pushed its content from its top, see expandRows
 	tfRef       *Rect      // the border box of the piece that its transform is painted for
 	repeats     []Point    // how far the copies of a table header or footer that columns repeat are from it
 	repeatOff   bool       // the columns do not repeat the header and footer of a table, see mcSeg.on

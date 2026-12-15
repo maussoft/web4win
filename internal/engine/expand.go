@@ -47,6 +47,9 @@ func (l *layouter) expandIn(root, b *Box, ctx *fragCtx) {
 			i = j
 		}
 		column := b.kind == kFlex && !flexAxesOf(b.st).row
+		for _, k := range items {
+			k.gapTop = false
+		}
 		if column {
 			l.expandLanes(root, b, items, ctx)
 		}
@@ -176,6 +179,10 @@ func (l *layouter) pushIn(root, c, k *Box, top float64, ctx *fragCtx) bool {
 		push := fr.bot - at
 		if push <= mcEps {
 			continue
+		}
+		if at <= k.borderBox().Y+mcEps {
+			// Its content goes on in the next column, not it.
+			k.gapTop = true
 		}
 		h, before, fixed := k.h, marginEnd(k), fixedItem(k, c)
 		openGap(k, at, push, nil, nil, 0)

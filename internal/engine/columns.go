@@ -468,7 +468,10 @@ func (c *mcCollect) child(b, k *Box) {
 	if avoidBreak(k.st.Cols.Before) {
 		c.pendAvoid = true
 	}
-	c.pendTop = min(c.pendTop, r.Y)
+	if !k.gapTop {
+		// Not where the columns pushed its content from, see expandRows.
+		c.pendTop = min(c.pendTop, r.Y)
+	}
 	if c.pendForce && b.kind == kBlock {
 		// The margin after a forced break is kept (CSS Fragmentation
 		// 3, 5.2).
