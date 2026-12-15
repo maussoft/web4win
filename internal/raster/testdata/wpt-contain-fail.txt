@@ -6,13 +6,8 @@ css/css-contain/contain-layout-baseline-005.html
 css/css-contain/contain-layout-breaks-002.html
 css/css-contain/contain-layout-button-001.tentative.html
 css/css-contain/contain-layout-select-001.tentative.html
-css/css-contain/contain-layout-stacking-context-001.html
-css/css-contain/contain-paint-014.html
-css/css-contain/contain-paint-019.html
 css/css-contain/contain-paint-021.html
 css/css-contain/contain-paint-025.html
-css/css-contain/contain-paint-clip-001.html
-css/css-contain/contain-paint-stacking-context-001a.html
 css/css-contain/contain-paint-table-002.html
 css/css-contain/contain-size-breaks-001.html
 css/css-contain/contain-size-flexbox-002.html
