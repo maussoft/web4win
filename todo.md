@@ -13,9 +13,9 @@ runner to run scripts through internal/script first.
 
 Each suite runs as its own test (`TestWPTCSS2`, `TestWPTSelectors` and so
 on) with its own list of known failures in
-`internal/raster/testdata/wpt-*-fail.txt`. Counts are of v0.1.35.
+`internal/raster/testdata/wpt-*-fail.txt`. Counts are of v0.1.36.
 
-- **css/CSS2**: 5805 of 5860 pass.
+- **css/CSS2**: 5814 of 5860 pass.
   - [x] XHTML, bidi, collapsing borders, outlines, floats, clearance and
     margin collapsing; `min-content` and `fit-content` widths; abspos
     static positions inside relatively positioned inlines, auto margins
@@ -29,6 +29,15 @@ on) with its own list of known failures in
     CSS Tables 3 makes the table as wide as the caption
   - [x] HTML in `<object>` (root-canvas-001), iframes
   - [ ] cross-domain-iframe-paint-order (needs `{{hosts}}`)
+  - [x] floats in relatively positioned inlines, negative end margins
+    of inlines in the fit of a line, new formatting contexts moved below
+    floats they stick out into, col widths in max-content table widths,
+    `larger`/`smaller` through the keyword table, U+2028 inside its bidi
+    paragraph
+  - [ ] bidi-004 (the space after a PDF should survive collapsing, which
+    breaks white-space-collapsing-bidi-001), white-space-mixed-001 and
+    quotes-036 (references against CSS Text and HTML rendering),
+    font-family-rule-002a (needs a "White Space" font)
   - [ ] font metric differences with the reference fonts (css1 c55xx margin
     and padding tests, \*-replaced-height-002, em-inherit tests)
   - [ ] tests whose reference cannot match or that conflict with other tests
@@ -452,7 +461,7 @@ on) with its own list of known failures in
     markers on the first line
   - [ ] `.sub` cross-origin tests (the runner does not substitute WPT
     hosts), fallbacks-and-annotations004/005 (their references cannot match)
-- **css/filter-effects**: 309 of 328 pass.
+- **css/filter-effects**: 313 of 328 pass.
   - [x] the `filter` functions, in the test painter and on GDI, as
     stacking contexts and containing blocks
   - [x] `url()` SVG filters with all primitives but feImage, filter and
@@ -462,16 +471,16 @@ on) with its own list of known failures in
     preserveAspectRatio and svgView fragments), the `filter()` image
     function in backgrounds, masks, border-image and content, backdrop
     roots skip isolation-only layers
-  - [ ] filter-region-transformed-child-001: the filter region takes the
-    border box, without the overflow of a transformed child (passed only
-    while `scale()` was ignored)
+  - [x] objectBoundingBox of filters on boxes with what is drawn in them
+    (filter-region-transformed-child-001)
   - [x] filters of other `<svg>` elements and of SVG files, negative
     stdDeviation and baseFrequency, hidden elements that a filter draws
   - [x] feImage of raster images, a tainted backdrop that
     feDisplacementMap does not displace by
-  - [ ] backdrop-filter-backdrop-root-clip-path-2
-    (inline stacking contexts painted as one group), cross-origin iframes, backdrop-filter-isolation-*
-    (1 off in a channel from 16-to-8-bit compositing),
+  - [x] positioned inlines with group effects painted as one group with
+    what is positioned in them, layers rounded to 8 bits
+  - [ ] cross-origin iframes (13), backdrop-filter-svg-foreignObject
+    (foreignObject is drawn into an image),
     backdrop-filter-reference-filter (its reference inverts in sRGB);
     on GDI glyphs reaching past the estimated bounds of a filtered group
     are cut
@@ -513,7 +522,7 @@ on) with its own list of known failures in
     and over iframes), `isolation`, on GDI too (against the page: no
     isolated groups on screen)
   - [ ] video
-- **css/css-ruby**: 108 of 118 pass.
+- **css/css-ruby**: 109 of 118 pass.
   - [x] ruby, rb, rt, rtc, rp and the ruby display values, pairing,
     over and under, `ruby-align`, breaks between columns only
   - [x] `ruby-overhang` (spaces and adjacent text), tab stops in bases,
@@ -533,9 +542,9 @@ on) with its own list of known failures in
     ruby-align-space-around, improperly-contained-annotation-001 with
     empty-ruby-base-container), rt-display-001 (needs line-height normal
     on rt, which 99 text-emphasis references do not), ruby-justification-001
-    (rtc as a plain inline), collapse-trailing-whitespace, ruby-overhang-spaces-015/019 (font
+    (rtc as a plain inline), ruby-overhang-spaces-015/019 (font
     and subpixel), ruby-reflow-001-opaqueruby
-- **svg**: 561 of 581 pass.
+- **svg**: 562 of 581 pass.
   - [x] .svg tests as documents, CSS styling of inline SVG (selectors,
     var(), units, transforms, d:path()), `<use>`, symbol, switch, nested
     viewports, markers, paint-order, context-fill/-stroke,
@@ -572,11 +581,11 @@ on) with its own list of known failures in
     svg-with-outline (script, and outline on SVG elements),
     text-bidi-controls-anchors-1/2 (1 level on a few pixels), lang and
     xml:lang (need a CJK font), `<object>` with SVG as a document,
-    viewBox-synthesized-in-img-002 (per-axis viewBox synthesis where SVG
-    images are sized), display-none-mask (conflicts with the other mask
+    display-none-mask (conflicts with the other mask
     tests), running animations, `inline-size` text (hand-made
     references whose lines are narrower than FreeSans measures them), textPath
-    `method="stretch"` and `spacing`
+    `method="stretch"` and `spacing`; a mask on a foreignObject whose
+    content has `will-change: transform` is not applied
 - **css/css-writing-modes**: 1115 of 1131 pass.
   - [x] vertical-rl, vertical-lr and sideways writing modes laid out in
     frames mapped onto the page, orthogonal flows sized as in
@@ -638,7 +647,7 @@ on) with its own list of known failures in
   - [ ] offset-anchor-transform-box-fill-box-001..003 (offset-path on
     elements inside SVG); not done: interpolation, the viewBox of a url()
     shape, `offset-position` alone
-- **css/css-inline**: 164 of 185 pass.
+- **css/css-inline**: 175 of 185 pass.
   - [x] `text-box-trim`, `text-box-edge` and `text-box` through nested
     blocks, `initial-letter` (as a float sunk to its baseline),
     `alignment-baseline` and `baseline-shift` as longhands of
@@ -649,12 +658,16 @@ on) with its own list of known failures in
     mathematical and hanging alignment baselines (also on SVG tspans);
     raised and sunk initial letters that push lines down, letters beside
     earlier floats and letters
-  - [ ] text-box-trim in columns (10, needs trimming in column breaking),
-    initial letters raised over ruby (4), initial-letter-with-tab and
-    -indentation (references without a spec basis), -float-001-vrl,
-    the underline of an initial letter; the BASE table of installed
-    fonts, alignment baselines of atomic inlines
-- **css/css-break**: 685 of 1182 pass (also its flexbox, grid, table and
+  - [x] text-box-trim at column breaks (CSSWG issues 5335 and 11363),
+    relative offsets in columns applied after breaking, initial letters
+    raised over ruby
+  - [ ] text-box-trim-multicol-014 (its reference breaks widows: 2),
+    initial letters raised or dropped under ruby (3, 2px unexplained),
+    initial-letter-with-tab and -indentation (references without a spec
+    basis), -float-001-vrl (references conflict), the underline of an
+    initial letter; the BASE table of installed fonts, alignment
+    baselines of atomic inlines
+- **css/css-break**: 736 of 1182 pass (also its flexbox, grid, table and
   grid-lanes folders).
   - [x] flex and grid items broken in columns where all items side by side
     can break, forced breaks in items, abspos boxes broken with their
@@ -663,13 +676,17 @@ on) with its own list of known failures in
     clipped to the pieces), broken blocks ending at cloned edges,
     abspos static positions and offsets at breaks, margins truncated at
     a break and kept after a forced one
-  - [ ] boxes of a definite size do not use up the rest of a column
-    (columns are cut from one tall column: tall-content-*,
-    margin-at-break-*, break-at-end-container-edge-*), negative margins
-    across a break, flex lines and grid rows that grow when items are
-    pushed past a break; abspos boxes as flows of their own
-    (out-of-flow-in-multicolumn-*, 49); transforms on broken boxes,
-    repeated table headers and footers; grid-lanes (about 140); print
+  - [x] repeated table headers and footers, bottom edges kept with the
+    last content, unbreakable and empty boxes overflowing blocks of a
+    definite height, abspos boxes broken between their own lines, floats
+    between the lines of their block, table cells as flows of their own
+  - [ ] abspos as flows of their own (out-of-flow-in-multicolumn-*, 47:
+    inline, spanner, nested multicol and fixed containing blocks), abspos
+    in constrained blocks (tall-content-inside-constrained-block-003..007),
+    transforms on broken boxes (17), flex lines and grid rows and table
+    rows that grow when items are pushed past a break (about 100), more
+    repeated headers (captions, clipping boxes, abspos), floats (5),
+    negative margins across a break; grid-lanes (about 140); print
 - **css/css-contain**: 300 of 310 pass.
   - [x] style containment (counters, list-item and quotes scoped), no
     propagation from a contained root or body, no baseline under layout
@@ -734,13 +751,15 @@ on) with its own list of known failures in
 Found while fixing the above, outside the reftests:
 
 - JavaScript (internal/script, with goja): scripts, events, timers,
-  fetch and XHR run in the app. Open: MutationObserver never reports,
-  IntersectionObserver reports everything as visible, localStorage is not
-  kept between runs, `alert` shows in the status bar and `confirm` and
-  `prompt` answer no, no ES modules, no canvas drawing, no keyboard,
-  focus and mouse-move events from the window, script changes to the
-  document of a frame do not show, `window[id]` is missing.
-  Not yet tried on real Windows. The WPT runner could run testharness.js
+  fetch and XHR, MutationObserver, IntersectionObserver, `window[id]`,
+  localStorage kept per origin, key, focus, mouse-move, scroll and resize
+  events from both views, and canvas 2D (paths, rectangles, images,
+  pixels) run in the app. Open: `alert` shows in the status bar and
+  `confirm` and `prompt` answer no, no ES modules (goja), canvas text,
+  gradients, patterns, clip, dashes, shadows and composite modes, a
+  canvas frame lays out the whole page, no focus event for autofocus
+  before the scripts start, no `storage` event, script changes to the
+  document of a frame do not show. Not yet tried on real Windows. The WPT runner could run testharness.js
   tests through it.
 
 - SVG `<text>` on GDI (outlines from ExtTextOut in a path, not
