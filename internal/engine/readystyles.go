@@ -248,3 +248,52 @@ func ethiopic(n int) string {
 	}
 	return b.String()
 }
+
+// basicCounterStyles are the predefined counter styles that formatCounter
+// formats itself, as their @counter-style rules in the spec define them:
+// a style that extends one has its system, so that its own range or pad
+// apply to the algorithm and not to the limits of formatCounter.
+var basicCounterStyles = sync.OnceValue(func() map[string]*counterStyle {
+	m := map[string]*counterStyle{}
+	style := func(system string, syms []string) *counterStyle {
+		return &counterStyle{system: system, symbols: syms, negative: [2]string{"-", ""}, suffix: ". ", fallback: "decimal"}
+	}
+	m["decimal"] = style("numeric", strings.Split("0123456789", ""))
+	dlz := *m["decimal"]
+	dlz.pad, dlz.padSym = 2, "0"
+	m["decimal-leading-zero"] = &dlz
+	lower := strings.Split("abcdefghijklmnopqrstuvwxyz", "")
+	m["lower-alpha"] = style("alphabetic", lower)
+	m["lower-latin"] = m["lower-alpha"]
+	m["upper-alpha"] = style("alphabetic", strings.Split("ABCDEFGHIJKLMNOPQRSTUVWXYZ", ""))
+	m["upper-latin"] = m["upper-alpha"]
+	m["lower-greek"] = style("alphabetic", strings.Split("αβγδεζηθικλμνξοπρστυφχψω", ""))
+	for _, upper := range []bool{false, true} {
+		cs := style("additive", nil)
+		cs.ranges = [][2]int{{1, 3999}}
+		cs.weights = []int{1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1}
+		cs.symbols = strings.Fields("m cm d cd c xc l xl x ix v iv i")
+		name := "lower-roman"
+		if upper {
+			cs.symbols = strings.Fields("M CM D CD C XC L XL X IX V IV I")
+			name = "upper-roman"
+		}
+		m[name] = cs
+	}
+	for name, a := range additiveSymbols {
+		cs := style("additive", strings.Split(a.symbols, ""))
+		cs.ranges = [][2]int{{1, a.max}}
+		cs.weights = a.weights
+		m[name] = cs
+	}
+	m["upper-armenian"] = m["armenian"]
+	for name, sym := range map[string]string{
+		"disc": "•", "circle": "◦", "square": "▪",
+		"disclosure-open": "▾", "disclosure-closed": "▸",
+	} {
+		cs := style("cyclic", []string{sym})
+		cs.suffix = " "
+		m[name] = cs
+	}
+	return m
+})

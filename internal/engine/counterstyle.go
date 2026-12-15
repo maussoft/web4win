@@ -65,6 +65,9 @@ func predefinedCounterStyle(name string) *counterStyle {
 	if cs := readyCounterStyles()[name]; cs != nil {
 		return cs
 	}
+	if cs := basicCounterStyles()[name]; cs != nil {
+		return cs
+	}
 	cs := &counterStyle{base: name, suffix: ". ", negative: [2]string{"-", ""}, fallback: "decimal"}
 	switch name {
 	case "disc", "circle", "square", "disclosure-open", "disclosure-closed":
