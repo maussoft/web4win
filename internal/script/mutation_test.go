@@ -1,0 +1,47 @@
+package script
+
+import "testing"
+
+func TestMutationObserver(t *testing.T) {
+	p, _ := page(t, `<!doctype html><body><div id=a><p id=b>one</p></div><script>
+var log = [];
+var show = (r) => r.type + ':' + (r.target.id || r.target.nodeName) +
+  (r.addedNodes.length ? ' +' + [...r.addedNodes].map(n => n.nodeName).join(',') : '') +
+  (r.removedNodes.length ? ' -' + [...r.removedNodes].map(n => n.nodeName).join(',') : '') +
+  (r.attributeName ? ' ' + r.attributeName : '') + (r.oldValue !== null ? '=' + r.oldValue : '');
+var mo = new MutationObserver((rs, o) => { log.push(rs.map(show).join(';')); });
+var a = document.getElementById('a');
+mo.observe(a, { childList: true, attributes: true, attributeOldValue: true, characterData: true, characterDataOldValue: true, subtree: true });
+</script>`, "http://example.test/")
+	run := func(code string) string {
+		t.Helper()
+		eval(t, p, `log = []; `+code)
+		return eval(t, p, `log.join('|')`)
+	}
+	for _, c := range [][2]string{
+		{`a.appendChild(document.createElement('i'))`, "childList:a +I"},
+		{`a.setAttribute('title', 'x'); a.setAttribute('title', 'y')`, "attributes:a title;attributes:a title=x"},
+		{`document.getElementById('b').firstChild.data = 'two'`, "characterData:#text=one"},
+		{`a.innerHTML = '<b></b><u></u>'`, "childList:a +B,U -P,I"},
+		{`var s = a.firstChild; a.removeChild(s); s.setAttribute('x', '1')`, "childList:a -B;attributes:B x"},
+		{`var f = document.createDocumentFragment(); f.append(document.createElement('em'), 't'); a.appendChild(f)`, "childList:a +EM,#text"},
+		{`a.insertAdjacentHTML('afterbegin', '<q></q><q></q>')`, "childList:a +Q,Q"},
+		{`a.textContent = 'x'; mo.takeRecords().length`, ""},
+		{`mo.disconnect(); a.id = 'c'`, ""},
+	} {
+		if got := run(c[0]); got != c[1] {
+			t.Errorf("%s: got %q, want %q", c[0], got, c[1])
+		}
+	}
+	// The records come in a microtask, after the script.
+	if got := eval(t, p, `var seen = []; new MutationObserver(rs => seen.push(rs.length)).observe(document.body, { childList: true });
+document.body.append('x'); document.body.append('y'); var now = seen.length; Promise.resolve().then(() => {}); now`); got != "0" {
+		t.Errorf("delivered at once: %s", got)
+	}
+	if got := eval(t, p, `seen.join()`); got != "2" {
+		t.Errorf("seen %q", got)
+	}
+	if got := eval(t, p, `var e; try { new MutationObserver(() => {}).observe(document.body, {}); } catch (x) { e = x.name } e`); got != "TypeError" {
+		t.Errorf("observe without what: %s", got)
+	}
+}

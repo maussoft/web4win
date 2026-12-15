@@ -71,6 +71,10 @@ type Page struct {
 	contents map[*html.Node]*html.Node // of templates, see templateContent
 	make     goja.Callable             // the prelude's function that wraps a node
 	dispatch goja.Callable             // and the one that dispatches an event
+	mutated  goja.Callable             // and the one that hears of changes, see mutation.go
+
+	observed bool // a MutationObserver observes
+	quiet    int  // see hush
 
 	dirty, values bool // see Host.Changed
 	sheets        bool // a <style> or <link> changed

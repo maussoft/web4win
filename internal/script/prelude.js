@@ -3733,14 +3733,108 @@
 
   // ---- observers and the rest ----
 
+  // The registrations of MutationObservers on a node: { o, opts }, and
+  // { o, opts, transient } on nodes taken out of an observed subtree, until
+  // the records are delivered.
+  const MO = Symbol('observers');
+  const notifying = new Set(); // the observers with records to deliver
+  let notifyQueued = false;
+  const notify = () => {
+    notifyQueued = false;
+    const os = [...notifying];
+    notifying.clear();
+    for (const o of os) {
+      for (const n of o._transient) n[MO] = n[MO].filter((r) => !(r.o === o && r.transient));
+      o._transient = [];
+      const recs = o.takeRecords();
+      if (!recs.length) continue;
+      try {
+        o._cb.call(o, recs, o);
+      } catch (e) {
+        report(e);
+      }
+    }
+  };
+  class MutationRecord {}
+  // __mutated hears of a change to the tree, before it happens.
+  hidden(g, '__mutated', (type, target, added, removed, prev, next, name, old) => {
+    const hit = new Map(); // observer: whether it wants the old value
+    const subtree = [];
+    for (let n = target; n; n = n.parentNode) {
+      for (const r of n[MO] || []) {
+        const op = r.opts;
+        if (n !== target && !op.subtree) continue;
+        if (op.subtree && type === 'childList' && removed.length) subtree.push(r);
+        if (type === 'attributes' && (!op.attributes || (op.attributeFilter && !op.attributeFilter.includes(name)))) continue;
+        if (type === 'characterData' && !op.characterData) continue;
+        if (type === 'childList' && !op.childList) continue;
+        const withOld = (type === 'attributes' && op.attributeOldValue) || (type === 'characterData' && op.characterDataOldValue);
+        hit.set(r.o, hit.get(r.o) || withOld);
+      }
+    }
+    for (const [o, withOld] of hit) {
+      const rec = Object.create(MutationRecord.prototype);
+      Object.assign(rec, {
+        type, target, addedNodes: list(added), removedNodes: list(removed), previousSibling: prev, nextSibling: next,
+        attributeName: name, attributeNamespace: null, oldValue: withOld ? old : null,
+      });
+      o._records.push(rec);
+      notifying.add(o);
+    }
+    // Who observes a subtree sees the nodes taken out of it for a while.
+    for (const r of subtree) {
+      for (const n of removed) {
+        if (!n[MO]) hidden(n, MO, []);
+        n[MO].push({ o: r.o, opts: r.opts, transient: true });
+        r.o._transient.push(n);
+        notifying.add(r.o);
+      }
+    }
+    if (notifying.size && !notifyQueued) {
+      notifyQueued = true;
+      Promise.resolve().then(notify);
+    }
+  });
   class MutationObserver {
     constructor(cb) {
-      this._cb = cb;
+      if (typeof cb !== 'function') throw new TypeError('MutationObserver needs a function');
+      hidden(this, '_cb', cb);
+      hidden(this, '_records', []);
+      hidden(this, '_nodes', []);
+      hidden(this, '_transient', []);
     }
-    observe() {}
-    disconnect() {}
+    observe(target, opts = {}) {
+      h(target);
+      let { childList, attributes, characterData, subtree, attributeOldValue, characterDataOldValue, attributeFilter } = opts;
+      if ((attributeOldValue !== undefined || attributeFilter !== undefined) && attributes === undefined) attributes = true;
+      if (characterDataOldValue !== undefined && characterData === undefined) characterData = true;
+      if (!childList && !attributes && !characterData) throw new TypeError('observe needs childList, attributes or characterData');
+      if ((attributeOldValue || attributeFilter !== undefined) && !attributes) throw new TypeError('attributeOldValue and attributeFilter need attributes');
+      if (characterDataOldValue && !characterData) throw new TypeError('characterDataOldValue needs characterData');
+      const o = {
+        childList: !!childList, attributes: !!attributes, characterData: !!characterData, subtree: !!subtree,
+        attributeOldValue: !!attributeOldValue, characterDataOldValue: !!characterDataOldValue,
+        attributeFilter: attributeFilter === undefined ? null : [...attributeFilter].map(String),
+      };
+      if (!target[MO]) hidden(target, MO, []);
+      const r = target[MO].find((r) => r.o === this && !r.transient);
+      if (r) r.opts = o;
+      else {
+        target[MO].push({ o: this, opts: o });
+        this._nodes.push(target);
+      }
+      N.observeMutations();
+    }
+    disconnect() {
+      for (const n of [...this._nodes, ...this._transient]) n[MO] = n[MO].filter((r) => r.o !== this);
+      this._nodes = [];
+      this._transient = [];
+      this._records = [];
+    }
     takeRecords() {
-      return [];
+      const recs = this._records;
+      this._records = [];
+      return recs;
     }
   }
   // An IntersectionObserver sees everything it observes: the page is one
@@ -3808,7 +3902,7 @@
       return [];
     }
   }
-  Object.assign(g, { MutationObserver, WebKitMutationObserver: MutationObserver, IntersectionObserver, ResizeObserver, PerformanceObserver });
+  Object.assign(g, { MutationObserver, WebKitMutationObserver: MutationObserver, MutationRecord, IntersectionObserver, ResizeObserver, PerformanceObserver });
 
   g.customElements = {
     define(name, cls) {
