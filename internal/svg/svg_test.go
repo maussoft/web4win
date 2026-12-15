@@ -289,3 +289,17 @@ func TestMaskInheritsFill(t *testing.T) {
 		}
 	}
 }
+
+// A gradient fills a path by the even-odd rule, as in a logo on
+// nodejs.org, which crashed.
+func TestEvenOddGradient(t *testing.T) {
+	src := `<svg width="100" height="100" viewBox="0 0 100 100"><path fill-rule="evenodd" d="M0 0H100V100H0ZM25 25H75V75H25Z" fill="url(#g)"/>` +
+		`<defs><linearGradient id="g" x1="-1.70492e-07" y1="0" x2="100" y2="0" gradientUnits="userSpaceOnUse"><stop stop-color="#f00"/><stop offset="1" stop-color="#00f"/></linearGradient></defs></svg>`
+	img, err := Render(src, 100, 100, color.RGBA{A: 255})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a, b := img.RGBAAt(5, 50), img.RGBAAt(50, 50); a.R < 200 || a.A != 255 || b.A != 0 {
+		t.Errorf("%v at the left and %v in the hole, want red and nothing", a, b)
+	}
+}
