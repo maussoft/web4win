@@ -1298,6 +1298,7 @@ func (l *layouter) layoutMulticol(b *Box, cssH float64, mc *margins, fl *floats)
 		// Relative positioning moves the boxes after the columns
 		// break them.
 		relShift(b, -1)
+		l.expandRows(b, ctx)
 		c := mcCollect{pendTop: math.Inf(1), m: m, l: l, owner: b}
 		c.segs = []mcSeg{{start: b.y, end: b.y}}
 		c.collect(b)

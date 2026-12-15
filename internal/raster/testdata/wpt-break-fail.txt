@@ -62,9 +62,7 @@ css/css-break/flexbox/multi-line-column-flex-fragmentation-051.html
 css/css-break/flexbox/multi-line-column-flex-fragmentation-052.html
 css/css-break/flexbox/multi-line-column-flex-fragmentation-053.html
 css/css-break/flexbox/multi-line-column-flex-fragmentation-058.html
-css/css-break/flexbox/multi-line-row-flex-fragmentation-010.html
 css/css-break/flexbox/multi-line-row-flex-fragmentation-011.html
-css/css-break/flexbox/multi-line-row-flex-fragmentation-016.html
 css/css-break/flexbox/multi-line-row-flex-fragmentation-022.html
 css/css-break/flexbox/multi-line-row-flex-fragmentation-029.html
 css/css-break/flexbox/multi-line-row-flex-fragmentation-030.html
@@ -76,7 +74,6 @@ css/css-break/flexbox/multi-line-row-flex-fragmentation-044.html
 css/css-break/flexbox/multi-line-row-flex-fragmentation-045.html
 css/css-break/flexbox/multi-line-row-flex-fragmentation-051.html
 css/css-break/flexbox/multi-line-row-flex-fragmentation-052.html
-css/css-break/flexbox/multi-line-row-flex-fragmentation-054.html
 css/css-break/flexbox/multi-line-row-flex-fragmentation-059.html
 css/css-break/flexbox/multi-line-row-flex-fragmentation-063-print.html
 css/css-break/flexbox/multi-line-row-flex-fragmentation-064-print.html
@@ -108,8 +105,6 @@ css/css-break/flexbox/single-line-column-flex-fragmentation-054.html
 css/css-break/flexbox/single-line-column-flex-fragmentation-063.html
 css/css-break/flexbox/single-line-column-flex-fragmentation-064.html
 css/css-break/flexbox/single-line-row-flex-fragmentation-008.html
-css/css-break/flexbox/single-line-row-flex-fragmentation-010.html
-css/css-break/flexbox/single-line-row-flex-fragmentation-011.html
 css/css-break/flexbox/single-line-row-flex-fragmentation-021.html
 css/css-break/flexbox/single-line-row-flex-fragmentation-023.html
 css/css-break/flexbox/single-line-row-flex-fragmentation-040.html
@@ -398,8 +393,6 @@ css/css-break/table/specified-block-size-006.html
 css/css-break/table/specified-block-size-007.html
 css/css-break/table/table-border-008.html
 css/css-break/table/table-cell-expansion-002.html
-css/css-break/table/table-cell-expansion-004.html
-css/css-break/table/table-cell-expansion-005.html
 css/css-break/table/table-cell-expansion-007.html
 css/css-break/table/table-cell-expansion-008.html
 css/css-break/table/table-cell-expansion-009.html

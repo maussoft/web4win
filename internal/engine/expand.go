@@ -1,0 +1,288 @@
+package engine
+
+import (
+	"cmp"
+	"math"
+	"slices"
+)
+
+// Flex and grid items side by side and the cells of a table row are
+// parallel flows: where the columns push content in one of them to the
+// next column, the space left at the end of the column is in that item
+// only, which grows by it, and so does its row when that makes the item
+// taller than the row; the content after the row moves down with it
+// (CSS Fragmentation 3, 4.1 and CSS Flexible Box Layout 1, 12). The
+// content is laid out in a single column, see layoutMulticol: expandRows
+// opens that space in it where the columns that ctx tells of break.
+
+// expandRows grows the rows of parallel flows in the flow of b, the
+// multi-column container that ctx is the columns of, where its columns
+// push content in an item to the next column.
+func (l *layouter) expandRows(b *Box, ctx *fragCtx) {
+	if math.IsInf(ctx.h, 1) && len(ctx.frags) == 0 {
+		return // one column without end
+	}
+	l.expandIn(b, b, ctx)
+}
+
+func (l *layouter) expandIn(root, b *Box, ctx *fragCtx) {
+	if b.kind == kGrid || b.kind == kFlex || b.kind == kRow {
+		var items []*Box
+		for _, k := range b.kids {
+			if !k.outOfFlow() {
+				items = append(items, k)
+			}
+		}
+		slices.SortStableFunc(items, func(x, y *Box) int { return cmp.Compare(x.borderBox().Y, y.borderBox().Y) })
+		var rows [][]*Box
+		for i := 0; i < len(items); {
+			j, bot := i+1, items[i].borderBox().Bottom()
+			for j < len(items) && items[j].borderBox().Y < bot-mcEps {
+				bot = max(bot, items[j].borderBox().Bottom())
+				j++
+			}
+			rows = append(rows, items[i:j])
+			i = j
+		}
+		column := b.kind == kFlex && !flexAxesOf(b.st).row
+		for _, row := range rows {
+			if len(row) > 1 && !column {
+				l.expandRow(root, b, row, ctx)
+			}
+			for _, k := range row {
+				if !monolithic(k) && k.mcol == nil {
+					l.expandIn(root, k, ctx)
+				}
+			}
+		}
+		return
+	}
+	if b.inlineFC {
+		return
+	}
+	for _, k := range b.kids {
+		if !k.outOfFlow() && !k.isFloat() && !monolithic(k) && k.mcol == nil && !k.st.Cols.SpanAll {
+			l.expandIn(root, k, ctx)
+		}
+	}
+}
+
+// expandRow grows the row of items of container c where the columns push
+// content in them to the next column.
+func (l *layouter) expandRow(root, c *Box, row []*Box, ctx *fragCtx) {
+	top, bot := math.Inf(1), math.Inf(-1)
+	for _, k := range row {
+		top, bot = min(top, k.borderBox().Y), max(bot, k.marginBox().Bottom())
+	}
+	endC := marginEnd(c)
+	// The items that fill the row in the block axis, which grow with it.
+	var fill []*Box
+	for _, k := range row {
+		if math.Abs(k.marginBox().Bottom()-bot) <= mcEps || stretched(k, c) {
+			fill = append(fill, k)
+		}
+	}
+	grew := false
+	for _, k := range row {
+		if monolithic(k) {
+			continue
+		}
+		sub := &mcCollect{segs: []mcSeg{{start: top, end: top}}, pendTop: math.Inf(1), m: root.mcol, l: l, owner: root}
+		sub.child(c, k)
+		if len(sub.segs) > 1 {
+			continue
+		}
+		units := sub.segs[0].units
+		slices.SortStableFunc(units, func(x, y mcUnit) int { return cmp.Compare(x.breakY, y.breakY) })
+		d := 0.0 // how far the content moved so far
+		for _, u := range units {
+			if u.kind == uSoft {
+				continue
+			}
+			at, t, e := u.breakY+d, u.top+d, u.bot+d
+			if at <= top+mcEps {
+				// At the start of the row, which breaks as a whole there.
+				continue
+			}
+			fr := ctx.at(t)
+			if at <= fr.top+mcEps || e <= fr.bot+mcEps || e-at > fr.bot-fr.top+mcEps && u.kind == uAvoid {
+				continue
+			}
+			push := fr.bot - at
+			if push <= mcEps {
+				continue
+			}
+			openGap(k, at, push, nil, nil, 0)
+			d += push
+			grew = true
+		}
+	}
+	if !grew {
+		return
+	}
+	end := bot
+	for _, k := range row {
+		end = max(end, k.marginBox().Bottom())
+	}
+	if end <= bot+mcEps {
+		return
+	}
+	for _, k := range fill {
+		if k.st.Height.Auto && !monolithic(k) {
+			k.h += max(0, end-k.marginBox().Bottom())
+		}
+	}
+	openGap(root, bot, end-bot, c, row, endC)
+}
+
+// stretched tells that item k of flex or grid container c is stretched
+// in the block axis.
+func stretched(k, c *Box) bool {
+	if !k.st.Height.Auto || k.st.Margin[0].Auto || k.st.Margin[2].Auto {
+		return false
+	}
+	if c.kind == kRow {
+		return true // a cell fills its row
+	}
+	if c.kind == kFlex {
+		return flexAlign(k, c, flexAxesOf(c.st)) == "stretch"
+	}
+	a := stripSafe(k.st.AlignSelf)
+	if a == "auto" || a == "" {
+		a = stripSafe(c.st.AlignItems)
+	}
+	return a == "" || a == "normal" || a == "stretch"
+}
+
+// openGap moves the content of k from y on down by d, and returns how
+// much taller k grows by that: an auto-height box grows to its content,
+// one of a definite height lets it overflow. The content that it moves
+// further down after a child of it that grows moves by that growth.
+// With target, the gap is in that box, after its children in skip,
+// whose content ended at end before.
+func openGap(k *Box, y, d float64, target *Box, skip []*Box, end float64) float64 {
+	before := marginEnd(k)
+	if k == target {
+		before = end
+	}
+	in := func(c *Box) bool {
+		if target != nil {
+			return c == target || isInside(target, c)
+		}
+		r := c.borderBox()
+		return r.Y < y-mcEps && r.Bottom() > y+mcEps && c.mcol == nil
+	}
+	s, found := 0.0, false
+	var inside []*Box
+	if k != target {
+		for _, c := range k.kids {
+			if c.outOfFlow() || containsBox(skip, c) || !in(c) {
+				continue
+			}
+			inside = append(inside, c)
+			s, found = max(s, openGap(c, y, d, target, skip, end)), true
+		}
+	}
+	if !found {
+		s = d
+	}
+	if s > mcEps {
+		for _, ln := range k.lines {
+			if ln.y >= y-mcEps {
+				ln.y += s
+				ln.baseline += s
+				for i := range ln.frags {
+					ln.frags[i].y += s
+				}
+			}
+		}
+		for _, c := range k.kids {
+			if containsBox(skip, c) || containsBox(inside, c) {
+				continue
+			}
+			switch {
+			case c.outOfFlow():
+				if c.st.Top.Auto && c.st.Bottom.Auto && c.staticY >= y-mcEps {
+					shift(c, 0, s)
+				}
+			case c.kind == kInline:
+				gapInline(c, y, s)
+			case c.kind == kText || c.kind == kBr:
+				if c.y >= y-mcEps {
+					moveOwn(c, 0, s)
+				}
+			default:
+				if c.borderBox().Y >= y-mcEps {
+					shift(c, 0, s)
+				}
+			}
+		}
+		if k.floatList != nil {
+			for i := range k.floatList.list {
+				if r := &k.floatList.list[i].r; r.Y >= y-mcEps {
+					r.Y += s
+				}
+			}
+		}
+	}
+	if k.mcol != nil {
+		// The multi-column container, whose height follows from its
+		// columns.
+		k.contentH += s
+		return s
+	}
+	if !k.st.Height.Auto && k.kind != kRow && k.kind != kRowGroup || k.st.ContainSize&2 != 0 {
+		return 0
+	}
+	g := max(0, marginEnd(k)-max(k.y+k.h, before))
+	k.h += g
+	k.contentH += g
+	return g
+}
+
+// marginEnd returns how far the content in the flow of k reaches: the
+// margin boxes of its children and its lines.
+func marginEnd(k *Box) float64 {
+	e := k.y
+	for _, c := range k.kids {
+		if !c.outOfFlow() && c.kind != kText && c.kind != kInline && c.kind != kBr {
+			e = max(e, c.marginBox().Bottom())
+		}
+	}
+	for _, ln := range k.lines {
+		e = max(e, ln.y+ln.h)
+	}
+	return e
+}
+
+// gapInline moves what is in the inline box b from y on down by s.
+func gapInline(b *Box, y, s float64) {
+	for i := range b.spanRects {
+		if r := &b.spanRects[i]; r.Y >= y-mcEps {
+			r.Y += s
+		}
+	}
+	for i := range b.atomRects {
+		if r := &b.atomRects[i]; r.Y >= y-mcEps {
+			r.Y += s
+		}
+	}
+	for _, c := range b.kids {
+		switch {
+		case c.outOfFlow():
+			if c.st.Top.Auto && c.st.Bottom.Auto && c.staticY >= y-mcEps {
+				shift(c, 0, s)
+			}
+		case c.kind == kInline:
+			gapInline(c, y, s)
+		case c.kind == kText || c.kind == kBr:
+			if c.y >= y-mcEps {
+				moveOwn(c, 0, s)
+			}
+		default:
+			if c.borderBox().Y >= y-mcEps {
+				shift(c, 0, s)
+			}
+		}
+	}
+}
