@@ -1,0 +1,41 @@
+package engine
+
+import "testing"
+
+func TestReadyCounterStyles(t *testing.T) {
+	format := func(n int, style string) string {
+		bd := &builder{d: &Document{}}
+		return bd.formatCounter(n, style)
+	}
+	for _, c := range []struct {
+		style string
+		n     int
+		want  string
+	}{
+		{"thai", 105, "๑๐๕"},
+		{"hebrew", 15, "טו"},
+		{"hebrew", 11000, "11000"},
+		{"hiragana", 49, "ああ"},
+		{"cjk-earthly-branch", 13, "一三"},
+		{"simp-chinese-informal", 0, "零"},
+		{"simp-chinese-informal", 12, "十二"},
+		{"simp-chinese-informal", 101, "一百零一"},
+		{"simp-chinese-informal", 10010, "一万零十"},
+		{"simp-chinese-informal", 100000001, "一亿零一"},
+		{"simp-chinese-formal", 6001, "陆仟零壹"},
+		{"trad-chinese-informal", -3, "負三"},
+		{"japanese-informal", 1111, "千百十一"},
+		{"japanese-informal", 10000, "一万"},
+		{"japanese-formal", 6001, "六阡壱"},
+		{"korean-hangul-formal", 6001, "육천일"},
+		{"korean-hangul-formal", -1, "마이너스 일"},
+		{"korean-hanja-informal", 10000, "萬"},
+		{"ethiopic-numeric", 100, "፻"},
+		{"ethiopic-numeric", 78010092, "፸፰፻፩፼፺፪"},
+		{"ethiopic-numeric", 780100000092, "፸፰፻፩፼፼፺፪"},
+	} {
+		if got := format(c.n, c.style); got != c.want {
+			t.Errorf("%d in %s: got %q, want %q", c.n, c.style, got, c.want)
+		}
+	}
+}

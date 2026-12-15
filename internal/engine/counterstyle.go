@@ -13,7 +13,7 @@ import (
 // Counter Styles 3 defines it. One that extends a predefined style has
 // that style in base, whose algorithm formatCounter has, and no system.
 type counterStyle struct {
-	system   string // cyclic, fixed, symbolic, alphabetic, numeric or additive
+	system   string // cyclic, fixed, symbolic, alphabetic, numeric, additive, or longhand or ethiopic for the complex predefined styles
 	base     string
 	first    int // of a fixed system
 	symbols  []string
@@ -25,6 +25,7 @@ type counterStyle struct {
 	pad      int
 	padSym   string
 	fallback string
+	long     *longhand // of the longhand system
 }
 
 // predefinedCounterStyles are the counter styles that formatCounter
@@ -52,7 +53,7 @@ func fixedCounterStyle(name string) bool {
 // names it: a predefined name in lower case, another as written, since
 // the names of @counter-style rules are case sensitive.
 func counterStyleName(s string) string {
-	if l := strings.ToLower(s); predefinedCounterStyles[l] {
+	if l := strings.ToLower(s); predefinedCounterStyles[l] || readyCounterStyles()[l] != nil {
 		return l
 	}
 	return s
@@ -61,6 +62,9 @@ func counterStyleName(s string) string {
 // predefinedCounterStyle returns a predefined style as a counterStyle,
 // for a style that extends it.
 func predefinedCounterStyle(name string) *counterStyle {
+	if cs := readyCounterStyles()[name]; cs != nil {
+		return cs
+	}
 	cs := &counterStyle{base: name, suffix: ". ", negative: [2]string{"-", ""}, fallback: "decimal"}
 	switch name {
 	case "disc", "circle", "square", "disclosure-open", "disclosure-closed":
@@ -69,8 +73,8 @@ func predefinedCounterStyle(name string) *counterStyle {
 	return cs
 }
 
-// counterStyle returns the style of the @counter-style rule name, nil
-// when there is none.
+// counterStyle returns the style of the @counter-style rule name, or the
+// predefined style of readyCounterStyles; nil when there is none.
 func (bd *builder) counterStyle(name string) *counterStyle {
 	if bd.csDefs == nil {
 		bd.csDefs = map[string][]css.Decl{}
@@ -89,7 +93,10 @@ func (bd *builder) counterStyle(name string) *counterStyle {
 			}
 		}
 	}
-	return bd.resolveCounterStyle(name, map[string]bool{})
+	if cs := bd.resolveCounterStyle(name, map[string]bool{}); cs != nil {
+		return cs
+	}
+	return readyCounterStyles()[name]
 }
 
 func (bd *builder) resolveCounterStyle(name string, seen map[string]bool) *counterStyle {
@@ -108,7 +115,7 @@ func (bd *builder) resolveCounterStyle(name string, seen map[string]bool) *count
 		if b := bd.resolveCounterStyle(base, seen); b != nil {
 			return b
 		}
-		if predefinedCounterStyles[base] {
+		if predefinedCounterStyles[base] || readyCounterStyles()[base] != nil {
 			return predefinedCounterStyle(base)
 		}
 		return predefinedCounterStyle("decimal")
@@ -399,7 +406,7 @@ func (bd *builder) counterRepr(n int, style string, depth int) string {
 // positive one in the negative symbols.
 func (cs *counterStyle) usesNegative() bool {
 	switch cs.system {
-	case "symbolic", "alphabetic", "numeric", "additive":
+	case "symbolic", "alphabetic", "numeric", "additive", "longhand", "ethiopic":
 		return true
 	case "":
 		switch cs.base {
@@ -417,6 +424,8 @@ func (cs *counterStyle) inRange(n int) bool {
 			return n >= 1
 		case "additive":
 			return n >= 0
+		case "ethiopic":
+			return n >= 1
 		}
 		return true
 	}
@@ -467,6 +476,10 @@ func (cs *counterStyle) generate(n int) (string, bool) {
 			out = append(out, syms[n%l])
 		}
 		return reverseJoin(out), true
+	case "longhand":
+		return cs.long.format(n), true
+	case "ethiopic":
+		return ethiopic(n), n >= 1
 	case "additive":
 		if n == 0 {
 			for i, w := range cs.weights {
