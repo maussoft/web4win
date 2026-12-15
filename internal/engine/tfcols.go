@@ -35,7 +35,7 @@ type tfCol struct {
 // before p moves it, and sets its pieces.
 func (p *mcPlacer) transformed(k *Box) {
 	m := p.owner
-	if m == nil || m.mcol == nil || len(m.mcol.pieces) == 0 || len(p.pieces) == 0 || &m.mcol.pieces[0] != &p.pieces[0] || p.stop != 0 {
+	if m == nil || m.mcol == nil || len(m.mcol.pieces) == 0 || len(p.pieces) == 0 || &m.mcol.pieces[0] != &p.pieces[0] && !p.own || p.stop != 0 {
 		return
 	}
 	k.tfCol = &tfCol{m: m, r: k.borderBox(), start: k.borderBox().Y, end: flowBottom(k)}

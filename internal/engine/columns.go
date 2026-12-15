@@ -1913,6 +1913,7 @@ type mcPlacer struct {
 	// limit: the content that an overflow clip hides below its edge
 	// stays in the piece of that edge.
 	stop int
+	own  bool // the pieces are those of an absolutely positioned box, see absInColumns
 }
 
 // at returns the piece that y of the single column is in.
@@ -2548,6 +2549,7 @@ func absInColumns(b *Box) {
 		cbot = cb.borderBox().Bottom() - cb.colDY - rel
 	}
 	pl.pieces = ownFlow(b, m, pl.pieces, cbot)
+	pl.own = true
 	pl.flow(b)
 }
 

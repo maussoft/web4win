@@ -329,8 +329,6 @@ css/css-break/tall-float-pushed-to-next-fragmentainer-000.html
 css/css-break/tall-float-pushed-to-next-fragmentainer-001.html
 css/css-break/tall-float-pushed-to-next-fragmentainer-003.html
 css/css-break/transform-014.html
-css/css-break/transform-020.html
-css/css-break/transform-021.html
 css/css-break/transform-024-print.html
 css/css-break/transform-025.html
 css/css-break/underflow-from-next-page-print.html
