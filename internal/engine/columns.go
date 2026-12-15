@@ -1510,6 +1510,12 @@ func (l *layouter) mcRows(b *Box, m *multicol, segs []mcSeg, cssH, avail float64
 				fr = outer.at(y)
 				if y > fr.top+mcEps && y >= fr.bot-mcEps {
 					y, gridTop = fr.bot, fr.bot
+					// The next one may start further down, past the
+					// top edge of the container where it clones it.
+					if i := slices.Index(outer.frags, fr); i >= 0 && i+1 < len(outer.frags) && st.DecoClone {
+						y = max(y, min(outer.frags[i+1].top, y+b.b[0]+b.p[0]))
+						gridTop = y
+					}
 					continue
 				}
 			}
