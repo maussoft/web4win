@@ -2141,7 +2141,7 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 			if it.kind == itOpen && it.w+tail == 0 {
 				hangs = true
 			}
-			if content && width+it.w+tail+ends-trim > avail-cut+0.01 && !hangs && !it.collapsible && it.kind != itClose {
+			if content && width+it.w+tail+ends-trim > avail-cut+0.01 && !hangs && !it.collapsible && it.kind != itClose && !shrinksToFit(items, i, width+ends-trim, avail-cut+0.01) {
 				// Without a break opportunity, a break that keep-all
 				// forbids is taken.
 				at := lastBreak
@@ -2769,6 +2769,29 @@ func (l *layouter) endHang(it *item, blockEnd, overflow bool) float64 {
 		return l.textWidth(it.st, it.font, it.text[len(it.text)-n:])
 	}
 	return 0
+}
+
+// shrinksToFit tells whether the content from item i up to the next
+// break opportunity fits in room after w when the negative margins of
+// the inline boxes that end in it pull its end back in.
+func shrinksToFit(items []item, i int, w, room float64) bool {
+	neg := false
+	for j := i; j < len(items); j++ {
+		it := &items[j]
+		if it.kind == itBreak || it.kind == itFloat || j > i && it.kind == itSpace {
+			break
+		}
+		w += it.w
+		neg = neg || it.w < 0
+		if it.breakAfter {
+			for j++; j < len(items) && items[j].kind == itClose; j++ {
+				w += items[j].w
+				neg = neg || items[j].w < 0
+			}
+			break
+		}
+	}
+	return neg && w <= room
 }
 
 // edgeAfter tells whether the end edge of an inline box with borders or
