@@ -242,6 +242,16 @@ func (a *App) events(start string) {
 	v.OnKey = a.b.Key
 	v.OnFocusField = a.b.FocusField
 	v.OnScroll = a.b.Scrolled
+	v.OnWheelFrame = a.b.ScrollFrame
+	v.OnFrameBar = func(what int, x, y float64) bool {
+		switch what {
+		case 0:
+			return a.b.FrameBarDown(x, y)
+		case 1:
+			return a.b.FrameBarDrag(x, y)
+		}
+		return a.b.FrameBarUp()
+	}
 }
 
 // run runs a command. Copy and select all are for the edit that has the

@@ -240,11 +240,16 @@ func (v *view) wheel(dx, dy float64, steps, ctrl, shift bool) {
 	if steps {
 		by = 3 * v.lineStep()
 	}
-	v.scrollBy(math.Round(dx*by), math.Round(dy*by))
+	if v.mx < 0 || !v.w.b.ScrollFrame(v.mx, v.my, math.Round(dx*by), math.Round(dy*by)) {
+		v.scrollBy(math.Round(dx*by), math.Round(dy*by))
+	}
 	v.updateHover(v.mx, v.my)
 }
 
 func (v *view) mouseDown(x, y float64) {
+	if v.w.b.FrameBarDown(x, y) {
+		return
+	}
 	v.pressed, v.dragged = true, false
 	v.downX, v.downY = x, y
 	if v.ClearSelection() {
@@ -255,6 +260,7 @@ func (v *view) mouseDown(x, y float64) {
 func (v *view) mouseMove(x, y float64) {
 	v.mx, v.my = x, y
 	switch {
+	case v.w.b.FrameBarDrag(x, y):
 	case v.pressed:
 		if far := 4 * v.w.Scale(); math.Abs(x-v.downX) > far || math.Abs(y-v.downY) > far {
 			v.dragged = true
@@ -279,6 +285,9 @@ func (v *view) mouseMove(x, y float64) {
 }
 
 func (v *view) mouseUp(x, y float64, ctrl, shift bool) {
+	if v.w.b.FrameBarUp() {
+		return
+	}
 	click := v.pressed && !v.dragged
 	v.pressed = false
 	if !click {

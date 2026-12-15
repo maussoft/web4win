@@ -73,6 +73,9 @@ type Tab struct {
 	jsW     float64      // the size of the viewport the scripts know, in CSS pixels
 	jsH     float64
 	jsSaw   bool // that they know of a scroll
+	// frameSeq counts the pages loaded in each frame, so that only the
+	// last one shows.
+	frameSeq map[*html.Node]int
 }
 
 func newTab(b *Browser) *Tab { return &Tab{b: b, zoom: 100, index: -1, shown: -1} }

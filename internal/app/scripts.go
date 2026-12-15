@@ -309,7 +309,7 @@ func (b *Browser) MouseMove(n *html.Node, x, y float64, ctrl, shift bool) {
 	init["detail"] = 0
 	if was := t.under; was != n {
 		t.under = n
-		if was != nil && contains(t.doc.Root, was) {
+		if was != nil && t.inPage(was) {
 			out := maps.Clone(init)
 			if n != nil {
 				out["relatedTarget"] = n
@@ -337,6 +337,12 @@ func (b *Browser) MouseMove(n *html.Node, x, y float64, ctrl, shift bool) {
 	if n != nil && t.js != nil {
 		t.js.Dispatch(n, "mousemove", init)
 	}
+}
+
+// inPage tells whether n is in the document of the tab or in that of one
+// of its frames.
+func (t *Tab) inPage(n *html.Node) bool {
+	return contains(t.doc.Root, n) || t.doc.FrameElement(n) != nil
 }
 
 // contains tells whether b is a or below it.
@@ -461,7 +467,7 @@ func (b *Browser) Key(n *html.Node, down bool, k KeyEvent) (cancelled bool) {
 // it.
 func (b *Browser) FocusField(n *html.Node, focused bool) {
 	t := b.cur
-	if t == nil || t.js == nil || n == nil || !contains(t.doc.Root, n) {
+	if t == nil || t.js == nil || n == nil || !t.inPage(n) {
 		return
 	}
 	// A script that focuses an element knows already.
