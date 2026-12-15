@@ -15,14 +15,7 @@ css/motion/offset-path-shape-ellipse-002.html
 css/motion/offset-path-shape-inset-002.html
 css/motion/offset-path-shape-rect-002.html
 css/motion/offset-path-shape-xywh-002.html
-css/motion/offset-path-url-001.html
-css/motion/offset-path-url-002.html
-css/motion/offset-path-url-003.html
 css/motion/offset-path-url-004.html
-css/motion/offset-path-url-005.html
-css/motion/offset-path-url-006.html
-css/motion/offset-path-url-007.html
 css/motion/offset-path-url-008.html
 css/motion/offset-path-url-009.html
 css/motion/offset-path-url-010.html
-css/motion/offset-path-url-011.html

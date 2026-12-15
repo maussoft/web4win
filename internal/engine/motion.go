@@ -2,7 +2,10 @@ package engine
 
 import (
 	"math"
+	"strconv"
 	"strings"
+
+	"golang.org/x/net/html"
 
 	"github.com/maussoft/web4win/internal/css"
 )
@@ -35,6 +38,10 @@ type rayPath struct {
 type motionCB struct {
 	box *Box
 	icb Rect
+	// The path of the SVG shape that url() refers to, in user units of
+	// the reference box; nil when it refers to no shape, which is a path
+	// of one point, at the top left of the box.
+	url []pathCmd
 }
 
 func coordBoxKW(w string) bool {
@@ -458,8 +465,12 @@ func motionOffset(b *Box, bb Rect, o [3]float64) (matrix4, bool) {
 			// The outline of the box itself, from its top left.
 			pts := roundPath(ref, refRad)
 			mp = motionPath{pts: append(pts, pts[0]), closed: true}
+		} else if b.motion.url != nil {
+			ms := &motionSink{flattener: flattener{r: ref}}
+			walkPath(b.motion.url, ref, ms)
+			mp = motionPath{pts: ms.cur, closed: ms.closed}
 		} else {
-			return identity4, false
+			mp = motionPath{pts: []Point{{bb.X, bb.Y}}}
 		}
 		if len(mp.pts) == 0 {
 			return identity4, false
@@ -576,4 +587,49 @@ func (l *layouter) setMotionCB(b *Box) {
 		k = k.parent
 	}
 	b.motion = &motionCB{box: k, icb: icb}
+	if u := b.st.Motion.url; u != "" {
+		n, _ := (&painter{l: l}).svgRef(u)
+		b.motion.url = svgShapePath(n)
+	}
+}
+
+// svgShapePath returns the path of the SVG shape n, nil when it is not
+// one.
+func svgShapePath(n *html.Node) []pathCmd {
+	if n == nil {
+		return nil
+	}
+	num := func(k string) float64 { return svgNum(attrVal(n, k)) }
+	f := func(v float64) string { return strconv.FormatFloat(v, 'g', -1, 64) }
+	var d string
+	switch n.Data {
+	case "path":
+		d = attrVal(n, "d")
+	case "rect":
+		x, y, w, h := num("x"), num("y"), num("width"), num("height")
+		d = "M" + f(x) + " " + f(y) + "h" + f(w) + "v" + f(h) + "h" + f(-w) + "z"
+	case "circle", "ellipse":
+		cx, cy := num("cx"), num("cy")
+		rx, ry := num("rx"), num("ry")
+		if n.Data == "circle" {
+			rx, ry = num("r"), num("r")
+		}
+		if rx <= 0 || ry <= 0 {
+			return nil
+		}
+		// From the rightmost point, clockwise.
+		arc := "A" + f(rx) + " " + f(ry) + " 0 1 1 "
+		d = "M" + f(cx+rx) + " " + f(cy) + arc + f(cx-rx) + " " + f(cy) + arc + f(cx+rx) + " " + f(cy) + "z"
+	case "line":
+		d = "M" + f(num("x1")) + " " + f(num("y1")) + "L" + f(num("x2")) + " " + f(num("y2"))
+	case "polyline", "polygon":
+		d = "M" + attrVal(n, "points")
+		if n.Data == "polygon" {
+			d += "z"
+		}
+	default:
+		return nil
+	}
+	cmds, _ := parsePathData(d)
+	return cmds
 }
