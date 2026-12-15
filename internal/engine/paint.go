@@ -2088,14 +2088,30 @@ func (p *painter) replaced(b *Box) {
 	if b.node != nil && b.node.DataAtom == atom.Svg {
 		w, h := int(math.Round(cr.W)), int(math.Round(cr.H))
 		m := 0
-		if st.OvClip.VisX && st.OvClip.VisY {
+		vc := replacedClip(b)
+		x, y := math.Round(cr.X), math.Round(cr.Y)
+		t, transformed := p.svgTransform(b)
+		clipX, clipY := vc.X > -1e5, vc.Y > -1e5
+		if vc != cr && (!transformed || !clipX && !clipY) {
 			// What overflows the viewport shows, as far as half the size
 			// of the image around it, or further around a small one, for
-			// an image of up to 512 pixels, which costs little.
+			// an image of up to 512 pixels, which costs little; and as far
+			// as the overflow clip edge in an axis that clips.
 			m = min(max(max(w, h)/2, min(2*max(w, h), (512-max(w, h))/2)), 1024)
+			if clipX || clipY {
+				out := 0.0
+				if clipX {
+					out = max(out, cr.X-vc.X, vc.Right()-cr.Right())
+				}
+				if clipY {
+					out = max(out, cr.Y-vc.Y, vc.Bottom()-cr.Bottom())
+				}
+				m = min(max(m, int(math.Ceil(out))), 1024)
+				p.pushClip(vc)
+				defer p.popClip()
+			}
 		}
-		x, y := math.Round(cr.X), math.Round(cr.Y)
-		if t, ok := p.svgTransform(b); ok {
+		if transformed {
 			// Transformed, it is drawn in the bounds of its corners, or
 			// of what overflows around them.
 			fm := float64(m)
