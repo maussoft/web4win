@@ -332,15 +332,15 @@ func (p *painter) gapRules(b *Box) {
 // fragmentGaps fits the gaps of a container that the columns break to
 // its piece f, in the block axis, which runs down the frame of the rules
 // (CSS Gap Decorations 1, 3.6). The gaps across that axis that a break
-// goes through, or that are the last content before a break, are
-// suppressed; those along it end at the edges of the piece, and reach
-// them where a suppressed gap was.
+// goes through, or that are the last content before a break or the
+// first after it, are suppressed; those along it end at the edges of
+// the piece, and reach them where a suppressed gap was.
 func fragmentGaps(lines []*gapLine, f *colFrag) {
 	lo, hi, end := f.top, f.bottom, min(f.bottom, f.brk)
 	for _, g := range lines {
 		if !g.vert {
 			s, e := g.pos-g.w/2, g.pos+g.w/2
-			g.gone = s < lo-mcEps || e > hi+mcEps || e >= f.brk-mcEps
+			g.gone = s < lo+mcEps || e > hi+mcEps || e >= f.brk-mcEps
 		}
 	}
 	// suppressed tells that the gaps that cross at j are not in the
