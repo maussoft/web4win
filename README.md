@@ -37,6 +37,8 @@ about 27 MB that needs nothing but Windows 10 or later.
 - Images: PNG, JPEG, GIF, WebP and BMP, with `srcset` and `<picture>`.
 - Forms: text fields (native edit boxes), password fields, text areas,
   checkboxes, radio buttons, selects, submit and reset buttons, GET and POST.
+- Boxes with `overflow: auto` or `scroll` scroll with the wheel, the keys
+  and an overlay scroll bar.
 - Back and forward with the scroll position kept, reload, stop, home, zoom,
   view source, a context menu for links, and meta refresh.
 - Cookies, redirects, gzip and the usual charsets.

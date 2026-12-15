@@ -13,7 +13,7 @@ runner to run scripts through internal/script first.
 
 Each suite runs as its own test (`TestWPTCSS2`, `TestWPTSelectors` and so
 on) with its own list of known failures in
-`internal/raster/testdata/wpt-*-fail.txt`. Counts are of v0.1.37.
+`internal/raster/testdata/wpt-*-fail.txt`. Counts are of v0.1.38.
 
 - **css/CSS2**: 5814 of 5860 pass.
   - [x] XHTML, bidi, collapsing borders, outlines, floats, clearance and
@@ -375,7 +375,7 @@ on) with its own list of known failures in
   - [ ] legend-tall and fieldset-painting-order expect a fieldset content
     box below 0, which the standard rules out; no browser passes
     legend-tall
-- **css/css-multicol**: 397 of 405 pass.
+- **css/css-multicol**: 398 of 405 pass.
   - [x] `column-count`, `column-width`, `columns`, `column-gap`, column
     rules in all border styles, `column-fill` (balance and auto, with
     height and max-height, overflow columns), `column-span: all`
@@ -413,8 +413,10 @@ on) with its own list of known failures in
     fragmentainer, as done, yet the three empty inner columns before them
     green; unclear how. abspos-multicol-in-second-outer-clipped (an abspos
     multicol is laid out after the outer columns),
-    nested-floated-multicol-with-monolithic-child, multicol-oof-inline-cb-002
-    (inline containing block across block-in-inline)
+    nested-floated-multicol-with-monolithic-child (a floated nested
+    multicol is monolithic, Chrome breaks it). Done: a relative inline is
+    the containing block of what is positioned in a block in it
+    (multicol-oof-inline-cb-002)
   - [x] `box-decoration-break: clone` on blocks: each piece has the top and
     bottom borders and padding, which take room in its column, and at
     least a pixel of content (multicol-breaking-004, zero-height-003)
@@ -626,7 +628,7 @@ on) with its own list of known failures in
     `shape-outside`
   - [ ] `block-step-size`, one that needs script and the WPT host, small
     SVG differences
-- **css/css-gaps**: 325 of 551 pass.
+- **css/css-gaps**: 342 of 551 pass.
   - [x] gap decorations of grid, flex and multicol: column and row rules
     with lists and `repeat()`, `rule-break`, insets, `rule-overlap` and
     visibility, also in vertical writing modes and in columns
@@ -634,12 +636,16 @@ on) with its own list of known failures in
     when columns break them (gaps at breaks dropped but counted in the
     color lists), grids broken between empty rows, nested multicols
     with clone, a visited link's list of rule colors
-  - [ ] grid-lanes (203, out of scope); containers of a definite height
-    that keep their height across columns (grid 017/028, flex
-    006/025/028, subgrid 009/014/015/017/018/020), other subgrids with
-    suppressed gaps (006, 011-013, 021), flex 008/009/012/013/030,
-    subgrid 002 (a 1px seam), multicol-gap-decorations-007 (a row of
-    columns after a spanner a full column-height tall)
+  - [x] gaps truncated at column breaks in grids, subgrids and column
+    flex containers, rows after a truncated gap grown into it where an
+    item spans it, gaps of a definite-height flex container in its last
+    piece. Some of these rules are fitted to Chrome's references (a
+    spanning item grows the row, a spanning subgrid truncates the gap)
+  - [ ] grid-lanes (203, out of scope); flex 008 (column rule height),
+    009, 012 (Chrome restarts at the column edge after an overflowing
+    monolithic item), subgrid 002 (a 1px seam, Chrome's 1/64px column
+    widths break flex 020), subgrid 011, multicol-gap-decorations-007
+    (a row of columns after a spanner a full column-height tall)
 - **css/css-shapes**: 234 of 236 pass.
   - [x] `shape-outside` with basic shapes, boxes, images and gradients,
     `shape-margin`, `shape-image-threshold`, also in vertical writing
@@ -672,7 +678,7 @@ on) with its own list of known failures in
     basis), -float-001-vrl (references conflict), the underline of an
     initial letter; the BASE table of installed fonts, alignment
     baselines of atomic inlines
-- **css/css-break**: 809 of 1182 pass (also its flexbox, grid, table and
+- **css/css-break**: 851 of 1182 pass (also its flexbox, grid, table and
   grid-lanes folders).
   - [x] flex and grid items broken in columns where all items side by side
     can break, forced breaks in items, abspos boxes broken with their
@@ -689,11 +695,16 @@ on) with its own list of known failures in
     and grid items and table cells grown where columns push content in
     them, column flex lines moved and broken line by line, row and column
     backgrounds per piece, orphans and widows against avoided breaks
-  - [ ] abspos as flows of their own (out-of-flow-in-multicolumn-*, 47:
-    inline, spanner, nested multicol and fixed containing blocks), abspos
-    in constrained blocks (tall-content-inside-constrained-block-003..007),
-    transforms with overflow pieces or an abspos inside a relpos box
-    (transform-008/009/013/014/020/021/025), about 50 flex fragmentation
+  - [x] abspos boxes as flows of their own: they fill the columns after
+    their containing block, also by their static position, in inline
+    containing blocks, below spanners and in nested multicols, count in
+    balancing when their height is known, and get a transformed piece
+    per column; relative offsets applied after breaking
+  - [ ] out-of-flow-in-multicolumn 027/028 (multicol in an abspos box),
+    049, 058/062 (relative inlines around blocks), 063 and transform-014/025
+    (vertical writing modes), 071/096 (outer balancing), 086/088, 099,
+    109/111/114/115 (overflow clips), 117; box-decoration-break-clone-005;
+    about 50 flex fragmentation
     tests (alignment after growth, negative margins with forced breaks,
     aspect-ratio), grid-item-fragmentation-027/038/039 and the grid oof and
     monolithic-overflow tests, more repeated headers (captions, clipping
@@ -796,15 +807,18 @@ Found while fixing the above, outside the reftests:
   breaks 5 WPT select tests that pass in browsers by a rounding tie.
   Rounding the Go fonts' metrics to the nearest pixel would add 12 CSS2
   passes but break 4 others.
-- Scrollbars inside the page (branch worktree-agent-aa511203435e8f1d9,
-  not merged): classic 15px scrollbars that take room, for `overflow:
-  scroll` and overflowing `overflow: auto`, with `scrollbar-gutter` and
-  `scrollbar-width`. It is 13 tests fewer (1 passes, 14 flip: 6
-  references measure the width by script, 4 need grid-lanes, 3 need
-  vertical block layout, clip-003 may assume overlay scrollbars), and the
-  bars cannot be scrolled in the app yet. Before merging: rebase on main
-  (writing modes), scroll inner boxes in the app (wheel, thumb, arrows),
-  and lay out only the boxes that get a bar again, not the whole page.
+- Scroll containers scroll in the app: the wheel moves the innermost box
+  that can still move, overlay bars (only in the app, so reftests are
+  unchanged) can be dragged and paged, the scroll keys move the box
+  clicked last, and scripts have `scrollTop`, `scrollTo`,
+  `scrollIntoView` and the scroll event. Scrolling a box or frame
+  repaints without a layout unless the page has orthogonal writing-mode
+  boxes. Open: boxes in transforms or columns draw bars but cannot be
+  scrolled by the user, no auto-scroll while selecting,
+  `::-webkit-scrollbar { display: none }`, bars on the left in RTL, a
+  fragment on first load does not scroll boxes, a half-visible text field
+  is not editable. Classic scrollbars that take room (branch
+  worktree-agent-aa511203435e8f1d9, not merged) are 13 tests fewer.
 - Performance: the first render takes a quarter to half of the time it did
   (`BenchmarkRender` in internal/raster) and GDI painting is 2 to 5 times
   faster in memory under Wine (`BenchmarkPaint` in internal/ui). Left:
@@ -812,12 +826,20 @@ Found while fixing the above, outside the reftests:
   uncovers. Blurred, filtered and masked layers are now kept between
   paints (scrolling such pages is 5 to 40 times faster under Wine), and
   `shadowSliced` draws shadows of very large boxes on GDI only. On Linux,
-  text on the screen gets contrast as in Chromium.
+  text on the screen gets contrast as in Chromium, and layers are only
+  as large as what is in them (scrolling helpbuoy.com, with its filtered
+  icons, went from 600 to 12ms a step).
 - Frames scroll with the wheel and their own bars, and their links
   (with `target`) and forms work. Open: navigation in a frame is not in
   the tab's history, arrow keys do not scroll a frame, two frames with
   the same src share one document, scrolling a frame lays out the whole
   page; untried on Windows, as are the GDI blend changes.
+- Real sites compared with Chromium (about 40, see the v0.1.38 commits):
+  open are `animation-timeline: view()` in `@supports` (css-tricks.com),
+  csszengarden 218 and 220 (fonts, not looked into), synthesized
+  all-small-caps, small caps under ::first-line. An empty flex item no
+  longer keeps others from shrinking in the min-content width, against
+  the spec's shared fraction but as browsers do.
 - Text selection: dragging along the lines, double click for a word,
   triple click for a paragraph (lines without a gap between them). The
   Windows side is only vetted.
