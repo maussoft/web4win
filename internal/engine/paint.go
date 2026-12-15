@@ -373,7 +373,22 @@ func (p *painter) stackingContext(b *Box) {
 		st.Backdropped = false
 		gst = &st
 	}
-	defer p.group(b, gst, b.borderBox())()
+	// A positioned inline that is a group paints its lines in it, with
+	// what is positioned in it.
+	ref, lb := b.borderBox(), lineBlock(b)
+	if lb != nil {
+		ref = inlineRect(lb, b)
+	}
+	defer p.group(b, gst, ref)()
+	if lb != nil {
+		if lb.lineT != nil {
+			old := p.setT(nil)
+			p.fadedInline(lb, b, false)
+			p.setT(old)
+		} else {
+			p.fadedInline(lb, b, false)
+		}
+	}
 	if !gst.grouped() && blendsIn(b) && (p.scene == nil || p.scene.box != b) {
 		// A stacking context is an isolated group: what blends in it
 		// blends with its layer only. That of the root has the root's
@@ -1014,48 +1029,79 @@ func (p *painter) lines(b *Box) {
 		p.setT(nil)
 	}
 	// An inline with opacity or a filter is painted as a group, after
-	// the rest.
-	// The lines on which currentcolor differs, as on ::first-line, are
-	// groups of their own.
+	// the rest; one that is positioned too is painted with its
+	// stacking context.
 	for _, f := range faded {
-		cur := slices.ContainsFunc(f.st.Filters, func(x Filter) bool { return x.Cur })
-		for i := 0; i < len(b.lines); {
-			st := lineStyle(f, b.lines[i])
-			j := i + 1
-			for ; j < len(b.lines); j++ {
-				if s := lineStyle(f, b.lines[j]); st == nil {
-					st = s
-				} else if cur && s != nil && s.Color != st.Color {
-					break
-				}
-			}
-			gst := *f.st
-			if st != nil {
-				gst.Color = st.Color
-			}
-			end := p.group(f, &gst, inlineRect(b, f))
-			for _, ln := range b.lines[i:j] {
-				if b.lineT != nil {
-					p.setT(lineMap(b, ln))
-				}
-				for k := range ln.frags {
-					if fadedInline(b, ln.frags[k].box) == f {
-						p.frag(&ln.frags[k], ln)
-					}
-				}
-			}
-			if b.lineT != nil {
-				p.setT(nil)
-			}
-			if j == len(b.lines) && clipsInline(f) {
-				// The outlines too are clipped and masked.
-				p.outline(f)
-				p.outlines(f)
-			}
-			end()
-			i = j
+		if !stacks(f) {
+			p.fadedInline(b, f, true)
 		}
 	}
+}
+
+// fadedInline paints the inline f with opacity or a filter, on the lines
+// of the block b, as a group unless it is in one already. The lines on
+// which currentcolor differs, as on ::first-line, are groups of their
+// own.
+func (p *painter) fadedInline(b, f *Box, group bool) {
+	cur := slices.ContainsFunc(f.st.Filters, func(x Filter) bool { return x.Cur })
+	for i := 0; i < len(b.lines); {
+		st := lineStyle(f, b.lines[i])
+		j := i + 1
+		for ; j < len(b.lines); j++ {
+			if s := lineStyle(f, b.lines[j]); st == nil {
+				st = s
+			} else if cur && s != nil && s.Color != st.Color {
+				break
+			}
+		}
+		gst := *f.st
+		if st != nil {
+			gst.Color = st.Color
+		}
+		end := func() {}
+		if group {
+			end = p.group(f, &gst, inlineRect(b, f))
+		} else {
+			j = len(b.lines)
+		}
+		for _, ln := range b.lines[i:j] {
+			if b.lineT != nil {
+				p.setT(lineMap(b, ln))
+			}
+			for k := range ln.frags {
+				if fadedInline(b, ln.frags[k].box) == f {
+					p.frag(&ln.frags[k], ln)
+				}
+			}
+		}
+		if b.lineT != nil {
+			p.setT(nil)
+		}
+		if j == len(b.lines) && clipsInline(f) {
+			// The outlines too are clipped and masked.
+			p.outline(f)
+			p.outlines(f)
+		}
+		end()
+		i = j
+	}
+}
+
+// lineBlock returns the block whose lines the positioned inline b with
+// opacity or a filter is painted on, as a group of its own; nil when it
+// is not one, or is in such an inline that is not positioned.
+func lineBlock(b *Box) *Box {
+	if b.kind != kInline || !b.st.grouped() {
+		return nil
+	}
+	c := b.parent
+	for c != nil && c.kind == kInline {
+		c = c.parent
+	}
+	if c == nil || fadedInline(c, b) != b {
+		return nil
+	}
+	return c
 }
 
 // clipsInline tells that b is an inline box with a clip path or a mask,
