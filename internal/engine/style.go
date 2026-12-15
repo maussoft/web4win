@@ -228,6 +228,7 @@ type Style struct {
 	cvAuto                         bool             // content-visibility: auto, which contains layout and paint
 	cvHidden                       bool             // content-visibility: hidden, which skips the contents
 	AppearanceNone                 bool             // appearance: none, which leaves a widget without its native look
+	AppearanceBase                 bool             // appearance: base or base-select, the base look of a select
 	Sticky                         bool             // position: sticky, which is relative here with offsets from stickyOffsets
 	AspectRatio                    float64
 	AspectAuto                     bool    // aspect-ratio has auto, with the ratio as a fallback
@@ -1388,11 +1389,13 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	case "appearance", "-webkit-appearance", "-moz-appearance":
 		switch lv {
 		case "none":
-			s.AppearanceNone = true
-		case "auto", "menulist-button", "textfield", "base", "base-select", "searchfield", "textarea", "checkbox",
+			s.AppearanceNone, s.AppearanceBase = true, false
+		case "base", "base-select":
+			s.AppearanceNone, s.AppearanceBase = false, true
+		case "auto", "menulist-button", "textfield", "searchfield", "textarea", "checkbox",
 			"radio", "menulist", "listbox", "meter", "progress-bar", "button", "push-button", "square-button":
 			// The compatibility values act as auto.
-			s.AppearanceNone = false
+			s.AppearanceNone, s.AppearanceBase = false, false
 		}
 	case "box-sizing":
 		if lv == "border-box" || lv == "content-box" {
@@ -3251,7 +3254,7 @@ func (s *Style) copyProp(prop string, p *Style) {
 	case "list-style-image":
 		s.ListImage, s.ListGradient, s.ListRes = p.ListImage, p.ListGradient, p.ListRes
 	case "appearance", "-webkit-appearance", "-moz-appearance":
-		s.AppearanceNone = p.AppearanceNone
+		s.AppearanceNone, s.AppearanceBase = p.AppearanceNone, p.AppearanceBase
 	case "box-sizing":
 		s.BoxSizing = p.BoxSizing
 	case "content":

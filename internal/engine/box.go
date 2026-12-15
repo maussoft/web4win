@@ -92,6 +92,11 @@ type Box struct {
 	slider *[3]*Style
 	// fileButton is the style of ::file-selector-button of a file input.
 	fileButton *Style
+	// pickerIcon is the style of ::picker-icon of a select.
+	pickerIcon *Style
+	// isSwitch is set on a checkbox with the switch attribute, which
+	// shows as a track with a thumb.
+	isSwitch bool
 	listNumber int
 	// The marker of a list item: markerSt is the style of ::marker, and
 	// its content, when not normal, makes markerStr or no marker.
@@ -670,6 +675,7 @@ type nodeStyle struct {
 	placeholder                   *Style
 	slider                        [3]*Style // ::slider-track, ::slider-fill and ::slider-thumb
 	fileButton                    *Style    // ::file-selector-button
+	pickerIcon                    *Style    // ::picker-icon of a select
 	// details is the style of the ::details-content of a details, with
 	// those of its pseudo-elements.
 	details *nodeStyle
@@ -794,7 +800,7 @@ func (bd *builder) buildNode(n *html.Node, parent *Style) []*Box {
 		return []*Box{b}
 	}
 	if b := bd.replaced(n, st); b != nil {
-		b.placeholder, b.fileButton = ns.placeholder, ns.fileButton
+		b.placeholder, b.fileButton, b.pickerIcon = ns.placeholder, ns.fileButton, ns.pickerIcon
 		if ns.slider != [3]*Style{} {
 			b.slider = &ns.slider
 		}
@@ -1661,6 +1667,12 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 				b.ctl = CtlRadio
 			}
 			b.intrW, b.intrH = 13*sc, 13*sc
+			if _, ok := getAttr(n, "switch"); ok && t == "checkbox" {
+				// A switch: longer in its inline direction, which the
+				// width is in the frame of its writing mode.
+				b.isSwitch = true
+				b.intrW = 22 * sc
+			}
 			b.noRatio = true // a natural size, not a ratio
 		case "submit", "reset", "button":
 			return nil // built as a button with a text child

@@ -2237,10 +2237,15 @@ func (l *layouter) replacedSize(b *Box, cbW, cbH float64) {
 			// These sizes are of the border box. A form control has a
 			// natural size, not a ratio.
 			if b.ctl == CtlSelect {
-				iw, ih = f.Width(b.imgURL)+28*st.scale, st.lineHeightPx(f.LineHeight())+4*st.scale
+				arrow := 28 * st.scale
+				if !b.selectArrow() {
+					// Without its ::picker-icon, the text and its padding.
+					arrow = b.bpH()
+				}
+				iw, ih = f.Width(b.imgURL)+arrow, st.lineHeightPx(f.LineHeight())+4*st.scale
 				if st.ContainSize&1 != 0 {
 					// Size containment: as wide as without options.
-					iw = max(0, st.CISW) + 28*st.scale
+					iw = max(0, st.CISW) + arrow
 				}
 				if st.AppearanceNone {
 					// Without its native look its content box is a
@@ -2367,6 +2372,24 @@ func (l *layouter) replacedSize(b *Box, cbW, cbH float64) {
 		w = b.clampW(wOf(ch), cbW)
 	}
 	b.w, b.h = max(0, w), max(0, ch)
+	if b.ctl == CtlSelect && st.AppearanceBase && b.img == nil {
+		// The base look of a select has min-inline-size
+		// calc-size(auto, max(size, 24px)) and min-block-size
+		// calc-size(auto, max(size, 24px, 1lh)), on its border box.
+		if st.MinWidth.Auto && st.MinWidth.Kw == css.KwNone && !st.MinWidth.CalcSize() {
+			b.w = max(b.w, 24*st.scale-b.bpH())
+		}
+		if st.MinHeight.Auto && st.MinHeight.Kw == css.KwNone && !st.MinHeight.CalcSize() {
+			lh := st.lineHeightPx(l.font(st).LineHeight())
+			b.h = max(b.h, max(24*st.scale, lh)-b.bpV())
+		}
+	}
+}
+
+// selectArrow tells whether a select shows its arrow: with its native
+// look always, with its base look when its ::picker-icon is shown.
+func (b *Box) selectArrow() bool {
+	return !b.st.AppearanceBase || b.pickerIcon == nil || b.pickerIcon.Display != "none"
 }
 
 // ---- list markers ----

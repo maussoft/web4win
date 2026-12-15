@@ -2182,6 +2182,10 @@ func (p *painter) replaced(b *Box) {
 		p.lines(p.l.textAreaLines(b))
 		p.popClip()
 	case CtlSelect:
+		if !b.selectArrow() {
+			textAt(b.ctlText, cr.X, cr)
+			break
+		}
 		textAt(b.ctlText, cr.X+2, Rect{cr.X, cr.Y, cr.W - 16*b.st.scale, cr.H})
 		// The arrow.
 		s := 4 * b.st.scale
@@ -2191,6 +2195,10 @@ func (p *painter) replaced(b *Box) {
 	case CtlCheckbox:
 		r := snapRect(b.borderBox())
 		if r.W <= 0 || r.H <= 0 {
+			break
+		}
+		if b.isSwitch {
+			p.switchControl(b, r)
 			break
 		}
 		if b.node == nil || !p.l.doc.IsChecked(b.node) {
@@ -2242,6 +2250,51 @@ func (p *painter) replaced(b *Box) {
 			p.emit(Op{Kind: OpFill, R: cr, Color: css.Color{R: 0x20, G: 0x20, B: 0x20, A: 255}})
 		}
 	}
+}
+
+// switchControl draws a checkbox with the switch attribute in its border
+// box r: a rounded track with a round thumb at its inline start when off,
+// at its inline end in the accent color when on.
+func (p *painter) switchControl(b *Box, r Rect) {
+	st := b.st
+	on := b.node != nil && p.l.doc.IsChecked(b.node)
+	alpha := uint8(255)
+	if b.node != nil && isDisabled(b.node) {
+		alpha = 0x66
+	}
+	gray := css.Color{R: 0x76, G: 0x76, B: 0x76, A: alpha}
+	white := css.Color{R: 255, G: 255, B: 255, A: 255}
+	blue := css.Color{R: 0x00, G: 0x75, B: 0xff, A: alpha}
+	short := min(r.W, r.H)
+	e := min(st.scale, short/2)
+	if on {
+		p.emit(Op{Kind: OpFill, R: r, Color: blue, Radius: short / 2})
+	} else {
+		p.emit(Op{Kind: OpFill, R: r, Color: gray, Radius: short / 2})
+		p.emit(Op{Kind: OpFill, R: Rect{r.X + e, r.Y + e, r.W - 2*e, r.H - 2*e}, Color: white, Radius: max(0, short/2-e)})
+	}
+	// The thumb, inset in the track.
+	in := 2 * e
+	d := max(0, short-2*in)
+	vertical := st.WritingMode != "" && st.WritingMode != "horizontal-tb"
+	// Whether the thumb is at the right or bottom end of the track.
+	end := on != (st.Direction == "rtl")
+	if st.WritingMode == "sideways-lr" {
+		end = !end // its inline start is at the bottom
+	}
+	x, y := r.X+in, r.Y+in
+	if end {
+		if vertical {
+			y = r.Bottom() - in - d
+		} else {
+			x = r.Right() - in - d
+		}
+	}
+	thumb := gray
+	if on {
+		thumb = white
+	}
+	p.emit(Op{Kind: OpEllipse, R: Rect{x, y, d, d}, Color: thumb})
 }
 
 // fileButton draws the button of a file input with content box cr, in the
