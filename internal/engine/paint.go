@@ -1135,27 +1135,43 @@ func (p *painter) group(b *Box, st *Style, ref Rect) func() {
 	}
 	p.emit(op)
 	return func() {
-		if ref.W <= 0 || ref.H <= 0 {
-			// A box of no size, as one whose content is all
-			// positioned: SVG filters are for what is drawn in it.
-			var r Rect
-			found := false
-			for _, op := range (*p.ops)[min(i+1, len(*p.ops)):] {
-				switch op.Kind {
-				case OpFill, OpImage, OpEllipse, OpStroke:
-				default:
+		// The bounding box of SVG filters is that of the box and what
+		// is drawn in it, as transformed children; a box of no size, as
+		// one whose content is all positioned, is only what is drawn in
+		// it, and its user space too.
+		drawn := (*p.ops)[min(i+1, len(*p.ops)):]
+		if !slices.ContainsFunc(fs, func(f Filter) bool { return f.Name == "url" }) {
+			drawn = nil
+		}
+		r, found := ref, ref.W > 0 && ref.H > 0
+		for _, op := range drawn {
+			or := op.R
+			switch op.Kind {
+			case OpFill, OpImage, OpEllipse, OpStroke:
+			case OpPoly:
+				if len(op.Pts) == 0 {
 					continue
 				}
-				if found {
-					r = r.Union(op.R)
-				} else {
-					r, found = op.R, true
+				or = Rect{op.Pts[0].X, op.Pts[0].Y, 0, 0}
+				for _, pt := range op.Pts[1:] {
+					or = or.Union(Rect{pt.X, pt.Y, 0, 0})
 				}
+			default:
+				continue
 			}
-			for k := range fs {
-				if found && fs[k].Name == "url" {
-					fs[k].Box = r
-				}
+			if found {
+				r = r.Union(or)
+			} else {
+				r, found = or, true
+			}
+		}
+		for k := range fs {
+			switch {
+			case !found || fs[k].Name != "url":
+			case ref.W > 0 && ref.H > 0:
+				fs[k].Bounds = r
+			default:
+				fs[k].Box = r
 			}
 		}
 		p.emit(Op{Kind: OpLayerEnd, Width: st.Opacity})

@@ -600,6 +600,9 @@ func scaleOps(ops []Op, k, dx, dy float64) []Op {
 			}
 			f.X, f.Y = f.X*k, f.Y*k
 			f.Box = mapRect(t, f.Box)
+			if f.Bounds.W > 0 && f.Bounds.H > 0 {
+				f.Bounds = mapRect(t, f.Bounds)
+			}
 			if f.Scale <= 0 {
 				f.Scale = 1
 			}

@@ -35,6 +35,9 @@ type Filter struct {
 	SVG   *svg.Filter
 	Box   Rect
 	Scale float64
+	// url: the bounding box, of the box and what is drawn in it, as
+	// transformed children, in page coordinates; zero for Box.
+	Bounds Rect
 }
 
 // parseFilters parses a value of filter that validFuncList accepts. A
@@ -330,8 +333,12 @@ func (f *Filter) space(ox, oy float64, tainted bool) svg.Space {
 	if sc <= 0 {
 		sc = 1
 	}
+	bb := [4]float64{0, 0, f.Box.W / sc, f.Box.H / sc}
+	if b := f.Bounds; b.W > 0 && b.H > 0 {
+		bb = [4]float64{(b.X - f.Box.X) / sc, (b.Y - f.Box.Y) / sc, b.W / sc, b.H / sc}
+	}
 	return svg.Space{
-		BBox: [4]float64{0, 0, f.Box.W / sc, f.Box.H / sc},
+		BBox: bb,
 		VW:   f.Box.W / sc, VH: f.Box.H / sc,
 		A: sc, D: sc, C: f.Box.X - ox, F: f.Box.Y - oy,
 		Tainted: tainted, Color: f.Color,

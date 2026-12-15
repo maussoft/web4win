@@ -307,6 +307,9 @@ func translateFilters(fs []Filter, dx, dy float64) []Filter {
 	out := slices.Clone(fs)
 	for i := range out {
 		out[i].Box = out[i].Box.Translate(dx, dy)
+		if out[i].Bounds.W > 0 && out[i].Bounds.H > 0 {
+			out[i].Bounds = out[i].Bounds.Translate(dx, dy)
+		}
 	}
 	return out
 }
