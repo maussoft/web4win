@@ -75,6 +75,24 @@ func (w *svgWriter) root() *xhtml.Node {
 	return w.d.Root
 }
 
+// animTime returns the time that the animations of the document are
+// taken at, from the temporal media fragment of the URL of an SVG image;
+// nil to take them at rest.
+func (w *svgWriter) animTime() *float64 {
+	for c := w.d.Root.FirstChild; c != nil; c = c.NextSibling {
+		if c.Type != xhtml.ElementNode {
+			continue
+		}
+		if v := attrOf(c, svg.TimeAttr); v != "" {
+			if f, err := strconv.ParseFloat(v, 64); err == nil {
+				return &f
+			}
+		}
+		break
+	}
+	return nil
+}
+
 // base returns the base URL of the references of the elements written.
 func (w *svgWriter) base() string {
 	if w.ext != nil {
@@ -374,7 +392,7 @@ func (w *svgWriter) props(c *xhtml.Node, env svgEnv) (map[string]string, svgEnv)
 		}
 		props[p] = strings.TrimSpace(m.d.Value)
 	}
-	if an := svgAnimations(c); an != nil {
+	if an := svgAnimations(c, w.animTime()); an != nil {
 		for p, v := range an.vals {
 			if _, ok := svgProps[p]; ok || slices.Contains(svgCSSProps, p) {
 				if p == "d" {
@@ -733,7 +751,7 @@ func (w *svgWriter) attrs(c *xhtml.Node, props map[string]string, env svgEnv, ro
 	transform, motion := "", ""
 	parentFS := env.fs
 	fs := w.ownFontSize(c, props, env.fs)
-	if an := svgAnimations(c); an != nil && !root {
+	if an := svgAnimations(c, w.animTime()); an != nil && !root {
 		// What is animated replaces the attribute.
 		own = slices.Clone(own)
 		for k, v := range an.vals {
@@ -742,6 +760,9 @@ func (w *svgWriter) attrs(c *xhtml.Node, props map[string]string, env svgEnv, ro
 		}
 		if an.motion != "" {
 			motion = an.motion
+		}
+		if an.motionPath != nil {
+			motion = w.motionAlong(an.motionPath, an.motionAt, env)
 		}
 	}
 	for _, a := range own {
@@ -1589,6 +1610,64 @@ func (w *svgWriter) markers(c *xhtml.Node, attrs [][2]string, env svgEnv) {
 	}
 }
 
+// markerInside tells whether all that the marker m draws is shapes that
+// are filled only, inside its viewport view (x, y, width and height in
+// the units of its content), which then need not clip them: a clip on
+// an edge would make it lighter. env is the environment of its content,
+// inherited the properties it inherits, stroke its own.
+func (w *svgWriter) markerInside(m *xhtml.Node, env svgEnv, inherited map[string]string, stroke string, view [4]float64) bool {
+	if stroke == "" {
+		stroke = inherited["stroke"]
+	}
+	none := func(v string) bool {
+		v = strings.ToLower(strings.TrimSpace(v))
+		return v == "" || v == "none"
+	}
+	n := 0
+	for k := m.FirstChild; k != nil; k = k.NextSibling {
+		switch k.Type {
+		case xhtml.ElementNode:
+		case xhtml.TextNode:
+			if strings.TrimSpace(k.Data) != "" {
+				return false
+			}
+			continue
+		default:
+			continue
+		}
+		if k.Namespace != "svg" || !svgShapes[k.Data] {
+			return false
+		}
+		props, kenv := w.props(k, env)
+		// Not written out for a clip path of its own, which w.attrs
+		// would do.
+		if !none(props["clip-path"]) || !none(attrOf(k, "clip-path")) {
+			return false
+		}
+		attrs := w.attrs(k, props, kenv, false)
+		s := stroke
+		for _, a := range attrs {
+			switch a[0] {
+			case "stroke":
+				s = a[1]
+			case "transform", "filter", "marker", "marker-start", "marker-mid", "marker-end", "clip-path", "mask":
+				if !none(a[1]) {
+					return false
+				}
+			}
+		}
+		if !none(s) {
+			return false
+		}
+		x, y, bw, bh, ok := svgBBox(k.Data, attrs)
+		if !ok || x < view[0] || y < view[1] || x+bw > view[0]+view[2] || y+bh > view[1]+view[3] {
+			return false
+		}
+		n++
+	}
+	return n > 0
+}
+
 // marker writes the marker m at the vertex v of a shape whose stroke is
 // sw wide.
 func (w *svgWriter) marker(m *xhtml.Node, v svg.Vertex, sw float64, start bool, shape svgEnv) {
@@ -1671,7 +1750,8 @@ func (w *svgWriter) marker(m *xhtml.Node, v svg.Vertex, sw float64, start bool, 
 	kenv.ctm = strings.TrimSpace(shape.ctm + " " + t)
 	var outer [][2]string
 	outer = append(outer, [2]string{"transform", t})
-	if ov := strings.ToLower(get("overflow")); ov != "visible" && ov != "auto" {
+	view := [4]float64{vbx, vby, mw / sx, mh / sy} // the viewport in the units of the content
+	if ov := strings.ToLower(get("overflow")); ov != "visible" && ov != "auto" && !w.markerInside(m, kenv, inherited, get("stroke"), view) {
 		w.ids++
 		id := fmt.Sprintf("w4w-marker-%d", w.ids)
 		fmt.Fprintf(&w.b, `<clipPath id="%s"><rect x="0" y="0" width="%s" height="%s" transform="%s"/></clipPath>`, id, numStr(mw), numStr(mh), html.EscapeString(t))

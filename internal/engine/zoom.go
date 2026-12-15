@@ -43,7 +43,7 @@ func (s *Style) zoomed(z float64) *Style {
 	for _, p := range []*float64{&c.scale, &c.vw, &c.vh, &c.rootSize, &c.rootLH, &c.cqW, &c.cqH,
 		&c.FontSize, &c.LineHeight, &c.StrokeW, &c.LetterSpacing, &c.WordSpacing, &c.lsAbs, &c.wsAbs,
 		&c.BorderSpacing, &c.BorderSpacingV, &c.OutlineW, &c.OutlineOffset, &c.posShift,
-		&c.OvClip.Margin, &c.Cols.RuleW, &c.Cols.ruleWComp} {
+		&c.OvClip.Margin} {
 		*p *= z
 	}
 	for _, a := range []*[4]float64{&c.BorderWidth, &c.computedBorderW, &c.rootFont} {

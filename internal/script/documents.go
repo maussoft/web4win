@@ -117,14 +117,6 @@ func (p *Page) adoptKids(kids []*html.Node) {
 	}
 }
 
-// rootOf returns the top of the tree that n is in.
-func rootOf(n *html.Node) *html.Node {
-	for n.Parent != nil {
-		n = n.Parent
-	}
-	return n
-}
-
 // subdocOf returns the other document that n is in, or nil.
 func (p *Page) subdocOf(n *html.Node) *subdoc {
 	if p.docs.info == nil {
@@ -209,7 +201,7 @@ func (p *Page) installDocuments(n *goja.Object) {
 		x, d := must(c, 0), must(c, 1)
 		if x.Parent != nil && p.docOf(x) != d {
 			p.changedNode(x.Parent)
-			x.Parent.RemoveChild(x)
+			p.removeChild(x)
 		}
 		p.setOwner(x, d)
 		return p.wrap(x)
@@ -263,7 +255,7 @@ func (p *Page) installDocuments(n *goja.Object) {
 		}
 		kids := p.parseFragment(str(c, 1), body)
 		for _, k := range kids {
-			body.AppendChild(k)
+			p.insertChild(body, k, nil)
 		}
 		p.adopted(kids)
 		d.dirty = true
@@ -283,7 +275,7 @@ func (p *Page) installDocuments(n *goja.Object) {
 		p.removeChildren(d.root)
 		for k := root.FirstChild; k != nil; k = root.FirstChild {
 			root.RemoveChild(k)
-			d.root.AppendChild(k)
+			p.insertChild(d.root, k, nil)
 		}
 		d.ctype, d.dirty = "text/html", true
 		p.setOwner(d.root, d.root)
@@ -613,70 +605,6 @@ func attrValOK(n *html.Node, k string) (string, bool) {
 		}
 	}
 	return "", false
-}
-
-// checkDocumentChild throws when x may not go in parent before before: a
-// document has at most one element and one doctype, before the element,
-// and no text.
-func (p *Page) checkDocumentChild(parent, x, before *html.Node) {
-	fail := func() { panic(domError(p.vm, "HierarchyRequestError", "the document cannot have that child")) }
-	if !p.isDocument(parent) {
-		if x.Type == html.DoctypeNode {
-			fail()
-		}
-		return
-	}
-	hasElement := func(skip *html.Node) bool {
-		for c := parent.FirstChild; c != nil; c = c.NextSibling {
-			if c.Type == html.ElementNode && c != skip {
-				return true
-			}
-		}
-		return false
-	}
-	doctypeAfter := func() bool {
-		for c := before; c != nil; c = c.NextSibling {
-			if c.Type == html.DoctypeNode {
-				return true
-			}
-		}
-		return false
-	}
-	switch x.Type {
-	case html.TextNode:
-		fail()
-	case html.ElementNode:
-		if hasElement(x) || doctypeAfter() {
-			fail()
-		}
-	case html.DoctypeNode:
-		for c := parent.FirstChild; c != nil; c = c.NextSibling {
-			if c.Type == html.DoctypeNode && c != x {
-				fail()
-			}
-		}
-		for c := parent.FirstChild; c != nil && c != before; c = c.NextSibling {
-			if c.Type == html.ElementNode {
-				fail()
-			}
-		}
-	case html.DocumentNode:
-		if p.isDocument(x) {
-			return
-		}
-		elems := 0
-		for c := x.FirstChild; c != nil; c = c.NextSibling {
-			switch c.Type {
-			case html.ElementNode:
-				elems++
-			case html.TextNode:
-				fail()
-			}
-		}
-		if elems > 1 || elems == 1 && (hasElement(nil) || doctypeAfter()) {
-			fail()
-		}
-	}
 }
 
 // formDoc returns the document of the engine that holds the state of the

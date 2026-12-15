@@ -84,8 +84,8 @@ func (p *Page) install() {
 			return vm.ToValue("http://www.w3.org/2000/svg")
 		case "math":
 			return vm.ToValue("http://www.w3.org/1998/Math/MathML")
-		case "-", "null":
-			return goja.Null() // no namespace
+		case noNamespace:
+			return goja.Null()
 		}
 		return vm.ToValue(must(c, 0).Namespace)
 	})
@@ -93,9 +93,7 @@ func (p *Page) install() {
 	set("setData", func(c goja.FunctionCall) goja.Value {
 		x := must(c, 0)
 		if x.Type == html.TextNode || x.Type == html.CommentNode {
-			x.Data = str(c, 1)
-			p.sheetChanged(x.Parent, false)
-			p.changedNode(x)
+			p.replaceData(x, 0, -1, str(c, 1))
 		}
 		return goja.Undefined()
 	})
@@ -156,8 +154,8 @@ func (p *Page) install() {
 	// Making and moving nodes.
 	set("create", func(c goja.FunctionCall) goja.Value {
 		name, ns := str(c, 0), str(c, 1)
-		if !validName(name) {
-			panic(domError(vm, "InvalidCharacterError", "the name of the element is not valid"))
+		if !xmlName(name) {
+			panic(domError(vm, "InvalidCharacterError", "'"+name+"' is not a valid name"))
 		}
 		e := &html.Node{Type: html.ElementNode}
 		switch ns {
@@ -175,6 +173,44 @@ func (p *Page) install() {
 		}
 		return wrap(e)
 	})
+	set("createNS", func(c goja.FunctionCall) goja.Value {
+		// createElementNS: the name keeps its prefix and its case.
+		var ns *string
+		if v := c.Argument(0); !goja.IsNull(v) && !goja.IsUndefined(v) && v.String() != "" {
+			s := v.String()
+			ns = &s
+		}
+		name := str(c, 1)
+		qualifiedName(vm, ns, name)
+		e := &html.Node{Type: html.ElementNode, Data: name, Namespace: noNamespace}
+		if ns != nil {
+			switch *ns {
+			case nsXHTML:
+				e.Namespace, e.DataAtom = "", atom.Lookup([]byte(name))
+			case "http://www.w3.org/2000/svg":
+				e.Namespace = "svg"
+			case "http://www.w3.org/1998/Math/MathML":
+				e.Namespace = "math"
+			default:
+				e.Namespace = *ns
+			}
+		}
+		return wrap(e)
+	})
+	set("qname", func(c goja.FunctionCall) goja.Value {
+		// Checks a namespace and a qualified name; returns the prefix and
+		// the local name.
+		var ns *string
+		if v := c.Argument(0); !goja.IsNull(v) && !goja.IsUndefined(v) && v.String() != "" {
+			s := v.String()
+			ns = &s
+		}
+		prefix, local := qualifiedName(vm, ns, str(c, 1))
+		if prefix == "" {
+			return vm.NewArray(goja.Null(), local)
+		}
+		return vm.NewArray(prefix, local)
+	})
 	set("createText", func(c goja.FunctionCall) goja.Value {
 		return wrap(&html.Node{Type: html.TextNode, Data: str(c, 0)})
 	})
@@ -190,14 +226,7 @@ func (p *Page) install() {
 		return c.Argument(1)
 	})
 	set("remove", func(c goja.FunctionCall) goja.Value {
-		x := must(c, 0)
-		if x.Parent != nil {
-			if p.inDocument(x) {
-				p.sheetChanged(x, true)
-			}
-			p.changedNode(x.Parent)
-			x.Parent.RemoveChild(x)
-		}
+		p.detach(must(c, 0))
 		return goja.Undefined()
 	})
 	set("clone", func(c goja.FunctionCall) goja.Value {
@@ -223,15 +252,13 @@ func (p *Page) install() {
 	set("setText", func(c goja.FunctionCall) goja.Value {
 		x := must(c, 0)
 		if x.Type == html.TextNode || x.Type == html.CommentNode {
-			x.Data = str(c, 1)
-			p.sheetChanged(x.Parent, false)
-			p.changedNode(x)
+			p.replaceData(x, 0, -1, str(c, 1))
 			return goja.Undefined()
 		}
 		p.sheetChanged(x, true)
 		p.removeChildren(x)
 		if s := str(c, 1); s != "" {
-			x.AppendChild(&html.Node{Type: html.TextNode, Data: s})
+			p.insertChild(x, &html.Node{Type: html.TextNode, Data: s}, nil)
 		}
 		p.changedNode(x)
 		return goja.Undefined()
@@ -261,7 +288,7 @@ func (p *Page) install() {
 		p.sheetChanged(x, true)
 		p.removeChildren(x)
 		for _, k := range kids {
-			x.AppendChild(k)
+			p.insertChild(x, k, nil)
 		}
 		p.changedNode(x)
 		p.adopted(kids)
@@ -280,13 +307,13 @@ func (p *Page) install() {
 		for _, k := range kids {
 			switch where {
 			case "beforebegin":
-				x.Parent.InsertBefore(k, x)
+				p.insertChild(x.Parent, k, x)
 			case "afterbegin":
-				x.InsertBefore(k, x.FirstChild)
+				p.insertChild(x, k, x.FirstChild)
 			case "beforeend":
-				x.AppendChild(k)
+				p.insertChild(x, k, nil)
 			case "afterend":
-				x.Parent.InsertBefore(k, x.NextSibling)
+				p.insertChild(x.Parent, k, x.NextSibling)
 			default:
 				panic(domError(vm, "SyntaxError", "insertAdjacentHTML takes beforebegin, afterbegin, beforeend or afterend"))
 			}
@@ -295,10 +322,10 @@ func (p *Page) install() {
 		// insert each before the next one's place, so go again in order.
 		if where == "afterbegin" || where == "afterend" {
 			for i := len(kids) - 1; i > 0; i-- {
-				kids[i].Parent.RemoveChild(kids[i])
+				p.removeChild(kids[i])
 			}
 			for i := 1; i < len(kids); i++ {
-				kids[i-1].Parent.InsertBefore(kids[i], kids[i-1].NextSibling)
+				p.insertChild(kids[i-1].Parent, kids[i], kids[i-1].NextSibling)
 			}
 		}
 		for _, k := range kids {
@@ -604,6 +631,7 @@ func (p *Page) install() {
 
 	vm.Set("__userAgent", fetch.UserAgent)
 	vm.Set("__platform", map[string]string{"windows": "Win32", "linux": "Linux x86_64", "darwin": "MacIntel"}[runtime.GOOS])
+	p.installRanges(n)
 	p.installTimers(n)
 	p.installNet(n)
 	p.installDocuments(n)
@@ -780,7 +808,7 @@ func (p *Page) templateContent(n *html.Node) *html.Node {
 	}
 	f := &html.Node{Type: html.DocumentNode, Data: "#fragment"}
 	for k := n.FirstChild; k != nil; k = n.FirstChild {
-		n.RemoveChild(k)
+		p.removeChild(k)
 		f.AppendChild(k)
 	}
 	p.contents[n] = f
@@ -819,46 +847,31 @@ func (p *Page) parseFragment(s string, ctx *html.Node) []*html.Node {
 
 func (p *Page) removeChildren(n *html.Node) {
 	for k := n.FirstChild; k != nil; k = n.FirstChild {
-		n.RemoveChild(k)
+		p.removeChild(k)
 	}
 }
 
 // insert puts x in parent before before, or last.
 func (p *Page) insert(parent, x, before *html.Node) {
-	vm := p.vm
-	if parent.Type != html.ElementNode && parent.Type != html.DocumentNode {
-		panic(domError(vm, "HierarchyRequestError", "the node cannot have children"))
-	}
-	for a := parent; a != nil; a = a.Parent {
-		if a == x {
-			panic(domError(vm, "HierarchyRequestError", "the node would contain itself"))
-		}
-	}
-	if before != nil && before.Parent != parent {
-		panic(domError(vm, "NotFoundError", "the node before which to insert is not a child"))
-	}
+	p.checkInsert(parent, x, before)
 	if before == x {
 		before = x.NextSibling
 	}
 	var kids []*html.Node
-	p.checkDocumentChild(parent, x, before)
 	if x.Type == html.DocumentNode {
-		if p.isDocument(x) {
-			panic(domError(vm, "HierarchyRequestError", "a document cannot be inserted"))
-		}
 		for k := x.FirstChild; k != nil; k = x.FirstChild {
-			x.RemoveChild(k)
+			p.removeChild(k)
 			kids = append(kids, k)
 		}
 	} else {
 		if x.Parent != nil {
 			p.changedNode(x.Parent)
-			x.Parent.RemoveChild(x)
+			p.removeChild(x)
 		}
 		kids = []*html.Node{x}
 	}
 	for _, k := range kids {
-		parent.InsertBefore(k, before)
+		p.insertChild(parent, k, before)
 	}
 	if p.inDocument(parent) {
 		for _, k := range kids {

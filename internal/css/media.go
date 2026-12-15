@@ -1,6 +1,7 @@
 package css
 
 import (
+	"math"
 	"strings"
 )
 
@@ -42,7 +43,7 @@ func MatchMedia(q string, env MediaEnv) bool {
 }
 
 func matchList(q string, env MediaEnv) bool {
-	q = strings.TrimSpace(strings.ToLower(q))
+	q = strings.TrimSpace(asciiLower(q))
 	if q == "" {
 		return true
 	}
@@ -276,18 +277,19 @@ func mqFeature(inner string, env MediaEnv) tri {
 		if !hasVal {
 			return triOf(have != 0)
 		}
-		n, unit, ok := splitNumber(val)
-		if !ok || unit != "" || n != float64(int(n)) || n < 0 {
+		n, ok := mqNumber(val)
+		if !ok || n != math.Trunc(n) {
 			return triUnknown
 		}
-		return triOf(int(n) == have)
+		return triOf(n == float64(have))
 	}
+	// A negative value is valid, and compares as any other.
 	minInt := func(have int, max bool) tri {
 		if !hasVal {
 			return triUnknown
 		}
-		n, unit, ok := splitNumber(val)
-		if !ok || unit != "" || n != float64(int(n)) || n < 0 {
+		n, ok := mqNumber(val)
+		if !ok || n != math.Trunc(n) {
 			return triUnknown
 		}
 		if max {
@@ -381,19 +383,15 @@ func mqFeature(inner string, env MediaEnv) tri {
 		if !hasVal {
 			return triOf(name == "resolution")
 		}
-		n, unit, ok := splitNumber(val)
-		if !ok {
-			return triUnknown
-		}
 		pixelRatio := strings.Contains(name, "pixel-ratio")
-		switch {
-		case pixelRatio && unit == "":
-		case !pixelRatio && (unit == "dppx" || unit == "x"):
-		case !pixelRatio && unit == "dpi":
-			n /= 96
-		case !pixelRatio && unit == "dpcm":
-			n = n * 2.54 / 96
-		default:
+		var n float64
+		var ok bool
+		if pixelRatio {
+			n, ok = mqNumber(val)
+		} else {
+			n, ok = mqResolution(val)
+		}
+		if !ok {
 			return triUnknown
 		}
 		switch {
@@ -443,25 +441,85 @@ func mqLength(s string, env MediaEnv) (float64, bool) {
 	return l.Px, true
 }
 
-// mqRatio parses a <ratio>: a number, or two numbers with a slash.
+// mqRatio parses a <ratio>: a number, or two numbers with a slash, each
+// of which can be a math function. A ratio over 0, 0/0 too, is infinite.
 func mqRatio(s string) (float64, bool) {
-	a, b, slash := strings.Cut(s, "/")
-	n, unit, ok := splitNumber(strings.TrimSpace(a))
-	if !ok || unit != "" || n < 0 {
+	a, b, slash := cutTop(s, '/')
+	n, ok := mqNumber(a)
+	if !ok || n < 0 {
 		return 0, false
 	}
 	d := 1.0
 	if slash {
-		var u string
-		d, u, ok = splitNumber(strings.TrimSpace(b))
-		if !ok || u != "" || d < 0 {
+		d, ok = mqNumber(b)
+		if !ok || d < 0 {
 			return 0, false
 		}
 	}
 	if d == 0 {
-		return 0, false
+		return math.Inf(1), true
 	}
 	return n / d, true
+}
+
+// cutTop cuts s around the first sep outside parentheses.
+func cutTop(s string, sep byte) (before, after string, found bool) {
+	depth := 0
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '(':
+			depth++
+		case ')':
+			depth--
+		case sep:
+			if depth == 0 {
+				return strings.TrimSpace(s[:i]), strings.TrimSpace(s[i+1:]), true
+			}
+		}
+	}
+	return strings.TrimSpace(s), "", false
+}
+
+// mqNumber parses a number, or a math function that gives one; the
+// font-relative units in it are those of the initial font.
+func mqNumber(s string) (float64, bool) {
+	s = strings.TrimSpace(s)
+	if n, unit, ok := splitNumber(s); ok && unit == "" && len(s) > 0 {
+		return n, true
+	}
+	// A percentage has nothing to resolve against.
+	if name, _, ok := Func(s); ok && IsMathFunc(name) && !strings.Contains(s, "%") {
+		if d, ok := EvalMath(s, initialFontUnits); ok && d.Unit == "" && !math.IsNaN(d.V) {
+			return d.V, true
+		}
+	}
+	return 0, false
+}
+
+// mqResolution parses a <resolution> in dppx.
+func mqResolution(s string) (float64, bool) {
+	s = strings.TrimSpace(s)
+	n, unit, ok := splitNumber(s)
+	if !ok {
+		if name, _, isFunc := Func(s); isFunc && IsMathFunc(name) && !strings.Contains(s, "%") {
+			var d Dim
+			if d, ok = EvalMath(s, initialFontUnits); ok {
+				n, unit = d.V, d.Unit
+			}
+		}
+	}
+	if !ok {
+		return 0, false
+	}
+	switch unit {
+	case "dppx", "x":
+		return n, true
+	case "dpi":
+		return n / 96, true
+	case "dpcm":
+		return n * 2.54 / 96, true
+	}
+	return 0, false
 }
 
 // matchRange evaluates the range form of a feature, such as
@@ -494,6 +552,13 @@ func matchRange(s string, env MediaEnv) tri {
 			i = j
 		}
 	}
+	// A ratio with spaces around its slash is one value.
+	for i := 1; i+1 < len(toks); i++ {
+		if toks[i] == "/" {
+			toks = append(append(toks[:i-1:i-1], toks[i-1]+"/"+toks[i+1]), toks[i+2:]...)
+			i--
+		}
+	}
 	if len(toks) != 3 && len(toks) != 5 {
 		return triUnknown
 	}
@@ -508,11 +573,19 @@ func matchRange(s string, env MediaEnv) tri {
 		feat = 2
 	}
 	var have float64
+	parse := func(s string) (float64, bool) { return mqLength(s, env) }
 	switch toks[feat] {
 	case "width", "device-width":
 		have = env.Width
 	case "height", "device-height":
 		have = env.Height
+	case "aspect-ratio", "device-aspect-ratio":
+		if env.Height == 0 {
+			return triUnknown
+		}
+		have, parse = env.Width/env.Height, mqRatio
+	case "resolution":
+		have, parse = 1, mqResolution
 	default:
 		return triUnknown
 	}
@@ -520,7 +593,7 @@ func matchRange(s string, env MediaEnv) tri {
 		if k == feat {
 			return have, true
 		}
-		return mqLength(toks[k], env)
+		return parse(toks[k])
 	}
 	if len(toks) == 5 {
 		// Both operators point the same way.
@@ -557,4 +630,15 @@ func matchRange(s string, env MediaEnv) tri {
 		}
 	}
 	return result
+}
+
+// asciiLower lowers the case of the ASCII letters of s only, as CSS
+// matches keywords: İ does not become i.
+func asciiLower(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r >= 'A' && r <= 'Z' {
+			return r + 'a' - 'A'
+		}
+		return r
+	}, s)
 }

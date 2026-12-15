@@ -9,6 +9,7 @@ import (
 	"image/color"
 	"image/draw"
 	"math"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -152,17 +153,25 @@ func (f *Font) HasGlyph(r rune) bool {
 }
 
 // dropIgnorable removes the invisible format characters, such as the zero
-// width joiner, which the Go fonts lack and would draw as a box.
+// width joiner, and the variation selectors, which the Go fonts lack and
+// would draw as a box.
 func dropIgnorable(s string) string {
-	if !strings.ContainsFunc(s, ignorable) {
+	drop := func(r rune) bool { return ignorable(r) || variationSelector(r) }
+	if !strings.ContainsFunc(s, drop) {
 		return s
 	}
 	return strings.Map(func(r rune) rune {
-		if ignorable(r) {
+		if drop(r) {
 			return -1
 		}
 		return r
 	}, s)
+}
+
+// variationSelector tells whether r selects a variant of the character
+// before it, which text that is not shaped leaves out.
+func variationSelector(r rune) bool {
+	return r >= 0xfe00 && r <= 0xfe0f || r >= 0xe0100 && r <= 0xe01ef || r >= 0x180b && r <= 0x180d || r == 0x180f
 }
 
 func ignorable(r rune) bool {
@@ -277,10 +286,14 @@ func (fs *Fonts) Font(d engine.FontDesc) engine.Font {
 	k := key.String() + "/" + name + "/" + strconv.FormatFloat(size, 'f', -1, 64)
 	if len(parts) > 0 {
 		k += "/" + d.Features + "/" + d.Variations + "/" + d.Lang + "/" + strconv.Itoa(d.Weight) + "/" + strconv.FormatFloat(d.Stretch, 'f', -1, 64) +
-			"/" + strconv.FormatBool(d.Italic) + strconv.FormatFloat(d.Oblique, 'f', -1, 64) + "/" + strconv.FormatFloat(d.OpticalSize, 'f', -1, 64)
+			"/" + strconv.FormatBool(d.Italic) + strconv.FormatFloat(d.Oblique, 'f', -1, 64) + "/" + strconv.FormatFloat(d.OpticalSize, 'f', -1, 64) +
+			"/" + strconv.FormatBool(d.Upright)
 	}
 	if d.AdjustMetric != "" {
 		k += "/" + d.AdjustMetric + strconv.FormatFloat(d.Adjust, 'f', -1, 64)
+	}
+	if d.Emoji != "" {
+		k += "/" + d.Emoji
 	}
 	if f, ok := fs.cache[k]; ok {
 		return f
@@ -369,7 +382,7 @@ func (fs *Fonts) Font(d engine.FontDesc) engine.Font {
 		primary = goFace
 		ulPos, ulThick, ulOK = otUnderline(faces[name], goSize)
 	}
-	chain.primary = primary
+	chain.primary, chain.emoji = primary, d.Emoji
 	var face font.Face = goFace
 	if fs.System != nil {
 		sys, found := fs.System, map[rune]font.Face{}
@@ -606,6 +619,50 @@ type chainFace struct {
 	// fallback returns a face of another font that has a character, or
 	// nil; it is nil itself when there are no other fonts.
 	fallback func(rune) font.Face
+	emoji    string // font-variant-emoji, see engine.FontDesc
+}
+
+// pickNext is pick for the character r followed by next: of an emoji,
+// the first face that draws it in the presentation asked for, by a
+// variation selector, font-variant-emoji or else Unicode, is picked.
+func (f chainFace) pickNext(r, next rune) font.Face {
+	face := f.pick(r)
+	var color bool
+	switch {
+	case next == 0xfe0f:
+		color = true
+	case next == 0xfe0e:
+	case !inRanges(emojiRanges, r):
+		return face
+	case f.emoji == "emoji":
+		color = true
+	case f.emoji == "text":
+	default:
+		color = inRanges(emojiPresentationRanges, r)
+	}
+	if t, ok := face.(*tsFace); ok && t.colored(r) == color || !ok && !color {
+		return face
+	}
+	for i, c := range f.faces {
+		if w := f.webs[i]; w != nil && !w.Covers(r) {
+			continue
+		}
+		if t, ok := c.(*tsFace); ok && t.has(r) && t.colored(r) == color {
+			return c
+		}
+		if _, ok := c.(*tsFace); !ok && !color {
+			if _, ok := c.GlyphAdvance(r); ok {
+				return c
+			}
+		}
+	}
+	return face
+}
+
+// inRanges tells whether r is in one of the sorted ranges.
+func inRanges(ranges [][2]rune, r rune) bool {
+	i := sort.Search(len(ranges), func(i int) bool { return ranges[i][1] >= r })
+	return i < len(ranges) && ranges[i][0] <= r
 }
 
 func (f chainFace) pick(r rune) font.Face {
@@ -672,6 +729,15 @@ type synthFace struct {
 
 // skew is the slant of a synthesized italic: a quarter of the height.
 const skew = 0.25
+
+// synthSlant is the slant of a synthesized italic for d: skew, or that
+// of the angle of font-style: oblique other than the default 14 degrees.
+func synthSlant(d engine.FontDesc) float64 {
+	if !d.Italic || d.Oblique == 0 || d.Oblique == 14 {
+		return skew
+	}
+	return math.Tan(d.Oblique * math.Pi / 180)
+}
 
 func (f synthFace) Glyph(dot fixed.Point26_6, r rune) (image.Rectangle, image.Image, image.Point, fixed.Int26_6, bool) {
 	dr, m, mp, adv, ok := f.Face.Glyph(dot, r)
@@ -1570,6 +1636,10 @@ func drawText(dst draw.Image, f *Font, op engine.Op, sx, sy float64) {
 		Dot: fixed.Point26_6{X: fixed.Int26_6(math.Round(op.X-sx) * 64), Y: fixed.Int26_6(math.Round(op.Y-sy) * 64)}}
 	if f.fine {
 		d.Dot.X = fixed.Int26_6(math.Round((op.X - sx) * 64))
+	}
+	if f.by.Upright {
+		// Placed at fractions of a pixel down the page, see tsFace.draw.
+		d.Dot.Y = fixed.Int26_6(math.Round((op.Y - sy) * 64))
 	}
 	if mask != nil {
 		d.Dst, d.Src = mask, image.Opaque

@@ -7,13 +7,6 @@ css/css-overflow/line-clamp/line-clamp-auto-with-ruby-005.tentative.html
 css/css-overflow/line-clamp/line-clamp-form-select-001.tentative.html
 css/css-overflow/line-clamp/line-clamp-with-text-overflow-grapheme-001.html
 css/css-overflow/margin-block-end-scroll-area-001.html
-css/css-overflow/overflow-clip-margin-svg.html
-css/css-overflow/overflow-clip-x-visible-y-svg.html
-css/css-overflow/overflow-clip-y-visible-x-svg.html
-css/css-overflow/paint-containment-svg.html
-css/css-overflow/rounded-overflow-clip-visible.html
-css/css-overflow/rounded-overflow-visible-clip.html
 css/css-overflow/scroll-markers/scroll-marker-group-016.html
-css/css-overflow/scroll-markers/scroll-marker-selection-in-2d.html
 css/css-overflow/scrollbar-gutter-root-both-edges.html
 css/css-overflow/text-overflow-ellipsis-bidi-grapheme-001.html

@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"weak"
 
 	"github.com/dop251/goja"
 	"github.com/maussoft/web4win/internal/engine"
@@ -82,6 +83,9 @@ type Page struct {
 	written       map[*html.Node]string // by document.write, to go after the script
 	session       *store
 	docs          documents // the other documents, see documents.go
+
+	ranges []weak.Pointer[liveRange] // see range.go
+	iters  []weak.Pointer[nodeIter]
 
 	timers  map[int]*time.Timer
 	nextID  int
