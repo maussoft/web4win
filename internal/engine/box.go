@@ -960,7 +960,7 @@ func (bd *builder) firstLetter(kids []*Box, parent *Box, fl *Style) ([]*Box, boo
 				// Punctuation alone is the first letter.
 				return kids, true
 			}
-			pre, letter, post, ok := splitFirstLetter(k.text)
+			pre, letter, post, ok := splitFirstLetter(k.text, langOf(k.st))
 			onlyPunct := false
 			if !ok {
 				if strings.TrimSpace(k.text) == "" {
@@ -1053,9 +1053,10 @@ func (bd *builder) firstLetter(kids []*Box, parent *Box, fl *Style) ([]*Box, boo
 	return kids, false
 }
 
-// splitFirstLetter splits text into the white space before the first
-// letter, the letter with its punctuation, and the rest.
-func splitFirstLetter(text string) (pre, letter, post string, ok bool) {
+// splitFirstLetter splits text in language lang into the white space
+// before the first letter, the letter with its punctuation, and the rest.
+// In Dutch the digraph IJ is one letter.
+func splitFirstLetter(text, lang string) (pre, letter, post string, ok bool) {
 	rs := []rune(text)
 	i := 0
 	// Only white space that collapses comes before it: a line that starts
@@ -1070,6 +1071,9 @@ func splitFirstLetter(text string) (pre, letter, post string, ok bool) {
 	}
 	if i >= len(rs) || unicode.IsSpace(rs[i]) {
 		return "", "", "", false
+	}
+	if l := i; l+1 < len(rs) && (lang == "nl" || strings.HasPrefix(lang, "nl-")) && (rs[l] == 'I' && rs[l+1] == 'J' || rs[l] == 'i' && rs[l+1] == 'j') {
+		i++
 	}
 	i = graphemeEnd(rs, i)
 	// Punctuation after it, but for opening punctuation and dashes, which

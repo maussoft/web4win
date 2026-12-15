@@ -15,10 +15,16 @@ func TestSplitFirstLetter(t *testing.T) {
 		{"T .est", "T ."},
 		{"T. est", "T."},
 		{"_T_est", "_T_"},
+		{"IJssel", "I"},
 	} {
-		_, letter, _, ok := splitFirstLetter(c.text)
+		_, letter, _, ok := splitFirstLetter(c.text, "")
 		if !ok || letter != c.letter {
 			t.Errorf("%q: first letter %q, want %q", c.text, letter, c.letter)
+		}
+	}
+	for _, c := range []struct{ text, letter string }{{"IJssel", "IJ"}, {"ijssel", "ij"}, {"Ijotalen", "I"}, {"“IJssel”", "“IJ"}} {
+		if _, letter, _, _ := splitFirstLetter(c.text, "nl-nl"); letter != c.letter {
+			t.Errorf("Dutch %q: first letter %q, want %q", c.text, letter, c.letter)
 		}
 	}
 }
