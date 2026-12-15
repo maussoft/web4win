@@ -228,31 +228,12 @@ func (h *scriptHost) ScrollBox(n *html.Node, x, y float64) {
 	}
 }
 
-// ScrollIntoView scrolls the scroll containers around n, from the
-// innermost out, so that n shows in each.
+// ScrollIntoView scrolls the scroll containers around n so that it shows
+// in each.
 func (h *scriptHost) ScrollIntoView(n *html.Node, top bool) {
-	for a := n.Parent; a != nil; a = a.Parent {
-		s := h.scroller(a)
-		if s == nil {
-			continue
-		}
-		r, _, ok := h.t.b.view.Page().ElementRect(n)
-		if !ok {
-			return
-		}
-		x, y := s.X, s.Y+r.Bottom()-s.R.Bottom()
-		if top || r.H > s.R.H {
-			y = s.Y + r.Y - s.R.Y
-		}
-		if r.X < s.R.X || r.W > s.R.W {
-			x += r.X - s.R.X
-		} else if r.Right() > s.R.Right() {
-			x += r.Right() - s.R.Right()
-		}
-		if s.ScrollTo(x, y) {
-			h.t.repaintLater()
-			h.t.boxScrolled(a)
-		}
+	if h.live() && h.t.active() {
+		h.t.layoutNow()
+		h.t.b.revealInBoxes(n, top)
 	}
 }
 

@@ -311,6 +311,8 @@ type Page struct {
 	// frame they are in.
 	Frames  []FrameView
 	anchors map[string]float64
+	// anchorNodes holds the elements of the anchors.
+	anchorNodes map[string]*html.Node
 	// elems holds where the elements were painted, in the order they
 	// were, and elemIndex their place in it; see ElementRect.
 	elems     []elemRect
@@ -338,6 +340,10 @@ func (p *Page) Anchor(name string) (float64, bool) {
 	y, ok := p.anchors[name]
 	return y, ok
 }
+
+// AnchorElement returns the element with the id or name, for a URL
+// fragment, or nil.
+func (p *Page) AnchorElement(name string) *html.Node { return p.anchorNodes[name] }
 
 // LinkAt returns the link at a point; sx, sy is the scroll position.
 func (p *Page) LinkAt(x, y, sx, sy float64) *Link {

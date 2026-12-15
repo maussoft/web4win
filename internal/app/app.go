@@ -221,6 +221,9 @@ func (b *Browser) scrollToFragment(frag string) {
 		return
 	}
 	name, _ := url.PathUnescape(frag)
+	if n := b.view.Page().AnchorElement(name); n != nil {
+		b.revealInBoxes(n, true)
+	}
 	if y, ok := b.view.Page().Anchor(name); ok {
 		b.view.ScrollTo(y)
 	} else if name == "top" {

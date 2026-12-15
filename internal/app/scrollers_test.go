@@ -222,3 +222,12 @@ func TestBoxScrollKept(t *testing.T) {
 		t.Errorf("the document has it at %v, %v", x, y)
 	}
 }
+
+// A fragment scrolls the boxes its element is in to it.
+func TestFragmentInBox(t *testing.T) {
+	f := startBoxes(t)
+	f.scrollToFragment("deep")
+	if in, out := f.scroller("inner"), f.scroller("outer"); in.Y != 360 || out.Y != 60 || f.v.SY != 0 {
+		t.Errorf("inner at %v, outer at %v, page at %v", in.Y, out.Y, f.v.SY)
+	}
+}

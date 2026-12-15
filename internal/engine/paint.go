@@ -1790,6 +1790,10 @@ func (p *painter) anchor(n *html.Node, r Rect) {
 			}
 			if _, ok := p.page.anchors[v]; !ok {
 				p.page.anchors[v] = y
+				if p.page.anchorNodes == nil {
+					p.page.anchorNodes = map[string]*html.Node{}
+				}
+				p.page.anchorNodes[v] = n
 			}
 		}
 	}

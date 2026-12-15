@@ -211,3 +211,34 @@ func (b *Browser) boxBarDrag(d *frameDrag, x, y float64) {
 		b.scrollBox(s, d.start+(x+sx-d.from)*d.per, s.Y)
 	}
 }
+
+// revealInBoxes scrolls the scroll containers around element n of the
+// page shown, from the innermost out, so that it shows in each: its top
+// at their top, or with top false its bottom at their bottom.
+func (b *Browser) revealInBoxes(n *html.Node, top bool) {
+	for a := n.Parent; a != nil; a = a.Parent {
+		p := b.view.Page()
+		if p == nil {
+			return
+		}
+		s := p.ScrollerOf(a)
+		if s == nil {
+			continue
+		}
+		r, _, ok := p.ElementRect(n)
+		if !ok {
+			return
+		}
+		x, y := s.X, s.Y+r.Bottom()-s.R.Bottom()
+		if top || r.H > s.R.H {
+			y = s.Y + r.Y - s.R.Y
+		}
+		if r.X < s.R.X || r.W > s.R.W {
+			x += r.X - s.R.X
+		} else if r.Right() > s.R.Right() {
+			x += r.Right() - s.R.Right()
+		}
+		// Painted now: the next one out sees where n is then.
+		b.scrollBox(s, x, y)
+	}
+}
