@@ -1355,7 +1355,7 @@ func (l *layouter) itemize(b *Box, measure bool) []item {
 	}
 	if mb := markerBox(b); mb != nil {
 		z.sized = true
-		if st, t, shape, ok := listMarker(mb); ok {
+		if st, t, shape, ok := listMarker(mb); ok || mb.markerKind == markerImage {
 			if shape {
 				// Triangles from WGL4, which every Windows text font has.
 				t = map[string]string{"circle": "◦ ", "square": "▪ ", "disclosure-closed": "► ", "disclosure-open": "▼ "}[mb.st.ListType]
@@ -1371,20 +1371,22 @@ func (l *layouter) itemize(b *Box, measure bool) []item {
 			z.add(item{kind: itOpen, box: iso, st: ist, font: f})
 			var img image.Image
 			var w, h float64
-			if mb.markerKind == markerNormal && (st.ListImage != "" || st.ListGradient != nil) {
+			if imageMarker(mb, st) {
 				img, w, h = l.markerImage(st)
 			}
 			if img != nil {
 				// An image marker is an image on the line, with the gap
-				// browsers leave after it.
+				// browsers leave after that of list-style-image.
 				rst := st.inherit()
 				rst.Display = "inline-block"
 				end := 1
 				if st.Direction == "rtl" {
 					end = 3
 				}
-				rst.Margin[end] = css.Px(7 * st.scale)
-				ib := &Box{kind: kReplaced, st: rst, parent: iso, img: img, intrW: w, intrH: h, cssHeight: -1, colSpan: 1, rowSpan: 1}
+				if mb.markerKind == markerNormal {
+					rst.Margin[end] = css.Px(7 * st.scale)
+				}
+				ib := &Box{kind: kReplaced, st: rst, parent: iso, img: img, intrW: w, intrH: h, cssHeight: -1, colSpan: 1, rowSpan: 1, pseudo: "marker"}
 				z.walk(ib)
 			} else {
 				// Its text is laid out as any, in its own style, with the

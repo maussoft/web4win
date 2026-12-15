@@ -1208,6 +1208,12 @@ func (bd *builder) markerStyle(b *Box, n *html.Node, ms *Style, pseudo string) {
 	switch {
 	case ms.ContentNone:
 		b.markerKind = markerNone
+	case len(ms.Content) == 1 && strings.HasPrefix(ms.Content[0], "\x00url:"):
+		// An image, drawn as that of list-style-image.
+		c := *ms
+		c.ListImage, c.ListRes = bd.contentURL(ms.Content[0])
+		c.ListGradient = nil
+		b.markerSt, b.markerKind = &c, markerImage
 	case ms.Content != nil:
 		b.markerKind, b.markerStr = markerContent, bd.contentText(n, ms)
 	}

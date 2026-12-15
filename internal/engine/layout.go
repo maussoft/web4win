@@ -586,8 +586,12 @@ func shift(b *Box, dx, dy float64) {
 		ln.y += dy
 		ln.baseline += dy
 		for i := range ln.frags {
-			ln.frags[i].x += dx
-			ln.frags[i].y += dy
+			fr := &ln.frags[i]
+			fr.x += dx
+			fr.y += dy
+			if fr.kind == fAtomic && fr.box.pseudo == "marker" {
+				shift(fr.box, dx, dy) // the image of a marker is in no box
+			}
 		}
 	}
 	for i := range b.spanRects {
@@ -2277,8 +2281,8 @@ func (l *layouter) marker(b *Box, lx float64) {
 	old := b.markerLines
 	b.markerOp, b.markerLines = b.markerOp[:0], nil
 	st, text, shape, ok := listMarker(b)
-	if !hasMarker(b) {
-		return
+	if !hasMarker(b) || b.st.ListPos == "inside" {
+		return // an inside marker is laid out with the first line
 	}
 	f := l.font(st)
 	if b.st.Direction == "rtl" {
@@ -2326,18 +2330,18 @@ func (l *layouter) marker(b *Box, lx float64) {
 		}()
 	}
 	base += b.alphaShift(f)
-	if b.markerKind == markerNormal && (st.ListImage != "" || st.ListGradient != nil) {
+	if imageMarker(b, st) {
 		if img, w, h := l.markerImage(st); img != nil {
-			x := lx - w - 7*st.scale // the gap browsers leave after an image marker
+			x := lx - w
+			if b.markerKind == markerNormal {
+				x -= 7 * st.scale // the gap browsers leave after the image of list-style-image
+			}
 			b.markerOp = append(b.markerOp, Op{Kind: OpImage, R: Rect{x, base - h, w, h}, Img: img})
 			return
 		}
 		if !ok {
 			return
 		}
-	}
-	if b.st.ListPos == "inside" {
-		return // laid out with the first line
 	}
 	if shape {
 		// A bullet shape.
@@ -2448,7 +2452,7 @@ func (l *layouter) markerLine(b *Box) (above, below float64) {
 	}
 	above, below = half(b.st)
 	st, _, _, ok := listMarker(b)
-	if b.markerKind == markerNormal && (st.ListImage != "" || st.ListGradient != nil) {
+	if imageMarker(b, st) {
 		if img, _, h := l.markerImage(st); img != nil {
 			return max(above, h), below
 		}
@@ -2513,6 +2517,7 @@ type markerKind int8
 const (
 	markerNormal  markerKind = iota // from list-style
 	markerContent                   // the text of markerStr
+	markerImage                     // the image of content, in the ListImage of markerSt
 	markerNone                      // no marker
 )
 
@@ -2524,7 +2529,7 @@ func listMarker(b *Box) (st *Style, text string, shape, ok bool) {
 		st = b.markerSt
 	}
 	switch b.markerKind {
-	case markerNone:
+	case markerNone, markerImage:
 		return st, "", false, false
 	case markerContent:
 		return st, b.markerStr, false, true
@@ -2540,8 +2545,14 @@ func listMarker(b *Box) (st *Style, text string, shape, ok bool) {
 
 // hasMarker reports whether a list item has a marker.
 func hasMarker(b *Box) bool {
-	_, _, _, ok := listMarker(b)
-	return ok || b.markerKind == markerNormal && (b.st.ListImage != "" || b.st.ListGradient != nil)
+	st, _, _, ok := listMarker(b)
+	return ok || imageMarker(b, st)
+}
+
+// imageMarker tells that the marker of list item b, with style st, is an
+// image: that of list-style-image, or that of the content of ::marker.
+func imageMarker(b *Box, st *Style) bool {
+	return (b.markerKind == markerNormal || b.markerKind == markerImage) && (st.ListImage != "" || st.ListGradient != nil)
 }
 
 func firstBaseline(b *Box) float64 {
