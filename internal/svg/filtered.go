@@ -34,11 +34,12 @@ type filtered struct {
 	clipBBox, maskBBox bool
 	region             maskRegion // of the mask
 	// The markup of the content of the clip path and the mask, drawn
-	// on their own with the document doc around them for what they
-	// refer to; depth counts the layers drawn this way, against loops.
-	clipSrc, maskSrc, doc string
-	maskAlpha             bool // mask-type: alpha
-	depth                 int
+	// on their own with what they refer to of the document doc; depth
+	// counts the layers drawn this way, against loops.
+	clipSrc, maskSrc string
+	doc              *document
+	maskAlpha        bool // mask-type: alpha
+	depth            int
 	// The clip paths and masks being drawn around this one, by their
 	// ids between bars: a reference to one of them is ignored.
 	clipChain, maskChain string
@@ -113,6 +114,7 @@ func filterElements(src string, cur color.RGBA, depth int) (string, []*filtered)
 		return src, nil
 	}
 	tree := parseTree(src)
+	doc := newDocument(tree)
 	chain := "|"
 	if m := chainRe.FindStringSubmatch(rootTag(src)); m != nil {
 		chain = m[1]
@@ -191,7 +193,7 @@ func filterElements(src string, cur color.RGBA, depth int) (string, []*filtered)
 				}
 				if filter || clipSrc != "" || maskSrc != "" || op < 1 || blend != "" || isolate {
 					o.f = &filtered{filters: fs, clipBBox: clipBBox, maskBBox: maskBBox, opacity: op, depth: depth, blend: blend,
-						clipSrc: clipSrc, maskSrc: maskSrc, doc: docContent(src),
+						clipSrc: clipSrc, maskSrc: maskSrc, doc: doc,
 						clipChain: chain + clipID + "|", maskChain: chain + maskID + "|"}
 					o.clipSrc, o.maskSrc = clipSrc, maskSrc
 					o.f.clip, o.f.mask = o.clipSrc != "", o.maskSrc != ""
@@ -241,7 +243,13 @@ func filterElements(src string, cur color.RGBA, depth int) (string, []*filtered)
 				tag = opacityAttrRe.ReplaceAllString(tag, "")
 			}
 			if groupElement[o.name] && nestedEffectRe.MatchString(src[o.tag:end]) {
-				o.f.inner = "<g" + o.inherit + ">" + withoutEffects(tag) + src[o.tag:end] + "</g>"
+				in := withoutEffects(tag) + src[o.tag:end]
+				if n := strings.LastIndex(in, "</"); o.name == "svg" && n > 0 && strings.HasPrefix(tag, "<svg") {
+					// Its viewBox maps it already, and would map the
+					// layer again.
+					in = "<g" + in[len("<svg"):n] + "</g>"
+				}
+				o.f.inner = "<g" + o.inherit + ">" + in + "</g>"
 			}
 			b.WriteString(src[last:o.start])
 			b.WriteString("<g" + transform + ">")
@@ -671,7 +679,7 @@ func pathMatrix(p *oksvg.SvgPath) rasterx.Matrix2D {
 // units.
 func drawFiltered(icon *oksvg.SvgIcon, img *image.RGBA, fe []*filtered, vw, vh float64, cur color.RGBA, below *[]Layer) {
 	w, h := img.Rect.Dx(), img.Rect.Dy()
-	main := rasterx.NewDasher(w, h, newScanner(w, h, img))
+	main := newScanner(w, h, img)
 	paths := icon.SVGPaths
 	for i := 0; i < len(paths); i++ {
 		p := &paths[i]
@@ -681,7 +689,7 @@ func drawFiltered(icon *oksvg.SvgIcon, img *image.RGBA, fe []*filtered, vw, vh f
 		}
 		k := markerOf(p)
 		if k < 0 || k/6 >= len(fe) {
-			p.DrawTransformed(main, 1, icon.Transform)
+			main.draw(p, icon.Transform)
 			continue
 		}
 		if k%6 != 0 {
@@ -754,11 +762,12 @@ func (g *filterGroup) draw(img *image.RGBA, t rasterx.Matrix2D, vw, vh float64, 
 	inv := g.space.Invert()
 	x0, y0, x1, y1 := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
 	for _, p := range g.paths {
-		pm := inv.Mult(pathMatrix(p))
-		eachPoint(p.Path, func(x, y float64) {
-			x, y = pm.Transform(x, y)
-			x0, y0, x1, y1 = min(x0, x), min(y0, y), max(x1, x), max(y1, y)
-		})
+		if markerOf(p) >= 0 && imageOf(p) == nil {
+			continue
+		}
+		if b, ok := pathBounds(p, inv.Mult(pathMatrix(p))); ok {
+			x0, y0, x1, y1 = min(x0, b[0]), min(y0, b[1]), max(x1, b[0]+b[2]), max(y1, b[1]+b[3])
+		}
 	}
 	var bbox [4]float64
 	if x0 <= x1 {
@@ -780,18 +789,29 @@ func (g *filterGroup) draw(img *image.RGBA, t rasterx.Matrix2D, vw, vh float64, 
 		l, tp = max(l, min(limit, -pr.x0)), max(tp, min(limit, -pr.y0))
 		r, b = max(r, min(limit, pr.x1-w)), max(b, min(limit, pr.y1-h))
 	}
+	if g.bounded() {
+		// Without a filter, it is enough to draw where it is.
+		if g.f.hidden {
+			return
+		}
+		area := g.area(t).Intersect(image.Rect(0, 0, w, h))
+		if area.Empty() {
+			return
+		}
+		l, tp, r, b = -area.Min.X, -area.Min.Y, area.Max.X-w, area.Max.Y-h
+	}
 	pw, ph := w+l+r, h+tp+b
 	moved := rasterx.Identity.Translate(float64(l), float64(tp)).Mult(t)
 	sp.C, sp.F = sp.C+float64(l), sp.F+float64(tp)
 	layer := func(paths []*oksvg.SvgPath) *image.RGBA {
 		m := image.NewRGBA(image.Rect(0, 0, pw, ph))
-		d := rasterx.NewDasher(pw, ph, newScanner(pw, ph, m))
+		d := newScanner(pw, ph, m)
 		for _, p := range paths {
 			if im := imageOf(p); im != nil {
 				im.draw(m, moved.Mult(pathMatrix(p)), cur)
 				continue
 			}
-			p.DrawTransformed(d, 1, moved)
+			d.draw(p, moved)
 		}
 		return m
 	}
@@ -830,19 +850,7 @@ func (g *filterGroup) draw(img *image.RGBA, t rasterx.Matrix2D, vw, vh float64, 
 			if bbox[2] <= 0 || bbox[3] <= 0 {
 				return image.NewRGBA(image.Rect(0, 0, pw, ph))
 			}
-			sx, sy := bbox[2], bbox[3]
-			if k := bboxScale(bbox[2], bbox[3], math.Sqrt(math.Abs(m.A*m.D-m.B*m.C))); k > 1 {
-				if big, ok := scaleUnits(markup, k); ok {
-					markup, sx, sy = big, sx/k, sy/k
-				}
-			}
-			m = m.Mult(rasterx.Identity.Translate(bbox[0], bbox[1]).Scale(sx, sy))
-		} else if k := math.Sqrt(math.Abs(m.A*m.D - m.B*m.C)); k >= 2 && k <= 1e6 {
-			// Content in a user space scaled up, as that of a mask in
-			// objectBoundingBox units, is as imprecise.
-			if big, ok := scaleUnits(markup, k); ok {
-				markup, m = big, m.Mult(rasterx.Identity.Scale(1/k, 1/k))
-			}
+			m = m.Mult(rasterx.Identity.Translate(bbox[0], bbox[1]).Scale(bbox[2], bbox[3]))
 		}
 		return renderLayer(g.f.doc, markup, m, pw, ph, cur, g.f.depth+1, chain, nil)
 	}
@@ -873,8 +881,8 @@ func (g *filterGroup) draw(img *image.RGBA, t rasterx.Matrix2D, vw, vh float64, 
 			}
 		}
 	}
-	for y := range h {
-		for x := range w {
+	for y := max(0, -tp); y < min(h, ph-tp); y++ {
+		for x := max(0, -l); x < min(w, pw-l); x++ {
 			i, j := (y*w+x)*4, ((y+tp)*pw+x+l)*4
 			k := float32(g.f.opacity)
 			if clip != nil {
@@ -903,6 +911,40 @@ func (g *filterGroup) draw(img *image.RGBA, t rasterx.Matrix2D, vw, vh float64, 
 			}
 		}
 	}
+}
+
+// bounded tells whether the element is drawn within the area of its paths:
+// no filter spreads it. Percentages in it are of the size of the layer that
+// it is drawn in, which has to be that of the image then.
+func (g *filterGroup) bounded() bool {
+	return len(g.f.filters) == 0 && g.src == nil && !strings.Contains(g.f.inner, "filter") && !g.f.doc.percent
+}
+
+// area returns the pixels that the paths of the element can be in, with
+// their strokes, for the transform t of the icon.
+func (g *filterGroup) area(t rasterx.Matrix2D) image.Rectangle {
+	x0, y0, x1, y1 := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
+	for _, p := range g.paths {
+		pad := 0.0
+		if imageOf(p) == nil {
+			if markerOf(p) >= 0 {
+				continue
+			}
+			ml, _ := nonScaling(p.MiterLimit)
+			// A miter reaches further than half of the width, and the
+			// corner of a square cap too.
+			pad = p.LineWidth / 2 * max(2, min(ml, 1e6))
+		}
+		if b, ok := pathBounds(p, t.Mult(pathMatrix(p))); ok {
+			x0, y0, x1, y1 = min(x0, b[0]-pad), min(y0, b[1]-pad), max(x1, b[0]+b[2]+pad), max(y1, b[1]+b[3]+pad)
+		}
+	}
+	if !(x0 <= x1 && y0 <= y1) {
+		return image.Rectangle{}
+	}
+	const far = 1 << 20
+	at := func(v float64) int { return int(max(-far, min(far, v))) }
+	return image.Rect(at(math.Floor(x0))-1, at(math.Floor(y0))-1, at(math.Ceil(x1))+1, at(math.Ceil(y1))+1)
 }
 
 // blendPixel blends the premultiplied colour s, in [0, 1], onto the
@@ -948,16 +990,16 @@ func blendPixel(d []uint8, s [4]float32, mode string) {
 const maxLayers = 8
 
 // renderLayer draws the markup of the content of a clip path or mask into
-// a w by h layer, its user space mapped by m, with the content doc of the
-// document around it, not drawn, for what it refers to. below is that of
+// a w by h layer, its user space mapped by m, with what it refers to of
+// the document doc around it, not drawn. below is that of
 // renderAffine.
-func renderLayer(doc, markup string, m rasterx.Matrix2D, w, h int, cur color.RGBA, depth int, chain string, below *[]Layer) *image.RGBA {
+func renderLayer(doc *document, markup string, m rasterx.Matrix2D, w, h int, cur color.RGBA, depth int, chain string, below *[]Layer) *image.RGBA {
 	if depth > maxLayers || w <= 0 || h <= 0 {
 		return image.NewRGBA(image.Rect(0, 0, max(w, 0), max(h, 0)))
 	}
 	num := func(f float64) string { return strconv.FormatFloat(f, 'g', -1, 64) }
-	src := `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="` + strconv.Itoa(w) + `" height="` + strconv.Itoa(h) + `" data-w4w-chain="` + html.EscapeString(chain) + `">` +
-		"<defs>" + doc + "</defs>" +
+	src := `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="` + strconv.Itoa(w) + `" height="` + strconv.Itoa(h) + `" data-w4w-unit="` + num(doc.unit) + `" data-w4w-chain="` + html.EscapeString(chain) + `">` +
+		"<defs>" + doc.defs(markup) + "</defs>" +
 		`<g transform="matrix(` + num(m.A) + " " + num(m.B) + " " + num(m.C) + " " + num(m.D) + " " + num(m.E) + " " + num(m.F) + `)">` + markup + "</g></svg>"
 	img, err := renderAffine(src, float64(w), float64(h), image.Rect(0, 0, w, h), 1, cur, false, depth, nil, below)
 	if err != nil {
@@ -965,23 +1007,6 @@ func renderLayer(doc, markup string, m rasterx.Matrix2D, w, h int, cur color.RGB
 	}
 	return img
 }
-
-// docContent returns the content of the root element of src.
-func docContent(src string) string {
-	i := strings.Index(src, "<svg")
-	if i < 0 {
-		return ""
-	}
-	j := strings.IndexByte(src[i:], '>')
-	k := strings.LastIndex(src, "</svg")
-	if j < 0 || k < i+j+1 {
-		return ""
-	}
-	// Its own defs would end those it is put in.
-	return defsTagRe.ReplaceAllString(src[i+j+1:k], "")
-}
-
-var defsTagRe = regexp.MustCompile(`</?defs\b[^>]*>`)
 
 // maskType returns the mask-type of the mask that n refers to.
 func maskType(tree *xnode, n *xnode) string {
@@ -1003,28 +1028,4 @@ func regionMask(w, h int, t rasterx.Matrix2D, x, y, rw, rh float64) []float32 {
 		pts = append(pts, [2]float32{float32(px), float32(py)})
 	}
 	return Coverage([][][2]float32{pts}, w, h, false)
-}
-
-// eachPoint calls f with each point of the path p, control points too.
-func eachPoint(p rasterx.Path, f func(x, y float64)) {
-	for i := 0; i < len(p); {
-		n := 0
-		switch rasterx.PathCommand(p[i]) {
-		case rasterx.PathMoveTo, rasterx.PathLineTo:
-			n = 1
-		case rasterx.PathQuadTo:
-			n = 2
-		case rasterx.PathCubicTo:
-			n = 3
-		case rasterx.PathClose:
-			i++
-			continue
-		default:
-			return
-		}
-		for k := range n {
-			f(float64(p[i+1+2*k])/64, float64(p[i+2+2*k])/64)
-		}
-		i += 1 + 2*n
-	}
 }

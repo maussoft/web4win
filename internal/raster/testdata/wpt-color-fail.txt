@@ -1,5 +1,4 @@
 # The reftests of css/css-color in the Web Platform Tests that fail, see runWPT.
-css/css-color/animation/contrast-color-interpolation.html
 css/css-color/at-color-profile-001.html
 css/css-color/tagged-images-001.html
 css/css-color/tagged-images-003.html

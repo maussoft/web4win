@@ -14,54 +14,108 @@ import (
 	"golang.org/x/image/vector"
 
 	"github.com/maussoft/web4win/internal/css"
+	"github.com/maussoft/web4win/internal/svg"
 )
 
-// The outlines of border shapes are made with the filler and stroker of
-// rasterx, which SVG images are drawn with too: a shape then has the same
-// edges as the SVG circles and strokes that tests compare it with.
+// The outlines of border shapes are made by the filler and stroker that SVG
+// images are drawn with: a shape then has the same edges as the SVG circles
+// and strokes that tests compare it with.
 
-// collector is a rasterx.Scanner that keeps the lines drawn to it, as
-// polylines: one for each Start.
-type collector struct {
-	lines [][]fixed.Point26_6
+// A shapePath is the outline of a shape. It is a pathSink, with the curves and
+// arcs as SVG draws them.
+type shapePath struct {
+	p          svg.Path
+	start, pen [2]float64
 }
 
-func (c *collector) Start(a fixed.Point26_6) {
-	c.lines = append(c.lines, []fixed.Point26_6{a})
+func (c *shapePath) add(pts ...Point) {
+	seg := [][2]float64{c.pen}
+	for _, p := range pts {
+		seg = append(seg, [2]float64{p.X, p.Y})
+	}
+	c.pen = seg[len(seg)-1]
+	c.p = append(c.p, svg.Segment{Pts: seg})
 }
 
-func (c *collector) Line(b fixed.Point26_6) {
-	if len(c.lines) == 0 {
-		c.Start(b)
+func (c *shapePath) moveTo(p Point) {
+	c.start = [2]float64{p.X, p.Y}
+	c.pen = c.start
+	c.p = append(c.p, svg.Segment{Pts: [][2]float64{c.start}})
+}
+
+func (c *shapePath) closePath() {
+	c.p = append(c.p, svg.Segment{Pts: [][2]float64{c.pen, c.start}, Close: true})
+	c.pen = c.start
+}
+
+func (c *shapePath) lineTo(p Point)                { c.add(p) }
+func (c *shapePath) cubeTo(from, c1, c2, to Point) { c.add(c1, c2, to) }
+func (c *shapePath) quadTo(from, c1, to Point)     { c.add(c1, to) }
+
+func (c *shapePath) arcTo(from Point, rx, ry, rot float64, large, sweep bool, to Point) {
+	rx, ry = math.Abs(rx), math.Abs(ry)
+	if rx == 0 || ry == 0 || from == to {
+		c.lineTo(to)
 		return
 	}
-	c.lines[len(c.lines)-1] = append(c.lines[len(c.lines)-1], b)
+	c.arc(from, rx, ry, rot, large, sweep, to, nil)
 }
 
-func (c *collector) Draw()                              {}
-func (c *collector) GetPathExtent() fixed.Rectangle26_6 { return fixed.Rectangle26_6{} }
-func (c *collector) SetBounds(w, h int)                 {}
-func (c *collector) SetColor(color interface{})         {}
-func (c *collector) SetWinding(useNonZeroWinding bool)  {}
-func (c *collector) Clear()                             { c.lines = nil }
-func (c *collector) SetClip(rect image.Rectangle)       {}
-func toFixed(x float64) fixed.Int26_6                   { return fixed.Int26_6(math.Round(x * 64)) }
-func fixedPt(x, y float64) fixed.Point26_6              { return fixed.Point26_6{X: toFixed(x), Y: toFixed(y)} }
-func fromFixed(p fixed.Point26_6) Point                 { return Point{float64(p.X) / 64, float64(p.Y) / 64} }
+// arc adds an arc around centre, or the one that SVG gives it when nil.
+func (c *shapePath) arc(from Point, rx, ry, rot float64, large, sweep bool, to Point, centre *Point) {
+	flag := func(b bool) float64 {
+		if b {
+			return 1
+		}
+		return 0
+	}
+	// rasterx rounds its points to 64ths, so it is given the arc as large as
+	// its fixed point numbers have room for, from the origin.
+	reach := 4*(rx+ry) + 4*math.Hypot(to.X-from.X, to.Y-from.Y)
+	k := math.Exp2(math.Floor(math.Log2((1 << 24) / reach)))
+	if !(k > 0) || math.IsInf(k, 0) {
+		c.lineTo(to)
+		return
+	}
+	pts := []float64{rx * k, ry * k, rot, flag(large), flag(sweep), (to.X - from.X) * k, (to.Y - from.Y) * k}
+	var cx, cy float64
+	if centre != nil {
+		cx, cy = (centre.X-from.X)*k, (centre.Y-from.Y)*k
+	} else {
+		cx, cy = rasterx.FindEllipseCenter(&pts[0], &pts[1], rot*math.Pi/180, 0, 0, pts[5], pts[6], !sweep, !large)
+	}
+	var arc rasterx.Path
+	arc.Start(fixed.Point26_6{})
+	rasterx.AddArc(pts, cx, cy, 0, 0, &arc)
+	for _, s := range (svg.Path{}).AppendPath(arc, k)[1:] {
+		for i := range s.Pts {
+			s.Pts[i][0] += from.X
+			s.Pts[i][1] += from.Y
+		}
+		c.p = append(c.p, s)
+	}
+	c.pen = [2]float64{to.X, to.Y}
+}
 
-// polylines returns the lines drawn, in the order they were drawn, which
-// a rasterizer fills by the nonzero rule.
-func (c *collector) polylines() [][]Point {
-	out := make([][]Point, 0, len(c.lines))
-	for _, l := range c.lines {
-		if len(l) < 2 {
-			continue
+// translated returns the path moved by o.
+func (c *shapePath) translated(o Point) svg.Path {
+	for _, s := range c.p {
+		for i := range s.Pts {
+			s.Pts[i][0] += o.X
+			s.Pts[i][1] += o.Y
 		}
-		poly := make([]Point, len(l))
+	}
+	return c.p
+}
+
+// toLines returns polygons as lines of points.
+func toLines(polys [][][2]float64) [][]Point {
+	out := make([][]Point, len(polys))
+	for i, l := range polys {
+		out[i] = make([]Point, len(l))
 		for k, p := range l {
-			poly[k] = fromFixed(p)
+			out[i][k] = Point{p[0], p[1]}
 		}
-		out = append(out, poly)
 	}
 	return out
 }
@@ -120,31 +174,22 @@ func loops(lines [][]Point) [][]Point {
 }
 
 // fillLines returns the outline of a path filled, with its curves
-// flattened, as polylines; see collector.polylines.
-func fillLines(path rasterx.Path) [][]Point {
-	c := &collector{}
-	f := rasterx.NewFiller(1, 1, c)
-	c.Clear()
-	path.AddTo(f)
-	f.Stop(true)
-	return c.polylines()
+// flattened, as polylines that end where they start, which a rasterizer
+// fills by the nonzero rule.
+func fillLines(path svg.Path) [][]Point {
+	return toLines(svg.FillLines(path))
 }
 
 // strokeLines returns the outline of a stroke w wide along the path, with
-// mitred joins up to the miter limit of SVG, 4, as polylines; see
-// collector.polylines. With dashes, it is dashed: dashes and gaps of
-// those lengths in turn.
-func strokeLines(path rasterx.Path, w float64, dashes ...float64) [][]Point {
+// mitred joins, as fillLines does. With dashes, it is dashed: dashes and gaps
+// of those lengths in turn. CSS has no limit for the joins. This is that of
+// SVG, 4, and a little for corners that are at it but for their rounding to
+// pixels, as tests expect.
+func strokeLines(path svg.Path, w float64, dashes ...float64) [][]Point {
 	if w <= 0 {
 		return nil
 	}
-	c := &collector{}
-	s := rasterx.NewDasher(1, 1, c)
-	s.SetStroke(toFixed(w), 4*64, rasterx.ButtCap, nil, nil, rasterx.Miter, dashes, 0)
-	c.Clear()
-	path.AddTo(s)
-	s.Stop(true)
-	return c.polylines()
+	return toLines(svg.StrokeLines(path, w, 4.01, dashes))
 }
 
 // reversedLines returns polylines that go the other way round.
@@ -172,32 +217,29 @@ func windingArea(lines [][]Point) float64 {
 }
 
 // polyPath returns a path of the polygons.
-func polyPath(polys [][]Point) rasterx.Path {
-	var p rasterx.Path
+func polyPath(polys [][]Point) svg.Path {
+	var c shapePath
 	for _, poly := range polys {
 		if len(poly) < 2 {
 			continue
 		}
-		p.Start(fixedPt(poly[0].X, poly[0].Y))
+		c.moveTo(poly[0])
 		for _, pt := range poly[1:] {
-			p.Line(fixedPt(pt.X, pt.Y))
+			c.lineTo(pt)
 		}
-		p.Stop(true)
+		c.closePath()
 	}
-	return p
+	return c.p
 }
 
-// ellipsePath returns the path of an ellipse, as an SVG ellipse is drawn
-// in a user space whose origin is at o, a whole pixel: the curves are
-// rounded to the 64th of a pixel there.
-func ellipsePath(o Point, cx, cy, rx, ry float64) rasterx.Path {
-	var p rasterx.Path
-	cx, cy = cx-o.X, cy-o.Y
-	x, y := cx+rx, cy
-	p.Start(fixedPt(x, y))
-	rasterx.AddArc([]float64{rx, ry, 0, 1, 0, x, y}, cx, cy, x, y, &p)
-	p.Stop(true)
-	return translatedPath(p, o)
+// ellipsePath returns the path of an ellipse, as SVG draws one.
+func ellipsePath(cx, cy, rx, ry float64) svg.Path {
+	var c shapePath
+	p := Point{cx + rx, cy}
+	c.moveTo(p)
+	c.arc(p, rx, ry, 0, true, false, p, &Point{cx, cy})
+	c.closePath()
+	return c.p
 }
 
 // linesCoverage returns how much of each pixel of b the polylines cover
@@ -214,9 +256,8 @@ func linesCoverage(b image.Rectangle, lines [][]Point) []float32 {
 // NewRasterizer returns a rasterizer of at least w by h pixels that works
 // in floating point, which vector does only above 512 pixels: in fixed
 // point it covers the pixels at an edge a little differently, so that an
-// edge would not look the same in a small shape as in a large one. It is
-// for shadows and the shapes of boxes; the shapes that tests compare with
-// SVG are drawn as rasterx draws SVG, at their size.
+// edge would not look the same in a small shape as in a large one, nor as in
+// an SVG image.
 func NewRasterizer(w, h int) *vector.Rasterizer {
 	if w <= 512 && h <= 512 {
 		if h <= w {
@@ -253,7 +294,7 @@ func maskCoverage(z *vector.Rasterizer, w, h int) []float32 {
 
 // linesRasterizer returns a rasterizer of the pixels b with the polylines.
 func linesRasterizer(b image.Rectangle, lines [][]Point) *vector.Rasterizer {
-	z := vector.NewRasterizer(b.Dx(), b.Dy())
+	z := NewRasterizer(b.Dx(), b.Dy())
 	ox, oy := float64(b.Min.X), float64(b.Min.Y)
 	for _, pts := range lines {
 		z.MoveTo(float32(pts[0].X-ox), float32(pts[0].Y-oy))
@@ -286,55 +327,21 @@ func (p *painter) paintLines(lines [][]Point, c css.Color) {
 		return
 	}
 	img := image.NewRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
-	src := image.NewUniform(color.NRGBA{c.R, c.G, c.B, c.A})
-	linesRasterizer(b, lines).Draw(img, img.Bounds(), src, image.Point{})
+	drawLines(img, b.Min, lines, color.NRGBA{c.R, c.G, c.B, c.A})
 	p.emit(Op{Kind: OpImage, R: Rect{float64(b.Min.X), float64(b.Min.Y), float64(b.Dx()), float64(b.Dy())}, Img: img})
 }
 
-// curvePath is a pathSink that makes a rasterx path of a path, with its
-// curves and arcs as SVG draws them, in coordinates from the origin of
-// the reference box.
-type curvePath struct {
-	p rasterx.Path
-}
-
-func (c *curvePath) moveTo(p Point) { c.p.Start(fixedPt(p.X, p.Y)) }
-func (c *curvePath) lineTo(p Point) { c.p.Line(fixedPt(p.X, p.Y)) }
-func (c *curvePath) closePath()     { c.p.Stop(true) }
-
-func (c *curvePath) cubeTo(from, c1, c2, to Point) {
-	c.p.CubeBezier(fixedPt(c1.X, c1.Y), fixedPt(c2.X, c2.Y), fixedPt(to.X, to.Y))
-}
-
-func (c *curvePath) quadTo(from, c1, to Point) {
-	c.p.QuadBezier(fixedPt(c1.X, c1.Y), fixedPt(to.X, to.Y))
-}
-
-func (c *curvePath) arcTo(from Point, rx, ry, rot float64, large, sweep bool, to Point) {
-	rx, ry = math.Abs(rx), math.Abs(ry)
-	if rx == 0 || ry == 0 || from == to {
-		c.lineTo(to)
-		return
-	}
-	flag := func(b bool) float64 {
-		if b {
-			return 1
+// drawLines fills polylines by the nonzero rule in colour c in img, whose
+// top left is at o.
+func drawLines(img *image.RGBA, o image.Point, lines [][]Point, c color.Color) {
+	polys := make([][][2]float64, len(lines))
+	for i, l := range lines {
+		polys[i] = make([][2]float64, len(l))
+		for k, p := range l {
+			polys[i][k] = [2]float64{p.X, p.Y}
 		}
-		return 0
 	}
-	pts := []float64{rx, ry, rot, flag(large), flag(sweep), to.X, to.Y}
-	cx, cy := rasterx.FindEllipseCenter(&pts[0], &pts[1], rot*math.Pi/180, from.X, from.Y, to.X, to.Y, !sweep, !large)
-	rasterx.AddArc(pts, cx, cy, from.X, from.Y, &c.p)
-}
-
-// translatedPath returns the path moved by o.
-func translatedPath(p rasterx.Path, o Point) rasterx.Path {
-	if o == (Point{}) {
-		return p
-	}
-	var out rasterx.Path
-	p.AddTo(&rasterx.MatrixAdder{M: rasterx.Identity.Translate(o.X, o.Y), Adder: &out})
-	return out
+	svg.DrawLines(img, float64(o.X), float64(o.Y), polys, c)
 }
 
 // paintCoverage paints colour c over the pixels b by their coverage cov,

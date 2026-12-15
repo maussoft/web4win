@@ -616,3 +616,39 @@ func orElse(v, els float64) float64 {
 	}
 	return v
 }
+
+// Scale returns the length with its pixels, not its percentages,
+// multiplied by k.
+func (l Length) Scale(k float64) Length {
+	if l.Auto && l.Kw != KwFitContent {
+		return l
+	}
+	if !l.HasArg() && l.Kw == KwFitContent {
+		return l // the Px of a keyword marks it
+	}
+	l.Px *= k
+	if l.expr != nil {
+		f := l.expr.f
+		l.expr = &lengthExpr{func(base float64) float64 { return k * f(base/k) }}
+	}
+	return l
+}
+
+// Lerp interpolates between two lengths, ok when that is possible: both
+// are lengths or percentages, or they are the same keyword.
+func Lerp(a, b Length, f float64) (l Length, ok bool) {
+	if a.Auto || b.Auto || a.Kw != b.Kw || a.sz != nil || b.sz != nil {
+		same := a.Auto == b.Auto && a.Kw == b.Kw && a.Px == b.Px && a.Pct == b.Pct && a.sz == b.sz
+		return a, same
+	}
+	l = Length{Px: a.Px + (b.Px-a.Px)*f, Pct: a.Pct + (b.Pct-a.Pct)*f, hasPct: a.hasPct || b.hasPct, Kw: a.Kw}
+	if a.expr != nil || b.expr != nil {
+		g := func(base float64) float64 {
+			p := a.Resolve(base)
+			return p + (b.Resolve(base)-p)*f
+		}
+		l.Px, l.expr = g(0), &lengthExpr{g}
+		l.Pct = g(100) - l.Px
+	}
+	return l, true
+}

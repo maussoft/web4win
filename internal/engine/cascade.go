@@ -44,6 +44,7 @@ func (s *sheetSource) layer(l string) string {
 }
 
 type compiledRule struct {
+	ix     *ruleIndex // it is in
 	sel    *selector
 	spec   specificity
 	order  int
@@ -89,18 +90,20 @@ type ruleIndex struct {
 	byAttr               map[string][]*compiledRule // by lower case attribute name
 	root                 []*compiledRule            // on :root
 	other                []*compiledRule
-	media                map[string]bool           // results of the media queries used
-	keyframes            map[string][]css.Keyframe // the @keyframes rules by name
-	layers               []css.LayerDecl           // the declarations of the cascade layers
+	media                map[string]bool             // results of the media queries used
+	keyframes            map[string][]*keyframesRule // the @keyframes rules by name
+	layers               []css.LayerDecl             // the declarations of the cascade layers
 	rank                 func(string) int
 	counterStyles        []counterStyleRule
 	ctx                  *selCtx
 	// container evaluates the conditions of @container rules for an
 	// element, from its parent up; cqUnits tells that a declaration
 	// uses a cq unit.
-	container func(conds [][]css.ContainerCond, n *html.Node) bool
-	cqUnits   bool
-	syntaxes  map[string]string // of the custom properties that @property registers
+	container  func(conds [][]css.ContainerCond, n *html.Node) bool
+	cqUnits    bool
+	properties []css.Property          // the @property rules
+	registered map[string]css.Property // those that count, see registerProperties
+	tree       *shadowTree             // the shadow tree of the rules, nil for the document
 }
 
 // counterStyleRule is an @counter-style rule with the media it is in.
@@ -112,7 +115,6 @@ type counterStyleRule struct {
 
 func compileRules(sheets []*sheetSource, xml bool) *ruleIndex {
 	ix := &ruleIndex{byID: map[string][]*compiledRule{}, byClass: map[string][]*compiledRule{}, byTag: map[string][]*compiledRule{}, byAttr: map[string][]*compiledRule{}, media: map[string]bool{}}
-	ix.keyframes = keyframesIn(sheets)
 	ctx := &selCtx{xml: xml}
 	ix.ctx = ctx
 	n := 0
@@ -150,11 +152,27 @@ func compileRules(sheets []*sheetSource, xml bool) *ruleIndex {
 			}
 			return sel
 		}
-		for k, v := range src.sheet.Syntaxes {
-			if ix.syntaxes == nil {
-				ix.syntaxes = map[string]string{}
+		for _, p := range src.sheet.Properties {
+			p.Media, p.Layer = css.JoinMedia(src.media, p.Media), src.layer(p.Layer)
+			if p.Media != "" {
+				ix.media[p.Media] = false
 			}
-			ix.syntaxes[k] = v // the last one wins
+			ix.properties = append(ix.properties, p)
+		}
+		for _, k := range src.sheet.Keyframes {
+			r := &keyframesRule{frames: k.Frames, media: css.JoinMedia(src.media, k.Media), layer: src.layer(k.Layer), base: src.base}
+			if r.media != "" {
+				ix.media[r.media] = false
+			}
+			if ix.keyframes == nil {
+				ix.keyframes = map[string][]*keyframesRule{}
+			}
+			ix.keyframes[k.Name] = append(ix.keyframes[k.Name], r)
+			for _, f := range k.Frames {
+				for _, d := range f.Decls {
+					ix.cqUnits = ix.cqUnits || hasCQUnit(d.Value)
+				}
+			}
 		}
 		for _, r := range src.sheet.CounterStyles {
 			if fixedCounterStyle(r.Name) {
@@ -233,7 +251,7 @@ func compileRules(sheets []*sheetSource, xml bool) *ruleIndex {
 			if sc != nil && sc.bad {
 				continue
 			}
-			cr := &compiledRule{sel: sel, spec: sel.Specificity(), order: order, lname: src.layer(r.Layer), decls: r.Decls, media: media, pseudo: pseudo, cq: r.Container, ua: src.ua, base: src.base, scope: sc}
+			cr := &compiledRule{ix: ix, sel: sel, spec: sel.Specificity(), order: order, lname: src.layer(r.Layer), decls: r.Decls, media: media, pseudo: pseudo, cq: r.Container, ua: src.ua, base: src.base, scope: sc}
 			for _, d := range r.Decls {
 				ix.cqUnits = ix.cqUnits || hasCQUnit(d.Value)
 			}
@@ -277,6 +295,7 @@ func (ix *ruleIndex) rankLayers() {
 		}
 	}
 	ix.rank = layerRanks(names)
+	ix.registerProperties()
 	for _, rs := range [][]*compiledRule{ix.other, ix.root} {
 		for _, r := range rs {
 			r.layer = ix.rank(r.lname)
@@ -309,6 +328,8 @@ func (ix *ruleIndex) updateMedia(env css.MediaEnv) bool {
 	}
 	if changed && len(ix.layers) > 0 {
 		ix.rankLayers()
+	} else if changed {
+		ix.registerProperties()
 	}
 	return changed
 }
@@ -507,23 +528,25 @@ func stateDecls(rules []*compiledRule, pseudos []string, state func(string) bool
 
 // cascadeLevel is the origin and importance of a declaration, from low to
 // high precedence: 0 UA, 1 presentational hints, 2 author, 3 inline,
-// 4 author important, 5 inline important, 6 UA important.
+// 4 animations, 5 author important, 6 inline important, 7 UA important.
 func cascadeLevel(m matched) int {
 	switch {
 	case m.r == nil:
 		return 0
 	case m.r.ua && m.important:
-		return 6
+		return 7
 	case m.r.ua:
 		return 0
 	case m.r.order == -1: // hint
 		return 1
+	case m.r.order == -3: // keyframe
+		return 4
 	case m.r.order == -2 && m.important: // inline
-		return 5
+		return 6
 	case m.r.order == -2:
 		return 3
 	case m.important:
-		return 4
+		return 5
 	}
 	return 2
 }
@@ -535,7 +558,7 @@ func cascadeLevel(m matched) int {
 // declarations come before its in cascade order.
 func revertsTo(u, m matched) bool {
 	lm, lu := cascadeLevel(m), cascadeLevel(u)
-	if lm == 4 {
+	if lm == 5 {
 		return lu < 2 || lu == 2 && u.r.layer < m.r.layer
 	}
 	return cascadeLayer(u) != cascadeLayer(m)
@@ -545,7 +568,7 @@ func revertsTo(u, m matched) bool {
 // others: two declarations with the same level and layer are in one.
 func cascadeLayer(m matched) [2]int {
 	l := cascadeLevel(m)
-	if l == 2 || l == 4 {
+	if l == 2 || l == 5 {
 		return [2]int{l, m.r.layer}
 	}
 	return [2]int{l, -1}
@@ -581,12 +604,12 @@ func declsWhere(rules []*compiledRule, inline []css.Decl, hints []css.Decl, pseu
 			return false
 		}
 		if a.r.inner != b.r.inner {
-			return a.r.inner != (la == 4)
+			return a.r.inner != (la == 5)
 		}
 		// Later cascade layers win, and the rules in none; important
 		// declarations the other way round.
 		if a.r.layer != b.r.layer {
-			return a.r.layer < b.r.layer != (la == 4)
+			return a.r.layer < b.r.layer != (la == 5)
 		}
 		if a.r.spec != b.r.spec {
 			return a.r.spec.Less(b.r.spec)
@@ -695,23 +718,30 @@ func applyAll(decls []matched) ([]matched, string) {
 func computeStyle(decls []matched, parent *Style, elem *elemCtx) *Style {
 	decls = revertToUA(decls)
 	decls, from := applyAll(decls)
-	s := parent.inherit()
-	switch from {
-	case "initial":
-		s = initialStyle(parent)
-		s.Direction = parent.Direction // all leaves direction out
-	case "inherit":
-		// Every property of the parent but unicode-bidi, which all
-		// leaves out.
-		c := *parent
-		c.UnicodeBidi, c.initial = s.UnicodeBidi, false
-		s = &c
+	start := func() *Style {
+		s := parent.inherit()
+		switch from {
+		case "initial":
+			s = initialStyle(parent)
+			s.Direction = parent.Direction // all leaves direction out
+		case "inherit":
+			// Every property of the parent but unicode-bidi, which all
+			// leaves out.
+			c := *parent
+			c.UnicodeBidi, c.initial = s.UnicodeBidi, false
+			s = &c
+		}
+		return s
 	}
+	s := start()
 	s.elem = elem
 	defer func() { s.elem = nil }()
 	// Custom properties first, then the font size and family (em and ch
 	// units depend on them), then the colour (currentColor), then the rest.
-	vars := false
+	vars, reg := false, s.registered()
+	if reg != nil {
+		s.Vars = inheritVars(s.Vars, reg)
+	}
 	for _, m := range decls {
 		if strings.HasPrefix(m.d.Prop, "--") {
 			if !vars {
@@ -721,7 +751,7 @@ func computeStyle(decls []matched, parent *Style, elem *elemCtx) *Style {
 				}
 				s.Vars, vars = nv, true
 			}
-			s.Vars[m.d.Prop] = m.d.Value
+			s.setVar(m.d.Prop, m.d.Value, parent.Vars, reg)
 		}
 	}
 	base := func(m matched) string {
@@ -729,6 +759,18 @@ func computeStyle(decls []matched, parent *Style, elem *elemCtx) *Style {
 			return m.r.base
 		}
 		return ""
+	}
+	// The zoom, which all the lengths after it are multiplied by.
+	for _, m := range decls {
+		if m.d.Prop == "zoom" {
+			s.set("zoom", m.d.Value, parent, "")
+		}
+	}
+	if s.Zoom != 1 {
+		z, v := s.Zoom, s.Vars
+		parent = parent.zoomed(z)
+		s = start()
+		s.elem, s.Zoom, s.Vars = elem, z, v
 	}
 	// The axes of the text, which ch, ic, vi and vb are along.
 	for _, m := range decls {
@@ -757,6 +799,13 @@ func computeStyle(decls []matched, parent *Style, elem *elemCtx) *Style {
 			s.set(m.d.Prop, m.d.Value, parent, base(m))
 		}
 	}
+	if reg != nil && vars {
+		for _, m := range decls {
+			if strings.HasPrefix(m.d.Prop, "--") {
+				s.computeVars(m.d.Prop, reg)
+			}
+		}
+	}
 	// The colour scheme, which light-dark() picks by, then the colour and
 	// the direction, which the logical properties map to physical sides by.
 	for _, m := range decls {
@@ -773,7 +822,7 @@ func computeStyle(decls []matched, parent *Style, elem *elemCtx) *Style {
 	// when they come after it.
 	for i, m := range decls {
 		switch {
-		case m.d.Prop == "writing-mode" || m.d.Prop == "text-orientation" || m.d.Prop == "font-size" || m.d.Prop == "font" || fontFirst[m.d.Prop] || m.d.Prop == "line-height" || m.d.Prop == "color" || m.d.Prop == "color-scheme" || m.d.Prop == "direction" || strings.HasPrefix(m.d.Prop, "--"):
+		case m.d.Prop == "zoom" || m.d.Prop == "writing-mode" || m.d.Prop == "text-orientation" || m.d.Prop == "font-size" || m.d.Prop == "font" || fontFirst[m.d.Prop] || m.d.Prop == "line-height" || m.d.Prop == "color" || m.d.Prop == "color-scheme" || m.d.Prop == "direction" || strings.HasPrefix(m.d.Prop, "--"):
 		case i < lastFont && fontLonghand[m.d.Prop]:
 		default:
 			s.set(m.d.Prop, m.d.Value, parent, base(m))

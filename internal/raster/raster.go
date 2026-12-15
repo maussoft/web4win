@@ -185,12 +185,11 @@ func (fs *Fonts) Font(d engine.FontDesc) engine.Font {
 		w           *engine.WebFont // nil for an extra or installed font
 		bold, slant bool            // to synthesize, for an installed font
 		pal         *engine.Palette // of a web font
-		sys         bool            // ts is a font of the system
 	}
 	var parts []part
 	var key strings.Builder
 	addSystem := func(f *systemFace, bold, slant bool, w *engine.WebFont) {
-		parts = append(parts, part{ts: fs.System.load(f), bold: bold, slant: slant, w: w, sys: true})
+		parts = append(parts, part{ts: fs.System.load(f), bold: bold, slant: slant, w: w})
 		fmt.Fprintf(&key, "system:%p:%t:%t;", f, bold, slant)
 	}
 	generic := false
@@ -331,7 +330,7 @@ func (fs *Fonts) Font(d engine.FontDesc) engine.Font {
 		}
 		var face font.Face
 		if p.ts != nil {
-			face = newTSFace(p.ts, w, d, p.pal, o.Size, p.sys)
+			face = newTSFace(p.ts, w, d, p.pal, o.Size, fs.System != nil)
 			w = p.w
 		} else {
 			ff, err := opentype.NewFace(p.ot, &o)

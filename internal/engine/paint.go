@@ -51,6 +51,15 @@ type painter struct {
 	// the links from segLinks on are mapped when it changes, see setT.
 	curT               *affine
 	segStart, segLinks int
+	// scene is the 3D space that what is painted is in the plane of its
+	// box of, see transform.
+	scene *scene3D
+	// paintCanvas tells that only the background of the canvas is painted,
+	// which a transform of the root leaves where it is, and canvasDone
+	// that it was.
+	paintCanvas, canvasDone bool
+
+	collected *Box // the last box that a plane was collected for
 }
 
 // setT maps what was painted since the last call by the transform then,
@@ -79,8 +88,9 @@ func (p *painter) emit(op Op) {
 		if _, ok := op.Font.(zeroFont); ok {
 			return
 		}
-		if vf, ok := op.Font.(*vertFont); ok {
-			for _, o := range vf.ops(op) {
+		if f, ok := op.Font.(interface{ ops(Op) []Op }); ok {
+			// Vertical text or trimmed punctuation.
+			for _, o := range f.ops(op) {
 				p.emit(o)
 			}
 			return
@@ -305,6 +315,11 @@ func (p *painter) stackingContext(b *Box) {
 		p.pushOverflow(r)
 		defer p.popClip()
 	}
+	if _, ok := rootTransform(b); ok && !p.rootGroup {
+		p.paintCanvas = true
+		p.background(b)
+		p.paintCanvas, p.canvasDone = false, true
+	}
 	defer p.transform(b)()
 	if r := b.st.ClipRect; r != nil && b.st.outOfFlow() {
 		// clip: rect() offsets are from the top left of the border box;
@@ -345,7 +360,7 @@ func (p *painter) stackingContext(b *Box) {
 		gst = &st
 	}
 	defer p.group(b, gst, b.borderBox())()
-	if !gst.grouped() && blendsIn(b) {
+	if !gst.grouped() && blendsIn(b) && (p.scene == nil || p.scene.box != b) {
 		// A stacking context is an isolated group: what blends in it
 		// blends with its layer only. That of the root has the root's
 		// background, but not the white of the canvas below it.
@@ -1537,7 +1552,7 @@ func (p *painter) svgLayers(b *Box, layers []svg.Layer, links []Link, r Rect, t 
 		return
 	}
 	for _, l := range links {
-		l.R = mapBounds(t.then(affine{p.l.scale, 0, 0, p.l.scale, 0, 0}), l.R)
+		l.R = mapBounds(t.then(affine{b.st.scale, 0, 0, b.st.scale, 0, 0}), l.R)
 		l.Fixed = p.fixed
 		p.page.Links = append(p.page.Links, l)
 	}
@@ -1672,8 +1687,14 @@ func (p *painter) background(b *Box) {
 			color = b.st.BgColor.Over(css.Color{R: 255, G: 255, B: 255, A: 255}) != p.page.Background || p.rootGroup
 		}
 		g := p.boxGeom(b, r)
+		if p.paintCanvas {
+			p.paintBackground(b.st, g, paint, color, func() []Op { return p.textOps(b) })
+			return
+		}
 		p.shadows(b.st, g, false)
-		if b.cb == nil && b != p.l.root && plainShape(b.st) {
+		if b == p.l.root && p.canvasDone {
+			// Only the borders are left.
+		} else if b.cb == nil && b != p.l.root && plainShape(b.st) {
 			// The background with the border, in one, as SVG draws a
 			// shape.
 			p.shapeBox(b.st, g)
@@ -1948,7 +1969,7 @@ func (p *painter) replaced(b *Box) {
 		}
 	}
 	if b.frame != nil {
-		p.paintFrame(b.node, b.frame, cr)
+		p.paintFrame(b.node, b.frame, cr, b.st.scale)
 		return
 	}
 	if b.node != nil && b.node.DataAtom == atom.Frameset {
@@ -1961,11 +1982,11 @@ func (p *painter) replaced(b *Box) {
 		si, _ := b.img.(*svg.Image)
 		if si != nil && si.Src != "" {
 			nw, nh, ratio = svg.Natural(si.Src)
-			nw, nh = nw*p.l.scale, nh*p.l.scale
+			nw, nh = nw*b.st.scale, nh*b.st.scale
 		} else {
 			si = nil
 			nw, nh = imageSize(b.img)
-			nw, nh = nw*p.l.scale, nh*p.l.scale
+			nw, nh = nw*b.st.scale, nh*b.st.scale
 			if nw <= 0 || nh <= 0 {
 				return
 			}
@@ -2004,7 +2025,7 @@ func (p *painter) replaced(b *Box) {
 			if w <= 0 || h <= 0 {
 				return
 			}
-			img := p.l.doc.svgImage(si, w, h, p.l.scale, fill, st.Dark())
+			img := p.l.doc.svgImage(si, w, h, b.st.scale, fill, st.Dark())
 			if img == nil {
 				return
 			}
@@ -2050,7 +2071,7 @@ func (p *painter) replaced(b *Box) {
 			m = min(max(max(w, h)/2, min(2*max(w, h), (512-max(w, h))/2)), 1024)
 		}
 		x, y := math.Round(cr.X), math.Round(cr.Y)
-		if t, ok := paintTransform(b); ok {
+		if t, ok := p.svgTransform(b); ok {
 			// Transformed, it is drawn in the bounds of its corners, or
 			// of what overflows around them.
 			fm := float64(m)
@@ -2065,7 +2086,7 @@ func (p *painter) replaced(b *Box) {
 			}
 			pre := translation2D(-x0, -y0).then(t).then(translation2D(x, y))
 			out := image.Pt(int(x1-x0), int(y1-y0))
-			layers, links := p.l.doc.inlineSVGAffine(b.node, w, h, m, &pre, out, m == 0, p.l.scale, st.Color, p.l.fonts)
+			layers, links := p.l.doc.inlineSVGAffine(b.node, w, h, m, &pre, out, m == 0, b.st.scale, st.Color, p.l.fonts)
 			p.svgLayers(b, layers, links, Rect{x0, y0, x1 - x0, y1 - y0}, t.then(translation2D(x, y)))
 			return
 		}
@@ -2074,11 +2095,11 @@ func (p *painter) replaced(b *Box) {
 			r := Rect{x - fm, y - fm, float64(w) + 2*fm, float64(h) + 2*fm}
 			pre := affine{k, 0, 0, k, fm * k, fm * k}
 			out := image.Pt(int(math.Round(r.W*k)), int(math.Round(r.H*k)))
-			layers, links := p.l.doc.inlineSVGAffine(b.node, w, h, m, &pre, out, m == 0, p.l.scale, st.Color, p.l.fonts)
+			layers, links := p.l.doc.inlineSVGAffine(b.node, w, h, m, &pre, out, m == 0, b.st.scale, st.Color, p.l.fonts)
 			p.svgLayers(b, layers, links, r, translation2D(x, y))
 			return
 		}
-		layers, links := p.l.doc.inlineSVG(b.node, w, h, m, p.l.scale, st.Color, p.l.fonts)
+		layers, links := p.l.doc.inlineSVG(b.node, w, h, m, b.st.scale, st.Color, p.l.fonts)
 		fm := float64(m)
 		p.svgLayers(b, layers, links, Rect{x - fm, y - fm, float64(w) + 2*fm, float64(h) + 2*fm}, translation2D(x, y))
 		return
@@ -2097,7 +2118,7 @@ func (p *painter) replaced(b *Box) {
 		// A gray track with the filled part, in the content box.
 		r := p.snapControl(cr)
 		if r.W > 0 && r.H > 0 {
-			rad := min(r.H/2, 4*p.l.scale)
+			rad := min(r.H/2, 4*b.st.scale)
 			p.emit(Op{Kind: OpFill, R: r, Color: css.Color{R: 0xef, G: 0xef, B: 0xef, A: 255}, Radius: rad})
 			if b.gauge > 0 {
 				w := math.Round(r.W * b.gauge)
@@ -2132,11 +2153,11 @@ func (p *painter) replaced(b *Box) {
 		p.lines(p.l.textAreaLines(b))
 		p.popClip()
 	case CtlSelect:
-		textAt(b.ctlText, cr.X+2, Rect{cr.X, cr.Y, cr.W - 16*p.l.scale, cr.H})
+		textAt(b.ctlText, cr.X+2, Rect{cr.X, cr.Y, cr.W - 16*b.st.scale, cr.H})
 		// The arrow.
-		s := 4 * p.l.scale
+		s := 4 * b.st.scale
 		top, lh := controlLine(st, f, cr)
-		cx, cy := cr.Right()-8*p.l.scale, top+lh/2
+		cx, cy := cr.Right()-8*b.st.scale, top+lh/2
 		p.emit(Op{Kind: OpPoly, Pts: []Point{{cx - s, cy - s/2}, {cx + s, cy - s/2}, {cx, cy + s/2}}, Color: st.Color})
 	case CtlCheckbox:
 		r := snapRect(b.borderBox())
@@ -2146,11 +2167,11 @@ func (p *painter) replaced(b *Box) {
 		if b.node == nil || !p.l.doc.IsChecked(b.node) {
 			// The native look: a white box with a gray edge, drawn in
 			// the border box rounded to whole pixels, wherever it is.
-			e := min(p.l.scale, r.W/2, r.H/2)
-			p.emit(Op{Kind: OpFill, R: r, Color: css.Color{R: 0x76, G: 0x76, B: 0x76, A: 255}, Radius: 2 * p.l.scale})
-			p.emit(Op{Kind: OpFill, R: Rect{r.X + e, r.Y + e, r.W - 2*e, r.H - 2*e}, Color: css.Color{R: 255, G: 255, B: 255, A: 255}, Radius: max(0, 2*p.l.scale-e)})
+			e := min(b.st.scale, r.W/2, r.H/2)
+			p.emit(Op{Kind: OpFill, R: r, Color: css.Color{R: 0x76, G: 0x76, B: 0x76, A: 255}, Radius: 2 * b.st.scale})
+			p.emit(Op{Kind: OpFill, R: Rect{r.X + e, r.Y + e, r.W - 2*e, r.H - 2*e}, Color: css.Color{R: 255, G: 255, B: 255, A: 255}, Radius: max(0, 2*b.st.scale-e)})
 		} else {
-			p.emit(Op{Kind: OpFill, R: r, Color: css.Color{R: 0x00, G: 0x75, B: 0xff, A: 255}, Radius: 2 * p.l.scale})
+			p.emit(Op{Kind: OpFill, R: r, Color: css.Color{R: 0x00, G: 0x75, B: 0xff, A: 255}, Radius: 2 * b.st.scale})
 			w := r.W
 			pts := []Point{
 				{r.X + w*0.18, r.Y + w*0.50}, {r.X + w*0.30, r.Y + w*0.38}, {r.X + w*0.43, r.Y + w*0.52},
@@ -2164,7 +2185,7 @@ func (p *painter) replaced(b *Box) {
 			break
 		}
 		if b.node == nil || !p.l.doc.IsChecked(b.node) {
-			e := min(p.l.scale, r.W/2, r.H/2)
+			e := min(b.st.scale, r.W/2, r.H/2)
 			p.emit(Op{Kind: OpEllipse, R: r, Color: css.Color{R: 0x76, G: 0x76, B: 0x76, A: 255}})
 			p.emit(Op{Kind: OpEllipse, R: Rect{r.X + e, r.Y + e, r.W - 2*e, r.H - 2*e}, Color: css.Color{R: 255, G: 255, B: 255, A: 255}})
 		} else {

@@ -4,6 +4,8 @@ import (
 	"image"
 	"math/rand"
 	"testing"
+
+	"github.com/maussoft/web4win/internal/css"
 )
 
 // TestShadowShared tells whether boxes of one size share the image of
@@ -56,4 +58,69 @@ func TestBlurRows(t *testing.T) {
 			}
 		}
 	}
+}
+
+// TestShadowSliced compares the shadows drawn with their straight parts
+// repeated with those drawn pixel by pixel.
+func TestShadowSliced(t *testing.T) {
+	r := rand.New(rand.NewSource(1))
+	q := func(n int) float64 { return float64(r.Intn(n*4)) / 4 } // quarter pixels
+	radii := func(n int) Radii {
+		var rad Radii
+		if r.Intn(3) > 0 {
+			for i := range rad {
+				rad[i] = [2]float64{q(n), q(n)}
+			}
+		}
+		return rad
+	}
+	differ, total := 0, 0
+	for i := range 400 {
+		w, h := 20+r.Intn(300), 20+r.Intn(300)
+		x, y := q(40)-10, q(40)-10
+		k := shadowKey{
+			w: w, h: h, blur: q(12), invert: r.Intn(2) == 0, clipOut: r.Intn(2) == 0, c: css.Color{R: 200, G: 30, B: 90, A: uint8(40 + r.Intn(216))},
+			shape: Rect{x, y, float64(w) - q(30), float64(h) - q(30)}, srad: radii(20),
+			clip: Rect{q(10), q(10), float64(w) - q(30), float64(h) - q(30)}, crad: radii(20),
+		}
+		if k.shape.W <= 0 || k.shape.H <= 0 || k.clip.W <= 0 || k.clip.H <= 0 {
+			continue
+		}
+		got := shadowSliced(k)
+		want := shadowDraw(image.Rect(0, 0, k.w, k.h), k.shape, k.srad, nil, k.blur, k.invert, k.clip, k.crad, nil, k.clipOut, k.c)
+		if (got == nil) != (want == nil) {
+			t.Fatalf("%d: %+v: drawn %v, want %v", i, k, got != nil, want != nil)
+		}
+		if got == nil {
+			continue
+		}
+		total += len(want.Pix)
+		for n := range want.Pix {
+			if d := int(got.Pix[n]) - int(want.Pix[n]); d < -1 || d > 1 {
+				t.Fatalf("%d: %+v: at %d,%d %d, want %d", i, k, n%want.Stride/4, n/want.Stride, got.Pix[n], want.Pix[n])
+			} else if d != 0 {
+				differ++
+			}
+		}
+	}
+	if differ*500 > total {
+		t.Errorf("%d of %d values differ by one", differ, total)
+	}
+}
+
+// BenchmarkShadow measures the shadow of a box of most of a screen.
+func BenchmarkShadow(b *testing.B) {
+	rad := Radii{{8, 8}, {8, 8}, {8, 8}, {8, 8}}
+	k := shadowKey{w: 1060, h: 860, blur: 40, clipOut: true, c: css.Color{A: 128},
+		shape: Rect{60, 60, 940, 740}, clip: Rect{60, 50, 940, 740}, srad: rad, crad: rad}
+	b.Run("whole", func(b *testing.B) {
+		for b.Loop() {
+			shadowDraw(image.Rect(0, 0, k.w, k.h), k.shape, k.srad, nil, k.blur, k.invert, k.clip, k.crad, nil, k.clipOut, k.c)
+		}
+	})
+	b.Run("sliced", func(b *testing.B) {
+		for b.Loop() {
+			shadowSliced(k)
+		}
+	})
 }

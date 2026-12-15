@@ -42,7 +42,8 @@ about 13 MB that needs nothing but Windows 10 or later.
   like it does for files from any other browser. When a download is done
   web4win asks whether to open it.
 
-Not supported: JavaScript, text in SVG images and animations.
+Not supported: JavaScript. Animations do not play: each animated element
+shows one frame.
 
 ## Install
 

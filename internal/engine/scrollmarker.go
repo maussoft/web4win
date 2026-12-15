@@ -69,7 +69,7 @@ func (d *Document) scrollPseudos(n *html.Node, buf []*compiledRule, st *Style, e
 	box := *st
 	box.Display = "block"
 	compute := func(pseudos []string, state func(string) bool) *Style {
-		ps := computeStyle(stateDecls(buf, pseudos, state, d.baseURL), st, elem)
+		ps := d.animatedStyle(stateDecls(buf, pseudos, state, d.baseURL), st, elem, d.index)
 		ps.finish(&box)
 		return ps
 	}

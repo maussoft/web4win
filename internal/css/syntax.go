@@ -405,16 +405,23 @@ func (p *sheetParser) atRule(i, b int, top bool, media string, parent []string) 
 	case "@property":
 		name := strings.TrimSpace(p.text(i+1, j))
 		if parent == nil && strings.HasPrefix(name, "--") && !strings.ContainsAny(name, " \t\n") {
-			syntax := ""
+			pr := Property{Name: Unescape(name), Media: media, Layer: p.layer}
+			inherits := ""
 			p.block(j+1, end, nil, func(d Decl) {
-				if d.Prop == "syntax" {
-					syntax = strings.Trim(strings.TrimSpace(d.Value), `"'`)
+				switch d.Prop {
+				case "syntax":
+					pr.Syntax = strings.Trim(strings.TrimSpace(d.Value), `"'`)
+				case "inherits":
+					inherits = strings.ToLower(strings.TrimSpace(d.Value))
+				case "initial-value":
+					pr.Initial, pr.HasInitial = strings.TrimSpace(d.Value), true
 				}
 			})
-			if p.sh.Syntaxes == nil {
-				p.sh.Syntaxes = map[string]string{}
+			// Only the universal syntax can do without an initial value.
+			if pr.Syntax != "" && (inherits == "true" || inherits == "false") && (pr.HasInitial || pr.Syntax == "*") {
+				pr.Inherits = inherits == "true"
+				p.sh.Properties = append(p.sh.Properties, pr)
 			}
-			p.sh.Syntaxes[Unescape(name)] = syntax
 		}
 	case "@font-feature-values":
 		if parent == nil {
@@ -428,9 +435,8 @@ func (p *sheetParser) atRule(i, b int, top bool, media string, parent []string) 
 			p.sh.PaletteValues = append(p.sh.PaletteValues, pv)
 		}
 	case "@keyframes", "@-webkit-keyframes":
-		name := Unquote(strings.TrimSpace(p.text(i+1, j)))
-		if parent == nil && name != "" {
-			p.keyframes(name, j+1, end)
+		if name, ok := KeyframesName(p.text(i+1, j)); ok && name != "" && parent == nil {
+			p.sh.Keyframes = append(p.sh.Keyframes, Keyframes{Name: name, Media: media, Layer: p.layer, Frames: p.keyframes(j+1, end)})
 		}
 	case "@font-face":
 		if parent == nil && p.text(i+1, j) == "" {
@@ -442,9 +448,34 @@ func (p *sheetParser) atRule(i, b int, top bool, media string, parent []string) 
 	return next
 }
 
-// keyframes adds the @keyframes rule of the name whose block is in
-// toks[a:b].
-func (p *sheetParser) keyframes(name string, a, b int) {
+// KeyframesName parses the name of an @keyframes rule, or a name in
+// animation-name: an identifier, or a string, which may also be one of the
+// words that are none. The name of none is "".
+func KeyframesName(v string) (string, bool) {
+	toks := trimSpace(tokenize(v))
+	if len(toks) != 1 {
+		return "", false
+	}
+	switch toks[0].TokenType {
+	case tcss.StringToken:
+		s := Unquote(string(toks[0].Data))
+		return s, s != ""
+	case tcss.IdentToken, tcss.CustomPropertyNameToken:
+		s := Unescape(string(toks[0].Data))
+		switch strings.ToLower(s) {
+		case "none":
+			return "", true
+		case "initial", "inherit", "unset", "revert", "revert-layer", "revert-rule", "default":
+			return "", false
+		}
+		return s, true
+	}
+	return "", false
+}
+
+// keyframes parses the keyframes of the @keyframes rule whose block is in
+// toks[a:b]. One with a selector that is not valid is dropped.
+func (p *sheetParser) keyframes(a, b int) []Keyframe {
 	var kfs []Keyframe
 	for i := a; i < b; {
 		j := i
@@ -461,31 +492,31 @@ func (p *sheetParser) keyframes(name string, a, b int) {
 				decls = append(decls, d)
 			}
 		})
+		var ats []float64
 		for _, sel := range strings.Split(p.text(i, j), ",") {
-			sel = strings.ToLower(strings.TrimSpace(sel))
-			at := -1.0
-			switch sel {
+			switch sel = strings.ToLower(strings.TrimSpace(sel)); sel {
 			case "from":
-				at = 0
+				ats = append(ats, 0)
 			case "to":
-				at = 1
+				ats = append(ats, 1)
 			default:
-				if v, ok := strings.CutSuffix(sel, "%"); ok {
-					if f, err := strconv.ParseFloat(v, 64); err == nil && f >= 0 && f <= 100 {
-						at = f / 100
-					}
+				v, ok := strings.CutSuffix(sel, "%")
+				f, err := strconv.ParseFloat(v, 64)
+				if !ok || err != nil || !(f >= 0 && f <= 100) {
+					ats = append(ats, -1)
+					continue
 				}
+				ats = append(ats, f/100)
 			}
-			if at >= 0 {
+		}
+		if !slices.Contains(ats, -1) {
+			for _, at := range ats {
 				kfs = append(kfs, Keyframe{At: at, Decls: decls})
 			}
 		}
 		i = min(end+1, b)
 	}
-	if p.sh.Keyframes == nil {
-		p.sh.Keyframes = map[string][]Keyframe{}
-	}
-	p.sh.Keyframes[name] = kfs
+	return kfs
 }
 
 // featureValues adds the @font-feature-values rule for families whose

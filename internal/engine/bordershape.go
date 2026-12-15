@@ -6,9 +6,8 @@ import (
 	"math"
 	"strings"
 
-	"github.com/srwiley/rasterx"
-
 	"github.com/maussoft/web4win/internal/css"
+	"github.com/maussoft/web4win/internal/svg"
 )
 
 // borderShape is a value of border-shape: one shape, whose border is a
@@ -49,7 +48,7 @@ func (s *Style) parseBorderShape(v string) (*borderShape, bool) {
 // which is also an ellipse or a rounded rectangle when ell or rr is set,
 // to be moved out or in exactly.
 type edgeShape struct {
-	path rasterx.Path
+	path svg.Path
 	ell  *ellipseArc
 	rr   *Rect
 	rad  Radii
@@ -69,10 +68,7 @@ func (cp *ClipPath) edge(gm geom, def string) edgeShape {
 		if !ok {
 			return edgeShape{}
 		}
-		// In the space of the padding box, where an SVG image in its
-		// place would draw.
-		pad, _ := gm.g.area("padding-box")
-		e := &ellipseArc{Point{math.Round(pad.X), math.Round(pad.Y)}, cx, cy, rx, ry}
+		e := &ellipseArc{cx, cy, rx, ry}
 		return edgeShape{path: e.path(0), ell: e}
 	case "inset":
 		ir, rad, ok := cp.shape.insetRect(r)
@@ -83,16 +79,16 @@ func (cp *ClipPath) edge(gm geom, def string) edgeShape {
 	}
 	if k := cp.shape.kind; (k == "path" || k == "shape") && r.W > 0 && r.H > 0 {
 		// Curves and arcs as SVG draws them, from the origin of the box.
-		c := &curvePath{}
+		c := &shapePath{}
 		walkPath(cp.shape.cmds, r, c)
-		return edgeShape{path: translatedPath(c.p, Point{r.X, r.Y})}
+		return edgeShape{path: c.translated(Point{r.X, r.Y})}
 	}
 	paths, _ := cp.shape.paths(r)
 	return edgeShape{path: polyPath(paths)}
 }
 
 // grownPath returns the shape moved out by d, in by a negative d.
-func (e edgeShape) grownPath(d float64) rasterx.Path {
+func (e edgeShape) grownPath(d float64) svg.Path {
 	switch {
 	case d == 0:
 		return e.path
@@ -122,18 +118,17 @@ func (e edgeShape) grown(d float64) [][]Point {
 	return fillLines(e.grownPath(d))
 }
 
-// ellipseArc is an ellipse, drawn in the space whose origin is o.
+// ellipseArc is an ellipse.
 type ellipseArc struct {
-	o              Point
 	cx, cy, rx, ry float64
 }
 
 // path returns the path of the ellipse grown by d.
-func (e *ellipseArc) path(d float64) rasterx.Path {
+func (e *ellipseArc) path(d float64) svg.Path {
 	if e.rx+d <= 0 || e.ry+d <= 0 {
 		return nil
 	}
-	return ellipsePath(e.o, e.cx, e.cy, e.rx+d, e.ry+d)
+	return ellipsePath(e.cx, e.cy, e.rx+d, e.ry+d)
 }
 
 // shapeGeom is the geometry of the border shape of a box.
@@ -422,8 +417,7 @@ func (p *painter) shapeBox(st *Style, g bgBox) {
 		c     css.Color
 	}{{fill, st.BgColor}, {border, sg.color}} {
 		if len(part.lines) > 0 && part.c.A > 0 {
-			src := image.NewUniform(color.NRGBA{part.c.R, part.c.G, part.c.B, part.c.A})
-			linesRasterizer(b, part.lines).Draw(img, img.Bounds(), src, image.Point{})
+			drawLines(img, b.Min, part.lines, color.NRGBA{part.c.R, part.c.G, part.c.B, part.c.A})
 		}
 	}
 	p.emit(Op{Kind: OpImage, R: Rect{float64(b.Min.X), float64(b.Min.Y), float64(b.Dx()), float64(b.Dy())}, Img: img})
