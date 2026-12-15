@@ -729,7 +729,8 @@ func blockClipEnd(k *Box) (float64, bool) {
 func (c *mcCollect) parallel(b *Box, items []*Box) {
 	type span struct {
 		top, bot float64
-		n        int // the units in it
+		n        int  // the units in it
+		keep     bool // orphans and widows avoid a break before it
 	}
 	var spans []span
 	var forced []float64
@@ -754,14 +755,15 @@ func (c *mcCollect) parallel(b *Box, items []*Box) {
 				case u.kind == uLine && u.line > 0 && (u.line < u.orphans || u.lines-u.line < u.widow) && len(spans) > 0 && u.top <= spans[len(spans)-1].bot+mcEps:
 					// Orphans and widows keep it with the line before,
 					// unless the columns pushed it from there already,
-					// see expandRows.
-					spans[len(spans)-1].bot = max(spans[len(spans)-1].bot, u.bot)
+					// see expandRows. They give way before break-before
+					// and break-after do.
+					spans = append(spans, span{u.top, u.bot, 2, true})
 				case u.kind != uSoft && u.bot > u.top+mcEps:
 					n := 1
 					if u.kind != uMono {
 						n = 2
 					}
-					spans = append(spans, span{u.top, u.bot, n})
+					spans = append(spans, span{u.top, u.bot, n, false})
 				}
 			}
 		}
@@ -796,6 +798,8 @@ func (c *mcCollect) parallel(b *Box, items []*Box) {
 		}
 		if s.top > top+mcEps {
 			add(top, s.top, uSoft)
+		} else if s.keep {
+			c.pendAvoid = true
 		}
 		add(s.top, s.bot, uMono)
 		if s.n == 1 && bot > s.bot+mcEps {

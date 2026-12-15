@@ -105,7 +105,6 @@ css/css-break/fragmented-autowidth-fc-root-beside-floats.html
 css/css-break/grid/grid-container-fragmentation-006.html
 css/css-break/grid/grid-container-fragmentation-009.html
 css/css-break/grid/grid-item-fragmentation-027.tentative.html
-css/css-break/grid/grid-item-fragmentation-036.html
 css/css-break/grid/grid-item-fragmentation-038.html
 css/css-break/grid/grid-item-fragmentation-039.html
 css/css-break/grid/grid-item-oof-004.html
