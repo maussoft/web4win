@@ -125,10 +125,11 @@ func TestWindow(t *testing.T) {
 	w.b.Run(app.CmdZoomReset)
 
 	v.mouseMove(10, 10)
-	if !v.hand || !strings.HasSuffix(w.status, "/two") {
-		t.Errorf("over a link: hand %v, status %q", v.hand, w.status)
+	if v.cursor != "pointer" || !strings.HasSuffix(w.status, "/two") {
+		t.Errorf("over a link: cursor %q, status %q", v.cursor, w.status)
 	}
-	// Dragging selects, and does not follow the link.
+	// Dragging selects the text along the lines, not a rectangle, and
+	// does not follow the link.
 	v.mouseDown(1, 1)
 	v.mouseMove(300, 60)
 	v.mouseUp(300, 60, false, false)
@@ -136,8 +137,14 @@ func TestWindow(t *testing.T) {
 	if got := strings.TrimSpace(v.SelectedText()); got != "next" || w.loading {
 		t.Errorf("selected %q, loading %v", got, w.loading)
 	}
-	if in, out := v.pix[4*(int(v.W)*20+200):][:3], v.pix[4*(int(v.W)*300+200):][:3]; in[1] == 255 || out[0] != 0 || out[1] != 255 || out[2] != 0 {
-		t.Errorf("the selection has the color %v, the page %v", in, out)
+	rs := v.SelectionRects()
+	if len(rs) != 1 {
+		t.Fatalf("the selection covers %v", rs)
+	}
+	r := rs[0]
+	px := func(x, y float64) []uint8 { return v.pix[4*(int(v.W)*int(y)+int(x)):][:3] }
+	if in, out := px(r.X+r.W/2, r.Y+r.H-1), px(r.X+r.W+40, r.Y+r.H/2); in[1] == 255 || out[0] != 0 || out[1] != 255 || out[2] != 0 {
+		t.Errorf("the selection has the color %v, the page beside it %v", in, out)
 	}
 	v.mouseDown(10, 10)
 	v.mouseUp(10, 10, false, false)

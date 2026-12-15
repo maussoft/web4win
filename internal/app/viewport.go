@@ -10,11 +10,14 @@ import (
 // Viewport is the page shown with its scroll position and selection, for
 // the PageView of a platform.
 type Viewport struct {
-	SX, SY    float64     // the scroll position
-	W, H      float64     // the size of the area, in device pixels
-	Selection engine.Rect // in page coordinates; W == 0 when none
+	SX, SY float64 // the scroll position
+	W, H   float64 // the size of the area, in device pixels
 
 	page *engine.Page
+	// The selection runs from anchor, where the mouse went down, to
+	// focus, in the text of the page.
+	anchor, focus engine.TextPos
+	selecting     bool
 }
 
 // Size returns the size of the area that shows the page.
@@ -28,8 +31,9 @@ func (v *Viewport) Page() *engine.Page { return v.page }
 // another document than the one before, which takes the selection.
 func (v *Viewport) Show(p *engine.Page, keepScroll bool) (sameDoc bool) {
 	sameDoc = v.page != nil && p != nil && v.page.Doc == p.Doc
-	if !sameDoc {
-		v.Selection = engine.Rect{}
+	if !sameDoc || p == nil || len(p.Ops) != len(v.page.Ops) {
+		// The places in the text are of the ops of the page.
+		v.selecting = false
 	}
 	v.page = p
 	if !keepScroll {
@@ -105,23 +109,54 @@ func isBelow(n, a *html.Node) bool {
 	return false
 }
 
-// Drag selects what is between two places in the area.
-func (v *Viewport) Drag(x0, y0, x1, y1 float64) {
-	v.Selection = engine.Rect{X: min(x0, x1) + v.SX, Y: min(y0, y1) + v.SY, W: max(x0, x1) - min(x0, x1), H: max(y0, y1) - min(y0, y1)}
+// Select selects the text from where the mouse went down, x0, y0, to
+// where it is, x1, y1, places in the area, as a browser does: along the
+// lines of text between them, not a rectangle.
+func (v *Viewport) Select(x0, y0, x1, y1 float64) {
+	if v.page == nil {
+		return
+	}
+	a, ok := v.page.TextPosAt(x0+v.SX, y0+v.SY)
+	b, ok2 := v.page.TextPosAt(x1+v.SX, y1+v.SY)
+	v.anchor, v.focus, v.selecting = a, b, ok && ok2 && a != b
 }
 
-// SelectedText returns the text in the selection rectangle.
+// OverText tells whether a place in the area is on text, where the mouse
+// shows a text cursor.
+func (v *Viewport) OverText(x, y float64) bool {
+	return v.page != nil && v.page.OverText(x+v.SX, y+v.SY)
+}
+
+// ClearSelection selects nothing. It returns whether something was
+// selected.
+func (v *Viewport) ClearSelection() bool {
+	was := v.selecting
+	v.selecting = false
+	return was
+}
+
+// SelectionRects returns the rectangles on the page that the selection
+// covers, to draw it.
+func (v *Viewport) SelectionRects() []engine.Rect {
+	if v.page == nil || !v.selecting {
+		return nil
+	}
+	return v.page.SelectionRects(v.anchor, v.focus)
+}
+
+// SelectedText returns the text selected.
 func (v *Viewport) SelectedText() string {
-	if v.page == nil || v.Selection.W == 0 {
+	if v.page == nil || !v.selecting {
 		return ""
 	}
-	return v.page.TextInRect(v.Selection)
+	return v.page.TextBetween(v.anchor, v.focus)
 }
 
 // SelectPage selects the whole page.
 func (v *Viewport) SelectPage() {
 	if v.page != nil {
-		v.Selection = engine.Rect{W: v.page.W, H: v.page.H}
+		v.anchor, v.focus = v.page.FirstTextPos(), v.page.LastTextPos()
+		v.selecting = v.anchor != v.focus
 	}
 }
 

@@ -30,7 +30,7 @@ type view struct {
 	fields  *fields
 
 	hover        *engine.Link
-	hand         bool    // the mouse is over something to click on
+	cursor       string  // the name of the cursor the mouse shows
 	mx, my       float64 // where the mouse is
 	pressed      bool    // the left button went down on the page
 	dragged      bool    // and the mouse moved since, which selects
@@ -223,8 +223,7 @@ func (v *view) wheel(dx, dy float64, steps, ctrl, shift bool) {
 func (v *view) mouseDown(x, y float64) {
 	v.pressed, v.dragged = true, false
 	v.downX, v.downY = x, y
-	if v.Selection.W > 0 {
-		v.Selection = engine.Rect{}
+	if v.ClearSelection() {
 		v.w.redraw()
 	}
 }
@@ -248,7 +247,7 @@ func (v *view) mouseMove(x, y float64) {
 			v.scrollBy(0, -v.lineStep())
 		}
 		v.downY -= v.SY - old
-		v.Drag(x, y, v.downX, v.downY)
+		v.Select(v.downX, v.downY, x, y)
 		v.w.redraw()
 	default:
 		v.updateHover(x, y)
@@ -289,13 +288,16 @@ func (v *view) updateHover(x, y float64) {
 	if x >= 0 && x < v.W && y >= 0 && y < v.H {
 		l, c = v.LinkAt(x, y), v.ControlAt(x, y)
 	}
-	if hand := l != nil || app.Clickable(c); hand != v.hand {
-		v.hand = hand
-		if hand {
-			v.area.SetCursorFromName("pointer")
-		} else {
-			v.area.SetCursorFromName("default")
-		}
+	cursor := "default"
+	switch {
+	case l != nil || app.Clickable(c):
+		cursor = "pointer"
+	case c == nil && x >= 0 && v.OverText(x, y):
+		cursor = "text"
+	}
+	if cursor != v.cursor {
+		v.cursor = cursor
+		v.area.SetCursorFromName(cursor)
 	}
 	was, is := "", ""
 	if v.hover != nil {
@@ -325,11 +327,13 @@ func (v *view) draw() {
 		return
 	}
 	img := v.canvas.Draw(p, int(v.W), int(v.H), v.SX, v.SY)
-	if s := v.Selection; s.W > 0 {
+	if rs := v.SelectionRects(); len(rs) > 0 {
 		// Not in the image of the canvas, which is used for the next one.
 		v.pix = append(v.pix[:0], img.Pix...)
 		img = &image.RGBA{Pix: v.pix, Stride: img.Stride, Rect: img.Rect}
-		tint(img, image.Rect(int(s.X-v.SX), int(s.Y-v.SY), int(s.X+s.W-v.SX), int(s.Y+s.H-v.SY)))
+		for _, s := range rs {
+			tint(img, image.Rect(int(math.Round(s.X-v.SX)), int(math.Round(s.Y-v.SY)), int(math.Round(s.X+s.W-v.SX)), int(math.Round(s.Y+s.H-v.SY))))
+		}
 	}
 	b := glib.NewBytes(img.Pix, uint(len(img.Pix))) // a copy
 	t := gdk.NewMemoryTexture(int32(img.Rect.Dx()), int32(img.Rect.Dy()), gdk.MemoryR8g8b8a8PremultipliedValue, b, uint(img.Stride))

@@ -168,6 +168,7 @@ const (
 	cfUnicodeText      = 13
 	gmemMoveable       = 0x0002
 	idcArrow           = 32512
+	idcIbeam           = 32513
 	idcIBeam           = 32513
 	idcWait            = 32514
 	idcHand            = 32649

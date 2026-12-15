@@ -32,6 +32,7 @@ type View struct {
 
 	hover    *engine.Link
 	hoverCtl *engine.Control
+	overText bool // the mouse is on text, and shows a text cursor
 	pressed  bool
 	dragged  bool
 	downX    int32
@@ -186,7 +187,7 @@ func (v *View) events() {
 				v.dragged = true
 			}
 			if v.dragged {
-				v.Drag(float64(pt.X), float64(pt.Y), float64(v.downX), float64(v.downY))
+				v.Select(float64(v.downX), float64(v.downY), float64(pt.X), float64(pt.Y))
 				// Scroll when dragging past the edges.
 				if pt.Y > v.ch {
 					v.scrollBy(0, v.lineStep())
@@ -216,6 +217,8 @@ func (v *View) events() {
 		switch {
 		case v.hover != nil, app.Clickable(v.hoverCtl):
 			setCursor(idcHand)
+		case v.overText:
+			setCursor(idcIbeam)
 		default:
 			setCursor(idcArrow)
 		}
@@ -226,8 +229,7 @@ func (v *View) events() {
 		v.Hwnd().SetCapture()
 		v.pressed, v.dragged = true, false
 		v.downX, v.downY = p.Pos().X, p.Pos().Y
-		if v.Selection.W > 0 {
-			v.Selection = engine.Rect{}
+		if v.ClearSelection() {
 			v.Hwnd().InvalidateRect(nil, false)
 		}
 	})
@@ -331,6 +333,7 @@ func (v *View) updateHover(pt win.POINT) {
 	c := v.ControlAt(x, y)
 	changed := (l == nil) != (v.hover == nil) || l != nil && v.hover != nil && l.URL != v.hover.URL
 	v.hover, v.hoverCtl = l, c
+	v.overText = l == nil && c == nil && v.OverText(x, y)
 	if changed && v.OnHover != nil {
 		if l != nil {
 			v.OnHover(l.URL)
@@ -493,10 +496,11 @@ func (v *View) paint() {
 		// Only the operations that can be on screen.
 		gp.paint(visibleOps(v.Page().Ops, v.SY, float64(v.ch)), v.SX, v.SY)
 		gp.free()
-		if v.Selection.W > 0 {
+		if rs := v.SelectionRects(); len(rs) > 0 {
 			gp2 := &gdiPainter{hdc: v.memDC}
-			s := v.Selection
-			gp2.alphaFill(rnd(s.X-v.SX), rnd(s.Y-v.SY), rnd(s.X+s.W-v.SX), rnd(s.Y+s.H-v.SY), css.Color{R: 0, G: 120, B: 215, A: 60})
+			for _, s := range rs {
+				gp2.alphaFill(rnd(s.X-v.SX), rnd(s.Y-v.SY), rnd(s.X+s.W-v.SX), rnd(s.Y+s.H-v.SY), css.Color{R: 0, G: 120, B: 215, A: 60})
+			}
 			gp2.free()
 		}
 	}

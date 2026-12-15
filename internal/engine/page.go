@@ -351,26 +351,3 @@ func (p *Page) ControlAt(x, y, sx, sy float64) *Control {
 	}
 	return nil
 }
-
-// TextInRect returns the text drawn inside a rectangle, in reading order,
-// for copying a selection.
-func (p *Page) TextInRect(r Rect) string {
-	var b strings.Builder
-	lastY := -1e9
-	for _, op := range p.Ops {
-		if op.Kind != OpText || op.Font == nil || op.Fixed {
-			continue
-		}
-		w := op.Font.Width(op.Text)
-		top := op.Y - op.Font.Ascent()
-		if !r.Contains(op.X+w/2, top+op.Font.Ascent()/2) && !(op.X < r.Right() && op.X+w > r.X && top < r.Bottom() && op.Y > r.Y) {
-			continue
-		}
-		if lastY > -1e9 && op.Y > lastY+1 {
-			b.WriteByte('\n')
-		}
-		lastY = op.Y
-		b.WriteString(op.Text)
-	}
-	return b.String()
-}
