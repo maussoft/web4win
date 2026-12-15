@@ -373,10 +373,8 @@ css/css-break/tall-float-pushed-to-next-fragmentainer-001.html
 css/css-break/tall-float-pushed-to-next-fragmentainer-003.html
 css/css-break/transform-008.html
 css/css-break/transform-009.html
-css/css-break/transform-012.html
 css/css-break/transform-013.html
 css/css-break/transform-014.html
-css/css-break/transform-015.html
 css/css-break/transform-020.html
 css/css-break/transform-021.html
 css/css-break/transform-024-print.html

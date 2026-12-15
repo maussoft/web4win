@@ -727,6 +727,11 @@ func shift(b *Box, dx, dy float64) {
 	for i := range b.tfFrags {
 		b.tfFrags[i].move(dx, dy)
 	}
+	if t := b.tfCol; t != nil {
+		t.r.X += dx
+		t.r.Y += dy
+		t.end += dy
+	}
 	if b.mcol != nil {
 		for i := range b.mcol.sets {
 			b.mcol.sets[i].top += dy

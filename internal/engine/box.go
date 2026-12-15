@@ -201,7 +201,8 @@ type Box struct {
 	mcol        *multicol  // the columns of a multi-column container
 	colFrags    []colFrag  // the pieces of a block that the columns break, see multicol.go
 	colPieces   []colPiece // the columns that the fragments of an inline box are in, see colRects
-	tfFrags     []tfFrag   // the pieces that a transform applies to one by one, see mcPlacer.tfPieces
+	tfFrags     []tfFrag   // the pieces that a transform applies to one by one, see tfcols.go
+	tfCol       *tfCol     // where it is in the single column of the columns that break it
 	tfRef       *Rect      // the border box of the piece that its transform is painted for
 	repeats     []Point    // how far the copies of a table header or footer that columns repeat are from it
 	repeatOff   bool       // the columns do not repeat the header and footer of a table, see mcSeg.on

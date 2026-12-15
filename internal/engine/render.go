@@ -84,6 +84,7 @@ func (d *Document) Render(fonts FontSource, vw, vh, scale float64) *Page {
 		b.placed = true
 		l.layoutAbsolute(b)
 		absInColumns(b)
+		tfAbs(b)
 	}
 	l.stickyOffsets(rb)
 	if dx, dy := frameTranslation(rb); dx != 0 || dy != 0 {
