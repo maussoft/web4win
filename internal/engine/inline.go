@@ -700,6 +700,11 @@ func canBreak(st *Style, a, b rune) bool {
 	if (prefix(a) && isCJK(b) || isCJK(a) && postfix(b)) && (st.LineBreak != "loose" || !chineseOrJapanese(st)) {
 		return false
 	}
+	// Between inseparable characters (UAX 14 class IN) with loose in
+	// Chinese or Japanese.
+	if inseparable(a) && inseparable(b) {
+		return st.LineBreak == "loose" && chineseOrJapanese(st)
+	}
 	if st.WordBreak == "break-all" && (unicode.IsLetter(a) || unicode.IsNumber(a) || unicode.Is(unicode.So, a) || a == '/') {
 		// After a letter, but punctuation keeps its usual rules.
 		return true
@@ -727,6 +732,11 @@ func canBreak(st *Style, a, b rune) bool {
 		return b != 0x2014
 	}
 	return b == 0x2014
+}
+
+// inseparable tells whether r is of the UAX 14 class IN.
+func inseparable(r rune) bool {
+	return r >= 0x2024 && r <= 0x2026 || r == 0x22ef || r == 0xfe19 || r == 0x10af6
 }
 
 // asciiWord tells whether r is an ASCII letter or digit.
