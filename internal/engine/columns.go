@@ -750,8 +750,10 @@ func (c *mcCollect) parallel(b *Box, items []*Box) {
 					forced = append(forced, u.breakY)
 				}
 				switch {
-				case u.kind == uLine && u.line > 0 && (u.line < u.orphans || u.lines-u.line < u.widow) && len(spans) > 0:
-					// Orphans and widows keep it with the line before.
+				case u.kind == uLine && u.line > 0 && (u.line < u.orphans || u.lines-u.line < u.widow) && len(spans) > 0 && u.top <= spans[len(spans)-1].bot+mcEps:
+					// Orphans and widows keep it with the line before,
+					// unless the columns pushed it from there already,
+					// see expandRows.
 					spans[len(spans)-1].bot = max(spans[len(spans)-1].bot, u.bot)
 				case u.kind != uSoft && u.bot > u.top+mcEps:
 					n := 1

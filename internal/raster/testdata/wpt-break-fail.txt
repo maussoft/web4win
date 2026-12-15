@@ -125,11 +125,6 @@ css/css-break/grid/grid-item-fragmentation-014.html
 css/css-break/grid/grid-item-fragmentation-016.html
 css/css-break/grid/grid-item-fragmentation-017.html
 css/css-break/grid/grid-item-fragmentation-020.html
-css/css-break/grid/grid-item-fragmentation-021.html
-css/css-break/grid/grid-item-fragmentation-022.html
-css/css-break/grid/grid-item-fragmentation-023.html
-css/css-break/grid/grid-item-fragmentation-024.html
-css/css-break/grid/grid-item-fragmentation-025.html
 css/css-break/grid/grid-item-fragmentation-027.tentative.html
 css/css-break/grid/grid-item-fragmentation-035.html
 css/css-break/grid/grid-item-fragmentation-036.html

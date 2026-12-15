@@ -130,6 +130,7 @@ func (l *layouter) expandRow(root, c *Box, row []*Box, ctx *fragCtx) {
 	for _, k := range fill {
 		if k.st.Height.Auto && !monolithic(k) {
 			k.h += max(0, end-k.marginBox().Bottom())
+			forgetFlexLayouts(k)
 		}
 	}
 	openGap(root, bot, end-bot, c, row, endC)
@@ -161,6 +162,8 @@ func stretched(k, c *Box) bool {
 // With target, the gap is in that box, after its children in skip,
 // whose content ended at end before.
 func openGap(k *Box, y, d float64, target *Box, skip []*Box, end float64) float64 {
+	// The layouts that flex items keep are not those of k any more.
+	forgetFlexLayouts(k)
 	before := marginEnd(k)
 	if k == target {
 		before = end
