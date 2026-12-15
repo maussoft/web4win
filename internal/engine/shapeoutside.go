@@ -91,7 +91,9 @@ type floatShape struct {
 }
 
 // floatShape returns the float area of the float k, laid out in a
-// containing block cbW wide, or nil when it has none.
+// containing block cbW wide, or nil when it has none. The shape is made
+// on the page, where its positions and corners are, and turned into the
+// logical coordinates of the frame that k is laid out in.
 func (l *layouter) floatShape(k *Box, cbW float64) *floatShape {
 	so := k.st.ShapeOutside
 	if so == nil {
@@ -100,9 +102,33 @@ func (l *layouter) floatShape(k *Box, cbW float64) *floatShape {
 	mb := k.marginBox()
 	fs := &floatShape{w: mb.W, h: mb.H}
 	fs.margin = max(0, k.st.ShapeMargin.Resolve(cbW))
-	p := &painter{l: l}
-	gm := geom{g: p.boxGeom(k, k.borderBox()), margin: k.m}
-	rel := func(r Rect) Rect { return Rect{r.X - mb.X, r.Y - mb.Y, r.W, r.H} }
+	// toPhys maps the margin box, from its top left, onto the page, with
+	// the margin box at the origin there too.
+	st, toPhys := k.st, identity
+	if k.st.viewOf != nil {
+		st = k.st.viewOf
+		toPhys = fitMap(k.st.viewK.linear(), mb.W, mb.H)
+	}
+	toLog, _ := toPhys.invert()
+	lin := linearPart(toPhys)
+	bb := k.borderBox()
+	pb := mapRect(toPhys, Rect{bb.X - mb.X, bb.Y - mb.Y, bb.W, bb.H})
+	g := bgBox{r: pb, bw: physicalSides(lin, k.b), pad: physicalSides(lin, k.p), radii: usedRadii(st, pb), shape: st.cornerShapes()}
+	gm := geom{g: g, margin: physicalSides(lin, k.m)}
+	// setRect sets the rounded rectangle r with corners rad on the page.
+	setRect := func(r Rect, rad Radii) {
+		lr := mapRect(toLog, r)
+		var lrad Radii
+		swap := swapsAxes(lin)
+		for c := range 4 {
+			v := rad[physCorner(lin, c)]
+			if swap {
+				v[0], v[1] = v[1], v[0]
+			}
+			lrad[c] = v
+		}
+		fs.rect, fs.radii = &lr, lrad
+	}
 	switch {
 	case so.shape != nil:
 		box := so.box
@@ -118,8 +144,7 @@ func (l *layouter) floatShape(k *Box, cbW float64) *floatShape {
 				fs.empty = true
 				return fs
 			}
-			r := rel(ir)
-			fs.rect, fs.radii = &r, rad
+			setRect(ir, rad)
 		case "circle", "ellipse":
 			cx, cy, rx, ry, ok := sh.ellipse(ref)
 			if !ok {
@@ -131,14 +156,15 @@ func (l *layouter) floatShape(k *Box, cbW float64) *floatShape {
 				}
 				rx, ry = 0, 0
 			}
-			r := rel(Rect{cx - rx, cy - ry, 2 * rx, 2 * ry})
-			fs.rect, fs.radii = &r, Radii{{rx, ry}, {rx, ry}, {rx, ry}, {rx, ry}}
+			setRect(Rect{cx - rx, cy - ry, 2 * rx, 2 * ry}, Radii{{rx, ry}, {rx, ry}, {rx, ry}, {rx, ry}})
 		default:
 			paths, _ := sh.paths(ref)
 			for _, pts := range paths {
 				for i := range pts {
 					a, b := pts[i], pts[(i+1)%len(pts)]
-					fs.segs = append(fs.segs, [2]Point{{a.X - mb.X, a.Y - mb.Y}, {b.X - mb.X, b.Y - mb.Y}})
+					ax, ay := toLog.apply(a.X, a.Y)
+					bx, by := toLog.apply(b.X, b.Y)
+					fs.segs = append(fs.segs, [2]Point{{ax, ay}, {bx, by}})
 				}
 			}
 			if len(fs.segs) == 0 {
@@ -149,13 +175,11 @@ func (l *layouter) floatShape(k *Box, cbW float64) *floatShape {
 		// The image is drawn over the content box, as a replaced element
 		// of that size would be.
 		cr, _ := gm.g.area("content-box")
-		if !l.shapeImage(fs, so.img, k.st, rel(cr)) {
+		if !l.shapeImage(fs, so.img, st, cr, toLog) {
 			fs.empty = true
 		}
 	default:
-		ref, rad := gm.refBox(so.box)
-		r := rel(ref)
-		fs.rect, fs.radii = &r, rad
+		setRect(gm.refBox(so.box))
 	}
 	if fs.rect != nil && fs.margin > 0 {
 		// The margin grows the rectangle and its corners, as a shadow's
@@ -176,7 +200,7 @@ func (l *layouter) floatShape(k *Box, cbW float64) *floatShape {
 // shapeImage fills in the rows of fs from the image im drawn over r, with
 // the pixels whose alpha is above shape-image-threshold inside. It is
 // false when the image has not loaded.
-func (l *layouter) shapeImage(fs *floatShape, im BgImage, st *Style, r Rect) bool {
+func (l *layouter) shapeImage(fs *floatShape, im BgImage, st *Style, r Rect, toLog affine) bool {
 	p := &painter{l: l}
 	img, si, _, _, ratio, ok := p.bgNatural(&im, st)
 	if !ok || r.W <= 0 || r.H <= 0 {
@@ -190,25 +214,32 @@ func (l *layouter) shapeImage(fs *floatShape, im BgImage, st *Style, r Rect) boo
 	if b.Dx() <= 0 || b.Dy() <= 0 {
 		return false
 	}
-	// The image is stretched over r: each of its rows is a band of r.
+	// The image is stretched over r. Each of its pixels is a rectangle
+	// in the frame, in a row of the size of the pixels along y there.
 	sx, sy := r.W/float64(b.Dx()), r.H/float64(b.Dy())
+	lr := mapRect(toLog, r)
+	n, rowH := b.Dy(), sy
+	if swapsAxes(toLog) {
+		n, rowH = b.Dx(), sx
+	}
 	th := st.ShapeThreshold
-	fs.y0, fs.rowH = r.Y, sy
-	fs.rows = make([][2]float64, b.Dy())
+	fs.y0, fs.rowH = lr.Y, rowH
+	fs.rows = make([][2]float64, n)
+	for i := range fs.rows {
+		fs.rows[i] = [2]float64{math.Inf(1), math.Inf(-1)}
+	}
 	any := false
 	for y := b.Min.Y; y < b.Max.Y; y++ {
-		lo, hi := math.Inf(1), math.Inf(-1)
 		for x := b.Min.X; x < b.Max.X; x++ {
-			if alphaAt(out, x, y) > th {
-				lo = min(lo, float64(x-b.Min.X))
-				hi = max(hi, float64(x-b.Min.X+1))
+			if alphaAt(out, x, y) <= th {
+				continue
 			}
-		}
-		if lo <= hi {
 			any = true
-			fs.rows[y-b.Min.Y] = [2]float64{r.X + lo*sx, r.X + hi*sx}
-		} else {
-			fs.rows[y-b.Min.Y] = [2]float64{1, -1}
+			px := Rect{r.X + float64(x-b.Min.X)*sx, r.Y + float64(y-b.Min.Y)*sy, sx, sy}
+			q := mapRect(toLog, px)
+			i := min(n-1, max(0, int(math.Round((q.Y-lr.Y)/rowH))))
+			fs.rows[i][0] = min(fs.rows[i][0], q.X)
+			fs.rows[i][1] = max(fs.rows[i][1], q.Right())
 		}
 	}
 	return any

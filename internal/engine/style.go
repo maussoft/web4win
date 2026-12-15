@@ -166,6 +166,7 @@ type Style struct {
 	combineDigits      uint8  // text-combine-upright: digits combines up to so many digits; 0 for all
 	combined           bool   // of the text that text-combine-upright combines, see combinedStyle
 	viewOf             *Style // the style that this is the view of in a frame, see layouter.view
+	viewK              wmode  // and the orientation of that frame
 	// WritingMode is writing-mode, "" for horizontal-tb, else vertical-rl,
 	// vertical-lr, sideways-rl or sideways-lr. Vertical text is not laid
 	// out; border-shape reads the sides it starts at.

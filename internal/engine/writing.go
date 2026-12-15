@@ -397,7 +397,7 @@ func (l *layouter) view(st *Style, k wmode) *Style {
 		l.views = map[viewKey]*Style{}
 	}
 	v := viewStyle(st, k.linear())
-	v.viewOf = st
+	v.viewOf, v.viewK = st, k
 	v.Direction = st.usedDirection()
 	l.views[key] = v
 	return v
