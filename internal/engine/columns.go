@@ -197,9 +197,20 @@ func (c *mcCollect) collect(b *Box) {
 			}
 		}
 		slices.SortStableFunc(items, func(a, b *Box) int { return cmp.Compare(a.borderBox().Y, b.borderBox().Y) })
-		for _, k := range items {
-			r := k.borderBox()
-			c.add(mcUnit{top: r.Y, bot: r.Bottom(), kind: uMono})
+		// An item alone in its row breaks as a block does, the items
+		// side by side break together.
+		for i := 0; i < len(items); {
+			j, bot := i+1, items[i].borderBox().Bottom()
+			for j < len(items) && items[j].borderBox().Y < bot-mcEps {
+				bot = max(bot, items[j].borderBox().Bottom())
+				j++
+			}
+			if j == i+1 {
+				c.child(b, items[i])
+			} else {
+				c.parallel(b, items[i:j])
+			}
+			i = j
 		}
 		return
 	}
@@ -247,90 +258,172 @@ func (c *mcCollect) collect(b *Box) {
 		return
 	}
 	for _, k := range b.kids {
-		k.colFrags = nil
-		k.colDX, k.colDY = 0, 0
-		if k.outOfFlow() || k == b.legend && b.mcol != nil {
-			continue // the legend of a fieldset is in its border
-		}
-		r := k.borderBox()
-		if k.isFloat() {
-			c.float(k)
-			continue
-		}
-		if containsBox(c.m.spanners, k) {
-			s := c.seg()
-			mb := k.marginBox()
-			s.end = max(s.start, s.end)
-			s.spanner = k
-			c.segs = append(c.segs, mcSeg{start: mb.Bottom(), end: mb.Bottom()})
-			c.pendTop, c.pendForce, c.pendAvoid = math.Inf(1), false, false
-			continue
-		}
-		// A forced break in the overflow of a box, below where it ends,
-		// is not between boxes of the flow that the columns cut: the
-		// content after the box is above it.
-		over := b.mcol != c.m && r.Y >= b.borderBox().Bottom()-mcEps
-		if forcedBreak(k.st.Cols.Before) && !over {
-			c.pendForce = true
-		}
-		if avoidBreak(k.st.Cols.Before) {
-			c.pendAvoid = true
-		}
-		c.pendTop = min(c.pendTop, r.Y)
-		if !monolithic(k) && k.st.DecoClone {
-			if et, eb := k.b[0]+k.p[0], k.b[2]+k.p[2]; et+eb > 0 {
-				c.clones = append(c.clones, mcClone{k, r.Y, r.Bottom(), et, eb})
-			}
-		}
-		if monolithic(k) {
-			c.add(mcUnit{top: r.Y, bot: r.Bottom(), kind: uMono})
-		} else if k.mcol != nil {
-			c.rows(k)
-		} else {
-			if avoidBreak(k.st.Cols.Inside) {
-				// It goes first, and takes the pending break.
-				c.add(mcUnit{top: r.Y, bot: r.Bottom(), kind: uAvoid})
-				c.pendTop = r.Y
-			}
-			seg, n := len(c.segs), len(c.seg().units)
-			if k.b[0]+k.p[0] > 0 {
-				// Its top border and padding are content too, before
-				// a spanner in it.
-				c.seg().end = max(c.seg().end, k.y)
-			}
-			c.collect(k)
-			if seg == len(c.segs) && n == len(c.seg().units) {
-				c.add(mcUnit{top: r.Y, bot: r.Bottom(), kind: uSoft})
-			}
-			if s := c.seg(); seg == len(c.segs) {
-				end := math.Inf(-1)
-				for _, u := range s.units[n:] {
-					end = max(end, u.bot)
-				}
-				if r.Bottom() > end+mcEps {
-					// Below its content, it breaks anywhere. A forced
-					// break after its last child goes after it.
-					force, avoid, top := c.pendForce, c.pendAvoid, c.pendTop
-					c.pendForce, c.pendAvoid, c.pendTop = false, false, math.Inf(1)
-					c.add(mcUnit{top: end, bot: r.Bottom(), kind: uSoft})
-					c.pendForce, c.pendAvoid, c.pendTop = force, avoid, top
-				}
-				s.end = max(s.end, r.Bottom())
-			} else if r.Bottom() > s.start+mcEps {
-				// The rest of it after a spanner in it.
-				if len(s.units) == 0 {
-					c.add(mcUnit{top: s.start, bot: r.Bottom(), kind: uSoft})
-				}
-				s.end = max(s.end, r.Bottom())
-			}
-		}
-		if forcedBreak(k.st.Cols.After) {
-			c.pendForce = true
-		}
-		if avoidBreak(k.st.Cols.After) {
-			c.pendAvoid = true
+		c.child(b, k)
+	}
+}
+
+// child adds the units of k, a child of b in the flow that the columns cut.
+func (c *mcCollect) child(b, k *Box) {
+	k.colFrags = nil
+	k.colDX, k.colDY = 0, 0
+	if k.outOfFlow() || k == b.legend && b.mcol != nil {
+		return // the legend of a fieldset is in its border
+	}
+	r := k.borderBox()
+	if k.isFloat() {
+		c.float(k)
+		return
+	}
+	if containsBox(c.m.spanners, k) {
+		s := c.seg()
+		mb := k.marginBox()
+		s.end = max(s.start, s.end)
+		s.spanner = k
+		c.segs = append(c.segs, mcSeg{start: mb.Bottom(), end: mb.Bottom()})
+		c.pendTop, c.pendForce, c.pendAvoid = math.Inf(1), false, false
+		return
+	}
+	// A forced break in the overflow of a box, below where it ends,
+	// is not between boxes of the flow that the columns cut: the
+	// content after the box is above it.
+	over := b.mcol != c.m && r.Y >= b.borderBox().Bottom()-mcEps
+	if forcedBreak(k.st.Cols.Before) && !over {
+		c.pendForce = true
+	}
+	if avoidBreak(k.st.Cols.Before) {
+		c.pendAvoid = true
+	}
+	c.pendTop = min(c.pendTop, r.Y)
+	if !monolithic(k) && k.st.DecoClone {
+		if et, eb := k.b[0]+k.p[0], k.b[2]+k.p[2]; et+eb > 0 {
+			c.clones = append(c.clones, mcClone{k, r.Y, r.Bottom(), et, eb})
 		}
 	}
+	if monolithic(k) {
+		c.add(mcUnit{top: r.Y, bot: r.Bottom(), kind: uMono})
+	} else if k.mcol != nil {
+		c.rows(k)
+	} else {
+		if avoidBreak(k.st.Cols.Inside) {
+			// It goes first, and takes the pending break.
+			c.add(mcUnit{top: r.Y, bot: r.Bottom(), kind: uAvoid})
+			c.pendTop = r.Y
+		}
+		seg, n := len(c.segs), len(c.seg().units)
+		if k.b[0]+k.p[0] > 0 {
+			// Its top border and padding are content too, before
+			// a spanner in it.
+			c.seg().end = max(c.seg().end, k.y)
+		}
+		c.collect(k)
+		if seg == len(c.segs) && n == len(c.seg().units) {
+			c.add(mcUnit{top: r.Y, bot: r.Bottom(), kind: uSoft})
+		}
+		if s := c.seg(); seg == len(c.segs) {
+			end := math.Inf(-1)
+			for _, u := range s.units[n:] {
+				end = max(end, u.bot)
+			}
+			if r.Bottom() > end+mcEps {
+				// Below its content, it breaks anywhere. A forced
+				// break after its last child goes after it.
+				force, avoid, top := c.pendForce, c.pendAvoid, c.pendTop
+				c.pendForce, c.pendAvoid, c.pendTop = false, false, math.Inf(1)
+				c.add(mcUnit{top: end, bot: r.Bottom(), kind: uSoft})
+				c.pendForce, c.pendAvoid, c.pendTop = force, avoid, top
+			}
+			s.end = max(s.end, r.Bottom())
+		} else if r.Bottom() > s.start+mcEps {
+			// The rest of it after a spanner in it.
+			if len(s.units) == 0 {
+				c.add(mcUnit{top: s.start, bot: r.Bottom(), kind: uSoft})
+			}
+			s.end = max(s.end, r.Bottom())
+		}
+	}
+	if forcedBreak(k.st.Cols.After) {
+		c.pendForce = true
+	}
+	if avoidBreak(k.st.Cols.After) {
+		c.pendAvoid = true
+	}
+}
+
+// parallel adds the units of flex or grid items side by side: the
+// columns break them where all of them can break, between their lines
+// and boxes that do not break, and anywhere in boxes without content.
+// Orphans and widows keep lines together. A forced break in one of them
+// breaks them all, and break-before and break-after of the items go
+// before and after the row.
+func (c *mcCollect) parallel(b *Box, items []*Box) {
+	type span struct{ top, bot float64 }
+	var spans []span
+	var forced []float64
+	top, bot := math.Inf(1), math.Inf(-1)
+	for _, k := range items {
+		r := k.borderBox()
+		top, bot = min(top, r.Y), max(bot, r.Bottom())
+	}
+	force, avoid, after, avoidAfter := false, false, false, false
+	for _, k := range items {
+		sub := &mcCollect{segs: []mcSeg{{start: top, end: top}}, pendTop: math.Inf(1), m: c.m}
+		sub.child(b, k)
+		first := true
+		for _, s := range sub.segs {
+			for _, u := range s.units {
+				if first {
+					force, avoid, first = force || u.forced, avoid || u.avoid, false
+				} else if u.forced {
+					forced = append(forced, u.breakY)
+				}
+				switch {
+				case u.kind == uLine && u.line > 0 && (u.line < u.orphans || u.lines-u.line < u.widow) && len(spans) > 0:
+					// Orphans and widows keep it with the line before.
+					spans[len(spans)-1].bot = max(spans[len(spans)-1].bot, u.bot)
+				case u.kind != uSoft && u.bot > u.top+mcEps:
+					spans = append(spans, span{u.top, u.bot})
+				}
+			}
+		}
+		after, avoidAfter = after || sub.pendForce, avoidAfter || sub.pendAvoid
+		c.clones = append(c.clones, sub.clones...)
+	}
+	c.pendForce = c.pendForce || force
+	c.pendAvoid = c.pendAvoid || avoid
+	add := func(t, e float64, kind int8) {
+		for _, y := range forced {
+			if kind == uSoft && y > t+mcEps && y < e-mcEps {
+				c.add(mcUnit{top: t, bot: y, kind: uSoft})
+				t = y
+			}
+		}
+		for _, y := range forced {
+			if math.Abs(y-t) <= mcEps {
+				c.pendForce = true
+			}
+		}
+		c.add(mcUnit{top: t, bot: e, kind: kind})
+	}
+	slices.SortFunc(spans, func(a, b span) int { return cmp.Compare(a.top, b.top) })
+	slices.Sort(forced)
+	for i := 0; i < len(spans); {
+		s := spans[i]
+		i++
+		for i < len(spans) && spans[i].top < s.bot-mcEps {
+			s.bot = max(s.bot, spans[i].bot)
+			i++
+		}
+		if s.top > top+mcEps {
+			add(top, s.top, uSoft)
+		}
+		add(s.top, s.bot, uMono)
+		top = s.bot
+	}
+	if bot > top+mcEps {
+		add(top, bot, uSoft)
+	}
+	c.pendForce = c.pendForce || after
+	c.pendAvoid = c.pendAvoid || avoidAfter
 }
 
 // rows adds the units of a multi-column container that breaks: its rows
@@ -1426,7 +1519,7 @@ func (p *mcPlacer) flow(k *Box) {
 			if i < c1 {
 				// A block container fills the column it breaks in.
 				f.bottom = p.pieces[i+1].s + c.dy
-				if end := c.s + c.dy + c.h; k.kind == kBlock && end > f.bottom {
+				if end := c.s + c.dy + c.h; breaksAsBlock(k) && end > f.bottom {
 					f.grow, f.bottom = end-f.bottom, end
 				}
 			}
@@ -1487,7 +1580,7 @@ func (p *mcPlacer) staticFlow(k *Box) bool {
 		return false
 	}
 	cb := absCB(k)
-	if cb == nil || cb.kind != kBlock || len(cb.colFrags) == 0 {
+	if cb == nil || !breaksAsBlock(cb) || len(cb.colFrags) == 0 {
 		return false
 	}
 	m := colContext(cb)
@@ -1620,7 +1713,7 @@ func absInColumns(b *Box) {
 		}
 		return
 	}
-	if len(cb.colFrags) > 0 && cb.kind != kBlock {
+	if len(cb.colFrags) > 0 && !breaksAsBlock(cb) {
 		return
 	}
 	m := colContext(cb)
@@ -1775,4 +1868,11 @@ func absCB(b *Box) *Box {
 		}
 	}
 	return nil
+}
+
+// breaksAsBlock tells that the columns break the absolutely positioned
+// boxes that k is the containing block of with it, in pieces as k: block
+// containers, and flex and grid containers.
+func breaksAsBlock(k *Box) bool {
+	return k.kind == kBlock || k.kind == kFlex || k.kind == kGrid
 }
