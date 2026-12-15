@@ -72,7 +72,6 @@ css/css-break/flexbox/multi-line-row-flex-fragmentation-030.html
 css/css-break/flexbox/multi-line-row-flex-fragmentation-038.html
 css/css-break/flexbox/multi-line-row-flex-fragmentation-039.html
 css/css-break/flexbox/multi-line-row-flex-fragmentation-040.html
-css/css-break/flexbox/multi-line-row-flex-fragmentation-041.tentative.html
 css/css-break/flexbox/multi-line-row-flex-fragmentation-042.tentative.html
 css/css-break/flexbox/multi-line-row-flex-fragmentation-044.html
 css/css-break/flexbox/multi-line-row-flex-fragmentation-045.html
@@ -440,9 +439,6 @@ css/css-break/table/table-row-paint-vrl-rtl.html
 css/css-break/table/table-section-paint-htb-ltr.html
 css/css-break/table/table-section-paint-vlr-rtl.html
 css/css-break/table/table-section-paint-vrl-rtl.html
-css/css-break/tall-content-inside-constrained-block-000.tentative.html
-css/css-break/tall-content-inside-constrained-block-001.tentative.html
-css/css-break/tall-content-inside-constrained-block-002.tentative.html
 css/css-break/tall-content-inside-constrained-block-003.tentative.html
 css/css-break/tall-content-inside-constrained-block-004.tentative.html
 css/css-break/tall-content-inside-constrained-block-005.tentative.html

@@ -94,6 +94,11 @@ type mcUnit struct {
 	// lines, and the orphans and widows of the block.
 	line, lines    int
 	orphans, widow int
+	// For a box that does not break: the bottom of the innermost box of
+	// a definite height that it starts in, 0 for none. When that box
+	// ends in the column, it is not broken before it, and the box
+	// overflows the column.
+	cbot float64
 }
 
 // mcSeg is the content between two spanners, or before or after them.
@@ -165,6 +170,7 @@ type mcCollect struct {
 	pendForce bool
 	pendAvoid bool
 	m         *multicol
+	cbot      float64 // see mcUnit
 }
 
 func (c *mcCollect) seg() *mcSeg { return &c.segs[len(c.segs)-1] }
@@ -172,6 +178,9 @@ func (c *mcCollect) seg() *mcSeg { return &c.segs[len(c.segs)-1] }
 func (c *mcCollect) add(u mcUnit) {
 	u.breakY = min(u.top, c.pendTop)
 	u.forced, u.avoid = c.pendForce, c.pendAvoid && !c.pendForce
+	if c.cbot > u.breakY+mcEps && u.kind == uMono {
+		u.cbot = c.cbot
+	}
 	c.pendTop, c.pendForce, c.pendAvoid = math.Inf(1), false, false
 	s := c.seg()
 	s.units = append(s.units, u)
@@ -365,7 +374,12 @@ func (c *mcCollect) child(b, k *Box) {
 			// a spanner in it.
 			c.seg().end = max(c.seg().end, k.y)
 		}
+		cbot := c.cbot
+		if !k.st.Height.Auto && k.kind == kBlock && (cbot == 0 || r.Bottom() < cbot) {
+			c.cbot = r.Bottom()
+		}
 		c.collect(k)
+		c.cbot = cbot
 		c.clipUnits(k, seg0, n0, end0)
 		if seg == len(c.segs) && n == len(c.seg().units) {
 			c.add(mcUnit{top: r.Y, bot: r.Bottom(), kind: uSoft})
@@ -805,12 +819,16 @@ func (s *mcSeg) columns(h float64) ([]float64, float64, int) {
 			}
 			newCol(at, more)
 		}
-		if u.kind != uSoft && u.bot > lim(u.bot)+mcEps && u.breakY > start+mcEps && (u.kind != uAvoid || u.bot-u.breakY <= h+mcEps) {
+		if u.kind != uSoft && u.bot > lim(u.bot)+mcEps && u.breakY > start+mcEps && (u.kind != uAvoid || u.bot-u.breakY <= h+mcEps) && (u.cbot == 0 || u.cbot > lim(u.cbot)+mcEps) {
 			at, ok := lineBreak(i, u)
 			if !ok {
 				bad++
 			}
 			newCol(at, u.bot-lim(u.bot))
+		}
+		if u.kind != uSoft && u.bot > lim(u.bot)+mcEps && u.cbot > 0 && u.cbot <= lim(u.cbot)+mcEps {
+			// It overflows the column, which a taller one would save.
+			need = min(need, u.bot-lim(u.bot))
 		}
 		if u.kind == uAvoid && u.bot-u.breakY > h+mcEps {
 			// Taller than a column, it breaks as its content does.
