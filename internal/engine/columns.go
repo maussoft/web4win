@@ -1529,8 +1529,9 @@ func (l *layouter) mcRows(b *Box, m *multicol, segs []mcSeg, cssH, avail float64
 				y = max(y, top)
 				if sr := top + avail - y; sr <= room+mcEps {
 					room, cut = sr, false
-				} else if y > fr.top+mcEps {
-					// The slot does not fit in the fragmentainer.
+				} else if y > fr.top+mcEps && y > b.y+mcEps {
+					// The slot does not fit in the fragmentainer. The
+					// first one is cut there, where the container is.
 					y, gridTop = fr.bot, fr.bot
 					continue
 				}
