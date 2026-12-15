@@ -304,5 +304,4 @@ css/css-gaps/multicol/fragmentation/multicol-gap-decorations-fragmentation-004.h
 css/css-gaps/multicol/fragmentation/multicol-gap-decorations-fragmentation-overlap-join.html
 css/css-gaps/multicol/multicol-gap-decorations-006.html
 css/css-gaps/multicol/multicol-gap-decorations-007.html
-css/css-gaps/multicol/multicol-gap-decorations-026.html
 css/css-gaps/multicol/multicol-gap-decorations-027.html

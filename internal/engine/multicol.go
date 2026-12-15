@@ -309,14 +309,24 @@ func (p *painter) columnRules(b *Box) {
 		inv, _ := t.invert()
 		x0 = mapRect(inv, Rect{b.x, b.y, b.w, b.h}).X
 	}
-	p.paintGapRules(gapDecorations(b.st, gapMulticol, b.mcol.gapLines(x0, b.st.Direction == "rtl")), t)
+	p.paintGapRules(gapDecorations(b.st, gapMulticol, b.mcol.gapLines(x0, b.st)), t)
 }
 
 // gapLines returns the gaps between the columns, and between the rows of
-// columns that column-wrap makes, for a container whose content box
-// starts at x0. A gap between columns goes down through the rows of
+// columns that column-wrap makes, for a container of style st whose
+// content box starts at x0. A gap between columns goes down through the rows of
 // columns below each other, the row gaps and the spanners between them.
-func (m *multicol) gapLines(x0 float64, rtl bool) []*gapLine {
+func (m *multicol) gapLines(x0 float64, st *Style) []*gapLine {
+	rtl := st.Direction == "rtl"
+	// A row of columns has the columns of column-count, when given, and
+	// else those that the content of a row fills.
+	full := m.n
+	if st.Cols.Count == 0 {
+		full = 0
+		for _, s := range m.sets {
+			full = max(full, s.cols)
+		}
+	}
 	var out []*gapLine
 	var cols []*gapLine // the column gaps of the rows of columns so far
 	var last *colSet
@@ -340,7 +350,7 @@ func (m *multicol) gapLines(x0 float64, rtl bool) []*gapLine {
 			rowIdx++
 			out = append(out, row)
 		}
-		n := max(s.cols, m.n)
+		n := max(s.cols, full)
 		for i := 1; i < n; i++ {
 			if i > len(cols) {
 				// In the middle of the gap.
