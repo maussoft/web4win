@@ -1065,9 +1065,10 @@ func splitFirstLetter(text, lang string) (pre, letter, post string, ok bool) {
 		i++
 	}
 	start := i
-	// Punctuation before it, and the typographic space between them.
+	// Punctuation before it, and the typographic space between them,
+	// each with its combining marks.
 	for i < len(rs) && (unicode.IsPunct(rs[i]) || i > start && typographicSpace(rs[i], true)) {
-		i++
+		i = graphemeEnd(rs, i)
 	}
 	if i >= len(rs) || unicode.IsSpace(rs[i]) {
 		return "", "", "", false
@@ -1079,11 +1080,14 @@ func splitFirstLetter(text, lang string) (pre, letter, post string, ok bool) {
 	// Punctuation after it, but for opening punctuation and dashes, which
 	// go with what follows; typographic space only before punctuation.
 	end := i
-	for ; i < len(rs); i++ {
-		if r := rs[i]; unicode.IsPunct(r) && !unicode.In(r, unicode.Ps, unicode.Pd) {
-			end = i + 1
-		} else if !typographicSpace(r, false) {
+	for i < len(rs) {
+		r := rs[i]
+		if !typographicSpace(r, false) && (!unicode.IsPunct(r) || unicode.In(r, unicode.Ps, unicode.Pd)) {
 			break
+		}
+		i = graphemeEnd(rs, i)
+		if unicode.IsPunct(r) {
+			end = i
 		}
 	}
 	return string(rs[:start]), string(rs[start:end]), string(rs[end:]), true

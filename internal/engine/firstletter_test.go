@@ -16,6 +16,7 @@ func TestSplitFirstLetter(t *testing.T) {
 		{"T. est", "T."},
 		{"_T_est", "_T_"},
 		{"IJssel", "I"},
+		{"\u104e\u0300T\u0300\u104e\u0300est", "\u104e\u0300T\u0300\u104e\u0300"},
 	} {
 		_, letter, _, ok := splitFirstLetter(c.text, "")
 		if !ok || letter != c.letter {
