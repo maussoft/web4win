@@ -2143,7 +2143,58 @@ func absInColumns(b *Box) {
 	if stitched {
 		stitch(pl.pieces, top, bot)
 	}
+	if !math.IsInf(edge, 1) || !absFlows(b) {
+		pl.flow(b)
+		return
+	}
+	pl.pieces = ownFlow(b, m, pl.pieces)
 	pl.flow(b)
+}
+
+// ownFlow returns the pieces that absolutely positioned box b breaks
+// into, as a flow of its own (CSS Fragmentation 3, 4.1): from the column
+// where it starts, between its own lines and boxes, where they fit in
+// the columns after that, of multi-column container m. pieces are those
+// of the content of m.
+func ownFlow(b, m *Box, pieces []colPiece) []colPiece {
+	if monolithic(b) {
+		return pieces
+	}
+	r := b.borderBox()
+	i := pieceAt(pieces, r.Y)
+	p := pieces[i]
+	if p.span != nil || p.te > mcEps || p.h <= 1 {
+		return pieces
+	}
+	c := mcCollect{pendTop: math.Inf(1), m: m.mcol}
+	c.segs = []mcSeg{{start: p.s, end: p.s}}
+	c.collect(b)
+	if len(c.segs) > 1 || len(c.clones) > 0 {
+		return pieces
+	}
+	seg := &c.segs[0]
+	if !slices.ContainsFunc(seg.units, func(u mcUnit) bool { return u.kind != uSoft }) {
+		return pieces // it breaks anywhere, as the content around it
+	}
+	seg.end = max(seg.end, flowBottom(b))
+	starts, _, _ := seg.columns(p.h)
+	if len(starts) <= 1 {
+		return pieces
+	}
+	main := m.colsTo(p.s + p.h*float64(len(starts)+1))
+	if i+len(starts) > len(main) {
+		return pieces
+	}
+	out := slices.Clone(pieces[:i+1])
+	for j, y := range starts[1:] {
+		q := main[i+1+j]
+		if q.span != nil {
+			return pieces
+		}
+		top := q.s + q.dy - q.te // where the column starts on the page
+		out = append(out, colPiece{s: y, dx: q.dx, dy: top - y, h: q.h, col: q.col})
+	}
+	return out
 }
 
 // stitch moves the starts of pieces in the single column, of the content
