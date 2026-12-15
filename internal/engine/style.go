@@ -172,6 +172,7 @@ type Style struct {
 	combineDigits      uint8      // text-combine-upright: digits combines up to so many digits; 0 for all
 	combined           bool       // of the text that text-combine-upright combines, see combinedStyle
 	viewOf             *Style     // the style that this is the view of in a frame, see layouter.view
+	viewK              wmode      // and the orientation of that frame
 	// WritingMode is writing-mode, "" for horizontal-tb, else vertical-rl,
 	// vertical-lr, sideways-rl or sideways-lr. Vertical text is not laid
 	// out; border-shape reads the sides it starts at.
@@ -241,18 +242,25 @@ type Style struct {
 	OutlineColor                   css.Color
 	OutlineOffset                  float64
 	outlineWSet, outlineColorSet   bool
-	inlineOrigin                   bool         // inline-level before it was made a block
-	Mask                           bool         // a layer of mask-image is not none
-	Masks                          MaskLayers   // the mask layer properties
-	ClipPath                       *ClipPath    // clip-path, nil for none
-	BorderShape                    *borderShape // border-shape, nil for none
-	ContainPaint                   bool         // contain: paint clips like overflow
-	containerType                  uint8        // container-type: 1 for inline-size, 3 for size, which contain the size
-	containerNames                 []string     // container-name
-	cqW, cqH                       float64      // the sizes the cq units are of, see cqKids
-	cqKids                         [2]float64   // cqW and cqH of the children: those of the element when it is a size container
-	boxParent                      string       // the display of the parent box, past display: contents
-	boxParentWM                    string       // and its writing mode
+	inlineOrigin                   bool          // inline-level before it was made a block
+	Mask                           bool          // a layer of mask-image is not none
+	Masks                          MaskLayers    // the mask layer properties
+	ClipPath                       *ClipPath     // clip-path, nil for none
+	BorderShape                    *borderShape  // border-shape, nil for none
+	ShapeOutside                   *ShapeOutside // shape-outside, nil for none
+	ShapeMargin                    css.Length    // shape-margin
+	ShapeThreshold                 float64       // shape-image-threshold
+	Motion                         *Motion       // offset-path, nil for none
+	OffsetDistance                 css.Length    // offset-distance
+	OffsetPos, OffsetAnchor        OffsetPos     // offset-position and offset-anchor
+	OffsetRotate                   OffsetRotate  // offset-rotate
+	ContainPaint                   bool          // contain: paint clips like overflow
+	containerType                  uint8         // container-type: 1 for inline-size, 3 for size, which contain the size
+	containerNames                 []string      // container-name
+	cqW, cqH                       float64       // the sizes the cq units are of, see cqKids
+	cqKids                         [2]float64    // cqW and cqH of the children: those of the element when it is a size container
+	boxParent                      string        // the display of the parent box, past display: contents
+	boxParentWM                    string        // and its writing mode
 	rootSize, vw, vh               float64
 	scale                          float64           // device pixels per CSS pixel of the element: those of the page times the zoom of it and its ancestors
 	svg                            map[string]string // the inherited properties of SVG, see svgInheritedProps; shared, never changed
@@ -666,7 +674,7 @@ func (s *Style) ownStack() bool {
 // transforms tells that the style transforms the box, or puts those in it
 // in a 3D space.
 func (s *Style) transforms() bool {
-	return s.Transforms != [4]string{} || s.Perspective != "" || s.Preserve3D || s.backPlane
+	return s.Transforms != [4]string{} || s.Motion != nil || s.Perspective != "" || s.Preserve3D || s.backPlane
 }
 
 func (s *Style) outOfFlow() bool { return s.Position == "absolute" || s.Position == "fixed" }
@@ -2128,6 +2136,20 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			s.ClipPath = cp
 			s.BackdropRoot = cp != nil
 		}
+	case "offset-path", "offset-distance", "offset-position", "offset-anchor", "offset-rotate", "offset":
+		s.setOffset(prop, v, baseURL)
+	case "shape-outside":
+		if so, ok := s.parseShapeOutside(v, baseURL); ok {
+			s.ShapeOutside = so
+		}
+	case "shape-margin":
+		if l, ok := s.lengthPct(strings.TrimSpace(v)); ok && !negLength(l) && !l.Auto {
+			s.ShapeMargin = l
+		}
+	case "shape-image-threshold":
+		if n, ok := css.Percent(lv); ok {
+			s.ShapeThreshold = max(0, min(1, n))
+		}
 	case "border-shape":
 		if lv == "none" {
 			s.BorderShape = nil
@@ -3200,6 +3222,14 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.ClipPath = p.ClipPath
 	case "border-shape":
 		s.BorderShape = p.BorderShape
+	case "offset-path", "offset-distance", "offset-position", "offset-anchor", "offset-rotate", "offset":
+		s.copyOffset(prop, p)
+	case "shape-outside":
+		s.ShapeOutside = p.ShapeOutside
+	case "shape-margin":
+		s.ShapeMargin = p.ShapeMargin
+	case "shape-image-threshold":
+		s.ShapeThreshold = p.ShapeThreshold
 	case "mask", "-webkit-mask":
 		s.Masks, s.Mask = p.Masks, p.Mask
 	case "mask-image", "-webkit-mask-image":
