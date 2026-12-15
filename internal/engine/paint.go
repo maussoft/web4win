@@ -812,9 +812,25 @@ func (p *painter) flowBlocks(b *Box) {
 				p.clipped(k, func() { p.flowBlocks(k) })
 			}
 		})
+		p.repeats(k)
 	}
 	if b.coll != nil {
 		p.collapsedBorders(b)
+	}
+}
+
+// repeats paints the copies of a table header or footer that columns
+// repeat, whole.
+func (p *painter) repeats(k *Box) {
+	if len(k.repeats) == 0 || p.curT != nil {
+		return
+	}
+	n := len(*p.ops)
+	p.atomic(k)
+	ops := slices.Clone((*p.ops)[n:])
+	*p.ops = (*p.ops)[:n]
+	for _, d := range k.repeats {
+		*p.ops = append(*p.ops, translateOps(ops, d.X, d.Y)...)
 	}
 }
 
