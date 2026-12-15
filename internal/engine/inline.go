@@ -2686,7 +2686,8 @@ func hangStop(r rune) bool {
 // it that hangs at the start of the first line.
 func (l *layouter) startHang(it *item) float64 {
 	r, n := utf8.DecodeRuneInString(it.text)
-	if it.st.HangPunct&hangFirst == 0 || n == 0 || !hangOpen(r) {
+	// The ideographic space that indents a paragraph hangs too.
+	if it.st.HangPunct&hangFirst == 0 || n == 0 || !hangOpen(r) && r != 0x3000 {
 		return 0
 	}
 	return l.textWidth(it.st, it.font, it.text[:n])
