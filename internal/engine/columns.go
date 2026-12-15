@@ -2509,12 +2509,57 @@ func absInColumns(b *Box) {
 	if stitched {
 		stitch(pl.pieces, top, bot)
 	}
+	if math.IsInf(edge, 1) {
+		// Below its containing block, it fills the columns after it,
+		// past spanners and rows without room.
+		start, want := cb.borderBox().Bottom()-cb.colDY-rel+slack, y-slack
+		start = max(start, b.borderBox().Y)
+		for range 100 {
+			ps := ownColumns(pl.pieces, start)
+			n := len(pl.pieces)
+			if l := ps[len(ps)-1]; l.s-l.te+l.trim+l.h >= y-mcEps {
+				pl.pieces = ps
+				break
+			} else {
+				want += y - (l.s - l.te + l.trim + l.h)
+			}
+			pl.pieces = m.colsTo(want)
+			if stitched {
+				stitch(pl.pieces, top, bot)
+			}
+			if len(pl.pieces) == n {
+				pl.pieces = ownColumns(pl.pieces, start)
+				break
+			}
+		}
+	}
 	if !math.IsInf(edge, 1) || !absFlows(b) {
 		pl.flow(b)
 		return
 	}
 	pl.pieces = ownFlow(b, m, pl.pieces)
 	pl.flow(b)
+}
+
+// ownColumns returns pieces with those after the one that content
+// ending at y is in moved up in the single column to follow each other,
+// without spanners and columns without room: an absolutely positioned
+// box from y on fills each of them.
+func ownColumns(pieces []colPiece, y float64) []colPiece {
+	i := pieceAt(pieces, y-2*mcEps)
+	out := slices.Clone(pieces[:i+1])
+	for _, q := range pieces[i+1:] {
+		if q.span != nil || q.h <= mcEps {
+			continue
+		}
+		if a := out[len(out)-1]; a.span == nil {
+			top := q.s + q.dy - q.te // where the column starts on the page
+			q.s = a.s - a.te + a.trim + a.h
+			q.dy, q.te, q.trim = top-q.s, 0, 0
+		}
+		out = append(out, q)
+	}
+	return out
 }
 
 // ownFlow returns the pieces that absolutely positioned box b breaks

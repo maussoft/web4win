@@ -265,7 +265,6 @@ css/css-break/margin-at-break-005.html
 css/css-break/monolithic-with-overflow-lr.html
 css/css-break/monolithic-with-overflow-rl.html
 css/css-break/monolithic-with-overflow.html
-css/css-break/out-of-flow-in-multicolumn-015.html
 css/css-break/out-of-flow-in-multicolumn-019.html
 css/css-break/out-of-flow-in-multicolumn-027.html
 css/css-break/out-of-flow-in-multicolumn-028.html
