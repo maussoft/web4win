@@ -460,7 +460,7 @@ func (c *mcCollect) child(b, k *Box) {
 	// A forced break in the overflow of a box, below where it ends,
 	// is not between boxes of the flow that the columns cut: the
 	// content after the box is above it.
-	over := b.mcol != c.m && r.Y >= b.borderBox().Bottom()-mcEps
+	over := b.mcol != c.m && r.Y >= b.borderBox().Bottom()-mcEps && r.Y > b.borderBox().Y+mcEps
 	if forcedBreak(k.st.Cols.Before) && !over {
 		c.pendForce = true
 	}
@@ -957,6 +957,12 @@ func (s *mcSeg) columns(h float64) ([]float64, float64, int) {
 				newCol(s.units[j].breakY, more)
 				i = j - 1
 				continue
+			}
+			if breaks {
+				// A taller column that takes the box saves the break.
+				if more := u.bot - lim(u.bot); more > mcEps {
+					need = min(need, more)
+				}
 			}
 			bad++
 		}
