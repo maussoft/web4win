@@ -2955,8 +2955,36 @@ func openEdges(items []item, li []int) bool {
 	return false
 }
 
+// hideRubyAtEnd hides the annotations of the ruby column at the end of
+// the line li that are the same as its base without the white space at
+// its end, see rubyEndHide, and shows them in the other columns.
+func (l *layouter) hideRubyAtEnd(items []item, li []int) {
+	var end *Box
+	for n := len(li) - 1; n >= 0; n-- {
+		it := &items[li[n]]
+		if it.kind == itClose || it.kind == itOpen || it.kind == itAbs || it.collapsible {
+			continue
+		}
+		if it.kind == itAtomic && it.box.rubyCol {
+			end = it.box
+		}
+		break
+	}
+	for _, k := range li {
+		c := items[k].box
+		if items[k].kind != itAtomic || !c.rubyCol || c.rubyAtEnd == (c == end) {
+			continue
+		}
+		if slices.ContainsFunc(c.kids[1:], func(a *Box) bool { return a.rubyEndHide != nil }) {
+			c.rubyAtEnd = c == end
+			l.layoutRubyColumn(c)
+		}
+	}
+}
+
 // finishLine aligns the items li of a line and makes its fragments.
 func (l *layouter) finishLine(b *Box, items []item, li []int, stack []*Box, x0, avail, y float64, last, first bool) *line {
+	l.hideRubyAtEnd(items, li)
 	// Collapsible spaces at the end of the line go, also before the ends
 	// of inline boxes; preserved white space and other space separators
 	// there hang: they are drawn but do not count for the alignment, or

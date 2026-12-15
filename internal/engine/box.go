@@ -203,6 +203,8 @@ type Box struct {
 	rubyOver, rubyBelow float64
 	rubyReach           [2]float64 // where the annotations end above its top and below its bottom
 	rubyAlt             bool       // an annotation of a ruby column that ruby-position: alternate puts under the base
+	rubyEndHide         []*Box     // the content of an annotation that is the same as its base but for white space at the end of the base, hidden when that ends a line
+	rubyAtEnd           bool       // a ruby column that ends a line, see rubyEndHide
 	rubyFirst           bool       // a ruby column laid out with the style of ::first-line
 	// The spaces at the start and the end of the base of a ruby column: those
 	// that it has in the line, and those it is laid out with now; see

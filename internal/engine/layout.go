@@ -1809,6 +1809,7 @@ func (l *layouter) layoutAtomic(b *Box, cbW, cbH float64) {
 		return
 	}
 	if b.rubyCol {
+		b.rubyAtEnd = false // until a line ends with it
 		l.layoutRubyColumn(b)
 		return
 	}
