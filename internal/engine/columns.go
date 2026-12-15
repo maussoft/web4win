@@ -830,9 +830,6 @@ func (s *mcSeg) columns(h float64) ([]float64, float64, int) {
 			}
 			bad++
 		}
-		if u.forced && u.breakY > start+mcEps {
-			newCol(u.breakY, math.Inf(1))
-		}
 		for u.breakY > start+mcEps && u.breakY >= lim(u.breakY)-mcEps && len(starts) < maxCols {
 			more := u.breakY - lim(u.breakY) + mcEps
 			if u.kind != uSoft {
@@ -852,6 +849,10 @@ func (s *mcSeg) columns(h float64) ([]float64, float64, int) {
 				}
 			}
 			newCol(at, more)
+		}
+		if u.forced && u.breakY > start+mcEps {
+			// After the breaks that the content before it needs.
+			newCol(u.breakY, math.Inf(1))
 		}
 		if u.kind != uSoft && u.bot > lim(u.bot)+mcEps && u.breakY > start+mcEps && (u.kind != uAvoid || u.bot-u.breakY <= h+mcEps) && (u.cbot == 0 || u.cbot > lim(u.cbot)+mcEps) {
 			at, ok := lineBreak(i, u)

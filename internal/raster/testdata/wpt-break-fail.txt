@@ -392,7 +392,6 @@ css/css-break/table/repeated-section/balanced-inner-multicol.html
 css/css-break/table/repeated-section/block-in-inline.tentative.html
 css/css-break/table/repeated-section/captions.tentative.html
 css/css-break/table/repeated-section/fixedpos-in-footer-forced-break-print.html
-css/css-break/table/repeated-section/forced-break-before-repeated-footer-002.tentative.html
 css/css-break/table/repeated-section/forced-break-before-repeated-footer-003.tentative.html
 css/css-break/table/repeated-section/header-after-break.tentative.html
 css/css-break/table/repeated-section/tall-monolithic-after-repeated-header.tentative.html
