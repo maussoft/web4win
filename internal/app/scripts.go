@@ -1,6 +1,7 @@
 package app
 
 import (
+	"image"
 	"maps"
 	"net/url"
 	"strconv"
@@ -123,6 +124,20 @@ func (h *scriptHost) Submit(form, submitter *html.Node) {
 	if h.live() && h.t.active() {
 		h.t.b.submitNow(form, submitter)
 	}
+}
+
+// Drawn shows what the scripts drew on a canvas on the page shown,
+// without laying it out again.
+func (h *scriptHost) Drawn(n *html.Node, img image.Image) bool {
+	if !h.live() || !h.t.active() {
+		return false
+	}
+	p := h.t.b.view.Page()
+	if p == nil || p.Doc != h.doc || !p.ReplaceCanvas(n, img) {
+		return false
+	}
+	h.t.b.view.SetPage(p, true)
+	return true
 }
 
 // Fonts are those of the window, which draw the text of canvases.

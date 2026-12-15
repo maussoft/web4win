@@ -72,6 +72,14 @@ type FontHost interface {
 	Fonts() engine.FontSource
 }
 
+// CanvasHost is a Host that shows what scripts drew on a canvas without
+// laying out the page again.
+type CanvasHost interface {
+	// Drawn shows img on canvas n. It is false when the page has to be
+	// laid out again for it, as when nothing shows the canvas yet.
+	Drawn(n *html.Node, img image.Image) bool
+}
+
 // Page runs the scripts of a document.
 type Page struct {
 	doc    *engine.Document
@@ -89,10 +97,11 @@ type Page struct {
 	observed bool // a MutationObserver observes
 	quiet    int  // see hush
 
-	names      []name // the globals of ids, see named.go
-	canvases   map[*html.Node]*canvas
-	rgbas      map[image.Image]*image.RGBA // see rgbaOf
-	namesStale bool                        // they are to be set again
+	names       []name // the globals of ids, see named.go
+	canvases    map[*html.Node]*canvas
+	canvasDirty bool                        // a canvas was drawn on, see publishCanvases
+	rgbas       map[image.Image]*image.RGBA // see rgbaOf
+	namesStale  bool                        // they are to be set again
 
 	dirty, values bool // see Host.Changed
 	sheets        bool // a <style> or <link> changed
@@ -110,12 +119,12 @@ type Page struct {
 	ranges []weak.Pointer[liveRange] // see range.go
 	iters  []weak.Pointer[nodeIter]
 
-	timers  map[int]*time.Timer
-	stop    *time.Timer // stops a script that runs too long, see run
+	timers map[int]*time.Timer
+	stop   *time.Timer // stops a script that runs too long, see run
 	// While a dialog waits for the user, what would run JavaScript
 	// waits for it, see modal.
-	paused int
-	later  []func()
+	paused  int
+	later   []func()
 	nextID  int
 	pending int // requests not answered yet
 
@@ -217,11 +226,13 @@ func (p *Page) run(what string, f func() error) {
 
 // flush tells the host of the changes the scripts made.
 func (p *Page) flush() {
+	if !p.closed {
+		p.publishCanvases()
+	}
 	if p.closed || !p.dirty && !p.values {
 		return
 	}
 	values := p.values
-	p.publishCanvases()
 	if p.dirty && !p.restyled {
 		p.doc.Changed(p.sheets)
 	}

@@ -66,20 +66,30 @@ func canvasSize(n *html.Node) (w, h int) {
 // drawn marks c changed, for the document to show.
 func (p *Page) drawn(n *html.Node, c *canvas) {
 	c.dirty = true
-	p.changedNode(n)
+	p.canvasDirty = true
 }
 
-// publishCanvases hands the document what changed on its canvases.
+// publishCanvases hands the document what changed on its canvases. The
+// host shows those it can without laying out the page again; for the
+// others the tree is marked changed.
 func (p *Page) publishCanvases() {
+	if !p.canvasDirty && !p.dirty {
+		return
+	}
+	p.canvasDirty = false
+	ch, _ := p.host.(CanvasHost)
 	for n, c := range p.canvases {
 		if !c.dirty || !p.inDocument(n) {
 			continue
 		}
 		c.dirty = false
 		// A copy, so that the caches of the painters see a new image.
-		cp := image.NewRGBA(c.img.Bounds())
-		copy(cp.Pix, c.img.Pix)
+		cp := cloneRGBA(c.img)
+		if ch != nil && !p.dirty && ch.Drawn(n, cp) {
+			continue
+		}
 		p.doc.SetCanvas(n, cp)
+		p.changed()
 	}
 }
 

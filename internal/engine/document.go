@@ -526,6 +526,35 @@ func (d *Document) SetCanvas(n *html.Node, img image.Image) {
 	d.canvases[n] = img
 }
 
+// ReplaceCanvas shows img on canvas n of page p, a layout of the
+// document, and keeps it for the next, as SetCanvas does, without laying
+// out the page again. It is false, and changes nothing, when p does not
+// show what the canvas had as it is, as through a filter, or img has
+// another size: the document has to be laid out again for it.
+func (p *Page) ReplaceCanvas(n *html.Node, img image.Image) bool {
+	d := p.Doc
+	old := d.canvases[n]
+	if old == nil || img == nil || old.Bounds() != img.Bounds() {
+		return false
+	}
+	found := false
+	for i := range p.Ops {
+		if op := &p.Ops[i]; op.Kind == OpImage && op.Img == old {
+			found = true
+		}
+	}
+	if !found {
+		return false
+	}
+	for i := range p.Ops {
+		if op := &p.Ops[i]; op.Kind == OpImage && op.Img == old {
+			op.Img = img
+		}
+	}
+	d.canvases[n] = img
+	return true
+}
+
 // SetImage hands in an image; nil marks it as failed. The images of
 // url()s with an integrity() modifier fail, as the file is not known;
 // see SetImageData.
