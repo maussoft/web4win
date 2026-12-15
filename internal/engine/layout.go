@@ -1301,6 +1301,9 @@ func (l *layouter) layoutFlow(b *Box, cssH float64, mc *margins, fl *floats, col
 			*mc = margins{}
 		}
 	}
+	if b.st.TextBoxTrim != 0 {
+		end = l.trimTextBox(b, end)
+	}
 	h := end - b.y
 	if b.establishesBFC() && b.floatList != nil && !clampsLines(b) {
 		// The floats of a line-clamp container do not make it taller.

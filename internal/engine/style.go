@@ -154,18 +154,20 @@ type Style struct {
 	WrapStyle          string // text-wrap-style: "" for auto, balance, pretty, stable
 	TabSize            float64
 	AutospaceSize      float64
-	TabPx              bool   // tab-size is a length, else a number of spaces
-	WrapAvoid          bool   // wrap-inside: avoid
-	WSTrim             uint8  // white-space-trim: trimBefore, trimAfter and trimInner
-	WordSpaceTransform string // word-space-transform: "" for none, space or ideographic-space
-	phraseSpaces       bool   // with auto-phrase: also between the phrases of the text
-	HangPunct          uint8  // hanging-punctuation: hangFirst, hangLast, hangForceEnd, hangAllowEnd
-	NoAutospace        uint8  // the spacing that text-autospace leaves out: autospaceAlpha, autospaceNumeric
-	SpacingTrim        uint8  // text-spacing-trim: spacingTrimStart and so on, 0 for normal
-	Upright            uint8  // the text is upright: uprightVertical, uprightOrient, uprightCombine
-	combineDigits      uint8  // text-combine-upright: digits combines up to so many digits; 0 for all
-	combined           bool   // of the text that text-combine-upright combines, see combinedStyle
-	viewOf             *Style // the style that this is the view of in a frame, see layouter.view
+	TabPx              bool     // tab-size is a length, else a number of spaces
+	WrapAvoid          bool     // wrap-inside: avoid
+	WSTrim             uint8    // white-space-trim: trimBefore, trimAfter and trimInner
+	WordSpaceTransform string   // word-space-transform: "" for none, space or ideographic-space
+	phraseSpaces       bool     // with auto-phrase: also between the phrases of the text
+	HangPunct          uint8    // hanging-punctuation: hangFirst, hangLast, hangForceEnd, hangAllowEnd
+	NoAutospace        uint8    // the spacing that text-autospace leaves out: autospaceAlpha, autospaceNumeric
+	SpacingTrim        uint8    // text-spacing-trim: spacingTrimStart and so on, 0 for normal
+	TextBoxTrim        uint8    // text-box-trim: trimStart and trimEnd, 0 for none
+	TextBoxEdge        [2]uint8 // text-box-edge: the over and under edges, edgeAuto and so on
+	Upright            uint8    // the text is upright: uprightVertical, uprightOrient, uprightCombine
+	combineDigits      uint8    // text-combine-upright: digits combines up to so many digits; 0 for all
+	combined           bool     // of the text that text-combine-upright combines, see combinedStyle
+	viewOf             *Style   // the style that this is the view of in a frame, see layouter.view
 	// WritingMode is writing-mode, "" for horizontal-tb, else vertical-rl,
 	// vertical-lr, sideways-rl or sideways-lr. Vertical text is not laid
 	// out; border-shape reads the sides it starts at.
@@ -307,6 +309,7 @@ func (s *Style) inherit() *Style {
 	c.WSCollapse, c.NoWrap, c.WrapStyle, c.TabSize, c.TabPx = s.WSCollapse, s.NoWrap, s.WrapStyle, s.TabSize, s.TabPx
 	c.WordSpaceTransform, c.HangPunct, c.TextJustify = s.WordSpaceTransform, s.HangPunct, s.TextJustify
 	c.SpacingTrim, c.phraseSpaces = s.SpacingTrim, s.phraseSpaces
+	c.TextBoxEdge = s.TextBoxEdge
 	c.NoAutospace, c.AutospaceSize, c.Upright, c.combineDigits, c.WritingMode = s.NoAutospace, s.AutospaceSize, s.Upright, s.combineDigits, s.WritingMode
 	c.OverflowWrap, c.LineBreak, c.HyphenChar, c.hyphenCharSet = s.OverflowWrap, s.LineBreak, s.HyphenChar, s.hyphenCharSet
 	c.TextAlignLast, c.HideEmpty, c.AlignBlocks = s.TextAlignLast, s.HideEmpty, s.AlignBlocks
@@ -1586,6 +1589,8 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		}
 	case "white-space", "white-space-collapse", "text-wrap", "text-wrap-mode", "text-wrap-style", "white-space-trim":
 		s.setWhiteSpace(prop, lv)
+	case "text-box", "text-box-trim", "text-box-edge":
+		s.setTextBox(prop, lv)
 	case "text-justify":
 		switch lv {
 		case "auto":
@@ -3077,6 +3082,12 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.NoAutospace = p.NoAutospace
 	case "text-spacing-trim":
 		s.SpacingTrim = p.SpacingTrim
+	case "text-box-trim":
+		s.TextBoxTrim = p.TextBoxTrim
+	case "text-box-edge":
+		s.TextBoxEdge = p.TextBoxEdge
+	case "text-box":
+		s.TextBoxTrim, s.TextBoxEdge = p.TextBoxTrim, p.TextBoxEdge
 	case "text-spacing":
 		s.SpacingTrim, s.NoAutospace = p.SpacingTrim, p.NoAutospace
 	case "text-autospace-size":
@@ -3292,7 +3303,7 @@ var inheritedProps = map[string]bool{
 	"list-style-image": true, "visibility": true, "border-collapse": true, "border-spacing": true,
 	"cursor": true, "quotes": true, "direction": true, "color-scheme": true, "word-break": true, "overflow-wrap": true,
 	"word-wrap": true, "white-space-collapse": true, "text-wrap": true, "text-wrap-mode": true,
-	"text-wrap-style": true, "word-space-transform": true, "hanging-punctuation": true, "text-autospace": true, "text-spacing-trim": true, "text-spacing": true, "text-autospace-size": true, "writing-mode": true, "text-orientation": true, "text-combine-upright": true, "text-justify": true, "tab-size": true, "-moz-tab-size": true, "line-break": true, "hyphens": true,
+	"text-wrap-style": true, "word-space-transform": true, "hanging-punctuation": true, "text-autospace": true, "text-spacing-trim": true, "text-spacing": true, "text-box-edge": true, "text-autospace-size": true, "writing-mode": true, "text-orientation": true, "text-combine-upright": true, "text-justify": true, "tab-size": true, "-moz-tab-size": true, "line-break": true, "hyphens": true,
 	"-webkit-hyphens": true, "text-underline-offset": true, "text-decoration-skip-spaces": true, "text-decoration-skip-ink": true, "text-underline-position": true, "text-shadow": true,
 	"hyphenate-character": true, "text-fit": true, "hyphenate-limit-chars": true, "hyphenate-limit-lines": true, "-webkit-hyphenate-character": true, "block-ellipsis": true, "orphans": true, "widows": true, "image-rendering": true, "image-orientation": true,
 }

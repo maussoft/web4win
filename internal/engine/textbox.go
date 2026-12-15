@@ -1,0 +1,272 @@
+package engine
+
+import "strings"
+
+// text-box-trim and text-box-edge (CSS Inline Layout 3, 6): a block
+// container trims the space above its first formatted line and below its
+// last one down to the edges of the text, such as its cap height or its
+// alphabetic baseline.
+
+// The values of Style.TextBoxTrim.
+const (
+	trimStart uint8 = 1 << iota
+	trimEnd
+)
+
+// The edges of Style.TextBoxEdge; edgeAuto is that of line-fit-edge,
+// whose initial value leading trims as text does.
+const (
+	edgeAuto uint8 = iota
+	edgeText
+	edgeCap
+	edgeEx
+	edgeIdeographic
+	edgeIdeographicInk
+	edgeAlphabetic
+)
+
+var overEdges = map[string]uint8{"text": edgeText, "cap": edgeCap, "ex": edgeEx, "ideographic": edgeIdeographic, "ideographic-ink": edgeIdeographicInk}
+var underEdges = map[string]uint8{"text": edgeText, "alphabetic": edgeAlphabetic, "ideographic": edgeIdeographic, "ideographic-ink": edgeIdeographicInk}
+
+// parseTextBoxTrim parses none | trim-start | trim-end | trim-both.
+func parseTextBoxTrim(v string) (uint8, bool) {
+	switch v {
+	case "none":
+		return 0, true
+	case "trim-start":
+		return trimStart, true
+	case "trim-end":
+		return trimEnd, true
+	case "trim-both":
+		return trimStart | trimEnd, true
+	}
+	return 0, false
+}
+
+// parseTextBoxEdge parses auto | [ text | cap | ex | ideographic |
+// ideographic-ink ] [ text | alphabetic | ideographic | ideographic-ink ]?
+// One value for both edges: cap and ex go with text.
+func parseTextBoxEdge(words []string) ([2]uint8, bool) {
+	switch len(words) {
+	case 1:
+		if words[0] == "auto" {
+			return [2]uint8{}, true
+		}
+		o, ok := overEdges[words[0]]
+		if !ok {
+			return [2]uint8{}, false
+		}
+		u := o
+		if o == edgeCap || o == edgeEx {
+			u = edgeText
+		}
+		return [2]uint8{o, u}, true
+	case 2:
+		o, ok1 := overEdges[words[0]]
+		u, ok2 := underEdges[words[1]]
+		return [2]uint8{o, u}, ok1 && ok2
+	}
+	return [2]uint8{}, false
+}
+
+// setTextBox sets text-box-trim, text-box-edge or their shorthand
+// text-box: normal | <text-box-trim> || <text-box-edge>, which trims both
+// sides when the trim is left out.
+func (s *Style) setTextBox(prop, v string) {
+	switch prop {
+	case "text-box-trim":
+		if t, ok := parseTextBoxTrim(v); ok {
+			s.TextBoxTrim = t
+		}
+		return
+	case "text-box-edge":
+		if e, ok := parseTextBoxEdge(strings.Fields(v)); ok {
+			s.TextBoxEdge = e
+		}
+		return
+	}
+	if v == "normal" {
+		s.TextBoxTrim, s.TextBoxEdge = 0, [2]uint8{}
+		return
+	}
+	words := strings.Fields(v)
+	trim, edge := trimStart|trimEnd, [2]uint8{}
+	gotTrim := false
+	var rest []string
+	for i, w := range words {
+		if t, ok := parseTextBoxTrim(w); ok && w != "none" && !gotTrim && (i == 0 || i == len(words)-1) {
+			trim, gotTrim = t, true
+			continue
+		}
+		rest = append(rest, w)
+	}
+	if len(rest) > 0 {
+		e, ok := parseTextBoxEdge(rest)
+		if !ok {
+			return
+		}
+		edge = e
+	} else if !gotTrim {
+		return
+	}
+	s.TextBoxTrim, s.TextBoxEdge = trim, edge
+}
+
+// textEdge returns how far the over edge (under false) or the under edge
+// of the text of the root inline box with style st is above the baseline
+// or below it, by text-box-edge.
+func (l *layouter) textEdge(st *Style, under bool) float64 {
+	e := st.TextBoxEdge[0]
+	if under {
+		e = st.TextBoxEdge[1]
+	}
+	f := l.font(st)
+	asc, desc := f.Ascent(), f.Descent()
+	switch e {
+	case edgeCap:
+		return st.units().Cap
+	case edgeEx:
+		return st.units().Ex
+	case edgeAlphabetic:
+		return 0
+	case edgeIdeographic, edgeIdeographicInk:
+		// The ideographic em box, centred between the ascent and the
+		// descent.
+		mid := (asc - desc) / 2
+		if under {
+			return st.FontSize/2 - mid
+		}
+		return mid + st.FontSize/2
+	}
+	if under {
+		return desc
+	}
+	return asc
+}
+
+// trimTextBox trims the first formatted line of block container b at its
+// start and its last one at its end, by text-box-trim, and returns how
+// much higher its content is at its end, which is end before.
+func (l *layouter) trimTextBox(b *Box, end float64) float64 {
+	if b.st.TextBoxTrim&trimStart != 0 {
+		if ln, owner, path := firstFormattedLine(b); ln != nil {
+			// The root inline box of the line has the style of
+			// ::first-line.
+			st := owner.st
+			if ln.firstLine != nil {
+				st = ln.firstLine
+			}
+			t := owner.lineBase(ln) - ln.y - l.textEdge(st, owner.mirror)
+			if owner.mirror {
+				t = ln.y + ln.h - owner.lineBase(ln) - l.textEdge(st, true)
+			}
+			if trimUp(b, path, t, true) {
+				end -= t
+			}
+		}
+	}
+	if b.st.TextBoxTrim&trimEnd != 0 {
+		// Not when a line break clears floats after it: the content
+		// ends below them.
+		if ln, owner, path := lastFormattedLine(b); ln != nil && !ln.cleared {
+			t := ln.y + ln.h - owner.lineBase(ln) - l.textEdge(owner.st, !owner.mirror)
+			if owner.mirror {
+				t = owner.lineBase(ln) - ln.y - l.textEdge(owner.st, false)
+			}
+			if trimUp(b, path, t, false) {
+				end -= t
+			}
+		}
+	}
+	return end
+}
+
+// trimUp trims t from the content of the block containers of path, from
+// b's child down to the box with the line: at the start, it moves the
+// content of that box up, and with it what follows in the others. Each
+// box of an auto height is t lower. It tells that the content of b ends t
+// higher.
+func trimUp(b *Box, path []*Box, t float64, start bool) bool {
+	if len(path) == 0 {
+		if start {
+			shiftContent(b, -t)
+		}
+		return true
+	}
+	owner := path[len(path)-1]
+	if start {
+		shiftContent(owner, -t)
+	}
+	for i := len(path) - 1; i >= 0; i-- {
+		k := path[i]
+		if !k.st.Height.Auto {
+			return false
+		}
+		k.h -= t
+		parent := b
+		if i > 0 {
+			parent = path[i-1]
+		}
+		after := false
+		for _, s := range parent.kids {
+			if after && !s.outOfFlow() {
+				shift(s, 0, -t)
+			}
+			after = after || s == k
+		}
+	}
+	return true
+}
+
+// firstFormattedLine returns the first line of block container b, in it
+// or in its first child that is a block container, down to the box that
+// has it, with the boxes in between: none when a border, padding or a
+// block without lines comes first.
+func firstFormattedLine(b *Box) (*line, *Box, []*Box) {
+	var path []*Box
+	for {
+		if b.inlineFC {
+			if len(b.lines) == 0 {
+				return nil, nil, nil
+			}
+			return b.lines[0], b, path
+		}
+		var next *Box
+		for _, k := range b.kids {
+			if !k.outOfFlow() && !k.isFloat() {
+				next = k
+				break
+			}
+		}
+		if next == nil || next.kind != kBlock || next.fr != nil || next.b[0]+next.p[0] > 0 {
+			return nil, nil, nil
+		}
+		path = append(path, next)
+		b = next
+	}
+}
+
+// lastFormattedLine is firstFormattedLine for the last line.
+func lastFormattedLine(b *Box) (*line, *Box, []*Box) {
+	var path []*Box
+	for {
+		if b.inlineFC {
+			if len(b.lines) == 0 {
+				return nil, nil, nil
+			}
+			return b.lines[len(b.lines)-1], b, path
+		}
+		var next *Box
+		for i := len(b.kids) - 1; i >= 0; i-- {
+			if k := b.kids[i]; !k.outOfFlow() && !k.isFloat() {
+				next = k
+				break
+			}
+		}
+		if next == nil || next.kind != kBlock || next.fr != nil || next.b[2]+next.p[2] > 0 {
+			return nil, nil, nil
+		}
+		path = append(path, next)
+		b = next
+	}
+}
