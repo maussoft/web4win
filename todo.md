@@ -13,7 +13,7 @@ runner to run scripts through internal/script first.
 
 Each suite runs as its own test (`TestWPTCSS2`, `TestWPTSelectors` and so
 on) with its own list of known failures in
-`internal/raster/testdata/wpt-*-fail.txt`. Counts are of v0.1.33.
+`internal/raster/testdata/wpt-*-fail.txt`. Counts are of v0.1.35.
 
 - **css/CSS2**: 5805 of 5860 pass.
   - [x] XHTML, bidi, collapsing borders, outlines, floats, clearance and
@@ -617,7 +617,7 @@ on) with its own list of known failures in
     `shape-outside`
   - [ ] `block-step-size`, one that needs script and the WPT host, small
     SVG differences
-- **css/css-gaps**: 272 of 551 pass.
+- **css/css-gaps**: 281 of 551 pass.
   - [x] gap decorations of grid, flex and multicol: column and row rules
     with lists and `repeat()`, `rule-break`, insets, `rule-overlap` and
     visibility, also in vertical writing modes and in columns
@@ -638,42 +638,57 @@ on) with its own list of known failures in
   - [ ] offset-anchor-transform-box-fill-box-001..003 (offset-path on
     elements inside SVG); not done: interpolation, the viewBox of a url()
     shape, `offset-position` alone
-- **css/css-inline**: 109 of 185 pass.
+- **css/css-inline**: 164 of 185 pass.
   - [x] `text-box-trim`, `text-box-edge` and `text-box` through nested
     blocks, `initial-letter` (as a float sunk to its baseline),
     `alignment-baseline` and `baseline-shift` as longhands of
     vertical-align, quirks-mode `<br>` line heights
-  - [ ] text-box-trim in columns, of inline boxes, with line-clamp, in
-    block-in-inline and ruby, and from the BASE table; raised and sunk
-    initial letters that push the first line down, fractional sizes;
-    `baseline-shift: center` and the central, ideographic and
-    mathematical alignment baselines
-- **css/css-break**: 621 of 1182 pass (also its flexbox, grid, table and
+  - [x] text-box-trim of inline boxes, with floats, line-clamp, `<br
+    clear>`, block-in-inline and ruby, central lines; the BASE table of
+    web fonts; `baseline-shift: center` and the central, ideographic,
+    mathematical and hanging alignment baselines (also on SVG tspans);
+    raised and sunk initial letters that push lines down, letters beside
+    earlier floats and letters
+  - [ ] text-box-trim in columns (10, needs trimming in column breaking),
+    initial letters raised over ruby (4), initial-letter-with-tab and
+    -indentation (references without a spec basis), -float-001-vrl,
+    the underline of an initial letter; the BASE table of installed
+    fonts, alignment baselines of atomic inlines
+- **css/css-break**: 685 of 1182 pass (also its flexbox, grid, table and
   grid-lanes folders).
   - [x] flex and grid items broken in columns where all items side by side
     can break, forced breaks in items, abspos boxes broken with their
     containing block, clone without room for edges at a break
-  - [ ] flex items that grow when content is pushed past a break, items
-    with breaks of their own, content after a break at fragment-relative
-    positions; abspos boxes as flows of their own
-    (out-of-flow-in-multicolumn-*, 51); transforms on broken boxes,
+  - [x] overflow clips in columns (hidden content takes no room, abspos
+    clipped to the pieces), broken blocks ending at cloned edges,
+    abspos static positions and offsets at breaks, margins truncated at
+    a break and kept after a forced one
+  - [ ] boxes of a definite size do not use up the rest of a column
+    (columns are cut from one tall column: tall-content-*,
+    margin-at-break-*, break-at-end-container-edge-*), negative margins
+    across a break, flex lines and grid rows that grow when items are
+    pushed past a break; abspos boxes as flows of their own
+    (out-of-flow-in-multicolumn-*, 49); transforms on broken boxes,
     repeated table headers and footers; grid-lanes (about 140); print
-- **css/css-contain**: 283 of 310 pass.
+- **css/css-contain**: 300 of 310 pass.
   - [x] style containment (counters, list-item and quotes scoped), no
     propagation from a contained root or body, no baseline under layout
     containment, containment dropped on internal table and ruby boxes,
     size-contained multicol and selects
-  - [ ] size-contained fieldsets with a legend, the bottom-edge baseline
-    of size-contained scroll containers, paint containment of cells,
-    captions and ruby text and some stacking contexts, fragmentation
-- **css/css-pseudo**: 103 of 111 pass (the tests without script).
+  - [x] size-contained grids and fieldsets with a legend, the bottom-edge
+    baseline of size-contained scroll containers, layout and paint
+    containment as stacking contexts, paint containment of tables
+  - [ ] positioned inlines painted with their line, not in z-index order
+    (layout-017/018, paint-021/025, also without contain), scrollbars,
+    fragmentation, the tentative button and select tests
+- **css/css-pseudo**: 107 of 111 pass (the tests without script).
   - [x] markers laid out as text (spacing, transforms, wrapping, bidi) on
     a line of their own when outside, image markers, a UA `::marker` rule;
     `::first-letter` punctuation, IJ and Indic conjuncts; opacity of
-    `::first-line`; `::slider-*`, `::file-selector-button`
+    `::first-line`; `::slider-*`, `::file-selector-button`; em units on
+    `::first-line` borders, outside markers in vertical text
   - [ ] first-letter-with-quote/-with-span (conflict with CSS2
-    first-letter-quote-002/005), em units on `::first-line` borders,
-    outside markers in vertical text, grammar and spelling errors
+    first-letter-quote-002/005), grammar and spelling errors
 - **css/css-counter-styles**: 229 of 236 pass.
   - [x] all predefined styles (also the long CJK, hebrew and ethiopic),
     `symbols()`, extends loops, padding by grapheme
@@ -684,24 +699,29 @@ on) with its own list of known failures in
     reserved hmtx flags rejected
   - [ ] tabledata-glyf-bbox-001 (CFF metrics), directory-knowntags-001 and
     tabledata-glyf-origlength-001..003 (text 8px higher, cause unknown)
-- **css/css-variables**: 178 of 181 pass.
+- **css/css-variables**: 181 of 181 pass.
   - [x] custom properties computed per element with loop detection,
-    invalid at computed-value time as `unset`, tokens kept apart
-  - [ ] variable-reference-18 and variable-supports-20 (`{}` blocks in a
-    value), wide-keyword-fallback-002
-- **css/css-ui**: 107 of 116 pass.
+    invalid at computed-value time as `unset`, tokens kept apart, `{}`
+    blocks as whole values, CSS-wide keywords from substitution
+- **css/css-ui**: 114 of 116 pass.
   - [x] `outline-offset: inset`, negative offsets limited, outline widths
-    snapped
-  - [ ] checked controls with `accent-color`, `outline: auto`, menulist
-    buttons
-- **css/css-content**: 51 of 55 pass.
-  - [x] `quotes: auto` by language (CLDR) and `match-parent`
-  - [ ] gradients and `image-set()` as content images, element-replacement-alt
-- **css/css-align**: 42 of 67 pass.
-  - [x] `justify-self` and `justify-items` on blocks and tables
-  - [ ] self-alignment at the static position of abspos boxes, baselines
-    of scroll containers and synthesized ones, `align-content` on blocks
-    across breaks
+    snapped, `accent-color`, `outline-color: auto`, auto outlines around
+    overflowing content, `revert` to UA shorthands
+  - [ ] the tentative menulist-button mismatch tests
+- **css/css-content**: 55 of 55 pass.
+  - [x] `quotes: auto` by language (CLDR) and `match-parent`, gradients
+    and `image-set()` as content that replaces an element
+  - [ ] gradients in mixed content are not drawn
+- **css/css-align**: 44 of 67 pass.
+  - [x] `justify-self` and `justify-items` on blocks and tables,
+    `align-content` making a block a formatting context and aligning
+    table cells, inline grids lined up by a text field item
+  - [ ] self-alignment at the static position of abspos boxes (done on
+    branch worktree-agent-ae24edc55ec7134a6, 9 more tests, not merged:
+    it fails column-grid-lanes-oof-fragmentation-012 of css-break),
+    baselines of scroll containers (baseline-of-scrollable-1a/1b conflict
+    with CSS2 inline-block-baseline-003..006) and synthesized ones,
+    `align-content` on blocks across breaks, inline tables in vertical-rl
 - **css/mediaqueries**: 44 of 48 pass.
   - [x] math functions in values, ranges of ratios and resolutions
   - [ ] `@custom-media`, prefers-color-scheme in SVG images, print
