@@ -52,5 +52,3 @@ css/css-inline/text-box-trim/text-box-trim-multicol-008.html
 css/css-inline/text-box-trim/text-box-trim-multicol-011.html
 css/css-inline/text-box-trim/text-box-trim-multicol-012.html
 css/css-inline/text-box-trim/text-box-trim-multicol-014.html
-css/css-inline/text-box-trim/text-box-trim-ruby-end-001.html
-css/css-inline/text-box-trim/text-box-trim-ruby-start-001.html

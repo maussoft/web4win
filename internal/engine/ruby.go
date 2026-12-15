@@ -399,6 +399,11 @@ func (bd *builder) rubyColumn(ruby *Box, base, annos []*Box, levels []rubyLevel)
 		}
 		ast := a.st.inherit()
 		ast.Display = "block"
+		if !levels[i].rtc {
+			// ruby-position applies to the annotation container, which
+			// an annotation without one gets anonymously from the ruby.
+			ast.RubyPos = ruby.st.RubyPos
+		}
 		ast.TextAlign, ast.TextAlignLast = rubyTextAlign(a.st.RubyAlign), ""
 		ast.TextIndent = css.Px(0)
 		// The margins of the annotation across the line keep it from the
