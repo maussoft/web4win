@@ -2833,7 +2833,9 @@ func parseContent(v string) ([]string, bool) {
 				return nil, false
 			}
 			if n := len(parts); n > 1 && !many || n > 2 {
-				if _, sym := symbolsStyle(parts[n-1]); !isIdent(parts[n-1]) && !sym {
+				// none is no counter style (CSS Lists 3), as it was in
+				// CSS 2.
+				if _, sym := symbolsStyle(parts[n-1]); !isIdent(parts[n-1]) && !sym || strings.EqualFold(parts[n-1], "none") {
 					return nil, false
 				}
 			}
