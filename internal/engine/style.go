@@ -233,6 +233,7 @@ type Style struct {
 	OutlineStyle                   string // "" or none for no outline
 	OutlineColor                   css.Color
 	OutlineOffset                  float64
+	OutlineInset                   bool // outline-offset: inset, the outline inside the border edge
 	outlineWSet, outlineColorSet   bool
 	inlineOrigin                   bool         // inline-level before it was made a block
 	Mask                           bool         // a layer of mask-image is not none
@@ -2320,8 +2321,10 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		}
 		s.OutlineW, s.outlineWSet, s.OutlineStyle, s.OutlineColor, s.outlineColorSet, s.outlineCur = w, wset, sty, c, cset, cur
 	case "outline-offset":
-		if l, ok := s.length(lv); ok && !l.Auto && l.Pct == 0 {
-			s.OutlineOffset = l.Px
+		if lv == "inset" {
+			s.OutlineOffset, s.OutlineInset = 0, true
+		} else if l, ok := s.length(lv); ok && !l.Auto && l.Pct == 0 {
+			s.OutlineOffset, s.OutlineInset = l.Px, false
 		}
 	}
 }
@@ -3044,7 +3047,7 @@ func (s *Style) copyProp(prop string, p *Style) {
 	case "outline-color":
 		s.OutlineColor, s.outlineColorSet, s.outlineCur = p.OutlineColor, p.outlineColorSet, p.outlineCur
 	case "outline-offset":
-		s.OutlineOffset = p.OutlineOffset
+		s.OutlineOffset, s.OutlineInset = p.OutlineOffset, p.OutlineInset
 	case "text-decoration", "-webkit-text-decoration":
 		s.Deco, s.DecoStyle, s.DecoColor, s.decoColorCur, s.DecoThick, s.decoThickFont = p.Deco, p.DecoStyle, p.DecoColor, p.decoColorCur, p.DecoThick, p.decoThickFont
 	case "text-decoration-line", "-webkit-text-decoration-line":
