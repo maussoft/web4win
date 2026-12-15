@@ -2797,7 +2797,7 @@ func justifyClusters(s string, st *Style) []string {
 	start := 0
 	prev := rune(-1)
 	for i, r := range s {
-		if i > 0 && !unicode.Is(unicode.Mn, r) && (ic && !(Cursive(prev) && Cursive(r)) || wordSeparator(prev) || cjk && cjkJustify(prev)) {
+		if i > 0 && !isMark(r) && !Conjoined(prev, r) && (ic && !(Cursive(prev) && Cursive(r)) || wordSeparator(prev) || cjk && cjkJustify(prev)) {
 			cl = append(cl, s[start:i])
 			start = i
 		}
