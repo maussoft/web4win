@@ -3158,11 +3158,11 @@ trail:
 	// margins that have no text of their own on the line have a line
 	// height of 0. A line with a block ellipsis has text: the ellipsis. A
 	// line break has the line height of its own style, when it does not
-	// inherit it.
-	zeroLH := false
+	// inherit it or the line has nothing else.
+	zeroLH, onlyBreak := false, false
 	var withText map[*Box]bool // the boxes with text, nil for the root
 	if l.quirks && !l.ellLine {
-		zeroLH = true
+		zeroLH, onlyBreak = true, true
 		withText = map[*Box]bool{}
 		var open []*Box
 		if l.lineWrap != nil {
@@ -3177,7 +3177,10 @@ trail:
 				if len(open) > 0 {
 					open = open[:len(open)-1]
 				}
+			case it.kind == itAtomic:
+				onlyBreak = false
 			case it.kind == itText || it.kind == itBreak && it.box == nil || it.kind == itSpace && !it.collapsible:
+				onlyBreak = false
 				var in *Box
 				if len(open) > 0 {
 					in = open[len(open)-1]
@@ -3377,7 +3380,7 @@ trail:
 				grow(ea-as-s, ed+as+s)
 			}
 		case itBreak:
-			if ps := parentStyle(os); zeroLH && it.box != nil && (it.box.st.LineHeight != ps.LineHeight || it.box.st.lineFactor != ps.lineFactor || it.box.st.lineZero != ps.lineZero) {
+			if ps := parentStyle(os); zeroLH && it.box != nil && (onlyBreak || it.box.st.LineHeight != ps.LineHeight || it.box.st.lineFactor != ps.lineFactor || it.box.st.lineZero != ps.lineZero) {
 				a, d := half(it.box.st, l.font(it.box.st))
 				s := curShift()
 				grow(a-s, d+s)
