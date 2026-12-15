@@ -2579,7 +2579,7 @@ func ownColumns(pieces []colPiece, y float64) []colPiece {
 func absRoom(m, k *Box, segs []mcSeg) {
 	for _, a := range k.kids {
 		if !a.outOfFlow() {
-			if !monolithic(a) && a.mcol == nil {
+			if (a.kind == kInline || !monolithic(a)) && a.mcol == nil {
 				absRoom(m, a, segs)
 			}
 			continue
@@ -2588,11 +2588,18 @@ func absRoom(m, k *Box, segs []mcSeg) {
 			continue
 		}
 		cb := absCB(a)
-		if cb == nil || !breaksAsBlock(cb) || colContext(cb) != m {
+		if cb == nil || cb.kind != kInline && !breaksAsBlock(cb) || colContext(cb) != m {
 			continue
 		}
 		r := cb.borderBox()
 		top, bot := r.Y+cb.b[0], r.Bottom()-cb.b[2] // the padding box
+		if cb.kind == kInline {
+			// An empty one is where the box is.
+			top, bot = a.staticY, a.staticY
+			if r, _, ok := inlineCB(cb, false); ok {
+				top, bot = r.Y, r.Bottom()
+			}
+		}
 		h := a.st.Height
 		var y, hh float64
 		switch {
