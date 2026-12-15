@@ -43,3 +43,12 @@ func TestQuirksEmptyLineOfBreak(t *testing.T) {
 		}
 	}
 }
+
+// An abbreviation with a title has a dotted underline, as the HTML
+// rendering rules say.
+func TestAbbrDotted(t *testing.T) {
+	p := render(t, `<abbr id=a title="Cascading Style Sheets">CSS</abbr>`)
+	if a := byID(t, p, "a"); a.st.DecoStyle != "dotted" {
+		t.Errorf("text-decoration-style %q, want dotted", a.st.DecoStyle)
+	}
+}

@@ -62,7 +62,7 @@ a:link, a[href] { color: #0000EE; text-decoration: underline; cursor: pointer }
 a:visited { color: #551A8B }
 slot { display: contents }
 mark { background-color: yellow; color: black }
-abbr[title], acronym[title] { text-decoration: underline }
+abbr[title], acronym[title] { text-decoration: dotted underline }
 hr { color: gray; border-style: inset; border-width: 1px; margin: 0.5em auto; overflow: hidden }
 fieldset { margin: 0 2px; padding: 0.35em 0.75em 0.625em; border: 2px groove #ddd }
 legend { padding: 0 2px }
