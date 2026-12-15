@@ -2542,7 +2542,7 @@ func absInColumns(b *Box) {
 			}
 		}
 	}
-	if !math.IsInf(edge, 1) || !absFlows(b) {
+	if !math.IsInf(edge, 1) {
 		pl.flow(b)
 		return
 	}
@@ -2645,6 +2645,10 @@ func ownFlow(b, m *Box, pieces []colPiece) []colPiece {
 	}
 	c := mcCollect{pendTop: math.Inf(1), m: m.mcol}
 	c.segs = []mcSeg{{start: p.s, end: p.s}}
+	if !b.st.Height.Auto || !b.st.Top.Auto && !b.st.Bottom.Auto {
+		// Content that overflows it goes on from its end.
+		c.cbot = r.Bottom()
+	}
 	c.collect(b)
 	if len(c.segs) > 1 || len(c.clones) > 0 {
 		return pieces
