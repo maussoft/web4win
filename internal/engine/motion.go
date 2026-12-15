@@ -2,6 +2,7 @@ package engine
 
 import (
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -503,14 +504,22 @@ func ellipsePoints(cx, cy, rx, ry float64) motionPath {
 // motionRef returns the reference box of the path of b: the coord-box of
 // the box that makes its containing block, or the initial containing
 // block.
-func motionRef(b *Box) (Rect, Radii) {
+func motionRef(b *Box) (Rect, Radii, []Point) {
 	cb := b.motion
 	if cb.box == nil {
-		return cb.icb, Radii{}
+		return cb.icb, Radii{}, nil
 	}
 	k := cb.box
-	g := bgBox{r: k.borderBox(), bw: k.b, pad: k.p, radii: usedRadii(k.st, k.borderBox())}
-	return geom{g: g, margin: k.m}.refBox(cssBox(b.st.Motion.box))
+	g := bgBox{r: k.borderBox(), bw: k.b, pad: k.p, radii: usedRadii(k.st, k.borderBox()), shape: k.st.cornerShapes()}
+	gm := geom{g: g, margin: k.m}
+	box := cssBox(b.st.Motion.box)
+	r, rad := gm.refBox(box)
+	var outline []Point
+	if g.shape != nil && !g.radii.zero() {
+		// Corners with shapes.
+		outline = gm.refPath(box)
+	}
+	return r, rad, outline
 }
 
 // motionOffset returns the transform that offset-path gives the box b,
@@ -527,7 +536,7 @@ func motionOffset(b *Box, bb Rect, o [3]float64) (matrix4, bool) {
 	if st.OffsetAnchor.Set {
 		anchor = Point{st.OffsetAnchor.X.Resolve(bb.W), st.OffsetAnchor.Y.Resolve(bb.H)}
 	}
-	ref, refRad := motionRef(b)
+	ref, refRad, outline := motionRef(b)
 	var p Point
 	var dir float64
 	switch {
@@ -574,7 +583,7 @@ func motionOffset(b *Box, bb Rect, o [3]float64) (matrix4, bool) {
 			mp = shapeMotionPath(sh, ref, bb)
 		} else if m.url == "" {
 			// The outline of the box itself, from its top left.
-			mp = roundMotionPath(ref, refRad)
+			mp = outlineMotionPath(ref, refRad, outline)
 		} else if b.motion.url != nil {
 			ms := &motionSink{flattener: flattener{r: ref}}
 			walkPath(b.motion.url, ref, ms)
@@ -626,7 +635,7 @@ func shapeMotionPath(sh *basicShape, ref, bb Rect) motionPath {
 		if !ok {
 			return motionPath{}
 		}
-		return roundMotionPath(ir, rad)
+		return outlineMotionPath(ir, rad, nil)
 	case "polygon":
 		paths, _ := sh.paths(ref)
 		if len(paths) == 0 || len(paths[0]) == 0 {
@@ -744,11 +753,16 @@ func svgShapePath(n *html.Node) []pathCmd {
 	return cmds
 }
 
-// roundMotionPath returns the outline of the rectangle r with the corners
-// rad as a path that starts where the top side starts, after the top left
-// corner, and runs clockwise.
-func roundMotionPath(r Rect, rad Radii) motionPath {
-	pts := roundPath(r, rad)
+// outlineMotionPath returns the outline of the rectangle r with the
+// corners rad, or pts when that has shaped corners, as a path that starts
+// where the top side starts, after the top left corner, and runs
+// clockwise.
+func outlineMotionPath(r Rect, rad Radii, pts []Point) motionPath {
+	if pts == nil {
+		pts = roundPath(r, rad)
+	} else {
+		pts = slices.Clone(pts)
+	}
 	start := Point{r.X + fitRadii(rad, r)[0][0], r.Y}
 	best, bi := math.Inf(1), 0
 	for i, p := range pts {
