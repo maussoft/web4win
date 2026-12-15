@@ -2719,7 +2719,8 @@ func stitch(ps []colPiece, top, bot float64) float64 {
 // colContext returns the multi-column container whose columns the
 // absolutely positioned boxes that cb is the containing block of go in:
 // the one whose content cb is in, unless a box that does not break, an
-// inline box or a spanner is between them.
+// inline box or a spanner is between them. A spanner of one in the
+// columns of another is in those.
 func colContext(cb *Box) *Box {
 	var path []*Box
 	for p := cb; p != nil; {
@@ -2739,12 +2740,21 @@ func colContext(cb *Box) *Box {
 		}
 		a := p.parent
 		if a != nil && a.mcol != nil {
+			spans := false
 			for _, k := range path {
-				if containsBox(a.mcol.spanners, k) || k == a.legend {
+				if k == a.legend {
 					return nil
 				}
+				spans = spans || containsBox(a.mcol.spanners, k)
 			}
-			return a
+			if !spans {
+				return a
+			}
+			if a.mcol.outer == nil {
+				return nil
+			}
+			// A spanner of a multi-column container in the columns of
+			// another one is in those.
 		}
 		p = a
 	}
