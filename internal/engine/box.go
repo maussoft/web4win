@@ -182,6 +182,14 @@ type Box struct {
 	sg       *subgridInfo // what a subgrid inherits from its parent grid, nil when it is none
 	sgShim   [2]float64   // the room beside and above (or below) an item of a subgrid that lines up its baselines in the tracks of an ancestor grid
 
+	// The static-position rectangle of an absolutely positioned box (CSS
+	// Position 3, 3.5.3): staticBlock spans staticX to staticR at staticY,
+	// staticLine is a line box staticLineH high from staticY at staticX,
+	// or staticR when staticRTL. With staticNone only the static position
+	// is known.
+	staticRect  uint8
+	staticLineH float64
+
 	// The rendered legend of a fieldset, which is in its block-start border, and
 	// how much that border grew for it and where it is painted.
 	legend      *Box

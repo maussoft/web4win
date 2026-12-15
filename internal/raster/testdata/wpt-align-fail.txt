@@ -1,15 +1,6 @@
 # The reftests of css/css-align in the Web Platform Tests that fail, see runWPT.
-css/css-align/abspos/align-self-static-position-001.html
-css/css-align/abspos/align-self-static-position-002.html
 css/css-align/abspos/align-self-static-position-003.html
-css/css-align/abspos/align-self-static-position-004.html
-css/css-align/abspos/align-self-static-position-006.html
 css/css-align/abspos/align-self-static-position-007.html
-css/css-align/abspos/align-self-static-position-008.html
-css/css-align/abspos/justify-self-static-position-001.html
-css/css-align/abspos/justify-self-static-position-auto-width.html
-css/css-align/abspos/justify-self-static-position-parent-direction.html
-css/css-align/abspos/justify-self-static-position-parent-not-containing-block.html
 css/css-align/baseline-of-scrollable-1a.html
 css/css-align/baseline-of-scrollable-1b.html
 css/css-align/baseline-rules/grid-item-input-type-number.html

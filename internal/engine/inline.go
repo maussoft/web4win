@@ -2062,6 +2062,9 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 				it.box.parent = b
 				it.box.staticX = x0 + indent + width
 				it.box.staticY = y
+				// In the line box, whose height the line sets below; a
+				// block-level one after content is in a line below it.
+				it.box.staticRect, it.box.staticLineH = staticLine, strutH
 				if b.st.Direction == "rtl" {
 					// The line starts on the right.
 					it.box.staticR, it.box.staticRTL = x1-indent-width, true
@@ -2073,6 +2076,8 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 						// Below the line, once its height is known.
 						it.box.staticY = y + strutH
 						below = append(below, it.box)
+					} else {
+						it.box.staticRect = staticBlock
 					}
 					it.box.staticX = b.x
 					it.box.staticR, it.box.staticRTL = b.x+b.w, b.st.Direction == "rtl"
@@ -2533,6 +2538,12 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 				l.alignLetter(b, ln, items[start:pos], fl)
 			}
 			b.lines = append(b.lines, ln)
+			for _, k := range li {
+				if it := items[k]; it.kind == itAbs {
+					// For one below the line: as high as this one.
+					it.box.staticLineH = ln.h
+				}
+			}
 			y += ln.h
 			lineTop = y
 			for _, k := range below {

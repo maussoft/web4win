@@ -131,6 +131,88 @@ func (l *layouter) inlineStatic(b, k *Box, fl *floats) {
 	} else {
 		k.staticX = at
 	}
+	k.staticRect, k.staticLineH = staticLine, max(1, b.st.lineHeightPx(l.font(b.st).LineHeight()))
+}
+
+// The kinds of static-position rectangle, see Box.staticRect.
+const (
+	staticNone = iota
+	staticBlock
+	staticLine
+)
+
+// staticPlace returns the static-position rectangle of the absolutely
+// positioned box b in an axis, from lo to hi, and where in it the
+// self-alignment of b puts its margin box: at 0 the start of the box is
+// at lo, at 1 its end at hi, at .5 it is centered (CSS Position 3,
+// 3.5.1 and 3.5.3). The alignment is in the static-position containing
+// block, with justify-self auto as the parent's justify-items but
+// align-self auto as normal, as align-items does not apply in block
+// layout (as in browsers), normal as start, stretch and baselines as
+// their fallbacks, and without overflow alignment. ok is false when b has
+// no such rectangle, or a flex or grid container sets its static
+// position.
+func (b *Box) staticPlace(axis int) (lo, hi, at float64, ok bool) {
+	if b.staticRect == staticNone || b.staticFlex != nil {
+		return 0, 0, 0, false
+	}
+	if axis == 1 {
+		lo, hi = b.staticY, b.staticY
+		if b.staticTop != nil {
+			lo, hi = b.staticTop.y, b.staticTop.y
+		} else if b.staticRect == staticLine {
+			hi += b.staticLineH
+		}
+		switch absAlignValue(b, b.st.AlignSelf, false, 1) {
+		case "center":
+			return lo, hi, .5, true
+		case "end":
+			return lo, hi, 1, true
+		}
+		return lo, hi, 0, true
+	}
+	rtl := b.staticRTL
+	lo, hi = b.staticX, b.staticR
+	if b.staticRect == staticLine {
+		if rtl {
+			lo = hi
+		} else {
+			hi = lo
+		}
+	}
+	switch absAlignValue(b, b.justifySelf(), rtl, 0) {
+	case "center":
+		at = .5
+	case "end":
+		at = 1
+		if rtl {
+			at = 0
+		}
+	case "right":
+		at = 1
+	case "left":
+		at = 0
+	default:
+		if rtl {
+			at = 1
+		}
+	}
+	return lo, hi, at, true
+}
+
+// staticRoom returns the room that a margin box has from where
+// staticPlace aligns it in the rectangle lo to hi at at, up to the edges
+// start and end of its containing block: to the far edge, or twice to
+// the nearer one when centered.
+func staticRoom(lo, hi, at, start, end float64) float64 {
+	switch at {
+	case 0:
+		return end - lo
+	case 1:
+		return hi - start
+	}
+	c := (lo + hi) / 2
+	return 2 * max(0, min(c-start, end-c))
 }
 
 // parseTranslate returns the offsets of a transform made of translations

@@ -886,6 +886,7 @@ func (l *layouter) tableRows(t *Box) {
 			case k.outOfFlow():
 				k.parent = b
 				k.staticX, k.staticY = t.x, t.y
+				k.staticRect = staticNone
 				l.abs = append(l.abs, k)
 			case k.kind == kRowGroup || k.kind == kRow:
 				queue(k)

@@ -1387,6 +1387,7 @@ func (l *layouter) layoutFlow(b *Box, cssH float64, mc *margins, fl *floats, col
 				k.staticX = b.x
 				k.staticR, k.staticRTL = b.x+b.w, b.st.Direction == "rtl"
 				k.staticY = y + cmc.val()
+				k.staticRect = staticBlock
 				l.inlineStatic(b, k, fl)
 				k.staticTop = nil
 				if cmc == mc && containsBox(mc.waiting, b) {
@@ -1953,6 +1954,12 @@ func absSelfAlign(b *Box, cbRTL bool, axis int) string {
 	if axis == 1 {
 		v = b.st.AlignSelf
 	}
+	return absAlignValue(b, v, cbRTL, axis)
+}
+
+// absAlignValue is absSelfAlign for the value v, in a containing block
+// that is right-to-left when cbRTL.
+func absAlignValue(b *Box, v string, cbRTL bool, axis int) string {
 	switch v = stripSafe(v); v {
 	case "center", "anchor-center":
 		return "center"
@@ -1999,6 +2006,11 @@ func (l *layouter) absRoom(b *Box, cb Rect, axis int) float64 {
 		return size - a.Resolve(size)
 	case !z.Auto:
 		return size - z.Resolve(size)
+	}
+	if lo, hi, at, ok := b.staticPlace(axis); ok {
+		return staticRoom(lo, hi, at, start, end)
+	}
+	switch {
 	case b.staticFlex != nil:
 		// The room from where the alignment puts the box (CSS Box
 		// Alignment 3, 5.1): to the far edge of the containing block, or
@@ -2095,6 +2107,8 @@ func (l *layouter) layoutAbsolute(b *Box) {
 		case !autoR:
 			room = cb.W - right
 		case b.staticFlex != nil:
+		case b.staticRect != staticNone:
+			room = l.absRoom(b, cb, 0)
 		case b.staticRTL:
 			room = b.staticR - cb.X
 		default:
@@ -2161,6 +2175,9 @@ func (l *layouter) layoutAbsolute(b *Box) {
 		x = cb.Right() - right - b.w - b.mbpH()
 	case b.staticFlex != nil:
 		x, _ = l.flexStaticPos(b, b.w+b.mbpH(), -1)
+	case b.staticRect != staticNone:
+		lo, hi, at, _ := b.staticPlace(0)
+		x = lo + at*(hi-lo-b.w-b.mbpH())
 	case b.staticRTL:
 		x = b.staticR - b.w - b.mbpH()
 	default:
@@ -2253,6 +2270,9 @@ func (l *layouter) layoutAbsolute(b *Box) {
 		y = cb.Bottom() - bottom - mb.H
 	case b.staticFlex != nil:
 		_, y = l.flexStaticPos(b, -1, mb.H)
+	case b.staticRect != staticNone:
+		lo, hi, at, _ := b.staticPlace(1)
+		y = lo + at*(hi-lo-mb.H)
 	default:
 		y = b.staticY
 		if b.staticTop != nil {
@@ -2455,7 +2475,7 @@ func (l *layouter) replacedSize(b *Box, cbW, cbH float64) {
 			// the start of its content box.
 			k.parent = b
 			k.staticX, k.staticR, k.staticY = b.x, b.x+b.w, b.y
-			k.staticRTL = st.Direction == "rtl"
+			k.staticRTL, k.staticRect = st.Direction == "rtl", staticNone
 			l.abs = append(l.abs, k)
 		}
 	}

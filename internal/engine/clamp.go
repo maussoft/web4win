@@ -372,6 +372,7 @@ func (l *layouter) hideItems(b *Box, items []item, x, y float64, fl *floats) {
 			it.box.parent = b
 			it.box.staticX, it.box.staticY = x, y
 			it.box.staticR, it.box.staticRTL = b.x+b.w, b.st.Direction == "rtl"
+			it.box.staticRect = staticNone
 			l.abs = append(l.abs, it.box)
 		}
 	}

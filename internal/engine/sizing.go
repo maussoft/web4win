@@ -591,14 +591,18 @@ func (l *layouter) absStretchRoom(b *Box, cb Rect) (float64, float64) {
 	st := b.st
 	left, right := st.Left.Resolve(cb.W), st.Right.Resolve(cb.W)
 	top, bottom := st.Top.Resolve(cb.H), st.Bottom.Resolve(cb.H)
-	if st.Left.Auto && st.Right.Auto && b.staticFlex == nil {
+	if lo, hi, at, ok := b.staticPlace(0); ok && st.Left.Auto && st.Right.Auto {
+		left, right = 0, cb.W-staticRoom(lo, hi, at, cb.X, cb.Right())
+	} else if st.Left.Auto && st.Right.Auto && b.staticFlex == nil {
 		if b.staticRTL {
 			right = cb.Right() - b.staticR
 		} else {
 			left = b.staticX - cb.X
 		}
 	}
-	if st.Top.Auto && st.Bottom.Auto && b.staticFlex == nil {
+	if lo, hi, at, ok := b.staticPlace(1); ok && st.Top.Auto && st.Bottom.Auto {
+		top, bottom = 0, cb.H-staticRoom(lo, hi, at, cb.Y, cb.Bottom())
+	} else if st.Top.Auto && st.Bottom.Auto && b.staticFlex == nil {
 		y := b.staticY
 		if b.staticTop != nil {
 			y = b.staticTop.y
