@@ -2,11 +2,6 @@
 css/css-inline/alignment-baseline/alignment-baseline-inline-box-003.html
 css/css-inline/alignment-baseline/alignment-baseline-nested-001.html
 css/css-inline/alignment-baseline/alignment-baseline-nested-002.html
-css/css-inline/baseline-shift/baseline-shift-bottom-svg.html
-css/css-inline/baseline-shift/baseline-shift-center-svg.html
-css/css-inline/baseline-shift/baseline-shift-center.html
-css/css-inline/baseline-shift/baseline-shift-length-percentage-svg.html
-css/css-inline/baseline-shift/baseline-shift-top-svg.html
 css/css-inline/br-line-height-inherited-quirks.html
 css/css-inline/initial-letter/initial-letter-block-position-drop-over-ruby-tall.html
 css/css-inline/initial-letter/initial-letter-block-position-drop-over-ruby.html

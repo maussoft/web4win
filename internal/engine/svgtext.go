@@ -209,6 +209,8 @@ type svgTextElem struct {
 	attrs      [][2]string
 	unboxed    bool         // display: contents: its attributes do not count
 	path       *svgTextPath // of a <textPath>
+	parent     *svgTextElem
+	shift      string // baseline-shift, in lower case
 }
 
 // text writes the <text> element c, of attributes attrs; env is what it
@@ -222,9 +224,9 @@ func (w *svgWriter) text(c *xhtml.Node, attrs [][2]string, kenv svgEnv) {
 	envs := map[*xhtml.Node]svgEnv{c: kenv}
 	space := false    // the last character is a collapsible space
 	wrapNext := false // the next character starts a line
-	var gather func(n *xhtml.Node, env svgEnv, a [][2]string)
-	gather = func(n *xhtml.Node, env svgEnv, a [][2]string) {
-		e := &svgTextElem{n: n, start: len(chars), env: env, attrs: a}
+	var gather func(n *xhtml.Node, env svgEnv, a [][2]string, parent *svgTextElem, shift string)
+	gather = func(n *xhtml.Node, env svgEnv, a [][2]string, parent *svgTextElem, shift string) {
+		e := &svgTextElem{n: n, start: len(chars), env: env, attrs: a, parent: parent, shift: shift}
 		elems = append(elems, e)
 		byNode[n] = e
 		envs[n] = env
@@ -300,10 +302,17 @@ func (w *svgWriter) text(c *xhtml.Node, attrs [][2]string, kenv svgEnv) {
 					continue
 				}
 				ka := w.attrs(k, props, env, false)
+				shift, ok := props["baseline-shift"]
+				if !ok {
+					shift = attrOf(k, "baseline-shift")
+				}
+				if shift = strings.ToLower(strings.TrimSpace(shift)); !svgProps["baseline-shift"](shift) {
+					shift = ""
+				}
 				if strings.EqualFold(props["display"], "contents") {
 					idx := len(elems)
 					kenv.text = w.textEnv(k, props, ka, kenv)
-					gather(k, kenv, svgInherited(ka))
+					gather(k, kenv, svgInherited(ka), e, "")
 					elems[idx].unboxed = true
 					continue
 				}
@@ -316,13 +325,13 @@ func (w *svgWriter) text(c *xhtml.Node, attrs [][2]string, kenv svgEnv) {
 					}
 				}
 				idx := len(elems)
-				gather(k, kenv, ka)
+				gather(k, kenv, ka, e, shift)
 				elems[idx].path = path
 			}
 		}
 		e.end = len(chars)
 	}
-	gather(c, kenv, attrs)
+	gather(c, kenv, attrs, nil, "")
 	if kenv.text.space == "" || kenv.text.space == "pre-line" {
 		// Spaces at the end go.
 		for len(chars) > 0 && chars[len(chars)-1].r == ' ' {
@@ -477,6 +486,7 @@ func (w *svgWriter) text(c *xhtml.Node, attrs [][2]string, kenv svgEnv) {
 	}
 	strut := &svgTextElem{n: c, env: kenv}
 	var lines [][2]float64 // above and below
+	lineOf := map[*svgTextElem]int{} // the line each element starts on
 	{
 		a, b := extent(strut)
 		lines = append(lines, [2]float64{a, b})
@@ -490,6 +500,9 @@ func (w *svgWriter) text(c *xhtml.Node, attrs [][2]string, kenv svgEnv) {
 					continue
 				}
 			}
+			if _, ok := lineOf[elemOf[i]]; !ok {
+				lineOf[elemOf[i]] = len(lines) - 1
+			}
 			if e := elemOf[i]; !seen[e] && e.n != c {
 				seen[e] = true
 				a, b := extent(e)
@@ -497,6 +510,45 @@ func (w *svgWriter) text(c *xhtml.Node, attrs [][2]string, kenv svgEnv) {
 				l[0], l[1] = max(l[0], a), max(l[1], b)
 			}
 		}
+	}
+	// baseline-shift moves the glyphs of an element and of what is in
+	// it down by shiftOf, from the baseline of its parent (CSS Inline
+	// Layout 3, 4.3): sub and super as for HTML, a length up, a
+	// percentage of the line-height, and top, center and bottom to the
+	// edges of the line, which its content gives at its baselines.
+	shiftOf := map[*svgTextElem]float64{}
+	for _, e := range elems {
+		var up float64
+		if e.parent != nil {
+			up = shiftOf[e.parent]
+		}
+		switch e.shift {
+		case "", "0", "baseline":
+		case "sub":
+			if e.parent != nil {
+				up += e.parent.env.fs * 0.2
+			}
+		case "super":
+			if e.parent != nil {
+				up -= e.parent.env.fs * 0.34
+			}
+		case "top", "center", "bottom":
+			l := lines[lineOf[e]]
+			a, b := extent(e)
+			switch e.shift {
+			case "top":
+				up = a - l[0]
+			case "center":
+				up = (l[1]-l[0])/2 - (b-a)/2
+			default:
+				up = l[1] - b
+			}
+		default:
+			if v, ok := svgTextLength(e.shift, lineHeight(e.env), e.env.fs); ok {
+				up -= v
+			}
+		}
+		shiftOf[e] = up
 	}
 	line := 0
 	newLine := false
@@ -612,7 +664,7 @@ func (w *svgWriter) text(c *xhtml.Node, attrs [][2]string, kenv svgEnv) {
 		if vert && (bl == "" || bl == "auto") {
 			bl = "central"
 		}
-		by := svgBaseline(f, bl) * k
+		by := svgBaseline(f, bl)*k + shiftOf[e]
 		_, adv := f.(Outliner).Outline(s.String(), 0, 0, k)
 		runs = append(runs, svgTextRun{node: ch.node, text: s.String(), font: f.(Outliner), k: k, x: px, y: py + by, rot: ch.rot, hasR: ch.hasR,
 			hidden: t.hidden, strokeFirst: t.strokeFirst, first: ch.first, path: onPath, adv: adv})

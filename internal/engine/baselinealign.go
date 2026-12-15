@@ -20,7 +20,7 @@ func (s *Style) setBaselineAlign(prop, v string) {
 		}
 	} else {
 		switch v {
-		case "sub", "super", "top", "bottom":
+		case "sub", "super", "top", "center", "bottom":
 			s.baseShift = v
 		default:
 			l, ok := css.ParseLength(v, s.units())

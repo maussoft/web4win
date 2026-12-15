@@ -3101,9 +3101,18 @@ trail:
 		}
 		return os[len(os)-1].shift
 	}
+	// lineEdge tells boxes aligned with the line box apart: "top",
+	// "center" (baseline-shift: center) or "bottom", else "".
+	lineEdge := func(st *Style) string {
+		switch st.VAlign {
+		case "top", "center", "bottom":
+			return st.VAlign
+		}
+		return ""
+	}
 	type deferred struct {
-		k   int
-		top bool
+		k    int
+		edge string
 	}
 	var tops []deferred
 	atomicBase := func(k *Box) float64 {
@@ -3141,11 +3150,11 @@ trail:
 		}
 		return synth
 	}
-	// An inline box aligned with the top or bottom of the line is
-	// measured on its own, from its baseline, in subA and subD.
+	// An inline box aligned with the top, center or bottom of the line
+	// is measured on its own, from its baseline, in subA and subD.
 	type subtree struct {
 		box        *Box
-		top        bool
+		edge       string
 		above, bel float64
 	}
 	// Such boxes nest: one inside another is measured on its own too.
@@ -3176,9 +3185,9 @@ trail:
 		d := det[len(det)-1]
 		det = det[:len(det)-1]
 		bx := os[d.depth].box
-		subs = append(subs, subtree{bx, bx.st.VAlign == "top", d.subA, d.subD})
+		subs = append(subs, subtree{bx, lineEdge(bx.st), d.subA, d.subD})
 	}
-	if wrap != nil && (wrap.st.VAlign == "top" || wrap.st.VAlign == "bottom") {
+	if wrap != nil && lineEdge(wrap.st) != "" {
 		startDetach(0)
 	}
 	for _, sb := range os {
@@ -3214,7 +3223,7 @@ trail:
 			}
 		case itOpen:
 			os = push(os, it.box)
-			if va := it.box.st.VAlign; va == "top" || va == "bottom" {
+			if lineEdge(it.box.st) != "" {
 				startDetach(len(os) - 1)
 			}
 			a, d := boxHalf(it.box, it.font)
@@ -3233,8 +3242,8 @@ trail:
 			ps := parentStyle(os)
 			s := curShift() + valignShift(k2.st, ps)
 			switch k2.st.VAlign {
-			case "top", "bottom":
-				tops = append(tops, deferred{k, k2.st.VAlign == "top"})
+			case "top", "center", "bottom":
+				tops = append(tops, deferred{k, k2.st.VAlign})
 			case "middle":
 				c := l.halfXHeight(ps)
 				grow(mb.H/2+c-s, mb.H/2-c+s)
@@ -3259,32 +3268,37 @@ trail:
 		endDetach()
 	}
 	lineH := above + below
-	for _, t := range subs {
-		if h := t.above + t.bel; h > lineH {
-			if t.top {
-				below += h - lineH
-			} else {
-				above += h - lineH
-			}
-			lineH = h
+	// A box taller than the line grows it on the side away from the
+	// edge it is aligned with, or on both for the center.
+	fit := func(h float64, edge string) {
+		if h <= lineH {
+			return
 		}
+		switch edge {
+		case "top":
+			below += h - lineH
+		case "center":
+			above += (h - lineH) / 2
+			below += (h - lineH) / 2
+		default:
+			above += h - lineH
+		}
+		lineH = h
 	}
 	for _, t := range subs {
-		if t.top {
-			placedShift[t.box] = t.above - above
-		} else {
-			placedShift[t.box] = lineH - t.bel - above
-		}
+		fit(t.above+t.bel, t.edge)
 	}
 	for _, t := range tops {
-		mb := items[t.k].box.marginBox()
-		if mb.H > lineH {
-			if t.top {
-				below += mb.H - lineH
-			} else {
-				above += mb.H - lineH
-			}
-			lineH = mb.H
+		fit(items[t.k].box.marginBox().H, t.edge)
+	}
+	for _, t := range subs {
+		switch t.edge {
+		case "top":
+			placedShift[t.box] = t.above - above
+		case "center":
+			placedShift[t.box] = (lineH-t.above-t.bel)/2 + t.above - above
+		default:
+			placedShift[t.box] = lineH - t.bel - above
 		}
 	}
 	baseline := y + above
@@ -3675,6 +3689,8 @@ trail:
 			switch k2.st.VAlign {
 			case "top":
 				ty = y
+			case "center":
+				ty = y + (lineH-mb.H)/2
 			case "bottom":
 				ty = y + lineH - mb.H
 			case "middle":
