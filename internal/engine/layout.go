@@ -730,6 +730,7 @@ func shift(b *Box, dx, dy float64) {
 	if t := b.tfCol; t != nil {
 		t.r.X += dx
 		t.r.Y += dy
+		t.start += dy
 		t.end += dy
 	}
 	if b.mcol != nil {

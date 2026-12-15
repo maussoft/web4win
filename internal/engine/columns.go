@@ -2473,15 +2473,7 @@ func absInColumns(b *Box) {
 	// The columns moved the containing block, and the box with it. The
 	// relative offsets of the boxes between them move the pieces of the
 	// box as they do those of the block, after the columns.
-	rel := 0.0
-	for a := cb; a != nil && a != m; {
-		if a.outOfFlow() {
-			a = absCB(a)
-		} else {
-			rel += a.relDY
-			a = a.parent
-		}
-	}
+	rel := relTo(cb, m)
 	shift(b, -cb.colDX, -cb.colDY-rel)
 	defer shift(b, 0, rel)
 	// So do those of the boxes in it, which the columns break first.
@@ -2557,6 +2549,21 @@ func absInColumns(b *Box) {
 	}
 	pl.pieces = ownFlow(b, m, pl.pieces, cbot)
 	pl.flow(b)
+}
+
+// relTo returns how far the relative offsets of a and the boxes around
+// it in multi-column container m move it down, after the columns.
+func relTo(a, m *Box) float64 {
+	rel := 0.0
+	for a != nil && a != m {
+		if a.outOfFlow() {
+			a = absCB(a)
+		} else {
+			rel += a.relDY
+			a = a.parent
+		}
+	}
+	return rel
 }
 
 // ownColumns returns pieces with those after the one that content
