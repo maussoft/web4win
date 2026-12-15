@@ -294,6 +294,9 @@ var basicCounterStyles = sync.OnceValue(func() map[string]*counterStyle {
 	} {
 		cs := style("cyclic", []string{sym})
 		cs.suffix = " "
+		if d, ok := strings.CutPrefix(name, "disclosure-"); ok {
+			cs.disclosure = d
+		}
 		m[name] = cs
 	}
 	return m

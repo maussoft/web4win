@@ -309,6 +309,9 @@ type builder struct {
 	// counter styles made of them.
 	csDefs map[string][]css.Decl
 	csDone map[string]*counterStyle
+	// csStyle is the style of the element whose counter is formatted:
+	// the disclosure symbols point by its writing mode and direction.
+	csStyle *Style
 	// markers is the scope of scroll markers, and ownMarker the sink of
 	// the marker of the element being built, see scrollmarker.go.
 	markers   markerScope
@@ -1217,6 +1220,8 @@ func (bd *builder) contentItem(n *html.Node, st *Style, c string) string {
 		kind, rest, _ := strings.Cut(c[1:], ":")
 		f := strings.SplitN(rest, "\x00", 3)
 		if len(f) == 3 {
+			bd.csStyle = st
+			defer func() { bd.csStyle = nil }()
 			return bd.counterText(f[0], f[1], f[2], kind == "counters")
 		}
 	case strings.HasPrefix(c, "\x00attr:"):

@@ -26,6 +26,9 @@ type counterStyle struct {
 	padSym   string
 	fallback string
 	long     *longhand // of the longhand system
+	// disclosure is "open" or "closed" for the disclosure styles and
+	// those that extend them: their symbol depends on the writing mode.
+	disclosure string
 }
 
 // predefinedCounterStyles are the counter styles that formatCounter
@@ -473,7 +476,36 @@ func (bd *builder) counterRepr(n int, style string, depth int) string {
 	if neg {
 		s = cs.negative[0] + s + cs.negative[1]
 	}
+	if cs.disclosure != "" {
+		s = disclosureSymbol(cs.disclosure == "open", bd.csStyle)
+	}
 	return s
+}
+
+// disclosureSymbol returns the triangle of disclosure-open, which points
+// to the block end, or of disclosure-closed, which points to the inline
+// end.
+func disclosureSymbol(open bool, st *Style) string {
+	wm, rtl := "", false
+	if st != nil {
+		wm, rtl = st.WritingMode, st.Direction == "rtl"
+	}
+	const right, left, down, up = "\u25b8", "\u25c2", "\u25be", "\u25b4"
+	switch {
+	case open && wm == "":
+		return down
+	case open && (wm == "vertical-lr" || wm == "sideways-lr"):
+		return right
+	case open:
+		return left
+	case wm == "" && rtl:
+		return left
+	case wm == "":
+		return right
+	case rtl:
+		return up
+	}
+	return down
 }
 
 // usesNegative tells that the style writes a negative value as the
@@ -619,5 +651,7 @@ func (bd *builder) customMarker(st *Style, n int) (string, bool) {
 	if cs == nil {
 		return "", false
 	}
+	bd.csStyle = st
+	defer func() { bd.csStyle = nil }()
 	return cs.prefix + bd.formatCounter(n, st.ListType) + cs.suffix, true
 }

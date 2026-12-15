@@ -41,3 +41,23 @@ func TestReadyCounterStyles(t *testing.T) {
 		}
 	}
 }
+
+func TestDisclosureSymbol(t *testing.T) {
+	for _, c := range []struct {
+		open    bool
+		wm, dir string
+		want    string
+	}{
+		{false, "", "", "▸"},
+		{false, "", "rtl", "◂"},
+		{false, "vertical-rl", "", "▾"},
+		{false, "vertical-lr", "rtl", "▴"},
+		{true, "", "rtl", "▾"},
+		{true, "vertical-rl", "", "◂"},
+		{true, "vertical-lr", "", "▸"},
+	} {
+		if got := disclosureSymbol(c.open, &Style{WritingMode: c.wm, Direction: c.dir}); got != c.want {
+			t.Errorf("open %v in %q %q: got %q, want %q", c.open, c.wm, c.dir, got, c.want)
+		}
+	}
+}
