@@ -96,7 +96,7 @@ type Box struct {
 	pickerIcon *Style
 	// isSwitch is set on a checkbox with the switch attribute, which
 	// shows as a track with a thumb.
-	isSwitch bool
+	isSwitch   bool
 	listNumber int
 	// The marker of a list item: markerSt is the style of ::marker, and
 	// its content, when not normal, makes markerStr or no marker.
@@ -181,13 +181,14 @@ type Box struct {
 	sg       *subgridInfo // what a subgrid inherits from its parent grid, nil when it is none
 	sgShim   [2]float64   // the room beside and above (or below) an item of a subgrid that lines up its baselines in the tracks of an ancestor grid
 
-	// The rendered legend of a fieldset, which is in its top border, and
+	// The rendered legend of a fieldset, which is in its block-start border, and
 	// how much that border grew for it and where it is painted.
 	legend      *Box
 	isLegend    bool
 	legendExtra float64
 	legendOff   float64
 	legendGap   [3]float64 // the left and right of the legend from the content box, without a relative offset, and its margin bottom from the border box
+	legendLin   *affine    // the map of the logical directions of its content, in which the fields above are, onto the page; nil when they are physical
 	mcol        *multicol  // the columns of a multi-column container
 	colFrags    []colFrag  // the pieces of a block that the columns break, see multicol.go
 	colPieces   []colPiece // the columns that the fragments of an inline box are in, see colRects

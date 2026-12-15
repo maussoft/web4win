@@ -1008,6 +1008,11 @@ func (l *layouter) toPhysical(b *Box, t affine) {
 		b.lineT = &m
 		mirrorAtomics(b, inner)
 	}
+	b.legendLin = nil
+	if b.legend != nil && !isIdentity(linearPart(inner)) {
+		lin := linearPart(inner)
+		b.legendLin = &lin
+	}
 	for _, k := range b.kids {
 		l.toPhysical(k, inner)
 	}
