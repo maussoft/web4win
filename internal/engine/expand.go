@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"math"
 	"slices"
+
+	"github.com/maussoft/web4win/internal/css"
 )
 
 // Flex and grid items side by side and the cells of a table row are
@@ -45,6 +47,9 @@ func (l *layouter) expandIn(root, b *Box, ctx *fragCtx) {
 			i = j
 		}
 		column := b.kind == kFlex && !flexAxesOf(b.st).row
+		if column {
+			l.expandLanes(root, b, items, ctx)
+		}
 		for _, row := range rows {
 			if (len(row) > 1 || fixedItem(row[0], b)) && !column {
 				l.expandRow(root, b, row, ctx)
@@ -84,42 +89,7 @@ func (l *layouter) expandRow(root, c *Box, row []*Box, ctx *fragCtx) {
 	}
 	grew := false
 	for _, k := range row {
-		if monolithic(k) {
-			continue
-		}
-		sub := &mcCollect{segs: []mcSeg{{start: top, end: top}}, pendTop: math.Inf(1), m: root.mcol, l: l, owner: root}
-		sub.child(c, k)
-		if len(sub.segs) > 1 {
-			continue
-		}
-		units := sub.segs[0].units
-		slices.SortStableFunc(units, func(x, y mcUnit) int { return cmp.Compare(x.breakY, y.breakY) })
-		d := 0.0 // how far the content moved so far
-		for _, u := range units {
-			if u.kind == uSoft {
-				continue
-			}
-			at, t, e := u.breakY+d, u.top+d, u.bot+d
-			if at <= top+mcEps {
-				// At the start of the row, which breaks as a whole there.
-				continue
-			}
-			fr := ctx.at(t)
-			if at <= fr.top+mcEps || e <= fr.bot+mcEps || e-at > fr.bot-fr.top+mcEps && u.kind == uAvoid {
-				continue
-			}
-			push := fr.bot - at
-			if push <= mcEps {
-				continue
-			}
-			h, fixed := k.h, fixedItem(k, c)
-			openGap(k, at, push, nil, nil, 0)
-			if fixed {
-				k.h = h
-			}
-			d += push
-			grew = true
-		}
+		grew = l.pushIn(root, c, k, top, ctx) || grew
 	}
 	if !grew {
 		return
@@ -148,6 +118,24 @@ func fixedItem(k, c *Box) bool {
 	if monolithic(k) {
 		return false
 	}
+	if c.kind == kFlex && !flexAxesOf(c.st).row {
+		// The height of an item of a column is its main size: it grows
+		// with its content, unless its height gives it, or it is not
+		// that of its content.
+		b := k.st.Basis
+		byHeight := b.Auto && b.Kw == css.KwNone && b.Px != -1 && !k.st.Height.Auto
+		// In a column of a definite height, one that may shrink below it
+		// does not grow either.
+		least := k.h
+		switch {
+		case !k.st.MinHeight.Auto:
+			least = k.st.MinHeight.Resolve(c.cssHeight)
+		case !k.st.Height.Auto && !k.st.Height.IsPct():
+			least = min(k.h, k.st.Height.Px)
+		}
+		shrinks := !c.st.Height.Auto && k.st.Shrink > 0 && least < k.h-mcEps
+		return byHeight || shrinks || marginEnd(k) > k.y+k.h+mcEps
+	}
 	if !k.st.Height.Auto && k.kind != kRow {
 		return true
 	}
@@ -155,6 +143,107 @@ func fixedItem(k, c *Box) bool {
 	// items, also in a container of a definite height.
 	definite := !c.st.Height.Auto && (c.kind != kFlex || !flexAxesOf(c.st).wrap)
 	return stretched(k, c) && (definite || marginEnd(k) > k.y+k.h+mcEps)
+}
+
+// pushIn moves the content of item k of c down where the columns that
+// ctx tells of push it to the next column, but not at top, the start of
+// its row, and tells whether it did.
+func (l *layouter) pushIn(root, c, k *Box, top float64, ctx *fragCtx) bool {
+	if monolithic(k) {
+		return false
+	}
+	sub := &mcCollect{segs: []mcSeg{{start: top, end: top}}, pendTop: math.Inf(1), m: root.mcol, l: l, owner: root}
+	sub.child(c, k)
+	if len(sub.segs) > 1 {
+		return false
+	}
+	units := sub.segs[0].units
+	slices.SortStableFunc(units, func(x, y mcUnit) int { return cmp.Compare(x.breakY, y.breakY) })
+	d := 0.0 // how far the content moved so far
+	for _, u := range units {
+		if u.kind == uSoft {
+			continue
+		}
+		at, t, e := u.breakY+d, u.top+d, u.bot+d
+		if at <= top+mcEps {
+			// At the start of the row, which breaks as a whole there.
+			continue
+		}
+		fr := ctx.at(t)
+		if at <= fr.top+mcEps || e <= fr.bot+mcEps || e-at > fr.bot-fr.top+mcEps && u.kind == uAvoid {
+			continue
+		}
+		push := fr.bot - at
+		if push <= mcEps {
+			continue
+		}
+		h, before, fixed := k.h, marginEnd(k), fixedItem(k, c)
+		openGap(k, at, push, nil, nil, 0)
+		if fixed {
+			k.h = h
+		} else if k.h == h {
+			// An item that its height does not fix, whatever that is.
+			g := max(0, marginEnd(k)-max(k.y+k.h, before))
+			k.h += g
+			k.contentH += g
+		}
+		d += push
+	}
+	return d > 0
+}
+
+// expandLanes moves the items of column flex container c down where the
+// columns push them, or content in them, to the next column: each line
+// of items is a flow of its own. The container grows with the longest.
+func (l *layouter) expandLanes(root, c *Box, items []*Box, ctx *fragCtx) {
+	var lanes [][]*Box
+	for _, k := range items {
+		r := k.borderBox()
+		i := slices.IndexFunc(lanes, func(lane []*Box) bool {
+			q := lane[0].borderBox()
+			return q.X < r.Right()-mcEps && r.X < q.Right()-mcEps
+		})
+		if i < 0 {
+			lanes = append(lanes, nil)
+			i = len(lanes) - 1
+		}
+		lanes[i] = append(lanes[i], k)
+	}
+	top, bot := c.y, math.Inf(-1)
+	for _, k := range items {
+		bot = max(bot, k.marginBox().Bottom())
+	}
+	endC := marginEnd(c)
+	end := bot
+	for _, lane := range lanes {
+		d := 0.0 // how far the items moved so far
+		for _, k := range lane {
+			if d > 0 {
+				shift(k, 0, d)
+			}
+			r := k.borderBox()
+			if !monolithic(k) {
+				b := k.marginBox().Bottom()
+				l.pushIn(root, c, k, top, ctx)
+				d += k.marginBox().Bottom() - b
+				continue
+			}
+			if r.Y <= top+mcEps {
+				continue
+			}
+			fr := ctx.at(r.Y)
+			if r.Y > fr.top+mcEps && r.Bottom() > fr.bot+mcEps && r.H <= fr.bot-fr.top+mcEps {
+				shift(k, 0, fr.bot-r.Y)
+				d += fr.bot - r.Y
+			}
+		}
+		if len(lane) > 0 {
+			end = max(end, lane[len(lane)-1].marginBox().Bottom())
+		}
+	}
+	if end > bot+mcEps {
+		openGap(root, bot, end-bot, c, items, endC)
+	}
 }
 
 // stretched tells that item k of flex or grid container c is stretched
@@ -167,7 +256,8 @@ func stretched(k, c *Box) bool {
 		return true // a cell fills its row
 	}
 	if c.kind == kFlex {
-		return flexAlign(k, c, flexAxesOf(c.st)) == "stretch"
+		ax := flexAxesOf(c.st)
+		return ax.row && flexAlign(k, c, ax) == "stretch"
 	}
 	a := stripSafe(k.st.AlignSelf)
 	if a == "auto" || a == "" {
