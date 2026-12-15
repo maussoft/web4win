@@ -131,7 +131,9 @@ func (s *mcSeg) cloneTop(y float64) float64 {
 func (s *mcSeg) cloneBottom(y float64) float64 {
 	e := 0.0
 	for _, c := range s.clones {
-		if c.top < y-mcEps && c.bot > y+mcEps {
+		// A break where they start leaves them in the column, where
+		// they take no more room.
+		if c.top < y-mcEps && c.bot > y+mcEps && math.Abs(c.bot-c.eb-y) > mcEps {
 			e += c.eb
 		}
 	}
