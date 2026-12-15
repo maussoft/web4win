@@ -189,6 +189,30 @@ func (l *layouter) positionSynth(st *Style, s string) *Style {
 	return &c
 }
 
+// capsSynth returns the style of the capitals that stand for lower case
+// letters in small caps that the font does not have, smaller as in
+// browsers, or nil when the small caps are not synthesized.
+func (l *layouter) capsSynth(st *Style) *Style {
+	if !st.SmallCaps || st.fx.noSynth&synthSmallCaps != 0 {
+		return nil
+	}
+	if c, ok := l.smallCaps[st]; ok {
+		return c
+	}
+	var c *Style
+	if !st.hasFeature("smcp") {
+		s := *st
+		s.FontSize = st.FontSize * 0.7
+		s.SmallCaps = false
+		c = &s
+	}
+	if l.smallCaps == nil {
+		l.smallCaps = map[*Style]*Style{}
+	}
+	l.smallCaps[st] = c
+	return c
+}
+
 // variantLonghands are the longhands of font-variant, in the order of
 // fontExtra.variant.
 var variantLonghands = [7]string{"font-variant-ligatures", "font-variant-caps", "font-variant-numeric",

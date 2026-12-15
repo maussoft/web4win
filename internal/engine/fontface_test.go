@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -51,4 +52,25 @@ func TestInstalledFontFeatures(t *testing.T) {
 		}
 	}
 	t.Errorf("features %v, want smcp=1", fonts.seen)
+}
+
+// Small caps that the font does not have are made of capitals, smaller
+// for the lower case letters, as on csszengarden.com/202. font: inherit
+// inherits them.
+func TestSynthesizedSmallCaps(t *testing.T) {
+	for _, src := range []string{
+		`<p style="font: small-caps 20px serif">Ab cD`,
+		`<div style="font: small-caps 20px serif"><p style="font: 0 serif; font: inherit">Ab cD`,
+	} {
+		p := render(t, src)
+		var got []string
+		for _, op := range p.Ops {
+			if op.Kind == OpText {
+				got = append(got, fmt.Sprintf("%s/%v", op.Text, op.Font.(fakeFont).size))
+			}
+		}
+		if s := strings.Join(got, " "); s != "A/20 B/14  /20 C/14 D/20" {
+			t.Errorf("%s: %s", src, s)
+		}
+	}
 }

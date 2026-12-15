@@ -33,6 +33,7 @@ type layouter struct {
 	restyled      bool                  // the inline content has other styles for a moment, see itemize
 	freeItems     [][]item              // the room of items that are done with, see itemize
 	posSynth      map[*Style]*Style     // the styles of synthesized super- and subscripts, see positionSynth
+	smallCaps     map[*Style]*Style     // the styles of synthesized small capitals, see capsSynth
 	vw, vh        float64
 	scale         float64
 	abs           []*Box  // absolutely positioned boxes, laid out at the end
