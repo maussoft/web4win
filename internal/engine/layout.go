@@ -217,9 +217,10 @@ func (m *margins) resolve(y float64) float64 {
 // ---- floats ----
 
 type floatBox struct {
-	r    Rect // margin box
-	left bool
-	box  *Box
+	r     Rect // margin box
+	left  bool
+	box   *Box
+	shape *floatShape // the float area of shape-outside, nil for the margin box
 }
 
 type floats struct {
@@ -232,6 +233,47 @@ type floats struct {
 // for something of height h at y.
 func (f *floats) space(y, h, x0, x1 float64) (float64, float64) {
 	return f.room(y, h, x0, x1, false)
+}
+
+// lineSpace is space for a line box: a float with shape-outside leaves
+// the room beside its float area, not its margin box.
+func (f *floats) lineSpace(y, h, x0, x1 float64) (float64, float64) {
+	if f == nil {
+		return x0, x1
+	}
+	shaped := false
+	for _, fb := range f.list {
+		if fb.shape != nil {
+			shaped = true
+			break
+		}
+	}
+	if !shaped {
+		return f.room(y, h, x0, x1, false)
+	}
+	h = max(h, 0.01)
+	for _, fb := range f.list {
+		if fb.shape != nil {
+			if fb.r.Y < y+h && fb.r.Bottom() > y {
+				if lo, hi, ok := fb.shape.extent(y-fb.r.Y, y+h-fb.r.Y); ok {
+					if fb.left {
+						x0 = max(x0, fb.r.X+hi)
+					} else {
+						x1 = min(x1, fb.r.X+lo)
+					}
+				}
+			}
+			continue
+		}
+		if fb.r.Y < y+h && fb.r.Bottom() > y && fb.r.H > 0 || fb.r.H == 0 && fb.r.Y > y && fb.r.Y < y+h {
+			if fb.left {
+				x0 = max(x0, fb.r.Right())
+			} else {
+				x1 = min(x1, fb.r.X)
+			}
+		}
+	}
+	return x0, x1
 }
 
 // avoid is space for a box that avoids floats: it does not avoid one with
@@ -1556,7 +1598,7 @@ func (l *layouter) layoutFloat(k *Box, parent *Box, y float64, fl *floats) {
 	}
 	x, ty := fl.place(mb.W, mb.H, y, parent.x, parent.x+parent.w, k.st.Float == "left")
 	shift(k, x-mb.X, ty-mb.Y)
-	fl.list = append(fl.list, floatBox{r: k.marginBox(), left: k.st.Float == "left", box: k})
+	fl.list = append(fl.list, floatBox{r: k.marginBox(), left: k.st.Float == "left", box: k, shape: l.floatShape(k, parent.w)})
 	// Relative positioning moves it from where it takes room.
 	dx, dy := relativeOffset(k.st, parent.w, parent.cssHeight, parent.st.Direction == "rtl")
 	shift(k, dx, dy)

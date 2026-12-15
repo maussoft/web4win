@@ -234,18 +234,21 @@ type Style struct {
 	OutlineColor                   css.Color
 	OutlineOffset                  float64
 	outlineWSet, outlineColorSet   bool
-	inlineOrigin                   bool         // inline-level before it was made a block
-	Mask                           bool         // a layer of mask-image is not none
-	Masks                          MaskLayers   // the mask layer properties
-	ClipPath                       *ClipPath    // clip-path, nil for none
-	BorderShape                    *borderShape // border-shape, nil for none
-	ContainPaint                   bool         // contain: paint clips like overflow
-	containerType                  uint8        // container-type: 1 for inline-size, 3 for size, which contain the size
-	containerNames                 []string     // container-name
-	cqW, cqH                       float64      // the sizes the cq units are of, see cqKids
-	cqKids                         [2]float64   // cqW and cqH of the children: those of the element when it is a size container
-	boxParent                      string       // the display of the parent box, past display: contents
-	boxParentWM                    string       // and its writing mode
+	inlineOrigin                   bool          // inline-level before it was made a block
+	Mask                           bool          // a layer of mask-image is not none
+	Masks                          MaskLayers    // the mask layer properties
+	ClipPath                       *ClipPath     // clip-path, nil for none
+	BorderShape                    *borderShape  // border-shape, nil for none
+	ShapeOutside                   *ShapeOutside // shape-outside, nil for none
+	ShapeMargin                    css.Length    // shape-margin
+	ShapeThreshold                 float64       // shape-image-threshold
+	ContainPaint                   bool          // contain: paint clips like overflow
+	containerType                  uint8         // container-type: 1 for inline-size, 3 for size, which contain the size
+	containerNames                 []string      // container-name
+	cqW, cqH                       float64       // the sizes the cq units are of, see cqKids
+	cqKids                         [2]float64    // cqW and cqH of the children: those of the element when it is a size container
+	boxParent                      string        // the display of the parent box, past display: contents
+	boxParentWM                    string        // and its writing mode
 	rootSize, vw, vh               float64
 	scale                          float64           // device pixels per CSS pixel of the element: those of the page times the zoom of it and its ancestors
 	svg                            map[string]string // the inherited properties of SVG, see svgInheritedProps; shared, never changed
@@ -2107,6 +2110,18 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			s.ClipPath = cp
 			s.BackdropRoot = cp != nil
 		}
+	case "shape-outside":
+		if so, ok := s.parseShapeOutside(v, baseURL); ok {
+			s.ShapeOutside = so
+		}
+	case "shape-margin":
+		if l, ok := s.lengthPct(strings.TrimSpace(v)); ok && !negLength(l) && !l.Auto {
+			s.ShapeMargin = l
+		}
+	case "shape-image-threshold":
+		if n, ok := css.Percent(lv); ok {
+			s.ShapeThreshold = max(0, min(1, n))
+		}
 	case "border-shape":
 		if lv == "none" {
 			s.BorderShape = nil
@@ -3167,6 +3182,12 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.ClipPath = p.ClipPath
 	case "border-shape":
 		s.BorderShape = p.BorderShape
+	case "shape-outside":
+		s.ShapeOutside = p.ShapeOutside
+	case "shape-margin":
+		s.ShapeMargin = p.ShapeMargin
+	case "shape-image-threshold":
+		s.ShapeThreshold = p.ShapeThreshold
 	case "mask", "-webkit-mask":
 		s.Masks, s.Mask = p.Masks, p.Mask
 	case "mask-image", "-webkit-mask-image":

@@ -1817,7 +1817,7 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 		}
 		x, ty := fl.place(mb.W, mb.H, top, b.x, b.x+b.w, k.st.Float == "left")
 		shift(k, x-mb.X, ty-mb.Y)
-		fl.list = append(fl.list, floatBox{r: k.marginBox(), left: k.st.Float == "left", box: k})
+		fl.list = append(fl.list, floatBox{r: k.marginBox(), left: k.st.Float == "left", box: k, shape: l.floatShape(k, b.w)})
 		// Relative positioning moves it from where it takes room.
 		dx, dy := relativeOffset(k.st, b.w, b.cssHeight, b.st.Direction == "rtl")
 		shift(k, dx, dy)
@@ -1832,7 +1832,7 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 	lineTop := y // where the line goes, before floats move it down
 	shown := -1  // the items after the content a block ellipsis leaves
 	for guard := 0; pos < len(items) && guard < 100000; guard++ {
-		x0, x1 := fl.space(y, tryH, b.x, b.x+b.w)
+		x0, x1 := fl.lineSpace(y, tryH, b.x, b.x+b.w)
 		start := pos
 		ellOnly := false // the line keeps only the block ellipsis
 		// The first line is indented, with each-line also those after
@@ -1936,7 +1936,7 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 				// too: floats keep their order.
 				if len(pending) == 0 && (!content || used+fw+after <= avail+0.01) {
 					placeFloat(k, y)
-					nx0, nx1 := fl.space(y, strutH, b.x, b.x+b.w)
+					nx0, nx1 := fl.lineSpace(y, strutH, b.x, b.x+b.w)
 					avail += (nx1 - nx0) - (x1 - x0)
 					x0, x1 = nx0, nx1
 				} else {
@@ -2312,7 +2312,7 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 		if ln != nil && ln.h > tryH+0.01 && fl != nil && len(fl.list) > 0 {
 			// The line is taller than was thought: if the floats leave
 			// less room over its height, lay it out again in that room.
-			if nx0, nx1 := fl.space(y, ln.h, b.x, b.x+b.w); nx0 > x0+0.01 || nx1 < x1-0.01 {
+			if nx0, nx1 := fl.lineSpace(y, ln.h, b.x, b.x+b.w); nx0 > x0+0.01 || nx1 < x1-0.01 {
 				tryH = ln.h
 				pos = start
 				continue
