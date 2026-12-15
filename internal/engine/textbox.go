@@ -157,8 +157,26 @@ func (l *layouter) textEdge(st *Style, under, central bool) float64 {
 
 // trimTextBox trims the first formatted line of block container b at its
 // start and its last one at its end, by text-box-trim, and returns how
-// much higher its content is at its end, which is end before.
-func (l *layouter) trimTextBox(b *Box, end float64) float64 {
+// much higher its content is at its end, which is end before. The
+// floats in fl move with the content: those after the last line also
+// with its end, as the content after it starts higher.
+func (l *layouter) trimTextBox(b *Box, end float64, fl *floats) float64 {
+	moveFloats := func(owner *Box, t float64, after float64) {
+		if fl == nil {
+			return
+		}
+		for i := range fl.list {
+			fb := &fl.list[i]
+			if fb.box == nil || !isInside(fb.box, owner) || fb.r.Y < after-0.01 {
+				continue
+			}
+			fb.r.Y -= t
+			if after > math.Inf(-1) {
+				// The content moved without it.
+				shift(fb.box, 0, -t)
+			}
+		}
+	}
 	if b.st.TextBoxTrim&trimStart != 0 {
 		if ln, owner, path := firstFormattedLine(b); ln != nil {
 			// The root inline box of the line has the style of
@@ -170,6 +188,7 @@ func (l *layouter) trimTextBox(b *Box, end float64) float64 {
 			}
 			if trimUp(b, path, t, true) {
 				end -= t
+				moveFloats(owner, t, math.Inf(-1))
 			}
 		}
 	}
@@ -182,8 +201,11 @@ func (l *layouter) trimTextBox(b *Box, end float64) float64 {
 			if owner.mirror {
 				t = owner.lineBase(ln) - ln.y - l.textEdge(st, false, owner.central)
 			}
-			if trimUp(b, path, t, false) {
+			if bottom := ln.y + ln.h; trimUp(b, path, t, false) {
 				end -= t
+				if !owner.mirror {
+					moveFloats(owner, t, bottom)
+				}
 			}
 		}
 	}

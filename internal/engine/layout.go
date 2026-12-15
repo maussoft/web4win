@@ -1484,7 +1484,11 @@ func (l *layouter) layoutFlow(b *Box, cssH float64, mc *margins, fl *floats, col
 		}
 	}
 	if b.st.TextBoxTrim != 0 {
-		end = l.trimTextBox(b, end)
+		in := fl
+		if b.establishesBFC() {
+			in = b.floatList
+		}
+		end = l.trimTextBox(b, end, in)
 	}
 	h := end - b.y
 	if b.establishesBFC() && b.floatList != nil && !clampsLines(b) {

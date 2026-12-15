@@ -37,7 +37,6 @@ css/css-inline/initial-letter/initial-letter-sunk-initial-vrl.html
 css/css-inline/initial-letter/initial-letter-with-first-line.html
 css/css-inline/initial-letter/initial-letter-with-tab-rtl.html
 css/css-inline/initial-letter/initial-letter-with-tab.html
-css/css-inline/text-box-trim/out-of-flow-002.html
 css/css-inline/text-box-trim/text-box-trim-block-in-inline-end-002.html
 css/css-inline/text-box-trim/text-box-trim-block-in-inline-end-003.html
 css/css-inline/text-box-trim/text-box-trim-block-in-inline-end-004.html
