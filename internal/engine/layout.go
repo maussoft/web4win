@@ -2372,6 +2372,16 @@ func (l *layouter) replacedSize(b *Box, cbW, cbH float64) {
 		w = b.clampW(wOf(ch), cbW)
 	}
 	b.w, b.h = max(0, w), max(0, ch)
+	for _, k := range b.kids {
+		if k.outOfFlow() {
+			// The absolutely positioned descendants of a list box, at
+			// the start of its content box.
+			k.parent = b
+			k.staticX, k.staticR, k.staticY = b.x, b.x+b.w, b.y
+			k.staticRTL = st.Direction == "rtl"
+			l.abs = append(l.abs, k)
+		}
+	}
 	if b.ctl == CtlSelect && st.AppearanceBase && b.img == nil {
 		// The base look of a select has min-inline-size
 		// calc-size(auto, max(size, 24px)) and min-block-size

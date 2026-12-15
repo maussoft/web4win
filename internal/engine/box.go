@@ -1767,9 +1767,46 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 			b.ctlText, longest = transform(b.ctlText, st, false), transform(longest, st, false)
 		}
 		b.imgURL = longest // measured in layout
+		if _, multi := getAttr(n, "multiple"); multi || selectSize(n) > 1 {
+			// A list box shows its absolutely positioned descendants,
+			// which it can be the containing block of.
+			b.kids = bd.selectAbs(n, st)
+			for _, k := range b.kids {
+				k.parent = b
+			}
+		}
 		return b
 	}
 	return nil
+}
+
+// selectAbs builds the boxes of the absolutely positioned descendants of
+// the select n with style st.
+func (bd *builder) selectAbs(n *html.Node, st *Style) []*Box {
+	var out []*Box
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		if c.Type != html.ElementNode || c.DataAtom == atom.Select || c.DataAtom == atom.Datalist {
+			continue
+		}
+		ns := bd.styles[c]
+		if ns == nil || ns.st.Display == "none" {
+			continue
+		}
+		if ns.st.outOfFlow() {
+			out = append(out, bd.build(c, st)...)
+		} else if !isVoid(c) {
+			out = append(out, bd.selectAbs(c, ns.st)...)
+		}
+	}
+	return out
+}
+
+// selectSize returns the size attribute of a select, 0 when it has none.
+func selectSize(n *html.Node) int {
+	if v, ok := htmlNonNegative(attrVal(n, "size")); ok {
+		return v
+	}
+	return 0
 }
 
 // textStyle is the style of the text in an element: the inherited

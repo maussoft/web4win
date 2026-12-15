@@ -1,5 +1,4 @@
 # The reftests of html/rendering in the Web Platform Tests that fail, see runWPT.
-html/rendering/bindings/the-select-element-0/listbox-abspos-descendant.html
 html/rendering/non-replaced-elements/tables/table-background-print.html
 html/rendering/non-replaced-elements/tables/table-row-pagination-001-print.html
 html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-painting-order.html
