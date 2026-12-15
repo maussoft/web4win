@@ -667,7 +667,7 @@ on) with its own list of known failures in
     basis), -float-001-vrl (references conflict), the underline of an
     initial letter; the BASE table of installed fonts, alignment
     baselines of atomic inlines
-- **css/css-break**: 736 of 1182 pass (also its flexbox, grid, table and
+- **css/css-break**: 735 of 1182 pass (also its flexbox, grid, table and
   grid-lanes folders).
   - [x] flex and grid items broken in columns where all items side by side
     can break, forced breaks in items, abspos boxes broken with their
@@ -729,14 +729,13 @@ on) with its own list of known failures in
   - [x] `quotes: auto` by language (CLDR) and `match-parent`, gradients
     and `image-set()` as content that replaces an element
   - [ ] gradients in mixed content are not drawn
-- **css/css-align**: 44 of 67 pass.
+- **css/css-align**: 53 of 67 pass.
   - [x] `justify-self` and `justify-items` on blocks and tables,
     `align-content` making a block a formatting context and aligning
-    table cells, inline grids lined up by a text field item
-  - [ ] self-alignment at the static position of abspos boxes (done on
-    branch worktree-agent-ae24edc55ec7134a6, 9 more tests, not merged:
-    it fails column-grid-lanes-oof-fragmentation-012 of css-break),
-    baselines of scroll containers (baseline-of-scrollable-1a/1b conflict
+    table cells, inline grids lined up by a text field item,
+    self-alignment of abspos boxes in their static-position rectangle
+    (css-break column-grid-lanes-oof-fragmentation-012 fails since)
+  - [ ] baselines of scroll containers (baseline-of-scrollable-1a/1b conflict
     with CSS2 inline-block-baseline-003..006) and synthesized ones,
     `align-content` on blocks across breaks, inline tables in vertical-rl
 - **css/mediaqueries**: 44 of 48 pass.
