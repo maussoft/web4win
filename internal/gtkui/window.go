@@ -117,6 +117,7 @@ func open(version string) (*Window, error) {
 	if !gtk.InitCheck() {
 		return nil, fmt.Errorf("there is no display to open a window on")
 	}
+	gtk.WindowSetDefaultIconName(app.Name) // installed by the .deb in the hicolor theme
 	w := &Window{version: version, fonts: &raster.Fonts{}, device: 1, scale: 1, loop: glib.NewMainLoop(glib.MainContextDefault(), false)}
 	if dir, err := os.UserCacheDir(); err != nil {
 		slog.Warn("fonts", "err", err)
