@@ -1,6 +1,5 @@
 # The reftests of svg in the Web Platform Tests that fail, see runWPT.
 svg/as-image/external-resource-inline-sheet.html
-svg/coordinate-systems/viewBox-synthesized-in-img-002.tentative.html
 svg/linking/reftests/url-processing-fetch-properties-001.sub.svg
 svg/painting/marker-005.svg
 svg/painting/reftests/display-none-mask.html

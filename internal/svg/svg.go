@@ -75,6 +75,31 @@ func NaturalPercent(src string) (wp, hp float64) {
 	return pct(attr(tag, "width")), pct(attr(tag, "height"))
 }
 
+// SynthViewBox returns the viewBox that an image without one, drawn at w by
+// h, is taken to have, per axis: a positive width or height in pixels,
+// or a percentage of the image size; a missing or negative one is the
+// image size. There is none (ok false) when either is zero.
+func SynthViewBox(src string, w, h float64) (vw, vh float64, ok bool) {
+	tag := rootTag(src)
+	axis := func(v string, size float64) float64 {
+		v = strings.TrimSpace(v)
+		if p, isPct := strings.CutSuffix(v, "%"); isPct {
+			f, err := strconv.ParseFloat(strings.TrimSpace(p), 64)
+			if err != nil || f < 0 {
+				return size
+			}
+			return f / 100 * size
+		}
+		f, err := strconv.ParseFloat(strings.TrimSuffix(v, "px"), 64)
+		if err != nil || f < 0 {
+			return size
+		}
+		return f
+	}
+	vw, vh = axis(attr(tag, "width"), w), axis(attr(tag, "height"), h)
+	return vw, vh, vw > 0 && vh > 0
+}
+
 // LogicalSize returns the size in CSS pixels.
 func (i *Image) LogicalSize() (float64, float64) { return i.W, i.H }
 

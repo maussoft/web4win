@@ -366,11 +366,23 @@ func (d *Document) svgImageSource(src string, vw, vh, scale float64) string {
 		sub.target = elementByID(sub.Root, id)
 	}
 	if attrOf(root, "viewBox") == "" {
-		// The size that an image without a viewBox has is what it is
-		// laid out in, and stretched from.
-		if w, h, _ := svg.Natural(src); w > 0 && h > 0 {
-			scale *= vw / w
-			vw, vh = w, h
+		// An image without a viewBox is given one per axis, of its width
+		// and height, which its content is stretched from.
+		if w, h, ok := svg.SynthViewBox(src, vw, vh); ok && (w != vw || h != vh) {
+			saved := root.Attr
+			root.Attr = append(slices.Clone(saved), html.Attribute{Key: "viewBox", Val: "0 0 " + numStr(w) + " " + numStr(h)})
+			for i, a := range root.Attr {
+				switch a.Key {
+				case "preserveAspectRatio":
+					root.Attr[i].Val = "none"
+				case "width", "height":
+					root.Attr[i].Val = "100%"
+				}
+			}
+			if attrOf(root, "preserveAspectRatio") == "" {
+				root.Attr = append(root.Attr, html.Attribute{Key: "preserveAspectRatio", Val: "none"})
+			}
+			defer func() { root.Attr = saved }()
 		}
 	}
 	sub.cascade(d.fonts, vw, vh, 1)
