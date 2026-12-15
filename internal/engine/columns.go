@@ -94,6 +94,7 @@ type mcUnit struct {
 	// lines, and the orphans and widows of the block.
 	line, lines    int
 	orphans, widow int
+	blk            *Box
 	// For a box that does not break: the bottom of the innermost box of
 	// a definite height that it starts in, 0 for none. When that box
 	// ends in the column, it is not broken before it, and the box
@@ -280,9 +281,16 @@ func (c *mcCollect) collect(b *Box) {
 		if before {
 			wid = max(1, wid-1)
 		}
+		seg, n := len(c.segs), len(c.seg().units)
 		for i, ln := range b.lines {
-			c.add(mcUnit{top: ln.y, bot: ln.y + ln.h, kind: uLine, line: i, lines: len(b.lines), orphans: orph, widow: wid})
+			c.add(mcUnit{top: ln.y, bot: ln.y + ln.h, kind: uLine, line: i, lines: len(b.lines), orphans: orph, widow: wid, blk: b})
 		}
+		defer func() {
+			// The floats go between the lines, where they are.
+			if seg == len(c.segs) {
+				slices.SortStableFunc(c.seg().units[n:], func(x, y mcUnit) int { return cmp.Compare(x.breakY, y.breakY) })
+			}
+		}()
 		var floats func(k *Box)
 		floats = func(k *Box) {
 			for _, f := range k.kids {
@@ -785,7 +793,7 @@ func (s *mcSeg) columns(h float64) ([]float64, float64, int) {
 			// Orphans before widows, when the block starts above the
 			// column: as many lines as orphans ask stay in it.
 			f := u.line
-			for f > 0 && s.units[i-(u.line-f)-1].breakY >= start-mcEps {
+			for f > 0 && s.lineAt(i, f-1).breakY >= start-mcEps {
 				f--
 			}
 			if f > 0 && j-f < u.orphans {
@@ -795,7 +803,7 @@ func (s *mcSeg) columns(h float64) ([]float64, float64, int) {
 			}
 		}
 		if j < u.line {
-			if y := s.units[i-(u.line-j)].breakY; y > start+mcEps {
+			if y := s.lineAt(i, j).breakY; y > start+mcEps {
 				return y, true
 			}
 			return u.breakY, false
@@ -877,6 +885,27 @@ func (s *mcSeg) columns(h float64) ([]float64, float64, int) {
 	return starts, need, bad
 }
 
+// lineAt returns the unit of line j of the block of line unit i, which
+// the units of floats may be between; the zero unit when it is not in s.
+func (s *mcSeg) lineAt(i, j int) mcUnit {
+	u := s.units[i]
+	is := func(v mcUnit) bool { return v.kind == uLine && v.blk == u.blk && v.line == j }
+	if j <= u.line {
+		for k := i; k >= 0; k-- {
+			if is(s.units[k]) {
+				return s.units[k]
+			}
+		}
+	} else {
+		for k := i; k < len(s.units); k++ {
+			if is(s.units[k]) {
+				return s.units[k]
+			}
+		}
+	}
+	return mcUnit{}
+}
+
 // earlierBreak returns the last unit before unit i that a break may go
 // before, after start: one that break-before, break-after, break-inside,
 // orphans and widows allow a break before; else -1.
@@ -935,9 +964,8 @@ func (s *mcSeg) misfit(starts []float64, n int, h, fresh float64, first int) int
 					// The break before it: the lines of its block
 					// before and after it. A break in a box with
 					// break-inside: avoid before it is worse, and stays.
-					b0 := k - u.line
-					if b0 >= 0 && b0+u.lines <= len(s.units) && s.units[b0].breakY >= starts[i]-mcEps && (u.line < u.orphans || u.lines-u.line < u.widow) &&
-						s.units[b0+u.lines-1].bot-starts[i] <= fresh+mcEps {
+					if first, last := s.lineAt(k, 0), s.lineAt(k, u.lines-1); first.kind == uLine && last.kind == uLine && first.breakY >= starts[i]-mcEps && (u.line < u.orphans || u.lines-u.line < u.widow) &&
+						last.bot-starts[i] <= fresh+mcEps {
 						return i
 					}
 				}

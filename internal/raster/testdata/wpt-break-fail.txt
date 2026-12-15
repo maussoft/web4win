@@ -123,7 +123,6 @@ css/css-break/float-006.html
 css/css-break/float-013.html
 css/css-break/float-014.tentative.html
 css/css-break/float-015.tentative.html
-css/css-break/float-016.html
 css/css-break/float-017.html
 css/css-break/float-in-self-collapsing-block-001.html
 css/css-break/forced-break-at-fragmentainer-start-000.html
@@ -303,12 +302,8 @@ css/css-break/grid/monolithic-overflow-006.html
 css/css-break/grid/monolithic-overflow-009.html
 css/css-break/inline-skipping-fragmentainer-001.html
 css/css-break/inline-skipping-fragmentainer-002.html
-css/css-break/inline-with-float-001.html
-css/css-break/inline-with-float-002.html
 css/css-break/inline-with-float-004.html
 css/css-break/line-after-unbreakable-float-after-padding.html
-css/css-break/line-pushed-by-float-000.html
-css/css-break/line-pushed-by-float-001.html
 css/css-break/margin-at-break-005.html
 css/css-break/monolithic-with-overflow-lr.html
 css/css-break/monolithic-with-overflow-rl.html
@@ -438,7 +433,6 @@ css/css-break/tall-content-inside-constrained-block-007.tentative.html
 css/css-break/tall-float-pushed-to-next-fragmentainer-000.html
 css/css-break/tall-float-pushed-to-next-fragmentainer-001.html
 css/css-break/tall-float-pushed-to-next-fragmentainer-003.html
-css/css-break/tall-float-pushed-to-next-fragmentainer-004.html
 css/css-break/transform-003.html
 css/css-break/transform-004.html
 css/css-break/transform-005.html
