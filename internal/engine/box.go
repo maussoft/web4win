@@ -86,7 +86,10 @@ type Box struct {
 	isGauge    bool
 	// placeholder is the style of ::placeholder of a text field.
 	placeholder *Style
-	listNumber  int
+	// slider holds the styles of ::slider-track, ::slider-fill and
+	// ::slider-thumb of a range input, meter or progress.
+	slider     *[3]*Style
+	listNumber int
 	// The marker of a list item: markerSt is the style of ::marker, and
 	// its content, when not normal, makes markerStr or no marker.
 	markerSt   *Style
@@ -652,6 +655,7 @@ type nodeStyle struct {
 	columnMarker, columnMarkerCur *Style
 	scrollButtons                 [4]*Style
 	placeholder                   *Style
+	slider                        [3]*Style // ::slider-track, ::slider-fill and ::slider-thumb
 	// details is the style of the ::details-content of a details, with
 	// those of its pseudo-elements.
 	details *nodeStyle
@@ -773,6 +777,9 @@ func (bd *builder) buildNode(n *html.Node, parent *Style) []*Box {
 	}
 	if b := bd.replaced(n, st); b != nil {
 		b.placeholder = ns.placeholder
+		if ns.slider != [3]*Style{} {
+			b.slider = &ns.slider
+		}
 		switch b.st.Display {
 		case "table-row", "table-row-group", "table-header-group", "table-footer-group",
 			"table-cell", "table-column", "table-column-group", "table-caption":

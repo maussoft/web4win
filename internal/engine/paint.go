@@ -2132,13 +2132,14 @@ func (p *painter) replaced(b *Box) {
 		r := p.snapControl(cr)
 		if r.W > 0 && r.H > 0 {
 			rad := min(r.H/2, 4*b.st.scale)
-			p.emit(Op{Kind: OpFill, R: r, Color: css.Color{R: 0xef, G: 0xef, B: 0xef, A: 255}, Radius: rad})
+			p.emit(Op{Kind: OpFill, R: r, Color: sliderColor(b, 0, css.Color{R: 0xef, G: 0xef, B: 0xef, A: 255}), Radius: rad})
 			if b.gauge > 0 {
 				w := math.Round(r.W * b.gauge)
+				fill := sliderColor(b, 1, b.gaugeColor)
 				if st.Direction == "rtl" {
-					p.emit(Op{Kind: OpFill, R: Rect{r.Right() - w, r.Y, w, r.H}, Color: b.gaugeColor, Radius: rad})
+					p.emit(Op{Kind: OpFill, R: Rect{r.Right() - w, r.Y, w, r.H}, Color: fill, Radius: rad})
 				} else {
-					p.emit(Op{Kind: OpFill, R: Rect{r.X, r.Y, w, r.H}, Color: b.gaugeColor, Radius: rad})
+					p.emit(Op{Kind: OpFill, R: Rect{r.X, r.Y, w, r.H}, Color: fill, Radius: rad})
 				}
 			}
 		}

@@ -1220,6 +1220,15 @@ func (cx *cascader) element(c *html.Node, parent *Style, root bool, legend *bool
 			ns.placeholder = ps
 		}
 	}
+	if (c.DataAtom == atom.Input || c.DataAtom == atom.Meter || c.DataAtom == atom.Progress) && htmlElement(c) {
+		for i, p := range sliderParts {
+			if ds := declsFor(buf, nil, nil, p, d.baseURL); len(ds) > 0 {
+				ps := d.animatedStyle(ds, st, elem, ix)
+				ps.finish(st)
+				ns.slider[i] = ps
+			}
+		}
+	}
 	if c.DataAtom == atom.Details && htmlElement(c) {
 		ns.details = d.detailsContent(c, buf, st, elem)
 	}
