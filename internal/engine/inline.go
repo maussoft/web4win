@@ -169,7 +169,13 @@ func transform(s string, st *Style, midWord bool) string {
 				case (base.String() == "tr" || base.String() == "az") && r == 'i':
 					r = 'İ'
 				default:
-					r = unicode.ToTitle(r)
+					// The full mapping: ß is Ss, ﬂ is Fl.
+					if t := []rune(cases.Title(language.Und, cases.NoLower).String(string(r))); len(t) > 1 {
+						b.WriteString(string(t[:len(t)-1]))
+						r = t[len(t)-1]
+					} else {
+						r = unicode.ToTitle(r)
+					}
 				}
 			}
 			// Punctuation such as the middle dot of cancel·lar is inside a
