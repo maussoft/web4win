@@ -467,10 +467,18 @@ func (p *painter) paintFrame(n *html.Node, doc *Document, cr Rect, sc float64) {
 		}
 	}
 	for _, e := range page.elems {
-		r := move(e.r, e.fixed).Intersect(clip)
-		if r.W > 0 && r.H > 0 && e.node != nil {
-			p.page.placeElement(e.node, r, p.fixed)
+		if _, ok := p.page.elemIndex[e.node]; ok || e.node == nil {
+			continue
 		}
+		c := clip
+		if e.clip != nil {
+			c = move(*e.clip, e.fixed).Intersect(clip)
+		}
+		if p.page.elemIndex == nil {
+			p.page.elemIndex = map[*html.Node]int{}
+		}
+		p.page.elemIndex[e.node] = len(p.page.elems)
+		p.page.elems = append(p.page.elems, elemRect{node: e.node, r: move(e.r, e.fixed), fixed: p.fixed, clip: &c})
 	}
 	p.page.Frames = append(p.page.Frames, FrameView{Elem: n, Doc: doc, Page: page, R: cr, Clip: clip, Fixed: p.fixed,
 		SX: sx, SY: sy, MaxX: maxX, MaxY: maxY, VBar: bars[0], VThumb: bars[1], HBar: bars[2], HThumb: bars[3], owner: owner, scale: sc})

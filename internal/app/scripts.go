@@ -164,7 +164,15 @@ func (h *scriptHost) Rect(n *html.Node) (x, y, w, hh float64, ok bool) {
 	if !ok {
 		return 0, 0, 0, 0, false
 	}
-	if !fixed {
+	if el := t.doc.FrameElement(n); el != nil {
+		// In the viewport of its frame.
+		f := t.b.frameView(el)
+		if f == nil {
+			return 0, 0, 0, 0, false
+		}
+		r.X -= f.R.X
+		r.Y -= f.R.Y
+	} else if !fixed {
 		sx, sy := t.b.view.Scroll()
 		r.X -= sx
 		r.Y -= sy

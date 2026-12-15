@@ -175,7 +175,7 @@ func (p *Page) ElementAt(x, y, sx, sy float64) *html.Node {
 		if e.fixed {
 			px, py = x, y
 		}
-		if e.r.Contains(px, py) {
+		if e.r.Contains(px, py) && (e.clip == nil || e.clip.Contains(px, py)) {
 			return e.node
 		}
 	}
@@ -187,6 +187,7 @@ type elemRect struct {
 	node  *html.Node
 	r     Rect
 	fixed bool
+	clip  *Rect // where it shows, in a frame
 }
 
 // placeElement records where an element is painted, see ElementRect.
@@ -202,7 +203,7 @@ func (p *Page) placeElement(n *html.Node, r Rect, fixed bool) {
 		return
 	}
 	p.elemIndex[n] = len(p.elems)
-	p.elems = append(p.elems, elemRect{n, r, fixed})
+	p.elems = append(p.elems, elemRect{node: n, r: r, fixed: fixed})
 }
 
 // joinRects joins two rectangles, of which one may be empty.

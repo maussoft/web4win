@@ -233,3 +233,17 @@ func TestFrameScripts(t *testing.T) {
 		t.Errorf("the element at the place of p is %v", el)
 	}
 }
+
+func TestFrameRects(t *testing.T) {
+	f := startFrames(t, true)
+	f.wait("the frame for the scripts", func() bool {
+		got, _ := f.cur.js.Eval(`!!document.querySelector('iframe').contentDocument.getElementById('out')`)
+		return got == "true"
+	})
+	f.v.ScrollTo(30)
+	f.ScrollFrame(100, 100, 0, 10)
+	got, err := f.cur.js.Eval(`var r = document.querySelector('iframe').contentDocument.getElementById('out').getBoundingClientRect(); r.top + ' ' + r.height`)
+	if err != nil || got != "10 20" {
+		t.Errorf("the rectangle of an element in the frame is %q, %v", got, err)
+	}
+}
