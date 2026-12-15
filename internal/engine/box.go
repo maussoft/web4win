@@ -328,6 +328,8 @@ type builder struct {
 	// the marker of the element being built, see scrollmarker.go.
 	markers   markerScope
 	ownMarker *markerSink
+	// sinks holds the marker sinks of the scroll containers built.
+	sinks []*markerSink
 	// textStyles holds the styles of the text in elements by the style
 	// of the element, see textStyle.
 	textStyles map[*Style]*Style

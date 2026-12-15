@@ -103,7 +103,7 @@ func (d *Document) Render(fonts FontSource, vw, vh, scale float64) *Page {
 		defer func() { d.cqPass-- }()
 		return d.Render(fonts, vw, vh, scale)
 	}
-	if d.layoutStates && !d.rerender && d.updateCanScroll(rb) {
+	if d.layoutStates && !d.rerender && d.updateCanScroll(rb, bd.sinks) {
 		// The scroll buttons are enabled or disabled by the layout.
 		d.styles, d.rerender = nil, true
 		defer func() { d.rerender = false }()

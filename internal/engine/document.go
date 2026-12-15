@@ -74,6 +74,10 @@ type Document struct {
 	// canScroll holds the scroll buttons whose element can scroll their
 	// way, from the last layout, see scrollmarker.go.
 	canScroll map[scrollKey]bool
+	// activeMarker holds the element whose scroll marker is active, by
+	// its scroll container, from the last layout, where that is not the
+	// first marker.
+	activeMarker map[*html.Node]*html.Node
 	// columns holds the column count of the multi-column containers with
 	// column scroll markers, from the last layout.
 	columns map[*html.Node]int
