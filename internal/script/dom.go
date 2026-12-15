@@ -115,6 +115,7 @@ func (p *Page) install() {
 		}
 		for i := range x.Attr {
 			if x.Attr[i].Key == k {
+				p.noteAttr(x, k, &x.Attr[i].Val)
 				if x.Attr[i].Val != v {
 					x.Attr[i].Val = v
 					p.attrChanged(x, k)
@@ -122,6 +123,7 @@ func (p *Page) install() {
 				return goja.Undefined()
 			}
 		}
+		p.noteAttr(x, k, nil)
 		x.Attr = append(x.Attr, html.Attribute{Key: k, Val: v})
 		p.attrChanged(x, k)
 		return goja.Undefined()
@@ -130,6 +132,7 @@ func (p *Page) install() {
 		x, k := must(c, 0), attrKey(must(c, 0), str(c, 1))
 		for i := range x.Attr {
 			if x.Attr[i].Key == k && !engine.InternalAttr(k) {
+				p.noteAttr(x, k, &x.Attr[i].Val)
 				x.Attr = append(x.Attr[:i], x.Attr[i+1:]...)
 				p.attrChanged(x, k)
 				break
@@ -256,10 +259,11 @@ func (p *Page) install() {
 			return goja.Undefined()
 		}
 		p.sheetChanged(x, true)
-		p.removeChildren(x)
+		var added []*html.Node
 		if s := str(c, 1); s != "" {
-			p.insertChild(x, &html.Node{Type: html.TextNode, Data: s}, nil)
+			added = []*html.Node{{Type: html.TextNode, Data: s}}
 		}
+		p.replaceChildren(x, added)
 		p.changedNode(x)
 		return goja.Undefined()
 	})
@@ -286,10 +290,7 @@ func (p *Page) install() {
 			x = t
 		}
 		p.sheetChanged(x, true)
-		p.removeChildren(x)
-		for _, k := range kids {
-			p.insertChild(x, k, nil)
-		}
+		p.replaceChildren(x, kids)
 		p.changedNode(x)
 		p.adopted(kids)
 		return goja.Undefined()
@@ -304,29 +305,45 @@ func (p *Page) install() {
 			}
 		}
 		kids := p.parseFragment(str(c, 2), ctx)
-		for _, k := range kids {
-			switch where {
-			case "beforebegin":
-				p.insertChild(x.Parent, k, x)
-			case "afterbegin":
-				p.insertChild(x, k, x.FirstChild)
-			case "beforeend":
-				p.insertChild(x, k, nil)
-			case "afterend":
-				p.insertChild(x.Parent, k, x.NextSibling)
-			default:
-				panic(domError(vm, "SyntaxError", "insertAdjacentHTML takes beforebegin, afterbegin, beforeend or afterend"))
-			}
+		var prev, next *html.Node
+		switch where {
+		case "beforebegin":
+			prev, next = x.PrevSibling, x
+		case "afterbegin":
+			next = x.FirstChild
+		case "beforeend":
+			prev = x.LastChild
+		case "afterend":
+			prev, next = x, x.NextSibling
 		}
-		// insertAdjacentHTML keeps their order: afterbegin and afterend
-		// insert each before the next one's place, so go again in order.
-		if where == "afterbegin" || where == "afterend" {
-			for i := len(kids) - 1; i > 0; i-- {
-				p.removeChild(kids[i])
+		p.hush(func() {
+			for _, k := range kids {
+				switch where {
+				case "beforebegin":
+					p.insertChild(x.Parent, k, x)
+				case "afterbegin":
+					p.insertChild(x, k, x.FirstChild)
+				case "beforeend":
+					p.insertChild(x, k, nil)
+				case "afterend":
+					p.insertChild(x.Parent, k, x.NextSibling)
+				default:
+					panic(domError(vm, "SyntaxError", "insertAdjacentHTML takes beforebegin, afterbegin, beforeend or afterend"))
+				}
 			}
-			for i := 1; i < len(kids); i++ {
-				p.insertChild(kids[i-1].Parent, kids[i], kids[i-1].NextSibling)
+			// insertAdjacentHTML keeps their order: afterbegin and afterend
+			// insert each before the next one's place, so go again in order.
+			if where == "afterbegin" || where == "afterend" {
+				for i := len(kids) - 1; i > 0; i-- {
+					p.removeChild(kids[i])
+				}
+				for i := 1; i < len(kids); i++ {
+					p.insertChild(kids[i-1].Parent, kids[i], kids[i-1].NextSibling)
+				}
 			}
+		})
+		if len(kids) > 0 {
+			p.noteChildren(kids[0].Parent, kids, nil, prev, next)
 		}
 		for _, k := range kids {
 			p.sheetChanged(k, true)
@@ -632,6 +649,8 @@ func (p *Page) install() {
 	vm.Set("__userAgent", fetch.UserAgent)
 	vm.Set("__platform", map[string]string{"windows": "Win32", "linux": "Linux x86_64", "darwin": "MacIntel"}[runtime.GOOS])
 	p.installRanges(n)
+	p.installMutations(n)
+	p.installCanvas(n)
 	p.installTimers(n)
 	p.installNet(n)
 	p.installComputed(n)
@@ -846,6 +865,23 @@ func (p *Page) parseFragment(s string, ctx *html.Node) []*html.Node {
 	return kids
 }
 
+// replaceChildren puts kids in n in place of its children.
+func (p *Page) replaceChildren(n *html.Node, kids []*html.Node) {
+	var removed []*html.Node
+	for k := n.FirstChild; k != nil; k = k.NextSibling {
+		removed = append(removed, k)
+	}
+	if len(removed) > 0 || len(kids) > 0 {
+		p.noteChildren(n, kids, removed, nil, nil)
+	}
+	p.hush(func() {
+		p.removeChildren(n)
+		for _, k := range kids {
+			p.insertChild(n, k, nil)
+		}
+	})
+}
+
 func (p *Page) removeChildren(n *html.Node) {
 	for k := n.FirstChild; k != nil; k = n.FirstChild {
 		p.removeChild(k)
@@ -860,10 +896,13 @@ func (p *Page) insert(parent, x, before *html.Node) {
 	}
 	var kids []*html.Node
 	if x.Type == html.DocumentNode {
-		for k := x.FirstChild; k != nil; k = x.FirstChild {
-			p.removeChild(k)
-			kids = append(kids, k)
-		}
+		p.hush(func() {
+			for k := x.FirstChild; k != nil; k = x.FirstChild {
+				p.removeChild(k)
+				kids = append(kids, k)
+			}
+		})
+		p.noteChildren(x, nil, kids, nil, nil)
 	} else {
 		if x.Parent != nil {
 			p.changedNode(x.Parent)
@@ -871,9 +910,16 @@ func (p *Page) insert(parent, x, before *html.Node) {
 		}
 		kids = []*html.Node{x}
 	}
-	for _, k := range kids {
-		p.insertChild(parent, k, before)
+	prev := parent.LastChild
+	if before != nil {
+		prev = before.PrevSibling
 	}
+	p.hush(func() {
+		for _, k := range kids {
+			p.insertChild(parent, k, before)
+		}
+	})
+	p.noteChildren(parent, kids, nil, prev, before)
 	if p.inDocument(parent) {
 		for _, k := range kids {
 			p.sheetChanged(k, true)
@@ -933,6 +979,12 @@ func (p *Page) attrChanged(n *html.Node, key string) {
 	p.sheetChanged(n, false)
 	if n.DataAtom == atom.Script && key == "src" && n.Namespace == "" && p.inDocument(n) {
 		p.inserted(n) // a script without a source gets one
+	}
+	if c := p.canvases[n]; c != nil && (key == "width" || key == "height") {
+		// A new size clears it.
+		c.img = nil
+		c = p.canvasOf(n)
+		c.dirty = true
 	}
 	if _, ok := p.frameURL(n); ok && (key == "src" || key == "data" || key == "srcdoc") && p.inDocument(n) {
 		p.loadFrame(n)

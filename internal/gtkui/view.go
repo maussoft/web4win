@@ -36,6 +36,9 @@ type view struct {
 	dragged      bool    // and the mouse moved since, which selects
 	downX, downY float64 // where the button went down
 	zoomed       float64 // how far the wheel turned for the next zoom step
+
+	onKeyDown func(gtk.EventControllerKey, uint32, uint32, gdk.ModifierType) bool
+	onKeyUp   func(gtk.EventControllerKey, uint32, uint32, gdk.ModifierType)
 }
 
 // newView makes the widgets of the page and returns the one to put in the
@@ -70,9 +73,17 @@ func newView(w *Window) (*view, *gtk.Widget) {
 	v.scroll.ConnectValueChanged(&scrolled)
 
 	motion := gtk.NewEventControllerMotion()
-	moved := func(_ gtk.EventControllerMotion, x, y float64) { v.mouseMove(w.pixel(x), w.pixel(y)) }
+	moved := func(_ gtk.EventControllerMotion, x, y float64) {
+		x, y = w.pixel(x), w.pixel(y)
+		if v.Page() != nil {
+			ctrl, shift := held(&motion.EventController)
+			w.b.MouseMove(v.ElementAt(x, y), x, y, ctrl, shift)
+		}
+		v.mouseMove(x, y)
+	}
 	motion.ConnectMotion(&moved)
 	left := func(gtk.EventControllerMotion) {
+		w.b.MouseMove(nil, -1, -1, false, false)
 		if !v.pressed {
 			v.updateHover(-1, -1)
 		}
@@ -116,6 +127,18 @@ func newView(w *Window) (*view, *gtk.Widget) {
 	click.ConnectReleased(&up)
 	v.area.AddController(&click.EventController)
 
+	keys := gtk.NewEventControllerKey()
+	keys.SetPropagationPhase(gtk.PhaseCaptureValue) // before the keys of the page
+	v.onKeyDown = func(_ gtk.EventControllerKey, keyval, _ uint32, m gdk.ModifierType) bool {
+		return w.b.Key(nil, true, keyEvent(keyval, m))
+	}
+	v.onKeyUp = func(_ gtk.EventControllerKey, keyval, _ uint32, m gdk.ModifierType) {
+		w.b.Key(nil, false, keyEvent(keyval, m))
+	}
+	keys.ConnectKeyPressed(&v.onKeyDown)
+	keys.ConnectKeyReleased(&v.onKeyUp)
+	v.area.AddController(&keys.EventController)
+
 	wheel := gtk.NewEventControllerScroll(gtk.EventControllerScrollBothAxesValue)
 	turned := func(_ gtk.EventControllerScroll, dx, dy float64) bool {
 		ctrl, shift := held(&wheel.EventController)
@@ -144,6 +167,7 @@ func (v *view) scrollBy(dx, dy float64) {
 	if v.Move(dx, dy) {
 		v.fields.moved()
 		v.w.redraw()
+		v.w.b.Scrolled()
 	}
 }
 

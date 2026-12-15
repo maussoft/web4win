@@ -1657,6 +1657,7 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 			if v, err := strconv.Atoi(strings.TrimSpace(attrVal(n, "height"))); err == nil && v >= 0 {
 				b.intrH = float64(v) * sc
 			}
+			b.img = bd.d.canvases[n]
 		}
 		// Without data a video has the default size but no ratio, nor
 		// have the controls of audio.

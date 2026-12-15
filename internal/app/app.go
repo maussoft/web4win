@@ -13,6 +13,7 @@ import (
 	"github.com/maussoft/web4win/internal/browser"
 	"github.com/maussoft/web4win/internal/engine"
 	"github.com/maussoft/web4win/internal/fetch"
+	"github.com/maussoft/web4win/internal/script"
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 )
@@ -33,6 +34,9 @@ type Browser struct {
 	opened  int             // tabs opened from links of cur, placed after it
 	closed  []fetch.Request // of closed tabs, to open again
 	ctxTab  *Tab            // of the tab menu
+
+	inField   bool // a text field of the page reports a key, see Key
+	clearLate bool // and the scripts changed the values meanwhile
 }
 
 // New returns a browser without tabs, for the parts of a window.
@@ -53,6 +57,7 @@ func (b *Browser) Shutdown() {
 	for _, t := range b.tabs {
 		t.close()
 	}
+	script.SaveStorage()
 }
 
 // updateButtons shows what the buttons of the active tab can do.
@@ -164,6 +169,7 @@ func (b *Browser) Render(keepScroll bool) {
 		return
 	}
 	b.view.SetPage(b.safeRender(t.doc, w, h, t.scale()), keepScroll)
+	t.resized(w/t.scale(), h/t.scale())
 }
 
 // safeRender lays out doc. A bug in the layout of one page shows an error

@@ -179,14 +179,17 @@ func (p *Page) installNet(n *goja.Object) {
 			s.items[k] = v
 			s.order = append(s.order, k)
 			s.size += len(k) + len(v)
+			s.changed()
 		case "remove":
 			if old, ok := s.items[k]; ok {
 				s.size -= len(k) + len(old)
 				delete(s.items, k)
 				s.remove(k)
+				s.changed()
 			}
 		case "clear":
 			s.items, s.order, s.size = map[string]string{}, nil, 0
+			s.changed()
 		case "keys":
 			out := make([]any, len(s.order))
 			for i, k := range s.order {
@@ -351,39 +354,4 @@ func origin(s string) string {
 		host += ":" + port
 	}
 	return scheme + "://" + host
-}
-
-// store is a localStorage or sessionStorage.
-type store struct {
-	mu    sync.Mutex
-	items map[string]string
-	order []string // the keys in the order they were set
-	size  int
-}
-
-func (s *store) remove(k string) {
-	for i, o := range s.order {
-		if o == k {
-			s.order = append(s.order[:i], s.order[i+1:]...)
-			return
-		}
-	}
-}
-
-var (
-	storesMu sync.Mutex
-	stores   = map[string]*store{}
-)
-
-// localStore returns the localStorage of an origin, which the tabs share
-// while the browser runs.
-func localStore(o string) *store {
-	storesMu.Lock()
-	defer storesMu.Unlock()
-	s := stores[o]
-	if s == nil {
-		s = &store{items: map[string]string{}}
-		stores[o] = s
-	}
-	return s
 }

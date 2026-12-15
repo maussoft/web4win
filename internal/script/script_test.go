@@ -22,6 +22,7 @@ type host struct {
 	navigate string
 	submits  int
 	alerts   []string
+	top      float64 // where Rect puts elements
 }
 
 func (h *host) Post(f func())                                  { h.queue <- f }
@@ -35,7 +36,7 @@ func (h *host) Submit(_, _ *html.Node)                         { h.submits++ }
 func (h *host) Alert(m string)                                 { h.alerts = append(h.alerts, m) }
 func (h *host) Viewport() (w, hh, x, y float64)                { return 800, 600, 0, 0 }
 func (h *host) ScrollTo(x, y float64)                          {}
-func (h *host) Rect(*html.Node) (x, y, w, hh float64, ok bool) { return 1, 2, 3, 4, true }
+func (h *host) Rect(*html.Node) (x, y, w, hh float64, ok bool) { return 1, 2 + h.top, 3, 4, true }
 func (h *host) Focus(*html.Node)                               {}
 
 // page makes a page of markup and runs its scripts.

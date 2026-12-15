@@ -71,6 +71,15 @@ type Page struct {
 	contents map[*html.Node]*html.Node // of templates, see templateContent
 	make     goja.Callable             // the prelude's function that wraps a node
 	dispatch goja.Callable             // and the one that dispatches an event
+	mutated  goja.Callable             // and the one that hears of changes, see mutation.go
+	named    goja.Callable             // and the one that sets the globals of ids, see named.go
+
+	observed bool // a MutationObserver observes
+	quiet    int  // see hush
+
+	names      []name // the globals of ids, see named.go
+	canvases   map[*html.Node]*canvas
+	namesStale bool // they are to be set again
 
 	dirty, values bool // see Host.Changed
 	sheets        bool // a <style> or <link> changed
@@ -101,7 +110,7 @@ var limit = 10 * time.Second
 
 // New makes the scripts of a document. They run with Start.
 func New(doc *engine.Document, host Host, client *fetch.Client) *Page {
-	p := &Page{doc: doc, host: host, client: client, vm: goja.New(), wrappers: map[*html.Node]*goja.Object{}, contents: map[*html.Node]*html.Node{}, started: map[*html.Node]bool{}, written: map[*html.Node]string{}, timers: map[int]*time.Timer{}, done: make(chan struct{})}
+	p := &Page{doc: doc, host: host, client: client, vm: goja.New(), wrappers: map[*html.Node]*goja.Object{}, contents: map[*html.Node]*html.Node{}, started: map[*html.Node]bool{}, written: map[*html.Node]string{}, timers: map[int]*time.Timer{}, done: make(chan struct{}), namesStale: true}
 	p.vm.SetFieldNameMapper(goja.UncapFieldNameMapper())
 	p.vm.SetMaxCallStackSize(2000)
 	p.install()
@@ -159,6 +168,9 @@ func (p *Page) run(what string, f func() error) {
 				err = fmt.Errorf("%v", r)
 			}
 		}()
+		if p.namesStale && p.depth == 1 {
+			p.syncNames()
+		}
 		return f()
 	}()
 	if stop != nil {
@@ -185,6 +197,7 @@ func (p *Page) flush() {
 		return
 	}
 	values := p.values
+	p.publishCanvases()
 	if p.dirty && !p.restyled {
 		p.doc.Changed(p.sheets)
 	}
@@ -193,7 +206,7 @@ func (p *Page) flush() {
 }
 
 // changed marks the tree changed.
-func (p *Page) changed() { p.dirty, p.restyled = true, false }
+func (p *Page) changed() { p.dirty, p.restyled, p.namesStale = true, false, true }
 
 // wrap returns the object of a node for scripts, the same one each time.
 func (p *Page) wrap(n *html.Node) goja.Value {
@@ -281,13 +294,48 @@ func (p *Page) Dispatch(n *html.Node, typ string, init map[string]any) (cancelle
 		return false
 	}
 	p.run(typ+" event", func() error {
-		v, err := p.dispatch(goja.Undefined(), p.wrap(n), p.vm.ToValue(typ), p.vm.ToValue(init))
+		fields := p.vm.NewObject()
+		for k, v := range init {
+			if x, ok := v.(*html.Node); ok {
+				fields.Set(k, p.wrap(x))
+			} else {
+				fields.Set(k, v)
+			}
+		}
+		v, err := p.dispatch(goja.Undefined(), p.wrap(n), p.vm.ToValue(typ), fields)
 		if err == nil {
 			cancelled = v.ToBoolean()
 		}
 		return err
 	})
 	return cancelled
+}
+
+// Focused returns the element that has the focus in the page, or the
+// body.
+func (p *Page) Focused() *html.Node {
+	if p.closed {
+		return nil
+	}
+	var n *html.Node
+	p.run("focus", func() error {
+		v, err := p.callable("__focused")(goja.Undefined())
+		n = node(v)
+		return err
+	})
+	return n
+}
+
+// UserFocus moves the focus as the user pressing the mouse on n does: to
+// the element that takes it, or away from the one that has it.
+func (p *Page) UserFocus(n *html.Node) {
+	if p.closed || n == nil {
+		return
+	}
+	p.run("focus", func() error {
+		_, err := p.callable("__userFocus")(goja.Undefined(), p.wrap(n))
+		return err
+	})
 }
 
 // DispatchWindow fires an event at the window, as resize or scroll.

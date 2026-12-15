@@ -238,8 +238,11 @@
     if (!Object.prototype.hasOwnProperty.call(t, LS)) hidden(t, LS, {});
     return t[LS];
   };
+  // The functions of the window work when called bare, as
+  // addEventListener(...).
   const eventTarget = {
     addEventListener(type, fn, opts) {
+      if (this === undefined || this === null) return g.addEventListener(type, fn, opts);
       if (!fn) return;
       const capture = typeof opts === 'boolean' ? opts : !!(opts && opts.capture);
       const once = !!(opts && typeof opts === 'object' && opts.once);
@@ -254,6 +257,7 @@
       }
     },
     removeEventListener(type, fn, opts) {
+      if (this === undefined || this === null) return g.removeEventListener(type, fn, opts);
       const capture = typeof opts === 'boolean' ? opts : !!(opts && opts.capture);
       const arr = listenersOf(this)[type];
       if (!arr) return;
@@ -264,6 +268,7 @@
       }
     },
     dispatchEvent(ev) {
+      if (this === undefined || this === null) return g.dispatchEvent(ev);
       if (!(ev instanceof Event)) throw new TypeError('dispatchEvent takes an Event');
       return dispatch(this, ev);
     },
@@ -377,11 +382,32 @@
     const ev = new k[0](type, Object.assign({ bubbles: k[1], cancelable: k[2], view: g }, init || {}));
     ev.isTrusted = true;
     if (type === 'focus' || type === 'focusin') active = target;
+    if (type === 'blur' && active === target) active = null;
     if (type === 'readystatechange' || type === 'DOMContentLoaded') {
       // document.readyState changed before
     }
     dispatch(target, ev);
     return ev.defaultPrevented;
+  });
+
+  // __focused returns the node of the element that has the focus, or of
+  // the body.
+  hidden(g, '__focused', () => {
+    const e = document.activeElement || document.documentElement;
+    return e ? e[H] : null;
+  });
+  // __userFocus focuses the element that the user pressed the mouse on,
+  // or what it is in, or takes the focus from the element that has it.
+  hidden(g, '__userFocus', (target) => {
+    for (let e = target; e && e.nodeType === 1; e = e.parentNode) {
+      if (e.disabled) break;
+      if (e.hasAttribute('tabindex') || (/^(A|AREA)$/.test(e.tagName) && e.hasAttribute('href')) || /^(BUTTON|INPUT|SELECT|TEXTAREA|IFRAME)$/.test(e.tagName)) {
+        if (/^(INPUT|TEXTAREA)$/.test(e.tagName) && active === e) return;
+        e.focus();
+        return;
+      }
+    }
+    if (active) active.blur();
   });
 
   // ---- nodes ----
@@ -1894,17 +1920,7 @@
   }
   reflect(HTMLIFrameElement, ['src'], 'url');
   reflect(HTMLIFrameElement, ['name', 'srcdoc', 'allow', 'width', 'height', 'loading', 'referrerPolicy', 'sandbox']);
-  class HTMLCanvasElement extends HTMLElement {
-    getContext() {
-      return null;
-    }
-    toDataURL() {
-      return 'data:,';
-    }
-    toBlob(cb) {
-      g.setTimeout(() => cb(null), 0);
-    }
-  }
+  class HTMLCanvasElement extends HTMLElement {} // its methods are with the 2D context
   reflect(HTMLCanvasElement, ['width', 'height'], 'int');
   class HTMLLinkElement extends HTMLElement {
     get relList() {
@@ -3687,6 +3703,492 @@
   g.XMLHttpRequest = XMLHttpRequest;
   g.XMLHttpRequestEventTarget = XMLHttpRequestEventTarget;
 
+  // ---- canvas ----
+
+  // The 2D context keeps its state and its path here, as points on the
+  // canvas; Go fills the paths and draws the images. Text is not drawn.
+  class CanvasGradient {
+    constructor() {
+      hidden(this, '_stops', []);
+    }
+    addColorStop(offset, color) {
+      if (!(offset >= 0 && offset <= 1)) throw new DOMException('the offset is not between 0 and 1', 'IndexSizeError');
+      if (!N.canvasColor(String(color))) throw new DOMException('not a colour', 'SyntaxError');
+      this._stops.push([Number(offset), String(color)]);
+    }
+  }
+  class CanvasPattern {
+    setTransform() {}
+  }
+  class ImageData {
+    constructor(a, b, c) {
+      let data, w, hh;
+      if (a instanceof Uint8ClampedArray) {
+        data = a;
+        w = b >>> 0;
+        hh = c === undefined ? (w ? a.length / 4 / w : 0) : c >>> 0;
+        if (!w || a.length !== 4 * w * hh) throw new DOMException('the data does not fit the size', 'IndexSizeError');
+      } else {
+        w = a >>> 0;
+        hh = b >>> 0;
+        if (!w || !hh) throw new DOMException('the size is 0', 'IndexSizeError');
+        data = new Uint8ClampedArray(4 * w * hh);
+      }
+      def(this, 'width', () => w);
+      def(this, 'height', () => hh);
+      def(this, 'data', () => data);
+      this.colorSpace = 'srgb';
+    }
+  }
+  class Path2D {
+    constructor(p) {
+      hidden(this, '_ops', p instanceof Path2D ? p._ops.slice() : []);
+    }
+    addPath(p) {
+      if (p instanceof Path2D) this._ops.push(...p._ops);
+    }
+  }
+  const pathOps = ['moveTo', 'lineTo', 'closePath', 'rect', 'roundRect', 'arc', 'arcTo', 'ellipse', 'quadraticCurveTo', 'bezierCurveTo'];
+  for (const k of pathOps) {
+    hidden(Path2D.prototype, k, function (...args) {
+      this._ops.push([k, args]);
+    });
+  }
+  const canvasDefaults = () => ({
+    fillStyle: '#000000', strokeStyle: '#000000', lineWidth: 1, globalAlpha: 1, lineCap: 'butt', lineJoin: 'miter', miterLimit: 10,
+    font: '10px sans-serif', textAlign: 'start', textBaseline: 'alphabetic', direction: 'inherit', globalCompositeOperation: 'source-over',
+    shadowBlur: 0, shadowColor: 'rgba(0, 0, 0, 0)', shadowOffsetX: 0, shadowOffsetY: 0, imageSmoothingEnabled: true,
+    imageSmoothingQuality: 'low', lineDashOffset: 0, filter: 'none', letterSpacing: '0px', wordSpacing: '0px',
+    m: [1, 0, 0, 1, 0, 0], dash: [],
+  });
+  const finite = (...xs) => xs.every((x) => Number.isFinite(x));
+  class CanvasRenderingContext2D {
+    constructor(canvas) {
+      hidden(this, '_canvas', canvas);
+      hidden(this, '_s', canvasDefaults());
+      hidden(this, '_stack', []);
+      hidden(this, '_subs', []); // the subpaths: { pts: [x, y, ...], closed }
+      hidden(this, '_last', null); // the current point, untransformed
+    }
+    get canvas() {
+      return this._canvas;
+    }
+    _pt(x, y) {
+      const m = this._s.m;
+      return [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+    }
+    _scale() {
+      const m = this._s.m;
+      return Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) || 0;
+    }
+    // Paths.
+    beginPath() {
+      this._subs = [];
+      this._last = null;
+    }
+    moveTo(x, y) {
+      if (!finite(x, y)) return;
+      this._subs.push({ pts: this._pt(x, y), closed: false });
+      this._last = [x, y];
+    }
+    lineTo(x, y) {
+      if (!finite(x, y)) return;
+      if (!this._subs.length) return this.moveTo(x, y);
+      this._subs[this._subs.length - 1].pts.push(...this._pt(x, y));
+      this._last = [x, y];
+    }
+    closePath() {
+      const s = this._subs[this._subs.length - 1];
+      if (!s) return;
+      s.closed = true;
+      this._subs.push({ pts: s.pts.slice(0, 2), closed: false });
+    }
+    rect(x, y, w, hh) {
+      if (!finite(x, y, w, hh)) return;
+      this.moveTo(x, y);
+      this.lineTo(x + w, y);
+      this.lineTo(x + w, y + hh);
+      this.lineTo(x, y + hh);
+      this.closePath();
+    }
+    roundRect(x, y, w, hh, radii) {
+      if (!finite(x, y, w, hh)) return;
+      let r = radii === undefined ? 0 : Array.isArray(radii) ? radii[0] : radii;
+      r = typeof r === 'object' && r ? r.x || 0 : Number(r) || 0;
+      r = Math.max(0, Math.min(r, Math.abs(w) / 2, Math.abs(hh) / 2));
+      if (!r) return this.rect(x, y, w, hh);
+      const sx = Math.sign(w) || 1, sy = Math.sign(hh) || 1;
+      this.moveTo(x + r * sx, y);
+      this.arcTo(x + w, y, x + w, y + hh, r);
+      this.arcTo(x + w, y + hh, x, y + hh, r);
+      this.arcTo(x, y + hh, x, y, r);
+      this.arcTo(x, y, x + w, y, r);
+      this.closePath();
+    }
+    _steps(r, sweep) {
+      return Math.max(2, Math.min(720, Math.ceil((Math.abs(sweep) / (2 * Math.PI)) * Math.max(16, r * this._scale()))));
+    }
+    ellipse(x, y, rx, ry, rot, a0, a1, ccw) {
+      if (!finite(x, y, rx, ry, rot, a0, a1)) return;
+      if (rx < 0 || ry < 0) throw new DOMException('the radius is negative', 'IndexSizeError');
+      const tau = 2 * Math.PI;
+      let sweep = a1 - a0;
+      if (!ccw && sweep >= tau) sweep = tau;
+      else if (ccw && -sweep >= tau) sweep = -tau;
+      else {
+        sweep = ((sweep % tau) + tau) % tau;
+        if (ccw && sweep) sweep -= tau;
+      }
+      const n = this._steps(Math.max(rx, ry), sweep);
+      const cr = Math.cos(rot), sr = Math.sin(rot);
+      for (let i = 0; i <= n; i++) {
+        const a = a0 + (sweep * i) / n;
+        const px = rx * Math.cos(a), py = ry * Math.sin(a);
+        const X = x + px * cr - py * sr, Y = y + px * sr + py * cr;
+        if (i === 0 && !this._subs.length) this.moveTo(X, Y);
+        else this.lineTo(X, Y);
+      }
+    }
+    arc(x, y, r, a0, a1, ccw) {
+      this.ellipse(x, y, r, r, 0, a0, a1, ccw);
+    }
+    arcTo(x1, y1, x2, y2, r) {
+      if (!finite(x1, y1, x2, y2, r)) return;
+      if (r < 0) throw new DOMException('the radius is negative', 'IndexSizeError');
+      if (!this._last) this.moveTo(x1, y1);
+      const [x0, y0] = this._last;
+      const ax = x0 - x1, ay = y0 - y1, bx = x2 - x1, by = y2 - y1;
+      const la = Math.hypot(ax, ay), lb = Math.hypot(bx, by);
+      const cross = ax * by - ay * bx;
+      if (!r || !la || !lb || Math.abs(cross) < 1e-9) return this.lineTo(x1, y1);
+      const cos = (ax * bx + ay * by) / (la * lb);
+      const half = Math.acos(Math.max(-1, Math.min(1, cos))) / 2;
+      const d = r / Math.tan(half);
+      const t0 = [x1 + (ax / la) * d, y1 + (ay / la) * d], t1 = [x1 + (bx / lb) * d, y1 + (by / lb) * d];
+      // The centre is on the bisector, r / sin(half) from the corner.
+      const mx = ax / la + bx / lb, my = ay / la + by / lb, ml = Math.hypot(mx, my);
+      const k = r / Math.sin(half) / ml;
+      const cx = x1 + mx * k, cy = y1 + my * k;
+      const s = Math.atan2(t0[1] - cy, t0[0] - cx), e = Math.atan2(t1[1] - cy, t1[0] - cx);
+      this.lineTo(t0[0], t0[1]);
+      this.arc(cx, cy, r, s, e, cross > 0);
+    }
+    quadraticCurveTo(cx, cy, x, y) {
+      if (!finite(cx, cy, x, y)) return;
+      if (!this._last) this.moveTo(cx, cy);
+      const [x0, y0] = this._last;
+      const n = this._steps(Math.hypot(cx - x0, cy - y0) + Math.hypot(x - cx, y - cy), Math.PI);
+      for (let i = 1; i <= n; i++) {
+        const t = i / n, u = 1 - t;
+        this.lineTo(u * u * x0 + 2 * u * t * cx + t * t * x, u * u * y0 + 2 * u * t * cy + t * t * y);
+      }
+    }
+    bezierCurveTo(c1x, c1y, c2x, c2y, x, y) {
+      if (!finite(c1x, c1y, c2x, c2y, x, y)) return;
+      if (!this._last) this.moveTo(c1x, c1y);
+      const [x0, y0] = this._last;
+      const n = this._steps(Math.hypot(c1x - x0, c1y - y0) + Math.hypot(c2x - c1x, c2y - c1y) + Math.hypot(x - c2x, y - c2y), Math.PI);
+      for (let i = 1; i <= n; i++) {
+        const t = i / n, u = 1 - t;
+        this.lineTo(
+          u * u * u * x0 + 3 * u * u * t * c1x + 3 * u * t * t * c2x + t * t * t * x,
+          u * u * u * y0 + 3 * u * u * t * c1y + 3 * u * t * t * c2y + t * t * t * y,
+        );
+      }
+    }
+    // The subpaths of a Path2D, or of the context.
+    _pathOf(p) {
+      if (!(p instanceof Path2D)) return this._subs;
+      const subs = this._subs, last = this._last;
+      this.beginPath();
+      for (const [k, args] of p._ops) this[k](...args);
+      const out = this._subs;
+      this._subs = subs;
+      this._last = last;
+      return out;
+    }
+    _color(style) {
+      if (style instanceof CanvasGradient) {
+        // A gradient fills with the colour of its middle.
+        const st = style._stops;
+        style = st.length ? st[Math.floor((st.length - 1) / 2)][1] : 'transparent';
+      }
+      if (style instanceof CanvasPattern) style = 'transparent';
+      const c = N.canvasColor(String(style));
+      return c ? [c[0], c[1], c[2], c[3] * this._s.globalAlpha] : null;
+    }
+    fill(p) {
+      const c = this._color(this._s.fillStyle);
+      if (c) N.canvasFill(this._canvas[H], this._pathOf(p).map((s) => s.pts), c);
+    }
+    stroke(p) {
+      const c = this._color(this._s.strokeStyle);
+      if (!c) return;
+      const w = (this._s.lineWidth * this._scale()) / 2;
+      const polys = [];
+      // Every polygon goes around the same way, so that they add up.
+      const add = (pts) => {
+        let a = 0;
+        for (let i = 0; i < pts.length; i += 2) {
+          const j = (i + 2) % pts.length;
+          a += pts[i] * pts[j + 1] - pts[j] * pts[i + 1];
+        }
+        if (a < 0) {
+          const r = [];
+          for (let i = pts.length - 2; i >= 0; i -= 2) r.push(pts[i], pts[i + 1]);
+          pts = r;
+        }
+        polys.push(pts);
+      };
+      const disc = (x, y) => {
+        const n = Math.max(8, Math.min(64, Math.ceil(w * 2)));
+        const pts = [];
+        for (let i = 0; i < n; i++) pts.push(x + w * Math.cos((2 * Math.PI * i) / n), y + w * Math.sin((2 * Math.PI * i) / n));
+        add(pts);
+      };
+      const join = this._s.lineJoin, cap = this._s.lineCap;
+      for (const s of this._pathOf(p)) {
+        const pts = s.pts.slice();
+        if (s.closed) pts.push(pts[0], pts[1]);
+        if (pts.length < 4) continue;
+        for (let i = 0; i + 3 < pts.length; i += 2) {
+          const x0 = pts[i], y0 = pts[i + 1], x1 = pts[i + 2], y1 = pts[i + 3];
+          const len = Math.hypot(x1 - x0, y1 - y0);
+          if (!len) continue;
+          const nx = (-(y1 - y0) / len) * w, ny = ((x1 - x0) / len) * w;
+          let ex = 0, ey = 0;
+          const first = i === 0, last = i + 4 >= pts.length;
+          if (cap === 'square' && !s.closed) [ex, ey] = [((x1 - x0) / len) * w, ((y1 - y0) / len) * w];
+          const bx = first && !s.closed ? ex : 0, by = first && !s.closed ? ey : 0;
+          const fx = last && !s.closed ? ex : 0, fy = last && !s.closed ? ey : 0;
+          add([x0 - bx + nx, y0 - by + ny, x1 + fx + nx, y1 + fy + ny, x1 + fx - nx, y1 + fy - ny, x0 - bx - nx, y0 - by - ny]);
+          if ((!last || s.closed) && join !== 'bevel' && w > 0.75) disc(x1, y1);
+          if (cap === 'round' && !s.closed && (first || last)) {
+            if (first) disc(x0, y0);
+            if (last) disc(x1, y1);
+          }
+        }
+      }
+      if (polys.length) N.canvasFill(this._canvas[H], polys, c);
+    }
+    clip() {}
+    isPointInPath(...args) {
+      const subs = args[0] instanceof Path2D ? this._pathOf(args.shift()) : this._subs;
+      const [x, y] = this._pt(args[0], args[1]);
+      let wind = 0;
+      for (const s of subs) {
+        const p = s.pts;
+        for (let i = 0; i < p.length; i += 2) {
+          const j = (i + 2) % p.length;
+          const [x0, y0, x1, y1] = [p[i], p[i + 1], p[j], p[j + 1]];
+          if (y0 <= y ? y1 > y && (x1 - x0) * (y - y0) - (x - x0) * (y1 - y0) > 0 : y1 <= y && (x1 - x0) * (y - y0) - (x - x0) * (y1 - y0) < 0) wind += y0 <= y ? 1 : -1;
+        }
+      }
+      return wind !== 0;
+    }
+    isPointInStroke() {
+      return false;
+    }
+    fillRect(x, y, w, hh) {
+      if (!finite(x, y, w, hh)) return;
+      const subs = this._subs, last = this._last;
+      this.beginPath();
+      this.rect(x, y, w, hh);
+      this.fill();
+      this._subs = subs;
+      this._last = last;
+    }
+    strokeRect(x, y, w, hh) {
+      if (!finite(x, y, w, hh)) return;
+      const subs = this._subs, last = this._last;
+      this.beginPath();
+      this.rect(x, y, w, hh);
+      this.stroke();
+      this._subs = subs;
+      this._last = last;
+    }
+    clearRect(x, y, w, hh) {
+      if (!finite(x, y, w, hh)) return;
+      const ps = [this._pt(x, y), this._pt(x + w, y), this._pt(x, y + hh), this._pt(x + w, y + hh)];
+      const xs = ps.map((p) => p[0]), ys = ps.map((p) => p[1]);
+      const x0 = Math.min(...xs), y0 = Math.min(...ys);
+      N.canvasClear(this._canvas[H], x0, y0, Math.max(...xs) - x0, Math.max(...ys) - y0);
+    }
+    // The state.
+    save() {
+      const s = Object.assign({}, this._s);
+      s.m = s.m.slice();
+      s.dash = s.dash.slice();
+      this._stack.push(s);
+    }
+    restore() {
+      if (this._stack.length) this._s = this._stack.pop();
+    }
+    reset() {
+      this._s = canvasDefaults();
+      this._stack = [];
+      this.beginPath();
+      this.clearRect(0, 0, this._canvas.width, this._canvas.height);
+    }
+    transform(a, b, c, d, e, f) {
+      if (!finite(a, b, c, d, e, f)) return;
+      const m = this._s.m;
+      this._s.m = [m[0] * a + m[2] * b, m[1] * a + m[3] * b, m[0] * c + m[2] * d, m[1] * c + m[3] * d, m[0] * e + m[2] * f + m[4], m[1] * e + m[3] * f + m[5]];
+    }
+    setTransform(a, b, c, d, e, f) {
+      if (a !== null && typeof a === 'object') ({ a = 1, b = 0, c = 0, d = 1, e = 0, f = 0 } = a);
+      else if (a === undefined) [a, b, c, d, e, f] = [1, 0, 0, 1, 0, 0];
+      if (!finite(a, b, c, d, e, f)) return;
+      this._s.m = [a, b, c, d, e, f];
+    }
+    resetTransform() {
+      this._s.m = [1, 0, 0, 1, 0, 0];
+    }
+    getTransform() {
+      const [a, b, c, d, e, f] = this._s.m;
+      return g.DOMMatrix ? new g.DOMMatrix([a, b, c, d, e, f]) : { a, b, c, d, e, f, m11: a, m12: b, m21: c, m22: d, m41: e, m42: f };
+    }
+    translate(x, y) {
+      this.transform(1, 0, 0, 1, x, y);
+    }
+    scale(x, y) {
+      this.transform(x, 0, 0, y, 0, 0);
+    }
+    rotate(a) {
+      this.transform(Math.cos(a), Math.sin(a), -Math.sin(a), Math.cos(a), 0, 0);
+    }
+    setLineDash(d) {
+      const ds = [...d].map(Number);
+      if (ds.some((x) => !(x >= 0) || !Number.isFinite(x))) return;
+      this._s.dash = ds.length % 2 ? ds.concat(ds) : ds;
+    }
+    getLineDash() {
+      return this._s.dash.slice();
+    }
+    // Images and pixels.
+    drawImage(img, ...a) {
+      const n = h(img);
+      const size = N.canvasImageSize(n);
+      if (!size) return;
+      let sx = 0, sy = 0, sw = size[0], sh = size[1], dx, dy, dw, dh;
+      if (a.length >= 8) [sx, sy, sw, sh, dx, dy, dw, dh] = a;
+      else if (a.length >= 4) [dx, dy, dw, dh] = a;
+      else [dx, dy] = a;
+      if (dw === undefined) [dw, dh] = [sw, sh];
+      if (!finite(sx, sy, sw, sh, dx, dy, dw, dh) || !sw || !sh || !dw || !dh) return;
+      if (sw < 0) [sx, sw] = [sx + sw, -sw];
+      if (sh < 0) [sy, sh] = [sy + sh, -sh];
+      if (dw < 0) [dx, dw] = [dx + dw, -dw];
+      if (dh < 0) [dy, dh] = [dy + dh, -dh];
+      const kx = dw / sw, ky = dh / sh;
+      const m = this._s.m;
+      const tx = dx - sx * kx, ty = dy - sy * ky;
+      const mat = [m[0] * kx, m[1] * kx, m[2] * ky, m[3] * ky, m[0] * tx + m[2] * ty + m[4], m[1] * tx + m[3] * ty + m[5]];
+      N.canvasImage(this._canvas[H], n, sx, sy, sw, sh, mat, this._s.globalAlpha);
+    }
+    createImageData(w, hh) {
+      if (w instanceof ImageData) return new ImageData(w.width, w.height);
+      return new ImageData(Math.abs(w), Math.abs(hh));
+    }
+    getImageData(x, y, w, hh) {
+      if (!w || !hh) throw new DOMException('the rectangle is empty', 'IndexSizeError');
+      if (w < 0) [x, w] = [x + w, -w];
+      if (hh < 0) [y, hh] = [y + hh, -hh];
+      return new ImageData(new Uint8ClampedArray(N.canvasGet(this._canvas[H], Math.floor(x), Math.floor(y), Math.ceil(w), Math.ceil(hh))), Math.ceil(w), Math.ceil(hh));
+    }
+    putImageData(d, x, y) {
+      if (!(d instanceof ImageData)) throw new TypeError('putImageData takes an ImageData');
+      const data = d.data;
+      const buf = data.byteOffset === 0 && data.byteLength === data.buffer.byteLength ? data.buffer : data.slice().buffer;
+      N.canvasPut(this._canvas[H], buf, d.width, d.height, Math.floor(x), Math.floor(y));
+    }
+    createLinearGradient() {
+      return new CanvasGradient();
+    }
+    createRadialGradient() {
+      return new CanvasGradient();
+    }
+    createConicGradient() {
+      return new CanvasGradient();
+    }
+    createPattern() {
+      return new CanvasPattern();
+    }
+    // Text, measured roughly and not drawn.
+    fillText() {}
+    strokeText() {}
+    measureText(text) {
+      const m = /(\d+(?:\.\d+)?)px/.exec(this._s.font);
+      const size = m ? Number(m[1]) : 10;
+      const width = String(text).length * size * 0.55;
+      return {
+        width, actualBoundingBoxLeft: 0, actualBoundingBoxRight: width, actualBoundingBoxAscent: size * 0.75, actualBoundingBoxDescent: size * 0.25,
+        fontBoundingBoxAscent: size * 0.8, fontBoundingBoxDescent: size * 0.2, emHeightAscent: size * 0.8, emHeightDescent: size * 0.2,
+        hangingBaseline: size * 0.6, alphabeticBaseline: 0, ideographicBaseline: -size * 0.2,
+      };
+    }
+    getContextAttributes() {
+      return { alpha: true, colorSpace: 'srgb', desynchronized: false, willReadFrequently: false };
+    }
+    isContextLost() {
+      return false;
+    }
+  }
+  for (const k of Object.keys(canvasDefaults())) {
+    if (k === 'm' || k === 'dash') continue;
+    def(CanvasRenderingContext2D.prototype, k, function () {
+      return this._s[k];
+    }, function (v) {
+      const was = this._s[k];
+      if (k === 'fillStyle' || k === 'strokeStyle') {
+        if (v instanceof CanvasGradient || v instanceof CanvasPattern) this._s[k] = v;
+        else if (N.canvasColor(String(v))) this._s[k] = String(v);
+      } else if (typeof was === 'number') {
+        const n = Number(v);
+        if (Number.isFinite(n) && !((k === 'lineWidth' || k === 'miterLimit') && n <= 0) && !(k === 'globalAlpha' && (n < 0 || n > 1))) this._s[k] = n;
+      } else if (typeof was === 'boolean') this._s[k] = !!v;
+      else this._s[k] = String(v);
+    });
+  }
+  Object.assign(g, { CanvasRenderingContext2D, CanvasGradient, CanvasPattern, ImageData, Path2D });
+  for (const [k, f] of Object.entries({
+    getContext(type) {
+      if (String(type) !== '2d') return null;
+      if (!this._ctx) hidden(this, '_ctx', new CanvasRenderingContext2D(this));
+      return this._ctx;
+    },
+    toDataURL(type, q) {
+      return N.canvasURL(this[H], String(type || 'image/png'), q);
+    },
+    toBlob(cb, type, q) {
+      const u = this.toDataURL(type, q);
+      g.setTimeout(() => {
+        const i = u.indexOf(',');
+        const bin = g.atob(u.slice(i + 1));
+        const bytes = new Uint8Array(bin.length);
+        for (let j = 0; j < bin.length; j++) bytes[j] = bin.charCodeAt(j);
+        cb(new Blob([bytes], { type: u.slice(5, u.indexOf(';')) }));
+      }, 0);
+    },
+  })) {
+    hidden(HTMLCanvasElement.prototype, k, f);
+  }
+  // Setting the size clears the canvas and the state of its context, even
+  // to the same size.
+  for (const [i, k] of [[0, 'width'], [1, 'height']]) {
+    def(HTMLCanvasElement.prototype, k, function () {
+      return N.canvasSize(this[H])[i];
+    }, function (v) {
+      this.setAttribute(k, String(v >>> 0));
+      if (this._ctx) {
+        this._ctx._s = canvasDefaults();
+        this._ctx._stack = [];
+        this._ctx.beginPath();
+      }
+      N.canvasReset(this[H]);
+    });
+  }
+
   // ---- storage ----
 
   const storage = (local) => {
@@ -3733,49 +4235,203 @@
 
   // ---- observers and the rest ----
 
+  // The registrations of MutationObservers on a node: { o, opts }, and
+  // { o, opts, transient } on nodes taken out of an observed subtree, until
+  // the records are delivered.
+  const MO = Symbol('observers');
+  const notifying = new Set(); // the observers with records to deliver
+  let notifyQueued = false;
+  const notify = () => {
+    notifyQueued = false;
+    const os = [...notifying];
+    notifying.clear();
+    for (const o of os) {
+      for (const n of o._transient) n[MO] = n[MO].filter((r) => !(r.o === o && r.transient));
+      o._transient = [];
+      const recs = o.takeRecords();
+      if (!recs.length) continue;
+      try {
+        o._cb.call(o, recs, o);
+      } catch (e) {
+        report(e);
+      }
+    }
+  };
+  class MutationRecord {}
+  // __mutated hears of a change to the tree, before it happens.
+  hidden(g, '__mutated', (type, target, added, removed, prev, next, name, old) => {
+    const hit = new Map(); // observer: whether it wants the old value
+    const subtree = [];
+    for (let n = target; n; n = n.parentNode) {
+      for (const r of n[MO] || []) {
+        const op = r.opts;
+        if (n !== target && !op.subtree) continue;
+        if (op.subtree && type === 'childList' && removed.length) subtree.push(r);
+        if (type === 'attributes' && (!op.attributes || (op.attributeFilter && !op.attributeFilter.includes(name)))) continue;
+        if (type === 'characterData' && !op.characterData) continue;
+        if (type === 'childList' && !op.childList) continue;
+        const withOld = (type === 'attributes' && op.attributeOldValue) || (type === 'characterData' && op.characterDataOldValue);
+        hit.set(r.o, hit.get(r.o) || withOld);
+      }
+    }
+    for (const [o, withOld] of hit) {
+      const rec = Object.create(MutationRecord.prototype);
+      Object.assign(rec, {
+        type, target, addedNodes: list(added), removedNodes: list(removed), previousSibling: prev, nextSibling: next,
+        attributeName: name, attributeNamespace: null, oldValue: withOld ? old : null,
+      });
+      o._records.push(rec);
+      notifying.add(o);
+    }
+    // Who observes a subtree sees the nodes taken out of it for a while.
+    for (const r of subtree) {
+      for (const n of removed) {
+        if (!n[MO]) hidden(n, MO, []);
+        n[MO].push({ o: r.o, opts: r.opts, transient: true });
+        r.o._transient.push(n);
+        notifying.add(r.o);
+      }
+    }
+    if (notifying.size && !notifyQueued) {
+      notifyQueued = true;
+      Promise.resolve().then(notify);
+    }
+  });
   class MutationObserver {
     constructor(cb) {
-      this._cb = cb;
+      if (typeof cb !== 'function') throw new TypeError('MutationObserver needs a function');
+      hidden(this, '_cb', cb);
+      hidden(this, '_records', []);
+      hidden(this, '_nodes', []);
+      hidden(this, '_transient', []);
     }
-    observe() {}
-    disconnect() {}
+    observe(target, opts = {}) {
+      h(target);
+      let { childList, attributes, characterData, subtree, attributeOldValue, characterDataOldValue, attributeFilter } = opts;
+      if ((attributeOldValue !== undefined || attributeFilter !== undefined) && attributes === undefined) attributes = true;
+      if (characterDataOldValue !== undefined && characterData === undefined) characterData = true;
+      if (!childList && !attributes && !characterData) throw new TypeError('observe needs childList, attributes or characterData');
+      if ((attributeOldValue || attributeFilter !== undefined) && !attributes) throw new TypeError('attributeOldValue and attributeFilter need attributes');
+      if (characterDataOldValue && !characterData) throw new TypeError('characterDataOldValue needs characterData');
+      const o = {
+        childList: !!childList, attributes: !!attributes, characterData: !!characterData, subtree: !!subtree,
+        attributeOldValue: !!attributeOldValue, characterDataOldValue: !!characterDataOldValue,
+        attributeFilter: attributeFilter === undefined ? null : [...attributeFilter].map(String),
+      };
+      if (!target[MO]) hidden(target, MO, []);
+      const r = target[MO].find((r) => r.o === this && !r.transient);
+      if (r) r.opts = o;
+      else {
+        target[MO].push({ o: this, opts: o });
+        this._nodes.push(target);
+      }
+      N.observeMutations();
+    }
+    disconnect() {
+      for (const n of [...this._nodes, ...this._transient]) n[MO] = n[MO].filter((r) => r.o !== this);
+      this._nodes = [];
+      this._transient = [];
+      this._records = [];
+    }
     takeRecords() {
-      return [];
+      const recs = this._records;
+      this._records = [];
+      return recs;
     }
   }
-  // An IntersectionObserver sees everything it observes: the page is one
-  // long viewport for scripts that load what scrolls into view.
+  // IntersectionObservers look again when the page scrolls or the window
+  // changes size, and a few times a second for what the page does
+  // otherwise. Only the viewport is a root.
+  const intersecting = new Set();
+  let lookTimer = 0;
+  const lookSoon = (ms) => {
+    if (!lookTimer && intersecting.size) {
+      lookTimer = N.setTimeout(() => {
+        lookTimer = 0;
+        for (const o of [...intersecting]) o._look();
+        lookSoon(500);
+      }, ms);
+    }
+  };
+  const lookNow = () => {
+    if (lookTimer) N.clearTimer(lookTimer);
+    lookTimer = 0;
+    lookSoon(16);
+  };
+  class IntersectionObserverEntry {
+    constructor(init) {
+      Object.assign(this, init);
+    }
+  }
   class IntersectionObserver {
     constructor(cb, opts) {
-      this._cb = cb;
-      this._els = new Set();
+      if (typeof cb !== 'function') throw new TypeError('IntersectionObserver needs a function');
+      hidden(this, '_cb', cb);
+      hidden(this, '_els', new Map()); // target: what it saw last, or null
       this.root = (opts && opts.root) || null;
       this.rootMargin = (opts && opts.rootMargin) || '0px';
-      this.thresholds = [0];
+      let t = opts && opts.threshold !== undefined ? opts.threshold : [0];
+      t = (Array.isArray(t) ? t : [t]).map(Number).sort((a, b) => a - b);
+      if (t.some((x) => !(x >= 0 && x <= 1))) throw new RangeError('a threshold is between 0 and 1');
+      this.thresholds = t.length ? t : [0];
+      const m = String(this.rootMargin).trim().split(/\s+/).map((v) => {
+        const n = parseFloat(v) || 0;
+        return { n, pct: /%$/.test(v) };
+      });
+      while (m.length < 4) m.push(m[m.length < 2 ? 0 : m.length < 3 ? 0 : 1]);
+      hidden(this, '_margin', m);
     }
     observe(el) {
+      h(el);
       if (this._els.has(el)) return;
-      this._els.add(el);
-      g.setTimeout(() => {
-        if (!this._els.has(el)) return;
-        const r = el.getBoundingClientRect();
-        try {
-          this._cb([{ target: el, isIntersecting: true, intersectionRatio: 1, boundingClientRect: r, intersectionRect: r, rootBounds: new DOMRect(0, 0, g.innerWidth, g.innerHeight), time: N.now() }], this);
-        } catch (e) {
-          report(e);
-        }
-      }, 0);
+      this._els.set(el, null);
+      intersecting.add(this);
+      lookNow();
     }
     unobserve(el) {
       this._els.delete(el);
+      if (!this._els.size) intersecting.delete(this);
     }
     disconnect() {
       this._els.clear();
+      intersecting.delete(this);
     }
     takeRecords() {
       return [];
     }
+    _look() {
+      const vw = g.innerWidth, vh = g.innerHeight;
+      const px = (i, of) => (this._margin[i].pct ? (this._margin[i].n * of) / 100 : this._margin[i].n);
+      const root = new DOMRect(-px(3, vw), -px(0, vh), vw + px(1, vw) + px(3, vw), vh + px(0, vh) + px(2, vh));
+      const entries = [];
+      for (const [el, was] of this._els) {
+        const raw = el.isConnected ? N.rect(el[H]) : null;
+        const r = raw ? new DOMRect(raw[0], raw[1], raw[2], raw[3]) : new DOMRect(0, 0, 0, 0);
+        const x0 = Math.max(r.left, root.left), y0 = Math.max(r.top, root.top);
+        const x1 = Math.min(r.right, root.right), y1 = Math.min(r.bottom, root.bottom);
+        const hit = !!raw && x1 >= x0 && y1 >= y0;
+        const ix = hit ? new DOMRect(x0, y0, x1 - x0, y1 - y0) : new DOMRect(0, 0, 0, 0);
+        const area = r.width * r.height;
+        const ratio = !hit ? 0 : area > 0 ? (ix.width * ix.height) / area : 1;
+        let step = hit ? 0 : -1;
+        if (hit) for (const t of this.thresholds) if (ratio >= t) step++;
+        if (was && was.step === step && was.hit === hit) continue;
+        this._els.set(el, { step, hit }); // the first look reports too
+        entries.push(new IntersectionObserverEntry({
+          target: el, isIntersecting: hit, intersectionRatio: ratio, boundingClientRect: r, intersectionRect: ix,
+          rootBounds: root, time: N.now(),
+        }));
+      }
+      if (!entries.length) return;
+      try {
+        this._cb.call(this, entries, this);
+      } catch (e) {
+        report(e);
+      }
+    }
   }
+  g.addEventListener('scroll', lookNow, true);
+  g.addEventListener('resize', lookNow);
   class ResizeObserver {
     constructor(cb) {
       this._cb = cb;
@@ -3808,7 +4464,19 @@
       return [];
     }
   }
-  Object.assign(g, { MutationObserver, WebKitMutationObserver: MutationObserver, IntersectionObserver, ResizeObserver, PerformanceObserver });
+  Object.assign(g, { MutationObserver, WebKitMutationObserver: MutationObserver, MutationRecord, IntersectionObserver, IntersectionObserverEntry, ResizeObserver, PerformanceObserver });
+
+  // The elements by id, and some by name, as globals: they are on an
+  // object between the window and Object.prototype, so that what scripts
+  // declare comes first. Go sets them before scripts run.
+  const namedProps = Object.create(Object.getPrototypeOf(g));
+  Object.setPrototypeOf(g, namedProps);
+  hidden(g, '__named', (keys, els) => {
+    for (const k of Object.getOwnPropertyNames(namedProps)) delete namedProps[k];
+    for (let i = 0; i < keys.length; i++) {
+      Object.defineProperty(namedProps, keys[i], { value: els[i], writable: true, configurable: true, enumerable: false });
+    }
+  });
 
   g.customElements = {
     define(name, cls) {

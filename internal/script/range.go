@@ -92,6 +92,9 @@ func (p *Page) insertChild(parent, k, before *html.Node) {
 		}
 	}
 	parent.InsertBefore(k, before)
+	if p.noting() {
+		p.noteChildren(parent, []*html.Node{k}, nil, k.PrevSibling, before)
+	}
 }
 
 // removeChild takes x out of its parent.
@@ -99,6 +102,9 @@ func (p *Page) removeChild(x *html.Node) {
 	parent := x.Parent
 	if parent == nil {
 		return
+	}
+	if p.noting() {
+		p.noteChildren(parent, nil, []*html.Node{x}, x.PrevSibling, x.NextSibling)
 	}
 	if len(p.ranges) > 0 {
 		i := index(x)
@@ -211,6 +217,7 @@ func preceding(n, root *html.Node) *html.Node {
 
 // replaceData replaces count code units of the text of n at off with s.
 func (p *Page) replaceData(n *html.Node, off, count int, s string) {
+	p.noteData(n)
 	if off == 0 && count < 0 && len(p.ranges) == 0 {
 		n.Data = s // all of it, with no range to follow
 		p.sheetChanged(n.Parent, false)

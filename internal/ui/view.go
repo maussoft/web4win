@@ -58,6 +58,13 @@ type View struct {
 	OnBack    func()
 	OnForward func()
 	OnZoom    func(dir int)
+	// OnMouseMove, OnKey and OnFocusField tell the scripts of the page
+	// what the user does: OnKey reports whether they cancelled the key.
+	OnMouseMove  func(n *html.Node, x, y float64, ctrl, shift bool)
+	OnKey        func(n *html.Node, down bool, k app.KeyEvent) bool
+	OnFocusField func(n *html.Node, focused bool)
+	OnScroll     func()
+	eatChar      bool // the scripts cancelled the key of the next WM_CHAR
 }
 
 // editBox is a native edit control over a text field.
@@ -169,7 +176,14 @@ func (v *View) events() {
 		return 0
 	})
 	on.WmGetDlgCode(func(_ ui.WmGetDlgCode) co.DLGC { return co.DLGC_WANTARROWS | co.DLGC_WANTCHARS })
-	on.WmKeyDown(v.onKey)
+	on.WmKeyDown(func(p ui.WmKey) {
+		if v.key(0, true, uintptr(p.Raw.WParam), uintptr(p.Raw.LParam)) {
+			return
+		}
+		v.onKey(p)
+	})
+	on.WmKeyUp(func(p ui.WmKey) { v.key(0, false, uintptr(p.Raw.WParam), uintptr(p.Raw.LParam)) })
+	on.WmChar(func(p ui.WmChar) { v.eatChar = false })
 	on.WmMouseMove(func(p ui.WmMouse) {
 		pt := p.Pos()
 		if !v.tracking {
@@ -181,6 +195,10 @@ func (v *View) events() {
 			tme.size = uint32(unsafe.Sizeof(tme))
 			procTrackMouseEvent.Call(uintptr(unsafe.Pointer(&tme)))
 			v.tracking = true
+		}
+		if v.OnMouseMove != nil && v.Page() != nil {
+			x, y := float64(pt.X), float64(pt.Y)
+			v.OnMouseMove(v.ElementAt(x, y), x, y, p.HasCtrl(), p.HasShift())
 		}
 		if v.pressed {
 			if abs32(pt.X-v.downX) > 4 || abs32(pt.Y-v.downY) > 4 {
@@ -202,6 +220,9 @@ func (v *View) events() {
 	})
 	on.Wm(wmMouseLeave, func(_ ui.Wm) uintptr {
 		v.tracking = false
+		if v.OnMouseMove != nil {
+			v.OnMouseMove(nil, -1, -1, false, false)
+		}
 		if v.hover != nil {
 			v.hover = nil
 			if v.OnHover != nil {
@@ -374,6 +395,9 @@ func (v *View) scrollBy(dx, dy float64) {
 }
 
 func (v *View) scrolled() {
+	if v.OnScroll != nil {
+		v.OnScroll()
+	}
 	v.updateScrollBars()
 	v.syncEdits()
 	v.Hwnd().InvalidateRect(nil, false)
@@ -526,7 +550,13 @@ var editSubclass = syscall.NewCallback(func(hwnd, msg, wp, lp, id, ref uintptr) 
 		// the message loop.
 		r, _, _ := procDefSubclassProc.Call(hwnd, msg, wp, lp)
 		return r | 0x0004 // DLGC_WANTALLKEYS
-	case wmKeyDown:
+	case wmKeyDown, wmKeyUp:
+		if v != nil && v.key(hwnd, uint32(msg) == wmKeyDown, wp, lp) {
+			return 0
+		}
+		if uint32(msg) == wmKeyUp {
+			break
+		}
 		if v != nil && wp == uintptr(co.VK_RETURN) {
 			for _, e := range v.edits {
 				if e.hwnd == hwnd && !e.multi {
@@ -544,7 +574,17 @@ var editSubclass = syscall.NewCallback(func(hwnd, msg, wp, lp, id, ref uintptr) 
 			sendMessage(hwnd, 0x00B1, 0, ^uintptr(0)) // EM_SETSEL all
 			return 0
 		}
+	case 0x0007, 0x0008: // WM_SETFOCUS, WM_KILLFOCUS
+		if v != nil && v.OnFocusField != nil {
+			if n := v.editNode(hwnd); n != nil {
+				v.OnFocusField(n, msg == 0x0007)
+			}
+		}
 	case wmChar:
+		if v != nil && v.eatChar {
+			v.eatChar = false
+			return 0
+		}
 		if wp == '\r' || wp == 1 { // Enter, Ctrl+A
 			if v != nil {
 				for _, e := range v.edits {
@@ -558,6 +598,39 @@ var editSubclass = syscall.NewCallback(func(hwnd, msg, wp, lp, id, ref uintptr) 
 	r, _, _ := procDefSubclassProc.Call(hwnd, msg, wp, lp)
 	return r
 })
+
+// key tells the scripts of a key that went down or up in the edit box
+// hwnd, or in the page for 0. It reports whether they cancelled it; then
+// the character it types goes too.
+func (v *View) key(hwnd uintptr, down bool, wp, lp uintptr) bool {
+	if v.OnKey == nil || v.Page() == nil {
+		return false
+	}
+	var n *html.Node
+	if hwnd != 0 {
+		if n = v.editNode(hwnd); n == nil {
+			return false
+		}
+	}
+	if down {
+		v.eatChar = false
+	}
+	if v.OnKey(n, down, keyEvent(wp, lp)) {
+		v.eatChar = down
+		return true
+	}
+	return false
+}
+
+// editNode returns the text field of an edit box.
+func (v *View) editNode(hwnd uintptr) *html.Node {
+	for _, e := range v.edits {
+		if e.hwnd == hwnd {
+			return e.node
+		}
+	}
+	return nil
+}
 
 // ClearEdits implements app.PageView.
 func (v *View) ClearEdits() {

@@ -46,7 +46,12 @@ type fields struct {
 	onInserted func(gtk.EntryBuffer, uint32, string, uint32)
 	onDeleted  func(gtk.EntryBuffer, uint32, uint32)
 	onChanged  func(gtk.TextBuffer)
+	onKeyDown  func(gtk.EventControllerKey, uint32, uint32, gdk.ModifierType) bool
+	onKeyUp    func(gtk.EventControllerKey, uint32, uint32, gdk.ModifierType)
+	onFocus    func(gtk.EventControllerFocus)
+	onBlur     func(gtk.EventControllerFocus)
 	byBuffer   map[uintptr]*field
+	removing   bool // a field goes, which the scripts do not hear of
 }
 
 func newFields(v *view, over *gtk.Overlay) *fields {
@@ -76,6 +81,32 @@ func newFields(v *view, over *gtk.Overlay) *fields {
 	fs.onInserted = func(b gtk.EntryBuffer, _ uint32, _ string, _ uint32) { typed(b.Ptr) }
 	fs.onDeleted = func(b gtk.EntryBuffer, _, _ uint32) { typed(b.Ptr) }
 	fs.onChanged = func(b gtk.TextBuffer) { typed(b.Ptr) }
+	// The scripts hear of the keys and the focus of the fields.
+	of := func(c *gtk.EventController) *field {
+		if w := c.GetWidget(); w != nil && !fs.removing {
+			return fs.byPtr[w.GoPointer()]
+		}
+		return nil
+	}
+	fs.onKeyDown = func(c gtk.EventControllerKey, keyval, _ uint32, m gdk.ModifierType) bool {
+		f := of(&c.EventController)
+		return f != nil && v.w.b.Key(f.node, true, keyEvent(keyval, m))
+	}
+	fs.onKeyUp = func(c gtk.EventControllerKey, keyval, _ uint32, m gdk.ModifierType) {
+		if f := of(&c.EventController); f != nil {
+			v.w.b.Key(f.node, false, keyEvent(keyval, m))
+		}
+	}
+	fs.onFocus = func(c gtk.EventControllerFocus) {
+		if f := of(&c.EventController); f != nil {
+			v.w.b.FocusField(f.node, true)
+		}
+	}
+	fs.onBlur = func(c gtk.EventControllerFocus) {
+		if f := of(&c.EventController); f != nil {
+			v.w.b.FocusField(f.node, false)
+		}
+	}
 	return fs
 }
 
@@ -180,6 +211,15 @@ func (fs *fields) add(doc *engine.Document, c *engine.Control) *field {
 		f.buffer = buf.Ptr
 		f.widget = &f.entry.Widget
 	}
+	keys := gtk.NewEventControllerKey()
+	keys.SetPropagationPhase(gtk.PhaseCaptureValue) // before the field types
+	keys.ConnectKeyPressed(&fs.onKeyDown)
+	keys.ConnectKeyReleased(&fs.onKeyUp)
+	f.widget.AddController(&keys.EventController)
+	focus := gtk.NewEventControllerFocus()
+	focus.ConnectEnter(&fs.onFocus)
+	focus.ConnectLeave(&fs.onBlur)
+	f.widget.AddController(&focus.EventController)
 	f.widget.AddCssClass("field")
 	f.widget.SetName("field" + strconv.Itoa(fs.serial))
 	fs.over.AddOverlay(f.widget)
@@ -191,7 +231,9 @@ func (fs *fields) add(doc *engine.Document, c *engine.Control) *field {
 }
 
 func (fs *fields) remove(f *field) {
+	fs.removing = true
 	fs.over.RemoveOverlay(f.widget)
+	fs.removing = false
 	delete(fs.all, f.node)
 	delete(fs.byPtr, f.widget.GoPointer())
 	delete(fs.byBuffer, f.buffer)
