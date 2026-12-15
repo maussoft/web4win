@@ -546,7 +546,15 @@ func motionOffset(b *Box, bb Rect, o [3]float64) (matrix4, bool) {
 		rad := r.angle * math.Pi / 180
 		sin, cos := math.Sin(rad), -math.Cos(rad)
 		length := rayLength(r, start, sin, cos, ref)
+		if r.contain {
+			// The ray is shorter by half the larger side of the box,
+			// which stays on it.
+			length = max(0, length-max(bb.W, bb.H)/2)
+		}
 		d := st.OffsetDistance.Resolve(length)
+		if r.contain {
+			d = min(max(d, -length), length)
+		}
 		p = Point{start.X + d*sin, start.Y + d*cos}
 		dir = r.angle - 90
 	default:
