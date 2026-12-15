@@ -95,6 +95,10 @@ type mcUnit struct {
 	line, lines    int
 	orphans, widow int
 	blk            *Box
+	// A box that does not break beside content that breaks anywhere,
+	// in flex or grid items side by side: where it overflows a column
+	// that starts with it, the others still break at its end.
+	beside bool
 	// For a box that does not break: the bottom of the innermost box of
 	// a definite height that it starts in, 0 for none. When that box
 	// ends in the column, it is not broken before it, and the box
@@ -229,9 +233,9 @@ func (c *mcCollect) float(f *Box) {
 
 // collect lists the units of the content of b.
 func (c *mcCollect) collect(b *Box) {
-	if b.kind == kGrid || b.kind == kFlex {
+	if b.kind == kGrid || b.kind == kFlex || b.kind == kRow {
 		// The columns break between the rows of a grid or the lines of
-		// a flex container.
+		// a flex container; the cells of a table row are side by side.
 		var items []*Box
 		for _, k := range b.kids {
 			k.colFrags = nil
@@ -588,7 +592,10 @@ func blockClipEnd(k *Box) (float64, bool) {
 // breaks them all, and break-before and break-after of the items go
 // before and after the row.
 func (c *mcCollect) parallel(b *Box, items []*Box) {
-	type span struct{ top, bot float64 }
+	type span struct {
+		top, bot float64
+		n        int // the units in it
+	}
 	var spans []span
 	var forced []float64
 	top, bot := math.Inf(1), math.Inf(-1)
@@ -613,7 +620,11 @@ func (c *mcCollect) parallel(b *Box, items []*Box) {
 					// Orphans and widows keep it with the line before.
 					spans[len(spans)-1].bot = max(spans[len(spans)-1].bot, u.bot)
 				case u.kind != uSoft && u.bot > u.top+mcEps:
-					spans = append(spans, span{u.top, u.bot})
+					n := 1
+					if u.kind != uMono {
+						n = 2
+					}
+					spans = append(spans, span{u.top, u.bot, n})
 				}
 			}
 		}
@@ -643,12 +654,16 @@ func (c *mcCollect) parallel(b *Box, items []*Box) {
 		i++
 		for i < len(spans) && spans[i].top < s.bot-mcEps {
 			s.bot = max(s.bot, spans[i].bot)
+			s.n += spans[i].n
 			i++
 		}
 		if s.top > top+mcEps {
 			add(top, s.top, uSoft)
 		}
 		add(s.top, s.bot, uMono)
+		if s.n == 1 && bot > s.bot+mcEps {
+			c.seg().units[len(c.seg().units)-1].beside = true
+		}
 		top = s.bot
 	}
 	if bot > top+mcEps {
@@ -867,6 +882,8 @@ func (s *mcSeg) columns(h float64) ([]float64, float64, int) {
 		}
 		if u.kind == uAvoid && u.bot-u.breakY > h+mcEps {
 			// Taller than a column, it breaks as its content does.
+		} else if u.beside && u.breakY <= start+mcEps && u.bot > lim(u.bot)+mcEps {
+			softEnd = max(softEnd, u.bot)
 		} else if u.kind != uSoft {
 			used = max(used, u.bot)
 		} else {

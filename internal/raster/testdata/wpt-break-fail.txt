@@ -297,7 +297,6 @@ css/css-break/grid/grid-lanes/row-single-lane-fragmentation-004.tentative.html
 css/css-break/grid/grid-lanes/row-single-lane-fragmentation-005.tentative.html
 css/css-break/grid/grid-lanes/row-single-lane-fragmentation-009.html
 css/css-break/grid/grid-lanes/row-single-lane-fragmentation-010.html
-css/css-break/grid/monolithic-overflow-005.html
 css/css-break/grid/monolithic-overflow-006.html
 css/css-break/grid/monolithic-overflow-009.html
 css/css-break/inline-skipping-fragmentainer-001.html
@@ -370,8 +369,6 @@ css/css-break/ruby-001.html
 css/css-break/ruby-002.html
 css/css-break/ruby-003.html
 css/css-break/table/border-collapse-001.html
-css/css-break/table/break-after-table-cell-child.html
-css/css-break/table/break-after-table-cell.html
 css/css-break/table/break-avoidance-003.html
 css/css-break/table/break-avoidance-006.html
 css/css-break/table/break-before-expansion-001.html
@@ -379,7 +376,6 @@ css/css-break/table/break-before-expansion-002.html
 css/css-break/table/caption-margin-002.html
 css/css-break/table/caption-margin-005.html
 css/css-break/table/inside-flex-001.html
-css/css-break/table/monolithic-overflow-005.html
 css/css-break/table/monolithic-overflow-006.html
 css/css-break/table/oof-static-pos-percentage-height-001.html
 css/css-break/table/oof-static-pos-percentage-height-002.html
