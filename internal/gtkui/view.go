@@ -167,6 +167,7 @@ func (v *view) scrollBy(dx, dy float64) {
 	if v.Move(dx, dy) {
 		v.fields.moved()
 		v.w.redraw()
+		v.w.b.Scrolled()
 	}
 }
 

@@ -70,6 +70,9 @@ type Tab struct {
 	jsDirty bool         // they changed doc since it was laid out
 	jsTitle string       // the title of doc the tab strip shows
 	under   *html.Node   // the element under the mouse, for the scripts
+	jsW     float64      // the size of the viewport the scripts know, in CSS pixels
+	jsH     float64
+	jsSaw   bool // that they know of a scroll
 }
 
 func newTab(b *Browser) *Tab { return &Tab{b: b, zoom: 100, index: -1, shown: -1} }

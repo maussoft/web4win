@@ -169,6 +169,7 @@ func (b *Browser) Render(keepScroll bool) {
 		return
 	}
 	b.view.SetPage(b.safeRender(t.doc, w, h, t.scale()), keepScroll)
+	t.resized(w/t.scale(), h/t.scale())
 }
 
 // safeRender lays out doc. A bug in the layout of one page shows an error

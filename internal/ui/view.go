@@ -63,6 +63,7 @@ type View struct {
 	OnMouseMove  func(n *html.Node, x, y float64, ctrl, shift bool)
 	OnKey        func(n *html.Node, down bool, k app.KeyEvent) bool
 	OnFocusField func(n *html.Node, focused bool)
+	OnScroll     func()
 	eatChar      bool // the scripts cancelled the key of the next WM_CHAR
 }
 
@@ -394,6 +395,9 @@ func (v *View) scrollBy(dx, dy float64) {
 }
 
 func (v *View) scrolled() {
+	if v.OnScroll != nil {
+		v.OnScroll()
+	}
 	v.updateScrollBars()
 	v.syncEdits()
 	v.Hwnd().InvalidateRect(nil, false)

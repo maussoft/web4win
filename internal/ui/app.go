@@ -241,6 +241,7 @@ func (a *App) events(start string) {
 	v.OnMouseMove = a.b.MouseMove
 	v.OnKey = a.b.Key
 	v.OnFocusField = a.b.FocusField
+	v.OnScroll = a.b.Scrolled
 }
 
 // run runs a command. Copy and select all are for the edit that has the

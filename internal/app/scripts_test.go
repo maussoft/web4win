@@ -127,6 +127,7 @@ var put = (e) => log.push(e.type + ':' + (e.target.id || e.target.nodeName) + (e
 for (var k of ['mouseover', 'mouseout', 'mousemove', 'keydown', 'keypress', 'keyup', 'focusin', 'focusout']) document.addEventListener(k, put);
 for (var id of ['a', 'b']) for (var k of ['mouseenter', 'mouseleave']) document.getElementById(id).addEventListener(k, put);
 document.addEventListener('keydown', (e) => { if (e.key === 'x') e.preventDefault(); });
+addEventListener('scroll', put);
 </script>`
 
 func TestScriptEvents(t *testing.T) {
@@ -188,6 +189,11 @@ func TestScriptEvents(t *testing.T) {
 		{func() { f.FocusField(byID("t"), false) }, "focusout:t"},
 		{func() { f.Click(byID("c"), 0, 0, false, false, func() {}) }, "focusin:c"},
 		{func() { f.Click(byID("b"), 0, 0, false, false, func() {}) }, "focusout:c"},
+		{func() {
+			f.Scrolled()
+			f.Scrolled()
+			f.wait("the scroll event", func() bool { return !f.cur.jsSaw })
+		}, "scroll:#document"},
 	} {
 		c.do()
 		if got := logged(); got != c.want {

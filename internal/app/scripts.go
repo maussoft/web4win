@@ -481,3 +481,32 @@ func (b *Browser) FocusField(n *html.Node, focused bool) {
 		}
 	}
 }
+
+// resized tells the scripts of a new size of the viewport, but not of the
+// first one.
+func (t *Tab) resized(w, h float64) {
+	if t.js == nil || w == t.jsW && h == t.jsH {
+		return
+	}
+	first := t.jsW == 0
+	t.jsW, t.jsH = w, h
+	if !first {
+		js := t.js
+		t.b.win.Post(func() { js.DispatchWindow("resize") })
+	}
+}
+
+// Scrolled tells the scripts that the page scrolled, once for the moves
+// until they hear of it.
+func (b *Browser) Scrolled() {
+	t := b.cur
+	if t == nil || t.js == nil || t.jsSaw {
+		return
+	}
+	t.jsSaw = true
+	js, root := t.js, t.doc.Root
+	b.win.Post(func() {
+		t.jsSaw = false
+		js.Dispatch(root, "scroll", map[string]any{"bubbles": true})
+	})
+}
