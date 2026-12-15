@@ -6,9 +6,4 @@ css/css-shapes/shape-outside/shape-box/shape-outside-margin-box-border-radius-00
 css/css-shapes/shape-outside/shape-box/shape-outside-margin-box-border-radius-004.html
 css/css-shapes/shape-outside/shape-image/shape-image-023.html
 css/css-shapes/shape-outside/shape-image/shape-image-024.html
-css/css-shapes/shape-outside/supported-shapes/polygon/shape-outside-polygon-012.html
-css/css-shapes/shape-outside/supported-shapes/polygon/shape-outside-polygon-013.html
-css/css-shapes/shape-outside/supported-shapes/polygon/shape-outside-polygon-014.html
-css/css-shapes/shape-outside/supported-shapes/polygon/shape-outside-polygon-015.html
-css/css-shapes/shape-outside/supported-shapes/polygon/shape-outside-polygon-032.html
 css/css-shapes/spec-examples/shape-outside-008.html

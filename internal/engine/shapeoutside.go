@@ -337,7 +337,7 @@ func (fs *floatShape) rowsExtent(y0, y1 float64) (lo, hi float64) {
 		case ry0 >= y1:
 			d = ry0 - y1
 		}
-		if m == 0 && (ry1 <= y0 || ry0 >= y1) || d > m {
+		if m == 0 && (ry1 <= y0 || ry0 >= y1) || m > 0 && d >= m {
 			continue
 		}
 		reach := math.Sqrt(m*m - d*d)
@@ -358,12 +358,12 @@ func segsExtent(segs [][2]Point, m, y0, y1 float64) (lo, hi float64) {
 		if a.Y > b.Y {
 			a, b = b, a
 		}
-		if b.Y < y0-m || a.Y > y1+m {
+		if b.Y <= y0-m || a.Y >= y1+m {
 			continue
 		}
 		if b.Y == a.Y {
 			d := max(0, y0-a.Y, a.Y-y1)
-			if d <= m && (m > 0 || a.Y > y0 && a.Y < y1) {
+			if d < m || m == 0 && a.Y > y0 && a.Y < y1 {
 				r := math.Sqrt(m*m - d*d)
 				add(min(a.X, b.X), r)
 				add(max(a.X, b.X), r)
@@ -391,7 +391,7 @@ func segsExtent(segs [][2]Point, m, y0, y1 float64) (lo, hi float64) {
 				t0, t1 = t1, t0
 			}
 			t0, t1 = max(t0, 0), min(t1, m)
-			if t0 > t1 {
+			if t0 > t1 || t0 >= m {
 				return
 			}
 			q := slope * dir // dx/dt
