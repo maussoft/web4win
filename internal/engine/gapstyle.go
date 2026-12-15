@@ -45,12 +45,10 @@ func (l ruleList[T]) at(i, n int) (T, bool) {
 	if i < len(l.lead) {
 		return l.lead[i], true
 	}
-	// The trailing values take the last gaps, those that the leading
-	// ones leave.
-	t := len(l.trail)
-	if first := max(n-t, len(l.lead)); i >= first {
-		k := i - (n - t)
-		if k >= 0 && k < t {
+	// The trailing values take the last gaps, of those that the leading
+	// ones leave, from the first trailing value.
+	if first := max(n-len(l.trail), len(l.lead)); i >= first {
+		if k := i - first; k < len(l.trail) {
 			return l.trail[k], true
 		}
 		return zero, false
