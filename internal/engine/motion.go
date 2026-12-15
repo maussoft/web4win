@@ -471,8 +471,7 @@ func motionOffset(b *Box, bb Rect, o [3]float64) (matrix4, bool) {
 			mp = shapeMotionPath(sh, ref, bb)
 		} else if m.url == "" {
 			// The outline of the box itself, from its top left.
-			pts := roundPath(ref, refRad)
-			mp = motionPath{pts: append(pts, pts[0]), closed: true}
+			mp = roundMotionPath(ref, refRad)
 		} else if b.motion.url != nil {
 			ms := &motionSink{flattener: flattener{r: ref}}
 			walkPath(b.motion.url, ref, ms)
@@ -524,8 +523,7 @@ func shapeMotionPath(sh *basicShape, ref, bb Rect) motionPath {
 		if !ok {
 			return motionPath{}
 		}
-		pts := roundPath(ir, rad)
-		return motionPath{pts: append(pts, pts[0]), closed: true}
+		return roundMotionPath(ir, rad)
 	case "polygon":
 		paths, _ := sh.paths(ref)
 		if len(paths) == 0 || len(paths[0]) == 0 {
@@ -641,4 +639,20 @@ func svgShapePath(n *html.Node) []pathCmd {
 	}
 	cmds, _ := parsePathData(d)
 	return cmds
+}
+
+// roundMotionPath returns the outline of the rectangle r with the corners
+// rad as a path that starts where the top side starts, after the top left
+// corner, and runs clockwise.
+func roundMotionPath(r Rect, rad Radii) motionPath {
+	pts := roundPath(r, rad)
+	start := Point{r.X + fitRadii(rad, r)[0][0], r.Y}
+	best, bi := math.Inf(1), 0
+	for i, p := range pts {
+		if d := math.Hypot(p.X-start.X, p.Y-start.Y); d < best {
+			best, bi = d, i
+		}
+	}
+	pts = append(pts[bi:], pts[:bi]...)
+	return motionPath{pts: append(pts, pts[0]), closed: true}
 }
