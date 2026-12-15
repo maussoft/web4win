@@ -960,6 +960,11 @@ func (bd *builder) firstLetter(kids []*Box, parent *Box, fl *Style) ([]*Box, boo
 				// Punctuation alone is the first letter.
 				return kids, true
 			}
+			if k.st.preserveBreaks() {
+				if t := strings.TrimLeft(k.text, " \t"); t != "" && t[0] == '\n' {
+					return kids, true // a preserved line break ends the first line
+				}
+			}
 			pre, letter, post, ok := splitFirstLetter(k.text, langOf(k.st))
 			onlyPunct := false
 			if !ok {
@@ -1070,7 +1075,8 @@ func splitFirstLetter(text, lang string) (pre, letter, post string, ok bool) {
 	for i < len(rs) && (unicode.IsPunct(rs[i]) || i > start && typographicSpace(rs[i], true)) {
 		i = graphemeEnd(rs, i)
 	}
-	if i >= len(rs) || unicode.IsSpace(rs[i]) {
+	// A space is no letter, but a control character such as U+000B is.
+	if i >= len(rs) || strings.ContainsRune(" \t\n\r\f", rs[i]) || unicode.In(rs[i], unicode.Zs, unicode.Zl, unicode.Zp) {
 		return "", "", "", false
 	}
 	if l := i; l+1 < len(rs) && (lang == "nl" || strings.HasPrefix(lang, "nl-")) && (rs[l] == 'I' && rs[l+1] == 'J' || rs[l] == 'i' && rs[l+1] == 'j') {
