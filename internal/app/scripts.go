@@ -36,12 +36,31 @@ func (t *Tab) stopScripts() {
 	t.jsDirty = false
 }
 
-// layoutNow lays out the page now when scripts changed it, for scripts
-// that ask where things are.
+// layoutNow lays out the page now when scripts changed it, or paints it
+// when they scrolled a box, for scripts that ask where things are.
 func (t *Tab) layoutNow() {
-	if t.jsDirty && t.active() {
+	switch {
+	case !t.active():
+	case t.jsDirty:
 		t.b.Render(true)
+	case t.paintDue:
+		t.b.repaint()
 	}
+	t.paintDue = false
+}
+
+// repaintLater paints the page again soon, after scripts scrolled a box.
+func (t *Tab) repaintLater() {
+	if t.paintDue {
+		return
+	}
+	t.paintDue = true
+	t.b.win.Post(func() {
+		if t.paintDue && t.active() {
+			t.paintDue = false
+			t.b.repaint()
+		}
+	})
 }
 
 // scriptHost is what the scripts of a document have of the browser.
@@ -183,6 +202,72 @@ func (h *scriptHost) ScrollTo(x, y float64) {
 		h.t.layoutNow()
 		h.t.b.view.ScrollTo(y * h.t.scale())
 	}
+}
+
+// BoxScroll tells where scroll container n is scrolled to.
+func (h *scriptHost) BoxScroll(n *html.Node) (script.BoxScroll, bool) {
+	s := h.scroller(n)
+	if s == nil {
+		return script.BoxScroll{}, false
+	}
+	k := s.Scale()
+	return script.BoxScroll{X: s.X / k, Y: s.Y / k, MinX: s.MinX / k, MinY: s.MinY / k, MaxX: s.MaxX / k, MaxY: s.MaxY / k, W: s.R.W / k, H: s.R.H / k}, true
+}
+
+// ScrollBox scrolls scroll container n. The page is painted again later,
+// or when the scripts ask where things are.
+func (h *scriptHost) ScrollBox(n *html.Node, x, y float64) {
+	s := h.scroller(n)
+	if s == nil {
+		return
+	}
+	k := s.Scale()
+	if s.ScrollTo(x*k, y*k) {
+		h.t.repaintLater()
+		h.t.boxScrolled(n)
+	}
+}
+
+// ScrollIntoView scrolls the scroll containers around n, from the
+// innermost out, so that n shows in each.
+func (h *scriptHost) ScrollIntoView(n *html.Node, top bool) {
+	for a := n.Parent; a != nil; a = a.Parent {
+		s := h.scroller(a)
+		if s == nil {
+			continue
+		}
+		r, _, ok := h.t.b.view.Page().ElementRect(n)
+		if !ok {
+			return
+		}
+		x, y := s.X, s.Y+r.Bottom()-s.R.Bottom()
+		if top || r.H > s.R.H {
+			y = s.Y + r.Y - s.R.Y
+		}
+		if r.X < s.R.X || r.W > s.R.W {
+			x += r.X - s.R.X
+		} else if r.Right() > s.R.Right() {
+			x += r.Right() - s.R.Right()
+		}
+		if s.ScrollTo(x, y) {
+			h.t.repaintLater()
+			h.t.boxScrolled(a)
+		}
+	}
+}
+
+// scroller returns the scroll container of element n on the page shown,
+// laid out and painted first, or nil.
+func (h *scriptHost) scroller(n *html.Node) *engine.Scroller {
+	t := h.t
+	if !h.live() || !t.active() || n == nil {
+		return nil
+	}
+	t.layoutNow()
+	if p := t.b.view.Page(); p != nil {
+		return p.ScrollerOf(n)
+	}
+	return nil
 }
 
 func (h *scriptHost) Rect(n *html.Node) (x, y, w, hh float64, ok bool) {

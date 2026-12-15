@@ -69,14 +69,14 @@ type View struct {
 	OnKey        func(n *html.Node, down bool, k app.KeyEvent) bool
 	OnFocusField func(n *html.Node, focused bool)
 	OnScroll     func()
-	// OnWheelFrame scrolls the frame at x, y by dx, dy, and reports
-	// whether there was one that scrolled.
-	OnWheelFrame func(x, y, dx, dy float64) bool
-	// OnFrameBar handles the left button going down (0), the mouse
-	// moving (1) and the button going up (2) at x, y on a scroll bar of
-	// a frame, and reports whether it did.
-	OnFrameBar func(what int, x, y float64) bool
-	eatChar    bool // the scripts cancelled the key of the next WM_CHAR
+	// OnWheelAt scrolls the scroll container or frame at x, y by dx,
+	// dy, and reports whether there was one that scrolled.
+	OnWheelAt func(x, y, dx, dy float64) bool
+	// OnBar handles the left button going down (0), the mouse moving
+	// (1) and the button going up (2) at x, y on a scroll bar of a
+	// scroll container or a frame, and reports whether it did.
+	OnBar   func(what int, x, y float64) bool
+	eatChar bool // the scripts cancelled the key of the next WM_CHAR
 }
 
 // editBox is a native edit control over a text field.
@@ -178,7 +178,7 @@ func (v *View) events() {
 		lines := v.wheelAcc * wheelLines() / 120
 		if lines != 0 {
 			v.wheelAcc -= lines * 120 / max(1, wheelLines())
-			if !v.wheelFrame(uintptr(p.LParam), 0, -float64(lines)*v.lineStep()) {
+			if !v.wheelAt(uintptr(p.LParam), 0, -float64(lines)*v.lineStep()) {
 				v.scrollBy(0, -float64(lines)*v.lineStep())
 			}
 		}
@@ -186,7 +186,7 @@ func (v *View) events() {
 	})
 	on.Wm(wmMouseHWheel, func(p ui.Wm) uintptr {
 		delta := int(int16(p.WParam >> 16))
-		if !v.wheelFrame(uintptr(p.LParam), float64(delta)*v.lineStep()/40, 0) {
+		if !v.wheelAt(uintptr(p.LParam), float64(delta)*v.lineStep()/40, 0) {
 			v.scrollBy(float64(delta)*v.lineStep()/40, 0)
 		}
 		return 0
@@ -216,7 +216,7 @@ func (v *View) events() {
 			x, y := float64(pt.X), float64(pt.Y)
 			v.OnMouseMove(v.ElementAt(x, y), x, y, p.HasCtrl(), p.HasShift())
 		}
-		if v.OnFrameBar != nil && v.OnFrameBar(1, float64(pt.X), float64(pt.Y)) {
+		if v.OnBar != nil && v.OnBar(1, float64(pt.X), float64(pt.Y)) {
 			return
 		}
 		if v.pressed {
@@ -274,7 +274,7 @@ func (v *View) events() {
 		v.Hwnd().SetFocus()
 		v.Hwnd().SetCapture()
 		pt := p.Pos()
-		if v.OnFrameBar != nil && v.OnFrameBar(0, float64(pt.X), float64(pt.Y)) {
+		if v.OnBar != nil && v.OnBar(0, float64(pt.X), float64(pt.Y)) {
 			return
 		}
 		v.pressed, v.dragged = true, false
@@ -307,7 +307,7 @@ func (v *View) events() {
 	on.WmLButtonDown(func(p ui.WmMouse) { down(p, 1) })
 	on.WmLButtonDblClk(func(p ui.WmMouse) { down(p, 2) })
 	on.WmLButtonUp(func(p ui.WmMouse) {
-		if v.OnFrameBar != nil && v.OnFrameBar(2, 0, 0) || !v.pressed {
+		if v.OnBar != nil && v.OnBar(2, 0, 0) || !v.pressed {
 			win.ReleaseCapture() // also after a click on the bar of a frame
 			return
 		}
@@ -454,16 +454,16 @@ func (v *View) scrollBy(dx, dy float64) {
 	}
 }
 
-// wheelFrame scrolls the frame under the mouse, at the point on the
-// screen in lParam of a wheel message, by dx, dy. It reports whether a
-// frame scrolled.
-func (v *View) wheelFrame(lParam uintptr, dx, dy float64) bool {
-	if v.OnWheelFrame == nil || v.Page() == nil || len(v.Page().Frames) == 0 {
+// wheelAt scrolls the scroll container or frame under the mouse, at the
+// point on the screen in lParam of a wheel message, by dx, dy. It
+// reports whether one scrolled.
+func (v *View) wheelAt(lParam uintptr, dx, dy float64) bool {
+	if p := v.Page(); v.OnWheelAt == nil || p == nil || len(p.Frames)+len(p.Scrollers) == 0 {
 		return false
 	}
 	pt := win.POINT{X: int32(int16(lParam)), Y: int32(int16(lParam >> 16))}
 	v.Hwnd().ScreenToClientPt(&pt)
-	if !v.OnWheelFrame(float64(pt.X), float64(pt.Y), dx, dy) {
+	if !v.OnWheelAt(float64(pt.X), float64(pt.Y), dx, dy) {
 		return false
 	}
 	v.updateHover(pt)

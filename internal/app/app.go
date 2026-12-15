@@ -35,7 +35,7 @@ type Browser struct {
 	closed  []fetch.Request // of closed tabs, to open again
 	ctxTab  *Tab            // of the tab menu
 
-	drag      *frameDrag // see FrameBarDown
+	drag      *frameDrag // see BarDown
 	inField   bool       // a text field of the page reports a key, see Key
 	clearLate bool       // and the scripts changed the values meanwhile
 }
@@ -166,7 +166,7 @@ func (b *Browser) Render(keepScroll bool) {
 		return
 	}
 	b.view.FlushEdits()
-	t.jsDirty = false
+	t.jsDirty, t.paintDue = false, false
 	w, h := b.view.Size()
 	if w <= 0 || h <= 0 {
 		return

@@ -240,7 +240,7 @@ func (v *view) wheel(dx, dy float64, steps, ctrl, shift bool) {
 	if steps {
 		by = 3 * v.lineStep()
 	}
-	if v.mx < 0 || !v.w.b.ScrollFrame(v.mx, v.my, math.Round(dx*by), math.Round(dy*by)) {
+	if v.mx < 0 || !v.w.b.ScrollAt(v.mx, v.my, math.Round(dx*by), math.Round(dy*by)) {
 		v.scrollBy(math.Round(dx*by), math.Round(dy*by))
 	}
 	v.updateHover(v.mx, v.my)
@@ -249,7 +249,7 @@ func (v *view) wheel(dx, dy float64, steps, ctrl, shift bool) {
 // mouseDown handles the left button going down for the nth time in a
 // row: a double click selects a word, a triple click a paragraph.
 func (v *view) mouseDown(x, y float64, n int) {
-	if v.w.b.FrameBarDown(x, y) {
+	if v.w.b.BarDown(x, y) {
 		return
 	}
 	v.pressed, v.dragged = true, false
@@ -274,7 +274,7 @@ func (v *view) mouseDown(x, y float64, n int) {
 func (v *view) mouseMove(x, y float64) {
 	v.mx, v.my = x, y
 	switch {
-	case v.w.b.FrameBarDrag(x, y):
+	case v.w.b.BarDrag(x, y):
 	case v.pressed:
 		if far := 4 * v.w.Scale(); math.Abs(x-v.downX) > far || math.Abs(y-v.downY) > far {
 			v.dragged = true
@@ -299,7 +299,7 @@ func (v *view) mouseMove(x, y float64) {
 }
 
 func (v *view) mouseUp(x, y float64, ctrl, shift bool) {
-	if v.w.b.FrameBarUp() {
+	if v.w.b.BarUp() {
 		return
 	}
 	click := v.pressed && !v.dragged
