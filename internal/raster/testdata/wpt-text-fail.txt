@@ -1,5 +1,4 @@
 # The reftests of css/css-text in the Web Platform Tests that fail, see runWPT.
-css/css-text/bidi/bidi-lines-002.html
 css/css-text/hanging-punctuation/hanging-punctuation-allow-end-001.xht
 css/css-text/hanging-punctuation/hanging-punctuation-first-ascii-quote.html
 css/css-text/hanging-punctuation/hanging-punctuation-force-end-001.xht
