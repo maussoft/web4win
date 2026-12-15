@@ -13,7 +13,7 @@ import (
 // Counter Styles 3 defines it. One that extends a predefined style has
 // that style in base, whose algorithm formatCounter has, and no system.
 type counterStyle struct {
-	system   string // cyclic, fixed, symbolic, alphabetic, numeric, additive, or longhand or ethiopic for the complex predefined styles
+	system   string // cyclic, fixed, symbolic, alphabetic, numeric, additive, or hebrew, longhand or ethiopic for the complex predefined styles
 	base     string
 	first    int // of a fixed system
 	symbols  []string
@@ -480,7 +480,7 @@ func (bd *builder) counterRepr(n int, style string, depth int) string {
 // positive one in the negative symbols.
 func (cs *counterStyle) usesNegative() bool {
 	switch cs.system {
-	case "symbolic", "alphabetic", "numeric", "additive", "longhand", "ethiopic":
+	case "symbolic", "alphabetic", "numeric", "additive", "longhand", "ethiopic", "hebrew":
 		return true
 	case "":
 		switch cs.base {
@@ -550,6 +550,22 @@ func (cs *counterStyle) generate(n int) (string, bool) {
 			out = append(out, syms[n%l])
 		}
 		return reverseJoin(out), true
+	case "hebrew":
+		if n < 1 {
+			return "", false
+		}
+		add := *cs
+		add.system = "additive"
+		s := ""
+		if n >= 1000 {
+			s, _ = add.generate(n / 1000)
+			s += "׳"
+		}
+		if n%1000 > 0 {
+			r, _ := add.generate(n % 1000)
+			s += r
+		}
+		return s, true
 	case "longhand":
 		return cs.long.format(n), true
 	case "ethiopic":

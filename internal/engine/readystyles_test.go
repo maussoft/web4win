@@ -14,7 +14,9 @@ func TestReadyCounterStyles(t *testing.T) {
 	}{
 		{"thai", 105, "๑๐๕"},
 		{"hebrew", 15, "טו"},
-		{"hebrew", 11000, "11000"},
+		{"hebrew", 10999, "י׳תתקצט"},
+		{"hebrew", 999999, "תתקצט׳תתקצט"},
+		{"hebrew", 1000000, "1000000"},
 		{"hiragana", 49, "ああ"},
 		{"cjk-earthly-branch", 13, "一三"},
 		{"simp-chinese-informal", 0, "零"},

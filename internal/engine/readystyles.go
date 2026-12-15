@@ -36,10 +36,11 @@ var readyCounterStyles = sync.OnceValue(func() map[string]*counterStyle {
 	cjk.suffix = "、"
 	m["cjk-decimal"] = cjk
 
-	heb := style("additive", nil)
-	heb.ranges = [][2]int{{1, 10999}}
-	for _, p := range strings.Split("10000 י׳,9000 ט׳,8000 ח׳,7000 ז׳,6000 ו׳,5000 ה׳,4000 ד׳,3000 ג׳,2000 ב׳,1000 א׳,"+
-		"400 ת,300 ש,200 ר,100 ק,90 צ,80 פ,70 ע,60 ס,50 נ,40 מ,30 ל,20 כ,"+
+	// Hebrew to a higher range than its rule, as the spec allows: the
+	// thousands are written as a number of their own with a geresh.
+	heb := style("hebrew", nil)
+	heb.ranges = [][2]int{{1, 999999}}
+	for _, p := range strings.Split("400 ת,300 ש,200 ר,100 ק,90 צ,80 פ,70 ע,60 ס,50 נ,40 מ,30 ל,20 כ,"+
 		"19 יט,18 יח,17 יז,16 טז,15 טו,10 י,9 ט,8 ח,7 ז,6 ו,5 ה,4 ד,3 ג,2 ב,1 א", ",") {
 		w, s, _ := strings.Cut(p, " ")
 		heb.weights = append(heb.weights, atoi(w))
