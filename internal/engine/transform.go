@@ -589,6 +589,9 @@ func paintMatrix(b *Box) (matrix4, bool) {
 	}
 	dx, dy := translation(b)
 	bb := b.borderBox()
+	if b.tfRef != nil {
+		bb = *b.tfRef
+	}
 	bb.X, bb.Y = bb.X-dx, bb.Y-dy
 	rb := refBox(b, bb)
 	var offset func(o [3]float64) (matrix4, bool)

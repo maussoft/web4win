@@ -1116,12 +1116,22 @@ func (l *layouter) tableRows(t *Box) {
 			}
 		}
 		if extra := hh - total; extra > 0 {
+			// In proportion to their heights, when not all are empty.
+			sum := 0.0
+			for i, h := range heights {
+				if !g.rowGone[i] && (auto == 0 || !fixed[i]) {
+					sum += h
+				}
+			}
 			for i := range heights {
 				switch {
 				case g.rowGone[i]:
+				case auto > 0 && fixed[i]:
+				case sum > 0:
+					heights[i] += extra * heights[i] / sum
 				case auto == 0:
 					heights[i] += extra / float64(n)
-				case !fixed[i]:
+				default:
 					heights[i] += extra / float64(auto)
 				}
 			}

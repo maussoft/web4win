@@ -238,6 +238,7 @@ func (d *Document) layoutForeign(c *xhtml.Node, styles map[*xhtml.Node]*nodeStyl
 		b.placed = true
 		l.layoutAbsolute(b)
 		absInColumns(b)
+		tfAbs(b)
 	}
 	l.stickyOffsets(rb)
 	translations(rb)

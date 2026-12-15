@@ -129,6 +129,7 @@ type mcSeg struct {
 	trimStart, trimEnd bool
 	h                  float64 // the height of the columns it is cut into
 	over               float64 // how far boxes without content reach that overflow a box of a definite height
+	loose              bool    // breaks go where orphans and widows avoid them, see mcRows
 }
 
 // startTrim returns how much text-box-trim trims from the content of a
@@ -489,7 +490,7 @@ func (c *mcCollect) lineTrim(b *Box, i int, start bool) (float64, bool) {
 
 // child adds the units of k, a child of b in the flow that the columns cut.
 func (c *mcCollect) child(b, k *Box) {
-	k.colFrags, k.repeats, k.repeatOff = nil, nil, false
+	k.colFrags, k.repeats, k.repeatOff, k.tfFrags, k.tfCol = nil, nil, false, nil, nil
 	k.colDX, k.colDY = 0, 0
 	if k.outOfFlow() || k == b.legend && b.mcol != nil {
 		return // the legend of a fieldset is in its border
@@ -511,14 +512,17 @@ func (c *mcCollect) child(b, k *Box) {
 	// A forced break in the overflow of a box, below where it ends,
 	// is not between boxes of the flow that the columns cut: the
 	// content after the box is above it.
-	over := b.mcol != c.m && r.Y >= b.borderBox().Bottom()-mcEps
+	over := b.mcol != c.m && r.Y >= b.borderBox().Bottom()-mcEps && r.Y > b.borderBox().Y+mcEps
 	if forcedBreak(k.st.Cols.Before) && !over {
 		c.pendForce = true
 	}
 	if avoidBreak(k.st.Cols.Before) {
 		c.pendAvoid = true
 	}
-	c.pendTop = min(c.pendTop, r.Y)
+	if !k.gapTop {
+		// Not where the columns pushed its content from, see expandRows.
+		c.pendTop = min(c.pendTop, r.Y)
+	}
 	if c.pendForce && b.kind == kBlock {
 		// The margin after a forced break is kept (CSS Fragmentation
 		// 3, 5.2).
@@ -564,6 +568,9 @@ func (c *mcCollect) child(b, k *Box) {
 			c.cbot = r.Bottom()
 		}
 		c.collect(k)
+		if k.kind == kTable && seg == len(c.segs) {
+			c.tableGrid(k, n)
+		}
 		c.cbot = cbot
 		c.clipUnits(k, seg0, n0, end0)
 		if seg == len(c.segs) && n == len(c.seg().units) {
@@ -604,6 +611,28 @@ func (c *mcCollect) child(b, k *Box) {
 	if avoidBreak(k.st.Cols.After) {
 		c.pendAvoid = true
 	}
+}
+
+// tableGrid adds the box of table k between its captions, when no rows
+// are in it, to its units from the n-th on: it breaks anywhere, and is
+// not a margin between them.
+func (c *mcCollect) tableGrid(k *Box, n int) {
+	r := k.borderBox()
+	top, bot := r.Y+k.capTop, r.Bottom()-k.capBottom
+	s := c.seg()
+	if bot <= top+mcEps || n == len(s.units) {
+		return
+	}
+	i := len(s.units)
+	for j, u := range s.units[n:] {
+		if u.top < bot-mcEps && u.bot > top+mcEps {
+			return
+		}
+		if u.breakY >= bot-mcEps && i == len(s.units) {
+			i = n + j
+		}
+	}
+	s.units = slices.Insert(s.units, i, mcUnit{top: top, bot: bot, breakY: top, kind: uSoft})
 }
 
 // glueEnd keeps the bottom border and padding of k with its last
@@ -754,7 +783,8 @@ func blockClipEnd(k *Box) (float64, bool) {
 func (c *mcCollect) parallel(b *Box, items []*Box) {
 	type span struct {
 		top, bot float64
-		n        int // the units in it
+		n        int  // the units in it
+		keep     bool // orphans and widows avoid a break before it
 	}
 	var spans []span
 	var forced []float64
@@ -770,25 +800,30 @@ func (c *mcCollect) parallel(b *Box, items []*Box) {
 		first := true
 		for _, s := range sub.segs {
 			for _, u := range s.units {
-				if first {
+				if first && k.laneBreak&1 != 0 {
+					first = false
+				} else if first && u.breakY <= top+mcEps {
 					force, avoid, first = force || u.forced, avoid || u.avoid, false
-				} else if u.forced {
+				} else if first = false; u.forced {
 					forced = append(forced, u.breakY)
 				}
 				switch {
-				case u.kind == uLine && u.line > 0 && (u.line < u.orphans || u.lines-u.line < u.widow) && len(spans) > 0:
-					// Orphans and widows keep it with the line before.
-					spans[len(spans)-1].bot = max(spans[len(spans)-1].bot, u.bot)
+				case u.kind == uLine && u.line > 0 && (u.line < u.orphans || u.lines-u.line < u.widow) && len(spans) > 0 && u.top <= spans[len(spans)-1].bot+mcEps:
+					// Orphans and widows keep it with the line before,
+					// unless the columns pushed it from there already,
+					// see expandRows. They give way before break-before
+					// and break-after do.
+					spans = append(spans, span{u.top, u.bot, 2, true})
 				case u.kind != uSoft && u.bot > u.top+mcEps:
 					n := 1
 					if u.kind != uMono {
 						n = 2
 					}
-					spans = append(spans, span{u.top, u.bot, n})
+					spans = append(spans, span{u.top, u.bot, n, false})
 				}
 			}
 		}
-		after, avoidAfter = after || sub.pendForce, avoidAfter || sub.pendAvoid
+		after, avoidAfter = after || sub.pendForce && k.laneBreak&2 == 0, avoidAfter || sub.pendAvoid
 		c.clones = append(c.clones, sub.clones...)
 	}
 	c.pendForce = c.pendForce || force
@@ -819,6 +854,8 @@ func (c *mcCollect) parallel(b *Box, items []*Box) {
 		}
 		if s.top > top+mcEps {
 			add(top, s.top, uSoft)
+		} else if s.keep {
+			c.pendAvoid = true
 		}
 		add(s.top, s.bot, uMono)
 		if s.n == 1 && bot > s.bot+mcEps {
@@ -958,7 +995,7 @@ func (s *mcSeg) columns(h float64) ([]float64, float64, int) {
 	// earlier line of its block when orphans and widows ask for it and
 	// that can be, and whether they allow it.
 	lineBreak := func(i int, u mcUnit) (float64, bool) {
-		if u.kind != uLine || u.lines <= 1 || len(starts) == s.discardAt {
+		if u.kind != uLine || u.lines <= 1 || len(starts) == s.discardAt || s.loose {
 			return u.breakY, true // what is discarded does not count
 		}
 		j := u.line
@@ -982,7 +1019,9 @@ func (s *mcSeg) columns(h float64) ([]float64, float64, int) {
 			}
 		}
 		if j < u.line {
-			if y := s.lineAt(i, j).breakY; y > start+mcEps {
+			// Not where break-before or break-after avoid a break:
+			// that is worse than orphans or widows.
+			if y := s.lineAt(i, j).breakY; y > start+mcEps && !s.avoidAt(y) {
 				return y, true
 			}
 			return u.breakY, false
@@ -1008,6 +1047,12 @@ func (s *mcSeg) columns(h float64) ([]float64, float64, int) {
 				newCol(s.units[j].breakY, more)
 				i = j - 1
 				continue
+			}
+			if breaks {
+				// A taller column that takes the box saves the break.
+				if more := u.bot - lim(u.bot); more > mcEps {
+					need = min(need, more)
+				}
 			}
 			bad++
 		}
@@ -1067,6 +1112,16 @@ func (s *mcSeg) columns(h float64) ([]float64, float64, int) {
 		newCol(at, s.end-lim(s.end))
 	}
 	return starts, need, bad
+}
+
+// avoidAt tells that break-before or break-after avoid a break at y.
+func (s *mcSeg) avoidAt(y float64) bool {
+	for _, u := range s.units {
+		if u.avoid && math.Abs(u.breakY-y) <= mcEps {
+			return true
+		}
+	}
+	return false
 }
 
 // lineAt returns the unit of line j of the block of line unit i, which
@@ -1349,6 +1404,7 @@ func (l *layouter) layoutMulticol(b *Box, cssH float64, mc *margins, fl *floats)
 		// Relative positioning moves the boxes after the columns
 		// break them.
 		relShift(b, -1)
+		l.expandRows(b, ctx)
 		c := mcCollect{pendTop: math.Inf(1), m: m, l: l, owner: b}
 		c.segs = []mcSeg{{start: b.y, end: b.y}}
 		c.collect(b)
@@ -1663,6 +1719,16 @@ func (l *layouter) mcRows(b *Box, m *multicol, segs []mcSeg, cssH, avail float64
 				if h > room {
 					h = room
 					starts, _, _ = s.columns(h)
+				}
+				if !endsRow(starts) && !wrap && !cut {
+					// Breaks that orphans and widows avoid are better
+					// than columns after the last.
+					s.loose = true
+					if loose, _, _ := s.columns(h); len(loose) < len(starts) {
+						starts = loose
+					} else {
+						s.loose = false
+					}
 				}
 			}
 			if st.Clamp.On && st.Clamp.discard && len(starts) > n && math.IsInf(r.discard, 1) {
@@ -2045,6 +2111,8 @@ func (p *mcPlacer) flow(k *Box) {
 		// A spanner goes in its own piece, and what follows it after it.
 		c0, c1 = i, i
 		defer func() { p.after = i + 1 }()
+	} else if p.nested == 0 && k.st.Transforms != [4]string{} {
+		p.transformed(k)
 	}
 	if monolithic(k) {
 		c := p.pieces[c0]
@@ -2115,7 +2183,7 @@ func (p *mcPlacer) flow(k *Box) {
 				f.bottom = p.pieces[i+1].s + c.dy
 				// Margins truncated at the break do not take it past
 				// that end.
-				if end := c.s + c.dy - c.te + c.trim + c.h - p.cloneAround(k, false); breaksAsBlock(k) && end > f.bottom {
+				if end := c.s + c.dy - c.te + c.trim + c.h - p.cloneAround(k, false); (breaksAsBlock(k) || tablePart(k, p.pieces[i+1].s)) && end > f.bottom {
 					f.grow, f.bottom = end-f.bottom, end
 				} else if e := contentEnd(k, p.pieces[i+1].s); breaksAsBlock(k) && !math.IsInf(e, -1) {
 					f.bottom = max(end, min(f.bottom, e+c.dy))

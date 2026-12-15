@@ -208,6 +208,9 @@ func (p *painter) place(pl plane3D) {
 	if l := pl.ops; len(l) > 0 && l[0].Kind == OpLayer && l[0].Width == 0 && layerEnds(l) == len(l)-1 {
 		pl.ops = nil // faded away
 	}
+	if pl.box.tfRef != nil {
+		pl.ops = simplifyClips(pl.ops)
+	}
 	if flat {
 		out, ok = p.transformOps(pl.ops, t)
 	} else {
@@ -664,4 +667,50 @@ func scaleOps(ops []Op, k, dx, dy float64) []Op {
 		out[i] = op
 	}
 	return out
+}
+
+// simplifyClips drops from ops the fills of rectangles that the clips
+// around them hide, and the clips that only cut such fills, which are
+// cut instead: what a column of a transformed box that the columns break
+// paints is then often a single fill, which maps with sharp edges.
+func simplifyClips(ops []Op) []Op {
+	out, _ := clipRun(ops, 0, Rect{-1e9, -1e9, 2e9, 2e9})
+	return out
+}
+
+// clipRun simplifies ops from i on, in a clip to r, up to the OpUnclip
+// that ends it, and returns them and where that is.
+func clipRun(ops []Op, i int, r Rect) ([]Op, int) {
+	var out []Op
+	for ; i < len(ops); i++ {
+		op := ops[i]
+		switch {
+		case op.Kind == OpUnclip:
+			return out, i
+		case op.Kind == OpClip && op.Pts == nil && op.Radius == 0:
+			in, j := clipRun(ops, i+1, op.R.Intersect(r))
+			i = j
+			plain := true
+			for _, o := range in {
+				plain = plain && o.Kind == OpFill && o.Radius == 0
+			}
+			if !plain {
+				out = append(out, op)
+				out = append(out, in...)
+				out = append(out, Op{Kind: OpUnclip})
+				continue
+			}
+			for _, o := range in {
+				o.R = o.R.Intersect(op.R)
+				out = append(out, o)
+			}
+		case op.Kind == OpFill && op.Radius == 0:
+			if c := op.R.Intersect(r); c.W > 0 && c.H > 0 {
+				out = append(out, op)
+			}
+		default:
+			out = append(out, op)
+		}
+	}
+	return out, i
 }
