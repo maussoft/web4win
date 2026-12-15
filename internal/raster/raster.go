@@ -978,7 +978,7 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
 				if c.alpha > 0 && c.blend != "" {
 					blendOnto(target(), r, c.layer.(*image.RGBA64), c.blend, float64(c.alpha)/255)
 				} else if c.alpha > 0 {
-					draw.DrawMask(target(), r, c.layer, r.Min, mask, r.Min, draw.Over)
+					overLayer(target(), r, c.layer.(*image.RGBA64), mask)
 				}
 			}
 		case engine.OpFill:
@@ -1392,6 +1392,41 @@ func copyBelow(l *image.RGBA64, src image.Image) {
 func fillMask(dst *image.Alpha, r image.Rectangle, m *image.Alpha, mp image.Point) {
 	for y := r.Min.Y; y < r.Max.Y; y++ {
 		copy(dst.Pix[dst.PixOffset(r.Min.X, y):][:r.Dx()], m.Pix[m.PixOffset(mp.X, mp.Y+y-r.Min.Y):])
+	}
+}
+
+// overLayer puts the layer src over dst in r through the mask m. On an
+// 8-bit dst with a uniform mask its channels are rounded to 8 bits, not
+// cut, so that a colour drawn over another in the layer comes out as it
+// would drawn on dst.
+func overLayer(dst draw.Image, r image.Rectangle, src *image.RGBA64, m image.Image) {
+	d, ok := dst.(*image.RGBA)
+	u, uok := m.(*image.Uniform)
+	if !ok || !uok {
+		draw.DrawMask(dst, r, src, r.Min, m, r.Min, draw.Over)
+		return
+	}
+	r = r.Intersect(d.Rect).Intersect(src.Rect)
+	_, _, _, ma := u.C.RGBA()
+	if ma == 0 {
+		return
+	}
+	for y := r.Min.Y; y < r.Max.Y; y++ {
+		si, di := src.PixOffset(r.Min.X, y), d.PixOffset(r.Min.X, y)
+		for x := r.Min.X; x < r.Max.X; x, si, di = x+1, si+8, di+4 {
+			var c [4]uint32
+			for k := range 4 {
+				c[k] = (uint32(src.Pix[si+2*k])<<8 | uint32(src.Pix[si+2*k+1])) * ma / 0xffff
+			}
+			if c[3] == 0 {
+				continue
+			}
+			a := 0xffff - c[3]
+			for k := range 4 {
+				v := uint32(d.Pix[di+k])*0x101*a/0xffff + c[k]
+				d.Pix[di+k] = uint8((v*0xff + 0x7fff) / 0xffff)
+			}
+		}
 	}
 }
 
