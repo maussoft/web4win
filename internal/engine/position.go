@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"math"
 	"strings"
 
 	"github.com/maussoft/web4win/internal/css"
@@ -312,12 +313,17 @@ func inlineCB(p *Box, single bool) (Rect, []colPiece, bool) {
 	var rects []Rect
 	var pieces []colPiece
 	add := func(k *Box) {
+		rs := k.spanRects
 		if single && len(k.colPieces) > 0 && len(k.colRects) == len(k.spanRects) {
-			rects = append(rects, k.colRects...)
-			pieces = k.colPieces
-			return
+			rs, pieces = k.colRects, k.colPieces
 		}
-		rects = append(rects, k.spanRects...)
+		for i, r := range rs {
+			// The empty piece after a block in it is not a fragment.
+			if s := k.spanRects[i]; k.noStart && s.W == 0 && s.H == 0 && k != p {
+				continue
+			}
+			rects = append(rects, r)
+		}
 	}
 	root := p.parent
 	for root != nil && (root.kind == kInline || root.node == nil) && root.parent != nil {
@@ -328,6 +334,19 @@ func inlineCB(p *Box, single bool) (Rect, []colPiece, bool) {
 		for _, k := range b.kids {
 			if k.kind == kInline && k.node == p.node && p.node != nil || k == p {
 				add(k)
+				continue
+			}
+			if r := k.relOf; r != nil && r.node == p.node && p.node != nil {
+				// The lines of a block in it are fragments of it too.
+				for _, ln := range k.lines {
+					x0, x1 := math.Inf(1), math.Inf(-1)
+					for _, f := range ln.frags {
+						x0, x1 = min(x0, f.x), max(x1, f.x+f.w)
+					}
+					if x0 <= x1 {
+						rects = append(rects, Rect{x0, ln.y, x1 - x0, ln.h})
+					}
+				}
 				continue
 			}
 			if k.kind == kInline || k.node == nil && k.kind == kBlock {

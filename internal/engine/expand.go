@@ -36,6 +36,9 @@ func (l *layouter) expandIn(root, b *Box, ctx *fragCtx) {
 			}
 		}
 		slices.SortStableFunc(items, func(x, y *Box) int { return cmp.Compare(x.borderBox().Y, y.borderBox().Y) })
+		if b.kind == kGrid {
+			growIntoGaps(b, items, ctx)
+		}
 		var rows [][]*Box
 		for i := 0; i < len(items); {
 			j, bot := i+1, items[i].borderBox().Bottom()
@@ -73,6 +76,117 @@ func (l *layouter) expandIn(root, b *Box, ctx *fragCtx) {
 			l.expandIn(root, k, ctx)
 		}
 	}
+}
+
+// growIntoGaps lets the row after a row gap of grid c that a column break
+// truncates grow up into the gap where an item spans the gap: the rest of
+// that item after the break is in the row (CSS Gap Decorations 1, 3.6).
+// The items that start in the row move up to the break, and those
+// stretched grow by that.
+func growIntoGaps(c *Box, items []*Box, ctx *fragCtx) {
+	rows := gridRows(c)
+	for i := 1; i < len(rows); i++ {
+		end, top := rows[i-1][1], rows[i][0]
+		if top <= end+mcEps {
+			continue
+		}
+		spans := false
+		for _, k := range items {
+			if r := k.marginBox(); r.Y < end-mcEps && r.Bottom() > top+mcEps {
+				spans = true
+			}
+		}
+		if !spans {
+			continue
+		}
+		// The break at the start of the gap or in it.
+		fr := ctx.at(end)
+		at := fr.top
+		if at < end-mcEps {
+			at = fr.bot
+		}
+		if at > top-mcEps {
+			continue
+		}
+		d := top - at
+		truncated := true
+		for _, k := range items {
+			if r := k.marginBox(); r.Y < end-mcEps && r.Bottom() > top+mcEps {
+				truncated = truncateSubgridGap(k, at) && truncated
+			}
+		}
+		for _, k := range items {
+			if y := k.marginBox().Y; y >= top-mcEps && y < rows[i][1]-mcEps {
+				truncated = false // they grow the row
+			}
+		}
+		last := rows[len(rows)-1][1]
+		for _, k := range items {
+			y := k.marginBox().Y
+			if truncated {
+				// Only subgrids span the gap, which they truncate, and no
+				// item starts in the row after it: the rows after it move
+				// up, and in a grid of a definite height the items of the
+				// last row reach its end.
+				if y >= top-mcEps {
+					shift(k, 0, -d)
+					if !c.st.Height.Auto && math.Abs(k.marginBox().Bottom()+d-last) <= mcEps && stretched(k, c) && !monolithic(k) {
+						k.h += d
+						forgetFlexLayouts(k)
+					}
+				}
+				continue
+			}
+			if y < top-mcEps || y >= rows[i][1]-mcEps {
+				continue
+			}
+			shift(k, 0, -d)
+			if stretched(k, c) && !monolithic(k) {
+				k.h += d
+				forgetFlexLayouts(k)
+			}
+		}
+	}
+}
+
+// truncateSubgridGap drops the part of the row gap of subgrid k after a
+// column break at y that goes through it, as a subgrid truncates its own
+// gaps: its rows and items after the gap move up, and it gets shorter.
+// Where an item of it spans the gap, its row grows into it instead, see
+// growIntoGaps.
+func truncateSubgridGap(k *Box, at float64) bool {
+	g := k.gridLast
+	if k.kind != kGrid || g == nil || !g.ax[1].subgrid || !g.rowAxis[1] || g.revAxis[1] || k.lineT != nil {
+		return false
+	}
+	rows := gridRows(k)
+	i := 1
+	for i < len(rows) && !(rows[i-1][1] <= at+mcEps && rows[i][0] > at+mcEps) {
+		i++
+	}
+	if i == len(rows) {
+		return false
+	}
+	y0, y := rows[i-1][1], rows[i][0]
+	d := y - at
+	for _, c := range k.kids {
+		if r := c.marginBox(); !c.outOfFlow() && r.Y < y0-mcEps && r.Bottom() > y+mcEps {
+			return false
+		}
+	}
+	for i := range g.ax[1].tracks {
+		if t := g.ax[1].tracks[i]; k.y+t.pos >= y-mcEps {
+			t.pos -= d
+		}
+	}
+	for _, c := range k.kids {
+		if !c.outOfFlow() && c.marginBox().Y >= y-mcEps {
+			shift(c, 0, -d)
+		}
+	}
+	k.h -= d
+	k.contentH -= d
+	return true
 }
 
 // expandRow grows the row of items of container c where the columns push
@@ -223,12 +337,31 @@ func (l *layouter) expandLanes(root, c *Box, items []*Box, ctx *fragCtx) {
 	endC := marginEnd(c)
 	end := bot
 	for _, lane := range lanes {
-		d := 0.0 // how far the items moved so far
+		d := 0.0  // how far the items moved so far
+		up := 0.0 // and up, by truncated gaps
 		for i, k := range lane {
 			if d > 0 {
 				shift(k, 0, d)
 			}
+			if up < 0 {
+				moveFlexItem(c, k, up)
+			}
 			r := k.borderBox()
+			if i > 0 && len(lanes) > 1 {
+				// A gap before it that a column break truncates is
+				// truncated in its line only.
+				pb, y := lane[i-1].marginBox().Bottom(), k.marginBox().Y
+				fr := ctx.at(pb)
+				at := fr.top
+				if at < pb-mcEps {
+					at = fr.bot
+				}
+				if y > pb+mcEps && at < y-mcEps {
+					moveFlexItem(c, k, at-y)
+					up += at - y
+					r = k.borderBox()
+				}
+			}
 			if i > 0 && len(lanes) > 1 && (forcedBreak(k.st.Cols.Before) || forcedBreak(lane[i-1].st.Cols.After)) {
 				// A forced break between them breaks their line only,
 				// not the others, see mcCollect.parallel.
@@ -293,6 +426,24 @@ func (l *layouter) expandLanes(root, c *Box, items []*Box, ctx *fragCtx) {
 	}
 	if end > bot+mcEps {
 		openGap(root, bot, end-bot, c, items, endC)
+	}
+}
+
+// moveFlexItem moves item k of flex container c down by dy, and its place
+// for the gap decorations of c with it.
+func moveFlexItem(c, k *Box, dy float64) {
+	shift(k, 0, dy)
+	if f := c.flexGaps; f != nil && !f.row {
+		if f.mainRev {
+			dy = -dy
+		}
+		for li := range f.lines {
+			ln := &f.lines[li]
+			if i := slices.Index(ln.boxes, k); i >= 0 && i < len(ln.items) {
+				ln.items[i][0] += dy
+				ln.items[i][1] += dy
+			}
+		}
 	}
 }
 

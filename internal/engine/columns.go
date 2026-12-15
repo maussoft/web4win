@@ -323,7 +323,16 @@ func (c *mcCollect) collect(b *Box) {
 				j++
 			}
 			rowsTo(items[i].borderBox().Y)
+			// A break before them goes at the top of their row: the
+			// margins of grid items are not truncated.
+			for _, r := range rows {
+				if y := items[i].borderBox().Y; r[0] <= y+mcEps && y < r[1]-mcEps {
+					c.pendTop = min(c.pendTop, r[0])
+				}
+			}
+			rowEnd := bot
 			for len(empty) > 0 && empty[0][0] < bot-mcEps {
+				rowEnd = max(rowEnd, empty[0][1])
 				empty = empty[1:]
 			}
 			if j == i+1 {
@@ -332,6 +341,11 @@ func (c *mcCollect) collect(b *Box) {
 				c.parallel(b, items[i:j])
 			}
 			i = j
+			// The rest of their row below them is content too, which
+			// breaks anywhere.
+			if rowEnd > bot+mcEps && (i == len(items) || items[i].borderBox().Y >= rowEnd-mcEps) {
+				c.add(mcUnit{top: bot, bot: rowEnd, kind: uSoft})
+			}
 		}
 		return
 	}
@@ -2911,6 +2925,9 @@ func absCB(b *Box) *Box {
 	fixed := b.st.Position == "fixed" || b.st.fixedIn
 	for p := next(b); p != nil; p = next(p) {
 		if !fixed && p.st.positioned() || p.containsFixed() {
+			if p.relOf != nil && !p.containsFixed() {
+				return p.relOf
+			}
 			return p
 		}
 	}

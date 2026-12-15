@@ -715,6 +715,7 @@ func (l *layouter) layoutFlexSized(c *Box, cssH, pctH float64) {
 				m = mainOrigin + mainSize - p - size
 			}
 			fgl.items = append(fgl.items, [2]float64{p, p + size})
+			fgl.boxes = append(fgl.boxes, k)
 			p += size + gap
 			mb := k.marginBox()
 			if row {
