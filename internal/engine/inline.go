@@ -4047,7 +4047,7 @@ func (l *layouter) markerStyle(st *Style, ua bool, part int) *Style {
 		}
 	case 1:
 		if ua {
-			c.WSCollapse, c.NoWrap, c.TextTransform = "preserve", true, ""
+			c.WSCollapse, c.TextTransform = "preserve", ""
 			c.fx.variant[2] = "tabular-nums"
 		}
 	case 2:
