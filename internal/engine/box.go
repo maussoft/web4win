@@ -88,7 +88,9 @@ type Box struct {
 	placeholder *Style
 	// slider holds the styles of ::slider-track, ::slider-fill and
 	// ::slider-thumb of a range input, meter or progress.
-	slider     *[3]*Style
+	slider *[3]*Style
+	// fileButton is the style of ::file-selector-button of a file input.
+	fileButton *Style
 	listNumber int
 	// The marker of a list item: markerSt is the style of ::marker, and
 	// its content, when not normal, makes markerStr or no marker.
@@ -656,6 +658,7 @@ type nodeStyle struct {
 	scrollButtons                 [4]*Style
 	placeholder                   *Style
 	slider                        [3]*Style // ::slider-track, ::slider-fill and ::slider-thumb
+	fileButton                    *Style    // ::file-selector-button
 	// details is the style of the ::details-content of a details, with
 	// those of its pseudo-elements.
 	details *nodeStyle
@@ -776,7 +779,7 @@ func (bd *builder) buildNode(n *html.Node, parent *Style) []*Box {
 		return []*Box{b}
 	}
 	if b := bd.replaced(n, st); b != nil {
-		b.placeholder = ns.placeholder
+		b.placeholder, b.fileButton = ns.placeholder, ns.fileButton
 		if ns.slider != [3]*Style{} {
 			b.slider = &ns.slider
 		}
@@ -1651,7 +1654,7 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 			}
 		case "file":
 			b.ctl = CtlFile
-			b.ctlText = "Choose file (not supported)"
+			b.ctlText = "(not supported)"
 			b.intrW, b.intrH = 200*sc, 21*sc
 		case "password":
 			b.ctl = CtlPassword

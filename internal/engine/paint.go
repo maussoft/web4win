@@ -2208,7 +2208,14 @@ func (p *painter) replaced(b *Box) {
 			p.emit(Op{Kind: OpEllipse, R: Rect{r.X + in, r.Y + in, r.W - 2*in, r.H - 2*in}, Color: css.Color{R: 255, G: 255, B: 255, A: 255}})
 		}
 	case CtlFile:
-		textAt(b.ctlText, cr.X, cr)
+		x, w := cr.X, 0.0
+		if bs := b.fileButton; bs != nil {
+			w = p.fileButton(bs, cr)
+		}
+		if st.Direction != "rtl" {
+			x += w
+		}
+		textAt(b.ctlText, x, Rect{x, cr.Y, cr.W - w, cr.H})
 	case CtlRange:
 		p.slider(b, p.snapControl(cr))
 	}
@@ -2220,6 +2227,45 @@ func (p *painter) replaced(b *Box) {
 			p.emit(Op{Kind: OpFill, R: cr, Color: css.Color{R: 0x20, G: 0x20, B: 0x20, A: 255}})
 		}
 	}
+}
+
+// fileButton draws the button of a file input with content box cr, in the
+// style bs of its ::file-selector-button, at the start, and returns how
+// much room it takes with its margin.
+func (p *painter) fileButton(bs *Style, cr Rect) float64 {
+	const label = "Choose file"
+	f := p.l.font(bs)
+	var pad [4]float64
+	for i := range pad {
+		pad[i] = bs.Padding[i].Resolve(cr.W)
+	}
+	bw := bs.BorderWidth
+	for i := range bw {
+		if bs.BorderStyle[i] == "none" || bs.BorderStyle[i] == "hidden" {
+			bw[i] = 0
+		}
+	}
+	rtl := bs.Direction == "rtl"
+	w := min(cr.W, f.Width(label)+pad[1]+pad[3]+bw[1]+bw[3])
+	r := Rect{cr.X, cr.Y, w, cr.H}
+	end := 1
+	if rtl {
+		r.X, end = cr.Right()-w, 3
+	}
+	if !bs.BgColor.IsZero() {
+		p.emit(Op{Kind: OpFill, R: r, Color: bs.BgColor})
+	}
+	sides := [4]Rect{{r.X, r.Y, r.W, bw[0]}, {r.Right() - bw[1], r.Y, bw[1], r.H}, {r.X, r.Bottom() - bw[2], r.W, bw[2]}, {r.X, r.Y, bw[3], r.H}}
+	for i, s := range sides {
+		if bw[i] > 0 && !bs.BorderColor[i].IsZero() {
+			p.emit(Op{Kind: OpFill, R: s, Color: bs.BorderColor[i]})
+		}
+	}
+	in := Rect{r.X + bw[3] + pad[3], r.Y + bw[0] + pad[0], r.W - bw[1] - bw[3] - pad[1] - pad[3], r.H - bw[0] - bw[2] - pad[0] - pad[2]}
+	p.pushClip(r)
+	p.controlText(in.X, math.Round(lineInControl(bs, f, in)), label, rtl, f, bs.fillColor())
+	p.popClip()
+	return w + max(0, bs.Margin[end].Resolve(cr.W))
 }
 
 // fieldLine draws the line of text s of text field b in its content box

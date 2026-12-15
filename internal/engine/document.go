@@ -1219,6 +1219,11 @@ func (cx *cascader) element(c *html.Node, parent *Style, root bool, legend *bool
 			ps.finish(st)
 			ns.placeholder = ps
 		}
+		if ds := declsFor(buf, nil, nil, "file-selector-button", d.baseURL); len(ds) > 0 {
+			ps := d.animatedStyle(ds, st, elem, ix)
+			ps.finish(st)
+			ns.fileButton = ps
+		}
 	}
 	if (c.DataAtom == atom.Input || c.DataAtom == atom.Meter || c.DataAtom == atom.Progress) && htmlElement(c) {
 		for i, p := range sliderParts {

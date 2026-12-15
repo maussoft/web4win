@@ -88,6 +88,8 @@ input[type=submit], input[type=button], input[type=reset], button {
   text-transform: none; text-indent: 0; box-sizing: border-box; padding-block: 1px; padding-inline: 6px; border: 2px outset #767676; background-color: #efefef;
   text-align: center; white-space: nowrap }
 ::scroll-marker, ::column::scroll-marker { color: #0000EE; text-decoration: underline; cursor: pointer }
+input[type=file]::file-selector-button { margin-inline-end: 4px; padding-block: 1px; padding-inline: 6px; border: 2px outset #767676;
+  background-color: #efefef; color: black }
 ::marker { unicode-bidi: isolate; font-variant-numeric: tabular-nums; white-space-collapse: preserve; text-transform: none }
 ::scroll-marker-group { contain: layout size !important }
 input[type=image] { padding: 0; border: none; background-color: transparent }
