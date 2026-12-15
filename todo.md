@@ -13,7 +13,7 @@ runner to run scripts through internal/script first.
 
 Each suite runs as its own test (`TestWPTCSS2`, `TestWPTSelectors` and so
 on) with its own list of known failures in
-`internal/raster/testdata/wpt-*-fail.txt`. Counts are of v0.1.31.
+`internal/raster/testdata/wpt-*-fail.txt`. Counts are of v0.1.32.
 
 - **css/CSS2**: 5805 of 5860 pass.
   - [x] XHTML, bidi, collapsing borders, outlines, floats, clearance and
@@ -92,7 +92,7 @@ on) with its own list of known failures in
     automatic minimum size (cases 13-15, 35, 37-39) and no browser passes
     them; the column half needs the intrinsic size algorithm the spec
     calls not web-compatible
-- **css/css-text**: 1407 of 1466 pass.
+- **css/css-text**: 1428 of 1466 pass.
   - [x] white-space, line breaking (UAX 14 basics), word-break,
     overflow-wrap, soft hyphens, tab-size, text-align
   - [x] web fonts, shaping across inline boxes (boundary-shaping),
@@ -136,6 +136,20 @@ on) with its own list of known failures in
     lines not spaced), `word-break: auto-phrase` for Japanese by a
     heuristic without a dictionary (a phrase starts where hiragana ends),
     the nearest common ancestor deciding breaks between boxes
+  - [x] Greek and Lithuanian uppercase, full titlecase mappings,
+    `math-auto`, UAX 29 MidLetter inside words, hanging of ideographic
+    spaces and of punctuation next to empty inline boxes, atomic inlines
+    as one unit in inter-character justification, `plaintext` paragraphs
+    without strong characters, `loose` breaks between IN characters, the
+    Uyghur and Cree hyphens, letter-spacing of Indic conjuncts and
+    spacing marks, Arabic marks on a no-break space
+  - [ ] hanging-punctuation-allow-end-001, force-end-001 and last-001
+    (need a Japanese font), text-transform-upperlower-016 (its reference
+    uses the simple mapping, SpecialCasing gives another),
+    trailing-space-and-text-alignment-rtl-004 (its reference puts the
+    trailing space against bidi rule L1),
+    white-space-collapse-preserve-breaks-001 (its reference leaves out an
+    empty first line), text-stroke-width-subpixel (aliased test painter)
   - [ ] auto-phrase-002 and word-space-transform-017/018/030 (need a Thai
     or kanji dictionary), Hungarian hyphenation (the patterns are 876 KB),
     Uyghur and Cree (no patterns), word-break-break-all-inline-009
@@ -239,7 +253,7 @@ on) with its own list of known failures in
   - [ ] reversed lists nested directly in a list (8 tests expect the
     ancestor scoping of csswg issue 5477 that the spec dropped, and
     would break counter-list-item-2)
-- **css/css-overflow**: 565 of 583 pass.
+- **css/css-overflow**: 572 of 583 pass.
   - [x] `text-overflow`, `line-clamp`, `overflow-x`/`-y`,
     `overflow-clip-margin`
   - [x] `::scroll-marker`, `::scroll-marker-group` and `::scroll-button`
@@ -258,10 +272,12 @@ on) with its own list of known failures in
     line and puts the ellipsis after it), text-overflow-ruby
   - [x] positioned boxes faded with the inline with opacity they are in,
     outlines clipped by a clipping box
+  - [x] the computed `overflow` of each axis kept apart from the used
+    one, inline SVG clipped per axis to its overflow clip edge (with
+    `overflow-clip-margin` and paint containment), the active scroll
+    marker chosen by the positions of its targets after layout
   - [ ] margin-block-end-scroll-area-001 (script), tentative block-ellipsis-043..045 that
-    contradict 039, missing glyphs, CSS styling of SVG children
-    (rounded-overflow-clip-visible and -visible-clip fail on their SVG
-    halves only), scrollbars, anchor positioning
+    contradict 039, missing glyphs, scrollbars, anchor positioning
     (scroll-marker-group-016), listbox selects, U+0301 as a missing glyph
     (grapheme tests), block-ellipsis-030 (its reference is 5.1ch wide)
 - **css/css-display**: 120 of 123 pass.
@@ -298,7 +314,7 @@ on) with its own list of known failures in
     (staticpos-align-self-safe-*), orthogonal-positioned-grid-items-015/016,
     positioned-grid-items-sizing-001, subgrid/orthogonal-writing-mode-001,
     subgrid-item-with-margin-left-auto (its reference text differs)
-- **css/css-fonts**: 328 of 349 pass.
+- **css/css-fonts**: 337 of 349 pass.
   - [x] web fonts: `@font-face` with WOFF/WOFF2, font matching, OpenType
     shaping and features, variable fonts, `font-size-adjust`
   - [x] installed font families (the test harness installs the CSSTest
@@ -310,18 +326,21 @@ on) with its own list of known failures in
   - [x] `sign()` of mixed units in descriptors, `@font-feature-values`
     in `@layer`, synthesized `font-variant-position`, fallback past glyph
     0, rounded normal line heights of metric overrides
-  - [ ] font-variant-emoji (needs COLRv1 glyphs and fallback by variation
-    selector), ui-serif/ui-rounded and other
-    tests that need fonts the Go fonts cannot stand in for
-    (standard-font-family, system-ui-ja-vs-zh/ur-vs-ar, PUA), writing
-    modes (test-synthetic-italic-2/3, font-kerning-03, font-default-04),
-    Tibetan features, variable-gpos-avar2, MathML
+  - [x] synthesized obliques at their angle (also upright glyphs in
+    vertical lines), `vert` and `vkrn` for upright text, avar 2,
+    `math-style`, `math-depth` and `font-size: math`, COLRv1 glyphs and
+    emoji fonts picked by variation selector and `font-variant-emoji`
+    (in the test painter only, not on GDI)
+  - [ ] font-variant-emoji-1 and -005 (need an installed emoji font),
+    ui-serif/ui-rounded and other tests that need fonts the Go fonts
+    cannot stand in for (standard-font-family, system-ui-ja-vs-zh/ur-vs-ar,
+    PUA)
   - [x] hidden system font names (a leading dot), each script of a run
     shaped by itself
   - [x] the GDI painter spaces right-to-left runs by the advances of the
     layout, without letter-spacing after cursive letters (untried on
     Windows)
-- **html/rendering**: 269 of 280 pass.
+- **html/rendering**: 275 of 280 pass.
   - [x] presentational hints as the HTML standard maps them (tables with
     border, frame, rules, cellpadding and dimension parsing, hr, br clear,
     align on div and cells with their blocks, image attributes, list
@@ -334,12 +353,16 @@ on) with its own list of known failures in
     shorthand, option and select details, video posters
   - [x] iframes, srcdoc, HTML `<object>`/`<embed>`, framesets with rows
     and cols, body margin attributes of frames
-  - [ ] scrollbars and form controls inside frames, print tests,
-    vertical fieldsets and switches, `appearance: base-select`
+  - [x] switches, the minimum size and hideable `::picker-icon` of
+    `appearance: base-select`, legends aligned by their align attribute,
+    fieldsets in vertical writing modes, the positioned children of list
+    box selects
+  - [ ] scrollbars and form controls inside frames, print tests, the rest
+    of `base-select` (padding, inline-flex layout, `::picker(select)`),
+    abs-pos-transferred-max-width-...-auto-height-containing-block (its
+    reference is an image without the text of the test)
   - [x] `filter` (fieldset-containing-block)
   - [x] ruby layout (legend-display-rendering)
-  - [ ] listbox selects with their
-    children (listbox-abspos-descendant)
   - [ ] legend-tall and fieldset-painting-order expect a fieldset content
     box below 0, which the standard rules out; no browser passes
     legend-tall
@@ -512,7 +535,7 @@ on) with its own list of known failures in
     on rt, which 99 text-emphasis references do not), ruby-justification-001
     (rtc as a plain inline), collapse-trailing-whitespace, ruby-overhang-spaces-015/019 (font
     and subpixel), ruby-reflow-001-opaqueruby
-- **svg**: 552 of 581 pass.
+- **svg**: 561 of 581 pass.
   - [x] .svg tests as documents, CSS styling of inline SVG (selectors,
     var(), units, transforms, d:path()), `<use>`, symbol, switch, nested
     viewports, markers, paint-order, context-fill/-stroke,
@@ -540,11 +563,19 @@ on) with its own list of known failures in
     shape; clip paths, masks and effect groups read only the definitions
     they use, so pattern-heavy files draw in under half a second (were
     15 to over 60s); CSS `zoom`
-  - [ ] `<use>` of HTML files, the rotated glyphs of paint-context-006,
+  - [x] SVG images drawn again when scaled, `<mpath>` and the rotate of
+    animateMotion, animations taken at a `t=` media fragment, `<use>` of
+    HTML files and of resources without an svg root, unclipped markers of
+    filled shapes, glyph rotations built into the outlines
+  - [ ] paint-context-006 (2 pixels outside a marker clip), marker-005
+    and text-shadow-03 (references that differ from the spec's drawing),
+    svg-with-outline (script, and outline on SVG elements),
+    text-bidi-controls-anchors-1/2 (1 level on a few pixels), lang and
+    xml:lang (need a CJK font), `<object>` with SVG as a document,
     viewBox-synthesized-in-img-002 (per-axis viewBox synthesis where SVG
     images are sized), display-none-mask (conflicts with the other mask
-    tests), running animations, `inline-size` text (line breaks and
-    vertical positions differ, cause unknown), textPath
+    tests), running animations, `inline-size` text (hand-made
+    references whose lines are narrower than FreeSans measures them), textPath
     `method="stretch"` and `spacing`
 - **css/css-writing-modes**: 1115 of 1131 pass.
   - [x] vertical-rl, vertical-lr and sideways writing modes laid out in
