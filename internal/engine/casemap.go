@@ -177,3 +177,27 @@ func caseIgnorable(r rune) bool {
 	}
 	return unicode.In(r, unicode.Mn, unicode.Me, unicode.Cf, unicode.Lm, unicode.Sk)
 }
+
+// mathItalic returns the mathematical italic form of r, as
+// text-transform: math-auto maps it (the italic mappings of MathML Core).
+func mathItalic(r rune) (rune, bool) {
+	switch {
+	case r == 'h':
+		return 0x210e, true
+	case r >= 'A' && r <= 'Z':
+		return 0x1d434 + r - 'A', true
+	case r >= 'a' && r <= 'z':
+		return 0x1d44e + r - 'a', true
+	case r == 0x3f4:
+		return 0x1d6f3, true
+	case r >= 0x391 && r <= 0x3a9 && r != 0x3a2:
+		return 0x1d6e2 + r - 0x391, true
+	case r >= 0x3b1 && r <= 0x3c9:
+		return 0x1d6fc + r - 0x3b1, true
+	}
+	if i, ok := map[rune]rune{0x131: 0x1d6a4, 0x237: 0x1d6a5, 0x2207: 0x1d6fb, 0x2202: 0x1d715, 0x3f5: 0x1d716,
+		0x3d1: 0x1d717, 0x3f0: 0x1d718, 0x3d5: 0x1d719, 0x3f1: 0x1d71a, 0x3d6: 0x1d71b}[r]; ok {
+		return i, true
+	}
+	return r, false
+}

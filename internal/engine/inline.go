@@ -127,6 +127,15 @@ func isCJK(r rune) bool {
 // transform applies text-transform to s; midWord tells that the text
 // before it ends inside a word.
 func transform(s string, st *Style, midWord bool) string {
+	if st.TextTransform == "math-auto" {
+		// A text of one character is italic, by the mapping of MathML.
+		if r, n := utf8.DecodeRuneInString(s); n == len(s) && n > 0 {
+			if i, ok := mathItalic(r); ok {
+				return string(i)
+			}
+		}
+		return s
+	}
 	var caseOp string
 	var full, kana bool
 	for _, f := range strings.Fields(st.TextTransform) {
