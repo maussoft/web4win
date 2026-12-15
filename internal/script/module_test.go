@@ -33,6 +33,8 @@ export async function collect() { const out = []; for await (const v of gen()) o
 let o = null; o ??= { k: 1 }; o.k ||= 2;
 export const values = [new C().x, C.z, C.has(new C()), o.k].join();`,
 	"/lib/broken.js":             `import './missing.js'; log.push('never');`,
+	"/lib/throws.js":             `throw new RangeError('thrown')`,
+	"/lib/uses-throws.js":        `import './throws.js'; log.push('never');`,
 	"/node_modules/pkg/index.js": `export const name = 'pkg';`,
 	"/node_modules/pkg/sub.js":   `export const name = 'pkg/sub';`,
 }
@@ -119,6 +121,12 @@ window.thisIs = String(this);
 	if got := eval(t, p, `got`); got != "error true" {
 		t.Errorf("a module that does not load gave %q", got)
 	}
+	eval(t, p, `window.got = null; import('/lib/uses-throws.js').then(m => got = 'loaded', e => import('/lib/throws.js').catch(e2 => got = e.name + ' ' + e.message + ' ' + (e === e2)))`)
+	h.wait(t, func() bool { return eval(t, p, `String(got)`) != "null" })
+	if got := eval(t, p, `got`); got != "RangeError thrown true" {
+		t.Errorf("a module that throws gave %q", got)
+	}
+
 	// A module script that a script adds runs when it is ready.
 	eval(t, p, `window.got = null; var s = document.createElement('script'); s.type = 'module'; s.textContent = "import { v } from '/lib/dyn.js'; got = 'added ' + v"; document.body.append(s)`)
 	h.wait(t, func() bool { return eval(t, p, `String(got)`) != "null" })

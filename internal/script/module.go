@@ -224,8 +224,10 @@ func (p *Page) evaluate(m *module, done func(error)) {
 	var next func(i int)
 	next = func(i int) {
 		if i < len(m.deps) {
-			p.evaluate(p.modules[m.deps[i].key()], func(err error) {
+			d := p.modules[m.deps[i].key()]
+			p.evaluate(d, func(err error) {
 				if err != nil {
+					m.errVal = d.errVal
 					finish(err)
 					return
 				}
