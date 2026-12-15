@@ -4122,6 +4122,13 @@ func (l *layouter) firstLineItems(b *Box, fls *Style) []item {
 	for _, kid := range b.kids {
 		if kid.kind == kInline || kid.kind == kText || kid.kind == kBr {
 			walk(kid, old, b.st)
+		} else if kid.isFloat() && kid.pseudo == "first-letter" && !l.firstLineDone[kid] {
+			// A floating ::first-letter inherits from ::first-line.
+			if l.firstLineDone == nil {
+				l.firstLineDone = map[*Box]bool{}
+			}
+			l.firstLineDone[kid] = true
+			restyle(kid, old, b.st)
 		}
 	}
 	was := l.restyled
