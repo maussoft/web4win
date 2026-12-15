@@ -1,15 +1,6 @@
 # The reftests of css/mediaqueries in the Web Platform Tests that fail, see runWPT.
-css/mediaqueries/aspect-ratio-004.html
 css/mediaqueries/at-custom-media-basic.html
-css/mediaqueries/device-aspect-ratio-002.html
-css/mediaqueries/mq-calc-008.html
-css/mediaqueries/mq-calc-resolution.html
-css/mediaqueries/mq-calc-sign-function-003.html
-css/mediaqueries/mq-calc-sign-function-004.html
-css/mediaqueries/mq-calc-sign-function-005.html
 css/mediaqueries/mq-case-insensitive-001.html
-css/mediaqueries/mq-negative-range-001.html
-css/mediaqueries/mq-negative-range-002.html
 css/mediaqueries/prefers-color-scheme-svg-image-normal-with-meta-dark.html
 css/mediaqueries/prefers-color-scheme-svg-image.html
 css/mediaqueries/scripting-print-script.html
