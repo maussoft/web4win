@@ -1047,7 +1047,8 @@ func (bd *builder) firstLetter(kids []*Box, parent *Box, fl *Style) ([]*Box, boo
 				c.parent = k
 			}
 			k.kids = nk
-			if done {
+			// The first line is in the first block, which may have none.
+			if done || k.kind == kBlock && !bd.letterPunct {
 				return kids, true
 			}
 		default:
