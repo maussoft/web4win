@@ -410,14 +410,74 @@ func (p *painter) clipped(b *Box, paint func()) {
 		p.popClip()
 		return
 	}
-	// The pieces are clipped square: the rounded corners are those of
-	// the whole box, and would be at its ends only.
-	r := a.r
-	for _, f := range b.colFrags {
-		c := Rect{r.X + f.dx, r.Y + f.dy, r.W, r.H}
-		top, bottom := max(c.Y, f.top), min(c.Bottom(), f.bottom)
-		p.pushClip(Rect{c.X, top, c.W, max(0, bottom-top)})
+	for _, r := range fragClips(b, a.r) {
+		p.pushClip(r)
 		paint()
 		p.popClip()
 	}
+}
+
+// fragClips returns the overflow clip r of b in each piece that columns
+// break b in. The pieces are clipped square: the rounded corners are
+// those of the whole box, and would be at its ends only.
+func fragClips(b *Box, r Rect) []Rect {
+	var out []Rect
+	for _, f := range b.colFrags {
+		c := Rect{r.X + f.dx, r.Y + f.dy, r.W, r.H}
+		top, bottom := max(c.Y, f.top), min(c.Bottom(), f.bottom)
+		out = append(out, Rect{c.X, top, c.W, max(0, bottom-top)})
+	}
+	return out
+}
+
+// piecesClip returns the overflow clip of b, which columns break, as one
+// area for the boxes in it that are painted later: the union of its
+// pieces, each within reach of the box.
+func piecesClip(b *Box) overflowArea {
+	const reach = 4000
+	a := clipBox(b)
+	bb := b.borderBox()
+	var rs []Rect
+	for _, r := range fragClips(b, a.r) {
+		x0, x1 := max(r.X, bb.X-reach), min(r.Right(), bb.Right()+reach)
+		y0, y1 := max(r.Y, bb.Y-reach), min(r.Bottom(), bb.Bottom()+reach)
+		if x1 > x0 && y1 > y0 {
+			rs = append(rs, Rect{x0, y0, x1 - x0, y1 - y0})
+		}
+	}
+	// Pieces in others add nothing.
+	inside := func(r, o Rect) bool {
+		return r.X >= o.X && r.Y >= o.Y && r.Right() <= o.Right() && r.Bottom() <= o.Bottom()
+	}
+	var keep []Rect
+	for i, r := range rs {
+		in := false
+		for j, o := range rs {
+			if j != i && inside(r, o) && (!inside(o, r) || j < i) {
+				in = true
+				break
+			}
+		}
+		if !in {
+			keep = append(keep, r)
+		}
+	}
+	switch len(keep) {
+	case 0:
+		return overflowArea{r: Rect{X: bb.X, Y: bb.Y}}
+	case 1:
+		return overflowArea{r: keep[0]}
+	}
+	u := keep[0]
+	var pts []Point
+	for i, r := range keep {
+		u = u.Union(r)
+		// Each piece is a loop of its own, from and back to the start
+		// of the first: the way there and back adds nothing.
+		pts = append(pts, Point{r.X, r.Y}, Point{r.Right(), r.Y}, Point{r.Right(), r.Bottom()}, Point{r.X, r.Bottom()}, Point{r.X, r.Y})
+		if i > 0 {
+			pts = append(pts, pts[0])
+		}
+	}
+	return overflowArea{r: u, pts: pts}
 }

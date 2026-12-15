@@ -302,10 +302,12 @@ func (c *mcCollect) child(b, k *Box) {
 			c.clones = append(c.clones, mcClone{k, r.Y, r.Bottom(), et, eb})
 		}
 	}
+	seg0, n0, end0 := len(c.segs), len(c.seg().units), c.seg().end
 	if monolithic(k) {
 		c.add(mcUnit{top: r.Y, bot: r.Bottom(), kind: uMono})
 	} else if k.mcol != nil {
 		c.rows(k)
+		c.clipUnits(k, seg0, n0, end0)
 	} else {
 		if avoidBreak(k.st.Cols.Inside) {
 			// It goes first, and takes the pending break.
@@ -319,6 +321,7 @@ func (c *mcCollect) child(b, k *Box) {
 			c.seg().end = max(c.seg().end, k.y)
 		}
 		c.collect(k)
+		c.clipUnits(k, seg0, n0, end0)
 		if seg == len(c.segs) && n == len(c.seg().units) {
 			c.add(mcUnit{top: r.Y, bot: r.Bottom(), kind: uSoft})
 		}
@@ -350,6 +353,48 @@ func (c *mcCollect) child(b, k *Box) {
 	if avoidBreak(k.st.Cols.After) {
 		c.pendAvoid = true
 	}
+}
+
+// clipUnits drops the units of the content of k, from the n-th of
+// segment seg on, that its overflow clip hides below its clip edge in the
+// block axis, and cuts those that it crosses: the content that k clips
+// does not take room in the columns (CSS Fragmentation 3, 4.1 and CSS
+// Overflow 3, 3.1). end is where the segment ended before.
+func (c *mcCollect) clipUnits(k *Box, seg, n int, end float64) {
+	bot, ok := blockClipEnd(k)
+	if !ok || seg != len(c.segs) {
+		return
+	}
+	s := c.seg()
+	units := s.units[:n]
+	dropped := false
+	for _, u := range s.units[n:] {
+		dropped = u.top >= bot-mcEps
+		if dropped {
+			continue
+		}
+		u.bot = min(u.bot, bot)
+		units = append(units, u)
+		end = max(end, u.bot)
+	}
+	s.units, s.end = units, end
+	if dropped {
+		// A break after the last child goes with it.
+		c.pendForce, c.pendAvoid = false, false
+	}
+}
+
+// blockClipEnd returns where the overflow clip of k ends in the block
+// axis, if it clips its overflow there.
+func blockClipEnd(k *Box) (float64, bool) {
+	if !clips(k) {
+		return 0, false
+	}
+	r := clipBox(k).r
+	if r.Bottom() > 1e5 {
+		return 0, false
+	}
+	return r.Bottom(), true
 }
 
 // parallel adds the units of flex or grid items side by side: the
@@ -1330,6 +1375,10 @@ type mcPlacer struct {
 	// spanner placed.
 	bySeg bool
 	after int
+	// One more than the last piece that content can go in, 0 for no
+	// limit: the content that an overflow clip hides below its edge
+	// stays in the piece of that edge.
+	stop int
 }
 
 // at returns the piece that y of the single column is in.
@@ -1352,6 +1401,9 @@ func (p *mcPlacer) atFrom(lo int, y float64) int {
 		if c.s <= y+mcEps {
 			i = j
 		}
+	}
+	if p.stop > lo && i >= p.stop {
+		i = p.stop - 1
 	}
 	return i
 }
@@ -1567,8 +1619,11 @@ func (p *mcPlacer) flow(k *Box) {
 		p.nested++
 		defer func() { p.nested-- }()
 	}
-	defer func(first int) { p.first = first }(p.first)
+	defer func(first, stop int) { p.first, p.stop = first, stop }(p.first, p.stop)
 	p.first = c0
+	if bot, ok := blockClipEnd(k); ok {
+		p.stop = p.at(bot-2*mcEps) + 1
+	}
 	p.content(k)
 }
 
@@ -1752,7 +1807,23 @@ func absInColumns(b *Box) {
 	// The columns moved the containing block, and the box with it.
 	shift(b, -cb.colDX, -cb.colDY)
 	b.colDX, b.colDY = 0, 0
-	pl := mcPlacer{owner: m, pieces: m.colsTo(flowBottom(b)), atomic: map[*Box]int{}}
+	// What an overflow clip around it hides below its edge takes no
+	// columns, and stays in the column of that edge.
+	y, edge := flowBottom(b), math.Inf(1)
+	for a := cb; a != nil && a != m; {
+		if e, ok := blockClipEnd(a); ok {
+			edge = min(edge, e-a.colDY)
+		}
+		if a.outOfFlow() {
+			a = absCB(a)
+		} else {
+			a = a.parent
+		}
+	}
+	pl := mcPlacer{owner: m, pieces: m.colsTo(min(y, edge)), atomic: map[*Box]int{}}
+	if !math.IsInf(edge, 1) {
+		pl.stop = pieceAt(pl.pieces, edge-2*mcEps) + 1
+	}
 	pl.flow(b)
 }
 
