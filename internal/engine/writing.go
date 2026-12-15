@@ -1009,6 +1009,10 @@ func (l *layouter) toPhysical(b *Box, t affine) {
 		b.lineT = &m
 		mirrorAtomics(b, inner)
 	}
+	if b.markerLines != nil {
+		// The line of an outside marker lies as those of b.
+		b.markerLines.lineT = b.lineT
+	}
 	b.legendLin = nil
 	if b.legend != nil && !isIdentity(linearPart(inner)) {
 		lin := linearPart(inner)

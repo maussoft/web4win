@@ -4142,6 +4142,8 @@ func (l *layouter) markerStyle(st *Style, ua bool, part int) *Style {
 		return &c
 	}
 	c := st.inherit()
+	// Seen through the same frame as st: upright text stays upright.
+	c.viewOf, c.viewK = st.viewOf, st.viewK
 	switch part {
 	case 0:
 		if ua {

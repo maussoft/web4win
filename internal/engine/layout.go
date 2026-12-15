@@ -2573,7 +2573,7 @@ func (l *layouter) marker(b *Box, lx float64) {
 		return
 	}
 	tst := l.markerStyle(st, b.markerSt == nil, 1)
-	if !b.mirror && b.lineT == nil && !plainMarker(tst, text) {
+	if b.lineT == nil && !plainMarker(tst, text) {
 		l.outsideMarker(b, old, st, text, base-b.alphaShift(f), lx)
 		return
 	}
@@ -2623,6 +2623,8 @@ func (l *layouter) outsideMarker(b, old *Box, st *Style, text string, base, lx f
 	if m == nil || m.st != bst || m.markerSt != st || m.text != text {
 		m = &Box{kind: kBlock, st: bst, parent: b, markerOf: b, inlineFC: true, cssHeight: -1, colSpan: 1, rowSpan: 1, w: 1e6,
 			markerSt: st, text: text}
+		// Its baseline is that of the item: central in vertical text.
+		m.central, m.inner, m.mirror = b.central, b.inner, b.mirror
 		l.layoutInline(m, nil)
 	}
 	if len(m.lines) == 0 {
@@ -2641,7 +2643,7 @@ func (l *layouter) outsideMarker(b, old *Box, st *Style, text string, base, lx f
 	if b.st.Direction == "rtl" {
 		dx = lx - x0
 	}
-	shift(m, dx, base-m.lines[0].baseline)
+	shift(m, dx, base-m.lineBase(m.lines[0]))
 	b.markerLines = m
 }
 
