@@ -1814,13 +1814,19 @@ func (l *layouter) mcRows(b *Box, m *multicol, segs []mcSeg, cssH, avail float64
 					c.box.repeatOff = !s.on(c)
 				}
 			}
+			ph := h
+			if len(s.units) == 0 && last && !more && st.Cols.FillAuto {
+				// Empty columns at the end are as high as the row: the
+				// absolutely positioned boxes in them fill them.
+				ph = max(h, set.h)
+			}
 			for i, sy := range row {
 				// The edges of cloned blocks that the columns break take
 				// room at the start and end of the column.
 				te, tr := s.cloneTop(sy), s.startTrim(sy)
 				bot := sy + h - te + tr
 				bot -= s.cloneBottom(bot)
-				r.pieces = append(r.pieces, colPiece{s: sy, dx: colX(i), dy: y - sy + te - tr, h: h, te: te, trim: tr, col: i})
+				r.pieces = append(r.pieces, colPiece{s: sy, dx: colX(i), dy: y - sy + te - tr, h: ph, te: te, trim: tr, col: i})
 				r.frags = append(r.frags, fragRange{sy, bot})
 			}
 			r.lastH, r.lastN = h, len(row)
