@@ -12,7 +12,7 @@ Script-driven tests (testharness.js, Acid3) are out of scope.
 
 Each suite runs as its own test (`TestWPTCSS2`, `TestWPTSelectors` and so
 on) with its own list of known failures in
-`internal/raster/testdata/wpt-*-fail.txt`. Counts are of v0.1.28.
+`internal/raster/testdata/wpt-*-fail.txt`. Counts are of v0.1.29.
 
 - **css/CSS2**: 5805 of 5860 pass.
   - [x] XHTML, bidi, collapsing borders, outlines, floats, clearance and
@@ -51,7 +51,7 @@ on) with its own list of known failures in
   - [ ] first-line-bidi-001/002 (no Arabic glyphs in the Go fonts),
     any-link-attribute-removal (script), `::slotted()`, `::part()`,
     `<link>` and `@import` in shadow trees
-- **css/css-backgrounds**: 476 of 490 pass.
+- **css/css-backgrounds**: 478 of 490 pass.
   - [x] background layers, origin, clip (also `text` and `border-area`),
     `round`/`space`, gradients, `border-radius`, `box-shadow`
   - [x] `background-blend-mode` (also in the GDI painter),
@@ -91,7 +91,7 @@ on) with its own list of known failures in
     automatic minimum size (cases 13-15, 35, 37-39) and no browser passes
     them; the column half needs the intrinsic size algorithm the spec
     calls not web-compatible
-- **css/css-text**: 1392 of 1466 pass.
+- **css/css-text**: 1407 of 1466 pass.
   - [x] white-space, line breaking (UAX 14 basics), word-break,
     overflow-wrap, soft hyphens, tab-size, text-align
   - [x] web fonts, shaping across inline boxes (boundary-shaping),
@@ -130,16 +130,18 @@ on) with its own list of known failures in
     across box edges, breaks after text that overflow-wrap breaks, web
     font metrics rounded to whole pixels, the writing system from the
     script subtag, emoji modifiers and tags kept with `break-all`
-  - [ ] `text-autospace` in vertical text and the TR #59 punctuation of
-    text-autospace-zh-001, auto-phrase (10, also word-space-transform
-    016-019, 030), Hungarian hyphenation (the patterns are 876 KB),
+  - [x] `text-spacing-trim` and the `text-spacing` shorthand, the TR #59
+    punctuation of `text-autospace` for Chinese (upright text in vertical
+    lines not spaced), `word-break: auto-phrase` for Japanese by a
+    heuristic without a dictionary (a phrase starts where hiragana ends),
+    the nearest common ancestor deciding breaks between boxes
+  - [ ] auto-phrase-002 and word-space-transform-017/018/030 (need a Thai
+    or kanji dictionary), Hungarian hyphenation (the patterns are 876 KB),
     Uyghur and Cree (no patterns), word-break-break-all-inline-009
     (conflicts with the tentative -007), line-breaking-022 (its &#x85;
     becomes an ellipsis), textarea-pre-wrap-012 (its reference hangs
     trailing spaces that fit, against white-space-pre-wrap-trailing-spaces-001),
-    line-breaking-ic-003 (the common ancestor rule for white-space
-    conflicts with the ruby-intrinsic-isize references),
-    `text-spacing-trim` (not implemented), hanging-punctuation-first-ascii-quote
+    hanging-punctuation-first-ascii-quote
     (its reference needs script)
   - [ ] tests of the older letter-spacing model, between the letters of
     an element (letter-spacing-bidi-*, -nesting-*, 200-206), which
@@ -158,7 +160,7 @@ on) with its own list of known failures in
   - [x] vertical text: sides of underlines, emphasis marks, shadows
   - [ ] ruby-text-decoration-01, text-decoration-skip-spaces-001,
     text-shadow/dynamic-blur; ink skipping ignores upright characters
-- **css/css-values**: 166 of 177 pass.
+- **css/css-values**: 170 of 177 pass.
   - [x] calc() and the math functions, viewport and font units, `attr()`
     (also with namespace prefixes), `sibling-index()`, ex units of web
     fonts, the ic unit, ch of a zero-width 0
@@ -169,9 +171,9 @@ on) with its own list of known failures in
     `cross-origin()` and `referrer-policy()` parsed
   - [x] ch and ic along vertical text, vi and vb by the writing mode
   - [ ] ch-unit-019 (ch is 0.5em when the first available font lacks "0",
-    where we measure the fallback font), animations, scrollbars, and the url modifier
+    where we measure the fallback font), scrollbars, and the url modifier
     tests that need the WPT server's host substitution and CORS
-- **css/css-color**: 302 of 309 pass.
+- **css/css-color**: 303 of 309 pass.
   - [x] CSS Color 4 and 5 syntax, color spaces, `color-mix()`, relative
     colors, group opacity in the test renderer
   - [ ] :visited, ICC profiles, xyz-d50-004 (its reference is 0.03 off
@@ -384,7 +386,7 @@ on) with its own list of known failures in
   - [ ] multicol-fill-balance-031 (passed only while ruby annotations
     were hidden; with them the word FAIL goes to column 2 and sticks out
     by 4px, probably font widths), multicol-under-vertical-rl-scroll (script)
-- **css/css-cascade**: 38 of 41 pass (most of the suite is script).
+- **css/css-cascade**: 41 of 41 pass (most of the suite is script).
   - [x] cascade layers: named, anonymous and nested layers, `@layer`
     statements, `@import ... layer()`, layers declared only in the media
     that match, unlayered rules over layered ones and the other way round
@@ -394,9 +396,9 @@ on) with its own list of known failures in
     scope proximity
   - [x] `<style>`, `<base>` and `<title>` in a `<template>` left out of
     the document, implicit `@scope` in shadow trees, `:visited`
-  - [ ] `revert-layer` in `@keyframes` and `!important` against animations
-    (no animations, so `@keyframes` and `@property` are not ordered)
-- **css/css-conditional**: 142 of 145 pass.
+  - [x] `revert-layer` in `@keyframes`, `!important` over animations,
+    `@keyframes` and `@property` ordered by layers
+- **css/css-conditional**: 144 of 145 pass.
   - [x] `@supports` by the engine's own property parsing, shorthands
     valid only as a whole, SVG properties by their values, `selector()`
     with known `-webkit-` pseudo-elements, `font-tech()` with COLRv0
@@ -411,8 +413,7 @@ on) with its own list of known failures in
     registered colours with `none` channels in style queries
   - [ ] inline-size-bfc-floats (the container must be restyled at each
     width tried beside the floats), scroll-state(), vertical writing modes
-  - [ ] `@keyframes` in `@media` and `@supports` (at-media-content-003,
-    at-supports-content-003): needs animations
+  - [x] `@keyframes` in `@media` and `@supports`
 - **css/css-images**: 422 of 428 pass.
   - [x] linear, radial and conic gradients, `image-set()`
   - [x] `object-fit` and `object-position` with SVG images (all
@@ -462,7 +463,7 @@ on) with its own list of known failures in
     from shaped corners by coverage, SVG images in the color scheme of
     their root (border-image-color-scheme)
   - [ ] the tentative side-shorthands-001/002, `offset-path`
-- **css/css-masking**: 390 of 405 pass.
+- **css/css-masking**: 401 of 405 pass.
   - [x] `clip-path` with all basic shapes and reference boxes, `url()` to
     SVG `<clipPath>`; `mask` and its longhands with images, gradients and
     SVG `<mask>`, composite and mode; `clip: rect()`; in the test painter
@@ -474,9 +475,10 @@ on) with its own list of known failures in
     content scaled up against the fixed point of oksvg
   - [x] CSS mask layers on SVG elements (images, gradients and masks
     placed, repeated, clipped and composited), images in mask content
-  - [ ] zoom (9 tests, not implemented), animations,
-    clip-fixed-pos-transform-descendant-001, mask-with-rotation and
-    clip-path-content-clip-002 (oksvg precision),
+  - [x] `zoom`, animations, mask-with-rotation and clip-path-content-clip-002
+    (SVG drawn in floating point)
+  - [ ] clip-path-with-transform-and-zoom (its inline SVG target),
+    clip-fixed-pos-transform-descendant-001,
     clip-path-element-userSpaceOnUse-004 (its reference cannot match)
 
 - **css/compositing**: 51 of 52 pass.
@@ -484,7 +486,7 @@ on) with its own list of known failures in
     and over iframes), `isolation`, on GDI too (against the page: no
     isolated groups on screen)
   - [ ] video
-- **css/css-ruby**: 103 of 118 pass.
+- **css/css-ruby**: 108 of 118 pass.
   - [x] ruby, rb, rt, rtc, rp and the ruby display values, pairing,
     over and under, `ruby-align`, breaks between columns only
   - [x] `ruby-overhang` (spaces and adjacent text), tab stops in bases,
@@ -493,15 +495,20 @@ on) with its own list of known failures in
     stray bases and annotations
   - [x] breaking inside bases and annotations, breaks around columns as
     their base text (break-within-bases, ruby-line-breaking-002)
-  - [ ] ruby-line-breaking-001 (breaks between nowrap spans conflict with
-    ruby-intrinsic-isize), min-content sizes of breakable columns, the old box model of ruby-box-generation-001..005 and
+  - [x] spaces at the edges of bases collapse with the text around them,
+    breaks between bases without annotations, segment breaks between
+    ideographs removed across boxes and ruby
+  - [ ] block-ruby-001 (its reference forbids breaks between bases, which
+    ruby-intrinsic-isize-001/003 and CSS Ruby need), ruby-line-breaking-001
+    (no break inside a base, as `rb { white-space: nowrap }` of the
+    sample style sheet would give), vertical ruby, min-content sizes of breakable columns, the old box model of ruby-box-generation-001..005 and
     intra-base-white-space-001, refs that conflict (ruby-bidi-003 with
     ruby-align-space-around, improperly-contained-annotation-001 with
     empty-ruby-base-container), rt-display-001 (needs line-height normal
     on rt, which 99 text-emphasis references do not), ruby-justification-001
     (rtc as a plain inline), collapse-trailing-whitespace, ruby-overhang-spaces-015/019 (font
     and subpixel), ruby-reflow-001-opaqueruby
-- **svg**: 537 of 581 pass.
+- **svg**: 552 of 581 pass.
   - [x] .svg tests as documents, CSS styling of inline SVG (selectors,
     var(), units, transforms, d:path()), `<use>`, symbol, switch, nested
     viewports, markers, paint-order, context-fill/-stroke,
@@ -524,13 +531,18 @@ on) with its own list of known failures in
     own (style sheets, `:target`, `@font-face` from data: URLs), external
     files in `<use>`, paint servers and markers, textLength, bearings,
     animations at rest, mix-blend-mode of inline SVG with the page
-  - [ ] CSS `zoom`, `<use>` of HTML files, the gradient space of context
-    paint (paint-context-006/007, marker-context-fill-transform), running
-    animations, `inline-size` text (line breaks and vertical positions
-    differ, cause unknown), small antialiasing differences (marker-*,
-    viewBox-scaling-text-001, outer-svg-transform-attribute-*), textPath
+  - [x] paths, strokes (joins, caps, dashes) and gradients drawn by our
+    own scanner in floating point, gradients in the user space of their
+    shape; clip paths, masks and effect groups read only the definitions
+    they use, so pattern-heavy files draw in under half a second (were
+    15 to over 60s); CSS `zoom`
+  - [ ] `<use>` of HTML files, the rotated glyphs of paint-context-006,
+    viewBox-synthesized-in-img-002 (per-axis viewBox synthesis where SVG
+    images are sized), display-none-mask (conflicts with the other mask
+    tests), running animations, `inline-size` text (line breaks and
+    vertical positions differ, cause unknown), textPath
     `method="stretch"` and `spacing`
-- **css/css-writing-modes**: 1114 of 1131 pass.
+- **css/css-writing-modes**: 1115 of 1131 pass.
   - [x] vertical-rl, vertical-lr and sideways writing modes laid out in
     frames mapped onto the page, orthogonal flows sized as in
     css-writing-modes 7.3, text turned by quarter turns (also on GDI),
@@ -546,27 +558,49 @@ on) with its own list of known failures in
     wm-propagation-body-042/054 (subpixel differences), sideways-inline-002/003,
     wm-propagation-svg-root-scrollbar
 
-- **CSS transforms** (no suite of their own yet): scale, rotate, skew,
-  matrix and flat 3D of HTML boxes, in the test painter and on GDI. Only
-  painted: 3D scenes that do not stay flat are not.
+- **css/css-transforms**: 707 of 712 pass.
+  - [x] 2D transforms, the individual properties (also 3D), `transform-box`,
+    a transform on the root; 3D with `perspective`, `backface-visibility`
+    and `preserve-3d`, planes sorted by depth and cut where they cross;
+    the transform attribute of SVG elements read as SVG, with the CSS
+    properties over it, and gradients that turn and skew with their shape
+  - [ ] css-transform-scale-001-manual (hover), css-transform-inherit-rotate
+    (its reference is not in the checkout), svg-matrix-045/047 (a pattern
+    under a skew in a clip), scale-animation-with-var-001; projections are
+    cut off 1536px around their box, cut planes may show a faint seam
+- **css/css-animations**: 13 of 17 pass.
+  - [x] `@keyframes` and `animation-*` without a clock: paused animations
+    and those over 60s at the time of their delay, other finite ones
+    ended, endless ones at rest (and never hiding content); all
+    interpolable properties, `steps()`, `linear()`, `animation-composition`
+    (accumulate as add), `@property` with initial values and syntax
+  - [ ] `::part()` (3), anchor positioning; gradients and images swap
+    halfway instead of blending
+- **css/css-viewport**: 99 of 104 pass.
+  - [x] `zoom`: lengths, fonts, inheritance, replaced elements, controls,
+    iframes, clip, mask and SVG references, `-webkit-` aliases
+  - [ ] `shape-outside` (2), `block-step-size`, one that needs script and
+    the WPT host, small SVG differences
 
 ## Other open work
 
 Found while fixing the above, outside the reftests:
 
-- SVG `<text>` does not show in the app: only the test painter has glyph
-  outlines (`engine.Outliner`), the GDI fonts need them too
-  (GetGlyphOutline).
+- SVG `<text>` on GDI (outlines from ExtTextOut in a path, not
+  GetGlyphOutline, for font linking and Uniscribe), variable web fonts
+  drawn by GDI at their weight (an instance without variations is made for
+  each place on the axes; it loses the hinting): checked under Wine only.
+  To check on real Windows: SVG text from linked fonts (Arabic, CJK),
+  synthetic bold outlines, the number of GDI handles.
 - The edit box the app puts over a vertical text field or textarea shows
   its text horizontally.
 - Range inputs are drawn as sliders that a click sets; there is no
   dragging and no keyboard control yet.
-- Vertical text on GDI: metrics of upright characters are approximated and
-  system fonts get no `vert` glyphs. Seen under Wine only, without CJK
-  fonts; to check on real Windows, with transforms and SVG blending.
-- Some SVG files with filters take 15 to 30s (pservers-grad-03-b,
-  masking-path-07-b, pservers-pattern-02-f), more than half of it regular
-  expressions below `filterGroup.draw`, which seems to parse on each draw.
+- Vertical text on GDI: `vert` glyphs from GSUB and metrics from vmtx and
+  VORG, wide characters from the East Asian fonts of Windows by `lang`.
+  Seen under Wine with Noto Sans CJK only; to check with Yu Gothic, MS
+  Gothic and YaHei. Fallback for serif pages comes from sans-serif fonts,
+  and vertical SVG text gets no `vert` glyphs.
 
 - A `<select>` sits on its bottom edge, not its text baseline (text
   fields do now): with the Go fonts its text baseline is 15px where the
@@ -587,12 +621,10 @@ Found while fixing the above, outside the reftests:
   (`BenchmarkRender` in internal/raster) and GDI painting is 2 to 5 times
   faster in memory under Wine (`BenchmarkPaint` in internal/ui). Left:
   garbage collection, painting only `ps.rcPaint` and what a scroll
-  uncovers, bitmaps made again in `smoothClip`, `filterLayer` and
-  `blurLayer`, shadows of very large boxes (`shadowSliced` in 18c26d0 is
-  ten times faster but can be 1/255 off). Paints in the window were not
-  timed again.
-- A newer oksvg parses `fill-rule` itself, which would replace the
-  pre-pass in internal/svg/scan.go.
+  uncovers. Blurred, filtered and masked layers are now kept between
+  paints (scrolling such pages is 5 to 40 times faster under Wine), and
+  `shadowSliced` draws shadows of very large boxes on GDI only. On Linux,
+  text on the screen gets contrast as in Chromium.
 - Frames: no scrollbars or scrolling inside them, forms in them do not
   respond in the app, borders are flat gray; the frame loading in
   internal/app/tab.go is untried on Windows, as are the GDI blend changes.
