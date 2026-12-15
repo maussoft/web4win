@@ -949,6 +949,15 @@ func (p *painter) lines(b *Box) {
 		if b.lineT != nil {
 			p.setT(lineMap(b, ln))
 		}
+		end := func() {}
+		if fls := ln.firstLine; fls != nil && fls.Opacity < 1 && len(ln.frags) > 0 {
+			// The opacity of ::first-line fades its line as a group.
+			x0, x1 := math.Inf(1), math.Inf(-1)
+			for _, fr := range ln.frags {
+				x0, x1 = min(x0, fr.x), max(x1, fr.x+fr.w)
+			}
+			end = p.group(b, &Style{Opacity: fls.Opacity}, Rect{x0, ln.y, x1 - x0, ln.h})
+		}
 		if fls := ln.firstLine; fls != nil && !fls.BgColor.IsZero() && len(ln.frags) > 0 {
 			// The background of ::first-line, behind its content.
 			x0, x1 := math.Inf(1), math.Inf(-1)
@@ -970,6 +979,7 @@ func (p *painter) lines(b *Box) {
 			}
 			p.frag(fr, ln)
 		}
+		end()
 	}
 	if b.lineT != nil {
 		// The groups are on the page, with only the pieces of the lines
