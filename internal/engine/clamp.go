@@ -282,7 +282,13 @@ func (c *clampCtx) bottomAfter(b *Box, y float64, m margins) float64 {
 // stays, and whether the clamp point is passed with it.
 func (l *layouter) clampLine(b *Box, ln *line, rest []item) (keep, stop bool) {
 	c := l.clamp
-	if c.bottom(b, ln.y+ln.h) > c.box.y+c.limit+0.01 {
+	end := ln.y + ln.h
+	if !b.mirror && trimsEnd(b, c.box) {
+		// As the last line it would have its end trimmed.
+		st := rootLineStyle(b, ln)
+		end -= max(0, end-b.lineBase(ln)-l.textEdge(st, true, b.central))
+	}
+	if c.bottom(b, end) > c.box.y+c.limit+0.01 {
 		c.done, c.contentAfter = true, true
 		return false, true
 	}
@@ -296,6 +302,20 @@ func (l *layouter) clampLine(b *Box, ln *line, rest []item) (keep, stop bool) {
 		}
 	}
 	return true, false
+}
+
+// trimsEnd tells that text-box-trim trims the end of the last line of b
+// or of a box around it up to the line-clamp container top.
+func trimsEnd(b, top *Box) bool {
+	for k := b; k != nil; k = k.parent {
+		if k.st.TextBoxTrim&trimEnd != 0 {
+			return true
+		}
+		if k == top {
+			break
+		}
+	}
+	return false
 }
 
 func itemsHaveContent(items []item) bool {
