@@ -61,10 +61,9 @@ func validListType(v string) bool {
 }
 
 // listTypeValue returns the value of list-style-type for the valid value
-// v: a string keeps its case, which names of counter styles and
-// symbols() do not.
+// v: the names of predefined counter styles in lower case, strings and
+// symbols() as they are.
 func listTypeValue(v string) string {
-	// Strings and symbols() keep their case.
 	if isIdent(v) {
 		return counterStyleName(v)
 	}
