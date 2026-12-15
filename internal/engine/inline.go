@@ -3559,6 +3559,21 @@ trail:
 		k := sp.box
 		fk := l.font(k.st)
 		fa, fd := b.fontExtent(fk)
+		if trim := k.st.TextBoxTrim; trim != 0 {
+			// text-box-trim of an inline box trims its content area
+			// to the edges of text-box-edge, on its block-start and
+			// block-end sides (CSS Inline Layout 3, 6.1).
+			over, under := trimStart, trimEnd
+			if b.mirror {
+				over, under = under, over
+			}
+			if trim&over != 0 {
+				fa = l.textEdge(k.st, false, b.central)
+			}
+			if trim&under != 0 {
+				fd = l.textEdge(k.st, true, b.central)
+			}
+		}
 		top := baseline + sp.shift - fa - k.p[0] - k.b[0] + sp.dy
 		bot := baseline + sp.shift + fd + k.p[2] + k.b[2] + sp.dy
 		left := sp.start + sp.dx
