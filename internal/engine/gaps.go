@@ -47,6 +47,7 @@ type gapJoin struct {
 	crosses []*gapLine // the gaps that cross there
 	lo, hi  float64    // where the gap is, along those (in their positions)
 	flanked bool       // items on both sides span the crossing gaps
+	abut    bool       // the crossing gaps end at the gap, from either side, and none crosses it
 }
 
 // along returns the position in the frame of the rules of x along g.
@@ -153,6 +154,7 @@ func gapDecorations(st *Style, kind int, lines []*gapLine) []gapRect {
 			continue
 		}
 		a := b2i(g.row)
+		first := len(out)
 		// add adds the rule of the segments from i to j.
 		add := func(i, j int) {
 			s, e := g.segs[i].s, g.segs[j].e
@@ -164,6 +166,20 @@ func gapDecorations(st *Style, kind int, lines []*gapLine) []gapRect {
 			s, e = g.along(s), g.along(e)
 			if s > e {
 				s, e = e, s
+			}
+			// Rules on either side of a junction that the crossing gaps
+			// only meet, which overlap-join makes overlap there, are
+			// painted once.
+			if n := len(out); n > first && i > 0 && g.joins[i-1].abut {
+				p := &out[n-1]
+				ps, pe := p.r.Y, p.r.Bottom()
+				if !g.vert {
+					ps, pe = p.r.X, p.r.Right()
+				}
+				if s <= pe && e >= ps {
+					s, e = min(s, ps), max(e, pe)
+					out = out[:n-1]
+				}
 			}
 			w := g.rule.w
 			x := g.pos - w/2
@@ -485,7 +501,7 @@ func (f *flexGaps) gapLines(c *Box) []*gapLine {
 		p := 0.0
 		for _, m := range merged {
 			cg.segs = append(cg.segs, gapSegment{s: p, e: max(p, m.lo)})
-			cg.joins = append(cg.joins, &gapJoin{w: m.hi - m.lo, crosses: m.gs, lo: lo, hi: hi})
+			cg.joins = append(cg.joins, &gapJoin{w: m.hi - m.lo, crosses: m.gs, lo: lo, hi: hi, abut: true})
 			p = m.hi
 		}
 		cg.segs = append(cg.segs, gapSegment{s: p, e: max(p, f.mainSize)})
