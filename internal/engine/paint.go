@@ -2037,9 +2037,12 @@ func (p *painter) replaced(b *Box) {
 			// Drawn at its size, sharp; without a viewBox it is not
 			// scaled. Its edges are snapped to pixels, so that images
 			// next to each other meet. An image drawn at its ratio
-			// fills the snapped box, as it would the box.
-			x0, y0 := math.Round(dst.X), math.Round(dst.Y)
-			w, h := int(math.Round(dst.Right())-x0), int(math.Round(dst.Bottom())-y0)
+			// fills the snapped box, as it would the box. The edges are
+			// first held to 1/64 pixel, as layout units in browsers are,
+			// so that a size a hair below a whole pixel is that pixel.
+			snap := func(v float64) float64 { return math.Round(math.Round(v*64) / 64) }
+			x0, y0 := snap(dst.X), snap(dst.Y)
+			w, h := int(snap(dst.Right())-x0), int(snap(dst.Bottom())-y0)
 			fill := false
 			if float64(w) != dst.W || float64(h) != dst.H {
 				fill = ratio > 0 && dst.H > 0 && math.Abs(dst.W/dst.H/ratio-1) < 1e-6
@@ -2052,12 +2055,16 @@ func (p *painter) replaced(b *Box) {
 				return
 			}
 			r := Rect{x0, y0, float64(w), float64(h)}
+			doc, scale, dark := p.l.doc, b.st.scale, st.Dark()
+			op := Op{Kind: OpImage, R: r, Img: img, Redraw: func(w2, h2 int) image.Image {
+				return doc.svgImage(si, w2, h2, scale*float64(w2)/float64(w), fill, dark)
+			}}
 			if r.X < math.Round(clip.X) || r.Y < math.Round(clip.Y) || r.Right() > math.Round(clip.Right()) || r.Bottom() > math.Round(clip.Bottom()) {
 				p.pushClip(clip)
-				p.emit(Op{Kind: OpImage, R: r, Img: img})
+				p.emit(op)
 				p.popClip()
 			} else {
-				p.emit(Op{Kind: OpImage, R: r, Img: img})
+				p.emit(op)
 			}
 			return
 		}

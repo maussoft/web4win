@@ -232,9 +232,13 @@ type Op struct {
 	// OpImage: scaled to the nearest pixel, for image-rendering:
 	// pixelated, not smoothly.
 	Pixelated bool
-	Fixed     bool // in viewport coordinates: does not scroll
-	RTL       bool // OpText: a right-to-left run in logical order; see VisualText
-	Mono      bool // OpText: color glyphs are drawn in Color too, as for a shadow
+	// OpImage: draws the image again at w by h pixels, as an SVG image
+	// is, so that it stays sharp when R is scaled; nil for images that
+	// are only resampled.
+	Redraw func(w, h int) image.Image
+	Fixed  bool // in viewport coordinates: does not scroll
+	RTL    bool // OpText: a right-to-left run in logical order; see VisualText
+	Mono   bool // OpText: color glyphs are drawn in Color too, as for a shadow
 	// OpText: the glyphs are turned this many quarter turns clockwise
 	// about (X, Y), as in vertical writing modes.
 	Rot uint8
