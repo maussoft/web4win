@@ -637,6 +637,13 @@ func (s *Style) IsBlockLevel() bool {
 
 func (s *Style) positioned() bool { return s.Position != "static" && s.Position != "" }
 
+// contained tells that the style has containment of any type. On the
+// root or the body it stops the propagation of the body's background,
+// overflow, writing mode and direction (CSS Containment 2, 3).
+func (s *Style) contained() bool {
+	return s.ContainPaint || s.Cols.containLayout || s.ContainSize != 0 || s.ContainStyle
+}
+
 // containsFixed tells that a box with the style is the containing block
 // of its fixed and absolutely positioned descendants: it is transformed
 // or filtered, or contains its layout or paint.
