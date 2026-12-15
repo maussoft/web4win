@@ -1064,17 +1064,36 @@ func splitFirstLetter(text string) (pre, letter, post string, ok bool) {
 		i++
 	}
 	start := i
-	for i < len(rs) && unicode.IsPunct(rs[i]) {
+	// Punctuation before it, and the typographic space between them.
+	for i < len(rs) && (unicode.IsPunct(rs[i]) || i > start && typographicSpace(rs[i], true)) {
 		i++
 	}
 	if i >= len(rs) || unicode.IsSpace(rs[i]) {
 		return "", "", "", false
 	}
 	i = graphemeEnd(rs, i)
-	for i < len(rs) && unicode.IsPunct(rs[i]) {
-		i++
+	// Punctuation after it, but for opening punctuation and dashes, which
+	// go with what follows; typographic space only before punctuation.
+	end := i
+	for ; i < len(rs); i++ {
+		if r := rs[i]; unicode.IsPunct(r) && !unicode.In(r, unicode.Ps, unicode.Pd) {
+			end = i + 1
+		} else if !typographicSpace(r, false) {
+			break
+		}
 	}
-	return string(rs[:start]), string(rs[start:i]), string(rs[i:]), true
+	return string(rs[:start]), string(rs[start:end]), string(rs[end:]), true
+}
+
+// typographicSpace tells that r is a space that ::first-letter takes in
+// between its letter and punctuation: one of the Zs category but U+0020
+// and the ideographic space, and after the letter not a word separator
+// such as a no-break space (CSS Pseudo-Elements 4, 2.3).
+func typographicSpace(r rune, before bool) bool {
+	if r == ' ' || r == 0x3000 || !unicode.Is(unicode.Zs, r) {
+		return false
+	}
+	return before || r != 0xA0
 }
 
 // graphemeEnd returns the end of the grapheme cluster that starts at i,

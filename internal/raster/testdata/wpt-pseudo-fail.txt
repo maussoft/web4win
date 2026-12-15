@@ -9,7 +9,6 @@ css/css-pseudo/first-letter-exclude-inline-marker.html
 css/css-pseudo/first-letter-hi-001.html
 css/css-pseudo/first-letter-hi-002.html
 css/css-pseudo/first-letter-require-first-formatted-line.html
-css/css-pseudo/first-letter-trailing-punctuation.html
 css/css-pseudo/first-letter-with-preceding-new-line.html
 css/css-pseudo/first-letter-with-quote.html
 css/css-pseudo/first-letter-with-span.html
