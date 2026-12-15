@@ -2032,6 +2032,12 @@ func (p *painter) replaced(b *Box) {
 		p.paintFrameset(b.node, cr, 0)
 		return
 	}
+	if gc, ok := b.img.(*gradientContent); ok {
+		if img := p.l.doc.gradientImage(gc.g, cr.W, cr.H, st.Color); img != nil {
+			p.emit(Op{Kind: OpImage, R: cr, Img: img})
+		}
+		return
+	}
 	if b.img != nil {
 		// The natural size in device pixels, 0 where the image has none.
 		var nw, nh, ratio float64

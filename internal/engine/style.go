@@ -2840,7 +2840,9 @@ func parseContent(v string) ([]string, bool) {
 			if !ok {
 				return nil, false
 			}
-			if img.URL != "" {
+			if img.Gradient != nil {
+				out = append(out, "\x00img:"+x)
+			} else if img.URL != "" {
 				// The resolution follows the URL.
 				c := "\x00url:" + img.URL
 				if img.Res > 0 {
@@ -2850,7 +2852,13 @@ func parseContent(v string) ([]string, bool) {
 			}
 		case lx == "/":
 			return out, true // alt text follows
-		case strings.Contains(lx, "gradient(") || strings.Contains(lx, "image-set(") || strings.HasPrefix(lx, "image(") ||
+		case strings.HasSuffix(strings.SplitN(lx, "(", 2)[0], "gradient"):
+			// A gradient, drawn when it is all the content.
+			if _, ok := (&Style{}).parseBgImage(x, ""); !ok {
+				return nil, false
+			}
+			out = append(out, "\x00img:"+x)
+		case strings.Contains(lx, "image-set(") || strings.HasPrefix(lx, "image(") ||
 			strings.HasPrefix(lx, "cross-fade(") || strings.HasPrefix(lx, "element(") || strings.HasPrefix(lx, "leader(") ||
 			strings.HasPrefix(lx, "target-") || strings.HasPrefix(lx, "string(") || strings.HasPrefix(lx, "content("):
 			// Images and the functions of paged media, which are not
