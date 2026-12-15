@@ -3639,6 +3639,12 @@ func (s *Style) finish(parent *Style) {
 		// ruby boxes are blocks then.
 		s.Ruby = ""
 	}
+	if s.cvHidden && (s.Display == "inline" || strings.HasPrefix(s.Display, "table") || s.Display == "inline-table") {
+		// content-visibility applies where size containment can: not to
+		// a non-atomic inline, a ruby or its parts, or a table or the
+		// boxes in one (CSS Containment 2, 3.2 and 4).
+		s.cvHidden = false
+	}
 	s.limitContainment()
 	if s.decoColorCur {
 		// As in browsers, currentcolor is the color of the stroke around

@@ -9,4 +9,3 @@ css/css-contain/contain-paint-025.html
 css/css-contain/contain-size-breaks-001.html
 css/css-contain/contain-size-flexbox-002.html
 css/css-contain/contain-size-scrollbars-003.html
-css/css-contain/content-visibility/content-visibility-on-ruby.html
