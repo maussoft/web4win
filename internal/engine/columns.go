@@ -513,6 +513,9 @@ func (c *mcCollect) child(b, k *Box) {
 			c.cbot = r.Bottom()
 		}
 		c.collect(k)
+		if k.kind == kTable && seg == len(c.segs) {
+			c.tableGrid(k, n)
+		}
 		c.cbot = cbot
 		c.clipUnits(k, seg0, n0, end0)
 		if seg == len(c.segs) && n == len(c.seg().units) {
@@ -553,6 +556,28 @@ func (c *mcCollect) child(b, k *Box) {
 	if avoidBreak(k.st.Cols.After) {
 		c.pendAvoid = true
 	}
+}
+
+// tableGrid adds the box of table k between its captions, when no rows
+// are in it, to its units from the n-th on: it breaks anywhere, and is
+// not a margin between them.
+func (c *mcCollect) tableGrid(k *Box, n int) {
+	r := k.borderBox()
+	top, bot := r.Y+k.capTop, r.Bottom()-k.capBottom
+	s := c.seg()
+	if bot <= top+mcEps || n == len(s.units) {
+		return
+	}
+	i := len(s.units)
+	for j, u := range s.units[n:] {
+		if u.top < bot-mcEps && u.bot > top+mcEps {
+			return
+		}
+		if u.breakY >= bot-mcEps && i == len(s.units) {
+			i = n + j
+		}
+	}
+	s.units = slices.Insert(s.units, i, mcUnit{top: top, bot: bot, breakY: top, kind: uSoft})
 }
 
 // glueEnd keeps the bottom border and padding of k with its last

@@ -381,9 +381,7 @@ css/css-break/table/repeated-section/header-after-break.tentative.html
 css/css-break/table/repeated-section/tall-monolithic-after-repeated-header.tentative.html
 css/css-break/table/repeated-section/variable-fragmentainer-size-001.html
 css/css-break/table/sections-and-captions-mixed-order.html
-css/css-break/table/specified-block-size-006.html
 css/css-break/table/specified-block-size-007.html
-css/css-break/table/table-border-008.html
 css/css-break/table/table-cell-expansion-002.html
 css/css-break/table/table-col-paint-htb-ltr.html
 css/css-break/table/table-col-paint-vlr-rtl.html
