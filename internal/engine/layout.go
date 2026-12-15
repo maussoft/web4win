@@ -1920,6 +1920,9 @@ func (l *layouter) containingBlockOf(b *Box) (Rect, *Box) {
 			if p.kind == kGrid && p.gridLast != nil {
 				return p.gridLast.absArea(b), p // its grid area
 			}
+			if p.relOf != nil && !p.containsFixed() {
+				p = p.relOf
+			}
 			if p.kind == kInline {
 				if r, _, ok := inlineCB(p, absFlows(b)); ok {
 					return r, p

@@ -463,3 +463,15 @@ func TestInlineSVG(t *testing.T) {
 		t.Errorf("middle of the line: %v %v %v", r, g, bl)
 	}
 }
+
+// A block in a relatively positioned inline moves with it, but the
+// inline, not the block, is the containing block of the absolutely
+// positioned boxes in it (tailwindcss.com: the line numbers of code).
+func TestAbsInBlockInRelativeInline(t *testing.T) {
+	d := ParseString(`<!DOCTYPE html><style>code{position:relative}.line{display:block;margin-left:36px}.n{position:absolute;left:0;width:24px}</style>`+
+		`<pre style="margin:0;padding-left:10px"><code><span class=line><span class=n id=n>1</span>abc</span></code></pre>`, "http://x/")
+	p := d.Render(fakeFonts{}, 400, 200, 1)
+	if n := byID(t, p, "n"); n.x != 18 {
+		t.Errorf("number at %v, want 18", n.x)
+	}
+}
