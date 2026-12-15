@@ -323,6 +323,13 @@ func (c *mcCollect) collect(b *Box) {
 				j++
 			}
 			rowsTo(items[i].borderBox().Y)
+			// A break before them goes at the top of their row: the
+			// margins of grid items are not truncated.
+			for _, r := range rows {
+				if y := items[i].borderBox().Y; r[0] <= y+mcEps && y < r[1]-mcEps {
+					c.pendTop = min(c.pendTop, r[0])
+				}
+			}
 			for len(empty) > 0 && empty[0][0] < bot-mcEps {
 				empty = empty[1:]
 			}
