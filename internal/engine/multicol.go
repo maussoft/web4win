@@ -9,12 +9,12 @@ import (
 // ColumnStyle holds the properties of CSS Multi-column Layout, and the
 // break properties of CSS Fragmentation.
 type ColumnStyle struct {
-	Count     int        // column-count, 0 for auto
-	Width     css.Length // column-width, Auto for auto
-	Height    css.Length // column-height, Auto for auto
-	Wrap      string     // column-wrap: "" for auto, "nowrap" or "wrap"
-	FillAuto  bool       // column-fill: auto, else balance
-	SpanAll   bool       // column-span: all
+	Count    int        // column-count, 0 for auto
+	Width    css.Length // column-width, Auto for auto
+	Height   css.Length // column-height, Auto for auto
+	Wrap     string     // column-wrap: "" for auto, "nowrap" or "wrap"
+	FillAuto bool       // column-fill: auto, else balance
+	SpanAll  bool       // column-span: all
 	// break-before, break-after and break-inside, "" for auto.
 	Before, After, Inside string
 	Orphans, Widows       int  // 0 for the initial 2
@@ -312,72 +312,72 @@ func (p *painter) columnRules(b *Box) {
 	p.paintGapRules(gapDecorations(b.st, gapMulticol, b.mcol.gapLines(x0, b.st.Direction == "rtl")), t)
 }
 
-// gapLines returns the gaps between the columns of each row of columns,
-// and between the rows that column-wrap makes, for a container whose
-// content box starts at x0.
+// gapLines returns the gaps between the columns, and between the rows of
+// columns that column-wrap makes, for a container whose content box
+// starts at x0. A gap between columns goes down through the rows of
+// columns below each other, the row gaps and the spanners between them.
 func (m *multicol) gapLines(x0 float64, rtl bool) []*gapLine {
 	var out []*gapLine
-	var prev []*gapLine // the column gaps of the row above
+	var cols []*gapLine // the column gaps of the rows of columns so far
+	var last *colSet
 	rowIdx := 0
-	for si, s := range m.sets {
+	// colX is where the gap after column i is, along a row gap.
+	colX := func(i int) float64 { return float64(i+1)*(m.w+m.gap) - m.gap }
+	for si := range m.sets {
+		s := &m.sets[si]
 		if s.h <= 0 {
-			prev = nil
 			continue
 		}
 		left := x0 + s.dx
+		if last != nil && (s.dx != last.dx || s.top < last.top+last.h-mcEps) {
+			// Rows of columns elsewhere, in another fragmentainer.
+			cols, last = nil, nil
+		}
 		var row *gapLine
-		if s.gapAbove > 0 && si > 0 && prev != nil {
+		if last != nil && s.gapAbove > 0 {
 			row = &gapLine{row: true, pos: s.top - s.gapAbove/2, idx: rowIdx, snap: true,
 				rev: rtl, size: m.fullW, off: left}
-			out = append(out, row)
 			rowIdx++
+			out = append(out, row)
 		}
-		var cols []*gapLine
 		n := max(s.cols, m.n)
 		for i := 1; i < n; i++ {
-			// In the middle of the gap.
-			x := left + float64(i)*(m.w+m.gap) - m.gap/2
-			if rtl {
-				x = left + m.fullW - float64(i)*(m.w+m.gap) + m.gap/2
+			if i > len(cols) {
+				// In the middle of the gap.
+				x := left + float64(i)*(m.w+m.gap) - m.gap/2
+				if rtl {
+					x = left + m.fullW - float64(i)*(m.w+m.gap) + m.gap/2
+				}
+				cols = append(cols, &gapLine{vert: true, pos: x, idx: i - 1, snap: true})
+				out = append(out, cols[i-1])
 			}
-			g := &gapLine{vert: true, pos: x, idx: i - 1, snap: true}
-			g.segs = []gapSegment{{s: s.top, e: s.top + s.h, occ: [2]bool{i-1 < s.n, i < s.n}}}
-			cols = append(cols, g)
+			g := cols[i-1]
+			if len(g.segs) > 0 {
+				prev := g.segs[len(g.segs)-1].e
+				if row != nil {
+					// The row gap crosses it.
+					g.joins = append(g.joins, &gapJoin{w: s.gapAbove, crosses: []*gapLine{row}, lo: colX(i - 1), hi: colX(i-1) + m.gap})
+				} else {
+					// What is between, as a spanner, lies across it.
+					g.joins = append(g.joins, &gapJoin{flanked: true})
+					g.segs = append(g.segs, gapSegment{s: prev, e: s.top, split: true, occ: [2]bool{true, true}})
+					g.joins = append(g.joins, &gapJoin{flanked: true})
+				}
+			}
+			g.segs = append(g.segs, gapSegment{s: s.top, e: s.top + s.h, occ: [2]bool{i-1 < s.n, i < s.n}})
 		}
 		if row != nil {
-			// The row gap is crossed by the column gaps above and below
-			// it, which end at it.
-			lo, hi := s.top-s.gapAbove, s.top
-			var joins []*gapJoin
-			for i := 1; i < n; i++ {
-				var cs []*gapLine
-				if i-1 < len(prev) {
-					cs = append(cs, prev[i-1])
-				}
-				cs = append(cs, cols[i-1])
-				j := &gapJoin{w: m.gap, crosses: cs, lo: lo, hi: hi, abut: true}
-				joins = append(joins, j)
-				for _, c := range cs {
-					e := &gapJoin{w: s.gapAbove, crosses: []*gapLine{row},
-						lo: float64(i)*(m.w+m.gap) - m.gap, hi: float64(i) * (m.w + m.gap)}
-					if c == cols[i-1] {
-						c.ends[0] = e
-					} else {
-						c.ends[1] = e
-					}
-				}
-			}
+			// The row gap is crossed by the column gaps, which end at it
+			// from above and below.
 			x := 0.0
-			for i, j := range joins {
-				e := float64(i+1)*(m.w+m.gap) - m.gap
-				row.segs = append(row.segs, gapSegment{s: x, e: e})
-				row.joins = append(row.joins, j)
-				x = e + m.gap
+			for i := 1; i < n && i <= len(cols); i++ {
+				row.segs = append(row.segs, gapSegment{s: x, e: colX(i - 1)})
+				row.joins = append(row.joins, &gapJoin{w: m.gap, crosses: []*gapLine{cols[i-1]}, lo: s.top - s.gapAbove, hi: s.top, abut: true})
+				x = colX(i-1) + m.gap
 			}
 			row.segs = append(row.segs, gapSegment{s: x, e: m.fullW})
 		}
-		out = append(out, cols...)
-		prev = cols
+		last = s
 	}
 	return out
 }

@@ -32,10 +32,10 @@ type multicol struct {
 // columns are at the left of the container plus i times w + gap (from
 // the right in a right-to-left container).
 type colSet struct {
-	top, h float64
-	dx     float64 // how far the columns moved from the container
-	n      int     // the columns that have content
-	cols   int     // the columns, with those that only boxes go through
+	top, h   float64
+	dx       float64 // how far the columns moved from the container
+	n        int     // the columns that have content
+	cols     int     // the columns, with those that only boxes go through
 	gapAbove float64 // with column-wrap, the row gap above a row of columns that follows another
 }
 
