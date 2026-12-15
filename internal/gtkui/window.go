@@ -2,8 +2,7 @@
 
 // Package gtkui is the window on Linux, with GTK 4. It shows the pages of
 // package app, which package raster draws in software; the rest of the
-// window is made of widgets. There is no address bar, tab strip or menu
-// yet, and no text in form fields.
+// window is made of widgets. There is no text in form fields yet.
 package gtkui
 
 import (
@@ -18,6 +17,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jwijenbergh/puregotk/v4/gdk"
 	"github.com/jwijenbergh/puregotk/v4/gio"
 	"github.com/jwijenbergh/puregotk/v4/glib"
 	"github.com/jwijenbergh/puregotk/v4/gobject"
@@ -40,6 +40,11 @@ type Window struct {
 	label   *gtk.Label // the status, over the page
 	b       *app.Browser
 	view    *view
+	strip   *strip
+	bar     *bar
+	addr    *address
+	list    *list
+	menu    *menu // the one that is open, or nil
 	fonts   *raster.Fonts
 	version string
 	device  float64 // pixels of the screen per unit of the window
@@ -56,10 +61,12 @@ type Window struct {
 
 	// Functions that GTK calls. The binding keeps one of each pointer, of
 	// which there can be no more than 2000.
-	onPost, onFrame        glib.SourceFunc
-	onCommand, onScrollKey gtk.ShortcutFunc
-	onAnswer               gio.AsyncReadyCallback
-	answer                 func(result uintptr)
+	onPost, onFrame, onPopup glib.SourceFunc
+	onCommand, onScrollKey   gtk.ShortcutFunc
+	onAnswer                 gio.AsyncReadyCallback
+	answer                   func(result uintptr)
+	onItem                   func(gio.SimpleAction, uintptr)
+	onMenuClosed             func(gtk.Popover)
 
 	mu    sync.Mutex
 	queue []func()
@@ -89,9 +96,16 @@ func Run(version, start string) int {
 	if !w.quit {
 		w.loop.Run()
 	}
-	w.b.Shutdown()
-	w.win.Destroy()
+	w.destroy()
 	return 0
+}
+
+// destroy stops the browser and takes the window away.
+func (w *Window) destroy() {
+	w.b.Shutdown()
+	w.closeMenu()
+	w.list.pop.Unparent()
+	w.win.Destroy()
 }
 
 // open makes the window, without a tab.
@@ -134,9 +148,20 @@ func open(version string) (*Window, error) {
 	w.win = gtk.NewWindow()
 	w.win.SetTitle(app.Name)
 	w.win.SetDefaultSize(1100, 760)
-	var content *gtk.Widget
-	w.view, content = newView(w)
-	w.win.SetChild(content)
+	css := gtk.NewCssProvider()
+	css.LoadFromString(style)
+	gtk.StyleContextAddProviderForDisplay(gdk.DisplayGetDefault(), css, 600) // GTK_STYLE_PROVIDER_PRIORITY_APPLICATION
+	w.menuEvents()
+	w.strip = newStrip(w)
+	w.bar = newBar(w) // and the address bar
+	w.list = newList(w)
+	var page *gtk.Widget
+	w.view, page = newView(w)
+	content := gtk.NewBox(gtk.OrientationVerticalValue, 0)
+	content.Append(&w.strip.box.Widget)
+	content.Append(&w.bar.box.Widget)
+	content.Append(page)
+	w.win.SetChild(&content.Widget)
 	w.addKeys()
 	closing := func(gtk.Window) bool {
 		w.Close()
@@ -146,7 +171,7 @@ func open(version string) (*Window, error) {
 	changed := func(gobject.Object, uintptr) { w.measure() } // the scale may have
 	realized := func(gtk.Widget) { w.win.GetSurface().ConnectNotify(&changed) }
 	w.win.ConnectRealize(&realized)
-	w.b = app.New(w, w.view, &address{}, noList{}, browser.OpenHistory(browser.HistoryPath()), fetch.New())
+	w.b = app.New(w, w.view, w.addr, w.list, browser.OpenHistory(browser.HistoryPath()), fetch.New())
 	w.view.Focus()
 	return w, nil
 }
@@ -166,6 +191,7 @@ func (w *Window) measure() {
 	if device != w.device || scale != w.scale || width != w.view.W || height != w.view.H {
 		w.device, w.scale, w.view.W, w.view.H = device, scale, width, height
 		w.resized = true
+		w.b.Sug.Hide()
 		w.redraw()
 	}
 }
@@ -201,6 +227,8 @@ func (w *Window) redraw() {
 func (w *Window) frame() {
 	if w.resized {
 		w.resized = false
+		w.strip.reveals = true
+		w.strip.layout()
 		w.b.Render(true)
 	}
 	w.drawing = false
@@ -287,18 +315,6 @@ func (w *Window) SetDownloadStatus(s string) {
 	w.showStatus()
 }
 
-// SetButtons implements app.Window. There are no buttons yet.
-func (w *Window) SetButtons(back, forward, loading bool) { w.loading = loading }
-
-// TabsChanged implements app.Window. There is no tab strip yet.
-func (w *Window) TabsChanged() {}
-
-// ShowMenu implements app.Window. There are no menus yet.
-func (w *Window) ShowMenu() {}
-
-// ChooseOption implements app.Window. There are no menus yet.
-func (w *Window) ChooseOption(*engine.Control, []app.MenuItem) int { return -1 }
-
 // ask shows a dialog until a button is chosen and returns which one; -1 or
 // the last one when it is closed.
 func (w *Window) ask(title, text string, buttons ...string) int {
@@ -367,21 +383,3 @@ func (w *Window) Close() {
 	w.quit = true
 	w.loop.Quit()
 }
-
-// address keeps the text of the address bar, which is not shown yet.
-type address struct{ text string }
-
-func (a *address) Text() string     { return a.text }
-func (a *address) SetText(s string) { a.text = s }
-func (a *address) SelectAll()       {}
-func (a *address) CaretToEnd()      {}
-func (a *address) Focus()           {}
-func (a *address) Focused() bool    { return false }
-
-// noList is the list under the address bar, which is not there yet.
-type noList struct{}
-
-func (noList) Show()         {}
-func (noList) Hide()         {}
-func (noList) Visible() bool { return false }
-func (noList) Redraw()       {}

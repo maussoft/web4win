@@ -86,6 +86,13 @@ func init() {
 // addKeys connects the keys to the window and the page.
 func (w *Window) addKeys() {
 	w.onCommand = func(_ uintptr, _ *glib.Variant, cmd uintptr) bool {
+		if w.menu != nil {
+			// These keys come here before the menu.
+			w.closeMenu()
+			if c := app.Command(cmd); c == app.CmdStop || c == app.CmdMenu {
+				return true
+			}
+		}
 		w.b.Run(app.Command(cmd))
 		return true
 	}
