@@ -204,7 +204,7 @@ func (p *Page) write(s string) {
 	}
 	kids := p.parseFragment(s, body)
 	for _, k := range kids {
-		body.AppendChild(k)
+		p.insertChild(body, k, nil)
 	}
 	p.changed()
 	p.adopted(kids)
@@ -232,9 +232,9 @@ func (p *Page) insertWritten(n *html.Node) {
 		kids := p.parseFragment(s, body)
 		for _, k := range kids {
 			if k.Type == html.ElementNode && headElement(k.DataAtom) || body == nil {
-				parent.InsertBefore(k, next)
+				p.insertChild(parent, k, next)
 			} else if k.Type != html.TextNode || strings.TrimSpace(k.Data) != "" || first != nil {
-				body.InsertBefore(k, first)
+				p.insertChild(body, k, first)
 			}
 		}
 		p.changed()
@@ -243,7 +243,7 @@ func (p *Page) insertWritten(n *html.Node) {
 	}
 	kids := p.parseFragment(s, parent)
 	for _, k := range kids {
-		parent.InsertBefore(k, next)
+		p.insertChild(parent, k, next)
 	}
 	p.changed()
 	p.adopted(kids)
