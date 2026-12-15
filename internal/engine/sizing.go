@@ -541,6 +541,21 @@ func (b *Box) containHeight(cbH float64) float64 {
 	return b.clampH(max(0, b.st.CISH), cbH)
 }
 
+// containHeight returns the content height of b of auto height with size
+// containment, or -1, as b.containHeight does; that of a grid container
+// without contain-intrinsic-size is the height of its explicit rows and
+// gaps, the grid laid out as if it were empty, in its width b.w.
+func (l *layouter) containHeight(b *Box, cbH float64) float64 {
+	h := b.containHeight(cbH)
+	if h < 0 || b.kind != kGrid || b.st.CISH >= 0 {
+		return h
+	}
+	g := l.newGridLayout(b, nil, b.w, -1)
+	g.sizeTracks(0, b.w, sizeDefinite, -1, -1)
+	g.position(0, b.w)
+	return g.sizeRows(-1, -1, cbH)
+}
+
 // ratioConv converts a content height to a content width (toW) or back
 // through the preferred aspect ratio of b, which aspectRatio gives: that
 // of aspect-ratio is of the border box with box-sizing: border-box,

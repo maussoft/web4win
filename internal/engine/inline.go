@@ -3131,8 +3131,9 @@ trail:
 		if k.kind != kReplaced && k.hasBase {
 			if k.st.Overflow != "visible" {
 				// The last line, unless the box clips it: then its
-				// bottom margin edge.
-				if lb := own(k.lastBase); lb <= mb.H-k.m[2] {
+				// bottom margin edge, as always with size containment,
+				// whose content does not size the box it may fit in.
+				if lb := own(k.lastBase); lb <= mb.H-k.m[2] && k.st.ContainSize&2 == 0 {
 					return min(lb, mb.H)
 				}
 				return synth

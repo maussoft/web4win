@@ -15,14 +15,6 @@ css/css-contain/contain-paint-clip-001.html
 css/css-contain/contain-paint-stacking-context-001a.html
 css/css-contain/contain-paint-table-002.html
 css/css-contain/contain-size-breaks-001.html
-css/css-contain/contain-size-fieldset-001.html
-css/css-contain/contain-size-fieldset-002.html
-css/css-contain/contain-size-fieldset-003.html
 css/css-contain/contain-size-flexbox-002.html
-css/css-contain/contain-size-grid-002.html
-css/css-contain/contain-size-inline-block-002.html
-css/css-contain/contain-size-inline-block-003.html
-css/css-contain/contain-size-inline-block-004.html
-css/css-contain/contain-size-replaced-007.html
 css/css-contain/contain-size-scrollbars-003.html
 css/css-contain/content-visibility/content-visibility-on-ruby.html

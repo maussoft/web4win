@@ -91,6 +91,8 @@ func (l *layouter) intrinsic(b *Box) (float64, float64) {
 		// columns take it into account.
 		w := b.contentWidth(st.Width, 0)
 		mn, mx = w, w
+	case b.st.ContainSize&1 != 0 && b.kind == kGrid && st.CISW < 0:
+		mn, mx = l.gridIntrinsic(b)
 	case b.st.ContainSize&1 != 0 && b.kind != kInline && b.kind != kTable:
 		// Size containment: the content does not count.
 		w, _ := b.containW()
