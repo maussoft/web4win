@@ -1589,7 +1589,7 @@ func (p *mcPlacer) flow(k *Box) {
 			if i < c1 {
 				// A block container fills the column it breaks in.
 				f.bottom = p.pieces[i+1].s + c.dy
-				if end := c.s + c.dy + c.h; breaksAsBlock(k) && end > f.bottom {
+				if end := c.s + c.dy - c.te + c.h - p.cloneAround(k, false); breaksAsBlock(k) && end > f.bottom {
 					f.grow, f.bottom = end-f.bottom, end
 				}
 			}
