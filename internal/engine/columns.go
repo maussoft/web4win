@@ -1544,7 +1544,14 @@ func (l *layouter) multicolIntrinsic(b *Box) (float64, float64) {
 	} else {
 		mn, mx, smn, smx = l.columnIntrinsic(b)
 	}
-	c := &b.st.Cols
+	mn, mx = columnsIntrinsic(b.st, mn, mx)
+	return max(mn, smn), max(mx, smx)
+}
+
+// columnsIntrinsic returns the min-content and max-content widths of a
+// multi-column container in style st from those of a column, mn and mx.
+func columnsIntrinsic(st *Style, mn, mx float64) (float64, float64) {
+	c := &st.Cols
 	if !c.Width.Auto {
 		cw := c.Width.Resolve(0)
 		mn, mx = min(mn, cw), cw
@@ -1552,10 +1559,10 @@ func (l *layouter) multicolIntrinsic(b *Box) (float64, float64) {
 	}
 	if c.Count > 0 {
 		n := float64(c.Count)
-		g := columnGap(b.st, 0) * (n - 1)
+		g := columnGap(st, 0) * (n - 1)
 		mn, mx = mn*n+g, mx*n+g
 	}
-	return max(mn, smn), max(mx, smx)
+	return mn, mx
 }
 
 // columnIntrinsic returns the min-content and max-content widths of the

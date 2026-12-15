@@ -95,6 +95,10 @@ func (l *layouter) intrinsic(b *Box) (float64, float64) {
 		// Size containment: the content does not count.
 		w, _ := b.containW()
 		mn, mx = w, w
+		if b.kind == kBlock && st.Cols.multicol() {
+			// That of a column, in the columns.
+			mn, mx = columnsIntrinsic(st, w, w)
+		}
 	case b.kind == kTable:
 		mn, mx = l.tableIntrinsic(b)
 		mn, mx = mn-bp, mx-bp

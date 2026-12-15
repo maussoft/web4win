@@ -23,9 +23,6 @@ css/css-contain/contain-size-grid-002.html
 css/css-contain/contain-size-inline-block-002.html
 css/css-contain/contain-size-inline-block-003.html
 css/css-contain/contain-size-inline-block-004.html
-css/css-contain/contain-size-multicol-001.html
-css/css-contain/contain-size-multicol-002.html
-css/css-contain/contain-size-multicol-003.html
 css/css-contain/contain-size-replaced-007.html
 css/css-contain/contain-size-scrollbars-003.html
 css/css-contain/contain-size-select-001.html
