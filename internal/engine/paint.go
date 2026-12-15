@@ -550,6 +550,10 @@ func (p *painter) outline(b *Box) {
 	rects := []Rect{b.borderBox()}
 	if b.kind == kInline {
 		rects = append(slices.Clip(b.spanRects), b.atomRects...)
+	} else if st.OutlineStyle == "auto" && b.kind != kReplaced && st.BorderShape == nil && !clips(b) {
+		// An auto outline, a focus ring, goes around what overflows the
+		// box too, as in browsers.
+		rects[0] = inkUnion(b, rects[0])
 	}
 	w, o := st.OutlineW, st.OutlineOffset
 	if st.OutlineInset {
@@ -561,17 +565,18 @@ func (p *painter) outline(b *Box) {
 		sty = "solid"
 	}
 	os.BorderStyle = [4]string{sty, sty, sty, sty}
-	os.BorderColor = [4]css.Color{st.OutlineColor, st.OutlineColor, st.OutlineColor, st.OutlineColor}
+	oc := st.outlineColor()
+	os.BorderColor = [4]css.Color{oc, oc, oc, oc}
 	if st.BorderShape != nil && b.kind != kInline {
 		// Along the border shape.
-		p.shapeOutline(st, p.boxGeom(b, b.borderBox()), w, o, sty, st.OutlineColor)
+		p.shapeOutline(st, p.boxGeom(b, b.borderBox()), w, o, sty, oc)
 		return
 	}
 	for i, r := range rects {
 		os := os
 		if b.kind == kInline && len(b.spanSt) == len(b.spanRects) && i < len(b.spanSt) && b.spanSt[i] != nil {
 			// On the first line, with the colour of ::first-line.
-			c := b.spanSt[i].OutlineColor
+			c := b.spanSt[i].outlineColor()
 			os.BorderColor = [4]css.Color{c, c, c, c}
 		}
 		if b.kind == kInline && r.W == 0 && r.H == 0 {
@@ -2271,7 +2276,7 @@ func (p *painter) replaced(b *Box) {
 			p.emit(Op{Kind: OpFill, R: r, Color: css.Color{R: 0x76, G: 0x76, B: 0x76, A: 255}, Radius: 2 * b.st.scale})
 			p.emit(Op{Kind: OpFill, R: Rect{r.X + e, r.Y + e, r.W - 2*e, r.H - 2*e}, Color: css.Color{R: 255, G: 255, B: 255, A: 255}, Radius: max(0, 2*b.st.scale-e)})
 		} else {
-			p.emit(Op{Kind: OpFill, R: r, Color: css.Color{R: 0x00, G: 0x75, B: 0xff, A: 255}, Radius: 2 * b.st.scale})
+			p.emit(Op{Kind: OpFill, R: r, Color: b.st.accentColor(defaultAccent), Radius: 2 * b.st.scale})
 			w := r.W
 			pts := []Point{
 				{r.X + w*0.18, r.Y + w*0.50}, {r.X + w*0.30, r.Y + w*0.38}, {r.X + w*0.43, r.Y + w*0.52},
@@ -2289,7 +2294,7 @@ func (p *painter) replaced(b *Box) {
 			p.emit(Op{Kind: OpEllipse, R: r, Color: css.Color{R: 0x76, G: 0x76, B: 0x76, A: 255}})
 			p.emit(Op{Kind: OpEllipse, R: Rect{r.X + e, r.Y + e, r.W - 2*e, r.H - 2*e}, Color: css.Color{R: 255, G: 255, B: 255, A: 255}})
 		} else {
-			p.emit(Op{Kind: OpEllipse, R: r, Color: css.Color{R: 0x00, G: 0x75, B: 0xff, A: 255}})
+			p.emit(Op{Kind: OpEllipse, R: r, Color: b.st.accentColor(defaultAccent)})
 			in := r.W * 0.3
 			p.emit(Op{Kind: OpEllipse, R: Rect{r.X + in, r.Y + in, r.W - 2*in, r.H - 2*in}, Color: css.Color{R: 255, G: 255, B: 255, A: 255}})
 		}
@@ -2315,6 +2320,47 @@ func (p *painter) replaced(b *Box) {
 	}
 }
 
+// inkUnion returns r grown to take in the boxes in flow in b and its
+// lines of text, without what is in boxes that clip their overflow.
+func inkUnion(b *Box, r Rect) Rect {
+	add := func(k Rect) {
+		if k.W <= 0 && k.H <= 0 {
+			return
+		}
+		x0, y0 := min(r.X, k.X), min(r.Y, k.Y)
+		r = Rect{x0, y0, max(r.Right(), k.Right()) - x0, max(r.Bottom(), k.Bottom()) - y0}
+	}
+	if b.lineT == nil {
+		for _, ln := range b.lines {
+			for _, fr := range ln.frags {
+				if fr.kind == fText {
+					add(Rect{fr.x, ln.y, fr.w, ln.h})
+				}
+			}
+		}
+	}
+	for _, k := range b.kids {
+		if k.kind == kText || k.kind == kBr || k.st.Position == "absolute" || k.st.Position == "fixed" || k.st.Visibility != "visible" {
+			continue
+		}
+		if k.kind == kInline {
+			for _, sr := range k.spanRects {
+				add(sr)
+			}
+		} else {
+			add(k.borderBox())
+		}
+		if !clips(k) {
+			r = inkUnion(k, r)
+		}
+	}
+	return r
+}
+
+// defaultAccent is the accent colour of controls when accent-color is
+// auto.
+var defaultAccent = css.Color{R: 0x00, G: 0x75, B: 0xff, A: 255}
+
 // switchControl draws a checkbox with the switch attribute in its border
 // box r: a rounded track with a round thumb at its inline start when off,
 // at its inline end in the accent color when on.
@@ -2327,7 +2373,8 @@ func (p *painter) switchControl(b *Box, r Rect) {
 	}
 	gray := css.Color{R: 0x76, G: 0x76, B: 0x76, A: alpha}
 	white := css.Color{R: 255, G: 255, B: 255, A: 255}
-	blue := css.Color{R: 0x00, G: 0x75, B: 0xff, A: alpha}
+	blue := st.accentColor(defaultAccent)
+	blue.A = uint8(int(blue.A) * int(alpha) / 255)
 	short := min(r.W, r.H)
 	e := min(st.scale, short/2)
 	if on {

@@ -1,10 +1,4 @@
 # The reftests of css/css-ui in the Web Platform Tests that fail, see runWPT.
-css/css-ui/accent-color-checkbox-checked-001.html
-css/css-ui/accent-color-radio-checked-001.html
 css/css-ui/appearance-menulist-button-002.tentative.html
 css/css-ui/compute-kind-widget-fallback-props-revert-001.html
-css/css-ui/outline-color-002.html
-css/css-ui/outline-color-003.html
-css/css-ui/outline-color-004.html
-css/css-ui/outline-with-padding-001.html
 css/css-ui/webkit-appearance-menulist-button-002.tentative.html

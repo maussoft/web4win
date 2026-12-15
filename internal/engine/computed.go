@@ -547,6 +547,12 @@ var computedProps = map[string]func(s *Style) string{
 	},
 	"outline-color":  func(s *Style) string { return s.curColor(s.outlineCur, s.OutlineColor) },
 	"outline-offset": func(s *Style) string { return s.cssPx(s.OutlineOffset) },
+	"accent-color": func(s *Style) string {
+		if !s.accentSet {
+			return "auto"
+		}
+		return s.curColor(s.accentCur, s.Accent)
+	},
 	"pointer-events": func(s *Style) string { return "auto" },
 	"user-select":    func(s *Style) string { return "auto" },
 	"aspect-ratio": func(s *Style) string {

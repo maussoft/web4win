@@ -248,6 +248,11 @@ type Style struct {
 	OutlineOffset                  float64
 	OutlineInset                   bool // outline-offset: inset, the outline inside the border edge
 	outlineWSet, outlineColorSet   bool
+	// accent-color: Accent when accentSet, else auto; accentCur is a
+	// colour that depends on currentColor, resolved where it is used.
+	Accent    css.Color
+	accentSet bool
+	accentCur string
 	inlineOrigin                   bool          // inline-level before it was made a block
 	Mask                           bool          // a layer of mask-image is not none
 	Masks                          MaskLayers    // the mask layer properties
@@ -342,6 +347,7 @@ func (s *Style) inherit() *Style {
 	c.RubyPos, c.RubyAlign, c.RubyOverhang = s.RubyPos, s.RubyAlign, s.RubyOverhang
 	c.EmphStyle, c.EmphColor, c.emphColorSet, c.EmphUnder = s.EmphStyle, s.EmphColor, s.emphColorSet, s.EmphUnder
 	c.EmphLeft, c.EmphAuto = s.EmphLeft, s.EmphAuto
+	c.Accent, c.accentSet, c.accentCur = s.Accent, s.accentSet, s.accentCur
 	c.CaptionBottom = s.CaptionBottom
 	c.ListType, c.ListPos, c.ListImage, c.ListGradient, c.ListRes = s.ListType, s.ListPos, s.ListImage, s.ListGradient, s.ListRes
 	c.Visibility, c.BorderCollapse, c.BorderSpacing, c.Cursor = s.Visibility, s.BorderCollapse, s.BorderSpacing, s.Cursor
@@ -915,6 +921,15 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		s.setEmphasis(strings.TrimSpace(v), true)
 	case "text-emphasis-style", "-webkit-text-emphasis-style":
 		s.setEmphasis(strings.TrimSpace(v), false)
+	case "accent-color":
+		if lv == "auto" {
+			s.Accent, s.accentSet, s.accentCur = css.Color{}, false, ""
+		} else if c, isCur, ok := css.ParseColor(lv); ok {
+			s.Accent, s.accentSet, s.accentCur = c, true, ""
+			if isCur {
+				s.accentCur = lv
+			}
+		}
 	case "text-emphasis-color", "-webkit-text-emphasis-color":
 		if lv == "currentcolor" {
 			s.emphColorSet = false
@@ -2397,7 +2412,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 				sty, seenS = x, true
 			case (prop == "outline" || prop == "outline-width") && !seenW && borderWidthKeywords[x] > 0:
 				w, wset, seenW = borderWidthKeywords[x]*s.scale, true, true
-			case (prop == "outline" || prop == "outline-color") && !seenC && x == "invert":
+			case (prop == "outline" || prop == "outline-color") && !seenC && (x == "invert" || x == "auto" && prop == "outline-color"):
 				c, cset, seenC = css.Color{}, false, true
 			default:
 				if l, ok := s.length(x); ok && (prop == "outline" || prop == "outline-width") && !seenW && !l.Auto && l.Pct == 0 && l.Px >= 0 {
@@ -2991,6 +3006,8 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.EmphStyle = p.EmphStyle
 	case "text-emphasis-color", "-webkit-text-emphasis-color":
 		s.EmphColor, s.emphColorSet = p.EmphColor, p.emphColorSet
+	case "accent-color":
+		s.Accent, s.accentSet, s.accentCur = p.Accent, p.accentSet, p.accentCur
 	case "text-emphasis-position", "-webkit-text-emphasis-position":
 		s.EmphUnder, s.EmphLeft, s.EmphAuto = p.EmphUnder, p.EmphLeft, p.EmphAuto
 
@@ -3422,7 +3439,7 @@ var inheritedProps = map[string]bool{
 	"font-style": true, "font-variant": true, "line-height": true, "text-align": true, "text-align-all": true, "text-align-last": true, "empty-cells": true,
 	"text-transform": true, "white-space": true, "text-indent": true, "letter-spacing": true,
 	"word-spacing": true, "ruby-position": true, "ruby-align": true, "ruby-overhang": true, "text-emphasis-style": true, "-webkit-text-emphasis-style": true,
-	"text-emphasis-color": true, "-webkit-text-emphasis-color": true, "text-emphasis-position": true, "-webkit-text-emphasis-position": true,
+	"text-emphasis-color": true, "-webkit-text-emphasis-color": true, "accent-color": true, "text-emphasis-position": true, "-webkit-text-emphasis-position": true,
 	"text-emphasis": true, "-webkit-text-emphasis": true, "list-style": true, "list-style-type": true, "list-style-position": true,
 	"list-style-image": true, "visibility": true, "border-collapse": true, "border-spacing": true,
 	"cursor": true, "quotes": true, "direction": true, "color-scheme": true, "word-break": true, "overflow-wrap": true,
@@ -3543,6 +3560,29 @@ func (s *Style) inlinify() {
 	case "grid":
 		s.Display = "inline-grid"
 	}
+}
+
+// accentColor returns the colour of accent-color, or def when it is
+// auto.
+func (s *Style) accentColor(def css.Color) css.Color {
+	switch {
+	case !s.accentSet:
+		return def
+	case s.accentCur != "":
+		c, _ := css.ParseColorWith(s.accentCur, s.Color)
+		return c
+	}
+	return s.Accent
+}
+
+// outlineColor returns the used colour of the outline: outline-color,
+// where auto with outline-style: auto is accent-color unless that is
+// auto, and else currentColor.
+func (s *Style) outlineColor() css.Color {
+	if s.OutlineStyle == "auto" && !s.outlineColorSet && s.outlineCur == "" {
+		return s.accentColor(s.OutlineColor)
+	}
+	return s.OutlineColor
 }
 
 // recolor resolves the colours that depend on currentColor with the
