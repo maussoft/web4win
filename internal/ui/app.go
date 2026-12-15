@@ -13,6 +13,7 @@ import (
 	"github.com/maussoft/web4win/internal/browser"
 	"github.com/maussoft/web4win/internal/engine"
 	"github.com/maussoft/web4win/internal/fetch"
+	"github.com/maussoft/web4win/internal/script"
 	"github.com/rodrigocfd/windigo/co"
 	"github.com/rodrigocfd/windigo/ui"
 	"github.com/rodrigocfd/windigo/win"
@@ -81,6 +82,7 @@ func Run(version, start string) int {
 		FlexPart(1, "").
 		FixedPart(ui.DpiX(360), ""))
 	a.sug = &suggest{a: a, hover: -1}
+	script.SetStorageDir(script.StorageDir())
 	a.b = app.New(a, a.view, addressBar{a.addr}, a.sug, browser.OpenHistory(browser.HistoryPath()), fetch.New())
 	a.sug.m = a.b.Sug
 	a.events(start)

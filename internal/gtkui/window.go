@@ -29,6 +29,7 @@ import (
 	"github.com/maussoft/web4win/internal/engine"
 	"github.com/maussoft/web4win/internal/fetch"
 	"github.com/maussoft/web4win/internal/raster"
+	"github.com/maussoft/web4win/internal/script"
 )
 
 const repoURL = "https://github.com/maussoft/web4win"
@@ -172,6 +173,7 @@ func open(version string) (*Window, error) {
 	changed := func(gobject.Object, uintptr) { w.measure() } // the scale may have
 	realized := func(gtk.Widget) { w.win.GetSurface().ConnectNotify(&changed) }
 	w.win.ConnectRealize(&realized)
+	script.SetStorageDir(script.StorageDir())
 	w.b = app.New(w, w.view, w.addr, w.list, browser.OpenHistory(browser.HistoryPath()), fetch.New())
 	w.view.Focus()
 	return w, nil

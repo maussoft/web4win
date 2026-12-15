@@ -13,6 +13,7 @@ import (
 	"github.com/maussoft/web4win/internal/browser"
 	"github.com/maussoft/web4win/internal/engine"
 	"github.com/maussoft/web4win/internal/fetch"
+	"github.com/maussoft/web4win/internal/script"
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 )
@@ -53,6 +54,7 @@ func (b *Browser) Shutdown() {
 	for _, t := range b.tabs {
 		t.close()
 	}
+	script.SaveStorage()
 }
 
 // updateButtons shows what the buttons of the active tab can do.
