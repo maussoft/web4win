@@ -15,10 +15,22 @@ func TestSize(t *testing.T) {
 		{`<svg height="30" viewBox="0,0,20,10">`, 60, 30},
 		{`<svg viewBox="0 0 560 420">`, 560, 420},
 		{`<svg width="100%">`, 300, 150},
+		{`<svg width="30pt" height="1in" viewBox="0 0 1 1">`, 40, 96},
+		{`<svg width="2em" viewBox="0 0 2 1">`, 32, 16},
 	} {
 		if w, h := Size(c.src); w != c.w || h != c.h {
 			t.Errorf("%s: %vx%v, want %vx%v", c.src, w, h, c.w, c.h)
 		}
+	}
+}
+
+// A size in points is not an empty image.
+func TestEmptyUnits(t *testing.T) {
+	if Empty(`<svg width="100pt" height="50pt">`) {
+		t.Error("100pt by 50pt is empty")
+	}
+	if !Empty(`<svg width="0pt" height="50pt">`) {
+		t.Error("0pt by 50pt is not empty")
 	}
 }
 
