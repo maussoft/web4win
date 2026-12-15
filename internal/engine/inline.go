@@ -1585,13 +1585,18 @@ func trimBlockEdges(items []item) []item {
 // valignShift is how far an inline box or atomic box with style st sits
 // below the baseline of its parent with style ps.
 func valignShift(st, ps *Style) float64 {
-	switch st.VAlign {
+	v, l := st.VAlign, st.VAlignLen
+	if st.alignBase != "" && v == st.alignBase {
+		// baseline-shift moves the box from its alignment baseline.
+		v, l = st.baseShift, st.shiftLen
+	}
+	switch v {
 	case "sub":
 		return ps.FontSize * 0.2
 	case "super":
 		return -ps.FontSize * 0.34
 	case "length":
-		return -st.VAlignLen.Px
+		return -l.Px
 	}
 	return 0
 }
@@ -3068,16 +3073,19 @@ trail:
 			// parent's text.
 			a, _ := half(k.st, l.font(k.st))
 			pa, _ := b.fontExtent(l.font(ps))
-			s = a - pa
+			s += a - pa
 		case "middle":
 			// The middle of the box, leading included, half the x-height
 			// of the parent above its baseline.
 			a, d := half(k.st, l.font(k.st))
-			s = (a-d)/2 - l.halfXHeight(ps)
+			s += (a-d)/2 - l.halfXHeight(ps)
 		case "text-bottom":
 			_, d := half(k.st, l.font(k.st))
 			_, pd := b.fontExtent(l.font(ps))
-			s = pd - d
+			s += pd - d
+		case "central", "ideographic", "mathematical", "hanging":
+			// That baseline of the box on that of its parent.
+			s += b.baselinePos(l.font(k.st), k.st.FontSize, k.st.VAlign) - b.baselinePos(l.font(ps), ps.FontSize, k.st.VAlign)
 		}
 		var dx, dy float64
 		if len(os) > 0 {

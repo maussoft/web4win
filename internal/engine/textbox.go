@@ -114,29 +114,36 @@ func (s *Style) setTextBox(prop, v string) {
 
 // textEdge returns how far the over edge (under false) or the under edge
 // of the text of the root inline box with style st is above the baseline
-// or below it, by text-box-edge.
-func (l *layouter) textEdge(st *Style, under bool) float64 {
+// or below it, by text-box-edge. The baseline is the alphabetic one,
+// which the BASE table of the font can put above the origin of its
+// glyphs, but in central lines.
+func (l *layouter) textEdge(st *Style, under, central bool) float64 {
 	e := st.TextBoxEdge[0]
 	if under {
 		e = st.TextBoxEdge[1]
 	}
 	f := l.font(st)
 	asc, desc := f.Ascent(), f.Descent()
+	r := 0.0
+	if !central {
+		r = alphaBase(f)
+		asc, desc = asc-r, desc+r
+	}
 	switch e {
 	case edgeCap:
-		return st.units().Cap
+		return st.units().Cap - r
 	case edgeEx:
-		return st.units().Ex
+		return st.units().Ex - r
 	case edgeAlphabetic:
 		return 0
 	case edgeIdeographic, edgeIdeographicInk:
 		// The ideographic em box, centred between the ascent and the
-		// descent.
-		mid := (asc - desc) / 2
+		// descent, but for a BASE table.
+		lo, hi := ideoEdges(f, st.FontSize)
 		if under {
-			return st.FontSize/2 - mid
+			return r - lo
 		}
-		return mid + st.FontSize/2
+		return hi - r
 	}
 	if under {
 		return desc
@@ -153,9 +160,9 @@ func (l *layouter) trimTextBox(b *Box, end float64) float64 {
 			// The root inline box of the line has the style of
 			// ::first-line.
 			st := rootLineStyle(owner, ln)
-			t := owner.lineBase(ln) - ln.y - l.textEdge(st, owner.mirror)
+			t := owner.lineBase(ln) - ln.y - l.textEdge(st, owner.mirror, owner.central)
 			if owner.mirror {
-				t = ln.y + ln.h - owner.lineBase(ln) - l.textEdge(st, true)
+				t = ln.y + ln.h - owner.lineBase(ln) - l.textEdge(st, true, owner.central)
 			}
 			if trimUp(b, path, t, true) {
 				end -= t
@@ -167,9 +174,9 @@ func (l *layouter) trimTextBox(b *Box, end float64) float64 {
 		// ends below them.
 		if ln, owner, path := lastFormattedLine(b); ln != nil && !ln.cleared {
 			st := rootLineStyle(owner, ln)
-			t := ln.y + ln.h - owner.lineBase(ln) - l.textEdge(st, !owner.mirror)
+			t := ln.y + ln.h - owner.lineBase(ln) - l.textEdge(st, !owner.mirror, owner.central)
 			if owner.mirror {
-				t = owner.lineBase(ln) - ln.y - l.textEdge(st, false)
+				t = owner.lineBase(ln) - ln.y - l.textEdge(st, false, owner.central)
 			}
 			if trimUp(b, path, t, false) {
 				end -= t

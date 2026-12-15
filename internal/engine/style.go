@@ -1803,19 +1803,26 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	case "alignment-baseline", "baseline-shift":
 		s.setBaselineAlign(prop, lv)
 	case "vertical-align":
-		s.alignBase, s.baseShift = "", ""
+		// The shorthand of alignment-baseline and baseline-shift.
 		switch lv {
-		case "baseline", "sub", "super", "top", "text-top", "middle", "bottom", "text-bottom":
-			s.VAlign = lv
+		case "baseline":
+			s.alignBase, s.baseShift = "", ""
+		case "text-top", "middle", "text-bottom":
+			s.alignBase, s.baseShift = lv, ""
+		case "sub", "super", "top", "bottom":
+			s.alignBase, s.baseShift = "", lv
 		default:
 			u := s.units()
-			if l, ok := css.ParseLength(lv, u); ok && !l.Auto {
-				if l.IsPct() {
-					l = css.Px(l.Resolve(s.lineHeightPx(s.FontSize * 1.2)))
-				}
-				s.VAlign, s.VAlignLen = "length", l
+			l, ok := css.ParseLength(lv, u)
+			if !ok || l.Auto {
+				return
 			}
+			if l.IsPct() {
+				l = css.Px(l.Resolve(s.lineHeightPx(s.FontSize * 1.2)))
+			}
+			s.alignBase, s.baseShift, s.shiftLen = "", "length", l
 		}
+		s.syncVAlign()
 	case "text-indent":
 		// A length and the keywords hanging and each-line.
 		f := css.Fields(lv)

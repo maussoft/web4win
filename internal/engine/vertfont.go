@@ -179,6 +179,9 @@ func (f *vertFont) XHeight() float64 {
 	return 0
 }
 
+// Baseline implements Baseliner.
+func (f *vertFont) Baseline(tag string) (float64, bool) { return fontBaseline(f.Font, tag) }
+
 // Underline implements Underliner.
 func (f *vertFont) Underline() (pos, thick float64, ok bool) {
 	if u, is := f.Font.(Underliner); is {
