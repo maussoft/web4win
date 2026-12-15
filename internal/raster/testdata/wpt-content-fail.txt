@@ -3,17 +3,3 @@ css/css-content/element-replacement-alt.html
 css/css-content/element-replacement-gradient.html
 css/css-content/pseudo-element-gradient.html
 css/css-content/pseudo-element-image-set.html
-css/css-content/quotes-004.html
-css/css-content/quotes-005.html
-css/css-content/quotes-008.html
-css/css-content/quotes-009.html
-css/css-content/quotes-010.html
-css/css-content/quotes-011.html
-css/css-content/quotes-013.html
-css/css-content/quotes-015.html
-css/css-content/quotes-016.html
-css/css-content/quotes-021.html
-css/css-content/quotes-026.html
-css/css-content/quotes-030.html
-css/css-content/quotes-034.html
-css/css-content/quotes-match-parent-001.html

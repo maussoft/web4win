@@ -77,3 +77,19 @@ func TestSubstituteVarsKeepsTokensApart(t *testing.T) {
 		}
 	}
 }
+
+func TestQuotesFor(t *testing.T) {
+	for lang, want := range map[string]string{
+		"": "“", "fr-FR": "«", "fr-CH": "‹", "JA": "「", "zh-TW": "「", "zh-Hans": "“", "zz": "“", "de-DE": "„",
+	} {
+		q := quotesFor(lang)
+		if got := q[0]; lang == "fr-CH" {
+			got = q[2]
+			if got != want {
+				t.Errorf("%q: inner %q, want %q", lang, got, want)
+			}
+		} else if got != want {
+			t.Errorf("%q: %q, want %q", lang, got, want)
+		}
+	}
+}

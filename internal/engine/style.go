@@ -66,6 +66,10 @@ type Style struct {
 	dark                           bool           // color-scheme makes the element dark, which light-dark() picks by
 	UnicodeBidi                    string         // normal (""), embed, bidi-override, isolate, ...
 	Quotes                         []string       // pairs of open and close quotes; nil is the default, empty none
+	// quotesLang is the language whose quotation marks quotes: auto
+	// stands for: that of the parent where it was set, or for
+	// match-parent the one the parent used; "" for the element's own.
+	quotesLang string
 	ClipRect                       *[4]css.Length // clip: rect(top, right, bottom, left), for absolute boxes
 	// border-radius: top left, top right, bottom right and bottom left,
 	// horizontal and vertical
@@ -314,7 +318,7 @@ func (s *Style) inherit() *Style {
 	c.LetterSpacing, c.WordSpacing = s.LetterSpacing, s.WordSpacing
 	c.lsAbs, c.lsPct, c.wsAbs, c.wsPct = s.lsAbs, s.lsPct, s.wsAbs, s.wsPct
 	c.TextFit = s.TextFit
-	c.Quotes = s.Quotes
+	c.Quotes, c.quotesLang = s.Quotes, s.quotesLang
 	c.fill, c.stroke, c.StrokeW = s.fill, s.stroke, s.StrokeW
 	c.Direction, c.dark = s.Direction, s.dark
 	c.RubyPos, c.RubyAlign, c.RubyOverhang = s.RubyPos, s.RubyAlign, s.RubyOverhang
@@ -2060,7 +2064,20 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			s.Quotes = []string{}
 			return
 		case "auto", "initial":
-			s.Quotes = nil
+			// The marks of the language of the parent (CSS Generated
+			// Content 3, 2.1).
+			s.Quotes, s.quotesLang = nil, ""
+			if parent != nil {
+				s.quotesLang = parent.fx.lang
+			}
+			return
+		case "match-parent":
+			if parent != nil {
+				s.Quotes, s.quotesLang = parent.Quotes, parent.quotesLang
+				if s.quotesLang == "" {
+					s.quotesLang = parent.fx.lang
+				}
+			}
 			return
 		}
 		var q []string
@@ -3157,7 +3174,7 @@ func (s *Style) copyProp(prop string, p *Style) {
 	case "content":
 		s.Content, s.ContentNone = p.Content, p.ContentNone
 	case "quotes":
-		s.Quotes = p.Quotes
+		s.Quotes, s.quotesLang = p.Quotes, p.quotesLang
 	case "direction":
 		s.Direction = p.Direction
 	case "color-scheme":

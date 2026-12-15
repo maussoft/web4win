@@ -536,7 +536,11 @@ func (bd *builder) counterValue(name string) int {
 func (bd *builder) quote(st *Style, which string) string {
 	q := st.Quotes
 	if q == nil {
-		q = []string{"\u201c", "\u201d", "\u2018", "\u2019"}
+		lang := st.quotesLang
+		if lang == "" {
+			lang = st.fx.lang
+		}
+		q = quotesFor(lang)
 	}
 	level := func(d int) int { return 2 * min(d, len(q)/2-1) }
 	switch which {
