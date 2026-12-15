@@ -924,7 +924,11 @@ func (z *itemizer) plainText(s string, st *Style) {
 		if unicode.IsControl(r) {
 			z.word(st, f, s[i:i+n], !st.NoWrap)
 		}
-		z.add(item{kind: itBreak, st: st, font: f})
+		br := item{kind: itBreak, st: st, font: f}
+		if r == 0x2028 {
+			br.text = "\u2028" // a line separator, which does not end the bidi paragraph
+		}
+		z.add(br)
 		z.lastSpace, z.midWord = true, false
 		z.plainText(s[i+n:], st)
 		return

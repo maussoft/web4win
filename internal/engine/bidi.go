@@ -609,6 +609,10 @@ func (l *layouter) bidiItems(b *Box, items []item) ([]item, bool) {
 			// position.
 			add(cObj)
 		case itBreak:
+			if it.text == "\u2028" {
+				add(' ') // white space to the bidi algorithm
+				continue
+			}
 			for n := len(open) - 1; n >= 0; n-- {
 				for _, r := range slices.Backward(open[n]) {
 					switch r {
