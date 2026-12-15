@@ -1409,7 +1409,7 @@ func (p *painter) decorations(fr *frag, mask int) {
 		}
 		line := func(y float64, ink bool) {
 			g := gaps
-			if ink && skipsInk(ds, fr) {
+			if ink && skipsInk(fr.st, fr) {
 				// The ink of the glyphs the line crosses, and around it as
 				// far as the line is thick, up to 13 pixels, as browsers do.
 				h := th

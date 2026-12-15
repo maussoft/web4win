@@ -18,12 +18,13 @@ type Underliner interface {
 	Underline() (pos, thick float64, ok bool)
 }
 
-// skipsInk tells that the underlines and overlines of the decorating box
-// ds skip the ink of the glyphs of fr: for text-decoration-skip-ink: all,
-// or for auto unless the text is Chinese, Japanese or Korean, where lines
-// under the text are as good as punctuation.
-func skipsInk(ds *Style, fr *frag) bool {
-	switch ds.SkipInk {
+// skipsInk tells that underlines and overlines skip the ink of the
+// glyphs of fr, as text-decoration-skip-ink of st, the style of the text
+// (not that of the decorating box), says: for all, or for auto unless the
+// text is Chinese, Japanese or Korean, where lines under the text are as
+// good as punctuation.
+func skipsInk(st *Style, fr *frag) bool {
+	switch st.SkipInk {
 	case "none":
 		return false
 	case "all":

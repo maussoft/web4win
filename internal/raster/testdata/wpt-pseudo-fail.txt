@@ -5,5 +5,4 @@ css/css-pseudo/first-line-font-relative-units-001.html
 css/css-pseudo/grammar-error-001.html
 css/css-pseudo/marker-text-combine-upright-002.html
 css/css-pseudo/marker-text-combine-upright.html
-css/css-pseudo/marker-text-decoration-skip-ink.html
 css/css-pseudo/spelling-error-001.html
