@@ -24,6 +24,8 @@ type fakeWindow struct {
 	closed, menus            int
 	opened, external         []string
 	pick                     int
+	dialogs                  []string
+	answer                   string // of PageDialog, "" cancels
 }
 
 func (w *fakeWindow) Post(f func())              { w.queue <- f }
@@ -41,12 +43,16 @@ func (w *fakeWindow) ShowMenu()                                    { w.menus++ }
 func (w *fakeWindow) ChooseOption(*engine.Control, []MenuItem) int { return w.pick }
 func (w *fakeWindow) ShowError(string)                             {}
 func (w *fakeWindow) Confirm(string, string) bool                  { return false }
-func (w *fakeWindow) About()                                       {}
-func (w *fakeWindow) CheckForUpdates()                             {}
-func (w *fakeWindow) CopyText(s string)                            { w.copied = s }
-func (w *fakeWindow) OpenExternal(s string) bool                   { w.external = append(w.external, s); return true }
-func (w *fakeWindow) OpenWindow(u string)                          { w.opened = append(w.opened, u) }
-func (w *fakeWindow) Close()                                       { w.closed++ }
+func (w *fakeWindow) PageDialog(title, text string, cancel, input bool, value string) (string, bool) {
+	w.dialogs = append(w.dialogs, title+": "+text)
+	return w.answer, w.answer != "" || !cancel
+}
+func (w *fakeWindow) About()                     {}
+func (w *fakeWindow) CheckForUpdates()           {}
+func (w *fakeWindow) CopyText(s string)          { w.copied = s }
+func (w *fakeWindow) OpenExternal(s string) bool { w.external = append(w.external, s); return true }
+func (w *fakeWindow) OpenWindow(u string)        { w.opened = append(w.opened, u) }
+func (w *fakeWindow) Close()                     { w.closed++ }
 
 type fakeView struct {
 	Viewport

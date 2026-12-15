@@ -128,10 +128,27 @@ func (h *scriptHost) Submit(form, submitter *html.Node) {
 // Fonts are those of the window, which draw the text of canvases.
 func (h *scriptHost) Fonts() engine.FontSource { return h.t.b.win.Fonts() }
 
-func (h *scriptHost) Alert(msg string) {
-	if h.live() {
-		h.t.setStatus(strings.Join(strings.Fields(msg), " "))
+func (h *scriptHost) Alert(msg string) { h.dialog(msg, false, false, "") }
+
+func (h *scriptHost) Confirm(msg string) bool {
+	_, ok := h.dialog(msg, true, false, "")
+	return ok
+}
+
+func (h *scriptHost) Prompt(msg, value string) (string, bool) {
+	return h.dialog(msg, true, true, value)
+}
+
+// dialog shows a dialog of the page, titled by its host as browsers do.
+func (h *scriptHost) dialog(msg string, cancel, input bool, value string) (string, bool) {
+	if !h.live() {
+		return "", false
 	}
+	title := Name
+	if u, err := url.Parse(h.doc.URL); err == nil && u.Host != "" {
+		title = u.Host + " says"
+	}
+	return h.t.b.win.PageDialog(title, msg, cancel, input, value)
 }
 
 func (h *scriptHost) Viewport() (w, hh, sx, sy float64) {

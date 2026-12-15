@@ -225,3 +225,21 @@ func TestCanvasShows(t *testing.T) {
 	}
 	t.Error("the canvas does not show what was drawn")
 }
+
+func TestPageDialogs(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		w.Write([]byte(`<!doctype html><title>t</title><script>alert('hi'); document.title = confirm('sure?') + ' ' + prompt('name', 'x')</script>`))
+	}))
+	t.Cleanup(srv.Close)
+	f := &fixture{t: t, w: &fakeWindow{queue: make(chan func(), 1000), pick: -1, answer: "bob"}, v: &fakeView{}, a: &fakeAddress{}, base: srv.URL}
+	f.v.W, f.v.H = 800, 600
+	f.Browser = New(f.w, f.v, f.a, &fakeList{}, browser.OpenHistory(""), fetch.New())
+	f.NewTab(srv.URL+"/", 0, true)
+	f.loaded()
+	f.wait("the scripts", func() bool { return f.cur.doc.Title == "true bob" })
+	host := strings.TrimPrefix(srv.URL, "http://")
+	if want := host + " says: hi," + host + " says: sure?," + host + " says: name"; strings.Join(f.w.dialogs, ",") != want {
+		t.Errorf("dialogs %q, want %q", f.w.dialogs, want)
+	}
+}

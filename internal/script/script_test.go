@@ -22,18 +22,35 @@ type host struct {
 	navigate string
 	submits  int
 	alerts   []string
-	top      float64 // where Rect puts elements
+	answer   string // of prompt and confirm, "" cancels
+	// dialog runs while a dialog is shown, as the window runs what is
+	// posted then.
+	dialog func()
+	top    float64 // where Rect puts elements
 }
 
-func (h *host) Post(f func())                                  { h.queue <- f }
-func (h *host) Changed(values bool)                            { h.changes++; h.values = h.values || values }
-func (h *host) Navigate(u string, _ bool)                      { h.navigate = u }
-func (h *host) Open(u string)                                  { h.navigate = "new:" + u }
-func (h *host) Reload()                                        {}
-func (h *host) Go(int)                                         {}
-func (h *host) SetURL(string)                                  {}
-func (h *host) Submit(_, _ *html.Node)                         { h.submits++ }
-func (h *host) Alert(m string)                                 { h.alerts = append(h.alerts, m) }
+func (h *host) Post(f func())             { h.queue <- f }
+func (h *host) Changed(values bool)       { h.changes++; h.values = h.values || values }
+func (h *host) Navigate(u string, _ bool) { h.navigate = u }
+func (h *host) Open(u string)             { h.navigate = "new:" + u }
+func (h *host) Reload()                   {}
+func (h *host) Go(int)                    {}
+func (h *host) SetURL(string)             {}
+func (h *host) Submit(_, _ *html.Node)    { h.submits++ }
+func (h *host) Alert(m string) {
+	h.alerts = append(h.alerts, m)
+	if h.dialog != nil {
+		h.dialog()
+	}
+}
+func (h *host) Confirm(m string) bool {
+	h.Alert(m)
+	return h.answer != ""
+}
+func (h *host) Prompt(m, v string) (string, bool) {
+	h.Alert(m + ":" + v)
+	return h.answer, h.answer != ""
+}
 func (h *host) Viewport() (w, hh, x, y float64)                { return 800, 600, 0, 0 }
 func (h *host) ScrollTo(x, y float64)                          {}
 func (h *host) Rect(*html.Node) (x, y, w, hh float64, ok bool) { return 1, 2 + h.top, 3, 4, true }
@@ -254,5 +271,40 @@ fetch('`+other.URL+`/closed').then(function () { out.closed = 'read'; }, functio
 	eval(t, p, `document.cookie = 'secret=stolen'; document.cookie = 'mine=3'`)
 	if got := eval(t, p, `document.cookie`); !strings.Contains(got, "mine=3") || strings.Contains(got, "stolen") {
 		t.Errorf("after setting: %q", got)
+	}
+}
+
+func TestDialogs(t *testing.T) {
+	p, h := page(t, `<!doctype html><body><script>var log = [];</script>`, "http://example.test/")
+	// While a dialog is shown the window runs what is posted: the timers
+	// of the page wait until it is answered.
+	h.dialog = func() {
+		for {
+			select {
+			case f := <-h.queue:
+				f()
+				continue
+			case <-time.After(50 * time.Millisecond):
+			}
+			return
+		}
+	}
+	h.answer = "yes"
+	if got := eval(t, p, `setTimeout(() => log.push('timer'), 0); document.body.className = 'shown'; var c = confirm('sure?'); log.push('after'); c`); got != "true" {
+		t.Errorf("confirm: got %s", got)
+	}
+	if h.changes == 0 {
+		t.Error("the page did not show the changes before the dialog")
+	}
+	h.wait(t, func() bool { return eval(t, p, `log.join()`) == "after,timer" })
+	if got := eval(t, p, `prompt('name', 'x')`); got != "yes" {
+		t.Errorf("prompt: got %s", got)
+	}
+	h.answer = ""
+	if got := eval(t, p, `String(prompt('name')) + ' ' + confirm('ok?')`); got != "null false" {
+		t.Errorf("cancelled: got %s", got)
+	}
+	if want := "sure?,name:x,name:,ok?"; strings.Join(h.alerts, ",") != want {
+		t.Errorf("dialogs %q, want %q", h.alerts, want)
 	}
 }

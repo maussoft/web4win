@@ -2916,12 +2916,10 @@
       N.alert(msg === undefined ? '' : String(msg));
     },
     confirm(msg) {
-      N.alert(msg === undefined ? '' : String(msg));
-      return false;
+      return N.confirm(msg === undefined ? '' : String(msg));
     },
-    prompt(msg) {
-      N.alert(msg === undefined ? '' : String(msg));
-      return null;
+    prompt(msg, value) {
+      return N.prompt(msg === undefined ? '' : String(msg), value === undefined ? '' : String(value));
     },
     print() {},
     focus() {},

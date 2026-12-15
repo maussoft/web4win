@@ -69,6 +69,7 @@ type Window struct {
 	answer                   func(result uintptr)
 	onItem                   func(gio.SimpleAction, uintptr)
 	onMenuClosed             func(gtk.Popover)
+	dialog                   dialogFuncs
 
 	mu    sync.Mutex
 	queue []func()

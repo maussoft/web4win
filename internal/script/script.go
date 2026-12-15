@@ -49,7 +49,12 @@ type Host interface {
 	SetURL(url string)
 	// Submit sends a form, as a submit button does.
 	Submit(form, submitter *html.Node)
+	// Alert, Confirm and Prompt show a dialog and return when the user
+	// answered it; the window goes on painting meanwhile, see Page.modal.
+	// Prompt returns false when it is cancelled.
 	Alert(msg string)
+	Confirm(msg string) bool
+	Prompt(msg, value string) (string, bool)
 	// Viewport returns the size of the viewport and the scroll position,
 	// in CSS pixels.
 	Viewport() (w, h, sx, sy float64)
@@ -106,6 +111,11 @@ type Page struct {
 	iters  []weak.Pointer[nodeIter]
 
 	timers  map[int]*time.Timer
+	stop    *time.Timer // stops a script that runs too long, see run
+	// While a dialog waits for the user, what would run JavaScript
+	// waits for it, see modal.
+	paused int
+	later  []func()
 	nextID  int
 	pending int // requests not answered yet
 
@@ -164,11 +174,16 @@ func (p *Page) run(what string, f func() error) {
 	if p.closed {
 		return
 	}
+	if p.paused > 0 {
+		p.later = append(p.later, func() { p.run(what, f) })
+		return
+	}
 	p.depth++
 	var stop *time.Timer
 	if p.depth == 1 {
 		vm := p.vm
 		stop = time.AfterFunc(limit, func() { vm.Interrupt(errors.New("the script ran too long")) })
+		p.stop = stop
 	}
 	err := func() (err error) {
 		defer func() {
@@ -183,6 +198,7 @@ func (p *Page) run(what string, f func() error) {
 	}()
 	if stop != nil {
 		stop.Stop()
+		p.stop = nil
 		p.vm.ClearInterrupt()
 	}
 	p.depth--
@@ -370,6 +386,33 @@ func (p *Page) Eval(code string) (string, error) {
 		return nil
 	})
 	return out, err
+}
+
+// modal shows a dialog with f, which returns when the user answered it.
+// The window runs what is posted meanwhile, to stay painted: the page
+// first shows what the scripts changed, and what would run its scripts
+// waits until the dialog is answered, as does the time limit of the
+// script that shows it.
+func (p *Page) modal(f func()) {
+	p.flush()
+	p.paused++
+	if p.stop != nil {
+		p.stop.Stop()
+	}
+	defer func() {
+		p.paused--
+		if p.stop != nil && p.depth > 0 {
+			p.stop.Reset(limit)
+		}
+		if p.paused == 0 {
+			later := p.later
+			p.later = nil
+			for _, f := range later {
+				p.post(f)
+			}
+		}
+	}()
+	f()
 }
 
 // post runs f on the thread of the page, unless the page is closed by then.

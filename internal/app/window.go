@@ -44,6 +44,12 @@ type Window interface {
 	ShowError(text string)
 	// Confirm asks a question to answer with yes or no.
 	Confirm(title, text string) bool
+	// PageDialog shows a dialog of a page, for alert, confirm and
+	// prompt: text with an OK button, with cancel a Cancel button too,
+	// with input a text field of value too. It returns when it is
+	// answered: the text of the field and whether OK was chosen. The
+	// window goes on painting and running what is posted meanwhile.
+	PageDialog(title, text string, cancel, input bool, value string) (string, bool)
 	About()
 	CheckForUpdates()
 
