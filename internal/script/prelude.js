@@ -28,11 +28,31 @@
     }
     return a;
   };
+  // report reports an exception that no script caught: it is logged, and
+  // fired at the window as an error event, unless one is fired already.
+  let reporting = false;
   const report = (e) => {
     try {
       N.log('error', (e && e.stack) || String(e));
     } catch (_) {}
+    if (reporting) return;
+    reporting = true;
+    try {
+      let message;
+      try {
+        message = 'Uncaught ' + String(e);
+      } catch (_) {
+        message = 'Uncaught exception';
+      }
+      const ev = new ErrorEvent('error', { cancelable: true, message, error: e });
+      ev.isTrusted = true;
+      dispatch(g, ev);
+    } catch (_) {
+    } finally {
+      reporting = false;
+    }
   };
+  hidden(g, '__report', report);
 
   // ---- DOMException ----
 
@@ -271,7 +291,14 @@
   class EventTarget {}
   Object.assign(EventTarget.prototype, eventTarget);
   g.EventTarget = EventTarget;
-  Object.assign(g, eventTarget);
+  // The window's own, which a script may call without the window, as
+  // addEventListener(...).
+  for (const k of Object.keys(eventTarget)) {
+    const f = eventTarget[k];
+    hidden(g, k, function (...a) {
+      return f.apply(this === undefined || this === null ? g : this, a);
+    });
+  }
 
   // handlerOf returns the on<type> handler of a target: set as a property
   // or in an attribute.
