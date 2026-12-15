@@ -1864,13 +1864,19 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 		if fl == nil {
 			fl = &floats{}
 		}
+		letter := k.pseudo == "first-letter" && k.st.InitialLetter[0] > 0
 		if k.st.Clear != "none" {
-			if cy := fl.clearY(k.st.Clear); cy > top {
+			if cy := fl.clearOf(k.st.Clear, false); cy > top {
 				top = cy
 			}
 		}
+		if !letter {
+			// A float goes below an initial letter on its side, which
+			// clear does not clear (CSS Inline Layout 3, 7.6).
+			top = fl.letterClear(k, top)
+		}
 		var x, ty float64
-		if k.pseudo == "first-letter" && k.st.InitialLetter[0] > 0 {
+		if letter {
 			// An initial letter is no float: it is at the start of
 			// its line, also when floats before it are lower.
 			minY, hasMin := fl.minY, fl.hasMin
