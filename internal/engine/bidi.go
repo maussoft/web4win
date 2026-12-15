@@ -83,8 +83,11 @@ func bidiLevels(cls []bidi.Class, base int8) []int8 {
 
 // plaintextLevels resolves the levels of the characters of paragraphs
 // whose base levels their first strong characters give (rules P2 and
-// P3). It returns the base level of the paragraph of each character too.
-func plaintextLevels(cls []bidi.Class) (lv, para []int8) {
+// P3). A paragraph without strong characters has the base level of the
+// one before it, and the first that of def. It returns the base level of
+// the paragraph of each character too.
+func plaintextLevels(cls []bidi.Class, def int8) (lv, para []int8) {
+	base := def
 	for len(cls) > 0 {
 		n := len(cls)
 		for i, c := range cls {
@@ -93,9 +96,11 @@ func plaintextLevels(cls []bidi.Class) (lv, para []int8) {
 				break
 			}
 		}
-		base := int8(0)
-		if firstStrong(cls[:n]) == bidi.R {
+		switch firstStrong(cls[:n]) {
+		case bidi.R:
 			base = 1
+		case bidi.L:
+			base = 0
 		}
 		lv = append(lv, paragraphLevels(cls[:n], base)...)
 		for range n {
@@ -627,7 +632,7 @@ func (l *layouter) bidiItems(b *Box, items []item) ([]item, bool) {
 	var lv, para []int8
 	if b.st.UnicodeBidi == "plaintext" {
 		// The text gives the direction of each paragraph.
-		lv, para = plaintextLevels(cls)
+		lv, para = plaintextLevels(cls, base)
 		if len(para) > 0 {
 			base = para[0]
 		}
@@ -745,12 +750,25 @@ func isBidiFormat(r rune) bool {
 // of the cursive scripts.
 func spacedRunes(s string) int {
 	n := 0
+	prev := rune(-1)
 	for _, r := range s {
-		if Spaced(r) {
+		if Spaced(r) && !Conjoined(prev, r) {
 			n++
 		}
+		prev = r
 	}
 	return n
+}
+
+// Conjoined tells whether the letter r after prev is in the cluster of
+// prev: after the virama of an Indic script that links consonants into
+// conjuncts (UAX 29 GB9c), and after which a yaphala joins a vowel.
+func Conjoined(prev, r rune) bool {
+	switch prev {
+	case 0x094d, 0x09cd, 0x0acd, 0x0b4d, 0x0c4d, 0x0d4d:
+		return unicode.IsLetter(r)
+	}
+	return false
 }
 
 // Spaced tells whether letter-spacing spaces r, as spacedRunes counts it:
@@ -771,7 +789,7 @@ func SpacedAt(rs []rune, i int, spaced func(rune) bool, reversed bool) bool {
 	if reversed {
 		return !isMark(rs[i]) && spaced(rs[i])
 	}
-	if i+1 < len(rs) && isMark(rs[i+1]) {
+	if i+1 < len(rs) && (isMark(rs[i+1]) || Conjoined(rs[i], rs[i+1])) {
 		return false
 	}
 	for j := i; j >= 0; j-- {

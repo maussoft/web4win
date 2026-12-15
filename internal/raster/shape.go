@@ -333,6 +333,13 @@ func (f *tsFace) shapeIn(text string, c engine.Context, ltr bool) shaped {
 			adv: adv, cluster: g.ClusterIndex, noSpace: g.ClusterIndex < len(runes) && unspaced(runes[g.ClusterIndex])})
 		s.width += adv
 	}
+	// No room after a virama that links the next letter into a conjunct,
+	// though the font may draw them apart.
+	for i := 0; i+1 < len(s.glyphs); i++ {
+		if c := s.glyphs[i+1].cluster; c != s.glyphs[i].cluster && c > 0 && c < len(runes) && engine.Conjoined(runes[c-1], runes[c]) {
+			s.glyphs[i].noSpace = true
+		}
+	}
 	if len(f.shaped) > 10000 {
 		f.shaped = map[string]shaped{}
 	}
@@ -349,8 +356,8 @@ type scriptRun struct {
 // scriptRuns splits runes[start:end] into runs of one script. Characters
 // of no script of their own, as spaces, punctuation and combining marks,
 // are in the run before them, or at the start in the one after them; the
-// script of text without letters is that of the text around it, else
-// Latin.
+// script of text without letters is that of its Arabic marks, or of the
+// text around it, else Latin.
 func scriptRuns(runes []rune, start, end int) []scriptRun {
 	var out []scriptRun
 	cur := scriptRun{start: start, end: start, script: language.Unknown}
@@ -369,6 +376,14 @@ func scriptRuns(runes []rune, start, end int) []scriptRun {
 	}
 	if cur.script == language.Unknown {
 		cur.script = language.Latin
+		// The Arabic marks of no script of their own (Inherited, with
+		// Arabic among their Script_Extensions) are Arabic.
+		for _, r := range runes[start:end] {
+			if r >= 0x64b && r <= 0x65f || r == 0x670 {
+				cur.script = language.Arabic
+				return append(out, cur)
+			}
+		}
 		for _, r := range runes {
 			if sc := language.LookupScript(r); sc.Strong() {
 				cur.script = sc
@@ -596,6 +611,7 @@ type textRun struct {
 
 // runs splits text into the runs of the faces that draw it.
 func (f *Font) runs(text string) []textRun {
+	text = f.dropSoftDots(text)
 	var out []textRun
 	start := 0
 	var cur *tsFace
@@ -630,6 +646,36 @@ func (f *Font) runs(text string) []textRun {
 		out = append(out, textRun{ts: cur, text: text[start:]})
 	}
 	return out
+}
+
+// dropSoftDots leaves out a combining dot above after a soft-dotted
+// letter, such as the one of a lowercased İ, when no font has it: the
+// letter's own dot stands for it, as fonts that have it draw the pair.
+func (f *Font) dropSoftDots(text string) string {
+	if !strings.ContainsRune(text, 0x307) {
+		return text
+	}
+	has := func(base, r rune) bool {
+		face := f.face
+		if f.chain != nil {
+			face = f.chain.pick(base)
+		}
+		if t, ok := face.(*tsFace); ok {
+			return t.has(r)
+		}
+		_, ok := face.GlyphAdvance(r)
+		return ok
+	}
+	var b strings.Builder
+	prev := rune(-1)
+	for _, r := range text {
+		if r == 0x307 && engine.SoftDotted(prev) && !has(prev, r) && !has(r, r) {
+			continue
+		}
+		b.WriteRune(r)
+		prev = r
+	}
+	return b.String()
 }
 
 func joiner(r rune) bool { return r == 0x200d || r == 0x200c }
@@ -746,6 +792,7 @@ func (f *Font) shapes() bool {
 // faces, each with the text around it: that of c, and that of the other
 // runs, which only a run at the edge of text shares a face with.
 func (f *Font) shapedRuns(text string, c engine.Context) []textRun {
+	text = f.dropSoftDots(text)
 	runs := f.runs(text)
 	at := 0
 	for i := range runs {

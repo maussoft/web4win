@@ -138,7 +138,7 @@ func (f *Font) Width(s string) float64 {
 	if f.shapes() {
 		w = f.shapedWidth(keepJoiners(s), engine.Context{})
 	} else {
-		w = float64(font.MeasureString(f.face, dropIgnorable(s))) / 64
+		w = float64(font.MeasureString(f.face, dropIgnorable(f.dropSoftDots(s)))) / 64
 	}
 	if len(f.widths) < 100000 {
 		f.widths[s] = w
@@ -1644,7 +1644,7 @@ func drawText(dst draw.Image, f *Font, op engine.Op, sx, sy float64) {
 	if mask != nil {
 		d.Dst, d.Src = mask, image.Opaque
 	}
-	text := dropIgnorable(op.Text)
+	text := dropIgnorable(f.dropSoftDots(op.Text))
 	if f.shapes() {
 		var ct *colorTarget
 		if !op.Mono {

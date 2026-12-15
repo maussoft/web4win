@@ -127,6 +127,15 @@ func isCJK(r rune) bool {
 // transform applies text-transform to s; midWord tells that the text
 // before it ends inside a word.
 func transform(s string, st *Style, midWord bool) string {
+	if st.TextTransform == "math-auto" {
+		// A text of one character is italic, by the mapping of MathML.
+		if r, n := utf8.DecodeRuneInString(s); n == len(s) && n > 0 {
+			if i, ok := mathItalic(r); ok {
+				return string(i)
+			}
+		}
+		return s
+	}
 	var caseOp string
 	var full, kana bool
 	for _, f := range strings.Fields(st.TextTransform) {
@@ -148,11 +157,8 @@ func transform(s string, st *Style, midWord bool) string {
 	switch caseOp {
 	case "uppercase":
 		// With the full mappings (ß is SS) and those of the language.
-		s = cases.Upper(tag).String(s)
+		s = upperCase(tag, s)
 	case "lowercase":
-		if b, _ := tag.Base(); b.String() != "tr" && b.String() != "az" {
-			s = strings.ReplaceAll(s, "İ", "i") // not with a combining dot above
-		}
 		s = cases.Lower(tag).String(s)
 	case "capitalize":
 		base, _ := tag.Base()
@@ -172,10 +178,19 @@ func transform(s string, st *Style, midWord bool) string {
 				case (base.String() == "tr" || base.String() == "az") && r == 'i':
 					r = 'İ'
 				default:
-					r = unicode.ToTitle(r)
+					// The full mapping: ß is Ss, ﬂ is Fl.
+					if t := []rune(cases.Title(language.Und, cases.NoLower).String(string(r))); len(t) > 1 {
+						b.WriteString(string(t[:len(t)-1]))
+						r = t[len(t)-1]
+					} else {
+						r = unicode.ToTitle(r)
+					}
 				}
 			}
-			prevLetter = unicode.IsLetter(r) || unicode.IsDigit(r) || r == '\'' || unicode.Is(unicode.Mn, r)
+			// Punctuation such as the middle dot of cancel·lar is inside a
+			// word between letters (MidLetter and MidNumLet of UAX 29).
+			mid := prevLetter && strings.ContainsRune(".:··‘’․︓﹒﹕＇．：״‧", r) && i+1 < len(rs) && unicode.IsLetter(rs[i+1])
+			prevLetter = unicode.IsLetter(r) || unicode.IsDigit(r) || r == '\'' || unicode.Is(unicode.Mn, r) || mid
 			b.WriteRune(r)
 		}
 		s = b.String()
@@ -183,7 +198,7 @@ func transform(s string, st *Style, midWord bool) string {
 	// Small caps are made of capitals when the font has none, unless
 	// font-synthesis-small-caps turns that off.
 	if st.SmallCaps && caseOp == "" && st.fx.noSynth&synthSmallCaps == 0 && !st.hasFeature("smcp") {
-		s = cases.Upper(tag).String(s)
+		s = upperCase(tag, s)
 	}
 	if full {
 		// White space is widened as it collapses, see fullWidthSpace.
@@ -685,6 +700,11 @@ func canBreak(st *Style, a, b rune) bool {
 	if (prefix(a) && isCJK(b) || isCJK(a) && postfix(b)) && (st.LineBreak != "loose" || !chineseOrJapanese(st)) {
 		return false
 	}
+	// Between inseparable characters (UAX 14 class IN) with loose in
+	// Chinese or Japanese.
+	if inseparable(a) && inseparable(b) {
+		return st.LineBreak == "loose" && chineseOrJapanese(st)
+	}
 	if st.WordBreak == "break-all" && (unicode.IsLetter(a) || unicode.IsNumber(a) || unicode.Is(unicode.So, a) || a == '/') {
 		// After a letter, but punctuation keeps its usual rules.
 		return true
@@ -712,6 +732,11 @@ func canBreak(st *Style, a, b rune) bool {
 		return b != 0x2014
 	}
 	return b == 0x2014
+}
+
+// inseparable tells whether r is of the UAX 14 class IN.
+func inseparable(r rune) bool {
+	return r >= 0x2024 && r <= 0x2026 || r == 0x22ef || r == 0xfe19 || r == 0x10af6
 }
 
 // asciiWord tells whether r is an ASCII letter or digit.
@@ -2040,7 +2065,7 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 				trim = endLS
 			}
 			trim += l.rubyTrail(it)
-			if it.kind == itText {
+			if it.kind == itText && !edgeAfter(items, i) {
 				if h := l.endHang(it, restEmpty(items[i+1:]), true); h > 0 {
 					trim += h
 				} else {
@@ -2066,6 +2091,11 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 			// Text that takes no room, as a zero width space after
 			// spaces that hang, does not overflow.
 			if it.kind == itText && it.w == 0 && tail == 0 {
+				hangs = true
+			}
+			// The start of an inline box that takes no room does not
+			// overflow: what is in it may hang, as may what is before it.
+			if it.kind == itOpen && it.w+tail == 0 {
 				hangs = true
 			}
 			if content && width+it.w+tail+ends-trim > avail-cut+0.01 && !hangs && !it.collapsible && it.kind != itClose {
@@ -2200,7 +2230,7 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 			case itClose:
 				cloneEnd -= it.box.cloneClose
 			}
-			if !it.collapsible && it.hang == 0 {
+			if !it.collapsible && it.hang == 0 && !(it.kind == itOpen && it.w == 0) {
 				solid = width
 				if width > avail {
 					solid -= it.endPunct()
@@ -2671,7 +2701,8 @@ func hangStop(r rune) bool {
 // it that hangs at the start of the first line.
 func (l *layouter) startHang(it *item) float64 {
 	r, n := utf8.DecodeRuneInString(it.text)
-	if it.st.HangPunct&hangFirst == 0 || n == 0 || !hangOpen(r) {
+	// The ideographic space that indents a paragraph hangs too.
+	if it.st.HangPunct&hangFirst == 0 || n == 0 || !hangOpen(r) && r != 0x3000 {
 		return 0
 	}
 	return l.textWidth(it.st, it.font, it.text[:n])
@@ -2690,6 +2721,22 @@ func (l *layouter) endHang(it *item, blockEnd, overflow bool) float64 {
 		return l.textWidth(it.st, it.font, it.text[len(it.text)-n:])
 	}
 	return 0
+}
+
+// edgeAfter tells whether the end edge of an inline box with borders or
+// padding follows item i, after white space that collapses: the
+// punctuation of i does not hang past it.
+func edgeAfter(items []item, i int) bool {
+	for _, it := range items[i+1:] {
+		switch {
+		case it.kind == itClose && it.box != nil && it.box.b[1]+it.box.p[1]+it.box.b[3]+it.box.p[3] > 0:
+			return true
+		case it.kind == itClose, it.kind == itOpen && it.w == 0, it.kind == itSpace && it.collapsible:
+			continue
+		}
+		return false
+	}
+	return false
 }
 
 // restEmpty tells whether the items have no content: the line that ends
@@ -2750,7 +2797,7 @@ func justifyClusters(s string, st *Style) []string {
 	start := 0
 	prev := rune(-1)
 	for i, r := range s {
-		if i > 0 && !unicode.Is(unicode.Mn, r) && (ic && !(Cursive(prev) && Cursive(r)) || wordSeparator(prev) || cjk && cjkJustify(prev)) {
+		if i > 0 && !isMark(r) && !Conjoined(prev, r) && (ic && !(Cursive(prev) && Cursive(r)) || wordSeparator(prev) || cjk && cjkJustify(prev)) {
 			cl = append(cl, s[start:i])
 			start = i
 		}
@@ -2850,6 +2897,7 @@ func (l *layouter) finishLine(b *Box, items []item, li []int, stack []*Box, x0, 
 	hanging := map[int]bool{}
 	forcedEnd := last // the end of the block counts as a forced break
 	condW, hangW := 0.0, 0.0
+	var others []int // other space separators before white space that hangs conditionally
 trail:
 	for n := len(li) - 1; n >= 0; n-- {
 		it := &items[li[n]]
@@ -2863,6 +2911,9 @@ trail:
 			// A collapsible space before preserved ones hangs with them.
 			hanging[li[n]] = true
 			hangW += it.w
+			if it.hang == hangOther && condW > 0 {
+				others = append(others, li[n])
+			}
 			if it.hang == hangOther {
 				// An other space separator of collapsible white space
 				// hangs unconditionally: the spaces before it are not
@@ -2873,6 +2924,24 @@ trail:
 			}
 		default:
 			break trail
+		}
+	}
+	// Other space separators before white space that hangs conditionally
+	// hang only when none of that fits: otherwise they take room.
+	if len(others) > 0 {
+		w := 0.0
+		for _, k := range li {
+			if !trailing[k] && !hanging[k] || slices.Contains(others, k) {
+				w += items[k].w
+			}
+		}
+		if w < avail-0.01 {
+			for _, k := range others {
+				delete(hanging, k)
+				hangW -= items[k].w
+			}
+		} else {
+			condW = 0 // it starts past the end of the line
 		}
 	}
 	// A line that breaks at a soft hyphen ends with a hyphen.
@@ -3301,8 +3370,23 @@ trail:
 	ic := b.st.TextAlign == "ruby-around" || b.st.TextAlign == "ruby-between"
 	// The justification opportunities: spaces, and with text-justify:
 	// inter-character also the characters but the last on the line.
+	// A run of atomic inlines is one unit: no room goes between them.
+	inRun := map[*item]bool{}
 	for n, k := range li {
-		if n > lastContent || n <= lastTab || trailing[k] {
+		if items[k].kind != itAtomic || items[k].box.rubyCol {
+			continue
+		}
+		for _, j := range li[n+1:] {
+			if p := &items[j]; p.kind == itAtomic && !p.box.rubyCol {
+				inRun[&items[k]] = true
+			} else if (p.kind == itOpen || p.kind == itClose) && p.w == 0 {
+				continue
+			}
+			break
+		}
+	}
+	for n, k := range li {
+		if n > lastContent || n <= lastTab || trailing[k] || inRun[&items[k]] {
 			continue
 		}
 		spaces += justifyGaps(&items[k], n == lastContent, ic)
@@ -3614,7 +3698,7 @@ trail:
 			}
 			ln.frags = append(ln.frags, frag{kind: fAtomic, box: k2})
 			x += it.w
-			if extra > 0 && justifyGaps(it, n == lastContent, ic) > 0 && !beforeTab[it] {
+			if extra > 0 && justifyGaps(it, n == lastContent, ic) > 0 && !beforeTab[it] && !inRun[it] {
 				x += extra
 			}
 		case itAbs:
