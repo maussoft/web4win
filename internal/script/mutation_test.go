@@ -63,3 +63,10 @@ func TestNamedAccess(t *testing.T) {
 		}
 	}
 }
+
+func TestBareWindowFunctions(t *testing.T) {
+	p, _ := page(t, `<!doctype html><script>var heard = 0; addEventListener('x', () => heard++); dispatchEvent(new Event('x'));</script>`, "http://example.test/")
+	if got := eval(t, p, `heard`); got != "1" {
+		t.Errorf("heard %s", got)
+	}
+}

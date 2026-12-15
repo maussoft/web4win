@@ -238,8 +238,11 @@
     if (!Object.prototype.hasOwnProperty.call(t, LS)) hidden(t, LS, {});
     return t[LS];
   };
+  // The functions of the window work when called bare, as
+  // addEventListener(...).
   const eventTarget = {
     addEventListener(type, fn, opts) {
+      if (this === undefined || this === null) return g.addEventListener(type, fn, opts);
       if (!fn) return;
       const capture = typeof opts === 'boolean' ? opts : !!(opts && opts.capture);
       const once = !!(opts && typeof opts === 'object' && opts.once);
@@ -254,6 +257,7 @@
       }
     },
     removeEventListener(type, fn, opts) {
+      if (this === undefined || this === null) return g.removeEventListener(type, fn, opts);
       const capture = typeof opts === 'boolean' ? opts : !!(opts && opts.capture);
       const arr = listenersOf(this)[type];
       if (!arr) return;
@@ -264,6 +268,7 @@
       }
     },
     dispatchEvent(ev) {
+      if (this === undefined || this === null) return g.dispatchEvent(ev);
       if (!(ev instanceof Event)) throw new TypeError('dispatchEvent takes an Event');
       return dispatch(this, ev);
     },
