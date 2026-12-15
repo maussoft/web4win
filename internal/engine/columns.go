@@ -109,6 +109,7 @@ type mcSeg struct {
 	discardAt  int       // the column from which continue: discard discards, 0 for none
 	clones     []mcClone // the blocks with box-decoration-break: clone
 	h          float64   // the height of the columns it is cut into
+	over       float64   // how far boxes without content reach that overflow a box of a definite height
 }
 
 // mcClone is a block with box-decoration-break: clone in the columns,
@@ -180,6 +181,18 @@ func (c *mcCollect) add(u mcUnit) {
 	u.forced, u.avoid = c.pendForce, c.pendAvoid && !c.pendForce
 	if c.cbot > u.breakY+mcEps && u.kind == uMono {
 		u.cbot = c.cbot
+	}
+	if c.cbot > 0 && u.kind == uSoft && u.bot > c.cbot && !u.forced {
+		// What overflows a box of a definite height without content
+		// goes on in the next column beside the content after the
+		// box, see mcPlacer.flow.
+		s := c.seg()
+		s.over = max(s.over, u.bot)
+		if u.top >= c.cbot-mcEps {
+			c.pendTop, c.pendAvoid = math.Inf(1), false
+			return
+		}
+		u.bot = c.cbot
 	}
 	c.pendTop, c.pendForce, c.pendAvoid = math.Inf(1), false, false
 	s := c.seg()
@@ -885,7 +898,7 @@ func (s *mcSeg) from(y float64) *mcSeg {
 	if y <= s.start+mcEps {
 		return s
 	}
-	r := &mcSeg{start: y, end: max(y, s.end), spanner: s.spanner, clones: s.clones}
+	r := &mcSeg{start: y, end: max(y, s.end), spanner: s.spanner, clones: s.clones, over: s.over}
 	for _, u := range s.units {
 		if u.bot > y+mcEps || u.breakY >= y-mcEps {
 			r.units = append(r.units, u)
@@ -952,6 +965,9 @@ func (s *mcSeg) filled(starts []float64) int {
 		for u.kind == uSoft && n < len(starts) && starts[n] < u.bot-mcEps {
 			n++
 		}
+	}
+	for n < len(starts) && starts[n] < s.over-mcEps {
+		n++
 	}
 	return n
 }
@@ -1801,14 +1817,26 @@ func (p *mcPlacer) flow(k *Box) {
 	} else {
 		// The columns break it: it paints in pieces.
 		clone := k.st.DecoClone && k.b[0]+k.p[0]+k.b[2]+k.p[2] > 0
+		shift := 0.0 // see below
 		for i := c0; i <= c1; i++ {
 			c := p.pieces[i]
 			if c.span != nil {
 				continue
 			}
+			c.dy += shift
 			f := colFrag{top: math.Inf(-1), bottom: math.Inf(1), dx: c.dx, dy: c.dy}
 			if i > c0 {
-				f.top = c.s + c.dy
+				f.top = c.s + c.dy - shift
+			}
+			if n, end := p.pieces[i+min(1, c1-i)], c.s-shift-c.te+c.h; i < c1 && n.span == nil && !clone && c.h > 1 && empty(k) && n.s > end+mcEps {
+				// Truncated margins after a box of a definite height
+				// put the next column further down the single column:
+				// what overflows that box without content goes on
+				// from the end of this one.
+				f.bottom = end + c.dy
+				shift = n.s - end
+				k.colFrags = append(k.colFrags, f)
+				continue
 			}
 			if i < c1 {
 				// A block container fills the column it breaks in.
@@ -1888,6 +1916,16 @@ func (p *mcPlacer) repeat(k *Box, c0, c1 int) {
 			}
 		}
 	}
+}
+
+// empty tells that k has no content in the flow, or lines.
+func empty(k *Box) bool {
+	for _, c := range k.kids {
+		if !c.outOfFlow() {
+			return false
+		}
+	}
+	return len(k.lines) == 0
 }
 
 // cloneAround returns the top or bottom edges of the blocks with
