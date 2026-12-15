@@ -63,3 +63,14 @@ func TestPercentPaddingInFlexInGrid(t *testing.T) {
 		t.Errorf("padding %v, child at %v height %v, want 200, 8 and 200", pb.p[0], s.y, s.h)
 	}
 }
+
+// An empty item in a flex row does not keep the text beside it at its
+// max-content width in the min-content width of the row
+// (theguardian.com: two cards in a row, the second off the page).
+func TestFlexMinContentEmptyItem(t *testing.T) {
+	d := ParseString(`<!DOCTYPE html><div style="display:flex;width:300px"><div id=a style="display:flex"><div></div><div>aaa bbb ccc ddd eee fff ggg hhh iii jjj kkk lll mmm nnn ooo ppp qqq rrr</div></div></div>`, "http://x/")
+	p := d.Render(fakeFonts{}, 1000, 400, 1)
+	if a := byID(t, p, "a"); a.w != 300 {
+		t.Errorf("width %v, want 300", a.w)
+	}
+}
