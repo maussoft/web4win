@@ -1,6 +1,9 @@
 package engine
 
-import "strings"
+import (
+	"math"
+	"strings"
+)
 
 // text-box-trim and text-box-edge (CSS Inline Layout 3, 6): a block
 // container trims the space above its first formatted line and below its
@@ -114,9 +117,9 @@ func (s *Style) setTextBox(prop, v string) {
 
 // textEdge returns how far the over edge (under false) or the under edge
 // of the text of the root inline box with style st is above the baseline
-// or below it, by text-box-edge. The baseline is the alphabetic one,
-// which the BASE table of the font can put above the origin of its
-// glyphs, but in central lines.
+// or below it, by text-box-edge: the alphabetic baseline, which the BASE
+// table of the font can put above the origin of its glyphs, or in
+// central lines the central baseline, halfway.
 func (l *layouter) textEdge(st *Style, under, central bool) float64 {
 	e := st.TextBoxEdge[0]
 	if under {
@@ -124,31 +127,32 @@ func (l *layouter) textEdge(st *Style, under, central bool) float64 {
 	}
 	f := l.font(st)
 	asc, desc := f.Ascent(), f.Descent()
-	r := 0.0
-	if !central {
-		r = alphaBase(f)
-		asc, desc = asc-r, desc+r
+	// How far the origin of the glyphs is below the baseline.
+	o := alphaBase(f)
+	if central {
+		below := math.Floor((asc + desc) / 2)
+		o = below - desc
 	}
 	switch e {
 	case edgeCap:
-		return st.units().Cap - r
+		return st.units().Cap - o
 	case edgeEx:
-		return st.units().Ex - r
+		return st.units().Ex - o
 	case edgeAlphabetic:
-		return 0
+		return o - alphaBase(f)
 	case edgeIdeographic, edgeIdeographicInk:
 		// The ideographic em box, centred between the ascent and the
 		// descent, but for a BASE table.
 		lo, hi := ideoEdges(f, st.FontSize)
 		if under {
-			return r - lo
+			return o - lo
 		}
-		return hi - r
+		return hi - o
 	}
 	if under {
-		return desc
+		return desc + o
 	}
-	return asc
+	return asc - o
 }
 
 // trimTextBox trims the first formatted line of block container b at its
