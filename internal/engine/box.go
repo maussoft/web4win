@@ -92,6 +92,11 @@ type Box struct {
 	slider *[3]*Style
 	// fileButton is the style of ::file-selector-button of a file input.
 	fileButton *Style
+	// pickerIcon is the style of ::picker-icon of a select.
+	pickerIcon *Style
+	// isSwitch is set on a checkbox with the switch attribute, which
+	// shows as a track with a thumb.
+	isSwitch   bool
 	listNumber int
 	// The marker of a list item: markerSt is the style of ::marker, and
 	// its content, when not normal, makes markerStr or no marker.
@@ -176,13 +181,14 @@ type Box struct {
 	sg       *subgridInfo // what a subgrid inherits from its parent grid, nil when it is none
 	sgShim   [2]float64   // the room beside and above (or below) an item of a subgrid that lines up its baselines in the tracks of an ancestor grid
 
-	// The rendered legend of a fieldset, which is in its top border, and
+	// The rendered legend of a fieldset, which is in its block-start border, and
 	// how much that border grew for it and where it is painted.
 	legend      *Box
 	isLegend    bool
 	legendExtra float64
 	legendOff   float64
 	legendGap   [3]float64 // the left and right of the legend from the content box, without a relative offset, and its margin bottom from the border box
+	legendLin   *affine    // the map of the logical directions of its content, in which the fields above are, onto the page; nil when they are physical
 	mcol        *multicol  // the columns of a multi-column container
 	colFrags    []colFrag  // the pieces of a block that the columns break, see multicol.go
 	colPieces   []colPiece // the columns that the fragments of an inline box are in, see colRects
@@ -672,6 +678,7 @@ type nodeStyle struct {
 	placeholder                   *Style
 	slider                        [3]*Style // ::slider-track, ::slider-fill and ::slider-thumb
 	fileButton                    *Style    // ::file-selector-button
+	pickerIcon                    *Style    // ::picker-icon of a select
 	// details is the style of the ::details-content of a details, with
 	// those of its pseudo-elements.
 	details *nodeStyle
@@ -796,7 +803,7 @@ func (bd *builder) buildNode(n *html.Node, parent *Style) []*Box {
 		return []*Box{b}
 	}
 	if b := bd.replaced(n, st); b != nil {
-		b.placeholder, b.fileButton = ns.placeholder, ns.fileButton
+		b.placeholder, b.fileButton, b.pickerIcon = ns.placeholder, ns.fileButton, ns.pickerIcon
 		if ns.slider != [3]*Style{} {
 			b.slider = &ns.slider
 		}
@@ -1663,6 +1670,12 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 				b.ctl = CtlRadio
 			}
 			b.intrW, b.intrH = 13*sc, 13*sc
+			if _, ok := getAttr(n, "switch"); ok && t == "checkbox" {
+				// A switch: longer in its inline direction, which the
+				// width is in the frame of its writing mode.
+				b.isSwitch = true
+				b.intrW = 22 * sc
+			}
 			b.noRatio = true // a natural size, not a ratio
 		case "submit", "reset", "button":
 			return nil // built as a button with a text child
@@ -1756,9 +1769,46 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 			b.ctlText, longest = transform(b.ctlText, st, false), transform(longest, st, false)
 		}
 		b.imgURL = longest // measured in layout
+		if _, multi := getAttr(n, "multiple"); multi || selectSize(n) > 1 {
+			// A list box shows its absolutely positioned descendants,
+			// which it can be the containing block of.
+			b.kids = bd.selectAbs(n, st)
+			for _, k := range b.kids {
+				k.parent = b
+			}
+		}
 		return b
 	}
 	return nil
+}
+
+// selectAbs builds the boxes of the absolutely positioned descendants of
+// the select n with style st.
+func (bd *builder) selectAbs(n *html.Node, st *Style) []*Box {
+	var out []*Box
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		if c.Type != html.ElementNode || c.DataAtom == atom.Select || c.DataAtom == atom.Datalist {
+			continue
+		}
+		ns := bd.styles[c]
+		if ns == nil || ns.st.Display == "none" {
+			continue
+		}
+		if ns.st.outOfFlow() {
+			out = append(out, bd.build(c, st)...)
+		} else if !isVoid(c) {
+			out = append(out, bd.selectAbs(c, ns.st)...)
+		}
+	}
+	return out
+}
+
+// selectSize returns the size attribute of a select, 0 when it has none.
+func selectSize(n *html.Node) int {
+	if v, ok := htmlNonNegative(attrVal(n, "size")); ok {
+		return v
+	}
+	return 0
 }
 
 // textStyle is the style of the text in an element: the inherited

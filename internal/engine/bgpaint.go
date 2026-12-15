@@ -135,11 +135,15 @@ func (g bgBox) areaPath(which string) []Point {
 func (p *painter) boxGeom(b *Box, r Rect) bgBox {
 	g := bgBox{r: r, bw: b.b, pad: b.p, radii: usedRadii(b.st, r), shape: b.st.cornerShapes(), margin: b.m}
 	if b.legend != nil && b.legend.parent == b {
-		// A fieldset: from its top border, which is lower.
-		g.r.Y += b.legendOff
-		g.r.H -= b.legendOff
-		g.bw[0] -= b.legendExtra
-		g.pad[0] += b.legendExtra - b.legendOff
+		// A fieldset: from its block-start border, which is further in.
+		m, s := b.legendMap(r)
+		w, h := r.W, r.H
+		if swapsAxes(m) {
+			w, h = h, w
+		}
+		g.r = mapRect(m, Rect{0, b.legendOff, w, h - b.legendOff})
+		g.bw[s] -= b.legendExtra
+		g.pad[s] += b.legendExtra - b.legendOff
 		g.radii = usedRadii(b.st, g.r)
 	}
 	for k := b; k != nil && !g.noFixed; k = k.parent {

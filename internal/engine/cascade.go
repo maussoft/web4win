@@ -243,7 +243,7 @@ func compileRules(sheets []*sheetSource, xml bool) *ruleIndex {
 			if pseudo != "" && pseudo != "before" && pseudo != "after" && pseudo != "first-letter" && pseudo != "first-line" && pseudo != "marker" &&
 				pseudo != "before::marker" && pseudo != "after::marker" && pseudo != "scroll-marker-group" && !scrollPseudo(pseudo) &&
 				pseudo != "details-content" && !strings.HasPrefix(pseudo, "details-content::") && pseudo != "placeholder" &&
-				!sliderPseudo(pseudo) && pseudo != "file-selector-button" {
+				!sliderPseudo(pseudo) && pseudo != "file-selector-button" && pseudo != "picker-icon" {
 				continue
 			}
 			media := css.JoinMedia(src.media, r.Media)

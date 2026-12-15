@@ -1762,27 +1762,59 @@ func (p *painter) background(b *Box) {
 }
 
 // legendBorders paints the borders of a fieldset with a rendered legend:
-// the top border where legendOff puts it, and not behind the legend.
+// the block-start border where legendOff puts it, and not behind the
+// legend.
 func (p *painter) legendBorders(b *Box, r Rect) {
+	m, s := b.legendMap(r)
 	bw := b.b
-	bw[0] -= b.legendExtra
-	r.Y += b.legendOff
-	r.H -= b.legendOff
-	x0, x1 := b.x+b.legendGap[0], b.x+b.legendGap[1]
-	y := max(r.Y+bw[0], r.Y-b.legendOff+b.legendGap[2]) // below the border and the legend
-	radii := usedRadii(b.st, r)
+	bw[s] -= b.legendExtra
+	// The logical size of the border box, and its border.
+	w, h := r.W, r.H
+	if swapsAxes(m) {
+		w, h = h, w
+	}
+	lb := logicalSides(linearPart(m), b.b)
+	top := b.legendOff
+	pr := mapRect(m, Rect{0, top, w, h - top})
+	// The legend, from the left of the content box.
+	x0 := lb[3] + b.p[physSide(linearPart(m), 3)] + b.legendGap[0]
+	x1 := x0 - b.legendGap[0] + b.legendGap[1]
+	y := max(top+lb[0]-b.legendExtra, b.legendGap[2]) // below the border and the legend
+	radii := usedRadii(b.st, pr)
 	for _, c := range []Rect{
-		{r.X, r.Y, x0 - r.X, r.H},
-		{x1, r.Y, r.Right() - x1, r.H},
-		{x0, y, x1 - x0, r.Bottom() - y},
+		{0, top, x0, h - top},
+		{x1, top, w - x1, h - top},
+		{x0, y, x1 - x0, h - y},
 	} {
 		if c.W <= 0 || c.H <= 0 {
 			continue
 		}
-		p.pushClip(c)
-		p.borders(b.st, r, bw, radii)
+		// Its edges rounded, as those of the background of the legend
+		// that would cover the border are.
+		c = mapRect(m, c)
+		cx, cy := math.Round(c.X), math.Round(c.Y)
+		p.pushClip(Rect{cx, cy, math.Round(c.Right()) - cx, math.Round(c.Bottom()) - cy})
+		p.borders(b.st, pr, bw, radii)
 		p.popClip()
 	}
+}
+
+// legendMap returns the map of the logical directions of fieldset b,
+// with the origin at the start of its border box r, onto the page, and
+// the physical side of its block-start border, which holds its legend.
+func (b *Box) legendMap(r Rect) (affine, int) {
+	if b.legendLin == nil {
+		return affine{1, 0, 0, 1, r.X, r.Y}, 0
+	}
+	lin := *b.legendLin
+	w, h := r.W, r.H
+	if swapsAxes(lin) {
+		w, h = h, w
+	}
+	m := fitMap(lin, w, h)
+	m[4] += r.X
+	m[5] += r.Y
+	return m, physSide(lin, 0)
 }
 
 func shade(c css.Color, f float64) css.Color {
@@ -2200,6 +2232,10 @@ func (p *painter) replaced(b *Box) {
 		p.lines(p.l.textAreaLines(b))
 		p.popClip()
 	case CtlSelect:
+		if !b.selectArrow() {
+			textAt(b.ctlText, cr.X, cr)
+			break
+		}
 		textAt(b.ctlText, cr.X+2, Rect{cr.X, cr.Y, cr.W - 16*b.st.scale, cr.H})
 		// The arrow.
 		s := 4 * b.st.scale
@@ -2209,6 +2245,10 @@ func (p *painter) replaced(b *Box) {
 	case CtlCheckbox:
 		r := snapRect(b.borderBox())
 		if r.W <= 0 || r.H <= 0 {
+			break
+		}
+		if b.isSwitch {
+			p.switchControl(b, r)
 			break
 		}
 		if b.node == nil || !p.l.doc.IsChecked(b.node) {
@@ -2260,6 +2300,51 @@ func (p *painter) replaced(b *Box) {
 			p.emit(Op{Kind: OpFill, R: cr, Color: css.Color{R: 0x20, G: 0x20, B: 0x20, A: 255}})
 		}
 	}
+}
+
+// switchControl draws a checkbox with the switch attribute in its border
+// box r: a rounded track with a round thumb at its inline start when off,
+// at its inline end in the accent color when on.
+func (p *painter) switchControl(b *Box, r Rect) {
+	st := b.st
+	on := b.node != nil && p.l.doc.IsChecked(b.node)
+	alpha := uint8(255)
+	if b.node != nil && isDisabled(b.node) {
+		alpha = 0x66
+	}
+	gray := css.Color{R: 0x76, G: 0x76, B: 0x76, A: alpha}
+	white := css.Color{R: 255, G: 255, B: 255, A: 255}
+	blue := css.Color{R: 0x00, G: 0x75, B: 0xff, A: alpha}
+	short := min(r.W, r.H)
+	e := min(st.scale, short/2)
+	if on {
+		p.emit(Op{Kind: OpFill, R: r, Color: blue, Radius: short / 2})
+	} else {
+		p.emit(Op{Kind: OpFill, R: r, Color: gray, Radius: short / 2})
+		p.emit(Op{Kind: OpFill, R: Rect{r.X + e, r.Y + e, r.W - 2*e, r.H - 2*e}, Color: white, Radius: max(0, short/2-e)})
+	}
+	// The thumb, inset in the track.
+	in := 2 * e
+	d := max(0, short-2*in)
+	vertical := st.WritingMode != "" && st.WritingMode != "horizontal-tb"
+	// Whether the thumb is at the right or bottom end of the track.
+	end := on != (st.Direction == "rtl")
+	if st.WritingMode == "sideways-lr" {
+		end = !end // its inline start is at the bottom
+	}
+	x, y := r.X+in, r.Y+in
+	if end {
+		if vertical {
+			y = r.Bottom() - in - d
+		} else {
+			x = r.Right() - in - d
+		}
+	}
+	thumb := gray
+	if on {
+		thumb = white
+	}
+	p.emit(Op{Kind: OpEllipse, R: Rect{x, y, d, d}, Color: thumb})
 }
 
 // fileButton draws the button of a file input with content box cr, in the
