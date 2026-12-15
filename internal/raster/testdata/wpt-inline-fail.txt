@@ -50,7 +50,6 @@ css/css-inline/text-box-trim/text-box-trim-line-clamp-auto-002.html
 css/css-inline/text-box-trim/text-box-trim-line-clamp-auto-004.html
 css/css-inline/text-box-trim/text-box-trim-line-clamp-auto-block-in-inline-001.html
 css/css-inline/text-box-trim/text-box-trim-line-clamp-auto-block-in-inline-002.html
-css/css-inline/text-box-trim/text-box-trim-list-001.html
 css/css-inline/text-box-trim/text-box-trim-multicol-001.html
 css/css-inline/text-box-trim/text-box-trim-multicol-003.html
 css/css-inline/text-box-trim/text-box-trim-multicol-004.html

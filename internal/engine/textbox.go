@@ -178,7 +178,8 @@ func (l *layouter) trimTextBox(b *Box, end float64, fl *floats) float64 {
 		}
 	}
 	if b.st.TextBoxTrim&trimStart != 0 {
-		if ln, owner, path := firstFormattedLine(b); ln != nil {
+		// A line is trimmed once, by the innermost box.
+		if ln, owner, path := firstFormattedLine(b); ln != nil && ln.trimmed&trimStart == 0 {
 			// The root inline box of the line has the style of
 			// ::first-line.
 			st := rootLineStyle(owner, ln)
@@ -187,6 +188,7 @@ func (l *layouter) trimTextBox(b *Box, end float64, fl *floats) float64 {
 				t = ln.y + ln.h - owner.lineBase(ln) - l.textEdge(st, true, owner.central)
 			}
 			if trimUp(b, path, t, true) {
+				ln.trimmed |= trimStart
 				end -= t
 				moveFloats(owner, t, math.Inf(-1))
 			}
@@ -195,13 +197,14 @@ func (l *layouter) trimTextBox(b *Box, end float64, fl *floats) float64 {
 	if b.st.TextBoxTrim&trimEnd != 0 {
 		// Not when a line break clears floats after it: the content
 		// ends below them.
-		if ln, owner, path := lastFormattedLine(b); ln != nil && !ln.cleared {
+		if ln, owner, path := lastFormattedLine(b); ln != nil && !ln.cleared && ln.trimmed&trimEnd == 0 {
 			st := rootLineStyle(owner, ln)
 			t := ln.y + ln.h - owner.lineBase(ln) - l.textEdge(st, !owner.mirror, owner.central)
 			if owner.mirror {
 				t = owner.lineBase(ln) - ln.y - l.textEdge(st, false, owner.central)
 			}
 			if bottom := ln.y + ln.h; trimUp(b, path, t, false) {
+				ln.trimmed |= trimEnd
 				end -= t
 				if !owner.mirror {
 					moveFloats(owner, t, bottom)
@@ -227,6 +230,11 @@ func trimUp(b *Box, path []*Box, t float64, start bool) bool {
 	owner := path[len(path)-1]
 	if start {
 		shiftContent(owner, -t)
+		// All of the content moves, and with it the baselines.
+		for _, k := range append([]*Box{b}, path[:len(path)-1]...) {
+			k.baseline -= t
+			k.lastBase -= t
+		}
 	}
 	for i := len(path) - 1; i >= 0; i-- {
 		k := path[i]

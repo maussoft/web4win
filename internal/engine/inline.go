@@ -118,6 +118,7 @@ type line struct {
 	x0, x1         float64 // the room of the line, beside the floats
 	rtl            bool    // the bidi paragraph of the line is right-to-left
 	cleared        bool    // it ends with a line break that clears floats
+	trimmed        uint8   // the sides text-box-trim trimmed: trimStart, trimEnd
 }
 
 func isCJK(r rune) bool {

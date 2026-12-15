@@ -485,7 +485,7 @@ func (w *svgWriter) text(c *xhtml.Node, attrs [][2]string, kenv svgEnv) {
 		return (lh + a - d) / 2, (lh - a + d) / 2
 	}
 	strut := &svgTextElem{n: c, env: kenv}
-	var lines [][2]float64 // above and below
+	var lines [][2]float64           // above and below
 	lineOf := map[*svgTextElem]int{} // the line each element starts on
 	{
 		a, b := extent(strut)
