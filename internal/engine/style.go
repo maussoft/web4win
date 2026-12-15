@@ -904,23 +904,27 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 			// Positioned like a relative box, but offset by stickies.
 			s.Position, s.Sticky = "relative", true
 		}
-	case "float":
+	case "float", "clear":
+		// The inline start and end of the containing block, whose
+		// direction is that of the parent (CSS Logical 3, 2.1).
+		rtl := parent != nil && parent.Direction == "rtl"
 		switch lv {
 		case "left", "right", "none":
-			s.Float = lv
+		case "both":
+			if prop == "float" {
+				return
+			}
 		case "inline-start":
-			s.Float = "left"
+			lv = map[bool]string{false: "left", true: "right"}[rtl]
 		case "inline-end":
-			s.Float = "right"
+			lv = map[bool]string{false: "right", true: "left"}[rtl]
+		default:
+			return
 		}
-	case "clear":
-		switch lv {
-		case "left", "right", "both", "none":
+		if prop == "float" {
+			s.Float = lv
+		} else {
 			s.Clear = lv
-		case "inline-start":
-			s.Clear = "left"
-		case "inline-end":
-			s.Clear = "right"
 		}
 	case "top", "right", "bottom", "left":
 		if l, ok := s.length(lv); ok && lv != "none" {
