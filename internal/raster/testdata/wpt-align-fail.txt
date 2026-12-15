@@ -23,7 +23,4 @@ css/css-align/blocks/align-content-block-break-content-020.html
 css/css-align/blocks/align-content-block-break-overflow-010.html
 css/css-align/blocks/align-content-block-break-overflow-020.html
 css/css-align/blocks/align-content-table-cell-004.html
-css/css-align/blocks/justify-self-auto-margins-2.html
-css/css-align/blocks/justify-self-text-align.html
-css/css-align/blocks/justify-self-widgets.html
 css/css-align/self-alignment/block-justify-self.html

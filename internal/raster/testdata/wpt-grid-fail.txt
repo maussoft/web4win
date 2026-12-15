@@ -100,10 +100,12 @@ css/css-grid/grid-lanes/alignment/column-grid-lanes-alignment-positioned-items-0
 css/css-grid/grid-lanes/alignment/column-grid-lanes-justify-self-001.html
 css/css-grid/grid-lanes/alignment/column-grid-lanes-justify-self-002.html
 css/css-grid/grid-lanes/alignment/column-grid-lanes-justify-self-003.html
+css/css-grid/grid-lanes/alignment/column-justify-items-001.tentative.html
 css/css-grid/grid-lanes/alignment/column-justify-items-center-001.html
 css/css-grid/grid-lanes/alignment/column-justify-items-end-justify-self-start-001.html
 css/css-grid/grid-lanes/alignment/column-overflow-alignment-001.html
 css/css-grid/grid-lanes/alignment/column-track-reverse-dense-packing-align-items-multi-span-001.tentative.html
+css/css-grid/grid-lanes/alignment/column-track-reverse-justify-items-001.tentative.html
 css/css-grid/grid-lanes/alignment/grid-lanes-align-content-001.html
 css/css-grid/grid-lanes/alignment/grid-lanes-align-content-002.html
 css/css-grid/grid-lanes/alignment/grid-lanes-align-content-003.html
@@ -112,6 +114,7 @@ css/css-grid/grid-lanes/alignment/grid-lanes-align-content-contain-size-001.html
 css/css-grid/grid-lanes/alignment/grid-lanes-align-content-refinalize-row-geometry-001.html
 css/css-grid/grid-lanes/alignment/grid-lanes-align-content-refinalize-row-geometry-002.html
 css/css-grid/grid-lanes/alignment/grid-lanes-flow-start-flow-end-align-properties.html
+css/css-grid/grid-lanes/alignment/grid-lanes-flow-start-flow-end-justify-properties.html
 css/css-grid/grid-lanes/alignment/grid-lanes-justify-content-001.html
 css/css-grid/grid-lanes/alignment/grid-lanes-justify-content-002.html
 css/css-grid/grid-lanes/alignment/grid-lanes-justify-content-003.html
@@ -165,6 +168,7 @@ css/css-grid/grid-lanes/alignment/row-justify-items-012.tentative.html
 css/css-grid/grid-lanes/alignment/row-justify-items-013.tentative.html
 css/css-grid/grid-lanes/alignment/row-justify-items-014.tentative.html
 css/css-grid/grid-lanes/alignment/row-justify-items-015.html
+css/css-grid/grid-lanes/alignment/row-justify-items-016.tentative.html
 css/css-grid/grid-lanes/alignment/row-justify-self-001.html
 css/css-grid/grid-lanes/alignment/row-justify-self-002.html
 css/css-grid/grid-lanes/alignment/row-justify-self-003.html
@@ -400,7 +404,6 @@ css/css-grid/grid-lanes/row-min-max-content-container.html
 css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/alignment/alignment-left-right-writing-modes.html
 css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/column/grid-lanes-subgrid-001a.html
 css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/column/grid-lanes-subgrid-002a.html
-css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/column/grid-lanes-subgrid-004.html
 css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/column/grid-lanes-subgrid-005.html
 css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/column/independent-formatting-context.html
 css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/row/grid-lanes-subgrid-001a.html

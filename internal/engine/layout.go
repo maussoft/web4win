@@ -862,7 +862,7 @@ func (l *layouter) layoutBlockLevel(b *Box, x, y, cbW, cbH float64, mc *margins,
 		l.layoutGrid(b, cbHeight)
 	case kReplaced:
 		b.room = avail + 1
-		if st.Width.Auto && st.Width.Kw == css.KwStretch {
+		if b.stretchesWidth() {
 			l.replacedSize(b, avail, cbH)
 		} else {
 			l.replacedSize(b, cbW, cbH)
@@ -944,7 +944,7 @@ func (l *layouter) blockWidth(b *Box, x, avail, cbW, cbH float64) {
 		l.intrinsicAt(b, cbW)
 	}
 	if b.kind == kReplaced {
-		if st.Width.Auto && st.Width.Kw == css.KwStretch {
+		if b.stretchesWidth() {
 			l.replacedSize(b, avail, -1) // beside floats, it fills the room between them
 		} else {
 			l.replacedSize(b, cbW, -1)
@@ -955,7 +955,9 @@ func (l *layouter) blockWidth(b *Box, x, avail, cbW, cbH float64) {
 		w = avail - b.mbpH()
 		if st.Width.Content() {
 			w = b.kwWidth(st.Width, b.cMinW, b.cMaxW, avail, cbW)
-		} else if b.isLegend || isButton(b) {
+		} else if b.isLegend || isButton(b) || blockJustify(b) != "" && !b.isFloat() {
+			// justify-self other than normal and stretch sizes the box
+			// to fit its content (CSS Box Alignment 3, 6.1).
 			mn, mx := l.intrinsic(b)
 			w = min(max(mn, avail-b.m[1]-b.m[3]), mx) - b.bpH()
 		} else if b.kind == kGrid && isVert(b) && b.parent != nil && !isVert(b.parent) {
@@ -991,6 +993,8 @@ func (l *layouter) blockWidth(b *Box, x, avail, cbW, cbH float64) {
 		b.m[3] = max(0, free)
 	case st.Margin[1].Auto:
 		b.m[1] = max(0, free)
+	case free > 0 && !b.isFloat() && blockJustify(b) != "":
+		alignFree(b, blockJustify(b), free)
 	case free > 0 && !b.isFloat() && containerAlign(b) != "":
 		// Over-constrained in a block with an align attribute of HTML.
 		switch containerAlign(b) {
@@ -1018,6 +1022,95 @@ func containerDir(b *Box) string {
 		}
 	}
 	return ""
+}
+
+// blockJustify returns how justify-self places the block-level box b in
+// the room that its width leaves in its containing block (CSS Box
+// Alignment 3, 6.1): left, right or center, or "" for normal and stretch,
+// which leave it at the start. auto takes justify-items of the parent,
+// whose legacy keywords are for that.
+func blockJustify(b *Box) string {
+	if isVert(b) || b.parent == nil || isVert(b.parent) {
+		return ""
+	}
+	v := b.justifySelf()
+	rtl := containerDir(b) == "rtl"
+	switch v {
+	case "self-start", "self-end":
+		rtl = b.st.Direction == "rtl"
+		v = strings.TrimPrefix(v, "self-")
+	case "flex-start", "flex-end":
+		v = strings.TrimPrefix(v, "flex-")
+	}
+	switch v {
+	case "left", "right", "center":
+		return v
+	case "start":
+		return map[bool]string{false: "left", true: "right"}[rtl]
+	case "end":
+		return map[bool]string{false: "right", true: "left"}[rtl]
+	}
+	return ""
+}
+
+// justifySelf returns the justify-self of a block-level box, with auto
+// as the justify-items of its parent element when that is a block; an
+// anonymous box, or one in an inline, has normal.
+func (b *Box) justifySelf() string {
+	v := stripSafe(b.st.Grid.JustifySelf)
+	if v != "" && v != "auto" {
+		return v
+	}
+	if p := b.parent; p != nil && b.node != nil && p.node != nil && b.node.Parent == p.node && p.kind != kInline && !p.fromInline {
+		v = stripSafe(strings.TrimSpace(strings.Replace(b.parent.st.Grid.JustifyItems, "legacy", "", 1)))
+	}
+	return v
+}
+
+// stretchesWidth tells that a replaced box fills the width of its
+// containing block: by width: stretch, or as a block-level form control
+// that justify-self stretches (CSS Box Alignment 3, 6.1).
+func (b *Box) stretchesWidth() bool {
+	st := b.st
+	if !st.Width.Auto {
+		return false
+	}
+	if st.Width.Kw == css.KwStretch {
+		return true
+	}
+	switch st.Display {
+	case "block", "flow-root", "list-item", "block flow", "block flow-root":
+	default:
+		return false
+	}
+	return st.Width.Kw == 0 && isWidget(b) && !b.isFloat() && !st.outOfFlow() &&
+		b.parent != nil && b.parent.kind == kBlock && !st.Margin[1].Auto && !st.Margin[3].Auto &&
+		b.justifySelf() == "stretch"
+}
+
+// isWidget tells that b is a form control.
+func isWidget(b *Box) bool {
+	if b.node == nil {
+		return false
+	}
+	switch b.node.DataAtom {
+	case atom.Input, atom.Select, atom.Textarea, atom.Button, atom.Meter, atom.Progress:
+		return true
+	}
+	return false
+}
+
+// alignFree puts the room free beside a block-level box into its margins,
+// to place it at the left, right or center.
+func alignFree(b *Box, how string, free float64) {
+	switch how {
+	case "left":
+		b.m[1] += free
+	case "right":
+		b.m[3] += free
+	default:
+		b.m[3], b.m[1] = b.m[3]+free/2, b.m[1]+free/2
+	}
 }
 
 // containerAlign is how the block that contains b aligns the blocks in
@@ -2092,11 +2185,11 @@ func (l *layouter) replacedSize(b *Box, cbW, cbH float64) {
 		return h * ratio
 	}
 	var w, h float64
-	wSet := !st.Width.Auto && (!st.Width.IsPct() || cbW >= 0) || st.Width.Kw == css.KwStretch && cbW >= 0
+	wSet := !st.Width.Auto && (!st.Width.IsPct() || cbW >= 0) || b.stretchesWidth() && cbW >= 0
 	hSet := !st.Height.Auto && (!st.Height.IsPct() || cbH >= 0) || st.Height.Kw == css.KwStretch && cbH >= 0
 	// stretch fills the containing block with the margin box.
 	specW := func() float64 {
-		if st.Width.Auto && st.Width.Kw == css.KwStretch {
+		if b.stretchesWidth() {
 			return max(0, cbW-b.m[1]-b.m[3]-b.bpH())
 		}
 		return b.contentWidth(st.Width, cbW)
