@@ -443,6 +443,10 @@ func (l *layouter) columnWidths(t *Box, g *tableGrid) (mins, maxs, pcts []float6
 				if cell.colSpan == 1 {
 					fixed[col] = true
 				}
+			} else if cell.colSpan == 1 && col < len(g.colW) {
+				if w := cellWidth(g.colW[col]); !w.Auto && !w.IsPct() {
+					mx = mn // the width of the column's col element holds
+				}
 			}
 			if cell.colSpan == 1 {
 				mins[col] = max(mins[col], mn)

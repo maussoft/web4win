@@ -745,6 +745,45 @@ var fontSizeKeywords = map[string]float64{
 	"x-large": 24, "xx-large": 32, "xxx-large": 48,
 }
 
+// fontSizeSteps are the sizes of the absolute-size keywords, in order.
+var fontSizeSteps = [...]float64{9, 10, 13, 16, 18, 24, 32, 48}
+
+// relativeFontSize returns the factor of larger or smaller on the font
+// size of parent: a step in the table of the absolute-size keywords, from
+// a size between two steps as far between the next two, and a factor of
+// 1.2 outside the table (CSS Fonts 4, 2.5).
+func relativeFontSize(parent *Style, larger bool) float64 {
+	sc := parent.scale
+	if sc <= 0 {
+		sc = 1
+	}
+	v := parent.FontSize / sc
+	t := fontSizeSteps[:]
+	for i := 0; i+1 < len(t); i++ {
+		if v < t[i] || v > t[i+1] || larger && v == t[i+1] || !larger && v == t[i] {
+			continue
+		}
+		// Past the ends the steps are a factor of 1.2.
+		f := (v - t[i]) / (t[i+1] - t[i])
+		if larger {
+			next := t[len(t)-1] * 1.2
+			if i+2 < len(t) {
+				next = t[i+2]
+			}
+			return (t[i+1] + f*(next-t[i+1])) / v
+		}
+		prev := t[0] / 1.2
+		if i > 0 {
+			prev = t[i-1]
+		}
+		return (prev + f*(t[i]-prev)) / v
+	}
+	if larger {
+		return 1.2
+	}
+	return 1 / 1.2
+}
+
 var borderWidthKeywords = map[string]float64{"thin": 1, "medium": 3, "thick": 5}
 
 func isBorderStyle(v string) bool {
@@ -1490,11 +1529,8 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		if sz, ok := fontSizeKeywords[lv]; ok {
 			s.FontSize = sz * s.scale
 			s.sizeKW, s.monoScaled = true, false
-		} else if lv == "larger" {
-			s.FontSize = parent.FontSize * 1.2
-			s.sizeKW, s.monoScaled = false, false
-		} else if lv == "smaller" {
-			s.FontSize = parent.FontSize / 1.2
+		} else if lv == "larger" || lv == "smaller" {
+			s.FontSize = parent.FontSize * relativeFontSize(parent, lv == "larger")
 			s.sizeKW, s.monoScaled = false, false
 		} else if lv == "math" {
 			s.FontSize = parent.FontSize * s.mathScale(parent)
@@ -2833,7 +2869,9 @@ func parseContent(v string) ([]string, bool) {
 				return nil, false
 			}
 			if n := len(parts); n > 1 && !many || n > 2 {
-				if _, sym := symbolsStyle(parts[n-1]); !isIdent(parts[n-1]) && !sym {
+				// none is no counter style (CSS Lists 3), as it was in
+				// CSS 2.
+				if _, sym := symbolsStyle(parts[n-1]); !isIdent(parts[n-1]) && !sym || strings.EqualFold(parts[n-1], "none") {
 					return nil, false
 				}
 			}

@@ -924,7 +924,11 @@ func (z *itemizer) plainText(s string, st *Style) {
 		if unicode.IsControl(r) {
 			z.word(st, f, s[i:i+n], !st.NoWrap)
 		}
-		z.add(item{kind: itBreak, st: st, font: f})
+		br := item{kind: itBreak, st: st, font: f}
+		if r == 0x2028 {
+			br.text = "\u2028" // a line separator, which does not end the bidi paragraph
+		}
+		z.add(br)
 		z.lastSpace, z.midWord = true, false
 		z.plainText(s[i+n:], st)
 		return
@@ -1920,6 +1924,11 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 		fl.list = append(fl.list, floatBox{r: k.marginBox(), left: k.st.Float == "left", box: k, shape: l.floatShape(k, b.w)})
 		// Relative positioning moves it from where it takes room.
 		dx, dy := relativeOffset(k.st, b.w, b.cssHeight, b.st.Direction == "rtl")
+		// And so does that of the inline boxes it is in.
+		for p := k.inlineParent; p != nil && p != b && p.kind == kInline; p = p.parent {
+			px, py := relativeOffset(p.st, b.w, b.cssHeight, b.st.Direction == "rtl")
+			dx, dy = dx+px, dy+py
+		}
 		shift(k, dx, dy)
 	}
 	tryH := strutH       // the height the line is taken to have beside floats
@@ -2161,7 +2170,7 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 			if it.kind == itOpen && it.w+tail == 0 {
 				hangs = true
 			}
-			if content && width+it.w+tail+ends-trim > avail-cut+0.01 && !hangs && !it.collapsible && it.kind != itClose {
+			if content && width+it.w+tail+ends-trim > avail-cut+0.01 && !hangs && !it.collapsible && it.kind != itClose && !shrinksToFit(items, i, width+ends-trim, avail-cut+0.01) {
 				// Without a break opportunity, a break that keep-all
 				// forbids is taken.
 				at := lastBreak
@@ -2789,6 +2798,29 @@ func (l *layouter) endHang(it *item, blockEnd, overflow bool) float64 {
 		return l.textWidth(it.st, it.font, it.text[len(it.text)-n:])
 	}
 	return 0
+}
+
+// shrinksToFit tells whether the content from item i up to the next
+// break opportunity fits in room after w when the negative margins of
+// the inline boxes that end in it pull its end back in.
+func shrinksToFit(items []item, i int, w, room float64) bool {
+	neg := false
+	for j := i; j < len(items); j++ {
+		it := &items[j]
+		if it.kind == itBreak || it.kind == itFloat || j > i && it.kind == itSpace {
+			break
+		}
+		w += it.w
+		neg = neg || it.w < 0
+		if it.breakAfter {
+			for j++; j < len(items) && items[j].kind == itClose; j++ {
+				w += items[j].w
+				neg = neg || items[j].w < 0
+			}
+			break
+		}
+	}
+	return neg && w <= room
 }
 
 // edgeAfter tells whether the end edge of an inline box with borders or
