@@ -251,39 +251,39 @@ type Style struct {
 	outlineWSet, outlineColorSet   bool
 	// accent-color: Accent when accentSet, else auto; accentCur is a
 	// colour that depends on currentColor, resolved where it is used.
-	Accent    css.Color
-	accentSet bool
-	accentCur string
-	inlineOrigin                   bool          // inline-level before it was made a block
-	Mask                           bool          // a layer of mask-image is not none
-	Masks                          MaskLayers    // the mask layer properties
-	ClipPath                       *ClipPath     // clip-path, nil for none
-	BorderShape                    *borderShape  // border-shape, nil for none
-	ShapeOutside                   *ShapeOutside // shape-outside, nil for none
-	ShapeMargin                    css.Length    // shape-margin
-	ShapeThreshold                 float64       // shape-image-threshold
-	Motion                         *Motion       // offset-path, nil for none
-	OffsetDistance                 css.Length    // offset-distance
-	OffsetPos, OffsetAnchor        OffsetPos     // offset-position and offset-anchor
-	OffsetRotate                   OffsetRotate  // offset-rotate
-	ContainPaint                   bool          // contain: paint clips like overflow
-	ContainStyle                   bool          // contain: style scopes counters and quotes to the subtree
-	containerType                  uint8         // container-type: 1 for inline-size, 3 for size, which contain the size
-	containerNames                 []string      // container-name
-	cqW, cqH                       float64       // the sizes the cq units are of, see cqKids
-	cqKids                         [2]float64    // cqW and cqH of the children: those of the element when it is a size container
-	boxParent                      string        // the display of the parent box, past display: contents
-	boxParentWM                    string        // and its writing mode
-	rootSize, vw, vh               float64
-	scale                          float64           // device pixels per CSS pixel of the element: those of the page times the zoom of it and its ancestors
-	svg                            map[string]string // the inherited properties of SVG, see svgInheritedProps; shared, never changed
-	Zoom                           float64           // zoom, as its own factor
-	zoomLH                         float64           // of the style that zoomed makes: the line height before it, zoomed
-	initial                        bool              // the style of the parent of the root element
-	rootLH                         float64           // the line height of the root, for rlh
-	rootFont                       [4]float64        // ex, ch, cap and ic of the root, for rex, rch, rcap and ric
-	fonts                          *styleFonts       // for the units that measure the font
-	elem                           *elemCtx          // the element, for attr(), while the style is computed
+	Accent                  css.Color
+	accentSet               bool
+	accentCur               string
+	inlineOrigin            bool          // inline-level before it was made a block
+	Mask                    bool          // a layer of mask-image is not none
+	Masks                   MaskLayers    // the mask layer properties
+	ClipPath                *ClipPath     // clip-path, nil for none
+	BorderShape             *borderShape  // border-shape, nil for none
+	ShapeOutside            *ShapeOutside // shape-outside, nil for none
+	ShapeMargin             css.Length    // shape-margin
+	ShapeThreshold          float64       // shape-image-threshold
+	Motion                  *Motion       // offset-path, nil for none
+	OffsetDistance          css.Length    // offset-distance
+	OffsetPos, OffsetAnchor OffsetPos     // offset-position and offset-anchor
+	OffsetRotate            OffsetRotate  // offset-rotate
+	ContainPaint            bool          // contain: paint clips like overflow
+	ContainStyle            bool          // contain: style scopes counters and quotes to the subtree
+	containerType           uint8         // container-type: 1 for inline-size, 3 for size, which contain the size
+	containerNames          []string      // container-name
+	cqW, cqH                float64       // the sizes the cq units are of, see cqKids
+	cqKids                  [2]float64    // cqW and cqH of the children: those of the element when it is a size container
+	boxParent               string        // the display of the parent box, past display: contents
+	boxParentWM             string        // and its writing mode
+	rootSize, vw, vh        float64
+	scale                   float64           // device pixels per CSS pixel of the element: those of the page times the zoom of it and its ancestors
+	svg                     map[string]string // the inherited properties of SVG, see svgInheritedProps; shared, never changed
+	Zoom                    float64           // zoom, as its own factor
+	zoomLH                  float64           // of the style that zoomed makes: the line height before it, zoomed
+	initial                 bool              // the style of the parent of the root element
+	rootLH                  float64           // the line height of the root, for rlh
+	rootFont                [4]float64        // ex, ch, cap and ic of the root, for rex, rch, rcap and ric
+	fonts                   *styleFonts       // for the units that measure the font
+	elem                    *elemCtx          // the element, for attr(), while the style is computed
 
 	Backdropped bool     // backdrop-filter is not none
 	Backdrop    []Filter // backdrop-filter
