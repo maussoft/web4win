@@ -150,6 +150,7 @@ type Box struct {
 	markerLines       *Box     // the line of the text of an outside marker, see outsideMarker
 	through           bool     // an empty block that its margins collapsed through
 	throughY          float64  // where those margins start
+	throughRel        float64  // the vertical relative offset of such a block, whose top is where the margins end, see margins.resolve
 	cleared           bool     // has clearance
 	spanRects         []Rect   // inline boxes: the rectangles of their fragments
 	spanSt            []*Style // and their style on each, as ::first-line has it; nil for the box's

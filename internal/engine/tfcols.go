@@ -77,17 +77,13 @@ func (k *Box) setTfFrags(pieces []colPiece, rel float64) {
 		if i < c1 {
 			bot = min(bot, pieces[i+1].s)
 		}
-		empty := i < first || c.s >= r.Bottom()-mcEps
 		if i < first {
 			top = max(t.start, c.s)
 			bot = top
 		}
-		ref := Rect{r.X + c.dx, top + c.dy, r.W, max(0, bot-top)}
-		if !empty {
-			// The relative offsets move the pieces of the box with what
-			// is in them, its empty pieces stay in their columns.
-			ref.Y += rel
-		}
+		// The relative offsets move the pieces of the box with what is
+		// in them.
+		ref := Rect{r.X + c.dx, top + c.dy + rel, r.W, max(0, bot-top)}
 		// The column, up to the middle of the gaps beside it.
 		x0, x1 := t.m.x+c.dx, t.m.x+c.dx+w
 		left, right := x0-far, x1+far
