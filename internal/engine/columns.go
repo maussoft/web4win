@@ -1842,11 +1842,48 @@ func absInColumns(b *Box) {
 			a = a.parent
 		}
 	}
-	pl := mcPlacer{owner: m, pieces: m.colsTo(min(y, edge)), atomic: map[*Box]int{}}
+	// Its offsets are from the containing block as the columns break
+	// it: each piece of it reaches the end of its column, also where
+	// content that does not fit there went on in the next one.
+	stitched := len(cb.colFrags) > 0 && absFlows(b) && cb.kind != kGrid
+	var top, bot, slack float64
+	if stitched {
+		r := cb.borderBox()
+		top, bot = r.Y, r.Bottom()
+		slack = stitch(slices.Clone(m.mcol.pieces), top, bot)
+		if b.st.Top.Auto {
+			// From its bottom, which is lower by that.
+			shift(b, 0, slack)
+			y += slack
+		}
+	}
+	pl := mcPlacer{owner: m, pieces: m.colsTo(min(y-slack, edge)), atomic: map[*Box]int{}}
 	if !math.IsInf(edge, 1) {
 		pl.stop = pieceAt(pl.pieces, edge-2*mcEps) + 1
 	}
+	if stitched {
+		stitch(pl.pieces, top, bot)
+	}
 	pl.flow(b)
+}
+
+// stitch moves the starts of pieces in the single column, of the content
+// of a block from top to bot there and after it, down by the room left
+// at the ends of the columns before them in the block, and returns all
+// that room: the block fills the columns it breaks in.
+func stitch(ps []colPiece, top, bot float64) float64 {
+	d := 0.0
+	for j := 1; j < len(ps); j++ {
+		a, c := ps[j-1], &ps[j]
+		if c.s > top+mcEps && c.s <= bot+mcEps && a.span == nil && c.span == nil {
+			d += max(0, a.s-a.te+a.h-c.s)
+		}
+		if c.s > top+mcEps {
+			c.s += d
+			c.dy -= d
+		}
+	}
+	return d
 }
 
 // colContext returns the multi-column container whose columns the
