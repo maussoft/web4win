@@ -3197,9 +3197,9 @@ trail:
 		if k.kind == kGrid && k.hasBase {
 			return own(k.baseline) // an inline grid lines up its first baseline
 		}
-		if k.kind == kReplaced && k.img == nil && k.fr == nil && (k.ctl == CtlText || k.ctl == CtlPassword || k.ctl == CtlRange) && !k.st.Cols.containLayout {
+		if y, ok := l.fieldBaseline(k); ok {
 			// A text field lines up the text it shows.
-			return lineInControl(k.st, l.font(k.st), Rect{k.x, k.y, k.w, k.h}) - mb.Y - b.alphaShift(l.font(k.st))
+			return y - mb.Y - b.alphaShift(l.font(k.st))
 		}
 		if k.kind != kReplaced && k.hasBase {
 			if k.st.Overflow != "visible" {

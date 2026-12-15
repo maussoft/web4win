@@ -1254,17 +1254,20 @@ func (l *layouter) tableRows(t *Box) {
 			cell.h = max(0, full-cell.bpV())
 		}
 		free := cell.h - content
-		if free > 0 {
-			var dy float64
-			switch cell.st.VAlign {
-			case "middle":
-				dy = free / 2
-			case "bottom":
-				dy = free
-			}
-			if dy != 0 {
-				shiftContent(cell, dy)
-			}
+		var dy float64
+		switch {
+		case cell.st.AlignContent != "normal" && cell.st.AlignContent != "":
+			// align-content in place of vertical-align (CSS Box
+			// Alignment 3, 5.1), also when the content overflows.
+			dy = contentShift(cell.st.AlignContent, free)
+		case free <= 0:
+		case cell.st.VAlign == "middle":
+			dy = free / 2
+		case cell.st.VAlign == "bottom":
+			dy = free
+		}
+		if dy != 0 {
+			shiftContent(cell, dy)
 		}
 	}
 	end := y
