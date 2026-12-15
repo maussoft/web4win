@@ -2083,6 +2083,20 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 			if it.kind == itText && it.w == 0 && tail == 0 {
 				hangs = true
 			}
+			// The start of an inline box that takes no room keeps
+			// punctuation before it hanging.
+			if it.kind == itOpen && it.w == 0 && tail == 0 {
+				for n := len(li) - 1; n >= 0; n-- {
+					p := &items[li[n]]
+					if (p.kind == itOpen || p.kind == itClose) && p.w == 0 {
+						continue
+					}
+					if p.kind == itText {
+						trim += l.endHang(p, false, true)
+					}
+					break
+				}
+			}
 			if content && width+it.w+tail+ends-trim > avail-cut+0.01 && !hangs && !it.collapsible && it.kind != itClose {
 				// Without a break opportunity, a break that keep-all
 				// forbids is taken.
