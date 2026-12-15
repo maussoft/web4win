@@ -2629,6 +2629,7 @@ func absRoom(m, k *Box, segs []mcSeg) {
 			}
 		}
 		segs[i].end = max(segs[i].end, y+hh)
+		segs[i].over = max(segs[i].over, y+hh) // the columns it fills have rules
 		if monolithic(a) && a.kind == kBlock {
 			// It does not break: the columns are as high as it.
 			us := segs[i].units
