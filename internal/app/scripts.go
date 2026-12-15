@@ -125,6 +125,9 @@ func (h *scriptHost) Submit(form, submitter *html.Node) {
 	}
 }
 
+// Fonts are those of the window, which draw the text of canvases.
+func (h *scriptHost) Fonts() engine.FontSource { return h.t.b.win.Fonts() }
+
 func (h *scriptHost) Alert(msg string) {
 	if h.live() {
 		h.t.setStatus(strings.Join(strings.Fields(msg), " "))

@@ -3706,20 +3706,48 @@
   // ---- canvas ----
 
   // The 2D context keeps its state and its path here, as points on the
-  // canvas; Go fills the paths and draws the images. Text is not drawn.
+  // canvas; Go rasterizes the paths and paints them with colours,
+  // gradients, patterns and images, and gives the outlines of text.
+  const invert = (m) => {
+    const det = m[0] * m[3] - m[1] * m[2];
+    if (!det || !Number.isFinite(det)) return null;
+    return [m[3] / det, -m[1] / det, -m[2] / det, m[0] / det, (m[2] * m[5] - m[3] * m[4]) / det, (m[1] * m[4] - m[0] * m[5]) / det];
+  };
+  const multiply = (a, b) => [
+    a[0] * b[0] + a[2] * b[1], a[1] * b[0] + a[3] * b[1], a[0] * b[2] + a[2] * b[3], a[1] * b[2] + a[3] * b[3],
+    a[0] * b[4] + a[2] * b[5] + a[4], a[1] * b[4] + a[3] * b[5] + a[5],
+  ];
+  const finite = (...xs) => xs.every((x) => Number.isFinite(x));
+  const needFinite = (...xs) => {
+    if (!finite(...xs)) throw new TypeError('the arguments are not finite numbers');
+  };
   class CanvasGradient {
-    constructor() {
+    constructor(kind, p) {
+      hidden(this, '_kind', kind);
+      hidden(this, '_p', p);
       hidden(this, '_stops', []);
     }
     addColorStop(offset, color) {
+      offset = Number(offset);
       if (!(offset >= 0 && offset <= 1)) throw new DOMException('the offset is not between 0 and 1', 'IndexSizeError');
-      if (!N.canvasColor(String(color))) throw new DOMException('not a colour', 'SyntaxError');
-      this._stops.push([Number(offset), String(color)]);
+      const c = N.canvasColor(String(color));
+      if (!c) throw new DOMException('not a colour', 'SyntaxError');
+      this._stops.push([offset, c[0], c[1], c[2], c[3]]);
     }
   }
   class CanvasPattern {
-    setTransform() {}
+    constructor(node, rep) {
+      hidden(this, '_node', node);
+      hidden(this, '_rep', rep);
+      hidden(this, '_m', [1, 0, 0, 1, 0, 0]);
+    }
+    setTransform(m) {
+      if (m === undefined) m = {};
+      const { a = 1, b = 0, c = 0, d = 1, e = 0, f = 0 } = m;
+      if (finite(a, b, c, d, e, f)) this._m = [a, b, c, d, e, f];
+    }
   }
+  class TextMetrics {}
   class ImageData {
     constructor(a, b, c) {
       let data, w, hh;
@@ -3743,9 +3771,65 @@
   class Path2D {
     constructor(p) {
       hidden(this, '_ops', p instanceof Path2D ? p._ops.slice() : []);
+      if (typeof p === 'string') {
+        // SVG path data, its absolute and relative commands.
+        const ts = p.match(/[a-df-z]|[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gi) || [];
+        let i = 0, cmd = '', x = 0, y = 0, sx = 0, sy = 0;
+        const n = () => Number(ts[i++]);
+        while (i < ts.length) {
+          if (/[a-z]/i.test(ts[i])) cmd = ts[i++];
+          const rel = cmd === cmd.toLowerCase(), ox = rel ? x : 0, oy = rel ? y : 0;
+          switch (cmd.toUpperCase()) {
+            case 'M':
+              x = ox + n();
+              y = oy + n();
+              sx = x;
+              sy = y;
+              this._ops.push(['moveTo', [x, y]]);
+              cmd = rel ? 'l' : 'L';
+              break;
+            case 'L':
+              x = ox + n();
+              y = oy + n();
+              this._ops.push(['lineTo', [x, y]]);
+              break;
+            case 'H':
+              x = ox + n();
+              this._ops.push(['lineTo', [x, y]]);
+              break;
+            case 'V':
+              y = oy + n();
+              this._ops.push(['lineTo', [x, y]]);
+              break;
+            case 'Q': {
+              const a = [ox + n(), oy + n(), ox + n(), oy + n()];
+              [x, y] = [a[2], a[3]];
+              this._ops.push(['quadraticCurveTo', a]);
+              break;
+            }
+            case 'C': {
+              const a = [ox + n(), oy + n(), ox + n(), oy + n(), ox + n(), oy + n()];
+              [x, y] = [a[4], a[5]];
+              this._ops.push(['bezierCurveTo', a]);
+              break;
+            }
+            case 'Z':
+              this._ops.push(['closePath', []]);
+              [x, y] = [sx, sy];
+              if (i < ts.length && !/[a-z]/i.test(ts[i])) i = ts.length;
+              break;
+            default:
+              i = ts.length;
+          }
+        }
+      }
     }
-    addPath(p) {
-      if (p instanceof Path2D) this._ops.push(...p._ops);
+    addPath(p, m) {
+      if (!(p instanceof Path2D)) return;
+      if (m) {
+        const { a = 1, b = 0, c = 0, d = 1, e = 0, f = 0 } = m;
+        this._ops.push(['_with', [[a, b, c, d, e, f], p._ops.slice()]]);
+      } else this._ops.push(...p._ops);
     }
   }
   const pathOps = ['moveTo', 'lineTo', 'closePath', 'rect', 'roundRect', 'arc', 'arcTo', 'ellipse', 'quadraticCurveTo', 'bezierCurveTo'];
@@ -3759,9 +3843,40 @@
     font: '10px sans-serif', textAlign: 'start', textBaseline: 'alphabetic', direction: 'inherit', globalCompositeOperation: 'source-over',
     shadowBlur: 0, shadowColor: 'rgba(0, 0, 0, 0)', shadowOffsetX: 0, shadowOffsetY: 0, imageSmoothingEnabled: true,
     imageSmoothingQuality: 'low', lineDashOffset: 0, filter: 'none', letterSpacing: '0px', wordSpacing: '0px',
-    m: [1, 0, 0, 1, 0, 0], dash: [],
+    m: [1, 0, 0, 1, 0, 0], dash: [], clip: null,
   });
-  const finite = (...xs) => xs.every((x) => Number.isFinite(x));
+  // The values the enumerated attributes take.
+  const canvasEnums = {
+    lineCap: ['butt', 'round', 'square'], lineJoin: ['round', 'bevel', 'miter'], textAlign: ['start', 'end', 'left', 'right', 'center'],
+    textBaseline: ['top', 'hanging', 'middle', 'alphabetic', 'ideographic', 'bottom'], direction: ['ltr', 'rtl', 'inherit'],
+    imageSmoothingQuality: ['low', 'medium', 'high'],
+    globalCompositeOperation: ['source-over', 'source-in', 'source-out', 'source-atop', 'destination-over', 'destination-in', 'destination-out',
+      'destination-atop', 'lighter', 'copy', 'xor', 'multiply', 'screen', 'overlay', 'darken', 'lighten', 'color-dodge', 'color-burn',
+      'hard-light', 'soft-light', 'difference', 'exclusion', 'hue', 'saturation', 'color', 'luminosity'],
+  };
+  let clipIDs = 0;
+  // The fill rule of the last argument of fill, clip and isPointInPath.
+  const evenOdd = (r) => {
+    if (r === undefined) return false;
+    r = String(r);
+    if (r !== 'nonzero' && r !== 'evenodd') throw new TypeError('not a fill rule');
+    return r === 'evenodd';
+  };
+  // inside tells whether a point is in subpaths by a rule.
+  const inside = (subs, x, y, eo) => {
+    let wind = 0;
+    for (const p of subs) {
+      for (let i = 0; i < p.length; i += 2) {
+        const j = (i + 2) % p.length;
+        const [x0, y0, x1, y1] = [p[i], p[i + 1], p[j], p[j + 1]];
+        const side = (x1 - x0) * (y - y0) - (x - x0) * (y1 - y0);
+        if (y0 <= y) {
+          if (y1 > y && side > 0) wind++;
+        } else if (y1 <= y && side < 0) wind--;
+      }
+    }
+    return eo ? wind % 2 !== 0 : wind !== 0;
+  };
   class CanvasRenderingContext2D {
     constructor(canvas) {
       hidden(this, '_canvas', canvas);
@@ -3802,6 +3917,8 @@
       if (!s) return;
       s.closed = true;
       this._subs.push({ pts: s.pts.slice(0, 2), closed: false });
+      const m = invert(this._s.m);
+      if (m) this._last = [m[0] * s.pts[0] + m[2] * s.pts[1] + m[4], m[1] * s.pts[0] + m[3] * s.pts[1] + m[5]];
     }
     rect(x, y, w, hh) {
       if (!finite(x, y, w, hh)) return;
@@ -3817,7 +3934,7 @@
       r = typeof r === 'object' && r ? r.x || 0 : Number(r) || 0;
       r = Math.max(0, Math.min(r, Math.abs(w) / 2, Math.abs(hh) / 2));
       if (!r) return this.rect(x, y, w, hh);
-      const sx = Math.sign(w) || 1, sy = Math.sign(hh) || 1;
+      const sx = Math.sign(w) || 1;
       this.moveTo(x + r * sx, y);
       this.arcTo(x + w, y, x + w, y + hh, r);
       this.arcTo(x + w, y + hh, x, y + hh, r);
@@ -3896,6 +4013,13 @@
         );
       }
     }
+    // _with adds the operations of a path with a matrix of its own.
+    _with(m, ops) {
+      const was = this._s.m;
+      this._s.m = multiply(was, m);
+      for (const [k, args] of ops) this[k](...args);
+      this._s.m = was;
+    }
     // The subpaths of a Path2D, or of the context.
     _pathOf(p) {
       if (!(p instanceof Path2D)) return this._subs;
@@ -3907,23 +4031,83 @@
       this._last = last;
       return out;
     }
-    _color(style) {
+    // _paint is what Go paints with of a style, or null for nothing.
+    _paint(style) {
       if (style instanceof CanvasGradient) {
-        // A gradient fills with the colour of its middle.
-        const st = style._stops;
-        style = st.length ? st[Math.floor((st.length - 1) / 2)][1] : 'transparent';
+        const inv = invert(this._s.m);
+        return inv && { kind: style._kind, p: style._p, stops: style._stops, inv };
       }
-      if (style instanceof CanvasPattern) style = 'transparent';
-      const c = N.canvasColor(String(style));
-      return c ? [c[0], c[1], c[2], c[3] * this._s.globalAlpha] : null;
+      if (style instanceof CanvasPattern) {
+        const inv = invert(multiply(this._s.m, style._m));
+        return inv && { kind: 'pattern', node: style._node, rep: style._rep, inv, smooth: this._s.imageSmoothingEnabled };
+      }
+      return N.canvasColor(String(style));
     }
-    fill(p) {
-      const c = this._color(this._s.fillStyle);
-      if (c) N.canvasFill(this._canvas[H], this._pathOf(p).map((s) => s.pts), c);
+    _state() {
+      const s = this._s;
+      const st = { alpha: s.globalAlpha, op: s.globalCompositeOperation, clip: s.clip };
+      const sc = N.canvasColor(s.shadowColor);
+      if (sc && sc[3] && (s.shadowBlur || s.shadowOffsetX || s.shadowOffsetY)) st.shadow = [...sc, s.shadowBlur, s.shadowOffsetX, s.shadowOffsetY];
+      return st;
     }
-    stroke(p) {
-      const c = this._color(this._s.strokeStyle);
-      if (!c) return;
+    _draw(subs, eo, paint) {
+      if (paint) N.canvasPaint(this._canvas[H], subs, eo, paint, this._state());
+    }
+    _args(args) {
+      const p = args[0] instanceof Path2D ? args.shift() : undefined;
+      return [this._pathOf(p), args];
+    }
+    fill(...args) {
+      const [subs, rest] = this._args(args);
+      const eo = evenOdd(rest[0]);
+      this._draw(subs.map((s) => s.pts), eo, this._paint(this._s.fillStyle));
+    }
+    // _dashed cuts subpaths into the dashes of the line dash.
+    _dashed(subs) {
+      const dash = this._s.dash;
+      const k = this._scale();
+      const total = dash.reduce((a, b) => a + b, 0) * k;
+      if (!dash.length || !(total > 0)) return subs;
+      const out = [];
+      for (const s of subs) {
+        const pts = s.pts.slice();
+        if (s.closed) pts.push(pts[0], pts[1]);
+        let pos = (((this._s.lineDashOffset * k) % total) + total) % total;
+        let i = 0;
+        while (pos >= dash[i] * k) {
+          pos -= dash[i] * k;
+          i = (i + 1) % dash.length;
+        }
+        let left = dash[i] * k - pos, on = i % 2 === 0;
+        let cur = on ? { pts: [pts[0], pts[1]], closed: false } : null;
+        for (let j = 0; j + 3 < pts.length; j += 2) {
+          let x0 = pts[j], y0 = pts[j + 1];
+          const x1 = pts[j + 2], y1 = pts[j + 3];
+          let len = Math.hypot(x1 - x0, y1 - y0);
+          while (len > left) {
+            const t = left / len;
+            const x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t;
+            if (on) {
+              cur.pts.push(x, y);
+              out.push(cur);
+              cur = null;
+            } else cur = { pts: [x, y], closed: false };
+            on = !on;
+            len -= left;
+            [x0, y0] = [x, y];
+            i = (i + 1) % dash.length;
+            left = dash[i] * k;
+          }
+          left -= len;
+          if (on) cur.pts.push(x1, y1);
+        }
+        if (on && cur && cur.pts.length >= 4) out.push(cur);
+      }
+      return out;
+    }
+    // _strokeOf returns polygons that make the stroke of subpaths, which
+    // fill by the nonzero rule.
+    _strokeOf(subs) {
       const w = (this._s.lineWidth * this._scale()) / 2;
       const polys = [];
       // Every polygon goes around the same way, so that they add up.
@@ -3946,57 +4130,90 @@
         for (let i = 0; i < n; i++) pts.push(x + w * Math.cos((2 * Math.PI * i) / n), y + w * Math.sin((2 * Math.PI * i) / n));
         add(pts);
       };
-      const join = this._s.lineJoin, cap = this._s.lineCap;
-      for (const s of this._pathOf(p)) {
-        const pts = s.pts.slice();
-        if (s.closed) pts.push(pts[0], pts[1]);
+      const join = this._s.lineJoin, cap = this._s.lineCap, limit = this._s.miterLimit;
+      for (const s of this._dashed(subs)) {
+        const pts = [];
+        // Points that repeat make no segment.
+        for (let i = 0; i + 1 < s.pts.length; i += 2) {
+          if (!pts.length || s.pts[i] !== pts[pts.length - 2] || s.pts[i + 1] !== pts[pts.length - 1]) pts.push(s.pts[i], s.pts[i + 1]);
+        }
+        if (s.closed && (pts[0] !== pts[pts.length - 2] || pts[1] !== pts[pts.length - 1])) pts.push(pts[0], pts[1]);
         if (pts.length < 4) continue;
-        for (let i = 0; i + 3 < pts.length; i += 2) {
-          const x0 = pts[i], y0 = pts[i + 1], x1 = pts[i + 2], y1 = pts[i + 3];
+        const n = pts.length / 2 - 1; // segments
+        const seg = (i) => {
+          const x0 = pts[2 * i], y0 = pts[2 * i + 1], x1 = pts[2 * i + 2], y1 = pts[2 * i + 3];
           const len = Math.hypot(x1 - x0, y1 - y0);
-          if (!len) continue;
-          const nx = (-(y1 - y0) / len) * w, ny = ((x1 - x0) / len) * w;
-          let ex = 0, ey = 0;
-          const first = i === 0, last = i + 4 >= pts.length;
-          if (cap === 'square' && !s.closed) [ex, ey] = [((x1 - x0) / len) * w, ((y1 - y0) / len) * w];
-          const bx = first && !s.closed ? ex : 0, by = first && !s.closed ? ey : 0;
-          const fx = last && !s.closed ? ex : 0, fy = last && !s.closed ? ey : 0;
-          add([x0 - bx + nx, y0 - by + ny, x1 + fx + nx, y1 + fy + ny, x1 + fx - nx, y1 + fy - ny, x0 - bx - nx, y0 - by - ny]);
-          if ((!last || s.closed) && join !== 'bevel' && w > 0.75) disc(x1, y1);
-          if (cap === 'round' && !s.closed && (first || last)) {
-            if (first) disc(x0, y0);
-            if (last) disc(x1, y1);
+          return { x0, y0, x1, y1, dx: (x1 - x0) / len, dy: (y1 - y0) / len };
+        };
+        for (let i = 0; i < n; i++) {
+          const g = seg(i);
+          const nx = -g.dy * w, ny = g.dx * w;
+          let bx = 0, by = 0, fx = 0, fy = 0;
+          if (cap === 'square' && !s.closed) {
+            if (i === 0) [bx, by] = [g.dx * w, g.dy * w];
+            if (i === n - 1) [fx, fy] = [g.dx * w, g.dy * w];
           }
+          add([g.x0 - bx + nx, g.y0 - by + ny, g.x1 + fx + nx, g.y1 + fy + ny, g.x1 + fx - nx, g.y1 + fy - ny, g.x0 - bx - nx, g.y0 - by - ny]);
+          if (cap === 'round' && !s.closed) {
+            if (i === 0) disc(g.x0, g.y0);
+            if (i === n - 1) disc(g.x1, g.y1);
+          }
+          // The join at the end of the segment.
+          if (i === n - 1 && !s.closed) continue;
+          const h2 = seg((i + 1) % n);
+          const cross = g.dx * h2.dy - g.dy * h2.dx;
+          if (Math.abs(cross) < 1e-12 && g.dx * h2.dx + g.dy * h2.dy > 0) continue;
+          if (join === 'round') {
+            disc(g.x1, g.y1);
+            continue;
+          }
+          // The outer side of the turn.
+          const sgn = cross > 0 ? -1 : 1;
+          const ax = g.x1 + sgn * -g.dy * w, ay = g.y1 + sgn * g.dx * w;
+          const bx2 = g.x1 + sgn * -h2.dy * w, by2 = g.y1 + sgn * h2.dx * w;
+          const cosT = g.dx * h2.dx + g.dy * h2.dy;
+          const ml = 1 / Math.sqrt(Math.max(1e-12, (1 + cosT) / 2)); // the miter length over the line width
+          if (join === 'miter' && ml <= limit) {
+            const mx = -g.dy + -h2.dy, my = g.dx + h2.dx, l = Math.hypot(mx, my);
+            if (l > 1e-12) {
+              const tip = [g.x1 + (sgn * mx * w * ml) / l, g.y1 + (sgn * my * w * ml) / l];
+              add([g.x1, g.y1, ax, ay, tip[0], tip[1], bx2, by2]);
+              continue;
+            }
+          }
+          add([g.x1, g.y1, ax, ay, bx2, by2]);
         }
       }
-      if (polys.length) N.canvasFill(this._canvas[H], polys, c);
+      return polys;
     }
-    clip() {}
+    stroke(p) {
+      if (!(this._s.lineWidth > 0)) return;
+      this._draw(this._strokeOf(this._pathOf(p)), false, this._paint(this._s.strokeStyle));
+    }
+    clip(...args) {
+      const [subs, rest] = this._args(args);
+      const eo = evenOdd(rest[0]);
+      const was = this._s.clip;
+      this._s.clip = { id: ++clipIDs, paths: (was ? was.paths : []).concat([{ subs: subs.map((s) => s.pts), eo }]) };
+    }
     isPointInPath(...args) {
-      const subs = args[0] instanceof Path2D ? this._pathOf(args.shift()) : this._subs;
-      const [x, y] = this._pt(args[0], args[1]);
-      let wind = 0;
-      for (const s of subs) {
-        const p = s.pts;
-        for (let i = 0; i < p.length; i += 2) {
-          const j = (i + 2) % p.length;
-          const [x0, y0, x1, y1] = [p[i], p[i + 1], p[j], p[j + 1]];
-          if (y0 <= y ? y1 > y && (x1 - x0) * (y - y0) - (x - x0) * (y1 - y0) > 0 : y1 <= y && (x1 - x0) * (y - y0) - (x - x0) * (y1 - y0) < 0) wind += y0 <= y ? 1 : -1;
-        }
-      }
-      return wind !== 0;
+      const [subs, rest] = this._args(args);
+      const [x, y] = [Number(rest[0]), Number(rest[1])];
+      if (!finite(x, y)) return false;
+      return inside(subs.map((s) => s.pts), x, y, evenOdd(rest[2]));
     }
-    isPointInStroke() {
-      return false;
+    isPointInStroke(...args) {
+      const [subs, rest] = this._args(args);
+      const [x, y] = [Number(rest[0]), Number(rest[1])];
+      if (!finite(x, y)) return false;
+      return inside(this._strokeOf(subs), ...this._pt(x, y), false);
     }
     fillRect(x, y, w, hh) {
       if (!finite(x, y, w, hh)) return;
-      const subs = this._subs, last = this._last;
-      this.beginPath();
-      this.rect(x, y, w, hh);
-      this.fill();
-      this._subs = subs;
-      this._last = last;
+      this._draw([this._rectPts(x, y, w, hh)], false, this._paint(this._s.fillStyle));
+    }
+    _rectPts(x, y, w, hh) {
+      return [...this._pt(x, y), ...this._pt(x + w, y), ...this._pt(x + w, y + hh), ...this._pt(x, y + hh)];
     }
     strokeRect(x, y, w, hh) {
       if (!finite(x, y, w, hh)) return;
@@ -4009,10 +4226,7 @@
     }
     clearRect(x, y, w, hh) {
       if (!finite(x, y, w, hh)) return;
-      const ps = [this._pt(x, y), this._pt(x + w, y), this._pt(x, y + hh), this._pt(x + w, y + hh)];
-      const xs = ps.map((p) => p[0]), ys = ps.map((p) => p[1]);
-      const x0 = Math.min(...xs), y0 = Math.min(...ys);
-      N.canvasClear(this._canvas[H], x0, y0, Math.max(...xs) - x0, Math.max(...ys) - y0);
+      N.canvasPaint(this._canvas[H], [this._rectPts(x, y, w, hh)], false, [0, 0, 0, 255], { alpha: 1, op: 'destination-out', clip: this._s.clip });
     }
     // The state.
     save() {
@@ -4028,12 +4242,11 @@
       this._s = canvasDefaults();
       this._stack = [];
       this.beginPath();
-      this.clearRect(0, 0, this._canvas.width, this._canvas.height);
+      N.canvasReset(this._canvas[H]);
     }
     transform(a, b, c, d, e, f) {
       if (!finite(a, b, c, d, e, f)) return;
-      const m = this._s.m;
-      this._s.m = [m[0] * a + m[2] * b, m[1] * a + m[3] * b, m[0] * c + m[2] * d, m[1] * c + m[3] * d, m[0] * e + m[2] * f + m[4], m[1] * e + m[3] * f + m[5]];
+      this._s.m = multiply(this._s.m, [a, b, c, d, e, f]);
     }
     setTransform(a, b, c, d, e, f) {
       if (a !== null && typeof a === 'object') ({ a = 1, b = 0, c = 0, d = 1, e = 0, f = 0 } = a);
@@ -4080,11 +4293,16 @@
       if (sh < 0) [sy, sh] = [sy + sh, -sh];
       if (dw < 0) [dx, dw] = [dx + dw, -dw];
       if (dh < 0) [dy, dh] = [dy + dh, -dh];
+      // The part of the source outside the image is left out.
+      const x0 = Math.max(sx, 0), y0 = Math.max(sy, 0), x1 = Math.min(sx + sw, size[0]), y1 = Math.min(sy + sh, size[1]);
+      if (x1 <= x0 || y1 <= y0) return;
       const kx = dw / sw, ky = dh / sh;
-      const m = this._s.m;
-      const tx = dx - sx * kx, ty = dy - sy * ky;
-      const mat = [m[0] * kx, m[1] * kx, m[2] * ky, m[3] * ky, m[0] * tx + m[2] * ty + m[4], m[1] * tx + m[3] * ty + m[5]];
-      N.canvasImage(this._canvas[H], n, sx, sy, sw, sh, mat, this._s.globalAlpha);
+      [dx, dy, dw, dh] = [dx + (x0 - sx) * kx, dy + (y0 - sy) * ky, (x1 - x0) * kx, (y1 - y0) * ky];
+      [sx, sy, sw, sh] = [x0, y0, x1 - x0, y1 - y0];
+      const mat = multiply(this._s.m, [kx, 0, 0, ky, dx - sx * kx, dy - sy * ky]);
+      const inv = invert(mat);
+      if (!inv) return;
+      this._draw([this._rectPts(dx, dy, dw, dh)], false, { kind: 'image', node: n, r: [sx, sy, sw, sh], inv, smooth: this._s.imageSmoothingEnabled });
     }
     createImageData(w, hh) {
       if (w instanceof ImageData) return new ImageData(w.width, w.height);
@@ -4102,30 +4320,111 @@
       const buf = data.byteOffset === 0 && data.byteLength === data.buffer.byteLength ? data.buffer : data.slice().buffer;
       N.canvasPut(this._canvas[H], buf, d.width, d.height, Math.floor(x), Math.floor(y));
     }
-    createLinearGradient() {
-      return new CanvasGradient();
+    createLinearGradient(x0, y0, x1, y1) {
+      needFinite(x0, y0, x1, y1);
+      return new CanvasGradient('linear', [x0, y0, x1, y1]);
     }
-    createRadialGradient() {
-      return new CanvasGradient();
+    createRadialGradient(x0, y0, r0, x1, y1, r1) {
+      needFinite(x0, y0, r0, x1, y1, r1);
+      if (r0 < 0 || r1 < 0) throw new DOMException('the radius is negative', 'IndexSizeError');
+      return new CanvasGradient('radial', [x0, y0, r0, x1, y1, r1]);
     }
-    createConicGradient() {
-      return new CanvasGradient();
+    createConicGradient(a, x, y) {
+      needFinite(a, x, y);
+      return new CanvasGradient('conic', [a, x, y]);
     }
-    createPattern() {
-      return new CanvasPattern();
+    createPattern(img, rep) {
+      const n = h(img);
+      if (!n) throw new TypeError('createPattern takes an image');
+      rep = rep === null || rep === undefined ? '' : String(rep);
+      if (rep === '') rep = 'repeat';
+      if (!['repeat', 'repeat-x', 'repeat-y', 'no-repeat'].includes(rep)) throw new DOMException('not a repetition', 'SyntaxError');
+      const size = N.canvasImageSize(n);
+      if (!size) return null;
+      if (!size[0] || !size[1]) throw new DOMException('the image is empty', 'InvalidStateError');
+      return new CanvasPattern(n, rep);
     }
-    // Text, measured roughly and not drawn.
-    fillText() {}
-    strokeText() {}
-    measureText(text) {
+    // Text, from the outlines of its glyphs in the font.
+    _textOf(text) {
+      const t = N.canvasText(this._canvas[H], this._s.font, text);
+      if (t) return { d: t[0], width: t[1], asc: t[2], desc: t[3], size: t[4] };
+      // Without fonts, a rough guess.
       const m = /(\d+(?:\.\d+)?)px/.exec(this._s.font);
       const size = m ? Number(m[1]) : 10;
-      const width = String(text).length * size * 0.55;
-      return {
-        width, actualBoundingBoxLeft: 0, actualBoundingBoxRight: width, actualBoundingBoxAscent: size * 0.75, actualBoundingBoxDescent: size * 0.25,
-        fontBoundingBoxAscent: size * 0.8, fontBoundingBoxDescent: size * 0.2, emHeightAscent: size * 0.8, emHeightDescent: size * 0.2,
-        hangingBaseline: size * 0.6, alphabeticBaseline: 0, ideographicBaseline: -size * 0.2,
-      };
+      return { d: '', width: text.length * size * 0.55, asc: size * 0.8, desc: size * 0.2, size };
+    }
+    _rtl() {
+      const d = this._s.direction;
+      if (d !== 'inherit') return d === 'rtl';
+      const el = this._canvas.closest && this._canvas.closest('[dir]');
+      return !!el && String(el.getAttribute('dir')).toLowerCase() === 'rtl';
+    }
+    // _place returns where text goes from the point it is drawn at.
+    _place(t, w) {
+      let align = this._s.textAlign;
+      const rtl = this._rtl();
+      if (align === 'start') align = rtl ? 'right' : 'left';
+      else if (align === 'end') align = rtl ? 'left' : 'right';
+      const ox = align === 'center' ? -w / 2 : align === 'right' ? -w : 0;
+      const oy = { top: t.asc, hanging: t.asc * 0.8, middle: (t.asc - t.desc) / 2, alphabetic: 0, ideographic: -t.desc, bottom: -t.desc }[this._s.textBaseline] || 0;
+      return [ox, oy];
+    }
+    _text(text, x, y, maxWidth, stroke) {
+      x = Number(x);
+      y = Number(y);
+      if (!finite(x, y)) return;
+      if (maxWidth !== undefined && !(Number(maxWidth) > 0)) return;
+      text = String(text).replace(/[\t\n\f\r]/g, ' ');
+      const t = this._textOf(text);
+      const k = maxWidth !== undefined && t.width > maxWidth ? maxWidth / t.width : 1;
+      const [ox, oy] = this._place(t, t.width * k);
+      const subs = this._subs, last = this._last;
+      this.beginPath();
+      const ts = t.d.match(/[MLQCZ]|[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gi) || [];
+      const X = (v) => x + ox + Number(v) * k, Y = (v) => y + oy + Number(v);
+      for (let i = 0; i < ts.length; ) {
+        const c = ts[i++];
+        if (c === 'M') this.moveTo(X(ts[i++]), Y(ts[i++]));
+        else if (c === 'L') this.lineTo(X(ts[i++]), Y(ts[i++]));
+        else if (c === 'Q') this.quadraticCurveTo(X(ts[i++]), Y(ts[i++]), X(ts[i++]), Y(ts[i++]));
+        else if (c === 'C') this.bezierCurveTo(X(ts[i++]), Y(ts[i++]), X(ts[i++]), Y(ts[i++]), X(ts[i++]), Y(ts[i++]));
+        else if (c === 'Z') this.closePath();
+      }
+      if (stroke) this.stroke();
+      else this.fill();
+      this._subs = subs;
+      this._last = last;
+    }
+    fillText(text, x, y, maxWidth) {
+      this._text(text, x, y, maxWidth, false);
+    }
+    strokeText(text, x, y, maxWidth) {
+      this._text(text, x, y, maxWidth, true);
+    }
+    measureText(text) {
+      text = String(text).replace(/[\t\n\f\r]/g, ' ');
+      const t = this._textOf(text);
+      const [ox, oy] = this._place(t, t.width);
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      const ns = t.d.match(/[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gi) || [];
+      for (let i = 0; i + 1 < ns.length; i += 2) {
+        const px = Number(ns[i]), py = Number(ns[i + 1]);
+        x0 = Math.min(x0, px);
+        x1 = Math.max(x1, px);
+        y0 = Math.min(y0, py);
+        y1 = Math.max(y1, py);
+      }
+      if (!ns.length) [x0, x1, y0, y1] = t.d ? [0, 0, 0, 0] : [0, t.width, -t.asc * 0.9, t.desc * 0.9];
+      const m = Object.create(TextMetrics.prototype);
+      for (const [k, v] of Object.entries({
+        width: t.width, actualBoundingBoxLeft: -(x0 + ox), actualBoundingBoxRight: x1 + ox,
+        actualBoundingBoxAscent: -(y0 + oy), actualBoundingBoxDescent: y1 + oy,
+        fontBoundingBoxAscent: t.asc - oy, fontBoundingBoxDescent: t.desc + oy, emHeightAscent: t.asc - oy, emHeightDescent: t.desc + oy,
+        hangingBaseline: t.asc * 0.8 - oy, alphabeticBaseline: -oy, ideographicBaseline: -t.desc - oy,
+      })) {
+        def(m, k, () => v);
+      }
+      return m;
     }
     getContextAttributes() {
       return { alpha: true, colorSpace: 'srgb', desynchronized: false, willReadFrequently: false };
@@ -4135,7 +4434,7 @@
     }
   }
   for (const k of Object.keys(canvasDefaults())) {
-    if (k === 'm' || k === 'dash') continue;
+    if (k === 'm' || k === 'dash' || k === 'clip') continue;
     def(CanvasRenderingContext2D.prototype, k, function () {
       return this._s[k];
     }, function (v) {
@@ -4143,14 +4442,20 @@
       if (k === 'fillStyle' || k === 'strokeStyle') {
         if (v instanceof CanvasGradient || v instanceof CanvasPattern) this._s[k] = v;
         else if (N.canvasColor(String(v))) this._s[k] = String(v);
+      } else if (k === 'shadowColor') {
+        if (N.canvasColor(String(v))) this._s[k] = String(v);
+      } else if (k === 'font') {
+        if (N.canvasFontValid(String(v))) this._s[k] = String(v).trim();
+      } else if (canvasEnums[k]) {
+        if (canvasEnums[k].includes(String(v))) this._s[k] = String(v);
       } else if (typeof was === 'number') {
         const n = Number(v);
-        if (Number.isFinite(n) && !((k === 'lineWidth' || k === 'miterLimit') && n <= 0) && !(k === 'globalAlpha' && (n < 0 || n > 1))) this._s[k] = n;
+        if (Number.isFinite(n) && !((k === 'lineWidth' || k === 'miterLimit') && n <= 0) && !(k === 'globalAlpha' && (n < 0 || n > 1)) && !(k === 'shadowBlur' && n < 0)) this._s[k] = n;
       } else if (typeof was === 'boolean') this._s[k] = !!v;
       else this._s[k] = String(v);
     });
   }
-  Object.assign(g, { CanvasRenderingContext2D, CanvasGradient, CanvasPattern, ImageData, Path2D });
+  Object.assign(g, { CanvasRenderingContext2D, CanvasGradient, CanvasPattern, ImageData, Path2D, TextMetrics });
   for (const [k, f] of Object.entries({
     getContext(type) {
       if (String(type) !== '2d') return null;

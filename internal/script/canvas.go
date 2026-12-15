@@ -8,15 +8,12 @@ import (
 	"image/jpeg"
 	"image/png"
 	"math"
-	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/dop251/goja"
 	"github.com/maussoft/web4win/internal/css"
-	"golang.org/x/image/draw"
-	"golang.org/x/image/math/f64"
-	"golang.org/x/image/vector"
+	"github.com/maussoft/web4win/internal/engine"
 	"golang.org/x/net/html"
 )
 
@@ -29,6 +26,8 @@ import (
 type canvas struct {
 	img   *image.RGBA
 	dirty bool // drawn on since the document got it
+	// The clip masks of the context by their ids, see stateOf.
+	clips map[int][]float32
 }
 
 // canvasOf returns the pixels of n, of the size its attributes give;
@@ -46,6 +45,7 @@ func (p *Page) canvasOf(n *html.Node) *canvas {
 	if c.img == nil || c.img.Bounds().Dx() != w || c.img.Bounds().Dy() != h {
 		c.img = image.NewRGBA(image.Rect(0, 0, w, h))
 		c.dirty = true
+		c.clips = nil
 	}
 	return c
 }
@@ -119,70 +119,26 @@ func (p *Page) installCanvas(n *goja.Object) {
 		}
 		return vm.NewArray(col.R, col.G, col.B, col.A)
 	})
-	// canvasFill fills subpaths, arrays of x, y pairs, with a colour of
-	// r, g, b, a in 0-255.
-	n.Set("canvasFill", func(c goja.FunctionCall) goja.Value {
+	// canvasPaint paints subpaths, arrays of x, y pairs on the canvas,
+	// with the nonzero or the even-odd rule, with a paint and the state
+	// of the context, see paintOf and stateOf.
+	n.Set("canvasPaint", func(c goja.FunctionCall) goja.Value {
 		el := must(c, 0)
 		cv := p.canvasOf(el)
-		col := rgba(c.Argument(2))
-		if col.A == 0 {
-			return goja.Undefined()
-		}
-		b := cv.img.Bounds()
-		r := vector.NewRasterizer(b.Dx(), b.Dy())
-		some := false
-		for _, sub := range subpaths(c.Argument(1)) {
-			if len(sub) < 6 || slices.ContainsFunc(sub, func(f float64) bool { return math.IsNaN(f) || math.IsInf(f, 0) }) {
-				continue
-			}
-			r.MoveTo(clampF(sub[0]), clampF(sub[1]))
-			for i := 2; i+1 < len(sub); i += 2 {
-				r.LineTo(clampF(sub[i]), clampF(sub[i+1]))
-			}
-			r.ClosePath()
-			some = true
-		}
-		if some {
-			r.Draw(cv.img, b, image.NewUniform(col), image.Point{})
-			p.drawn(el, cv)
-		}
-		return goja.Undefined()
-	})
-	n.Set("canvasClear", func(c goja.FunctionCall) goja.Value {
-		el := must(c, 0)
-		cv := p.canvasOf(el)
-		x0, y0 := int(math.Floor(num(c, 1))), int(math.Floor(num(c, 2)))
-		x1, y1 := int(math.Ceil(num(c, 1)+num(c, 3))), int(math.Ceil(num(c, 2)+num(c, 4)))
-		r := image.Rect(x0, y0, x1, y1).Intersect(cv.img.Bounds())
-		draw.Draw(cv.img, r, image.Transparent, image.Point{}, draw.Src)
-		p.drawn(el, cv)
-		return goja.Undefined()
-	})
-	// canvasImage draws the rectangle sx, sy, sw, sh of an image or canvas
-	// with the matrix m, which maps it to the canvas, and an alpha.
-	n.Set("canvasImage", func(c goja.FunctionCall) goja.Value {
-		el := must(c, 0)
-		src := p.imageOf(must(c, 1))
+		src := p.paintOf(c.Argument(3))
 		if src == nil {
 			return goja.Undefined()
 		}
-		cv := p.canvasOf(el)
-		m := numbers(c.Argument(6))
-		if len(m) != 6 {
+		st := p.stateOf(cv, c.Argument(4))
+		r, cov := coverage(subpaths(c.Argument(1)), c.Argument(2).ToBoolean(), cv.img.Bounds())
+		if cov == nil && boundedOps[st.op] {
 			return goja.Undefined()
 		}
-		sb := src.Bounds()
-		sr := image.Rect(int(math.Floor(num(c, 2))), int(math.Floor(num(c, 3))), int(math.Ceil(num(c, 2)+num(c, 4))), int(math.Ceil(num(c, 3)+num(c, 5)))).Add(sb.Min).Intersect(sb)
-		if sr.Empty() {
-			return goja.Undefined()
+		if pix, ok := src.(*pixels); ok && pix.img == cv.img {
+			// The canvas draws itself.
+			pix.img = cloneRGBA(cv.img)
 		}
-		// m maps the points of the image from sb.Min.
-		s2d := f64.Aff3{m[0], m[2], m[4] - m[0]*float64(sb.Min.X) - m[2]*float64(sb.Min.Y), m[1], m[3], m[5] - m[1]*float64(sb.Min.X) - m[3]*float64(sb.Min.Y)}
-		var opts *draw.Options
-		if a := num(c, 7); a < 1 {
-			opts = &draw.Options{SrcMask: image.NewUniform(color.Alpha16{A: uint16(max(a, 0) * 0xffff)})}
-		}
-		draw.BiLinear.Transform(cv.img, s2d, src, sr, draw.Over, opts)
+		paintShape(cv.img, r, cov, src, st)
 		p.drawn(el, cv)
 		return goja.Undefined()
 	})
@@ -229,6 +185,23 @@ func (p *Page) installCanvas(n *goja.Object) {
 		p.drawn(el, cv)
 		return goja.Undefined()
 	})
+	n.Set("canvasFontValid", func(c goja.FunctionCall) goja.Value {
+		return vm.ToValue(engine.CanvasFontValid(c.Argument(0).String()))
+	})
+	// canvasText returns the outlines of text in a font, as path data,
+	// its advance, the ascent and descent of the font and its size, or
+	// null without fonts.
+	n.Set("canvasText", func(c goja.FunctionCall) goja.Value {
+		var fonts engine.FontSource
+		if fh, ok := p.host.(FontHost); ok {
+			fonts = fh.Fonts()
+		}
+		t, ok := p.doc.CanvasText(must(c, 0), c.Argument(1).String(), c.Argument(2).String(), fonts)
+		if !ok {
+			return goja.Null()
+		}
+		return vm.NewArray(t.Path, t.Width, t.Ascent, t.Descent, t.Size)
+	})
 	n.Set("canvasURL", func(c goja.FunctionCall) goja.Value {
 		cv := p.canvasOf(must(c, 0))
 		if cv.img.Bounds().Empty() {
@@ -252,6 +225,80 @@ func (p *Page) installCanvas(n *goja.Object) {
 	})
 }
 
+// stateOf reads the state of the context that painting takes: its
+// alpha, composite operation, shadow as r, g, b, a, blur, x and y, and its
+// clip, an id and the paths that make it, by which the mask is kept.
+func (p *Page) stateOf(cv *canvas, v goja.Value) *paintState {
+	st := &paintState{alpha: 1, op: "source-over"}
+	if v == nil || goja.IsUndefined(v) || goja.IsNull(v) {
+		return st
+	}
+	o := v.ToObject(p.vm)
+	if a := o.Get("alpha"); a != nil && !goja.IsUndefined(a) {
+		st.alpha = max(0, min(1, a.ToFloat()))
+	}
+	if op := o.Get("op"); op != nil && compositeOps[op.String()] {
+		st.op = op.String()
+	}
+	if sh := numbers(o.Get("shadow")); len(sh) == 7 {
+		b := func(f float64) uint8 { return uint8(max(0, min(255, math.Round(f)))) }
+		st.shadow = premul(color.NRGBA{b(sh[0]), b(sh[1]), b(sh[2]), b(sh[3])})
+		st.blur, st.offX, st.offY = max(0, sh[4]), sh[5], sh[6]
+	}
+	if cl := o.Get("clip"); cl != nil && !goja.IsUndefined(cl) && !goja.IsNull(cl) {
+		co := cl.ToObject(p.vm)
+		id := int(co.Get("id").ToInteger())
+		mask, ok := cv.clips[id]
+		if !ok {
+			mask = clipMask(cv.img.Bounds(), co.Get("paths"))
+			if cv.clips == nil || len(cv.clips) >= 8 {
+				cv.clips = map[int][]float32{}
+			}
+			cv.clips[id] = mask
+		}
+		st.clip = mask
+	}
+	return st
+}
+
+// clipMask makes the mask over b of the paths of a clip, each an object
+// of subpaths and whether they take the even-odd rule.
+func clipMask(b image.Rectangle, paths goja.Value) []float32 {
+	mask := make([]float32, b.Dx()*b.Dy())
+	for i := range mask {
+		mask[i] = 1
+	}
+	list, _ := paths.Export().([]any)
+	for _, x := range list {
+		po, _ := x.(map[string]any)
+		subs := [][]float64{}
+		if ss, ok := po["subs"].([]any); ok {
+			for _, s := range ss {
+				subs = append(subs, floats(s))
+			}
+		}
+		eo, _ := po["eo"].(bool)
+		r, cov := coverage(subs, eo, b)
+		for y := b.Min.Y; y < b.Max.Y; y++ {
+			for x := b.Min.X; x < b.Max.X; x++ {
+				i := (y-b.Min.Y)*b.Dx() + x - b.Min.X
+				if (image.Point{x, y}).In(r) {
+					mask[i] *= cov[(y-r.Min.Y)*r.Dx()+x-r.Min.X]
+				} else {
+					mask[i] = 0
+				}
+			}
+		}
+	}
+	return mask
+}
+
+func cloneRGBA(img *image.RGBA) *image.RGBA {
+	cp := image.NewRGBA(img.Bounds())
+	copy(cp.Pix, img.Pix)
+	return cp
+}
+
 // imageOf returns the pixels of an <img> or <canvas>, or nil.
 func (p *Page) imageOf(n *html.Node) image.Image {
 	if n.Type != html.ElementNode {
@@ -271,10 +318,6 @@ func (p *Page) imageOf(n *html.Node) image.Image {
 		return p.doc.Images[p.doc.Resolve(src)]
 	}
 	return nil
-}
-
-func clampF(v float64) float32 {
-	return float32(max(-1e6, min(1e6, v)))
 }
 
 // rgba makes a colour of [r, g, b, a] in 0-255.

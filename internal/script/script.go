@@ -9,6 +9,7 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
+	"image"
 	"log/slog"
 	"strings"
 	"sync"
@@ -60,6 +61,12 @@ type Host interface {
 	Focus(n *html.Node)
 }
 
+// FontHost is a Host that has fonts, which draw the text of canvases.
+// Without them the fonts of the last layout of the document do.
+type FontHost interface {
+	Fonts() engine.FontSource
+}
+
 // Page runs the scripts of a document.
 type Page struct {
 	doc    *engine.Document
@@ -79,7 +86,8 @@ type Page struct {
 
 	names      []name // the globals of ids, see named.go
 	canvases   map[*html.Node]*canvas
-	namesStale bool // they are to be set again
+	rgbas      map[image.Image]*image.RGBA // see rgbaOf
+	namesStale bool                        // they are to be set again
 
 	dirty, values bool // see Host.Changed
 	sheets        bool // a <style> or <link> changed
