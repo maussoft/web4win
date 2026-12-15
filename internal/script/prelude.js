@@ -3863,39 +3863,99 @@
       return recs;
     }
   }
-  // An IntersectionObserver sees everything it observes: the page is one
-  // long viewport for scripts that load what scrolls into view.
+  // IntersectionObservers look again when the page scrolls or the window
+  // changes size, and a few times a second for what the page does
+  // otherwise. Only the viewport is a root.
+  const intersecting = new Set();
+  let lookTimer = 0;
+  const lookSoon = (ms) => {
+    if (!lookTimer && intersecting.size) {
+      lookTimer = N.setTimeout(() => {
+        lookTimer = 0;
+        for (const o of [...intersecting]) o._look();
+        lookSoon(500);
+      }, ms);
+    }
+  };
+  const lookNow = () => {
+    if (lookTimer) N.clearTimer(lookTimer);
+    lookTimer = 0;
+    lookSoon(16);
+  };
+  class IntersectionObserverEntry {
+    constructor(init) {
+      Object.assign(this, init);
+    }
+  }
   class IntersectionObserver {
     constructor(cb, opts) {
-      this._cb = cb;
-      this._els = new Set();
+      if (typeof cb !== 'function') throw new TypeError('IntersectionObserver needs a function');
+      hidden(this, '_cb', cb);
+      hidden(this, '_els', new Map()); // target: what it saw last, or null
       this.root = (opts && opts.root) || null;
       this.rootMargin = (opts && opts.rootMargin) || '0px';
-      this.thresholds = [0];
+      let t = opts && opts.threshold !== undefined ? opts.threshold : [0];
+      t = (Array.isArray(t) ? t : [t]).map(Number).sort((a, b) => a - b);
+      if (t.some((x) => !(x >= 0 && x <= 1))) throw new RangeError('a threshold is between 0 and 1');
+      this.thresholds = t.length ? t : [0];
+      const m = String(this.rootMargin).trim().split(/\s+/).map((v) => {
+        const n = parseFloat(v) || 0;
+        return { n, pct: /%$/.test(v) };
+      });
+      while (m.length < 4) m.push(m[m.length < 2 ? 0 : m.length < 3 ? 0 : 1]);
+      hidden(this, '_margin', m);
     }
     observe(el) {
+      h(el);
       if (this._els.has(el)) return;
-      this._els.add(el);
-      g.setTimeout(() => {
-        if (!this._els.has(el)) return;
-        const r = el.getBoundingClientRect();
-        try {
-          this._cb([{ target: el, isIntersecting: true, intersectionRatio: 1, boundingClientRect: r, intersectionRect: r, rootBounds: new DOMRect(0, 0, g.innerWidth, g.innerHeight), time: N.now() }], this);
-        } catch (e) {
-          report(e);
-        }
-      }, 0);
+      this._els.set(el, null);
+      intersecting.add(this);
+      lookNow();
     }
     unobserve(el) {
       this._els.delete(el);
+      if (!this._els.size) intersecting.delete(this);
     }
     disconnect() {
       this._els.clear();
+      intersecting.delete(this);
     }
     takeRecords() {
       return [];
     }
+    _look() {
+      const vw = g.innerWidth, vh = g.innerHeight;
+      const px = (i, of) => (this._margin[i].pct ? (this._margin[i].n * of) / 100 : this._margin[i].n);
+      const root = new DOMRect(-px(3, vw), -px(0, vh), vw + px(1, vw) + px(3, vw), vh + px(0, vh) + px(2, vh));
+      const entries = [];
+      for (const [el, was] of this._els) {
+        const raw = el.isConnected ? N.rect(el[H]) : null;
+        const r = raw ? new DOMRect(raw[0], raw[1], raw[2], raw[3]) : new DOMRect(0, 0, 0, 0);
+        const x0 = Math.max(r.left, root.left), y0 = Math.max(r.top, root.top);
+        const x1 = Math.min(r.right, root.right), y1 = Math.min(r.bottom, root.bottom);
+        const hit = !!raw && x1 >= x0 && y1 >= y0;
+        const ix = hit ? new DOMRect(x0, y0, x1 - x0, y1 - y0) : new DOMRect(0, 0, 0, 0);
+        const area = r.width * r.height;
+        const ratio = !hit ? 0 : area > 0 ? (ix.width * ix.height) / area : 1;
+        let step = hit ? 0 : -1;
+        if (hit) for (const t of this.thresholds) if (ratio >= t) step++;
+        if (was && was.step === step && was.hit === hit) continue;
+        this._els.set(el, { step, hit }); // the first look reports too
+        entries.push(new IntersectionObserverEntry({
+          target: el, isIntersecting: hit, intersectionRatio: ratio, boundingClientRect: r, intersectionRect: ix,
+          rootBounds: root, time: N.now(),
+        }));
+      }
+      if (!entries.length) return;
+      try {
+        this._cb.call(this, entries, this);
+      } catch (e) {
+        report(e);
+      }
+    }
   }
+  g.addEventListener('scroll', lookNow, true);
+  g.addEventListener('resize', lookNow);
   class ResizeObserver {
     constructor(cb) {
       this._cb = cb;
@@ -3928,7 +3988,7 @@
       return [];
     }
   }
-  Object.assign(g, { MutationObserver, WebKitMutationObserver: MutationObserver, MutationRecord, IntersectionObserver, ResizeObserver, PerformanceObserver });
+  Object.assign(g, { MutationObserver, WebKitMutationObserver: MutationObserver, MutationRecord, IntersectionObserver, IntersectionObserverEntry, ResizeObserver, PerformanceObserver });
 
   // The elements by id, and some by name, as globals: they are on an
   // object between the window and Object.prototype, so that what scripts

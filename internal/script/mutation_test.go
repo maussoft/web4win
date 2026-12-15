@@ -70,3 +70,24 @@ func TestBareWindowFunctions(t *testing.T) {
 		t.Errorf("heard %s", got)
 	}
 }
+
+func TestIntersectionObserver(t *testing.T) {
+	p, h := page(t, `<!doctype html><body><div id=a></div><script>
+var seen = [];
+new IntersectionObserver((es) => { for (var e of es) seen.push(e.target.id + ':' + e.isIntersecting + ':' + e.intersectionRatio); }, { threshold: [0, 1] }).observe(a);
+</script>`, "http://example.test/")
+	look := func(want string) {
+		t.Helper()
+		h.wait(t, func() bool { return eval(t, p, `seen.join()`) != "" })
+		if got := eval(t, p, `var s = seen.join(); seen = []; s`); got != want {
+			t.Errorf("got %q, want %q", got, want)
+		}
+	}
+	look("a:true:1")
+	h.top = 596 // half in the viewport
+	p.DispatchWindow("scroll")
+	look("a:true:0.5")
+	h.top = 1000
+	p.DispatchWindow("resize")
+	look("a:false:0")
+}
