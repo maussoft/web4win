@@ -3455,6 +3455,11 @@ func (s *Style) finish(parent *Style) {
 	if !s.outlineWSet {
 		s.OutlineW = 3 * s.scale // medium
 	}
+	// The outline width snaps as the border widths do.
+	if s.OutlineW > 0 && s.OutlineW < 1 {
+		s.OutlineW = 1
+	}
+	s.OutlineW = math.Floor(s.OutlineW + 1e-3)
 	s.recolor()
 	for i := range 4 {
 		if !s.borderWidthSet[i] {

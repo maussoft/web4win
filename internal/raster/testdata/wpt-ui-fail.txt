@@ -7,5 +7,4 @@ css/css-ui/outline-color-002.html
 css/css-ui/outline-color-003.html
 css/css-ui/outline-color-004.html
 css/css-ui/outline-with-padding-001.html
-css/css-ui/subpixel-outline-width.tentative.html
 css/css-ui/webkit-appearance-menulist-button-002.tentative.html
