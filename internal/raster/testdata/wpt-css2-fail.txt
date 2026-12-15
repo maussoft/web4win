@@ -27,7 +27,6 @@ css/CSS2/css21-errata/s-11-1-1b-004.html
 css/CSS2/floats/floats-wrap-bfc-006.xht
 css/CSS2/floats-clear/float-replaced-height-002.xht
 css/CSS2/fonts/font-family-rule-002a.xht
-css/CSS2/fonts/font-size-121.xht
 css/CSS2/generated-content/quotes-036.xht
 css/CSS2/margin-padding-clear/margin-bottom-applies-to-012.xht
 css/CSS2/margin-padding-clear/margin-bottom-applies-to-013.xht
