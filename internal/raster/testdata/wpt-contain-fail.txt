@@ -1,9 +1,5 @@
 # The reftests of css/css-contain in the Web Platform Tests that fail, see runWPT.
 css/css-contain/contain-animation-001.html
-css/css-contain/contain-layout-009.html
-css/css-contain/contain-layout-010.html
-css/css-contain/contain-layout-011.html
-css/css-contain/contain-layout-012.html
 css/css-contain/contain-layout-017.html
 css/css-contain/contain-layout-018.html
 css/css-contain/contain-layout-baseline-005.html
@@ -18,9 +14,6 @@ css/css-contain/contain-paint-025.html
 css/css-contain/contain-paint-clip-001.html
 css/css-contain/contain-paint-stacking-context-001a.html
 css/css-contain/contain-paint-table-002.html
-css/css-contain/contain-size-006.html
-css/css-contain/contain-size-051.html
-css/css-contain/contain-size-052.html
 css/css-contain/contain-size-breaks-001.html
 css/css-contain/contain-size-fieldset-001.html
 css/css-contain/contain-size-fieldset-002.html

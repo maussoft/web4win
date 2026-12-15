@@ -637,6 +637,26 @@ func (s *Style) IsBlockLevel() bool {
 
 func (s *Style) positioned() bool { return s.Position != "static" && s.Position != "" }
 
+// limitContainment drops the containment that has no effect on the box of
+// the style (CSS Containment 2, 3): size containment of a table or an
+// internal table or ruby box, and layout and paint containment of an
+// internal table box other than a cell, or of an internal ruby box.
+func (s *Style) limitContainment() {
+	if s.ContainSize == 0 && !s.ContainPaint && !s.Cols.containLayout {
+		return
+	}
+	internal := s.Ruby != "" && s.Ruby != "ruby"
+	switch s.Display {
+	case "table-row-group", "table-header-group", "table-footer-group", "table-row", "table-column", "table-column-group":
+		internal = true
+	case "table", "inline-table", "table-cell":
+		s.ContainSize = 0
+	}
+	if internal {
+		s.ContainSize, s.ContainPaint, s.Cols.containLayout = 0, false, false
+	}
+}
+
 // contained tells that the style has containment of any type. On the
 // root or the body it stops the propagation of the body's background,
 // overflow, writing mode and direction (CSS Containment 2, 3).
@@ -3512,6 +3532,7 @@ func (s *Style) finish(parent *Style) {
 		// ruby boxes are blocks then.
 		s.Ruby = ""
 	}
+	s.limitContainment()
 	if s.decoColorCur {
 		// As in browsers, currentcolor is the color of the stroke around
 		// the text when there is one, else that the text is filled with.
