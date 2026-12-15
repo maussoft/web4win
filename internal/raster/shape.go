@@ -494,6 +494,7 @@ type textRun struct {
 
 // runs splits text into the runs of the faces that draw it.
 func (f *Font) runs(text string) []textRun {
+	text = f.dropSoftDots(text)
 	var out []textRun
 	start := 0
 	var cur *tsFace
@@ -528,6 +529,36 @@ func (f *Font) runs(text string) []textRun {
 		out = append(out, textRun{ts: cur, text: text[start:]})
 	}
 	return out
+}
+
+// dropSoftDots leaves out a combining dot above after a soft-dotted
+// letter, such as the one of a lowercased İ, when no font has it: the
+// letter's own dot stands for it, as fonts that have it draw the pair.
+func (f *Font) dropSoftDots(text string) string {
+	if !strings.ContainsRune(text, 0x307) {
+		return text
+	}
+	has := func(base, r rune) bool {
+		face := f.face
+		if f.chain != nil {
+			face = f.chain.pick(base)
+		}
+		if t, ok := face.(*tsFace); ok {
+			return t.has(r)
+		}
+		_, ok := face.GlyphAdvance(r)
+		return ok
+	}
+	var b strings.Builder
+	prev := rune(-1)
+	for _, r := range text {
+		if r == 0x307 && engine.SoftDotted(prev) && !has(prev, r) && !has(r, r) {
+			continue
+		}
+		b.WriteRune(r)
+		prev = r
+	}
+	return b.String()
 }
 
 func joiner(r rune) bool { return r == 0x200d || r == 0x200c }
@@ -634,6 +665,7 @@ func (f *Font) shapes() bool {
 // faces, each with the text around it: that of c, and that of the other
 // runs, which only a run at the edge of text shares a face with.
 func (f *Font) shapedRuns(text string, c engine.Context) []textRun {
+	text = f.dropSoftDots(text)
 	runs := f.runs(text)
 	at := 0
 	for i := range runs {

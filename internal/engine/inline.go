@@ -148,11 +148,8 @@ func transform(s string, st *Style, midWord bool) string {
 	switch caseOp {
 	case "uppercase":
 		// With the full mappings (ß is SS) and those of the language.
-		s = cases.Upper(tag).String(s)
+		s = upperCase(tag, s)
 	case "lowercase":
-		if b, _ := tag.Base(); b.String() != "tr" && b.String() != "az" {
-			s = strings.ReplaceAll(s, "İ", "i") // not with a combining dot above
-		}
 		s = cases.Lower(tag).String(s)
 	case "capitalize":
 		base, _ := tag.Base()
@@ -175,7 +172,10 @@ func transform(s string, st *Style, midWord bool) string {
 					r = unicode.ToTitle(r)
 				}
 			}
-			prevLetter = unicode.IsLetter(r) || unicode.IsDigit(r) || r == '\'' || unicode.Is(unicode.Mn, r)
+			// Punctuation such as the middle dot of cancel·lar is inside a
+			// word between letters (MidLetter and MidNumLet of UAX 29).
+			mid := prevLetter && strings.ContainsRune(".:··‘’․︓﹒﹕＇．：״‧", r) && i+1 < len(rs) && unicode.IsLetter(rs[i+1])
+			prevLetter = unicode.IsLetter(r) || unicode.IsDigit(r) || r == '\'' || unicode.Is(unicode.Mn, r) || mid
 			b.WriteRune(r)
 		}
 		s = b.String()
@@ -183,7 +183,7 @@ func transform(s string, st *Style, midWord bool) string {
 	// Small caps are made of capitals when the font has none, unless
 	// font-synthesis-small-caps turns that off.
 	if st.SmallCaps && caseOp == "" && st.fx.noSynth&synthSmallCaps == 0 && !st.hasFeature("smcp") {
-		s = cases.Upper(tag).String(s)
+		s = upperCase(tag, s)
 	}
 	if full {
 		// White space is widened as it collapses, see fullWidthSpace.
