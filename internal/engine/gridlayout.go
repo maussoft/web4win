@@ -606,6 +606,7 @@ func (l *layouter) gridIntrinsic(c *Box) (float64, float64) {
 // layoutGrid lays out a grid container whose x, y and w are set. cssH is
 // its definite content height or -1.
 func (l *layouter) layoutGrid(c *Box, cssH float64) {
+	defer dropBaseline(c)
 	st := c.st
 	if cssH >= 0 && (st.MinHeight.Content() || st.MaxHeight.Content()) {
 		// min-height or max-height of min-content or max-content: the

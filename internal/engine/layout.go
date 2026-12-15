@@ -27,6 +27,7 @@ type layouter struct {
 	fonts         FontSource
 	fcache        map[string]Font
 	combinedSt    map[*Style]*Style     // see combinedStyle
+	markerSts     map[markerKey]*Style  // see markerStyle
 	trimFonts     map[trimKey]*trimFont // the fonts of trimmed punctuation, see punctOf
 	blanks        map[blankKey]int      // see blankHalf
 	restyled      bool                  // the inline content has other styles for a moment, see itemize
@@ -623,12 +624,12 @@ func (b *Box) establishesBFC() bool {
 }
 
 // viewportOverflow tells that the overflow of b is that of the viewport:
-// b is the body, the root's overflow is visible, and neither contains its
-// paint (CSS Containment 2, 3.3).
+// b is the body, the root's overflow is visible, and neither has
+// containment (CSS Containment 2, 3).
 func viewportOverflow(b *Box) bool {
 	p := b.parent
 	return b.node != nil && b.node.DataAtom == atom.Body && p != nil && p.node != nil &&
-		p.node.DataAtom == atom.Html && p.st.Overflow == "visible" && !b.st.ContainPaint && !p.st.ContainPaint
+		p.node.DataAtom == atom.Html && p.st.Overflow == "visible" && !b.st.contained() && !p.st.contained()
 }
 
 // ---- shifting ----
@@ -652,8 +653,12 @@ func shift(b *Box, dx, dy float64) {
 		ln.y += dy
 		ln.baseline += dy
 		for i := range ln.frags {
-			ln.frags[i].x += dx
-			ln.frags[i].y += dy
+			fr := &ln.frags[i]
+			fr.x += dx
+			fr.y += dy
+			if fr.kind == fAtomic && fr.box.pseudo == "marker" {
+				shift(fr.box, dx, dy) // the image of a marker is in no box
+			}
 		}
 	}
 	for i := range b.spanRects {
@@ -674,6 +679,9 @@ func shift(b *Box, dx, dy float64) {
 		op.R.Y += dy
 		op.X += dx
 		op.Y += dy
+	}
+	if b.markerLines != nil {
+		shift(b.markerLines, dx, dy)
 	}
 	for i := range b.colFrags {
 		b.colFrags[i].top += dy
@@ -1196,6 +1204,7 @@ func containerAlign(b *Box) string {
 // the first child may collapse through the top of b (mc holds the margins
 // so far); then b.y is set when that collapsing ends.
 func (l *layouter) layoutChildren(b *Box, cssH float64, mc *margins, fl *floats, collapseTop bool) {
+	defer dropBaseline(b)
 	if b.kind == kBlock && b.st.Cols.multicol() {
 		l.layoutMulticol(b, cssH, mc, fl)
 		return
@@ -1211,6 +1220,14 @@ func (l *layouter) layoutChildren(b *Box, cssH float64, mc *margins, fl *floats,
 		defer func() { l.spanCtx = save }()
 	}
 	l.layoutFlow(b, cssH, mc, fl, collapseTop)
+}
+
+// dropBaseline forgets the baselines of b when it contains its layout:
+// it is aligned as a box without one (CSS Containment 2, 3.2).
+func dropBaseline(b *Box) {
+	if b.st.Cols.containLayout {
+		b.hasBase, b.synthBase = false, false
+	}
 }
 
 // layoutFlow is layoutChildren for a box that is not a multi-column
@@ -2221,6 +2238,10 @@ func (l *layouter) replacedSize(b *Box, cbW, cbH float64) {
 			// natural size, not a ratio.
 			if b.ctl == CtlSelect {
 				iw, ih = f.Width(b.imgURL)+28*st.scale, st.lineHeightPx(f.LineHeight())+4*st.scale
+				if st.ContainSize&1 != 0 {
+					// Size containment: as wide as without options.
+					iw = max(0, st.CISW) + 28*st.scale
+				}
 				if st.AppearanceNone {
 					// Without its native look its content box is a
 					// line high.
@@ -2424,10 +2445,11 @@ func markerText(st *Style, n int) (string, bool) {
 func (l *layouter) marker(b *Box, lx float64) {
 	// A box can be laid out more than once, as flex and grid items are:
 	// the marker of the last layout replaces the earlier ones.
-	b.markerOp = b.markerOp[:0]
+	old := b.markerLines
+	b.markerOp, b.markerLines = b.markerOp[:0], nil
 	st, text, shape, ok := listMarker(b)
-	if !hasMarker(b) {
-		return
+	if !hasMarker(b) || b.st.ListPos == "inside" {
+		return // an inside marker is laid out with the first line
 	}
 	f := l.font(st)
 	if b.st.Direction == "rtl" {
@@ -2475,18 +2497,18 @@ func (l *layouter) marker(b *Box, lx float64) {
 		}()
 	}
 	base += b.alphaShift(f)
-	if b.markerKind == markerNormal && (st.ListImage != "" || st.ListGradient != nil) {
+	if imageMarker(b, st) {
 		if img, w, h := l.markerImage(st); img != nil {
-			x := lx - w - 7*st.scale // the gap browsers leave after an image marker
+			x := lx - w
+			if b.markerKind == markerNormal {
+				x -= 7 * st.scale // the gap browsers leave after the image of list-style-image
+			}
 			b.markerOp = append(b.markerOp, Op{Kind: OpImage, R: Rect{x, base - h, w, h}, Img: img})
 			return
 		}
 		if !ok {
 			return
 		}
-	}
-	if st.ListPos == "inside" {
-		return // drawn as text in the builder
 	}
 	if shape {
 		// A bullet shape.
@@ -2512,6 +2534,15 @@ func (l *layouter) marker(b *Box, lx float64) {
 		}
 		return
 	}
+	tst := l.markerStyle(st, b.markerSt == nil, 1)
+	if !b.mirror && b.lineT == nil && !plainMarker(tst, text) {
+		l.outsideMarker(b, old, st, text, base-b.alphaShift(f), lx)
+		return
+	}
+	// Plain text is drawn as it is, which is quicker.
+	base -= b.alphaShift(f)
+	f = l.font(tst)
+	base += b.alphaShift(f)
 	// The marker is an isolate: its text is ordered on its own, and goes
 	// before the start of the line, which is on the right in a
 	// right-to-left list item.
@@ -2528,6 +2559,54 @@ func (l *layouter) marker(b *Box, lx float64) {
 	}
 }
 
+// plainMarker tells that the text of a marker in style st looks the same
+// drawn as it is as laid out on a line: it is printable ASCII, and no
+// property changes its spacing, case or look.
+func plainMarker(st *Style, text string) bool {
+	for i := range len(text) {
+		if text[i] < ' ' || text[i] > '~' {
+			return false
+		}
+	}
+	return st.LetterSpacing == 0 && st.WordSpacing == 0 && st.TextTransform == "" && st.WordSpaceTransform == "" &&
+		len(st.TextShadow) == 0 && st.DecoAll == 0 && st.StrokeW == 0 && st.Upright == 0 &&
+		(st.fx.variant[1] == "" || st.fx.variant[1] == "normal") && (st.fx.variant[5] == "" || st.fx.variant[5] == "normal")
+}
+
+// outsideMarker lays out the text of the outside marker of list item b
+// on a line of its own, as an inside marker starts a line, so that all
+// the text properties of ::marker apply. The line ends at lx, or starts
+// there in a right-to-left list item, with its baseline at base. The line
+// of an earlier layout, old, is moved when it has the same text in the
+// same style st.
+func (l *layouter) outsideMarker(b, old *Box, st *Style, text string, base, lx float64) {
+	bst := l.markerStyle(b.st, false, 2)
+	m := old
+	if m == nil || m.st != bst || m.markerSt != st || m.text != text {
+		m = &Box{kind: kBlock, st: bst, parent: b, markerOf: b, inlineFC: true, cssHeight: -1, colSpan: 1, rowSpan: 1, w: 1e6,
+			markerSt: st, text: text}
+		l.layoutInline(m, nil)
+	}
+	if len(m.lines) == 0 {
+		return
+	}
+	x0, x1 := math.Inf(1), math.Inf(-1)
+	for _, ln := range m.lines {
+		for _, fr := range ln.frags {
+			x0, x1 = min(x0, fr.x), max(x1, fr.x+fr.w)
+		}
+	}
+	if x0 > x1 {
+		return
+	}
+	dx := lx - x1
+	if b.st.Direction == "rtl" {
+		dx = lx - x0
+	}
+	shift(m, dx, base-m.lines[0].baseline)
+	b.markerLines = m
+}
+
 // markerLine returns the height above and below the baseline of the line
 // of the outside marker of list item b when b has no lines of its own:
 // the strut of b and the marker, an image on the baseline or text.
@@ -2540,7 +2619,7 @@ func (l *layouter) markerLine(b *Box) (above, below float64) {
 	}
 	above, below = half(b.st)
 	st, _, _, ok := listMarker(b)
-	if b.markerKind == markerNormal && (st.ListImage != "" || st.ListGradient != nil) {
+	if imageMarker(b, st) {
 		if img, _, h := l.markerImage(st); img != nil {
 			return max(above, h), below
 		}
@@ -2605,6 +2684,7 @@ type markerKind int8
 const (
 	markerNormal  markerKind = iota // from list-style
 	markerContent                   // the text of markerStr
+	markerImage                     // the image of content, in the ListImage of markerSt
 	markerNone                      // no marker
 )
 
@@ -2616,7 +2696,7 @@ func listMarker(b *Box) (st *Style, text string, shape, ok bool) {
 		st = b.markerSt
 	}
 	switch b.markerKind {
-	case markerNone:
+	case markerNone, markerImage:
 		return st, "", false, false
 	case markerContent:
 		return st, b.markerStr, false, true
@@ -2632,8 +2712,14 @@ func listMarker(b *Box) (st *Style, text string, shape, ok bool) {
 
 // hasMarker reports whether a list item has a marker.
 func hasMarker(b *Box) bool {
-	_, _, _, ok := listMarker(b)
-	return ok || b.markerKind == markerNormal && (b.st.ListImage != "" || b.st.ListGradient != nil)
+	st, _, _, ok := listMarker(b)
+	return ok || imageMarker(b, st)
+}
+
+// imageMarker tells that the marker of list item b, with style st, is an
+// image: that of list-style-image, or that of the content of ::marker.
+func imageMarker(b *Box, st *Style) bool {
+	return (b.markerKind == markerNormal || b.markerKind == markerImage) && (st.ListImage != "" || st.ListGradient != nil)
 }
 
 func firstBaseline(b *Box) float64 {

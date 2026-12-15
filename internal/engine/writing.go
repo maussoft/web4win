@@ -53,10 +53,7 @@ func (d *Document) propagateBody(rb *Box) {
 			break
 		}
 	}
-	contained := func(st *Style) bool {
-		return st.ContainPaint || st.Cols.containLayout || st.ContainSize != 0
-	}
-	if body == nil || body.Display == "none" || contained(body) || contained(rb.st) ||
+	if body == nil || body.Display == "none" || body.contained() || rb.st.contained() ||
 		body.WritingMode == rb.st.WritingMode && body.Direction == rb.st.Direction {
 		return
 	}

@@ -237,6 +237,7 @@ func contentBottom(b *Box) float64 {
 
 // layoutFlexSized is layoutFlexPct for a height that is settled.
 func (l *layouter) layoutFlexSized(c *Box, cssH, pctH float64) {
+	defer dropBaseline(c)
 	st := c.st
 	ax := flexAxesOf(st)
 	row := ax.row

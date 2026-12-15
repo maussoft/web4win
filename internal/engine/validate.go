@@ -60,6 +60,17 @@ func validListType(v string) bool {
 	return isIdent(v) && !cssWideKeyword(strings.ToLower(v))
 }
 
+// listTypeValue returns the value of list-style-type for the valid value
+// v: a string keeps its case, which names of counter styles and
+// symbols() do not.
+func listTypeValue(v string) string {
+	// Strings and symbols() keep their case.
+	if isIdent(v) {
+		return counterStyleName(v)
+	}
+	return v
+}
+
 // cssWideKeyword tells whether v is one of the keywords that every
 // property takes, or default, which none takes.
 func cssWideKeyword(v string) bool {

@@ -45,32 +45,32 @@ type Style struct {
 	borderWidthSet                 [4]bool   // border width given, else medium
 	CounterReset, CounterIncrement []CounterOp
 	CounterSet                     []CounterOp
-	RunIn                          bool           // display: run-in, a block that can run into the next one as an inline
-	Ruby                           string         // the ruby part display makes it: ruby, ruby-base, ruby-text, ruby-base-container or ruby-text-container
-	rubyGone                       bool           // display: ruby that a rendered legend made a plain block
-	inRuby                         bool           // in the inline content of a ruby, see inlinify
-	RubyPos                        string         // ruby-position: "" for alternate, over, under or inter-character
-	RubyAlign                      string         // ruby-align: "" for space-around, start, center or space-between
-	RubyOverhang                   string         // ruby-overhang: "" for auto, spaces or none
-	EmphStyle                      string         // text-emphasis-style: "" for none, else "filled|open shape" or the string in quotes
-	EmphColor                      css.Color      // text-emphasis-color, unless emphColorCur
-	emphColorSet                   bool           // text-emphasis-color is not currentcolor
-	EmphUnder                      bool           // text-emphasis-position has under
-	EmphLeft                       bool           // and left
-	EmphAuto                       bool           // or is auto
-	ListItem                       bool           // display has list-item: with the display list-item, or inline or inline-block
-	ListRoot                       bool           // display: flow-root list-item
-	TableLayout                    string         // auto or fixed
-	CaptionBottom                  bool           // caption-side: bottom
-	Direction                      string         // ltr ("") or rtl
-	dark                           bool           // color-scheme makes the element dark, which light-dark() picks by
-	UnicodeBidi                    string         // normal (""), embed, bidi-override, isolate, ...
-	Quotes                         []string       // pairs of open and close quotes; nil is the default, empty none
+	RunIn                          bool      // display: run-in, a block that can run into the next one as an inline
+	Ruby                           string    // the ruby part display makes it: ruby, ruby-base, ruby-text, ruby-base-container or ruby-text-container
+	rubyGone                       bool      // display: ruby that a rendered legend made a plain block
+	inRuby                         bool      // in the inline content of a ruby, see inlinify
+	RubyPos                        string    // ruby-position: "" for alternate, over, under or inter-character
+	RubyAlign                      string    // ruby-align: "" for space-around, start, center or space-between
+	RubyOverhang                   string    // ruby-overhang: "" for auto, spaces or none
+	EmphStyle                      string    // text-emphasis-style: "" for none, else "filled|open shape" or the string in quotes
+	EmphColor                      css.Color // text-emphasis-color, unless emphColorCur
+	emphColorSet                   bool      // text-emphasis-color is not currentcolor
+	EmphUnder                      bool      // text-emphasis-position has under
+	EmphLeft                       bool      // and left
+	EmphAuto                       bool      // or is auto
+	ListItem                       bool      // display has list-item: with the display list-item, or inline or inline-block
+	ListRoot                       bool      // display: flow-root list-item
+	TableLayout                    string    // auto or fixed
+	CaptionBottom                  bool      // caption-side: bottom
+	Direction                      string    // ltr ("") or rtl
+	dark                           bool      // color-scheme makes the element dark, which light-dark() picks by
+	UnicodeBidi                    string    // normal (""), embed, bidi-override, isolate, ...
+	Quotes                         []string  // pairs of open and close quotes; nil is the default, empty none
 	// quotesLang is the language whose quotation marks quotes: auto
 	// stands for: that of the parent where it was set, or for
 	// match-parent the one the parent used; "" for the element's own.
 	quotesLang string
-	ClipRect                       *[4]css.Length // clip: rect(top, right, bottom, left), for absolute boxes
+	ClipRect   *[4]css.Length // clip: rect(top, right, bottom, left), for absolute boxes
 	// border-radius: top left, top right, bottom right and bottom left,
 	// horizontal and vertical
 	Radius [4][2]css.Length
@@ -260,6 +260,7 @@ type Style struct {
 	OffsetPos, OffsetAnchor        OffsetPos     // offset-position and offset-anchor
 	OffsetRotate                   OffsetRotate  // offset-rotate
 	ContainPaint                   bool          // contain: paint clips like overflow
+	ContainStyle                   bool          // contain: style scopes counters and quotes to the subtree
 	containerType                  uint8         // container-type: 1 for inline-size, 3 for size, which contain the size
 	containerNames                 []string      // container-name
 	cqW, cqH                       float64       // the sizes the cq units are of, see cqKids
@@ -657,6 +658,33 @@ func (s *Style) IsBlockLevel() bool {
 
 func (s *Style) positioned() bool { return s.Position != "static" && s.Position != "" }
 
+// limitContainment drops the containment that has no effect on the box of
+// the style (CSS Containment 2, 3): size containment of a table or an
+// internal table or ruby box, and layout and paint containment of an
+// internal table box other than a cell, or of an internal ruby box.
+func (s *Style) limitContainment() {
+	if s.ContainSize == 0 && !s.ContainPaint && !s.Cols.containLayout {
+		return
+	}
+	internal := s.Ruby != "" && s.Ruby != "ruby"
+	switch s.Display {
+	case "table-row-group", "table-header-group", "table-footer-group", "table-row", "table-column", "table-column-group":
+		internal = true
+	case "table", "inline-table", "table-cell":
+		s.ContainSize = 0
+	}
+	if internal {
+		s.ContainSize, s.ContainPaint, s.Cols.containLayout = 0, false, false
+	}
+}
+
+// contained tells that the style has containment of any type. On the
+// root or the body it stops the propagation of the body's background,
+// overflow, writing mode and direction (CSS Containment 2, 3).
+func (s *Style) contained() bool {
+	return s.ContainPaint || s.Cols.containLayout || s.ContainSize != 0 || s.ContainStyle
+}
+
 // containsFixed tells that a box with the style is the containing block
 // of its fixed and absolutely positioned descendants: it is transformed
 // or filtered, or contains its layout or paint.
@@ -964,8 +992,11 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		if !validContain(lv) {
 			return
 		}
-		s.ContainPaint, s.ContainSize, s.Cols.containLayout = false, 0, false
+		s.ContainPaint, s.ContainSize, s.Cols.containLayout, s.ContainStyle = false, 0, false, false
 		for _, f := range css.Fields(lv) {
+			if f == "style" || f == "strict" || f == "content" {
+				s.ContainStyle = true
+			}
 			if f == "paint" || f == "strict" || f == "content" {
 				s.ContainPaint = true
 			}
@@ -1819,11 +1850,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		if !validListType(strings.TrimSpace(v)) {
 			return
 		}
-		// Strings and symbols() keep their case.
-		s.ListType = strings.TrimSpace(v)
-		if isIdent(strings.TrimSpace(v)) {
-			s.ListType = counterStyleName(strings.TrimSpace(v))
-		}
+		s.ListType = listTypeValue(strings.TrimSpace(v))
 	case "list-style-position":
 		if lv == "inside" || lv == "outside" {
 			s.ListPos = lv
@@ -1861,10 +1888,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 				if hasType || !validListType(x) {
 					return
 				}
-				typ, hasType = x, true
-				if isIdent(x) {
-					typ = counterStyleName(x)
-				}
+				typ, hasType = listTypeValue(x), true
 			}
 		}
 		switch {
@@ -3524,12 +3548,12 @@ func (s *Style) finish(parent *Style) {
 	if s.cvAuto {
 		// It contains layout and paint; the size containment of content
 		// off screen is left out.
-		s.ContainPaint, s.Cols.containLayout = true, true
+		s.ContainPaint, s.Cols.containLayout, s.ContainStyle = true, true, true
 	}
 	if s.cvHidden {
 		// Its contents are skipped, as if it had none, under size, layout
 		// and paint containment.
-		s.ContainPaint, s.Cols.containLayout, s.ContainSize = true, true, 3
+		s.ContainPaint, s.Cols.containLayout, s.ContainSize, s.ContainStyle = true, true, 3, true
 	}
 	// A size container has size containment: inline-size containment
 	// for container-type: inline-size.
@@ -3602,6 +3626,7 @@ func (s *Style) finish(parent *Style) {
 		// ruby boxes are blocks then.
 		s.Ruby = ""
 	}
+	s.limitContainment()
 	if s.decoColorCur {
 		// As in browsers, currentcolor is the color of the stroke around
 		// the text when there is one, else that the text is filled with.

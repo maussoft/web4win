@@ -1447,7 +1447,7 @@ func init() {
 		funcPseudoClasses[p] = true
 	}
 	for _, p := range strings.Fields(`before after first-letter first-line marker placeholder selection backdrop
-		file-selector-button cue grammar-error spelling-error target-text details-content checkmark picker-icon
+		file-selector-button slider-track slider-fill slider-thumb cue grammar-error spelling-error target-text details-content checkmark picker-icon
 		scroll-marker scroll-marker-group column view-transition -moz-selection -moz-focus-inner -moz-placeholder
 		-moz-range-thumb -moz-range-track -moz-range-progress -moz-color-swatch -moz-list-bullet -ms-clear -ms-reveal
 		-ms-expand -ms-input-placeholder -webkit-slider-thumb -webkit-slider-runnable-track -webkit-inner-spin-button
