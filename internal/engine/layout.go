@@ -322,6 +322,28 @@ func (f *floats) sides(y, h float64) (left, right bool) {
 	return
 }
 
+// lineNextY is nextY for a line of height h that does not fit at y: where
+// a float with shape-outside is beside it, the room can change at any y,
+// so the line moves down a pixel at a time, or to the end of the float
+// area.
+func (f *floats) lineNextY(y, h float64) float64 {
+	ny := f.nextY(y)
+	h = max(h, 0.01)
+	for _, fb := range f.list {
+		if fb.shape == nil || fb.r.Y >= y+h || fb.r.Bottom() <= y {
+			continue
+		}
+		if _, _, ok := fb.shape.extent(y-fb.r.Y, y+h-fb.r.Y); !ok {
+			continue
+		}
+		if b := fb.r.Y + fb.shape.bottom(); b > y {
+			ny = min(ny, b)
+		}
+		ny = min(ny, math.Floor(y)+1)
+	}
+	return ny
+}
+
 // nextY returns the lowest float bottom below y, or y when there is none.
 func (f *floats) nextY(y float64) float64 {
 	best := math.Inf(1)

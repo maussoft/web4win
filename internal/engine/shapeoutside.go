@@ -233,7 +233,7 @@ func (fs *floatShape) extent(y0, y1 float64) (lo, hi float64, ok bool) {
 		return 0, 0, false
 	}
 	y0, y1 = max(y0, 0), min(y1, fs.h)
-	if y1 < y0 || y1 == y0 && fs.h > 0 {
+	if y1 <= y0 {
 		return 0, 0, false
 	}
 	lo, hi = math.Inf(1), math.Inf(-1)
@@ -256,7 +256,7 @@ func (fs *floatShape) extent(y0, y1 float64) (lo, hi float64, ok bool) {
 // corners rad between y0 and y1, lo > hi when it has none there.
 func roundRectExtent(r Rect, rad Radii, y0, y1 float64) (lo, hi float64) {
 	y0, y1 = max(y0, r.Y), min(y1, r.Bottom())
-	if y1 < y0 {
+	if y1 <= y0 {
 		return 1, -1
 	}
 	rad = fitRadii(rad, r)
@@ -332,7 +332,7 @@ func segsExtent(segs [][2]Point, m, y0, y1 float64) (lo, hi float64) {
 		}
 		if b.Y == a.Y {
 			d := max(0, y0-a.Y, a.Y-y1)
-			if d <= m {
+			if d <= m && (m > 0 || a.Y > y0 && a.Y < y1) {
 				r := math.Sqrt(m*m - d*d)
 				add(min(a.X, b.X), r)
 				add(max(a.X, b.X), r)
@@ -341,7 +341,7 @@ func segsExtent(segs [][2]Point, m, y0, y1 float64) (lo, hi float64) {
 		}
 		xAt := func(y float64) float64 { return a.X + (b.X-a.X)*(y-a.Y)/(b.Y-a.Y) }
 		// The part in the band.
-		if c0, c1 := max(a.Y, y0), min(b.Y, y1); c0 <= c1 {
+		if c0, c1 := max(a.Y, y0), min(b.Y, y1); c0 < c1 {
 			add(xAt(c0), m)
 			add(xAt(c1), m)
 		}
@@ -383,4 +383,28 @@ func segsExtent(segs [][2]Point, m, y0, y1 float64) (lo, hi float64) {
 		part(y1, 1)
 	}
 	return lo, hi
+}
+
+// bottom returns where the float area ends, relative to the margin box.
+func (fs *floatShape) bottom() float64 {
+	b := 0.0
+	switch {
+	case fs.empty:
+	case fs.rect != nil:
+		b = fs.rect.Bottom()
+	case fs.rows != nil:
+		for i := len(fs.rows) - 1; i >= 0; i-- {
+			if fs.rows[i][0] <= fs.rows[i][1] {
+				b = fs.y0 + float64(i+1)*fs.rowH + fs.margin
+				break
+			}
+		}
+	default:
+		b = math.Inf(-1)
+		for _, s := range fs.segs {
+			b = max(b, s[0].Y, s[1].Y)
+		}
+		b += fs.margin
+	}
+	return min(max(b, 0), fs.h)
 }

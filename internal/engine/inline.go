@@ -2231,7 +2231,7 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 					i, li = li[n], li[:n]
 				}
 				ellOnly = true
-			} else if ny := fl.nextY(y); ny > y && !b.st.NoWrap {
+			} else if ny := fl.lineNextY(y, tryH); ny > y && !b.st.NoWrap {
 				// Nothing fits beside the floats: go below them. Lines
 				// that do not wrap stay, and overflow.
 				y = ny
