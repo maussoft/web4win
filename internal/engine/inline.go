@@ -118,6 +118,7 @@ type line struct {
 	x0, x1         float64 // the room of the line, beside the floats
 	rtl            bool    // the bidi paragraph of the line is right-to-left
 	cleared        bool    // it ends with a line break that clears floats
+	clearY         float64 // where the floats it clears end, when cleared
 	trimmed        uint8   // the sides text-box-trim trimmed: trimStart, trimEnd
 }
 
@@ -2486,10 +2487,14 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 		// A break with clear puts the next line below the floats.
 		for _, k := range li {
 			if it := items[k]; it.kind == itBreak && it.box != nil && it.box.st.Clear != "none" && fl != nil {
-				if cy := fl.clearY(it.box.st.Clear); cy > y {
+				cy := fl.clearY(it.box.st.Clear)
+				if cy > y {
 					y = cy
 				}
 				if ln != nil {
+					if !ln.cleared || cy > ln.clearY {
+						ln.clearY = cy
+					}
 					ln.cleared = true
 				}
 			}

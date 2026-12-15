@@ -195,13 +195,17 @@ func (l *layouter) trimTextBox(b *Box, end float64, fl *floats) float64 {
 		}
 	}
 	if b.st.TextBoxTrim&trimEnd != 0 {
-		// Not when a line break clears floats after it: the content
-		// ends below them.
-		if ln, owner, path := lastFormattedLine(b); ln != nil && !ln.cleared && ln.trimmed&trimEnd == 0 {
+		if ln, owner, path := lastFormattedLine(b); ln != nil && ln.trimmed&trimEnd == 0 {
 			st := rootLineStyle(owner, ln)
 			t := ln.y + ln.h - owner.lineBase(ln) - l.textEdge(st, !owner.mirror, owner.central)
 			if owner.mirror {
 				t = owner.lineBase(ln) - ln.y - l.textEdge(st, false, owner.central)
+			}
+			if ln.cleared {
+				// A line break clears floats after the line: the
+				// content ends below them all the same.
+				bottom := ln.y + ln.h
+				t = max(bottom, ln.clearY) - max(bottom-t, ln.clearY)
 			}
 			if bottom := ln.y + ln.h; trimUp(b, path, t, false) {
 				ln.trimmed |= trimEnd
