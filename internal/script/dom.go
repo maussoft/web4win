@@ -650,6 +650,7 @@ func (p *Page) install() {
 	vm.Set("__platform", map[string]string{"windows": "Win32", "linux": "Linux x86_64", "darwin": "MacIntel"}[runtime.GOOS])
 	p.installRanges(n)
 	p.installMutations(n)
+	p.installCanvas(n)
 	p.installTimers(n)
 	p.installNet(n)
 	p.installComputed(n)
@@ -978,6 +979,12 @@ func (p *Page) attrChanged(n *html.Node, key string) {
 	p.sheetChanged(n, false)
 	if n.DataAtom == atom.Script && key == "src" && n.Namespace == "" && p.inDocument(n) {
 		p.inserted(n) // a script without a source gets one
+	}
+	if c := p.canvases[n]; c != nil && (key == "width" || key == "height") {
+		// A new size clears it.
+		c.img = nil
+		c = p.canvasOf(n)
+		c.dirty = true
 	}
 	if _, ok := p.frameURL(n); ok && (key == "src" || key == "data" || key == "srcdoc") && p.inDocument(n) {
 		p.loadFrame(n)

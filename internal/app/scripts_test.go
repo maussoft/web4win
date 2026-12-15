@@ -201,3 +201,27 @@ func TestScriptEvents(t *testing.T) {
 		}
 	}
 }
+
+func TestCanvasShows(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		w.Write([]byte(`<!doctype html><canvas id=c width=20 height=10></canvas><script>c.getContext('2d').fillRect(0, 0, 5, 5)</script>`))
+	}))
+	t.Cleanup(srv.Close)
+	f := &fixture{t: t, w: &fakeWindow{queue: make(chan func(), 1000), pick: -1}, v: &fakeView{}, a: &fakeAddress{}, base: srv.URL}
+	f.v.W, f.v.H = 800, 600
+	f.Browser = New(f.w, f.v, f.a, &fakeList{}, browser.OpenHistory(""), fetch.New())
+	f.NewTab(srv.URL+"/", 0, true)
+	f.loaded()
+	f.wait("the scripts", func() bool { return f.cur.jsDirty })
+	f.Render(true)
+	for _, op := range f.v.Page().Ops {
+		if op.Kind == engine.OpImage && op.Img != nil && op.Img.Bounds().Dx() == 20 {
+			if r, g, b, a := op.Img.At(1, 1).RGBA(); r != 0 || g != 0 || b != 0 || a != 0xffff {
+				t.Errorf("the canvas shows %v", op.Img.At(1, 1))
+			}
+			return
+		}
+	}
+	t.Error("the canvas does not show what was drawn")
+}

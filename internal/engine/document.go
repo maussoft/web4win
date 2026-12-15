@@ -109,7 +109,9 @@ type Document struct {
 
 	// Images holds decoded images by absolute URL.
 	Images map[string]image.Image
-	failed map[string]bool
+	// canvases holds what scripts drew on <canvas> elements.
+	canvases map[*html.Node]image.Image
+	failed   map[string]bool
 	// unoriented holds the images with an EXIF orientation as they are
 	// stored, for image-orientation: none.
 	unoriented map[string]image.Image
@@ -509,6 +511,19 @@ func (d *Document) ImageRequests() []string {
 		}
 	}
 	return out
+}
+
+// SetCanvas hands in what a script drew on a <canvas>, which the element
+// shows in the next layout; nil takes it away.
+func (d *Document) SetCanvas(n *html.Node, img image.Image) {
+	if img == nil {
+		delete(d.canvases, n)
+		return
+	}
+	if d.canvases == nil {
+		d.canvases = map[*html.Node]image.Image{}
+	}
+	d.canvases[n] = img
 }
 
 // SetImage hands in an image; nil marks it as failed. The images of

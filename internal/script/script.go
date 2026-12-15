@@ -78,7 +78,8 @@ type Page struct {
 	quiet    int  // see hush
 
 	names      []name // the globals of ids, see named.go
-	namesStale bool   // they are to be set again
+	canvases   map[*html.Node]*canvas
+	namesStale bool // they are to be set again
 
 	dirty, values bool // see Host.Changed
 	sheets        bool // a <style> or <link> changed
@@ -196,6 +197,7 @@ func (p *Page) flush() {
 		return
 	}
 	values := p.values
+	p.publishCanvases()
 	if p.dirty && !p.restyled {
 		p.doc.Changed(p.sheets)
 	}
