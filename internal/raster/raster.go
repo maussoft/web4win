@@ -854,7 +854,7 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
 	toRect := func(r engine.Rect) image.Rectangle {
 		return image.Rect(int(math.Floor(r.X-sx)), int(math.Floor(r.Y-sy)), int(math.Ceil(r.X+r.W-sx)), int(math.Ceil(r.Y+r.H-sy)))
 	}
-	for _, op := range ops {
+	for i, op := range ops {
 		sx, sy = sx0, sy0
 		if op.Fixed {
 			sx, sy = 0, 0
@@ -916,7 +916,16 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
 					r = toRect(b).Intersect(r)
 				}
 			}
-			if m := engine.FilterMargin(op.Filters); m > 0 {
+			if len(op.Backdrop) == 0 && op.Radius == 0 && (op.Mask == nil || len(op.Filters) > 0) {
+				// Only where what is in it draws, and the filters reach
+				// from there: a small filtered box does not filter the
+				// whole viewport.
+				if b, ok := filteredBounds(ops, i, sx, sy); ok {
+					r = r.Inset(-engine.FilterMargin(op.Filters)).Intersect(b)
+				} else if m := engine.FilterMargin(op.Filters); m > 0 {
+					r = r.Inset(-m)
+				}
+			} else if m := engine.FilterMargin(op.Filters); m > 0 {
 				// What is clipped away, also by the edge of the page,
 				// can be blurred or shadowed into view.
 				r = r.Inset(-m)
@@ -1414,6 +1423,9 @@ func overLayer(dst draw.Image, r image.Rectangle, src *image.RGBA64, m image.Ima
 	for y := r.Min.Y; y < r.Max.Y; y++ {
 		si, di := src.PixOffset(r.Min.X, y), d.PixOffset(r.Min.X, y)
 		for x := r.Min.X; x < r.Max.X; x, si, di = x+1, si+8, di+4 {
+			if src.Pix[si+6] == 0 && src.Pix[si+7] == 0 {
+				continue // nothing drawn here
+			}
 			var c [4]uint32
 			for k := range 4 {
 				c[k] = (uint32(src.Pix[si+2*k])<<8 | uint32(src.Pix[si+2*k+1])) * ma / 0xffff
@@ -1867,4 +1879,42 @@ func (f *Font) Upright(s string) (adv, base float64) {
 		}
 	}
 	return f.asc + f.desc, f.asc
+}
+
+// filteredBounds returns the pixels that the layer, as one with filters, at
+// ops[i] can draw in, scrolled by sx, sy: where what is in it draws, as
+// far around that as the filters reach, and the region of SVG filters.
+// It reports false when that is not known.
+func filteredBounds(ops []engine.Op, i int, sx, sy float64) (image.Rectangle, bool) {
+	n, end := 0, -1
+	for j := i; j < len(ops); j++ {
+		if ops[j].Fixed != ops[i].Fixed || j > i && len(ops[j].Backdrop) > 0 {
+			// What reads the layers below may need all of them.
+			return image.Rectangle{}, false
+		}
+		switch ops[j].Kind {
+		case engine.OpLayer:
+			n++
+		case engine.OpLayerEnd:
+			n--
+		}
+		if n == 0 {
+			end = j
+			break
+		}
+	}
+	if end < 0 {
+		return image.Rectangle{}, false
+	}
+	fs := ops[i].Filters
+	x0, y0, x1, y1 := engine.OpsBounds(ops[i+1:end], sx, sy)
+	if r, ok := engine.FilterRegion(fs); ok {
+		x0, y0 = min(x0, r.X-sx), min(y0, r.Y-sy)
+		x1, y1 = max(x1, r.X+r.W-sx), max(y1, r.Y+r.H-sy)
+	}
+	if x0 > x1 || y0 > y1 {
+		return image.Rectangle{}, true // draws nothing
+	}
+	m := float64(engine.FilterMargin(fs)) + 2
+	return image.Rect(int(math.Floor(max(x0-m, -1e7))), int(math.Floor(max(y0-m, -1e7))), int(math.Ceil(min(x1+m, 1e7))), int(math.Ceil(min(y1+m, 1e7)))), true
 }
