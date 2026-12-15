@@ -23,6 +23,11 @@ type dialogFuncs struct {
 
 // PageDialog implements app.Window.
 func (w *Window) PageDialog(title, text string, cancel, input bool, value string) (string, bool) {
+	// The focus goes back where it was, as GTK puts it in the address bar.
+	focus := w.win.GetFocus()
+	if focus != nil {
+		defer focus.Unref()
+	}
 	d := gtk.NewWindow()
 	d.SetTitle(title)
 	d.SetTransientFor(w.win)
@@ -103,6 +108,9 @@ func (w *Window) PageDialog(title, text string, cancel, input bool, value string
 		glib.MainContextDefault().Iteration(true)
 	}
 	d.Destroy()
+	if focus != nil && !w.quit {
+		focus.GrabFocus()
+	}
 	if !chosen {
 		return "", false
 	}
