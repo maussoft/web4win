@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"math"
 	"strings"
 
 	"github.com/maussoft/web4win/internal/css"
@@ -16,12 +15,6 @@ type ColumnStyle struct {
 	Wrap      string     // column-wrap: "" for auto, "nowrap" or "wrap"
 	FillAuto  bool       // column-fill: auto, else balance
 	SpanAll   bool       // column-span: all
-	RuleW     float64    // the used column-rule-width, 0 when the style is none
-	RuleStyle string     // column-rule-style, "" for none
-	RuleColor css.Color
-	ruleCur   string  // the rule colour when it depends on currentColor
-	ruleWSet  bool    // column-rule-width given, else medium
-	ruleWComp float64 // the computed column-rule-width
 	// break-before, break-after and break-inside, "" for auto.
 	Before, After, Inside string
 	Orphans, Widows       int  // 0 for the initial 2
@@ -145,35 +138,6 @@ func (s *Style) setColumns(prop, lv string) {
 		case "none":
 			c.SpanAll = false
 		}
-	case "column-rule", "column-rule-width", "column-rule-style", "column-rule-color":
-		w, wset, sty, col, cur := c.ruleWComp, c.ruleWSet, c.RuleStyle, c.RuleColor, c.ruleCur
-		if prop == "column-rule" {
-			w, wset, sty, col, cur = 0, false, "", css.Color{}, "currentcolor"
-		}
-		var seenW, seenS, seenC bool
-		for _, x := range css.Fields(lv) {
-			switch {
-			case (prop == "column-rule" || prop == "column-rule-style") && !seenS && isBorderStyle(x):
-				sty, seenS = x, true
-				if x == "none" {
-					sty = ""
-				}
-			case (prop == "column-rule" || prop == "column-rule-width") && !seenW && borderWidthKeywords[x] > 0:
-				w, wset, seenW = borderWidthKeywords[x]*s.scale, true, true
-			default:
-				if l, ok := s.length(x); ok && (prop == "column-rule" || prop == "column-rule-width") && !seenW && !l.Auto && l.Pct == 0 && l.Px >= 0 {
-					w, wset, seenW = l.Px, true, true
-				} else if cc, isCur, ok := css.ParseColor(x); ok && (prop == "column-rule" || prop == "column-rule-color") && !seenC {
-					col, cur, seenC = cc, "", true
-					if isCur {
-						cur = x
-					}
-				} else {
-					return
-				}
-			}
-		}
-		c.ruleWComp, c.ruleWSet, c.RuleStyle, c.RuleColor, c.ruleCur = w, wset, sty, col, cur
 	case "break-before", "break-after", "break-inside",
 		"page-break-before", "page-break-after", "page-break-inside",
 		"-webkit-column-break-before", "-webkit-column-break-after", "-webkit-column-break-inside":
@@ -248,14 +212,6 @@ func (s *Style) copyColumns(prop string, p *Style) {
 		c.FillAuto = pc.FillAuto
 	case "column-span":
 		c.SpanAll = pc.SpanAll
-	case "column-rule":
-		c.ruleWComp, c.ruleWSet, c.RuleStyle, c.RuleColor, c.ruleCur = pc.ruleWComp, true, pc.RuleStyle, pc.RuleColor, pc.ruleCur
-	case "column-rule-width":
-		c.ruleWComp, c.ruleWSet = pc.ruleWComp, true
-	case "column-rule-style":
-		c.RuleStyle = pc.RuleStyle
-	case "column-rule-color":
-		c.RuleColor, c.ruleCur = pc.RuleColor, pc.ruleCur
 	case "break-before", "page-break-before", "-webkit-column-break-before":
 		c.Before = pc.Before
 	case "break-after", "page-break-after", "-webkit-column-break-after":
@@ -263,25 +219,6 @@ func (s *Style) copyColumns(prop string, p *Style) {
 	case "break-inside", "page-break-inside", "-webkit-column-break-inside":
 		c.Inside = pc.Inside
 	}
-}
-
-// finishColumns resolves the used width and colour of the column rule.
-func (s *Style) finishColumns() {
-	c := &s.Cols
-	if !c.ruleWSet {
-		c.ruleWComp = 3 * s.scale // medium
-	}
-	if c.ruleCur != "" {
-		c.RuleColor, _ = css.ParseColorWith(c.ruleCur, s.Color)
-	}
-	c.RuleW = c.ruleWComp
-	if c.RuleStyle == "" || c.RuleStyle == "hidden" {
-		c.RuleW = 0
-	}
-	if c.RuleW > 0 && c.RuleW < 1 {
-		c.RuleW = 1
-	}
-	c.RuleW = math.Floor(c.RuleW + 1e-6) // rounded down, as browsers do
 }
 
 // forcedBreak tells that a break-before or break-after value forces a
@@ -359,51 +296,90 @@ func growBox(b *Box, s int, d float64) {
 	}
 }
 
-// columnRules paints the rules between the columns of a multi-column
-// container that have content.
+// columnRules paints the rules in the gaps between the columns of a
+// multi-column container, and between its rows of columns.
 func (p *painter) columnRules(b *Box) {
-	c := &b.st.Cols
-	m := b.mcol
-	if c.RuleW <= 0 {
+	if b.st.Gaps.Style[0].empty() && b.st.Gaps.Style[1].empty() {
 		return
 	}
-	// The columns are in the frame of the lines, side is that of the page
-	// that their left is on.
-	x0, side, t := b.x, 3, identity
+	// The columns are in the frame of the lines.
+	x0, t := b.x, identity
 	if b.lineT != nil {
 		t = *b.lineT
 		inv, _ := t.invert()
 		x0 = mapRect(inv, Rect{b.x, b.y, b.w, b.h}).X
-		side = physSide(linearPart(t), 3)
 	}
-	rs := Style{}
-	rs.BorderStyle[side] = c.RuleStyle
-	rs.BorderColor[side] = c.RuleColor
-	// The styles are those of the collapsing border model: inset is
-	// drawn as ridge and outset as groove.
-	switch c.RuleStyle {
-	case "inset":
-		rs.BorderStyle[side] = "ridge"
-	case "outset":
-		rs.BorderStyle[side] = "groove"
-	}
-	var widths [4]float64
-	widths[side] = c.RuleW
-	rtl := b.st.Direction == "rtl"
-	for _, s := range m.sets {
+	p.paintGapRules(gapDecorations(b.st, gapMulticol, b.mcol.gapLines(x0, b.st.Direction == "rtl")), t)
+}
+
+// gapLines returns the gaps between the columns of each row of columns,
+// and between the rows that column-wrap makes, for a container whose
+// content box starts at x0.
+func (m *multicol) gapLines(x0 float64, rtl bool) []*gapLine {
+	var out []*gapLine
+	var prev []*gapLine // the column gaps of the row above
+	rowIdx := 0
+	for si, s := range m.sets {
 		if s.h <= 0 {
+			prev = nil
 			continue
 		}
-		for i := 1; i < s.n; i++ {
-			// In the middle of the gap.
-			x := x0 + s.dx + float64(i)*(m.w+m.gap) - m.gap/2
-			if rtl {
-				x = x0 + s.dx + m.fullW - float64(i)*(m.w+m.gap) + m.gap/2
-			}
-			x = math.Round(x - c.RuleW/2)
-			p.borders(&rs, mapRect(t, Rect{x, s.top, c.RuleW, s.h}), widths, Radii{})
+		left := x0 + s.dx
+		var row *gapLine
+		if s.gapAbove > 0 && si > 0 && prev != nil {
+			row = &gapLine{row: true, pos: s.top - s.gapAbove/2, idx: rowIdx, snap: true,
+				rev: rtl, size: m.fullW, off: left}
+			out = append(out, row)
+			rowIdx++
 		}
+		var cols []*gapLine
+		n := max(s.cols, m.n)
+		for i := 1; i < n; i++ {
+			// In the middle of the gap.
+			x := left + float64(i)*(m.w+m.gap) - m.gap/2
+			if rtl {
+				x = left + m.fullW - float64(i)*(m.w+m.gap) + m.gap/2
+			}
+			g := &gapLine{vert: true, pos: x, idx: i - 1, snap: true}
+			g.segs = []gapSegment{{s: s.top, e: s.top + s.h, occ: [2]bool{i-1 < s.n, i < s.n}}}
+			cols = append(cols, g)
+		}
+		if row != nil {
+			// The row gap is crossed by the column gaps above and below
+			// it, which end at it.
+			lo, hi := s.top-s.gapAbove, s.top
+			var joins []*gapJoin
+			for i := 1; i < n; i++ {
+				var cs []*gapLine
+				if i-1 < len(prev) {
+					cs = append(cs, prev[i-1])
+				}
+				cs = append(cs, cols[i-1])
+				j := &gapJoin{w: m.gap, crosses: cs, lo: lo, hi: hi}
+				joins = append(joins, j)
+				for _, c := range cs {
+					e := &gapJoin{w: s.gapAbove, crosses: []*gapLine{row},
+						lo: float64(i)*(m.w+m.gap) - m.gap, hi: float64(i) * (m.w + m.gap)}
+					if c == cols[i-1] {
+						c.ends[0] = e
+					} else {
+						c.ends[1] = e
+					}
+				}
+			}
+			x := 0.0
+			for i, j := range joins {
+				e := float64(i+1)*(m.w+m.gap) - m.gap
+				row.segs = append(row.segs, gapSegment{s: x, e: e})
+				row.joins = append(row.joins, j)
+				x = e + m.gap
+			}
+			row.segs = append(row.segs, gapSegment{s: x, e: m.fullW})
+		}
+		out = append(out, cols...)
+		prev = cols
 	}
+	return out
 }
 
 // clipped paints what paint does in the overflow clip of b, if any; that

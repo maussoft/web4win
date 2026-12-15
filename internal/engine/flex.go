@@ -536,7 +536,11 @@ func (l *layouter) layoutFlexSized(c *Box, cssH, pctH float64) {
 			justify = "flex-start"
 		}
 	}
+	fg := &flexGaps{row: row, mainRev: ax.mainRev, crossRev: ax.crossRev, mainSize: mainSize, crossSize: innerCross}
+	c.flexGaps = fg
 	for _, ln := range lines {
+		fg.lines = append(fg.lines, flexGapLine{pos: ln.pos, cross: ln.cross})
+		fgl := &fg.lines[len(fg.lines)-1]
 		// The cross axis.
 		lineStart := ln.pos
 		if ax.crossRev {
@@ -707,6 +711,7 @@ func (l *layouter) layoutFlexSized(c *Box, cssH, pctH float64) {
 			if ax.mainRev {
 				m = mainOrigin + mainSize - p - size
 			}
+			fgl.items = append(fgl.items, [2]float64{p, p + size})
 			p += size + gap
 			mb := k.marginBox()
 			if row {

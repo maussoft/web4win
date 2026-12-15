@@ -1,0 +1,506 @@
+package engine
+
+import (
+	"math"
+	"slices"
+)
+
+// Gap decorations (CSS Gap Decorations 1): the rules in the gaps between
+// the tracks of a grid, the items and lines of a flex container and the
+// columns and rows of a multi-column container. Each kind of container
+// describes its gaps as gapLines, which gapDecorations turns into the
+// rectangles of the rules.
+
+// gapLine is a gap of a container. Along it, positions are logical: from
+// the start side of the gap; along maps them to the frame of the rules.
+type gapLine struct {
+	row  bool    // a row gap, with the row-rule properties, else a column gap
+	vert bool    // the gap runs vertically in the frame of the rules
+	pos  float64 // the middle of the gap across it, in that frame
+	idx  int     // its place among the gaps of its kind, for the lists of values
+	// along maps a position along the gap to the frame of the rules: it
+	// is size minus the position when rev.
+	rev  bool
+	size float64
+	off  float64 // added after the mapping
+	segs []gapSegment
+	// joins[i] is the junction between segs[i] and segs[i+1]; ends are
+	// those at the start and end of the gap, nil at the container's edge.
+	joins []*gapJoin
+	ends  [2]*gapJoin
+	snap  bool // the rule is put on whole pixels across the gap
+	rule  gapRuleAt
+}
+
+// gapSegment is a gap segment: the part of a gap between two junctions.
+type gapSegment struct {
+	s, e  float64
+	split bool    // discontiguous: an item lies across it
+	occ   [2]bool // the areas on its two sides have items, for rule-visibility-items
+	vis   bool    // it may be painted, once rule-visibility-items applies
+}
+
+// gapJoin is a junction of a gap: where other gaps cross or meet it.
+type gapJoin struct {
+	w       float64    // the crossing gap width
+	crosses []*gapLine // the gaps that cross there
+	lo, hi  float64    // where the gap is, along those (in their positions)
+	t       bool       // a T intersection: an item spans the crossing gap on one side only
+	flanked bool       // items on both sides span the crossing gaps
+}
+
+// along returns the position in the frame of the rules of x along g.
+func (g *gapLine) along(x float64) float64 {
+	if g.rev {
+		x = g.size - x
+	}
+	return x + g.off
+}
+
+// painted tells whether a painted gap segment of a crossing gap touches
+// the junction j, which makes its endpoints junction endpoints.
+func (j *gapJoin) painted() bool {
+	for _, c := range j.crosses {
+		if c.rule.w <= 0 {
+			continue
+		}
+		for _, s := range c.segs {
+			if s.vis && s.e >= j.lo-0.01 && s.s <= j.hi+0.01 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// crossRuleW is the widest rule of the gaps that cross at j.
+func (j *gapJoin) crossRuleW() float64 {
+	w := 0.0
+	for _, c := range j.crosses {
+		w = max(w, c.rule.w)
+	}
+	return w
+}
+
+// Kinds of gap containers, for the normal values.
+const (
+	gapGrid = iota
+	gapFlex
+	gapMulticol
+)
+
+// gapRect is the rectangle of a rule, with its style.
+type gapRect struct {
+	r    Rect
+	vert bool
+	rule gapRuleAt
+	row  bool
+}
+
+// gapDecorations returns the rules of the gaps of a container of style st
+// and of the kind given (CSS Gap Decorations 3), in the order they are
+// painted.
+func gapDecorations(st *Style, kind int, lines []*gapLine) []gapRect {
+	var n [2]int
+	for _, g := range lines {
+		a := b2i(g.row)
+		n[a] = max(n[a], g.idx+1)
+	}
+	for _, g := range lines {
+		a := b2i(g.row)
+		g.rule = st.ruleAt(a, g.idx, n[a])
+		vis := st.Gaps.Vis[a]
+		if vis == "" {
+			vis = "all"
+			if kind == gapMulticol && !g.row {
+				vis = "between"
+			}
+		}
+		if kind == gapFlex {
+			vis = "all"
+		}
+		for i := range g.segs {
+			s := &g.segs[i]
+			switch vis {
+			case "all":
+				s.vis = !s.split
+			case "around":
+				s.vis = !s.split && (s.occ[0] || s.occ[1])
+			case "between":
+				s.vis = !s.split && s.occ[0] && s.occ[1]
+			}
+		}
+	}
+	var out []gapRect
+	for _, g := range lines {
+		if g.rule.w <= 0 || len(g.segs) == 0 {
+			continue
+		}
+		a := b2i(g.row)
+		brk := st.Gaps.Break[a]
+		if brk == "" {
+			switch {
+			case kind == gapFlex, kind == gapMulticol && g.row:
+				brk = "none"
+			case kind == gapMulticol:
+				brk = "intersection"
+			default:
+				brk = "normal"
+			}
+		}
+		if kind == gapFlex && brk == "normal" {
+			brk = "none"
+		}
+		add := func(s, e float64, js, je *gapJoin) {
+			s += g.inset(st, a, js, false)
+			e -= g.inset(st, a, je, true)
+			if e-s <= 0.001 {
+				return
+			}
+			s, e = g.along(s), g.along(e)
+			if s > e {
+				s, e = e, s
+			}
+			w := g.rule.w
+			x := g.pos - w/2
+			if g.snap {
+				x = math.Round(x)
+			}
+			r := Rect{x, s, w, e - s}
+			if !g.vert {
+				r = Rect{s, x, e - s, w}
+			}
+			out = append(out, gapRect{r: r, vert: g.vert, rule: g.rule, row: g.row})
+		}
+		if brk == "none" {
+			add(g.segs[0].s, g.segs[len(g.segs)-1].e, g.ends[0], g.ends[1])
+			continue
+		}
+		join := func(i int) *gapJoin {
+			if i < 0 {
+				return g.ends[0]
+			}
+			if i >= len(g.joins) {
+				return g.ends[1]
+			}
+			return g.joins[i]
+		}
+		for i := 0; i < len(g.segs); i++ {
+			if !g.segs[i].vis {
+				continue
+			}
+			j := i
+			for j+1 < len(g.segs) && g.segs[j+1].vis {
+				k := g.joins[j]
+				if brk == "intersection" && !k.flanked || brk == "normal" && k.t {
+					break
+				}
+				j++
+			}
+			add(g.segs[i].s, g.segs[j].e, join(i-1), join(j))
+			i = j
+		}
+	}
+	// rule-overlap: the row rules go over the column rules, or the
+	// other way.
+	over := st.Gaps.Overlap == "column-over-row"
+	slices.SortStableFunc(out, func(x, y gapRect) int {
+		return b2i(x.row != over) - b2i(y.row != over)
+	})
+	return out
+}
+
+// inset returns how far the endpoint of a rule at the junction j (nil at
+// the edge of the container) moves into the rule, for the end of a
+// segment when end (CSS Gap Decorations 3.3).
+func (g *gapLine) inset(st *Style, a int, j *gapJoin, end bool) float64 {
+	w, junction := 0.0, false
+	if j != nil {
+		w, junction = j.w, j.painted()
+	}
+	i := b2i(end)
+	if junction {
+		i += 2
+	}
+	v := st.Gaps.Inset[a][i]
+	if v.join {
+		if !junction {
+			return 0
+		}
+		return -(w/2 + j.crossRuleW()/2)
+	}
+	return v.l.Resolve(w)
+}
+
+// paintGapRules paints the rules of a container, mapped by t into the
+// frame of the page.
+func (p *painter) paintGapRules(rs []gapRect, t affine) {
+	for _, g := range rs {
+		side := 3
+		if !g.vert {
+			side = 0
+		}
+		side = physSide(linearPart(t), side)
+		st := Style{}
+		st.BorderStyle[side] = g.rule.st
+		st.BorderColor[side] = g.rule.col
+		// The styles are those of the collapsing border model: inset is
+		// drawn as ridge and outset as groove.
+		switch g.rule.st {
+		case "inset":
+			st.BorderStyle[side] = "ridge"
+		case "outset":
+			st.BorderStyle[side] = "groove"
+		}
+		var widths [4]float64
+		widths[side] = g.rule.w
+		p.borders(&st, mapRect(t, g.r), widths, Radii{})
+	}
+}
+
+// gapRules paints the gap decorations of a grid or flex container.
+func (p *painter) gapRules(b *Box) {
+	if b.st.Gaps.Style[0].empty() && b.st.Gaps.Style[1].empty() {
+		return
+	}
+	var lines []*gapLine
+	kind := gapGrid
+	switch {
+	case b.kind == kGrid && b.gridLast != nil:
+		lines = b.gridLast.gapLines()
+	case b.kind == kFlex && b.flexGaps != nil:
+		lines, kind = b.flexGaps.gapLines(b), gapFlex
+	}
+	if len(lines) == 0 {
+		return
+	}
+	p.paintGapRules(gapDecorations(b.st, kind, lines), identity)
+}
+
+// gapLines returns the gaps between the tracks of a grid, in the frame of
+// the page.
+func (g *gridLayout) gapLines() []*gapLine {
+	c := g.c
+	// The tracks that are not collapsed, per physical axis.
+	var kept [2][]int
+	for axis := range 2 {
+		for i, t := range g.ax[axis].tracks {
+			if !t.collapsed {
+				kept[axis] = append(kept[axis], i)
+			}
+		}
+	}
+	var items []*gridItem
+	for _, it := range g.items {
+		if it.src == nil && !it.hollow {
+			items = append(items, it)
+		}
+	}
+	// covers tells that an item covers the tracks from lo to hi (the
+	// indices of the tracks, both included) in axis and k in the other.
+	covers := func(axis, lo, hi, k int) bool {
+		for _, it := range items {
+			if it.lo[axis] <= lo && it.hi[axis] > hi && it.lo[1-axis] <= k && it.hi[1-axis] > k {
+				return true
+			}
+		}
+		return false
+	}
+	// spans tells that an item covers track k of axis and spans the
+	// cross tracks k0 to k1.
+	spans := func(axis, k, k0, k1 int) bool {
+		for _, it := range items {
+			if it.lo[axis] <= k && it.hi[axis] > k && it.lo[1-axis] <= k0 && it.hi[1-axis] > k1 {
+				return true
+			}
+		}
+		return false
+	}
+	size := [2]float64{c.w, g.h}
+	origin := [2]float64{c.x, c.y}
+	var lines [2][]*gapLine // per physical axis of the tracks
+	for axis := range 2 {
+		a, ks := g.ax[axis], kept[axis]
+		other := 1 - axis
+		oa, oks := g.ax[other], kept[other]
+		if len(oks) == 0 {
+			continue
+		}
+		row := logical(c, axis) == 1
+		for n := 0; n+1 < len(ks); n++ {
+			i, j := ks[n], ks[n+1]
+			lo, hi := a.tracks[i].pos+a.tracks[i].base, a.tracks[j].pos
+			mid := (lo + hi) / 2
+			if g.rev(axis) {
+				mid = size[axis] - mid
+			}
+			gl := &gapLine{row: row, vert: axis == 0, pos: origin[axis] + mid, idx: n,
+				rev: g.rev(other), size: size[other], off: origin[other]}
+			for m, k := range oks {
+				t := oa.tracks[k]
+				gl.segs = append(gl.segs, gapSegment{s: t.pos, e: t.pos + t.base,
+					split: covers(axis, i, j, k),
+					occ:   [2]bool{covers(axis, i, i, k), covers(axis, j, j, k)}})
+				if m+1 < len(oks) {
+					k1 := oks[m+1]
+					s0, s1 := spans(axis, i, k, k1), spans(axis, j, k, k1)
+					gl.joins = append(gl.joins, &gapJoin{w: oa.tracks[k1].pos - (t.pos + t.base),
+						lo: lo, hi: hi, t: s0 != s1, flanked: s0 && s1})
+				}
+			}
+			lines[axis] = append(lines[axis], gl)
+		}
+	}
+	// The crossing gaps of each junction.
+	for axis := range 2 {
+		for _, gl := range lines[axis] {
+			for m, j := range gl.joins {
+				if m < len(lines[1-axis]) {
+					j.crosses = []*gapLine{lines[1-axis][m]}
+				}
+			}
+		}
+	}
+	return append(lines[0], lines[1]...)
+}
+
+// flexGaps is what the layout of a flex container leaves for its gap
+// decorations: its lines and the main-axis extents of their items, in
+// the order of placement and in logical positions.
+type flexGaps struct {
+	row               bool // the main axis is horizontal
+	mainRev, crossRev bool
+	mainSize          float64
+	crossSize         float64
+	lines             []flexGapLine
+}
+
+type flexGapLine struct {
+	pos, cross float64      // where the line is in the cross axis, from the cross-start edge
+	items      [][2]float64 // where its items are in the main axis, from the main-start edge
+}
+
+// gapLines returns the gaps of a flex container c: those between the
+// items of each line, and those between the lines.
+func (f *flexGaps) gapLines(c *Box) []*gapLine {
+	mainO, crossO := c.x, c.y
+	if !f.row {
+		mainO, crossO = c.y, c.x
+	}
+	// The gaps between items follow the column-gap in a row and the
+	// row-gap in a column, and the rules of those.
+	mainRow := !f.row
+	if isVert(c) {
+		mainRow = !mainRow
+	}
+	mapMain := func(x float64) float64 {
+		if f.mainRev {
+			x = f.mainSize - x
+		}
+		return mainO + x
+	}
+	mapCross := func(x float64) float64 {
+		if f.crossRev {
+			x = f.crossSize - x
+		}
+		return crossO + x
+	}
+	var mainGaps [][]*gapLine // per line
+	var crossGaps []*gapLine  // between the lines
+	idx := 0
+	for li, ln := range f.lines {
+		var gs []*gapLine
+		for i := 0; i+1 < len(ln.items); i++ {
+			lo, hi := ln.items[i][1], ln.items[i+1][0]
+			g := &gapLine{row: mainRow, vert: f.row, pos: mapMain((lo + hi) / 2), idx: idx,
+				rev: f.crossRev, size: f.crossSize, off: crossO}
+			idx++
+			g.segs = []gapSegment{{s: ln.pos, e: ln.pos + ln.cross}}
+			gs = append(gs, g)
+		}
+		mainGaps = append(mainGaps, gs)
+		if li+1 < len(f.lines) {
+			nx := f.lines[li+1]
+			lo, hi := ln.pos+ln.cross, nx.pos
+			g := &gapLine{row: !mainRow, vert: !f.row, pos: mapCross((lo + hi) / 2), idx: li,
+				rev: f.mainRev, size: f.mainSize, off: mainO}
+			crossGaps = append(crossGaps, g)
+		}
+	}
+	// The gaps between items end at the gaps between the lines.
+	for li, gs := range mainGaps {
+		for _, g := range gs {
+			if li > 0 {
+				p := f.lines[li-1]
+				cg := crossGaps[li-1]
+				g.ends[0] = &gapJoin{w: f.lines[li].pos - (p.pos + p.cross), crosses: []*gapLine{cg}}
+			}
+			if li+1 < len(f.lines) {
+				cg := crossGaps[li]
+				g.ends[1] = &gapJoin{w: f.lines[li+1].pos - (f.lines[li].pos + f.lines[li].cross), crosses: []*gapLine{cg}}
+			}
+		}
+	}
+	// The gaps between lines are crossed by those between the items of
+	// the lines on either side.
+	for li, cg := range crossGaps {
+		type iv struct {
+			lo, hi float64
+			gs     []*gapLine
+		}
+		var ivs []iv
+		for _, l := range []int{li, li + 1} {
+			ln := f.lines[l]
+			for i := 0; i+1 < len(ln.items); i++ {
+				ivs = append(ivs, iv{ln.items[i][1], ln.items[i+1][0], []*gapLine{mainGaps[l][i]}})
+			}
+		}
+		slices.SortFunc(ivs, func(a, b iv) int { return cmpF(a.lo, b.lo) })
+		var merged []iv
+		for _, v := range ivs {
+			if n := len(merged); n > 0 && v.lo <= merged[n-1].hi+0.01 {
+				merged[n-1].hi = max(merged[n-1].hi, v.hi)
+				merged[n-1].gs = append(merged[n-1].gs, v.gs...)
+				continue
+			}
+			merged = append(merged, v)
+		}
+		ln, nx := f.lines[li], f.lines[li+1]
+		lo, hi := ln.pos+ln.cross, nx.pos
+		p := 0.0
+		for _, m := range merged {
+			cg.segs = append(cg.segs, gapSegment{s: p, e: max(p, m.lo)})
+			cg.joins = append(cg.joins, &gapJoin{w: m.hi - m.lo, crosses: m.gs, lo: lo, hi: hi})
+			p = m.hi
+		}
+		cg.segs = append(cg.segs, gapSegment{s: p, e: max(p, f.mainSize)})
+	}
+	// A gap between items touches the gap between lines along its
+	// extent across, from the side of that gap.
+	for li, gs := range mainGaps {
+		for i, g := range gs {
+			ln := f.lines[li]
+			lo, hi := ln.items[i][1], ln.items[i+1][0]
+			for _, e := range g.ends {
+				if e != nil {
+					e.lo, e.hi = lo, hi
+				}
+			}
+		}
+	}
+	out := crossGaps
+	for _, gs := range mainGaps {
+		out = append(out, gs...)
+	}
+	return out
+}
+
+func cmpF(a, b float64) int {
+	switch {
+	case a < b:
+		return -1
+	case a > b:
+		return 1
+	}
+	return 0
+}

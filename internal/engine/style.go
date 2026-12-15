@@ -197,6 +197,7 @@ type Style struct {
 	colGapSet                      bool        // column-gap is a length, not normal
 	rowGapSet                      bool        // row-gap is a length, not normal
 	Cols                           ColumnStyle // the multi-column properties, see multicol.go
+	Gaps                           GapStyle    // the gap decorations, see gapstyle.go
 	Order                          int
 	Grid                           gridStyle
 	Content                        []string // for ::before and ::after; nil is none
@@ -295,7 +296,7 @@ func (s *Style) inherit() *Style {
 		ObjectFit: "fill", decoColorCur: true, DecoThick: css.Auto,
 		ObjectPosX: css.Pct(50), ObjectPosY: css.Pct(50),
 		CISW: -1, CISH: -1, Zoom: 1,
-		Cols:      ColumnStyle{Width: css.Auto, Height: css.Auto, ruleCur: "currentcolor"},
+		Cols:      ColumnStyle{Width: css.Auto, Height: css.Auto},
 		BorderImg: &initialBorderImage,
 	}
 	c.Color, c.FontFamily, c.FontSize, c.FontWeight, c.Italic, c.SmallCaps = s.Color, s.FontFamily, s.FontSize, s.FontWeight, s.Italic, s.SmallCaps
@@ -813,6 +814,10 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	}
 	if gridProps[prop] {
 		s.setGrid(prop, strings.TrimSpace(v))
+		return
+	}
+	if gapProps[prop] {
+		s.setGap(prop, v)
 		return
 	}
 	if s.setAnimation(prop, strings.TrimSpace(v)) {
@@ -2187,7 +2192,7 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		}
 	case "columns", "column-count", "column-width":
 		s.setColumns(prop, lv)
-	case "column-fill", "column-height", "column-wrap", "column-span", "column-rule", "column-rule-width", "column-rule-style", "column-rule-color", "orphans", "widows",
+	case "column-fill", "column-height", "column-wrap", "column-span", "orphans", "widows",
 		"break-before", "break-after", "break-inside", "page-break-before", "page-break-after", "page-break-inside",
 		"-webkit-column-break-before", "-webkit-column-break-after", "-webkit-column-break-inside":
 		s.setColumns(prop, lv)
@@ -2843,6 +2848,10 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.copyGrid(prop, p)
 		return
 	}
+	if gapProps[prop] {
+		s.copyGap(prop, p)
+		return
+	}
 	if strings.HasPrefix(prop, "animation") {
 		s.copyAnimation(prop, p)
 		return
@@ -3269,7 +3278,7 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.RowGap, s.rowGapSet = p.RowGap, p.rowGapSet
 	case "column-gap", "grid-column-gap":
 		s.ColGap, s.colGapSet = p.ColGap, p.colGapSet
-	case "columns", "column-count", "column-width", "column-height", "column-wrap", "column-fill", "column-span", "column-rule", "column-rule-width", "column-rule-style", "column-rule-color", "orphans", "widows",
+	case "columns", "column-count", "column-width", "column-height", "column-wrap", "column-fill", "column-span", "orphans", "widows",
 		"break-before", "break-after", "break-inside", "page-break-before", "page-break-after", "page-break-inside",
 		"-webkit-column-break-before", "-webkit-column-break-after", "-webkit-column-break-inside":
 		s.copyColumns(prop, p)
@@ -3305,10 +3314,10 @@ func initialStyle(parent *Style) *Style {
 	r.Vars = parent.Vars
 	r.cqW, r.cqH, r.cqKids = parent.cqKids[0], parent.cqKids[1], parent.cqKids
 	r.FontSize = 16 * parent.scale
-	// The widths of borders, outlines and column rules are medium.
+	// The widths of borders and outlines are medium.
 	m := 3 * parent.scale
 	r.BorderWidth = [4]float64{m, m, m, m}
-	r.computedBorderW, r.OutlineW, r.Cols.ruleWComp = r.BorderWidth, m, m
+	r.computedBorderW, r.OutlineW = r.BorderWidth, m
 	return r
 }
 
@@ -3444,7 +3453,6 @@ func (s *Style) finish(parent *Style) {
 	// for container-type: inline-size.
 	s.ContainSize |= s.containerType
 	s.monoSize()
-	s.finishColumns()
 	if !s.outlineWSet {
 		s.OutlineW = 3 * s.scale // medium
 	}
