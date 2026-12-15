@@ -106,7 +106,7 @@ func growIntoGaps(c *Box, items []*Box, ctx *fragCtx) {
 		d := top - fr.top
 		for _, k := range items {
 			if r := k.marginBox(); r.Y < end-mcEps && r.Bottom() > top+mcEps {
-				truncateSubgridGap(k, end, top, d)
+				truncateSubgridGap(k, fr.top)
 			}
 		}
 		for _, k := range items {
@@ -122,22 +122,31 @@ func growIntoGaps(c *Box, items []*Box, ctx *fragCtx) {
 	}
 }
 
-// truncateSubgridGap drops the part d of the row gap from y0 to y1 of
-// subgrid k that goes on after a column break, as a subgrid truncates its
-// own gaps: its rows and items from y1 on move up, and it gets shorter.
+// truncateSubgridGap drops the part of the row gap of subgrid k after a
+// column break at y that goes through it, as a subgrid truncates its own
+// gaps: its rows and items after the gap move up, and it gets shorter.
 // Where an item of it spans the gap, its row grows into it instead, see
 // growIntoGaps.
-func truncateSubgridGap(k *Box, y0, y1, d float64) {
+func truncateSubgridGap(k *Box, at float64) {
 	g := k.gridLast
 	if k.kind != kGrid || g == nil || !g.ax[1].subgrid || !g.rowAxis[1] || g.revAxis[1] || k.lineT != nil {
 		return
 	}
+	rows := gridRows(k)
+	i := 1
+	for i < len(rows) && !(rows[i-1][1] <= at+mcEps && rows[i][0] > at+mcEps) {
+		i++
+	}
+	if i == len(rows) {
+		return
+	}
+	y0, y := rows[i-1][1], rows[i][0]
+	d := y - at
 	for _, c := range k.kids {
-		if r := c.marginBox(); !c.outOfFlow() && r.Y < y0-mcEps && r.Bottom() > y1+mcEps {
+		if r := c.marginBox(); !c.outOfFlow() && r.Y < y0-mcEps && r.Bottom() > y+mcEps {
 			return
 		}
 	}
-	y := y1
 	for i := range g.ax[1].tracks {
 		if t := g.ax[1].tracks[i]; k.y+t.pos >= y-mcEps {
 			t.pos -= d
