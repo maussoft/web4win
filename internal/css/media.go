@@ -487,7 +487,8 @@ func mqNumber(s string) (float64, bool) {
 	if n, unit, ok := splitNumber(s); ok && unit == "" && len(s) > 0 {
 		return n, true
 	}
-	if name, _, ok := Func(s); ok && IsMathFunc(name) {
+	// A percentage has nothing to resolve against.
+	if name, _, ok := Func(s); ok && IsMathFunc(name) && !strings.Contains(s, "%") {
 		if d, ok := EvalMath(s, initialFontUnits); ok && d.Unit == "" && !math.IsNaN(d.V) {
 			return d.V, true
 		}
@@ -500,7 +501,7 @@ func mqResolution(s string) (float64, bool) {
 	s = strings.TrimSpace(s)
 	n, unit, ok := splitNumber(s)
 	if !ok {
-		if name, _, isFunc := Func(s); isFunc && IsMathFunc(name) {
+		if name, _, isFunc := Func(s); isFunc && IsMathFunc(name) && !strings.Contains(s, "%") {
 			var d Dim
 			if d, ok = EvalMath(s, initialFontUnits); ok {
 				n, unit = d.V, d.Unit

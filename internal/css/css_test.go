@@ -443,3 +443,23 @@ func TestVarSyntax(t *testing.T) {
 		t.Errorf("got %+v", got)
 	}
 }
+
+func TestMediaValues(t *testing.T) {
+	env := MediaEnv{Width: 800, Height: 600}
+	for q, want := range map[string]bool{
+		"(max-aspect-ratio: 0/0)":                    true,
+		"(min-aspect-ratio: calc(59/79))":            true,
+		"(aspect-ratio > calc(2 * 1) / calc(3 * 1))": true,
+		"(resolution >= calc(2x - 96dpi))":           true,
+		"(resolution <= calc(sign(50%) * 1dpi))":     false,
+		"(resolution >= calc(sign(50%) * 1dpi))":     false,
+		"(min-color: -10)":                           true,
+		"(not (max-monochrome: -10))":                true,
+		"(MIN-WIDTH: 0CM)":                           true,
+		"(heİght)":                                   false,
+	} {
+		if got := MatchMedia(q, env); got != want {
+			t.Errorf("%s: %v, want %v", q, got, want)
+		}
+	}
+}
