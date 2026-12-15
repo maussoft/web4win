@@ -267,8 +267,8 @@ type scriptRun struct {
 // scriptRuns splits runes[start:end] into runs of one script. Characters
 // of no script of their own, as spaces, punctuation and combining marks,
 // are in the run before them, or at the start in the one after them; the
-// script of text without letters is that of the text around it, else
-// Latin.
+// script of text without letters is that of its Arabic marks, or of the
+// text around it, else Latin.
 func scriptRuns(runes []rune, start, end int) []scriptRun {
 	var out []scriptRun
 	cur := scriptRun{start: start, end: start, script: language.Unknown}
@@ -287,6 +287,14 @@ func scriptRuns(runes []rune, start, end int) []scriptRun {
 	}
 	if cur.script == language.Unknown {
 		cur.script = language.Latin
+		// The Arabic marks of no script of their own (Inherited, with
+		// Arabic among their Script_Extensions) are Arabic.
+		for _, r := range runes[start:end] {
+			if r >= 0x64b && r <= 0x65f || r == 0x670 {
+				cur.script = language.Arabic
+				return append(out, cur)
+			}
+		}
 		for _, r := range runes {
 			if sc := language.LookupScript(r); sc.Strong() {
 				cur.script = sc

@@ -22,7 +22,6 @@ css/css-text/letter-spacing/letter-spacing-nesting-001.html
 css/css-text/letter-spacing/letter-spacing-nesting-002.html
 css/css-text/letter-spacing/letter-spacing-nesting-003.xht
 css/css-text/line-breaking/line-breaking-022.html
-css/css-text/shaping/shaping-arabic-diacritics-002.html
 css/css-text/tab-size/tab-size-spacing-001.html
 css/css-text/text-stroke-width-subpixel.html
 css/css-text/text-transform/text-transform-upperlower-016.html
