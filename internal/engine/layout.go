@@ -57,6 +57,10 @@ type layouter struct {
 	roomW         float64            // and the room for its margin box in its inline axis
 	frameH        map[*Box]float64   // the heights of their containing blocks in their own frames, or -1
 	pvw, pvh      float64            // the size of the viewport on the page, where vw and vh are that of the frame of the page
+	// How far ruby over the first line of a block lowers its baseline
+	// under an initial letter raised above it, which takes that room
+	// from the lines the letter pushes down, see alignLetter.
+	letterUp map[*Box]float64
 }
 
 func (l *layouter) font(st *Style) Font {
@@ -1030,6 +1034,7 @@ func (l *layouter) layoutBlockLevel(b *Box, x, y, cbW, cbH float64, mc *margins,
 	}
 	// Relative positioning.
 	dx, dy := relativeOffset(st, cbW, cbH, containerDir(b) == "rtl")
+	b.relDY = dy
 	if dx != 0 || dy != 0 {
 		shift(b, dx, dy)
 		return b.y - dy + b.h + b.p[2] + b.b[2]
@@ -1804,6 +1809,7 @@ func (l *layouter) layoutAtomic(b *Box, cbW, cbH float64) {
 		return
 	}
 	if b.rubyCol {
+		b.rubyAtEnd = false // until a line ends with it
 		l.layoutRubyColumn(b)
 		return
 	}

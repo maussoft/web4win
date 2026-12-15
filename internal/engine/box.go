@@ -195,6 +195,7 @@ type Box struct {
 	colPieces   []colPiece // the columns that the fragments of an inline box are in, see colRects
 	colDX       float64    // how far the columns moved it, when they did not break it, see absInColumns
 	colDY       float64    // and down
+	relDY       float64    // the vertical offset of relative positioning of a block-level box in the flow
 	spanner     bool       // it spans the columns of the multi-column container it is in
 	// A ruby column, see ruby.go: how far its annotations reach above
 	// its top and below its bottom.
@@ -202,6 +203,8 @@ type Box struct {
 	rubyOver, rubyBelow float64
 	rubyReach           [2]float64 // where the annotations end above its top and below its bottom
 	rubyAlt             bool       // an annotation of a ruby column that ruby-position: alternate puts under the base
+	rubyEndHide         []*Box     // the content of an annotation that is the same as its base but for white space at the end of the base, hidden when that ends a line
+	rubyAtEnd           bool       // a ruby column that ends a line, see rubyEndHide
 	rubyFirst           bool       // a ruby column laid out with the style of ::first-line
 	// The spaces at the start and the end of the base of a ruby column: those
 	// that it has in the line, and those it is laid out with now; see

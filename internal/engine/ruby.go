@@ -429,6 +429,12 @@ func (bd *builder) rubyColumn(ruby *Box, base, annos []*Box, levels []rubyLevel)
 			}
 		} else {
 			a.parent = ab
+			if t := rubyRawText(ab.kids); len(annos) == 1 && !strings.Contains(t, "￼") && strings.Trim(t, " \t\n\r\f") != "" && t == strings.TrimRight(baseText, " \t\n\r\f") && baseText != t && bb.st.WSCollapse == "" {
+				// The same as its base but for collapsible white space
+				// at the end of the base, which goes at the end of a
+				// line: then it is hidden there.
+				ab.rubyEndHide = ab.kids
+			}
 		}
 		ab.rubyLone = loneSpace(ab.kids)
 		ab.parent = col
@@ -546,6 +552,14 @@ func (l *layouter) layoutRubyColumn(c *Box) {
 	c.y = c.m[0] + c.b[0] + c.p[0]
 	c.floatList = &floats{}
 	mc := margins{}
+	for _, a := range c.kids[1:] {
+		if a.rubyEndHide != nil {
+			a.kids = a.rubyEndHide
+			if c.rubyAtEnd {
+				a.kids = nil
+			}
+		}
+	}
 	l.layoutChildren(c, -1, &mc, c.floatList, false)
 	base := c.kids[0]
 	shift(base, 0, c.y-base.y)

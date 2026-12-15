@@ -94,6 +94,11 @@ type mcUnit struct {
 	// lines, and the orphans and widows of the block.
 	line, lines    int
 	orphans, widow int
+	// How much text-box-trim trims from a line that starts or ends a
+	// column, and whether that is the trim of the multi-column
+	// container, which only trims the columns at its edges.
+	trimTop, trimBot float64
+	mcTop, mcBot     bool
 }
 
 // mcSeg is the content between two spanners, or before or after them.
@@ -103,6 +108,37 @@ type mcSeg struct {
 	spanner    *Box      // the spanner after it, if any
 	discardAt  int       // the column from which continue: discard discards, 0 for none
 	clones     []mcClone // the blocks with box-decoration-break: clone
+	first      float64   // where the segment starts, before from
+	// The columns that text-box-trim of the container trims: those of
+	// the first row at their start, of the last at their end.
+	trimStart, trimEnd bool
+}
+
+// startTrim returns how much text-box-trim trims from the content of a
+// column that starts at y, at a break: that of its first line.
+func (s *mcSeg) startTrim(y float64) float64 {
+	if y <= s.first+mcEps {
+		return 0
+	}
+
+	for _, u := range s.units {
+		if math.Abs(u.breakY-y) <= mcEps {
+			if u.kind == uLine && u.top <= y+mcEps && (!u.mcTop || s.trimStart) {
+				return u.trimTop
+			}
+			return 0
+		}
+	}
+	return 0
+}
+
+// endTrim returns how much text-box-trim trims from line u when it ends
+// a column.
+func (s *mcSeg) endTrim(u mcUnit) float64 {
+	if u.kind == uLine && (!u.mcBot || s.trimEnd) {
+		return u.trimBot
+	}
+	return 0
 }
 
 // mcClone is a block with box-decoration-break: clone in the columns,
@@ -148,6 +184,8 @@ type mcCollect struct {
 	pendForce bool
 	pendAvoid bool
 	m         *multicol
+	l         *layouter
+	owner     *Box // the multi-column container
 }
 
 func (c *mcCollect) seg() *mcSeg { return &c.segs[len(c.segs)-1] }
@@ -242,7 +280,10 @@ func (c *mcCollect) collect(b *Box) {
 			wid = max(1, wid-1)
 		}
 		for i, ln := range b.lines {
-			c.add(mcUnit{top: ln.y, bot: ln.y + ln.h, kind: uLine, line: i, lines: len(b.lines), orphans: orph, widow: wid})
+			u := mcUnit{top: ln.y, bot: ln.y + ln.h, kind: uLine, line: i, lines: len(b.lines), orphans: orph, widow: wid}
+			u.trimTop, u.mcTop = c.lineTrim(b, i, true)
+			u.trimBot, u.mcBot = c.lineTrim(b, i, false)
+			c.add(u)
 		}
 		var floats func(k *Box)
 		floats = func(k *Box) {
@@ -263,6 +304,74 @@ func (c *mcCollect) collect(b *Box) {
 	for _, k := range b.kids {
 		c.child(b, k)
 	}
+}
+
+// lineTrim returns how much text-box-trim trims from line i of b at its
+// start or end when a column break goes before or after it, and whether
+// that is the trim of the multi-column container. The innermost box
+// that trims that side decides: the container trims its columns, a box
+// in it only the pieces of box-decoration-break: clone. Borders and
+// padding of the boxes in between keep the line from the edge.
+func (c *mcCollect) lineTrim(b *Box, i int, start bool) (float64, bool) {
+	side := uint8(trimEnd)
+	if start {
+		side = trimStart
+	}
+	ln := b.lines[i]
+	if c.owner == nil || b.mirror || ln.trimmed&side != 0 {
+		return 0, false
+	}
+	edge := i == 0 // the line is at that edge of k
+	if !start {
+		edge = i == len(b.lines)-1
+	}
+	mc := false
+	for k := b; ; k = k.parent {
+		if k == nil {
+			return 0, false
+		}
+		if k == c.owner {
+			if k.st.TextBoxTrim&side == 0 {
+				return 0, false
+			}
+			mc = true
+			break
+		}
+		if k.kind != kBlock || k.fr != nil {
+			return 0, false
+		}
+		if k.st.TextBoxTrim&side != 0 {
+			if !k.st.DecoClone {
+				return 0, false
+			}
+			break
+		}
+		e := k.b[0] + k.p[0]
+		if !start {
+			e = k.b[2] + k.p[2]
+		}
+		if e > 0 && (edge || k.st.DecoClone) {
+			return 0, false
+		}
+		if edge && k.parent != nil {
+			var kids []*Box
+			for _, s := range k.parent.kids {
+				if !s.outOfFlow() && !s.isFloat() && !emptyAnon(s) {
+					kids = append(kids, s)
+				}
+			}
+			if start {
+				edge = len(kids) > 0 && kids[0] == k
+			} else {
+				edge = len(kids) > 0 && kids[len(kids)-1] == k
+			}
+		}
+	}
+	st := rootLineStyle(b, ln)
+	if start {
+		return b.lineBase(ln) - ln.y - c.l.textEdge(st, false, b.central), mc
+	}
+	return ln.y + ln.h - b.lineBase(ln) - c.l.textEdge(st, true, b.central), mc
 }
 
 // child adds the units of k, a child of b in the flow that the columns cut.
@@ -419,7 +528,7 @@ func (c *mcCollect) parallel(b *Box, items []*Box) {
 	}
 	force, avoid, after, avoidAfter := false, false, false, false
 	for _, k := range items {
-		sub := &mcCollect{segs: []mcSeg{{start: top, end: top}}, pendTop: math.Inf(1), m: c.m}
+		sub := &mcCollect{segs: []mcSeg{{start: top, end: top}}, pendTop: math.Inf(1), m: c.m, l: c.l, owner: c.owner}
 		sub.child(b, k)
 		first := true
 		for _, s := range sub.segs {
@@ -560,11 +669,14 @@ func (s *mcSeg) columns(h float64) ([]float64, float64, int) {
 	const maxCols = 1000
 	// lim is where the column ends for content up to y: the edges of
 	// cloned blocks that it breaks take room at its start and end.
+	// A line that text-box-trim trims at the start of a column moves the
+	// content up by tr.
+	tr := s.startTrim(start)
 	lim := func(y float64) float64 {
 		if len(s.clones) == 0 {
-			return start + h
+			return start + h + tr
 		}
-		return start + h - s.cloneTop(start) - s.cloneBottom(y)
+		return start + h + tr - s.cloneTop(start) - s.cloneBottom(y)
 	}
 	// step is how far a column of content that breaks anywhere reaches.
 	step := func() float64 { return max(lim(start+h)-start, 1) }
@@ -585,6 +697,7 @@ func (s *mcSeg) columns(h float64) ([]float64, float64, int) {
 	newCol := func(y, more float64) {
 		starts = append(starts, y)
 		start, used = y, y
+		tr = s.startTrim(y)
 		if more > mcEps {
 			need = min(need, more)
 		}
@@ -616,7 +729,9 @@ func (s *mcSeg) columns(h float64) ([]float64, float64, int) {
 	}
 	for i := 0; i < len(s.units); i++ {
 		u := s.units[i]
-		if u.avoid && u.breakY > start+mcEps && (u.breakY >= lim(u.breakY)-mcEps || u.bot > lim(u.bot)+mcEps) {
+		// A line that ends a column may be trimmed at its end.
+		bot := u.bot - s.endTrim(u)
+		if u.avoid && u.breakY > start+mcEps && (u.breakY >= lim(u.breakY)-mcEps || bot > lim(bot)+mcEps) {
 			// break-before or break-after avoids the break before it:
 			// it goes before an earlier box that allows it, when it
 			// breaks there.
@@ -657,12 +772,12 @@ func (s *mcSeg) columns(h float64) ([]float64, float64, int) {
 			}
 			newCol(at, more)
 		}
-		if u.kind != uSoft && u.bot > lim(u.bot)+mcEps && u.breakY > start+mcEps && (u.kind != uAvoid || u.bot-u.breakY <= h+mcEps) {
+		if u.kind != uSoft && bot > lim(bot)+mcEps && u.breakY > start+mcEps && (u.kind != uAvoid || u.bot-u.breakY <= h+mcEps) {
 			at, ok := lineBreak(i, u)
 			if !ok {
 				bad++
 			}
-			newCol(at, u.bot-lim(u.bot))
+			newCol(at, bot-lim(bot))
 		}
 		if u.kind == uAvoid && u.bot-u.breakY > h+mcEps {
 			// Taller than a column, it breaks as its content does.
@@ -719,7 +834,7 @@ func (s *mcSeg) from(y float64) *mcSeg {
 	if y <= s.start+mcEps {
 		return s
 	}
-	r := &mcSeg{start: y, end: max(y, s.end), spanner: s.spanner, clones: s.clones}
+	r := &mcSeg{start: y, end: max(y, s.end), spanner: s.spanner, clones: s.clones, first: s.first, trimEnd: s.trimEnd}
 	for _, u := range s.units {
 		if u.bot > y+mcEps || u.breakY >= y-mcEps {
 			r.units = append(r.units, u)
@@ -798,6 +913,7 @@ type colPiece struct {
 	h      float64 // the height of the column
 	span   *Box    // the spanner, if it is one
 	te     float64 // the top edges of the cloned blocks it starts in, above s in the column
+	trim   float64 // how much text-box-trim trims from its first line, which moves it up
 	col    int     // the column in its row
 }
 
@@ -938,7 +1054,10 @@ func (l *layouter) layoutMulticol(b *Box, cssH float64, mc *margins, fl *floats)
 		l.layoutFlow(b, cssH, mc, fl, false)
 		l.spanCtx, l.frag, l.spanned, l.afterSpan = saveSpan, saveFrag, l.spanned[:saveH], false
 		b.w = u
-		c := mcCollect{pendTop: math.Inf(1), m: m}
+		// Relative positioning moves the boxes after the columns
+		// break them.
+		relShift(b, -1)
+		c := mcCollect{pendTop: math.Inf(1), m: m, l: l, owner: b}
 		c.segs = []mcSeg{{start: b.y, end: b.y}}
 		c.collect(b)
 		// The bottom margin of the last box is in the columns too.
@@ -946,6 +1065,7 @@ func (l *layouter) layoutMulticol(b *Box, cssH float64, mc *margins, fl *floats)
 		last.end = max(last.end, b.y+b.contentH)
 		for i := range c.segs {
 			c.segs[i].clones = c.clones
+			c.segs[i].first = c.segs[i].start
 		}
 		return ctx, c.segs
 	}
@@ -1015,6 +1135,7 @@ func (l *layouter) layoutMulticol(b *Box, cssH float64, mc *margins, fl *floats)
 	p.content(b)
 	p.bySeg, p.after = false, 0
 	p.markers(b)
+	relShift(b, 1)
 	// The baselines are those of the first and the last line, or the
 	// higher one above.
 	if b.hasBase {
@@ -1029,6 +1150,23 @@ func (l *layouter) layoutMulticol(b *Box, cssH float64, mc *margins, fl *floats)
 	}
 	b.contentH = total
 	b.h = b.kwClampH(b.clampH(max(0, h), b.parentHeight()), total)
+}
+
+// relShift moves the relatively positioned blocks in the flow in b by
+// their offset times sign, but not those in a multi-column container in
+// it, whose columns did so already.
+func relShift(b *Box, sign float64) {
+	for _, k := range b.kids {
+		if k.outOfFlow() || k.isFloat() || k.isInlineLevel() {
+			continue
+		}
+		if k.relDY != 0 {
+			shift(k, 0, sign*k.relDY)
+		}
+		if k.mcol == nil && k.fr == nil {
+			relShift(k, sign)
+		}
+	}
 }
 
 // lineBaselines calls f with the baselines of the lines in the flow in b.
@@ -1132,6 +1270,7 @@ func (l *layouter) mcRows(b *Box, m *multicol, segs []mcSeg, cssH, avail float64
 	for si := range segs {
 		seg := &segs[si]
 		last := si == len(segs)-1
+		seg.trimStart, seg.trimEnd = si == 0, last
 		for from := seg.start; ; {
 			s := seg.from(from)
 			if st.Clamp.On && st.Clamp.discard {
@@ -1304,10 +1443,10 @@ func (l *layouter) mcRows(b *Box, m *multicol, segs []mcSeg, cssH, avail float64
 			for i, sy := range row {
 				// The edges of cloned blocks that the columns break take
 				// room at the start and end of the column.
-				te := s.cloneTop(sy)
-				bot := sy + h - te
+				te, tr := s.cloneTop(sy), s.startTrim(sy)
+				bot := sy + h - te + tr
 				bot -= s.cloneBottom(bot)
-				r.pieces = append(r.pieces, colPiece{s: sy, dx: colX(i), dy: y - sy + te, h: h, te: te, col: i})
+				r.pieces = append(r.pieces, colPiece{s: sy, dx: colX(i), dy: y - sy + te - tr, h: h, te: te, trim: tr, col: i})
 				r.frags = append(r.frags, fragRange{sy, bot})
 			}
 			r.lastH, r.lastN = h, len(row)
@@ -1630,14 +1769,14 @@ func (p *mcPlacer) flow(k *Box) {
 			}
 			f := colFrag{top: math.Inf(-1), bottom: math.Inf(1), dx: c.dx, dy: c.dy}
 			if i > c0 {
-				f.top = c.s + c.dy
+				f.top = c.s + c.dy + c.trim
 			}
 			if i < c1 {
 				// A block container fills the column it breaks in.
 				f.bottom = p.pieces[i+1].s + c.dy
 				// Margins truncated at the break do not take it past
 				// that end.
-				if end := c.s + c.dy - c.te + c.h - p.cloneAround(k, false); breaksAsBlock(k) && end > f.bottom {
+				if end := c.s + c.dy - c.te + c.trim + c.h - p.cloneAround(k, false); breaksAsBlock(k) && end > f.bottom {
 					f.grow, f.bottom = end-f.bottom, end
 				} else if e := contentEnd(k, p.pieces[i+1].s); breaksAsBlock(k) && !math.IsInf(e, -1) {
 					f.bottom = max(end, min(f.bottom, e+c.dy))
@@ -1649,12 +1788,12 @@ func (p *mcPlacer) flow(k *Box) {
 				f.clone = true
 				f.top, f.bottom = r.Y+c.dy, r.Bottom()+c.dy
 				if i > c0 {
-					f.top = c.s + c.dy - c.te + p.cloneAround(k, true)
+					f.top = c.s + c.dy - c.te + c.trim + p.cloneAround(k, true)
 				}
 				if i < c1 {
 					// To the end of the column, or below it with the
 					// content that overflows it.
-					f.bottom = max(c.s+c.dy-c.te+c.h-p.cloneAround(k, false), p.pieces[i+1].s+c.dy+k.b[2]+k.p[2])
+					f.bottom = max(c.s+c.dy-c.te+c.trim+c.h-p.cloneAround(k, false), p.pieces[i+1].s+c.dy+k.b[2]+k.p[2])
 				}
 			}
 			k.colFrags = append(k.colFrags, f)
