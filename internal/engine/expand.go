@@ -314,12 +314,31 @@ func (l *layouter) expandLanes(root, c *Box, items []*Box, ctx *fragCtx) {
 	endC := marginEnd(c)
 	end := bot
 	for _, lane := range lanes {
-		d := 0.0 // how far the items moved so far
+		d := 0.0  // how far the items moved so far
+		up := 0.0 // and up, by truncated gaps
 		for i, k := range lane {
 			if d > 0 {
 				shift(k, 0, d)
 			}
+			if up < 0 {
+				moveFlexItem(c, k, up)
+			}
 			r := k.borderBox()
+			if i > 0 && len(lanes) > 1 {
+				// A gap before it that a column break truncates is
+				// truncated in its line only.
+				pb, y := lane[i-1].marginBox().Bottom(), k.marginBox().Y
+				fr := ctx.at(pb)
+				at := fr.top
+				if at < pb-mcEps {
+					at = fr.bot
+				}
+				if y > pb+mcEps && at < y-mcEps {
+					moveFlexItem(c, k, at-y)
+					up += at - y
+					r = k.borderBox()
+				}
+			}
 			if i > 0 && len(lanes) > 1 && (forcedBreak(k.st.Cols.Before) || forcedBreak(lane[i-1].st.Cols.After)) {
 				// A forced break between them breaks their line only,
 				// not the others, see mcCollect.parallel.
@@ -384,6 +403,24 @@ func (l *layouter) expandLanes(root, c *Box, items []*Box, ctx *fragCtx) {
 	}
 	if end > bot+mcEps {
 		openGap(root, bot, end-bot, c, items, endC)
+	}
+}
+
+// moveFlexItem moves item k of flex container c down by dy, and its place
+// for the gap decorations of c with it.
+func moveFlexItem(c, k *Box, dy float64) {
+	shift(k, 0, dy)
+	if f := c.flexGaps; f != nil && !f.row {
+		if f.mainRev {
+			dy = -dy
+		}
+		for li := range f.lines {
+			ln := &f.lines[li]
+			if i := slices.Index(ln.boxes, k); i >= 0 && i < len(ln.items) {
+				ln.items[i][0] += dy
+				ln.items[i][1] += dy
+			}
+		}
 	}
 }
 
