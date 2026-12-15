@@ -7,8 +7,6 @@ css/css-inline/initial-letter/initial-letter-block-position-raise-over-ruby.html
 css/css-inline/initial-letter/initial-letter-block-position-raise-under-ruby-tall.html
 css/css-inline/initial-letter/initial-letter-block-position-raise-under-ruby.html
 css/css-inline/initial-letter/initial-letter-float-001-vrl.html
-css/css-inline/initial-letter/initial-letter-float-002.html
-css/css-inline/initial-letter/initial-letter-float-003.html
 css/css-inline/initial-letter/initial-letter-float-004.html
 css/css-inline/initial-letter/initial-letter-float-005.html
 css/css-inline/initial-letter/initial-letter-indentation-rtl.html

@@ -1869,7 +1869,17 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 				top = cy
 			}
 		}
-		x, ty := fl.place(mb.W, mb.H, top, b.x, b.x+b.w, k.st.Float == "left")
+		var x, ty float64
+		if k.pseudo == "first-letter" && k.st.InitialLetter[0] > 0 {
+			// An initial letter is no float: it is at the start of
+			// its line, also when floats before it are lower.
+			minY, hasMin := fl.minY, fl.hasMin
+			fl.hasMin = false
+			x, ty = fl.place(mb.W, mb.H, top, b.x, b.x+b.w, k.st.Float == "left")
+			fl.minY, fl.hasMin = minY, hasMin
+		} else {
+			x, ty = fl.place(mb.W, mb.H, top, b.x, b.x+b.w, k.st.Float == "left")
+		}
 		shift(k, x-mb.X, ty-mb.Y)
 		fl.list = append(fl.list, floatBox{r: k.marginBox(), left: k.st.Float == "left", box: k, shape: l.floatShape(k, b.w)})
 		// Relative positioning moves it from where it takes room.
