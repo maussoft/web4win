@@ -368,7 +368,12 @@ func (d *Document) fontDesc(st *Style, fonts FontSource) FontDesc {
 	if !st.fx.fromFont {
 		fd.AdjustMetric, fd.Adjust = st.fx.adjustMetric, st.fx.adjust
 	}
-	if d == nil || len(d.fontFaces()) == 0 {
+	if d == nil {
+		return fd
+	}
+	if len(d.fontFaces()) == 0 {
+		// The installed fonts are shaped with the features too.
+		fd.Features = d.fontFeatures(st, false)
 		return fd
 	}
 	if st.fx.palette != "" {

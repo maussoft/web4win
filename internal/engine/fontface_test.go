@@ -27,3 +27,28 @@ func TestFontFaceLayers(t *testing.T) {
 		}
 	}
 }
+
+// featureFonts records the features the fonts are asked for.
+type featureFonts struct {
+	fakeFonts
+	seen map[string]bool
+}
+
+func (f featureFonts) Font(d FontDesc) Font {
+	f.seen[d.Features] = true
+	return f.fakeFonts.Font(d)
+}
+
+// The installed fonts, without @font-face rules, get the features of
+// font-variant too, such as smcp for small caps.
+func TestInstalledFontFeatures(t *testing.T) {
+	d := ParseString(`<p style="font-variant: small-caps">Small caps`, "http://example.com/")
+	fonts := featureFonts{seen: map[string]bool{}}
+	d.Render(fonts, 400, 300, 1)
+	for f := range fonts.seen {
+		if strings.Contains(f, "smcp=1") {
+			return
+		}
+	}
+	t.Errorf("features %v, want smcp=1", fonts.seen)
+}

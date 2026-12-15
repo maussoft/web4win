@@ -23,7 +23,7 @@ type FontDesc struct {
 	// family has rules.
 	Web [][]*WebFont
 	// The rest is for web fonts, which have OpenType features and may be
-	// variable fonts.
+	// variable fonts; Features is also for the installed fonts.
 	Stretch     float64 // font-stretch in percent
 	Oblique     float64 // with Italic, the angle for an oblique face: that of oblique, or 14 for italic
 	OpticalSize float64 // for the opsz axis; 0 when font-optical-sizing is none
