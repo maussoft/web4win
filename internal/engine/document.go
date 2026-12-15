@@ -779,10 +779,16 @@ func (d *Document) IsChecked(n *html.Node) bool {
 // SetChecked checks or unchecks a checkbox or radio button; checking a
 // radio button unchecks the others of its group.
 func (d *Document) SetChecked(n *html.Node, on bool) {
-	if on && strings.EqualFold(attrVal(n, "type"), "radio") {
+	if on && strings.EqualFold(attrVal(n, "type"), "radio") && attrVal(n, "name") != "" {
+		// The group is of the radio buttons with the name in the same
+		// form and tree; one without a name is in none.
 		name := attrVal(n, "name")
 		form := FormOf(n)
-		walkElements(d.Root, func(o *html.Node) {
+		root := n
+		for root.Parent != nil {
+			root = root.Parent
+		}
+		walkElements(root, func(o *html.Node) {
 			if o != n && o.DataAtom == atom.Input && strings.EqualFold(attrVal(o, "type"), "radio") && attrVal(o, "name") == name && FormOf(o) == form {
 				d.Checked[o] = false
 			}

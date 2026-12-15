@@ -73,6 +73,7 @@ type Page struct {
 
 	dirty, values bool // see Host.Changed
 	sheets        bool // a <style> or <link> changed
+	restyled      bool // the document heard of the changes, see restyle
 	depth         int  // of calls into JavaScript
 	closed        bool
 	loaded        bool                  // the scripts of the page ran
@@ -178,15 +179,15 @@ func (p *Page) flush() {
 		return
 	}
 	values := p.values
-	if p.dirty {
+	if p.dirty && !p.restyled {
 		p.doc.Changed(p.sheets)
 	}
-	p.dirty, p.values, p.sheets = false, false, false
+	p.dirty, p.values, p.sheets, p.restyled = false, false, false, false
 	p.host.Changed(values)
 }
 
 // changed marks the tree changed.
-func (p *Page) changed() { p.dirty = true }
+func (p *Page) changed() { p.dirty, p.restyled = true, false }
 
 // wrap returns the object of a node for scripts, the same one each time.
 func (p *Page) wrap(n *html.Node) goja.Value {

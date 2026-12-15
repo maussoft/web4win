@@ -595,6 +595,7 @@ func (p *Page) install() {
 	vm.Set("__platform", map[string]string{"windows": "Win32", "linux": "Linux x86_64", "darwin": "MacIntel"}[runtime.GOOS])
 	p.installTimers(n)
 	p.installNet(n)
+	p.installComputed(n)
 	vm.Set("__n", n)
 }
 

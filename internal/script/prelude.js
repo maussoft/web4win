@@ -886,6 +886,76 @@
   };
   const SK = Symbol('style'), DK = Symbol('dataset'), CK = Symbol('classList');
 
+  // ---- computed styles ----
+
+  // computedOf is what getComputedStyle returns: the values of the engine,
+  // read only. width and height that are not lengths are those of the
+  // layout, as browsers give them.
+  const computedMethods = {
+    get cssText() {
+      return '';
+    },
+    set cssText(v) {
+      throw new DOMException('the computed style is read only', 'NoModificationAllowedError');
+    },
+    get length() {
+      return N.computedNames(this._n, this._pseudo).length;
+    },
+    item(i) {
+      return N.computedNames(this._n, this._pseudo)[i] || '';
+    },
+    getPropertyValue(p) {
+      p = String(p);
+      if (!p.startsWith('--')) p = p.toLowerCase();
+      if (p === 'float' || p === 'css-float') p = 'float';
+      let v = N.computed(this._n, this._pseudo, p);
+      if (v === null) return '';
+      if ((p === 'width' || p === 'height') && !this._pseudo && !/px$/.test(v)) {
+        const st = (q) => parseFloat(N.computed(this._n, '', q)) || 0;
+        if (N.computed(this._n, '', 'display') !== 'inline') {
+          const r = N.rect(this._n);
+          if (r) {
+            let size = p === 'width' ? r[2] : r[3];
+            if (N.computed(this._n, '', 'box-sizing') !== 'border-box') {
+              const sides = p === 'width' ? ['left', 'right'] : ['top', 'bottom'];
+              for (const side of sides) size -= st('padding-' + side) + st('border-' + side + '-width');
+            }
+            v = Math.max(0, Math.round(size * 1000) / 1000) + 'px';
+          }
+        }
+      }
+      return v;
+    },
+    getPropertyPriority() {
+      return '';
+    },
+    setProperty() {
+      throw new DOMException('the computed style is read only', 'NoModificationAllowedError');
+    },
+    removeProperty() {
+      throw new DOMException('the computed style is read only', 'NoModificationAllowedError');
+    },
+  };
+  const computedOf = (el, pseudo) => {
+    const target = Object.create(computedMethods);
+    hidden(target, '_n', el[H]);
+    hidden(target, '_pseudo', pseudo === undefined || pseudo === null ? '' : String(pseudo));
+    return new Proxy(target, {
+      get(t, k) {
+        if (typeof k !== 'string' || k in t) return t[k];
+        if (k === 'cssFloat') k = 'float';
+        if (/^\d+$/.test(k)) return t.item(+k);
+        return t.getPropertyValue(kebab(k));
+      },
+      set() {
+        throw new DOMException('the computed style is read only', 'NoModificationAllowedError');
+      },
+      has(t, k) {
+        return typeof k === 'string';
+      },
+    });
+  };
+
   // ---- elements ----
 
   class DOMRect {
@@ -1398,15 +1468,66 @@
   reflect(HTMLImageElement, ['isMap'], 'bool');
 
   // Form controls.
+  // isHTML tells that e is an HTML element with a local name.
+  const isHTML = (e, name) => e.nodeType === 1 && e.localName === name && e.namespaceURI === 'http://www.w3.org/1999/xhtml';
+  // formOf is the form owner of a control: the form its form attribute
+  // names when it is in the document, else the form it is in.
   const formOf = (el) => {
     const id = el.getAttribute('form');
-    if (id !== null) {
+    if (id !== null && el.isConnected) {
       const f = document.getElementById(id);
-      return f && f.tagName === 'FORM' ? f : null;
+      return f && isHTML(f, 'form') ? f : null;
     }
-    for (let n = el.parentNode; n && n.nodeType === 1; n = n.parentNode) if (n.tagName === 'FORM') return n;
+    for (let n = el.parentNode; n && n.nodeType === 1; n = n.parentNode) if (isHTML(n, 'form')) return n;
     return null;
   };
+  // formControls are the controls of a form, in tree order: the listed
+  // elements whose form owner it is, but image buttons.
+  const formControls = (form) => {
+    let root = form;
+    while (root.parentNode) root = root.parentNode;
+    const all = root.querySelectorAll('button,fieldset,input,object,output,select,textarea');
+    return all.filter((e) => e.namespaceURI === 'http://www.w3.org/1999/xhtml' && !(e.localName === 'input' && e.type === 'image') && formOf(e) === form);
+  };
+  // namedIn finds the element named name in a list: by id or name, and a
+  // RadioNodeList when there are more.
+  const namedIn = (els, name) => {
+    const found = els.filter((e) => e.id === name || e.getAttribute('name') === name);
+    if (found.length <= 1) return found[0];
+    const l = list(found);
+    def(l, 'value', () => {
+      const c = found.find((e) => e.localName === 'input' && e.type === 'radio' && e.checked);
+      return c ? c.value : '';
+    }, (v) => {
+      const c = found.find((e) => e.localName === 'input' && e.type === 'radio' && e.value === String(v));
+      if (c) c.checked = true;
+    });
+    return l;
+  };
+  // namedCollection gives a list access by name, as HTMLCollection.
+  const namedCollection = (a) => {
+    collection(a);
+    hidden(a, 'namedItem', (name) => namedIn(a, String(name)) || null);
+    return new Proxy(a, {
+      get(t, k, r) {
+        if (typeof k !== 'string' || k in t) return Reflect.get(t, k, r);
+        return namedIn(t, k);
+      },
+      has(t, k) {
+        return k in t || (typeof k === 'string' && namedIn(t, k) !== undefined);
+      },
+    });
+  };
+  // formProxy gives a form access to its controls by index and name.
+  const formProxy = (o) =>
+    new Proxy(o, {
+      get(t, k, r) {
+        if (typeof k !== 'string' || k in t) return Reflect.get(t, k, r);
+        const els = formControls(r);
+        if (/^\d+$/.test(k)) return els[+k];
+        return namedIn(els, k);
+      },
+    });
   const validity = () => ({ valid: true, valueMissing: false, typeMismatch: false, patternMismatch: false, tooLong: false, tooShort: false, rangeUnderflow: false, rangeOverflow: false, stepMismatch: false, badInput: false, customError: false });
   const control = {
     get form() {
@@ -1652,8 +1773,7 @@
 
   class HTMLFormElement extends HTMLElement {
     get elements() {
-      const f = this;
-      return collection(Array.from(document.querySelectorAll('input,select,textarea,button,fieldset,output,object')).filter((e) => e.form === f));
+      return namedCollection(formControls(this));
     }
     get length() {
       return this.elements.length;
@@ -1797,63 +1917,179 @@
     }
   }
   reflect(HTMLDialogElement, ['open'], 'bool');
+  // Tables: the rows of a table are those of its thead, then those that
+  // are its children or in its tbody, then those of its tfoot.
+  const childrenNamed = (el, ...names) => el.children.filter((c) => names.some((n) => isHTML(c, n)));
+  const firstNamed = (el, name) => el.children.find((c) => isHTML(c, name)) || null;
+  const sectionRows = (sec) => childrenNamed(sec, 'tr');
+  const tableRows = (t) => {
+    const out = [];
+    for (const c of childrenNamed(t, 'thead')) out.push(...sectionRows(c));
+    for (const c of t.children) {
+      if (isHTML(c, 'tr')) out.push(c);
+      else if (isHTML(c, 'tbody')) out.push(...sectionRows(c));
+    }
+    for (const c of childrenNamed(t, 'tfoot')) out.push(...sectionRows(c));
+    return out;
+  };
+  const indexError = () => new DOMException('the index is out of range', 'IndexSizeError');
   class HTMLTableElement extends HTMLElement {
     get rows() {
-      return collection(this.querySelectorAll('tr').filter((r) => r.closest('table') === this));
+      return collection(tableRows(this));
     }
     get tBodies() {
-      return collection(this.children.filter((c) => c.tagName === 'TBODY'));
-    }
-    get tHead() {
-      return this.children.find((c) => c.tagName === 'THEAD') || null;
-    }
-    get tFoot() {
-      return this.children.find((c) => c.tagName === 'TFOOT') || null;
+      return collection(childrenNamed(this, 'tbody'));
     }
     get caption() {
-      return this.children.find((c) => c.tagName === 'CAPTION') || null;
+      return firstNamed(this, 'caption');
+    }
+    set caption(v) {
+      if (v === this.caption) return;
+      this.deleteCaption();
+      if (v) this.insertBefore(v, this.firstChild);
+    }
+    get tHead() {
+      return firstNamed(this, 'thead');
+    }
+    set tHead(v) {
+      if (v === this.tHead) return;
+      if (v && !isHTML(v, 'thead')) throw new DOMException('not a thead', 'HierarchyRequestError');
+      this.deleteTHead();
+      if (v) this.insertBefore(v, this.children.find((c) => !isHTML(c, 'caption') && !isHTML(c, 'colgroup')) || null);
+    }
+    get tFoot() {
+      return firstNamed(this, 'tfoot');
+    }
+    set tFoot(v) {
+      if (v === this.tFoot) return;
+      if (v && !isHTML(v, 'tfoot')) throw new DOMException('not a tfoot', 'HierarchyRequestError');
+      this.deleteTFoot();
+      if (v) this.appendChild(v);
+    }
+    createCaption() {
+      return this.caption || this.insertBefore(document.createElement('caption'), this.firstChild);
+    }
+    deleteCaption() {
+      const c = this.caption;
+      if (c) this.removeChild(c);
+    }
+    createTHead() {
+      if (this.tHead) return this.tHead;
+      const h = document.createElement('thead');
+      this.tHead = h;
+      return h;
+    }
+    deleteTHead() {
+      const h = this.tHead;
+      if (h) this.removeChild(h);
+    }
+    createTFoot() {
+      if (this.tFoot) return this.tFoot;
+      const f = document.createElement('tfoot');
+      this.tFoot = f;
+      return f;
+    }
+    deleteTFoot() {
+      const f = this.tFoot;
+      if (f) this.removeChild(f);
+    }
+    createTBody() {
+      const b = document.createElement('tbody');
+      const bodies = this.tBodies;
+      const last = bodies[bodies.length - 1];
+      return this.insertBefore(b, last ? last.nextSibling : null);
     }
     insertRow(i) {
+      i = i === undefined ? -1 : Math.trunc(Number(i)) || 0;
+      const rows = tableRows(this);
+      if (i < -1 || i > rows.length) throw indexError();
       const r = document.createElement('tr');
-      const rows = this.rows;
-      if (i === undefined || i === -1 || i >= rows.length) {
-        const body = this.tBodies[this.tBodies.length - 1] || this;
+      if (rows.length === 0) {
+        const bodies = this.tBodies;
+        const body = bodies[bodies.length - 1] || this.appendChild(document.createElement('tbody'));
         body.appendChild(r);
+      } else if (i === -1 || i === rows.length) {
+        rows[rows.length - 1].parentNode.appendChild(r);
       } else rows[i].parentNode.insertBefore(r, rows[i]);
       return r;
     }
     deleteRow(i) {
-      const rows = this.rows;
-      const r = rows[i < 0 ? rows.length - 1 : i];
-      if (r) r.remove();
+      i = Math.trunc(Number(i)) || 0;
+      const rows = tableRows(this);
+      if (i === -1) i = rows.length - 1;
+      else if (i < 0 || i >= rows.length) throw indexError();
+      if (rows[i]) rows[i].remove();
     }
   }
+  reflect(HTMLTableElement, ['border', 'frame', 'rules', 'summary', 'width', 'align', 'bgColor', 'cellPadding', 'cellSpacing']);
+  class HTMLTableSectionElement extends HTMLElement {
+    get rows() {
+      return collection(sectionRows(this));
+    }
+    insertRow(i) {
+      i = i === undefined ? -1 : Math.trunc(Number(i)) || 0;
+      const rows = sectionRows(this);
+      if (i < -1 || i > rows.length) throw indexError();
+      const r = document.createElement('tr');
+      return this.insertBefore(r, i === -1 || i === rows.length ? null : rows[i]);
+    }
+    deleteRow(i) {
+      i = Math.trunc(Number(i)) || 0;
+      const rows = sectionRows(this);
+      if (i === -1) i = rows.length - 1;
+      else if (i < 0 || i >= rows.length) throw indexError();
+      if (rows[i]) rows[i].remove();
+    }
+  }
+  reflect(HTMLTableSectionElement, ['align', 'vAlign']);
+  class HTMLTableCaptionElement extends HTMLElement {}
+  reflect(HTMLTableCaptionElement, ['align']);
   class HTMLTableRowElement extends HTMLElement {
     get cells() {
-      return collection(this.children.filter((c) => c.tagName === 'TD' || c.tagName === 'TH'));
+      return collection(childrenNamed(this, 'td', 'th'));
     }
     get rowIndex() {
-      const t = this.closest('table');
-      return t ? t.rows.indexOf(this) : -1;
+      const p = this.parentNode;
+      if (!p) return -1;
+      let t = null;
+      if (isHTML(p, 'table')) t = p;
+      else if ((isHTML(p, 'thead') || isHTML(p, 'tbody') || isHTML(p, 'tfoot')) && p.parentNode && isHTML(p.parentNode, 'table')) t = p.parentNode;
+      return t ? tableRows(t).indexOf(this) : -1;
+    }
+    get sectionRowIndex() {
+      const p = this.parentNode;
+      if (!p) return -1;
+      if (isHTML(p, 'table')) return tableRows(p).indexOf(this);
+      if (isHTML(p, 'thead') || isHTML(p, 'tbody') || isHTML(p, 'tfoot')) return sectionRows(p).indexOf(this);
+      return -1;
     }
     insertCell(i) {
-      const c = document.createElement('td');
+      i = i === undefined ? -1 : Math.trunc(Number(i)) || 0;
       const cells = this.cells;
-      if (i === undefined || i === -1 || i >= cells.length) this.appendChild(c);
-      else this.insertBefore(c, cells[i]);
-      return c;
+      if (i < -1 || i > cells.length) throw indexError();
+      const c = document.createElement('td');
+      return this.insertBefore(c, i === -1 || i === cells.length ? null : cells[i]);
     }
     deleteCell(i) {
-      const c = this.cells[i];
-      if (c) c.remove();
+      i = Math.trunc(Number(i)) || 0;
+      const cells = this.cells;
+      if (i === -1) {
+        if (cells.length) cells[cells.length - 1].remove();
+        return;
+      }
+      if (i < 0 || i >= cells.length) throw indexError();
+      cells[i].remove();
     }
   }
+  reflect(HTMLTableRowElement, ['align', 'vAlign', 'bgColor']);
   class HTMLTableCellElement extends HTMLElement {
     get cellIndex() {
       const r = this.parentNode;
-      return r && r.cells ? r.cells.indexOf(this) : -1;
+      return r && isHTML(r, 'tr') ? r.cells.indexOf(this) : -1;
     }
   }
+  reflect(HTMLTableCellElement, ['abbr', 'scope', 'headers', 'align', 'vAlign', 'bgColor', 'width', 'height', 'axis']);
+  reflect(HTMLTableCellElement, ['noWrap'], 'bool');
   reflect(HTMLTableCellElement, ['colSpan', 'rowSpan'], 'int');
   class SVGElement extends Element {
     get style() {
@@ -1883,13 +2119,14 @@
   const byTag = {
     label: HTMLLabelElement, link: HTMLLinkElement, style: HTMLStyleElement, meta: HTMLMetaElement, video: HTMLMediaElement, audio: HTMLMediaElement,
     details: HTMLDetailsElement, dialog: HTMLDialogElement, table: HTMLTableElement, tr: HTMLTableRowElement, td: HTMLTableCellElement, th: HTMLTableCellElement,
+    thead: HTMLTableSectionElement, tbody: HTMLTableSectionElement, tfoot: HTMLTableSectionElement, caption: HTMLTableCaptionElement,
   };
   const names = {
     HTMLDivElement: 'div', HTMLSpanElement: 'span', HTMLParagraphElement: 'p', HTMLBodyElement: 'body', HTMLHeadElement: 'head', HTMLHtmlElement: 'html',
     HTMLUListElement: 'ul', HTMLOListElement: 'ol', HTMLLIElement: 'li', HTMLHeadingElement: 'h1', HTMLPreElement: 'pre', HTMLBRElement: 'br', HTMLHRElement: 'hr',
     HTMLFieldSetElement: 'fieldset', HTMLLegendElement: 'legend', HTMLOutputElement: 'output', HTMLProgressElement: 'progress', HTMLSlotElement: 'slot',
     HTMLTitleElement: 'title', HTMLBaseElement: 'base', HTMLPictureElement: 'picture', HTMLSourceElement: 'source', HTMLObjectElement: 'object', HTMLEmbedElement: 'embed',
-    HTMLTableSectionElement: 'tbody', HTMLTableCaptionElement: 'caption', HTMLMapElement: 'map', HTMLAreaElement: 'area', HTMLQuoteElement: 'blockquote', HTMLTimeElement: 'time',
+    HTMLMapElement: 'map', HTMLAreaElement: 'area', HTMLQuoteElement: 'blockquote', HTMLTimeElement: 'time',
     HTMLDataElement: 'data', HTMLMenuElement: 'menu', HTMLDListElement: 'dl', HTMLUnknownElement: 'x-unknown',
   };
   for (const k in names) {
@@ -1899,11 +2136,13 @@
     if (!byTag[names[k]]) byTag[names[k]] = C;
   }
   byTag.area = HTMLAnchorElement;
+  reflect(g.HTMLObjectElement, ['data'], 'url');
+  reflect(g.HTMLObjectElement, ['type', 'name', 'width', 'height', 'useMap']);
   Object.assign(g, {
     HTMLAnchorElement, HTMLImageElement, HTMLInputElement, HTMLTextAreaElement, HTMLSelectElement, HTMLOptionElement, HTMLButtonElement, HTMLFormElement,
     HTMLLabelElement, HTMLTemplateElement, HTMLScriptElement, HTMLIFrameElement, HTMLCanvasElement, HTMLLinkElement, HTMLStyleElement, HTMLMetaElement,
     HTMLMediaElement, HTMLVideoElement: HTMLMediaElement, HTMLAudioElement: HTMLMediaElement, HTMLDetailsElement, HTMLDialogElement, HTMLTableElement,
-    HTMLTableRowElement, HTMLTableCellElement, SVGElement, SVGSVGElement: SVGElement, SVGGraphicsElement: SVGElement,
+    HTMLTableRowElement, HTMLTableCellElement, HTMLTableSectionElement, HTMLTableCaptionElement, SVGElement, SVGSVGElement: SVGElement, SVGGraphicsElement: SVGElement,
   });
 
   // __make wraps a node of Go.
@@ -1917,7 +2156,7 @@
     if (kind === 'document') C = N.type(n) === 9 ? Document : DocumentFragment;
     const o = Object.create(C.prototype);
     hidden(o, H, n);
-    return o;
+    return kind === 'form' ? formProxy(o) : o;
   });
 
   // ---- the document ----
@@ -2034,7 +2273,7 @@
       return this.documentElement;
     }
     get forms() {
-      return collection(this.getElementsByTagName('form'));
+      return namedCollection(this.getElementsByTagName('form'));
     }
     get images() {
       return collection(this.getElementsByTagName('img'));
@@ -2406,8 +2645,9 @@
     postMessage(data) {
       g.setTimeout(() => __dispatch(g, 'message', { data, origin: g.origin, source: g }), 0);
     },
-    getComputedStyle(el) {
-      return el && el.style ? el.style : styleOf(document.createElement('div'));
+    getComputedStyle(el, pseudo) {
+      if (!el || el[H] === undefined || N.type(el[H]) !== 1) throw new TypeError('getComputedStyle needs an Element');
+      return computedOf(el, pseudo);
     },
     matchMedia(q) {
       q = String(q);
