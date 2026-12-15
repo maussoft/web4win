@@ -88,7 +88,10 @@ func (l *layouter) scrollBoxes(rb *Box, pageMap affine) []*scroller {
 	walk = func(b *Box, parent int) {
 		for _, k := range b.kids {
 			p := parent
-			if k.node != nil && k.node.Type == html.ElementNode && k.pseudo == "" && scrolls(k) && len(k.colFrags) == 0 && len(k.tfFrags) == 0 {
+			// One box of an element scrolls, not also a box in it of
+			// the same element.
+			same := parent >= 0 && out[parent].box.node == k.node
+			if k.node != nil && k.node.Type == html.ElementNode && k.pseudo == "" && !same && scrolls(k) && len(k.colFrags) == 0 && len(k.tfFrags) == 0 {
 				s := &scroller{box: k, parent: parent, scale: l.scale}
 				s.lo, s.hi, s.lin = scrollRange(k, pageMap)
 				p = len(out)
@@ -99,14 +102,19 @@ func (l *layouter) scrollBoxes(rb *Box, pageMap affine) []*scroller {
 	}
 	walk(rb, -1)
 	for _, s := range out {
-		want := l.doc.boxScroll(s.box.node)
-		at := Point{
-			math.Round(max(s.lo.X, min(want.X*s.scale, s.hi.X))),
-			math.Round(max(s.lo.Y, min(want.Y*s.scale, s.hi.Y))),
-		}
-		s.moveTo(at)
+		s.moveTo(s.wanted(l.doc))
 	}
 	return out
+}
+
+// wanted returns where document d wants s scrolled to, as far as it
+// scrolls, in device pixels.
+func (s *scroller) wanted(d *Document) Point {
+	w := d.boxScroll(s.box.node)
+	return Point{
+		math.Round(max(s.lo.X, min(w.X*s.scale, s.hi.X))),
+		math.Round(max(s.lo.Y, min(w.Y*s.scale, s.hi.Y))),
+	}
 }
 
 // moveTo moves the content of s to where it is scrolled to at.
@@ -160,7 +168,8 @@ func scrollRange(b *Box, pageMap affine) (lo, hi Point, lin affine) {
 
 // contentExtent returns the box around the content of scroll container
 // b, in its content frame: the boxes in it and their lines, without those
-// positioned against a box outside it. It is false when it has none.
+// positioned against a box outside it and the legend of a fieldset. It is
+// false when it has none.
 func contentExtent(b *Box) (Rect, bool) {
 	var ext Rect
 	have := false
@@ -192,7 +201,7 @@ func contentExtent(b *Box) (Rect, bool) {
 			add(r)
 		}
 		for _, c := range k.kids {
-			if c.clamped || c.kind == kText || escapes(c, b) {
+			if c.clamped || c.kind == kText || escapes(c, b) || renderedLegend(b, c) {
 				continue
 			}
 			if c.kind != kInline {
@@ -223,7 +232,7 @@ func escapes(k, s *Box) bool {
 
 // scrollContent moves the content of scroll container s by dx, dy in its
 // content frame, but not s itself, nor the boxes in it that are
-// positioned against a box outside it.
+// positioned against a box outside it, nor the legend of a fieldset.
 func scrollContent(s *Box, dx, dy float64) {
 	x, y, sx, sr, sy := s.x, s.y, s.staticX, s.staticR, s.staticY
 	base, last := s.baseline, s.lastBase
@@ -241,7 +250,7 @@ func scrollContent(s *Box, dx, dy float64) {
 	var back func(b *Box)
 	back = func(b *Box) {
 		for _, k := range b.kids {
-			if escapes(k, s) {
+			if escapes(k, s) || b == s && renderedLegend(s, k) {
 				shift(k, -dx, -dy)
 				continue
 			}
@@ -451,11 +460,7 @@ func (pg *Page) Repaint() *Page {
 	pg.l = nil
 	unstick(rb)
 	for _, s := range pg.scr {
-		want := l.doc.boxScroll(s.box.node)
-		s.moveTo(Point{
-			math.Round(max(s.lo.X, min(want.X*s.scale, s.hi.X))),
-			math.Round(max(s.lo.Y, min(want.Y*s.scale, s.hi.Y))),
-		})
+		s.moveTo(s.wanted(l.doc))
 	}
 	l.stickyOffsets(rb)
 	np := &Page{Doc: pg.Doc, anchors: map[string]float64{}, Background: pg.Background, canvas: pg.canvas, plain: true}

@@ -260,3 +260,18 @@ func TestRepaintCanvas(t *testing.T) {
 		}
 	}
 }
+
+// The legend of a fieldset stays in its border as the fieldset scrolls.
+func TestScrollerFieldset(t *testing.T) {
+	d := ParseString(`<!doctype html><body style="margin:0"><fieldset id=s style="overflow:auto; height:50px; margin:0; padding:0; border:0">
+		<legend style="padding:0; height:10px; background:lime"></legend><div style="height:100px"></div></fieldset>`, "http://example.com/")
+	p := d.Render(fakeFonts{}, 400, 300, 1)
+	before, _ := fillOf(p, lime)
+	if len(p.Scrollers) != 1 || p.Scrollers[0].MinY != 0 || p.Scrollers[0].MaxY != 60 {
+		t.Fatalf("scrollers %+v", p.Scrollers)
+	}
+	p.Scrollers[0].ScrollTo(0, 30)
+	if after, _ := fillOf(p.Repaint(), lime); after != before {
+		t.Errorf("legend moved from %v to %v", before, after)
+	}
+}
