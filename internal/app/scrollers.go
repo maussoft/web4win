@@ -137,6 +137,29 @@ func (b *Browser) scrollerBar(x, y float64) (*engine.Scroller, float64, float64)
 	return nil, 0, 0
 }
 
+// OverBar tells whether x, y in the view is on the scroll bar of a scroll
+// container or a frame, where the mouse shows an arrow.
+func (b *Browser) OverBar(x, y float64) bool {
+	if s, _, _ := b.scrollerBar(x, y); s != nil {
+		return true
+	}
+	p := b.view.Page()
+	if p == nil {
+		return false
+	}
+	sx, sy := b.view.Scroll()
+	for f := p.FrameAt(x, y, sx, sy); f != nil; f = p.Outer(f) {
+		px, py := x+sx, y+sy
+		if f.Fixed {
+			px, py = x, y
+		}
+		if f.VBar.Contains(px, py) || f.HBar.Contains(px, py) {
+			return true
+		}
+	}
+	return false
+}
+
 // boxBarDown handles the left button going down on the scroll bar of a
 // scroll container at x, y in the view: on the thumb it starts dragging
 // it, beside it it scrolls a page toward the mouse. It reports whether it

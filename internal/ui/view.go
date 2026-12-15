@@ -75,7 +75,9 @@ type View struct {
 	// OnBar handles the left button going down (0), the mouse moving
 	// (1) and the button going up (2) at x, y on a scroll bar of a
 	// scroll container or a frame, and reports whether it did.
-	OnBar   func(what int, x, y float64) bool
+	OnBar func(what int, x, y float64) bool
+	// OverBar tells whether x, y is on such a scroll bar.
+	OverBar func(x, y float64) bool
 	eatChar bool // the scripts cancelled the key of the next WM_CHAR
 }
 
@@ -114,6 +116,9 @@ func (v *View) SetPage(p *engine.Page, keepScroll bool) {
 	if !v.Show(p, keepScroll) {
 		v.ClearEdits()
 		v.images.clear()
+	}
+	if v.hover != nil && v.OnHover != nil {
+		v.OnHover("")
 	}
 	v.hover, v.hoverCtl = nil, nil
 	v.syncEdits()
@@ -410,11 +415,15 @@ func (v *View) updateHover(pt win.POINT) {
 		return
 	}
 	x, y := float64(pt.X), float64(pt.Y)
-	l := v.LinkAt(x, y)
-	c := v.ControlAt(x, y)
+	var l *engine.Link
+	var c *engine.Control
+	bar := v.OverBar != nil && v.OverBar(x, y)
+	if !bar {
+		l, c = v.LinkAt(x, y), v.ControlAt(x, y)
+	}
 	changed := (l == nil) != (v.hover == nil) || l != nil && v.hover != nil && l.URL != v.hover.URL
 	v.hover, v.hoverCtl = l, c
-	v.overText = l == nil && c == nil && v.OverText(x, y)
+	v.overText = l == nil && c == nil && !bar && v.OverText(x, y)
 	if changed && v.OnHover != nil {
 		if l != nil {
 			v.OnHover(l.URL)

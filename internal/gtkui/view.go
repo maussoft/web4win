@@ -155,7 +155,10 @@ func (v *view) SetPage(p *engine.Page, keepScroll bool) {
 	if !v.Show(p, keepScroll) {
 		v.ClearEdits()
 	}
-	v.hover = nil
+	if v.hover != nil {
+		v.hover = nil
+		v.w.b.Hover("")
+	}
 	v.fields.sync()
 	v.w.redraw()
 }
@@ -332,11 +335,13 @@ func (v *view) FocusNode(n *html.Node) bool {
 func (v *view) updateHover(x, y float64) {
 	var l *engine.Link
 	var c *engine.Control
-	if x >= 0 && x < v.W && y >= 0 && y < v.H {
+	bar := x >= 0 && v.w.b.OverBar(x, y)
+	if x >= 0 && x < v.W && y >= 0 && y < v.H && !bar {
 		l, c = v.LinkAt(x, y), v.ControlAt(x, y)
 	}
 	cursor := "default"
 	switch {
+	case bar:
 	case l != nil || app.Clickable(c):
 		cursor = "pointer"
 	case c == nil && x >= 0 && v.OverText(x, y):

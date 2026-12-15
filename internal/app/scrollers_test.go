@@ -152,6 +152,9 @@ func TestBoxScrollBar(t *testing.T) {
 		t.Fatalf("bars %v %v", in.VBar, in.HBar)
 	}
 	th := in.VThumb
+	if !f.OverBar(th.X+1, th.Y+1) || f.OverBar(th.X-2, th.Y+1) {
+		t.Error("the mouse is not over the bar where it is")
+	}
 	if !f.BarDown(th.X+th.W/2, th.Y+th.H/2) || !f.BarDrag(th.X+th.W/2, th.Y+th.H/2+10) || !f.BarUp() {
 		t.Fatal("the thumb did not drag")
 	}
