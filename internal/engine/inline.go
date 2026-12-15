@@ -1389,7 +1389,11 @@ func (l *layouter) itemize(b *Box, measure bool) []item {
 			} else {
 				// Its text is laid out as any, in its own style, with the
 				// white space of white-space: pre.
-				tst := l.markerStyle(st, mb.markerSt == nil, 1)
+				part := 1
+				if shape {
+					part = 3
+				}
+				tst := l.markerStyle(st, mb.markerSt == nil, part)
 				in := z.in
 				z.in = iso
 				z.walk(&Box{kind: kText, st: tst, parent: iso, text: t, cssHeight: -1, colSpan: 1, rowSpan: 1})
@@ -4018,13 +4022,20 @@ type markerKey struct {
 
 // markerStyle returns a style of the marker in style st, kept for the
 // next layouts: part 0 of the isolate it is in, 1 of its text, 2 of the
-// line of an outside marker. With ua, st is that of the list item, as no
+// line of an outside marker, 3 of the text of a bullet, which is drawn as
+// a shape, not spaced as text. With ua, st is that of the list item, as no
 // rule styles its ::marker: the properties of ::marker in the UA style
 // sheet are set here, so that no style is made for each marker.
 func (l *layouter) markerStyle(st *Style, ua bool, part int) *Style {
 	k := markerKey{st, ua, part}
 	if c := l.markerSts[k]; c != nil {
 		return c
+	}
+	if part == 3 {
+		c := *l.markerStyle(st, ua, 1)
+		c.LetterSpacing, c.WordSpacing = 0, 0
+		l.markerSts[k] = &c
+		return &c
 	}
 	c := st.inherit()
 	switch part {

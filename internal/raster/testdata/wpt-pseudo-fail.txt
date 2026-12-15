@@ -19,14 +19,12 @@ css/css-pseudo/grammar-error-001.html
 css/css-pseudo/marker-content-008.tentative.html
 css/css-pseudo/marker-content-012.html
 css/css-pseudo/marker-content-017.html
-css/css-pseudo/marker-letter-spacing.html
 css/css-pseudo/marker-line-break.html
 css/css-pseudo/marker-overflow-wrap.html
 css/css-pseudo/marker-text-combine-upright-002.html
 css/css-pseudo/marker-text-combine-upright.html
 css/css-pseudo/marker-text-decoration-skip-ink.html
 css/css-pseudo/marker-word-break.html
-css/css-pseudo/marker-word-spacing.html
 css/css-pseudo/placeholder-excluded-properties.html
 css/css-pseudo/slider/slider-fill-001.html
 css/css-pseudo/slider/slider-fill-002.html
