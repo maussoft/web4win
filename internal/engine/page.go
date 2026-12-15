@@ -311,11 +311,27 @@ type Page struct {
 	// frame they are in.
 	Frames  []FrameView
 	anchors map[string]float64
+	// anchorNodes holds the elements of the anchors.
+	anchorNodes map[string]*html.Node
 	// elems holds where the elements were painted, in the order they
 	// were, and elemIndex their place in it; see ElementRect.
 	elems     []elemRect
 	elemIndex map[*html.Node]int
 	boxes     *Box
+	// Scrollers holds the scroll containers on the page, those in frames
+	// after those of the page.
+	Scrollers []Scroller
+	scr       []*scroller  // those of the layout of the page
+	scrIndex  map[*Box]int // by box
+	// The layout that the boxes are of, for Repaint: plain when they are
+	// all in the frame of the screen.
+	l         *layouter
+	rootGroup bool
+	plain     bool
+	// clipOf holds the clip of each op, an index in clipRects or -1,
+	// see textClip.
+	clipOf    []int32
+	clipRects []Rect
 }
 
 // Anchor returns the position of the element with the id or name, for a
@@ -324,6 +340,10 @@ func (p *Page) Anchor(name string) (float64, bool) {
 	y, ok := p.anchors[name]
 	return y, ok
 }
+
+// AnchorElement returns the element with the id or name, for a URL
+// fragment, or nil.
+func (p *Page) AnchorElement(name string) *html.Node { return p.anchorNodes[name] }
 
 // LinkAt returns the link at a point; sx, sy is the scroll position.
 func (p *Page) LinkAt(x, y, sx, sy float64) *Link {

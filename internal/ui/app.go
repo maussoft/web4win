@@ -245,15 +245,17 @@ func (a *App) events(start string) {
 	v.OnKey = a.b.Key
 	v.OnFocusField = a.b.FocusField
 	v.OnScroll = a.b.Scrolled
-	v.OnWheelFrame = a.b.ScrollFrame
-	v.OnFrameBar = func(what int, x, y float64) bool {
+	v.OnWheelAt = a.b.ScrollAt
+	v.OverBar = a.b.OverBar
+	v.OnScrollKey = a.b.ScrollKey
+	v.OnBar = func(what int, x, y float64) bool {
 		switch what {
 		case 0:
-			return a.b.FrameBarDown(x, y)
+			return a.b.BarDown(x, y)
 		case 1:
-			return a.b.FrameBarDrag(x, y)
+			return a.b.BarDrag(x, y)
 		}
-		return a.b.FrameBarUp()
+		return a.b.BarUp()
 	}
 }
 

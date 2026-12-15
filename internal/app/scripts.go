@@ -36,12 +36,31 @@ func (t *Tab) stopScripts() {
 	t.jsDirty = false
 }
 
-// layoutNow lays out the page now when scripts changed it, for scripts
-// that ask where things are.
+// layoutNow lays out the page now when scripts changed it, or paints it
+// when they scrolled a box, for scripts that ask where things are.
 func (t *Tab) layoutNow() {
-	if t.jsDirty && t.active() {
+	switch {
+	case !t.active():
+	case t.jsDirty:
 		t.b.Render(true)
+	case t.paintDue:
+		t.b.repaint()
 	}
+	t.paintDue = false
+}
+
+// repaintLater paints the page again soon, after scripts scrolled a box.
+func (t *Tab) repaintLater() {
+	if t.paintDue {
+		return
+	}
+	t.paintDue = true
+	t.b.win.Post(func() {
+		if t.paintDue && t.active() {
+			t.paintDue = false
+			t.b.repaint()
+		}
+	})
 }
 
 // scriptHost is what the scripts of a document have of the browser.
@@ -185,6 +204,53 @@ func (h *scriptHost) ScrollTo(x, y float64) {
 	}
 }
 
+// BoxScroll tells where scroll container n is scrolled to.
+func (h *scriptHost) BoxScroll(n *html.Node) (script.BoxScroll, bool) {
+	s := h.scroller(n)
+	if s == nil {
+		return script.BoxScroll{}, false
+	}
+	k := s.Scale()
+	return script.BoxScroll{X: s.X / k, Y: s.Y / k, MinX: s.MinX / k, MinY: s.MinY / k, MaxX: s.MaxX / k, MaxY: s.MaxY / k, W: s.R.W / k, H: s.R.H / k}, true
+}
+
+// ScrollBox scrolls scroll container n. The page is painted again later,
+// or when the scripts ask where things are.
+func (h *scriptHost) ScrollBox(n *html.Node, x, y float64) {
+	s := h.scroller(n)
+	if s == nil {
+		return
+	}
+	k := s.Scale()
+	if s.ScrollTo(x*k, y*k) {
+		h.t.repaintLater()
+		h.t.boxScrolled(n)
+	}
+}
+
+// ScrollIntoView scrolls the scroll containers around n so that it shows
+// in each.
+func (h *scriptHost) ScrollIntoView(n *html.Node, top bool) {
+	if h.live() && h.t.active() {
+		h.t.layoutNow()
+		h.t.b.revealInBoxes(n, top)
+	}
+}
+
+// scroller returns the scroll container of element n on the page shown,
+// laid out and painted first, or nil.
+func (h *scriptHost) scroller(n *html.Node) *engine.Scroller {
+	t := h.t
+	if !h.live() || !t.active() || n == nil {
+		return nil
+	}
+	t.layoutNow()
+	if p := t.b.view.Page(); p != nil {
+		return p.ScrollerOf(n)
+	}
+	return nil
+}
+
 func (h *scriptHost) Rect(n *html.Node) (x, y, w, hh float64, ok bool) {
 	t := h.t
 	if !h.live() || !t.active() {
@@ -240,6 +306,7 @@ func (b *Browser) mouseInit(x, y float64, ctrl, shift bool, button int) map[stri
 // viewport: the scripts of the page hear of it first, and then does what
 // the page does, unless they cancel it.
 func (b *Browser) Click(n *html.Node, x, y float64, ctrl, shift bool, then func()) {
+	b.keyBox = n
 	t := b.cur
 	if t == nil || t.js == nil || n == nil {
 		then()

@@ -72,6 +72,27 @@ type FontHost interface {
 	Fonts() engine.FontSource
 }
 
+// ScrollHost is a Host whose page has scroll containers that scripts
+// scroll.
+type ScrollHost interface {
+	// BoxScroll returns where scroll container n is scrolled to, how far
+	// it scrolls and the size of its scrollport, in CSS pixels; false
+	// when n is none.
+	BoxScroll(n *html.Node) (BoxScroll, bool)
+	// ScrollBox scrolls scroll container n to x, y in CSS pixels.
+	ScrollBox(n *html.Node, x, y float64)
+	// ScrollIntoView scrolls the scroll containers that n is in so that
+	// it shows: its top at their top, or its bottom at their bottom.
+	ScrollIntoView(n *html.Node, top bool)
+}
+
+// BoxScroll is where a scroll container is scrolled to, X and Y from where
+// it starts, how far it scrolls each way, and the size of its
+// scrollport, W by H.
+type BoxScroll struct {
+	X, Y, MinX, MinY, MaxX, MaxY, W, H float64
+}
+
 // CanvasHost is a Host that shows what scripts drew on a canvas without
 // laying out the page again.
 type CanvasHost interface {

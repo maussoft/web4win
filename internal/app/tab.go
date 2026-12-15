@@ -73,6 +73,12 @@ type Tab struct {
 	jsW     float64      // the size of the viewport the scripts know, in CSS pixels
 	jsH     float64
 	jsSaw   bool // that they know of a scroll
+	// boxSaw holds the scroll containers that scrolled since the scripts
+	// heard of it.
+	boxSaw map[*html.Node]bool
+	// paintDue tells that scripts scrolled a box, and the page is to be
+	// painted again.
+	paintDue bool
 	// frameSeq counts the pages loaded in each frame, so that only the
 	// last one shows.
 	frameSeq map[*html.Node]int

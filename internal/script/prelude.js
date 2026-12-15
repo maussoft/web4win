@@ -1054,6 +1054,31 @@
     const r = N.rect(el[H]);
     return r ? new DOMRect(r[0], r[1], r[2], r[3]) : new DOMRect(0, 0, 0, 0);
   };
+  // scrollElement scrolls element el to x, y, or by them, as its scrollTo
+  // and scrollBy do; the root and the body scroll the window.
+  const scrollElement = (el, x, y, by) => {
+    if (typeof x === 'object' && x !== null) {
+      y = x.top;
+      x = x.left;
+    }
+    if (el === document.documentElement || el === document.body) {
+      if (by) g.scrollBy(+x || 0, +y || 0);
+      else g.scrollTo(x === undefined ? g.scrollX : +x || 0, y === undefined ? g.scrollY : +y || 0);
+      return;
+    }
+    const s = N.boxScroll(el[H]);
+    if (!s) return;
+    let nx = x === undefined ? 0 : +x || 0;
+    let ny = y === undefined ? 0 : +y || 0;
+    if (by) {
+      nx += s[0];
+      ny += s[1];
+    } else {
+      if (x === undefined) nx = s[0];
+      if (y === undefined) ny = s[1];
+    }
+    N.scrollBox(el[H], nx, ny);
+  };
 
   // The prefix and the local name of an element: only those that
   // createElementNS made have a prefix, kept in the name.
@@ -1218,27 +1243,47 @@
       return list(r ? [rectOf(this)] : []);
     }
     scrollIntoView(opt) {
+      const top = opt !== false && !(opt && typeof opt === 'object' && opt.block === 'end');
+      N.scrollIntoView(this[H], top);
       const r = N.rect(this[H]);
-      if (r) g.scrollTo(g.scrollX, g.scrollY + r[1] - (opt === false ? g.innerHeight - r[3] : 0));
+      if (r) g.scrollTo(g.scrollX, g.scrollY + r[1] - (top ? 0 : g.innerHeight - r[3]));
     }
-    scrollTo() {}
-    scrollBy() {}
-    scroll() {}
+    scrollTo(x, y) {
+      scrollElement(this, x, y, false);
+    }
+    scrollBy(x, y) {
+      scrollElement(this, x, y, true);
+    }
+    scroll(x, y) {
+      scrollElement(this, x, y, false);
+    }
     get scrollTop() {
-      return this === document.documentElement || this === document.body ? g.scrollY : 0;
+      if (this === document.documentElement || this === document.body) return g.scrollY;
+      const s = N.boxScroll(this[H]);
+      return s ? s[1] : 0;
     }
     set scrollTop(v) {
       if (this === document.documentElement || this === document.body) g.scrollTo(g.scrollX, v);
+      else scrollElement(this, { top: v }, undefined, false);
     }
     get scrollLeft() {
-      return 0;
+      if (this === document.documentElement || this === document.body) return g.scrollX;
+      const s = N.boxScroll(this[H]);
+      return s ? s[0] : 0;
     }
-    set scrollLeft(v) {}
+    set scrollLeft(v) {
+      if (this === document.documentElement || this === document.body) g.scrollTo(v, g.scrollY);
+      else scrollElement(this, { left: v }, undefined, false);
+    }
     get clientWidth() {
-      return this === document.documentElement ? g.innerWidth : Math.round(rectOf(this).width);
+      if (this === document.documentElement) return g.innerWidth;
+      const s = N.boxScroll(this[H]);
+      return Math.round(s ? s[6] : rectOf(this).width);
     }
     get clientHeight() {
-      return this === document.documentElement ? g.innerHeight : Math.round(rectOf(this).height);
+      if (this === document.documentElement) return g.innerHeight;
+      const s = N.boxScroll(this[H]);
+      return Math.round(s ? s[7] : rectOf(this).height);
     }
     get clientTop() {
       return 0;
@@ -1247,10 +1292,13 @@
       return 0;
     }
     get scrollWidth() {
-      return this.clientWidth;
+      const s = this === document.documentElement || this === document.body ? null : N.boxScroll(this[H]);
+      return s ? Math.round(s[6] + s[4] - s[2]) : this.clientWidth;
     }
     get scrollHeight() {
-      return this === document.documentElement || this === document.body ? Math.max(g.innerHeight, Math.round(rectOf(this).height)) : this.clientHeight;
+      if (this === document.documentElement || this === document.body) return Math.max(g.innerHeight, Math.round(rectOf(this).height));
+      const s = N.boxScroll(this[H]);
+      return s ? Math.round(s[7] + s[5] - s[3]) : this.clientHeight;
     }
     get shadowRoot() {
       return null;

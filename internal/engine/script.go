@@ -187,7 +187,7 @@ type elemRect struct {
 	node  *html.Node
 	r     Rect
 	fixed bool
-	clip  *Rect // where it shows, in a frame
+	clip  *Rect // where it shows, in a frame or a box that clips
 }
 
 // placeElement records where an element is painted, see ElementRect.
@@ -204,6 +204,15 @@ func (p *Page) placeElement(n *html.Node, r Rect, fixed bool) {
 	}
 	p.elemIndex[n] = len(p.elems)
 	p.elems = append(p.elems, elemRect{node: n, r: r, fixed: fixed})
+}
+
+// placeElementIn is placeElement for an element that shows in clip only.
+func (p *Page) placeElementIn(n *html.Node, r Rect, fixed bool, clip Rect) {
+	_, was := p.elemIndex[n]
+	p.placeElement(n, r, fixed)
+	if !was {
+		p.elems[len(p.elems)-1].clip = &clip
+	}
 }
 
 // joinRects joins two rectangles, of which one may be empty.

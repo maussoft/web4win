@@ -17,26 +17,7 @@ import (
 
 // Frames: a link or form in a frame loads its page in that frame, or in
 // the one its target names, and the wheel scrolls the frame under the
-// mouse before the page.
-
-// ScrollFrame scrolls the frame at x, y in the view by dx, dy, or the
-// frame around it when that one cannot scroll that way. It reports
-// whether a frame scrolled; the page scrolls when none did.
-func (b *Browser) ScrollFrame(x, y, dx, dy float64) bool {
-	p := b.view.Page()
-	if p == nil || b.cur == nil {
-		return false
-	}
-	sx, sy := b.view.Scroll()
-	for f := p.FrameAt(x, y, sx, sy); f != nil; f = p.Outer(f) {
-		if f.ScrollTo(f.SX+dx, f.SY+dy) {
-			b.Render(true)
-			b.cur.frameScrolled(f.Doc)
-			return true
-		}
-	}
-	return false
-}
+// mouse before the page, see ScrollAt.
 
 // frameScrolled tells the scripts that a frame scrolled.
 func (t *Tab) frameScrolled(doc *engine.Document) {
@@ -210,7 +191,7 @@ func (t *Tab) frameToFragment(el *html.Node, frag string) {
 		return
 	}
 	if f.ScrollTo(f.SX, y) {
-		t.b.Render(true)
+		t.b.repaint()
 	}
 }
 
@@ -266,22 +247,28 @@ func (t *Tab) docURL(n *html.Node) string {
 	return t.currentURL()
 }
 
-// frameDrag is the thumb of a scroll bar of a frame that the mouse drags.
+// frameDrag is the thumb of a scroll bar of a frame or a scroll container
+// that the mouse drags.
 type frameDrag struct {
 	elem     *html.Node
+	box      bool // of a scroll container
 	vertical bool
 	from     float64 // where the mouse went down, along the bar
 	start    float64 // where the frame was scrolled to then
 	per      float64 // how far it scrolls for a pixel of the mouse
 }
 
-// FrameBarDown handles the left button going down at x, y in the view: on
-// the scroll bar of a frame it starts dragging the thumb, or scrolls a
-// page toward the mouse beside it. It reports whether it was on a bar.
-func (b *Browser) FrameBarDown(x, y float64) bool {
+// BarDown handles the left button going down at x, y in the view: on the
+// scroll bar of a scroll container or a frame it starts dragging the
+// thumb, or scrolls a page toward the mouse beside it. It reports whether
+// it was on a bar.
+func (b *Browser) BarDown(x, y float64) bool {
 	p := b.view.Page()
 	if p == nil {
 		return false
+	}
+	if b.boxBarDown(x, y) {
+		return true
 	}
 	sx, sy := b.view.Scroll()
 	for f := p.FrameAt(x, y, sx, sy); f != nil; f = p.Outer(f) {
@@ -294,14 +281,14 @@ func (b *Browser) FrameBarDown(x, y float64) bool {
 			if f.VThumb.Contains(px, py) {
 				b.drag = &frameDrag{elem: f.Elem, vertical: true, from: py, start: f.SY, per: f.MaxY / max(1, f.VBar.H-f.VThumb.H)}
 			} else if step := f.R.H * 0.9; py < f.VThumb.Y && f.ScrollTo(f.SX, f.SY-step) || py >= f.VThumb.Y && f.ScrollTo(f.SX, f.SY+step) {
-				b.Render(true)
+				b.repaint()
 			}
 			return true
 		case f.HBar.Contains(px, py):
 			if f.HThumb.Contains(px, py) {
 				b.drag = &frameDrag{elem: f.Elem, from: px, start: f.SX, per: f.MaxX / max(1, f.HBar.W-f.HThumb.W)}
 			} else if step := f.R.W * 0.9; px < f.HThumb.X && f.ScrollTo(f.SX-step, f.SY) || px >= f.HThumb.X && f.ScrollTo(f.SX+step, f.SY) {
-				b.Render(true)
+				b.repaint()
 			}
 			return true
 		}
@@ -309,12 +296,16 @@ func (b *Browser) FrameBarDown(x, y float64) bool {
 	return false
 }
 
-// FrameBarDrag moves the thumb that the mouse drags to x, y in the view.
-// It reports whether it drags one.
-func (b *Browser) FrameBarDrag(x, y float64) bool {
+// BarDrag moves the thumb that the mouse drags to x, y in the view. It
+// reports whether it drags one.
+func (b *Browser) BarDrag(x, y float64) bool {
 	d := b.drag
 	if d == nil {
 		return false
+	}
+	if d.box {
+		b.boxBarDrag(d, x, y)
+		return true
 	}
 	f := b.frameView(d.elem)
 	if f == nil {
@@ -332,13 +323,13 @@ func (b *Browser) FrameBarDrag(x, y float64) bool {
 		moved = f.ScrollTo(d.start+(x+sx-d.from)*d.per, f.SY)
 	}
 	if moved {
-		b.Render(true)
+		b.repaint()
 	}
 	return true
 }
 
-// FrameBarUp ends the drag of a thumb, and reports whether there was one.
-func (b *Browser) FrameBarUp() bool {
+// BarUp ends the drag of a thumb, and reports whether there was one.
+func (b *Browser) BarUp() bool {
 	was := b.drag != nil
 	b.drag = nil
 	return was

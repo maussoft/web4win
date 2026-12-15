@@ -83,6 +83,7 @@ func (l *layouter) stick(b *Box) {
 	if dx != 0 || dy != 0 {
 		shift(b, dx, dy)
 	}
+	b.stuck = Point{dx, dy}
 }
 
 // scrolls tells that a box is a scroll container: it clips its overflow

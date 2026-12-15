@@ -543,6 +543,45 @@ func (p *Page) install() {
 		p.host.ScrollTo(x, y)
 		return goja.Undefined()
 	})
+	set("boxScroll", func(c goja.FunctionCall) goja.Value {
+		sh, ok := p.host.(ScrollHost)
+		if !ok {
+			return goja.Null()
+		}
+		if p.dirty || p.framesDirty {
+			p.flush()
+		}
+		b, ok := sh.BoxScroll(must(c, 0))
+		if !ok {
+			return goja.Null()
+		}
+		return vm.NewArray(b.X, b.Y, b.MinX, b.MinY, b.MaxX, b.MaxY, b.W, b.H)
+	})
+	set("scrollBox", func(c goja.FunctionCall) goja.Value {
+		if sh, ok := p.host.(ScrollHost); ok {
+			x, y := c.Argument(1).ToFloat(), c.Argument(2).ToFloat()
+			if math.IsNaN(x) {
+				x = 0
+			}
+			if math.IsNaN(y) {
+				y = 0
+			}
+			if p.dirty || p.framesDirty {
+				p.flush()
+			}
+			sh.ScrollBox(must(c, 0), x, y)
+		}
+		return goja.Undefined()
+	})
+	set("scrollIntoView", func(c goja.FunctionCall) goja.Value {
+		if sh, ok := p.host.(ScrollHost); ok {
+			if p.dirty || p.framesDirty {
+				p.flush()
+			}
+			sh.ScrollIntoView(must(c, 0), c.Argument(1).ToBoolean())
+		}
+		return goja.Undefined()
+	})
 	set("matchMedia", func(c goja.FunctionCall) goja.Value {
 		w, h, _, _ := p.host.Viewport()
 		return vm.ToValue(css.MatchMedia(str(c, 0), css.MediaEnv{Width: w, Height: h}))

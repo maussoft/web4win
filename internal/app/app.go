@@ -35,7 +35,8 @@ type Browser struct {
 	closed  []fetch.Request // of closed tabs, to open again
 	ctxTab  *Tab            // of the tab menu
 
-	drag      *frameDrag // see FrameBarDown
+	drag      *frameDrag // see BarDown
+	keyBox    *html.Node // the element clicked last, whose box the keys scroll
 	inField   bool       // a text field of the page reports a key, see Key
 	clearLate bool       // and the scripts changed the values meanwhile
 }
@@ -166,7 +167,7 @@ func (b *Browser) Render(keepScroll bool) {
 		return
 	}
 	b.view.FlushEdits()
-	t.jsDirty = false
+	t.jsDirty, t.paintDue = false, false
 	w, h := b.view.Size()
 	if w <= 0 || h <= 0 {
 		return
@@ -221,6 +222,9 @@ func (b *Browser) scrollToFragment(frag string) {
 		return
 	}
 	name, _ := url.PathUnescape(frag)
+	if n := b.view.Page().AnchorElement(name); n != nil {
+		b.revealInBoxes(n, true)
+	}
 	if y, ok := b.view.Page().Anchor(name); ok {
 		b.view.ScrollTo(y)
 	} else if name == "top" {

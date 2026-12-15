@@ -166,8 +166,12 @@ type Document struct {
 	// frames are scrolled to, in CSS pixels; both by frame element.
 	navs        map[*html.Node]*Document
 	frameScroll map[*html.Node]Point
+	// boxScrolls holds where scroll containers are scrolled to, see
+	// SetBoxScroll.
+	boxScrolls map[*html.Node]Point
 	// FrameScrollbars draws scroll bars in frames whose document does
-	// not fit, as the app does; the reftests show frames without them.
+	// not fit, and over scroll containers that the user scrolls, as the
+	// app does; the reftests show them without.
 	FrameScrollbars bool
 }
 
@@ -560,6 +564,19 @@ func (p *Page) ReplaceCanvas(n *html.Node, img image.Image) bool {
 		}
 	}
 	d.canvases[n] = img
+	// A repaint paints it too, see Page.Repaint.
+	var walk func(b *Box)
+	walk = func(b *Box) {
+		if b.img == old {
+			b.img = img
+		}
+		for _, k := range b.kids {
+			walk(k)
+		}
+	}
+	if p.boxes != nil {
+		walk(p.boxes)
+	}
 	return true
 }
 

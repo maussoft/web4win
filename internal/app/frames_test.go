@@ -110,7 +110,7 @@ func TestFrameScrolls(t *testing.T) {
 	if !bar {
 		t.Error("the frame has no scroll bar")
 	}
-	if !f.ScrollFrame(100, 100, 0, 120) {
+	if !f.ScrollAt(100, 100, 0, 120) {
 		t.Fatal("the wheel did not scroll the frame")
 	}
 	if fr := f.frame(); fr.SY != 120 || f.v.SY != 0 {
@@ -120,33 +120,33 @@ func TestFrameScrolls(t *testing.T) {
 	if l := f.v.Page().LinkAt(10, 5, 0, 0); l != nil && engine.Attr(l.Node, "id") == "here" {
 		t.Error("the link of the frame did not scroll away")
 	}
-	f.ScrollFrame(100, 100, 0, 1e6)
+	f.ScrollAt(100, 100, 0, 1e6)
 	if fr := f.frame(); fr.SY != fr.MaxY {
 		t.Errorf("the frame scrolled to %v of %v", fr.SY, fr.MaxY)
 	}
 	// At the end the page scrolls.
-	if f.ScrollFrame(100, 100, 0, 50) {
+	if f.ScrollAt(100, 100, 0, 50) {
 		t.Error("a frame at its end scrolled")
 	}
 	// Outside the frame nothing does.
-	if f.ScrollFrame(600, 400, 0, 50) {
+	if f.ScrollAt(600, 400, 0, 50) {
 		t.Error("the wheel scrolled a frame it is not over")
 	}
 	// The thumb of the bar drags, and a click beside it pages.
 	f.frame().ScrollTo(0, 0)
 	f.Render(true)
 	th := f.frame().VThumb
-	if !f.FrameBarDown(th.X+th.W/2, th.Y+th.H/2) || !f.FrameBarDrag(th.X+th.W/2, th.Y+th.H/2+20) || !f.FrameBarUp() {
+	if !f.BarDown(th.X+th.W/2, th.Y+th.H/2) || !f.BarDrag(th.X+th.W/2, th.Y+th.H/2+20) || !f.BarUp() {
 		t.Fatal("the thumb does not drag")
 	}
 	if fr := f.frame(); fr.SY < 100 {
 		t.Errorf("dragging the thumb scrolled the frame to %v", fr.SY)
 	}
 	was := f.frame().SY
-	if !f.FrameBarDown(th.X+th.W/2, 195) || f.frame().SY <= was {
+	if !f.BarDown(th.X+th.W/2, 195) || f.frame().SY <= was {
 		t.Errorf("a click on the bar scrolled the frame from %v to %v", was, f.frame().SY)
 	}
-	if f.FrameBarUp() || f.FrameBarDown(100, 100) {
+	if f.BarUp() || f.BarDown(100, 100) {
 		t.Error("the frame took a click beside its bar")
 	}
 }
@@ -241,7 +241,7 @@ func TestFrameRects(t *testing.T) {
 		return got == "true"
 	})
 	f.v.ScrollTo(30)
-	f.ScrollFrame(100, 100, 0, 10)
+	f.ScrollAt(100, 100, 0, 10)
 	got, err := f.cur.js.Eval(`var r = document.querySelector('iframe').contentDocument.getElementById('out').getBoundingClientRect(); r.top + ' ' + r.height`)
 	if err != nil || got != "10 20" {
 		t.Errorf("the rectangle of an element in the frame is %q, %v", got, err)
