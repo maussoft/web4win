@@ -78,7 +78,10 @@ type View struct {
 	OnBar func(what int, x, y float64) bool
 	// OverBar tells whether x, y is on such a scroll bar.
 	OverBar func(x, y float64) bool
-	eatChar bool // the scripts cancelled the key of the next WM_CHAR
+	// OnScrollKey scrolls the scroll container that a scroll key moves,
+	// and reports whether there was one.
+	OnScrollKey func(k app.ScrollKey, line float64) bool
+	eatChar     bool // the scripts cancelled the key of the next WM_CHAR
 }
 
 // editBox is a native edit control over a text field.
@@ -537,7 +540,11 @@ func (v *View) onScroll(p ui.WmScroll, vertical bool) {
 }
 
 func (v *View) onKey(p ui.WmKey) {
-	scroll := func(k app.ScrollKey) { v.scrollBy(v.KeyDelta(k, v.lineStep())) }
+	scroll := func(k app.ScrollKey) {
+		if v.OnScrollKey == nil || !v.OnScrollKey(k, v.lineStep()) {
+			v.scrollBy(v.KeyDelta(k, v.lineStep()))
+		}
+	}
 	switch p.VirtualKeyCode() {
 	case co.VK_DOWN:
 		scroll(app.KeyDown)

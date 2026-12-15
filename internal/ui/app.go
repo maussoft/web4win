@@ -247,6 +247,7 @@ func (a *App) events(start string) {
 	v.OnScroll = a.b.Scrolled
 	v.OnWheelAt = a.b.ScrollAt
 	v.OverBar = a.b.OverBar
+	v.OnScrollKey = a.b.ScrollKey
 	v.OnBar = func(what int, x, y float64) bool {
 		switch what {
 		case 0:

@@ -231,3 +231,29 @@ func TestFragmentInBox(t *testing.T) {
 		t.Errorf("inner at %v, outer at %v, page at %v", in.Y, out.Y, f.v.SY)
 	}
 }
+
+// The scroll keys move the box clicked last, then those around it, then
+// the page.
+func TestKeysScrollBox(t *testing.T) {
+	f := startBoxes(t)
+	f.cur.stopScripts()
+	if f.ScrollKey(KeyDown, 40) {
+		t.Error("a key scrolled a box before a click")
+	}
+	f.Click(f.v.ElementAt(10, 50), 10, 50, false, false, func() {})
+	if !f.ScrollKey(KeyDown, 40) || f.scroller("inner").Y != 40 {
+		t.Errorf("inner at %v after the down key", f.scroller("inner").Y)
+	}
+	f.ScrollKey(KeyEnd, 40)
+	if in := f.scroller("inner"); in.Y != 360 {
+		t.Errorf("inner at %v after end", in.Y)
+	}
+	f.ScrollKey(KeyPageDown, 40)
+	if in, out := f.scroller("inner"), f.scroller("outer"); in.Y != 360 || out.Y != 260 {
+		t.Errorf("inner at %v, outer at %v after page down", in.Y, out.Y)
+	}
+	f.ScrollKey(KeyHome, 40)
+	if in, out := f.scroller("inner"), f.scroller("outer"); in.Y != 0 || out.Y != 260 {
+		t.Errorf("inner at %v, outer at %v after home", in.Y, out.Y)
+	}
+}

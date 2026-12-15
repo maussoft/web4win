@@ -242,3 +242,48 @@ func (b *Browser) revealInBoxes(n *html.Node, top bool) {
 		b.scrollBox(s, x, y)
 	}
 }
+
+// ScrollKey scrolls the innermost scroll container around the element
+// clicked last that a scroll key moves, as browsers do, line being the
+// step of the arrow keys. It reports whether one scrolled; the page
+// scrolls when none did.
+func (b *Browser) ScrollKey(k ScrollKey, line float64) bool {
+	p := b.view.Page()
+	if p == nil || b.keyBox == nil {
+		return false
+	}
+	for a := b.keyBox; a != nil; a = a.Parent {
+		s := p.ScrollerOf(a)
+		if s == nil {
+			continue
+		}
+		dx, dy := boxKeyDelta(s, k, line)
+		if s.ScrollBy(dx, dy) {
+			return b.scrollBox(s, s.X+dx, s.Y+dy)
+		}
+	}
+	return false
+}
+
+// boxKeyDelta returns how far key k scrolls scroll container s.
+func boxKeyDelta(s *engine.Scroller, k ScrollKey, line float64) (dx, dy float64) {
+	switch k {
+	case KeyUp:
+		return 0, -line
+	case KeyDown:
+		return 0, line
+	case KeyLeft:
+		return -line, 0
+	case KeyRight:
+		return line, 0
+	case KeyPageUp:
+		return 0, min(-line, line-s.R.H)
+	case KeyPageDown:
+		return 0, max(line, s.R.H-line)
+	case KeyHome:
+		return 0, s.MinY - s.Y
+	case KeyEnd:
+		return 0, s.MaxY - s.Y
+	}
+	return 0, 0
+}

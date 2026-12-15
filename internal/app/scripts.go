@@ -306,6 +306,7 @@ func (b *Browser) mouseInit(x, y float64, ctrl, shift bool, button int) map[stri
 // viewport: the scripts of the page hear of it first, and then does what
 // the page does, unless they cancel it.
 func (b *Browser) Click(n *html.Node, x, y float64, ctrl, shift bool, then func()) {
+	b.keyBox = n
 	t := b.cur
 	if t == nil || t.js == nil || n == nil {
 		then()

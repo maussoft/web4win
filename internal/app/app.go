@@ -36,6 +36,7 @@ type Browser struct {
 	ctxTab  *Tab            // of the tab menu
 
 	drag      *frameDrag // see BarDown
+	keyBox    *html.Node // the element clicked last, whose box the keys scroll
 	inField   bool       // a text field of the page reports a key, see Key
 	clearLate bool       // and the scripts changed the values meanwhile
 }

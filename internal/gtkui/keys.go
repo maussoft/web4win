@@ -98,7 +98,9 @@ func (w *Window) addKeys() {
 		return true
 	}
 	w.onScrollKey = func(_ uintptr, _ *glib.Variant, k uintptr) bool {
-		w.view.scrollBy(w.view.KeyDelta(app.ScrollKey(k), w.view.lineStep()))
+		if !w.b.ScrollKey(app.ScrollKey(k), w.view.lineStep()) {
+			w.view.scrollBy(w.view.KeyDelta(app.ScrollKey(k), w.view.lineStep()))
+		}
 		return true
 	}
 	all := gtk.NewShortcutController()
