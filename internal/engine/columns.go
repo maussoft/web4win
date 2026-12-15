@@ -32,10 +32,11 @@ type multicol struct {
 // columns are at the left of the container plus i times w + gap (from
 // the right in a right-to-left container).
 type colSet struct {
-	top, h float64
-	dx     float64 // how far the columns moved from the container
-	n      int     // the columns that have content
-	cols   int     // the columns, with those that only boxes go through
+	top, h   float64
+	dx       float64 // how far the columns moved from the container
+	n        int     // the columns that have content
+	cols     int     // the columns, with those that only boxes go through
+	gapAbove float64 // with column-wrap, the row gap above a row of columns that follows another
 }
 
 // colFrag is the piece of a block in one column: the part of it between
@@ -982,6 +983,7 @@ func (l *layouter) mcRows(b *Box, m *multicol, segs []mcSeg, cssH, avail float64
 	}
 	r := mcRows{discard: math.Inf(1)}
 	y := b.y
+	afterGap := false
 	for si := range segs {
 		seg := &segs[si]
 		last := si == len(segs)-1
@@ -1110,6 +1112,19 @@ func (l *layouter) mcRows(b *Box, m *multicol, segs []mcSeg, cssH, avail float64
 				}
 			}
 			set := colSet{top: y, h: h, n: s.filled(row), cols: len(row)}
+			if wrap && rowGap > 0 && len(m.sets) > 0 {
+				// A row in a slot after the first, or after a row
+				// and its gap.
+				if slotted {
+					k := (y - gridTop) / (avail + rowGap)
+					if k > 0.5 && math.Abs(k-math.Round(k))*(avail+rowGap) < mcEps*4 {
+						set.gapAbove = rowGap
+					}
+				} else if afterGap {
+					set.gapAbove = rowGap
+				}
+			}
+			afterGap = false
 			used := h // the height the row takes
 			// A single column of content is as high as that content,
 			// also where max-height alone limits the height.
@@ -1162,6 +1177,7 @@ func (l *layouter) mcRows(b *Box, m *multicol, segs []mcSeg, cssH, avail float64
 				y += room + rowGap
 			default:
 				y += h + rowGap
+				afterGap = true
 			}
 			from = starts[len(row)]
 		}

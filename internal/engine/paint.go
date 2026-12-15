@@ -1735,6 +1735,9 @@ func (p *painter) background(b *Box) {
 	if b.mcol != nil && len(b.colFrags) == 0 {
 		p.columnRules(b)
 	}
+	if b.kind == kGrid || b.kind == kFlex {
+		p.gapRules(b)
+	}
 }
 
 // legendBorders paints the borders of a fieldset with a rendered legend:

@@ -165,6 +165,7 @@ type Box struct {
 	trackGone, trackClip bool
 
 	gridLast *gridLayout  // the last layout of a grid container, for the grid areas of positioned boxes
+	flexGaps *flexGaps    // the last layout of a flex container, for its gap decorations
 	sg       *subgridInfo // what a subgrid inherits from its parent grid, nil when it is none
 	sgShim   [2]float64   // the room beside and above (or below) an item of a subgrid that lines up its baselines in the tracks of an ancestor grid
 
