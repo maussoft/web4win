@@ -320,6 +320,9 @@ func (p *painter) gapRules(b *Box) {
 	}
 	if f := p.piece; f != nil && len(b.colFrags) > 0 && b.lineT == nil && b.geoT == nil {
 		fragmentGaps(lines, f)
+		if kind == gapFlex && !b.st.Height.Auto && math.IsInf(f.brk, 1) {
+			keepHeight(lines, b.colFrags, r.H)
+		}
 	}
 	// They are in the overflow clip of the container, with its items.
 	if clips(b) {
@@ -420,6 +423,30 @@ func fragmentGaps(lines []*gapLine, f *colFrag) {
 			if g.ends[1] = nil; !g.short {
 				last.e = x1
 			}
+		}
+	}
+}
+
+// keepHeight lets the gaps down a flex container of a definite height
+// that reach its end in its last piece go on by what the breaks before
+// truncated, as the container keeps its height in browsers, though its
+// content moves up.
+func keepHeight(lines []*gapLine, frags []colFrag, size float64) {
+	lost := 0.0
+	for _, f := range frags {
+		if !math.IsInf(f.brk, 1) && f.brk > f.bottom {
+			lost += f.brk - f.bottom
+		}
+	}
+	if lost <= mcEps {
+		return
+	}
+	for _, g := range lines {
+		if !g.vert || g.gone || g.rev || len(g.segs) == 0 {
+			continue
+		}
+		if last := &g.segs[len(g.segs)-1]; math.Abs(last.e-size) <= mcEps && g.ends[1] == nil {
+			last.e += lost
 		}
 	}
 }
