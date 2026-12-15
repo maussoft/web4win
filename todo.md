@@ -13,7 +13,7 @@ runner to run scripts through internal/script first.
 
 Each suite runs as its own test (`TestWPTCSS2`, `TestWPTSelectors` and so
 on) with its own list of known failures in
-`internal/raster/testdata/wpt-*-fail.txt`. Counts are of v0.1.32.
+`internal/raster/testdata/wpt-*-fail.txt`. Counts are of v0.1.33.
 
 - **css/CSS2**: 5805 of 5860 pass.
   - [x] XHTML, bidi, collapsing borders, outlines, floats, clearance and

@@ -21,8 +21,7 @@ about 27 MB that needs nothing but Windows 10 or later.
   `document.write`; a DOM with events, forms, timers, `fetch` and
   `XMLHttpRequest` (with CORS), cookies without the HttpOnly ones, and
   `localStorage` for as long as the browser runs. A script gets 10 seconds
-  of time at once. No ES modules, no canvas drawing and no
-  `getComputedStyle` beyond the inline style.
+  of time at once. No ES modules and no canvas drawing.
 - CSS: the cascade with specificity and `!important`, inheritance, custom
   properties (`var()`), `calc()`, `min()`, `max()` and `clamp()`, media
   queries, `@import` and `@supports`.
