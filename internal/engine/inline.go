@@ -1845,8 +1845,13 @@ func (l *layouter) fitLines(b *Box, fl *floats, cut float64, fs *fitState) float
 	strutH := b.st.lineHeightPx(f.LineHeight())
 	y := b.y
 	for _, it := range items {
-		// An initial letter raised above the first line pushes it down.
+		// An initial letter raised above the first line pushes it
+		// down, and so does one before on the same side that it would
+		// overlap: the first line clears it (CSS Inline Layout 3, 7.6).
 		if it.kind == itFloat && it.box.pseudo == "first-letter" {
+			if it.box.st.InitialLetter[0] > 0 && fl != nil {
+				y = fl.letterClear(it.box, y)
+			}
 			y += it.box.st.letterPush
 			break
 		}

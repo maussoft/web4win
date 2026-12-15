@@ -10,7 +10,6 @@ css/css-inline/initial-letter/initial-letter-float-001-vrl.html
 css/css-inline/initial-letter/initial-letter-indentation-rtl.html
 css/css-inline/initial-letter/initial-letter-indentation.html
 css/css-inline/initial-letter/initial-letter-layout-text-decoration-underline.html
-css/css-inline/initial-letter/initial-letter-short-para-initial-letter-clears.html
 css/css-inline/initial-letter/initial-letter-with-first-line.html
 css/css-inline/initial-letter/initial-letter-with-tab-rtl.html
 css/css-inline/initial-letter/initial-letter-with-tab.html
