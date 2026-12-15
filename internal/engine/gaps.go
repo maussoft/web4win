@@ -45,7 +45,6 @@ type gapJoin struct {
 	w       float64    // the crossing gap width
 	crosses []*gapLine // the gaps that cross there
 	lo, hi  float64    // where the gap is, along those (in their positions)
-	t       bool       // a T intersection: an item spans the crossing gap on one side only
 	flanked bool       // items on both sides span the crossing gaps
 }
 
@@ -192,7 +191,7 @@ func gapDecorations(st *Style, kind int, lines []*gapLine) []gapRect {
 			j := i
 			for j+1 < len(g.segs) && g.segs[j+1].vis {
 				k := g.joins[j]
-				if brk == "intersection" && !k.flanked || brk == "normal" && k.t {
+				if brk == "intersection" && !k.flanked {
 					break
 				}
 				j++
@@ -345,7 +344,7 @@ func (g *gridLayout) gapLines() []*gapLine {
 					k1 := oks[m+1]
 					s0, s1 := spans(axis, i, k, k1), spans(axis, j, k, k1)
 					gl.joins = append(gl.joins, &gapJoin{w: oa.tracks[k1].pos - (t.pos + t.base),
-						lo: lo, hi: hi, t: s0 != s1, flanked: s0 && s1})
+						lo: lo, hi: hi, flanked: s0 && s1})
 				}
 			}
 			lines[axis] = append(lines[axis], gl)
