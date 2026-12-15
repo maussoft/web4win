@@ -1723,7 +1723,7 @@ func absInColumns(b *Box) {
 	// The columns moved the containing block, and the box with it.
 	shift(b, -cb.colDX, -cb.colDY)
 	b.colDX, b.colDY = 0, 0
-	pl := mcPlacer{owner: m, pieces: m.colsTo(b.borderBox().Bottom()), atomic: map[*Box]int{}}
+	pl := mcPlacer{owner: m, pieces: m.colsTo(flowBottom(b)), atomic: map[*Box]int{}}
 	pl.flow(b)
 }
 
@@ -1875,4 +1875,19 @@ func absCB(b *Box) *Box {
 // containers, and flex and grid containers.
 func breaksAsBlock(k *Box) bool {
 	return k.kind == kBlock || k.kind == kFlex || k.kind == kGrid
+}
+
+// flowBottom returns the bottom of the border box of b or of the content
+// that overflows it, which the columns break with it.
+func flowBottom(b *Box) float64 {
+	y := b.borderBox().Bottom()
+	if clips(b) || monolithic(b) && b.kind != kBlock {
+		return y
+	}
+	for _, k := range b.kids {
+		if !k.outOfFlow() {
+			y = max(y, flowBottom(k))
+		}
+	}
+	return y
 }
