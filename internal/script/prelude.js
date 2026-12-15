@@ -4724,6 +4724,8 @@
         location: { get: loc, set: (v) => (el.src = String(v)) },
         length: { value: 0 },
         name: { get: () => el.getAttribute('name') || '' },
+        innerWidth: { get: () => el.clientWidth },
+        innerHeight: { get: () => el.clientHeight },
       });
       t.getComputedStyle = (e) => (N.frameComputed(h(e)) ? computedStyle(e) : g.getComputedStyle(e));
       t.postMessage = (data) => {

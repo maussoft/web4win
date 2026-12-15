@@ -272,11 +272,8 @@ func (v *View) events() {
 		}
 	})
 	on.WmLButtonUp(func(p ui.WmMouse) {
-		if v.OnFrameBar != nil && v.OnFrameBar(2, 0, 0) {
-			win.ReleaseCapture()
-			return
-		}
-		if !v.pressed {
+		if v.OnFrameBar != nil && v.OnFrameBar(2, 0, 0) || !v.pressed {
+			win.ReleaseCapture() // also after a click on the bar of a frame
 			return
 		}
 		v.pressed = false
