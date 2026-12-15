@@ -115,7 +115,182 @@ func (d *Document) subDocs() []*Document {
 	for _, c := range d.srcdocs {
 		out = append(out, c)
 	}
+	for _, c := range d.navs {
+		out = append(out, c)
+	}
 	return out
+}
+
+// ownerOf returns the document of d or of its frames that n is in; d when
+// it is in none.
+func (d *Document) ownerOf(n *html.Node) *Document {
+	if n == nil || len(d.frames)+len(d.srcdocs)+len(d.navs) == 0 {
+		return d
+	}
+	root := n
+	for root.Parent != nil {
+		root = root.Parent
+	}
+	if o := d.findRoot(root, 0); o != nil {
+		return o
+	}
+	return d
+}
+
+func (d *Document) findRoot(root *html.Node, depth int) *Document {
+	if d.Root == root {
+		return d
+	}
+	if depth > maxFrameDepth {
+		return nil
+	}
+	for _, c := range d.subDocs() {
+		if o := c.findRoot(root, depth+1); o != nil {
+			return o
+		}
+	}
+	return nil
+}
+
+// SetFrameDoc makes frame element el, of d or of a document in its
+// frames, show doc in place of the document of its src, as after a link
+// in it was followed. It starts at the top.
+func (d *Document) SetFrameDoc(el *html.Node, doc *Document) {
+	o := d.ownerOf(el)
+	for a := o; a != nil; a = a.parent {
+		if a == doc {
+			return // a document cannot hold itself
+		}
+	}
+	if o.navs == nil {
+		o.navs = map[*html.Node]*Document{}
+	}
+	if doc != nil {
+		doc.depth = o.depth + 1
+		doc.parent = o
+		o.navs[el] = doc
+	} else {
+		delete(o.navs, el)
+	}
+	delete(o.frameScroll, el)
+	o.styles = nil
+}
+
+// FrameDocument returns the document that frame element el shows, or nil
+// when it shows none or that is still loading.
+func (d *Document) FrameDocument(el *html.Node) *Document {
+	if c, state := d.ownerOf(el).frameDoc(el); state == frameLoaded {
+		return c
+	}
+	return nil
+}
+
+// FrameElement returns the frame element whose document n is in, or nil
+// when n is in d or in no document of d.
+func (d *Document) FrameElement(n *html.Node) *html.Node {
+	o := d.ownerOf(n)
+	if o == d || o.parent == nil {
+		return nil
+	}
+	var found *html.Node
+	walkElements(o.parent.Root, func(el *html.Node) {
+		if found == nil {
+			if c, state := o.parent.frameDoc(el); state == frameLoaded && c == o {
+				found = el
+			}
+		}
+	})
+	return found
+}
+
+// FrameNamed returns the frame element with the name, of d or of the
+// documents in its frames, or nil.
+func (d *Document) FrameNamed(name string) *html.Node {
+	var found *html.Node
+	var walk func(x *Document, depth int)
+	walk = func(x *Document, depth int) {
+		walkElements(x.Root, func(el *html.Node) {
+			if found == nil && (el.DataAtom == atom.Iframe || el.DataAtom == atom.Frame || el.DataAtom == atom.Object) && attrVal(el, "name") == name {
+				found = el
+			}
+		})
+		if depth < maxFrameDepth {
+			for _, c := range x.subDocs() {
+				if found == nil {
+					walk(c, depth+1)
+				}
+			}
+		}
+	}
+	if name != "" {
+		walk(d, 0)
+	}
+	return found
+}
+
+// FrameView is a frame on the page, which the app scrolls.
+type FrameView struct {
+	Elem *html.Node // the frame element
+	// Doc is the document it shows and Page that document laid out, in
+	// its own coordinates.
+	Doc  *Document
+	Page *Page
+	R    Rect // its viewport, the content box of the element
+	// Clip is the part of R that shows.
+	Clip   Rect
+	Fixed  bool
+	SX, SY float64 // the scroll position
+	MaxX   float64 // how far it scrolls
+	MaxY   float64
+	// The scroll bars drawn over it and their thumbs, on the page;
+	// empty when it has none.
+	VBar, VThumb Rect
+	HBar, HThumb Rect
+	owner        *Document
+	scale        float64
+}
+
+// ScrollTo scrolls the frame to x, y of its document, in device pixels,
+// for the next Render. It reports whether that moves it.
+func (f *FrameView) ScrollTo(x, y float64) bool {
+	x = math.Max(0, math.Min(x, f.MaxX))
+	y = math.Max(0, math.Min(y, f.MaxY))
+	if x == f.SX && y == f.SY {
+		return false
+	}
+	f.SX, f.SY = x, y
+	if f.owner.frameScroll == nil {
+		f.owner.frameScroll = map[*html.Node]Point{}
+	}
+	f.owner.frameScroll[f.Elem] = Point{x / f.scale, y / f.scale}
+	return true
+}
+
+// FrameAt returns the innermost frame at a point; sx, sy is the scroll
+// position.
+func (p *Page) FrameAt(x, y, sx, sy float64) *FrameView {
+	for i := len(p.Frames) - 1; i >= 0; i-- {
+		f := &p.Frames[i]
+		px, py := x+sx, y+sy
+		if f.Fixed {
+			px, py = x, y
+		}
+		if f.Clip.Contains(px, py) {
+			return f
+		}
+	}
+	return nil
+}
+
+// Outer returns the frame that f is in, or nil.
+func (p *Page) Outer(f *FrameView) *FrameView {
+	for i := len(p.Frames) - 1; i >= 0; i-- {
+		o := &p.Frames[i]
+		if o.Doc == f.owner && o != f {
+			return o
+		}
+	}
+	return nil
 }
 
 // frameURL returns the URL of the document that frame element n shows,
@@ -175,6 +350,9 @@ func htmlType(typ, u string) bool {
 // frameDoc returns the document that frame element n shows, with what
 // state it is in.
 func (d *Document) frameDoc(n *html.Node) (*Document, frameState) {
+	if c := d.navs[n]; c != nil && d.depth < maxFrameDepth {
+		return c, frameLoaded
+	}
 	if n.DataAtom == atom.Iframe {
 		if s, ok := getAttr(n, "srcdoc"); ok {
 			if d.depth >= maxFrameDepth {
@@ -217,7 +395,7 @@ func (d *Document) frameDoc(n *html.Node) (*Document, frameState) {
 
 // paintFrame paints the document of frame element n into its content box cr,
 // as its viewport: its canvas and what it draws, clipped to the box, with
-// sc device pixels per CSS pixel.
+// sc device pixels per CSS pixel, at the scroll position of the frame.
 func (p *painter) paintFrame(n *html.Node, doc *Document, cr Rect, sc float64) {
 	if cr.W <= 0 || cr.H <= 0 {
 		return
@@ -230,35 +408,157 @@ func (p *painter) paintFrame(n *html.Node, doc *Document, cr Rect, sc float64) {
 		doc.container, doc.styles = container, nil
 	}
 	page := doc.Render(p.l.fonts, cr.W, cr.H, sc)
+	owner := p.l.doc
+	maxX, maxY := math.Max(0, math.Round(page.W-cr.W)), math.Max(0, math.Round(page.H-cr.H))
+	if n != nil && strings.EqualFold(strings.TrimSpace(attrVal(n, "scrolling")), "no") {
+		maxX, maxY = 0, 0
+	}
+	var sx, sy float64
+	if s, ok := owner.frameScroll[n]; ok {
+		sx = math.Max(0, math.Min(math.Round(s.X*sc), maxX))
+		sy = math.Max(0, math.Min(math.Round(s.Y*sc), maxY))
+	}
 	p.pushClip(cr)
 	defer p.popClip()
 	if !page.canvas.IsZero() {
 		p.emit(Op{Kind: OpFill, R: cr, Color: page.canvas})
 	}
-	for _, op := range translateOps(page.Ops, cr.X, cr.Y) {
+	dx, dy := cr.X-sx, cr.Y-sy
+	for _, op := range translateFrameOps(page.Ops, dx, dy, cr.X, cr.Y) {
 		p.emit(op)
 	}
 	if p.allText {
 		return
 	}
+	var bars [4]Rect
+	if owner.top().FrameScrollbars {
+		bars = p.frameBars(cr, page.W, page.H, sx, sy, maxX, maxY, sc)
+	}
+	clip := cr
+	if t, ok := p.top(); ok && p.curT == nil {
+		clip = clip.Intersect(t)
+	}
+	move := func(r Rect, fixed bool) Rect {
+		if fixed {
+			return r.Translate(cr.X, cr.Y)
+		}
+		return r.Translate(dx, dy)
+	}
 	for _, l := range page.Links {
-		l.R = l.R.Translate(cr.X, cr.Y).Intersect(cr)
+		l.R = move(l.R, l.Fixed).Intersect(clip)
 		if l.R.W > 0 && l.R.H > 0 {
 			l.Fixed = p.fixed
 			p.page.Links = append(p.page.Links, l)
 		}
 	}
+	for _, c := range page.Controls {
+		c.R = move(c.R, c.Fixed)
+		c.Content = move(c.Content, c.Fixed)
+		if c.Kind == CtlText || c.Kind == CtlPassword || c.Kind == CtlTextArea {
+			// The field of the app goes over all of it.
+			if c.Content.Intersect(clip) != c.Content {
+				continue
+			}
+		}
+		c.R = c.R.Intersect(clip)
+		if c.R.W > 0 && c.R.H > 0 {
+			c.Fixed = p.fixed
+			p.page.Controls = append(p.page.Controls, c)
+		}
+	}
+	for _, e := range page.elems {
+		if _, ok := p.page.elemIndex[e.node]; ok || e.node == nil {
+			continue
+		}
+		c := clip
+		if e.clip != nil {
+			c = move(*e.clip, e.fixed).Intersect(clip)
+		}
+		if p.page.elemIndex == nil {
+			p.page.elemIndex = map[*html.Node]int{}
+		}
+		p.page.elemIndex[e.node] = len(p.page.elems)
+		p.page.elems = append(p.page.elems, elemRect{node: e.node, r: move(e.r, e.fixed), fixed: p.fixed, clip: &c})
+	}
+	p.page.Frames = append(p.page.Frames, FrameView{Elem: n, Doc: doc, Page: page, R: cr, Clip: clip, Fixed: p.fixed,
+		SX: sx, SY: sy, MaxX: maxX, MaxY: maxY, VBar: bars[0], VThumb: bars[1], HBar: bars[2], HThumb: bars[3], owner: owner, scale: sc})
+	for _, f := range page.Frames {
+		f.R = move(f.R, f.Fixed)
+		f.VBar, f.VThumb = move(f.VBar, f.Fixed), move(f.VThumb, f.Fixed)
+		f.HBar, f.HThumb = move(f.HBar, f.Fixed), move(f.HThumb, f.Fixed)
+		f.Clip = move(f.Clip, f.Fixed).Intersect(clip)
+		f.Fixed = p.fixed
+		p.page.Frames = append(p.page.Frames, f)
+	}
 }
+
+// top returns the document that holds d, and those that hold it.
+func (d *Document) top() *Document {
+	for d.parent != nil {
+		d = d.parent
+	}
+	return d
+}
+
+// frameBars draws scroll bars over the side and bottom of the viewport r
+// of a frame whose document, w by h, does not fit, scrolled to sx, sy of
+// at most maxX, maxY. It returns where the vertical bar and its thumb
+// are, and the horizontal ones.
+func (p *painter) frameBars(r Rect, w, h, sx, sy, maxX, maxY, sc float64) (bars [4]Rect) {
+	size := math.Round(frameBar * sc)
+	track := css.Color{R: 0xf0, G: 0xf0, B: 0xf0, A: 255}
+	thumb := css.Color{R: 0xa8, G: 0xa8, B: 0xa8, A: 255}
+	both := maxX > 0 && maxY > 0
+	if maxY > 0 && r.W > size*2 {
+		th := r.H
+		if both {
+			th -= size
+		}
+		bar := Rect{r.X + r.W - size, r.Y, size, th}
+		p.emit(Op{Kind: OpFill, R: bar, Color: track})
+		l := math.Max(math.Min(size*2, th), math.Round(th*r.H/h))
+		y := bar.Y + math.Round((th-l)*sy/maxY)
+		p.emit(Op{Kind: OpFill, R: Rect{bar.X + 2*sc, y + 2*sc, size - 4*sc, l - 4*sc}, Color: thumb, Radius: 3 * sc})
+		bars[0], bars[1] = bar, Rect{bar.X, y, size, l}
+	}
+	if maxX > 0 && r.H > size*2 {
+		tw := r.W
+		if both {
+			tw -= size
+		}
+		bar := Rect{r.X, r.Y + r.H - size, tw, size}
+		p.emit(Op{Kind: OpFill, R: bar, Color: track})
+		l := math.Max(math.Min(size*2, tw), math.Round(tw*r.W/w))
+		x := bar.X + math.Round((tw-l)*sx/maxX)
+		p.emit(Op{Kind: OpFill, R: Rect{x + 2*sc, bar.Y + 2*sc, l - 4*sc, size - 4*sc}, Color: thumb, Radius: 3 * sc})
+		bars[2], bars[3] = bar, Rect{x, bar.Y, l, size}
+	}
+	if both {
+		p.emit(Op{Kind: OpFill, R: Rect{r.X + r.W - size, r.Y + r.H - size, size, size}, Color: track})
+	}
+	return bars
+}
+
+// frameBar is the width of the scroll bars of frames, in CSS pixels.
+const frameBar = 12
 
 // translateOps returns ops moved by dx, dy: a nested document is laid out
 // at the origin.
-func translateOps(ops []Op, dx, dy float64) []Op {
-	if dx == 0 && dy == 0 {
+func translateOps(ops []Op, dx, dy float64) []Op { return translateFrameOps(ops, dx, dy, dx, dy) }
+
+// translateFrameOps returns ops moved by dx, dy, and those that are fixed
+// by fx, fy.
+func translateFrameOps(ops []Op, dx, dy, fx, fy float64) []Op {
+	if dx == 0 && dy == 0 && fx == 0 && fy == 0 {
 		return ops
 	}
 	out := make([]Op, len(ops))
 	masks := map[*Mask]*Mask{}
 	for i, op := range ops {
+		dx, dy := dx, dy
+		if op.Fixed {
+			dx, dy = fx, fy
+		}
 		op.R = op.R.Translate(dx, dy)
 		op.X += dx
 		op.Y += dy
@@ -345,7 +645,12 @@ func (p *painter) paintFrameset(n *html.Node, r Rect, depth int) {
 			kids = append(kids, c)
 		}
 	}
-	gray := css.Color{R: 0xdd, G: 0xdd, B: 0xdd, A: 255}
+	fill := css.Color{R: 208, G: 208, B: 208, A: 255}
+	if v, ok := legacyColor(attrVal(n, "bordercolor")); ok {
+		if c, _, ok := css.ParseColor(v); ok {
+			fill = c
+		}
+	}
 	y := r.Y
 	for i, h := range hs {
 		x := r.X
@@ -361,15 +666,30 @@ func (p *painter) paintFrameset(n *html.Node, r Rect, depth int) {
 			}
 			x += w
 			if j < len(ws)-1 && border > 0 {
-				p.emit(Op{Kind: OpFill, R: Rect{math.Round(x), cell.Y, math.Round(x+border) - math.Round(x), cell.H}, Color: gray})
+				p.frameBorder(Rect{math.Round(x), cell.Y, math.Round(x+border) - math.Round(x), cell.H}, fill, true)
 			}
 			x += border
 		}
 		y += h
 		if i < len(hs)-1 && border > 0 {
-			p.emit(Op{Kind: OpFill, R: Rect{r.X, math.Round(y), r.W, math.Round(y+border) - math.Round(y)}, Color: gray})
+			p.frameBorder(Rect{r.X, math.Round(y), r.W, math.Round(y+border) - math.Round(y)}, fill, false)
 		}
 		y += border
+	}
+}
+
+// frameBorder paints a border between frames in r, as browsers do: filled,
+// with a gray line at its start and a black one at its end when it is wide
+// enough.
+func (p *painter) frameBorder(r Rect, fill css.Color, vertical bool) {
+	p.emit(Op{Kind: OpFill, R: r, Color: fill})
+	px := math.Max(1, math.Round(p.l.scale))
+	if vertical && r.W >= 3*px {
+		p.emit(Op{Kind: OpFill, R: Rect{r.X, r.Y, px, r.H}, Color: css.Color{R: 170, G: 170, B: 170, A: 255}})
+		p.emit(Op{Kind: OpFill, R: Rect{r.X + r.W - px, r.Y, px, r.H}, Color: css.Color{A: 255}})
+	} else if !vertical && r.H >= 3*px {
+		p.emit(Op{Kind: OpFill, R: Rect{r.X, r.Y, r.W, px}, Color: css.Color{R: 170, G: 170, B: 170, A: 255}})
+		p.emit(Op{Kind: OpFill, R: Rect{r.X, r.Y + r.H - px, r.W, px}, Color: css.Color{A: 255}})
 	}
 }
 

@@ -508,11 +508,19 @@ func (p *Page) install() {
 
 	// Where things are.
 	set("rect", func(c goja.FunctionCall) goja.Value {
-		if p.dirty {
+		if p.dirty || p.framesDirty {
 			p.flush() // laid out first
 		}
 		if d := p.subdocOf(must(c, 0)); d != nil {
-			return p.subRect(d, must(c, 0))
+			if d.frame == nil || d.eng == nil || p.doc.FrameDocument(d.frame) != d.eng {
+				return p.subRect(d, must(c, 0))
+			}
+			// A frame that the page shows: its host knows.
+			x, y, w, h, ok := p.host.Rect(must(c, 0))
+			if !ok {
+				return p.subRect(d, must(c, 0))
+			}
+			return vm.NewArray(x, y, w, h)
 		}
 		x, y, w, h, ok := p.host.Rect(must(c, 0))
 		if !ok {

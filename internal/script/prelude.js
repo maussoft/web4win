@@ -281,6 +281,9 @@
   // handlerOf returns the on<type> handler of a target: set as a property
   // or in an attribute.
   const compiled = new WeakMap();
+  // frameScope returns the window of the frame whose document an element
+  // is in, whose names its handlers see, or null for the page's.
+  let frameScope = () => null;
   const handlerOf = (t, type) => {
     const own = Object.prototype.hasOwnProperty.call(t, 'on' + type) ? t['on' + type] : undefined;
     if (typeof own === 'function') return own;
@@ -298,7 +301,8 @@
     if (!c[type] || c[type].code !== code) {
       let fn = null;
       try {
-        fn = new Function('event', code);
+        const w = frameScope(t);
+        fn = w ? new Function('window', 'with (window) { return function (event) {\n' + code + '\n}; }')(w) : new Function('event', code);
       } catch (e) {
         report(e);
       }
@@ -5023,6 +5027,8 @@
         location: { get: loc, set: (v) => (el.src = String(v)) },
         length: { value: 0 },
         name: { get: () => el.getAttribute('name') || '' },
+        innerWidth: { get: () => el.clientWidth },
+        innerHeight: { get: () => el.clientHeight },
       });
       t.getComputedStyle = (e) => (N.frameComputed(h(e)) ? computedStyle(e) : g.getComputedStyle(e));
       t.postMessage = (data) => {
@@ -5054,10 +5060,25 @@
       }
       return w;
     };
-    hidden(g, '__frameRun', (doc, code) => {
+    // A script of a frame runs with the window of the frame as its global
+    // object: its names are found there first, and those it declares are
+    // the window's, for its other scripts and its handlers.
+    const declare = (w, name, get, set) => {
+      Object.defineProperty(w, name, { get, set, configurable: true, enumerable: true });
+    };
+    hidden(g, '__frameRun', (doc, code, names) => {
       const w = windowOf(doc);
-      new Function('window', 'self', 'document', 'parent', 'top', 'frames', 'location', String(code)).call(w, w, w, doc, w.parent, w.top, w, w.location);
+      let head = '';
+      for (const n of names) head += '__declare(window, "' + n + '", function () { return ' + n + '; }, function (v) { ' + n + ' = v; });\n';
+      new Function('window', '__declare', 'with (window) { return (function () {\n' + head + String(code) + '\n}).call(window); }')(w, declare);
     });
+    hidden(g, '__frameWindow', (doc) => windowOf(doc));
+    frameScope = (t) => {
+      const d = N.owner(t[H]);
+      if (!d || d === document) return null;
+      const w = windowOf(d);
+      return w && w !== g ? w : null;
+    };
 
     reflect(g.HTMLObjectElement, ['data'], 'url');
     reflect(g.HTMLObjectElement, ['type', 'name', 'width', 'height']);

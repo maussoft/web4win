@@ -26,6 +26,9 @@ func (d *Document) Submit(form, submitter *html.Node) *Submission {
 	if form == nil {
 		return nil
 	}
+	if o := d.ownerOf(form); o != d {
+		return o.Submit(form, submitter)
+	}
 	action := attrVal(form, "action")
 	method := strings.ToUpper(attrVal(form, "method"))
 	if submitter != nil {
@@ -76,7 +79,7 @@ func (d *Document) Submit(form, submitter *html.Node) *Submission {
 					add(prefix+"y", "0")
 				}
 			case "checkbox", "radio":
-				if name != "" && d.IsChecked(n) {
+				if name != "" && d.isChecked(n) {
 					v, ok := getAttr(n, "value")
 					if !ok {
 						v = "on"
@@ -158,10 +161,14 @@ func IsSubmitButton(n *html.Node) bool {
 func Attr(n *html.Node, key string) string { return attrVal(n, key) }
 
 // SetValue sets the value of a text control.
-func (d *Document) SetValue(n *html.Node, v string) { d.Values[n] = v }
+func (d *Document) SetValue(n *html.Node, v string) { d.ownerOf(n).Values[n] = v }
 
 // ResetForm sets the controls of a form back to their initial values.
 func (d *Document) ResetForm(form *html.Node) {
+	if o := d.ownerOf(form); o != d {
+		o.ResetForm(form)
+		return
+	}
 	walkElements(d.Root, func(n *html.Node) {
 		if FormOf(n) == form {
 			delete(d.Values, n)

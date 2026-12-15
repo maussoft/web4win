@@ -104,6 +104,7 @@ type Page struct {
 	namesStale  bool                        // they are to be set again
 
 	dirty, values bool // see Host.Changed
+	framesDirty   bool // the document of a frame changed
 	sheets        bool // a <style> or <link> changed
 	restyled      bool // the document heard of the changes, see restyle
 	depth         int  // of calls into JavaScript
@@ -229,10 +230,19 @@ func (p *Page) flush() {
 	if !p.closed {
 		p.publishCanvases()
 	}
-	if p.closed || !p.dirty && !p.values {
+	if p.closed || !p.dirty && !p.values && !p.framesDirty {
 		return
 	}
 	values := p.values
+	if p.framesDirty {
+		p.framesDirty = false
+		for _, d := range p.docs.info {
+			if d.shown {
+				d.shown = false
+				d.eng.Changed(true)
+			}
+		}
+	}
 	if p.dirty && !p.restyled {
 		p.doc.Changed(p.sheets)
 	}

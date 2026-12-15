@@ -1765,11 +1765,6 @@ func (p *painter) background(b *Box) {
 			p.page.Controls = append(p.page.Controls, Control{R: r, Content: Rect{b.x, b.y, b.w, b.h}, Node: b.node, Kind: b.ctl, Fixed: p.fixed,
 				Font: p.l.doc.fontDesc(b.st, p.l.fonts), Start: b.startSide(), Thumb: p.thumb(b)})
 		}
-		if b.kind == kReplaced && b.node.DataAtom == atom.Iframe {
-			if src := attrVal(b.node, "src"); src != "" {
-				p.page.Links = append(p.page.Links, Link{R: r, URL: p.l.doc.Resolve(src), Node: b.node, Fixed: p.fixed})
-			}
-		}
 	}
 	p.extent(r)
 	if b.st.Visibility != "visible" {
@@ -2363,7 +2358,7 @@ func (p *painter) replaced(b *Box) {
 			p.switchControl(b, r)
 			break
 		}
-		if b.node == nil || !p.l.doc.IsChecked(b.node) {
+		if b.node == nil || !p.l.doc.isChecked(b.node) {
 			// The native look: a white box with a gray edge, drawn in
 			// the border box rounded to whole pixels, wherever it is.
 			e := min(b.st.scale, r.W/2, r.H/2)
@@ -2383,7 +2378,7 @@ func (p *painter) replaced(b *Box) {
 		if r.W <= 0 || r.H <= 0 {
 			break
 		}
-		if b.node == nil || !p.l.doc.IsChecked(b.node) {
+		if b.node == nil || !p.l.doc.isChecked(b.node) {
 			e := min(b.st.scale, r.W/2, r.H/2)
 			p.emit(Op{Kind: OpEllipse, R: r, Color: css.Color{R: 0x76, G: 0x76, B: 0x76, A: 255}})
 			p.emit(Op{Kind: OpEllipse, R: Rect{r.X + e, r.Y + e, r.W - 2*e, r.H - 2*e}, Color: css.Color{R: 255, G: 255, B: 255, A: 255}})
@@ -2460,7 +2455,7 @@ var defaultAccent = css.Color{R: 0x00, G: 0x75, B: 0xff, A: 255}
 // at its inline end in the accent color when on.
 func (p *painter) switchControl(b *Box, r Rect) {
 	st := b.st
-	on := b.node != nil && p.l.doc.IsChecked(b.node)
+	on := b.node != nil && p.l.doc.isChecked(b.node)
 	alpha := uint8(255)
 	if b.node != nil && isDisabled(b.node) {
 		alpha = 0x66

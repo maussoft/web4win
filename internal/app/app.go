@@ -35,8 +35,9 @@ type Browser struct {
 	closed  []fetch.Request // of closed tabs, to open again
 	ctxTab  *Tab            // of the tab menu
 
-	inField   bool // a text field of the page reports a key, see Key
-	clearLate bool // and the scripts changed the values meanwhile
+	drag      *frameDrag // see FrameBarDown
+	inField   bool       // a text field of the page reports a key, see Key
+	clearLate bool       // and the scripts changed the values meanwhile
 }
 
 // New returns a browser without tabs, for the parts of a window.
@@ -106,6 +107,8 @@ func (b *Browser) ClickLink(l *engine.Link, where int) {
 		b.win.OpenWindow(l.URL)
 	case where == LinkNewTab:
 		b.openInTab(l.URL)
+	case l.Node != nil:
+		b.cur.followIn(l.Node, "target", fetch.Request{URL: l.URL, Referer: b.cur.docURL(l.Node)})
 	default:
 		b.cur.followLink(l.URL)
 	}
@@ -184,6 +187,7 @@ func (b *Browser) safeRender(doc *engine.Document, w, h, scale float64) (page *e
 		}
 	}()
 	doc.Visited = b.history.Visited
+	doc.FrameScrollbars = true
 	return doc.Render(b.win.Fonts(), w, h, scale)
 }
 
@@ -398,8 +402,12 @@ func (b *Browser) submitNow(form, button *html.Node) {
 	if s == nil {
 		return
 	}
-	req := fetch.Request{URL: s.URL, Method: s.Method, Body: s.Body, ContentType: s.ContentType, Referer: doc.URL}
-	b.cur.navigate(req, true)
+	req := fetch.Request{URL: s.URL, Method: s.Method, Body: s.Body, ContentType: s.ContentType, Referer: b.cur.docURL(form)}
+	n, attr := form, "target"
+	if _, ok := attrOK(button, "formtarget"); ok {
+		n, attr = button, "formtarget"
+	}
+	b.cur.followIn(n, attr, req)
 }
 
 func (b *Browser) saveLink(u string) {

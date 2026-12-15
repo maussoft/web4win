@@ -307,7 +307,10 @@ type Page struct {
 	canvas   css.Color
 	Links    []Link
 	Controls []Control
-	anchors  map[string]float64
+	// Frames holds the frames on the page, those in frames after the
+	// frame they are in.
+	Frames  []FrameView
+	anchors map[string]float64
 	// elems holds where the elements were painted, in the order they
 	// were, and elemIndex their place in it; see ElementRect.
 	elems     []elemRect

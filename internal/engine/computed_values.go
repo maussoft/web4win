@@ -142,3 +142,12 @@ func ParseXML(r io.Reader, pageURL string) (*Document, error) {
 func NewDocument(root *html.Node, pageURL string, xml bool) *Document {
 	return makeDocument(root, pageURL, pageURL, xml)
 }
+
+// NewDocumentAt makes a document of an HTML tree whose relative URLs
+// resolve against base, as that of a srcdoc; "" is pageURL.
+func NewDocumentAt(root *html.Node, pageURL, base string) *Document {
+	if base == "" {
+		base = pageURL
+	}
+	return makeDocument(root, pageURL, base, false)
+}
