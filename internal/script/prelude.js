@@ -6014,6 +6014,13 @@
     // The windows of frames: what they have of their own, and the rest of
     // the page's.
     const windows = new WeakMap();
+    // builtinNames are the names of the page's global object before its
+    // scripts run.
+    let builtinNames = null;
+    hidden(g, '__builtinsDone', () => {
+      delete g.__builtinsDone;
+      builtinNames = new Set(Reflect.ownKeys(g));
+    });
     const makeWindow = (doc, el) => {
       const t = new EventTarget();
       const loc = () => {
@@ -6048,9 +6055,12 @@
       t.postMessage = (data) => {
         g.setTimeout(() => __dispatch(w, 'message', { data, origin: g.origin, source: g }), 0);
       };
+      // The rest of the window is the page's, but only what the browser
+      // defines: the names the page's scripts declare are not the frame's.
+      const shared = (k) => builtinNames === null || typeof k === 'symbol' || builtinNames.has(k);
       w = new Proxy(t, {
-        get: (o, k) => (k in o ? o[k] : g[k]),
-        has: (o, k) => k in o || k in g,
+        get: (o, k) => (k in o ? o[k] : shared(k) ? g[k] : undefined),
+        has: (o, k) => k in o || (shared(k) && k in g),
       });
       return w;
     };

@@ -176,6 +176,9 @@ func New(doc *engine.Document, host Host, client *fetch.Client) *Page {
 	p.installIntl()
 	p.installModules()
 	p.dispatch = p.callable("__dispatch")
+	if _, err := p.callable("__builtinsDone")(goja.Undefined()); err != nil {
+		panic(err)
+	}
 	return p
 }
 
