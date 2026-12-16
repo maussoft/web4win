@@ -2,11 +2,12 @@ package engine
 
 import (
 	"math"
-	"net/url"
 	"strconv"
 	"strings"
 
 	"github.com/maussoft/web4win/internal/css"
+	"github.com/maussoft/web4win/internal/textenc"
+	"github.com/maussoft/web4win/internal/weburl"
 
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
@@ -46,14 +47,8 @@ func (d *Document) Submit(form, submitter *html.Node) *Submission {
 	if strings.TrimSpace(action) == "" {
 		target = d.URL
 	}
-	var vals url.Values = url.Values{}
-	var order []string
-	add := func(k, v string) {
-		if _, ok := vals[k]; !ok {
-			order = append(order, k)
-		}
-		vals[k] = append(vals[k], v)
-	}
+	var pairs [][2]string
+	add := func(k, v string) { pairs = append(pairs, [2]string{k, v}) }
 	walkElements(d.Root, func(n *html.Node) {
 		if FormOf(n) != form {
 			return
@@ -120,21 +115,14 @@ func (d *Document) Submit(form, submitter *html.Node) *Submission {
 			}
 		}
 	})
-	var parts []string
-	for _, k := range order {
-		for _, v := range vals[k] {
-			parts = append(parts, url.QueryEscape(k)+"="+url.QueryEscape(v))
-		}
-	}
-	enc := strings.Join(parts, "&")
+	enc := weburl.SerializeForm(pairs, textenc.NewEncoder(d.formEncoding(form)))
 	s := &Submission{Method: method}
 	if method == "GET" {
-		u, err := url.Parse(target)
+		u, err := weburl.Parse(target, nil)
 		if err != nil {
 			return nil
 		}
-		u.RawQuery = enc
-		u.Fragment = ""
+		u.Query, u.HasQuery = enc, true
 		s.URL = u.String()
 	} else {
 		s.URL = target
@@ -142,6 +130,20 @@ func (d *Document) Submit(form, submitter *html.Node) *Submission {
 		s.ContentType = "application/x-www-form-urlencoded"
 	}
 	return s
+}
+
+// formEncoding is the encoding a form is sent in: the first encoding of
+// its accept-charset, else that of the document.
+func (d *Document) formEncoding(form *html.Node) string {
+	for _, label := range strings.Fields(attrVal(form, "accept-charset")) {
+		if name, ok := textenc.Lookup(label); ok {
+			return name
+		}
+	}
+	if name, ok := textenc.Lookup(d.Charset); ok {
+		return name
+	}
+	return "UTF-8"
 }
 
 // IsSubmitButton tells whether a node submits its form when clicked.
