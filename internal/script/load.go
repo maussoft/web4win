@@ -1,7 +1,6 @@
 package script
 
 import (
-	"bytes"
 	"context"
 	"log/slog"
 	"slices"
@@ -10,6 +9,7 @@ import (
 
 	"github.com/dop251/goja"
 	"github.com/maussoft/web4win/internal/fetch"
+	"github.com/maussoft/web4win/internal/textenc"
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 )
@@ -477,8 +477,5 @@ func hasAttr(n *html.Node, k string) bool {
 // of its type, else UTF-8, as browsers do, not the sniffing of HTML that
 // takes text with ASCII at its start for windows-1252.
 func decodeText(data []byte, contentType string) string {
-	if strings.Contains(strings.ToLower(contentType), "charset=") || bytes.HasPrefix(data, []byte{0xfe, 0xff}) || bytes.HasPrefix(data, []byte{0xff, 0xfe}) {
-		return fetch.DecodeText(data, contentType)
-	}
-	return strings.TrimPrefix(string(data), "\ufeff")
+	return textenc.Decode(data, fetch.ResourceCharset(data, contentType, "UTF-8"))
 }

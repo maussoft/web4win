@@ -30,9 +30,9 @@ import (
 	"unicode/utf8"
 
 	"github.com/maussoft/web4win/internal/svg"
+	"github.com/maussoft/web4win/internal/textenc"
 	_ "golang.org/x/image/bmp"
 	_ "golang.org/x/image/webp"
-	"golang.org/x/net/html/charset"
 	"golang.org/x/net/publicsuffix"
 )
 
@@ -537,19 +537,10 @@ func (c *Client) Get(ctx context.Context, rawURL, referer, accept string, limit 
 	return r, data, err
 }
 
-// DecodeText converts text in a charset to UTF-8. For HTML the charset
-// may also come from a meta tag or a byte order mark.
+// DecodeText converts text in a charset to UTF-8, see TextCharset. A
+// byte order mark wins over the charset and is dropped.
 func DecodeText(data []byte, contentType string) string {
-	rd, err := charset.NewReader(bytes.NewReader(data), contentType)
-	if err != nil {
-		return string(data)
-	}
-	out, err := io.ReadAll(rd)
-	if err != nil {
-		return string(data)
-	}
-	// A UTF-8 byte order mark that the decoder kept.
-	return strings.TrimPrefix(string(out), "\ufeff")
+	return textenc.Decode(data, TextCharset(data, contentType))
 }
 
 // CSSCharset returns the encoding of a style sheet: the charset of the
@@ -577,17 +568,22 @@ func CSSCharset(httpCharset, env string, data []byte) string {
 }
 
 // DocCharset returns the encoding of a document with the content type
-// ct: that of a byte order mark, the content type, an XML declaration or
-// a <meta>, else windows-1252 for HTML and UTF-8 for XML.
+// ct, as the Encoding Standard names it: that of a byte order mark, the
+// content type, an XML declaration or a <meta>, else windows-1252 for
+// HTML and UTF-8 for XML.
 func DocCharset(data []byte, ct string) string {
+	if cs := bomCharset(data); cs != "" {
+		return cs
+	}
 	head := data[:min(len(data), 1024)]
-	if bytes.HasPrefix(head, []byte("<?xml")) {
-		if m := xmlEncodingRe.FindSubmatch(head); m != nil && !bytes.HasPrefix(head, []byte{0xEF, 0xBB, 0xBF}) && !strings.Contains(ct, "charset=") {
-			return strings.ToLower(string(m[1]))
+	if bytes.HasPrefix(head, []byte("<?xml")) && typeCharset(ct) == "" {
+		if m := xmlEncodingRe.FindSubmatch(head); m != nil {
+			if cs, ok := textenc.Lookup(string(m[1])); ok {
+				return cs
+			}
 		}
 	}
-	_, name, _ := charset.DetermineEncoding(head, ct)
-	return name
+	return TextCharset(data, ct)
 }
 
 var xmlEncodingRe = regexp.MustCompile(`^<\?xml[^>]*encoding=["']([-_.a-zA-Z0-9]+)["']`)
