@@ -145,6 +145,8 @@ type Page struct {
 	ranges []weak.Pointer[liveRange] // see range.go
 	iters  []weak.Pointer[nodeIter]
 
+	treeVersion int // counts the changes to trees, see collections.go
+
 	timers map[int]*time.Timer
 	stop   *time.Timer // stops a script that runs too long, see run
 	// While a dialog waits for the user, what would run JavaScript

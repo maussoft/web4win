@@ -91,6 +91,7 @@ func (p *Page) insertChild(parent, k, before *html.Node) {
 			}
 		}
 	}
+	p.treeVersion++
 	parent.InsertBefore(k, before)
 	if p.noting() {
 		p.noteChildren(parent, []*html.Node{k}, nil, k.PrevSibling, before)
@@ -124,6 +125,7 @@ func (p *Page) removeChild(x *html.Node) {
 			it.removing(x, &it.cand)
 		}
 	}
+	p.treeVersion++
 	parent.RemoveChild(x)
 }
 
@@ -665,6 +667,7 @@ func (p *Page) extract(r *liveRange, clone bool) *html.Node {
 // appendAll moves the children of a fragment that is not in the tree to
 // the end of n.
 func (p *Page) appendAll(n, frag *html.Node) {
+	p.treeVersion++
 	for k := frag.FirstChild; k != nil; k = frag.FirstChild {
 		frag.RemoveChild(k)
 		n.AppendChild(k)

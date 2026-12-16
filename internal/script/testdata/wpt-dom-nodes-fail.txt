@@ -1201,7 +1201,6 @@ dom/nodes/Document-createProcessingInstruction.html: Should get a ProcessingInst
 dom/nodes/Document-createProcessingInstruction.html: Should get a ProcessingInstruction for target "U+db7f�" and data "x".
 dom/nodes/Document-doctype.html: new Document()
 dom/nodes/Document-getElementById.html: changing attribute's value via `Attr` gotten from `Element.attribute`.
-dom/nodes/Document-getElementsByClassName.html: getElementsByClassName() should be a live collection
 dom/nodes/Document-getElementsByTagName-xhtml.xhtml: HTML element with uppercase tag name matches in XHTML documents
 dom/nodes/Document-getElementsByTagName-xhtml.xhtml: Element in non-HTML namespace, no prefix, lowercase name
 dom/nodes/Document-getElementsByTagName-xhtml.xhtml: Element in non-HTML namespace, no prefix, uppercase name
@@ -1211,12 +1210,6 @@ dom/nodes/Document-getElementsByTagName-xhtml.xhtml: Element in HTML namespace, 
 dom/nodes/Document-getElementsByTagName-xhtml.xhtml: Element in non-HTML namespace, non-ascii characters in name
 dom/nodes/Document-getElementsByTagName-xhtml.xhtml: Element in HTML namespace, prefix, non-ascii characters in name
 dom/nodes/Document-getElementsByTagName-xhtml.xhtml: Element in non-HTML namespace, prefix, non-ascii characters in name
-dom/nodes/Document-getElementsByTagName.html: Interfaces
-dom/nodes/Document-getElementsByTagName.html: Shouldn't be able to set unsigned properties on a HTMLCollection (non-strict mode)
-dom/nodes/Document-getElementsByTagName.html: Shouldn't be able to set unsigned properties on a HTMLCollection (strict mode)
-dom/nodes/Document-getElementsByTagName.html: Should be able to set expando shadowing a proto prop (item)
-dom/nodes/Document-getElementsByTagName.html: Should be able to set expando shadowing a proto prop (namedItem)
-dom/nodes/Document-getElementsByTagName.html: hasOwnProperty, getOwnPropertyDescriptor, getOwnPropertyNames
 dom/nodes/Document-getElementsByTagName.html: HTML element with uppercase tagName never matches in HTML Documents
 dom/nodes/Document-getElementsByTagName.html: Element in non-HTML namespace, no prefix, lowercase name
 dom/nodes/Document-getElementsByTagName.html: Element in non-HTML namespace, no prefix, uppercase name
@@ -1226,14 +1219,11 @@ dom/nodes/Document-getElementsByTagName.html: Element in HTML namespace, no pref
 dom/nodes/Document-getElementsByTagName.html: Element in non-HTML namespace, non-ascii characters in name
 dom/nodes/Document-getElementsByTagName.html: Element in HTML namespace, prefix, non-ascii characters in name
 dom/nodes/Document-getElementsByTagName.html: Element in non-HTML namespace, prefix, non-ascii characters in name
-dom/nodes/Document-getElementsByTagName.html: getElementsByTagName() should be a live collection
-dom/nodes/Document-getElementsByTagNameNS.html
 dom/nodes/Document-implementation.html: Getting implementation off different documents
 dom/nodes/Document-importNode.html: Import an Attr node with namespace/prefix correctly.
 dom/nodes/Document-importNode.html: Import a DocumentType node.
 dom/nodes/DocumentFragment-getElementById.html: It must work when called on a ShadowRoot
 dom/nodes/DocumentType-literal-xhtml.xhtml: DocumentType literals
-dom/nodes/Element-children.html
 dom/nodes/Element-classlist.html: .supports() must throw TypeError (HTML node)
 dom/nodes/Element-classlist.html: classList.item() when set to "a" (HTML node)
 dom/nodes/Element-classlist.html: classList.item() when set to "aa AA aa" (HTML node)
@@ -1438,15 +1428,7 @@ dom/nodes/Element-closest.html: Element.closest with context node 'test11' and s
 dom/nodes/Element-closest.html: Element.closest with context node 'test4' and selector 'div > :scope'
 dom/nodes/Element-closest.html: Element.closest with context node 'test4' and selector ':has(> :scope)'
 dom/nodes/Element-firstElementChild-entity-xhtml.xhtml
-dom/nodes/Element-getElementsByClassName.html: Interface should be correct.
-dom/nodes/Element-getElementsByClassName.html: getElementsByClassName() should be a live collection
 dom/nodes/Element-getElementsByTagName-change-document-HTMLNess.html: Element-getElementsByTagName-change-document-HTMLNess
-dom/nodes/Element-getElementsByTagName.html: Interfaces
-dom/nodes/Element-getElementsByTagName.html: Shouldn't be able to set unsigned properties on a HTMLCollection (non-strict mode)
-dom/nodes/Element-getElementsByTagName.html: Shouldn't be able to set unsigned properties on a HTMLCollection (strict mode)
-dom/nodes/Element-getElementsByTagName.html: Should be able to set expando shadowing a proto prop (item)
-dom/nodes/Element-getElementsByTagName.html: Should be able to set expando shadowing a proto prop (namedItem)
-dom/nodes/Element-getElementsByTagName.html: hasOwnProperty, getOwnPropertyDescriptor, getOwnPropertyNames
 dom/nodes/Element-getElementsByTagName.html: HTML element with uppercase tagName never matches in HTML Documents
 dom/nodes/Element-getElementsByTagName.html: Element in non-HTML namespace, no prefix, lowercase name
 dom/nodes/Element-getElementsByTagName.html: Element in non-HTML namespace, no prefix, uppercase name
@@ -1456,8 +1438,6 @@ dom/nodes/Element-getElementsByTagName.html: Element in HTML namespace, no prefi
 dom/nodes/Element-getElementsByTagName.html: Element in non-HTML namespace, non-ascii characters in name
 dom/nodes/Element-getElementsByTagName.html: Element in HTML namespace, prefix, non-ascii characters in name
 dom/nodes/Element-getElementsByTagName.html: Element in non-HTML namespace, prefix, non-ascii characters in name
-dom/nodes/Element-getElementsByTagName.html: getElementsByTagName() should be a live collection
-dom/nodes/Element-getElementsByTagNameNS.html
 dom/nodes/Element-matches.html: DIV Element.matches no parameter
 dom/nodes/Element-matches.html: NULL Element.matches no parameter
 dom/nodes/Element-matches.html: UNDEFINED Element.matches no parameter
@@ -1530,11 +1510,7 @@ dom/nodes/Node-baseURI.html: For attributes in elements belonging to document, b
 dom/nodes/Node-baseURI.html: For attributes in elements unassigned to document, baseURI should be document URL
 dom/nodes/Node-baseURI.html: For attributes in elements belonging to document fragments, baseURI should be document URL
 dom/nodes/Node-baseURI.html: For attributes in elements belonging to document fragments in document, baseURI should be document URL
-dom/nodes/Node-childNodes.html: Caching of Node.childNodes
-dom/nodes/Node-childNodes.html: Node.childNodes on an Element.
-dom/nodes/Node-childNodes.html: Node.childNodes on a DocumentFragment.
 dom/nodes/Node-childNodes.html: Node.childNodes on a Document.
-dom/nodes/Node-childNodes.html: Node.childNodes should be a live collection
 dom/nodes/Node-cloneNode-XMLDocument.html: Created with createDocument
 dom/nodes/Node-cloneNode-document-allow-declarative-shadow-roots.window.html: cloneNode() and document's allow declarative shadow roots
 dom/nodes/Node-cloneNode-svg.html: cloned <svg>'s xmlns:xlink attribute should have the right properties
@@ -1647,23 +1623,13 @@ dom/nodes/Node-textContent.html: Element with descendants set to "d\\0e"
 dom/nodes/Node-textContent.html: DocumentFragment with children set to "d\\0e"
 dom/nodes/Node-textContent.html: DocumentFragment with descendants set to "d\\0e"
 dom/nodes/Node-textContent.html: For a ProcessingInstruction, textContent should set the data
-dom/nodes/NodeList-Iterable.html: live NodeLists are for-of iterable and update appropriately
-dom/nodes/NodeList-live-mutations.window.html
-dom/nodes/NodeList-static-length-getter-tampered-1.html: NodeList (static collection) "length" getter tampered
-dom/nodes/NodeList-static-length-getter-tampered-2.html: NodeList (static collection) "length" getter tampered
-dom/nodes/NodeList-static-length-getter-tampered-3.html: NodeList (static collection) "length" getter tampered
-dom/nodes/NodeList-static-length-getter-tampered-indexOf-1.html: NodeList (static collection) "length" getter tampered (Array.prototype.indexOf)
-dom/nodes/NodeList-static-length-getter-tampered-indexOf-2.html: NodeList (static collection) "length" getter tampered (Array.prototype.indexOf)
-dom/nodes/NodeList-static-length-getter-tampered-indexOf-3.html: NodeList (static collection) "length" getter tampered (Array.prototype.indexOf)
-dom/nodes/ParentNode-children.html: ParentNode.children should be a live collection
-dom/nodes/ParentNode-properties.html: Document.children
-dom/nodes/ParentNode-properties.html: Element.children
-dom/nodes/ParentNode-properties.html: DocumentFragment.children
+dom/nodes/NodeList-static-length-getter-tampered-1.html
+dom/nodes/NodeList-static-length-getter-tampered-2.html
+dom/nodes/NodeList-static-length-getter-tampered-3.html
+dom/nodes/NodeList-static-length-getter-tampered-indexOf-1.html
+dom/nodes/NodeList-static-length-getter-tampered-indexOf-2.html
+dom/nodes/NodeList-static-length-getter-tampered-indexOf-3.html
 dom/nodes/ParentNode-querySelector-All-xht.xht: Selectors-API Test Suite: XHTML
-dom/nodes/ParentNode-querySelector-All.html: Document.querySelectorAll returns NodeList instance
-dom/nodes/ParentNode-querySelector-All.html: Detached Element.querySelectorAll returns NodeList instance
-dom/nodes/ParentNode-querySelector-All.html: Fragment.querySelectorAll returns NodeList instance
-dom/nodes/ParentNode-querySelector-All.html: In-document Element.querySelectorAll returns NodeList instance
 dom/nodes/ParentNode-querySelector-All.html: Document.querySelectorAll no parameter
 dom/nodes/ParentNode-querySelector-All.html: Document.querySelector no parameter
 dom/nodes/ParentNode-querySelector-All.html: Detached Element.querySelectorAll no parameter
@@ -1821,9 +1787,6 @@ dom/nodes/ParentNode-querySelector-shadowroot-nth-child.html: div:nth-child(2) s
 dom/nodes/ParentNode-replaceChildren.html
 dom/nodes/ProcessingInstruction-escapes-1.xhtml: ProcessingInstruction numeric escapes
 dom/nodes/ProcessingInstruction-literal-2.xhtml: ProcessingInstruction literals
-dom/nodes/SameObject-collections.window.html: ParentNode.children is [SameObject] (on Document)
-dom/nodes/SameObject-collections.window.html: ParentNode.children is [SameObject] (on DocumentFragment)
-dom/nodes/SameObject-collections.window.html: ParentNode.children is [SameObject] (on Element)
 dom/nodes/SameObject-collections.window.html: HTMLTableElement.rows is [SameObject]
 dom/nodes/SameObject-collections.window.html: HTMLTableSectionElement.rows is [SameObject]
 dom/nodes/Text-constructor.html: new Text() should get the correct ownerDocument across globals
@@ -2033,26 +1996,6 @@ dom/nodes/case.html: setAttributeNS http://FOO,Ä,ABC
 dom/nodes/case.html: getAttributeNS http://FOO,Ä,ABC
 dom/nodes/case.html: setAttributeNS http://FOO,Ä,ä
 dom/nodes/case.html: setAttributeNS http://FOO,Ä,Ä
-dom/nodes/case.html: getElementsByTagNameNS ,abc
-dom/nodes/case.html: getElementsByTagNameNS ,Abc
-dom/nodes/case.html: getElementsByTagNameNS ,ABC
-dom/nodes/case.html: getElementsByTagNameNS ,ä
-dom/nodes/case.html: getElementsByTagNameNS ,Ä
-dom/nodes/case.html: getElementsByTagNameNS http://www.w3.org/1999/xhtml,abc
-dom/nodes/case.html: getElementsByTagNameNS http://www.w3.org/1999/xhtml,Abc
-dom/nodes/case.html: getElementsByTagNameNS http://www.w3.org/1999/xhtml,ABC
-dom/nodes/case.html: getElementsByTagNameNS http://www.w3.org/1999/xhtml,ä
-dom/nodes/case.html: getElementsByTagNameNS http://www.w3.org/1999/xhtml,Ä
-dom/nodes/case.html: getElementsByTagNameNS http://www.w3.org/2000/svg,abc
-dom/nodes/case.html: getElementsByTagNameNS http://www.w3.org/2000/svg,Abc
-dom/nodes/case.html: getElementsByTagNameNS http://www.w3.org/2000/svg,ABC
-dom/nodes/case.html: getElementsByTagNameNS http://www.w3.org/2000/svg,ä
-dom/nodes/case.html: getElementsByTagNameNS http://www.w3.org/2000/svg,Ä
-dom/nodes/case.html: getElementsByTagNameNS http://FOO,abc
-dom/nodes/case.html: getElementsByTagNameNS http://FOO,Abc
-dom/nodes/case.html: getElementsByTagNameNS http://FOO,ABC
-dom/nodes/case.html: getElementsByTagNameNS http://FOO,ä
-dom/nodes/case.html: getElementsByTagNameNS http://FOO,Ä
 dom/nodes/case.html: setAttributeNS Abc
 dom/nodes/case.html: getAttributeNS Abc
 dom/nodes/case.html: setAttributeNS ABC
@@ -2063,16 +2006,7 @@ dom/nodes/create-element-realm-after-adoption.html: Built-in element: the create
 dom/nodes/create-element-realm-after-adoption.html: Custom element: innerHTML upgrades it using the node document's registry
 dom/nodes/create-element-realm-after-adoption.html: Custom element: the registry used is independent of the setter's realm
 dom/nodes/getElementById-namespaced-id.html
-dom/nodes/getElementsByClassName-03.htm: document.getElementsByClassName(): changing classes
-dom/nodes/getElementsByClassName-05.htm: document.getElementsByClassName(): changing classes
-dom/nodes/getElementsByClassName-06.htm: document.getElementsByClassName(): adding element with class
-dom/nodes/getElementsByClassName-13.htm: element.getElementsByClassName(): adding an element
 dom/nodes/getElementsByClassName-14.htm: document.getElementsByClassName(): case-insensitive (quirks mode)
-dom/nodes/getElementsByClassName-20.htm: get elements in document then add element to collection
-dom/nodes/getElementsByClassName-21.htm: delete element from collection
-dom/nodes/getElementsByClassName-22.htm: move item in collection order
-dom/nodes/getElementsByClassName-25.htm: verify spacing is handled correctly
-dom/nodes/getElementsByClassName-32.html: does not get confused by numeric IDs
 dom/nodes/getElementsByClassName-empty-set.html
 dom/nodes/getElementsByClassName-whitespace-class-names.html: Passing a LINE TABULATION to getElementsByClassName still finds the span
 dom/nodes/getElementsByClassName-whitespace-class-names.html: Passing a NO-BREAK SPACE to getElementsByClassName still finds the span
@@ -2108,7 +2042,6 @@ dom/nodes/insertion-removing-steps/change-event.window.html
 dom/nodes/insertion-removing-steps/frame-post-connection-steps.html
 dom/nodes/insertion-removing-steps/insertion-removing-steps-iframe.window.html: Insertion steps: load event fires synchronously *after* iframe DOM insertion, as part of the iframe element's insertion steps
 dom/nodes/insertion-removing-steps/insertion-removing-steps-iframe.window.html: Removing steps (replaceChildren): script does not run synchronously during iframe destruction
-dom/nodes/live-collections-batched-mutations.window.html
 dom/nodes/moveBefore/Node-moveBefore.html: If node is a host-including inclusive ancestor of parent, then throw a HierarchyRequestError DOMException.
 dom/nodes/moveBefore/Node-moveBefore.html: If node is not a DocumentFragment, DocumentType, Element, Text, ProcessingInstruction, or Comment node, then throw a HierarchyRequestError DOMException.
 dom/nodes/moveBefore/Node-moveBefore.html: If node is a Text node and parent is a document, then throw a HierarchyRequestError DOMException.

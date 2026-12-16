@@ -710,6 +710,7 @@ func (p *Page) install() {
 	vm.Set("__userAgent", fetch.UserAgent)
 	vm.Set("__platform", map[string]string{"windows": "Win32", "linux": "Linux x86_64", "darwin": "MacIntel"}[runtime.GOOS])
 	p.installRanges(n)
+	p.installCollections(n)
 	p.installMutations(n)
 	p.installCanvas(n)
 	p.installTimers(n)
@@ -1025,6 +1026,7 @@ func (p *Page) inDocument(n *html.Node) bool {
 
 // changedNode marks that n changed, if it is in the document.
 func (p *Page) changedNode(n *html.Node) {
+	p.treeVersion++
 	if p.inDocument(n) {
 		p.changed()
 	} else {
