@@ -2945,7 +2945,7 @@ func parseContent(v string) ([]string, bool) {
 		case lx == "/":
 			return out, true // alt text follows
 		case strings.HasSuffix(strings.SplitN(lx, "(", 2)[0], "gradient"):
-			// A gradient, drawn when it is all the content.
+			// A gradient: an image of the default object size.
 			if _, ok := (&Style{}).parseBgImage(x, ""); !ok {
 				return nil, false
 			}

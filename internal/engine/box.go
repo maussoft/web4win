@@ -1453,26 +1453,41 @@ func (bd *builder) pseudoBox(n *html.Node, st, ms *Style, which string) []*Box {
 		switch {
 		case strings.HasPrefix(c, "\x00quote:"), strings.HasPrefix(c, "\x00counter"), strings.HasPrefix(c, "\x00attr:"):
 			text.WriteString(bd.contentItem(n, st, c))
-		case strings.HasPrefix(c, "\x00url:"):
-			u, res := bd.contentURL(c)
-			if img := bd.d.image(u, st); img != nil {
-				ist := st.inherit()
-				ist.Display = "inline-block"
-				ib := bd.newBox(kReplaced, nil, ist)
+		case strings.HasPrefix(c, "\x00url:"), strings.HasPrefix(c, "\x00img:"):
+			ist := st.inherit()
+			ist.Display = "inline-block"
+			var ib *Box
+			if strings.HasPrefix(c, "\x00img:") {
+				// A gradient among other content: an anonymous replaced
+				// element without a natural size, so of the default
+				// object size, 300 by 150.
+				img, _ := st.parseBgImage(strings.TrimPrefix(c, "\x00img:"), "")
+				if img.Gradient == nil {
+					continue
+				}
+				ib = bd.newBox(kReplaced, nil, ist)
+				ib.img = &gradientContent{Uniform: image.Uniform{C: color.Transparent}, g: img.Gradient}
+				ib.intrW, ib.intrH, ib.noRatio = 300*st.scale, 150*st.scale, true
+			} else {
+				u, res := bd.contentURL(c)
+				img := bd.d.image(u, st)
+				if img == nil {
+					bd.d.wantImage(u)
+					continue
+				}
+				ib = bd.newBox(kReplaced, nil, ist)
 				ib.img, ib.imgURL = img, u
 				iw, ih := imageSize(img)
 				ib.intrW, ib.intrH = iw*st.scale/res, ih*st.scale/res
-				ib.parent = b
-				if text.Len() > 0 {
-					t := bd.newBox(kText, nil, bd.textStyle(st))
-					t.text, t.parent = text.String(), b
-					b.kids = append(b.kids, t)
-					text.Reset()
-				}
-				b.kids = append(b.kids, ib)
-			} else {
-				bd.d.wantImage(u)
 			}
+			ib.parent = b
+			if text.Len() > 0 {
+				t := bd.newBox(kText, nil, bd.textStyle(st))
+				t.text, t.parent = text.String(), b
+				b.kids = append(b.kids, t)
+				text.Reset()
+			}
+			b.kids = append(b.kids, ib)
 		default:
 			text.WriteString(c)
 		}
