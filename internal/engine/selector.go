@@ -640,7 +640,7 @@ func (x *simple) matchPseudo(n *html.Node, ctx *selCtx) bool {
 		_, ok := getAttr(n, "open")
 		return ok == (x.name == "open")
 	case "defined":
-		return !htmlElement(n) || !strings.Contains(n.Data, "-")
+		return customElementDefined(n)
 	}
 	// User actions, script and states this engine does not have.
 	return false
