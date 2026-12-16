@@ -2,6 +2,7 @@ package script
 
 import (
 	"github.com/dop251/goja"
+	"github.com/maussoft/web4win/internal/engine"
 	"golang.org/x/net/html"
 )
 
@@ -14,8 +15,8 @@ import (
 // skips a processing instruction as it does a comment.
 
 const (
-	cdataMark = "#cdata-section"
-	piMark    = "#processing-instruction"
+	cdataMark = engine.CDATAMark
+	piMark    = engine.PIMark
 )
 
 func isCDATA(n *html.Node) bool { return n.Type == html.TextNode && n.Namespace == cdataMark }
