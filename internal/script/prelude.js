@@ -861,16 +861,37 @@
 
   // ---- attributes, classes, styles ----
 
+  // A DOMTokenList is a view of an attribute as an ordered set of
+  // tokens; indexes read the tokens.
   class DOMTokenList {
     constructor(el, attr) {
       hidden(this, '_el', el);
       hidden(this, '_attr', attr);
+      return new Proxy(this, {
+        get(t, k, r) {
+          if (typeof k === 'string' && /^(0|[1-9]\d*)$/.test(k)) {
+            const v = t._get()[+k];
+            return v === undefined ? undefined : v;
+          }
+          return Reflect.get(t, k, r);
+        },
+        has(t, k) {
+          if (typeof k === 'string' && /^(0|[1-9]\d*)$/.test(k)) return +k < t._get().length;
+          return Reflect.has(t, k);
+        },
+        set(t, k, v, r) {
+          if (typeof k === 'string' && /^(0|[1-9]\d*)$/.test(k)) return true;
+          return Reflect.set(t, k, v, r);
+        },
+      });
     }
     _get() {
       const v = this._el.getAttribute(this._attr);
       return v ? v.split(/[ \t\n\f\r]+/).filter(Boolean).filter((t, i, a) => a.indexOf(t) === i) : [];
     }
+    // _set runs the update steps with the tokens.
     _set(ts) {
+      if (ts.length === 0 && this._el.getAttribute(this._attr) === null) return;
       this._el.setAttribute(this._attr, ts.join(' '));
     }
     get length() {
@@ -880,51 +901,63 @@
       return this._el.getAttribute(this._attr) || '';
     }
     set value(v) {
-      this._el.setAttribute(this._attr, v);
+      this._el.setAttribute(this._attr, String(v));
     }
     item(i) {
-      const t = this._get();
-      return i >= 0 && i < t.length ? t[i] : null;
+      const t = this._get()[i >>> 0];
+      return t === undefined ? null : t;
     }
     contains(t) {
       return this._get().indexOf(String(t)) >= 0;
     }
     add(...ts) {
+      ts = ts.map(check);
       const cur = this._get();
-      for (const t of ts) {
-        check(t);
-        if (cur.indexOf(t) < 0) cur.push(String(t));
-      }
+      for (const t of ts) if (cur.indexOf(t) < 0) cur.push(t);
       this._set(cur);
     }
     remove(...ts) {
-      for (const t of ts) check(t);
-      if (this._el.getAttribute(this._attr) === null) return;
+      ts = ts.map(check);
       this._set(this._get().filter((x) => ts.indexOf(x) < 0));
     }
     toggle(t, force) {
-      check(t);
-      const has = this.contains(t);
-      if (has && force !== true) {
-        this.remove(t);
-        return false;
-      }
-      if (!has && force !== false) {
-        this.add(t);
+      t = check(t);
+      const cur = this._get();
+      if (cur.indexOf(t) >= 0) {
+        if (force === undefined || !force) {
+          this._set(cur.filter((x) => x !== t));
+          return false;
+        }
         return true;
       }
-      return has;
+      if (force === undefined || force) {
+        cur.push(t);
+        this._set(cur);
+        return true;
+      }
+      return false;
     }
     replace(a, b) {
+      a = String(a);
+      b = String(b);
+      if (a === '' || b === '') throw new DOMException('the token is empty', 'SyntaxError');
+      if (/[ \t\n\f\r]/.test(a) || /[ \t\n\f\r]/.test(b)) throw new DOMException('the token has white space', 'InvalidCharacterError');
       const cur = this._get();
       const i = cur.indexOf(a);
       if (i < 0) return false;
-      cur[i] = String(b);
-      this._set(cur.filter((t, k) => cur.indexOf(t) === k));
+      const j = cur.indexOf(b);
+      if (j >= 0 && j < i) cur.splice(i, 1);
+      else if (j !== i) {
+        cur[i] = b;
+        if (j >= 0) cur.splice(j, 1);
+      }
+      this._set(cur);
       return true;
     }
-    supports() {
-      return true;
+    supports(t) {
+      if (this._attr !== 'rel') throw new TypeError("'" + this._attr + "' has no supported tokens");
+      const link = ['alternate', 'dns-prefetch', 'icon', 'manifest', 'modulepreload', 'next', 'preconnect', 'prefetch', 'preload', 'search', 'stylesheet'];
+      return (this._el.localName === 'link' ? link : ['noreferrer', 'noopener', 'opener']).indexOf(String(t).toLowerCase()) >= 0;
     }
     forEach(f, self) {
       this._get().forEach((t, i) => f.call(self, t, i, this));
@@ -949,6 +982,7 @@
     t = String(t);
     if (t === '') throw new DOMException('the token is empty', 'SyntaxError');
     if (/[ \t\n\f\r]/.test(t)) throw new DOMException('the token has white space', 'InvalidCharacterError');
+    return t;
   };
   g.DOMTokenList = DOMTokenList;
 
