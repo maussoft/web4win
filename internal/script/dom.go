@@ -62,8 +62,14 @@ func (p *Page) install() {
 		case html.ElementNode:
 			return vm.ToValue(1)
 		case html.TextNode:
+			if isCDATA(must(c, 0)) {
+				return vm.ToValue(4)
+			}
 			return vm.ToValue(3)
 		case html.CommentNode:
+			if isPI(must(c, 0)) {
+				return vm.ToValue(7)
+			}
 			return vm.ToValue(8)
 		case html.DocumentNode:
 			if p.isDocument(must(c, 0)) {
@@ -711,6 +717,7 @@ func (p *Page) install() {
 	vm.Set("__platform", map[string]string{"windows": "Win32", "linux": "Linux x86_64", "darwin": "MacIntel"}[runtime.GOOS])
 	p.installRanges(n)
 	p.installCollections(n)
+	p.installCharData(n)
 	p.installMutations(n)
 	p.installCanvas(n)
 	p.installTimers(n)
@@ -841,11 +848,20 @@ func render(b *bytes.Buffer, n *html.Node) {
 		}
 		return
 	}
+	if isPI(n) {
+		b.WriteString(renderPI(n))
+		return
+	}
 	if n.Type == html.ElementNode {
 		hidden := false
 		for _, a := range n.Attr {
 			if engine.InternalAttr(a.Key) {
 				hidden = true
+			}
+		}
+		for k := n.FirstChild; k != nil; k = k.NextSibling {
+			if isPI(k) {
+				hidden = true // rendered one by one, below
 			}
 		}
 		if hidden {

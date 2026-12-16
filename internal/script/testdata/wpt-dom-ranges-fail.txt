@@ -4,11 +4,56 @@ dom/ranges/Range-cloneContents-around-shadow.html
 dom/ranges/Range-cloneContents-around-shadow.tentative.html
 dom/ranges/Range-cloneContents-in-ShadowRoot.html
 dom/ranges/Range-cloneContents.html
-dom/ranges/Range-cloneRange.html
-dom/ranges/Range-collapse.html
-dom/ranges/Range-commonAncestorContainer.html
-dom/ranges/Range-compareBoundaryPoints.html
-dom/ranges/Range-comparePoint.html
+dom/ranges/Range-compareBoundaryPoints.html: 0,0,9: context range 0 [detached], argument range 0 [detached], how Infinity
+dom/ranges/Range-compareBoundaryPoints.html: 0,0,56: context range 0 [detached], argument range 0 [detached], how "Infinity"
+dom/ranges/Range-compareBoundaryPoints.html: 0,3,9: context range 0 [detached], argument range 3 [paras[0].firstChild, 2, paras[0].firstChild, 8], how Infinity
+dom/ranges/Range-compareBoundaryPoints.html: 0,3,56: context range 0 [detached], argument range 3 [paras[0].firstChild, 2, paras[0].firstChild, 8], how "Infinity"
+dom/ranges/Range-compareBoundaryPoints.html: 0,18,9: context range 0 [detached], argument range 18 [foreignDoc.documentElement, 0, foreignDoc.documentElement, 1], how Infinity
+dom/ranges/Range-compareBoundaryPoints.html: 0,18,56: context range 0 [detached], argument range 18 [foreignDoc.documentElement, 0, foreignDoc.documentElement, 1], how "Infinity"
+dom/ranges/Range-compareBoundaryPoints.html: 0,23,9: context range 0 [detached], argument range 23 [paras[0].firstChild, 3, paras[3], 1], how Infinity
+dom/ranges/Range-compareBoundaryPoints.html: 0,23,56: context range 0 [detached], argument range 23 [paras[0].firstChild, 3, paras[3], 1], how "Infinity"
+dom/ranges/Range-compareBoundaryPoints.html: 0,29,9: context range 0 [detached], argument range 29 [testDiv, 0, comment, 5], how Infinity
+dom/ranges/Range-compareBoundaryPoints.html: 0,29,56: context range 0 [detached], argument range 29 [testDiv, 0, comment, 5], how "Infinity"
+dom/ranges/Range-compareBoundaryPoints.html: 3,0,9: context range 3 [paras[0].firstChild, 2, paras[0].firstChild, 8], argument range 0 [detached], how Infinity
+dom/ranges/Range-compareBoundaryPoints.html: 3,0,56: context range 3 [paras[0].firstChild, 2, paras[0].firstChild, 8], argument range 0 [detached], how "Infinity"
+dom/ranges/Range-compareBoundaryPoints.html: 3,3,9: context range 3 [paras[0].firstChild, 2, paras[0].firstChild, 8], argument range 3 [paras[0].firstChild, 2, paras[0].firstChild, 8], how Infinity
+dom/ranges/Range-compareBoundaryPoints.html: 3,3,56: context range 3 [paras[0].firstChild, 2, paras[0].firstChild, 8], argument range 3 [paras[0].firstChild, 2, paras[0].firstChild, 8], how "Infinity"
+dom/ranges/Range-compareBoundaryPoints.html: 3,18,9: context range 3 [paras[0].firstChild, 2, paras[0].firstChild, 8], argument range 18 [foreignDoc.documentElement, 0, foreignDoc.documentElement, 1], how Infinity
+dom/ranges/Range-compareBoundaryPoints.html: 3,18,56: context range 3 [paras[0].firstChild, 2, paras[0].firstChild, 8], argument range 18 [foreignDoc.documentElement, 0, foreignDoc.documentElement, 1], how "Infinity"
+dom/ranges/Range-compareBoundaryPoints.html: 3,23,9: context range 3 [paras[0].firstChild, 2, paras[0].firstChild, 8], argument range 23 [paras[0].firstChild, 3, paras[3], 1], how Infinity
+dom/ranges/Range-compareBoundaryPoints.html: 3,23,56: context range 3 [paras[0].firstChild, 2, paras[0].firstChild, 8], argument range 23 [paras[0].firstChild, 3, paras[3], 1], how "Infinity"
+dom/ranges/Range-compareBoundaryPoints.html: 3,29,9: context range 3 [paras[0].firstChild, 2, paras[0].firstChild, 8], argument range 29 [testDiv, 0, comment, 5], how Infinity
+dom/ranges/Range-compareBoundaryPoints.html: 3,29,56: context range 3 [paras[0].firstChild, 2, paras[0].firstChild, 8], argument range 29 [testDiv, 0, comment, 5], how "Infinity"
+dom/ranges/Range-compareBoundaryPoints.html: 18,0,9: context range 18 [foreignDoc.documentElement, 0, foreignDoc.documentElement, 1], argument range 0 [detached], how Infinity
+dom/ranges/Range-compareBoundaryPoints.html: 18,0,56: context range 18 [foreignDoc.documentElement, 0, foreignDoc.documentElement, 1], argument range 0 [detached], how "Infinity"
+dom/ranges/Range-compareBoundaryPoints.html: 18,3,9: context range 18 [foreignDoc.documentElement, 0, foreignDoc.documentElement, 1], argument range 3 [paras[0].firstChild, 2, paras[0].firstChild, 8], how Infinity
+dom/ranges/Range-compareBoundaryPoints.html: 18,3,56: context range 18 [foreignDoc.documentElement, 0, foreignDoc.documentElement, 1], argument range 3 [paras[0].firstChild, 2, paras[0].firstChild, 8], how "Infinity"
+dom/ranges/Range-compareBoundaryPoints.html: 18,18,9: context range 18 [foreignDoc.documentElement, 0, foreignDoc.documentElement, 1], argument range 18 [foreignDoc.documentElement, 0, foreignDoc.documentElement, 1], how Infinity
+dom/ranges/Range-compareBoundaryPoints.html: 18,18,56: context range 18 [foreignDoc.documentElement, 0, foreignDoc.documentElement, 1], argument range 18 [foreignDoc.documentElement, 0, foreignDoc.documentElement, 1], how "Infinity"
+dom/ranges/Range-compareBoundaryPoints.html: 18,23,9: context range 18 [foreignDoc.documentElement, 0, foreignDoc.documentElement, 1], argument range 23 [paras[0].firstChild, 3, paras[3], 1], how Infinity
+dom/ranges/Range-compareBoundaryPoints.html: 18,23,56: context range 18 [foreignDoc.documentElement, 0, foreignDoc.documentElement, 1], argument range 23 [paras[0].firstChild, 3, paras[3], 1], how "Infinity"
+dom/ranges/Range-compareBoundaryPoints.html: 18,29,9: context range 18 [foreignDoc.documentElement, 0, foreignDoc.documentElement, 1], argument range 29 [testDiv, 0, comment, 5], how Infinity
+dom/ranges/Range-compareBoundaryPoints.html: 18,29,56: context range 18 [foreignDoc.documentElement, 0, foreignDoc.documentElement, 1], argument range 29 [testDiv, 0, comment, 5], how "Infinity"
+dom/ranges/Range-compareBoundaryPoints.html: 23,0,9: context range 23 [paras[0].firstChild, 3, paras[3], 1], argument range 0 [detached], how Infinity
+dom/ranges/Range-compareBoundaryPoints.html: 23,0,56: context range 23 [paras[0].firstChild, 3, paras[3], 1], argument range 0 [detached], how "Infinity"
+dom/ranges/Range-compareBoundaryPoints.html: 23,3,9: context range 23 [paras[0].firstChild, 3, paras[3], 1], argument range 3 [paras[0].firstChild, 2, paras[0].firstChild, 8], how Infinity
+dom/ranges/Range-compareBoundaryPoints.html: 23,3,56: context range 23 [paras[0].firstChild, 3, paras[3], 1], argument range 3 [paras[0].firstChild, 2, paras[0].firstChild, 8], how "Infinity"
+dom/ranges/Range-compareBoundaryPoints.html: 23,18,9: context range 23 [paras[0].firstChild, 3, paras[3], 1], argument range 18 [foreignDoc.documentElement, 0, foreignDoc.documentElement, 1], how Infinity
+dom/ranges/Range-compareBoundaryPoints.html: 23,18,56: context range 23 [paras[0].firstChild, 3, paras[3], 1], argument range 18 [foreignDoc.documentElement, 0, foreignDoc.documentElement, 1], how "Infinity"
+dom/ranges/Range-compareBoundaryPoints.html: 23,23,9: context range 23 [paras[0].firstChild, 3, paras[3], 1], argument range 23 [paras[0].firstChild, 3, paras[3], 1], how Infinity
+dom/ranges/Range-compareBoundaryPoints.html: 23,23,56: context range 23 [paras[0].firstChild, 3, paras[3], 1], argument range 23 [paras[0].firstChild, 3, paras[3], 1], how "Infinity"
+dom/ranges/Range-compareBoundaryPoints.html: 23,29,9: context range 23 [paras[0].firstChild, 3, paras[3], 1], argument range 29 [testDiv, 0, comment, 5], how Infinity
+dom/ranges/Range-compareBoundaryPoints.html: 23,29,56: context range 23 [paras[0].firstChild, 3, paras[3], 1], argument range 29 [testDiv, 0, comment, 5], how "Infinity"
+dom/ranges/Range-compareBoundaryPoints.html: 29,0,9: context range 29 [testDiv, 0, comment, 5], argument range 0 [detached], how Infinity
+dom/ranges/Range-compareBoundaryPoints.html: 29,0,56: context range 29 [testDiv, 0, comment, 5], argument range 0 [detached], how "Infinity"
+dom/ranges/Range-compareBoundaryPoints.html: 29,3,9: context range 29 [testDiv, 0, comment, 5], argument range 3 [paras[0].firstChild, 2, paras[0].firstChild, 8], how Infinity
+dom/ranges/Range-compareBoundaryPoints.html: 29,3,56: context range 29 [testDiv, 0, comment, 5], argument range 3 [paras[0].firstChild, 2, paras[0].firstChild, 8], how "Infinity"
+dom/ranges/Range-compareBoundaryPoints.html: 29,18,9: context range 29 [testDiv, 0, comment, 5], argument range 18 [foreignDoc.documentElement, 0, foreignDoc.documentElement, 1], how Infinity
+dom/ranges/Range-compareBoundaryPoints.html: 29,18,56: context range 29 [testDiv, 0, comment, 5], argument range 18 [foreignDoc.documentElement, 0, foreignDoc.documentElement, 1], how "Infinity"
+dom/ranges/Range-compareBoundaryPoints.html: 29,23,9: context range 29 [testDiv, 0, comment, 5], argument range 23 [paras[0].firstChild, 3, paras[3], 1], how Infinity
+dom/ranges/Range-compareBoundaryPoints.html: 29,23,56: context range 29 [testDiv, 0, comment, 5], argument range 23 [paras[0].firstChild, 3, paras[3], 1], how "Infinity"
+dom/ranges/Range-compareBoundaryPoints.html: 29,29,9: context range 29 [testDiv, 0, comment, 5], argument range 29 [testDiv, 0, comment, 5], how Infinity
+dom/ranges/Range-compareBoundaryPoints.html: 29,29,56: context range 29 [testDiv, 0, comment, 5], argument range 29 [testDiv, 0, comment, 5], how "Infinity"
 dom/ranges/Range-deleteContents-around-shadow.html
 dom/ranges/Range-deleteContents-around-shadow.tentative.html
 dom/ranges/Range-deleteContents-in-ShadowRoot.html
@@ -20,23 +65,17 @@ dom/ranges/Range-extractContents-in-ShadowRoot.html
 dom/ranges/Range-extractContents.html
 dom/ranges/Range-in-shadow-after-the-shadow-removed.html?mode=closed
 dom/ranges/Range-in-shadow-after-the-shadow-removed.html?mode=open
-dom/ranges/Range-insertNode.html
 dom/ranges/Range-intersectsNode-shadow.html: Range.intersectsNode() doesn't return true for shadow children in other trees
-dom/ranges/Range-intersectsNode.html
-dom/ranges/Range-isPointInRange.html
-dom/ranges/Range-mutations-appendChild.html
-dom/ranges/Range-mutations-appendData.html
-dom/ranges/Range-mutations-dataChange.html
-dom/ranges/Range-mutations-deleteData.html
-dom/ranges/Range-mutations-insertBefore.html
-dom/ranges/Range-mutations-insertData.html
-dom/ranges/Range-mutations-removeChild.html
-dom/ranges/Range-mutations-replaceChild.html
-dom/ranges/Range-mutations-replaceData.html
-dom/ranges/Range-mutations-splitText.html
-dom/ranges/Range-selectNode.html
-dom/ranges/Range-set.html
-dom/ranges/Range-surroundContents.html
+dom/ranges/Range-mutations-replaceChild.html: testDiv.replaceChild(paras[0], paras[0]), with unselected range collapsed at (paras[0], 0)
+dom/ranges/Range-mutations-replaceChild.html: testDiv.replaceChild(paras[0], paras[0]), with unselected range on paras[0] from 0 to 1
+dom/ranges/Range-mutations-replaceChild.html: testDiv.replaceChild(paras[0], paras[0]), with unselected range collapsed at (paras[0], 1)
+dom/ranges/Range-mutations-replaceChild.html: testDiv.replaceChild(paras[0], paras[0]), with unselected range collapsed at (testDiv, 1)
+dom/ranges/Range-mutations-replaceChild.html: testDiv.replaceChild(paras[0], paras[0]), with unselected range on testDiv from 1 to 2
+dom/ranges/Range-mutations-replaceChild.html: paras[0].replaceChild(paras[0], paras[0].firstChild), with unselected range on paras[0] from 0 to 1
+dom/ranges/Range-mutations-replaceChild.html: paras[0].replaceChild(testDiv, paras[0].firstChild), with unselected range on paras[0] from 0 to 1
+dom/ranges/Range-mutations-replaceChild.html: paras[0].replaceChild(document, paras[0].firstChild), with unselected range on paras[0] from 0 to 1
+dom/ranges/Range-mutations-replaceChild.html: paras[0].replaceChild(foreignDoc, paras[0].firstChild), with unselected range on paras[0] from 0 to 1
+dom/ranges/Range-mutations-replaceChild.html: paras[0].replaceChild(document.doctype, paras[0].firstChild), with unselected range on paras[0] from 0 to 1
 dom/ranges/StaticRange-constructor.html
 dom/ranges/tentative/OpaqueRange-auto-disconnect.html
 dom/ranges/tentative/OpaqueRange-basic.html

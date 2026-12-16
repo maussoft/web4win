@@ -612,6 +612,7 @@
 
   let active = null; // the focused element
   const customs = new Map(); // the classes of custom elements by name
+  let newDocument; // makes an XML document, see the other documents
   class Node extends EventTarget {
     constructor() {
       super();
@@ -628,6 +629,10 @@
           return this.tagName;
         case 3:
           return '#text';
+        case 4:
+          return '#cdata-section';
+        case 7:
+          return N.piTarget(this[H]);
         case 8:
           return '#comment';
         case 9:
@@ -641,11 +646,11 @@
     }
     get nodeValue() {
       const t = this.nodeType;
-      return t === 3 || t === 8 ? N.data(this[H]) : null;
+      return t === 3 || t === 4 || t === 7 || t === 8 ? N.data(this[H]) : null;
     }
     set nodeValue(v) {
       const t = this.nodeType;
-      if (t === 3 || t === 8) N.setData(this[H], String(v));
+      if (t === 3 || t === 4 || t === 7 || t === 8) N.setData(this[H], v === null ? '' : String(v));
     }
     get textContent() {
       return this.nodeType === 9 || this.nodeType === 10 ? null : N.text(this[H]);
@@ -901,6 +906,14 @@
     return N.createComment(data === undefined ? '' : String(data));
   }
   Comment.prototype = Object.create(CharacterData.prototype, { constructor: { value: Comment } });
+  // CDATA sections and processing instructions: see chardata.go.
+  class CDATASection extends Text {}
+  class ProcessingInstruction extends CharacterData {
+    get target() {
+      return N.piTarget(this[H]);
+    }
+  }
+  Object.assign(g, { CDATASection, ProcessingInstruction });
   class DocumentType extends Node {
     get name() {
       return N.name(this[H]);
@@ -2461,7 +2474,7 @@
     html: HTMLElement, input: HTMLInputElement, textarea: HTMLTextAreaElement, select: HTMLSelectElement, option: HTMLOptionElement,
     form: HTMLFormElement, anchor: HTMLAnchorElement, image: HTMLImageElement, button: HTMLButtonElement, template: HTMLTemplateElement,
     script: HTMLScriptElement, iframe: HTMLIFrameElement, canvas: HTMLCanvasElement, svg: SVGElement, element: Element,
-    text: Text, comment: Comment, doctype: DocumentType, node: Node,
+    text: Text, comment: Comment, doctype: DocumentType, node: Node, cdata: CDATASection, pi: ProcessingInstruction,
   };
   const byTag = {
     label: HTMLLabelElement, link: HTMLLinkElement, style: HTMLStyleElement, meta: HTMLMetaElement, video: HTMLMediaElement, audio: HTMLMediaElement,
@@ -2519,6 +2532,10 @@
     enumerable: false,
   });
   class Document extends Node {
+    // new Document() makes an XML document, see the other documents below.
+    constructor() {
+      return newDocument();
+    }
     get documentElement() {
       for (let n = this.firstChild; n; n = n.nextSibling) if (n.nodeType === 1) return n;
       return null;
@@ -5304,6 +5321,23 @@
         return adopt(page.apply(this, args), this);
       });
     }
+    newDocument = () => N.newDocument('application/xml');
+    // XML documents have CDATA sections, all have processing instructions.
+    const piName = new RegExp('^[:' + start + '][:' + rest + ']*$');
+    hidden(proto, 'createCDATASection', function (data) {
+      data = String(data);
+      if (this === document || info(this).type === 'text/html') throw new DOMException('HTML documents have no CDATA sections', 'NotSupportedError');
+      if (data.includes(']]>')) throw new DOMException('the data has ]]>', 'InvalidCharacterError');
+      return adopt(N.createCDATA(data), this);
+    });
+    hidden(proto, 'createProcessingInstruction', function (target, data) {
+      target = String(target);
+      data = String(data);
+      if (!piName.test(target)) throw new DOMException('the target is not a name', 'InvalidCharacterError');
+      if (data.includes('?>')) throw new DOMException('the data has ?>', 'InvalidCharacterError');
+      const n = N.createPI(target, data);
+      return this === document ? n : adopt(n, this);
+    });
     method('createRange', function () {
       const r = new Range();
       r.setStart(this, 0);
