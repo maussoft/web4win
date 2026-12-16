@@ -998,6 +998,9 @@ type selParser struct {
 	ns  map[string]string
 	ctx *selCtx
 	err bool
+	// inHas is set in the argument of :has(), where another :has() is
+	// not valid.
+	inHas bool
 }
 
 func (p *selParser) peek() byte {
@@ -1575,12 +1578,12 @@ func (p *selParser) pseudo(s *selector, c *compound, inner bool) bool {
 		return false
 	}
 	x := simple{kind: ':', name: name}
-	sub := &selParser{s: args, ns: p.ns, ctx: p.ctx}
+	sub := &selParser{s: args, ns: p.ns, ctx: p.ctx, inHas: p.inHas}
 	switch name {
 	case "is", "where", "matches", "-webkit-any", "-moz-any":
 		// A forgiving list: what is not valid is left out.
 		for _, a := range splitTopLevel(args) {
-			sp := &selParser{s: a, ns: p.ns, ctx: p.ctx}
+			sp := &selParser{s: a, ns: p.ns, ctx: p.ctx, inHas: p.inHas}
 			if sel := sp.complex(false, true); !sp.err && sp.i == len(sp.s) && sel != nil {
 				x.list = append(x.list, sel)
 			} else if p.ctx != nil && p.ctx.strict {
@@ -1594,6 +1597,12 @@ func (p *selParser) pseudo(s *selector, c *compound, inner bool) bool {
 			s.spec = s.spec.add(maxSpec(x.list))
 		}
 	case "not", "has":
+		if name == "has" {
+			if p.inHas {
+				return false
+			}
+			sub.inHas = true
+		}
 		x.list = sub.list(name == "has")
 		if x.list == nil {
 			return false
@@ -1613,7 +1622,7 @@ func (p *selParser) pseudo(s *selector, c *compound, inner bool) bool {
 		}
 		x.a, x.b = a, b
 		if of != "" {
-			sp := &selParser{s: of, ns: p.ns, ctx: p.ctx}
+			sp := &selParser{s: of, ns: p.ns, ctx: p.ctx, inHas: p.inHas}
 			x.list = sp.list(false)
 			if x.list == nil {
 				return false
@@ -1682,7 +1691,7 @@ func (p *selParser) pseudo(s *selector, c *compound, inner bool) bool {
 func (p *selParser) list(relative bool) []*selector {
 	var out []*selector
 	for _, a := range splitTopLevel(p.s) {
-		sp := &selParser{s: a, ns: p.ns, ctx: p.ctx}
+		sp := &selParser{s: a, ns: p.ns, ctx: p.ctx, inHas: p.inHas}
 		sel := sp.complex(relative, true)
 		if sp.err || sp.i < len(sp.s) || sel == nil {
 			return nil

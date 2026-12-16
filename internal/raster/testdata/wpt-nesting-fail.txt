@@ -1,3 +1,1 @@
 # The reftests of css/css-nesting in the Web Platform Tests that fail, see runWPT.
-css/css-nesting/conditional-rules.html
-css/css-nesting/has-nesting.html
