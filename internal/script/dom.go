@@ -1,11 +1,11 @@
 package script
 
 import (
-	"bytes"
 	"encoding/base64"
 	"math"
 	"net/url"
 	"runtime"
+	"strconv"
 	"strings"
 	"unicode/utf16"
 
@@ -290,6 +290,7 @@ func (p *Page) install() {
 	})
 	set("clone", func(c goja.FunctionCall) goja.Value {
 		x := cloneNode(must(c, 0), c.Argument(1).ToBoolean())
+		p.copyStarted(must(c, 0), x)
 		if src := must(c, 0); p.isDocument(src) {
 			// A document: a new one of the same URL and content type.
 			x.Data = ""
@@ -339,24 +340,46 @@ func (p *Page) install() {
 		return goja.Undefined()
 	})
 	set("innerHTML", func(c goja.FunctionCall) goja.Value {
-		var b bytes.Buffer
 		x := must(c, 0)
-		if t := p.templateContent(x); t != nil {
-			x = t
+		if p.xmlDoc(x) {
+			s, err := p.serializeXML(x, true, true)
+			if err != nil {
+				panic(domError(vm, "InvalidStateError", err.Error()))
+			}
+			return vm.ToValue(s)
 		}
-		for k := x.FirstChild; k != nil; k = k.NextSibling {
-			render(&b, k)
-		}
+		var b strings.Builder
+		p.serializeHTML(&b, x, p.scripting(x))
 		return vm.ToValue(b.String())
 	})
 	set("outerHTML", func(c goja.FunctionCall) goja.Value {
-		var b bytes.Buffer
-		render(&b, must(c, 0))
+		x := must(c, 0)
+		if p.xmlDoc(x) {
+			s, err := p.serializeXML(x, true, false)
+			if err != nil {
+				panic(domError(vm, "InvalidStateError", err.Error()))
+			}
+			return vm.ToValue(s)
+		}
+		var b strings.Builder
+		p.serializeHTMLNode(&b, x, p.scripting(x))
 		return vm.ToValue(b.String())
 	})
+	set("serializeXML", func(c goja.FunctionCall) goja.Value {
+		s, _ := p.serializeXML(must(c, 0), false, false)
+		return vm.ToValue(s)
+	})
+	// fragment parses markup for the methods that take it, or throws.
+	parseMarkup := func(s string, ctx *html.Node) []*html.Node {
+		kids, err := p.fragment(s, ctx)
+		if err != nil {
+			panic(domError(vm, "SyntaxError", "the markup is not well-formed: "+err.Error()))
+		}
+		return kids
+	}
 	set("setInnerHTML", func(c goja.FunctionCall) goja.Value {
 		x := must(c, 0)
-		kids := p.parseFragment(str(c, 1), x)
+		kids := parseMarkup(str(c, 1), x)
 		if t := p.templateContent(x); t != nil {
 			x = t
 		}
@@ -372,26 +395,71 @@ func (p *Page) install() {
 		if parent == nil {
 			return goja.Undefined()
 		}
-		if parent.Type == html.DocumentNode && !isFragment(parent) {
+		if p.isDocument(parent) {
 			panic(domError(vm, "NoModificationAllowedError", "the root element cannot be replaced"))
 		}
 		f := &html.Node{Type: html.DocumentNode, Data: "#fragment"}
-		for _, k := range p.parseFragment(str(c, 1), parent) {
+		for _, k := range parseMarkup(str(c, 1), parent) {
 			f.AppendChild(k)
 		}
 		p.replace(parent, f, x)
 		return goja.Undefined()
 	})
+	// markupFragment parses markup in a context element into a fragment of
+	// the document of of. Its scripts run once connected with runScripts,
+	// but for one left open at the end.
+	markupFragment := func(ctx, of *html.Node, s string, runScripts bool) goja.Value {
+		kids := parseMarkup(s, ctx)
+		if p.xmlDoc(ctx) {
+			kids = stripDocumentElements(kids)
+			if runScripts {
+				p.markStarted(kids, false)
+			}
+		} else if runScripts {
+			x := unclosedScript(s, kids)
+			p.markStarted(kids, false)
+			if x != nil {
+				p.started[x] = true
+			}
+		}
+		f := &html.Node{Type: html.DocumentNode, Data: "#fragment"}
+		for _, k := range kids {
+			f.AppendChild(k)
+		}
+		if d := p.docOf(of); d != p.doc.Root {
+			p.setOwner(f, d)
+		}
+		return wrap(f)
+	}
+	set("contextualFragment", func(c goja.FunctionCall) goja.Value {
+		// createContextualFragment: in the context of an element, the
+		// parent of other nodes, or a body.
+		ctx := must(c, 0)
+		if ctx.Type != html.ElementNode {
+			ctx = ctx.Parent
+		}
+		return markupFragment(p.adjacentContext(ctx, must(c, 0)), must(c, 0), str(c, 1), true)
+	})
+	set("htmlFragment", func(c goja.FunctionCall) goja.Value {
+		// The methods that take HTML: markup parsed in the context of an
+		// element.
+		return markupFragment(must(c, 0), must(c, 0), str(c, 1), c.Argument(2).ToBoolean())
+	})
 	set("insertHTML", func(c goja.FunctionCall) goja.Value {
-		x, where := must(c, 0), strings.ToLower(str(c, 1))
+		x, where := must(c, 0), asciiLower(str(c, 1))
+		switch where {
+		case "beforebegin", "afterbegin", "beforeend", "afterend":
+		default:
+			panic(domError(vm, "SyntaxError", "insertAdjacentHTML takes beforebegin, afterbegin, beforeend or afterend"))
+		}
 		ctx := x
 		if where == "beforebegin" || where == "afterend" {
 			ctx = x.Parent
-			if ctx == nil || ctx.Type == html.DocumentNode && ctx == p.doc.Root {
+			if ctx == nil || p.isDocument(ctx) {
 				panic(domError(vm, "NoModificationAllowedError", "the element has no parent"))
 			}
 		}
-		kids := p.parseFragment(str(c, 2), ctx)
+		kids := parseMarkup(str(c, 2), p.adjacentContext(ctx, x))
 		var prev, next *html.Node
 		switch where {
 		case "beforebegin":
@@ -414,8 +482,6 @@ func (p *Page) install() {
 					p.insertChild(x, k, nil)
 				case "afterend":
 					p.insertChild(x.Parent, k, x.NextSibling)
-				default:
-					panic(domError(vm, "SyntaxError", "insertAdjacentHTML takes beforebegin, afterbegin, beforeend or afterend"))
 				}
 			}
 			// insertAdjacentHTML keeps their order: afterbegin and afterend
@@ -438,6 +504,16 @@ func (p *Page) install() {
 		p.changedNode(ctx)
 		p.adopted(kids)
 		return goja.Undefined()
+	})
+	set("templateHost", func(c goja.FunctionCall) goja.Value {
+		// The template whose content a fragment is, or null.
+		f := must(c, 0)
+		for t, content := range p.contents {
+			if content == f {
+				return wrap(t)
+			}
+		}
+		return goja.Null()
 	})
 	set("templateContent", func(c goja.FunctionCall) goja.Value {
 		return wrap(p.templateContent(must(c, 0)))
@@ -707,7 +783,12 @@ func (p *Page) install() {
 
 	// The page.
 	set("url", func(c goja.FunctionCall) goja.Value { return vm.ToValue(p.doc.URL) })
-	set("baseURL", func(c goja.FunctionCall) goja.Value { return vm.ToValue(p.doc.BaseURL()) })
+	set("baseURL", func(c goja.FunctionCall) goja.Value {
+		if x := node(c.Argument(0)); x != nil {
+			return vm.ToValue(p.baseURLOf(x))
+		}
+		return vm.ToValue(p.doc.BaseURL())
+	})
 	set("resolve", func(c goja.FunctionCall) goja.Value {
 		base := p.doc.BaseURL()
 		if !goja.IsUndefined(c.Argument(1)) {
@@ -717,7 +798,21 @@ func (p *Page) install() {
 		if err != nil {
 			return goja.Null()
 		}
-		r, err := b.Parse(strings.TrimSpace(str(c, 0)))
+		// The URL parser strips C0 controls and spaces, not other white
+		// space, which stays in the path.
+		ref := strings.TrimFunc(str(c, 0), func(r rune) bool { return r <= ' ' })
+		if !urlScheme(ref) && !strings.HasPrefix(ref, "//") {
+			// A relative reference: its characters past ASCII are
+			// percent-encoded as they are, so that url.Parse keeps the
+			// rest of it as it is too.
+			ref = escapeNonASCII(ref)
+		}
+		r, err := b.Parse(ref)
+		if err != nil && !urlScheme(ref) {
+			// A colon in the first segment of a path, which url.Parse
+			// takes for a bad scheme.
+			r, err = b.Parse("./" + ref)
+		}
 		if err != nil || r.Scheme == "" {
 			return goja.Null()
 		}
@@ -801,7 +896,17 @@ func (p *Page) install() {
 			}
 			return r
 		}, str(c, 0))
-		s = strings.TrimRight(s, "=")
+		// The forgiving base64 decode of HTML.
+		if len(s)%4 == 0 {
+			if strings.HasSuffix(s, "==") {
+				s = s[:len(s)-2]
+			} else if strings.HasSuffix(s, "=") {
+				s = s[:len(s)-1]
+			}
+		}
+		if len(s)%4 == 1 || strings.Contains(s, "=") {
+			panic(domError(vm, "InvalidCharacterError", "the string is not valid base64"))
+		}
 		b, err := base64.RawStdEncoding.DecodeString(s)
 		if err != nil {
 			panic(domError(vm, "InvalidCharacterError", "the string is not valid base64"))
@@ -1054,103 +1159,32 @@ func textContent(n *html.Node) string {
 	return b.String()
 }
 
-// hasPI reports whether there is a processing instruction below n.
-func hasPI(n *html.Node) bool {
-	for k := n.FirstChild; k != nil; k = k.NextSibling {
-		if isPI(k) || hasPI(k) {
-			return true
+// escapeNonASCII percent-encodes the UTF-8 of the characters of s past
+// ASCII.
+func escapeNonASCII(s string) string {
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		if c := s[i]; c >= 0x80 {
+			b.WriteString("%" + strings.ToUpper(strconv.FormatUint(uint64(c), 16)))
+		} else {
+			b.WriteByte(c)
 		}
 	}
-	return false
+	return b.String()
 }
 
-// render writes the markup of n, without the attributes of the engine.
-func render(b *bytes.Buffer, n *html.Node) {
-	if isPI(n) {
-		b.WriteString(renderPI(n))
-		return
+// urlScheme reports whether a URL starts with a scheme.
+func urlScheme(s string) bool {
+	i := strings.IndexByte(s, ':')
+	if i <= 0 {
+		return false
 	}
-	if n.Type == html.ElementNode && hasPI(n) {
-		// html.Render would write the processing instructions as
-		// comments: render the children here.
-		c := *n
-		c.FirstChild, c.LastChild, c.Parent, c.PrevSibling, c.NextSibling = nil, nil, nil, nil, nil
-		var outer bytes.Buffer
-		render(&outer, &c)
-		s := outer.String()
-		end := "</" + c.Data + ">"
-		if !strings.HasSuffix(s, end) {
-			b.WriteString(s)
-			return
-		}
-		b.WriteString(s[:len(s)-len(end)])
-		raw := false
-		if n.Namespace == "" {
-			switch n.DataAtom {
-			case atom.Script, atom.Style, atom.Xmp, atom.Iframe, atom.Noembed, atom.Noframes, atom.Plaintext, atom.Noscript:
-				raw = true
-			}
-		}
-		for k := n.FirstChild; k != nil; k = k.NextSibling {
-			if raw && k.Type == html.TextNode {
-				b.WriteString(k.Data)
-			} else {
-				render(b, k)
-			}
-		}
-		b.WriteString(end)
-		return
-	}
-	if n.Type == html.DocumentNode {
-		for k := n.FirstChild; k != nil; k = k.NextSibling {
-			render(b, k)
-		}
-		return
-	}
-	if n.Type == html.ElementNode {
-		// Attributes of the engine are left out, and those of other
-		// namespaces than html.Render knows written by qualified name.
-		other := func(a html.Attribute) bool {
-			return a.Namespace != "" && a.Namespace != "xml" && a.Namespace != "xlink" && a.Namespace != "xmlns" ||
-				a.Namespace == "xmlns" && a.Key == "xmlns"
-		}
-		hidden := false
-		for _, a := range n.Attr {
-			if engine.InternalAttr(a.Key) || other(a) {
-				hidden = true
-			}
-		}
-		if hidden {
-			c := *n
-			c.Attr = nil
-			for _, a := range n.Attr {
-				if other(a) {
-					a = html.Attribute{Key: attrQName(a), Val: a.Val}
-				}
-				if !engine.InternalAttr(a.Key) {
-					c.Attr = append(c.Attr, a)
-				}
-			}
-			// The copy has the same children: render them from it.
-			var inner bytes.Buffer
-			for k := n.FirstChild; k != nil; k = k.NextSibling {
-				render(&inner, k)
-			}
-			c.FirstChild, c.LastChild, c.Parent, c.PrevSibling, c.NextSibling = nil, nil, nil, nil, nil
-			var outer bytes.Buffer
-			html.Render(&outer, &c)
-			s := outer.String()
-			if end := "</" + c.Data + ">"; strings.HasSuffix(s, end) {
-				b.WriteString(s[:len(s)-len(end)])
-				b.Write(inner.Bytes())
-				b.WriteString(end)
-				return
-			}
-			b.WriteString(s)
-			return
+	for j, r := range s[:i] {
+		if !('a' <= r && r <= 'z' || 'A' <= r && r <= 'Z' || j > 0 && ('0' <= r && r <= '9' || r == '+' || r == '-' || r == '.')) {
+			return false
 		}
 	}
-	html.Render(b, n)
+	return true
 }
 
 // templateContent returns the content of a <template>, a fragment, or nil
@@ -1194,6 +1228,25 @@ func cloneNode(n *html.Node, deep bool) *html.Node {
 func (p *Page) parseFragment(s string, ctx *html.Node) []*html.Node {
 	if ctx == nil || ctx.Type != html.ElementNode {
 		ctx = &html.Node{Type: html.ElementNode, Data: "body", DataAtom: atom.Body}
+	} else {
+		// The parser takes the context by its local name, with the atom
+		// of that name.
+		_, _, local := elementParts(ctx)
+		c := &html.Node{Type: html.ElementNode, Data: local, DataAtom: atom.Lookup([]byte(local)), Namespace: ctx.Namespace}
+		switch c.Namespace {
+		case nsXHTML:
+			c.Namespace = ""
+		case "":
+		case "svg", "math":
+			if c.DataAtom == atom.Template || c.DataAtom == atom.Form {
+				// The parser takes these as HTML elements by their atom.
+				c.Data, c.DataAtom = "x", 0
+			}
+		default:
+			// Other namespaces have no elements that the parser knows.
+			c.Data, c.DataAtom = "x", 0
+		}
+		ctx = c
 	}
 	kids, err := html.ParseFragmentWithOptions(strings.NewReader(s), ctx, html.ParseOptionEnableScripting(true))
 	if err != nil {

@@ -40,3 +40,26 @@ func TestWPTDOMRanges(t *testing.T) {
 func TestWPTDOMAbort(t *testing.T) {
 	runWPTDOM(t, "dom/abort", "testdata/wpt-dom-abort-fail.txt")
 }
+
+// TestWPTDOMParsing runs the testharness.js tests of domparsing, see runWPT.
+func TestWPTDOMParsing(t *testing.T) {
+	runWPT(t, "domparsing", "testdata/wpt-domparsing-fail.txt")
+}
+
+// TestWPTTimers runs the testharness.js tests of html/webappapis/timers,
+// see runWPT.
+func TestWPTTimers(t *testing.T) {
+	runWPT(t, "html/webappapis/timers", "testdata/wpt-timers-fail.txt")
+}
+
+// TestWPTAtob runs the testharness.js tests of html/webappapis/atob, see
+// runWPT.
+func TestWPTAtob(t *testing.T) {
+	runWPT(t, "html/webappapis/atob", "testdata/wpt-atob-fail.txt")
+}
+
+// TestWPTMicrotaskQueuing runs the testharness.js tests of
+// html/webappapis/microtask-queuing, see runWPT.
+func TestWPTMicrotaskQueuing(t *testing.T) {
+	runWPT(t, "html/webappapis/microtask-queuing", "testdata/wpt-microtask-queuing-fail.txt")
+}

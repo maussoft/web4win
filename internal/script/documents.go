@@ -44,6 +44,7 @@ type subdoc struct {
 	eng   *engine.Document
 	dirty bool // changed since eng styled it
 	shown bool // changed since the page showed it
+	plain bool // a Document rather than an XMLDocument, as DOMParser makes
 	// What document.write wrote since document.open, to parse on close.
 	open    bool
 	written strings.Builder
@@ -140,6 +141,23 @@ func (p *Page) newSubdoc(root *html.Node, u, ctype string) *subdoc {
 // xml reports whether names in the document keep their case.
 func (d *subdoc) xml() bool { return d.ctype != "text/html" }
 
+// xmlDoc reports whether n is in an XML document rather than an HTML one.
+func (p *Page) xmlDoc(n *html.Node) bool {
+	if d := p.docs.info[p.docOf(n)]; d != nil {
+		return d.xml()
+	}
+	return p.doc.IsXML()
+}
+
+// scripting reports whether scripting is enabled in the document of n:
+// in the page and the documents of frames.
+func (p *Page) scripting(n *html.Node) bool {
+	if d := p.docs.info[p.docOf(n)]; d != nil {
+		return d.frame != nil
+	}
+	return true
+}
+
 // installDocuments adds the functions of documents to __n.
 func (p *Page) installDocuments(n *goja.Object) {
 	vm := p.vm
@@ -229,7 +247,7 @@ func (p *Page) installDocuments(n *goja.Object) {
 		if d.frame != nil && p.docs.frames[d.frame] != nil && p.docs.frames[d.frame].doc == x {
 			fr = p.wrap(d.frame)
 		}
-		return object(vm, map[string]any{"url": d.url, "type": d.ctype, "main": false, "frame": fr})
+		return object(vm, map[string]any{"url": d.url, "type": d.ctype, "main": false, "frame": fr, "plain": d.plain})
 	})
 	set("frameDoc", func(c goja.FunctionCall) goja.Value {
 		x := must(c, 0)
@@ -309,6 +327,24 @@ func (p *Page) installDocuments(n *goja.Object) {
 		}
 		return object(vm, out)
 	})
+	set("parseString", func(c goja.FunctionCall) goja.Value {
+		// DOMParser: a document of the page's URL, whose scripts never run.
+		s, ctype := strings.ToValidUTF8(str(c, 0), "\uFFFD"), str(c, 1)
+		u := p.doc.URL
+		if v := str(c, 2); v != "" {
+			u = v
+		}
+		var root *html.Node
+		if ctype == "text/html" {
+			root = browser.NewDocument(u, "text/html; charset=utf-8", []byte(s)).Root
+		} else {
+			root = parseXMLDocument(s)
+		}
+		d := p.newSubdoc(root, u, ctype)
+		d.plain = true
+		p.markStarted([]*html.Node{root}, true)
+		return p.wrap(root)
+	})
 	set("parseDocument", func(c goja.FunctionCall) goja.Value {
 		root, ctype, _ := p.parseDocument([]byte(str(c, 0)), str(c, 1), "about:blank")
 		p.newSubdoc(root, p.doc.URL, ctype)
@@ -381,14 +417,7 @@ func (p *Page) parseDocument(data []byte, header, u string) (*html.Node, string,
 		if cs := fetch.DocCharset(data, header); cs != "utf-8" && cs != "" && !strings.Contains(strings.ToLower(params), "utf-8") {
 			data = []byte(fetch.DecodeText(data, ct+"; charset="+cs))
 		}
-		d, err := engine.ParseXML(bytes.NewReader(data), u)
-		if err == nil {
-			return d.Root, ct, d
-		}
-		root := &html.Node{Type: html.DocumentNode}
-		e := &html.Node{Type: html.ElementNode, Data: "parsererror", Namespace: "http://www.mozilla.org/newlayout/xml/parsererror.xml"}
-		e.AppendChild(&html.Node{Type: html.TextNode, Data: err.Error()})
-		root.AppendChild(e)
+		root := parseXMLDocument(string(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))))
 		return root, ct, engine.NewDocument(root, u, true)
 	}
 	d := browser.NewDocument(u, header, data)
@@ -397,6 +426,58 @@ func (p *Page) parseDocument(data []byte, header, u string) (*html.Node, string,
 		return root, "text/html", engine.NewDocument(root, u, false)
 	}
 	return d.Root, "text/html", d // text and images too, shown in a page
+}
+
+// parseXMLDocument parses an XML document into the tree that scripts see,
+// with the prefixes of names. XML that is not well-formed gives a document
+// with a parsererror element, as Firefox makes it.
+func parseXMLDocument(s string) *html.Node {
+	root, err := engine.ParseXMLTree(s, engine.XMLOptions{Prefixes: true})
+	if err == nil {
+		return root
+	}
+	root = &html.Node{Type: html.DocumentNode}
+	e := &html.Node{Type: html.ElementNode, Data: "parsererror", Namespace: "http://www.mozilla.org/newlayout/xml/parsererror.xml"}
+	e.AppendChild(&html.Node{Type: html.TextNode, Data: "XML Parsing Error: " + err.Error()})
+	root.AppendChild(e)
+	return root
+}
+
+// baseURLOf returns the base URL of the document of n: that of its first
+// base element with an href, else its URL.
+func (p *Page) baseURLOf(n *html.Node) string {
+	doc := p.docOf(n)
+	d := p.docs.info[doc]
+	if d == nil {
+		return p.doc.BaseURL()
+	}
+	u := d.url
+	if u == "about:blank" || u == "about:srcdoc" || u == "" {
+		u = p.doc.BaseURL()
+	}
+	var href string
+	found := false
+	var walk func(x *html.Node)
+	walk = func(x *html.Node) {
+		for k := x.FirstChild; k != nil && !found; k = k.NextSibling {
+			if k.Type == html.ElementNode && k.DataAtom == atom.Base && k.Namespace == "" {
+				if v, ok := attrValOK(k, "href"); ok {
+					href, found = v, true
+					return
+				}
+			}
+			walk(k)
+		}
+	}
+	walk(doc)
+	if found {
+		if b, err := url.Parse(u); err == nil {
+			if r, err := b.Parse(strings.TrimSpace(href)); err == nil {
+				return r.String()
+			}
+		}
+	}
+	return u
 }
 
 // frameURL returns the URL that an iframe or object element shows, "" for

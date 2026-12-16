@@ -314,20 +314,20 @@ dom/nodes/Document-characterSet-normalization-1.html: Name "ISO-8859-16" has lab
 dom/nodes/Document-characterSet-normalization-1.html: Name "ISO-8859-16" has label "iso-8859-16" (inputEncoding)
 dom/nodes/Document-characterSet-normalization-1.html: Name "ISO-8859-16" has label "iso-8859-16" (charset)
 dom/nodes/Document-characterSet-normalization-2.html
-dom/nodes/Document-cloneNode-about-base-url-relative.window.html
+dom/nodes/Document-cloneNode-about-base-url-relative.window.html: Clone of an about:blank document with a relative <base>
+dom/nodes/Document-cloneNode-about-base-url-relative.window.html: A data: <base> in an about:blank document and its clone falls back to the inherited base URL
 dom/nodes/Document-cloneNode-about-base-url.window.html: Clone of an about:blank document with a <base>
 dom/nodes/Document-cloneNode-base-url-xml.window.html: Clone of an XHTML document with a <base>
-dom/nodes/Document-cloneNode-base-url.window.html: Deep clone of a document with a <base>
 dom/nodes/Document-cloneNode-base-url.window.html: Shallow clone of a document with a <base>
 dom/nodes/Document-cloneNode-base-url.window.html: Clone of a createHTMLDocument() document without a <base>
 dom/nodes/Document-cloneNode-base-url.window.html: Clone of a createHTMLDocument() document with a <base>
-dom/nodes/Document-cloneNode-base-url.window.html: Deep clone of a document with a relative <base>
 dom/nodes/Document-cloneNode-base-url.window.html: Shallow clone of a document with a relative <base>
 dom/nodes/Document-cloneNode-base-url.window.html: Shallow clone is unaffected by later mutation of the source
 dom/nodes/Document-cloneNode-base-url.window.html: Shallow clone's base URL survives later mutation of the clone
 dom/nodes/Document-cloneNode-base-url.window.html: Inserting a <base> into a shallow clone overrides the copied base URL
 dom/nodes/Document-cloneNode-base-url.window.html: Clone of a blob: URL document
-dom/nodes/Document-cloneNode-srcdoc-base-url.window.html
+dom/nodes/Document-cloneNode-srcdoc-base-url.window.html: Clone of an about:srcdoc document with a relative <base>
+dom/nodes/Document-cloneNode-srcdoc-base-url.window.html: A data: <base> in an about:srcdoc document and its clone falls back to the inherited base URL
 dom/nodes/Document-constructor.html: new Document(): URL parsing
 dom/nodes/Document-contentType/contentType/contenttype_bmp.html: BMP document.contentType === 'image/bmp'
 dom/nodes/Document-contentType/contentType/contenttype_css.html: CSS document.contentType === 'text/css'
@@ -391,11 +391,9 @@ dom/nodes/Document-getElementsByTagName-xhtml.xhtml: Element in HTML namespace, 
 dom/nodes/Document-getElementsByTagName-xhtml.xhtml: Element in HTML namespace, prefix, non-ascii characters in name
 dom/nodes/Document-getElementsByTagName.html: HTML element with uppercase tagName never matches in HTML Documents
 dom/nodes/DocumentFragment-getElementById.html: It must work when called on a ShadowRoot
-dom/nodes/DocumentType-literal-xhtml.xhtml: DocumentType literals
 dom/nodes/Element-closest.html: Element.closest with context node 'test11' and selector ':invalid'
 dom/nodes/Element-closest.html: Element.closest with context node 'test4' and selector 'div > :scope'
 dom/nodes/Element-closest.html: Element.closest with context node 'test4' and selector ':has(> :scope)'
-dom/nodes/Element-firstElementChild-entity-xhtml.xhtml
 dom/nodes/Element-getElementsByTagName-change-document-HTMLNess.html: Element-getElementsByTagName-change-document-HTMLNess
 dom/nodes/Element-getElementsByTagName.html: HTML element with uppercase tagName never matches in HTML Documents
 dom/nodes/Element-matches.html: DIV Element.matches no parameter
@@ -1796,7 +1794,6 @@ dom/nodes/ParentNode-replaceChildren.html: Document.replaceChildren() with an el
 dom/nodes/ParentNode-replaceChildren.html: Document.replaceChildren() with a DocumentFragment containing a single element, replacing an existing doctype and element.
 dom/nodes/ParentNode-replaceChildren.html: Document.replaceChildren() with a doctype, replacing an existing doctype and element.
 dom/nodes/ProcessingInstruction-escapes-1.xhtml: ProcessingInstruction numeric escapes
-dom/nodes/ProcessingInstruction-literal-2.xhtml: ProcessingInstruction literals
 dom/nodes/SameObject-collections.window.html: HTMLTableElement.rows is [SameObject]
 dom/nodes/SameObject-collections.window.html: HTMLTableSectionElement.rows is [SameObject]
 dom/nodes/Text-constructor.html: new Text() should get the correct ownerDocument across globals
