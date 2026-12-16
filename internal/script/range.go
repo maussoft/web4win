@@ -1,6 +1,7 @@
 package script
 
 import (
+	"math"
 	"strings"
 	"unicode/utf16"
 	"weak"
@@ -91,6 +92,7 @@ func (p *Page) insertChild(parent, k, before *html.Node) {
 			}
 		}
 	}
+	p.treeVersion++
 	parent.InsertBefore(k, before)
 	if p.noting() {
 		p.noteChildren(parent, []*html.Node{k}, nil, k.PrevSibling, before)
@@ -125,6 +127,7 @@ func (p *Page) removeChild(x *html.Node) {
 			it.removing(x, &it.cand)
 		}
 	}
+	p.treeVersion++
 	parent.RemoveChild(x)
 }
 
@@ -666,6 +669,7 @@ func (p *Page) extract(r *liveRange, clone bool) *html.Node {
 // appendAll moves the children of a fragment that is not in the tree to
 // the end of n.
 func (p *Page) appendAll(n, frag *html.Node) {
+	p.treeVersion++
 	for k := frag.FirstChild; k != nil; k = frag.FirstChild {
 		frag.RemoveChild(k)
 		n.AppendChild(k)
@@ -766,7 +770,7 @@ func (p *Page) checkValid(parent, x, child *html.Node, replace bool) {
 	if contains(x, parent) {
 		hierarchy("the node would contain itself")
 	}
-	if child != nil && child.Parent != parent {
+	if child != nil && child.Parent != parent || replace && child == nil {
 		panic(domError(p.vm, "NotFoundError", "the node before which to insert is not a child"))
 	}
 	switch x.Type {
@@ -878,6 +882,10 @@ func (p *Page) installRanges(n *goja.Object) {
 		p.checkInsert(must(c.Argument(0)), must(c.Argument(1)), node(c.Argument(2)))
 		return goja.Undefined()
 	})
+	set("checkReplace", func(c goja.FunctionCall) goja.Value {
+		p.checkReplace(must(c.Argument(0)), must(c.Argument(1)), must(c.Argument(2)))
+		return goja.Undefined()
+	})
 
 	set("rangeNew", func(c goja.FunctionCall) goja.Value { return vm.ToValue(p.newRange(must(c.Argument(0)))) })
 	set("rangeBounds", func(c goja.FunctionCall) goja.Value {
@@ -910,7 +918,11 @@ func (p *Page) installRanges(n *goja.Object) {
 			panic(vm.NewTypeError("not a range"))
 		}
 		var a, b boundary
-		switch uint16(c.Argument(1).ToInteger()) {
+		how := c.Argument(1).ToFloat()
+		if math.IsNaN(how) || math.IsInf(how, 0) {
+			how = 0 // unsigned short, as Web IDL converts it
+		}
+		switch uint16(int64(math.Trunc(how))) {
 		case 0: // START_TO_START
 			a, b = r.start, o.start
 		case 1: // START_TO_END

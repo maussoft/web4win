@@ -14,9 +14,7 @@ dom/events/Event-constants.html: Constants for eventPhase on CustomEvent object.
 dom/events/Event-defaultPrevented.html: initEvent should unset defaultPrevented.
 dom/events/Event-dispatch-bubble-canceled.html: Setting cancelBubble=true prior to dispatchEvent()
 dom/events/Event-dispatch-bubbles-false.html: In window.document.cloneNode(true)
-dom/events/Event-dispatch-bubbles-false.html: In new Document()
 dom/events/Event-dispatch-bubbles-true.html: In window.document.cloneNode(true)
-dom/events/Event-dispatch-bubbles-true.html: In new Document()
 dom/events/Event-dispatch-click.html
 dom/events/Event-dispatch-detached-input-and-change.html: detached checkbox should not emit input or change events on click().
 dom/events/Event-dispatch-detached-input-and-change.html: detached radio should not emit input or change events on click().
@@ -118,7 +116,6 @@ dom/events/EventListenerOptions-capture.html: Supports capture option
 dom/events/EventTarget-add-listener-platform-object.html: addEventListener with a platform object
 dom/events/EventTarget-constructible.any.html: A constructed EventTarget implements dispatch correctly
 dom/events/EventTarget-dispatchEvent.html
-dom/events/EventTarget-this-of-listener.html
 dom/events/click-on-absolute-pseudo.html: Click on pseudo-element that disappears on mousedown
 dom/events/event-global-event-targets.html
 dom/events/event-global-extra.window.html

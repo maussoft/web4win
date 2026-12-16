@@ -1,16 +1,10 @@
 # The testharness.js tests of dom/nodes in the Web Platform Tests that fail, see runWPT.
 dom/nodes/Attr-prefix-xhtml.xhtml
 dom/nodes/Attr-prefix.html
-dom/nodes/CharacterData-appendChild.html: Text.appendChild(ProcessingInstruction)
-dom/nodes/CharacterData-appendChild.html: Comment.appendChild(ProcessingInstruction)
-dom/nodes/CharacterData-appendChild.html: ProcessingInstruction.appendChild(Text)
-dom/nodes/CharacterData-appendChild.html: ProcessingInstruction.appendChild(Comment)
-dom/nodes/CharacterData-appendChild.html: ProcessingInstruction.appendChild(ProcessingInstruction)
 dom/nodes/CharacterData-appendData.html: Text.appendData()
 dom/nodes/CharacterData-appendData.html: Comment.appendData()
 dom/nodes/CharacterData-data.html: Text.data = null
 dom/nodes/CharacterData-data.html: Comment.data = null
-dom/nodes/CharacterData-remove.html
 dom/nodes/CharacterData-substringData.html: Text.substringData() with too few arguments
 dom/nodes/CharacterData-substringData.html: Text.substringData() with very large offset
 dom/nodes/CharacterData-substringData.html: Text.substringData() with very large count
@@ -673,7 +667,9 @@ dom/nodes/Document-cloneNode-base-url.window.html: Shallow clone's base URL surv
 dom/nodes/Document-cloneNode-base-url.window.html: Inserting a <base> into a shallow clone overrides the copied base URL
 dom/nodes/Document-cloneNode-base-url.window.html: Clone of a blob: URL document
 dom/nodes/Document-cloneNode-srcdoc-base-url.window.html
-dom/nodes/Document-constructor.html
+dom/nodes/Document-constructor.html: new Document(): interfaces
+dom/nodes/Document-constructor.html: new Document(): metadata
+dom/nodes/Document-constructor.html: new Document(): URL parsing
 dom/nodes/Document-contentType/contentType/contenttype_bmp.html: BMP document.contentType === 'image/bmp'
 dom/nodes/Document-contentType/contentType/contenttype_css.html: CSS document.contentType === 'text/css'
 dom/nodes/Document-contentType/contentType/contenttype_datauri_02.html
@@ -687,7 +683,6 @@ dom/nodes/Document-contentType/contentType/contenttype_txt.html: TXT document.co
 dom/nodes/Document-contentType/contentType/xhr_responseType_document.html: XHR - retrieve HTML document: document.contentType === 'application/xml'
 dom/nodes/Document-createAttribute.html
 dom/nodes/Document-createCDATASection-xhtml.xhtml
-dom/nodes/Document-createCDATASection.html: document.createCDATASection must throw in HTML documents
 dom/nodes/Document-createElement.html: createElement(undefined) in XML document
 dom/nodes/Document-createElement.html: createElement(undefined) in XHTML document
 dom/nodes/Document-createElement.html: createElement(null) in XML document
@@ -1085,104 +1080,12 @@ dom/nodes/Document-createEvent.https.html: touchevent should be an alias for Tou
 dom/nodes/Document-createEvent.https.html: createEvent('touchevent') should be initialized correctly.
 dom/nodes/Document-createEvent.https.html: TOUCHEVENT should be an alias for TouchEvent.
 dom/nodes/Document-createEvent.https.html: createEvent('TOUCHEVENT') should be initialized correctly.
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target "A" and data "?>".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target "" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target "-A" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target ".A" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target "0A" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target " A" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target "\\tA" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target "A B" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target "A\\tB" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target "ª" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target "Aª" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target "º" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target "Aº" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target "·A" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target "×A" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target "A×" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target "÷A" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target "A÷" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target ";" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target " " and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target "U+d800" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target "\\ufffe" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target "\\uffff" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target "U+db80�" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target "U+dbff�" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target "\\\\A" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target "\\f" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target 0 and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target "0" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should get a ProcessingInstruction for target "xml:fail" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should get a ProcessingInstruction for target ":" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should get a ProcessingInstruction for target "_0" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should get a ProcessingInstruction for target "A-B" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should get a ProcessingInstruction for target "A.B" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should get a ProcessingInstruction for target "A·A" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should get a ProcessingInstruction for target "À" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should get a ProcessingInstruction for target "A‿" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should get a ProcessingInstruction for target "a0" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should get a ProcessingInstruction for target "ʳA" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should get a ProcessingInstruction for target "֑A.B" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should get a ProcessingInstruction for target "िA" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should get a ProcessingInstruction for target "⃣A" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should get a ProcessingInstruction for target "AⅦ" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should get a ProcessingInstruction for target "豈" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should get a ProcessingInstruction for target "\\ufffd" and data "x".
 dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should get a ProcessingInstruction for target "U+d800�" and data "x".
 dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should get a ProcessingInstruction for target "U+d83d�" and data "x".
 dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should get a ProcessingInstruction for target "U+db7f�" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target "A" and data "?>".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target "" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target "-A" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target ".A" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target "0A" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target " A" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target "\\tA" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target "A B" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target "A\\tB" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target "ª" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target "Aª" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target "º" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target "Aº" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target "·A" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target "×A" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target "A×" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target "÷A" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target "A÷" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target ";" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target " " and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target "U+d800" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target "\\ufffe" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target "\\uffff" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target "U+db80�" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target "U+dbff�" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target "\\\\A" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target "\\f" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target 0 and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target "0" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should get a ProcessingInstruction for target "xml:fail" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should get a ProcessingInstruction for target ":" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should get a ProcessingInstruction for target "_0" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should get a ProcessingInstruction for target "A-B" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should get a ProcessingInstruction for target "A.B" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should get a ProcessingInstruction for target "A·A" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should get a ProcessingInstruction for target "À" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should get a ProcessingInstruction for target "A‿" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should get a ProcessingInstruction for target "a0" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should get a ProcessingInstruction for target "ʳA" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should get a ProcessingInstruction for target "֑A.B" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should get a ProcessingInstruction for target "िA" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should get a ProcessingInstruction for target "⃣A" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should get a ProcessingInstruction for target "AⅦ" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should get a ProcessingInstruction for target "豈" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should get a ProcessingInstruction for target "\\ufffd" and data "x".
 dom/nodes/Document-createProcessingInstruction.html: Should get a ProcessingInstruction for target "U+d800�" and data "x".
 dom/nodes/Document-createProcessingInstruction.html: Should get a ProcessingInstruction for target "U+d83d�" and data "x".
 dom/nodes/Document-createProcessingInstruction.html: Should get a ProcessingInstruction for target "U+db7f�" and data "x".
-dom/nodes/Document-doctype.html: new Document()
-dom/nodes/Document-getElementsByClassName.html: getElementsByClassName() should be a live collection
 dom/nodes/Document-getElementsByTagName-xhtml.xhtml: HTML element with uppercase tag name matches in XHTML documents
 dom/nodes/Document-getElementsByTagName-xhtml.xhtml: Element in non-HTML namespace, no prefix, lowercase name
 dom/nodes/Document-getElementsByTagName-xhtml.xhtml: Element in non-HTML namespace, no prefix, uppercase name
@@ -1192,12 +1095,6 @@ dom/nodes/Document-getElementsByTagName-xhtml.xhtml: Element in HTML namespace, 
 dom/nodes/Document-getElementsByTagName-xhtml.xhtml: Element in non-HTML namespace, non-ascii characters in name
 dom/nodes/Document-getElementsByTagName-xhtml.xhtml: Element in HTML namespace, prefix, non-ascii characters in name
 dom/nodes/Document-getElementsByTagName-xhtml.xhtml: Element in non-HTML namespace, prefix, non-ascii characters in name
-dom/nodes/Document-getElementsByTagName.html: Interfaces
-dom/nodes/Document-getElementsByTagName.html: Shouldn't be able to set unsigned properties on a HTMLCollection (non-strict mode)
-dom/nodes/Document-getElementsByTagName.html: Shouldn't be able to set unsigned properties on a HTMLCollection (strict mode)
-dom/nodes/Document-getElementsByTagName.html: Should be able to set expando shadowing a proto prop (item)
-dom/nodes/Document-getElementsByTagName.html: Should be able to set expando shadowing a proto prop (namedItem)
-dom/nodes/Document-getElementsByTagName.html: hasOwnProperty, getOwnPropertyDescriptor, getOwnPropertyNames
 dom/nodes/Document-getElementsByTagName.html: HTML element with uppercase tagName never matches in HTML Documents
 dom/nodes/Document-getElementsByTagName.html: Element in non-HTML namespace, no prefix, lowercase name
 dom/nodes/Document-getElementsByTagName.html: Element in non-HTML namespace, no prefix, uppercase name
@@ -1207,14 +1104,11 @@ dom/nodes/Document-getElementsByTagName.html: Element in HTML namespace, no pref
 dom/nodes/Document-getElementsByTagName.html: Element in non-HTML namespace, non-ascii characters in name
 dom/nodes/Document-getElementsByTagName.html: Element in HTML namespace, prefix, non-ascii characters in name
 dom/nodes/Document-getElementsByTagName.html: Element in non-HTML namespace, prefix, non-ascii characters in name
-dom/nodes/Document-getElementsByTagName.html: getElementsByTagName() should be a live collection
-dom/nodes/Document-getElementsByTagNameNS.html
 dom/nodes/Document-implementation.html: Getting implementation off different documents
 dom/nodes/Document-importNode.html: Import an Attr node with namespace/prefix correctly.
 dom/nodes/Document-importNode.html: Import a DocumentType node.
 dom/nodes/DocumentFragment-getElementById.html: It must work when called on a ShadowRoot
 dom/nodes/DocumentType-literal-xhtml.xhtml: DocumentType literals
-dom/nodes/Element-children.html
 dom/nodes/Element-classlist.html: .supports() must throw TypeError (HTML node)
 dom/nodes/Element-classlist.html: classList.item() when set to "a" (HTML node)
 dom/nodes/Element-classlist.html: classList.item() when set to "aa AA aa" (HTML node)
@@ -1419,15 +1313,7 @@ dom/nodes/Element-closest.html: Element.closest with context node 'test11' and s
 dom/nodes/Element-closest.html: Element.closest with context node 'test4' and selector 'div > :scope'
 dom/nodes/Element-closest.html: Element.closest with context node 'test4' and selector ':has(> :scope)'
 dom/nodes/Element-firstElementChild-entity-xhtml.xhtml
-dom/nodes/Element-getElementsByClassName.html: Interface should be correct.
-dom/nodes/Element-getElementsByClassName.html: getElementsByClassName() should be a live collection
 dom/nodes/Element-getElementsByTagName-change-document-HTMLNess.html: Element-getElementsByTagName-change-document-HTMLNess
-dom/nodes/Element-getElementsByTagName.html: Interfaces
-dom/nodes/Element-getElementsByTagName.html: Shouldn't be able to set unsigned properties on a HTMLCollection (non-strict mode)
-dom/nodes/Element-getElementsByTagName.html: Shouldn't be able to set unsigned properties on a HTMLCollection (strict mode)
-dom/nodes/Element-getElementsByTagName.html: Should be able to set expando shadowing a proto prop (item)
-dom/nodes/Element-getElementsByTagName.html: Should be able to set expando shadowing a proto prop (namedItem)
-dom/nodes/Element-getElementsByTagName.html: hasOwnProperty, getOwnPropertyDescriptor, getOwnPropertyNames
 dom/nodes/Element-getElementsByTagName.html: HTML element with uppercase tagName never matches in HTML Documents
 dom/nodes/Element-getElementsByTagName.html: Element in non-HTML namespace, no prefix, lowercase name
 dom/nodes/Element-getElementsByTagName.html: Element in non-HTML namespace, no prefix, uppercase name
@@ -1437,8 +1323,6 @@ dom/nodes/Element-getElementsByTagName.html: Element in HTML namespace, no prefi
 dom/nodes/Element-getElementsByTagName.html: Element in non-HTML namespace, non-ascii characters in name
 dom/nodes/Element-getElementsByTagName.html: Element in HTML namespace, prefix, non-ascii characters in name
 dom/nodes/Element-getElementsByTagName.html: Element in non-HTML namespace, prefix, non-ascii characters in name
-dom/nodes/Element-getElementsByTagName.html: getElementsByTagName() should be a live collection
-dom/nodes/Element-getElementsByTagNameNS.html
 dom/nodes/Element-matches.html: DIV Element.matches no parameter
 dom/nodes/Element-matches.html: NULL Element.matches no parameter
 dom/nodes/Element-matches.html: UNDEFINED Element.matches no parameter
@@ -1492,12 +1376,10 @@ dom/nodes/Element-webkitMatchesSelector.html: In-document Element.webkitMatchesS
 dom/nodes/MutationObserver-attributes.html: attributes Element.setAttributeNS: creation mutation
 dom/nodes/MutationObserver-attributes.html: attributes Element.setAttributeNS: prefixed attribute creation mutation
 dom/nodes/MutationObserver-attributes.html: attributes Element.removeAttributeNS: removal mutation
-dom/nodes/MutationObserver-characterData.html
 dom/nodes/MutationObserver-cross-realm-callback-report-exception.html
 dom/nodes/MutationObserver-document.html: parser insertion mutations
 dom/nodes/MutationObserver-document.html: parser script insertion mutation
 dom/nodes/MutationObserver-document.html: removal of parent during parsing
-dom/nodes/MutationObserver-textContent.html
 dom/nodes/MutationObserver-xml-parser.xhtml: XML parser queues a mutation record for each inserted node
 dom/nodes/Node-appendChild-cereactions-vs-script.window.html: Custom element reactions follow script execution
 dom/nodes/Node-appendChild.html: Appending a document
@@ -1508,11 +1390,6 @@ dom/nodes/Node-baseURI.html: For attributes in elements belonging to document, b
 dom/nodes/Node-baseURI.html: For attributes in elements unassigned to document, baseURI should be document URL
 dom/nodes/Node-baseURI.html: For attributes in elements belonging to document fragments, baseURI should be document URL
 dom/nodes/Node-baseURI.html: For attributes in elements belonging to document fragments in document, baseURI should be document URL
-dom/nodes/Node-childNodes.html: Caching of Node.childNodes
-dom/nodes/Node-childNodes.html: Node.childNodes on an Element.
-dom/nodes/Node-childNodes.html: Node.childNodes on a DocumentFragment.
-dom/nodes/Node-childNodes.html: Node.childNodes on a Document.
-dom/nodes/Node-childNodes.html: Node.childNodes should be a live collection
 dom/nodes/Node-cloneNode-XMLDocument.html: Created with createDocument
 dom/nodes/Node-cloneNode-document-allow-declarative-shadow-roots.window.html: cloneNode() and document's allow declarative shadow roots
 dom/nodes/Node-cloneNode-svg.html: cloned <svg>'s xmlns:xlink attribute should have the right properties
@@ -1539,18 +1416,1254 @@ dom/nodes/Node-cloneNode.html: createElement(q)
 dom/nodes/Node-cloneNode.html: createElement(track)
 dom/nodes/Node-cloneNode.html: createElement(unknown)
 dom/nodes/Node-cloneNode.html: createElementNS HTML
-dom/nodes/Node-cloneNode.html: createProcessingInstruction
 dom/nodes/Node-cloneNode.html: createAttribute
 dom/nodes/Node-cloneNode.html: createAttributeNS
 dom/nodes/Node-cloneNode.html: implementation.createDocument
 dom/nodes/Node-cloneNode.html: implementation.createHTMLDocument
 dom/nodes/Node-cloneNode.html: Node with custom prototype
-dom/nodes/Node-compareDocumentPosition.html
-dom/nodes/Node-contains.html
-dom/nodes/Node-insertBefore.html: Should check the 'parent' type before checking whether 'child' is a child of 'parent'
+dom/nodes/Node-compareDocumentPosition.html: paras[0].compareDocumentPosition(foreignPara1)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].compareDocumentPosition(foreignPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].compareDocumentPosition(detachedPara1)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].compareDocumentPosition(detachedPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].compareDocumentPosition(detachedDiv)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].compareDocumentPosition(foreignDoc)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].compareDocumentPosition(foreignPara2)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].compareDocumentPosition(xmlDoc)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].compareDocumentPosition(xmlElement)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].compareDocumentPosition(detachedTextNode)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].compareDocumentPosition(foreignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].compareDocumentPosition(processingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].compareDocumentPosition(detachedProcessingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].compareDocumentPosition(detachedComment)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].compareDocumentPosition(docfrag)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].compareDocumentPosition(foreignDoctype)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].compareDocumentPosition(detachedPara2)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].compareDocumentPosition(detachedPara2.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].compareDocumentPosition(detachedXmlElement)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].compareDocumentPosition(detachedForeignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].compareDocumentPosition(xmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].compareDocumentPosition(detachedXmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].compareDocumentPosition(xmlComment)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].compareDocumentPosition(foreignComment)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].compareDocumentPosition(detachedForeignComment)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].compareDocumentPosition(detachedXmlComment)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].compareDocumentPosition(foreignDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].compareDocumentPosition(xmlDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].compareDocumentPosition(xmlDoctype)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].firstChild.compareDocumentPosition(foreignPara1)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].firstChild.compareDocumentPosition(foreignPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].firstChild.compareDocumentPosition(detachedPara1)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].firstChild.compareDocumentPosition(detachedPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].firstChild.compareDocumentPosition(detachedDiv)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].firstChild.compareDocumentPosition(foreignDoc)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].firstChild.compareDocumentPosition(foreignPara2)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].firstChild.compareDocumentPosition(xmlDoc)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].firstChild.compareDocumentPosition(xmlElement)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].firstChild.compareDocumentPosition(detachedTextNode)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].firstChild.compareDocumentPosition(foreignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].firstChild.compareDocumentPosition(processingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].firstChild.compareDocumentPosition(detachedProcessingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].firstChild.compareDocumentPosition(detachedComment)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].firstChild.compareDocumentPosition(docfrag)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].firstChild.compareDocumentPosition(foreignDoctype)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].firstChild.compareDocumentPosition(detachedPara2)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].firstChild.compareDocumentPosition(detachedPara2.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].firstChild.compareDocumentPosition(detachedXmlElement)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].firstChild.compareDocumentPosition(detachedForeignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].firstChild.compareDocumentPosition(xmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].firstChild.compareDocumentPosition(detachedXmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].firstChild.compareDocumentPosition(xmlComment)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].firstChild.compareDocumentPosition(foreignComment)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].firstChild.compareDocumentPosition(detachedForeignComment)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].firstChild.compareDocumentPosition(detachedXmlComment)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].firstChild.compareDocumentPosition(foreignDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].firstChild.compareDocumentPosition(xmlDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: paras[0].firstChild.compareDocumentPosition(xmlDoctype)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].firstChild.compareDocumentPosition(foreignPara1)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].firstChild.compareDocumentPosition(foreignPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].firstChild.compareDocumentPosition(detachedPara1)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].firstChild.compareDocumentPosition(detachedPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].firstChild.compareDocumentPosition(detachedDiv)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].firstChild.compareDocumentPosition(foreignDoc)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].firstChild.compareDocumentPosition(foreignPara2)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].firstChild.compareDocumentPosition(xmlDoc)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].firstChild.compareDocumentPosition(xmlElement)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].firstChild.compareDocumentPosition(detachedTextNode)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].firstChild.compareDocumentPosition(foreignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].firstChild.compareDocumentPosition(processingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].firstChild.compareDocumentPosition(detachedProcessingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].firstChild.compareDocumentPosition(detachedComment)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].firstChild.compareDocumentPosition(docfrag)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].firstChild.compareDocumentPosition(foreignDoctype)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].firstChild.compareDocumentPosition(detachedPara2)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].firstChild.compareDocumentPosition(detachedPara2.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].firstChild.compareDocumentPosition(detachedXmlElement)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].firstChild.compareDocumentPosition(detachedForeignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].firstChild.compareDocumentPosition(xmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].firstChild.compareDocumentPosition(detachedXmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].firstChild.compareDocumentPosition(xmlComment)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].firstChild.compareDocumentPosition(foreignComment)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].firstChild.compareDocumentPosition(detachedForeignComment)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].firstChild.compareDocumentPosition(detachedXmlComment)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].firstChild.compareDocumentPosition(foreignDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].firstChild.compareDocumentPosition(xmlDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].firstChild.compareDocumentPosition(xmlDoctype)
+dom/nodes/Node-compareDocumentPosition.html: paras[5].firstChild.compareDocumentPosition(foreignPara1)
+dom/nodes/Node-compareDocumentPosition.html: paras[5].firstChild.compareDocumentPosition(foreignPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: paras[5].firstChild.compareDocumentPosition(detachedPara1)
+dom/nodes/Node-compareDocumentPosition.html: paras[5].firstChild.compareDocumentPosition(detachedPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: paras[5].firstChild.compareDocumentPosition(detachedDiv)
+dom/nodes/Node-compareDocumentPosition.html: paras[5].firstChild.compareDocumentPosition(foreignDoc)
+dom/nodes/Node-compareDocumentPosition.html: paras[5].firstChild.compareDocumentPosition(foreignPara2)
+dom/nodes/Node-compareDocumentPosition.html: paras[5].firstChild.compareDocumentPosition(xmlDoc)
+dom/nodes/Node-compareDocumentPosition.html: paras[5].firstChild.compareDocumentPosition(xmlElement)
+dom/nodes/Node-compareDocumentPosition.html: paras[5].firstChild.compareDocumentPosition(detachedTextNode)
+dom/nodes/Node-compareDocumentPosition.html: paras[5].firstChild.compareDocumentPosition(foreignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: paras[5].firstChild.compareDocumentPosition(processingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: paras[5].firstChild.compareDocumentPosition(detachedProcessingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: paras[5].firstChild.compareDocumentPosition(detachedComment)
+dom/nodes/Node-compareDocumentPosition.html: paras[5].firstChild.compareDocumentPosition(docfrag)
+dom/nodes/Node-compareDocumentPosition.html: paras[5].firstChild.compareDocumentPosition(foreignDoctype)
+dom/nodes/Node-compareDocumentPosition.html: paras[5].firstChild.compareDocumentPosition(detachedPara2)
+dom/nodes/Node-compareDocumentPosition.html: paras[5].firstChild.compareDocumentPosition(detachedPara2.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: paras[5].firstChild.compareDocumentPosition(detachedXmlElement)
+dom/nodes/Node-compareDocumentPosition.html: paras[5].firstChild.compareDocumentPosition(detachedForeignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: paras[5].firstChild.compareDocumentPosition(xmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: paras[5].firstChild.compareDocumentPosition(detachedXmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: paras[5].firstChild.compareDocumentPosition(xmlComment)
+dom/nodes/Node-compareDocumentPosition.html: paras[5].firstChild.compareDocumentPosition(foreignComment)
+dom/nodes/Node-compareDocumentPosition.html: paras[5].firstChild.compareDocumentPosition(detachedForeignComment)
+dom/nodes/Node-compareDocumentPosition.html: paras[5].firstChild.compareDocumentPosition(detachedXmlComment)
+dom/nodes/Node-compareDocumentPosition.html: paras[5].firstChild.compareDocumentPosition(foreignDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: paras[5].firstChild.compareDocumentPosition(xmlDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: paras[5].firstChild.compareDocumentPosition(xmlDoctype)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.compareDocumentPosition(paras[0])
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.compareDocumentPosition(paras[0].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.compareDocumentPosition(paras[1].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.compareDocumentPosition(paras[5].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.compareDocumentPosition(detachedPara1)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.compareDocumentPosition(detachedPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.compareDocumentPosition(document)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.compareDocumentPosition(detachedDiv)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.compareDocumentPosition(xmlDoc)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.compareDocumentPosition(xmlElement)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.compareDocumentPosition(detachedTextNode)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.compareDocumentPosition(processingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.compareDocumentPosition(detachedProcessingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.compareDocumentPosition(comment)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.compareDocumentPosition(detachedComment)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.compareDocumentPosition(docfrag)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.compareDocumentPosition(doctype)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.compareDocumentPosition(paras[1])
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.compareDocumentPosition(detachedPara2)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.compareDocumentPosition(detachedPara2.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.compareDocumentPosition(testDiv)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.compareDocumentPosition(detachedXmlElement)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.compareDocumentPosition(detachedForeignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.compareDocumentPosition(xmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.compareDocumentPosition(detachedXmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.compareDocumentPosition(xmlComment)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.compareDocumentPosition(detachedForeignComment)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.compareDocumentPosition(detachedXmlComment)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.compareDocumentPosition(foreignDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.compareDocumentPosition(xmlDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.compareDocumentPosition(xmlDoctype)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.firstChild.compareDocumentPosition(paras[0])
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.firstChild.compareDocumentPosition(paras[0].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.firstChild.compareDocumentPosition(paras[1].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.firstChild.compareDocumentPosition(paras[5].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.firstChild.compareDocumentPosition(detachedPara1)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.firstChild.compareDocumentPosition(detachedPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.firstChild.compareDocumentPosition(document)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.firstChild.compareDocumentPosition(detachedDiv)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.firstChild.compareDocumentPosition(xmlDoc)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.firstChild.compareDocumentPosition(xmlElement)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.firstChild.compareDocumentPosition(detachedTextNode)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.firstChild.compareDocumentPosition(processingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.firstChild.compareDocumentPosition(detachedProcessingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.firstChild.compareDocumentPosition(comment)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.firstChild.compareDocumentPosition(detachedComment)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.firstChild.compareDocumentPosition(docfrag)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.firstChild.compareDocumentPosition(doctype)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.firstChild.compareDocumentPosition(paras[1])
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.firstChild.compareDocumentPosition(detachedPara2)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.firstChild.compareDocumentPosition(detachedPara2.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.firstChild.compareDocumentPosition(testDiv)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.firstChild.compareDocumentPosition(detachedXmlElement)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.firstChild.compareDocumentPosition(detachedForeignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.firstChild.compareDocumentPosition(xmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.firstChild.compareDocumentPosition(detachedXmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.firstChild.compareDocumentPosition(xmlComment)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.firstChild.compareDocumentPosition(detachedForeignComment)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.firstChild.compareDocumentPosition(detachedXmlComment)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.firstChild.compareDocumentPosition(foreignDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.firstChild.compareDocumentPosition(xmlDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara1.firstChild.compareDocumentPosition(xmlDoctype)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.compareDocumentPosition(paras[0])
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.compareDocumentPosition(paras[0].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.compareDocumentPosition(paras[1].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.compareDocumentPosition(paras[5].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.compareDocumentPosition(foreignPara1)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.compareDocumentPosition(foreignPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.compareDocumentPosition(document)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.compareDocumentPosition(foreignDoc)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.compareDocumentPosition(foreignPara2)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.compareDocumentPosition(xmlDoc)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.compareDocumentPosition(xmlElement)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.compareDocumentPosition(detachedTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.compareDocumentPosition(foreignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.compareDocumentPosition(processingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.compareDocumentPosition(detachedProcessingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.compareDocumentPosition(comment)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.compareDocumentPosition(detachedComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.compareDocumentPosition(docfrag)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.compareDocumentPosition(doctype)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.compareDocumentPosition(foreignDoctype)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.compareDocumentPosition(paras[1])
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.compareDocumentPosition(testDiv)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.compareDocumentPosition(detachedXmlElement)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.compareDocumentPosition(detachedForeignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.compareDocumentPosition(xmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.compareDocumentPosition(detachedXmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.compareDocumentPosition(xmlComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.compareDocumentPosition(foreignComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.compareDocumentPosition(detachedForeignComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.compareDocumentPosition(detachedXmlComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.compareDocumentPosition(foreignDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.compareDocumentPosition(xmlDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.compareDocumentPosition(xmlDoctype)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.firstChild.compareDocumentPosition(paras[0])
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.firstChild.compareDocumentPosition(paras[0].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.firstChild.compareDocumentPosition(paras[1].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.firstChild.compareDocumentPosition(paras[5].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.firstChild.compareDocumentPosition(foreignPara1)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.firstChild.compareDocumentPosition(foreignPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.firstChild.compareDocumentPosition(document)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.firstChild.compareDocumentPosition(foreignDoc)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.firstChild.compareDocumentPosition(foreignPara2)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.firstChild.compareDocumentPosition(xmlDoc)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.firstChild.compareDocumentPosition(xmlElement)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.firstChild.compareDocumentPosition(detachedTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.firstChild.compareDocumentPosition(foreignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.firstChild.compareDocumentPosition(processingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.firstChild.compareDocumentPosition(detachedProcessingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.firstChild.compareDocumentPosition(comment)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.firstChild.compareDocumentPosition(detachedComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.firstChild.compareDocumentPosition(docfrag)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.firstChild.compareDocumentPosition(doctype)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.firstChild.compareDocumentPosition(foreignDoctype)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.firstChild.compareDocumentPosition(paras[1])
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.firstChild.compareDocumentPosition(testDiv)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.firstChild.compareDocumentPosition(detachedXmlElement)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.firstChild.compareDocumentPosition(detachedForeignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.firstChild.compareDocumentPosition(xmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.firstChild.compareDocumentPosition(detachedXmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.firstChild.compareDocumentPosition(xmlComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.firstChild.compareDocumentPosition(foreignComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.firstChild.compareDocumentPosition(detachedForeignComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.firstChild.compareDocumentPosition(detachedXmlComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.firstChild.compareDocumentPosition(foreignDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.firstChild.compareDocumentPosition(xmlDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara1.firstChild.compareDocumentPosition(xmlDoctype)
+dom/nodes/Node-compareDocumentPosition.html: document.compareDocumentPosition(foreignPara1)
+dom/nodes/Node-compareDocumentPosition.html: document.compareDocumentPosition(foreignPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: document.compareDocumentPosition(detachedPara1)
+dom/nodes/Node-compareDocumentPosition.html: document.compareDocumentPosition(detachedPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: document.compareDocumentPosition(detachedDiv)
+dom/nodes/Node-compareDocumentPosition.html: document.compareDocumentPosition(foreignDoc)
+dom/nodes/Node-compareDocumentPosition.html: document.compareDocumentPosition(foreignPara2)
+dom/nodes/Node-compareDocumentPosition.html: document.compareDocumentPosition(xmlDoc)
+dom/nodes/Node-compareDocumentPosition.html: document.compareDocumentPosition(xmlElement)
+dom/nodes/Node-compareDocumentPosition.html: document.compareDocumentPosition(detachedTextNode)
+dom/nodes/Node-compareDocumentPosition.html: document.compareDocumentPosition(foreignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: document.compareDocumentPosition(processingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: document.compareDocumentPosition(detachedProcessingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: document.compareDocumentPosition(detachedComment)
+dom/nodes/Node-compareDocumentPosition.html: document.compareDocumentPosition(docfrag)
+dom/nodes/Node-compareDocumentPosition.html: document.compareDocumentPosition(foreignDoctype)
+dom/nodes/Node-compareDocumentPosition.html: document.compareDocumentPosition(detachedPara2)
+dom/nodes/Node-compareDocumentPosition.html: document.compareDocumentPosition(detachedPara2.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: document.compareDocumentPosition(detachedXmlElement)
+dom/nodes/Node-compareDocumentPosition.html: document.compareDocumentPosition(detachedForeignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: document.compareDocumentPosition(xmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: document.compareDocumentPosition(detachedXmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: document.compareDocumentPosition(xmlComment)
+dom/nodes/Node-compareDocumentPosition.html: document.compareDocumentPosition(foreignComment)
+dom/nodes/Node-compareDocumentPosition.html: document.compareDocumentPosition(detachedForeignComment)
+dom/nodes/Node-compareDocumentPosition.html: document.compareDocumentPosition(detachedXmlComment)
+dom/nodes/Node-compareDocumentPosition.html: document.compareDocumentPosition(foreignDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: document.compareDocumentPosition(xmlDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: document.compareDocumentPosition(xmlDoctype)
+dom/nodes/Node-compareDocumentPosition.html: detachedDiv.compareDocumentPosition(paras[0])
+dom/nodes/Node-compareDocumentPosition.html: detachedDiv.compareDocumentPosition(paras[0].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedDiv.compareDocumentPosition(paras[1].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedDiv.compareDocumentPosition(paras[5].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedDiv.compareDocumentPosition(foreignPara1)
+dom/nodes/Node-compareDocumentPosition.html: detachedDiv.compareDocumentPosition(foreignPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedDiv.compareDocumentPosition(document)
+dom/nodes/Node-compareDocumentPosition.html: detachedDiv.compareDocumentPosition(foreignDoc)
+dom/nodes/Node-compareDocumentPosition.html: detachedDiv.compareDocumentPosition(foreignPara2)
+dom/nodes/Node-compareDocumentPosition.html: detachedDiv.compareDocumentPosition(xmlDoc)
+dom/nodes/Node-compareDocumentPosition.html: detachedDiv.compareDocumentPosition(xmlElement)
+dom/nodes/Node-compareDocumentPosition.html: detachedDiv.compareDocumentPosition(detachedTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedDiv.compareDocumentPosition(foreignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedDiv.compareDocumentPosition(processingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: detachedDiv.compareDocumentPosition(detachedProcessingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: detachedDiv.compareDocumentPosition(comment)
+dom/nodes/Node-compareDocumentPosition.html: detachedDiv.compareDocumentPosition(detachedComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedDiv.compareDocumentPosition(docfrag)
+dom/nodes/Node-compareDocumentPosition.html: detachedDiv.compareDocumentPosition(doctype)
+dom/nodes/Node-compareDocumentPosition.html: detachedDiv.compareDocumentPosition(foreignDoctype)
+dom/nodes/Node-compareDocumentPosition.html: detachedDiv.compareDocumentPosition(paras[1])
+dom/nodes/Node-compareDocumentPosition.html: detachedDiv.compareDocumentPosition(testDiv)
+dom/nodes/Node-compareDocumentPosition.html: detachedDiv.compareDocumentPosition(detachedXmlElement)
+dom/nodes/Node-compareDocumentPosition.html: detachedDiv.compareDocumentPosition(detachedForeignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedDiv.compareDocumentPosition(xmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedDiv.compareDocumentPosition(detachedXmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedDiv.compareDocumentPosition(xmlComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedDiv.compareDocumentPosition(foreignComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedDiv.compareDocumentPosition(detachedForeignComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedDiv.compareDocumentPosition(detachedXmlComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedDiv.compareDocumentPosition(foreignDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: detachedDiv.compareDocumentPosition(xmlDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: detachedDiv.compareDocumentPosition(xmlDoctype)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoc.compareDocumentPosition(paras[0])
+dom/nodes/Node-compareDocumentPosition.html: foreignDoc.compareDocumentPosition(paras[0].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoc.compareDocumentPosition(paras[1].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoc.compareDocumentPosition(paras[5].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoc.compareDocumentPosition(detachedPara1)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoc.compareDocumentPosition(detachedPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoc.compareDocumentPosition(document)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoc.compareDocumentPosition(detachedDiv)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoc.compareDocumentPosition(xmlDoc)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoc.compareDocumentPosition(xmlElement)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoc.compareDocumentPosition(detachedTextNode)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoc.compareDocumentPosition(processingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoc.compareDocumentPosition(detachedProcessingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoc.compareDocumentPosition(comment)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoc.compareDocumentPosition(detachedComment)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoc.compareDocumentPosition(docfrag)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoc.compareDocumentPosition(doctype)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoc.compareDocumentPosition(paras[1])
+dom/nodes/Node-compareDocumentPosition.html: foreignDoc.compareDocumentPosition(detachedPara2)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoc.compareDocumentPosition(detachedPara2.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoc.compareDocumentPosition(testDiv)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoc.compareDocumentPosition(detachedXmlElement)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoc.compareDocumentPosition(detachedForeignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoc.compareDocumentPosition(xmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoc.compareDocumentPosition(detachedXmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoc.compareDocumentPosition(xmlComment)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoc.compareDocumentPosition(detachedForeignComment)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoc.compareDocumentPosition(detachedXmlComment)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoc.compareDocumentPosition(foreignDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoc.compareDocumentPosition(xmlDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoc.compareDocumentPosition(xmlDoctype)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara2.compareDocumentPosition(paras[0])
+dom/nodes/Node-compareDocumentPosition.html: foreignPara2.compareDocumentPosition(paras[0].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara2.compareDocumentPosition(paras[1].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara2.compareDocumentPosition(paras[5].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara2.compareDocumentPosition(detachedPara1)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara2.compareDocumentPosition(detachedPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara2.compareDocumentPosition(document)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara2.compareDocumentPosition(detachedDiv)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara2.compareDocumentPosition(xmlDoc)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara2.compareDocumentPosition(xmlElement)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara2.compareDocumentPosition(detachedTextNode)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara2.compareDocumentPosition(processingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara2.compareDocumentPosition(detachedProcessingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara2.compareDocumentPosition(comment)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara2.compareDocumentPosition(detachedComment)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara2.compareDocumentPosition(docfrag)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara2.compareDocumentPosition(doctype)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara2.compareDocumentPosition(paras[1])
+dom/nodes/Node-compareDocumentPosition.html: foreignPara2.compareDocumentPosition(detachedPara2)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara2.compareDocumentPosition(detachedPara2.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara2.compareDocumentPosition(testDiv)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara2.compareDocumentPosition(detachedXmlElement)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara2.compareDocumentPosition(detachedForeignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara2.compareDocumentPosition(xmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara2.compareDocumentPosition(detachedXmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara2.compareDocumentPosition(xmlComment)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara2.compareDocumentPosition(detachedForeignComment)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara2.compareDocumentPosition(detachedXmlComment)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara2.compareDocumentPosition(foreignDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara2.compareDocumentPosition(xmlDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: foreignPara2.compareDocumentPosition(xmlDoctype)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoc.compareDocumentPosition(paras[0])
+dom/nodes/Node-compareDocumentPosition.html: xmlDoc.compareDocumentPosition(paras[0].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoc.compareDocumentPosition(paras[1].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoc.compareDocumentPosition(paras[5].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoc.compareDocumentPosition(foreignPara1)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoc.compareDocumentPosition(foreignPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoc.compareDocumentPosition(detachedPara1)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoc.compareDocumentPosition(detachedPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoc.compareDocumentPosition(document)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoc.compareDocumentPosition(detachedDiv)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoc.compareDocumentPosition(foreignDoc)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoc.compareDocumentPosition(foreignPara2)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoc.compareDocumentPosition(detachedTextNode)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoc.compareDocumentPosition(foreignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoc.compareDocumentPosition(detachedProcessingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoc.compareDocumentPosition(comment)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoc.compareDocumentPosition(detachedComment)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoc.compareDocumentPosition(docfrag)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoc.compareDocumentPosition(doctype)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoc.compareDocumentPosition(foreignDoctype)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoc.compareDocumentPosition(paras[1])
+dom/nodes/Node-compareDocumentPosition.html: xmlDoc.compareDocumentPosition(detachedPara2)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoc.compareDocumentPosition(detachedPara2.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoc.compareDocumentPosition(testDiv)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoc.compareDocumentPosition(detachedXmlElement)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoc.compareDocumentPosition(detachedForeignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoc.compareDocumentPosition(detachedXmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoc.compareDocumentPosition(foreignComment)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoc.compareDocumentPosition(detachedForeignComment)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoc.compareDocumentPosition(detachedXmlComment)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoc.compareDocumentPosition(foreignDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoc.compareDocumentPosition(xmlDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: xmlElement.compareDocumentPosition(paras[0])
+dom/nodes/Node-compareDocumentPosition.html: xmlElement.compareDocumentPosition(paras[0].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: xmlElement.compareDocumentPosition(paras[1].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: xmlElement.compareDocumentPosition(paras[5].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: xmlElement.compareDocumentPosition(foreignPara1)
+dom/nodes/Node-compareDocumentPosition.html: xmlElement.compareDocumentPosition(foreignPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: xmlElement.compareDocumentPosition(detachedPara1)
+dom/nodes/Node-compareDocumentPosition.html: xmlElement.compareDocumentPosition(detachedPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: xmlElement.compareDocumentPosition(document)
+dom/nodes/Node-compareDocumentPosition.html: xmlElement.compareDocumentPosition(detachedDiv)
+dom/nodes/Node-compareDocumentPosition.html: xmlElement.compareDocumentPosition(foreignDoc)
+dom/nodes/Node-compareDocumentPosition.html: xmlElement.compareDocumentPosition(foreignPara2)
+dom/nodes/Node-compareDocumentPosition.html: xmlElement.compareDocumentPosition(detachedTextNode)
+dom/nodes/Node-compareDocumentPosition.html: xmlElement.compareDocumentPosition(foreignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: xmlElement.compareDocumentPosition(detachedProcessingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: xmlElement.compareDocumentPosition(comment)
+dom/nodes/Node-compareDocumentPosition.html: xmlElement.compareDocumentPosition(detachedComment)
+dom/nodes/Node-compareDocumentPosition.html: xmlElement.compareDocumentPosition(docfrag)
+dom/nodes/Node-compareDocumentPosition.html: xmlElement.compareDocumentPosition(doctype)
+dom/nodes/Node-compareDocumentPosition.html: xmlElement.compareDocumentPosition(foreignDoctype)
+dom/nodes/Node-compareDocumentPosition.html: xmlElement.compareDocumentPosition(paras[1])
+dom/nodes/Node-compareDocumentPosition.html: xmlElement.compareDocumentPosition(detachedPara2)
+dom/nodes/Node-compareDocumentPosition.html: xmlElement.compareDocumentPosition(detachedPara2.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: xmlElement.compareDocumentPosition(testDiv)
+dom/nodes/Node-compareDocumentPosition.html: xmlElement.compareDocumentPosition(detachedXmlElement)
+dom/nodes/Node-compareDocumentPosition.html: xmlElement.compareDocumentPosition(detachedForeignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: xmlElement.compareDocumentPosition(detachedXmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: xmlElement.compareDocumentPosition(foreignComment)
+dom/nodes/Node-compareDocumentPosition.html: xmlElement.compareDocumentPosition(detachedForeignComment)
+dom/nodes/Node-compareDocumentPosition.html: xmlElement.compareDocumentPosition(detachedXmlComment)
+dom/nodes/Node-compareDocumentPosition.html: xmlElement.compareDocumentPosition(foreignDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: xmlElement.compareDocumentPosition(xmlDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: detachedTextNode.compareDocumentPosition(paras[0])
+dom/nodes/Node-compareDocumentPosition.html: detachedTextNode.compareDocumentPosition(paras[0].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedTextNode.compareDocumentPosition(paras[1].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedTextNode.compareDocumentPosition(paras[5].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedTextNode.compareDocumentPosition(foreignPara1)
+dom/nodes/Node-compareDocumentPosition.html: detachedTextNode.compareDocumentPosition(foreignPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedTextNode.compareDocumentPosition(detachedPara1)
+dom/nodes/Node-compareDocumentPosition.html: detachedTextNode.compareDocumentPosition(detachedPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedTextNode.compareDocumentPosition(document)
+dom/nodes/Node-compareDocumentPosition.html: detachedTextNode.compareDocumentPosition(detachedDiv)
+dom/nodes/Node-compareDocumentPosition.html: detachedTextNode.compareDocumentPosition(foreignDoc)
+dom/nodes/Node-compareDocumentPosition.html: detachedTextNode.compareDocumentPosition(foreignPara2)
+dom/nodes/Node-compareDocumentPosition.html: detachedTextNode.compareDocumentPosition(xmlDoc)
+dom/nodes/Node-compareDocumentPosition.html: detachedTextNode.compareDocumentPosition(xmlElement)
+dom/nodes/Node-compareDocumentPosition.html: detachedTextNode.compareDocumentPosition(foreignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedTextNode.compareDocumentPosition(processingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: detachedTextNode.compareDocumentPosition(detachedProcessingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: detachedTextNode.compareDocumentPosition(comment)
+dom/nodes/Node-compareDocumentPosition.html: detachedTextNode.compareDocumentPosition(detachedComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedTextNode.compareDocumentPosition(docfrag)
+dom/nodes/Node-compareDocumentPosition.html: detachedTextNode.compareDocumentPosition(doctype)
+dom/nodes/Node-compareDocumentPosition.html: detachedTextNode.compareDocumentPosition(foreignDoctype)
+dom/nodes/Node-compareDocumentPosition.html: detachedTextNode.compareDocumentPosition(paras[1])
+dom/nodes/Node-compareDocumentPosition.html: detachedTextNode.compareDocumentPosition(detachedPara2)
+dom/nodes/Node-compareDocumentPosition.html: detachedTextNode.compareDocumentPosition(detachedPara2.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedTextNode.compareDocumentPosition(testDiv)
+dom/nodes/Node-compareDocumentPosition.html: detachedTextNode.compareDocumentPosition(detachedXmlElement)
+dom/nodes/Node-compareDocumentPosition.html: detachedTextNode.compareDocumentPosition(detachedForeignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedTextNode.compareDocumentPosition(xmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedTextNode.compareDocumentPosition(detachedXmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedTextNode.compareDocumentPosition(xmlComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedTextNode.compareDocumentPosition(foreignComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedTextNode.compareDocumentPosition(detachedForeignComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedTextNode.compareDocumentPosition(detachedXmlComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedTextNode.compareDocumentPosition(foreignDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: detachedTextNode.compareDocumentPosition(xmlDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: detachedTextNode.compareDocumentPosition(xmlDoctype)
+dom/nodes/Node-compareDocumentPosition.html: foreignTextNode.compareDocumentPosition(paras[0])
+dom/nodes/Node-compareDocumentPosition.html: foreignTextNode.compareDocumentPosition(paras[0].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: foreignTextNode.compareDocumentPosition(paras[1].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: foreignTextNode.compareDocumentPosition(paras[5].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: foreignTextNode.compareDocumentPosition(detachedPara1)
+dom/nodes/Node-compareDocumentPosition.html: foreignTextNode.compareDocumentPosition(detachedPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: foreignTextNode.compareDocumentPosition(document)
+dom/nodes/Node-compareDocumentPosition.html: foreignTextNode.compareDocumentPosition(detachedDiv)
+dom/nodes/Node-compareDocumentPosition.html: foreignTextNode.compareDocumentPosition(xmlDoc)
+dom/nodes/Node-compareDocumentPosition.html: foreignTextNode.compareDocumentPosition(xmlElement)
+dom/nodes/Node-compareDocumentPosition.html: foreignTextNode.compareDocumentPosition(detachedTextNode)
+dom/nodes/Node-compareDocumentPosition.html: foreignTextNode.compareDocumentPosition(processingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: foreignTextNode.compareDocumentPosition(detachedProcessingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: foreignTextNode.compareDocumentPosition(comment)
+dom/nodes/Node-compareDocumentPosition.html: foreignTextNode.compareDocumentPosition(detachedComment)
+dom/nodes/Node-compareDocumentPosition.html: foreignTextNode.compareDocumentPosition(docfrag)
+dom/nodes/Node-compareDocumentPosition.html: foreignTextNode.compareDocumentPosition(doctype)
+dom/nodes/Node-compareDocumentPosition.html: foreignTextNode.compareDocumentPosition(paras[1])
+dom/nodes/Node-compareDocumentPosition.html: foreignTextNode.compareDocumentPosition(detachedPara2)
+dom/nodes/Node-compareDocumentPosition.html: foreignTextNode.compareDocumentPosition(detachedPara2.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: foreignTextNode.compareDocumentPosition(testDiv)
+dom/nodes/Node-compareDocumentPosition.html: foreignTextNode.compareDocumentPosition(detachedXmlElement)
+dom/nodes/Node-compareDocumentPosition.html: foreignTextNode.compareDocumentPosition(detachedForeignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: foreignTextNode.compareDocumentPosition(xmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: foreignTextNode.compareDocumentPosition(detachedXmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: foreignTextNode.compareDocumentPosition(xmlComment)
+dom/nodes/Node-compareDocumentPosition.html: foreignTextNode.compareDocumentPosition(detachedForeignComment)
+dom/nodes/Node-compareDocumentPosition.html: foreignTextNode.compareDocumentPosition(detachedXmlComment)
+dom/nodes/Node-compareDocumentPosition.html: foreignTextNode.compareDocumentPosition(foreignDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: foreignTextNode.compareDocumentPosition(xmlDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: foreignTextNode.compareDocumentPosition(xmlDoctype)
+dom/nodes/Node-compareDocumentPosition.html: processingInstruction.compareDocumentPosition(paras[0])
+dom/nodes/Node-compareDocumentPosition.html: processingInstruction.compareDocumentPosition(paras[0].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: processingInstruction.compareDocumentPosition(paras[1].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: processingInstruction.compareDocumentPosition(paras[5].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: processingInstruction.compareDocumentPosition(foreignPara1)
+dom/nodes/Node-compareDocumentPosition.html: processingInstruction.compareDocumentPosition(foreignPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: processingInstruction.compareDocumentPosition(detachedPara1)
+dom/nodes/Node-compareDocumentPosition.html: processingInstruction.compareDocumentPosition(detachedPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: processingInstruction.compareDocumentPosition(document)
+dom/nodes/Node-compareDocumentPosition.html: processingInstruction.compareDocumentPosition(detachedDiv)
+dom/nodes/Node-compareDocumentPosition.html: processingInstruction.compareDocumentPosition(foreignDoc)
+dom/nodes/Node-compareDocumentPosition.html: processingInstruction.compareDocumentPosition(foreignPara2)
+dom/nodes/Node-compareDocumentPosition.html: processingInstruction.compareDocumentPosition(detachedTextNode)
+dom/nodes/Node-compareDocumentPosition.html: processingInstruction.compareDocumentPosition(foreignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: processingInstruction.compareDocumentPosition(detachedProcessingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: processingInstruction.compareDocumentPosition(comment)
+dom/nodes/Node-compareDocumentPosition.html: processingInstruction.compareDocumentPosition(detachedComment)
+dom/nodes/Node-compareDocumentPosition.html: processingInstruction.compareDocumentPosition(docfrag)
+dom/nodes/Node-compareDocumentPosition.html: processingInstruction.compareDocumentPosition(doctype)
+dom/nodes/Node-compareDocumentPosition.html: processingInstruction.compareDocumentPosition(foreignDoctype)
+dom/nodes/Node-compareDocumentPosition.html: processingInstruction.compareDocumentPosition(paras[1])
+dom/nodes/Node-compareDocumentPosition.html: processingInstruction.compareDocumentPosition(detachedPara2)
+dom/nodes/Node-compareDocumentPosition.html: processingInstruction.compareDocumentPosition(detachedPara2.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: processingInstruction.compareDocumentPosition(testDiv)
+dom/nodes/Node-compareDocumentPosition.html: processingInstruction.compareDocumentPosition(detachedXmlElement)
+dom/nodes/Node-compareDocumentPosition.html: processingInstruction.compareDocumentPosition(detachedForeignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: processingInstruction.compareDocumentPosition(detachedXmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: processingInstruction.compareDocumentPosition(foreignComment)
+dom/nodes/Node-compareDocumentPosition.html: processingInstruction.compareDocumentPosition(detachedForeignComment)
+dom/nodes/Node-compareDocumentPosition.html: processingInstruction.compareDocumentPosition(detachedXmlComment)
+dom/nodes/Node-compareDocumentPosition.html: processingInstruction.compareDocumentPosition(foreignDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: processingInstruction.compareDocumentPosition(xmlDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: detachedProcessingInstruction.compareDocumentPosition(paras[0])
+dom/nodes/Node-compareDocumentPosition.html: detachedProcessingInstruction.compareDocumentPosition(paras[0].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedProcessingInstruction.compareDocumentPosition(paras[1].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedProcessingInstruction.compareDocumentPosition(paras[5].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedProcessingInstruction.compareDocumentPosition(foreignPara1)
+dom/nodes/Node-compareDocumentPosition.html: detachedProcessingInstruction.compareDocumentPosition(foreignPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedProcessingInstruction.compareDocumentPosition(detachedPara1)
+dom/nodes/Node-compareDocumentPosition.html: detachedProcessingInstruction.compareDocumentPosition(detachedPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedProcessingInstruction.compareDocumentPosition(document)
+dom/nodes/Node-compareDocumentPosition.html: detachedProcessingInstruction.compareDocumentPosition(detachedDiv)
+dom/nodes/Node-compareDocumentPosition.html: detachedProcessingInstruction.compareDocumentPosition(foreignDoc)
+dom/nodes/Node-compareDocumentPosition.html: detachedProcessingInstruction.compareDocumentPosition(foreignPara2)
+dom/nodes/Node-compareDocumentPosition.html: detachedProcessingInstruction.compareDocumentPosition(xmlDoc)
+dom/nodes/Node-compareDocumentPosition.html: detachedProcessingInstruction.compareDocumentPosition(xmlElement)
+dom/nodes/Node-compareDocumentPosition.html: detachedProcessingInstruction.compareDocumentPosition(detachedTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedProcessingInstruction.compareDocumentPosition(foreignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedProcessingInstruction.compareDocumentPosition(processingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: detachedProcessingInstruction.compareDocumentPosition(comment)
+dom/nodes/Node-compareDocumentPosition.html: detachedProcessingInstruction.compareDocumentPosition(detachedComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedProcessingInstruction.compareDocumentPosition(docfrag)
+dom/nodes/Node-compareDocumentPosition.html: detachedProcessingInstruction.compareDocumentPosition(doctype)
+dom/nodes/Node-compareDocumentPosition.html: detachedProcessingInstruction.compareDocumentPosition(foreignDoctype)
+dom/nodes/Node-compareDocumentPosition.html: detachedProcessingInstruction.compareDocumentPosition(paras[1])
+dom/nodes/Node-compareDocumentPosition.html: detachedProcessingInstruction.compareDocumentPosition(detachedPara2)
+dom/nodes/Node-compareDocumentPosition.html: detachedProcessingInstruction.compareDocumentPosition(detachedPara2.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedProcessingInstruction.compareDocumentPosition(testDiv)
+dom/nodes/Node-compareDocumentPosition.html: detachedProcessingInstruction.compareDocumentPosition(detachedXmlElement)
+dom/nodes/Node-compareDocumentPosition.html: detachedProcessingInstruction.compareDocumentPosition(detachedForeignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedProcessingInstruction.compareDocumentPosition(xmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedProcessingInstruction.compareDocumentPosition(detachedXmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedProcessingInstruction.compareDocumentPosition(xmlComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedProcessingInstruction.compareDocumentPosition(foreignComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedProcessingInstruction.compareDocumentPosition(detachedForeignComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedProcessingInstruction.compareDocumentPosition(detachedXmlComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedProcessingInstruction.compareDocumentPosition(foreignDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: detachedProcessingInstruction.compareDocumentPosition(xmlDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: detachedProcessingInstruction.compareDocumentPosition(xmlDoctype)
+dom/nodes/Node-compareDocumentPosition.html: comment.compareDocumentPosition(foreignPara1)
+dom/nodes/Node-compareDocumentPosition.html: comment.compareDocumentPosition(foreignPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: comment.compareDocumentPosition(detachedPara1)
+dom/nodes/Node-compareDocumentPosition.html: comment.compareDocumentPosition(detachedPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: comment.compareDocumentPosition(detachedDiv)
+dom/nodes/Node-compareDocumentPosition.html: comment.compareDocumentPosition(foreignDoc)
+dom/nodes/Node-compareDocumentPosition.html: comment.compareDocumentPosition(foreignPara2)
+dom/nodes/Node-compareDocumentPosition.html: comment.compareDocumentPosition(xmlDoc)
+dom/nodes/Node-compareDocumentPosition.html: comment.compareDocumentPosition(xmlElement)
+dom/nodes/Node-compareDocumentPosition.html: comment.compareDocumentPosition(detachedTextNode)
+dom/nodes/Node-compareDocumentPosition.html: comment.compareDocumentPosition(foreignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: comment.compareDocumentPosition(processingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: comment.compareDocumentPosition(detachedProcessingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: comment.compareDocumentPosition(detachedComment)
+dom/nodes/Node-compareDocumentPosition.html: comment.compareDocumentPosition(docfrag)
+dom/nodes/Node-compareDocumentPosition.html: comment.compareDocumentPosition(foreignDoctype)
+dom/nodes/Node-compareDocumentPosition.html: comment.compareDocumentPosition(detachedPara2)
+dom/nodes/Node-compareDocumentPosition.html: comment.compareDocumentPosition(detachedPara2.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: comment.compareDocumentPosition(detachedXmlElement)
+dom/nodes/Node-compareDocumentPosition.html: comment.compareDocumentPosition(detachedForeignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: comment.compareDocumentPosition(xmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: comment.compareDocumentPosition(detachedXmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: comment.compareDocumentPosition(xmlComment)
+dom/nodes/Node-compareDocumentPosition.html: comment.compareDocumentPosition(foreignComment)
+dom/nodes/Node-compareDocumentPosition.html: comment.compareDocumentPosition(detachedForeignComment)
+dom/nodes/Node-compareDocumentPosition.html: comment.compareDocumentPosition(detachedXmlComment)
+dom/nodes/Node-compareDocumentPosition.html: comment.compareDocumentPosition(foreignDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: comment.compareDocumentPosition(xmlDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: comment.compareDocumentPosition(xmlDoctype)
+dom/nodes/Node-compareDocumentPosition.html: detachedComment.compareDocumentPosition(paras[0])
+dom/nodes/Node-compareDocumentPosition.html: detachedComment.compareDocumentPosition(paras[0].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedComment.compareDocumentPosition(paras[1].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedComment.compareDocumentPosition(paras[5].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedComment.compareDocumentPosition(foreignPara1)
+dom/nodes/Node-compareDocumentPosition.html: detachedComment.compareDocumentPosition(foreignPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedComment.compareDocumentPosition(detachedPara1)
+dom/nodes/Node-compareDocumentPosition.html: detachedComment.compareDocumentPosition(detachedPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedComment.compareDocumentPosition(document)
+dom/nodes/Node-compareDocumentPosition.html: detachedComment.compareDocumentPosition(detachedDiv)
+dom/nodes/Node-compareDocumentPosition.html: detachedComment.compareDocumentPosition(foreignDoc)
+dom/nodes/Node-compareDocumentPosition.html: detachedComment.compareDocumentPosition(foreignPara2)
+dom/nodes/Node-compareDocumentPosition.html: detachedComment.compareDocumentPosition(xmlDoc)
+dom/nodes/Node-compareDocumentPosition.html: detachedComment.compareDocumentPosition(xmlElement)
+dom/nodes/Node-compareDocumentPosition.html: detachedComment.compareDocumentPosition(detachedTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedComment.compareDocumentPosition(foreignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedComment.compareDocumentPosition(processingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: detachedComment.compareDocumentPosition(detachedProcessingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: detachedComment.compareDocumentPosition(comment)
+dom/nodes/Node-compareDocumentPosition.html: detachedComment.compareDocumentPosition(docfrag)
+dom/nodes/Node-compareDocumentPosition.html: detachedComment.compareDocumentPosition(doctype)
+dom/nodes/Node-compareDocumentPosition.html: detachedComment.compareDocumentPosition(foreignDoctype)
+dom/nodes/Node-compareDocumentPosition.html: detachedComment.compareDocumentPosition(paras[1])
+dom/nodes/Node-compareDocumentPosition.html: detachedComment.compareDocumentPosition(detachedPara2)
+dom/nodes/Node-compareDocumentPosition.html: detachedComment.compareDocumentPosition(detachedPara2.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedComment.compareDocumentPosition(testDiv)
+dom/nodes/Node-compareDocumentPosition.html: detachedComment.compareDocumentPosition(detachedXmlElement)
+dom/nodes/Node-compareDocumentPosition.html: detachedComment.compareDocumentPosition(detachedForeignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedComment.compareDocumentPosition(xmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedComment.compareDocumentPosition(detachedXmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedComment.compareDocumentPosition(xmlComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedComment.compareDocumentPosition(foreignComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedComment.compareDocumentPosition(detachedForeignComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedComment.compareDocumentPosition(detachedXmlComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedComment.compareDocumentPosition(foreignDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: detachedComment.compareDocumentPosition(xmlDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: detachedComment.compareDocumentPosition(xmlDoctype)
+dom/nodes/Node-compareDocumentPosition.html: docfrag.compareDocumentPosition(paras[0])
+dom/nodes/Node-compareDocumentPosition.html: docfrag.compareDocumentPosition(paras[0].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: docfrag.compareDocumentPosition(paras[1].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: docfrag.compareDocumentPosition(paras[5].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: docfrag.compareDocumentPosition(foreignPara1)
+dom/nodes/Node-compareDocumentPosition.html: docfrag.compareDocumentPosition(foreignPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: docfrag.compareDocumentPosition(detachedPara1)
+dom/nodes/Node-compareDocumentPosition.html: docfrag.compareDocumentPosition(detachedPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: docfrag.compareDocumentPosition(document)
+dom/nodes/Node-compareDocumentPosition.html: docfrag.compareDocumentPosition(detachedDiv)
+dom/nodes/Node-compareDocumentPosition.html: docfrag.compareDocumentPosition(foreignDoc)
+dom/nodes/Node-compareDocumentPosition.html: docfrag.compareDocumentPosition(foreignPara2)
+dom/nodes/Node-compareDocumentPosition.html: docfrag.compareDocumentPosition(xmlDoc)
+dom/nodes/Node-compareDocumentPosition.html: docfrag.compareDocumentPosition(xmlElement)
+dom/nodes/Node-compareDocumentPosition.html: docfrag.compareDocumentPosition(detachedTextNode)
+dom/nodes/Node-compareDocumentPosition.html: docfrag.compareDocumentPosition(foreignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: docfrag.compareDocumentPosition(processingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: docfrag.compareDocumentPosition(detachedProcessingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: docfrag.compareDocumentPosition(comment)
+dom/nodes/Node-compareDocumentPosition.html: docfrag.compareDocumentPosition(detachedComment)
+dom/nodes/Node-compareDocumentPosition.html: docfrag.compareDocumentPosition(doctype)
+dom/nodes/Node-compareDocumentPosition.html: docfrag.compareDocumentPosition(foreignDoctype)
+dom/nodes/Node-compareDocumentPosition.html: docfrag.compareDocumentPosition(paras[1])
+dom/nodes/Node-compareDocumentPosition.html: docfrag.compareDocumentPosition(detachedPara2)
+dom/nodes/Node-compareDocumentPosition.html: docfrag.compareDocumentPosition(detachedPara2.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: docfrag.compareDocumentPosition(testDiv)
+dom/nodes/Node-compareDocumentPosition.html: docfrag.compareDocumentPosition(detachedXmlElement)
+dom/nodes/Node-compareDocumentPosition.html: docfrag.compareDocumentPosition(detachedForeignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: docfrag.compareDocumentPosition(xmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: docfrag.compareDocumentPosition(detachedXmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: docfrag.compareDocumentPosition(xmlComment)
+dom/nodes/Node-compareDocumentPosition.html: docfrag.compareDocumentPosition(foreignComment)
+dom/nodes/Node-compareDocumentPosition.html: docfrag.compareDocumentPosition(detachedForeignComment)
+dom/nodes/Node-compareDocumentPosition.html: docfrag.compareDocumentPosition(detachedXmlComment)
+dom/nodes/Node-compareDocumentPosition.html: docfrag.compareDocumentPosition(foreignDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: docfrag.compareDocumentPosition(xmlDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: docfrag.compareDocumentPosition(xmlDoctype)
+dom/nodes/Node-compareDocumentPosition.html: doctype.compareDocumentPosition(foreignPara1)
+dom/nodes/Node-compareDocumentPosition.html: doctype.compareDocumentPosition(foreignPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: doctype.compareDocumentPosition(detachedPara1)
+dom/nodes/Node-compareDocumentPosition.html: doctype.compareDocumentPosition(detachedPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: doctype.compareDocumentPosition(detachedDiv)
+dom/nodes/Node-compareDocumentPosition.html: doctype.compareDocumentPosition(foreignDoc)
+dom/nodes/Node-compareDocumentPosition.html: doctype.compareDocumentPosition(foreignPara2)
+dom/nodes/Node-compareDocumentPosition.html: doctype.compareDocumentPosition(xmlDoc)
+dom/nodes/Node-compareDocumentPosition.html: doctype.compareDocumentPosition(xmlElement)
+dom/nodes/Node-compareDocumentPosition.html: doctype.compareDocumentPosition(detachedTextNode)
+dom/nodes/Node-compareDocumentPosition.html: doctype.compareDocumentPosition(foreignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: doctype.compareDocumentPosition(processingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: doctype.compareDocumentPosition(detachedProcessingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: doctype.compareDocumentPosition(detachedComment)
+dom/nodes/Node-compareDocumentPosition.html: doctype.compareDocumentPosition(docfrag)
+dom/nodes/Node-compareDocumentPosition.html: doctype.compareDocumentPosition(foreignDoctype)
+dom/nodes/Node-compareDocumentPosition.html: doctype.compareDocumentPosition(detachedPara2)
+dom/nodes/Node-compareDocumentPosition.html: doctype.compareDocumentPosition(detachedPara2.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: doctype.compareDocumentPosition(detachedXmlElement)
+dom/nodes/Node-compareDocumentPosition.html: doctype.compareDocumentPosition(detachedForeignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: doctype.compareDocumentPosition(xmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: doctype.compareDocumentPosition(detachedXmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: doctype.compareDocumentPosition(xmlComment)
+dom/nodes/Node-compareDocumentPosition.html: doctype.compareDocumentPosition(foreignComment)
+dom/nodes/Node-compareDocumentPosition.html: doctype.compareDocumentPosition(detachedForeignComment)
+dom/nodes/Node-compareDocumentPosition.html: doctype.compareDocumentPosition(detachedXmlComment)
+dom/nodes/Node-compareDocumentPosition.html: doctype.compareDocumentPosition(foreignDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: doctype.compareDocumentPosition(xmlDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: doctype.compareDocumentPosition(xmlDoctype)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoctype.compareDocumentPosition(paras[0])
+dom/nodes/Node-compareDocumentPosition.html: foreignDoctype.compareDocumentPosition(paras[0].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoctype.compareDocumentPosition(paras[1].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoctype.compareDocumentPosition(paras[5].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoctype.compareDocumentPosition(detachedPara1)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoctype.compareDocumentPosition(detachedPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoctype.compareDocumentPosition(document)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoctype.compareDocumentPosition(detachedDiv)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoctype.compareDocumentPosition(xmlDoc)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoctype.compareDocumentPosition(xmlElement)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoctype.compareDocumentPosition(detachedTextNode)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoctype.compareDocumentPosition(processingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoctype.compareDocumentPosition(detachedProcessingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoctype.compareDocumentPosition(comment)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoctype.compareDocumentPosition(detachedComment)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoctype.compareDocumentPosition(docfrag)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoctype.compareDocumentPosition(doctype)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoctype.compareDocumentPosition(paras[1])
+dom/nodes/Node-compareDocumentPosition.html: foreignDoctype.compareDocumentPosition(detachedPara2)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoctype.compareDocumentPosition(detachedPara2.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoctype.compareDocumentPosition(testDiv)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoctype.compareDocumentPosition(detachedXmlElement)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoctype.compareDocumentPosition(detachedForeignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoctype.compareDocumentPosition(xmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoctype.compareDocumentPosition(detachedXmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoctype.compareDocumentPosition(xmlComment)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoctype.compareDocumentPosition(detachedForeignComment)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoctype.compareDocumentPosition(detachedXmlComment)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoctype.compareDocumentPosition(foreignDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoctype.compareDocumentPosition(xmlDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: foreignDoctype.compareDocumentPosition(xmlDoctype)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].compareDocumentPosition(foreignPara1)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].compareDocumentPosition(foreignPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].compareDocumentPosition(detachedPara1)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].compareDocumentPosition(detachedPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].compareDocumentPosition(detachedDiv)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].compareDocumentPosition(foreignDoc)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].compareDocumentPosition(foreignPara2)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].compareDocumentPosition(xmlDoc)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].compareDocumentPosition(xmlElement)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].compareDocumentPosition(detachedTextNode)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].compareDocumentPosition(foreignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].compareDocumentPosition(processingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].compareDocumentPosition(detachedProcessingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].compareDocumentPosition(detachedComment)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].compareDocumentPosition(docfrag)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].compareDocumentPosition(foreignDoctype)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].compareDocumentPosition(detachedPara2)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].compareDocumentPosition(detachedPara2.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].compareDocumentPosition(detachedXmlElement)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].compareDocumentPosition(detachedForeignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].compareDocumentPosition(xmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].compareDocumentPosition(detachedXmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].compareDocumentPosition(xmlComment)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].compareDocumentPosition(foreignComment)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].compareDocumentPosition(detachedForeignComment)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].compareDocumentPosition(detachedXmlComment)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].compareDocumentPosition(foreignDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].compareDocumentPosition(xmlDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: paras[1].compareDocumentPosition(xmlDoctype)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.compareDocumentPosition(paras[0])
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.compareDocumentPosition(paras[0].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.compareDocumentPosition(paras[1].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.compareDocumentPosition(paras[5].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.compareDocumentPosition(foreignPara1)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.compareDocumentPosition(foreignPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.compareDocumentPosition(document)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.compareDocumentPosition(foreignDoc)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.compareDocumentPosition(foreignPara2)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.compareDocumentPosition(xmlDoc)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.compareDocumentPosition(xmlElement)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.compareDocumentPosition(detachedTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.compareDocumentPosition(foreignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.compareDocumentPosition(processingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.compareDocumentPosition(detachedProcessingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.compareDocumentPosition(comment)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.compareDocumentPosition(detachedComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.compareDocumentPosition(docfrag)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.compareDocumentPosition(doctype)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.compareDocumentPosition(foreignDoctype)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.compareDocumentPosition(paras[1])
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.compareDocumentPosition(testDiv)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.compareDocumentPosition(detachedXmlElement)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.compareDocumentPosition(detachedForeignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.compareDocumentPosition(xmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.compareDocumentPosition(detachedXmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.compareDocumentPosition(xmlComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.compareDocumentPosition(foreignComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.compareDocumentPosition(detachedForeignComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.compareDocumentPosition(detachedXmlComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.compareDocumentPosition(foreignDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.compareDocumentPosition(xmlDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.compareDocumentPosition(xmlDoctype)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.firstChild.compareDocumentPosition(paras[0])
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.firstChild.compareDocumentPosition(paras[0].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.firstChild.compareDocumentPosition(paras[1].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.firstChild.compareDocumentPosition(paras[5].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.firstChild.compareDocumentPosition(foreignPara1)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.firstChild.compareDocumentPosition(foreignPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.firstChild.compareDocumentPosition(document)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.firstChild.compareDocumentPosition(foreignDoc)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.firstChild.compareDocumentPosition(foreignPara2)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.firstChild.compareDocumentPosition(xmlDoc)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.firstChild.compareDocumentPosition(xmlElement)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.firstChild.compareDocumentPosition(detachedTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.firstChild.compareDocumentPosition(foreignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.firstChild.compareDocumentPosition(processingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.firstChild.compareDocumentPosition(detachedProcessingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.firstChild.compareDocumentPosition(comment)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.firstChild.compareDocumentPosition(detachedComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.firstChild.compareDocumentPosition(docfrag)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.firstChild.compareDocumentPosition(doctype)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.firstChild.compareDocumentPosition(foreignDoctype)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.firstChild.compareDocumentPosition(paras[1])
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.firstChild.compareDocumentPosition(testDiv)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.firstChild.compareDocumentPosition(detachedXmlElement)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.firstChild.compareDocumentPosition(detachedForeignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.firstChild.compareDocumentPosition(xmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.firstChild.compareDocumentPosition(detachedXmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.firstChild.compareDocumentPosition(xmlComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.firstChild.compareDocumentPosition(foreignComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.firstChild.compareDocumentPosition(detachedForeignComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.firstChild.compareDocumentPosition(detachedXmlComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.firstChild.compareDocumentPosition(foreignDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.firstChild.compareDocumentPosition(xmlDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: detachedPara2.firstChild.compareDocumentPosition(xmlDoctype)
+dom/nodes/Node-compareDocumentPosition.html: testDiv.compareDocumentPosition(foreignPara1)
+dom/nodes/Node-compareDocumentPosition.html: testDiv.compareDocumentPosition(foreignPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: testDiv.compareDocumentPosition(detachedPara1)
+dom/nodes/Node-compareDocumentPosition.html: testDiv.compareDocumentPosition(detachedPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: testDiv.compareDocumentPosition(detachedDiv)
+dom/nodes/Node-compareDocumentPosition.html: testDiv.compareDocumentPosition(foreignDoc)
+dom/nodes/Node-compareDocumentPosition.html: testDiv.compareDocumentPosition(foreignPara2)
+dom/nodes/Node-compareDocumentPosition.html: testDiv.compareDocumentPosition(xmlDoc)
+dom/nodes/Node-compareDocumentPosition.html: testDiv.compareDocumentPosition(xmlElement)
+dom/nodes/Node-compareDocumentPosition.html: testDiv.compareDocumentPosition(detachedTextNode)
+dom/nodes/Node-compareDocumentPosition.html: testDiv.compareDocumentPosition(foreignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: testDiv.compareDocumentPosition(processingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: testDiv.compareDocumentPosition(detachedProcessingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: testDiv.compareDocumentPosition(detachedComment)
+dom/nodes/Node-compareDocumentPosition.html: testDiv.compareDocumentPosition(docfrag)
+dom/nodes/Node-compareDocumentPosition.html: testDiv.compareDocumentPosition(foreignDoctype)
+dom/nodes/Node-compareDocumentPosition.html: testDiv.compareDocumentPosition(detachedPara2)
+dom/nodes/Node-compareDocumentPosition.html: testDiv.compareDocumentPosition(detachedPara2.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: testDiv.compareDocumentPosition(detachedXmlElement)
+dom/nodes/Node-compareDocumentPosition.html: testDiv.compareDocumentPosition(detachedForeignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: testDiv.compareDocumentPosition(xmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: testDiv.compareDocumentPosition(detachedXmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: testDiv.compareDocumentPosition(xmlComment)
+dom/nodes/Node-compareDocumentPosition.html: testDiv.compareDocumentPosition(foreignComment)
+dom/nodes/Node-compareDocumentPosition.html: testDiv.compareDocumentPosition(detachedForeignComment)
+dom/nodes/Node-compareDocumentPosition.html: testDiv.compareDocumentPosition(detachedXmlComment)
+dom/nodes/Node-compareDocumentPosition.html: testDiv.compareDocumentPosition(foreignDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: testDiv.compareDocumentPosition(xmlDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: testDiv.compareDocumentPosition(xmlDoctype)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlElement.compareDocumentPosition(paras[0])
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlElement.compareDocumentPosition(paras[0].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlElement.compareDocumentPosition(paras[1].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlElement.compareDocumentPosition(paras[5].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlElement.compareDocumentPosition(foreignPara1)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlElement.compareDocumentPosition(foreignPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlElement.compareDocumentPosition(detachedPara1)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlElement.compareDocumentPosition(detachedPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlElement.compareDocumentPosition(document)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlElement.compareDocumentPosition(detachedDiv)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlElement.compareDocumentPosition(foreignDoc)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlElement.compareDocumentPosition(foreignPara2)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlElement.compareDocumentPosition(xmlDoc)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlElement.compareDocumentPosition(xmlElement)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlElement.compareDocumentPosition(detachedTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlElement.compareDocumentPosition(foreignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlElement.compareDocumentPosition(processingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlElement.compareDocumentPosition(detachedProcessingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlElement.compareDocumentPosition(comment)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlElement.compareDocumentPosition(detachedComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlElement.compareDocumentPosition(docfrag)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlElement.compareDocumentPosition(doctype)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlElement.compareDocumentPosition(foreignDoctype)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlElement.compareDocumentPosition(paras[1])
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlElement.compareDocumentPosition(detachedPara2)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlElement.compareDocumentPosition(detachedPara2.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlElement.compareDocumentPosition(testDiv)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlElement.compareDocumentPosition(detachedForeignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlElement.compareDocumentPosition(xmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlElement.compareDocumentPosition(detachedXmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlElement.compareDocumentPosition(xmlComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlElement.compareDocumentPosition(foreignComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlElement.compareDocumentPosition(detachedForeignComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlElement.compareDocumentPosition(detachedXmlComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlElement.compareDocumentPosition(foreignDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlElement.compareDocumentPosition(xmlDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlElement.compareDocumentPosition(xmlDoctype)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignTextNode.compareDocumentPosition(paras[0])
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignTextNode.compareDocumentPosition(paras[0].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignTextNode.compareDocumentPosition(paras[1].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignTextNode.compareDocumentPosition(paras[5].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignTextNode.compareDocumentPosition(foreignPara1)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignTextNode.compareDocumentPosition(foreignPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignTextNode.compareDocumentPosition(detachedPara1)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignTextNode.compareDocumentPosition(detachedPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignTextNode.compareDocumentPosition(document)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignTextNode.compareDocumentPosition(detachedDiv)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignTextNode.compareDocumentPosition(foreignDoc)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignTextNode.compareDocumentPosition(foreignPara2)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignTextNode.compareDocumentPosition(xmlDoc)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignTextNode.compareDocumentPosition(xmlElement)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignTextNode.compareDocumentPosition(detachedTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignTextNode.compareDocumentPosition(foreignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignTextNode.compareDocumentPosition(processingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignTextNode.compareDocumentPosition(detachedProcessingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignTextNode.compareDocumentPosition(comment)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignTextNode.compareDocumentPosition(detachedComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignTextNode.compareDocumentPosition(docfrag)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignTextNode.compareDocumentPosition(doctype)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignTextNode.compareDocumentPosition(foreignDoctype)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignTextNode.compareDocumentPosition(paras[1])
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignTextNode.compareDocumentPosition(detachedPara2)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignTextNode.compareDocumentPosition(detachedPara2.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignTextNode.compareDocumentPosition(testDiv)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignTextNode.compareDocumentPosition(detachedXmlElement)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignTextNode.compareDocumentPosition(xmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignTextNode.compareDocumentPosition(detachedXmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignTextNode.compareDocumentPosition(xmlComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignTextNode.compareDocumentPosition(foreignComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignTextNode.compareDocumentPosition(detachedForeignComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignTextNode.compareDocumentPosition(detachedXmlComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignTextNode.compareDocumentPosition(foreignDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignTextNode.compareDocumentPosition(xmlDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignTextNode.compareDocumentPosition(xmlDoctype)
+dom/nodes/Node-compareDocumentPosition.html: xmlTextNode.compareDocumentPosition(paras[0])
+dom/nodes/Node-compareDocumentPosition.html: xmlTextNode.compareDocumentPosition(paras[0].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: xmlTextNode.compareDocumentPosition(paras[1].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: xmlTextNode.compareDocumentPosition(paras[5].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: xmlTextNode.compareDocumentPosition(foreignPara1)
+dom/nodes/Node-compareDocumentPosition.html: xmlTextNode.compareDocumentPosition(foreignPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: xmlTextNode.compareDocumentPosition(detachedPara1)
+dom/nodes/Node-compareDocumentPosition.html: xmlTextNode.compareDocumentPosition(detachedPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: xmlTextNode.compareDocumentPosition(document)
+dom/nodes/Node-compareDocumentPosition.html: xmlTextNode.compareDocumentPosition(detachedDiv)
+dom/nodes/Node-compareDocumentPosition.html: xmlTextNode.compareDocumentPosition(foreignDoc)
+dom/nodes/Node-compareDocumentPosition.html: xmlTextNode.compareDocumentPosition(foreignPara2)
+dom/nodes/Node-compareDocumentPosition.html: xmlTextNode.compareDocumentPosition(detachedTextNode)
+dom/nodes/Node-compareDocumentPosition.html: xmlTextNode.compareDocumentPosition(foreignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: xmlTextNode.compareDocumentPosition(detachedProcessingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: xmlTextNode.compareDocumentPosition(comment)
+dom/nodes/Node-compareDocumentPosition.html: xmlTextNode.compareDocumentPosition(detachedComment)
+dom/nodes/Node-compareDocumentPosition.html: xmlTextNode.compareDocumentPosition(docfrag)
+dom/nodes/Node-compareDocumentPosition.html: xmlTextNode.compareDocumentPosition(doctype)
+dom/nodes/Node-compareDocumentPosition.html: xmlTextNode.compareDocumentPosition(foreignDoctype)
+dom/nodes/Node-compareDocumentPosition.html: xmlTextNode.compareDocumentPosition(paras[1])
+dom/nodes/Node-compareDocumentPosition.html: xmlTextNode.compareDocumentPosition(detachedPara2)
+dom/nodes/Node-compareDocumentPosition.html: xmlTextNode.compareDocumentPosition(detachedPara2.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: xmlTextNode.compareDocumentPosition(testDiv)
+dom/nodes/Node-compareDocumentPosition.html: xmlTextNode.compareDocumentPosition(detachedXmlElement)
+dom/nodes/Node-compareDocumentPosition.html: xmlTextNode.compareDocumentPosition(detachedForeignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: xmlTextNode.compareDocumentPosition(detachedXmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: xmlTextNode.compareDocumentPosition(foreignComment)
+dom/nodes/Node-compareDocumentPosition.html: xmlTextNode.compareDocumentPosition(detachedForeignComment)
+dom/nodes/Node-compareDocumentPosition.html: xmlTextNode.compareDocumentPosition(detachedXmlComment)
+dom/nodes/Node-compareDocumentPosition.html: xmlTextNode.compareDocumentPosition(foreignDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: xmlTextNode.compareDocumentPosition(xmlDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlTextNode.compareDocumentPosition(paras[0])
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlTextNode.compareDocumentPosition(paras[0].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlTextNode.compareDocumentPosition(paras[1].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlTextNode.compareDocumentPosition(paras[5].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlTextNode.compareDocumentPosition(foreignPara1)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlTextNode.compareDocumentPosition(foreignPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlTextNode.compareDocumentPosition(detachedPara1)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlTextNode.compareDocumentPosition(detachedPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlTextNode.compareDocumentPosition(document)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlTextNode.compareDocumentPosition(detachedDiv)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlTextNode.compareDocumentPosition(foreignDoc)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlTextNode.compareDocumentPosition(foreignPara2)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlTextNode.compareDocumentPosition(xmlDoc)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlTextNode.compareDocumentPosition(xmlElement)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlTextNode.compareDocumentPosition(detachedTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlTextNode.compareDocumentPosition(foreignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlTextNode.compareDocumentPosition(processingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlTextNode.compareDocumentPosition(detachedProcessingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlTextNode.compareDocumentPosition(comment)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlTextNode.compareDocumentPosition(detachedComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlTextNode.compareDocumentPosition(docfrag)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlTextNode.compareDocumentPosition(doctype)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlTextNode.compareDocumentPosition(foreignDoctype)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlTextNode.compareDocumentPosition(paras[1])
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlTextNode.compareDocumentPosition(detachedPara2)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlTextNode.compareDocumentPosition(detachedPara2.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlTextNode.compareDocumentPosition(testDiv)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlTextNode.compareDocumentPosition(detachedXmlElement)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlTextNode.compareDocumentPosition(detachedForeignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlTextNode.compareDocumentPosition(xmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlTextNode.compareDocumentPosition(xmlComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlTextNode.compareDocumentPosition(foreignComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlTextNode.compareDocumentPosition(detachedForeignComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlTextNode.compareDocumentPosition(detachedXmlComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlTextNode.compareDocumentPosition(foreignDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlTextNode.compareDocumentPosition(xmlDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlTextNode.compareDocumentPosition(xmlDoctype)
+dom/nodes/Node-compareDocumentPosition.html: xmlComment.compareDocumentPosition(paras[0])
+dom/nodes/Node-compareDocumentPosition.html: xmlComment.compareDocumentPosition(paras[0].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: xmlComment.compareDocumentPosition(paras[1].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: xmlComment.compareDocumentPosition(paras[5].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: xmlComment.compareDocumentPosition(foreignPara1)
+dom/nodes/Node-compareDocumentPosition.html: xmlComment.compareDocumentPosition(foreignPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: xmlComment.compareDocumentPosition(detachedPara1)
+dom/nodes/Node-compareDocumentPosition.html: xmlComment.compareDocumentPosition(detachedPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: xmlComment.compareDocumentPosition(document)
+dom/nodes/Node-compareDocumentPosition.html: xmlComment.compareDocumentPosition(detachedDiv)
+dom/nodes/Node-compareDocumentPosition.html: xmlComment.compareDocumentPosition(foreignDoc)
+dom/nodes/Node-compareDocumentPosition.html: xmlComment.compareDocumentPosition(foreignPara2)
+dom/nodes/Node-compareDocumentPosition.html: xmlComment.compareDocumentPosition(detachedTextNode)
+dom/nodes/Node-compareDocumentPosition.html: xmlComment.compareDocumentPosition(foreignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: xmlComment.compareDocumentPosition(detachedProcessingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: xmlComment.compareDocumentPosition(comment)
+dom/nodes/Node-compareDocumentPosition.html: xmlComment.compareDocumentPosition(detachedComment)
+dom/nodes/Node-compareDocumentPosition.html: xmlComment.compareDocumentPosition(docfrag)
+dom/nodes/Node-compareDocumentPosition.html: xmlComment.compareDocumentPosition(doctype)
+dom/nodes/Node-compareDocumentPosition.html: xmlComment.compareDocumentPosition(foreignDoctype)
+dom/nodes/Node-compareDocumentPosition.html: xmlComment.compareDocumentPosition(paras[1])
+dom/nodes/Node-compareDocumentPosition.html: xmlComment.compareDocumentPosition(detachedPara2)
+dom/nodes/Node-compareDocumentPosition.html: xmlComment.compareDocumentPosition(detachedPara2.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: xmlComment.compareDocumentPosition(testDiv)
+dom/nodes/Node-compareDocumentPosition.html: xmlComment.compareDocumentPosition(detachedXmlElement)
+dom/nodes/Node-compareDocumentPosition.html: xmlComment.compareDocumentPosition(detachedForeignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: xmlComment.compareDocumentPosition(detachedXmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: xmlComment.compareDocumentPosition(foreignComment)
+dom/nodes/Node-compareDocumentPosition.html: xmlComment.compareDocumentPosition(detachedForeignComment)
+dom/nodes/Node-compareDocumentPosition.html: xmlComment.compareDocumentPosition(detachedXmlComment)
+dom/nodes/Node-compareDocumentPosition.html: xmlComment.compareDocumentPosition(foreignDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: xmlComment.compareDocumentPosition(xmlDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: foreignComment.compareDocumentPosition(paras[0])
+dom/nodes/Node-compareDocumentPosition.html: foreignComment.compareDocumentPosition(paras[0].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: foreignComment.compareDocumentPosition(paras[1].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: foreignComment.compareDocumentPosition(paras[5].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: foreignComment.compareDocumentPosition(detachedPara1)
+dom/nodes/Node-compareDocumentPosition.html: foreignComment.compareDocumentPosition(detachedPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: foreignComment.compareDocumentPosition(document)
+dom/nodes/Node-compareDocumentPosition.html: foreignComment.compareDocumentPosition(detachedDiv)
+dom/nodes/Node-compareDocumentPosition.html: foreignComment.compareDocumentPosition(xmlDoc)
+dom/nodes/Node-compareDocumentPosition.html: foreignComment.compareDocumentPosition(xmlElement)
+dom/nodes/Node-compareDocumentPosition.html: foreignComment.compareDocumentPosition(detachedTextNode)
+dom/nodes/Node-compareDocumentPosition.html: foreignComment.compareDocumentPosition(processingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: foreignComment.compareDocumentPosition(detachedProcessingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: foreignComment.compareDocumentPosition(comment)
+dom/nodes/Node-compareDocumentPosition.html: foreignComment.compareDocumentPosition(detachedComment)
+dom/nodes/Node-compareDocumentPosition.html: foreignComment.compareDocumentPosition(docfrag)
+dom/nodes/Node-compareDocumentPosition.html: foreignComment.compareDocumentPosition(doctype)
+dom/nodes/Node-compareDocumentPosition.html: foreignComment.compareDocumentPosition(paras[1])
+dom/nodes/Node-compareDocumentPosition.html: foreignComment.compareDocumentPosition(detachedPara2)
+dom/nodes/Node-compareDocumentPosition.html: foreignComment.compareDocumentPosition(detachedPara2.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: foreignComment.compareDocumentPosition(testDiv)
+dom/nodes/Node-compareDocumentPosition.html: foreignComment.compareDocumentPosition(detachedXmlElement)
+dom/nodes/Node-compareDocumentPosition.html: foreignComment.compareDocumentPosition(detachedForeignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: foreignComment.compareDocumentPosition(xmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: foreignComment.compareDocumentPosition(detachedXmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: foreignComment.compareDocumentPosition(xmlComment)
+dom/nodes/Node-compareDocumentPosition.html: foreignComment.compareDocumentPosition(detachedForeignComment)
+dom/nodes/Node-compareDocumentPosition.html: foreignComment.compareDocumentPosition(detachedXmlComment)
+dom/nodes/Node-compareDocumentPosition.html: foreignComment.compareDocumentPosition(foreignDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: foreignComment.compareDocumentPosition(xmlDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: foreignComment.compareDocumentPosition(xmlDoctype)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignComment.compareDocumentPosition(paras[0])
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignComment.compareDocumentPosition(paras[0].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignComment.compareDocumentPosition(paras[1].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignComment.compareDocumentPosition(paras[5].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignComment.compareDocumentPosition(foreignPara1)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignComment.compareDocumentPosition(foreignPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignComment.compareDocumentPosition(detachedPara1)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignComment.compareDocumentPosition(detachedPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignComment.compareDocumentPosition(document)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignComment.compareDocumentPosition(detachedDiv)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignComment.compareDocumentPosition(foreignDoc)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignComment.compareDocumentPosition(foreignPara2)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignComment.compareDocumentPosition(xmlDoc)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignComment.compareDocumentPosition(xmlElement)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignComment.compareDocumentPosition(detachedTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignComment.compareDocumentPosition(foreignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignComment.compareDocumentPosition(processingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignComment.compareDocumentPosition(detachedProcessingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignComment.compareDocumentPosition(comment)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignComment.compareDocumentPosition(detachedComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignComment.compareDocumentPosition(docfrag)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignComment.compareDocumentPosition(doctype)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignComment.compareDocumentPosition(foreignDoctype)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignComment.compareDocumentPosition(paras[1])
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignComment.compareDocumentPosition(detachedPara2)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignComment.compareDocumentPosition(detachedPara2.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignComment.compareDocumentPosition(testDiv)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignComment.compareDocumentPosition(detachedXmlElement)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignComment.compareDocumentPosition(detachedForeignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignComment.compareDocumentPosition(xmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignComment.compareDocumentPosition(detachedXmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignComment.compareDocumentPosition(xmlComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignComment.compareDocumentPosition(foreignComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignComment.compareDocumentPosition(detachedXmlComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignComment.compareDocumentPosition(foreignDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignComment.compareDocumentPosition(xmlDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: detachedForeignComment.compareDocumentPosition(xmlDoctype)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlComment.compareDocumentPosition(paras[0])
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlComment.compareDocumentPosition(paras[0].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlComment.compareDocumentPosition(paras[1].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlComment.compareDocumentPosition(paras[5].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlComment.compareDocumentPosition(foreignPara1)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlComment.compareDocumentPosition(foreignPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlComment.compareDocumentPosition(detachedPara1)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlComment.compareDocumentPosition(detachedPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlComment.compareDocumentPosition(document)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlComment.compareDocumentPosition(detachedDiv)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlComment.compareDocumentPosition(foreignDoc)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlComment.compareDocumentPosition(foreignPara2)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlComment.compareDocumentPosition(xmlDoc)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlComment.compareDocumentPosition(xmlElement)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlComment.compareDocumentPosition(detachedTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlComment.compareDocumentPosition(foreignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlComment.compareDocumentPosition(processingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlComment.compareDocumentPosition(detachedProcessingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlComment.compareDocumentPosition(comment)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlComment.compareDocumentPosition(detachedComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlComment.compareDocumentPosition(docfrag)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlComment.compareDocumentPosition(doctype)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlComment.compareDocumentPosition(foreignDoctype)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlComment.compareDocumentPosition(paras[1])
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlComment.compareDocumentPosition(detachedPara2)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlComment.compareDocumentPosition(detachedPara2.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlComment.compareDocumentPosition(testDiv)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlComment.compareDocumentPosition(detachedXmlElement)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlComment.compareDocumentPosition(detachedForeignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlComment.compareDocumentPosition(xmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlComment.compareDocumentPosition(detachedXmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlComment.compareDocumentPosition(xmlComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlComment.compareDocumentPosition(foreignComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlComment.compareDocumentPosition(detachedForeignComment)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlComment.compareDocumentPosition(foreignDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlComment.compareDocumentPosition(xmlDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: detachedXmlComment.compareDocumentPosition(xmlDoctype)
+dom/nodes/Node-compareDocumentPosition.html: foreignDocfrag.compareDocumentPosition(paras[0])
+dom/nodes/Node-compareDocumentPosition.html: foreignDocfrag.compareDocumentPosition(paras[0].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: foreignDocfrag.compareDocumentPosition(paras[1].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: foreignDocfrag.compareDocumentPosition(paras[5].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: foreignDocfrag.compareDocumentPosition(foreignPara1)
+dom/nodes/Node-compareDocumentPosition.html: foreignDocfrag.compareDocumentPosition(foreignPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: foreignDocfrag.compareDocumentPosition(detachedPara1)
+dom/nodes/Node-compareDocumentPosition.html: foreignDocfrag.compareDocumentPosition(detachedPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: foreignDocfrag.compareDocumentPosition(document)
+dom/nodes/Node-compareDocumentPosition.html: foreignDocfrag.compareDocumentPosition(detachedDiv)
+dom/nodes/Node-compareDocumentPosition.html: foreignDocfrag.compareDocumentPosition(foreignDoc)
+dom/nodes/Node-compareDocumentPosition.html: foreignDocfrag.compareDocumentPosition(foreignPara2)
+dom/nodes/Node-compareDocumentPosition.html: foreignDocfrag.compareDocumentPosition(xmlDoc)
+dom/nodes/Node-compareDocumentPosition.html: foreignDocfrag.compareDocumentPosition(xmlElement)
+dom/nodes/Node-compareDocumentPosition.html: foreignDocfrag.compareDocumentPosition(detachedTextNode)
+dom/nodes/Node-compareDocumentPosition.html: foreignDocfrag.compareDocumentPosition(foreignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: foreignDocfrag.compareDocumentPosition(processingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: foreignDocfrag.compareDocumentPosition(detachedProcessingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: foreignDocfrag.compareDocumentPosition(comment)
+dom/nodes/Node-compareDocumentPosition.html: foreignDocfrag.compareDocumentPosition(detachedComment)
+dom/nodes/Node-compareDocumentPosition.html: foreignDocfrag.compareDocumentPosition(docfrag)
+dom/nodes/Node-compareDocumentPosition.html: foreignDocfrag.compareDocumentPosition(doctype)
+dom/nodes/Node-compareDocumentPosition.html: foreignDocfrag.compareDocumentPosition(foreignDoctype)
+dom/nodes/Node-compareDocumentPosition.html: foreignDocfrag.compareDocumentPosition(paras[1])
+dom/nodes/Node-compareDocumentPosition.html: foreignDocfrag.compareDocumentPosition(detachedPara2)
+dom/nodes/Node-compareDocumentPosition.html: foreignDocfrag.compareDocumentPosition(detachedPara2.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: foreignDocfrag.compareDocumentPosition(testDiv)
+dom/nodes/Node-compareDocumentPosition.html: foreignDocfrag.compareDocumentPosition(detachedXmlElement)
+dom/nodes/Node-compareDocumentPosition.html: foreignDocfrag.compareDocumentPosition(detachedForeignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: foreignDocfrag.compareDocumentPosition(xmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: foreignDocfrag.compareDocumentPosition(detachedXmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: foreignDocfrag.compareDocumentPosition(xmlComment)
+dom/nodes/Node-compareDocumentPosition.html: foreignDocfrag.compareDocumentPosition(foreignComment)
+dom/nodes/Node-compareDocumentPosition.html: foreignDocfrag.compareDocumentPosition(detachedForeignComment)
+dom/nodes/Node-compareDocumentPosition.html: foreignDocfrag.compareDocumentPosition(detachedXmlComment)
+dom/nodes/Node-compareDocumentPosition.html: foreignDocfrag.compareDocumentPosition(xmlDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: foreignDocfrag.compareDocumentPosition(xmlDoctype)
+dom/nodes/Node-compareDocumentPosition.html: xmlDocfrag.compareDocumentPosition(paras[0])
+dom/nodes/Node-compareDocumentPosition.html: xmlDocfrag.compareDocumentPosition(paras[0].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: xmlDocfrag.compareDocumentPosition(paras[1].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: xmlDocfrag.compareDocumentPosition(paras[5].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: xmlDocfrag.compareDocumentPosition(foreignPara1)
+dom/nodes/Node-compareDocumentPosition.html: xmlDocfrag.compareDocumentPosition(foreignPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: xmlDocfrag.compareDocumentPosition(detachedPara1)
+dom/nodes/Node-compareDocumentPosition.html: xmlDocfrag.compareDocumentPosition(detachedPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: xmlDocfrag.compareDocumentPosition(document)
+dom/nodes/Node-compareDocumentPosition.html: xmlDocfrag.compareDocumentPosition(detachedDiv)
+dom/nodes/Node-compareDocumentPosition.html: xmlDocfrag.compareDocumentPosition(foreignDoc)
+dom/nodes/Node-compareDocumentPosition.html: xmlDocfrag.compareDocumentPosition(foreignPara2)
+dom/nodes/Node-compareDocumentPosition.html: xmlDocfrag.compareDocumentPosition(xmlDoc)
+dom/nodes/Node-compareDocumentPosition.html: xmlDocfrag.compareDocumentPosition(xmlElement)
+dom/nodes/Node-compareDocumentPosition.html: xmlDocfrag.compareDocumentPosition(detachedTextNode)
+dom/nodes/Node-compareDocumentPosition.html: xmlDocfrag.compareDocumentPosition(foreignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: xmlDocfrag.compareDocumentPosition(processingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: xmlDocfrag.compareDocumentPosition(detachedProcessingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: xmlDocfrag.compareDocumentPosition(comment)
+dom/nodes/Node-compareDocumentPosition.html: xmlDocfrag.compareDocumentPosition(detachedComment)
+dom/nodes/Node-compareDocumentPosition.html: xmlDocfrag.compareDocumentPosition(docfrag)
+dom/nodes/Node-compareDocumentPosition.html: xmlDocfrag.compareDocumentPosition(doctype)
+dom/nodes/Node-compareDocumentPosition.html: xmlDocfrag.compareDocumentPosition(foreignDoctype)
+dom/nodes/Node-compareDocumentPosition.html: xmlDocfrag.compareDocumentPosition(paras[1])
+dom/nodes/Node-compareDocumentPosition.html: xmlDocfrag.compareDocumentPosition(detachedPara2)
+dom/nodes/Node-compareDocumentPosition.html: xmlDocfrag.compareDocumentPosition(detachedPara2.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: xmlDocfrag.compareDocumentPosition(testDiv)
+dom/nodes/Node-compareDocumentPosition.html: xmlDocfrag.compareDocumentPosition(detachedXmlElement)
+dom/nodes/Node-compareDocumentPosition.html: xmlDocfrag.compareDocumentPosition(detachedForeignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: xmlDocfrag.compareDocumentPosition(xmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: xmlDocfrag.compareDocumentPosition(detachedXmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: xmlDocfrag.compareDocumentPosition(xmlComment)
+dom/nodes/Node-compareDocumentPosition.html: xmlDocfrag.compareDocumentPosition(foreignComment)
+dom/nodes/Node-compareDocumentPosition.html: xmlDocfrag.compareDocumentPosition(detachedForeignComment)
+dom/nodes/Node-compareDocumentPosition.html: xmlDocfrag.compareDocumentPosition(detachedXmlComment)
+dom/nodes/Node-compareDocumentPosition.html: xmlDocfrag.compareDocumentPosition(foreignDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: xmlDocfrag.compareDocumentPosition(xmlDoctype)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoctype.compareDocumentPosition(paras[0])
+dom/nodes/Node-compareDocumentPosition.html: xmlDoctype.compareDocumentPosition(paras[0].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoctype.compareDocumentPosition(paras[1].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoctype.compareDocumentPosition(paras[5].firstChild)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoctype.compareDocumentPosition(foreignPara1)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoctype.compareDocumentPosition(foreignPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoctype.compareDocumentPosition(detachedPara1)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoctype.compareDocumentPosition(detachedPara1.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoctype.compareDocumentPosition(document)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoctype.compareDocumentPosition(detachedDiv)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoctype.compareDocumentPosition(foreignDoc)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoctype.compareDocumentPosition(foreignPara2)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoctype.compareDocumentPosition(detachedTextNode)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoctype.compareDocumentPosition(foreignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoctype.compareDocumentPosition(detachedProcessingInstruction)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoctype.compareDocumentPosition(comment)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoctype.compareDocumentPosition(detachedComment)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoctype.compareDocumentPosition(docfrag)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoctype.compareDocumentPosition(doctype)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoctype.compareDocumentPosition(foreignDoctype)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoctype.compareDocumentPosition(paras[1])
+dom/nodes/Node-compareDocumentPosition.html: xmlDoctype.compareDocumentPosition(detachedPara2)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoctype.compareDocumentPosition(detachedPara2.firstChild)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoctype.compareDocumentPosition(testDiv)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoctype.compareDocumentPosition(detachedXmlElement)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoctype.compareDocumentPosition(detachedForeignTextNode)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoctype.compareDocumentPosition(detachedXmlTextNode)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoctype.compareDocumentPosition(foreignComment)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoctype.compareDocumentPosition(detachedForeignComment)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoctype.compareDocumentPosition(detachedXmlComment)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoctype.compareDocumentPosition(foreignDocfrag)
+dom/nodes/Node-compareDocumentPosition.html: xmlDoctype.compareDocumentPosition(xmlDocfrag)
 dom/nodes/Node-insertBefore.html: Calling insertBefore with second argument missing, or other than Node, null, or undefined, must throw TypeError.
-dom/nodes/Node-insertBefore.html: Calling insertBefore with a non-Node first argument on a leaf node ProcessingInstruction must throw TypeError.
-dom/nodes/Node-insertBefore.html: Calling insertBefore an a leaf node ProcessingInstruction must throw HIERARCHY_REQUEST_ERR.
 dom/nodes/Node-isConnected-shadow-dom.html
 dom/nodes/Node-isConnected.html: Test with iframes
 dom/nodes/Node-isEqualNode-xhtml.xhtml
@@ -1559,19 +2672,13 @@ dom/nodes/Node-isEqualNode.html: elements should be compared on namespace, names
 dom/nodes/Node-isEqualNode.html: elements should be compared on attribute namespace, local name, and value
 dom/nodes/Node-isEqualNode.html: processing instructions should be compared on target and data
 dom/nodes/Node-isEqualNode.html: node equality testing should test descendant equality too
-dom/nodes/Node-isSameNode.html: processing instructions should be compared on reference
 dom/nodes/Node-isSameNode.html: attributes should be compared on reference
 dom/nodes/Node-lookupNamespaceURI.html
 dom/nodes/Node-lookupPrefix.xhtml
 dom/nodes/Node-mutation-adoptNode.html: Adopting an element into a different document update's the element's owner doc as well as the owner docs of it's attributes
 dom/nodes/Node-nodeName-xhtml.xhtml: For Element nodes, nodeName should return the same as tagName.
-dom/nodes/Node-nodeName-xhtml.xhtml: For ProcessingInstruction nodes, nodeName should return the target.
-dom/nodes/Node-nodeValue.html: Text.nodeValue
-dom/nodes/Node-nodeValue.html: Comment.nodeValue
-dom/nodes/Node-nodeValue.html: ProcessingInstruction.nodeValue
 dom/nodes/Node-normalize.html: Non-text nodes with empty textContent values.
 dom/nodes/Node-parentNode.html
-dom/nodes/Node-properties.html
 dom/nodes/Node-removeChild.html: Passing a detached element from a frame document to removeChild should not affect it.
 dom/nodes/Node-removeChild.html: Passing a non-detached element from a frame document to removeChild should not affect it.
 dom/nodes/Node-removeChild.html: Calling removeChild on a element from a frame document with no children should throw NOT_FOUND_ERR.
@@ -1581,60 +2688,13 @@ dom/nodes/Node-removeChild.html: Calling removeChild on a text from a frame docu
 dom/nodes/Node-removeChild.html: Passing a detached comment from a frame document to removeChild should not affect it.
 dom/nodes/Node-removeChild.html: Passing a non-detached comment from a frame document to removeChild should not affect it.
 dom/nodes/Node-removeChild.html: Calling removeChild on a comment from a frame document with no children should throw NOT_FOUND_ERR.
-dom/nodes/Node-replaceChild.html: Should check the 'parent' type before checking whether 'child' is a child of 'parent'
-dom/nodes/Node-replaceChild.html: If the context node is not a node that can contain children, a HierarchyRequestError exception should be thrown
-dom/nodes/Node-textContent.html: Element with children
-dom/nodes/Node-textContent.html: Element with descendants
-dom/nodes/Node-textContent.html: DocumentFragment with children
-dom/nodes/Node-textContent.html: DocumentFragment with descendants
-dom/nodes/Node-textContent.html: For an empty ProcessingInstruction, textContent should be the empty string
-dom/nodes/Node-textContent.html: For a ProcessingInstruction with data, textContent should be that data
-dom/nodes/Node-textContent.html: Element with children set to null
-dom/nodes/Node-textContent.html: Element with descendants set to null
-dom/nodes/Node-textContent.html: DocumentFragment with children set to null
-dom/nodes/Node-textContent.html: DocumentFragment with descendants set to null
-dom/nodes/Node-textContent.html: Element with children set to undefined
-dom/nodes/Node-textContent.html: Element with descendants set to undefined
-dom/nodes/Node-textContent.html: DocumentFragment with children set to undefined
-dom/nodes/Node-textContent.html: DocumentFragment with descendants set to undefined
-dom/nodes/Node-textContent.html: Element with children set to ""
-dom/nodes/Node-textContent.html: Element with descendants set to ""
-dom/nodes/Node-textContent.html: DocumentFragment with children set to ""
-dom/nodes/Node-textContent.html: DocumentFragment with descendants set to ""
-dom/nodes/Node-textContent.html: Element with children set to 42
-dom/nodes/Node-textContent.html: Element with descendants set to 42
-dom/nodes/Node-textContent.html: DocumentFragment with children set to 42
-dom/nodes/Node-textContent.html: DocumentFragment with descendants set to 42
-dom/nodes/Node-textContent.html: Element with children set to "abc"
-dom/nodes/Node-textContent.html: Element with descendants set to "abc"
-dom/nodes/Node-textContent.html: DocumentFragment with children set to "abc"
-dom/nodes/Node-textContent.html: DocumentFragment with descendants set to "abc"
-dom/nodes/Node-textContent.html: Element with children set to "<b>xyz</b>"
-dom/nodes/Node-textContent.html: Element with descendants set to "<b>xyz</b>"
-dom/nodes/Node-textContent.html: DocumentFragment with children set to "<b>xyz</b>"
-dom/nodes/Node-textContent.html: DocumentFragment with descendants set to "<b>xyz</b>"
-dom/nodes/Node-textContent.html: Element with children set to "d\\0e"
-dom/nodes/Node-textContent.html: Element with descendants set to "d\\0e"
-dom/nodes/Node-textContent.html: DocumentFragment with children set to "d\\0e"
-dom/nodes/Node-textContent.html: DocumentFragment with descendants set to "d\\0e"
-dom/nodes/Node-textContent.html: For a ProcessingInstruction, textContent should set the data
-dom/nodes/NodeList-Iterable.html: live NodeLists are for-of iterable and update appropriately
-dom/nodes/NodeList-live-mutations.window.html
-dom/nodes/NodeList-static-length-getter-tampered-1.html: NodeList (static collection) "length" getter tampered
-dom/nodes/NodeList-static-length-getter-tampered-2.html: NodeList (static collection) "length" getter tampered
-dom/nodes/NodeList-static-length-getter-tampered-3.html: NodeList (static collection) "length" getter tampered
-dom/nodes/NodeList-static-length-getter-tampered-indexOf-1.html: NodeList (static collection) "length" getter tampered (Array.prototype.indexOf)
-dom/nodes/NodeList-static-length-getter-tampered-indexOf-2.html: NodeList (static collection) "length" getter tampered (Array.prototype.indexOf)
-dom/nodes/NodeList-static-length-getter-tampered-indexOf-3.html: NodeList (static collection) "length" getter tampered (Array.prototype.indexOf)
-dom/nodes/ParentNode-children.html: ParentNode.children should be a live collection
-dom/nodes/ParentNode-properties.html: Document.children
-dom/nodes/ParentNode-properties.html: Element.children
-dom/nodes/ParentNode-properties.html: DocumentFragment.children
+dom/nodes/NodeList-static-length-getter-tampered-1.html
+dom/nodes/NodeList-static-length-getter-tampered-2.html
+dom/nodes/NodeList-static-length-getter-tampered-3.html
+dom/nodes/NodeList-static-length-getter-tampered-indexOf-1.html
+dom/nodes/NodeList-static-length-getter-tampered-indexOf-2.html
+dom/nodes/NodeList-static-length-getter-tampered-indexOf-3.html
 dom/nodes/ParentNode-querySelector-All-xht.xht: Selectors-API Test Suite: XHTML
-dom/nodes/ParentNode-querySelector-All.html: Document.querySelectorAll returns NodeList instance
-dom/nodes/ParentNode-querySelector-All.html: Detached Element.querySelectorAll returns NodeList instance
-dom/nodes/ParentNode-querySelector-All.html: Fragment.querySelectorAll returns NodeList instance
-dom/nodes/ParentNode-querySelector-All.html: In-document Element.querySelectorAll returns NodeList instance
 dom/nodes/ParentNode-querySelector-All.html: Document.querySelectorAll no parameter
 dom/nodes/ParentNode-querySelector-All.html: Document.querySelector no parameter
 dom/nodes/ParentNode-querySelector-All.html: Detached Element.querySelectorAll no parameter
@@ -1794,13 +2854,13 @@ dom/nodes/ParentNode-replaceChildren.html: Document.replaceChildren() with a Doc
 dom/nodes/ParentNode-replaceChildren.html: Document.replaceChildren() with a doctype, replacing an existing doctype and element.
 dom/nodes/ProcessingInstruction-escapes-1.xhtml: ProcessingInstruction numeric escapes
 dom/nodes/ProcessingInstruction-literal-2.xhtml: ProcessingInstruction literals
-dom/nodes/SameObject-collections.window.html: ParentNode.children is [SameObject] (on Document)
-dom/nodes/SameObject-collections.window.html: ParentNode.children is [SameObject] (on DocumentFragment)
-dom/nodes/SameObject-collections.window.html: ParentNode.children is [SameObject] (on Element)
 dom/nodes/SameObject-collections.window.html: HTMLTableElement.rows is [SameObject]
 dom/nodes/SameObject-collections.window.html: HTMLTableSectionElement.rows is [SameObject]
 dom/nodes/Text-constructor.html: new Text() should get the correct ownerDocument across globals
-dom/nodes/adoption.window.html
+dom/nodes/adoption.window.html: appendChild() and DocumentFragment with host
+dom/nodes/adoption.window.html: adoptNode() and DocumentFragment with host
+dom/nodes/adoption.window.html: appendChild() and ShadowRoot
+dom/nodes/adoption.window.html: adoptNode() and ShadowRoot
 dom/nodes/append-on-Document.html: Document.append() with only one element as an argument, on a Document having one child.
 dom/nodes/append-on-Document.html: Document.append() with text as an argument, on a Document having no child.
 dom/nodes/append-on-Document.html: Document.append() with two elements as the argument, on a Document having no child.
@@ -1999,26 +3059,6 @@ dom/nodes/case.html: setAttributeNS http://FOO,Ä,ABC
 dom/nodes/case.html: getAttributeNS http://FOO,Ä,ABC
 dom/nodes/case.html: setAttributeNS http://FOO,Ä,ä
 dom/nodes/case.html: setAttributeNS http://FOO,Ä,Ä
-dom/nodes/case.html: getElementsByTagNameNS ,abc
-dom/nodes/case.html: getElementsByTagNameNS ,Abc
-dom/nodes/case.html: getElementsByTagNameNS ,ABC
-dom/nodes/case.html: getElementsByTagNameNS ,ä
-dom/nodes/case.html: getElementsByTagNameNS ,Ä
-dom/nodes/case.html: getElementsByTagNameNS http://www.w3.org/1999/xhtml,abc
-dom/nodes/case.html: getElementsByTagNameNS http://www.w3.org/1999/xhtml,Abc
-dom/nodes/case.html: getElementsByTagNameNS http://www.w3.org/1999/xhtml,ABC
-dom/nodes/case.html: getElementsByTagNameNS http://www.w3.org/1999/xhtml,ä
-dom/nodes/case.html: getElementsByTagNameNS http://www.w3.org/1999/xhtml,Ä
-dom/nodes/case.html: getElementsByTagNameNS http://www.w3.org/2000/svg,abc
-dom/nodes/case.html: getElementsByTagNameNS http://www.w3.org/2000/svg,Abc
-dom/nodes/case.html: getElementsByTagNameNS http://www.w3.org/2000/svg,ABC
-dom/nodes/case.html: getElementsByTagNameNS http://www.w3.org/2000/svg,ä
-dom/nodes/case.html: getElementsByTagNameNS http://www.w3.org/2000/svg,Ä
-dom/nodes/case.html: getElementsByTagNameNS http://FOO,abc
-dom/nodes/case.html: getElementsByTagNameNS http://FOO,Abc
-dom/nodes/case.html: getElementsByTagNameNS http://FOO,ABC
-dom/nodes/case.html: getElementsByTagNameNS http://FOO,ä
-dom/nodes/case.html: getElementsByTagNameNS http://FOO,Ä
 dom/nodes/case.html: setAttributeNS Abc
 dom/nodes/case.html: getAttributeNS Abc
 dom/nodes/case.html: setAttributeNS ABC
@@ -2029,16 +3069,7 @@ dom/nodes/create-element-realm-after-adoption.html: Built-in element: the create
 dom/nodes/create-element-realm-after-adoption.html: Custom element: innerHTML upgrades it using the node document's registry
 dom/nodes/create-element-realm-after-adoption.html: Custom element: the registry used is independent of the setter's realm
 dom/nodes/getElementById-namespaced-id.html
-dom/nodes/getElementsByClassName-03.htm: document.getElementsByClassName(): changing classes
-dom/nodes/getElementsByClassName-05.htm: document.getElementsByClassName(): changing classes
-dom/nodes/getElementsByClassName-06.htm: document.getElementsByClassName(): adding element with class
-dom/nodes/getElementsByClassName-13.htm: element.getElementsByClassName(): adding an element
 dom/nodes/getElementsByClassName-14.htm: document.getElementsByClassName(): case-insensitive (quirks mode)
-dom/nodes/getElementsByClassName-20.htm: get elements in document then add element to collection
-dom/nodes/getElementsByClassName-21.htm: delete element from collection
-dom/nodes/getElementsByClassName-22.htm: move item in collection order
-dom/nodes/getElementsByClassName-25.htm: verify spacing is handled correctly
-dom/nodes/getElementsByClassName-32.html: does not get confused by numeric IDs
 dom/nodes/getElementsByClassName-empty-set.html
 dom/nodes/getElementsByClassName-whitespace-class-names.html: Passing a LINE TABULATION to getElementsByClassName still finds the span
 dom/nodes/getElementsByClassName-whitespace-class-names.html: Passing a NO-BREAK SPACE to getElementsByClassName still finds the span
@@ -2069,7 +3100,6 @@ dom/nodes/insertion-removing-steps/Node-appendChild-script-and-iframe.html: A sc
 dom/nodes/insertion-removing-steps/change-event.window.html
 dom/nodes/insertion-removing-steps/frame-post-connection-steps.html
 dom/nodes/insertion-removing-steps/insertion-removing-steps-iframe.window.html: Insertion steps: load event fires synchronously *after* iframe DOM insertion, as part of the iframe element's insertion steps
-dom/nodes/live-collections-batched-mutations.window.html
 dom/nodes/moveBefore/Node-moveBefore.html: If node is a host-including inclusive ancestor of parent, then throw a HierarchyRequestError DOMException.
 dom/nodes/moveBefore/Node-moveBefore.html: If node is not a DocumentFragment, DocumentType, Element, Text, ProcessingInstruction, or Comment node, then throw a HierarchyRequestError DOMException.
 dom/nodes/moveBefore/Node-moveBefore.html: If node is a Text node and parent is a document, then throw a HierarchyRequestError DOMException.
@@ -2079,7 +3109,6 @@ dom/nodes/moveBefore/Node-moveBefore.html: If node is a DocumentFragment with an
 dom/nodes/moveBefore/Node-moveBefore.html: If node is an Element and parent is a document with another element, then throw a HierarchyRequestError DOMException.
 dom/nodes/moveBefore/Node-moveBefore.html: If node is a doctype and parent is a document with another doctype, then throw a HierarchyRequestError DOMException.
 dom/nodes/moveBefore/Node-moveBefore.html: If node is a doctype and parent is a document with an element, then throw a HierarchyRequestError DOMException.
-dom/nodes/moveBefore/Node-moveBefore.html: moveBefore() method does not exist on non-ParentNode Nodes
 dom/nodes/moveBefore/Node-moveBefore.html: moveBefore() on disconnected parent throws a HierarchyRequestError
 dom/nodes/moveBefore/Node-moveBefore.html: moveBefore() with disconnected target node throws a HierarchyRequestError
 dom/nodes/moveBefore/Node-moveBefore.html: moveBefore() on a cross-document target node throws a HierarchyRequestError
@@ -2181,9 +3210,7 @@ dom/nodes/namespaced-attribute-mutations.html: A namespaced open attribute does 
 dom/nodes/namespaced-attribute-mutations.html: A namespaced src attribute does not navigate an iframe
 dom/nodes/namespaced-attribute-mutations.html: A namespaced type attribute does not change an input's state
 dom/nodes/namespaced-attribute-mutations.html: A namespaced selected attribute does not change an option's selectedness
-dom/nodes/node-creation-realm.html: Document.createProcessingInstruction() creates a node in the target document's realm
 dom/nodes/node-creation-realm.html: Document.createAttribute() creates a node in the target document's realm
-dom/nodes/node-creation-realm.html: Document.createCDATASection() creates a node in the target document's realm
 dom/nodes/node-creation-realm.html: DOMImplementation.createDocument() creates the document in the target realm
 dom/nodes/node-creation-realm.html: innerHTML parses Text and Comment nodes in the node document's realm after adoption
 dom/nodes/post-connection-steps-shadow-tree.html: Script post-connection steps run in a newly-connected shadow tree
@@ -2946,4 +3973,4 @@ dom/nodes/processing-instruction-attributes.html: U+0000 NULL in processing inst
 dom/nodes/query-target-in-load-event.html: document.querySelector(":target") must work when called in the window.load event
 dom/nodes/remove-and-adopt-thcrash.html: Check that removing a node and then adopting its parent into a different window/document doesn't crash.
 dom/nodes/remove-unscopable.html
-dom/nodes/rootNode.html
+dom/nodes/rootNode.html: getRootNode() must return context object's shadow-including root if options's composed is true, and context object's root otherwise
