@@ -27,6 +27,10 @@ mo.observe(a, { childList: true, attributes: true, attributeOldValue: true, char
 		{`var f = document.createDocumentFragment(); f.append(document.createElement('em'), 't'); a.appendChild(f)`, "childList:a +EM,#text"},
 		{`a.insertAdjacentHTML('afterbegin', '<q></q><q></q>')`, "childList:a +Q,Q"},
 		{`a.textContent = 'x'; mo.takeRecords().length`, ""},
+		{`var u = a.lastChild; a.replaceChild(document.createElement('b'), u)`, "childList:a +B -#text"},
+		{`a.replaceChildren(a.firstChild)`, "childList:a +B -B"},
+		{`a.firstChild.outerHTML = '<s></s>'`, "childList:a +S -B"},
+		{`var t = document.createTextNode('ab'); a.append(t); t.splitText(1); a.normalize()`, "childList:a +#text;childList:a +#text;characterData:#text=ab;characterData:#text=a;childList:a -#text"},
 		{`mo.disconnect(); a.id = 'c'`, ""},
 	} {
 		if got := run(c[0]); got != c[1] {
@@ -43,6 +47,22 @@ document.body.append('x'); document.body.append('y'); var now = seen.length; Pro
 	}
 	if got := eval(t, p, `var e; try { new MutationObserver(() => {}).observe(document.body, {}); } catch (x) { e = x.name } e`); got != "TypeError" {
 		t.Errorf("observe without what: %s", got)
+	}
+}
+
+func TestMutationObserverOrder(t *testing.T) {
+	p, _ := page(t, `<!doctype html><body><div id=a><p id=b><i id=c></i></p></div><script id=s></script>`, "http://example.test/")
+	// The observers are notified in the order they were made, and a removed
+	// node stays observed until then.
+	eval(t, p, `var order = []; var one = new MutationObserver(() => order.push('one')); var two = new MutationObserver((rs) => order.push('two:' + rs.map(r => r.target.id + r.attributeName).join()));
+one.observe(a, { childList: true }); two.observe(a, { attributes: true, subtree: true });
+b.remove(); c.setAttribute('x', '1')`)
+	if got := eval(t, p, `order.join()`); got != "one,two:cx" {
+		t.Errorf("order %q", got)
+	}
+	// A script without text runs once it gets some.
+	if got := eval(t, p, `var ran = 0; s.appendChild(document.createTextNode('ran++')); s.appendChild(document.createTextNode('ran++')); ran`); got != "1" {
+		t.Errorf("the empty script ran %s times", got)
 	}
 }
 

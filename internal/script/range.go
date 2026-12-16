@@ -106,6 +106,7 @@ func (p *Page) removeChild(x *html.Node) {
 	if p.noting() {
 		p.noteChildren(parent, nil, []*html.Node{x}, x.PrevSibling, x.NextSibling)
 	}
+	p.noteRemoving(parent, x)
 	if len(p.ranges) > 0 {
 		i := index(x)
 		for _, r := range p.liveRanges() {
@@ -752,7 +753,12 @@ func (p *Page) detach(x *html.Node) {
 
 // checkInsert throws when x cannot go in parent before child, as the DOM
 // says.
-func (p *Page) checkInsert(parent, x, child *html.Node) {
+func (p *Page) checkInsert(parent, x, child *html.Node) { p.checkValid(parent, x, child, false) }
+
+// checkReplace throws when x cannot take the place of child in parent.
+func (p *Page) checkReplace(parent, x, child *html.Node) { p.checkValid(parent, x, child, true) }
+
+func (p *Page) checkValid(parent, x, child *html.Node, replace bool) {
 	hierarchy := func(msg string) { panic(domError(p.vm, "HierarchyRequestError", msg)) }
 	if parent.Type != html.ElementNode && parent.Type != html.DocumentNode {
 		hierarchy("the node cannot have children")
@@ -782,15 +788,16 @@ func (p *Page) checkInsert(parent, x, child *html.Node) {
 	if !isDoc {
 		return
 	}
+	// When child is replaced, it does not count.
 	has := func(t html.NodeType, from, to *html.Node) bool {
 		for k := from; k != to; k = k.NextSibling {
-			if k.Type == t {
+			if k.Type == t && !(replace && k == child) {
 				return true
 			}
 		}
 		return false
 	}
-	doctypeAfter := child != nil && (child.Type == html.DoctypeNode || has(html.DoctypeNode, child.NextSibling, nil))
+	doctypeAfter := child != nil && (!replace && child.Type == html.DoctypeNode || has(html.DoctypeNode, child.NextSibling, nil))
 	switch x.Type {
 	case html.DocumentNode:
 		elems := 0

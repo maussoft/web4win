@@ -113,6 +113,7 @@ type Page struct {
 	make     goja.Callable             // the prelude's function that wraps a node
 	dispatch goja.Callable             // and the one that dispatches an event
 	mutated  goja.Callable             // and the one that hears of changes, see mutation.go
+	removing goja.Callable             // and of nodes taken out
 	named    goja.Callable             // and the one that sets the globals of ids, see named.go
 
 	observed bool // a MutationObserver observes
@@ -239,16 +240,46 @@ func (p *Page) run(what string, f func() error) {
 	}
 	p.depth--
 	if err != nil && !p.closed {
-		msg := err.Error()
 		var ex *goja.Exception
-		if errors.As(err, &ex) {
-			msg = ex.String()
+		if errors.As(err, &ex) && p.report(ex.Value()) {
+			// logged by the prelude
+		} else {
+			msg := err.Error()
+			if ex != nil {
+				msg = ex.String()
+			}
+			slog.Info("script", "in", what, "err", strings.TrimSpace(msg), "url", p.doc.URL)
 		}
-		slog.Info("script", "in", what, "err", strings.TrimSpace(msg), "url", p.doc.URL)
 	}
 	if p.depth == 0 {
 		p.flush()
 	}
+}
+
+// report fires an exception that no script caught at the window, as an
+// error event; it reports whether that went.
+func (p *Page) report(v goja.Value) (ok bool) {
+	f, isFunc := goja.AssertFunction(p.vm.GlobalObject().Get("__report"))
+	if !isFunc {
+		return false
+	}
+	if p.depth == 0 {
+		vm := p.vm
+		stop := time.AfterFunc(limit, func() { vm.Interrupt(errors.New("the error handler ran too long")) })
+		defer func() {
+			stop.Stop()
+			vm.ClearInterrupt()
+		}()
+	}
+	p.depth++
+	defer func() {
+		p.depth--
+		if recover() != nil {
+			ok = false
+		}
+	}()
+	_, err := f(goja.Undefined(), v)
+	return err == nil
 }
 
 // flush tells the host of the changes the scripts made.

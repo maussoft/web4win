@@ -28,11 +28,31 @@
     }
     return a;
   };
+  // report reports an exception that no script caught: it is logged, and
+  // fired at the window as an error event, unless one is fired already.
+  let reporting = false;
   const report = (e) => {
     try {
       N.log('error', (e && e.stack) || String(e));
     } catch (_) {}
+    if (reporting) return;
+    reporting = true;
+    try {
+      let message;
+      try {
+        message = 'Uncaught ' + String(e);
+      } catch (_) {
+        message = 'Uncaught exception';
+      }
+      const ev = new ErrorEvent('error', { cancelable: true, message, error: e });
+      ev.isTrusted = true;
+      dispatch(g, ev);
+    } catch (_) {
+    } finally {
+      reporting = false;
+    }
   };
+  hidden(g, '__report', report);
 
   // ---- DOMException ----
 
@@ -276,7 +296,14 @@
   class EventTarget {}
   Object.assign(EventTarget.prototype, eventTarget);
   g.EventTarget = EventTarget;
-  Object.assign(g, eventTarget);
+  // The window's own, which a script may call without the window, as
+  // addEventListener(...).
+  for (const k of Object.keys(eventTarget)) {
+    const f = eventTarget[k];
+    hidden(g, k, function (...a) {
+      return f.apply(this === undefined || this === null ? g : this, a);
+    });
+  }
 
   // handlerOf returns the on<type> handler of a target: set as a property
   // or in an attribute.
@@ -507,11 +534,7 @@
       return c;
     }
     replaceChild(c, old) {
-      if (N.parent(h(old)) !== this) throw new DOMException('the node is not a child', 'NotFoundError');
-      if (c === old) return old;
-      const next = old.nextSibling === c ? c.nextSibling : old.nextSibling;
-      N.remove(old[H]);
-      N.insert(this[H], h(c), next ? next[H] : null);
+      N.replace(this[H], h(c), h(old));
       return old;
     }
     cloneNode(deep) {
@@ -579,21 +602,31 @@
     remove() {
       if (N.parent(this[H])) N.remove(this[H]);
     },
+    // These insert next to the nearest sibling that is not among the
+    // arguments, as those move.
     before(...args) {
       const p = this.parentNode;
-      if (p) p.insertBefore(nodesOf(args), this);
+      if (!p) return;
+      let prev = this.previousSibling;
+      while (prev && args.includes(prev)) prev = prev.previousSibling;
+      const f = nodesOf(args);
+      p.insertBefore(f, prev ? prev.nextSibling : p.firstChild);
     },
     after(...args) {
       const p = this.parentNode;
-      if (p) p.insertBefore(nodesOf(args), this.nextSibling);
+      if (!p) return;
+      let next = this.nextSibling;
+      while (next && args.includes(next)) next = next.nextSibling;
+      p.insertBefore(nodesOf(args), next);
     },
     replaceWith(...args) {
       const p = this.parentNode;
       if (!p) return;
-      const next = this.nextSibling;
+      let next = this.nextSibling;
+      while (next && args.includes(next)) next = next.nextSibling;
       const f = nodesOf(args);
-      N.remove(this[H]);
-      p.insertBefore(f, next);
+      if (this.parentNode === p) N.replace(p[H], h(f), this[H]);
+      else p.insertBefore(f, next);
     },
   };
   const elementSibling = (n, next) => {
@@ -622,9 +655,7 @@
       this.insertBefore(nodesOf(args), this.firstChild);
     },
     replaceChildren(...args) {
-      const f = nodesOf(args);
-      while (this.firstChild) N.remove(this.firstChild[H]);
-      this.appendChild(f);
+      N.replaceAll(this[H], h(nodesOf(args)));
     },
     querySelector(s) {
       return N.query(this[H], String(s), true);
@@ -1166,7 +1197,20 @@
     }
     get attributes() {
       const el = this;
-      const a = N.attrs(this[H]).map((p) => ({ name: p[0], localName: p[0], value: p[1], nodeName: p[0], nodeValue: p[1], specified: true, ownerElement: el, namespaceURI: null, prefix: null }));
+      const a = N.attrs(this[H]).map((p) => {
+        // Setting the value of one changes the attribute.
+        let value = p[1];
+        const set = (v) => {
+          value = String(v);
+          el.setAttribute(p[0], value);
+        };
+        return {
+          name: p[0], localName: p[0], nodeName: p[0], specified: true, ownerElement: el, namespaceURI: null, prefix: null,
+          get value() { return value; }, set value(v) { set(v); },
+          get nodeValue() { return value; }, set nodeValue(v) { set(v); },
+          get textContent() { return value; }, set textContent(v) { set(v); },
+        };
+      });
       for (const x of a) a[x.name] = x;
       hidden(a, 'getNamedItem', (n) => a.find((x) => x.name === String(n).toLowerCase()) || null);
       return list(a);
@@ -1184,10 +1228,7 @@
       return N.outerHTML(this[H]);
     }
     set outerHTML(v) {
-      const p = this.parentNode;
-      if (!p) return;
-      N.insertHTML(this[H], 'beforebegin', String(v));
-      N.remove(this[H]);
+      N.setOuterHTML(this[H], String(v));
     }
     insertAdjacentHTML(where, html) {
       N.insertHTML(this[H], String(where), String(html));
@@ -4591,19 +4632,26 @@
   // ---- observers and the rest ----
 
   // The registrations of MutationObservers on a node: { o, opts }, and
-  // { o, opts, transient } on nodes taken out of an observed subtree, until
-  // the records are delivered.
+  // transient ones { o, opts, source } on nodes taken out of an observed
+  // subtree, until the observers are notified; source is the registration
+  // that observes the subtree.
   const MO = Symbol('observers');
-  const notifying = new Set(); // the observers with records to deliver
+  const pending = new Set(); // the observers to notify
+  let observers = 0; // made, to number them
   let notifyQueued = false;
+  const queueNotify = () => {
+    if (notifyQueued) return;
+    notifyQueued = true;
+    Promise.resolve().then(notify);
+  };
+  // notify notifies the observers in the order they were made.
   const notify = () => {
     notifyQueued = false;
-    const os = [...notifying];
-    notifying.clear();
+    const os = [...pending].sort((a, b) => a._id - b._id);
+    pending.clear();
     for (const o of os) {
-      for (const n of o._transient) n[MO] = n[MO].filter((r) => !(r.o === o && r.transient));
-      o._transient = [];
       const recs = o.takeRecords();
+      o._dropTransient();
       if (!recs.length) continue;
       try {
         o._cb.call(o, recs, o);
@@ -4612,86 +4660,107 @@
       }
     }
   };
-  class MutationRecord {}
-  // __mutated hears of a change to the tree, before it happens.
+  class MutationRecord {
+    constructor() {
+      throw new TypeError('Illegal constructor');
+    }
+  }
+  const recordProps = ['type', 'target', 'addedNodes', 'removedNodes', 'previousSibling', 'nextSibling', 'attributeName', 'attributeNamespace', 'oldValue'];
+  for (const k of recordProps) {
+    def(MutationRecord.prototype, k, function () {
+      return this._r[k];
+    });
+  }
+  // __mutated queues a record of a change to the tree for those who
+  // observe it.
   hidden(g, '__mutated', (type, target, added, removed, prev, next, name, old) => {
-    const hit = new Map(); // observer: whether it wants the old value
-    const subtree = [];
+    const hit = new Map(); // observer: the old value it gets
     for (let n = target; n; n = n.parentNode) {
       for (const r of n[MO] || []) {
         const op = r.opts;
         if (n !== target && !op.subtree) continue;
-        if (op.subtree && type === 'childList' && removed.length) subtree.push(r);
         if (type === 'attributes' && (!op.attributes || (op.attributeFilter && !op.attributeFilter.includes(name)))) continue;
         if (type === 'characterData' && !op.characterData) continue;
         if (type === 'childList' && !op.childList) continue;
-        const withOld = (type === 'attributes' && op.attributeOldValue) || (type === 'characterData' && op.characterDataOldValue);
-        hit.set(r.o, hit.get(r.o) || withOld);
+        if (!hit.has(r.o)) hit.set(r.o, null);
+        if ((type === 'attributes' && op.attributeOldValue) || (type === 'characterData' && op.characterDataOldValue)) hit.set(r.o, old);
       }
     }
-    for (const [o, withOld] of hit) {
+    for (const [o, oldValue] of hit) {
       const rec = Object.create(MutationRecord.prototype);
-      Object.assign(rec, {
+      hidden(rec, '_r', {
         type, target, addedNodes: list(added), removedNodes: list(removed), previousSibling: prev, nextSibling: next,
-        attributeName: name, attributeNamespace: null, oldValue: withOld ? old : null,
+        attributeName: name, attributeNamespace: null, oldValue,
       });
       o._records.push(rec);
-      notifying.add(o);
+      pending.add(o);
     }
-    // Who observes a subtree sees the nodes taken out of it for a while.
-    for (const r of subtree) {
-      for (const n of removed) {
-        if (!n[MO]) hidden(n, MO, []);
-        n[MO].push({ o: r.o, opts: r.opts, transient: true });
-        r.o._transient.push(n);
-        notifying.add(r.o);
+    if (hit.size) queueNotify();
+  });
+  // __removing hears that node is taken out of parent: who observes a
+  // subtree it was in sees it for a while.
+  hidden(g, '__removing', (parent, node) => {
+    for (let n = parent; n; n = n.parentNode) {
+      for (const r of n[MO] || []) {
+        if (!r.opts.subtree) continue;
+        if (!node[MO]) hidden(node, MO, []);
+        node[MO].push({ o: r.o, opts: r.opts, source: r.source || r });
+        r.o._nodes.add(node);
+        pending.add(r.o);
+        queueNotify();
       }
-    }
-    if (notifying.size && !notifyQueued) {
-      notifyQueued = true;
-      Promise.resolve().then(notify);
     }
   });
   class MutationObserver {
     constructor(cb) {
       if (typeof cb !== 'function') throw new TypeError('MutationObserver needs a function');
+      hidden(this, '_id', ++observers);
       hidden(this, '_cb', cb);
       hidden(this, '_records', []);
-      hidden(this, '_nodes', []);
-      hidden(this, '_transient', []);
+      hidden(this, '_nodes', new Set()); // the nodes it is registered on
     }
     observe(target, opts = {}) {
       h(target);
+      if (opts === null || (typeof opts !== 'object' && typeof opts !== 'function')) opts = {};
       let { childList, attributes, characterData, subtree, attributeOldValue, characterDataOldValue, attributeFilter } = opts;
       if ((attributeOldValue !== undefined || attributeFilter !== undefined) && attributes === undefined) attributes = true;
       if (characterDataOldValue !== undefined && characterData === undefined) characterData = true;
-      if (!childList && !attributes && !characterData) throw new TypeError('observe needs childList, attributes or characterData');
-      if ((attributeOldValue || attributeFilter !== undefined) && !attributes) throw new TypeError('attributeOldValue and attributeFilter need attributes');
-      if (characterDataOldValue && !characterData) throw new TypeError('characterDataOldValue needs characterData');
+      if (!childList && !attributes && !characterData) throw new TypeError("The options object must set at least one of 'attributes', 'characterData', or 'childList' to true.");
+      if (attributeOldValue && !attributes) throw new TypeError("The options object may only set 'attributeOldValue' to true when 'attributes' is true or not present.");
+      if (attributeFilter !== undefined && !attributes) throw new TypeError("The options object may only set 'attributeFilter' when 'attributes' is true or not present.");
+      if (characterDataOldValue && !characterData) throw new TypeError("The options object may only set 'characterDataOldValue' to true when 'characterData' is true or not present.");
       const o = {
         childList: !!childList, attributes: !!attributes, characterData: !!characterData, subtree: !!subtree,
         attributeOldValue: !!attributeOldValue, characterDataOldValue: !!characterDataOldValue,
         attributeFilter: attributeFilter === undefined ? null : [...attributeFilter].map(String),
       };
       if (!target[MO]) hidden(target, MO, []);
-      const r = target[MO].find((r) => r.o === this && !r.transient);
-      if (r) r.opts = o;
-      else {
+      const r = target[MO].find((r) => r.o === this && !r.source);
+      if (r) {
+        // Observing again stops the transient registrations it made.
+        for (const n of this._nodes) if (n[MO]) n[MO] = n[MO].filter((t) => t.source !== r);
+        r.opts = o;
+      } else {
         target[MO].push({ o: this, opts: o });
-        this._nodes.push(target);
+        this._nodes.add(target);
       }
       N.observeMutations();
     }
     disconnect() {
-      for (const n of [...this._nodes, ...this._transient]) n[MO] = n[MO].filter((r) => r.o !== this);
-      this._nodes = [];
-      this._transient = [];
+      for (const n of this._nodes) n[MO] = n[MO].filter((r) => r.o !== this);
+      this._nodes.clear();
       this._records = [];
     }
     takeRecords() {
       const recs = this._records;
       this._records = [];
       return recs;
+    }
+    _dropTransient() {
+      for (const n of [...this._nodes]) {
+        n[MO] = n[MO].filter((r) => r.o !== this || !r.source);
+        if (!n[MO].some((r) => r.o === this)) this._nodes.delete(n);
+      }
     }
   }
   // IntersectionObservers look again when the page scrolls or the window
