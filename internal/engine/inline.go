@@ -3334,8 +3334,9 @@ trail:
 		if b.central {
 			synth = mb.H - math.Floor(mb.H/2)
 		}
-		if k.kind == kGrid && k.hasBase {
-			return own(k.baseline) // an inline grid lines up its first baseline
+		if (k.kind == kGrid || k.kind == kTable) && k.hasBase {
+			// An inline grid or table lines up its first baseline.
+			return own(k.baseline)
 		}
 		if y, ok := l.fieldBaseline(k); ok {
 			// A text field lines up the text it shows.
