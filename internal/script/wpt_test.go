@@ -3,6 +3,7 @@ package script
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -411,6 +412,10 @@ func wptHandler(root string) http.Handler {
 			io.WriteString(w, wptReport)
 			return
 		}
+		if f := wptPy[p]; f != nil {
+			f(w, r)
+			return
+		}
 		file := filepath.Join(root, filepath.FromSlash(p))
 		for _, kind := range []string{".any", ".window"} {
 			if strings.HasSuffix(p, kind+".html") {
@@ -451,6 +456,50 @@ func wptHandler(root string) http.Handler {
 		w.Header().Set("Content-Type", ct)
 		w.Write(b)
 	})
+}
+
+// wptPy stands in for the .py handlers of the server of the test suite
+// that the tests here use: small ones, written again in Go.
+var wptPy = map[string]http.HandlerFunc{
+	"/url/resources/percent-encoding.py": func(w http.ResponseWriter, r *http.Request) {
+		// A link with the value as numeric character references in the
+		// query and fragment, in a page in the encoding.
+		v, _ := base64.StdEncoding.DecodeString(strings.ReplaceAll(r.URL.Query().Get("value"), " ", "+"))
+		var refs strings.Builder
+		for _, c := range string(v) {
+			fmt.Fprintf(&refs, "&#x%X;", c)
+		}
+		w.Header().Set("Content-Type", "text/html;charset="+r.URL.Query().Get("encoding"))
+		fmt.Fprintf(w, "<!doctype html>\n<a href=\"https://doesnotmatter.invalid/?%s#%s\">test</a>\n", refs.String(), refs.String())
+	},
+	"/encoding/resources/json-charset.py": func(w http.ResponseWriter, r *http.Request) {
+		ct := r.URL.Query().Get("type")
+		if ct == "" {
+			ct = "application/json"
+		}
+		if r.URL.Query().Has("charset") {
+			ct += ";charset=" + r.URL.Query().Get("charset")
+		}
+		w.Header().Set("Content-Type", ct)
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		io.WriteString(w, "{\"text\":\"\u2603\u00e9\"}")
+	},
+	"/encoding/resources/single-byte-raw.py": func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain;charset="+r.URL.Query().Get("label"))
+		b := make([]byte, 255)
+		for i := range b {
+			b[i] = byte(i)
+		}
+		w.Write(b)
+	},
+	"/encoding/resources/text-html-meta-charset.py": func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		fmt.Fprintf(w, "<meta charset=\"%s\">hello encoding", r.URL.Query().Get("label"))
+	},
+	"/encoding/resources/text-plain-charset.py": func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain;charset="+r.URL.Query().Get("label"))
+		io.WriteString(w, "hello encoding")
+	},
 }
 
 // wptWrapper is the page that the server of the test suite makes of a
