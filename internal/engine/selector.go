@@ -573,6 +573,8 @@ func (x *simple) matchPseudo(n *html.Node, ctx *selCtx) bool {
 		return slices.Contains(x.args, strconv.Itoa(lv))
 	case "dir":
 		return x.args[0] == directionality(n)
+	case "state":
+		return hasCustomState(n, x.args[0])
 	case "link":
 		return isLink(n) && (ctx == nil || ctx.visited != n)
 	case "any-link":
@@ -1660,6 +1662,16 @@ func (p *selParser) pseudo(s *selector, c *compound, inner bool) bool {
 		}
 		x.args = []string{asciiLower(v)}
 		s.spec[1]++
+	case "state":
+		// A custom state of a custom element, see CEStatesAttr.
+		sub.ws()
+		v, ok := sub.ident()
+		sub.ws()
+		if !ok || sub.i < len(sub.s) {
+			return false
+		}
+		x.args = []string{v}
+		s.spec[1]++
 	case "host", "host-context":
 		// A compound selector, matched in the tree the host is in.
 		sel := sub.complex(false, true)
@@ -1670,7 +1682,7 @@ func (p *selParser) pseudo(s *selector, c *compound, inner bool) bool {
 		s.spec = s.spec.add(sel.spec)
 		s.spec[1]++
 	default:
-		// :host(), :state() and the like, which match nothing here.
+		// :host() and the like, which match nothing here.
 		x.name = "never"
 		s.spec[1]++
 	}

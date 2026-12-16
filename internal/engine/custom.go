@@ -17,6 +17,9 @@ import (
 const (
 	CEStateAttr = "-w4w-ce"
 	CEIsAttr    = "-w4w-is"
+	// CEStatesAttr holds the custom states of the CustomStateSet of a
+	// custom element, which :state() matches, each ended by a 0 byte.
+	CEStatesAttr = "-w4w-states"
 )
 
 // ValidCustomElementName reports whether name is a valid custom element
@@ -49,10 +52,26 @@ func CustomElementIs(n *html.Node) (string, bool) {
 			return a.Val[min(len(a.Val), 1):], a.Val != ""
 		}
 	}
-	if n.Type != html.ElementNode || !htmlElement(n) {
+	if _, ok := HTMLLocalName(n); !ok {
 		return "", false
 	}
 	return getAttr(n, "is")
+}
+
+// HTMLLocalName returns the local name of n when it is an element in the
+// HTML namespace, which has a prefix in its name when its namespace is
+// given in full.
+func HTMLLocalName(n *html.Node) (string, bool) {
+	if n.Type != html.ElementNode {
+		return "", false
+	}
+	switch n.Namespace {
+	case "":
+		return n.Data, true
+	case nsXHTML:
+		return n.Data[strings.IndexByte(n.Data, ':')+1:], true
+	}
+	return "", false
 }
 
 // CEIsValue is the value of CEIsAttr for an is value; "" for null.
@@ -69,10 +88,11 @@ func CustomElementState(n *html.Node) string {
 	if v, ok := getAttr(n, CEStateAttr); ok {
 		return v
 	}
-	if n.Type != html.ElementNode || !htmlElement(n) {
+	local, ok := HTMLLocalName(n)
+	if !ok {
 		return "uncustomized"
 	}
-	if _, ok := CustomElementIs(n); ok || ValidCustomElementName(n.Data) {
+	if _, ok := CustomElementIs(n); ok || ValidCustomElementName(local) {
 		return "undefined"
 	}
 	return "uncustomized"
@@ -85,4 +105,10 @@ func customElementDefined(n *html.Node) bool {
 		return true
 	}
 	return false
+}
+
+// hasCustomState tells that :state(state) matches n.
+func hasCustomState(n *html.Node, state string) bool {
+	v, ok := getAttr(n, CEStatesAttr)
+	return ok && strings.Contains("\x00"+v, "\x00"+state+"\x00")
 }
