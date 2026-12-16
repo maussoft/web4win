@@ -1560,6 +1560,35 @@ func markLanguages(n *html.Node, lang string) {
 	}
 }
 
+// liveLanguage finds the language of n as markLanguages does, from the
+// attributes of n and its ancestors and the <meta> of the document.
+func liveLanguage(n *html.Node) (string, bool) {
+	if n.Namespace != "" {
+		return "", false
+	}
+	for e := n; e != nil; e = e.Parent {
+		if e.Type == html.DocumentNode {
+			if lang := metaLanguage(e); lang != "" {
+				return lang, true
+			}
+			break
+		}
+		found, lang := false, ""
+		for _, a := range e.Attr {
+			if a.Key == "lang" && (a.Namespace == "" || a.Namespace == "xml") || a.Key == "xml:lang" {
+				found, lang = true, asciiLower(strings.TrimSpace(a.Val))
+				if a.Namespace == "xml" || a.Key == "xml:lang" {
+					break // xml:lang wins
+				}
+			}
+		}
+		if found {
+			return lang, lang != ""
+		}
+	}
+	return "", false
+}
+
 // metaLanguage is the language that a <meta http-equiv=content-language>
 // gives the document, if one language.
 func metaLanguage(n *html.Node) string {

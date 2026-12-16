@@ -15,6 +15,9 @@ import (
 // elements for itself, which scripts do not see.
 func InternalAttr(key string) bool { return strings.HasPrefix(key, "-w4w-") }
 
+// XML tells that the document was parsed as XML, as XHTML is.
+func (d *Document) XML() bool { return d.xml }
+
 // SetScripting tells the document that scripts run in it: the content of
 // its noscript elements is hidden.
 func (d *Document) SetScripting() {
@@ -33,13 +36,25 @@ func (d *Document) hideNoscript() {
 	})
 }
 
+// noNamespaces are the namespace prefixes declared for the selectors of
+// scripts: none, so that a prefix other than * is a syntax error.
+var noNamespaces = map[string]string{}
+
+// SelectorEnv is what the selectors of a script see of the document of the
+// nodes they match: whether it is XML, where names are case-sensitive, and
+// the element that the fragment of its URL names, which :target matches.
+type SelectorEnv struct {
+	XML    bool
+	Target *html.Node
+}
+
 // compileSelectors parses a selector list, as querySelector takes it.
-func compileSelectors(text string, scope *html.Node) ([]*selector, error) {
-	ctx := &selCtx{scope: scope}
+func compileSelectors(text string, scope *html.Node, env SelectorEnv) ([]*selector, error) {
+	ctx := &selCtx{scope: scope, xml: env.XML, target: env.Target, liveLang: true}
 	var list []*selector
 	n := 0
 	for _, t := range css.SplitTop(closeBlocks(text), ',') {
-		s, err := parseSelector(strings.TrimSpace(t), nil, ctx)
+		s, err := parseSelector(strings.TrimSpace(t), noNamespaces, ctx)
 		if err != nil {
 			return nil, err
 		}
@@ -94,8 +109,8 @@ func closeBlocks(text string) string {
 
 // QuerySelectorAll returns the elements below root that match the selector
 // list, in tree order. At most limit are returned when limit > 0.
-func QuerySelectorAll(root *html.Node, text string, limit int) ([]*html.Node, error) {
-	list, err := compileSelectors(text, root)
+func QuerySelectorAll(root *html.Node, text string, limit int, env SelectorEnv) ([]*html.Node, error) {
+	list, err := compileSelectors(text, root, env)
 	if err != nil {
 		return nil, err
 	}
@@ -125,8 +140,8 @@ func QuerySelectorAll(root *html.Node, text string, limit int) ([]*html.Node, er
 }
 
 // MatchesSelector reports whether element n matches the selector list.
-func MatchesSelector(n *html.Node, text string) (bool, error) {
-	list, err := compileSelectors(text, n)
+func MatchesSelector(n *html.Node, text string, env SelectorEnv) (bool, error) {
+	list, err := compileSelectors(text, n, env)
 	if err != nil {
 		return false, err
 	}
@@ -136,7 +151,7 @@ func MatchesSelector(n *html.Node, text string) (bool, error) {
 // ValidSelector reports whether text is a selector list that scripts can
 // query.
 func ValidSelector(text string) bool {
-	_, err := compileSelectors(text, nil)
+	_, err := compileSelectors(text, nil, SelectorEnv{})
 	return err == nil
 }
 

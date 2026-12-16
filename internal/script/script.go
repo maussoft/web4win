@@ -108,13 +108,14 @@ type Page struct {
 	client *fetch.Client
 	vm     *goja.Runtime
 
-	wrappers map[*html.Node]*goja.Object
-	contents map[*html.Node]*html.Node // of templates, see templateContent
-	make     goja.Callable             // the prelude's function that wraps a node
-	dispatch goja.Callable             // and the one that dispatches an event
-	mutated  goja.Callable             // and the one that hears of changes, see mutation.go
-	removing goja.Callable             // and of nodes taken out
-	named    goja.Callable             // and the one that sets the globals of ids, see named.go
+	wrappers    map[*html.Node]*goja.Object
+	contents    map[*html.Node]*html.Node // of templates, see templateContent
+	make        goja.Callable             // the prelude's function that wraps a node
+	dispatch    goja.Callable             // and the one that dispatches an event
+	mutated     goja.Callable             // and the one that hears of changes, see mutation.go
+	removing    goja.Callable             // and of nodes taken out
+	named       goja.Callable             // and the one that sets the globals of ids, see named.go
+	handlerAttr goja.Callable             // and the one that hears of handlers of the body, see mutation.go
 
 	// ceOn tells that a custom element is defined, see custom.go, and
 	// the prelude's functions that hear of their changes.
@@ -145,6 +146,7 @@ type Page struct {
 	written       map[*html.Node]string // by document.write, to go after the script
 	session       *store
 	docs          documents // the other documents, see documents.go
+	shadow        shadowState
 
 	modules map[string]*module // see module.go
 	imports *importMap
@@ -185,6 +187,9 @@ func New(doc *engine.Document, host Host, client *fetch.Client) *Page {
 	p.installIntl()
 	p.installModules()
 	p.dispatch = p.callable("__dispatch")
+	if _, err := p.callable("__builtinsDone")(goja.Undefined()); err != nil {
+		panic(err)
+	}
 	return p
 }
 
@@ -396,6 +401,9 @@ func nodeKind(n *html.Node) string {
 		}
 		return "comment"
 	case html.DocumentNode:
+		if isShadowRoot(n) {
+			return "shadow"
+		}
 		return "document"
 	case html.DoctypeNode:
 		return "doctype"

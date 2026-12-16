@@ -1,21 +1,13 @@
 # The testharness.js tests of dom/ranges in the Web Platform Tests that fail, see runWPT.
 dom/ranges/Range-attribute-nodes.html
-dom/ranges/Range-cloneContents-around-shadow.html
-dom/ranges/Range-cloneContents-around-shadow.tentative.html
-dom/ranges/Range-cloneContents-in-ShadowRoot.html
-dom/ranges/Range-cloneContents.html
-dom/ranges/Range-deleteContents-around-shadow.html
+dom/ranges/Range-cloneContents-around-shadow.tentative.html: Range.cloneContents() when "<p>abc[def</p><div><shadow-root><span>Inner]Text</span></shadow-root><span>UnassignedText</span></div>"
+dom/ranges/Range-cloneContents-around-shadow.tentative.html: Range.cloneContents() when "<div><shadow-root><span>Inner[Text</span></shadow-root><span>UnassignedText</span></div><p>abc]def</p>"
+dom/ranges/Range-cloneContents-around-shadow.tentative.html: Range.cloneContents() when "<p>abc[def</p><div><shadow-root><span>InnerText</span></shadow-root><span>UnassignedText</span>}</div>" (the shadow is clonable): range.cloneContents() should clone the host with the shadow
 dom/ranges/Range-deleteContents-around-shadow.tentative.html
-dom/ranges/Range-deleteContents-in-ShadowRoot.html
-dom/ranges/Range-deleteContents.html
 dom/ranges/Range-expand-shadow.tentative.html
-dom/ranges/Range-extractContents-around-shadow.html
-dom/ranges/Range-extractContents-around-shadow.tentative.html
-dom/ranges/Range-extractContents-in-ShadowRoot.html
-dom/ranges/Range-extractContents.html
-dom/ranges/Range-in-shadow-after-the-shadow-removed.html?mode=closed
-dom/ranges/Range-in-shadow-after-the-shadow-removed.html?mode=open
-dom/ranges/Range-intersectsNode-shadow.html: Range.intersectsNode() doesn't return true for shadow children in other trees
+dom/ranges/Range-extractContents-around-shadow.tentative.html: Range.extractContents() when "<p>abc[def</p><div><shadow-root><span>Inner]Text</span></shadow-root><span>UnassignedText</span></div>"
+dom/ranges/Range-extractContents-around-shadow.tentative.html: Range.extractContents() when "<div><shadow-root><span>Inner[Text</span></shadow-root><span>UnassignedText</span></div><p>abc]def</p>"
+dom/ranges/Range-extractContents-around-shadow.tentative.html: Range.extractContents() when "<p>abc[def</p><div><shadow-root><span>InnerText</span></shadow-root><span>UnassignedText</span>}</div>" (the shadow is clonable): range.extractContents() should clone the host with the shadow
 dom/ranges/StaticRange-constructor.html: Throw on DocumentType or Attr container
 dom/ranges/tentative/OpaqueRange-auto-disconnect.html
 dom/ranges/tentative/OpaqueRange-basic.html

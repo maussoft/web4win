@@ -214,8 +214,13 @@ func (p *Page) install() {
 			e.Namespace, e.Data = "svg", name
 		case "http://www.w3.org/1998/Math/MathML":
 			e.Namespace, e.Data = "math", name
-		case "", "http://www.w3.org/1999/xhtml":
+		case "":
+			// In an HTML document.
 			e.Data = asciiLower(name)
+			e.DataAtom = atom.Lookup([]byte(e.Data))
+		case "http://www.w3.org/1999/xhtml":
+			// In an XHTML document, which keeps the case.
+			e.Data = name
 			e.DataAtom = atom.Lookup([]byte(e.Data))
 		case "null":
 			e.Namespace, e.Data = "-", name // no namespace
@@ -536,7 +541,7 @@ func (p *Page) install() {
 		if c.Argument(2).ToBoolean() {
 			limit = 1
 		}
-		found, err := engine.QuerySelectorAll(must(c, 0), str(c, 1), limit)
+		found, err := engine.QuerySelectorAll(must(c, 0), str(c, 1), limit, p.selectorEnv(must(c, 0)))
 		if err != nil {
 			panic(domError(vm, "SyntaxError", "'"+str(c, 1)+"' is not a valid selector"))
 		}
@@ -553,7 +558,7 @@ func (p *Page) install() {
 		return vm.NewArray(out...)
 	})
 	set("matches", func(c goja.FunctionCall) goja.Value {
-		ok, err := engine.MatchesSelector(must(c, 0), str(c, 1))
+		ok, err := engine.MatchesSelector(must(c, 0), str(c, 1), p.selectorEnv(must(c, 0)))
 		if err != nil {
 			panic(domError(vm, "SyntaxError", "'"+str(c, 1)+"' is not a valid selector"))
 		}
@@ -998,6 +1003,7 @@ func (p *Page) install() {
 	p.installComputed(n)
 	p.installDocuments(n)
 	p.installCustom(n)
+	p.installShadow(n)
 	vm.Set("__n", n)
 }
 

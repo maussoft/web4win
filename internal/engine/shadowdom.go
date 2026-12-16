@@ -24,6 +24,7 @@ const shadowRootData = "#shadow-root"
 // shadowTree is a shadow tree of the document.
 type shadowTree struct {
 	host, root *html.Node
+	mode       string      // open or closed
 	outer      *shadowTree // the tree the host is in, nil for the document
 	slots      []*sheetSlot
 	index      *ruleIndex
@@ -33,9 +34,12 @@ func isShadowRoot(n *html.Node) bool {
 	return n != nil && n.Type == html.DocumentNode && n.Data == shadowRootData
 }
 
+// fragmentData marks the node of a DocumentFragment of scripts.
+const fragmentData = "#fragment"
+
 // isRootElement tells that n is the root element of the document.
 func isRootElement(n *html.Node) bool {
-	return n.Parent != nil && n.Parent.Type == html.DocumentNode && !isShadowRoot(n.Parent)
+	return n.Parent != nil && n.Parent.Type == html.DocumentNode && !isShadowRoot(n.Parent) && n.Parent.Data != fragmentData
 }
 
 // shadowHostNames are the HTML elements that can be shadow hosts, besides
@@ -55,7 +59,7 @@ func (d *Document) attachShadowRoots(n *html.Node, outer *shadowTree) {
 		if c.Type == html.ElementNode && c.DataAtom == atom.Template && htmlElement(c) && n.Type == html.ElementNode && htmlElement(n) &&
 			(shadowHostNames[n.DataAtom] || n.DataAtom == 0 && strings.Contains(n.Data, "-")) && d.shadows[n] == nil {
 			if mode := asciiLower(attrVal(c, "shadowrootmode")); mode == "open" || mode == "closed" {
-				t := &shadowTree{host: n, root: &html.Node{Type: html.DocumentNode, Data: shadowRootData}, outer: outer}
+				t := &shadowTree{host: n, root: &html.Node{Type: html.DocumentNode, Data: shadowRootData}, mode: mode, outer: outer}
 				for k := c.FirstChild; k != nil; k = c.FirstChild {
 					c.RemoveChild(k)
 					t.root.AppendChild(k)
@@ -78,11 +82,53 @@ func (d *Document) attachShadowRoots(n *html.Node, outer *shadowTree) {
 	}
 }
 
+// ShadowRoots calls f with each shadow host of the document, its shadow
+// root and the mode of the root, open or closed.
+func (d *Document) ShadowRoots(f func(host, root *html.Node, mode string)) {
+	for _, t := range d.shadowList {
+		f(t.host, t.root, t.mode)
+	}
+}
+
+// AttachShadow makes root, a document node with the data "#shadow-root",
+// the shadow root of host in mode open or closed, as a script attaches it.
+// The host need not be in the document: it renders with its shadow tree
+// once it is.
+func (d *Document) AttachShadow(host, root *html.Node, mode string) {
+	if d.shadows[host] != nil {
+		return
+	}
+	var outer *shadowTree
+	top := host
+	for top.Parent != nil {
+		top = top.Parent
+	}
+	if top.Data == shadowRootData {
+		for _, t := range d.shadowList {
+			if t.root == top {
+				outer = t
+			}
+		}
+	}
+	t := &shadowTree{host: host, root: root, mode: mode, outer: outer}
+	if d.shadows == nil {
+		d.shadows = map[*html.Node]*shadowTree{}
+	}
+	d.shadows[host] = t
+	d.shadowList = append(d.shadowList, t)
+	// The root is empty: it has no slots or style sheets yet, and Changed
+	// assigns slots again once scripts fill it.
+	d.langMarked = false
+	d.index, d.styles = nil, nil
+}
+
 // assignSlots assigns the children of each shadow host to the first slot
 // of its shadow tree with their slot name, and finds the style sheets of
 // the tree.
 func (d *Document) assignSlots() {
+	d.assigned = nil
 	for _, t := range d.shadowList {
+		t.slots = nil
 		slots := map[string]*html.Node{}
 		var walk func(n *html.Node)
 		walk = func(n *html.Node) {

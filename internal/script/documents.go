@@ -135,6 +135,15 @@ func (p *Page) docOf(n *html.Node) *html.Node {
 	return p.doc.Root
 }
 
+// mainType is the content type of the page's document: XHTML when it was
+// parsed as XML.
+func (p *Page) mainType() string {
+	if p.doc.XML() {
+		return "application/xhtml+xml"
+	}
+	return "text/html"
+}
+
 // setOwner makes n and what is below it belong to doc.
 func (p *Page) setOwner(n, doc *html.Node) {
 	p.initDocs()
@@ -153,6 +162,9 @@ func (p *Page) setOwner(n, doc *html.Node) {
 		}
 		if t := p.contents[x]; t != nil {
 			walk(t)
+		}
+		if r := p.shadow.roots[x]; r != nil {
+			walk(r)
 		}
 	}
 	walk(n)
@@ -281,12 +293,12 @@ func (p *Page) installDocuments(n *goja.Object) {
 		if d := p.docs.info[p.docOf(must(c, 0))]; d != nil {
 			return vm.ToValue(d.ctype)
 		}
-		return vm.ToValue("text/html")
+		return vm.ToValue(p.mainType())
 	})
 	set("docInfo", func(c goja.FunctionCall) goja.Value {
 		x := must(c, 0)
 		if x == p.doc.Root {
-			return object(vm, map[string]any{"url": p.doc.URL, "type": "text/html", "main": true, "frame": goja.Null()})
+			return object(vm, map[string]any{"url": p.doc.URL, "type": p.mainType(), "main": true, "frame": goja.Null()})
 		}
 		d := p.docs.info[x]
 		if d == nil {
@@ -414,7 +426,7 @@ func (p *Page) installDocuments(n *goja.Object) {
 
 // connected reports whether n is in the page or another document.
 func (p *Page) connected(n *html.Node) bool {
-	return p.isDocument(rootOf(n))
+	return p.isDocument(p.shadowIncludingRoot(n))
 }
 
 // frameSize returns the size of the viewport of a document, that of the
@@ -721,7 +733,11 @@ func (p *Page) loadFrame(el *html.Node) {
 		})
 	}
 	if shown != nil {
-		p.post(func() { got(shown, 200, "text/html") })
+		ctype := "text/html"
+		if shown.XML() {
+			ctype = "application/xhtml+xml"
+		}
+		p.post(func() { got(shown, 200, ctype) })
 		return
 	}
 	p.pending++
@@ -1046,4 +1062,42 @@ func (p *Page) subRect(d *subdoc, x *html.Node) goja.Value {
 		return v
 	}
 	return p.vm.NewArray(0, 0, size("width"), size("height"))
+}
+
+// selectorEnv is what the selectors of a script see of the document of n:
+// whether it is XML, and the element that the fragment of its URL names.
+func (p *Page) selectorEnv(n *html.Node) engine.SelectorEnv {
+	d := p.docOf(n)
+	u, ctype := p.doc.URL, p.mainType()
+	if info := p.docs.info[d]; info != nil {
+		u, ctype = info.url, info.ctype
+	}
+	env := engine.SelectorEnv{XML: ctype != "text/html"}
+	if i := strings.IndexByte(u, '#'); i >= 0 && i < len(u)-1 && p.connected(n) {
+		id := u[i+1:]
+		if s, err := url.PathUnescape(id); err == nil {
+			id = s
+		}
+		env.Target = elementByID(d, id)
+	}
+	return env
+}
+
+// elementByID returns the first element in tree order below root whose id
+// is id, or nil.
+func elementByID(root *html.Node, id string) *html.Node {
+	for k := root.FirstChild; k != nil; k = k.NextSibling {
+		if k.Type != html.ElementNode {
+			continue
+		}
+		for _, a := range k.Attr {
+			if a.Key == "id" && a.Namespace == "" && a.Val == id {
+				return k
+			}
+		}
+		if e := elementByID(k, id); e != nil {
+			return e
+		}
+	}
+	return nil
 }

@@ -1,70 +1,14 @@
 # The testharness.js tests of dom/events in the Web Platform Tests that fail, see runWPT.
-dom/events/Body-FrameSet-Event-Handlers.html
-dom/events/Event-dispatch-click.html
-dom/events/Event-dispatch-detached-input-and-change.html: detached checkbox should not emit input or change events on click().
-dom/events/Event-dispatch-detached-input-and-change.html: detached radio should not emit input or change events on click().
-dom/events/Event-dispatch-detached-input-and-change.html: attached checkbox should emit input and change events on dispatchEvent(new MouseEvent('click')).
-dom/events/Event-dispatch-detached-input-and-change.html: attached radio should emit input and change events on dispatchEvent(new MouseEvent('click')).
-dom/events/Event-dispatch-detached-input-and-change.html: attached to shadow dom checkbox should emit input and change events on click().
-dom/events/Event-dispatch-detached-input-and-change.html: attached to shadow dom radio should emit input and change events on click().
-dom/events/Event-dispatch-detached-input-and-change.html: attached to shadow dom checkbox should emit input and change events on dispatchEvent(new MouseEvent('click')).
-dom/events/Event-dispatch-detached-input-and-change.html: attached to shadow dom radio should emit input and change events on dispatchEvent(new MouseEvent('click')).
-dom/events/Event-dispatch-listener-order.window.html: Event-dispatch-listener-order
 dom/events/Event-dispatch-on-disabled-elements.html
 dom/events/Event-dispatch-redispatch.html: Redispatching mouseup event whose default action dispatches a click event
-dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <INPUT type=checkbox></INPUT> of parent <FORM><INPUT type=submit></INPUT></FORM>, only child should be activated.
-dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <INPUT type=checkbox></INPUT> of parent <FORM><INPUT type=image></INPUT></FORM>, only child should be activated.
-dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <INPUT type=checkbox></INPUT> of parent <FORM><INPUT type=reset></INPUT></FORM>, only child should be activated.
-dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <INPUT type=checkbox></INPUT> of parent <FORM><BUTTON type=submit></BUTTON></FORM>, only child should be activated.
-dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <INPUT type=checkbox></INPUT> of parent <FORM><BUTTON type=reset></BUTTON></FORM>, only child should be activated.
-dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <INPUT type=checkbox></INPUT> of parent <A></A>, only child should be activated.
-dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <INPUT type=checkbox></INPUT> of parent <AREA></AREA>, only child should be activated.
-dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <INPUT type=checkbox></INPUT> of parent <LABEL><INPUT type=checkbox></INPUT><SPAN></SPAN></LABEL>, only child should be activated.
-dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <INPUT type=radio></INPUT> of parent <FORM><INPUT type=submit></INPUT></FORM>, only child should be activated.
-dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <INPUT type=radio></INPUT> of parent <FORM><INPUT type=image></INPUT></FORM>, only child should be activated.
-dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <INPUT type=radio></INPUT> of parent <FORM><INPUT type=reset></INPUT></FORM>, only child should be activated.
-dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <INPUT type=radio></INPUT> of parent <FORM><BUTTON type=submit></BUTTON></FORM>, only child should be activated.
-dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <INPUT type=radio></INPUT> of parent <FORM><BUTTON type=reset></BUTTON></FORM>, only child should be activated.
-dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <INPUT type=radio></INPUT> of parent <A></A>, only child should be activated.
-dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <INPUT type=radio></INPUT> of parent <AREA></AREA>, only child should be activated.
-dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <INPUT type=radio></INPUT> of parent <LABEL><INPUT type=checkbox></INPUT><SPAN></SPAN></LABEL>, only child should be activated.
-dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <FORM><INPUT type=submit></INPUT></FORM> of parent <INPUT type=checkbox></INPUT>, only child should be activated.
-dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <FORM><INPUT type=submit></INPUT></FORM> of parent <INPUT type=radio></INPUT>, only child should be activated.
 dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <FORM><INPUT type=submit></INPUT></FORM> of parent <FORM><INPUT type=image></INPUT></FORM>, only child should be activated.
 dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <FORM><INPUT type=submit></INPUT></FORM> of parent <FORM><BUTTON type=submit></BUTTON></FORM>, only child should be activated.
-dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <FORM><INPUT type=image></INPUT></FORM> of parent <INPUT type=checkbox></INPUT>, only child should be activated.
-dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <FORM><INPUT type=image></INPUT></FORM> of parent <INPUT type=radio></INPUT>, only child should be activated.
 dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <FORM><INPUT type=image></INPUT></FORM> of parent <FORM><INPUT type=submit></INPUT></FORM>, only child should be activated.
 dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <FORM><INPUT type=image></INPUT></FORM> of parent <FORM><BUTTON type=submit></BUTTON></FORM>, only child should be activated.
-dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <FORM><INPUT type=reset></INPUT></FORM> of parent <INPUT type=checkbox></INPUT>, only child should be activated.
-dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <FORM><INPUT type=reset></INPUT></FORM> of parent <INPUT type=radio></INPUT>, only child should be activated.
 dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <FORM><INPUT type=reset></INPUT></FORM> of parent <FORM><BUTTON type=reset></BUTTON></FORM>, only child should be activated.
-dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <FORM><BUTTON type=submit></BUTTON></FORM> of parent <INPUT type=checkbox></INPUT>, only child should be activated.
-dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <FORM><BUTTON type=submit></BUTTON></FORM> of parent <INPUT type=radio></INPUT>, only child should be activated.
 dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <FORM><BUTTON type=submit></BUTTON></FORM> of parent <FORM><INPUT type=submit></INPUT></FORM>, only child should be activated.
 dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <FORM><BUTTON type=submit></BUTTON></FORM> of parent <FORM><INPUT type=image></INPUT></FORM>, only child should be activated.
-dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <FORM><BUTTON type=reset></BUTTON></FORM> of parent <INPUT type=checkbox></INPUT>, only child should be activated.
-dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <FORM><BUTTON type=reset></BUTTON></FORM> of parent <INPUT type=radio></INPUT>, only child should be activated.
 dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <FORM><BUTTON type=reset></BUTTON></FORM> of parent <FORM><INPUT type=reset></INPUT></FORM>, only child should be activated.
-dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <A></A> of parent <INPUT type=checkbox></INPUT>, only child should be activated.
-dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <A></A> of parent <INPUT type=radio></INPUT>, only child should be activated.
-dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <AREA></AREA> of parent <INPUT type=checkbox></INPUT>, only child should be activated.
-dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <AREA></AREA> of parent <INPUT type=radio></INPUT>, only child should be activated.
-dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <DETAILS><SUMMARY></SUMMARY></DETAILS> of parent <INPUT type=checkbox></INPUT>, only child should be activated.
-dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <DETAILS><SUMMARY></SUMMARY></DETAILS> of parent <INPUT type=radio></INPUT>, only child should be activated.
-dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <DETAILS><SUMMARY></SUMMARY></DETAILS> of parent <FORM><INPUT type=submit></INPUT></FORM>, only child should be activated.
-dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <DETAILS><SUMMARY></SUMMARY></DETAILS> of parent <FORM><INPUT type=image></INPUT></FORM>, only child should be activated.
-dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <DETAILS><SUMMARY></SUMMARY></DETAILS> of parent <FORM><INPUT type=reset></INPUT></FORM>, only child should be activated.
-dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <DETAILS><SUMMARY></SUMMARY></DETAILS> of parent <FORM><BUTTON type=submit></BUTTON></FORM>, only child should be activated.
-dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <DETAILS><SUMMARY></SUMMARY></DETAILS> of parent <FORM><BUTTON type=reset></BUTTON></FORM>, only child should be activated.
-dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <DETAILS><SUMMARY></SUMMARY></DETAILS> of parent <A></A>, only child should be activated.
-dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <DETAILS><SUMMARY></SUMMARY></DETAILS> of parent <AREA></AREA>, only child should be activated.
-dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <DETAILS><SUMMARY></SUMMARY></DETAILS> of parent <LABEL><INPUT type=checkbox></INPUT><SPAN></SPAN></LABEL>, only child should be activated.
-dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <DETAILS><SUMMARY></SUMMARY></DETAILS> of parent <LABEL><BUTTON type=button></BUTTON></LABEL>, only child should be activated.
-dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <LABEL><INPUT type=checkbox></INPUT><SPAN></SPAN></LABEL> of parent <INPUT type=checkbox></INPUT>, only child should be activated.
-dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <LABEL><INPUT type=checkbox></INPUT><SPAN></SPAN></LABEL> of parent <INPUT type=radio></INPUT>, only child should be activated.
-dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <LABEL><BUTTON type=button></BUTTON></LABEL> of parent <INPUT type=checkbox></INPUT>, only child should be activated.
-dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <LABEL><BUTTON type=button></BUTTON></LABEL> of parent <INPUT type=radio></INPUT>, only child should be activated.
 dom/events/Event-dispatch-throwing-multiple-globals.html
 dom/events/Event-timestamp-cross-realm-getter.html: event.timeStamp is initialized using event's relevant global object
 dom/events/Event-timestamp-high-resolution.https.html: Constructed GamepadEvent timestamp should be high resolution and have the same time origin as performance.now()
@@ -83,9 +27,6 @@ dom/events/event-global-extra.window.html: window.event should not be affected b
 dom/events/event-global-extra.window.html: Listener from a different global
 dom/events/event-global-is-still-set-when-coercing-beforeunload-result.html
 dom/events/event-global-is-still-set-when-reporting-exception-onerror.html: window.onerror handler restores window.event after it reports an exception
-dom/events/event-global.html: window.event is undefined if the target is in a shadow tree (event dispatched outside shadow tree)
-dom/events/event-global.html: window.event is undefined if the target is in a shadow tree (event dispatched inside shadow tree)
-dom/events/event-global.html: window.event is undefined inside window.onerror if the target is in a shadow tree (ErrorEvent dispatched inside shadow tree)
 dom/events/event-listener-not-fully-active-adopted-node.html: Node created in an iframe's realm and adopted into this document, iframe removed
 dom/events/event-listener-not-fully-active-adopted-node.html: Node created in this realm and adopted into an iframe's document, iframe removed
 dom/events/event-listener-not-fully-active-adopted-node.html: Adopting the target into a removed iframe's document during dispatch
@@ -158,7 +99,10 @@ dom/events/non-cancelable-when-passive/synthetic-events-cancelable.html: Synthet
 dom/events/non-cancelable-when-passive/synthetic-events-cancelable.html: Synthetic touchcancel event with interface TouchEvent is not cancelable
 dom/events/passive-by-default-non-node.html: wheel listeners on Performance are not passive by default
 dom/events/pointer-event-document-move.html: Moving a node to new document should move the registered event listeners together
-dom/events/relatedTarget.window.html
+dom/events/relatedTarget.window.html: Reset if target pointed to a shadow tree pre-dispatch
+dom/events/relatedTarget.window.html: Retarget a shadow-tree relatedTarget, part 2
+dom/events/relatedTarget.window.html: Reset targets on early return
+dom/events/relatedTarget.window.html: Reset targets before activation behavior
 dom/events/scrolling/iframe-chains.html: Wheel scroll in iframe chains to containing element.
 dom/events/scrolling/input-text-scroll-event-when-using-arrow-keys.html
 dom/events/scrolling/save-iframe-scroll-offset-when-display-none.html
