@@ -1,5 +1,4 @@
 # The testharness.js tests of domparsing in the Web Platform Tests that fail, see runWPT.
-domparsing/DOMParser-parseFromString-encoding.html
 domparsing/DOMParser-parseFromString-url-base-about.window.html
 domparsing/DOMParser-parseFromString-url-base-pushstate.html
 domparsing/DOMParser-parseFromString-url-base.html

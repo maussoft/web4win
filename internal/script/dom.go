@@ -121,8 +121,10 @@ func (p *Page) install() {
 			return goja.Undefined()
 		}
 		p.noteAttr(x, k, nil)
+		keepIs(x, k, "")
 		x.Attr = append(x.Attr, html.Attribute{Key: k, Val: v})
 		p.attrChanged(x, k)
+		p.ceAttr(x, k, "", nil)
 		return goja.Undefined()
 	})
 	set("removeAttr", func(c goja.FunctionCall) goja.Value {
@@ -168,8 +170,10 @@ func (p *Page) install() {
 			return goja.Undefined()
 		}
 		p.noteAttrNS(x, local, uri, nil)
+		keepIs(x, local, uri)
 		x.Attr = append(x.Attr, html.Attribute{Namespace: attrNamespace(uri, prefix), Key: local, Val: v})
 		p.attrChanged(x, local)
+		p.ceAttr(x, local, uri, nil)
 		return goja.Undefined()
 	})
 	set("removeAttrNS", func(c goja.FunctionCall) goja.Value {
@@ -379,16 +383,21 @@ func (p *Page) install() {
 		return kids
 	}
 	set("setInnerHTML", func(c goja.FunctionCall) goja.Value {
+		// It returns the nodes parsed, but for the content of a template.
 		x := must(c, 0)
 		kids := parseMarkup(str(c, 1), x)
-		if t := p.templateContent(x); t != nil {
+		t := p.templateContent(x)
+		if t != nil {
 			x = t
 		}
 		p.sheetChanged(x, true)
 		p.replaceChildren(x, kids)
 		p.changedNode(x)
 		p.adopted(kids)
-		return goja.Undefined()
+		if t != nil {
+			return vm.NewArray()
+		}
+		return p.nodes(kids)
 	})
 	set("setOuterHTML", func(c goja.FunctionCall) goja.Value {
 		x := must(c, 0)
@@ -400,11 +409,12 @@ func (p *Page) install() {
 			panic(domError(vm, "NoModificationAllowedError", "the root element cannot be replaced"))
 		}
 		f := &html.Node{Type: html.DocumentNode, Data: "#fragment"}
-		for _, k := range parseMarkup(str(c, 1), parent) {
+		kids := parseMarkup(str(c, 1), parent)
+		for _, k := range kids {
 			f.AppendChild(k)
 		}
 		p.replace(parent, f, x)
-		return goja.Undefined()
+		return p.nodes(kids)
 	})
 	// markupFragment parses markup in a context element into a fragment of
 	// the document of of. Its scripts run once connected with runScripts,
@@ -504,7 +514,7 @@ func (p *Page) install() {
 		}
 		p.changedNode(ctx)
 		p.adopted(kids)
-		return goja.Undefined()
+		return p.nodes(kids)
 	})
 	set("templateHost", func(c goja.FunctionCall) goja.Value {
 		// The template whose content a fragment is, or null.
@@ -987,6 +997,7 @@ func (p *Page) install() {
 	p.installNet(n)
 	p.installComputed(n)
 	p.installDocuments(n)
+	p.installCustom(n)
 	vm.Set("__n", n)
 }
 
@@ -1111,20 +1122,26 @@ func attrByNS(n *html.Node, uri, local string) int {
 func (p *Page) setAttrAt(n *html.Node, i int, v string) {
 	k := n.Attr[i].Key
 	uri, _ := attrNS(n.Attr[i])
-	p.noteAttrNS(n, k, uri, &n.Attr[i].Val)
+	old := n.Attr[i].Val
+	p.noteAttrNS(n, k, uri, &old)
+	keepIs(n, k, uri)
 	if n.Attr[i].Val != v {
 		n.Attr[i].Val = v
 		p.attrChanged(n, k)
 	}
+	p.ceAttr(n, k, uri, &old)
 }
 
 // removeAttrAt removes attribute i of n.
 func (p *Page) removeAttrAt(n *html.Node, i int) {
 	k := n.Attr[i].Key
 	uri, _ := attrNS(n.Attr[i])
-	p.noteAttrNS(n, k, uri, &n.Attr[i].Val)
+	old := n.Attr[i].Val
+	p.noteAttrNS(n, k, uri, &old)
+	keepIs(n, k, uri)
 	n.Attr = append(n.Attr[:i], n.Attr[i+1:]...)
 	p.attrChanged(n, k)
+	p.ceAttr(n, k, uri, &old)
 }
 
 func hasClasses(n *html.Node, want []string) bool {
@@ -1206,7 +1223,7 @@ func (p *Page) templateContent(n *html.Node) *html.Node {
 func cloneNode(n *html.Node, deep bool) *html.Node {
 	c := &html.Node{Type: n.Type, DataAtom: n.DataAtom, Data: n.Data, Namespace: n.Namespace}
 	for _, a := range n.Attr {
-		if !engine.InternalAttr(a.Key) {
+		if !engine.InternalAttr(a.Key) || a.Key == engine.CEIsAttr { // a clone has the is value of n
 			c.Attr = append(c.Attr, a)
 		}
 	}
@@ -1450,6 +1467,9 @@ func (p *Page) attrChanged(n *html.Node, key string) {
 		c.dirty = true
 	}
 	if _, ok := p.frameURL(n); ok && (key == "src" || key == "data" || key == "srcdoc") && p.inDocument(n) {
+		if f := p.docs.frames[n]; f != nil {
+			f.nav = "" // the attributes say what it shows again
+		}
 		p.loadFrame(n)
 	}
 	p.changedNode(n)

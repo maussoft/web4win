@@ -56,9 +56,9 @@ type subdoc struct {
 // frame is the document of an iframe or object element.
 type frame struct {
 	doc      *html.Node
-	gen      int  // of the load, so that only the last one counts
-	blocking bool // the load event of the page waits for it
-	nav      string // a URL to load instead of that of the element
+	gen      int    // of the load, so that only the last one counts
+	nav      string // the URL that a script navigated it to, see navigateFrame
+	blocking bool   // the load event of the page waits for it
 }
 
 // formTarget returns the iframe of the page that a form submits to,
@@ -138,6 +138,9 @@ func (p *Page) docOf(n *html.Node) *html.Node {
 // setOwner makes n and what is below it belong to doc.
 func (p *Page) setOwner(n, doc *html.Node) {
 	p.initDocs()
+	if p.ceOn {
+		defer p.ceAdopted(n, p.docOf(n), doc)
+	}
 	var walk func(x *html.Node)
 	walk = func(x *html.Node) {
 		if doc == p.doc.Root {
@@ -294,6 +297,16 @@ func (p *Page) installDocuments(n *goja.Object) {
 			fr = p.wrap(d.frame)
 		}
 		return object(vm, map[string]any{"url": d.url, "type": d.ctype, "main": false, "frame": fr, "plain": d.plain})
+	})
+	set("navigateFrame", func(c goja.FunctionCall) goja.Value {
+		// Navigates the frame of an iframe element to an absolute URL,
+		// as open in the frame does.
+		el := must(c, 0)
+		if f := p.docs.frames[el]; f != nil && p.connected(el) {
+			f.nav = str(c, 1)
+			p.loadFrame(el)
+		}
+		return goja.Undefined()
 	})
 	set("frameDoc", func(c goja.FunctionCall) goja.Value {
 		x := must(c, 0)
@@ -585,9 +598,6 @@ func (p *Page) loadFrame(el *html.Node) {
 		f = &frame{}
 		p.docs.frames[el] = f
 	}
-	if f.nav != "" {
-		src, f.nav = f.nav, ""
-	}
 	f.gen++
 	gen := f.gen
 	if f.blocking {
@@ -600,11 +610,11 @@ func (p *Page) loadFrame(el *html.Node) {
 		return
 	}
 	srcdoc, hasSrcdoc := "", false
-	if !isObject {
+	if !isObject && f.nav == "" {
 		srcdoc, hasSrcdoc = attrValOK(el, "srcdoc")
 	}
-	u := ""
-	if !hasSrcdoc {
+	u := f.nav
+	if !hasSrcdoc && u == "" {
 		if s := strings.TrimSpace(src); s != "" && s != "about:blank" {
 			u = p.resolveIn(el, s)
 		}

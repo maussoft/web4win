@@ -228,6 +228,21 @@
   };
   hidden(g, '__report', report);
 
+  // inDOM counts the calls of DOM methods that run, below those that
+  // scripts call, see ceReactions; htmlConstruct is the HTML element
+  // constructor. Both are of the custom elements below.
+  let inDOM = 0;
+  let htmlConstruct;
+  // ceCreate and ceCloned make the custom elements of createElement and
+  // cloneNode, ceNewRegistry the registry of a frame's window; the frames
+  // set ceFrameRegistry and ceAdoptInto, see the other documents.
+  let ceCreate, ceCloned, ceNewRegistry, ceFormReset;
+  // faceEntries adds the entries of a form-associated custom element to
+  // form data, and tells whether el is one.
+  let faceEntries = () => false;
+  let ceFrameRegistry = () => null;
+  let ceAdoptInto = (el) => el;
+
   // ---- DOMException ----
 
   // The legacy codes of the names of DOMException, and their constants.
@@ -591,10 +606,12 @@
 
   // currentEvent is window.event: the event whose listener runs.
   let currentEvent;
-  const call = (fn, self, ev) => {
-    const prev = currentEvent;
+  const call = (fn, self, ev, args) => {
+    const prev = currentEvent, dom = inDOM;
     currentEvent = ev;
+    inDOM = 0;
     try {
+      if (args) return fn.apply(self, args);
       if (typeof fn === 'function') return fn.call(self, ev);
       const h = fn.handleEvent;
       if (typeof h !== 'function') throw new TypeError('the listener has no handleEvent method');
@@ -603,6 +620,7 @@
       report(e);
     } finally {
       currentEvent = prev;
+      inDOM = dom;
     }
   };
   Object.defineProperty(g, 'event', {
@@ -647,8 +665,11 @@
       if (!capture) {
         const fn = handlerOf(t, ev.type);
         if (fn) {
-          const r = call(fn, t, ev);
-          if (r === false && ev.type !== 'mouseover' && ev.type !== 'error') ev.preventDefault();
+          // The error handler of the window takes the parts of an error
+          // event, and cancels it with true.
+          const err = t === g && ev.type === 'error' && ev instanceof ErrorEvent;
+          const r = call(fn, t, ev, err ? [ev.message, ev.filename, ev.lineno, ev.colno, ev.error] : null);
+          if (err ? r === true : r === false && ev.type !== 'mouseover' && ev.type !== 'error') ev.preventDefault();
         }
       }
     };
@@ -717,13 +738,10 @@
   // ---- nodes ----
 
   let active = null; // the focused element
-  const customs = new Map(); // the classes of custom elements by name
   let newDocument; // makes an XML document, see the other documents
   class Node extends EventTarget {
     constructor() {
       super();
-      // new on a custom element class makes such an element.
-      for (const [name, cls] of customs) if (cls === new.target) return N.create(name, '');
       throw new TypeError('Illegal constructor');
     }
     get nodeType() {
@@ -821,7 +839,7 @@
     cloneNode(deep) {
       const c = N.clone(this[H], !!deep);
       if (this.nodeType === 9) Object.setPrototypeOf(c, Object.getPrototypeOf(this));
-      return c;
+      return ceCloned(c);
     }
     contains(o) {
       return o ? N.contains(this[H], h(o)) : false;
@@ -1298,12 +1316,14 @@
     push();
     return out;
   };
+  const serializeDecls = (ds) => ds.map((d) => d[0] + ': ' + d[1] + (d[2] ? ' !important' : '') + ';').join(' ');
   const styleMethods = {
     get cssText() {
       return this._el.getAttribute('style') || '';
     },
     set cssText(v) {
-      this._el.setAttribute('style', String(v));
+      // The attribute gets the declarations serialized.
+      this._el.setAttribute('style', serializeDecls(parseDecls(String(v))));
     },
     get length() {
       return parseDecls(this._el.getAttribute('style')).length;
@@ -1329,7 +1349,7 @@
       v = v === null || v === undefined ? '' : String(v);
       const ds = parseDecls(this._el.getAttribute('style')).filter((d) => d[0] !== p);
       if (v !== '') ds.push([p, v, prio === 'important' ? 'important' : '']);
-      const text = ds.map((d) => d[0] + ': ' + d[1] + (d[2] ? ' !important' : '') + ';').join(' ');
+      const text = serializeDecls(ds);
       if (text === '' && this._el.getAttribute('style') === null) return;
       this._el.setAttribute('style', text);
     },
@@ -1339,8 +1359,16 @@
       return old;
     },
   };
+  // CSSStyleDeclaration has the methods of the style objects.
+  class CSSStyleDeclaration {
+    constructor() {
+      throw new TypeError('Illegal constructor');
+    }
+  }
+  Object.defineProperties(CSSStyleDeclaration.prototype, Object.getOwnPropertyDescriptors(styleMethods));
+  g.CSSStyleDeclaration = CSSStyleDeclaration;
   const styleOf = (el) => {
-    const target = Object.create(styleMethods);
+    const target = Object.create(CSSStyleDeclaration.prototype);
     hidden(target, '_el', el);
     return new Proxy(target, {
       get(t, k) {
@@ -1780,6 +1808,9 @@
     get slot() {
       return this.getAttribute('slot') || '';
     }
+    set slot(v) {
+      this.setAttribute('slot', v);
+    }
     getAttribute(k) {
       return N.getAttr(this[H], String(k));
     }
@@ -1869,16 +1900,16 @@
       return N.innerHTML(this[H]);
     }
     set innerHTML(v) {
-      N.setInnerHTML(this[H], v === null ? '' : String(v));
+      for (const k of N.setInnerHTML(this[H], v === null ? '' : String(v))) ceCloned(k);
     }
     get outerHTML() {
       return N.outerHTML(this[H]);
     }
     set outerHTML(v) {
-      N.setOuterHTML(this[H], v === null ? '' : String(v));
+      for (const k of N.setOuterHTML(this[H], v === null ? '' : String(v)) || []) ceCloned(k);
     }
     insertAdjacentHTML(where, html) {
-      N.insertHTML(this[H], String(where), String(html));
+      for (const k of N.insertHTML(this[H], String(where), String(html))) ceCloned(k);
     }
     insertAdjacentElement(where, el) {
       switch (String(where).toLowerCase()) {
@@ -2030,6 +2061,15 @@
         }, function (v) {
           this.setAttribute(attr, v);
         });
+      } else if (kind === 'double') {
+        def(cls.prototype, name, function () {
+          const v = parseFloat(this.getAttribute(attr));
+          return isFinite(v) ? v : 0;
+        }, function (v) {
+          v = Number(v);
+          if (!isFinite(v)) throw new TypeError('the value is not a finite number');
+          this.setAttribute(attr, String(v));
+        });
       } else if (kind === 'int') {
         def(cls.prototype, name, function () {
           const v = parseInt(this.getAttribute(attr), 10);
@@ -2048,7 +2088,63 @@
     }
   };
 
+  // The ARIA attributes, which Element reflects: strings and elements.
+  const ariaNames = ['role', 'ariaActiveDescendantElement', 'ariaAtomic', 'ariaAutoComplete', 'ariaBrailleLabel', 'ariaBrailleRoleDescription', 'ariaBusy',
+    'ariaChecked', 'ariaColCount', 'ariaColIndex', 'ariaColIndexText', 'ariaColSpan', 'ariaControlsElements', 'ariaCurrent', 'ariaDescribedByElements',
+    'ariaDescription', 'ariaDetailsElements', 'ariaDisabled', 'ariaErrorMessageElements', 'ariaExpanded', 'ariaFlowToElements', 'ariaHasPopup',
+    'ariaHidden', 'ariaInvalid', 'ariaKeyShortcuts', 'ariaLabel', 'ariaLabelledByElements', 'ariaLevel', 'ariaLive', 'ariaModal', 'ariaMultiLine',
+    'ariaMultiSelectable', 'ariaOrientation', 'ariaOwnsElements', 'ariaPlaceholder', 'ariaPosInSet', 'ariaPressed', 'ariaReadOnly', 'ariaRelevant',
+    'ariaRequired', 'ariaRoleDescription', 'ariaRowCount', 'ariaRowIndex', 'ariaRowIndexText', 'ariaRowSpan', 'ariaSelected', 'ariaSetSize', 'ariaSort',
+    'ariaValueMax', 'ariaValueMin', 'ariaValueNow', 'ariaValueText'];
+  {
+    const refs = new WeakMap(); // the elements that scripts set, by element
+    for (const k of ariaNames) {
+      const many = /Elements$/.test(k);
+      const attr = k === 'role' ? 'role' : 'aria-' + k.slice(4).replace(/Elements?$/, '').toLowerCase();
+      if (!/Elements?$/.test(k)) {
+        def(Element.prototype, k, function () {
+          return this.getAttribute(attr);
+        }, function (v) {
+          if (v === null || v === undefined) this.removeAttribute(attr);
+          else this.setAttribute(attr, v);
+        });
+        continue;
+      }
+      def(Element.prototype, k, function () {
+        const set = refs.get(this);
+        if (set && k in set) {
+          // Those in the tree of the element, as there are no shadow trees.
+          const root = this.getRootNode();
+          const ok = (e) => e.getRootNode() === root;
+          if (!many) return set[k] && ok(set[k]) ? set[k] : null;
+          return Object.freeze(set[k].filter(ok));
+        }
+        const v = this.getAttribute(attr);
+        if (v === null) return null;
+        const root = this.getRootNode();
+        const byId = (id) => (root.getElementById ? root.getElementById(id) : root.querySelector && root.querySelector('#' + CSS.escape(id)));
+        if (!many) return byId(v.trim()) || null;
+        const out = v.split(/[ \t\n\f\r]+/).filter((id) => id !== '').map(byId).filter((e) => e);
+        return Object.freeze(out);
+      }, function (v) {
+        let set = refs.get(this);
+        if (v === null || v === undefined) {
+          if (set) delete set[k];
+          this.removeAttribute(attr);
+          return;
+        }
+        if (!set) refs.set(this, (set = {}));
+        set[k] = many ? Array.from(v) : v;
+        this.setAttribute(attr, '');
+      });
+    }
+  }
+
   class HTMLElement extends Element {
+    constructor() {
+      // The HTML element constructors make custom elements, see below.
+      return htmlConstruct(new.target);
+    }
     get style() {
       return cache(this, SK, styleOf);
     }
@@ -2066,6 +2162,10 @@
     }
     get outerText() {
       return this.textContent;
+    }
+    set outerText(v) {
+      if (!this.parentNode) throw new DOMException('the element has no parent', 'NoModificationAllowedError');
+      this.replaceWith(document.createTextNode(String(v)));
     }
     get tabIndex() {
       const v = parseInt(this.getAttribute('tabindex'), 10);
@@ -2120,7 +2220,32 @@
     }
   }
   reflect(HTMLElement, ['title', 'lang', 'dir', 'accessKey', 'autocapitalize', 'enterKeyHint', 'inputMode', 'nonce', 'popover']);
-  reflect(HTMLElement, ['hidden', 'draggable', 'spellcheck', 'inert', 'autofocus'], 'bool');
+  reflect(HTMLElement, ['hidden', 'inert', 'autofocus'], 'bool');
+  // Enumerated attributes, true or false.
+  for (const [k, yes, no] of [['draggable', 'true', 'false'], ['spellcheck', 'true', 'false'], ['translate', 'yes', 'no']]) {
+    def(HTMLElement.prototype, k, function () {
+      const v = this.getAttribute(k);
+      if (v !== null && asciiLower(v) === yes) return true;
+      if (v !== null && asciiLower(v) === no) return false;
+      if (k === 'draggable') return /^(IMG|A)$/.test(htmlTag(this)) && (htmlTag(this) === 'IMG' || this.hasAttribute('href'));
+      if (k === 'spellcheck') return true;
+      const p = this.parentElement;
+      return p instanceof HTMLElement ? p.translate : true;
+    }, function (v) {
+      this.setAttribute(k, v ? yes : no);
+    });
+  }
+  def(HTMLElement.prototype, 'contentEditable', function () {
+    const v = this.getAttribute('contenteditable');
+    if (v === null) return 'inherit';
+    const l = asciiLower(v);
+    return l === '' || l === 'true' ? 'true' : l === 'false' ? 'false' : l === 'plaintext-only' ? 'plaintext-only' : 'inherit';
+  }, function (v) {
+    const l = asciiLower(String(v));
+    if (l === 'inherit') this.removeAttribute('contenteditable');
+    else if (l === 'true' || l === 'false' || l === 'plaintext-only') this.setAttribute('contenteditable', l);
+    else throw new DOMException("'" + v + "' is not a value of contentEditable", 'SyntaxError');
+  });
   for (const t of ['click', 'dblclick', 'mousedown', 'mouseup', 'mouseover', 'mouseout', 'mousemove', 'keydown', 'keyup', 'keypress', 'input', 'change', 'submit', 'focus', 'blur', 'load', 'error', 'scroll', 'resize', 'contextmenu', 'wheel', 'reset']) {
     // So that "onclick" in element works; the handler itself is the own
     // property that the setter makes.
@@ -2297,10 +2422,12 @@
   };
   // formControls are the controls of a form, in tree order: the listed
   // elements whose form owner it is, but image buttons.
+  // The listed elements, and the form-associated custom elements.
+  const listedElements = 'button,fieldset,input,object,output,select,textarea,[-w4w-face]';
   const formControls = (form) => {
     let root = form;
     while (root.parentNode) root = root.parentNode;
-    const all = N.query(root[H], 'button,fieldset,input,object,output,select,textarea', false);
+    const all = N.query(root[H], listedElements, false);
     return all.filter((e) => e.namespaceURI === 'http://www.w3.org/1999/xhtml' && !(e.localName === 'input' && e.type === 'image') && formOf(e) === form);
   };
   // namedIn finds the element named name in a list: by id or name, and a
@@ -2629,7 +2756,10 @@
       N.submit(this[H], submitter ? submitter[H] : null);
     }
     reset() {
-      if (dispatch(this, new Event('reset', { bubbles: true, cancelable: true }))) N.reset(this[H]);
+      if (dispatch(this, new Event('reset', { bubbles: true, cancelable: true }))) {
+        N.reset(this[H]);
+        ceFormReset(this);
+      }
     }
     checkValidity() {
       return true;
@@ -2734,6 +2864,8 @@
   }
   reflect(HTMLMediaElement, ['src'], 'url');
   reflect(HTMLMediaElement, ['autoplay', 'loop', 'muted', 'controls'], 'bool');
+  class HTMLAudioElement extends HTMLMediaElement {}
+  class HTMLVideoElement extends HTMLMediaElement {}
   class HTMLDetailsElement extends HTMLElement {}
   reflect(HTMLDetailsElement, ['open'], 'bool');
   class HTMLDialogElement extends HTMLElement {
@@ -2950,7 +3082,7 @@
     text: Text, comment: Comment, doctype: DocumentType, node: Node, cdata: CDATASection, pi: ProcessingInstruction,
   };
   const byTag = {
-    label: HTMLLabelElement, link: HTMLLinkElement, style: HTMLStyleElement, meta: HTMLMetaElement, video: HTMLMediaElement, audio: HTMLMediaElement,
+    label: HTMLLabelElement, link: HTMLLinkElement, style: HTMLStyleElement, meta: HTMLMetaElement, video: HTMLVideoElement, audio: HTMLAudioElement,
     details: HTMLDetailsElement, dialog: HTMLDialogElement, table: HTMLTableElement, tr: HTMLTableRowElement, td: HTMLTableCellElement, th: HTMLTableCellElement,
     thead: HTMLTableSectionElement, tbody: HTMLTableSectionElement, tfoot: HTMLTableSectionElement, caption: HTMLTableCaptionElement,
   };
@@ -2961,6 +3093,9 @@
     HTMLTitleElement: 'title', HTMLBaseElement: 'base', HTMLPictureElement: 'picture', HTMLSourceElement: 'source', HTMLObjectElement: 'object', HTMLEmbedElement: 'embed',
     HTMLMapElement: 'map', HTMLAreaElement: 'area', HTMLQuoteElement: 'blockquote', HTMLTimeElement: 'time',
     HTMLDataElement: 'data', HTMLMenuElement: 'menu', HTMLDListElement: 'dl', HTMLUnknownElement: 'x-unknown',
+    HTMLModElement: 'ins', HTMLTableColElement: 'col', HTMLMeterElement: 'meter', HTMLOptGroupElement: 'optgroup', HTMLParamElement: 'param',
+    HTMLTrackElement: 'track', HTMLDataListElement: 'datalist', HTMLFontElement: 'font', HTMLFrameElement: 'frame', HTMLFrameSetElement: 'frameset',
+    HTMLMarqueeElement: 'marquee', HTMLDirectoryElement: 'dir',
   };
   for (const k in names) {
     const C = class extends HTMLElement {};
@@ -2968,7 +3103,32 @@
     g[k] = C;
     if (!byTag[names[k]]) byTag[names[k]] = C;
   }
-  byTag.area = HTMLAnchorElement;
+  // An area is a hyperlink as an a is.
+  class HTMLAreaElement extends HTMLElement {}
+  for (const k of Object.getOwnPropertyNames(HTMLAnchorElement.prototype)) {
+    if (k !== 'constructor') Object.defineProperty(HTMLAreaElement.prototype, k, Object.getOwnPropertyDescriptor(HTMLAnchorElement.prototype, k));
+  }
+  g.HTMLAreaElement = byTag.area = HTMLAreaElement;
+  Object.assign(byTag, {
+    h2: g.HTMLHeadingElement, h3: g.HTMLHeadingElement, h4: g.HTMLHeadingElement, h5: g.HTMLHeadingElement, h6: g.HTMLHeadingElement,
+    q: g.HTMLQuoteElement, del: g.HTMLModElement, colgroup: g.HTMLTableColElement, listing: g.HTMLPreElement, xmp: g.HTMLPreElement,
+    img: HTMLImageElement, a: HTMLAnchorElement, input: HTMLInputElement, textarea: HTMLTextAreaElement, select: HTMLSelectElement,
+    option: HTMLOptionElement, form: HTMLFormElement, button: HTMLButtonElement, template: HTMLTemplateElement, script: HTMLScriptElement,
+    iframe: HTMLIFrameElement, canvas: HTMLCanvasElement,
+  });
+  // The names of HTML elements whose interface is HTMLElement; others,
+  // but for valid custom element names, are HTMLUnknownElement.
+  const plainTags = new Set(('abbr address article aside b bdi bdo cite code dd dfn dt em figcaption figure footer header hgroup i kbd main mark nav ' +
+    'noscript rp rt ruby s samp search section small strong sub summary sup u var wbr acronym basefont big center nobr noembed noframes ' +
+    'plaintext rb rtc strike tt').split(' '));
+  // interfaceOf returns the element interface of an HTML element name.
+  const interfaceOf = (name) => byTag[name] || (plainTags.has(name) || validCEName(name) ? HTMLElement : g.HTMLUnknownElement);
+  const ceReserved = new Set(['annotation-xml', 'color-profile', 'font-face', 'font-face-src', 'font-face-uri', 'font-face-format', 'font-face-name', 'missing-glyph']);
+  // validCEName tells that name is a valid custom element name, see
+  // engine.ValidCustomElementName.
+  function validCEName(name) {
+    return /^[a-z][^\0\t\n\f\r />A-Z]*$/.test(name) && name.indexOf('-') >= 0 && !ceReserved.has(name);
+  }
   // The href of a <base> resolves against the URL of the document.
   def(g.HTMLBaseElement.prototype, 'href', function () {
     const v = this.getAttribute('href');
@@ -2981,21 +3141,77 @@
   reflect(g.HTMLBaseElement, ['target']);
   reflect(g.HTMLObjectElement, ['data'], 'url');
   reflect(g.HTMLObjectElement, ['type', 'name', 'width', 'height', 'useMap']);
+  // The attributes that some other elements reflect.
+  reflect(g.HTMLBaseElement, ['target']);
+  reflect(g.HTMLDataElement, ['value']);
+  reflect(g.HTMLFieldSetElement, ['name']);
+  def(g.HTMLFieldSetElement.prototype, 'elements', function () {
+    const n = this[H];
+    return childList(this, 'controls', () => htmlCollection(() => N.query(n, listedElements, false), HTMLFormControlsCollection));
+  });
+  def(g.HTMLFieldSetElement.prototype, 'type', () => 'fieldset');
+  reflect(g.HTMLFieldSetElement, ['disabled'], 'bool');
+  reflect(g.HTMLEmbedElement, ['src'], 'url');
+  reflect(g.HTMLEmbedElement, ['type', 'width', 'height']);
+  reflect(g.HTMLMapElement, ['name']);
+  reflect(g.HTMLOListElement, ['type']);
+  reflect(g.HTMLOListElement, ['reversed'], 'bool');
+  reflect(g.HTMLOptGroupElement, ['label']);
+  reflect(g.HTMLOptGroupElement, ['disabled'], 'bool');
+  reflect(g.HTMLMeterElement, ['value', 'min', 'max', 'low', 'high', 'optimum'], 'double');
+  reflect(g.HTMLProgressElement, ['value', 'max'], 'double');
+  reflect(g.HTMLParamElement, ['name', 'value', 'type', 'valueType']);
+  reflect(g.HTMLQuoteElement, ['cite'], 'url');
+  reflect(g.HTMLModElement, ['cite'], 'url');
+  reflect(g.HTMLModElement, ['dateTime']);
+  reflect(HTMLMediaElement, ['crossOrigin', 'preload']);
+  reflect(g.HTMLSlotElement, ['name']);
+  reflect(g.HTMLTimeElement, ['dateTime']);
+  reflect(g.HTMLSourceElement, ['src'], 'url');
+  reflect(g.HTMLSourceElement, ['type', 'srcset', 'sizes', 'media']);
+  reflect(g.HTMLTableColElement, ['span'], 'int');
+  reflect(g.HTMLLIElement, ['value'], 'int');
+  def(g.HTMLBaseElement.prototype, 'href', function () {
+    const v = this.getAttribute('href');
+    if (v === null) return N.url();
+    const r = N.resolve(v);
+    return r === null ? v : r;
+  }, function (v) {
+    this.setAttribute('href', v);
+  });
+  def(g.HTMLOListElement.prototype, 'start', function () {
+    const v = parseInt(this.getAttribute('start'), 10);
+    return isNaN(v) ? 1 : v;
+  }, function (v) {
+    this.setAttribute('start', String(v | 0));
+  });
+  def(HTMLMediaElement.prototype, 'defaultMuted', function () {
+    return this.hasAttribute('muted');
+  }, function (v) {
+    this.toggleAttribute('muted', !!v);
+  });
+  // The text of output and title elements is their text content.
+  for (const C of [g.HTMLOutputElement, g.HTMLTitleElement]) {
+    const text = (el) => el.textContent;
+    const setText = function (v) {
+      this.textContent = v;
+    };
+    for (const k of C === g.HTMLTitleElement ? ['text'] : ['value', 'defaultValue']) def(C.prototype, k, function () {
+      return text(this);
+    }, setText);
+  }
   Object.assign(g, {
     HTMLAnchorElement, HTMLImageElement, HTMLInputElement, HTMLTextAreaElement, HTMLSelectElement, HTMLOptionElement, HTMLButtonElement, HTMLFormElement,
     HTMLLabelElement, HTMLTemplateElement, HTMLScriptElement, HTMLIFrameElement, HTMLCanvasElement, HTMLLinkElement, HTMLStyleElement, HTMLMetaElement,
-    HTMLMediaElement, HTMLVideoElement: HTMLMediaElement, HTMLAudioElement: HTMLMediaElement, HTMLDetailsElement, HTMLDialogElement, HTMLTableElement,
+    HTMLMediaElement, HTMLVideoElement, HTMLAudioElement, HTMLDetailsElement, HTMLDialogElement, HTMLTableElement,
     HTMLTableRowElement, HTMLTableCellElement, HTMLTableSectionElement, HTMLTableCaptionElement, SVGElement, SVGSVGElement: SVGElement, SVGGraphicsElement: SVGElement,
   });
 
   // __make wraps a node of Go.
   hidden(g, '__make', (n, kind, name) => {
     let C = classes[kind] || Node;
-    if (kind === 'html') {
-      C = byTag[name] || C;
-      const custom = customs.get(name);
-      if (custom) C = custom;
-    }
+    if (kind === 'html') C = interfaceOf(name);
+    else if (kind === 'anchor' && name === 'area') C = HTMLAreaElement;
     if (kind === 'document') {
       C = DocumentFragment;
       if (N.type(n) === 9) {
@@ -3020,6 +3236,8 @@
     configurable: true,
     enumerable: false,
   });
+  // isOption returns the is of the options of createElement, or null.
+  const isOption = (opts) => (opts !== null && typeof opts === 'object' && opts.is !== undefined ? String(opts.is) : null);
   class Document extends Node {
     constructor() {
       // A new XML document without a browsing context, see documents.go.
@@ -3162,12 +3380,13 @@
       return nodeList(() => N.query(n, '[name]', false).filter((e) => e.namespaceURI === XHTML && e.getAttribute('name') === name));
     }
     createElement(name, opts) {
-      const el = N.create(String(name), '');
-      if (opts && opts.is) el.setAttribute('is', opts.is);
-      return el;
+      name = String(name);
+      return ceCreate(this, () => N.create(name, ''), isOption(opts));
     }
-    createElementNS(ns, name) {
-      return N.createNS(ns === null || ns === undefined ? null : String(ns), String(name));
+    createElementNS(ns, name, opts) {
+      ns = ns === null || ns === undefined ? null : String(ns);
+      name = String(name);
+      return ceCreate(this, () => N.createNS(ns, name), isOption(opts));
     }
     createTextNode(s) {
       return N.createText(String(s));
@@ -3227,7 +3446,9 @@
     writeln(...s) {
       N.write(s.join('') + '\n');
     }
-    open() {
+    open(...args) {
+      // With a URL, a name and features it is window.open.
+      if (args.length > 2) return g.open(...args);
       return this;
     }
     close() {}
@@ -3573,10 +3794,11 @@
       N.rangeContent(this[RG], 0);
     }
     extractContents() {
-      return N.rangeContent(this[RG], 1);
+      // The nodes partly in the range are cloned.
+      return ceCloned(N.rangeContent(this[RG], 1));
     }
     cloneContents() {
-      return N.rangeContent(this[RG], 2);
+      return ceCloned(N.rangeContent(this[RG], 2));
     }
     insertNode(n) {
       N.rangeInsert(this[RG], h(n));
@@ -3596,7 +3818,7 @@
     }
     createContextualFragment(html) {
       if (arguments.length < 1) throw new TypeError('createContextualFragment takes a string');
-      return N.contextualFragment(this.startContainer[H], String(html));
+      return ceCloned(N.contextualFragment(this.startContainer[H], String(html)));
     }
     toString() {
       return N.rangeText(this[RG]);
@@ -4282,6 +4504,7 @@
       hidden(this, '_list', []);
       if (!form) return;
       for (const el of form.elements) {
+        if (faceEntries(this, el)) continue;
         const name = el.getAttribute('name');
         if (!name || el.disabled) continue;
         const tag = htmlTag(el);
@@ -5826,14 +6049,720 @@
     }
   });
 
-  g.customElements = {
-    define(name, cls) {
-      customs.set(String(name), cls);
-    },
-    get: (name) => customs.get(String(name)),
-    whenDefined: (name) => Promise.resolve(customs.get(String(name))),
-    upgrade() {},
-  };
+  // ---- custom elements ----
+  // The registries of custom elements, their definitions, and the
+  // reactions of custom elements, as the HTML standard has them. Once one
+  // is defined, Go tells of the changes that cause reactions, see
+  // custom.go, and the DOM methods that scripts call run the reactions
+  // that they cause before they return, see ceReactions.
+  {
+    const regs = new WeakMap(); // the state of each registry
+    const allRegs = []; // the states, the page's first
+    const ALREADY = {}; // the already constructed marker
+    class CustomElementRegistry {
+      constructor() {
+        throw new TypeError('Illegal constructor');
+      }
+    }
+    const regState = (r) => {
+      const s = r !== null && r !== undefined ? regs.get(r) : undefined;
+      if (!s) throw new TypeError('Illegal invocation');
+      return s;
+    };
+    // newRegistry makes the registry of the window of the document that
+    // doc returns.
+    const newRegistry = (doc) => {
+      const r = Object.create(CustomElementRegistry.prototype);
+      const s = { byName: new Map(), byCtor: new Map(), running: false, waiting: new Map(), doc, reg: r };
+      regs.set(r, s);
+      allRegs.push(s);
+      return r;
+    };
+    // registryOf returns the state of the registry of the window of a
+    // document, null for a document without one.
+    const registryOf = (doc) => {
+      if (doc === document) return allRegs[0];
+      const r = ceFrameRegistry(doc);
+      return r ? regs.get(r) : null;
+    };
+    // The custom element definition, if any, and the reactions of each
+    // element that has them.
+    const recs = new WeakMap();
+    const recOf = (el) => {
+      let r = recs.get(el);
+      if (!r) recs.set(el, (r = { def: null, queue: [] }));
+      return r;
+    };
+    const isConstructor = (f) => {
+      try {
+        new (new Proxy(f, { construct: () => ({}) }))();
+        return true;
+      } catch (_) {
+        return false;
+      }
+    };
+    // strings converts a value to sequence<DOMString>.
+    const strings = (v) => {
+      if (v === null || (typeof v !== 'object' && typeof v !== 'function')) throw new TypeError('not a sequence');
+      const it = v[Symbol.iterator];
+      if (typeof it !== 'function') throw new TypeError('not iterable');
+      const out = [];
+      for (const x of { [Symbol.iterator]: () => it.call(v) }) out.push(String(x));
+      return out;
+    };
+    const lookup = (doc, ns, local, is) => {
+      if (ns !== XHTML || !doc) return null;
+      const s = registryOf(doc);
+      if (!s) return null;
+      let d = s.byName.get(local);
+      if (d && d.localName === local) return d;
+      if (is !== null) {
+        d = s.byName.get(is);
+        if (d && d.localName === local) return d;
+      }
+      return null;
+    };
+    const lookupFor = (el) => lookup(N.owner(el[H]), N.ns(el[H]), el.localName, N.ceIs(el[H]));
+    const asUser = (f) => {
+      const dom = inDOM;
+      inDOM = 0;
+      try {
+        return f();
+      } finally {
+        inDOM = dom;
+      }
+    };
+
+    // The custom element reactions stack, of element queues, each null
+    // until an element is put in it, and the backup element queue.
+    const stack = [];
+    let backup = [];
+    let backupQueued = false;
+    const runQueue = (q) => {
+      const dom = inDOM;
+      inDOM = 0;
+      try {
+        while (q.length > 0) {
+          const el = q.shift();
+          const r = recs.get(el);
+          if (!r) continue;
+          while (r.queue.length > 0) {
+            const x = r.queue.shift();
+            try {
+              if (x.upgrade) upgrade(x.upgrade, el);
+              else if (x.clone) {
+                const d = lookupFor(el);
+                if (d) upgrade(d, el);
+              } else x.cb.apply(el, x.args);
+            } catch (e) {
+              report(e);
+            }
+          }
+        }
+      } finally {
+        inDOM = dom;
+      }
+    };
+    const enqueueElement = (el) => {
+      if (stack.length > 0) {
+        const i = stack.length - 1;
+        (stack[i] || (stack[i] = [])).push(el);
+        return;
+      }
+      backup.push(el);
+      if (!backupQueued) {
+        backupQueued = true;
+        Promise.resolve().then(() => {
+          runQueue(backup);
+          backupQueued = false;
+        });
+      }
+    };
+    const enqueueCallback = (el, name, args) => {
+      const r = recs.get(el);
+      const d = r && r.def;
+      if (!d) return;
+      const cb = d.callbacks[name];
+      if (!cb) return;
+      if (name === 'attributeChangedCallback' && !d.observed.has(args[0])) return;
+      r.queue.push({ cb, args });
+      enqueueElement(el);
+    };
+    const enqueueUpgrade = (el, d) => {
+      recOf(el).queue.push({ upgrade: d });
+      enqueueElement(el);
+    };
+    const tryUpgrade = (el) => {
+      const d = lookupFor(el);
+      if (d) enqueueUpgrade(el, d);
+    };
+    // ceReactions makes a method or setter run the reactions that it
+    // causes before it returns, as [CEReactions] does. The DOM methods
+    // that it calls for itself do not.
+    // With markup, f is document.open, write, writeln or close, named so,
+    // which throw while the reactions of the elements that they parse run,
+    // as they would while the parser makes them: the throw-on-dynamic-
+    // markup-insertion counter of the document is up then.
+    const markupCounters = new WeakMap();
+    const ceReactions = (f, markup) => {
+      const w = function () {
+        if (markup && markupCounters.get(this) > 0 && !(markup === 'open' && arguments.length > 2)) {
+          throw new DOMException('the document is being parsed into by a custom element', 'InvalidStateError');
+        }
+        if (inDOM > 0) return f.apply(this, arguments);
+        stack.push(null);
+        inDOM++;
+        try {
+          return f.apply(this, arguments);
+        } finally {
+          inDOM--;
+          const q = stack.pop();
+          if (q && markup) {
+            markupCounters.set(this, (markupCounters.get(this) || 0) + 1);
+            try {
+              runQueue(q);
+            } finally {
+              markupCounters.set(this, markupCounters.get(this) - 1);
+            }
+          } else if (q) runQueue(q);
+        }
+      };
+      Object.defineProperty(w, 'name', { value: f.name, configurable: true });
+      Object.defineProperty(w, 'length', { value: f.length, configurable: true });
+      return w;
+    };
+    // The DOM methods and setters get their reactions once an element is
+    // defined, so that pages without custom elements do not pay for them.
+    let wrapped = false;
+    const wrapDOM = () => {
+      if (wrapped) return;
+      wrapped = true;
+      const skip = new Set(['constructor', 'addEventListener', 'removeEventListener', 'dispatchEvent']);
+      for (const k of Object.getOwnPropertyNames(g)) {
+        if (!/^(HTML\w*Element|SVG\w*Element|Node|Element|CharacterData|Text|Comment|CDATASection|ProcessingInstruction|Document|XMLDocument|DocumentFragment|DocumentType|Attr|NamedNodeMap|DOMTokenList|Range|HTMLOptionsCollection|HTMLFormControlsCollection|CustomElementRegistry)$/.test(k)) continue;
+        const C = g[k];
+        const proto = typeof C === 'function' && C.prototype;
+        if (!proto) continue;
+        for (const m of Object.getOwnPropertyNames(proto)) {
+          if (skip.has(m)) continue;
+          const d = Object.getOwnPropertyDescriptor(proto, m);
+          if (!d.configurable) continue;
+          if (typeof d.value === 'function') d.value = ceReactions(d.value, proto === Document.prototype && /^(open|write|writeln|close)$/.test(m) && m);
+          else if (d.set) d.set = ceReactions(d.set);
+          else continue;
+          Object.defineProperty(proto, m, d);
+        }
+      }
+    };
+
+    // upgrade upgrades an element with a definition.
+    const upgrade = (d, el) => {
+      const st = N.ceState(el[H]);
+      if (st !== 'undefined' && st !== 'uncustomized') return;
+      const r = recOf(el);
+      r.def = d;
+      N.ceSetState(el[H], 'failed');
+      for (const a of N.attrs(el[H])) enqueueCallback(el, 'attributeChangedCallback', [a[4], null, a[1], a[2]]);
+      if (N.inDoc(el[H])) enqueueCallback(el, 'connectedCallback', []);
+      d.stack.push(el);
+      N.ceSetState(el[H], 'precustomized');
+      try {
+        const res = asUser(() => Reflect.construct(d.ctor, []));
+        if (res !== el) throw new TypeError('the constructor of the custom element did not return it');
+      } catch (e) {
+        d.stack.pop();
+        r.def = null;
+        r.queue.length = 0;
+        N.ceSetState(el[H], 'failed');
+        throw e;
+      }
+      d.stack.pop();
+      if (d.formAssociated) {
+        N.ceSetFormAssociated(el[H]);
+        faces.add(el);
+        faceCheck(el, true);
+      }
+      N.ceSetState(el[H], 'custom');
+    };
+
+    // The form-associated custom elements hear when their form owner
+    // changes, when they become disabled or enabled, and when their form
+    // is reset.
+    const faces = new Set();
+    const faceCheck = (el, upgrading) => {
+      const r = recOf(el);
+      const form = formOf(el);
+      if (upgrading ? form !== null : form !== (r.formOwner || null)) enqueueCallback(el, 'formAssociatedCallback', [form]);
+      r.formOwner = form;
+      const off = N.matches(el[H], ':disabled');
+      if (upgrading ? off : off !== !!r.formDisabled) enqueueCallback(el, 'formDisabledCallback', [off]);
+      r.formDisabled = off;
+    };
+    hidden(g, '__ceForms', () => {
+      for (const el of faces) if (N.ceState(el[H]) === 'custom') faceCheck(el, false);
+    });
+    faceEntries = (fd, el) => {
+      if (!faces.has(el) || N.ceState(el[H]) !== 'custom') return false;
+      const v = recOf(el).formValue;
+      const name = el.getAttribute('name');
+      if (v === null || v === undefined || N.matches(el[H], ':disabled')) return true;
+      if (v instanceof FormData) for (const [k, x] of v) fd.append(k, x);
+      else if (name) fd.append(name, v);
+      return true;
+    };
+    ceFormReset = (form) => {
+      for (const el of faces) if (recOf(el).formOwner === form) enqueueCallback(el, 'formResetCallback', []);
+    };
+
+    // The HTML element constructors: one that a custom element's
+    // constructor calls makes the element, or gives the one that is
+    // upgraded. The constructor that runs is the first of the interfaces
+    // that the class extends.
+    const interfaces = new Set([HTMLElement, g.HTMLUnknownElement, g.HTMLMediaElement, ...Object.values(byTag)]);
+    htmlConstruct = (nt) => {
+      if (nt === undefined) throw new TypeError('Illegal constructor');
+      let active = nt;
+      while (active && !interfaces.has(active)) active = Object.getPrototypeOf(active);
+      if (!active) active = HTMLElement;
+      if (nt === active) throw new TypeError('Illegal constructor');
+      let d;
+      for (const s of allRegs) if ((d = s.byCtor.get(nt))) break;
+      if (!d) throw new TypeError('Illegal constructor: the class is not that of a custom element');
+      let is = null;
+      if (d.localName === d.name) {
+        if (active !== HTMLElement) throw new TypeError('Illegal constructor: an autonomous custom element extends HTMLElement');
+      } else {
+        if (interfaceOf(d.localName) !== active) throw new TypeError('Illegal constructor: the class does not extend the interface of ' + d.localName);
+        is = d.name;
+      }
+      let proto = nt.prototype;
+      if (proto === null || (typeof proto !== 'object' && typeof proto !== 'function')) proto = active.prototype;
+      if (d.stack.length === 0) {
+        let el = N.create(d.localName, '');
+        const doc = d.reg.doc();
+        if (doc && doc !== document) el = ceAdoptInto(el, doc);
+        Object.setPrototypeOf(el, proto);
+        N.ceSetIs(el[H], is);
+        recOf(el).def = d;
+        if (d.formAssociated) {
+          N.ceSetFormAssociated(el[H]);
+          faces.add(el);
+        }
+        N.ceSetState(el[H], 'custom');
+        return el;
+      }
+      const el = d.stack[d.stack.length - 1];
+      if (el === ALREADY) throw new TypeError('the custom element is constructed already');
+      Object.setPrototypeOf(el, proto);
+      d.stack[d.stack.length - 1] = ALREADY;
+      return el;
+    };
+
+    // ceCreate does what create an element does with the synchronous
+    // custom elements flag, for createElement and createElementNS of doc:
+    // make makes the element as it is when no custom element is defined
+    // for it, which checks the name.
+    ceCreate = (doc, make, is) => {
+      const el = make();
+      if (el.nodeType !== 1) return el;
+      const ns = N.ns(el[H]);
+      const d = lookup(doc, ns, el.localName, is);
+      if (d && d.name !== d.localName) {
+        N.ceSetIs(el[H], is);
+        N.ceSetState(el[H], 'undefined');
+        try {
+          upgrade(d, el);
+        } catch (e) {
+          report(e);
+        }
+        return el;
+      }
+      if (d) {
+        try {
+          const r = asUser(() => Reflect.construct(d.ctor, []));
+          if (r === null || typeof r !== 'object' || r[H] === undefined || N.type(r[H]) !== 1 || N.ns(r[H]) !== XHTML || !(r instanceof HTMLElement)) {
+            throw new TypeError('the constructor of the custom element did not make an HTML element');
+          }
+          const fail = (what) => {
+            throw new DOMException('the custom element made by its constructor ' + what, 'NotSupportedError');
+          };
+          if (N.attrs(r[H]).length > 0) fail('has attributes');
+          if (N.first(r[H]) !== null) fail('has children');
+          if (N.parent(r[H]) !== null) fail('has a parent');
+          if (r.ownerDocument !== doc) fail('is of another document');
+          if (r.localName !== el.localName) fail('has another name');
+          if (el.prefix !== null) N.ceSetPrefix(r[H], el.prefix);
+          return r;
+        } catch (e) {
+          report(e);
+          Object.setPrototypeOf(el, g.HTMLUnknownElement.prototype);
+          N.ceSetState(el[H], 'failed');
+          return el;
+        }
+      }
+      if (is !== null && ns === XHTML) N.ceSetIs(el[H], is);
+      return el;
+    };
+    // ceCloned enqueues the upgrades of the elements of a clone, as create
+    // an element does without the synchronous custom elements flag. The
+    // definition is found when the upgrade runs, so that importNode finds
+    // that of the document that the clone is adopted into.
+    ceCloned = (c) => {
+      if (!wrapped || c[H] === undefined) return c;
+      for (const el of N.ceElements(c[H])) {
+        if (N.ceState(el[H]) !== 'undefined') continue;
+        recOf(el).queue.push({ clone: true });
+        enqueueElement(el);
+      }
+      return c;
+    };
+
+    hidden(g, '__ceConnect', (els) => {
+      for (const el of els) {
+        if (N.ceState(el[H]) !== 'custom') tryUpgrade(el);
+        else {
+          enqueueCallback(el, 'connectedCallback', []);
+          if (faces.has(el)) faceCheck(el, false);
+        }
+      }
+    });
+    hidden(g, '__ceDisconnect', (els) => {
+      for (const el of els) {
+        enqueueCallback(el, 'disconnectedCallback', []);
+        if (faces.has(el)) faceCheck(el, false);
+      }
+    });
+    hidden(g, '__ceAdopt', (els, old, doc) => {
+      for (const el of els) enqueueCallback(el, 'adoptedCallback', [old, doc]);
+    });
+    hidden(g, '__ceAttr', (el, name, old, now, ns) => {
+      enqueueCallback(el, 'attributeChangedCallback', [name, old, now, ns]);
+    });
+
+    const notSupported = (msg) => new DOMException(msg, 'NotSupportedError');
+
+    // ElementInternals, of the custom elements that attach them, with
+    // their custom states, which :state() matches.
+    const attached = new WeakSet();
+    const internalsEl = new WeakMap(); // ElementInternals → its element
+    const stateSets = new WeakMap(); // CustomStateSet → [element, Set]
+    class CustomStateSet {
+      constructor() {
+        throw new TypeError('Illegal constructor');
+      }
+    }
+    const statesOf = (o) => {
+      const s = stateSets.get(o);
+      if (!s) throw new TypeError('Illegal invocation');
+      return s;
+    };
+    const syncStates = (s) => N.ceSetStates(s[0][H], [...s[1]].map((v) => v + '\0').join(''));
+    Object.assign(CustomStateSet.prototype, {
+      add(v) {
+        const s = statesOf(this);
+        s[1].add(String(v));
+        syncStates(s);
+        return this;
+      },
+      delete(v) {
+        const s = statesOf(this);
+        const r = s[1].delete(String(v));
+        syncStates(s);
+        return r;
+      },
+      has(v) {
+        return statesOf(this)[1].has(String(v));
+      },
+      clear() {
+        const s = statesOf(this);
+        s[1].clear();
+        syncStates(s);
+      },
+      forEach(f, self) {
+        for (const v of statesOf(this)[1]) f.call(self, v, v, this);
+      },
+      values() {
+        return statesOf(this)[1].values();
+      },
+      entries() {
+        return statesOf(this)[1].entries();
+      },
+    });
+    Object.defineProperty(CustomStateSet.prototype, 'size', {
+      get() {
+        return statesOf(this)[1].size;
+      },
+      configurable: true,
+      enumerable: true,
+    });
+    CustomStateSet.prototype.keys = CustomStateSet.prototype.values;
+    CustomStateSet.prototype[Symbol.iterator] = CustomStateSet.prototype.values;
+    Object.defineProperty(CustomStateSet.prototype, Symbol.toStringTag, { value: 'CustomStateSet', configurable: true });
+
+    class ElementInternals {
+      constructor() {
+        throw new TypeError('Illegal constructor');
+      }
+    }
+    const elOf = (i) => {
+      const el = internalsEl.get(i);
+      if (!el) throw new TypeError('Illegal invocation');
+      return el;
+    };
+    // faceOf returns the element of internals that is form-associated.
+    const faceOf = (i) => {
+      const el = elOf(i);
+      const r = recs.get(el);
+      if (!r || !r.def || !r.def.formAssociated) throw notSupported('the element is not a form-associated custom element');
+      return el;
+    };
+    const validity = new WeakMap(); // the element's flags and message
+    const validityFlags = ['valueMissing', 'typeMismatch', 'patternMismatch', 'tooLong', 'tooShort', 'rangeUnderflow', 'rangeOverflow', 'stepMismatch', 'badInput', 'customError'];
+    const validityOf = (el) => {
+      const v = validity.get(el) || { flags: {}, message: '' };
+      const o = {};
+      let valid = true;
+      for (const f of validityFlags) {
+        o[f] = !!v.flags[f];
+        if (o[f]) valid = false;
+      }
+      o.valid = valid;
+      return o;
+    };
+    const barred = (el) => el.hasAttribute('disabled') || !!el.closest('datalist') || !!el.closest('fieldset[disabled]');
+    Object.defineProperties(ElementInternals.prototype, {
+      shadowRoot: {
+        get() {
+          elOf(this);
+          return null;
+        },
+        configurable: true,
+        enumerable: true,
+      },
+      states: {
+        get() {
+          const el = elOf(this);
+          const r = recOf(el);
+          if (!r.states) {
+            r.states = Object.create(CustomStateSet.prototype);
+            stateSets.set(r.states, [el, new Set()]);
+          }
+          return r.states;
+        },
+        configurable: true,
+        enumerable: true,
+      },
+      form: {
+        get() {
+          const el = faceOf(this);
+          const id = el.getAttribute('form');
+          if (id !== null) {
+            const f = el.isConnected ? el.ownerDocument.getElementById(id) : null;
+            return f && f.localName === 'form' && f.namespaceURI === XHTML ? f : null;
+          }
+          return el.closest('form');
+        },
+        configurable: true,
+        enumerable: true,
+      },
+      willValidate: {
+        get() {
+          return !barred(faceOf(this));
+        },
+        configurable: true,
+        enumerable: true,
+      },
+      validity: {
+        get() {
+          return validityOf(faceOf(this));
+        },
+        configurable: true,
+        enumerable: true,
+      },
+      validationMessage: {
+        get() {
+          const el = faceOf(this);
+          const v = validity.get(el);
+          return v && !barred(el) ? v.message : '';
+        },
+        configurable: true,
+        enumerable: true,
+      },
+      labels: {
+        get() {
+          const el = faceOf(this);
+          return staticList(el.isConnected ? [...el.ownerDocument.querySelectorAll('label')].filter((l) => l.control === el) : []);
+        },
+        configurable: true,
+        enumerable: true,
+      },
+    });
+    Object.assign(ElementInternals.prototype, {
+      setFormValue(value, state) {
+        const el = faceOf(this);
+        recOf(el).formValue = value === undefined ? null : value;
+        recOf(el).formState = arguments.length > 1 ? state : value;
+      },
+      setValidity(flags, message, anchor) {
+        const el = faceOf(this);
+        flags = flags || {};
+        const f = {};
+        let invalid = false;
+        for (const k of validityFlags) if ((f[k] = !!flags[k])) invalid = true;
+        if (invalid && (message === undefined || String(message) === '')) throw new TypeError('a message is needed when a flag is set');
+        validity.set(el, { flags: f, message: invalid ? String(message) : '' });
+      },
+      checkValidity() {
+        const el = faceOf(this);
+        if (barred(el) || validityOf(el).valid) return true;
+        dispatch(el, new Event('invalid', { cancelable: true }));
+        return false;
+      },
+      reportValidity() {
+        return this.checkValidity();
+      },
+    });
+    Object.defineProperty(ElementInternals.prototype, Symbol.toStringTag, { value: 'ElementInternals', configurable: true });
+    // The ARIA properties of internals are not reflected: they are the
+    // element's default ones.
+    for (const k of ariaNames) {
+      Object.defineProperty(ElementInternals.prototype, k, {
+        get() {
+          const v = recOf(elOf(this)).aria;
+          return v && k in v ? v[k] : null;
+        },
+        set(v) {
+          const r = recOf(elOf(this));
+          (r.aria || (r.aria = {}))[k] = v;
+        },
+        configurable: true,
+        enumerable: true,
+      });
+    }
+    hidden(HTMLElement.prototype, 'attachInternals', function attachInternals() {
+      if (N.ceIs(this[H]) !== null) throw notSupported('a customized built-in element has no internals');
+      const d = lookup(N.owner(this[H]), N.ns(this[H]), this.localName, null);
+      if (!d) throw notSupported('the element is not a custom element');
+      if (d.disableInternals) throw notSupported('the custom element disables its internals');
+      if (attached.has(this)) throw notSupported('the internals are attached already');
+      const st = N.ceState(this[H]);
+      if (st !== 'precustomized' && st !== 'custom') throw notSupported('the element is not custom yet');
+      attached.add(this);
+      const i = Object.create(ElementInternals.prototype);
+      internalsEl.set(i, this);
+      return i;
+    });
+    Object.assign(g, { ElementInternals, CustomStateSet });
+
+    const callbackNames = ['connectedCallback', 'disconnectedCallback', 'adoptedCallback', 'attributeChangedCallback'];
+    const formCallbackNames = ['formAssociatedCallback', 'formResetCallback', 'formDisabledCallback', 'formStateRestoreCallback'];
+    Object.assign(CustomElementRegistry.prototype, {
+      define(name, ctor, options) {
+        const s = regState(this);
+        needArgs(arguments, 2);
+        name = String(name);
+        if (typeof ctor !== 'function') throw new TypeError('the constructor is not a function');
+        const ext = options !== undefined && options !== null && options.extends !== undefined ? String(options.extends) : null;
+        if (!isConstructor(ctor)) throw new TypeError('the constructor is not a constructor');
+        if (!validCEName(name)) throw new DOMException("'" + name + "' is not a valid custom element name", 'SyntaxError');
+        if (s.byName.has(name)) throw notSupported("'" + name + "' is defined already");
+        if (s.byCtor.has(ctor)) throw notSupported('the constructor is defined already');
+        let localName = name;
+        if (ext !== null) {
+          if (validCEName(ext)) throw notSupported('a custom element cannot extend a custom element');
+          if (interfaceOf(ext) === g.HTMLUnknownElement) throw notSupported("'" + ext + "' is not an HTML element");
+          localName = ext;
+        }
+        if (s.running) throw notSupported('an element is being defined');
+        s.running = true;
+        const callbacks = {};
+        let observed = [], formAssociated = false, disableInternals = false, disableShadow = false;
+        try {
+          const proto = ctor.prototype;
+          if (proto === null || (typeof proto !== 'object' && typeof proto !== 'function')) throw new TypeError('the prototype of the constructor is not an object');
+          const get = (k) => {
+            const v = proto[k];
+            if (v === undefined) return;
+            if (typeof v !== 'function') throw new TypeError('the ' + k + ' is not a function');
+            callbacks[k] = v;
+          };
+          callbackNames.forEach(get);
+          if (callbacks.attributeChangedCallback) {
+            const v = ctor.observedAttributes;
+            if (v !== undefined) observed = strings(v);
+          }
+          const df = ctor.disabledFeatures;
+          if (df !== undefined) {
+            const l = strings(df);
+            disableInternals = l.includes('internals');
+            disableShadow = l.includes('shadow');
+          }
+          formAssociated = !!ctor.formAssociated;
+          if (formAssociated) formCallbackNames.forEach(get);
+        } finally {
+          s.running = false;
+        }
+        const d = { name, localName, ctor, callbacks, observed: new Set(observed), formAssociated, disableInternals, disableShadow, stack: [], reg: s };
+        s.byName.set(name, d);
+        s.byCtor.set(ctor, d);
+        N.ceOn();
+        wrapDOM();
+        const doc = s.doc();
+        if (doc) {
+          for (const el of N.ceElements(doc[H], localName)) {
+            if (ext === null || N.ceIs(el[H]) === name) enqueueUpgrade(el, d);
+          }
+        }
+        const w = s.waiting.get(name);
+        if (w) {
+          s.waiting.delete(name);
+          w.resolve(ctor);
+        }
+      },
+      get(name) {
+        const d = regState(this).byName.get(String(name));
+        return d ? d.ctor : undefined;
+      },
+      getName(ctor) {
+        const s = regState(this);
+        if (typeof ctor !== 'function') throw new TypeError('the constructor is not a function');
+        const d = s.byCtor.get(ctor);
+        return d ? d.name : null;
+      },
+      whenDefined(name) {
+        try {
+          const s = regState(this);
+          name = String(name);
+          if (!validCEName(name)) return Promise.reject(new DOMException("'" + name + "' is not a valid custom element name", 'SyntaxError'));
+          const d = s.byName.get(name);
+          if (d) return Promise.resolve(d.ctor);
+          let w = s.waiting.get(name);
+          if (!w) {
+            w = {};
+            w.promise = new Promise((resolve) => (w.resolve = resolve));
+            s.waiting.set(name, w);
+          }
+          return w.promise;
+        } catch (e) {
+          return Promise.reject(e);
+        }
+      },
+      upgrade(root) {
+        regState(this);
+        for (const el of N.ceElements(h(root))) tryUpgrade(el);
+      },
+    });
+    for (const k of Object.keys(CustomElementRegistry.prototype)) {
+      Object.defineProperty(CustomElementRegistry.prototype, k, { enumerable: true });
+    }
+    Object.defineProperty(CustomElementRegistry.prototype, Symbol.toStringTag, { value: 'CustomElementRegistry', configurable: true });
+    // define and upgrade run the reactions they cause before they return.
+    for (const k of ['define', 'upgrade']) CustomElementRegistry.prototype[k] = ceReactions(CustomElementRegistry.prototype[k]);
+    g.CustomElementRegistry = CustomElementRegistry;
+    const pageRegistry = newRegistry(() => document);
+    def(g, 'customElements', () => pageRegistry);
+    ceNewRegistry = newRegistry;
+  }
   g.CSS = {
     supports: () => false,
     escape: (s) =>
@@ -5991,13 +6920,17 @@
       return info(this).type !== 'text/html' || this.doctype ? 'CSS1Compat' : 'BackCompat';
     });
 
-    method('createElement', function (name) {
+    method('createElement', function (name, opts) {
       name = String(name);
       const t = info(this).type;
-      const el = t === 'text/html' ? N.create(name, '') : N.create(name, t === 'application/xhtml+xml' ? XHTML : 'null');
-      return adopt(el, this);
+      return ceCreate(this, () => adopt(t === 'text/html' ? N.create(name, '') : N.create(name, t === 'application/xhtml+xml' ? XHTML : 'null'), this), isOption(opts));
     });
-    for (const k of ['createElementNS', 'createTextNode', 'createComment', 'createDocumentFragment']) {
+    method('createElementNS', function (ns, name, opts) {
+      ns = ns === null || ns === undefined ? null : String(ns);
+      name = String(name);
+      return ceCreate(this, () => adopt(N.createNS(ns, name), this), isOption(opts));
+    });
+    for (const k of ['createTextNode', 'createComment', 'createDocumentFragment']) {
       const page = proto[k];
       method(k, function (...args) {
         return adopt(page.apply(this, args), this);
@@ -6030,7 +6963,12 @@
       r.setEnd(this, 0);
       return r;
     });
-    method('open', function () {
+    method('open', function (...args) {
+      if (args.length > 2) {
+        const w = windowOf(this);
+        if (!w) throw new DOMException('the document has no window', 'InvalidAccessError');
+        return w.open(...args);
+      }
       N.docOpen(this[H]);
       return this;
     });
@@ -6050,7 +6988,7 @@
         return c;
       }
       if (N.type(h(n)) === 9) throw new DOMException('a document cannot be imported', 'NotSupportedError');
-      return adopt(n.cloneNode(!!deep), this);
+      return ceCloned(adopt(N.clone(n[H], !!deep), this));
     });
     hidden(proto, 'adoptNode', function (n) {
       if (n instanceof Attr) {
@@ -6116,6 +7054,7 @@
         parent: { get: () => windowOf(el.ownerDocument) || g },
         top: { get: () => g },
         frameElement: { get: () => el },
+        customElements: { value: ceNewRegistry(() => (N.frameDoc(el[H]) === doc ? doc : null)), enumerable: true },
         location: {
           get: loc,
           set: (v) => {
@@ -6129,6 +7068,13 @@
         innerHeight: { get: () => el.clientHeight },
       });
       t.getComputedStyle = (e) => (N.frameComputed(h(e)) ? computedStyle(e) : g.getComputedStyle(e));
+      // open in the frame itself navigates it.
+      t.open = (u, name, features) => {
+        if (String(name) !== '_self') return g.open(u, name, features);
+        const base = info(doc).url;
+        N.navigateFrame(el[H], new g.URL(String(u), /^about:/.test(base) ? el.baseURI : base).href);
+        return w;
+      };
       t.postMessage = (data) => {
         g.setTimeout(() => __dispatch(w, 'message', { data, origin: g.origin, source: g }), 0);
       };
@@ -6138,6 +7084,11 @@
       });
       return w;
     };
+    ceFrameRegistry = (d) => {
+      const w = info(d).frame ? windowOf(d) : null;
+      return w && w !== g ? w.customElements : null;
+    };
+    ceAdoptInto = adopt;
     const windowOf = (d) => {
       if (d === document) return g;
       if (!d) return null;

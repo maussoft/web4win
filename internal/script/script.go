@@ -116,6 +116,13 @@ type Page struct {
 	removing goja.Callable             // and of nodes taken out
 	named    goja.Callable             // and the one that sets the globals of ids, see named.go
 
+	// ceOn tells that a custom element is defined, see custom.go, and
+	// the prelude's functions that hear of their changes.
+	ceOn                             bool
+	ceConnect, ceDisconnect, ceAdopt goja.Callable
+	ceAttrFn, ceFormFn               goja.Callable
+	ceFaces                          bool // a form-associated custom element is defined
+
 	observed bool // a MutationObserver observes
 	quiet    int  // see hush
 
@@ -325,7 +332,11 @@ func (p *Page) wrap(n *html.Node) goja.Value {
 	if p.make == nil {
 		p.make = p.callable("__make") // while the prelude runs
 	}
-	v, err := p.make(goja.Undefined(), p.vm.ToValue(n), p.vm.ToValue(nodeKind(n)), p.vm.ToValue(n.Data))
+	name := n.Data
+	if n.Type == html.ElementNode && n.Namespace == nsXHTML {
+		name = name[strings.IndexByte(name, ':')+1:] // an HTML element with a prefix
+	}
+	v, err := p.make(goja.Undefined(), p.vm.ToValue(n), p.vm.ToValue(nodeKind(n)), p.vm.ToValue(name))
 	if err != nil {
 		panic(err)
 	}
@@ -340,6 +351,9 @@ func nodeKind(n *html.Node) string {
 	case html.ElementNode:
 		if n.Namespace == "svg" {
 			return "svg"
+		}
+		if n.Namespace == nsXHTML {
+			return "html"
 		}
 		if n.Namespace != "" {
 			return "element"

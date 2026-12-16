@@ -69,6 +69,12 @@ func (p *Page) serializeHTMLNode(b *strings.Builder, k *html.Node, scripting boo
 		}
 		b.WriteByte('<')
 		b.WriteString(tag)
+		// An is value without an is attribute is written as one.
+		if is, ok := engine.CustomElementIs(k); ok && !hasAttr(k, "is") {
+			b.WriteString(` is="`)
+			escapeHTML(b, is, true)
+			b.WriteByte('"')
+		}
 		for _, a := range k.Attr {
 			if engine.InternalAttr(a.Key) {
 				continue

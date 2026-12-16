@@ -42,6 +42,12 @@ func TestWPTDOMEvents(t *testing.T) {
 	runWPT(t, "dom/events", "testdata/wpt-dom-events-fail.txt")
 }
 
+// TestWPTCustomElements runs the testharness.js tests of custom-elements,
+// see runWPT.
+func TestWPTCustomElements(t *testing.T) {
+	runWPT(t, "custom-elements", "testdata/wpt-custom-elements-fail.txt")
+}
+
 // wptReport stands in for /resources/testharnessreport.js: it hands the
 // results of the page to the runner when the harness is done.
 const wptReport = `setup({output: false});

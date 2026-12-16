@@ -66,7 +66,6 @@ dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <
 dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <LABEL><BUTTON type=button></BUTTON></LABEL> of parent <INPUT type=checkbox></INPUT>, only child should be activated.
 dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <LABEL><BUTTON type=button></BUTTON></LABEL> of parent <INPUT type=radio></INPUT>, only child should be activated.
 dom/events/Event-dispatch-throwing-multiple-globals.html
-dom/events/Event-dispatch-throwing.html
 dom/events/Event-timestamp-cross-realm-getter.html: event.timeStamp is initialized using event's relevant global object
 dom/events/Event-timestamp-high-resolution.https.html: Constructed GamepadEvent timestamp should be high resolution and have the same time origin as performance.now()
 dom/events/Event-timestamp-safe-resolution.html: Event timestamp should not have a resolution better than 5 microseconds
@@ -74,7 +73,6 @@ dom/events/EventListener-handleEvent-cross-realm.html
 dom/events/EventListener-incumbent-global-1.sub.html: Check the incumbent global EventListeners  are called with
 dom/events/EventListener-incumbent-global-2.sub.html: Check the incumbent global EventListeners  are called with
 dom/events/EventListener-invoke-legacy.html
-dom/events/EventTarget-add-listener-platform-object.html: addEventListener with a platform object
 dom/events/click-on-absolute-pseudo.html: Click on pseudo-element that disappears on mousedown
 dom/events/event-global-event-targets.html: window.event is set when dispatching on FileReader
 dom/events/event-global-event-targets.html: window.event is set when dispatching on Performance
