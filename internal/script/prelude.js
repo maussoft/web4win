@@ -4490,7 +4490,8 @@
         init = Object.assign({ method: input.method, headers: input.headers, body: input._body, credentials: input.credentials, signal: input.signal }, init);
         input = input.url;
       }
-      const r = N.resolve(String(input));
+      // The URL parser of fetch encodes the query in UTF-8.
+      const r = N.resolve(usv(input), N.baseURL());
       if (r === null) throw new TypeError('Invalid URL: ' + input);
       this.url = r;
       this.method = String(init.method || 'GET').toUpperCase();
