@@ -1,381 +1,20 @@
 # The testharness.js tests of dom/nodes in the Web Platform Tests that fail, see runWPT.
-dom/nodes/Attr-prefix-xhtml.xhtml
-dom/nodes/Attr-prefix.html
-dom/nodes/CharacterData-appendChild.html: Text.appendChild(ProcessingInstruction)
-dom/nodes/CharacterData-appendChild.html: Comment.appendChild(ProcessingInstruction)
-dom/nodes/CharacterData-appendChild.html: ProcessingInstruction.appendChild(Text)
-dom/nodes/CharacterData-appendChild.html: ProcessingInstruction.appendChild(Comment)
-dom/nodes/CharacterData-appendChild.html: ProcessingInstruction.appendChild(ProcessingInstruction)
-dom/nodes/CharacterData-appendData.html: Text.appendData()
-dom/nodes/CharacterData-appendData.html: Comment.appendData()
+dom/nodes/Attr-prefix-xhtml.xhtml: Attr.prefix present
 dom/nodes/CharacterData-data.html: Text.data = null
 dom/nodes/CharacterData-data.html: Comment.data = null
-dom/nodes/CharacterData-remove.html
-dom/nodes/CharacterData-substringData.html: Text.substringData() with too few arguments
-dom/nodes/CharacterData-substringData.html: Text.substringData() with very large offset
-dom/nodes/CharacterData-substringData.html: Text.substringData() with very large count
-dom/nodes/CharacterData-substringData.html: Comment.substringData() with too few arguments
-dom/nodes/CharacterData-substringData.html: Comment.substringData() with very large offset
-dom/nodes/CharacterData-substringData.html: Comment.substringData() with very large count
 dom/nodes/CharacterData-surrogates.html
-dom/nodes/ChildNode-after.html: Comment.after() with context object itself and node as the arguments, switching positions.
-dom/nodes/ChildNode-after.html: Element.after() with context object itself and node as the arguments, switching positions.
-dom/nodes/ChildNode-after.html: Text.after() with context object itself and node as the arguments, switching positions.
-dom/nodes/ChildNode-before.html: Comment.before() with context object itself as the argument.
-dom/nodes/ChildNode-before.html: Comment.before() with context object itself and node as the arguments, switching positions.
-dom/nodes/ChildNode-before.html: Element.before() with context object itself as the argument.
-dom/nodes/ChildNode-before.html: Element.before() with context object itself and node as the arguments, switching positions.
-dom/nodes/ChildNode-before.html: Text.before() with context object itself as the argument.
-dom/nodes/ChildNode-before.html: Text.before() with context object itself and node as the arguments, switching positions.
-dom/nodes/ChildNode-replaceWith.html: Comment.replaceWith() with sibling of child as arguments.
-dom/nodes/ChildNode-replaceWith.html: Comment.replaceWith() with one sibling of child and text as arguments.
-dom/nodes/ChildNode-replaceWith.html: Comment.replaceWith() with one sibling of child and child itself as arguments.
-dom/nodes/ChildNode-replaceWith.html: Element.replaceWith() with sibling of child as arguments.
-dom/nodes/ChildNode-replaceWith.html: Element.replaceWith() with one sibling of child and text as arguments.
-dom/nodes/ChildNode-replaceWith.html: Element.replaceWith() with one sibling of child and child itself as arguments.
-dom/nodes/ChildNode-replaceWith.html: Text.replaceWith() with sibling of child as arguments.
-dom/nodes/ChildNode-replaceWith.html: Text.replaceWith() with one sibling of child and text as arguments.
-dom/nodes/ChildNode-replaceWith.html: Text.replaceWith() with one sibling of child and child itself as arguments.
 dom/nodes/Comment-constructor.html: new Comment() should get the correct ownerDocument across globals
 dom/nodes/DOMImplementation-createDocument-no-browsing-context.html: new DOMImplementation() throws
 dom/nodes/DOMImplementation-createDocument-no-browsing-context.html: createHTMLDocument: proxied event handlers on body are null without a window
 dom/nodes/DOMImplementation-createDocument-no-browsing-context.html: createHTMLDocument: iframe should not load in a document without a browsing context
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: null,null,null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for null,null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: null,undefined,null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for null,undefined,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: null,"foo",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for null,"foo",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: null,"f1oo",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for null,"f1oo",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: null,"foo1",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for null,"foo1",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: null,"ெfoo",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for null,"ெfoo",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: null,";foo",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for null,";foo",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: characterSet aliases for null,";foo",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: null,"f}oo",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for null,"f}oo",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: characterSet aliases for null,"f}oo",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: null,"foo}",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for null,"foo}",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: characterSet aliases for null,"foo}",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: null,"\\ufffffoo",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for null,"\\ufffffoo",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: characterSet aliases for null,"\\ufffffoo",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: null,"f\\uffffoo",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for null,"f\\uffffoo",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: characterSet aliases for null,"f\\uffffoo",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: null,"foo\\uffff",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for null,"foo\\uffff",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: characterSet aliases for null,"foo\\uffff",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: null,"f<oo",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for null,"f<oo",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: characterSet aliases for null,"f<oo",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: null,":foo",null,"INVALID_CHARACTER_ERR"
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: null,"foo:",null,"INVALID_CHARACTER_ERR"
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: null,":",null,"INVALID_CHARACTER_ERR"
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: null,"xml",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for null,"xml",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: null,"xmlfoo",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for null,"xmlfoo",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "",null,null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "",":foo",null,"INVALID_CHARACTER_ERR"
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "","foo:",null,"INVALID_CHARACTER_ERR"
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: undefined,null,null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for undefined,null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: undefined,undefined,null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for undefined,undefined,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: undefined,"foo",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for undefined,"foo",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: undefined,"f1oo",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for undefined,"f1oo",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: undefined,"foo1",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for undefined,"foo1",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: undefined,":foo",null,"INVALID_CHARACTER_ERR"
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: undefined,"foo:",null,"INVALID_CHARACTER_ERR"
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: undefined,"xml",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for undefined,"xml",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: undefined,"xmlfoo",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for undefined,"xmlfoo",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://example.com/","foo",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "http://example.com/","foo",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://example.com/","fo<o",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "http://example.com/","fo<o",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: characterSet aliases for "http://example.com/","fo<o",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://example.com/","f1oo",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "http://example.com/","f1oo",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://example.com/","foo1",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "http://example.com/","foo1",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://example.com/",":foo",null,"INVALID_CHARACTER_ERR"
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://example.com/","f:oo",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "http://example.com/","f:oo",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://example.com/","f:o:o",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "http://example.com/","f:o:o",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: characterSet aliases for "http://example.com/","f:o:o",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://example.com/","foo:",null,"INVALID_CHARACTER_ERR"
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://example.com/","f::oo",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "http://example.com/","f::oo",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: characterSet aliases for "http://example.com/","f::oo",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://example.com/","a:0",null,"INVALID_CHARACTER_ERR"
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://example.com/","0:a",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "http://example.com/","0:a",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: characterSet aliases for "http://example.com/","0:a",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://example.com/","a:_",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "http://example.com/","a:_",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://example.com/","a:ெ",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "http://example.com/","a:ெ",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://example.com/","a:;",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "http://example.com/","a:;",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: characterSet aliases for "http://example.com/","a:;",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://example.com/","a:̀",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "http://example.com/","a:̀",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: characterSet aliases for "http://example.com/","a:̀",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://example.com/","ெ:a",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "http://example.com/","ெ:a",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://example.com/","̀:a",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "http://example.com/","̀:a",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: characterSet aliases for "http://example.com/","̀:a",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://example.com/",";:a",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "http://example.com/",";:a",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: characterSet aliases for "http://example.com/",";:a",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://example.com/","a:aெ",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "http://example.com/","a:aெ",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://example.com/","aெ:a",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "http://example.com/","aெ:a",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://example.com/","test:xmlns",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "http://example.com/","test:xmlns",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://example.com/","_:_",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "http://example.com/","_:_",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://example.com/","_:h0",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "http://example.com/","_:h0",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://example.com/","_:test",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "http://example.com/","_:test",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://example.com/","l_:_",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "http://example.com/","l_:_",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://example.com/","ns:_0",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "http://example.com/","ns:_0",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://example.com/","ns:a0",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "http://example.com/","ns:a0",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://example.com/","ns0:test",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "http://example.com/","ns0:test",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://example.com/","a.b:c",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "http://example.com/","a.b:c",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://example.com/","a-b:c",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "http://example.com/","a-b:c",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://example.com/","xml",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "http://example.com/","xml",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://example.com/","XMLNS",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "http://example.com/","XMLNS",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://example.com/","xmlfoo",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "http://example.com/","xmlfoo",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://example.com/","XML:foo",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "http://example.com/","XML:foo",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://example.com/","XMLNS:foo",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "http://example.com/","XMLNS:foo",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://example.com/","xmlfoo:bar",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "http://example.com/","xmlfoo:bar",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://example.com/","prefix::local",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "http://example.com/","prefix::local",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: characterSet aliases for "http://example.com/","prefix::local",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "/","foo",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "/","foo",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "/","f1oo",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "/","f1oo",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "/","foo1",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "/","foo1",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "/",":foo",null,"INVALID_CHARACTER_ERR"
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "/","f:oo",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "/","f:oo",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "/","foo:",null,"INVALID_CHARACTER_ERR"
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "/","xml",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "/","xml",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "/","xmlfoo",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "/","xmlfoo",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "/","xmlfoo:bar",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "/","xmlfoo:bar",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://www.w3.org/XML/1998/namespace","foo",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "http://www.w3.org/XML/1998/namespace","foo",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://www.w3.org/XML/1998/namespace","f1oo",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "http://www.w3.org/XML/1998/namespace","f1oo",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://www.w3.org/XML/1998/namespace","foo1",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "http://www.w3.org/XML/1998/namespace","foo1",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://www.w3.org/XML/1998/namespace",":foo",null,"INVALID_CHARACTER_ERR"
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://www.w3.org/XML/1998/namespace","f:oo",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "http://www.w3.org/XML/1998/namespace","f:oo",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://www.w3.org/XML/1998/namespace","foo:",null,"INVALID_CHARACTER_ERR"
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://www.w3.org/XML/1998/namespace","xml",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "http://www.w3.org/XML/1998/namespace","xml",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://www.w3.org/XML/1998/namespace","xmlfoo",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "http://www.w3.org/XML/1998/namespace","xmlfoo",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://www.w3.org/XML/1998/namespace","xml:foo",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "http://www.w3.org/XML/1998/namespace","xml:foo",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://www.w3.org/XML/1998/namespace","xmlfoo:bar",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "http://www.w3.org/XML/1998/namespace","xmlfoo:bar",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://www.w3.org/2000/xmlns/",":foo",null,"INVALID_CHARACTER_ERR"
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://www.w3.org/2000/xmlns/","foo:",null,"INVALID_CHARACTER_ERR"
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://www.w3.org/2000/xmlns/","xmlns",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "http://www.w3.org/2000/xmlns/","xmlns",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://www.w3.org/2000/xmlns/","xmlns:foo",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "http://www.w3.org/2000/xmlns/","xmlns:foo",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "foo:","foo",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "foo:","foo",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "foo:","f1oo",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "foo:","f1oo",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "foo:","foo1",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "foo:","foo1",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "foo:",":foo",null,"INVALID_CHARACTER_ERR"
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "foo:","f:oo",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "foo:","f:oo",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "foo:","foo:",null,"INVALID_CHARACTER_ERR"
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "foo:","xml",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "foo:","xml",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "foo:","xmlfoo",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "foo:","xmlfoo",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "foo:","xmlfoo:bar",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "foo:","xmlfoo:bar",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: null,"",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for null,"",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: undefined,null,undefined,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for undefined,null,undefined
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: undefined,undefined,undefined,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for undefined,undefined,undefined
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: undefined,"",undefined,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for undefined,"",undefined
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://example.com/",null,null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "http://example.com/",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://example.com/","",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "http://example.com/","",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "/",null,null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "/",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "/","",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "/","",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://www.w3.org/XML/1998/namespace",null,null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "http://www.w3.org/XML/1998/namespace",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://www.w3.org/XML/1998/namespace","",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "http://www.w3.org/XML/1998/namespace","",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://www.w3.org/2000/xmlns/",null,null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "http://www.w3.org/2000/xmlns/",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://www.w3.org/2000/xmlns/","",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "http://www.w3.org/2000/xmlns/","",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "foo:",null,null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "foo:",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "foo:","",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "foo:","",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: null,null,DocumentType node <!DOCTYPE foo>,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: null,null,DocumentType node <!DOCTYPE html>,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: null,null,DocumentType node <!DOCTYPE bar>,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: null,null,DocumentType node <!DOCTYPE baz>,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: null,null,DocumentType node <!DOCTYPE quz>,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: null,"foo",DocumentType node <!DOCTYPE foo>,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "foo",null,DocumentType node <!DOCTYPE foo>,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "foo","bar",DocumentType node <!DOCTYPE foo>,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://www.w3.org/1999/xhtml","",null,null
 dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "http://www.w3.org/1999/xhtml","",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://www.w3.org/2000/svg","",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "http://www.w3.org/2000/svg","",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: "http://www.w3.org/1998/Math/MathML","",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "http://www.w3.org/1998/Math/MathML","",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: null,"html",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for null,"html",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: null,"svg",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for null,"svg",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: null,"math",null,null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for null,"math",null
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: null,"",DocumentType node <!DOCTYPE html -//W3C//DTD XHTML 1.0 Transitional//EN http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd>
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: null,"",DocumentType node <!DOCTYPE svg -//W3C//DTD SVG 1.1//EN http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd>
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: null,"",DocumentType node <!DOCTYPE math -//W3C//DTD MathML 2.0//EN http://www.w3.org/Math/DTD/mathml2/mathml2.dtd>
 dom/nodes/DOMImplementation-createDocument.html: createDocument with missing arguments
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("test:root", "1234", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("test:root", "1234", "test") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("test:root", "test", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("test:root", "test", "test") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("_:_", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("_:h0", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("_:test", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("_:_.", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("_:a-", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("l_:_", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("ns:_0", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("ns:a0", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("ns0:test", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("ns:EEE.", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("ns:_-", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("a.b:c", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("a-b:c.j", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("a-b:c", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("foo", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("1foo", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("foo1", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("f1oo", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("@foo", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("foo@", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("f@oo", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("edi:{", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("edi:}", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("edi:~", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("edi:'", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("edi:!", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("edi:@", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("edi:#", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("edi:$", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("edi:%", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("edi:^", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("edi:&", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("edi:*", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("edi:(", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("edi:)", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("edi:+", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("edi:=", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("edi:[", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("edi:]", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("edi:\\\\", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("edi:/", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("edi:;", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("edi:`", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("edi:<", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("edi:,", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("edi:\\"", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("{", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("}", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("'", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("~", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("`", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("@", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("#", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("$", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("%", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("^", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("&", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("*", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("(", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType(")", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("f:oo", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType(":foo", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("foo:", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("prefix::local", "", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("foo", "foo", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("foo", "", "foo") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("foo", "f'oo", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("foo", "", "f'oo") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("foo", "f\\"oo", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("foo", "", "f\\"oo") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("foo", "f'o\\"o", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("foo", "", "f'o\\"o") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("foo", "foo>", "") should work
-dom/nodes/DOMImplementation-createDocumentType.html: createDocumentType("foo", "", "foo>") should work
 dom/nodes/DOMImplementation-createHTMLDocument.html: createHTMLDocument test 0: "","",""
 dom/nodes/DOMImplementation-createHTMLDocument.html: createHTMLDocument(): URL parsing
 dom/nodes/Document-URL.html: Document.URL with redirect
 dom/nodes/Document-adoptNode-DocumentFragment-with-host.window.html: adoptNode() shadow root: throws HierarchyRequestError
 dom/nodes/Document-adoptNode.html: Adopting an Element called 'x<' should work.
 dom/nodes/Document-adoptNode.html: Explicitly adopting a DocumentType should work.
-dom/nodes/Document-adoptNode.html: Adopting an Element should adopt its Attr nodes.
-dom/nodes/Document-adoptNode.html: Inserting an Element into another document should adopt its Attr nodes.
-dom/nodes/Document-adoptNode.html: Adopting an Element should adopt its namespaced attributes.
 dom/nodes/Document-base-url-not-live.window.html
 dom/nodes/Document-characterSet-normalization-1.html: Name "IBM866" has label "866" (characterSet)
 dom/nodes/Document-characterSet-normalization-1.html: Name "IBM866" has label "866" (inputEncoding)
@@ -676,8 +315,6 @@ dom/nodes/Document-characterSet-normalization-1.html: Name "ISO-8859-16" has lab
 dom/nodes/Document-characterSet-normalization-1.html: Name "ISO-8859-16" has label "iso-8859-16" (charset)
 dom/nodes/Document-characterSet-normalization-2.html
 dom/nodes/Document-cloneNode-about-base-url-relative.window.html
-dom/nodes/Document-cloneNode-about-base-url.window.html: Deep clone of an about:blank document
-dom/nodes/Document-cloneNode-about-base-url.window.html: Shallow clone of an about:blank document
 dom/nodes/Document-cloneNode-about-base-url.window.html: Clone of an about:blank document with a <base>
 dom/nodes/Document-cloneNode-base-url-xml.window.html: Clone of an XHTML document with a <base>
 dom/nodes/Document-cloneNode-base-url.window.html: Deep clone of a document with a <base>
@@ -691,7 +328,7 @@ dom/nodes/Document-cloneNode-base-url.window.html: Shallow clone's base URL surv
 dom/nodes/Document-cloneNode-base-url.window.html: Inserting a <base> into a shallow clone overrides the copied base URL
 dom/nodes/Document-cloneNode-base-url.window.html: Clone of a blob: URL document
 dom/nodes/Document-cloneNode-srcdoc-base-url.window.html
-dom/nodes/Document-constructor.html
+dom/nodes/Document-constructor.html: new Document(): URL parsing
 dom/nodes/Document-contentType/contentType/contenttype_bmp.html: BMP document.contentType === 'image/bmp'
 dom/nodes/Document-contentType/contentType/contenttype_css.html: CSS document.contentType === 'text/css'
 dom/nodes/Document-contentType/contentType/contenttype_datauri_02.html
@@ -703,7 +340,6 @@ dom/nodes/Document-contentType/contentType/contenttype_mimeheader_03.html: docum
 dom/nodes/Document-contentType/contentType/contenttype_png.html: PNG document.contentType === 'image/png'
 dom/nodes/Document-contentType/contentType/contenttype_txt.html: TXT document.contentType === 'text/plain'
 dom/nodes/Document-contentType/contentType/xhr_responseType_document.html: XHR - retrieve HTML document: document.contentType === 'application/xml'
-dom/nodes/Document-createAttribute.html
 dom/nodes/Document-createCDATASection-xhtml.xhtml
 dom/nodes/Document-createCDATASection.html: document.createCDATASection must throw in HTML documents
 dom/nodes/Document-createElement.html: createElement(undefined) in XHTML document
@@ -714,641 +350,57 @@ dom/nodes/Document-createElement.html: createElement("foo1") in XHTML document
 dom/nodes/Document-createElement.html: createElement("fெ") in XHTML document
 dom/nodes/Document-createElement.html: createElement("fooெ") in XHTML document
 dom/nodes/Document-createElement.html: createElement(":foo") in XHTML document
-dom/nodes/Document-createElement.html: createElement("f:oo") in XML document
 dom/nodes/Document-createElement.html: createElement("f:oo") in XHTML document
-dom/nodes/Document-createElement.html: createElement("foo:") in XML document
 dom/nodes/Document-createElement.html: createElement("foo:") in XHTML document
-dom/nodes/Document-createElement.html: createElement("f:o:o") in XML document
 dom/nodes/Document-createElement.html: createElement("f:o:o") in XHTML document
-dom/nodes/Document-createElement.html: createElement("f::oo") in XML document
 dom/nodes/Document-createElement.html: createElement("f::oo") in XHTML document
-dom/nodes/Document-createElement.html: createElement("f::oo:") in XML document
 dom/nodes/Document-createElement.html: createElement("f::oo:") in XHTML document
-dom/nodes/Document-createElement.html: createElement("foo:0") in XML document
 dom/nodes/Document-createElement.html: createElement("foo:0") in XHTML document
-dom/nodes/Document-createElement.html: createElement("foo:_") in XML document
 dom/nodes/Document-createElement.html: createElement("foo:_") in XHTML document
-dom/nodes/Document-createElement.html: createElement("foo:ெ") in XML document
 dom/nodes/Document-createElement.html: createElement("foo:ெ") in XHTML document
-dom/nodes/Document-createElement.html: createElement("foo:fooெ") in XML document
 dom/nodes/Document-createElement.html: createElement("foo:fooெ") in XHTML document
-dom/nodes/Document-createElement.html: createElement("fooெ:foo") in XML document
 dom/nodes/Document-createElement.html: createElement("fooெ:foo") in XHTML document
 dom/nodes/Document-createElement.html: createElement("xml") in XHTML document
 dom/nodes/Document-createElement.html: createElement("xmlns") in XHTML document
 dom/nodes/Document-createElement.html: createElement("xmlfoo") in XHTML document
-dom/nodes/Document-createElement.html: createElement("xml:foo") in XML document
 dom/nodes/Document-createElement.html: createElement("xml:foo") in XHTML document
-dom/nodes/Document-createElement.html: createElement("xmlns:foo") in XML document
 dom/nodes/Document-createElement.html: createElement("xmlns:foo") in XHTML document
-dom/nodes/Document-createElement.html: createElement("xmlfoo:bar") in XML document
 dom/nodes/Document-createElement.html: createElement("xmlfoo:bar") in XHTML document
 dom/nodes/Document-createElement.html: createElement("svg") in XHTML document
 dom/nodes/Document-createElement.html: createElement("math") in XHTML document
 dom/nodes/Document-createElement.html: createElement("FOO") in XHTML document
-dom/nodes/Document-createElement.html: createElement("marK") in HTML document
 dom/nodes/Document-createElement.html: createElement("marK") in XHTML document
-dom/nodes/Document-createElement.html: createElement("İnput") in HTML document
 dom/nodes/Document-createElement.html: createElement("İnput") in XHTML document
-dom/nodes/Document-createElement.html: createElement("ınput") in HTML document
 dom/nodes/Document-createElement.html: createElement("ınput") in XHTML document
-dom/nodes/Document-createElement.html: createElement("̀foo") in HTML document
-dom/nodes/Document-createElement.html: createElement("̀foo") in XML document
 dom/nodes/Document-createElement.html: createElement("̀foo") in XHTML document
-dom/nodes/Document-createElement.html: createElement("f}oo") in HTML document
-dom/nodes/Document-createElement.html: createElement("f}oo") in XML document
 dom/nodes/Document-createElement.html: createElement("f}oo") in XHTML document
-dom/nodes/Document-createElement.html: createElement("foo}") in HTML document
-dom/nodes/Document-createElement.html: createElement("foo}") in XML document
 dom/nodes/Document-createElement.html: createElement("foo}") in XHTML document
-dom/nodes/Document-createElement.html: createElement("\\ufffffoo") in HTML document
-dom/nodes/Document-createElement.html: createElement("\\ufffffoo") in XML document
 dom/nodes/Document-createElement.html: createElement("\\ufffffoo") in XHTML document
-dom/nodes/Document-createElement.html: createElement("f\\uffffoo") in HTML document
-dom/nodes/Document-createElement.html: createElement("f\\uffffoo") in XML document
 dom/nodes/Document-createElement.html: createElement("f\\uffffoo") in XHTML document
-dom/nodes/Document-createElement.html: createElement("foo\\uffff") in HTML document
-dom/nodes/Document-createElement.html: createElement("foo\\uffff") in XML document
 dom/nodes/Document-createElement.html: createElement("foo\\uffff") in XHTML document
-dom/nodes/Document-createElement.html: createElement("f<oo") in HTML document
-dom/nodes/Document-createElement.html: createElement("f<oo") in XML document
 dom/nodes/Document-createElement.html: createElement("f<oo") in XHTML document
-dom/nodes/Document-createElement.html: createElement("̀") in HTML document
-dom/nodes/Document-createElement.html: createElement("̀") in XML document
-dom/nodes/Document-createElement.html: createElement("̀") in XHTML document
-dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: null,";foo",null
-dom/nodes/Document-createElementNS.html: createElementNS test in XML document: null,";foo",null
-dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: null,";foo",null
-dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: null,"f}oo",null
-dom/nodes/Document-createElementNS.html: createElementNS test in XML document: null,"f}oo",null
-dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: null,"f}oo",null
-dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: null,"foo}",null
-dom/nodes/Document-createElementNS.html: createElementNS test in XML document: null,"foo}",null
-dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: null,"foo}",null
-dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: null,"\\ufffffoo",null
-dom/nodes/Document-createElementNS.html: createElementNS test in XML document: null,"\\ufffffoo",null
-dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: null,"\\ufffffoo",null
-dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: null,"f\\uffffoo",null
-dom/nodes/Document-createElementNS.html: createElementNS test in XML document: null,"f\\uffffoo",null
-dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: null,"f\\uffffoo",null
-dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: null,"foo\\uffff",null
-dom/nodes/Document-createElementNS.html: createElementNS test in XML document: null,"foo\\uffff",null
-dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: null,"foo\\uffff",null
-dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: null,"f<oo",null
-dom/nodes/Document-createElementNS.html: createElementNS test in XML document: null,"f<oo",null
-dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: null,"f<oo",null
-dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: null,":foo","INVALID_CHARACTER_ERR"
-dom/nodes/Document-createElementNS.html: createElementNS test in XML document: null,":foo","INVALID_CHARACTER_ERR"
-dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: null,":foo","INVALID_CHARACTER_ERR"
-dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: null,"foo:","INVALID_CHARACTER_ERR"
-dom/nodes/Document-createElementNS.html: createElementNS test in XML document: null,"foo:","INVALID_CHARACTER_ERR"
-dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: null,"foo:","INVALID_CHARACTER_ERR"
-dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: null,":","INVALID_CHARACTER_ERR"
-dom/nodes/Document-createElementNS.html: createElementNS test in XML document: null,":","INVALID_CHARACTER_ERR"
-dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: null,":","INVALID_CHARACTER_ERR"
-dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: "",":foo","INVALID_CHARACTER_ERR"
-dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "",":foo","INVALID_CHARACTER_ERR"
-dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: "",":foo","INVALID_CHARACTER_ERR"
-dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: "","foo:","INVALID_CHARACTER_ERR"
-dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "","foo:","INVALID_CHARACTER_ERR"
-dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: "","foo:","INVALID_CHARACTER_ERR"
-dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: undefined,":foo","INVALID_CHARACTER_ERR"
-dom/nodes/Document-createElementNS.html: createElementNS test in XML document: undefined,":foo","INVALID_CHARACTER_ERR"
-dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: undefined,":foo","INVALID_CHARACTER_ERR"
-dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: undefined,"foo:","INVALID_CHARACTER_ERR"
-dom/nodes/Document-createElementNS.html: createElementNS test in XML document: undefined,"foo:","INVALID_CHARACTER_ERR"
-dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: undefined,"foo:","INVALID_CHARACTER_ERR"
-dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: "http://example.com/","fo<o",null
-dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","fo<o",null
-dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: "http://example.com/","fo<o",null
-dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: "http://example.com/",":foo","INVALID_CHARACTER_ERR"
-dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/",":foo","INVALID_CHARACTER_ERR"
-dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: "http://example.com/",":foo","INVALID_CHARACTER_ERR"
-dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: "http://example.com/","f:o:o",null
-dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","f:o:o",null
-dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: "http://example.com/","f:o:o",null
-dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: "http://example.com/","foo:","INVALID_CHARACTER_ERR"
-dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","foo:","INVALID_CHARACTER_ERR"
-dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: "http://example.com/","foo:","INVALID_CHARACTER_ERR"
-dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: "http://example.com/","f::oo",null
-dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","f::oo",null
-dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: "http://example.com/","f::oo",null
-dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: "http://example.com/","a:0","INVALID_CHARACTER_ERR"
-dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","a:0","INVALID_CHARACTER_ERR"
-dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: "http://example.com/","a:0","INVALID_CHARACTER_ERR"
-dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: "http://example.com/","0:a",null
-dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","0:a",null
-dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: "http://example.com/","0:a",null
-dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: "http://example.com/","a:;",null
-dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","a:;",null
-dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: "http://example.com/","a:;",null
-dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: "http://example.com/","a:̀",null
-dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","a:̀",null
-dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: "http://example.com/","a:̀",null
-dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: "http://example.com/","̀:a",null
-dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","̀:a",null
-dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: "http://example.com/","̀:a",null
-dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: "http://example.com/",";:a",null
-dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/",";:a",null
-dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: "http://example.com/",";:a",null
-dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: "http://example.com/","prefix::local",null
-dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","prefix::local",null
-dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: "http://example.com/","prefix::local",null
-dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: "/",":foo","INVALID_CHARACTER_ERR"
-dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "/",":foo","INVALID_CHARACTER_ERR"
-dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: "/",":foo","INVALID_CHARACTER_ERR"
-dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: "/","foo:","INVALID_CHARACTER_ERR"
-dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "/","foo:","INVALID_CHARACTER_ERR"
-dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: "/","foo:","INVALID_CHARACTER_ERR"
-dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: "http://www.w3.org/XML/1998/namespace",":foo","INVALID_CHARACTER_ERR"
-dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://www.w3.org/XML/1998/namespace",":foo","INVALID_CHARACTER_ERR"
-dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: "http://www.w3.org/XML/1998/namespace",":foo","INVALID_CHARACTER_ERR"
-dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: "http://www.w3.org/XML/1998/namespace","foo:","INVALID_CHARACTER_ERR"
-dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://www.w3.org/XML/1998/namespace","foo:","INVALID_CHARACTER_ERR"
-dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: "http://www.w3.org/XML/1998/namespace","foo:","INVALID_CHARACTER_ERR"
-dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: "http://www.w3.org/2000/xmlns/",":foo","INVALID_CHARACTER_ERR"
-dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://www.w3.org/2000/xmlns/",":foo","INVALID_CHARACTER_ERR"
-dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: "http://www.w3.org/2000/xmlns/",":foo","INVALID_CHARACTER_ERR"
-dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: "http://www.w3.org/2000/xmlns/","foo:","INVALID_CHARACTER_ERR"
-dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://www.w3.org/2000/xmlns/","foo:","INVALID_CHARACTER_ERR"
-dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: "http://www.w3.org/2000/xmlns/","foo:","INVALID_CHARACTER_ERR"
-dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: "foo:",":foo","INVALID_CHARACTER_ERR"
-dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "foo:",":foo","INVALID_CHARACTER_ERR"
-dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: "foo:",":foo","INVALID_CHARACTER_ERR"
-dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: "foo:","foo:","INVALID_CHARACTER_ERR"
-dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "foo:","foo:","INVALID_CHARACTER_ERR"
-dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: "foo:","foo:","INVALID_CHARACTER_ERR"
 dom/nodes/Document-createElementNS.html: Lower-case HTML element with a prefix
 dom/nodes/Document-createElementNS.html: Upper-case HTML element without a prefix
 dom/nodes/Document-createElementNS.html: Upper-case HTML element with a prefix
-dom/nodes/Document-createEvent.https.html: BeforeUnloadEvent should be an alias for BeforeUnloadEvent.
-dom/nodes/Document-createEvent.https.html: beforeunloadevent should be an alias for BeforeUnloadEvent.
-dom/nodes/Document-createEvent.https.html: BEFOREUNLOADEVENT should be an alias for BeforeUnloadEvent.
-dom/nodes/Document-createEvent.https.html: CompositionEvent should be an alias for CompositionEvent.
-dom/nodes/Document-createEvent.https.html: compositionevent should be an alias for CompositionEvent.
-dom/nodes/Document-createEvent.https.html: COMPOSITIONEVENT should be an alias for CompositionEvent.
-dom/nodes/Document-createEvent.https.html: DeviceMotionEvent should be an alias for DeviceMotionEvent.
-dom/nodes/Document-createEvent.https.html: createEvent('DeviceMotionEvent') should be initialized correctly.
-dom/nodes/Document-createEvent.https.html: devicemotionevent should be an alias for DeviceMotionEvent.
-dom/nodes/Document-createEvent.https.html: createEvent('devicemotionevent') should be initialized correctly.
-dom/nodes/Document-createEvent.https.html: DEVICEMOTIONEVENT should be an alias for DeviceMotionEvent.
-dom/nodes/Document-createEvent.https.html: createEvent('DEVICEMOTIONEVENT') should be initialized correctly.
-dom/nodes/Document-createEvent.https.html: DeviceOrientationEvent should be an alias for DeviceOrientationEvent.
-dom/nodes/Document-createEvent.https.html: createEvent('DeviceOrientationEvent') should be initialized correctly.
-dom/nodes/Document-createEvent.https.html: deviceorientationevent should be an alias for DeviceOrientationEvent.
-dom/nodes/Document-createEvent.https.html: createEvent('deviceorientationevent') should be initialized correctly.
-dom/nodes/Document-createEvent.https.html: DEVICEORIENTATIONEVENT should be an alias for DeviceOrientationEvent.
-dom/nodes/Document-createEvent.https.html: createEvent('DEVICEORIENTATIONEVENT') should be initialized correctly.
-dom/nodes/Document-createEvent.https.html: DragEvent should be an alias for DragEvent.
-dom/nodes/Document-createEvent.https.html: createEvent('DragEvent') should be initialized correctly.
-dom/nodes/Document-createEvent.https.html: dragevent should be an alias for DragEvent.
-dom/nodes/Document-createEvent.https.html: createEvent('dragevent') should be initialized correctly.
-dom/nodes/Document-createEvent.https.html: DRAGEVENT should be an alias for DragEvent.
-dom/nodes/Document-createEvent.https.html: createEvent('DRAGEVENT') should be initialized correctly.
-dom/nodes/Document-createEvent.https.html: TextEvent should be an alias for TextEvent.
-dom/nodes/Document-createEvent.https.html: textevent should be an alias for TextEvent.
-dom/nodes/Document-createEvent.https.html: TEXTEVENT should be an alias for TextEvent.
 dom/nodes/Document-createEvent.https.html: TouchEvent should be an alias for TouchEvent.
 dom/nodes/Document-createEvent.https.html: createEvent('TouchEvent') should be initialized correctly.
 dom/nodes/Document-createEvent.https.html: touchevent should be an alias for TouchEvent.
 dom/nodes/Document-createEvent.https.html: createEvent('touchevent') should be initialized correctly.
 dom/nodes/Document-createEvent.https.html: TOUCHEVENT should be an alias for TouchEvent.
 dom/nodes/Document-createEvent.https.html: createEvent('TOUCHEVENT') should be initialized correctly.
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target "A" and data "?>".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target "" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target "-A" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target ".A" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target "0A" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target " A" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target "\\tA" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target "A B" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target "A\\tB" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target "ª" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target "Aª" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target "º" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target "Aº" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target "·A" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target "×A" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target "A×" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target "÷A" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target "A÷" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target ";" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target " " and data "x".
 dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target "U+d800" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target "\\ufffe" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target "\\uffff" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target "U+db80�" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target "U+dbff�" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target "\\\\A" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target "\\f" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target 0 and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should throw an INVALID_CHARACTER_ERR for target "0" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should get a ProcessingInstruction for target "xml:fail" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should get a ProcessingInstruction for target ":" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should get a ProcessingInstruction for target "_0" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should get a ProcessingInstruction for target "A-B" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should get a ProcessingInstruction for target "A.B" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should get a ProcessingInstruction for target "A·A" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should get a ProcessingInstruction for target "À" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should get a ProcessingInstruction for target "A‿" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should get a ProcessingInstruction for target "a0" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should get a ProcessingInstruction for target "ʳA" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should get a ProcessingInstruction for target "֑A.B" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should get a ProcessingInstruction for target "िA" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should get a ProcessingInstruction for target "⃣A" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should get a ProcessingInstruction for target "AⅦ" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should get a ProcessingInstruction for target "豈" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should get a ProcessingInstruction for target "\\ufffd" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should get a ProcessingInstruction for target "U+d800�" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should get a ProcessingInstruction for target "U+d83d�" and data "x".
-dom/nodes/Document-createProcessingInstruction-xhtml.xhtml: Should get a ProcessingInstruction for target "U+db7f�" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target "A" and data "?>".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target "" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target "-A" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target ".A" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target "0A" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target " A" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target "\\tA" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target "A B" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target "A\\tB" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target "ª" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target "Aª" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target "º" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target "Aº" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target "·A" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target "×A" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target "A×" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target "÷A" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target "A÷" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target ";" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target " " and data "x".
 dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target "U+d800" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target "\\ufffe" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target "\\uffff" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target "U+db80�" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target "U+dbff�" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target "\\\\A" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target "\\f" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target 0 and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should throw an INVALID_CHARACTER_ERR for target "0" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should get a ProcessingInstruction for target "xml:fail" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should get a ProcessingInstruction for target ":" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should get a ProcessingInstruction for target "_0" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should get a ProcessingInstruction for target "A-B" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should get a ProcessingInstruction for target "A.B" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should get a ProcessingInstruction for target "A·A" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should get a ProcessingInstruction for target "À" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should get a ProcessingInstruction for target "A‿" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should get a ProcessingInstruction for target "a0" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should get a ProcessingInstruction for target "ʳA" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should get a ProcessingInstruction for target "֑A.B" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should get a ProcessingInstruction for target "िA" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should get a ProcessingInstruction for target "⃣A" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should get a ProcessingInstruction for target "AⅦ" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should get a ProcessingInstruction for target "豈" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should get a ProcessingInstruction for target "\\ufffd" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should get a ProcessingInstruction for target "U+d800�" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should get a ProcessingInstruction for target "U+d83d�" and data "x".
-dom/nodes/Document-createProcessingInstruction.html: Should get a ProcessingInstruction for target "U+db7f�" and data "x".
-dom/nodes/Document-doctype.html: new Document()
-dom/nodes/Document-getElementById.html: changing attribute's value via `Attr` gotten from `Element.attribute`.
-dom/nodes/Document-getElementsByClassName.html: getElementsByClassName() should be a live collection
-dom/nodes/Document-getElementsByTagName-xhtml.xhtml: HTML element with uppercase tag name matches in XHTML documents
-dom/nodes/Document-getElementsByTagName-xhtml.xhtml: Element in non-HTML namespace, no prefix, lowercase name
-dom/nodes/Document-getElementsByTagName-xhtml.xhtml: Element in non-HTML namespace, no prefix, uppercase name
-dom/nodes/Document-getElementsByTagName-xhtml.xhtml: Element in non-HTML namespace, prefix, lowercase name
-dom/nodes/Document-getElementsByTagName-xhtml.xhtml: Element in non-HTML namespace, prefix, uppercase name
 dom/nodes/Document-getElementsByTagName-xhtml.xhtml: Element in HTML namespace, no prefix, non-ascii characters in name
-dom/nodes/Document-getElementsByTagName-xhtml.xhtml: Element in non-HTML namespace, non-ascii characters in name
 dom/nodes/Document-getElementsByTagName-xhtml.xhtml: Element in HTML namespace, prefix, non-ascii characters in name
-dom/nodes/Document-getElementsByTagName-xhtml.xhtml: Element in non-HTML namespace, prefix, non-ascii characters in name
-dom/nodes/Document-getElementsByTagName.html: Interfaces
-dom/nodes/Document-getElementsByTagName.html: Shouldn't be able to set unsigned properties on a HTMLCollection (non-strict mode)
-dom/nodes/Document-getElementsByTagName.html: Shouldn't be able to set unsigned properties on a HTMLCollection (strict mode)
-dom/nodes/Document-getElementsByTagName.html: Should be able to set expando shadowing a proto prop (item)
-dom/nodes/Document-getElementsByTagName.html: Should be able to set expando shadowing a proto prop (namedItem)
-dom/nodes/Document-getElementsByTagName.html: hasOwnProperty, getOwnPropertyDescriptor, getOwnPropertyNames
 dom/nodes/Document-getElementsByTagName.html: HTML element with uppercase tagName never matches in HTML Documents
-dom/nodes/Document-getElementsByTagName.html: Element in non-HTML namespace, no prefix, lowercase name
-dom/nodes/Document-getElementsByTagName.html: Element in non-HTML namespace, no prefix, uppercase name
-dom/nodes/Document-getElementsByTagName.html: Element in non-HTML namespace, prefix, lowercase name
-dom/nodes/Document-getElementsByTagName.html: Element in non-HTML namespace, prefix, uppercase name
-dom/nodes/Document-getElementsByTagName.html: Element in HTML namespace, no prefix, non-ascii characters in name
-dom/nodes/Document-getElementsByTagName.html: Element in non-HTML namespace, non-ascii characters in name
-dom/nodes/Document-getElementsByTagName.html: Element in HTML namespace, prefix, non-ascii characters in name
-dom/nodes/Document-getElementsByTagName.html: Element in non-HTML namespace, prefix, non-ascii characters in name
-dom/nodes/Document-getElementsByTagName.html: getElementsByTagName() should be a live collection
-dom/nodes/Document-getElementsByTagNameNS.html
-dom/nodes/Document-implementation.html: Getting implementation off different documents
-dom/nodes/Document-importNode.html: Import an Attr node with namespace/prefix correctly.
-dom/nodes/Document-importNode.html: Import a DocumentType node.
 dom/nodes/DocumentFragment-getElementById.html: It must work when called on a ShadowRoot
 dom/nodes/DocumentType-literal-xhtml.xhtml: DocumentType literals
-dom/nodes/Element-children.html
-dom/nodes/Element-classlist.html: .supports() must throw TypeError (HTML node)
-dom/nodes/Element-classlist.html: classList.item() when set to "a" (HTML node)
-dom/nodes/Element-classlist.html: classList.item() when set to "aa AA aa" (HTML node)
-dom/nodes/Element-classlist.html: classList.item() when set to "a b" (HTML node)
-dom/nodes/Element-classlist.html: classList.item() when set to "   a  a b" (HTML node)
-dom/nodes/Element-classlist.html: classList.item() when set to "\\t\\n\\f\\r a\\t\\n\\f\\r b\\t\\n\\f\\r " (HTML node)
-dom/nodes/Element-classlist.html: classList.remove(null) with attribute value "null" (HTML node)
-dom/nodes/Element-classlist.html: classList.toggle(null, false) with attribute value "null" (HTML node)
-dom/nodes/Element-classlist.html: classList.remove(undefined) with attribute value "undefined" (HTML node)
-dom/nodes/Element-classlist.html: classList.toggle(undefined, false) with attribute value "undefined" (HTML node)
-dom/nodes/Element-classlist.html: classList.toggle(null) with attribute value "null" (HTML node)
-dom/nodes/Element-classlist.html: classList.toggle(undefined) with attribute value "undefined" (HTML node)
-dom/nodes/Element-classlist.html: classList.replace("", "a") with attribute value null (HTML node)
-dom/nodes/Element-classlist.html: classList.replace("", " ") with attribute value null (HTML node)
-dom/nodes/Element-classlist.html: classList.replace(" ", "a") with attribute value null (HTML node)
-dom/nodes/Element-classlist.html: classList.replace("\\ta", "b") with attribute value null (HTML node)
-dom/nodes/Element-classlist.html: classList.replace("a\\t", "b") with attribute value null (HTML node)
-dom/nodes/Element-classlist.html: classList.replace("\\na", "b") with attribute value null (HTML node)
-dom/nodes/Element-classlist.html: classList.replace("a\\n", "b") with attribute value null (HTML node)
-dom/nodes/Element-classlist.html: classList.replace("\\fa", "b") with attribute value null (HTML node)
-dom/nodes/Element-classlist.html: classList.replace("a\\f", "b") with attribute value null (HTML node)
-dom/nodes/Element-classlist.html: classList.replace("\\ra", "b") with attribute value null (HTML node)
-dom/nodes/Element-classlist.html: classList.replace("a\\r", "b") with attribute value null (HTML node)
-dom/nodes/Element-classlist.html: classList.replace(" a", "b") with attribute value null (HTML node)
-dom/nodes/Element-classlist.html: classList.replace("a ", "b") with attribute value null (HTML node)
-dom/nodes/Element-classlist.html: classList.replace("a", "") with attribute value null (HTML node)
-dom/nodes/Element-classlist.html: classList.replace(" ", "") with attribute value null (HTML node)
-dom/nodes/Element-classlist.html: classList.replace("a", " ") with attribute value null (HTML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "\\ta") with attribute value null (HTML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "a\\t") with attribute value null (HTML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "\\na") with attribute value null (HTML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "a\\n") with attribute value null (HTML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "\\fa") with attribute value null (HTML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "a\\f") with attribute value null (HTML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "\\ra") with attribute value null (HTML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "a\\r") with attribute value null (HTML node)
-dom/nodes/Element-classlist.html: classList.replace("b", " a") with attribute value null (HTML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "a ") with attribute value null (HTML node)
-dom/nodes/Element-classlist.html: classList.replace("a", "a") with attribute value "a" (HTML node)
-dom/nodes/Element-classlist.html: classList.replace("a", "b") with attribute value "a" (HTML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "A") with attribute value "a b" (HTML node)
-dom/nodes/Element-classlist.html: classList.replace("a", "a") with attribute value "a a a  b" (HTML node)
-dom/nodes/Element-classlist.html: classList.replace("a", "b") with attribute value " a  \\f" (HTML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "d") with attribute value "a b c" (HTML node)
-dom/nodes/Element-classlist.html: classList.replace("c", "a") with attribute value "a b c" (HTML node)
-dom/nodes/Element-classlist.html: classList.replace("c", "a") with attribute value "c b a" (HTML node)
-dom/nodes/Element-classlist.html: classList.replace("a", "c") with attribute value "a b a" (HTML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "c") with attribute value "a b a" (HTML node)
-dom/nodes/Element-classlist.html: classList.replace("a", "c") with attribute value "   a  a b" (HTML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "c") with attribute value "   a  a b" (HTML node)
-dom/nodes/Element-classlist.html: classList.replace("a", "c") with attribute value "\\t\\n\\f\\r a\\t\\n\\f\\r b\\t\\n\\f\\r " (HTML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "c") with attribute value "\\t\\n\\f\\r a\\t\\n\\f\\r b\\t\\n\\f\\r " (HTML node)
-dom/nodes/Element-classlist.html: classList.replace(null, "b") with attribute value "a null" (HTML node)
-dom/nodes/Element-classlist.html: classList.replace("a", null) with attribute value "a b" (HTML node)
-dom/nodes/Element-classlist.html: classList.replace(undefined, "b") with attribute value "a undefined" (HTML node)
-dom/nodes/Element-classlist.html: classList.replace("a", undefined) with attribute value "a b" (HTML node)
-dom/nodes/Element-classlist.html: .supports() must throw TypeError (XHTML node)
-dom/nodes/Element-classlist.html: classList.item() when set to "a" (XHTML node)
-dom/nodes/Element-classlist.html: classList.item() when set to "aa AA aa" (XHTML node)
-dom/nodes/Element-classlist.html: classList.item() when set to "a b" (XHTML node)
-dom/nodes/Element-classlist.html: classList.item() when set to "   a  a b" (XHTML node)
-dom/nodes/Element-classlist.html: classList.item() when set to "\\t\\n\\f\\r a\\t\\n\\f\\r b\\t\\n\\f\\r " (XHTML node)
-dom/nodes/Element-classlist.html: classList.remove(null) with attribute value "null" (XHTML node)
-dom/nodes/Element-classlist.html: classList.toggle(null, false) with attribute value "null" (XHTML node)
-dom/nodes/Element-classlist.html: classList.remove(undefined) with attribute value "undefined" (XHTML node)
-dom/nodes/Element-classlist.html: classList.toggle(undefined, false) with attribute value "undefined" (XHTML node)
-dom/nodes/Element-classlist.html: classList.toggle(null) with attribute value "null" (XHTML node)
-dom/nodes/Element-classlist.html: classList.toggle(undefined) with attribute value "undefined" (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace("", "a") with attribute value null (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace("", " ") with attribute value null (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace(" ", "a") with attribute value null (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace("\\ta", "b") with attribute value null (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace("a\\t", "b") with attribute value null (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace("\\na", "b") with attribute value null (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace("a\\n", "b") with attribute value null (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace("\\fa", "b") with attribute value null (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace("a\\f", "b") with attribute value null (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace("\\ra", "b") with attribute value null (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace("a\\r", "b") with attribute value null (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace(" a", "b") with attribute value null (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace("a ", "b") with attribute value null (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace("a", "") with attribute value null (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace(" ", "") with attribute value null (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace("a", " ") with attribute value null (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "\\ta") with attribute value null (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "a\\t") with attribute value null (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "\\na") with attribute value null (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "a\\n") with attribute value null (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "\\fa") with attribute value null (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "a\\f") with attribute value null (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "\\ra") with attribute value null (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "a\\r") with attribute value null (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace("b", " a") with attribute value null (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "a ") with attribute value null (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace("a", "a") with attribute value "a" (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace("a", "b") with attribute value "a" (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "A") with attribute value "a b" (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace("a", "a") with attribute value "a a a  b" (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace("a", "b") with attribute value " a  \\f" (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "d") with attribute value "a b c" (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace("c", "a") with attribute value "a b c" (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace("c", "a") with attribute value "c b a" (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace("a", "c") with attribute value "a b a" (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "c") with attribute value "a b a" (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace("a", "c") with attribute value "   a  a b" (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "c") with attribute value "   a  a b" (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace("a", "c") with attribute value "\\t\\n\\f\\r a\\t\\n\\f\\r b\\t\\n\\f\\r " (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "c") with attribute value "\\t\\n\\f\\r a\\t\\n\\f\\r b\\t\\n\\f\\r " (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace(null, "b") with attribute value "a null" (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace("a", null) with attribute value "a b" (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace(undefined, "b") with attribute value "a undefined" (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace("a", undefined) with attribute value "a b" (XHTML node)
-dom/nodes/Element-classlist.html: .supports() must throw TypeError (MathML node)
-dom/nodes/Element-classlist.html: classList.item() when set to "a" (MathML node)
-dom/nodes/Element-classlist.html: classList.item() when set to "aa AA aa" (MathML node)
-dom/nodes/Element-classlist.html: classList.item() when set to "a b" (MathML node)
-dom/nodes/Element-classlist.html: classList.item() when set to "   a  a b" (MathML node)
-dom/nodes/Element-classlist.html: classList.item() when set to "\\t\\n\\f\\r a\\t\\n\\f\\r b\\t\\n\\f\\r " (MathML node)
-dom/nodes/Element-classlist.html: classList.remove(null) with attribute value "null" (MathML node)
-dom/nodes/Element-classlist.html: classList.toggle(null, false) with attribute value "null" (MathML node)
-dom/nodes/Element-classlist.html: classList.remove(undefined) with attribute value "undefined" (MathML node)
-dom/nodes/Element-classlist.html: classList.toggle(undefined, false) with attribute value "undefined" (MathML node)
-dom/nodes/Element-classlist.html: classList.toggle(null) with attribute value "null" (MathML node)
-dom/nodes/Element-classlist.html: classList.toggle(undefined) with attribute value "undefined" (MathML node)
-dom/nodes/Element-classlist.html: classList.replace("", "a") with attribute value null (MathML node)
-dom/nodes/Element-classlist.html: classList.replace("", " ") with attribute value null (MathML node)
-dom/nodes/Element-classlist.html: classList.replace(" ", "a") with attribute value null (MathML node)
-dom/nodes/Element-classlist.html: classList.replace("\\ta", "b") with attribute value null (MathML node)
-dom/nodes/Element-classlist.html: classList.replace("a\\t", "b") with attribute value null (MathML node)
-dom/nodes/Element-classlist.html: classList.replace("\\na", "b") with attribute value null (MathML node)
-dom/nodes/Element-classlist.html: classList.replace("a\\n", "b") with attribute value null (MathML node)
-dom/nodes/Element-classlist.html: classList.replace("\\fa", "b") with attribute value null (MathML node)
-dom/nodes/Element-classlist.html: classList.replace("a\\f", "b") with attribute value null (MathML node)
-dom/nodes/Element-classlist.html: classList.replace("\\ra", "b") with attribute value null (MathML node)
-dom/nodes/Element-classlist.html: classList.replace("a\\r", "b") with attribute value null (MathML node)
-dom/nodes/Element-classlist.html: classList.replace(" a", "b") with attribute value null (MathML node)
-dom/nodes/Element-classlist.html: classList.replace("a ", "b") with attribute value null (MathML node)
-dom/nodes/Element-classlist.html: classList.replace("a", "") with attribute value null (MathML node)
-dom/nodes/Element-classlist.html: classList.replace(" ", "") with attribute value null (MathML node)
-dom/nodes/Element-classlist.html: classList.replace("a", " ") with attribute value null (MathML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "\\ta") with attribute value null (MathML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "a\\t") with attribute value null (MathML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "\\na") with attribute value null (MathML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "a\\n") with attribute value null (MathML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "\\fa") with attribute value null (MathML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "a\\f") with attribute value null (MathML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "\\ra") with attribute value null (MathML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "a\\r") with attribute value null (MathML node)
-dom/nodes/Element-classlist.html: classList.replace("b", " a") with attribute value null (MathML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "a ") with attribute value null (MathML node)
-dom/nodes/Element-classlist.html: classList.replace("a", "a") with attribute value "a" (MathML node)
-dom/nodes/Element-classlist.html: classList.replace("a", "b") with attribute value "a" (MathML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "A") with attribute value "a b" (MathML node)
-dom/nodes/Element-classlist.html: classList.replace("a", "a") with attribute value "a a a  b" (MathML node)
-dom/nodes/Element-classlist.html: classList.replace("a", "b") with attribute value " a  \\f" (MathML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "d") with attribute value "a b c" (MathML node)
-dom/nodes/Element-classlist.html: classList.replace("c", "a") with attribute value "a b c" (MathML node)
-dom/nodes/Element-classlist.html: classList.replace("c", "a") with attribute value "c b a" (MathML node)
-dom/nodes/Element-classlist.html: classList.replace("a", "c") with attribute value "a b a" (MathML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "c") with attribute value "a b a" (MathML node)
-dom/nodes/Element-classlist.html: classList.replace("a", "c") with attribute value "   a  a b" (MathML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "c") with attribute value "   a  a b" (MathML node)
-dom/nodes/Element-classlist.html: classList.replace("a", "c") with attribute value "\\t\\n\\f\\r a\\t\\n\\f\\r b\\t\\n\\f\\r " (MathML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "c") with attribute value "\\t\\n\\f\\r a\\t\\n\\f\\r b\\t\\n\\f\\r " (MathML node)
-dom/nodes/Element-classlist.html: classList.replace(null, "b") with attribute value "a null" (MathML node)
-dom/nodes/Element-classlist.html: classList.replace("a", null) with attribute value "a b" (MathML node)
-dom/nodes/Element-classlist.html: classList.replace(undefined, "b") with attribute value "a undefined" (MathML node)
-dom/nodes/Element-classlist.html: classList.replace("a", undefined) with attribute value "a b" (MathML node)
-dom/nodes/Element-classlist.html: .supports() must throw TypeError (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.item() when set to "a" (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.item() when set to "aa AA aa" (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.item() when set to "a b" (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.item() when set to "   a  a b" (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.item() when set to "\\t\\n\\f\\r a\\t\\n\\f\\r b\\t\\n\\f\\r " (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.remove(null) with attribute value "null" (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.toggle(null, false) with attribute value "null" (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.remove(undefined) with attribute value "undefined" (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.toggle(undefined, false) with attribute value "undefined" (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.toggle(null) with attribute value "null" (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.toggle(undefined) with attribute value "undefined" (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace("", "a") with attribute value null (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace("", " ") with attribute value null (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace(" ", "a") with attribute value null (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace("\\ta", "b") with attribute value null (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace("a\\t", "b") with attribute value null (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace("\\na", "b") with attribute value null (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace("a\\n", "b") with attribute value null (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace("\\fa", "b") with attribute value null (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace("a\\f", "b") with attribute value null (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace("\\ra", "b") with attribute value null (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace("a\\r", "b") with attribute value null (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace(" a", "b") with attribute value null (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace("a ", "b") with attribute value null (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace("a", "") with attribute value null (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace(" ", "") with attribute value null (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace("a", " ") with attribute value null (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace("b", "\\ta") with attribute value null (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace("b", "a\\t") with attribute value null (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace("b", "\\na") with attribute value null (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace("b", "a\\n") with attribute value null (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace("b", "\\fa") with attribute value null (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace("b", "a\\f") with attribute value null (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace("b", "\\ra") with attribute value null (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace("b", "a\\r") with attribute value null (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace("b", " a") with attribute value null (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace("b", "a ") with attribute value null (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace("a", "a") with attribute value "a" (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace("a", "b") with attribute value "a" (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace("b", "A") with attribute value "a b" (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace("a", "a") with attribute value "a a a  b" (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace("a", "b") with attribute value " a  \\f" (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace("b", "d") with attribute value "a b c" (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace("c", "a") with attribute value "a b c" (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace("c", "a") with attribute value "c b a" (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace("a", "c") with attribute value "a b a" (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace("b", "c") with attribute value "a b a" (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace("a", "c") with attribute value "   a  a b" (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace("b", "c") with attribute value "   a  a b" (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace("a", "c") with attribute value "\\t\\n\\f\\r a\\t\\n\\f\\r b\\t\\n\\f\\r " (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace("b", "c") with attribute value "\\t\\n\\f\\r a\\t\\n\\f\\r b\\t\\n\\f\\r " (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace(null, "b") with attribute value "a null" (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace("a", null) with attribute value "a b" (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace(undefined, "b") with attribute value "a undefined" (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace("a", undefined) with attribute value "a b" (XML node with null namespace)
-dom/nodes/Element-classlist.html: .supports() must throw TypeError (foo node)
-dom/nodes/Element-classlist.html: classList.item() when set to "a" (foo node)
-dom/nodes/Element-classlist.html: classList.item() when set to "aa AA aa" (foo node)
-dom/nodes/Element-classlist.html: classList.item() when set to "a b" (foo node)
-dom/nodes/Element-classlist.html: classList.item() when set to "   a  a b" (foo node)
-dom/nodes/Element-classlist.html: classList.item() when set to "\\t\\n\\f\\r a\\t\\n\\f\\r b\\t\\n\\f\\r " (foo node)
-dom/nodes/Element-classlist.html: classList.remove(null) with attribute value "null" (foo node)
-dom/nodes/Element-classlist.html: classList.toggle(null, false) with attribute value "null" (foo node)
-dom/nodes/Element-classlist.html: classList.remove(undefined) with attribute value "undefined" (foo node)
-dom/nodes/Element-classlist.html: classList.toggle(undefined, false) with attribute value "undefined" (foo node)
-dom/nodes/Element-classlist.html: classList.toggle(null) with attribute value "null" (foo node)
-dom/nodes/Element-classlist.html: classList.toggle(undefined) with attribute value "undefined" (foo node)
-dom/nodes/Element-classlist.html: classList.replace("", "a") with attribute value null (foo node)
-dom/nodes/Element-classlist.html: classList.replace("", " ") with attribute value null (foo node)
-dom/nodes/Element-classlist.html: classList.replace(" ", "a") with attribute value null (foo node)
-dom/nodes/Element-classlist.html: classList.replace("\\ta", "b") with attribute value null (foo node)
-dom/nodes/Element-classlist.html: classList.replace("a\\t", "b") with attribute value null (foo node)
-dom/nodes/Element-classlist.html: classList.replace("\\na", "b") with attribute value null (foo node)
-dom/nodes/Element-classlist.html: classList.replace("a\\n", "b") with attribute value null (foo node)
-dom/nodes/Element-classlist.html: classList.replace("\\fa", "b") with attribute value null (foo node)
-dom/nodes/Element-classlist.html: classList.replace("a\\f", "b") with attribute value null (foo node)
-dom/nodes/Element-classlist.html: classList.replace("\\ra", "b") with attribute value null (foo node)
-dom/nodes/Element-classlist.html: classList.replace("a\\r", "b") with attribute value null (foo node)
-dom/nodes/Element-classlist.html: classList.replace(" a", "b") with attribute value null (foo node)
-dom/nodes/Element-classlist.html: classList.replace("a ", "b") with attribute value null (foo node)
-dom/nodes/Element-classlist.html: classList.replace("a", "") with attribute value null (foo node)
-dom/nodes/Element-classlist.html: classList.replace(" ", "") with attribute value null (foo node)
-dom/nodes/Element-classlist.html: classList.replace("a", " ") with attribute value null (foo node)
-dom/nodes/Element-classlist.html: classList.replace("b", "\\ta") with attribute value null (foo node)
-dom/nodes/Element-classlist.html: classList.replace("b", "a\\t") with attribute value null (foo node)
-dom/nodes/Element-classlist.html: classList.replace("b", "\\na") with attribute value null (foo node)
-dom/nodes/Element-classlist.html: classList.replace("b", "a\\n") with attribute value null (foo node)
-dom/nodes/Element-classlist.html: classList.replace("b", "\\fa") with attribute value null (foo node)
-dom/nodes/Element-classlist.html: classList.replace("b", "a\\f") with attribute value null (foo node)
-dom/nodes/Element-classlist.html: classList.replace("b", "\\ra") with attribute value null (foo node)
-dom/nodes/Element-classlist.html: classList.replace("b", "a\\r") with attribute value null (foo node)
-dom/nodes/Element-classlist.html: classList.replace("b", " a") with attribute value null (foo node)
-dom/nodes/Element-classlist.html: classList.replace("b", "a ") with attribute value null (foo node)
-dom/nodes/Element-classlist.html: classList.replace("a", "a") with attribute value "a" (foo node)
-dom/nodes/Element-classlist.html: classList.replace("a", "b") with attribute value "a" (foo node)
-dom/nodes/Element-classlist.html: classList.replace("b", "A") with attribute value "a b" (foo node)
-dom/nodes/Element-classlist.html: classList.replace("a", "a") with attribute value "a a a  b" (foo node)
-dom/nodes/Element-classlist.html: classList.replace("a", "b") with attribute value " a  \\f" (foo node)
-dom/nodes/Element-classlist.html: classList.replace("b", "d") with attribute value "a b c" (foo node)
-dom/nodes/Element-classlist.html: classList.replace("c", "a") with attribute value "a b c" (foo node)
-dom/nodes/Element-classlist.html: classList.replace("c", "a") with attribute value "c b a" (foo node)
-dom/nodes/Element-classlist.html: classList.replace("a", "c") with attribute value "a b a" (foo node)
-dom/nodes/Element-classlist.html: classList.replace("b", "c") with attribute value "a b a" (foo node)
-dom/nodes/Element-classlist.html: classList.replace("a", "c") with attribute value "   a  a b" (foo node)
-dom/nodes/Element-classlist.html: classList.replace("b", "c") with attribute value "   a  a b" (foo node)
-dom/nodes/Element-classlist.html: classList.replace("a", "c") with attribute value "\\t\\n\\f\\r a\\t\\n\\f\\r b\\t\\n\\f\\r " (foo node)
-dom/nodes/Element-classlist.html: classList.replace("b", "c") with attribute value "\\t\\n\\f\\r a\\t\\n\\f\\r b\\t\\n\\f\\r " (foo node)
-dom/nodes/Element-classlist.html: classList.replace(null, "b") with attribute value "a null" (foo node)
-dom/nodes/Element-classlist.html: classList.replace("a", null) with attribute value "a b" (foo node)
-dom/nodes/Element-classlist.html: classList.replace(undefined, "b") with attribute value "a undefined" (foo node)
-dom/nodes/Element-classlist.html: classList.replace("a", undefined) with attribute value "a b" (foo node)
 dom/nodes/Element-closest.html: Element.closest with context node 'test11' and selector ':invalid'
 dom/nodes/Element-closest.html: Element.closest with context node 'test4' and selector 'div > :scope'
 dom/nodes/Element-closest.html: Element.closest with context node 'test4' and selector ':has(> :scope)'
 dom/nodes/Element-firstElementChild-entity-xhtml.xhtml
-dom/nodes/Element-getElementsByClassName.html: Interface should be correct.
-dom/nodes/Element-getElementsByClassName.html: getElementsByClassName() should be a live collection
 dom/nodes/Element-getElementsByTagName-change-document-HTMLNess.html: Element-getElementsByTagName-change-document-HTMLNess
-dom/nodes/Element-getElementsByTagName.html: Interfaces
-dom/nodes/Element-getElementsByTagName.html: Shouldn't be able to set unsigned properties on a HTMLCollection (non-strict mode)
-dom/nodes/Element-getElementsByTagName.html: Shouldn't be able to set unsigned properties on a HTMLCollection (strict mode)
-dom/nodes/Element-getElementsByTagName.html: Should be able to set expando shadowing a proto prop (item)
-dom/nodes/Element-getElementsByTagName.html: Should be able to set expando shadowing a proto prop (namedItem)
-dom/nodes/Element-getElementsByTagName.html: hasOwnProperty, getOwnPropertyDescriptor, getOwnPropertyNames
 dom/nodes/Element-getElementsByTagName.html: HTML element with uppercase tagName never matches in HTML Documents
-dom/nodes/Element-getElementsByTagName.html: Element in non-HTML namespace, no prefix, lowercase name
-dom/nodes/Element-getElementsByTagName.html: Element in non-HTML namespace, no prefix, uppercase name
-dom/nodes/Element-getElementsByTagName.html: Element in non-HTML namespace, prefix, lowercase name
-dom/nodes/Element-getElementsByTagName.html: Element in non-HTML namespace, prefix, uppercase name
-dom/nodes/Element-getElementsByTagName.html: Element in HTML namespace, no prefix, non-ascii characters in name
-dom/nodes/Element-getElementsByTagName.html: Element in non-HTML namespace, non-ascii characters in name
-dom/nodes/Element-getElementsByTagName.html: Element in HTML namespace, prefix, non-ascii characters in name
-dom/nodes/Element-getElementsByTagName.html: Element in non-HTML namespace, prefix, non-ascii characters in name
-dom/nodes/Element-getElementsByTagName.html: getElementsByTagName() should be a live collection
-dom/nodes/Element-getElementsByTagNameNS.html
 dom/nodes/Element-matches.html: DIV Element.matches no parameter
 dom/nodes/Element-matches.html: NULL Element.matches no parameter
 dom/nodes/Element-matches.html: UNDEFINED Element.matches no parameter
@@ -1356,28 +408,18 @@ dom/nodes/Element-matches.html: Detached Element.matches: Undeclared namespace: 
 dom/nodes/Element-matches.html: Detached Element.matches: Undeclared namespace: :not(ns|div)
 dom/nodes/Element-matches.html: In-document Element.matches: Undeclared namespace: ns|div
 dom/nodes/Element-matches.html: In-document Element.matches: Undeclared namespace: :not(ns|div)
-dom/nodes/Element-matches.html: In-document Element.matches: Attribute value selector, matching align attribute with value, unclosed bracket (with no refNodes): #attr-value [align="center"
 dom/nodes/Element-matches.html: In-document Element.matches: :target pseudo-class selector, matching the element referenced by the URL fragment identifier (with no refNodes): :target
 dom/nodes/Element-matches.html: In-document Element.matches: :lang pseudo-class selector, matching inherited language (with no refNodes): #pseudo-lang-div1:lang(en)
 dom/nodes/Element-matches.html: In-document Element.matches: :lang pseudo-class selector, matching specified language with exact value (with no refNodes): #pseudo-lang-div2:lang(fr)
 dom/nodes/Element-matches.html: In-document Element.matches: :lang pseudo-class selector, matching specified language with partial value (with no refNodes): #pseudo-lang-div3:lang(en)
-dom/nodes/Element-matches.html: Detached Element.matches: Attribute value selector, matching align attribute with value, unclosed bracket (with no refNodes): #attr-value [align="center"
 dom/nodes/Element-matches.html: Detached Element.matches: :lang pseudo-class selector, matching specified language with exact value (with no refNodes): #pseudo-lang-div2:lang(fr)
 dom/nodes/Element-matches.html: Detached Element.matches: :lang pseudo-class selector, matching specified language with partial value (with no refNodes): #pseudo-lang-div3:lang(en)
-dom/nodes/Element-matches.html: Fragment Element.matches: Attribute value selector, matching align attribute with value, unclosed bracket (with no refNodes): #attr-value [align="center"
 dom/nodes/Element-matches.html: Fragment Element.matches: :lang pseudo-class selector, matching specified language with exact value (with no refNodes): #pseudo-lang-div2:lang(fr)
 dom/nodes/Element-matches.html: Fragment Element.matches: :lang pseudo-class selector, matching specified language with partial value (with no refNodes): #pseudo-lang-div3:lang(en)
 dom/nodes/Element-matches.html: In-document Element.matches: :lang pseudo-class selector, matching inherited language (1) (with no refNodes): #pseudo-lang-div1:lang(en)
 dom/nodes/Element-matches.html: In-document Element.matches: :lang pseudo-class selector, matching specified language with exact value (1) (with no refNodes): #pseudo-lang-div2:lang(fr)
 dom/nodes/Element-matches.html: In-document Element.matches: :lang pseudo-class selector, matching specified language with partial value (1) (with no refNodes): #pseudo-lang-div3:lang(en)
-dom/nodes/Element-removeAttribute.html
-dom/nodes/Element-removeAttributeNS.html: removeAttributeNS should take a local name.
-dom/nodes/Element-setAttribute.html
-dom/nodes/Element-setAttributeNodeNS.html
-dom/nodes/Element-tagName-adopt.html: tagName should not be uppercased when appended to XML document
-dom/nodes/Element-tagName.html: tagName should be updated when changing ownerDocument
-dom/nodes/Element-tagName.html: tagName should be updated when changing ownerDocument (createDocument without prefix)
-dom/nodes/Element-tagName.html: tagName should be updated when changing ownerDocument (createDocument with prefix)
+dom/nodes/Element-setAttributeNodeNS.html: Replacing an attribute prefix preserves other attributes with the old qualified name
 dom/nodes/Element-webkitMatchesSelector.html: DIV Element.webkitMatchesSelector no parameter
 dom/nodes/Element-webkitMatchesSelector.html: NULL Element.webkitMatchesSelector no parameter
 dom/nodes/Element-webkitMatchesSelector.html: UNDEFINED Element.webkitMatchesSelector no parameter
@@ -1385,69 +427,36 @@ dom/nodes/Element-webkitMatchesSelector.html: Detached Element.webkitMatchesSele
 dom/nodes/Element-webkitMatchesSelector.html: Detached Element.webkitMatchesSelector: Undeclared namespace: :not(ns|div)
 dom/nodes/Element-webkitMatchesSelector.html: In-document Element.webkitMatchesSelector: Undeclared namespace: ns|div
 dom/nodes/Element-webkitMatchesSelector.html: In-document Element.webkitMatchesSelector: Undeclared namespace: :not(ns|div)
-dom/nodes/Element-webkitMatchesSelector.html: In-document Element.webkitMatchesSelector: Attribute value selector, matching align attribute with value, unclosed bracket (with no refNodes): #attr-value [align="center"
 dom/nodes/Element-webkitMatchesSelector.html: In-document Element.webkitMatchesSelector: :target pseudo-class selector, matching the element referenced by the URL fragment identifier (with no refNodes): :target
 dom/nodes/Element-webkitMatchesSelector.html: In-document Element.webkitMatchesSelector: :lang pseudo-class selector, matching inherited language (with no refNodes): #pseudo-lang-div1:lang(en)
 dom/nodes/Element-webkitMatchesSelector.html: In-document Element.webkitMatchesSelector: :lang pseudo-class selector, matching specified language with exact value (with no refNodes): #pseudo-lang-div2:lang(fr)
 dom/nodes/Element-webkitMatchesSelector.html: In-document Element.webkitMatchesSelector: :lang pseudo-class selector, matching specified language with partial value (with no refNodes): #pseudo-lang-div3:lang(en)
-dom/nodes/Element-webkitMatchesSelector.html: Detached Element.webkitMatchesSelector: Attribute value selector, matching align attribute with value, unclosed bracket (with no refNodes): #attr-value [align="center"
 dom/nodes/Element-webkitMatchesSelector.html: Detached Element.webkitMatchesSelector: :lang pseudo-class selector, matching specified language with exact value (with no refNodes): #pseudo-lang-div2:lang(fr)
 dom/nodes/Element-webkitMatchesSelector.html: Detached Element.webkitMatchesSelector: :lang pseudo-class selector, matching specified language with partial value (with no refNodes): #pseudo-lang-div3:lang(en)
-dom/nodes/Element-webkitMatchesSelector.html: Fragment Element.webkitMatchesSelector: Attribute value selector, matching align attribute with value, unclosed bracket (with no refNodes): #attr-value [align="center"
 dom/nodes/Element-webkitMatchesSelector.html: Fragment Element.webkitMatchesSelector: :lang pseudo-class selector, matching specified language with exact value (with no refNodes): #pseudo-lang-div2:lang(fr)
 dom/nodes/Element-webkitMatchesSelector.html: Fragment Element.webkitMatchesSelector: :lang pseudo-class selector, matching specified language with partial value (with no refNodes): #pseudo-lang-div3:lang(en)
 dom/nodes/Element-webkitMatchesSelector.html: In-document Element.webkitMatchesSelector: :lang pseudo-class selector, matching inherited language (1) (with no refNodes): #pseudo-lang-div1:lang(en)
 dom/nodes/Element-webkitMatchesSelector.html: In-document Element.webkitMatchesSelector: :lang pseudo-class selector, matching specified language with exact value (1) (with no refNodes): #pseudo-lang-div2:lang(fr)
 dom/nodes/Element-webkitMatchesSelector.html: In-document Element.webkitMatchesSelector: :lang pseudo-class selector, matching specified language with partial value (1) (with no refNodes): #pseudo-lang-div3:lang(en)
-dom/nodes/MutationObserver-attributes.html
-dom/nodes/MutationObserver-callback-arguments.html
-dom/nodes/MutationObserver-callback-order.window.html
-dom/nodes/MutationObserver-callback-tricky.html
-dom/nodes/MutationObserver-characterData.html
+dom/nodes/MutationObserver-attributes.html: attributes Element.setAttributeNS: creation mutation
+dom/nodes/MutationObserver-attributes.html: attributes Element.setAttributeNS: prefixed attribute creation mutation
+dom/nodes/MutationObserver-attributes.html: attributes Element.removeAttributeNS: removal mutation
+dom/nodes/MutationObserver-callback-order.window.html: Mutation observers are notified in the order they were created
 dom/nodes/MutationObserver-childList.html
 dom/nodes/MutationObserver-cross-realm-callback-report-exception.html
-dom/nodes/MutationObserver-disconnect.html
 dom/nodes/MutationObserver-document.html: parser insertion mutations
 dom/nodes/MutationObserver-document.html: parser script insertion mutation
 dom/nodes/MutationObserver-document.html: removal of parent during parsing
-dom/nodes/MutationObserver-inner-outer.html
-dom/nodes/MutationObserver-overlapping-registrations.html
-dom/nodes/MutationObserver-sanity.html
-dom/nodes/MutationObserver-takeRecords.html: All records present
+dom/nodes/MutationObserver-inner-outer.html: outerHTML mutation
 dom/nodes/MutationObserver-textContent.html
-dom/nodes/MutationObserver-transient-registered-observers.window.html: Mutations in a removed subtree are observed until mutation observers are notified
-dom/nodes/MutationObserver-transient-registered-observers.window.html: Attribute mutations in a removed subtree are observed until mutation observers are notified
-dom/nodes/MutationObserver-transient-registered-observers.window.html: Mutations in a subtree removed by replaceChildren() are observed until mutation observers are notified
-dom/nodes/MutationObserver-transient-registered-observers.window.html: takeRecords() does not stop observing a removed subtree
-dom/nodes/MutationObserver-transient-registered-observers.window.html: A removed subtree is no longer observed after mutation observers are notified
-dom/nodes/MutationObserver-transient-registered-observers.window.html: A removed subtree is no longer observed after mutation observers are notified, even if the callback was not invoked
-dom/nodes/MutationObserver-transient-registered-observers.window.html: A subtree removed from a removed subtree is no longer observed after mutation observers are notified
-dom/nodes/MutationObserver-transient-registered-observers.window.html: Removing a node from an observed subtree queues the mutation observer microtask
-dom/nodes/MutationObserver-transient-registered-observers.window.html: Removing a text node from an observed subtree queues the mutation observer microtask
-dom/nodes/MutationObserver-transient-registered-observers.window.html: Character data mutations of a removed text node are observed until mutation observers are notified
-dom/nodes/MutationObserver-transient-registered-observers.window.html: disconnect() does not affect another observer observing a removed subtree
 dom/nodes/MutationObserver-transient-registered-observers.window.html: observe() stops observing a removed subtree through the target, but not through other targets
 dom/nodes/MutationObserver-transient-registered-observers.window.html: observe() stops observing subtrees removed from a removed subtree
-dom/nodes/MutationObserver-transient-registered-observers.window.html: observe() on a node in a removed subtree keeps observing it after mutation observers are notified
 dom/nodes/MutationObserver-xml-parser.xhtml: XML parser queues a mutation record for each inserted node
 dom/nodes/Node-appendChild-cereactions-vs-script.window.html: Custom element reactions follow script execution
 dom/nodes/Node-appendChild.html: Appending a document
 dom/nodes/Node-appendChild.html: Adopting an orphan
 dom/nodes/Node-appendChild.html: Adopting a non-orphan
-dom/nodes/Node-baseURI.html: For attributes unassigned to element, baseURI should be document URL
-dom/nodes/Node-baseURI.html: For attributes in elements belonging to document, baseURI should be document URL
-dom/nodes/Node-baseURI.html: For attributes in elements unassigned to document, baseURI should be document URL
-dom/nodes/Node-baseURI.html: For attributes in elements belonging to document fragments, baseURI should be document URL
-dom/nodes/Node-baseURI.html: For attributes in elements belonging to document fragments in document, baseURI should be document URL
-dom/nodes/Node-childNodes.html: Caching of Node.childNodes
-dom/nodes/Node-childNodes.html: Node.childNodes on an Element.
-dom/nodes/Node-childNodes.html: Node.childNodes on a DocumentFragment.
-dom/nodes/Node-childNodes.html: Node.childNodes on a Document.
-dom/nodes/Node-childNodes.html: Node.childNodes should be a live collection
-dom/nodes/Node-cloneNode-XMLDocument.html: Created with createDocument
 dom/nodes/Node-cloneNode-document-allow-declarative-shadow-roots.window.html: cloneNode() and document's allow declarative shadow roots
-dom/nodes/Node-cloneNode-svg.html: cloned <svg>'s xmlns:xlink attribute should have the right properties
-dom/nodes/Node-cloneNode-svg.html: cloned <use>'s xlink:href attribute should have the right properties
 dom/nodes/Node-cloneNode.html: createElement(area)
 dom/nodes/Node-cloneNode.html: createElement(col)
 dom/nodes/Node-cloneNode.html: createElement(colgroup)
@@ -1470,37 +479,14 @@ dom/nodes/Node-cloneNode.html: createElement(q)
 dom/nodes/Node-cloneNode.html: createElement(track)
 dom/nodes/Node-cloneNode.html: createElement(unknown)
 dom/nodes/Node-cloneNode.html: createElementNS HTML
-dom/nodes/Node-cloneNode.html: createProcessingInstruction
-dom/nodes/Node-cloneNode.html: createAttribute
-dom/nodes/Node-cloneNode.html: createAttributeNS
-dom/nodes/Node-cloneNode.html: implementation.createDocument
-dom/nodes/Node-cloneNode.html: implementation.createHTMLDocument
 dom/nodes/Node-cloneNode.html: Node with custom prototype
 dom/nodes/Node-compareDocumentPosition.html
-dom/nodes/Node-constants.html
 dom/nodes/Node-contains.html
 dom/nodes/Node-insertBefore.html: Should check the 'parent' type before checking whether 'child' is a child of 'parent'
-dom/nodes/Node-insertBefore.html: Calling insertBefore with second argument missing, or other than Node, null, or undefined, must throw TypeError.
-dom/nodes/Node-insertBefore.html: Calling insertBefore with a non-Node first argument on a leaf node ProcessingInstruction must throw TypeError.
-dom/nodes/Node-insertBefore.html: Calling insertBefore an a leaf node ProcessingInstruction must throw HIERARCHY_REQUEST_ERR.
 dom/nodes/Node-isConnected-shadow-dom.html
 dom/nodes/Node-isConnected.html: Test with iframes
 dom/nodes/Node-isEqualNode-xhtml.xhtml
-dom/nodes/Node-isEqualNode.html: doctypes should be compared on name, public ID, and system ID
-dom/nodes/Node-isEqualNode.html: elements should be compared on namespace, namespace prefix, local name, and number of attributes
-dom/nodes/Node-isEqualNode.html: elements should be compared on attribute namespace, local name, and value
-dom/nodes/Node-isEqualNode.html: processing instructions should be compared on target and data
-dom/nodes/Node-isEqualNode.html: node equality testing should test descendant equality too
-dom/nodes/Node-isSameNode.html: processing instructions should be compared on reference
-dom/nodes/Node-isSameNode.html: attributes should be compared on reference
-dom/nodes/Node-lookupNamespaceURI.html
-dom/nodes/Node-lookupPrefix.xhtml
-dom/nodes/Node-mutation-adoptNode.html: Adopting an element into a different document update's the element's owner doc as well as the owner docs of it's attributes
 dom/nodes/Node-nodeName-xhtml.xhtml: For Element nodes, nodeName should return the same as tagName.
-dom/nodes/Node-nodeName-xhtml.xhtml: For ProcessingInstruction nodes, nodeName should return the target.
-dom/nodes/Node-nodeValue.html: Text.nodeValue
-dom/nodes/Node-nodeValue.html: Comment.nodeValue
-dom/nodes/Node-nodeValue.html: ProcessingInstruction.nodeValue
 dom/nodes/Node-normalize.html: Non-text nodes with empty textContent values.
 dom/nodes/Node-parentNode.html
 dom/nodes/Node-properties.html
@@ -1514,66 +500,8 @@ dom/nodes/Node-removeChild.html: Passing a detached comment from a frame documen
 dom/nodes/Node-removeChild.html: Passing a non-detached comment from a frame document to removeChild should not affect it.
 dom/nodes/Node-removeChild.html: Calling removeChild on a comment from a frame document with no children should throw NOT_FOUND_ERR.
 dom/nodes/Node-replaceChild.html: Should check the 'parent' type before checking whether 'child' is a child of 'parent'
-dom/nodes/Node-replaceChild.html: Should check that 'node' is not an ancestor of 'parent' before checking whether 'child' is a child of 'parent'
-dom/nodes/Node-replaceChild.html: Passing null to replaceChild should throw a TypeError.
 dom/nodes/Node-replaceChild.html: If the context node is not a node that can contain children, a HierarchyRequestError exception should be thrown
-dom/nodes/Node-replaceChild.html: If node is an inclusive ancestor of the context node, a HierarchyRequestError should be thrown.
-dom/nodes/Node-replaceChild.html: If the context node is a document, inserting a document or text node should throw a HierarchyRequestError.
-dom/nodes/Node-replaceChild.html: If the context node is a document, inserting a DocumentFragment that contains a text node or too many elements should throw a HierarchyRequestError.
-dom/nodes/Node-replaceChild.html: If the context node is a DocumentFragment, inserting a document or a doctype should throw a HierarchyRequestError.
-dom/nodes/Node-replaceChild.html: If the context node is an element, inserting a document or a doctype should throw a HierarchyRequestError.
-dom/nodes/Node-textContent.html: Element with children
-dom/nodes/Node-textContent.html: Element with descendants
-dom/nodes/Node-textContent.html: DocumentFragment with children
-dom/nodes/Node-textContent.html: DocumentFragment with descendants
-dom/nodes/Node-textContent.html: For an empty ProcessingInstruction, textContent should be the empty string
-dom/nodes/Node-textContent.html: For a ProcessingInstruction with data, textContent should be that data
-dom/nodes/Node-textContent.html: Element with children set to null
-dom/nodes/Node-textContent.html: Element with descendants set to null
-dom/nodes/Node-textContent.html: DocumentFragment with children set to null
-dom/nodes/Node-textContent.html: DocumentFragment with descendants set to null
-dom/nodes/Node-textContent.html: Element with children set to undefined
-dom/nodes/Node-textContent.html: Element with descendants set to undefined
-dom/nodes/Node-textContent.html: DocumentFragment with children set to undefined
-dom/nodes/Node-textContent.html: DocumentFragment with descendants set to undefined
-dom/nodes/Node-textContent.html: Element with children set to ""
-dom/nodes/Node-textContent.html: Element with descendants set to ""
-dom/nodes/Node-textContent.html: DocumentFragment with children set to ""
-dom/nodes/Node-textContent.html: DocumentFragment with descendants set to ""
-dom/nodes/Node-textContent.html: Element with children set to 42
-dom/nodes/Node-textContent.html: Element with descendants set to 42
-dom/nodes/Node-textContent.html: DocumentFragment with children set to 42
-dom/nodes/Node-textContent.html: DocumentFragment with descendants set to 42
-dom/nodes/Node-textContent.html: Element with children set to "abc"
-dom/nodes/Node-textContent.html: Element with descendants set to "abc"
-dom/nodes/Node-textContent.html: DocumentFragment with children set to "abc"
-dom/nodes/Node-textContent.html: DocumentFragment with descendants set to "abc"
-dom/nodes/Node-textContent.html: Element with children set to "<b>xyz</b>"
-dom/nodes/Node-textContent.html: Element with descendants set to "<b>xyz</b>"
-dom/nodes/Node-textContent.html: DocumentFragment with children set to "<b>xyz</b>"
-dom/nodes/Node-textContent.html: DocumentFragment with descendants set to "<b>xyz</b>"
-dom/nodes/Node-textContent.html: Element with children set to "d\\0e"
-dom/nodes/Node-textContent.html: Element with descendants set to "d\\0e"
-dom/nodes/Node-textContent.html: DocumentFragment with children set to "d\\0e"
-dom/nodes/Node-textContent.html: DocumentFragment with descendants set to "d\\0e"
-dom/nodes/Node-textContent.html: For a ProcessingInstruction, textContent should set the data
-dom/nodes/NodeList-Iterable.html: live NodeLists are for-of iterable and update appropriately
-dom/nodes/NodeList-live-mutations.window.html
-dom/nodes/NodeList-static-length-getter-tampered-1.html: NodeList (static collection) "length" getter tampered
-dom/nodes/NodeList-static-length-getter-tampered-2.html: NodeList (static collection) "length" getter tampered
-dom/nodes/NodeList-static-length-getter-tampered-3.html: NodeList (static collection) "length" getter tampered
-dom/nodes/NodeList-static-length-getter-tampered-indexOf-1.html: NodeList (static collection) "length" getter tampered (Array.prototype.indexOf)
-dom/nodes/NodeList-static-length-getter-tampered-indexOf-2.html: NodeList (static collection) "length" getter tampered (Array.prototype.indexOf)
-dom/nodes/NodeList-static-length-getter-tampered-indexOf-3.html: NodeList (static collection) "length" getter tampered (Array.prototype.indexOf)
-dom/nodes/ParentNode-children.html: ParentNode.children should be a live collection
-dom/nodes/ParentNode-properties.html: Document.children
-dom/nodes/ParentNode-properties.html: Element.children
-dom/nodes/ParentNode-properties.html: DocumentFragment.children
 dom/nodes/ParentNode-querySelector-All-xht.xht: Selectors-API Test Suite: XHTML
-dom/nodes/ParentNode-querySelector-All.html: Document.querySelectorAll returns NodeList instance
-dom/nodes/ParentNode-querySelector-All.html: Detached Element.querySelectorAll returns NodeList instance
-dom/nodes/ParentNode-querySelector-All.html: Fragment.querySelectorAll returns NodeList instance
-dom/nodes/ParentNode-querySelector-All.html: In-document Element.querySelectorAll returns NodeList instance
 dom/nodes/ParentNode-querySelector-All.html: Document.querySelectorAll no parameter
 dom/nodes/ParentNode-querySelector-All.html: Document.querySelector no parameter
 dom/nodes/ParentNode-querySelector-All.html: Detached Element.querySelectorAll no parameter
@@ -1602,8 +530,6 @@ dom/nodes/ParentNode-querySelector-All.html: Empty Element.querySelector: Undecl
 dom/nodes/ParentNode-querySelector-All.html: Empty Element.querySelectorAll: Undeclared namespace: ns|div
 dom/nodes/ParentNode-querySelector-All.html: Empty Element.querySelector: Undeclared namespace: :not(ns|div)
 dom/nodes/ParentNode-querySelector-All.html: Empty Element.querySelectorAll: Undeclared namespace: :not(ns|div)
-dom/nodes/ParentNode-querySelector-All.html: Document.querySelectorAll: Attribute value selector, matching align attribute with value, unclosed bracket: #attr-value [align="center"
-dom/nodes/ParentNode-querySelector-All.html: Document.querySelector: Attribute value selector, matching align attribute with value, unclosed bracket: #attr-value [align="center"
 dom/nodes/ParentNode-querySelector-All.html: Document.querySelectorAll: :target pseudo-class selector, matching the element referenced by the URL fragment identifier: :target
 dom/nodes/ParentNode-querySelector-All.html: Document.querySelector: :target pseudo-class selector, matching the element referenced by the URL fragment identifier: :target
 dom/nodes/ParentNode-querySelector-All.html: Document.querySelectorAll: :lang pseudo-class selector, matching inherited language: #pseudo-lang-div1:lang(en)
@@ -1612,82 +538,16 @@ dom/nodes/ParentNode-querySelector-All.html: Document.querySelectorAll: :lang ps
 dom/nodes/ParentNode-querySelector-All.html: Document.querySelector: :lang pseudo-class selector, matching specified language with exact value: #pseudo-lang-div2:lang(fr)
 dom/nodes/ParentNode-querySelector-All.html: Document.querySelectorAll: :lang pseudo-class selector, matching specified language with partial value: #pseudo-lang-div3:lang(en)
 dom/nodes/ParentNode-querySelector-All.html: Document.querySelector: :lang pseudo-class selector, matching specified language with partial value: #pseudo-lang-div3:lang(en)
-dom/nodes/ParentNode-querySelector-All.html: Document.querySelectorAll: :first-line pseudo-element (one-colon syntax) selector, not matching any elements: #pseudo-element:first-line
-dom/nodes/ParentNode-querySelector-All.html: Document.querySelector: :first-line pseudo-element (one-colon syntax) selector, not matching any elements: #pseudo-element:first-line
-dom/nodes/ParentNode-querySelector-All.html: Document.querySelectorAll: ::first-line pseudo-element (two-colon syntax) selector, not matching any elements: #pseudo-element::first-line
-dom/nodes/ParentNode-querySelector-All.html: Document.querySelector: ::first-line pseudo-element (two-colon syntax) selector, not matching any elements: #pseudo-element::first-line
-dom/nodes/ParentNode-querySelector-All.html: Document.querySelectorAll: :first-letter pseudo-element (one-colon syntax) selector, not matching any elements: #pseudo-element:first-letter
-dom/nodes/ParentNode-querySelector-All.html: Document.querySelector: :first-letter pseudo-element (one-colon syntax) selector, not matching any elements: #pseudo-element:first-letter
-dom/nodes/ParentNode-querySelector-All.html: Document.querySelectorAll: ::first-letter pseudo-element (two-colon syntax) selector, not matching any elements: #pseudo-element::first-letter
-dom/nodes/ParentNode-querySelector-All.html: Document.querySelector: ::first-letter pseudo-element (two-colon syntax) selector, not matching any elements: #pseudo-element::first-letter
-dom/nodes/ParentNode-querySelector-All.html: Document.querySelectorAll: :before pseudo-element (one-colon syntax) selector, not matching any elements: #pseudo-element:before
-dom/nodes/ParentNode-querySelector-All.html: Document.querySelector: :before pseudo-element (one-colon syntax) selector, not matching any elements: #pseudo-element:before
-dom/nodes/ParentNode-querySelector-All.html: Document.querySelectorAll: ::before pseudo-element (two-colon syntax) selector, not matching any elements: #pseudo-element::before
-dom/nodes/ParentNode-querySelector-All.html: Document.querySelector: ::before pseudo-element (two-colon syntax) selector, not matching any elements: #pseudo-element::before
-dom/nodes/ParentNode-querySelector-All.html: Document.querySelectorAll: :after pseudo-element (one-colon syntax) selector, not matching any elements: #pseudo-element:after
-dom/nodes/ParentNode-querySelector-All.html: Document.querySelector: :after pseudo-element (one-colon syntax) selector, not matching any elements: #pseudo-element:after
-dom/nodes/ParentNode-querySelector-All.html: Document.querySelectorAll: ::after pseudo-element (two-colon syntax) selector, not matching any elements: #pseudo-element::after
-dom/nodes/ParentNode-querySelector-All.html: Document.querySelector: ::after pseudo-element (two-colon syntax) selector, not matching any elements: #pseudo-element::after
-dom/nodes/ParentNode-querySelector-All.html: Document.querySelectorAll: Slotted selector: ::slotted(foo)
-dom/nodes/ParentNode-querySelector-All.html: Document.querySelector: Slotted selector: ::slotted(foo)
-dom/nodes/ParentNode-querySelector-All.html: Document.querySelectorAll: Slotted selector (no matching closing paren): ::slotted(foo
-dom/nodes/ParentNode-querySelector-All.html: Document.querySelector: Slotted selector (no matching closing paren): ::slotted(foo
-dom/nodes/ParentNode-querySelector-All.html: Detached Element.querySelectorAll: Attribute value selector, matching align attribute with value, unclosed bracket: #attr-value [align="center"
-dom/nodes/ParentNode-querySelector-All.html: Detached Element.querySelector: Attribute value selector, matching align attribute with value, unclosed bracket: #attr-value [align="center"
 dom/nodes/ParentNode-querySelector-All.html: Detached Element.querySelectorAll: :lang pseudo-class selector, matching specified language with exact value: #pseudo-lang-div2:lang(fr)
 dom/nodes/ParentNode-querySelector-All.html: Detached Element.querySelector: :lang pseudo-class selector, matching specified language with exact value: #pseudo-lang-div2:lang(fr)
 dom/nodes/ParentNode-querySelector-All.html: Detached Element.querySelectorAll: :lang pseudo-class selector, matching specified language with partial value: #pseudo-lang-div3:lang(en)
 dom/nodes/ParentNode-querySelector-All.html: Detached Element.querySelector: :lang pseudo-class selector, matching specified language with partial value: #pseudo-lang-div3:lang(en)
-dom/nodes/ParentNode-querySelector-All.html: Detached Element.querySelectorAll: :first-line pseudo-element (one-colon syntax) selector, not matching any elements: #pseudo-element:first-line
-dom/nodes/ParentNode-querySelector-All.html: Detached Element.querySelector: :first-line pseudo-element (one-colon syntax) selector, not matching any elements: #pseudo-element:first-line
-dom/nodes/ParentNode-querySelector-All.html: Detached Element.querySelectorAll: ::first-line pseudo-element (two-colon syntax) selector, not matching any elements: #pseudo-element::first-line
-dom/nodes/ParentNode-querySelector-All.html: Detached Element.querySelector: ::first-line pseudo-element (two-colon syntax) selector, not matching any elements: #pseudo-element::first-line
-dom/nodes/ParentNode-querySelector-All.html: Detached Element.querySelectorAll: :first-letter pseudo-element (one-colon syntax) selector, not matching any elements: #pseudo-element:first-letter
-dom/nodes/ParentNode-querySelector-All.html: Detached Element.querySelector: :first-letter pseudo-element (one-colon syntax) selector, not matching any elements: #pseudo-element:first-letter
-dom/nodes/ParentNode-querySelector-All.html: Detached Element.querySelectorAll: ::first-letter pseudo-element (two-colon syntax) selector, not matching any elements: #pseudo-element::first-letter
-dom/nodes/ParentNode-querySelector-All.html: Detached Element.querySelector: ::first-letter pseudo-element (two-colon syntax) selector, not matching any elements: #pseudo-element::first-letter
-dom/nodes/ParentNode-querySelector-All.html: Detached Element.querySelectorAll: :before pseudo-element (one-colon syntax) selector, not matching any elements: #pseudo-element:before
-dom/nodes/ParentNode-querySelector-All.html: Detached Element.querySelector: :before pseudo-element (one-colon syntax) selector, not matching any elements: #pseudo-element:before
-dom/nodes/ParentNode-querySelector-All.html: Detached Element.querySelectorAll: ::before pseudo-element (two-colon syntax) selector, not matching any elements: #pseudo-element::before
-dom/nodes/ParentNode-querySelector-All.html: Detached Element.querySelector: ::before pseudo-element (two-colon syntax) selector, not matching any elements: #pseudo-element::before
-dom/nodes/ParentNode-querySelector-All.html: Detached Element.querySelectorAll: :after pseudo-element (one-colon syntax) selector, not matching any elements: #pseudo-element:after
-dom/nodes/ParentNode-querySelector-All.html: Detached Element.querySelector: :after pseudo-element (one-colon syntax) selector, not matching any elements: #pseudo-element:after
-dom/nodes/ParentNode-querySelector-All.html: Detached Element.querySelectorAll: ::after pseudo-element (two-colon syntax) selector, not matching any elements: #pseudo-element::after
-dom/nodes/ParentNode-querySelector-All.html: Detached Element.querySelector: ::after pseudo-element (two-colon syntax) selector, not matching any elements: #pseudo-element::after
-dom/nodes/ParentNode-querySelector-All.html: Detached Element.querySelectorAll: Slotted selector: ::slotted(foo)
-dom/nodes/ParentNode-querySelector-All.html: Detached Element.querySelector: Slotted selector: ::slotted(foo)
-dom/nodes/ParentNode-querySelector-All.html: Detached Element.querySelectorAll: Slotted selector (no matching closing paren): ::slotted(foo
-dom/nodes/ParentNode-querySelector-All.html: Detached Element.querySelector: Slotted selector (no matching closing paren): ::slotted(foo
-dom/nodes/ParentNode-querySelector-All.html: Fragment.querySelectorAll: Attribute value selector, matching align attribute with value, unclosed bracket: #attr-value [align="center"
-dom/nodes/ParentNode-querySelector-All.html: Fragment.querySelector: Attribute value selector, matching align attribute with value, unclosed bracket: #attr-value [align="center"
 dom/nodes/ParentNode-querySelector-All.html: Fragment.querySelectorAll: :root pseudo-class selector, not matching document root element: :root
 dom/nodes/ParentNode-querySelector-All.html: Fragment.querySelector: :root pseudo-class selector, not matching document root element: :root
 dom/nodes/ParentNode-querySelector-All.html: Fragment.querySelectorAll: :lang pseudo-class selector, matching specified language with exact value: #pseudo-lang-div2:lang(fr)
 dom/nodes/ParentNode-querySelector-All.html: Fragment.querySelector: :lang pseudo-class selector, matching specified language with exact value: #pseudo-lang-div2:lang(fr)
 dom/nodes/ParentNode-querySelector-All.html: Fragment.querySelectorAll: :lang pseudo-class selector, matching specified language with partial value: #pseudo-lang-div3:lang(en)
 dom/nodes/ParentNode-querySelector-All.html: Fragment.querySelector: :lang pseudo-class selector, matching specified language with partial value: #pseudo-lang-div3:lang(en)
-dom/nodes/ParentNode-querySelector-All.html: Fragment.querySelectorAll: :first-line pseudo-element (one-colon syntax) selector, not matching any elements: #pseudo-element:first-line
-dom/nodes/ParentNode-querySelector-All.html: Fragment.querySelector: :first-line pseudo-element (one-colon syntax) selector, not matching any elements: #pseudo-element:first-line
-dom/nodes/ParentNode-querySelector-All.html: Fragment.querySelectorAll: ::first-line pseudo-element (two-colon syntax) selector, not matching any elements: #pseudo-element::first-line
-dom/nodes/ParentNode-querySelector-All.html: Fragment.querySelector: ::first-line pseudo-element (two-colon syntax) selector, not matching any elements: #pseudo-element::first-line
-dom/nodes/ParentNode-querySelector-All.html: Fragment.querySelectorAll: :first-letter pseudo-element (one-colon syntax) selector, not matching any elements: #pseudo-element:first-letter
-dom/nodes/ParentNode-querySelector-All.html: Fragment.querySelector: :first-letter pseudo-element (one-colon syntax) selector, not matching any elements: #pseudo-element:first-letter
-dom/nodes/ParentNode-querySelector-All.html: Fragment.querySelectorAll: ::first-letter pseudo-element (two-colon syntax) selector, not matching any elements: #pseudo-element::first-letter
-dom/nodes/ParentNode-querySelector-All.html: Fragment.querySelector: ::first-letter pseudo-element (two-colon syntax) selector, not matching any elements: #pseudo-element::first-letter
-dom/nodes/ParentNode-querySelector-All.html: Fragment.querySelectorAll: :before pseudo-element (one-colon syntax) selector, not matching any elements: #pseudo-element:before
-dom/nodes/ParentNode-querySelector-All.html: Fragment.querySelector: :before pseudo-element (one-colon syntax) selector, not matching any elements: #pseudo-element:before
-dom/nodes/ParentNode-querySelector-All.html: Fragment.querySelectorAll: ::before pseudo-element (two-colon syntax) selector, not matching any elements: #pseudo-element::before
-dom/nodes/ParentNode-querySelector-All.html: Fragment.querySelector: ::before pseudo-element (two-colon syntax) selector, not matching any elements: #pseudo-element::before
-dom/nodes/ParentNode-querySelector-All.html: Fragment.querySelectorAll: :after pseudo-element (one-colon syntax) selector, not matching any elements: #pseudo-element:after
-dom/nodes/ParentNode-querySelector-All.html: Fragment.querySelector: :after pseudo-element (one-colon syntax) selector, not matching any elements: #pseudo-element:after
-dom/nodes/ParentNode-querySelector-All.html: Fragment.querySelectorAll: ::after pseudo-element (two-colon syntax) selector, not matching any elements: #pseudo-element::after
-dom/nodes/ParentNode-querySelector-All.html: Fragment.querySelector: ::after pseudo-element (two-colon syntax) selector, not matching any elements: #pseudo-element::after
-dom/nodes/ParentNode-querySelector-All.html: Fragment.querySelectorAll: Slotted selector: ::slotted(foo)
-dom/nodes/ParentNode-querySelector-All.html: Fragment.querySelector: Slotted selector: ::slotted(foo)
-dom/nodes/ParentNode-querySelector-All.html: Fragment.querySelectorAll: Slotted selector (no matching closing paren): ::slotted(foo
-dom/nodes/ParentNode-querySelector-All.html: Fragment.querySelector: Slotted selector (no matching closing paren): ::slotted(foo
-dom/nodes/ParentNode-querySelector-All.html: In-document Element.querySelectorAll: Attribute value selector, matching align attribute with value, unclosed bracket: #attr-value [align="center"
-dom/nodes/ParentNode-querySelector-All.html: In-document Element.querySelector: Attribute value selector, matching align attribute with value, unclosed bracket: #attr-value [align="center"
 dom/nodes/ParentNode-querySelector-All.html: In-document Element.querySelectorAll: :target pseudo-class selector, matching the element referenced by the URL fragment identifier: :target
 dom/nodes/ParentNode-querySelector-All.html: In-document Element.querySelector: :target pseudo-class selector, matching the element referenced by the URL fragment identifier: :target
 dom/nodes/ParentNode-querySelector-All.html: In-document Element.querySelectorAll: :lang pseudo-class selector, matching inherited language: #pseudo-lang-div1:lang(en)
@@ -1696,26 +556,6 @@ dom/nodes/ParentNode-querySelector-All.html: In-document Element.querySelectorAl
 dom/nodes/ParentNode-querySelector-All.html: In-document Element.querySelector: :lang pseudo-class selector, matching specified language with exact value: #pseudo-lang-div2:lang(fr)
 dom/nodes/ParentNode-querySelector-All.html: In-document Element.querySelectorAll: :lang pseudo-class selector, matching specified language with partial value: #pseudo-lang-div3:lang(en)
 dom/nodes/ParentNode-querySelector-All.html: In-document Element.querySelector: :lang pseudo-class selector, matching specified language with partial value: #pseudo-lang-div3:lang(en)
-dom/nodes/ParentNode-querySelector-All.html: In-document Element.querySelectorAll: :first-line pseudo-element (one-colon syntax) selector, not matching any elements: #pseudo-element:first-line
-dom/nodes/ParentNode-querySelector-All.html: In-document Element.querySelector: :first-line pseudo-element (one-colon syntax) selector, not matching any elements: #pseudo-element:first-line
-dom/nodes/ParentNode-querySelector-All.html: In-document Element.querySelectorAll: ::first-line pseudo-element (two-colon syntax) selector, not matching any elements: #pseudo-element::first-line
-dom/nodes/ParentNode-querySelector-All.html: In-document Element.querySelector: ::first-line pseudo-element (two-colon syntax) selector, not matching any elements: #pseudo-element::first-line
-dom/nodes/ParentNode-querySelector-All.html: In-document Element.querySelectorAll: :first-letter pseudo-element (one-colon syntax) selector, not matching any elements: #pseudo-element:first-letter
-dom/nodes/ParentNode-querySelector-All.html: In-document Element.querySelector: :first-letter pseudo-element (one-colon syntax) selector, not matching any elements: #pseudo-element:first-letter
-dom/nodes/ParentNode-querySelector-All.html: In-document Element.querySelectorAll: ::first-letter pseudo-element (two-colon syntax) selector, not matching any elements: #pseudo-element::first-letter
-dom/nodes/ParentNode-querySelector-All.html: In-document Element.querySelector: ::first-letter pseudo-element (two-colon syntax) selector, not matching any elements: #pseudo-element::first-letter
-dom/nodes/ParentNode-querySelector-All.html: In-document Element.querySelectorAll: :before pseudo-element (one-colon syntax) selector, not matching any elements: #pseudo-element:before
-dom/nodes/ParentNode-querySelector-All.html: In-document Element.querySelector: :before pseudo-element (one-colon syntax) selector, not matching any elements: #pseudo-element:before
-dom/nodes/ParentNode-querySelector-All.html: In-document Element.querySelectorAll: ::before pseudo-element (two-colon syntax) selector, not matching any elements: #pseudo-element::before
-dom/nodes/ParentNode-querySelector-All.html: In-document Element.querySelector: ::before pseudo-element (two-colon syntax) selector, not matching any elements: #pseudo-element::before
-dom/nodes/ParentNode-querySelector-All.html: In-document Element.querySelectorAll: :after pseudo-element (one-colon syntax) selector, not matching any elements: #pseudo-element:after
-dom/nodes/ParentNode-querySelector-All.html: In-document Element.querySelector: :after pseudo-element (one-colon syntax) selector, not matching any elements: #pseudo-element:after
-dom/nodes/ParentNode-querySelector-All.html: In-document Element.querySelectorAll: ::after pseudo-element (two-colon syntax) selector, not matching any elements: #pseudo-element::after
-dom/nodes/ParentNode-querySelector-All.html: In-document Element.querySelector: ::after pseudo-element (two-colon syntax) selector, not matching any elements: #pseudo-element::after
-dom/nodes/ParentNode-querySelector-All.html: In-document Element.querySelectorAll: Slotted selector: ::slotted(foo)
-dom/nodes/ParentNode-querySelector-All.html: In-document Element.querySelector: Slotted selector: ::slotted(foo)
-dom/nodes/ParentNode-querySelector-All.html: In-document Element.querySelectorAll: Slotted selector (no matching closing paren): ::slotted(foo
-dom/nodes/ParentNode-querySelector-All.html: In-document Element.querySelector: Slotted selector (no matching closing paren): ::slotted(foo
 dom/nodes/ParentNode-querySelector-escapes.html: "\\ud83dsurrogateFirst" should never match with "#\\\\d83d surrogateFirst"
 dom/nodes/ParentNode-querySelector-escapes.html: "surrogateSecond\\udd11" should never match with "#surrogateSecond\\\\dd11"
 dom/nodes/ParentNode-querySelector-escapes.html: " " should match with "# "
@@ -1731,296 +571,40 @@ dom/nodes/ParentNode-querySelector-shadowroot-nth-child.html: div:nth-child(2) s
 dom/nodes/ParentNode-replaceChildren.html
 dom/nodes/ProcessingInstruction-escapes-1.xhtml: ProcessingInstruction numeric escapes
 dom/nodes/ProcessingInstruction-literal-2.xhtml: ProcessingInstruction literals
-dom/nodes/SameObject-collections.window.html: ParentNode.children is [SameObject] (on Document)
-dom/nodes/SameObject-collections.window.html: ParentNode.children is [SameObject] (on DocumentFragment)
-dom/nodes/SameObject-collections.window.html: ParentNode.children is [SameObject] (on Element)
 dom/nodes/SameObject-collections.window.html: HTMLTableElement.rows is [SameObject]
 dom/nodes/SameObject-collections.window.html: HTMLTableSectionElement.rows is [SameObject]
 dom/nodes/Text-constructor.html: new Text() should get the correct ownerDocument across globals
-dom/nodes/adoption.window.html
-dom/nodes/append-on-Document.html: Document.append() with only one element as an argument, on a Document having one child.
-dom/nodes/append-on-Document.html: Document.append() with text as an argument, on a Document having no child.
-dom/nodes/append-on-Document.html: Document.append() with two elements as the argument, on a Document having no child.
+dom/nodes/adoption.window.html: appendChild() and DocumentFragment with host
+dom/nodes/adoption.window.html: adoptNode() and DocumentFragment with host
+dom/nodes/adoption.window.html: appendChild() and ShadowRoot
+dom/nodes/adoption.window.html: adoptNode() and ShadowRoot
 dom/nodes/attach-shadow-realm-after-adoption.html: attachShadow() on an adopted built-in host: shadow root uses the node document realm
 dom/nodes/attach-shadow-realm-after-adoption.html: attachShadow() on an adopted custom element host: shadow root uses the node document realm
 dom/nodes/attach-shadow-realm-after-adoption.html: attachShadow() invoked via another realm's method uses the node document realm
-dom/nodes/attributes-namednodemap-cross-document.window.html
-dom/nodes/attributes-namednodemap.html: setNamedItem and removeNamedItem on `attributes` should add and remove fields from `attributes`
-dom/nodes/attributes-namednodemap.html: setNamedItem and removeNamedItem on `attributes` should not interfere with existing method names
-dom/nodes/attributes-namednodemap.html: setting an attribute should not overwrite the methods of an `NamedNodeMap` object
-dom/nodes/attributes-namednodemap.html: setting an attribute should not overwrite the length property of an `NamedNodeMap` object
-dom/nodes/attributes.html: When qualifiedName does not match the Name production, an INVALID_CHARACTER_ERR exception is to be thrown. (toggleAttribute)
-dom/nodes/attributes.html: toggleAttribute should lowercase its name argument (upper case attribute)
-dom/nodes/attributes.html: toggleAttribute should lowercase its name argument (mixed case attribute)
-dom/nodes/attributes.html: Basic functionality should be intact. (toggleAttribute)
-dom/nodes/attributes.html: toggleAttribute should not change the order of previously set attributes.
-dom/nodes/attributes.html: toggleAttribute should set the first attribute with the given name
-dom/nodes/attributes.html: toggleAttribute should set the attribute with the given qualified name
-dom/nodes/attributes.html: setAttribute should lowercase its name argument (upper case attribute)
-dom/nodes/attributes.html: setAttribute should lowercase its name argument (mixed case attribute)
-dom/nodes/attributes.html: Basic functionality should be intact.
-dom/nodes/attributes.html: setAttribute should not change the order of previously set attributes.
-dom/nodes/attributes.html: setAttribute should set the first attribute with the given name
-dom/nodes/attributes.html: setAttribute should set the attribute with the given qualified name
-dom/nodes/attributes.html: null and the empty string should result in a null namespace.
-dom/nodes/attributes.html: A namespace is required to use a prefix.
-dom/nodes/attributes.html: The xml prefix should not be allowed for arbitrary namespaces
-dom/nodes/attributes.html: XML-namespaced attributes don't need an xml prefix
-dom/nodes/attributes.html: The xmlns prefix should not be allowed for arbitrary namespaces
-dom/nodes/attributes.html: The xmlns qualified name should not be allowed for arbitrary namespaces
-dom/nodes/attributes.html: xmlns should be allowed as local name
-dom/nodes/attributes.html: The XMLNS namespace should require xmlns as prefix or qualified name
-dom/nodes/attributes.html: xmlns should be allowed as prefix in the XMLNS namespace
-dom/nodes/attributes.html: xmlns should be allowed as qualified name in the XMLNS namespace
-dom/nodes/attributes.html: Setting the same attribute with another prefix should not change the prefix
-dom/nodes/attributes.html: Attributes should work in document fragments.
-dom/nodes/attributes.html: Attribute values should not be parsed.
-dom/nodes/attributes.html: Specified attributes should be accessible.
-dom/nodes/attributes.html: Entities in attributes should have been expanded while parsing.
-dom/nodes/attributes.html: First set attribute is returned by getAttribute
-dom/nodes/attributes.html: Only lowercase attributes are returned on HTML elements (upper case attribute)
-dom/nodes/attributes.html: Only lowercase attributes are returned on HTML elements (mixed case attribute)
-dom/nodes/attributes.html: First set attribute is returned with mapped attribute set first
-dom/nodes/attributes.html: First set attribute is returned with mapped attribute set later
-dom/nodes/attributes.html: Non-HTML element with upper-case attribute
-dom/nodes/attributes.html: Attribute with prefix in local name
-dom/nodes/attributes.html: Attribute loses its owner when removed
-dom/nodes/attributes.html: Basic functionality of getAttributeNode/getAttributeNodeNS
-dom/nodes/attributes.html: Basic functionality of setAttributeNode
-dom/nodes/attributes.html: setAttributeNode should distinguish attributes with same local name and different namespaces
-dom/nodes/attributes.html: setAttributeNode doesn't have case-insensitivity even with an HTMLElement 1
-dom/nodes/attributes.html: setAttributeNode doesn't have case-insensitivity even with an HTMLElement 2
-dom/nodes/attributes.html: setAttributeNode doesn't have case-insensitivity even with an HTMLElement 3
-dom/nodes/attributes.html: Basic functionality of setAttributeNodeNS
-dom/nodes/attributes.html: If attr’s element is neither null nor element, throw an InUseAttributeError.
-dom/nodes/attributes.html: Replacing an attr by itself
-dom/nodes/attributes.html: Basic functionality of removeAttributeNode
-dom/nodes/attributes.html: setAttributeNode on bound attribute should throw InUseAttributeError
-dom/nodes/attributes.html: setAttributeNode, if it fires mutation events, should fire one with the new node when resetting an existing attribute (outer shell)
-dom/nodes/attributes.html: setAttributeNode called with an Attr that has the same name as an existing one should not change attribute order
-dom/nodes/attributes.html: getAttributeNames tests
-dom/nodes/attributes.html: Own property correctness with basic attributes
-dom/nodes/attributes.html: Own property correctness with non-namespaced attribute before same-name namespaced one
-dom/nodes/attributes.html: Own property correctness with namespaced attribute before same-name non-namespaced one
-dom/nodes/attributes.html: Own property correctness with two namespaced attributes with the same name-with-prefix
 dom/nodes/attributes.html: Own property names should only include all-lowercase qualified names for an HTML element in an HTML document
-dom/nodes/attributes.html: Own property names should include all qualified names for a non-HTML element in an HTML document
-dom/nodes/attributes.html: Own property names should include all qualified names for an HTML element in a non-HTML document
-dom/nodes/case.html: getElementsByTagName abc
 dom/nodes/case.html: getElementsByTagName Abc
 dom/nodes/case.html: getElementsByTagName ABC
-dom/nodes/case.html: getElementsByTagName ä
-dom/nodes/case.html: createElement Ä
-dom/nodes/case.html: setAttribute Ä
-dom/nodes/case.html: getElementsByTagName Ä
-dom/nodes/case.html: createElementNS http://www.w3.org/1999/xhtml,abc,abc
-dom/nodes/case.html: setAttributeNS http://www.w3.org/1999/xhtml,abc,abc
-dom/nodes/case.html: createElementNS http://www.w3.org/1999/xhtml,abc,Abc
-dom/nodes/case.html: setAttributeNS http://www.w3.org/1999/xhtml,abc,Abc
-dom/nodes/case.html: getAttributeNS http://www.w3.org/1999/xhtml,abc,Abc
-dom/nodes/case.html: createElementNS http://www.w3.org/1999/xhtml,abc,ABC
-dom/nodes/case.html: setAttributeNS http://www.w3.org/1999/xhtml,abc,ABC
-dom/nodes/case.html: getAttributeNS http://www.w3.org/1999/xhtml,abc,ABC
-dom/nodes/case.html: createElementNS http://www.w3.org/1999/xhtml,abc,ä
-dom/nodes/case.html: setAttributeNS http://www.w3.org/1999/xhtml,abc,ä
-dom/nodes/case.html: createElementNS http://www.w3.org/1999/xhtml,abc,Ä
-dom/nodes/case.html: setAttributeNS http://www.w3.org/1999/xhtml,abc,Ä
-dom/nodes/case.html: createElementNS http://www.w3.org/1999/xhtml,Abc,abc
-dom/nodes/case.html: setAttributeNS http://www.w3.org/1999/xhtml,Abc,abc
-dom/nodes/case.html: createElementNS http://www.w3.org/1999/xhtml,Abc,Abc
-dom/nodes/case.html: setAttributeNS http://www.w3.org/1999/xhtml,Abc,Abc
-dom/nodes/case.html: getAttributeNS http://www.w3.org/1999/xhtml,Abc,Abc
-dom/nodes/case.html: createElementNS http://www.w3.org/1999/xhtml,Abc,ABC
-dom/nodes/case.html: setAttributeNS http://www.w3.org/1999/xhtml,Abc,ABC
-dom/nodes/case.html: getAttributeNS http://www.w3.org/1999/xhtml,Abc,ABC
-dom/nodes/case.html: createElementNS http://www.w3.org/1999/xhtml,Abc,ä
-dom/nodes/case.html: setAttributeNS http://www.w3.org/1999/xhtml,Abc,ä
-dom/nodes/case.html: createElementNS http://www.w3.org/1999/xhtml,Abc,Ä
-dom/nodes/case.html: setAttributeNS http://www.w3.org/1999/xhtml,Abc,Ä
-dom/nodes/case.html: createElementNS http://www.w3.org/1999/xhtml,ABC,abc
-dom/nodes/case.html: setAttributeNS http://www.w3.org/1999/xhtml,ABC,abc
-dom/nodes/case.html: createElementNS http://www.w3.org/1999/xhtml,ABC,Abc
-dom/nodes/case.html: setAttributeNS http://www.w3.org/1999/xhtml,ABC,Abc
-dom/nodes/case.html: getAttributeNS http://www.w3.org/1999/xhtml,ABC,Abc
-dom/nodes/case.html: createElementNS http://www.w3.org/1999/xhtml,ABC,ABC
-dom/nodes/case.html: setAttributeNS http://www.w3.org/1999/xhtml,ABC,ABC
-dom/nodes/case.html: getAttributeNS http://www.w3.org/1999/xhtml,ABC,ABC
-dom/nodes/case.html: createElementNS http://www.w3.org/1999/xhtml,ABC,ä
-dom/nodes/case.html: setAttributeNS http://www.w3.org/1999/xhtml,ABC,ä
-dom/nodes/case.html: createElementNS http://www.w3.org/1999/xhtml,ABC,Ä
-dom/nodes/case.html: setAttributeNS http://www.w3.org/1999/xhtml,ABC,Ä
-dom/nodes/case.html: createElementNS http://www.w3.org/1999/xhtml,ä,abc
-dom/nodes/case.html: setAttributeNS http://www.w3.org/1999/xhtml,ä,abc
-dom/nodes/case.html: createElementNS http://www.w3.org/1999/xhtml,ä,Abc
-dom/nodes/case.html: setAttributeNS http://www.w3.org/1999/xhtml,ä,Abc
-dom/nodes/case.html: getAttributeNS http://www.w3.org/1999/xhtml,ä,Abc
-dom/nodes/case.html: createElementNS http://www.w3.org/1999/xhtml,ä,ABC
-dom/nodes/case.html: setAttributeNS http://www.w3.org/1999/xhtml,ä,ABC
-dom/nodes/case.html: getAttributeNS http://www.w3.org/1999/xhtml,ä,ABC
-dom/nodes/case.html: createElementNS http://www.w3.org/1999/xhtml,ä,ä
-dom/nodes/case.html: setAttributeNS http://www.w3.org/1999/xhtml,ä,ä
-dom/nodes/case.html: createElementNS http://www.w3.org/1999/xhtml,ä,Ä
-dom/nodes/case.html: setAttributeNS http://www.w3.org/1999/xhtml,ä,Ä
-dom/nodes/case.html: createElementNS http://www.w3.org/1999/xhtml,Ä,abc
-dom/nodes/case.html: setAttributeNS http://www.w3.org/1999/xhtml,Ä,abc
-dom/nodes/case.html: createElementNS http://www.w3.org/1999/xhtml,Ä,Abc
-dom/nodes/case.html: setAttributeNS http://www.w3.org/1999/xhtml,Ä,Abc
-dom/nodes/case.html: getAttributeNS http://www.w3.org/1999/xhtml,Ä,Abc
-dom/nodes/case.html: createElementNS http://www.w3.org/1999/xhtml,Ä,ABC
-dom/nodes/case.html: setAttributeNS http://www.w3.org/1999/xhtml,Ä,ABC
-dom/nodes/case.html: getAttributeNS http://www.w3.org/1999/xhtml,Ä,ABC
-dom/nodes/case.html: createElementNS http://www.w3.org/1999/xhtml,Ä,ä
-dom/nodes/case.html: setAttributeNS http://www.w3.org/1999/xhtml,Ä,ä
-dom/nodes/case.html: createElementNS http://www.w3.org/1999/xhtml,Ä,Ä
-dom/nodes/case.html: setAttributeNS http://www.w3.org/1999/xhtml,Ä,Ä
-dom/nodes/case.html: setAttributeNS http://www.w3.org/2000/svg,abc,abc
-dom/nodes/case.html: setAttributeNS http://www.w3.org/2000/svg,abc,Abc
-dom/nodes/case.html: getAttributeNS http://www.w3.org/2000/svg,abc,Abc
-dom/nodes/case.html: setAttributeNS http://www.w3.org/2000/svg,abc,ABC
-dom/nodes/case.html: getAttributeNS http://www.w3.org/2000/svg,abc,ABC
-dom/nodes/case.html: setAttributeNS http://www.w3.org/2000/svg,abc,ä
-dom/nodes/case.html: setAttributeNS http://www.w3.org/2000/svg,abc,Ä
-dom/nodes/case.html: setAttributeNS http://www.w3.org/2000/svg,Abc,abc
-dom/nodes/case.html: setAttributeNS http://www.w3.org/2000/svg,Abc,Abc
-dom/nodes/case.html: getAttributeNS http://www.w3.org/2000/svg,Abc,Abc
-dom/nodes/case.html: setAttributeNS http://www.w3.org/2000/svg,Abc,ABC
-dom/nodes/case.html: getAttributeNS http://www.w3.org/2000/svg,Abc,ABC
-dom/nodes/case.html: setAttributeNS http://www.w3.org/2000/svg,Abc,ä
-dom/nodes/case.html: setAttributeNS http://www.w3.org/2000/svg,Abc,Ä
-dom/nodes/case.html: setAttributeNS http://www.w3.org/2000/svg,ABC,abc
-dom/nodes/case.html: setAttributeNS http://www.w3.org/2000/svg,ABC,Abc
-dom/nodes/case.html: getAttributeNS http://www.w3.org/2000/svg,ABC,Abc
-dom/nodes/case.html: setAttributeNS http://www.w3.org/2000/svg,ABC,ABC
-dom/nodes/case.html: getAttributeNS http://www.w3.org/2000/svg,ABC,ABC
-dom/nodes/case.html: setAttributeNS http://www.w3.org/2000/svg,ABC,ä
-dom/nodes/case.html: setAttributeNS http://www.w3.org/2000/svg,ABC,Ä
-dom/nodes/case.html: setAttributeNS http://www.w3.org/2000/svg,ä,abc
-dom/nodes/case.html: setAttributeNS http://www.w3.org/2000/svg,ä,Abc
-dom/nodes/case.html: getAttributeNS http://www.w3.org/2000/svg,ä,Abc
-dom/nodes/case.html: setAttributeNS http://www.w3.org/2000/svg,ä,ABC
-dom/nodes/case.html: getAttributeNS http://www.w3.org/2000/svg,ä,ABC
-dom/nodes/case.html: setAttributeNS http://www.w3.org/2000/svg,ä,ä
-dom/nodes/case.html: setAttributeNS http://www.w3.org/2000/svg,ä,Ä
-dom/nodes/case.html: setAttributeNS http://www.w3.org/2000/svg,Ä,abc
-dom/nodes/case.html: setAttributeNS http://www.w3.org/2000/svg,Ä,Abc
-dom/nodes/case.html: getAttributeNS http://www.w3.org/2000/svg,Ä,Abc
-dom/nodes/case.html: setAttributeNS http://www.w3.org/2000/svg,Ä,ABC
-dom/nodes/case.html: getAttributeNS http://www.w3.org/2000/svg,Ä,ABC
-dom/nodes/case.html: setAttributeNS http://www.w3.org/2000/svg,Ä,ä
-dom/nodes/case.html: setAttributeNS http://www.w3.org/2000/svg,Ä,Ä
-dom/nodes/case.html: setAttributeNS http://FOO,abc,abc
-dom/nodes/case.html: setAttributeNS http://FOO,abc,Abc
-dom/nodes/case.html: getAttributeNS http://FOO,abc,Abc
-dom/nodes/case.html: setAttributeNS http://FOO,abc,ABC
-dom/nodes/case.html: getAttributeNS http://FOO,abc,ABC
-dom/nodes/case.html: setAttributeNS http://FOO,abc,ä
-dom/nodes/case.html: setAttributeNS http://FOO,abc,Ä
-dom/nodes/case.html: setAttributeNS http://FOO,Abc,abc
-dom/nodes/case.html: setAttributeNS http://FOO,Abc,Abc
-dom/nodes/case.html: getAttributeNS http://FOO,Abc,Abc
-dom/nodes/case.html: setAttributeNS http://FOO,Abc,ABC
-dom/nodes/case.html: getAttributeNS http://FOO,Abc,ABC
-dom/nodes/case.html: setAttributeNS http://FOO,Abc,ä
-dom/nodes/case.html: setAttributeNS http://FOO,Abc,Ä
-dom/nodes/case.html: setAttributeNS http://FOO,ABC,abc
-dom/nodes/case.html: setAttributeNS http://FOO,ABC,Abc
-dom/nodes/case.html: getAttributeNS http://FOO,ABC,Abc
-dom/nodes/case.html: setAttributeNS http://FOO,ABC,ABC
-dom/nodes/case.html: getAttributeNS http://FOO,ABC,ABC
-dom/nodes/case.html: setAttributeNS http://FOO,ABC,ä
-dom/nodes/case.html: setAttributeNS http://FOO,ABC,Ä
-dom/nodes/case.html: setAttributeNS http://FOO,ä,abc
-dom/nodes/case.html: setAttributeNS http://FOO,ä,Abc
-dom/nodes/case.html: getAttributeNS http://FOO,ä,Abc
-dom/nodes/case.html: setAttributeNS http://FOO,ä,ABC
-dom/nodes/case.html: getAttributeNS http://FOO,ä,ABC
-dom/nodes/case.html: setAttributeNS http://FOO,ä,ä
-dom/nodes/case.html: setAttributeNS http://FOO,ä,Ä
-dom/nodes/case.html: setAttributeNS http://FOO,Ä,abc
-dom/nodes/case.html: setAttributeNS http://FOO,Ä,Abc
-dom/nodes/case.html: getAttributeNS http://FOO,Ä,Abc
-dom/nodes/case.html: setAttributeNS http://FOO,Ä,ABC
-dom/nodes/case.html: getAttributeNS http://FOO,Ä,ABC
-dom/nodes/case.html: setAttributeNS http://FOO,Ä,ä
-dom/nodes/case.html: setAttributeNS http://FOO,Ä,Ä
-dom/nodes/case.html: getElementsByTagNameNS ,abc
-dom/nodes/case.html: getElementsByTagNameNS ,Abc
-dom/nodes/case.html: getElementsByTagNameNS ,ABC
-dom/nodes/case.html: getElementsByTagNameNS ,ä
-dom/nodes/case.html: getElementsByTagNameNS ,Ä
-dom/nodes/case.html: getElementsByTagNameNS http://www.w3.org/1999/xhtml,abc
-dom/nodes/case.html: getElementsByTagNameNS http://www.w3.org/1999/xhtml,Abc
-dom/nodes/case.html: getElementsByTagNameNS http://www.w3.org/1999/xhtml,ABC
-dom/nodes/case.html: getElementsByTagNameNS http://www.w3.org/1999/xhtml,ä
-dom/nodes/case.html: getElementsByTagNameNS http://www.w3.org/1999/xhtml,Ä
-dom/nodes/case.html: getElementsByTagNameNS http://www.w3.org/2000/svg,abc
-dom/nodes/case.html: getElementsByTagNameNS http://www.w3.org/2000/svg,Abc
-dom/nodes/case.html: getElementsByTagNameNS http://www.w3.org/2000/svg,ABC
-dom/nodes/case.html: getElementsByTagNameNS http://www.w3.org/2000/svg,ä
-dom/nodes/case.html: getElementsByTagNameNS http://www.w3.org/2000/svg,Ä
-dom/nodes/case.html: getElementsByTagNameNS http://FOO,abc
-dom/nodes/case.html: getElementsByTagNameNS http://FOO,Abc
-dom/nodes/case.html: getElementsByTagNameNS http://FOO,ABC
-dom/nodes/case.html: getElementsByTagNameNS http://FOO,ä
-dom/nodes/case.html: getElementsByTagNameNS http://FOO,Ä
-dom/nodes/case.html: setAttributeNS Abc
-dom/nodes/case.html: getAttributeNS Abc
-dom/nodes/case.html: setAttributeNS ABC
-dom/nodes/case.html: getAttributeNS ABC
-dom/nodes/case.html: setAttributeNS Ä
 dom/nodes/create-element-realm-after-adoption.html: Built-in element: innerHTML creates it in the node document's realm
 dom/nodes/create-element-realm-after-adoption.html: Built-in element: the created element's realm is independent of the setter's realm
 dom/nodes/create-element-realm-after-adoption.html: Custom element: innerHTML upgrades it using the node document's registry
 dom/nodes/create-element-realm-after-adoption.html: Custom element: the registry used is independent of the setter's realm
 dom/nodes/getElementById-namespaced-id.html
-dom/nodes/getElementsByClassName-03.htm: document.getElementsByClassName(): changing classes
-dom/nodes/getElementsByClassName-05.htm: document.getElementsByClassName(): changing classes
-dom/nodes/getElementsByClassName-06.htm: document.getElementsByClassName(): adding element with class
-dom/nodes/getElementsByClassName-13.htm: element.getElementsByClassName(): adding an element
 dom/nodes/getElementsByClassName-14.htm: document.getElementsByClassName(): case-insensitive (quirks mode)
-dom/nodes/getElementsByClassName-20.htm: get elements in document then add element to collection
-dom/nodes/getElementsByClassName-21.htm: delete element from collection
-dom/nodes/getElementsByClassName-22.htm: move item in collection order
-dom/nodes/getElementsByClassName-25.htm: verify spacing is handled correctly
-dom/nodes/getElementsByClassName-32.html: does not get confused by numeric IDs
-dom/nodes/getElementsByClassName-empty-set.html
-dom/nodes/getElementsByClassName-whitespace-class-names.html: Passing a LINE TABULATION to getElementsByClassName still finds the span
-dom/nodes/getElementsByClassName-whitespace-class-names.html: Passing a NO-BREAK SPACE to getElementsByClassName still finds the span
-dom/nodes/getElementsByClassName-whitespace-class-names.html: Passing a OGHAM SPACE MARK to getElementsByClassName still finds the span
-dom/nodes/getElementsByClassName-whitespace-class-names.html: Passing a EN QUAD to getElementsByClassName still finds the span
-dom/nodes/getElementsByClassName-whitespace-class-names.html: Passing a EM QUAD to getElementsByClassName still finds the span
-dom/nodes/getElementsByClassName-whitespace-class-names.html: Passing a EN SPACE to getElementsByClassName still finds the span
-dom/nodes/getElementsByClassName-whitespace-class-names.html: Passing a EM SPACE to getElementsByClassName still finds the span
-dom/nodes/getElementsByClassName-whitespace-class-names.html: Passing a THREE-PER-EM SPACE to getElementsByClassName still finds the span
-dom/nodes/getElementsByClassName-whitespace-class-names.html: Passing a FOUR-PER-EM SPACE to getElementsByClassName still finds the span
-dom/nodes/getElementsByClassName-whitespace-class-names.html: Passing a SIX-PER-EM SPACE to getElementsByClassName still finds the span
-dom/nodes/getElementsByClassName-whitespace-class-names.html: Passing a FIGURE SPACE to getElementsByClassName still finds the span
-dom/nodes/getElementsByClassName-whitespace-class-names.html: Passing a PUNCTUATION SPACE to getElementsByClassName still finds the span
-dom/nodes/getElementsByClassName-whitespace-class-names.html: Passing a THIN SPACE to getElementsByClassName still finds the span
-dom/nodes/getElementsByClassName-whitespace-class-names.html: Passing a HAIR SPACE to getElementsByClassName still finds the span
-dom/nodes/getElementsByClassName-whitespace-class-names.html: Passing a LINE SEPARATOR to getElementsByClassName still finds the span
-dom/nodes/getElementsByClassName-whitespace-class-names.html: Passing a PARAGRAPH SEPARATOR to getElementsByClassName still finds the span
-dom/nodes/getElementsByClassName-whitespace-class-names.html: Passing a NARROW NO-BREAK SPACE to getElementsByClassName still finds the span
-dom/nodes/getElementsByClassName-whitespace-class-names.html: Passing a MEDIUM MATHEMATICAL SPACE to getElementsByClassName still finds the span
-dom/nodes/getElementsByClassName-whitespace-class-names.html: Passing a IDEOGRAPHIC SPACE to getElementsByClassName still finds the span
 dom/nodes/insert-adjacent.html: invalid object argument insertAdjacentElement
 dom/nodes/insertion-removing-steps/Node-append-meta-referrer-and-script-from-fragment.html: <meta name=referrer> gets processed and applied in the post-insertion steps
 dom/nodes/insertion-removing-steps/Node-appendChild-script-and-custom-from-fragment.html: An earlier-inserted script can upgrade a later-inserted custom element, whose upgrading is synchronously observable to the script, since DOM insertion has been completed by the time it runs
-dom/nodes/insertion-removing-steps/Node-appendChild-script-and-default-style-meta-from-fragment.html
+dom/nodes/insertion-removing-steps/Node-appendChild-script-and-default-style-meta-from-fragment.html: Inserting <meta> that uses alternate stylesheets, applies the style during DOM post-insertion steps
 dom/nodes/insertion-removing-steps/Node-appendChild-script-and-iframe.html: A script inserted atomically before an iframe (using a div) does not observe the iframe's contentWindow, since the 'script running' and 'iframe setup' both happen in order, after DOM insertion completes
 dom/nodes/insertion-removing-steps/Node-appendChild-script-and-iframe.html: A script inserted atomically before an iframe (using a DocumentFragment) does not observe the iframe's contentWindow, since the 'script running' and 'iframe setup' both happen in order, after DOM insertion completes
 dom/nodes/insertion-removing-steps/Node-appendChild-script-and-iframe.html: A script inserted atomically before an iframe (using a append() with multiple arguments) does not observe the iframe's contentWindow, since the 'script running' and 'iframe setup' both happen in order, after DOM insertion completes
-dom/nodes/insertion-removing-steps/Node-appendChild-script-in-script.html
-dom/nodes/insertion-removing-steps/Node-appendChild-script-with-mutation-observer-takeRecords.html: An inserted script should be able to observe its own mutation record with takeRecords
+dom/nodes/insertion-removing-steps/Node-appendChild-script-in-script.html: An outer script whose preparation/execution gets triggered by the insertion of a 'nested'/'inner' script, executes *before* the inner script executes
 dom/nodes/insertion-removing-steps/Node-appendChild-text-in-script.html: Node.appendChild: inserting two text nodes in an empty script
 dom/nodes/insertion-removing-steps/Node-appendChild-three-scripts-from-fragment.html: Node.appendChild: inserting three scripts from a document fragment
 dom/nodes/insertion-removing-steps/Node-appendChild-three-scripts.html: Node.appendChild: inserting three scripts from a div
 dom/nodes/insertion-removing-steps/change-event.window.html
 dom/nodes/insertion-removing-steps/frame-post-connection-steps.html
 dom/nodes/insertion-removing-steps/insertion-removing-steps-iframe.window.html: Insertion steps: load event fires synchronously *after* iframe DOM insertion, as part of the iframe element's insertion steps
-dom/nodes/insertion-removing-steps/insertion-removing-steps-iframe.window.html: Removing steps (innerHTML): script does not run synchronously during iframe destruction
 dom/nodes/insertion-removing-steps/insertion-removing-steps-iframe.window.html: Removing steps (replaceChildren): script does not run synchronously during iframe destruction
-dom/nodes/live-collections-batched-mutations.window.html
 dom/nodes/moveBefore/Node-moveBefore.html: If node is a host-including inclusive ancestor of parent, then throw a HierarchyRequestError DOMException.
 dom/nodes/moveBefore/Node-moveBefore.html: If node is not a DocumentFragment, DocumentType, Element, Text, ProcessingInstruction, or Comment node, then throw a HierarchyRequestError DOMException.
 dom/nodes/moveBefore/Node-moveBefore.html: If node is a Text node and parent is a document, then throw a HierarchyRequestError DOMException.
@@ -2030,7 +614,6 @@ dom/nodes/moveBefore/Node-moveBefore.html: If node is a DocumentFragment with an
 dom/nodes/moveBefore/Node-moveBefore.html: If node is an Element and parent is a document with another element, then throw a HierarchyRequestError DOMException.
 dom/nodes/moveBefore/Node-moveBefore.html: If node is a doctype and parent is a document with another doctype, then throw a HierarchyRequestError DOMException.
 dom/nodes/moveBefore/Node-moveBefore.html: If node is a doctype and parent is a document with an element, then throw a HierarchyRequestError DOMException.
-dom/nodes/moveBefore/Node-moveBefore.html: moveBefore() method does not exist on non-ParentNode Nodes
 dom/nodes/moveBefore/Node-moveBefore.html: moveBefore() on disconnected parent throws a HierarchyRequestError
 dom/nodes/moveBefore/Node-moveBefore.html: moveBefore() with disconnected target node throws a HierarchyRequestError
 dom/nodes/moveBefore/Node-moveBefore.html: moveBefore() on a cross-document target node throws a HierarchyRequestError
@@ -2116,31 +699,17 @@ dom/nodes/moveBefore/style-applies.html: Moving a style inside the document shou
 dom/nodes/moveBefore/stylesheet-cascade-order.html
 dom/nodes/moveBefore/stylesheet-no-refetch.html
 dom/nodes/moveBefore/throws-exception.html: moveBefore() on a cross-document target node
-dom/nodes/name-validation.html
-dom/nodes/namespaced-attribute-mutations.html: append a namespaced style attribute preserves HTML inline style
 dom/nodes/namespaced-attribute-mutations.html: change a namespaced style attribute preserves HTML inline style
-dom/nodes/namespaced-attribute-mutations.html: remove a namespaced style attribute preserves HTML inline style
 dom/nodes/namespaced-attribute-mutations.html: replace a namespaced style attribute preserves HTML inline style
-dom/nodes/namespaced-attribute-mutations.html: replace a namespaced event handler attribute preserves an HTML event handler
-dom/nodes/namespaced-attribute-mutations.html: append a namespaced style attribute preserves SVG inline style
 dom/nodes/namespaced-attribute-mutations.html: change a namespaced style attribute preserves SVG inline style
-dom/nodes/namespaced-attribute-mutations.html: remove a namespaced style attribute preserves SVG inline style
 dom/nodes/namespaced-attribute-mutations.html: replace a namespaced style attribute preserves SVG inline style
-dom/nodes/namespaced-attribute-mutations.html: replace a namespaced event handler attribute preserves an SVG event handler
 dom/nodes/namespaced-attribute-mutations.html: A namespaced slot attribute does not assign a slot
 dom/nodes/namespaced-attribute-mutations.html: A namespaced open attribute does not fire a toggle event
 dom/nodes/namespaced-attribute-mutations.html: A namespaced src attribute does not navigate an iframe
 dom/nodes/namespaced-attribute-mutations.html: A namespaced type attribute does not change an input's state
-dom/nodes/namespaced-attribute-mutations.html: A namespaced selected attribute does not change an option's selectedness
-dom/nodes/node-creation-realm.html: Document.createProcessingInstruction() creates a node in the target document's realm
-dom/nodes/node-creation-realm.html: Document.createAttribute() creates a node in the target document's realm
 dom/nodes/node-creation-realm.html: Document.createCDATASection() creates a node in the target document's realm
-dom/nodes/node-creation-realm.html: DOMImplementation.createDocument() creates the document in the target realm
 dom/nodes/node-creation-realm.html: innerHTML parses Text and Comment nodes in the node document's realm after adoption
 dom/nodes/post-connection-steps-shadow-tree.html: Script post-connection steps run in a newly-connected shadow tree
-dom/nodes/prepend-on-Document.html: Document.append() with only one element as an argument, on a Document having one child.
-dom/nodes/prepend-on-Document.html: Document.prepend() with text as an argument, on a Document having no child.
-dom/nodes/prepend-on-Document.html: Document.prepend() with two elements as the argument, on a Document having no child.
 dom/nodes/processing-instruction-attributes-clone-and-range.html
 dom/nodes/processing-instruction-attributes-greater-than.html
 dom/nodes/processing-instruction-attributes.html: Processing instruction in main parser
@@ -2754,28 +1323,6 @@ dom/nodes/processing-instruction-attributes.html: Invalid attribute value: "�U
 dom/nodes/processing-instruction-attributes.html: Invalid attribute value: "\\ufffe" (source: xml-parser)
 dom/nodes/processing-instruction-attributes.html: Invalid attribute value: "\\uffff" (source: xml-parser)
 dom/nodes/processing-instruction-attributes.html: Invalid attribute value: "a\\ufffeb" (source: xml-parser)
-dom/nodes/processing-instruction-attributes.html: Invalid attribute name: "" (source: xml-parser)
-dom/nodes/processing-instruction-attributes.html: Invalid attribute name: "=" (source: xml-parser)
-dom/nodes/processing-instruction-attributes.html: Invalid attribute name: "a=" (source: xml-parser)
-dom/nodes/processing-instruction-attributes.html: Invalid attribute name: "=x" (source: xml-parser)
-dom/nodes/processing-instruction-attributes.html: Invalid attribute name: "b>" (source: xml-parser)
-dom/nodes/processing-instruction-attributes.html: Invalid attribute name: ">" (source: xml-parser)
-dom/nodes/processing-instruction-attributes.html: Invalid attribute name: ">x" (source: xml-parser)
-dom/nodes/processing-instruction-attributes.html: Invalid attribute name: "/x/" (source: xml-parser)
-dom/nodes/processing-instruction-attributes.html: Invalid attribute name: "/" (source: xml-parser)
-dom/nodes/processing-instruction-attributes.html: Invalid attribute name: "x/" (source: xml-parser)
-dom/nodes/processing-instruction-attributes.html: Invalid attribute name: "x\\t" (source: xml-parser)
-dom/nodes/processing-instruction-attributes.html: Invalid attribute name: "\\tx" (source: xml-parser)
-dom/nodes/processing-instruction-attributes.html: Invalid attribute name: "x\\n" (source: xml-parser)
-dom/nodes/processing-instruction-attributes.html: Invalid attribute name: "\\nx" (source: xml-parser)
-dom/nodes/processing-instruction-attributes.html: Invalid attribute name: "x\\r" (source: xml-parser)
-dom/nodes/processing-instruction-attributes.html: Invalid attribute name: "\\rx" (source: xml-parser)
-dom/nodes/processing-instruction-attributes.html: Invalid attribute name: "x\\f" (source: xml-parser)
-dom/nodes/processing-instruction-attributes.html: Invalid attribute name: "\\fx" (source: xml-parser)
-dom/nodes/processing-instruction-attributes.html: Invalid attribute name: "x " (source: xml-parser)
-dom/nodes/processing-instruction-attributes.html: Invalid attribute name: " x" (source: xml-parser)
-dom/nodes/processing-instruction-attributes.html: Invalid attribute name: "x\\0" (source: xml-parser)
-dom/nodes/processing-instruction-attributes.html: Invalid attribute name: "\\0x" (source: xml-parser)
 dom/nodes/processing-instruction-attributes.html: Invalid attribute name: "$" (source: xml-parser)
 dom/nodes/processing-instruction-attributes.html: Invalid attribute name: "$foo" (source: xml-parser)
 dom/nodes/processing-instruction-attributes.html: Invalid attribute name: "a$b" (source: xml-parser)
@@ -2894,10 +1441,7 @@ dom/nodes/processing-instruction-attributes.html: Processing instruction attribu
 dom/nodes/processing-instruction-attributes.html: U+0000 NULL in processing instruction data is replaced with U+FFFD in HTML parser
 dom/nodes/processing-instruction-attributes.html: U+0000 NULL in processing instruction data invalidates pseudo-attributes from html-dom
 dom/nodes/processing-instruction-attributes.html: U+0000 NULL in processing instruction data invalidates pseudo-attributes from xml-dom
-dom/nodes/query-target-in-load-event.html
-dom/nodes/querySelector-empty-id.html: querySelector attribute matching empty id
-dom/nodes/querySelector-id-nth-child.html: querySelector matching #id + constant nth-child()
+dom/nodes/query-target-in-load-event.html: document.querySelector(":target") must work when called in the window.load event
 dom/nodes/remove-and-adopt-thcrash.html: Check that removing a node and then adopting its parent into a different window/document doesn't crash.
-dom/nodes/remove-next-sibling-during-replace-with.html: remove-next-sibling-during-replace-with
 dom/nodes/remove-unscopable.html
-dom/nodes/rootNode.html
+dom/nodes/rootNode.html: getRootNode() must return context object's shadow-including root if options's composed is true, and context object's root otherwise

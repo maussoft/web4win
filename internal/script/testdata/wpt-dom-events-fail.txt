@@ -1,20 +1,5 @@
 # The testharness.js tests of dom/events in the Web Platform Tests that fail, see runWPT.
-dom/events/AddEventListenerOptions-passive.any.html: Supports passive option on addEventListener only
-dom/events/AddEventListenerOptions-signal.any.html: Passing an AbortSignal to addEventListener options should allow removing a listener
-dom/events/AddEventListenerOptions-signal.any.html: Passing null as the signal should throw
-dom/events/AddEventListenerOptions-signal.any.html: Passing null as the signal should throw (listener is also null)
 dom/events/Body-FrameSet-Event-Handlers.html
-dom/events/CustomEvent.html: First parameter to initCustomEvent should be mandatory.
-dom/events/CustomEvent.html: initCustomEvent's default parameter values.
-dom/events/Event-cancelBubble.html: Initializing an event must set cancelBubble to false.
-dom/events/Event-cancelBubble.html: cancelBubble must be false after an event has been dispatched.
-dom/events/Event-constants.html
-dom/events/Event-defaultPrevented.html: initEvent should unset defaultPrevented.
-dom/events/Event-dispatch-bubble-canceled.html: Setting cancelBubble=true prior to dispatchEvent()
-dom/events/Event-dispatch-bubbles-false.html: In window.document.cloneNode(true)
-dom/events/Event-dispatch-bubbles-false.html: In new Document()
-dom/events/Event-dispatch-bubbles-true.html: In window.document.cloneNode(true)
-dom/events/Event-dispatch-bubbles-true.html: In new Document()
 dom/events/Event-dispatch-click.html
 dom/events/Event-dispatch-detached-input-and-change.html: detached checkbox should not emit input or change events on click().
 dom/events/Event-dispatch-detached-input-and-change.html: detached radio should not emit input or change events on click().
@@ -24,14 +9,9 @@ dom/events/Event-dispatch-detached-input-and-change.html: attached to shadow dom
 dom/events/Event-dispatch-detached-input-and-change.html: attached to shadow dom radio should emit input and change events on click().
 dom/events/Event-dispatch-detached-input-and-change.html: attached to shadow dom checkbox should emit input and change events on dispatchEvent(new MouseEvent('click')).
 dom/events/Event-dispatch-detached-input-and-change.html: attached to shadow dom radio should emit input and change events on dispatchEvent(new MouseEvent('click')).
-dom/events/Event-dispatch-handlers-changed.html:  Dispatch additional events inside an event listener
 dom/events/Event-dispatch-listener-order.window.html: Event-dispatch-listener-order
 dom/events/Event-dispatch-on-disabled-elements.html
-dom/events/Event-dispatch-order-at-target.html: Listeners are invoked in correct order (AT_TARGET phase)
-dom/events/Event-dispatch-propagation-stopped.html:  Calling stopPropagation() prior to dispatchEvent()
-dom/events/Event-dispatch-redispatch.html: Redispatching DOMContentLoaded event after being dispatched
 dom/events/Event-dispatch-redispatch.html: Redispatching mouseup event whose default action dispatches a click event
-dom/events/Event-dispatch-redispatch.html: Redispatching event which is being dispatched
 dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <INPUT type=checkbox></INPUT> of parent <FORM><INPUT type=submit></INPUT></FORM>, only child should be activated.
 dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <INPUT type=checkbox></INPUT> of parent <FORM><INPUT type=image></INPUT></FORM>, only child should be activated.
 dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <INPUT type=checkbox></INPUT> of parent <FORM><INPUT type=reset></INPUT></FORM>, only child should be activated.
@@ -87,23 +67,6 @@ dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <
 dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <LABEL><BUTTON type=button></BUTTON></LABEL> of parent <INPUT type=radio></INPUT>, only child should be activated.
 dom/events/Event-dispatch-throwing-multiple-globals.html
 dom/events/Event-dispatch-throwing.html
-dom/events/Event-init-while-dispatching.html
-dom/events/Event-initEvent.html: Calling initEvent must not have an effect during dispatching.
-dom/events/Event-initEvent.html: Calling initEvent must unset the stop propagation flag.
-dom/events/Event-initEvent.html: Calling initEvent during propagation.
-dom/events/Event-initEvent.html: First parameter to initEvent should be mandatory.
-dom/events/Event-isTrusted.any.html: Event-isTrusted
-dom/events/Event-propagation.html: After stopPropagation()
-dom/events/Event-propagation.html: After stopImmediatePropagation()
-dom/events/Event-propagation.html: After cancelBubble=true
-dom/events/Event-stopPropagation-cancel-bubbling.html
-dom/events/Event-subclasses-constructors.html: CompositionEvent constructor (no argument)
-dom/events/Event-subclasses-constructors.html: CompositionEvent constructor (undefined argument)
-dom/events/Event-subclasses-constructors.html: CompositionEvent constructor (null argument)
-dom/events/Event-subclasses-constructors.html: CompositionEvent constructor (empty argument)
-dom/events/Event-subclasses-constructors.html: CompositionEvent constructor (argument with default values)
-dom/events/Event-subclasses-constructors.html: CompositionEvent constructor (argument with non-default values)
-dom/events/Event-subclasses-constructors.html: UIEvent constructor (view argument with wrong type)
 dom/events/Event-timestamp-cross-realm-getter.html: event.timeStamp is initialized using event's relevant global object
 dom/events/Event-timestamp-high-resolution.https.html: Constructed GamepadEvent timestamp should be high resolution and have the same time origin as performance.now()
 dom/events/Event-timestamp-safe-resolution.html: Event timestamp should not have a resolution better than 5 microseconds
@@ -111,19 +74,20 @@ dom/events/EventListener-handleEvent-cross-realm.html
 dom/events/EventListener-incumbent-global-1.sub.html: Check the incumbent global EventListeners  are called with
 dom/events/EventListener-incumbent-global-2.sub.html: Check the incumbent global EventListeners  are called with
 dom/events/EventListener-invoke-legacy.html
-dom/events/EventListenerOptions-capture.html: Capture boolean should be honored correctly
-dom/events/EventListenerOptions-capture.html: Supports capture option
 dom/events/EventTarget-add-listener-platform-object.html: addEventListener with a platform object
-dom/events/EventTarget-constructible.any.html: A constructed EventTarget implements dispatch correctly
-dom/events/EventTarget-dispatchEvent.html
-dom/events/EventTarget-this-of-listener.html
 dom/events/click-on-absolute-pseudo.html: Click on pseudo-element that disappears on mousedown
-dom/events/event-global-event-targets.html
-dom/events/event-global-extra.window.html
-dom/events/event-global-is-still-set-when-coercing-beforeunload-result.html: window.event is still set when 'beforeunload' result is coerced to string
+dom/events/event-global-event-targets.html: window.event is set when dispatching on FileReader
+dom/events/event-global-event-targets.html: window.event is set when dispatching on Performance
+dom/events/event-global-extra.window.html: window.event for constructors from another global: EventTarget
+dom/events/event-global-extra.window.html: window.event for constructors from another global: XMLHttpRequest
+dom/events/event-global-extra.window.html: window.event and moving an element post-dispatch
+dom/events/event-global-extra.window.html: window.event should not be affected by nodes moving post-dispatch
+dom/events/event-global-extra.window.html: Listener from a different global
+dom/events/event-global-is-still-set-when-coercing-beforeunload-result.html
 dom/events/event-global-is-still-set-when-reporting-exception-onerror.html: window.onerror handler restores window.event after it reports an exception
-dom/events/event-global-set-before-handleEvent-lookup.window.html: window.event is set before 'handleEvent' lookup
-dom/events/event-global.html
+dom/events/event-global.html: window.event is undefined if the target is in a shadow tree (event dispatched outside shadow tree)
+dom/events/event-global.html: window.event is undefined if the target is in a shadow tree (event dispatched inside shadow tree)
+dom/events/event-global.html: window.event is undefined inside window.onerror if the target is in a shadow tree (ErrorEvent dispatched inside shadow tree)
 dom/events/event-listener-not-fully-active-adopted-node.html: Node created in an iframe's realm and adopted into this document, iframe removed
 dom/events/event-listener-not-fully-active-adopted-node.html: Node created in this realm and adopted into an iframe's document, iframe removed
 dom/events/event-listener-not-fully-active-adopted-node.html: Adopting the target into a removed iframe's document during dispatch
@@ -195,38 +159,6 @@ dom/events/non-cancelable-when-passive/synthetic-events-cancelable.html: Synthet
 dom/events/non-cancelable-when-passive/synthetic-events-cancelable.html: Synthetic touchend event with interface TouchEvent is not cancelable
 dom/events/non-cancelable-when-passive/synthetic-events-cancelable.html: Synthetic touchcancel event with interface TouchEvent is not cancelable
 dom/events/passive-by-default-non-node.html: wheel listeners on Performance are not passive by default
-dom/events/passive-by-default.html: touchstart listener is passive by default for Object
-dom/events/passive-by-default.html: touchstart listener is passive with {passive:undefined} for Object
-dom/events/passive-by-default.html: touchstart listener is passive by default for Document
-dom/events/passive-by-default.html: touchstart listener is passive with {passive:undefined} for Document
-dom/events/passive-by-default.html: touchstart listener is passive by default for HTMLHtmlElement
-dom/events/passive-by-default.html: touchstart listener is passive with {passive:undefined} for HTMLHtmlElement
-dom/events/passive-by-default.html: touchstart listener is passive by default for HTMLBodyElement
-dom/events/passive-by-default.html: touchstart listener is passive with {passive:undefined} for HTMLBodyElement
-dom/events/passive-by-default.html: touchmove listener is passive by default for Object
-dom/events/passive-by-default.html: touchmove listener is passive with {passive:undefined} for Object
-dom/events/passive-by-default.html: touchmove listener is passive by default for Document
-dom/events/passive-by-default.html: touchmove listener is passive with {passive:undefined} for Document
-dom/events/passive-by-default.html: touchmove listener is passive by default for HTMLHtmlElement
-dom/events/passive-by-default.html: touchmove listener is passive with {passive:undefined} for HTMLHtmlElement
-dom/events/passive-by-default.html: touchmove listener is passive by default for HTMLBodyElement
-dom/events/passive-by-default.html: touchmove listener is passive with {passive:undefined} for HTMLBodyElement
-dom/events/passive-by-default.html: wheel listener is passive by default for Object
-dom/events/passive-by-default.html: wheel listener is passive with {passive:undefined} for Object
-dom/events/passive-by-default.html: wheel listener is passive by default for Document
-dom/events/passive-by-default.html: wheel listener is passive with {passive:undefined} for Document
-dom/events/passive-by-default.html: wheel listener is passive by default for HTMLHtmlElement
-dom/events/passive-by-default.html: wheel listener is passive with {passive:undefined} for HTMLHtmlElement
-dom/events/passive-by-default.html: wheel listener is passive by default for HTMLBodyElement
-dom/events/passive-by-default.html: wheel listener is passive with {passive:undefined} for HTMLBodyElement
-dom/events/passive-by-default.html: mousewheel listener is passive by default for Object
-dom/events/passive-by-default.html: mousewheel listener is passive with {passive:undefined} for Object
-dom/events/passive-by-default.html: mousewheel listener is passive by default for Document
-dom/events/passive-by-default.html: mousewheel listener is passive with {passive:undefined} for Document
-dom/events/passive-by-default.html: mousewheel listener is passive by default for HTMLHtmlElement
-dom/events/passive-by-default.html: mousewheel listener is passive with {passive:undefined} for HTMLHtmlElement
-dom/events/passive-by-default.html: mousewheel listener is passive by default for HTMLBodyElement
-dom/events/passive-by-default.html: mousewheel listener is passive with {passive:undefined} for HTMLBodyElement
 dom/events/pointer-event-document-move.html: Moving a node to new document should move the registered event listeners together
 dom/events/relatedTarget.window.html
 dom/events/scrolling/iframe-chains.html: Wheel scroll in iframe chains to containing element.
@@ -237,37 +169,37 @@ dom/events/scrolling/scroll-event-fired-to-element.html: scrollTop and scrollLef
 dom/events/scrolling/scroll-event-fired-to-element.html: scrollTop and scrollLeft when scrolling above maximum offset.
 dom/events/scrolling/scroll-event-fired-to-iframe.html: scrollX and scrollY should fire scroll event.
 dom/events/scrolling/scroll-event-fired-to-iframe.html: scrollX and scrollY when scrolling above maximum Scroll.
-dom/events/scrolling/scroll-event-not-fired-on-ancestor-style-change.html: Setting and removing 'overflow' on an ancestor fires no scroll event.
+dom/events/scrolling/scroll-event-not-fired-on-ancestor-style-change.html
 dom/events/scrolling/scroll-events-fired-once-per-frame-across-display-none.html
-dom/events/scrolling/scrollIntoView-in-onscroll-to-sticky.html
+dom/events/scrolling/scrollIntoView-in-onscroll-to-sticky.html: scrollIntoView-in-onscroll-to-sticky
 dom/events/scrolling/scrollend-event-fired-after-instant-scroll-in-microtask.html
 dom/events/scrolling/scrollend-event-fired-after-layout-clamping.html: scrollend event fires when layout clamps scroll offset
 dom/events/scrolling/scrollend-event-fired-after-sequence-of-scrolls.tentative.html
 dom/events/scrolling/scrollend-event-fired-after-snap.html
 dom/events/scrolling/scrollend-event-fired-for-mandatory-snap-point-after-load.html: scrollend event fired after load for mandatory snap point
-dom/events/scrolling/scrollend-event-fired-for-programmatic-scroll.html?include=subframe-scrollTo-auto
-dom/events/scrolling/scrollend-event-fired-for-programmatic-scroll.html?include=subframe-scrollTo-smooth
-dom/events/scrolling/scrollend-event-fired-for-programmatic-scroll.html?include=subframe-scrollBy-auto
-dom/events/scrolling/scrollend-event-fired-for-programmatic-scroll.html?include=subframe-scrollBy-smooth
-dom/events/scrolling/scrollend-event-fired-for-programmatic-scroll.html?include=root-scrollTo-auto
-dom/events/scrolling/scrollend-event-fired-for-programmatic-scroll.html?include=root-scrollTo-smooth
-dom/events/scrolling/scrollend-event-fired-for-programmatic-scroll.html?include=root-scrollBy-auto
-dom/events/scrolling/scrollend-event-fired-for-programmatic-scroll.html?include=root-scrollBy-smooth
-dom/events/scrolling/scrollend-event-fired-for-scroll-attr-change.html?include=subframe-scrollTop-smooth
-dom/events/scrolling/scrollend-event-fired-for-scroll-attr-change.html?include=subframe-scrollLeft-smooth
-dom/events/scrolling/scrollend-event-fired-for-scroll-attr-change.html?include=root-scrollTop-smooth
-dom/events/scrolling/scrollend-event-fired-for-scroll-attr-change.html?include=root-scrollLeft-smooth
-dom/events/scrolling/scrollend-event-fired-for-scroll-attr-change.html?include=subframe-scrollTop-auto
-dom/events/scrolling/scrollend-event-fired-for-scroll-attr-change.html?include=subframe-scrollLeft-auto
-dom/events/scrolling/scrollend-event-fired-for-scroll-attr-change.html?include=root-scrollTop-auto
-dom/events/scrolling/scrollend-event-fired-for-scroll-attr-change.html?include=root-scrollLeft-auto
+dom/events/scrolling/scrollend-event-fired-for-programmatic-scroll.html?include=subframe-scrollTo-auto: Tests scrollend event for calling scrollTo with behavior 'auto' on subframe.
+dom/events/scrolling/scrollend-event-fired-for-programmatic-scroll.html?include=subframe-scrollTo-smooth: Tests scrollend event for calling scrollTo with behavior 'smooth' on subframe.
+dom/events/scrolling/scrollend-event-fired-for-programmatic-scroll.html?include=subframe-scrollBy-auto: Tests scrollend event for calling scrollBy with behavior 'auto' on subframe.
+dom/events/scrolling/scrollend-event-fired-for-programmatic-scroll.html?include=subframe-scrollBy-smooth: Tests scrollend event for calling scrollBy with behavior 'smooth' on subframe.
+dom/events/scrolling/scrollend-event-fired-for-programmatic-scroll.html?include=root-scrollTo-auto: Tests scrollend event for calling scrollTo with behavior 'auto' on root.
+dom/events/scrolling/scrollend-event-fired-for-programmatic-scroll.html?include=root-scrollTo-smooth: Tests scrollend event for calling scrollTo with behavior 'smooth' on root.
+dom/events/scrolling/scrollend-event-fired-for-programmatic-scroll.html?include=root-scrollBy-auto: Tests scrollend event for calling scrollBy with behavior 'auto' on root.
+dom/events/scrolling/scrollend-event-fired-for-programmatic-scroll.html?include=root-scrollBy-smooth: Tests scrollend event for calling scrollBy with behavior 'smooth' on root.
+dom/events/scrolling/scrollend-event-fired-for-scroll-attr-change.html?include=subframe-scrollTop-smooth: Tests scrollend event for [scrollTop] behavior:'smooth' on subframe.
+dom/events/scrolling/scrollend-event-fired-for-scroll-attr-change.html?include=subframe-scrollLeft-smooth: Tests scrollend event for [scrollLeft] behavior:'smooth' on subframe.
+dom/events/scrolling/scrollend-event-fired-for-scroll-attr-change.html?include=root-scrollTop-smooth: Tests scrollend event for [scrollTop] behavior:'smooth' on root.
+dom/events/scrolling/scrollend-event-fired-for-scroll-attr-change.html?include=root-scrollLeft-smooth: Tests scrollend event for [scrollLeft] behavior:'smooth' on root.
+dom/events/scrolling/scrollend-event-fired-for-scroll-attr-change.html?include=subframe-scrollTop-auto: Tests scrollend event for [scrollTop] behavior:'auto' on subframe.
+dom/events/scrolling/scrollend-event-fired-for-scroll-attr-change.html?include=subframe-scrollLeft-auto: Tests scrollend event for [scrollLeft] behavior:'auto' on subframe.
+dom/events/scrolling/scrollend-event-fired-for-scroll-attr-change.html?include=root-scrollTop-auto: Tests scrollend event for [scrollTop] behavior:'auto' on root.
+dom/events/scrolling/scrollend-event-fired-for-scroll-attr-change.html?include=root-scrollLeft-auto: Tests scrollend event for [scrollLeft] behavior:'auto' on root.
 dom/events/scrolling/scrollend-event-fired-for-scrollIntoView.html?include=subframe-inline-end-block-end-behavior-auto: Tests scrollend event for scrollIntoView with behavior 'auto' on subframe.
 dom/events/scrolling/scrollend-event-fired-for-scrollIntoView.html?include=subframe-inline-start-block-start-behavior-smooth: Tests scrollend event for scrollIntoView with behavior 'smooth' on subframe.
 dom/events/scrolling/scrollend-event-fired-for-scrollIntoView.html?include=root-inline-end-block-end-behavior-auto: Tests scrollend event for scrollIntoView with behavior 'auto' on root.
 dom/events/scrolling/scrollend-event-fired-for-scrollIntoView.html?include=root-inline-start-block-start-behavior-smooth: Tests scrollend event for scrollIntoView with behavior 'smooth' on root.
 dom/events/scrolling/scrollend-event-fired-for-scrollIntoView.html?include=nested-scrollIntoView
 dom/events/scrolling/scrollend-event-fired-to-document.html
-dom/events/scrolling/scrollend-event-fired-to-element-with-overscroll-behavior.html
+dom/events/scrolling/scrollend-event-fired-to-element-with-overscroll-behavior.html: Tests that the scroll is not propagated beyond div with non-auto overscroll-behavior.
 dom/events/scrolling/scrollend-event-fired-to-window.html
 dom/events/scrolling/scrollend-event-fires-for-repeat-key-ending-after-scroll-container-end-is-reached.html: scrollend event is fired after repeated Page Down key presses reach the end of the scroll region.
 dom/events/scrolling/scrollend-event-fires-on-visual-viewport.html
@@ -277,13 +209,13 @@ dom/events/scrolling/scrollend-event-handler-content-attributes.html
 dom/events/scrolling/scrollend-event-not-fired-after-removing-scroller.tentative.html
 dom/events/scrolling/scrollend-event-not-fired-on-no-scroll.html
 dom/events/scrolling/scrollend-fires-to-text-input.html
-dom/events/scrolling/scrollend-with-snap-on-fractional-offset.html
+dom/events/scrolling/scrollend-with-snap-on-fractional-offset.html: snap to fractional offset fires scrollend exactly once.
 dom/events/scrolling/visibility-hidden-scrolls.html
 dom/events/scrolling/wheel-event-composed.html
 dom/events/scrolling/wheel-event-no-scroll-after-prevent-default.html: When `preventDefault` is called on a WheelEvent, scrolling should be prevented.
-dom/events/scrolling/wheel-event-transactions-basic.html?include=target-basic
-dom/events/scrolling/wheel-event-transactions-basic.html?include=scroll-over-scrollable-child
-dom/events/scrolling/wheel-event-transactions-basic.html?include=transaction-not-bound-to-scroll-frame
+dom/events/scrolling/wheel-event-transactions-basic.html?include=target-basic: Wheel events should be captured to one target #1
+dom/events/scrolling/wheel-event-transactions-basic.html?include=scroll-over-scrollable-child: Wheel events should be captured to one target #2
+dom/events/scrolling/wheel-event-transactions-basic.html?include=transaction-not-bound-to-scroll-frame: The wheel event transactions target may not be a scroll frame
 dom/events/scrolling/wheel-event-transactions-multiple-action-chains.html: Two separate webdriver action chains should have different wheel event transactions
 dom/events/scrolling/wheel-event-transactions-target-display-change.html?include=none: Modify the initial wheel event target to display:none
 dom/events/scrolling/wheel-event-transactions-target-display-change.html?include=contents: Modify the initial wheel event target to display:contents
@@ -297,5 +229,3 @@ dom/events/webkit-animation-end-event.html
 dom/events/webkit-animation-iteration-event.html
 dom/events/webkit-animation-start-event.html
 dom/events/webkit-transition-end-event.html
-dom/events/window-composed-path.html: window target has an empty path after dispatch
-dom/events/window-event-restored-after-throwing-onerror.html: window.event is restored after a throwing window.onerror handler
