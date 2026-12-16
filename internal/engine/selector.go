@@ -876,6 +876,9 @@ func isSubmitButton(n *html.Node) bool {
 }
 
 func canBeDisabled(n *html.Node) bool {
+	if _, face := getAttr(n, CEFormAttr); face {
+		return true
+	}
 	if !htmlElement(n) {
 		return false
 	}

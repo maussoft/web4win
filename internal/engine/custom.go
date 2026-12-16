@@ -20,6 +20,9 @@ const (
 	// CEStatesAttr holds the custom states of the CustomStateSet of a
 	// custom element, which :state() matches, each ended by a 0 byte.
 	CEStatesAttr = "-w4w-states"
+	// CEFormAttr marks a form-associated custom element, a form control
+	// that can be disabled.
+	CEFormAttr = "-w4w-face"
 )
 
 // ValidCustomElementName reports whether name is a valid custom element

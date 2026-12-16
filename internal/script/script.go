@@ -120,7 +120,8 @@ type Page struct {
 	// the prelude's functions that hear of their changes.
 	ceOn                             bool
 	ceConnect, ceDisconnect, ceAdopt goja.Callable
-	ceAttrFn                         goja.Callable
+	ceAttrFn, ceFormFn               goja.Callable
+	ceFaces                          bool // a form-associated custom element is defined
 
 	observed bool // a MutationObserver observes
 	quiet    int  // see hush

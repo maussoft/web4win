@@ -236,7 +236,10 @@
   // ceCreate and ceCloned make the custom elements of createElement and
   // cloneNode, ceNewRegistry the registry of a frame's window; the frames
   // set ceFrameRegistry and ceAdoptInto, see the other documents.
-  let ceCreate, ceCloned, ceNewRegistry;
+  let ceCreate, ceCloned, ceNewRegistry, ceFormReset;
+  // faceEntries adds the entries of a form-associated custom element to
+  // form data, and tells whether el is one.
+  let faceEntries = () => false;
   let ceFrameRegistry = () => null;
   let ceAdoptInto = (el) => el;
 
@@ -1311,12 +1314,14 @@
     push();
     return out;
   };
+  const serializeDecls = (ds) => ds.map((d) => d[0] + ': ' + d[1] + (d[2] ? ' !important' : '') + ';').join(' ');
   const styleMethods = {
     get cssText() {
       return this._el.getAttribute('style') || '';
     },
     set cssText(v) {
-      this._el.setAttribute('style', String(v));
+      // The attribute gets the declarations serialized.
+      this._el.setAttribute('style', serializeDecls(parseDecls(String(v))));
     },
     get length() {
       return parseDecls(this._el.getAttribute('style')).length;
@@ -1342,7 +1347,7 @@
       v = v === null || v === undefined ? '' : String(v);
       const ds = parseDecls(this._el.getAttribute('style')).filter((d) => d[0] !== p);
       if (v !== '') ds.push([p, v, prio === 'important' ? 'important' : '']);
-      const text = ds.map((d) => d[0] + ': ' + d[1] + (d[2] ? ' !important' : '') + ';').join(' ');
+      const text = serializeDecls(ds);
       if (text === '' && this._el.getAttribute('style') === null) return;
       this._el.setAttribute('style', text);
     },
@@ -1352,8 +1357,16 @@
       return old;
     },
   };
+  // CSSStyleDeclaration has the methods of the style objects.
+  class CSSStyleDeclaration {
+    constructor() {
+      throw new TypeError('Illegal constructor');
+    }
+  }
+  Object.defineProperties(CSSStyleDeclaration.prototype, Object.getOwnPropertyDescriptors(styleMethods));
+  g.CSSStyleDeclaration = CSSStyleDeclaration;
   const styleOf = (el) => {
-    const target = Object.create(styleMethods);
+    const target = Object.create(CSSStyleDeclaration.prototype);
     hidden(target, '_el', el);
     return new Proxy(target, {
       get(t, k) {
@@ -2403,10 +2416,12 @@
   };
   // formControls are the controls of a form, in tree order: the listed
   // elements whose form owner it is, but image buttons.
+  // The listed elements, and the form-associated custom elements.
+  const listedElements = 'button,fieldset,input,object,output,select,textarea,[-w4w-face]';
   const formControls = (form) => {
     let root = form;
     while (root.parentNode) root = root.parentNode;
-    const all = N.query(root[H], 'button,fieldset,input,object,output,select,textarea', false);
+    const all = N.query(root[H], listedElements, false);
     return all.filter((e) => e.namespaceURI === 'http://www.w3.org/1999/xhtml' && !(e.localName === 'input' && e.type === 'image') && formOf(e) === form);
   };
   // namedIn finds the element named name in a list: by id or name, and a
@@ -2735,7 +2750,10 @@
       N.submit(this[H], submitter ? submitter[H] : null);
     }
     reset() {
-      if (dispatch(this, new Event('reset', { bubbles: true, cancelable: true }))) N.reset(this[H]);
+      if (dispatch(this, new Event('reset', { bubbles: true, cancelable: true }))) {
+        N.reset(this[H]);
+        ceFormReset(this);
+      }
     }
     checkValidity() {
       return true;
@@ -3111,6 +3129,11 @@
   reflect(g.HTMLBaseElement, ['target']);
   reflect(g.HTMLDataElement, ['value']);
   reflect(g.HTMLFieldSetElement, ['name']);
+  def(g.HTMLFieldSetElement.prototype, 'elements', function () {
+    const n = this[H];
+    return childList(this, 'controls', () => htmlCollection(() => N.query(n, listedElements, false), HTMLFormControlsCollection));
+  });
+  def(g.HTMLFieldSetElement.prototype, 'type', () => 'fieldset');
   reflect(g.HTMLFieldSetElement, ['disabled'], 'bool');
   reflect(g.HTMLEmbedElement, ['src'], 'url');
   reflect(g.HTMLEmbedElement, ['type', 'width', 'height']);
@@ -3751,7 +3774,8 @@
       N.rangeContent(this[RG], 0);
     }
     extractContents() {
-      return N.rangeContent(this[RG], 1);
+      // The nodes partly in the range are cloned.
+      return ceCloned(N.rangeContent(this[RG], 1));
     }
     cloneContents() {
       return ceCloned(N.rangeContent(this[RG], 2));
@@ -4404,6 +4428,7 @@
       hidden(this, '_list', []);
       if (!form) return;
       for (const el of form.elements) {
+        if (faceEntries(this, el)) continue;
         const name = el.getAttribute('name');
         if (!name || el.disabled) continue;
         const tag = htmlTag(el);
@@ -6164,7 +6189,41 @@
         throw e;
       }
       d.stack.pop();
+      if (d.formAssociated) {
+        N.ceSetFormAssociated(el[H]);
+        faces.add(el);
+        faceCheck(el, true);
+      }
       N.ceSetState(el[H], 'custom');
+    };
+
+    // The form-associated custom elements hear when their form owner
+    // changes, when they become disabled or enabled, and when their form
+    // is reset.
+    const faces = new Set();
+    const faceCheck = (el, upgrading) => {
+      const r = recOf(el);
+      const form = formOf(el);
+      if (upgrading ? form !== null : form !== (r.formOwner || null)) enqueueCallback(el, 'formAssociatedCallback', [form]);
+      r.formOwner = form;
+      const off = N.matches(el[H], ':disabled');
+      if (upgrading ? off : off !== !!r.formDisabled) enqueueCallback(el, 'formDisabledCallback', [off]);
+      r.formDisabled = off;
+    };
+    hidden(g, '__ceForms', () => {
+      for (const el of faces) if (N.ceState(el[H]) === 'custom') faceCheck(el, false);
+    });
+    faceEntries = (fd, el) => {
+      if (!faces.has(el) || N.ceState(el[H]) !== 'custom') return false;
+      const v = recOf(el).formValue;
+      const name = el.getAttribute('name');
+      if (v === null || v === undefined || N.matches(el[H], ':disabled')) return true;
+      if (v instanceof FormData) for (const [k, x] of v) fd.append(k, x);
+      else if (name) fd.append(name, v);
+      return true;
+    };
+    ceFormReset = (form) => {
+      for (const el of faces) if (recOf(el).formOwner === form) enqueueCallback(el, 'formResetCallback', []);
     };
 
     // The HTML element constructors: one that a custom element's
@@ -6197,6 +6256,10 @@
         Object.setPrototypeOf(el, proto);
         N.ceSetIs(el[H], is);
         recOf(el).def = d;
+        if (d.formAssociated) {
+          N.ceSetFormAssociated(el[H]);
+          faces.add(el);
+        }
         N.ceSetState(el[H], 'custom');
         return el;
       }
@@ -6268,12 +6331,18 @@
 
     hidden(g, '__ceConnect', (els) => {
       for (const el of els) {
-        if (N.ceState(el[H]) === 'custom') enqueueCallback(el, 'connectedCallback', []);
-        else tryUpgrade(el);
+        if (N.ceState(el[H]) !== 'custom') tryUpgrade(el);
+        else {
+          enqueueCallback(el, 'connectedCallback', []);
+          if (faces.has(el)) faceCheck(el, false);
+        }
       }
     });
     hidden(g, '__ceDisconnect', (els) => {
-      for (const el of els) enqueueCallback(el, 'disconnectedCallback', []);
+      for (const el of els) {
+        enqueueCallback(el, 'disconnectedCallback', []);
+        if (faces.has(el)) faceCheck(el, false);
+      }
     });
     hidden(g, '__ceAdopt', (els, old, doc) => {
       for (const el of els) enqueueCallback(el, 'adoptedCallback', [old, doc]);
@@ -6443,7 +6512,7 @@
     Object.assign(ElementInternals.prototype, {
       setFormValue(value, state) {
         const el = faceOf(this);
-        recOf(el).formValue = value;
+        recOf(el).formValue = value === undefined ? null : value;
         recOf(el).formState = arguments.length > 1 ? state : value;
       },
       setValidity(flags, message, anchor) {

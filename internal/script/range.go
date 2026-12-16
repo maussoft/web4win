@@ -113,9 +113,12 @@ func (p *Page) removeChild(x *html.Node) {
 	if parent == nil {
 		return
 	}
-	connected := p.ceOn && !p.closed && p.connected(x)
-	if connected {
-		defer p.ceRemoved(x)
+	if p.ceOn && !p.closed {
+		if p.connected(x) {
+			defer p.ceRemoved(x)
+		} else {
+			defer p.ceForms()
+		}
 	}
 	if p.noting() {
 		p.noteChildren(parent, nil, []*html.Node{x}, x.PrevSibling, x.NextSibling)

@@ -249,26 +249,12 @@ custom-elements/form-associated/ElementInternals-validation.html: "anchor" argum
 custom-elements/form-associated/ElementInternals-validation.html: Custom control affects validation at the owner form
 custom-elements/form-associated/ElementInternals-validation.html: Custom control affects :valid :invalid for FORM and FIELDSET
 custom-elements/form-associated/disabled-delegatesFocus.html
-custom-elements/form-associated/fieldset-elements-after-upgrade.html: Upgrading form-associated custom elements updates all ancestor fieldsets, including inside legend
-custom-elements/form-associated/fieldset-elements-during-construction.html: Form associated custom element isn't a fieldset listed element until fully custom
-custom-elements/form-associated/fieldset-elements.html: Form associated custom elements should work with fieldset.elements
 custom-elements/form-associated/focusability.html: Focusability of form-associated custom elements
-custom-elements/form-associated/form-associated-callback-form-attribute-removal.html
-custom-elements/form-associated/form-associated-callback-order.html
-custom-elements/form-associated/form-associated-callback.html
-custom-elements/form-associated/form-disabled-callback.html: Adding/removing disabled content attribute
-custom-elements/form-associated/form-disabled-callback.html: Relationship with FIELDSET
+custom-elements/form-associated/form-associated-callback.html: Associate by parser, customized at element creation
 custom-elements/form-associated/form-disabled-callback.html: A disabled form-associated custom element should not submit an entry for it
 custom-elements/form-associated/form-disabled-callback.html: Disabled attribute affects focus-capability
-custom-elements/form-associated/form-disabled-callback.html: Upgrading an element with disabled content attribute
-custom-elements/form-associated/form-disabled-callback.html: Toggling "disabled" attribute on a custom element inside disabled <fieldset> does not trigger a callback
-custom-elements/form-associated/form-disabled-callback.html: Toggling "disabled" attribute on a <fieldset> does not trigger a callback on disabled custom element descendant
-custom-elements/form-associated/form-disabled-callback.html: Callback triggered during a clone/append operation, with disabled state provided by ancestor
-custom-elements/form-associated/form-disabled-callback.html: Callback triggered during a clone operation, with disabled state provided by ancestor
-custom-elements/form-associated/form-disabled-legend.html
-custom-elements/form-associated/form-elements-namedItem.html
-custom-elements/form-associated/form-reset-callback.html
-custom-elements/form-associated/form-upgrade-reactions.html
+custom-elements/form-associated/form-reset-callback.html: form.reset(): formResetCallback is called synchronously at the end of form reset, with custom element reaction timing, *after* built-in form control reset algorithms run.
+custom-elements/form-associated/form-reset-callback.html: Clicking a reset button invokes formResetCallback in a microtask
 custom-elements/form-associated/label-delegatesFocus.html
 custom-elements/form-associated/upgrade-pseudo-class-invalidation.html
 custom-elements/historical.html: ShadowRoot doesn't have importNode or createElement[NS]
@@ -312,10 +298,16 @@ custom-elements/parser/xml-parser-custom-element-reparents-during-construction.x
 custom-elements/parser/xml-parser-customized-builtin-input.xhtml
 custom-elements/perform-microtask-checkpoint-before-construction-xml-parser.xhtml: XML parser must perform a microtask checkpoint before constructing a custom element
 custom-elements/perform-microtask-checkpoint-before-construction.html
-custom-elements/range-and-constructors.html: Range.extractContents should invoke constructor in tree order
 custom-elements/reaction-enqueued-after-nested-reactions-customized-builtins.html: attributeChangedCallback runs for an attribute set without [CEReactions] after a nested reaction on the same element
 custom-elements/reactions/Animation.html
-custom-elements/reactions/CSSStyleDeclaration.html
+custom-elements/reactions/CSSStyleDeclaration.html: A webkit prefixed camel case attribute (webkitFilter) on CSSStyleDeclaration must enqueue an attributeChanged reaction when it adds the observed style attribute
+custom-elements/reactions/CSSStyleDeclaration.html: A webkit prefixed camel case attribute (webkitFilter) on CSSStyleDeclaration must not enqueue an attributeChanged reaction when it adds the style attribute but the style attribute is not observed
+custom-elements/reactions/CSSStyleDeclaration.html: A webkit prefixed camel case attribute (webkitFilter) on CSSStyleDeclaration must enqueue an attributeChanged reaction when it mutates the observed style attribute
+custom-elements/reactions/CSSStyleDeclaration.html: A webkit prefixed camel case attribute (webkitFilter) on CSSStyleDeclaration must not enqueue an attributeChanged reaction when it mutates the style attribute but the style attribute is not observed
+custom-elements/reactions/CSSStyleDeclaration.html: A webkit prefixed dashed property (-webkit-filter) on CSSStyleDeclaration must enqueue an attributeChanged reaction when it adds the observed style attribute
+custom-elements/reactions/CSSStyleDeclaration.html: A webkit prefixed dashed property (-webkit-filter) on CSSStyleDeclaration must not enqueue an attributeChanged reaction when it adds the style attribute but the style attribute is not observed
+custom-elements/reactions/CSSStyleDeclaration.html: A webkit prefixed dashed property (-webkit-filter) on CSSStyleDeclaration must enqueue an attributeChanged reaction when it mutates the observed style attribute
+custom-elements/reactions/CSSStyleDeclaration.html: A webkit prefixed dashed property (-webkit-filter) on CSSStyleDeclaration must not enqueue an attributeChanged reaction when it mutates the style attribute but the style attribute is not observed
 custom-elements/reactions/Document.html: execCommand on Document must enqueue a disconnected reaction when deleting a custom element from a contenteditable element
 custom-elements/reactions/Document.html: write on Document must enqueue disconnectedCallback when removing a custom element
 custom-elements/reactions/Document.html: write on Document must enqueue connectedCallback after constructing a custom element

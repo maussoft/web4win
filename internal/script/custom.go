@@ -72,6 +72,17 @@ func (p *Page) installCustom(n *goja.Object) {
 		}
 		return goja.Undefined()
 	})
+	n.Set("ceSetFormAssociated", func(c goja.FunctionCall) goja.Value {
+		// Marks a form-associated custom element; from then on the prelude
+		// hears of changes that may change the form owners and disabled
+		// states of such elements, see ceForms.
+		if x := node(c.Argument(0)); x != nil && x.Type == html.ElementNode {
+			setInternalAttr(x, engine.CEFormAttr, "")
+			p.ceFaces = true
+			p.changedNode(x)
+		}
+		return goja.Undefined()
+	})
 	n.Set("ceIs", func(c goja.FunctionCall) goja.Value {
 		x := node(c.Argument(0))
 		if x == nil || x.Type != html.ElementNode {
@@ -168,11 +179,28 @@ func (p *Page) ceCall(f *goja.Callable, name string, els []*html.Node, args ...g
 // it connected, its custom elements are told so, and the others may be
 // upgraded.
 func (p *Page) ceInserted(k *html.Node) {
-	if !p.ceOn || p.closed || !p.connected(k) {
+	if !p.ceOn || p.closed {
 		return
 	}
-	if els := p.ceElements(k, mayUpgrade); len(els) > 0 {
-		p.ceCall(&p.ceConnect, "__ceConnect", els)
+	if p.connected(k) {
+		if els := p.ceElements(k, mayUpgrade); len(els) > 0 {
+			p.ceCall(&p.ceConnect, "__ceConnect", els)
+		}
+	}
+	p.ceForms()
+}
+
+// ceForms tells the prelude that the form owners or the disabled states
+// of form-associated custom elements may have changed.
+func (p *Page) ceForms() {
+	if !p.ceFaces {
+		return
+	}
+	if p.ceFormFn == nil {
+		p.ceFormFn = p.callable("__ceForms")
+	}
+	if _, err := p.ceFormFn(goja.Undefined()); err != nil {
+		panic(err)
 	}
 }
 
@@ -182,6 +210,7 @@ func (p *Page) ceRemoved(x *html.Node) {
 	if els := p.ceElements(x, isCustom); len(els) > 0 {
 		p.ceCall(&p.ceDisconnect, "__ceDisconnect", els)
 	}
+	p.ceForms()
 }
 
 // ceAdopted tells the prelude that n moved from document old to doc.
@@ -197,7 +226,13 @@ func (p *Page) ceAdopted(n, old, doc *html.Node) {
 // ceAttr tells the prelude that the attribute of n with local name k in
 // namespace ns changed from old, nil when it had none.
 func (p *Page) ceAttr(n *html.Node, k, ns string, old *string) {
-	if !p.ceOn || p.closed || !isCustom(n) {
+	if !p.ceOn || p.closed {
+		return
+	}
+	if ns == "" && (k == "disabled" || k == "id" || k == "form") {
+		defer p.ceForms()
+	}
+	if !isCustom(n) {
 		return
 	}
 	null := func(s *string) goja.Value {
