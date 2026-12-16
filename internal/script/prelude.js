@@ -4151,31 +4151,8 @@
     }
     encodeInto(s, dest) {
       if (!(dest instanceof Uint8Array)) throw new TypeError('encodeInto: the destination is not a Uint8Array');
-      s = usv(s);
-      let read = 0;
-      let written = 0;
-      const n = dest.length;
-      for (const ch of s) {
-        const c = ch.codePointAt(0);
-        const size = c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
-        if (written + size > n) break;
-        if (size === 1) dest[written++] = c;
-        else if (size === 2) {
-          dest[written++] = 0xc0 | (c >> 6);
-          dest[written++] = 0x80 | (c & 0x3f);
-        } else if (size === 3) {
-          dest[written++] = 0xe0 | (c >> 12);
-          dest[written++] = 0x80 | ((c >> 6) & 0x3f);
-          dest[written++] = 0x80 | (c & 0x3f);
-        } else {
-          dest[written++] = 0xf0 | (c >> 18);
-          dest[written++] = 0x80 | ((c >> 12) & 0x3f);
-          dest[written++] = 0x80 | ((c >> 6) & 0x3f);
-          dest[written++] = 0x80 | (c & 0x3f);
-        }
-        read += ch.length;
-      }
-      return { read, written };
+      const r = N.encodeInto(usv(s), dest);
+      return { read: r[0], written: r[1] };
     }
   }
   Object.defineProperty(TextEncoder.prototype, Symbol.toStringTag, { value: 'TextEncoder', configurable: true });

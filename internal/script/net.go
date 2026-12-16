@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"unicode/utf8"
 	"sync"
 	"time"
 
@@ -142,6 +143,29 @@ func (p *Page) installNet(n *goja.Object) {
 	})
 	n.Set("encode", func(c goja.FunctionCall) goja.Value {
 		return vm.ToValue(vm.NewArrayBuffer([]byte(c.Argument(0).String())))
+	})
+	// encodeInto writes the whole characters of a string that fit into a
+	// Uint8Array as UTF-8, and returns the UTF-16 code units read and the
+	// bytes written.
+	n.Set("encodeInto", func(c goja.FunctionCall) goja.Value {
+		var dst []byte
+		if err := vm.ExportTo(c.Argument(1), &dst); err != nil {
+			panic(vm.NewTypeError("encodeInto: not a Uint8Array"))
+		}
+		read, written := 0, 0
+		for _, r := range c.Argument(0).String() {
+			size := utf8.RuneLen(r)
+			if written+size > len(dst) {
+				break
+			}
+			utf8.EncodeRune(dst[written:], r)
+			written += size
+			read++
+			if r >= 0x10000 {
+				read++
+			}
+		}
+		return vm.ToValue([]any{read, written})
 	})
 	// The encodings of the Encoding Standard, for TextDecoder: the name of
 	// the encoding of a label, or null, and decoders.
