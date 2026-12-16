@@ -37,20 +37,59 @@ func (d *Document) hideNoscript() {
 func compileSelectors(text string, scope *html.Node) ([]*selector, error) {
 	ctx := &selCtx{scope: scope}
 	var list []*selector
-	for _, t := range css.SplitTop(text, ',') {
+	n := 0
+	for _, t := range css.SplitTop(closeBlocks(text), ',') {
 		s, err := parseSelector(strings.TrimSpace(t), nil, ctx)
 		if err != nil {
 			return nil, err
 		}
+		n++
 		if s.pseudo != "" {
-			return nil, errSelector // a pseudo-element is never an element
+			continue // a pseudo-element is never an element
 		}
 		list = append(list, s)
 	}
-	if len(list) == 0 {
+	if n == 0 {
 		return nil, errSelector
 	}
 	return list, nil
+}
+
+// closeBlocks closes the strings, brackets and parentheses that are still
+// open at the end of text, as CSS does at the end of its input.
+func closeBlocks(text string) string {
+	var open []byte
+	quote := byte(0)
+	for i := 0; i < len(text); i++ {
+		c := text[i]
+		switch {
+		case c == '\\':
+			i++
+		case quote != 0:
+			if c == quote {
+				quote = 0
+			}
+		case c == '"' || c == '\'':
+			quote = c
+		case c == '(':
+			open = append(open, ')')
+		case c == '[':
+			open = append(open, ']')
+		case (c == ')' || c == ']') && len(open) > 0 && open[len(open)-1] == c:
+			open = open[:len(open)-1]
+		}
+	}
+	if quote == 0 && len(open) == 0 {
+		return text
+	}
+	b := []byte(text)
+	if quote != 0 {
+		b = append(b, quote)
+	}
+	for i := len(open) - 1; i >= 0; i-- {
+		b = append(b, open[i])
+	}
+	return string(b)
 }
 
 // QuerySelectorAll returns the elements below root that match the selector
