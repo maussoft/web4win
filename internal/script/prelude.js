@@ -461,6 +461,8 @@
           return this.tagName;
         case 3:
           return '#text';
+        case 7:
+          return N.name(this[H]);
         case 8:
           return '#comment';
         case 9:
@@ -474,11 +476,11 @@
     }
     get nodeValue() {
       const t = this.nodeType;
-      return t === 3 || t === 8 ? N.data(this[H]) : null;
+      return t === 3 || t === 7 || t === 8 ? N.data(this[H]) : null;
     }
     set nodeValue(v) {
       const t = this.nodeType;
-      if (t === 3 || t === 8) N.setData(this[H], String(v));
+      if (t === 3 || t === 7 || t === 8) N.setData(this[H], v === null ? '' : String(v));
     }
     get textContent() {
       return this.nodeType === 9 || this.nodeType === 10 ? null : N.text(this[H]);
@@ -722,6 +724,11 @@
     return N.createComment(data === undefined ? '' : String(data));
   }
   Comment.prototype = Object.create(CharacterData.prototype, { constructor: { value: Comment } });
+  class ProcessingInstruction extends CharacterData {
+    get target() {
+      return N.name(this[H]);
+    }
+  }
   class DocumentType extends Node {
     get name() {
       return N.name(this[H]);
@@ -742,7 +749,7 @@
   DocumentFragment.prototype.getElementById = function (id) {
     return N.byId(this[H], String(id));
   };
-  Object.assign(g, { Node, CharacterData, Text, Comment, DocumentType, DocumentFragment });
+  Object.assign(g, { Node, CharacterData, Text, Comment, ProcessingInstruction, DocumentType, DocumentFragment });
 
   // ---- attributes, classes, styles ----
 
@@ -2253,7 +2260,7 @@
     html: HTMLElement, input: HTMLInputElement, textarea: HTMLTextAreaElement, select: HTMLSelectElement, option: HTMLOptionElement,
     form: HTMLFormElement, anchor: HTMLAnchorElement, image: HTMLImageElement, button: HTMLButtonElement, template: HTMLTemplateElement,
     script: HTMLScriptElement, iframe: HTMLIFrameElement, canvas: HTMLCanvasElement, svg: SVGElement, element: Element,
-    text: Text, comment: Comment, doctype: DocumentType, node: Node,
+    text: Text, comment: Comment, pi: ProcessingInstruction, doctype: DocumentType, node: Node,
   };
   const byTag = {
     label: HTMLLabelElement, link: HTMLLinkElement, style: HTMLStyleElement, meta: HTMLMetaElement, video: HTMLMediaElement, audio: HTMLMediaElement,
@@ -2451,6 +2458,9 @@
     }
     createComment(s) {
       return N.createComment(String(s));
+    }
+    createProcessingInstruction(target, data) {
+      return N.createPI(String(target), String(data));
     }
     createDocumentFragment() {
       return N.createFragment();
@@ -5011,7 +5021,7 @@
       const el = t === 'text/html' ? N.create(name, '') : N.create(name, t === 'application/xhtml+xml' ? XHTML : 'null');
       return adopt(el, this);
     });
-    for (const k of ['createElementNS', 'createTextNode', 'createComment', 'createDocumentFragment']) {
+    for (const k of ['createElementNS', 'createTextNode', 'createComment', 'createProcessingInstruction', 'createDocumentFragment']) {
       const page = proto[k];
       method(k, function (...args) {
         return adopt(page.apply(this, args), this);
@@ -5183,6 +5193,7 @@
         if (n.nodeType === 9) return Array.prototype.map.call(n.childNodes, (c) => new g.XMLSerializer().serializeToString(c)).join('');
         if (n.nodeType === 1) return n.outerHTML;
         if (n.nodeType === 10) return '<!DOCTYPE ' + n.name + '>';
+        if (n.nodeType === 7) return '<?' + n.target + ' ' + n.data + '?>';
         return n.nodeType === 8 ? '<!--' + n.data + '-->' : n.textContent;
       }
     };

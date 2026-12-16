@@ -369,6 +369,9 @@ func nodeKind(n *html.Node) string {
 	case html.TextNode:
 		return "text"
 	case html.CommentNode:
+		if isPI(n) {
+			return "pi"
+		}
 		return "comment"
 	case html.DocumentNode:
 		return "document"

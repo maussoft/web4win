@@ -64,6 +64,9 @@ func (p *Page) install() {
 		case html.TextNode:
 			return vm.ToValue(3)
 		case html.CommentNode:
+			if isPI(must(c, 0)) {
+				return vm.ToValue(7)
+			}
 			return vm.ToValue(8)
 		case html.DocumentNode:
 			if p.isDocument(must(c, 0)) {
@@ -75,7 +78,12 @@ func (p *Page) install() {
 		}
 		return vm.ToValue(0)
 	})
-	set("name", func(c goja.FunctionCall) goja.Value { return vm.ToValue(must(c, 0).Data) })
+	set("name", func(c goja.FunctionCall) goja.Value {
+		if x := must(c, 0); isPI(x) {
+			return vm.ToValue(x.Namespace[1:]) // the target
+		}
+		return vm.ToValue(must(c, 0).Data)
+	})
 	set("ns", func(c goja.FunctionCall) goja.Value {
 		switch must(c, 0).Namespace {
 		case "":
@@ -219,6 +227,16 @@ func (p *Page) install() {
 	})
 	set("createComment", func(c goja.FunctionCall) goja.Value {
 		return wrap(&html.Node{Type: html.CommentNode, Data: str(c, 0)})
+	})
+	set("createPI", func(c goja.FunctionCall) goja.Value {
+		target, data := str(c, 0), str(c, 1)
+		if !xmlName(target) {
+			panic(domError(vm, "InvalidCharacterError", "'"+target+"' is not a valid target"))
+		}
+		if strings.Contains(data, "?>") {
+			panic(domError(vm, "InvalidCharacterError", "the data of a processing instruction cannot have ?>"))
+		}
+		return wrap(&html.Node{Type: html.CommentNode, Namespace: "?" + target, Data: data})
 	})
 	set("createFragment", func(c goja.FunctionCall) goja.Value {
 		return wrap(&html.Node{Type: html.DocumentNode, Data: "#fragment"})
@@ -832,8 +850,60 @@ func textContent(n *html.Node) string {
 	return b.String()
 }
 
+// isPI reports whether n is a processing instruction. These are comment
+// nodes whose Namespace is "?" followed by the target, so that the engine
+// skips them as it does comments.
+func isPI(n *html.Node) bool {
+	return n.Type == html.CommentNode && strings.HasPrefix(n.Namespace, "?")
+}
+
+// hasPI reports whether there is a processing instruction below n.
+func hasPI(n *html.Node) bool {
+	for k := n.FirstChild; k != nil; k = k.NextSibling {
+		if isPI(k) || hasPI(k) {
+			return true
+		}
+	}
+	return false
+}
+
 // render writes the markup of n, without the attributes of the engine.
 func render(b *bytes.Buffer, n *html.Node) {
+	if isPI(n) {
+		b.WriteString("<?" + n.Namespace[1:] + " " + n.Data + ">")
+		return
+	}
+	if n.Type == html.ElementNode && hasPI(n) {
+		// html.Render would write the processing instructions as
+		// comments: render the children here.
+		c := *n
+		c.FirstChild, c.LastChild, c.Parent, c.PrevSibling, c.NextSibling = nil, nil, nil, nil, nil
+		var outer bytes.Buffer
+		render(&outer, &c)
+		s := outer.String()
+		end := "</" + c.Data + ">"
+		if !strings.HasSuffix(s, end) {
+			b.WriteString(s)
+			return
+		}
+		b.WriteString(s[:len(s)-len(end)])
+		raw := false
+		if n.Namespace == "" {
+			switch n.DataAtom {
+			case atom.Script, atom.Style, atom.Xmp, atom.Iframe, atom.Noembed, atom.Noframes, atom.Plaintext, atom.Noscript:
+				raw = true
+			}
+		}
+		for k := n.FirstChild; k != nil; k = k.NextSibling {
+			if raw && k.Type == html.TextNode {
+				b.WriteString(k.Data)
+			} else {
+				render(b, k)
+			}
+		}
+		b.WriteString(end)
+		return
+	}
 	if n.Type == html.DocumentNode {
 		for k := n.FirstChild; k != nil; k = k.NextSibling {
 			render(b, k)
