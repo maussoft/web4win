@@ -3468,39 +3468,115 @@
     return [String(b), 'text/plain;charset=UTF-8'];
   };
 
+  // AbortSignal, as the DOM has it: a signal made by AbortSignal.any
+  // depends on the signals it was made of, or on those they depend on, and
+  // aborts with them, after them.
+  const signalToken = {};
+  const signals = new WeakMap(); // the state of each signal
+  const signalOf = (s) => {
+    const st = s && typeof s === 'object' ? signals.get(s) : undefined;
+    if (!st) throw new TypeError('not an AbortSignal');
+    return st;
+  };
+  const newSignal = () => new AbortSignal(signalToken);
+  // abortSignal aborts a signal and those that depend on it: the reasons
+  // are set first, then each fires its event.
+  const abortSignal = (s, reason) => {
+    const st = signalOf(s);
+    if (st.aborted) return;
+    st.aborted = true;
+    st.reason = reason === undefined ? new DOMException('signal is aborted without reason', 'AbortError') : reason;
+    const deps = [];
+    for (const d of st.deps) {
+      const ds = signals.get(d);
+      if (ds && !ds.aborted) {
+        ds.aborted = true;
+        ds.reason = st.reason;
+        deps.push(d);
+      }
+    }
+    for (const x of [s, ...deps]) {
+      const xs = signals.get(x);
+      const algs = xs.algorithms.splice(0);
+      for (const f of algs) f();
+      const ev = new Event('abort');
+      ev.isTrusted = true;
+      dispatch(x, ev);
+    }
+  };
   class AbortSignal extends EventTarget {
-    constructor() {
+    constructor(token) {
+      if (token !== signalToken) throw new TypeError('Illegal constructor');
       super();
-      this.aborted = false;
-      this.reason = undefined;
+      signals.set(this, { aborted: false, reason: undefined, algorithms: [], deps: new Set(), dependent: false, sources: new Set() });
       this.onabort = null;
     }
+    get aborted() {
+      return signalOf(this).aborted;
+    }
+    get reason() {
+      return signalOf(this).reason;
+    }
     throwIfAborted() {
-      if (this.aborted) throw this.reason;
+      const st = signalOf(this);
+      if (st.aborted) throw st.reason;
     }
     static abort(reason) {
-      const c = new AbortController();
-      c.abort(reason);
-      return c.signal;
+      const s = newSignal();
+      const st = signals.get(s);
+      st.aborted = true;
+      st.reason = reason === undefined ? new DOMException('signal is aborted without reason', 'AbortError') : reason;
+      return s;
     }
     static timeout(ms) {
-      const c = new AbortController();
-      g.setTimeout(() => c.abort(new DOMException('the time is up', 'TimeoutError')), ms);
-      return c.signal;
+      ms = Number(ms);
+      if (!isFinite(ms) || ms < 0 || ms > Number.MAX_SAFE_INTEGER) throw new TypeError('the timeout is not a valid number');
+      const s = newSignal();
+      g.setTimeout(() => abortSignal(s, new DOMException('signal timed out', 'TimeoutError')), Math.floor(ms));
+      return s;
+    }
+    static any(list) {
+      if (list === null || typeof list !== 'object' || typeof list[Symbol.iterator] !== 'function') throw new TypeError('AbortSignal.any takes a sequence of signals');
+      const all = Array.from(list);
+      all.forEach(signalOf);
+      const s = newSignal();
+      const st = signals.get(s);
+      for (const x of all) {
+        const xs = signals.get(x);
+        if (xs.aborted) {
+          st.aborted = true;
+          st.reason = xs.reason;
+          return s;
+        }
+      }
+      st.dependent = true;
+      for (const x of all) {
+        const xs = signals.get(x);
+        const from = xs.dependent ? xs.sources : [x];
+        for (const src of from) {
+          st.sources.add(src);
+          signals.get(src).deps.add(s);
+        }
+      }
+      return s;
     }
   }
+  Object.defineProperty(AbortSignal.prototype, Symbol.toStringTag, { value: 'AbortSignal', configurable: true });
+  const controllerSignals = new WeakMap();
   class AbortController {
     constructor() {
-      this.signal = new AbortSignal();
+      controllerSignals.set(this, newSignal());
+    }
+    get signal() {
+      const s = controllerSignals.get(this);
+      if (!s) throw new TypeError('not an AbortController');
+      return s;
     }
     abort(reason) {
-      const s = this.signal;
-      if (s.aborted) return;
-      s.aborted = true;
-      s.reason = reason === undefined ? new DOMException('the request was aborted', 'AbortError') : reason;
-      dispatch(s, new Event('abort'));
+      abortSignal(this.signal, reason);
     }
   }
+  Object.defineProperty(AbortController.prototype, Symbol.toStringTag, { value: 'AbortController', configurable: true });
   Object.assign(g, { AbortSignal, AbortController });
 
   class Response {
@@ -3589,7 +3665,7 @@
       this.cache = init.cache || 'default';
       this.redirect = init.redirect || 'follow';
       this.referrer = 'about:client';
-      this.signal = init.signal || new AbortSignal();
+      this.signal = init.signal || newSignal();
       hidden(this, '_body', init.body);
     }
     clone() {

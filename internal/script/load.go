@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -347,6 +348,14 @@ func (p *Page) log(level, msg string) {
 // installTimers adds setTimeout and its kind.
 func (p *Page) installTimers(n *goja.Object) {
 	vm := p.vm
+	// due is when each timeout that has not run is due, and what runs it:
+	// a timeout waits for those set before it that are due no later, as
+	// HTML says, which timers of Go that fire at once do not keep to.
+	type dueTimer struct {
+		at  time.Time
+		run func()
+	}
+	due := map[int]dueTimer{}
 	add := func(c goja.FunctionCall, repeat bool) goja.Value {
 		f, ok := goja.AssertFunction(c.Argument(0))
 		if !ok {
@@ -376,6 +385,7 @@ func (p *Page) installTimers(n *goja.Object) {
 			}
 			if !repeat {
 				delete(p.timers, id)
+				delete(due, id)
 			}
 			p.run("timer", func() error {
 				_, err := f(goja.Undefined(), args...)
@@ -385,7 +395,31 @@ func (p *Page) installTimers(n *goja.Object) {
 				t.Reset(d)
 			}
 		}
-		p.timers[id] = time.AfterFunc(d, func() { p.post(tick) })
+		fire := tick
+		if !repeat {
+			at := time.Now().Add(d)
+			due[id] = dueTimer{at, tick}
+			fire = func() {
+				if _, live := due[id]; !live || p.paused > 0 {
+					tick()
+					return
+				}
+				var before []int
+				for k, t := range due {
+					if k < id && !t.at.After(at) {
+						before = append(before, k)
+					}
+				}
+				slices.Sort(before)
+				for _, k := range before {
+					if t, live := due[k]; live && p.paused == 0 {
+						t.run()
+					}
+				}
+				tick()
+			}
+		}
+		p.timers[id] = time.AfterFunc(d, func() { p.post(fire) })
 		return vm.ToValue(id)
 	}
 	clear := func(c goja.FunctionCall) goja.Value {
@@ -394,6 +428,7 @@ func (p *Page) installTimers(n *goja.Object) {
 			t.Stop()
 			delete(p.timers, id)
 		}
+		delete(due, id)
 		return goja.Undefined()
 	}
 	n.Set("setTimeout", func(c goja.FunctionCall) goja.Value { return add(c, false) })

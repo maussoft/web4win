@@ -1,0 +1,15 @@
+# The testharness.js tests of dom/collections in the Web Platform Tests that fail, see runWPT.
+dom/collections/HTMLCollection-as-prototype.html: HTMLCollection as a prototype should not allow getting .length on the base object
+dom/collections/HTMLCollection-delete.html
+dom/collections/HTMLCollection-detached-root-gc.html
+dom/collections/HTMLCollection-empty-name.html
+dom/collections/HTMLCollection-iterator.html: HTMLCollection does not have iterable's values method.
+dom/collections/HTMLCollection-iterator.html: HTMLCollection does not have iterable's entries method.
+dom/collections/HTMLCollection-iterator.html: HTMLCollection does not have iterable's forEach method.
+dom/collections/HTMLCollection-iterator.html: HTMLCollection is iterable via for-of loop.
+dom/collections/HTMLCollection-live-item-removal.html
+dom/collections/HTMLCollection-live-mutations.window.html
+dom/collections/HTMLCollection-own-props.html
+dom/collections/HTMLCollection-supported-property-indices.html
+dom/collections/HTMLCollection-supported-property-names.html
+dom/collections/namednodemap-supported-property-names.html

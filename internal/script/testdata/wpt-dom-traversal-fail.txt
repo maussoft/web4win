@@ -1,0 +1,9 @@
+# The testharness.js tests of dom/traversal in the Web Platform Tests that fail, see runWPT.
+dom/traversal/NodeIterator-removal.html
+dom/traversal/NodeIterator.html
+dom/traversal/TreeWalker-acceptNode-filter-cross-realm-null-browsing-context.html: TreeWalker: NodeFilter from detached iframe doesn't get called
+dom/traversal/TreeWalker-acceptNode-filter-cross-realm.html
+dom/traversal/TreeWalker-basic.html: Construct a TreeWalker by document.createTreeWalker(root).
+dom/traversal/TreeWalker-basic.html: Construct a TreeWalker by document.createTreeWalker(root, null, null).
+dom/traversal/TreeWalker-basic.html: Construct a TreeWalker by document.createTreeWalker(root, undefined, undefined).
+dom/traversal/TreeWalker.html
