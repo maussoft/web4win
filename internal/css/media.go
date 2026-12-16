@@ -9,6 +9,7 @@ import (
 type MediaEnv struct {
 	Width, Height float64 // the viewport in CSS pixels
 	Dark          bool    // prefers-color-scheme: dark
+	Print         bool    // the print media type instead of screen
 }
 
 // mediaAnd separates the media query lists of nested @media rules and
@@ -141,8 +142,12 @@ func matchQuery(q string, env MediaEnv) bool {
 	}
 	var v tri
 	switch toks[0] {
-	case "all", "screen":
+	case "all":
 		v = triTrue
+	case "screen":
+		v = triOf(!env.Print)
+	case "print":
+		v = triOf(env.Print)
 	default:
 		v = triFalse
 	}
