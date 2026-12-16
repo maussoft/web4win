@@ -1197,7 +1197,20 @@
     }
     get attributes() {
       const el = this;
-      const a = N.attrs(this[H]).map((p) => ({ name: p[0], localName: p[0], value: p[1], nodeName: p[0], nodeValue: p[1], specified: true, ownerElement: el, namespaceURI: null, prefix: null }));
+      const a = N.attrs(this[H]).map((p) => {
+        // Setting the value of one changes the attribute.
+        let value = p[1];
+        const set = (v) => {
+          value = String(v);
+          el.setAttribute(p[0], value);
+        };
+        return {
+          name: p[0], localName: p[0], nodeName: p[0], specified: true, ownerElement: el, namespaceURI: null, prefix: null,
+          get value() { return value; }, set value(v) { set(v); },
+          get nodeValue() { return value; }, set nodeValue(v) { set(v); },
+          get textContent() { return value; }, set textContent(v) { set(v); },
+        };
+      });
       for (const x of a) a[x.name] = x;
       hidden(a, 'getNamedItem', (n) => a.find((x) => x.name === String(n).toLowerCase()) || null);
       return list(a);
