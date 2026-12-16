@@ -34,9 +34,12 @@ func isShadowRoot(n *html.Node) bool {
 	return n != nil && n.Type == html.DocumentNode && n.Data == shadowRootData
 }
 
+// fragmentData marks the node of a DocumentFragment of scripts.
+const fragmentData = "#fragment"
+
 // isRootElement tells that n is the root element of the document.
 func isRootElement(n *html.Node) bool {
-	return n.Parent != nil && n.Parent.Type == html.DocumentNode && !isShadowRoot(n.Parent)
+	return n.Parent != nil && n.Parent.Type == html.DocumentNode && !isShadowRoot(n.Parent) && n.Parent.Data != fragmentData
 }
 
 // shadowHostNames are the HTML elements that can be shadow hosts, besides

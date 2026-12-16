@@ -900,3 +900,41 @@ func (p *Page) subRect(d *subdoc, x *html.Node) goja.Value {
 	}
 	return p.vm.NewArray(0, 0, size("width"), size("height"))
 }
+
+// selectorEnv is what the selectors of a script see of the document of n:
+// whether it is XML, and the element that the fragment of its URL names.
+func (p *Page) selectorEnv(n *html.Node) engine.SelectorEnv {
+	d := p.docOf(n)
+	u, ctype := p.doc.URL, p.mainType()
+	if info := p.docs.info[d]; info != nil {
+		u, ctype = info.url, info.ctype
+	}
+	env := engine.SelectorEnv{XML: ctype != "text/html"}
+	if i := strings.IndexByte(u, '#'); i >= 0 && i < len(u)-1 && p.connected(n) {
+		id := u[i+1:]
+		if s, err := url.PathUnescape(id); err == nil {
+			id = s
+		}
+		env.Target = elementByID(d, id)
+	}
+	return env
+}
+
+// elementByID returns the first element in tree order below root whose id
+// is id, or nil.
+func elementByID(root *html.Node, id string) *html.Node {
+	for k := root.FirstChild; k != nil; k = k.NextSibling {
+		if k.Type != html.ElementNode {
+			continue
+		}
+		for _, a := range k.Attr {
+			if a.Key == "id" && a.Namespace == "" && a.Val == id {
+				return k
+			}
+		}
+		if e := elementByID(k, id); e != nil {
+			return e
+		}
+	}
+	return nil
+}

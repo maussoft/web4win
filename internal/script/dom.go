@@ -454,7 +454,7 @@ func (p *Page) install() {
 		if c.Argument(2).ToBoolean() {
 			limit = 1
 		}
-		found, err := engine.QuerySelectorAll(must(c, 0), str(c, 1), limit)
+		found, err := engine.QuerySelectorAll(must(c, 0), str(c, 1), limit, p.selectorEnv(must(c, 0)))
 		if err != nil {
 			panic(domError(vm, "SyntaxError", "'"+str(c, 1)+"' is not a valid selector"))
 		}
@@ -471,7 +471,7 @@ func (p *Page) install() {
 		return vm.NewArray(out...)
 	})
 	set("matches", func(c goja.FunctionCall) goja.Value {
-		ok, err := engine.MatchesSelector(must(c, 0), str(c, 1))
+		ok, err := engine.MatchesSelector(must(c, 0), str(c, 1), p.selectorEnv(must(c, 0)))
 		if err != nil {
 			panic(domError(vm, "SyntaxError", "'"+str(c, 1)+"' is not a valid selector"))
 		}

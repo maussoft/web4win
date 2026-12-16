@@ -69,6 +69,10 @@ type selCtx struct {
 	// checked gives the state of a checkbox or radio button that was
 	// changed from that of its checked attribute, for :checked.
 	checked func(n *html.Node) (on, ok bool)
+	// liveLang finds the language of an element for :lang() from its
+	// attributes, as scripts change them, instead of the marks of the
+	// cascade.
+	liveLang bool
 }
 
 // selector is a complex selector: compounds joined by combinators.
@@ -553,6 +557,9 @@ func (x *simple) matchPseudo(n *html.Node, ctx *selCtx) bool {
 		return nthMatch(x.a, x.b, nthIndex(n, x.name == "nth-last-of-type", sameType, nil))
 	case "lang":
 		lang, ok := getAttr(n, langAttr)
+		if ctx != nil && ctx.liveLang {
+			lang, ok = liveLanguage(n)
+		}
 		if !ok {
 			return false
 		}

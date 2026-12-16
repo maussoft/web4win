@@ -337,7 +337,6 @@ dom/nodes/Document-contentType/contentType/contenttype_mimeheader_03.html: docum
 dom/nodes/Document-contentType/contentType/contenttype_png.html: PNG document.contentType === 'image/png'
 dom/nodes/Document-contentType/contentType/contenttype_txt.html: TXT document.contentType === 'text/plain'
 dom/nodes/Document-contentType/contentType/xhr_responseType_document.html: XHR - retrieve HTML document: document.contentType === 'application/xml'
-dom/nodes/Document-createCDATASection-xhtml.xhtml
 dom/nodes/Document-createElementNS.html: Lower-case HTML element with a prefix
 dom/nodes/Document-createElementNS.html: Upper-case HTML element with a prefix
 dom/nodes/Document-createEvent.https.html: TouchEvent should be an alias for TouchEvent.
@@ -346,7 +345,6 @@ dom/nodes/Document-createEvent.https.html: touchevent should be an alias for Tou
 dom/nodes/Document-createEvent.https.html: createEvent('touchevent') should be initialized correctly.
 dom/nodes/Document-createEvent.https.html: TOUCHEVENT should be an alias for TouchEvent.
 dom/nodes/Document-createEvent.https.html: createEvent('TOUCHEVENT') should be initialized correctly.
-dom/nodes/Document-getElementsByTagName-xhtml.xhtml: Element in HTML namespace, no prefix, non-ascii characters in name
 dom/nodes/Document-getElementsByTagName-xhtml.xhtml: Element in HTML namespace, prefix, non-ascii characters in name
 dom/nodes/Document-getElementsByTagName.html: HTML element with uppercase tagName never matches in HTML Documents
 dom/nodes/DocumentType-literal-xhtml.xhtml: DocumentType literals
@@ -356,29 +354,7 @@ dom/nodes/Element-closest.html: Element.closest with context node 'test4' and se
 dom/nodes/Element-firstElementChild-entity-xhtml.xhtml
 dom/nodes/Element-getElementsByTagName-change-document-HTMLNess.html: Element-getElementsByTagName-change-document-HTMLNess
 dom/nodes/Element-getElementsByTagName.html: HTML element with uppercase tagName never matches in HTML Documents
-dom/nodes/Element-matches.html: In-document Element.matches: :target pseudo-class selector, matching the element referenced by the URL fragment identifier (with no refNodes): :target
-dom/nodes/Element-matches.html: In-document Element.matches: :lang pseudo-class selector, matching inherited language (with no refNodes): #pseudo-lang-div1:lang(en)
-dom/nodes/Element-matches.html: In-document Element.matches: :lang pseudo-class selector, matching specified language with exact value (with no refNodes): #pseudo-lang-div2:lang(fr)
-dom/nodes/Element-matches.html: In-document Element.matches: :lang pseudo-class selector, matching specified language with partial value (with no refNodes): #pseudo-lang-div3:lang(en)
-dom/nodes/Element-matches.html: Detached Element.matches: :lang pseudo-class selector, matching specified language with exact value (with no refNodes): #pseudo-lang-div2:lang(fr)
-dom/nodes/Element-matches.html: Detached Element.matches: :lang pseudo-class selector, matching specified language with partial value (with no refNodes): #pseudo-lang-div3:lang(en)
-dom/nodes/Element-matches.html: Fragment Element.matches: :lang pseudo-class selector, matching specified language with exact value (with no refNodes): #pseudo-lang-div2:lang(fr)
-dom/nodes/Element-matches.html: Fragment Element.matches: :lang pseudo-class selector, matching specified language with partial value (with no refNodes): #pseudo-lang-div3:lang(en)
-dom/nodes/Element-matches.html: In-document Element.matches: :lang pseudo-class selector, matching inherited language (1) (with no refNodes): #pseudo-lang-div1:lang(en)
-dom/nodes/Element-matches.html: In-document Element.matches: :lang pseudo-class selector, matching specified language with exact value (1) (with no refNodes): #pseudo-lang-div2:lang(fr)
-dom/nodes/Element-matches.html: In-document Element.matches: :lang pseudo-class selector, matching specified language with partial value (1) (with no refNodes): #pseudo-lang-div3:lang(en)
 dom/nodes/Element-setAttributeNodeNS.html: Replacing an attribute prefix preserves other attributes with the old qualified name
-dom/nodes/Element-webkitMatchesSelector.html: In-document Element.webkitMatchesSelector: :target pseudo-class selector, matching the element referenced by the URL fragment identifier (with no refNodes): :target
-dom/nodes/Element-webkitMatchesSelector.html: In-document Element.webkitMatchesSelector: :lang pseudo-class selector, matching inherited language (with no refNodes): #pseudo-lang-div1:lang(en)
-dom/nodes/Element-webkitMatchesSelector.html: In-document Element.webkitMatchesSelector: :lang pseudo-class selector, matching specified language with exact value (with no refNodes): #pseudo-lang-div2:lang(fr)
-dom/nodes/Element-webkitMatchesSelector.html: In-document Element.webkitMatchesSelector: :lang pseudo-class selector, matching specified language with partial value (with no refNodes): #pseudo-lang-div3:lang(en)
-dom/nodes/Element-webkitMatchesSelector.html: Detached Element.webkitMatchesSelector: :lang pseudo-class selector, matching specified language with exact value (with no refNodes): #pseudo-lang-div2:lang(fr)
-dom/nodes/Element-webkitMatchesSelector.html: Detached Element.webkitMatchesSelector: :lang pseudo-class selector, matching specified language with partial value (with no refNodes): #pseudo-lang-div3:lang(en)
-dom/nodes/Element-webkitMatchesSelector.html: Fragment Element.webkitMatchesSelector: :lang pseudo-class selector, matching specified language with exact value (with no refNodes): #pseudo-lang-div2:lang(fr)
-dom/nodes/Element-webkitMatchesSelector.html: Fragment Element.webkitMatchesSelector: :lang pseudo-class selector, matching specified language with partial value (with no refNodes): #pseudo-lang-div3:lang(en)
-dom/nodes/Element-webkitMatchesSelector.html: In-document Element.webkitMatchesSelector: :lang pseudo-class selector, matching inherited language (1) (with no refNodes): #pseudo-lang-div1:lang(en)
-dom/nodes/Element-webkitMatchesSelector.html: In-document Element.webkitMatchesSelector: :lang pseudo-class selector, matching specified language with exact value (1) (with no refNodes): #pseudo-lang-div2:lang(fr)
-dom/nodes/Element-webkitMatchesSelector.html: In-document Element.webkitMatchesSelector: :lang pseudo-class selector, matching specified language with partial value (1) (with no refNodes): #pseudo-lang-div3:lang(en)
 dom/nodes/MutationObserver-cross-realm-callback-report-exception.html
 dom/nodes/MutationObserver-document.html: parser insertion mutations
 dom/nodes/MutationObserver-document.html: parser script insertion mutation
@@ -392,7 +368,6 @@ dom/nodes/Node-cloneNode-document-allow-declarative-shadow-roots.window.html: cl
 dom/nodes/Node-cloneNode.html: createElementNS HTML
 dom/nodes/Node-isConnected.html: Test with iframes
 dom/nodes/Node-isEqualNode-xhtml.xhtml
-dom/nodes/Node-nodeName-xhtml.xhtml: For Element nodes, nodeName should return the same as tagName.
 dom/nodes/Node-normalize.html: Non-text nodes with empty textContent values.
 dom/nodes/Node-parentNode.html
 dom/nodes/Node-removeChild.html: Passing a detached element from a frame document to removeChild should not affect it.
@@ -404,33 +379,6 @@ dom/nodes/Node-removeChild.html: Calling removeChild on a text from a frame docu
 dom/nodes/Node-removeChild.html: Passing a detached comment from a frame document to removeChild should not affect it.
 dom/nodes/Node-removeChild.html: Passing a non-detached comment from a frame document to removeChild should not affect it.
 dom/nodes/Node-removeChild.html: Calling removeChild on a comment from a frame document with no children should throw NOT_FOUND_ERR.
-dom/nodes/ParentNode-querySelector-All-xht.xht: Selectors-API Test Suite: XHTML
-dom/nodes/ParentNode-querySelector-All.html: Document.querySelectorAll: :target pseudo-class selector, matching the element referenced by the URL fragment identifier: :target
-dom/nodes/ParentNode-querySelector-All.html: Document.querySelector: :target pseudo-class selector, matching the element referenced by the URL fragment identifier: :target
-dom/nodes/ParentNode-querySelector-All.html: Document.querySelectorAll: :lang pseudo-class selector, matching inherited language: #pseudo-lang-div1:lang(en)
-dom/nodes/ParentNode-querySelector-All.html: Document.querySelector: :lang pseudo-class selector, matching inherited language: #pseudo-lang-div1:lang(en)
-dom/nodes/ParentNode-querySelector-All.html: Document.querySelectorAll: :lang pseudo-class selector, matching specified language with exact value: #pseudo-lang-div2:lang(fr)
-dom/nodes/ParentNode-querySelector-All.html: Document.querySelector: :lang pseudo-class selector, matching specified language with exact value: #pseudo-lang-div2:lang(fr)
-dom/nodes/ParentNode-querySelector-All.html: Document.querySelectorAll: :lang pseudo-class selector, matching specified language with partial value: #pseudo-lang-div3:lang(en)
-dom/nodes/ParentNode-querySelector-All.html: Document.querySelector: :lang pseudo-class selector, matching specified language with partial value: #pseudo-lang-div3:lang(en)
-dom/nodes/ParentNode-querySelector-All.html: Detached Element.querySelectorAll: :lang pseudo-class selector, matching specified language with exact value: #pseudo-lang-div2:lang(fr)
-dom/nodes/ParentNode-querySelector-All.html: Detached Element.querySelector: :lang pseudo-class selector, matching specified language with exact value: #pseudo-lang-div2:lang(fr)
-dom/nodes/ParentNode-querySelector-All.html: Detached Element.querySelectorAll: :lang pseudo-class selector, matching specified language with partial value: #pseudo-lang-div3:lang(en)
-dom/nodes/ParentNode-querySelector-All.html: Detached Element.querySelector: :lang pseudo-class selector, matching specified language with partial value: #pseudo-lang-div3:lang(en)
-dom/nodes/ParentNode-querySelector-All.html: Fragment.querySelectorAll: :root pseudo-class selector, not matching document root element: :root
-dom/nodes/ParentNode-querySelector-All.html: Fragment.querySelector: :root pseudo-class selector, not matching document root element: :root
-dom/nodes/ParentNode-querySelector-All.html: Fragment.querySelectorAll: :lang pseudo-class selector, matching specified language with exact value: #pseudo-lang-div2:lang(fr)
-dom/nodes/ParentNode-querySelector-All.html: Fragment.querySelector: :lang pseudo-class selector, matching specified language with exact value: #pseudo-lang-div2:lang(fr)
-dom/nodes/ParentNode-querySelector-All.html: Fragment.querySelectorAll: :lang pseudo-class selector, matching specified language with partial value: #pseudo-lang-div3:lang(en)
-dom/nodes/ParentNode-querySelector-All.html: Fragment.querySelector: :lang pseudo-class selector, matching specified language with partial value: #pseudo-lang-div3:lang(en)
-dom/nodes/ParentNode-querySelector-All.html: In-document Element.querySelectorAll: :target pseudo-class selector, matching the element referenced by the URL fragment identifier: :target
-dom/nodes/ParentNode-querySelector-All.html: In-document Element.querySelector: :target pseudo-class selector, matching the element referenced by the URL fragment identifier: :target
-dom/nodes/ParentNode-querySelector-All.html: In-document Element.querySelectorAll: :lang pseudo-class selector, matching inherited language: #pseudo-lang-div1:lang(en)
-dom/nodes/ParentNode-querySelector-All.html: In-document Element.querySelector: :lang pseudo-class selector, matching inherited language: #pseudo-lang-div1:lang(en)
-dom/nodes/ParentNode-querySelector-All.html: In-document Element.querySelectorAll: :lang pseudo-class selector, matching specified language with exact value: #pseudo-lang-div2:lang(fr)
-dom/nodes/ParentNode-querySelector-All.html: In-document Element.querySelector: :lang pseudo-class selector, matching specified language with exact value: #pseudo-lang-div2:lang(fr)
-dom/nodes/ParentNode-querySelector-All.html: In-document Element.querySelectorAll: :lang pseudo-class selector, matching specified language with partial value: #pseudo-lang-div3:lang(en)
-dom/nodes/ParentNode-querySelector-All.html: In-document Element.querySelector: :lang pseudo-class selector, matching specified language with partial value: #pseudo-lang-div3:lang(en)
 dom/nodes/ParentNode-querySelector-escapes.html: "\\ud83dsurrogateFirst" should never match with "#\\\\d83d surrogateFirst"
 dom/nodes/ParentNode-querySelector-escapes.html: "surrogateSecond\\udd11" should never match with "#surrogateSecond\\\\dd11"
 dom/nodes/ParentNode-querySelector-escapes.html: " " should match with "# "
@@ -1297,6 +1245,5 @@ dom/nodes/processing-instruction-attributes.html: Processing instruction attribu
 dom/nodes/processing-instruction-attributes.html: U+0000 NULL in processing instruction data is replaced with U+FFFD in HTML parser
 dom/nodes/processing-instruction-attributes.html: U+0000 NULL in processing instruction data invalidates pseudo-attributes from html-dom
 dom/nodes/processing-instruction-attributes.html: U+0000 NULL in processing instruction data invalidates pseudo-attributes from xml-dom
-dom/nodes/query-target-in-load-event.html: document.querySelector(":target") must work when called in the window.load event
 dom/nodes/remove-and-adopt-thcrash.html: Check that removing a node and then adopting its parent into a different window/document doesn't crash.
 dom/nodes/remove-unscopable.html
