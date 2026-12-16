@@ -40,18 +40,69 @@ func xmlName(s string) bool {
 	return s != ""
 }
 
-// qualifiedName checks a namespace and a qualified name as createElementNS
-// does, and splits the name. An empty namespace is none.
-func qualifiedName(vm *goja.Runtime, ns *string, qname string) (prefix, local string) {
-	if !xmlName(qname) {
-		panic(domError(vm, "InvalidCharacterError", "'"+qname+"' is not a valid name"))
+// asciiSpace reports whether r is ASCII whitespace.
+func asciiSpace(r rune) bool {
+	return r == ' ' || r == '\t' || r == '\n' || r == '\f' || r == '\r'
+}
+
+// validElementName tells whether s is a valid element local name, as
+// createElement takes it.
+func validElementName(s string) bool {
+	if s == "" {
+		return false
 	}
+	if c := s[0]; 'A' <= c && c <= 'Z' || 'a' <= c && c <= 'z' {
+		for _, r := range s {
+			if r == 0 || asciiSpace(r) || r == '/' || r == '>' {
+				return false
+			}
+		}
+		return true
+	}
+	for i, r := range s {
+		ok := r == ':' || r == '_' || r >= 0x80
+		if i > 0 {
+			ok = ok || r == '-' || r == '.' || '0' <= r && r <= '9' || 'A' <= r && r <= 'Z' || 'a' <= r && r <= 'z'
+		}
+		if !ok {
+			return false
+		}
+	}
+	return true
+}
+
+// validAttrName tells whether s is a valid attribute local name.
+func validAttrName(s string) bool {
+	return s != "" && !strings.ContainsFunc(s, func(r rune) bool {
+		return r == 0 || asciiSpace(r) || r == '/' || r == '>' || r == '='
+	})
+}
+
+// validPrefix tells whether s is a valid namespace prefix.
+func validPrefix(s string) bool {
+	return s != "" && !strings.ContainsFunc(s, func(r rune) bool {
+		return r == 0 || asciiSpace(r) || r == '/' || r == '>'
+	})
+}
+
+// validDoctypeName tells whether s is a valid doctype name.
+func validDoctypeName(s string) bool {
+	return !strings.ContainsFunc(s, func(r rune) bool { return r == 0 || asciiSpace(r) || r == '>' })
+}
+
+// qualifiedName checks a namespace and a qualified name as createElementNS
+// and setAttributeNS do, for an attribute when attr is set, and splits the
+// name at its first colon. An empty namespace is none.
+func qualifiedName(vm *goja.Runtime, ns *string, qname string, attr bool) (prefix, local string) {
 	local = qname
 	if i := strings.IndexByte(qname, ':'); i >= 0 {
 		prefix, local = qname[:i], qname[i+1:]
-		if prefix == "" || local == "" || strings.IndexByte(local, ':') >= 0 || !xmlName(local) {
-			panic(domError(vm, "NamespaceError", "'"+qname+"' is not a valid qualified name"))
+		if !validPrefix(prefix) {
+			panic(domError(vm, "InvalidCharacterError", "'"+qname+"' does not have a valid prefix"))
 		}
+	}
+	if attr && !validAttrName(local) || !attr && !validElementName(local) {
+		panic(domError(vm, "InvalidCharacterError", "'"+qname+"' is not a valid name"))
 	}
 	bad := func() { panic(domError(vm, "NamespaceError", "'"+qname+"' does not fit its namespace")) }
 	switch {
@@ -63,4 +114,19 @@ func qualifiedName(vm *goja.Runtime, ns *string, qname string) (prefix, local st
 		bad()
 	}
 	return prefix, local
+}
+
+// asciiLower lowercases the ASCII letters of s only, as the DOM does.
+func asciiLower(s string) string {
+	return strings.Map(func(r rune) rune {
+		if 'A' <= r && r <= 'Z' {
+			return r + 'a' - 'A'
+		}
+		return r
+	}, s)
+}
+
+// asciiFields splits s at ASCII whitespace, as the DOM splits tokens.
+func asciiFields(s string) []string {
+	return strings.FieldsFunc(s, func(r rune) bool { return r < 0x80 && asciiSpace(r) })
 }

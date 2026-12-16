@@ -57,12 +57,15 @@ type Document struct {
 	shadowImgs map[shadowKey]*image.RGBA  // the shadows of boxes, see shadowImage
 	xml        bool                       // parsed as XML: element names are case-sensitive
 	URL        string
-	baseURL    string
-	origBase   string // baseURL before a <base>
-	scripting  bool   // scripts run in it
-	Root       *html.Node
-	filters    map[string]*svg.Filter // the SVG filters by id, see svgFilter
-	Title      string
+	// ContentType is the type that the document was served as when it
+	// shows something other than HTML, such as text in a <pre>.
+	ContentType string
+	baseURL     string
+	origBase    string // baseURL before a <base>
+	scripting   bool   // scripts run in it
+	Root        *html.Node
+	filters     map[string]*svg.Filter // the SVG filters by id, see svgFilter
+	Title       string
 	// Visited reports whether a URL is in the history, for :visited
 	// besides the page itself; nil for none.
 	Visited func(url string) bool

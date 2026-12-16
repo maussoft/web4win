@@ -47,7 +47,11 @@ func (p *Page) noteRemoving(parent, x *html.Node) {
 
 // noteAttr queues a record of a change to attribute k of n, which had
 // value old (nil when it had none).
-func (p *Page) noteAttr(n *html.Node, k string, old *string) {
+func (p *Page) noteAttr(n *html.Node, k string, old *string) { p.noteAttrNS(n, k, "", old) }
+
+// noteAttrNS queues a record of a change to the attribute of n with local
+// name k in namespace ns, "" for none.
+func (p *Page) noteAttrNS(n *html.Node, k, ns string, old *string) {
 	if !p.noting() {
 		return
 	}
@@ -55,7 +59,11 @@ func (p *Page) noteAttr(n *html.Node, k string, old *string) {
 	if old != nil {
 		o = p.vm.ToValue(*old)
 	}
-	p.note("attributes", n, p.vm.NewArray(), p.vm.NewArray(), goja.Null(), goja.Null(), p.vm.ToValue(k), o)
+	var nsv goja.Value = goja.Null()
+	if ns != "" {
+		nsv = p.vm.ToValue(ns)
+	}
+	p.note("attributes", n, p.vm.NewArray(), p.vm.NewArray(), goja.Null(), goja.Null(), p.vm.ToValue(k), o, nsv)
 }
 
 // noteData queues a record of a change to the text of n.
@@ -74,11 +82,11 @@ func (p *Page) nodes(ns []*html.Node) goja.Value {
 	return p.vm.NewArray(vs...)
 }
 
-func (p *Page) note(typ string, target *html.Node, added, removed, prev, next, name, old goja.Value) {
+func (p *Page) note(typ string, target *html.Node, added, removed, prev, next, name, old goja.Value, ns ...goja.Value) {
 	if p.mutated == nil {
 		p.mutated = p.callable("__mutated")
 	}
-	if _, err := p.mutated(goja.Undefined(), p.vm.ToValue(typ), p.wrap(target), added, removed, prev, next, name, old); err != nil {
+	if _, err := p.mutated(goja.Undefined(), append([]goja.Value{p.vm.ToValue(typ), p.wrap(target), added, removed, prev, next, name, old}, ns...)...); err != nil {
 		panic(err)
 	}
 }
