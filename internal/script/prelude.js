@@ -489,7 +489,9 @@
   }
   const DeviceMotionEvent = simpleEvent({ acceleration: null, accelerationIncludingGravity: null, rotationRate: null, interval: 0 });
   const DeviceOrientationEvent = simpleEvent({ alpha: null, beta: null, gamma: null, absolute: false });
-  for (const [C, name] of [[DeviceMotionEvent, 'DeviceMotionEvent'], [DeviceOrientationEvent, 'DeviceOrientationEvent']]) Object.defineProperty(C, 'name', { value: name });
+  for (const [C, name] of [[DeviceMotionEvent, 'DeviceMotionEvent'], [DeviceOrientationEvent, 'DeviceOrientationEvent'], [SubmitEvent, 'SubmitEvent'], [ErrorEvent, 'ErrorEvent'],
+    [ProgressEvent, 'ProgressEvent'], [PopStateEvent, 'PopStateEvent'], [HashChangeEvent, 'HashChangeEvent'], [MessageEvent, 'MessageEvent'], [StorageEvent, 'StorageEvent'],
+    [AnimationEvent, 'AnimationEvent'], [TransitionEvent, 'TransitionEvent']]) Object.defineProperty(C, 'name', { value: name });
   Object.assign(g, { CompositionEvent, TextEvent, DragEvent, BeforeUnloadEvent, DeviceMotionEvent, DeviceOrientationEvent });
   Object.assign(g, { Event, UIEvent, MouseEvent, PointerEvent, WheelEvent, KeyboardEvent, FocusEvent, InputEvent, CustomEvent, SubmitEvent, ErrorEvent, ProgressEvent, PopStateEvent, HashChangeEvent, MessageEvent, StorageEvent, AnimationEvent, TransitionEvent });
 
@@ -3850,8 +3852,15 @@
   g.cancelAnimationFrame = (id) => N.clearTimer(id);
   g.requestIdleCallback = (f) => N.setTimeout(() => f({ didTimeout: false, timeRemaining: () => 50 }), 1);
   g.cancelIdleCallback = (id) => N.clearTimer(id);
-  g.queueMicrotask = (f) => {
-    Promise.resolve().then(f).catch(report);
+  g.queueMicrotask = function queueMicrotask(f) {
+    if (typeof f !== 'function') throw new TypeError("queueMicrotask takes a function");
+    Promise.resolve().then(() => {
+      try {
+        N.microtask(f);
+      } catch (e) {
+        report(e);
+      }
+    });
   };
   g.performance = {
     now: () => N.now(),

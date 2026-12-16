@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"log/slog"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -351,78 +352,99 @@ func (p *Page) log(level, msg string) {
 // installTimers adds setTimeout and its kind.
 func (p *Page) installTimers(n *goja.Object) {
 	vm := p.vm
-	// due is when each timeout that has not run is due, and what runs it:
-	// a timeout waits for those set before it that are due no later, as
-	// HTML says, which timers of Go that fire at once do not keep to.
+	// A timer that has not run yet: when it is due, and the order it was
+	// set in. A timer runs after those that are due no later and were set
+	// before it, as HTML says, which timers of Go that fire at once do not
+	// keep to.
 	type dueTimer struct {
-		at  time.Time
-		run func()
+		at    time.Time
+		seq   int
+		run   func()
+		level int // its timer nesting level
 	}
-	due := map[int]dueTimer{}
+	due := map[int]*dueTimer{}
+	seq := 0
+	level := 0 // the timer nesting level of the timer task that runs
+	before := func(a, b *dueTimer) bool {
+		return a.at.Before(b.at) || a.at.Equal(b.at) && a.seq < b.seq
+	}
+	var fire func(id int)
+	fire = func(id int) {
+		t := due[id]
+		if t == nil {
+			return
+		}
+		if p.paused > 0 {
+			// It goes on when the dialog is answered, see modal.
+			p.later = append(p.later, func() { fire(id) })
+			return
+		}
+		var ids []int
+		for k, o := range due {
+			if k == id || !before(t, o) {
+				ids = append(ids, k)
+			}
+		}
+		slices.SortFunc(ids, func(a, b int) int {
+			if before(due[a], due[b]) {
+				return -1
+			}
+			return 1
+		})
+		for _, k := range ids {
+			if o := due[k]; o != nil && p.paused == 0 {
+				o.run()
+			}
+		}
+	}
+	arm := func(id int, t *dueTimer, d time.Duration) {
+		seq++
+		t.at, t.seq = time.Now().Add(d), seq
+		due[id] = t
+		if old := p.timers[id]; old != nil {
+			old.Stop()
+		}
+		p.timers[id] = time.AfterFunc(d, func() { p.post(func() { fire(id) }) })
+	}
 	add := func(c goja.FunctionCall, repeat bool) goja.Value {
 		f, ok := goja.AssertFunction(c.Argument(0))
 		if !ok {
 			code := c.Argument(0).String()
 			f = func(goja.Value, ...goja.Value) (goja.Value, error) { return vm.RunString(code) }
 		}
-		ms := c.Argument(1).ToFloat()
-		if !(ms >= 4) { // NaN too
-			ms = 4
-		}
-		if repeat && ms < 10 {
-			ms = 10
+		// The timeout is a long of WebIDL; past a nesting level of 5 it is
+		// at least 4 ms.
+		ms := int64(int32(uint32(int64(toLong(c.Argument(1))))))
+		if ms < 0 {
+			ms = 0
 		}
 		args := append([]goja.Value(nil), c.Arguments[min(2, len(c.Arguments)):]...)
 		p.nextID++
 		id := p.nextID
-		d := time.Duration(ms * float64(time.Millisecond))
-		var tick func()
-		tick = func() {
-			if p.paused > 0 {
-				// It goes on when the dialog is answered, see modal.
-				p.later = append(p.later, tick)
+		t := &dueTimer{level: level + 1}
+		var run func()
+		run = func() {
+			if due[id] != t {
 				return
 			}
-			if _, live := p.timers[id]; !live {
-				return
-			}
+			delete(due, id)
 			if !repeat {
 				delete(p.timers, id)
-				delete(due, id)
 			}
+			old := level
+			level = t.level
 			p.run("timer", func() error {
-				_, err := f(goja.Undefined(), args...)
+				_, err := f(vm.GlobalObject(), args...)
 				return err
 			})
-			if t, live := p.timers[id]; live && repeat {
-				t.Reset(d)
+			level = old
+			if _, live := p.timers[id]; live && repeat {
+				t.level++
+				arm(id, t, timerDelay(ms, t.level))
 			}
 		}
-		fire := tick
-		if !repeat {
-			at := time.Now().Add(d)
-			due[id] = dueTimer{at, tick}
-			fire = func() {
-				if _, live := due[id]; !live || p.paused > 0 {
-					tick()
-					return
-				}
-				var before []int
-				for k, t := range due {
-					if k < id && !t.at.After(at) {
-						before = append(before, k)
-					}
-				}
-				slices.Sort(before)
-				for _, k := range before {
-					if t, live := due[k]; live && p.paused == 0 {
-						t.run()
-					}
-				}
-				tick()
-			}
-		}
-		p.timers[id] = time.AfterFunc(d, func() { p.post(fire) })
+		t.run = run
+		arm(id, t, timerDelay(ms, t.level))
 		return vm.ToValue(id)
 	}
 	clear := func(c goja.FunctionCall) goja.Value {
@@ -437,10 +459,45 @@ func (p *Page) installTimers(n *goja.Object) {
 	n.Set("setTimeout", func(c goja.FunctionCall) goja.Value { return add(c, false) })
 	n.Set("setInterval", func(c goja.FunctionCall) goja.Value { return add(c, true) })
 	n.Set("clearTimer", clear)
+	// microtask runs a microtask, in which no timer task runs.
+	n.Set("microtask", func(c goja.FunctionCall) goja.Value {
+		f, _ := goja.AssertFunction(c.Argument(0))
+		old := level
+		level = 0
+		defer func() { level = old }()
+		v, err := f(goja.Undefined())
+		if err != nil {
+			panic(err)
+		}
+		return v
+	})
 	start := time.Now()
 	n.Set("now", func(goja.FunctionCall) goja.Value {
 		return vm.ToValue(float64(time.Since(start).Microseconds()) / 1000)
 	})
+}
+
+// timerDelay is the delay of a timer of ms milliseconds at a nesting
+// level: at least 4 ms past level 5, as HTML clamps it.
+func timerDelay(ms int64, level int) time.Duration {
+	if level > 5 && ms < 4 {
+		ms = 4
+	}
+	return time.Duration(ms) * time.Millisecond
+}
+
+// toLong converts a value as WebIDL converts it to a long, without the
+// wrapping into 32 bits.
+func toLong(v goja.Value) float64 {
+	if v == nil || goja.IsUndefined(v) {
+		return 0
+	}
+	f := v.ToFloat()
+	if math.IsNaN(f) || math.IsInf(f, 0) {
+		return 0
+	}
+	f = math.Trunc(f)
+	return math.Mod(f, 1<<32)
 }
 
 func attrVal(n *html.Node, k string) string {
