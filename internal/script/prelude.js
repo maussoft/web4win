@@ -794,7 +794,7 @@
       return N.inDoc(this[H]);
     }
     get baseURI() {
-      return N.baseURL();
+      return N.baseURL(this[H]);
     }
     hasChildNodes() {
       return N.first(this[H]) !== null;
@@ -1875,7 +1875,7 @@
       return N.outerHTML(this[H]);
     }
     set outerHTML(v) {
-      N.setOuterHTML(this[H], String(v));
+      N.setOuterHTML(this[H], v === null ? '' : String(v));
     }
     insertAdjacentHTML(where, html) {
       N.insertHTML(this[H], String(where), String(html));
@@ -2986,7 +2986,7 @@
       C = DocumentFragment;
       if (N.type(n) === 9) {
         const info = N.docInfo && N.docInfo(n);
-        C = info && info.type !== 'text/html' ? XMLDocument : Document;
+        C = info && info.type !== 'text/html' && !info.plain ? XMLDocument : Document;
       }
     }
     const o = Object.create(C.prototype);
@@ -3091,6 +3091,10 @@
     }
     get compatMode() {
       return this.doctype ? 'CSS1Compat' : 'BackCompat';
+    }
+    get rootElement() {
+      const e = this.documentElement;
+      return e && e.localName === 'svg' && e.namespaceURI === 'http://www.w3.org/2000/svg' ? e : null;
     }
     get defaultView() {
       return g;
@@ -3577,9 +3581,8 @@
       return list([]);
     }
     createContextualFragment(html) {
-      const t = document.createElement('template');
-      t.innerHTML = html;
-      return t.content;
+      if (arguments.length < 1) throw new TypeError('createContextualFragment takes a string');
+      return N.contextualFragment(this.startContainer[H], String(html));
     }
     toString() {
       return N.rangeText(this[RG]);
@@ -5879,7 +5882,11 @@
     });
     ours('cookie', () => '');
     ours('domain', function () {
-      const u = N.parseURL(info(this).url);
+      // Documents of about: URLs have the origin of the document that
+      // made them.
+      const url = info(this).url;
+      if (/^about:/.test(url)) return document.domain;
+      const u = N.parseURL(url);
       return u ? u.hostname : '';
     });
     ours('activeElement', function () {
@@ -6088,11 +6095,64 @@
       });
     }
 
-    g.DOMParser = class {
+    // setHTMLUnsafe, parseHTMLUnsafe and the methods that put HTML before,
+    // after or in place of a node: the markup is parsed in the context of
+    // the element it goes in, and its scripts run with runScripts.
+    {
+      const isHTMLElement = (n, name) => n instanceof g.Element && n.namespaceURI === 'http://www.w3.org/1999/xhtml' && n.localName === name;
+      const runScripts = (o) => {
+        if (o !== undefined && o !== null && typeof o !== 'object' && typeof o !== 'function') throw new TypeError('the options are not an object');
+        return !!(o && o.runScripts);
+      };
+      const parse = (ctx, html, opts) => N.htmlFragment(ctx[H], String(html), runScripts(opts));
+      const noHTMLElement = (ctx) => {
+        if (isHTMLElement(ctx, 'html')) throw new DOMException('HTML cannot go in an html element', 'HierarchyRequestError');
+      };
+      // parentContext is the element in whose context markup goes next to
+      // a node, or null when it has no parent.
+      const parentContext = (node) => {
+        const p = node.parentNode;
+        if (!p) return null;
+        if (p.nodeType === 9) throw new DOMException('HTML cannot go in a document', 'HierarchyRequestError');
+        let ctx = p;
+        if (isHTMLElement(p, 'template')) throw new DOMException('HTML cannot go next to a child of a template element', 'HierarchyRequestError');
+        if (p.nodeType === 11) {
+          ctx = N.templateHost(p[H]);
+          if (!ctx) throw new DOMException('HTML cannot go in a document fragment', 'HierarchyRequestError');
+        }
+        noHTMLElement(ctx);
+        return ctx;
+      };
+      for (const C of [g.Element, g.CharacterData]) {
+        for (const pos of ['before', 'after', 'replaceWith']) {
+          hidden(C.prototype, pos + 'HTMLUnsafe', function (html, opts) {
+            const ctx = parentContext(this);
+            if (ctx) this[pos](parse(ctx, html, opts));
+          });
+        }
+      }
+      for (const pos of ['append', 'prepend']) {
+        hidden(g.Element.prototype, pos + 'HTMLUnsafe', function (html, opts) {
+          noHTMLElement(this);
+          const f = parse(this, html, opts);
+          (isHTMLElement(this, 'template') ? this.content : this)[pos](f);
+        });
+      }
+      hidden(g.Element.prototype, 'setHTMLUnsafe', function (html, opts) {
+        const f = parse(this, html, opts);
+        (isHTMLElement(this, 'template') ? this.content : this).replaceChildren(f);
+      });
+      hidden(g.Document, 'parseHTMLUnsafe', function (html) {
+        return N.parseString(String(html), 'text/html', 'about:blank');
+      });
+    }
+
+    g.DOMParser = class DOMParser {
       parseFromString(text, type) {
+        if (arguments.length < 2) throw new TypeError('parseFromString takes a string and a type');
         type = String(type);
         if (['text/html', 'text/xml', 'application/xml', 'application/xhtml+xml', 'image/svg+xml'].indexOf(type) < 0) throw new TypeError('DOMParser cannot parse ' + type);
-        return N.parseDocument(String(text), type);
+        return N.parseString(String(text), type);
       }
     };
     g.XMLSerializer = class XMLSerializer {

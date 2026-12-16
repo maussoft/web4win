@@ -463,6 +463,11 @@ func (x *xmlSerializer) attributes(n *html.Node, m prefixMap, localPrefixes map[
 			continue
 		}
 		uri, prefix := attrNS(a)
+		if uri == "" && a.Key == "xmlns" && !x.wellFormed {
+			// An xmlns attribute in no namespace would declare the
+			// default namespace when parsed again: browsers drop it.
+			continue
+		}
 		if x.wellFormed && seen[name{uri, a.Key}] {
 			x.fail()
 		}
