@@ -717,6 +717,15 @@
   let active = null; // the focused element
   const customs = new Map(); // the classes of custom elements by name
   let newDocument; // makes an XML document, see the other documents
+  // disconnectedRank numbers the nodes that compareDocumentPosition sees
+  // as the roots of trees that are not connected, in the order it sees them.
+  const ranks = new WeakMap();
+  let lastRank = 0;
+  const disconnectedRank = (n) => {
+    let r = ranks.get(n);
+    if (r === undefined) ranks.set(n, (r = ++lastRank));
+    return r;
+  };
   class Node extends EventTarget {
     constructor() {
       super();
@@ -862,16 +871,38 @@
       return true;
     }
     compareDocumentPosition(o) {
+      // The steps of the DOM standard, with attributes.
+      h(o);
       if (o === this) return 0;
-      if (this.contains(o)) return 20;
-      if (o.contains(this)) return 10;
-      const order = (n) => {
+      let node1 = o, node2 = this, attr1 = null, attr2 = null;
+      if (node1.nodeType === 2) {
+        attr1 = node1;
+        node1 = attr1.ownerElement;
+      }
+      if (node2.nodeType === 2) {
+        attr2 = node2;
+        node2 = attr2.ownerElement;
+        if (attr1 !== null && node1 !== null && node2 === node1) {
+          const same = (a, b) => a.namespaceURI === b.namespaceURI && a.localName === b.localName;
+          for (const a of node2.attributes) {
+            if (same(a, attr1)) return 32 | 2;
+            if (same(a, attr2)) return 32 | 4;
+          }
+        }
+      }
+      const path = (n) => {
         const out = [];
         for (; n; n = n.parentNode) out.unshift(n);
         return out;
       };
-      const a = order(this), b = order(o);
-      if (a[0] !== b[0]) return 1 | 32 | 2;
+      const a = node2 === null ? [] : path(node2), b = node1 === null ? [] : path(node1);
+      if (node1 === null || node2 === null || a[0] !== b[0]) {
+        // Disconnected: an order that is the same each time, of the
+        // nodes that stand for the two trees.
+        return 1 | 32 | (disconnectedRank(node1 === null ? o : b[0]) < disconnectedRank(node2 === null ? this : a[0]) ? 2 : 4);
+      }
+      if ((attr1 === null && a.length > b.length && a[b.length - 1] === node1) || (node1 === node2 && attr2 !== null)) return 8 | 2;
+      if ((attr2 === null && b.length > a.length && b[a.length - 1] === node2) || (node1 === node2 && attr1 !== null)) return 16 | 4;
       let i = 0;
       while (a[i] === b[i]) i++;
       for (let k = a[i - 1].firstChild; k; k = k.nextSibling) {
