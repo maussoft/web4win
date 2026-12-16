@@ -7,7 +7,6 @@ dom/nodes/Comment-constructor.html: new Comment() should get the correct ownerDo
 dom/nodes/DOMImplementation-createDocument-no-browsing-context.html: new DOMImplementation() throws
 dom/nodes/DOMImplementation-createDocument-no-browsing-context.html: createHTMLDocument: proxied event handlers on body are null without a window
 dom/nodes/DOMImplementation-createDocument-no-browsing-context.html: createHTMLDocument: iframe should not load in a document without a browsing context
-dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "http://www.w3.org/1999/xhtml","",null
 dom/nodes/DOMImplementation-createDocument.html: createDocument with missing arguments
 dom/nodes/DOMImplementation-createHTMLDocument.html: createHTMLDocument test 0: "","",""
 dom/nodes/DOMImplementation-createHTMLDocument.html: createHTMLDocument(): URL parsing
@@ -341,43 +340,6 @@ dom/nodes/Document-contentType/contentType/contenttype_png.html: PNG document.co
 dom/nodes/Document-contentType/contentType/contenttype_txt.html: TXT document.contentType === 'text/plain'
 dom/nodes/Document-contentType/contentType/xhr_responseType_document.html: XHR - retrieve HTML document: document.contentType === 'application/xml'
 dom/nodes/Document-createCDATASection-xhtml.xhtml
-dom/nodes/Document-createElement.html: createElement(undefined) in XHTML document
-dom/nodes/Document-createElement.html: createElement(null) in XHTML document
-dom/nodes/Document-createElement.html: createElement("foo") in XHTML document
-dom/nodes/Document-createElement.html: createElement("f1oo") in XHTML document
-dom/nodes/Document-createElement.html: createElement("foo1") in XHTML document
-dom/nodes/Document-createElement.html: createElement("fெ") in XHTML document
-dom/nodes/Document-createElement.html: createElement("fooெ") in XHTML document
-dom/nodes/Document-createElement.html: createElement(":foo") in XHTML document
-dom/nodes/Document-createElement.html: createElement("f:oo") in XHTML document
-dom/nodes/Document-createElement.html: createElement("foo:") in XHTML document
-dom/nodes/Document-createElement.html: createElement("f:o:o") in XHTML document
-dom/nodes/Document-createElement.html: createElement("f::oo") in XHTML document
-dom/nodes/Document-createElement.html: createElement("f::oo:") in XHTML document
-dom/nodes/Document-createElement.html: createElement("foo:0") in XHTML document
-dom/nodes/Document-createElement.html: createElement("foo:_") in XHTML document
-dom/nodes/Document-createElement.html: createElement("foo:ெ") in XHTML document
-dom/nodes/Document-createElement.html: createElement("foo:fooெ") in XHTML document
-dom/nodes/Document-createElement.html: createElement("fooெ:foo") in XHTML document
-dom/nodes/Document-createElement.html: createElement("xml") in XHTML document
-dom/nodes/Document-createElement.html: createElement("xmlns") in XHTML document
-dom/nodes/Document-createElement.html: createElement("xmlfoo") in XHTML document
-dom/nodes/Document-createElement.html: createElement("xml:foo") in XHTML document
-dom/nodes/Document-createElement.html: createElement("xmlns:foo") in XHTML document
-dom/nodes/Document-createElement.html: createElement("xmlfoo:bar") in XHTML document
-dom/nodes/Document-createElement.html: createElement("svg") in XHTML document
-dom/nodes/Document-createElement.html: createElement("math") in XHTML document
-dom/nodes/Document-createElement.html: createElement("FOO") in XHTML document
-dom/nodes/Document-createElement.html: createElement("marK") in XHTML document
-dom/nodes/Document-createElement.html: createElement("İnput") in XHTML document
-dom/nodes/Document-createElement.html: createElement("ınput") in XHTML document
-dom/nodes/Document-createElement.html: createElement("̀foo") in XHTML document
-dom/nodes/Document-createElement.html: createElement("f}oo") in XHTML document
-dom/nodes/Document-createElement.html: createElement("foo}") in XHTML document
-dom/nodes/Document-createElement.html: createElement("\\ufffffoo") in XHTML document
-dom/nodes/Document-createElement.html: createElement("f\\uffffoo") in XHTML document
-dom/nodes/Document-createElement.html: createElement("foo\\uffff") in XHTML document
-dom/nodes/Document-createElement.html: createElement("f<oo") in XHTML document
 dom/nodes/Document-createElementNS.html: Lower-case HTML element with a prefix
 dom/nodes/Document-createElementNS.html: Upper-case HTML element without a prefix
 dom/nodes/Document-createElementNS.html: Upper-case HTML element with a prefix
@@ -398,13 +360,6 @@ dom/nodes/Element-closest.html: Element.closest with context node 'test4' and se
 dom/nodes/Element-firstElementChild-entity-xhtml.xhtml
 dom/nodes/Element-getElementsByTagName-change-document-HTMLNess.html: Element-getElementsByTagName-change-document-HTMLNess
 dom/nodes/Element-getElementsByTagName.html: HTML element with uppercase tagName never matches in HTML Documents
-dom/nodes/Element-matches.html: DIV Element.matches no parameter
-dom/nodes/Element-matches.html: NULL Element.matches no parameter
-dom/nodes/Element-matches.html: UNDEFINED Element.matches no parameter
-dom/nodes/Element-matches.html: Detached Element.matches: Undeclared namespace: ns|div
-dom/nodes/Element-matches.html: Detached Element.matches: Undeclared namespace: :not(ns|div)
-dom/nodes/Element-matches.html: In-document Element.matches: Undeclared namespace: ns|div
-dom/nodes/Element-matches.html: In-document Element.matches: Undeclared namespace: :not(ns|div)
 dom/nodes/Element-matches.html: In-document Element.matches: :target pseudo-class selector, matching the element referenced by the URL fragment identifier (with no refNodes): :target
 dom/nodes/Element-matches.html: In-document Element.matches: :lang pseudo-class selector, matching inherited language (with no refNodes): #pseudo-lang-div1:lang(en)
 dom/nodes/Element-matches.html: In-document Element.matches: :lang pseudo-class selector, matching specified language with exact value (with no refNodes): #pseudo-lang-div2:lang(fr)
@@ -417,13 +372,6 @@ dom/nodes/Element-matches.html: In-document Element.matches: :lang pseudo-class 
 dom/nodes/Element-matches.html: In-document Element.matches: :lang pseudo-class selector, matching specified language with exact value (1) (with no refNodes): #pseudo-lang-div2:lang(fr)
 dom/nodes/Element-matches.html: In-document Element.matches: :lang pseudo-class selector, matching specified language with partial value (1) (with no refNodes): #pseudo-lang-div3:lang(en)
 dom/nodes/Element-setAttributeNodeNS.html: Replacing an attribute prefix preserves other attributes with the old qualified name
-dom/nodes/Element-webkitMatchesSelector.html: DIV Element.webkitMatchesSelector no parameter
-dom/nodes/Element-webkitMatchesSelector.html: NULL Element.webkitMatchesSelector no parameter
-dom/nodes/Element-webkitMatchesSelector.html: UNDEFINED Element.webkitMatchesSelector no parameter
-dom/nodes/Element-webkitMatchesSelector.html: Detached Element.webkitMatchesSelector: Undeclared namespace: ns|div
-dom/nodes/Element-webkitMatchesSelector.html: Detached Element.webkitMatchesSelector: Undeclared namespace: :not(ns|div)
-dom/nodes/Element-webkitMatchesSelector.html: In-document Element.webkitMatchesSelector: Undeclared namespace: ns|div
-dom/nodes/Element-webkitMatchesSelector.html: In-document Element.webkitMatchesSelector: Undeclared namespace: :not(ns|div)
 dom/nodes/Element-webkitMatchesSelector.html: In-document Element.webkitMatchesSelector: :target pseudo-class selector, matching the element referenced by the URL fragment identifier (with no refNodes): :target
 dom/nodes/Element-webkitMatchesSelector.html: In-document Element.webkitMatchesSelector: :lang pseudo-class selector, matching inherited language (with no refNodes): #pseudo-lang-div1:lang(en)
 dom/nodes/Element-webkitMatchesSelector.html: In-document Element.webkitMatchesSelector: :lang pseudo-class selector, matching specified language with exact value (with no refNodes): #pseudo-lang-div2:lang(fr)
@@ -484,34 +432,6 @@ dom/nodes/Node-removeChild.html: Passing a detached comment from a frame documen
 dom/nodes/Node-removeChild.html: Passing a non-detached comment from a frame document to removeChild should not affect it.
 dom/nodes/Node-removeChild.html: Calling removeChild on a comment from a frame document with no children should throw NOT_FOUND_ERR.
 dom/nodes/ParentNode-querySelector-All-xht.xht: Selectors-API Test Suite: XHTML
-dom/nodes/ParentNode-querySelector-All.html: Document.querySelectorAll no parameter
-dom/nodes/ParentNode-querySelector-All.html: Document.querySelector no parameter
-dom/nodes/ParentNode-querySelector-All.html: Detached Element.querySelectorAll no parameter
-dom/nodes/ParentNode-querySelector-All.html: Detached Element.querySelector no parameter
-dom/nodes/ParentNode-querySelector-All.html: Fragment.querySelectorAll no parameter
-dom/nodes/ParentNode-querySelector-All.html: Fragment.querySelector no parameter
-dom/nodes/ParentNode-querySelector-All.html: In-document Element.querySelectorAll no parameter
-dom/nodes/ParentNode-querySelector-All.html: In-document Element.querySelector no parameter
-dom/nodes/ParentNode-querySelector-All.html: Document.querySelector: Undeclared namespace: ns|div
-dom/nodes/ParentNode-querySelector-All.html: Document.querySelectorAll: Undeclared namespace: ns|div
-dom/nodes/ParentNode-querySelector-All.html: Document.querySelector: Undeclared namespace: :not(ns|div)
-dom/nodes/ParentNode-querySelector-All.html: Document.querySelectorAll: Undeclared namespace: :not(ns|div)
-dom/nodes/ParentNode-querySelector-All.html: Detached Element.querySelector: Undeclared namespace: ns|div
-dom/nodes/ParentNode-querySelector-All.html: Detached Element.querySelectorAll: Undeclared namespace: ns|div
-dom/nodes/ParentNode-querySelector-All.html: Detached Element.querySelector: Undeclared namespace: :not(ns|div)
-dom/nodes/ParentNode-querySelector-All.html: Detached Element.querySelectorAll: Undeclared namespace: :not(ns|div)
-dom/nodes/ParentNode-querySelector-All.html: Fragment.querySelector: Undeclared namespace: ns|div
-dom/nodes/ParentNode-querySelector-All.html: Fragment.querySelectorAll: Undeclared namespace: ns|div
-dom/nodes/ParentNode-querySelector-All.html: Fragment.querySelector: Undeclared namespace: :not(ns|div)
-dom/nodes/ParentNode-querySelector-All.html: Fragment.querySelectorAll: Undeclared namespace: :not(ns|div)
-dom/nodes/ParentNode-querySelector-All.html: In-document Element.querySelector: Undeclared namespace: ns|div
-dom/nodes/ParentNode-querySelector-All.html: In-document Element.querySelectorAll: Undeclared namespace: ns|div
-dom/nodes/ParentNode-querySelector-All.html: In-document Element.querySelector: Undeclared namespace: :not(ns|div)
-dom/nodes/ParentNode-querySelector-All.html: In-document Element.querySelectorAll: Undeclared namespace: :not(ns|div)
-dom/nodes/ParentNode-querySelector-All.html: Empty Element.querySelector: Undeclared namespace: ns|div
-dom/nodes/ParentNode-querySelector-All.html: Empty Element.querySelectorAll: Undeclared namespace: ns|div
-dom/nodes/ParentNode-querySelector-All.html: Empty Element.querySelector: Undeclared namespace: :not(ns|div)
-dom/nodes/ParentNode-querySelector-All.html: Empty Element.querySelectorAll: Undeclared namespace: :not(ns|div)
 dom/nodes/ParentNode-querySelector-All.html: Document.querySelectorAll: :target pseudo-class selector, matching the element referenced by the URL fragment identifier: :target
 dom/nodes/ParentNode-querySelector-All.html: Document.querySelector: :target pseudo-class selector, matching the element referenced by the URL fragment identifier: :target
 dom/nodes/ParentNode-querySelector-All.html: Document.querySelectorAll: :lang pseudo-class selector, matching inherited language: #pseudo-lang-div1:lang(en)
@@ -545,10 +465,6 @@ dom/nodes/ParentNode-querySelector-escapes.html: " " should match with "# "
 dom/nodes/ParentNode-querySelector-escapes.html: "�" should match with "#\\u0000"
 dom/nodes/ParentNode-querySelector-escapes.html: "ab�c" should match with "#ab\\u0000c"
 dom/nodes/ParentNode-querySelector-host-pseudo-class.html: Using :host pseudo-class selector in shadow DOM
-dom/nodes/ParentNode-querySelector-namespace-tagname-attribute.html: throws on specified namespace selector
-dom/nodes/ParentNode-querySelector-namespace-tagname-attribute.html: does not throw on specified namespace selector if forgiven
-dom/nodes/ParentNode-querySelector-namespace-tagname-attribute.html: throws on specified namespace attriubte selector
-dom/nodes/ParentNode-querySelector-namespace-tagname-attribute.html: does not throw on specified namespace attriubte selector if forgiven
 dom/nodes/ParentNode-querySelector-shadowroot-nth-child.html: div:nth-child(2) should select #first when preceded by a style inside shadow root
 dom/nodes/ParentNode-replaceChildren.html: Document.replaceChildren() with an element, replacing an existing doctype and element.
 dom/nodes/ParentNode-replaceChildren.html: Document.replaceChildren() with a DocumentFragment containing a single element, replacing an existing doctype and element.

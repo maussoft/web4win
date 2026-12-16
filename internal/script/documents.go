@@ -568,7 +568,11 @@ func (p *Page) loadFrame(el *html.Node) {
 		})
 	}
 	if shown != nil {
-		p.post(func() { got(shown, 200, "text/html") })
+		ctype := "text/html"
+		if shown.XML() {
+			ctype = "application/xhtml+xml"
+		}
+		p.post(func() { got(shown, 200, ctype) })
 		return
 	}
 	p.pending++

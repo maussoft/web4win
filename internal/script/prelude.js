@@ -1050,9 +1050,11 @@
       N.replaceAll(this[H], h(nodesOf(args)));
     },
     querySelector(s) {
+      needArgs(arguments, 1);
       return N.query(this[H], String(s), true);
     },
     querySelectorAll(s) {
+      needArgs(arguments, 1);
       return staticList(N.query(this[H], String(s), false));
     },
     getElementsByTagName(t) {
@@ -1934,15 +1936,18 @@
       this.insertAdjacentElement(where, document.createTextNode(text));
     }
     matches(s) {
+      needArgs(arguments, 1);
       return N.matches(this[H], String(s));
     }
     webkitMatchesSelector(s) {
+      needArgs(arguments, 1);
       return this.matches(s);
     }
     msMatchesSelector(s) {
       return this.matches(s);
     }
     closest(s) {
+      needArgs(arguments, 1);
       for (let n = this; n && n.nodeType === 1; n = n.parentNode) if (n.matches(s)) return n;
       return null;
     }

@@ -209,8 +209,13 @@ func (p *Page) install() {
 			e.Namespace, e.Data = "svg", name
 		case "http://www.w3.org/1998/Math/MathML":
 			e.Namespace, e.Data = "math", name
-		case "", "http://www.w3.org/1999/xhtml":
+		case "":
+			// In an HTML document.
 			e.Data = asciiLower(name)
+			e.DataAtom = atom.Lookup([]byte(e.Data))
+		case "http://www.w3.org/1999/xhtml":
+			// In an XHTML document, which keeps the case.
+			e.Data = name
 			e.DataAtom = atom.Lookup([]byte(e.Data))
 		case "null":
 			e.Namespace, e.Data = "-", name // no namespace

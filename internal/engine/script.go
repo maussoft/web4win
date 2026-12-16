@@ -15,6 +15,9 @@ import (
 // elements for itself, which scripts do not see.
 func InternalAttr(key string) bool { return strings.HasPrefix(key, "-w4w-") }
 
+// XML tells that the document was parsed as XML, as XHTML is.
+func (d *Document) XML() bool { return d.xml }
+
 // SetScripting tells the document that scripts run in it: the content of
 // its noscript elements is hidden.
 func (d *Document) SetScripting() {
@@ -34,12 +37,16 @@ func (d *Document) hideNoscript() {
 }
 
 // compileSelectors parses a selector list, as querySelector takes it.
+// noNamespaces are the namespace prefixes declared for the selectors of
+// scripts: none, so that a prefix other than * is a syntax error.
+var noNamespaces = map[string]string{}
+
 func compileSelectors(text string, scope *html.Node) ([]*selector, error) {
 	ctx := &selCtx{scope: scope}
 	var list []*selector
 	n := 0
 	for _, t := range css.SplitTop(closeBlocks(text), ',') {
-		s, err := parseSelector(strings.TrimSpace(t), nil, ctx)
+		s, err := parseSelector(strings.TrimSpace(t), noNamespaces, ctx)
 		if err != nil {
 			return nil, err
 		}
