@@ -277,6 +277,8 @@
   class UIEvent extends Event {
     constructor(type, init) {
       super(type, init);
+      const v = init ? init.view : undefined;
+      if (v !== undefined && v !== null && (typeof v !== 'object' || v.window !== v)) throw new TypeError('the view is not a window');
       copy(this, init, { detail: 0, view: null, which: 0 });
     }
     initUIEvent(type, bubbles, cancelable, view, detail) {
@@ -385,6 +387,42 @@
   const StorageEvent = simpleEvent({ key: null, oldValue: null, newValue: null, url: '', storageArea: null });
   const AnimationEvent = simpleEvent({ animationName: '', elapsedTime: 0, pseudoElement: '' });
   const TransitionEvent = simpleEvent({ propertyName: '', elapsedTime: 0, pseudoElement: '' });
+  class CompositionEvent extends UIEvent {
+    constructor(type, init) {
+      super(type, init);
+      copy(this, init, { data: '' });
+    }
+    initCompositionEvent(type, bubbles, cancelable, view, data) {
+      if (this._dispatching) return;
+      this.initUIEvent(type, bubbles, cancelable, view, 0);
+      this.data = data === undefined ? '' : String(data);
+    }
+  }
+  class TextEvent extends UIEvent {
+    constructor() {
+      throw new TypeError('Illegal constructor');
+    }
+    initTextEvent(type, bubbles, cancelable, view, data) {
+      if (this._dispatching) return;
+      this.initUIEvent(type, bubbles, cancelable, view, 0);
+      this.data = data === undefined ? 'undefined' : String(data);
+    }
+  }
+  class DragEvent extends MouseEvent {
+    constructor(type, init) {
+      super(type, init);
+      copy(this, init, { dataTransfer: null });
+    }
+  }
+  class BeforeUnloadEvent extends Event {
+    constructor() {
+      throw new TypeError('Illegal constructor');
+    }
+  }
+  const DeviceMotionEvent = simpleEvent({ acceleration: null, accelerationIncludingGravity: null, rotationRate: null, interval: 0 });
+  const DeviceOrientationEvent = simpleEvent({ alpha: null, beta: null, gamma: null, absolute: false });
+  for (const [C, name] of [[DeviceMotionEvent, 'DeviceMotionEvent'], [DeviceOrientationEvent, 'DeviceOrientationEvent']]) Object.defineProperty(C, 'name', { value: name });
+  Object.assign(g, { CompositionEvent, TextEvent, DragEvent, BeforeUnloadEvent, DeviceMotionEvent, DeviceOrientationEvent });
   Object.assign(g, { Event, UIEvent, MouseEvent, PointerEvent, WheelEvent, KeyboardEvent, FocusEvent, InputEvent, CustomEvent, SubmitEvent, ErrorEvent, ProgressEvent, PopStateEvent, HashChangeEvent, MessageEvent, StorageEvent, AnimationEvent, TransitionEvent });
 
   const listenersOf = (t) => {
@@ -3017,10 +3055,14 @@
       const C = {
         event: Event, events: Event, htmlevents: Event, svgevents: Event, uievent: UIEvent, uievents: UIEvent, mouseevent: MouseEvent, mouseevents: MouseEvent,
         keyboardevent: KeyboardEvent, focusevent: FocusEvent, customevent: CustomEvent, messageevent: MessageEvent, storageevent: StorageEvent,
-        hashchangeevent: HashChangeEvent, textevent: InputEvent, compositionevent: UIEvent, beforeunloadevent: Event,
-      }[String(kind).toLowerCase()];
+        hashchangeevent: HashChangeEvent, textevent: g.TextEvent, compositionevent: g.CompositionEvent, beforeunloadevent: g.BeforeUnloadEvent,
+        dragevent: g.DragEvent, devicemotionevent: g.DeviceMotionEvent, deviceorientationevent: g.DeviceOrientationEvent,
+      }[asciiLower(String(kind))];
       if (!C) throw new DOMException("'" + kind + "' is not a kind of event", 'NotSupportedError');
-      const ev = new C('');
+      // Some have no constructor: make them with the one of their parent.
+      const base = C === g.TextEvent ? UIEvent : C === g.BeforeUnloadEvent ? Event : C;
+      const ev = Reflect.construct(base, [''], C);
+      if (C === g.TextEvent) ev.data = '';
       ev._init = false;
       ev.timeStamp = N.now();
       return ev;
