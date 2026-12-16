@@ -1261,7 +1261,10 @@
   const nameParts = (el) => {
     const n = N.name(el[H]);
     const i = n.indexOf(':');
-    return i > 0 && N.ns(el[H]) !== XHTML ? [n.slice(0, i), n.slice(i + 1)] : [null, n];
+    const ns = N.ns(el[H]);
+    // Elements without a namespace have no prefix: createElementNS does not
+    // make them with one.
+    return i > 0 && ns !== XHTML && ns !== null ? [n.slice(0, i), n.slice(i + 1)] : [null, n];
   };
   // ---- Attr and NamedNodeMap ----
   // An Attr of an element reads and writes the attribute; one that is not

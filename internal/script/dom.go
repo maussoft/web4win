@@ -509,7 +509,7 @@ func (p *Page) install() {
 					continue
 				}
 				kl := k.Data
-				if i := strings.IndexByte(kl, ':'); i > 0 && k.Namespace != "" {
+				if i := strings.IndexByte(kl, ':'); i > 0 && k.Namespace != "" && k.Namespace != noNamespace {
 					kl = kl[i+1:]
 				}
 				if (ns == "*" || elementNS(k) == ns) && (local == "*" || kl == local) {

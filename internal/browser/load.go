@@ -206,7 +206,9 @@ func NewDocument(u, header string, data []byte) *engine.Document {
 	case strings.HasPrefix(ct, "text/") || ct == "application/json" || ct == "application/xml" || ct == "application/javascript" || strings.HasSuffix(ct, "+json") || strings.HasSuffix(ct, "+xml"):
 		text := fetch.DecodeText(data, header)
 		page := "<!doctype html><title>" + html.EscapeString(fileTitle(u)) + "</title><pre style=\"white-space:pre-wrap;word-wrap:break-word;margin:8px\">" + html.EscapeString(text) + "</pre>"
-		return engine.ParseString(page, u)
+		doc := engine.ParseString(page, u)
+		doc.ContentType = ct
+		return doc
 	}
 	return nil
 }

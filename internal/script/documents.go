@@ -465,6 +465,9 @@ func (p *Page) loadFrame(el *html.Node) {
 		if shown != nil && (hasSrcdoc || u == "") != (shown.URL == "about:srcdoc" || shown.URL == "about:blank") {
 			shown = nil
 		}
+		if shown != nil && xmlType(shown.ContentType) {
+			shown = nil // shown as text: the script sees the XML
+		}
 	}
 	if !isObject && (f.doc == nil || u == "" || hasSrcdoc) {
 		if shown != nil && u == "" {
