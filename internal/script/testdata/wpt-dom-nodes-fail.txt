@@ -10,7 +10,6 @@ dom/nodes/DOMImplementation-createDocument-no-browsing-context.html: createHTMLD
 dom/nodes/DOMImplementation-createDocument.html: createDocument test: metadata for "http://www.w3.org/1999/xhtml","",null
 dom/nodes/DOMImplementation-createDocument.html: createDocument with missing arguments
 dom/nodes/DOMImplementation-createHTMLDocument.html: createHTMLDocument test 0: "","",""
-dom/nodes/DOMImplementation-createHTMLDocument.html: createHTMLDocument(): URL parsing
 dom/nodes/Document-URL.html: Document.URL with redirect
 dom/nodes/Document-adoptNode-DocumentFragment-with-host.window.html: adoptNode() shadow root: throws HierarchyRequestError
 dom/nodes/Document-adoptNode.html: Adopting an Element called 'x<' should work.
@@ -328,7 +327,6 @@ dom/nodes/Document-cloneNode-base-url.window.html: Inserting a <base> into a sha
 dom/nodes/Document-cloneNode-base-url.window.html: Clone of a blob: URL document
 dom/nodes/Document-cloneNode-srcdoc-base-url.window.html: Clone of an about:srcdoc document with a relative <base>
 dom/nodes/Document-cloneNode-srcdoc-base-url.window.html: A data: <base> in an about:srcdoc document and its clone falls back to the inherited base URL
-dom/nodes/Document-constructor.html: new Document(): URL parsing
 dom/nodes/Document-contentType/contentType/contenttype_bmp.html: BMP document.contentType === 'image/bmp'
 dom/nodes/Document-contentType/contentType/contenttype_css.html: CSS document.contentType === 'text/css'
 dom/nodes/Document-contentType/contentType/contenttype_datauri_02.html
@@ -1723,7 +1721,68 @@ dom/nodes/Node-removeChild.html: Calling removeChild on a text from a frame docu
 dom/nodes/Node-removeChild.html: Passing a detached comment from a frame document to removeChild should not affect it.
 dom/nodes/Node-removeChild.html: Passing a non-detached comment from a frame document to removeChild should not affect it.
 dom/nodes/Node-removeChild.html: Calling removeChild on a comment from a frame document with no children should throw NOT_FOUND_ERR.
-dom/nodes/ParentNode-querySelector-All-xht.xht: Selectors-API Test Suite: XHTML
+dom/nodes/ParentNode-querySelector-All-xht.xht: Document.querySelectorAll no parameter
+dom/nodes/ParentNode-querySelector-All-xht.xht: Document.querySelector no parameter
+dom/nodes/ParentNode-querySelector-All-xht.xht: Detached Element.querySelectorAll no parameter
+dom/nodes/ParentNode-querySelector-All-xht.xht: Detached Element.querySelector no parameter
+dom/nodes/ParentNode-querySelector-All-xht.xht: Fragment.querySelectorAll no parameter
+dom/nodes/ParentNode-querySelector-All-xht.xht: Fragment.querySelector no parameter
+dom/nodes/ParentNode-querySelector-All-xht.xht: In-document Element.querySelectorAll no parameter
+dom/nodes/ParentNode-querySelector-All-xht.xht: In-document Element.querySelector no parameter
+dom/nodes/ParentNode-querySelector-All-xht.xht: Document.querySelector: Undeclared namespace: ns|div
+dom/nodes/ParentNode-querySelector-All-xht.xht: Document.querySelectorAll: Undeclared namespace: ns|div
+dom/nodes/ParentNode-querySelector-All-xht.xht: Document.querySelector: Undeclared namespace: :not(ns|div)
+dom/nodes/ParentNode-querySelector-All-xht.xht: Document.querySelectorAll: Undeclared namespace: :not(ns|div)
+dom/nodes/ParentNode-querySelector-All-xht.xht: Detached Element.querySelector: Undeclared namespace: ns|div
+dom/nodes/ParentNode-querySelector-All-xht.xht: Detached Element.querySelectorAll: Undeclared namespace: ns|div
+dom/nodes/ParentNode-querySelector-All-xht.xht: Detached Element.querySelector: Undeclared namespace: :not(ns|div)
+dom/nodes/ParentNode-querySelector-All-xht.xht: Detached Element.querySelectorAll: Undeclared namespace: :not(ns|div)
+dom/nodes/ParentNode-querySelector-All-xht.xht: Fragment.querySelector: Undeclared namespace: ns|div
+dom/nodes/ParentNode-querySelector-All-xht.xht: Fragment.querySelectorAll: Undeclared namespace: ns|div
+dom/nodes/ParentNode-querySelector-All-xht.xht: Fragment.querySelector: Undeclared namespace: :not(ns|div)
+dom/nodes/ParentNode-querySelector-All-xht.xht: Fragment.querySelectorAll: Undeclared namespace: :not(ns|div)
+dom/nodes/ParentNode-querySelector-All-xht.xht: In-document Element.querySelector: Undeclared namespace: ns|div
+dom/nodes/ParentNode-querySelector-All-xht.xht: In-document Element.querySelectorAll: Undeclared namespace: ns|div
+dom/nodes/ParentNode-querySelector-All-xht.xht: In-document Element.querySelector: Undeclared namespace: :not(ns|div)
+dom/nodes/ParentNode-querySelector-All-xht.xht: In-document Element.querySelectorAll: Undeclared namespace: :not(ns|div)
+dom/nodes/ParentNode-querySelector-All-xht.xht: Empty Element.querySelector: Undeclared namespace: ns|div
+dom/nodes/ParentNode-querySelector-All-xht.xht: Empty Element.querySelectorAll: Undeclared namespace: ns|div
+dom/nodes/ParentNode-querySelector-All-xht.xht: Empty Element.querySelector: Undeclared namespace: :not(ns|div)
+dom/nodes/ParentNode-querySelector-All-xht.xht: Empty Element.querySelectorAll: Undeclared namespace: :not(ns|div)
+dom/nodes/ParentNode-querySelector-All-xht.xht: Document.querySelectorAll: Attribute presence selector, not matching title attribute, case sensitivity: #attr-presence [*|TiTlE]
+dom/nodes/ParentNode-querySelector-All-xht.xht: Document.querySelector: Attribute presence selector, not matching title attribute, case sensitivity: #attr-presence [*|TiTlE]
+dom/nodes/ParentNode-querySelector-All-xht.xht: Document.querySelectorAll: :target pseudo-class selector, matching the element referenced by the URL fragment identifier: :target
+dom/nodes/ParentNode-querySelector-All-xht.xht: Document.querySelector: :target pseudo-class selector, matching the element referenced by the URL fragment identifier: :target
+dom/nodes/ParentNode-querySelector-All-xht.xht: Document.querySelectorAll: :lang pseudo-class selector, matching inherited language: #pseudo-lang-div1:lang(en)
+dom/nodes/ParentNode-querySelector-All-xht.xht: Document.querySelector: :lang pseudo-class selector, matching inherited language: #pseudo-lang-div1:lang(en)
+dom/nodes/ParentNode-querySelector-All-xht.xht: Document.querySelectorAll: :lang pseudo-class selector, matching specified language with exact value: #pseudo-lang-div2:lang(fr)
+dom/nodes/ParentNode-querySelector-All-xht.xht: Document.querySelector: :lang pseudo-class selector, matching specified language with exact value: #pseudo-lang-div2:lang(fr)
+dom/nodes/ParentNode-querySelector-All-xht.xht: Document.querySelectorAll: :lang pseudo-class selector, matching specified language with partial value: #pseudo-lang-div3:lang(en)
+dom/nodes/ParentNode-querySelector-All-xht.xht: Document.querySelector: :lang pseudo-class selector, matching specified language with partial value: #pseudo-lang-div3:lang(en)
+dom/nodes/ParentNode-querySelector-All-xht.xht: Detached Element.querySelectorAll: Attribute presence selector, not matching title attribute, case sensitivity: #attr-presence [*|TiTlE]
+dom/nodes/ParentNode-querySelector-All-xht.xht: Detached Element.querySelector: Attribute presence selector, not matching title attribute, case sensitivity: #attr-presence [*|TiTlE]
+dom/nodes/ParentNode-querySelector-All-xht.xht: Detached Element.querySelectorAll: :lang pseudo-class selector, matching specified language with exact value: #pseudo-lang-div2:lang(fr)
+dom/nodes/ParentNode-querySelector-All-xht.xht: Detached Element.querySelector: :lang pseudo-class selector, matching specified language with exact value: #pseudo-lang-div2:lang(fr)
+dom/nodes/ParentNode-querySelector-All-xht.xht: Detached Element.querySelectorAll: :lang pseudo-class selector, matching specified language with partial value: #pseudo-lang-div3:lang(en)
+dom/nodes/ParentNode-querySelector-All-xht.xht: Detached Element.querySelector: :lang pseudo-class selector, matching specified language with partial value: #pseudo-lang-div3:lang(en)
+dom/nodes/ParentNode-querySelector-All-xht.xht: Fragment.querySelectorAll: Attribute presence selector, not matching title attribute, case sensitivity: #attr-presence [*|TiTlE]
+dom/nodes/ParentNode-querySelector-All-xht.xht: Fragment.querySelector: Attribute presence selector, not matching title attribute, case sensitivity: #attr-presence [*|TiTlE]
+dom/nodes/ParentNode-querySelector-All-xht.xht: Fragment.querySelectorAll: :root pseudo-class selector, not matching document root element: :root
+dom/nodes/ParentNode-querySelector-All-xht.xht: Fragment.querySelector: :root pseudo-class selector, not matching document root element: :root
+dom/nodes/ParentNode-querySelector-All-xht.xht: Fragment.querySelectorAll: :lang pseudo-class selector, matching specified language with exact value: #pseudo-lang-div2:lang(fr)
+dom/nodes/ParentNode-querySelector-All-xht.xht: Fragment.querySelector: :lang pseudo-class selector, matching specified language with exact value: #pseudo-lang-div2:lang(fr)
+dom/nodes/ParentNode-querySelector-All-xht.xht: Fragment.querySelectorAll: :lang pseudo-class selector, matching specified language with partial value: #pseudo-lang-div3:lang(en)
+dom/nodes/ParentNode-querySelector-All-xht.xht: Fragment.querySelector: :lang pseudo-class selector, matching specified language with partial value: #pseudo-lang-div3:lang(en)
+dom/nodes/ParentNode-querySelector-All-xht.xht: In-document Element.querySelectorAll: Attribute presence selector, not matching title attribute, case sensitivity: #attr-presence [*|TiTlE]
+dom/nodes/ParentNode-querySelector-All-xht.xht: In-document Element.querySelector: Attribute presence selector, not matching title attribute, case sensitivity: #attr-presence [*|TiTlE]
+dom/nodes/ParentNode-querySelector-All-xht.xht: In-document Element.querySelectorAll: :target pseudo-class selector, matching the element referenced by the URL fragment identifier: :target
+dom/nodes/ParentNode-querySelector-All-xht.xht: In-document Element.querySelector: :target pseudo-class selector, matching the element referenced by the URL fragment identifier: :target
+dom/nodes/ParentNode-querySelector-All-xht.xht: In-document Element.querySelectorAll: :lang pseudo-class selector, matching inherited language: #pseudo-lang-div1:lang(en)
+dom/nodes/ParentNode-querySelector-All-xht.xht: In-document Element.querySelector: :lang pseudo-class selector, matching inherited language: #pseudo-lang-div1:lang(en)
+dom/nodes/ParentNode-querySelector-All-xht.xht: In-document Element.querySelectorAll: :lang pseudo-class selector, matching specified language with exact value: #pseudo-lang-div2:lang(fr)
+dom/nodes/ParentNode-querySelector-All-xht.xht: In-document Element.querySelector: :lang pseudo-class selector, matching specified language with exact value: #pseudo-lang-div2:lang(fr)
+dom/nodes/ParentNode-querySelector-All-xht.xht: In-document Element.querySelectorAll: :lang pseudo-class selector, matching specified language with partial value: #pseudo-lang-div3:lang(en)
+dom/nodes/ParentNode-querySelector-All-xht.xht: In-document Element.querySelector: :lang pseudo-class selector, matching specified language with partial value: #pseudo-lang-div3:lang(en)
 dom/nodes/ParentNode-querySelector-All.html: Document.querySelectorAll no parameter
 dom/nodes/ParentNode-querySelector-All.html: Document.querySelector no parameter
 dom/nodes/ParentNode-querySelector-All.html: Detached Element.querySelectorAll no parameter

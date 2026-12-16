@@ -7,11 +7,13 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"unicode/utf8"
 	"sync"
 	"time"
 
 	"github.com/dop251/goja"
 	"github.com/maussoft/web4win/internal/fetch"
+	"github.com/maussoft/web4win/internal/textenc"
 )
 
 // maxBody is the largest answer to a request of a script.
@@ -135,8 +137,58 @@ func (p *Page) installNet(n *goja.Object) {
 		ab, _ := c.Argument(0).Export().(goja.ArrayBuffer)
 		return vm.ToValue(decodeText(ab.Bytes(), c.Argument(1).String()))
 	})
+	n.Set("utf8", func(c goja.FunctionCall) goja.Value {
+		ab, _ := c.Argument(0).Export().(goja.ArrayBuffer)
+		return vm.ToValue(textenc.DecodeUTF8(ab.Bytes(), c.Argument(1).ToBoolean()))
+	})
 	n.Set("encode", func(c goja.FunctionCall) goja.Value {
 		return vm.ToValue(vm.NewArrayBuffer([]byte(c.Argument(0).String())))
+	})
+	// encodeInto writes the whole characters of a string that fit into a
+	// Uint8Array as UTF-8, and returns the UTF-16 code units read and the
+	// bytes written.
+	n.Set("encodeInto", func(c goja.FunctionCall) goja.Value {
+		var dst []byte
+		if err := vm.ExportTo(c.Argument(1), &dst); err != nil {
+			panic(vm.NewTypeError("encodeInto: not a Uint8Array"))
+		}
+		read, written := 0, 0
+		for _, r := range c.Argument(0).String() {
+			size := utf8.RuneLen(r)
+			if written+size > len(dst) {
+				break
+			}
+			utf8.EncodeRune(dst[written:], r)
+			written += size
+			read++
+			if r >= 0x10000 {
+				read++
+			}
+		}
+		return vm.ToValue([]any{read, written})
+	})
+	// The encodings of the Encoding Standard, for TextDecoder: the name of
+	// the encoding of a label, or null, and decoders.
+	n.Set("encodingName", func(c goja.FunctionCall) goja.Value {
+		if name, ok := textenc.Lookup(c.Argument(0).String()); ok {
+			return vm.ToValue(name)
+		}
+		return goja.Null()
+	})
+	n.Set("newDecoder", func(c goja.FunctionCall) goja.Value {
+		return vm.ToValue(textenc.NewDecoder(c.Argument(0).String(), c.Argument(1).ToBoolean(), c.Argument(2).ToBoolean()))
+	})
+	n.Set("decodeChunk", func(c goja.FunctionCall) goja.Value {
+		d, _ := c.Argument(0).Export().(*textenc.Decoder)
+		ab, _ := c.Argument(1).Export().(goja.ArrayBuffer)
+		if d == nil {
+			panic(vm.NewTypeError("not a decoder"))
+		}
+		s, err := d.Decode(ab.Bytes(), c.Argument(2).ToBoolean())
+		if err != nil {
+			panic(vm.NewTypeError("TextDecoder: " + err.Error()))
+		}
+		return vm.ToValue(s)
 	})
 
 	n.Set("cookie", func(goja.FunctionCall) goja.Value {

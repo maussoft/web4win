@@ -2,10 +2,9 @@ package script
 
 import (
 	"encoding/base64"
+	"fmt"
 	"math"
-	"net/url"
 	"runtime"
-	"strconv"
 	"strings"
 	"unicode/utf16"
 
@@ -13,6 +12,8 @@ import (
 	"github.com/maussoft/web4win/internal/css"
 	"github.com/maussoft/web4win/internal/engine"
 	"github.com/maussoft/web4win/internal/fetch"
+	"github.com/maussoft/web4win/internal/textenc"
+	"github.com/maussoft/web4win/internal/weburl"
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 )
@@ -686,7 +687,15 @@ func (p *Page) install() {
 		return vm.NewArray(out...)
 	})
 	set("submit", func(c goja.FunctionCall) goja.Value {
-		p.host.Submit(must(c, 0), arg(c, 1))
+		form, submitter := must(c, 0), arg(c, 1)
+		if el := p.formTarget(form, submitter); el != nil {
+			// A frame of the page loads what the form sends with GET.
+			if s := p.formDoc(form).Submit(form, submitter); s != nil && s.Method == "GET" {
+				p.navigateFrame(el, s.URL)
+				return goja.Undefined()
+			}
+		}
+		p.host.Submit(form, submitter)
 		return goja.Undefined()
 	})
 	set("reset", func(c goja.FunctionCall) goja.Value {
@@ -787,59 +796,96 @@ func (p *Page) install() {
 		if x := node(c.Argument(0)); x != nil {
 			return vm.ToValue(p.baseURLOf(x))
 		}
-		return vm.ToValue(p.doc.BaseURL())
+		return vm.ToValue(p.baseURL())
 	})
 	set("resolve", func(c goja.FunctionCall) goja.Value {
-		base := p.doc.BaseURL()
+		// Relative to the base URL of the document, with the query in its
+		// encoding, or to a base given, in UTF-8 as the URL API does.
+		base, enc := p.baseURL(), p.queryEncoder()
 		if !goja.IsUndefined(c.Argument(1)) {
-			base = str(c, 1)
+			base, enc = str(c, 1), nil
 		}
-		b, err := url.Parse(base)
+		b, err := weburl.Parse(base, nil)
 		if err != nil {
 			return goja.Null()
 		}
-		// The URL parser strips C0 controls and spaces, not other white
-		// space, which stays in the path.
-		ref := strings.TrimFunc(str(c, 0), func(r rune) bool { return r <= ' ' })
-		if !urlScheme(ref) && !strings.HasPrefix(ref, "//") {
-			// A relative reference: its characters past ASCII are
-			// percent-encoded as they are, so that url.Parse keeps the
-			// rest of it as it is too.
-			ref = escapeNonASCII(ref)
-		}
-		r, err := b.Parse(ref)
-		if err != nil && !urlScheme(ref) {
-			// A colon in the first segment of a path, which url.Parse
-			// takes for a bad scheme.
-			r, err = b.Parse("./" + ref)
-		}
-		if err != nil || r.Scheme == "" {
+		u, err := weburl.ParseEncoding(str(c, 0), b, enc)
+		if err != nil {
 			return goja.Null()
 		}
-		return vm.ToValue(r.String())
+		return vm.ToValue(u.String())
 	})
-	set("parseURL", func(c goja.FunctionCall) goja.Value {
-		u, err := url.Parse(strings.TrimSpace(str(c, 0)))
-		if err != nil || u.Scheme == "" {
+	// resolveIn resolves a URL in the document of a node, against its
+	// base URL and with the query in its encoding.
+	set("resolveIn", func(c goja.FunctionCall) goja.Value {
+		base, enc := p.docEnv(must(c, 0))
+		b, err := weburl.Parse(base, nil)
+		if err != nil {
 			return goja.Null()
 		}
-		host := u.Host
-		if u.Port() == defaultPort(u.Scheme) {
-			host = u.Hostname()
+		u, err := weburl.ParseEncoding(str(c, 1), b, textenc.NewEncoder(enc))
+		if err != nil {
+			return goja.Null()
 		}
-		pass, _ := u.User.Password()
-		path := u.EscapedPath()
-		if path == "" && u.Opaque == "" && (u.Scheme == "http" || u.Scheme == "https" || u.Scheme == "file") {
-			path = "/"
-		}
-		if u.Opaque != "" {
-			path = u.Opaque
-		}
+		return vm.ToValue(u.String())
+	})
+	set("charset", func(c goja.FunctionCall) goja.Value {
+		_, enc := p.docEnv(must(c, 0))
+		return vm.ToValue(enc)
+	})
+	urlParts := func(u *weburl.URL) goja.Value {
 		return object(vm, map[string]any{
-			"protocol": u.Scheme + ":", "host": host, "hostname": u.Hostname(), "port": portOf(u),
-			"pathname": path, "search": search(u.RawQuery, u.ForceQuery), "hash": fragment(u),
-			"username": u.User.Username(), "password": pass,
+			"href": u.String(), "protocol": u.Scheme + ":", "host": u.HostPort(), "hostname": u.Host, "port": u.PortString(),
+			"pathname": u.Pathname(), "search": u.Search(), "hash": u.Hash(), "username": u.Username, "password": u.Password,
+			"origin": u.Origin(), "query": u.Query,
 		})
+	}
+	// parseURL parses a URL, relative to a base URL if one is given, and
+	// returns its parts.
+	set("parseURL", func(c goja.FunctionCall) goja.Value {
+		var base *weburl.URL
+		if !goja.IsUndefined(c.Argument(1)) {
+			b, err := weburl.Parse(str(c, 1), nil)
+			if err != nil {
+				return goja.Null()
+			}
+			base = b
+		}
+		u, err := weburl.Parse(str(c, 0), base)
+		if err != nil {
+			return goja.Null()
+		}
+		return urlParts(u)
+	})
+	// urlSet changes a part of a URL as the setter of the URL API by its
+	// name does, and returns the parts of the URL then.
+	set("urlSet", func(c goja.FunctionCall) goja.Value {
+		u, err := weburl.Parse(str(c, 0), nil)
+		if err != nil {
+			return goja.Null()
+		}
+		u.Set(str(c, 1), str(c, 2))
+		return urlParts(u)
+	})
+	set("percentDecode", func(c goja.FunctionCall) goja.Value {
+		return vm.ToValue(weburl.PercentDecode(str(c, 0)))
+	})
+	set("parseForm", func(c goja.FunctionCall) goja.Value {
+		var out []any
+		for _, kv := range weburl.ParseForm(str(c, 0)) {
+			out = append(out, []any{kv[0], kv[1]})
+		}
+		return vm.ToValue(out)
+	})
+	set("serializeForm", func(c goja.FunctionCall) goja.Value {
+		var pairs [][2]string
+		if o := c.Argument(0).ToObject(vm); o != nil {
+			for _, x := range o.Export().([]any) {
+				kv := x.([]any)
+				pairs = append(pairs, [2]string{fmt.Sprint(kv[0]), fmt.Sprint(kv[1])})
+			}
+		}
+		return vm.ToValue(weburl.SerializeForm(pairs, nil))
 	})
 	set("navigate", func(c goja.FunctionCall) goja.Value {
 		p.host.Navigate(str(c, 0), c.Argument(1).ToBoolean())
@@ -1117,27 +1163,6 @@ func defaultPort(scheme string) string {
 	return ""
 }
 
-func portOf(u *url.URL) string {
-	if u.Port() == defaultPort(u.Scheme) {
-		return ""
-	}
-	return u.Port()
-}
-
-func search(q string, force bool) string {
-	if q == "" && !force {
-		return ""
-	}
-	return "?" + q
-}
-
-func fragment(u *url.URL) string {
-	if u.Fragment == "" {
-		return ""
-	}
-	return "#" + u.EscapedFragment()
-}
-
 // textContent joins the text below n.
 func textContent(n *html.Node) string {
 	switch n.Type {
@@ -1157,34 +1182,6 @@ func textContent(n *html.Node) string {
 	}
 	walk(n)
 	return b.String()
-}
-
-// escapeNonASCII percent-encodes the UTF-8 of the characters of s past
-// ASCII.
-func escapeNonASCII(s string) string {
-	var b strings.Builder
-	for i := 0; i < len(s); i++ {
-		if c := s[i]; c >= 0x80 {
-			b.WriteString("%" + strings.ToUpper(strconv.FormatUint(uint64(c), 16)))
-		} else {
-			b.WriteByte(c)
-		}
-	}
-	return b.String()
-}
-
-// urlScheme reports whether a URL starts with a scheme.
-func urlScheme(s string) bool {
-	i := strings.IndexByte(s, ':')
-	if i <= 0 {
-		return false
-	}
-	for j, r := range s[:i] {
-		if !('a' <= r && r <= 'z' || 'A' <= r && r <= 'Z' || j > 0 && ('0' <= r && r <= '9' || r == '+' || r == '-' || r == '.')) {
-			return false
-		}
-	}
-	return true
 }
 
 // templateContent returns the content of a <template>, a fragment, or nil
@@ -1488,4 +1485,94 @@ func (p *Page) sheetChanged(n *html.Node, below bool) {
 		return false
 	}
 	p.sheets = walk(n)
+}
+
+// encoding returns the name of the encoding of the document, as the
+// Encoding Standard has it.
+func (p *Page) encoding() string {
+	return encodingName(p.doc.Charset)
+}
+
+// encodingName returns the name of the encoding with a label, UTF-8 for
+// none.
+func encodingName(label string) string {
+	if name, ok := textenc.Lookup(label); ok {
+		return name
+	}
+	return "UTF-8"
+}
+
+// queryEncoder encodes the queries of URLs in the encoding of the
+// document; nil for UTF-8.
+func (p *Page) queryEncoder() textenc.Encoder {
+	return textenc.NewEncoder(p.encoding())
+}
+
+// docEnv returns the base URL and the encoding of the document that n
+// belongs to.
+func (p *Page) docEnv(n *html.Node) (string, string) {
+	d := p.docOf(n)
+	if d == p.doc.Root {
+		return p.baseURL(), p.encoding()
+	}
+	sd := p.docs.info[d]
+	if sd == nil {
+		return "about:blank", "UTF-8"
+	}
+	enc := "UTF-8"
+	if sd.eng != nil && sd.frame != nil {
+		enc = encodingName(sd.eng.Charset)
+	}
+	fallback := sd.url
+	if fallback == "" || fallback == "about:blank" {
+		// A document of a script or an empty frame: that of the page.
+		fallback = p.baseURL()
+	}
+	return findBase(d, fallback, textenc.NewEncoder(enc)), enc
+}
+
+// baseURL returns the base URL of the document: the href of its first
+// <base> with one, resolved against the URL of the document, else that
+// URL. The <base> may change, so it is looked for again after changes.
+func (p *Page) baseURL() string {
+	if p.baseVersion == p.treeVersion+1 {
+		return p.base
+	}
+	fallback := p.doc.URL
+	if strings.HasPrefix(fallback, "about:") {
+		// about:blank and srcdoc documents have the base URL of their
+		// creator, which the document was given.
+		fallback = p.doc.BaseURL()
+	}
+	p.base, p.baseVersion = findBase(p.doc.Root, fallback, p.queryEncoder()), p.treeVersion+1
+	return p.base
+}
+
+// findBase returns the base URL of the document root: the href of its
+// first <base> with one, resolved against fallback, else fallback.
+func findBase(root *html.Node, fallback string, enc textenc.Encoder) string {
+	base := fallback
+	var walk func(n *html.Node) bool
+	walk = func(n *html.Node) bool {
+		if n.Type == html.ElementNode && n.DataAtom == atom.Base && n.Namespace == "" {
+			for _, a := range n.Attr {
+				if a.Key == "href" && a.Namespace == "" {
+					if b, err := weburl.Parse(fallback, nil); err == nil {
+						if u, err := weburl.ParseEncoding(a.Val, b, enc); err == nil {
+							base = u.String()
+						}
+					}
+					return true
+				}
+			}
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			if walk(c) {
+				return true
+			}
+		}
+		return false
+	}
+	walk(root)
+	return base
 }

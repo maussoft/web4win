@@ -1,0 +1,11 @@
+# The testharness.js tests of url in the Web Platform Tests that fail, see runWPT.
+url/IdnaTestV2.any.html: ToASCII("ⴍU+d8be�ꡨ֮.ⴞ")
+url/IdnaTestV2.any.html: ToASCII("ႭU+d8be�ꡨ֮.Ⴞ")
+url/IdnaTestV2.any.html: ToASCII("ႭU+d8be�ꡨ֮.ⴞ")
+url/IdnaTestV2.any.html: ToASCII("U+d8ba�。ܩ。쯙5")
+url/IdnaTestV2.any.html: ToASCII("U+d8ba�。ܩ。쯙5")
+url/IdnaTestV2.any.html: ToASCII("U+d8ba�.ܩ.쯙5")
+url/IdnaTestV2.any.html: ToASCII("U+d8ba�.ܩ.쯙5")
+url/data-uri-fragment.html
+url/idlharness.any.html: idl_test setup
+url/urlsearchparams-constructor.any.html: URLSearchParams constructor, DOMException as argument

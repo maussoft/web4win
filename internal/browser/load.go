@@ -204,10 +204,16 @@ func NewDocument(u, header string, data []byte) *engine.Document {
 		doc.SetImageData(u, img, data)
 		return doc
 	case strings.HasPrefix(ct, "text/") || ct == "application/json" || ct == "application/xml" || ct == "application/javascript" || strings.HasSuffix(ct, "+json") || strings.HasSuffix(ct, "+xml"):
+		json := ct == "application/json" || ct == "text/json" || strings.HasSuffix(ct, "+json")
+		if json {
+			// JSON is UTF-8, whatever its type says.
+			header = ct + "; charset=utf-8"
+		}
 		text := fetch.DecodeText(data, header)
 		page := "<!doctype html><title>" + html.EscapeString(fileTitle(u)) + "</title><pre style=\"white-space:pre-wrap;word-wrap:break-word;margin:8px\">" + html.EscapeString(text) + "</pre>"
 		doc := engine.ParseString(page, u)
 		doc.ContentType = ct
+		doc.Charset = fetch.DocCharset(data, header)
 		return doc
 	}
 	return nil
