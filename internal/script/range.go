@@ -93,10 +93,18 @@ func (p *Page) insertChild(parent, k, before *html.Node) {
 		}
 	}
 	p.treeVersion++
+	if p.ceOn {
+		// Adopted before it is inserted, so that its custom elements hear
+		// of that first.
+		if d := p.docOf(parent); p.docOf(k) != d {
+			p.setOwner(k, d)
+		}
+	}
 	parent.InsertBefore(k, before)
 	if p.noting() {
 		p.noteChildren(parent, []*html.Node{k}, nil, k.PrevSibling, before)
 	}
+	p.ceInserted(k)
 }
 
 // removeChild takes x out of its parent.
@@ -104,6 +112,10 @@ func (p *Page) removeChild(x *html.Node) {
 	parent := x.Parent
 	if parent == nil {
 		return
+	}
+	connected := p.ceOn && !p.closed && p.connected(x)
+	if connected {
+		defer p.ceRemoved(x)
 	}
 	if p.noting() {
 		p.noteChildren(parent, nil, []*html.Node{x}, x.PrevSibling, x.NextSibling)

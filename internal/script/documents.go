@@ -91,6 +91,9 @@ func (p *Page) docOf(n *html.Node) *html.Node {
 // setOwner makes n and what is below it belong to doc.
 func (p *Page) setOwner(n, doc *html.Node) {
 	p.initDocs()
+	if p.ceOn {
+		defer p.ceAdopted(n, p.docOf(n), doc)
+	}
 	var walk func(x *html.Node)
 	walk = func(x *html.Node) {
 		if doc == p.doc.Root {

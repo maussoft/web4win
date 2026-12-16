@@ -1,0 +1,492 @@
+# The testharness.js tests of custom-elements in the Web Platform Tests that fail, see runWPT.
+custom-elements/CustomElementRegistry.html: customElements.define must get "observedAttributes" property on the constructor prototype when "attributeChangedCallback" is present
+custom-elements/CustomElementRegistry.html: customElements.define must upgrade elements in the shadow-including tree order
+custom-elements/Document-createElement-svg.svg
+custom-elements/Document-createElement.html: document.createElement must report a NotSupportedError when the element is adopted into a the document of the template elements during construction
+custom-elements/Document-createElement.html: document.createElement must report a NotSupportedError when the element is adopted into a an HTML document fetched by XHR during construction
+custom-elements/Document-createElement.html: document.createElement must report a NotSupportedError when the element is inserted into a an HTML document fetched by XHR during construction
+custom-elements/Document-createElement.html: document.createElement must not report a NotSupportedError when the element is adopted back from a an HTML document fetched by XHR during construction
+custom-elements/Document-createElementNS-prefix-timing.html
+custom-elements/Document-createElementNS.html: autonomous: document.createElementNS should create custom elements with prefixes.
+custom-elements/ElementInternals-accessibility-values.html
+custom-elements/ElementInternals-accessibility.html: role is defined in ElementInternals
+custom-elements/ElementInternals-accessibility.html: ariaActiveDescendantElement is defined in ElementInternals
+custom-elements/ElementInternals-accessibility.html: ariaAtomic is defined in ElementInternals
+custom-elements/ElementInternals-accessibility.html: ariaAutoComplete is defined in ElementInternals
+custom-elements/ElementInternals-accessibility.html: ariaBrailleLabel is defined in ElementInternals
+custom-elements/ElementInternals-accessibility.html: ariaBrailleRoleDescription is defined in ElementInternals
+custom-elements/ElementInternals-accessibility.html: ariaBusy is defined in ElementInternals
+custom-elements/ElementInternals-accessibility.html: ariaChecked is defined in ElementInternals
+custom-elements/ElementInternals-accessibility.html: ariaColCount is defined in ElementInternals
+custom-elements/ElementInternals-accessibility.html: ariaColIndex is defined in ElementInternals
+custom-elements/ElementInternals-accessibility.html: ariaColSpan is defined in ElementInternals
+custom-elements/ElementInternals-accessibility.html: ariaControlsElements is defined in ElementInternals
+custom-elements/ElementInternals-accessibility.html: ariaCurrent is defined in ElementInternals
+custom-elements/ElementInternals-accessibility.html: ariaDescribedByElements is defined in ElementInternals
+custom-elements/ElementInternals-accessibility.html: ariaDetailsElements is defined in ElementInternals
+custom-elements/ElementInternals-accessibility.html: ariaDisabled is defined in ElementInternals
+custom-elements/ElementInternals-accessibility.html: ariaErrorMessageElements is defined in ElementInternals
+custom-elements/ElementInternals-accessibility.html: ariaExpanded is defined in ElementInternals
+custom-elements/ElementInternals-accessibility.html: ariaFlowToElements is defined in ElementInternals
+custom-elements/ElementInternals-accessibility.html: ariaHasPopup is defined in ElementInternals
+custom-elements/ElementInternals-accessibility.html: ariaHidden is defined in ElementInternals
+custom-elements/ElementInternals-accessibility.html: ariaInvalid is defined in ElementInternals
+custom-elements/ElementInternals-accessibility.html: ariaKeyShortcuts is defined in ElementInternals
+custom-elements/ElementInternals-accessibility.html: ariaLabel is defined in ElementInternals
+custom-elements/ElementInternals-accessibility.html: ariaLabelledByElements is defined in ElementInternals
+custom-elements/ElementInternals-accessibility.html: ariaLevel is defined in ElementInternals
+custom-elements/ElementInternals-accessibility.html: ariaLive is defined in ElementInternals
+custom-elements/ElementInternals-accessibility.html: ariaModal is defined in ElementInternals
+custom-elements/ElementInternals-accessibility.html: ariaMultiLine is defined in ElementInternals
+custom-elements/ElementInternals-accessibility.html: ariaMultiSelectable is defined in ElementInternals
+custom-elements/ElementInternals-accessibility.html: ariaOrientation is defined in ElementInternals
+custom-elements/ElementInternals-accessibility.html: ariaOwnsElements is defined in ElementInternals
+custom-elements/ElementInternals-accessibility.html: ariaPlaceholder is defined in ElementInternals
+custom-elements/ElementInternals-accessibility.html: ariaPosInSet is defined in ElementInternals
+custom-elements/ElementInternals-accessibility.html: ariaPressed is defined in ElementInternals
+custom-elements/ElementInternals-accessibility.html: ariaReadOnly is defined in ElementInternals
+custom-elements/ElementInternals-accessibility.html: ariaRelevant is defined in ElementInternals
+custom-elements/ElementInternals-accessibility.html: ariaRequired is defined in ElementInternals
+custom-elements/ElementInternals-accessibility.html: ariaRoleDescription is defined in ElementInternals
+custom-elements/ElementInternals-accessibility.html: ariaRowCount is defined in ElementInternals
+custom-elements/ElementInternals-accessibility.html: ariaRowIndex is defined in ElementInternals
+custom-elements/ElementInternals-accessibility.html: ariaRowSpan is defined in ElementInternals
+custom-elements/ElementInternals-accessibility.html: ariaSelected is defined in ElementInternals
+custom-elements/ElementInternals-accessibility.html: ariaSetSize is defined in ElementInternals
+custom-elements/ElementInternals-accessibility.html: ariaSort is defined in ElementInternals
+custom-elements/ElementInternals-accessibility.html: ariaValueMax is defined in ElementInternals
+custom-elements/ElementInternals-accessibility.html: ariaValueMin is defined in ElementInternals
+custom-elements/ElementInternals-accessibility.html: ariaValueNow is defined in ElementInternals
+custom-elements/ElementInternals-accessibility.html: ariaValueText is defined in ElementInternals
+custom-elements/ElementInternals-accessibility.tentative.html
+custom-elements/ElementInternals-role.html
+custom-elements/HTMLElement-attachInternals.html
+custom-elements/HTMLElement-constructor.html: HTMLElement constructor must only get .prototype once, calling proxy constructor directly
+custom-elements/HTMLElement-constructor.html: HTMLElement constructor must only get .prototype once, calling proxy constructor via Reflect
+custom-elements/HTMLElement-constructor.html: HTMLElement constructor must only get .prototype once, calling proxy constructor via Reflect with no inheritance
+custom-elements/adopted-callback.html: Inserting a custom element into the document of the template elements must enqueue and invoke adoptedCallback
+custom-elements/adopted-callback.html: Moving a custom element from the owner document into the document of the template elements must enqueue and invoke adoptedCallback
+custom-elements/adopted-callback.html: Inserting an ancestor of custom element into the document of the template elements must enqueue and invoke adoptedCallback
+custom-elements/adopted-callback.html: Moving an ancestor of custom element from the owner document into the document of the template elements must enqueue and invoke adoptedCallback
+custom-elements/adopted-callback.html: Inserting a custom element into a shadow tree in the document of the template elements must enqueue and invoke adoptedCallback
+custom-elements/adopted-callback.html: Inserting the shadow host of a custom element into the document of the template elements must enqueue and invoke adoptedCallback
+custom-elements/adopted-callback.html: Moving the shadow host of a custom element from the owner document into the document of the template elements must enqueue and invoke adoptedCallback
+custom-elements/adopted-callback.html: Moving the shadow host's shadow of a custom element from the owner document into the document of the template elements must enqueue and invoke adoptedCallback
+custom-elements/adopted-callback.html: Inserting a custom element into a detached shadow tree that belongs to the document of the template elements must enqueue and invoke adoptedCallback
+custom-elements/adopted-callback.html: Inserting a custom element into a shadow tree in a new document must enqueue and invoke adoptedCallback
+custom-elements/adopted-callback.html: Inserting the shadow host of a custom element into a new document must enqueue and invoke adoptedCallback
+custom-elements/adopted-callback.html: Moving the shadow host of a custom element from the owner document into a new document must enqueue and invoke adoptedCallback
+custom-elements/adopted-callback.html: Moving the shadow host's shadow of a custom element from the owner document into a new document must enqueue and invoke adoptedCallback
+custom-elements/adopted-callback.html: Inserting a custom element into a detached shadow tree that belongs to a new document must enqueue and invoke adoptedCallback
+custom-elements/adopted-callback.html: Inserting a custom element into a shadow tree in a cloned document must enqueue and invoke adoptedCallback
+custom-elements/adopted-callback.html: Inserting the shadow host of a custom element into a cloned document must enqueue and invoke adoptedCallback
+custom-elements/adopted-callback.html: Moving the shadow host of a custom element from the owner document into a cloned document must enqueue and invoke adoptedCallback
+custom-elements/adopted-callback.html: Moving the shadow host's shadow of a custom element from the owner document into a cloned document must enqueue and invoke adoptedCallback
+custom-elements/adopted-callback.html: Inserting a custom element into a detached shadow tree that belongs to a cloned document must enqueue and invoke adoptedCallback
+custom-elements/adopted-callback.html: Inserting a custom element into a shadow tree in a document created by createHTMLDocument must enqueue and invoke adoptedCallback
+custom-elements/adopted-callback.html: Inserting the shadow host of a custom element into a document created by createHTMLDocument must enqueue and invoke adoptedCallback
+custom-elements/adopted-callback.html: Moving the shadow host of a custom element from the owner document into a document created by createHTMLDocument must enqueue and invoke adoptedCallback
+custom-elements/adopted-callback.html: Moving the shadow host's shadow of a custom element from the owner document into a document created by createHTMLDocument must enqueue and invoke adoptedCallback
+custom-elements/adopted-callback.html: Inserting a custom element into a detached shadow tree that belongs to a document created by createHTMLDocument must enqueue and invoke adoptedCallback
+custom-elements/adopted-callback.html: Inserting a custom element into a shadow tree in an HTML document created by createDocument must enqueue and invoke adoptedCallback
+custom-elements/adopted-callback.html: Inserting the shadow host of a custom element into an HTML document created by createDocument must enqueue and invoke adoptedCallback
+custom-elements/adopted-callback.html: Moving the shadow host of a custom element from the owner document into an HTML document created by createDocument must enqueue and invoke adoptedCallback
+custom-elements/adopted-callback.html: Moving the shadow host's shadow of a custom element from the owner document into an HTML document created by createDocument must enqueue and invoke adoptedCallback
+custom-elements/adopted-callback.html: Inserting a custom element into a detached shadow tree that belongs to an HTML document created by createDocument must enqueue and invoke adoptedCallback
+custom-elements/adopted-callback.html: Inserting a custom element into a shadow tree in the document of an iframe must enqueue and invoke adoptedCallback
+custom-elements/adopted-callback.html: Inserting the shadow host of a custom element into the document of an iframe must enqueue and invoke adoptedCallback
+custom-elements/adopted-callback.html: Moving the shadow host of a custom element from the owner document into the document of an iframe must enqueue and invoke adoptedCallback
+custom-elements/adopted-callback.html: Moving the shadow host's shadow of a custom element from the owner document into the document of an iframe must enqueue and invoke adoptedCallback
+custom-elements/adopted-callback.html: Inserting a custom element into a detached shadow tree that belongs to the document of an iframe must enqueue and invoke adoptedCallback
+custom-elements/adopted-callback.html: Inserting a custom element into an HTML document fetched by XHR must enqueue and invoke adoptedCallback
+custom-elements/adopted-callback.html: Moving a custom element from the owner document into an HTML document fetched by XHR must enqueue and invoke adoptedCallback
+custom-elements/adopted-callback.html: Inserting an ancestor of custom element into an HTML document fetched by XHR must enqueue and invoke adoptedCallback
+custom-elements/adopted-callback.html: Moving an ancestor of custom element from the owner document into an HTML document fetched by XHR must enqueue and invoke adoptedCallback
+custom-elements/adopted-callback.html: Inserting a custom element into a shadow tree in an HTML document fetched by XHR must enqueue and invoke adoptedCallback
+custom-elements/adopted-callback.html: Inserting the shadow host of a custom element into an HTML document fetched by XHR must enqueue and invoke adoptedCallback
+custom-elements/adopted-callback.html: Moving the shadow host of a custom element from the owner document into an HTML document fetched by XHR must enqueue and invoke adoptedCallback
+custom-elements/adopted-callback.html: Moving the shadow host's shadow of a custom element from the owner document into an HTML document fetched by XHR must enqueue and invoke adoptedCallback
+custom-elements/adopted-callback.html: Moving the <template>'s content of a custom element from the owner document into an HTML document fetched by XHR must enqueue and invoke adoptedCallback
+custom-elements/adopted-callback.html: Inserting a custom element into a detached shadow tree that belongs to an HTML document fetched by XHR must enqueue and invoke adoptedCallback
+custom-elements/connected-callback-before-insertion-steps.html: Inserting an open details element into a group with another open one calls connectedCallback before attributeChangedCallback
+custom-elements/connected-callbacks-html-fragment-parsing.html: Inserting a custom element into an HTML document fetched by XHR using HTML fragment parsing must enqueue a custom element upgrade reaction, not synchronously invoke its constructor
+custom-elements/connected-callbacks.html: Inserting a custom element into a shadow tree in the document must enqueue and invoke connectedCallback
+custom-elements/connected-callbacks.html: Inserting the shadow host of a custom element into the document must enqueue and invoke connectedCallback
+custom-elements/connected-callbacks.html: Inserting a custom element into a detached shadow tree that belongs to the document must not enqueue and invoke connectedCallback
+custom-elements/connected-callbacks.html: Inserting a custom element into a shadow tree in the document of the template elements must enqueue and invoke connectedCallback
+custom-elements/connected-callbacks.html: Inserting the shadow host of a custom element into the document of the template elements must enqueue and invoke connectedCallback
+custom-elements/connected-callbacks.html: Inserting a custom element into a detached shadow tree that belongs to the document of the template elements must not enqueue and invoke connectedCallback
+custom-elements/connected-callbacks.html: Inserting a custom element into a shadow tree in a new document must enqueue and invoke connectedCallback
+custom-elements/connected-callbacks.html: Inserting the shadow host of a custom element into a new document must enqueue and invoke connectedCallback
+custom-elements/connected-callbacks.html: Inserting a custom element into a detached shadow tree that belongs to a new document must not enqueue and invoke connectedCallback
+custom-elements/connected-callbacks.html: Inserting a custom element into a shadow tree in a cloned document must enqueue and invoke connectedCallback
+custom-elements/connected-callbacks.html: Inserting the shadow host of a custom element into a cloned document must enqueue and invoke connectedCallback
+custom-elements/connected-callbacks.html: Inserting a custom element into a detached shadow tree that belongs to a cloned document must not enqueue and invoke connectedCallback
+custom-elements/connected-callbacks.html: Inserting a custom element into a shadow tree in a document created by createHTMLDocument must enqueue and invoke connectedCallback
+custom-elements/connected-callbacks.html: Inserting the shadow host of a custom element into a document created by createHTMLDocument must enqueue and invoke connectedCallback
+custom-elements/connected-callbacks.html: Inserting a custom element into a detached shadow tree that belongs to a document created by createHTMLDocument must not enqueue and invoke connectedCallback
+custom-elements/connected-callbacks.html: Inserting a custom element into a shadow tree in an HTML document created by createDocument must enqueue and invoke connectedCallback
+custom-elements/connected-callbacks.html: Inserting the shadow host of a custom element into an HTML document created by createDocument must enqueue and invoke connectedCallback
+custom-elements/connected-callbacks.html: Inserting a custom element into a detached shadow tree that belongs to an HTML document created by createDocument must not enqueue and invoke connectedCallback
+custom-elements/connected-callbacks.html: Inserting a custom element into a shadow tree in the document of an iframe must enqueue and invoke connectedCallback
+custom-elements/connected-callbacks.html: Inserting the shadow host of a custom element into the document of an iframe must enqueue and invoke connectedCallback
+custom-elements/connected-callbacks.html: Inserting a custom element into a detached shadow tree that belongs to the document of an iframe must not enqueue and invoke connectedCallback
+custom-elements/connected-callbacks.html: Inserting a custom element into an HTML document fetched by XHR must enqueue and invoke connectedCallback
+custom-elements/connected-callbacks.html: Inserting an ancestor of custom element into an HTML document fetched by XHR must enqueue and invoke connectedCallback
+custom-elements/connected-callbacks.html: Inserting a custom element into a shadow tree in an HTML document fetched by XHR must enqueue and invoke connectedCallback
+custom-elements/connected-callbacks.html: Inserting the shadow host of a custom element into an HTML document fetched by XHR must enqueue and invoke connectedCallback
+custom-elements/connected-callbacks.html: Inserting a custom element into a detached shadow tree that belongs to an HTML document fetched by XHR must not enqueue and invoke connectedCallback
+custom-elements/cross-realm-callback-report-exception.html
+custom-elements/disconnected-callbacks.html: Removing a custom element from a shadow tree in the document must enqueue and invoke disconnectedCallback
+custom-elements/disconnected-callbacks.html: Removing the shadow host of a custom element from athe document must enqueue and invoke disconnectedCallback
+custom-elements/disconnected-callbacks.html: Removing a custom element from a detached shadow tree that belongs to the document must not enqueue and invoke disconnectedCallback
+custom-elements/disconnected-callbacks.html: Removing a custom element from a shadow tree in the document of the template elements must enqueue and invoke disconnectedCallback
+custom-elements/disconnected-callbacks.html: Removing the shadow host of a custom element from athe document of the template elements must enqueue and invoke disconnectedCallback
+custom-elements/disconnected-callbacks.html: Removing a custom element from a detached shadow tree that belongs to the document of the template elements must not enqueue and invoke disconnectedCallback
+custom-elements/disconnected-callbacks.html: Removing a custom element from a shadow tree in a new document must enqueue and invoke disconnectedCallback
+custom-elements/disconnected-callbacks.html: Removing the shadow host of a custom element from aa new document must enqueue and invoke disconnectedCallback
+custom-elements/disconnected-callbacks.html: Removing a custom element from a detached shadow tree that belongs to a new document must not enqueue and invoke disconnectedCallback
+custom-elements/disconnected-callbacks.html: Removing a custom element from a shadow tree in a cloned document must enqueue and invoke disconnectedCallback
+custom-elements/disconnected-callbacks.html: Removing the shadow host of a custom element from aa cloned document must enqueue and invoke disconnectedCallback
+custom-elements/disconnected-callbacks.html: Removing a custom element from a detached shadow tree that belongs to a cloned document must not enqueue and invoke disconnectedCallback
+custom-elements/disconnected-callbacks.html: Removing a custom element from a shadow tree in a document created by createHTMLDocument must enqueue and invoke disconnectedCallback
+custom-elements/disconnected-callbacks.html: Removing the shadow host of a custom element from aa document created by createHTMLDocument must enqueue and invoke disconnectedCallback
+custom-elements/disconnected-callbacks.html: Removing a custom element from a detached shadow tree that belongs to a document created by createHTMLDocument must not enqueue and invoke disconnectedCallback
+custom-elements/disconnected-callbacks.html: Removing a custom element from a shadow tree in an HTML document created by createDocument must enqueue and invoke disconnectedCallback
+custom-elements/disconnected-callbacks.html: Removing the shadow host of a custom element from aan HTML document created by createDocument must enqueue and invoke disconnectedCallback
+custom-elements/disconnected-callbacks.html: Removing a custom element from a detached shadow tree that belongs to an HTML document created by createDocument must not enqueue and invoke disconnectedCallback
+custom-elements/disconnected-callbacks.html: Removing a custom element from a shadow tree in the document of an iframe must enqueue and invoke disconnectedCallback
+custom-elements/disconnected-callbacks.html: Removing the shadow host of a custom element from athe document of an iframe must enqueue and invoke disconnectedCallback
+custom-elements/disconnected-callbacks.html: Removing a custom element from a detached shadow tree that belongs to the document of an iframe must not enqueue and invoke disconnectedCallback
+custom-elements/disconnected-callbacks.html: Removing a custom element from an HTML document fetched by XHR must enqueue and invoke disconnectedCallback
+custom-elements/disconnected-callbacks.html: Removing an ancestor of custom element from an HTML document fetched by XHR must enqueue and invoke disconnectedCallback
+custom-elements/disconnected-callbacks.html: Removing a custom element from a shadow tree in an HTML document fetched by XHR must enqueue and invoke disconnectedCallback
+custom-elements/disconnected-callbacks.html: Removing the shadow host of a custom element from aan HTML document fetched by XHR must enqueue and invoke disconnectedCallback
+custom-elements/disconnected-callbacks.html: Removing a custom element from a detached shadow tree that belongs to an HTML document fetched by XHR must not enqueue and invoke disconnectedCallback
+custom-elements/element-internals-aria-element-reflection-shadow-including-root.tentative.html: ariaActiveDescendantElement on ElementInternals ignores an element with a different shadow-including root
+custom-elements/element-internals-aria-element-reflection-shadow-including-root.tentative.html: ARIA element reflection on ElementInternals returns an element in the custom element's own shadow tree
+custom-elements/element-internals-aria-element-reflection-shadow-including-root.tentative.html: ariaActiveDescendantElement on ElementInternals returns an element in another shadow tree in the same document
+custom-elements/element-internals-aria-element-reflection-shadow-including-root.tentative.html: ariaActiveDescendantElement on ElementInternals returns an element in a shadow-including ancestor tree
+custom-elements/element-internals-aria-element-reflection-shadow-including-root.tentative.html: ariaActiveDescendantElement on ElementInternals of a disconnected element
+custom-elements/element-internals-aria-element-reflection-shadow-including-root.tentative.html: ariaLabelledByElements on ElementInternals skips elements with a different shadow-including root
+custom-elements/element-internals-aria-element-reflection.html: Getting previously-unset ARIA element reflection properties on ElementInternals should return null.
+custom-elements/element-internals-aria-element-reflection.html: Setting ariaLabelledByElements on ElementInternals should change the accessible name of the custom element
+custom-elements/element-internals-aria-element-reflection.html: Present but empty aria-labelledby content attribute on host element overrides a valid ariaLabelledByElements set on ElementInternals
+custom-elements/element-internals-aria-element-reflection.html: Whitespace-only aria-labelledby content attribute on host element overrides a valid ariaLabelledByElements set on ElementInternals
+custom-elements/element-internals-aria-element-reflection.html: Setting aria-labelledby or ariaLabelledByElements on the custom element should supersede the value of ariaLabelledByElements on ElementInternals
+custom-elements/element-internals-behaviors.tentative.html: behaviors returns empty array when no behaviors configured
+custom-elements/element-internals-behaviors.tentative.html: behaviors is a read-only frozen array
+custom-elements/element-internals-behaviors.tentative.html: behaviors array cannot be modified after attachment
+custom-elements/element-internals-behaviors.tentative.html: HTMLSubmitButtonBehavior cannot be subclassed
+custom-elements/element-internals-behaviors.tentative.html: attachInternals throws TypeError for duplicate behavior instance
+custom-elements/element-internals-behaviors.tentative.html: attachInternals throws TypeError for multiple instances of same behavior type
+custom-elements/element-internals-behaviors.tentative.html: attachInternals throws TypeError when behavior is already attached to another element
+custom-elements/element-internals-behaviors.tentative.html: attachInternals throws TypeError for string in behaviors array
+custom-elements/element-internals-behaviors.tentative.html: attachInternals throws TypeError for null in behaviors array
+custom-elements/element-internals-behaviors.tentative.html: attachInternals throws TypeError for undefined in behaviors array
+custom-elements/element-internals-behaviors.tentative.html: attachInternals throws TypeError for plain object in behaviors array
+custom-elements/element-internals-behaviors.tentative.html: attachInternals throws TypeError for number in behaviors array
+custom-elements/element-internals-behaviors.tentative.html: attachInternals throws TypeError for DOM element in behaviors array
+custom-elements/element-internals-behaviors.tentative.html: Behavior state is preserved across disconnect and reconnect
+custom-elements/element-internals-shadowroot.html
+custom-elements/form-associated/ElementInternals-NotSupportedError.html: Form-related operations and attributes should throw NotSupportedErrors for non-form-associated custom elements.
+custom-elements/form-associated/ElementInternals-behavior-accessibility.tentative.html
+custom-elements/form-associated/ElementInternals-form.html
+custom-elements/form-associated/ElementInternals-labels.html: LABEL association
+custom-elements/form-associated/ElementInternals-labels.html: ElementInternals.labels should throw NotSupportedError if the target element is not a form-associated custom element
+custom-elements/form-associated/ElementInternals-setFormValue.html
+custom-elements/form-associated/ElementInternals-setValidity-normalize-newlines.html
+custom-elements/form-associated/ElementInternals-submit-behavior-dialog.tentative.html
+custom-elements/form-associated/ElementInternals-submit-behavior.tentative.html
+custom-elements/form-associated/ElementInternals-target-element-is-held-strongly.html: Target element of ElementsInternals is held strongly and doesn't get GCed if there are no other references
+custom-elements/form-associated/ElementInternals-validation.html: willValidate
+custom-elements/form-associated/ElementInternals-validation.html: willValidate after upgrade
+custom-elements/form-associated/ElementInternals-validation.html: willValidate after upgrade (document.createElement)
+custom-elements/form-associated/ElementInternals-validation.html: willValidate should throw NotSupportedError if the target element is not a form-associated custom element
+custom-elements/form-associated/ElementInternals-validation.html: validity and setValidity()
+custom-elements/form-associated/ElementInternals-validation.html: validity.customError should be false if not explicitly set via setValidity()
+custom-elements/form-associated/ElementInternals-validation.html: "anchor" argument of setValidity()
+custom-elements/form-associated/ElementInternals-validation.html: checkValidity() should throw NotSupportedError if the target element is not a form-associated custom element
+custom-elements/form-associated/ElementInternals-validation.html: checkValidity()
+custom-elements/form-associated/ElementInternals-validation.html: reportValidity() should throw NotSupportedError if the target element is not a form-associated custom element
+custom-elements/form-associated/ElementInternals-validation.html: reportValidity()
+custom-elements/form-associated/ElementInternals-validation.html: Custom control affects validation at the owner form
+custom-elements/form-associated/ElementInternals-validation.html: Custom control affects :valid :invalid for FORM and FIELDSET
+custom-elements/form-associated/disabled-delegatesFocus.html
+custom-elements/form-associated/fieldset-elements-after-upgrade.html: Upgrading form-associated custom elements updates all ancestor fieldsets, including inside legend
+custom-elements/form-associated/fieldset-elements-during-construction.html: Form associated custom element isn't a fieldset listed element until fully custom
+custom-elements/form-associated/fieldset-elements.html: Form associated custom elements should work with fieldset.elements
+custom-elements/form-associated/focusability.html: Focusability of form-associated custom elements
+custom-elements/form-associated/form-associated-callback-form-attribute-removal.html
+custom-elements/form-associated/form-associated-callback-order.html
+custom-elements/form-associated/form-associated-callback.html
+custom-elements/form-associated/form-disabled-callback.html: Adding/removing disabled content attribute
+custom-elements/form-associated/form-disabled-callback.html: Relationship with FIELDSET
+custom-elements/form-associated/form-disabled-callback.html: A disabled form-associated custom element should not submit an entry for it
+custom-elements/form-associated/form-disabled-callback.html: Disabled attribute affects focus-capability
+custom-elements/form-associated/form-disabled-callback.html: Upgrading an element with disabled content attribute
+custom-elements/form-associated/form-disabled-callback.html: Toggling "disabled" attribute on a custom element inside disabled <fieldset> does not trigger a callback
+custom-elements/form-associated/form-disabled-callback.html: Toggling "disabled" attribute on a <fieldset> does not trigger a callback on disabled custom element descendant
+custom-elements/form-associated/form-disabled-callback.html: Callback triggered during a clone/append operation, with disabled state provided by ancestor
+custom-elements/form-associated/form-disabled-callback.html: Callback triggered during a clone operation, with disabled state provided by ancestor
+custom-elements/form-associated/form-disabled-legend.html
+custom-elements/form-associated/form-elements-namedItem.html
+custom-elements/form-associated/form-reset-callback.html
+custom-elements/form-associated/form-upgrade-reactions.html
+custom-elements/form-associated/label-delegatesFocus.html
+custom-elements/form-associated/upgrade-pseudo-class-invalidation.html
+custom-elements/historical.html: ShadowRoot doesn't have importNode or createElement[NS]
+custom-elements/historical.html: attachShadow() does not recognize a registry member
+custom-elements/htmlconstructor/newtarget-customized-builtins.html: If prototype is not object (null), derives the fallback from NewTarget's realm (customized built-in elements)
+custom-elements/htmlconstructor/newtarget-customized-builtins.html: If prototype is not object (null), derives the fallback from NewTarget's GetFunctionRealm (customized built-in elements)
+custom-elements/htmlconstructor/newtarget-customized-builtins.html: If prototype is not object (undefined), derives the fallback from NewTarget's realm (customized built-in elements)
+custom-elements/htmlconstructor/newtarget-customized-builtins.html: If prototype is not object (undefined), derives the fallback from NewTarget's GetFunctionRealm (customized built-in elements)
+custom-elements/htmlconstructor/newtarget-customized-builtins.html: If prototype is not object (5), derives the fallback from NewTarget's realm (customized built-in elements)
+custom-elements/htmlconstructor/newtarget-customized-builtins.html: If prototype is not object (5), derives the fallback from NewTarget's GetFunctionRealm (customized built-in elements)
+custom-elements/htmlconstructor/newtarget-customized-builtins.html: If prototype is not object (string), derives the fallback from NewTarget's realm (customized built-in elements)
+custom-elements/htmlconstructor/newtarget-customized-builtins.html: If prototype is not object (string), derives the fallback from NewTarget's GetFunctionRealm (customized built-in elements)
+custom-elements/htmlconstructor/newtarget.html: If prototype is not object (null), derives the fallback from NewTarget's realm (autonomous custom elements)
+custom-elements/htmlconstructor/newtarget.html: If prototype is not object (null), derives the fallback from NewTarget's GetFunctionRealm (autonomous custom elements)
+custom-elements/htmlconstructor/newtarget.html: If prototype is not object (undefined), derives the fallback from NewTarget's realm (autonomous custom elements)
+custom-elements/htmlconstructor/newtarget.html: If prototype is not object (undefined), derives the fallback from NewTarget's GetFunctionRealm (autonomous custom elements)
+custom-elements/htmlconstructor/newtarget.html: If prototype is not object (5), derives the fallback from NewTarget's realm (autonomous custom elements)
+custom-elements/htmlconstructor/newtarget.html: If prototype is not object (5), derives the fallback from NewTarget's GetFunctionRealm (autonomous custom elements)
+custom-elements/htmlconstructor/newtarget.html: If prototype is not object (string), derives the fallback from NewTarget's realm (autonomous custom elements)
+custom-elements/htmlconstructor/newtarget.html: If prototype is not object (string), derives the fallback from NewTarget's GetFunctionRealm (autonomous custom elements)
+custom-elements/microtasks-and-constructors.html: Microtasks evaluate immediately when the stack is empty inside the parser, causing the checks on no attributes to fail
+custom-elements/parser/parser-constructs-custom-element-in-document-write.html: HTML parser must instantiate custom elements inside document.write
+custom-elements/parser/parser-constructs-custom-element-synchronously.html: HTML parser must only append nodes that appear before a custom element before instantiating the custom element
+custom-elements/parser/parser-constructs-custom-elements-with-prefix.xhtml: XML parser must preserve the namespace prefix of a custom element
+custom-elements/parser/parser-fallsback-to-unknown-element.html
+custom-elements/parser/parser-sets-attributes-after-autonomous-constructor.html: Non-empty, empty, and duplicate attributes: parser attribute mutation records on an autonomous custom element without observedAttributes
+custom-elements/parser/parser-sets-attributes-after-autonomous-constructor.html: An empty class attribute: parser attribute mutation records on an autonomous custom element without observedAttributes
+custom-elements/parser/parser-sets-attributes-after-built-in-constructor.html
+custom-elements/parser/parser-sets-attributes-after-built-in-html-script-constructor.html
+custom-elements/parser/parser-sets-attributes-and-children.html: HTML parser must set the attributes or append children before calling constructor
+custom-elements/parser/parser-sets-attributes-and-children.html: HTML parser should call connectedCallback before appending child nodes.
+custom-elements/parser/parser-sets-attributes-and-children.html: HTML parser must enqueue attributeChanged reactions
+custom-elements/parser/parser-uses-constructed-element.html
+custom-elements/parser/parser-uses-create-an-element-for-a-token-svg.svg
+custom-elements/parser/parser-uses-registry-of-owner-document.html: HTML parser must not instantiate custom elements inside template elements
+custom-elements/parser/parser-uses-registry-of-owner-document.html: HTML parser must not instantiate a custom element defined inside an frame in frame element's owner document
+custom-elements/parser/parser-uses-registry-of-owner-document.html: HTML parser must use the registry of window.document in a document created by new Document
+custom-elements/parser/parser-uses-registry-of-owner-document.html: HTML parser must use the registry of window.document in a document created by XMLHttpRequest
+custom-elements/parser/serializing-html-fragments-customized-builtins.html
+custom-elements/parser/xml-parser-custom-element-reparents-during-construction.xhtml
+custom-elements/parser/xml-parser-customized-builtin-input.xhtml
+custom-elements/perform-microtask-checkpoint-before-construction-xml-parser.xhtml: XML parser must perform a microtask checkpoint before constructing a custom element
+custom-elements/perform-microtask-checkpoint-before-construction.html
+custom-elements/range-and-constructors.html
+custom-elements/reaction-enqueued-after-nested-reactions-customized-builtins.html: attributeChangedCallback runs for an attribute set without [CEReactions] after a nested reaction on the same element
+custom-elements/reactions/Animation.html
+custom-elements/reactions/AriaMixin-element-attributes.html
+custom-elements/reactions/AriaMixin-string-attributes.html
+custom-elements/reactions/AriaMixin-string-attributes.tentative.html
+custom-elements/reactions/CSSStyleDeclaration.html
+custom-elements/reactions/Document.html: execCommand on Document must enqueue a disconnected reaction when deleting a custom element from a contenteditable element
+custom-elements/reactions/Document.html: title on Document must enqueue disconnectedCallback when removing a custom element
+custom-elements/reactions/Document.html: write on Document must enqueue disconnectedCallback when removing a custom element
+custom-elements/reactions/Document.html: write on Document must enqueue connectedCallback after constructing a custom element
+custom-elements/reactions/Document.html: writeln on Document must enqueue disconnectedCallback when removing a custom element
+custom-elements/reactions/Document.html: writeln on Document must enqueue connectedCallback after constructing a custom element
+custom-elements/reactions/Element.html: slot on Element must enqueue an attributeChanged reaction when adding slot content attribute
+custom-elements/reactions/Element.html: slot on Element must enqueue an attributeChanged reaction when replacing an existing attribute
+custom-elements/reactions/ElementContentEditable.html
+custom-elements/reactions/HTMLElement.html: translate on HTMLElement must enqueue an attributeChanged reaction when adding translate content attribute
+custom-elements/reactions/HTMLElement.html: translate on HTMLElement must enqueue an attributeChanged reaction when replacing an existing attribute
+custom-elements/reactions/HTMLElement.html: draggable on HTMLElement must enqueue an attributeChanged reaction when adding draggable content attribute
+custom-elements/reactions/HTMLElement.html: draggable on HTMLElement must enqueue an attributeChanged reaction when replacing an existing attribute
+custom-elements/reactions/HTMLElement.html: spellcheck on HTMLElement must enqueue an attributeChanged reaction when adding spellcheck content attribute
+custom-elements/reactions/HTMLElement.html: spellcheck on HTMLElement must enqueue an attributeChanged reaction when replacing an existing attribute
+custom-elements/reactions/HTMLElement.html: outerText on HTMLElement must enqueue a disconnected reaction
+custom-elements/reactions/HTMLOptionElement.html: selected on HTMLOptionElement must enqueue connectedCallback when cloning a custom element into selectedcontent
+custom-elements/reactions/HTMLOptionsCollection.html: The indexed setter on HTMLOptionsCollection must enqueue connectedCallback when inserting a custom element
+custom-elements/reactions/HTMLOptionsCollection.html: The indexed setter on HTMLOptionsCollection must enqueue disconnectedCallback when removing a custom element
+custom-elements/reactions/HTMLOptionsCollection.html: selectedIndex on HTMLOptionsCollection must enqueue connectedCallback when cloning a custom element into selectedcontent
+custom-elements/reactions/HTMLOutputElement.html
+custom-elements/reactions/HTMLSelectElement.html: The indexed setter on HTMLSelectElement must enqueue connectedCallback when inserting a custom element
+custom-elements/reactions/HTMLSelectElement.html: The indexed setter on HTMLSelectElement must enqueue disconnectedCallback when removing a custom element
+custom-elements/reactions/HTMLSelectElement.html: selectedIndex on HTMLSelectElement must enqueue connectedCallback when cloning a custom element into selectedcontent
+custom-elements/reactions/HTMLSelectElement.html: value on HTMLSelectElement must enqueue connectedCallback when cloning a custom element into selectedcontent
+custom-elements/reactions/HTMLTableElement.html: caption on HTMLTableElement must enqueue connectedCallback when inserting a custom element
+custom-elements/reactions/HTMLTableElement.html: tHead on HTMLTableElement must enqueue connectedCallback when inserting a custom element
+custom-elements/reactions/HTMLTableElement.html: tHead on HTMLTableElement must enqueue disconnectedCallback when removing a custom element
+custom-elements/reactions/HTMLTableElement.html: deleteTHead() on HTMLTableElement must enqueue disconnectedCallback when removing a custom element
+custom-elements/reactions/HTMLTableElement.html: tFoot on HTMLTableElement must enqueue connectedCallback when inserting a custom element
+custom-elements/reactions/HTMLTableElement.html: tFoot on HTMLTableElement must enqueue disconnectedCallback when removing a custom element
+custom-elements/reactions/HTMLTableElement.html: deleteTFoot() on HTMLTableElement must enqueue disconnectedCallback when removing a custom element
+custom-elements/reactions/HTMLTableElement.html: deleteRow() on HTMLTableElement must enqueue disconnectedCallback when removing a custom element
+custom-elements/reactions/HTMLTableSectionElement.html
+custom-elements/reactions/HTMLTitleElement.html: text on HTMLTitleElement must enqueue disconnectedCallback when removing a custom element
+custom-elements/reactions/Range.html: cloneContents on Range must enqueue an attributeChanged reaction when cloning an element with an observed attribute
+custom-elements/reactions/Range.html: cloneContents on Range must not enqueue an attributeChanged reaction when cloning an element with an unobserved attribute
+custom-elements/reactions/Range.html: cloneContents on Range must enqueue an attributeChanged reaction when cloning an element only for observed attributes
+custom-elements/reactions/Range.html: createContextualFragment on Range must construct a custom element
+custom-elements/reactions/Selection.html: deleteFromDocument on Selection must enqueue a disconnected reaction
+custom-elements/reactions/ShadowRoot.html
+custom-elements/reactions/customized-builtins/HTMLBaseElement.html
+custom-elements/reactions/customized-builtins/HTMLDataElement.html
+custom-elements/reactions/customized-builtins/HTMLEmbedElement.html
+custom-elements/reactions/customized-builtins/HTMLFieldSetElement.html
+custom-elements/reactions/customized-builtins/HTMLLIElement.html
+custom-elements/reactions/customized-builtins/HTMLMapElement.html
+custom-elements/reactions/customized-builtins/HTMLMediaElement.html: crossOrigin on HTMLMediaElement in audio must enqueue an attributeChanged reaction when adding a new attribute
+custom-elements/reactions/customized-builtins/HTMLMediaElement.html: crossOrigin on HTMLMediaElement in audio must enqueue an attributeChanged reaction when replacing an existing attribute
+custom-elements/reactions/customized-builtins/HTMLMediaElement.html: preload on HTMLMediaElement in audio must enqueue an attributeChanged reaction when adding a new attribute
+custom-elements/reactions/customized-builtins/HTMLMediaElement.html: preload on HTMLMediaElement in audio must enqueue an attributeChanged reaction when replacing an existing attribute
+custom-elements/reactions/customized-builtins/HTMLMediaElement.html: defaultMuted on HTMLMediaElement in audio must enqueue an attributeChanged reaction when adding a new attribute
+custom-elements/reactions/customized-builtins/HTMLMediaElement.html: defaultMuted on HTMLMediaElement in audio must enqueue an attributeChanged reaction when replacing an existing attribute
+custom-elements/reactions/customized-builtins/HTMLMediaElement.html: crossOrigin on HTMLMediaElement in video must enqueue an attributeChanged reaction when adding a new attribute
+custom-elements/reactions/customized-builtins/HTMLMediaElement.html: crossOrigin on HTMLMediaElement in video must enqueue an attributeChanged reaction when replacing an existing attribute
+custom-elements/reactions/customized-builtins/HTMLMediaElement.html: preload on HTMLMediaElement in video must enqueue an attributeChanged reaction when adding a new attribute
+custom-elements/reactions/customized-builtins/HTMLMediaElement.html: preload on HTMLMediaElement in video must enqueue an attributeChanged reaction when replacing an existing attribute
+custom-elements/reactions/customized-builtins/HTMLMediaElement.html: defaultMuted on HTMLMediaElement in video must enqueue an attributeChanged reaction when adding a new attribute
+custom-elements/reactions/customized-builtins/HTMLMediaElement.html: defaultMuted on HTMLMediaElement in video must enqueue an attributeChanged reaction when replacing an existing attribute
+custom-elements/reactions/customized-builtins/HTMLMeterElement.html
+custom-elements/reactions/customized-builtins/HTMLModElement.html
+custom-elements/reactions/customized-builtins/HTMLOListElement.html
+custom-elements/reactions/customized-builtins/HTMLOptGroupElement.html
+custom-elements/reactions/customized-builtins/HTMLParamElement.html
+custom-elements/reactions/customized-builtins/HTMLProgressElement.html
+custom-elements/reactions/customized-builtins/HTMLQuoteElement.html
+custom-elements/reactions/customized-builtins/HTMLSlotElement.html
+custom-elements/reactions/customized-builtins/HTMLSourceElement.html
+custom-elements/reactions/customized-builtins/HTMLTableColElement.html
+custom-elements/reactions/customized-builtins/HTMLTimeElement.html
+custom-elements/registries/Construct.html
+custom-elements/registries/CustomElementRegistry-define.html
+custom-elements/registries/CustomElementRegistry-initialize.html
+custom-elements/registries/CustomElementRegistry-multi-register.html
+custom-elements/registries/CustomElementRegistry-upgrade.html
+custom-elements/registries/Document-createElement.html
+custom-elements/registries/Document-createElementNS.html
+custom-elements/registries/Document-customElementRegistry.html
+custom-elements/registries/Document-importNode-cross-document.window.html
+custom-elements/registries/Document-importNode-explicit-registry.window.html
+custom-elements/registries/Document-importNode.html
+custom-elements/registries/Element-attachShadow-disabled-shadow.window.html
+custom-elements/registries/Element-customElementRegistry-exceptions.html
+custom-elements/registries/Element-customElementRegistry.html
+custom-elements/registries/Element-innerHTML.html
+custom-elements/registries/ShadowRoot-init-customElementRegistry.html
+custom-elements/registries/ShadowRoot-init-declarative.html
+custom-elements/registries/ShadowRoot-innerHTML.html
+custom-elements/registries/adoption-before-upgrade.window.html
+custom-elements/registries/adoption-global-registry.window.html
+custom-elements/registries/adoption-inherited-scoped-registry.window.html
+custom-elements/registries/adoption-null-registry-element.window.html
+custom-elements/registries/adoption-null-registry-shadow-root.window.html
+custom-elements/registries/adoption.window.html
+custom-elements/registries/constructor-direct-call-fallback-registry.window.html
+custom-elements/registries/constructor-from-another-window.window.html: Upgrade with a scoped registry and a constructor from another window
+custom-elements/registries/constructor-from-another-window.window.html: Constructing directly uses the registry of the HTMLElement constructor's window
+custom-elements/registries/constructor-reentry-createElement.window.html
+custom-elements/registries/constructor-reentry-with-different-definition.html
+custom-elements/registries/element-mutation-null-registry-removal.html
+custom-elements/registries/element-mutation.html
+custom-elements/registries/global-registry-access-timing.window.html
+custom-elements/registries/global.window.html
+custom-elements/registries/initial-about-blank.window.html
+custom-elements/registries/per-document.html: Navigating from the transient about:blank must replace window.customElements
+custom-elements/registries/per-document.html: Navigating from the initial about:blank must replace window.customElements
+custom-elements/registries/pseudo-class-defined.window.html
+custom-elements/registries/scoped-custom-element-registry-customelementregistry-attribute-in-xhtml.xhtml
+custom-elements/registries/scoped-custom-element-registry-customelementregistry-attribute-keep-null-in-xhtml.xhtml
+custom-elements/registries/scoped-custom-element-registry-customelementregistry-attribute-keep-null.html
+custom-elements/registries/scoped-custom-element-registry-customelementregistry-attribute.html
+custom-elements/registries/scoped-custom-element-registry-serialization.html: A global registry child of a global registry parent does not serialize the attribute
+custom-elements/registries/scoped-custom-element-registry-serialization.html: A null registry child of a global registry parent serializes the attribute
+custom-elements/registries/scoped-custom-element-registry-serialization.html: Serialization entry points agree for a scoped registry boundary
+custom-elements/registries/scoped-custom-element-registry-serialization.html: A null registry child of a null registry parent does not redundantly serialize the attribute
+custom-elements/registries/scoped-custom-element-registry-serialization.html: Serialization entry points omit a child using the same scoped registry as its parent
+custom-elements/registries/scoped-custom-element-registry-serialization.html: outerHTML omits the attribute when a null registry matches its parent
+custom-elements/registries/scoped-custom-element-registry-serialization.html: A different scoped registry child serializes the attribute
+custom-elements/registries/scoped-custom-element-registry-serialization.html: A global registry child of a null registry parent does not serialize an inverse marker
+custom-elements/registries/scoped-custom-element-registry-serialization.html: A global registry child of a scoped registry parent does not serialize an inverse marker
+custom-elements/registries/scoped-custom-element-registry-serialization.html: A detached null registry element serializes the attribute
+custom-elements/registries/scoped-custom-element-registry-serialization.html: A detached scoped registry element serializes the attribute
+custom-elements/registries/scoped-custom-element-registry-serialization.html: A null registry element in a DocumentFragment serializes the attribute like a detached one
+custom-elements/registries/scoped-custom-element-registry-serialization.html: A shadow tree child compares against its null registry ShadowRoot
+custom-elements/registries/scoped-custom-element-registry-serialization.html: A null registry shadow tree child serializes a boundary from a global registry ShadowRoot
+custom-elements/registries/scoped-custom-element-registry-serialization.html: ShadowRoot serialization omits a child using the same scoped registry
+custom-elements/registries/scoped-custom-element-registry-serialization.html: Template serialization uses the template contents registry
+custom-elements/registries/scoped-custom-element-registry-serialization.html: Nested template serialization uses the template contents registry
+custom-elements/registries/scoped-custom-element-registry-serialization.html: A synthesized registry attribute precedes content attributes
+custom-elements/registries/scoped-custom-element-registry-serialization.html: Serialization preserves an existing non-empty attribute value
+custom-elements/registries/scoped-custom-element-registry-serialization.html: Serialization does not repeat the attribute through a null registry subtree
+custom-elements/registries/scoped-custom-element-registry-serialization.html: A serialized null registry boundary survives reparsing without redundant markers
+custom-elements/registries/scoped-custom-element-registry-serialization.html: A serialized scoped registry boundary reparses as null and can be initialized
+custom-elements/registries/scoped-custom-element-registry-serialization.html: A registry boundary on a non-HTML element does not synthesize the attribute
+custom-elements/registries/scoped-custom-element-registry-serialization.html: A literal attribute on a non-HTML element serializes without registry semantics
+custom-elements/registries/scoped-custom-element-registry-xml-serialization-in-xhtml.xhtml: XMLSerializer uses the document context for a detached global registry element
+custom-elements/registries/scoped-custom-element-registry-xml-serialization-in-xhtml.xhtml: XMLSerializer uses the document context for a detached null registry element
+custom-elements/registries/scoped-custom-element-registry-xml-serialization-in-xhtml.xhtml: XMLSerializer uses the document context for a detached scoped registry element
+custom-elements/registries/scoped-custom-element-registry-xml-serialization-in-xhtml.xhtml: XMLSerializer handles a null registry child of a global registry parent
+custom-elements/registries/scoped-custom-element-registry-xml-serialization-in-xhtml.xhtml: XMLSerializer handles a scoped registry child of a global registry parent
+custom-elements/registries/scoped-custom-element-registry-xml-serialization-in-xhtml.xhtml: XMLSerializer handles a null registry child of a null registry parent
+custom-elements/registries/scoped-custom-element-registry-xml-serialization-in-xhtml.xhtml: XMLSerializer handles a scoped registry child of a scoped registry parent
+custom-elements/registries/scoped-custom-element-registry-xml-serialization-in-xhtml.xhtml: XMLSerializer handles a other registry child of a scoped registry parent
+custom-elements/registries/scoped-custom-element-registry-xml-serialization-in-xhtml.xhtml: XMLSerializer handles a scoped registry child of a null registry parent
+custom-elements/registries/scoped-custom-element-registry-xml-serialization-in-xhtml.xhtml: XMLSerializer handles a null registry child of a scoped registry parent
+custom-elements/registries/scoped-custom-element-registry-xml-serialization-in-xhtml.xhtml: XMLSerializer handles a global registry child of a null registry parent
+custom-elements/registries/scoped-custom-element-registry-xml-serialization-in-xhtml.xhtml: XMLSerializer handles a global registry child of a scoped registry parent
+custom-elements/registries/scoped-custom-element-registry-xml-serialization-in-xhtml.xhtml: XMLSerializer compares an element with its parent registry, like outerHTML
+custom-elements/registries/scoped-custom-element-registry-xml-serialization-in-xhtml.xhtml: XML serialization keeps each sibling registry context independent
+custom-elements/registries/scoped-custom-element-registry-xml-serialization-in-xhtml.xhtml: XML serialization preserves an existing registry attribute without duplicating it
+custom-elements/registries/scoped-custom-element-registry-xml-serialization-in-xhtml.xhtml: A namespaced attribute does not suppress the generated XML registry attribute
+custom-elements/registries/scoped-custom-element-registry-xml-serialization-in-xhtml.xhtml: XML serialization does not generate registry attributes on foreign elements
+custom-elements/registries/scoped-custom-element-registry-xml-serialization-in-xhtml.xhtml: XML serialization detects an HTML registry boundary inside a foreign element
+custom-elements/registries/scoped-custom-element-registry-xml-serialization-in-xhtml.xhtml: XML serialization uses the template contents registry for descendants
+custom-elements/registries/scoped-custom-element-registry-xml-serialization-in-xhtml.xhtml: XML document serialization propagates registry context from the document root
+custom-elements/registries/scoped-custom-element-registry-xml-serialization-in-xhtml.xhtml: XMLSerializer uses the document context for top-level fragment children
+custom-elements/registries/scoped-custom-element-registry-xml-serialization-in-xhtml.xhtml: XMLSerializer uses the shadow root registry context for shadow root children
+custom-elements/registries/scoped-custom-element-registry-xml-serialization-in-xhtml.xhtml: An XML-serialized scoped registry boundary reparses as null and can be initialized
+custom-elements/registries/scoped-custom-element-registry-xml-serialization-in-xhtml.xhtml: XML serialization generates the registry attribute before the other attributes
+custom-elements/registries/scoped-custom-element-registry-xml-serialization-in-xhtml.xhtml: XML serialization generates the registry attribute on a prefixed HTML element
+custom-elements/registries/scoped-custom-element-registry-xml-serialization-in-xhtml.xhtml: XML serialization generates the registry attribute for a scoped element in template contents
+custom-elements/registries/scoped-custom-element-registry-xml-serialization-in-xhtml.xhtml: XML-document innerHTML serializes its children with the parent registry context
+custom-elements/registries/scoped-custom-element-registry-xml-serialization-in-xhtml.xhtml: XML fragment getters and XMLSerializer use the parent registry context
+custom-elements/registries/scoped-custom-element-registry-xml-serialization-in-xhtml.xhtml: XML-document outerHTML treats an exclusive DocumentFragment parent like no parent
+custom-elements/registries/scoped-custom-element-registry-xml-serialization-in-xhtml.xhtml: XML registry attribute matching is case-sensitive
+custom-elements/registries/scoped-custom-element-registry-xml-serialization.html
+custom-elements/registries/scoped-registry-append.html
+custom-elements/registries/scoped-registry-define-upgrade-criteria.html
+custom-elements/registries/scoped-registry-define-upgrade-order.html
+custom-elements/registries/scoped-registry-effective-global-registry.html
+custom-elements/registries/scoped-registry-initialize-upgrades.html
+custom-elements/registries/scoped-registry-initialize.html
+custom-elements/registries/scoped-registry-registry-define-get-etc.html
+custom-elements/registries/template.window.html
+custom-elements/registries/upgrade.html: Two elements as shadow-including descendants (and not descendants) of the upgraded node
+custom-elements/registries/upgrade.html: Elements inside a template contents DocumentFragment node
+custom-elements/registries/valid-custom-element-names.html: attachShadow() succeeds for a valid custom element name
+custom-elements/shadow-descendant-lifecycle-order.html
+custom-elements/state/ElementInternals-states.html: CustomStateSet behavior of ElementInternals.states: Initial state
+custom-elements/state/state-css-selector-nth-of.html: state selector has influence on nth-of when state is applied
+custom-elements/state/state-css-selector-nth-of.html: style is invalided on clear()
+custom-elements/state/state-css-selector-shadow-dom.html
+custom-elements/state/state-css-selector.html: state selector has influence when state is applied
+custom-elements/state/state-css-selector.html: state selector influences siblings when state is applied
+custom-elements/state/state-css-selector.html: state selector influences has() when state is applied
+custom-elements/state/state-css-selector.html: states added multiple times counts as one
+custom-elements/state/state-css-selector.html: style is invalided on clear()
+custom-elements/state/state-pseudo-class.html: :state() parsing failures
+custom-elements/state/state-pseudo-class.html: :state(foo) serialization
+custom-elements/state/state-pseudo-class.html: :state(foo) in simple cases
+custom-elements/state/state-pseudo-class.html: :state(foo) and other pseudo classes
+custom-elements/state/state-pseudo-class.html: :state(foo) and ::part()
+custom-elements/state/state-pseudo-class.html: :state(foo) and :host()
+custom-elements/throw-on-dynamic-markup-insertion-counter-construct-xml-parser.xhtml
+custom-elements/throw-on-dynamic-markup-insertion-counter-construct.html
+custom-elements/throw-on-dynamic-markup-insertion-counter-cross-document.html
+custom-elements/throw-on-dynamic-markup-insertion-counter-reactions-xml-parser.xhtml
+custom-elements/throw-on-dynamic-markup-insertion-counter-reactions.html
+custom-elements/upgrading/Document-importNode.html
+custom-elements/upgrading/Node-cloneNode.html: Node.prototype.cloneNode(false) must preserve the namespace prefix of a custom element
+custom-elements/upgrading/upgrade-custom-element-error-event.html
+custom-elements/upgrading.html: Creating an element in the document of the template elements must not enqueue a custom element upgrade reaction because the document does not have a browsing context
+custom-elements/upgrading.html: Creating an element in the document of the template elements and inserting into the document must not enqueue a custom element upgrade reaction
+custom-elements/upgrading.html: Creating an element in an HTML document fetched by XHR must not enqueue a custom element upgrade reaction because the document does not have a browsing context
+custom-elements/upgrading.html: Creating an element in an HTML document fetched by XHR and inserting into the document must not enqueue a custom element upgrade reaction
+custom-elements/upgrading.html: Creating an element in an HTML document fetched by XHR and adopting back to a document with browsing context must enqueue a custom element upgrade reaction
+custom-elements/upgrading.html: If definition's disable shadow is true and element's shadow root is non-null, then throw a "NotSupportedError" DOMException.

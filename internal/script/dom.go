@@ -120,8 +120,10 @@ func (p *Page) install() {
 			return goja.Undefined()
 		}
 		p.noteAttr(x, k, nil)
+		keepIs(x, k, "")
 		x.Attr = append(x.Attr, html.Attribute{Key: k, Val: v})
 		p.attrChanged(x, k)
+		p.ceAttr(x, k, "", nil)
 		return goja.Undefined()
 	})
 	set("removeAttr", func(c goja.FunctionCall) goja.Value {
@@ -167,8 +169,10 @@ func (p *Page) install() {
 			return goja.Undefined()
 		}
 		p.noteAttrNS(x, local, uri, nil)
+		keepIs(x, local, uri)
 		x.Attr = append(x.Attr, html.Attribute{Namespace: attrNamespace(uri, prefix), Key: local, Val: v})
 		p.attrChanged(x, local)
+		p.ceAttr(x, local, uri, nil)
 		return goja.Undefined()
 	})
 	set("removeAttrNS", func(c goja.FunctionCall) goja.Value {
@@ -836,6 +840,7 @@ func (p *Page) install() {
 	p.installNet(n)
 	p.installComputed(n)
 	p.installDocuments(n)
+	p.installCustom(n)
 	vm.Set("__n", n)
 }
 
@@ -960,20 +965,26 @@ func attrByNS(n *html.Node, uri, local string) int {
 func (p *Page) setAttrAt(n *html.Node, i int, v string) {
 	k := n.Attr[i].Key
 	uri, _ := attrNS(n.Attr[i])
-	p.noteAttrNS(n, k, uri, &n.Attr[i].Val)
+	old := n.Attr[i].Val
+	p.noteAttrNS(n, k, uri, &old)
+	keepIs(n, k, uri)
 	if n.Attr[i].Val != v {
 		n.Attr[i].Val = v
 		p.attrChanged(n, k)
 	}
+	p.ceAttr(n, k, uri, &old)
 }
 
 // removeAttrAt removes attribute i of n.
 func (p *Page) removeAttrAt(n *html.Node, i int) {
 	k := n.Attr[i].Key
 	uri, _ := attrNS(n.Attr[i])
-	p.noteAttrNS(n, k, uri, &n.Attr[i].Val)
+	old := n.Attr[i].Val
+	p.noteAttrNS(n, k, uri, &old)
+	keepIs(n, k, uri)
 	n.Attr = append(n.Attr[:i], n.Attr[i+1:]...)
 	p.attrChanged(n, k)
+	p.ceAttr(n, k, uri, &old)
 }
 
 func hasClasses(n *html.Node, want []string) bool {
@@ -1175,7 +1186,7 @@ func (p *Page) templateContent(n *html.Node) *html.Node {
 func cloneNode(n *html.Node, deep bool) *html.Node {
 	c := &html.Node{Type: n.Type, DataAtom: n.DataAtom, Data: n.Data, Namespace: n.Namespace}
 	for _, a := range n.Attr {
-		if !engine.InternalAttr(a.Key) {
+		if !engine.InternalAttr(a.Key) || a.Key == engine.CEIsAttr { // a clone has the is value of n
 			c.Attr = append(c.Attr, a)
 		}
 	}

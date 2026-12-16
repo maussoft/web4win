@@ -116,6 +116,12 @@ type Page struct {
 	removing goja.Callable             // and of nodes taken out
 	named    goja.Callable             // and the one that sets the globals of ids, see named.go
 
+	// ceOn tells that a custom element is defined, see custom.go, and
+	// the prelude's functions that hear of their changes.
+	ceOn                             bool
+	ceConnect, ceDisconnect, ceAdopt goja.Callable
+	ceAttrFn                         goja.Callable
+
 	observed bool // a MutationObserver observes
 	quiet    int  // see hush
 

@@ -379,7 +379,6 @@ dom/nodes/Document-createElement.html: createElement("f\\uffffoo") in XHTML docu
 dom/nodes/Document-createElement.html: createElement("foo\\uffff") in XHTML document
 dom/nodes/Document-createElement.html: createElement("f<oo") in XHTML document
 dom/nodes/Document-createElementNS.html: Lower-case HTML element with a prefix
-dom/nodes/Document-createElementNS.html: Upper-case HTML element without a prefix
 dom/nodes/Document-createElementNS.html: Upper-case HTML element with a prefix
 dom/nodes/Document-createEvent.https.html: TouchEvent should be an alias for TouchEvent.
 dom/nodes/Document-createEvent.https.html: createEvent('TouchEvent') should be initialized correctly.
@@ -440,34 +439,11 @@ dom/nodes/MutationObserver-document.html: parser insertion mutations
 dom/nodes/MutationObserver-document.html: parser script insertion mutation
 dom/nodes/MutationObserver-document.html: removal of parent during parsing
 dom/nodes/MutationObserver-xml-parser.xhtml: XML parser queues a mutation record for each inserted node
-dom/nodes/Node-appendChild-cereactions-vs-script.window.html: Custom element reactions follow script execution
 dom/nodes/Node-appendChild.html: Appending a document
 dom/nodes/Node-appendChild.html: Adopting an orphan
 dom/nodes/Node-appendChild.html: Adopting a non-orphan
 dom/nodes/Node-cloneNode-document-allow-declarative-shadow-roots.window.html: cloneNode() and document's allow declarative shadow roots
-dom/nodes/Node-cloneNode.html: createElement(area)
-dom/nodes/Node-cloneNode.html: createElement(col)
-dom/nodes/Node-cloneNode.html: createElement(colgroup)
-dom/nodes/Node-cloneNode.html: createElement(datalist)
-dom/nodes/Node-cloneNode.html: createElement(del)
-dom/nodes/Node-cloneNode.html: createElement(dir)
-dom/nodes/Node-cloneNode.html: createElement(font)
-dom/nodes/Node-cloneNode.html: createElement(frame)
-dom/nodes/Node-cloneNode.html: createElement(frameset)
-dom/nodes/Node-cloneNode.html: createElement(h2)
-dom/nodes/Node-cloneNode.html: createElement(h3)
-dom/nodes/Node-cloneNode.html: createElement(h4)
-dom/nodes/Node-cloneNode.html: createElement(h5)
-dom/nodes/Node-cloneNode.html: createElement(h6)
-dom/nodes/Node-cloneNode.html: createElement(ins)
-dom/nodes/Node-cloneNode.html: createElement(meter)
-dom/nodes/Node-cloneNode.html: createElement(optgroup)
-dom/nodes/Node-cloneNode.html: createElement(param)
-dom/nodes/Node-cloneNode.html: createElement(q)
-dom/nodes/Node-cloneNode.html: createElement(track)
-dom/nodes/Node-cloneNode.html: createElement(unknown)
 dom/nodes/Node-cloneNode.html: createElementNS HTML
-dom/nodes/Node-cloneNode.html: Node with custom prototype
 dom/nodes/Node-compareDocumentPosition.html: paras[0].compareDocumentPosition(foreignPara1)
 dom/nodes/Node-compareDocumentPosition.html: paras[0].compareDocumentPosition(foreignPara1.firstChild)
 dom/nodes/Node-compareDocumentPosition.html: paras[0].compareDocumentPosition(detachedPara1)
@@ -1818,7 +1794,6 @@ dom/nodes/getElementById-namespaced-id.html
 dom/nodes/getElementsByClassName-14.htm: document.getElementsByClassName(): case-insensitive (quirks mode)
 dom/nodes/insert-adjacent.html: invalid object argument insertAdjacentElement
 dom/nodes/insertion-removing-steps/Node-append-meta-referrer-and-script-from-fragment.html: <meta name=referrer> gets processed and applied in the post-insertion steps
-dom/nodes/insertion-removing-steps/Node-appendChild-script-and-custom-from-fragment.html: An earlier-inserted script can upgrade a later-inserted custom element, whose upgrading is synchronously observable to the script, since DOM insertion has been completed by the time it runs
 dom/nodes/insertion-removing-steps/Node-appendChild-script-and-default-style-meta-from-fragment.html: Inserting <meta> that uses alternate stylesheets, applies the style during DOM post-insertion steps
 dom/nodes/insertion-removing-steps/Node-appendChild-script-and-iframe.html: A script inserted atomically before an iframe (using a div) does not observe the iframe's contentWindow, since the 'script running' and 'iframe setup' both happen in order, after DOM insertion completes
 dom/nodes/insertion-removing-steps/Node-appendChild-script-and-iframe.html: A script inserted atomically before an iframe (using a DocumentFragment) does not observe the iframe's contentWindow, since the 'script running' and 'iframe setup' both happen in order, after DOM insertion completes
