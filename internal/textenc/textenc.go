@@ -24,7 +24,14 @@ var ErrInvalid = errors.New("the data is not valid in the encoding")
 // and whether there is one.
 func Lookup(label string) (string, bool) {
 	label = strings.Trim(label, "\t\n\f\r ")
-	name, ok := labels[strings.ToLower(label)]
+	// ASCII lowercase: the Kelvin sign is no k here.
+	b := []byte(label)
+	for i, c := range b {
+		if c >= 'A' && c <= 'Z' {
+			b[i] = c + 'a' - 'A'
+		}
+	}
+	name, ok := labels[string(b)]
 	return name, ok
 }
 
@@ -57,6 +64,8 @@ type Decoder struct {
 	replaced bool
 	// single-byte encodings
 	sb *[128]uint16
+	// multi-byte encodings
+	h handler
 	// x/text
 	t       transform.Transformer
 	pending []byte
@@ -78,6 +87,9 @@ func (d *Decoder) Reset() {
 	case "UTF-8", "UTF-16LE", "UTF-16BE", "replacement", "x-user-defined":
 	default:
 		if d.sb = singleByteIndex(d.name); d.sb != nil {
+			return
+		}
+		if d.h = newHandler(d.name); d.h != nil {
 			return
 		}
 		if e := xtext(d.name); e != nil {
@@ -167,6 +179,35 @@ func (d *Decoder) Decode(b []byte, stream bool) (string, error) {
 					emit(0xfffd)
 				default:
 					emit(rune(d.sb[c-0x80]))
+				}
+			}
+			break
+		}
+		if d.h != nil {
+			queue := make([]int, 0, len(b)+1)
+			for _, c := range b {
+				queue = append(queue, int(c))
+			}
+			if !stream {
+				queue = append(queue, eoq)
+			}
+			// What the decoder gives back goes first.
+			var front []int
+			prepend := func(bs ...int) { front = append(append([]int(nil), bs...), front...) }
+			emitOK := func(r rune) { out = append(out, r) }
+			for len(front) > 0 || len(queue) > 0 {
+				var c int
+				if len(front) > 0 {
+					c, front = front[0], front[1:]
+				} else {
+					c, queue = queue[0], queue[1:]
+				}
+				if !d.h.handle(c, emitOK, prepend) {
+					if d.fatal {
+						bad = true
+						break
+					}
+					out = append(out, 0xfffd)
 				}
 			}
 			break
@@ -333,65 +374,66 @@ func NewEncoder(name string) Encoder {
 			}
 		}
 	}
+	switch name {
+	case "ISO-2022-JP":
+		return iso2022JPEncoder
+	case "Shift_JIS":
+		return sjisEncoder
+	case "Big5":
+		return big5Encoder
+	}
 	e := xtext(name)
 	if e == nil {
 		return nil
 	}
+	// The other multi-byte encoders keep no state: a character at a time.
 	return func(s string, out func([]byte), unencodable func(rune)) {
 		t := e.NewEncoder()
-		var run []byte
-		dst := make([]byte, 256)
-		flush := func(atEOF bool) {
-			src := run
-			for {
-				n, m, err := t.Transform(dst, src, atEOF)
-				out(dst[:n])
-				src = src[m:]
-				if err == transform.ErrShortDst {
-					continue
-				}
-				if err == nil || err == transform.ErrShortSrc {
-					break
-				}
-				// A character the encoding does not have.
-				r, size := utf8.DecodeRune(src)
-				unencodable(r)
-				src = src[size:]
-			}
-			run = append(run[:0], src...)
-		}
 		for _, r := range s {
+			if r < 0x80 {
+				out([]byte{byte(r)})
+				continue
+			}
 			// Where the Encoding Standard differs from x/text.
 			switch name {
 			case "gb18030", "GBK":
 				if r == 0xe5e5 {
-					flush(false)
 					unencodable(r)
 					continue
 				}
-			case "Shift_JIS", "EUC-JP":
+				if b, ok := gbPUABytes(r); ok {
+					out(b)
+					continue
+				}
+				if b, ok := gbChangeBytes(r); ok {
+					out(b)
+					continue
+				}
+				if r == 0xe7c7 && name == "gb18030" {
+					out([]byte{0x81, 0x35, 0xf4, 0x37})
+					continue
+				}
+			case "EUC-JP":
 				switch r {
 				case 0xa5:
-					flush(false)
 					out([]byte{0x5c})
 					continue
 				case 0x203e:
-					flush(false)
 					out([]byte{0x7e})
 					continue
 				case 0x2212:
 					r = 0xff0d
 				}
-			case "ISO-2022-JP":
-				if r == 0x0e || r == 0x0f || r == 0x1b {
-					flush(false)
-					unencodable(0xfffd)
-					continue
-				}
 			}
-			run = utf8.AppendRune(run, r)
+			b, err := t.Bytes([]byte(string(r)))
+			switch {
+			case err != nil, len(b) == 0,
+				name == "EUC-JP" && b[0] == 0x8f: // not JIS X 0212
+				unencodable(r)
+			default:
+				out(b)
+			}
 		}
-		flush(true)
 	}
 }
 
