@@ -1,0 +1,10 @@
+# The testharness.js tests of html/webappapis/timers in the Web Platform Tests that fail, see runWPT.
+html/webappapis/timers/errors.html
+html/webappapis/timers/setinterval-cross-realm-callback-report-exception.html
+html/webappapis/timers/setinterval-settimeout-clamping.any.html: setInterval(0) before setTimeout(0)
+html/webappapis/timers/settimeout-cross-realm-callback-report-exception.html
+html/webappapis/timers/settimeout-detached-iframe.html: setTimeout() on a detached iframe's window does not throw and its callback never runs
+html/webappapis/timers/timer-nesting-not-inherited-in-microtask.html: Test that a timer scheduled during a microtask checkpoint does not inherit the timer nesting level of the task that just ran.
+html/webappapis/timers/type-long-setinterval.any.html: type-long-setinterval
+html/webappapis/timers/type-long-settimeout.any.html: type-long-settimeout
+html/webappapis/timers/zero-settimeout.any.html: A 0ms timeout should not be clamped to 1ms
