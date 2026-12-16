@@ -138,6 +138,7 @@ type Page struct {
 	written       map[*html.Node]string // by document.write, to go after the script
 	session       *store
 	docs          documents // the other documents, see documents.go
+	shadow        shadowState
 
 	modules map[string]*module // see module.go
 	imports *importMap
@@ -383,6 +384,9 @@ func nodeKind(n *html.Node) string {
 		}
 		return "comment"
 	case html.DocumentNode:
+		if isShadowRoot(n) {
+			return "shadow"
+		}
 		return "document"
 	case html.DoctypeNode:
 		return "doctype"

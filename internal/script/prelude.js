@@ -315,7 +315,9 @@
       this._stop = this._stopNow = true;
     }
     composedPath() {
-      return this._dispatching ? this._path.slice() : [];
+      if (!this._dispatching) return [];
+      const t = this.currentTarget;
+      return this._path.filter((x) => x[H] === undefined || t === null || t[H] === undefined || unclosed(x, t));
     }
     get srcElement() {
       return this.target;
@@ -455,6 +457,7 @@
   const StorageEvent = simpleEvent({ key: null, oldValue: null, newValue: null, url: '', storageArea: null });
   const AnimationEvent = simpleEvent({ animationName: '', elapsedTime: 0, pseudoElement: '' });
   const TransitionEvent = simpleEvent({ propertyName: '', elapsedTime: 0, pseudoElement: '' });
+  const ToggleEvent = simpleEvent({ oldState: '', newState: '' });
   class CompositionEvent extends UIEvent {
     constructor(type, init) {
       super(type, init);
@@ -491,7 +494,7 @@
   const DeviceOrientationEvent = simpleEvent({ alpha: null, beta: null, gamma: null, absolute: false });
   for (const [C, name] of [[DeviceMotionEvent, 'DeviceMotionEvent'], [DeviceOrientationEvent, 'DeviceOrientationEvent']]) Object.defineProperty(C, 'name', { value: name });
   Object.assign(g, { CompositionEvent, TextEvent, DragEvent, BeforeUnloadEvent, DeviceMotionEvent, DeviceOrientationEvent });
-  Object.assign(g, { Event, UIEvent, MouseEvent, PointerEvent, WheelEvent, KeyboardEvent, FocusEvent, InputEvent, CustomEvent, SubmitEvent, ErrorEvent, ProgressEvent, PopStateEvent, HashChangeEvent, MessageEvent, StorageEvent, AnimationEvent, TransitionEvent });
+  Object.assign(g, { Event, UIEvent, MouseEvent, PointerEvent, WheelEvent, KeyboardEvent, FocusEvent, InputEvent, CustomEvent, SubmitEvent, ErrorEvent, ProgressEvent, PopStateEvent, HashChangeEvent, MessageEvent, StorageEvent, AnimationEvent, TransitionEvent, ToggleEvent });
 
   const listenersOf = (t) => {
     if (!Object.prototype.hasOwnProperty.call(t, LS)) hidden(t, LS, {});
@@ -589,9 +592,10 @@
 
   // currentEvent is window.event: the event whose listener runs.
   let currentEvent;
-  const call = (fn, self, ev) => {
+  // A listener of a node in a shadow tree, hidden, does not see it.
+  const call = (fn, self, ev, hidden) => {
     const prev = currentEvent;
-    currentEvent = ev;
+    currentEvent = hidden ? undefined : ev;
     try {
       if (typeof fn === 'function') return fn.call(self, ev);
       const h = fn.handleEvent;
@@ -613,31 +617,53 @@
   });
 
   function dispatch(target, ev) {
+    // The path, by the "get the parent" of each node: the slot a node is
+    // assigned to, the host of a shadow root unless the event is not
+    // composed and the root is that of the target.
     const path = [];
+    let targetRoot = null;
     for (let n = target; n; ) {
       path.push(n);
       if (n === g) break;
       if (n[H] === undefined) break;
-      const p = N.parent(n[H]);
+      const slot = n.parentNode && n.parentNode.nodeType === 1 && N.shadowRoot(n.parentNode[H]) ? assignedSlotOf(n) : null;
+      const p = slot || N.parent(n[H]);
       if (p) n = p;
       else if (n === document) n = ev.type === 'load' ? null : g;
-      else break;
+      else if (n instanceof ShadowRoot) {
+        if (targetRoot === null) targetRoot = target.getRootNode();
+        n = !ev.composed && n === targetRoot ? null : n.host;
+      } else break;
     }
+    const relatedTarget = ev.relatedTarget !== undefined && ev.relatedTarget !== null ? ev.relatedTarget : null;
+    // The element whose activation behavior a click runs: the target, or
+    // the first in the path that has one when the event bubbles. A click
+    // of the user does it in Go.
+    let activationTarget = null;
+    if (ev instanceof MouseEvent && ev.type === 'click' && !ev._native) {
+      if (hasActivation(target)) activationTarget = target;
+      else if (ev.bubbles) for (const n of path) if (hasActivation(n)) { activationTarget = n; break; }
+    }
+    const was = activationTarget === null ? null : preActivate(activationTarget);
     ev._path = path;
     ev.target = target;
     ev._dispatching = true;
-    // invoke runs the listeners of t for a phase, capture or not.
+    // invoke runs the listeners of t for a phase, capture or not, with the
+    // target and related target that t sees.
     const invoke = (t, phase, capture) => {
       if (ev._stop) return;
+      ev.target = retarget(target, t);
+      if (relatedTarget !== null) setRelated(ev, retarget(relatedTarget, t));
       ev.currentTarget = t;
       ev.eventPhase = phase;
+      const inShadowTree = t[H] !== undefined && t.getRootNode() instanceof ShadowRoot;
       const arr = listenersOf(t)[ev.type];
       if (arr) {
         for (const l of arr.slice()) {
           if (l.removed || l.capture !== capture) continue;
           if (l.once) t.removeEventListener(ev.type, l.fn, l.capture);
           ev._passive = l.passive;
-          call(l.fn, t, ev);
+          call(l.fn, t, ev, inShadowTree);
           ev._passive = false;
           if (ev._stopNow) return;
         }
@@ -645,7 +671,7 @@
       if (!capture) {
         const fn = handlerOf(t, ev.type);
         if (fn) {
-          const r = call(fn, t, ev);
+          const r = call(fn, t, ev, inShadowTree);
           if (r === false && ev.type !== 'mouseover' && ev.type !== 'error') ev.preventDefault();
         }
       }
@@ -660,9 +686,28 @@
       ev.eventPhase = 0;
       ev._dispatching = false;
       ev._stop = ev._stopNow = false;
+      // The targets as the end of the path sees them, unless one is in a
+      // shadow tree, which is not to be seen after dispatch.
+      const last = path[path.length - 1];
+      const inShadow = (x) => x !== null && x[H] !== undefined && x.getRootNode() instanceof ShadowRoot;
+      ev.target = retarget(target, last);
+      if (relatedTarget !== null) setRelated(ev, retarget(relatedTarget, last));
+      if (inShadow(ev.target) || (relatedTarget !== null && inShadow(ev.relatedTarget))) {
+        ev.target = null;
+        if (relatedTarget !== null) setRelated(ev, null);
+      }
+    }
+    if (activationTarget !== null) {
+      if (!ev.defaultPrevented) activationBehavior(activationTarget, ev, was);
+      else canceledActivation(activationTarget, was);
     }
     return !ev.defaultPrevented;
   }
+  const setRelated = (ev, v) => {
+    const d = Object.getOwnPropertyDescriptor(ev, 'relatedTarget');
+    if (d && !d.writable && !d.set) Object.defineProperty(ev, 'relatedTarget', { value: v, configurable: true, enumerable: true });
+    else ev.relatedTarget = v;
+  };
 
   const eventKinds = {
     click: [MouseEvent, true, true], dblclick: [MouseEvent, true, true], mousedown: [MouseEvent, true, true], mouseup: [MouseEvent, true, true],
@@ -681,8 +726,9 @@
   // handler cancelled it.
   hidden(g, '__dispatch', (target, type, init) => {
     const k = eventKinds[type] || [Event, false, false];
-    const ev = new k[0](type, Object.assign({ bubbles: k[1], cancelable: k[2], view: g }, init || {}));
+    const ev = new k[0](type, Object.assign({ bubbles: k[1], cancelable: k[2], composed: k[0] !== Event, view: g }, init || {}));
     ev._trusted = true;
+    hidden(ev, '_native', true);
     if (type === 'focus' || type === 'focusin') active = target;
     if (type === 'blur' && active === target) active = null;
     if (type === 'readystatechange' || type === 'DOMContentLoaded') {
@@ -826,17 +872,23 @@
       return old;
     }
     cloneNode(deep) {
+      if (this instanceof ShadowRoot) throw new DOMException('a shadow root cannot be cloned', 'NotSupportedError');
       const c = N.clone(this[H], !!deep);
       if (this.nodeType === 9) Object.setPrototypeOf(c, Object.getPrototypeOf(this));
+      cloneShadows(this, c, !!deep);
       return c;
     }
     contains(o) {
       return o ? N.contains(this[H], h(o)) : false;
     }
-    getRootNode() {
+    getRootNode(options) {
+      const composed = options !== null && options !== undefined && !!options.composed;
       let n = this;
-      while (n.parentNode) n = n.parentNode;
-      return n;
+      for (;;) {
+        while (n.parentNode) n = n.parentNode;
+        if (!composed || !(n instanceof ShadowRoot)) return n;
+        n = n.host;
+      }
     }
     isSameNode(o) {
       return this === o;
@@ -1130,6 +1182,14 @@
       return s;
     },
   });
+  Object.defineProperty(Text.prototype, 'assignedSlot', {
+    get() {
+      const s = assignedSlotOf(this);
+      return s && unclosed(s, this) ? s : null;
+    },
+    configurable: true,
+    enumerable: true,
+  });
   Text.prototype.splitText = function (o) {
     return N.splitText(this[H], o);
   };
@@ -1166,6 +1226,127 @@
     return N.byId(this[H], String(id));
   };
   Object.assign(g, { Node, CharacterData, Text, Comment, DocumentType, DocumentFragment });
+
+  // ---- shadow trees, see shadow.go ----
+
+  const shadowOptions = new WeakMap(); // of the roots that scripts attached
+  class ShadowRoot extends DocumentFragment {
+    constructor() {
+      throw new TypeError('Illegal constructor');
+    }
+    get mode() {
+      return N.shadowMode(this[H]);
+    }
+    get host() {
+      return N.shadowHost(this[H]);
+    }
+    get delegatesFocus() {
+      return !!(shadowOptions.get(this) || {}).delegatesFocus;
+    }
+    get slotAssignment() {
+      return (shadowOptions.get(this) || {}).slotAssignment || 'named';
+    }
+    get clonable() {
+      return !!(shadowOptions.get(this) || {}).clonable;
+    }
+    get serializable() {
+      return !!(shadowOptions.get(this) || {}).serializable;
+    }
+    get innerHTML() {
+      return N.innerHTML(this[H]);
+    }
+    set innerHTML(v) {
+      N.setInnerHTML(this[H], v === null ? '' : String(v));
+    }
+    get activeElement() {
+      for (let e = active; e; e = shadowHostOf(e)) if (e.getRootNode() === this) return e;
+      return null;
+    }
+    get styleSheets() {
+      return list([]);
+    }
+  }
+  Object.defineProperty(ShadowRoot.prototype, 'onslotchange', {
+    get: () => null,
+    set(v) {
+      Object.defineProperty(this, 'onslotchange', { value: v, writable: true, configurable: true, enumerable: true });
+    },
+    configurable: true,
+  });
+  g.ShadowRoot = ShadowRoot;
+  // cloneShadows gives the copy of a node, and with deep those of the
+  // nodes in it, the clonable shadow roots of the originals.
+  const cloneShadows = (from, to, deep) => {
+    if (from.nodeType === 1) {
+      const r = N.shadowRoot(from[H]);
+      const o = r && shadowOptions.get(r);
+      if (o && o.clonable) {
+        const copy = to.attachShadow(Object.assign({ mode: r.mode }, o));
+        for (let k = r.firstChild; k; k = k.nextSibling) copy.appendChild(k.cloneNode(true));
+      }
+    }
+    if (!deep) return;
+    for (let a = from.firstChild, b = to.firstChild; a && b; a = a.nextSibling, b = b.nextSibling) cloneShadows(a, b, true);
+  };
+  // shadowHostOf returns the host of the shadow tree that n is in, or null.
+  const shadowHostOf = (n) => {
+    let top = n;
+    while (top.parentNode) top = top.parentNode;
+    return top instanceof ShadowRoot ? top.host : null;
+  };
+  // unclosed tells that a is not in a closed shadow tree that b cannot see
+  // into.
+  const unclosed = (a, b) => {
+    for (;;) {
+      let r = a;
+      while (r.parentNode) r = r.parentNode;
+      if (!(r instanceof ShadowRoot)) return true;
+      for (let x = b; x; ) {
+        if (x === r) return true;
+        let top = x;
+        while (top.parentNode) top = top.parentNode;
+        if (top === r) return true;
+        x = top instanceof ShadowRoot ? top.host : null;
+      }
+      if (r.mode !== 'open') return false;
+      a = r.host;
+    }
+  };
+  // retarget returns a, or the host of the shadow tree it is in that b is
+  // not in, on out.
+  const retarget = (a, b) => {
+    for (;;) {
+      if (!a || a[H] === undefined) return a;
+      let r = a;
+      while (r.parentNode) r = r.parentNode;
+      if (!(r instanceof ShadowRoot)) return a;
+      if (b && b[H] !== undefined) {
+        for (let x = b; x; ) {
+          let top = x;
+          while (top.parentNode) top = top.parentNode;
+          if (top === r) return a;
+          x = top instanceof ShadowRoot ? top.host : null;
+        }
+      }
+      a = r.host;
+    }
+  };
+  // assignedSlotOf finds the slot that a child of a shadow host is
+  // assigned to, by its name, or null.
+  const assignedSlotOf = (n) => {
+    const host = n.parentNode;
+    if (!host || host.nodeType !== 1 || (n.nodeType !== 1 && n.nodeType !== 3)) return null;
+    const root = N.shadowRoot(host[H]);
+    if (!root || (shadowOptions.get(root) || {}).slotAssignment === 'manual') return null;
+    const name = n.nodeType === 1 ? n.getAttribute('slot') || '' : '';
+    for (const s of root.querySelectorAll('slot')) if ((s.getAttribute('name') || '') === name) return s;
+    return null;
+  };
+  // The names of the elements that can be shadow hosts, besides custom
+  // elements.
+  const shadowHostNames = new Set(['article', 'aside', 'blockquote', 'body', 'div', 'footer', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'header', 'main', 'nav', 'p', 'section', 'span']);
+  const reservedCustomNames = new Set(['annotation-xml', 'color-profile', 'font-face', 'font-face-src', 'font-face-uri', 'font-face-format', 'font-face-name', 'missing-glyph']);
+  const validCustomName = (name) => /^[a-z][^A-Z\0\t\n\f\r />]*-[^A-Z\0\t\n\f\r />]*$/.test(name) && !reservedCustomNames.has(name);
 
   // ---- attributes, classes, styles ----
 
@@ -1935,6 +2116,43 @@
     insertAdjacentText(where, text) {
       this.insertAdjacentElement(where, document.createTextNode(text));
     }
+    attachShadow(init) {
+      needArgs(arguments, 1);
+      if (init === null || (typeof init !== 'object' && typeof init !== 'function')) throw new TypeError('attachShadow needs a ShadowRootInit');
+      const mode = init.mode;
+      if (mode === undefined) throw new TypeError('the ShadowRootInit has no mode');
+      if (String(mode) !== 'open' && String(mode) !== 'closed') throw new TypeError("'" + String(mode) + "' is not a shadow root mode");
+      const opts = {
+        delegatesFocus: !!init.delegatesFocus,
+        slotAssignment: init.slotAssignment === undefined ? 'named' : String(init.slotAssignment),
+        clonable: !!init.clonable,
+        serializable: !!init.serializable,
+      };
+      if (opts.slotAssignment !== 'named' && opts.slotAssignment !== 'manual') throw new TypeError("'" + opts.slotAssignment + "' is not a slot assignment");
+      const name = this.localName;
+      if (this.namespaceURI !== XHTML || !(shadowHostNames.has(name) || validCustomName(name))) throw new DOMException('a ' + name + ' element cannot have a shadow root', 'NotSupportedError');
+      const old = N.shadowRoot(this[H]);
+      if (old) {
+        if (!shadowOptions.has(old) && old.mode === String(mode)) {
+          // A declarative one, which the script takes over.
+          old.replaceChildren();
+          shadowOptions.set(old, opts);
+          return old;
+        }
+        throw new DOMException('the element has a shadow root already', 'NotSupportedError');
+      }
+      const root = N.attachShadow(this[H], String(mode));
+      shadowOptions.set(root, opts);
+      return root;
+    }
+    get shadowRoot() {
+      const r = N.shadowRoot(this[H]);
+      return r && r.mode === 'open' ? r : null;
+    }
+    get assignedSlot() {
+      const s = assignedSlotOf(this);
+      return s && unclosed(s, this) ? s : null;
+    }
     matches(s) {
       needArgs(arguments, 1);
       return N.matches(this[H], String(s));
@@ -2022,12 +2240,6 @@
       const s = N.boxScroll(this[H]);
       return s ? Math.round(s[7] + s[5] - s[3]) : this.clientHeight;
     }
-    get shadowRoot() {
-      return null;
-    }
-    get assignedSlot() {
-      return null;
-    }
     animate() {
       const a = { finished: Promise.resolve(), cancel() {}, play() {}, pause() {}, finish() {}, onfinish: null };
       g.setTimeout(() => a.onfinish && a.onfinish(), 0);
@@ -2082,6 +2294,7 @@
     }
   };
 
+  const clicking = new WeakSet(); // the elements whose click() runs
   class HTMLElement extends Element {
     get style() {
       return cache(this, SK, styleOf);
@@ -2146,8 +2359,15 @@
       __dispatch(this, 'focusout');
     }
     click() {
-      if (this.disabled) return;
-      activate(this, () => dispatch(this, new MouseEvent('click', { bubbles: true, cancelable: true, view: g, detail: 1 })));
+      // A form control that is disabled, or one that is being clicked.
+      if (isHTML(this, 'button', 'input', 'select', 'textarea', 'fieldset') && this.disabled) return;
+      if (clicking.has(this)) return;
+      clicking.add(this);
+      try {
+        dispatch(this, new PointerEvent('click', { bubbles: true, cancelable: true, composed: true, view: g, detail: 1 }));
+      } finally {
+        clicking.delete(this);
+      }
     }
     attachInternals() {
       return { setFormValue() {}, setValidity() {}, states: new Set() };
@@ -2169,52 +2389,75 @@
     });
   }
   g.HTMLElement = HTMLElement;
+  reflect(Element, ['slot']);
 
-  // activate does what a click does after its event, unless a handler
-  // cancelled it; checkboxes change before, and back when it is cancelled.
-  const activate = (el, fire) => {
-    let input = null, was;
-    for (let n = el; n && n.nodeType === 1; n = n.parentNode) {
-      if (htmlTag(n) === 'INPUT' && /^(checkbox|radio)$/i.test(n.type)) {
-        input = n;
-        break;
+  // Activation behavior, see dispatch: what a click does after its
+  // event, unless a handler cancelled it. Checkboxes and radio buttons
+  // change before the event, and back when it is cancelled.
+  // isHTML tells that el is an HTML element with one of the local names.
+  const isHTML = (el, ...names) => el !== null && el !== undefined && el[H] !== undefined && el.nodeType === 1 && el.namespaceURI === XHTML && names.indexOf(el.localName) >= 0;
+  const checkable = (el) => isHTML(el, 'input') && /^(checkbox|radio)$/i.test(el.type);
+  const hasActivation = (el) => isHTML(el, 'a', 'area', 'input', 'button', 'label', 'summary');
+  // preActivate returns what canceledActivation needs to undo.
+  const preActivate = (el) => {
+    if (!checkable(el)) return null;
+    const was = { checked: el.checked, others: [] };
+    if (el.type.toLowerCase() === 'checkbox') N.setChecked(el[H], !was.checked);
+    else {
+      if (el.name && !el.checked) {
+        // The radio button of the group that was checked.
+        const root = el.getRootNode();
+        const all = root.querySelectorAll ? root.querySelectorAll('input') : [];
+        for (const o of all) if (o !== el && o.checked && /^radio$/i.test(o.type) && o.name === el.name && o.form === el.form) was.others.push(o);
       }
+      N.setChecked(el[H], true);
     }
-    if (input && !input.disabled) {
-      was = input.checked;
-      if (input.type.toLowerCase() === 'checkbox') N.setChecked(input[H], !was);
-      else N.setChecked(input[H], true);
+    return was;
+  };
+  const canceledActivation = (el, was) => {
+    if (was === null) return;
+    N.setChecked(el[H], was.checked);
+    for (const o of was.others) N.setChecked(o[H], true);
+  };
+  const interactive = (el) =>
+    isHTML(el, 'a') ? el.hasAttribute('href') : isHTML(el, 'input') ? !/^hidden$/i.test(el.type) : isHTML(el, 'button', 'select', 'textarea', 'label', 'iframe', 'embed', 'details');
+  const activationBehavior = (el, ev, was) => {
+    if (isHTML(el, 'a', 'area')) {
+      if (el.hasAttribute('href')) follow(el);
+    } else if (checkable(el)) {
+      if (el.isConnected && was !== null && (el.checked !== was.checked || was.others.length)) {
+        fireEvent(el, new InputEvent('input', { bubbles: true, composed: true }));
+        fireEvent(el, new Event('change', { bubbles: true }));
+      }
+    } else if (isHTML(el, 'input', 'button')) {
+      const type = (el.type || '').toLowerCase();
+      if (el.disabled) return;
+      if (type === 'submit' || type === 'image') {
+        if (el.form && el.isConnected) el.form.requestSubmit(el);
+      } else if (type === 'reset') {
+        if (el.form && el.isConnected) el.form.reset();
+      }
+    } else if (isHTML(el, 'label')) {
+      // Nothing when the click is on the control or other interactive
+      // content in the label.
+      for (let n = ev.target; n && n !== el; n = n.parentNode) if (n.nodeType === 1 && interactive(n)) return;
+      const c = el.control;
+      if (c && c !== ev.target) c.click();
+    } else if (isHTML(el, 'summary')) {
+      const d = el.parentNode;
+      if (!isHTML(d, 'details')) return;
+      let first = null;
+      for (let k = d.firstElementChild; k; k = k.nextElementSibling) if (isHTML(k, 'summary')) { first = k; break; }
+      if (first !== el) return;
+      if (d.hasAttribute('open')) d.removeAttribute('open');
+      else d.setAttribute('open', '');
+      const open = d.hasAttribute('open');
+      g.setTimeout(() => fireEvent(d, new ToggleEvent('toggle', { oldState: open ? 'closed' : 'open', newState: open ? 'open' : 'closed' })), 0);
     }
-    const ok = fire();
-    if (input && !input.disabled) {
-      if (!ok) N.setChecked(input[H], was);
-      else if (was !== input.checked) {
-        __dispatch(input, 'input');
-        __dispatch(input, 'change');
-      }
-    }
-    if (!ok) return;
-    for (let n = el; n && n.nodeType === 1; n = n.parentNode) {
-      const tag = htmlTag(n);
-      if (tag === 'A' || tag === 'AREA') {
-        if (n.hasAttribute('href')) follow(n);
-        return;
-      }
-      if ((tag === 'BUTTON' && n.type === 'submit') || (tag === 'INPUT' && /^(submit|image)$/i.test(n.type))) {
-        const f = n.form;
-        if (f && !n.disabled) f.requestSubmit(n);
-        return;
-      }
-      if ((tag === 'BUTTON' && n.type === 'reset') || (tag === 'INPUT' && /^reset$/i.test(n.type))) {
-        if (n.form) n.form.reset();
-        return;
-      }
-      if (tag === 'LABEL') {
-        const c = n.control;
-        if (c && c !== el && !c.contains(el)) c.click();
-        return;
-      }
-    }
+  };
+  const fireEvent = (t, ev) => {
+    ev._trusted = true;
+    return dispatch(t, ev);
   };
   const follow = (a) => {
     const href = a.href;
@@ -2312,8 +2555,6 @@
   reflect(HTMLImageElement, ['isMap'], 'bool');
 
   // Form controls.
-  // isHTML tells that e is an HTML element with a local name.
-  const isHTML = (e, name) => e.nodeType === 1 && e.localName === name && e.namespaceURI === 'http://www.w3.org/1999/xhtml';
   // formOf is the form owner of a control: the form its form attribute
   // names when it is in the document, else the form it is in.
   const formOf = (el) => {
@@ -2977,7 +3218,7 @@
     html: HTMLElement, input: HTMLInputElement, textarea: HTMLTextAreaElement, select: HTMLSelectElement, option: HTMLOptionElement,
     form: HTMLFormElement, anchor: HTMLAnchorElement, image: HTMLImageElement, button: HTMLButtonElement, template: HTMLTemplateElement,
     script: HTMLScriptElement, iframe: HTMLIFrameElement, canvas: HTMLCanvasElement, svg: SVGElement, element: Element,
-    text: Text, comment: Comment, doctype: DocumentType, node: Node, cdata: CDATASection, pi: ProcessingInstruction,
+    text: Text, comment: Comment, doctype: DocumentType, node: Node, cdata: CDATASection, pi: ProcessingInstruction, shadow: ShadowRoot,
   };
   const byTag = {
     label: HTMLLabelElement, link: HTMLLinkElement, style: HTMLStyleElement, meta: HTMLMetaElement, video: HTMLMediaElement, audio: HTMLMediaElement,
@@ -2999,6 +3240,38 @@
     if (!byTag[names[k]]) byTag[names[k]] = C;
   }
   byTag.area = HTMLAnchorElement;
+  {
+    // The nodes assigned to a slot, by their names, see assignedSlotOf.
+    const assigned = (slot, opts) => {
+      let root = slot;
+      while (root.parentNode) root = root.parentNode;
+      const out = [];
+      if (root instanceof ShadowRoot) {
+        for (let k = root.host.firstChild; k; k = k.nextSibling) if (assignedSlotOf(k) === slot) out.push(k);
+      }
+      if (out.length === 0 && opts && opts.flatten) {
+        for (let k = slot.firstChild; k; k = k.nextSibling) if (k.nodeType === 1 || k.nodeType === 3) out.push(k);
+      }
+      if (opts && opts.flatten) {
+        const flat = [];
+        for (const k of out) {
+          if (k.nodeType === 1 && k.localName === 'slot' && k.namespaceURI === XHTML && k.getRootNode() instanceof ShadowRoot) flat.push(...assigned(k, opts));
+          else flat.push(k);
+        }
+        return flat;
+      }
+      return out;
+    };
+    const S = g.HTMLSlotElement.prototype;
+    hidden(S, 'assignedNodes', function (opts) {
+      return assigned(this, opts);
+    });
+    hidden(S, 'assignedElements', function (opts) {
+      return assigned(this, opts).filter((k) => k.nodeType === 1);
+    });
+    hidden(S, 'assign', function () {});
+    reflect(g.HTMLSlotElement, ['name']);
+  }
   reflect(g.HTMLObjectElement, ['data'], 'url');
   reflect(g.HTMLObjectElement, ['type', 'name', 'width', 'height', 'useMap']);
   Object.assign(g, {
@@ -5986,6 +6259,7 @@
         return n;
       }
       if (N.type(h(n)) === 9) throw new DOMException('a document cannot be adopted', 'NotSupportedError');
+      if (n instanceof ShadowRoot) throw new DOMException('a shadow root cannot be adopted', 'HierarchyRequestError');
       return adopt(n, this);
     });
     def(DocumentType.prototype, 'publicId', function () {

@@ -841,6 +841,7 @@ func (p *Page) install() {
 	p.installNet(n)
 	p.installComputed(n)
 	p.installDocuments(n)
+	p.installShadow(n)
 	vm.Set("__n", n)
 }
 

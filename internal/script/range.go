@@ -377,7 +377,10 @@ func substring(s string, off, count int) string {
 func isCharData(n *html.Node) bool { return n.Type == html.TextNode || n.Type == html.CommentNode }
 
 // isFragment tells a DocumentFragment from a Document.
-func isFragment(n *html.Node) bool { return n.Type == html.DocumentNode && n.Data == "#fragment" }
+// isFragment tells that n is a DocumentFragment, also a ShadowRoot.
+func isFragment(n *html.Node) bool {
+	return n.Type == html.DocumentNode && (n.Data == "#fragment" || n.Data == shadowRootData)
+}
 
 // nodeLength is the length of a node in the offsets of boundary points.
 func nodeLength(n *html.Node) int {
@@ -767,7 +770,7 @@ func (p *Page) checkValid(parent, x, child *html.Node, replace bool) {
 	if parent.Type != html.ElementNode && parent.Type != html.DocumentNode {
 		hierarchy("the node cannot have children")
 	}
-	if contains(x, parent) {
+	if p.hostIncludingContains(x, parent) {
 		hierarchy("the node would contain itself")
 	}
 	if child != nil && child.Parent != parent || replace && child == nil {

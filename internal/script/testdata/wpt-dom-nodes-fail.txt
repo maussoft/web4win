@@ -11,7 +11,6 @@ dom/nodes/DOMImplementation-createDocument.html: createDocument with missing arg
 dom/nodes/DOMImplementation-createHTMLDocument.html: createHTMLDocument test 0: "","",""
 dom/nodes/DOMImplementation-createHTMLDocument.html: createHTMLDocument(): URL parsing
 dom/nodes/Document-URL.html: Document.URL with redirect
-dom/nodes/Document-adoptNode-DocumentFragment-with-host.window.html: adoptNode() shadow root: throws HierarchyRequestError
 dom/nodes/Document-adoptNode.html: Adopting an Element called 'x<' should work.
 dom/nodes/Document-adoptNode.html: Explicitly adopting a DocumentType should work.
 dom/nodes/Document-base-url-not-live.window.html
@@ -352,7 +351,6 @@ dom/nodes/Document-createEvent.https.html: createEvent('TOUCHEVENT') should be i
 dom/nodes/Document-getElementsByTagName-xhtml.xhtml: Element in HTML namespace, no prefix, non-ascii characters in name
 dom/nodes/Document-getElementsByTagName-xhtml.xhtml: Element in HTML namespace, prefix, non-ascii characters in name
 dom/nodes/Document-getElementsByTagName.html: HTML element with uppercase tagName never matches in HTML Documents
-dom/nodes/DocumentFragment-getElementById.html: It must work when called on a ShadowRoot
 dom/nodes/DocumentType-literal-xhtml.xhtml: DocumentType literals
 dom/nodes/Element-closest.html: Element.closest with context node 'test11' and selector ':invalid'
 dom/nodes/Element-closest.html: Element.closest with context node 'test4' and selector 'div > :scope'
@@ -416,7 +414,6 @@ dom/nodes/Node-cloneNode.html: createElement(track)
 dom/nodes/Node-cloneNode.html: createElement(unknown)
 dom/nodes/Node-cloneNode.html: createElementNS HTML
 dom/nodes/Node-cloneNode.html: Node with custom prototype
-dom/nodes/Node-isConnected-shadow-dom.html
 dom/nodes/Node-isConnected.html: Test with iframes
 dom/nodes/Node-isEqualNode-xhtml.xhtml
 dom/nodes/Node-nodeName-xhtml.xhtml: For Element nodes, nodeName should return the same as tagName.
@@ -465,7 +462,6 @@ dom/nodes/ParentNode-querySelector-escapes.html: " " should match with "# "
 dom/nodes/ParentNode-querySelector-escapes.html: "�" should match with "#\\u0000"
 dom/nodes/ParentNode-querySelector-escapes.html: "ab�c" should match with "#ab\\u0000c"
 dom/nodes/ParentNode-querySelector-host-pseudo-class.html: Using :host pseudo-class selector in shadow DOM
-dom/nodes/ParentNode-querySelector-shadowroot-nth-child.html: div:nth-child(2) should select #first when preceded by a style inside shadow root
 dom/nodes/ParentNode-replaceChildren.html: Document.replaceChildren() with an element, replacing an existing doctype and element.
 dom/nodes/ParentNode-replaceChildren.html: Document.replaceChildren() with a DocumentFragment containing a single element, replacing an existing doctype and element.
 dom/nodes/ParentNode-replaceChildren.html: Document.replaceChildren() with a doctype, replacing an existing doctype and element.
@@ -476,18 +472,9 @@ dom/nodes/SameObject-collections.window.html: HTMLTableSectionElement.rows is [S
 dom/nodes/Text-constructor.html: new Text() should get the correct ownerDocument across globals
 dom/nodes/adoption.window.html: appendChild() and DocumentFragment with host
 dom/nodes/adoption.window.html: adoptNode() and DocumentFragment with host
-dom/nodes/adoption.window.html: appendChild() and ShadowRoot
-dom/nodes/adoption.window.html: adoptNode() and ShadowRoot
-dom/nodes/attach-shadow-realm-after-adoption.html: attachShadow() on an adopted built-in host: shadow root uses the node document realm
-dom/nodes/attach-shadow-realm-after-adoption.html: attachShadow() on an adopted custom element host: shadow root uses the node document realm
-dom/nodes/attach-shadow-realm-after-adoption.html: attachShadow() invoked via another realm's method uses the node document realm
 dom/nodes/attributes.html: Own property names should only include all-lowercase qualified names for an HTML element in an HTML document
 dom/nodes/case.html: getElementsByTagName Abc
 dom/nodes/case.html: getElementsByTagName ABC
-dom/nodes/create-element-realm-after-adoption.html: Built-in element: innerHTML creates it in the node document's realm
-dom/nodes/create-element-realm-after-adoption.html: Built-in element: the created element's realm is independent of the setter's realm
-dom/nodes/create-element-realm-after-adoption.html: Custom element: innerHTML upgrades it using the node document's registry
-dom/nodes/create-element-realm-after-adoption.html: Custom element: the registry used is independent of the setter's realm
 dom/nodes/getElementById-namespaced-id.html
 dom/nodes/getElementsByClassName-14.htm: document.getElementsByClassName(): case-insensitive (quirks mode)
 dom/nodes/insert-adjacent.html: invalid object argument insertAdjacentElement
@@ -602,7 +589,6 @@ dom/nodes/namespaced-attribute-mutations.html: A namespaced slot attribute does 
 dom/nodes/namespaced-attribute-mutations.html: A namespaced open attribute does not fire a toggle event
 dom/nodes/namespaced-attribute-mutations.html: A namespaced src attribute does not navigate an iframe
 dom/nodes/namespaced-attribute-mutations.html: A namespaced type attribute does not change an input's state
-dom/nodes/node-creation-realm.html: innerHTML parses Text and Comment nodes in the node document's realm after adoption
 dom/nodes/post-connection-steps-shadow-tree.html: Script post-connection steps run in a newly-connected shadow tree
 dom/nodes/processing-instruction-attributes-clone-and-range.html
 dom/nodes/processing-instruction-attributes-greater-than.html
@@ -1338,4 +1324,3 @@ dom/nodes/processing-instruction-attributes.html: U+0000 NULL in processing inst
 dom/nodes/query-target-in-load-event.html: document.querySelector(":target") must work when called in the window.load event
 dom/nodes/remove-and-adopt-thcrash.html: Check that removing a node and then adopting its parent into a different window/document doesn't crash.
 dom/nodes/remove-unscopable.html
-dom/nodes/rootNode.html: getRootNode() must return context object's shadow-including root if options's composed is true, and context object's root otherwise

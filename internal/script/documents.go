@@ -104,6 +104,9 @@ func (p *Page) setOwner(n, doc *html.Node) {
 		if t := p.contents[x]; t != nil {
 			walk(t)
 		}
+		if r := p.shadow.roots[x]; r != nil {
+			walk(r)
+		}
 	}
 	walk(n)
 }
@@ -318,7 +321,7 @@ func (p *Page) installDocuments(n *goja.Object) {
 
 // connected reports whether n is in the page or another document.
 func (p *Page) connected(n *html.Node) bool {
-	return p.isDocument(rootOf(n))
+	return p.isDocument(p.shadowIncludingRoot(n))
 }
 
 // frameSize returns the size of the viewport of a document, that of the
