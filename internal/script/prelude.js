@@ -557,37 +557,107 @@
     });
   }
 
-  // handlerOf returns the on<type> handler of a target: set as a property
-  // or in an attribute.
+  // Event handlers: the on<name> attributes of elements, documents and
+  // windows. Each holds the value a script set, or the function of the
+  // content attribute of an element, compiled when first wanted.
+  const globalHandlers = ('abort auxclick beforeinput beforematch beforetoggle blur cancel canplay canplaythrough change click close contextlost ' +
+    'contextmenu contextrestored copy cuechange cut dblclick drag dragend dragenter dragleave dragover dragstart drop durationchange emptied ended ' +
+    'error focus formdata input invalid keydown keypress keyup load loadeddata loadedmetadata loadstart mousedown mouseenter mouseleave mousemove ' +
+    'mouseout mouseover mouseup paste pause play playing progress ratechange reset resize scroll scrollend securitypolicyviolation seeked seeking ' +
+    'select slotchange stalled submit suspend timeupdate toggle volumechange waiting webkitanimationend webkitanimationiteration webkitanimationstart ' +
+    'webkittransitionend wheel animationstart animationiteration animationend animationcancel transitionrun transitionstart transitionend ' +
+    'transitioncancel pointerover pointerenter pointerdown pointermove pointerrawupdate pointerup pointercancel pointerout pointerleave ' +
+    'gotpointercapture lostpointercapture selectstart selectionchange').split(' ');
+  const windowHandlers = ('afterprint beforeprint beforeunload hashchange languagechange message messageerror offline online pagehide pagereveal ' +
+    'pageshow pageswap popstate rejectionhandled storage unhandledrejection unload').split(' ');
+  // The handlers of a body or frameset element that are those of the window.
+  const forwardedHandlers = new Set(['blur', 'error', 'focus', 'load', 'resize', 'scroll', ...windowHandlers]);
+  // The event types of the handlers whose names are not their types.
+  const handlerTypes = { webkitanimationend: 'webkitAnimationEnd', webkitanimationiteration: 'webkitAnimationIteration', webkitanimationstart: 'webkitAnimationStart', webkittransitionend: 'webkitTransitionEnd' };
+  const handlerNames = {};
+  for (const k in handlerTypes) handlerNames[handlerTypes[k]] = k;
+  const handlerValues = new WeakMap(); // of each target, by name
   const compiled = new WeakMap();
   // frameScope returns the window of the frame whose document an element
   // is in, whose names its handlers see, or null for the page's.
   let frameScope = () => null;
-  const handlerOf = (t, type) => {
-    const own = Object.prototype.hasOwnProperty.call(t, 'on' + type) ? t['on' + type] : undefined;
-    if (typeof own === 'function') return own;
-    if (t[H] === undefined || N.type(t[H]) !== 1) {
-      if (t === g || t === document) {
-        const attrTarget = t === g && document.body && ['load', 'unload', 'beforeunload', 'resize', 'scroll', 'hashchange', 'popstate', 'message', 'online', 'offline', 'pagehide', 'pageshow', 'error', 'focus', 'blur'].indexOf(type) >= 0 ? document.body : null;
-        if (attrTarget) return handlerOf(attrTarget, type);
-      }
-      return null;
-    }
-    const code = N.getAttr(t[H], 'on' + type);
+  // compileHandler returns the function of the content attribute of
+  // element el for handler name, or null.
+  const compileHandler = (el, name) => {
+    const code = N.getAttrNS(el[H], '', 'on' + name);
     if (code === null) return null;
-    let c = compiled.get(t);
-    if (!c) compiled.set(t, (c = {}));
-    if (!c[type] || c[type].code !== code) {
+    let c = compiled.get(el);
+    if (!c) compiled.set(el, (c = {}));
+    if (!c[name] || c[name].code !== code) {
       let fn = null;
       try {
-        const w = frameScope(t);
+        const w = frameScope(el);
         fn = w ? new Function('window', 'with (window) { return function (event) {\n' + code + '\n}; }')(w) : new Function('event', code);
       } catch (e) {
         report(e);
       }
-      c[type] = { code, fn };
+      c[name] = { code, fn };
     }
-    return c[type].fn;
+    return c[name].fn;
+  };
+  const isBodyLike = (t) => t[H] !== undefined && t.nodeType === 1 && t.namespaceURI === XHTML && (t.localName === 'body' || t.localName === 'frameset');
+  const valuesOf = (t) => {
+    let v = handlerValues.get(t);
+    if (!v) handlerValues.set(t, (v = {}));
+    return v;
+  };
+  // getHandler returns the value of handler name of t.
+  const getHandler = (t, name) => {
+    if (forwardedHandlers.has(name) && isBodyLike(t)) t = g;
+    const v = (handlerValues.get(t) || {})[name];
+    if (t === g) {
+      if (v && v.el) return compileHandler(v.el, name);
+      if (v) return v.value;
+      // One that the parser put on the body.
+      return forwardedHandlers.has(name) && document.body && isBodyLike(document.body) ? compileHandler(document.body, name) : null;
+    }
+    if (t[H] === undefined || t.nodeType !== 1) return v ? v.value : null;
+    const code = N.getAttrNS(t[H], '', 'on' + name);
+    if (v && v.code === code) return v.value;
+    return code === null ? null : compileHandler(t, name);
+  };
+  // setHandler sets handler name of t to a value of a script.
+  const setHandler = (t, name, value) => {
+    if (forwardedHandlers.has(name) && isBodyLike(t)) t = g;
+    value = value !== null && (typeof value === 'object' || typeof value === 'function') ? value : null;
+    valuesOf(t)[name] = { value, code: t[H] !== undefined && t.nodeType === 1 ? N.getAttrNS(t[H], '', 'on' + name) : null };
+  };
+  // __handlerAttr hears that the content attribute of handler name of a
+  // body or frameset element changed, which sets that of the window.
+  hidden(g, '__handlerAttr', (el, name) => {
+    if (forwardedHandlers.has(name) && isBodyLike(el)) valuesOf(g)[name] = { el };
+  });
+  // defineHandlers gives o, a prototype or the window, the handler
+  // attributes of names.
+  const defineHandlers = (o, names) => {
+    for (const name of names) {
+      Object.defineProperty(o, 'on' + name, {
+        get() {
+          return getHandler(this === undefined || this === null ? g : this, name);
+        },
+        set(v) {
+          setHandler(this === undefined || this === null ? g : this, name, v);
+        },
+        configurable: true,
+        enumerable: true,
+      });
+    }
+  };
+  // handlerOf returns the handler of a target for an event type, a
+  // function, or null.
+  const handlerOf = (t, type) => {
+    const name = handlerNames[type] || type;
+    const own = Object.getOwnPropertyDescriptor(t, 'on' + name);
+    let fn;
+    if (own && 'value' in own) fn = own.value;
+    else if (t === g || t === document || (t[H] !== undefined && t.nodeType === 1)) fn = getHandler(t, name);
+    else if (own) fn = t['on' + name];
+    return typeof fn === 'function' ? fn : null;
   };
 
   // currentEvent is window.event: the event whose listener runs.
@@ -2375,19 +2445,7 @@
   }
   reflect(HTMLElement, ['title', 'lang', 'dir', 'accessKey', 'autocapitalize', 'enterKeyHint', 'inputMode', 'nonce', 'popover']);
   reflect(HTMLElement, ['hidden', 'draggable', 'spellcheck', 'inert', 'autofocus'], 'bool');
-  for (const t of ['click', 'dblclick', 'mousedown', 'mouseup', 'mouseover', 'mouseout', 'mousemove', 'keydown', 'keyup', 'keypress', 'input', 'change', 'submit', 'focus', 'blur', 'load', 'error', 'scroll', 'resize', 'contextmenu', 'wheel', 'reset']) {
-    // So that "onclick" in element works; the handler itself is the own
-    // property that the setter makes.
-    Object.defineProperty(HTMLElement.prototype, 'on' + t, {
-      get() {
-        return null;
-      },
-      set(v) {
-        Object.defineProperty(this, 'on' + t, { value: v, writable: true, configurable: true, enumerable: true });
-      },
-      configurable: true,
-    });
-  }
+  defineHandlers(HTMLElement.prototype, globalHandlers);
   g.HTMLElement = HTMLElement;
   reflect(Element, ['slot']);
 
@@ -3214,6 +3272,7 @@
     }
   }
 
+  defineHandlers(SVGElement.prototype, globalHandlers);
   const classes = {
     html: HTMLElement, input: HTMLInputElement, textarea: HTMLTextAreaElement, select: HTMLSelectElement, option: HTMLOptionElement,
     form: HTMLFormElement, anchor: HTMLAnchorElement, image: HTMLImageElement, button: HTMLButtonElement, template: HTMLTemplateElement,
@@ -3250,6 +3309,8 @@
     g[k] = C;
     for (const t of names[k].split(' ')) if (t && !byTag[t]) byTag[t] = C;
   }
+  defineHandlers(g.HTMLBodyElement.prototype, windowHandlers);
+  defineHandlers(g.HTMLFrameSetElement.prototype, windowHandlers);
   // The elements whose interface is HTMLElement itself.
   const plainTags = new Set(('abbr acronym address article aside b basefont bdi bdo big center cite code dd dfn dt em figcaption figure footer header hgroup ' +
     'i kbd main mark nav nobr noembed noframes noscript plaintext rb rp rt rtc ruby s samp search section small strike strong sub summary sup tt u var wbr').split(' '));
@@ -3556,17 +3617,7 @@
     }
   }
   mixin(Document, parentNode);
-  for (const t of ['readystatechange', 'DOMContentLoaded', 'click', 'keydown', 'keyup', 'input', 'change', 'submit', 'scroll', 'visibilitychange']) {
-    Object.defineProperty(Document.prototype, 'on' + t, {
-      get() {
-        return null;
-      },
-      set(v) {
-        Object.defineProperty(this, 'on' + t, { value: v, writable: true, configurable: true, enumerable: true });
-      },
-      configurable: true,
-    });
-  }
+  defineHandlers(Document.prototype, [...globalHandlers, 'readystatechange', 'visibilitychange']);
   class XMLDocument extends Document {
     constructor() {
       throw new TypeError('Illegal constructor');
@@ -4158,7 +4209,7 @@
     pixelDepth: 24,
     orientation: { type: 'landscape-primary', angle: 0, addEventListener() {}, removeEventListener() {} },
   };
-  for (const t of ['load', 'unload', 'beforeunload', 'resize', 'scroll', 'hashchange', 'popstate', 'message', 'error', 'focus', 'blur', 'online', 'offline', 'pageshow', 'pagehide', 'storage', 'click', 'keydown', 'keyup']) g['on' + t] = null;
+  defineHandlers(g, [...globalHandlers, ...windowHandlers]);
 
   // ---- timers ----
 

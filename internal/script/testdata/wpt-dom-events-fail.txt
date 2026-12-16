@@ -1,5 +1,4 @@
 # The testharness.js tests of dom/events in the Web Platform Tests that fail, see runWPT.
-dom/events/Body-FrameSet-Event-Handlers.html
 dom/events/Event-dispatch-on-disabled-elements.html
 dom/events/Event-dispatch-redispatch.html: Redispatching mouseup event whose default action dispatches a click event
 dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <FORM><INPUT type=submit></INPUT></FORM> of parent <FORM><INPUT type=image></INPUT></FORM>, only child should be activated.

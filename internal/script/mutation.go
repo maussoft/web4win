@@ -1,8 +1,11 @@
 package script
 
 import (
+	"strings"
+
 	"github.com/dop251/goja"
 	"golang.org/x/net/html"
+	"golang.org/x/net/html/atom"
 )
 
 // The prelude keeps the MutationObservers, their registrations and their
@@ -52,6 +55,15 @@ func (p *Page) noteAttr(n *html.Node, k string, old *string) { p.noteAttrNS(n, k
 // noteAttrNS queues a record of a change to the attribute of n with local
 // name k in namespace ns, "" for none.
 func (p *Page) noteAttrNS(n *html.Node, k, ns string, old *string) {
+	if ns == "" && strings.HasPrefix(k, "on") && n.Namespace == "" && (n.DataAtom == atom.Body || n.DataAtom == atom.Frameset) {
+		// The handler of the window, see __handlerAttr.
+		if p.handlerAttr == nil {
+			p.handlerAttr = p.callable("__handlerAttr")
+		}
+		if _, err := p.handlerAttr(goja.Undefined(), p.wrap(n), p.vm.ToValue(k[2:])); err != nil {
+			panic(err)
+		}
+	}
 	if !p.noting() {
 		return
 	}

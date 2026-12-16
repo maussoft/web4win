@@ -108,13 +108,14 @@ type Page struct {
 	client *fetch.Client
 	vm     *goja.Runtime
 
-	wrappers map[*html.Node]*goja.Object
-	contents map[*html.Node]*html.Node // of templates, see templateContent
-	make     goja.Callable             // the prelude's function that wraps a node
-	dispatch goja.Callable             // and the one that dispatches an event
-	mutated  goja.Callable             // and the one that hears of changes, see mutation.go
-	removing goja.Callable             // and of nodes taken out
-	named    goja.Callable             // and the one that sets the globals of ids, see named.go
+	wrappers    map[*html.Node]*goja.Object
+	contents    map[*html.Node]*html.Node // of templates, see templateContent
+	make        goja.Callable             // the prelude's function that wraps a node
+	dispatch    goja.Callable             // and the one that dispatches an event
+	mutated     goja.Callable             // and the one that hears of changes, see mutation.go
+	removing    goja.Callable             // and of nodes taken out
+	named       goja.Callable             // and the one that sets the globals of ids, see named.go
+	handlerAttr goja.Callable             // and the one that hears of handlers of the body, see mutation.go
 
 	observed bool // a MutationObserver observes
 	quiet    int  // see hush
