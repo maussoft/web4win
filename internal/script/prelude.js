@@ -635,8 +635,8 @@
   hidden(g, '__userFocus', (target) => {
     for (let e = target; e && e.nodeType === 1; e = e.parentNode) {
       if (e.disabled) break;
-      if (e.hasAttribute('tabindex') || (/^(A|AREA)$/.test(e.tagName) && e.hasAttribute('href')) || /^(BUTTON|INPUT|SELECT|TEXTAREA|IFRAME)$/.test(e.tagName)) {
-        if (/^(INPUT|TEXTAREA)$/.test(e.tagName) && active === e) return;
+      if (e.hasAttribute('tabindex') || (/^(A|AREA)$/.test(htmlTag(e)) && e.hasAttribute('href')) || /^(BUTTON|INPUT|SELECT|TEXTAREA|IFRAME)$/.test(htmlTag(e))) {
+        if (/^(INPUT|TEXTAREA)$/.test(htmlTag(e)) && active === e) return;
         e.focus();
         return;
       }
@@ -1445,10 +1445,7 @@
   const nameParts = (el) => {
     const n = N.name(el[H]);
     const i = n.indexOf(':');
-    const ns = N.ns(el[H]);
-    // Elements without a namespace have no prefix: createElementNS does not
-    // make them with one.
-    return i > 0 && ns !== XHTML && ns !== null ? [n.slice(0, i), n.slice(i + 1)] : [null, n];
+    return i > 0 && N.hasPrefix(el[H]) ? [n.slice(0, i), n.slice(i + 1)] : [null, n];
   };
   // ---- Attr and NamedNodeMap ----
   // An Attr of an element reads and writes the attribute; one that is not
@@ -1459,6 +1456,10 @@
   const validAttrName = (k) => k !== '' && !/[\0\t\n\f\r />=]/.test(k);
   // attrName is the name that getAttribute looks for on el.
   const attrName = (el, k) => (el.namespaceURI === XHTML && el.ownerDocument && el.ownerDocument.contentType === 'text/html' ? asciiLower(k) : k);
+  // htmlTag is the tag name of an HTML element in uppercase, whatever its
+  // document, or '' for other elements.
+  const htmlTag = (e) => (e.namespaceURI === XHTML ? asciiUpper(e.localName) : '');
+  const asciiUpper = (k) => k.replace(/[a-z]+/g, (c) => c.toUpperCase());
   const asciiLower = (k) => k.replace(/[A-Z]+/g, (c) => c.toLowerCase());
   const attrCache = (el) => cache(el, AK, () => new Map());
   const newAttr = (st) => {
@@ -1654,7 +1655,7 @@
   class Element extends Node {
     get tagName() {
       const n = N.name(this[H]);
-      return N.ns(this[H]) === XHTML ? n.toUpperCase() : n;
+      return N.ns(this[H]) === XHTML && N.docType(this[H]) === 'text/html' ? asciiUpper(n) : n;
     }
     get localName() {
       return nameParts(this)[1];
@@ -1978,7 +1979,7 @@
     }
     get tabIndex() {
       const v = parseInt(this.getAttribute('tabindex'), 10);
-      return isNaN(v) ? (/^(A|BUTTON|INPUT|SELECT|TEXTAREA)$/.test(this.tagName) ? 0 : -1) : v;
+      return isNaN(v) ? (/^(A|BUTTON|INPUT|SELECT|TEXTAREA)$/.test(htmlTag(this)) ? 0 : -1) : v;
     }
     set tabIndex(v) {
       this.setAttribute('tabindex', String(v));
@@ -2050,7 +2051,7 @@
   const activate = (el, fire) => {
     let input = null, was;
     for (let n = el; n && n.nodeType === 1; n = n.parentNode) {
-      if (n.tagName === 'INPUT' && /^(checkbox|radio)$/i.test(n.type)) {
+      if (htmlTag(n) === 'INPUT' && /^(checkbox|radio)$/i.test(n.type)) {
         input = n;
         break;
       }
@@ -2070,7 +2071,7 @@
     }
     if (!ok) return;
     for (let n = el; n && n.nodeType === 1; n = n.parentNode) {
-      const tag = n.tagName;
+      const tag = htmlTag(n);
       if (tag === 'A' || tag === 'AREA') {
         if (n.hasAttribute('href')) follow(n);
         return;
@@ -2449,7 +2450,7 @@
       this.setAttribute('label', v);
     }
     get select() {
-      for (let n = this.parentNode; n && n.nodeType === 1; n = n.parentNode) if (n.tagName === 'SELECT') return n;
+      for (let n = this.parentNode; n && n.nodeType === 1; n = n.parentNode) if (htmlTag(n) === 'SELECT') return n;
       return null;
     }
     get selected() {
@@ -2899,11 +2900,11 @@
     }
     get head() {
       const r = this.documentElement;
-      return r ? N.children(r[H], true).find((c) => c.tagName === 'HEAD') || null : null;
+      return r ? N.children(r[H], true).find((c) => htmlTag(c) === 'HEAD') || null : null;
     }
     get body() {
       const r = this.documentElement;
-      return r ? N.children(r[H], true).find((c) => c.tagName === 'BODY' || c.tagName === 'FRAMESET') || null : null;
+      return r ? N.children(r[H], true).find((c) => htmlTag(c) === 'BODY' || htmlTag(c) === 'FRAMESET') || null : null;
     }
     set body(b) {
       const old = this.body;
@@ -4040,7 +4041,7 @@
       for (const el of form.elements) {
         const name = el.getAttribute('name');
         if (!name || el.disabled) continue;
-        const tag = el.tagName;
+        const tag = htmlTag(el);
         if (tag === 'BUTTON' || (tag === 'INPUT' && /^(submit|image|reset|button)$/.test(el.type))) {
           if (el === submitter) this.append(name, el.value);
           continue;
@@ -5781,7 +5782,7 @@
       def(C.prototype, 'contentWindow', function () {
         const d = N.frameDoc(this[H]);
         if (d) return windowOf(d);
-        return this.isConnected && this.tagName !== 'EMBED' ? otherWindow(this) : null;
+        return this.isConnected && htmlTag(this) !== 'EMBED' ? otherWindow(this) : null;
       });
       hidden(C.prototype, 'getSVGDocument', function () {
         return this.contentDocument;

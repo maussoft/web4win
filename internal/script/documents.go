@@ -209,6 +209,13 @@ func (p *Page) installDocuments(n *goja.Object) {
 		p.setOwner(x, d)
 		return p.wrap(x)
 	})
+	// The content type of the document of a node.
+	set("docType", func(c goja.FunctionCall) goja.Value {
+		if d := p.docs.info[p.docOf(must(c, 0))]; d != nil {
+			return vm.ToValue(d.ctype)
+		}
+		return vm.ToValue("text/html")
+	})
 	set("docInfo", func(c goja.FunctionCall) goja.Value {
 		x := must(c, 0)
 		if x == p.doc.Root {

@@ -230,6 +230,11 @@ func (p *Page) install() {
 			switch *ns {
 			case nsXHTML:
 				e.Namespace, e.DataAtom = "", atom.Lookup([]byte(name))
+				if strings.IndexByte(name, ':') >= 0 {
+					// With a prefix: the namespace in full tells it from an
+					// HTML element whose name has a colon.
+					e.Namespace, e.DataAtom = nsXHTML, 0
+				}
 			case "http://www.w3.org/2000/svg":
 				e.Namespace = "svg"
 			case "http://www.w3.org/1998/Math/MathML":
@@ -307,6 +312,10 @@ func (p *Page) install() {
 			}
 		}
 		return vm.ToValue(false)
+	})
+	set("hasPrefix", func(c goja.FunctionCall) goja.Value {
+		x := must(c, 0)
+		return vm.ToValue(x.Namespace != "" && x.Namespace != noNamespace && strings.IndexByte(x.Data, ':') > 0)
 	})
 	set("version", func(c goja.FunctionCall) goja.Value { return vm.ToValue(p.version) })
 	set("inDoc", func(c goja.FunctionCall) goja.Value { return vm.ToValue(p.connected(must(c, 0))) })
@@ -488,7 +497,7 @@ func (p *Page) install() {
 				if k.Type != html.ElementNode {
 					continue
 				}
-				match := tag == "*" || k.Data == tag || htmlDoc && k.Namespace == "" && k.Data == lower
+				match := tag == "*" || k.Data == tag || htmlDoc && (k.Namespace == "" || k.Namespace == nsXHTML) && k.Data == lower
 				if match && hasClasses(k, classes) {
 					out = append(out, wrap(k))
 				}
@@ -844,7 +853,7 @@ func elementNS(n *html.Node) string {
 // attrKey returns the name of an attribute as setAttribute takes it:
 // lowercase on HTML elements in HTML documents.
 func (p *Page) attrKey(n *html.Node, k string) string {
-	if n.Namespace == "" {
+	if n.Namespace == "" || n.Namespace == nsXHTML {
 		if d := p.docs.info[p.docOf(n)]; d == nil || !d.xml() {
 			return asciiLower(k)
 		}
