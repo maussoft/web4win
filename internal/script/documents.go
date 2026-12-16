@@ -140,6 +140,23 @@ func (p *Page) newSubdoc(root *html.Node, u, ctype string) *subdoc {
 // xml reports whether names in the document keep their case.
 func (d *subdoc) xml() bool { return d.ctype != "text/html" }
 
+// xmlDoc reports whether n is in an XML document rather than an HTML one.
+func (p *Page) xmlDoc(n *html.Node) bool {
+	if d := p.docs.info[p.docOf(n)]; d != nil {
+		return d.xml()
+	}
+	return p.doc.IsXML()
+}
+
+// scripting reports whether scripting is enabled in the document of n:
+// in the page and the documents of frames.
+func (p *Page) scripting(n *html.Node) bool {
+	if d := p.docs.info[p.docOf(n)]; d != nil {
+		return d.frame != nil
+	}
+	return true
+}
+
 // installDocuments adds the functions of documents to __n.
 func (p *Page) installDocuments(n *goja.Object) {
 	vm := p.vm

@@ -1,5 +1,4 @@
 # The testharness.js tests of domparsing in the Web Platform Tests that fail, see runWPT.
-domparsing/Comment-serialization-double-hyphen.html: Serializing a comment containing '-->' via innerHTML
 domparsing/DOMParser-parseFromString-encoding.html
 domparsing/DOMParser-parseFromString-url-base-about.window.html
 domparsing/DOMParser-parseFromString-url-base-pushstate.html
@@ -60,35 +59,8 @@ domparsing/DOMParser-xml-character-entities.html: Should return an error documen
 domparsing/DOMParser-xml-character-entities.html: Should return an error document for undefined (HTML) character entities in type application/xml
 domparsing/DOMParser-xml-character-entities.html: Should return an error document for undefined (HTML) character entities in type application/xhtml+xml
 domparsing/DOMParser-xml-character-entities.html: Should return an error document for undefined (HTML) character entities in type image/svg+xml
-domparsing/XMLSerializer-serializeToString.html: check XMLSerializer.serializeToString method could parsing document to string
-domparsing/XMLSerializer-serializeToString.html: Check if the default namespace is correctly reset.
-domparsing/XMLSerializer-serializeToString.html: Check if redundant xmlns="..." is dropped.
-domparsing/XMLSerializer-serializeToString.html: Check if inconsistent xmlns="..." is dropped.
 domparsing/XMLSerializer-serializeToString.html: Drop inconsistent xmlns="..." by matching on local name
-domparsing/XMLSerializer-serializeToString.html: Check if an attribute with namespace and no prefix is serialized with the nearest-declared prefix
-domparsing/XMLSerializer-serializeToString.html: Check if an attribute with namespace and no prefix is serialized with the nearest-declared prefix even if the prefix is assigned to another namespace.
-domparsing/XMLSerializer-serializeToString.html: Check if the prefix of an attribute is replaced with another existing prefix mapped to the same namespace URI.
-domparsing/XMLSerializer-serializeToString.html: Check if the prefix of an attribute is NOT preserved in a case where neither its prefix nor its namespace URI is not already used.
-domparsing/XMLSerializer-serializeToString.html: Check if the prefix of an attribute is replaced with a generated one in a case where the prefix is already mapped to a different namespace URI.
-domparsing/XMLSerializer-serializeToString.html: Attribute value escapes: lt
-domparsing/XMLSerializer-serializeToString.html: Attribute value escapes: gt
-domparsing/XMLSerializer-serializeToString.html: Attribute value escapes: quot
-domparsing/XMLSerializer-serializeToString.html: Attribute value escapes: apos
-domparsing/XMLSerializer-serializeToString.html: [TENTATIVE] check XMLSerializer.serializeToString escapes attribute values for roundtripping
-domparsing/XMLSerializer-serializeToString.html: Check if attribute serialization takes into account of following xmlns:* attributes
-domparsing/XMLSerializer-serializeToString.html: Check if attribute serialization takes into account of the same prefix declared in an ancestor element
-domparsing/XMLSerializer-serializeToString.html: Check if start tag serialization drops element prefix if the namespace is same as inherited default namespace.
-domparsing/XMLSerializer-serializeToString.html: Check if start tag serialization finds an appropriate prefix.
-domparsing/XMLSerializer-serializeToString.html: Check if end tag serialization matches start tag when an appropriate prefix is found.
-domparsing/XMLSerializer-serializeToString.html: Check if start tag serialization takes into account of its xmlns:* attributes
-domparsing/XMLSerializer-serializeToString.html: Check if start tag serialization applied the original prefix even if it is declared in an ancestor element.
-domparsing/XMLSerializer-serializeToString.html: Check if start tag serialization does NOT apply the default namespace if its namespace is declared in an ancestor.
-domparsing/XMLSerializer-serializeToString.html: Check if end tag serialization matches start tag for elements in the XML namespace.
-domparsing/XMLSerializer-serializeToString.html: Check if generated prefixes match to "ns${index}".
-domparsing/XMLSerializer-serializeToString.html: Check if "ns1" is generated even if the element already has xmlns:ns1.
 domparsing/XMLSerializer-serializeToString.html: Check if no special handling for XLink namespace unlike HTML serializer.
-domparsing/XMLSerializer-serializeToString.html: Check if document fragment serializes.
-domparsing/XMLSerializer-serializeToString.html: Check children were included for void elements
 domparsing/XMLSerializer-serializeToString.html: Check if a prefix bound to an empty namespace URI ("no namespace") serialize
 domparsing/all-stream-methods-with-trusted-types-no-policy.html
 domparsing/createContextualFragment-external-scripts-async.html: External scripts from createContextualFragment() have async=true and execute as async once connected
@@ -97,12 +69,6 @@ domparsing/createContextualFragment.html: Must throw TypeError when calling with
 domparsing/createContextualFragment.html: null should be stringified
 domparsing/html-insertion-methods-html-element.html
 domparsing/html-unsafe-external-scripts-async.html
-domparsing/innerhtml-01.xhtml
-domparsing/innerhtml-03.xhtml: innerHTML in XHTML
-domparsing/innerhtml-03.xhtml: innerHTML in XHTML 1
-domparsing/innerhtml-03.xhtml: innerHTML in XHTML 3
-domparsing/innerhtml-03.xhtml: innerHTML in XHTML 4
-domparsing/innerhtml-03.xhtml: innerHTML in XHTML 5
 domparsing/innerhtml-05.xhtml: innerHTML in XHTML
 domparsing/innerhtml-mxss.sub.html: href before setter: 1680
 domparsing/innerhtml-mxss.sub.html: href after setter: 1680
@@ -172,7 +138,6 @@ domparsing/insert_adjacent_html.html: BeforeEnd content2 test again, now that th
 domparsing/insert_adjacent_html.html: afterend content2 test again, now that there's a next sibling
 domparsing/insert_adjacent_html.html: Inserting kids of the <html> element should not do weird things with implied <body>/<head> tags
 domparsing/outerhtml-02.html: outerHTML and string conversion: null.
-domparsing/outerhtml-03.html: Setting outerHTML on an Element with a DocumentFragment parent should create a temporary <body>
 domparsing/parsed-document-origin.window.html: Document.parseHTML()
 domparsing/parsed-document-origin.window.html: Document.parseHTMLUnsafe()
 domparsing/parsed-document-origin.window.html: createDocument()
@@ -703,11 +668,3 @@ domparsing/svg-template.html: fragment
 domparsing/unclosed-script-already-started.html
 domparsing/unsafe-and-trusted-types-external-scripts-async.html
 domparsing/xml-parse-serialize-roundtrip.html
-domparsing/xml-serialization.xhtml: DocumentType: empty system id
-domparsing/xml-serialization.xhtml: DocumentType: empty public id
-domparsing/xml-serialization.xhtml: DocumentType: non-empty public and system id
-domparsing/xml-serialization.xhtml: DocumentType: 'APOSTROPHE' (U+0027)
-domparsing/xml-serialization.xhtml: DocumentType: 'QUOTATION MARK' (U+0022)
-domparsing/xml-serialization.xhtml: DocumentType: 'APOSTROPHE' (U+0027) and 'QUOTATION MARK' (U+0022)
-domparsing/xml-serialization.xhtml: Element: href attributes are not percent-encoded
-domparsing/xml-serialization.xhtml: Element: query parts in href attributes are not percent-encoded

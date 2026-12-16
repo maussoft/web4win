@@ -1,7 +1,6 @@
 package script
 
 import (
-	"bytes"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -91,8 +90,8 @@ func eval(t *testing.T, p *Page, code string) string {
 }
 
 func markupOf(p *Page) string {
-	var b bytes.Buffer
-	render(&b, p.doc.Root)
+	var b strings.Builder
+	p.serializeHTML(&b, p.doc.Root, true)
 	return b.String()
 }
 

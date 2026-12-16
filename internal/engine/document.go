@@ -315,6 +315,9 @@ func ParseString(s, pageURL string) *Document {
 // BaseURL is the URL that relative links resolve against.
 func (d *Document) BaseURL() string { return d.baseURL }
 
+// IsXML reports whether the document was parsed as XML.
+func (d *Document) IsXML() bool { return d.xml }
+
 // Quirks reports whether the document is in quirks mode: an HTML page
 // without a doctype.
 func (d *Document) Quirks() bool {

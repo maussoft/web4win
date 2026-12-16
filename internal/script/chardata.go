@@ -29,9 +29,6 @@ func piTarget(n *html.Node) string {
 	return ""
 }
 
-// renderPI writes processing instruction n as HTML serializes it.
-func renderPI(n *html.Node) string { return "<?" + piTarget(n) + " " + n.Data + ">" }
-
 func (p *Page) installCharData(n *goja.Object) {
 	vm := p.vm
 	n.Set("createCDATA", func(c goja.FunctionCall) goja.Value {

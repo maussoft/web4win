@@ -6095,13 +6095,12 @@
         return N.parseDocument(String(text), type);
       }
     };
-    g.XMLSerializer = class {
+    g.XMLSerializer = class XMLSerializer {
       serializeToString(n) {
-        if (n.nodeType === 9) return Array.prototype.map.call(n.childNodes, (c) => new g.XMLSerializer().serializeToString(c)).join('');
-        if (n.nodeType === 1) return n.outerHTML;
-        if (n.nodeType === 10) return '<!DOCTYPE ' + n.name + '>';
-        if (n.nodeType === 7) return '<?' + n.target + ' ' + n.data + '?>';
-        return n.nodeType === 8 ? '<!--' + n.data + '-->' : n.textContent;
+        if (arguments.length < 1) throw new TypeError('serializeToString takes a node');
+        if (n instanceof Attr) return '';
+        if (!(n instanceof Node)) throw new TypeError('serializeToString takes a node');
+        return N.serializeXML(n[H]);
       }
     };
   }

@@ -1,7 +1,6 @@
 package script
 
 import (
-	"bytes"
 	"encoding/base64"
 	"math"
 	"net/url"
@@ -339,20 +338,34 @@ func (p *Page) install() {
 		return goja.Undefined()
 	})
 	set("innerHTML", func(c goja.FunctionCall) goja.Value {
-		var b bytes.Buffer
 		x := must(c, 0)
-		if t := p.templateContent(x); t != nil {
-			x = t
+		if p.xmlDoc(x) {
+			s, err := p.serializeXML(x, true, true)
+			if err != nil {
+				panic(domError(vm, "InvalidStateError", err.Error()))
+			}
+			return vm.ToValue(s)
 		}
-		for k := x.FirstChild; k != nil; k = k.NextSibling {
-			render(&b, k)
-		}
+		var b strings.Builder
+		p.serializeHTML(&b, x, p.scripting(x))
 		return vm.ToValue(b.String())
 	})
 	set("outerHTML", func(c goja.FunctionCall) goja.Value {
-		var b bytes.Buffer
-		render(&b, must(c, 0))
+		x := must(c, 0)
+		if p.xmlDoc(x) {
+			s, err := p.serializeXML(x, true, false)
+			if err != nil {
+				panic(domError(vm, "InvalidStateError", err.Error()))
+			}
+			return vm.ToValue(s)
+		}
+		var b strings.Builder
+		p.serializeHTMLNode(&b, x, p.scripting(x))
 		return vm.ToValue(b.String())
+	})
+	set("serializeXML", func(c goja.FunctionCall) goja.Value {
+		s, _ := p.serializeXML(must(c, 0), false, false)
+		return vm.ToValue(s)
 	})
 	set("setInnerHTML", func(c goja.FunctionCall) goja.Value {
 		x := must(c, 0)
@@ -1062,105 +1075,6 @@ func textContent(n *html.Node) string {
 	}
 	walk(n)
 	return b.String()
-}
-
-// hasPI reports whether there is a processing instruction below n.
-func hasPI(n *html.Node) bool {
-	for k := n.FirstChild; k != nil; k = k.NextSibling {
-		if isPI(k) || hasPI(k) {
-			return true
-		}
-	}
-	return false
-}
-
-// render writes the markup of n, without the attributes of the engine.
-func render(b *bytes.Buffer, n *html.Node) {
-	if isPI(n) {
-		b.WriteString(renderPI(n))
-		return
-	}
-	if n.Type == html.ElementNode && hasPI(n) {
-		// html.Render would write the processing instructions as
-		// comments: render the children here.
-		c := *n
-		c.FirstChild, c.LastChild, c.Parent, c.PrevSibling, c.NextSibling = nil, nil, nil, nil, nil
-		var outer bytes.Buffer
-		render(&outer, &c)
-		s := outer.String()
-		end := "</" + c.Data + ">"
-		if !strings.HasSuffix(s, end) {
-			b.WriteString(s)
-			return
-		}
-		b.WriteString(s[:len(s)-len(end)])
-		raw := false
-		if n.Namespace == "" {
-			switch n.DataAtom {
-			case atom.Script, atom.Style, atom.Xmp, atom.Iframe, atom.Noembed, atom.Noframes, atom.Plaintext, atom.Noscript:
-				raw = true
-			}
-		}
-		for k := n.FirstChild; k != nil; k = k.NextSibling {
-			if raw && k.Type == html.TextNode {
-				b.WriteString(k.Data)
-			} else {
-				render(b, k)
-			}
-		}
-		b.WriteString(end)
-		return
-	}
-	if n.Type == html.DocumentNode {
-		for k := n.FirstChild; k != nil; k = k.NextSibling {
-			render(b, k)
-		}
-		return
-	}
-	if n.Type == html.ElementNode {
-		// Attributes of the engine are left out, and those of other
-		// namespaces than html.Render knows written by qualified name.
-		other := func(a html.Attribute) bool {
-			return a.Namespace != "" && a.Namespace != "xml" && a.Namespace != "xlink" && a.Namespace != "xmlns" ||
-				a.Namespace == "xmlns" && a.Key == "xmlns"
-		}
-		hidden := false
-		for _, a := range n.Attr {
-			if engine.InternalAttr(a.Key) || other(a) {
-				hidden = true
-			}
-		}
-		if hidden {
-			c := *n
-			c.Attr = nil
-			for _, a := range n.Attr {
-				if other(a) {
-					a = html.Attribute{Key: attrQName(a), Val: a.Val}
-				}
-				if !engine.InternalAttr(a.Key) {
-					c.Attr = append(c.Attr, a)
-				}
-			}
-			// The copy has the same children: render them from it.
-			var inner bytes.Buffer
-			for k := n.FirstChild; k != nil; k = k.NextSibling {
-				render(&inner, k)
-			}
-			c.FirstChild, c.LastChild, c.Parent, c.PrevSibling, c.NextSibling = nil, nil, nil, nil, nil
-			var outer bytes.Buffer
-			html.Render(&outer, &c)
-			s := outer.String()
-			if end := "</" + c.Data + ">"; strings.HasSuffix(s, end) {
-				b.WriteString(s[:len(s)-len(end)])
-				b.Write(inner.Bytes())
-				b.WriteString(end)
-				return
-			}
-			b.WriteString(s)
-			return
-		}
-	}
-	html.Render(b, n)
 }
 
 // templateContent returns the content of a <template>, a fragment, or nil
