@@ -707,11 +707,11 @@
       return c;
     }
     replaceChild(c, old) {
-      if (N.parent(h(old)) !== this) throw new DOMException('the node is not a child', 'NotFoundError');
-      if (c === old) return old;
+      N.checkReplace(this[H], h(c), h(old));
       const next = old.nextSibling === c ? c.nextSibling : old.nextSibling;
-      N.remove(old[H]);
-      N.insert(this[H], h(c), next ? next[H] : null);
+      if (c.nodeType !== 11 && c.parentNode) N.remove(c[H]);
+      if (old.parentNode) N.remove(old[H]);
+      N.insert(this[H], c[H], next ? next[H] : null);
       return old;
     }
     cloneNode(deep) {
@@ -2963,6 +2963,7 @@
       if (filterNode(t, n) === 1) return null;
     }
   };
+  for (const C of [NodeIterator, TreeWalker]) Object.defineProperty(C.prototype, Symbol.toStringTag, { value: C.name, configurable: true });
   Object.assign(g, { NodeIterator, TreeWalker });
 
   // ---- end of traversal ----
@@ -3092,7 +3093,54 @@
     Object.defineProperty(Range, k, c);
     Object.defineProperty(Range.prototype, k, c);
   }
-  g.Range = Range;
+  Object.defineProperty(Range.prototype, Symbol.toStringTag, { value: 'Range', configurable: true });
+
+  // AbstractRange is what Range and StaticRange share.
+  function AbstractRange() {
+    throw new TypeError('Illegal constructor');
+  }
+  Object.setPrototypeOf(Range, AbstractRange);
+  Object.setPrototypeOf(Range.prototype, AbstractRange.prototype);
+  Object.defineProperty(AbstractRange.prototype, Symbol.toStringTag, { value: 'AbstractRange', configurable: true });
+  // A StaticRange keeps its boundary points as they were made, whatever
+  // happens to the tree.
+  const SR = Symbol('static range');
+  class StaticRange extends AbstractRange {
+    constructor(init) {
+      if (init === null || typeof init !== 'object') throw new TypeError('StaticRange needs a StaticRangeInit');
+      const b = {};
+      for (const k of ['startContainer', 'startOffset', 'endContainer', 'endOffset']) {
+        if (init[k] === undefined) throw new TypeError('StaticRangeInit needs ' + k);
+        b[k] = init[k];
+      }
+      for (const k of ['startContainer', 'endContainer']) {
+        h(b[k]);
+        if (b[k].nodeType === 10 || b[k].nodeType === 2) throw new DOMException('a range cannot be in a doctype or attribute', 'InvalidNodeTypeError');
+      }
+      b.startOffset = Number(b.startOffset) >>> 0;
+      b.endOffset = Number(b.endOffset) >>> 0;
+      const r = Object.create(new.target.prototype);
+      hidden(r, SR, b);
+      return r;
+    }
+  }
+  const staticOf = (r) => {
+    if (!r || !r[SR]) throw new TypeError('not a StaticRange');
+    return r[SR];
+  };
+  for (const k of ['startContainer', 'startOffset', 'endContainer', 'endOffset']) {
+    Object.defineProperty(StaticRange.prototype, k, { get() { return staticOf(this)[k]; }, configurable: true, enumerable: true });
+  }
+  Object.defineProperty(StaticRange.prototype, 'collapsed', {
+    get() {
+      const b = staticOf(this);
+      return b.startContainer === b.endContainer && b.startOffset === b.endOffset;
+    },
+    configurable: true,
+    enumerable: true,
+  });
+  Object.defineProperty(StaticRange.prototype, Symbol.toStringTag, { value: 'StaticRange', configurable: true });
+  Object.assign(g, { Range, AbstractRange, StaticRange });
 
   // ---- end of Range ----
 

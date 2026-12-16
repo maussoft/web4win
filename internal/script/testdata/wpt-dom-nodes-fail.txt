@@ -1394,7 +1394,10 @@ dom/nodes/Element-webkitMatchesSelector.html: In-document Element.webkitMatchesS
 dom/nodes/Element-webkitMatchesSelector.html: In-document Element.webkitMatchesSelector: :lang pseudo-class selector, matching specified language with partial value (1) (with no refNodes): #pseudo-lang-div3:lang(en)
 dom/nodes/MutationObserver-attributes.html
 dom/nodes/MutationObserver-callback-order.window.html: Mutation observers are notified in the order they were created
-dom/nodes/MutationObserver-childList.html
+dom/nodes/MutationObserver-childList.html: childList Node.replaceChild: replacement mutation
+dom/nodes/MutationObserver-childList.html: childList Node.replaceChild: internal replacement mutation
+dom/nodes/MutationObserver-childList.html: childList ParentNode.replaceChildren: move an existing child
+dom/nodes/MutationObserver-childList.html: childList ParentNode.replaceChildren: self replacement of only child
 dom/nodes/MutationObserver-cross-realm-callback-report-exception.html
 dom/nodes/MutationObserver-document.html: parser insertion mutations
 dom/nodes/MutationObserver-document.html: parser script insertion mutation
@@ -2710,15 +2713,6 @@ dom/nodes/Node-removeChild.html: Calling removeChild on a text from a frame docu
 dom/nodes/Node-removeChild.html: Passing a detached comment from a frame document to removeChild should not affect it.
 dom/nodes/Node-removeChild.html: Passing a non-detached comment from a frame document to removeChild should not affect it.
 dom/nodes/Node-removeChild.html: Calling removeChild on a comment from a frame document with no children should throw NOT_FOUND_ERR.
-dom/nodes/Node-replaceChild.html: Should check the 'parent' type before checking whether 'child' is a child of 'parent'
-dom/nodes/Node-replaceChild.html: Should check that 'node' is not an ancestor of 'parent' before checking whether 'child' is a child of 'parent'
-dom/nodes/Node-replaceChild.html: Passing null to replaceChild should throw a TypeError.
-dom/nodes/Node-replaceChild.html: If the context node is not a node that can contain children, a HierarchyRequestError exception should be thrown
-dom/nodes/Node-replaceChild.html: If node is an inclusive ancestor of the context node, a HierarchyRequestError should be thrown.
-dom/nodes/Node-replaceChild.html: If the context node is a document, inserting a document or text node should throw a HierarchyRequestError.
-dom/nodes/Node-replaceChild.html: If the context node is a document, inserting a DocumentFragment that contains a text node or too many elements should throw a HierarchyRequestError.
-dom/nodes/Node-replaceChild.html: If the context node is a DocumentFragment, inserting a document or a doctype should throw a HierarchyRequestError.
-dom/nodes/Node-replaceChild.html: If the context node is an element, inserting a document or a doctype should throw a HierarchyRequestError.
 dom/nodes/NodeList-static-length-getter-tampered-1.html
 dom/nodes/NodeList-static-length-getter-tampered-2.html
 dom/nodes/NodeList-static-length-getter-tampered-3.html
