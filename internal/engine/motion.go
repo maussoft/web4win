@@ -43,6 +43,9 @@ type motionCB struct {
 	// the reference box; nil when it refers to no shape, which is a path
 	// of one point, at the top left of the box.
 	url []pathCmd
+	// user tells that the box is an SVG element without a CSS box: icb
+	// is its viewport, and path() is in its user space.
+	user bool
 }
 
 func coordBoxKW(w string) bool {
@@ -580,7 +583,11 @@ func motionOffset(b *Box, bb Rect, o [3]float64) (matrix4, bool) {
 				}
 				sh = &c
 			}
-			mp = shapeMotionPath(sh, ref, bb)
+			pb := bb
+			if b.motion.user {
+				pb = ref
+			}
+			mp = shapeMotionPath(sh, ref, pb)
 		} else if m.url == "" {
 			// The outline of the box itself, from its top left.
 			mp = outlineMotionPath(ref, refRad, outline)

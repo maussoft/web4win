@@ -1,4 +1,1 @@
 # The reftests of css/motion in the Web Platform Tests that fail, see runWPT.
-css/motion/offset-anchor-transform-box-fill-box-001.html
-css/motion/offset-anchor-transform-box-fill-box-002.html
-css/motion/offset-anchor-transform-box-fill-box-003.html

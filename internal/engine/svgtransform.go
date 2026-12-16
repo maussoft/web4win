@@ -153,7 +153,16 @@ func (w *svgWriter) transformOf(c *xhtml.Node, attr, motion string, props map[st
 	if motion != "" {
 		mm, _ = parseSVGTransform(motion)
 	}
-	if st.Transforms == [4]string{} {
+	// offset-path, its path in the user space of the element.
+	for _, p := range []string{"offset", "offset-path", "offset-distance", "offset-position", "offset-anchor", "offset-rotate"} {
+		if v, ok := props[p]; ok {
+			st.setOffset(p, v, w.base())
+		}
+	}
+	if st.Motion != nil && st.Motion.url != "" {
+		st.Motion = nil // of SVG shapes in other elements: not done
+	}
+	if st.Transforms == [4]string{} && st.Motion == nil {
 		if mm == identity {
 			return ""
 		}
@@ -183,7 +192,12 @@ func (w *svgWriter) transformOf(c *xhtml.Node, attr, motion string, props map[st
 		}
 		box = Rect{x, y, bw, bh}
 	}
-	m, ok := boxMatrix(st, box)
+	var offset func(o [3]float64) (matrix4, bool)
+	if st.Motion != nil {
+		mb := &Box{st: st, motion: &motionCB{icb: Rect{W: w.vp[0], H: w.vp[1]}, user: true}}
+		offset = func(o [3]float64) (matrix4, bool) { return motionOffset(mb, box, o) }
+	}
+	m, ok := boxMatrixOffset(st, box, offset)
 	if !ok {
 		return ""
 	}
