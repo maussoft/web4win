@@ -124,6 +124,14 @@ func runWPT(t *testing.T, dir, wptFails string) {
 				return
 			}
 			o.total = len(res.Tests)
+			if filter != nil {
+				// Each subtest that fails, also when the harness fails.
+				for _, st := range res.Tests {
+					if st.Status != 0 {
+						t.Logf("%s: %s (%s: %s)", tc.path, st.Name, wptName(wptTestStatus, st.Status), st.Message)
+					}
+				}
+			}
 			if res.Status != 0 || len(res.Tests) == 0 {
 				why := "no subtests"
 				if res.Status != 0 {
