@@ -270,7 +270,7 @@ func (c *compound) match(n *html.Node, ctx *selCtx) bool {
 			if c.tagLower != n.Data {
 				return false
 			}
-		} else if c.tag != n.Data {
+		} else if c.tag != localName(n) {
 			return false
 		}
 	}
@@ -688,6 +688,17 @@ func matchAny(list []*selector, n *html.Node) bool {
 		}
 	}
 	return false
+}
+
+// localName is the local name of an element: the name of one in a
+// namespace other than HTML can have a prefix.
+func localName(n *html.Node) string {
+	if n.Namespace != "" && n.Namespace != nsNone {
+		if i := strings.IndexByte(n.Data, ':'); i > 0 {
+			return n.Data[i+1:]
+		}
+	}
+	return n.Data
 }
 
 func sameType(a, b *html.Node) bool { return a.Data == b.Data && a.Namespace == b.Namespace }
