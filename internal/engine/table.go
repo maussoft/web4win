@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -1303,21 +1302,45 @@ func (l *layouter) tableRows(t *Box) {
 	below := end + t.p[2] + t.b[2]
 	t.capBottom = captions(true, below) - below
 	t.h = max(0, end-t.y+t.capBottom)
-	if len(g.rows) > 0 && len(g.cells[0]) > 0 {
-		c := g.cells[0][0]
-		t.baseline, t.hasBase = c.baseline, c.hasBase
-		t.synthBase = !t.hasBase
-		if !t.hasBase {
-			// Without a line in the first row, its baseline is at the
-			// bottom of the content box of its cells.
-			t.baseline = math.Inf(-1)
-			for _, c := range g.cells[0] {
-				if c != nil {
-					t.baseline, t.hasBase = max(t.baseline, c.y+c.h), true
+	// The baseline of a row: that of its cells aligned on it (CSS 2.1
+	// 17.5.3, CSS Tables 3), else with aligned false the one synthesized
+	// from the content box of the lowest of its cells (CSS Box Alignment
+	// 3, 9.1): its bottom, or its middle for the central baseline.
+	rowBaseline := func(ri int) (base float64, aligned, ok bool) {
+		if rb := rowBases[ri]; rb >= 0 {
+			for _, c := range g.cells[ri] {
+				if c != nil && isBaselineCell(c) {
+					if !c.hasBase {
+						return c.y + c.h, true, true // contains its layout
+					}
+					return c.baseline, true, true
 				}
 			}
 		}
+		var low *Box
+		for _, c := range g.cells[ri] {
+			if c != nil && (low == nil || c.y+c.h > low.y+low.h) {
+				low = c
+			}
+		}
+		if low == nil {
+			return 0, false, false
+		}
+		return low.y + t.synthBaseline(low.h), false, true
+	}
+	if len(g.rows) > 0 && len(g.cells[0]) > 0 {
+		// The first baseline is that of the first row, the last one
+		// that of the last row with cells.
+		var aligned bool
+		t.baseline, aligned, t.hasBase = rowBaseline(0)
+		t.synthBase = !aligned
 		t.lastBase = t.baseline
+		for ri := len(g.rows) - 1; ri > 0; ri-- {
+			if base, _, ok := rowBaseline(ri); ok {
+				t.lastBase = base
+				break
+			}
+		}
 	}
 	relTableParts(t, t)
 }
