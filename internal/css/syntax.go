@@ -408,14 +408,13 @@ func (p *sheetParser) atRule(i, b int, top bool, media string, parent []string) 
 			p.layer = outer
 		}
 	case "@scope":
-		if parent != nil {
-			in(media) // in a style rule: as if it were not there
-			break
-		}
-		if sc, ok := scopePrelude(prelude); ok {
+		// In a style rule the scope starts at the elements of the rule
+		// and & in the prelude stands for them; the rules in the block
+		// are scoped rules, not nested ones.
+		if sc, ok := scopePrelude(prelude, parent); ok {
 			sc.Parent = p.scope
 			p.scope = sc
-			in(media)
+			p.rules(j+1, end, false, media, nil)
 			p.scope = sc.Parent
 		}
 	case "@container":
@@ -689,8 +688,9 @@ func selectorList(text string, parent []string) []string {
 
 // scopePrelude parses the prelude of an @scope rule: an optional scope
 // start and an optional scope end after "to", each a selector list in
-// parentheses.
-func scopePrelude(toks []tcss.Token) (*Scope, bool) {
+// parentheses. In a style rule with the selectors parent, & in them
+// stands for the parent rule's elements, and the start defaults to them.
+func scopePrelude(toks []tcss.Token, parent []string) (*Scope, bool) {
 	toks = trimSpace(toks)
 	sc := &Scope{}
 	// list returns the text of the selector list in the parentheses at
@@ -706,6 +706,9 @@ func scopePrelude(toks []tcss.Token) (*Scope, bool) {
 		text := strings.TrimSpace(tokensText(toks[1 : k-1]))
 		if text == "" {
 			return "", nil, false
+		}
+		if parent != nil {
+			text = strings.ReplaceAll(text, "&", ":is("+strings.Join(parent, ", ")+")")
 		}
 		return text, trimSpace(toks[k:]), true
 	}
@@ -724,6 +727,9 @@ func scopePrelude(toks []tcss.Token) (*Scope, bool) {
 			return nil, false
 		}
 		sc.End = strings.Join(scopeRelative(selectorList(sc.End, nil)), ", ")
+	}
+	if sc.Start == "" && parent != nil {
+		sc.Start = strings.Join(parent, ", ")
 	}
 	return sc, true
 }
