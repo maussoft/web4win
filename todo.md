@@ -1,8 +1,8 @@
 # Todo: external tests to pass
 
-The WPT runner renders without running scripts, so only tests that render
-without script count. Script-driven tests (testharness.js, Acid3) need the
-runner to run scripts through internal/script first.
+The WPT reftest runner renders without running scripts, so only reftests
+that render without script count. The testharness.js tests run through
+internal/script in a runner of their own (see Next suites).
 
 ## Passing
 
@@ -861,7 +861,42 @@ Found while fixing the above, outside the reftests:
 ## Next suites
 
 Add each to the WPT runner as its own test with its own failure list.
-All the suites planned so far run.
+All the reftest suites planned so far run.
+
+- **WPT testharness.js tests**: the script tests of the same checkout,
+  run through internal/script by `runWPT` in internal/script/wpt_test.go.
+  A local server serves the checkout (with `.headers`, the pages of
+  `.any.js` and `.window.js` tests and simple `.sub` templates) and a
+  `testharnessreport.js` that hands the results to the runner. The lists
+  in internal/script/testdata name a failing subtest as `path: name`, or
+  only the path when the harness fails or all its subtests do.
+  - [x] `dom/nodes`: 148 of 402 files, 6721 of 10546 subtests pass.
+    `dom/events`: 37 of 206 files, 347 of 798 subtests pass. Common
+    causes: no named access on the window (`window[id]`, so `div is not
+    defined`), MutationObserver never reports, no
+    `createProcessingInstruction`, `getElementsByTagNameNS`,
+    `createAttributeNS`, `attachShadow`, `lookupPrefix` or `window.event`,
+    the `Document` constructor, inserted scripts run during insertion
+    instead of after it, document encodings other than UTF-8
+  - [ ] `dom/collections`, `dom/traversal`, `dom/ranges`, `dom/abort`
+  - [ ] `domparsing`, `html/webappapis/timers`, `html/webappapis/atob`,
+    `html/webappapis/dynamic-markup-insertion/document-write`,
+    `html/webappapis/microtask-queuing`
+  - [ ] `html/semantics/forms`, `html/semantics/scripting-1/the-script-element`
+  - [ ] `css/cssom`, `css/cssom-view`
+  - [ ] `url`, `encoding`, `webstorage`, `uievents`
+  - [ ] `xhr`, `fetch/api/headers`, `cookies`: these need the WPT server
+    (`wpt serve`) for their `.py` handlers and host names, so they wait
+    for the `{{hosts}}` substitution and CORS checks in the loader
+- **test262**: mostly tests goja, which runs it upstream (`tc39_test.go`),
+  so use it to tell goja bugs from our own rather than as a suite of our
+  own. Gaps inherited from goja: async generators, modules and dynamic
+  `import()`, WeakRef and FinalizationRegistry, SharedArrayBuffer and
+  Atomics, Temporal, decorators and some RegExp features (unicode
+  property escapes, the `v` flag, match indices). The one browser part
+  is `IsHTMLDDA` (`document.all`).
+- **Interop 2026**: once testharness tests run, check the focus areas
+  that apply (dialog and popover, CSS zoom, the event loop) on wpt.fyi.
 
 ## Other external tests
 
