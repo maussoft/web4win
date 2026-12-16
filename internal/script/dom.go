@@ -475,7 +475,7 @@ func (p *Page) install() {
 		// The elements below a node with a qualified name, "*" for all,
 		// or the given classes. HTML elements in an HTML document match
 		// the name in lowercase.
-		x, tag, classes := must(c, 0), str(c, 1), strings.Fields(str(c, 2))
+		x, tag, classes := must(c, 0), str(c, 1), asciiFields(str(c, 2))
 		lower := asciiLower(tag)
 		htmlDoc := true
 		if d := p.docs.info[p.docOf(x)]; d != nil {
@@ -956,7 +956,7 @@ func hasClasses(n *html.Node, want []string) bool {
 			have = a.Val
 		}
 	}
-	fields := strings.Fields(have)
+	fields := asciiFields(have)
 	for _, w := range want {
 		found := false
 		for _, f := range fields {

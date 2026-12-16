@@ -125,3 +125,8 @@ func asciiLower(s string) string {
 		return r
 	}, s)
 }
+
+// asciiFields splits s at ASCII whitespace, as the DOM splits tokens.
+func asciiFields(s string) []string {
+	return strings.FieldsFunc(s, func(r rune) bool { return r < 0x80 && asciiSpace(r) })
+}

@@ -399,7 +399,13 @@
       const isObj = opts !== null && (typeof opts === 'object' || typeof opts === 'function');
       const capture = isObj ? !!opts.capture : !!opts;
       const once = isObj && !!opts.once;
-      const passive = isObj && !!opts.passive;
+      let passive = isObj ? opts.passive : undefined;
+      if (passive === undefined) {
+        // Touch and wheel listeners on the window and the top of the document
+        // are passive unless they say otherwise.
+        passive = ['touchstart', 'touchmove', 'wheel', 'mousewheel'].indexOf(String(type)) >= 0 && (this === g || this === document || this === document.documentElement || this === document.body);
+      }
+      passive = !!passive;
       const signal = isObj ? opts.signal : undefined;
       if (isObj && 'signal' in opts && !(signal instanceof AbortSignal)) throw new TypeError('the signal is not an AbortSignal');
       if (!fn) return;
@@ -719,7 +725,33 @@
       return this === o;
     }
     isEqualNode(o) {
-      return !!o && o.nodeType === this.nodeType && (this.nodeType === 1 ? this.outerHTML === o.outerHTML : this.textContent === o.textContent);
+      if (o === null || o === undefined) return false;
+      if (o.nodeType !== this.nodeType) return false;
+      switch (this.nodeType) {
+        case 10:
+          if (this.name !== o.name || this.publicId !== o.publicId || this.systemId !== o.systemId) return false;
+          break;
+        case 1: {
+          if (this.namespaceURI !== o.namespaceURI || this.prefix !== o.prefix || this.localName !== o.localName) return false;
+          const a = N.attrs(this[H]), b = N.attrs(o[H]);
+          if (a.length !== b.length) return false;
+          for (const x of a) if (!b.some((y) => y[2] === x[2] && y[4] === x[4] && y[1] === x[1])) return false;
+          break;
+        }
+        case 2:
+          return this.namespaceURI === o.namespaceURI && this.localName === o.localName && this.value === o.value;
+        case 7:
+          if (this.target !== o.target || this.data !== o.data) return false;
+          break;
+        case 3:
+        case 8:
+          if (this.data !== o.data) return false;
+          break;
+      }
+      const ka = N.children(this[H], false), kb = N.children(o[H], false);
+      if (ka.length !== kb.length) return false;
+      for (let i = 0; i < ka.length; i++) if (!ka[i].isEqualNode(kb[i])) return false;
+      return true;
     }
     compareDocumentPosition(o) {
       if (o === this) return 0;
@@ -886,6 +918,7 @@
     getElementsByClassName(c) {
       const n = this[H];
       c = String(c);
+      if (!/[^ \t\n\f\r]/.test(c)) return liveCollection(() => []);
       return liveCollection(() => N.elements(n, '*', c));
     },
   };
