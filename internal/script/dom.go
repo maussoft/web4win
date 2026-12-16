@@ -62,6 +62,9 @@ func (p *Page) install() {
 		case html.ElementNode:
 			return vm.ToValue(1)
 		case html.TextNode:
+			if isCDATA(must(c, 0)) {
+				return vm.ToValue(4)
+			}
 			return vm.ToValue(3)
 		case html.CommentNode:
 			if isPI(must(c, 0)) {
@@ -80,7 +83,7 @@ func (p *Page) install() {
 	})
 	set("name", func(c goja.FunctionCall) goja.Value {
 		if x := must(c, 0); isPI(x) {
-			return vm.ToValue(x.Namespace[1:]) // the target
+			return vm.ToValue(piTarget(x))
 		}
 		return vm.ToValue(must(c, 0).Data)
 	})
@@ -163,7 +166,7 @@ func (p *Page) install() {
 			p.setAttrAt(x, i, v)
 			return goja.Undefined()
 		}
-		p.noteAttr(x, local, nil)
+		p.noteAttrNS(x, local, uri, nil)
 		x.Attr = append(x.Attr, html.Attribute{Namespace: attrNamespace(uri, prefix), Key: local, Val: v})
 		p.attrChanged(x, local)
 		return goja.Undefined()
@@ -265,16 +268,6 @@ func (p *Page) install() {
 	set("createComment", func(c goja.FunctionCall) goja.Value {
 		return wrap(&html.Node{Type: html.CommentNode, Data: str(c, 0)})
 	})
-	set("createPI", func(c goja.FunctionCall) goja.Value {
-		target, data := str(c, 0), str(c, 1)
-		if !xmlName(target) {
-			panic(domError(vm, "InvalidCharacterError", "'"+target+"' is not a valid target"))
-		}
-		if strings.Contains(data, "?>") {
-			panic(domError(vm, "InvalidCharacterError", "the data of a processing instruction cannot have ?>"))
-		}
-		return wrap(&html.Node{Type: html.CommentNode, Namespace: "?" + target, Data: data})
-	})
 	set("createFragment", func(c goja.FunctionCall) goja.Value {
 		return wrap(&html.Node{Type: html.DocumentNode, Data: "#fragment"})
 	})
@@ -285,6 +278,14 @@ func (p *Page) install() {
 	})
 	set("remove", func(c goja.FunctionCall) goja.Value {
 		p.detach(must(c, 0))
+		return goja.Undefined()
+	})
+	set("replace", func(c goja.FunctionCall) goja.Value {
+		p.replace(must(c, 0), must(c, 1), must(c, 2))
+		return c.Argument(2)
+	})
+	set("replaceAll", func(c goja.FunctionCall) goja.Value {
+		p.replaceAll(must(c, 0), arg(c, 1))
 		return goja.Undefined()
 	})
 	set("clone", func(c goja.FunctionCall) goja.Value {
@@ -317,7 +318,6 @@ func (p *Page) install() {
 		x := must(c, 0)
 		return vm.ToValue(x.Namespace != "" && x.Namespace != noNamespace && strings.IndexByte(x.Data, ':') > 0)
 	})
-	set("version", func(c goja.FunctionCall) goja.Value { return vm.ToValue(p.version) })
 	set("inDoc", func(c goja.FunctionCall) goja.Value { return vm.ToValue(p.connected(must(c, 0))) })
 
 	// Text and markup.
@@ -335,6 +335,7 @@ func (p *Page) install() {
 		}
 		p.replaceChildren(x, added)
 		p.changedNode(x)
+		p.childrenChanged(x)
 		return goja.Undefined()
 	})
 	set("innerHTML", func(c goja.FunctionCall) goja.Value {
@@ -363,6 +364,22 @@ func (p *Page) install() {
 		p.replaceChildren(x, kids)
 		p.changedNode(x)
 		p.adopted(kids)
+		return goja.Undefined()
+	})
+	set("setOuterHTML", func(c goja.FunctionCall) goja.Value {
+		x := must(c, 0)
+		parent := x.Parent
+		if parent == nil {
+			return goja.Undefined()
+		}
+		if parent.Type == html.DocumentNode && !isFragment(parent) {
+			panic(domError(vm, "NoModificationAllowedError", "the root element cannot be replaced"))
+		}
+		f := &html.Node{Type: html.DocumentNode, Data: "#fragment"}
+		for _, k := range p.parseFragment(str(c, 1), parent) {
+			f.AppendChild(k)
+		}
+		p.replace(parent, f, x)
 		return goja.Undefined()
 	})
 	set("insertHTML", func(c goja.FunctionCall) goja.Value {
@@ -811,6 +828,8 @@ func (p *Page) install() {
 	vm.Set("__userAgent", fetch.UserAgent)
 	vm.Set("__platform", map[string]string{"windows": "Win32", "linux": "Linux x86_64", "darwin": "MacIntel"}[runtime.GOOS])
 	p.installRanges(n)
+	p.installCollections(n)
+	p.installCharData(n)
 	p.installMutations(n)
 	p.installCanvas(n)
 	p.installTimers(n)
@@ -940,7 +959,8 @@ func attrByNS(n *html.Node, uri, local string) int {
 // setAttrAt changes the value of attribute i of n.
 func (p *Page) setAttrAt(n *html.Node, i int, v string) {
 	k := n.Attr[i].Key
-	p.noteAttr(n, k, &n.Attr[i].Val)
+	uri, _ := attrNS(n.Attr[i])
+	p.noteAttrNS(n, k, uri, &n.Attr[i].Val)
 	if n.Attr[i].Val != v {
 		n.Attr[i].Val = v
 		p.attrChanged(n, k)
@@ -950,7 +970,8 @@ func (p *Page) setAttrAt(n *html.Node, i int, v string) {
 // removeAttrAt removes attribute i of n.
 func (p *Page) removeAttrAt(n *html.Node, i int) {
 	k := n.Attr[i].Key
-	p.noteAttr(n, k, &n.Attr[i].Val)
+	uri, _ := attrNS(n.Attr[i])
+	p.noteAttrNS(n, k, uri, &n.Attr[i].Val)
 	n.Attr = append(n.Attr[:i], n.Attr[i+1:]...)
 	p.attrChanged(n, k)
 }
@@ -1033,13 +1054,6 @@ func textContent(n *html.Node) string {
 	return b.String()
 }
 
-// isPI reports whether n is a processing instruction. These are comment
-// nodes whose Namespace is "?" followed by the target, so that the engine
-// skips them as it does comments.
-func isPI(n *html.Node) bool {
-	return n.Type == html.CommentNode && strings.HasPrefix(n.Namespace, "?")
-}
-
 // hasPI reports whether there is a processing instruction below n.
 func hasPI(n *html.Node) bool {
 	for k := n.FirstChild; k != nil; k = k.NextSibling {
@@ -1053,7 +1067,7 @@ func hasPI(n *html.Node) bool {
 // render writes the markup of n, without the attributes of the engine.
 func render(b *bytes.Buffer, n *html.Node) {
 	if isPI(n) {
-		b.WriteString("<?" + n.Namespace[1:] + " " + n.Data + ">")
+		b.WriteString(renderPI(n))
 		return
 	}
 	if n.Type == html.ElementNode && hasPI(n) {
@@ -1188,14 +1202,12 @@ func (p *Page) parseFragment(s string, ctx *html.Node) []*html.Node {
 	return kids
 }
 
-// replaceChildren puts kids in n in place of its children.
+// replaceChildren puts kids, which have no parent, in n in place of its
+// children, with one record.
 func (p *Page) replaceChildren(n *html.Node, kids []*html.Node) {
 	var removed []*html.Node
 	for k := n.FirstChild; k != nil; k = k.NextSibling {
 		removed = append(removed, k)
-	}
-	if len(removed) > 0 || len(kids) > 0 {
-		p.noteChildren(n, kids, removed, nil, nil)
 	}
 	p.hush(func() {
 		p.removeChildren(n)
@@ -1203,6 +1215,7 @@ func (p *Page) replaceChildren(n *html.Node, kids []*html.Node) {
 			p.insertChild(n, k, nil)
 		}
 	})
+	p.noteChildren(n, kids, removed, nil, nil)
 }
 
 func (p *Page) removeChildren(n *html.Node) {
@@ -1217,7 +1230,69 @@ func (p *Page) insert(parent, x, before *html.Node) {
 	if before == x {
 		before = x.NextSibling
 	}
-	var kids []*html.Node
+	kids, prev := p.insertNodes(parent, x, before)
+	p.noteChildren(parent, kids, nil, prev, before)
+	p.insertedNodes(parent, kids)
+}
+
+// replace puts x in parent in place of child, as replaceChild does.
+func (p *Page) replace(parent, x, child *html.Node) {
+	p.checkReplace(parent, x, child)
+	next, prev := child.NextSibling, child.PrevSibling
+	if next == x {
+		next = x.NextSibling
+	}
+	if prev == x {
+		prev = x.PrevSibling
+	}
+	if x.Parent != nil && x.Type != html.DocumentNode {
+		p.detach(x) // with a record of its own
+	}
+	var removed []*html.Node
+	if child.Parent != nil {
+		removed = []*html.Node{child}
+		p.hush(func() { p.detach(child) })
+	}
+	kids, _ := p.insertNodes(parent, x, next)
+	p.noteChildren(parent, kids, removed, prev, next)
+	p.insertedNodes(parent, kids)
+}
+
+// replaceAll puts x, nil for nothing, in parent in place of all its
+// children, as replaceChildren does.
+func (p *Page) replaceAll(parent, x *html.Node) {
+	if x != nil {
+		p.checkInsert(parent, x, nil)
+	}
+	var removed, added []*html.Node
+	for k := parent.FirstChild; k != nil; k = k.NextSibling {
+		removed = append(removed, k)
+	}
+	if x != nil && isFragment(x) {
+		for k := x.FirstChild; k != nil; k = k.NextSibling {
+			added = append(added, k)
+		}
+	} else if x != nil {
+		added = []*html.Node{x}
+	}
+	p.hush(func() {
+		for k := parent.FirstChild; k != nil; k = parent.FirstChild {
+			p.detach(k)
+		}
+	})
+	if x != nil {
+		p.insertNodes(parent, x, nil)
+	}
+	p.noteChildren(parent, added, removed, nil, nil)
+	p.insertedNodes(parent, added)
+	p.changedNode(parent)
+}
+
+// insertNodes puts x, or the children of fragment x, in parent before
+// before, with no record for parent: a fragment tells that it lost its
+// children, a node that it left its parent. It returns the nodes put in and
+// the one they follow.
+func (p *Page) insertNodes(parent, x, before *html.Node) (kids []*html.Node, prev *html.Node) {
 	if x.Type == html.DocumentNode {
 		p.hush(func() {
 			for k := x.FirstChild; k != nil; k = x.FirstChild {
@@ -1233,7 +1308,7 @@ func (p *Page) insert(parent, x, before *html.Node) {
 		}
 		kids = []*html.Node{x}
 	}
-	prev := parent.LastChild
+	prev = parent.LastChild
 	if before != nil {
 		prev = before.PrevSibling
 	}
@@ -1242,14 +1317,28 @@ func (p *Page) insert(parent, x, before *html.Node) {
 			p.insertChild(parent, k, before)
 		}
 	})
-	p.noteChildren(parent, kids, nil, prev, before)
+	return kids, prev
+}
+
+// insertedNodes does what follows once kids are put in parent: the style
+// sheets change, and their scripts run.
+func (p *Page) insertedNodes(parent *html.Node, kids []*html.Node) {
 	if p.inDocument(parent) {
 		for _, k := range kids {
 			p.sheetChanged(k, true)
 		}
 	}
 	p.changedNode(parent)
+	p.childrenChanged(parent)
 	p.adopted(kids)
+}
+
+// childrenChanged runs a script in the document that had no text when its
+// children change, as the children changed steps of the script element do.
+func (p *Page) childrenChanged(n *html.Node) {
+	if n.Type == html.ElementNode && n.DataAtom == atom.Script && n.Namespace == "" && !p.started[n] && p.inDocument(n) {
+		p.inserted(n)
+	}
 }
 
 // adopted runs the scripts that came into the document, and loads the
@@ -1287,6 +1376,7 @@ func (p *Page) inDocument(n *html.Node) bool {
 
 // changedNode marks that n changed, if it is in the document.
 func (p *Page) changedNode(n *html.Node) {
+	p.treeVersion++
 	if p.inDocument(n) {
 		p.changed()
 	} else {
@@ -1296,7 +1386,6 @@ func (p *Page) changedNode(n *html.Node) {
 
 // attrChanged marks an attribute of n changed.
 func (p *Page) attrChanged(n *html.Node, key string) {
-	p.version++
 	if n.DataAtom == atom.Input && (key == "value" || key == "checked") && n.Namespace == "" {
 		p.values = true
 	}

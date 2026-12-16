@@ -103,19 +103,17 @@ type CanvasHost interface {
 
 // Page runs the scripts of a document.
 type Page struct {
-	// version counts the changes to trees and attributes, after which
-	// the live collections of scripts are found again.
-	version int
-	doc     *engine.Document
-	host    Host
-	client  *fetch.Client
-	vm      *goja.Runtime
+	doc    *engine.Document
+	host   Host
+	client *fetch.Client
+	vm     *goja.Runtime
 
 	wrappers map[*html.Node]*goja.Object
 	contents map[*html.Node]*html.Node // of templates, see templateContent
 	make     goja.Callable             // the prelude's function that wraps a node
 	dispatch goja.Callable             // and the one that dispatches an event
 	mutated  goja.Callable             // and the one that hears of changes, see mutation.go
+	removing goja.Callable             // and of nodes taken out
 	named    goja.Callable             // and the one that sets the globals of ids, see named.go
 
 	observed bool // a MutationObserver observes
@@ -147,6 +145,8 @@ type Page struct {
 
 	ranges []weak.Pointer[liveRange] // see range.go
 	iters  []weak.Pointer[nodeIter]
+
+	treeVersion int // counts the changes to trees, see collections.go
 
 	timers map[int]*time.Timer
 	stop   *time.Timer // stops a script that runs too long, see run
@@ -370,6 +370,9 @@ func nodeKind(n *html.Node) string {
 		}
 		return "html"
 	case html.TextNode:
+		if isCDATA(n) {
+			return "cdata"
+		}
 		return "text"
 	case html.CommentNode:
 		if isPI(n) {

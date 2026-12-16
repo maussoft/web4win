@@ -1,6 +1,7 @@
 package script
 
 import (
+	"math"
 	"strings"
 	"unicode/utf16"
 	"weak"
@@ -91,7 +92,7 @@ func (p *Page) insertChild(parent, k, before *html.Node) {
 			}
 		}
 	}
-	p.version++
+	p.treeVersion++
 	parent.InsertBefore(k, before)
 	if p.noting() {
 		p.noteChildren(parent, []*html.Node{k}, nil, k.PrevSibling, before)
@@ -107,6 +108,7 @@ func (p *Page) removeChild(x *html.Node) {
 	if p.noting() {
 		p.noteChildren(parent, nil, []*html.Node{x}, x.PrevSibling, x.NextSibling)
 	}
+	p.noteRemoving(parent, x)
 	if len(p.ranges) > 0 {
 		i := index(x)
 		for _, r := range p.liveRanges() {
@@ -125,7 +127,7 @@ func (p *Page) removeChild(x *html.Node) {
 			it.removing(x, &it.cand)
 		}
 	}
-	p.version++
+	p.treeVersion++
 	parent.RemoveChild(x)
 }
 
@@ -667,7 +669,7 @@ func (p *Page) extract(r *liveRange, clone bool) *html.Node {
 // appendAll moves the children of a fragment that is not in the tree to
 // the end of n.
 func (p *Page) appendAll(n, frag *html.Node) {
-	p.version++
+	p.treeVersion++
 	for k := frag.FirstChild; k != nil; k = frag.FirstChild {
 		frag.RemoveChild(k)
 		n.AppendChild(k)
@@ -755,7 +757,12 @@ func (p *Page) detach(x *html.Node) {
 
 // checkInsert throws when x cannot go in parent before child, as the DOM
 // says.
-func (p *Page) checkInsert(parent, x, child *html.Node) {
+func (p *Page) checkInsert(parent, x, child *html.Node) { p.checkValid(parent, x, child, false) }
+
+// checkReplace throws when x cannot take the place of child in parent.
+func (p *Page) checkReplace(parent, x, child *html.Node) { p.checkValid(parent, x, child, true) }
+
+func (p *Page) checkValid(parent, x, child *html.Node, replace bool) {
 	hierarchy := func(msg string) { panic(domError(p.vm, "HierarchyRequestError", msg)) }
 	if parent.Type != html.ElementNode && parent.Type != html.DocumentNode {
 		hierarchy("the node cannot have children")
@@ -763,7 +770,7 @@ func (p *Page) checkInsert(parent, x, child *html.Node) {
 	if contains(x, parent) {
 		hierarchy("the node would contain itself")
 	}
-	if child != nil && child.Parent != parent {
+	if child != nil && child.Parent != parent || replace && child == nil {
 		panic(domError(p.vm, "NotFoundError", "the node before which to insert is not a child"))
 	}
 	switch x.Type {
@@ -785,15 +792,16 @@ func (p *Page) checkInsert(parent, x, child *html.Node) {
 	if !isDoc {
 		return
 	}
+	// When child is replaced, it does not count.
 	has := func(t html.NodeType, from, to *html.Node) bool {
 		for k := from; k != to; k = k.NextSibling {
-			if k.Type == t {
+			if k.Type == t && !(replace && k == child) {
 				return true
 			}
 		}
 		return false
 	}
-	doctypeAfter := child != nil && (child.Type == html.DoctypeNode || has(html.DoctypeNode, child.NextSibling, nil))
+	doctypeAfter := child != nil && (!replace && child.Type == html.DoctypeNode || has(html.DoctypeNode, child.NextSibling, nil))
 	switch x.Type {
 	case html.DocumentNode:
 		elems := 0
@@ -874,6 +882,10 @@ func (p *Page) installRanges(n *goja.Object) {
 		p.checkInsert(must(c.Argument(0)), must(c.Argument(1)), node(c.Argument(2)))
 		return goja.Undefined()
 	})
+	set("checkReplace", func(c goja.FunctionCall) goja.Value {
+		p.checkReplace(must(c.Argument(0)), must(c.Argument(1)), must(c.Argument(2)))
+		return goja.Undefined()
+	})
 
 	set("rangeNew", func(c goja.FunctionCall) goja.Value { return vm.ToValue(p.newRange(must(c.Argument(0)))) })
 	set("rangeBounds", func(c goja.FunctionCall) goja.Value {
@@ -906,7 +918,11 @@ func (p *Page) installRanges(n *goja.Object) {
 			panic(vm.NewTypeError("not a range"))
 		}
 		var a, b boundary
-		switch uint16(c.Argument(1).ToInteger()) {
+		how := c.Argument(1).ToFloat()
+		if math.IsNaN(how) || math.IsInf(how, 0) {
+			how = 0 // unsigned short, as Web IDL converts it
+		}
+		switch uint16(int64(math.Trunc(how))) {
 		case 0: // START_TO_START
 			a, b = r.start, o.start
 		case 1: // START_TO_END

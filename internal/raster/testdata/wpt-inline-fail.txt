@@ -1,11 +1,7 @@
 # The reftests of css/css-inline in the Web Platform Tests that fail, see runWPT.
-css/css-inline/initial-letter/initial-letter-block-position-drop-under-ruby-tall.html
-css/css-inline/initial-letter/initial-letter-block-position-raise-under-ruby-tall.html
-css/css-inline/initial-letter/initial-letter-block-position-raise-under-ruby.html
 css/css-inline/initial-letter/initial-letter-float-001-vrl.html
 css/css-inline/initial-letter/initial-letter-indentation-rtl.html
 css/css-inline/initial-letter/initial-letter-indentation.html
-css/css-inline/initial-letter/initial-letter-layout-text-decoration-underline.html
 css/css-inline/initial-letter/initial-letter-with-tab-rtl.html
 css/css-inline/initial-letter/initial-letter-with-tab.html
 css/css-inline/text-box-trim/text-box-trim-multicol-014.html

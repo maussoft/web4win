@@ -120,6 +120,7 @@ type line struct {
 	cleared        bool    // it ends with a line break that clears floats
 	clearY         float64 // where the floats it clears end, when cleared
 	trimmed        uint8   // the sides text-box-trim trimmed: trimStart, trimEnd
+	rubyUnder      float64 // how much taller ruby annotations under the line make it at the bottom
 }
 
 func isCJK(r rune) bool {
@@ -3334,8 +3335,9 @@ trail:
 		if b.central {
 			synth = mb.H - math.Floor(mb.H/2)
 		}
-		if k.kind == kGrid && k.hasBase {
-			return own(k.baseline) // an inline grid lines up its first baseline
+		if (k.kind == kGrid || k.kind == kTable) && k.hasBase {
+			// An inline grid or table lines up its first baseline.
+			return own(k.baseline)
 		}
 		if y, ok := l.fieldBaseline(k); ok {
 			// A text field lines up the text it shows.
@@ -3395,9 +3397,27 @@ trail:
 	if wrap != nil && lineEdge(wrap.st) != "" {
 		startDetach(0)
 	}
+	// How far the content of the line reaches up from the baseline,
+	// leading left out, and how far down without ruby annotations under
+	// it: an annotation that sticks out under the line can take the
+	// leading over the content of the next line, see rubyUnder.
+	inkA, plainD := math.Inf(-1), below
+	measured := !zeroLH
+	ink := func(a, d float64) {
+		if len(det) == 0 {
+			inkA, plainD = max(inkA, a), max(plainD, d)
+		} else {
+			measured = false
+		}
+	}
+	if a, _ := b.fontExtent(f); measured {
+		inkA = a
+	}
 	for _, sb := range os {
 		a, d := boxHalf(sb.box, l.font(sb.box.st))
 		grow(a-sb.shift, d+sb.shift)
+		fa, _ := b.fontExtent(l.font(sb.box.st))
+		ink(fa-sb.shift, d+sb.shift)
 	}
 	for _, k := range li {
 		it := &items[k]
@@ -3407,18 +3427,22 @@ trail:
 				continue
 			}
 			a, d := half(it.st, it.font)
+			fa, _ := b.fontExtent(it.font)
 			if fm, ok := it.font.(FallbackMetrics); ok && it.st.normalLine() {
 				as := b.alphaShift(it.font)
 				a, d = fm.TextExtent(it.text, a+as, d-as)
 				a, d = a-as, d+as
+				fa = a
 			}
 			s := curShift()
 			grow(a-s, d+s)
+			ink(fa-s, d+s)
 			if it.kind == itText && it.st.EmphStyle != "" {
 				// The line holds the emphasis marks, as it would ruby.
 				ea, ed := l.emphExtent(it.st, it.font)
 				as := b.alphaShift(it.font)
 				grow(ea-as-s, ed+as+s)
+				ink(ea-as-s, ed+as+s)
 			}
 		case itBreak:
 			if ps := parentStyle(os); zeroLH && it.box != nil && (onlyBreak || it.box.st.LineHeight != ps.LineHeight || it.box.st.lineFactor != ps.lineFactor || it.box.st.lineZero != ps.lineZero) {
@@ -3434,6 +3458,8 @@ trail:
 			a, d := boxHalf(it.box, it.font)
 			s := curShift()
 			grow(a-s, d+s)
+			fa, _ := b.fontExtent(it.font)
+			ink(fa-s, d+s)
 		case itClose:
 			if len(os) > 0 {
 				if n := len(det) - 1; n >= 0 && det[n].depth == len(os)-1 {
@@ -3449,21 +3475,31 @@ trail:
 			switch k2.st.VAlign {
 			case "top", "center", "bottom":
 				tops = append(tops, deferred{k, k2.st.VAlign})
+				measured = false
 			case "middle":
 				c := l.halfXHeight(ps)
 				grow(mb.H/2+c-s, mb.H/2-c+s)
+				ink(mb.H/2+c-s, mb.H/2-c+s)
 			case "text-top":
 				pa, _ := b.fontExtent(l.font(ps))
 				grow(pa-s, mb.H-pa+s)
+				ink(pa-s, mb.H-pa+s)
 			case "text-bottom":
 				_, pd := b.fontExtent(l.font(ps))
 				grow(mb.H-pd-s, pd+s)
+				ink(mb.H-pd-s, pd+s)
 			default:
 				base := atomicBase(k2)
 				grow(base-s, mb.H-base+s)
 				if k2.rubyCol {
 					// The line holds the annotations too.
 					grow(base-k2.rubyOver-s, mb.H-base+k2.rubyBelow+s)
+					// The top of the base text or of the annotations
+					// over it.
+					top := k2.m[0] + k2.b[0] + k2.p[0] + k2.rubyReach[0]
+					ink(base-top-s, mb.H-base+s)
+				} else {
+					ink(base-s, mb.H-base+s)
 				}
 			}
 		}
@@ -3506,8 +3542,24 @@ trail:
 			placedShift[t.box] = lineH - t.bel - above
 		}
 	}
+	if len(subs) > 0 || len(tops) > 0 || math.IsInf(inkA, -1) {
+		measured = false
+	}
+	if n := len(b.lines); measured && n > 0 && !first {
+		// The annotations under the previous line that made it taller
+		// take the leading over the content of this one (CSS Ruby 1,
+		// line spacing: ruby fits between lines in twice the
+		// half-leading), as in browsers.
+		if up := min(b.lines[n-1].rubyUnder, above-inkA); up > 0 {
+			above -= up
+			lineH -= up
+		}
+	}
 	baseline := y + above
 	ln := &line{y: y, h: lineH, baseline: baseline, rtl: b.st.Direction == "rtl"}
+	if measured {
+		ln.rubyUnder = max(0, below-plainD)
+	}
 	base := b.bidiBase
 	if b.bidiOn && len(li) > 0 {
 		// The direction of the line is that of its paragraph, which the

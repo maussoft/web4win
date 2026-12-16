@@ -1,0 +1,2 @@
+# The testharness.js tests of dom/abort in the Web Platform Tests that fail, see runWPT.
+dom/abort/abort-signal-timeout.html: Signal returned by AbortSignal.timeout() is not aborted after frame detach

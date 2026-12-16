@@ -1617,7 +1617,10 @@ func (p *painter) decorations(fr *frag, mask int) {
 			lines &^= decoUnderline | decoOverline
 		}
 		if lines&decoUnderline != 0 {
-			y := math.Round(base + max(1, desc*0.4))
+			// auto: just under the alphabetic baseline, a gap of half
+			// the thickness and at least a pixel, as in browsers, not
+			// down by the size of the font.
+			y := math.Round(base + max(1, math.Ceil(th/2)))
 			switch {
 			case ds.UnderPos == "under":
 				y = math.Round(base + desc)

@@ -901,10 +901,19 @@ func (g *gridLayout) containerBaselines() {
 			}
 			return k.lastBase
 		}
+		// A text field lines up the text it shows, on the dominant
+		// baseline of the grid, and a box without a baseline its
+		// synthesized one, as in a line (see Box.lineBase).
 		if y, ok := g.l.fieldBaseline(k); ok {
+			y -= c.alphaShift(g.l.font(k.st))
+			if c.mirror {
+				mb := k.marginBox()
+				y = mb.Y + mb.Bottom() - y
+			}
 			return y
 		}
-		return k.borderBox().Bottom()
+		bb := k.borderBox()
+		return bb.Y + c.synthBaseline(bb.H)
 	}
 	f, ls := pick(firstRow, true), pick(lastRow, false)
 	c.baseline, c.lastBase, c.hasBase = base(f.b, true), base(ls.b, false), true

@@ -1610,7 +1610,7 @@ func (l *layouter) layoutFlow(b *Box, cssH float64, mc *margins, fl *floats, col
 			}
 		}
 	}
-	if dy := l.alignContentShift(b, content); dy != 0 {
+	if dy := l.alignContentShift(b, content); dy != 0 && !l.breaks(b) {
 		shiftContent(b, dy)
 	}
 	if b.st.Display == "list-item" || b.st.markerOutside() {
@@ -1705,6 +1705,20 @@ func (l *layouter) alignContentShift(b *Box, content float64) float64 {
 		return 0
 	}
 	return contentShift(b.st.AlignContent, free)
+}
+
+// breaks tells that the fragmentation of a multi-column container breaks
+// the border box of b. Its content is then not aligned: CSS Box
+// Alignment 3 leaves alignment across fragments undefined, and the
+// content stays at the start of the first fragment, as when it
+// overflows.
+func (l *layouter) breaks(b *Box) bool {
+	ctx := l.fragFor(b)
+	if ctx == nil {
+		return false
+	}
+	bb := b.borderBox()
+	return bb.Bottom() > ctx.at(bb.Y).bot+mcEps
 }
 
 // contentShift is how far align-content v moves content down in the room

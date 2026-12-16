@@ -1,0 +1,3 @@
+# The testharness.js tests of dom/traversal in the Web Platform Tests that fail, see runWPT.
+dom/traversal/TreeWalker-acceptNode-filter-cross-realm-null-browsing-context.html: TreeWalker: NodeFilter from detached iframe doesn't get called
+dom/traversal/TreeWalker-acceptNode-filter-cross-realm.html

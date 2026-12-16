@@ -17,123 +17,191 @@
     hidden(a, 'item', (i) => (i >= 0 && i < a.length ? a[i] : null));
     return a;
   };
-  // NodeList and HTMLCollection read their items from a function, which
-  // a live one calls again after the trees changed (N.version).
-  const LK = Symbol('items');
-  const isIndex = (k) => typeof k === 'string' && /^(0|[1-9]\d*)$/.test(k);
-  class NodeList {
-    get length() {
-      return this[LK]().length;
-    }
-    item(i) {
-      const n = this[LK]()[i >>> 0];
-      return n === undefined ? null : n;
-    }
-  }
-  // As for other lists with indexes, the iteration methods are those of
-  // arrays, which read the items through the indexes.
-  for (const k of ['forEach', 'keys', 'values', 'entries', Symbol.iterator]) hidden(NodeList.prototype, k, Array.prototype[k]);
-  // named returns the element of a collection with an id or name.
-  const namedOf = (a, k) => {
-    if (k === '') return undefined;
-    for (const e of a) if (e.id === k) return e;
-    for (const e of a) if (e.namespaceURI === XHTML && e.getAttribute('name') === k) return e;
-    return undefined;
+
+  // ---- collections: HTMLCollection and NodeList ----
+
+  // They are the legacy platform objects of Web IDL: proxies with the
+  // indices of their list, and HTMLCollection also with the ids and names
+  // of its elements, as properties. A live one finds its nodes again when
+  // a tree changed since it last did (Go counts the changes).
+  const isIndex = (k) => typeof k === 'string' && String(k >>> 0) === k && k !== '4294967295';
+  const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  const listStates = new WeakMap(); // of each proxy, and of its target
+  const listState = (o) => {
+    const s = o !== null && (typeof o === 'object' || typeof o === 'function') ? listStates.get(o) : undefined;
+    if (!s) throw new TypeError('Illegal invocation');
+    return s;
   };
-  class HTMLCollection {
-    get length() {
-      return this[LK]().length;
+  const itemsOf = (s) => {
+    if (s.fixed) return s.fixed;
+    const v = N.version();
+    if (s.cache === null || s.version !== v) {
+      s.cache = s.get();
+      s.version = v;
     }
-    item(i) {
-      const n = this[LK]()[i >>> 0];
-      return n === undefined ? null : n;
-    }
-    namedItem(k) {
-      return namedOf(this[LK](), String(k)) || null;
-    }
-  }
-  hidden(HTMLCollection.prototype, Symbol.iterator, Array.prototype[Symbol.iterator]);
-  const collectionHandler = (named) => ({
+    return s.cache;
+  };
+  // visibleNamed is the element of a named property that is not hidden by
+  // a property of the object or of its prototypes.
+  const visibleNamed = (t, s, k) => {
+    if (!s.named || typeof k !== 'string' || k === '' || hasOwn(t, k) || k in Object.getPrototypeOf(t)) return undefined;
+    const e = s.named(k);
+    return e === null ? undefined : e;
+  };
+  const listHandler = {
     get(t, k, r) {
-      if (isIndex(k)) return t[LK]()[+k];
-      if (named && typeof k === 'string' && !(k in t)) return namedOf(t[LK](), k);
+      const s = listStates.get(t);
+      if (isIndex(k)) {
+        const a = itemsOf(s);
+        if (+k < a.length) return a[+k];
+      } else {
+        const e = visibleNamed(t, s, k);
+        if (e !== undefined) return e;
+      }
       return Reflect.get(t, k, r);
     },
     has(t, k) {
-      if (isIndex(k)) return +k < t[LK]().length;
-      if (named && typeof k === 'string' && !(k in t) && namedOf(t[LK](), k)) return true;
+      const s = listStates.get(t);
+      if (isIndex(k)) {
+        if (+k < itemsOf(s).length) return true;
+      } else if (visibleNamed(t, s, k) !== undefined) return true;
       return Reflect.has(t, k);
     },
-    set(t, k, v, r) {
-      if (isIndex(k)) return false;
-      return Reflect.set(t, k, v, r);
-    },
-    defineProperty(t, k, d) {
-      if (isIndex(k)) return false;
-      return Reflect.defineProperty(t, k, d);
-    },
-    ownKeys(t) {
-      const a = t[LK]();
-      const keys = a.map((_, i) => String(i));
-      if (named) {
-        for (const e of a) {
-          for (const k of [e.id, e.namespaceURI === XHTML ? e.getAttribute('name') : null]) if (k && !keys.includes(k)) keys.push(k);
-        }
-      }
-      return keys.concat(Reflect.ownKeys(t));
-    },
     getOwnPropertyDescriptor(t, k) {
+      const s = listStates.get(t);
       if (isIndex(k)) {
-        const v = t[LK]()[+k];
-        return v === undefined ? undefined : { value: v, enumerable: true, configurable: true, writable: false };
+        const a = itemsOf(s);
+        return +k < a.length ? { value: a[+k], writable: false, enumerable: true, configurable: true } : undefined;
       }
-      if (named && typeof k === 'string' && !Object.prototype.hasOwnProperty.call(t, k)) {
-        const v = namedOf(t[LK](), k);
-        if (v) return { value: v, enumerable: false, configurable: true, writable: false };
-      }
+      const e = visibleNamed(t, s, k);
+      if (e !== undefined) return { value: e, writable: false, enumerable: false, configurable: true };
       return Reflect.getOwnPropertyDescriptor(t, k);
     },
-  });
-  const nodeListHandler = collectionHandler(false), htmlCollectionHandler = collectionHandler(true);
-  // liveItems returns a function of the items that get finds, found again
-  // when the trees changed.
-  const liveItems = (get) => {
-    let v = -1, a = null;
-    return () => {
-      const now = N.version();
-      if (now !== v) {
-        a = get();
-        v = now;
-      }
-      return a;
-    };
+    defineProperty(t, k, d) {
+      const s = listStates.get(t);
+      if (isIndex(k)) return false;
+      if (s.named && typeof k === 'string' && k !== '' && !hasOwn(t, k) && s.named(k) !== null) return false;
+      return Reflect.defineProperty(t, k, d);
+    },
+    set(t, k, v, r) {
+      const s = listStates.get(t);
+      if (isIndex(k) && +k < itemsOf(s).length) return false;
+      return Reflect.set(t, k, v, r);
+    },
+    deleteProperty(t, k) {
+      const s = listStates.get(t);
+      if (isIndex(k)) return !(+k < itemsOf(s).length);
+      if (visibleNamed(t, s, k) !== undefined) return false;
+      return Reflect.deleteProperty(t, k);
+    },
+    ownKeys(t) {
+      const s = listStates.get(t);
+      const keys = [];
+      const n = itemsOf(s).length;
+      for (let i = 0; i < n; i++) keys.push(String(i));
+      if (s.names) for (const k of s.names()) if (visibleNamed(t, s, k) !== undefined) keys.push(k);
+      return keys.concat(Reflect.ownKeys(t));
+    },
+    preventExtensions() {
+      return false;
+    },
   };
-  const makeList = (C, items) => {
-    const o = Object.create(C.prototype);
-    hidden(o, LK, items);
-    return new Proxy(o, C === HTMLCollection ? htmlCollectionHandler : nodeListHandler);
+  // makeList makes a list of class C: of the nodes that get returns, or of
+  // fixed ones.
+  const makeList = (C, get, fixed, named, names) => {
+    const t = Object.create(C.prototype);
+    const s = { get, fixed, cache: null, version: -1, named, names };
+    const p = new Proxy(t, listHandler);
+    listStates.set(t, s);
+    listStates.set(p, s);
+    return p;
   };
-  const liveNodeList = (get) => makeList(NodeList, liveItems(get));
-  // A static NodeList has its items as properties of its own, which is
-  // faster than a proxy.
-  const staticNodeList = (a) => {
-    const o = Object.create(NodeList.prototype);
-    hidden(o, LK, () => a);
-    for (let i = 0; i < a.length; i++) Object.defineProperty(o, i, { value: a[i], enumerable: true });
-    return o;
-  };
-  const liveCollection = (get) => makeList(HTMLCollection, liveItems(get));
-  const collection = (a) => {
-    list(a);
-    hidden(a, 'namedItem', (name) => a.find((e) => e.id === name || e.getAttribute('name') === name) || null);
-    // The elements by id and by name, as properties too.
-    for (const e of a) {
-      for (const k of [e.id, e.namespaceURI === XHTML ? e.getAttribute('name') : null]) {
-        if (k && !(k in a)) hidden(a, k, e);
-      }
+  // The names of an HTMLCollection: the ids of its elements, and the names
+  // of those in the HTML namespace.
+  const collectionNamed = (s) => (k) => {
+    for (const e of itemsOf(s)) {
+      if (N.getAttr(e[H], 'id') === k) return e;
+      if (N.ns(e[H]) === XHTML && N.getAttr(e[H], 'name') === k) return e;
     }
-    return a;
+    return null;
   };
+  const collectionNames = (s) => () => {
+    const out = [];
+    for (const e of itemsOf(s)) {
+      const id = N.getAttr(e[H], 'id');
+      if (id && !out.includes(id)) out.push(id);
+      const name = N.ns(e[H]) === XHTML ? N.getAttr(e[H], 'name') : null;
+      if (name && !out.includes(name)) out.push(name);
+    }
+    return out;
+  };
+  class HTMLCollection {
+    constructor() {
+      throw new TypeError('Illegal constructor');
+    }
+    get length() {
+      return itemsOf(listState(this)).length;
+    }
+    item(i) {
+      const a = itemsOf(listState(this));
+      i = Number(i) >>> 0;
+      return i < a.length ? a[i] : null;
+    }
+    namedItem(name) {
+      const s = listState(this);
+      name = String(name);
+      return name === '' ? null : s.named(name);
+    }
+  }
+  HTMLCollection.prototype[Symbol.iterator] = Array.prototype.values;
+  Object.defineProperty(HTMLCollection.prototype, Symbol.toStringTag, { value: 'HTMLCollection', configurable: true });
+  class NodeList {
+    constructor() {
+      throw new TypeError('Illegal constructor');
+    }
+    get length() {
+      return itemsOf(listState(this)).length;
+    }
+    item(i) {
+      const a = itemsOf(listState(this));
+      i = Number(i) >>> 0;
+      return i < a.length ? a[i] : null;
+    }
+  }
+  for (const k of ['forEach', 'entries', 'keys', 'values']) hidden(NodeList.prototype, k, Array.prototype[k]);
+  hidden(NodeList.prototype, Symbol.iterator, Array.prototype.values);
+  Object.defineProperty(NodeList.prototype, Symbol.toStringTag, { value: 'NodeList', configurable: true });
+  // htmlCollection makes a live HTMLCollection, of class C, of the elements
+  // that get returns.
+  const htmlCollection = (get, C = HTMLCollection) => {
+    const s = {};
+    const p = makeList(C, get, null, (k) => s.named(k), () => s.names());
+    const st = listStates.get(p);
+    s.named = collectionNamed(st);
+    s.names = collectionNames(st);
+    return p;
+  };
+  // nodeList makes a live NodeList of the nodes that get returns;
+  // staticList one of the nodes of an array.
+  const nodeList = (get) => makeList(NodeList, get, null, null, null);
+  // A static list has its nodes as properties of its own, which is faster
+  // than a proxy.
+  const staticList = (a) => {
+    const t = Object.create(NodeList.prototype);
+    listStates.set(t, { get: null, fixed: a, cache: null, version: -1, named: null, names: null });
+    for (let i = 0; i < a.length; i++) Object.defineProperty(t, i, { value: a[i], enumerable: true });
+    return t;
+  };
+  // The live lists that a node gives each time.
+  const childLists = new WeakMap();
+  const childList = (n, kind, make) => {
+    let c = childLists.get(n);
+    if (!c) childLists.set(n, (c = {}));
+    return c[kind] || (c[kind] = make());
+  };
+  Object.assign(g, { HTMLCollection, NodeList });
+
+  // ---- end of collections ----
   // report reports an exception that no script caught: it is logged, and
   // fired at the window as an error event, unless one is fired already.
   let reporting = false;
@@ -648,6 +716,7 @@
 
   let active = null; // the focused element
   const customs = new Map(); // the classes of custom elements by name
+  let newDocument; // makes an XML document, see the other documents
   class Node extends EventTarget {
     constructor() {
       super();
@@ -664,8 +733,10 @@
           return this.tagName;
         case 3:
           return '#text';
+        case 4:
+          return '#cdata-section';
         case 7:
-          return N.name(this[H]);
+          return N.piTarget(this[H]);
         case 8:
           return '#comment';
         case 9:
@@ -679,11 +750,11 @@
     }
     get nodeValue() {
       const t = this.nodeType;
-      return t === 3 || t === 7 || t === 8 ? N.data(this[H]) : null;
+      return t === 3 || t === 4 || t === 7 || t === 8 ? N.data(this[H]) : null;
     }
     set nodeValue(v) {
       const t = this.nodeType;
-      if (t === 3 || t === 7 || t === 8) N.setData(this[H], v === null ? '' : String(v));
+      if (t === 3 || t === 4 || t === 7 || t === 8) N.setData(this[H], v === null ? '' : String(v));
     }
     get textContent() {
       return this.nodeType === 9 || this.nodeType === 10 ? null : N.text(this[H]);
@@ -699,7 +770,8 @@
       return p && p.nodeType === 1 ? p : null;
     }
     get childNodes() {
-      return cache(this, CNK, (n) => liveNodeList(() => N.children(n[H], false)));
+      const n = this[H];
+      return childList(this, 'nodes', () => nodeList(() => N.children(n, false)));
     }
     get firstChild() {
       return N.first(this[H]);
@@ -741,12 +813,7 @@
       return c;
     }
     replaceChild(c, old) {
-      if (!(c instanceof Node) || !(old instanceof Node)) throw new TypeError('replaceChild takes nodes');
-      checkReplace(this, c, old);
-      if (c === old) return old;
-      const next = old.nextSibling === c ? c.nextSibling : old.nextSibling;
-      N.remove(old[H]);
-      N.insert(this[H], h(c), next ? next[H] : null);
+      N.replace(this[H], h(c), h(old));
       return old;
     }
     cloneNode(deep) {
@@ -882,31 +949,6 @@
     Object.defineProperty(Node.prototype, k, c);
   }
 
-  // checkReplace throws when parent cannot have child replaced by node,
-  // in the order of the DOM standard.
-  const checkReplace = (parent, node, child) => {
-    const hre = (m) => new DOMException(m, 'HierarchyRequestError');
-    const pt = parent.nodeType, nt = node.nodeType;
-    if (pt !== 1 && pt !== 9 && pt !== 11) throw hre('the parent cannot have children');
-    for (let a = parent; a; a = a.parentNode) if (a === node) throw hre('the node is an ancestor of the parent');
-    if (child.parentNode !== parent) throw new DOMException('the node is not a child', 'NotFoundError');
-    if (![1, 3, 4, 7, 8, 10, 11].includes(nt)) throw hre('the node cannot be a child');
-    if ((nt === 3 && pt === 9) || (nt === 10 && pt !== 9)) throw hre('the node cannot be a child here');
-    if (pt !== 9) return;
-    const kids = Array.from(parent.childNodes);
-    const after = kids.slice(kids.indexOf(child) + 1), before = kids.slice(0, kids.indexOf(child));
-    const otherElement = kids.some((k) => k.nodeType === 1 && k !== child);
-    if (nt === 11) {
-      const fk = Array.from(node.childNodes);
-      const els = fk.filter((k) => k.nodeType === 1).length;
-      if (els > 1 || fk.some((k) => k.nodeType === 3)) throw hre('a document has one element and no text');
-      if (els === 1 && (otherElement || after.some((k) => k.nodeType === 10))) throw hre('a document has one element, after its doctype');
-    } else if (nt === 1) {
-      if (otherElement || after.some((k) => k.nodeType === 10)) throw hre('a document has one element, after its doctype');
-    } else if (nt === 10) {
-      if (kids.some((k) => k.nodeType === 10 && k !== child) || before.some((k) => k.nodeType === 1)) throw hre('a document has one doctype, before its element');
-    }
-  };
   const needArgs = (args, n) => {
     if (args.length < n) throw new TypeError(n + ' arguments are needed, ' + args.length + ' given');
   };
@@ -920,7 +962,8 @@
     remove() {
       if (N.parent(this[H])) N.remove(this[H]);
     },
-    // These skip the siblings that are among the nodes they insert.
+    // These insert next to the nearest sibling that is not among the
+    // arguments, as those move.
     before(...args) {
       const p = this.parentNode;
       if (!p) return;
@@ -942,7 +985,7 @@
       let next = this.nextSibling;
       while (next && args.includes(next)) next = next.nextSibling;
       const f = nodesOf(args);
-      if (this.parentNode === p) p.replaceChild(f, this);
+      if (this.parentNode === p) N.replace(p[H], h(f), this[H]);
       else p.insertBefore(f, next);
     },
   };
@@ -952,7 +995,8 @@
   };
   const parentNode = {
     get children() {
-      return cache(this, CHK, (n) => liveCollection(() => N.children(n[H], true)));
+      const n = this[H];
+      return childList(this, 'elements', () => htmlCollection(() => N.children(n, true)));
     },
     get firstElementChild() {
       for (let n = this.firstChild; n; n = n.nextSibling) if (n.nodeType === 1) return n;
@@ -972,32 +1016,30 @@
       this.insertBefore(nodesOf(args), this.firstChild);
     },
     replaceChildren(...args) {
-      const f = nodesOf(args);
-      while (this.firstChild) N.remove(this.firstChild[H]);
-      this.appendChild(f);
+      N.replaceAll(this[H], h(nodesOf(args)));
     },
     querySelector(s) {
       return N.query(this[H], String(s), true);
     },
     querySelectorAll(s) {
-      return staticNodeList(N.query(this[H], String(s), false));
+      return staticList(N.query(this[H], String(s), false));
     },
     getElementsByTagName(t) {
       const n = this[H];
       t = String(t);
-      return liveCollection(() => N.elements(n, t, ''));
+      return htmlCollection(() => N.elements(n, t, ''));
     },
     getElementsByTagNameNS(ns, local) {
       const n = this[H];
       ns = ns === null || ns === undefined ? '' : String(ns);
       local = String(local);
-      return liveCollection(() => N.elementsNS(n, ns, local));
+      return htmlCollection(() => N.elementsNS(n, ns, local));
     },
     getElementsByClassName(c) {
       const n = this[H];
       c = String(c);
-      if (!/[^ \t\n\f\r]/.test(c)) return liveCollection(() => []);
-      return liveCollection(() => N.elements(n, '*', c));
+      if (!/[^ \t\n\f\r]/.test(c)) return htmlCollection(() => []);
+      return htmlCollection(() => N.elements(n, '*', c));
     },
   };
   const mixin = (cls, ...objs) => {
@@ -1062,11 +1104,14 @@
     return N.createComment(data === undefined ? '' : String(data));
   }
   Comment.prototype = Object.create(CharacterData.prototype, { constructor: { value: Comment } });
+  // CDATA sections and processing instructions: see chardata.go.
+  class CDATASection extends Text {}
   class ProcessingInstruction extends CharacterData {
     get target() {
-      return N.name(this[H]);
+      return N.piTarget(this[H]);
     }
   }
+  Object.assign(g, { CDATASection, ProcessingInstruction });
   class DocumentType extends Node {
     get name() {
       return N.name(this[H]);
@@ -1087,7 +1132,7 @@
   DocumentFragment.prototype.getElementById = function (id) {
     return N.byId(this[H], String(id));
   };
-  Object.assign(g, { Node, CharacterData, Text, Comment, ProcessingInstruction, DocumentType, DocumentFragment });
+  Object.assign(g, { Node, CharacterData, Text, Comment, DocumentType, DocumentFragment });
 
   // ---- attributes, classes, styles ----
 
@@ -1357,7 +1402,7 @@
     if (!Object.prototype.hasOwnProperty.call(el, key)) hidden(el, key, make(el));
     return el[key];
   };
-  const SK = Symbol('style'), DK = Symbol('dataset'), CK = Symbol('classList'), CNK = Symbol('childNodes'), CHK = Symbol('children');
+  const SK = Symbol('style'), DK = Symbol('dataset'), CK = Symbol('classList');
 
   // ---- computed styles ----
 
@@ -1828,10 +1873,7 @@
       return N.outerHTML(this[H]);
     }
     set outerHTML(v) {
-      const p = this.parentNode;
-      if (!p) return;
-      N.insertHTML(this[H], 'beforebegin', String(v));
-      N.remove(this[H]);
+      N.setOuterHTML(this[H], String(v));
     }
     insertAdjacentHTML(where, html) {
       N.insertHTML(this[H], String(where), String(html));
@@ -2252,7 +2294,7 @@
   const formControls = (form) => {
     let root = form;
     while (root.parentNode) root = root.parentNode;
-    const all = Array.from(root.querySelectorAll('button,fieldset,input,object,output,select,textarea'));
+    const all = N.query(root[H], 'button,fieldset,input,object,output,select,textarea', false);
     return all.filter((e) => e.namespaceURI === 'http://www.w3.org/1999/xhtml' && !(e.localName === 'input' && e.type === 'image') && formOf(e) === form);
   };
   // namedIn finds the element named name in a list: by id or name, and a
@@ -2260,30 +2302,58 @@
   const namedIn = (els, name) => {
     const found = els.filter((e) => e.id === name || e.getAttribute('name') === name);
     if (found.length <= 1) return found[0];
-    const l = list(found);
-    def(l, 'value', () => {
-      const c = found.find((e) => e.localName === 'input' && e.type === 'radio' && e.checked);
+    return makeList(RadioNodeList, () => els.filter((e) => e.id === name || e.getAttribute('name') === name), null, null, null);
+  };
+  class RadioNodeList extends NodeList {
+    get value() {
+      const c = Array.from(this).find((e) => e.localName === 'input' && e.type === 'radio' && e.checked);
       return c ? c.value : '';
-    }, (v) => {
-      const c = found.find((e) => e.localName === 'input' && e.type === 'radio' && e.value === String(v));
+    }
+    set value(v) {
+      const c = Array.from(this).find((e) => e.localName === 'input' && e.type === 'radio' && e.value === String(v));
       if (c) c.checked = true;
-    });
-    return l;
+    }
+  }
+  Object.defineProperty(RadioNodeList.prototype, Symbol.toStringTag, { value: 'RadioNodeList', configurable: true });
+  // A form's controls, whose names give a RadioNodeList when there are
+  // more controls of a name.
+  class HTMLFormControlsCollection extends HTMLCollection {
+    namedItem(name) {
+      name = String(name);
+      return name === '' ? null : namedIn(Array.from(this), name) || null;
+    }
+  }
+  Object.defineProperty(HTMLFormControlsCollection.prototype, Symbol.toStringTag, { value: 'HTMLFormControlsCollection', configurable: true });
+  const formCollection = (form) => {
+    const p = htmlCollection(() => formControls(form), HTMLFormControlsCollection);
+    const s = listStates.get(p);
+    s.named = (k) => namedIn(itemsOf(s), k) || null;
+    return p;
   };
-  // namedCollection gives a list access by name, as HTMLCollection.
-  const namedCollection = (a) => {
-    list(a);
-    hidden(a, 'namedItem', (name) => namedIn(a, String(name)) || null);
-    return new Proxy(a, {
-      get(t, k, r) {
-        if (typeof k !== 'string' || k in t) return Reflect.get(t, k, r);
-        return namedIn(t, k);
-      },
-      has(t, k) {
-        return k in t || (typeof k === 'string' && namedIn(t, k) !== undefined);
-      },
-    });
-  };
+  // A select's options.
+  const optionsSelect = new WeakMap();
+  class HTMLOptionsCollection extends HTMLCollection {
+    get length() {
+      return itemsOf(listState(this)).length;
+    }
+    set length(n) {
+      optionsSelect.get(this).length = n;
+    }
+    get selectedIndex() {
+      return optionsSelect.get(this).selectedIndex;
+    }
+    set selectedIndex(i) {
+      optionsSelect.get(this).selectedIndex = i;
+    }
+    add(opt, before) {
+      return optionsSelect.get(this).add(opt, before);
+    }
+    remove(i) {
+      return optionsSelect.get(this).remove(i);
+    }
+  }
+  Object.defineProperty(HTMLOptionsCollection.prototype, Symbol.toStringTag, { value: 'HTMLOptionsCollection', configurable: true });
+  Object.assign(g, { RadioNodeList, HTMLFormControlsCollection, HTMLOptionsCollection });
   // formProxy gives a form access to its controls by index and name.
   const formProxy = (o) =>
     new Proxy(o, {
@@ -2430,15 +2500,16 @@
       N.setValue(this[H], String(v));
     }
     get options() {
-      const o = collection(N.options(this[H]));
-      const sel = this;
-      Object.defineProperty(o, 'selectedIndex', { get: () => sel.selectedIndex, set: (i) => (sel.selectedIndex = i) });
-      hidden(o, 'add', (opt, before) => sel.add(opt, before));
-      hidden(o, 'remove', (i) => sel.remove(i));
-      return o;
+      const n = this[H];
+      return childList(this, 'options', () => {
+        const o = htmlCollection(() => N.options(n), HTMLOptionsCollection);
+        optionsSelect.set(o, this);
+        return o;
+      });
     }
     get selectedOptions() {
-      return collection(N.options(this[H]).filter((o) => o.selected));
+      const n = this[H];
+      return htmlCollection(() => N.options(n).filter((o) => o.selected));
     }
     get length() {
       return N.options(this[H]).length;
@@ -2501,7 +2572,7 @@
     }
     get selected() {
       const s = this.select;
-      return s ? s.selectedOptions.indexOf(this) >= 0 : this.hasAttribute('selected');
+      return s ? Array.prototype.indexOf.call(s.selectedOptions, this) >= 0 : this.hasAttribute('selected');
     }
     set selected(v) {
       const s = this.select;
@@ -2539,7 +2610,7 @@
 
   class HTMLFormElement extends HTMLElement {
     get elements() {
-      return namedCollection(formControls(this));
+      return childList(this, 'controls', () => formCollection(this));
     }
     get length() {
       return this.elements.length;
@@ -2691,10 +2762,10 @@
   const indexError = () => new DOMException('the index is out of range', 'IndexSizeError');
   class HTMLTableElement extends HTMLElement {
     get rows() {
-      return collection(tableRows(this));
+      return htmlCollection(() => tableRows(this));
     }
     get tBodies() {
-      return collection(childrenNamed(this, 'tbody'));
+      return htmlCollection(() => childrenNamed(this, 'tbody'));
     }
     get caption() {
       return firstNamed(this, 'caption');
@@ -2780,7 +2851,7 @@
   reflect(HTMLTableElement, ['border', 'frame', 'rules', 'summary', 'width', 'align', 'bgColor', 'cellPadding', 'cellSpacing']);
   class HTMLTableSectionElement extends HTMLElement {
     get rows() {
-      return collection(sectionRows(this));
+      return htmlCollection(() => sectionRows(this));
     }
     insertRow(i) {
       i = i === undefined ? -1 : Math.trunc(Number(i)) || 0;
@@ -2802,7 +2873,7 @@
   reflect(HTMLTableCaptionElement, ['align']);
   class HTMLTableRowElement extends HTMLElement {
     get cells() {
-      return collection(childrenNamed(this, 'td', 'th'));
+      return htmlCollection(() => childrenNamed(this, 'td', 'th'));
     }
     get rowIndex() {
       const p = this.parentNode;
@@ -2841,7 +2912,7 @@
   class HTMLTableCellElement extends HTMLElement {
     get cellIndex() {
       const r = this.parentNode;
-      return r && isHTML(r, 'tr') ? r.cells.indexOf(this) : -1;
+      return r && isHTML(r, 'tr') ? Array.prototype.indexOf.call(r.cells, this) : -1;
     }
   }
   reflect(HTMLTableCellElement, ['abbr', 'scope', 'headers', 'align', 'vAlign', 'bgColor', 'width', 'height', 'axis']);
@@ -2870,7 +2941,7 @@
     html: HTMLElement, input: HTMLInputElement, textarea: HTMLTextAreaElement, select: HTMLSelectElement, option: HTMLOptionElement,
     form: HTMLFormElement, anchor: HTMLAnchorElement, image: HTMLImageElement, button: HTMLButtonElement, template: HTMLTemplateElement,
     script: HTMLScriptElement, iframe: HTMLIFrameElement, canvas: HTMLCanvasElement, svg: SVGElement, element: Element,
-    text: Text, comment: Comment, pi: ProcessingInstruction, doctype: DocumentType, node: Node,
+    text: Text, comment: Comment, doctype: DocumentType, node: Node, cdata: CDATASection, pi: ProcessingInstruction,
   };
   const byTag = {
     label: HTMLLabelElement, link: HTMLLinkElement, style: HTMLStyleElement, meta: HTMLMetaElement, video: HTMLMediaElement, audio: HTMLMediaElement,
@@ -3041,13 +3112,14 @@
       return this.documentElement;
     }
     get forms() {
-      return namedCollection(Array.from(this.getElementsByTagName('form')));
+      return this.getElementsByTagName('form');
     }
     get images() {
       return this.getElementsByTagName('img');
     }
     get links() {
-      return collection(Array.from(this.querySelectorAll('a[href],area[href]')));
+      const n = this[H];
+      return htmlCollection(() => N.query(n, 'a[href],area[href]', false));
     }
     get scripts() {
       return this.getElementsByTagName('script');
@@ -3065,7 +3137,9 @@
       return N.byId(this[H], String(id));
     }
     getElementsByName(name) {
-      return collection(Array.from(this.querySelectorAll('[name]')).filter((e) => e.getAttribute('name') === String(name)));
+      const n = this[H];
+      name = String(name);
+      return nodeList(() => N.query(n, '[name]', false).filter((e) => e.namespaceURI === XHTML && e.getAttribute('name') === name));
     }
     createElement(name, opts) {
       const el = N.create(String(name), '');
@@ -3080,9 +3154,6 @@
     }
     createComment(s) {
       return N.createComment(String(s));
-    }
-    createProcessingInstruction(target, data) {
-      return N.createPI(String(target), String(data));
     }
     createDocumentFragment() {
       return N.createFragment();
@@ -3388,6 +3459,7 @@
       if (filterNode(t, n) === 1) return null;
     }
   };
+  for (const C of [NodeIterator, TreeWalker]) Object.defineProperty(C.prototype, Symbol.toStringTag, { value: C.name, configurable: true });
   Object.assign(g, { NodeIterator, TreeWalker });
 
   // ---- end of traversal ----
@@ -3517,7 +3589,54 @@
     Object.defineProperty(Range, k, c);
     Object.defineProperty(Range.prototype, k, c);
   }
-  g.Range = Range;
+  Object.defineProperty(Range.prototype, Symbol.toStringTag, { value: 'Range', configurable: true });
+
+  // AbstractRange is what Range and StaticRange share.
+  function AbstractRange() {
+    throw new TypeError('Illegal constructor');
+  }
+  Object.setPrototypeOf(Range, AbstractRange);
+  Object.setPrototypeOf(Range.prototype, AbstractRange.prototype);
+  Object.defineProperty(AbstractRange.prototype, Symbol.toStringTag, { value: 'AbstractRange', configurable: true });
+  // A StaticRange keeps its boundary points as they were made, whatever
+  // happens to the tree.
+  const SR = Symbol('static range');
+  class StaticRange extends AbstractRange {
+    constructor(init) {
+      if (init === null || typeof init !== 'object') throw new TypeError('StaticRange needs a StaticRangeInit');
+      const b = {};
+      for (const k of ['startContainer', 'startOffset', 'endContainer', 'endOffset']) {
+        if (init[k] === undefined) throw new TypeError('StaticRangeInit needs ' + k);
+        b[k] = init[k];
+      }
+      for (const k of ['startContainer', 'endContainer']) {
+        h(b[k]);
+        if (b[k].nodeType === 10 || b[k].nodeType === 2) throw new DOMException('a range cannot be in a doctype or attribute', 'InvalidNodeTypeError');
+      }
+      b.startOffset = Number(b.startOffset) >>> 0;
+      b.endOffset = Number(b.endOffset) >>> 0;
+      const r = Object.create(new.target.prototype);
+      hidden(r, SR, b);
+      return r;
+    }
+  }
+  const staticOf = (r) => {
+    if (!r || !r[SR]) throw new TypeError('not a StaticRange');
+    return r[SR];
+  };
+  for (const k of ['startContainer', 'startOffset', 'endContainer', 'endOffset']) {
+    Object.defineProperty(StaticRange.prototype, k, { get() { return staticOf(this)[k]; }, configurable: true, enumerable: true });
+  }
+  Object.defineProperty(StaticRange.prototype, 'collapsed', {
+    get() {
+      const b = staticOf(this);
+      return b.startContainer === b.endContainer && b.startOffset === b.endOffset;
+    },
+    configurable: true,
+    enumerable: true,
+  });
+  Object.defineProperty(StaticRange.prototype, Symbol.toStringTag, { value: 'StaticRange', configurable: true });
+  Object.assign(g, { Range, AbstractRange, StaticRange });
 
   // ---- end of Range ----
 
@@ -4121,39 +4240,115 @@
     return [String(b), 'text/plain;charset=UTF-8'];
   };
 
+  // AbortSignal, as the DOM has it: a signal made by AbortSignal.any
+  // depends on the signals it was made of, or on those they depend on, and
+  // aborts with them, after them.
+  const signalToken = {};
+  const signals = new WeakMap(); // the state of each signal
+  const signalOf = (s) => {
+    const st = s && typeof s === 'object' ? signals.get(s) : undefined;
+    if (!st) throw new TypeError('not an AbortSignal');
+    return st;
+  };
+  const newSignal = () => new AbortSignal(signalToken);
+  // abortSignal aborts a signal and those that depend on it: the reasons
+  // are set first, then each fires its event.
+  const abortSignal = (s, reason) => {
+    const st = signalOf(s);
+    if (st.aborted) return;
+    st.aborted = true;
+    st.reason = reason === undefined ? new DOMException('signal is aborted without reason', 'AbortError') : reason;
+    const deps = [];
+    for (const d of st.deps) {
+      const ds = signals.get(d);
+      if (ds && !ds.aborted) {
+        ds.aborted = true;
+        ds.reason = st.reason;
+        deps.push(d);
+      }
+    }
+    for (const x of [s, ...deps]) {
+      const xs = signals.get(x);
+      const algs = xs.algorithms.splice(0);
+      for (const f of algs) f();
+      const ev = new Event('abort');
+      ev._trusted = true;
+      dispatch(x, ev);
+    }
+  };
   class AbortSignal extends EventTarget {
-    constructor() {
+    constructor(token) {
+      if (token !== signalToken) throw new TypeError('Illegal constructor');
       super();
-      this.aborted = false;
-      this.reason = undefined;
+      signals.set(this, { aborted: false, reason: undefined, algorithms: [], deps: new Set(), dependent: false, sources: new Set() });
       this.onabort = null;
     }
+    get aborted() {
+      return signalOf(this).aborted;
+    }
+    get reason() {
+      return signalOf(this).reason;
+    }
     throwIfAborted() {
-      if (this.aborted) throw this.reason;
+      const st = signalOf(this);
+      if (st.aborted) throw st.reason;
     }
     static abort(reason) {
-      const c = new AbortController();
-      c.abort(reason);
-      return c.signal;
+      const s = newSignal();
+      const st = signals.get(s);
+      st.aborted = true;
+      st.reason = reason === undefined ? new DOMException('signal is aborted without reason', 'AbortError') : reason;
+      return s;
     }
     static timeout(ms) {
-      const c = new AbortController();
-      g.setTimeout(() => c.abort(new DOMException('the time is up', 'TimeoutError')), ms);
-      return c.signal;
+      ms = Number(ms);
+      if (!isFinite(ms) || ms < 0 || ms > Number.MAX_SAFE_INTEGER) throw new TypeError('the timeout is not a valid number');
+      const s = newSignal();
+      g.setTimeout(() => abortSignal(s, new DOMException('signal timed out', 'TimeoutError')), Math.floor(ms));
+      return s;
+    }
+    static any(list) {
+      if (list === null || typeof list !== 'object' || typeof list[Symbol.iterator] !== 'function') throw new TypeError('AbortSignal.any takes a sequence of signals');
+      const all = Array.from(list);
+      all.forEach(signalOf);
+      const s = newSignal();
+      const st = signals.get(s);
+      for (const x of all) {
+        const xs = signals.get(x);
+        if (xs.aborted) {
+          st.aborted = true;
+          st.reason = xs.reason;
+          return s;
+        }
+      }
+      st.dependent = true;
+      for (const x of all) {
+        const xs = signals.get(x);
+        const from = xs.dependent ? xs.sources : [x];
+        for (const src of from) {
+          st.sources.add(src);
+          signals.get(src).deps.add(s);
+        }
+      }
+      return s;
     }
   }
+  Object.defineProperty(AbortSignal.prototype, Symbol.toStringTag, { value: 'AbortSignal', configurable: true });
+  const controllerSignals = new WeakMap();
   class AbortController {
     constructor() {
-      this.signal = new AbortSignal();
+      controllerSignals.set(this, newSignal());
+    }
+    get signal() {
+      const s = controllerSignals.get(this);
+      if (!s) throw new TypeError('not an AbortController');
+      return s;
     }
     abort(reason) {
-      const s = this.signal;
-      if (s.aborted) return;
-      s.aborted = true;
-      s.reason = reason === undefined ? new DOMException('the request was aborted', 'AbortError') : reason;
-      dispatch(s, new Event('abort'));
+      abortSignal(this.signal, reason);
     }
   }
+  Object.defineProperty(AbortController.prototype, Symbol.toStringTag, { value: 'AbortController', configurable: true });
   Object.assign(g, { AbortSignal, AbortController });
 
   class Response {
@@ -4242,7 +4437,7 @@
       this.cache = init.cache || 'default';
       this.redirect = init.redirect || 'follow';
       this.referrer = 'about:client';
-      this.signal = init.signal || new AbortSignal();
+      this.signal = init.signal || newSignal();
       hidden(this, '_body', init.body);
     }
     clone() {
@@ -5271,19 +5466,26 @@
   // ---- observers and the rest ----
 
   // The registrations of MutationObservers on a node: { o, opts }, and
-  // { o, opts, transient } on nodes taken out of an observed subtree, until
-  // the records are delivered.
+  // transient ones { o, opts, source } on nodes taken out of an observed
+  // subtree, until the observers are notified; source is the registration
+  // that observes the subtree.
   const MO = Symbol('observers');
-  const notifying = new Set(); // the observers with records to deliver
+  const pending = new Set(); // the observers to notify
+  let observers = 0; // made, to number them
   let notifyQueued = false;
+  const queueNotify = () => {
+    if (notifyQueued) return;
+    notifyQueued = true;
+    Promise.resolve().then(notify);
+  };
+  // notify notifies the observers in the order they were made.
   const notify = () => {
     notifyQueued = false;
-    const os = [...notifying];
-    notifying.clear();
+    const os = [...pending].sort((a, b) => a._id - b._id);
+    pending.clear();
     for (const o of os) {
-      for (const n of o._transient) n[MO] = n[MO].filter((r) => !(r.o === o && r.transient));
-      o._transient = [];
       const recs = o.takeRecords();
+      o._dropTransient();
       if (!recs.length) continue;
       try {
         o._cb.call(o, recs, o);
@@ -5292,86 +5494,107 @@
       }
     }
   };
-  class MutationRecord {}
-  // __mutated hears of a change to the tree, before it happens.
-  hidden(g, '__mutated', (type, target, added, removed, prev, next, name, old) => {
-    const hit = new Map(); // observer: whether it wants the old value
-    const subtree = [];
+  class MutationRecord {
+    constructor() {
+      throw new TypeError('Illegal constructor');
+    }
+  }
+  const recordProps = ['type', 'target', 'addedNodes', 'removedNodes', 'previousSibling', 'nextSibling', 'attributeName', 'attributeNamespace', 'oldValue'];
+  for (const k of recordProps) {
+    def(MutationRecord.prototype, k, function () {
+      return this._r[k];
+    });
+  }
+  // __mutated queues a record of a change to the tree for those who
+  // observe it.
+  hidden(g, '__mutated', (type, target, added, removed, prev, next, name, old, ns = null) => {
+    const hit = new Map(); // observer: the old value it gets
     for (let n = target; n; n = n.parentNode) {
       for (const r of n[MO] || []) {
         const op = r.opts;
         if (n !== target && !op.subtree) continue;
-        if (op.subtree && type === 'childList' && removed.length) subtree.push(r);
-        if (type === 'attributes' && (!op.attributes || (op.attributeFilter && !op.attributeFilter.includes(name)))) continue;
+        if (type === 'attributes' && (!op.attributes || (op.attributeFilter && (ns !== null || !op.attributeFilter.includes(name))))) continue;
         if (type === 'characterData' && !op.characterData) continue;
         if (type === 'childList' && !op.childList) continue;
-        const withOld = (type === 'attributes' && op.attributeOldValue) || (type === 'characterData' && op.characterDataOldValue);
-        hit.set(r.o, hit.get(r.o) || withOld);
+        if (!hit.has(r.o)) hit.set(r.o, null);
+        if ((type === 'attributes' && op.attributeOldValue) || (type === 'characterData' && op.characterDataOldValue)) hit.set(r.o, old);
       }
     }
-    for (const [o, withOld] of hit) {
+    for (const [o, oldValue] of hit) {
       const rec = Object.create(MutationRecord.prototype);
-      Object.assign(rec, {
+      hidden(rec, '_r', {
         type, target, addedNodes: list(added), removedNodes: list(removed), previousSibling: prev, nextSibling: next,
-        attributeName: name, attributeNamespace: null, oldValue: withOld ? old : null,
+        attributeName: name, attributeNamespace: ns, oldValue,
       });
       o._records.push(rec);
-      notifying.add(o);
+      pending.add(o);
     }
-    // Who observes a subtree sees the nodes taken out of it for a while.
-    for (const r of subtree) {
-      for (const n of removed) {
-        if (!n[MO]) hidden(n, MO, []);
-        n[MO].push({ o: r.o, opts: r.opts, transient: true });
-        r.o._transient.push(n);
-        notifying.add(r.o);
+    if (hit.size) queueNotify();
+  });
+  // __removing hears that node is taken out of parent: who observes a
+  // subtree it was in sees it for a while.
+  hidden(g, '__removing', (parent, node) => {
+    for (let n = parent; n; n = n.parentNode) {
+      for (const r of n[MO] || []) {
+        if (!r.opts.subtree) continue;
+        if (!node[MO]) hidden(node, MO, []);
+        node[MO].push({ o: r.o, opts: r.opts, source: r.source || r });
+        r.o._nodes.add(node);
+        pending.add(r.o);
+        queueNotify();
       }
-    }
-    if (notifying.size && !notifyQueued) {
-      notifyQueued = true;
-      Promise.resolve().then(notify);
     }
   });
   class MutationObserver {
     constructor(cb) {
       if (typeof cb !== 'function') throw new TypeError('MutationObserver needs a function');
+      hidden(this, '_id', ++observers);
       hidden(this, '_cb', cb);
       hidden(this, '_records', []);
-      hidden(this, '_nodes', []);
-      hidden(this, '_transient', []);
+      hidden(this, '_nodes', new Set()); // the nodes it is registered on
     }
     observe(target, opts = {}) {
       h(target);
+      if (opts === null || (typeof opts !== 'object' && typeof opts !== 'function')) opts = {};
       let { childList, attributes, characterData, subtree, attributeOldValue, characterDataOldValue, attributeFilter } = opts;
       if ((attributeOldValue !== undefined || attributeFilter !== undefined) && attributes === undefined) attributes = true;
       if (characterDataOldValue !== undefined && characterData === undefined) characterData = true;
-      if (!childList && !attributes && !characterData) throw new TypeError('observe needs childList, attributes or characterData');
-      if ((attributeOldValue || attributeFilter !== undefined) && !attributes) throw new TypeError('attributeOldValue and attributeFilter need attributes');
-      if (characterDataOldValue && !characterData) throw new TypeError('characterDataOldValue needs characterData');
+      if (!childList && !attributes && !characterData) throw new TypeError("The options object must set at least one of 'attributes', 'characterData', or 'childList' to true.");
+      if (attributeOldValue && !attributes) throw new TypeError("The options object may only set 'attributeOldValue' to true when 'attributes' is true or not present.");
+      if (attributeFilter !== undefined && !attributes) throw new TypeError("The options object may only set 'attributeFilter' when 'attributes' is true or not present.");
+      if (characterDataOldValue && !characterData) throw new TypeError("The options object may only set 'characterDataOldValue' to true when 'characterData' is true or not present.");
       const o = {
         childList: !!childList, attributes: !!attributes, characterData: !!characterData, subtree: !!subtree,
         attributeOldValue: !!attributeOldValue, characterDataOldValue: !!characterDataOldValue,
         attributeFilter: attributeFilter === undefined ? null : [...attributeFilter].map(String),
       };
       if (!target[MO]) hidden(target, MO, []);
-      const r = target[MO].find((r) => r.o === this && !r.transient);
-      if (r) r.opts = o;
-      else {
+      const r = target[MO].find((r) => r.o === this && !r.source);
+      if (r) {
+        // Observing again stops the transient registrations it made.
+        for (const n of this._nodes) if (n[MO]) n[MO] = n[MO].filter((t) => t.source !== r);
+        r.opts = o;
+      } else {
         target[MO].push({ o: this, opts: o });
-        this._nodes.push(target);
+        this._nodes.add(target);
       }
       N.observeMutations();
     }
     disconnect() {
-      for (const n of [...this._nodes, ...this._transient]) n[MO] = n[MO].filter((r) => r.o !== this);
-      this._nodes = [];
-      this._transient = [];
+      for (const n of this._nodes) n[MO] = n[MO].filter((r) => r.o !== this);
+      this._nodes.clear();
       this._records = [];
     }
     takeRecords() {
       const recs = this._records;
       this._records = [];
       return recs;
+    }
+    _dropTransient() {
+      for (const n of [...this._nodes]) {
+        n[MO] = n[MO].filter((r) => r.o !== this || !r.source);
+        if (!n[MO].some((r) => r.o === this)) this._nodes.delete(n);
+      }
     }
   }
   // IntersectionObservers look again when the page scrolls or the window
@@ -5665,12 +5888,33 @@
       const el = t === 'text/html' ? N.create(name, '') : N.create(name, t === 'application/xhtml+xml' ? XHTML : 'null');
       return adopt(el, this);
     });
-    for (const k of ['createElementNS', 'createTextNode', 'createComment', 'createProcessingInstruction', 'createDocumentFragment']) {
+    for (const k of ['createElementNS', 'createTextNode', 'createComment', 'createDocumentFragment']) {
       const page = proto[k];
       method(k, function (...args) {
         return adopt(page.apply(this, args), this);
       });
     }
+    newDocument = () => N.newDocument('application/xml');
+    // XML documents have CDATA sections, all have processing instructions.
+    // The Name production of XML, which the target of a processing
+    // instruction matches.
+    const start = 'A-Za-z_\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u02FF\u0370-\u037D\u037F-\u1FFF\u200C-\u200D\u2070-\u218F\u2C00-\u2FEF\u3001-\uD7FF\uF900-\uFDCF\uFDF0-\uFFFD\u{10000}-\u{EFFFF}';
+    const rest = start + '\\-.0-9\u00B7\u0300-\u036F\u203F-\u2040';
+    const piName = new RegExp('^[:' + start + '][:' + rest + ']*$', 'u');
+    hidden(proto, 'createCDATASection', function (data) {
+      data = String(data);
+      if (this === document || info(this).type === 'text/html') throw new DOMException('HTML documents have no CDATA sections', 'NotSupportedError');
+      if (data.includes(']]>')) throw new DOMException('the data has ]]>', 'InvalidCharacterError');
+      return adopt(N.createCDATA(data), this);
+    });
+    hidden(proto, 'createProcessingInstruction', function (target, data) {
+      target = String(target);
+      data = String(data);
+      if (!piName.test(target)) throw new DOMException('the target is not a name', 'InvalidCharacterError');
+      if (data.includes('?>')) throw new DOMException('the data has ?>', 'InvalidCharacterError');
+      const n = N.createPI(target, data);
+      return this === document ? n : adopt(n, this);
+    });
     method('createRange', function () {
       const r = new Range();
       r.setStart(this, 0);

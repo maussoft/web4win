@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -146,9 +147,12 @@ func (p *Page) job(n *html.Node, modules bool) *scriptJob {
 	if src == "" && hasAttr(n, "src") {
 		return nil // an empty src runs nothing
 	}
+	if src == "" && !hasAttr(n, "src") && childText(n) == "" {
+		return nil // runs once it gets text, see childrenChanged
+	}
 	p.started[n] = true
 	if src == "" {
-		return &scriptJob{n: n, code: textContent(n), ready: !module, ok: true, module: module}
+		return &scriptJob{n: n, code: childText(n), ready: !module, ok: true, module: module}
 	}
 	u := p.doc.Resolve(src)
 	return &scriptJob{n: n, src: u, module: module}
@@ -347,6 +351,14 @@ func (p *Page) log(level, msg string) {
 // installTimers adds setTimeout and its kind.
 func (p *Page) installTimers(n *goja.Object) {
 	vm := p.vm
+	// due is when each timeout that has not run is due, and what runs it:
+	// a timeout waits for those set before it that are due no later, as
+	// HTML says, which timers of Go that fire at once do not keep to.
+	type dueTimer struct {
+		at  time.Time
+		run func()
+	}
+	due := map[int]dueTimer{}
 	add := func(c goja.FunctionCall, repeat bool) goja.Value {
 		f, ok := goja.AssertFunction(c.Argument(0))
 		if !ok {
@@ -376,6 +388,7 @@ func (p *Page) installTimers(n *goja.Object) {
 			}
 			if !repeat {
 				delete(p.timers, id)
+				delete(due, id)
 			}
 			p.run("timer", func() error {
 				_, err := f(goja.Undefined(), args...)
@@ -385,7 +398,31 @@ func (p *Page) installTimers(n *goja.Object) {
 				t.Reset(d)
 			}
 		}
-		p.timers[id] = time.AfterFunc(d, func() { p.post(tick) })
+		fire := tick
+		if !repeat {
+			at := time.Now().Add(d)
+			due[id] = dueTimer{at, tick}
+			fire = func() {
+				if _, live := due[id]; !live || p.paused > 0 {
+					tick()
+					return
+				}
+				var before []int
+				for k, t := range due {
+					if k < id && !t.at.After(at) {
+						before = append(before, k)
+					}
+				}
+				slices.Sort(before)
+				for _, k := range before {
+					if t, live := due[k]; live && p.paused == 0 {
+						t.run()
+					}
+				}
+				tick()
+			}
+		}
+		p.timers[id] = time.AfterFunc(d, func() { p.post(fire) })
 		return vm.ToValue(id)
 	}
 	clear := func(c goja.FunctionCall) goja.Value {
@@ -394,6 +431,7 @@ func (p *Page) installTimers(n *goja.Object) {
 			t.Stop()
 			delete(p.timers, id)
 		}
+		delete(due, id)
 		return goja.Undefined()
 	}
 	n.Set("setTimeout", func(c goja.FunctionCall) goja.Value { return add(c, false) })
@@ -412,6 +450,18 @@ func attrVal(n *html.Node, k string) string {
 		}
 	}
 	return ""
+}
+
+// childText joins the text nodes that are children of n: the source of a
+// script.
+func childText(n *html.Node) string {
+	var b strings.Builder
+	for k := n.FirstChild; k != nil; k = k.NextSibling {
+		if k.Type == html.TextNode {
+			b.WriteString(k.Data)
+		}
+	}
+	return b.String()
 }
 
 func hasAttr(n *html.Node, k string) bool {
