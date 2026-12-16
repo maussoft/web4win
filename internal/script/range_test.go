@@ -369,14 +369,14 @@ func TestNamesAndExceptions(t *testing.T) {
 		`var e = document.createElementNS(null, 'x'); [e.namespaceURI, e.prefix, e.localName].join()`: ",,x",
 		`document.createElementNS('http://www.w3.org/1999/xhtml', 'p').tagName`:                       "P",
 		`var out = [];
-		 ['<div>', '0div', 'di v', 'di<v', '-div', '.div', 'form\0div'].forEach(function (n) {
+		 ['<div>', '0div', 'di v', 'di>v', '-div', '.div', 'form\0div'].forEach(function (n) {
 		   try { document.createElement(n); out.push('none'); } catch (e) { out.push(e.code); } });
 		 out.join()`: "5,5,5,5,5,5,5",
 		`var out = [];
-		 [['0div', null], ['di<v', 'http://example.com/'], [':div', null], ['d:iv', null], ['xml:test', 'http://example.com/'],
+		 [['0div', null], ['di>v', 'http://example.com/'], [':div', null], ['d:iv', null], ['xml:test', 'http://example.com/'],
 		  ['xmlns:test', 'http://example.com/'], ['x:test', 'http://www.w3.org/2000/xmlns/'], ['xmlns:test', 'http://www.w3.org/2000/xmlns/']].forEach(function (a) {
 		   try { document.createElementNS(a[1], a[0]); out.push('none'); } catch (e) { out.push(e.code); } });
-		 out.join()`: "5,5,14,14,14,14,14,none",
+		 out.join()`: "5,5,5,14,14,14,14,none",
 		`var e; try { document.body.appendChild(document.documentElement); } catch (x) { e = x; }
 		 [e instanceof DOMException, e.code, e.HIERARCHY_REQUEST_ERR, DOMException.INVALID_ACCESS_ERR, e.NAMESPACE_ERR, e.name].join()`: "true,3,3,15,14,HierarchyRequestError",
 		`var e; try { document.appendChild(document.createElement('p')); } catch (x) { e = x; } e.code`:                  "3",

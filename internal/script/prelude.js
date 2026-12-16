@@ -544,7 +544,9 @@
       return old;
     }
     cloneNode(deep) {
-      return N.clone(this[H], !!deep);
+      const c = N.clone(this[H], !!deep);
+      if (this.nodeType === 9) Object.setPrototypeOf(c, Object.getPrototypeOf(this));
+      return c;
     }
     contains(o) {
       return o ? N.contains(this[H], h(o)) : false;
@@ -663,6 +665,9 @@
     },
     getElementsByTagName(t) {
       return collection(N.elements(this[H], String(t), ''));
+    },
+    getElementsByTagNameNS(ns, local) {
+      return collection(N.elementsNS(this[H], ns === null || ns === undefined ? '' : String(ns), String(local)));
     },
     getElementsByClassName(c) {
       return collection(N.elements(this[H], '*', String(c)));
@@ -2299,7 +2304,13 @@
       const custom = customs.get(name);
       if (custom) C = custom;
     }
-    if (kind === 'document') C = N.type(n) === 9 ? Document : DocumentFragment;
+    if (kind === 'document') {
+      C = DocumentFragment;
+      if (N.type(n) === 9) {
+        const info = N.docInfo && N.docInfo(n);
+        C = info && info.type !== 'text/html' ? XMLDocument : Document;
+      }
+    }
     const o = Object.create(C.prototype);
     hidden(o, H, n);
     return kind === 'form' ? formProxy(o) : o;
@@ -2318,6 +2329,12 @@
     enumerable: false,
   });
   class Document extends Node {
+    constructor() {
+      // A new XML document without a browsing context, see documents.go.
+      const d = N.newDocument('application/xml');
+      Object.setPrototypeOf(d, Document.prototype);
+      return d;
+    }
     get documentElement() {
       for (let n = this.firstChild; n; n = n.nextSibling) if (n.nodeType === 1) return n;
       return null;
@@ -2537,8 +2554,14 @@
       configurable: true,
     });
   }
+  class XMLDocument extends Document {
+    constructor() {
+      throw new TypeError('Illegal constructor');
+    }
+  }
   g.Document = Document;
   g.HTMLDocument = Document;
+  g.XMLDocument = XMLDocument;
   const document = N.doc();
   g.document = document;
 
@@ -4953,38 +4976,36 @@
       return N.owner(this[H]);
     });
 
-    // XML names and qualified names, for createDocumentType and the like.
-    const start = 'A-Za-z_\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u02FF\u0370-\u037D\u037F-\u1FFF\u200C-\u200D\u2070-\u218F\u2C00-\u2FEF\u3001-\uD7FF\uF900-\uFDCF\uFDF0-\uFFFD';
-    const rest = start + '\\-.0-9\u00B7\u0300-\u036F\u203F-\u2040';
-    const xmlName = new RegExp('^[:' + start + '][:' + rest + ']*$');
-    const qName = new RegExp('^[' + start + '][' + rest + ']*(:[' + start + '][' + rest + ']*)?$');
-    const checkQName = (q) => {
-      if (!xmlName.test(q)) throw new DOMException('the name is not valid', 'InvalidCharacterError');
-      if (!qName.test(q)) throw new DOMException('the name is not a valid qualified name', 'NamespaceError');
-    };
-
+    const IK = Symbol('implementation');
     class DOMImplementation {
       hasFeature() {
         return true;
       }
       createDocumentType(name, publicId, systemId) {
         name = String(name);
-        checkQName(name);
-        return N.doctype(name, String(publicId), String(systemId));
+        if (/[\0\t\n\f\r >]/.test(name)) throw new DOMException('the name is not valid', 'InvalidCharacterError');
+        return adopt(N.doctype(name, String(publicId), String(systemId)), this[IK]);
       }
       createDocument(ns, qname, doctype) {
         const type = ns === XHTML ? 'application/xhtml+xml' : ns === SVGNS ? 'image/svg+xml' : 'application/xml';
         const d = N.newDocument(type);
+        qname = qname === null ? '' : String(qname);
+        const el = qname !== '' ? d.createElementNS(ns, qname) : null;
         if (doctype !== undefined && doctype !== null) d.appendChild(doctype);
-        if (qname !== undefined && qname !== null && String(qname) !== '') d.appendChild(d.createElementNS(ns, qname));
+        if (el) d.appendChild(el);
         return d;
       }
       createHTMLDocument(title) {
         return N.newHTMLDocument(title);
       }
     }
-    const implementation = Object.create(DOMImplementation.prototype);
-    def(proto, 'implementation', () => implementation);
+    def(proto, 'implementation', function () {
+      return cache(this, IK, (d) => {
+        const o = Object.create(DOMImplementation.prototype);
+        hidden(o, IK, d);
+        return o;
+      });
+    });
     g.DOMImplementation = DOMImplementation;
 
     ours('URL', function () {
@@ -5014,6 +5035,9 @@
     });
     ours('currentScript', () => null);
     ours('characterSet', () => 'UTF-8');
+    ours('compatMode', function () {
+      return info(this).type !== 'text/html' || this.doctype ? 'CSS1Compat' : 'BackCompat';
+    });
 
     method('createElement', function (name) {
       name = String(name);

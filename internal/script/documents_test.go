@@ -39,8 +39,8 @@ x.documentElement.tagName + ' ' + r.namespaceURI + ' ' + (r.ownerDocument === x)
 		{`h.body.appendChild(a); document.body.appendChild(a); a.ownerDocument === document`, "true"},
 		{`try { x.appendChild(x.createElement('second')); 'no error' } catch (e) { e.name }`, "HierarchyRequestError"},
 		{`try { x.appendChild(x.createTextNode('t')); 'no error' } catch (e) { e.name }`, "HierarchyRequestError"},
-		{`try { document.implementation.createDocumentType('a:', '', ''); 'no error' } catch (e) { e.name }`, "NamespaceError"},
-		{`try { document.implementation.createDocumentType('<a', '', ''); 'no error' } catch (e) { e.name }`, "InvalidCharacterError"},
+		{`try { document.implementation.createDocumentType('a b', '', ''); 'no error' } catch (e) { e.name }`, "InvalidCharacterError"},
+		{`try { document.implementation.createDocumentType('a>', '', ''); 'no error' } catch (e) { e.name }`, "InvalidCharacterError"},
 		{`document.implementation === document.implementation && document.implementation.hasFeature()`, "true"},
 		{`var c = x.documentElement.cloneNode(true); c.ownerDocument === x`, "true"},
 	})

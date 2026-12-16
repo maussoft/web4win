@@ -85,17 +85,10 @@ func (p *Page) install() {
 		return vm.ToValue(must(c, 0).Data)
 	})
 	set("ns", func(c goja.FunctionCall) goja.Value {
-		switch must(c, 0).Namespace {
-		case "":
-			return vm.ToValue("http://www.w3.org/1999/xhtml")
-		case "svg":
-			return vm.ToValue("http://www.w3.org/2000/svg")
-		case "math":
-			return vm.ToValue("http://www.w3.org/1998/Math/MathML")
-		case noNamespace:
-			return goja.Null()
+		if ns := elementNS(must(c, 0)); ns != "" {
+			return vm.ToValue(ns)
 		}
-		return vm.ToValue(must(c, 0).Namespace)
+		return goja.Null()
 	})
 	set("data", func(c goja.FunctionCall) goja.Value { return vm.ToValue(must(c, 0).Data) })
 	set("setData", func(c goja.FunctionCall) goja.Value {
@@ -118,7 +111,7 @@ func (p *Page) install() {
 	})
 	set("setAttr", func(c goja.FunctionCall) goja.Value {
 		x, k, v := must(c, 0), attrKey(must(c, 0), str(c, 1)), str(c, 2)
-		if !validName(k) || engine.InternalAttr(k) {
+		if !validAttrName(k) || engine.InternalAttr(k) {
 			panic(domError(vm, "InvalidCharacterError", "the name of the attribute is not valid"))
 		}
 		for i := range x.Attr {
@@ -165,7 +158,7 @@ func (p *Page) install() {
 	// Making and moving nodes.
 	set("create", func(c goja.FunctionCall) goja.Value {
 		name, ns := str(c, 0), str(c, 1)
-		if !xmlName(name) {
+		if !validElementName(name) {
 			panic(domError(vm, "InvalidCharacterError", "'"+name+"' is not a valid name"))
 		}
 		e := &html.Node{Type: html.ElementNode}
@@ -192,7 +185,7 @@ func (p *Page) install() {
 			ns = &s
 		}
 		name := str(c, 1)
-		qualifiedName(vm, ns, name)
+		qualifiedName(vm, ns, name, false)
 		e := &html.Node{Type: html.ElementNode, Data: name, Namespace: noNamespace}
 		if ns != nil {
 			switch *ns {
@@ -216,7 +209,7 @@ func (p *Page) install() {
 			s := v.String()
 			ns = &s
 		}
-		prefix, local := qualifiedName(vm, ns, str(c, 1))
+		prefix, local := qualifiedName(vm, ns, str(c, 1), c.Argument(2).ToBoolean())
 		if prefix == "" {
 			return vm.NewArray(goja.Null(), local)
 		}
@@ -252,6 +245,16 @@ func (p *Page) install() {
 	})
 	set("clone", func(c goja.FunctionCall) goja.Value {
 		x := cloneNode(must(c, 0), c.Argument(1).ToBoolean())
+		if src := must(c, 0); p.isDocument(src) {
+			// A document: a new one of the same URL and content type.
+			x.Data = ""
+			u, ctype := p.doc.URL, "text/html"
+			if d := p.docs.info[src]; d != nil {
+				u, ctype = d.url, d.ctype
+			}
+			p.newSubdoc(x, u, ctype)
+			return wrap(x)
+		}
 		if d := p.docOf(must(c, 0)); d != p.doc.Root {
 			p.setOwner(x, d)
 		}
@@ -429,9 +432,15 @@ func (p *Page) install() {
 		return wrap(found)
 	})
 	set("elements", func(c goja.FunctionCall) goja.Value {
-		// The elements below a node with a tag name, "*" for all, or the
-		// given classes.
-		x, tag, classes := must(c, 0), strings.ToLower(str(c, 1)), strings.Fields(str(c, 2))
+		// The elements below a node with a qualified name, "*" for all,
+		// or the given classes. HTML elements in an HTML document match
+		// the name in lowercase.
+		x, tag, classes := must(c, 0), str(c, 1), strings.Fields(str(c, 2))
+		lower := strings.ToLower(tag)
+		htmlDoc := true
+		if d := p.docs.info[p.docOf(x)]; d != nil {
+			htmlDoc = !d.xml()
+		}
 		var out []any
 		var walk func(x *html.Node)
 		walk = func(x *html.Node) {
@@ -439,7 +448,32 @@ func (p *Page) install() {
 				if k.Type != html.ElementNode {
 					continue
 				}
-				if hasClasses(k, classes) && (tag == "*" || strings.ToLower(k.Data) == tag) {
+				match := tag == "*" || k.Data == tag || htmlDoc && k.Namespace == "" && k.Data == lower
+				if match && hasClasses(k, classes) {
+					out = append(out, wrap(k))
+				}
+				walk(k)
+			}
+		}
+		walk(x)
+		return vm.NewArray(out...)
+	})
+	set("elementsNS", func(c goja.FunctionCall) goja.Value {
+		// The elements below a node with a namespace and local name,
+		// either "*" for any; a null namespace is "".
+		x, ns, local := must(c, 0), str(c, 1), str(c, 2)
+		var out []any
+		var walk func(x *html.Node)
+		walk = func(x *html.Node) {
+			for k := x.FirstChild; k != nil; k = k.NextSibling {
+				if k.Type != html.ElementNode {
+					continue
+				}
+				kl := k.Data
+				if i := strings.IndexByte(kl, ':'); i > 0 && k.Namespace != "" {
+					kl = kl[i+1:]
+				}
+				if (ns == "*" || elementNS(k) == ns) && (local == "*" || kl == local) {
 					out = append(out, wrap(k))
 				}
 				walk(k)
@@ -752,6 +786,21 @@ func domError(vm *goja.Runtime, name, msg string) *goja.Object {
 
 // attrKey is the name an attribute is stored under: lower case on HTML
 // elements.
+// elementNS returns the namespace of an element, "" for none.
+func elementNS(n *html.Node) string {
+	switch n.Namespace {
+	case "":
+		return nsXHTML
+	case "svg":
+		return "http://www.w3.org/2000/svg"
+	case "math":
+		return "http://www.w3.org/1998/Math/MathML"
+	case noNamespace:
+		return ""
+	}
+	return n.Namespace
+}
+
 func attrKey(n *html.Node, k string) string {
 	if n.Namespace == "" {
 		return strings.ToLower(k)
@@ -759,18 +808,6 @@ func attrKey(n *html.Node, k string) string {
 	return k
 }
 
-func validName(s string) bool {
-	if s == "" {
-		return false
-	}
-	for _, r := range s {
-		switch r {
-		case ' ', '\t', '\n', '\f', '\r', '/', '>', '<', '"', '\'', '=', 0:
-			return false
-		}
-	}
-	return true
-}
 
 func hasClasses(n *html.Node, want []string) bool {
 	if len(want) == 0 {
