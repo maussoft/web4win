@@ -706,13 +706,22 @@ dom/nodes/Document-contentType/contentType/xhr_responseType_document.html: XHR -
 dom/nodes/Document-createAttribute.html
 dom/nodes/Document-createCDATASection-xhtml.xhtml
 dom/nodes/Document-createCDATASection.html: document.createCDATASection must throw in HTML documents
+dom/nodes/Document-createElement.html: createElement(undefined) in XML document
 dom/nodes/Document-createElement.html: createElement(undefined) in XHTML document
+dom/nodes/Document-createElement.html: createElement(null) in XML document
 dom/nodes/Document-createElement.html: createElement(null) in XHTML document
+dom/nodes/Document-createElement.html: createElement("foo") in XML document
 dom/nodes/Document-createElement.html: createElement("foo") in XHTML document
+dom/nodes/Document-createElement.html: createElement("f1oo") in XML document
 dom/nodes/Document-createElement.html: createElement("f1oo") in XHTML document
+dom/nodes/Document-createElement.html: createElement("foo1") in XML document
 dom/nodes/Document-createElement.html: createElement("foo1") in XHTML document
+dom/nodes/Document-createElement.html: createElement("fெ") in XML document
 dom/nodes/Document-createElement.html: createElement("fெ") in XHTML document
+dom/nodes/Document-createElement.html: createElement("fooெ") in XML document
 dom/nodes/Document-createElement.html: createElement("fooெ") in XHTML document
+dom/nodes/Document-createElement.html: createElement(":") in XML document
+dom/nodes/Document-createElement.html: createElement(":foo") in XML document
 dom/nodes/Document-createElement.html: createElement(":foo") in XHTML document
 dom/nodes/Document-createElement.html: createElement("f:oo") in XML document
 dom/nodes/Document-createElement.html: createElement("f:oo") in XHTML document
@@ -734,8 +743,11 @@ dom/nodes/Document-createElement.html: createElement("foo:fooெ") in XML docume
 dom/nodes/Document-createElement.html: createElement("foo:fooெ") in XHTML document
 dom/nodes/Document-createElement.html: createElement("fooெ:foo") in XML document
 dom/nodes/Document-createElement.html: createElement("fooெ:foo") in XHTML document
+dom/nodes/Document-createElement.html: createElement("xml") in XML document
 dom/nodes/Document-createElement.html: createElement("xml") in XHTML document
+dom/nodes/Document-createElement.html: createElement("xmlns") in XML document
 dom/nodes/Document-createElement.html: createElement("xmlns") in XHTML document
+dom/nodes/Document-createElement.html: createElement("xmlfoo") in XML document
 dom/nodes/Document-createElement.html: createElement("xmlfoo") in XHTML document
 dom/nodes/Document-createElement.html: createElement("xml:foo") in XML document
 dom/nodes/Document-createElement.html: createElement("xml:foo") in XHTML document
@@ -743,14 +755,20 @@ dom/nodes/Document-createElement.html: createElement("xmlns:foo") in XML documen
 dom/nodes/Document-createElement.html: createElement("xmlns:foo") in XHTML document
 dom/nodes/Document-createElement.html: createElement("xmlfoo:bar") in XML document
 dom/nodes/Document-createElement.html: createElement("xmlfoo:bar") in XHTML document
+dom/nodes/Document-createElement.html: createElement("svg") in XML document
 dom/nodes/Document-createElement.html: createElement("svg") in XHTML document
+dom/nodes/Document-createElement.html: createElement("math") in XML document
 dom/nodes/Document-createElement.html: createElement("math") in XHTML document
+dom/nodes/Document-createElement.html: createElement("FOO") in XML document
 dom/nodes/Document-createElement.html: createElement("FOO") in XHTML document
 dom/nodes/Document-createElement.html: createElement("marK") in HTML document
+dom/nodes/Document-createElement.html: createElement("marK") in XML document
 dom/nodes/Document-createElement.html: createElement("marK") in XHTML document
 dom/nodes/Document-createElement.html: createElement("İnput") in HTML document
+dom/nodes/Document-createElement.html: createElement("İnput") in XML document
 dom/nodes/Document-createElement.html: createElement("İnput") in XHTML document
 dom/nodes/Document-createElement.html: createElement("ınput") in HTML document
+dom/nodes/Document-createElement.html: createElement("ınput") in XML document
 dom/nodes/Document-createElement.html: createElement("ınput") in XHTML document
 dom/nodes/Document-createElement.html: createElement("̀foo") in HTML document
 dom/nodes/Document-createElement.html: createElement("̀foo") in XML document
@@ -776,9 +794,27 @@ dom/nodes/Document-createElement.html: createElement("f<oo") in XHTML document
 dom/nodes/Document-createElement.html: createElement("̀") in HTML document
 dom/nodes/Document-createElement.html: createElement("̀") in XML document
 dom/nodes/Document-createElement.html: createElement("̀") in XHTML document
+dom/nodes/Document-createElement.html: createElement("") in XML document
+dom/nodes/Document-createElement.html: createElement("1foo") in XML document
+dom/nodes/Document-createElement.html: createElement("1:foo") in XML document
+dom/nodes/Document-createElement.html: createElement("fo o") in XML document
+dom/nodes/Document-createElement.html: createElement("}foo") in XML document
+dom/nodes/Document-createElement.html: createElement("<foo") in XML document
+dom/nodes/Document-createElement.html: createElement("foo>") in XML document
+dom/nodes/Document-createElement.html: createElement("<foo>") in XML document
+dom/nodes/Document-createElement.html: createElement("-foo") in XML document
+dom/nodes/Document-createElement.html: createElement(".foo") in XML document
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: null,null,null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: null,undefined,null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: null,"foo",null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: null,"1foo","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: null,"f1oo",null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: null,"foo1",null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: null,"ெfoo",null
 dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: null,";foo",null
 dom/nodes/Document-createElementNS.html: createElementNS test in XML document: null,";foo",null
 dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: null,";foo",null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: null,"}foo","INVALID_CHARACTER_ERR"
 dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: null,"f}oo",null
 dom/nodes/Document-createElementNS.html: createElementNS test in XML document: null,"f}oo",null
 dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: null,"f}oo",null
@@ -794,36 +830,76 @@ dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document:
 dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: null,"foo\\uffff",null
 dom/nodes/Document-createElementNS.html: createElementNS test in XML document: null,"foo\\uffff",null
 dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: null,"foo\\uffff",null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: null,"<foo","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: null,"foo>","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: null,"<foo>","INVALID_CHARACTER_ERR"
 dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: null,"f<oo",null
 dom/nodes/Document-createElementNS.html: createElementNS test in XML document: null,"f<oo",null
 dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: null,"f<oo",null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: null,"^^","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: null,"fo o","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: null,"-foo","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: null,".foo","INVALID_CHARACTER_ERR"
 dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: null,":foo","INVALID_CHARACTER_ERR"
 dom/nodes/Document-createElementNS.html: createElementNS test in XML document: null,":foo","INVALID_CHARACTER_ERR"
 dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: null,":foo","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: null,"f:oo","NAMESPACE_ERR"
 dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: null,"foo:","INVALID_CHARACTER_ERR"
 dom/nodes/Document-createElementNS.html: createElementNS test in XML document: null,"foo:","INVALID_CHARACTER_ERR"
 dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: null,"foo:","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: null,"f:o:o","NAMESPACE_ERR"
 dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: null,":","INVALID_CHARACTER_ERR"
 dom/nodes/Document-createElementNS.html: createElementNS test in XML document: null,":","INVALID_CHARACTER_ERR"
 dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: null,":","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: null,"xml",null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: null,"xmlns","NAMESPACE_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: null,"xmlfoo",null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: null,"xml:foo","NAMESPACE_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: null,"xmlns:foo","NAMESPACE_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: null,"xmlfoo:bar","NAMESPACE_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: null,"null:xml","NAMESPACE_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "",null,null
 dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: "",":foo","INVALID_CHARACTER_ERR"
 dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "",":foo","INVALID_CHARACTER_ERR"
 dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: "",":foo","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "","f:oo","NAMESPACE_ERR"
 dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: "","foo:","INVALID_CHARACTER_ERR"
 dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "","foo:","INVALID_CHARACTER_ERR"
 dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: "","foo:","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: undefined,null,null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: undefined,undefined,null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: undefined,"foo",null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: undefined,"1foo","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: undefined,"f1oo",null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: undefined,"foo1",null
 dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: undefined,":foo","INVALID_CHARACTER_ERR"
 dom/nodes/Document-createElementNS.html: createElementNS test in XML document: undefined,":foo","INVALID_CHARACTER_ERR"
 dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: undefined,":foo","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: undefined,"f:oo","NAMESPACE_ERR"
 dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: undefined,"foo:","INVALID_CHARACTER_ERR"
 dom/nodes/Document-createElementNS.html: createElementNS test in XML document: undefined,"foo:","INVALID_CHARACTER_ERR"
 dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: undefined,"foo:","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: undefined,"f::oo","NAMESPACE_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: undefined,"xml",null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: undefined,"xmlns","NAMESPACE_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: undefined,"xmlfoo",null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: undefined,"xml:foo","NAMESPACE_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: undefined,"xmlns:foo","NAMESPACE_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: undefined,"xmlfoo:bar","NAMESPACE_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","foo",null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","1foo","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","<foo>","INVALID_CHARACTER_ERR"
 dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: "http://example.com/","fo<o",null
 dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","fo<o",null
 dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: "http://example.com/","fo<o",null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","-foo","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/",".foo","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","f1oo",null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","foo1",null
 dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: "http://example.com/",":foo","INVALID_CHARACTER_ERR"
 dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/",":foo","INVALID_CHARACTER_ERR"
 dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: "http://example.com/",":foo","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","f:oo",null
 dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: "http://example.com/","f:o:o",null
 dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","f:o:o",null
 dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: "http://example.com/","f:o:o",null
@@ -839,45 +915,158 @@ dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document:
 dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: "http://example.com/","0:a",null
 dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","0:a",null
 dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: "http://example.com/","0:a",null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","a:_",null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","a:ெ",null
 dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: "http://example.com/","a:;",null
 dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","a:;",null
 dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: "http://example.com/","a:;",null
 dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: "http://example.com/","a:̀",null
 dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","a:̀",null
 dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: "http://example.com/","a:̀",null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","ெ:a",null
 dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: "http://example.com/","̀:a",null
 dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","̀:a",null
 dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: "http://example.com/","̀:a",null
 dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: "http://example.com/",";:a",null
 dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/",";:a",null
 dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: "http://example.com/",";:a",null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","a:aெ",null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","aெ:a",null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","xml:test","NAMESPACE_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","xmlns:test","NAMESPACE_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","test:xmlns",null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","xmlns","NAMESPACE_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","_:_",null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","_:h0",null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","_:test",null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","l_:_",null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","ns:_0",null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","ns:a0",null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","ns0:test",null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","a.b:c",null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","a-b:c",null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","xml",null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","XMLNS",null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","xmlfoo",null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","xml:foo","NAMESPACE_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","XML:foo",null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","xmlns:foo","NAMESPACE_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","XMLNS:foo",null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","xmlfoo:bar",null
 dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: "http://example.com/","prefix::local",null
 dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","prefix::local",null
 dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: "http://example.com/","prefix::local",null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","namespaceURI:{","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","namespaceURI:}","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","namespaceURI:~","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","namespaceURI:'","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","namespaceURI:!","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","namespaceURI:@","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","namespaceURI:#","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","namespaceURI:$","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","namespaceURI:%","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","namespaceURI:^","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","namespaceURI:&","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","namespaceURI:*","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","namespaceURI:(","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","namespaceURI:)","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","namespaceURI:+","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","namespaceURI:=","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","namespaceURI:[","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","namespaceURI:]","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","namespaceURI:\\\\","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","namespaceURI:/","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","namespaceURI:;","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","namespaceURI:`","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","namespaceURI:<","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","namespaceURI:>","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","namespaceURI:,","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","namespaceURI:a ","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","namespaceURI:\\"","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "/","foo",null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "/","1foo","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "/","f1oo",null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "/","foo1",null
 dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: "/",":foo","INVALID_CHARACTER_ERR"
 dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "/",":foo","INVALID_CHARACTER_ERR"
 dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: "/",":foo","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "/","f:oo",null
 dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: "/","foo:","INVALID_CHARACTER_ERR"
 dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "/","foo:","INVALID_CHARACTER_ERR"
 dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: "/","foo:","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "/","xml",null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "/","xmlns","NAMESPACE_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "/","xmlfoo",null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "/","xml:foo","NAMESPACE_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "/","xmlns:foo","NAMESPACE_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "/","xmlfoo:bar",null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://www.w3.org/XML/1998/namespace","foo",null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://www.w3.org/XML/1998/namespace","1foo","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://www.w3.org/XML/1998/namespace","f1oo",null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://www.w3.org/XML/1998/namespace","foo1",null
 dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: "http://www.w3.org/XML/1998/namespace",":foo","INVALID_CHARACTER_ERR"
 dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://www.w3.org/XML/1998/namespace",":foo","INVALID_CHARACTER_ERR"
 dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: "http://www.w3.org/XML/1998/namespace",":foo","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://www.w3.org/XML/1998/namespace","f:oo",null
 dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: "http://www.w3.org/XML/1998/namespace","foo:","INVALID_CHARACTER_ERR"
 dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://www.w3.org/XML/1998/namespace","foo:","INVALID_CHARACTER_ERR"
 dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: "http://www.w3.org/XML/1998/namespace","foo:","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://www.w3.org/XML/1998/namespace","xml",null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://www.w3.org/XML/1998/namespace","xmlns","NAMESPACE_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://www.w3.org/XML/1998/namespace","xmlfoo",null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://www.w3.org/XML/1998/namespace","xml:foo",null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://www.w3.org/XML/1998/namespace","xmlns:foo","NAMESPACE_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://www.w3.org/XML/1998/namespace","xmlfoo:bar",null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://www.w3.org/XML/1998/namespaces","xml:foo","NAMESPACE_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://www.w3.org/xml/1998/namespace","xml:foo","NAMESPACE_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://www.w3.org/2000/xmlns/","foo","NAMESPACE_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://www.w3.org/2000/xmlns/","1foo","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://www.w3.org/2000/xmlns/","f1oo","NAMESPACE_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://www.w3.org/2000/xmlns/","foo1","NAMESPACE_ERR"
 dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: "http://www.w3.org/2000/xmlns/",":foo","INVALID_CHARACTER_ERR"
 dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://www.w3.org/2000/xmlns/",":foo","INVALID_CHARACTER_ERR"
 dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: "http://www.w3.org/2000/xmlns/",":foo","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://www.w3.org/2000/xmlns/","f:oo","NAMESPACE_ERR"
 dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: "http://www.w3.org/2000/xmlns/","foo:","INVALID_CHARACTER_ERR"
 dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://www.w3.org/2000/xmlns/","foo:","INVALID_CHARACTER_ERR"
 dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: "http://www.w3.org/2000/xmlns/","foo:","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://www.w3.org/2000/xmlns/","xml","NAMESPACE_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://www.w3.org/2000/xmlns/","xmlns",null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://www.w3.org/2000/xmlns/","xmlfoo","NAMESPACE_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://www.w3.org/2000/xmlns/","xml:foo","NAMESPACE_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://www.w3.org/2000/xmlns/","xmlns:foo",null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://www.w3.org/2000/xmlns/","xmlfoo:bar","NAMESPACE_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://www.w3.org/2000/xmlns/","foo:xmlns","NAMESPACE_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "foo:","foo",null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "foo:","1foo","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "foo:","f1oo",null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "foo:","foo1",null
 dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: "foo:",":foo","INVALID_CHARACTER_ERR"
 dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "foo:",":foo","INVALID_CHARACTER_ERR"
 dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: "foo:",":foo","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "foo:","f:oo",null
 dom/nodes/Document-createElementNS.html: createElementNS test in HTML document: "foo:","foo:","INVALID_CHARACTER_ERR"
 dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "foo:","foo:","INVALID_CHARACTER_ERR"
 dom/nodes/Document-createElementNS.html: createElementNS test in XHTML document: "foo:","foo:","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "foo:","xml",null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "foo:","xmlns","NAMESPACE_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "foo:","xmlfoo",null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "foo:","xml:foo","NAMESPACE_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "foo:","xmlns:foo","NAMESPACE_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "foo:","xmlfoo:bar",null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "","","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: null,"","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: undefined,"","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/",null,null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://example.com/","","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "/",null,null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "/","","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://www.w3.org/XML/1998/namespace",null,null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://www.w3.org/XML/1998/namespace","","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://www.w3.org/2000/xmlns/",null,"NAMESPACE_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "http://www.w3.org/2000/xmlns/","","INVALID_CHARACTER_ERR"
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "foo:",null,null
+dom/nodes/Document-createElementNS.html: createElementNS test in XML document: "foo:","","INVALID_CHARACTER_ERR"
 dom/nodes/Document-createElementNS.html: Lower-case HTML element with a prefix
 dom/nodes/Document-createElementNS.html: Upper-case HTML element without a prefix
 dom/nodes/Document-createElementNS.html: Upper-case HTML element with a prefix
@@ -1083,24 +1272,8 @@ dom/nodes/Element-classlist.html: classList.replace("b", "\\ra") with attribute 
 dom/nodes/Element-classlist.html: classList.replace("b", "a\\r") with attribute value null (HTML node)
 dom/nodes/Element-classlist.html: classList.replace("b", " a") with attribute value null (HTML node)
 dom/nodes/Element-classlist.html: classList.replace("b", "a ") with attribute value null (HTML node)
-dom/nodes/Element-classlist.html: classList.replace("a", "a") with attribute value "a" (HTML node)
-dom/nodes/Element-classlist.html: classList.replace("a", "b") with attribute value "a" (HTML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "A") with attribute value "a b" (HTML node)
-dom/nodes/Element-classlist.html: classList.replace("a", "a") with attribute value "a a a  b" (HTML node)
-dom/nodes/Element-classlist.html: classList.replace("a", "b") with attribute value " a  \\f" (HTML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "d") with attribute value "a b c" (HTML node)
-dom/nodes/Element-classlist.html: classList.replace("c", "a") with attribute value "a b c" (HTML node)
-dom/nodes/Element-classlist.html: classList.replace("c", "a") with attribute value "c b a" (HTML node)
-dom/nodes/Element-classlist.html: classList.replace("a", "c") with attribute value "a b a" (HTML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "c") with attribute value "a b a" (HTML node)
-dom/nodes/Element-classlist.html: classList.replace("a", "c") with attribute value "   a  a b" (HTML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "c") with attribute value "   a  a b" (HTML node)
-dom/nodes/Element-classlist.html: classList.replace("a", "c") with attribute value "\\t\\n\\f\\r a\\t\\n\\f\\r b\\t\\n\\f\\r " (HTML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "c") with attribute value "\\t\\n\\f\\r a\\t\\n\\f\\r b\\t\\n\\f\\r " (HTML node)
 dom/nodes/Element-classlist.html: classList.replace(null, "b") with attribute value "a null" (HTML node)
-dom/nodes/Element-classlist.html: classList.replace("a", null) with attribute value "a b" (HTML node)
 dom/nodes/Element-classlist.html: classList.replace(undefined, "b") with attribute value "a undefined" (HTML node)
-dom/nodes/Element-classlist.html: classList.replace("a", undefined) with attribute value "a b" (HTML node)
 dom/nodes/Element-classlist.html: .supports() must throw TypeError (XHTML node)
 dom/nodes/Element-classlist.html: classList.item() when set to "a" (XHTML node)
 dom/nodes/Element-classlist.html: classList.item() when set to "aa AA aa" (XHTML node)
@@ -1139,24 +1312,8 @@ dom/nodes/Element-classlist.html: classList.replace("b", "\\ra") with attribute 
 dom/nodes/Element-classlist.html: classList.replace("b", "a\\r") with attribute value null (XHTML node)
 dom/nodes/Element-classlist.html: classList.replace("b", " a") with attribute value null (XHTML node)
 dom/nodes/Element-classlist.html: classList.replace("b", "a ") with attribute value null (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace("a", "a") with attribute value "a" (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace("a", "b") with attribute value "a" (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "A") with attribute value "a b" (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace("a", "a") with attribute value "a a a  b" (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace("a", "b") with attribute value " a  \\f" (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "d") with attribute value "a b c" (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace("c", "a") with attribute value "a b c" (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace("c", "a") with attribute value "c b a" (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace("a", "c") with attribute value "a b a" (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "c") with attribute value "a b a" (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace("a", "c") with attribute value "   a  a b" (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "c") with attribute value "   a  a b" (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace("a", "c") with attribute value "\\t\\n\\f\\r a\\t\\n\\f\\r b\\t\\n\\f\\r " (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "c") with attribute value "\\t\\n\\f\\r a\\t\\n\\f\\r b\\t\\n\\f\\r " (XHTML node)
 dom/nodes/Element-classlist.html: classList.replace(null, "b") with attribute value "a null" (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace("a", null) with attribute value "a b" (XHTML node)
 dom/nodes/Element-classlist.html: classList.replace(undefined, "b") with attribute value "a undefined" (XHTML node)
-dom/nodes/Element-classlist.html: classList.replace("a", undefined) with attribute value "a b" (XHTML node)
 dom/nodes/Element-classlist.html: .supports() must throw TypeError (MathML node)
 dom/nodes/Element-classlist.html: classList.item() when set to "a" (MathML node)
 dom/nodes/Element-classlist.html: classList.item() when set to "aa AA aa" (MathML node)
@@ -1195,24 +1352,8 @@ dom/nodes/Element-classlist.html: classList.replace("b", "\\ra") with attribute 
 dom/nodes/Element-classlist.html: classList.replace("b", "a\\r") with attribute value null (MathML node)
 dom/nodes/Element-classlist.html: classList.replace("b", " a") with attribute value null (MathML node)
 dom/nodes/Element-classlist.html: classList.replace("b", "a ") with attribute value null (MathML node)
-dom/nodes/Element-classlist.html: classList.replace("a", "a") with attribute value "a" (MathML node)
-dom/nodes/Element-classlist.html: classList.replace("a", "b") with attribute value "a" (MathML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "A") with attribute value "a b" (MathML node)
-dom/nodes/Element-classlist.html: classList.replace("a", "a") with attribute value "a a a  b" (MathML node)
-dom/nodes/Element-classlist.html: classList.replace("a", "b") with attribute value " a  \\f" (MathML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "d") with attribute value "a b c" (MathML node)
-dom/nodes/Element-classlist.html: classList.replace("c", "a") with attribute value "a b c" (MathML node)
-dom/nodes/Element-classlist.html: classList.replace("c", "a") with attribute value "c b a" (MathML node)
-dom/nodes/Element-classlist.html: classList.replace("a", "c") with attribute value "a b a" (MathML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "c") with attribute value "a b a" (MathML node)
-dom/nodes/Element-classlist.html: classList.replace("a", "c") with attribute value "   a  a b" (MathML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "c") with attribute value "   a  a b" (MathML node)
-dom/nodes/Element-classlist.html: classList.replace("a", "c") with attribute value "\\t\\n\\f\\r a\\t\\n\\f\\r b\\t\\n\\f\\r " (MathML node)
-dom/nodes/Element-classlist.html: classList.replace("b", "c") with attribute value "\\t\\n\\f\\r a\\t\\n\\f\\r b\\t\\n\\f\\r " (MathML node)
 dom/nodes/Element-classlist.html: classList.replace(null, "b") with attribute value "a null" (MathML node)
-dom/nodes/Element-classlist.html: classList.replace("a", null) with attribute value "a b" (MathML node)
 dom/nodes/Element-classlist.html: classList.replace(undefined, "b") with attribute value "a undefined" (MathML node)
-dom/nodes/Element-classlist.html: classList.replace("a", undefined) with attribute value "a b" (MathML node)
 dom/nodes/Element-classlist.html: .supports() must throw TypeError (XML node with null namespace)
 dom/nodes/Element-classlist.html: classList.item() when set to "a" (XML node with null namespace)
 dom/nodes/Element-classlist.html: classList.item() when set to "aa AA aa" (XML node with null namespace)
@@ -1251,24 +1392,8 @@ dom/nodes/Element-classlist.html: classList.replace("b", "\\ra") with attribute 
 dom/nodes/Element-classlist.html: classList.replace("b", "a\\r") with attribute value null (XML node with null namespace)
 dom/nodes/Element-classlist.html: classList.replace("b", " a") with attribute value null (XML node with null namespace)
 dom/nodes/Element-classlist.html: classList.replace("b", "a ") with attribute value null (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace("a", "a") with attribute value "a" (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace("a", "b") with attribute value "a" (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace("b", "A") with attribute value "a b" (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace("a", "a") with attribute value "a a a  b" (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace("a", "b") with attribute value " a  \\f" (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace("b", "d") with attribute value "a b c" (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace("c", "a") with attribute value "a b c" (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace("c", "a") with attribute value "c b a" (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace("a", "c") with attribute value "a b a" (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace("b", "c") with attribute value "a b a" (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace("a", "c") with attribute value "   a  a b" (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace("b", "c") with attribute value "   a  a b" (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace("a", "c") with attribute value "\\t\\n\\f\\r a\\t\\n\\f\\r b\\t\\n\\f\\r " (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace("b", "c") with attribute value "\\t\\n\\f\\r a\\t\\n\\f\\r b\\t\\n\\f\\r " (XML node with null namespace)
 dom/nodes/Element-classlist.html: classList.replace(null, "b") with attribute value "a null" (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace("a", null) with attribute value "a b" (XML node with null namespace)
 dom/nodes/Element-classlist.html: classList.replace(undefined, "b") with attribute value "a undefined" (XML node with null namespace)
-dom/nodes/Element-classlist.html: classList.replace("a", undefined) with attribute value "a b" (XML node with null namespace)
 dom/nodes/Element-classlist.html: .supports() must throw TypeError (foo node)
 dom/nodes/Element-classlist.html: classList.item() when set to "a" (foo node)
 dom/nodes/Element-classlist.html: classList.item() when set to "aa AA aa" (foo node)
@@ -1307,24 +1432,8 @@ dom/nodes/Element-classlist.html: classList.replace("b", "\\ra") with attribute 
 dom/nodes/Element-classlist.html: classList.replace("b", "a\\r") with attribute value null (foo node)
 dom/nodes/Element-classlist.html: classList.replace("b", " a") with attribute value null (foo node)
 dom/nodes/Element-classlist.html: classList.replace("b", "a ") with attribute value null (foo node)
-dom/nodes/Element-classlist.html: classList.replace("a", "a") with attribute value "a" (foo node)
-dom/nodes/Element-classlist.html: classList.replace("a", "b") with attribute value "a" (foo node)
-dom/nodes/Element-classlist.html: classList.replace("b", "A") with attribute value "a b" (foo node)
-dom/nodes/Element-classlist.html: classList.replace("a", "a") with attribute value "a a a  b" (foo node)
-dom/nodes/Element-classlist.html: classList.replace("a", "b") with attribute value " a  \\f" (foo node)
-dom/nodes/Element-classlist.html: classList.replace("b", "d") with attribute value "a b c" (foo node)
-dom/nodes/Element-classlist.html: classList.replace("c", "a") with attribute value "a b c" (foo node)
-dom/nodes/Element-classlist.html: classList.replace("c", "a") with attribute value "c b a" (foo node)
-dom/nodes/Element-classlist.html: classList.replace("a", "c") with attribute value "a b a" (foo node)
-dom/nodes/Element-classlist.html: classList.replace("b", "c") with attribute value "a b a" (foo node)
-dom/nodes/Element-classlist.html: classList.replace("a", "c") with attribute value "   a  a b" (foo node)
-dom/nodes/Element-classlist.html: classList.replace("b", "c") with attribute value "   a  a b" (foo node)
-dom/nodes/Element-classlist.html: classList.replace("a", "c") with attribute value "\\t\\n\\f\\r a\\t\\n\\f\\r b\\t\\n\\f\\r " (foo node)
-dom/nodes/Element-classlist.html: classList.replace("b", "c") with attribute value "\\t\\n\\f\\r a\\t\\n\\f\\r b\\t\\n\\f\\r " (foo node)
 dom/nodes/Element-classlist.html: classList.replace(null, "b") with attribute value "a null" (foo node)
-dom/nodes/Element-classlist.html: classList.replace("a", null) with attribute value "a b" (foo node)
 dom/nodes/Element-classlist.html: classList.replace(undefined, "b") with attribute value "a undefined" (foo node)
-dom/nodes/Element-classlist.html: classList.replace("a", undefined) with attribute value "a b" (foo node)
 dom/nodes/Element-closest.html: Element.closest with context node 'test11' and selector ':invalid'
 dom/nodes/Element-closest.html: Element.closest with context node 'test4' and selector 'div > :scope'
 dom/nodes/Element-closest.html: Element.closest with context node 'test4' and selector ':has(> :scope)'
@@ -1400,35 +1509,17 @@ dom/nodes/Element-webkitMatchesSelector.html: In-document Element.webkitMatchesS
 dom/nodes/Element-webkitMatchesSelector.html: In-document Element.webkitMatchesSelector: :lang pseudo-class selector, matching specified language with exact value (1) (with no refNodes): #pseudo-lang-div2:lang(fr)
 dom/nodes/Element-webkitMatchesSelector.html: In-document Element.webkitMatchesSelector: :lang pseudo-class selector, matching specified language with partial value (1) (with no refNodes): #pseudo-lang-div3:lang(en)
 dom/nodes/MutationObserver-attributes.html
-dom/nodes/MutationObserver-callback-arguments.html
-dom/nodes/MutationObserver-callback-order.window.html
-dom/nodes/MutationObserver-callback-tricky.html
+dom/nodes/MutationObserver-callback-order.window.html: Mutation observers are notified in the order they were created
 dom/nodes/MutationObserver-characterData.html
 dom/nodes/MutationObserver-childList.html
 dom/nodes/MutationObserver-cross-realm-callback-report-exception.html
-dom/nodes/MutationObserver-disconnect.html
 dom/nodes/MutationObserver-document.html: parser insertion mutations
 dom/nodes/MutationObserver-document.html: parser script insertion mutation
 dom/nodes/MutationObserver-document.html: removal of parent during parsing
-dom/nodes/MutationObserver-inner-outer.html
-dom/nodes/MutationObserver-overlapping-registrations.html
-dom/nodes/MutationObserver-sanity.html
-dom/nodes/MutationObserver-takeRecords.html: All records present
+dom/nodes/MutationObserver-inner-outer.html: outerHTML mutation
 dom/nodes/MutationObserver-textContent.html
-dom/nodes/MutationObserver-transient-registered-observers.window.html: Mutations in a removed subtree are observed until mutation observers are notified
-dom/nodes/MutationObserver-transient-registered-observers.window.html: Attribute mutations in a removed subtree are observed until mutation observers are notified
-dom/nodes/MutationObserver-transient-registered-observers.window.html: Mutations in a subtree removed by replaceChildren() are observed until mutation observers are notified
-dom/nodes/MutationObserver-transient-registered-observers.window.html: takeRecords() does not stop observing a removed subtree
-dom/nodes/MutationObserver-transient-registered-observers.window.html: A removed subtree is no longer observed after mutation observers are notified
-dom/nodes/MutationObserver-transient-registered-observers.window.html: A removed subtree is no longer observed after mutation observers are notified, even if the callback was not invoked
-dom/nodes/MutationObserver-transient-registered-observers.window.html: A subtree removed from a removed subtree is no longer observed after mutation observers are notified
-dom/nodes/MutationObserver-transient-registered-observers.window.html: Removing a node from an observed subtree queues the mutation observer microtask
-dom/nodes/MutationObserver-transient-registered-observers.window.html: Removing a text node from an observed subtree queues the mutation observer microtask
-dom/nodes/MutationObserver-transient-registered-observers.window.html: Character data mutations of a removed text node are observed until mutation observers are notified
-dom/nodes/MutationObserver-transient-registered-observers.window.html: disconnect() does not affect another observer observing a removed subtree
 dom/nodes/MutationObserver-transient-registered-observers.window.html: observe() stops observing a removed subtree through the target, but not through other targets
 dom/nodes/MutationObserver-transient-registered-observers.window.html: observe() stops observing subtrees removed from a removed subtree
-dom/nodes/MutationObserver-transient-registered-observers.window.html: observe() on a node in a removed subtree keeps observing it after mutation observers are notified
 dom/nodes/MutationObserver-xml-parser.xhtml: XML parser queues a mutation record for each inserted node
 dom/nodes/Node-appendChild-cereactions-vs-script.window.html: Custom element reactions follow script execution
 dom/nodes/Node-appendChild.html: Appending a document
@@ -1477,7 +1568,6 @@ dom/nodes/Node-cloneNode.html: implementation.createDocument
 dom/nodes/Node-cloneNode.html: implementation.createHTMLDocument
 dom/nodes/Node-cloneNode.html: Node with custom prototype
 dom/nodes/Node-compareDocumentPosition.html
-dom/nodes/Node-constants.html
 dom/nodes/Node-contains.html
 dom/nodes/Node-insertBefore.html: Should check the 'parent' type before checking whether 'child' is a child of 'parent'
 dom/nodes/Node-insertBefore.html: Calling insertBefore with second argument missing, or other than Node, null, or undefined, must throw TypeError.
@@ -2006,19 +2096,17 @@ dom/nodes/getElementsByClassName-whitespace-class-names.html: Passing a IDEOGRAP
 dom/nodes/insert-adjacent.html: invalid object argument insertAdjacentElement
 dom/nodes/insertion-removing-steps/Node-append-meta-referrer-and-script-from-fragment.html: <meta name=referrer> gets processed and applied in the post-insertion steps
 dom/nodes/insertion-removing-steps/Node-appendChild-script-and-custom-from-fragment.html: An earlier-inserted script can upgrade a later-inserted custom element, whose upgrading is synchronously observable to the script, since DOM insertion has been completed by the time it runs
-dom/nodes/insertion-removing-steps/Node-appendChild-script-and-default-style-meta-from-fragment.html
+dom/nodes/insertion-removing-steps/Node-appendChild-script-and-default-style-meta-from-fragment.html: Inserting <meta> that uses alternate stylesheets, applies the style during DOM post-insertion steps
 dom/nodes/insertion-removing-steps/Node-appendChild-script-and-iframe.html: A script inserted atomically before an iframe (using a div) does not observe the iframe's contentWindow, since the 'script running' and 'iframe setup' both happen in order, after DOM insertion completes
 dom/nodes/insertion-removing-steps/Node-appendChild-script-and-iframe.html: A script inserted atomically before an iframe (using a DocumentFragment) does not observe the iframe's contentWindow, since the 'script running' and 'iframe setup' both happen in order, after DOM insertion completes
 dom/nodes/insertion-removing-steps/Node-appendChild-script-and-iframe.html: A script inserted atomically before an iframe (using a append() with multiple arguments) does not observe the iframe's contentWindow, since the 'script running' and 'iframe setup' both happen in order, after DOM insertion completes
-dom/nodes/insertion-removing-steps/Node-appendChild-script-in-script.html
-dom/nodes/insertion-removing-steps/Node-appendChild-script-with-mutation-observer-takeRecords.html: An inserted script should be able to observe its own mutation record with takeRecords
+dom/nodes/insertion-removing-steps/Node-appendChild-script-in-script.html: An outer script whose preparation/execution gets triggered by the insertion of a 'nested'/'inner' script, executes *before* the inner script executes
 dom/nodes/insertion-removing-steps/Node-appendChild-text-in-script.html: Node.appendChild: inserting two text nodes in an empty script
 dom/nodes/insertion-removing-steps/Node-appendChild-three-scripts-from-fragment.html: Node.appendChild: inserting three scripts from a document fragment
 dom/nodes/insertion-removing-steps/Node-appendChild-three-scripts.html: Node.appendChild: inserting three scripts from a div
 dom/nodes/insertion-removing-steps/change-event.window.html
 dom/nodes/insertion-removing-steps/frame-post-connection-steps.html
 dom/nodes/insertion-removing-steps/insertion-removing-steps-iframe.window.html: Insertion steps: load event fires synchronously *after* iframe DOM insertion, as part of the iframe element's insertion steps
-dom/nodes/insertion-removing-steps/insertion-removing-steps-iframe.window.html: Removing steps (innerHTML): script does not run synchronously during iframe destruction
 dom/nodes/insertion-removing-steps/insertion-removing-steps-iframe.window.html: Removing steps (replaceChildren): script does not run synchronously during iframe destruction
 dom/nodes/live-collections-batched-mutations.window.html
 dom/nodes/moveBefore/Node-moveBefore.html: If node is a host-including inclusive ancestor of parent, then throw a HierarchyRequestError DOMException.
@@ -2894,10 +2982,7 @@ dom/nodes/processing-instruction-attributes.html: Processing instruction attribu
 dom/nodes/processing-instruction-attributes.html: U+0000 NULL in processing instruction data is replaced with U+FFFD in HTML parser
 dom/nodes/processing-instruction-attributes.html: U+0000 NULL in processing instruction data invalidates pseudo-attributes from html-dom
 dom/nodes/processing-instruction-attributes.html: U+0000 NULL in processing instruction data invalidates pseudo-attributes from xml-dom
-dom/nodes/query-target-in-load-event.html
-dom/nodes/querySelector-empty-id.html: querySelector attribute matching empty id
-dom/nodes/querySelector-id-nth-child.html: querySelector matching #id + constant nth-child()
+dom/nodes/query-target-in-load-event.html: document.querySelector(":target") must work when called in the window.load event
 dom/nodes/remove-and-adopt-thcrash.html: Check that removing a node and then adopting its parent into a different window/document doesn't crash.
-dom/nodes/remove-next-sibling-during-replace-with.html: remove-next-sibling-during-replace-with
 dom/nodes/remove-unscopable.html
 dom/nodes/rootNode.html
