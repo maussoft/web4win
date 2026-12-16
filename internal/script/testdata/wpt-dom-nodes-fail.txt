@@ -379,6 +379,9 @@ dom/nodes/Node-removeChild.html: Calling removeChild on a text from a frame docu
 dom/nodes/Node-removeChild.html: Passing a detached comment from a frame document to removeChild should not affect it.
 dom/nodes/Node-removeChild.html: Passing a non-detached comment from a frame document to removeChild should not affect it.
 dom/nodes/Node-removeChild.html: Calling removeChild on a comment from a frame document with no children should throw NOT_FOUND_ERR.
+dom/nodes/NodeList-static-length-getter-tampered-1.html
+dom/nodes/NodeList-static-length-getter-tampered-2.html
+dom/nodes/NodeList-static-length-getter-tampered-3.html
 dom/nodes/ParentNode-querySelector-escapes.html: "\\ud83dsurrogateFirst" should never match with "#\\\\d83d surrogateFirst"
 dom/nodes/ParentNode-querySelector-escapes.html: "surrogateSecond\\udd11" should never match with "#surrogateSecond\\\\dd11"
 dom/nodes/ParentNode-querySelector-escapes.html: " " should match with "# "
@@ -411,35 +414,6 @@ dom/nodes/insertion-removing-steps/Node-appendChild-script-and-iframe.html: A sc
 dom/nodes/insertion-removing-steps/change-event.window.html
 dom/nodes/insertion-removing-steps/frame-post-connection-steps.html
 dom/nodes/insertion-removing-steps/insertion-removing-steps-iframe.window.html: Insertion steps: load event fires synchronously *after* iframe DOM insertion, as part of the iframe element's insertion steps
-dom/nodes/moveBefore/Node-moveBefore.html: If node is a host-including inclusive ancestor of parent, then throw a HierarchyRequestError DOMException.
-dom/nodes/moveBefore/Node-moveBefore.html: If node is not a DocumentFragment, DocumentType, Element, Text, ProcessingInstruction, or Comment node, then throw a HierarchyRequestError DOMException.
-dom/nodes/moveBefore/Node-moveBefore.html: If node is a Text node and parent is a document, then throw a HierarchyRequestError DOMException.
-dom/nodes/moveBefore/Node-moveBefore.html: If node is a doctype and parent is not a document, then throw a HierarchyRequestError DOMException.
-dom/nodes/moveBefore/Node-moveBefore.html: If node is a DocumentFragment with multiple elements and parent is a document, then throw a HierarchyRequestError DOMException.
-dom/nodes/moveBefore/Node-moveBefore.html: If node is a DocumentFragment with an element and parent is a document with another element, then throw a HierarchyRequestError DOMException.
-dom/nodes/moveBefore/Node-moveBefore.html: If node is an Element and parent is a document with another element, then throw a HierarchyRequestError DOMException.
-dom/nodes/moveBefore/Node-moveBefore.html: If node is a doctype and parent is a document with another doctype, then throw a HierarchyRequestError DOMException.
-dom/nodes/moveBefore/Node-moveBefore.html: If node is a doctype and parent is a document with an element, then throw a HierarchyRequestError DOMException.
-dom/nodes/moveBefore/Node-moveBefore.html: moveBefore() on disconnected parent throws a HierarchyRequestError
-dom/nodes/moveBefore/Node-moveBefore.html: moveBefore() with disconnected target node throws a HierarchyRequestError
-dom/nodes/moveBefore/Node-moveBefore.html: moveBefore() on a cross-document target node throws a HierarchyRequestError
-dom/nodes/moveBefore/Node-moveBefore.html: moveBefore() into a Document throws a HierarchyRequestError
-dom/nodes/moveBefore/Node-moveBefore.html: moveBefore() CharacterData into a Document
-dom/nodes/moveBefore/Node-moveBefore.html: moveBefore() with node being an inclusive ancestor of parent throws a HierarchyRequestError
-dom/nodes/moveBefore/Node-moveBefore.html: moveBefore() with a non-{Element, CharacterData} throws a HierarchyRequestError
-dom/nodes/moveBefore/Node-moveBefore.html: moveBefore with an Element or CharacterData succeeds
-dom/nodes/moveBefore/Node-moveBefore.html: moveBefore on a paragraph's Text node child
-dom/nodes/moveBefore/Node-moveBefore.html: moveBefore with reference child whose parent is NOT the destination parent (context node) throws a NotFoundError.
-dom/nodes/moveBefore/Node-moveBefore.html: moveBefore() returns undefined
-dom/nodes/moveBefore/Node-moveBefore.html: Moving a node before itself should not move the node
-dom/nodes/moveBefore/Node-moveBefore.html: Moving a node from a disconnected container to a disconnected new parent without a shared ancestor throws a HIERARCHY_REQUEST_ERR
-dom/nodes/moveBefore/Node-moveBefore.html: Moving a node from a disconnected container to a disconnected new parent in the same tree succeeds
-dom/nodes/moveBefore/Node-moveBefore.html: Moving a node from a disconnected container to a disconnected new parent in the same tree succeeds,also across shadow-roots
-dom/nodes/moveBefore/Node-moveBefore.html: Moving a node from disconnected->connected throws a HIERARCHY_REQUEST_ERR
-dom/nodes/moveBefore/Node-moveBefore.html: Moving a node from connected->disconnected throws a HIERARCHY_REQUEST_ERR
-dom/nodes/moveBefore/Node-moveBefore.html: No custom element callbacks are run during disconnected moveBefore()
-dom/nodes/moveBefore/Node-moveBefore.html: Invalid node hierarchy with null old parent does not crash
-dom/nodes/moveBefore/Node-moveBefore.html: Move disconnected iframe does not crash
 dom/nodes/moveBefore/active-style-update.html
 dom/nodes/moveBefore/child-style-preserve.html: child-style-preserve
 dom/nodes/moveBefore/continue-css-animation-left.html
@@ -455,56 +429,54 @@ dom/nodes/moveBefore/css-transition-to-disconnected-document.html: Moving an ele
 dom/nodes/moveBefore/css-transition-trigger.html: Node.moveBefore should trigger CSS transition state (left) if needed
 dom/nodes/moveBefore/custom-element-move-reactions.html
 dom/nodes/moveBefore/dialog-moveBefore-shadow-root.html
-dom/nodes/moveBefore/fieldset-child-blur-event.html: The 'blur' event is not fired on children of HTMLFieldSetElement during moveBefore()
-dom/nodes/moveBefore/fieldset-child-date-input-blur-event.html: Neither 'blur' nor 'focusout' is fired on a focused <input type=date> child of HTMLFieldSetElement during moveBefore()
-dom/nodes/moveBefore/fire-focusin-focusout.html
-dom/nodes/moveBefore/focus-preserve.html
+dom/nodes/moveBefore/fire-focusin-focusout.html: Don't fire focusin/out when reparenting an element that has focus within
+dom/nodes/moveBefore/fire-focusin-focusout.html: Don't fire focusin/out when moving to the same parent
+dom/nodes/moveBefore/fire-focusin-focusout.html: Don't fire focusin and then correct when moving to an inert subtree
+dom/nodes/moveBefore/fire-focusin-focusout.html: Don't fire focusin and then correct when moving to a tree that is made inert using style
+dom/nodes/moveBefore/focus-preserve.html: moveBefore() preserves focus and a backward selection in a text input
+dom/nodes/moveBefore/focus-preserve.html: Focus is fixed up after moveBefore() moves the focused element into an inert subtree
+dom/nodes/moveBefore/focus-preserve.html: Focus is fixed up after moveBefore() moves the focused element into a hidden parent
+dom/nodes/moveBefore/focus-preserve.html: Focus is fixed up after moveBefore() moves an ancestor of the focused element into a hidden parent
 dom/nodes/moveBefore/focus-within.html
 dom/nodes/moveBefore/form-associated-custom-element-reset.html
 dom/nodes/moveBefore/fullscreen-preserve.html: Document#fullscreenElement
 dom/nodes/moveBefore/hover-style-update.html
 dom/nodes/moveBefore/iframe-document-preserve.window.html
-dom/nodes/moveBefore/listed-form-element-reset.html
+dom/nodes/moveBefore/listed-form-element-reset.html: Moving a non-form ID match updates form owners in a shadow tree
+dom/nodes/moveBefore/listed-form-element-reset.html: Moving an ancestor of an ID match across a shadow boundary updates form owners in both trees
+dom/nodes/moveBefore/listed-form-element-reset.html: Moving an input without an ID across a shadow boundary resets its form owner
+dom/nodes/moveBefore/listed-form-element-reset.html: Moving an ancestor without an ID across a shadow boundary resets a descendant input's form owner
 dom/nodes/moveBefore/live-range-updates.html
 dom/nodes/moveBefore/modal-dialog.html: when reparenting a modal dialog, the dialog should stay modal
-dom/nodes/moveBefore/moveBefore-child-list-selector-invalidation.html
 dom/nodes/moveBefore/moveBefore-custom-element-registry.html
-dom/nodes/moveBefore/moveBefore-dir.html: moveBefore() correctly updates the computed dir for moved nodes
-dom/nodes/moveBefore/moveBefore-disconnected-id-map.html
 dom/nodes/moveBefore/moveBefore-from-light-to-shadow.html: moveBefore-from-light-to-shadow
-dom/nodes/moveBefore/moveBefore-id-map.html
+dom/nodes/moveBefore/moveBefore-id-map.html: moveBefore() correctly updates window map when moving id-mapped element into shadow root
 dom/nodes/moveBefore/moveBefore-image-map.html
 dom/nodes/moveBefore/moveBefore-into-display-none.html: moveBefore() into a display: none parent stops rendering the moved node
-dom/nodes/moveBefore/moveBefore-lang.html: moveBefore() correctly updates the computed lang for moved nodes
-dom/nodes/moveBefore/moveBefore-name-map.html
-dom/nodes/moveBefore/moveBefore-nodeiterator.html: moveBefore() runs NodeIterator pre-remove steps
-dom/nodes/moveBefore/moveBefore-optgroup.html
-dom/nodes/moveBefore/moveBefore-option-recalc-style.html: moveBefore() of an option element between two selects
-dom/nodes/moveBefore/moveBefore-radio-groups.html
-dom/nodes/moveBefore/moveBefore-selector-matching.html: moveBefore() should invalidate target when descendant selector changes
-dom/nodes/moveBefore/moveBefore-shadow-boundary-id-change.html
-dom/nodes/moveBefore/moveBefore-shadow-host-id-map.html
+dom/nodes/moveBefore/moveBefore-name-map.html: moveBefore() correctly updates window map
+dom/nodes/moveBefore/moveBefore-name-map.html: moveBefore() correctly updates name map ordering in document
+dom/nodes/moveBefore/moveBefore-radio-groups.html: Required radio group validity is updated when the checked radio moves to another tree
+dom/nodes/moveBefore/moveBefore-radio-groups.html: A required radio moved into a group with a checked radio matches :valid
+dom/nodes/moveBefore/moveBefore-radio-groups.html: A required radio moved into a group without a checked radio matches :invalid
+dom/nodes/moveBefore/moveBefore-shadow-boundary-id-change.html: Changing the id of an element moved out of a shadow root updates the document's id and name maps
 dom/nodes/moveBefore/moveBefore-shadow-inside.html: moveBefore-shadow-inside
-dom/nodes/moveBefore/moveBefore-shadow-root.html
+dom/nodes/moveBefore/moveBefore-shadow-root.html: moveBefore() into ShadowRoot, shadow host, and <slot> invalidates style and detaches unslotted elements
+dom/nodes/moveBefore/moveBefore-shadow-root.html: moveBefore() preserves active fallback state and invalidates style across same-task slot roundtrips
+dom/nodes/moveBefore/moveBefore-shadow-root.html: moveBefore() of a subtree across trees detaches assigned nodes only for slots in the source TreeScope
+dom/nodes/moveBefore/moveBefore-shadow-root.html: moveBefore() of <slot> within the same shadow tree preserves state on the slot, fallback content, and assigned nodes
 dom/nodes/moveBefore/moveBefore-size-query.html: moveBefore() between different size containers invalidates target
-dom/nodes/moveBefore/mutation-observer-moved-subtree.window.html: A subtree moved out of an observed subtree by moveBefore() is observed until mutation observers are notified
-dom/nodes/moveBefore/mutation-observer.html
 dom/nodes/moveBefore/nonce.html: Element nonce content attribute is not cleared after move
-dom/nodes/moveBefore/object-crash-regression.html: Moving an object element does not crash
 dom/nodes/moveBefore/pointer-events.html: Pointer capture should not be released when moving
 dom/nodes/moveBefore/popover-preserve.html: when reparenting an open popover, it shouldn't be closed automatically
-dom/nodes/moveBefore/preserve-render-blocking-script.html
-dom/nodes/moveBefore/preserve-render-blocking-style.html
+dom/nodes/moveBefore/preserve-render-blocking-style.html: A moved script should keep its render-blocking state
 dom/nodes/moveBefore/relevant-mutations.html
 dom/nodes/moveBefore/role-updates-after-move.html: header elements role should become sectionheader when moved into a section
-dom/nodes/moveBefore/script-move-before.html
+dom/nodes/moveBefore/script-move-before.html: Synchronous script execution in HTMLScriptElement during moveBefore should be blocked
 dom/nodes/moveBefore/select-option-optgroup.html
 dom/nodes/moveBefore/selection-preserve.html
 dom/nodes/moveBefore/slotchange-events.html
-dom/nodes/moveBefore/style-applies.html: Moving a style inside the document should not affect whether it's applied
 dom/nodes/moveBefore/stylesheet-cascade-order.html
 dom/nodes/moveBefore/stylesheet-no-refetch.html
-dom/nodes/moveBefore/throws-exception.html: moveBefore() on a cross-document target node
 dom/nodes/namespaced-attribute-mutations.html: change a namespaced style attribute preserves HTML inline style
 dom/nodes/namespaced-attribute-mutations.html: replace a namespaced style attribute preserves HTML inline style
 dom/nodes/namespaced-attribute-mutations.html: change a namespaced style attribute preserves SVG inline style

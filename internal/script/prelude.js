@@ -1171,6 +1171,27 @@
     replaceChildren(...args) {
       N.replaceAll(this[H], h(nodesOf(args)));
     },
+    moveBefore(node, child) {
+      // The checks of "move" in the DOM standard; the move itself is a
+      // removal and an insertion.
+      needArgs(arguments, 2);
+      if (!(node instanceof Node)) throw new TypeError('moveBefore needs a node');
+      if (child !== null && !(child instanceof Node)) throw new TypeError('the reference child is not a node');
+      const hierarchy = (msg) => new DOMException(msg, 'HierarchyRequestError');
+      if (this.getRootNode({ composed: true }) !== node.getRootNode({ composed: true })) throw hierarchy('the node is in another tree');
+      for (let x = this; x; x = x.parentNode || (x instanceof ShadowRoot ? x.host : null)) if (x === node) throw hierarchy('the node would contain itself');
+      if (child !== null && child.parentNode !== this) throw new DOMException('the reference node is not a child', 'NotFoundError');
+      if (node.nodeType !== 1 && !(node instanceof CharacterData)) throw hierarchy('only elements and character data move');
+      if (this.nodeType === 9) {
+        if (node.nodeType === 3) throw hierarchy('a document cannot hold text');
+        if (node.nodeType === 1) {
+          let doctypeAfter = false;
+          for (let k = child; k; k = k.nextSibling) if (k.nodeType === 10) doctypeAfter = true;
+          if (this.documentElement || doctypeAfter) throw hierarchy('a document has one element, after its doctype');
+        }
+      }
+      this.insertBefore(node, child === node ? node.nextSibling : child);
+    },
     querySelector(s) {
       needArgs(arguments, 1);
       return N.query(this[H], String(s), true);
