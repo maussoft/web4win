@@ -1304,8 +1304,17 @@ func (l *layouter) tableRows(t *Box) {
 	t.capBottom = captions(true, below) - below
 	t.h = max(0, end-t.y+t.capBottom)
 	if len(g.rows) > 0 && len(g.cells[0]) > 0 {
-		c := g.cells[0][0]
-		t.baseline, t.hasBase = c.baseline, c.hasBase
+		// The baseline of the first row: that of its cells aligned on
+		// it (CSS 2.1 17.5.3, CSS Tables 3).
+		t.hasBase = false
+		if base := rowBases[0]; base >= 0 {
+			for _, c := range g.cells[0] {
+				if c != nil && isBaselineCell(c) {
+					t.baseline, t.hasBase = c.y-c.p[0]-c.b[0]+base, true
+					break
+				}
+			}
+		}
 		t.synthBase = !t.hasBase
 		if !t.hasBase {
 			// Without a line in the first row, its baseline is at the
