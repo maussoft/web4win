@@ -730,6 +730,8 @@
       return c;
     }
     insertBefore(c, ref) {
+      needArgs(arguments, 2);
+      if (ref !== null && ref !== undefined && !(ref instanceof Node)) throw new TypeError('the reference child is not a node');
       N.insert(this[H], h(c), ref ? h(ref) : null);
       return c;
     }
@@ -739,7 +741,8 @@
       return c;
     }
     replaceChild(c, old) {
-      if (N.parent(h(old)) !== this) throw new DOMException('the node is not a child', 'NotFoundError');
+      if (!(c instanceof Node) || !(old instanceof Node)) throw new TypeError('replaceChild takes nodes');
+      checkReplace(this, c, old);
       if (c === old) return old;
       const next = old.nextSibling === c ? c.nextSibling : old.nextSibling;
       N.remove(old[H]);
@@ -879,6 +882,34 @@
     Object.defineProperty(Node.prototype, k, c);
   }
 
+  // checkReplace throws when parent cannot have child replaced by node,
+  // in the order of the DOM standard.
+  const checkReplace = (parent, node, child) => {
+    const hre = (m) => new DOMException(m, 'HierarchyRequestError');
+    const pt = parent.nodeType, nt = node.nodeType;
+    if (pt !== 1 && pt !== 9 && pt !== 11) throw hre('the parent cannot have children');
+    for (let a = parent; a; a = a.parentNode) if (a === node) throw hre('the node is an ancestor of the parent');
+    if (child.parentNode !== parent) throw new DOMException('the node is not a child', 'NotFoundError');
+    if (![1, 3, 4, 7, 8, 10, 11].includes(nt)) throw hre('the node cannot be a child');
+    if ((nt === 3 && pt === 9) || (nt === 10 && pt !== 9)) throw hre('the node cannot be a child here');
+    if (pt !== 9) return;
+    const kids = Array.from(parent.childNodes);
+    const after = kids.slice(kids.indexOf(child) + 1), before = kids.slice(0, kids.indexOf(child));
+    const otherElement = kids.some((k) => k.nodeType === 1 && k !== child);
+    if (nt === 11) {
+      const fk = Array.from(node.childNodes);
+      const els = fk.filter((k) => k.nodeType === 1).length;
+      if (els > 1 || fk.some((k) => k.nodeType === 3)) throw hre('a document has one element and no text');
+      if (els === 1 && (otherElement || after.some((k) => k.nodeType === 10))) throw hre('a document has one element, after its doctype');
+    } else if (nt === 1) {
+      if (otherElement || after.some((k) => k.nodeType === 10)) throw hre('a document has one element, after its doctype');
+    } else if (nt === 10) {
+      if (kids.some((k) => k.nodeType === 10 && k !== child) || before.some((k) => k.nodeType === 1)) throw hre('a document has one doctype, before its element');
+    }
+  };
+  const needArgs = (args, n) => {
+    if (args.length < n) throw new TypeError(n + ' arguments are needed, ' + args.length + ' given');
+  };
   const nodesOf = (args) => {
     if (args.length === 1 && args[0] && args[0][H] !== undefined) return args[0];
     const f = document.createDocumentFragment();
@@ -983,20 +1014,26 @@
     get length() {
       return this.data.length;
     }
+    // The offsets and counts are unsigned longs of Web IDL.
     appendData(s) {
+      needArgs(arguments, 1);
       N.replaceData(this[H], N.length(this[H]), 0, String(s));
     }
     substringData(o, c) {
-      return N.substring(this[H], o, c);
+      needArgs(arguments, 2);
+      return N.substring(this[H], o >>> 0, c >>> 0);
     }
     insertData(o, s) {
-      N.replaceData(this[H], o, 0, String(s));
+      needArgs(arguments, 2);
+      N.replaceData(this[H], o >>> 0, 0, String(s));
     }
     deleteData(o, c) {
-      N.replaceData(this[H], o, c, '');
+      needArgs(arguments, 2);
+      N.replaceData(this[H], o >>> 0, c >>> 0, '');
     }
     replaceData(o, c, s) {
-      N.replaceData(this[H], o, c, String(s));
+      needArgs(arguments, 3);
+      N.replaceData(this[H], o >>> 0, c >>> 0, String(s));
     }
     get nextElementSibling() {
       return elementSibling(this, true);
