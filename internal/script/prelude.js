@@ -45,7 +45,7 @@
         message = 'Uncaught exception';
       }
       const ev = new ErrorEvent('error', { cancelable: true, message, error: e });
-      ev.isTrusted = true;
+      ev._trusted = true;
       dispatch(g, ev);
     } catch (_) {
     } finally {
@@ -90,9 +90,16 @@
 
   // ---- events ----
 
+  // The flags of an event are hidden fields: _stop and _stopNow for
+  // stopping propagation, _init when it is initialized, _dispatching while
+  // it is dispatched, _passive in a passive listener and _trusted.
+  const isTrusted = function () {
+    return !!this._trusted;
+  };
   class Event {
     constructor(type, init) {
       if (arguments.length === 0) throw new TypeError('Event needs a type');
+      if (init !== undefined && init !== null && typeof init !== 'object' && typeof init !== 'function') throw new TypeError('the event init is not an object');
       init = init || {};
       this.type = String(type);
       this.bubbles = !!init.bubbles;
@@ -102,11 +109,15 @@
       this.target = null;
       this.currentTarget = null;
       this.eventPhase = 0;
-      this.isTrusted = false;
+      Object.defineProperty(this, 'isTrusted', { get: isTrusted, enumerable: true });
       this.timeStamp = N.now();
       hidden(this, '_stop', false);
       hidden(this, '_stopNow', false);
       hidden(this, '_path', []);
+      hidden(this, '_init', true);
+      hidden(this, '_dispatching', false);
+      hidden(this, '_passive', false);
+      hidden(this, '_trusted', false);
     }
     preventDefault() {
       if (this.cancelable && !this._passive) this.defaultPrevented = true;
@@ -130,21 +141,28 @@
       this._stop = this._stopNow = true;
     }
     composedPath() {
-      return this._path.slice();
+      return this._dispatching ? this._path.slice() : [];
     }
     get srcElement() {
       return this.target;
     }
     initEvent(type, bubbles, cancelable) {
+      if (arguments.length === 0) throw new TypeError('initEvent needs a type');
+      if (this._dispatching) return;
+      this._init = true;
+      this._stop = this._stopNow = false;
+      this.defaultPrevented = false;
+      this._trusted = false;
+      this.target = null;
       this.type = String(type);
       this.bubbles = !!bubbles;
       this.cancelable = !!cancelable;
     }
   }
-  Event.NONE = 0;
-  Event.CAPTURING_PHASE = 1;
-  Event.AT_TARGET = 2;
-  Event.BUBBLING_PHASE = 3;
+  for (const [k, v] of [['NONE', 0], ['CAPTURING_PHASE', 1], ['AT_TARGET', 2], ['BUBBLING_PHASE', 3]]) {
+    Object.defineProperty(Event, k, { value: v, enumerable: true });
+    Object.defineProperty(Event.prototype, k, { value: v, enumerable: true });
+  }
   const copy = (ev, init, keys) => {
     init = init || {};
     for (const k in keys) ev[k] = init[k] !== undefined ? init[k] : keys[k];
@@ -156,6 +174,7 @@
       copy(this, init, { detail: 0, view: null, which: 0 });
     }
     initUIEvent(type, bubbles, cancelable, view, detail) {
+      if (this._dispatching) return;
       this.initEvent(type, bubbles, cancelable);
       this.view = view === undefined ? null : view;
       this.detail = detail | 0;
@@ -189,6 +208,7 @@
       return !!this[{ Control: 'ctrlKey', Shift: 'shiftKey', Alt: 'altKey', Meta: 'metaKey' }[k]];
     }
     initMouseEvent(type, bubbles, cancelable, view, detail, screenX, screenY, clientX, clientY, ctrlKey, altKey, shiftKey, metaKey, button, relatedTarget) {
+      if (this._dispatching) return;
       this.initUIEvent(type, bubbles, cancelable, view, detail);
       Object.assign(this, { screenX: screenX | 0, screenY: screenY | 0, clientX: clientX | 0, clientY: clientY | 0, ctrlKey: !!ctrlKey, altKey: !!altKey, shiftKey: !!shiftKey, metaKey: !!metaKey, button: button | 0, relatedTarget: relatedTarget || null });
     }
@@ -213,6 +233,11 @@
     getModifierState(k) {
       return MouseEvent.prototype.getModifierState.call(this, k);
     }
+    initKeyboardEvent(type, bubbles, cancelable, view, key, location, ctrlKey, altKey, shiftKey, metaKey) {
+      if (this._dispatching) return;
+      this.initUIEvent(type, bubbles, cancelable, view, 0);
+      Object.assign(this, { key: key === undefined ? '' : String(key), location: location >>> 0, ctrlKey: !!ctrlKey, altKey: !!altKey, shiftKey: !!shiftKey, metaKey: !!metaKey });
+    }
   }
   class FocusEvent extends UIEvent {
     constructor(type, init) {
@@ -232,8 +257,10 @@
       this.detail = init && init.detail !== undefined ? init.detail : null;
     }
     initCustomEvent(type, bubbles, cancelable, detail) {
+      if (arguments.length === 0) throw new TypeError('initCustomEvent needs a type');
+      if (this._dispatching) return;
       this.initEvent(type, bubbles, cancelable);
-      this.detail = detail;
+      this.detail = detail === undefined ? null : detail;
     }
   }
   const simpleEvent = (keys) =>
@@ -263,22 +290,24 @@
   const eventTarget = {
     addEventListener(type, fn, opts) {
       if (this === undefined || this === null) return g.addEventListener(type, fn, opts);
+      const isObj = opts !== null && (typeof opts === 'object' || typeof opts === 'function');
+      const capture = isObj ? !!opts.capture : !!opts;
+      const once = isObj && !!opts.once;
+      const passive = isObj && !!opts.passive;
+      const signal = isObj ? opts.signal : undefined;
+      if (isObj && 'signal' in opts && !(signal instanceof AbortSignal)) throw new TypeError('the signal is not an AbortSignal');
       if (!fn) return;
-      const capture = typeof opts === 'boolean' ? opts : !!(opts && opts.capture);
-      const once = !!(opts && typeof opts === 'object' && opts.once);
-      const passive = !!(opts && typeof opts === 'object' && opts.passive);
+      if (signal && signal.aborted) return;
       const ls = listenersOf(this);
       const arr = ls[type] || (ls[type] = []);
       if (arr.some((l) => l.fn === fn && l.capture === capture)) return;
       const l = { fn, capture, once, passive };
       arr.push(l);
-      if (opts && typeof opts === 'object' && opts.signal) {
-        opts.signal.addEventListener('abort', () => this.removeEventListener(type, fn, capture));
-      }
+      if (signal) signal.addEventListener('abort', () => this.removeEventListener(type, fn, capture));
     },
     removeEventListener(type, fn, opts) {
       if (this === undefined || this === null) return g.removeEventListener(type, fn, opts);
-      const capture = typeof opts === 'boolean' ? opts : !!(opts && opts.capture);
+      const capture = opts !== null && (typeof opts === 'object' || typeof opts === 'function') ? !!opts.capture : !!opts;
       const arr = listenersOf(this)[type];
       if (!arr) return;
       const i = arr.findIndex((l) => l.fn === fn && l.capture === capture);
@@ -290,6 +319,8 @@
     dispatchEvent(ev) {
       if (this === undefined || this === null) return g.dispatchEvent(ev);
       if (!(ev instanceof Event)) throw new TypeError('dispatchEvent takes an Event');
+      if (ev._dispatching || !ev._init) throw new DOMException('the event is being dispatched or not initialized', 'InvalidStateError');
+      ev._trusted = false;
       return dispatch(this, ev);
     },
   };
@@ -338,14 +369,30 @@
     return c[type].fn;
   };
 
+  // currentEvent is window.event: the event whose listener runs.
+  let currentEvent;
   const call = (fn, self, ev) => {
+    const prev = currentEvent;
+    currentEvent = ev;
     try {
-      const r = typeof fn === 'function' ? fn.call(self, ev) : fn.handleEvent(ev);
-      return r;
+      if (typeof fn === 'function') return fn.call(self, ev);
+      const h = fn.handleEvent;
+      if (typeof h !== 'function') throw new TypeError('the listener has no handleEvent method');
+      return h.call(fn, ev);
     } catch (e) {
       report(e);
+    } finally {
+      currentEvent = prev;
     }
   };
+  Object.defineProperty(g, 'event', {
+    get: () => currentEvent,
+    set(v) {
+      Object.defineProperty(g, 'event', { value: v, writable: true, configurable: true, enumerable: true });
+    },
+    configurable: true,
+    enumerable: true,
+  });
 
   function dispatch(target, ev) {
     const path = [];
@@ -360,24 +407,24 @@
     }
     ev._path = path;
     ev.target = target;
-    ev._stop = ev._stopNow = false;
-    const invoke = (t, phase) => {
+    ev._dispatching = true;
+    // invoke runs the listeners of t for a phase, capture or not.
+    const invoke = (t, phase, capture) => {
+      if (ev._stop) return;
       ev.currentTarget = t;
       ev.eventPhase = phase;
       const arr = listenersOf(t)[ev.type];
       if (arr) {
         for (const l of arr.slice()) {
-          if (l.removed) continue;
-          if (phase === 1 && !l.capture) continue;
-          if (phase === 3 && l.capture) continue;
+          if (l.removed || l.capture !== capture) continue;
           if (l.once) t.removeEventListener(ev.type, l.fn, l.capture);
-          hidden(ev, '_passive', l.passive);
+          ev._passive = l.passive;
           call(l.fn, t, ev);
-          hidden(ev, '_passive', false);
+          ev._passive = false;
           if (ev._stopNow) return;
         }
       }
-      if (phase !== 1) {
+      if (!capture) {
         const fn = handlerOf(t, ev.type);
         if (fn) {
           const r = call(fn, t, ev);
@@ -385,11 +432,17 @@
         }
       }
     };
-    for (let i = path.length - 1; i > 0 && !ev._stop; i--) invoke(path[i], 1);
-    if (!ev._stop) invoke(target, 2);
-    if (ev.bubbles) for (let i = 1; i < path.length && !ev._stop; i++) invoke(path[i], 3);
-    ev.currentTarget = null;
-    ev.eventPhase = 0;
+    try {
+      for (let i = path.length - 1; i > 0; i--) invoke(path[i], 1, true);
+      invoke(target, 2, true);
+      invoke(target, 2, false);
+      if (ev.bubbles) for (let i = 1; i < path.length; i++) invoke(path[i], 3, false);
+    } finally {
+      ev.currentTarget = null;
+      ev.eventPhase = 0;
+      ev._dispatching = false;
+      ev._stop = ev._stopNow = false;
+    }
     return !ev.defaultPrevented;
   }
 
@@ -411,7 +464,7 @@
   hidden(g, '__dispatch', (target, type, init) => {
     const k = eventKinds[type] || [Event, false, false];
     const ev = new k[0](type, Object.assign({ bubbles: k[1], cancelable: k[2], view: g }, init || {}));
-    ev.isTrusted = true;
+    ev._trusted = true;
     if (type === 'focus' || type === 'focusin') active = target;
     if (type === 'blur' && active === target) active = null;
     if (type === 'readystatechange' || type === 'DOMContentLoaded') {
@@ -2784,7 +2837,10 @@
         hashchangeevent: HashChangeEvent, textevent: InputEvent, compositionevent: UIEvent, beforeunloadevent: Event,
       }[String(kind).toLowerCase()];
       if (!C) throw new DOMException("'" + kind + "' is not a kind of event", 'NotSupportedError');
-      return new C('');
+      const ev = new C('');
+      ev._init = false;
+      ev.timeStamp = N.now();
+      return ev;
     }
     createRange() {
       return makeRange(N.rangeNew(this[H]));
