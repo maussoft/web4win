@@ -17,6 +17,112 @@
     hidden(a, 'item', (i) => (i >= 0 && i < a.length ? a[i] : null));
     return a;
   };
+  // NodeList and HTMLCollection read their items from a function, which
+  // a live one calls again after the trees changed (N.version).
+  const LK = Symbol('items');
+  const isIndex = (k) => typeof k === 'string' && /^(0|[1-9]\d*)$/.test(k);
+  class NodeList {
+    get length() {
+      return this[LK]().length;
+    }
+    item(i) {
+      const n = this[LK]()[i >>> 0];
+      return n === undefined ? null : n;
+    }
+  }
+  // As for other lists with indexes, the iteration methods are those of
+  // arrays, which read the items through the indexes.
+  for (const k of ['forEach', 'keys', 'values', 'entries', Symbol.iterator]) hidden(NodeList.prototype, k, Array.prototype[k]);
+  // named returns the element of a collection with an id or name.
+  const namedOf = (a, k) => {
+    if (k === '') return undefined;
+    for (const e of a) if (e.id === k) return e;
+    for (const e of a) if (e.namespaceURI === XHTML && e.getAttribute('name') === k) return e;
+    return undefined;
+  };
+  class HTMLCollection {
+    get length() {
+      return this[LK]().length;
+    }
+    item(i) {
+      const n = this[LK]()[i >>> 0];
+      return n === undefined ? null : n;
+    }
+    namedItem(k) {
+      return namedOf(this[LK](), String(k)) || null;
+    }
+  }
+  hidden(HTMLCollection.prototype, Symbol.iterator, Array.prototype[Symbol.iterator]);
+  const collectionHandler = (named) => ({
+    get(t, k, r) {
+      if (isIndex(k)) return t[LK]()[+k];
+      if (named && typeof k === 'string' && !(k in t)) return namedOf(t[LK](), k);
+      return Reflect.get(t, k, r);
+    },
+    has(t, k) {
+      if (isIndex(k)) return +k < t[LK]().length;
+      if (named && typeof k === 'string' && !(k in t) && namedOf(t[LK](), k)) return true;
+      return Reflect.has(t, k);
+    },
+    set(t, k, v, r) {
+      if (isIndex(k)) return false;
+      return Reflect.set(t, k, v, r);
+    },
+    defineProperty(t, k, d) {
+      if (isIndex(k)) return false;
+      return Reflect.defineProperty(t, k, d);
+    },
+    ownKeys(t) {
+      const a = t[LK]();
+      const keys = a.map((_, i) => String(i));
+      if (named) {
+        for (const e of a) {
+          for (const k of [e.id, e.namespaceURI === XHTML ? e.getAttribute('name') : null]) if (k && !keys.includes(k)) keys.push(k);
+        }
+      }
+      return keys.concat(Reflect.ownKeys(t));
+    },
+    getOwnPropertyDescriptor(t, k) {
+      if (isIndex(k)) {
+        const v = t[LK]()[+k];
+        return v === undefined ? undefined : { value: v, enumerable: true, configurable: true, writable: false };
+      }
+      if (named && typeof k === 'string' && !Object.prototype.hasOwnProperty.call(t, k)) {
+        const v = namedOf(t[LK](), k);
+        if (v) return { value: v, enumerable: false, configurable: true, writable: false };
+      }
+      return Reflect.getOwnPropertyDescriptor(t, k);
+    },
+  });
+  const nodeListHandler = collectionHandler(false), htmlCollectionHandler = collectionHandler(true);
+  // liveItems returns a function of the items that get finds, found again
+  // when the trees changed.
+  const liveItems = (get) => {
+    let v = -1, a = null;
+    return () => {
+      const now = N.version();
+      if (now !== v) {
+        a = get();
+        v = now;
+      }
+      return a;
+    };
+  };
+  const makeList = (C, items) => {
+    const o = Object.create(C.prototype);
+    hidden(o, LK, items);
+    return new Proxy(o, C === HTMLCollection ? htmlCollectionHandler : nodeListHandler);
+  };
+  const liveNodeList = (get) => makeList(NodeList, liveItems(get));
+  // A static NodeList has its items as properties of its own, which is
+  // faster than a proxy.
+  const staticNodeList = (a) => {
+    const o = Object.create(NodeList.prototype);
+    hidden(o, LK, () => a);
+    for (let i = 0; i < a.length; i++) Object.defineProperty(o, i, { value: a[i], enumerable: true });
+    return o;
+  };
+  const liveCollection = (get) => makeList(HTMLCollection, liveItems(get));
   const collection = (a) => {
     list(a);
     hidden(a, 'namedItem', (name) => a.find((e) => e.id === name || e.getAttribute('name') === name) || null);
@@ -549,7 +655,7 @@
       return p && p.nodeType === 1 ? p : null;
     }
     get childNodes() {
-      return list(N.children(this[H], false));
+      return cache(this, CNK, (n) => liveNodeList(() => N.children(n[H], false)));
     }
     get firstChild() {
       return N.first(this[H]);
@@ -736,7 +842,7 @@
   };
   const parentNode = {
     get children() {
-      return collection(N.children(this[H], true));
+      return cache(this, CHK, (n) => liveCollection(() => N.children(n[H], true)));
     },
     get firstElementChild() {
       for (let n = this.firstChild; n; n = n.nextSibling) if (n.nodeType === 1) return n;
@@ -764,16 +870,23 @@
       return N.query(this[H], String(s), true);
     },
     querySelectorAll(s) {
-      return list(N.query(this[H], String(s), false));
+      return staticNodeList(N.query(this[H], String(s), false));
     },
     getElementsByTagName(t) {
-      return collection(N.elements(this[H], String(t), ''));
+      const n = this[H];
+      t = String(t);
+      return liveCollection(() => N.elements(n, t, ''));
     },
     getElementsByTagNameNS(ns, local) {
-      return collection(N.elementsNS(this[H], ns === null || ns === undefined ? '' : String(ns), String(local)));
+      const n = this[H];
+      ns = ns === null || ns === undefined ? '' : String(ns);
+      local = String(local);
+      return liveCollection(() => N.elementsNS(n, ns, local));
     },
     getElementsByClassName(c) {
-      return collection(N.elements(this[H], '*', String(c)));
+      const n = this[H];
+      c = String(c);
+      return liveCollection(() => N.elements(n, '*', c));
     },
   };
   const mixin = (cls, ...objs) => {
@@ -1127,7 +1240,7 @@
     if (!Object.prototype.hasOwnProperty.call(el, key)) hidden(el, key, make(el));
     return el[key];
   };
-  const SK = Symbol('style'), DK = Symbol('dataset'), CK = Symbol('classList');
+  const SK = Symbol('style'), DK = Symbol('dataset'), CK = Symbol('classList'), CNK = Symbol('childNodes'), CHK = Symbol('children');
 
   // ---- computed styles ----
 
@@ -1465,7 +1578,7 @@
       },
     });
   };
-  Object.assign(g, { Attr, NamedNodeMap });
+  Object.assign(g, { Attr, NamedNodeMap, NodeList, HTMLCollection });
 
   class Element extends Node {
     get tagName() {
@@ -2021,7 +2134,7 @@
   const formControls = (form) => {
     let root = form;
     while (root.parentNode) root = root.parentNode;
-    const all = root.querySelectorAll('button,fieldset,input,object,output,select,textarea');
+    const all = Array.from(root.querySelectorAll('button,fieldset,input,object,output,select,textarea'));
     return all.filter((e) => e.namespaceURI === 'http://www.w3.org/1999/xhtml' && !(e.localName === 'input' && e.type === 'image') && formOf(e) === form);
   };
   // namedIn finds the element named name in a list: by id or name, and a
@@ -2444,8 +2557,8 @@
   reflect(HTMLDialogElement, ['open'], 'bool');
   // Tables: the rows of a table are those of its thead, then those that
   // are its children or in its tbody, then those of its tfoot.
-  const childrenNamed = (el, ...names) => el.children.filter((c) => names.some((n) => isHTML(c, n)));
-  const firstNamed = (el, name) => el.children.find((c) => isHTML(c, name)) || null;
+  const childrenNamed = (el, ...names) => N.children(el[H], true).filter((c) => names.some((n) => isHTML(c, n)));
+  const firstNamed = (el, name) => N.children(el[H], true).find((c) => isHTML(c, name)) || null;
   const sectionRows = (sec) => childrenNamed(sec, 'tr');
   const tableRows = (t) => {
     const out = [];
@@ -2480,7 +2593,7 @@
       if (v === this.tHead) return;
       if (v && !isHTML(v, 'thead')) throw new DOMException('not a thead', 'HierarchyRequestError');
       this.deleteTHead();
-      if (v) this.insertBefore(v, this.children.find((c) => !isHTML(c, 'caption') && !isHTML(c, 'colgroup')) || null);
+      if (v) this.insertBefore(v, N.children(this[H], true).find((c) => !isHTML(c, 'caption') && !isHTML(c, 'colgroup')) || null);
     }
     get tFoot() {
       return firstNamed(this, 'tfoot');
@@ -2715,11 +2828,11 @@
     }
     get head() {
       const r = this.documentElement;
-      return r ? r.children.find((c) => c.tagName === 'HEAD') || null : null;
+      return r ? N.children(r[H], true).find((c) => c.tagName === 'HEAD') || null : null;
     }
     get body() {
       const r = this.documentElement;
-      return r ? r.children.find((c) => c.tagName === 'BODY' || c.tagName === 'FRAMESET') || null : null;
+      return r ? N.children(r[H], true).find((c) => c.tagName === 'BODY' || c.tagName === 'FRAMESET') || null : null;
     }
     set body(b) {
       const old = this.body;
@@ -2810,16 +2923,16 @@
       return this.documentElement;
     }
     get forms() {
-      return namedCollection(this.getElementsByTagName('form'));
+      return namedCollection(Array.from(this.getElementsByTagName('form')));
     }
     get images() {
-      return collection(this.getElementsByTagName('img'));
+      return this.getElementsByTagName('img');
     }
     get links() {
-      return collection(this.querySelectorAll('a[href],area[href]'));
+      return collection(Array.from(this.querySelectorAll('a[href],area[href]')));
     }
     get scripts() {
-      return collection(this.getElementsByTagName('script'));
+      return this.getElementsByTagName('script');
     }
     get styleSheets() {
       return list([]);
@@ -2834,7 +2947,7 @@
       return N.byId(this[H], String(id));
     }
     getElementsByName(name) {
-      return collection(this.querySelectorAll('[name]').filter((e) => e.getAttribute('name') === String(name)));
+      return collection(Array.from(this.querySelectorAll('[name]')).filter((e) => e.getAttribute('name') === String(name)));
     }
     createElement(name, opts) {
       const el = N.create(String(name), '');
@@ -5732,7 +5845,7 @@
       return s;
     };
     def(Document.prototype, 'styleSheets', function () {
-      return list(this.querySelectorAll('style, link').map(sheetOf).filter((s) => s));
+      return list(Array.from(this.querySelectorAll('style, link')).map(sheetOf).filter((s) => s));
     });
     def(HTMLStyleElement.prototype, 'sheet', function () {
       return sheetOf(this);

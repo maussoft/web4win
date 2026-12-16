@@ -103,6 +103,9 @@ type CanvasHost interface {
 
 // Page runs the scripts of a document.
 type Page struct {
+	// version counts the changes to trees and attributes, after which
+	// the live collections of scripts are found again.
+	version int
 	doc    *engine.Document
 	host   Host
 	client *fetch.Client

@@ -308,6 +308,7 @@ func (p *Page) install() {
 		}
 		return vm.ToValue(false)
 	})
+	set("version", func(c goja.FunctionCall) goja.Value { return vm.ToValue(p.version) })
 	set("inDoc", func(c goja.FunctionCall) goja.Value { return vm.ToValue(p.connected(must(c, 0))) })
 
 	// Text and markup.
@@ -1286,6 +1287,7 @@ func (p *Page) changedNode(n *html.Node) {
 
 // attrChanged marks an attribute of n changed.
 func (p *Page) attrChanged(n *html.Node, key string) {
+	p.version++
 	if n.DataAtom == atom.Input && (key == "value" || key == "checked") && n.Namespace == "" {
 		p.values = true
 	}
