@@ -801,7 +801,17 @@ func (p *Page) install() {
 			}
 			return r
 		}, str(c, 0))
-		s = strings.TrimRight(s, "=")
+		// The forgiving base64 decode of HTML.
+		if len(s)%4 == 0 {
+			if strings.HasSuffix(s, "==") {
+				s = s[:len(s)-2]
+			} else if strings.HasSuffix(s, "=") {
+				s = s[:len(s)-1]
+			}
+		}
+		if len(s)%4 == 1 || strings.Contains(s, "=") {
+			panic(domError(vm, "InvalidCharacterError", "the string is not valid base64"))
+		}
 		b, err := base64.RawStdEncoding.DecodeString(s)
 		if err != nil {
 			panic(domError(vm, "InvalidCharacterError", "the string is not valid base64"))
