@@ -146,9 +146,12 @@ func (p *Page) job(n *html.Node, modules bool) *scriptJob {
 	if src == "" && hasAttr(n, "src") {
 		return nil // an empty src runs nothing
 	}
+	if src == "" && !hasAttr(n, "src") && childText(n) == "" {
+		return nil // runs once it gets text, see childrenChanged
+	}
 	p.started[n] = true
 	if src == "" {
-		return &scriptJob{n: n, code: textContent(n), ready: !module, ok: true, module: module}
+		return &scriptJob{n: n, code: childText(n), ready: !module, ok: true, module: module}
 	}
 	u := p.doc.Resolve(src)
 	return &scriptJob{n: n, src: u, module: module}
@@ -412,6 +415,18 @@ func attrVal(n *html.Node, k string) string {
 		}
 	}
 	return ""
+}
+
+// childText joins the text nodes that are children of n: the source of a
+// script.
+func childText(n *html.Node) string {
+	var b strings.Builder
+	for k := n.FirstChild; k != nil; k = k.NextSibling {
+		if k.Type == html.TextNode {
+			b.WriteString(k.Data)
+		}
+	}
+	return b.String()
 }
 
 func hasAttr(n *html.Node, k string) bool {

@@ -273,6 +273,7 @@ func (p *Page) install() {
 		}
 		p.replaceChildren(x, added)
 		p.changedNode(x)
+		p.childrenChanged(x)
 		return goja.Undefined()
 	})
 	set("innerHTML", func(c goja.FunctionCall) goja.Value {
@@ -1077,7 +1078,16 @@ func (p *Page) insertedNodes(parent *html.Node, kids []*html.Node) {
 		}
 	}
 	p.changedNode(parent)
+	p.childrenChanged(parent)
 	p.adopted(kids)
+}
+
+// childrenChanged runs a script in the document that had no text when its
+// children change, as the children changed steps of the script element do.
+func (p *Page) childrenChanged(n *html.Node) {
+	if n.Type == html.ElementNode && n.DataAtom == atom.Script && n.Namespace == "" && !p.started[n] && p.inDocument(n) {
+		p.inserted(n)
+	}
 }
 
 // adopted runs the scripts that came into the document, and loads the
