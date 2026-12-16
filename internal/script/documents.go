@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"log/slog"
+	"mime"
+	"regexp"
 	"net/url"
 	"strconv"
 	"strings"
@@ -14,6 +16,7 @@ import (
 	"github.com/maussoft/web4win/internal/browser"
 	"github.com/maussoft/web4win/internal/engine"
 	"github.com/maussoft/web4win/internal/fetch"
+	"github.com/maussoft/web4win/internal/textenc"
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 )
@@ -54,6 +57,49 @@ type frame struct {
 	doc      *html.Node
 	gen      int  // of the load, so that only the last one counts
 	blocking bool // the load event of the page waits for it
+	nav      string // a URL to load instead of that of the element
+}
+
+// formTarget returns the iframe of the page that a form submits to,
+// by the name in its target, or nil.
+func (p *Page) formTarget(form, submitter *html.Node) *html.Node {
+	target := attrVal(form, "target")
+	if submitter != nil {
+		if t, ok := attrValOK(submitter, "formtarget"); ok {
+			target = t
+		}
+	}
+	if target == "" || p.docOf(form) != p.doc.Root {
+		return nil
+	}
+	var found *html.Node
+	var walk func(n *html.Node)
+	walk = func(n *html.Node) {
+		if found != nil {
+			return
+		}
+		if n.Type == html.ElementNode && n.DataAtom == atom.Iframe && n.Namespace == "" && attrVal(n, "name") == target {
+			found = n
+			return
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			walk(c)
+		}
+	}
+	walk(p.doc.Root)
+	return found
+}
+
+// navigateFrame loads u in an iframe of the page.
+func (p *Page) navigateFrame(el *html.Node, u string) {
+	p.initDocs()
+	f := p.docs.frames[el]
+	if f == nil {
+		f = &frame{}
+		p.docs.frames[el] = f
+	}
+	f.nav = u
+	p.loadFrame(el)
 }
 
 // maxFrame is the largest document that a frame loads.
@@ -310,7 +356,8 @@ func (p *Page) installDocuments(n *goja.Object) {
 		return object(vm, out)
 	})
 	set("parseDocument", func(c goja.FunctionCall) goja.Value {
-		root, ctype, _ := p.parseDocument([]byte(str(c, 0)), str(c, 1), "about:blank")
+		// The string of a DOMParser is text, whatever a <meta> says.
+		root, ctype, _ := p.parseDocument([]byte(str(c, 0)), str(c, 1)+"; charset=utf-8", "about:blank")
 		p.newSubdoc(root, p.doc.URL, ctype)
 		return p.wrap(root)
 	})
@@ -362,6 +409,9 @@ func bodyOf(root *html.Node) *html.Node {
 	return nil
 }
 
+// xmlDeclRe finds the encoding in an XML declaration.
+var xmlDeclRe = regexp.MustCompile(`^<\?xml[^>]*encoding=["']([-_.a-zA-Z0-9]+)["']`)
+
 // xmlType reports whether a content type is parsed as XML.
 func xmlType(ct string) bool {
 	return ct == "text/xml" || ct == "application/xml" || strings.HasSuffix(ct, "+xml")
@@ -378,18 +428,28 @@ func (p *Page) parseDocument(data []byte, header, u string) (*html.Node, string,
 	}
 	ct = strings.ToLower(strings.TrimSpace(ct))
 	if xmlType(ct) {
-		if cs := fetch.DocCharset(data, header); cs != "utf-8" && cs != "" && !strings.Contains(strings.ToLower(params), "utf-8") {
+		cs, ok := fetch.DeclaredCharset(data, header)
+		if m := xmlDeclRe.FindSubmatch(data[:min(len(data), 1024)]); !ok && m != nil {
+			cs, ok = textenc.Lookup(string(m[1]))
+		}
+		if !ok {
+			cs = "UTF-8" // XML is UTF-8 unless it says otherwise
+		}
+		if cs != "UTF-8" && !strings.Contains(strings.ToLower(params), "utf-8") {
 			data = []byte(fetch.DecodeText(data, ct+"; charset="+cs))
 		}
 		d, err := engine.ParseXML(bytes.NewReader(data), u)
 		if err == nil {
+			d.Charset = cs
 			return d.Root, ct, d
 		}
 		root := &html.Node{Type: html.DocumentNode}
 		e := &html.Node{Type: html.ElementNode, Data: "parsererror", Namespace: "http://www.mozilla.org/newlayout/xml/parsererror.xml"}
 		e.AppendChild(&html.Node{Type: html.TextNode, Data: err.Error()})
 		root.AppendChild(e)
-		return root, ct, engine.NewDocument(root, u, true)
+		d = engine.NewDocument(root, u, true)
+		d.Charset = cs
+		return root, ct, d
 	}
 	d := browser.NewDocument(u, header, data)
 	if d == nil {
@@ -444,6 +504,9 @@ func (p *Page) loadFrame(el *html.Node) {
 	if f == nil {
 		f = &frame{}
 		p.docs.frames[el] = f
+	}
+	if f.nav != "" {
+		src, f.nav = f.nav, ""
 	}
 	f.gen++
 	gen := f.gen
@@ -591,7 +654,17 @@ func (p *Page) loadFrame(el *html.Node) {
 				got(nil, 0, "")
 				return
 			}
-			_, ctype, eng := p.parseDocument(data, resp.Header.Get("Content-Type"), resp.URL)
+			header := resp.Header.Get("Content-Type")
+			mt, _, _ := mime.ParseMediaType(header)
+			if _, ok := fetch.DeclaredCharset(data, header); !ok && (mt == "" || strings.EqualFold(mt, "text/html")) && origin(resp.URL) == origin(p.doc.URL) {
+				// A document of the same origin that does not say its
+				// encoding has that of the page.
+				if header == "" {
+					header = "text/html"
+				}
+				header += "; charset=" + p.encoding()
+			}
+			_, ctype, eng := p.parseDocument(data, header, resp.URL)
 			if isObject && (resp.Status >= 400 || fetch.IsImageType(resp.ContentType)) {
 				ctype = resp.ContentType
 			}
