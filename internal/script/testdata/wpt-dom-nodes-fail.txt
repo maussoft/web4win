@@ -18,24 +18,6 @@ dom/nodes/CharacterData-substringData.html: Comment.substringData() with too few
 dom/nodes/CharacterData-substringData.html: Comment.substringData() with very large offset
 dom/nodes/CharacterData-substringData.html: Comment.substringData() with very large count
 dom/nodes/CharacterData-surrogates.html
-dom/nodes/ChildNode-after.html: Comment.after() with context object itself and node as the arguments, switching positions.
-dom/nodes/ChildNode-after.html: Element.after() with context object itself and node as the arguments, switching positions.
-dom/nodes/ChildNode-after.html: Text.after() with context object itself and node as the arguments, switching positions.
-dom/nodes/ChildNode-before.html: Comment.before() with context object itself as the argument.
-dom/nodes/ChildNode-before.html: Comment.before() with context object itself and node as the arguments, switching positions.
-dom/nodes/ChildNode-before.html: Element.before() with context object itself as the argument.
-dom/nodes/ChildNode-before.html: Element.before() with context object itself and node as the arguments, switching positions.
-dom/nodes/ChildNode-before.html: Text.before() with context object itself as the argument.
-dom/nodes/ChildNode-before.html: Text.before() with context object itself and node as the arguments, switching positions.
-dom/nodes/ChildNode-replaceWith.html: Comment.replaceWith() with sibling of child as arguments.
-dom/nodes/ChildNode-replaceWith.html: Comment.replaceWith() with one sibling of child and text as arguments.
-dom/nodes/ChildNode-replaceWith.html: Comment.replaceWith() with one sibling of child and child itself as arguments.
-dom/nodes/ChildNode-replaceWith.html: Element.replaceWith() with sibling of child as arguments.
-dom/nodes/ChildNode-replaceWith.html: Element.replaceWith() with one sibling of child and text as arguments.
-dom/nodes/ChildNode-replaceWith.html: Element.replaceWith() with one sibling of child and child itself as arguments.
-dom/nodes/ChildNode-replaceWith.html: Text.replaceWith() with sibling of child as arguments.
-dom/nodes/ChildNode-replaceWith.html: Text.replaceWith() with one sibling of child and text as arguments.
-dom/nodes/ChildNode-replaceWith.html: Text.replaceWith() with one sibling of child and child itself as arguments.
 dom/nodes/Comment-constructor.html: new Comment() should get the correct ownerDocument across globals
 dom/nodes/DOMImplementation-createDocument-no-browsing-context.html: new DOMImplementation() throws
 dom/nodes/DOMImplementation-createDocument-no-browsing-context.html: createHTMLDocument: proxied event handlers on body are null without a window
@@ -1200,7 +1182,6 @@ dom/nodes/Document-createProcessingInstruction.html: Should get a ProcessingInst
 dom/nodes/Document-createProcessingInstruction.html: Should get a ProcessingInstruction for target "U+d83d�" and data "x".
 dom/nodes/Document-createProcessingInstruction.html: Should get a ProcessingInstruction for target "U+db7f�" and data "x".
 dom/nodes/Document-doctype.html: new Document()
-dom/nodes/Document-getElementById.html: changing attribute's value via `Attr` gotten from `Element.attribute`.
 dom/nodes/Document-getElementsByClassName.html: getElementsByClassName() should be a live collection
 dom/nodes/Document-getElementsByTagName-xhtml.xhtml: HTML element with uppercase tag name matches in XHTML documents
 dom/nodes/Document-getElementsByTagName-xhtml.xhtml: Element in non-HTML namespace, no prefix, lowercase name
@@ -1508,18 +1489,15 @@ dom/nodes/Element-webkitMatchesSelector.html: Fragment Element.webkitMatchesSele
 dom/nodes/Element-webkitMatchesSelector.html: In-document Element.webkitMatchesSelector: :lang pseudo-class selector, matching inherited language (1) (with no refNodes): #pseudo-lang-div1:lang(en)
 dom/nodes/Element-webkitMatchesSelector.html: In-document Element.webkitMatchesSelector: :lang pseudo-class selector, matching specified language with exact value (1) (with no refNodes): #pseudo-lang-div2:lang(fr)
 dom/nodes/Element-webkitMatchesSelector.html: In-document Element.webkitMatchesSelector: :lang pseudo-class selector, matching specified language with partial value (1) (with no refNodes): #pseudo-lang-div3:lang(en)
-dom/nodes/MutationObserver-attributes.html
-dom/nodes/MutationObserver-callback-order.window.html: Mutation observers are notified in the order they were created
+dom/nodes/MutationObserver-attributes.html: attributes Element.setAttributeNS: creation mutation
+dom/nodes/MutationObserver-attributes.html: attributes Element.setAttributeNS: prefixed attribute creation mutation
+dom/nodes/MutationObserver-attributes.html: attributes Element.removeAttributeNS: removal mutation
 dom/nodes/MutationObserver-characterData.html
-dom/nodes/MutationObserver-childList.html
 dom/nodes/MutationObserver-cross-realm-callback-report-exception.html
 dom/nodes/MutationObserver-document.html: parser insertion mutations
 dom/nodes/MutationObserver-document.html: parser script insertion mutation
 dom/nodes/MutationObserver-document.html: removal of parent during parsing
-dom/nodes/MutationObserver-inner-outer.html: outerHTML mutation
 dom/nodes/MutationObserver-textContent.html
-dom/nodes/MutationObserver-transient-registered-observers.window.html: observe() stops observing a removed subtree through the target, but not through other targets
-dom/nodes/MutationObserver-transient-registered-observers.window.html: observe() stops observing subtrees removed from a removed subtree
 dom/nodes/MutationObserver-xml-parser.xhtml: XML parser queues a mutation record for each inserted node
 dom/nodes/Node-appendChild-cereactions-vs-script.window.html: Custom element reactions follow script execution
 dom/nodes/Node-appendChild.html: Appending a document
@@ -1604,14 +1582,7 @@ dom/nodes/Node-removeChild.html: Passing a detached comment from a frame documen
 dom/nodes/Node-removeChild.html: Passing a non-detached comment from a frame document to removeChild should not affect it.
 dom/nodes/Node-removeChild.html: Calling removeChild on a comment from a frame document with no children should throw NOT_FOUND_ERR.
 dom/nodes/Node-replaceChild.html: Should check the 'parent' type before checking whether 'child' is a child of 'parent'
-dom/nodes/Node-replaceChild.html: Should check that 'node' is not an ancestor of 'parent' before checking whether 'child' is a child of 'parent'
-dom/nodes/Node-replaceChild.html: Passing null to replaceChild should throw a TypeError.
 dom/nodes/Node-replaceChild.html: If the context node is not a node that can contain children, a HierarchyRequestError exception should be thrown
-dom/nodes/Node-replaceChild.html: If node is an inclusive ancestor of the context node, a HierarchyRequestError should be thrown.
-dom/nodes/Node-replaceChild.html: If the context node is a document, inserting a document or text node should throw a HierarchyRequestError.
-dom/nodes/Node-replaceChild.html: If the context node is a document, inserting a DocumentFragment that contains a text node or too many elements should throw a HierarchyRequestError.
-dom/nodes/Node-replaceChild.html: If the context node is a DocumentFragment, inserting a document or a doctype should throw a HierarchyRequestError.
-dom/nodes/Node-replaceChild.html: If the context node is an element, inserting a document or a doctype should throw a HierarchyRequestError.
 dom/nodes/Node-textContent.html: Element with children
 dom/nodes/Node-textContent.html: Element with descendants
 dom/nodes/Node-textContent.html: DocumentFragment with children
@@ -1818,7 +1789,9 @@ dom/nodes/ParentNode-querySelector-namespace-tagname-attribute.html: does not th
 dom/nodes/ParentNode-querySelector-namespace-tagname-attribute.html: throws on specified namespace attriubte selector
 dom/nodes/ParentNode-querySelector-namespace-tagname-attribute.html: does not throw on specified namespace attriubte selector if forgiven
 dom/nodes/ParentNode-querySelector-shadowroot-nth-child.html: div:nth-child(2) should select #first when preceded by a style inside shadow root
-dom/nodes/ParentNode-replaceChildren.html
+dom/nodes/ParentNode-replaceChildren.html: Document.replaceChildren() with an element, replacing an existing doctype and element.
+dom/nodes/ParentNode-replaceChildren.html: Document.replaceChildren() with a DocumentFragment containing a single element, replacing an existing doctype and element.
+dom/nodes/ParentNode-replaceChildren.html: Document.replaceChildren() with a doctype, replacing an existing doctype and element.
 dom/nodes/ProcessingInstruction-escapes-1.xhtml: ProcessingInstruction numeric escapes
 dom/nodes/ProcessingInstruction-literal-2.xhtml: ProcessingInstruction literals
 dom/nodes/SameObject-collections.window.html: ParentNode.children is [SameObject] (on Document)
@@ -1843,16 +1816,13 @@ dom/nodes/attributes.html: When qualifiedName does not match the Name production
 dom/nodes/attributes.html: toggleAttribute should lowercase its name argument (upper case attribute)
 dom/nodes/attributes.html: toggleAttribute should lowercase its name argument (mixed case attribute)
 dom/nodes/attributes.html: Basic functionality should be intact. (toggleAttribute)
-dom/nodes/attributes.html: toggleAttribute should not change the order of previously set attributes.
 dom/nodes/attributes.html: toggleAttribute should set the first attribute with the given name
 dom/nodes/attributes.html: toggleAttribute should set the attribute with the given qualified name
 dom/nodes/attributes.html: setAttribute should lowercase its name argument (upper case attribute)
 dom/nodes/attributes.html: setAttribute should lowercase its name argument (mixed case attribute)
 dom/nodes/attributes.html: Basic functionality should be intact.
-dom/nodes/attributes.html: setAttribute should not change the order of previously set attributes.
 dom/nodes/attributes.html: setAttribute should set the first attribute with the given name
 dom/nodes/attributes.html: setAttribute should set the attribute with the given qualified name
-dom/nodes/attributes.html: null and the empty string should result in a null namespace.
 dom/nodes/attributes.html: A namespace is required to use a prefix.
 dom/nodes/attributes.html: The xml prefix should not be allowed for arbitrary namespaces
 dom/nodes/attributes.html: XML-namespaced attributes don't need an xml prefix
@@ -1863,10 +1833,6 @@ dom/nodes/attributes.html: The XMLNS namespace should require xmlns as prefix or
 dom/nodes/attributes.html: xmlns should be allowed as prefix in the XMLNS namespace
 dom/nodes/attributes.html: xmlns should be allowed as qualified name in the XMLNS namespace
 dom/nodes/attributes.html: Setting the same attribute with another prefix should not change the prefix
-dom/nodes/attributes.html: Attributes should work in document fragments.
-dom/nodes/attributes.html: Attribute values should not be parsed.
-dom/nodes/attributes.html: Specified attributes should be accessible.
-dom/nodes/attributes.html: Entities in attributes should have been expanded while parsing.
 dom/nodes/attributes.html: First set attribute is returned by getAttribute
 dom/nodes/attributes.html: Only lowercase attributes are returned on HTML elements (upper case attribute)
 dom/nodes/attributes.html: Only lowercase attributes are returned on HTML elements (mixed case attribute)
@@ -2100,14 +2066,9 @@ dom/nodes/insertion-removing-steps/Node-appendChild-script-and-default-style-met
 dom/nodes/insertion-removing-steps/Node-appendChild-script-and-iframe.html: A script inserted atomically before an iframe (using a div) does not observe the iframe's contentWindow, since the 'script running' and 'iframe setup' both happen in order, after DOM insertion completes
 dom/nodes/insertion-removing-steps/Node-appendChild-script-and-iframe.html: A script inserted atomically before an iframe (using a DocumentFragment) does not observe the iframe's contentWindow, since the 'script running' and 'iframe setup' both happen in order, after DOM insertion completes
 dom/nodes/insertion-removing-steps/Node-appendChild-script-and-iframe.html: A script inserted atomically before an iframe (using a append() with multiple arguments) does not observe the iframe's contentWindow, since the 'script running' and 'iframe setup' both happen in order, after DOM insertion completes
-dom/nodes/insertion-removing-steps/Node-appendChild-script-in-script.html: An outer script whose preparation/execution gets triggered by the insertion of a 'nested'/'inner' script, executes *before* the inner script executes
-dom/nodes/insertion-removing-steps/Node-appendChild-text-in-script.html: Node.appendChild: inserting two text nodes in an empty script
-dom/nodes/insertion-removing-steps/Node-appendChild-three-scripts-from-fragment.html: Node.appendChild: inserting three scripts from a document fragment
-dom/nodes/insertion-removing-steps/Node-appendChild-three-scripts.html: Node.appendChild: inserting three scripts from a div
 dom/nodes/insertion-removing-steps/change-event.window.html
 dom/nodes/insertion-removing-steps/frame-post-connection-steps.html
 dom/nodes/insertion-removing-steps/insertion-removing-steps-iframe.window.html: Insertion steps: load event fires synchronously *after* iframe DOM insertion, as part of the iframe element's insertion steps
-dom/nodes/insertion-removing-steps/insertion-removing-steps-iframe.window.html: Removing steps (replaceChildren): script does not run synchronously during iframe destruction
 dom/nodes/live-collections-batched-mutations.window.html
 dom/nodes/moveBefore/Node-moveBefore.html: If node is a host-including inclusive ancestor of parent, then throw a HierarchyRequestError DOMException.
 dom/nodes/moveBefore/Node-moveBefore.html: If node is not a DocumentFragment, DocumentType, Element, Text, ProcessingInstruction, or Comment node, then throw a HierarchyRequestError DOMException.
