@@ -11,7 +11,6 @@ import (
 	"io/fs"
 	"net/url"
 	"os"
-	"os/exec"
 	pathpkg "path"
 	"path/filepath"
 	"regexp"
@@ -26,16 +25,12 @@ import (
 	"github.com/maussoft/web4win/internal/browser"
 	"github.com/maussoft/web4win/internal/engine"
 	"github.com/maussoft/web4win/internal/fetch"
+	"github.com/maussoft/web4win/internal/wpt"
 	"golang.org/x/image/font/opentype"
 )
 
-// The reftests of the Web Platform Tests, at a fixed commit so that the
-// lists of known failures stay valid.
-const (
-	wptRepo   = "https://github.com/web-platform-tests/wpt.git"
-	wptCommit = "5b1610119463e24e1bd85746b390785d829a30ef"
-	wptHost   = "http://web-platform.test/"
-)
+// wptHost is where the reftests are, as their URLs go.
+const wptHost = "http://web-platform.test/"
 
 // wptDirs are checked out for every suite, next to the suite's own.
 var wptDirs = []string{"css/support", "css/reference", "fonts", "images"}
@@ -412,82 +407,10 @@ func runWPT(t *testing.T, dir, wptFails string) {
 	}
 }
 
-// wptCheckout returns the directory of the Web Platform Tests: $WEB4WIN_WPT,
-// or a sparse clone at wptCommit in the user's cache directory, made on the
-// first run and extended with the directories of a suite when it first
-// runs. Without git or a network the test is skipped.
+// wptCheckout returns the directory of the Web Platform Tests with the
+// directories of a suite, see wpt.Checkout.
 func wptCheckout(t *testing.T, suite string) string {
-	if dir := os.Getenv("WEB4WIN_WPT"); dir != "" {
-		return dir
-	}
-	cache, err := os.UserCacheDir()
-	if err != nil {
-		cache = os.TempDir()
-	}
-	dir := filepath.Join(cache, "web4win", "wpt-"+wptCommit[:12])
-	// Several test processes can share the checkout: a lock file keeps
-	// two of them from changing it at once.
-	lock := dir + ".lock"
-	os.MkdirAll(filepath.Dir(lock), 0o755)
-	for i := 0; ; i++ {
-		f, err := os.OpenFile(lock, os.O_CREATE|os.O_EXCL, 0o644)
-		if err == nil {
-			f.Close()
-			break
-		}
-		if i > 600 {
-			t.Skipf("the Web Platform Tests checkout is locked by %s", lock)
-		}
-		time.Sleep(time.Second)
-	}
-	defer os.Remove(lock)
-	ok := func(d string) bool {
-		_, err := os.Stat(filepath.Join(dir, filepath.FromSlash(d)))
-		return err == nil
-	}
-	git := func(args ...string) {
-		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
-		if b, err := cmd.CombinedOutput(); err != nil {
-			t.Skipf("cannot download the Web Platform Tests: git %s: %v\n%s", strings.Join(args, " "), err, b)
-		}
-	}
-	dirs := append(append([]string{suite}, wptDirs...), wptSuiteDirs[suite]...)
-	if ok("fonts/Ahem.ttf") {
-		// A directory can exist without being checked out, when a test
-		// wrote into it: ask git which ones are.
-		out, err := exec.Command("git", "-C", dir, "sparse-checkout", "list").Output()
-		if err != nil {
-			t.Skipf("cannot list the Web Platform Tests checkout: %v", err)
-		}
-		have := strings.Fields(string(out))
-		var missing []string
-		for _, d := range dirs {
-			if !slices.Contains(have, d) {
-				missing = append(missing, d)
-			}
-		}
-		if len(missing) > 0 {
-			t.Logf("adding %s to the Web Platform Tests in %s", strings.Join(missing, ", "), dir)
-			git(append([]string{"sparse-checkout", "add", "--"}, missing...)...)
-		}
-		return dir
-	}
-	os.RemoveAll(dir)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Skip(err)
-	}
-	t.Logf("downloading %s of the Web Platform Tests into %s", suite, dir)
-	defer func() {
-		if !ok("fonts/Ahem.ttf") {
-			os.RemoveAll(dir)
-		}
-	}()
-	git("init", "-q")
-	git("remote", "add", "origin", wptRepo)
-	git("sparse-checkout", "set", "--no-cone", strings.Join(dirs, "\n"))
-	git("fetch", "-q", "--depth", "1", "--filter=blob:none", "origin", wptCommit)
-	git("checkout", "-q", "FETCH_HEAD")
-	return dir
+	return wpt.Checkout(t, append(append([]string{suite}, wptDirs...), wptSuiteDirs[suite]...)...)
 }
 
 type wptTest struct {
