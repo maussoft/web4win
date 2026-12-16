@@ -142,6 +142,9 @@ type Document struct {
 	featVals  map[string]map[string]map[string][]int
 	palettes  map[string]map[string]*Palette // of @font-palette-values, by name and family
 	mediaEnv  css.MediaEnv
+	// Print lays the document out for the print media type, as for
+	// printing or a PDF, instead of for the screen.
+	Print bool
 
 	// Values holds the values of form controls that the user changed.
 	Values map[*html.Node]string
@@ -942,7 +945,7 @@ func (d *Document) cascade(fonts FontSource, vw, vh, scale float64) {
 		d.styles = nil
 		d.faces, d.fontCache, d.featVals, d.palettes = nil, nil, nil, nil
 	}
-	d.mediaEnv = css.MediaEnv{Width: vw / scale, Height: vh / scale}
+	d.mediaEnv = css.MediaEnv{Width: vw / scale, Height: vh / scale, Print: d.Print}
 	changed := d.index.updateMedia(d.mediaEnv)
 	for _, t := range d.shadowList {
 		changed = t.index.updateMedia(d.mediaEnv) || changed

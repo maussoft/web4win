@@ -324,6 +324,22 @@ func TestMedia(t *testing.T) {
 	}
 }
 
+func TestPrintMedia(t *testing.T) {
+	env := MediaEnv{Width: 700, Height: 1000, Print: true}
+	for q, want := range map[string]bool{
+		"print":                        true,
+		"screen":                       false,
+		"all":                          true,
+		"not screen":                   true,
+		"print and (max-width: 800px)": true,
+		"screen, print":                true,
+	} {
+		if got := MatchMedia(q, env); got != want {
+			t.Errorf("%q: got %v, want %v", q, got, want)
+		}
+	}
+}
+
 func TestParsedMedia(t *testing.T) {
 	sh := Parse(`@media screen and (min-width:100px) and (max-width : 200px){a{color:red}} @media only screen and (max-width:50px){b{x:y}}`)
 	if len(sh.Rules) != 2 {

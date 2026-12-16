@@ -801,6 +801,12 @@ func (fs *Fonts) DrawOps(ops []engine.Op, w, h int) *image.RGBA {
 }
 
 func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
+	paintOpsAt(dst, ops, sx0, sy0, 0, 0)
+}
+
+// paintOpsAt is paintOps with the fixed operations scrolled to fx0, fy0
+// rather than drawn where the viewport is.
+func paintOpsAt(dst *image.RGBA, ops []engine.Op, sx0, sy0, fx0, fy0 float64) {
 	var sx, sy float64
 	// A clip to a polygon draws into a layer of its own, which is put on
 	// the one below through the polygon when the clip ends. A layer has
@@ -842,7 +848,7 @@ func paintOps(dst *image.RGBA, ops []engine.Op, sx0, sy0 float64) {
 	for _, op := range ops {
 		sx, sy = sx0, sy0
 		if op.Fixed {
-			sx, sy = 0, 0
+			sx, sy = fx0, fy0
 		}
 		switch op.Kind {
 		case engine.OpClip:

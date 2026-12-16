@@ -155,6 +155,33 @@ fonts. It is handy for working on the layout engine:
 
 With `-system` it uses the fonts of the computer.
 
+`cmd/web4pdf` renders a page to a PDF file, for invoices, reports and other
+pages that are made to be printed:
+
+    go run ./cmd/web4pdf invoice.html invoice.pdf
+    go run ./cmd/web4pdf -paper letter -landscape -margin 0.5in https://example.com page.pdf
+    go run ./cmd/web4pdf -paper 100x150mm label.html label.pdf
+
+It lays the page out for the print media type (`-screen` for the screen) at
+the width of the paper less the margins, with the fonts of the computer
+(`-gofonts` for the Go fonts). `-paper` is a3, a4 (the default), a5, letter
+or legal, or a width and height such as `210x297mm`, `8.5x11in` or
+`100mmx6in`; `-margin` is 10mm by default. The page is cut into pages where
+`break-before`, `break-after`, `page-break-before` or `page-break-after`
+ask for it, and otherwise above a line of text, a table row, an image or an
+element with `break-inside: avoid` that the end of the page would cut
+through.
+
+The pages are vectors: text is drawn with the outlines of its glyphs, the
+same glyphs that web4win draws on the screen, each stored once; boxes,
+borders and shapes are paths, images are images (photos as JPEG), and
+opacity and blend modes are transparency groups. What PDF cannot draw, such
+as blurs, shadows, filters, masks and color emoji, is drawn as an image at
+300 dpi (`-dpi`). The text is also on the pages as an invisible layer, so
+it can be selected, searched and copied, and the links are clickable.
+`-raster` draws each page as one image instead. `@page` rules are not read
+yet.
+
 `./release.sh` releases a new version: it raises the version in
 `winres/winres.json`, runs the tests, builds and signs the exes and the MSI
 into `dist/`, commits, pushes and creates the GitHub release. `./release.sh
@@ -188,6 +215,7 @@ compared yet.
 | `internal/ui` | The window on Windows: tab strip, toolbar, address bar, page view, GDI fonts and painting |
 | `internal/gtkui` | The window on Linux, with GTK and the software painter of `internal/raster` |
 | `internal/svg` | SVG images, drawn with oksvg |
+| `internal/pdf` | Writing PDF files: pages, images, forms, transparency, the text as an invisible layer and links |
 
 ## Licenses
 

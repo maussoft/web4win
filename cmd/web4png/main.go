@@ -10,13 +10,11 @@ import (
 	"context"
 	"flag"
 	"fmt"
-	"image"
 	"image/png"
 	"os"
 	"path/filepath"
 	"runtime/pprof"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/maussoft/web4win/internal/browser"
@@ -72,48 +70,7 @@ func main() {
 	doc := res.Doc
 	vw, vh := float64(*w)**scale, float64(*h)**scale
 	page := doc.Render(fonts, vw, vh, *scale)
-	for round := 0; round < 8; round++ {
-		urls := doc.FontRequests()
-		if len(urls) == 0 {
-			break
-		}
-		fmt.Fprintf(os.Stderr, "loading %d fonts\n", len(urls))
-		var mu sync.Mutex
-		got := map[string][]byte{}
-		browser.LoadFonts(ctx, c, urls, doc.URL, func(u string, data []byte) {
-			mu.Lock()
-			got[u] = data
-			mu.Unlock()
-		})
-		for u, data := range got {
-			doc.SetFont(u, data)
-		}
-		page = doc.Render(fonts, vw, vh, *scale)
-	}
-	for round := 0; round < 3; round++ {
-		urls := doc.ImageRequests()
-		if len(urls) == 0 {
-			break
-		}
-		fmt.Fprintf(os.Stderr, "loading %d images\n", len(urls))
-		var mu sync.Mutex
-		type loaded struct {
-			img  image.Image
-			data []byte
-		}
-		got := map[string]loaded{}
-		browser.LoadImages(ctx, c, urls, doc.URL, func(u string, img image.Image, data []byte) {
-			mu.Lock()
-			got[u] = loaded{img, data}
-			mu.Unlock()
-		})
-		for u, l := range got {
-			doc.SetImageData(u, l.img, l.data)
-		}
-		// An object whose data is no image shows it as a document.
-		browser.LoadFrames(ctx, c, doc, func(s string) { fmt.Fprintln(os.Stderr, s) })
-		page = doc.Render(fonts, vw, vh, *scale)
-	}
+	browser.LoadResources(ctx, c, doc, func() { page = doc.Render(fonts, vw, vh, *scale) }, func(s string) { fmt.Fprintln(os.Stderr, s) })
 	if *cpuprofile != "" {
 		pf, err := os.Create(*cpuprofile)
 		if err != nil {
