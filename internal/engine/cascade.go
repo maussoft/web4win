@@ -104,6 +104,9 @@ type ruleIndex struct {
 	properties []css.Property          // the @property rules
 	registered map[string]css.Property // those that count, see registerProperties
 	tree       *shadowTree             // the shadow tree of the rules, nil for the document
+	// customMedia are the @custom-media rules by lower case name, the
+	// last one of a name counting.
+	customMedia map[string]string
 }
 
 // counterStyleRule is an @counter-style rule with the media it is in.
@@ -151,6 +154,12 @@ func compileRules(sheets []*sheetSource, xml bool) *ruleIndex {
 				cache[text] = sel
 			}
 			return sel
+		}
+		for _, c := range src.sheet.CustomMedia {
+			if ix.customMedia == nil {
+				ix.customMedia = map[string]string{}
+			}
+			ix.customMedia[strings.ToLower(c.Name)] = c.Query
 		}
 		for _, p := range src.sheet.Properties {
 			p.Media, p.Layer = css.JoinMedia(src.media, p.Media), src.layer(p.Layer)
@@ -320,6 +329,9 @@ func validSelector(s string) bool {
 // updateMedia evaluates the media queries for a viewport and reports
 // whether any result changed.
 func (ix *ruleIndex) updateMedia(env css.MediaEnv) bool {
+	if ix.customMedia != nil {
+		env.Custom = ix.customMedia
+	}
 	changed := false
 	for q, old := range ix.media {
 		if v := css.MatchMedia(q, env); v != old {

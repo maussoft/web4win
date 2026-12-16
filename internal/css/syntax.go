@@ -358,6 +358,9 @@ func (p *sheetParser) atRule(i, b int, top bool, media string, parent []string) 
 			p.addImport(prelude)
 		} else if name == "@layer" {
 			p.addLayers(prelude, false, media)
+		} else if name == "@custom-media" {
+			p.seenAtRule = true
+			p.addCustomMedia(prelude)
 		} else if name == "@namespace" {
 			p.seenAtRule = true
 			if top && len(p.sh.Rules) == 0 && !p.seenBlock {
@@ -623,6 +626,24 @@ func (p *sheetParser) addNamespace(prelude []tcss.Token) {
 		p.sh.Namespaces = map[string]string{}
 	}
 	p.sh.Namespaces[prefix] = uri
+}
+
+// addCustomMedia adds the @custom-media rule with prelude: a dashed
+// name, then a media query list or true or false.
+func (p *sheetParser) addCustomMedia(prelude []tcss.Token) {
+	toks := trimSpace(prelude)
+	if len(toks) < 2 || toks[0].TokenType != tcss.CustomPropertyNameToken && toks[0].TokenType != tcss.IdentToken {
+		return
+	}
+	name := Unescape(string(toks[0].Data))
+	if !strings.HasPrefix(name, "--") || toks[1].TokenType != tcss.WhitespaceToken {
+		return
+	}
+	q := strings.TrimSpace(tokensText(toks[1:]))
+	if q == "" {
+		return
+	}
+	p.sh.CustomMedia = append(p.sh.CustomMedia, CustomMedia{Name: name, Query: q})
 }
 
 // namespaces returns the namespace prefixes declared so far, none

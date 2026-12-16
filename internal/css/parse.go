@@ -88,6 +88,14 @@ type Sheet struct {
 	Properties []Property
 	// Keyframes are the @keyframes rules, in order.
 	Keyframes []Keyframes
+	// CustomMedia are the @custom-media rules, in order.
+	CustomMedia []CustomMedia
+}
+
+// CustomMedia is an @custom-media rule: its name, with the dashes, and
+// its media query list, or "true" or "false".
+type CustomMedia struct {
+	Name, Query string
 }
 
 // Property is an @property rule, which registers a custom property: its

@@ -10,6 +10,10 @@ type MediaEnv struct {
 	Width, Height float64 // the viewport in CSS pixels
 	Dark          bool    // prefers-color-scheme: dark
 	Print         bool    // the print media type instead of screen
+	// Custom are the @custom-media rules by lower case name: a media
+	// query list, or "true" or "false".
+	Custom map[string]string
+	depth  int // of custom media in custom media, against cycles
 }
 
 // mediaAnd separates the media query lists of nested @media rules and
@@ -238,12 +242,32 @@ func mqInParens(t string, env MediaEnv) (tri, bool) {
 		return triFalse, false
 	}
 	inner := strings.TrimSpace(t[1 : len(t)-1])
+	if strings.HasPrefix(inner, "--") && isIdentText(inner) {
+		return mqCustom(inner, env), true
+	}
 	if toks, ok := mqTokens(inner); ok && len(toks) > 0 && (isParens(toks[0]) || toks[0] == "not") {
 		if v, ok := mqCondition(toks, true, env); ok {
 			return v, true
 		}
 	}
 	return mqFeature(inner, env), true
+}
+
+// mqCustom evaluates the custom media query name, which is false when it
+// is not defined or is defined in terms of itself.
+func mqCustom(name string, env MediaEnv) tri {
+	q, ok := env.Custom[name]
+	if !ok || env.depth > 32 {
+		return triFalse
+	}
+	switch asciiLower(strings.TrimSpace(q)) {
+	case "true":
+		return triTrue
+	case "false":
+		return triFalse
+	}
+	env.depth++
+	return triOf(matchList(q, env))
 }
 
 // mqFeature evaluates the media feature in the parentheses of inner:

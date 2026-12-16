@@ -481,3 +481,30 @@ func TestMediaValues(t *testing.T) {
 		}
 	}
 }
+
+func TestCustomMedia(t *testing.T) {
+	sh := Parse(`@custom-media --narrow (max-width: 200px), print; @custom-media --yes true; @custom-media --loop (--loop); @custom-media bad (color);`)
+	env := MediaEnv{Width: 150, Custom: map[string]string{}}
+	for _, c := range sh.CustomMedia {
+		env.Custom[c.Name] = c.Query
+	}
+	if len(sh.CustomMedia) != 3 {
+		t.Fatalf("%+v", sh.CustomMedia)
+	}
+	for q, want := range map[string]bool{
+		"(--narrow)":            true,
+		"not (--narrow)":        false,
+		"(--yes) and (color)":   true,
+		"(--loop)":              false,
+		"(--undefined)":         false,
+		"screen and (--narrow)": true,
+	} {
+		if got := MatchMedia(q, env); got != want {
+			t.Errorf("%q: got %v, want %v", q, got, want)
+		}
+	}
+	env.Width = 300
+	if MatchMedia("(--narrow)", env) {
+		t.Errorf("(--narrow) at 300px")
+	}
+}

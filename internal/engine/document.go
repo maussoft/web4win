@@ -1023,7 +1023,7 @@ func (d *Document) cascade(fonts FontSource, vw, vh, scale float64) {
 		d.styles = nil
 		d.faces, d.fontCache, d.featVals, d.palettes = nil, nil, nil, nil
 	}
-	d.mediaEnv = css.MediaEnv{Width: vw / scale, Height: vh / scale, Print: d.Print}
+	d.mediaEnv = css.MediaEnv{Width: vw / scale, Height: vh / scale, Print: d.Print, Custom: d.index.customMedia}
 	changed := d.index.updateMedia(d.mediaEnv)
 	for _, t := range d.shadowList {
 		changed = t.index.updateMedia(d.mediaEnv) || changed
