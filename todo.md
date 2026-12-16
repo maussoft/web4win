@@ -13,7 +13,8 @@ internal/script in a runner of their own (see Next suites).
 
 Each suite runs as its own test (`TestWPTCSS2`, `TestWPTSelectors` and so
 on) with its own list of known failures in
-`internal/raster/testdata/wpt-*-fail.txt`. Counts are of v0.1.38, those of css-inline and css-align of v0.1.40.
+`internal/raster/testdata/wpt-*-fail.txt`. Counts are of v0.1.38, those of css-inline and css-align of v0.1.40,
+those of css-nesting, mediaqueries and motion of v0.1.41.
 
 - **css/CSS2**: 5814 of 5860 pass.
   - [x] XHTML, bidi, collapsing borders, outlines, floats, clearance and
@@ -620,7 +621,8 @@ on) with its own list of known failures in
     ended, endless ones at rest (and never hiding content); all
     interpolable properties, `steps()`, `linear()`, `animation-composition`
     (accumulate as add), `@property` with initial values and syntax
-  - [ ] `::part()` (3), anchor positioning; gradients and images swap
+  - [ ] `::part()` (3), anchor positioning
+    (keyframes-tree-scoped-property-with-var); gradients and images swap
     halfway instead of blending
 - **css/css-viewport**: 101 of 104 pass.
   - [x] `zoom`: lengths, fonts, inheritance, replaced elements, controls,
@@ -652,12 +654,12 @@ on) with its own list of known failures in
     modes; only line boxes take the shape, floats and BFCs the margin box
   - [ ] shape-image-024 (the image upscale blurs its edge by 1px),
     spec-examples/shape-outside-008 (Ahem 1px lower, font metric rounding)
-- **css/motion**: 90 of 93 pass.
+- **css/motion**: 93 of 93 pass.
   - [x] `offset-path` (ray(), basic shapes, path(), url() of SVG shapes,
-    coord boxes), `offset-distance`, `-position`, `-anchor`, `-rotate`
-  - [ ] offset-anchor-transform-box-fill-box-001..003 (offset-path on
-    elements inside SVG); not done: interpolation, the viewBox of a url()
-    shape, `offset-position` alone
+    coord boxes), `offset-distance`, `-position`, `-anchor`, `-rotate`,
+    also on SVG elements in their user space
+  - [ ] not done: interpolation, the viewBox of a url() shape,
+    `offset-position` alone, `offset-path: url()` on SVG elements
 - **css/css-inline**: 179 of 185 pass.
   - [x] `text-box-trim`, `text-box-edge` and `text-box` through nested
     blocks, `initial-letter` (as a float sunk to its baseline),
@@ -750,8 +752,8 @@ on) with its own list of known failures in
   - [ ] the tentative menulist-button mismatch tests
 - **css/css-content**: 55 of 55 pass.
   - [x] `quotes: auto` by language (CLDR) and `match-parent`, gradients
-    and `image-set()` as content that replaces an element
-  - [ ] gradients in mixed content are not drawn
+    and `image-set()` as content that replaces an element, gradients in
+    mixed content as images of the default object size
 - **css/css-align**: 60 of 67 pass.
   - [x] `justify-self` and `justify-items` on blocks and tables,
     `align-content` making a block a formatting context and aligning
@@ -768,11 +770,15 @@ on) with its own list of known failures in
     block-justify-self (its text wraps in the Go fonts),
     align-content-block-break-overflow-010/020 (a fixed-height box should
     fill each column it breaks in, needs columns.go reworked)
-- **css/mediaqueries**: 44 of 48 pass.
-  - [x] math functions in values, ranges of ratios and resolutions
-  - [ ] `@custom-media`, prefers-color-scheme in SVG images, print
-- **css/css-nesting**: 10 of 12 pass. Left: `@scope (&)` and `:has(> &)`
-  nested.
+- **css/mediaqueries**: 45 of 48 pass.
+  - [x] math functions in values, ranges of ratios and resolutions,
+    `@custom-media` (names compared case-insensitively, as queries are
+    lowercased before matching)
+  - [ ] prefers-color-scheme in SVG images, print
+- **css/css-nesting**: 12 of 12 pass.
+  - [x] `@scope` nested in a style rule scoped to its elements (`&` in the
+    prelude), declarations directly in `@scope` applied to the scoping
+    root, `:has()` invalid inside `:has()`
 - **css/css-logical**: 5 of 5 pass.
 
 ## Other open work
@@ -789,8 +795,15 @@ Found while fixing the above, outside the reftests:
   MutationObserver reports as the DOM standard says (not for parser
   insertions), with Attr nodes, a live NamedNodeMap and live collections. ES modules,
   import maps, dynamic `import()` and syntax goja lacks go through esbuild
-  (about 4.5 MB). Open: custom elements never upgraded (github.com's
-  turbo-frame), TransformStream and other streams, structuredClone,
+  (about 4.5 MB). Custom elements (define, upgrade, reactions,
+  customized built-ins, `:defined`, `:state()`, ElementInternals and
+  form-associated elements), shadow roots attached by scripts (rendered,
+  with slots and event retargeting), activation behavior in dispatch.
+  Open: custom elements are not constructed synchronously by the parser,
+  form-associated values are not in real form submission, manual slot
+  assignment, `slotchange`, `delegatesFocus`, scripts and iframes in
+  shadow trees, goja's WeakMap slows down past 1e5 keys
+  (weak.Make on each get), TransformStream and other streams, structuredClone,
   WeakRef, regex `v`/`d` flags, code in eval and `new Function` not
   lowered, no module MIME check, cycles that read an export too early
   get undefined, modules in frames, canvas `filter` and letter-spacing, bidi in canvas
@@ -879,25 +892,52 @@ All the reftest suites planned so far run.
   `testharnessreport.js` that hands the results to the runner. The lists
   in internal/script/testdata name a failing subtest as `path: name`, or
   only the path when the harness fails or all its subtests do.
-  - [x] `dom/nodes`: 240 of 402 files, 10964 of 14257 subtests pass.
-    `dom/events`: 63 of 206 files, 469 of 833 subtests pass. Left:
-    processing instructions in the HTML parser (729 subtests),
-    `characterSet` from the real encoding (needs `encoding.py`),
-    activation behavior, `moveBefore`, `attachShadow`, HTML element
-    interfaces such as HTMLUnknownElement, namespace selectors,
-    MutationObserver of parser insertions (the whole document is parsed
-    before scripts run), a realm per frame, some harness timeouts
+  - [x] `dom/nodes`: 283 of 402 files, 14463 of 16236 subtests pass.
+    `dom/events`: 70 of 206 files, 612 of 884 subtests pass. Done:
+    `attachShadow`, activation behavior, the interface of each HTML
+    element, namespace prefixes in selectors, `compareDocumentPosition`,
+    event handler attributes, `moveBefore` (as a removal and an
+    insertion). Left: processing instructions in the HTML parser (about
+    890 subtests), what `moveBefore` should preserve, `[*|TiTlE]` in
+    XHTML, CSS animation and transition events, MutationObserver of
+    parser insertions (the whole document is parsed before scripts run),
+    a realm per frame, NodeList-static-length-getter-tampered-* near the
+    harness timeout on a busy machine
   - [x] `dom/collections`: 12 of 12 files, 60 of 60 subtests.
-    `dom/traversal`: 16 of 18 files, 1604 of 1610. `dom/ranges`: 32 of 69
-    files, 43855 of 44635 (left: frames with their own realm,
-    `attachShadow`, the tentative OpaqueRange and `Range.expand`).
-    `dom/abort`: 5 of 6 files, 36 of 37 (frame detach)
-  - [ ] `domparsing`, `html/webappapis/timers`, `html/webappapis/atob`,
-    `html/webappapis/dynamic-markup-insertion/document-write`,
-    `html/webappapis/microtask-queuing`
+    `dom/traversal`: 16 of 18 files, 1604 of 1610. `dom/ranges`: 44 of 69
+    files, 44473 of 44710 (left: clonable shadow roots in cloneContents,
+    frames with their own realm, the tentative OpaqueRange and
+    `Range.expand`, StaticRange-constructor). `dom/abort`: 5 of 6 files,
+    36 of 37 (frame detach)
+  - [x] `domparsing`: 37 of 98 files, 563 of 2682 subtests. Own XML
+    parser (CDATA, PIs, doctype entities, well-formedness errors), HTML
+    and XML serialization as the specs say, DOMParser, innerHTML and
+    friends in XML documents, the `setHTMLUnsafe` family. Left: the
+    streaming `stream*` APIs (about 40 files), the Sanitizer API
+    (setHTML and the safe positional methods), Trusted Types, force-async
+    fragment scripts, a realm per frame
+  - [x] `html/webappapis/timers`: 14 of 17 files, 23 of 24 (a nesting
+    test under 4 ms is flaky and listed). `atob`: 1 of 1, 380 of 380.
+    `microtask-queuing`: 3 of 4, 8 of 8 (cross-realm left)
+  - [x] `custom-elements`: 105 of 222 files, 3978 of 4831 subtests. Left:
+    a streaming parser that constructs synchronously, scoped registries,
+    errors reported to the definition's window, `connectedMoveCallback`
+    called by moveBefore, form-associated values in submission and focus,
+    computed accessible names
+  - [x] `url`: 46 of 50 files, 10186 of 10196 subtests, with our own WHATWG
+    URL parser (internal/weburl). Left: 7 IdnaTestV2 cases that x/net's
+    idna rejects, scripts in frames, idlharness (`/interfaces`)
+  - [x] `encoding`: 1241 of 1264 files, 1139681 of 1139873 subtests, all
+    encodings of the Encoding Standard (internal/textenc), used for
+    documents, forms, TextEncoder/TextDecoder and `characterSet`. Left:
+    SharedArrayBuffer variants (goja), TextDecoderStream and
+    TextEncoderStream, UTF-8 sniffing of undeclared documents (kept on
+    purpose), GB18030 tables beyond what WPT checks, scripts without a
+    charset decoded as UTF-8
+  - [ ] `html/webappapis/dynamic-markup-insertion/document-write`
   - [ ] `html/semantics/forms`, `html/semantics/scripting-1/the-script-element`
   - [ ] `css/cssom`, `css/cssom-view`
-  - [ ] `url`, `encoding`, `webstorage`, `uievents`
+  - [ ] `webstorage`, `uievents`
   - [ ] `xhr`, `fetch/api/headers`, `cookies`: these need the WPT server
     (`wpt serve`) for their `.py` handlers and host names, so they wait
     for the `{{hosts}}` substitution and CORS checks in the loader
