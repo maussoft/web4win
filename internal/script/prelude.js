@@ -3468,7 +3468,7 @@
       return 'UTF-8';
     }
     get contentType() {
-      return 'text/html';
+      return N.docType(this[H]);
     }
     get compatMode() {
       return this.doctype ? 'CSS1Compat' : 'BackCompat';
@@ -3525,7 +3525,7 @@
       return nodeList(() => N.query(n, '[name]', false).filter((e) => e.namespaceURI === XHTML && e.getAttribute('name') === name));
     }
     createElement(name, opts) {
-      const el = N.create(String(name), '');
+      const el = N.create(String(name), this.contentType === 'text/html' ? '' : XHTML);
       if (opts && opts.is) el.setAttribute('is', opts.is);
       return el;
     }
@@ -6276,7 +6276,7 @@
     const piName = new RegExp('^[:' + start + '][:' + rest + ']*$', 'u');
     hidden(proto, 'createCDATASection', function (data) {
       data = String(data);
-      if (this === document || info(this).type === 'text/html') throw new DOMException('HTML documents have no CDATA sections', 'NotSupportedError');
+      if (info(this).type === 'text/html') throw new DOMException('HTML documents have no CDATA sections', 'NotSupportedError');
       if (data.includes(']]>')) throw new DOMException('the data has ]]>', 'InvalidCharacterError');
       return adopt(N.createCDATA(data), this);
     });

@@ -586,7 +586,14 @@ func DocCharset(data []byte, ct string) string {
 			return strings.ToLower(string(m[1]))
 		}
 	}
-	_, name, _ := charset.DetermineEncoding(head, ct)
+	_, name, certain := charset.DetermineEncoding(head, ct)
+	if !certain {
+		// Without a byte order mark or a charset, XML is UTF-8.
+		mt, _, _ := strings.Cut(strings.ToLower(ct), ";")
+		if mt = strings.TrimSpace(mt); mt == "text/xml" || mt == "application/xml" || strings.HasSuffix(mt, "+xml") {
+			return "utf-8"
+		}
+	}
 	return name
 }
 

@@ -88,6 +88,15 @@ func (p *Page) docOf(n *html.Node) *html.Node {
 	return p.doc.Root
 }
 
+// mainType is the content type of the page's document: XHTML when it was
+// parsed as XML.
+func (p *Page) mainType() string {
+	if p.doc.XML() {
+		return "application/xhtml+xml"
+	}
+	return "text/html"
+}
+
 // setOwner makes n and what is below it belong to doc.
 func (p *Page) setOwner(n, doc *html.Node) {
 	p.initDocs()
@@ -217,12 +226,12 @@ func (p *Page) installDocuments(n *goja.Object) {
 		if d := p.docs.info[p.docOf(must(c, 0))]; d != nil {
 			return vm.ToValue(d.ctype)
 		}
-		return vm.ToValue("text/html")
+		return vm.ToValue(p.mainType())
 	})
 	set("docInfo", func(c goja.FunctionCall) goja.Value {
 		x := must(c, 0)
 		if x == p.doc.Root {
-			return object(vm, map[string]any{"url": p.doc.URL, "type": "text/html", "main": true, "frame": goja.Null()})
+			return object(vm, map[string]any{"url": p.doc.URL, "type": p.mainType(), "main": true, "frame": goja.Null()})
 		}
 		d := p.docs.info[x]
 		if d == nil {
