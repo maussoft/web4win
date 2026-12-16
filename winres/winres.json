@@ -38,16 +38,16 @@
     "#1": {
       "0000": {
         "fixed": {
-          "file_version": "0.1.39.40",
-          "product_version": "0.1.39.40"
+          "file_version": "0.1.40.41",
+          "product_version": "0.1.40.41"
         },
         "info": {
           "0409": {
             "FileDescription": "web4win",
-            "FileVersion": "0.1.39",
+            "FileVersion": "0.1.40",
             "OriginalFilename": "web4win.exe",
             "ProductName": "web4win",
-            "ProductVersion": "0.1.39"
+            "ProductVersion": "0.1.40"
           }
         }
       }
