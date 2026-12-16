@@ -412,12 +412,13 @@ func (p *sheetParser) atRule(i, b int, top bool, media string, parent []string) 
 		}
 	case "@scope":
 		// In a style rule the scope starts at the elements of the rule
-		// and & in the prelude stands for them; the rules in the block
-		// are scoped rules, not nested ones.
+		// and & in the prelude stands for them. The block is that of a
+		// style rule for the scoping root: its declarations apply to
+		// it, and its rules are relative to it.
 		if sc, ok := scopePrelude(prelude, parent); ok {
 			sc.Parent = p.scope
 			p.scope = sc
-			p.rules(j+1, end, false, media, nil)
+			p.block(j+1, end, []string{scopeRoot}, nil, media)
 			p.scope = sc.Parent
 		}
 	case "@container":
@@ -683,9 +684,6 @@ func (p *sheetParser) qualified(i, b int, media string, parent []string, nested 
 	}
 	end := p.blockEnd(j, b)
 	sels := selectorList(p.text(i, j), parent)
-	if parent == nil && p.scope != nil {
-		sels = scopeRelative(sels)
-	}
 	p.styleRule(j+1, end, sels, media)
 	return min(end+1, b)
 }
@@ -755,6 +753,10 @@ func scopePrelude(toks []tcss.Token, parent []string) (*Scope, bool) {
 	return sc, true
 }
 
+// scopeRoot is the selector of the declarations directly in an @scope
+// rule, and the parent of its rules, see nestSelectors.
+const scopeRoot = ":where(:scope)"
+
 // scopeRelative makes the selectors of a rule in an @scope relative to
 // the scoping root: a selector without :scope or & is of a descendant of
 // it, or stands in the relation of its leading combinator to it.
@@ -797,8 +799,11 @@ func (p *sheetParser) block(a, b int, sels []string, add func(Decl), media ...st
 			}
 		}
 		// The rules are there even without declarations: they count
-		// for the place of an @import.
-		newRules()
+		// for the place of an @import. Those of the declarations of an
+		// @scope only come with declarations.
+		if len(sels) != 1 || sels[0] != scopeRoot {
+			newRules()
+		}
 		add = func(d Decl) {
 			if idx == nil {
 				newRules()

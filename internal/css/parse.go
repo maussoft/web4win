@@ -370,6 +370,11 @@ func Parse(s string) *Sheet {
 func nestSelectors(outer, inner []string) []string {
 	var out []string
 	for _, o := range outer {
+		if o == scopeRoot {
+			// The rules of an @scope, relative to its root.
+			out = append(out, scopeRelative(inner)...)
+			continue
+		}
 		for _, in := range inner {
 			if strings.Contains(in, "&") {
 				out = append(out, strings.ReplaceAll(in, "&", ":is("+o+")"))

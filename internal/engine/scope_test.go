@@ -35,6 +35,11 @@ func TestScope(t *testing.T) {
 		{"invalid start", `div { width: 10px } @scope (:bogus) { div { width: 20px } }`, nested, 10},
 		{"invalid prelude", `div { width: 10px } @scope .a { div { width: 20px } }`, nested, 10},
 		{"nested style rule", `div { width: 10px } @scope (.b) { .a { & div { width: 20px } } }`, nested, 20},
+		{"declarations on the root", `* { width: 10px } @scope (#t) { width: 20px }`, nested, 20},
+		{"declarations after a rule", `* { width: 10px } @scope (#t) { div { width: 30px } width: 20px }`, nested, 20},
+		{"in a style rule", `div { width: 10px } .b { @scope (& > .a) { div { width: 20px } } }`, nested, 20},
+		{"in a style rule, its elements", `div { width: 10px } .b { @scope { :scope > .a > div { width: 20px } } }`, nested, 20},
+		{"in a style rule, outside", `div { width: 10px } .c { @scope { div { width: 20px } } }`, nested, 10},
 	} {
 		if got := scopeWidth(t, c.css, c.body); got != c.want {
 			t.Errorf("%s: width %v, want %v", c.name, got, c.want)
