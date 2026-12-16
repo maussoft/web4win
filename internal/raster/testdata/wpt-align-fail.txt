@@ -3,8 +3,6 @@ css/css-align/abspos/align-self-static-position-003.html
 css/css-align/abspos/align-self-static-position-007.html
 css/css-align/baseline-of-scrollable-1a.html
 css/css-align/baseline-of-scrollable-1b.html
-css/css-align/baseline-rules/grid-item-input-type-number.html
-css/css-align/baseline-rules/grid-item-input-type-text.html
 css/css-align/baseline-rules/inline-table-inline-block-baseline-vert-rl-export.tentative.html
 css/css-align/baseline-rules/inline-table-inline-block-baseline-vert-rl-synthesis.tentative.html
 css/css-align/baseline-rules/synthesized-baseline-table-cell-001.html
