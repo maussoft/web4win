@@ -889,21 +889,30 @@
     remove() {
       if (N.parent(this[H])) N.remove(this[H]);
     },
+    // These skip the siblings that are among the nodes they insert.
     before(...args) {
       const p = this.parentNode;
-      if (p) p.insertBefore(nodesOf(args), this);
+      if (!p) return;
+      let prev = this.previousSibling;
+      while (prev && args.includes(prev)) prev = prev.previousSibling;
+      const f = nodesOf(args);
+      p.insertBefore(f, prev ? prev.nextSibling : p.firstChild);
     },
     after(...args) {
       const p = this.parentNode;
-      if (p) p.insertBefore(nodesOf(args), this.nextSibling);
+      if (!p) return;
+      let next = this.nextSibling;
+      while (next && args.includes(next)) next = next.nextSibling;
+      p.insertBefore(nodesOf(args), next);
     },
     replaceWith(...args) {
       const p = this.parentNode;
       if (!p) return;
-      const next = this.nextSibling;
+      let next = this.nextSibling;
+      while (next && args.includes(next)) next = next.nextSibling;
       const f = nodesOf(args);
-      N.remove(this[H]);
-      p.insertBefore(f, next);
+      if (this.parentNode === p) p.replaceChild(f, this);
+      else p.insertBefore(f, next);
     },
   };
   const elementSibling = (n, next) => {
