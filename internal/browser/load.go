@@ -15,6 +15,7 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 
@@ -162,6 +163,9 @@ func loadPage(ctx context.Context, c *fetch.Client, req fetch.Request, status fu
 	return res
 }
 
+// xmlEncodingRe finds the encoding in an XML declaration.
+var xmlEncodingRe = regexp.MustCompile(`^<\?xml[^>]*encoding=["']([-_.a-zA-Z0-9]+)["']`)
+
 // NewDocument makes the document that shows data loaded from u, sent as
 // the Content-Type header: an HTML or XHTML page, plain text or other text
 // in a <pre>, or a page with the image. It returns nil for other types.
@@ -171,11 +175,19 @@ func NewDocument(u, header string, data []byte) *engine.Document {
 	ct = strings.ToLower(ct)
 	switch {
 	case ct == "text/html" || ct == "application/xhtml+xml" || ct == "":
-		text := fetch.DecodeText(data, header)
 		parse := engine.Parse
 		if ct == "application/xhtml+xml" {
 			parse = engine.ParseXHTML
+			if _, params, _ := mime.ParseMediaType(header); params["charset"] == "" {
+				// XML is UTF-8 unless it says otherwise.
+				cs := "utf-8"
+				if m := xmlEncodingRe.FindSubmatch(data[:min(len(data), 1024)]); m != nil {
+					cs = strings.ToLower(string(m[1]))
+				}
+				header = ct + "; charset=" + cs
+			}
 		}
+		text := fetch.DecodeText(data, header)
 		doc, err := parse(strings.NewReader(text), u)
 		if err != nil {
 			return nil

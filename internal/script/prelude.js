@@ -584,10 +584,60 @@
     normalize() {
       N.normalize(this[H]);
     }
-    lookupNamespaceURI() {
-      return null;
+    lookupNamespaceURI(prefix) {
+      if (prefix === undefined || prefix === '') prefix = null;
+      return locateNamespace(this, prefix === null ? null : String(prefix));
+    }
+    isDefaultNamespace(ns) {
+      if (ns === undefined || ns === '') ns = null;
+      return locateNamespace(this, null) === ns;
+    }
+    lookupPrefix(ns) {
+      if (ns === undefined || ns === null || ns === '') return null;
+      ns = String(ns);
+      switch (this.nodeType) {
+        case 1:
+          return locatePrefix(this, ns);
+        case 9:
+          return this.documentElement ? locatePrefix(this.documentElement, ns) : null;
+        case 10:
+        case 11:
+          return null;
+        case 2:
+          return this.ownerElement ? locatePrefix(this.ownerElement, ns) : null;
+      }
+      return this.parentElement ? locatePrefix(this.parentElement, ns) : null;
     }
   }
+  const XMLNS = 'http://www.w3.org/2000/xmlns/';
+  // locateNamespace and locatePrefix follow the namespace declarations
+  // of the elements up the tree.
+  const locateNamespace = (n, prefix) => {
+    switch (n.nodeType) {
+      case 1: {
+        if (prefix === 'xml') return 'http://www.w3.org/XML/1998/namespace';
+        if (prefix === 'xmlns') return XMLNS;
+        if (n.namespaceURI !== null && n.prefix === prefix) return n.namespaceURI;
+        for (const a of N.attrs(n[H])) {
+          if (a[2] === XMLNS && (prefix === null ? a[3] === null && a[4] === 'xmlns' : a[3] === 'xmlns' && a[4] === prefix)) return a[1] === '' ? null : a[1];
+        }
+        return n.parentElement ? locateNamespace(n.parentElement, prefix) : null;
+      }
+      case 9:
+        return n.documentElement ? locateNamespace(n.documentElement, prefix) : null;
+      case 10:
+      case 11:
+        return null;
+      case 2:
+        return n.ownerElement ? locateNamespace(n.ownerElement, prefix) : null;
+    }
+    return n.parentElement ? locateNamespace(n.parentElement, prefix) : null;
+  };
+  const locatePrefix = (el, ns) => {
+    if (el.namespaceURI === ns && el.prefix !== null) return el.prefix;
+    for (const a of N.attrs(el[H])) if (a[3] === 'xmlns' && a[1] === ns) return a[4];
+    return el.parentElement ? locatePrefix(el.parentElement, ns) : null;
+  };
   const nodeConstants = {
     ELEMENT_NODE: 1, ATTRIBUTE_NODE: 2, TEXT_NODE: 3, CDATA_SECTION_NODE: 4, ENTITY_REFERENCE_NODE: 5, ENTITY_NODE: 6, PROCESSING_INSTRUCTION_NODE: 7,
     COMMENT_NODE: 8, DOCUMENT_NODE: 9, DOCUMENT_TYPE_NODE: 10, DOCUMENT_FRAGMENT_NODE: 11, NOTATION_NODE: 12,
@@ -1126,6 +1176,207 @@
     const i = n.indexOf(':');
     return i > 0 && N.ns(el[H]) !== XHTML ? [n.slice(0, i), n.slice(i + 1)] : [null, n];
   };
+  // ---- Attr and NamedNodeMap ----
+  // An Attr of an element reads and writes the attribute; one that is not
+  // keeps its value. The Attrs of an element are kept by namespace and
+  // local name, so that the same attribute gives the same object.
+  const AS = Symbol('attr'), AK = Symbol('attrs'), NK = Symbol('attributes');
+  const nsArg = (ns) => (ns === null || ns === undefined ? '' : String(ns));
+  const validAttrName = (k) => k !== '' && !/[\0\t\n\f\r />=]/.test(k);
+  // attrName is the name that getAttribute looks for on el.
+  const attrName = (el, k) => (el.namespaceURI === XHTML && el.ownerDocument && el.ownerDocument.contentType === 'text/html' ? asciiLower(k) : k);
+  const asciiLower = (k) => k.replace(/[A-Z]+/g, (c) => c.toLowerCase());
+  const attrCache = (el) => cache(el, AK, () => new Map());
+  const newAttr = (st) => {
+    const a = Object.create(Attr.prototype);
+    hidden(a, AS, st);
+    return a;
+  };
+  // attrNode returns the Attr of el for an entry of N.attrs.
+  const attrNode = (el, p) => {
+    const m = attrCache(el), key = (p[2] || '') + ' ' + p[4];
+    let a = m.get(key);
+    if (!a || a[AS].el !== el) {
+      a = newAttr({ el, ns: p[2], prefix: p[3], local: p[4], value: p[1], doc: null });
+      m.set(key, a);
+    }
+    return a;
+  };
+  // detachAttr takes the Attr of an attribute that goes away from el.
+  const detachAttr = (el, ns, local, value) => {
+    const m = attrCache(el), key = (ns || '') + ' ' + local;
+    const a = m.get(key);
+    if (a) {
+      a[AS].doc = el.ownerDocument;
+      a[AS].el = null;
+      a[AS].value = value;
+      m.delete(key);
+    }
+  };
+  class Attr extends Node {
+    get nodeType() {
+      return 2;
+    }
+    get nodeName() {
+      return this.name;
+    }
+    get name() {
+      const st = this[AS];
+      return st.prefix ? st.prefix + ':' + st.local : st.local;
+    }
+    get localName() {
+      return this[AS].local;
+    }
+    get prefix() {
+      return this[AS].prefix || null;
+    }
+    get namespaceURI() {
+      return this[AS].ns || null;
+    }
+    get ownerElement() {
+      const st = this[AS];
+      if (st.el && st.el.getAttributeNS(st.ns, st.local) === null) detachAttr(st.el, st.ns, st.local, st.value);
+      return st.el;
+    }
+    get value() {
+      const st = this[AS];
+      if (this.ownerElement) return st.el.getAttributeNS(st.ns, st.local);
+      return st.value;
+    }
+    set value(v) {
+      const st = this[AS];
+      st.value = String(v);
+      if (this.ownerElement) N.setAttrNS(st.el[H], st.ns || '', this.name, st.value, true);
+    }
+    get nodeValue() {
+      return this.value;
+    }
+    set nodeValue(v) {
+      this.value = v === null ? '' : v;
+    }
+    get textContent() {
+      return this.value;
+    }
+    set textContent(v) {
+      this.value = v === null ? '' : v;
+    }
+    get specified() {
+      return true;
+    }
+    get ownerDocument() {
+      const st = this[AS];
+      return st.el ? st.el.ownerDocument : st.doc || document;
+    }
+    get parentNode() {
+      return null;
+    }
+    get parentElement() {
+      return null;
+    }
+    get childNodes() {
+      return list([]);
+    }
+    get firstChild() {
+      return null;
+    }
+    get lastChild() {
+      return null;
+    }
+    get nextSibling() {
+      return null;
+    }
+    get previousSibling() {
+      return null;
+    }
+    get isConnected() {
+      return false;
+    }
+    hasChildNodes() {
+      return false;
+    }
+    cloneNode() {
+      const st = this[AS];
+      return newAttr({ el: null, ns: st.ns, prefix: st.prefix, local: st.local, value: this.value, doc: this.ownerDocument });
+    }
+    isEqualNode(o) {
+      return !!o && o.nodeType === 2 && o.namespaceURI === this.namespaceURI && o.localName === this.localName && o.value === this.value;
+    }
+    getRootNode() {
+      return this;
+    }
+    contains(o) {
+      return o === this;
+    }
+    appendChild() {
+      throw new DOMException('an attribute cannot have children', 'HierarchyRequestError');
+    }
+    insertBefore() {
+      throw new DOMException('an attribute cannot have children', 'HierarchyRequestError');
+    }
+  }
+  class NamedNodeMap {
+    get length() {
+      return N.attrs(this[AS][H]).length;
+    }
+    item(i) {
+      const p = N.attrs(this[AS][H])[i >>> 0];
+      return p ? attrNode(this[AS], p) : null;
+    }
+    getNamedItem(k) {
+      return this[AS].getAttributeNode(k);
+    }
+    getNamedItemNS(ns, k) {
+      return this[AS].getAttributeNodeNS(ns, k);
+    }
+    setNamedItem(a) {
+      return this[AS].setAttributeNode(a);
+    }
+    setNamedItemNS(a) {
+      return this[AS].setAttributeNode(a);
+    }
+    removeNamedItem(k) {
+      const a = this[AS].getAttributeNode(k);
+      if (!a) throw new DOMException('there is no such attribute', 'NotFoundError');
+      return this[AS].removeAttributeNode(a);
+    }
+    removeNamedItemNS(ns, k) {
+      const a = this[AS].getAttributeNodeNS(ns, k);
+      if (!a) throw new DOMException('there is no such attribute', 'NotFoundError');
+      return this[AS].removeAttributeNode(a);
+    }
+    *[Symbol.iterator]() {
+      for (let i = 0; i < this.length; i++) yield this.item(i);
+    }
+  }
+  const namedNodeMap = (el) => {
+    const m = Object.create(NamedNodeMap.prototype);
+    hidden(m, AS, el);
+    const index = (k) => typeof k === 'string' && /^(0|[1-9]\d*)$/.test(k);
+    const named = (t, k) => typeof k === 'string' && !(k in NamedNodeMap.prototype) && N.attrs(el[H]).some((p) => p[0] === k);
+    return new Proxy(m, {
+      get(t, k, r) {
+        if (index(k)) return t.item(+k) || undefined;
+        if (named(t, k)) return t.getNamedItem(k);
+        return Reflect.get(t, k, r);
+      },
+      has(t, k) {
+        if (index(k)) return +k < t.length;
+        return named(t, k) || k in t;
+      },
+      ownKeys(t) {
+        const keys = N.attrs(el[H]).map((p, i) => String(i));
+        for (const p of N.attrs(el[H])) if (!keys.includes(p[0])) keys.push(p[0]);
+        return keys.concat(Reflect.ownKeys(t));
+      },
+      getOwnPropertyDescriptor(t, k) {
+        if (index(k) && +k < t.length) return { value: t.item(+k), enumerable: true, configurable: true, writable: false };
+        if (named(t, k)) return { value: t.getNamedItem(k), enumerable: false, configurable: true, writable: false };
+        return Reflect.getOwnPropertyDescriptor(t, k);
+      },
+    });
+  };
+  Object.assign(g, { Attr, NamedNodeMap });
+
   class Element extends Node {
     get tagName() {
       const n = N.name(this[H]);
@@ -1165,25 +1416,29 @@
       return N.getAttr(this[H], String(k));
     }
     getAttributeNS(ns, k) {
-      return N.getAttr(this[H], String(k));
+      return N.getAttrNS(this[H], nsArg(ns), String(k));
     }
     setAttribute(k, v) {
       N.setAttr(this[H], String(k), String(v));
     }
     setAttributeNS(ns, k, v) {
-      N.setAttr(this[H], String(k).replace(/^.*:/, ''), String(v));
+      N.setAttrNS(this[H], nsArg(ns), String(k), String(v));
     }
     removeAttribute(k) {
+      const a = N.attrs(this[H]).find((p) => p[0] === attrName(this, String(k)));
+      if (a) detachAttr(this, a[2], a[4], a[1]);
       N.removeAttr(this[H], String(k));
     }
     removeAttributeNS(ns, k) {
-      N.removeAttr(this[H], String(k));
+      const v = this.getAttributeNS(ns, k);
+      if (v !== null) detachAttr(this, nsArg(ns) || null, String(k), v);
+      N.removeAttrNS(this[H], nsArg(ns), String(k));
     }
     hasAttribute(k) {
       return N.getAttr(this[H], String(k)) !== null;
     }
     hasAttributeNS(ns, k) {
-      return this.hasAttribute(k);
+      return N.getAttrNS(this[H], nsArg(ns), String(k)) !== null;
     }
     hasAttributes() {
       return N.attrs(this[H]).length > 0;
@@ -1192,6 +1447,8 @@
       return N.attrs(this[H]).map((a) => a[0]);
     }
     toggleAttribute(k, force) {
+      k = String(k);
+      if (!validAttrName(k)) throw new DOMException("'" + k + "' is not a valid attribute name", 'InvalidCharacterError');
       const has = this.hasAttribute(k);
       if (has && force !== true) {
         this.removeAttribute(k);
@@ -1204,14 +1461,41 @@
       return has;
     }
     get attributes() {
-      const el = this;
-      const a = N.attrs(this[H]).map((p) => ({ name: p[0], localName: p[0], value: p[1], nodeName: p[0], nodeValue: p[1], specified: true, ownerElement: el, namespaceURI: null, prefix: null }));
-      for (const x of a) a[x.name] = x;
-      hidden(a, 'getNamedItem', (n) => a.find((x) => x.name === String(n).toLowerCase()) || null);
-      return list(a);
+      return cache(this, NK, namedNodeMap);
     }
     getAttributeNode(k) {
-      return this.attributes.getNamedItem(k);
+      const a = N.attrs(this[H]).find((p) => p[0] === attrName(this, String(k)));
+      return a ? attrNode(this, a) : null;
+    }
+    getAttributeNodeNS(ns, k) {
+      ns = nsArg(ns);
+      k = String(k);
+      const a = N.attrs(this[H]).find((p) => (p[2] || '') === ns && p[4] === k);
+      return a ? attrNode(this, a) : null;
+    }
+    setAttributeNode(attr) {
+      if (!(attr instanceof Attr)) throw new TypeError('not an Attr');
+      const st = attr[AS];
+      if (st.el && st.el !== this) throw new DOMException('the attribute is in use', 'InUseAttributeError');
+      const old = this.getAttributeNodeNS(st.ns, st.local);
+      if (old === attr) return attr;
+      if (old) detachAttr(this, st.ns, st.local, old.value);
+      N.setAttrNS(this[H], st.ns || '', st.prefix ? st.prefix + ':' + st.local : st.local, st.value, true);
+      st.el = this;
+      attrCache(this).set((st.ns || '') + ' ' + st.local, attr);
+      return old;
+    }
+    setAttributeNodeNS(attr) {
+      return this.setAttributeNode(attr);
+    }
+    removeAttributeNode(attr) {
+      if (!(attr instanceof Attr) || attr[AS].el !== this) throw new DOMException('the attribute is not of the element', 'NotFoundError');
+      const st = attr[AS];
+      const v = this.getAttributeNS(st.ns, st.local);
+      if (v === null) throw new DOMException('the attribute is not of the element', 'NotFoundError');
+      detachAttr(this, st.ns, st.local, v);
+      N.removeAttrNS(this[H], st.ns || '', st.local);
+      return attr;
     }
     get innerHTML() {
       return N.innerHTML(this[H]);
@@ -2483,7 +2767,15 @@
       return N.createFragment();
     }
     createAttribute(name) {
-      return { name: String(name).toLowerCase(), value: '' };
+      name = String(name);
+      if (!validAttrName(name)) throw new DOMException("'" + name + "' is not a valid attribute name", 'InvalidCharacterError');
+      if (this.contentType === 'text/html') name = asciiLower(name);
+      return newAttr({ el: null, ns: null, prefix: null, local: name, value: '', doc: this });
+    }
+    createAttributeNS(ns, qname) {
+      ns = nsArg(ns);
+      const [prefix, local] = N.qname(ns, String(qname), true);
+      return newAttr({ el: null, ns: ns || null, prefix, local, value: '', doc: this });
     }
     createEvent(kind) {
       const C = {
@@ -5071,10 +5363,20 @@
       N.docClose(this[H]);
     });
     hidden(proto, 'importNode', function (n, deep) {
+      if (n instanceof Attr) {
+        const c = n.cloneNode();
+        c[AS].doc = this;
+        return c;
+      }
       if (N.type(h(n)) === 9) throw new DOMException('a document cannot be imported', 'NotSupportedError');
       return adopt(n.cloneNode(!!deep), this);
     });
     hidden(proto, 'adoptNode', function (n) {
+      if (n instanceof Attr) {
+        if (n.ownerElement) n.ownerElement.removeAttributeNode(n);
+        n[AS].doc = this;
+        return n;
+      }
       if (N.type(h(n)) === 9) throw new DOMException('a document cannot be adopted', 'NotSupportedError');
       return adopt(n, this);
     });

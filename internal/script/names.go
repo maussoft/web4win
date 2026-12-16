@@ -115,3 +115,13 @@ func qualifiedName(vm *goja.Runtime, ns *string, qname string, attr bool) (prefi
 	}
 	return prefix, local
 }
+
+// asciiLower lowercases the ASCII letters of s only, as the DOM does.
+func asciiLower(s string) string {
+	return strings.Map(func(r rune) rune {
+		if 'A' <= r && r <= 'Z' {
+			return r + 'a' - 'A'
+		}
+		return r
+	}, s)
+}

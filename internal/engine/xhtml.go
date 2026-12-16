@@ -83,7 +83,7 @@ func parseXMLTree(src []byte, xhtml bool) (*html.Node, error) {
 				switch a.Name.Space {
 				case "", nsXHTML:
 				case "xmlns":
-					continue
+					at.Namespace = "xmlns" // a declaration, kept for the DOM
 				case "http://www.w3.org/XML/1998/namespace":
 					at.Namespace = "xml"
 				case "http://www.w3.org/1999/xlink":
@@ -92,7 +92,7 @@ func parseXMLTree(src []byte, xhtml bool) (*html.Node, error) {
 					at.Namespace = a.Name.Space
 				}
 				if a.Name.Space == "" && a.Name.Local == "xmlns" {
-					continue
+					at.Namespace = "xmlns"
 				}
 				n.Attr = append(n.Attr, at)
 			}

@@ -101,28 +101,20 @@ func (p *Page) install() {
 
 	// Attributes.
 	set("getAttr", func(c goja.FunctionCall) goja.Value {
-		x, k := must(c, 0), attrKey(must(c, 0), str(c, 1))
-		for _, a := range x.Attr {
-			if a.Key == k && !engine.InternalAttr(k) {
-				return vm.ToValue(a.Val)
-			}
+		x := must(c, 0)
+		if i := p.attrByName(x, str(c, 1)); i >= 0 {
+			return vm.ToValue(x.Attr[i].Val)
 		}
 		return goja.Null()
 	})
 	set("setAttr", func(c goja.FunctionCall) goja.Value {
-		x, k, v := must(c, 0), attrKey(must(c, 0), str(c, 1)), str(c, 2)
+		x, k, v := must(c, 0), p.attrKey(must(c, 0), str(c, 1)), str(c, 2)
 		if !validAttrName(k) || engine.InternalAttr(k) {
 			panic(domError(vm, "InvalidCharacterError", "the name of the attribute is not valid"))
 		}
-		for i := range x.Attr {
-			if x.Attr[i].Key == k {
-				p.noteAttr(x, k, &x.Attr[i].Val)
-				if x.Attr[i].Val != v {
-					x.Attr[i].Val = v
-					p.attrChanged(x, k)
-				}
-				return goja.Undefined()
-			}
+		if i := p.attrByName(x, k); i >= 0 {
+			p.setAttrAt(x, i, v)
+			return goja.Undefined()
 		}
 		p.noteAttr(x, k, nil)
 		x.Attr = append(x.Attr, html.Attribute{Key: k, Val: v})
@@ -130,26 +122,73 @@ func (p *Page) install() {
 		return goja.Undefined()
 	})
 	set("removeAttr", func(c goja.FunctionCall) goja.Value {
-		x, k := must(c, 0), attrKey(must(c, 0), str(c, 1))
-		for i := range x.Attr {
-			if x.Attr[i].Key == k && !engine.InternalAttr(k) {
-				p.noteAttr(x, k, &x.Attr[i].Val)
-				x.Attr = append(x.Attr[:i], x.Attr[i+1:]...)
-				p.attrChanged(x, k)
-				break
+		x := must(c, 0)
+		if i := p.attrByName(x, str(c, 1)); i >= 0 {
+			p.removeAttrAt(x, i)
+		}
+		return goja.Undefined()
+	})
+	// The attributes with a namespace: a null namespace is "".
+	set("getAttrNS", func(c goja.FunctionCall) goja.Value {
+		x := must(c, 0)
+		if i := attrByNS(x, str(c, 1), str(c, 2)); i >= 0 {
+			return vm.ToValue(x.Attr[i].Val)
+		}
+		return goja.Null()
+	})
+	set("setAttrNS", func(c goja.FunctionCall) goja.Value {
+		// The namespace, qualified name and value; the name is checked
+		// unless a fourth argument is true.
+		x, uri, qname, v := must(c, 0), str(c, 1), str(c, 2), str(c, 3)
+		var ns *string
+		if uri != "" {
+			ns = &uri
+		}
+		prefix, local := qname, qname
+		if c.Argument(4).ToBoolean() {
+			prefix = ""
+			if i := strings.IndexByte(qname, ':'); i >= 0 {
+				prefix, local = qname[:i], qname[i+1:]
 			}
+		} else {
+			prefix, local = qualifiedName(vm, ns, qname, true)
+		}
+		if engine.InternalAttr(local) {
+			panic(domError(vm, "InvalidCharacterError", "the name of the attribute is not valid"))
+		}
+		if i := attrByNS(x, uri, local); i >= 0 {
+			if c.Argument(4).ToBoolean() {
+				x.Attr[i].Namespace = attrNamespace(uri, prefix) // an Attr replaces it
+			}
+			p.setAttrAt(x, i, v)
+			return goja.Undefined()
+		}
+		p.noteAttr(x, local, nil)
+		x.Attr = append(x.Attr, html.Attribute{Namespace: attrNamespace(uri, prefix), Key: local, Val: v})
+		p.attrChanged(x, local)
+		return goja.Undefined()
+	})
+	set("removeAttrNS", func(c goja.FunctionCall) goja.Value {
+		x := must(c, 0)
+		if i := attrByNS(x, str(c, 1), str(c, 2)); i >= 0 {
+			p.removeAttrAt(x, i)
 		}
 		return goja.Undefined()
 	})
 	set("attrs", func(c goja.FunctionCall) goja.Value {
+		// [qualified name, value, namespace, prefix, local name] of
+		// each attribute.
 		var out []any
+		null := func(s string) goja.Value {
+			if s == "" {
+				return goja.Null()
+			}
+			return vm.ToValue(s)
+		}
 		for _, a := range must(c, 0).Attr {
 			if !engine.InternalAttr(a.Key) {
-				k := a.Key
-				if a.Namespace != "" {
-					k = a.Namespace + ":" + k
-				}
-				out = append(out, vm.NewArray(k, a.Val))
+				uri, prefix := attrNS(a)
+				out = append(out, vm.NewArray(attrQName(a), a.Val, null(uri), null(prefix), a.Key))
 			}
 		}
 		return vm.NewArray(out...)
@@ -168,7 +207,7 @@ func (p *Page) install() {
 		case "http://www.w3.org/1998/Math/MathML":
 			e.Namespace, e.Data = "math", name
 		case "", "http://www.w3.org/1999/xhtml":
-			e.Data = strings.ToLower(name)
+			e.Data = asciiLower(name)
 			e.DataAtom = atom.Lookup([]byte(e.Data))
 		case "null":
 			e.Namespace, e.Data = "-", name // no namespace
@@ -436,7 +475,7 @@ func (p *Page) install() {
 		// or the given classes. HTML elements in an HTML document match
 		// the name in lowercase.
 		x, tag, classes := must(c, 0), str(c, 1), strings.Fields(str(c, 2))
-		lower := strings.ToLower(tag)
+		lower := asciiLower(tag)
 		htmlDoc := true
 		if d := p.docs.info[p.docOf(x)]; d != nil {
 			htmlDoc = !d.xml()
@@ -801,13 +840,110 @@ func elementNS(n *html.Node) string {
 	return n.Namespace
 }
 
-func attrKey(n *html.Node, k string) string {
+// attrKey returns the name of an attribute as setAttribute takes it:
+// lowercase on HTML elements in HTML documents.
+func (p *Page) attrKey(n *html.Node, k string) string {
 	if n.Namespace == "" {
-		return strings.ToLower(k)
+		if d := p.docs.info[p.docOf(n)]; d == nil || !d.xml() {
+			return asciiLower(k)
+		}
 	}
 	return k
 }
 
+// The namespaces of attributes are kept as the engine has them: "" for
+// none, "xml", "xlink" and "xmlns" for these with their usual prefix, or
+// the namespace, after the prefix and a NUL when there is one.
+
+// attrNS returns the namespace and prefix of an attribute, "" for none.
+func attrNS(a html.Attribute) (uri, prefix string) {
+	switch a.Namespace {
+	case "":
+		return "", ""
+	case "xml":
+		return nsXML, "xml"
+	case "xlink":
+		return "http://www.w3.org/1999/xlink", "xlink"
+	case "xmlns":
+		if a.Key == "xmlns" {
+			return nsXMLNS, ""
+		}
+		return nsXMLNS, "xmlns"
+	}
+	if i := strings.IndexByte(a.Namespace, 0); i >= 0 {
+		return a.Namespace[i+1:], a.Namespace[:i]
+	}
+	return a.Namespace, ""
+}
+
+// attrNamespace returns the Namespace of an attribute with a namespace and
+// prefix.
+func attrNamespace(uri, prefix string) string {
+	switch {
+	case uri == "":
+		return ""
+	case uri == nsXML && prefix == "xml":
+		return "xml"
+	case uri == "http://www.w3.org/1999/xlink" && prefix == "xlink":
+		return "xlink"
+	case uri == nsXMLNS && prefix == "xmlns":
+		return "xmlns"
+	case prefix != "":
+		return prefix + "\x00" + uri
+	}
+	return uri
+}
+
+// attrQName returns the qualified name of an attribute.
+func attrQName(a html.Attribute) string {
+	if _, prefix := attrNS(a); prefix != "" {
+		return prefix + ":" + a.Key
+	}
+	return a.Key
+}
+
+// attrByName returns the index of the first attribute of n with a
+// qualified name, or -1.
+func (p *Page) attrByName(n *html.Node, k string) int {
+	k = p.attrKey(n, k)
+	for i, a := range n.Attr {
+		if (a.Namespace == "" && a.Key == k || a.Namespace != "" && attrQName(a) == k) && !engine.InternalAttr(a.Key) {
+			return i
+		}
+	}
+	return -1
+}
+
+// attrByNS returns the index of the attribute of n with a namespace, ""
+// for none, and a local name, or -1.
+func attrByNS(n *html.Node, uri, local string) int {
+	for i, a := range n.Attr {
+		if a.Key == local && !engine.InternalAttr(a.Key) {
+			if u, _ := attrNS(a); u == uri {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
+// setAttrAt changes the value of attribute i of n.
+func (p *Page) setAttrAt(n *html.Node, i int, v string) {
+	k := n.Attr[i].Key
+	p.noteAttr(n, k, &n.Attr[i].Val)
+	if n.Attr[i].Val != v {
+		n.Attr[i].Val = v
+		p.attrChanged(n, k)
+	}
+}
+
+// removeAttrAt removes attribute i of n.
+func (p *Page) removeAttrAt(n *html.Node, i int) {
+	k := n.Attr[i].Key
+	p.noteAttr(n, k, &n.Attr[i].Val)
+	n.Attr = append(n.Attr[:i], n.Attr[i+1:]...)
+	p.attrChanged(n, k)
+}
 
 func hasClasses(n *html.Node, want []string) bool {
 	if len(want) == 0 {
@@ -948,9 +1084,15 @@ func render(b *bytes.Buffer, n *html.Node) {
 		return
 	}
 	if n.Type == html.ElementNode {
+		// Attributes of the engine are left out, and those of other
+		// namespaces than html.Render knows written by qualified name.
+		other := func(a html.Attribute) bool {
+			return a.Namespace != "" && a.Namespace != "xml" && a.Namespace != "xlink" && a.Namespace != "xmlns" ||
+				a.Namespace == "xmlns" && a.Key == "xmlns"
+		}
 		hidden := false
 		for _, a := range n.Attr {
-			if engine.InternalAttr(a.Key) {
+			if engine.InternalAttr(a.Key) || other(a) {
 				hidden = true
 			}
 		}
@@ -958,6 +1100,9 @@ func render(b *bytes.Buffer, n *html.Node) {
 			c := *n
 			c.Attr = nil
 			for _, a := range n.Attr {
+				if other(a) {
+					a = html.Attribute{Key: attrQName(a), Val: a.Val}
+				}
 				if !engine.InternalAttr(a.Key) {
 					c.Attr = append(c.Attr, a)
 				}
