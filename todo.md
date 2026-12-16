@@ -13,7 +13,7 @@ internal/script in a runner of their own (see Next suites).
 
 Each suite runs as its own test (`TestWPTCSS2`, `TestWPTSelectors` and so
 on) with its own list of known failures in
-`internal/raster/testdata/wpt-*-fail.txt`. Counts are of v0.1.38.
+`internal/raster/testdata/wpt-*-fail.txt`. Counts are of v0.1.38, those of css-inline and css-align of v0.1.40.
 
 - **css/CSS2**: 5814 of 5860 pass.
   - [x] XHTML, bidi, collapsing borders, outlines, floats, clearance and
@@ -658,7 +658,7 @@ on) with its own list of known failures in
   - [ ] offset-anchor-transform-box-fill-box-001..003 (offset-path on
     elements inside SVG); not done: interpolation, the viewBox of a url()
     shape, `offset-position` alone
-- **css/css-inline**: 175 of 185 pass.
+- **css/css-inline**: 179 of 185 pass.
   - [x] `text-box-trim`, `text-box-edge` and `text-box` through nested
     blocks, `initial-letter` (as a float sunk to its baseline),
     `alignment-baseline` and `baseline-shift` as longhands of
@@ -672,11 +672,12 @@ on) with its own list of known failures in
   - [x] text-box-trim at column breaks (CSSWG issues 5335 and 11363),
     relative offsets in columns applied after breaking, initial letters
     raised over ruby
+  - [x] ruby annotations under a line take the leading over the next
+    line (initial letters raised or dropped under ruby), auto underlines
+    just under the baseline (the underline of an initial letter)
   - [ ] text-box-trim-multicol-014 (its reference breaks widows: 2),
-    initial letters raised or dropped under ruby (3, 2px unexplained),
     initial-letter-with-tab and -indentation (references without a spec
-    basis), -float-001-vrl (references conflict), the underline of an
-    initial letter; the BASE table of installed fonts, alignment
+    basis), -float-001-vrl (references conflict); the BASE table of installed fonts, alignment
     baselines of atomic inlines
 - **css/css-break**: 851 of 1182 pass (also its flexbox, grid, table and
   grid-lanes folders).
@@ -751,15 +752,22 @@ on) with its own list of known failures in
   - [x] `quotes: auto` by language (CLDR) and `match-parent`, gradients
     and `image-set()` as content that replaces an element
   - [ ] gradients in mixed content are not drawn
-- **css/css-align**: 53 of 67 pass.
+- **css/css-align**: 60 of 67 pass.
   - [x] `justify-self` and `justify-items` on blocks and tables,
     `align-content` making a block a formatting context and aligning
     table cells, inline grids lined up by a text field item,
     self-alignment of abspos boxes in their static-position rectangle
     (css-break column-grid-lanes-oof-fragmentation-012 fails since)
+  - [x] grid baselines of text fields in vertical text and synthesized
+    ones, a table baseline from the cells aligned on its first row, last
+    baselines from the last row, synthesized row baselines,
+    `align-content` on a block broken by columns kept at the start
   - [ ] baselines of scroll containers (baseline-of-scrollable-1a/1b conflict
-    with CSS2 inline-block-baseline-003..006) and synthesized ones,
-    `align-content` on blocks across breaks, inline tables in vertical-rl
+    with CSS2 inline-block-baseline-003..006), align-self-static-position-003
+    and -007 (half a pixel of line height from the Go font metrics),
+    block-justify-self (its text wraps in the Go fonts),
+    align-content-block-break-overflow-010/020 (a fixed-height box should
+    fill each column it breaks in, needs columns.go reworked)
 - **css/mediaqueries**: 44 of 48 pass.
   - [x] math functions in values, ranges of ratios and resolutions
   - [ ] `@custom-media`, prefers-color-scheme in SVG images, print
@@ -777,7 +785,9 @@ Found while fixing the above, outside the reftests:
   events from both views, canvas 2D (paths, text in the page's fonts,
   gradients, patterns, clip, dashes, shadows, all composite operations;
   repainted without a layout), modal `alert`, `confirm` and `prompt`,
-  and scripts in frames with their own window run in the app. ES modules,
+  and scripts in frames with their own window run in the app.
+  MutationObserver reports as the DOM standard says (not for parser
+  insertions), with Attr nodes, a live NamedNodeMap and live collections. ES modules,
   import maps, dynamic `import()` and syntax goja lacks go through esbuild
   (about 4.5 MB). Open: custom elements never upgraded (github.com's
   turbo-frame), TransformStream and other streams, structuredClone,
@@ -787,8 +797,7 @@ Found while fixing the above, outside the reftests:
   text, `requestAnimationFrame` on timers, no focus event for autofocus
   before the scripts start, no `storage` event, scripts in cross-origin
   frames, `clientX` in frames relative to the top page. Not yet tried
-  on real Windows (the dialogs and events are only vetted). The WPT runner could run testharness.js
-  tests through it.
+  on real Windows (the dialogs and events are only vetted).
 
 - SVG `<text>` on GDI (outlines from ExtTextOut in a path, not
   GetGlyphOutline, for font linking and Uniscribe), variable web fonts
@@ -870,15 +879,19 @@ All the reftest suites planned so far run.
   `testharnessreport.js` that hands the results to the runner. The lists
   in internal/script/testdata name a failing subtest as `path: name`, or
   only the path when the harness fails or all its subtests do.
-  - [x] `dom/nodes`: 148 of 402 files, 6721 of 10546 subtests pass.
-    `dom/events`: 37 of 206 files, 347 of 798 subtests pass. Common
-    causes: no named access on the window (`window[id]`, so `div is not
-    defined`), MutationObserver never reports, no
-    `createProcessingInstruction`, `getElementsByTagNameNS`,
-    `createAttributeNS`, `attachShadow`, `lookupPrefix` or `window.event`,
-    the `Document` constructor, inserted scripts run during insertion
-    instead of after it, document encodings other than UTF-8
-  - [ ] `dom/collections`, `dom/traversal`, `dom/ranges`, `dom/abort`
+  - [x] `dom/nodes`: 240 of 402 files, 10964 of 14257 subtests pass.
+    `dom/events`: 63 of 206 files, 469 of 833 subtests pass. Left:
+    processing instructions in the HTML parser (729 subtests),
+    `characterSet` from the real encoding (needs `encoding.py`),
+    activation behavior, `moveBefore`, `attachShadow`, HTML element
+    interfaces such as HTMLUnknownElement, namespace selectors,
+    MutationObserver of parser insertions (the whole document is parsed
+    before scripts run), a realm per frame, some harness timeouts
+  - [x] `dom/collections`: 12 of 12 files, 60 of 60 subtests.
+    `dom/traversal`: 16 of 18 files, 1604 of 1610. `dom/ranges`: 32 of 69
+    files, 43855 of 44635 (left: frames with their own realm,
+    `attachShadow`, the tentative OpaqueRange and `Range.expand`).
+    `dom/abort`: 5 of 6 files, 36 of 37 (frame detach)
   - [ ] `domparsing`, `html/webappapis/timers`, `html/webappapis/atob`,
     `html/webappapis/dynamic-markup-insertion/document-write`,
     `html/webappapis/microtask-queuing`
