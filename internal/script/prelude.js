@@ -3220,26 +3220,42 @@
     script: HTMLScriptElement, iframe: HTMLIFrameElement, canvas: HTMLCanvasElement, svg: SVGElement, element: Element,
     text: Text, comment: Comment, doctype: DocumentType, node: Node, cdata: CDATASection, pi: ProcessingInstruction, shadow: ShadowRoot,
   };
+  class HTMLVideoElement extends HTMLMediaElement {}
+  class HTMLAudioElement extends HTMLMediaElement {}
+  class HTMLAreaElement extends HTMLElement {}
+  for (const [k, d] of Object.entries(Object.getOwnPropertyDescriptors(HTMLAnchorElement.prototype))) {
+    if (k !== 'constructor' && k !== 'text') Object.defineProperty(HTMLAreaElement.prototype, k, d);
+  }
   const byTag = {
-    label: HTMLLabelElement, link: HTMLLinkElement, style: HTMLStyleElement, meta: HTMLMetaElement, video: HTMLMediaElement, audio: HTMLMediaElement,
+    label: HTMLLabelElement, link: HTMLLinkElement, style: HTMLStyleElement, meta: HTMLMetaElement, video: HTMLVideoElement, audio: HTMLAudioElement,
     details: HTMLDetailsElement, dialog: HTMLDialogElement, table: HTMLTableElement, tr: HTMLTableRowElement, td: HTMLTableCellElement, th: HTMLTableCellElement,
     thead: HTMLTableSectionElement, tbody: HTMLTableSectionElement, tfoot: HTMLTableSectionElement, caption: HTMLTableCaptionElement,
   };
+  // The interfaces of the other HTML elements, with the names of their
+  // elements; HTMLUnknownElement is that of the names HTML does not have.
   const names = {
     HTMLDivElement: 'div', HTMLSpanElement: 'span', HTMLParagraphElement: 'p', HTMLBodyElement: 'body', HTMLHeadElement: 'head', HTMLHtmlElement: 'html',
-    HTMLUListElement: 'ul', HTMLOListElement: 'ol', HTMLLIElement: 'li', HTMLHeadingElement: 'h1', HTMLPreElement: 'pre', HTMLBRElement: 'br', HTMLHRElement: 'hr',
-    HTMLFieldSetElement: 'fieldset', HTMLLegendElement: 'legend', HTMLOutputElement: 'output', HTMLProgressElement: 'progress', HTMLSlotElement: 'slot',
-    HTMLTitleElement: 'title', HTMLBaseElement: 'base', HTMLPictureElement: 'picture', HTMLSourceElement: 'source', HTMLObjectElement: 'object', HTMLEmbedElement: 'embed',
-    HTMLMapElement: 'map', HTMLAreaElement: 'area', HTMLQuoteElement: 'blockquote', HTMLTimeElement: 'time',
-    HTMLDataElement: 'data', HTMLMenuElement: 'menu', HTMLDListElement: 'dl', HTMLUnknownElement: 'x-unknown',
+    HTMLUListElement: 'ul', HTMLOListElement: 'ol', HTMLLIElement: 'li', HTMLHeadingElement: 'h1 h2 h3 h4 h5 h6', HTMLPreElement: 'pre listing xmp',
+    HTMLBRElement: 'br', HTMLHRElement: 'hr', HTMLFieldSetElement: 'fieldset', HTMLLegendElement: 'legend', HTMLOutputElement: 'output',
+    HTMLProgressElement: 'progress', HTMLSlotElement: 'slot', HTMLTitleElement: 'title', HTMLBaseElement: 'base', HTMLPictureElement: 'picture',
+    HTMLSourceElement: 'source', HTMLObjectElement: 'object', HTMLEmbedElement: 'embed', HTMLMapElement: 'map', HTMLQuoteElement: 'blockquote q',
+    HTMLTimeElement: 'time', HTMLDataElement: 'data', HTMLMenuElement: 'menu', HTMLDListElement: 'dl', HTMLTableColElement: 'col colgroup',
+    HTMLDataListElement: 'datalist', HTMLModElement: 'del ins', HTMLDirectoryElement: 'dir', HTMLFontElement: 'font', HTMLFrameElement: 'frame',
+    HTMLFrameSetElement: 'frameset', HTMLMeterElement: 'meter', HTMLOptGroupElement: 'optgroup', HTMLParamElement: 'param', HTMLTrackElement: 'track',
+    HTMLMarqueeElement: 'marquee', HTMLSelectedContentElement: 'selectedcontent', HTMLUnknownElement: '',
   };
   for (const k in names) {
     const C = class extends HTMLElement {};
     Object.defineProperty(C, 'name', { value: k });
     g[k] = C;
-    if (!byTag[names[k]]) byTag[names[k]] = C;
+    for (const t of names[k].split(' ')) if (t && !byTag[t]) byTag[t] = C;
   }
-  byTag.area = HTMLAnchorElement;
+  // The elements whose interface is HTMLElement itself.
+  const plainTags = new Set(('abbr acronym address article aside b basefont bdi bdo big center cite code dd dfn dt em figcaption figure footer header hgroup ' +
+    'i kbd main mark nav nobr noembed noframes noscript plaintext rb rp rt rtc ruby s samp search section small strike strong sub summary sup tt u var wbr').split(' '));
+  // htmlClass is the interface of an HTML element by its local name.
+  const htmlClass = (local) => customs.get(local) || byTag[local] || (plainTags.has(local) || validCustomName(local) ? HTMLElement : g.HTMLUnknownElement);
+  byTag.area = HTMLAreaElement;
   {
     // The nodes assigned to a slot, by their names, see assignedSlotOf.
     const assigned = (slot, opts) => {
@@ -3277,18 +3293,15 @@
   Object.assign(g, {
     HTMLAnchorElement, HTMLImageElement, HTMLInputElement, HTMLTextAreaElement, HTMLSelectElement, HTMLOptionElement, HTMLButtonElement, HTMLFormElement,
     HTMLLabelElement, HTMLTemplateElement, HTMLScriptElement, HTMLIFrameElement, HTMLCanvasElement, HTMLLinkElement, HTMLStyleElement, HTMLMetaElement,
-    HTMLMediaElement, HTMLVideoElement: HTMLMediaElement, HTMLAudioElement: HTMLMediaElement, HTMLDetailsElement, HTMLDialogElement, HTMLTableElement,
+    HTMLMediaElement, HTMLVideoElement, HTMLAudioElement, HTMLAreaElement, HTMLDetailsElement, HTMLDialogElement, HTMLTableElement,
     HTMLTableRowElement, HTMLTableCellElement, HTMLTableSectionElement, HTMLTableCaptionElement, SVGElement, SVGSVGElement: SVGElement, SVGGraphicsElement: SVGElement,
   });
 
   // __make wraps a node of Go.
   hidden(g, '__make', (n, kind, name) => {
     let C = classes[kind] || Node;
-    if (kind === 'html') {
-      C = byTag[name] || C;
-      const custom = customs.get(name);
-      if (custom) C = custom;
-    }
+    if (kind === 'html') C = htmlClass(name.slice(name.indexOf(':') + 1));
+    else if (kind === 'anchor' && name === 'area') C = HTMLAreaElement;
     if (kind === 'document') {
       C = DocumentFragment;
       if (N.type(n) === 9) {
