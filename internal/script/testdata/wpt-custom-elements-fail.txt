@@ -6,61 +6,55 @@ custom-elements/Document-createElement.html: document.createElement must report 
 custom-elements/Document-createElement.html: document.createElement must report a NotSupportedError when the element is adopted into a an HTML document fetched by XHR during construction
 custom-elements/Document-createElement.html: document.createElement must report a NotSupportedError when the element is inserted into a an HTML document fetched by XHR during construction
 custom-elements/Document-createElement.html: document.createElement must not report a NotSupportedError when the element is adopted back from a an HTML document fetched by XHR during construction
-custom-elements/Document-createElementNS-prefix-timing.html
-custom-elements/Document-createElementNS.html: autonomous: document.createElementNS should create custom elements with prefixes.
-custom-elements/ElementInternals-accessibility-values.html
-custom-elements/ElementInternals-accessibility.html: role is defined in ElementInternals
-custom-elements/ElementInternals-accessibility.html: ariaActiveDescendantElement is defined in ElementInternals
-custom-elements/ElementInternals-accessibility.html: ariaAtomic is defined in ElementInternals
-custom-elements/ElementInternals-accessibility.html: ariaAutoComplete is defined in ElementInternals
-custom-elements/ElementInternals-accessibility.html: ariaBrailleLabel is defined in ElementInternals
-custom-elements/ElementInternals-accessibility.html: ariaBrailleRoleDescription is defined in ElementInternals
-custom-elements/ElementInternals-accessibility.html: ariaBusy is defined in ElementInternals
-custom-elements/ElementInternals-accessibility.html: ariaChecked is defined in ElementInternals
-custom-elements/ElementInternals-accessibility.html: ariaColCount is defined in ElementInternals
-custom-elements/ElementInternals-accessibility.html: ariaColIndex is defined in ElementInternals
-custom-elements/ElementInternals-accessibility.html: ariaColSpan is defined in ElementInternals
-custom-elements/ElementInternals-accessibility.html: ariaControlsElements is defined in ElementInternals
-custom-elements/ElementInternals-accessibility.html: ariaCurrent is defined in ElementInternals
-custom-elements/ElementInternals-accessibility.html: ariaDescribedByElements is defined in ElementInternals
-custom-elements/ElementInternals-accessibility.html: ariaDetailsElements is defined in ElementInternals
-custom-elements/ElementInternals-accessibility.html: ariaDisabled is defined in ElementInternals
-custom-elements/ElementInternals-accessibility.html: ariaErrorMessageElements is defined in ElementInternals
-custom-elements/ElementInternals-accessibility.html: ariaExpanded is defined in ElementInternals
-custom-elements/ElementInternals-accessibility.html: ariaFlowToElements is defined in ElementInternals
-custom-elements/ElementInternals-accessibility.html: ariaHasPopup is defined in ElementInternals
-custom-elements/ElementInternals-accessibility.html: ariaHidden is defined in ElementInternals
-custom-elements/ElementInternals-accessibility.html: ariaInvalid is defined in ElementInternals
-custom-elements/ElementInternals-accessibility.html: ariaKeyShortcuts is defined in ElementInternals
-custom-elements/ElementInternals-accessibility.html: ariaLabel is defined in ElementInternals
-custom-elements/ElementInternals-accessibility.html: ariaLabelledByElements is defined in ElementInternals
-custom-elements/ElementInternals-accessibility.html: ariaLevel is defined in ElementInternals
-custom-elements/ElementInternals-accessibility.html: ariaLive is defined in ElementInternals
-custom-elements/ElementInternals-accessibility.html: ariaModal is defined in ElementInternals
-custom-elements/ElementInternals-accessibility.html: ariaMultiLine is defined in ElementInternals
-custom-elements/ElementInternals-accessibility.html: ariaMultiSelectable is defined in ElementInternals
-custom-elements/ElementInternals-accessibility.html: ariaOrientation is defined in ElementInternals
-custom-elements/ElementInternals-accessibility.html: ariaOwnsElements is defined in ElementInternals
-custom-elements/ElementInternals-accessibility.html: ariaPlaceholder is defined in ElementInternals
-custom-elements/ElementInternals-accessibility.html: ariaPosInSet is defined in ElementInternals
-custom-elements/ElementInternals-accessibility.html: ariaPressed is defined in ElementInternals
-custom-elements/ElementInternals-accessibility.html: ariaReadOnly is defined in ElementInternals
-custom-elements/ElementInternals-accessibility.html: ariaRelevant is defined in ElementInternals
-custom-elements/ElementInternals-accessibility.html: ariaRequired is defined in ElementInternals
-custom-elements/ElementInternals-accessibility.html: ariaRoleDescription is defined in ElementInternals
-custom-elements/ElementInternals-accessibility.html: ariaRowCount is defined in ElementInternals
-custom-elements/ElementInternals-accessibility.html: ariaRowIndex is defined in ElementInternals
-custom-elements/ElementInternals-accessibility.html: ariaRowSpan is defined in ElementInternals
-custom-elements/ElementInternals-accessibility.html: ariaSelected is defined in ElementInternals
-custom-elements/ElementInternals-accessibility.html: ariaSetSize is defined in ElementInternals
-custom-elements/ElementInternals-accessibility.html: ariaSort is defined in ElementInternals
-custom-elements/ElementInternals-accessibility.html: ariaValueMax is defined in ElementInternals
-custom-elements/ElementInternals-accessibility.html: ariaValueMin is defined in ElementInternals
-custom-elements/ElementInternals-accessibility.html: ariaValueNow is defined in ElementInternals
-custom-elements/ElementInternals-accessibility.html: ariaValueText is defined in ElementInternals
-custom-elements/ElementInternals-accessibility.tentative.html
+custom-elements/ElementInternals-accessibility-values.html: role
+custom-elements/ElementInternals-accessibility-values.html: ariaAtomic
+custom-elements/ElementInternals-accessibility-values.html: ariaAutoComplete
+custom-elements/ElementInternals-accessibility-values.html: ariaBrailleLabel
+custom-elements/ElementInternals-accessibility-values.html: ariaBrailleRoleDescription
+custom-elements/ElementInternals-accessibility-values.html: ariaBusy
+custom-elements/ElementInternals-accessibility-values.html: ariaChecked
+custom-elements/ElementInternals-accessibility-values.html: ariaColCount
+custom-elements/ElementInternals-accessibility-values.html: ariaColIndex
+custom-elements/ElementInternals-accessibility-values.html: ariaColSpan
+custom-elements/ElementInternals-accessibility-values.html: ariaControlsElements
+custom-elements/ElementInternals-accessibility-values.html: ariaCurrent
+custom-elements/ElementInternals-accessibility-values.html: ariaDescribedByElements
+custom-elements/ElementInternals-accessibility-values.html: ariaDetailsElements
+custom-elements/ElementInternals-accessibility-values.html: ariaDisabled
+custom-elements/ElementInternals-accessibility-values.html: ariaErrorMessageElements
+custom-elements/ElementInternals-accessibility-values.html: ariaExpanded
+custom-elements/ElementInternals-accessibility-values.html: ariaFlowToElements
+custom-elements/ElementInternals-accessibility-values.html: ariaHasPopup
+custom-elements/ElementInternals-accessibility-values.html: ariaHidden
+custom-elements/ElementInternals-accessibility-values.html: ariaInvalid
+custom-elements/ElementInternals-accessibility-values.html: ariaKeyShortcuts
+custom-elements/ElementInternals-accessibility-values.html: ariaLabel
+custom-elements/ElementInternals-accessibility-values.html: ariaLabelledByElements
+custom-elements/ElementInternals-accessibility-values.html: ariaLevel
+custom-elements/ElementInternals-accessibility-values.html: ariaLive
+custom-elements/ElementInternals-accessibility-values.html: ariaModal
+custom-elements/ElementInternals-accessibility-values.html: ariaMultiLine
+custom-elements/ElementInternals-accessibility-values.html: ariaMultiSelectable
+custom-elements/ElementInternals-accessibility-values.html: ariaOrientation
+custom-elements/ElementInternals-accessibility-values.html: ariaOwnsElements
+custom-elements/ElementInternals-accessibility-values.html: ariaPlaceholder
+custom-elements/ElementInternals-accessibility-values.html: ariaPosInSet
+custom-elements/ElementInternals-accessibility-values.html: ariaPressed
+custom-elements/ElementInternals-accessibility-values.html: ariaReadOnly
+custom-elements/ElementInternals-accessibility-values.html: ariaRelevant
+custom-elements/ElementInternals-accessibility-values.html: ariaRequired
+custom-elements/ElementInternals-accessibility-values.html: ariaRoleDescription
+custom-elements/ElementInternals-accessibility-values.html: ariaRowCount
+custom-elements/ElementInternals-accessibility-values.html: ariaRowIndex
+custom-elements/ElementInternals-accessibility-values.html: ariaRowSpan
+custom-elements/ElementInternals-accessibility-values.html: ariaSelected
+custom-elements/ElementInternals-accessibility-values.html: ariaSetSize
+custom-elements/ElementInternals-accessibility-values.html: ariaSort
+custom-elements/ElementInternals-accessibility-values.html: ariaValueMax
+custom-elements/ElementInternals-accessibility-values.html: ariaValueMin
+custom-elements/ElementInternals-accessibility-values.html: ariaValueNow
+custom-elements/ElementInternals-accessibility-values.html: ariaValueText
 custom-elements/ElementInternals-role.html
-custom-elements/HTMLElement-attachInternals.html
 custom-elements/HTMLElement-constructor.html: HTMLElement constructor must only get .prototype once, calling proxy constructor directly
 custom-elements/HTMLElement-constructor.html: HTMLElement constructor must only get .prototype once, calling proxy constructor via Reflect
 custom-elements/HTMLElement-constructor.html: HTMLElement constructor must only get .prototype once, calling proxy constructor via Reflect with no inheritance
@@ -169,7 +163,6 @@ custom-elements/element-internals-aria-element-reflection-shadow-including-root.
 custom-elements/element-internals-aria-element-reflection-shadow-including-root.tentative.html: ariaActiveDescendantElement on ElementInternals returns an element in a shadow-including ancestor tree
 custom-elements/element-internals-aria-element-reflection-shadow-including-root.tentative.html: ariaActiveDescendantElement on ElementInternals of a disconnected element
 custom-elements/element-internals-aria-element-reflection-shadow-including-root.tentative.html: ariaLabelledByElements on ElementInternals skips elements with a different shadow-including root
-custom-elements/element-internals-aria-element-reflection.html: Getting previously-unset ARIA element reflection properties on ElementInternals should return null.
 custom-elements/element-internals-aria-element-reflection.html: Setting ariaLabelledByElements on ElementInternals should change the accessible name of the custom element
 custom-elements/element-internals-aria-element-reflection.html: Present but empty aria-labelledby content attribute on host element overrides a valid ariaLabelledByElements set on ElementInternals
 custom-elements/element-internals-aria-element-reflection.html: Whitespace-only aria-labelledby content attribute on host element overrides a valid ariaLabelledByElements set on ElementInternals
@@ -189,27 +182,70 @@ custom-elements/element-internals-behaviors.tentative.html: attachInternals thro
 custom-elements/element-internals-behaviors.tentative.html: attachInternals throws TypeError for DOM element in behaviors array
 custom-elements/element-internals-behaviors.tentative.html: Behavior state is preserved across disconnect and reconnect
 custom-elements/element-internals-shadowroot.html
-custom-elements/form-associated/ElementInternals-NotSupportedError.html: Form-related operations and attributes should throw NotSupportedErrors for non-form-associated custom elements.
 custom-elements/form-associated/ElementInternals-behavior-accessibility.tentative.html
-custom-elements/form-associated/ElementInternals-form.html
 custom-elements/form-associated/ElementInternals-labels.html: LABEL association
-custom-elements/form-associated/ElementInternals-labels.html: ElementInternals.labels should throw NotSupportedError if the target element is not a form-associated custom element
-custom-elements/form-associated/ElementInternals-setFormValue.html
+custom-elements/form-associated/ElementInternals-setFormValue.html: Single value - name is missing
+custom-elements/form-associated/ElementInternals-setFormValue.html: Single value - empty name exists
+custom-elements/form-associated/ElementInternals-setFormValue.html: Single value - Non-empty name exists
+custom-elements/form-associated/ElementInternals-setFormValue.html: Null value should submit nothing
+custom-elements/form-associated/ElementInternals-setFormValue.html: Multiple values - name content attribute is ignored
+custom-elements/form-associated/ElementInternals-setFormValue.html: setFormValue with an empty FormData should submit nothing
+custom-elements/form-associated/ElementInternals-setFormValue.html: Newline normalization - \\n in name (urlencoded)
+custom-elements/form-associated/ElementInternals-setFormValue.html: Newline normalization - \\n in name (formdata)
+custom-elements/form-associated/ElementInternals-setFormValue.html: Newline normalization - \\r in name (urlencoded)
+custom-elements/form-associated/ElementInternals-setFormValue.html: Newline normalization - \\r in name (formdata)
+custom-elements/form-associated/ElementInternals-setFormValue.html: Newline normalization - \\r\\n in name (urlencoded)
+custom-elements/form-associated/ElementInternals-setFormValue.html: Newline normalization - \\r\\n in name (formdata)
+custom-elements/form-associated/ElementInternals-setFormValue.html: Newline normalization - \\n\\r in name (urlencoded)
+custom-elements/form-associated/ElementInternals-setFormValue.html: Newline normalization - \\n\\r in name (formdata)
+custom-elements/form-associated/ElementInternals-setFormValue.html: Newline normalization - \\n in value (urlencoded)
+custom-elements/form-associated/ElementInternals-setFormValue.html: Newline normalization - \\n in value (formdata)
+custom-elements/form-associated/ElementInternals-setFormValue.html: Newline normalization - \\r in value (urlencoded)
+custom-elements/form-associated/ElementInternals-setFormValue.html: Newline normalization - \\r in value (formdata)
+custom-elements/form-associated/ElementInternals-setFormValue.html: Newline normalization - \\r\\n in value (urlencoded)
+custom-elements/form-associated/ElementInternals-setFormValue.html: Newline normalization - \\r\\n in value (formdata)
+custom-elements/form-associated/ElementInternals-setFormValue.html: Newline normalization - \\n\\r in value (urlencoded)
+custom-elements/form-associated/ElementInternals-setFormValue.html: Newline normalization - \\n\\r in value (formdata)
+custom-elements/form-associated/ElementInternals-setFormValue.html: Newline normalization - \\n in filename (urlencoded)
+custom-elements/form-associated/ElementInternals-setFormValue.html: Newline normalization - \\n in filename (formdata)
+custom-elements/form-associated/ElementInternals-setFormValue.html: Newline normalization - \\r in filename (urlencoded)
+custom-elements/form-associated/ElementInternals-setFormValue.html: Newline normalization - \\r in filename (formdata)
+custom-elements/form-associated/ElementInternals-setFormValue.html: Newline normalization - \\r\\n in filename (urlencoded)
+custom-elements/form-associated/ElementInternals-setFormValue.html: Newline normalization - \\r\\n in filename (formdata)
+custom-elements/form-associated/ElementInternals-setFormValue.html: Newline normalization - \\n\\r in filename (urlencoded)
+custom-elements/form-associated/ElementInternals-setFormValue.html: Newline normalization - \\n\\r in filename (formdata)
+custom-elements/form-associated/ElementInternals-setFormValue.html: Newline normalization - \\n in FormData name (urlencoded)
+custom-elements/form-associated/ElementInternals-setFormValue.html: Newline normalization - \\n in FormData name (formdata)
+custom-elements/form-associated/ElementInternals-setFormValue.html: Newline normalization - \\r in FormData name (urlencoded)
+custom-elements/form-associated/ElementInternals-setFormValue.html: Newline normalization - \\r in FormData name (formdata)
+custom-elements/form-associated/ElementInternals-setFormValue.html: Newline normalization - \\r\\n in FormData name (urlencoded)
+custom-elements/form-associated/ElementInternals-setFormValue.html: Newline normalization - \\r\\n in FormData name (formdata)
+custom-elements/form-associated/ElementInternals-setFormValue.html: Newline normalization - \\n\\r in FormData name (urlencoded)
+custom-elements/form-associated/ElementInternals-setFormValue.html: Newline normalization - \\n\\r in FormData name (formdata)
+custom-elements/form-associated/ElementInternals-setFormValue.html: Newline normalization - \\n in FormData value (urlencoded)
+custom-elements/form-associated/ElementInternals-setFormValue.html: Newline normalization - \\n in FormData value (formdata)
+custom-elements/form-associated/ElementInternals-setFormValue.html: Newline normalization - \\r in FormData value (urlencoded)
+custom-elements/form-associated/ElementInternals-setFormValue.html: Newline normalization - \\r in FormData value (formdata)
+custom-elements/form-associated/ElementInternals-setFormValue.html: Newline normalization - \\r\\n in FormData value (urlencoded)
+custom-elements/form-associated/ElementInternals-setFormValue.html: Newline normalization - \\r\\n in FormData value (formdata)
+custom-elements/form-associated/ElementInternals-setFormValue.html: Newline normalization - \\n\\r in FormData value (urlencoded)
+custom-elements/form-associated/ElementInternals-setFormValue.html: Newline normalization - \\n\\r in FormData value (formdata)
+custom-elements/form-associated/ElementInternals-setFormValue.html: Newline normalization - \\n in FormData filename (urlencoded)
+custom-elements/form-associated/ElementInternals-setFormValue.html: Newline normalization - \\n in FormData filename (formdata)
+custom-elements/form-associated/ElementInternals-setFormValue.html: Newline normalization - \\r in FormData filename (urlencoded)
+custom-elements/form-associated/ElementInternals-setFormValue.html: Newline normalization - \\r in FormData filename (formdata)
+custom-elements/form-associated/ElementInternals-setFormValue.html: Newline normalization - \\r\\n in FormData filename (urlencoded)
+custom-elements/form-associated/ElementInternals-setFormValue.html: Newline normalization - \\r\\n in FormData filename (formdata)
+custom-elements/form-associated/ElementInternals-setFormValue.html: Newline normalization - \\n\\r in FormData filename (urlencoded)
+custom-elements/form-associated/ElementInternals-setFormValue.html: Newline normalization - \\n\\r in FormData filename (formdata)
 custom-elements/form-associated/ElementInternals-setValidity-normalize-newlines.html
 custom-elements/form-associated/ElementInternals-submit-behavior-dialog.tentative.html
 custom-elements/form-associated/ElementInternals-submit-behavior.tentative.html
 custom-elements/form-associated/ElementInternals-target-element-is-held-strongly.html: Target element of ElementsInternals is held strongly and doesn't get GCed if there are no other references
 custom-elements/form-associated/ElementInternals-validation.html: willValidate
 custom-elements/form-associated/ElementInternals-validation.html: willValidate after upgrade
-custom-elements/form-associated/ElementInternals-validation.html: willValidate after upgrade (document.createElement)
-custom-elements/form-associated/ElementInternals-validation.html: willValidate should throw NotSupportedError if the target element is not a form-associated custom element
 custom-elements/form-associated/ElementInternals-validation.html: validity and setValidity()
-custom-elements/form-associated/ElementInternals-validation.html: validity.customError should be false if not explicitly set via setValidity()
 custom-elements/form-associated/ElementInternals-validation.html: "anchor" argument of setValidity()
-custom-elements/form-associated/ElementInternals-validation.html: checkValidity() should throw NotSupportedError if the target element is not a form-associated custom element
-custom-elements/form-associated/ElementInternals-validation.html: checkValidity()
-custom-elements/form-associated/ElementInternals-validation.html: reportValidity() should throw NotSupportedError if the target element is not a form-associated custom element
-custom-elements/form-associated/ElementInternals-validation.html: reportValidity()
 custom-elements/form-associated/ElementInternals-validation.html: Custom control affects validation at the owner form
 custom-elements/form-associated/ElementInternals-validation.html: Custom control affects :valid :invalid for FORM and FIELDSET
 custom-elements/form-associated/disabled-delegatesFocus.html
@@ -276,83 +312,25 @@ custom-elements/parser/xml-parser-custom-element-reparents-during-construction.x
 custom-elements/parser/xml-parser-customized-builtin-input.xhtml
 custom-elements/perform-microtask-checkpoint-before-construction-xml-parser.xhtml: XML parser must perform a microtask checkpoint before constructing a custom element
 custom-elements/perform-microtask-checkpoint-before-construction.html
-custom-elements/range-and-constructors.html
+custom-elements/range-and-constructors.html: Range.extractContents should invoke constructor in tree order
 custom-elements/reaction-enqueued-after-nested-reactions-customized-builtins.html: attributeChangedCallback runs for an attribute set without [CEReactions] after a nested reaction on the same element
 custom-elements/reactions/Animation.html
-custom-elements/reactions/AriaMixin-element-attributes.html
-custom-elements/reactions/AriaMixin-string-attributes.html
-custom-elements/reactions/AriaMixin-string-attributes.tentative.html
 custom-elements/reactions/CSSStyleDeclaration.html
 custom-elements/reactions/Document.html: execCommand on Document must enqueue a disconnected reaction when deleting a custom element from a contenteditable element
-custom-elements/reactions/Document.html: title on Document must enqueue disconnectedCallback when removing a custom element
 custom-elements/reactions/Document.html: write on Document must enqueue disconnectedCallback when removing a custom element
 custom-elements/reactions/Document.html: write on Document must enqueue connectedCallback after constructing a custom element
 custom-elements/reactions/Document.html: writeln on Document must enqueue disconnectedCallback when removing a custom element
 custom-elements/reactions/Document.html: writeln on Document must enqueue connectedCallback after constructing a custom element
-custom-elements/reactions/Element.html: slot on Element must enqueue an attributeChanged reaction when adding slot content attribute
-custom-elements/reactions/Element.html: slot on Element must enqueue an attributeChanged reaction when replacing an existing attribute
-custom-elements/reactions/ElementContentEditable.html
-custom-elements/reactions/HTMLElement.html: translate on HTMLElement must enqueue an attributeChanged reaction when adding translate content attribute
-custom-elements/reactions/HTMLElement.html: translate on HTMLElement must enqueue an attributeChanged reaction when replacing an existing attribute
-custom-elements/reactions/HTMLElement.html: draggable on HTMLElement must enqueue an attributeChanged reaction when adding draggable content attribute
-custom-elements/reactions/HTMLElement.html: draggable on HTMLElement must enqueue an attributeChanged reaction when replacing an existing attribute
-custom-elements/reactions/HTMLElement.html: spellcheck on HTMLElement must enqueue an attributeChanged reaction when adding spellcheck content attribute
-custom-elements/reactions/HTMLElement.html: spellcheck on HTMLElement must enqueue an attributeChanged reaction when replacing an existing attribute
-custom-elements/reactions/HTMLElement.html: outerText on HTMLElement must enqueue a disconnected reaction
 custom-elements/reactions/HTMLOptionElement.html: selected on HTMLOptionElement must enqueue connectedCallback when cloning a custom element into selectedcontent
 custom-elements/reactions/HTMLOptionsCollection.html: The indexed setter on HTMLOptionsCollection must enqueue connectedCallback when inserting a custom element
 custom-elements/reactions/HTMLOptionsCollection.html: The indexed setter on HTMLOptionsCollection must enqueue disconnectedCallback when removing a custom element
 custom-elements/reactions/HTMLOptionsCollection.html: selectedIndex on HTMLOptionsCollection must enqueue connectedCallback when cloning a custom element into selectedcontent
-custom-elements/reactions/HTMLOutputElement.html
 custom-elements/reactions/HTMLSelectElement.html: The indexed setter on HTMLSelectElement must enqueue connectedCallback when inserting a custom element
 custom-elements/reactions/HTMLSelectElement.html: The indexed setter on HTMLSelectElement must enqueue disconnectedCallback when removing a custom element
 custom-elements/reactions/HTMLSelectElement.html: selectedIndex on HTMLSelectElement must enqueue connectedCallback when cloning a custom element into selectedcontent
 custom-elements/reactions/HTMLSelectElement.html: value on HTMLSelectElement must enqueue connectedCallback when cloning a custom element into selectedcontent
-custom-elements/reactions/HTMLTableElement.html: caption on HTMLTableElement must enqueue connectedCallback when inserting a custom element
-custom-elements/reactions/HTMLTableElement.html: tHead on HTMLTableElement must enqueue connectedCallback when inserting a custom element
-custom-elements/reactions/HTMLTableElement.html: tHead on HTMLTableElement must enqueue disconnectedCallback when removing a custom element
-custom-elements/reactions/HTMLTableElement.html: deleteTHead() on HTMLTableElement must enqueue disconnectedCallback when removing a custom element
-custom-elements/reactions/HTMLTableElement.html: tFoot on HTMLTableElement must enqueue connectedCallback when inserting a custom element
-custom-elements/reactions/HTMLTableElement.html: tFoot on HTMLTableElement must enqueue disconnectedCallback when removing a custom element
-custom-elements/reactions/HTMLTableElement.html: deleteTFoot() on HTMLTableElement must enqueue disconnectedCallback when removing a custom element
-custom-elements/reactions/HTMLTableElement.html: deleteRow() on HTMLTableElement must enqueue disconnectedCallback when removing a custom element
-custom-elements/reactions/HTMLTableSectionElement.html
-custom-elements/reactions/HTMLTitleElement.html: text on HTMLTitleElement must enqueue disconnectedCallback when removing a custom element
-custom-elements/reactions/Range.html: cloneContents on Range must enqueue an attributeChanged reaction when cloning an element with an observed attribute
-custom-elements/reactions/Range.html: cloneContents on Range must not enqueue an attributeChanged reaction when cloning an element with an unobserved attribute
-custom-elements/reactions/Range.html: cloneContents on Range must enqueue an attributeChanged reaction when cloning an element only for observed attributes
-custom-elements/reactions/Range.html: createContextualFragment on Range must construct a custom element
 custom-elements/reactions/Selection.html: deleteFromDocument on Selection must enqueue a disconnected reaction
 custom-elements/reactions/ShadowRoot.html
-custom-elements/reactions/customized-builtins/HTMLBaseElement.html
-custom-elements/reactions/customized-builtins/HTMLDataElement.html
-custom-elements/reactions/customized-builtins/HTMLEmbedElement.html
-custom-elements/reactions/customized-builtins/HTMLFieldSetElement.html
-custom-elements/reactions/customized-builtins/HTMLLIElement.html
-custom-elements/reactions/customized-builtins/HTMLMapElement.html
-custom-elements/reactions/customized-builtins/HTMLMediaElement.html: crossOrigin on HTMLMediaElement in audio must enqueue an attributeChanged reaction when adding a new attribute
-custom-elements/reactions/customized-builtins/HTMLMediaElement.html: crossOrigin on HTMLMediaElement in audio must enqueue an attributeChanged reaction when replacing an existing attribute
-custom-elements/reactions/customized-builtins/HTMLMediaElement.html: preload on HTMLMediaElement in audio must enqueue an attributeChanged reaction when adding a new attribute
-custom-elements/reactions/customized-builtins/HTMLMediaElement.html: preload on HTMLMediaElement in audio must enqueue an attributeChanged reaction when replacing an existing attribute
-custom-elements/reactions/customized-builtins/HTMLMediaElement.html: defaultMuted on HTMLMediaElement in audio must enqueue an attributeChanged reaction when adding a new attribute
-custom-elements/reactions/customized-builtins/HTMLMediaElement.html: defaultMuted on HTMLMediaElement in audio must enqueue an attributeChanged reaction when replacing an existing attribute
-custom-elements/reactions/customized-builtins/HTMLMediaElement.html: crossOrigin on HTMLMediaElement in video must enqueue an attributeChanged reaction when adding a new attribute
-custom-elements/reactions/customized-builtins/HTMLMediaElement.html: crossOrigin on HTMLMediaElement in video must enqueue an attributeChanged reaction when replacing an existing attribute
-custom-elements/reactions/customized-builtins/HTMLMediaElement.html: preload on HTMLMediaElement in video must enqueue an attributeChanged reaction when adding a new attribute
-custom-elements/reactions/customized-builtins/HTMLMediaElement.html: preload on HTMLMediaElement in video must enqueue an attributeChanged reaction when replacing an existing attribute
-custom-elements/reactions/customized-builtins/HTMLMediaElement.html: defaultMuted on HTMLMediaElement in video must enqueue an attributeChanged reaction when adding a new attribute
-custom-elements/reactions/customized-builtins/HTMLMediaElement.html: defaultMuted on HTMLMediaElement in video must enqueue an attributeChanged reaction when replacing an existing attribute
-custom-elements/reactions/customized-builtins/HTMLMeterElement.html
-custom-elements/reactions/customized-builtins/HTMLModElement.html
-custom-elements/reactions/customized-builtins/HTMLOListElement.html
-custom-elements/reactions/customized-builtins/HTMLOptGroupElement.html
-custom-elements/reactions/customized-builtins/HTMLParamElement.html
-custom-elements/reactions/customized-builtins/HTMLProgressElement.html
-custom-elements/reactions/customized-builtins/HTMLQuoteElement.html
-custom-elements/reactions/customized-builtins/HTMLSlotElement.html
-custom-elements/reactions/customized-builtins/HTMLSourceElement.html
-custom-elements/reactions/customized-builtins/HTMLTableColElement.html
-custom-elements/reactions/customized-builtins/HTMLTimeElement.html
 custom-elements/registries/Construct.html
 custom-elements/registries/CustomElementRegistry-define.html
 custom-elements/registries/CustomElementRegistry-initialize.html
@@ -461,28 +439,15 @@ custom-elements/registries/upgrade.html: Two elements as shadow-including descen
 custom-elements/registries/upgrade.html: Elements inside a template contents DocumentFragment node
 custom-elements/registries/valid-custom-element-names.html: attachShadow() succeeds for a valid custom element name
 custom-elements/shadow-descendant-lifecycle-order.html
-custom-elements/state/ElementInternals-states.html: CustomStateSet behavior of ElementInternals.states: Initial state
-custom-elements/state/state-css-selector-nth-of.html: state selector has influence on nth-of when state is applied
-custom-elements/state/state-css-selector-nth-of.html: style is invalided on clear()
 custom-elements/state/state-css-selector-shadow-dom.html
-custom-elements/state/state-css-selector.html: state selector has influence when state is applied
-custom-elements/state/state-css-selector.html: state selector influences siblings when state is applied
-custom-elements/state/state-css-selector.html: state selector influences has() when state is applied
-custom-elements/state/state-css-selector.html: states added multiple times counts as one
-custom-elements/state/state-css-selector.html: style is invalided on clear()
-custom-elements/state/state-pseudo-class.html: :state() parsing failures
 custom-elements/state/state-pseudo-class.html: :state(foo) serialization
-custom-elements/state/state-pseudo-class.html: :state(foo) in simple cases
 custom-elements/state/state-pseudo-class.html: :state(foo) and other pseudo classes
 custom-elements/state/state-pseudo-class.html: :state(foo) and ::part()
 custom-elements/state/state-pseudo-class.html: :state(foo) and :host()
 custom-elements/throw-on-dynamic-markup-insertion-counter-construct-xml-parser.xhtml
-custom-elements/throw-on-dynamic-markup-insertion-counter-construct.html
 custom-elements/throw-on-dynamic-markup-insertion-counter-cross-document.html
 custom-elements/throw-on-dynamic-markup-insertion-counter-reactions-xml-parser.xhtml
-custom-elements/throw-on-dynamic-markup-insertion-counter-reactions.html
 custom-elements/upgrading/Document-importNode.html
-custom-elements/upgrading/Node-cloneNode.html: Node.prototype.cloneNode(false) must preserve the namespace prefix of a custom element
 custom-elements/upgrading/upgrade-custom-element-error-event.html
 custom-elements/upgrading.html: Creating an element in the document of the template elements must not enqueue a custom element upgrade reaction because the document does not have a browsing context
 custom-elements/upgrading.html: Creating an element in the document of the template elements and inserting into the document must not enqueue a custom element upgrade reaction

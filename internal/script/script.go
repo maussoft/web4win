@@ -329,7 +329,11 @@ func (p *Page) wrap(n *html.Node) goja.Value {
 	if p.make == nil {
 		p.make = p.callable("__make") // while the prelude runs
 	}
-	v, err := p.make(goja.Undefined(), p.vm.ToValue(n), p.vm.ToValue(nodeKind(n)), p.vm.ToValue(n.Data))
+	name := n.Data
+	if n.Type == html.ElementNode && n.Namespace == nsXHTML {
+		name = name[strings.IndexByte(name, ':')+1:] // an HTML element with a prefix
+	}
+	v, err := p.make(goja.Undefined(), p.vm.ToValue(n), p.vm.ToValue(nodeKind(n)), p.vm.ToValue(name))
 	if err != nil {
 		panic(err)
 	}
@@ -344,6 +348,9 @@ func nodeKind(n *html.Node) string {
 	case html.ElementNode:
 		if n.Namespace == "svg" {
 			return "svg"
+		}
+		if n.Namespace == nsXHTML {
+			return "html"
 		}
 		if n.Namespace != "" {
 			return "element"

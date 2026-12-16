@@ -51,8 +51,26 @@ func (p *Page) installCustom(n *goja.Object) {
 		local := c.Argument(1).String()
 		all := goja.IsUndefined(c.Argument(1))
 		return p.nodes(p.ceElements(x, func(e *html.Node) bool {
-			return e.Namespace == "" && (all || e.Data == local)
+			l, ok := engine.HTMLLocalName(e)
+			return ok && (all || l == local)
 		}))
+	})
+	n.Set("ceSetStates", func(c goja.FunctionCall) goja.Value {
+		// The custom states of an element, each ended by a 0 byte.
+		x := node(c.Argument(0))
+		if x != nil && x.Type == html.ElementNode {
+			setInternalAttr(x, engine.CEStatesAttr, c.Argument(1).String())
+			p.changedNode(x)
+		}
+		return goja.Undefined()
+	})
+	n.Set("ceSetPrefix", func(c goja.FunctionCall) goja.Value {
+		// Gives an HTML element without one a prefix.
+		x := node(c.Argument(0))
+		if x != nil && x.Type == html.ElementNode && x.Namespace == "" {
+			x.Namespace, x.Data, x.DataAtom = nsXHTML, c.Argument(1).String()+":"+x.Data, 0
+		}
+		return goja.Undefined()
 	})
 	n.Set("ceIs", func(c goja.FunctionCall) goja.Value {
 		x := node(c.Argument(0))
@@ -92,7 +110,7 @@ func setInternalAttr(n *html.Node, k, v string) {
 // keepIs keeps the is value of n, which its is attribute gives until a
 // script changes that, before attribute k in namespace ns changes.
 func keepIs(n *html.Node, k, ns string) {
-	if k != "is" || ns != "" || n.Namespace != "" {
+	if _, ok := engine.HTMLLocalName(n); k != "is" || ns != "" || !ok {
 		return
 	}
 	for _, a := range n.Attr {

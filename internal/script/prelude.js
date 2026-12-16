@@ -1793,6 +1793,9 @@
     get slot() {
       return this.getAttribute('slot') || '';
     }
+    set slot(v) {
+      this.setAttribute('slot', v);
+    }
     getAttribute(k) {
       return N.getAttr(this[H], String(k));
     }
@@ -1882,16 +1885,16 @@
       return N.innerHTML(this[H]);
     }
     set innerHTML(v) {
-      N.setInnerHTML(this[H], v === null ? '' : String(v));
+      for (const k of N.setInnerHTML(this[H], v === null ? '' : String(v))) ceCloned(k);
     }
     get outerHTML() {
       return N.outerHTML(this[H]);
     }
     set outerHTML(v) {
-      N.setOuterHTML(this[H], String(v));
+      for (const k of N.setOuterHTML(this[H], String(v)) || []) ceCloned(k);
     }
     insertAdjacentHTML(where, html) {
-      N.insertHTML(this[H], String(where), String(html));
+      for (const k of N.insertHTML(this[H], String(where), String(html))) ceCloned(k);
     }
     insertAdjacentElement(where, el) {
       switch (String(where).toLowerCase()) {
@@ -2043,6 +2046,15 @@
         }, function (v) {
           this.setAttribute(attr, v);
         });
+      } else if (kind === 'double') {
+        def(cls.prototype, name, function () {
+          const v = parseFloat(this.getAttribute(attr));
+          return isFinite(v) ? v : 0;
+        }, function (v) {
+          v = Number(v);
+          if (!isFinite(v)) throw new TypeError('the value is not a finite number');
+          this.setAttribute(attr, String(v));
+        });
       } else if (kind === 'int') {
         def(cls.prototype, name, function () {
           const v = parseInt(this.getAttribute(attr), 10);
@@ -2060,6 +2072,58 @@
       }
     }
   };
+
+  // The ARIA attributes, which Element reflects: strings and elements.
+  const ariaNames = ['role', 'ariaActiveDescendantElement', 'ariaAtomic', 'ariaAutoComplete', 'ariaBrailleLabel', 'ariaBrailleRoleDescription', 'ariaBusy',
+    'ariaChecked', 'ariaColCount', 'ariaColIndex', 'ariaColIndexText', 'ariaColSpan', 'ariaControlsElements', 'ariaCurrent', 'ariaDescribedByElements',
+    'ariaDescription', 'ariaDetailsElements', 'ariaDisabled', 'ariaErrorMessageElements', 'ariaExpanded', 'ariaFlowToElements', 'ariaHasPopup',
+    'ariaHidden', 'ariaInvalid', 'ariaKeyShortcuts', 'ariaLabel', 'ariaLabelledByElements', 'ariaLevel', 'ariaLive', 'ariaModal', 'ariaMultiLine',
+    'ariaMultiSelectable', 'ariaOrientation', 'ariaOwnsElements', 'ariaPlaceholder', 'ariaPosInSet', 'ariaPressed', 'ariaReadOnly', 'ariaRelevant',
+    'ariaRequired', 'ariaRoleDescription', 'ariaRowCount', 'ariaRowIndex', 'ariaRowIndexText', 'ariaRowSpan', 'ariaSelected', 'ariaSetSize', 'ariaSort',
+    'ariaValueMax', 'ariaValueMin', 'ariaValueNow', 'ariaValueText'];
+  {
+    const refs = new WeakMap(); // the elements that scripts set, by element
+    for (const k of ariaNames) {
+      const many = /Elements$/.test(k);
+      const attr = k === 'role' ? 'role' : 'aria-' + k.slice(4).replace(/Elements?$/, '').toLowerCase();
+      if (!/Elements?$/.test(k)) {
+        def(Element.prototype, k, function () {
+          return this.getAttribute(attr);
+        }, function (v) {
+          if (v === null || v === undefined) this.removeAttribute(attr);
+          else this.setAttribute(attr, v);
+        });
+        continue;
+      }
+      def(Element.prototype, k, function () {
+        const set = refs.get(this);
+        if (set && k in set) {
+          // Those in the tree of the element, as there are no shadow trees.
+          const root = this.getRootNode();
+          const ok = (e) => e.getRootNode() === root;
+          if (!many) return set[k] && ok(set[k]) ? set[k] : null;
+          return Object.freeze(set[k].filter(ok));
+        }
+        const v = this.getAttribute(attr);
+        if (v === null) return null;
+        const root = this.getRootNode();
+        const byId = (id) => (root.getElementById ? root.getElementById(id) : root.querySelector && root.querySelector('#' + CSS.escape(id)));
+        if (!many) return byId(v.trim()) || null;
+        const out = v.split(/[ \t\n\f\r]+/).filter((id) => id !== '').map(byId).filter((e) => e);
+        return Object.freeze(out);
+      }, function (v) {
+        let set = refs.get(this);
+        if (v === null || v === undefined) {
+          if (set) delete set[k];
+          this.removeAttribute(attr);
+          return;
+        }
+        if (!set) refs.set(this, (set = {}));
+        set[k] = many ? Array.from(v) : v;
+        this.setAttribute(attr, '');
+      });
+    }
+  }
 
   class HTMLElement extends Element {
     constructor() {
@@ -2083,6 +2147,10 @@
     }
     get outerText() {
       return this.textContent;
+    }
+    set outerText(v) {
+      if (!this.parentNode) throw new DOMException('the element has no parent', 'NoModificationAllowedError');
+      this.replaceWith(document.createTextNode(String(v)));
     }
     get tabIndex() {
       const v = parseInt(this.getAttribute('tabindex'), 10);
@@ -2137,7 +2205,32 @@
     }
   }
   reflect(HTMLElement, ['title', 'lang', 'dir', 'accessKey', 'autocapitalize', 'enterKeyHint', 'inputMode', 'nonce', 'popover']);
-  reflect(HTMLElement, ['hidden', 'draggable', 'spellcheck', 'inert', 'autofocus'], 'bool');
+  reflect(HTMLElement, ['hidden', 'inert', 'autofocus'], 'bool');
+  // Enumerated attributes, true or false.
+  for (const [k, yes, no] of [['draggable', 'true', 'false'], ['spellcheck', 'true', 'false'], ['translate', 'yes', 'no']]) {
+    def(HTMLElement.prototype, k, function () {
+      const v = this.getAttribute(k);
+      if (v !== null && asciiLower(v) === yes) return true;
+      if (v !== null && asciiLower(v) === no) return false;
+      if (k === 'draggable') return /^(IMG|A)$/.test(htmlTag(this)) && (htmlTag(this) === 'IMG' || this.hasAttribute('href'));
+      if (k === 'spellcheck') return true;
+      const p = this.parentElement;
+      return p instanceof HTMLElement ? p.translate : true;
+    }, function (v) {
+      this.setAttribute(k, v ? yes : no);
+    });
+  }
+  def(HTMLElement.prototype, 'contentEditable', function () {
+    const v = this.getAttribute('contenteditable');
+    if (v === null) return 'inherit';
+    const l = asciiLower(v);
+    return l === '' || l === 'true' ? 'true' : l === 'false' ? 'false' : l === 'plaintext-only' ? 'plaintext-only' : 'inherit';
+  }, function (v) {
+    const l = asciiLower(String(v));
+    if (l === 'inherit') this.removeAttribute('contenteditable');
+    else if (l === 'true' || l === 'false' || l === 'plaintext-only') this.setAttribute('contenteditable', l);
+    else throw new DOMException("'" + v + "' is not a value of contentEditable", 'SyntaxError');
+  });
   for (const t of ['click', 'dblclick', 'mousedown', 'mouseup', 'mouseover', 'mouseout', 'mousemove', 'keydown', 'keyup', 'keypress', 'input', 'change', 'submit', 'focus', 'blur', 'load', 'error', 'scroll', 'resize', 'contextmenu', 'wheel', 'reset']) {
     // So that "onclick" in element works; the handler itself is the own
     // property that the setter makes.
@@ -3014,6 +3107,60 @@
   }
   reflect(g.HTMLObjectElement, ['data'], 'url');
   reflect(g.HTMLObjectElement, ['type', 'name', 'width', 'height', 'useMap']);
+  // The attributes that some other elements reflect.
+  reflect(g.HTMLBaseElement, ['target']);
+  reflect(g.HTMLDataElement, ['value']);
+  reflect(g.HTMLFieldSetElement, ['name']);
+  reflect(g.HTMLFieldSetElement, ['disabled'], 'bool');
+  reflect(g.HTMLEmbedElement, ['src'], 'url');
+  reflect(g.HTMLEmbedElement, ['type', 'width', 'height']);
+  reflect(g.HTMLMapElement, ['name']);
+  reflect(g.HTMLOListElement, ['type']);
+  reflect(g.HTMLOListElement, ['reversed'], 'bool');
+  reflect(g.HTMLOptGroupElement, ['label']);
+  reflect(g.HTMLOptGroupElement, ['disabled'], 'bool');
+  reflect(g.HTMLMeterElement, ['value', 'min', 'max', 'low', 'high', 'optimum'], 'double');
+  reflect(g.HTMLProgressElement, ['value', 'max'], 'double');
+  reflect(g.HTMLParamElement, ['name', 'value', 'type', 'valueType']);
+  reflect(g.HTMLQuoteElement, ['cite'], 'url');
+  reflect(g.HTMLModElement, ['cite'], 'url');
+  reflect(g.HTMLModElement, ['dateTime']);
+  reflect(HTMLMediaElement, ['crossOrigin', 'preload']);
+  reflect(g.HTMLSlotElement, ['name']);
+  reflect(g.HTMLTimeElement, ['dateTime']);
+  reflect(g.HTMLSourceElement, ['src'], 'url');
+  reflect(g.HTMLSourceElement, ['type', 'srcset', 'sizes', 'media']);
+  reflect(g.HTMLTableColElement, ['span'], 'int');
+  reflect(g.HTMLLIElement, ['value'], 'int');
+  def(g.HTMLBaseElement.prototype, 'href', function () {
+    const v = this.getAttribute('href');
+    if (v === null) return N.url();
+    const r = N.resolve(v);
+    return r === null ? v : r;
+  }, function (v) {
+    this.setAttribute('href', v);
+  });
+  def(g.HTMLOListElement.prototype, 'start', function () {
+    const v = parseInt(this.getAttribute('start'), 10);
+    return isNaN(v) ? 1 : v;
+  }, function (v) {
+    this.setAttribute('start', String(v | 0));
+  });
+  def(HTMLMediaElement.prototype, 'defaultMuted', function () {
+    return this.hasAttribute('muted');
+  }, function (v) {
+    this.toggleAttribute('muted', !!v);
+  });
+  // The text of output and title elements is their text content.
+  for (const C of [g.HTMLOutputElement, g.HTMLTitleElement]) {
+    const text = (el) => el.textContent;
+    const setText = function (v) {
+      this.textContent = v;
+    };
+    for (const k of C === g.HTMLTitleElement ? ['text'] : ['value', 'defaultValue']) def(C.prototype, k, function () {
+      return text(this);
+    }, setText);
+  }
   Object.assign(g, {
     HTMLAnchorElement, HTMLImageElement, HTMLInputElement, HTMLTextAreaElement, HTMLSelectElement, HTMLOptionElement, HTMLButtonElement, HTMLFormElement,
     HTMLLabelElement, HTMLTemplateElement, HTMLScriptElement, HTMLIFrameElement, HTMLCanvasElement, HTMLLinkElement, HTMLStyleElement, HTMLMetaElement,
@@ -3256,7 +3403,9 @@
     writeln(...s) {
       N.write(s.join('') + '\n');
     }
-    open() {
+    open(...args) {
+      // With a URL, a name and features it is window.open.
+      if (args.length > 2) return g.open(...args);
       return this;
     }
     close() {}
@@ -3605,7 +3754,7 @@
       return N.rangeContent(this[RG], 1);
     }
     cloneContents() {
-      return N.rangeContent(this[RG], 2);
+      return ceCloned(N.rangeContent(this[RG], 2));
     }
     insertNode(n) {
       N.rangeInsert(this[RG], h(n));
@@ -3626,7 +3775,9 @@
     createContextualFragment(html) {
       const t = document.createElement('template');
       t.innerHTML = html;
-      return t.content;
+      const f = document.createDocumentFragment();
+      f.append(...t.content.childNodes);
+      return ceCloned(f);
     }
     toString() {
       return N.rangeText(this[RG]);
@@ -5935,8 +6086,16 @@
     // ceReactions makes a method or setter run the reactions that it
     // causes before it returns, as [CEReactions] does. The DOM methods
     // that it calls for itself do not.
-    const ceReactions = (f) => {
+    // With markup, f is document.open, write, writeln or close, named so,
+    // which throw while the reactions of the elements that they parse run,
+    // as they would while the parser makes them: the throw-on-dynamic-
+    // markup-insertion counter of the document is up then.
+    const markupCounters = new WeakMap();
+    const ceReactions = (f, markup) => {
       const w = function () {
+        if (markup && markupCounters.get(this) > 0 && !(markup === 'open' && arguments.length > 2)) {
+          throw new DOMException('the document is being parsed into by a custom element', 'InvalidStateError');
+        }
         if (inDOM > 0) return f.apply(this, arguments);
         stack.push(null);
         inDOM++;
@@ -5945,7 +6104,14 @@
         } finally {
           inDOM--;
           const q = stack.pop();
-          if (q) runQueue(q);
+          if (q && markup) {
+            markupCounters.set(this, (markupCounters.get(this) || 0) + 1);
+            try {
+              runQueue(q);
+            } finally {
+              markupCounters.set(this, markupCounters.get(this) - 1);
+            }
+          } else if (q) runQueue(q);
         }
       };
       Object.defineProperty(w, 'name', { value: f.name, configurable: true });
@@ -5968,7 +6134,7 @@
           if (skip.has(m)) continue;
           const d = Object.getOwnPropertyDescriptor(proto, m);
           if (!d.configurable) continue;
-          if (typeof d.value === 'function') d.value = ceReactions(d.value);
+          if (typeof d.value === 'function') d.value = ceReactions(d.value, proto === Document.prototype && /^(open|write|writeln|close)$/.test(m) && m);
           else if (d.set) d.set = ceReactions(d.set);
           else continue;
           Object.defineProperty(proto, m, d);
@@ -6074,6 +6240,7 @@
           if (N.parent(r[H]) !== null) fail('has a parent');
           if (r.ownerDocument !== doc) fail('is of another document');
           if (r.localName !== el.localName) fail('has another name');
+          if (el.prefix !== null) N.ceSetPrefix(r[H], el.prefix);
           return r;
         } catch (e) {
           report(e);
@@ -6115,9 +6282,223 @@
       enqueueCallback(el, 'attributeChangedCallback', [name, old, now, ns]);
     });
 
+    const notSupported = (msg) => new DOMException(msg, 'NotSupportedError');
+
+    // ElementInternals, of the custom elements that attach them, with
+    // their custom states, which :state() matches.
+    const attached = new WeakSet();
+    const internalsEl = new WeakMap(); // ElementInternals → its element
+    const stateSets = new WeakMap(); // CustomStateSet → [element, Set]
+    class CustomStateSet {
+      constructor() {
+        throw new TypeError('Illegal constructor');
+      }
+    }
+    const statesOf = (o) => {
+      const s = stateSets.get(o);
+      if (!s) throw new TypeError('Illegal invocation');
+      return s;
+    };
+    const syncStates = (s) => N.ceSetStates(s[0][H], [...s[1]].map((v) => v + '\0').join(''));
+    Object.assign(CustomStateSet.prototype, {
+      add(v) {
+        const s = statesOf(this);
+        s[1].add(String(v));
+        syncStates(s);
+        return this;
+      },
+      delete(v) {
+        const s = statesOf(this);
+        const r = s[1].delete(String(v));
+        syncStates(s);
+        return r;
+      },
+      has(v) {
+        return statesOf(this)[1].has(String(v));
+      },
+      clear() {
+        const s = statesOf(this);
+        s[1].clear();
+        syncStates(s);
+      },
+      forEach(f, self) {
+        for (const v of statesOf(this)[1]) f.call(self, v, v, this);
+      },
+      values() {
+        return statesOf(this)[1].values();
+      },
+      entries() {
+        return statesOf(this)[1].entries();
+      },
+    });
+    Object.defineProperty(CustomStateSet.prototype, 'size', {
+      get() {
+        return statesOf(this)[1].size;
+      },
+      configurable: true,
+      enumerable: true,
+    });
+    CustomStateSet.prototype.keys = CustomStateSet.prototype.values;
+    CustomStateSet.prototype[Symbol.iterator] = CustomStateSet.prototype.values;
+    Object.defineProperty(CustomStateSet.prototype, Symbol.toStringTag, { value: 'CustomStateSet', configurable: true });
+
+    class ElementInternals {
+      constructor() {
+        throw new TypeError('Illegal constructor');
+      }
+    }
+    const elOf = (i) => {
+      const el = internalsEl.get(i);
+      if (!el) throw new TypeError('Illegal invocation');
+      return el;
+    };
+    // faceOf returns the element of internals that is form-associated.
+    const faceOf = (i) => {
+      const el = elOf(i);
+      const r = recs.get(el);
+      if (!r || !r.def || !r.def.formAssociated) throw notSupported('the element is not a form-associated custom element');
+      return el;
+    };
+    const validity = new WeakMap(); // the element's flags and message
+    const validityFlags = ['valueMissing', 'typeMismatch', 'patternMismatch', 'tooLong', 'tooShort', 'rangeUnderflow', 'rangeOverflow', 'stepMismatch', 'badInput', 'customError'];
+    const validityOf = (el) => {
+      const v = validity.get(el) || { flags: {}, message: '' };
+      const o = {};
+      let valid = true;
+      for (const f of validityFlags) {
+        o[f] = !!v.flags[f];
+        if (o[f]) valid = false;
+      }
+      o.valid = valid;
+      return o;
+    };
+    const barred = (el) => el.hasAttribute('disabled') || !!el.closest('datalist') || !!el.closest('fieldset[disabled]');
+    Object.defineProperties(ElementInternals.prototype, {
+      shadowRoot: {
+        get() {
+          elOf(this);
+          return null;
+        },
+        configurable: true,
+        enumerable: true,
+      },
+      states: {
+        get() {
+          const el = elOf(this);
+          const r = recOf(el);
+          if (!r.states) {
+            r.states = Object.create(CustomStateSet.prototype);
+            stateSets.set(r.states, [el, new Set()]);
+          }
+          return r.states;
+        },
+        configurable: true,
+        enumerable: true,
+      },
+      form: {
+        get() {
+          const el = faceOf(this);
+          const id = el.getAttribute('form');
+          if (id !== null) {
+            const f = el.isConnected ? el.ownerDocument.getElementById(id) : null;
+            return f && f.localName === 'form' && f.namespaceURI === XHTML ? f : null;
+          }
+          return el.closest('form');
+        },
+        configurable: true,
+        enumerable: true,
+      },
+      willValidate: {
+        get() {
+          return !barred(faceOf(this));
+        },
+        configurable: true,
+        enumerable: true,
+      },
+      validity: {
+        get() {
+          return validityOf(faceOf(this));
+        },
+        configurable: true,
+        enumerable: true,
+      },
+      validationMessage: {
+        get() {
+          const el = faceOf(this);
+          const v = validity.get(el);
+          return v && !barred(el) ? v.message : '';
+        },
+        configurable: true,
+        enumerable: true,
+      },
+      labels: {
+        get() {
+          const el = faceOf(this);
+          return staticList(el.isConnected ? [...el.ownerDocument.querySelectorAll('label')].filter((l) => l.control === el) : []);
+        },
+        configurable: true,
+        enumerable: true,
+      },
+    });
+    Object.assign(ElementInternals.prototype, {
+      setFormValue(value, state) {
+        const el = faceOf(this);
+        recOf(el).formValue = value;
+        recOf(el).formState = arguments.length > 1 ? state : value;
+      },
+      setValidity(flags, message, anchor) {
+        const el = faceOf(this);
+        flags = flags || {};
+        const f = {};
+        let invalid = false;
+        for (const k of validityFlags) if ((f[k] = !!flags[k])) invalid = true;
+        if (invalid && (message === undefined || String(message) === '')) throw new TypeError('a message is needed when a flag is set');
+        validity.set(el, { flags: f, message: invalid ? String(message) : '' });
+      },
+      checkValidity() {
+        const el = faceOf(this);
+        if (barred(el) || validityOf(el).valid) return true;
+        dispatch(el, new Event('invalid', { cancelable: true }));
+        return false;
+      },
+      reportValidity() {
+        return this.checkValidity();
+      },
+    });
+    Object.defineProperty(ElementInternals.prototype, Symbol.toStringTag, { value: 'ElementInternals', configurable: true });
+    // The ARIA properties of internals are not reflected: they are the
+    // element's default ones.
+    for (const k of ariaNames) {
+      Object.defineProperty(ElementInternals.prototype, k, {
+        get() {
+          const v = recOf(elOf(this)).aria;
+          return v && k in v ? v[k] : null;
+        },
+        set(v) {
+          const r = recOf(elOf(this));
+          (r.aria || (r.aria = {}))[k] = v;
+        },
+        configurable: true,
+        enumerable: true,
+      });
+    }
+    hidden(HTMLElement.prototype, 'attachInternals', function attachInternals() {
+      if (N.ceIs(this[H]) !== null) throw notSupported('a customized built-in element has no internals');
+      const d = lookup(N.owner(this[H]), N.ns(this[H]), this.localName, null);
+      if (!d) throw notSupported('the element is not a custom element');
+      if (d.disableInternals) throw notSupported('the custom element disables its internals');
+      if (attached.has(this)) throw notSupported('the internals are attached already');
+      const st = N.ceState(this[H]);
+      if (st !== 'precustomized' && st !== 'custom') throw notSupported('the element is not custom yet');
+      attached.add(this);
+      const i = Object.create(ElementInternals.prototype);
+      internalsEl.set(i, this);
+      return i;
+    });
+    Object.assign(g, { ElementInternals, CustomStateSet });
+
     const callbackNames = ['connectedCallback', 'disconnectedCallback', 'adoptedCallback', 'attributeChangedCallback'];
     const formCallbackNames = ['formAssociatedCallback', 'formResetCallback', 'formDisabledCallback', 'formStateRestoreCallback'];
-    const notSupported = (msg) => new DOMException(msg, 'NotSupportedError');
     Object.assign(CustomElementRegistry.prototype, {
       define(name, ctor, options) {
         const s = regState(this);
@@ -6406,7 +6787,12 @@
       r.setEnd(this, 0);
       return r;
     });
-    method('open', function () {
+    method('open', function (...args) {
+      if (args.length > 2) {
+        const w = windowOf(this);
+        if (!w) throw new DOMException('the document has no window', 'InvalidAccessError');
+        return w.open(...args);
+      }
       N.docOpen(this[H]);
       return this;
     });
@@ -6500,6 +6886,13 @@
         innerHeight: { get: () => el.clientHeight },
       });
       t.getComputedStyle = (e) => (N.frameComputed(h(e)) ? computedStyle(e) : g.getComputedStyle(e));
+      // open in the frame itself navigates it.
+      t.open = (u, name, features) => {
+        if (String(name) !== '_self') return g.open(u, name, features);
+        const base = info(doc).url;
+        N.navigateFrame(el[H], new g.URL(String(u), /^about:/.test(base) ? el.baseURI : base).href);
+        return w;
+      };
       t.postMessage = (data) => {
         g.setTimeout(() => __dispatch(w, 'message', { data, origin: g.origin, source: g }), 0);
       };

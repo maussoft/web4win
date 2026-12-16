@@ -359,16 +359,21 @@ func (p *Page) install() {
 		return vm.ToValue(b.String())
 	})
 	set("setInnerHTML", func(c goja.FunctionCall) goja.Value {
+		// It returns the nodes parsed, but for the content of a template.
 		x := must(c, 0)
 		kids := p.parseFragment(str(c, 1), x)
-		if t := p.templateContent(x); t != nil {
+		t := p.templateContent(x)
+		if t != nil {
 			x = t
 		}
 		p.sheetChanged(x, true)
 		p.replaceChildren(x, kids)
 		p.changedNode(x)
 		p.adopted(kids)
-		return goja.Undefined()
+		if t != nil {
+			return vm.NewArray()
+		}
+		return p.nodes(kids)
 	})
 	set("setOuterHTML", func(c goja.FunctionCall) goja.Value {
 		x := must(c, 0)
@@ -380,11 +385,12 @@ func (p *Page) install() {
 			panic(domError(vm, "NoModificationAllowedError", "the root element cannot be replaced"))
 		}
 		f := &html.Node{Type: html.DocumentNode, Data: "#fragment"}
-		for _, k := range p.parseFragment(str(c, 1), parent) {
+		kids := p.parseFragment(str(c, 1), parent)
+		for _, k := range kids {
 			f.AppendChild(k)
 		}
 		p.replace(parent, f, x)
-		return goja.Undefined()
+		return p.nodes(kids)
 	})
 	set("insertHTML", func(c goja.FunctionCall) goja.Value {
 		x, where := must(c, 0), strings.ToLower(str(c, 1))
@@ -441,7 +447,7 @@ func (p *Page) install() {
 		}
 		p.changedNode(ctx)
 		p.adopted(kids)
-		return goja.Undefined()
+		return p.nodes(kids)
 	})
 	set("templateContent", func(c goja.FunctionCall) goja.Value {
 		return wrap(p.templateContent(must(c, 0)))
@@ -1125,13 +1131,21 @@ func render(b *bytes.Buffer, n *html.Node) {
 			return a.Namespace != "" && a.Namespace != "xml" && a.Namespace != "xlink" && a.Namespace != "xmlns" ||
 				a.Namespace == "xmlns" && a.Key == "xmlns"
 		}
-		hidden := false
-		for _, a := range n.Attr {
-			if engine.InternalAttr(a.Key) || other(a) {
-				hidden = true
+		var hidden func(x *html.Node) bool
+		hidden = func(x *html.Node) bool {
+			for _, a := range x.Attr {
+				if engine.InternalAttr(a.Key) || other(a) {
+					return true
+				}
 			}
+			for k := x.FirstChild; k != nil; k = k.NextSibling {
+				if k.Type == html.ElementNode && hidden(k) {
+					return true
+				}
+			}
+			return false
 		}
-		if hidden {
+		if hidden(n) {
 			c := *n
 			c.Attr = nil
 			for _, a := range n.Attr {
@@ -1142,10 +1156,22 @@ func render(b *bytes.Buffer, n *html.Node) {
 					c.Attr = append(c.Attr, a)
 				}
 			}
-			// The copy has the same children: render them from it.
+			// The copy has the same children: render them from it, the
+			// text of raw text elements as it is.
+			raw := false
+			if n.Namespace == "" {
+				switch n.DataAtom {
+				case atom.Script, atom.Style, atom.Xmp, atom.Iframe, atom.Noembed, atom.Noframes, atom.Plaintext, atom.Noscript:
+					raw = true
+				}
+			}
 			var inner bytes.Buffer
 			for k := n.FirstChild; k != nil; k = k.NextSibling {
-				render(&inner, k)
+				if raw && k.Type == html.TextNode {
+					inner.WriteString(k.Data)
+				} else {
+					render(&inner, k)
+				}
 			}
 			c.FirstChild, c.LastChild, c.Parent, c.PrevSibling, c.NextSibling = nil, nil, nil, nil, nil
 			var outer bytes.Buffer
@@ -1411,6 +1437,9 @@ func (p *Page) attrChanged(n *html.Node, key string) {
 		c.dirty = true
 	}
 	if _, ok := p.frameURL(n); ok && (key == "src" || key == "data" || key == "srcdoc") && p.inDocument(n) {
+		if f := p.docs.frames[n]; f != nil {
+			f.nav = "" // the attributes say what it shows again
+		}
 		p.loadFrame(n)
 	}
 	p.changedNode(n)
