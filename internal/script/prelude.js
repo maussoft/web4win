@@ -1310,9 +1310,132 @@
   Comment.prototype = Object.create(CharacterData.prototype, { constructor: { value: Comment } });
   // CDATA sections and processing instructions: see chardata.go.
   class CDATASection extends Text {}
+  // The Name production of XML, which the target of a processing instruction
+  // and the names of its pseudo-attributes match.
+  const xmlNameStart = 'A-Za-z_\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u02FF\u0370-\u037D\u037F-\u1FFF\u200C-\u200D\u2070-\u218F\u2C00-\u2FEF\u3001-\uD7FF\uF900-\uFDCF\uFDF0-\uFFFD\u{10000}-\u{EFFFF}';
+  const xmlNameRest = xmlNameStart + '\\-.0-9\u00B7\u0300-\u036F\u203F-\u2040';
+  const xmlNamePart = '[:' + xmlNameStart + '][:' + xmlNameRest + ']*';
+  const xmlName = new RegExp('^' + xmlNamePart + '$', 'u');
+  const xmlChars = /^[\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]*$/u;
+  const piAttName = new RegExp('^' + xmlNamePart, 'u');
+  const piPredefined = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+  // piAttributes parses data by the rules for parsing pseudo-attributes of
+  // xml-stylesheet into a list of [name, value]. Data that does not match
+  // PseudoAtts, or that repeats a name, has none.
+  function piAttributes(data) {
+    if (!xmlChars.test(data)) return [];
+    const atts = [];
+    const space = /^[ \t\r\n]+/;
+    let s = data, m;
+    let sep = true; // whether a pseudo-attribute may start here
+    for (;;) {
+      if ((m = space.exec(s))) {
+        s = s.slice(m[0].length);
+        sep = true;
+      }
+      if (s === '') return atts;
+      if (!sep || !(m = piAttName.exec(s))) return [];
+      const name = m[0];
+      s = s.slice(name.length).replace(space, '');
+      if (s[0] !== '=') return [];
+      s = s.slice(1).replace(space, '');
+      const q = s[0];
+      if (q !== '"' && q !== "'") return [];
+      let value = '', i = 1;
+      for (;;) {
+        if (i >= s.length) return [];
+        const c = s[i];
+        if (c === q) break;
+        if (c === '<') return [];
+        if (c !== '&') {
+          value += c;
+          i++;
+          continue;
+        }
+        const r = /^&(?:#([0-9]+)|#x([0-9a-fA-F]+)|(amp|lt|gt|quot|apos));/.exec(s.slice(i));
+        if (!r) return [];
+        if (r[3]) value += piPredefined[r[3]];
+        else {
+          const digits = (r[1] || r[2]).replace(/^0+/, '');
+          const cp = digits.length > 8 ? Infinity : parseInt(digits || '0', r[1] ? 10 : 16);
+          if (cp > 0x10ffff) return [];
+          const ch = String.fromCodePoint(cp);
+          if (!xmlChars.test(ch)) return [];
+          value += ch;
+        }
+        i += r[0].length;
+      }
+      s = s.slice(i + 1);
+      if (atts.some(a => a[0] === name)) return [];
+      atts.push([name, value]);
+      sep = false;
+    }
+  }
+  // setPIAttributes updates the data of pi from its attributes.
+  function setPIAttributes(pi, atts) {
+    const esc = v => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    pi.data = atts.map(([k, v]) => k + '="' + esc(v) + '"').join(' ');
+  }
+  function piName(name) {
+    name = String(name);
+    if (!xmlName.test(name)) throw new DOMException('the name is not an XML name', 'InvalidCharacterError');
+    return name;
+  }
   class ProcessingInstruction extends CharacterData {
     get target() {
       return N.piTarget(this[H]);
+    }
+    hasAttributes() {
+      return piAttributes(this.data).length > 0;
+    }
+    getAttributeNames() {
+      return piAttributes(this.data).map(a => a[0]);
+    }
+    getAttribute(name) {
+      name = String(name);
+      const a = piAttributes(this.data).find(a => a[0] === name);
+      return a ? a[1] : null;
+    }
+    hasAttribute(name) {
+      name = String(name);
+      return piAttributes(this.data).some(a => a[0] === name);
+    }
+    setAttribute(name, value) {
+      name = piName(name);
+      value = String(value);
+      if (!xmlChars.test(value)) throw new DOMException('the value has a character XML does not allow', 'InvalidCharacterError');
+      const atts = piAttributes(this.data);
+      const a = atts.find(a => a[0] === name);
+      if (a) a[1] = value;
+      else atts.push([name, value]);
+      setPIAttributes(this, atts);
+    }
+    removeAttribute(name) {
+      name = String(name);
+      const atts = piAttributes(this.data);
+      const i = atts.findIndex(a => a[0] === name);
+      if (i < 0) return;
+      atts.splice(i, 1);
+      setPIAttributes(this, atts);
+    }
+    toggleAttribute(name, force) {
+      name = piName(name);
+      const atts = piAttributes(this.data);
+      const i = atts.findIndex(a => a[0] === name);
+      if (i < 0) {
+        if (force === undefined || force) {
+          atts.push([name, '']);
+          setPIAttributes(this, atts);
+          return true;
+        }
+        return false;
+      }
+      if (force === undefined || !force) {
+        atts.splice(i, 1);
+        setPIAttributes(this, atts);
+        return false;
+      }
+      return true;
     }
   }
   Object.assign(g, { CDATASection, ProcessingInstruction });
@@ -7325,11 +7448,6 @@
     }
     newDocument = () => N.newDocument('application/xml');
     // XML documents have CDATA sections, all have processing instructions.
-    // The Name production of XML, which the target of a processing
-    // instruction matches.
-    const start = 'A-Za-z_\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u02FF\u0370-\u037D\u037F-\u1FFF\u200C-\u200D\u2070-\u218F\u2C00-\u2FEF\u3001-\uD7FF\uF900-\uFDCF\uFDF0-\uFFFD\u{10000}-\u{EFFFF}';
-    const rest = start + '\\-.0-9\u00B7\u0300-\u036F\u203F-\u2040';
-    const piName = new RegExp('^[:' + start + '][:' + rest + ']*$', 'u');
     hidden(proto, 'createCDATASection', function (data) {
       data = String(data);
       if (info(this).type === 'text/html') throw new DOMException('HTML documents have no CDATA sections', 'NotSupportedError');
@@ -7339,7 +7457,7 @@
     hidden(proto, 'createProcessingInstruction', function (target, data) {
       target = String(target);
       data = String(data);
-      if (!piName.test(target)) throw new DOMException('the target is not a name', 'InvalidCharacterError');
+      if (!xmlName.test(target)) throw new DOMException('the target is not a name', 'InvalidCharacterError');
       if (data.includes('?>')) throw new DOMException('the data has ?>', 'InvalidCharacterError');
       const n = N.createPI(target, data);
       return this === document ? n : adopt(n, this);
