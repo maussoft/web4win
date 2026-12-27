@@ -359,91 +359,237 @@
     for (const k in keys) ev[k] = init[k] !== undefined ? init[k] : keys[k];
     return ev;
   };
+  // The UI events keep their attributes in a hidden slot, which the
+  // getters of their prototypes read, as the attributes of WebIDL.
+  const UIS = Symbol('uievent');
+  const uiSlot = (e, k) => {
+    const s = e !== null && e !== undefined && typeof e === 'object' ? e[UIS] : undefined;
+    if (!s || (k !== undefined && !(k in s))) throw new TypeError('Illegal invocation');
+    return s;
+  };
+  const uiAttrs = (C, names) => {
+    for (const k of names) {
+      Object.defineProperty(C.prototype, k, {
+        get: Object.getOwnPropertyDescriptor(
+          {
+            get [k]() {
+              return uiSlot(this, k)[k];
+            },
+          },
+          k,
+        ).get,
+        configurable: true,
+        enumerable: true,
+      });
+    }
+  };
+  const uiDict = (init) => {
+    if (init !== undefined && init !== null && typeof init !== 'object' && typeof init !== 'function') throw new TypeError('the event init is not an object');
+    return init || {};
+  };
+  const or = (v, d) => (v === undefined ? d : v);
+  const toLong = (v) => Number(v) | 0;
+  const toULong = (v) => Number(v) >>> 0;
+  const toShort = (v) => (Number(v) << 16) >> 16;
+  const toUShort = (v) => Number(v) & 0xffff;
+  const toDouble = (v) => {
+    const n = Number(v);
+    if (!isFinite(n)) throw new TypeError('the value is not a finite number');
+    return n;
+  };
+  const toView = (v) => {
+    if (v === undefined || v === null) return null;
+    if (typeof v !== 'object' || v.window !== v) throw new TypeError('the view is not a window');
+    return v;
+  };
+  const toTarget = (v) => {
+    if (v === undefined || v === null) return null;
+    if (typeof v !== 'object' && typeof v !== 'function') throw new TypeError('the related target is not an EventTarget');
+    return v;
+  };
+  const needType = (args, what) => {
+    if (args.length === 0) throw new TypeError(what + ' needs a type');
+  };
   class UIEvent extends Event {
     constructor(type, init) {
+      needType(arguments, 'UIEvent');
       super(type, init);
-      const v = init ? init.view : undefined;
-      if (v !== undefined && v !== null && (typeof v !== 'object' || v.window !== v)) throw new TypeError('the view is not a window');
-      copy(this, init, { detail: 0, view: null, which: 0 });
+      init = uiDict(init);
+      hidden(this, UIS, { view: toView(init.view), detail: toLong(or(init.detail, 0)), which: toULong(or(init.which, 0)) });
+    }
+    get pseudoTarget() {
+      uiSlot(this);
+      return null;
     }
     initUIEvent(type, bubbles, cancelable, view, detail) {
+      needType(arguments, 'initUIEvent');
+      const s = uiSlot(this);
       if (this._dispatching) return;
       this.initEvent(type, bubbles, cancelable);
-      this.view = view === undefined ? null : view;
-      this.detail = detail | 0;
+      s.view = toView(view);
+      s.detail = toLong(or(detail, 0));
     }
   }
-  const mods = { ctrlKey: false, shiftKey: false, altKey: false, metaKey: false };
+  uiAttrs(UIEvent, ['view', 'detail']);
+  Object.defineProperty(UIEvent.prototype, 'which', {
+    get: Object.getOwnPropertyDescriptor(
+      {
+        get which() {
+          const s = uiSlot(this);
+          if (s.which) return s.which;
+          if ('button' in s) return s.button + 1;
+          if ('keyCode' in s) return s.keyCode || s.charCode;
+          return 0;
+        },
+      },
+      'which',
+    ).get,
+    configurable: true,
+    enumerable: true,
+  });
+  // The modifiers of EventModifierInit, by the keys of getModifierState.
+  const modifierKeys = {
+    Control: 'ctrlKey', Shift: 'shiftKey', Alt: 'altKey', Meta: 'metaKey', AltGraph: 'modifierAltGraph', CapsLock: 'modifierCapsLock', Fn: 'modifierFn',
+    FnLock: 'modifierFnLock', Hyper: 'modifierHyper', NumLock: 'modifierNumLock', ScrollLock: 'modifierScrollLock', Super: 'modifierSuper',
+    Symbol: 'modifierSymbol', SymbolLock: 'modifierSymbolLock',
+  };
+  const modifiers = (s, init) => {
+    for (const k in modifierKeys) s[modifierKeys[k]] = !!init[modifierKeys[k]];
+    return s;
+  };
+  const getModifierState = function (k) {
+    if (arguments.length === 0) throw new TypeError('getModifierState needs a key');
+    const s = uiSlot(this, 'ctrlKey');
+    const m = modifierKeys[String(k)];
+    return m ? s[m] : false;
+  };
+  const modifierAttrs = ['ctrlKey', 'shiftKey', 'altKey', 'metaKey'];
   class MouseEvent extends UIEvent {
     constructor(type, init) {
+      needType(arguments, 'MouseEvent');
       super(type, init);
-      copy(this, init, Object.assign({ screenX: 0, screenY: 0, clientX: 0, clientY: 0, button: 0, buttons: 0, relatedTarget: null, movementX: 0, movementY: 0 }, mods));
+      init = uiDict(init);
+      const s = this[UIS];
+      Object.assign(s, {
+        screenX: toDouble(or(init.screenX, 0)), screenY: toDouble(or(init.screenY, 0)), clientX: toDouble(or(init.clientX, 0)), clientY: toDouble(or(init.clientY, 0)),
+        button: toShort(or(init.button, 0)), buttons: toUShort(or(init.buttons, 0)), relatedTarget: toTarget(init.relatedTarget),
+        movementX: toDouble(or(init.movementX, 0)), movementY: toDouble(or(init.movementY, 0)),
+      });
+      modifiers(s, init);
     }
     get pageX() {
-      return this.clientX + g.scrollX;
+      return uiSlot(this, 'clientX').clientX + g.scrollX;
     }
     get pageY() {
-      return this.clientY + g.scrollY;
+      return uiSlot(this, 'clientY').clientY + g.scrollY;
     }
     get x() {
-      return this.clientX;
+      return uiSlot(this, 'clientX').clientX;
     }
     get y() {
-      return this.clientY;
+      return uiSlot(this, 'clientY').clientY;
     }
     get offsetX() {
-      return this.clientX;
+      return uiSlot(this, 'clientX').clientX;
     }
     get offsetY() {
-      return this.clientY;
+      return uiSlot(this, 'clientY').clientY;
     }
-    getModifierState(k) {
-      return !!this[{ Control: 'ctrlKey', Shift: 'shiftKey', Alt: 'altKey', Meta: 'metaKey' }[k]];
+    get layerX() {
+      return this.pageX;
+    }
+    get layerY() {
+      return this.pageY;
     }
     initMouseEvent(type, bubbles, cancelable, view, detail, screenX, screenY, clientX, clientY, ctrlKey, altKey, shiftKey, metaKey, button, relatedTarget) {
+      needType(arguments, 'initMouseEvent');
+      const s = uiSlot(this, 'clientX');
       if (this._dispatching) return;
       this.initUIEvent(type, bubbles, cancelable, view, detail);
-      Object.assign(this, { screenX: screenX | 0, screenY: screenY | 0, clientX: clientX | 0, clientY: clientY | 0, ctrlKey: !!ctrlKey, altKey: !!altKey, shiftKey: !!shiftKey, metaKey: !!metaKey, button: button | 0, relatedTarget: relatedTarget || null });
+      Object.assign(s, {
+        screenX: toLong(or(screenX, 0)), screenY: toLong(or(screenY, 0)), clientX: toLong(or(clientX, 0)), clientY: toLong(or(clientY, 0)),
+        ctrlKey: !!ctrlKey, altKey: !!altKey, shiftKey: !!shiftKey, metaKey: !!metaKey, button: toShort(or(button, 0)), relatedTarget: toTarget(relatedTarget),
+      });
     }
   }
+  MouseEvent.prototype.getModifierState = getModifierState;
+  uiAttrs(MouseEvent, ['screenX', 'screenY', 'clientX', 'clientY', ...modifierAttrs, 'button', 'buttons', 'relatedTarget', 'movementX', 'movementY']);
   class PointerEvent extends MouseEvent {
     constructor(type, init) {
+      needType(arguments, 'PointerEvent');
       super(type, init);
-      copy(this, init, { pointerId: 1, pointerType: 'mouse', isPrimary: true, width: 1, height: 1, pressure: 0 });
+      copy(this, init, { pointerId: 0, pointerType: '', isPrimary: false, width: 1, height: 1, pressure: 0, tangentialPressure: 0, tiltX: 0, tiltY: 0, twist: 0, altitudeAngle: Math.PI / 2, azimuthAngle: 0 });
+    }
+    getCoalescedEvents() {
+      return [];
+    }
+    getPredictedEvents() {
+      return [];
     }
   }
   class WheelEvent extends MouseEvent {
     constructor(type, init) {
+      needType(arguments, 'WheelEvent');
       super(type, init);
-      copy(this, init, { deltaX: 0, deltaY: 0, deltaZ: 0, deltaMode: 0 });
+      init = uiDict(init);
+      Object.assign(this[UIS], { deltaX: toDouble(or(init.deltaX, 0)), deltaY: toDouble(or(init.deltaY, 0)), deltaZ: toDouble(or(init.deltaZ, 0)), deltaMode: toULong(or(init.deltaMode, 0)) });
     }
+  }
+  uiAttrs(WheelEvent, ['deltaX', 'deltaY', 'deltaZ', 'deltaMode']);
+  for (const [k, v] of [['DOM_DELTA_PIXEL', 0], ['DOM_DELTA_LINE', 1], ['DOM_DELTA_PAGE', 2]]) {
+    Object.defineProperty(WheelEvent, k, { value: v, enumerable: true });
+    Object.defineProperty(WheelEvent.prototype, k, { value: v, enumerable: true });
   }
   class KeyboardEvent extends UIEvent {
     constructor(type, init) {
+      needType(arguments, 'KeyboardEvent');
       super(type, init);
-      copy(this, init, Object.assign({ key: '', code: '', location: 0, repeat: false, isComposing: false, keyCode: 0, charCode: 0 }, mods));
-    }
-    getModifierState(k) {
-      return MouseEvent.prototype.getModifierState.call(this, k);
+      init = uiDict(init);
+      const s = this[UIS];
+      Object.assign(s, {
+        key: String(or(init.key, '')), code: String(or(init.code, '')), location: toULong(or(init.location, 0)), repeat: !!init.repeat, isComposing: !!init.isComposing,
+        charCode: toULong(or(init.charCode, 0)), keyCode: toULong(or(init.keyCode, 0)),
+      });
+      modifiers(s, init);
     }
     initKeyboardEvent(type, bubbles, cancelable, view, key, location, ctrlKey, altKey, shiftKey, metaKey) {
+      needType(arguments, 'initKeyboardEvent');
+      const s = uiSlot(this, 'key');
       if (this._dispatching) return;
       this.initUIEvent(type, bubbles, cancelable, view, 0);
-      Object.assign(this, { key: key === undefined ? '' : String(key), location: location >>> 0, ctrlKey: !!ctrlKey, altKey: !!altKey, shiftKey: !!shiftKey, metaKey: !!metaKey });
+      Object.assign(s, { key: String(or(key, '')), location: toULong(or(location, 0)), ctrlKey: !!ctrlKey, altKey: !!altKey, shiftKey: !!shiftKey, metaKey: !!metaKey });
     }
+  }
+  KeyboardEvent.prototype.getModifierState = getModifierState;
+  uiAttrs(KeyboardEvent, ['key', 'code', 'location', ...modifierAttrs, 'repeat', 'isComposing', 'charCode', 'keyCode']);
+  for (const [k, v] of [['DOM_KEY_LOCATION_STANDARD', 0], ['DOM_KEY_LOCATION_LEFT', 1], ['DOM_KEY_LOCATION_RIGHT', 2], ['DOM_KEY_LOCATION_NUMPAD', 3]]) {
+    Object.defineProperty(KeyboardEvent, k, { value: v, enumerable: true });
+    Object.defineProperty(KeyboardEvent.prototype, k, { value: v, enumerable: true });
   }
   class FocusEvent extends UIEvent {
     constructor(type, init) {
+      needType(arguments, 'FocusEvent');
       super(type, init);
-      copy(this, init, { relatedTarget: null });
+      this[UIS].relatedTarget = toTarget(uiDict(init).relatedTarget);
     }
   }
+  uiAttrs(FocusEvent, ['relatedTarget']);
   class InputEvent extends UIEvent {
     constructor(type, init) {
+      needType(arguments, 'InputEvent');
       super(type, init);
-      copy(this, init, { data: null, inputType: '', isComposing: false });
+      init = uiDict(init);
+      Object.assign(this[UIS], {
+        data: init.data === undefined || init.data === null ? null : String(init.data), isComposing: !!init.isComposing, inputType: String(or(init.inputType, '')),
+        dataTransfer: init.dataTransfer === undefined ? null : init.dataTransfer,
+      });
+    }
+    getTargetRanges() {
+      uiSlot(this, 'inputType');
+      return [];
     }
   }
+  uiAttrs(InputEvent, ['data', 'isComposing', 'inputType', 'dataTransfer']);
   class CustomEvent extends Event {
     constructor(type, init) {
       super(type, init);
@@ -475,30 +621,57 @@
   const ToggleEvent = simpleEvent({ oldState: '', newState: '' });
   class CompositionEvent extends UIEvent {
     constructor(type, init) {
+      needType(arguments, 'CompositionEvent');
       super(type, init);
-      copy(this, init, { data: '' });
+      this[UIS].data = String(or(uiDict(init).data, ''));
     }
     initCompositionEvent(type, bubbles, cancelable, view, data) {
+      needType(arguments, 'initCompositionEvent');
+      const s = uiSlot(this, 'data');
       if (this._dispatching) return;
       this.initUIEvent(type, bubbles, cancelable, view, 0);
-      this.data = data === undefined ? '' : String(data);
+      s.data = String(or(data, ''));
     }
   }
+  uiAttrs(CompositionEvent, ['data']);
+  // TextEvent is made only by createEvent.
   class TextEvent extends UIEvent {
     constructor() {
       throw new TypeError('Illegal constructor');
     }
     initTextEvent(type, bubbles, cancelable, view, data) {
+      needType(arguments, 'initTextEvent');
+      const s = uiSlot(this, 'data');
       if (this._dispatching) return;
       this.initUIEvent(type, bubbles, cancelable, view, 0);
-      this.data = data === undefined ? 'undefined' : String(data);
+      s.data = String(or(data, 'undefined'));
     }
   }
+  uiAttrs(TextEvent, ['data']);
   class DragEvent extends MouseEvent {
     constructor(type, init) {
+      needType(arguments, 'DragEvent');
       super(type, init);
-      copy(this, init, { dataTransfer: null });
+      this[UIS].dataTransfer = or(uiDict(init).dataTransfer, null);
     }
+  }
+  uiAttrs(DragEvent, ['dataTransfer']);
+  // interfaceClass makes class C look like an interface of WebIDL: its
+  // members are enumerable, its objects say its name, and the window has
+  // it as a property that is not.
+  const interfaceClass = (C, name) => {
+    for (const k of Object.getOwnPropertyNames(C.prototype)) {
+      if (k === 'constructor') continue;
+      const d = Object.getOwnPropertyDescriptor(C.prototype, k);
+      if (!d.enumerable) Object.defineProperty(C.prototype, k, Object.assign(d, { enumerable: true }));
+    }
+    Object.defineProperty(C.prototype, Symbol.toStringTag, { value: name, configurable: true });
+    hidden(g, name, C);
+  };
+  // Only the type is needed, as WebIDL counts the arguments.
+  for (const C of [UIEvent, MouseEvent, PointerEvent, WheelEvent, KeyboardEvent, FocusEvent, InputEvent, CompositionEvent, DragEvent]) Object.defineProperty(C, 'length', { value: 1 });
+  for (const [C, m] of [[UIEvent, 'initUIEvent'], [MouseEvent, 'initMouseEvent'], [KeyboardEvent, 'initKeyboardEvent'], [CompositionEvent, 'initCompositionEvent'], [TextEvent, 'initTextEvent']]) {
+    Object.defineProperty(C.prototype[m], 'length', { value: 1 });
   }
   class BeforeUnloadEvent extends Event {
     constructor() {
@@ -512,6 +685,8 @@
     [AnimationEvent, 'AnimationEvent'], [TransitionEvent, 'TransitionEvent']]) Object.defineProperty(C, 'name', { value: name });
   Object.assign(g, { CompositionEvent, TextEvent, DragEvent, BeforeUnloadEvent, DeviceMotionEvent, DeviceOrientationEvent });
   Object.assign(g, { Event, UIEvent, MouseEvent, PointerEvent, WheelEvent, KeyboardEvent, FocusEvent, InputEvent, CustomEvent, SubmitEvent, ErrorEvent, ProgressEvent, PopStateEvent, HashChangeEvent, MessageEvent, StorageEvent, AnimationEvent, TransitionEvent, ToggleEvent });
+  for (const [C, name] of [[UIEvent, 'UIEvent'], [MouseEvent, 'MouseEvent'], [PointerEvent, 'PointerEvent'], [WheelEvent, 'WheelEvent'], [KeyboardEvent, 'KeyboardEvent'],
+    [FocusEvent, 'FocusEvent'], [InputEvent, 'InputEvent'], [CompositionEvent, 'CompositionEvent'], [TextEvent, 'TextEvent'], [DragEvent, 'DragEvent'], [StorageEvent, 'StorageEvent']]) interfaceClass(C, name);
 
   const listenersOf = (t) => {
     if (!Object.prototype.hasOwnProperty.call(t, LS)) hidden(t, LS, {});
@@ -797,6 +972,10 @@
     return !ev.defaultPrevented;
   }
   const setRelated = (ev, v) => {
+    if (ev[UIS] && 'relatedTarget' in ev[UIS]) {
+      ev[UIS].relatedTarget = v;
+      return;
+    }
     const d = Object.getOwnPropertyDescriptor(ev, 'relatedTarget');
     if (d && !d.writable && !d.set) Object.defineProperty(ev, 'relatedTarget', { value: v, configurable: true, enumerable: true });
     else ev.relatedTarget = v;
@@ -819,7 +998,10 @@
   // handler cancelled it.
   hidden(g, '__dispatch', (target, type, init) => {
     const k = eventKinds[type] || [Event, false, false];
-    const ev = new k[0](type, Object.assign({ bubbles: k[1], cancelable: k[2], composed: k[0] !== Event, view: g }, init || {}));
+    const defaults = { bubbles: k[1], cancelable: k[2], composed: k[0] !== Event, view: g };
+    // Those of the mouse.
+    if (k[0] === PointerEvent) Object.assign(defaults, { pointerId: 1, pointerType: 'mouse', isPrimary: true });
+    const ev = new k[0](type, Object.assign(defaults, init || {}));
     ev._trusted = true;
     hidden(ev, '_native', true);
     if (type === 'focus' || type === 'focusin') active = target;
@@ -2535,14 +2717,16 @@
     focus() {
       if (active === this) return;
       const old = active;
+      // The related targets are of the same document only.
+      const same = old && old.ownerDocument === this.ownerDocument;
       if (old) {
-        __dispatch(old, 'blur');
-        __dispatch(old, 'focusout');
+        __dispatch(old, 'blur', { relatedTarget: same ? this : null });
+        __dispatch(old, 'focusout', { relatedTarget: same ? this : null });
       }
       active = this;
       N.focus(this[H]);
-      __dispatch(this, 'focus');
-      __dispatch(this, 'focusin');
+      __dispatch(this, 'focus', { relatedTarget: same ? old : null });
+      __dispatch(this, 'focusin', { relatedTarget: same ? old : null });
     }
     blur() {
       if (active !== this) return;
@@ -2557,7 +2741,7 @@
       if (clicking.has(this)) return;
       clicking.add(this);
       try {
-        dispatch(this, new PointerEvent('click', { bubbles: true, cancelable: true, composed: true, view: g, detail: 1 }));
+        dispatch(this, new PointerEvent('click', { bubbles: true, cancelable: true, composed: true, view: g, pointerId: -1 }));
       } finally {
         clicking.delete(this);
       }
@@ -3816,7 +4000,7 @@
       // Some have no constructor: make them with the one of their parent.
       const base = C === g.TextEvent ? UIEvent : C === g.BeforeUnloadEvent ? Event : C;
       const ev = Reflect.construct(base, [''], C);
-      if (C === g.TextEvent) ev.data = '';
+      if (C === g.TextEvent) ev[UIS].data = '';
       ev._init = false;
       ev.timeStamp = N.now();
       return ev;
@@ -3861,8 +4045,31 @@
     elementsFromPoint() {
       return [];
     }
-    execCommand() {
-      return false;
+    execCommand(command, showUI, value) {
+      // insertText, at the caret of the focused text control or editing
+      // host: the controls keep it at the end.
+      if (asciiLower(String(command)) !== 'inserttext' || this !== document) return false;
+      const el = active;
+      if (!el) return false;
+      const text = value === undefined ? '' : String(value);
+      const control = isHTML(el, 'textarea') || (isHTML(el, 'input') && /^(text|search|url|tel|email|password)$/.test(el.type));
+      const host = !control && el.closest && el.closest('[contenteditable]');
+      if (!control && (!host || /^false$/i.test(host.getAttribute('contenteditable')))) return false;
+      const init = { bubbles: true, composed: true, inputType: 'insertText', data: text };
+      if (!el.dispatchEvent(new InputEvent('beforeinput', Object.assign({ cancelable: true }, init)))) return true;
+      if (control) el.value += text;
+      else {
+        const sel = g.getSelection();
+        const r = sel && sel.rangeCount ? sel.getRangeAt(0) : null;
+        if (r && host.contains(r.startContainer)) {
+          r.deleteContents();
+          const n = r.startContainer;
+          if (n.nodeType === 3) n.insertData(r.startOffset, text);
+          else r.insertNode(document.createTextNode(text));
+        } else host.append(text);
+      }
+      el.dispatchEvent(new InputEvent('input', init));
+      return true;
     }
     queryCommandSupported() {
       return false;
