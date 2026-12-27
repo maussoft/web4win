@@ -1775,7 +1775,7 @@ func (p *painter) registerInline(k *Box, r Rect) {
 	if href := p.linkOf[k.node]; href != "" && k.st.Visibility == "visible" {
 		p.addLink(Link{R: r, URL: href, Node: k.node})
 	}
-	p.anchor(k.node, r)
+	p.anchor(k.node, k, r)
 }
 
 // addControl records a form control where it shows, inside the clips it
@@ -1795,11 +1795,11 @@ func (p *painter) addControl(c Control) {
 	p.page.Controls = append(p.page.Controls, c)
 }
 
-func (p *painter) anchor(n *html.Node, r Rect) {
+func (p *painter) anchor(n *html.Node, b *Box, r Rect) {
 	if c, ok := p.clipNow(); ok {
-		p.page.placeElementIn(n, r, p.fixed, c)
+		p.page.placeElementIn(n, b, r, p.fixed, c)
 	} else {
-		p.page.placeElement(n, r, p.fixed)
+		p.page.placeElement(n, b, r, p.fixed)
 	}
 	if p.fixed {
 		return
@@ -1877,12 +1877,12 @@ func (p *painter) background(b *Box) {
 	}
 	// A box with visibility hidden takes no clicks, but is a target.
 	if b.node != nil && b.st.Visibility != "visible" {
-		p.anchor(b.node, r)
+		p.anchor(b.node, b, r)
 	} else if b.node != nil {
 		if href := p.linkOf[b.node]; href != "" {
 			p.addLink(Link{R: r, URL: href, Node: b.node})
 		}
-		p.anchor(b.node, r)
+		p.anchor(b.node, b, r)
 		if b.ctl != CtlNone {
 			p.addControl(Control{R: r, Content: Rect{b.x, b.y, b.w, b.h}, Node: b.node, Kind: b.ctl, Fixed: p.fixed,
 				Font: p.l.doc.fontDesc(b.st, p.l.fonts), Start: b.startSide(), Thumb: p.thumb(b)})

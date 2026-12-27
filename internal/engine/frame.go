@@ -478,7 +478,7 @@ func (p *painter) paintFrame(n *html.Node, doc *Document, cr Rect, sc float64) {
 			p.page.elemIndex = map[*html.Node]int{}
 		}
 		p.page.elemIndex[e.node] = len(p.page.elems)
-		p.page.elems = append(p.page.elems, elemRect{node: e.node, r: move(e.r, e.fixed), fixed: p.fixed, clip: &c})
+		p.page.elems = append(p.page.elems, elemRect{node: e.node, r: move(e.r, e.fixed), frags: []Rect{move(e.r, e.fixed)}, fixed: p.fixed, clip: &c})
 	}
 	p.page.Frames = append(p.page.Frames, FrameView{Elem: n, Doc: doc, Page: page, R: cr, Clip: clip, Fixed: p.fixed,
 		SX: sx, SY: sy, MaxX: maxX, MaxY: maxY, VBar: bars[0], VThumb: bars[1], HBar: bars[2], HThumb: bars[3], owner: owner, scale: sc})

@@ -734,25 +734,11 @@ func (p *Page) install() {
 
 	// Where things are.
 	set("rect", func(c goja.FunctionCall) goja.Value {
-		if p.dirty || p.framesDirty {
-			p.flush() // laid out first
-		}
-		if d := p.subdocOf(must(c, 0)); d != nil {
-			if d.frame == nil || d.eng == nil || p.doc.FrameDocument(d.frame) != d.eng {
-				return p.subRect(d, must(c, 0))
-			}
-			// A frame that the page shows: its host knows.
-			x, y, w, h, ok := p.host.Rect(must(c, 0))
-			if !ok {
-				return p.subRect(d, must(c, 0))
-			}
-			return vm.NewArray(x, y, w, h)
-		}
-		x, y, w, h, ok := p.host.Rect(must(c, 0))
+		r, ok := p.boxRect(must(c, 0))
 		if !ok {
 			return goja.Null()
 		}
-		return vm.NewArray(x, y, w, h)
+		return vm.NewArray(r.X, r.Y, r.W, r.H)
 	})
 	set("viewport", func(c goja.FunctionCall) goja.Value {
 		w, h, sx, sy := p.host.Viewport()

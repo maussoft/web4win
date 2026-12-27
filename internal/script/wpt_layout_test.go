@@ -147,3 +147,23 @@ func (h *layoutHost) ScrollBox(n *html.Node, x, y float64) {
 }
 
 func (h *layoutHost) ScrollIntoView(n *html.Node, top bool) {}
+
+func (h *layoutHost) Box(n *html.Node) (engine.ElementBox, bool) {
+	b, ok := h.layout().ElementBox(n)
+	if !ok {
+		return b, false
+	}
+	if b.Fixed {
+		return b, true
+	}
+	return b.Moved(-h.sx, -h.sy, 1), true
+}
+
+func (h *layoutHost) ElementsAt(x, y float64) []*html.Node {
+	return h.layout().ElementsAt(x, y, h.sx, h.sy)
+}
+
+func (h *layoutHost) PageSize() (w, hh float64) {
+	p := h.layout()
+	return p.W, p.H
+}

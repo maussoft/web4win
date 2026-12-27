@@ -2408,30 +2408,327 @@
     const r = N.rect(el[H]);
     return r ? new DOMRect(r[0], r[1], r[2], r[3]) : new DOMRect(0, 0, 0, 0);
   };
-  // scrollElement scrolls element el to x, y, or by them, as its scrollTo
-  // and scrollBy do; the root and the body scroll the window.
-  const scrollElement = (el, x, y, by) => {
-    if (typeof x === 'object' && x !== null) {
-      y = x.top;
-      x = x.left;
+  const RL = Symbol('rects');
+  class DOMRectList {
+    constructor() {
+      throw new TypeError('Illegal constructor');
     }
-    if (el === document.documentElement || el === document.body) {
-      if (by) g.scrollBy(+x || 0, +y || 0);
-      else g.scrollTo(x === undefined ? g.scrollX : +x || 0, y === undefined ? g.scrollY : +y || 0);
-      return;
+    get length() {
+      return this[RL].length;
     }
+    item(i) {
+      i = Number(i) >>> 0;
+      return i < this[RL].length ? this[RL][i] : null;
+    }
+    [Symbol.iterator]() {
+      return this[RL][Symbol.iterator]();
+    }
+  }
+  Object.defineProperty(DOMRectList.prototype, Symbol.toStringTag, { value: 'DOMRectList', configurable: true });
+  g.DOMRectList = DOMRectList;
+  const rectList = (rects) => {
+    const l = Object.create(DOMRectList.prototype);
+    hidden(l, RL, rects);
+    rects.forEach((r, i) => Object.defineProperty(l, i, { value: r, enumerable: true, configurable: true }));
+    return l;
+  };
+
+  // ---- the CSSOM View module: where elements are ----
+
+  // geo returns the boxes of element el as N.box tells them, or null.
+  const geo = (el) => N.box(el[H]);
+  const cssOf = (el, prop) => N.computed(el[H], '', prop) || '';
+  const quirksOf = (el) => {
+    const d = el.ownerDocument;
+    return !!d && d.compatMode === 'BackCompat';
+  };
+  const rootOfDoc = (el) => el.ownerDocument && el.ownerDocument.documentElement;
+  const bodyOfDoc = (el) => {
+    const d = el.ownerDocument;
+    return d && d.body !== undefined ? d.body : null;
+  };
+  const isBodyEl = (el) => isHTML(el, 'body') && el === bodyOfDoc(el);
+  const shownOverflow = (v) => v === 'visible' || v === 'clip';
+  // potentiallyScrollable tells whether the body element is potentially
+  // scrollable: it and its parent have a box and an overflow that is not
+  // visible or clip.
+  const potentiallyScrollable = (body) => {
+    const p = body.parentElement;
+    if (!p || !geo(body)) return false;
+    return (!shownOverflow(cssOf(p, 'overflow-x')) || !shownOverflow(cssOf(p, 'overflow-y'))) &&
+      (!shownOverflow(cssOf(body, 'overflow-x')) || !shownOverflow(cssOf(body, 'overflow-y')));
+  };
+  // scrollsViewport tells whether element el stands for the viewport in
+  // scrollTop, scrollWidth and the like: the root, or in quirks mode the
+  // body that is not potentially scrollable.
+  const scrollsViewport = (el) => {
+    if (el.ownerDocument !== document) return false;
+    if (quirksOf(el)) return isBodyEl(el) && !potentiallyScrollable(el);
+    return el === rootOfDoc(el);
+  };
+  const domRect = (a) => new DOMRect(a[0], a[1], a[2], a[3]);
+  // boundingRect is the box around the fragments of an element that are
+  // not empty, or the first.
+  const boundingRect = (b) => {
+    let r = null;
+    for (const f of b.f) {
+      if (f[2] === 0 && f[3] === 0) continue;
+      if (!r) r = f.slice();
+      else {
+        const x = Math.min(r[0], f[0]), y = Math.min(r[1], f[1]);
+        r = [x, y, Math.max(r[0] + r[2], f[0] + f[2]) - x, Math.max(r[1] + r[3], f[1] + f[3]) - y];
+      }
+    }
+    return r || b.f[0] || b.r;
+  };
+  // closedHidden tells whether node a is closed-shadow-hidden from node b.
+  const closedHidden = (a, b) => {
+    const root = a.getRootNode();
+    if (!(root instanceof ShadowRoot)) return false;
+    for (let x = b; x; x = x.parentNode || (x instanceof ShadowRoot ? x.host : null)) if (x === root) return false;
+    return root.mode === 'closed' || closedHidden(root.host, b);
+  };
+  // flatParent is the parent of a node in the flat tree.
+  const flatParent = (n) => {
+    const p = n.parentNode;
+    if (p && p.nodeType === 1 && N.shadowRoot(p[H])) return assignedSlotOf(n);
+    if (p instanceof ShadowRoot) return p.host;
+    return p;
+  };
+  // containsAbsolute tells whether element a is the containing block of
+  // absolutely positioned boxes by a style other than position.
+  const containsAbsolute = (a) => {
+    const t = cssOf(a, 'transform'), f = cssOf(a, 'filter'), p = cssOf(a, 'perspective'), c = cssOf(a, 'contain');
+    const w = cssOf(a, 'will-change'), ct = cssOf(a, 'container-type');
+    return (t && t !== 'none') || (f && f !== 'none') || (p && p !== 'none') || /layout|paint|strict|content/.test(c) ||
+      /transform|perspective|filter|position/.test(w) || (cssOf(a, 'translate') || 'none') !== 'none' ||
+      (cssOf(a, 'rotate') || 'none') !== 'none' || (cssOf(a, 'scale') || 'none') !== 'none' ||
+      (ct !== '' && ct !== 'normal' && false);
+  };
+  const offsetParentOf = (el) => {
+    if (el.ownerDocument !== document || !geo(el) || el === rootOfDoc(el) || isBodyEl(el)) return null;
+    const fixed = cssOf(el, 'position') === 'fixed';
+    const statik = cssOf(el, 'position') === 'static';
+    for (let a = flatParent(el); a && a.nodeType === 1; a = flatParent(a)) {
+      if (a === rootOfDoc(el) && fixed) return null;
+      const pos = cssOf(a, 'position');
+      if (closedHidden(a, el)) {
+        if (pos === 'fixed') return null;
+        continue;
+      }
+      if (cssOf(a, 'display') === 'contents') continue;
+      if (fixed && !containsAbsolute(a)) continue;
+      if (pos !== 'static' || isBodyEl(a) || (statik && isHTML(a, 'td', 'th', 'table')) || containsAbsolute(a)) return a;
+    }
+    return null;
+  };
+  // offsetOf is offsetLeft (0) or offsetTop (1) of element el.
+  const offsetOf = (el, i) => {
+    if (isBodyEl(el)) return 0;
+    const b = geo(el);
+    if (!b) return 0;
+    const at = b.f[0][i];
+    const p = offsetParentOf(el);
+    const pb = p && !(isBodyEl(p) && cssOf(p, 'position') === 'static') ? geo(p) : null;
+    if (!pb) return Math.round(at + viewport()[2 + i]);
+    // From the padding edge of the first box of the offset parent.
+    return Math.round(at - (pb.f[0][i] + pb.b[i === 0 ? 3 : 0]));
+  };
+  // clientSize is clientWidth (0) or clientHeight (1) of element el.
+  const clientSize = (el, i) => {
+    const v = viewport();
+    if (el.ownerDocument === document && ((el === rootOfDoc(el) && !quirksOf(el)) || (isBodyEl(el) && quirksOf(el)))) return v[i];
+    const b = geo(el);
+    if (!b || b.i) return 0;
+    const r = boundingRect(b);
+    return Math.round(i === 0 ? r[2] - b.b[1] - b.b[3] : r[3] - b.b[0] - b.b[2]);
+  };
+  // scrollSize is scrollWidth (0) or scrollHeight (1) of element el.
+  const scrollSize = (el, i) => {
+    if (scrollsViewport(el)) return Math.round(Math.max(viewport()[i], N.pageSize()[i]));
+    const b = geo(el);
+    if (!b || b.i) return 0;
+    return Math.round(i === 0 ? b.sw : b.sh);
+  };
+  // scrollPos is scrollLeft (0) or scrollTop (1) of element el.
+  const scrollPos = (el, i) => {
+    if (scrollsViewport(el)) return viewport()[2 + i];
+    if (el.ownerDocument === document && el === rootOfDoc(el)) return 0;
+    const s = N.boxScroll(el[H]);
+    return s ? s[i] : 0;
+  };
+  // scrollOptions reads the arguments of scroll, scrollTo and scrollBy:
+  // a ScrollToOptions dictionary or x and y, as left and top, either
+  // undefined when not given.
+  const scrollOptions = (args) => {
+    if (args.length === 0) return {};
+    if (args.length === 1) {
+      const o = args[0];
+      if (o !== undefined && o !== null && typeof o !== 'object' && typeof o !== 'function') throw new TypeError('the argument is not a ScrollToOptions dictionary');
+      const out = {};
+      if (o) {
+        const b = o.behavior;
+        if (o.left !== undefined) out.left = Number(o.left);
+        if (o.top !== undefined) out.top = Number(o.top);
+        if (b !== undefined && !['auto', 'instant', 'smooth'].includes(String(b))) throw new TypeError('the behavior is not a ScrollBehavior');
+      }
+      return out;
+    }
+    return { left: Number(args[0]), top: Number(args[1]) };
+  };
+  const finiteOr0 = (v) => (isFinite(v) ? v : 0);
+  // The elements and documents scrolled since the last scroll events, and
+  // the task that fires them.
+  const scrolled = new Set();
+  let scrollTask = 0;
+  const noteScroll = (target) => {
+    scrolled.add(target);
+    if (scrollTask) return;
+    scrollTask = N.setTimeout(() => {
+      scrollTask = 0;
+      const targets = [...scrolled];
+      scrolled.clear();
+      for (const t of targets) {
+        const ev = new Event('scroll', { bubbles: t.nodeType === 9 });
+        t.dispatchEvent(ev);
+      }
+      for (const t of targets) t.dispatchEvent(new Event('scrollend', { bubbles: t.nodeType === 9 }));
+    }, 0);
+  };
+  // scrollViewportTo scrolls the window to x, y, firing scroll events
+  // when it moves.
+  const scrollViewportTo = (x, y) => {
+    const v = viewport();
+    N.scrollTo(finiteOr0(x), finiteOr0(y));
+    const w = viewport();
+    if (w[2] !== v[2] || w[3] !== v[3]) noteScroll(document);
+  };
+  // scrollBoxTo scrolls element el to x, y, as its scroll container.
+  const scrollBoxTo = (el, x, y) => {
     const s = N.boxScroll(el[H]);
     if (!s) return;
-    let nx = x === undefined ? 0 : +x || 0;
-    let ny = y === undefined ? 0 : +y || 0;
-    if (by) {
-      nx += s[0];
-      ny += s[1];
-    } else {
-      if (x === undefined) nx = s[0];
-      if (y === undefined) ny = s[1];
+    N.scrollBox(el[H], finiteOr0(x), finiteOr0(y));
+    const t = N.boxScroll(el[H]);
+    if (t && (t[0] !== s[0] || t[1] !== s[1])) noteScroll(el);
+  };
+  // scrollElementBy scrolls element el as its scroll, scrollTo and
+  // scrollBy do with args; by adds to where it is.
+  const scrollElementWith = (el, args, by) => {
+    const o = scrollOptions(args);
+    if (scrollsViewport(el)) {
+      const v = viewport();
+      let x = o.left === undefined ? (by ? 0 : v[2]) : finiteOr0(o.left);
+      let y = o.top === undefined ? (by ? 0 : v[3]) : finiteOr0(o.top);
+      if (by) {
+        x += v[2];
+        y += v[3];
+      }
+      scrollViewportTo(x, y);
+      return;
     }
-    N.scrollBox(el[H], nx, ny);
+    if (el.ownerDocument === document && el === rootOfDoc(el)) return;
+    const s = N.boxScroll(el[H]);
+    if (!s) return;
+    let x = o.left === undefined ? (by ? 0 : s[0]) : finiteOr0(o.left);
+    let y = o.top === undefined ? (by ? 0 : s[1]) : finiteOr0(o.top);
+    if (by) {
+      x += s[0];
+      y += s[1];
+    }
+    scrollBoxTo(el, x, y);
+  };
+  // alignDelta is how far to scroll along an axis to bring the edges e1,
+  // e2 of an element to the edges p1, p2 of a scrollport as align asks:
+  // start, end, center or nearest, with start at p2 when reversed.
+  const alignDelta = (e1, e2, p1, p2, align, reversed) => {
+    if (reversed && align === 'start') align = 'end';
+    else if (reversed && align === 'end') align = 'start';
+    if (align === 'start') return e1 - p1;
+    if (align === 'end') return e2 - p2;
+    if (align === 'center') return (e1 + e2) / 2 - (p1 + p2) / 2;
+    const es = e2 - e1, ps = p2 - p1;
+    if (e1 < p1 && e2 > p2) return 0;
+    if ((e1 < p1 && es <= ps) || (e2 > p2 && es > ps)) return reversed ? e2 - p2 : e1 - p1;
+    if ((e1 < p1 && es > ps) || (e2 > p2 && es <= ps)) return reversed ? e1 - p1 : e2 - p2;
+    return 0;
+  };
+  // sides returns four lengths of a computed style, as top, right,
+  // bottom and left, in px.
+  const sidesOf = (el, prop) => ['top', 'right', 'bottom', 'left'].map((s) => parseFloat(cssOf(el, prop + '-' + s)) || 0);
+  // axesOf tells of the scrolling box of element c: whether its block
+  // axis is horizontal, and whether its inline and block axes start at
+  // the right or the bottom.
+  const axesOf = (c) => {
+    const wm = cssOf(c, 'writing-mode') || 'horizontal-tb', rtl = cssOf(c, 'direction') === 'rtl';
+    if (wm === 'horizontal-tb' || wm === 'lr' || wm === 'lr-tb' || wm === 'rl' || wm === 'rl-tb') return { vertical: false, inlineRev: rtl, blockRev: false };
+    return { vertical: true, inlineRev: rtl !== (wm === 'sideways-lr'), blockRev: wm === 'vertical-rl' || wm === 'sideways-rl' || wm === 'tb' || wm === 'tb-rl' };
+  };
+  // scrollIntoViewOf scrolls the scrolling boxes that element el is in,
+  // innermost first, and the viewport, to bring it into view.
+  const scrollIntoViewOf = (el, block, inline) => {
+    if (!geo(el)) return;
+    const margin = sidesOf(el, 'scroll-margin');
+    const target = () => {
+      const r = boundingRect(geo(el));
+      return [r[0] - margin[3], r[1] - margin[0], r[0] + r[2] + margin[1], r[1] + r[3] + margin[2]];
+    };
+    const deltas = (c, port) => {
+      const t = target(), ax = axesOf(c);
+      const pad = sidesOf(c, 'scroll-padding');
+      const p = [port[0] + pad[3], port[1] + pad[0], port[2] - pad[1], port[3] - pad[2]];
+      const hAlign = ax.vertical ? block : inline, vAlign = ax.vertical ? inline : block;
+      const hRev = ax.vertical ? ax.blockRev : ax.inlineRev, vRev = ax.vertical ? ax.inlineRev : ax.blockRev;
+      return [alignDelta(t[0], t[2], p[0], p[2], hAlign, hRev), alignDelta(t[1], t[3], p[1], p[3], vAlign, vRev)];
+    };
+    const root = rootOfDoc(el);
+    for (let c = flatParent(el); c && c.nodeType === 1; c = flatParent(c)) {
+      if (c === root || (c.ownerDocument === document && scrollsViewport(c))) continue;
+      if (cssOf(c, 'position') === 'fixed') return;
+      const s = N.boxScroll(c[H]);
+      if (!s) continue;
+      const b = geo(c);
+      if (!b) continue;
+      const port = [b.r[0] + b.b[3], b.r[1] + b.b[0], b.r[0] + b.r[2] - b.b[1], b.r[1] + b.r[3] - b.b[2]];
+      const d = deltas(c, port);
+      scrollBoxTo(c, s[0] + d[0], s[1] + d[1]);
+    }
+    if (el.ownerDocument !== document || !root) return;
+    for (let c = el; c && c.nodeType === 1; c = flatParent(c)) if (cssOf(c, 'position') === 'fixed') return;
+    const v = viewport();
+    const d = deltas(root, [0, 0, v[0], v[1]]);
+    scrollViewportTo(v[2] + d[0], v[3] + d[1]);
+  };
+  // retarget returns node n retargeted against the root of the tree in
+  // scope: the host of the shadow tree it is in, outward.
+  const retargetTo = (n, scope) => {
+    for (;;) {
+      const r = n.getRootNode();
+      if (r === scope || !(r instanceof ShadowRoot)) return n;
+      let inScope = false;
+      for (let x = scope; x; x = x instanceof ShadowRoot ? x.host.getRootNode() : null) if (x === r) inScope = true;
+      if (inScope) return n;
+      n = r.host;
+    }
+  };
+  // elementsAt returns the elements at x, y in the viewport for scope, a
+  // document or a shadow root, as elementsFromPoint.
+  const elementsAt = (scope, x, y) => {
+    x = Number(x);
+    y = Number(y);
+    if (!isFinite(x) || !isFinite(y)) throw new TypeError('the coordinates are not finiteOr0 numbers');
+    const doc = scope.nodeType === 9 ? scope : scope.ownerDocument;
+    if (doc !== document) return [];
+    const v = viewport();
+    if (x < 0 || y < 0 || x > v[0] || y > v[1]) return [];
+    const out = [];
+    for (const e of N.elementsAt(x, y)) {
+      if (cssOf(e, 'pointer-events') === 'none') continue;
+      const t = retargetTo(e, scope);
+      if (t && t.nodeType === 1 && t.isConnected && out[out.length - 1] !== t && !out.includes(t)) out.push(t);
+    }
+    const root = doc.documentElement;
+    if (root && !out.includes(root) && scope.nodeType === 9) out.push(root);
+    return out;
   };
 
   // The prefix and the local name of an element: only those that
@@ -2857,69 +3154,65 @@
       return elementSibling(this, false);
     }
     getBoundingClientRect() {
-      return rectOf(this);
+      const b = geo(this);
+      return b ? domRect(boundingRect(b)) : new DOMRect(0, 0, 0, 0);
     }
     getClientRects() {
-      const r = N.rect(this[H]);
-      return list(r ? [rectOf(this)] : []);
+      const b = geo(this);
+      return rectList(b ? b.f.map(domRect) : []);
     }
-    scrollIntoView(opt) {
-      const top = opt !== false && !(opt && typeof opt === 'object' && opt.block === 'end');
-      N.scrollIntoView(this[H], top);
-      const r = N.rect(this[H]);
-      if (r) g.scrollTo(g.scrollX, g.scrollY + r[1] - (top ? 0 : g.innerHeight - r[3]));
+    scrollIntoView(arg) {
+      let block = 'start', inline = 'nearest';
+      if (arg === false) block = 'end';
+      else if (arg !== null && typeof arg === 'object') {
+        const ok = ['start', 'center', 'end', 'nearest'];
+        if (arg.block !== undefined) block = String(arg.block);
+        if (arg.inline !== undefined) inline = String(arg.inline);
+        if (!ok.includes(block) || !ok.includes(inline)) throw new TypeError('the alignment is not a ScrollLogicalPosition');
+        if (arg.behavior !== undefined && !['auto', 'instant', 'smooth'].includes(String(arg.behavior))) throw new TypeError('the behavior is not a ScrollBehavior');
+      }
+      scrollIntoViewOf(this, block, inline);
     }
-    scrollTo(x, y) {
-      scrollElement(this, x, y, false);
+    scrollTo(...args) {
+      scrollElementWith(this, args, false);
     }
-    scrollBy(x, y) {
-      scrollElement(this, x, y, true);
+    scrollBy(...args) {
+      scrollElementWith(this, args, true);
     }
-    scroll(x, y) {
-      scrollElement(this, x, y, false);
+    scroll(...args) {
+      scrollElementWith(this, args, false);
     }
     get scrollTop() {
-      if (this === document.documentElement || this === document.body) return g.scrollY;
-      const s = N.boxScroll(this[H]);
-      return s ? s[1] : 0;
+      return scrollPos(this, 1);
     }
     set scrollTop(v) {
-      if (this === document.documentElement || this === document.body) g.scrollTo(g.scrollX, v);
-      else scrollElement(this, { top: v }, undefined, false);
+      scrollElementWith(this, [{ top: v }], false);
     }
     get scrollLeft() {
-      if (this === document.documentElement || this === document.body) return g.scrollX;
-      const s = N.boxScroll(this[H]);
-      return s ? s[0] : 0;
+      return scrollPos(this, 0);
     }
     set scrollLeft(v) {
-      if (this === document.documentElement || this === document.body) g.scrollTo(v, g.scrollY);
-      else scrollElement(this, { left: v }, undefined, false);
+      scrollElementWith(this, [{ left: v }], false);
     }
     get clientWidth() {
-      if (this === document.documentElement) return g.innerWidth;
-      const s = N.boxScroll(this[H]);
-      return Math.round(s ? s[6] : rectOf(this).width);
+      return clientSize(this, 0);
     }
     get clientHeight() {
-      if (this === document.documentElement) return g.innerHeight;
-      const s = N.boxScroll(this[H]);
-      return Math.round(s ? s[7] : rectOf(this).height);
+      return clientSize(this, 1);
     }
     get clientTop() {
-      return 0;
+      const b = geo(this);
+      return b && !b.i ? Math.round(b.b[0]) : 0;
     }
     get clientLeft() {
-      return 0;
+      const b = geo(this);
+      return b && !b.i ? Math.round(b.b[3]) : 0;
     }
     get scrollWidth() {
-      const s = this === document.documentElement || this === document.body ? null : N.boxScroll(this[H]);
-      return s ? Math.round(s[6] + s[4] - s[2]) : this.clientWidth;
+      return scrollSize(this, 0);
     }
     get scrollHeight() {
-      if (this === document.documentElement || this === document.body) return Math.max(g.innerHeight, Math.round(rectOf(this).height));
-      const s = N.boxScroll(this[H]);
-      return s ? Math.round(s[7] + s[5] - s[3]) : this.clientHeight;
+      return scrollSize(this, 1);
     }
     animate() {
       const a = { finished: Promise.resolve(), cancel() {}, play() {}, pause() {}, finish() {}, onfinish: null };
@@ -3073,19 +3366,21 @@
       this.setAttribute('tabindex', String(v));
     }
     get offsetParent() {
-      return this === document.body ? null : document.body;
+      return offsetParentOf(this);
     }
     get offsetTop() {
-      return Math.round(rectOf(this).y + g.scrollY);
+      return offsetOf(this, 1);
     }
     get offsetLeft() {
-      return Math.round(rectOf(this).x + g.scrollX);
+      return offsetOf(this, 0);
     }
     get offsetWidth() {
-      return Math.round(rectOf(this).width);
+      const b = geo(this);
+      return b ? Math.round(b.r[2]) : 0;
     }
     get offsetHeight() {
-      return Math.round(rectOf(this).height);
+      const b = geo(this);
+      return b ? Math.round(b.r[3]) : 0;
     }
     get isContentEditable() {
       return false;
@@ -4304,7 +4599,9 @@
       return N.currentScript();
     }
     get scrollingElement() {
-      return this.documentElement;
+      if (this.compatMode !== 'BackCompat') return this.documentElement;
+      const b = this.body;
+      return b && isHTML(b, 'body') && !potentiallyScrollable(b) ? b : null;
     }
     get forms() {
       return this.getElementsByTagName('form');
@@ -4418,11 +4715,13 @@
     getSelection() {
       return g.getSelection();
     }
-    elementFromPoint() {
-      return null;
+    elementFromPoint(x, y) {
+      needArgs(arguments, 2);
+      return elementsAt(this, x, y)[0] || null;
     }
-    elementsFromPoint() {
-      return [];
+    elementsFromPoint(x, y) {
+      needArgs(arguments, 2);
+      return elementsAt(this, x, y);
     }
     execCommand(command, showUI, value) {
       // insertText, at the caret of the focused text control or editing
@@ -4954,13 +5253,9 @@
   };
   delete g.__platform;
 
-  const scrollTo = (x, y) => {
-    if (typeof x === 'object' && x !== null) {
-      const v = viewport();
-      y = x.top === undefined ? v[3] : x.top;
-      x = x.left === undefined ? v[2] : x.left;
-    }
-    N.scrollTo(+x || 0, +y || 0);
+  const scrollTo = (...args) => {
+    const o = scrollOptions(args), v = viewport();
+    scrollViewportTo(o.left === undefined ? v[2] : o.left, o.top === undefined ? v[3] : o.top);
   };
   Object.assign(g, {
     window: g,
@@ -4978,13 +5273,9 @@
     devicePixelRatio: 1,
     scrollTo,
     scroll: scrollTo,
-    scrollBy(x, y) {
-      const v = viewport();
-      if (typeof x === 'object' && x !== null) {
-        y = x.top || 0;
-        x = x.left || 0;
-      }
-      N.scrollTo(v[2] + (+x || 0), v[3] + (+y || 0));
+    scrollBy(...args) {
+      const o = scrollOptions(args), v = viewport();
+      scrollViewportTo(v[2] + finiteOr0(o.left === undefined ? 0 : o.left), v[3] + finiteOr0(o.top === undefined ? 0 : o.top));
     },
     alert(msg) {
       N.alert(msg === undefined ? '' : String(msg));
