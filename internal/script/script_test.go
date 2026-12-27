@@ -56,7 +56,7 @@ func (h *host) Rect(*html.Node) (x, y, w, hh float64, ok bool) { return 1, 2 + h
 func (h *host) Focus(*html.Node)                               {}
 
 // page makes a page of markup and runs its scripts.
-func page(t *testing.T, markup, u string) (*Page, *host) {
+func page(t testing.TB, markup, u string) (*Page, *host) {
 	t.Helper()
 	doc := engine.ParseString(markup, u)
 	h := &host{queue: make(chan func(), 1000)}
