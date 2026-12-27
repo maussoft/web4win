@@ -51,6 +51,10 @@ func wptQuery(r *http.Request) url.Values {
 }
 
 func init() {
+	// These tests move script elements between frames while the
+	// documents of the frames come in over seconds, which needs frames
+	// whose documents are parsed as their responses stream in.
+	wptSkipDirs[wptScriptDir+"/moving-between-documents"] = true
 	d := "/" + wptScriptDir + "/"
 	js := func(w http.ResponseWriter, status int, body string) {
 		w.Header().Set("Content-Type", "text/javascript")

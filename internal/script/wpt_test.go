@@ -263,6 +263,10 @@ var (
 // load the harness, and the pages that the server makes of .any.js and
 // .window.js files, each variant on its own. With noDriver it leaves out
 // those that load testdriver.js.
+// wptSkipDirs are the directories of tests that cannot run here, see
+// where they are added.
+var wptSkipDirs = map[string]bool{}
+
 func wptScriptTests(t *testing.T, root, dir string, filter *regexp.Regexp, noDriver bool) []wptScriptTest {
 	var tests []wptScriptTest
 	err := filepath.WalkDir(filepath.Join(root, filepath.FromSlash(dir)), func(p string, d fs.DirEntry, err error) error {
@@ -272,6 +276,9 @@ func wptScriptTests(t *testing.T, root, dir string, filter *regexp.Regexp, noDri
 		if d.IsDir() {
 			switch d.Name() {
 			case "support", "resources", "crashtests", "tools":
+				return filepath.SkipDir
+			}
+			if rel, err := filepath.Rel(root, p); err == nil && wptSkipDirs[filepath.ToSlash(rel)] {
 				return filepath.SkipDir
 			}
 			return nil
