@@ -1268,7 +1268,7 @@ func (p *Page) parseFragment(s string, ctx *html.Node) []*html.Node {
 		}
 		ctx = c
 	}
-	kids, err := html.ParseFragmentWithOptions(strings.NewReader(s), ctx, html.ParseOptionEnableScripting(true))
+	kids, err := engine.ParseHTMLFragment(s, ctx, true)
 	if err != nil {
 		return nil
 	}

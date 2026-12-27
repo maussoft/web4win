@@ -252,7 +252,7 @@ func (p *Page) installDocuments(n *goja.Object) {
 		if !goja.IsUndefined(c.Argument(0)) {
 			markup += "<title>" + html.EscapeString(c.Argument(0).String()) + "</title>"
 		}
-		root, err := html.Parse(strings.NewReader(markup + "</head><body></body></html>"))
+		root, err := engine.ParseHTML(strings.NewReader(markup + "</head><body></body></html>"), true)
 		if err != nil {
 			panic(vm.NewGoError(err))
 		}
@@ -366,7 +366,7 @@ func (p *Page) installDocuments(n *goja.Object) {
 			return goja.Undefined()
 		}
 		d.open = false
-		root, err := html.Parse(strings.NewReader(d.written.String()))
+		root, err := engine.ParseHTML(strings.NewReader(d.written.String()), true)
 		d.written.Reset()
 		if err != nil {
 			return goja.Undefined()
@@ -506,7 +506,7 @@ func (p *Page) parseDocument(data []byte, header, u string) (*html.Node, string,
 	}
 	d := browser.NewDocument(u, header, data)
 	if d == nil {
-		root, _ := html.Parse(strings.NewReader(""))
+		root, _ := engine.ParseHTML(strings.NewReader(""), true)
 		return root, "text/html", engine.NewDocument(root, u, false)
 	}
 	return d.Root, "text/html", d // text and images too, shown in a page
@@ -646,7 +646,7 @@ func (p *Page) loadFrame(el *html.Node) {
 			d := p.newSubdoc(shown.Root, shown.URL, "text/html")
 			d.frame, d.eng, f.doc = el, shown, shown.Root
 		} else {
-			root, _ := html.Parse(strings.NewReader(srcdoc))
+			root, _ := engine.ParseHTML(strings.NewReader(srcdoc), true)
 			d := p.newSubdoc(root, "about:blank", "text/html")
 			d.frame, f.doc = el, root
 			if u == "" || !first {

@@ -202,11 +202,11 @@ func Parse(r io.Reader, pageURL string) (*Document, error) {
 func parseHTML(src []byte) (*html.Node, error) {
 	src = bytes.TrimPrefix(src, []byte("\xef\xbb\xbf")) // a byte order mark is not text
 	src = fixDoctype(src)
-	root, err := html.ParseWithOptions(bytes.NewReader(src), html.ParseOptionEnableScripting(false))
+	root, err := ParseHTML(bytes.NewReader(src), false)
 	if err != nil {
 		// The parser refuses documents nested more than 512 deep. Drop
 		// the tags below a depth it accepts and try again.
-		root, err = html.ParseWithOptions(bytes.NewReader(flatten(src, 200)), html.ParseOptionEnableScripting(false))
+		root, err = ParseHTML(bytes.NewReader(flatten(src, 200)), false)
 	}
 	return root, err
 }
