@@ -54,8 +54,9 @@ type App struct {
 	queue []func()
 }
 
-// Run shows the window and returns the exit code.
-func Run(version, start string) int {
+// Run shows the window and returns the exit code. The demo, for
+// screenshots, has an empty history and keeps no history and localStorage.
+func Run(version, start string, demo bool) int {
 	a := &App{version: version, hover: noHit}
 	if start == "" {
 		start = "about:home"
@@ -84,8 +85,12 @@ func Run(version, start string) int {
 		FlexPart(1, "").
 		FixedPart(ui.DpiX(360), ""))
 	a.sug = &suggest{a: a, hover: -1}
-	script.SetStorageDir(script.StorageDir())
-	a.b = app.New(a, a.view, addressBar{a.addr}, a.sug, browser.OpenHistory(browser.HistoryPath()), fetch.New())
+	history := "" // in memory
+	if !demo {
+		history = browser.HistoryPath()
+		script.SetStorageDir(script.StorageDir())
+	}
+	a.b = app.New(a, a.view, addressBar{a.addr}, a.sug, browser.OpenHistory(history), fetch.New())
 	a.sug.m = a.b.Sug
 	a.events(start)
 	a.stripEvents()
