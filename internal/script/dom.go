@@ -601,7 +601,7 @@ func (p *Page) install() {
 		// The elements below a node with a qualified name, "*" for all,
 		// or the given classes. HTML elements in an HTML document match
 		// the name in lowercase.
-		x, tag, classes := must(c, 0), str(c, 1), asciiFields(str(c, 2))
+		x, tag, classes, quirks := must(c, 0), str(c, 1), asciiFields(str(c, 2)), c.Argument(3).ToBoolean()
 		lower := asciiLower(tag)
 		htmlDoc := !p.xmlDoc(x)
 		var out []any
@@ -615,7 +615,7 @@ func (p *Page) install() {
 				if htmlDoc && (k.Namespace == "" || k.Namespace == nsXHTML) {
 					match = tag == "*" || k.Data == lower
 				}
-				if match && hasClasses(k, classes) {
+				if match && hasClasses(k, classes, quirks) {
 					out = append(out, wrap(k))
 				}
 				walk(k)
@@ -1158,7 +1158,9 @@ func (p *Page) removeAttrAt(n *html.Node, i int) {
 	p.ceAttr(n, k, uri, &old)
 }
 
-func hasClasses(n *html.Node, want []string) bool {
+// hasClasses reports whether n has the classes, ASCII case-insensitively
+// in quirks mode.
+func hasClasses(n *html.Node, want []string, quirks bool) bool {
 	if len(want) == 0 {
 		return true
 	}
@@ -1172,7 +1174,7 @@ func hasClasses(n *html.Node, want []string) bool {
 	for _, w := range want {
 		found := false
 		for _, f := range fields {
-			if f == w {
+			if f == w || quirks && asciiLower(f) == asciiLower(w) {
 				found = true
 				break
 			}

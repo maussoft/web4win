@@ -1235,7 +1235,10 @@
       const n = this[H];
       c = String(c);
       if (!/[^ \t\n\f\r]/.test(c)) return htmlCollection(() => []);
-      return htmlCollection(() => N.elements(n, '*', c));
+      // Classes match ASCII case-insensitively in quirks mode.
+      const doc = this.nodeType === 9 ? this : this.ownerDocument;
+      const quirks = !!doc && doc.compatMode === 'BackCompat';
+      return htmlCollection(() => N.elements(n, '*', c, quirks));
     },
   };
   const mixin = (cls, ...objs) => {
