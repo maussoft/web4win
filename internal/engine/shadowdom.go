@@ -4,8 +4,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/maussoft/web4win/internal/css"
-
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 )
@@ -160,7 +158,7 @@ func (d *Document) assignSlots() {
 						}
 					case atom.Style:
 						if isStyleType(attrVal(c, "type")) {
-							s := &sheetSlot{media: attrVal(c, "media"), base: d.baseURL, loaded: true, sheet: css.Parse(textContent(c)), owner: c}
+							s := &sheetSlot{media: attrVal(c, "media"), base: d.baseURL, loaded: true, sheet: d.styleSheet(c), owner: c}
 							d.addImports(s)
 							t.slots = append(t.slots, s)
 						}
@@ -177,6 +175,7 @@ func (d *Document) assignSlots() {
 		}
 		walk(t.root)
 		reuseSheets(t.slots, loaded)
+		t.slots = append(t.slots, d.adoptedSlots(t.root)...)
 		for c := t.host.FirstChild; c != nil; c = c.NextSibling {
 			name := ""
 			switch c.Type {

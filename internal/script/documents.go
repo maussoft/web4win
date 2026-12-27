@@ -864,6 +864,7 @@ func (p *Page) fireLoad() {
 	}
 	p.docs.waiting = false
 	p.docs.fired = true
+	p.styleLoads(p.doc.Root)
 	p.setReadyState("complete")
 	p.fire("load", true)
 }

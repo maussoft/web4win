@@ -1431,6 +1431,9 @@ func (p *Page) adopted(kids []*html.Node) {
 			if x.Type == html.ElementNode && x.DataAtom == atom.Script && x.Namespace == "" {
 				p.inserted(x)
 			}
+			if x.Type == html.ElementNode && x.DataAtom == atom.Style && x.Namespace == "" {
+				p.post(func() { p.styleLoaded(x) })
+			}
 			if _, ok := p.frameURL(x); ok {
 				p.loadFrame(x)
 			}

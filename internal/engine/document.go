@@ -27,6 +27,7 @@ type sheetSlot struct {
 	url     string // empty for <style>
 	media   string
 	sheet   *css.Sheet
+	text    string // of a loaded sheet
 	base    string
 	loaded  bool
 	imports []*sheetSlot
@@ -96,7 +97,14 @@ type Document struct {
 	// again for them.
 	layoutStates, rerender bool
 
-	slots    []*sheetSlot
+	slots []*sheetSlot
+	// overrides are the texts of the sheets that scripts changed, and
+	// disabledSheets the sheets they disabled, see SetSheetText.
+	overrides      map[*html.Node]sheetOverride
+	disabledSheets map[*html.Node]bool
+	// adopted are the adopted style sheets of the document and its shadow
+	// trees, by their roots.
+	adopted  map[*html.Node][]AdoptedSheet
 	uaSheet  *sheetSource
 	index    *ruleIndex
 	styleKey [3]float64
@@ -376,8 +384,8 @@ func (d *Document) scan() {
 					d.Refresh = parseRefresh(attrVal(n, "content"))
 				}
 			case atom.Style:
-				if isStyleType(attrVal(n, "type")) {
-					d.slots = append(d.slots, &sheetSlot{media: attrVal(n, "media"), base: d.baseURL, loaded: true, sheet: css.Parse(textContent(n)), owner: n})
+				if isStyleType(attrVal(n, "type")) && !d.disabledSheets[n] {
+					d.slots = append(d.slots, &sheetSlot{media: attrVal(n, "media"), base: d.baseURL, loaded: true, sheet: d.styleSheet(n), owner: n})
 				}
 			case atom.Link:
 				if s := d.linkSheet(n); s != nil {
@@ -397,6 +405,7 @@ func (d *Document) scan() {
 		}
 	}
 	walk(d.Root)
+	d.slots = append(d.slots, d.adoptedSlots(d.Root)...)
 	// Relative URLs of <style> sheets resolve against <base>, which may
 	// come after them.
 	for _, s := range d.slots {
@@ -427,7 +436,7 @@ func (d *Document) linkSheet(n *html.Node) *sheetSlot {
 	if !isSheet || alt || href == "" || !isStyleType(attrVal(n, "type")) {
 		return nil
 	}
-	if _, disabled := getAttr(n, "disabled"); disabled {
+	if _, disabled := getAttr(n, "disabled"); disabled || d.disabledSheets[n] {
 		return nil
 	}
 	u := resolveURL(d.baseURL, href)
@@ -544,7 +553,7 @@ func (d *Document) SetSheet(u, text string, ok bool) {
 			if s.url == u && !s.loaded {
 				s.loaded = true
 				if ok {
-					s.sheet = css.Parse(text)
+					s.sheet, s.text = css.Parse(text), text
 					d.addImports(s)
 				}
 			}
