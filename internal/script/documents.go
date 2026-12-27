@@ -5,8 +5,8 @@ import (
 	"context"
 	"log/slog"
 	"mime"
-	"regexp"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -48,9 +48,11 @@ type subdoc struct {
 	dirty bool // changed since eng styled it
 	shown bool // changed since the page showed it
 	plain bool // a Document rather than an XMLDocument, as DOMParser makes
-	// What document.write wrote since document.open, to parse on close.
-	open    bool
-	written strings.Builder
+	// The parser that document.open made.
+	parser *docParser
+	// served is the type that a document shown as a page, such as an
+	// image or text, was served as, which document.contentType gives.
+	served string
 }
 
 // frame is the document of an iframe or object element.
@@ -291,9 +293,19 @@ func (p *Page) installDocuments(n *goja.Object) {
 		p.setOwner(x, d)
 		return p.wrap(x)
 	})
+	// Whether the document of a node is an HTML document.
+	set("docHTML", func(c goja.FunctionCall) goja.Value {
+		if d := p.docs.info[p.docOf(must(c, 0))]; d != nil {
+			return vm.ToValue(!d.xml())
+		}
+		return vm.ToValue(!p.doc.XML())
+	})
 	// The content type of the document of a node.
 	set("docType", func(c goja.FunctionCall) goja.Value {
 		if d := p.docs.info[p.docOf(must(c, 0))]; d != nil {
+			if d.served != "" {
+				return vm.ToValue(d.served)
+			}
 			return vm.ToValue(d.ctype)
 		}
 		return vm.ToValue(p.mainType())
@@ -330,58 +342,6 @@ func (p *Page) installDocuments(n *goja.Object) {
 			return goja.Null()
 		}
 		return p.wrap(f.doc)
-	})
-	set("docOpen", func(c goja.FunctionCall) goja.Value {
-		d := p.docs.info[must(c, 0)]
-		if d == nil {
-			return goja.Undefined()
-		}
-		p.removeChildren(d.root)
-		d.open, d.dirty = true, true
-		d.written.Reset()
-		return goja.Undefined()
-	})
-	set("docWrite", func(c goja.FunctionCall) goja.Value {
-		d := p.docs.info[must(c, 0)]
-		if d == nil {
-			return goja.Undefined()
-		}
-		if d.open {
-			d.written.WriteString(str(c, 1))
-			return goja.Undefined()
-		}
-		// Not opened: as on the page, it goes at the end of the body.
-		body := bodyOf(d.root)
-		if body == nil {
-			return goja.Undefined()
-		}
-		kids := p.parseFragment(str(c, 1), body)
-		for _, k := range kids {
-			p.insertChild(body, k, nil)
-		}
-		p.adopted(kids)
-		d.dirty = true
-		return goja.Undefined()
-	})
-	set("docClose", func(c goja.FunctionCall) goja.Value {
-		d := p.docs.info[must(c, 0)]
-		if d == nil || !d.open {
-			return goja.Undefined()
-		}
-		d.open = false
-		root, err := engine.ParseHTML(strings.NewReader(d.written.String()), true)
-		d.written.Reset()
-		if err != nil {
-			return goja.Undefined()
-		}
-		p.removeChildren(d.root)
-		for k := root.FirstChild; k != nil; k = root.FirstChild {
-			root.RemoveChild(k)
-			p.insertChild(d.root, k, nil)
-		}
-		d.ctype, d.dirty = "text/html", true
-		p.setOwner(d.root, d.root)
-		return goja.Undefined()
 	})
 	// The computed style of an element of another document, as an
 	// object of property names and values, or null.
@@ -787,6 +747,9 @@ func (p *Page) loadFrame(el *html.Node) {
 func (p *Page) adoptFrame(el *html.Node, f *frame, eng *engine.Document, ctype string, then func()) {
 	root := eng.Root
 	d := p.newSubdoc(root, eng.URL, ctype)
+	if ctype == "text/html" && eng.ContentType != "" {
+		d.served = eng.ContentType
+	}
 	d.frame, d.eng, f.doc = el, eng, root
 	if el.DataAtom != atom.Object && p.doc.FrameDocument(el) != eng {
 		p.showFrame(el, eng)
@@ -877,6 +840,10 @@ func (p *Page) fireLoad() {
 // the same time. Then the document hears DOMContentLoaded and the window
 // load, and then is called.
 func (p *Page) runFrameScripts(root *html.Node, then func()) {
+	if d := p.docs.info[root]; d != nil && d.eng != nil && d.eng.Root == root && reparsable(d.eng) {
+		p.parseFrame(d, then)
+		return
+	}
 	var jobs []*scriptJob
 	var walk func(x *html.Node)
 	walk = func(x *html.Node) {
@@ -924,21 +891,7 @@ func (p *Page) runFrameScripts(root *html.Node, then func()) {
 			return
 		}
 		finished = true
-		p.Dispatch(root, "DOMContentLoaded", map[string]any{"bubbles": true})
-		p.run("load event", func() error {
-			w := p.vm.Get("__frameWindow")
-			fn, ok := goja.AssertFunction(w)
-			if !ok {
-				return nil
-			}
-			win, err := fn(goja.Undefined(), p.wrap(root))
-			if err != nil || win == nil || goja.IsNull(win) {
-				return err
-			}
-			_, err = p.dispatch(goja.Undefined(), win, p.vm.ToValue("load"), goja.Undefined())
-			return err
-		})
-		then()
+		p.frameParsed(root, then)
 	}
 	for _, j := range jobs {
 		if !j.ready {
@@ -946,6 +899,26 @@ func (p *Page) runFrameScripts(root *html.Node, then func()) {
 		}
 	}
 	advance()
+}
+
+// frameParsed fires DOMContentLoaded and load at the document of a frame
+// and its window once its scripts ran, then calls then.
+func (p *Page) frameParsed(root *html.Node, then func()) {
+	p.Dispatch(root, "DOMContentLoaded", map[string]any{"bubbles": true})
+	p.run("load event", func() error {
+		w := p.vm.Get("__frameWindow")
+		fn, ok := goja.AssertFunction(w)
+		if !ok {
+			return nil
+		}
+		win, err := fn(goja.Undefined(), p.wrap(root))
+		if err != nil || win == nil || goja.IsNull(win) {
+			return err
+		}
+		_, err = p.dispatch(goja.Undefined(), win, p.vm.ToValue("load"), goja.Undefined())
+		return err
+	})
+	then()
 }
 
 // runInFrame runs the code of a script of the document root of a frame.

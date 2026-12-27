@@ -79,3 +79,9 @@ func TestWPTUIEvents(t *testing.T) {
 	}
 	runWPTSkipping(t, "uievents", "testdata/wpt-uievents-fail.txt", true)
 }
+
+// TestWPTDynamicMarkupInsertion runs the testharness.js tests of
+// html/webappapis/dynamic-markup-insertion, see runWPT.
+func TestWPTDynamicMarkupInsertion(t *testing.T) {
+	runWPT(t, "html/webappapis/dynamic-markup-insertion", "testdata/wpt-dynamic-markup-insertion-fail.txt")
+}

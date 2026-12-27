@@ -19,16 +19,10 @@ dom/nodes/Document-cloneNode-base-url.window.html: Inserting a <base> into a sha
 dom/nodes/Document-cloneNode-base-url.window.html: Clone of a blob: URL document
 dom/nodes/Document-cloneNode-srcdoc-base-url.window.html: Clone of an about:srcdoc document with a relative <base>
 dom/nodes/Document-cloneNode-srcdoc-base-url.window.html: A data: <base> in an about:srcdoc document and its clone falls back to the inherited base URL
-dom/nodes/Document-contentType/contentType/contenttype_bmp.html: BMP document.contentType === 'image/bmp'
-dom/nodes/Document-contentType/contentType/contenttype_css.html: CSS document.contentType === 'text/css'
 dom/nodes/Document-contentType/contentType/contenttype_datauri_02.html
-dom/nodes/Document-contentType/contentType/contenttype_gif.html: GIF document.contentType === 'image/gif'
 dom/nodes/Document-contentType/contentType/contenttype_javascripturi.html: Javascript URI document.contentType === 'text/html'
-dom/nodes/Document-contentType/contentType/contenttype_jpg.html: JPG document.contentType === 'image/jpeg'
 dom/nodes/Document-contentType/contentType/contenttype_mimeheader_01.html: Custom document.contentType === 'text/xml' when explicitly set to this value
 dom/nodes/Document-contentType/contentType/contenttype_mimeheader_03.html: document.contentType is lowercase when the Content-Type header is in uppercase
-dom/nodes/Document-contentType/contentType/contenttype_png.html: PNG document.contentType === 'image/png'
-dom/nodes/Document-contentType/contentType/contenttype_txt.html: TXT document.contentType === 'text/plain'
 dom/nodes/Document-contentType/contentType/xhr_responseType_document.html: XHR - retrieve HTML document: document.contentType === 'application/xml'
 dom/nodes/Document-createEvent.https.html: TouchEvent should be an alias for TouchEvent.
 dom/nodes/Document-createEvent.https.html: createEvent('TouchEvent') should be initialized correctly.
@@ -46,7 +40,6 @@ dom/nodes/MutationObserver-xml-parser.xhtml: XML parser queues a mutation record
 dom/nodes/Node-cloneNode-document-allow-declarative-shadow-roots.window.html: cloneNode() and document's allow declarative shadow roots
 dom/nodes/Node-isConnected.html: Test with iframes
 dom/nodes/Node-isEqualNode-xhtml.xhtml
-dom/nodes/Node-parentNode.html
 dom/nodes/ParentNode-querySelector-escapes.html: "\\ud83dsurrogateFirst" should never match with "#\\\\d83d surrogateFirst"
 dom/nodes/ParentNode-querySelector-escapes.html: "surrogateSecond\\udd11" should never match with "#surrogateSecond\\\\dd11"
 dom/nodes/ParentNode-querySelector-host-pseudo-class.html: Using :host pseudo-class selector in shadow DOM
@@ -74,7 +67,7 @@ dom/nodes/moveBefore/continue-css-transition-left.html: Node.moveBefore should p
 dom/nodes/moveBefore/continue-css-transition-transform-pseudo.html: Node.moveBefore should preserve CSS transition state on pseudo-elements (transform)
 dom/nodes/moveBefore/continue-css-transition-transform.html: Node.moveBefore should preserve CSS transition state (transform)
 dom/nodes/moveBefore/css-animation-commit-styles.html
-dom/nodes/moveBefore/css-transition-cross-document.html
+dom/nodes/moveBefore/css-transition-cross-document.html: Moving a transition across documents should reset its state
 dom/nodes/moveBefore/css-transition-cross-shadow.html: Moving an element with a transition across shadow boundaries preserves the transition
 dom/nodes/moveBefore/css-transition-to-disconnected-document.html: Moving an element with a transition to a disconnected document should reset the transitionm state
 dom/nodes/moveBefore/css-transition-trigger.html: Node.moveBefore should trigger CSS transition state (left) if needed

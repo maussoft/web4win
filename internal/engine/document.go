@@ -61,12 +61,16 @@ type Document struct {
 	// ContentType is the type that the document was served as when it
 	// shows something other than HTML, such as text in a <pre>.
 	ContentType string
-	baseURL     string
-	origBase    string // baseURL before a <base>
-	scripting   bool   // scripts run in it
-	Root        *html.Node
-	filters     map[string]*svg.Filter // the SVG filters by id, see svgFilter
-	Title       string
+	// Source is the markup that an HTML document was parsed from, which
+	// the page parses again with its scripts running as they come; nil
+	// when it was nested too deep to parse as it is.
+	Source    []byte
+	baseURL   string
+	origBase  string // baseURL before a <base>
+	scripting bool   // scripts run in it
+	Root      *html.Node
+	filters   map[string]*svg.Filter // the SVG filters by id, see svgFilter
+	Title     string
 	// Visited reports whether a URL is in the history, for :visited
 	// besides the page itself; nil for none.
 	Visited func(url string) bool
@@ -203,24 +207,37 @@ func Parse(r io.Reader, pageURL string) (*Document, error) {
 	if err != nil {
 		return nil, err
 	}
-	root, err := parseHTML(src)
+	src = bytes.TrimPrefix(src, []byte("\xef\xbb\xbf")) // a byte order mark is not text
+	src = fixDoctype(src)
+	root, flat, err := parseFixed(src)
 	if err != nil {
 		return nil, err
 	}
-	return newDocument(root, pageURL), nil
+	d := newDocument(root, pageURL)
+	if !flat {
+		d.Source = src
+	}
+	return d, nil
 }
 
 // parseHTML parses an HTML document (UTF-8).
 func parseHTML(src []byte) (*html.Node, error) {
 	src = bytes.TrimPrefix(src, []byte("\xef\xbb\xbf")) // a byte order mark is not text
-	src = fixDoctype(src)
-	root, err := ParseHTML(bytes.NewReader(src), false)
-	if err != nil {
-		// The parser refuses documents nested more than 512 deep. Drop
-		// the tags below a depth it accepts and try again.
-		root, err = ParseHTML(bytes.NewReader(flatten(src, 200)), false)
-	}
+	root, _, err := parseFixed(fixDoctype(src))
 	return root, err
+}
+
+// parseFixed parses an HTML document whose doctype was fixed, and tells
+// whether it was flattened.
+func parseFixed(src []byte) (*html.Node, bool, error) {
+	root, err := ParseHTML(bytes.NewReader(src), false)
+	if err == nil {
+		return root, false, nil
+	}
+	// The parser refuses documents nested more than 512 deep. Drop the
+	// tags below a depth it accepts and try again.
+	root, err = ParseHTML(bytes.NewReader(flatten(src, 200)), false)
+	return root, true, err
 }
 
 func newDocument(root *html.Node, pageURL string) *Document {

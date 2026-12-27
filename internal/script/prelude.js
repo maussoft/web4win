@@ -874,6 +874,45 @@
   hidden(g, '__handlerAttr', (el, name) => {
     if (forwardedHandlers.has(name) && isBodyLike(el)) valuesOf(windowOfBody(el))[name] = { el };
   });
+  // __eraseListeners is the start of document.open: the listeners and
+  // handlers of the nodes of the document, of its shadow trees and of its
+  // window are dropped.
+  hidden(g, '__eraseListeners', (doc) => {
+    const erase = (t) => {
+      if (Object.prototype.hasOwnProperty.call(t, LS)) {
+        for (const type in t[LS]) {
+          for (const l of t[LS][type]) l.removed = true;
+          t[LS][type] = [];
+        }
+      }
+      handlerValues.delete(t);
+      if (t[H] !== undefined && t.nodeType === 1) {
+        // Their content attributes no longer give handlers.
+        for (const a of t.getAttributeNames()) {
+          if (a.startsWith('on')) valuesOf(t)[a.slice(2)] = { value: null, code: N.getAttrNS(t[H], '', a) };
+        }
+      }
+    };
+    const walk = (n) => {
+      erase(n);
+      if (n.nodeType === 1) {
+        const r = N.shadowRoot(n[H]);
+        if (r) walk(r);
+      }
+      for (let c = n.firstChild; c; c = c.nextSibling) walk(c);
+    };
+    walk(doc);
+    const w = doc === document ? g : g.__frameWindow ? g.__frameWindow(doc) : null;
+    if (w) {
+      erase(w);
+      for (const k of Object.getOwnPropertyNames(w)) {
+        if (k.startsWith('on')) {
+          const d = Object.getOwnPropertyDescriptor(w, k);
+          if (d && 'value' in d && d.writable) w[k] = null;
+        }
+      }
+    }
+  });
   // defineHandlers gives o, a prototype or the window, the handler
   // attributes of names.
   const defineHandlers = (o, names) => {
@@ -2410,7 +2449,7 @@
   const nsArg = (ns) => (ns === null || ns === undefined ? '' : String(ns));
   const validAttrName = (k) => k !== '' && !/[\0\t\n\f\r />=]/.test(k);
   // attrName is the name that getAttribute looks for on el.
-  const attrName = (el, k) => (el.namespaceURI === XHTML && el.ownerDocument && el.ownerDocument.contentType === 'text/html' ? asciiLower(k) : k);
+  const attrName = (el, k) => (el.namespaceURI === XHTML && el.ownerDocument && N.docHTML(el.ownerDocument[H]) ? asciiLower(k) : k);
   // htmlTag is the tag name of an HTML element in uppercase, whatever its
   // document, or '' for other elements.
   const htmlTag = (e) => (e.namespaceURI === XHTML ? asciiUpper(e.localName) : '');
@@ -4240,7 +4279,7 @@
       return N.docType(this[H]);
     }
     get compatMode() {
-      return this.doctype ? 'CSS1Compat' : 'BackCompat';
+      return N.docQuirks(this[H]) ? 'BackCompat' : 'CSS1Compat';
     }
     get rootElement() {
       const e = this.documentElement;
@@ -4299,7 +4338,7 @@
     }
     createElement(name, opts) {
       name = String(name);
-      return ceCreate(this, () => N.create(name, this.contentType === 'text/html' ? '' : XHTML), isOption(opts));
+      return ceCreate(this, () => N.create(name, N.docHTML(this[H]) ? '' : XHTML), isOption(opts));
     }
     createElementNS(ns, name, opts) {
       ns = ns === null || ns === undefined ? null : String(ns);
@@ -4318,7 +4357,7 @@
     createAttribute(name) {
       name = String(name);
       if (!validAttrName(name)) throw new DOMException("'" + name + "' is not a valid attribute name", 'InvalidCharacterError');
-      if (this.contentType === 'text/html') name = asciiLower(name);
+      if (N.docHTML(this[H])) name = asciiLower(name);
       return newAttr({ el: null, ns: null, prefix: null, local: name, value: '', doc: this });
     }
     createAttributeNS(ns, qname) {
@@ -4359,17 +4398,20 @@
       return n;
     }
     write(...s) {
-      N.write(s.join(''));
+      N.docWrite(this[H], s.map(String).join(''));
     }
     writeln(...s) {
-      N.write(s.join('') + '\n');
+      N.docWrite(this[H], s.map(String).join('') + '\n');
     }
     open(...args) {
       // With a URL, a name and features it is window.open.
       if (args.length > 2) return g.open(...args);
+      N.docOpen(this[H]);
       return this;
     }
-    close() {}
+    close() {
+      N.docClose(this[H]);
+    }
     hasFocus() {
       return true;
     }
@@ -7538,6 +7580,17 @@
         }
       }
     });
+    // The parser runs the reactions of the elements that it puts in the
+    // tree at once, before it parses their children.
+    hidden(g, '__ceParsed', (els) => {
+      stack.push(null);
+      try {
+        g.__ceConnect(els);
+      } finally {
+        const q = stack.pop();
+        if (q) runQueue(q);
+      }
+    });
     hidden(g, '__ceDisconnect', (els) => {
       for (const el of els) {
         enqueueCallback(el, 'disconnectedCallback', []);
@@ -8018,9 +8071,11 @@
       return info(this).url;
     });
     ours('contentType', function () {
-      return info(this).type;
+      return N.docType(this[H]);
     });
-    ours('readyState', () => 'complete');
+    ours('readyState', function () {
+      return N.docReady(this[H]);
+    });
     ours('defaultView', function () {
       return windowOf(this);
     });
@@ -8042,7 +8097,7 @@
     });
     ours('currentScript', () => null);
     ours('compatMode', function () {
-      return info(this).type !== 'text/html' || this.doctype ? 'CSS1Compat' : 'BackCompat';
+      return info(this).type === 'text/html' && N.docQuirks(this[H]) ? 'BackCompat' : 'CSS1Compat';
     });
 
     method('createElement', function (name, opts) {
@@ -8093,10 +8148,10 @@
       return this;
     });
     method('write', function (...s) {
-      N.docWrite(this[H], s.join(''));
+      N.docWrite(this[H], s.map(String).join(''));
     });
     method('writeln', function (...s) {
-      N.docWrite(this[H], s.join('') + '\n');
+      N.docWrite(this[H], s.map(String).join('') + '\n');
     });
     method('close', function () {
       N.docClose(this[H]);

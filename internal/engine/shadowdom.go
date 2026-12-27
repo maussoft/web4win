@@ -90,6 +90,17 @@ func (d *Document) attachShadowRoots(n *html.Node, outer *shadowTree) {
 	}
 }
 
+// AttachShadowRoots makes the shadow trees of the declarative shadow roots
+// in the children of n, a node of the document, as the parser does once
+// it parsed a template; f is called with each that it made.
+func (d *Document) AttachShadowRoots(n *html.Node, f func(host, root *html.Node, mode string)) {
+	before := len(d.shadowList)
+	d.attachShadowRoots(n, nil)
+	for _, t := range d.shadowList[before:] {
+		f(t.host, t.root, t.mode)
+	}
+}
+
 // ShadowRoots calls f with each shadow host of the document, its shadow
 // root and the mode of the root, open or closed.
 func (d *Document) ShadowRoots(f func(host, root *html.Node, mode string)) {
