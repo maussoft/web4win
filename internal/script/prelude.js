@@ -2402,6 +2402,7 @@
       return { x: this.x, y: this.y, width: this.width, height: this.height, top: this.top, left: this.left, right: this.right, bottom: this.bottom };
     }
   }
+  Object.defineProperty(DOMRect.prototype, Symbol.toStringTag, { value: 'DOMRect', configurable: true });
   g.DOMRect = DOMRect;
   g.DOMRectReadOnly = DOMRect;
   const rectOf = (el) => {
@@ -2580,20 +2581,17 @@
   // The elements and documents scrolled since the last scroll events, and
   // the task that fires them.
   const scrolled = new Set();
-  let scrollTask = 0;
   const noteScroll = (target) => {
     scrolled.add(target);
-    if (scrollTask) return;
-    scrollTask = N.setTimeout(() => {
-      scrollTask = 0;
-      const targets = [...scrolled];
-      scrolled.clear();
-      for (const t of targets) {
-        const ev = new Event('scroll', { bubbles: t.nodeType === 9 });
-        t.dispatchEvent(ev);
-      }
-      for (const t of targets) t.dispatchEvent(new Event('scrollend', { bubbles: t.nodeType === 9 }));
-    }, 0);
+    wantFrame();
+  };
+  // fireScrolls fires the scroll events of what scrolled since the last
+  // rendering opportunity, and as scrolling is instant, scrollend.
+  const fireScrolls = () => {
+    const targets = [...scrolled];
+    scrolled.clear();
+    for (const t of targets) t.dispatchEvent(new Event('scroll', { bubbles: t.nodeType === 9 }));
+    for (const t of targets) t.dispatchEvent(new Event('scrollend', { bubbles: t.nodeType === 9 }));
   };
   // scrollViewportTo scrolls the window to x, y, firing scroll events
   // when it moves.
@@ -2728,6 +2726,29 @@
     }
     const root = doc.documentElement;
     if (root && !out.includes(root) && scope.nodeType === 9) out.push(root);
+    return out;
+  };
+  // rangeRects returns the border boxes of the elements that range r
+  // selects whose parents it does not select, as arrays. The boxes of
+  // the text it selects are not known.
+  const rangeRects = (r) => {
+    const out = [];
+    const doc = r.startContainer.ownerDocument || r.startContainer;
+    if (doc !== document || r.collapsed) return out;
+    const selected = (n) => {
+      const p = n.parentNode;
+      const i = Array.prototype.indexOf.call(p.childNodes, n);
+      return r.comparePoint(p, i) === 0 && r.comparePoint(p, i + 1) === 0;
+    };
+    const walk = (n) => {
+      for (let c = n.firstChild; c; c = c.nextSibling) {
+        if (c.nodeType === 1 && selected(c)) {
+          const b = geo(c);
+          if (b) out.push(...b.f);
+        } else walk(c);
+      }
+    };
+    walk(r.commonAncestorContainer);
     return out;
   };
 
@@ -5093,10 +5114,11 @@
     }
     detach() {}
     getBoundingClientRect() {
-      return new DOMRect();
+      const b = { f: rangeRects(this) };
+      return b.f.length ? domRect(boundingRect(b)) : new DOMRect(0, 0, 0, 0);
     }
     getClientRects() {
-      return list([]);
+      return rectList(rangeRects(this).map(domRect));
     }
     createContextualFragment(html) {
       if (arguments.length < 1) throw new TypeError('createContextualFragment takes a string');
@@ -5309,19 +5331,8 @@
       return computedOf(el, pseudo);
     },
     matchMedia(q) {
-      q = String(q);
-      return {
-        media: q,
-        get matches() {
-          return N.matchMedia(q);
-        },
-        onchange: null,
-        addListener() {},
-        removeListener() {},
-        addEventListener() {},
-        removeEventListener() {},
-        dispatchEvent: () => true,
-      };
+      needArgs(arguments, 1);
+      return makeMQL(String(q), null);
     },
     getSelection() {
       return { rangeCount: 0, isCollapsed: true, type: 'None', anchorNode: null, focusNode: null, removeAllRanges() {}, addRange() {}, collapse() {}, getRangeAt() { return new Range(); }, toString: () => '' };
@@ -5375,8 +5386,127 @@
   g.clearInterval = (id) => N.clearTimer(id);
   g.setImmediate = (f, ...args) => N.setTimeout(f, 0, ...args);
   g.clearImmediate = (id) => N.clearTimer(id);
-  g.requestAnimationFrame = (f) => N.setTimeout(() => f(N.now()), 16);
-  g.cancelAnimationFrame = (id) => N.clearTimer(id);
+  // The rendering opportunities of the window, about 60 a second while
+  // they are wanted: each runs the steps of frameSteps, as the scroll
+  // events and the media query changes, then the animation frame
+  // callbacks.
+  let frameCbs = new Map(), frameId = 0, frameTimer = 0;
+  const frameSteps = [];
+  const runFrame = () => {
+    frameTimer = 0;
+    for (const step of frameSteps) step();
+    const cbs = frameCbs;
+    frameCbs = new Map();
+    const now = N.now();
+    for (const f of cbs.values()) {
+      try {
+        f(now);
+      } catch (e) {
+        report(e);
+      }
+    }
+  };
+  const wantFrame = () => {
+    if (!frameTimer) frameTimer = N.setTimeout(runFrame, 16);
+  };
+  g.requestAnimationFrame = function requestAnimationFrame(f) {
+    if (typeof f !== 'function') throw new TypeError('requestAnimationFrame takes a function');
+    frameCbs.set(++frameId, f);
+    wantFrame();
+    return frameId;
+  };
+  g.cancelAnimationFrame = function cancelAnimationFrame(id) {
+    frameCbs.delete(Number(id));
+  };
+
+  // ---- media query lists ----
+
+  class MediaQueryListEvent extends Event {
+    constructor(type, init) {
+      if (arguments.length === 0) throw new TypeError('MediaQueryListEvent needs a type');
+      super(type, init);
+      init = init || {};
+      this.media = init.media === undefined ? '' : String(init.media);
+      this.matches = !!init.matches;
+    }
+  }
+  Object.defineProperty(MediaQueryListEvent, 'name', { value: 'MediaQueryListEvent' });
+  interfaceClass(MediaQueryListEvent, 'MediaQueryListEvent');
+  g.MediaQueryListEvent = MediaQueryListEvent;
+  const MQ = Symbol('mql');
+  class MediaQueryList extends EventTarget {
+    constructor() {
+      throw new TypeError('Illegal constructor');
+    }
+    get media() {
+      return this[MQ].media;
+    }
+    get matches() {
+      return mqlMatches(this);
+    }
+    addListener(f) {
+      if (f !== null && f !== undefined) this.addEventListener('change', f);
+    }
+    removeListener(f) {
+      if (f !== null && f !== undefined) this.removeEventListener('change', f);
+    }
+    addEventListener(...args) {
+      liveMQLs.add(this);
+      return EventTarget.prototype.addEventListener.apply(this, args);
+    }
+    get onchange() {
+      return this[MQ].handler;
+    }
+    set onchange(v) {
+      const s = this[MQ];
+      s.handler = typeof v === 'function' || (typeof v === 'object' && v !== null) ? v : null;
+      if (s.handler && !s.listener) {
+        const self = this;
+        s.listener = function (e) {
+          const f = s.handler;
+          return typeof f === 'function' ? f.call(self, e) : undefined;
+        };
+        this.addEventListener('change', s.listener);
+      }
+    }
+  }
+  Object.defineProperty(MediaQueryList.prototype, Symbol.toStringTag, { value: 'MediaQueryList', configurable: true });
+  g.MediaQueryList = MediaQueryList;
+  // The lists that listen for changes, which each rendering opportunity
+  // evaluates again.
+  const liveMQLs = new Set();
+  // mqlMatches evaluates a list in the viewport of its window: size gives
+  // that of a frame, null for the page's.
+  const mqlMatches = (m) => {
+    const s = m[MQ];
+    if (!s.size) return N.matchMedia(s.media);
+    const z = s.size();
+    // A frame that is gone keeps its last answer.
+    return z ? N.matchMedia(s.media, z[0], z[1]) : s.last;
+  };
+  // makeMQL makes a MediaQueryList of query q for a window whose viewport
+  // size returns, null for the page's.
+  let mqlCount = 0;
+  const makeMQL = (q, size) => {
+    const m = Object.create(MediaQueryList.prototype);
+    const media = N.cssMediaList(q).join(', ');
+    hidden(m, MQ, { media, size, seq: mqlCount++, handler: null, listener: null, last: false });
+    m[MQ].last = mqlMatches(m);
+    return m;
+  };
+  // evaluateMQLs fires change at the lists whose matches changed.
+  const evaluateMQLs = () => {
+    for (const m of [...liveMQLs].sort((a, b) => a[MQ].seq - b[MQ].seq)) {
+      const now = mqlMatches(m), s = m[MQ];
+      if (now === s.last) continue;
+      s.last = now;
+      m.dispatchEvent(new MediaQueryListEvent('change', { media: s.media, matches: now }));
+    }
+  };
+  frameSteps.push(() => fireScrolls(), evaluateMQLs);
+  g.addEventListener('resize', () => {
+    if (liveMQLs.size) wantFrame();
+  });
   g.requestIdleCallback = (f) => N.setTimeout(() => f({ didTimeout: false, timeRemaining: () => 50 }), 1);
   g.cancelIdleCallback = (id) => N.clearTimer(id);
   g.queueMicrotask = function queueMicrotask(f) {
@@ -8545,6 +8675,10 @@
       def(t, 'localStorage', () => storageOf(w, true));
       def(t, 'sessionStorage', () => storageOf(w, false));
       defineHandlers(t, windowHandlers);
+      t.matchMedia = function matchMedia(q) {
+        needArgs(arguments, 1);
+        return makeMQL(String(q), () => (el.isConnected && N.frameDoc(el[H]) === doc ? [el.clientWidth, el.clientHeight] : null));
+      };
       t.getComputedStyle = (e) => (N.frameComputed(h(e)) ? computedStyle(e) : g.getComputedStyle(e));
       // open in the frame itself navigates it.
       t.open = (u, name, features) => {

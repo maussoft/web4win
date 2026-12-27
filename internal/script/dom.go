@@ -796,6 +796,10 @@ func (p *Page) install() {
 	})
 	set("matchMedia", func(c goja.FunctionCall) goja.Value {
 		w, h, _, _ := p.host.Viewport()
+		if len(c.Arguments) >= 3 {
+			// The viewport of a frame.
+			w, h = c.Argument(1).ToFloat(), c.Argument(2).ToFloat()
+		}
 		return vm.ToValue(css.MatchMedia(str(c, 0), css.MediaEnv{Width: w, Height: h}))
 	})
 

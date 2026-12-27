@@ -1,18 +1,6 @@
 # The testharness.js tests of css/cssom-view in the Web Platform Tests that fail, see runWPT.
-css/cssom-view/DOMRectList.html
+css/cssom-view/DOMRectList.html: Range getClientRects()
 css/cssom-view/Element-currentCSSZoom.html
-css/cssom-view/MediaQueryList-addListener-handleEvent.html
-css/cssom-view/MediaQueryList-addListener-removeListener.html: listeners are called when <iframe> is resized
-css/cssom-view/MediaQueryList-addListener-removeListener.html: listeners are called correct number of times
-css/cssom-view/MediaQueryList-addListener-removeListener.html: listeners are called in order they were added
-css/cssom-view/MediaQueryList-addListener-removeListener.html: listener that was added twice is called only once
-css/cssom-view/MediaQueryList-addListener-removeListener.html: listeners are called in order their MQLs were created
-css/cssom-view/MediaQueryList-addListener-removeListener.html: removing listener from one MQL doesn't remove it from all MQLs
-css/cssom-view/MediaQueryList-addListener-removeListener.html: MediaQueryList::removeListener removes added listener
-css/cssom-view/MediaQueryList-change-event-matches-value.html: MediaQueryList.changed is correct for all lists in the document even during a change event handler
-css/cssom-view/MediaQueryList-extends-EventTarget-interop.html
-css/cssom-view/MediaQueryList-extends-EventTarget.html
-css/cssom-view/MediaQueryListEvent.html
 css/cssom-view/checkVisibility.html
 css/cssom-view/client-props-input.html: client* on input / textarea
 css/cssom-view/client-props-zoom.html: Client properties for elements with css zoom 1
@@ -119,7 +107,8 @@ css/cssom-view/elementsFromPoint-table.html
 css/cssom-view/elementsFromPoint.html: First element to get mouse events with pointer-events css
 css/cssom-view/elementsFromPoint.html: transformed element at x,y
 css/cssom-view/elementsFromPoint.html: no hit target at x,y
-css/cssom-view/getBoundingClientRect-content-visibility-hidden.html
+css/cssom-view/getBoundingClientRect-content-visibility-hidden.html: assert_not_equals(rectLeaf.width, 0, "leaf rect width should not be zero")
+css/cssom-view/getBoundingClientRect-content-visibility-hidden.html: assert_not_equals(rectLeaf.height, 0, "leaf rect height should not be zero")
 css/cssom-view/getBoundingClientRect-empty-inline-002.html: x
 css/cssom-view/getBoundingClientRect-empty-inline-002.html: y
 css/cssom-view/getBoundingClientRect-newline.html: Range.getBoundingClientRect() should return the first position of the next line when the collapsed range is a newline character
@@ -145,10 +134,6 @@ css/cssom-view/getClientRects-zoom.html: getBoundingClientRect for elements with
 css/cssom-view/idlharness.html: idl_test setup
 css/cssom-view/image-x-y-zoom.html
 css/cssom-view/inheritance.html
-css/cssom-view/matchMedia-display-none-iframe.html: matchMedia should assume a 0x0 viewport in display: none iframes
-css/cssom-view/matchMedia.html: media query with syntax error is serialized as "not all"
-css/cssom-view/matchMedia.html: iframe.matchMedia("(max-width: 199px), all and (min-width: 200px)") is serialized w/o "all"
-css/cssom-view/matchMedia.html: iframe.matchMedia("(width: 200px)") matches
 css/cssom-view/mouseEvent.html: MouseEvent's offsetX/offsetY attributes should be the same value as its pageX/pageY attributes.
 css/cssom-view/negativeMargins.html: cssom-view - elementFromPoint and elementsFromPoint dealing with negative margins
 css/cssom-view/offsetParent-body-and-html.html: The offsetParent of a <body> element which has a previous <body> sibling is also null
@@ -195,7 +180,6 @@ css/cssom-view/position-sticky-root-scroller-with-scroll-behavior.html: Sticky e
 css/cssom-view/range-bounding-client-rect-rtl-ligature-split.html: Caret positions in a RTL run that begins inside a ligature
 css/cssom-view/range-bounding-client-rect-with-display-contents.html: the space between elements using a range should be the same as using another method
 css/cssom-view/range-bounding-client-rect-with-nested-text.html: getClientRects should return non-empty rectangles for nested text nodes
-css/cssom-view/range-bounding-client-rect-with-shadow-dom.html: ranges entirely inside a shadow tree return client rects
 css/cssom-view/range-bounding-client-rect-with-shadow-dom.html: a collapsed range at a text node returns client rects
 css/cssom-view/range-client-rects-surrogate-indexing.html: Range.getClientRects should correct indexing into trailing surrogates
 css/cssom-view/resizeTo-negative.html: resizeTo(-1, -1) might shrink window size, but it stays positive
