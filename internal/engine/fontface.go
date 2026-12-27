@@ -314,7 +314,7 @@ func parseFontSrc(v, base string) ([]fontSrc, bool) {
 				out = append(out, fontSrc{local: strings.ToLower(fam)})
 			}
 		case "url", "src":
-			u, integrity := css.URLIntegrity("url(" + args + ")")
+			u, mods := css.URLModifiers("url(" + args + ")")
 			okSrc := u != ""
 			for _, h := range g[1:] {
 				hn, ha, ok := css.Func(h)
@@ -328,7 +328,13 @@ func parseFontSrc(v, base string) ([]fontSrc, bool) {
 				}
 			}
 			if okSrc {
-				out = append(out, fontSrc{url: resolveURL(base, u), integrity: integrity})
+				// Fonts are CORS requests: anonymous unless the url() says
+				// use-credentials.
+				cors := ""
+				if mods.CrossOrigin == "use-credentials" {
+					cors = mods.CrossOrigin
+				}
+				out = append(out, fontSrc{url: WithCORS(resolveURL(base, u), cors), integrity: mods.Integrity})
 			}
 		}
 	}

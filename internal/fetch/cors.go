@@ -123,6 +123,9 @@ func (c *Client) Fetch(ctx context.Context, req Request) (*Response, error) {
 		if hops > 20 {
 			return nil, errors.New("too many redirects")
 		}
+		// Plain http is upgraded before anything is compared, as Open
+		// does.
+		c.secure(cur)
 		scheme := strings.ToLower(cur.Scheme)
 		same := SameOrigin(cur.String(), req.Origin) && !taintedOrigin
 		switch {
@@ -235,14 +238,16 @@ func (c *Client) Fetch(ctx context.Context, req Request) (*Response, error) {
 		r := &Response{URL: cur.String(), Status: resp.StatusCode, StatusText: statusText(resp), Header: resp.Header, Length: resp.ContentLength, Body: resp.Body, Type: tainting, Redirected: redirected}
 		r.Header.Del("Set-Cookie")
 		r.Header.Del("Set-Cookie2")
+		r.ContentType, r.Params = parseType(r.Header.Get("Content-Type"))
 		switch tainting {
 		case TypeCORS:
 			r.Header = exposed(resp.Header, creds == CredentialsInclude)
 		case TypeOpaque:
-			resp.Body.Close()
-			r.Status, r.StatusText, r.Header, r.Length, r.Body = 0, "", http.Header{}, 0, io.NopCloser(bytes.NewReader(nil))
+			// The body stays, with the type, for what shows it (an image,
+			// a style sheet): scripts get neither.
+			r.InternalStatus = r.Status
+			r.Status, r.StatusText, r.Header = 0, "", http.Header{}
 		}
-		r.ContentType, r.Params = parseType(r.Header.Get("Content-Type"))
 		return r, nil
 	}
 }

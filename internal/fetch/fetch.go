@@ -237,10 +237,14 @@ type Response struct {
 
 	// From Fetch: the reason phrase, the type of the filtered response
 	// (TypeBasic, TypeCORS, TypeOpaque or TypeOpaqueRedirect; "" from
-	// Open), and whether a redirect was followed.
-	StatusText string
-	Type       string
-	Redirected bool
+	// Open), and whether a redirect was followed. An opaque response has
+	// status 0 and no headers, but keeps its body, ContentType and the
+	// real status in InternalStatus for what shows it (an image or a style
+	// sheet); scripts must not see them.
+	InternalStatus int
+	StatusText     string
+	Type           string
+	Redirected     bool
 }
 
 // Charset returns the charset parameter of the content type.

@@ -390,7 +390,7 @@ func (d *Document) scan() {
 				if isSheet && !alt && href != "" && isStyleType(attrVal(n, "type")) {
 					if _, disabled := getAttr(n, "disabled"); !disabled {
 						u := resolveURL(d.baseURL, href)
-						d.slots = append(d.slots, &sheetSlot{url: u, media: attrVal(n, "media"), base: u, charset: attrVal(n, "charset"), owner: n})
+						d.slots = append(d.slots, &sheetSlot{url: WithCORS(u, crossOriginAttr(n)), media: attrVal(n, "media"), base: u, charset: attrVal(n, "charset"), owner: n})
 					}
 				}
 			case atom.Math:
@@ -714,10 +714,15 @@ type linkedKey struct {
 	params string
 }
 
-// sameOrigin tells whether u has the origin of the document; a data: URL
-// has.
+// sameOrigin tells whether the image at u is CORS-same-origin with the
+// document: of its origin, a data: URL, or loaded with CORS (which fails
+// when the server does not allow it).
 func (d *Document) sameOrigin(u string) bool {
+	u, _ = splitIntegrity(u)
 	if strings.HasPrefix(strings.ToLower(u), "data:") {
+		return true
+	}
+	if _, cors := SplitRequest(u); cors != "" {
 		return true
 	}
 	a, err1 := url.Parse(u)
@@ -728,6 +733,8 @@ func (d *Document) sameOrigin(u string) bool {
 // imageView is the image at u: an SVG image may have a view that the
 // fragment of u names.
 func (d *Document) imageView(u string, img image.Image) image.Image {
+	u, _ = splitIntegrity(u)
+	u, _ = SplitRequest(u)
 	if si, ok := img.(*svg.Image); ok && si.Src != "" {
 		if _, frag, ok := strings.Cut(u, "#"); ok {
 			return si.View(frag)

@@ -73,7 +73,7 @@ func TestFetchCORS(t *testing.T) {
 		t.Errorf("credentials allowed: %v", err)
 	}
 	r, err = get(b+"/x", ModeNoCORS, "", "")
-	if err != nil || r.Type != TypeOpaque || r.Status != 0 || r.Params["body"] != "" || len(r.Header) != 0 {
+	if err != nil || r.Type != TypeOpaque || r.Status != 0 || r.InternalStatus != 200 || len(r.Header) != 0 {
 		t.Errorf("no-cors: %v %+v", err, r)
 	}
 	if _, err := get(b+"/x?acao=*", ModeSameOrigin, "", ""); !IsCORSError(err) {
