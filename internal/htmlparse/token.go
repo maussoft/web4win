@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -32,6 +33,9 @@ const (
 	CommentToken
 	// A DoctypeToken looks like <!DOCTYPE x>
 	DoctypeToken
+	// WaitToken is returned by a streaming tokenizer at the end of the
+	// input it has for now.
+	WaitToken
 )
 
 // ErrBufferExceeded means that the buffering limit was exceeded.
@@ -161,6 +165,13 @@ type Tokenizer struct {
 	convertNUL bool
 	// allowCDATA is whether CDATA sections are allowed in the current context.
 	allowCDATA bool
+
+	// Without r, the tokenizer streams, see NewStreamTokenizer: buf holds
+	// all the input so far, eof tells that no more comes after it, and
+	// stop, when not -1, is where the input ends for now, the insertion
+	// point of document.write.
+	eof  bool
+	stop int
 }
 
 // AllowCDATA sets whether or not the tokenizer recognizes <![CDATA[foo]]> as
@@ -224,6 +235,20 @@ func (z *Tokenizer) Err() error {
 // It sets z.err if the underlying reader returns an error.
 // Pre-condition: z.err == nil.
 func (z *Tokenizer) readByte() byte {
+	if z.r == nil {
+		// The input is all in buf, see NewStreamTokenizer.
+		if z.stop >= 0 && z.raw.end >= z.stop || z.raw.end >= len(z.buf) {
+			if z.eof && z.raw.end >= len(z.buf) && (z.stop < 0 || z.stop >= len(z.buf)) {
+				z.err = io.EOF
+			} else {
+				z.err = errWait
+			}
+			return 0
+		}
+		x := z.buf[z.raw.end]
+		z.raw.end++
+		return x
+	}
 	if z.raw.end >= len(z.buf) {
 		// Our buffer is exhausted and we have to read from z.r. Check if the
 		// previous read resulted in an error.
@@ -1022,7 +1047,7 @@ func (z *Tokenizer) readTagAttrVal() {
 }
 
 // Next scans the next token and returns its type.
-func (z *Tokenizer) Next() TokenType {
+func (z *Tokenizer) next() TokenType {
 	z.raw.start = z.raw.end
 	z.data.start = z.raw.end
 	z.data.end = z.raw.end
@@ -1139,6 +1164,86 @@ loop:
 	z.tt = ErrorToken
 	return z.tt
 }
+
+// Next scans the next token and returns its type. A streaming tokenizer
+// returns WaitToken when the input it has does not hold a whole token:
+// the text before the end of the input is returned, but a tag, comment
+// or character reference cut off by it is read again once more input
+// came.
+func (z *Tokenizer) Next() TokenType {
+	if z.r != nil {
+		return z.next()
+	}
+	saved := *z
+	tt := z.next()
+	if z.err != errWait {
+		return tt
+	}
+	z.err = nil
+	if tt == TextToken && (saved.rawTag == "" || saved.rawTag == "plaintext") {
+		end := z.raw.end
+		if saved.rawTag == "" {
+			end = safeTextEnd(z.buf, z.raw.start, end)
+		}
+		if end > z.raw.start {
+			z.raw.end, z.data.end = end, end
+			return tt
+		}
+	}
+	at := saved.raw.end
+	*z = saved
+	z.raw.start, z.raw.end = at, at
+	z.data.start, z.data.end = at, at
+	z.tt = WaitToken
+	return z.tt
+}
+
+// safeTextEnd returns where text cut off at end can end: before a '<' or a
+// character reference at its end, which more input could make a tag or a
+// longer reference.
+func safeTextEnd(buf []byte, start, end int) int {
+	if end > start && buf[end-1] == '<' {
+		return end - 1
+	}
+	for i := end - 1; i >= start && i >= end-40; i-- {
+		c := buf[i]
+		if c == '&' {
+			return i
+		}
+		if !('a' <= c && c <= 'z' || 'A' <= c && c <= 'Z' || '0' <= c && c <= '9' || c == '#') {
+			break
+		}
+	}
+	return end
+}
+
+// errWait is the error of a streaming tokenizer at the end of its input
+// for now.
+var errWait = errors.New("html: waiting for input")
+
+// NewStreamTokenizer returns a tokenizer whose input is given by Insert
+// and ended by SetEOF.
+func NewStreamTokenizer() *Tokenizer {
+	return &Tokenizer{attrNames: make(map[string]bool), stop: -1}
+}
+
+// Insert puts b in the input at i, which is at or after where the
+// tokenizer is.
+func (z *Tokenizer) Insert(i int, b []byte) {
+	z.buf = slices.Insert(z.buf, i, b...)
+}
+
+// Pos returns where the tokenizer is in its input.
+func (z *Tokenizer) Pos() int { return z.raw.end }
+
+// Len returns the length of the input so far.
+func (z *Tokenizer) Len() int { return len(z.buf) }
+
+// SetStop makes the input end at i for now, or at its end with -1.
+func (z *Tokenizer) SetStop(i int) { z.stop = i }
+
+// SetEOF tells that no more input comes after what the tokenizer has.
+func (z *Tokenizer) SetEOF() { z.eof = true }
 
 // Raw returns the unmodified text of the current token. Calling Next, Token,
 // Text, TagName or TagAttr may change the contents of the returned slice.

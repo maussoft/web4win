@@ -54,6 +54,25 @@ type parser struct {
 	// textNodes holds buffers for TextNodes that have had multiple text
 	// tokens coalesced into them.
 	textNodes map[*Node][]byte
+	// script is the script element whose end tag was just parsed, for a
+	// Stream to run, and inserted the nodes put in the tree since a
+	// Stream last took them; both are only kept by a Stream.
+	script   *Node
+	stream   bool
+	inserted []*Node
+}
+
+// appendTo appends n to parent.
+func (p *parser) appendTo(parent, n *Node) {
+	parent.AppendChild(n)
+	p.noteInserted(n)
+}
+
+// noteInserted notes that n was put in the tree, for a Stream.
+func (p *parser) noteInserted(n *Node) {
+	if p.stream {
+		p.inserted = append(p.inserted, n)
+	}
 }
 
 func (p *parser) top() *Node {
@@ -227,7 +246,7 @@ func (p *parser) addChild(n *Node) {
 	if p.shouldFosterParent() {
 		p.fosterParent(n)
 	} else {
-		p.top().AppendChild(n)
+		p.appendTo(p.top(), n)
 	}
 
 	if n.Type == ElementNode {
@@ -275,7 +294,7 @@ func (p *parser) fosterParent(n *Node) {
 	}
 
 	if template != nil && (table == nil || j > i) {
-		template.AppendChild(n)
+		p.appendTo(template, n)
 		return
 	}
 
@@ -300,6 +319,7 @@ func (p *parser) fosterParent(n *Node) {
 	}
 
 	parent.InsertBefore(n, table)
+	p.noteInserted(n)
 }
 
 // addText adds text to the preceding node if it is a text node, or else it
@@ -529,14 +549,14 @@ func initialIM(p *parser) bool {
 			return true
 		}
 	case CommentToken:
-		p.doc.AppendChild(&Node{
+		p.appendTo(p.doc, &Node{
 			Type: CommentNode,
 			Data: p.tok.Data,
 		})
 		return true
 	case DoctypeToken:
 		n, quirks := parseDoctype(p.tok.Data)
-		p.doc.AppendChild(n)
+		p.appendTo(p.doc, n)
 		p.quirks = quirks
 		p.im = beforeHTMLIM
 		return true
@@ -574,7 +594,7 @@ func beforeHTMLIM(p *parser) bool {
 			return true
 		}
 	case CommentToken:
-		p.doc.AppendChild(&Node{
+		p.appendTo(p.doc, &Node{
 			Type: CommentNode,
 			Data: p.tok.Data,
 		})
@@ -1457,6 +1477,9 @@ func textIM(p *parser) bool {
 		p.addText(d)
 		return true
 	case EndTagToken:
+		if n := p.oe.top(); n.DataAtom == a.Script && n.Namespace == "" {
+			p.script = n
+		}
 		p.oe.pop()
 	}
 	p.im = p.originalIM
@@ -1906,7 +1929,7 @@ func afterBodyIM(p *parser) bool {
 		if len(p.oe) < 1 || p.oe[0].DataAtom != a.Html {
 			panic("html: bad parser state: <html> element not found, in the after-body insertion mode")
 		}
-		p.oe[0].AppendChild(&Node{
+		p.appendTo(p.oe[0], &Node{
 			Type: CommentNode,
 			Data: p.tok.Data,
 		})
@@ -2022,7 +2045,7 @@ func afterAfterBodyIM(p *parser) bool {
 			return inBodyIM(p)
 		}
 	case CommentToken:
-		p.doc.AppendChild(&Node{
+		p.appendTo(p.doc, &Node{
 			Type: CommentNode,
 			Data: p.tok.Data,
 		})
@@ -2038,7 +2061,7 @@ func afterAfterBodyIM(p *parser) bool {
 func afterAfterFramesetIM(p *parser) bool {
 	switch p.tok.Type {
 	case CommentToken:
-		p.doc.AppendChild(&Node{
+		p.appendTo(p.doc, &Node{
 			Type: CommentNode,
 			Data: p.tok.Data,
 		})
