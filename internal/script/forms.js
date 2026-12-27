@@ -1077,9 +1077,9 @@
     const m = /^[ \t\n\f\r]*\+?([0-9]+)/.exec(s);
     return m ? Number(m[1]) : NaN;
   };
-  // reflectEnum reflects an enumerated attribute: the keywords, the
+  // reflectKeyword reflects an enumerated attribute: the keywords, the
   // default for a missing one and that for an invalid one.
-  const reflectEnum = (cls, name, attr, keywords, missing, invalid) => {
+  const reflectKeyword = (cls, name, attr, keywords, missing, invalid) => {
     def(cls.prototype, name, function () {
       const v = N.getAttrNS(this[H], '', attr);
       if (v === null) return missing;
@@ -1198,8 +1198,8 @@
   reflectLimited(HTMLInputElement, 'maxLength', 'maxlength', -1, false);
   reflectLimited(HTMLInputElement, 'minLength', 'minlength', -1, false);
   reflectLimited(HTMLInputElement, 'size', 'size', 20, true);
-  reflectEnum(HTMLInputElement, 'formMethod', 'formmethod', ['get', 'post', 'dialog'], '', 'get');
-  reflectEnum(HTMLInputElement, 'formEnctype', 'formenctype', ['application/x-www-form-urlencoded', 'multipart/form-data', 'text/plain'], '', 'application/x-www-form-urlencoded');
+  reflectKeyword(HTMLInputElement, 'formMethod', 'formmethod', ['get', 'post', 'dialog'], '', 'get');
+  reflectKeyword(HTMLInputElement, 'formEnctype', 'formenctype', ['application/x-www-form-urlencoded', 'multipart/form-data', 'text/plain'], '', 'application/x-www-form-urlencoded');
   def(HTMLInputElement.prototype, 'defaultChecked', function () {
     return N.getAttrNS(this[H], '', 'checked') !== null;
   }, function (v) {
@@ -1366,7 +1366,7 @@
   reflectLimited(HTMLTextAreaElement, 'minLength', 'minlength', -1, false);
   reflectLimited(HTMLTextAreaElement, 'rows', 'rows', 2, true);
   reflectLimited(HTMLTextAreaElement, 'cols', 'cols', 20, true);
-  reflectEnum(HTMLTextAreaElement, 'wrap', 'wrap', ['soft', 'hard', 'off'], '', '');
+  reflectKeyword(HTMLTextAreaElement, 'wrap', 'wrap', ['soft', 'hard', 'off'], '', '');
   def(HTMLTextAreaElement.prototype, 'wrap', function () {
     return N.getAttrNS(this[H], '', 'wrap') || '';
   }, function (v) {
@@ -1670,8 +1670,8 @@
   mixin(HTMLButtonElement, control);
   reflect(HTMLButtonElement, ['name', 'value', 'formTarget', 'command']);
   reflect(HTMLButtonElement, ['disabled', 'formNoValidate'], 'bool');
-  reflectEnum(HTMLButtonElement, 'formMethod', 'formmethod', ['get', 'post', 'dialog'], '', 'get');
-  reflectEnum(HTMLButtonElement, 'formEnctype', 'formenctype', ['application/x-www-form-urlencoded', 'multipart/form-data', 'text/plain'], '', 'application/x-www-form-urlencoded');
+  reflectKeyword(HTMLButtonElement, 'formMethod', 'formmethod', ['get', 'post', 'dialog'], '', 'get');
+  reflectKeyword(HTMLButtonElement, 'formEnctype', 'formenctype', ['application/x-www-form-urlencoded', 'multipart/form-data', 'text/plain'], '', 'application/x-www-form-urlencoded');
   def(HTMLButtonElement.prototype, 'formAction', Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'formAction').get,
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'formAction').set);
 
@@ -1859,10 +1859,10 @@
   const resetting = new WeakSet();
   reflect(HTMLFormElement, ['name', 'target', 'acceptCharset', 'rel']);
   reflect(HTMLFormElement, ['noValidate'], 'bool');
-  reflectEnum(HTMLFormElement, 'method', 'method', ['get', 'post', 'dialog'], 'get', 'get');
-  reflectEnum(HTMLFormElement, 'enctype', 'enctype', ['application/x-www-form-urlencoded', 'multipart/form-data', 'text/plain'], 'application/x-www-form-urlencoded', 'application/x-www-form-urlencoded');
-  reflectEnum(HTMLFormElement, 'encoding', 'enctype', ['application/x-www-form-urlencoded', 'multipart/form-data', 'text/plain'], 'application/x-www-form-urlencoded', 'application/x-www-form-urlencoded');
-  reflectEnum(HTMLFormElement, 'autocomplete', 'autocomplete', ['on', 'off'], 'on', 'on');
+  reflectKeyword(HTMLFormElement, 'method', 'method', ['get', 'post', 'dialog'], 'get', 'get');
+  reflectKeyword(HTMLFormElement, 'enctype', 'enctype', ['application/x-www-form-urlencoded', 'multipart/form-data', 'text/plain'], 'application/x-www-form-urlencoded', 'application/x-www-form-urlencoded');
+  reflectKeyword(HTMLFormElement, 'encoding', 'enctype', ['application/x-www-form-urlencoded', 'multipart/form-data', 'text/plain'], 'application/x-www-form-urlencoded', 'application/x-www-form-urlencoded');
+  reflectKeyword(HTMLFormElement, 'autocomplete', 'autocomplete', ['on', 'off'], 'on', 'on');
   def(HTMLFormElement.prototype, 'acceptCharset', function () {
     return N.getAttrNS(this[H], '', 'accept-charset') || '';
   }, function (v) {
