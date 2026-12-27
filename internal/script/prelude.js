@@ -4046,6 +4046,16 @@
     }
   }
   mixin(Document, parentNode);
+  // The [Unscopable] members, which event handler attributes do not see
+  // in their scope.
+  {
+    const child = ['before', 'after', 'replaceWith', 'remove'], parent = ['prepend', 'append', 'replaceChildren'];
+    for (const [cls, names] of [[Element, [...child, ...parent, 'slot']], [CharacterData, child], [DocumentType, child], [Document, parent], [DocumentFragment, parent]]) {
+      const u = Object.create(null);
+      for (const k of names) u[k] = true;
+      Object.defineProperty(cls.prototype, Symbol.unscopables, { value: u, configurable: true });
+    }
+  }
   defineHandlers(Document.prototype, [...globalHandlers, 'readystatechange', 'visibilitychange']);
   class XMLDocument extends Document {
     constructor() {
@@ -4551,7 +4561,6 @@
     closed: false,
     name: '',
     status: '',
-    length: 0,
     isSecureContext: /^https:/.test(N.url()),
     origin: originOf(N.url()),
     devicePixelRatio: 1,
@@ -4617,6 +4626,20 @@
     atob: (s) => N.atob(String(s)),
     btoa: (s) => N.btoa(String(s)),
   });
+  // The windows of the frames of the document, window.length and window[i]:
+  // getters for the first indexes, as the global object is no proxy.
+  const childWindows = () => {
+    const out = [];
+    for (const f of document.querySelectorAll('iframe, frame, object')) {
+      const w = f.contentWindow;
+      if (w) out.push(w);
+    }
+    return out;
+  };
+  Object.defineProperty(g, 'length', { get: () => childWindows().length, set(v) {
+    Object.defineProperty(g, 'length', { value: v, writable: true, configurable: true, enumerable: true });
+  }, configurable: true, enumerable: true });
+  for (let i = 0; i < 100; i++) Object.defineProperty(g, i, { get: () => childWindows()[i], configurable: true });
   for (const [k, i] of [['innerWidth', 0], ['innerHeight', 1], ['outerWidth', 0], ['outerHeight', 1], ['scrollX', 2], ['scrollY', 3], ['pageXOffset', 2], ['pageYOffset', 3]]) {
     def(g, k, () => viewport()[i], function (v) {
       Object.defineProperty(g, k, { value: v, writable: true, configurable: true });
