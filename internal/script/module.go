@@ -40,6 +40,9 @@ type module struct {
 	err     error
 	errVal  goja.Value // what its evaluation threw
 	code    string
+	// The program of code, compiled while it was fetched, or else nil.
+	prog    *goja.Program
+	progErr error
 	deps    []modDep
 	depMods []*module // the modules of deps, once the graph is loaded
 	// The keys of the modules of its specifiers, and what it imports and
@@ -88,6 +91,7 @@ func (p *Page) newModule(key, u string) *module {
 func (p *Page) fetchModule(m *module) {
 	p.pending++
 	imports := p.imports
+	key, u := m.key, m.url
 	go func() {
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
@@ -144,9 +148,21 @@ func (p *Page) fetchModule(m *module) {
 				}
 			}
 		}
+		// The program is compiled here too, away from the thread of the
+		// page; it does not depend on the runtime that runs it.
+		var prog *goja.Program
+		var progErr error
+		if err == nil && m.typ == "" {
+			name := u
+			if key == u {
+				name = final
+			}
+			prog, progErr = compileModule(name, code)
+		}
 		p.post(func() {
 			p.pending--
 			m.fetchFail = fetchFail
+			m.prog, m.progErr = prog, progErr
 			m.specKeys, m.exports = specKeys, exports
 			p.prepared(m, final, code, deps, err)
 		})
@@ -412,6 +428,12 @@ func (p *Page) evaluate(m *module, done func(error)) {
 	settle(nil, nil)
 }
 
+// compileModule compiles the code of a module, see moduleWrapper. It may be
+// called on any goroutine.
+func compileModule(name, code string) (*goja.Program, error) {
+	return goja.Compile(name, moduleWrapper+code+"\n})", true)
+}
+
 // moduleWrapper is what turns the code of a module into a function.
 const moduleWrapper = "(async function (__w4w_meta, __w4w_dep, __w4w_toESM, __w4w_done) { 'use strict';\n"
 
@@ -474,7 +496,10 @@ func (p *Page) runModule(m *module, finish func(error)) {
 				}
 			}
 		}()
-		prog, err := goja.Compile(m.url, moduleWrapper+m.code+"\n})", true)
+		prog, err := m.prog, m.progErr
+		if prog == nil && err == nil {
+			prog, err = compileModule(m.url, m.code)
+		}
 		if err != nil {
 			return err
 		}
