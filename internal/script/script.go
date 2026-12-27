@@ -128,6 +128,7 @@ type Page struct {
 	quiet    int  // see hush
 
 	names       []name // the globals of ids, see named.go
+	frames      int    // the frames of the document, see syncNames
 	canvases    map[*html.Node]*canvas
 	canvasDirty bool                        // a canvas was drawn on, see publishCanvases
 	rgbas       map[image.Image]*image.RGBA // see rgbaOf
@@ -145,6 +146,7 @@ type Page struct {
 	started       map[*html.Node]bool   // the script elements that ran or load
 	written       map[*html.Node]string // by document.write, to go after the script
 	session       *store
+	storagePart   string // the partition of localStorage, see localStore
 	docs          documents // the other documents, see documents.go
 	shadow        shadowState
 
@@ -208,6 +210,7 @@ func (p *Page) Close() {
 		return
 	}
 	p.closed = true
+	forgetStorage(p)
 	for id, t := range p.timers {
 		t.Stop()
 		delete(p.timers, id)

@@ -199,58 +199,7 @@ func (p *Page) installNet(n *goja.Object) {
 		return goja.Undefined()
 	})
 
-	storage := func(local bool) *store {
-		if local {
-			return localStore(origin(p.doc.URL))
-		}
-		if p.session == nil {
-			p.session = &store{items: map[string]string{}}
-		}
-		return p.session
-	}
-	n.Set("storage", func(c goja.FunctionCall) goja.Value {
-		s := storage(c.Argument(0).ToBoolean())
-		op, k := c.Argument(1).String(), c.Argument(2).String()
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		switch op {
-		case "get":
-			if v, ok := s.items[k]; ok {
-				return vm.ToValue(v)
-			}
-			return goja.Null()
-		case "set":
-			v := c.Argument(3).String()
-			if s.size-len(s.items[k])+len(k)+len(v) > 5<<20 {
-				panic(domError(vm, "QuotaExceededError", "the storage is full"))
-			}
-			if old, ok := s.items[k]; ok {
-				s.size -= len(k) + len(old)
-				s.remove(k)
-			}
-			s.items[k] = v
-			s.order = append(s.order, k)
-			s.size += len(k) + len(v)
-			s.changed()
-		case "remove":
-			if old, ok := s.items[k]; ok {
-				s.size -= len(k) + len(old)
-				delete(s.items, k)
-				s.remove(k)
-				s.changed()
-			}
-		case "clear":
-			s.items, s.order, s.size = map[string]string{}, nil, 0
-			s.changed()
-		case "keys":
-			out := make([]any, len(s.order))
-			for i, k := range s.order {
-				out[i] = k
-			}
-			return vm.NewArray(out...)
-		}
-		return goja.Undefined()
-	})
+	p.installStorage(n)
 }
 
 // send does a request of a script, with the rules of CORS for other
