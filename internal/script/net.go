@@ -48,7 +48,7 @@ var forbidden = map[string]bool{
 	"accept-charset": true, "accept-encoding": true, "access-control-request-headers": true, "access-control-request-method": true,
 	"connection": true, "content-length": true, "cookie": true, "cookie2": true, "date": true, "dnt": true, "expect": true,
 	"host": true, "keep-alive": true, "origin": true, "referer": true, "te": true, "trailer": true, "transfer-encoding": true,
-	"upgrade": true, "via": true, "user-agent": true,
+	"upgrade": true, "via": true,
 }
 
 // installNet adds requests, cookies and storage.
@@ -60,7 +60,7 @@ func (p *Page) installNet(n *goja.Object) {
 	parse := func(v goja.Value) (request, []byte) {
 		var r request
 		o := v.ToObject(vm)
-		r.Method = strings.ToUpper(o.Get("method").String())
+		r.Method = o.Get("method").String()
 		r.URL = o.Get("url").String()
 		r.Credentials = o.Get("credentials").String()
 		if v := o.Get("mode"); v != nil && !goja.IsUndefined(v) {
@@ -297,17 +297,12 @@ func (p *Page) send(ctx context.Context, r request, body []byte) *answer {
 		method = "GET"
 	}
 	header := http.Header{}
-	contentType := ""
 	for _, h := range r.Headers {
 		if len(h) != 2 {
 			continue
 		}
 		k := strings.ToLower(strings.TrimSpace(h[0]))
 		if forbidden[k] || strings.HasPrefix(k, "proxy-") || strings.HasPrefix(k, "sec-") || k == "" {
-			continue
-		}
-		if k == "content-type" {
-			contentType = h[1]
 			continue
 		}
 		header.Add(h[0], h[1])
@@ -327,7 +322,7 @@ func (p *Page) send(ctx context.Context, r request, body []byte) *answer {
 	if redirect == "undefined" {
 		redirect = ""
 	}
-	req := fetch.Request{URL: r.URL, Method: method, Body: body, ContentType: contentType, Referer: p.doc.URL, Accept: "*/*", Header: header,
+	req := fetch.Request{URL: r.URL, Method: method, Body: body, Referer: p.doc.URL, Accept: "*/*", Header: header,
 		Origin: origin(p.doc.URL), Mode: mode, Credentials: creds, Redirect: redirect, Preflight: r.Preflight}
 	if scheme == "file" {
 		req.Origin, req.Mode = "", ""
