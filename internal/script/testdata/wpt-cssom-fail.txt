@@ -56,12 +56,6 @@ css/cssom/cssstyledeclaration-registered-custom-properties.html
 css/cssom/cssstyledeclaration-setter-logical.html: newly set declaration should be after all declarations in the same logical property group but have different logical kind
 css/cssom/escape.html: Number of arguments
 css/cssom/font-family-serialization-001.html: Serialization of <generic-family>
-css/cssom/font-family-serialization-001.html: Serialization of quoted "<generic-family>"
-css/cssom/font-family-serialization-001.html: Computed: multi-word family name serializes unquoted
-css/cssom/font-family-serialization-001.html: Computed: quoted multi-word name normalizes to unquoted
-css/cssom/font-family-serialization-001.html: Computed: quoted 'serif' stays quoted
-css/cssom/font-family-serialization-001.html: Specified: quoted 'revert-rule' stays quoted
-css/cssom/font-family-serialization-001.html: Computed: mixed font-family list serialization
 css/cssom/font-variant-shorthand-serialization.html
 css/cssom/getComputedStyle-calc.html: getComputedStyle() returns computed value for calc(100% - 40px)
 css/cssom/getComputedStyle-calc.html: getComputedStyle() returns computed value for calc(608px - env(safe-area-inset-top))
@@ -370,7 +364,6 @@ css/cssom/style-background-position.html: Multiple background positions
 css/cssom/style-background-repeat.html: 2 values
 css/cssom/style-background-shorthand-overwrite.html
 css/cssom/style-backgroundcolor-oklch.html: Setting style.backgroundColor using oklch()
-css/cssom/style-color-values.html: System color keyword
 css/cssom/style-font-shorthand.html: should get normalized value for font shorthand
 css/cssom/style-set-property.html: set Symbol for div.style[property]
 css/cssom/style-set-property.html: set toString() returning whitespace for div.style.setProperty custom property
@@ -383,9 +376,7 @@ css/cssom/stylesheet-same-origin.sub.html: Origin-clean check in cross-origin CS
 css/cssom/stylesheet-same-origin.sub.html: Origin-clean check in loading error CSSOM Stylesheets
 css/cssom/stylesheet-same-origin.sub.html: Origin-clean check in copied cross-origin CSSOM Stylesheets
 css/cssom/stylesheet-title.html: Preferred style sheet name
-css/cssom/system-color-lowercase.html: Color with upper cased letter
 css/cssom/system-color-lowercase.html: Color with upper cased kelvin sign
-css/cssom/system-color-lowercase.html: Color with inherit keyword, with system color applied to parent
 css/cssom/ttwf-cssom-doc-ext-load-count.html
 css/cssom/variable-names.html: custom property '--a;b'
 css/cssom/variable-names.html: custom property '--\\'
