@@ -14,7 +14,8 @@ internal/script in a runner of their own (see Next suites).
 Each suite runs as its own test (`TestWPTCSS2`, `TestWPTSelectors` and so
 on) with its own list of known failures in
 `internal/raster/testdata/wpt-*-fail.txt`. Counts are of v0.1.38, those of css-inline and css-align of v0.1.40,
-those of css-nesting, mediaqueries and motion of v0.1.41.
+those of css-nesting, mediaqueries and motion of v0.1.41, those of
+css-animations and css-shadow of v0.1.42.
 
 - **css/CSS2**: 5814 of 5860 pass.
   - [x] XHTML, bidi, collapsing borders, outlines, floats, clearance and
@@ -59,9 +60,11 @@ those of css-nesting, mediaqueries and motion of v0.1.41.
   - [x] `:visited` (a link to the page itself; only colors, as browsers
     do), declarative shadow DOM with slots, `:host`, `:host()`,
     `:host-context()` and a featureless host
+  - [x] `::slotted()`, `::part()` with `exportparts`, `:has-slotted`,
+    `<link>` and `@import` style sheets in shadow trees (the tests of
+    these here use script, see css/css-shadow)
   - [ ] first-line-bidi-001/002 (no Arabic glyphs in the Go fonts),
-    any-link-attribute-removal (script), `::slotted()`, `::part()`,
-    `<link>` and `@import` in shadow trees
+    any-link-attribute-removal (script)
 - **css/css-backgrounds**: 478 of 490 pass.
   - [x] background layers, origin, clip (also `text` and `border-area`),
     `round`/`space`, gradients, `border-radius`, `box-shadow`
@@ -615,15 +618,16 @@ those of css-nesting, mediaqueries and motion of v0.1.41.
     (its reference is not in the checkout), svg-matrix-045/047 (a pattern
     under a skew in a clip), scale-animation-with-var-001; projections are
     cut off 1536px around their box, cut planes may show a faint seam
-- **css/css-animations**: 13 of 17 pass.
+- **css/css-animations**: 16 of 17 pass.
   - [x] `@keyframes` and `animation-*` without a clock: paused animations
     and those over 60s at the time of their delay, other finite ones
     ended, endless ones at rest (and never hiding content); all
     interpolable properties, `steps()`, `linear()`, `animation-composition`
     (accumulate as add), `@property` with initial values and syntax
-  - [ ] `::part()` (3), anchor positioning
-    (keyframes-tree-scoped-property-with-var); gradients and images swap
-    halfway instead of blending
+  - [x] `::part()`, keyframes looked up in the tree of the rule that set
+    the animation
+  - [ ] anchor positioning (keyframes-tree-scoped-property-with-var);
+    gradients and images swap halfway instead of blending
 - **css/css-viewport**: 101 of 104 pass.
   - [x] `zoom`: lengths, fonts, inheritance, replaced elements, controls,
     iframes, clip, mask and SVG references, `-webkit-` aliases,
@@ -780,6 +784,14 @@ those of css-nesting, mediaqueries and motion of v0.1.41.
     prelude), declarations directly in `@scope` applied to the scoping
     root, `:has()` invalid inside `:has()`
 - **css/css-logical**: 5 of 5 pass.
+- **css/css-shadow**: 36 of 36 pass (css-shadow-parts and css-scoping were
+  merged into it).
+  - [x] `::slotted()` through nested slots, `::part()` out through
+    `exportparts`, `:has-slotted`, normal declarations of the outer tree
+    over the inner and `!important` the other way round
+  - [ ] an outer `::part` rule should beat the part's own style attribute,
+    container queries of `::part` rules are checked against the light-tree
+    parent, the scripted tests (most of the suite) are not run here
 
 ## Other open work
 
@@ -792,15 +804,14 @@ Found while fixing the above, outside the reftests:
   gradients, patterns, clip, dashes, shadows, all composite operations;
   repainted without a layout), modal `alert`, `confirm` and `prompt`,
   and scripts in frames with their own window run in the app.
-  MutationObserver reports as the DOM standard says (not for parser
-  insertions), with Attr nodes, a live NamedNodeMap and live collections. ES modules,
+  MutationObserver reports as the DOM standard says (parser insertions
+  at each pause of the parser), with Attr nodes, a live NamedNodeMap and live collections. ES modules,
   import maps, dynamic `import()` and syntax goja lacks go through esbuild
   (about 4.5 MB). Custom elements (define, upgrade, reactions,
   customized built-ins, `:defined`, `:state()`, ElementInternals and
   form-associated elements), shadow roots attached by scripts (rendered,
   with slots and event retargeting), activation behavior in dispatch.
-  Open: custom elements are not constructed synchronously by the parser,
-  form-associated values are not in real form submission, manual slot
+  Open: form-associated values are not in real form submission, manual slot
   assignment, `slotchange`, `delegatesFocus`, scripts and iframes in
   shadow trees, goja's WeakMap slows down past 1e5 keys
   (weak.Make on each get), TransformStream and other streams, structuredClone,
@@ -808,7 +819,7 @@ Found while fixing the above, outside the reftests:
   lowered, no module MIME check, cycles that read an export too early
   get undefined, modules in frames, canvas `filter` and letter-spacing, bidi in canvas
   text, `requestAnimationFrame` on timers, no focus event for autofocus
-  before the scripts start, no `storage` event, scripts in cross-origin
+  before the scripts start, scripts in cross-origin
   frames, `clientX` in frames relative to the top page. Not yet tried
   on real Windows (the dialogs and events are only vetted).
 
@@ -892,24 +903,30 @@ All the reftest suites planned so far run.
   `testharnessreport.js` that hands the results to the runner. The lists
   in internal/script/testdata name a failing subtest as `path: name`, or
   only the path when the harness fails or all its subtests do.
-  - [x] `dom/nodes`: 283 of 402 files, 14463 of 16236 subtests pass.
-    `dom/events`: 70 of 206 files, 612 of 884 subtests pass. Done:
+  - [x] `dom/nodes`: 313 of 402 files, 15887 of 16237 subtests pass.
+    `dom/events`: 72 of 206 files, 619 of 884 subtests pass. Done:
     `attachShadow`, activation behavior, the interface of each HTML
     element, namespace prefixes in selectors, `compareDocumentPosition`,
     event handler attributes, `moveBefore` (as a removal and an
-    insertion). Left: processing instructions in the HTML parser (about
-    890 subtests), what `moveBefore` should preserve, `[*|TiTlE]` in
-    XHTML, CSS animation and transition events, MutationObserver of
-    parser insertions (the whole document is parsed before scripts run),
-    a realm per frame, NodeList-static-length-getter-tampered-* near the
-    harness timeout on a busy machine
+    insertion), processing instructions in the HTML parser (made by our
+    copy of the x/net/html parser, which also keeps character references
+    in comments) with their pseudo-attributes, event dispatch by the
+    event-path algorithm of the DOM standard, namespaced attributes kept
+    apart from null-namespace ones, TouchEvent. Left: what `moveBefore`
+    should preserve, `[*|TiTlE]` in XHTML, CSS animation and transition
+    events, a realm per frame, constraint validation (`checkValidity()`),
+    the 162 xml-parser PI subtests (a PI without a root element is not
+    well-formed), relatedTarget.window.html "Retarget a shadow-tree
+    relatedTarget" (against the spec and the same file's early-return
+    test), NodeList-static-length-getter-tampered-* near the harness
+    timeout on a busy machine
   - [x] `dom/collections`: 12 of 12 files, 60 of 60 subtests.
     `dom/traversal`: 16 of 18 files, 1604 of 1610. `dom/ranges`: 44 of 69
     files, 44473 of 44710 (left: clonable shadow roots in cloneContents,
     frames with their own realm, the tentative OpaqueRange and
     `Range.expand`, StaticRange-constructor). `dom/abort`: 5 of 6 files,
     36 of 37 (frame detach)
-  - [x] `domparsing`: 37 of 98 files, 563 of 2682 subtests. Own XML
+  - [x] `domparsing`: 38 of 98 files, 638 of 2684 subtests. Own XML
     parser (CDATA, PIs, doctype entities, well-formedness errors), HTML
     and XML serialization as the specs say, DOMParser, innerHTML and
     friends in XML documents, the `setHTMLUnsafe` family. Left: the
@@ -919,8 +936,9 @@ All the reftest suites planned so far run.
   - [x] `html/webappapis/timers`: 14 of 17 files, 23 of 24 (a nesting
     test under 4 ms is flaky and listed). `atob`: 1 of 1, 380 of 380.
     `microtask-queuing`: 3 of 4, 8 of 8 (cross-realm left)
-  - [x] `custom-elements`: 105 of 222 files, 3978 of 4831 subtests. Left:
-    a streaming parser that constructs synchronously, scoped registries,
+  - [x] `custom-elements`: 108 of 222 files, 3999 of 4839 subtests. The
+    parser now constructs custom elements as it inserts them. Left:
+    scoped registries,
     errors reported to the definition's window, `connectedMoveCallback`
     called by moveBefore, form-associated values in submission and focus,
     computed accessible names
@@ -934,10 +952,37 @@ All the reftest suites planned so far run.
     TextEncoderStream, UTF-8 sniffing of undeclared documents (kept on
     purpose), GB18030 tables beyond what WPT checks, scripts without a
     charset decoded as UTF-8
-  - [ ] `html/webappapis/dynamic-markup-insertion/document-write`
+  - [x] `html/webappapis/dynamic-markup-insertion`: 112 of 165 files, 224
+    of 370 subtests. Pages with scripts are parsed again by a streaming
+    parser (internal/htmlparse, a copy of x/net/html's with insertion
+    points) that stops after each `</script>`: document.write, writeln,
+    open and close as the standard says, parser-blocking, deferred and
+    async scripts, DOMContentLoaded at the end of the parse, frames
+    loaded as the parser inserts them. Left: module scripts in frames,
+    window.open with an opener, navigation, history, reload and
+    window.stop, a realm per frame, limited-quirks rendering, the
+    annotation-xml fragment bug, history-state (frames share one history,
+    flaky by order)
+  - [x] `css/cssom`: 176 of 271 files, 3487 of 3938 subtests. CSSOM backed
+    by the engine's parser (internal/css/om*.go): style sheets and rule
+    trees, insertRule and friends kept as overrides of the `<style>` text,
+    declaration blocks with shorthands, serialization of values, selectors
+    and media lists, adopted sheets (also in shadow trees), CSS.supports
+    and CSS.escape. Left: layout-dependent tests (insets, caret positions),
+    styles of `::highlight()`, `::backdrop` and other pseudo-elements,
+    alternate sheet sets and the origin-clean check, shorthands not yet
+    expanded (font, font-variant, background), @page property access
+  - [x] `webstorage`: 43 of 54 files, 1282 of 1293 subtests. Storage per
+    window with named properties, quota errors and `storage` events to
+    the other windows. Left: window.open, BroadcastChannel, the
+    partitioned and cross-origin tests (need the WPT server)
+  - [x] `uievents`: 17 of 18 files, 278 of 284 subtests, without the 57
+    files that need testdriver.js (skipped). The UI event interfaces with
+    their attributes, conversions and init methods, `window[i]` and
+    `length` for frames. Left: a testdriver vendor (click, send_keys,
+    action sequences), `offsetX`/`offsetY`, cross-origin frames
   - [ ] `html/semantics/forms`, `html/semantics/scripting-1/the-script-element`
-  - [ ] `css/cssom`, `css/cssom-view`
-  - [ ] `webstorage`, `uievents`
+  - [ ] `css/cssom-view`
   - [ ] `xhr`, `fetch/api/headers`, `cookies`: these need the WPT server
     (`wpt serve`) for their `.py` handlers and host names, so they wait
     for the `{{hosts}}` substitution and CORS checks in the loader
