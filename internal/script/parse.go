@@ -383,7 +383,7 @@ func (p *Page) parseDone(dp *docParser) {
 		return
 	}
 	p.doc.Changed(true)
-	if dp.created {
+	if dp.created && p.loaded {
 		p.setReadyState("complete")
 		return
 	}
@@ -414,6 +414,11 @@ func (p *Page) docOpen(root *html.Node) {
 	}
 	p.removeChildren(root)
 	dp := &docParser{s: p.newStream(root), root: root, created: true}
+	if old != nil {
+		// The load events that the old parser was to fire come when the
+		// new one is done.
+		dp.done, old.done = old.done, nil
+	}
 	dp.s.PushEndInsertionPoint()
 	if root == p.doc.Root {
 		p.parsing = dp
