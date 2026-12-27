@@ -3,10 +3,8 @@ xhr/abort-after-stop.window.html: XMLHttpRequest: abort event should fire when s
 xhr/abort-after-timeout.any.html: XMLHttpRequest: abort() after a timeout should not fire "abort" event
 xhr/abort-during-navigation.window.html: XHR should not fire abort or error events when cancelled by navigation
 xhr/access-control-basic-allow-access-control-origin-header-data-url.htm
-xhr/access-control-sandboxed-iframe-allow-origin-null.htm
-xhr/access-control-sandboxed-iframe-allow.htm
-xhr/access-control-sandboxed-iframe-denied-without-wildcard.htm
-xhr/access-control-sandboxed-iframe-denied.htm
+xhr/access-control-sandboxed-iframe-denied-without-wildcard.htm: Sandboxed iframe is denied CORS access to server that allows parent origin
+xhr/access-control-sandboxed-iframe-denied.htm: Sandboxed iframe is denied access to path
 xhr/blob-range.any.html: A simple blob range request.
 xhr/blob-range.any.html: A blob range request with no type.
 xhr/blob-range.any.html: A blob range request with no end.
@@ -43,16 +41,15 @@ xhr/getresponseheader-server-date.htm: XMLHttpRequest: getResponseHeader() serve
 xhr/getresponseheader.any.html
 xhr/idlharness.any.html: idl_test setup
 xhr/json.any.html
-xhr/open-url-about-blank-window.htm: XMLHttpRequest: open() resolving URLs (about:blank iframe)
 xhr/open-url-encoding.htm
 xhr/open-url-javascript-window-2.htm
 xhr/open-url-javascript-window.htm
-xhr/open-url-multi-window-2.htm
-xhr/open-url-multi-window-3.htm
-xhr/open-url-multi-window-4.htm
+xhr/open-url-multi-window-2.htm: XMLHttpRequest: open() resolving URLs (multi-Window; 2; evil)
+xhr/open-url-multi-window-3.htm: XMLHttpRequest: open() resolving URLs (multi-Window; 3; evil)
+xhr/open-url-multi-window-4.htm: XMLHttpRequest: open() resolving URLs (multi-Window; 4; evil)
 xhr/open-url-multi-window-5.htm
 xhr/open-url-multi-window-6.htm
-xhr/open-url-multi-window.htm
+xhr/open-url-multi-window.htm: XMLHttpRequest: open() resolving URLs (multi-Window; 1)
 xhr/open-url-redirected-sharedworker-origin.htm
 xhr/open-url-redirected-worker-origin.htm
 xhr/open-url-worker-origin.htm
@@ -95,7 +92,6 @@ xhr/sync-no-timeout.any.html
 xhr/sync-xhr-supported-by-permissions-policy.tentative.html: document.permissionsPolicy.features should advertise sync-xhr.
 xhr/template-element.html: XMLHttpRequest: template element parsing
 xhr/xmlhttprequest-eventtarget.htm: XMLHttpRequest: implements EventTarget
-xhr/xmlhttprequest-sync-block-defer-scripts.html
 xhr/xmlhttprequest-sync-default-permissions-policy.tentative.sub.html
 xhr/xmlhttprequest-sync-not-hang-scriptloader.html
 xhr/xmlhttprequest-timeout-overrides.html?timeout overrides load after a delay: Timeout test: timeout overrides load after a delay, original timeout at 5000, reset at 1000 to 2000
