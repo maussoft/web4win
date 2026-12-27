@@ -18,6 +18,7 @@ import (
 	"regexp"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -262,6 +263,10 @@ var (
 // load the harness, and the pages that the server makes of .any.js and
 // .window.js files, each variant on its own. With noDriver it leaves out
 // those that load testdriver.js.
+// wptSkipDirs are the directories of tests that cannot run here, see
+// where they are added.
+var wptSkipDirs = map[string]bool{}
+
 func wptScriptTests(t *testing.T, root, dir string, filter *regexp.Regexp, noDriver bool) []wptScriptTest {
 	var tests []wptScriptTest
 	err := filepath.WalkDir(filepath.Join(root, filepath.FromSlash(dir)), func(p string, d fs.DirEntry, err error) error {
@@ -271,6 +276,9 @@ func wptScriptTests(t *testing.T, root, dir string, filter *regexp.Regexp, noDri
 		if d.IsDir() {
 			switch d.Name() {
 			case "support", "resources", "crashtests", "tools":
+				return filepath.SkipDir
+			}
+			if rel, err := filepath.Rel(root, p); err == nil && wptSkipDirs[filepath.ToSlash(rel)] {
 				return filepath.SkipDir
 			}
 			return nil
@@ -425,6 +433,7 @@ func (tc wptScriptTest) run(base string) (res *wptResult, err error) {
 // tests, the substitutions of .sub files for this server, and the report
 // of the harness to the runner.
 func wptHandler(root string) http.Handler {
+	wptRoot = root
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p := pathpkg.Clean("/" + r.URL.Path)
 		if p == "/resources/WebIDLParser.js" {
@@ -474,13 +483,69 @@ func wptHandler(root string) http.Handler {
 		if ct == "" {
 			ct = wptType(p)
 		}
-		if strings.Contains(pathpkg.Base(p), ".sub.") {
+		pipe := wptParsePipe(wptQuery(r).Get("pipe"))
+		if strings.Contains(pathpkg.Base(p), ".sub.") || pipe.sub {
 			b = wptSub(b, r)
 		}
 		w.Header().Set("Content-Type", ct)
+		for _, h := range pipe.headers {
+			w.Header().Set(h[0], h[1])
+		}
+		time.Sleep(pipe.delay)
+		if pipe.status != 0 {
+			w.WriteHeader(pipe.status)
+		}
 		w.Write(b)
 	})
 }
+
+// wptPipe is what the pipe parameter of a URL asks the server of the
+// test suite to do with a file: wait before it is sent, set headers and
+// the status, or fill in its templates.
+type wptPipe struct {
+	delay   time.Duration
+	headers [][2]string
+	status  int
+	sub     bool
+}
+
+// wptPipeRe matches a function of a pipe and its arguments.
+var wptPipeRe = regexp.MustCompile(`(\w+)(?:\(([^)]*)\))?`)
+
+// wptParsePipe reads the functions of a pipe: trickle with delays at
+// the start only, header, status and sub.
+func wptParsePipe(s string) wptPipe {
+	var pp wptPipe
+	for _, f := range strings.Split(s, "|") {
+		m := wptPipeRe.FindStringSubmatch(strings.TrimSpace(f))
+		if m == nil {
+			continue
+		}
+		switch m[1] {
+		case "trickle":
+			for _, part := range strings.Split(m[2], ":") {
+				if d, ok := strings.CutPrefix(part, "d"); ok {
+					if sec, err := strconv.ParseFloat(d, 64); err == nil {
+						pp.delay += time.Duration(sec * float64(time.Second))
+					}
+				}
+			}
+		case "header":
+			if k, v, ok := strings.Cut(m[2], ","); ok {
+				pp.headers = append(pp.headers, [2]string{k, v})
+			}
+		case "status":
+			pp.status, _ = strconv.Atoi(m[2])
+		case "sub":
+			pp.sub = true
+		}
+	}
+	return pp
+}
+
+// wptRoot is the checkout that the server serves, for the handlers of
+// wptPy that read files.
+var wptRoot string
 
 // wptPy stands in for the .py handlers of the server of the test suite
 // that the tests here use: small ones, written again in Go.
@@ -601,7 +666,7 @@ func wptType(p string) string {
 		return "application/xml"
 	case ".svg":
 		return "image/svg+xml"
-	case ".js":
+	case ".js", ".mjs":
 		return "text/javascript"
 	case ".json":
 		return "application/json"

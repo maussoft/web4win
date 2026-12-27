@@ -331,6 +331,31 @@ func (p *Page) install() {
 
 	// Text and markup.
 	set("text", func(c goja.FunctionCall) goja.Value { return vm.ToValue(textContent(must(c, 0))) })
+	set("childText", func(c goja.FunctionCall) goja.Value { return vm.ToValue(childText(must(c, 0))) })
+	set("lowerImports", func(c goja.FunctionCall) goja.Value { return vm.ToValue(p.lowerImports(str(c, 0))) })
+	set("moving", func(c goja.FunctionCall) goja.Value {
+		p.moving += int(c.Argument(0).ToInteger())
+		return goja.Undefined()
+	})
+	// The async of a script element: its force async flag or attribute.
+	set("scriptAsync", func(c goja.FunctionCall) goja.Value {
+		x := must(c, 0)
+		return vm.ToValue(!p.notForceAsync[x] || hasAttr(x, "async"))
+	})
+	set("setScriptAsync", func(c goja.FunctionCall) goja.Value {
+		x := must(c, 0)
+		p.setForceAsync(x, false)
+		el := p.wrap(x).ToObject(vm)
+		name := "removeAttribute"
+		if c.Argument(1).ToBoolean() {
+			name = "setAttribute"
+		}
+		f, _ := goja.AssertFunction(el.Get(name))
+		if _, err := f(el, vm.ToValue("async"), vm.ToValue("")); err != nil {
+			panic(err)
+		}
+		return goja.Undefined()
+	})
 	set("setText", func(c goja.FunctionCall) goja.Value {
 		x := must(c, 0)
 		if x.Type == html.TextNode || x.Type == html.CommentNode {
@@ -1410,7 +1435,7 @@ func (p *Page) insertedNodes(parent *html.Node, kids []*html.Node) {
 // childrenChanged runs a script in the document that had no text when its
 // children change, as the children changed steps of the script element do.
 func (p *Page) childrenChanged(n *html.Node) {
-	if n.Type == html.ElementNode && n.DataAtom == atom.Script && n.Namespace == "" && !p.started[n] && p.inDocument(n) {
+	if isScript(n) && !p.started[n] && p.moving == 0 && p.inDocument(n) {
 		p.inserted(n)
 	}
 }
@@ -1425,7 +1450,7 @@ func (p *Page) adopted(kids []*html.Node) {
 		}
 		var walk func(x *html.Node)
 		walk = func(x *html.Node) {
-			if x.Type == html.ElementNode && x.DataAtom == atom.Script && x.Namespace == "" {
+			if isScript(x) && p.moving == 0 {
 				p.inserted(x)
 			}
 			if x.Type == html.ElementNode && x.DataAtom == atom.Style && x.Namespace == "" {
@@ -1465,6 +1490,9 @@ func (p *Page) changedNode(n *html.Node) {
 // with one do not do what the attribute of the name in no namespace does.
 func (p *Page) attrChanged(n *html.Node, key, uri string) {
 	if uri != "" {
+		if isScript(n) && n.Namespace == "svg" && key == "href" && hasScriptSrc(n) && p.inDocument(n) {
+			p.inserted(n) // an SVG script gets a source
+		}
 		p.changedNode(n)
 		return
 	}
@@ -1472,7 +1500,10 @@ func (p *Page) attrChanged(n *html.Node, key, uri string) {
 		p.values = true
 	}
 	p.sheetChanged(n, false)
-	if n.DataAtom == atom.Script && key == "src" && n.Namespace == "" && p.inDocument(n) {
+	if n.DataAtom == atom.Script && key == "async" && n.Namespace == "" {
+		p.setForceAsync(n, false)
+	}
+	if isScript(n) && (key == "src" && n.Namespace == "" || key == "href" && n.Namespace == "svg") && hasScriptSrc(n) && p.inDocument(n) {
 		p.inserted(n) // a script without a source gets one
 	}
 	if c := p.canvases[n]; c != nil && (key == "width" || key == "height") {

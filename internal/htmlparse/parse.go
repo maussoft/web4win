@@ -2156,10 +2156,20 @@ func parseForeignContent(p *parser) bool {
 			p.tokenizer.NextIsNotRawText()
 		}
 		if p.hasSelfClosingToken {
+			n := p.oe.top()
 			p.oe.pop()
 			p.acknowledgeSelfClosingTag()
+			if n.Namespace == "svg" && n.Data == "script" {
+				p.script = n // the SVG script runs, as at its end tag
+			}
 		}
 	case EndTagToken:
+		if n := p.oe[len(p.oe)-1]; n.Namespace == "svg" && n.Data == "script" && p.tok.Data == "script" {
+			// The SVG script runs before the parser goes on.
+			p.oe = p.oe[:len(p.oe)-1]
+			p.script = n
+			return true
+		}
 		if strings.EqualFold(p.oe[len(p.oe)-1].Data, p.tok.Data) {
 			p.oe = p.oe[:len(p.oe)-1]
 			return true

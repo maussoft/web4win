@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"log/slog"
 	"strconv"
+	"strings"
 
 	"github.com/dop251/goja"
+	"github.com/maussoft/web4win/internal/textenc"
 )
 
 // The states of a module.
@@ -25,13 +27,25 @@ type module struct {
 	key  string // see modDep.key
 	url  string // its import.meta.url
 	base string // what its imports are relative to
-	json bool
+	typ  string // see modDep
+	// The integrity metadata that its response must match.
+	integrity string
+
+	// It failed to fetch, or else its error is what is reported for it:
+	// a SyntaxError or TypeError made of err once asked for.
+	fetchFail bool
+	parseVal  goja.Value
 
 	state   int
 	err     error
 	errVal  goja.Value // what its evaluation threw
 	code    string
 	deps    []modDep
+	depMods []*module // the modules of deps, once the graph is loaded
+	// The keys of the modules of its specifiers, and what it imports and
+	// exports, see linkErr.
+	specKeys map[string]string
+	exports  *modExports
 	ns      *goja.Object // its namespace, made before it runs
 	fetched []func()     // wait for it to be fetched
 	settled []func(error)
@@ -41,11 +55,18 @@ type module struct {
 // moduleFor returns the module of an import, which starts to load when it
 // is new.
 func (p *Page) moduleFor(d modDep) *module {
+	return p.moduleWith(d, "")
+}
+
+// moduleWith is moduleFor for the module of a script element, whose
+// response must match its integrity metadata.
+func (p *Page) moduleWith(d modDep, integrity string) *module {
 	if m := p.modules[d.key()]; m != nil {
 		return m
 	}
 	m := p.newModule(d.key(), d.url)
-	m.json = d.json
+	m.typ = d.typ
+	m.integrity = integrity
 	p.fetchModule(m)
 	return m
 }
@@ -77,34 +98,102 @@ func (p *Page) fetchModule(m *module) {
 			case <-ctx.Done():
 			}
 		}()
-		a := p.send(ctx, request{Method: "GET", URL: m.url, Credentials: "same-origin"}, nil)
+		accept := "*/*"
+		switch m.typ {
+		case "json":
+			accept = "application/json,*/*;q=0.5"
+		case "css":
+			accept = "text/css,*/*;q=0.1"
+		case "text":
+			accept = "text/plain,*/*;q=0.5"
+		}
+		a := p.send(ctx, request{Method: "GET", URL: m.url, Credentials: "same-origin", Headers: [][]string{{"Accept", accept}}}, nil)
 		var code string
 		var deps []modDep
+		var specKeys map[string]string
+		var exports *modExports
 		err := a.err
 		final := m.url
-		if err == nil && a.status >= 400 {
+		if err == nil && (a.status < 200 || a.status > 299) {
 			err = fmt.Errorf("the server answered %d", a.status)
 		}
+		ct := ""
 		if err == nil {
-			if a.url != "" {
-				final = a.url
-			}
-			ct := ""
 			for _, h := range a.headers {
 				if h[0] == "content-type" {
 					ct = h[1]
 				}
 			}
-			code = decodeText(a.body, ct)
-			if !m.json {
-				code, deps, err = transformModule(code, final, imports)
+			if !moduleMIME(m.typ, ct) {
+				err = fmt.Errorf("a %s module is not served as %q", m.typ, ct)
+			} else if !integrityOK(m.integrity, a.body) {
+				err = errors.New("the response does not match the integrity metadata")
+			}
+		}
+		fetchFail := err != nil
+		if err == nil {
+			if a.url != "" {
+				final = a.url
+			}
+			// Modules are UTF-8, whatever their type says.
+			code = textenc.DecodeUTF8(a.body, true)
+			if m.typ == "" {
+				src := code
+				if exports, err = parseExports(src); err == nil {
+					code, deps, specKeys, err = transformModule(src, final, imports)
+				}
 			}
 		}
 		p.post(func() {
 			p.pending--
+			m.fetchFail = fetchFail
+			m.specKeys, m.exports = specKeys, exports
 			p.prepared(m, final, code, deps, err)
 		})
 	}()
+}
+
+// moduleMIME reports whether a module of a type may have the MIME type
+// of a Content-Type: a JavaScript one, JSON, CSS, or any for text.
+func moduleMIME(typ, ct string) bool {
+	essence, _, _ := strings.Cut(ct, ";")
+	essence = asciiLower(strings.Trim(essence, htmlSpace))
+	switch typ {
+	case "json":
+		if essence == "application/json" || essence == "text/json" {
+			return true
+		}
+		// A subtype that ends in +json.
+		t, sub, ok := strings.Cut(essence, "/")
+		return ok && httpToken(t) && httpToken(sub) && strings.HasSuffix(sub, "+json")
+	case "css":
+		return essence == "text/css"
+	case "text":
+		return true
+	}
+	switch essence {
+	case "application/ecmascript", "application/javascript", "application/x-ecmascript", "application/x-javascript",
+		"text/ecmascript", "text/javascript", "text/javascript1.0", "text/javascript1.1", "text/javascript1.2",
+		"text/javascript1.3", "text/javascript1.4", "text/javascript1.5", "text/jscript", "text/livescript",
+		"text/x-ecmascript", "text/x-javascript":
+		return true
+	}
+	return false
+}
+
+// httpToken reports whether s is a token of HTTP, as the types of MIME
+// types are.
+func httpToken(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c <= ' ' || c >= 0x7f || strings.IndexByte("\"(),/:;<=>?@[\\]{}", c) >= 0 {
+			return false
+		}
+	}
+	return true
 }
 
 // inlineModule makes the module of a script element without src.
@@ -113,15 +202,21 @@ func (p *Page) inlineModule(src string) *module {
 	m := p.newModule("inline:"+strconv.Itoa(p.inlineN), p.doc.URL)
 	base := p.doc.BaseURL()
 	m.base = base
-	imports := p.imports
+	// It is made at once, so that inline modules are ready in the order
+	// they came, and taken in a task.
+	exports, err := parseExports(src)
+	var code string
+	var deps []modDep
+	var specKeys map[string]string
+	if err == nil {
+		code, deps, specKeys, err = transformModule(src, base, p.imports)
+	}
+	m.specKeys, m.exports = specKeys, exports
 	p.pending++
-	go func() {
-		code, deps, err := transformModule(src, base, imports)
-		p.post(func() {
-			p.pending--
-			p.prepared(m, base, code, deps, err)
-		})
-	}()
+	p.post(func() {
+		p.pending--
+		p.prepared(m, base, code, deps, err)
+	})
 	return m
 }
 
@@ -135,6 +230,11 @@ func (p *Page) prepared(m *module, base, code string, deps []modDep, err error) 
 	if err != nil {
 		m.state = modFailed
 		slog.Info("module", "url", m.url, "err", err)
+	}
+	if m.fetchFail && p.modules[m.key] == m {
+		// A module that failed to fetch is fetched again when it is next
+		// imported; those that wait for it now share the failure.
+		delete(p.modules, m.key)
 	}
 	f := m.fetched
 	m.fetched = nil
@@ -155,8 +255,12 @@ func (p *Page) loadGraph(root *module, then func()) {
 		seen[m] = true
 		waiting++
 		got := func() {
-			for _, d := range m.deps {
-				visit(p.moduleFor(d))
+			m.depMods = make([]*module, len(m.deps))
+			for i, d := range m.deps {
+				m.depMods[i] = p.moduleFor(d)
+			}
+			for _, dm := range m.depMods {
+				visit(dm)
 			}
 			waiting--
 			if waiting == 0 {
@@ -172,28 +276,83 @@ func (p *Page) loadGraph(root *module, then func()) {
 	visit(root)
 }
 
-// graphErr returns why a module or one it imports cannot run.
-func (p *Page) graphErr(root *module) error {
+// graphErr returns why a module or one it imports cannot run: a module
+// that failed to fetch, which counts first, or else the first that does
+// not parse; nil when none.
+func (p *Page) graphErr(root *module) *module {
 	seen := map[*module]bool{}
-	var walk func(m *module) error
-	walk = func(m *module) error {
+	var parse *module
+	var walk func(m *module) *module
+	walk = func(m *module) *module {
 		if seen[m] {
 			return nil
 		}
 		seen[m] = true
 		if m.state == modFailed {
-			return fmt.Errorf("%s: %w", m.url, m.err)
+			if m.fetchFail {
+				return m
+			}
+			if parse == nil {
+				parse = m
+			}
+			return nil
 		}
-		for _, d := range m.deps {
-			if dm := p.modules[d.key()]; dm != nil {
-				if err := walk(dm); err != nil {
-					return err
-				}
+		for _, dm := range m.depMods {
+			if f := walk(dm); f != nil {
+				return f
 			}
 		}
 		return nil
 	}
-	return walk(root)
+	if f := walk(root); f != nil {
+		return f
+	}
+	return parse
+}
+
+// moduleErrValue is the error that is reported for a module that failed
+// to parse or link, the same object each time.
+func (p *Page) moduleErrValue(m *module) goja.Value {
+	if m.parseVal != nil {
+		return m.parseVal
+	}
+	name, msg := "SyntaxError", fmt.Sprint(m.err)
+	var me *moduleError
+	if errors.As(m.err, &me) {
+		name, msg = me.name, me.msg
+	}
+	if ctor, ok := goja.AssertConstructor(p.vm.Get(name)); ok {
+		if v, err := ctor(nil, p.vm.ToValue(msg)); err == nil {
+			m.parseVal = v
+			return v
+		}
+	}
+	m.parseVal = p.vm.ToValue(msg)
+	return m.parseVal
+}
+
+// newError makes an error of the constructor of a name.
+func (p *Page) newError(name, msg string) goja.Value {
+	if ctor, ok := goja.AssertConstructor(p.vm.Get(name)); ok {
+		if v, err := ctor(nil, p.vm.ToValue(msg)); err == nil {
+			return v
+		}
+	}
+	return p.vm.ToValue(msg)
+}
+
+// failValue is what a module threw when it ran, or an Error of err.
+func (p *Page) failValue(m *module, err error) goja.Value {
+	if m.errVal != nil {
+		return m.errVal
+	}
+	if ctor, ok := goja.AssertConstructor(p.vm.Get("Error")); ok {
+		if v, e := ctor(nil, p.vm.ToValue(fmt.Sprint(err))); e == nil {
+			m.errVal = v
+			return v
+		}
+	}
+	return p.vm.ToValue(fmt.Sprint(err))
 }
 
 // evaluate runs a module after what it imports, then calls done. That is
@@ -221,25 +380,36 @@ func (p *Page) evaluate(m *module, done func(error)) {
 			f(err)
 		}
 	}
-	var next func(i int)
-	next = func(i int) {
-		if i < len(m.deps) {
-			d := p.modules[m.deps[i].key()]
-			p.evaluate(d, func(err error) {
-				if err != nil {
-					m.errVal = d.errVal
-					finish(err)
-					return
-				}
-				next(i + 1)
-			})
+	// The imports run in order; one that awaits does not hold up the
+	// next, only the module itself, which runs once all are done.
+	pending, failed := 1, false
+	settle := func(d *module, err error) {
+		if failed {
 			return
 		}
-		p.runModule(m, finish)
+		if err != nil {
+			failed = true
+			if d != nil {
+				m.errVal = d.errVal
+			}
+			finish(err)
+			return
+		}
+		pending--
+		if pending == 0 {
+			p.runModule(m, finish)
+		}
 	}
 	m.onStack = true
-	next(0)
+	for _, d := range m.depMods {
+		if failed {
+			break
+		}
+		pending++
+		p.evaluate(d, func(err error) { settle(d, err) })
+	}
 	m.onStack = false
+	settle(nil, nil)
 }
 
 // moduleWrapper is what turns the code of a module into a function.
@@ -248,18 +418,43 @@ const moduleWrapper = "(async function (__w4w_meta, __w4w_dep, __w4w_toESM, __w4
 // runModule runs the code of a module, whose imports ran.
 func (p *Page) runModule(m *module, finish func(error)) {
 	vm := p.vm
-	if m.json {
+	if m.typ != "" {
 		var failed error
 		p.run("module "+m.url, func() error {
-			parse, _ := goja.AssertFunction(vm.Get("JSON").ToObject(vm).Get("parse"))
-			v, err := parse(goja.Undefined(), vm.ToValue(m.code))
+			var v goja.Value
+			var err error
+			switch m.typ {
+			case "json":
+				parse, _ := goja.AssertFunction(vm.Get("JSON").ToObject(vm).Get("parse"))
+				v, err = parse(goja.Undefined(), vm.ToValue(m.code))
+			case "css":
+				// A constructed style sheet with the text.
+				var sheet *goja.Object
+				if ctor, ok := goja.AssertConstructor(vm.Get("CSSStyleSheet")); ok {
+					opts := vm.NewObject()
+					opts.Set("baseURL", m.url) // its URLs are relative to it
+					sheet, err = ctor(nil, opts)
+				} else {
+					err = errors.New("no CSSStyleSheet")
+				}
+				if err == nil {
+					replace, _ := goja.AssertFunction(sheet.Get("replaceSync"))
+					if replace == nil {
+						err = errors.New("no replaceSync")
+					} else if _, err = replace(sheet, vm.ToValue(m.code)); err == nil {
+						v = sheet
+					}
+				}
+			default:
+				v = vm.ToValue(m.code)
+			}
 			if err != nil {
 				failed = err
 				var ex *goja.Exception
 				if errors.As(err, &ex) {
 					m.errVal = ex.Value()
 				}
-				return err
+				return nil // reported by the script that runs it
 			}
 			m.ns.Set("default", v)
 			return nil
@@ -301,7 +496,13 @@ func (p *Page) runModule(m *module, finish func(error)) {
 			return vm.ToValue(u)
 		})
 		dep := func(c goja.FunctionCall) goja.Value {
-			if d := p.modules[c.Argument(0).String()]; d != nil {
+			key := c.Argument(0).String()
+			for i, d := range m.deps {
+				if d.key() == key && i < len(m.depMods) {
+					return m.depMods[i].ns
+				}
+			}
+			if d := p.modules[key]; d != nil {
 				return d.ns
 			}
 			return goja.Undefined()
@@ -312,7 +513,15 @@ func (p *Page) runModule(m *module, finish func(error)) {
 			return goja.Undefined()
 		}
 		result, err = fn(goja.Undefined(), meta, vm.ToValue(dep), vm.ToValue(same), vm.ToValue(fill))
-		return err
+		if err != nil {
+			failed = err
+			var ex *goja.Exception
+			if errors.As(err, &ex) {
+				m.errVal = ex.Value()
+			}
+			return nil // reported by the script that runs it
+		}
+		return nil
 	})
 	if failed != nil || result == nil {
 		if failed == nil {
@@ -375,6 +584,9 @@ func (p *Page) fillNamespace(ns, from *goja.Object) {
 	}
 }
 
+// errAlreadyFailed is an error whose promise was rejected already.
+var errAlreadyFailed = errors.New("rejected")
+
 // installModules adds what dynamic imports call.
 func (p *Page) installModules() {
 	vm := p.vm
@@ -386,28 +598,81 @@ func (p *Page) installModules() {
 			}
 			reject(v)
 		}
-		base, spec := c.Argument(0).String(), c.Argument(1).String()
-		isJSON := false
-		if o, ok := c.Argument(2).(*goja.Object); ok {
-			if w, ok := o.Get("with").(*goja.Object); ok && w.Get("type") != nil {
-				isJSON = w.Get("type").String() == "json"
+		base, specV := c.Argument(0).String(), c.Argument(1)
+		var spec string
+		var with map[string]string
+		err := func() (err error) {
+			defer func() {
+				if r := recover(); r != nil {
+					err = fmt.Errorf("%v", r)
+					if ex, ok := r.(*goja.Exception); ok {
+						fail(ex.Value(), nil)
+						err = errAlreadyFailed
+					}
+				}
+			}()
+			spec = specV.String()
+			opts := c.Argument(2)
+			if goja.IsUndefined(opts) {
+				return nil
 			}
+			o, ok := opts.(*goja.Object)
+			if !ok {
+				return errors.New("the options of import() are not an object")
+			}
+			w := o.Get("with")
+			if w == nil || goja.IsUndefined(w) {
+				return nil
+			}
+			wo, ok := w.(*goja.Object)
+			if !ok {
+				return errors.New("the import attributes are not an object")
+			}
+			with = map[string]string{}
+			for _, k := range wo.Keys() {
+				v := wo.Get(k)
+				if _, isStr := v.Export().(string); !isStr {
+					return errors.New("an import attribute is not a string")
+				}
+				with[k] = v.String()
+			}
+			return nil
+		}()
+		if err == errAlreadyFailed {
+			return vm.ToValue(promise)
+		}
+		if err != nil {
+			fail(nil, err)
+			return vm.ToValue(promise)
 		}
 		u, err := p.imports.resolve(spec, base)
 		if err != nil {
 			fail(nil, err)
 			return vm.ToValue(promise)
 		}
-		m := p.moduleFor(modDep{url: u, json: isJSON})
+		typ, err := importAttributes(with)
+		if err != nil {
+			fail(nil, err)
+			return vm.ToValue(promise)
+		}
+		m := p.moduleFor(modDep{url: u, typ: typ})
 		p.loadGraph(m, func() {
 			p.run("import "+u, func() error {
-				if err := p.graphErr(m); err != nil {
-					fail(nil, err)
+				if f := p.graphErr(m); f != nil {
+					if f.fetchFail {
+						fail(nil, fmt.Errorf("%s: %v", f.url, f.err))
+					} else {
+						fail(p.moduleErrValue(f), nil)
+					}
+					return nil
+				}
+				if msg := p.linkErr(m); msg != "" {
+					fail(p.newError("SyntaxError", msg), nil)
 					return nil
 				}
 				p.evaluate(m, func(err error) {
 					if err != nil {
-						fail(m.errVal, err)
+						fail(p.failValue(m, err), err)
 						return
 					}
 					resolve(m.ns)
@@ -435,11 +700,19 @@ func (p *Page) loadModuleJob(j *scriptJob, then func()) {
 		if j.src == "" {
 			j.mod = p.inlineModule(j.code)
 		} else {
-			j.mod = p.moduleFor(modDep{url: j.src})
+			j.mod = p.moduleWith(modDep{url: j.src}, attrVal(j.n, "integrity"))
 		}
 	}
 	p.loadGraph(j.mod, func() {
-		j.ok, j.ready = p.graphErr(j.mod) == nil, true
+		f := p.graphErr(j.mod)
+		j.ok, j.ready = f == nil || !f.fetchFail, true
+		if f != nil && !f.fetchFail {
+			j.parseErr = p.moduleErrValue(f)
+		} else if f == nil {
+			if msg := p.linkErr(j.mod); msg != "" {
+				j.parseErr = p.newError("SyntaxError", msg)
+			}
+		}
 		then()
 	})
 }

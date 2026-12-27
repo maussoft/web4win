@@ -158,6 +158,14 @@ type Page struct {
 	current       *html.Node          // the script that runs
 	ran           int                 // of the scripts of the page, see advance
 	started       map[*html.Node]bool // the script elements that ran or load
+	// The script elements whose force async flag is off: those the parser
+	// made, and those whose async was set. The scripts that scripts put in
+	// the document that run in order, as soon as they can.
+	notForceAsync map[*html.Node]bool
+	readyState    string // of the document, see setReadyState
+	moving        int    // moveBefore moves nodes, which runs no scripts
+	scriptBase    string // the base URL of the classic script that runs
+	inOrder       []*scriptJob
 	// The parser of the document while it parses, the script elements
 	// that the parser made, which only it runs, and how many external
 	// scripts run, whose document.write does not open the document.
@@ -199,7 +207,7 @@ var limit = 10 * time.Second
 
 // New makes the scripts of a document. They run with Start.
 func New(doc *engine.Document, host Host, client *fetch.Client) *Page {
-	p := &Page{doc: doc, host: host, client: client, vm: goja.New(), wrappers: map[*html.Node]*goja.Object{}, contents: map[*html.Node]*html.Node{}, started: map[*html.Node]bool{}, ignoreWrites: map[*html.Node]int{}, throwOnWrite: map[*html.Node]int{}, timers: map[int]*time.Timer{}, done: make(chan struct{}), namesStale: true}
+	p := &Page{doc: doc, host: host, client: client, vm: goja.New(), wrappers: map[*html.Node]*goja.Object{}, contents: map[*html.Node]*html.Node{}, started: map[*html.Node]bool{}, readyState: "loading", ignoreWrites: map[*html.Node]int{}, throwOnWrite: map[*html.Node]int{}, timers: map[int]*time.Timer{}, done: make(chan struct{}), namesStale: true}
 	p.vm.SetFieldNameMapper(goja.UncapFieldNameMapper())
 	p.vm.SetMaxCallStackSize(2000)
 	p.install()
@@ -280,8 +288,11 @@ func (p *Page) run(what string, f func() error) {
 	p.depth--
 	if err != nil && !p.closed {
 		var ex *goja.Exception
-		if errors.As(err, &ex) && p.report(ex.Value()) {
+		var syntax *goja.CompilerSyntaxError
+		if errors.As(err, &ex) && p.report(ex.Value(), exceptionWhere(ex)) {
 			// logged by the prelude
+		} else if errors.As(err, &syntax) && p.reportSyntax(syntax) {
+			// a script that does not parse, logged by the prelude
 		} else {
 			msg := err.Error()
 			if ex != nil {
@@ -295,9 +306,44 @@ func (p *Page) run(what string, f func() error) {
 	}
 }
 
+// errWhere is where an error happened, for the error event.
+type errWhere struct {
+	file      string
+	line, col int
+}
+
+// exceptionWhere is where an exception was thrown.
+func exceptionWhere(ex *goja.Exception) *errWhere {
+	for _, f := range ex.Stack() {
+		if pos := f.Position(); pos.Line > 0 {
+			return &errWhere{file: f.SrcName(), line: pos.Line, col: pos.Column}
+		}
+	}
+	return nil
+}
+
+// reportSyntax reports a script that does not parse as a SyntaxError.
+func (p *Page) reportSyntax(e *goja.CompilerSyntaxError) bool {
+	ctor, ok := goja.AssertConstructor(p.vm.Get("SyntaxError"))
+	if !ok {
+		return false
+	}
+	v, err := ctor(nil, p.vm.ToValue(e.Message))
+	if err != nil {
+		return false
+	}
+	var w *errWhere
+	if e.File != nil {
+		pos := e.File.Position(e.Offset)
+		w = &errWhere{file: e.File.Name(), line: max(pos.Line, 1), col: max(pos.Column, 1)}
+	}
+	return p.report(v, w)
+}
+
 // report fires an exception that no script caught at the window, as an
-// error event; it reports whether that went.
-func (p *Page) report(v goja.Value) (ok bool) {
+// error event, with where it happened when that is known; it reports
+// whether that went.
+func (p *Page) report(v goja.Value, where *errWhere) (ok bool) {
 	f, isFunc := goja.AssertFunction(p.vm.GlobalObject().Get("__report"))
 	if !isFunc {
 		return false
@@ -317,7 +363,15 @@ func (p *Page) report(v goja.Value) (ok bool) {
 			ok = false
 		}
 	}()
-	_, err := f(goja.Undefined(), v)
+	at := goja.Undefined()
+	if where != nil {
+		o := p.vm.NewObject()
+		o.Set("filename", where.file)
+		o.Set("lineno", where.line)
+		o.Set("colno", where.col)
+		at = o
+	}
+	_, err := f(goja.Undefined(), v, goja.Undefined(), at)
 	return err == nil
 }
 
@@ -378,6 +432,9 @@ func nodeKind(n *html.Node) string {
 	switch n.Type {
 	case html.ElementNode:
 		if n.Namespace == "svg" {
+			if n.Data == "script" {
+				return "svgscript"
+			}
 			return "svg"
 		}
 		if n.Namespace == nsXHTML {

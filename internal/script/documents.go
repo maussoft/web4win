@@ -627,14 +627,27 @@ func (p *Page) loadFrame(el *html.Node) {
 	}
 	if u == "" {
 		if !isObject {
-			// about:blank and srcdoc load at once, but load fires later.
+			// about:blank and srcdoc load at once, but load fires later; a
+			// srcdoc document delays the load event of the page.
+			delay := hasSrcdoc && !p.docs.fired
+			if delay {
+				p.docs.loading++
+			}
 			p.post(func() {
 				if f.gen == gen {
 					if hasSrcdoc {
-						p.runFrameScripts(f.doc, func() { p.Dispatch(el, "load", nil) })
+						p.runFrameScripts(f.doc, func() {
+							p.Dispatch(el, "load", nil)
+							if delay {
+								p.frameDone()
+							}
+						})
 						return
 					}
 					p.Dispatch(el, "load", nil)
+				}
+				if delay {
+					p.frameDone()
 				}
 			})
 		}
@@ -852,9 +865,9 @@ func (p *Page) runFrameScripts(root *html.Node, then func()) {
 			if c.Type != html.ElementNode {
 				continue
 			}
-			if c.DataAtom == atom.Script && c.Namespace == "" {
+			if isScript(c) {
 				if j := p.job(c, false); j != nil {
-					if src := attrVal(c, "src"); src != "" {
+					if src := scriptSrc(c); src != "" {
 						j.src = p.resolveIn(c, src)
 					}
 					jobs = append(jobs, j)
