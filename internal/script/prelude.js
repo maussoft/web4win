@@ -6802,8 +6802,35 @@
   // The elements by id, and some by name, as globals: they are on an
   // object between the window and Object.prototype, so that what scripts
   // declare comes first. Go sets them before scripts run.
-  const namedProps = Object.create(Object.getPrototypeOf(g));
+  // Window is the interface of the window, whose prototype comes after
+  // them.
+  function Window() {
+    throw new TypeError('Illegal constructor');
+  }
+  Window.prototype = Object.create(Object.getPrototypeOf(g));
+  Object.defineProperty(Window.prototype, 'constructor', { value: Window, writable: true, configurable: true });
+  Object.defineProperty(Window.prototype, Symbol.toStringTag, { value: 'Window', configurable: true });
+  hidden(g, 'Window', Window);
+  const namedProps = Object.create(Window.prototype);
   Object.setPrototypeOf(g, namedProps);
+  // The windows of the frames of the document are the window's indexed
+  // properties, n of them.
+  let frameCount = 0;
+  hidden(g, '__frames', (n) => {
+    for (let i = n; i < frameCount; i++) delete g[i];
+    for (let i = frameCount; i < n; i++) {
+      Object.defineProperty(g, String(i), {
+        get: () => {
+          const f = document.querySelectorAll('iframe, frame')[i];
+          return f ? f.contentWindow : undefined;
+        },
+        configurable: true,
+        enumerable: true,
+      });
+    }
+    frameCount = n;
+  });
+  Object.defineProperty(g, 'length', { get: () => frameCount, set: (v) => Object.defineProperty(g, 'length', { value: v, writable: true, configurable: true, enumerable: true }), configurable: true, enumerable: true });
   hidden(g, '__named', (keys, els) => {
     for (const k of Object.getOwnPropertyNames(namedProps)) delete namedProps[k];
     for (let i = 0; i < keys.length; i++) {
