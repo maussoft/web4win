@@ -30,6 +30,11 @@ import (
 type documents struct {
 	info  map[*html.Node]*subdoc    // by their root
 	owner map[*html.Node]*html.Node // the document of nodes that are not of the page's
+	// realm has the documents of a realm other than the page's, see the
+	// realms of the prelude, and born the document that a node not wrapped
+	// yet was made in, when it was adopted into one of another realm since.
+	realm map[*html.Node]bool
+	born  map[*html.Node]*html.Node
 	// frames are the iframe and object elements that have a document or
 	// load one.
 	frames  map[*html.Node]*frame
@@ -154,6 +159,16 @@ func (p *Page) setOwner(n, doc *html.Node) {
 	}
 	var walk func(x *html.Node)
 	walk = func(x *html.Node) {
+		if old := p.docs.owner[x]; old != nil && old != doc && (p.docs.realm[old] || p.docs.realm[doc]) && p.wrappers[x] == nil {
+			// Its realm is that of the document it was made in, see
+			// __make.
+			if _, ok := p.docs.born[x]; !ok {
+				if p.docs.born == nil {
+					p.docs.born = map[*html.Node]*html.Node{}
+				}
+				p.docs.born[x] = old
+			}
+		}
 		if doc == p.doc.Root {
 			delete(p.docs.owner, x)
 		} else {
@@ -278,6 +293,65 @@ func (p *Page) installDocuments(n *goja.Object) {
 		}
 		return vm.ToValue("")
 	})
+	// The frames of a document whose windows are its window[i], in tree
+	// order: iframe and frame elements, and objects that show a document.
+	set("frameEls", func(c goja.FunctionCall) goja.Value {
+		var out []any
+		var walk func(x *html.Node)
+		walk = func(x *html.Node) {
+			for k := x.FirstChild; k != nil; k = k.NextSibling {
+				if k.Type != html.ElementNode || k.DataAtom == atom.Template && k.Namespace == "" {
+					continue
+				}
+				if k.Namespace == "" {
+					switch k.DataAtom {
+					case atom.Iframe, atom.Frame:
+						out = append(out, p.wrap(k))
+					case atom.Object:
+						if f := p.docs.frames[k]; f != nil && f.doc != nil {
+							out = append(out, p.wrap(k))
+						}
+					}
+				}
+				walk(k)
+			}
+		}
+		walk(must(c, 0))
+		return vm.NewArray(out...)
+	})
+	// A document is of a realm other than the page's.
+	set("realmDoc", func(c goja.FunctionCall) goja.Value {
+		if p.docs.realm == nil {
+			p.docs.realm = map[*html.Node]bool{}
+		}
+		p.docs.realm[must(c, 0)] = true
+		return goja.Undefined()
+	})
+	// The document that a node is made in: its own, unless it was adopted
+	// before it was wrapped.
+	set("bornIn", func(c goja.FunctionCall) goja.Value {
+		x := must(c, 0)
+		if d := p.docs.born[x]; d != nil {
+			return p.wrap(d)
+		}
+		if p.isDocument(x) {
+			return goja.Null()
+		}
+		return p.wrap(p.docOf(x))
+	})
+	// Whether the document of a node is fully active: the page's, or that
+	// of a frame of a fully active document. It is null for a document
+	// that no frame shows.
+	set("docActive", func(c goja.FunctionCall) goja.Value {
+		d := p.docOf(must(c, 0))
+		if d == p.doc.Root {
+			return vm.ToValue(true)
+		}
+		if info := p.docs.info[d]; info == nil || info.frame == nil {
+			return goja.Null()
+		}
+		return vm.ToValue(p.inFrameDoc(d))
+	})
 	set("owner", func(c goja.FunctionCall) goja.Value {
 		x := must(c, 0)
 		if p.isDocument(x) {
@@ -391,6 +465,29 @@ func (p *Page) installDocuments(n *goja.Object) {
 // connected reports whether n is in the page or another document.
 func (p *Page) connected(n *html.Node) bool {
 	return p.isDocument(p.shadowIncludingRoot(n))
+}
+
+// inFrameDoc reports whether n is in the document of a frame that is in
+// the page, or in that of a frame of such a document: there frames load.
+func (p *Page) inFrameDoc(n *html.Node) bool {
+	for i := 0; i < 64; i++ {
+		root := n
+		for root.Parent != nil {
+			root = root.Parent
+		}
+		if root == p.doc.Root {
+			return i > 0
+		}
+		d := p.docs.info[root]
+		if d == nil || d.frame == nil {
+			return false
+		}
+		if f := p.docs.frames[d.frame]; f == nil || f.doc != root {
+			return false
+		}
+		n = d.frame
+	}
+	return false
 }
 
 // frameSize returns the size of the viewport of a document, that of the
@@ -915,9 +1012,26 @@ func (p *Page) runFrameScripts(root *html.Node, then func()) {
 	advance()
 }
 
+// hasLoadHandler reports whether the body of a document has an onload
+// attribute, a handler of its window.
+func hasLoadHandler(root *html.Node) bool {
+	b := bodyOf(root)
+	if b == nil {
+		return false
+	}
+	_, ok := attrValOK(b, "onload")
+	return ok
+}
+
 // frameParsed fires DOMContentLoaded and load at the document of a frame
 // and its window once its scripts ran, then calls then.
 func (p *Page) frameParsed(root *html.Node, then func()) {
+	if p.wrappers[root] == nil && !hasLoadHandler(root) {
+		// No script can hear of it: its window is not made, see the
+		// realms of the prelude.
+		then()
+		return
+	}
 	p.Dispatch(root, "DOMContentLoaded", map[string]any{"bubbles": true})
 	p.run("load event", func() error {
 		w := p.vm.Get("__frameWindow")

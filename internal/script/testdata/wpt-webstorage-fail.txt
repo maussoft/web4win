@@ -2,10 +2,10 @@
 webstorage/event_local_window_open_oldvalue.html
 webstorage/event_session_window_open_scope.html
 webstorage/localstorage-about-blank-3P-iframe-opens-3P-window.partitioned.html
-webstorage/localstorage-basic-partitioned.sub.html
+webstorage/localstorage-basic-partitioned.sub.html: Simple test for partitioned localStorage
 webstorage/localstorage-cross-origin-iframe.https.window.html: LocalStorage should be accessible on both same_origin and cross_origin iframes
 webstorage/localstorage-share-data-unrelated-origins.html
-webstorage/sessionStorage-basic-partitioned.sub.html
+webstorage/sessionStorage-basic-partitioned.sub.html: Simple test for partitioned sessionStorage
 webstorage/storage_local_window_open.window.html
 webstorage/storage_session_window_noopener.window.html: A new noopener window to make sure there is a not copy of the previous window's sessionStorage
 webstorage/storage_session_window_open.window.html

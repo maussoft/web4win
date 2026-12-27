@@ -1445,12 +1445,13 @@ func (p *Page) childrenChanged(n *html.Node) {
 func (p *Page) adopted(kids []*html.Node) {
 	p.adoptKids(kids)
 	for _, k := range kids {
-		if !p.inDocument(k) {
+		main := p.inDocument(k)
+		if !main && !p.inFrameDoc(k) {
 			continue
 		}
 		var walk func(x *html.Node)
 		walk = func(x *html.Node) {
-			if isScript(x) && p.moving == 0 {
+			if main && isScript(x) && p.moving == 0 {
 				p.inserted(x)
 			}
 			if x.Type == html.ElementNode && x.DataAtom == atom.Style && x.Namespace == "" {

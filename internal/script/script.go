@@ -174,7 +174,7 @@ type Page struct {
 	ignoreWrites  map[*html.Node]int // by document
 	throwOnWrite  map[*html.Node]int // by document, while the parser makes a custom element
 	session       *store
-	storagePart   string // the partition of localStorage, see localStore
+	storagePart   string    // the partition of localStorage, see localStore
 	docs          documents // the other documents, see documents.go
 	shadow        shadowState
 
@@ -424,6 +424,9 @@ func (p *Page) wrap(n *html.Node) goja.Value {
 	}
 	o := v.ToObject(p.vm)
 	p.wrappers[n] = o
+	if p.docs.born != nil {
+		delete(p.docs.born, n)
+	}
 	return o
 }
 

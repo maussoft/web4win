@@ -100,7 +100,6 @@ custom-elements/connected-callbacks.html: Inserting an ancestor of custom elemen
 custom-elements/connected-callbacks.html: Inserting a custom element into a shadow tree in an HTML document fetched by XHR must enqueue and invoke connectedCallback
 custom-elements/connected-callbacks.html: Inserting the shadow host of a custom element into an HTML document fetched by XHR must enqueue and invoke connectedCallback
 custom-elements/connected-callbacks.html: Inserting a custom element into a detached shadow tree that belongs to an HTML document fetched by XHR must not enqueue and invoke connectedCallback
-custom-elements/cross-realm-callback-report-exception.html
 custom-elements/disconnected-callbacks.html: Removing the shadow host of a custom element from athe document must enqueue and invoke disconnectedCallback
 custom-elements/disconnected-callbacks.html: Removing the shadow host of a custom element from athe document of the template elements must enqueue and invoke disconnectedCallback
 custom-elements/disconnected-callbacks.html: Removing the shadow host of a custom element from aa new document must enqueue and invoke disconnectedCallback
