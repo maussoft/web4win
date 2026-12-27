@@ -1,9 +1,7 @@
 # The testharness.js tests of css/cssom in the Web Platform Tests that fail, see runWPT.
 css/cssom/CSSFontFeatureValuesRule.html
 css/cssom/CSSStyleSheet-constructable-disallow-import.tentative.html
-css/cssom/CSSStyleSheet-constructable-invalidation.html: mutating constructed CSSStyleSheet applied to shadowdom invalidates styles
 css/cssom/CSSStyleSheet-constructable-invalidation.html: mutating dependent constructed CSSStyleSheet applied to shadowdom invalidates styles
-css/cssom/CSSStyleSheet-constructable-replace-cssRules.html
 css/cssom/CSSStyleSheet-modify-after-removal.html: Modify constructed sheet from removed iframe
 css/cssom/HTMLLinkElement-disabled-001.html
 css/cssom/HTMLLinkElement-disabled-002.html
@@ -14,17 +12,8 @@ css/cssom/HTMLLinkElement-disabled-006.html
 css/cssom/HTMLLinkElement-disabled-007.html
 css/cssom/HTMLLinkElement-load-event-002.html
 css/cssom/HTMLLinkElement-load-event.html: Link element load event doesn't block the parser.
-css/cssom/adoptedstylesheets-cascade-order.html: Reordering shadowRoot.adoptedStyleSheets updates cascade order
-css/cssom/adoptedstylesheets-cascade-order.html: Reordering a shadowRoot.adoptedStyleSheets suffix after a replacement updates cascade order
-css/cssom/adoptedstylesheets-cascade-order.html: Rotating shadowRoot.adoptedStyleSheets updates cascade order
-css/cssom/adoptedstylesheets-observablearray-removal.html: Document: modifying a sheet still applies after popping its duplicate
-css/cssom/adoptedstylesheets-observablearray-removal.html: ShadowRoot: setting length to 0 removes the adopted styles
-css/cssom/adoptedstylesheets-observablearray-removal.html: ShadowRoot: shrinking length removes the truncated styles
-css/cssom/adoptedstylesheets-observablearray-removal.html: ShadowRoot: modifying a sheet still applies after popping its duplicate
-css/cssom/adoptedstylesheets-observablearray-removal.html: ShadowRoot: modifying a sheet still applies after truncating its duplicate
-css/cssom/adoptedstylesheets-observablearray-removal.html: ShadowRoot: modifying a sheet still applies after overwriting its duplicate
-css/cssom/adoptedstylesheets-observablearray-removal.html: ShadowRoot: modifying a sheet still applies after reassigning the array with it
-css/cssom/adoptedstylesheets-observablearray.html
+css/cssom/adoptedstylesheets-observablearray.html: adoptedStyleSheets should not expose its backing object via prototype
+css/cssom/adoptedstylesheets-observablearray.html: adoptedStyleSheets defineProperty should reject accessors that become non-callable during descriptor conversion
 css/cssom/base-uri.html: KeyframeEffect constructor
 css/cssom/base-uri.html: KeyframeEffect.setKeyframes
 css/cssom/caretPositionFromPoint-audioVideo.html
@@ -304,78 +293,6 @@ css/cssom/getComputedStyle-insets-grid.html
 css/cssom/getComputedStyle-insets-relpos-block-in-inline.html
 css/cssom/getComputedStyle-insets-relpos-inline-002.html
 css/cssom/getComputedStyle-insets-relpos-inline.html
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: horizontal-tb ltr inside horizontal-tb ltr - Percentages are absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: horizontal-tb ltr inside horizontal-tb ltr - calc() is absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: horizontal-tb ltr inside horizontal-tb rtl - Percentages are absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: horizontal-tb ltr inside horizontal-tb rtl - calc() is absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: horizontal-tb ltr inside vertical-lr ltr - Percentages are absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: horizontal-tb ltr inside vertical-lr ltr - calc() is absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: horizontal-tb ltr inside vertical-lr rtl - Percentages are absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: horizontal-tb ltr inside vertical-lr rtl - calc() is absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: horizontal-tb ltr inside vertical-rl ltr - Percentages are absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: horizontal-tb ltr inside vertical-rl ltr - calc() is absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: horizontal-tb ltr inside vertical-rl rtl - Percentages are absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: horizontal-tb ltr inside vertical-rl rtl - calc() is absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: horizontal-tb rtl inside horizontal-tb ltr - Percentages are absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: horizontal-tb rtl inside horizontal-tb ltr - calc() is absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: horizontal-tb rtl inside horizontal-tb rtl - Percentages are absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: horizontal-tb rtl inside horizontal-tb rtl - calc() is absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: horizontal-tb rtl inside vertical-lr ltr - Percentages are absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: horizontal-tb rtl inside vertical-lr ltr - calc() is absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: horizontal-tb rtl inside vertical-lr rtl - Percentages are absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: horizontal-tb rtl inside vertical-lr rtl - calc() is absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: horizontal-tb rtl inside vertical-rl ltr - Percentages are absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: horizontal-tb rtl inside vertical-rl ltr - calc() is absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: horizontal-tb rtl inside vertical-rl rtl - Percentages are absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: horizontal-tb rtl inside vertical-rl rtl - calc() is absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: vertical-lr ltr inside horizontal-tb ltr - Percentages are absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: vertical-lr ltr inside horizontal-tb ltr - calc() is absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: vertical-lr ltr inside horizontal-tb rtl - Percentages are absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: vertical-lr ltr inside horizontal-tb rtl - calc() is absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: vertical-lr ltr inside vertical-lr ltr - Percentages are absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: vertical-lr ltr inside vertical-lr ltr - calc() is absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: vertical-lr ltr inside vertical-lr rtl - Percentages are absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: vertical-lr ltr inside vertical-lr rtl - calc() is absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: vertical-lr ltr inside vertical-rl ltr - Percentages are absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: vertical-lr ltr inside vertical-rl ltr - calc() is absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: vertical-lr ltr inside vertical-rl rtl - Percentages are absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: vertical-lr ltr inside vertical-rl rtl - calc() is absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: vertical-lr rtl inside horizontal-tb ltr - Percentages are absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: vertical-lr rtl inside horizontal-tb ltr - calc() is absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: vertical-lr rtl inside horizontal-tb rtl - Percentages are absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: vertical-lr rtl inside horizontal-tb rtl - calc() is absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: vertical-lr rtl inside vertical-lr ltr - Percentages are absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: vertical-lr rtl inside vertical-lr ltr - calc() is absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: vertical-lr rtl inside vertical-lr rtl - Percentages are absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: vertical-lr rtl inside vertical-lr rtl - calc() is absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: vertical-lr rtl inside vertical-rl ltr - Percentages are absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: vertical-lr rtl inside vertical-rl ltr - calc() is absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: vertical-lr rtl inside vertical-rl rtl - Percentages are absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: vertical-lr rtl inside vertical-rl rtl - calc() is absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: vertical-rl ltr inside horizontal-tb ltr - Percentages are absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: vertical-rl ltr inside horizontal-tb ltr - calc() is absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: vertical-rl ltr inside horizontal-tb rtl - Percentages are absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: vertical-rl ltr inside horizontal-tb rtl - calc() is absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: vertical-rl ltr inside vertical-lr ltr - Percentages are absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: vertical-rl ltr inside vertical-lr ltr - calc() is absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: vertical-rl ltr inside vertical-lr rtl - Percentages are absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: vertical-rl ltr inside vertical-lr rtl - calc() is absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: vertical-rl ltr inside vertical-rl ltr - Percentages are absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: vertical-rl ltr inside vertical-rl ltr - calc() is absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: vertical-rl ltr inside vertical-rl rtl - Percentages are absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: vertical-rl ltr inside vertical-rl rtl - calc() is absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: vertical-rl rtl inside horizontal-tb ltr - Percentages are absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: vertical-rl rtl inside horizontal-tb ltr - calc() is absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: vertical-rl rtl inside horizontal-tb rtl - Percentages are absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: vertical-rl rtl inside horizontal-tb rtl - calc() is absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: vertical-rl rtl inside vertical-lr ltr - Percentages are absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: vertical-rl rtl inside vertical-lr ltr - calc() is absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: vertical-rl rtl inside vertical-lr rtl - Percentages are absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: vertical-rl rtl inside vertical-lr rtl - calc() is absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: vertical-rl rtl inside vertical-rl ltr - Percentages are absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: vertical-rl rtl inside vertical-rl ltr - calc() is absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: vertical-rl rtl inside vertical-rl rtl - Percentages are absolutized into pixels
-css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html: vertical-rl rtl inside vertical-rl rtl - calc() is absolutized into pixels
 css/cssom/getComputedStyle-line-height.html: line-height: 1
 css/cssom/getComputedStyle-logical-enumeration.html: Logical properties in enumeration of computed style
 css/cssom/getComputedStyle-math-function-percentage.html: getComputedStyle() returns computed value for width: calc(100% - 1rem)
@@ -388,37 +305,27 @@ css/cssom/getComputedStyle-math-function-percentage.html: getComputedStyle() ret
 css/cssom/getComputedStyle-math-function-percentage.html: getComputedStyle() preserves the case of line names around a math function
 css/cssom/getComputedStyle-pointerEvents.html: Parent element returns the directly specified value for pointerEvents
 css/cssom/getComputedStyle-pointerEvents.html: Child element inherits the pointerEvents value from its parent
-css/cssom/getComputedStyle-pseudo-checkmark.html: Resolution of width is correct when pseudo-element argument is ignored (due to no colon)
 css/cssom/getComputedStyle-pseudo-checkmark.html: Resolution of width is correct for pseudo-element (due to double-colon)
-css/cssom/getComputedStyle-pseudo-picker-icon.html: Resolution of width is correct when pseudo-element argument is ignored (due to no colon)
-css/cssom/getComputedStyle-pseudo-picker-icon.html: Resolution of width is correct for pseudo-element (due to double-colon)
 css/cssom/getComputedStyle-pseudo-picker.html: ::picker(select) returns picker element style
 css/cssom/getComputedStyle-pseudo-picker.html: ::picker(select) on non-select element resolves the style
-css/cssom/getComputedStyle-pseudo-picker.html: ::picker(select) on non-select element with no rules resolves the style
 css/cssom/getComputedStyle-pseudo-with-argument.html: This pseudo-element should parse: ::highlight(name)
 css/cssom/getComputedStyle-pseudo-with-argument.html: This pseudo-element should parse: ::highlight(\nname
 css/cssom/getComputedStyle-pseudo-with-argument.html: This pseudo-element should parse: ::highlight(name
 css/cssom/getComputedStyle-pseudo-with-argument.html: This pseudo-element should parse: ::highlight( name
 css/cssom/getComputedStyle-pseudo-with-argument.html: This pseudo-element should parse: ::highlight( n\\61me )
-css/cssom/getComputedStyle-pseudo.html: Resolution of width is correct when pseudo-element argument is ignored (due to no colon)
 css/cssom/getComputedStyle-pseudo.html: Resolution of width is correct for ::before and ::after pseudo-elements (single-colon)
 css/cssom/getComputedStyle-pseudo.html: Resolution of width is correct for ::before and ::after pseudo-elements (double-colon)
 css/cssom/getComputedStyle-pseudo.html: Pseudo-elements can use the full range of CSS syntax
 css/cssom/getComputedStyle-pseudo.html: Resolution of width is correct for ::before and ::after pseudo-elements of display: contents elements
-css/cssom/getComputedStyle-pseudo.html: Unknown pseudo-elements
 css/cssom/getComputedStyle-pseudo.html: Unknown pseudo-element with a known identifier: backdrop
-css/cssom/getComputedStyle-pseudo.html: Unknown pseudo-element with a known identifier: file-selector-button
 css/cssom/getComputedStyle-pseudo.html: Unknown pseudo-element with a known identifier: grammar-error
 css/cssom/getComputedStyle-pseudo.html: Unknown pseudo-element with a known identifier: highlight(name)
-css/cssom/getComputedStyle-pseudo.html: Unknown pseudo-element with a known identifier: marker
-css/cssom/getComputedStyle-pseudo.html: Unknown pseudo-element with a known identifier: placeholder
 css/cssom/getComputedStyle-pseudo.html: Unknown pseudo-element with a known identifier: spelling-error
 css/cssom/getComputedStyle-pseudo.html: Unknown pseudo-element with a known identifier: view-transition
 css/cssom/getComputedStyle-pseudo.html: Unknown pseudo-element with a known identifier: view-transition-image-pair(name)
 css/cssom/getComputedStyle-pseudo.html: Unknown pseudo-element with a known identifier: view-transition-group(name)
 css/cssom/getComputedStyle-pseudo.html: Unknown pseudo-element with a known identifier: view-transition-old(name)
 css/cssom/getComputedStyle-pseudo.html: Unknown pseudo-element with a known identifier: view-transition-new(name)
-css/cssom/getComputedStyle-pseudo.html: ::file-selector-button resolves to the file input button element
 css/cssom/getComputedStyle-realm.html
 css/cssom/getComputedStyle-resolved-colors.html: The resolved value for 'border-block-end-color' is the used value
 css/cssom/getComputedStyle-resolved-colors.html: The resolved value for 'border-block-start-color' is the used value

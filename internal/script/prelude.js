@@ -1819,7 +1819,16 @@
     const cs = (x, q) => N.computed(x[H], '', q);
     const num = (x, q) => parseFloat(cs(x, q)) || 0;
     if (pos === 'relative' || pos === 'sticky') {
-      const parent = el.parentElement;
+      let parent = el.parentElement;
+      if (pos === 'sticky') {
+        // The nearest scrollport, else the viewport.
+        const scrolls = (a) => ['overflow-x', 'overflow-y'].some((q) => !/^(visible|clip)$/.test(cs(a, q) || 'visible'));
+        while (parent && !scrolls(parent)) parent = parent.parentElement;
+        if (!parent) {
+          const vp = N.viewport();
+          return { el: null, w: vp[0], h: vp[1] };
+        }
+      }
       if (!parent) return null;
       return { el: parent, w: parent.clientWidth - num(parent, 'padding-left') - num(parent, 'padding-right'), h: parent.clientHeight - num(parent, 'padding-top') - num(parent, 'padding-bottom'), content: true };
     }
@@ -1878,7 +1887,17 @@
     const vals = longs.map((l) => computedValue(s, l));
     return N.cssShorthandValue(p, vals);
   };
-  const computedOf = (el, pseudo) => newDeclaration({ computed: true, el, n: el[H], pseudo: pseudo === undefined || pseudo === null ? '' : String(pseudo) });
+  // computedPseudo returns the pseudo-element that the argument of
+  // getComputedStyle names: none without a colon, and one that no style
+  // has, "!", for a name it does not know.
+  const computedPseudo = (pseudo) => {
+    const p = pseudo === undefined || pseudo === null ? '' : String(pseudo);
+    if (!p.startsWith(':')) return '';
+    if (p.startsWith('::')) return '::' + p.slice(2).toLowerCase();
+    const name = p.slice(1).toLowerCase();
+    return /^(before|after|first-line|first-letter)$/.test(name) ? '::' + name : '!';
+  };
+  const computedOf = (el, pseudo) => newDeclaration({ computed: true, el, n: el[H], pseudo: computedPseudo(pseudo) });
 
   const datasetOf = (el) =>
     new Proxy(
@@ -8619,52 +8638,61 @@
     // adoptedStyleSheets: the constructed sheets of a document or shadow
     // root, which come after its other sheets.
     const adopted = new WeakMap();
-    let adoptedChanged = () => {
-      const texts = [];
-      const list = adopted.get(document) || [];
-      for (const sh of list) {
+    // The documents and shadow roots whose adopted sheets changed are
+    // given the text of their rules.
+    const adoptingRoots = new Set();
+    const adoptedSheets = (root) => {
+      const out = [];
+      for (const sh of adopted.get(adopted.get(root)) || []) {
+        if (!sh) continue;
         const s = ss(sh);
         if (s.disabled) continue;
         let t = sheetText(sh);
         if (s.media.length) t = '@media ' + s.media.mediaText + ' {\n' + t + '\n}';
-        texts.push(t);
+        out.push({ text: t, base: s.baseURL || '' });
       }
-      if (N.cssAdopted) N.cssAdopted(texts.join('\n'));
+      return out;
+    };
+    const adoptedChanged = (root) => {
+      for (const r of root ? [root] : adoptingRoots) N.cssAdopted(r[H], adoptedSheets(r));
+    };
+    const checkAdoptable = (v) => {
+      if (!(v instanceof CSSStyleSheet)) throw new TypeError('adoptedStyleSheets takes style sheets');
+      if (!ss(v).constructed) throw new DOMException('only constructed style sheets can be adopted', 'NotAllowedError');
     };
     const adoptedOf = (root) => {
       let a = adopted.get(root);
       if (!a) {
         const arr = [];
-        const check = (v) => {
-          if (!(v instanceof CSSStyleSheet) || !ss(v).constructed) throw new TypeError('adoptedStyleSheets takes constructed style sheets');
-        };
+        const check = checkAdoptable;
         a = new Proxy(arr, {
           set(o, k, v) {
             if (isIndex(k)) check(v);
             o[k] = v;
-            if (root === document) adoptedChanged();
+            adoptedChanged(root);
             return true;
           },
           deleteProperty(o, k) {
             delete o[k];
-            if (root === document) adoptedChanged();
+            adoptedChanged(root);
             return true;
           },
         });
         adopted.set(root, a);
         adopted.set(a, arr);
+        adoptingRoots.add(root);
       }
       return a;
     };
     const setAdopted = (root, v) => {
       if (v === null || typeof v !== 'object' || typeof v[Symbol.iterator] !== 'function') throw new TypeError('adoptedStyleSheets takes an array');
       const items = Array.from(v);
-      for (const x of items) if (!(x instanceof CSSStyleSheet) || !ss(x).constructed) throw new TypeError('adoptedStyleSheets takes constructed style sheets');
+      for (const x of items) checkAdoptable(x);
       const a = adoptedOf(root);
       const arr = adopted.get(a);
       arr.length = 0;
       arr.push(...items);
-      if (root === document) adoptedChanged();
+      adoptedChanged(root);
     };
     Object.defineProperty(Document.prototype, 'adoptedStyleSheets', {
       get() {
