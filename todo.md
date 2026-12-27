@@ -15,9 +15,11 @@ Each suite runs as its own test (`TestWPTCSS2`, `TestWPTSelectors` and so
 on) with its own list of known failures in
 `internal/raster/testdata/wpt-*-fail.txt`. Counts are of v0.1.38, those of css-inline and css-align of v0.1.40,
 those of css-nesting, mediaqueries and motion of v0.1.41, those of
-css-animations and css-shadow of v0.1.42.
+css-animations and css-shadow of v0.1.42, those that cross-origin tests
+changed (CSS2, css-values, css-images, filter-effects, masking, svg) of
+v0.1.44.
 
-- **css/CSS2**: 5814 of 5860 pass.
+- **css/CSS2**: 5815 of 5860 pass.
   - [x] XHTML, bidi, collapsing borders, outlines, floats, clearance and
     margin collapsing; `min-content` and `fit-content` widths; abspos
     static positions inside relatively positioned inlines, auto margins
@@ -30,7 +32,7 @@ css-animations and css-shadow of v0.1.42.
     test wants the grid narrower than the caption, as in CSS 2.1, where
     CSS Tables 3 makes the table as wide as the caption
   - [x] HTML in `<object>` (root-canvas-001), iframes
-  - [ ] cross-domain-iframe-paint-order (needs `{{hosts}}`)
+  - [x] cross-domain-iframe-paint-order (`{{hosts}}` filled in)
   - [x] floats in relatively positioned inlines, negative end margins
     of inlines in the fit of a line, new formatting contexts moved below
     floats they stick out into, col widths in max-content table widths,
@@ -188,7 +190,7 @@ css-animations and css-shadow of v0.1.42.
   - [x] vertical text: sides of underlines, emphasis marks, shadows
   - [ ] ruby-text-decoration-01, text-decoration-skip-spaces-001,
     text-shadow/dynamic-blur; ink skipping ignores upright characters
-- **css/css-values**: 170 of 177 pass.
+- **css/css-values**: 174 of 177 pass.
   - [x] calc() and the math functions, viewport and font units, `attr()`
     (also with namespace prefixes), `sibling-index()`, ex units of web
     fonts, the ic unit, ch of a zero-width 0
@@ -199,8 +201,8 @@ css-animations and css-shadow of v0.1.42.
     `cross-origin()` and `referrer-policy()` parsed
   - [x] ch and ic along vertical text, vi and vb by the writing mode
   - [ ] ch-unit-019 (ch is 0.5em when the first available font lacks "0",
-    where we measure the fallback font), scrollbars, and the url modifier
-    tests that need the WPT server's host substitution and CORS
+    where we measure the fallback font), scrollbars (the url modifier
+    tests pass with CORS and the hosts of the WPT server)
 - **css/css-color**: 303 of 309 pass.
   - [x] CSS Color 4 and 5 syntax, color spaces, `color-mix()`, relative
     colors, group opacity in the test renderer
@@ -455,7 +457,7 @@ css-animations and css-shadow of v0.1.42.
   - [ ] inline-size-bfc-floats (the container must be restyled at each
     width tried beside the floats), scroll-state(), vertical writing modes
   - [x] `@keyframes` in `@media` and `@supports`
-- **css/css-images**: 422 of 428 pass.
+- **css/css-images**: 426 of 428 pass.
   - [x] linear, radial and conic gradients, `image-set()`
   - [x] `object-fit` and `object-position` with SVG images (all
     `preserveAspectRatio` values, sharp at the used size), `object-view-box`
@@ -465,8 +467,8 @@ css-animations and css-shadow of v0.1.42.
     EXIF in JPEG and PNG (eXIf and ImageMagick zTXt), `image-rendering`
   - [x] per-element `color-scheme` for `light-dark()`, inside image
     markers on the first line
-  - [ ] `.sub` cross-origin tests (the runner does not substitute WPT
-    hosts), fallbacks-and-annotations004/005 (their references cannot match)
+  - [x] `.sub` cross-origin tests (CORS and the hosts of the WPT server)
+  - [ ] fallbacks-and-annotations004/005 (their references cannot match)
 - **css/filter-effects**: 313 of 328 pass.
   - [x] the `filter` functions, in the test painter and on GDI, as
     stacking contexts and containing blocks
@@ -485,7 +487,9 @@ css-animations and css-shadow of v0.1.42.
     feDisplacementMap does not displace by
   - [x] positioned inlines with group effects painted as one group with
     what is positioned in them, layers rounded to 8 bits
-  - [ ] cross-origin iframes (13), backdrop-filter-svg-foreignObject
+  - [ ] filter-url-cross-origin-iframe-007 (url() filters should leave
+    out the content of cross-origin frames), other cross-origin iframes
+    (12), backdrop-filter-svg-foreignObject
     (foreignObject is drawn into an image),
     backdrop-filter-reference-filter (its reference inverts in sRGB);
     on GDI glyphs reaching past the estimated bounds of a filtered group
@@ -505,7 +509,7 @@ css-animations and css-shadow of v0.1.42.
     their root (border-image-color-scheme)
   - [x] `offset-path` with shaped corners
   - [ ] the tentative side-shorthands-001/002
-- **css/css-masking**: 401 of 405 pass.
+- **css/css-masking**: 402 of 405 pass.
   - [x] `clip-path` with all basic shapes and reference boxes, `url()` to
     SVG `<clipPath>`; `mask` and its longhands with images, gradients and
     SVG `<mask>`, composite and mode; `clip: rect()`; in the test painter
@@ -550,7 +554,7 @@ css-animations and css-shadow of v0.1.42.
     on rt, which 99 text-emphasis references do not), ruby-justification-001
     (rtc as a plain inline), ruby-overhang-spaces-015/019 (font
     and subpixel), ruby-reflow-001-opaqueruby
-- **svg**: 562 of 581 pass.
+- **svg**: 563 of 581 pass.
   - [x] .svg tests as documents, CSS styling of inline SVG (selectors,
     var(), units, transforms, d:path()), `<use>`, symbol, switch, nested
     viewports, markers, paint-order, context-fill/-stroke,
@@ -811,7 +815,9 @@ Found while fixing the above, outside the reftests:
   customized built-ins, `:defined`, `:state()`, ElementInternals and
   form-associated elements), shadow roots attached by scripts (rendered,
   with slots and event retargeting), activation behavior in dispatch.
-  Open: form-associated values are not in real form submission, manual slot
+  Each same-origin frame has a realm of its own (copies of the
+  interface objects, made when a script first touches the frame).
+  Open: manual slot
   assignment, `slotchange`, `delegatesFocus`, scripts and iframes in
   shadow trees, goja's WeakMap slows down past 1e5 keys
   (weak.Make on each get), TransformStream and other streams, structuredClone,
@@ -884,9 +890,15 @@ Found while fixing the above, outside the reftests:
 - Linux release files: tar.gz and .deb for amd64 and arm64 from
   release.sh (`./release.sh linux` builds only those); the arm64 build
   has not been run.
-- The WPT runner does not fill in `{{hosts}}` and port templates of
-  `.sub` tests; doing it needs CORS checks in the loader first, or the
-  cross-origin negative tests of css-values load what they must not.
+- CORS in the loader (internal/fetch/cors.go): request modes and
+  credentials, preflights with a cache, filtered responses, crossorigin
+  on img, link, script and SVG image, fonts as CORS requests, tainted
+  canvases and CSSOM origin-clean. Both WPT runners use internal/wpt,
+  a server on two ports for web-platform.test and its subdomains with
+  the templates, `.headers` and pipes of wptserve. Open: https ports,
+  most `.py` handlers (answered 501), header values with control bytes
+  (net/http rejects them), postMessage between frames, workers, blob:
+  URLs.
 - Web fonts that GDI refuses now fall back to the next families of the
   list; not yet checked on real Windows whether GDI refuses any (seen on
   maussoft.com, not reproduced under Wine).
@@ -903,8 +915,8 @@ All the reftest suites planned so far run.
   `testharnessreport.js` that hands the results to the runner. The lists
   in internal/script/testdata name a failing subtest as `path: name`, or
   only the path when the harness fails or all its subtests do.
-  - [x] `dom/nodes`: 313 of 402 files, 15887 of 16237 subtests pass.
-    `dom/events`: 72 of 206 files, 619 of 884 subtests pass. Done:
+  - [x] `dom/nodes`: 331 of 402 files, 15915 of 16238 subtests pass.
+    `dom/events`: 101 of 206 files, 667 of 884 subtests pass. Done:
     `attachShadow`, activation behavior, the interface of each HTML
     element, namespace prefixes in selectors, `compareDocumentPosition`,
     event handler attributes, `moveBefore` (as a removal and an
@@ -912,9 +924,11 @@ All the reftest suites planned so far run.
     copy of the x/net/html parser, which also keeps character references
     in comments) with their pseudo-attributes, event dispatch by the
     event-path algorithm of the DOM standard, namespaced attributes kept
-    apart from null-namespace ones, TouchEvent. Left: what `moveBefore`
-    should preserve, `[*|TiTlE]` in XHTML, CSS animation and transition
-    events, a realm per frame, constraint validation (`checkValidity()`),
+    apart from null-namespace ones, TouchEvent, a realm per frame,
+    constraint validation. Left: what `moveBefore` should preserve,
+    `[*|TiTlE]` in XHTML, CSS animation and transition events (several
+    moveBefore tests wait for `transitionstart`), postMessage between
+    frames,
     the 162 xml-parser PI subtests (a PI without a root element is not
     well-formed), relatedTarget.window.html "Retarget a shadow-tree
     relatedTarget" (against the spec and the same file's early-return
@@ -923,24 +937,23 @@ All the reftest suites planned so far run.
   - [x] `dom/collections`: 12 of 12 files, 60 of 60 subtests.
     `dom/traversal`: 16 of 18 files, 1604 of 1610. `dom/ranges`: 44 of 69
     files, 44473 of 44710 (left: clonable shadow roots in cloneContents,
-    frames with their own realm, the tentative OpaqueRange and
-    `Range.expand`, StaticRange-constructor). `dom/abort`: 5 of 6 files,
-    36 of 37 (frame detach)
-  - [x] `domparsing`: 38 of 98 files, 638 of 2684 subtests. Own XML
+    the tentative OpaqueRange and `Range.expand`, StaticRange-constructor).
+    `dom/abort`: 6 of 6 files, 37 of 37
+  - [x] `domparsing`: 43 of 98 files, 774 of 2684 subtests. Own XML
     parser (CDATA, PIs, doctype entities, well-formedness errors), HTML
     and XML serialization as the specs say, DOMParser, innerHTML and
     friends in XML documents, the `setHTMLUnsafe` family. Left: the
     streaming `stream*` APIs (about 40 files), the Sanitizer API
     (setHTML and the safe positional methods), Trusted Types, force-async
-    fragment scripts, a realm per frame
-  - [x] `html/webappapis/timers`: 14 of 17 files, 23 of 24 (a nesting
+    fragment scripts
+  - [x] `html/webappapis/timers`: 17 of 17 files, 26 of 26 (a nesting
     test under 4 ms is flaky and listed). `atob`: 1 of 1, 380 of 380.
-    `microtask-queuing`: 3 of 4, 8 of 8 (cross-realm left)
-  - [x] `custom-elements`: 108 of 222 files, 3999 of 4839 subtests. The
+    `microtask-queuing`: 4 of 4, 9 of 9
+  - [x] `custom-elements`: 112 of 222 files, 4087 of 4839 subtests. The
     parser now constructs custom elements as it inserts them. Left:
     scoped registries,
     errors reported to the definition's window, `connectedMoveCallback`
-    called by moveBefore, form-associated values in submission and focus,
+    called by moveBefore, focus of form-associated elements,
     computed accessible names
   - [x] `url`: 46 of 50 files, 10186 of 10196 subtests, with our own WHATWG
     URL parser (internal/weburl). Left: 7 IdnaTestV2 cases that x/net's
@@ -952,40 +965,71 @@ All the reftest suites planned so far run.
     TextEncoderStream, UTF-8 sniffing of undeclared documents (kept on
     purpose), GB18030 tables beyond what WPT checks, scripts without a
     charset decoded as UTF-8
-  - [x] `html/webappapis/dynamic-markup-insertion`: 112 of 165 files, 224
-    of 370 subtests. Pages with scripts are parsed again by a streaming
+  - [x] `html/webappapis/dynamic-markup-insertion`: 113 of 165 files, 229
+    of 369 subtests. Pages with scripts are parsed again by a streaming
     parser (internal/htmlparse, a copy of x/net/html's with insertion
     points) that stops after each `</script>`: document.write, writeln,
     open and close as the standard says, parser-blocking, deferred and
     async scripts, DOMContentLoaded at the end of the parse, frames
     loaded as the parser inserts them. Left: module scripts in frames,
     window.open with an opener, navigation, history, reload and
-    window.stop, a realm per frame, limited-quirks rendering, the
+    window.stop, limited-quirks rendering, the
     annotation-xml fragment bug, history-state (frames share one history,
     flaky by order)
-  - [x] `css/cssom`: 176 of 271 files, 3487 of 3938 subtests. CSSOM backed
+  - [x] `css/cssom`: 183 of 271 files, 3718 of 3938 subtests. CSSOM backed
     by the engine's parser (internal/css/om*.go): style sheets and rule
     trees, insertRule and friends kept as overrides of the `<style>` text,
     declaration blocks with shorthands, serialization of values, selectors
     and media lists, adopted sheets (also in shadow trees), CSS.supports
-    and CSS.escape. Left: layout-dependent tests (insets, caret positions),
+    and CSS.escape, origin-clean sheets. Left: caret positions,
     styles of `::highlight()`, `::backdrop` and other pseudo-elements,
-    alternate sheet sets and the origin-clean check, shorthands not yet
+    alternate sheet sets, shorthands not yet
     expanded (font, font-variant, background), @page property access
   - [x] `webstorage`: 43 of 54 files, 1282 of 1293 subtests. Storage per
     window with named properties, quota errors and `storage` events to
     the other windows. Left: window.open, BroadcastChannel, the
-    partitioned and cross-origin tests (need the WPT server)
+    partitioned tests (need postMessage between frames)
   - [x] `uievents`: 17 of 18 files, 278 of 284 subtests, without the 57
     files that need testdriver.js (skipped). The UI event interfaces with
     their attributes, conversions and init methods, `window[i]` and
     `length` for frames. Left: a testdriver vendor (click, send_keys,
     action sequences), `offsetX`/`offsetY`, cross-origin frames
-  - [ ] `html/semantics/forms`, `html/semantics/scripting-1/the-script-element`
-  - [ ] `css/cssom-view`
-  - [ ] `xhr`, `fetch/api/headers`, `cookies`: these need the WPT server
-    (`wpt serve`) for their `.py` handlers and host names, so they wait
-    for the `{{hosts}}` substitution and CORS checks in the loader
+  - [x] `html/semantics/forms`: 295 of 420 files, 4454 of 5215 subtests
+    (internal/script/forms.js). Constraint validation (patterns by RE2),
+    the input type state machine and value sanitization, valueAsNumber
+    and valueAsDate, stepUp/stepDown, selection of text controls, form
+    owners, form.elements and RadioNodeList, the option list of the
+    customizable select, the entry list and formdata event, FormData with
+    files, multipart/form-data and text/plain submissions posted into
+    target frames; checkedness and selectedness kept as state. Left: the
+    form element pointer of the parser, most of customizable-select,
+    label activation, submission from detached or navigated frames, the
+    v-flag pattern syntax. form-double-submit* and
+    input-untrusted-key-event are flaky and listed
+  - [x] `html/semantics/scripting-1/the-script-element`: 327 of 408 files,
+    1778 of 1979 subtests (moving-between-documents, 56 files, is skipped:
+    it needs frames that parse as the response streams in). Script types
+    and `language`, force-async and insertion order, scripts delaying the
+    load event, charset and integrity, `<svg:script>`, module MIME, status
+    and integrity checks, JSON, CSS and text modules, linking errors
+    (internal/script/link.go). Left: `import()` in eval and Function
+    (goja), `javascript:` URLs, blob URLs, workers, TDZ in module cycles
+  - [x] `css/cssom-view`: 154 of 234 files, 1907 of 2271 subtests, without
+    the testdriver files. Script tests are laid out at 800x600 with Ahem
+    (internal/script/wpt_layout_test.go); getBoundingClientRect and
+    getClientRects, offset/client/scroll sizes, scrolling with options,
+    scroll-margin and scroll-padding, smooth scrolling, scroll and
+    scrollend events, elementFromPoint, MediaQueryList change events.
+    Left: getBoxQuads and convert*FromNode, caretPositionFromPoint, range
+    rects of text, subpixel scroll and offset values, hit testing of image
+    maps, SVG and pseudo-elements
+  - [x] `xhr`: 222 of 301 files, 1025 of 1153 subtests (57 files with
+    `.py` handlers not written in Go are skipped). XMLHttpRequest rewritten
+    to its standard on the CORS loader. Left: workers, postMessage between
+    frames, ProgressEvent details, overrideMimeType edge cases
+  - [x] `fetch/api/headers`: 12 of 14 files, 239 of 293 subtests (the rest
+    are header values with control bytes, which net/http rejects)
+  - [ ] `cookies`, the rest of `fetch`
 - **test262**: mostly tests goja, which runs it upstream (`tc39_test.go`),
   so use it to tell goja bugs from our own rather than as a suite of our
   own. Gaps inherited from goja: async generators, modules and dynamic
