@@ -433,12 +433,7 @@ dom/nodes/moveBefore/form-associated-custom-element-reset.html: Moving an ancest
 dom/nodes/moveBefore/form-associated-custom-element-reset.html: Moving a custom control without an ID across a shadow boundary resets its form owner
 dom/nodes/moveBefore/fullscreen-preserve.html: Document#fullscreenElement
 dom/nodes/moveBefore/hover-style-update.html
-dom/nodes/moveBefore/iframe-document-preserve.window.html: moveBefore(): about:blank iframe's document is preserved
-dom/nodes/moveBefore/iframe-document-preserve.window.html: moveBefore(): cross-origin iframe is preserved: remove new parent
-dom/nodes/moveBefore/iframe-document-preserve.window.html: moveBefore(): cross-origin iframe is preserved: remove self
-dom/nodes/moveBefore/iframe-document-preserve.window.html: moveBefore(): cross-origin iframe is preserved: remove self via replaceChildren()
-dom/nodes/moveBefore/iframe-document-preserve.window.html: moveBefore(): cross-origin iframe is preserved: remove self via innerHTML
-dom/nodes/moveBefore/iframe-document-preserve.window.html: window.frames ordering does not change due to moveBefore()
+dom/nodes/moveBefore/iframe-document-preserve.window.html
 dom/nodes/moveBefore/listed-form-element-reset.html: Moving a non-form ID match updates form owners in a shadow tree
 dom/nodes/moveBefore/listed-form-element-reset.html: Moving an ancestor of an ID match across a shadow boundary updates form owners in both trees
 dom/nodes/moveBefore/listed-form-element-reset.html: Moving an input without an ID across a shadow boundary resets its form owner
