@@ -110,6 +110,14 @@ func init() {
 	}
 	wptPy[d+"module/dynamic-import/beta/redirect.py"] = redirect
 	wptPy["/common/redirect.py"] = redirect
+	// An empty response, after a delay.
+	wptPy["/common/slow.py"] = func(w http.ResponseWriter, r *http.Request) {
+		ms, err := strconv.ParseFloat(wptQuery(r).Get("delay"), 64)
+		if err != nil {
+			ms = 2000
+		}
+		time.Sleep(time.Duration(ms * float64(time.Millisecond)))
+	}
 	// A module that fails the first time, or always, counting requests.
 	wptPy[d+"module-fetch-tester.py"] = func(w http.ResponseWriter, r *http.Request) {
 		q := wptQuery(r)

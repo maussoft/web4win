@@ -431,7 +431,9 @@ func (p *Page) runModule(m *module, finish func(error)) {
 				// A constructed style sheet with the text.
 				var sheet *goja.Object
 				if ctor, ok := goja.AssertConstructor(vm.Get("CSSStyleSheet")); ok {
-					sheet, err = ctor(nil)
+					opts := vm.NewObject()
+					opts.Set("baseURL", m.url) // its URLs are relative to it
+					sheet, err = ctor(nil, opts)
 				} else {
 					err = errors.New("no CSSStyleSheet")
 				}
