@@ -900,23 +900,21 @@ func (p *Page) runFrameScripts(root *html.Node, then func()) {
 // frameParsed fires DOMContentLoaded and load at the document of a frame
 // and its window once its scripts ran, then calls then.
 func (p *Page) frameParsed(root *html.Node, then func()) {
-	{
-		p.Dispatch(root, "DOMContentLoaded", map[string]any{"bubbles": true})
-		p.run("load event", func() error {
-			w := p.vm.Get("__frameWindow")
-			fn, ok := goja.AssertFunction(w)
-			if !ok {
-				return nil
-			}
-			win, err := fn(goja.Undefined(), p.wrap(root))
-			if err != nil || win == nil || goja.IsNull(win) {
-				return err
-			}
-			_, err = p.dispatch(goja.Undefined(), win, p.vm.ToValue("load"), goja.Undefined())
+	p.Dispatch(root, "DOMContentLoaded", map[string]any{"bubbles": true})
+	p.run("load event", func() error {
+		w := p.vm.Get("__frameWindow")
+		fn, ok := goja.AssertFunction(w)
+		if !ok {
+			return nil
+		}
+		win, err := fn(goja.Undefined(), p.wrap(root))
+		if err != nil || win == nil || goja.IsNull(win) {
 			return err
-		})
-		then()
-	}
+		}
+		_, err = p.dispatch(goja.Undefined(), win, p.vm.ToValue("load"), goja.Undefined())
+		return err
+	})
+	then()
 }
 
 // runInFrame runs the code of a script of the document root of a frame.
