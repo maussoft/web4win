@@ -4,11 +4,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/url"
 	"sort"
 	"strings"
 
 	"github.com/evanw/esbuild/pkg/api"
+	"github.com/maussoft/web4win/internal/weburl"
 	"github.com/tdewolff/parse/v2"
 	"github.com/tdewolff/parse/v2/js"
 )
@@ -430,21 +430,18 @@ func urlLike(spec, base string) string {
 	if strings.HasPrefix(spec, "/") || strings.HasPrefix(spec, "./") || strings.HasPrefix(spec, "../") {
 		return absURL(spec, base)
 	}
-	if u, err := url.Parse(spec); err == nil && u.Scheme != "" && len(u.Scheme) > 1 {
-		return u.String()
+	if u, ok := weburl.ParseRef(spec, ""); ok {
+		return u
 	}
 	return ""
 }
 
-// absURL resolves ref against base; "" when it does not resolve.
+// absURL resolves ref against base as the URL Standard does; "" when it
+// does not resolve.
 func absURL(ref, base string) string {
-	b, err := url.Parse(base)
-	if err != nil {
+	u, ok := weburl.ParseRef(ref, base)
+	if !ok {
 		return ""
 	}
-	u, err := b.Parse(ref)
-	if err != nil || u.Scheme == "" {
-		return ""
-	}
-	return u.String()
+	return u
 }

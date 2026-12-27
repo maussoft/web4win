@@ -840,7 +840,8 @@
       let fn = null;
       try {
         const w = frameScope(el);
-        fn = w ? new Function('window', 'with (window) { return function (event) {\n' + code + '\n}; }')(w) : new Function('event', code);
+        const body = N.lowerImports(code);
+        fn = w ? new Function('window', 'with (window) { return function (event) {\n' + body + '\n}; }')(w) : new Function('event', body);
       } catch (e) {
         report(e);
       }

@@ -152,6 +152,7 @@ type Page struct {
 	notForceAsync map[*html.Node]bool
 	readyState    string // of the document, see setReadyState
 	moving        int    // moveBefore moves nodes, which runs no scripts
+	scriptBase    string // the base URL of the classic script that runs
 	inOrder       []*scriptJob
 	// The parser of the document while it parses, the script elements
 	// that the parser made, which only it runs, and how many external

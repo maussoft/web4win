@@ -332,6 +332,7 @@ func (p *Page) install() {
 	// Text and markup.
 	set("text", func(c goja.FunctionCall) goja.Value { return vm.ToValue(textContent(must(c, 0))) })
 	set("childText", func(c goja.FunctionCall) goja.Value { return vm.ToValue(childText(must(c, 0))) })
+	set("lowerImports", func(c goja.FunctionCall) goja.Value { return vm.ToValue(p.lowerImports(str(c, 0))) })
 	set("moving", func(c goja.FunctionCall) goja.Value {
 		p.moving += int(c.Argument(0).ToInteger())
 		return goja.Undefined()

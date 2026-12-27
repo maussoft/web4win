@@ -32,6 +32,7 @@ type scriptJob struct {
 	// The encoding of an external classic script whose response does
 	// not say: its charset attribute, else that of its document.
 	charset string
+	base    string // of an inline script, when it was prepared
 	// A module, deferred unless async; ready once all it imports is.
 	module bool
 	mod    *module
@@ -193,7 +194,8 @@ func (p *Page) job(n *html.Node, modules bool) *scriptJob {
 	}
 	p.started[n] = true
 	if !hasScriptSrc(n) {
-		return &scriptJob{n: n, code: childText(n), ready: !module, ok: true, module: module}
+		// An inline script has the base URL of when it was prepared.
+		return &scriptJob{n: n, code: childText(n), ready: !module, ok: true, module: module, base: p.baseURL()}
 	}
 	cs, ok := textenc.Lookup(attrVal(n, "charset"))
 	if !ok {
@@ -392,10 +394,14 @@ func (p *Page) execute(j *scriptJob) {
 	}
 	name, base := j.src, j.src
 	if name == "" {
-		name, base = p.doc.URL, p.doc.BaseURL()
+		name, base = p.doc.URL, j.base
+		if base == "" {
+			base = p.baseURL()
+		}
 	}
-	old := p.current
-	p.current = j.n
+	old, oldBase := p.current, p.scriptBase
+	p.current, p.scriptBase = j.n, base
+	defer func() { p.scriptBase = oldBase }()
 	if j.src != "" {
 		// What an external script writes does not open the document.
 		p.ignoreWrites[p.doc.Root]++
@@ -413,6 +419,20 @@ func (p *Page) execute(j *scriptJob) {
 	if j.src != "" {
 		p.Dispatch(j.n, "load", nil)
 	}
+}
+
+// lowerImports turns the import() calls of code that is compiled from a
+// string, as by setTimeout or an event handler attribute, into calls that
+// goja parses, relative to the base URL of the document.
+func (p *Page) lowerImports(code string) string {
+	if !strings.Contains(code, "import") {
+		return code
+	}
+	base := p.scriptBase // of the script that runs
+	if base == "" {
+		base = p.baseURL()
+	}
+	return rewriteImports(code, base)
 }
 
 // compileScript compiles a classic script; syntax that goja lacks is
@@ -573,7 +593,7 @@ func (p *Page) installTimers(n *goja.Object) {
 	add := func(c goja.FunctionCall, repeat bool) goja.Value {
 		f, ok := goja.AssertFunction(c.Argument(0))
 		if !ok {
-			code := c.Argument(0).String()
+			code := p.lowerImports(c.Argument(0).String())
 			f = func(goja.Value, ...goja.Value) (goja.Value, error) { return vm.RunString(code) }
 		}
 		// The timeout is a long of WebIDL; past a nesting level of 5 it is
