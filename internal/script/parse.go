@@ -409,6 +409,9 @@ func (p *Page) docOpen(root *html.Node) {
 		old.aborted = true
 		old.blocking = nil
 	}
+	if _, err := p.callable("__eraseListeners")(goja.Undefined(), p.wrap(root)); err != nil {
+		panic(err)
+	}
 	p.removeChildren(root)
 	dp := &docParser{s: p.newStream(root), root: root, created: true}
 	dp.s.PushEndInsertionPoint()

@@ -649,6 +649,45 @@
   hidden(g, '__handlerAttr', (el, name) => {
     if (forwardedHandlers.has(name) && isBodyLike(el)) valuesOf(g)[name] = { el };
   });
+  // __eraseListeners is the start of document.open: the listeners and
+  // handlers of the nodes of the document, of its shadow trees and of its
+  // window are dropped.
+  hidden(g, '__eraseListeners', (doc) => {
+    const erase = (t) => {
+      if (Object.prototype.hasOwnProperty.call(t, LS)) {
+        for (const type in t[LS]) {
+          for (const l of t[LS][type]) l.removed = true;
+          t[LS][type] = [];
+        }
+      }
+      handlerValues.delete(t);
+      if (t[H] !== undefined && t.nodeType === 1) {
+        // Their content attributes no longer give handlers.
+        for (const a of t.getAttributeNames()) {
+          if (a.startsWith('on')) valuesOf(t)[a.slice(2)] = { value: null, code: N.getAttrNS(t[H], '', a) };
+        }
+      }
+    };
+    const walk = (n) => {
+      erase(n);
+      if (n.nodeType === 1) {
+        const r = N.shadowRoot(n[H]);
+        if (r) walk(r);
+      }
+      for (let c = n.firstChild; c; c = c.nextSibling) walk(c);
+    };
+    walk(doc);
+    const w = doc === document ? g : g.__frameWindow ? g.__frameWindow(doc) : null;
+    if (w) {
+      erase(w);
+      for (const k of Object.getOwnPropertyNames(w)) {
+        if (k.startsWith('on')) {
+          const d = Object.getOwnPropertyDescriptor(w, k);
+          if (d && 'value' in d && d.writable) w[k] = null;
+        }
+      }
+    }
+  });
   // defineHandlers gives o, a prototype or the window, the handler
   // attributes of names.
   const defineHandlers = (o, names) => {
