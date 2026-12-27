@@ -851,9 +851,9 @@ func (p *Page) runFrameScripts(root *html.Node, then func()) {
 			if c.Type != html.ElementNode {
 				continue
 			}
-			if c.DataAtom == atom.Script && c.Namespace == "" {
+			if isScript(c) {
 				if j := p.job(c, false); j != nil {
-					if src := attrVal(c, "src"); src != "" {
+					if src := scriptSrc(c); src != "" {
 						j.src = p.resolveIn(c, src)
 					}
 					jobs = append(jobs, j)

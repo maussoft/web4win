@@ -371,6 +371,9 @@ func nodeKind(n *html.Node) string {
 	switch n.Type {
 	case html.ElementNode:
 		if n.Namespace == "svg" {
+			if n.Data == "script" {
+				return "svgscript"
+			}
 			return "svg"
 		}
 		if n.Namespace == nsXHTML {

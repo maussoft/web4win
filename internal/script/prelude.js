@@ -4027,10 +4027,18 @@
   }
 
   defineHandlers(SVGElement.prototype, globalHandlers);
+  class SVGScriptElement extends SVGElement {
+    get href() {
+      const el = this;
+      const get = () => el.hasAttributeNS(null, 'href') ? el.getAttributeNS(null, 'href') : el.getAttributeNS('http://www.w3.org/1999/xlink', 'href') || '';
+      return { get baseVal() { return get(); }, set baseVal(v) { el.setAttributeNS(null, 'href', v); }, get animVal() { return get(); } };
+    }
+  }
+  reflect(SVGScriptElement, ['type', 'crossOrigin']);
   const classes = {
     html: HTMLElement, input: HTMLInputElement, textarea: HTMLTextAreaElement, select: HTMLSelectElement, option: HTMLOptionElement,
     form: HTMLFormElement, anchor: HTMLAnchorElement, image: HTMLImageElement, button: HTMLButtonElement, template: HTMLTemplateElement,
-    script: HTMLScriptElement, iframe: HTMLIFrameElement, canvas: HTMLCanvasElement, svg: SVGElement, element: Element,
+    script: HTMLScriptElement, iframe: HTMLIFrameElement, canvas: HTMLCanvasElement, svg: SVGElement, svgscript: SVGScriptElement, element: Element,
     text: Text, comment: Comment, doctype: DocumentType, node: Node, cdata: CDATASection, pi: ProcessingInstruction, shadow: ShadowRoot,
   };
   class HTMLAreaElement extends HTMLElement {}
@@ -4191,7 +4199,7 @@
     HTMLAnchorElement, HTMLImageElement, HTMLInputElement, HTMLTextAreaElement, HTMLSelectElement, HTMLOptionElement, HTMLButtonElement, HTMLFormElement,
     HTMLLabelElement, HTMLTemplateElement, HTMLScriptElement, HTMLIFrameElement, HTMLCanvasElement, HTMLLinkElement, HTMLStyleElement, HTMLMetaElement,
     HTMLMediaElement, HTMLVideoElement, HTMLAudioElement, HTMLAreaElement, HTMLDetailsElement, HTMLDialogElement, HTMLTableElement,
-    HTMLTableRowElement, HTMLTableCellElement, HTMLTableSectionElement, HTMLTableCaptionElement, SVGElement, SVGSVGElement: SVGElement, SVGGraphicsElement: SVGElement,
+    HTMLTableRowElement, HTMLTableCellElement, HTMLTableSectionElement, HTMLTableCaptionElement, SVGElement, SVGSVGElement: SVGElement, SVGGraphicsElement: SVGElement, SVGScriptElement,
   });
 
   // __make wraps a node of Go.

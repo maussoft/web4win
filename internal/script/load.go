@@ -49,7 +49,7 @@ func (p *Page) Start() {
 			if c.Type != html.ElementNode {
 				continue
 			}
-			if c.DataAtom == atom.Script && c.Namespace == "" {
+			if isScript(c) {
 				p.setForceAsync(c, false)
 				if j := p.job(c, true); j != nil {
 					switch {
@@ -130,8 +130,12 @@ func (p *Page) job(n *html.Node, modules bool) *scriptJob {
 		return nil
 	}
 	module := false
+	svg := n.Namespace == "svg"
 	switch scriptType(n) {
 	case "classic":
+		if svg {
+			break
+		}
 		if modules && hasAttr(n, "nomodule") {
 			return nil
 		}
@@ -144,11 +148,14 @@ func (p *Page) job(n *html.Node, modules bool) *scriptJob {
 			}
 		}
 	case "module":
-		if !modules {
+		if !modules || svg {
 			return nil
 		}
 		module = true
 	case "importmap":
+		if svg {
+			return nil
+		}
 		if modules {
 			p.started[n] = true
 			p.addImportMap(textContent(n))
@@ -157,8 +164,8 @@ func (p *Page) job(n *html.Node, modules bool) *scriptJob {
 	default:
 		return nil
 	}
-	src, u := attrVal(n, "src"), ""
-	if hasAttr(n, "src") {
+	src, u := scriptSrc(n), ""
+	if hasScriptSrc(n) {
 		var ok bool
 		if u, ok = weburl.ParseRef(src, p.doc.BaseURL()); src == "" || !ok {
 			// An empty or invalid src runs nothing, and the element hears
@@ -168,11 +175,11 @@ func (p *Page) job(n *html.Node, modules bool) *scriptJob {
 			return nil
 		}
 	}
-	if !hasAttr(n, "src") && childText(n) == "" {
+	if !hasScriptSrc(n) && childText(n) == "" {
 		return nil // runs once it gets text, see childrenChanged
 	}
 	p.started[n] = true
-	if !hasAttr(n, "src") {
+	if !hasScriptSrc(n) {
 		return &scriptJob{n: n, code: childText(n), ready: !module, ok: true, module: module}
 	}
 	cs, ok := textenc.Lookup(attrVal(n, "charset"))
@@ -180,6 +187,43 @@ func (p *Page) job(n *html.Node, modules bool) *scriptJob {
 		cs = p.doc.Charset
 	}
 	return &scriptJob{n: n, src: u, module: module, charset: cs}
+}
+
+// isScript reports whether n is a script element of HTML or SVG.
+func isScript(n *html.Node) bool {
+	return n.Type == html.ElementNode && (n.DataAtom == atom.Script && n.Namespace == "" || n.Namespace == "svg" && n.Data == "script")
+}
+
+// scriptSrc is the URL of the script of an element, as it is written: its
+// src, or for SVG its href or else xlink:href.
+func scriptSrc(n *html.Node) string {
+	if n.Namespace != "svg" {
+		return attrVal(n, "src")
+	}
+	for _, a := range n.Attr {
+		if a.Key == "href" && a.Namespace == "" {
+			return a.Val
+		}
+	}
+	for _, a := range n.Attr {
+		if a.Key == "href" && (a.Namespace == "xlink" || a.Namespace == "http://www.w3.org/1999/xlink") {
+			return a.Val
+		}
+	}
+	return ""
+}
+
+// hasScriptSrc reports whether the script of an element is external.
+func hasScriptSrc(n *html.Node) bool {
+	if n.Namespace != "svg" {
+		return hasAttr(n, "src")
+	}
+	for _, a := range n.Attr {
+		if a.Key == "href" && (a.Namespace == "" || a.Namespace == "xlink" || a.Namespace == "http://www.w3.org/1999/xlink") {
+			return true
+		}
+	}
+	return false
 }
 
 // scriptType is the type of the script of an element, as HTML finds it

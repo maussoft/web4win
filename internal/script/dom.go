@@ -1440,7 +1440,7 @@ func (p *Page) insertedNodes(parent *html.Node, kids []*html.Node) {
 // childrenChanged runs a script in the document that had no text when its
 // children change, as the children changed steps of the script element do.
 func (p *Page) childrenChanged(n *html.Node) {
-	if n.Type == html.ElementNode && n.DataAtom == atom.Script && n.Namespace == "" && !p.started[n] && p.inDocument(n) {
+	if isScript(n) && !p.started[n] && p.inDocument(n) {
 		p.inserted(n)
 	}
 }
@@ -1455,7 +1455,7 @@ func (p *Page) adopted(kids []*html.Node) {
 		}
 		var walk func(x *html.Node)
 		walk = func(x *html.Node) {
-			if x.Type == html.ElementNode && x.DataAtom == atom.Script && x.Namespace == "" {
+			if isScript(x) {
 				p.inserted(x)
 			}
 			if x.Type == html.ElementNode && x.DataAtom == atom.Style && x.Namespace == "" {
@@ -1495,6 +1495,9 @@ func (p *Page) changedNode(n *html.Node) {
 // with one do not do what the attribute of the name in no namespace does.
 func (p *Page) attrChanged(n *html.Node, key, uri string) {
 	if uri != "" {
+		if isScript(n) && n.Namespace == "svg" && key == "href" && p.inDocument(n) {
+			p.inserted(n) // an SVG script gets a source
+		}
 		p.changedNode(n)
 		return
 	}
@@ -1505,7 +1508,7 @@ func (p *Page) attrChanged(n *html.Node, key, uri string) {
 	if n.DataAtom == atom.Script && key == "async" && n.Namespace == "" {
 		p.setForceAsync(n, false)
 	}
-	if n.DataAtom == atom.Script && key == "src" && n.Namespace == "" && p.inDocument(n) {
+	if isScript(n) && (key == "src" && n.Namespace == "" || key == "href" && n.Namespace == "svg") && p.inDocument(n) {
 		p.inserted(n) // a script without a source gets one
 	}
 	if c := p.canvases[n]; c != nil && (key == "width" || key == "height") {

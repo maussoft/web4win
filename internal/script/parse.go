@@ -170,6 +170,12 @@ func (p *Page) parsed(dp *docParser) {
 		if !main {
 			p.docs.owner[k] = dp.root
 		}
+		if isScript(k) && k.Namespace == "svg" {
+			if p.parserScripts == nil {
+				p.parserScripts = map[*html.Node]bool{}
+			}
+			p.parserScripts[k] = true
+		}
 		if k.Type != html.ElementNode || k.Namespace != "" {
 			continue
 		}
@@ -273,7 +279,7 @@ func (p *Page) parserScript(dp *docParser, n *html.Node) {
 		return
 	}
 	if !main && j.src != "" {
-		j.src = p.resolveIn(n, attrVal(n, "src"))
+		j.src = p.resolveIn(n, scriptSrc(n))
 	}
 	async, deferred := hasAttr(n, "async"), hasAttr(n, "defer")
 	switch {
