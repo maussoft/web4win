@@ -32,6 +32,39 @@ func init() {
 		return false
 	}
 	css.SupportsFontTech = supportedTech
+	css.ValidSelectorList = func(text string, ns map[string]string, nested bool) bool {
+		parts := css.SplitTop(text, ',')
+		for _, sel := range parts {
+			sel = strings.TrimSpace(sel)
+			if sel == "" {
+				return false
+			}
+			if nested && strings.ContainsAny(sel[:1], ">+~") {
+				sel = "& " + sel
+			}
+			if _, err := parseSelector(sel, ns, &selCtx{}); err != nil {
+				return false
+			}
+		}
+		return len(parts) > 0
+	}
+	css.AllLonghands = func() []string {
+		var out []string
+		for _, p := range css.PropertyNames() {
+			if !css.IsShorthand(p) && p != "all" {
+				switch p {
+				case "background", "font", "animation", "transition", "grid", "grid-area", "grid-row", "grid-column",
+					"grid-template", "mask", "mask-border", "offset", "text-wrap", "white-space", "grid-gap", "line-clamp",
+					"font-synthesis", "font-variant", "text-box", "scroll-timeline", "view-timeline", "position-try",
+					"animation-range", "container", "page-break-after", "page-break-before", "page-break-inside",
+					"word-wrap", "grid-column-gap", "grid-row-gap", "background-position", "overflow-clip-margin":
+					continue
+				}
+				out = append(out, p)
+			}
+		}
+		return out
+	}
 }
 
 // supportsDecl reports whether the declaration prop: v is one the engine

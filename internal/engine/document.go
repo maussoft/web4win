@@ -27,6 +27,7 @@ type sheetSlot struct {
 	url     string // empty for <style>
 	media   string
 	sheet   *css.Sheet
+	text    string // of a loaded sheet
 	base    string
 	loaded  bool
 	imports []*sheetSlot
@@ -92,12 +93,17 @@ type Document struct {
 	// again for them.
 	layoutStates, rerender bool
 
-	slots    []*sheetSlot
-	uaSheet  *sheetSource
-	index    *ruleIndex
-	styleKey [3]float64
-	styles   map[*html.Node]*nodeStyle
-	inline   map[string][]css.Decl
+	slots []*sheetSlot
+	// overrides are the texts of the sheets that scripts changed, and
+	// disabledSheets the sheets they disabled, see SetSheetText.
+	overrides      map[*html.Node]sheetOverride
+	disabledSheets map[*html.Node]bool
+	adopted        string // the rules of the adopted style sheets
+	uaSheet        *sheetSource
+	index          *ruleIndex
+	styleKey       [3]float64
+	styles         map[*html.Node]*nodeStyle
+	inline         map[string][]css.Decl
 
 	// The query containers, see container.go: the sizes of their
 	// content boxes in the last layout, whether the styles depend on
@@ -372,8 +378,8 @@ func (d *Document) scan() {
 					d.Refresh = parseRefresh(attrVal(n, "content"))
 				}
 			case atom.Style:
-				if isStyleType(attrVal(n, "type")) {
-					d.slots = append(d.slots, &sheetSlot{media: attrVal(n, "media"), base: d.baseURL, loaded: true, sheet: css.Parse(textContent(n)), owner: n})
+				if isStyleType(attrVal(n, "type")) && !d.disabledSheets[n] {
+					d.slots = append(d.slots, &sheetSlot{media: attrVal(n, "media"), base: d.baseURL, loaded: true, sheet: d.styleSheet(n), owner: n})
 				}
 			case atom.Link:
 				rel := strings.Fields(strings.ToLower(attrVal(n, "rel")))
@@ -388,7 +394,7 @@ func (d *Document) scan() {
 				}
 				href := attrVal(n, "href")
 				if isSheet && !alt && href != "" && isStyleType(attrVal(n, "type")) {
-					if _, disabled := getAttr(n, "disabled"); !disabled {
+					if _, disabled := getAttr(n, "disabled"); !disabled && !d.disabledSheets[n] {
 						u := resolveURL(d.baseURL, href)
 						d.slots = append(d.slots, &sheetSlot{url: u, media: attrVal(n, "media"), base: u, charset: attrVal(n, "charset"), owner: n})
 					}
@@ -407,6 +413,9 @@ func (d *Document) scan() {
 		}
 	}
 	walk(d.Root)
+	if d.adopted != "" {
+		d.slots = append(d.slots, &sheetSlot{base: d.baseURL, loaded: true, sheet: css.Parse(d.adopted)})
+	}
 	// Relative URLs of <style> sheets resolve against <base>, which may
 	// come after them.
 	for _, s := range d.slots {
@@ -495,7 +504,7 @@ func (d *Document) SetSheet(u, text string, ok bool) {
 			if s.url == u && !s.loaded {
 				s.loaded = true
 				if ok {
-					s.sheet = css.Parse(text)
+					s.sheet, s.text = css.Parse(text), text
 					d.addImports(s)
 				}
 			}

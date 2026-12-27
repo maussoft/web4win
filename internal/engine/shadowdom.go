@@ -3,8 +3,6 @@ package engine
 import (
 	"strings"
 
-	"github.com/maussoft/web4win/internal/css"
-
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 )
@@ -144,7 +142,7 @@ func (d *Document) assignSlots() {
 						}
 					case atom.Style:
 						if isStyleType(attrVal(c, "type")) {
-							t.slots = append(t.slots, &sheetSlot{media: attrVal(c, "media"), base: d.baseURL, loaded: true, sheet: css.Parse(textContent(c)), owner: c})
+							t.slots = append(t.slots, &sheetSlot{media: attrVal(c, "media"), base: d.baseURL, loaded: true, sheet: d.styleSheet(c), owner: c})
 						}
 					case atom.Template:
 						continue
