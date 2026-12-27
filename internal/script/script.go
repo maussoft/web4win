@@ -103,10 +103,12 @@ type CanvasHost interface {
 
 // Page runs the scripts of a document.
 type Page struct {
-	doc    *engine.Document
-	host   Host
-	client *fetch.Client
-	vm     *goja.Runtime
+	// styleFired holds the <style> elements whose load event fired.
+	styleFired map[*html.Node]bool
+	doc        *engine.Document
+	host       Host
+	client     *fetch.Client
+	vm         *goja.Runtime
 
 	wrappers    map[*html.Node]*goja.Object
 	contents    map[*html.Node]*html.Node // of templates, see templateContent
