@@ -1419,12 +1419,13 @@ func (p *Page) childrenChanged(n *html.Node) {
 func (p *Page) adopted(kids []*html.Node) {
 	p.adoptKids(kids)
 	for _, k := range kids {
-		if !p.inDocument(k) {
+		main := p.inDocument(k)
+		if !main && !p.inFrameDoc(k) {
 			continue
 		}
 		var walk func(x *html.Node)
 		walk = func(x *html.Node) {
-			if x.Type == html.ElementNode && x.DataAtom == atom.Script && x.Namespace == "" {
+			if main && x.Type == html.ElementNode && x.DataAtom == atom.Script && x.Namespace == "" {
 				p.inserted(x)
 			}
 			if _, ok := p.frameURL(x); ok {

@@ -128,6 +128,7 @@ type Page struct {
 	quiet    int  // see hush
 
 	names       []name // the globals of ids, see named.go
+	frameCount  int    // the frames that are the window's indices
 	canvases    map[*html.Node]*canvas
 	canvasDirty bool                        // a canvas was drawn on, see publishCanvases
 	rgbas       map[image.Image]*image.RGBA // see rgbaOf
@@ -347,6 +348,9 @@ func (p *Page) wrap(n *html.Node) goja.Value {
 	}
 	o := v.ToObject(p.vm)
 	p.wrappers[n] = o
+	if p.docs.born != nil {
+		delete(p.docs.born, n)
+	}
 	return o
 }
 

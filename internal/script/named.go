@@ -14,6 +14,7 @@ func (p *Page) syncNames() {
 	p.namesStale = false
 	var names []name
 	seen := map[string]bool{}
+	frames := 0
 	add := func(k string, n *html.Node) {
 		if k != "" && !seen[k] {
 			seen[k] = true
@@ -29,6 +30,14 @@ func (p *Page) syncNames() {
 			add(attrVal(k, "id"), k)
 			if k.Namespace == "" {
 				switch k.DataAtom {
+				case atom.Iframe, atom.Frame:
+					frames++
+				case atom.Object:
+					if f := p.docs.frames[k]; f != nil && f.doc != nil {
+						frames++
+					}
+				}
+				switch k.DataAtom {
 				case atom.Form, atom.Img, atom.Embed, atom.Object:
 					add(attrVal(k, "name"), k)
 				}
@@ -37,6 +46,13 @@ func (p *Page) syncNames() {
 		}
 	}
 	walk(p.doc.Root)
+	if frames != p.frameCount {
+		// The window's indices, see __frameCount.
+		p.frameCount = frames
+		if _, err := p.callable("__frameCount")(goja.Undefined(), p.vm.ToValue(frames)); err != nil {
+			panic(err)
+		}
+	}
 	if slices.Equal(names, p.names) {
 		return
 	}
