@@ -9,9 +9,7 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
-	"net"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	pathpkg "path"
 	"path/filepath"
@@ -107,8 +105,13 @@ func runWPT(t *testing.T, dir, wptFails string) {
 	limit = 60 * time.Second
 	defer func() { limit = oldLimit }()
 	tests := wptScriptTests(t, root, dir, filter)
-	srv := httptest.NewServer(wptHandler(root))
+	srv, err := wpt.NewServer(root)
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer srv.Close()
+	srv.Handlers = wptPy
+	srv.Hook = wptHook(root)
 
 	type outcome struct {
 		fails []string // the lines of the list
@@ -124,7 +127,7 @@ func runWPT(t *testing.T, dir, wptFails string) {
 		go func() {
 			defer wg.Done()
 			defer func() { <-sem }()
-			res, err := tc.run(srv.URL)
+			res, err := tc.run(srv)
 			o := &outcomes[i]
 			if err != nil {
 				o.fails, o.why = []string{tc.path}, []string{err.Error()}
@@ -354,16 +357,16 @@ func wptWindowGlobal(globals []string) bool {
 // harness reports. The harness times out itself after 10 seconds, or 60
 // for a long test; the page gets 10 seconds more, then the harness is
 // told to time out.
-func (tc wptScriptTest) run(base string) (res *wptResult, err error) {
+func (tc wptScriptTest) run(srv *wpt.Server) (res *wptResult, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			err = fmt.Errorf("panic: %v", r)
 		}
 	}()
-	c := fetch.New()
+	c := srv.Client()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	l := browser.Load(ctx, c, fetch.Request{URL: base + "/" + tc.path}, func(string) {})
+	l := browser.Load(ctx, c, fetch.Request{URL: srv.URL(tc.path)}, func(string) {})
 	if l.Err != nil {
 		return nil, l.Err
 	}
@@ -405,24 +408,18 @@ func (tc wptScriptTest) run(base string) (res *wptResult, err error) {
 	}
 }
 
-// wptHandler serves the checkout at root as the server of the test suite
-// does, for what the testharness.js tests here need: files with the
-// headers of their .headers files, the pages of .any.js and .window.js
-// tests, the substitutions of .sub files for this server, and the report
-// of the harness to the runner.
-func wptHandler(root string) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+// wptHook serves what the server of the test suite makes for the
+// testharness.js tests here, before the files of the checkout: the report
+// of the harness to the runner and the pages of .any.js and .window.js
+// tests.
+func wptHook(root string) func(w http.ResponseWriter, r *http.Request) bool {
+	return func(w http.ResponseWriter, r *http.Request) bool {
 		p := pathpkg.Clean("/" + r.URL.Path)
 		if p == "/resources/testharnessreport.js" {
 			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 			io.WriteString(w, wptReport)
-			return
+			return true
 		}
-		if f := wptPy[p]; f != nil {
-			f(w, r)
-			return
-		}
-		file := filepath.Join(root, filepath.FromSlash(p))
 		for _, kind := range []string{".any", ".window"} {
 			if strings.HasSuffix(p, kind+".html") {
 				js := strings.TrimSuffix(p, ".html") + ".js"
@@ -432,36 +429,11 @@ func wptHandler(root string) http.Handler {
 				}
 				w.Header().Set("Content-Type", "text/html; charset=utf-8")
 				io.WriteString(w, wptWrapper(js, wptMeta(string(b))))
-				return
+				return true
 			}
 		}
-		b, err := os.ReadFile(file)
-		if err != nil {
-			http.NotFound(w, r)
-			return
-		}
-		ct := ""
-		if h, err := os.ReadFile(file + ".headers"); err == nil {
-			for line := range strings.SplitSeq(string(h), "\n") {
-				if k, v, ok := strings.Cut(line, ":"); ok {
-					k, v = strings.TrimSpace(k), strings.TrimSpace(v)
-					if strings.EqualFold(k, "content-type") {
-						ct = v
-						continue
-					}
-					w.Header().Add(k, v)
-				}
-			}
-		}
-		if ct == "" {
-			ct = wptType(p)
-		}
-		if strings.Contains(pathpkg.Base(p), ".sub.") {
-			b = wptSub(b, r)
-		}
-		w.Header().Set("Content-Type", ct)
-		w.Write(b)
-	})
+		return false
+	}
 }
 
 // wptPy stands in for the .py handlers of the server of the test suite
@@ -530,77 +502,4 @@ func wptWrapper(js string, meta map[string][]string) string {
 
 func htmlEscape(s string) string {
 	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;").Replace(s)
-}
-
-// wptSubRe matches the templates of .sub files.
-var wptSubRe = regexp.MustCompile(`\{\{([^}]*)\}\}`)
-
-// wptSub fills in the templates of a .sub file that name this server;
-// the other host names of the test suite are not served here.
-func wptSub(b []byte, r *http.Request) []byte {
-	host, port, _ := net.SplitHostPort(r.Host)
-	return wptSubRe.ReplaceAllFunc(b, func(m []byte) []byte {
-		k := strings.TrimSpace(string(m[2 : len(m)-2]))
-		switch k {
-		case "host", "domains[]", "location[hostname]":
-			return []byte(host)
-		case "ports[http][0]", "location[port]":
-			return []byte(port)
-		case "location[host]":
-			return []byte(r.Host)
-		case "location[scheme]":
-			return []byte("http")
-		case "location[server]":
-			return []byte("http://" + r.Host)
-		case "location[path]", "location[pathname]":
-			return []byte(r.URL.Path)
-		case "location[query]":
-			if r.URL.RawQuery == "" {
-				return nil
-			}
-			return []byte("?" + r.URL.RawQuery)
-		}
-		if strings.HasPrefix(k, "GET[") && strings.HasSuffix(k, "]") {
-			return []byte(r.URL.Query().Get(k[4 : len(k)-1]))
-		}
-		return m
-	})
-}
-
-// wptType is the Content-Type of a file by its extension, as the server
-// of the test suite sends it.
-func wptType(p string) string {
-	switch strings.ToLower(pathpkg.Ext(p)) {
-	case ".html", ".htm":
-		return "text/html"
-	case ".xht", ".xhtml":
-		return "application/xhtml+xml"
-	case ".xml":
-		return "application/xml"
-	case ".svg":
-		return "image/svg+xml"
-	case ".js":
-		return "text/javascript"
-	case ".json":
-		return "application/json"
-	case ".css":
-		return "text/css"
-	case ".txt":
-		return "text/plain"
-	case ".png":
-		return "image/png"
-	case ".jpg", ".jpeg":
-		return "image/jpeg"
-	case ".gif":
-		return "image/gif"
-	case ".bmp":
-		return "image/bmp"
-	case ".ttf":
-		return "font/ttf"
-	case ".woff":
-		return "font/woff"
-	case ".woff2":
-		return "font/woff2"
-	}
-	return "application/octet-stream"
 }
