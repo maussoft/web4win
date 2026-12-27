@@ -3,8 +3,10 @@ package svg
 import (
 	"encoding/xml"
 	"math"
+	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/maussoft/web4win/internal/css"
 )
@@ -1177,21 +1179,40 @@ func (c *fctx) turbulence(out *fimg, n *xnode) {
 	t.setStitch()
 	lat := turbulenceLattice(t.seed)
 	r := out.r
-	for y := r.y0; y < r.y1; y++ {
-		uy := (float64(y) + 0.5 - c.sp.F) / c.sp.D
-		for x := r.x0; x < r.x1; x++ {
-			ux := (float64(x) + 0.5 - c.sp.C) / c.sp.A
-			var col [4]float64
-			for ch := range 4 {
-				v := lat.turbulence(ch, ux, uy, t)
-				if t.fractal {
-					v = (v + 1) / 2
+	rows := func(y0, y1 int) {
+		for y := y0; y < y1; y++ {
+			uy := (float64(y) + 0.5 - c.sp.F) / c.sp.D
+			for x := r.x0; x < r.x1; x++ {
+				ux := (float64(x) + 0.5 - c.sp.C) / c.sp.A
+				var col [4]float64
+				for ch := range 4 {
+					v := lat.turbulence(ch, ux, uy, t)
+					if t.fractal {
+						v = (v + 1) / 2
+					}
+					col[ch] = v
 				}
-				col[ch] = v
+				premul(out.px[(y*c.w+x)*4:(y*c.w+x)*4+4], col)
 			}
-			premul(out.px[(y*c.w+x)*4:(y*c.w+x)*4+4], col)
 		}
 	}
+	// The noise of each pixel is its own: a large area is shared among
+	// the processors, by bands of rows.
+	workers := runtime.GOMAXPROCS(0)
+	if (r.x1-r.x0)*(r.y1-r.y0)*t.octaves < 1<<16 || workers < 2 || r.y1-r.y0 < 2*workers {
+		rows(r.y0, r.y1)
+		return
+	}
+	var wg sync.WaitGroup
+	band := (r.y1 - r.y0 + workers - 1) / workers
+	for y := r.y0; y < r.y1; y += band {
+		wg.Add(1)
+		go func(y0, y1 int) {
+			defer wg.Done()
+			rows(y0, y1)
+		}(y, min(y+band, r.y1))
+	}
+	wg.Wait()
 }
 
 // lighting lights the surface that the alpha of in makes, as
