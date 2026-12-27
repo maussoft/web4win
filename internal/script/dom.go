@@ -1134,6 +1134,10 @@ func (p *Page) setAttrAt(n *html.Node, i int, v string) {
 	if n.Attr[i].Val != v {
 		n.Attr[i].Val = v
 		p.attrChanged(n, k)
+	} else if n.DataAtom == atom.Iframe && n.Namespace == "" && uri == "" && (k == "src" || k == "srcdoc") && p.inDocument(n) {
+		// Setting the source of an iframe loads it again, also when it
+		// stays the same.
+		p.attrChanged(n, k)
 	}
 	p.ceAttr(n, k, uri, &old)
 }
