@@ -7940,6 +7940,14 @@
       delete g.__builtinsDone;
       builtinNames = new Set(Reflect.ownKeys(g));
     });
+    // Window, the interface of the window and those of frames, which
+    // scripts check with instanceof.
+    const madeWindows = new WeakSet();
+    const Window = function Window() {
+      throw new TypeError('Illegal constructor');
+    };
+    Object.defineProperty(Window, Symbol.hasInstance, { value: (o) => o === g || madeWindows.has(o) });
+    hidden(g, 'Window', Window);
     const makeWindow = (doc, el) => {
       const t = new EventTarget();
       const loc = () => {
@@ -7995,6 +8003,7 @@
         get: (o, k) => (k in o ? o[k] : shared(k) ? g[k] : undefined),
         has: (o, k) => k in o || (shared(k) && k in g),
       });
+      madeWindows.add(w);
       return w;
     };
     ceFrameRegistry = (d) => {
