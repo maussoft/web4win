@@ -96,16 +96,63 @@
   Object.assign(g, { RadioNodeList, HTMLFormControlsCollection, HTMLOptionsCollection });
   // formProxy gives a form access to its controls by index and name, and
   // a select to its options by index.
+  let lookingUp = false; // while the controls of a form are found
+  const pastNames = new WeakMap(); // of each form, the elements by the names they were found by
+  // formNamed finds the control or img of form r at index or name k,
+  // undefined for none.
+  const formNamed = (r, k) => {
+    if (lookingUp) return undefined;
+    lookingUp = true;
+    try {
+      const els = formControls(r);
+      if (isIndex(k)) return els[+k];
+      let found = namedIn(els, k, () => formControls(r));
+      if (found === undefined) {
+        const imgs = N.query(r[H], 'img', false).filter((e) => e.namespaceURI === XHTML);
+        found = namedIn(imgs, k, () => N.query(r[H], 'img', false));
+      }
+      let past = pastNames.get(r);
+      if (found !== undefined && found.nodeType === 1) {
+        if (!past) pastNames.set(r, (past = new Map()));
+        past.set(k, found);
+        return found;
+      }
+      if (found === undefined && past && past.has(k)) {
+        const el = past.get(k);
+        if ((isHTML(el, 'img') ? r.contains(el) : formOf(el) === r)) return el;
+        past.delete(k);
+      }
+      return found;
+    } finally {
+      lookingUp = false;
+    }
+  };
+  // formProxy gives a form access to its controls by index and name,
+  // which override the members of the form.
   const formProxy = (o) =>
     new Proxy(o, {
       get(t, k, r) {
-        if (typeof k !== 'string' || k in t) return Reflect.get(t, k, r);
-        const els = formControls(r);
-        if (isIndex(k)) return els[+k];
-        if (k === '') return undefined;
-        return namedIn(els, k, () => formControls(r));
+        if (typeof k !== 'string' || k === '' || lookingUp || hasOwn(t, k)) return Reflect.get(t, k, r);
+        const el = formNamed(r, k);
+        return el === undefined ? Reflect.get(t, k, r) : el;
+      },
+      has(t, k) {
+        if (typeof k !== 'string' || k === '' || lookingUp || hasOwn(t, k)) return Reflect.has(t, k);
+        return formNamed(proxies.get(t), k) !== undefined || Reflect.has(t, k);
+      },
+      getOwnPropertyDescriptor(t, k) {
+        if (typeof k !== 'string' || k === '' || lookingUp || hasOwn(t, k)) return Reflect.getOwnPropertyDescriptor(t, k);
+        const el = formNamed(proxies.get(t), k);
+        if (el === undefined) return undefined;
+        return { value: el, writable: false, enumerable: isIndex(k), configurable: true };
       },
     });
+  const proxies = new WeakMap(); // the proxy of each form
+  const formWrapper = (o) => {
+    const p = formProxy(o);
+    proxies.set(o, p);
+    return p;
+  };
   const selectProxy = (o) =>
     new Proxy(o, {
       get(t, k, r) {
@@ -146,7 +193,7 @@
     'range', 'color', 'checkbox', 'radio', 'file', 'submit', 'image', 'reset', 'button']);
   // typeOf is the state of the type attribute of an input.
   const typeOf = (el) => {
-    const t = asciiLower(N.getAttr(el[H], 'type') || '');
+    const t = asciiLower(N.getAttrNS(el[H], '', 'type') || '');
     return inputTypes.has(t) ? t : 'text';
   };
   const typeIn = (t, names) => names.split(' ').indexOf(t) >= 0;
@@ -362,7 +409,7 @@
         return stripWS(stripNewlines(v));
       case 'email':
         v = stripNewlines(v);
-        return N.getAttr(el[H], 'multiple') !== null ? emailValues(v).join(',') : stripWS(v);
+        return N.getAttrNS(el[H], '', 'multiple') !== null ? emailValues(v).join(',') : stripWS(v);
       case 'number':
         return validFloat(v) ? v : '';
       case 'range': {
@@ -408,15 +455,15 @@
       const m = /\.([0-9]+)/.exec(String(s));
       return m ? m[1].length : 0;
     };
-    const step = N.getAttr(el[H], 'step') || '', min = N.getAttr(el[H], 'min') || '';
-    const d = Math.max(digits(parseFloatValue(step) || 0), digits(parseFloatValue(min) || 0), digits(parseFloatValue(N.getAttr(el[H], 'value') || '') || 0));
+    const step = N.getAttrNS(el[H], '', 'step') || '', min = N.getAttrNS(el[H], '', 'min') || '';
+    const d = Math.max(digits(parseFloatValue(step) || 0), digits(parseFloatValue(min) || 0), digits(parseFloatValue(N.getAttrNS(el[H], '', 'value') || '') || 0));
     if (t !== 'number' && t !== 'range') return n;
     return d < 16 ? Number(n.toFixed(d)) : n;
   };
   // rangeLimits are the minimum and maximum of a type, NaN for none.
   const rangeLimits = (el, t) => {
     const attr = (k) => {
-      const v = N.getAttr(el[H], k);
+      const v = N.getAttrNS(el[H], '', k);
       return v === null ? null : toNumber(t, v);
     };
     let min = attr('min'), max = attr('max');
@@ -430,7 +477,7 @@
   // no allowed value step.
   const stepBase = (el, t) => {
     for (const k of ['min', 'value']) {
-      const v = N.getAttr(el[H], k);
+      const v = N.getAttrNS(el[H], '', k);
       if (v !== null) {
         const n = toNumber(t, v);
         if (n !== null) return n;
@@ -441,7 +488,7 @@
   const allowedStep = (el, t) => {
     const info = stepInfo[t];
     if (!info) return null;
-    const v = N.getAttr(el[H], 'step');
+    const v = N.getAttrNS(el[H], '', 'step');
     if (v !== null && asciiLower(v) === 'any') return null;
     let n = v === null ? null : parseFloatValue(v);
     if (n === null || n <= 0) return info[0] * info[1];
@@ -467,7 +514,7 @@
   const stepMismatch = (el, t, n) => {
     const step = allowedStep(el, t);
     if (step === null) return false;
-    const v = N.getAttr(el[H], 'step');
+    const v = N.getAttrNS(el[H], '', 'step');
     const info = stepInfo[t];
     let s = v === null ? null : parseFloatValue(v);
     if (s === null || s <= 0) s = info[0];
@@ -489,9 +536,9 @@
     const t = typeOf(el);
     switch (valueMode(t)) {
       case 'default':
-        return N.getAttr(el[H], 'value') || '';
+        return N.getAttrNS(el[H], '', 'value') || '';
       case 'default/on': {
-        const v = N.getAttr(el[H], 'value');
+        const v = N.getAttrNS(el[H], '', 'value');
         return v === null ? 'on' : v;
       }
       case 'filename': {
@@ -500,7 +547,7 @@
       }
     }
     if (N.valueDirty(el[H])) return sanitize(el, t, N.value(el[H]));
-    return sanitize(el, t, N.getAttr(el[H], 'value') || '');
+    return sanitize(el, t, N.getAttrNS(el[H], '', 'value') || '');
   };
   // setValue sets the value of a text control as a script does, with the
   // dirty value flag, and moves the cursor to the end when it changed.
@@ -526,12 +573,23 @@
     for (let k = el.firstChild; k; k = k.nextSibling) if (k.nodeType === 3 || k.nodeType === 4) s += k.data;
     return s;
   };
-  const files = new WeakMap(); // the files of file inputs
-  const filesOf = (el) => files.get(el) || [];
+  const files = new WeakMap(); // the FileLists of file inputs
+  const filesOf = (el) => (files.has(el) ? Array.from(files.get(el)) : []);
   const setChecked = (el, on) => {
     N.setChecked(el[H], !!on);
   };
-  const indeterminate = new WeakMap();
+  // The indeterminateness of checkboxes: until a script or the user sets
+  // it, that of the defaultindeterminate attribute.
+  const indeterminates = new WeakMap();
+  const indeterminate = {
+    get: (el) => {
+      const v = indeterminates.get(el);
+      return v !== undefined ? v : N.getAttrNS(el[H], '', 'defaultindeterminate') !== null;
+    },
+    set: (el, v) => indeterminates.set(el, !!v),
+    dirty: (el) => indeterminates.has(el),
+    clear: (el) => indeterminates.delete(el),
+  };
 
   // __inputType follows a change of the type of an input from old, null
   // for none, as the type attribute's change steps say.
@@ -560,15 +618,16 @@
   // ---- the selection of text controls ----
 
   const sels = new WeakMap();
+  // trusted marks an event that the user agent fires.
+  const trusted = (ev) => {
+    hidden(ev, '_trusted', true);
+    return ev;
+  };
   const selOf = (el) => {
     let s = sels.get(el);
     if (!s) {
-      s = { start: 0, end: 0, dir: 'none', fresh: true };
+      s = { start: 0, end: 0, dir: 'none', pending: false };
       sels.set(el, s);
-    }
-    if (s.fresh) {
-      // Until it is set, the cursor is at the end of the value.
-      s.start = s.end = controlValue(el).length;
     }
     const n = controlValue(el).length;
     if (s.start > n) s.start = n;
@@ -577,8 +636,15 @@
   };
   const hasSelection = (el) => isHTML(el, 'textarea') || applied('selection', typeOf(el));
   const noSelection = () => new DOMException('the selection does not apply to this control', 'InvalidStateError');
+  // fireSelect queues a select event at el, unless one is queued.
   const fireSelect = (el) => {
-    N.setTimeout(() => dispatch(el, new Event('select', { bubbles: true })), 0);
+    const s = selOf(el);
+    if (s.pending) return;
+    s.pending = true;
+    N.setTimeout(() => {
+      s.pending = false;
+      dispatch(el, trusted(new Event('select', { bubbles: true })));
+    }, 0);
   };
   const setRange = (el, start, end, dir) => {
     const s = selOf(el);
@@ -588,7 +654,7 @@
     if (start > end) start = end;
     dir = dir === 'forward' || dir === 'backward' ? dir : 'none';
     const changed = s.start !== start || s.end !== end || s.dir !== dir;
-    s.start = start, s.end = end, s.dir = dir, s.fresh = false;
+    s.start = start, s.end = end, s.dir = dir
     if (changed) fireSelect(el);
   };
   const ulong = (v) => {
@@ -604,12 +670,7 @@
         fireSelect(this);
         return;
       }
-      const s = selOf(this);
-      s.fresh = false;
-      s.start = 0;
-      s.end = controlValue(this).length;
-      s.dir = 'none';
-      fireSelect(this);
+      setRange(this, 0, controlValue(this).length, 'none');
     },
     get selectionStart() {
       if (!hasSelection(this)) return null;
@@ -680,11 +741,11 @@
         if (se > end) se += delta;
         else if (se > start) se = newEnd;
       }
-      s.fresh = false;
+      const was = [s.start, s.end];
       s.start = Math.min(ss, nv.length);
       s.end = Math.min(se, nv.length);
       if (s.start > s.end) s.start = s.end;
-      fireSelect(this);
+      if (nv !== v || was[0] !== s.start || was[1] !== s.end) fireSelect(this);
     },
   };
 
@@ -699,12 +760,12 @@
   const disabledEl = (el) => N.matches(el[H], ':disabled');
   // radioGroup is the group of a radio button, itself when it has no name.
   const radioGroup = (el) => {
-    const name = N.getAttr(el[H], 'name');
+    const name = N.getAttrNS(el[H], '', 'name');
     if (!name) return [el];
     const form = formOf(el);
     let root = el;
     while (root.parentNode) root = root.parentNode;
-    return inclusive(root, 'input').filter((o) => o.namespaceURI === XHTML && typeOf(o) === 'radio' && N.getAttr(o[H], 'name') === name && formOf(o) === form);
+    return inclusive(root, 'input').filter((o) => o.namespaceURI === XHTML && typeOf(o) === 'radio' && N.getAttrNS(o[H], '', 'name') === name && formOf(o) === form);
   };
   // inclusive are the elements of a tree that match a selector, with its
   // root.
@@ -713,8 +774,8 @@
     if (root.nodeType === 1 && N.matches(root[H], sel)) out.unshift(root);
     return out;
   };
-  const required = (el) => N.getAttr(el[H], 'required') !== null;
-  const isReadOnly = (el) => N.getAttr(el[H], 'readonly') !== null;
+  const required = (el) => N.getAttrNS(el[H], '', 'required') !== null;
+  const isReadOnly = (el) => N.getAttrNS(el[H], '', 'readonly') !== null;
   // validV checks what the v flag forbids more than the u flag does: the
   // syntax characters and double punctuators unescaped in classes.
   const validV = (p) => {
@@ -767,20 +828,20 @@
     if (isHTML(el, 'input')) {
       const t = typeOf(el);
       const v = inputValue(el);
-      if (t === 'radio' && N.getAttr(el[H], 'name') && !required(el) && radioGroup(el).some((o) => required(o))) {
+      if (t === 'radio' && N.getAttrNS(el[H], '', 'name') && !required(el) && radioGroup(el).some((o) => required(o))) {
         f.valueMissing = !radioGroup(el).some((o) => N.checked(o[H]));
       } else if (required(el) && applied('required', t)) {
         if (t === 'checkbox') f.valueMissing = !N.checked(el[H]);
-        else if (t === 'radio') f.valueMissing = !!N.getAttr(el[H], 'name') && !radioGroup(el).some((o) => N.checked(o[H]));
+        else if (t === 'radio') f.valueMissing = !!N.getAttrNS(el[H], '', 'name') && !radioGroup(el).some((o) => N.checked(o[H]));
         else if (t === 'file') f.valueMissing = filesOf(el).length === 0;
         else f.valueMissing = v === '' && !isReadOnly(el) && !disabledEl(el);
       }
       if (v !== '') {
-        const multi = t === 'email' && N.getAttr(el[H], 'multiple') !== null;
+        const multi = t === 'email' && N.getAttrNS(el[H], '', 'multiple') !== null;
         const vals = multi ? emailValues(v) : [v];
         if (t === 'url' && !validURL(v)) f.typeMismatch = true;
         if (t === 'email' && vals.some((x) => !emailRe.test(x))) f.typeMismatch = true;
-        const p = N.getAttr(el[H], 'pattern');
+        const p = N.getAttrNS(el[H], '', 'pattern');
         if (p !== null && applied('pattern', t)) {
           const re = compilePattern(p);
           if (re && vals.some((x) => !patternTest(re, p, x))) f.patternMismatch = true;
@@ -815,7 +876,7 @@
   // The values that the user typed are too long or too short.
   const userEdited = new WeakSet();
   const lengthFlags = (el, v, f) => {
-    const max = parseInt(N.getAttr(el[H], 'maxlength'), 10), min = parseInt(N.getAttr(el[H], 'minlength'), 10);
+    const max = parseInt(N.getAttrNS(el[H], '', 'maxlength'), 10), min = parseInt(N.getAttrNS(el[H], '', 'minlength'), 10);
     if (max >= 0 && v.length > max) f.tooLong = true;
     if (min >= 0 && v.length < min) f.tooShort = true;
   };
@@ -834,7 +895,7 @@
       if (isReadOnly(el)) return true;
     }
     if (isHTML(el, 'textarea') && isReadOnly(el)) return true;
-    if (isHTML(el, 'button') && el.type !== 'submit') return true;
+    if (isHTML(el, 'button') && buttonType(el) !== 'submit') return true;
     if (isFACE(el) && isReadOnly(el)) return true;
     if (disabledEl(el)) return true;
     for (let n = el.parentNode; n && n.nodeType === 1; n = n.parentNode) if (isHTML(n, 'datalist')) return true;
@@ -845,7 +906,7 @@
   // valid, and tells that it is valid.
   const checkValid = (el) => {
     if (barred(el) || validOf(el)) return true;
-    dispatch(el, new Event('invalid', { cancelable: true }));
+    dispatch(el, trusted(new Event('invalid', { cancelable: true })));
     return false;
   };
   const messageOf = (el) => {
@@ -962,14 +1023,14 @@
       case 'indeterminate':
         if (isHTML(el, 'input')) {
           const t = typeOf(el);
-          if (t === 'checkbox') return !!indeterminate.get(el);
+          if (t === 'checkbox') return indeterminate.get(el);
           if (t === 'radio') return !radioGroup(el).some((o) => N.checked(o[H]));
           return false;
         }
         return undefined;
       case 'placeholder-shown':
-        if (isHTML(el, 'input')) return N.getAttr(el[H], 'placeholder') !== null && applied('placeholder', typeOf(el)) && inputValue(el) === '';
-        if (isHTML(el, 'textarea')) return N.getAttr(el[H], 'placeholder') !== null && textareaValue(el) === '';
+        if (isHTML(el, 'input')) return N.getAttrNS(el[H], '', 'placeholder') !== null && applied('placeholder', typeOf(el)) && inputValue(el) === '';
+        if (isHTML(el, 'textarea')) return N.getAttrNS(el[H], '', 'placeholder') !== null && textareaValue(el) === '';
         return false;
       case 'required':
       case 'optional': {
@@ -1000,7 +1061,7 @@
   // numbers greater than zero.
   const reflectLimited = (cls, name, attr, dflt, positive) => {
     def(cls.prototype, name, function () {
-      const v = N.getAttr(this[H], attr);
+      const v = N.getAttrNS(this[H], '', attr);
       const n = v === null ? NaN : parseNonNegative(v);
       return isNaN(n) || (positive && n === 0) || n > 2147483647 ? dflt : n;
     }, function (v) {
@@ -1020,7 +1081,7 @@
   // default for a missing one and that for an invalid one.
   const reflectEnum = (cls, name, attr, keywords, missing, invalid) => {
     def(cls.prototype, name, function () {
-      const v = N.getAttr(this[H], attr);
+      const v = N.getAttrNS(this[H], '', attr);
       if (v === null) return missing;
       const k = asciiLower(v);
       return keywords.includes(k) ? k : invalid;
@@ -1047,7 +1108,7 @@
           return;
         case 'filename':
           if (v !== '') throw new DOMException('the value of a file input can only be emptied', 'InvalidStateError');
-          files.delete(this);
+          files.set(this, fileList([]));
           return;
       }
       setValue(this, v);
@@ -1093,29 +1154,30 @@
       setChecked(this, v);
     }
     get indeterminate() {
-      return !!indeterminate.get(this);
+      return indeterminate.get(this);
     }
     set indeterminate(v) {
       indeterminate.set(this, !!v);
     }
     get defaultValue() {
-      return N.getAttr(this[H], 'value') || '';
+      return N.getAttrNS(this[H], '', 'value') || '';
     }
     set defaultValue(v) {
       this.setAttributeNS(null, 'value', v);
     }
     get files() {
       if (typeOf(this) !== 'file') return null;
-      return fileList(filesOf(this));
+      if (!files.has(this)) files.set(this, fileList([]));
+      return files.get(this);
     }
     set files(v) {
       if (typeOf(this) !== 'file' || v === null || v === undefined) return;
       if (!(v instanceof FileList)) throw new TypeError('not a FileList');
-      files.set(this, Array.from(v));
+      files.set(this, v);
     }
     get list() {
       if (!applied('list', typeOf(this))) return null;
-      const id = N.getAttr(this[H], 'list');
+      const id = N.getAttrNS(this[H], '', 'list');
       const d = id === null ? null : treeById(this, id);
       return d && isHTML(d, 'datalist') ? d : null;
     }
@@ -1132,14 +1194,14 @@
   }.prototype, 'labels'));
   reflect(HTMLInputElement, ['name', 'placeholder', 'accept', 'alt', 'min', 'max', 'step', 'pattern', 'dirName', 'formTarget', 'autocomplete']);
   reflect(HTMLInputElement, ['src', 'formAction'], 'url');
-  reflect(HTMLInputElement, ['disabled', 'required', 'readOnly', 'multiple', 'formNoValidate'], 'bool');
+  reflect(HTMLInputElement, ['disabled', 'required', 'readOnly', 'multiple', 'formNoValidate', 'switch', 'defaultIndeterminate'], 'bool');
   reflectLimited(HTMLInputElement, 'maxLength', 'maxlength', -1, false);
   reflectLimited(HTMLInputElement, 'minLength', 'minlength', -1, false);
   reflectLimited(HTMLInputElement, 'size', 'size', 20, true);
   reflectEnum(HTMLInputElement, 'formMethod', 'formmethod', ['get', 'post', 'dialog'], '', 'get');
   reflectEnum(HTMLInputElement, 'formEnctype', 'formenctype', ['application/x-www-form-urlencoded', 'multipart/form-data', 'text/plain'], '', 'application/x-www-form-urlencoded');
   def(HTMLInputElement.prototype, 'defaultChecked', function () {
-    return N.getAttr(this[H], 'checked') !== null;
+    return N.getAttrNS(this[H], '', 'checked') !== null;
   }, function (v) {
     if (v) this.setAttributeNS(null, 'checked', '');
     else this.removeAttributeNS(null, 'checked');
@@ -1147,7 +1209,7 @@
   for (const k of ['height', 'width']) {
     def(HTMLInputElement.prototype, k, function () {
       if (typeOf(this) !== 'image') return 0;
-      const v = parseNonNegative(N.getAttr(this[H], k) || '');
+      const v = parseNonNegative(N.getAttrNS(this[H], '', k) || '');
       return isNaN(v) ? 0 : v;
     }, function (v) {
       this.setAttributeNS(null, k, String(ulong(v)));
@@ -1157,7 +1219,7 @@
   // or empty.
   for (const C of [HTMLInputElement]) {
     def(C.prototype, 'formAction', function () {
-      const v = N.getAttr(this[H], 'formaction');
+      const v = N.getAttrNS(this[H], '', 'formaction');
       if (v === null || v === '') return N.url();
       const r = N.resolveIn(this[H], v);
       return r === null ? v : r;
@@ -1306,7 +1368,7 @@
   reflectLimited(HTMLTextAreaElement, 'cols', 'cols', 20, true);
   reflectEnum(HTMLTextAreaElement, 'wrap', 'wrap', ['soft', 'hard', 'off'], '', '');
   def(HTMLTextAreaElement.prototype, 'wrap', function () {
-    return N.getAttr(this[H], 'wrap') || '';
+    return N.getAttrNS(this[H], '', 'wrap') || '';
   }, function (v) {
     this.setAttributeNS(null, 'wrap', v);
   });
@@ -1327,9 +1389,9 @@
     }
     return null;
   };
-  const multiple = (sel) => N.getAttr(sel[H], 'multiple') !== null;
+  const multiple = (sel) => N.getAttrNS(sel[H], '', 'multiple') !== null;
   const displaySize = (sel) => {
-    const v = parseNonNegative(N.getAttr(sel[H], 'size') || '');
+    const v = parseNonNegative(N.getAttrNS(sel[H], '', 'size') || '');
     return isNaN(v) || v === 0 ? (multiple(sel) ? 4 : 1) : v;
   };
   // settle runs the selectedness setting algorithm of a select: a single
@@ -1347,9 +1409,9 @@
     }
   };
   const optionDisabled = (o) => {
-    if (N.getAttr(o[H], 'disabled') !== null) return true;
+    if (N.getAttrNS(o[H], '', 'disabled') !== null) return true;
     const p = o.parentNode;
-    return !!p && isHTML(p, 'optgroup') && N.getAttr(p[H], 'disabled') !== null;
+    return !!p && isHTML(p, 'optgroup') && N.getAttrNS(p[H], '', 'disabled') !== null;
   };
   const optionSelected = (o) => {
     const sel = selectOf(o);
@@ -1386,14 +1448,14 @@
     return stripWS(s).replace(/[ \t\n\f\r]+/g, ' ');
   };
   const optionValue = (o) => {
-    const v = N.getAttr(o[H], 'value');
+    const v = N.getAttrNS(o[H], '', 'value');
     return v === null ? optionText(o) : v;
   };
   // __optionSelected follows a change of the selected attribute of an
   // option.
   hidden(g, '__optionSelected', (o) => {
     if (optionDirty.has(o)) return;
-    const on = N.getAttr(o[H], 'selected') !== null;
+    const on = N.getAttrNS(o[H], '', 'selected') !== null;
     N.setOptSelected(o[H], on);
     const sel = selectOf(o);
     if (sel && on && !multiple(sel)) for (const x of N.options(sel[H])) if (x !== o) N.setOptSelected(x[H], false);
@@ -1516,7 +1578,7 @@
   reflect(HTMLSelectElement, ['name', 'autocomplete']);
   reflect(HTMLSelectElement, ['disabled', 'required', 'multiple'], 'bool');
   def(HTMLSelectElement.prototype, 'size', function () {
-    const v = parseNonNegative(N.getAttr(this[H], 'size') || '');
+    const v = parseNonNegative(N.getAttrNS(this[H], '', 'size') || '');
     return isNaN(v) || v > 2147483647 ? 0 : v;
   }, function (v) {
     this.setAttributeNS(null, 'size', String(ulong(v) > 2147483647 ? 0 : ulong(v)));
@@ -1536,7 +1598,7 @@
       this.textContent = v;
     }
     get label() {
-      const l = N.getAttr(this[H], 'label');
+      const l = N.getAttrNS(this[H], '', 'label');
       return l === null || l === '' ? (l === '' ? '' : optionText(this)) : l;
     }
     set label(v) {
@@ -1559,13 +1621,13 @@
   }
   reflect(HTMLOptionElement, ['disabled'], 'bool');
   def(HTMLOptionElement.prototype, 'label', function () {
-    const l = N.getAttr(this[H], 'label');
+    const l = N.getAttrNS(this[H], '', 'label');
     return l === null ? optionText(this) : l;
   }, function (v) {
     this.setAttributeNS(null, 'label', v);
   });
   def(HTMLOptionElement.prototype, 'defaultSelected', function () {
-    return N.getAttr(this[H], 'selected') !== null;
+    return N.getAttrNS(this[H], '', 'selected') !== null;
   }, function (v) {
     if (v) this.setAttributeNS(null, 'selected', '');
     else this.removeAttributeNS(null, 'selected');
@@ -1573,17 +1635,26 @@
 
   // ---- buttons ----
 
+  // buttonType is the state of the type attribute of a button: in the
+  // auto state a button with a command or the child of a select is a
+  // plain button.
+  const buttonType = (el) => {
+    const t = asciiLower(N.getAttrNS(el[H], '', 'type') || '');
+    if (t === 'reset' || t === 'button' || t === 'submit') return t;
+    if (N.getAttrNS(el[H], '', 'command') !== null || N.getAttrNS(el[H], '', 'commandfor') !== null) return 'button';
+    if (el.parentNode && isHTML(el.parentNode, 'select')) return 'button';
+    return 'submit';
+  };
   class HTMLButtonElement extends HTMLElement {
     get type() {
-      const t = asciiLower(N.getAttr(this[H], 'type') || '');
-      return t === 'reset' || t === 'button' ? t : 'submit';
+      return buttonType(this);
     }
     set type(v) {
       this.setAttributeNS(null, 'type', v);
     }
   }
   mixin(HTMLButtonElement, control);
-  reflect(HTMLButtonElement, ['name', 'value', 'formTarget']);
+  reflect(HTMLButtonElement, ['name', 'value', 'formTarget', 'command']);
   reflect(HTMLButtonElement, ['disabled', 'formNoValidate'], 'bool');
   reflectEnum(HTMLButtonElement, 'formMethod', 'formmethod', ['get', 'post', 'dialog'], '', 'get');
   reflectEnum(HTMLButtonElement, 'formEnctype', 'formenctype', ['application/x-www-form-urlencoded', 'multipart/form-data', 'text/plain'], '', 'application/x-www-form-urlencoded');
@@ -1593,11 +1664,11 @@
   // ---- form ----
 
   // isSubmitButton tells that el is a submit button.
-  const isSubmitButton = (el) => (isHTML(el, 'button') && el.type === 'submit') || (isHTML(el, 'input') && typeIn(typeOf(el), 'submit image'));
+  const isSubmitButton = (el) => (isHTML(el, 'button') && buttonType(el) === 'submit') || (isHTML(el, 'input') && typeIn(typeOf(el), 'submit image'));
   const constructing = new WeakSet(); // the forms whose entry list is made
   // entryList constructs the entry list of a form, with its submitter,
   // into a FormData; null when it is being made already.
-  const entryList = (form, submitter, fd) => {
+  const entryList = (form, submitter, fd, charset = 'UTF-8') => {
     if (constructing.has(form)) return null;
     constructing.add(form);
     try {
@@ -1614,7 +1685,7 @@
           if (typeIn(t, 'reset button') || (typeIn(t, 'checkbox radio') && !N.checked(el[H]))) continue;
           if (t === 'image') {
             if (el !== submitter) continue;
-            const name = N.getAttr(el[H], 'name');
+            const name = N.getAttrNS(el[H], '', 'name');
             const p = name ? name + '.' : '';
             fd.append(p + 'x', '0');
             fd.append(p + 'y', '0');
@@ -1622,7 +1693,7 @@
           }
         }
         if (faceEntries(fd, el)) continue;
-        const name = N.getAttr(el[H], 'name');
+        const name = N.getAttrNS(el[H], '', 'name');
         if (name === null || name === '') continue;
         if (isHTML(el, 'select')) {
           for (const o of selectedOptions(el)) if (!optionDisabled(o)) fd.append(name, optionValue(o));
@@ -1633,21 +1704,21 @@
             if (fs.length === 0) fd.append(name, new File([], '', { type: 'application/octet-stream' }));
             else for (const f of fs) fd.append(name, f);
           } else if (t === 'hidden' && asciiLower(name) === '_charset_') {
-            fd.append(name, 'UTF-8');
+            fd.append(name, charset);
           } else {
             fd.append(name, inputValue(el));
           }
         } else if (isHTML(el, 'textarea')) {
           fd.append(name, textareaValue(el));
         } else if (isHTML(el, 'button')) {
-          fd.append(name, N.getAttr(el[H], 'value') || '');
+          fd.append(name, N.getAttrNS(el[H], '', 'value') || '');
         }
-        const dirname = N.getAttr(el[H], 'dirname');
+        const dirname = N.getAttrNS(el[H], '', 'dirname');
         if (dirname && (isHTML(el, 'textarea') || (isHTML(el, 'input') && typeIn(typeOf(el), 'hidden text search tel url email password submit reset button')))) {
           fd.append(dirname, N.matches(el[H], ':dir(rtl)') ? 'rtl' : 'ltr');
         }
       }
-      dispatch(form, new FormDataEvent('formdata', { bubbles: true, formData: fd }));
+      dispatch(form, trusted(new FormDataEvent('formdata', { bubbles: true, formData: fd })));
     } finally {
       constructing.delete(form);
     }
@@ -1682,13 +1753,14 @@
       N.clearChecked(el[H]);
       files.delete(el);
       userEdited.delete(el);
+      indeterminate.clear(el);
     } else if (isHTML(el, 'textarea')) {
       N.clearValue(el[H]);
       userEdited.delete(el);
     } else if (isHTML(el, 'select')) {
       for (const o of N.options(el[H])) {
         optionDirty.delete(o);
-        N.setOptSelected(o[H], N.getAttr(o[H], 'selected') !== null);
+        N.setOptSelected(o[H], N.getAttrNS(o[H], '', 'selected') !== null);
       }
       settle(el);
     } else if (isHTML(el, 'output')) {
@@ -1704,19 +1776,22 @@
     if (!form.isConnected) return;
     if (!fromSubmit) {
       if (submitting.has(form)) return;
-      const noValidate = N.getAttr(form[H], 'novalidate') !== null || (submitter !== form && N.getAttr(submitter[H], 'formnovalidate') !== null);
-      if (!noValidate && !checkForm(form)) return;
+      const noValidate = N.getAttrNS(form[H], '', 'novalidate') !== null || (submitter !== form && N.getAttrNS(submitter[H], '', 'formnovalidate') !== null);
       submitting.add(form);
       let go;
       try {
-        go = dispatch(form, new SubmitEvent('submit', { bubbles: true, cancelable: true, submitter: submitter === form ? null : submitter }));
+        if (!noValidate && !checkForm(form)) return;
+        go = dispatch(form, trusted(new SubmitEvent('submit', { bubbles: true, cancelable: true, submitter: submitter === form ? null : submitter })));
       } finally {
         submitting.delete(form);
       }
       if (!go || !form.isConnected) return;
     }
     if (constructing.has(form)) return;
-    N.submit(form[H], submitter === form ? null : submitter[H]);
+    const fd = entryList(form, submitter === form ? null : submitter, new FormData(), N.formEncoding(form[H]));
+    if (fd === null || !form.isConnected) return;
+    const pairs = fd._list.map(([k, v]) => [k, v instanceof File ? v.name : String(v)]);
+    N.submit(form[H], submitter === form ? null : submitter[H], pairs);
   };
   class HTMLFormElement extends HTMLElement {
     get elements() {
@@ -1737,7 +1812,7 @@
       if (resetting.has(this)) return;
       resetting.add(this);
       try {
-        if (dispatch(this, new Event('reset', { bubbles: true, cancelable: true }))) {
+        if (dispatch(this, trusted(new Event('reset', { bubbles: true, cancelable: true })))) {
           for (const el of formControlsAll(this)) resetControl(el);
           ceFormReset(this);
         }
@@ -1752,7 +1827,7 @@
       return checkForm(this);
     }
     get action() {
-      const a = N.getAttr(this[H], 'action');
+      const a = N.getAttrNS(this[H], '', 'action');
       if (a === null || a === '') return N.url();
       const r = N.resolveIn(this[H], a);
       return r === null ? a : r;
@@ -1769,7 +1844,7 @@
   reflectEnum(HTMLFormElement, 'encoding', 'enctype', ['application/x-www-form-urlencoded', 'multipart/form-data', 'text/plain'], 'application/x-www-form-urlencoded', 'application/x-www-form-urlencoded');
   reflectEnum(HTMLFormElement, 'autocomplete', 'autocomplete', ['on', 'off'], 'on', 'on');
   def(HTMLFormElement.prototype, 'acceptCharset', function () {
-    return N.getAttr(this[H], 'accept-charset') || '';
+    return N.getAttrNS(this[H], '', 'accept-charset') || '';
   }, function (v) {
     this.setAttributeNS(null, 'accept-charset', v);
   });
@@ -1781,7 +1856,7 @@
     (isHTML(el, 'button', 'meter', 'output', 'progress', 'select', 'textarea') || (isHTML(el, 'input') && typeOf(el) !== 'hidden') || isFACE(el));
   // labelControl is the labeled control of a label.
   const labelControl = (l) => {
-    const id = N.getAttr(l[H], 'for');
+    const id = N.getAttrNS(l[H], '', 'for');
     if (id !== null) {
       const el = treeById(l, id);
       return el && labelable(el) ? el : null;
@@ -1825,8 +1900,8 @@
       if (isHTML(x, 'input')) {
         if (N.checkedDirty(x[H])) N.setChecked(y[H], N.checked(x[H]));
         else if (N.checked(x[H]) !== N.checked(y[H])) N.setCheckedness(y[H], N.checked(x[H]));
-        if (indeterminate.get(x)) indeterminate.set(y, true);
-        if (files.has(x)) files.set(y, files.get(x).slice());
+        if (indeterminate.dirty(x)) indeterminate.set(y, indeterminate.get(x));
+        if (files.has(x)) files.set(y, fileList(filesOf(x)));
       }
     }
   };
@@ -1896,7 +1971,7 @@
     // meter and progress, with their values as their attributes limit them.
     const M = g.HTMLMeterElement;
     const num = (el, k, d) => {
-      const v = N.getAttr(el[H], k);
+      const v = N.getAttrNS(el[H], '', k);
       const n = v === null ? null : parseFloatValue(v);
       return n === null ? d : n;
     };
@@ -1942,12 +2017,12 @@
       if (v > 0) this.setAttributeNS(null, 'max', String(v));
     });
     def(P.prototype, 'value', function () {
-      if (N.getAttr(this[H], 'value') === null) return 0;
+      if (N.getAttrNS(this[H], '', 'value') === null) return 0;
       const v = num(this, 'value', 0);
       return v < 0 ? 0 : Math.min(v, progMax(this));
     }, setNum('value'));
     def(P.prototype, 'position', function () {
-      if (N.getAttr(this[H], 'value') === null) return -1;
+      if (N.getAttrNS(this[H], '', 'value') === null) return -1;
       return this.value / progMax(this);
     });
     def(P.prototype, 'labels', function () {

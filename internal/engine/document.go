@@ -180,6 +180,9 @@ type Document struct {
 	// Selected holds the selectedness of options that is not that of
 	// their selected attribute.
 	Selected map[*html.Node]bool
+	// entries are the entry lists that scripts made for the next
+	// submission of forms, see SetEntries.
+	entries map[*html.Node][][2]string
 
 	// The nested documents, see frame.go: those of frames by URL, nil
 	// when one did not load, and those of srcdoc attributes; the srcdoc

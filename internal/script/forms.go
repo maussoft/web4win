@@ -81,7 +81,7 @@ func (p *Page) formAttr(n *html.Node, k, ns string, old *string) {
 	case "checked":
 		p.formDoc(n).CheckedAttrChanged(n)
 		p.values = true
-	case "name":
+	case "name", "form":
 		p.formDoc(n).RadioGroupChanged(n)
 	case "type":
 		if p.inputTypeFn == nil {

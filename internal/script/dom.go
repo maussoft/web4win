@@ -688,6 +688,7 @@ func (p *Page) install() {
 		}
 		return vm.ToValue(m)
 	})
+	set("formEncoding", func(c goja.FunctionCall) goja.Value { return vm.ToValue(p.formDoc(must(c, 0)).FormEncoding(must(c, 0))) })
 	set("valueDirty", func(c goja.FunctionCall) goja.Value {
 		return vm.ToValue(p.formDoc(must(c, 0)).ValueIsDirty(must(c, 0)))
 	})
@@ -752,14 +753,27 @@ func (p *Page) install() {
 		return vm.NewArray(out...)
 	})
 	set("submit", func(c goja.FunctionCall) goja.Value {
+		// The form, its submitter and the entry list that the prelude
+		// made, as pairs of strings.
 		form, submitter := must(c, 0), arg(c, 1)
+		var entries [][2]string
+		if v := c.Argument(2); !goja.IsUndefined(v) && !goja.IsNull(v) {
+			entries = [][2]string{}
+			for _, e := range v.Export().([]any) {
+				kv := e.([]any)
+				entries = append(entries, [2]string{fmt.Sprint(kv[0]), fmt.Sprint(kv[1])})
+			}
+		}
+		d := p.formDoc(form)
 		if el := p.formTarget(form, submitter); el != nil {
 			// A frame of the page loads what the form sends with GET.
-			if s := p.formDoc(form).Submit(form, submitter); s != nil && s.Method == "GET" {
+			d.SetEntries(form, entries)
+			if s := d.Submit(form, submitter); s != nil && s.Method == "GET" {
 				p.navigateFrame(el, s.URL)
 				return goja.Undefined()
 			}
 		}
+		d.SetEntries(form, entries)
 		p.host.Submit(form, submitter)
 		return goja.Undefined()
 	})

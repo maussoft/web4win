@@ -49,7 +49,12 @@ func (d *Document) Submit(form, submitter *html.Node) *Submission {
 	}
 	var pairs [][2]string
 	add := func(k, v string) { pairs = append(pairs, [2]string{k, v}) }
+	entries, scripted := d.entries[form]
+	delete(d.entries, form)
 	walkElements(d.Root, func(n *html.Node) {
+		if scripted {
+			return // the scripts made the entry list
+		}
 		if FormOf(n) != form {
 			return
 		}
@@ -115,6 +120,13 @@ func (d *Document) Submit(form, submitter *html.Node) *Submission {
 			}
 		}
 	})
+	if scripted {
+		// Newlines in the names and values become CR LF as they are sent.
+		crlf := strings.NewReplacer("\r\n", "\r\n", "\r", "\r\n", "\n", "\r\n")
+		for _, e := range entries {
+			add(crlf.Replace(e[0]), crlf.Replace(e[1]))
+		}
+	}
 	enc := weburl.SerializeForm(pairs, textenc.NewEncoder(d.formEncoding(form)))
 	s := &Submission{Method: method}
 	if method == "GET" {
@@ -131,6 +143,26 @@ func (d *Document) Submit(form, submitter *html.Node) *Submission {
 	}
 	return s
 }
+
+// SetEntries gives the entry list of the next submission of a form, as
+// the scripts of the page made it; nil to make it from the controls.
+func (d *Document) SetEntries(form *html.Node, entries [][2]string) {
+	if o := d.ownerOf(form); o != d {
+		o.SetEntries(form, entries)
+		return
+	}
+	if entries == nil {
+		delete(d.entries, form)
+		return
+	}
+	if d.entries == nil {
+		d.entries = map[*html.Node][][2]string{}
+	}
+	d.entries[form] = entries
+}
+
+// FormEncoding is the encoding a form is sent in.
+func (d *Document) FormEncoding(form *html.Node) string { return d.ownerOf(form).formEncoding(form) }
 
 // formEncoding is the encoding a form is sent in: the first encoding of
 // its accept-charset, else that of the document.

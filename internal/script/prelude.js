@@ -3168,8 +3168,11 @@
   // preActivate returns what canceledActivation needs to undo.
   const preActivate = (el) => {
     if (!checkable(el)) return null;
-    const was = { checked: el.checked, others: [] };
-    if (el.type.toLowerCase() === 'checkbox') N.setChecked(el[H], !was.checked);
+    const was = { checked: el.checked, others: [], indeterminate: el.indeterminate };
+    if (el.type.toLowerCase() === 'checkbox') {
+      N.setChecked(el[H], !was.checked);
+      indeterminate.set(el, false);
+    }
     else {
       if (el.name && !el.checked) {
         // The radio button of the group that was checked.
@@ -3184,6 +3187,7 @@
   const canceledActivation = (el, was) => {
     if (was === null) return;
     N.setChecked(el[H], was.checked);
+    if (el.type.toLowerCase() === 'checkbox') indeterminate.set(el, was.indeterminate);
     for (const o of was.others) N.setChecked(o[H], true);
   };
   const interactive = (el) =>
@@ -3780,7 +3784,7 @@
     }
     const o = Object.create(C.prototype);
     hidden(o, H, n);
-    return kind === 'form' ? formProxy(o) : kind === 'select' ? selectProxy(o) : o;
+    return kind === 'form' ? formWrapper(o) : kind === 'select' ? selectProxy(o) : o;
   });
 
   // ---- the document ----
@@ -5110,6 +5114,35 @@
     FormData.prototype[k] = URLSearchParams.prototype[k];
   }
   FormData.prototype._update = function () {};
+  // The entries of FormData are strings and files.
+  const formEntry = (args) => {
+    const [name, value, filename] = args;
+    if (args.length < 2) throw new TypeError('FormData needs a name and a value');
+    if (value instanceof Blob) {
+      if (args.length < 3 && value instanceof File) return [usv(name), value];
+      const fname = args.length >= 3 ? usv(filename) : value instanceof File ? value.name : 'blob';
+      return [usv(name), new File([value], fname, { type: value.type, lastModified: value.lastModified })];
+    }
+    if (args.length > 2) throw new TypeError('a file name needs a Blob');
+    return [usv(name), usv(value)];
+  };
+  FormData.prototype.append = function append(name, value, filename) {
+    this._list.push(formEntry(arguments));
+  };
+  FormData.prototype.set = function set(name, value, filename) {
+    const e = formEntry(arguments);
+    const i = this._list.findIndex((p) => p[0] === e[0]);
+    if (i < 0) {
+      this._list.push(e);
+      return;
+    }
+    this._list[i] = e;
+    for (let k = this._list.length - 1; k > i; k--) if (this._list[k][0] === e[0]) this._list.splice(k, 1);
+  };
+  FormData.prototype.delete = function (name) {
+    name = usv(name);
+    for (let i = this._list.length - 1; i >= 0; i--) if (this._list[i][0] === name) this._list.splice(i, 1);
+  };
   Object.assign(g, { Headers, Blob, File, FormData });
 
   // bodyOf turns what a script sends into a string or bytes and its type.
