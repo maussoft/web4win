@@ -137,6 +137,12 @@ func (d *Document) AttachShadow(host, root *html.Node, mode string) {
 // the tree.
 func (d *Document) assignSlots() {
 	d.assigned, d.slotOf, d.slotTree = nil, nil, nil
+	// The sheets of <link> and @import that were loaded stay.
+	loaded := map[string]*sheetSlot{}
+	loadedSheets(d.slots, loaded)
+	for _, t := range d.shadowList {
+		loadedSheets(t.slots, loaded)
+	}
 	for _, t := range d.shadowList {
 		t.slots = nil
 		slots := map[string]*html.Node{}
@@ -154,7 +160,13 @@ func (d *Document) assignSlots() {
 						}
 					case atom.Style:
 						if isStyleType(attrVal(c, "type")) {
-							t.slots = append(t.slots, &sheetSlot{media: attrVal(c, "media"), base: d.baseURL, loaded: true, sheet: css.Parse(textContent(c)), owner: c})
+							s := &sheetSlot{media: attrVal(c, "media"), base: d.baseURL, loaded: true, sheet: css.Parse(textContent(c)), owner: c}
+							d.addImports(s)
+							t.slots = append(t.slots, s)
+						}
+					case atom.Link:
+						if s := d.linkSheet(c); s != nil {
+							t.slots = append(t.slots, s)
 						}
 					case atom.Template:
 						continue
@@ -164,6 +176,7 @@ func (d *Document) assignSlots() {
 			}
 		}
 		walk(t.root)
+		reuseSheets(t.slots, loaded)
 		for c := t.host.FirstChild; c != nil; c = c.NextSibling {
 			name := ""
 			switch c.Type {

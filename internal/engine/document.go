@@ -339,7 +339,7 @@ func (d *Document) Quirks() bool {
 // SheetCharset returns the encoding a style sheet at u has when neither
 // it nor its response says: that of its <link>, else of the document.
 func (d *Document) SheetCharset(u string) string {
-	for _, s := range d.slots {
+	for _, s := range d.allSlots() {
 		if s.url == u && s.charset != "" {
 			return s.charset
 		}
@@ -380,22 +380,8 @@ func (d *Document) scan() {
 					d.slots = append(d.slots, &sheetSlot{media: attrVal(n, "media"), base: d.baseURL, loaded: true, sheet: css.Parse(textContent(n)), owner: n})
 				}
 			case atom.Link:
-				rel := strings.Fields(strings.ToLower(attrVal(n, "rel")))
-				isSheet, alt := false, false
-				for _, r := range rel {
-					switch r {
-					case "stylesheet":
-						isSheet = true
-					case "alternate":
-						alt = true
-					}
-				}
-				href := attrVal(n, "href")
-				if isSheet && !alt && href != "" && isStyleType(attrVal(n, "type")) {
-					if _, disabled := getAttr(n, "disabled"); !disabled {
-						u := resolveURL(d.baseURL, href)
-						d.slots = append(d.slots, &sheetSlot{url: u, media: attrVal(n, "media"), base: u, charset: attrVal(n, "charset"), owner: n})
-					}
+				if s := d.linkSheet(n); s != nil {
+					d.slots = append(d.slots, s)
 				}
 			case atom.Math:
 				return
@@ -422,6 +408,65 @@ func (d *Document) scan() {
 		if s.sheet != nil {
 			d.addImports(s)
 		}
+	}
+}
+
+// linkSheet returns the style sheet of a <link>, nil when it is not one
+// that applies.
+func (d *Document) linkSheet(n *html.Node) *sheetSlot {
+	isSheet, alt := false, false
+	for _, r := range strings.Fields(strings.ToLower(attrVal(n, "rel"))) {
+		switch r {
+		case "stylesheet":
+			isSheet = true
+		case "alternate":
+			alt = true
+		}
+	}
+	href := attrVal(n, "href")
+	if !isSheet || alt || href == "" || !isStyleType(attrVal(n, "type")) {
+		return nil
+	}
+	if _, disabled := getAttr(n, "disabled"); disabled {
+		return nil
+	}
+	u := resolveURL(d.baseURL, href)
+	return &sheetSlot{url: u, media: attrVal(n, "media"), base: u, charset: attrVal(n, "charset"), owner: n}
+}
+
+// allSlots returns the style sheets of the document and of its shadow
+// trees.
+func (d *Document) allSlots() []*sheetSlot {
+	if len(d.shadowList) == 0 {
+		return d.slots
+	}
+	out := slices.Clone(d.slots)
+	for _, t := range d.shadowList {
+		out = append(out, t.slots...)
+	}
+	return out
+}
+
+// loadedSheets adds the loaded sheets with a URL in ss and their imports
+// to loaded, by URL.
+func loadedSheets(ss []*sheetSlot, loaded map[string]*sheetSlot) {
+	for _, s := range ss {
+		if s.url != "" && s.loaded {
+			loaded[s.url] = s
+		}
+		loadedSheets(s.imports, loaded)
+	}
+}
+
+// reuseSheets gives the sheets in ss that are not loaded what loaded has
+// for their URL.
+func reuseSheets(ss []*sheetSlot, loaded map[string]*sheetSlot) {
+	for _, s := range ss {
+		if old := loaded[s.url]; old != nil && !s.loaded {
+			s.loaded, s.sheet, s.imports = true, old.sheet, old.imports
+			continue
+		}
+		reuseSheets(s.imports, loaded)
 	}
 }
 
@@ -479,7 +524,7 @@ func (d *Document) SheetRequests() []string {
 			}
 		}
 	}
-	walk(d.slots, 0)
+	walk(d.allSlots(), 0)
 	for _, c := range d.subDocs() {
 		for _, u := range c.SheetRequests() {
 			if !slices.Contains(out, u) {
@@ -506,7 +551,7 @@ func (d *Document) SetSheet(u, text string, ok bool) {
 			walk(s.imports)
 		}
 	}
-	walk(d.slots)
+	walk(d.allSlots())
 	d.index = nil
 	for _, c := range d.subDocs() {
 		c.SetSheet(u, text, ok)

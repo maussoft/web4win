@@ -67,3 +67,36 @@ func TestShadowPseudoParse(t *testing.T) {
 		}
 	}
 }
+
+// TestShadowSheets checks that the style sheets of <link> and @import in
+// a shadow tree are asked for and apply there.
+func TestShadowSheets(t *testing.T) {
+	for _, tc := range []struct{ name, sheet string }{
+		{"link", `<link rel=stylesheet href=s.css>`},
+		{"import", `<style>@import "s.css";</style>`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := ParseString(reset+`<div id=h><template shadowrootmode=open>`+tc.sheet+`<p id=t></p></template></div><p id=o></p>`, "http://example.com/dir/page.html")
+			reqs := d.SheetRequests()
+			if len(reqs) != 1 || reqs[0] != "http://example.com/dir/s.css" {
+				t.Fatalf("requests %q", reqs)
+			}
+			d.SetSheet(reqs[0], `p{width:50px}`, true)
+			if reqs := d.SheetRequests(); len(reqs) != 0 {
+				t.Errorf("requests %q after loading", reqs)
+			}
+			p := d.Render(fakeFonts{}, 400, 300, 1)
+			if r := border(t, p, "t"); !near(r.W, 50) {
+				t.Errorf("width %v in the shadow tree, want 50", r.W)
+			}
+			if r := border(t, p, "o"); !near(r.W, 400) {
+				t.Errorf("width %v outside it, want 400", r.W)
+			}
+			d.Changed(false)
+			p = d.Render(fakeFonts{}, 400, 300, 1)
+			if r := border(t, p, "t"); !near(r.W, 50) {
+				t.Errorf("width %v after a change, want 50", r.W)
+			}
+		})
+	}
+}
