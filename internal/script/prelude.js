@@ -706,47 +706,75 @@
     enumerable: true,
   });
 
+  // dispatch dispatches ev to target as the DOM standard says: the path of
+  // event path items, each with its invocation target, the target that it
+  // sees (null when it is that of the item before) and the related target,
+  // then the capturing and bubbling invocations.
   function dispatch(target, ev) {
-    // The path, by the "get the parent" of each node: the slot a node is
-    // assigned to, the host of a shadow root unless the event is not
-    // composed and the root is that of the target.
-    const path = [];
-    let targetRoot = null;
-    for (let n = target; n; ) {
-      path.push(n);
-      if (n === g) break;
-      if (n[H] === undefined) break;
+    ev._dispatching = true;
+    const items = [];
+    // getParent is the "get the parent" of n: the slot a node is assigned
+    // to, its parent, the window for the document, the host of a shadow
+    // root unless the event is not composed and the root is that of the
+    // target.
+    const getParent = (n) => {
+      if (n === g || n[H] === undefined) return null;
       const slot = n.parentNode && n.parentNode.nodeType === 1 && N.shadowRoot(n.parentNode[H]) ? assignedSlotOf(n) : null;
       const p = slot || N.parent(n[H]);
-      if (p) n = p;
-      else if (n === document) n = ev.type === 'load' ? null : g;
-      else if (n instanceof ShadowRoot) {
-        if (targetRoot === null) targetRoot = target.getRootNode();
-        n = !ev.composed && n === targetRoot ? null : n.host;
-      } else break;
-    }
-    const relatedTarget = ev.relatedTarget !== undefined && ev.relatedTarget !== null ? ev.relatedTarget : null;
-    // The element whose activation behavior a click runs: the target, or
-    // the first in the path that has one when the event bubbles. A click
-    // of the user does it in Go.
+      if (p) return p;
+      if (n === document) return ev.type === 'load' ? null : g;
+      if (n instanceof ShadowRoot) return !ev.composed && items[0].t[H] !== undefined && n === items[0].t.getRootNode() ? null : n.host;
+      return null;
+    };
+    // includes reports whether a is a shadow-including inclusive ancestor
+    // of node b.
+    const includes = (a, b) => {
+      for (let x = b; x; x = x.parentNode || (x instanceof ShadowRoot ? x.host : null)) if (x === a) return true;
+      return false;
+    };
+    const inShadow = (x) => x !== null && x !== undefined && x[H] !== undefined && x.getRootNode() instanceof ShadowRoot;
+    const origRelated = ev.relatedTarget !== undefined && ev.relatedTarget !== null ? ev.relatedTarget : null;
+    // The element whose activation behavior a click runs. A click of the
+    // user does it in Go.
+    const isActivation = ev instanceof MouseEvent && ev.type === 'click' && !ev._native;
     let activationTarget = null;
-    if (ev instanceof MouseEvent && ev.type === 'click' && !ev._native) {
-      if (hasActivation(target)) activationTarget = target;
-      else if (ev.bubbles) for (const n of path) if (hasActivation(n)) { activationTarget = n; break; }
+    let relatedTarget = retarget(origRelated, target);
+    let clearTargets = false;
+    if (target !== relatedTarget || target === origRelated) {
+      items.push({ t: target, st: target, rel: relatedTarget });
+      if (isActivation && hasActivation(target)) activationTarget = target;
+      let parent = getParent(target);
+      while (parent) {
+        relatedTarget = retarget(origRelated, parent);
+        if (parent === g || (parent[H] !== undefined && includes(target.getRootNode(), parent))) {
+          if (isActivation && ev.bubbles && activationTarget === null && hasActivation(parent)) activationTarget = parent;
+          items.push({ t: parent, st: null, rel: relatedTarget });
+        } else if (parent === relatedTarget) {
+          parent = null;
+        } else {
+          target = parent;
+          if (isActivation && activationTarget === null && hasActivation(target)) activationTarget = target;
+          items.push({ t: parent, st: target, rel: relatedTarget });
+        }
+        if (parent) parent = getParent(parent);
+      }
+      let last = null;
+      for (const it of items) if (it.st !== null) last = it;
+      if (inShadow(last.st) || inShadow(last.rel)) clearTargets = true;
     }
     const was = activationTarget === null ? null : preActivate(activationTarget);
-    ev._path = path;
-    ev.target = target;
-    ev._dispatching = true;
-    // invoke runs the listeners of t for a phase, capture or not, with the
-    // target and related target that t sees.
-    const invoke = (t, phase, capture) => {
+    ev._path = items.map((it) => it.t);
+    // invoke runs the listeners of item i for a phase, capture or not.
+    const invoke = (i, phase, capture) => {
+      let ti = i;
+      while (items[ti].st === null) ti--;
+      ev.target = items[ti].st;
+      if (origRelated !== null) setRelated(ev, items[i].rel);
       if (ev._stop) return;
-      ev.target = retarget(target, t);
-      if (relatedTarget !== null) setRelated(ev, retarget(relatedTarget, t));
+      const t = items[i].t;
       ev.currentTarget = t;
       ev.eventPhase = phase;
-      const inShadowTree = t[H] !== undefined && t.getRootNode() instanceof ShadowRoot;
+      const inShadowTree = inShadow(t);
       const arr = listenersOf(t)[ev.type];
       if (arr) {
         for (const l of arr.slice()) {
@@ -770,24 +798,19 @@
       }
     };
     try {
-      for (let i = path.length - 1; i > 0; i--) invoke(path[i], 1, true);
-      invoke(target, 2, true);
-      invoke(target, 2, false);
-      if (ev.bubbles) for (let i = 1; i < path.length; i++) invoke(path[i], 3, false);
+      for (let i = items.length - 1; i >= 0; i--) invoke(i, items[i].st !== null ? 2 : 1, true);
+      for (let i = 0; i < items.length; i++) {
+        if (items[i].st === null && !ev.bubbles) continue;
+        invoke(i, items[i].st !== null ? 2 : 3, false);
+      }
     } finally {
-      ev.currentTarget = null;
       ev.eventPhase = 0;
+      ev.currentTarget = null;
       ev._dispatching = false;
       ev._stop = ev._stopNow = false;
-      // The targets as the end of the path sees them, unless one is in a
-      // shadow tree, which is not to be seen after dispatch.
-      const last = path[path.length - 1];
-      const inShadow = (x) => x !== null && x[H] !== undefined && x.getRootNode() instanceof ShadowRoot;
-      ev.target = retarget(target, last);
-      if (relatedTarget !== null) setRelated(ev, retarget(relatedTarget, last));
-      if (inShadow(ev.target) || (relatedTarget !== null && inShadow(ev.relatedTarget))) {
+      if (clearTargets) {
         ev.target = null;
-        if (relatedTarget !== null) setRelated(ev, null);
+        if (origRelated !== null) setRelated(ev, null);
       }
     }
     if (activationTarget !== null) {
@@ -2673,14 +2696,15 @@
     focus() {
       if (active === this) return;
       const old = active;
+      // Each event has the other element as its related target.
       if (old) {
-        __dispatch(old, 'blur');
-        __dispatch(old, 'focusout');
+        __dispatch(old, 'blur', { relatedTarget: this });
+        __dispatch(old, 'focusout', { relatedTarget: this });
       }
       active = this;
       N.focus(this[H]);
-      __dispatch(this, 'focus');
-      __dispatch(this, 'focusin');
+      __dispatch(this, 'focus', { relatedTarget: old || null });
+      __dispatch(this, 'focusin', { relatedTarget: old || null });
     }
     blur() {
       if (active !== this) return;
