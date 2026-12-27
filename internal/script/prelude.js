@@ -286,6 +286,10 @@
     },
     set(t, k, v, r) {
       const s = listStates.get(t);
+      if (isIndex(k) && s.setIndex) {
+        s.setIndex(+k, v); // the indexed setter of HTMLOptionsCollection
+        return true;
+      }
       if (isIndex(k) && +k < itemsOf(s).length) return false;
       return Reflect.set(t, k, v, r);
     },
@@ -848,7 +852,15 @@
         copy(this, init, keys);
       }
     };
-  const SubmitEvent = simpleEvent({ submitter: null });
+  class SubmitEvent extends Event {
+    constructor(type, init) {
+      if (arguments.length === 0) throw new TypeError('SubmitEvent needs a type');
+      super(type, init);
+      const s = init && init.submitter !== undefined ? init.submitter : null;
+      if (s !== null && !(s instanceof HTMLElement)) throw new TypeError('submitter is not an HTMLElement');
+      this.submitter = s;
+    }
+  }
   const ErrorEvent = simpleEvent({ message: '', filename: '', lineno: 0, colno: 0, error: null });
   const ProgressEvent = simpleEvent({ lengthComputable: false, loaded: 0, total: 0 });
   const PopStateEvent = simpleEvent({ state: null });
@@ -1511,6 +1523,7 @@
         if (objRealm(c) !== null) N.realmDoc(c[H]);
       }
       cloneShadows(this, c, !!deep);
+      formCloned(this, c, !!deep);
       return ceCloned(c);
     }
     contains(o) {
@@ -2292,6 +2305,7 @@
     return t;
   };
   g.DOMTokenList = DOMTokenList;
+  Object.defineProperty(DOMTokenList.prototype, Symbol.toStringTag, { value: 'DOMTokenList', configurable: true });
 
   const kebab = (p) => (p.startsWith('--') ? p : p.replace(/^(webkit|moz|ms)(?=[A-Z])/, '-$1').replace(/[A-Z]/g, (c) => '-' + c.toLowerCase()));
   const camel = (p) => p.replace(/^-(webkit|moz|ms)-/, '$1-').replace(/-([a-z])/g, (_, c) => c.toUpperCase());
@@ -3922,8 +3936,11 @@
   // preActivate returns what canceledActivation needs to undo.
   const preActivate = (el) => {
     if (!checkable(el)) return null;
-    const was = { checked: el.checked, others: [] };
-    if (el.type.toLowerCase() === 'checkbox') N.setChecked(el[H], !was.checked);
+    const was = { checked: el.checked, others: [], indeterminate: el.indeterminate };
+    if (el.type.toLowerCase() === 'checkbox') {
+      N.setChecked(el[H], !was.checked);
+      indeterminate.set(el, false);
+    }
     else {
       if (el.name && !el.checked) {
         // The radio button of the group that was checked.
@@ -3938,6 +3955,7 @@
   const canceledActivation = (el, was) => {
     if (was === null) return;
     N.setChecked(el[H], was.checked);
+    if (el.type.toLowerCase() === 'checkbox') indeterminate.set(el, was.indeterminate);
     for (const o of was.others) N.setChecked(o[H], true);
   };
   const interactive = (el) =>
@@ -4087,394 +4105,7 @@
   reflect(HTMLImageElement, ['alt', 'srcset', 'sizes', 'crossOrigin', 'useMap', 'loading', 'decoding', 'referrerPolicy', 'fetchPriority']);
   reflect(HTMLImageElement, ['isMap'], 'bool');
 
-  // Form controls.
-  // formOf is the form owner of a control: the form its form attribute
-  // names when it is in the document, else the form it is in.
-  const formOf = (el) => {
-    const id = el.getAttribute('form');
-    if (id !== null && el.isConnected) {
-      const f = document.getElementById(id);
-      return f && isHTML(f, 'form') ? f : null;
-    }
-    for (let n = el.parentNode; n && n.nodeType === 1; n = n.parentNode) if (isHTML(n, 'form')) return n;
-    return null;
-  };
-  // formControls are the controls of a form, in tree order: the listed
-  // elements whose form owner it is, but image buttons.
-  // The listed elements, and the form-associated custom elements.
-  const listedElements = 'button,fieldset,input,object,output,select,textarea,[-w4w-face]';
-  const formControls = (form) => {
-    let root = form;
-    while (root.parentNode) root = root.parentNode;
-    const all = N.query(root[H], listedElements, false);
-    return all.filter((e) => e.namespaceURI === 'http://www.w3.org/1999/xhtml' && !(e.localName === 'input' && e.type === 'image') && formOf(e) === form);
-  };
-  // namedIn finds the element named name in a list: by id or name, and a
-  // RadioNodeList when there are more.
-  const namedIn = (els, name) => {
-    const found = els.filter((e) => e.id === name || e.getAttribute('name') === name);
-    if (found.length <= 1) return found[0];
-    return makeList(RadioNodeList, () => els.filter((e) => e.id === name || e.getAttribute('name') === name), null, null, null);
-  };
-  class RadioNodeList extends NodeList {
-    get value() {
-      const c = Array.from(this).find((e) => e.localName === 'input' && e.type === 'radio' && e.checked);
-      return c ? c.value : '';
-    }
-    set value(v) {
-      const c = Array.from(this).find((e) => e.localName === 'input' && e.type === 'radio' && e.value === String(v));
-      if (c) c.checked = true;
-    }
-  }
-  Object.defineProperty(RadioNodeList.prototype, Symbol.toStringTag, { value: 'RadioNodeList', configurable: true });
-  // A form's controls, whose names give a RadioNodeList when there are
-  // more controls of a name.
-  class HTMLFormControlsCollection extends HTMLCollection {
-    namedItem(name) {
-      name = String(name);
-      return name === '' ? null : namedIn(Array.from(this), name) || null;
-    }
-  }
-  Object.defineProperty(HTMLFormControlsCollection.prototype, Symbol.toStringTag, { value: 'HTMLFormControlsCollection', configurable: true });
-  const formCollection = (form) => {
-    const p = htmlCollection(() => formControls(form), HTMLFormControlsCollection);
-    const s = listStates.get(p);
-    s.named = (k) => namedIn(itemsOf(s), k) || null;
-    return p;
-  };
-  // A select's options.
-  const optionsSelect = new WeakMap();
-  class HTMLOptionsCollection extends HTMLCollection {
-    get length() {
-      return itemsOf(listState(this)).length;
-    }
-    set length(n) {
-      optionsSelect.get(this).length = n;
-    }
-    get selectedIndex() {
-      return optionsSelect.get(this).selectedIndex;
-    }
-    set selectedIndex(i) {
-      optionsSelect.get(this).selectedIndex = i;
-    }
-    add(opt, before) {
-      return optionsSelect.get(this).add(opt, before);
-    }
-    remove(i) {
-      return optionsSelect.get(this).remove(i);
-    }
-  }
-  Object.defineProperty(HTMLOptionsCollection.prototype, Symbol.toStringTag, { value: 'HTMLOptionsCollection', configurable: true });
-  Object.assign(g, { RadioNodeList, HTMLFormControlsCollection, HTMLOptionsCollection });
-  // formProxy gives a form access to its controls by index and name.
-  const formProxy = (o) =>
-    new Proxy(o, {
-      get(t, k, r) {
-        if (typeof k !== 'string' || k in t) return Reflect.get(t, k, r);
-        const els = formControls(r);
-        if (/^\d+$/.test(k)) return els[+k];
-        return namedIn(els, k);
-      },
-    });
-  const validity = () => ({ valid: true, valueMissing: false, typeMismatch: false, patternMismatch: false, tooLong: false, tooShort: false, rangeUnderflow: false, rangeOverflow: false, stepMismatch: false, badInput: false, customError: false });
-  const control = {
-    get form() {
-      return formOf(this);
-    },
-    get validity() {
-      return validity();
-    },
-    get validationMessage() {
-      return '';
-    },
-    get willValidate() {
-      return true;
-    },
-    checkValidity() {
-      return true;
-    },
-    reportValidity() {
-      return true;
-    },
-    setCustomValidity() {},
-    get labels() {
-      const id = this.id;
-      return list(Array.from(document.querySelectorAll('label')).filter((l) => (id && l.htmlFor === id) || l.contains(this)));
-    },
-  };
-  class HTMLInputElement extends HTMLElement {
-    get type() {
-      const t = (this.getAttributeNS(null, 'type') || '').toLowerCase();
-      return /^(hidden|text|search|tel|url|email|password|date|month|week|time|datetime-local|number|range|color|checkbox|radio|file|submit|image|reset|button)$/.test(t) ? t : 'text';
-    }
-    set type(v) {
-      this.setAttribute('type', v);
-    }
-    get value() {
-      if (/^(checkbox|radio)$/.test(this.type)) {
-        const v = this.getAttribute('value');
-        return v === null ? 'on' : v;
-      }
-      if (/^(submit|reset|button|image|hidden)$/.test(this.type)) return this.getAttribute('value') || '';
-      return N.value(this[H]);
-    }
-    set value(v) {
-      v = v === null ? '' : String(v);
-      if (/^(checkbox|radio|submit|reset|button|image|hidden)$/.test(this.type)) this.setAttribute('value', v);
-      else N.setValue(this[H], v);
-    }
-    get valueAsNumber() {
-      return parseFloat(this.value);
-    }
-    set valueAsNumber(v) {
-      this.value = String(v);
-    }
-    get checked() {
-      return N.checked(this[H]);
-    }
-    set checked(v) {
-      N.setChecked(this[H], !!v);
-    }
-    get defaultValue() {
-      return this.getAttribute('value') || '';
-    }
-    set defaultValue(v) {
-      this.setAttribute('value', v);
-    }
-    get files() {
-      return list([]);
-    }
-    select() {}
-    setSelectionRange() {}
-    setRangeText() {}
-    get selectionStart() {
-      return this.value.length;
-    }
-    get selectionEnd() {
-      return this.value.length;
-    }
-    stepUp() {}
-    stepDown() {}
-    showPicker() {}
-  }
-  mixin(HTMLInputElement, control);
-  reflect(HTMLInputElement, ['name', 'placeholder', 'autocomplete', 'accept', 'alt', 'min', 'max', 'step', 'pattern', 'dirName', 'formAction', 'formMethod', 'formTarget', 'list']);
-  reflect(HTMLInputElement, ['src'], 'url');
-  reflect(HTMLInputElement, ['disabled', 'required', 'readOnly', 'multiple', 'defaultChecked', 'formNoValidate', 'indeterminate'], 'bool');
-  reflect(HTMLInputElement, ['maxLength', 'minLength', 'size'], 'int');
-  def(HTMLInputElement.prototype, 'defaultChecked', function () {
-    return this.hasAttribute('checked');
-  }, function (v) {
-    this.toggleAttribute('checked', !!v);
-  });
-
-  class HTMLTextAreaElement extends HTMLElement {
-    get type() {
-      return 'textarea';
-    }
-    get value() {
-      return N.value(this[H]);
-    }
-    set value(v) {
-      N.setValue(this[H], v === null ? '' : String(v));
-    }
-    get defaultValue() {
-      return this.textContent;
-    }
-    set defaultValue(v) {
-      this.textContent = v;
-    }
-    get textLength() {
-      return this.value.length;
-    }
-    select() {}
-    setSelectionRange() {}
-    get selectionStart() {
-      return this.value.length;
-    }
-    get selectionEnd() {
-      return this.value.length;
-    }
-  }
-  mixin(HTMLTextAreaElement, control);
-  reflect(HTMLTextAreaElement, ['name', 'placeholder', 'autocomplete', 'wrap']);
-  reflect(HTMLTextAreaElement, ['disabled', 'required', 'readOnly'], 'bool');
-  reflect(HTMLTextAreaElement, ['maxLength', 'minLength', 'rows', 'cols'], 'int');
-
-  class HTMLSelectElement extends HTMLElement {
-    get type() {
-      return this.multiple ? 'select-multiple' : 'select-one';
-    }
-    get value() {
-      return N.value(this[H]);
-    }
-    set value(v) {
-      N.setValue(this[H], String(v));
-    }
-    get options() {
-      const n = this[H];
-      return childList(this, 'options', () => {
-        const o = htmlCollection(() => N.options(n), HTMLOptionsCollection);
-        optionsSelect.set(o, this);
-        return o;
-      });
-    }
-    get selectedOptions() {
-      const n = this[H];
-      return htmlCollection(() => N.options(n).filter((o) => o.selected));
-    }
-    get length() {
-      return N.options(this[H]).length;
-    }
-    set length(n) {
-      const os = N.options(this[H]);
-      for (let i = os.length - 1; i >= n; i--) os[i].remove();
-    }
-    item(i) {
-      return N.options(this[H])[i] || null;
-    }
-    namedItem(name) {
-      return this.options.namedItem(name);
-    }
-    get selectedIndex() {
-      return N.selectedIndex(this[H]);
-    }
-    set selectedIndex(i) {
-      N.setSelectedIndex(this[H], i);
-    }
-    add(opt, before) {
-      if (typeof before === 'number') before = this.item(before);
-      if (before) before.parentNode.insertBefore(opt, before);
-      else this.appendChild(opt);
-    }
-    remove(i) {
-      if (arguments.length === 0) return childNode.remove.call(this);
-      const o = this.item(i);
-      if (o) o.remove();
-    }
-  }
-  mixin(HTMLSelectElement, control);
-  reflect(HTMLSelectElement, ['name', 'autocomplete']);
-  reflect(HTMLSelectElement, ['disabled', 'required', 'multiple'], 'bool');
-  reflect(HTMLSelectElement, ['size'], 'int');
-
-  class HTMLOptionElement extends HTMLElement {
-    get value() {
-      const v = this.getAttribute('value');
-      return v === null ? this.text : v;
-    }
-    set value(v) {
-      this.setAttribute('value', v);
-    }
-    get text() {
-      return this.textContent.replace(/[ \t\n\f\r]+/g, ' ').trim();
-    }
-    set text(v) {
-      this.textContent = v;
-    }
-    get label() {
-      return this.getAttribute('label') || this.text;
-    }
-    set label(v) {
-      this.setAttribute('label', v);
-    }
-    get select() {
-      for (let n = this.parentNode; n && n.nodeType === 1; n = n.parentNode) if (htmlTag(n) === 'SELECT') return n;
-      return null;
-    }
-    get selected() {
-      const s = this.select;
-      return s ? Array.prototype.indexOf.call(s.selectedOptions, this) >= 0 : this.hasAttribute('selected');
-    }
-    set selected(v) {
-      const s = this.select;
-      if (s && v) s.selectedIndex = this.index;
-      else this.toggleAttribute('selected', !!v);
-    }
-    get index() {
-      const s = this.select;
-      return s ? N.options(s[H]).indexOf(this) : 0;
-    }
-    get form() {
-      const s = this.select;
-      return s ? s.form : null;
-    }
-  }
-  reflect(HTMLOptionElement, ['disabled', 'defaultSelected'], 'bool');
-  def(HTMLOptionElement.prototype, 'defaultSelected', function () {
-    return this.hasAttribute('selected');
-  }, function (v) {
-    this.toggleAttribute('selected', !!v);
-  });
-
-  class HTMLButtonElement extends HTMLElement {
-    get type() {
-      const t = (this.getAttributeNS(null, 'type') || '').toLowerCase();
-      return t === 'reset' || t === 'button' ? t : 'submit';
-    }
-    set type(v) {
-      this.setAttribute('type', v);
-    }
-  }
-  mixin(HTMLButtonElement, control);
-  reflect(HTMLButtonElement, ['name', 'value', 'formAction', 'formMethod', 'formTarget', 'formEnctype']);
-  reflect(HTMLButtonElement, ['disabled', 'formNoValidate'], 'bool');
-
-  class HTMLFormElement extends HTMLElement {
-    get elements() {
-      return childList(this, 'controls', () => formCollection(this));
-    }
-    get length() {
-      return this.elements.length;
-    }
-    submit() {
-      N.submit(this[H], null);
-    }
-    requestSubmit(submitter) {
-      if (!dispatch(this, new SubmitEvent('submit', { bubbles: true, cancelable: true, submitter: submitter || null }))) return;
-      N.submit(this[H], submitter ? submitter[H] : null);
-    }
-    reset() {
-      if (dispatch(this, new Event('reset', { bubbles: true, cancelable: true }))) {
-        N.reset(this[H]);
-        ceFormReset(this);
-      }
-    }
-    checkValidity() {
-      return true;
-    }
-    reportValidity() {
-      return true;
-    }
-    get action() {
-      const a = this.getAttribute('action');
-      return a ? N.resolve(a) || a : N.url();
-    }
-    set action(v) {
-      this.setAttribute('action', v);
-    }
-    get method() {
-      return (this.getAttribute('method') || 'get').toLowerCase() === 'post' ? 'post' : 'get';
-    }
-    set method(v) {
-      this.setAttribute('method', v);
-    }
-  }
-  reflect(HTMLFormElement, ['name', 'target', 'enctype', 'encoding', 'acceptCharset', 'autocomplete', 'rel']);
-  reflect(HTMLFormElement, ['noValidate'], 'bool');
-
-  class HTMLLabelElement extends HTMLElement {
-    get control() {
-      const id = this.getAttribute('for');
-      if (id !== null) return document.getElementById(id);
-      return this.querySelector('input,select,textarea,button');
-    }
-    get form() {
-      const c = this.control;
-      return c ? c.form : null;
-    }
-  }
-  reflect(HTMLLabelElement, ['htmlFor']);
+  // @include forms.js
 
   class HTMLTemplateElement extends HTMLElement {
     get content() {
@@ -4880,13 +4511,6 @@
   // The attributes that some other elements reflect.
   reflect(g.HTMLBaseElement, ['target']);
   reflect(g.HTMLDataElement, ['value']);
-  reflect(g.HTMLFieldSetElement, ['name']);
-  def(g.HTMLFieldSetElement.prototype, 'elements', function () {
-    const n = this[H];
-    return childList(this, 'controls', () => htmlCollection(() => N.query(n, listedElements, false), HTMLFormControlsCollection));
-  });
-  def(g.HTMLFieldSetElement.prototype, 'type', () => 'fieldset');
-  reflect(g.HTMLFieldSetElement, ['disabled'], 'bool');
   reflect(g.HTMLEmbedElement, ['src'], 'url');
   reflect(g.HTMLEmbedElement, ['type', 'width', 'height']);
   reflect(g.HTMLMapElement, ['name']);
@@ -4894,8 +4518,6 @@
   reflect(g.HTMLOListElement, ['reversed'], 'bool');
   reflect(g.HTMLOptGroupElement, ['label']);
   reflect(g.HTMLOptGroupElement, ['disabled'], 'bool');
-  reflect(g.HTMLMeterElement, ['value', 'min', 'max', 'low', 'high', 'optimum'], 'double');
-  reflect(g.HTMLProgressElement, ['value', 'max'], 'double');
   reflect(g.HTMLParamElement, ['name', 'value', 'type', 'valueType']);
   reflect(g.HTMLQuoteElement, ['cite'], 'url');
   reflect(g.HTMLModElement, ['cite'], 'url');
@@ -4927,15 +4549,12 @@
     this.toggleAttribute('muted', !!v);
   });
   // The text of output and title elements is their text content.
-  for (const C of [g.HTMLOutputElement, g.HTMLTitleElement]) {
-    const text = (el) => el.textContent;
-    const setText = function (v) {
-      this.textContent = v;
-    };
-    for (const k of C === g.HTMLTitleElement ? ['text'] : ['value', 'defaultValue']) def(C.prototype, k, function () {
-      return text(this);
-    }, setText);
-  }
+  def(g.HTMLTitleElement.prototype, 'text', function () {
+    return this.textContent;
+  }, function (v) {
+    this.textContent = v;
+  });
+  formsLater();
   Object.assign(g, {
     HTMLAnchorElement, HTMLImageElement, HTMLInputElement, HTMLTextAreaElement, HTMLSelectElement, HTMLOptionElement, HTMLButtonElement, HTMLFormElement,
     HTMLLabelElement, HTMLTemplateElement, HTMLScriptElement, HTMLIFrameElement, HTMLCanvasElement, HTMLLinkElement, HTMLStyleElement, HTMLMetaElement,
@@ -4980,7 +4599,7 @@
       R.el = frame;
       realmWindow(R);
     }
-    return kind === 'form' ? formProxy(o) : o;
+    return kind === 'form' ? formWrapper(o) : kind === 'select' ? selectProxy(o) : o;
   });
 
   // ---- the document ----
@@ -6405,31 +6024,45 @@
   class FormData {
     constructor(form, submitter) {
       hidden(this, '_list', []);
-      if (!form) return;
-      for (const el of form.elements) {
-        if (faceEntries(this, el)) continue;
-        const name = el.getAttribute('name');
-        if (!name || el.disabled) continue;
-        const tag = htmlTag(el);
-        if (tag === 'BUTTON' || (tag === 'INPUT' && /^(submit|image|reset|button)$/.test(el.type))) {
-          if (el === submitter) this.append(name, el.value);
-          continue;
-        }
-        if (tag === 'INPUT' && /^(checkbox|radio)$/.test(el.type) && !el.checked) continue;
-        if (tag === 'INPUT' && el.type === 'file') continue;
-        if (tag === 'SELECT') {
-          for (const o of el.selectedOptions) this.append(name, o.value);
-          continue;
-        }
-        if (tag === 'FIELDSET' || tag === 'OUTPUT' || tag === 'OBJECT') continue;
-        this.append(name, el.value);
-      }
+      if (form === undefined) return;
+      if (!isHTML(form, 'form')) throw new TypeError('not a form');
+      if (submitter !== undefined && submitter !== null) checkSubmitter(form, submitter);
+      if (entryList(form, submitter || null, this) === null) throw new DOMException('the entry list of the form is being made', 'InvalidStateError');
     }
   }
   for (const k of ['append', 'delete', 'get', 'getAll', 'has', 'set', 'forEach', 'keys', 'values', 'entries', Symbol.iterator]) {
     FormData.prototype[k] = URLSearchParams.prototype[k];
   }
   FormData.prototype._update = function () {};
+  // The entries of FormData are strings and files.
+  const formEntry = (args) => {
+    const [name, value, filename] = args;
+    if (args.length < 2) throw new TypeError('FormData needs a name and a value');
+    if (value instanceof Blob) {
+      if (args.length < 3 && value instanceof File) return [usv(name), value];
+      const fname = args.length >= 3 ? usv(filename) : value instanceof File ? value.name : 'blob';
+      return [usv(name), new File([value], fname, { type: value.type, lastModified: value.lastModified })];
+    }
+    if (args.length > 2) throw new TypeError('a file name needs a Blob');
+    return [usv(name), usv(value)];
+  };
+  FormData.prototype.append = function append(name, value, filename) {
+    this._list.push(formEntry(arguments));
+  };
+  FormData.prototype.set = function set(name, value, filename) {
+    const e = formEntry(arguments);
+    const i = this._list.findIndex((p) => p[0] === e[0]);
+    if (i < 0) {
+      this._list.push(e);
+      return;
+    }
+    this._list[i] = e;
+    for (let k = this._list.length - 1; k > i; k--) if (this._list[k][0] === e[0]) this._list.splice(k, 1);
+  };
+  FormData.prototype.delete = function (name) {
+    name = usv(name);
+    for (let i = this._list.length - 1; i >= 0; i--) if (this._list[i][0] === name) this._list.splice(i, 1);
+  };
   Object.assign(g, { Headers, Blob, File, FormData });
 
   // bodyOf turns what a script sends into a string or bytes and its type.
@@ -8736,6 +8369,9 @@
       return i;
     });
     Object.assign(g, { ElementInternals, CustomStateSet });
+    faceHooks.is = (el) => faces.has(el) && N.ceState(el[H]) === 'custom';
+    faceHooks.flags = (el) => Object.assign({}, (validity.get(el) || { flags: {} }).flags);
+    faceHooks.message = (el) => (validity.get(el) || { message: '' }).message;
 
     const callbackNames = ['connectedCallback', 'disconnectedCallback', 'connectedMoveCallback', 'adoptedCallback', 'attributeChangedCallback'];
     const formCallbackNames = ['formAssociatedCallback', 'formResetCallback', 'formDisabledCallback', 'formStateRestoreCallback'];
@@ -8889,7 +8525,7 @@
     if (text !== undefined) o.text = text;
     if (value !== undefined) o.value = value;
     if (defaultSelected) o.defaultSelected = true;
-    if (selected) o.selected = true;
+    N.setOptSelected(o[H], !!selected);
     return o;
   };
   g.Option.prototype = HTMLOptionElement.prototype;
@@ -9084,7 +8720,9 @@
         return c;
       }
       if (N.type(h(n)) === 9) throw new DOMException('a document cannot be imported', 'NotSupportedError');
-      return ceCloned(made(N.clone(n[H], !!deep), this));
+      const c = N.clone(n[H], !!deep);
+      formCloned(n, c, !!deep);
+      return ceCloned(made(c, this));
     });
     hidden(proto, 'adoptNode', function (n) {
       if (isA(n, Attr)) {

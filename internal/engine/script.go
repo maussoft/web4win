@@ -47,11 +47,15 @@ var noNamespaces = map[string]string{}
 type SelectorEnv struct {
 	XML    bool
 	Target *html.Node
+	// FormState gives the states of form controls, as :checked, :valid or
+	// :in-range match them, when it knows them (ok); nil to match them by
+	// the attributes alone.
+	FormState func(n *html.Node, name string) (on, ok bool)
 }
 
 // compileSelectors parses a selector list, as querySelector takes it.
 func compileSelectors(text string, scope *html.Node, env SelectorEnv) ([]*selector, error) {
-	ctx := &selCtx{scope: scope, xml: env.XML, target: env.Target, liveLang: true}
+	ctx := &selCtx{scope: scope, xml: env.XML, target: env.Target, liveLang: true, formState: env.FormState}
 	var list []*selector
 	n := 0
 	// The input of CSS has U+FFFD in place of NUL, and its white space is

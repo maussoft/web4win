@@ -171,9 +171,18 @@ type Document struct {
 
 	// Values holds the values of form controls that the user changed.
 	Values map[*html.Node]string
-	// Checked holds the state of checkboxes and radio buttons that the
-	// user changed.
-	Checked map[*html.Node]bool
+	// Checked holds the checkedness of checkboxes and radio buttons that
+	// is not that of their checked attribute, and CheckedDirty those whose
+	// checkedness the user or a script set, which no longer follows the
+	// attribute.
+	Checked      map[*html.Node]bool
+	CheckedDirty map[*html.Node]bool
+	// Selected holds the selectedness of options that is not that of
+	// their selected attribute.
+	Selected map[*html.Node]bool
+	// entries are the entry lists that scripts made for the next
+	// submission of forms, see SetEntries.
+	entries map[*html.Node][]FormEntry
 
 	// The nested documents, see frame.go: those of frames by URL, nil
 	// when one did not load, and those of srcdoc attributes; the srcdoc
@@ -259,7 +268,7 @@ func makeDocument(root *html.Node, pageURL, base string, xml bool) *Document {
 		URL: pageURL, baseURL: base, origBase: base, Root: root, xml: xml,
 		uaSheet: &sheetSource{sheet: uaSheet, ua: true},
 		Images:  map[string]image.Image{}, failed: map[string]bool{}, wanted: map[string]bool{},
-		Values: map[*html.Node]string{}, Checked: map[*html.Node]bool{}, inline: map[string][]css.Decl{},
+		Values: map[*html.Node]string{}, Checked: map[*html.Node]bool{}, CheckedDirty: map[*html.Node]bool{}, Selected: map[*html.Node]bool{}, inline: map[string][]css.Decl{},
 	}
 	if !xml {
 		d.attachShadowRoots(root, nil)
@@ -937,39 +946,142 @@ func (d *Document) isChecked(n *html.Node) bool {
 	return ok
 }
 
-// SetChecked checks or unchecks a checkbox or radio button; checking a
-// radio button unchecks the others of its group.
+// SetChecked checks or unchecks a checkbox or radio button, as the user
+// or a script does: from then on it no longer follows its checked
+// attribute. Checking a radio button unchecks the others of its group.
 func (d *Document) SetChecked(n *html.Node, on bool) {
 	if o := d.ownerOf(n); o != d {
 		o.SetChecked(n, on)
 		return
 	}
-	if on && strings.EqualFold(attrVal(n, "type"), "radio") && attrVal(n, "name") != "" {
-		// The group is of the radio buttons with the name in the same
-		// form and tree; one without a name is in none.
-		name := attrVal(n, "name")
-		form := FormOf(n)
-		root := n
-		for root.Parent != nil {
-			root = root.Parent
-		}
-		walkElements(root, func(o *html.Node) {
-			if o != n && o.DataAtom == atom.Input && strings.EqualFold(attrVal(o, "type"), "radio") && attrVal(o, "name") == name && FormOf(o) == form {
-				d.Checked[o] = false
-			}
-		})
+	d.CheckedDirty[n] = true
+	d.Checked[n] = on
+	d.RadioGroupChanged(n)
+}
+
+// SetCheckedness sets the checkedness of n without making it dirty.
+func (d *Document) SetCheckedness(n *html.Node, on bool) {
+	if o := d.ownerOf(n); o != d {
+		o.SetCheckedness(n, on)
+		return
 	}
 	d.Checked[n] = on
+	d.RadioGroupChanged(n)
+}
+
+// OptionSelected tells the selectedness of option n.
+func (d *Document) OptionSelected(n *html.Node) bool {
+	if v, ok := d.ownerOf(n).Selected[n]; ok {
+		return v
+	}
+	_, ok := getAttr(n, "selected")
+	return ok
+}
+
+// SetOptionSelected sets the selectedness of option n.
+func (d *Document) SetOptionSelected(n *html.Node, on bool) { d.ownerOf(n).Selected[n] = on }
+
+// OptionInserted follows the insertion of option n: when it is selected
+// and its select allows one selected option, the others are not.
+func (d *Document) OptionInserted(n *html.Node) {
+	o := d.ownerOf(n)
+	var sel *html.Node
+	for p := n.Parent; p != nil && p.Type == html.ElementNode; p = p.Parent {
+		if htmlElement(p) && (p.DataAtom == atom.Datalist || p.DataAtom == atom.Option || p.DataAtom == atom.Hr || p.Data == "selectedcontent") {
+			return
+		}
+		if htmlElement(p) && p.DataAtom == atom.Select {
+			sel = p
+			break
+		}
+	}
+	if sel == nil || !o.OptionSelected(n) {
+		return
+	}
+	if _, multi := getAttr(sel, "multiple"); multi {
+		return
+	}
+	for _, opt := range SelectOptions(sel) {
+		if opt.Node != n && o.OptionSelected(opt.Node) {
+			o.Selected[opt.Node] = false
+		}
+	}
+}
+
+// CheckedAttrChanged follows a change of the checked attribute of n: the
+// checkedness of a control that is not dirty is that of the attribute.
+func (d *Document) CheckedAttrChanged(n *html.Node) {
+	if o := d.ownerOf(n); o != d {
+		o.CheckedAttrChanged(n)
+		return
+	}
+	if d.CheckedDirty[n] {
+		return
+	}
+	delete(d.Checked, n)
+	d.RadioGroupChanged(n)
+}
+
+// ClearChecked makes the checkedness of n that of its checked attribute
+// again, as resetting it does.
+func (d *Document) ClearChecked(n *html.Node) {
+	if o := d.ownerOf(n); o != d {
+		o.ClearChecked(n)
+		return
+	}
+	delete(d.CheckedDirty, n)
+	delete(d.Checked, n)
+	d.RadioGroupChanged(n)
+}
+
+// CheckedIsDirty tells that the user or a script set the checkedness of n.
+func (d *Document) CheckedIsDirty(n *html.Node) bool { return d.ownerOf(n).CheckedDirty[n] }
+
+// RadioGroupChanged unchecks the other radio buttons of the group of n
+// when n is a checked radio button: after it became checked, its name,
+// type or form owner changed or it was put in a tree.
+func (d *Document) RadioGroupChanged(n *html.Node) {
+	if o := d.ownerOf(n); o != d {
+		o.RadioGroupChanged(n)
+		return
+	}
+	if !isRadio(n) || !d.isChecked(n) {
+		return
+	}
+	name := attrVal(n, "name")
+	if name == "" {
+		return // a radio button without a name is in no group
+	}
+	// The group is of the radio buttons with the name in the same form
+	// owner and tree.
+	form := FormOf(n)
+	root := n
+	for root.Parent != nil {
+		root = root.Parent
+	}
+	walkElements(root, func(o *html.Node) {
+		if o != n && isRadio(o) && attrVal(o, "name") == name && FormOf(o) == form && d.isChecked(o) {
+			d.Checked[o] = false
+		}
+	})
+}
+
+func isRadio(n *html.Node) bool {
+	return n.DataAtom == atom.Input && htmlElement(n) && asciiLower(strings.TrimSpace(attrVal(n, "type"))) == "radio"
 }
 
 // SelectOption selects option i of a select element.
 func (d *Document) SelectOption(sel *html.Node, i int) {
 	for k, o := range SelectOptions(sel) {
-		removeAttr(o.Node, "selected")
-		if k == i {
-			o.Node.Attr = append(o.Node.Attr, html.Attribute{Key: "selected"})
-		}
+		d.SetOptionSelected(o.Node, k == i)
 	}
+}
+
+// Options returns the options of a select element with their
+// selectedness, see SelectOptions.
+func (d *Document) Options(sel *html.Node) []Option {
+	o := d.ownerOf(sel)
+	return selectOptions(sel, func(n *html.Node) bool { return o.OptionSelected(n) })
 }
 
 func removeAttr(n *html.Node, k string) {

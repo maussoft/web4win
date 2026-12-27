@@ -502,11 +502,11 @@ func (b *Browser) saveHistory() {
 }
 
 func (b *Browser) chooseOption(c *engine.Control) {
-	opts := engine.SelectOptions(c.Node)
+	doc := b.cur.doc
+	opts := doc.Options(c.Node)
 	if len(opts) == 0 {
 		return
 	}
-	doc := b.cur.doc
 	items := make([]MenuItem, len(opts))
 	for i, o := range opts {
 		items[i] = MenuItem{Label: o.Label, Checked: o.Selected, Disabled: o.Disabled}

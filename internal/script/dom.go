@@ -678,7 +678,7 @@ func (p *Page) install() {
 	set("value", func(c goja.FunctionCall) goja.Value {
 		x := must(c, 0)
 		if x.DataAtom == atom.Select {
-			for _, o := range engine.SelectOptions(x) {
+			for _, o := range p.formDoc(x).Options(x) {
 				if o.Selected {
 					return vm.ToValue(o.Value)
 				}
@@ -706,6 +706,51 @@ func (p *Page) install() {
 		p.changedNode(x)
 		return goja.Undefined()
 	})
+	set("patternMatch", func(c goja.FunctionCall) goja.Value {
+		m, ok := patternMatch(str(c, 0), str(c, 1))
+		if !ok {
+			return goja.Null()
+		}
+		return vm.ToValue(m)
+	})
+	set("formEncoding", func(c goja.FunctionCall) goja.Value {
+		return vm.ToValue(p.formDoc(must(c, 0)).FormEncoding(must(c, 0)))
+	})
+	set("valueDirty", func(c goja.FunctionCall) goja.Value {
+		return vm.ToValue(p.formDoc(must(c, 0)).ValueIsDirty(must(c, 0)))
+	})
+	set("clearValue", func(c goja.FunctionCall) goja.Value {
+		p.formDoc(must(c, 0)).ClearValue(must(c, 0))
+		p.values = true
+		p.changedNode(must(c, 0))
+		return goja.Undefined()
+	})
+	set("checkedDirty", func(c goja.FunctionCall) goja.Value {
+		return vm.ToValue(p.formDoc(must(c, 0)).CheckedIsDirty(must(c, 0)))
+	})
+	set("clearChecked", func(c goja.FunctionCall) goja.Value {
+		p.formDoc(must(c, 0)).ClearChecked(must(c, 0))
+		p.values = true
+		p.changedNode(must(c, 0))
+		return goja.Undefined()
+	})
+	set("setCheckedness", func(c goja.FunctionCall) goja.Value {
+		// The checkedness without the dirty checkedness flag, as cloning
+		// copies it.
+		p.formDoc(must(c, 0)).SetCheckedness(must(c, 0), c.Argument(1).ToBoolean())
+		p.values = true
+		p.changedNode(must(c, 0))
+		return goja.Undefined()
+	})
+	set("optSelected", func(c goja.FunctionCall) goja.Value {
+		return vm.ToValue(p.formDoc(must(c, 0)).OptionSelected(must(c, 0)))
+	})
+	set("setOptSelected", func(c goja.FunctionCall) goja.Value {
+		p.formDoc(must(c, 0)).SetOptionSelected(must(c, 0), c.Argument(1).ToBoolean())
+		p.values = true
+		p.changedNode(must(c, 0))
+		return goja.Undefined()
+	})
 	set("checked", func(c goja.FunctionCall) goja.Value { return vm.ToValue(p.formDoc(must(c, 0)).IsChecked(must(c, 0))) })
 	set("setChecked", func(c goja.FunctionCall) goja.Value {
 		p.formDoc(must(c, 0)).SetChecked(must(c, 0), c.Argument(1).ToBoolean())
@@ -714,7 +759,7 @@ func (p *Page) install() {
 		return goja.Undefined()
 	})
 	set("selectedIndex", func(c goja.FunctionCall) goja.Value {
-		for i, o := range engine.SelectOptions(must(c, 0)) {
+		for i, o := range p.formDoc(must(c, 0)).Options(must(c, 0)) {
 			if o.Selected {
 				return vm.ToValue(i)
 			}
@@ -735,14 +780,40 @@ func (p *Page) install() {
 		return vm.NewArray(out...)
 	})
 	set("submit", func(c goja.FunctionCall) goja.Value {
+		// The form, its submitter and the entry list that the prelude
+		// made, as pairs of strings.
 		form, submitter := must(c, 0), arg(c, 1)
+		// A file is [name, file name, type, bytes as a string of
+		// Latin-1].
+		var entries []engine.FormEntry
+		if v := c.Argument(2); !goja.IsUndefined(v) && !goja.IsNull(v) {
+			entries = []engine.FormEntry{}
+			for _, e := range v.Export().([]any) {
+				kv := e.([]any)
+				fe := engine.FormEntry{Name: fmt.Sprint(kv[0]), Value: fmt.Sprint(kv[1])}
+				if len(kv) == 4 {
+					fe.File, fe.Type = true, fmt.Sprint(kv[2])
+					for _, r := range fmt.Sprint(kv[3]) {
+						fe.Data = append(fe.Data, byte(r))
+					}
+				}
+				entries = append(entries, fe)
+			}
+		}
+		d := p.formDoc(form)
 		if el := p.formTarget(form, submitter); el != nil {
 			// A frame of the page loads what the form sends with GET.
-			if s := p.formDoc(form).Submit(form, submitter); s != nil && s.Method == "GET" {
-				p.navigateFrame(el, s.URL)
+			d.SetEntries(form, entries)
+			if s := d.Submit(form, submitter); s != nil {
+				if s.Method == "GET" {
+					p.navigateFrame(el, s.URL)
+				} else {
+					p.postFrame(el, fetch.Request{URL: s.URL, Method: s.Method, Body: s.Body, ContentType: s.ContentType})
+				}
 				return goja.Undefined()
 			}
 		}
+		d.SetEntries(form, entries)
 		p.host.Submit(form, submitter)
 		return goja.Undefined()
 	})

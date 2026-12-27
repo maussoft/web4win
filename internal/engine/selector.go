@@ -72,6 +72,9 @@ type selCtx struct {
 	// checked gives the state of a checkbox or radio button that was
 	// changed from that of its checked attribute, for :checked.
 	checked func(n *html.Node) (on, ok bool)
+	// formState gives the states of form controls that scripts know,
+	// see SelectorEnv.FormState.
+	formState func(n *html.Node, name string) (on, ok bool)
 	// liveLang finds the language of an element for :lang() from its
 	// attributes, as scripts change them, instead of the marks of the
 	// cascade.
@@ -490,6 +493,11 @@ func (x *simple) matchAttr(n *html.Node, ctx *selCtx) bool {
 }
 
 func (x *simple) matchPseudo(n *html.Node, ctx *selCtx) bool {
+	if ctx != nil && ctx.formState != nil && formStatePseudo[x.name] {
+		if on, ok := ctx.formState(n, x.name); ok {
+			return on
+		}
+	}
 	switch x.name {
 	case "target":
 		return ctx != nil && ctx.target != nil && ctx.target == n
@@ -688,6 +696,14 @@ func (x *simple) matchPseudo(n *html.Node, ctx *selCtx) bool {
 	}
 	// User actions, script and states this engine does not have.
 	return false
+}
+
+// formStatePseudo are the pseudo-classes of the states of form controls
+// that SelectorEnv.FormState may give.
+var formStatePseudo = map[string]bool{
+	"checked": true, "indeterminate": true, "default": true, "valid": true, "invalid": true, "in-range": true, "out-of-range": true,
+	"placeholder-shown": true, "user-valid": true, "user-invalid": true, "required": true, "optional": true, "read-write": true, "read-only": true,
+	"autofill": true,
 }
 
 // isLink tells that n is a hyperlink: an a or area with an href.
@@ -952,13 +968,27 @@ func isDisabled(n *html.Node) bool {
 		return true
 	}
 	switch n.DataAtom {
-	case atom.Optgroup:
-		return false
-	case atom.Option:
-		p := n.Parent
-		if p != nil && p.Type == html.ElementNode && p.DataAtom == atom.Optgroup {
-			_, ok := getAttr(p, "disabled")
-			return ok
+	case atom.Optgroup, atom.Option:
+		// In a disabled optgroup of its select, or a disabled select, but
+		// not in an option.
+		group := n.DataAtom == atom.Optgroup
+		for p := n.Parent; p != nil && p.Type == html.ElementNode && htmlElement(p); p = p.Parent {
+			switch p.DataAtom {
+			case atom.Option, atom.Hr, atom.Datalist:
+				return false
+			case atom.Select:
+				return isDisabled(p)
+			case atom.Optgroup:
+				if group {
+					return false // an optgroup in an optgroup is not of the select
+				}
+				if !group {
+					if _, ok := getAttr(p, "disabled"); ok {
+						return true
+					}
+					group = true
+				}
+			}
 		}
 		return false
 	}

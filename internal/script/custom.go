@@ -179,6 +179,7 @@ func (p *Page) ceCall(f *goja.Callable, name string, els []*html.Node, args ...g
 // it connected, its custom elements are told so, and the others may be
 // upgraded.
 func (p *Page) ceInserted(k *html.Node) {
+	p.formInserted(k)
 	if !p.ceOn || p.closed {
 		return
 	}
@@ -226,6 +227,7 @@ func (p *Page) ceAdopted(n, old, doc *html.Node) {
 // ceAttr tells the prelude that the attribute of n with local name k in
 // namespace ns changed from old, nil when it had none.
 func (p *Page) ceAttr(n *html.Node, k, ns string, old *string) {
+	p.formAttr(n, k, ns, old)
 	if !p.ceOn || p.closed {
 		return
 	}

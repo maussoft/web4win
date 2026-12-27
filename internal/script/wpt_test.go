@@ -550,6 +550,33 @@ var wptRoot string
 // wptPy stands in for the .py handlers of the server of the test suite
 // that the tests here use: small ones, written again in Go.
 var wptPy = map[string]http.HandlerFunc{
+	"/FileAPI/file/resources/echo-content-escaped.py": func(w http.ResponseWriter, r *http.Request) {
+		// The body, with controls and bytes past ASCII escaped, but CR LF.
+		body, _ := io.ReadAll(r.Body)
+		var b strings.Builder
+		for _, c := range body {
+			switch {
+			case c < 0x20 || c >= 0x7f:
+				fmt.Fprintf(&b, "\\x%02x", c)
+			case c == '\\':
+				b.WriteString("\\\\")
+			default:
+				b.WriteByte(c)
+			}
+		}
+		w.Header().Set("X-Request-Method", r.Method)
+		w.Header().Set("X-Request-Content-Type", r.Header.Get("Content-Type"))
+		w.Header().Set("Content-Type", "text/plain; charset=UTF-8")
+		io.WriteString(w, strings.ReplaceAll(b.String(), "\\x0d\\x0a", "\r\n"))
+	},
+	"/fetch/api/resources/echo-content.py": func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		w.Header().Set("X-Request-Method", r.Method)
+		w.Header().Set("X-Request-Content-Length", strconv.Itoa(len(body)))
+		w.Header().Set("X-Request-Content-Type", r.Header.Get("Content-Type"))
+		w.Header().Set("Content-Type", "text/plain")
+		w.Write(body)
+	},
 	"/url/resources/percent-encoding.py": func(w http.ResponseWriter, r *http.Request) {
 		// A link with the value as numeric character references in the
 		// query and fragment, in a page in the encoding.

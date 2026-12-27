@@ -238,6 +238,9 @@ func (p *Page) parsed(dp *docParser) {
 func (p *Page) newStream(root *html.Node) *htmlparse.Stream {
 	s := htmlparse.NewStream(root, false)
 	s.OnInsert(func(n *html.Node) {
+		if n.Type == html.ElementNode && n.DataAtom == atom.Input && n.Namespace == "" {
+			p.formDoc(n).RadioGroupChanged(n) // a checked radio button unchecks those before it
+		}
 		if !p.ceOn || n.Type != html.ElementNode || n.Namespace != "" {
 			return
 		}

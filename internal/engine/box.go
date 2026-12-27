@@ -1832,7 +1832,7 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 		b := bd.newBox(kReplaced, n, st)
 		b.ctl = CtlSelect
 		// The options that are not rendered do not show, nor size it.
-		opts := slices.DeleteFunc(SelectOptions(n), func(o Option) bool {
+		opts := slices.DeleteFunc(bd.d.Options(n), func(o Option) bool {
 			ns := bd.styles[o.Node]
 			return ns == nil || ns.st.Display == "none"
 		})
@@ -1914,14 +1914,24 @@ type Option struct {
 // SelectOptions returns the options of a select element: its option
 // descendants, as HTML lists them.
 func SelectOptions(sel *html.Node) []Option {
+	return selectOptions(sel, func(n *html.Node) bool {
+		_, ok := getAttr(n, "selected")
+		return ok
+	})
+}
+
+// selectOptions returns the options of a select element, with the
+// selectedness that selected gives.
+func selectOptions(sel *html.Node, selected func(*html.Node) bool) []Option {
 	var out []Option
-	var walk func(n *html.Node)
-	walk = func(n *html.Node) {
+	var walk func(n *html.Node, inGroup bool)
+	walk = func(n *html.Node, inGroup bool) {
 		for c := n.FirstChild; c != nil; c = c.NextSibling {
 			if c.Type != html.ElementNode {
 				continue
 			}
-			if c.DataAtom == atom.Option {
+			switch {
+			case c.DataAtom == atom.Option:
 				// The label attribute unless it is empty, else the text,
 				// which is the value without a value attribute too.
 				text := strings.Join(strings.Fields(textContent(c)), " ")
@@ -1933,17 +1943,20 @@ func SelectOptions(sel *html.Node) []Option {
 				if !ok {
 					val = text
 				}
-				_, selected := getAttr(c, "selected")
 				_, disabled := getAttr(c, "disabled")
-				out = append(out, Option{Node: c, Label: label, Value: val, Selected: selected, Disabled: disabled})
-			} else if c.DataAtom != atom.Select && c.DataAtom != atom.Datalist {
-				// Options in optgroups and other elements count too, but
-				// not those of a select or datalist in it.
-				walk(c)
+				out = append(out, Option{Node: c, Label: label, Value: val, Selected: selected(c), Disabled: disabled})
+			case c.DataAtom == atom.Select || c.DataAtom == atom.Datalist || c.DataAtom == atom.Hr || c.Data == "selectedcontent":
+				// Not the options in these, nor in options.
+			case c.DataAtom == atom.Optgroup:
+				if !inGroup {
+					walk(c, true) // but not those of an optgroup in an optgroup
+				}
+			default:
+				walk(c, inGroup)
 			}
 		}
 	}
-	walk(sel)
+	walk(sel, false)
 	// Only the last selected option counts in a single select.
 	if _, multi := getAttr(sel, "multiple"); !multi {
 		last := -1
