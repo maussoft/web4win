@@ -2,6 +2,7 @@ package script
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"math"
 	"slices"
@@ -176,10 +177,14 @@ func (p *Page) load(j *scriptJob, then func()) {
 			case <-ctx.Done():
 			}
 		}()
-		resp, data, err := p.client.Get(ctx, j.src, p.doc.URL, "*/*", maxScript)
-		code, ok := "", err == nil && resp != nil && resp.Status < 400
+		resp, data, err := p.fetchScript(ctx, j)
+		code, ok := "", err == nil && resp != nil
 		if ok {
-			code = decodeText(data, resp.Header.Get("Content-Type"))
+			ct := resp.Header.Get("Content-Type")
+			if resp.Type == fetch.TypeOpaque && resp.Charset() != "" {
+				ct = resp.ContentType + "; charset=" + resp.Charset()
+			}
+			code = decodeText(data, ct)
 		} else {
 			slog.Info("script", "url", j.src, "err", err)
 		}
@@ -535,4 +540,30 @@ func hasAttr(n *html.Node, k string) bool {
 // takes text with ASCII at its start for windows-1252.
 func decodeText(data []byte, contentType string) string {
 	return textenc.Decode(data, fetch.ResourceCharset(data, contentType, "UTF-8"))
+}
+
+// fetchScript loads a classic script: a no-cors request, or a CORS
+// request when the element has a crossorigin attribute, which then fails
+// when the server does not allow it.
+func (p *Page) fetchScript(ctx context.Context, j *scriptJob) (*fetch.Response, []byte, error) {
+	req := fetch.Request{URL: j.src, Referer: p.doc.URL, Accept: "*/*", Origin: origin(p.doc.URL), Mode: fetch.ModeNoCORS, Credentials: fetch.CredentialsSameOrigin}
+	switch crossOrigin(j.n) {
+	case "anonymous":
+		req.Mode = fetch.ModeCORS
+	case "use-credentials":
+		req.Mode, req.Credentials = fetch.ModeCORS, fetch.CredentialsInclude
+	}
+	resp, err := p.client.Fetch(ctx, req)
+	if err != nil {
+		return nil, nil, err
+	}
+	data, err := fetch.ReadAll(resp, maxScript)
+	status := resp.Status
+	if resp.Type == fetch.TypeOpaque {
+		status = resp.InternalStatus
+	}
+	if err == nil && status >= 400 {
+		err = fmt.Errorf("the server answered %d", status)
+	}
+	return resp, data, err
 }
