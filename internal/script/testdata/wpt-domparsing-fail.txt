@@ -2,27 +2,11 @@
 domparsing/DOMParser-parseFromString-url-base-about.window.html
 domparsing/DOMParser-parseFromString-url-base-pushstate.html
 domparsing/DOMParser-parseFromString-url-base.html
-domparsing/DOMParser-parseFromString-url-moretests.html: Child window (text/html)
-domparsing/DOMParser-parseFromString-url-moretests.html: Child window with parent method (text/html)
-domparsing/DOMParser-parseFromString-url-moretests.html: Child window (text/xml)
-domparsing/DOMParser-parseFromString-url-moretests.html: Child window with parent method (text/xml)
-domparsing/DOMParser-parseFromString-url-moretests.html: Child window (application/xml)
-domparsing/DOMParser-parseFromString-url-moretests.html: Child window with parent method (application/xml)
-domparsing/DOMParser-parseFromString-url-moretests.html: Child window (application/xhtml+xml)
-domparsing/DOMParser-parseFromString-url-moretests.html: Child window with parent method (application/xhtml+xml)
-domparsing/DOMParser-parseFromString-url-moretests.html: Child window (image/svg+xml)
-domparsing/DOMParser-parseFromString-url-moretests.html: Child window with parent method (image/svg+xml)
-domparsing/DOMParser-parseFromString-url-moretests.html: Child window crossing navigation (text/html)
 domparsing/DOMParser-parseFromString-url-moretests.html: Child window after navigation (text/html)
-domparsing/DOMParser-parseFromString-url-moretests.html: Child window crossing navigation (text/xml)
 domparsing/DOMParser-parseFromString-url-moretests.html: Child window after navigation (text/xml)
-domparsing/DOMParser-parseFromString-url-moretests.html: Child window crossing navigation (application/xml)
 domparsing/DOMParser-parseFromString-url-moretests.html: Child window after navigation (application/xml)
-domparsing/DOMParser-parseFromString-url-moretests.html: Child window crossing navigation (application/xhtml+xml)
 domparsing/DOMParser-parseFromString-url-moretests.html: Child window after navigation (application/xhtml+xml)
-domparsing/DOMParser-parseFromString-url-moretests.html: Child window crossing navigation (image/svg+xml)
 domparsing/DOMParser-parseFromString-url-moretests.html: Child window after navigation (image/svg+xml)
-domparsing/DOMParser-parseFromString-url-pushstate.html
 domparsing/DOMParser-parseFromString-url.html
 domparsing/XMLSerializer-serializeToString.html: Check if no special handling for XLink namespace unlike HTML serializer.
 domparsing/XMLSerializer-serializeToString.html: Check if a prefix bound to an empty namespace URI ("no namespace") serialize
