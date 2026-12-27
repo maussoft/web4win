@@ -229,9 +229,10 @@ func (d *Document) svgFilter(u string) *svg.Filter {
 // nil when there is none or the file is not loaded yet, which it asks
 // for.
 func (d *Document) fileFilter(u, id string) *svg.Filter {
-	img := d.Images[u]
+	k := d.svgRefKey(u)
+	img := d.Images[k]
 	if img == nil {
-		d.wantImage(u)
+		d.wantImage(k)
 		return nil
 	}
 	si, ok := img.(*svg.Image)

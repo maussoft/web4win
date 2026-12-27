@@ -614,7 +614,9 @@ func (d *Document) SetImageData(u string, img image.Image, data []byte) {
 		if ds == nil && data != nil {
 			ds = digestsOf(data)
 		}
-		if img == nil || !integrityMatches(meta, ds) {
+		// The response of a no-cors request of another origin is
+		// opaque, which no integrity check matches.
+		if img == nil || !d.sameOrigin(ku) || !integrityMatches(meta, ds) {
 			d.failed[k] = true
 		} else {
 			d.Images[k] = d.imageView(u, img)

@@ -44,6 +44,17 @@ func CORSSetting(v string, present bool) string {
 	return "anonymous"
 }
 
+// svgRefKey returns the key of the SVG file at u that a reference to an
+// element in it (a paint server, marker, clip path or filter) loads: one
+// of another origin is a CORS request, as SVG 2 fetches it, so that it
+// is used only when its server allows it.
+func (d *Document) svgRefKey(u string) string {
+	if d.sameOrigin(u) {
+		return u
+	}
+	return WithCORS(u, "anonymous")
+}
+
 // crossOriginAttr returns the CORS settings of the crossorigin attribute
 // of an element.
 func crossOriginAttr(n *html.Node) string {
