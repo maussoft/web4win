@@ -107,6 +107,15 @@ type Style struct {
 	BoxSizing     string
 	Overflow      string
 	Visibility    string
+	// PointerEvents is pointer-events, "" for auto: none takes no hits.
+	PointerEvents string
+	// ScrollSmooth is scroll-behavior: smooth. ScrollMargin and
+	// ScrollPadding are scroll-margin and scroll-padding, top, right,
+	// bottom and left, which scrolling into view keeps around the target
+	// and inside the scrollport; an auto padding is Auto.
+	ScrollSmooth  bool
+	ScrollMargin  [4]float64
+	ScrollPadding [4]css.Length
 	ZIndex        int
 	ZAuto         bool
 	Opacity       float64
@@ -324,7 +333,8 @@ func (s *Style) inherit() *Style {
 		Justify: "normal", AlignItems: "normal", AlignSelf: "auto", AlignContent: "normal",
 		Shrink: 1, Basis: css.Auto, RowGap: css.Px(0), ColGap: css.Px(0),
 		ObjectFit: "fill", decoColorCur: true, DecoThick: css.Auto,
-		ObjectPosX: css.Pct(50), ObjectPosY: css.Pct(50),
+		ScrollPadding: [4]css.Length{css.Auto, css.Auto, css.Auto, css.Auto},
+		ObjectPosX:    css.Pct(50), ObjectPosY: css.Pct(50),
 		CISW: -1, CISH: -1, Zoom: 1,
 		Cols:      ColumnStyle{Width: css.Auto, Height: css.Auto},
 		BorderImg: &initialBorderImage,
@@ -355,6 +365,7 @@ func (s *Style) inherit() *Style {
 	c.CaptionBottom = s.CaptionBottom
 	c.ListType, c.ListPos, c.ListImage, c.ListGradient, c.ListRes = s.ListType, s.ListPos, s.ListImage, s.ListGradient, s.ListRes
 	c.Visibility, c.BorderCollapse, c.BorderSpacing, c.Cursor = s.Visibility, s.BorderCollapse, s.BorderSpacing, s.Cursor
+	c.PointerEvents = s.PointerEvents
 	c.Pixelated, c.NoOrient = s.Pixelated, s.NoOrient
 	c.BorderSpacingV = s.BorderSpacingV
 	c.Vars, c.DecoAll, c.WordBreak, c.Hyphens = s.Vars, s.DecoAll, s.WordBreak, s.Hyphens
@@ -1199,6 +1210,38 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 		case "max-height":
 			s.MaxHeight = l
 		}
+	case "scroll-behavior":
+		if lv == "auto" || lv == "smooth" {
+			s.ScrollSmooth = lv == "smooth"
+		}
+	case "scroll-margin", "scroll-padding":
+		vals, ok := sides(css.Fields(lv))
+		if !ok {
+			return
+		}
+		var ls [4]css.Length
+		for i, x := range vals {
+			l, ok := s.length(x)
+			if !ok || x == "none" || l.Kw != 0 || prop == "scroll-margin" && (l.Auto || l.Pct != 0) || prop == "scroll-padding" && badPadding(x, l) && !l.Auto {
+				return
+			}
+			ls[i] = l
+		}
+		if prop == "scroll-margin" {
+			for i := range ls {
+				s.ScrollMargin[i] = ls[i].Px
+			}
+		} else {
+			s.ScrollPadding = ls
+		}
+	case "scroll-margin-top", "scroll-margin-right", "scroll-margin-bottom", "scroll-margin-left":
+		if l, ok := s.length(lv); ok && lv != "none" && !l.Auto && l.Pct == 0 && l.Kw == 0 {
+			s.ScrollMargin[sideIndex(strings.TrimPrefix(prop, "scroll-margin-"))] = l.Px
+		}
+	case "scroll-padding-top", "scroll-padding-right", "scroll-padding-bottom", "scroll-padding-left":
+		if l, ok := s.length(lv); ok && lv != "none" && l.Kw == 0 && (l.Auto || !badPadding(lv, l)) {
+			s.ScrollPadding[sideIndex(strings.TrimPrefix(prop, "scroll-padding-"))] = l
+		}
 	case "margin", "padding":
 		f := css.Fields(lv)
 		vals, ok := sides(f)
@@ -1482,6 +1525,13 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	case "visibility":
 		if lv == "visible" || lv == "hidden" || lv == "collapse" {
 			s.Visibility = lv
+		}
+	case "pointer-events":
+		switch lv {
+		case "auto":
+			s.PointerEvents = ""
+		case "none", "visiblepainted", "visiblefill", "visiblestroke", "visible", "painted", "fill", "stroke", "all", "bounding-box":
+			s.PointerEvents = lv
 		}
 	case "z-index":
 		if lv == "auto" {
@@ -3118,6 +3168,18 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.Margin = p.Margin
 	case "padding":
 		s.Padding = p.Padding
+	case "scroll-behavior":
+		s.ScrollSmooth = p.ScrollSmooth
+	case "scroll-margin":
+		s.ScrollMargin = p.ScrollMargin
+	case "scroll-padding":
+		s.ScrollPadding = p.ScrollPadding
+	case "scroll-margin-top", "scroll-margin-right", "scroll-margin-bottom", "scroll-margin-left":
+		i := sideIndex(strings.TrimPrefix(prop, "scroll-margin-"))
+		s.ScrollMargin[i] = p.ScrollMargin[i]
+	case "scroll-padding-top", "scroll-padding-right", "scroll-padding-bottom", "scroll-padding-left":
+		i := sideIndex(strings.TrimPrefix(prop, "scroll-padding-"))
+		s.ScrollPadding[i] = p.ScrollPadding[i]
 	case "margin-top", "margin-right", "margin-bottom", "margin-left":
 		i := sideIndex(strings.TrimPrefix(prop, "margin-"))
 		s.Margin[i] = p.Margin[i]
@@ -3346,6 +3408,8 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.TextIndent, s.IndentHanging, s.IndentEach = p.TextIndent, p.IndentHanging, p.IndentEach
 	case "visibility":
 		s.Visibility = p.Visibility
+	case "pointer-events":
+		s.PointerEvents = p.PointerEvents
 	case "overflow", "overflow-x", "overflow-y", "overflow-clip-margin":
 		s.Overflow, s.OvClip = p.Overflow, p.OvClip
 	case "scroll-marker-group":
@@ -3521,7 +3585,7 @@ var inheritedProps = map[string]bool{
 	"word-spacing": true, "ruby-position": true, "ruby-align": true, "ruby-overhang": true, "text-emphasis-style": true, "-webkit-text-emphasis-style": true,
 	"text-emphasis-color": true, "-webkit-text-emphasis-color": true, "accent-color": true, "text-emphasis-position": true, "-webkit-text-emphasis-position": true,
 	"text-emphasis": true, "-webkit-text-emphasis": true, "list-style": true, "list-style-type": true, "list-style-position": true,
-	"list-style-image": true, "visibility": true, "border-collapse": true, "border-spacing": true,
+	"list-style-image": true, "visibility": true, "pointer-events": true, "border-collapse": true, "border-spacing": true,
 	"cursor": true, "quotes": true, "direction": true, "color-scheme": true, "word-break": true, "overflow-wrap": true,
 	"word-wrap": true, "white-space-collapse": true, "text-wrap": true, "text-wrap-mode": true,
 	"text-wrap-style": true, "word-space-transform": true, "hanging-punctuation": true, "text-autospace": true, "text-spacing-trim": true, "text-spacing": true, "text-box-edge": true, "text-autospace-size": true, "math-style": true, "math-depth": true, "writing-mode": true, "text-orientation": true, "text-combine-upright": true, "text-justify": true, "tab-size": true, "-moz-tab-size": true, "line-break": true, "hyphens": true,

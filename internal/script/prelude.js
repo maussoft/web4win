@@ -1797,6 +1797,14 @@
     get delegatesFocus() {
       return !!(shadowOptions.get(this) || {}).delegatesFocus;
     }
+    elementFromPoint(x, y) {
+      needArgs(arguments, 2);
+      return elementsAt(this, x, y)[0] || null;
+    }
+    elementsFromPoint(x, y) {
+      needArgs(arguments, 2);
+      return elementsAt(this, x, y);
+    }
     get slotAssignment() {
       return (shadowOptions.get(this) || {}).slotAssignment || 'named';
     }
@@ -2402,36 +2410,508 @@
       return { x: this.x, y: this.y, width: this.width, height: this.height, top: this.top, left: this.left, right: this.right, bottom: this.bottom };
     }
   }
+  Object.defineProperty(DOMRect.prototype, Symbol.toStringTag, { value: 'DOMRect', configurable: true });
   g.DOMRect = DOMRect;
   g.DOMRectReadOnly = DOMRect;
   const rectOf = (el) => {
     const r = N.rect(el[H]);
     return r ? new DOMRect(r[0], r[1], r[2], r[3]) : new DOMRect(0, 0, 0, 0);
   };
-  // scrollElement scrolls element el to x, y, or by them, as its scrollTo
-  // and scrollBy do; the root and the body scroll the window.
-  const scrollElement = (el, x, y, by) => {
-    if (typeof x === 'object' && x !== null) {
-      y = x.top;
-      x = x.left;
+  const RL = Symbol('rects');
+  class DOMRectList {
+    constructor() {
+      throw new TypeError('Illegal constructor');
     }
-    if (el === document.documentElement || el === document.body) {
-      if (by) g.scrollBy(+x || 0, +y || 0);
-      else g.scrollTo(x === undefined ? g.scrollX : +x || 0, y === undefined ? g.scrollY : +y || 0);
-      return;
+    get length() {
+      return this[RL].length;
     }
+    item(i) {
+      i = Number(i) >>> 0;
+      return i < this[RL].length ? this[RL][i] : null;
+    }
+    [Symbol.iterator]() {
+      return this[RL][Symbol.iterator]();
+    }
+  }
+  Object.defineProperty(DOMRectList.prototype, Symbol.toStringTag, { value: 'DOMRectList', configurable: true });
+  g.DOMRectList = DOMRectList;
+  const rectList = (rects) => {
+    const l = Object.create(DOMRectList.prototype);
+    hidden(l, RL, rects);
+    rects.forEach((r, i) => Object.defineProperty(l, i, { value: r, enumerable: true, configurable: true }));
+    return l;
+  };
+
+  // ---- the CSSOM View module: where elements are ----
+
+  // geo returns the boxes of element el as N.box tells them, or null.
+  const geo = (el) => N.box(el[H]);
+  const cssOf = (el, prop) => N.computed(el[H], '', prop) || '';
+  const quirksOf = (el) => {
+    const d = el.ownerDocument;
+    return !!d && d.compatMode === 'BackCompat';
+  };
+  const rootOfDoc = (el) => el.ownerDocument && el.ownerDocument.documentElement;
+  const bodyOfDoc = (el) => {
+    const d = el.ownerDocument;
+    return d && d.body !== undefined ? d.body : null;
+  };
+  const isBodyEl = (el) => isHTML(el, 'body') && el === bodyOfDoc(el);
+  const shownOverflow = (v) => v === 'visible' || v === 'clip';
+  // potentiallyScrollable tells whether the body element is potentially
+  // scrollable: it and its parent have a box and an overflow that is not
+  // visible or clip.
+  const potentiallyScrollable = (body) => {
+    const p = body.parentElement;
+    if (!p || !geo(body)) return false;
+    return (!shownOverflow(cssOf(p, 'overflow-x')) || !shownOverflow(cssOf(p, 'overflow-y'))) &&
+      (!shownOverflow(cssOf(body, 'overflow-x')) || !shownOverflow(cssOf(body, 'overflow-y')));
+  };
+  // scrollsViewport tells whether element el stands for the viewport in
+  // scrollTop, scrollWidth and the like: the root, or in quirks mode the
+  // body that is not potentially scrollable.
+  const scrollsViewport = (el) => {
+    if (el.ownerDocument !== document) return false;
+    if (quirksOf(el)) return isBodyEl(el) && !potentiallyScrollable(el);
+    return el === rootOfDoc(el);
+  };
+  const domRect = (a) => new DOMRect(a[0], a[1], a[2], a[3]);
+  // boundingRect is the box around the fragments of an element that are
+  // not empty, or the first.
+  const boundingRect = (b) => {
+    let r = null;
+    for (const f of b.f) {
+      if (f[2] === 0 && f[3] === 0) continue;
+      if (!r) r = f.slice();
+      else {
+        const x = Math.min(r[0], f[0]), y = Math.min(r[1], f[1]);
+        r = [x, y, Math.max(r[0] + r[2], f[0] + f[2]) - x, Math.max(r[1] + r[3], f[1] + f[3]) - y];
+      }
+    }
+    return r || b.f[0] || b.r;
+  };
+  // closedHidden tells whether node a is closed-shadow-hidden from node b.
+  const closedHidden = (a, b) => {
+    const root = a.getRootNode();
+    if (!(root instanceof ShadowRoot)) return false;
+    for (let x = b; x; x = x.parentNode || (x instanceof ShadowRoot ? x.host : null)) if (x === root) return false;
+    return root.mode === 'closed' || closedHidden(root.host, b);
+  };
+  // flatParent is the parent of a node in the flat tree.
+  const flatParent = (n) => {
+    const p = n.parentNode;
+    if (p && p.nodeType === 1 && N.shadowRoot(p[H])) return assignedSlotOf(n);
+    if (p instanceof ShadowRoot) return p.host;
+    return p;
+  };
+  // containsAbsolute tells whether element a is the containing block of
+  // absolutely positioned boxes by a style other than position.
+  const containsAbsolute = (a) => N.containsFixed(a[H]);
+  const offsetParentOf = (el) => {
+    if (el.ownerDocument !== document || !geo(el) || el === rootOfDoc(el) || isHTML(el, 'body')) return null;
+    const fixed = cssOf(el, 'position') === 'fixed';
+    const statik = cssOf(el, 'position') === 'static';
+    for (let a = flatParent(el); a && a.nodeType === 1; a = flatParent(a)) {
+      if (a === rootOfDoc(el) && fixed) return null;
+      const pos = cssOf(a, 'position');
+      if (closedHidden(a, el)) {
+        if (pos === 'fixed') return null;
+        continue;
+      }
+      if (cssOf(a, 'display') === 'contents') continue;
+      if (fixed && !containsAbsolute(a)) continue;
+      if (pos !== 'static' || isBodyEl(a) || (statik && isHTML(a, 'td', 'th', 'table')) || containsAbsolute(a)) return a;
+    }
+    return null;
+  };
+  // rawRect is the box around the fragments of an element without the
+  // transforms they are in.
+  const rawRect = (b) => boundingRect({ f: b.w, r: b.r });
+  // zoomOf is the effective zoom of element el, which the offset, client
+  // and scroll sizes are divided by.
+  const zoomOf = (el) => {
+    let z = 1;
+    for (let a = el; a && a.nodeType === 1; a = flatParent(a)) z *= N.zoom(a[H]);
+    return z || 1;
+  };
+  // offsetOf is offsetLeft (0) or offsetTop (1) of element el.
+  const offsetOf = (el, i) => {
+    if (isBodyEl(el)) return 0;
+    const b = geo(el);
+    if (!b) return 0;
+    const at = b.w[0][i];
+    const p = offsetParentOf(el);
+    const pb = p && !(isBodyEl(p) && cssOf(p, 'position') === 'static') ? geo(p) : null;
+    const z = zoomOf(el);
+    // Where the scroll containers on the way scrolled it to is left out.
+    let scrolled = 0;
+    for (let a = flatParent(el); a && a.nodeType === 1 && a !== p; a = flatParent(a)) {
+      const s = N.boxScroll(a[H]);
+      if (s) scrolled += s[i];
+    }
+    if (p) {
+      const s = N.boxScroll(p[H]);
+      if (s) scrolled += s[i];
+    }
+    if (!pb) return Math.round((at + scrolled + viewport()[2 + i]) / z);
+    // From the padding edge of the first box of the offset parent, the
+    // border edge of an inline one.
+    return Math.round((at + scrolled - (pb.w[0][i] + (pb.i ? 0 : pb.b[i === 0 ? 3 : 0]))) / z);
+  };
+  // offsetSize is offsetWidth (0) or offsetHeight (1) of element el.
+  const offsetSize = (el, i) => {
+    const b = geo(el);
+    return b ? Math.round(rawRect(b)[2 + i] / zoomOf(el)) : 0;
+  };
+  // clientSize is clientWidth (0) or clientHeight (1) of element el.
+  const clientSize = (el, i) => {
+    const v = viewport();
+    if (el.ownerDocument === document && ((el === rootOfDoc(el) && !quirksOf(el)) || (isBodyEl(el) && quirksOf(el)))) return v[i];
+    const b = geo(el);
+    if (!b || b.i) return 0;
+    const r = rawRect(b);
+    return Math.round((i === 0 ? r[2] - b.b[1] - b.b[3] : r[3] - b.b[0] - b.b[2]) / zoomOf(el));
+  };
+  // clientEdge is clientLeft (0) or clientTop (1) of element el.
+  const clientEdge = (el, i) => {
+    const b = geo(el);
+    return b && !b.i ? Math.round(b.b[i === 0 ? 3 : 0] / zoomOf(el)) : 0;
+  };
+  // scrollSize is scrollWidth (0) or scrollHeight (1) of element el.
+  const scrollSize = (el, i) => {
+    if (scrollsViewport(el)) return Math.round(Math.max(viewport()[i], N.pageSize()[i]));
+    const b = geo(el);
+    if (!b || b.i) return 0;
+    return Math.round((i === 0 ? b.sw : b.sh) / zoomOf(el));
+  };
+  // scrollPos is scrollLeft (0) or scrollTop (1) of element el.
+  const scrollPos = (el, i) => {
+    if (scrollsViewport(el)) return viewport()[2 + i];
+    if (el.ownerDocument === document && el === rootOfDoc(el)) return 0;
     const s = N.boxScroll(el[H]);
-    if (!s) return;
-    let nx = x === undefined ? 0 : +x || 0;
-    let ny = y === undefined ? 0 : +y || 0;
-    if (by) {
-      nx += s[0];
-      ny += s[1];
-    } else {
-      if (x === undefined) nx = s[0];
-      if (y === undefined) ny = s[1];
+    return s ? s[i] / zoomOf(el) : 0;
+  };
+  // scrollOptions reads the arguments of scroll, scrollTo and scrollBy:
+  // a ScrollToOptions dictionary or x and y, as left and top, either
+  // undefined when not given.
+  const scrollOptions = (args) => {
+    if (args.length === 0) return {};
+    if (args.length === 1) {
+      const o = args[0];
+      if (o !== undefined && o !== null && typeof o !== 'object' && typeof o !== 'function') throw new TypeError('the argument is not a ScrollToOptions dictionary');
+      const out = {};
+      if (o) {
+        const b = o.behavior;
+        if (o.left !== undefined) out.left = Number(o.left);
+        if (o.top !== undefined) out.top = Number(o.top);
+        if (b !== undefined) {
+          out.behavior = String(b);
+          if (!['auto', 'instant', 'smooth'].includes(out.behavior)) throw new TypeError('the behavior is not a ScrollBehavior');
+        }
+      }
+      return out;
     }
-    N.scrollBox(el[H], nx, ny);
+    return { left: Number(args[0]), top: Number(args[1]) };
+  };
+  const finiteOr0 = (v) => (isFinite(v) ? v : 0);
+  // The elements and documents scrolled since the last scroll events.
+  const scrolled = new Set();
+  const noteScroll = (target) => {
+    scrolled.add(target);
+    wantFrame();
+  };
+  // The smooth scrolls that run, by the element or document that scrolls,
+  // which each rendering opportunity moves on, and how long one takes.
+  const smoothRuns = new Map();
+  const smoothMs = 150;
+  // The elements and documents whose scrolling stopped since the last
+  // scrollend events.
+  const stopped = new Set();
+  // stepSmooth moves the smooth scrolls on, and ends those that are done.
+  const stepSmooth = () => {
+    const now = N.now();
+    for (const [key, run] of [...smoothRuns]) {
+      const t = Math.min(1, (now - run.start) / smoothMs);
+      const e = 0.5 - Math.cos(Math.PI * t) / 2;
+      if (run.set(run.x0 + (run.x - run.x0) * e, run.y0 + (run.y - run.y0) * e)) run.moved = true;
+      if (t < 1) {
+        wantFrame();
+        continue;
+      }
+      smoothRuns.delete(key);
+      if (run.moved) stopped.add(key);
+      run.resolve({ interrupted: false });
+    }
+  };
+  // fireScrolls fires the scroll events of what scrolled since the last
+  // rendering opportunity, and scrollend at those that stopped.
+  const fireScrolls = () => {
+    const targets = [...scrolled];
+    scrolled.clear();
+    for (const t of targets) t.dispatchEvent(new Event('scroll', { bubbles: t.nodeType === 9 }));
+    for (const t of targets) if (!smoothRuns.has(t)) stopped.add(t);
+    const ends = [...stopped];
+    stopped.clear();
+    for (const t of ends) t.dispatchEvent(new Event('scrollend', { bubbles: t.nodeType === 9 }));
+  };
+  // performScroll scrolls the box of key to x, y: at once, or when smooth
+  // over the next rendering opportunities. get tells where it is, set
+  // moves it. The promise it returns tells when it is there, and whether
+  // another scroll interrupted it.
+  const performScroll = (key, get, set, x, y, smooth) => {
+    const prev = smoothRuns.get(key);
+    // A smooth scroll to where one goes already leaves it be.
+    if (prev && smooth && prev.x === x && prev.y === y) return new Promise((resolve) => prev.waiters.push(resolve));
+    if (prev) {
+      smoothRuns.delete(key);
+      prev.resolve({ interrupted: true });
+    }
+    if (!smooth) {
+      set(x, y);
+      return Promise.resolve({ interrupted: false });
+    }
+    return new Promise((resolve) => {
+      const at = get();
+      const waiters = [resolve];
+      const done = (r) => waiters.forEach((w) => w(r));
+      smoothRuns.set(key, { x0: at[0], y0: at[1], x, y, set, resolve: done, waiters, start: N.now() });
+      wantFrame();
+    });
+  };
+  // smoothFor tells whether a scroll of behavior is smooth for the box of
+  // element el, by its scroll-behavior when auto.
+  const smoothFor = (el, behavior) => behavior === 'smooth' || ((behavior || 'auto') === 'auto' && !!el && cssOf(el, 'scroll-behavior') === 'smooth');
+  // scrollViewportTo scrolls the window to x, y, firing scroll events
+  // when it moves.
+  const scrollViewportTo = (x, y, behavior) => {
+    const set = (x, y) => {
+      const v = viewport();
+      N.scrollTo(finiteOr0(x), finiteOr0(y));
+      const w = viewport();
+      if (w[2] === v[2] && w[3] === v[3]) return false;
+      noteScroll(document);
+      return true;
+    };
+    const get = () => viewport().slice(2);
+    return performScroll(document, get, set, finiteOr0(x), finiteOr0(y), smoothFor(document.documentElement, behavior));
+  };
+  // scrollBoxTo scrolls element el to x, y, as its scroll container.
+  const scrollBoxTo = (el, x, y, behavior) => {
+    if (!N.boxScroll(el[H])) return Promise.resolve({ interrupted: false });
+    const set = (x, y) => {
+      const s = N.boxScroll(el[H]);
+      if (!s) return false;
+      N.scrollBox(el[H], finiteOr0(x), finiteOr0(y));
+      const t = N.boxScroll(el[H]);
+      if (!t || (t[0] === s[0] && t[1] === s[1])) return false;
+      noteScroll(el);
+      return true;
+    };
+    const get = () => {
+      const s = N.boxScroll(el[H]);
+      return s ? [s[0], s[1]] : [0, 0];
+    };
+    return performScroll(el, get, set, finiteOr0(x), finiteOr0(y), smoothFor(el, behavior));
+  };
+  // scrollElementWith scrolls element el as its scroll, scrollTo and
+  // scrollBy do with args; by adds to where it is.
+  const scrollElementWith = (el, args, by) => {
+    const o = scrollOptions(args);
+    if (scrollsViewport(el)) {
+      const v = viewport();
+      let x = o.left === undefined ? (by ? 0 : v[2]) : finiteOr0(o.left);
+      let y = o.top === undefined ? (by ? 0 : v[3]) : finiteOr0(o.top);
+      if (by) {
+        x += v[2];
+        y += v[3];
+      }
+      return scrollViewportTo(x, y, o.behavior);
+    }
+    const done = Promise.resolve({ interrupted: false });
+    if (el.ownerDocument === document && el === rootOfDoc(el)) return done;
+    const s = N.boxScroll(el[H]);
+    if (!s) return done;
+    const z = zoomOf(el);
+    let x = o.left === undefined ? (by ? 0 : s[0]) : finiteOr0(o.left) * z;
+    let y = o.top === undefined ? (by ? 0 : s[1]) : finiteOr0(o.top) * z;
+    if (by) {
+      x += s[0];
+      y += s[1];
+    }
+    return scrollBoxTo(el, x, y, o.behavior);
+  };
+  // alignDelta is how far to scroll along an axis to bring the edges e1,
+  // e2 of an element to the edges p1, p2 of a scrollport as align asks:
+  // start, end, center or nearest, with start at p2 when reversed.
+  const alignDelta = (e1, e2, p1, p2, align, reversed) => {
+    if (reversed && align === 'start') align = 'end';
+    else if (reversed && align === 'end') align = 'start';
+    if (align === 'start') return e1 - p1;
+    if (align === 'end') return e2 - p2;
+    if (align === 'center') return (e1 + e2) / 2 - (p1 + p2) / 2;
+    const es = e2 - e1, ps = p2 - p1;
+    if (e1 < p1 && e2 > p2) return 0;
+    if ((e1 < p1 && es <= ps) || (e2 > p2 && es > ps)) return reversed ? e2 - p2 : e1 - p1;
+    if ((e1 < p1 && es > ps) || (e2 > p2 && es <= ps)) return reversed ? e1 - p1 : e2 - p2;
+    return 0;
+  };
+  // sides returns four lengths of a computed style, as top, right,
+  // bottom and left, in px.
+  const sidesOf = (el, prop) => ['top', 'right', 'bottom', 'left'].map((s) => parseFloat(cssOf(el, prop + '-' + s)) || 0);
+  // axesOf tells of the scrolling box of element c: whether its block
+  // axis is horizontal, and whether its inline and block axes start at
+  // the right or the bottom.
+  const axesOf = (c) => {
+    const wm = cssOf(c, 'writing-mode') || 'horizontal-tb', rtl = cssOf(c, 'direction') === 'rtl';
+    if (wm === 'horizontal-tb' || wm === 'lr' || wm === 'lr-tb' || wm === 'rl' || wm === 'rl-tb') return { vertical: false, inlineRev: rtl, blockRev: false };
+    return { vertical: true, inlineRev: rtl !== (wm === 'sideways-lr'), blockRev: wm === 'vertical-rl' || wm === 'sideways-rl' || wm === 'tb' || wm === 'tb-rl' };
+  };
+  // scrollIntoViewOf scrolls the scrolling boxes that element el is in,
+  // innermost first, and the viewport, to bring it into view. Each box is
+  // scrolled to where it brings el when those in it are where they go.
+  const scrollIntoViewOf = (el, block, inline, behavior) => {
+    const done = { interrupted: false };
+    if (!geo(el)) return Promise.resolve(done);
+    const margin = sidesOf(el, 'scroll-margin');
+    const r = boundingRect(geo(el));
+    // Where el will be, as the boxes it is in scroll.
+    const t = [r[0] - margin[3], r[1] - margin[0], r[0] + r[2] + margin[1], r[1] + r[3] + margin[2]];
+    // A sticky element stuck in a box stays in view, where the padding of
+    // its scrollport does not keep it out of: browsers leave that out.
+    let sticky = false;
+    const deltas = (c, port) => {
+      const ax = axesOf(c);
+      const pad = sticky ? [0, 0, 0, 0] : sidesOf(c, 'scroll-padding');
+      const p = [port[0] + pad[3], port[1] + pad[0], port[2] - pad[1], port[3] - pad[2]];
+      const hAlign = ax.vertical ? block : inline, vAlign = ax.vertical ? inline : block;
+      const hRev = ax.vertical ? ax.blockRev : ax.inlineRev, vRev = ax.vertical ? ax.inlineRev : ax.blockRev;
+      return [alignDelta(t[0], t[2], p[0], p[2], hAlign, hRev), alignDelta(t[1], t[3], p[1], p[3], vAlign, vRev)];
+    };
+    const moved = (dx, dy) => {
+      t[0] -= dx;
+      t[2] -= dx;
+      t[1] -= dy;
+      t[3] -= dy;
+    };
+    const runs = [];
+    const root = rootOfDoc(el);
+    let fixed = false;
+    let prev = el;
+    for (let c = flatParent(el); c && c.nodeType === 1; prev = c, c = flatParent(c)) {
+      if (cssOf(prev, 'position') === 'sticky') sticky = true;
+      if (c === root || (c.ownerDocument === document && scrollsViewport(c))) continue;
+      if (cssOf(c, 'position') === 'fixed') {
+        fixed = true;
+        break;
+      }
+      const s = N.boxScroll(c[H]);
+      if (!s) continue;
+      const b = geo(c);
+      if (!b) continue;
+      const port = [b.r[0] + b.b[3], b.r[1] + b.b[0], b.r[0] + b.r[2] - b.b[1], b.r[1] + b.r[3] - b.b[2]];
+      const d = deltas(c, port);
+      const x = Math.max(s[2], Math.min(s[4], s[0] + d[0])), y = Math.max(s[3], Math.min(s[5], s[1] + d[1]));
+      moved(x - s[0], y - s[1]);
+      runs.push(scrollBoxTo(c, x, y, behavior));
+      sticky = false;
+    }
+    if (!fixed && el.ownerDocument === document && root && cssOf(el, 'position') !== 'fixed') {
+      const v = viewport();
+      const d = deltas(root, [0, 0, v[0], v[1]]);
+      runs.push(scrollViewportTo(v[2] + d[0], v[3] + d[1], behavior));
+    }
+    return Promise.all(runs).then((rs) => ({ interrupted: rs.some((x) => x.interrupted) }));
+  };
+  // retarget returns node n retargeted against the root of the tree in
+  // scope: the host of the shadow tree it is in, outward.
+  const retargetTo = (n, scope) => {
+    for (;;) {
+      const r = n.getRootNode();
+      if (r === scope || !(r instanceof ShadowRoot)) return n;
+      let inScope = false;
+      for (let x = scope; x; x = x instanceof ShadowRoot ? x.host.getRootNode() : null) if (x === r) inScope = true;
+      if (inScope) return n;
+      n = r.host;
+    }
+  };
+  // elementsAt returns the elements at x, y in the viewport for scope, a
+  // document or a shadow root, as elementsFromPoint.
+  const elementsAt = (scope, x, y) => {
+    x = Number(x);
+    y = Number(y);
+    if (!isFinite(x) || !isFinite(y)) throw new TypeError('the coordinates are not finiteOr0 numbers');
+    const doc = scope.nodeType === 9 ? scope : scope.ownerDocument;
+    if (doc !== document) return [];
+    const v = viewport();
+    if (x < 0 || y < 0 || x > v[0] || y > v[1]) return [];
+    const out = [];
+    for (const e of N.elementsAt(x, y)) {
+      const t = retargetTo(e, scope);
+      if (t && t.nodeType === 1 && t.isConnected && out[out.length - 1] !== t && !out.includes(t)) out.push(t);
+    }
+    const root = doc.documentElement;
+    if (root && !out.includes(root) && scope.nodeType === 9 && cssOf(root, 'pointer-events') !== 'none') out.push(root);
+    return out;
+  };
+  // effectiveZoom is the product of the zooms of element el and its
+  // ancestors in the flat tree, 1 when it has no box.
+  const effectiveZoom = (el) => {
+    return geo(el) ? zoomOf(el) : 1;
+  };
+  // checkVisibilityOf is checkVisibility of element el with options o.
+  const checkVisibilityOf = (el, o) => {
+    if (el.ownerDocument !== document || !el.isConnected) return false;
+    // An option of a list box shows with the list box.
+    let shown = el;
+    if (isHTML(el, 'option', 'optgroup')) {
+      for (let a = el; a && a.nodeType === 1; a = a.parentElement) {
+        if (cssOf(a, 'display') === 'none') return false;
+        if (isHTML(a, 'select')) {
+          shown = a;
+          break;
+        }
+      }
+    }
+    if (!geo(shown)) return false;
+    const opacity = o.checkOpacity || o.opacityProperty;
+    for (let a = flatParent(el); a && a.nodeType === 1; a = flatParent(a)) {
+      if (cssOf(a, 'content-visibility') === 'hidden') return false;
+      if (opacity && cssOf(a, 'opacity') === '0') return false;
+      if (o.contentVisibilityAuto && cssOf(a, 'content-visibility') === 'auto') {
+        const b = geo(a), v = viewport();
+        if (!b) return false;
+        // Not relevant to the user: away from the viewport by more than
+        // half of it.
+        const r = b.r;
+        if (r[1] + r[3] < -v[1] / 2 || r[1] > v[1] * 1.5 || r[0] + r[2] < -v[0] / 2 || r[0] > v[0] * 1.5) return false;
+      }
+    }
+    if (opacity && cssOf(el, 'opacity') === '0') return false;
+    if ((o.checkVisibilityCSS || o.visibilityProperty) && cssOf(el, 'visibility') !== 'visible') return false;
+    return true;
+  };
+  // rangeRects returns the border boxes of the elements that range r
+  // selects whose parents it does not select, as arrays. The boxes of
+  // the text it selects are not known.
+  const rangeRects = (r) => {
+    const out = [];
+    const doc = r.startContainer.ownerDocument || r.startContainer;
+    if (doc !== document || r.collapsed) return out;
+    const selected = (n) => {
+      const p = n.parentNode;
+      const i = Array.prototype.indexOf.call(p.childNodes, n);
+      return r.comparePoint(p, i) === 0 && r.comparePoint(p, i + 1) === 0;
+    };
+    const walk = (n) => {
+      for (let c = n.firstChild; c; c = c.nextSibling) {
+        if (c.nodeType === 1 && selected(c)) {
+          const b = geo(c);
+          if (b) out.push(...b.f);
+        } else walk(c);
+      }
+    };
+    walk(r.commonAncestorContainer);
+    return out;
   };
 
   // The prefix and the local name of an element: only those that
@@ -2857,69 +3337,69 @@
       return elementSibling(this, false);
     }
     getBoundingClientRect() {
-      return rectOf(this);
+      const b = geo(this);
+      return b ? domRect(boundingRect(b)) : new DOMRect(0, 0, 0, 0);
     }
     getClientRects() {
-      const r = N.rect(this[H]);
-      return list(r ? [rectOf(this)] : []);
+      const b = geo(this);
+      return rectList(b ? b.f.map(domRect) : []);
     }
-    scrollIntoView(opt) {
-      const top = opt !== false && !(opt && typeof opt === 'object' && opt.block === 'end');
-      N.scrollIntoView(this[H], top);
-      const r = N.rect(this[H]);
-      if (r) g.scrollTo(g.scrollX, g.scrollY + r[1] - (top ? 0 : g.innerHeight - r[3]));
+    scrollIntoView(arg) {
+      let block = 'start', inline = 'nearest';
+      if (arg === false) block = 'end';
+      else if (arg !== null && typeof arg === 'object') {
+        const ok = ['start', 'center', 'end', 'nearest'];
+        if (arg.block !== undefined) block = String(arg.block);
+        if (arg.inline !== undefined) inline = String(arg.inline);
+        if (!ok.includes(block) || !ok.includes(inline)) throw new TypeError('the alignment is not a ScrollLogicalPosition');
+        if (arg.behavior !== undefined && !['auto', 'instant', 'smooth'].includes(String(arg.behavior))) throw new TypeError('the behavior is not a ScrollBehavior');
+      }
+      return scrollIntoViewOf(this, block, inline, arg !== null && typeof arg === 'object' ? arg.behavior : undefined);
     }
-    scrollTo(x, y) {
-      scrollElement(this, x, y, false);
+    scrollTo(...args) {
+      return scrollElementWith(this, args, false);
     }
-    scrollBy(x, y) {
-      scrollElement(this, x, y, true);
+    scrollBy(...args) {
+      return scrollElementWith(this, args, true);
     }
-    scroll(x, y) {
-      scrollElement(this, x, y, false);
+    scroll(...args) {
+      return scrollElementWith(this, args, false);
     }
     get scrollTop() {
-      if (this === document.documentElement || this === document.body) return g.scrollY;
-      const s = N.boxScroll(this[H]);
-      return s ? s[1] : 0;
+      return scrollPos(this, 1);
     }
     set scrollTop(v) {
-      if (this === document.documentElement || this === document.body) g.scrollTo(g.scrollX, v);
-      else scrollElement(this, { top: v }, undefined, false);
+      scrollElementWith(this, [{ top: v }], false);
     }
     get scrollLeft() {
-      if (this === document.documentElement || this === document.body) return g.scrollX;
-      const s = N.boxScroll(this[H]);
-      return s ? s[0] : 0;
+      return scrollPos(this, 0);
     }
     set scrollLeft(v) {
-      if (this === document.documentElement || this === document.body) g.scrollTo(v, g.scrollY);
-      else scrollElement(this, { left: v }, undefined, false);
+      scrollElementWith(this, [{ left: v }], false);
     }
     get clientWidth() {
-      if (this === document.documentElement) return g.innerWidth;
-      const s = N.boxScroll(this[H]);
-      return Math.round(s ? s[6] : rectOf(this).width);
+      return clientSize(this, 0);
     }
     get clientHeight() {
-      if (this === document.documentElement) return g.innerHeight;
-      const s = N.boxScroll(this[H]);
-      return Math.round(s ? s[7] : rectOf(this).height);
+      return clientSize(this, 1);
     }
     get clientTop() {
-      return 0;
+      return clientEdge(this, 1);
     }
     get clientLeft() {
-      return 0;
+      return clientEdge(this, 0);
+    }
+    get currentCSSZoom() {
+      return effectiveZoom(this);
+    }
+    checkVisibility(options) {
+      return checkVisibilityOf(this, options || {});
     }
     get scrollWidth() {
-      const s = this === document.documentElement || this === document.body ? null : N.boxScroll(this[H]);
-      return s ? Math.round(s[6] + s[4] - s[2]) : this.clientWidth;
+      return scrollSize(this, 0);
     }
     get scrollHeight() {
-      if (this === document.documentElement || this === document.body) return Math.max(g.innerHeight, Math.round(rectOf(this).height));
-      const s = N.boxScroll(this[H]);
-      return s ? Math.round(s[7] + s[5] - s[3]) : this.clientHeight;
+      return scrollSize(this, 1);
     }
     animate() {
       const a = { finished: Promise.resolve(), cancel() {}, play() {}, pause() {}, finish() {}, onfinish: null };
@@ -3073,19 +3553,19 @@
       this.setAttribute('tabindex', String(v));
     }
     get offsetParent() {
-      return this === document.body ? null : document.body;
+      return offsetParentOf(this);
     }
     get offsetTop() {
-      return Math.round(rectOf(this).y + g.scrollY);
+      return offsetOf(this, 1);
     }
     get offsetLeft() {
-      return Math.round(rectOf(this).x + g.scrollX);
+      return offsetOf(this, 0);
     }
     get offsetWidth() {
-      return Math.round(rectOf(this).width);
+      return offsetSize(this, 0);
     }
     get offsetHeight() {
-      return Math.round(rectOf(this).height);
+      return offsetSize(this, 1);
     }
     get isContentEditable() {
       return false;
@@ -3290,6 +3770,14 @@
   });
 
   class HTMLImageElement extends HTMLElement {
+    get x() {
+      const b = geo(this);
+      return b ? Math.round(b.w[0][0] + viewport()[2]) : 0;
+    }
+    get y() {
+      const b = geo(this);
+      return b ? Math.round(b.w[0][1] + viewport()[3]) : 0;
+    }
     get complete() {
       return true;
     }
@@ -4304,7 +4792,9 @@
       return N.currentScript();
     }
     get scrollingElement() {
-      return this.documentElement;
+      if (this.compatMode !== 'BackCompat') return this.documentElement;
+      const b = this.body;
+      return b && isHTML(b, 'body') && !potentiallyScrollable(b) ? b : null;
     }
     get forms() {
       return this.getElementsByTagName('form');
@@ -4418,11 +4908,13 @@
     getSelection() {
       return g.getSelection();
     }
-    elementFromPoint() {
-      return null;
+    elementFromPoint(x, y) {
+      needArgs(arguments, 2);
+      return elementsAt(this, x, y)[0] || null;
     }
-    elementsFromPoint() {
-      return [];
+    elementsFromPoint(x, y) {
+      needArgs(arguments, 2);
+      return elementsAt(this, x, y);
     }
     execCommand(command, showUI, value) {
       // insertText, at the caret of the focused text control or editing
@@ -4794,10 +5286,11 @@
     }
     detach() {}
     getBoundingClientRect() {
-      return new DOMRect();
+      const b = { f: rangeRects(this) };
+      return b.f.length ? domRect(boundingRect(b)) : new DOMRect(0, 0, 0, 0);
     }
     getClientRects() {
-      return list([]);
+      return rectList(rangeRects(this).map(domRect));
     }
     createContextualFragment(html) {
       if (arguments.length < 1) throw new TypeError('createContextualFragment takes a string');
@@ -4954,13 +5447,9 @@
   };
   delete g.__platform;
 
-  const scrollTo = (x, y) => {
-    if (typeof x === 'object' && x !== null) {
-      const v = viewport();
-      y = x.top === undefined ? v[3] : x.top;
-      x = x.left === undefined ? v[2] : x.left;
-    }
-    N.scrollTo(+x || 0, +y || 0);
+  const scrollTo = (...args) => {
+    const o = scrollOptions(args), v = viewport();
+    return scrollViewportTo(o.left === undefined ? v[2] : o.left, o.top === undefined ? v[3] : o.top, o.behavior);
   };
   Object.assign(g, {
     window: g,
@@ -4978,13 +5467,9 @@
     devicePixelRatio: 1,
     scrollTo,
     scroll: scrollTo,
-    scrollBy(x, y) {
-      const v = viewport();
-      if (typeof x === 'object' && x !== null) {
-        y = x.top || 0;
-        x = x.left || 0;
-      }
-      N.scrollTo(v[2] + (+x || 0), v[3] + (+y || 0));
+    scrollBy(...args) {
+      const o = scrollOptions(args), v = viewport();
+      return scrollViewportTo(v[2] + finiteOr0(o.left === undefined ? 0 : o.left), v[3] + finiteOr0(o.top === undefined ? 0 : o.top), o.behavior);
     },
     alert(msg) {
       N.alert(msg === undefined ? '' : String(msg));
@@ -5018,19 +5503,8 @@
       return computedOf(el, pseudo);
     },
     matchMedia(q) {
-      q = String(q);
-      return {
-        media: q,
-        get matches() {
-          return N.matchMedia(q);
-        },
-        onchange: null,
-        addListener() {},
-        removeListener() {},
-        addEventListener() {},
-        removeEventListener() {},
-        dispatchEvent: () => true,
-      };
+      needArgs(arguments, 1);
+      return makeMQL(String(q), null);
     },
     getSelection() {
       return { rangeCount: 0, isCollapsed: true, type: 'None', anchorNode: null, focusNode: null, removeAllRanges() {}, addRange() {}, collapse() {}, getRangeAt() { return new Range(); }, toString: () => '' };
@@ -5084,8 +5558,127 @@
   g.clearInterval = (id) => N.clearTimer(id);
   g.setImmediate = (f, ...args) => N.setTimeout(f, 0, ...args);
   g.clearImmediate = (id) => N.clearTimer(id);
-  g.requestAnimationFrame = (f) => N.setTimeout(() => f(N.now()), 16);
-  g.cancelAnimationFrame = (id) => N.clearTimer(id);
+  // The rendering opportunities of the window, about 60 a second while
+  // they are wanted: each runs the steps of frameSteps, as the scroll
+  // events and the media query changes, then the animation frame
+  // callbacks.
+  let frameCbs = new Map(), frameId = 0, frameTimer = 0;
+  const frameSteps = [];
+  const runFrame = () => {
+    frameTimer = 0;
+    for (const step of frameSteps) step();
+    const cbs = frameCbs;
+    frameCbs = new Map();
+    const now = N.now();
+    for (const f of cbs.values()) {
+      try {
+        f(now);
+      } catch (e) {
+        report(e);
+      }
+    }
+  };
+  const wantFrame = () => {
+    if (!frameTimer) frameTimer = N.setTimeout(runFrame, 16);
+  };
+  g.requestAnimationFrame = function requestAnimationFrame(f) {
+    if (typeof f !== 'function') throw new TypeError('requestAnimationFrame takes a function');
+    frameCbs.set(++frameId, f);
+    wantFrame();
+    return frameId;
+  };
+  g.cancelAnimationFrame = function cancelAnimationFrame(id) {
+    frameCbs.delete(Number(id));
+  };
+
+  // ---- media query lists ----
+
+  class MediaQueryListEvent extends Event {
+    constructor(type, init) {
+      if (arguments.length === 0) throw new TypeError('MediaQueryListEvent needs a type');
+      super(type, init);
+      init = init || {};
+      this.media = init.media === undefined ? '' : String(init.media);
+      this.matches = !!init.matches;
+    }
+  }
+  Object.defineProperty(MediaQueryListEvent, 'name', { value: 'MediaQueryListEvent' });
+  interfaceClass(MediaQueryListEvent, 'MediaQueryListEvent');
+  g.MediaQueryListEvent = MediaQueryListEvent;
+  const MQ = Symbol('mql');
+  class MediaQueryList extends EventTarget {
+    constructor() {
+      throw new TypeError('Illegal constructor');
+    }
+    get media() {
+      return this[MQ].media;
+    }
+    get matches() {
+      return mqlMatches(this);
+    }
+    addListener(f) {
+      if (f !== null && f !== undefined) this.addEventListener('change', f);
+    }
+    removeListener(f) {
+      if (f !== null && f !== undefined) this.removeEventListener('change', f);
+    }
+    addEventListener(...args) {
+      liveMQLs.add(this);
+      return EventTarget.prototype.addEventListener.apply(this, args);
+    }
+    get onchange() {
+      return this[MQ].handler;
+    }
+    set onchange(v) {
+      const s = this[MQ];
+      s.handler = typeof v === 'function' || (typeof v === 'object' && v !== null) ? v : null;
+      if (s.handler && !s.listener) {
+        const self = this;
+        s.listener = function (e) {
+          const f = s.handler;
+          return typeof f === 'function' ? f.call(self, e) : undefined;
+        };
+        this.addEventListener('change', s.listener);
+      }
+    }
+  }
+  Object.defineProperty(MediaQueryList.prototype, Symbol.toStringTag, { value: 'MediaQueryList', configurable: true });
+  g.MediaQueryList = MediaQueryList;
+  // The lists that listen for changes, which each rendering opportunity
+  // evaluates again.
+  const liveMQLs = new Set();
+  // mqlMatches evaluates a list in the viewport of its window: size gives
+  // that of a frame, null for the page's.
+  const mqlMatches = (m) => {
+    const s = m[MQ];
+    if (!s.size) return N.matchMedia(s.media);
+    const z = s.size();
+    // A frame that is gone keeps its last answer.
+    return z ? N.matchMedia(s.media, z[0], z[1]) : s.last;
+  };
+  // makeMQL makes a MediaQueryList of query q for a window whose viewport
+  // size returns, null for the page's.
+  let mqlCount = 0;
+  const makeMQL = (q, size) => {
+    const m = Object.create(MediaQueryList.prototype);
+    const media = N.cssMediaList(q).join(', ');
+    hidden(m, MQ, { media, size, seq: mqlCount++, handler: null, listener: null, last: false });
+    m[MQ].last = mqlMatches(m);
+    return m;
+  };
+  // evaluateMQLs fires change at the lists whose matches changed.
+  const evaluateMQLs = () => {
+    for (const m of [...liveMQLs].sort((a, b) => a[MQ].seq - b[MQ].seq)) {
+      const now = mqlMatches(m), s = m[MQ];
+      if (now === s.last) continue;
+      s.last = now;
+      m.dispatchEvent(new MediaQueryListEvent('change', { media: s.media, matches: now }));
+    }
+  };
+  frameSteps.push(stepSmooth, () => fireScrolls(), evaluateMQLs);
+  g.addEventListener('resize', () => {
+    if (liveMQLs.size) wantFrame();
+  });
   g.requestIdleCallback = (f) => N.setTimeout(() => f({ didTimeout: false, timeRemaining: () => 50 }), 1);
   g.cancelIdleCallback = (id) => N.clearTimer(id);
   g.queueMicrotask = function queueMicrotask(f) {
@@ -8254,6 +8847,10 @@
       def(t, 'localStorage', () => storageOf(w, true));
       def(t, 'sessionStorage', () => storageOf(w, false));
       defineHandlers(t, windowHandlers);
+      t.matchMedia = function matchMedia(q) {
+        needArgs(arguments, 1);
+        return makeMQL(String(q), () => (el.isConnected && N.frameDoc(el[H]) === doc ? [el.clientWidth, el.clientHeight] : null));
+      };
       t.getComputedStyle = (e) => (N.frameComputed(h(e)) ? computedStyle(e) : g.getComputedStyle(e));
       // open in the frame itself navigates it.
       t.open = (u, name, features) => {

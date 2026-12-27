@@ -86,6 +86,18 @@ type ScrollHost interface {
 	ScrollIntoView(n *html.Node, top bool)
 }
 
+// BoxHost is a Host that tells what the layout made of the elements of
+// its page, for the geometry that scripts ask for.
+type BoxHost interface {
+	// Box returns the boxes of element n, in CSS pixels in the viewport.
+	Box(n *html.Node) (engine.ElementBox, bool)
+	// ElementsAt returns the elements at a point of the viewport, in CSS
+	// pixels, the topmost first.
+	ElementsAt(x, y float64) []*html.Node
+	// PageSize returns the size of the page laid out, in CSS pixels.
+	PageSize() (w, h float64)
+}
+
 // BoxScroll is where a scroll container is scrolled to, X and Y from where
 // it starts, how far it scrolls each way, and the size of its
 // scrollport, W by H.

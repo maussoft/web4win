@@ -241,6 +241,7 @@ func (p *Page) installDocuments(n *goja.Object) {
 	}
 	set := func(name string, f func(c goja.FunctionCall) goja.Value) { n.Set(name, f) }
 	p.installCSSOM(n)
+	p.installGeometry(n)
 
 	// A new empty document of a content type.
 	set("newDocument", func(c goja.FunctionCall) goja.Value {
@@ -1023,13 +1024,13 @@ func (p *Page) computed(d *subdoc, x *html.Node) map[string]string {
 // subRect is getBoundingClientRect of an element of another document,
 // which the page does not lay out: an element with a width and height
 // in pixels is that big.
-func (p *Page) subRect(d *subdoc, x *html.Node) goja.Value {
+func (p *Page) subRect(d *subdoc, x *html.Node) (engine.Rect, bool) {
 	if x.Type != html.ElementNode {
-		return goja.Null()
+		return engine.Rect{}, false
 	}
 	vals := p.computed(d, x)
 	if vals == nil || vals["display"] == "none" {
-		return goja.Null()
+		return engine.Rect{}, false
 	}
 	size := func(k string) float64 {
 		v, err := strconv.ParseFloat(strings.TrimSuffix(vals[k], "px"), 64)
@@ -1038,7 +1039,7 @@ func (p *Page) subRect(d *subdoc, x *html.Node) goja.Value {
 		}
 		return v
 	}
-	return p.vm.NewArray(0, 0, size("width"), size("height"))
+	return engine.Rect{W: size("width"), H: size("height")}, true
 }
 
 // selectorEnv is what the selectors of a script see of the document of n:

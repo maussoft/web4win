@@ -379,7 +379,7 @@ func (tc wptScriptTest) run(base string) (res *wptResult, err error) {
 	if l.Err != nil {
 		return nil, l.Err
 	}
-	h := &host{queue: make(chan func(), 100000)}
+	h := newLayoutHost(base, c, l.Doc)
 	p := New(l.Doc, h, c)
 	defer p.Close()
 	// The tests that run side by side have a localStorage each.

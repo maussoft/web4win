@@ -282,6 +282,74 @@ func (h *scriptHost) Rect(n *html.Node) (x, y, w, hh float64, ok bool) {
 	return r.X / s, r.Y / s, r.W / s, r.H / s, true
 }
 
+// Box tells what the layout made of element n, in the viewport of its
+// document, as Rect.
+func (h *scriptHost) Box(n *html.Node) (engine.ElementBox, bool) {
+	t := h.t
+	if !h.live() || !t.active() {
+		return engine.ElementBox{}, false
+	}
+	t.layoutNow()
+	p := t.b.view.Page()
+	if p == nil {
+		return engine.ElementBox{}, false
+	}
+	b, ok := p.ElementBox(n)
+	if !ok {
+		return b, false
+	}
+	var dx, dy float64
+	if el := t.doc.FrameElement(n); el != nil {
+		f := t.b.frameView(el)
+		if f == nil {
+			return engine.ElementBox{}, false
+		}
+		dx, dy = -f.R.X, -f.R.Y
+	} else if !b.Fixed {
+		sx, sy := t.b.view.Scroll()
+		dx, dy = -sx, -sy
+	}
+	return b.Moved(dx, dy, t.scale()), true
+}
+
+// ElementsAt returns the elements of the page at a point of the viewport,
+// the topmost first, without those of its frames.
+func (h *scriptHost) ElementsAt(x, y float64) []*html.Node {
+	t := h.t
+	if !h.live() || !t.active() {
+		return nil
+	}
+	t.layoutNow()
+	p := t.b.view.Page()
+	if p == nil {
+		return nil
+	}
+	s := t.scale()
+	sx, sy := t.b.view.Scroll()
+	var out []*html.Node
+	for _, n := range p.ElementsAt(x*s, y*s, sx, sy) {
+		if t.doc.FrameElement(n) == nil {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// PageSize returns the size of the page laid out, in CSS pixels.
+func (h *scriptHost) PageSize() (w, hh float64) {
+	t := h.t
+	if !h.live() || !t.active() {
+		return 0, 0
+	}
+	t.layoutNow()
+	p := t.b.view.Page()
+	if p == nil {
+		return 0, 0
+	}
+	s := t.scale()
+	return p.W / s, p.H / s
+}
+
 func (h *scriptHost) Focus(n *html.Node) {
 	if !h.live() || !h.t.active() {
 		return
