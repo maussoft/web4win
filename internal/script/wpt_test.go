@@ -18,6 +18,7 @@ import (
 	"regexp"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -475,12 +476,64 @@ func wptHandler(root string) http.Handler {
 		if ct == "" {
 			ct = wptType(p)
 		}
-		if strings.Contains(pathpkg.Base(p), ".sub.") {
+		pipe := wptParsePipe(r.URL.Query().Get("pipe"))
+		if strings.Contains(pathpkg.Base(p), ".sub.") || pipe.sub {
 			b = wptSub(b, r)
 		}
 		w.Header().Set("Content-Type", ct)
+		for _, h := range pipe.headers {
+			w.Header().Set(h[0], h[1])
+		}
+		time.Sleep(pipe.delay)
+		if pipe.status != 0 {
+			w.WriteHeader(pipe.status)
+		}
 		w.Write(b)
 	})
+}
+
+// wptPipe is what the pipe parameter of a URL asks the server of the
+// test suite to do with a file: wait before it is sent, set headers and
+// the status, or fill in its templates.
+type wptPipe struct {
+	delay   time.Duration
+	headers [][2]string
+	status  int
+	sub     bool
+}
+
+// wptPipeRe matches a function of a pipe and its arguments.
+var wptPipeRe = regexp.MustCompile(`(\w+)(?:\(([^)]*)\))?`)
+
+// wptParsePipe reads the functions of a pipe: trickle with delays at
+// the start only, header, status and sub.
+func wptParsePipe(s string) wptPipe {
+	var pp wptPipe
+	for _, f := range strings.Split(s, "|") {
+		m := wptPipeRe.FindStringSubmatch(strings.TrimSpace(f))
+		if m == nil {
+			continue
+		}
+		switch m[1] {
+		case "trickle":
+			for _, part := range strings.Split(m[2], ":") {
+				if d, ok := strings.CutPrefix(part, "d"); ok {
+					if sec, err := strconv.ParseFloat(d, 64); err == nil {
+						pp.delay += time.Duration(sec * float64(time.Second))
+					}
+				}
+			}
+		case "header":
+			if k, v, ok := strings.Cut(m[2], ","); ok {
+				pp.headers = append(pp.headers, [2]string{k, v})
+			}
+		case "status":
+			pp.status, _ = strconv.Atoi(m[2])
+		case "sub":
+			pp.sub = true
+		}
+	}
+	return pp
 }
 
 // wptRoot is the checkout that the server serves, for the handlers of
