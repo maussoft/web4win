@@ -134,20 +134,62 @@ for name in "CaptionFont", "SmCaptionFont", "MenuFont", "StatusFont", "MessageFo
 PY
 timeout 60 wine regedit /S "$(winepath -w "$tmp/setup.reg" 2>/dev/null 9>&-)" 9>&-
 
-# open_app starts the app with --demo, in light colours, and waits for its
-# window, which gets the given size in pixels (twice that of 100% scaling).
-open_app() { # width height arguments...
-	local w=$1 h=$2
-	shift 2
-	env "${app^^}_THEME=light" wine "$app.exe" --demo "$@" >/dev/null 2>&1 9>&- &
+# The colours of the app and of what is drawn around it: light or dark.
+theme=light
+
+# start_app starts the app with --demo.
+start_app() { # arguments...
+	env "${app^^}_THEME=$theme" wine "$app.exe" --demo "$@" >/dev/null 2>&1 9>&- &
+}
+
+# find_window waits for a window with a name that matches, and makes it the
+# one that the functions below work on.
+find_window() { # pattern
+	id=
 	for _ in {1..80}; do
-		id=$(xdotool search --onlyvisible --name "$app" 2>/dev/null | head -1) || true
+		id=$(xdotool search --onlyvisible --name "$1" 2>/dev/null | head -1) || true
 		[ -z "$id" ] || break
 		sleep 0.25
 	done
-	[ -n "$id" ] || { echo "$app did not open a window" >&2; exit 1; }
-	xdotool windowsize "$id" "$w" "$h" windowfocus "$id" mousemove 2390 1590
+	[ -n "$id" ] || { echo "$app did not open a window named $1" >&2; exit 1; }
+}
+
+# open_app starts the app and waits for its window, which gets the given size
+# in pixels (twice that of 100% scaling). Without one it keeps its own size.
+open_app() { # [width height]
+	start_app
+	find_window "$app"
+	[ -z "$1" ] || xdotool windowsize "$id" "$1" "$2"
+	xdotool windowfocus "$id" mousemove 2390 1590
 	sleep 2
+}
+
+# close_app ends the app, to start it again.
+close_app() {
+	wineserver -k || true
+	sleep 1
+}
+
+# tray_menu opens the menu of the icon in the notification area, which is a
+# small window at the top left here, and makes it the window to work on.
+tray_menu() {
+	local before now new HEIGHT
+	before=$(xdotool search --onlyvisible --name '.*' 2>/dev/null | sort)
+	xdotool mousemove 21 72 click 1
+	for _ in {1..40}; do
+		sleep 0.25
+		now=$(xdotool search --onlyvisible --name '.*' 2>/dev/null | sort)
+		id=
+		for new in $(comm -13 <(echo "$before") <(echo "$now")); do
+			# A menu, and not the tip of the icon, which is low and goes away.
+			eval "$(xdotool getwindowgeometry --shell "$new" 2>/dev/null | grep HEIGHT || echo HEIGHT=0)"
+			[ "$HEIGHT" -lt 200 ] || id=$new
+		done
+		[ -z "$id" ] || break
+	done
+	[ -n "$id" ] || { echo "$app did not open its menu" >&2; exit 1; }
+	xdotool mousemove 2390 1590
+	sleep 1
 }
 
 # click clicks at a place in the window and moves the mouse away.
@@ -156,7 +198,12 @@ click() { # x y
 	sleep 1
 }
 
-grab() { import -window "$id" "$1"; } # out.png
+# grab takes the picture of the window, with no other window in front of it.
+grab() { # out.png
+	xdotool windowraise "$id"
+	sleep 0.5
+	import -window "$id" "$1"
+}
 
 # bar draws a scroll bar as the thin line of Windows 11, where Wine has the
 # thumb between two arrow buttons of 34 pixels. x and y are of its top left. A
@@ -192,30 +239,124 @@ bar() { # picture.png v|h x y length
 	fi
 }
 
-# frame adds the title bar of Windows 11, which Wine does not draw here, and
-# the desktop around the window.
-frame() { # in.png out.png title
+# menu replaces the menu bar of Wine, which is 37 pixels high, always white and
+# underlines the shortcut letters, by that of Windows 11: 38 pixels and a line.
+menu() { # picture.png label...
+	local pic=$1 w h x=14 n label back=white line='#efefef' text=black draw=()
+	shift
+	[ "$theme" = light ] || { back='#202020' line='#3a3a3a' text=white; }
+	for label in "$@"; do
+		grep -rqE "\"${label:0:1}?&?${label:0:1}?&?${label:1}\"" --include='*.go' internal/ui || {
+			echo "$app has no menu $label any more: change it in $0 as well" >&2
+			exit 1
+		}
+		draw+=(-annotate "+$x+28" "$label")
+		n=$(convert -debug annotate xc: -font "$fonts/selawk.ttf" -pointsize 24 -annotate 0 "$label" null: 2>&1 |
+			sed -n 's/.* width: \([0-9]*\).*/\1/p' | tail -1)
+		x=$((x + n + 28))
+	done
+	read -r w h < <(identify -format '%w %h\n' "$pic")
+	convert -size "${w}x$((h + 3))" xc:"$back" \
+		\( "$pic" -crop "${w}x$((h - 37))+0+37" +repage \) -geometry +0+40 -composite \
+		-fill "$line" -draw "rectangle 0,38 $((w - 1)),39" \
+		-font "$fonts/selawk.ttf" -pointsize 24 -fill "$text" "${draw[@]}" "$pic"
+}
+
+# popup replaces a popup menu of Wine by that of Windows 11: round corners, thin
+# ticks and no underlined letters. A label starts with + when it has a tick, with
+# ~ when it is grey and with > when it opens another menu; - is a line. The menu
+# that the app opened has to have the same rows.
+popup() { # picture.png label...
+	local pic=$1 w h width=0 y=8 from=3 row n ink kind label seen draw=()
+	shift
+	read -r w h < <(identify -format '%w %h\n' "$pic")
+	for row in "$@"; do
+		if [ "$row" = - ]; then
+			draw+=(-fill '#dcdcdc' -draw "rectangle 2,$((y + 7)) LINE,$((y + 8))")
+			y=$((y + 16)) from=$((from + 18))
+			continue
+		fi
+		kind= label=$row
+		case $row in [+~\>]*) kind=${row:0:1} label=${row:1} ;; esac
+		n=$(convert -debug annotate xc: -font "$fonts/selawk.ttf" -pointsize 24 -annotate 0 "$label" null: 2>&1 |
+			sed -n 's/.* width: \([0-9]*\).*/\1/p' | tail -1)
+		[ "$n" -le "$width" ] || width=$n
+		# What Wine shows in this row: the text, and at its sides a tick or an arrow.
+		ink=$(convert "$pic" -crop "$((w - 60))x34+34+$((from + 1))" +repage -colorspace gray -negate -threshold 25% -format '%@' info: 2>/dev/null)
+		ink=${ink%%x*}
+		seen=
+		[ "$(dark "$pic" 28x34+5+$((from + 1)))" = 0 ] || seen=+
+		[ "$(dark "$pic" 14x34+$((w - 18))+$((from + 1)))" = 0 ] || seen=\>
+		[ "$(dark "$pic" $((w - 60))x34+34+$((from + 1)))" = 1 ] || seen=\~
+		if [ "$seen" != "$kind" ] || [ $((ink - n)) -gt 6 ] || [ $((n - ink)) -gt 6 ]; then
+			echo "the menu of $app has no \"$row\" at that place any more: change it in $0 as well" >&2
+			exit 1
+		fi
+		case $kind in
+		+) draw+=(-fill none -stroke '#1a1a1a' -strokewidth 2 -draw "polyline 22,$((y + 23)) 29,$((y + 30)) 43,$((y + 15))" -stroke none) ;;
+		\>) draw+=(-fill none -stroke '#1a1a1a' -strokewidth 2 -draw "translate RIGHT,$y polyline 0,15 7,22 0,29" -stroke none) ;;
+		esac
+		n='#1a1a1a'
+		[ "$kind" != \~ ] || n='#9b9b9b'
+		draw+=(-fill "$n" -annotate "+64+$((y + 30))" "$label")
+		y=$((y + 44)) from=$((from + 36))
+	done
+	[ $((from + 3)) = "$h" ] || {
+		echo "the menu of $app has other rows: change it in $0 as well" >&2
+		exit 1
+	}
+	w=$((64 + width + 64)) h=$((y + 8))
+	draw=("${draw[@]//LINE/$((w - 3))}")
+	draw=("${draw[@]//RIGHT/$((w - 32))}")
+	convert -size "${w}x$h" xc:none -fill '#f9f9f9' -stroke '#c8c8c8' -strokewidth 2 \
+		-draw "roundrectangle 1,1 $((w - 2)),$((h - 2)) 15,15" -stroke none \
+		-font "$fonts/selawk.ttf" -pointsize 24 "${draw[@]}" "$pic"
+}
+
+# dark tells if a part of a picture has black in it: 1 or 0.
+dark() { # picture.png area
+	convert "$1" -crop "$2" +repage -colorspace gray -format '%[fx:minima<0.3]' info:
+}
+
+# desk puts the desktop around a picture.
+desk() { # in.png out.png
 	local w h m
 	read -r w h < <(identify -format '%w %h\n' "$1")
 	m=$(awk -v w="$w" -v p="$margin" 'BEGIN { printf "%.0f", w * p / (100 - 2 * p) }')
-	convert -size "${w}x$((h + 60))" xc:'#f3f3f3' \
-		"$1" -geometry +0+60 -composite \
-		\( winres/icon.png -resize 32x32 \) -geometry +16+12 -composite \
-		-font "$fonts/selawk.ttf" -pointsize 24 -fill '#1a1a1a' -annotate +60+38 "$3" \
-		-fill none -stroke '#1a1a1a' -strokewidth 2 \
-		-draw "line $((w - 56)),18 $((w - 36)),38 line $((w - 36)),18 $((w - 56)),38" \
-		-draw "roundrectangle $((w - 148)),18 $((w - 128)),38 2,2" \
-		-draw "line $((w - 240)),28 $((w - 220)),28" "$tmp/window.png"
-	convert -size "$((w + 2 * m))x$((h + 60 + 2 * m))" gradient:'#4a4846'-'#3f3e3c' \
-		"$tmp/window.png" -geometry "+$m+$m" -composite \
+	convert -size "$((w + 2 * m))x$((h + 2 * m))" gradient:'#4a4846'-'#3f3e3c' \
+		"$1" -geometry "+$m+$m" -composite \
 		-depth 8 -strip "$2"
 	ls -l "$2"
 }
 
+# frame adds the title bar of Windows 11, which Wine does not draw here, and
+# the desktop around the window. A dialog has a close button only, and a window
+# of a fixed size a grey button to maximize it.
+frame() { # in.png out.png title [dialog|fixed]
+	local w h back='#f3f3f3' text='#1a1a1a' max draw=()
+	[ "$theme" = light ] || { back='#202020' text='#ffffff'; }
+	max=$text
+	[ "$4" != fixed ] || max='#b8b8b8'
+	read -r w h < <(identify -format '%w %h\n' "$1")
+	[ "$4" = dialog ] || draw=(
+		-draw "line $((w - 240)),28 $((w - 220)),28"
+		-stroke "$max" -draw "roundrectangle $((w - 148)),18 $((w - 128)),38 2,2")
+	convert -size "${w}x$((h + 60))" xc:"$back" \
+		"$1" -geometry +0+60 -composite \
+		\( winres/icon.png -resize 32x32 \) -geometry +16+12 -composite \
+		-font "$fonts/selawk.ttf" -pointsize 24 -fill "$text" -annotate +60+38 "$3" \
+		-fill none -stroke "$text" -strokewidth 2 \
+		-draw "line $((w - 56)),18 $((w - 36)),38 line $((w - 36)),18 $((w - 56)),38" \
+		"${draw[@]}" "$tmp/window.png"
+	desk "$tmp/window.png" "$2"
+}
+
 # Build the exe with icon, manifest and version info.
 version=$(jq -r '.RT_VERSION["#1"]["0000"].fixed.file_version' winres/winres.json)
-"$winres" make --in winres/winres.json --arch amd64 --out "cmd/$app/rsrc"
-GOOS=windows GOARCH=amd64 go build -ldflags="-H windowsgui -X main.version=${version%.*}" -o "$app.exe" "./cmd/$app"
+main=./cmd/$app
+[ -d "$main" ] || main=.
+"$winres" make --in winres/winres.json --arch amd64 --out "$main/rsrc"
+GOOS=windows GOARCH=amd64 go build -ldflags="-H windowsgui -X main.version=${version%.*}" -o "$app.exe" "$main"
 
 # ---- the same in all 4win apps, up to here ----
 
