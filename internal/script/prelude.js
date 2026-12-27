@@ -4808,49 +4808,235 @@
 
   // ---- requests ----
 
+  // Headers, as the Fetch standard has them: a list of names and values
+  // in order, with a guard that drops or refuses what a script may not
+  // set, combined and sorted when iterated over.
+  const byteString = (v) => {
+    const s = String(v);
+    if (/[^\x00-\xff]/.test(s)) throw new TypeError('not a ByteString: ' + s);
+    return s;
+  };
+  const headerToken = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
+  const normalizeValue = (v) => v.replace(/^[\t\n\r ]+|[\t\n\r ]+$/g, '');
+  const validName = (n) => headerToken.test(n);
+  const validValue = (v) => !/[\0\n\r]/.test(v);
+  const forbiddenRequest = new Set(['accept-charset', 'accept-encoding', 'access-control-request-headers', 'access-control-request-method', 'connection', 'content-length', 'cookie', 'cookie2', 'date', 'dnt', 'expect', 'host', 'keep-alive', 'origin', 'referer', 'set-cookie', 'te', 'trailer', 'transfer-encoding', 'upgrade', 'via', 'available-dictionary', 'dictionary-id']);
+  const forbiddenRequestHeader = (name, value) => {
+    const n = name.toLowerCase();
+    if (forbiddenRequest.has(n) || n.startsWith('proxy-') || n.startsWith('sec-')) return true;
+    if (n === 'x-http-method' || n === 'x-http-method-override' || n === 'x-method-override') {
+      return value.split(',').some((m) => /^(connect|trace|track)$/i.test(normalizeValue(m)));
+    }
+    return false;
+  };
+  const forbiddenResponse = (name) => /^set-cookie2?$/i.test(name);
+  // corsSafelisted is the CORS-safelisted request-header check.
+  const corsSafelisted = (name, value) => {
+    if (value.length > 128) return false;
+    switch (name.toLowerCase()) {
+      case 'accept':
+        return !/[\x00-\x08\x0a-\x1f"():<>?@[\\\]{}\x7f]/.test(value);
+      case 'accept-language':
+      case 'content-language':
+        return /^[0-9A-Za-z *,\-.;=]*$/.test(value);
+      case 'content-type': {
+        if (/[\x00-\x08\x0a-\x1f"():<>?@[\\\]{}\x7f]/.test(value)) return false;
+        const mt = value.split(';')[0].trim().toLowerCase();
+        return mt === 'application/x-www-form-urlencoded' || mt === 'multipart/form-data' || mt === 'text/plain';
+      }
+      case 'range':
+        return /^bytes=\d+-\d*$/.test(value) && (() => {
+          const [a, b] = value.slice(6).split('-');
+          return b === '' || +a <= +b;
+        })();
+    }
+    return false;
+  };
+  const noCORSName = (n) => /^(accept|accept-language|content-language|content-type)$/i.test(n);
+  const headersState = new WeakMap();
+  const stateOfHeaders = (h) => {
+    const st = h && typeof h === 'object' ? headersState.get(h) : undefined;
+    if (!st) throw new TypeError('not a Headers object');
+    return st;
+  };
+  // sortAndCombine gives the pairs to iterate over: lower-case names in
+  // order, values combined, but each set-cookie on its own.
+  const sortAndCombine = (list) => {
+    const names = [...new Set(list.map((p) => p[0].toLowerCase()))].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    const out = [];
+    for (const n of names) {
+      if (n === 'set-cookie') {
+        for (const p of list) if (p[0].toLowerCase() === n) out.push([n, p[1]]);
+      } else {
+        out.push([n, list.filter((p) => p[0].toLowerCase() === n).map((p) => p[1]).join(', ')]);
+      }
+    }
+    return out;
+  };
+  const headersFill = (h, init) => {
+    if (init === undefined) return;
+    if (init === null || (typeof init !== 'object' && typeof init !== 'function')) throw new TypeError('Headers takes a sequence or a record');
+    const it = init[Symbol.iterator];
+    if (it !== undefined && it !== null) {
+      if (typeof it !== 'function') throw new TypeError('Headers: the iterator is not callable');
+      const pairs = [];
+      for (const pair of init) {
+        if (pair === null || typeof pair !== 'object' || typeof pair[Symbol.iterator] !== 'function') throw new TypeError('Headers: a header is not a sequence');
+        const a = Array.from(pair);
+        if (a.length !== 2) throw new TypeError('Headers: a header is not a name and a value');
+        pairs.push([byteString(a[0]), byteString(a[1])]);
+      }
+      for (const [k, v] of pairs) headersAppend(h, k, v);
+      return;
+    }
+    const pairs = [];
+    for (const k of Reflect.ownKeys(init)) {
+      const d = Reflect.getOwnPropertyDescriptor(init, k);
+      if (d === undefined || !d.enumerable) continue;
+      if (typeof k === 'symbol') throw new TypeError('Headers: a symbol key');
+      pairs.push([byteString(k), byteString(init[k])]);
+    }
+    for (const [k, v] of pairs) headersAppend(h, k, v);
+  };
+  const headersAppend = (h, name, value) => {
+    const st = stateOfHeaders(h);
+    value = normalizeValue(value);
+    if (!validName(name) || !validValue(value)) throw new TypeError('invalid header: ' + name);
+    if (st.guard === 'immutable') throw new TypeError('the headers are immutable');
+    if (st.guard === 'request' && forbiddenRequestHeader(name, value)) return;
+    if (st.guard === 'request-no-cors') {
+      const old = headersGet(st.list, name);
+      const tmp = old === null ? value : old + ', ' + value;
+      if (!corsSafelisted(name, tmp)) return;
+    }
+    if (st.guard === 'response' && forbiddenResponse(name)) return;
+    // The name keeps the case of the first one of its kind.
+    const first = st.list.find((p) => p[0].toLowerCase() === name.toLowerCase());
+    st.list.push([first ? first[0] : name, value]);
+    if (st.guard === 'request-no-cors') removePrivileged(st);
+  };
+  const removePrivileged = (st) => {
+    st.list = st.list.filter((p) => p[0].toLowerCase() !== 'range');
+  };
+  const headersGet = (list, name) => {
+    const n = name.toLowerCase();
+    const vs = list.filter((p) => p[0].toLowerCase() === n).map((p) => p[1]);
+    return vs.length ? vs.join(', ') : null;
+  };
+  // newHeaders makes a Headers object with a guard and pairs, as the
+  // objects of requests and responses are.
+  const newHeaders = (guard, init) => {
+    const h = new Headers();
+    const st = stateOfHeaders(h);
+    if (guard === 'immutable') {
+      for (const [k, v] of init || []) st.list.push([k, v]);
+    } else {
+      st.guard = guard;
+      headersFill(h, init);
+    }
+    st.guard = guard;
+    return h;
+  };
+  const headersToken = {};
   class Headers {
     constructor(init) {
-      hidden(this, '_list', []);
-      if (!init) return;
-      if (init instanceof Headers) init = init._list;
-      if (typeof init[Symbol.iterator] === 'function') for (const [k, v] of init) this.append(k, v);
-      else for (const k of Object.keys(init)) this.append(k, init[k]);
+      headersState.set(this, { list: [], guard: 'none' });
+      headersFill(this, init);
     }
-    append(k, v) {
-      this._list.push([String(k).toLowerCase(), String(v)]);
+    append(name, value) {
+      headersAppend(this, byteString(name), byteString(value));
     }
-    set(k, v) {
-      this.delete(k);
-      this.append(k, v);
+    delete(name) {
+      const st = stateOfHeaders(this);
+      name = byteString(name);
+      if (!validName(name)) throw new TypeError('invalid header name: ' + name);
+      if (st.guard === 'immutable') throw new TypeError('the headers are immutable');
+      if (st.guard === 'request' && forbiddenRequestHeader(name, '')) return;
+      if (st.guard === 'request-no-cors' && !noCORSName(name) && !/^range$/i.test(name)) return;
+      if (st.guard === 'response' && forbiddenResponse(name)) return;
+      const n = name.toLowerCase();
+      if (!st.list.some((p) => p[0].toLowerCase() === n)) return;
+      st.list = st.list.filter((p) => p[0].toLowerCase() !== n);
+      if (st.guard === 'request-no-cors') removePrivileged(st);
     }
-    get(k) {
-      const vs = this._list.filter((p) => p[0] === String(k).toLowerCase()).map((p) => p[1]);
-      return vs.length ? vs.join(', ') : null;
+    get(name) {
+      name = byteString(name);
+      if (!validName(name)) throw new TypeError('invalid header name: ' + name);
+      return headersGet(stateOfHeaders(this).list, name);
     }
-    has(k) {
-      return this._list.some((p) => p[0] === String(k).toLowerCase());
+    getSetCookie() {
+      return stateOfHeaders(this).list.filter((p) => p[0].toLowerCase() === 'set-cookie').map((p) => p[1]);
     }
-    delete(k) {
-      k = String(k).toLowerCase();
-      for (let i = this._list.length - 1; i >= 0; i--) if (this._list[i][0] === k) this._list.splice(i, 1);
+    has(name) {
+      name = byteString(name);
+      if (!validName(name)) throw new TypeError('invalid header name: ' + name);
+      const n = name.toLowerCase();
+      return stateOfHeaders(this).list.some((p) => p[0].toLowerCase() === n);
+    }
+    set(name, value) {
+      const st = stateOfHeaders(this);
+      name = byteString(name);
+      value = normalizeValue(byteString(value));
+      if (!validName(name) || !validValue(value)) throw new TypeError('invalid header: ' + name);
+      if (st.guard === 'immutable') throw new TypeError('the headers are immutable');
+      if (st.guard === 'request' && forbiddenRequestHeader(name, value)) return;
+      if (st.guard === 'request-no-cors' && !corsSafelisted(name, value)) return;
+      if (st.guard === 'response' && forbiddenResponse(name)) return;
+      const n = name.toLowerCase();
+      const i = st.list.findIndex((p) => p[0].toLowerCase() === n);
+      if (i < 0) st.list.push([name, value]);
+      else {
+        st.list[i] = [st.list[i][0], value];
+        st.list = st.list.filter((p, j) => j <= i || p[0].toLowerCase() !== n);
+      }
+      if (st.guard === 'request-no-cors') removePrivileged(st);
     }
     forEach(f, self) {
-      for (const [k, v] of this.entries()) f.call(self, v, k, this);
+      if (typeof f !== 'function') throw new TypeError('forEach takes a function');
+      const st = stateOfHeaders(this);
+      for (let i = 0; ; i++) {
+        const pairs = sortAndCombine(st.list);
+        if (i >= pairs.length) break;
+        f.call(self, pairs[i][1], pairs[i][0], this);
+      }
     }
-    entries() {
-      const keys = [...new Set(this._list.map((p) => p[0]))].sort();
-      return keys.map((k) => [k, this.get(k)])[Symbol.iterator]();
-    }
-    keys() {
-      return [...this.entries()].map((p) => p[0])[Symbol.iterator]();
-    }
-    values() {
-      return [...this.entries()].map((p) => p[1])[Symbol.iterator]();
-    }
-    [Symbol.iterator]() {
-      return this.entries();
+    get _list() {
+      return stateOfHeaders(this).list;
     }
   }
+  // The iterators of Headers see changes made while they go, as the
+  // iterators of Web IDL do.
+  const HeadersIteratorPrototype = Object.create(Object.getPrototypeOf(Object.getPrototypeOf([][Symbol.iterator]())));
+  const headersIter = new WeakMap();
+  Object.defineProperty(HeadersIteratorPrototype, 'next', {
+    value: function next() {
+      const it = headersIter.get(this);
+      if (!it) throw new TypeError('not a Headers iterator');
+      const pairs = sortAndCombine(stateOfHeaders(it.target).list);
+      if (it.index >= pairs.length) return { value: undefined, done: true };
+      const p = pairs[it.index++];
+      return { value: it.kind === 'key' ? p[0] : it.kind === 'value' ? p[1] : [p[0], p[1]], done: false };
+    },
+    writable: true, enumerable: true, configurable: true,
+  });
+  Object.defineProperty(HeadersIteratorPrototype, Symbol.toStringTag, { value: 'Headers Iterator', configurable: true });
+  const headersIterator = (kind) =>
+    function () {
+      stateOfHeaders(this);
+      const it = Object.create(HeadersIteratorPrototype);
+      headersIter.set(it, { target: this, kind, index: 0 });
+      return it;
+    };
+  for (const [name, kind] of [['keys', 'key'], ['values', 'value'], ['entries', 'key+value']]) {
+    Object.defineProperty(Headers.prototype, name, { value: headersIterator(kind), writable: true, enumerable: true, configurable: true });
+  }
+  Object.defineProperty(Headers.prototype, Symbol.iterator, { value: Headers.prototype.entries, writable: true, enumerable: false, configurable: true });
+  for (const k of ['append', 'delete', 'get', 'getSetCookie', 'has', 'set', 'forEach']) {
+    Object.defineProperty(Headers.prototype, k, { enumerable: true });
+  }
+  Object.defineProperty(Headers.prototype, '_list', { enumerable: false });
+  Object.defineProperty(Headers.prototype, Symbol.toStringTag, { value: 'Headers', configurable: true });
+  void headersToken;
 
   class Blob {
     constructor(parts, opts) {
@@ -5048,7 +5234,7 @@
       hidden(this, '_used', false);
       this.status = init.status === undefined ? 200 : init.status;
       this.statusText = init.statusText || '';
-      this.headers = new Headers(init.headers);
+      this.headers = init._headers || newHeaders('response', init.headers);
       if (type && !this.headers.has('content-type')) this.headers.set('content-type', type);
       this.url = '';
       this.redirected = false;
@@ -5085,7 +5271,7 @@
       return this._take().then((b) => formBody(N.utf8(b, false)));
     }
     clone() {
-      const r = new Response(null, { status: this.status, statusText: this.statusText, headers: this.headers });
+      const r = new Response(null, { status: this.status, statusText: this.statusText, _headers: newHeaders(stateOfHeaders(this.headers).guard === 'immutable' ? 'immutable' : 'response', this.headers._list.map((p) => [p[0], p[1]])) });
       r._buf = this._buf;
       r.url = this.url;
       r.type = this.type;
@@ -5109,17 +5295,25 @@
     constructor(input, init) {
       init = init || {};
       if (input instanceof Request) {
-        init = Object.assign({ method: input.method, headers: input.headers, body: input._body, credentials: input.credentials, signal: input.signal }, init);
+        init = Object.assign({ method: input.method, headers: input.headers, body: input._body, credentials: input.credentials, mode: input.mode, redirect: input.redirect, signal: input.signal }, init);
         input = input.url;
       }
       // The URL parser of fetch encodes the query in UTF-8.
       const r = N.resolve(usv(input), N.baseURL());
       if (r === null) throw new TypeError('Invalid URL: ' + input);
       this.url = r;
-      this.method = String(init.method || 'GET').toUpperCase();
-      this.headers = new Headers(init.headers);
+      let method = init.method === undefined ? 'GET' : byteString(init.method);
+      if (!headerToken.test(method)) throw new TypeError('invalid method: ' + method);
+      if (/^(connect|trace|track)$/i.test(method)) throw new TypeError('forbidden method: ' + method);
+      if (/^(delete|get|head|options|post|put)$/i.test(method)) method = method.toUpperCase();
+      this.method = method;
+      const mode = init.mode === undefined ? 'cors' : String(init.mode);
+      if (!['same-origin', 'no-cors', 'cors', 'navigate'].includes(mode)) throw new TypeError('invalid mode: ' + mode);
+      if (mode === 'navigate') throw new TypeError('the mode of a Request cannot be navigate');
+      if (mode === 'no-cors' && !/^(GET|HEAD|POST)$/.test(method)) throw new TypeError('a no-cors request is GET, HEAD or POST');
+      this.mode = mode;
+      this.headers = newHeaders(mode === 'no-cors' ? 'request-no-cors' : 'request', init.headers instanceof Headers ? init.headers._list.map((p) => [p[0], p[1]]) : init.headers);
       this.credentials = init.credentials || 'same-origin';
-      this.mode = init.mode || 'cors';
       this.cache = init.cache || 'default';
       this.redirect = init.redirect || 'follow';
       this.referrer = 'about:client';
@@ -5162,17 +5356,19 @@
       }
       const [body, type] = bodyOf(req._body);
       if (type && !req.headers.has('content-type')) req.headers.set('content-type', type);
-      const id = N.request({ method: req.method, url: req.url, headers: req.headers._list, body, credentials: req.credentials }, (a) => {
+      const id = N.request({ method: req.method, url: req.url, headers: req.headers._list, body, credentials: req.credentials, mode: req.mode, redirect: req.redirect }, (a) => {
         if (req.signal.aborted) return;
         if (a.error !== undefined) {
           reject(new TypeError('Failed to fetch: ' + a.error));
           return;
         }
-        const r = new Response(null, { status: a.status, statusText: a.statusText, headers: a.headers });
-        r._buf = a.body;
-        r.url = a.url;
-        r.redirected = a.url !== req.url;
-        r.type = originOf(a.url) === originOf(N.url()) ? 'basic' : 'cors';
+        const opaque = a.type === 'opaque' || a.type === 'opaqueredirect';
+        const r = new Response(null, { status: 200, statusText: a.statusText, _headers: newHeaders('immutable', opaque ? [] : a.headers) });
+        r.status = a.status;
+        r._buf = opaque ? new ArrayBuffer(0) : a.body;
+        r.url = a.type === 'opaque' ? '' : a.url.replace(/#.*$/, '');
+        r.redirected = !!a.redirected;
+        r.type = a.type || 'basic';
         resolve(r);
       });
       req.signal.addEventListener('abort', () => {
@@ -5214,8 +5410,16 @@
       this._state(1);
     }
     setRequestHeader(k, v) {
-      if (this.readyState !== 1) throw new DOMException('the request is not open', 'InvalidStateError');
-      this._headers.push([String(k), String(v)]);
+      if (this.readyState !== 1 || this._sent) throw new DOMException('the request is not open', 'InvalidStateError');
+      k = byteString(k);
+      v = normalizeValue(byteString(v));
+      if (!validName(k)) throw new DOMException('invalid header name: ' + k, 'SyntaxError');
+      if (!validValue(v)) throw new DOMException('invalid header value', 'SyntaxError');
+      if (forbiddenRequestHeader(k, v)) return;
+      // A header set again gets the values combined.
+      const i = this._headers.findIndex((p) => p[0].toLowerCase() === k.toLowerCase());
+      if (i >= 0) this._headers[i] = [this._headers[i][0], this._headers[i][1] + ', ' + v];
+      else this._headers.push([k, v]);
     }
     _state(s) {
       this.readyState = s;
