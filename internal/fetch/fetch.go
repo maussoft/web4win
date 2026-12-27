@@ -53,6 +53,8 @@ type Client struct {
 	// by site, see ScriptCookies.
 	mu       sync.Mutex
 	httpOnly map[string]map[string]bool
+	// preflights is the CORS-preflight cache, see Fetch.
+	preflights map[preflightKey]time.Time
 }
 
 // New returns a client with its own cookie jar.

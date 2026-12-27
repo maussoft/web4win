@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // The request modes of the Fetch standard, for Request.Mode. A request
@@ -179,7 +180,8 @@ func (c *Client) Fetch(ctx context.Context, req Request) (*Response, error) {
 		if tainting == TypeCORS || method != "GET" && method != "HEAD" {
 			h.Set("Origin", origin)
 		}
-		if tainting == TypeCORS && (req.Preflight || !SafelistedMethod(method) || len(UnsafeHeaderNames(header)) > 0) {
+		if tainting == TypeCORS && (req.Preflight || !SafelistedMethod(method) && !c.cachedPreflight(origin, cur, creds == CredentialsInclude, "method", method) ||
+			slices.ContainsFunc(UnsafeHeaderNames(header), func(n string) bool { return !c.cachedPreflight(origin, cur, creds == CredentialsInclude, "header", n) })) {
 			if err := c.preflight(ctx, cur, method, header, origin, creds == CredentialsInclude, req.Referer); err != nil {
 				return nil, err
 			}
@@ -278,7 +280,9 @@ func (c *Client) send(ctx context.Context, u *url.URL, method string, body []byt
 		return nil, err
 	}
 	hr.Header = h
-	hr.Header.Set("User-Agent", UserAgent)
+	if hr.Header.Get("User-Agent") == "" {
+		hr.Header.Set("User-Agent", UserAgent)
+	}
 	if req.Accept != "" && hr.Header.Get("Accept") == "" {
 		hr.Header.Set("Accept", req.Accept)
 	} else if hr.Header.Get("Accept") == "" {
@@ -373,7 +377,61 @@ func (c *Client) preflight(ctx context.Context, u *url.URL, method string, heade
 		}
 		return corsErr("%s does not allow the header %s from %s", Origin(u.String()), n, origin)
 	}
+	// Kept for Access-Control-Max-Age seconds, 5 without it.
+	age := 5 * time.Second
+	if v := resp.Header.Get("Access-Control-Max-Age"); v != "" {
+		if n, err := strconv.ParseUint(v, 10, 32); err == nil {
+			age = time.Duration(min(n, 7200)) * time.Second
+		} else {
+			age = 0
+		}
+	}
+	if age > 0 {
+		until := time.Now().Add(age)
+		for _, m := range methods {
+			c.cachePreflight(origin, u, creds, "method", m, until)
+		}
+		if len(methods) == 0 {
+			c.cachePreflight(origin, u, creds, "method", method, until)
+		}
+		for _, n := range lower {
+			c.cachePreflight(origin, u, creds, "header", n, until)
+		}
+	}
 	return nil
+}
+
+// preflightKey is an entry of the CORS-preflight cache.
+type preflightKey struct {
+	origin, url string
+	creds       bool
+	kind, name  string // a method or a header name
+}
+
+func (c *Client) cachePreflight(origin string, u *url.URL, creds bool, kind, name string, until time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.preflights == nil || len(c.preflights) > 4096 {
+		c.preflights = map[preflightKey]time.Time{}
+	}
+	c.preflights[preflightKey{origin, u.String(), creds, kind, name}] = until
+}
+
+// cachedPreflight tells whether a preflight that is still fresh allowed
+// the method or header name: "*" allows any without credentials, but not
+// the Authorization header. A method is case-sensitive, a header name not.
+func (c *Client) cachedPreflight(origin string, u *url.URL, creds bool, kind, name string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	now := time.Now()
+	fresh := func(n string) bool {
+		t, ok := c.preflights[preflightKey{origin, u.String(), creds, kind, n}]
+		return ok && now.Before(t)
+	}
+	if kind == "header" {
+		name = strings.ToLower(name)
+	}
+	return fresh(name) || !creds && fresh("*") && !(kind == "header" && name == "authorization")
 }
 
 // parseList parses the comma-separated values of a header, as the
