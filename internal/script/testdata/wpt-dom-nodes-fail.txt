@@ -21,9 +21,6 @@ dom/nodes/Document-cloneNode-srcdoc-base-url.window.html: Clone of an about:srcd
 dom/nodes/Document-cloneNode-srcdoc-base-url.window.html: A data: <base> in an about:srcdoc document and its clone falls back to the inherited base URL
 dom/nodes/Document-contentType/contentType/contenttype_datauri_02.html
 dom/nodes/Document-contentType/contentType/contenttype_javascripturi.html: Javascript URI document.contentType === 'text/html'
-dom/nodes/Document-contentType/contentType/contenttype_mimeheader_01.html: Custom document.contentType === 'text/xml' when explicitly set to this value
-dom/nodes/Document-contentType/contentType/contenttype_mimeheader_03.html: document.contentType is lowercase when the Content-Type header is in uppercase
-dom/nodes/Document-contentType/contentType/xhr_responseType_document.html: XHR - retrieve HTML document: document.contentType === 'application/xml'
 dom/nodes/Document-createEvent.https.html: TouchEvent should be an alias for TouchEvent.
 dom/nodes/Document-createEvent.https.html: createEvent('TouchEvent') should be initialized correctly.
 dom/nodes/Document-createEvent.https.html: touchevent should be an alias for TouchEvent.
@@ -88,12 +85,7 @@ dom/nodes/moveBefore/form-associated-custom-element-reset.html: Moving an ancest
 dom/nodes/moveBefore/form-associated-custom-element-reset.html: Moving a custom control without an ID across a shadow boundary resets its form owner
 dom/nodes/moveBefore/fullscreen-preserve.html: Document#fullscreenElement
 dom/nodes/moveBefore/hover-style-update.html
-dom/nodes/moveBefore/iframe-document-preserve.window.html: moveBefore(): about:blank iframe's document is preserved
-dom/nodes/moveBefore/iframe-document-preserve.window.html: moveBefore(): cross-origin iframe is preserved: remove new parent
-dom/nodes/moveBefore/iframe-document-preserve.window.html: moveBefore(): cross-origin iframe is preserved: remove self
-dom/nodes/moveBefore/iframe-document-preserve.window.html: moveBefore(): cross-origin iframe is preserved: remove self via replaceChildren()
-dom/nodes/moveBefore/iframe-document-preserve.window.html: moveBefore(): cross-origin iframe is preserved: remove self via innerHTML
-dom/nodes/moveBefore/iframe-document-preserve.window.html: window.frames ordering does not change due to moveBefore()
+dom/nodes/moveBefore/iframe-document-preserve.window.html
 dom/nodes/moveBefore/listed-form-element-reset.html: Moving a non-form ID match updates form owners in a shadow tree
 dom/nodes/moveBefore/listed-form-element-reset.html: Moving an ancestor of an ID match across a shadow boundary updates form owners in both trees
 dom/nodes/moveBefore/listed-form-element-reset.html: Moving an input without an ID across a shadow boundary resets its form owner

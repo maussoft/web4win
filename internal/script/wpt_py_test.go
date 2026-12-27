@@ -11,6 +11,20 @@ import (
 func init() {
 	for k, f := range map[string]http.HandlerFunc{
 		"/fetch/api/resources/inspect-headers.py": inspectHeaders,
+		"/dom/nodes/Document-contentType/support/contenttype_setter.py": func(w http.ResponseWriter, r *http.Request) {
+			// No Content-Type unless the query sets one, as wptserve has it.
+			q := r.URL.Query()
+			if q.Get("type") != "" && q.Get("subtype") != "" && q.Get("removeContentType") == "" {
+				w.Header().Set("Content-Type", q.Get("type")+"/"+q.Get("subtype"))
+			} else {
+				w.Header()["Content-Type"] = nil
+			}
+			content := "<head>"
+			if m := q.Get("mime"); m != "" {
+				content += `<meta http-equiv="Content-Type" content="` + m + `; charset=utf-8"/>`
+			}
+			w.Write([]byte(content + "</head>"))
+		},
 		"/fetch/api/resources/echo-header-bytes.py": func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "text/plain")
 			var lines []string
