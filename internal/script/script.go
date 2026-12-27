@@ -151,6 +151,7 @@ type Page struct {
 	// the document that run in order, as soon as they can.
 	notForceAsync map[*html.Node]bool
 	readyState    string // of the document, see setReadyState
+	moving        int    // moveBefore moves nodes, which runs no scripts
 	inOrder       []*scriptJob
 	// The parser of the document while it parses, the script elements
 	// that the parser made, which only it runs, and how many external

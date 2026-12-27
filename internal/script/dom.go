@@ -332,6 +332,10 @@ func (p *Page) install() {
 	// Text and markup.
 	set("text", func(c goja.FunctionCall) goja.Value { return vm.ToValue(textContent(must(c, 0))) })
 	set("childText", func(c goja.FunctionCall) goja.Value { return vm.ToValue(childText(must(c, 0))) })
+	set("moving", func(c goja.FunctionCall) goja.Value {
+		p.moving += int(c.Argument(0).ToInteger())
+		return goja.Undefined()
+	})
 	// The async of a script element: its force async flag or attribute.
 	set("scriptAsync", func(c goja.FunctionCall) goja.Value {
 		x := must(c, 0)
@@ -1440,7 +1444,7 @@ func (p *Page) insertedNodes(parent *html.Node, kids []*html.Node) {
 // childrenChanged runs a script in the document that had no text when its
 // children change, as the children changed steps of the script element do.
 func (p *Page) childrenChanged(n *html.Node) {
-	if isScript(n) && !p.started[n] && p.inDocument(n) {
+	if isScript(n) && !p.started[n] && p.moving == 0 && p.inDocument(n) {
 		p.inserted(n)
 	}
 }
@@ -1455,7 +1459,7 @@ func (p *Page) adopted(kids []*html.Node) {
 		}
 		var walk func(x *html.Node)
 		walk = func(x *html.Node) {
-			if isScript(x) {
+			if isScript(x) && p.moving == 0 {
 				p.inserted(x)
 			}
 			if x.Type == html.ElementNode && x.DataAtom == atom.Style && x.Namespace == "" {

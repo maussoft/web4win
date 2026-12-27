@@ -1512,7 +1512,13 @@
           if (this.documentElement || doctypeAfter) throw hierarchy('a document has one element, after its doctype');
         }
       }
-      this.insertBefore(node, child === node ? node.nextSibling : child);
+      // Scripts have no moving steps: the move prepares none of them.
+      N.moving(1);
+      try {
+        this.insertBefore(node, child === node ? node.nextSibling : child);
+      } finally {
+        N.moving(-1);
+      }
     },
     querySelector(s) {
       needArgs(arguments, 1);
