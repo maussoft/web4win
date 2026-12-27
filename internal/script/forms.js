@@ -1397,10 +1397,19 @@
   // settle runs the selectedness setting algorithm of a select: a single
   // one keeps the last of its selected options, and one shown as a box
   // selects its first option that is not disabled when none is.
-  const settled = new WeakMap(); // the tree version of each select when it was settled
+  // settled has what each select looked like when it was settled last: its
+  // options, which of them are disabled, and its multiple and size, as the
+  // selectedness setting algorithm runs again only when they change.
+  const settled = new WeakMap();
+  const snap = (sel) => {
+    const opts = N.options(sel[H]);
+    return { opts, key: (multiple(sel) ? 'm' : '') + displaySize(sel) + ':' + opts.map((o) => (optionDisabled(o) ? 'd' : 'e')).join('') };
+  };
+  const sameSnap = (a, b) => a && a.key === b.key && a.opts.length === b.opts.length && a.opts.every((o, i) => o === b.opts[i]);
   const settle = (sel) => {
-    if (settled.get(sel) === N.version()) return;
-    settled.set(sel, N.version());
+    const now = snap(sel);
+    if (sameSnap(settled.get(sel), now)) return;
+    settled.set(sel, now);
     if (multiple(sel)) return;
     const opts = N.options(sel[H]);
     const on = opts.filter((o) => N.optSelected(o[H]));
@@ -1425,7 +1434,7 @@
     optionDirty.add(o);
     N.setOptSelected(o[H], !!on);
     const sel = selectOf(o);
-    if (sel && on) settled.set(sel, N.version());
+    if (sel && on) settled.set(sel, snap(sel));
     else if (sel) settled.delete(sel);
     if (sel && on && !multiple(sel)) for (const x of N.options(sel[H])) if (x !== o) N.setOptSelected(x[H], false);
   };
@@ -1526,7 +1535,7 @@
           optionDirty.add(o);
         } else N.setOptSelected(o[H], false);
       }
-      settled.set(this, N.version());
+      settled.set(this, snap(this));
     }
     get options() {
       return childList(this, 'options', () => {
@@ -1565,7 +1574,7 @@
         N.setOptSelected(opts[i][H], true);
         optionDirty.add(opts[i]);
       }
-      settled.set(this, N.version());
+      settled.set(this, snap(this));
     }
     add(opt, before) {
       addOption(this, opt, before);

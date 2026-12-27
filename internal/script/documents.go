@@ -58,10 +58,10 @@ type subdoc struct {
 // frame is the document of an iframe or object element.
 type frame struct {
 	doc      *html.Node
-	gen      int    // of the load, so that only the last one counts
-	nav      string // the URL that a script navigated it to, see navigateFrame
+	gen      int            // of the load, so that only the last one counts
+	nav      string         // the URL that a script navigated it to, see navigateFrame
 	post     *fetch.Request // the form that it was navigated to post, if any
-	blocking bool   // the load event of the page waits for it
+	blocking bool           // the load event of the page waits for it
 }
 
 // formTarget returns the iframe of the page that a form submits to,

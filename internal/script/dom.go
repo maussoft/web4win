@@ -688,7 +688,9 @@ func (p *Page) install() {
 		}
 		return vm.ToValue(m)
 	})
-	set("formEncoding", func(c goja.FunctionCall) goja.Value { return vm.ToValue(p.formDoc(must(c, 0)).FormEncoding(must(c, 0))) })
+	set("formEncoding", func(c goja.FunctionCall) goja.Value {
+		return vm.ToValue(p.formDoc(must(c, 0)).FormEncoding(must(c, 0)))
+	})
 	set("valueDirty", func(c goja.FunctionCall) goja.Value {
 		return vm.ToValue(p.formDoc(must(c, 0)).ValueIsDirty(must(c, 0)))
 	})

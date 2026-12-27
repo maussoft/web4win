@@ -466,7 +466,6 @@ html/semantics/forms/the-select-element/filterable-select/select-beforefilter.te
 html/semantics/forms/the-select-element/options-length-too-large.html: select options.length too large 4
 html/semantics/forms/the-select-element/select-attribute-change-reset.html: Removing a select's multiple attribute keeps the first selected option.
 html/semantics/forms/the-select-element/select-option-display-inherit.tentative.html
-html/semantics/forms/the-select-element/selected-index.html: removing a non-selected option with nothing selected asks for a reset
 html/semantics/forms/the-select-element/show-picker-cross-origin-iframe.html
 html/semantics/forms/the-textarea-element/textarea-placeholder-lineheight.html: Bounding rect height for textarea must be the same as line-height
 html/semantics/forms/the-textarea-element/wrap-enumerated-ascii-case-insensitive.html: keywords
