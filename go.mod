@@ -24,3 +24,5 @@ require (
 	github.com/google/pprof v0.0.0-20230207041349-798e818bf904 // indirect
 	github.com/jwijenbergh/purego v0.0.0-20251017112123-b71757b9ba42 // indirect
 )
+
+replace github.com/dlclark/regexp2/v2 => ./third_party/regexp2
