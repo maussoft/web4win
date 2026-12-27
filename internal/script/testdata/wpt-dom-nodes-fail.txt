@@ -334,7 +334,6 @@ dom/nodes/Document-contentType/contentType/contenttype_mimeheader_01.html: Custo
 dom/nodes/Document-contentType/contentType/contenttype_mimeheader_03.html: document.contentType is lowercase when the Content-Type header is in uppercase
 dom/nodes/Document-contentType/contentType/contenttype_png.html: PNG document.contentType === 'image/png'
 dom/nodes/Document-contentType/contentType/contenttype_txt.html: TXT document.contentType === 'text/plain'
-dom/nodes/Document-contentType/contentType/xhr_responseType_document.html: XHR - retrieve HTML document: document.contentType === 'application/xml'
 dom/nodes/Document-createEvent.https.html: TouchEvent should be an alias for TouchEvent.
 dom/nodes/Document-createEvent.https.html: createEvent('TouchEvent') should be initialized correctly.
 dom/nodes/Document-createEvent.https.html: touchevent should be an alias for TouchEvent.
