@@ -55,7 +55,6 @@ html/semantics/forms/the-button-element/button-type.html: a button in auto state
 html/semantics/forms/the-button-element/controls-inside-link-activation.tentative.html
 html/semantics/forms/the-fieldset-element/HTMLFieldSetElement.html: The elements must return an HTMLCollection object
 html/semantics/forms/the-fieldset-element/disabled-003.html
-html/semantics/forms/the-fieldset-element/fieldset-intrinsic-size.html
 html/semantics/forms/the-form-element/form-action-reflection-with-base-url.html: An action URL should be resolved relative to the document's base URL (not the document's URL)
 html/semantics/forms/the-form-element/form-action-submission-with-base-url.html
 html/semantics/forms/the-form-element/form-action-submission.html
@@ -346,8 +345,6 @@ html/semantics/forms/the-input-element/focus-dynamic-type-change.html
 html/semantics/forms/the-input-element/image-click-form-data.html
 html/semantics/forms/the-input-element/image-width-height.html
 html/semantics/forms/the-input-element/input-stepdown-02.html: stepDown() on input with no initial value and positive min value
-html/semantics/forms/the-input-element/input-type-button.html: label value
-html/semantics/forms/the-input-element/input-untrusted-key-event.html
 html/semantics/forms/the-input-element/number-disabled.html: disabled works on number input regardless of appearance
 html/semantics/forms/the-input-element/pattern_attribute_v_flag.html
 html/semantics/forms/the-input-element/radio-form-owner-reset.html: Changing the ID target reassociates a radio without joining the ownerless group
@@ -356,6 +353,7 @@ html/semantics/forms/the-input-element/range-restore-oninput-onchange-event.http
 html/semantics/forms/the-input-element/reset.html: reset button resets controls associated with their form using the form element pointer
 html/semantics/forms/the-input-element/show-picker-cross-origin-iframe.html
 html/semantics/forms/the-input-element/time-focus-dynamic-value-change.html: Time input handles focus correctly when value changes
+html/semantics/forms/the-input-element/input-untrusted-key-event.html
 html/semantics/forms/the-label-element/clicking-interactive-content.html: interactive content <audio controls=""></audio> as second child under <label>
 html/semantics/forms/the-label-element/clicking-interactive-content.html: interactive content <img usemap=""> as second child under <label>
 html/semantics/forms/the-label-element/clicking-interactive-content.html: interactive content <video controls=""></video> as second child under <label>
@@ -465,9 +463,9 @@ html/semantics/forms/the-select-element/customizable-select-listbox/select-listb
 html/semantics/forms/the-select-element/filterable-select/select-beforefilter.tentative.html: beforefilter event for customizable combobox.
 html/semantics/forms/the-select-element/options-length-too-large.html: select options.length too large 4
 html/semantics/forms/the-select-element/select-attribute-change-reset.html: Removing a select's multiple attribute keeps the first selected option.
-html/semantics/forms/the-select-element/select-option-display-inherit.tentative.html
+html/semantics/forms/the-select-element/select-option-display-inherit.tentative.html: display:inherit on option in single select computes to contents
+html/semantics/forms/the-select-element/select-option-display-inherit.tentative.html: display:inherit on option in multiple select computes to contents
 html/semantics/forms/the-select-element/show-picker-cross-origin-iframe.html
-html/semantics/forms/the-textarea-element/textarea-placeholder-lineheight.html: Bounding rect height for textarea must be the same as line-height
 html/semantics/forms/the-textarea-element/wrap-enumerated-ascii-case-insensitive.html: keywords
 html/semantics/forms/the-textarea-element/wrapping-transformation.window.html: Textarea wrapping transformation: Wrapping happens with LF newlines.
 html/semantics/forms/the-textarea-element/wrapping-transformation.window.html: Textarea hard-wrapping should honor the col count unconditionally,

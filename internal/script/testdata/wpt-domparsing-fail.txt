@@ -8,7 +8,6 @@ domparsing/DOMParser-parseFromString-url-moretests.html: Child window after navi
 domparsing/XMLSerializer-serializeToString.html: Check if no special handling for XLink namespace unlike HTML serializer.
 domparsing/XMLSerializer-serializeToString.html: Check if a prefix bound to an empty namespace URI ("no namespace") serialize
 domparsing/all-stream-methods-with-trusted-types-no-policy.html
-domparsing/createContextualFragment-external-scripts-async.html: External scripts from createContextualFragment() have async=true and execute as async once connected
 domparsing/html-insertion-methods-html-element.html: appendHTML on the html element throws HierarchyRequestError
 domparsing/html-insertion-methods-html-element.html: appendHTML on the html element of an inert document throws HierarchyRequestError
 domparsing/html-insertion-methods-html-element.html: appendHTML on a detached html element throws HierarchyRequestError
@@ -22,7 +21,9 @@ domparsing/html-insertion-methods-html-element.html: afterHTML on a child of a d
 domparsing/html-insertion-methods-html-element.html: replaceWithHTML on head/body (parent is the html element) throws HierarchyRequestError
 domparsing/html-insertion-methods-html-element.html: replaceWithHTML on a child of a detached html element throws HierarchyRequestError
 domparsing/html-insertion-methods-html-element.html: setHTML on the html element replaces head and body
-domparsing/html-unsafe-external-scripts-async.html
+domparsing/html-unsafe-external-scripts-async.html: ShadowRoot.setHTMLUnsafe with { runScripts: true }: external scripts execute as async
+domparsing/html-unsafe-external-scripts-async.html: ShadowRoot.appendHTMLUnsafe with { runScripts: true }: external scripts execute as async
+domparsing/html-unsafe-external-scripts-async.html: ShadowRoot.prependHTMLUnsafe with { runScripts: true }: external scripts execute as async
 domparsing/innerhtml-05.xhtml: innerHTML in XHTML
 domparsing/parsed-document-origin.window.html: Document.parseHTML()
 domparsing/positional-html-into-script-safe.html: Element.setHTML() on connected HTML script element is a silent no-op

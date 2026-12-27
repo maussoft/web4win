@@ -1,6 +1,5 @@
 # The testharness.js tests of xhr in the Web Platform Tests that fail, see runWPT.
 xhr/abort-after-stop.window.html: XMLHttpRequest: abort event should fire when stop() method is used
-xhr/abort-after-timeout.any.html: XMLHttpRequest: abort() after a timeout should not fire "abort" event
 xhr/abort-during-navigation.window.html: XHR should not fire abort or error events when cancelled by navigation
 xhr/access-control-basic-allow-access-control-origin-header-data-url.htm
 xhr/access-control-sandboxed-iframe-denied-without-wildcard.htm: Sandboxed iframe is denied CORS access to server that allows parent origin
@@ -17,24 +16,9 @@ xhr/blob-range.any.html: Blob range with whitespace after hyphen
 xhr/blob-range.any.html: Blob range with whitespace around equals sign
 xhr/close-worker-with-xhr-in-progress.html: Terminating a worker with a XHR in progress doesn't crash
 xhr/data-uri.htm
-xhr/formdata/append-formelement.html: testFormDataAppendToFormString
-xhr/formdata/append-formelement.html: testFormDataAppendToFormWrongPlatformObject
-xhr/formdata/append.any.html: testFormDataAppendEmptyBlob
 xhr/formdata/constructor-formelement.html: test that FormData is correctly constructed from the form data set
 xhr/formdata/constructor-submitter-coordinate.html: The constructed FormData object should contain correct entries for Image Button submitter's dispatched coordinate
-xhr/formdata/constructor-submitter.html: FormData construction should throw a TypeError if a non-null submitter is not a submit button
-xhr/formdata/constructor-submitter.html: FormData construction should throw a 'NotFoundError' DOMException if a non-null submitter is not owned by the form
-xhr/formdata/constructor-submitter.html: The constructed FormData object should contain in-tree-order entries for an activated Image Button submitter
-xhr/formdata/constructor-submitter.html: The constructed FormData object should contain in-tree-order entries for an unactivated Image Button submitter
-xhr/formdata/constructor.any.html: Constructors should throw a type error
-xhr/formdata/foreach.any.html: Iterator should return duplicate keys and non-deleted values
-xhr/formdata/foreach.any.html: Entries iterator should return duplicate keys and non-deleted values
-xhr/formdata/foreach.any.html: Values iterator should return non-deleted values
-xhr/formdata/set-blob.any.html
-xhr/formdata/set-formelement.html: testFormDataSetToFormString
-xhr/formdata/set-formelement.html: testFormDataSetToFormWrongPlatformObject
-xhr/formdata/set.any.html: testFormDataSetEmptyBlob
-xhr/formdata/submitter-coordinate-value.html: dispatched event coordinates should match user intention coordinates
+xhr/formdata/submitter-coordinate-value.html
 xhr/getallresponseheaders-after-reuse.html: getAllResponseHeaders() must not return the previous response's headers
 xhr/getallresponseheaders.htm
 xhr/getresponseheader-server-date.htm: XMLHttpRequest: getResponseHeader() server and date
@@ -46,7 +30,7 @@ xhr/open-url-javascript-window-2.htm
 xhr/open-url-javascript-window.htm
 xhr/open-url-multi-window-2.htm: XMLHttpRequest: open() resolving URLs (multi-Window; 2; evil)
 xhr/open-url-multi-window-3.htm: XMLHttpRequest: open() resolving URLs (multi-Window; 3; evil)
-xhr/open-url-multi-window-4.htm: XMLHttpRequest: open() resolving URLs (multi-Window; 4; evil)
+xhr/open-url-multi-window-4.htm
 xhr/open-url-multi-window-5.htm
 xhr/open-url-multi-window-6.htm
 xhr/open-url-multi-window.htm: XMLHttpRequest: open() resolving URLs (multi-Window; 1)
