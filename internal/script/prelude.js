@@ -2604,45 +2604,116 @@
         const b = o.behavior;
         if (o.left !== undefined) out.left = Number(o.left);
         if (o.top !== undefined) out.top = Number(o.top);
-        if (b !== undefined && !['auto', 'instant', 'smooth'].includes(String(b))) throw new TypeError('the behavior is not a ScrollBehavior');
+        if (b !== undefined) {
+          out.behavior = String(b);
+          if (!['auto', 'instant', 'smooth'].includes(out.behavior)) throw new TypeError('the behavior is not a ScrollBehavior');
+        }
       }
       return out;
     }
     return { left: Number(args[0]), top: Number(args[1]) };
   };
   const finiteOr0 = (v) => (isFinite(v) ? v : 0);
-  // The elements and documents scrolled since the last scroll events, and
-  // the task that fires them.
+  // The elements and documents scrolled since the last scroll events.
   const scrolled = new Set();
   const noteScroll = (target) => {
     scrolled.add(target);
     wantFrame();
   };
+  // The smooth scrolls that run, by the element or document that scrolls,
+  // which each rendering opportunity moves on, and how long one takes.
+  const smoothRuns = new Map();
+  const smoothMs = 150;
+  // The elements and documents whose scrolling stopped since the last
+  // scrollend events.
+  const stopped = new Set();
+  // stepSmooth moves the smooth scrolls on, and ends those that are done.
+  const stepSmooth = () => {
+    const now = N.now();
+    for (const [key, run] of [...smoothRuns]) {
+      const t = Math.min(1, (now - run.start) / smoothMs);
+      const e = 0.5 - Math.cos(Math.PI * t) / 2;
+      if (run.set(run.x0 + (run.x - run.x0) * e, run.y0 + (run.y - run.y0) * e)) run.moved = true;
+      if (t < 1) {
+        wantFrame();
+        continue;
+      }
+      smoothRuns.delete(key);
+      if (run.moved) stopped.add(key);
+      run.resolve({ interrupted: false });
+    }
+  };
   // fireScrolls fires the scroll events of what scrolled since the last
-  // rendering opportunity, and as scrolling is instant, scrollend.
+  // rendering opportunity, and scrollend at those that stopped.
   const fireScrolls = () => {
     const targets = [...scrolled];
     scrolled.clear();
     for (const t of targets) t.dispatchEvent(new Event('scroll', { bubbles: t.nodeType === 9 }));
-    for (const t of targets) t.dispatchEvent(new Event('scrollend', { bubbles: t.nodeType === 9 }));
+    for (const t of targets) if (!smoothRuns.has(t)) stopped.add(t);
+    const ends = [...stopped];
+    stopped.clear();
+    for (const t of ends) t.dispatchEvent(new Event('scrollend', { bubbles: t.nodeType === 9 }));
   };
+  // performScroll scrolls the box of key to x, y: at once, or when smooth
+  // over the next rendering opportunities. get tells where it is, set
+  // moves it. The promise it returns tells when it is there, and whether
+  // another scroll interrupted it.
+  const performScroll = (key, get, set, x, y, smooth) => {
+    const prev = smoothRuns.get(key);
+    // A smooth scroll to where one goes already leaves it be.
+    if (prev && smooth && prev.x === x && prev.y === y) return new Promise((resolve) => prev.waiters.push(resolve));
+    if (prev) {
+      smoothRuns.delete(key);
+      prev.resolve({ interrupted: true });
+    }
+    if (!smooth) {
+      set(x, y);
+      return Promise.resolve({ interrupted: false });
+    }
+    return new Promise((resolve) => {
+      const at = get();
+      const waiters = [resolve];
+      const done = (r) => waiters.forEach((w) => w(r));
+      smoothRuns.set(key, { x0: at[0], y0: at[1], x, y, set, resolve: done, waiters, start: N.now() });
+      wantFrame();
+    });
+  };
+  // smoothFor tells whether a scroll of behavior is smooth for the box of
+  // element el, by its scroll-behavior when auto.
+  const smoothFor = (el, behavior) => behavior === 'smooth' || ((behavior || 'auto') === 'auto' && !!el && cssOf(el, 'scroll-behavior') === 'smooth');
   // scrollViewportTo scrolls the window to x, y, firing scroll events
   // when it moves.
-  const scrollViewportTo = (x, y) => {
-    const v = viewport();
-    N.scrollTo(finiteOr0(x), finiteOr0(y));
-    const w = viewport();
-    if (w[2] !== v[2] || w[3] !== v[3]) noteScroll(document);
+  const scrollViewportTo = (x, y, behavior) => {
+    const set = (x, y) => {
+      const v = viewport();
+      N.scrollTo(finiteOr0(x), finiteOr0(y));
+      const w = viewport();
+      if (w[2] === v[2] && w[3] === v[3]) return false;
+      noteScroll(document);
+      return true;
+    };
+    const get = () => viewport().slice(2);
+    return performScroll(document, get, set, finiteOr0(x), finiteOr0(y), smoothFor(document.documentElement, behavior));
   };
   // scrollBoxTo scrolls element el to x, y, as its scroll container.
-  const scrollBoxTo = (el, x, y) => {
-    const s = N.boxScroll(el[H]);
-    if (!s) return;
-    N.scrollBox(el[H], finiteOr0(x), finiteOr0(y));
-    const t = N.boxScroll(el[H]);
-    if (t && (t[0] !== s[0] || t[1] !== s[1])) noteScroll(el);
+  const scrollBoxTo = (el, x, y, behavior) => {
+    if (!N.boxScroll(el[H])) return Promise.resolve({ interrupted: false });
+    const set = (x, y) => {
+      const s = N.boxScroll(el[H]);
+      if (!s) return false;
+      N.scrollBox(el[H], finiteOr0(x), finiteOr0(y));
+      const t = N.boxScroll(el[H]);
+      if (!t || (t[0] === s[0] && t[1] === s[1])) return false;
+      noteScroll(el);
+      return true;
+    };
+    const get = () => {
+      const s = N.boxScroll(el[H]);
+      return s ? [s[0], s[1]] : [0, 0];
+    };
+    return performScroll(el, get, set, finiteOr0(x), finiteOr0(y), smoothFor(el, behavior));
   };
-  // scrollElementBy scrolls element el as its scroll, scrollTo and
+  // scrollElementWith scrolls element el as its scroll, scrollTo and
   // scrollBy do with args; by adds to where it is.
   const scrollElementWith = (el, args, by) => {
     const o = scrollOptions(args);
@@ -2654,12 +2725,12 @@
         x += v[2];
         y += v[3];
       }
-      scrollViewportTo(x, y);
-      return;
+      return scrollViewportTo(x, y, o.behavior);
     }
-    if (el.ownerDocument === document && el === rootOfDoc(el)) return;
+    const done = Promise.resolve({ interrupted: false });
+    if (el.ownerDocument === document && el === rootOfDoc(el)) return done;
     const s = N.boxScroll(el[H]);
-    if (!s) return;
+    if (!s) return done;
     const z = zoomOf(el);
     let x = o.left === undefined ? (by ? 0 : s[0]) : finiteOr0(o.left) * z;
     let y = o.top === undefined ? (by ? 0 : s[1]) : finiteOr0(o.top) * z;
@@ -2667,7 +2738,7 @@
       x += s[0];
       y += s[1];
     }
-    scrollBoxTo(el, x, y);
+    return scrollBoxTo(el, x, y, o.behavior);
   };
   // alignDelta is how far to scroll along an axis to bring the edges e1,
   // e2 of an element to the edges p1, p2 of a scrollport as align asks:
@@ -2696,39 +2767,60 @@
     return { vertical: true, inlineRev: rtl !== (wm === 'sideways-lr'), blockRev: wm === 'vertical-rl' || wm === 'sideways-rl' || wm === 'tb' || wm === 'tb-rl' };
   };
   // scrollIntoViewOf scrolls the scrolling boxes that element el is in,
-  // innermost first, and the viewport, to bring it into view.
-  const scrollIntoViewOf = (el, block, inline) => {
-    if (!geo(el)) return;
+  // innermost first, and the viewport, to bring it into view. Each box is
+  // scrolled to where it brings el when those in it are where they go.
+  const scrollIntoViewOf = (el, block, inline, behavior) => {
+    const done = { interrupted: false };
+    if (!geo(el)) return Promise.resolve(done);
     const margin = sidesOf(el, 'scroll-margin');
-    const target = () => {
-      const r = boundingRect(geo(el));
-      return [r[0] - margin[3], r[1] - margin[0], r[0] + r[2] + margin[1], r[1] + r[3] + margin[2]];
-    };
+    const r = boundingRect(geo(el));
+    // Where el will be, as the boxes it is in scroll.
+    const t = [r[0] - margin[3], r[1] - margin[0], r[0] + r[2] + margin[1], r[1] + r[3] + margin[2]];
+    // A sticky element stuck in a box stays in view, where the padding of
+    // its scrollport does not keep it out of: browsers leave that out.
+    let sticky = false;
     const deltas = (c, port) => {
-      const t = target(), ax = axesOf(c);
-      const pad = sidesOf(c, 'scroll-padding');
+      const ax = axesOf(c);
+      const pad = sticky ? [0, 0, 0, 0] : sidesOf(c, 'scroll-padding');
       const p = [port[0] + pad[3], port[1] + pad[0], port[2] - pad[1], port[3] - pad[2]];
       const hAlign = ax.vertical ? block : inline, vAlign = ax.vertical ? inline : block;
       const hRev = ax.vertical ? ax.blockRev : ax.inlineRev, vRev = ax.vertical ? ax.inlineRev : ax.blockRev;
       return [alignDelta(t[0], t[2], p[0], p[2], hAlign, hRev), alignDelta(t[1], t[3], p[1], p[3], vAlign, vRev)];
     };
+    const moved = (dx, dy) => {
+      t[0] -= dx;
+      t[2] -= dx;
+      t[1] -= dy;
+      t[3] -= dy;
+    };
+    const runs = [];
     const root = rootOfDoc(el);
-    for (let c = flatParent(el); c && c.nodeType === 1; c = flatParent(c)) {
+    let fixed = false;
+    let prev = el;
+    for (let c = flatParent(el); c && c.nodeType === 1; prev = c, c = flatParent(c)) {
+      if (cssOf(prev, 'position') === 'sticky') sticky = true;
       if (c === root || (c.ownerDocument === document && scrollsViewport(c))) continue;
-      if (cssOf(c, 'position') === 'fixed') return;
+      if (cssOf(c, 'position') === 'fixed') {
+        fixed = true;
+        break;
+      }
       const s = N.boxScroll(c[H]);
       if (!s) continue;
       const b = geo(c);
       if (!b) continue;
       const port = [b.r[0] + b.b[3], b.r[1] + b.b[0], b.r[0] + b.r[2] - b.b[1], b.r[1] + b.r[3] - b.b[2]];
       const d = deltas(c, port);
-      scrollBoxTo(c, s[0] + d[0], s[1] + d[1]);
+      const x = Math.max(s[2], Math.min(s[4], s[0] + d[0])), y = Math.max(s[3], Math.min(s[5], s[1] + d[1]));
+      moved(x - s[0], y - s[1]);
+      runs.push(scrollBoxTo(c, x, y, behavior));
+      sticky = false;
     }
-    if (el.ownerDocument !== document || !root) return;
-    for (let c = el; c && c.nodeType === 1; c = flatParent(c)) if (cssOf(c, 'position') === 'fixed') return;
-    const v = viewport();
-    const d = deltas(root, [0, 0, v[0], v[1]]);
-    scrollViewportTo(v[2] + d[0], v[3] + d[1]);
+    if (!fixed && el.ownerDocument === document && root && cssOf(el, 'position') !== 'fixed') {
+      const v = viewport();
+      const d = deltas(root, [0, 0, v[0], v[1]]);
+      runs.push(scrollViewportTo(v[2] + d[0], v[3] + d[1], behavior));
+    }
+    return Promise.all(runs).then((rs) => ({ interrupted: rs.some((x) => x.interrupted) }));
   };
   // retarget returns node n retargeted against the root of the tree in
   // scope: the host of the shadow tree it is in, outward.
@@ -3262,16 +3354,16 @@
         if (!ok.includes(block) || !ok.includes(inline)) throw new TypeError('the alignment is not a ScrollLogicalPosition');
         if (arg.behavior !== undefined && !['auto', 'instant', 'smooth'].includes(String(arg.behavior))) throw new TypeError('the behavior is not a ScrollBehavior');
       }
-      scrollIntoViewOf(this, block, inline);
+      return scrollIntoViewOf(this, block, inline, arg !== null && typeof arg === 'object' ? arg.behavior : undefined);
     }
     scrollTo(...args) {
-      scrollElementWith(this, args, false);
+      return scrollElementWith(this, args, false);
     }
     scrollBy(...args) {
-      scrollElementWith(this, args, true);
+      return scrollElementWith(this, args, true);
     }
     scroll(...args) {
-      scrollElementWith(this, args, false);
+      return scrollElementWith(this, args, false);
     }
     get scrollTop() {
       return scrollPos(this, 1);
@@ -5357,7 +5449,7 @@
 
   const scrollTo = (...args) => {
     const o = scrollOptions(args), v = viewport();
-    scrollViewportTo(o.left === undefined ? v[2] : o.left, o.top === undefined ? v[3] : o.top);
+    return scrollViewportTo(o.left === undefined ? v[2] : o.left, o.top === undefined ? v[3] : o.top, o.behavior);
   };
   Object.assign(g, {
     window: g,
@@ -5377,7 +5469,7 @@
     scroll: scrollTo,
     scrollBy(...args) {
       const o = scrollOptions(args), v = viewport();
-      scrollViewportTo(v[2] + finiteOr0(o.left === undefined ? 0 : o.left), v[3] + finiteOr0(o.top === undefined ? 0 : o.top));
+      return scrollViewportTo(v[2] + finiteOr0(o.left === undefined ? 0 : o.left), v[3] + finiteOr0(o.top === undefined ? 0 : o.top), o.behavior);
     },
     alert(msg) {
       N.alert(msg === undefined ? '' : String(msg));
@@ -5583,7 +5675,7 @@
       m.dispatchEvent(new MediaQueryListEvent('change', { media: s.media, matches: now }));
     }
   };
-  frameSteps.push(() => fireScrolls(), evaluateMQLs);
+  frameSteps.push(stepSmooth, () => fireScrolls(), evaluateMQLs);
   g.addEventListener('resize', () => {
     if (liveMQLs.size) wantFrame();
   });

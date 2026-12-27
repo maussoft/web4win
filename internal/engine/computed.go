@@ -605,6 +605,20 @@ var computedProps = map[string]func(s *Style) string{
 		}
 		return orDefault(s.PointerEvents, "auto")
 	},
+	"scroll-behavior": func(s *Style) string {
+		if s.ScrollSmooth {
+			return "smooth"
+		}
+		return "auto"
+	},
+	"scroll-margin-top":     func(s *Style) string { return s.cssPx(s.ScrollMargin[0]) },
+	"scroll-margin-right":   func(s *Style) string { return s.cssPx(s.ScrollMargin[1]) },
+	"scroll-margin-bottom":  func(s *Style) string { return s.cssPx(s.ScrollMargin[2]) },
+	"scroll-margin-left":    func(s *Style) string { return s.cssPx(s.ScrollMargin[3]) },
+	"scroll-padding-top":    func(s *Style) string { return s.lengthValue(s.ScrollPadding[0], "auto") },
+	"scroll-padding-right":  func(s *Style) string { return s.lengthValue(s.ScrollPadding[1], "auto") },
+	"scroll-padding-bottom": func(s *Style) string { return s.lengthValue(s.ScrollPadding[2], "auto") },
+	"scroll-padding-left":   func(s *Style) string { return s.lengthValue(s.ScrollPadding[3], "auto") },
 	"content-visibility": func(s *Style) string {
 		switch {
 		case s.cvHidden:

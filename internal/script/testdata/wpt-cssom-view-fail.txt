@@ -71,9 +71,6 @@ css/cssom-view/element-scroll-arguments.html: scroll with 1 non-dictionary argum
 css/cssom-view/element-scroll-arguments.html: scroll with an invalid ScrollToOptions argument
 css/cssom-view/element-scroll-arguments.html: scrollBy with 1 non-dictionary argument
 css/cssom-view/element-scroll-arguments.html: scrollBy with an invalid ScrollToOptions argument
-css/cssom-view/element-scroll-promise-after-removal.html
-css/cssom-view/element-scroll-promise-interruption.html
-css/cssom-view/element-scroll-promises.html
 css/cssom-view/elementFromPoint-list-001.html: <li>Outside 1</li>
 css/cssom-view/elementFromPoint-list-001.html: <li>Outside 2</li>
 css/cssom-view/elementFromPoint-list-001.html: <li>Outside 3</li>
@@ -119,13 +116,10 @@ css/cssom-view/getClientRects-br-vrl-ltr.html: Position of the BR element
 css/cssom-view/getClientRects-br-vrl-rtl.html: Position of the BR element
 css/cssom-view/getClientRects-inline-with-block-child.html: getClientRects-inline-with-block-child
 css/cssom-view/idlharness.html: idl_test setup
-css/cssom-view/inheritance.html
 css/cssom-view/mouseEvent.html: MouseEvent's offsetX/offsetY attributes should be the same value as its pageX/pageY attributes.
 css/cssom-view/negativeMargins.html: cssom-view - elementFromPoint and elementsFromPoint dealing with negative margins
 css/cssom-view/offsetParent_element_test.html: Valid the algorithm rule of offsetParent check step 2
 css/cssom-view/offsetTop-offsetLeft-with-zoom.html: Verifies that offsetTop and offsetLeft find the right OffsetParent and return values excluding the target zoom
-css/cssom-view/parsing/scroll-behavior-computed.html
-css/cssom-view/parsing/scroll-behavior-valid.html
 css/cssom-view/position-sticky-root-scroller-with-scroll-behavior.html: Sticky elements work with the root (document) scroller
 css/cssom-view/range-bounding-client-rect-rtl-ligature-split.html: Caret positions in a RTL run that begins inside a ligature
 css/cssom-view/range-bounding-client-rect-with-display-contents.html: the space between elements using a range should be the same as using another method
@@ -135,59 +129,7 @@ css/cssom-view/range-client-rects-surrogate-indexing.html: Range.getClientRects 
 css/cssom-view/resizeTo-negative.html: resizeTo(-1, -1) might shrink window size, but it stays positive
 css/cssom-view/screen-detached-frame.html: Window.screen on detached frame
 css/cssom-view/screenLeftTop.html
-css/cssom-view/scroll-behavior-default-css.html: Smooth scrolling of an element with default scroll-behavior
-css/cssom-view/scroll-behavior-element.html: Element with auto scroll-behavior ; scroll() with smooth behavior
-css/cssom-view/scroll-behavior-element.html: Element with smooth scroll-behavior ; scroll() with default behavior
-css/cssom-view/scroll-behavior-element.html: Element with smooth scroll-behavior ; scroll() with auto behavior
-css/cssom-view/scroll-behavior-element.html: Element with smooth scroll-behavior ; scroll() with smooth behavior
-css/cssom-view/scroll-behavior-element.html: Element with auto scroll-behavior ; scrollTo() with smooth behavior
-css/cssom-view/scroll-behavior-element.html: Element with smooth scroll-behavior ; scrollTo() with default behavior
-css/cssom-view/scroll-behavior-element.html: Element with smooth scroll-behavior ; scrollTo() with auto behavior
-css/cssom-view/scroll-behavior-element.html: Element with smooth scroll-behavior ; scrollTo() with smooth behavior
-css/cssom-view/scroll-behavior-element.html: Element with auto scroll-behavior ; scrollBy() with smooth behavior
-css/cssom-view/scroll-behavior-element.html: Element with smooth scroll-behavior ; scrollBy() with default behavior
-css/cssom-view/scroll-behavior-element.html: Element with smooth scroll-behavior ; scrollBy() with auto behavior
-css/cssom-view/scroll-behavior-element.html: Element with smooth scroll-behavior ; scrollBy() with smooth behavior
-css/cssom-view/scroll-behavior-element.html: Element with auto scroll-behavior ; scrollIntoView() with smooth behavior
-css/cssom-view/scroll-behavior-element.html: Element with smooth scroll-behavior ; scrollIntoView() with default behavior
-css/cssom-view/scroll-behavior-element.html: Element with smooth scroll-behavior ; scrollIntoView() with auto behavior
-css/cssom-view/scroll-behavior-element.html: Element with smooth scroll-behavior ; scrollIntoView() with smooth behavior
-css/cssom-view/scroll-behavior-element.html: Set scrollLeft to element with smooth scroll-behavior
-css/cssom-view/scroll-behavior-element.html: Set scrollTop to element with smooth scroll-behavior
-css/cssom-view/scroll-behavior-main-frame-root.html: Main frame with auto scroll-behavior ; scroll() with smooth behavior
-css/cssom-view/scroll-behavior-main-frame-root.html: Main frame with smooth scroll-behavior ; scroll() with default behavior
-css/cssom-view/scroll-behavior-main-frame-root.html: Main frame with smooth scroll-behavior ; scroll() with auto behavior
-css/cssom-view/scroll-behavior-main-frame-root.html: Main frame with smooth scroll-behavior ; scroll() with smooth behavior
-css/cssom-view/scroll-behavior-main-frame-root.html: Main frame with auto scroll-behavior ; scrollTo() with smooth behavior
-css/cssom-view/scroll-behavior-main-frame-root.html: Main frame with smooth scroll-behavior ; scrollTo() with default behavior
-css/cssom-view/scroll-behavior-main-frame-root.html: Main frame with smooth scroll-behavior ; scrollTo() with auto behavior
-css/cssom-view/scroll-behavior-main-frame-root.html: Main frame with smooth scroll-behavior ; scrollTo() with smooth behavior
-css/cssom-view/scroll-behavior-main-frame-root.html: Main frame with auto scroll-behavior ; scrollBy() with smooth behavior
-css/cssom-view/scroll-behavior-main-frame-root.html: Main frame with smooth scroll-behavior ; scrollBy() with default behavior
-css/cssom-view/scroll-behavior-main-frame-root.html: Main frame with smooth scroll-behavior ; scrollBy() with auto behavior
-css/cssom-view/scroll-behavior-main-frame-root.html: Main frame with smooth scroll-behavior ; scrollBy() with smooth behavior
-css/cssom-view/scroll-behavior-main-frame-root.html: Main frame with auto scroll-behavior ; scrollIntoView() with smooth behavior
-css/cssom-view/scroll-behavior-main-frame-root.html: Main frame with smooth scroll-behavior ; scrollIntoView() with default behavior
-css/cssom-view/scroll-behavior-main-frame-root.html: Main frame with smooth scroll-behavior ; scrollIntoView() with auto behavior
-css/cssom-view/scroll-behavior-main-frame-root.html: Main frame with smooth scroll-behavior ; scrollIntoView() with smooth behavior
-css/cssom-view/scroll-behavior-main-frame-root.html: Set scrollLeft to frame with smooth scroll-behavior
-css/cssom-view/scroll-behavior-main-frame-root.html: Set scrollTop to frame with smooth scroll-behavior
-css/cssom-view/scroll-behavior-main-frame-window.html: Main frame with auto scroll-behavior ; scroll() with smooth behavior
-css/cssom-view/scroll-behavior-main-frame-window.html: Main frame with smooth scroll-behavior ; scroll() with default behavior
-css/cssom-view/scroll-behavior-main-frame-window.html: Main frame with smooth scroll-behavior ; scroll() with auto behavior
-css/cssom-view/scroll-behavior-main-frame-window.html: Main frame with smooth scroll-behavior ; scroll() with smooth behavior
-css/cssom-view/scroll-behavior-main-frame-window.html: Main frame with auto scroll-behavior ; scrollTo() with smooth behavior
-css/cssom-view/scroll-behavior-main-frame-window.html: Main frame with smooth scroll-behavior ; scrollTo() with default behavior
-css/cssom-view/scroll-behavior-main-frame-window.html: Main frame with smooth scroll-behavior ; scrollTo() with auto behavior
-css/cssom-view/scroll-behavior-main-frame-window.html: Main frame with smooth scroll-behavior ; scrollTo() with smooth behavior
-css/cssom-view/scroll-behavior-main-frame-window.html: Main frame with auto scroll-behavior ; scrollBy() with smooth behavior
-css/cssom-view/scroll-behavior-main-frame-window.html: Main frame with smooth scroll-behavior ; scrollBy() with default behavior
-css/cssom-view/scroll-behavior-main-frame-window.html: Main frame with smooth scroll-behavior ; scrollBy() with auto behavior
-css/cssom-view/scroll-behavior-main-frame-window.html: Main frame with smooth scroll-behavior ; scrollBy() with smooth behavior
-css/cssom-view/scroll-behavior-scrollintoview-nested.html: scrollIntoView with nested elements with different scroll-behavior
 css/cssom-view/scroll-behavior-smooth-navigation.html
-css/cssom-view/scroll-behavior-smooth.html: scroll-behavior: smooth on DIV element
-css/cssom-view/scroll-behavior-smooth.html: HTML element scroll-behavior should propagate to viewport
 css/cssom-view/scroll-behavior-subframe-root.html: Subframe with auto scroll-behavior ; scroll() with default behavior
 css/cssom-view/scroll-behavior-subframe-root.html: Subframe with auto scroll-behavior ; scroll() with auto behavior
 css/cssom-view/scroll-behavior-subframe-root.html: Subframe with auto scroll-behavior ; scroll() with instant behavior
@@ -251,7 +193,6 @@ css/cssom-view/scroll-behavior-subframe-window.html: Main frame with smooth scro
 css/cssom-view/scroll-behavior-subframe-window.html: Main frame with smooth scroll-behavior ; scrollBy() with smooth behavior
 css/cssom-view/scroll-behavior-subframe-window.html: Aborting an ongoing smooth scrolling on the main frame with another smooth scrolling
 css/cssom-view/scroll-clamp-after-transform-shrinks-overflow.html: Scroll offset is clamped when a transform animation shrinks scrollable overflow
-css/cssom-view/scroll-position-root-child-ib-split-insertion.html: Root scroll position is preserved when repeatedly inserting and removing an ib-split on the root element
 css/cssom-view/scroll-target-into-view-fragment-in-same-origin-subframe.html
 css/cssom-view/scrollIntoView-container.html: scrollIntoView({container: 'nearest'}) only scrolls nearest scroll container
 css/cssom-view/scrollIntoView-container.html: scrollIntoView({container: 'nearest'}) doesn't propagate to outer frames
@@ -260,12 +201,6 @@ css/cssom-view/scrollIntoView-fixed.html: [Box B] scrollIntoView from unscrollab
 css/cssom-view/scrollIntoView-fixed.html: [Box C] scrollIntoView from scrollable position:fixed
 css/cssom-view/scrollIntoView-fixed.html: [Box D] scrollIntoView from scrollable position:fixed in iframe
 css/cssom-view/scrollIntoView-iframes.html
-css/cssom-view/scrollIntoView-scrollMargin.html
-css/cssom-view/scrollIntoView-scrollPadding.html
-css/cssom-view/scrollIntoView-scrolling-container.html: scrollIntoView on a scrolling container should scroll its outer scrollers into view but not scroll itself.
-css/cssom-view/scrollIntoView-smooth.html: Smooth scrollIntoView should scroll the element to the 'nearest' position
-css/cssom-view/scrollIntoView-smooth.html: Smooth scrollIntoView should scroll the element to the 'center' position
-css/cssom-view/scrollIntoView-smooth.html: Smooth scrollIntoView should scroll the element to the 'end' position
 css/cssom-view/scrollIntoView-svg-container.html: scrollIntoView on an SVG container element, group
 css/cssom-view/scrollIntoView-svg-container.html: scrollIntoView on an SVG container element, translated
 css/cssom-view/scrollIntoView-svg-container.html: scrollIntoView on an SVG container element, nested
@@ -283,7 +218,6 @@ css/cssom-view/scrolling-quirks-vs-nonquirks.html
 css/cssom-view/scrollingElement.html
 css/cssom-view/scrollintoview-containingblock-chain.html: scrollIntoView should not scroll ancestor overflow:scroll elements that are not containing block ancestors
 css/cssom-view/scrollintoview-zero-height-item.html: scrollIntoView on zero height item
-css/cssom-view/smooth-scroll-in-load-event.html: Smooth scroll in load event handler
 css/cssom-view/smooth-scrollIntoView-with-smooth-fragment-scroll.html
 css/cssom-view/subpixel-sizes-and-offsets.tentative.html: clientLeft and clientTop don't round 44.9
 css/cssom-view/subpixel-sizes-and-offsets.tentative.html: clientLeft and clientTop don't round 44.5
@@ -291,5 +225,3 @@ css/cssom-view/subpixel-sizes-and-offsets.tentative.html: clientLeft and clientT
 css/cssom-view/table-client-props.html: Caption with margin
 css/cssom-view/table-offset-props.html: Caption with margin
 css/cssom-view/window-scroll-arguments.html
-css/cssom-view/window-scroll-promise-interruption.html
-css/cssom-view/window-scroll-promises.html
