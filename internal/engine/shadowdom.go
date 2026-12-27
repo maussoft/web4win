@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/maussoft/web4win/internal/css"
@@ -28,6 +29,15 @@ type shadowTree struct {
 	outer      *shadowTree // the tree the host is in, nil for the document
 	slots      []*sheetSlot
 	index      *ruleIndex
+	depth      int // the number of trees around it: 1 in the document
+}
+
+// treeDepth returns how deep a tree whose host is in outer is.
+func treeDepth(outer *shadowTree) int {
+	if outer == nil {
+		return 1
+	}
+	return outer.depth + 1
 }
 
 func isShadowRoot(n *html.Node) bool {
@@ -59,7 +69,7 @@ func (d *Document) attachShadowRoots(n *html.Node, outer *shadowTree) {
 		if c.Type == html.ElementNode && c.DataAtom == atom.Template && htmlElement(c) && n.Type == html.ElementNode && htmlElement(n) &&
 			(shadowHostNames[n.DataAtom] || n.DataAtom == 0 && strings.Contains(n.Data, "-")) && d.shadows[n] == nil {
 			if mode := asciiLower(attrVal(c, "shadowrootmode")); mode == "open" || mode == "closed" {
-				t := &shadowTree{host: n, root: &html.Node{Type: html.DocumentNode, Data: shadowRootData}, mode: mode, outer: outer}
+				t := &shadowTree{host: n, root: &html.Node{Type: html.DocumentNode, Data: shadowRootData}, mode: mode, outer: outer, depth: treeDepth(outer)}
 				for k := c.FirstChild; k != nil; k = c.FirstChild {
 					c.RemoveChild(k)
 					t.root.AppendChild(k)
@@ -110,7 +120,7 @@ func (d *Document) AttachShadow(host, root *html.Node, mode string) {
 			}
 		}
 	}
-	t := &shadowTree{host: host, root: root, mode: mode, outer: outer}
+	t := &shadowTree{host: host, root: root, mode: mode, outer: outer, depth: treeDepth(outer)}
 	if d.shadows == nil {
 		d.shadows = map[*html.Node]*shadowTree{}
 	}
@@ -126,7 +136,7 @@ func (d *Document) AttachShadow(host, root *html.Node, mode string) {
 // of its shadow tree with their slot name, and finds the style sheets of
 // the tree.
 func (d *Document) assignSlots() {
-	d.assigned = nil
+	d.assigned, d.slotOf, d.slotTree = nil, nil, nil
 	for _, t := range d.shadowList {
 		t.slots = nil
 		slots := map[string]*html.Node{}
@@ -166,8 +176,11 @@ func (d *Document) assignSlots() {
 			if s := slots[name]; s != nil {
 				if d.assigned == nil {
 					d.assigned = map[*html.Node][]*html.Node{}
+					d.slotOf = map[*html.Node]*html.Node{}
+					d.slotTree = map[*html.Node]*shadowTree{}
 				}
 				d.assigned[s] = append(d.assigned[s], c)
+				d.slotOf[c], d.slotTree[s] = s, t
 			}
 		}
 	}
@@ -199,6 +212,7 @@ func (d *Document) compileShadows() {
 		t.index = compileRules(d.sheetsFrom(t.slots), d.xml)
 		t.index.tree = t
 		t.index.ctx.host, t.index.ctx.shadow = t.host, t.root
+		t.index.ctx.assigned = d.flatAssigned
 	}
 }
 
@@ -271,7 +285,7 @@ func (c *compound) featureless(n *html.Node, ctx *selCtx) featurelessMatch {
 // featurelessAt matches s with its last compound at the shadow host n.
 // Nothing is around the host in its shadow tree.
 func (s *selector) featurelessAt(n *html.Node) featurelessMatch {
-	if s.never || s.pseudo != "" {
+	if s.never || s.ended() {
 		return fFail
 	}
 	r := s.parts[len(s.parts)-1].featureless(n, s.ctx)
@@ -288,4 +302,146 @@ func (ctx *selCtx) matchHost(list []*selector, n *html.Node) bool {
 	ctx.host, ctx.shadow = nil, nil
 	defer func() { ctx.host, ctx.shadow = h, sh }()
 	return matchAny(list, n)
+}
+
+// matchShadowPseudos adds to buf the rules of ::slotted() and ::part()
+// that select element c, which is in tree (nil for the document).
+//
+// ::slotted() selects the elements assigned to a slot of the shadow tree
+// of the rule, also through slots that are assigned to other slots.
+// ::part() selects the elements with the part name in the shadow tree of
+// a host that the rule matches: the names of their part attribute, and
+// for the trees around it those that exportparts attributes of the hosts
+// map them to. The rule is in the tree the host is in, or in the shadow
+// tree itself, through :host.
+func (d *Document) matchShadowPseudos(c *html.Node, tree *shadowTree, buf []*compiledRule) []*compiledRule {
+	for s := d.slotOf[c]; s != nil; s = d.slotOf[s] {
+		if t := d.slotTree[s]; t != nil && t.index != nil {
+			buf = t.index.matchShadowRules(t.index.slotted, s, c, nil, buf)
+		}
+	}
+	if tree == nil {
+		return buf
+	}
+	names := strings.Fields(attrVal(c, "part"))
+	for t := tree; t != nil && len(names) > 0; t = t.outer {
+		ix := d.index
+		if t.outer != nil {
+			ix = t.outer.index
+		}
+		if ix != nil {
+			buf = ix.matchShadowRules(ix.parts, t.host, c, names, buf)
+		}
+		if t.index != nil {
+			buf = t.index.matchShadowRules(t.index.parts, t.host, c, names, buf)
+		}
+		names = exportParts(t.host, names)
+	}
+	return buf
+}
+
+// matchShadowRules adds to buf the rules of rs, of ::slotted() or
+// ::part(), whose compounds match origin, the slot or shadow host, and
+// that select e, with the part names names.
+func (ix *ruleIndex) matchShadowRules(rs []*compiledRule, origin, e *html.Node, names []string, buf []*compiledRule) []*compiledRule {
+	for _, r := range rs {
+		if r.ua || r.media != "" && !ix.media[r.media] {
+			continue
+		}
+		if r.cq != nil && r.pseudo == "" && (ix.container == nil || !ix.container(r.cq, e.Parent)) {
+			continue
+		}
+		s := r.sel
+		if s.shadow == 'p' && slices.ContainsFunc(s.partNames, func(p string) bool { return !slices.Contains(names, p) }) {
+			continue
+		}
+		if !ix.ctx.outside(func() bool { return s.matchSelected(e) }) {
+			continue
+		}
+		if r.scope != nil {
+			if prox, ok := ix.matchScoped(r, origin); ok {
+				c := *r
+				c.prox = prox
+				buf = append(buf, &c)
+			}
+			continue
+		}
+		if s.matchOrigin(origin) {
+			buf = append(buf, r)
+		}
+	}
+	return buf
+}
+
+// matchSelected matches the argument of ::slotted() or the pseudo-classes
+// after ::part() at the element e that they select.
+func (s *selector) matchSelected(e *html.Node) bool {
+	if s.shadow == 's' {
+		return s.arg.Match(e)
+	}
+	return s.partStates == nil || s.partStates.match(e, s.ctx)
+}
+
+// outside calls f with the selectors matching outside the shadow tree of
+// ctx, as elements of other trees.
+func (ctx *selCtx) outside(f func() bool) bool {
+	h, sh := ctx.host, ctx.shadow
+	ctx.host, ctx.shadow = nil, nil
+	defer func() { ctx.host, ctx.shadow = h, sh }()
+	return f()
+}
+
+// exportParts maps the part names names of the shadow tree of host to
+// those of the tree around it, as the exportparts attribute of the host
+// gives them: a list of names, or of an inner and an outer name split by
+// a colon, split by commas.
+func exportParts(host *html.Node, names []string) []string {
+	v, ok := getAttr(host, "exportparts")
+	if !ok {
+		return nil
+	}
+	var out []string
+	for _, item := range strings.Split(v, ",") {
+		inner, outer, pair := strings.Cut(item, ":")
+		inner, outer = strings.TrimSpace(inner), strings.TrimSpace(outer)
+		if !pair {
+			outer = inner
+		}
+		if inner == "" || outer == "" || strings.ContainsAny(inner+outer, " \t\n\r\f") {
+			continue
+		}
+		if slices.Contains(names, inner) && !slices.Contains(out, outer) {
+			out = append(out, outer)
+		}
+	}
+	return out
+}
+
+// flatAssigned returns the nodes assigned to slot, with those of the
+// slots among them in their place: their assigned nodes, or without any
+// their own children.
+func (d *Document) flatAssigned(slot *html.Node) []*html.Node {
+	var out []*html.Node
+	var add func(nodes []*html.Node, depth int)
+	add = func(nodes []*html.Node, depth int) {
+		for _, c := range nodes {
+			if c.Type == html.ElementNode && c.DataAtom == atom.Slot && htmlElement(c) && depth < 16 {
+				if a, ok := d.assigned[c]; ok {
+					add(a, depth+1)
+				} else {
+					var kids []*html.Node
+					for k := c.FirstChild; k != nil; k = k.NextSibling {
+						if k.Type == html.ElementNode || k.Type == html.TextNode {
+							kids = append(kids, k)
+						}
+					}
+					add(kids, depth+1)
+				}
+				continue
+			}
+			out = append(out, c)
+		}
+	}
+	add(d.assigned[slot], 0)
+	return out
 }

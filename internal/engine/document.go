@@ -76,6 +76,10 @@ type Document struct {
 	shadowList []*shadowTree
 	assigned   map[*html.Node][]*html.Node
 	Refresh    *Refresh
+	// slotOf is the slot that a node is assigned to, and slotTree the
+	// shadow tree of a slot with nodes assigned to it.
+	slotOf   map[*html.Node]*html.Node
+	slotTree map[*html.Node]*shadowTree
 	// canScroll holds the scroll buttons whose element can scroll their
 	// way, from the last layout, see scrollmarker.go.
 	canScroll map[scrollKey]bool
@@ -1101,7 +1105,7 @@ func appendShareKey(b []byte, c *html.Node, rules []*compiledRule, hints []css.D
 		str(attrVal(c, "type"))
 	}
 	for _, r := range rules {
-		if r.cq != nil || r.inner {
+		if r.cq != nil || r.depth() > 0 {
 			return b, false
 		}
 		b = strconv.AppendInt(b, int64(r.order), 36)
@@ -1180,13 +1184,11 @@ func (cx *cascader) match(c *html.Node, buf []*compiledRule) []*compiledRule {
 	if t := cx.d.shadows[c]; t != nil {
 		for _, r := range t.index.match(c, nil) {
 			if !r.ua {
-				in := *r
-				in.inner = true
-				buf = append(buf, &in)
+				buf = append(buf, r)
 			}
 		}
 	}
-	return buf
+	return cx.d.matchShadowPseudos(c, cx.tree, buf)
 }
 
 // element computes the style of element c, whose parent has style
