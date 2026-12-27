@@ -756,20 +756,33 @@ func (p *Page) install() {
 		// The form, its submitter and the entry list that the prelude
 		// made, as pairs of strings.
 		form, submitter := must(c, 0), arg(c, 1)
-		var entries [][2]string
+		// A file is [name, file name, type, bytes as a string of
+		// Latin-1].
+		var entries []engine.FormEntry
 		if v := c.Argument(2); !goja.IsUndefined(v) && !goja.IsNull(v) {
-			entries = [][2]string{}
+			entries = []engine.FormEntry{}
 			for _, e := range v.Export().([]any) {
 				kv := e.([]any)
-				entries = append(entries, [2]string{fmt.Sprint(kv[0]), fmt.Sprint(kv[1])})
+				fe := engine.FormEntry{Name: fmt.Sprint(kv[0]), Value: fmt.Sprint(kv[1])}
+				if len(kv) == 4 {
+					fe.File, fe.Type = true, fmt.Sprint(kv[2])
+					for _, r := range fmt.Sprint(kv[3]) {
+						fe.Data = append(fe.Data, byte(r))
+					}
+				}
+				entries = append(entries, fe)
 			}
 		}
 		d := p.formDoc(form)
 		if el := p.formTarget(form, submitter); el != nil {
 			// A frame of the page loads what the form sends with GET.
 			d.SetEntries(form, entries)
-			if s := d.Submit(form, submitter); s != nil && s.Method == "GET" {
-				p.navigateFrame(el, s.URL)
+			if s := d.Submit(form, submitter); s != nil {
+				if s.Method == "GET" {
+					p.navigateFrame(el, s.URL)
+				} else {
+					p.postFrame(el, fetch.Request{URL: s.URL, Method: s.Method, Body: s.Body, ContentType: s.ContentType})
+				}
 				return goja.Undefined()
 			}
 		}

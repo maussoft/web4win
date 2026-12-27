@@ -629,7 +629,15 @@
         copy(this, init, keys);
       }
     };
-  const SubmitEvent = simpleEvent({ submitter: null });
+  class SubmitEvent extends Event {
+    constructor(type, init) {
+      if (arguments.length === 0) throw new TypeError('SubmitEvent needs a type');
+      super(type, init);
+      const s = init && init.submitter !== undefined ? init.submitter : null;
+      if (s !== null && !(s instanceof HTMLElement)) throw new TypeError('submitter is not an HTMLElement');
+      this.submitter = s;
+    }
+  }
   const ErrorEvent = simpleEvent({ message: '', filename: '', lineno: 0, colno: 0, error: null });
   const ProgressEvent = simpleEvent({ lengthComputable: false, loaded: 0, total: 0 });
   const PopStateEvent = simpleEvent({ state: null });

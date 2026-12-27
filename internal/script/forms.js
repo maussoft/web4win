@@ -1738,7 +1738,7 @@
   class FormDataEvent extends Event {
     constructor(type, init) {
       super(type, init);
-      if (!init || !('formData' in init)) throw new TypeError('FormDataEvent needs formData');
+      if (!init || !(init.formData instanceof FormData)) throw new TypeError('FormDataEvent needs formData');
       hidden(this, '_fd', init.formData);
     }
     get formData() {
@@ -1796,7 +1796,12 @@
     if (constructing.has(form)) return;
     const fd = entryList(form, submitter === form ? null : submitter, new FormData(), N.formEncoding(form[H]));
     if (fd === null || !form.isConnected) return;
-    const pairs = fd._list.map(([k, v]) => [k, v instanceof File ? v.name : String(v)]);
+    const latin1 = (bytes) => {
+      let out = '';
+      for (let i = 0; i < bytes.length; i += 8192) out += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+      return out;
+    };
+    const pairs = fd._list.map(([k, v]) => (v instanceof File ? [k, v.name, v.type, latin1(v._bytes)] : [k, String(v)]));
     N.submit(form[H], submitter === form ? null : submitter[H], pairs);
   };
   class HTMLFormElement extends HTMLElement {

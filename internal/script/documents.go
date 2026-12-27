@@ -60,6 +60,7 @@ type frame struct {
 	doc      *html.Node
 	gen      int    // of the load, so that only the last one counts
 	nav      string // the URL that a script navigated it to, see navigateFrame
+	post     *fetch.Request // the form that it was navigated to post, if any
 	blocking bool   // the load event of the page waits for it
 }
 
@@ -101,7 +102,15 @@ func (p *Page) navigateFrame(el *html.Node, u string) {
 		f = &frame{}
 		p.docs.frames[el] = f
 	}
-	f.nav = u
+	f.nav, f.post = u, nil
+	p.loadFrame(el)
+}
+
+// postFrame loads the response to a form that frame element el posts.
+func (p *Page) postFrame(el *html.Node, req fetch.Request) {
+	p.navigateFrame(el, req.URL)
+	f := p.docs.frames[el]
+	f.post = &req
 	p.loadFrame(el)
 }
 
@@ -705,6 +714,7 @@ func (p *Page) loadFrame(el *html.Node) {
 	}
 	p.pending++
 	referrer := p.doc.URL
+	post := f.post
 	go func() {
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
@@ -715,7 +725,19 @@ func (p *Page) loadFrame(el *html.Node) {
 			case <-ctx.Done():
 			}
 		}()
-		resp, data, err := p.client.Get(ctx, u, referrer, "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", maxFrame)
+		accept := "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+		var resp *fetch.Response
+		var data []byte
+		var err error
+		if post != nil {
+			req := *post
+			req.Referer, req.Accept = referrer, accept
+			if resp, err = p.client.Open(ctx, req); err == nil {
+				data, err = fetch.ReadAll(resp, maxFrame)
+			}
+		} else {
+			resp, data, err = p.client.Get(ctx, u, referrer, accept, maxFrame)
+		}
 		p.post(func() {
 			p.pending--
 			if resp == nil {

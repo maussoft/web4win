@@ -26,13 +26,8 @@ html/semantics/forms/form-control-infrastructure/form.html: label-in-table-for.f
 html/semantics/forms/form-control-infrastructure/form_owner_and_table.html: Form element and form controls nested inside a table are correctly handled
 html/semantics/forms/form-control-infrastructure/form_owner_and_table_3.html: parser inserted flag is not reset by insertions with the owner form, but reset by by removal from the owner form
 html/semantics/forms/form-control-infrastructure/parser-reparented-open-element.html: Elements parsed into an open container reparented elsewhere in the same document stay associated with the open form
-html/semantics/forms/form-submission-0/FormDataEvent.window.html: Failing FormDataEvent constructor
-html/semantics/forms/form-submission-0/SubmitEvent.window.html: Failing SubmitEvent constructor
 html/semantics/forms/form-submission-0/SubmitEvent.window.html: SubmitEvent.submitter remains set after dispatch in a shadow tree
 html/semantics/forms/form-submission-0/action-encoding.html
-html/semantics/forms/form-submission-0/form-data-set-empty-file.window.html: Empty <input type=file> shows up in the urlencoded serialization
-html/semantics/forms/form-submission-0/form-data-set-empty-file.window.html: Empty <input type=file> shows up in the multipart/form-data serialization
-html/semantics/forms/form-submission-0/form-data-set-empty-file.window.html: Empty <input type=file> shows up in the text/plain serialization
 html/semantics/forms/form-submission-0/form-data-set-usv.html
 html/semantics/forms/form-submission-0/form-double-submit-2.html: preventDefault should allow onclick submit() to succeed
 html/semantics/forms/form-submission-0/form-double-submit-3.html: <button> should have the same double-submit protection as <input type=submit>
@@ -41,14 +36,11 @@ html/semantics/forms/form-submission-0/form-double-submit.html: default submit a
 html/semantics/forms/form-submission-0/form-submit-iframe-then-location-navigate.html: Verifies that location navigations take precedence when following form submissions.
 html/semantics/forms/form-submission-0/getactionurl.html
 html/semantics/forms/form-submission-0/jsurl-form-submit.tentative.html
-html/semantics/forms/form-submission-0/multipart-formdata.window.html
 html/semantics/forms/form-submission-0/submission-checks.window.html
 html/semantics/forms/form-submission-0/submit-entity-body.html
 html/semantics/forms/form-submission-0/submit-file.sub.html
-html/semantics/forms/form-submission-0/text-plain.window.html
 html/semantics/forms/form-submission-0/url-encoded.html
-html/semantics/forms/form-submission-0/urlencoded2.window.html
-html/semantics/forms/form-submission-target/form-target-iframe.html
+html/semantics/forms/form-submission-target/form-target-iframe.html: Form targetted at iframe
 html/semantics/forms/form-submission-target/form-target-request-header.html
 html/semantics/forms/form-submission-target/rel-base-target.html
 html/semantics/forms/form-submission-target/rel-button-target.html
@@ -355,6 +347,7 @@ html/semantics/forms/the-input-element/image-click-form-data.html
 html/semantics/forms/the-input-element/image-width-height.html
 html/semantics/forms/the-input-element/input-stepdown-02.html: stepDown() on input with no initial value and positive min value
 html/semantics/forms/the-input-element/input-type-button.html: label value
+html/semantics/forms/the-input-element/input-untrusted-key-event.html
 html/semantics/forms/the-input-element/number-disabled.html: disabled works on number input regardless of appearance
 html/semantics/forms/the-input-element/pattern_attribute_v_flag.html
 html/semantics/forms/the-input-element/radio-form-owner-reset.html: Changing the ID target reassociates a radio without joining the ownerless group
@@ -479,4 +472,3 @@ html/semantics/forms/the-textarea-element/textarea-placeholder-lineheight.html: 
 html/semantics/forms/the-textarea-element/wrap-enumerated-ascii-case-insensitive.html: keywords
 html/semantics/forms/the-textarea-element/wrapping-transformation.window.html: Textarea wrapping transformation: Wrapping happens with LF newlines.
 html/semantics/forms/the-textarea-element/wrapping-transformation.window.html: Textarea hard-wrapping should honor the col count unconditionally,
-html/semantics/forms/the-input-element/input-untrusted-key-event.html
