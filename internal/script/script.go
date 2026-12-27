@@ -273,8 +273,11 @@ func (p *Page) run(what string, f func() error) {
 	p.depth--
 	if err != nil && !p.closed {
 		var ex *goja.Exception
-		if errors.As(err, &ex) && p.report(ex.Value()) {
+		var syntax *goja.CompilerSyntaxError
+		if errors.As(err, &ex) && p.report(ex.Value(), exceptionWhere(ex)) {
 			// logged by the prelude
+		} else if errors.As(err, &syntax) && p.reportSyntax(syntax) {
+			// a script that does not parse, logged by the prelude
 		} else {
 			msg := err.Error()
 			if ex != nil {
@@ -288,9 +291,44 @@ func (p *Page) run(what string, f func() error) {
 	}
 }
 
+// errWhere is where an error happened, for the error event.
+type errWhere struct {
+	file      string
+	line, col int
+}
+
+// exceptionWhere is where an exception was thrown.
+func exceptionWhere(ex *goja.Exception) *errWhere {
+	for _, f := range ex.Stack() {
+		if pos := f.Position(); pos.Line > 0 {
+			return &errWhere{file: f.SrcName(), line: pos.Line, col: pos.Column}
+		}
+	}
+	return nil
+}
+
+// reportSyntax reports a script that does not parse as a SyntaxError.
+func (p *Page) reportSyntax(e *goja.CompilerSyntaxError) bool {
+	ctor, ok := goja.AssertConstructor(p.vm.Get("SyntaxError"))
+	if !ok {
+		return false
+	}
+	v, err := ctor(nil, p.vm.ToValue(e.Message))
+	if err != nil {
+		return false
+	}
+	var w *errWhere
+	if e.File != nil {
+		pos := e.File.Position(e.Offset)
+		w = &errWhere{file: e.File.Name(), line: max(pos.Line, 1), col: max(pos.Column, 1)}
+	}
+	return p.report(v, w)
+}
+
 // report fires an exception that no script caught at the window, as an
-// error event; it reports whether that went.
-func (p *Page) report(v goja.Value) (ok bool) {
+// error event, with where it happened when that is known; it reports
+// whether that went.
+func (p *Page) report(v goja.Value, where *errWhere) (ok bool) {
 	f, isFunc := goja.AssertFunction(p.vm.GlobalObject().Get("__report"))
 	if !isFunc {
 		return false
@@ -310,7 +348,15 @@ func (p *Page) report(v goja.Value) (ok bool) {
 			ok = false
 		}
 	}()
-	_, err := f(goja.Undefined(), v)
+	at := goja.Undefined()
+	if where != nil {
+		o := p.vm.NewObject()
+		o.Set("filename", where.file)
+		o.Set("lineno", where.line)
+		o.Set("colno", where.col)
+		at = o
+	}
+	_, err := f(goja.Undefined(), v, goja.Undefined(), at)
 	return err == nil
 }
 

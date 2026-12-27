@@ -23,18 +23,54 @@ var unsupported = map[string]bool{
 	"regexp-set-notation":  false,
 }
 
-// modDep is a static import of a module: its URL and whether it is JSON.
+// modDep is a static import of a module: its URL and the type of its
+// import attributes: "" for JavaScript, json, css or text.
 type modDep struct {
-	url  string
-	json bool
+	url string
+	typ string
 }
 
 // key is how the page knows the module.
 func (d modDep) key() string {
-	if d.json {
-		return "json:" + d.url
+	if d.typ != "" {
+		return d.typ + ":" + d.url
 	}
 	return d.url
+}
+
+// moduleTypes are the types of modules that import attributes can ask for.
+var moduleTypes = map[string]bool{"json": true, "css": true, "text": true}
+
+// moduleError is why a module cannot be linked: the name of the error
+// that is reported, a SyntaxError or a TypeError, and its message.
+type moduleError struct {
+	name, msg string
+}
+
+func (e *moduleError) Error() string { return e.name + ": " + e.msg }
+
+// importAttributes checks the attributes of an import, in the order of
+// the errors HTML gives: keys that are not type are a SyntaxError, a
+// type that is not known a TypeError.
+func importAttributes(with map[string]string) (string, error) {
+	keys := make([]string, 0, len(with))
+	for k := range with {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		if k != "type" {
+			return "", &moduleError{"SyntaxError", fmt.Sprintf("the import attribute %q is not supported", k)}
+		}
+	}
+	t, ok := with["type"]
+	if !ok {
+		return "", nil
+	}
+	if !moduleTypes[t] {
+		return "", &moduleError{"TypeError", fmt.Sprintf("the module type %q is not supported", t)}
+	}
+	return t, nil
 }
 
 // The helpers of esbuild that the page replaces: the one that makes a
@@ -83,12 +119,19 @@ func transformModule(src, u string, im *importMap) (string, []modDep, error) {
 				}
 				to, err := im.resolve(a.Path, u)
 				if err != nil {
+					err = &moduleError{"TypeError", err.Error()}
+				}
+				typ := ""
+				if err == nil {
+					typ, err = importAttributes(a.With)
+				}
+				if err != nil {
 					if resolveErr == nil {
 						resolveErr = err
 					}
 					return api.OnResolveResult{}, err
 				}
-				d := modDep{url: to, json: a.With["type"] == "json"}
+				d := modDep{url: to, typ: typ}
 				if !seen[d.key()] {
 					seen[d.key()] = true
 					deps = append(deps, d)
@@ -155,9 +198,9 @@ func lower(src, base string, module bool) (string, error) {
 func buildError(msgs []api.Message) error {
 	m := msgs[0]
 	if m.Location != nil {
-		return fmt.Errorf("SyntaxError: %s at %d:%d", m.Text, m.Location.Line, m.Location.Column)
+		return &moduleError{"SyntaxError", fmt.Sprintf("%s at %d:%d", m.Text, m.Location.Line, m.Location.Column)}
 	}
-	return errors.New("SyntaxError: " + m.Text)
+	return &moduleError{"SyntaxError", m.Text}
 }
 
 // rewriteImports turns import(x) into __w4w_import(base, x), which goja

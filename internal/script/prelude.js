@@ -207,7 +207,7 @@
   let reporting = false;
   // report reports an uncaught exception to the window of the script,
   // win, the page's by default.
-  const report = (e, win) => {
+  const report = (e, win, at) => {
     try {
       N.log('error', (e && e.stack) || String(e));
     } catch (_) {}
@@ -220,7 +220,7 @@
       } catch (_) {
         message = 'Uncaught exception';
       }
-      const ev = new ErrorEvent('error', { cancelable: true, message, error: e });
+      const ev = new ErrorEvent('error', Object.assign({ cancelable: true, message, error: e }, at || {}));
       ev._trusted = true;
       dispatch(win || g, ev);
     } catch (_) {
@@ -3750,6 +3750,10 @@
     }
     set text(v) {
       this.textContent = String(v);
+    }
+    static supports(type) {
+      type = String(type);
+      return type === 'classic' || type === 'module' || type === 'importmap';
     }
     get async() {
       return N.scriptAsync(this[H]);

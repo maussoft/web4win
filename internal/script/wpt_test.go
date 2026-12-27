@@ -476,7 +476,7 @@ func wptHandler(root string) http.Handler {
 		if ct == "" {
 			ct = wptType(p)
 		}
-		pipe := wptParsePipe(r.URL.Query().Get("pipe"))
+		pipe := wptParsePipe(wptQuery(r).Get("pipe"))
 		if strings.Contains(pathpkg.Base(p), ".sub.") || pipe.sub {
 			b = wptSub(b, r)
 		}
@@ -659,7 +659,7 @@ func wptType(p string) string {
 		return "application/xml"
 	case ".svg":
 		return "image/svg+xml"
-	case ".js":
+	case ".js", ".mjs":
 		return "text/javascript"
 	case ".json":
 		return "application/json"

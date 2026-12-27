@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	pathpkg "path"
 	"path/filepath"
@@ -33,6 +34,22 @@ var wptStash = struct {
 // wptTestName matches the names of tests that load-error-events.py takes.
 var wptTestName = regexp.MustCompile(`^[a-zA-Z0-9_]+$`)
 
+// wptQuery parses the query of a request as the server of the test suite
+// does, with semicolons kept in the values.
+func wptQuery(r *http.Request) url.Values {
+	v := url.Values{}
+	for part := range strings.SplitSeq(r.URL.RawQuery, "&") {
+		if part == "" {
+			continue
+		}
+		k, val, _ := strings.Cut(part, "=")
+		k, _ = url.QueryUnescape(k)
+		val, _ = url.QueryUnescape(val)
+		v.Add(k, val)
+	}
+	return v
+}
+
 func init() {
 	d := "/" + wptScriptDir + "/"
 	js := func(w http.ResponseWriter, status int, body string) {
@@ -41,8 +58,8 @@ func init() {
 		io.WriteString(w, body)
 	}
 	wptPy[d+"log.py"] = func(w http.ResponseWriter, r *http.Request) {
-		id, err1 := strconv.Atoi(r.URL.Query().Get("id"))
-		sec, err2 := strconv.Atoi(r.URL.Query().Get("sec"))
+		id, err1 := strconv.Atoi(wptQuery(r).Get("id"))
+		sec, err2 := strconv.Atoi(wptQuery(r).Get("sec"))
 		if err1 != nil || err2 != nil {
 			http.Error(w, "Invalid parameter", 400)
 			return
@@ -61,7 +78,7 @@ func init() {
 		js(w, 200, `test2_token = "script executed";`)
 	}
 	wptPy[d+"serve-with-content-type.py"] = func(w http.ResponseWriter, r *http.Request) {
-		fn, ct := r.URL.Query().Get("fn"), r.URL.Query().Get("ct")
+		fn, ct := wptQuery(r).Get("fn"), wptQuery(r).Get("ct")
 		b, err := os.ReadFile(filepath.Join(wptRoot, filepath.FromSlash(pathpkg.Clean(d+fn))))
 		if err != nil || ct == "" {
 			http.Error(w, "Not enough parameters or file not found", 400)
@@ -71,20 +88,68 @@ func init() {
 		w.Write(b)
 	}
 	wptPy[d+"module/resources/delayed-modulescript.py"] = func(w http.ResponseWriter, r *http.Request) {
-		ms, err := strconv.ParseFloat(r.URL.Query().Get("ms"), 64)
+		ms, err := strconv.ParseFloat(wptQuery(r).Get("ms"), 64)
 		if err != nil {
 			ms = 500
 		}
 		time.Sleep(time.Duration(ms * float64(time.Millisecond)))
 		js(w, 200, "export let delayedLoaded = true;")
 	}
-	wptPy[d+"module/dynamic-import/beta/redirect.py"] = func(w http.ResponseWriter, r *http.Request) {
+	redirect := func(w http.ResponseWriter, r *http.Request) {
+		q := wptQuery(r)
 		status := 302
-		if s, err := strconv.Atoi(r.URL.Query().Get("status")); err == nil {
+		if s, err := strconv.Atoi(q.Get("status")); err == nil {
 			status = s
 		}
-		w.Header().Set("Location", r.URL.Query().Get("location"))
+		w.Header().Set("Location", q.Get("location"))
 		w.WriteHeader(status)
+	}
+	wptPy[d+"module/dynamic-import/beta/redirect.py"] = redirect
+	wptPy["/common/redirect.py"] = redirect
+	// A module that fails the first time, or always, counting requests.
+	wptPy[d+"module-fetch-tester.py"] = func(w http.ResponseWriter, r *http.Request) {
+		q := wptQuery(r)
+		key := "fetch-tester:" + q.Get("key")
+		wptStash.Lock()
+		n, _ := wptStash.m[key].(int)
+		if q.Get("action") == "stat" {
+			wptStash.Unlock()
+			w.Header().Set("Content-Type", "text/plain")
+			fmt.Fprint(w, n)
+			return
+		}
+		n++
+		wptStash.m[key] = n
+		wptStash.Unlock()
+		mode := q.Get("mode")
+		if mode == "" {
+			mode = "fail-first"
+		}
+		if mode == "always-fail" || mode == "fail-first" && n == 1 {
+			w.Header().Set("Content-Type", "text/plain")
+			w.WriteHeader(404)
+			io.WriteString(w, "not found")
+			return
+		}
+		w.Header().Set("Content-Type", "application/javascript")
+		io.WriteString(w, "export default 'hello';")
+	}
+	// Text, then JavaScript, or the other way around, by request.
+	for name, textFirst := range map[string]bool{"serve-text-then-js.py": true, "serve-js-then-text.py": false} {
+		wptPy[d+"text-module/"+name] = func(w http.ResponseWriter, r *http.Request) {
+			key := name + ":" + wptQuery(r).Get("key")
+			wptStash.Lock()
+			n, _ := wptStash.m[key].(int)
+			wptStash.m[key] = n + 1
+			wptStash.Unlock()
+			if (n == 0) == textFirst {
+				w.Header().Set("Content-Type", "text/plain")
+				io.WriteString(w, "hello")
+				return
+			}
+			w.Header().Set("Content-Type", "application/javascript")
+			io.WriteString(w, "export default 'world';")
+		}
 	}
 	// The referrer and the Accept header of a request, in a resource of
 	// each type of module.
@@ -112,7 +177,7 @@ func init() {
 	}
 	// A script that runs or one that fails, by the name of its test.
 	wptPy[d+"resources/load-error-events.py"] = func(w http.ResponseWriter, r *http.Request) {
-		test := r.URL.Query().Get("test")
+		test := wptQuery(r).Get("test")
 		if !wptTestName.MatchString(test) {
 			http.Error(w, "bad test", 400)
 			return
@@ -129,7 +194,7 @@ func init() {
 		{"css-module/resources/", `"./basic.css" with { type: "css"}`, `"./not_found.css" with { type: "css"}`},
 	} {
 		wptPy[d+c.dir+"load-error-events.py"] = func(w http.ResponseWriter, r *http.Request) {
-			test := r.URL.Query().Get("test")
+			test := wptQuery(r).Get("test")
 			if !wptTestName.MatchString(test) {
 				http.Error(w, "bad test", 400)
 				return
@@ -142,7 +207,7 @@ func init() {
 		}
 	}
 	wptPy[d+"css-module/resources/record-fetch.py"] = func(w http.ResponseWriter, r *http.Request) {
-		key, action := r.URL.Query().Get("key"), r.URL.Query().Get("action")
+		key, action := wptQuery(r).Get("key"), wptQuery(r).Get("action")
 		wptStash.Lock()
 		defer wptStash.Unlock()
 		n, _ := wptStash.m["record-fetch:"+key].(int)
@@ -166,7 +231,7 @@ func init() {
 			runs, status int
 			ct           string
 		}
-		q := r.URL.Query()
+		q := wptQuery(r)
 		key := "custom:" + q.Get("key")
 		wptStash.Lock()
 		defer wptStash.Unlock()

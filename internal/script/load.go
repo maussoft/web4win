@@ -2,6 +2,9 @@ package script
 
 import (
 	"context"
+	"crypto/sha256"
+	"crypto/sha512"
+	"encoding/base64"
 	"log/slog"
 	"math"
 	"slices"
@@ -32,6 +35,8 @@ type scriptJob struct {
 	// A module, deferred unless async; ready once all it imports is.
 	module bool
 	mod    *module
+	// What is reported for a module that does not parse or link.
+	parseErr goja.Value
 }
 
 // Start runs the scripts of the page in order, loading the external ones
@@ -236,12 +241,19 @@ func scriptType(n *html.Node) string {
 			t, ok = a.Val, true
 		}
 	}
-	if ok && t != "" {
-		t = strings.Trim(t, htmlSpace)
-	} else if l := attrVal(n, "language"); !ok && l != "" {
+	if l := attrVal(n, "language"); !ok && l != "" {
 		t = "text/" + l
-	} else {
+	} else if !ok || t == "" {
 		return "classic"
+	}
+	// JavaScript types may have whitespace around them, module and
+	// importmap not.
+	switch raw := asciiLower(t); raw {
+	case "module", "importmap":
+		return raw
+	}
+	if ok {
+		t = strings.Trim(t, htmlSpace)
 	}
 	t = asciiLower(t)
 	switch t {
@@ -250,14 +262,54 @@ func scriptType(n *html.Node) string {
 		"text/javascript1.3", "text/javascript1.4", "text/javascript1.5", "text/jscript", "text/livescript",
 		"text/x-ecmascript", "text/x-javascript":
 		return "classic"
-	case "module", "importmap":
-		return t
 	}
 	return ""
 }
 
 // htmlSpace is the ASCII whitespace of HTML.
 const htmlSpace = "\t\n\f\r "
+
+// integrityOK reports whether data matches integrity metadata, as
+// Subresource Integrity checks it: one of the digests of its strongest
+// algorithm, if it names any it knows.
+func integrityOK(metadata string, data []byte) bool {
+	digests := map[string][]string{}
+	for _, tok := range strings.Fields(metadata) {
+		alg, val, ok := strings.Cut(tok, "-")
+		if !ok {
+			continue
+		}
+		val, _, _ = strings.Cut(val, "?")
+		alg = asciiLower(alg)
+		switch alg {
+		case "sha256", "sha384", "sha512":
+			digests[alg] = append(digests[alg], val)
+		}
+	}
+	var sum []byte
+	var want []string
+	switch {
+	case digests["sha512"] != nil:
+		s := sha512.Sum512(data)
+		sum, want = s[:], digests["sha512"]
+	case digests["sha384"] != nil:
+		s := sha512.Sum384(data)
+		sum, want = s[:], digests["sha384"]
+	case digests["sha256"] != nil:
+		s := sha256.Sum256(data)
+		sum, want = s[:], digests["sha256"]
+	default:
+		return true
+	}
+	got := base64.StdEncoding.EncodeToString(sum)
+	for _, w := range want {
+		w = strings.NewReplacer("-", "+", "_", "/").Replace(w)
+		if strings.TrimRight(w, "=") == strings.TrimRight(got, "=") {
+			return true
+		}
+	}
+	return false
+}
 
 // asciiEqualFold compares strings with ASCII letters in any case.
 func asciiEqualFold(a, b string) bool { return asciiLower(a) == asciiLower(b) }
@@ -278,6 +330,7 @@ func (p *Page) load(j *scriptJob, then func()) {
 		return
 	}
 	p.pending++
+	integrity := attrVal(j.n, "integrity")
 	go func() {
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
@@ -289,7 +342,7 @@ func (p *Page) load(j *scriptJob, then func()) {
 			}
 		}()
 		resp, data, err := p.client.Get(ctx, j.src, p.doc.URL, "*/*", maxScript)
-		code, ok := "", err == nil && resp != nil && resp.Status < 400
+		code, ok := "", err == nil && resp != nil && resp.Status >= 200 && resp.Status < 300 && integrityOK(integrity, data)
 		if ok {
 			cs := j.charset
 			if cs == "" {
@@ -314,7 +367,16 @@ func (p *Page) execute(j *scriptJob) {
 		return
 	}
 	if j.module {
-		p.evaluate(j.mod, func(error) {})
+		if j.parseErr != nil {
+			p.report(j.parseErr, nil)
+		} else {
+			m := j.mod
+			p.evaluate(m, func(err error) {
+				if err != nil {
+					p.report(p.failValue(m, err), nil)
+				}
+			})
+		}
 		if j.src != "" {
 			p.Dispatch(j.n, "load", nil)
 		}

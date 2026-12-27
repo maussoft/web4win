@@ -1495,7 +1495,7 @@ func (p *Page) changedNode(n *html.Node) {
 // with one do not do what the attribute of the name in no namespace does.
 func (p *Page) attrChanged(n *html.Node, key, uri string) {
 	if uri != "" {
-		if isScript(n) && n.Namespace == "svg" && key == "href" && p.inDocument(n) {
+		if isScript(n) && n.Namespace == "svg" && key == "href" && hasScriptSrc(n) && p.inDocument(n) {
 			p.inserted(n) // an SVG script gets a source
 		}
 		p.changedNode(n)
@@ -1508,7 +1508,7 @@ func (p *Page) attrChanged(n *html.Node, key, uri string) {
 	if n.DataAtom == atom.Script && key == "async" && n.Namespace == "" {
 		p.setForceAsync(n, false)
 	}
-	if isScript(n) && (key == "src" && n.Namespace == "" || key == "href" && n.Namespace == "svg") && p.inDocument(n) {
+	if isScript(n) && (key == "src" && n.Namespace == "" || key == "href" && n.Namespace == "svg") && hasScriptSrc(n) && p.inDocument(n) {
 		p.inserted(n) // a script without a source gets one
 	}
 	if c := p.canvases[n]; c != nil && (key == "width" || key == "height") {
