@@ -35,7 +35,6 @@ css/CSS2/margin-padding-clear/margin-collapse-038.xht
 css/CSS2/margin-padding-clear/margin-em-inherit-001.xht
 css/CSS2/margin-padding-clear/padding-em-inherit-001.xht
 css/CSS2/normal-flow/block-replaced-height-002.xht
-css/CSS2/normal-flow/cross-domain-iframe-paint-order.sub.html
 css/CSS2/normal-flow/inline-block-replaced-height-002.xht
 css/CSS2/normal-flow/inline-replaced-height-002.xht
 css/CSS2/positioning/absolute-replaced-height-001.xht

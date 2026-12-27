@@ -2,4 +2,3 @@
 css/css-masking/clip/clip-fixed-pos-transform-descendant-001.html
 css/css-masking/clip-path/clip-path-element-userSpaceOnUse-004.html
 css/css-masking/clip-path/clip-path-with-transform-and-zoom.html
-css/css-masking/mask-image/mask-image-cross-site-iframe-offset.sub.html

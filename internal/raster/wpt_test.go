@@ -9,6 +9,7 @@ import (
 	"image/png"
 	"io"
 	"io/fs"
+	"net/http"
 	"net/url"
 	"os"
 	pathpkg "path"
@@ -29,8 +30,19 @@ import (
 	"golang.org/x/image/font/opentype"
 )
 
-// wptHost is where the reftests are, as their URLs go.
-const wptHost = "http://web-platform.test/"
+// wptHost is where the reftests are, as their URLs go: the main origin
+// of wptServer, set by wptCheckout.
+var wptHost = "http://web-platform.test/"
+
+// wptServer serves the checkout for what a reftest loads from the other
+// origins of the suite, or through its templates, pipes and handlers; the
+// plain files of the main origin are read from the checkout. wptClient
+// loads from it, with CORS.
+var (
+	wptServerOnce sync.Once
+	wptServer     *wpt.Server
+	wptClient     *fetch.Client
+)
 
 // wptDirs are checked out for every suite, next to the suite's own.
 var wptDirs = []string{"css/support", "css/reference", "fonts", "images"}
@@ -410,7 +422,93 @@ func runWPT(t *testing.T, dir, wptFails string) {
 // wptCheckout returns the directory of the Web Platform Tests with the
 // directories of a suite, see wpt.Checkout.
 func wptCheckout(t *testing.T, suite string) string {
-	return wpt.Checkout(t, append(append([]string{suite}, wptDirs...), wptSuiteDirs[suite]...)...)
+	root := wpt.Checkout(t, append(append([]string{suite}, wptDirs...), wptSuiteDirs[suite]...)...)
+	wptServerOnce.Do(func() {
+		srv, err := wpt.NewServer(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		srv.Handlers = wptPy
+		wptServer, wptClient = srv, srv.Client()
+		wptHost = srv.URL("")
+	})
+	return root
+}
+
+// wptPy stands in for the .py handlers that the reftests use, written in
+// Go.
+var wptPy = map[string]http.HandlerFunc{
+	// The green image (or Ahem) when the request has the cookie it
+	// expects, else the red one (or nothing), with CORS headers.
+	"/css/css-values/urls/support/cross-origin-credentials.py": func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		k, _ := r.Cookie(q.Get("cookie"))
+		passes := (k != nil && k.Value == "1") == (q.Get("expect") == "cookie")
+		w.Header().Set("Cache-Control", "no-store")
+		if q.Get("acao") == "origin" {
+			w.Header().Set("Access-Control-Allow-Origin", r.Header.Get("Origin"))
+			w.Header().Set("Access-Control-Allow-Credentials", "true")
+		} else {
+			w.Header().Set("Access-Control-Allow-Origin", "*")
+		}
+		file := "css/support/1x1-red.png"
+		if passes {
+			file = "css/support/1x1-green.png"
+		}
+		ct := "image/png"
+		if q.Get("kind") == "font" {
+			if !passes {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+			file, ct = "fonts/Ahem.ttf", "font/ttf"
+		}
+		b, _ := os.ReadFile(filepath.Join(wptServer.Root, filepath.FromSlash(file)))
+		w.Header().Set("Content-Type", ct)
+		w.Write(b)
+	},
+}
+
+// wptLocal tells whether the file at u can be read from the checkout as
+// the server sends it: one of the main origin without templates, pipes or
+// a handler.
+func wptLocal(u string) bool {
+	if !strings.HasPrefix(u, wptHost) {
+		return false
+	}
+	p, q, _ := strings.Cut(strings.TrimPrefix(u, wptHost), "?")
+	p, _, _ = strings.Cut(p, "#")
+	return !strings.Contains(q, "pipe=") && !strings.Contains(pathpkg.Base(p), ".sub.") && !strings.HasSuffix(p, ".py")
+}
+
+// wptGet loads a resource from wptServer for a document at referer, as
+// the browser loads one of its kind ("image", "font" or "sheet"), with
+// the CORS settings of the key (see engine.SplitRequest). It returns nil
+// when the load fails, and the media type of the response.
+func wptGet(key, referer, kind string) ([]byte, string) {
+	u, cors := engine.SplitRequest(key)
+	req := fetch.Request{URL: u, Referer: referer, Origin: fetch.Origin(referer), Mode: fetch.ModeNoCORS, Credentials: fetch.CredentialsSameOrigin}
+	if cors != "" || kind == "font" {
+		req.Mode = fetch.ModeCORS
+	}
+	if cors == "use-credentials" {
+		req.Credentials = fetch.CredentialsInclude
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	r, err := wptClient.Fetch(ctx, req)
+	if err != nil {
+		return nil, ""
+	}
+	b, err := fetch.ReadAll(r, 32<<20)
+	status := r.Status
+	if r.Type == fetch.TypeOpaque {
+		status = r.InternalStatus
+	}
+	if err != nil || status >= 400 {
+		return nil, ""
+	}
+	return b, r.ContentType
 }
 
 type wptTest struct {
@@ -589,25 +687,36 @@ func wptRender(root, rel string, fonts *Fonts) (*image.RGBA, error) {
 		draw.Draw(img, img.Bounds(), image.White, image.Point{}, draw.Src)
 		return img, nil
 	}
-	read := func(u string) []byte {
+	docURL := wptHost + rel
+	var doc *engine.Document
+	// read loads what the document asks for, by its key and kind (see
+	// wptGet); a plain file of the main origin is read from the checkout.
+	read := func(key, kind string) []byte {
+		u, _ := engine.SplitRequest(key)
 		if strings.HasPrefix(u, "data:") {
 			return openData(u)
 		}
-		if !strings.HasPrefix(u, wptHost) {
-			return nil
+		if !wptLocal(u) {
+			if !strings.HasPrefix(u, "http:") {
+				return nil
+			}
+			b, ct := wptGet(key, docURL, kind)
+			if kind == "sheet" && ct != "text/css" && !(doc != nil && doc.Quirks()) {
+				return nil // only a sheet sent as CSS counts
+			}
+			return b
 		}
 		p, err := url.PathUnescape(strings.TrimPrefix(u, wptHost))
 		if err != nil {
 			return nil
 		}
-		query := ""
 		if i := strings.IndexAny(p, "?#"); i >= 0 {
-			p, query = p[:i], p[i:]
+			p = p[:i]
 		}
 		b, _ := os.ReadFile(filepath.Join(root, filepath.FromSlash(pathpkg.Clean("/"+p))))
-		return wptSlice(b, query)
+		return b
 	}
-	src := read(wptHost + rel)
+	src := read(docURL, "document")
 	if src == nil {
 		return nil, fmt.Errorf("%s not found", rel)
 	}
@@ -616,7 +725,8 @@ func wptRender(root, rel string, fonts *Fonts) (*image.RGBA, error) {
 		parse = engine.ParseXHTML
 	}
 	// A UTF-8 byte order mark is not text, as when the browser decodes it.
-	doc, err := parse(bytes.NewReader(bytes.TrimPrefix(src, []byte("\xef\xbb\xbf"))), wptHost+rel)
+	var err error
+	doc, err = parse(bytes.NewReader(bytes.TrimPrefix(src, []byte("\xef\xbb\xbf"))), docURL)
 	if err != nil {
 		return nil, err
 	}
@@ -647,36 +757,16 @@ func wptRender(root, rel string, fonts *Fonts) (*image.RGBA, error) {
 	return Paint(page, w, h, 0), nil
 }
 
-// wptSliceRe matches the slice pipe of the server of the test suite in
-// a query, which sends only the bytes from start up to end.
-var wptSliceRe = regexp.MustCompile(`[?&]pipe=slice\((\d+),\s*(\d+)\)`)
-
-// wptSlice returns the bytes of a file b as the server sends them with
-// the query q.
-func wptSlice(b []byte, q string) []byte {
-	m := wptSliceRe.FindStringSubmatch(q)
-	if m == nil || b == nil {
-		return b
-	}
-	start, _ := strconv.Atoi(m[1])
-	end, _ := strconv.Atoi(m[2])
-	end = min(end, len(b))
-	if start >= end {
-		return []byte{}
-	}
-	return b[start:end]
-}
-
 // wptResources loads the style sheets, fonts and images of a document
 // and its frames from the checkout, as it asks for them, and renders it.
-func wptResources(root string, doc *engine.Document, read func(string) []byte, fonts *Fonts, w, h float64) *engine.Page {
+func wptResources(root string, doc *engine.Document, read func(key, kind string) []byte, fonts *Fonts, w, h float64) *engine.Page {
 	for range 4 {
 		urls := doc.SheetRequests()
 		if len(urls) == 0 {
 			break
 		}
 		for _, u := range urls {
-			b := read(u)
+			b := read(u, "sheet")
 			if !doc.Quirks() && !isCSSFile(root, u) {
 				b = nil
 			}
@@ -693,7 +783,7 @@ func wptResources(root string, doc *engine.Document, read func(string) []byte, f
 			break
 		}
 		for _, u := range urls {
-			doc.SetFont(u, read(u))
+			doc.SetFont(u, read(u, "font"))
 		}
 		page = doc.Render(fonts, w, h, 1)
 	}
@@ -704,7 +794,7 @@ func wptResources(root string, doc *engine.Document, read func(string) []byte, f
 		}
 		for _, u := range urls {
 			var m image.Image
-			b := read(u)
+			b := read(u, "image")
 			if b != nil {
 				m, _ = fetch.DecodeImage(b)
 			}
@@ -727,8 +817,21 @@ func wptFrame(root, u string) *engine.Document {
 		data, _ := io.ReadAll(r.Body)
 		return browser.NewDocument(u, r.Header.Get("Content-Type"), data)
 	}
-	if !strings.HasPrefix(u, wptHost) {
-		return nil
+	if !wptLocal(u) {
+		if !strings.HasPrefix(u, "http:") {
+			return nil
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		r, err := wptClient.Open(ctx, fetch.Request{URL: u})
+		if err != nil {
+			return nil
+		}
+		data, err := fetch.ReadAll(r, 32<<20)
+		if err != nil || r.Status >= 400 {
+			return nil
+		}
+		return browser.NewDocument(r.URL, r.Header.Get("Content-Type"), data)
 	}
 	p, err := url.PathUnescape(strings.TrimPrefix(u, wptHost))
 	if err != nil {
@@ -782,7 +885,8 @@ func wptContentType(f string) string {
 // isCSSFile reports whether the server of the test suite sends the file
 // at u as text/css: by its extension, or the .headers file next to it.
 func isCSSFile(root, u string) bool {
-	if !strings.HasPrefix(u, wptHost) {
+	u, _ = engine.SplitRequest(u)
+	if !wptLocal(u) {
 		return true
 	}
 	p, _ := url.PathUnescape(strings.TrimPrefix(u, wptHost))
