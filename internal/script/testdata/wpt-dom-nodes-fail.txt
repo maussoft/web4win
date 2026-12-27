@@ -59,18 +59,17 @@ dom/nodes/insertion-removing-steps/change-event.window.html
 dom/nodes/insertion-removing-steps/frame-post-connection-steps.html
 dom/nodes/insertion-removing-steps/insertion-removing-steps-iframe.window.html: Insertion steps: load event fires synchronously *after* iframe DOM insertion, as part of the iframe element's insertion steps
 dom/nodes/moveBefore/active-style-update.html
-dom/nodes/moveBefore/child-style-preserve.html: child-style-preserve
 dom/nodes/moveBefore/continue-css-animation-left.html
 dom/nodes/moveBefore/continue-css-animation-transform.html
-dom/nodes/moveBefore/continue-css-transition-left-pseudo.html: Node.moveBefore should preserve CSS transition state on pseudo-elements (left)
-dom/nodes/moveBefore/continue-css-transition-left.html: Node.moveBefore should preserve CSS transition state (left)
-dom/nodes/moveBefore/continue-css-transition-transform-pseudo.html: Node.moveBefore should preserve CSS transition state on pseudo-elements (transform)
-dom/nodes/moveBefore/continue-css-transition-transform.html: Node.moveBefore should preserve CSS transition state (transform)
+dom/nodes/moveBefore/continue-css-transition-left-pseudo.html
+dom/nodes/moveBefore/continue-css-transition-left.html
+dom/nodes/moveBefore/continue-css-transition-transform-pseudo.html
+dom/nodes/moveBefore/continue-css-transition-transform.html
 dom/nodes/moveBefore/css-animation-commit-styles.html
 dom/nodes/moveBefore/css-transition-cross-document.html: Moving a transition across documents should reset its state
-dom/nodes/moveBefore/css-transition-cross-shadow.html: Moving an element with a transition across shadow boundaries preserves the transition
-dom/nodes/moveBefore/css-transition-to-disconnected-document.html: Moving an element with a transition to a disconnected document should reset the transitionm state
-dom/nodes/moveBefore/css-transition-trigger.html: Node.moveBefore should trigger CSS transition state (left) if needed
+dom/nodes/moveBefore/css-transition-cross-shadow.html
+dom/nodes/moveBefore/css-transition-to-disconnected-document.html
+dom/nodes/moveBefore/css-transition-trigger.html
 dom/nodes/moveBefore/custom-element-move-reactions.html: When connectedMoveCallback is defined, it is called instead of disconnectedCallback/connectedCallback
 dom/nodes/moveBefore/custom-element-move-reactions.html: connectedMove runs when custom element is nested within a shadow root
 dom/nodes/moveBefore/dialog-moveBefore-shadow-root.html
@@ -101,17 +100,14 @@ dom/nodes/moveBefore/listed-form-element-reset.html: Moving an ancestor without 
 dom/nodes/moveBefore/live-range-updates.html
 dom/nodes/moveBefore/modal-dialog.html: when reparenting a modal dialog, the dialog should stay modal
 dom/nodes/moveBefore/moveBefore-custom-element-registry.html
-dom/nodes/moveBefore/moveBefore-from-light-to-shadow.html: moveBefore-from-light-to-shadow
 dom/nodes/moveBefore/moveBefore-id-map.html: moveBefore() correctly updates window map when moving id-mapped element into shadow root
 dom/nodes/moveBefore/moveBefore-image-map.html
-dom/nodes/moveBefore/moveBefore-into-display-none.html: moveBefore() into a display: none parent stops rendering the moved node
 dom/nodes/moveBefore/moveBefore-name-map.html: moveBefore() correctly updates window map
 dom/nodes/moveBefore/moveBefore-name-map.html: moveBefore() correctly updates name map ordering in document
 dom/nodes/moveBefore/moveBefore-radio-groups.html: Required radio group validity is updated when the checked radio moves to another tree
 dom/nodes/moveBefore/moveBefore-radio-groups.html: A required radio moved into a group with a checked radio matches :valid
 dom/nodes/moveBefore/moveBefore-radio-groups.html: A required radio moved into a group without a checked radio matches :invalid
 dom/nodes/moveBefore/moveBefore-shadow-boundary-id-change.html: Changing the id of an element moved out of a shadow root updates the document's id and name maps
-dom/nodes/moveBefore/moveBefore-shadow-inside.html: moveBefore-shadow-inside
 dom/nodes/moveBefore/moveBefore-shadow-root.html: moveBefore() into ShadowRoot, shadow host, and <slot> invalidates style and detaches unslotted elements
 dom/nodes/moveBefore/moveBefore-shadow-root.html: moveBefore() preserves active fallback state and invalidates style across same-task slot roundtrips
 dom/nodes/moveBefore/moveBefore-shadow-root.html: moveBefore() of a subtree across trees detaches assigned nodes only for slots in the source TreeScope

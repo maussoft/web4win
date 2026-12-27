@@ -1,6 +1,6 @@
 # The testharness.js tests of dom/events in the Web Platform Tests that fail, see runWPT.
 dom/events/Event-dispatch-on-disabled-elements.html
-dom/events/Event-dispatch-redispatch.html: Redispatching mouseup event whose default action dispatches a click event
+dom/events/Event-dispatch-redispatch.html
 dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <FORM><INPUT type=submit></INPUT></FORM> of parent <FORM><INPUT type=image></INPUT></FORM>, only child should be activated.
 dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <FORM><INPUT type=submit></INPUT></FORM> of parent <FORM><BUTTON type=submit></BUTTON></FORM>, only child should be activated.
 dom/events/Event-dispatch-single-activation-behavior.html: When clicking child <FORM><INPUT type=image></INPUT></FORM> of parent <FORM><INPUT type=submit></INPUT></FORM>, only child should be activated.
@@ -94,7 +94,7 @@ dom/events/non-cancelable-when-passive/passive-wheel-event-listener-on-document.
 dom/events/non-cancelable-when-passive/passive-wheel-event-listener-on-root.html: passive wheel event listener on root
 dom/events/non-cancelable-when-passive/passive-wheel-event-listener-on-window.html: passive wheel event listener on window
 dom/events/passive-by-default-non-node.html: wheel listeners on Performance are not passive by default
-dom/events/pointer-event-document-move.html: Moving a node to new document should move the registered event listeners together
+dom/events/pointer-event-document-move.html
 dom/events/relatedTarget.window.html: Retarget a shadow-tree relatedTarget
 dom/events/relatedTarget.window.html: Reset targets on early return
 dom/events/relatedTarget.window.html: Reset targets before activation behavior
@@ -102,48 +102,22 @@ dom/events/scrolling/iframe-chains.html: Wheel scroll in iframe chains to contai
 dom/events/scrolling/input-text-scroll-event-when-using-arrow-keys.html
 dom/events/scrolling/save-iframe-scroll-offset-when-display-none.html
 dom/events/scrolling/scroll-cross-origin-iframes.html
-dom/events/scrolling/scroll-event-fired-to-element.html: scrollTop and scrollLeft should fire scroll event.
-dom/events/scrolling/scroll-event-fired-to-element.html: scrollTop and scrollLeft when scrolling above maximum offset.
 dom/events/scrolling/scroll-event-fired-to-iframe.html: scrollX and scrollY should fire scroll event.
 dom/events/scrolling/scroll-event-fired-to-iframe.html: scrollX and scrollY when scrolling above maximum Scroll.
-dom/events/scrolling/scroll-event-not-fired-on-ancestor-style-change.html
-dom/events/scrolling/scroll-events-fired-once-per-frame-across-display-none.html
 dom/events/scrolling/scrollIntoView-in-onscroll-to-sticky.html: scrollIntoView-in-onscroll-to-sticky
-dom/events/scrolling/scrollend-event-fired-after-instant-scroll-in-microtask.html
 dom/events/scrolling/scrollend-event-fired-after-layout-clamping.html: scrollend event fires when layout clamps scroll offset
 dom/events/scrolling/scrollend-event-fired-after-sequence-of-scrolls.tentative.html
 dom/events/scrolling/scrollend-event-fired-after-snap.html
 dom/events/scrolling/scrollend-event-fired-for-mandatory-snap-point-after-load.html: scrollend event fired after load for mandatory snap point
-dom/events/scrolling/scrollend-event-fired-for-programmatic-scroll.html?include=subframe-scrollTo-auto: Tests scrollend event for calling scrollTo with behavior 'auto' on subframe.
-dom/events/scrolling/scrollend-event-fired-for-programmatic-scroll.html?include=subframe-scrollTo-smooth: Tests scrollend event for calling scrollTo with behavior 'smooth' on subframe.
-dom/events/scrolling/scrollend-event-fired-for-programmatic-scroll.html?include=subframe-scrollBy-auto: Tests scrollend event for calling scrollBy with behavior 'auto' on subframe.
-dom/events/scrolling/scrollend-event-fired-for-programmatic-scroll.html?include=subframe-scrollBy-smooth: Tests scrollend event for calling scrollBy with behavior 'smooth' on subframe.
-dom/events/scrolling/scrollend-event-fired-for-programmatic-scroll.html?include=root-scrollTo-auto: Tests scrollend event for calling scrollTo with behavior 'auto' on root.
-dom/events/scrolling/scrollend-event-fired-for-programmatic-scroll.html?include=root-scrollTo-smooth: Tests scrollend event for calling scrollTo with behavior 'smooth' on root.
-dom/events/scrolling/scrollend-event-fired-for-programmatic-scroll.html?include=root-scrollBy-auto: Tests scrollend event for calling scrollBy with behavior 'auto' on root.
-dom/events/scrolling/scrollend-event-fired-for-programmatic-scroll.html?include=root-scrollBy-smooth: Tests scrollend event for calling scrollBy with behavior 'smooth' on root.
-dom/events/scrolling/scrollend-event-fired-for-scroll-attr-change.html?include=subframe-scrollTop-smooth: Tests scrollend event for [scrollTop] behavior:'smooth' on subframe.
-dom/events/scrolling/scrollend-event-fired-for-scroll-attr-change.html?include=subframe-scrollLeft-smooth: Tests scrollend event for [scrollLeft] behavior:'smooth' on subframe.
-dom/events/scrolling/scrollend-event-fired-for-scroll-attr-change.html?include=root-scrollTop-smooth: Tests scrollend event for [scrollTop] behavior:'smooth' on root.
-dom/events/scrolling/scrollend-event-fired-for-scroll-attr-change.html?include=root-scrollLeft-smooth: Tests scrollend event for [scrollLeft] behavior:'smooth' on root.
-dom/events/scrolling/scrollend-event-fired-for-scroll-attr-change.html?include=subframe-scrollTop-auto: Tests scrollend event for [scrollTop] behavior:'auto' on subframe.
-dom/events/scrolling/scrollend-event-fired-for-scroll-attr-change.html?include=subframe-scrollLeft-auto: Tests scrollend event for [scrollLeft] behavior:'auto' on subframe.
-dom/events/scrolling/scrollend-event-fired-for-scroll-attr-change.html?include=root-scrollTop-auto: Tests scrollend event for [scrollTop] behavior:'auto' on root.
-dom/events/scrolling/scrollend-event-fired-for-scroll-attr-change.html?include=root-scrollLeft-auto: Tests scrollend event for [scrollLeft] behavior:'auto' on root.
-dom/events/scrolling/scrollend-event-fired-for-scrollIntoView.html?include=subframe-inline-end-block-end-behavior-auto: Tests scrollend event for scrollIntoView with behavior 'auto' on subframe.
-dom/events/scrolling/scrollend-event-fired-for-scrollIntoView.html?include=subframe-inline-start-block-start-behavior-smooth: Tests scrollend event for scrollIntoView with behavior 'smooth' on subframe.
-dom/events/scrolling/scrollend-event-fired-for-scrollIntoView.html?include=root-inline-end-block-end-behavior-auto: Tests scrollend event for scrollIntoView with behavior 'auto' on root.
-dom/events/scrolling/scrollend-event-fired-for-scrollIntoView.html?include=root-inline-start-block-start-behavior-smooth: Tests scrollend event for scrollIntoView with behavior 'smooth' on root.
-dom/events/scrolling/scrollend-event-fired-for-scrollIntoView.html?include=nested-scrollIntoView
 dom/events/scrolling/scrollend-event-fired-to-document.html
 dom/events/scrolling/scrollend-event-fired-to-element-with-overscroll-behavior.html: Tests that the scroll is not propagated beyond div with non-auto overscroll-behavior.
-dom/events/scrolling/scrollend-event-fired-to-window.html
+dom/events/scrolling/scrollend-event-fired-to-window.html: testing, vertical
 dom/events/scrolling/scrollend-event-fires-for-repeat-key-ending-after-scroll-container-end-is-reached.html: scrollend event is fired after repeated Page Down key presses reach the end of the scroll region.
 dom/events/scrolling/scrollend-event-fires-on-visual-viewport.html
 dom/events/scrolling/scrollend-event-fires-to-iframe-window.html
 dom/events/scrolling/scrollend-event-for-user-scroll.html
-dom/events/scrolling/scrollend-event-handler-content-attributes.html
-dom/events/scrolling/scrollend-event-not-fired-after-removing-scroller.tentative.html
+dom/events/scrolling/scrollend-event-not-fired-after-removing-scroller.tentative.html: No scrollend is received after removing parent div
+dom/events/scrolling/scrollend-event-not-fired-after-removing-scroller.tentative.html: No scrollend is received after removing scrolling element
 dom/events/scrolling/scrollend-event-not-fired-on-no-scroll.html
 dom/events/scrolling/scrollend-fires-to-text-input.html
 dom/events/scrolling/scrollend-with-snap-on-fractional-offset.html: snap to fractional offset fires scrollend exactly once.
