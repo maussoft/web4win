@@ -151,6 +151,21 @@ func MatchesSelector(n *html.Node, text string, env SelectorEnv) (bool, error) {
 	return matchAny(list, n), nil
 }
 
+// Closest returns the nearest inclusive ancestor element of n that matches
+// the selector list, whose :scope is n, or nil.
+func Closest(n *html.Node, text string, env SelectorEnv) (*html.Node, error) {
+	list, err := compileSelectors(text, n, env)
+	if err != nil {
+		return nil, err
+	}
+	for x := n; x != nil && x.Type == html.ElementNode; x = x.Parent {
+		if matchAny(list, x) {
+			return x, nil
+		}
+	}
+	return nil, nil
+}
+
 // ValidSelector reports whether text is a selector list that scripts can
 // query.
 func ValidSelector(text string) bool {

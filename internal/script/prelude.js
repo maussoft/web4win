@@ -2425,8 +2425,7 @@
     }
     closest(s) {
       needArgs(arguments, 1);
-      for (let n = this; n && n.nodeType === 1; n = n.parentNode) if (n.matches(s)) return n;
-      return null;
+      return N.closest(this[H], String(s));
     }
     get nextElementSibling() {
       return elementSibling(this, true);

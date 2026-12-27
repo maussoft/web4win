@@ -555,6 +555,16 @@ func (p *Page) install() {
 		}
 		return vm.NewArray(out...)
 	})
+	set("closest", func(c goja.FunctionCall) goja.Value {
+		found, err := engine.Closest(must(c, 0), str(c, 1), p.selectorEnv(must(c, 0)))
+		if err != nil {
+			panic(domError(vm, "SyntaxError", "'"+str(c, 1)+"' is not a valid selector"))
+		}
+		if found == nil {
+			return goja.Null()
+		}
+		return wrap(found)
+	})
 	set("matches", func(c goja.FunctionCall) goja.Value {
 		ok, err := engine.MatchesSelector(must(c, 0), str(c, 1), p.selectorEnv(must(c, 0)))
 		if err != nil {
