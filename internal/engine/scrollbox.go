@@ -146,12 +146,10 @@ func contentFrame(b *Box) *Box {
 func scrollRange(b *Box, pageMap affine) (lo, hi Point, lin affine) {
 	outer := pageMap.then(frameToPage(frameOf(b)))
 	inner := pageMap.then(frameToPage(contentFrame(b)))
-	pad := mapRect(outer, b.paddingBox())
-	ext, ok := flowExtent(b)
+	pad, ext, ok := scrollOverflow(b, outer, inner, Point{})
 	if !ok {
 		return Point{}, Point{}, linearPart(inner)
 	}
-	ext = mapRect(inner, ext).Union(pad)
 	right, bottom := scrollOrigin(b)
 	c := b.st.OvClip
 	if c.X != "" && c.X != "clip" {
@@ -173,14 +171,13 @@ func scrollRange(b *Box, pageMap affine) (lo, hi Point, lin affine) {
 
 // scrollArea returns the size of the scrolling area of box b, its padding
 // box with what overflows it on the sides away from its scroll origin, in
-// device pixels; at is where it is scrolled to, which moved its content.
+// device pixels, after the layout put the boxes on the page; at is where
+// it is scrolled to, which moved its content.
 func scrollArea(b *Box, at Point) (w, h float64) {
-	pad := b.paddingBox()
-	ext, ok := flowExtent(b)
-	if !ok || b.fr != nil {
+	pad, ext, ok := scrollOverflow(b, identity, identity, at)
+	if !ok {
 		return pad.W, pad.H
 	}
-	ext = ext.Translate(at.X, at.Y).Union(pad)
 	right, bottom := scrollOrigin(b)
 	w, h = ext.Right()-pad.X, ext.Bottom()-pad.Y
 	if right {
@@ -192,11 +189,49 @@ func scrollArea(b *Box, at Point) (w, h float64) {
 	return w, h
 }
 
+// scrollOverflow returns the padding box of b and its scrollable overflow
+// around it, on the page that outer maps the frame of b onto and inner
+// the frame of its content: the boxes in it, and the margin boxes of the
+// boxes in its flow with its padding on their sides away from its scroll
+// origin. at is where its content was moved to by scrolling. It is false
+// when b holds nothing.
+func scrollOverflow(b *Box, outer, inner affine, at Point) (pad, ext Rect, ok bool) {
+	pad = mapRect(outer, b.paddingBox())
+	ext, ok = contentExtent(b)
+	if !ok {
+		return pad, pad, false
+	}
+	ext = mapRect(inner, ext).Translate(at.X, at.Y).Union(pad)
+	flow, have := flowExtent(b)
+	if !have {
+		return pad, ext, true
+	}
+	flow = mapRect(inner, flow).Translate(at.X, at.Y)
+	p := physicalSides(linearPart(outer), b.p)
+	right, bottom := scrollOrigin(b)
+	if right {
+		flow.X -= p[3]
+		flow.W += p[3]
+	} else {
+		flow.W += p[1]
+	}
+	if bottom {
+		flow.Y -= p[0]
+		flow.H += p[0]
+	} else {
+		flow.H += p[2]
+	}
+	return pad, ext.Union(flow), true
+}
+
 // scrollOrigin tells whether the scroll origin of box b is at its right
 // and at its bottom, where its content starts: by its direction and
 // writing mode, and the directions of a flex container.
 func scrollOrigin(b *Box) (right, bottom bool) {
 	st := b.st
+	if b.pst != nil {
+		st = b.pst
+	}
 	rtl := st.Direction == "rtl"
 	vertical := st.WritingMode != ""
 	if vertical {
@@ -226,16 +261,18 @@ func scrollOrigin(b *Box) (right, bottom bool) {
 	return right, bottom
 }
 
-// flowExtent returns the box around the content of b that scrolls, in
-// its content frame: the boxes in it, and the margin boxes of the boxes
-// in its flow with its padding at their end sides.
+// flowExtent returns the box around the boxes in the flow of b, in its
+// content frame: its lines and the margin boxes of its blocks.
 func flowExtent(b *Box) (Rect, bool) {
-	ext, ok := contentExtent(b)
-	if !ok {
-		return ext, false
-	}
 	var flow Rect
 	have := false
+	add := func(r Rect) {
+		if !have {
+			flow, have = r, true
+		} else {
+			flow = flow.Union(r)
+		}
+	}
 	for _, ln := range b.lines {
 		r := Rect{X: b.x, Y: ln.y, H: ln.h}
 		for _, f := range ln.frags {
@@ -244,45 +281,22 @@ func flowExtent(b *Box) (Rect, bool) {
 		if b.lineT != nil {
 			r = mapRect(*b.lineT, r)
 		}
-		if !have {
-			flow, have = r, true
-		} else {
-			flow = flow.Union(r)
-		}
+		add(r)
 	}
+	bfc := b.establishesBFC()
 	for _, k := range b.kids {
 		if k.clamped || k.kind == kText || k.kind == kInline || k.st.Position == "absolute" || k.st.Position == "fixed" || renderedLegend(b, k) {
 			continue
 		}
 		r := k.marginBox()
-		if !b.establishesBFC() {
+		if !bfc {
 			// Its margins may collapse through b: those of its blocks
 			// are not part of what b holds.
 			r.Y, r.H = k.borderBox().Y, k.borderBox().H
 		}
-		if !have {
-			flow, have = r, true
-		} else {
-			flow = flow.Union(r)
-		}
+		add(r)
 	}
-	if !have {
-		return ext, true
-	}
-	right, bottom := scrollOrigin(b)
-	if right {
-		flow.X -= b.p[3]
-		flow.W += b.p[3]
-	} else {
-		flow.W += b.p[1]
-	}
-	if bottom {
-		flow.Y -= b.p[0]
-		flow.H += b.p[0]
-	} else {
-		flow.H += b.p[2]
-	}
-	return ext.Union(flow), true
+	return flow, have
 }
 
 // contentExtent returns the box around the content of scroll container
