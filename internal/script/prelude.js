@@ -2092,7 +2092,7 @@
     set value(v) {
       const st = this[AS];
       st.value = String(v);
-      if (this.ownerElement) N.setAttrNS(st.el[H], st.ns || '', this.name, st.value, true);
+      if (this.ownerElement) N.setAttrNS(st.el[H], st.ns || '', st.local, st.value, true, st.prefix || '');
     }
     get nodeValue() {
       return this.value;
@@ -2336,7 +2336,7 @@
       const old = this.getAttributeNodeNS(st.ns, st.local);
       if (old === attr) return attr;
       if (old) detachAttr(this, st.ns, st.local, old.value);
-      N.setAttrNS(this[H], st.ns || '', st.prefix ? st.prefix + ':' + st.local : st.local, st.value, true);
+      N.setAttrNS(this[H], st.ns || '', st.local, st.value, true, st.prefix || '');
       st.el = this;
       attrCache(this).set((st.ns || '') + ' ' + st.local, attr);
       return old;
@@ -7520,6 +7520,7 @@
       }
       if (N.type(h(n)) === 9) throw new DOMException('a document cannot be adopted', 'NotSupportedError');
       if (n instanceof ShadowRoot) throw new DOMException('a shadow root cannot be adopted', 'HierarchyRequestError');
+      if (n.parentNode) n.parentNode.removeChild(n); // also in the same document
       return adopt(n, this);
     });
     def(DocumentType.prototype, 'publicId', function () {

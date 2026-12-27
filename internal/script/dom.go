@@ -144,7 +144,8 @@ func (p *Page) install() {
 	})
 	set("setAttrNS", func(c goja.FunctionCall) goja.Value {
 		// The namespace, qualified name and value; the name is checked
-		// unless a fourth argument is true.
+		// unless a fourth argument is true, when the name is the local
+		// name and a fifth argument the prefix, as of an Attr.
 		x, uri, qname, v := must(c, 0), str(c, 1), str(c, 2), str(c, 3)
 		var ns *string
 		if uri != "" {
@@ -152,10 +153,7 @@ func (p *Page) install() {
 		}
 		prefix, local := qname, qname
 		if c.Argument(4).ToBoolean() {
-			prefix = ""
-			if i := strings.IndexByte(qname, ':'); i >= 0 {
-				prefix, local = qname[:i], qname[i+1:]
-			}
+			prefix = str(c, 5)
 		} else {
 			prefix, local = qualifiedName(vm, ns, qname, true)
 		}
