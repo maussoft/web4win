@@ -150,6 +150,7 @@ type Page struct {
 	// made, and those whose async was set. The scripts that scripts put in
 	// the document that run in order, as soon as they can.
 	notForceAsync map[*html.Node]bool
+	readyState    string // of the document, see setReadyState
 	inOrder       []*scriptJob
 	// The parser of the document while it parses, the script elements
 	// that the parser made, which only it runs, and how many external
@@ -192,7 +193,7 @@ var limit = 10 * time.Second
 
 // New makes the scripts of a document. They run with Start.
 func New(doc *engine.Document, host Host, client *fetch.Client) *Page {
-	p := &Page{doc: doc, host: host, client: client, vm: goja.New(), wrappers: map[*html.Node]*goja.Object{}, contents: map[*html.Node]*html.Node{}, started: map[*html.Node]bool{}, ignoreWrites: map[*html.Node]int{}, throwOnWrite: map[*html.Node]int{}, timers: map[int]*time.Timer{}, done: make(chan struct{}), namesStale: true}
+	p := &Page{doc: doc, host: host, client: client, vm: goja.New(), wrappers: map[*html.Node]*goja.Object{}, contents: map[*html.Node]*html.Node{}, started: map[*html.Node]bool{}, readyState: "loading", ignoreWrites: map[*html.Node]int{}, throwOnWrite: map[*html.Node]int{}, timers: map[int]*time.Timer{}, done: make(chan struct{}), namesStale: true}
 	p.vm.SetFieldNameMapper(goja.UncapFieldNameMapper())
 	p.vm.SetMaxCallStackSize(2000)
 	p.install()

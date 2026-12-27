@@ -124,6 +124,10 @@ func (p *Page) fire(typ string, win bool) {
 }
 
 func (p *Page) setReadyState(s string) {
+	if s == p.readyState {
+		return // it fires readystatechange only when it changes
+	}
+	p.readyState = s
 	p.vm.Set("__readyState", s)
 }
 
