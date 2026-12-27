@@ -425,6 +425,7 @@ func (tc wptScriptTest) run(base string) (res *wptResult, err error) {
 // tests, the substitutions of .sub files for this server, and the report
 // of the harness to the runner.
 func wptHandler(root string) http.Handler {
+	wptRoot = root
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p := pathpkg.Clean("/" + r.URL.Path)
 		if p == "/resources/WebIDLParser.js" {
@@ -481,6 +482,10 @@ func wptHandler(root string) http.Handler {
 		w.Write(b)
 	})
 }
+
+// wptRoot is the checkout that the server serves, for the handlers of
+// wptPy that read files.
+var wptRoot string
 
 // wptPy stands in for the .py handlers of the server of the test suite
 // that the tests here use: small ones, written again in Go.

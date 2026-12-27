@@ -1,0 +1,705 @@
+# The testharness.js tests of html/semantics/scripting-1/the-script-element in the Web Platform Tests that fail, see runWPT.
+html/semantics/scripting-1/the-script-element/async_001.htm: Async property on a dynamically-created script is true by default
+html/semantics/scripting-1/the-script-element/async_007.htm: Ordered async script execution when script.async == false
+html/semantics/scripting-1/the-script-element/async_008.htm: Async script element execution delays the window's load event
+html/semantics/scripting-1/the-script-element/async_010.htm: Removing an async script before execution
+html/semantics/scripting-1/the-script-element/async_011.htm: An empty parser-inserted script element should return async=true
+html/semantics/scripting-1/the-script-element/attr-script-fetchpriority.html
+html/semantics/scripting-1/the-script-element/css-module/charset-2.html
+html/semantics/scripting-1/the-script-element/css-module/charset-bom.html
+html/semantics/scripting-1/the-script-element/css-module/charset.html
+html/semantics/scripting-1/the-script-element/css-module/content-type-checking.html: text/css
+html/semantics/scripting-1/the-script-element/css-module/content-type-checking.html: text/css;boundary=something
+html/semantics/scripting-1/the-script-element/css-module/content-type-checking.html: text/css;foo=bar
+html/semantics/scripting-1/the-script-element/css-module/content-type-checking.html: application/javascript
+html/semantics/scripting-1/the-script-element/css-module/cors-crossorigin-requests.html
+html/semantics/scripting-1/the-script-element/css-module/credentials.sub.html: CSS Modules should be loaded with or without the credentials based on the same-origin-ness and the crossOrigin attribute
+html/semantics/scripting-1/the-script-element/css-module/css-module-parse-error.html
+html/semantics/scripting-1/the-script-element/css-module/css-module-worker-test.html
+html/semantics/scripting-1/the-script-element/css-module/import-css-module-basic.html
+html/semantics/scripting-1/the-script-element/css-module/import-css-module-dynamic.html: Load a CSS module with dynamic import()
+html/semantics/scripting-1/the-script-element/css-module/integrity.html: The integrity attribute must be verified on the top-level of a module loading a CSS module and allow it to execute when it matches
+html/semantics/scripting-1/the-script-element/css-module/load-error-events.html: inline, 200, parser-inserted
+html/semantics/scripting-1/the-script-element/css-module/load-error-events.html: src, 200, parser-inserted
+html/semantics/scripting-1/the-script-element/css-module/load-error-events.html: src, 200, not parser-inserted
+html/semantics/scripting-1/the-script-element/css-module/load-error-events.html: inline, 200, not parser-inserted
+html/semantics/scripting-1/the-script-element/css-module/redirect-relative-urls.html: A relative URL in a dynamically imported CSS module resolves against the URL the request was redirected to
+html/semantics/scripting-1/the-script-element/css-module/redirect.html
+html/semantics/scripting-1/the-script-element/css-module/referrer-policies.sub.html
+html/semantics/scripting-1/the-script-element/css-module/relative-urls.html
+html/semantics/scripting-1/the-script-element/css-module/repeated-import.html
+html/semantics/scripting-1/the-script-element/data-url.html: Test data URL and scripts errors
+html/semantics/scripting-1/the-script-element/execution-timing/018.html:  scheduler: DOM added scripts and doc.write
+html/semantics/scripting-1/the-script-element/execution-timing/028.html:  scheduler: javascript: URL
+html/semantics/scripting-1/the-script-element/execution-timing/040.html:  scheduler: IFRAMEs added with DOM (innerHTML), javascript: URL
+html/semantics/scripting-1/the-script-element/execution-timing/046.html:  scheduler: no readystatechange events when adding external scripts
+html/semantics/scripting-1/the-script-element/execution-timing/047.html:  scheduler: adding and removing external script
+html/semantics/scripting-1/the-script-element/execution-timing/049.html:  scheduler: adding external script but removeAttribute( src ) before it runs
+html/semantics/scripting-1/the-script-element/execution-timing/053.html:  scheduler: adding external script that removes itself from document when loading
+html/semantics/scripting-1/the-script-element/execution-timing/070.html
+html/semantics/scripting-1/the-script-element/execution-timing/073.html:  scheduler: document.write into IFRAME a script that creates new external script in parent
+html/semantics/scripting-1/the-script-element/execution-timing/076.html:  scheduler: adding and removing external and inline scripts
+html/semantics/scripting-1/the-script-element/execution-timing/077.html:  adding several types of scripts through the DOM and removing some of them confuses scheduler
+html/semantics/scripting-1/the-script-element/execution-timing/079.html:  setting location to javascript URL from event handler
+html/semantics/scripting-1/the-script-element/execution-timing/082.html:  scheduler: multiple slow loading external scripts added with DOM (appendChild)
+html/semantics/scripting-1/the-script-element/execution-timing/083.html:  scheduler: event listener defined by script in a document in history
+html/semantics/scripting-1/the-script-element/execution-timing/084.html:  scheduler: event listener defined by script in a removed IFRAME
+html/semantics/scripting-1/the-script-element/execution-timing/085.html:  scheduler: async script and slow-loading defer script
+html/semantics/scripting-1/the-script-element/execution-timing/086.html:  scheduler: async script and slow-loading async script
+html/semantics/scripting-1/the-script-element/execution-timing/088.html:  scheduler: multiple scripts with defer and async attributes
+html/semantics/scripting-1/the-script-element/execution-timing/091.html:  scheduler: force-async off on non-parser-inserted script
+html/semantics/scripting-1/the-script-element/execution-timing/092.html:  scheduler: defer script and slow-loading non-async external script
+html/semantics/scripting-1/the-script-element/execution-timing/095.html:  scheduler: slow-loading script added from defer blocking load event
+html/semantics/scripting-1/the-script-element/execution-timing/097.html:  scheduler: slow-loading async script added from document.write
+html/semantics/scripting-1/the-script-element/execution-timing/099.html:  scheduler: defer adding iframe containing script
+html/semantics/scripting-1/the-script-element/execution-timing/102.html
+html/semantics/scripting-1/the-script-element/execution-timing/103.html:  scheduler: removing defer attribute at runtime
+html/semantics/scripting-1/the-script-element/execution-timing/105.html:  scheduler: adding async attribute at runtime
+html/semantics/scripting-1/the-script-element/execution-timing/108.html:  scheduler: javascript URL in iframe
+html/semantics/scripting-1/the-script-element/execution-timing/109.html:  scheduler: javascript URL in iframe, src set via DOM
+html/semantics/scripting-1/the-script-element/execution-timing/111.html:  scheduler: removing async attribute at runtime
+html/semantics/scripting-1/the-script-element/execution-timing/112.html:  scheduler: removing async attribute at runtime, script also has defer attribute
+html/semantics/scripting-1/the-script-element/execution-timing/118.html: scheduler: external script created with createContextualFragment
+html/semantics/scripting-1/the-script-element/execution-timing/119.html: scheduler: external defer script created with createContextualFragment
+html/semantics/scripting-1/the-script-element/execution-timing/120.html
+html/semantics/scripting-1/the-script-element/execution-timing/122.html
+html/semantics/scripting-1/the-script-element/execution-timing/123.html: scheduler: altering the type attribute and adding/removing external script with async=false
+html/semantics/scripting-1/the-script-element/execution-timing/125.html: scheduler: altering the type attribute and changing script data external script
+html/semantics/scripting-1/the-script-element/execution-timing/126.html: scheduler: altering the type attribute and changing script data external script async=false
+html/semantics/scripting-1/the-script-element/execution-timing/130.html: scheduler: appending external script element to script
+html/semantics/scripting-1/the-script-element/execution-timing/131.html: scheduler: inline svg script
+html/semantics/scripting-1/the-script-element/execution-timing/132.html: scheduler: external svg script
+html/semantics/scripting-1/the-script-element/execution-timing/133.html: scheduler: inline HTML script added by SVG script
+html/semantics/scripting-1/the-script-element/execution-timing/134.html: scheduler: external HTML script added by SVG script
+html/semantics/scripting-1/the-script-element/execution-timing/135.html: scheduler: external SVG script added by SVG script
+html/semantics/scripting-1/the-script-element/execution-timing/136.html: scheduler: DOM added external SVG script, force-async?
+html/semantics/scripting-1/the-script-element/execution-timing/138.html: scheduler: SVG script nested inlines
+html/semantics/scripting-1/the-script-element/execution-timing/139.html: scheduler: SVG script nested external in inline
+html/semantics/scripting-1/the-script-element/execution-timing/140.html: scheduler: SVG script nested inline in external
+html/semantics/scripting-1/the-script-element/execution-timing/141.html: scheduler: SVG inline script that document.writes inline script
+html/semantics/scripting-1/the-script-element/execution-timing/142.html: scheduler: SVG inline script that document.writes external script
+html/semantics/scripting-1/the-script-element/execution-timing/143.html: scheduler: SVG nested inline script that document.writes inline script
+html/semantics/scripting-1/the-script-element/execution-timing/144.html: scheduler: SVG inline script changing the type attribute
+html/semantics/scripting-1/the-script-element/execution-timing/145.html: scheduler: SVG inline script adding text to empty script
+html/semantics/scripting-1/the-script-element/execution-timing/146-href.html: scheduler: SVG script adding src attribute
+html/semantics/scripting-1/the-script-element/execution-timing/149.html: for='window' event='load' parser inserted does not execute
+html/semantics/scripting-1/the-script-element/execution-timing/149.html: for='window' event='onpageshow' parser inserted does not execute
+html/semantics/scripting-1/the-script-element/execution-timing/149.html: for='document' event='onload' parser inserted does not execute
+html/semantics/scripting-1/the-script-element/execution-timing/149.html: for='window' event='load' dom inserted does not execute
+html/semantics/scripting-1/the-script-element/execution-timing/149.html: for='window' event='onpageshow' dom inserted does not execute
+html/semantics/scripting-1/the-script-element/execution-timing/149.html: for='document' event='onload' dom inserted does not execute
+html/semantics/scripting-1/the-script-element/execution-timing/non-external-no-import.html: Module scripts with no imports always execute asynchronously
+html/semantics/scripting-1/the-script-element/fetch-src/empty-set-while-connected.html
+html/semantics/scripting-1/the-script-element/fetch-src/empty-with-base.html
+html/semantics/scripting-1/the-script-element/fetch-src/empty.html
+html/semantics/scripting-1/the-script-element/fetch-src/failure.html: Script src with an invalid URL
+html/semantics/scripting-1/the-script-element/fetch-src/whitespace-with-base-module.html
+html/semantics/scripting-1/the-script-element/fetch-src/whitespace-with-base.html: Script src with only ASCII whitespace resolves to the base URL
+html/semantics/scripting-1/the-script-element/import-attributes/dynamic-import-with-attributes-argument.any.html: Dynamic import with an unsupported import attribute should fail
+html/semantics/scripting-1/the-script-element/import-attributes/dynamic-import-with-attributes-argument.any.html: Dynamic import with an unsupported type attribute should fail
+html/semantics/scripting-1/the-script-element/import-attributes/invalid-import-errors-order.html: Test that the errors order for invalid import declarations is specifier, then attribute key, and then type attribute value.
+html/semantics/scripting-1/the-script-element/import-attributes/invalid-type-attribute-error.html: Test that invalid module type attribute leads to TypeError on window.
+html/semantics/scripting-1/the-script-element/import-attributes/unsupported-attribute.html: Test that invalid module attribute leads to SyntaxError on window.
+html/semantics/scripting-1/the-script-element/json-module/charset-bom.any.html: UTF-16BE BOM should result in parse error in JSON module script
+html/semantics/scripting-1/the-script-element/json-module/charset-bom.any.html: UTF-16LE BOM should result in parse error in JSON module script
+html/semantics/scripting-1/the-script-element/json-module/charset.html: JSON module should be loaded as utf-8 when charset=shift-jis is specified
+html/semantics/scripting-1/the-script-element/json-module/charset.html: JSON module should be loaded as utf-8 when charset=windows-1252 is specified
+html/semantics/scripting-1/the-script-element/json-module/cors-crossorigin-requests.html
+html/semantics/scripting-1/the-script-element/json-module/credentials.sub.html: JSON Modules should be loaded with or without the credentials based on the same-origin-ness and the crossOrigin attribute
+html/semantics/scripting-1/the-script-element/json-module/http-accept-header.sub.html
+html/semantics/scripting-1/the-script-element/json-module/integrity.html: The integrity attribute must be verified on the top-level of a module loading a JSON module and not allow it to execute when there's a mismatch
+html/semantics/scripting-1/the-script-element/json-module/invalid-content-type.any.html
+html/semantics/scripting-1/the-script-element/json-module/json-module-service-worker-test.https.html
+html/semantics/scripting-1/the-script-element/json-module/parse-error-location.tentative.html: JSON modules: parse error file location
+html/semantics/scripting-1/the-script-element/json-module/referrer-policies.sub.html
+html/semantics/scripting-1/the-script-element/json-module/repeated-imports.any.html
+html/semantics/scripting-1/the-script-element/json-module/valid-content-type.html: text/json;boundary=something
+html/semantics/scripting-1/the-script-element/json-module/valid-content-type.html: text/json;foo=bar
+html/semantics/scripting-1/the-script-element/json-module/valid-content-type.html: text/json;+json
+html/semantics/scripting-1/the-script-element/microtasks/checkpoint-after-window-onerror-module.html
+html/semantics/scripting-1/the-script-element/microtasks/checkpoint-after-window-onerror.html: Promise resolved during event handlers other than error
+html/semantics/scripting-1/the-script-element/microtasks/checkpoint-after-workerglobalscope-onerror-module.html
+html/semantics/scripting-1/the-script-element/microtasks/checkpoint-after-workerglobalscope-onerror.html
+html/semantics/scripting-1/the-script-element/microtasks/evaluation-order-1.html: Classic script queueing a microtask then throwing an exception
+html/semantics/scripting-1/the-script-element/microtasks/evaluation-order-1.html: Module script queueing a microtask then throwing an exception
+html/semantics/scripting-1/the-script-element/microtasks/evaluation-order-2.html: Module script queueing a microtask then throwing an exception
+html/semantics/scripting-1/the-script-element/microtasks/evaluation-order-4.html
+html/semantics/scripting-1/the-script-element/module/charset-01.html: UTF-8 module script with wrong charset in Content-Type
+html/semantics/scripting-1/the-script-element/module/charset-01.html: Non-UTF-8 module script with charset in Content-Type
+html/semantics/scripting-1/the-script-element/module/charset-02.html: UTF-16 module script with UTF-16BE BOM
+html/semantics/scripting-1/the-script-element/module/charset-02.html: UTF-16 module script with UTF-16LE BOM
+html/semantics/scripting-1/the-script-element/module/charset-03.html: UTF-8 imported module script with wrong charset in Content-Type
+html/semantics/scripting-1/the-script-element/module/charset-03.html: Non-UTF-8 imported module script with charset in Content-Type
+html/semantics/scripting-1/the-script-element/module/choice-of-error-1.html: Parse errors in different files should be reported depending on different roots
+html/semantics/scripting-1/the-script-element/module/choice-of-error-2.html: Instantiation errors in different files should be reported depending on different roots
+html/semantics/scripting-1/the-script-element/module/choice-of-error-3.html: Evaluation errors are cached in intermediate module scripts
+html/semantics/scripting-1/the-script-element/module/compilation-error-1.html: Test that syntax errors lead to SyntaxError events on window, and that exceptions are remembered.
+html/semantics/scripting-1/the-script-element/module/compilation-error-2.html: Test that syntax errors lead to SyntaxError events on window, and that exceptions are remembered.
+html/semantics/scripting-1/the-script-element/module/concurrent-failed-imports.html
+html/semantics/scripting-1/the-script-element/module/credentials.sub.html: Modules should be loaded with or without the credentials based on the same-origin-ness and the crossOrigin attribute
+html/semantics/scripting-1/the-script-element/module/crossorigin.html
+html/semantics/scripting-1/the-script-element/module/dynamic-import/alpha/base-url-worker-importScripts.html
+html/semantics/scripting-1/the-script-element/module/dynamic-import/alpha/base-url-worker.sub.html
+html/semantics/scripting-1/the-script-element/module/dynamic-import/alpha/base-url.sub.html
+html/semantics/scripting-1/the-script-element/module/dynamic-import/basic-deferred-evaluation.tentative.html
+html/semantics/scripting-1/the-script-element/module/dynamic-import/blob-url-workers.window.html
+html/semantics/scripting-1/the-script-element/module/dynamic-import/blob-url.any.html: Blob URLs are supported in dynamic imports
+html/semantics/scripting-1/the-script-element/module/dynamic-import/blob-url.any.html: Identical blob URLs resolve to the same module
+html/semantics/scripting-1/the-script-element/module/dynamic-import/blob-url.any.html: Different blob URLs pointing to the same blob resolve to different modules
+html/semantics/scripting-1/the-script-element/module/dynamic-import/blob-url.any.html: A revoked blob URL will resolve if it's already in the module graph
+html/semantics/scripting-1/the-script-element/module/dynamic-import/blob-url.any.html: Revoking a blob URL immediately after calling import will not fail
+html/semantics/scripting-1/the-script-element/module/dynamic-import/code-cache-base-url.html
+html/semantics/scripting-1/the-script-element/module/dynamic-import/code-cache-nonce.html
+html/semantics/scripting-1/the-script-element/module/dynamic-import/concurrent-failed-imports.any.html
+html/semantics/scripting-1/the-script-element/module/dynamic-import/cyclic-tla-defer-eval.tentative.html
+html/semantics/scripting-1/the-script-element/module/dynamic-import/delay-load-event.html: Dynamic imports don't delay the load event.
+html/semantics/scripting-1/the-script-element/module/dynamic-import/dynamic-imports-credentials-setTimeout.sub.html
+html/semantics/scripting-1/the-script-element/module/dynamic-import/dynamic-imports-credentials.sub.html
+html/semantics/scripting-1/the-script-element/module/dynamic-import/dynamic-imports-script-error.html: import() must reject when there is a parse error
+html/semantics/scripting-1/the-script-element/module/dynamic-import/dynamic-imports-script-error.html: import() must reject with the same error object for each import when there is a parse error
+html/semantics/scripting-1/the-script-element/module/dynamic-import/dynamic-imports-script-error.html: import() must reject with the same error object for each import when there is a bad module specifier in a dependency
+html/semantics/scripting-1/the-script-element/module/dynamic-import/dynamic-imports-script-error.html: import() must reject when there is a instantiation error
+html/semantics/scripting-1/the-script-element/module/dynamic-import/dynamic-imports-script-error.html: import() must reject with different error objects for each import when there is a instantiation error
+html/semantics/scripting-1/the-script-element/module/dynamic-import/inline-event-handler.html
+html/semantics/scripting-1/the-script-element/module/dynamic-import/microtasks/with-import-assertions.any.html: import() should not drain the microtask queue if it fails while validating the 'type' attribute
+html/semantics/scripting-1/the-script-element/module/dynamic-import/repeated-imports.any.html: An import should succeed even if the same specifier/type attribute pair previously failed due to a MIME type mismatch
+html/semantics/scripting-1/the-script-element/module/dynamic-import/repeated-imports.any.html: An import should succeed even if the same specifier/type pair previously failed due to a network error (e.g. 404)
+html/semantics/scripting-1/the-script-element/module/dynamic-import/shared-dependency-repeated-import.https.html: Module shared dependency import
+html/semantics/scripting-1/the-script-element/module/dynamic-import/string-compilation-base-url-external-classic.html
+html/semantics/scripting-1/the-script-element/module/dynamic-import/string-compilation-base-url-external-module.html
+html/semantics/scripting-1/the-script-element/module/dynamic-import/string-compilation-base-url-inline-classic.html
+html/semantics/scripting-1/the-script-element/module/dynamic-import/string-compilation-base-url-inline-module.html
+html/semantics/scripting-1/the-script-element/module/dynamic-import/string-compilation-classic.html
+html/semantics/scripting-1/the-script-element/module/dynamic-import/string-compilation-module.html
+html/semantics/scripting-1/the-script-element/module/dynamic-import/string-compilation-nonce-classic.html
+html/semantics/scripting-1/the-script-element/module/dynamic-import/string-compilation-nonce-module.html
+html/semantics/scripting-1/the-script-element/module/dynamic-import/string-compilation-of-promise-result.html
+html/semantics/scripting-1/the-script-element/module/dynamic-import/string-compilation-other-document.html
+html/semantics/scripting-1/the-script-element/module/dynamic-import/tla-deferred-evaluation.tentative.html
+html/semantics/scripting-1/the-script-element/module/dynamic-import/v8-code-cache.html
+html/semantics/scripting-1/the-script-element/module/error-type-1.html: network error has higher priority than parse error
+html/semantics/scripting-1/the-script-element/module/error-type-2.html: parse error has higher priority than instantiation error
+html/semantics/scripting-1/the-script-element/module/error-type-3.html: instantiation error has higher priority than evaluation error
+html/semantics/scripting-1/the-script-element/module/errorhandling.html: IFrame test: 'iframe_parseError_Root'
+html/semantics/scripting-1/the-script-element/module/errorhandling.html: IFrame test: 'iframe_parseError_Dependent'
+html/semantics/scripting-1/the-script-element/module/errorhandling.html: IFrame test: 'iframe_parseError_DependentMultiple'
+html/semantics/scripting-1/the-script-element/module/evaluation-error-1.html: Test that exceptions during evaluation lead to error events on window, and that exceptions are remembered.\n
+html/semantics/scripting-1/the-script-element/module/evaluation-error-2.html: Test that ill-founded cyclic dependencies cause ReferenceError during evaluation, which leads to error events on window, and that exceptions are remembered.\n
+html/semantics/scripting-1/the-script-element/module/evaluation-error-3.html: Test that exceptions during evaluation lead to error events on window, and that exceptions are remembered.\n
+html/semantics/scripting-1/the-script-element/module/evaluation-error-4.html: Test that exceptions during evaluation lead to error events on window, and that exceptions are remembered.\n
+html/semantics/scripting-1/the-script-element/module/evaluation-error-5.html
+html/semantics/scripting-1/the-script-element/module/execorder.html: Interlaced module/non-module script execution (dynamic, async-ordered)
+html/semantics/scripting-1/the-script-element/module/import-meta/import-meta-resolve-multiple-scripts.html
+html/semantics/scripting-1/the-script-element/module/import-meta/import-meta-url.html: import.meta.url at top-level module DedicatedWorker
+html/semantics/scripting-1/the-script-element/module/import-meta/import-meta-url.html: import.meta.url at top-level module SharedWorker
+html/semantics/scripting-1/the-script-element/module/inactive-context-import.html: dynamic import from inactive context should not crash
+html/semantics/scripting-1/the-script-element/module/inline-async-execorder.html: Inline async module script execution order
+html/semantics/scripting-1/the-script-element/module/inline-async-inserted-execorder.html: Inline async="" module scripts execute or throw parse errors asynchronously
+html/semantics/scripting-1/the-script-element/module/inline-async-onload.html: Inline async module script vs. onload
+html/semantics/scripting-1/the-script-element/module/instantiation-error-1.html: Test that missing exports lead to SyntaxError events on window and load events on script
+html/semantics/scripting-1/the-script-element/module/instantiation-error-2.html: Test that missing exports lead to SyntaxError events on window and load events on script
+html/semantics/scripting-1/the-script-element/module/instantiation-error-3.html: Test that unresolvable cycles lead to SyntaxError events on window and load events on script
+html/semantics/scripting-1/the-script-element/module/instantiation-error-4.html: Test that loading a graph in which a module is already errored results in an error.
+html/semantics/scripting-1/the-script-element/module/instantiation-error-5.html: Test that loading a graph in which a module is already errored results an error.
+html/semantics/scripting-1/the-script-element/module/instantiation-error-6.html: Test that ambiguous star exports lead to an instantiation error and that the correct module is blamed.
+html/semantics/scripting-1/the-script-element/module/instantiation-error-7.html: Test that ambiguous star exports lead to an instantiation error, even when discovered through a star export, and that the correct module is blamed.
+html/semantics/scripting-1/the-script-element/module/instantiation-error-8.html
+html/semantics/scripting-1/the-script-element/module/integrity.html: The integrity attribute must be verified on the top-level of a module and not allow it to execute when there's a mismatch
+html/semantics/scripting-1/the-script-element/module/module-import-referrer-base-url.html: Static imports from inline modules in a document with a base URL override
+html/semantics/scripting-1/the-script-element/module/module-import-referrer.html: Static imports from external modules
+html/semantics/scripting-1/the-script-element/module/module-import-referrer.html: Dynamic imports from external modules
+html/semantics/scripting-1/the-script-element/module/modulepreload-cross-origin-referrerpolicy.sub.html
+html/semantics/scripting-1/the-script-element/module/modulepreload-inline-referrerpolicy.html: Inline modulepreload elements should respect the referrerpolicy attribute
+html/semantics/scripting-1/the-script-element/module/modulepreload-referrer-check.html: Modulepreload should send a referrer header
+html/semantics/scripting-1/the-script-element/module/modulepreload-referrerpolicy.html
+html/semantics/scripting-1/the-script-element/module/referrer-no-referrer.sub.html
+html/semantics/scripting-1/the-script-element/module/referrer-origin-when-cross-origin.sub.html
+html/semantics/scripting-1/the-script-element/module/referrer-origin.sub.html
+html/semantics/scripting-1/the-script-element/module/referrer-policy-for-descendants.sub.html
+html/semantics/scripting-1/the-script-element/module/referrer-same-origin.sub.html
+html/semantics/scripting-1/the-script-element/module/referrer-strict-policies.sub.html
+html/semantics/scripting-1/the-script-element/module/referrer-unsafe-url.sub.html
+html/semantics/scripting-1/the-script-element/module/shared-dependency-repeated-import.https.html: Module shared dependency import
+html/semantics/scripting-1/the-script-element/module/specifier-error.html: Test that invalid module specifier leads to TypeError on window.
+html/semantics/scripting-1/the-script-element/module/top-level-await/sibling-imports-not-blocked.any.html
+html/semantics/scripting-1/the-script-element/module/type.html: type="module "
+html/semantics/scripting-1/the-script-element/module/type.html: type=" module"
+html/semantics/scripting-1/the-script-element/module/type.html: type=" module "
+html/semantics/scripting-1/the-script-element/moving-between-documents/after-prepare-createHTMLDocument-fetch-error-external-classic.html
+html/semantics/scripting-1/the-script-element/moving-between-documents/after-prepare-createHTMLDocument-fetch-error-external-module.html
+html/semantics/scripting-1/the-script-element/moving-between-documents/after-prepare-createHTMLDocument-parse-error-external-classic.html
+html/semantics/scripting-1/the-script-element/moving-between-documents/after-prepare-createHTMLDocument-parse-error-external-module.html
+html/semantics/scripting-1/the-script-element/moving-between-documents/after-prepare-createHTMLDocument-success-external-classic.html
+html/semantics/scripting-1/the-script-element/moving-between-documents/after-prepare-createHTMLDocument-success-external-module.html
+html/semantics/scripting-1/the-script-element/moving-between-documents/after-prepare-iframe-fetch-error-external-classic.html
+html/semantics/scripting-1/the-script-element/moving-between-documents/after-prepare-iframe-fetch-error-external-module.html
+html/semantics/scripting-1/the-script-element/moving-between-documents/after-prepare-iframe-parse-error-external-classic.html
+html/semantics/scripting-1/the-script-element/moving-between-documents/after-prepare-iframe-parse-error-external-module.html
+html/semantics/scripting-1/the-script-element/moving-between-documents/after-prepare-iframe-parse-error-inline-classic.html
+html/semantics/scripting-1/the-script-element/moving-between-documents/after-prepare-iframe-success-external-classic.html
+html/semantics/scripting-1/the-script-element/moving-between-documents/after-prepare-iframe-success-external-module.html
+html/semantics/scripting-1/the-script-element/moving-between-documents/after-prepare-iframe-success-inline-classic.html
+html/semantics/scripting-1/the-script-element/moving-between-documents/before-prepare-createHTMLDocument-fetch-error-external-classic.html
+html/semantics/scripting-1/the-script-element/moving-between-documents/before-prepare-createHTMLDocument-fetch-error-external-module.html
+html/semantics/scripting-1/the-script-element/moving-between-documents/before-prepare-createHTMLDocument-parse-error-external-classic.html
+html/semantics/scripting-1/the-script-element/moving-between-documents/before-prepare-createHTMLDocument-parse-error-external-module.html
+html/semantics/scripting-1/the-script-element/moving-between-documents/before-prepare-createHTMLDocument-parse-error-inline-classic.html
+html/semantics/scripting-1/the-script-element/moving-between-documents/before-prepare-createHTMLDocument-parse-error-inline-module.html
+html/semantics/scripting-1/the-script-element/moving-between-documents/before-prepare-createHTMLDocument-success-empty-src-classic.html
+html/semantics/scripting-1/the-script-element/moving-between-documents/before-prepare-createHTMLDocument-success-empty-src-module.html
+html/semantics/scripting-1/the-script-element/moving-between-documents/before-prepare-createHTMLDocument-success-external-classic.html
+html/semantics/scripting-1/the-script-element/moving-between-documents/before-prepare-createHTMLDocument-success-external-module.html
+html/semantics/scripting-1/the-script-element/moving-between-documents/before-prepare-createHTMLDocument-success-inline-classic.html
+html/semantics/scripting-1/the-script-element/moving-between-documents/before-prepare-createHTMLDocument-success-inline-module.html
+html/semantics/scripting-1/the-script-element/moving-between-documents/before-prepare-iframe-fetch-error-external-classic.html
+html/semantics/scripting-1/the-script-element/moving-between-documents/before-prepare-iframe-fetch-error-external-module.html
+html/semantics/scripting-1/the-script-element/moving-between-documents/before-prepare-iframe-parse-error-external-classic.html
+html/semantics/scripting-1/the-script-element/moving-between-documents/before-prepare-iframe-parse-error-external-module.html
+html/semantics/scripting-1/the-script-element/moving-between-documents/before-prepare-iframe-parse-error-inline-classic.html
+html/semantics/scripting-1/the-script-element/moving-between-documents/before-prepare-iframe-parse-error-inline-module.html
+html/semantics/scripting-1/the-script-element/moving-between-documents/before-prepare-iframe-success-empty-src-classic.html
+html/semantics/scripting-1/the-script-element/moving-between-documents/before-prepare-iframe-success-empty-src-module.html
+html/semantics/scripting-1/the-script-element/moving-between-documents/before-prepare-iframe-success-external-classic.html
+html/semantics/scripting-1/the-script-element/moving-between-documents/before-prepare-iframe-success-external-module.html
+html/semantics/scripting-1/the-script-element/moving-between-documents/before-prepare-iframe-success-inline-classic.html
+html/semantics/scripting-1/the-script-element/moving-between-documents/before-prepare-iframe-success-inline-module.html
+html/semantics/scripting-1/the-script-element/moving-between-documents/move-back-createHTMLDocument-fetch-error-external-classic.html
+html/semantics/scripting-1/the-script-element/moving-between-documents/move-back-createHTMLDocument-fetch-error-external-module.html
+html/semantics/scripting-1/the-script-element/moving-between-documents/move-back-createHTMLDocument-parse-error-external-classic.html
+html/semantics/scripting-1/the-script-element/moving-between-documents/move-back-createHTMLDocument-parse-error-external-module.html
+html/semantics/scripting-1/the-script-element/moving-between-documents/move-back-createHTMLDocument-success-external-classic.html
+html/semantics/scripting-1/the-script-element/moving-between-documents/move-back-createHTMLDocument-success-external-module.html
+html/semantics/scripting-1/the-script-element/moving-between-documents/move-back-iframe-fetch-error-external-classic.html
+html/semantics/scripting-1/the-script-element/moving-between-documents/move-back-iframe-fetch-error-external-module.html
+html/semantics/scripting-1/the-script-element/moving-between-documents/move-back-iframe-parse-error-external-classic.html
+html/semantics/scripting-1/the-script-element/moving-between-documents/move-back-iframe-parse-error-external-module.html
+html/semantics/scripting-1/the-script-element/moving-between-documents/move-back-iframe-parse-error-inline-classic.html
+html/semantics/scripting-1/the-script-element/moving-between-documents/move-back-iframe-success-external-classic.html
+html/semantics/scripting-1/the-script-element/moving-between-documents/move-back-iframe-success-external-module.html
+html/semantics/scripting-1/the-script-element/moving-between-documents/move-back-iframe-success-inline-classic.html
+html/semantics/scripting-1/the-script-element/moving-between-documents/ordering/delay-load-event-1.html
+html/semantics/scripting-1/the-script-element/moving-between-documents/ordering/delay-load-event-2.html
+html/semantics/scripting-1/the-script-element/moving-between-documents/ordering/in-order.html: Script elements (in-order) still block subsequent in-order scripts in the original Document after moved to another Document
+html/semantics/scripting-1/the-script-element/moving-between-documents/ordering/parser-blocking.html
+html/semantics/scripting-1/the-script-element/muted-errors.sub.html: Errors for cross-origin script should be muted
+html/semantics/scripting-1/the-script-element/muted-errors.sub.html: Errors for cross-origin script should be muted even if the script is once loaded as same-origin
+html/semantics/scripting-1/the-script-element/muted-errors.sub.html: Errors for same-origin scripts redirected to a cross-origin url and redirected back to same-origin should be muted
+html/semantics/scripting-1/the-script-element/muted-errors.sub.html: Errors for cross-origin scripts redirected to a same-origin url should be muted
+html/semantics/scripting-1/the-script-element/muted-errors.sub.html: Non-synthetic errors for same-origin scripts redirected to a cross-origin URL and redirected back to same-origin should be muted
+html/semantics/scripting-1/the-script-element/muted-errors.sub.html: Syntax error for same-origin script redirected to a cross-origin URL and redirected back to same-origin should be muted
+html/semantics/scripting-1/the-script-element/nomodule-set-on-async-classic-script.html: An asynchronously loaded classic script with noModule set to false must run
+html/semantics/scripting-1/the-script-element/promise-reject-and-remove.html
+html/semantics/scripting-1/the-script-element/remove-src-attr-prepare-a-script.html: Removing the `src` content attribute does not 'prepare' the script
+html/semantics/scripting-1/the-script-element/script-charset-01.html: Script @type: unknown parameters 3
+html/semantics/scripting-1/the-script-element/script-charset-02.html: windows-1250 script decoded using document encoding (also windows-1250)
+html/semantics/scripting-1/the-script-element/script-charset-02.html: UTF-8 script decoded using document encoding (windows-1250)
+html/semantics/scripting-1/the-script-element/script-charset-03.html: Script changing @charset
+html/semantics/scripting-1/the-script-element/script-crossorigin-network.sub.html
+html/semantics/scripting-1/the-script-element/script-crossorigin.html: HTMLScriptElement: crossOrigin IDL attribute
+html/semantics/scripting-1/the-script-element/script-error-status-fires-error.html
+html/semantics/scripting-1/the-script-element/script-for-event-xhtml.xhtml: Scripts with for and event attributes should not run.
+html/semantics/scripting-1/the-script-element/script-for-event.html: Script 0
+html/semantics/scripting-1/the-script-element/script-for-event.html: Script 1
+html/semantics/scripting-1/the-script-element/script-for-event.html: Script 2
+html/semantics/scripting-1/the-script-element/script-for-event.html: Script 3
+html/semantics/scripting-1/the-script-element/script-for-event.html: Script 4
+html/semantics/scripting-1/the-script-element/script-for-event.html: Script 5
+html/semantics/scripting-1/the-script-element/script-for-event.html: Script 6
+html/semantics/scripting-1/the-script-element/script-for-event.html: Script 7
+html/semantics/scripting-1/the-script-element/script-for-event.html: Script 8
+html/semantics/scripting-1/the-script-element/script-for-event.html: Script 9
+html/semantics/scripting-1/the-script-element/script-for-event.html: Script 10
+html/semantics/scripting-1/the-script-element/script-for-event.html: Script 11
+html/semantics/scripting-1/the-script-element/script-for-event.html: Script 14
+html/semantics/scripting-1/the-script-element/script-onerror-insertion-point-2.html: Test that the insertion point is not defined in the error event of a\n  parser-inserted script that has an unparseable URL
+html/semantics/scripting-1/the-script-element/script-referrerpolicy-idl.html: Missing/invalid/null referrerPolicy should reflect as the empty string
+html/semantics/scripting-1/the-script-element/script-supports.html
+html/semantics/scripting-1/the-script-element/script-text-modifications-csp.html: Modify inline script element's text after prepare-a-script before evaluation (CSP)
+html/semantics/scripting-1/the-script-element/script-text-modifications.html: Modify inline script element's text after prepare-a-script before evaluation
+html/semantics/scripting-1/the-script-element/script-text-xhtml.xhtml: Getter with CDATA section
+html/semantics/scripting-1/the-script-element/script-text.html: Getter
+html/semantics/scripting-1/the-script-element/script-text.html: Setter (null)
+html/semantics/scripting-1/the-script-element/script-text.html: Setter (undefined)
+html/semantics/scripting-1/the-script-element/script-type-and-language-empty.html: A script with empty type and a random language should run
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with type=" "
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="application/x-ecmascript"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="APPLICATION/X-ECMASCRIPT"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="application/x-ecmascript "
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type=" application/x-ecmascript"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="application/x-ecmascript\\t"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="\\tapplication/x-ecmascript"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="application/x-ecmascript\\n"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="\\napplication/x-ecmascript"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="application/x-ecmascript\\r"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="\\rapplication/x-ecmascript"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="application/x-ecmascript\\f"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="\\fapplication/x-ecmascript"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="text/javascript1.0"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="text/javascript1.1"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="text/javascript1.2"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="text/javascript1.3"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="text/javascript1.4"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="text/javascript1.5"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="text/x-ecmascript"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="text/x-javascript"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="TEXT/JAVASCRIPT1.0"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="TEXT/JAVASCRIPT1.1"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="TEXT/JAVASCRIPT1.2"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="TEXT/JAVASCRIPT1.3"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="TEXT/JAVASCRIPT1.4"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="TEXT/JAVASCRIPT1.5"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="TEXT/X-ECMASCRIPT"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="TEXT/X-JAVASCRIPT"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="text/javascript1.0 "
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="text/javascript1.1 "
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="text/javascript1.2 "
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="text/javascript1.3 "
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="text/javascript1.4 "
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="text/javascript1.5 "
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="text/x-ecmascript "
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="text/x-javascript "
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type=" text/javascript1.0"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type=" text/javascript1.1"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type=" text/javascript1.2"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type=" text/javascript1.3"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type=" text/javascript1.4"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type=" text/javascript1.5"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type=" text/x-ecmascript"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type=" text/x-javascript"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="text/javascript1.0\\t"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="text/javascript1.1\\t"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="text/javascript1.2\\t"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="text/javascript1.3\\t"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="text/javascript1.4\\t"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="text/javascript1.5\\t"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="text/x-ecmascript\\t"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="text/x-javascript\\t"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="\\ttext/javascript1.0"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="\\ttext/javascript1.1"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="\\ttext/javascript1.2"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="\\ttext/javascript1.3"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="\\ttext/javascript1.4"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="\\ttext/javascript1.5"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="\\ttext/x-ecmascript"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="\\ttext/x-javascript"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="text/javascript1.0\\n"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="text/javascript1.1\\n"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="text/javascript1.2\\n"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="text/javascript1.3\\n"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="text/javascript1.4\\n"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="text/javascript1.5\\n"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="text/x-ecmascript\\n"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="text/x-javascript\\n"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="\\ntext/javascript1.0"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="\\ntext/javascript1.1"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="\\ntext/javascript1.2"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="\\ntext/javascript1.3"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="\\ntext/javascript1.4"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="\\ntext/javascript1.5"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="\\ntext/x-ecmascript"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="\\ntext/x-javascript"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="text/javascript1.0\\r"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="text/javascript1.1\\r"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="text/javascript1.2\\r"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="text/javascript1.3\\r"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="text/javascript1.4\\r"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="text/javascript1.5\\r"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="text/x-ecmascript\\r"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="text/x-javascript\\r"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="\\rtext/javascript1.0"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="\\rtext/javascript1.1"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="\\rtext/javascript1.2"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="\\rtext/javascript1.3"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="\\rtext/javascript1.4"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="\\rtext/javascript1.5"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="\\rtext/x-ecmascript"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="\\rtext/x-javascript"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="text/javascript1.0\\f"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="text/javascript1.1\\f"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="text/javascript1.2\\f"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="text/javascript1.3\\f"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="text/javascript1.4\\f"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="text/javascript1.5\\f"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="text/x-ecmascript\\f"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="text/x-javascript\\f"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="\\ftext/javascript1.0"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="\\ftext/javascript1.1"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="\\ftext/javascript1.2"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="\\ftext/javascript1.3"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="\\ftext/javascript1.4"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="\\ftext/javascript1.5"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="\\ftext/x-ecmascript"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with type="\\ftext/x-javascript"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with language="ecmascript"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with language="jscript"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with language="livescript"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with language="x-ecmascript"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with language="x-javascript"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with language="ECMASCRIPT"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with language="JSCRIPT"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with language="LIVESCRIPT"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with language="X-ECMASCRIPT"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script should run with language="X-JAVASCRIPT"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript1.6"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript1.7"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript1.8"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript1.9"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript "
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript1.0 "
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript1.1 "
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript1.2 "
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript1.3 "
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript1.4 "
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript1.5 "
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript\\t"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript1.0\\t"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript1.1\\t"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript1.2\\t"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript1.3\\t"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript1.4\\t"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript1.5\\t"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript\\n"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript1.0\\n"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript1.1\\n"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript1.2\\n"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript1.3\\n"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript1.4\\n"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript1.5\\n"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript\\r"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript1.0\\r"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript1.1\\r"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript1.2\\r"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript1.3\\r"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript1.4\\r"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript1.5\\r"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript\\f"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript1.0\\f"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript1.1\\f"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript1.2\\f"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript1.3\\f"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript1.4\\f"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript1.5\\f"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascriptxyz"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript1.0xyz"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript1.1xyz"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript1.2xyz"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript1.3xyz"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript1.4xyz"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript1.5xyz"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript\\0"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript1.0\\0"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript1.1\\0"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript1.2\\0"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript1.3\\0"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript1.4\\0"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript1.5\\0"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript\\0foo"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript1.0\\0foo"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript1.1\\0foo"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript1.2\\0foo"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript1.3\\0foo"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript1.4\\0foo"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js-xhtml.xhtml: Script shouldn't run with language="javascript1.5\\0foo"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with type=" "
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="application/x-ecmascript"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="APPLICATION/X-ECMASCRIPT"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="application/x-ecmascript "
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type=" application/x-ecmascript"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="application/x-ecmascript\\t"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="\\tapplication/x-ecmascript"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="application/x-ecmascript\\n"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="\\napplication/x-ecmascript"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="application/x-ecmascript\\r"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="\\rapplication/x-ecmascript"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="application/x-ecmascript\\f"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="\\fapplication/x-ecmascript"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="text/javascript1.0"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="text/javascript1.1"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="text/javascript1.2"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="text/javascript1.3"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="text/javascript1.4"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="text/javascript1.5"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="text/x-ecmascript"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="text/x-javascript"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="TEXT/JAVASCRIPT1.0"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="TEXT/JAVASCRIPT1.1"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="TEXT/JAVASCRIPT1.2"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="TEXT/JAVASCRIPT1.3"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="TEXT/JAVASCRIPT1.4"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="TEXT/JAVASCRIPT1.5"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="TEXT/X-ECMASCRIPT"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="TEXT/X-JAVASCRIPT"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="text/javascript1.0 "
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="text/javascript1.1 "
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="text/javascript1.2 "
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="text/javascript1.3 "
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="text/javascript1.4 "
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="text/javascript1.5 "
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="text/x-ecmascript "
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="text/x-javascript "
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type=" text/javascript1.0"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type=" text/javascript1.1"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type=" text/javascript1.2"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type=" text/javascript1.3"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type=" text/javascript1.4"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type=" text/javascript1.5"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type=" text/x-ecmascript"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type=" text/x-javascript"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="text/javascript1.0\\t"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="text/javascript1.1\\t"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="text/javascript1.2\\t"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="text/javascript1.3\\t"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="text/javascript1.4\\t"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="text/javascript1.5\\t"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="text/x-ecmascript\\t"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="text/x-javascript\\t"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="\\ttext/javascript1.0"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="\\ttext/javascript1.1"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="\\ttext/javascript1.2"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="\\ttext/javascript1.3"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="\\ttext/javascript1.4"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="\\ttext/javascript1.5"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="\\ttext/x-ecmascript"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="\\ttext/x-javascript"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="text/javascript1.0\\n"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="text/javascript1.1\\n"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="text/javascript1.2\\n"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="text/javascript1.3\\n"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="text/javascript1.4\\n"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="text/javascript1.5\\n"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="text/x-ecmascript\\n"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="text/x-javascript\\n"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="\\ntext/javascript1.0"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="\\ntext/javascript1.1"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="\\ntext/javascript1.2"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="\\ntext/javascript1.3"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="\\ntext/javascript1.4"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="\\ntext/javascript1.5"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="\\ntext/x-ecmascript"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="\\ntext/x-javascript"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="text/javascript1.0\\r"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="text/javascript1.1\\r"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="text/javascript1.2\\r"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="text/javascript1.3\\r"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="text/javascript1.4\\r"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="text/javascript1.5\\r"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="text/x-ecmascript\\r"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="text/x-javascript\\r"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="\\rtext/javascript1.0"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="\\rtext/javascript1.1"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="\\rtext/javascript1.2"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="\\rtext/javascript1.3"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="\\rtext/javascript1.4"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="\\rtext/javascript1.5"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="\\rtext/x-ecmascript"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="\\rtext/x-javascript"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="text/javascript1.0\\f"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="text/javascript1.1\\f"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="text/javascript1.2\\f"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="text/javascript1.3\\f"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="text/javascript1.4\\f"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="text/javascript1.5\\f"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="text/x-ecmascript\\f"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="text/x-javascript\\f"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="\\ftext/javascript1.0"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="\\ftext/javascript1.1"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="\\ftext/javascript1.2"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="\\ftext/javascript1.3"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="\\ftext/javascript1.4"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="\\ftext/javascript1.5"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="\\ftext/x-ecmascript"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with type="\\ftext/x-javascript"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with language="ecmascript"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with language="jscript"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with language="livescript"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with language="x-ecmascript"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with language="x-javascript"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with language="ECMASCRIPT"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with language="JSCRIPT"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with language="LIVESCRIPT"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with language="X-ECMASCRIPT"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script should run with language="X-JAVASCRIPT"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript1.6"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript1.7"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript1.8"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript1.9"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript "
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript1.0 "
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript1.1 "
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript1.2 "
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript1.3 "
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript1.4 "
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript1.5 "
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript\\t"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript1.0\\t"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript1.1\\t"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript1.2\\t"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript1.3\\t"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript1.4\\t"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript1.5\\t"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript\\n"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript1.0\\n"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript1.1\\n"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript1.2\\n"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript1.3\\n"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript1.4\\n"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript1.5\\n"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript\\r"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript1.0\\r"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript1.1\\r"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript1.2\\r"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript1.3\\r"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript1.4\\r"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript1.5\\r"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript\\f"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript1.0\\f"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript1.1\\f"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript1.2\\f"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript1.3\\f"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript1.4\\f"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript1.5\\f"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascriptxyz"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript1.0xyz"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript1.1xyz"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript1.2xyz"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript1.3xyz"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript1.4xyz"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript1.5xyz"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript\\0"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript1.0\\0"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript1.1\\0"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript1.2\\0"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript1.3\\0"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript1.4\\0"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript1.5\\0"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript\\0foo"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript1.0\\0foo"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript1.1\\0foo"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript1.2\\0foo"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript1.3\\0foo"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript1.4\\0foo"
+html/semantics/scripting-1/the-script-element/script-type-and-language-js.html: Script shouldn't run with language="javascript1.5\\0foo"
+html/semantics/scripting-1/the-script-element/script-type-whitespace.html: Script shouldn't run with type="text/javascript&#x000B;" (parser-inserted)
+html/semantics/scripting-1/the-script-element/script-type-whitespace.html: Script shouldn't run with type="text/javascript&#x00A0;" (parser-inserted)
+html/semantics/scripting-1/the-script-element/script-type-whitespace.html: Script shouldn't run with type="text/javascript&#x1680;" (parser-inserted)
+html/semantics/scripting-1/the-script-element/script-type-whitespace.html: Script shouldn't run with type="text/javascript&#x3000;" (parser-inserted)
+html/semantics/scripting-1/the-script-element/src-empty-or-invalid-error-event-queued.html
+html/semantics/scripting-1/the-script-element/svg-script-fragment-parsed-not-executed-on-clone.html: Sanity check: a normally-created SVG <script> runs when inserted
+html/semantics/scripting-1/the-script-element/text-module/charset-2.html
+html/semantics/scripting-1/the-script-element/text-module/charset-bom.any.html
+html/semantics/scripting-1/the-script-element/text-module/charset.html
+html/semantics/scripting-1/the-script-element/text-module/cors-crossorigin-requests.html
+html/semantics/scripting-1/the-script-element/text-module/credentials.sub.html: Text Modules should be loaded with or without the credentials based on the same-origin-ness and the crossOrigin attribute
+html/semantics/scripting-1/the-script-element/text-module/http-accept-header.sub.html: Dynamic import of a text module should send a valid HTTP Accept header.
+html/semantics/scripting-1/the-script-element/text-module/ignore-content-type.any.html
+html/semantics/scripting-1/the-script-element/text-module/ignore-extension.any.html
+html/semantics/scripting-1/the-script-element/text-module/integrity.html: The integrity attribute must be verified on the top-level of a module loading a text module and allow it to execute when it matches
+html/semantics/scripting-1/the-script-element/text-module/large-import.window.html: Importing a large text module
+html/semantics/scripting-1/the-script-element/text-module/load-error-events.html: inline, 200, parser-inserted
+html/semantics/scripting-1/the-script-element/text-module/load-error-events.html: src, 200, parser-inserted
+html/semantics/scripting-1/the-script-element/text-module/load-error-events.html: src, 200, not parser-inserted
+html/semantics/scripting-1/the-script-element/text-module/load-error-events.html: inline, 200, not parser-inserted
+html/semantics/scripting-1/the-script-element/text-module/module.html: Text modules
+html/semantics/scripting-1/the-script-element/text-module/referrer-policies.sub.html
+html/semantics/scripting-1/the-script-element/text-module/repeated-imports.any.html
+html/semantics/scripting-1/the-script-element/text-module/service-worker-test.https.html
