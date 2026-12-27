@@ -6,6 +6,7 @@
 # Cross compiles web4win.exe for Windows and runs it with Wine:
 #
 #   ./run.sh [url]
+#   ./run.sh --demo     # the start page, keeps no history, for screenshots
 set -e
 cd "$(dirname "$0")"
 

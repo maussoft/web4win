@@ -41,7 +41,7 @@ func (d *Document) SetFragment(f Fragment, text string, ok bool) {
 	if !ok {
 		return
 	}
-	nodes, err := html.ParseFragmentWithOptions(strings.NewReader(text), f.Node, html.ParseOptionEnableScripting(false))
+	nodes, err := ParseHTMLFragment(text, f.Node, false)
 	if err != nil {
 		return
 	}

@@ -27,6 +27,7 @@ type sheetSlot struct {
 	url     string // empty for <style>
 	media   string
 	sheet   *css.Sheet
+	text    string // of a loaded sheet
 	base    string
 	loaded  bool
 	imports []*sheetSlot
@@ -60,12 +61,16 @@ type Document struct {
 	// ContentType is the type that the document was served as when it
 	// shows something other than HTML, such as text in a <pre>.
 	ContentType string
-	baseURL     string
-	origBase    string // baseURL before a <base>
-	scripting   bool   // scripts run in it
-	Root        *html.Node
-	filters     map[string]*svg.Filter // the SVG filters by id, see svgFilter
-	Title       string
+	// Source is the markup that an HTML document was parsed from, which
+	// the page parses again with its scripts running as they come; nil
+	// when it was nested too deep to parse as it is.
+	Source    []byte
+	baseURL   string
+	origBase  string // baseURL before a <base>
+	scripting bool   // scripts run in it
+	Root      *html.Node
+	filters   map[string]*svg.Filter // the SVG filters by id, see svgFilter
+	Title     string
 	// Visited reports whether a URL is in the history, for :visited
 	// besides the page itself; nil for none.
 	Visited func(url string) bool
@@ -76,6 +81,10 @@ type Document struct {
 	shadowList []*shadowTree
 	assigned   map[*html.Node][]*html.Node
 	Refresh    *Refresh
+	// slotOf is the slot that a node is assigned to, and slotTree the
+	// shadow tree of a slot with nodes assigned to it.
+	slotOf   map[*html.Node]*html.Node
+	slotTree map[*html.Node]*shadowTree
 	// canScroll holds the scroll buttons whose element can scroll their
 	// way, from the last layout, see scrollmarker.go.
 	canScroll map[scrollKey]bool
@@ -92,12 +101,21 @@ type Document struct {
 	// again for them.
 	layoutStates, rerender bool
 
-	slots    []*sheetSlot
-	uaSheet  *sheetSource
-	index    *ruleIndex
-	styleKey [3]float64
-	styles   map[*html.Node]*nodeStyle
-	inline   map[string][]css.Decl
+	slots []*sheetSlot
+	// overrides are the texts of the sheets that scripts changed, and
+	// disabledSheets the sheets they disabled, see SetSheetText.
+	overrides      map[*html.Node]sheetOverride
+	disabledSheets map[*html.Node]bool
+	// adopted are the adopted style sheets of the document and its shadow
+	// trees, by their roots.
+	adopted map[*html.Node][]AdoptedSheet
+	// loadedSheets keeps the sheets loaded so far by URL, see Changed.
+	loadedSheets map[string]*sheetSlot
+	uaSheet      *sheetSource
+	index        *ruleIndex
+	styleKey     [3]float64
+	styles       map[*html.Node]*nodeStyle
+	inline       map[string][]css.Decl
 
 	// The query containers, see container.go: the sizes of their
 	// content boxes in the last layout, whether the styles depend on
@@ -191,24 +209,37 @@ func Parse(r io.Reader, pageURL string) (*Document, error) {
 	if err != nil {
 		return nil, err
 	}
-	root, err := parseHTML(src)
+	src = bytes.TrimPrefix(src, []byte("\xef\xbb\xbf")) // a byte order mark is not text
+	src = fixDoctype(src)
+	root, flat, err := parseFixed(src)
 	if err != nil {
 		return nil, err
 	}
-	return newDocument(root, pageURL), nil
+	d := newDocument(root, pageURL)
+	if !flat {
+		d.Source = src
+	}
+	return d, nil
 }
 
 // parseHTML parses an HTML document (UTF-8).
 func parseHTML(src []byte) (*html.Node, error) {
 	src = bytes.TrimPrefix(src, []byte("\xef\xbb\xbf")) // a byte order mark is not text
-	src = fixDoctype(src)
-	root, err := html.ParseWithOptions(bytes.NewReader(src), html.ParseOptionEnableScripting(false))
-	if err != nil {
-		// The parser refuses documents nested more than 512 deep. Drop
-		// the tags below a depth it accepts and try again.
-		root, err = html.ParseWithOptions(bytes.NewReader(flatten(src, 200)), html.ParseOptionEnableScripting(false))
-	}
+	root, _, err := parseFixed(fixDoctype(src))
 	return root, err
+}
+
+// parseFixed parses an HTML document whose doctype was fixed, and tells
+// whether it was flattened.
+func parseFixed(src []byte) (*html.Node, bool, error) {
+	root, err := ParseHTML(bytes.NewReader(src), false)
+	if err == nil {
+		return root, false, nil
+	}
+	// The parser refuses documents nested more than 512 deep. Drop the
+	// tags below a depth it accepts and try again.
+	root, err = ParseHTML(bytes.NewReader(flatten(src, 200)), false)
+	return root, true, err
 }
 
 func newDocument(root *html.Node, pageURL string) *Document {
@@ -335,7 +366,7 @@ func (d *Document) Quirks() bool {
 // SheetCharset returns the encoding a style sheet at u has when neither
 // it nor its response says: that of its <link>, else of the document.
 func (d *Document) SheetCharset(u string) string {
-	for _, s := range d.slots {
+	for _, s := range d.allSlots() {
 		if s.url == u && s.charset != "" {
 			return s.charset
 		}
@@ -372,26 +403,12 @@ func (d *Document) scan() {
 					d.Refresh = parseRefresh(attrVal(n, "content"))
 				}
 			case atom.Style:
-				if isStyleType(attrVal(n, "type")) {
-					d.slots = append(d.slots, &sheetSlot{media: attrVal(n, "media"), base: d.baseURL, loaded: true, sheet: css.Parse(textContent(n)), owner: n})
+				if isStyleType(attrVal(n, "type")) && !d.disabledSheets[n] {
+					d.slots = append(d.slots, &sheetSlot{media: attrVal(n, "media"), base: d.baseURL, loaded: true, sheet: d.styleSheet(n), owner: n})
 				}
 			case atom.Link:
-				rel := strings.Fields(strings.ToLower(attrVal(n, "rel")))
-				isSheet, alt := false, false
-				for _, r := range rel {
-					switch r {
-					case "stylesheet":
-						isSheet = true
-					case "alternate":
-						alt = true
-					}
-				}
-				href := attrVal(n, "href")
-				if isSheet && !alt && href != "" && isStyleType(attrVal(n, "type")) {
-					if _, disabled := getAttr(n, "disabled"); !disabled {
-						u := resolveURL(d.baseURL, href)
-						d.slots = append(d.slots, &sheetSlot{url: u, media: attrVal(n, "media"), base: u, charset: attrVal(n, "charset"), owner: n})
-					}
+				if s := d.linkSheet(n); s != nil {
+					d.slots = append(d.slots, s)
 				}
 			case atom.Math:
 				return
@@ -407,6 +424,7 @@ func (d *Document) scan() {
 		}
 	}
 	walk(d.Root)
+	d.slots = append(d.slots, d.adoptedSlots(d.Root)...)
 	// Relative URLs of <style> sheets resolve against <base>, which may
 	// come after them.
 	for _, s := range d.slots {
@@ -418,6 +436,65 @@ func (d *Document) scan() {
 		if s.sheet != nil {
 			d.addImports(s)
 		}
+	}
+}
+
+// linkSheet returns the style sheet of a <link>, nil when it is not one
+// that applies.
+func (d *Document) linkSheet(n *html.Node) *sheetSlot {
+	isSheet, alt := false, false
+	for _, r := range strings.Fields(strings.ToLower(attrVal(n, "rel"))) {
+		switch r {
+		case "stylesheet":
+			isSheet = true
+		case "alternate":
+			alt = true
+		}
+	}
+	href := attrVal(n, "href")
+	if !isSheet || alt || href == "" || !isStyleType(attrVal(n, "type")) {
+		return nil
+	}
+	if _, disabled := getAttr(n, "disabled"); disabled || d.disabledSheets[n] {
+		return nil
+	}
+	u := resolveURL(d.baseURL, href)
+	return &sheetSlot{url: u, media: attrVal(n, "media"), base: u, charset: attrVal(n, "charset"), owner: n}
+}
+
+// allSlots returns the style sheets of the document and of its shadow
+// trees.
+func (d *Document) allSlots() []*sheetSlot {
+	if len(d.shadowList) == 0 {
+		return d.slots
+	}
+	out := slices.Clone(d.slots)
+	for _, t := range d.shadowList {
+		out = append(out, t.slots...)
+	}
+	return out
+}
+
+// loadedSheets adds the loaded sheets with a URL in ss and their imports
+// to loaded, by URL.
+func loadedSheets(ss []*sheetSlot, loaded map[string]*sheetSlot) {
+	for _, s := range ss {
+		if s.url != "" && s.loaded {
+			loaded[s.url] = s
+		}
+		loadedSheets(s.imports, loaded)
+	}
+}
+
+// reuseSheets gives the sheets in ss that are not loaded what loaded has
+// for their URL.
+func reuseSheets(ss []*sheetSlot, loaded map[string]*sheetSlot) {
+	for _, s := range ss {
+		if old := loaded[s.url]; old != nil && !s.loaded {
+			s.loaded, s.sheet, s.text, s.imports = true, old.sheet, old.text, old.imports
+			continue
+		}
+		reuseSheets(s.imports, loaded)
 	}
 }
 
@@ -475,7 +552,7 @@ func (d *Document) SheetRequests() []string {
 			}
 		}
 	}
-	walk(d.slots, 0)
+	walk(d.allSlots(), 0)
 	for _, c := range d.subDocs() {
 		for _, u := range c.SheetRequests() {
 			if !slices.Contains(out, u) {
@@ -495,14 +572,14 @@ func (d *Document) SetSheet(u, text string, ok bool) {
 			if s.url == u && !s.loaded {
 				s.loaded = true
 				if ok {
-					s.sheet = css.Parse(text)
+					s.sheet, s.text = css.Parse(text), text
 					d.addImports(s)
 				}
 			}
 			walk(s.imports)
 		}
 	}
-	walk(d.slots)
+	walk(d.allSlots())
 	d.index = nil
 	for _, c := range d.subDocs() {
 		c.SetSheet(u, text, ok)
@@ -1101,7 +1178,7 @@ func appendShareKey(b []byte, c *html.Node, rules []*compiledRule, hints []css.D
 		str(attrVal(c, "type"))
 	}
 	for _, r := range rules {
-		if r.cq != nil || r.inner {
+		if r.cq != nil || r.depth() > 0 {
 			return b, false
 		}
 		b = strconv.AppendInt(b, int64(r.order), 36)
@@ -1180,13 +1257,11 @@ func (cx *cascader) match(c *html.Node, buf []*compiledRule) []*compiledRule {
 	if t := cx.d.shadows[c]; t != nil {
 		for _, r := range t.index.match(c, nil) {
 			if !r.ua {
-				in := *r
-				in.inner = true
-				buf = append(buf, &in)
+				buf = append(buf, r)
 			}
 		}
 	}
-	return buf
+	return cx.d.matchShadowPseudos(c, cx.tree, buf)
 }
 
 // element computes the style of element c, whose parent has style

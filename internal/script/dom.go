@@ -123,7 +123,7 @@ func (p *Page) install() {
 		p.noteAttr(x, k, nil)
 		keepIs(x, k, "")
 		x.Attr = append(x.Attr, html.Attribute{Key: k, Val: v})
-		p.attrChanged(x, k)
+		p.attrChanged(x, k, "")
 		p.ceAttr(x, k, "", nil)
 		return goja.Undefined()
 	})
@@ -144,7 +144,8 @@ func (p *Page) install() {
 	})
 	set("setAttrNS", func(c goja.FunctionCall) goja.Value {
 		// The namespace, qualified name and value; the name is checked
-		// unless a fourth argument is true.
+		// unless a fourth argument is true, when the name is the local
+		// name and a fifth argument the prefix, as of an Attr.
 		x, uri, qname, v := must(c, 0), str(c, 1), str(c, 2), str(c, 3)
 		var ns *string
 		if uri != "" {
@@ -152,10 +153,7 @@ func (p *Page) install() {
 		}
 		prefix, local := qname, qname
 		if c.Argument(4).ToBoolean() {
-			prefix = ""
-			if i := strings.IndexByte(qname, ':'); i >= 0 {
-				prefix, local = qname[:i], qname[i+1:]
-			}
+			prefix = str(c, 5)
 		} else {
 			prefix, local = qualifiedName(vm, ns, qname, true)
 		}
@@ -172,7 +170,7 @@ func (p *Page) install() {
 		p.noteAttrNS(x, local, uri, nil)
 		keepIs(x, local, uri)
 		x.Attr = append(x.Attr, html.Attribute{Namespace: attrNamespace(uri, prefix), Key: local, Val: v})
-		p.attrChanged(x, local)
+		p.attrChanged(x, local, uri)
 		p.ceAttr(x, local, uri, nil)
 		return goja.Undefined()
 	})
@@ -557,6 +555,16 @@ func (p *Page) install() {
 		}
 		return vm.NewArray(out...)
 	})
+	set("closest", func(c goja.FunctionCall) goja.Value {
+		found, err := engine.Closest(must(c, 0), str(c, 1), p.selectorEnv(must(c, 0)))
+		if err != nil {
+			panic(domError(vm, "SyntaxError", "'"+str(c, 1)+"' is not a valid selector"))
+		}
+		if found == nil {
+			return goja.Null()
+		}
+		return wrap(found)
+	})
 	set("matches", func(c goja.FunctionCall) goja.Value {
 		ok, err := engine.MatchesSelector(must(c, 0), str(c, 1), p.selectorEnv(must(c, 0)))
 		if err != nil {
@@ -593,12 +601,9 @@ func (p *Page) install() {
 		// The elements below a node with a qualified name, "*" for all,
 		// or the given classes. HTML elements in an HTML document match
 		// the name in lowercase.
-		x, tag, classes := must(c, 0), str(c, 1), asciiFields(str(c, 2))
+		x, tag, classes, quirks := must(c, 0), str(c, 1), asciiFields(str(c, 2)), c.Argument(3).ToBoolean()
 		lower := asciiLower(tag)
-		htmlDoc := true
-		if d := p.docs.info[p.docOf(x)]; d != nil {
-			htmlDoc = !d.xml()
-		}
+		htmlDoc := !p.xmlDoc(x)
 		var out []any
 		var walk func(x *html.Node)
 		walk = func(x *html.Node) {
@@ -606,8 +611,11 @@ func (p *Page) install() {
 				if k.Type != html.ElementNode {
 					continue
 				}
-				match := tag == "*" || k.Data == tag || htmlDoc && (k.Namespace == "" || k.Namespace == nsXHTML) && k.Data == lower
-				if match && hasClasses(k, classes) {
+				match := tag == "*" || k.Data == tag
+				if htmlDoc && (k.Namespace == "" || k.Namespace == nsXHTML) {
+					match = tag == "*" || k.Data == lower
+				}
+				if match && hasClasses(k, classes, quirks) {
 					out = append(out, wrap(k))
 				}
 				walk(k)
@@ -946,10 +954,6 @@ func (p *Page) install() {
 		return goja.Undefined()
 	})
 	set("currentScript", func(c goja.FunctionCall) goja.Value { return wrap(p.current) })
-	set("write", func(c goja.FunctionCall) goja.Value {
-		p.write(str(c, 0))
-		return goja.Undefined()
-	})
 	set("atob", func(c goja.FunctionCall) goja.Value {
 		s := strings.Map(func(r rune) rune {
 			if r == ' ' || r == '\t' || r == '\n' || r == '\f' || r == '\r' {
@@ -1004,6 +1008,7 @@ func (p *Page) install() {
 	p.installDocuments(n)
 	p.installCustom(n)
 	p.installShadow(n)
+	p.installParse(n)
 	vm.Set("__n", n)
 }
 
@@ -1133,7 +1138,11 @@ func (p *Page) setAttrAt(n *html.Node, i int, v string) {
 	keepIs(n, k, uri)
 	if n.Attr[i].Val != v {
 		n.Attr[i].Val = v
-		p.attrChanged(n, k)
+		p.attrChanged(n, k, uri)
+	} else if n.DataAtom == atom.Iframe && n.Namespace == "" && uri == "" && (k == "src" || k == "srcdoc") && p.inDocument(n) {
+		// Setting the source of an iframe loads it again, also when it
+		// stays the same.
+		p.attrChanged(n, k, uri)
 	}
 	p.ceAttr(n, k, uri, &old)
 }
@@ -1146,11 +1155,13 @@ func (p *Page) removeAttrAt(n *html.Node, i int) {
 	p.noteAttrNS(n, k, uri, &old)
 	keepIs(n, k, uri)
 	n.Attr = append(n.Attr[:i], n.Attr[i+1:]...)
-	p.attrChanged(n, k)
+	p.attrChanged(n, k, uri)
 	p.ceAttr(n, k, uri, &old)
 }
 
-func hasClasses(n *html.Node, want []string) bool {
+// hasClasses reports whether n has the classes, ASCII case-insensitively
+// in quirks mode.
+func hasClasses(n *html.Node, want []string, quirks bool) bool {
 	if len(want) == 0 {
 		return true
 	}
@@ -1164,7 +1175,7 @@ func hasClasses(n *html.Node, want []string) bool {
 	for _, w := range want {
 		found := false
 		for _, f := range fields {
-			if f == w {
+			if f == w || quirks && asciiLower(f) == asciiLower(w) {
 				found = true
 				break
 			}
@@ -1268,7 +1279,7 @@ func (p *Page) parseFragment(s string, ctx *html.Node) []*html.Node {
 		}
 		ctx = c
 	}
-	kids, err := html.ParseFragmentWithOptions(strings.NewReader(s), ctx, html.ParseOptionEnableScripting(true))
+	kids, err := engine.ParseHTMLFragment(s, ctx, true)
 	if err != nil {
 		return nil
 	}
@@ -1335,7 +1346,7 @@ func (p *Page) replace(parent, x, child *html.Node) {
 // children, as replaceChildren does.
 func (p *Page) replaceAll(parent, x *html.Node) {
 	if x != nil {
-		p.checkInsert(parent, x, nil)
+		p.checkReplaceAll(parent, x)
 	}
 	var removed, added []*html.Node
 	for k := parent.FirstChild; k != nil; k = k.NextSibling {
@@ -1428,6 +1439,9 @@ func (p *Page) adopted(kids []*html.Node) {
 			if main && x.Type == html.ElementNode && x.DataAtom == atom.Script && x.Namespace == "" {
 				p.inserted(x)
 			}
+			if x.Type == html.ElementNode && x.DataAtom == atom.Style && x.Namespace == "" {
+				p.post(func() { p.styleLoaded(x) })
+			}
 			if _, ok := p.frameURL(x); ok {
 				p.loadFrame(x)
 			}
@@ -1458,8 +1472,13 @@ func (p *Page) changedNode(n *html.Node) {
 	}
 }
 
-// attrChanged marks an attribute of n changed.
-func (p *Page) attrChanged(n *html.Node, key string) {
+// attrChanged marks an attribute of n changed, with its namespace. Those
+// with one do not do what the attribute of the name in no namespace does.
+func (p *Page) attrChanged(n *html.Node, key, uri string) {
+	if uri != "" {
+		p.changedNode(n)
+		return
+	}
 	if n.DataAtom == atom.Input && (key == "value" || key == "checked") && n.Namespace == "" {
 		p.values = true
 	}

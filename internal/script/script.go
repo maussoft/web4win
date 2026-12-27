@@ -103,10 +103,12 @@ type CanvasHost interface {
 
 // Page runs the scripts of a document.
 type Page struct {
-	doc    *engine.Document
-	host   Host
-	client *fetch.Client
-	vm     *goja.Runtime
+	// styleFired holds the <style> elements whose load event fired.
+	styleFired map[*html.Node]bool
+	doc        *engine.Document
+	host       Host
+	client     *fetch.Client
+	vm         *goja.Runtime
 
 	wrappers    map[*html.Node]*goja.Object
 	contents    map[*html.Node]*html.Node // of templates, see templateContent
@@ -119,16 +121,16 @@ type Page struct {
 
 	// ceOn tells that a custom element is defined, see custom.go, and
 	// the prelude's functions that hear of their changes.
-	ceOn                             bool
-	ceConnect, ceDisconnect, ceAdopt goja.Callable
-	ceAttrFn, ceFormFn               goja.Callable
-	ceFaces                          bool // a form-associated custom element is defined
+	ceOn                                       bool
+	ceConnect, ceDisconnect, ceAdopt, ceParsed goja.Callable
+	ceAttrFn, ceFormFn                         goja.Callable
+	ceFaces                                    bool // a form-associated custom element is defined
 
 	observed bool // a MutationObserver observes
 	quiet    int  // see hush
 
 	names       []name // the globals of ids, see named.go
-	frameCount  int    // the frames that are the window's indices
+	frames      int    // the frames of the document, see syncNames
 	canvases    map[*html.Node]*canvas
 	canvasDirty bool                        // a canvas was drawn on, see publishCanvases
 	rgbas       map[image.Image]*image.RGBA // see rgbaOf
@@ -140,12 +142,19 @@ type Page struct {
 	restyled      bool // the document heard of the changes, see restyle
 	depth         int  // of calls into JavaScript
 	closed        bool
-	loaded        bool                  // the scripts of the page ran
-	current       *html.Node            // the script that runs
-	ran           int                   // of the scripts of the page, see advance
-	started       map[*html.Node]bool   // the script elements that ran or load
-	written       map[*html.Node]string // by document.write, to go after the script
+	loaded        bool                // the scripts of the page ran
+	current       *html.Node          // the script that runs
+	ran           int                 // of the scripts of the page, see advance
+	started       map[*html.Node]bool // the script elements that ran or load
+	// The parser of the document while it parses, the script elements
+	// that the parser made, which only it runs, and how many external
+	// scripts run, whose document.write does not open the document.
+	parsing       *docParser
+	parserScripts map[*html.Node]bool
+	ignoreWrites  map[*html.Node]int // by document
+	throwOnWrite  map[*html.Node]int // by document, while the parser makes a custom element
 	session       *store
+	storagePart   string    // the partition of localStorage, see localStore
 	docs          documents // the other documents, see documents.go
 	shadow        shadowState
 
@@ -178,7 +187,7 @@ var limit = 10 * time.Second
 
 // New makes the scripts of a document. They run with Start.
 func New(doc *engine.Document, host Host, client *fetch.Client) *Page {
-	p := &Page{doc: doc, host: host, client: client, vm: goja.New(), wrappers: map[*html.Node]*goja.Object{}, contents: map[*html.Node]*html.Node{}, started: map[*html.Node]bool{}, written: map[*html.Node]string{}, timers: map[int]*time.Timer{}, done: make(chan struct{}), namesStale: true}
+	p := &Page{doc: doc, host: host, client: client, vm: goja.New(), wrappers: map[*html.Node]*goja.Object{}, contents: map[*html.Node]*html.Node{}, started: map[*html.Node]bool{}, ignoreWrites: map[*html.Node]int{}, throwOnWrite: map[*html.Node]int{}, timers: map[int]*time.Timer{}, done: make(chan struct{}), namesStale: true}
 	p.vm.SetFieldNameMapper(goja.UncapFieldNameMapper())
 	p.vm.SetMaxCallStackSize(2000)
 	p.install()
@@ -209,6 +218,7 @@ func (p *Page) Close() {
 		return
 	}
 	p.closed = true
+	forgetStorage(p)
 	for id, t := range p.timers {
 		t.Stop()
 		delete(p.timers, id)

@@ -76,14 +76,9 @@ dom/events/non-cancelable-when-passive/passive-wheel-event-listener-on-div.html:
 dom/events/non-cancelable-when-passive/passive-wheel-event-listener-on-document.html: passive wheel event listener on document
 dom/events/non-cancelable-when-passive/passive-wheel-event-listener-on-root.html: passive wheel event listener on root
 dom/events/non-cancelable-when-passive/passive-wheel-event-listener-on-window.html: passive wheel event listener on window
-dom/events/non-cancelable-when-passive/synthetic-events-cancelable.html: Synthetic touchstart event with interface TouchEvent is not cancelable
-dom/events/non-cancelable-when-passive/synthetic-events-cancelable.html: Synthetic touchmove event with interface TouchEvent is not cancelable
-dom/events/non-cancelable-when-passive/synthetic-events-cancelable.html: Synthetic touchend event with interface TouchEvent is not cancelable
-dom/events/non-cancelable-when-passive/synthetic-events-cancelable.html: Synthetic touchcancel event with interface TouchEvent is not cancelable
 dom/events/passive-by-default-non-node.html: wheel listeners on Performance are not passive by default
 dom/events/pointer-event-document-move.html: Moving a node to new document should move the registered event listeners together
-dom/events/relatedTarget.window.html: Reset if target pointed to a shadow tree pre-dispatch
-dom/events/relatedTarget.window.html: Retarget a shadow-tree relatedTarget, part 2
+dom/events/relatedTarget.window.html: Retarget a shadow-tree relatedTarget
 dom/events/relatedTarget.window.html: Reset targets on early return
 dom/events/relatedTarget.window.html: Reset targets before activation behavior
 dom/events/scrolling/iframe-chains.html: Wheel scroll in iframe chains to containing element.
@@ -149,7 +144,6 @@ dom/events/scrolling/wheel-event-transactions-target-move.html: Move the initial
 dom/events/scrolling/wheel-event-transactions-target-removal.html: Remove the initial wheel event target.
 dom/events/scrolling/wheel-event-transactions-target-resize.html?include=passive-false: Resize the initial target and use a passive:false listener
 dom/events/scrolling/wheel-event-transactions-target-resize.html?include=passive-true: Resize the initial target and use a passive:true listener
-dom/events/shadow-relatedTarget.html
 dom/events/webkit-animation-end-event.html
 dom/events/webkit-animation-iteration-event.html
 dom/events/webkit-animation-start-event.html

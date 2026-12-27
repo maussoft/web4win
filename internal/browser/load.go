@@ -202,6 +202,7 @@ func NewDocument(u, header string, data []byte) *engine.Document {
 			img = nil
 		}
 		doc.SetImageData(u, img, data)
+		doc.ContentType = ct
 		return doc
 	case strings.HasPrefix(ct, "text/") || ct == "application/json" || ct == "application/xml" || ct == "application/javascript" || strings.HasSuffix(ct, "+json") || strings.HasSuffix(ct, "+xml"):
 		json := ct == "application/json" || ct == "text/json" || strings.HasSuffix(ct, "+json")

@@ -88,6 +88,13 @@ type wptResult struct {
 // of the Web Platform Tests instead of downloading one, WEB4WIN_WPT_RUN=re
 // runs only the tests whose path matches and logs what their scripts log.
 func runWPT(t *testing.T, dir, wptFails string) {
+	runWPTSkipping(t, dir, wptFails, false)
+}
+
+// runWPTSkipping is runWPT, without the tests that use testdriver.js
+// when noDriver is set: they need a driver of the browser for their user
+// input, which the runner does not have.
+func runWPTSkipping(t *testing.T, dir, wptFails string, noDriver bool) {
 	if testing.Short() {
 		t.Skip("the Web Platform Tests are not run in short mode")
 	}
@@ -106,7 +113,7 @@ func runWPT(t *testing.T, dir, wptFails string) {
 	oldLimit := limit
 	limit = 60 * time.Second
 	defer func() { limit = oldLimit }()
-	tests := wptScriptTests(t, root, dir, filter)
+	tests := wptScriptTests(t, root, dir, filter, noDriver)
 	srv := httptest.NewServer(wptHandler(root))
 	defer srv.Close()
 
@@ -248,12 +255,14 @@ var (
 	wptVariantRe = regexp.MustCompile(`(?i)<meta\s+name=["']?variant["']?\s+content=["']([^"']*)["']`)
 	wptLongRe    = regexp.MustCompile(`(?i)<meta\s+name=["']?timeout["']?\s+content=["']?long`)
 	wptMetaRe    = regexp.MustCompile(`(?m)^//\s*META:\s*(\w+)=(.*)$`)
+	wptDriverRe  = regexp.MustCompile(`/resources/testdriver\.js`)
 )
 
 // wptScriptTests lists the testharness.js tests under dir: the pages that
 // load the harness, and the pages that the server makes of .any.js and
-// .window.js files, each variant on its own.
-func wptScriptTests(t *testing.T, root, dir string, filter *regexp.Regexp) []wptScriptTest {
+// .window.js files, each variant on its own. With noDriver it leaves out
+// those that load testdriver.js.
+func wptScriptTests(t *testing.T, root, dir string, filter *regexp.Regexp, noDriver bool) []wptScriptTest {
 	var tests []wptScriptTest
 	err := filepath.WalkDir(filepath.Join(root, filepath.FromSlash(dir)), func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -282,6 +291,9 @@ func wptScriptTests(t *testing.T, root, dir string, filter *regexp.Regexp) []wpt
 				return err
 			}
 			meta := wptMeta(string(b))
+			if noDriver && wptDriverRe.Match(b) {
+				return nil
+			}
 			if g := meta["global"]; strings.HasSuffix(name, ".any.js") && len(g) > 0 && !wptWindowGlobal(g) {
 				return nil
 			}
@@ -301,7 +313,7 @@ func wptScriptTests(t *testing.T, root, dir string, filter *regexp.Regexp) []wpt
 				return err
 			}
 			src := string(b)
-			if !wptHarnessRe.MatchString(src) {
+			if !wptHarnessRe.MatchString(src) || noDriver && wptDriverRe.MatchString(src) {
 				return nil
 			}
 			page = rel
@@ -370,6 +382,8 @@ func (tc wptScriptTest) run(base string) (res *wptResult, err error) {
 	h := &host{queue: make(chan func(), 100000)}
 	p := New(l.Doc, h, c)
 	defer p.Close()
+	// The tests that run side by side have a localStorage each.
+	p.storagePart = tc.path
 	done := make(chan string, 1)
 	p.vm.Set("__wptDone", func(s string) {
 		select {
@@ -413,6 +427,10 @@ func (tc wptScriptTest) run(base string) (res *wptResult, err error) {
 func wptHandler(root string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p := pathpkg.Clean("/" + r.URL.Path)
+		if p == "/resources/WebIDLParser.js" {
+			// An alias of the server of the test suite.
+			p = "/resources/webidl2/lib/webidl2.js"
+		}
 		if p == "/resources/testharnessreport.js" {
 			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 			io.WriteString(w, wptReport)
@@ -501,6 +519,10 @@ var wptPy = map[string]http.HandlerFunc{
 	"/encoding/resources/text-html-meta-charset.py": func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
 		fmt.Fprintf(w, "<meta charset=\"%s\">hello encoding", r.URL.Query().Get("label"))
+	},
+	"/dom/nodes/encoding.py": func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		fmt.Fprintf(w, "<!doctype html><meta charset=\"%s\">", htmlEscape(r.URL.Query().Get("label")))
 	},
 	"/encoding/resources/text-plain-charset.py": func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain;charset="+r.URL.Query().Get("label"))

@@ -66,10 +66,16 @@ type compiledRule struct {
 	// anc are the hashes of what its ancestors must have, see
 	// ancestorHashes.
 	anc []uint32
-	// inner tells that the rule is of the shadow tree of the shadow host
-	// it matched, whose normal declarations lose to those of the tree
-	// of the host and whose important ones win.
-	inner bool
+}
+
+// depth is how deep the tree of the rule is in shadow trees, 0 for the
+// document: of two rules for an element, the normal declarations of the
+// deeper one lose and its important ones win.
+func (r *compiledRule) depth() int {
+	if r.ix == nil || r.ix.tree == nil {
+		return 0
+	}
+	return r.ix.tree.depth
 }
 
 // scopeRule is a compiled @scope rule.
@@ -107,6 +113,8 @@ type ruleIndex struct {
 	// customMedia are the @custom-media rules by lower case name, the
 	// last one of a name counting.
 	customMedia map[string]string
+	// slotted and parts are the rules of ::slotted() and ::part().
+	slotted, parts []*compiledRule
 }
 
 // counterStyleRule is an @counter-style rule with the media it is in.
@@ -267,6 +275,13 @@ func compileRules(sheets []*sheetSource, xml bool) *ruleIndex {
 			}
 			if media != "" {
 				ix.media[media] = false
+			}
+			if sel.shadow == 's' {
+				ix.slotted = append(ix.slotted, cr)
+				continue
+			} else if sel.shadow == 'p' {
+				ix.parts = append(ix.parts, cr)
+				continue
 			}
 			cr.anc = ancestorHashes(sel)
 			keys := sel.keys()
@@ -463,7 +478,7 @@ func (ix *ruleIndex) matchWith(root, n *html.Node, list ...*selector) bool {
 	ix.ctx.scope = root
 	defer func() { ix.ctx.scope = old }()
 	for _, s := range list {
-		if s.Match(n) {
+		if s.matchOrigin(n) {
 			return true
 		}
 	}
@@ -616,8 +631,8 @@ func declsWhere(rules []*compiledRule, inline []css.Decl, hints []css.Decl, pseu
 		if a.r.order < 0 || b.r.order < 0 {
 			return false
 		}
-		if a.r.inner != b.r.inner {
-			return a.r.inner != (la == 5)
+		if da, db := a.r.depth(), b.r.depth(); da != db {
+			return da > db != (la == 5)
 		}
 		// Later cascade layers win, and the rules in none; important
 		// declarations the other way round.
