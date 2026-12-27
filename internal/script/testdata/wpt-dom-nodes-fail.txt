@@ -1,10 +1,8 @@
 # The testharness.js tests of dom/nodes in the Web Platform Tests that fail, see runWPT.
 dom/nodes/Attr-prefix-xhtml.xhtml: Attr.prefix present
 dom/nodes/CharacterData-surrogates.html
-dom/nodes/Comment-constructor.html: new Comment() should get the correct ownerDocument across globals
 dom/nodes/DOMImplementation-createDocument-no-browsing-context.html: createHTMLDocument: iframe should not load in a document without a browsing context
 dom/nodes/Document-URL.html: Document.URL with redirect
-dom/nodes/Document-base-url-not-live.window.html
 dom/nodes/Document-cloneNode-about-base-url-relative.window.html: Clone of an about:blank document with a relative <base>
 dom/nodes/Document-cloneNode-about-base-url-relative.window.html: A data: <base> in an about:blank document and its clone falls back to the inherited base URL
 dom/nodes/Document-cloneNode-about-base-url.window.html: Clone of an about:blank document with a <base>
@@ -32,19 +30,16 @@ dom/nodes/Document-createEvent.https.html: TOUCHEVENT should be an alias for Tou
 dom/nodes/Document-createEvent.https.html: createEvent('TOUCHEVENT') should be initialized correctly.
 dom/nodes/Element-closest.html: Element.closest with context node 'test11' and selector ':invalid'
 dom/nodes/Element-getElementsByTagName-change-document-HTMLNess.html: Element-getElementsByTagName-change-document-HTMLNess
-dom/nodes/MutationObserver-cross-realm-callback-report-exception.html: MutationObserver reports the exception from its callback in the callback's global object
 dom/nodes/MutationObserver-document.html: parser insertion mutations
 dom/nodes/MutationObserver-document.html: parser script insertion mutation
 dom/nodes/MutationObserver-document.html: removal of parent during parsing
 dom/nodes/MutationObserver-xml-parser.xhtml: XML parser queues a mutation record for each inserted node
 dom/nodes/Node-cloneNode-document-allow-declarative-shadow-roots.window.html: cloneNode() and document's allow declarative shadow roots
-dom/nodes/Node-isConnected.html: Test with iframes
 dom/nodes/Node-isEqualNode-xhtml.xhtml
 dom/nodes/ParentNode-querySelector-escapes.html: "\\ud83dsurrogateFirst" should never match with "#\\\\d83d surrogateFirst"
 dom/nodes/ParentNode-querySelector-escapes.html: "surrogateSecond\\udd11" should never match with "#surrogateSecond\\\\dd11"
 dom/nodes/ParentNode-querySelector-host-pseudo-class.html: Using :host pseudo-class selector in shadow DOM
 dom/nodes/ProcessingInstruction-escapes-1.xhtml: ProcessingInstruction numeric escapes
-dom/nodes/Text-constructor.html: new Text() should get the correct ownerDocument across globals
 dom/nodes/adoption.window.html: appendChild() and DocumentFragment with host
 dom/nodes/adoption.window.html: adoptNode() and DocumentFragment with host
 dom/nodes/create-element-realm-after-adoption.html: Custom element: innerHTML upgrades it using the node document's registry
