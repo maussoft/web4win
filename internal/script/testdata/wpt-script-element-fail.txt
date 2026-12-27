@@ -1,0 +1,115 @@
+# The testharness.js tests of html/semantics/scripting-1/the-script-element in the Web Platform Tests that fail, see runWPT.
+html/semantics/scripting-1/the-script-element/css-module/cors-crossorigin-requests.html
+html/semantics/scripting-1/the-script-element/css-module/credentials.sub.html: CSS Modules should be loaded with or without the credentials based on the same-origin-ness and the crossOrigin attribute
+html/semantics/scripting-1/the-script-element/css-module/css-module-worker-test.html
+html/semantics/scripting-1/the-script-element/css-module/import-css-module-basic.html: CSS module without type attribute should result in a fetch error
+html/semantics/scripting-1/the-script-element/css-module/redirect-relative-urls.html
+html/semantics/scripting-1/the-script-element/css-module/referrer-policies.sub.html
+html/semantics/scripting-1/the-script-element/css-module/relative-urls.html: A relative URL in a CSS module should be resolved relative to the CSS file's URL, not the importing document's URL
+html/semantics/scripting-1/the-script-element/execution-timing/028.html:  scheduler: javascript: URL
+html/semantics/scripting-1/the-script-element/execution-timing/040.html:  scheduler: IFRAMEs added with DOM (innerHTML), javascript: URL
+html/semantics/scripting-1/the-script-element/execution-timing/070.html
+html/semantics/scripting-1/the-script-element/execution-timing/077.html:  adding several types of scripts through the DOM and removing some of them confuses scheduler
+html/semantics/scripting-1/the-script-element/execution-timing/079.html:  setting location to javascript URL from event handler
+html/semantics/scripting-1/the-script-element/execution-timing/083.html:  scheduler: event listener defined by script in a document in history
+html/semantics/scripting-1/the-script-element/execution-timing/084.html:  scheduler: event listener defined by script in a removed IFRAME
+html/semantics/scripting-1/the-script-element/execution-timing/102.html
+html/semantics/scripting-1/the-script-element/execution-timing/108.html:  scheduler: javascript URL in iframe
+html/semantics/scripting-1/the-script-element/execution-timing/109.html:  scheduler: javascript URL in iframe, src set via DOM
+html/semantics/scripting-1/the-script-element/execution-timing/120.html
+html/semantics/scripting-1/the-script-element/json-module/cors-crossorigin-requests.html
+html/semantics/scripting-1/the-script-element/json-module/credentials.sub.html: JSON Modules should be loaded with or without the credentials based on the same-origin-ness and the crossOrigin attribute
+html/semantics/scripting-1/the-script-element/json-module/json-module-service-worker-test.https.html
+html/semantics/scripting-1/the-script-element/json-module/parse-error-location.tentative.html: JSON modules: parse error file location
+html/semantics/scripting-1/the-script-element/json-module/referrer-policies.sub.html
+html/semantics/scripting-1/the-script-element/microtasks/checkpoint-after-window-onerror-module.html: Promise resolved during event handlers other than error
+html/semantics/scripting-1/the-script-element/microtasks/checkpoint-after-window-onerror.html: Promise resolved during event handlers other than error
+html/semantics/scripting-1/the-script-element/microtasks/checkpoint-after-workerglobalscope-onerror-module.html
+html/semantics/scripting-1/the-script-element/microtasks/checkpoint-after-workerglobalscope-onerror.html
+html/semantics/scripting-1/the-script-element/microtasks/evaluation-order-1.html: Classic script queueing a microtask then throwing an exception
+html/semantics/scripting-1/the-script-element/module/credentials.sub.html: Modules should be loaded with or without the credentials based on the same-origin-ness and the crossOrigin attribute
+html/semantics/scripting-1/the-script-element/module/crossorigin.html
+html/semantics/scripting-1/the-script-element/module/dynamic-import/alpha/base-url-worker-importScripts.html
+html/semantics/scripting-1/the-script-element/module/dynamic-import/alpha/base-url-worker.sub.html
+html/semantics/scripting-1/the-script-element/module/dynamic-import/alpha/base-url.sub.html
+html/semantics/scripting-1/the-script-element/module/dynamic-import/basic-deferred-evaluation.tentative.html
+html/semantics/scripting-1/the-script-element/module/dynamic-import/blob-url-workers.window.html
+html/semantics/scripting-1/the-script-element/module/dynamic-import/blob-url.any.html: Blob URLs are supported in dynamic imports
+html/semantics/scripting-1/the-script-element/module/dynamic-import/blob-url.any.html: Identical blob URLs resolve to the same module
+html/semantics/scripting-1/the-script-element/module/dynamic-import/blob-url.any.html: Different blob URLs pointing to the same blob resolve to different modules
+html/semantics/scripting-1/the-script-element/module/dynamic-import/blob-url.any.html: A revoked blob URL will resolve if it's already in the module graph
+html/semantics/scripting-1/the-script-element/module/dynamic-import/blob-url.any.html: Revoking a blob URL immediately after calling import will not fail
+html/semantics/scripting-1/the-script-element/module/dynamic-import/code-cache-base-url.html
+html/semantics/scripting-1/the-script-element/module/dynamic-import/code-cache-nonce.html
+html/semantics/scripting-1/the-script-element/module/dynamic-import/cyclic-tla-defer-eval.tentative.html
+html/semantics/scripting-1/the-script-element/module/dynamic-import/dynamic-imports-credentials-setTimeout.sub.html
+html/semantics/scripting-1/the-script-element/module/dynamic-import/dynamic-imports-credentials.sub.html
+html/semantics/scripting-1/the-script-element/module/dynamic-import/dynamic-imports-fetch-error.sub.html: import() must reject with a different error object for each import when there is a cross-origin module dependency (without CORS)
+html/semantics/scripting-1/the-script-element/module/dynamic-import/string-compilation-base-url-external-classic.html
+html/semantics/scripting-1/the-script-element/module/dynamic-import/string-compilation-base-url-external-module.html
+html/semantics/scripting-1/the-script-element/module/dynamic-import/string-compilation-base-url-inline-classic.html: eval should successfully import
+html/semantics/scripting-1/the-script-element/module/dynamic-import/string-compilation-base-url-inline-classic.html: the Function constructor should successfully import
+html/semantics/scripting-1/the-script-element/module/dynamic-import/string-compilation-base-url-inline-module.html: setTimeout should successfully import
+html/semantics/scripting-1/the-script-element/module/dynamic-import/string-compilation-base-url-inline-module.html: eval should successfully import
+html/semantics/scripting-1/the-script-element/module/dynamic-import/string-compilation-base-url-inline-module.html: the Function constructor should successfully import
+html/semantics/scripting-1/the-script-element/module/dynamic-import/string-compilation-classic.html: eval should successfully import
+html/semantics/scripting-1/the-script-element/module/dynamic-import/string-compilation-classic.html: the Function constructor should successfully import
+html/semantics/scripting-1/the-script-element/module/dynamic-import/string-compilation-module.html: eval should successfully import
+html/semantics/scripting-1/the-script-element/module/dynamic-import/string-compilation-module.html: the Function constructor should successfully import
+html/semantics/scripting-1/the-script-element/module/dynamic-import/string-compilation-nonce-classic.html: direct eval must inherit the nonce from the triggering script, thus execute
+html/semantics/scripting-1/the-script-element/module/dynamic-import/string-compilation-nonce-classic.html: indirect eval must inherit the nonce from the triggering script, thus execute
+html/semantics/scripting-1/the-script-element/module/dynamic-import/string-compilation-nonce-classic.html: the Function constructor must inherit the nonce from the triggering script, thus execute
+html/semantics/scripting-1/the-script-element/module/dynamic-import/string-compilation-nonce-classic.html: reflected inline event handlers must not inherit the nonce from the triggering script, thus fail
+html/semantics/scripting-1/the-script-element/module/dynamic-import/string-compilation-nonce-classic.html: inline event handlers triggered via UA code must not inherit the nonce from the triggering script, thus fail
+html/semantics/scripting-1/the-script-element/module/dynamic-import/string-compilation-nonce-module.html: direct eval must inherit the nonce from the triggering script, thus execute
+html/semantics/scripting-1/the-script-element/module/dynamic-import/string-compilation-nonce-module.html: indirect eval must inherit the nonce from the triggering script, thus execute
+html/semantics/scripting-1/the-script-element/module/dynamic-import/string-compilation-nonce-module.html: the Function constructor must inherit the nonce from the triggering script, thus execute
+html/semantics/scripting-1/the-script-element/module/dynamic-import/string-compilation-nonce-module.html: reflected inline event handlers must not inherit the nonce from the triggering script, thus fail
+html/semantics/scripting-1/the-script-element/module/dynamic-import/string-compilation-nonce-module.html: inline event handlers triggered via UA code must not inherit the nonce from the triggering script, thus fail
+html/semantics/scripting-1/the-script-element/module/dynamic-import/string-compilation-of-promise-result.html
+html/semantics/scripting-1/the-script-element/module/dynamic-import/string-compilation-other-document.html
+html/semantics/scripting-1/the-script-element/module/dynamic-import/tla-deferred-evaluation.tentative.html
+html/semantics/scripting-1/the-script-element/module/dynamic-import/v8-code-cache.html
+html/semantics/scripting-1/the-script-element/module/errorhandling.html: IFrame test: 'iframe_parseError_Root'
+html/semantics/scripting-1/the-script-element/module/errorhandling.html: IFrame test: 'iframe_parseError_Dependent'
+html/semantics/scripting-1/the-script-element/module/errorhandling.html: IFrame test: 'iframe_parseError_DependentMultiple'
+html/semantics/scripting-1/the-script-element/module/evaluation-error-2.html: Test that ill-founded cyclic dependencies cause ReferenceError during evaluation, which leads to error events on window, and that exceptions are remembered.\n
+html/semantics/scripting-1/the-script-element/module/evaluation-error-5.html: Test for the inline module script error that reports wrong line\n
+html/semantics/scripting-1/the-script-element/module/import-meta/import-meta-resolve-multiple-scripts.html
+html/semantics/scripting-1/the-script-element/module/import-meta/import-meta-url.html: import.meta.url at top-level module DedicatedWorker
+html/semantics/scripting-1/the-script-element/module/import-meta/import-meta-url.html: import.meta.url at top-level module SharedWorker
+html/semantics/scripting-1/the-script-element/module/inactive-context-import.html: dynamic import from inactive context should not crash
+html/semantics/scripting-1/the-script-element/module/module-import-referrer-base-url.html: Static imports from inline modules in a document with a base URL override
+html/semantics/scripting-1/the-script-element/module/module-import-referrer.html: Static imports from external modules
+html/semantics/scripting-1/the-script-element/module/module-import-referrer.html: Dynamic imports from external modules
+html/semantics/scripting-1/the-script-element/module/modulepreload-cross-origin-referrerpolicy.sub.html
+html/semantics/scripting-1/the-script-element/module/modulepreload-inline-referrerpolicy.html: Inline modulepreload elements should respect the referrerpolicy attribute
+html/semantics/scripting-1/the-script-element/module/modulepreload-referrer-check.html: Modulepreload should send a referrer header
+html/semantics/scripting-1/the-script-element/module/modulepreload-referrerpolicy.html
+html/semantics/scripting-1/the-script-element/module/referrer-no-referrer.sub.html
+html/semantics/scripting-1/the-script-element/module/referrer-origin-when-cross-origin.sub.html
+html/semantics/scripting-1/the-script-element/module/referrer-origin.sub.html
+html/semantics/scripting-1/the-script-element/module/referrer-policy-for-descendants.sub.html
+html/semantics/scripting-1/the-script-element/module/referrer-same-origin.sub.html
+html/semantics/scripting-1/the-script-element/module/referrer-strict-policies.sub.html
+html/semantics/scripting-1/the-script-element/module/referrer-unsafe-url.sub.html
+html/semantics/scripting-1/the-script-element/module/top-level-await/sibling-imports-not-blocked.any.html: Async modules only scheduling microtasks don't block execution of sibling modules
+html/semantics/scripting-1/the-script-element/muted-errors.sub.html: Errors for cross-origin script should be muted
+html/semantics/scripting-1/the-script-element/muted-errors.sub.html: Errors for cross-origin script should be muted even if the script is once loaded as same-origin
+html/semantics/scripting-1/the-script-element/muted-errors.sub.html: Errors for same-origin scripts redirected to a cross-origin url and redirected back to same-origin should be muted
+html/semantics/scripting-1/the-script-element/muted-errors.sub.html: Errors for cross-origin scripts redirected to a same-origin url should be muted
+html/semantics/scripting-1/the-script-element/muted-errors.sub.html: Non-synthetic errors for same-origin scripts redirected to a cross-origin URL and redirected back to same-origin should be muted
+html/semantics/scripting-1/the-script-element/muted-errors.sub.html: Syntax error for same-origin script redirected to a cross-origin URL and redirected back to same-origin should be muted
+html/semantics/scripting-1/the-script-element/script-crossorigin-network.sub.html
+html/semantics/scripting-1/the-script-element/script-text-modifications-csp.html: Modify inline script element's text after prepare-a-script before evaluation (CSP)
+html/semantics/scripting-1/the-script-element/script-text-modifications.html: Modify inline script element's text after prepare-a-script before evaluation
+html/semantics/scripting-1/the-script-element/text-module/cors-crossorigin-requests.html
+html/semantics/scripting-1/the-script-element/text-module/credentials.sub.html: Text Modules should be loaded with or without the credentials based on the same-origin-ness and the crossOrigin attribute
+html/semantics/scripting-1/the-script-element/text-module/ignore-content-type.any.html: Import of a text module with MIME type application/vnd.api+json should succeed
+html/semantics/scripting-1/the-script-element/text-module/ignore-content-type.any.html: Import of a text module with MIME type application/vnd.api+json should succeed
+html/semantics/scripting-1/the-script-element/text-module/ignore-content-type.any.html: Import of a text module with MIME type application/vnd.api+json should succeed
+html/semantics/scripting-1/the-script-element/text-module/ignore-content-type.any.html: Import of a text module with MIME type application/vnd.api+json should succeed
+html/semantics/scripting-1/the-script-element/text-module/ignore-content-type.any.html: Import of a text module with MIME type application/vnd.api+json should succeed
+html/semantics/scripting-1/the-script-element/text-module/ignore-content-type.any.html: Import of a text module with MIME type application/vnd.api+json should succeed
+html/semantics/scripting-1/the-script-element/text-module/referrer-policies.sub.html
+html/semantics/scripting-1/the-script-element/text-module/service-worker-test.https.html

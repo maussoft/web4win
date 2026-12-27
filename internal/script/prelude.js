@@ -18,6 +18,207 @@
     return a;
   };
 
+  // ---- realms ----
+
+  // The page's window and the window of each document of a frame are
+  // realms: each has its own interface objects and prototypes, so that
+  // frames[0].Node is not Node and a node made in a frame is no instance
+  // of the page's Node. A frame's realm is made of the page's as it is
+  // wanted: an interface is copied when the frame first uses it, with its
+  // functions wrapped in ones that run the page's with curRealm set to the
+  // frame's realm, so that their exceptions and the objects they make are
+  // the frame's. The objects of the JavaScript runtime itself, Object,
+  // Array, Function and the errors, are shared. A node is of the realm of
+  // its document when it is made, also after it is adopted, see __make.
+  const nativeNames = new Set(Reflect.ownKeys(g)); // the runtime's globals
+  // builtinNames are the names of the page's global object before its
+  // scripts run, see __builtinsDone.
+  let builtinNames = null;
+  let curRealm = null; // the realm whose function runs, null for the page's
+  let realmsOn = false; // a realm other than the page's was made
+  // A copied prototype or interface object has its realm and the page's
+  // object as RLM and PAGEOBJ.
+  const RLM = Symbol('realm');
+  const PAGEOBJ = Symbol('page object');
+  let mainProtos = null; // the page's prototypes that realms copy
+  let ifaces = null; // the page's interface objects
+  const mainOf = (x) => (x !== null && (typeof x === 'object' || typeof x === 'function') && Object.prototype.hasOwnProperty.call(x, PAGEOBJ) ? x[PAGEOBJ] : x);
+  // objRealm is the realm of an object by its prototypes, null for the
+  // page's.
+  const objRealm = (o) => (realmsOn && o !== null && (typeof o === 'object' || typeof o === 'function') ? o[RLM] || null : null);
+  // isA is instanceof of the page's interface C, for objects of any realm.
+  const isA = (x, C) => {
+    if (x === null || (typeof x !== 'object' && typeof x !== 'function')) return false;
+    if (x instanceof C) return true;
+    if (!realmsOn) return false;
+    const P = C.prototype;
+    for (let p = Object.getPrototypeOf(x); p !== null; p = Object.getPrototypeOf(p)) if (mainOf(p) === P) return true;
+    return false;
+  };
+  // curDoc is the document of the realm whose function runs.
+  const curDoc = () => (curRealm !== null && curRealm.doc) || document;
+  const realmInit = () => {
+    if (mainProtos !== null) return;
+    realmsOn = true;
+    mainProtos = new Set();
+    ifaces = new Set();
+    const natives = new Set([Object.prototype, Function.prototype]);
+    for (const k of nativeNames) {
+      const d = Object.getOwnPropertyDescriptor(g, k);
+      if (d && typeof d.value === 'function' && d.value.prototype) natives.add(d.value.prototype);
+    }
+    const chain = (p) => {
+      for (; p !== null && typeof p === 'object' && !natives.has(p) && !mainProtos.has(p); p = Object.getPrototypeOf(p)) mainProtos.add(p);
+    };
+    for (const k of builtinNames || Reflect.ownKeys(g)) {
+      if (typeof k !== 'string' || nativeNames.has(k) || !/^[A-Z]/.test(k)) continue;
+      const d = Object.getOwnPropertyDescriptor(g, k);
+      const C = d && d.value;
+      if (typeof C !== 'function' || C.prototype === null || typeof C.prototype !== 'object') continue;
+      ifaces.add(C);
+      chain(C.prototype);
+    }
+  };
+  // newRealm makes a realm; its window and document are set by the frame.
+  const newRealm = () => {
+    realmInit();
+    return { map: new Map(), globals: new Map(), doc: null, el: null, w: null, active: () => true };
+  };
+  // inRealmOf gives a new object the realm of o.
+  const inRealmOf = (o, x) => {
+    if (!realmsOn || x === null || typeof x !== 'object') return x;
+    const R = objRealm(o);
+    if (objRealm(x) === R) return x;
+    const p = mainOf(Object.getPrototypeOf(x));
+    if (mainProtos.has(p)) Reflect.setPrototypeOf(x, R === null ? p : realmProto(R, p));
+    if (R !== null && x[H] !== undefined && N.type(x[H]) === 9) N.realmDoc(x[H]);
+    return x;
+  };
+  const fixError = (R, e) => {
+    if (e !== null && typeof e === 'object' && Object.getPrototypeOf(e) === DOMException.prototype) Reflect.setPrototypeOf(e, realmProto(R, DOMException.prototype));
+    return e;
+  };
+  // An object other than a node that a function of a realm makes is of
+  // that realm.
+  const fixResult = (R, r) => {
+    if (r !== null && typeof r === 'object') {
+      const p = Object.getPrototypeOf(r);
+      if (mainProtos.has(p) && r[H] === undefined && !Node.prototype.isPrototypeOf(p)) Reflect.setPrototypeOf(r, realmProto(R, p));
+    }
+    return r;
+  };
+  // replaced has the functions of the page that were replaced since a
+  // realm copied them, by their replacements, see wrapDOM.
+  const replaced = new Map();
+  const inRealm = (R, f, self, args) => {
+    const prev = curRealm;
+    curRealm = R;
+    if (replaced.size > 0) f = replaced.get(f) || f;
+    try {
+      return fixResult(R, f.apply(self, args));
+    } catch (e) {
+      throw fixError(R, e);
+    } finally {
+      curRealm = prev;
+    }
+  };
+  // realmFn is the function of realm R that runs f.
+  const realmFn = (R, f) => {
+    let x = R.map.get(f);
+    if (x) return x;
+    x = function (...args) {
+      return inRealm(R, f, this, args);
+    };
+    R.map.set(f, x);
+    return x;
+  };
+  const isMainClass = (v) => ifaces.has(v) || (v.prototype !== null && typeof v.prototype === 'object' && mainProtos.has(v.prototype) && hasOwn(v.prototype, 'constructor') && v.prototype.constructor === v);
+  const realmValue = (R, v) => (typeof v !== 'function' ? v : R.map.get(v) || (isMainClass(v) ? realmClass(R, v) : realmFn(R, v)));
+  // copyProps gives dst the properties of src in realm R.
+  const copyProps = (R, src, dst, isClass) => {
+    const ds = Object.getOwnPropertyDescriptors(src);
+    if (isClass) {
+      delete ds.prototype;
+      delete ds.name;
+      delete ds.length;
+    }
+    for (const k of Reflect.ownKeys(ds)) {
+      const d = ds[k];
+      if ('value' in d) {
+        if (typeof d.value === 'function') d.value = realmValue(R, d.value);
+      } else {
+        if (d.get) d.get = realmFn(R, d.get);
+        if (d.set) d.set = realmFn(R, d.set);
+      }
+    }
+    Object.defineProperties(dst, ds);
+  };
+  const mark = (R, x, main) => {
+    Object.defineProperty(x, RLM, { value: R });
+    Object.defineProperty(x, PAGEOBJ, { value: main });
+  };
+  const copyProto = (R, P) => {
+    const parent = Object.getPrototypeOf(P);
+    const P2 = Object.create(mainProtos.has(parent) ? realmProto(R, parent) : parent);
+    R.map.set(P, P2);
+    mark(R, P2, P);
+    copyProps(R, P, P2, false);
+    return P2;
+  };
+  // realmProto is realm R's copy of the page's prototype P.
+  const realmProto = (R, P) => {
+    const P2 = R.map.get(P);
+    if (P2) return P2;
+    const C = hasOwn(P, 'constructor') ? P.constructor : null;
+    if (typeof C === 'function' && C.prototype === P) {
+      realmClass(R, C);
+      return R.map.get(P);
+    }
+    return copyProto(R, P);
+  };
+  // realmClass is realm R's copy of the page's interface object C.
+  const realmClass = (R, C) => {
+    let C2 = R.map.get(C);
+    if (C2) return C2;
+    C2 = function (...args) {
+      if (new.target === undefined) return inRealm(R, C, this, args);
+      const prev = curRealm;
+      curRealm = R;
+      try {
+        const r = Reflect.construct(C, args, new.target);
+        if (r !== null && typeof r === 'object') {
+          // A node that a constructor of the page makes is of the realm's
+          // document.
+          if (r[H] !== undefined && R.doc && N.type(r[H]) !== 9 && r.parentNode === null && N.owner(r[H]) === document) ceAdoptInto(r, R.doc);
+          const p = Object.getPrototypeOf(r);
+          if (mainProtos.has(p)) Reflect.setPrototypeOf(r, realmProto(R, p));
+          if (r[H] !== undefined && N.type(r[H]) === 9) N.realmDoc(r[H]);
+        }
+        return r;
+      } catch (e) {
+        throw fixError(R, e);
+      } finally {
+        curRealm = prev;
+      }
+    };
+    R.map.set(C, C2);
+    mark(R, C2, C);
+    Object.defineProperty(C2, 'name', { value: C.name, configurable: true });
+    Object.defineProperty(C2, 'length', { value: C.length, configurable: true });
+    const parent = Object.getPrototypeOf(C);
+    Object.setPrototypeOf(C2, typeof parent === 'function' && parent.prototype && mainProtos.has(parent.prototype) ? realmClass(R, parent) : parent);
+    copyProps(R, C, C2, true);
+    const P = C.prototype;
+    if (P !== null && typeof P === 'object') {
+      const P2 = hasOwn(P, 'constructor') && P.constructor === C ? copyProto(R, P) : mainProtos.has(P) ? realmProto(R, P) : P;
+      Object.defineProperty(C2, 'prototype', { value: P2, writable: false });
+    }
+    return C2;
+  };
+  // realmWindow makes the window of the realm of a frame's document, see
+  // the other documents.
+  let realmWindow = () => null;
+
   // ---- collections: HTMLCollection and NodeList ----
 
   // They are the legacy platform objects of Web IDL: proxies with the
@@ -85,6 +286,10 @@
     },
     set(t, k, v, r) {
       const s = listStates.get(t);
+      if (isIndex(k) && s.setIndex) {
+        s.setIndex(+k, v); // the indexed setter of HTMLOptionsCollection
+        return true;
+      }
       if (isIndex(k) && +k < itemsOf(s).length) return false;
       return Reflect.set(t, k, v, r);
     },
@@ -207,7 +412,7 @@
   let reporting = false;
   // report reports an uncaught exception to the window of the script,
   // win, the page's by default.
-  const report = (e, win) => {
+  const report = (e, win, at) => {
     try {
       N.log('error', (e && e.stack) || String(e));
     } catch (_) {}
@@ -220,7 +425,7 @@
       } catch (_) {
         message = 'Uncaught exception';
       }
-      const ev = new ErrorEvent('error', { cancelable: true, message, error: e });
+      const ev = new ErrorEvent('error', Object.assign({ cancelable: true, message, error: e }, at || {}));
       ev._trusted = true;
       dispatch(win || g, ev);
     } catch (_) {
@@ -229,6 +434,28 @@
     }
   };
   hidden(g, '__report', report);
+  // The functions that the Function of a frame's realm makes are of that
+  // realm, see realmWindow; an exception of such a callback is fired at
+  // the window of its realm.
+  const fnRealms = new WeakMap();
+  const reportFor = (fn, e, win) => {
+    const R = realmsOn && (typeof fn === 'function' || (fn !== null && typeof fn === 'object')) ? fnRealms.get(fn) : undefined;
+    if (R === undefined) return report(e, win);
+    if (R.active()) report(e, R.w);
+  };
+  // realmCallback is a callback that reports its exception so.
+  const realmCallback = (fn) => {
+    if (!realmsOn || typeof fn !== 'function') return fn;
+    const R = fnRealms.get(fn);
+    if (R === undefined) return fn;
+    return function (...args) {
+      try {
+        return fn.apply(this, args);
+      } catch (e) {
+        reportFor(fn, e);
+      }
+    };
+  };
 
   // inDOM counts the calls of DOM methods that run, below those that
   // scripts call, see ceReactions; htmlConstruct is the HTML element
@@ -625,7 +852,15 @@
         copy(this, init, keys);
       }
     };
-  const SubmitEvent = simpleEvent({ submitter: null });
+  class SubmitEvent extends Event {
+    constructor(type, init) {
+      if (arguments.length === 0) throw new TypeError('SubmitEvent needs a type');
+      super(type, init);
+      const s = init && init.submitter !== undefined ? init.submitter : null;
+      if (s !== null && !(s instanceof HTMLElement)) throw new TypeError('submitter is not an HTMLElement');
+      this.submitter = s;
+    }
+  }
   const ErrorEvent = simpleEvent({ message: '', filename: '', lineno: 0, colno: 0, error: null });
   const ProgressEvent = simpleEvent({ lengthComputable: false, loaded: 0, total: 0 });
   const PopStateEvent = simpleEvent({ state: null });
@@ -658,7 +893,7 @@
   Object.defineProperty(StorageEvent, 'length', { value: 1 });
   const storageAreaArg = (v) => {
     if (v === undefined || v === null) return null;
-    if (!(v instanceof g.Storage)) throw new TypeError('the storage area is not a Storage');
+    if (!isA(v, g.Storage)) throw new TypeError('the storage area is not a Storage');
     return v;
   };
   const AnimationEvent = simpleEvent({ animationName: '', elapsedTime: 0, pseudoElement: '' });
@@ -732,6 +967,13 @@
   Object.assign(g, { Event, UIEvent, MouseEvent, PointerEvent, WheelEvent, KeyboardEvent, FocusEvent, TouchEvent, InputEvent, CustomEvent, SubmitEvent, ErrorEvent, ProgressEvent, PopStateEvent, HashChangeEvent, MessageEvent, StorageEvent, AnimationEvent, TransitionEvent, ToggleEvent });
   for (const [C, name] of [[UIEvent, 'UIEvent'], [MouseEvent, 'MouseEvent'], [PointerEvent, 'PointerEvent'], [WheelEvent, 'WheelEvent'], [KeyboardEvent, 'KeyboardEvent'],
     [FocusEvent, 'FocusEvent'], [InputEvent, 'InputEvent'], [CompositionEvent, 'CompositionEvent'], [TextEvent, 'TextEvent'], [DragEvent, 'DragEvent'], [StorageEvent, 'StorageEvent']]) interfaceClass(C, name);
+  // The objects of the other events say the names of their interfaces.
+  for (const C of [Event, CustomEvent, TouchEvent, SubmitEvent, ErrorEvent, ProgressEvent, PopStateEvent, HashChangeEvent, MessageEvent, AnimationEvent,
+    TransitionEvent, ToggleEvent, BeforeUnloadEvent, DeviceMotionEvent, DeviceOrientationEvent]) {
+    if (!Object.prototype.hasOwnProperty.call(C.prototype, Symbol.toStringTag)) {
+      Object.defineProperty(C.prototype, Symbol.toStringTag, { value: C.name, configurable: true });
+    }
+  }
 
   const listenersOf = (t) => {
     if (!Object.prototype.hasOwnProperty.call(t, LS)) hidden(t, LS, {});
@@ -753,7 +995,7 @@
       }
       passive = !!passive;
       const signal = isObj ? opts.signal : undefined;
-      if (isObj && 'signal' in opts && !(signal instanceof AbortSignal)) throw new TypeError('the signal is not an AbortSignal');
+      if (isObj && 'signal' in opts && !(isA(signal, AbortSignal))) throw new TypeError('the signal is not an AbortSignal');
       if (!fn) return;
       if (signal && signal.aborted) return;
       const ls = listenersOf(this);
@@ -776,7 +1018,7 @@
     },
     dispatchEvent(ev) {
       if (this === undefined || this === null) return g.dispatchEvent(ev);
-      if (!(ev instanceof Event)) throw new TypeError('dispatchEvent takes an Event');
+      if (!(isA(ev, Event))) throw new TypeError('dispatchEvent takes an Event');
       if (ev._dispatching || !ev._init) throw new DOMException('the event is being dispatched or not initialized', 'InvalidStateError');
       ev._trusted = false;
       return dispatch(this, ev);
@@ -833,7 +1075,8 @@
       let fn = null;
       try {
         const w = frameScope(el);
-        fn = w ? new Function('window', 'with (window) { return function (event) {\n' + code + '\n}; }')(w) : new Function('event', code);
+        const body = N.lowerImports(code);
+        fn = w ? new Function('window', 'with (window) { return function (event) {\n' + body + '\n}; }')(w) : new Function('event', body);
       } catch (e) {
         report(e);
       }
@@ -949,15 +1192,17 @@
     const prev = currentEvent, dom = inDOM;
     currentEvent = hidden ? undefined : ev;
     inDOM = 0;
+    let h = fn;
     try {
       if (args) return fn.apply(self, args);
       if (typeof fn === 'function') return fn.call(self, ev);
-      const h = fn.handleEvent;
+      h = fn.handleEvent;
       if (typeof h !== 'function') throw new TypeError('the listener has no handleEvent method');
       return h.call(fn, ev);
     } catch (e) {
-      // That of a listener of a frame goes to the frame's window.
-      report(e, frameWindows.has(self) ? self : self && self[H] !== undefined ? frameScope(self) : null);
+      // That of a callback of a realm goes to its window, that of a
+      // listener of a frame to the frame's window.
+      reportFor(h, e, frameWindows.has(self) ? self : self && self[H] !== undefined ? frameScope(self) : null);
     } finally {
       currentEvent = prev;
       inDOM = dom;
@@ -972,6 +1217,17 @@
     enumerable: true,
   });
 
+  // targetActive tells whether the document of the global object of an
+  // event target is fully active: that of a node is its node document's.
+  const targetActive = (t) => {
+    if (t[H] !== undefined) {
+      const a = N.docActive(t[H]);
+      if (a !== null) return a;
+      t = N.owner(t[H]) || t;
+    }
+    const R = objRealm(t);
+    return R === null || R.active();
+  };
   // dispatch dispatches ev to target as the DOM standard says: the path of
   // event path items, each with its invocation target, the target that it
   // sees (null when it is that of the item before) and the related target,
@@ -989,20 +1245,20 @@
       const p = slot || N.parent(n[H]);
       if (p) return p;
       if (n === document) return ev.type === 'load' ? null : g;
-      if (n instanceof ShadowRoot) return !ev.composed && items[0].t[H] !== undefined && n === items[0].t.getRootNode() ? null : n.host;
+      if (isA(n, ShadowRoot)) return !ev.composed && items[0].t[H] !== undefined && n === items[0].t.getRootNode() ? null : n.host;
       return null;
     };
     // includes reports whether a is a shadow-including inclusive ancestor
     // of node b.
     const includes = (a, b) => {
-      for (let x = b; x; x = x.parentNode || (x instanceof ShadowRoot ? x.host : null)) if (x === a) return true;
+      for (let x = b; x; x = x.parentNode || (isA(x, ShadowRoot) ? x.host : null)) if (x === a) return true;
       return false;
     };
-    const inShadow = (x) => x !== null && x !== undefined && x[H] !== undefined && x.getRootNode() instanceof ShadowRoot;
+    const inShadow = (x) => x !== null && x !== undefined && x[H] !== undefined && isA(x.getRootNode(), ShadowRoot);
     const origRelated = ev.relatedTarget !== undefined && ev.relatedTarget !== null ? ev.relatedTarget : null;
     // The element whose activation behavior a click runs. A click of the
     // user does it in Go.
-    const isActivation = ev instanceof MouseEvent && ev.type === 'click' && !ev._native;
+    const isActivation = isA(ev, MouseEvent) && ev.type === 'click' && !ev._native;
     let activationTarget = null;
     let relatedTarget = retarget(origRelated, target);
     let clearTargets = false;
@@ -1041,10 +1297,13 @@
       ev.currentTarget = t;
       ev.eventPhase = phase;
       const inShadowTree = inShadow(t);
+      // The listeners of a target of a frame that is gone do not run.
+      if (realmsOn && !targetActive(t)) return;
       const arr = listenersOf(t)[ev.type];
       if (arr) {
         for (const l of arr.slice()) {
           if (l.removed || l.capture !== capture) continue;
+          if (realmsOn && !targetActive(t)) return;
           if (l.once) t.removeEventListener(ev.type, l.fn, l.capture);
           ev._passive = l.passive;
           call(l.fn, t, ev, null, inShadowTree);
@@ -1052,12 +1311,12 @@
           if (ev._stopNow) return;
         }
       }
-      if (!capture) {
+      if (!capture && (!realmsOn || targetActive(t))) {
         const fn = handlerOf(t, ev.type);
         if (fn) {
           // The error handler of the window takes the parts of an error
           // event, and cancels it with true.
-          const err = t === g && ev.type === 'error' && ev instanceof ErrorEvent;
+          const err = t === g && ev.type === 'error' && isA(ev, ErrorEvent);
           const r = call(fn, t, ev, err ? [ev.message, ev.filename, ev.lineno, ev.colno, ev.error] : null, inShadowTree);
           if (err ? r === true : r === false && ev.type !== 'mouseover' && ev.type !== 'error') ev.preventDefault();
         }
@@ -1244,7 +1503,7 @@
     }
     insertBefore(c, ref) {
       needArgs(arguments, 2);
-      if (ref !== null && ref !== undefined && !(ref instanceof Node)) throw new TypeError('the reference child is not a node');
+      if (ref !== null && ref !== undefined && !(isA(ref, Node))) throw new TypeError('the reference child is not a node');
       N.insert(this[H], h(c), ref ? h(ref) : null);
       return c;
     }
@@ -1258,10 +1517,14 @@
       return old;
     }
     cloneNode(deep) {
-      if (this instanceof ShadowRoot) throw new DOMException('a shadow root cannot be cloned', 'NotSupportedError');
+      if (isA(this, ShadowRoot)) throw new DOMException('a shadow root cannot be cloned', 'NotSupportedError');
       const c = N.clone(this[H], !!deep);
-      if (this.nodeType === 9) Object.setPrototypeOf(c, Object.getPrototypeOf(this));
+      if (this.nodeType === 9) {
+        Object.setPrototypeOf(c, Object.getPrototypeOf(this));
+        if (objRealm(c) !== null) N.realmDoc(c[H]);
+      }
       cloneShadows(this, c, !!deep);
+      formCloned(this, c, !!deep);
       return ceCloned(c);
     }
     contains(o) {
@@ -1272,7 +1535,7 @@
       let n = this;
       for (;;) {
         while (n.parentNode) n = n.parentNode;
-        if (!composed || !(n instanceof ShadowRoot)) return n;
+        if (!composed || !(isA(n, ShadowRoot))) return n;
         n = n.host;
       }
     }
@@ -1491,13 +1754,13 @@
       // The checks of "move" in the DOM standard; the move itself is a
       // removal and an insertion.
       needArgs(arguments, 2);
-      if (!(node instanceof Node)) throw new TypeError('moveBefore needs a node');
-      if (child !== null && !(child instanceof Node)) throw new TypeError('the reference child is not a node');
+      if (!(isA(node, Node))) throw new TypeError('moveBefore needs a node');
+      if (child !== null && !(isA(child, Node))) throw new TypeError('the reference child is not a node');
       const hierarchy = (msg) => new DOMException(msg, 'HierarchyRequestError');
       if (this.getRootNode({ composed: true }) !== node.getRootNode({ composed: true })) throw hierarchy('the node is in another tree');
-      for (let x = this; x; x = x.parentNode || (x instanceof ShadowRoot ? x.host : null)) if (x === node) throw hierarchy('the node would contain itself');
+      for (let x = this; x; x = x.parentNode || (isA(x, ShadowRoot) ? x.host : null)) if (x === node) throw hierarchy('the node would contain itself');
       if (child !== null && child.parentNode !== this) throw new DOMException('the reference node is not a child', 'NotFoundError');
-      if (node.nodeType !== 1 && !(node instanceof CharacterData)) throw hierarchy('only elements and character data move');
+      if (node.nodeType !== 1 && !(isA(node, CharacterData))) throw hierarchy('only elements and character data move');
       if (this.nodeType === 9) {
         if (node.nodeType === 3) throw hierarchy('a document cannot hold text');
         if (node.nodeType === 1) {
@@ -1506,7 +1769,13 @@
           if (this.documentElement || doctypeAfter) throw hierarchy('a document has one element, after its doctype');
         }
       }
-      this.insertBefore(node, child === node ? node.nextSibling : child);
+      // Scripts have no moving steps: the move prepares none of them.
+      N.moving(1);
+      try {
+        this.insertBefore(node, child === node ? node.nextSibling : child);
+      } finally {
+        N.moving(-1);
+      }
     },
     querySelector(s) {
       needArgs(arguments, 1);
@@ -1798,6 +2067,14 @@
     get delegatesFocus() {
       return !!(shadowOptions.get(this) || {}).delegatesFocus;
     }
+    elementFromPoint(x, y) {
+      needArgs(arguments, 2);
+      return elementsAt(this, x, y)[0] || null;
+    }
+    elementsFromPoint(x, y) {
+      needArgs(arguments, 2);
+      return elementsAt(this, x, y);
+    }
     get slotAssignment() {
       return (shadowOptions.get(this) || {}).slotAssignment || 'named';
     }
@@ -1847,7 +2124,7 @@
   const shadowHostOf = (n) => {
     let top = n;
     while (top.parentNode) top = top.parentNode;
-    return top instanceof ShadowRoot ? top.host : null;
+    return isA(top, ShadowRoot) ? top.host : null;
   };
   // unclosed tells that a is not in a closed shadow tree that b cannot see
   // into.
@@ -1855,13 +2132,13 @@
     for (;;) {
       let r = a;
       while (r.parentNode) r = r.parentNode;
-      if (!(r instanceof ShadowRoot)) return true;
+      if (!(isA(r, ShadowRoot))) return true;
       for (let x = b; x; ) {
         if (x === r) return true;
         let top = x;
         while (top.parentNode) top = top.parentNode;
         if (top === r) return true;
-        x = top instanceof ShadowRoot ? top.host : null;
+        x = isA(top, ShadowRoot) ? top.host : null;
       }
       if (r.mode !== 'open') return false;
       a = r.host;
@@ -1874,13 +2151,13 @@
       if (!a || a[H] === undefined) return a;
       let r = a;
       while (r.parentNode) r = r.parentNode;
-      if (!(r instanceof ShadowRoot)) return a;
+      if (!(isA(r, ShadowRoot))) return a;
       if (b && b[H] !== undefined) {
         for (let x = b; x; ) {
           let top = x;
           while (top.parentNode) top = top.parentNode;
           if (top === r) return a;
-          x = top instanceof ShadowRoot ? top.host : null;
+          x = isA(top, ShadowRoot) ? top.host : null;
         }
       }
       a = r.host;
@@ -2029,6 +2306,7 @@
     return t;
   };
   g.DOMTokenList = DOMTokenList;
+  Object.defineProperty(DOMTokenList.prototype, Symbol.toStringTag, { value: 'DOMTokenList', configurable: true });
 
   const kebab = (p) => (p.startsWith('--') ? p : p.replace(/^(webkit|moz|ms)(?=[A-Z])/, '-$1').replace(/[A-Z]/g, (c) => '-' + c.toLowerCase()));
   const camel = (p) => p.replace(/^-(webkit|moz|ms)-/, '$1-').replace(/-([a-z])/g, (_, c) => c.toUpperCase());
@@ -2403,36 +2681,508 @@
       return { x: this.x, y: this.y, width: this.width, height: this.height, top: this.top, left: this.left, right: this.right, bottom: this.bottom };
     }
   }
+  Object.defineProperty(DOMRect.prototype, Symbol.toStringTag, { value: 'DOMRect', configurable: true });
   g.DOMRect = DOMRect;
   g.DOMRectReadOnly = DOMRect;
   const rectOf = (el) => {
     const r = N.rect(el[H]);
     return r ? new DOMRect(r[0], r[1], r[2], r[3]) : new DOMRect(0, 0, 0, 0);
   };
-  // scrollElement scrolls element el to x, y, or by them, as its scrollTo
-  // and scrollBy do; the root and the body scroll the window.
-  const scrollElement = (el, x, y, by) => {
-    if (typeof x === 'object' && x !== null) {
-      y = x.top;
-      x = x.left;
+  const RL = Symbol('rects');
+  class DOMRectList {
+    constructor() {
+      throw new TypeError('Illegal constructor');
     }
-    if (el === document.documentElement || el === document.body) {
-      if (by) g.scrollBy(+x || 0, +y || 0);
-      else g.scrollTo(x === undefined ? g.scrollX : +x || 0, y === undefined ? g.scrollY : +y || 0);
-      return;
+    get length() {
+      return this[RL].length;
     }
+    item(i) {
+      i = Number(i) >>> 0;
+      return i < this[RL].length ? this[RL][i] : null;
+    }
+    [Symbol.iterator]() {
+      return this[RL][Symbol.iterator]();
+    }
+  }
+  Object.defineProperty(DOMRectList.prototype, Symbol.toStringTag, { value: 'DOMRectList', configurable: true });
+  g.DOMRectList = DOMRectList;
+  const rectList = (rects) => {
+    const l = Object.create(DOMRectList.prototype);
+    hidden(l, RL, rects);
+    rects.forEach((r, i) => Object.defineProperty(l, i, { value: r, enumerable: true, configurable: true }));
+    return l;
+  };
+
+  // ---- the CSSOM View module: where elements are ----
+
+  // geo returns the boxes of element el as N.box tells them, or null.
+  const geo = (el) => N.box(el[H]);
+  const cssOf = (el, prop) => N.computed(el[H], '', prop) || '';
+  const quirksOf = (el) => {
+    const d = el.ownerDocument;
+    return !!d && d.compatMode === 'BackCompat';
+  };
+  const rootOfDoc = (el) => el.ownerDocument && el.ownerDocument.documentElement;
+  const bodyOfDoc = (el) => {
+    const d = el.ownerDocument;
+    return d && d.body !== undefined ? d.body : null;
+  };
+  const isBodyEl = (el) => isHTML(el, 'body') && el === bodyOfDoc(el);
+  const shownOverflow = (v) => v === 'visible' || v === 'clip';
+  // potentiallyScrollable tells whether the body element is potentially
+  // scrollable: it and its parent have a box and an overflow that is not
+  // visible or clip.
+  const potentiallyScrollable = (body) => {
+    const p = body.parentElement;
+    if (!p || !geo(body)) return false;
+    return (!shownOverflow(cssOf(p, 'overflow-x')) || !shownOverflow(cssOf(p, 'overflow-y'))) &&
+      (!shownOverflow(cssOf(body, 'overflow-x')) || !shownOverflow(cssOf(body, 'overflow-y')));
+  };
+  // scrollsViewport tells whether element el stands for the viewport in
+  // scrollTop, scrollWidth and the like: the root, or in quirks mode the
+  // body that is not potentially scrollable.
+  const scrollsViewport = (el) => {
+    if (el.ownerDocument !== document) return false;
+    if (quirksOf(el)) return isBodyEl(el) && !potentiallyScrollable(el);
+    return el === rootOfDoc(el);
+  };
+  const domRect = (a) => new DOMRect(a[0], a[1], a[2], a[3]);
+  // boundingRect is the box around the fragments of an element that are
+  // not empty, or the first.
+  const boundingRect = (b) => {
+    let r = null;
+    for (const f of b.f) {
+      if (f[2] === 0 && f[3] === 0) continue;
+      if (!r) r = f.slice();
+      else {
+        const x = Math.min(r[0], f[0]), y = Math.min(r[1], f[1]);
+        r = [x, y, Math.max(r[0] + r[2], f[0] + f[2]) - x, Math.max(r[1] + r[3], f[1] + f[3]) - y];
+      }
+    }
+    return r || b.f[0] || b.r;
+  };
+  // closedHidden tells whether node a is closed-shadow-hidden from node b.
+  const closedHidden = (a, b) => {
+    const root = a.getRootNode();
+    if (!(root instanceof ShadowRoot)) return false;
+    for (let x = b; x; x = x.parentNode || (x instanceof ShadowRoot ? x.host : null)) if (x === root) return false;
+    return root.mode === 'closed' || closedHidden(root.host, b);
+  };
+  // flatParent is the parent of a node in the flat tree.
+  const flatParent = (n) => {
+    const p = n.parentNode;
+    if (p && p.nodeType === 1 && N.shadowRoot(p[H])) return assignedSlotOf(n);
+    if (p instanceof ShadowRoot) return p.host;
+    return p;
+  };
+  // containsAbsolute tells whether element a is the containing block of
+  // absolutely positioned boxes by a style other than position.
+  const containsAbsolute = (a) => N.containsFixed(a[H]);
+  const offsetParentOf = (el) => {
+    if (el.ownerDocument !== document || !geo(el) || el === rootOfDoc(el) || isHTML(el, 'body')) return null;
+    const fixed = cssOf(el, 'position') === 'fixed';
+    const statik = cssOf(el, 'position') === 'static';
+    for (let a = flatParent(el); a && a.nodeType === 1; a = flatParent(a)) {
+      if (a === rootOfDoc(el) && fixed) return null;
+      const pos = cssOf(a, 'position');
+      if (closedHidden(a, el)) {
+        if (pos === 'fixed') return null;
+        continue;
+      }
+      if (cssOf(a, 'display') === 'contents') continue;
+      if (fixed && !containsAbsolute(a)) continue;
+      if (pos !== 'static' || isBodyEl(a) || (statik && isHTML(a, 'td', 'th', 'table')) || containsAbsolute(a)) return a;
+    }
+    return null;
+  };
+  // rawRect is the box around the fragments of an element without the
+  // transforms they are in.
+  const rawRect = (b) => boundingRect({ f: b.w, r: b.r });
+  // zoomOf is the effective zoom of element el, which the offset, client
+  // and scroll sizes are divided by.
+  const zoomOf = (el) => {
+    let z = 1;
+    for (let a = el; a && a.nodeType === 1; a = flatParent(a)) z *= N.zoom(a[H]);
+    return z || 1;
+  };
+  // offsetOf is offsetLeft (0) or offsetTop (1) of element el.
+  const offsetOf = (el, i) => {
+    if (isBodyEl(el)) return 0;
+    const b = geo(el);
+    if (!b) return 0;
+    const at = b.w[0][i];
+    const p = offsetParentOf(el);
+    const pb = p && !(isBodyEl(p) && cssOf(p, 'position') === 'static') ? geo(p) : null;
+    const z = zoomOf(el);
+    // Where the scroll containers on the way scrolled it to is left out.
+    let scrolled = 0;
+    for (let a = flatParent(el); a && a.nodeType === 1 && a !== p; a = flatParent(a)) {
+      const s = N.boxScroll(a[H]);
+      if (s) scrolled += s[i];
+    }
+    if (p) {
+      const s = N.boxScroll(p[H]);
+      if (s) scrolled += s[i];
+    }
+    if (!pb) return Math.round((at + scrolled + viewport()[2 + i]) / z);
+    // From the padding edge of the first box of the offset parent, the
+    // border edge of an inline one.
+    return Math.round((at + scrolled - (pb.w[0][i] + (pb.i ? 0 : pb.b[i === 0 ? 3 : 0]))) / z);
+  };
+  // offsetSize is offsetWidth (0) or offsetHeight (1) of element el.
+  const offsetSize = (el, i) => {
+    const b = geo(el);
+    return b ? Math.round(rawRect(b)[2 + i] / zoomOf(el)) : 0;
+  };
+  // clientSize is clientWidth (0) or clientHeight (1) of element el.
+  const clientSize = (el, i) => {
+    const v = viewport();
+    if (el.ownerDocument === document && ((el === rootOfDoc(el) && !quirksOf(el)) || (isBodyEl(el) && quirksOf(el)))) return v[i];
+    const b = geo(el);
+    if (!b || b.i) return 0;
+    const r = rawRect(b);
+    return Math.round((i === 0 ? r[2] - b.b[1] - b.b[3] : r[3] - b.b[0] - b.b[2]) / zoomOf(el));
+  };
+  // clientEdge is clientLeft (0) or clientTop (1) of element el.
+  const clientEdge = (el, i) => {
+    const b = geo(el);
+    return b && !b.i ? Math.round(b.b[i === 0 ? 3 : 0] / zoomOf(el)) : 0;
+  };
+  // scrollSize is scrollWidth (0) or scrollHeight (1) of element el.
+  const scrollSize = (el, i) => {
+    if (scrollsViewport(el)) return Math.round(Math.max(viewport()[i], N.pageSize()[i]));
+    const b = geo(el);
+    if (!b || b.i) return 0;
+    return Math.round((i === 0 ? b.sw : b.sh) / zoomOf(el));
+  };
+  // scrollPos is scrollLeft (0) or scrollTop (1) of element el.
+  const scrollPos = (el, i) => {
+    if (scrollsViewport(el)) return viewport()[2 + i];
+    if (el.ownerDocument === document && el === rootOfDoc(el)) return 0;
     const s = N.boxScroll(el[H]);
-    if (!s) return;
-    let nx = x === undefined ? 0 : +x || 0;
-    let ny = y === undefined ? 0 : +y || 0;
-    if (by) {
-      nx += s[0];
-      ny += s[1];
-    } else {
-      if (x === undefined) nx = s[0];
-      if (y === undefined) ny = s[1];
+    return s ? s[i] / zoomOf(el) : 0;
+  };
+  // scrollOptions reads the arguments of scroll, scrollTo and scrollBy:
+  // a ScrollToOptions dictionary or x and y, as left and top, either
+  // undefined when not given.
+  const scrollOptions = (args) => {
+    if (args.length === 0) return {};
+    if (args.length === 1) {
+      const o = args[0];
+      if (o !== undefined && o !== null && typeof o !== 'object' && typeof o !== 'function') throw new TypeError('the argument is not a ScrollToOptions dictionary');
+      const out = {};
+      if (o) {
+        const b = o.behavior;
+        if (o.left !== undefined) out.left = Number(o.left);
+        if (o.top !== undefined) out.top = Number(o.top);
+        if (b !== undefined) {
+          out.behavior = String(b);
+          if (!['auto', 'instant', 'smooth'].includes(out.behavior)) throw new TypeError('the behavior is not a ScrollBehavior');
+        }
+      }
+      return out;
     }
-    N.scrollBox(el[H], nx, ny);
+    return { left: Number(args[0]), top: Number(args[1]) };
+  };
+  const finiteOr0 = (v) => (isFinite(v) ? v : 0);
+  // The elements and documents scrolled since the last scroll events.
+  const scrolled = new Set();
+  const noteScroll = (target) => {
+    scrolled.add(target);
+    wantFrame();
+  };
+  // The smooth scrolls that run, by the element or document that scrolls,
+  // which each rendering opportunity moves on, and how long one takes.
+  const smoothRuns = new Map();
+  const smoothMs = 150;
+  // The elements and documents whose scrolling stopped since the last
+  // scrollend events.
+  const stopped = new Set();
+  // stepSmooth moves the smooth scrolls on, and ends those that are done.
+  const stepSmooth = () => {
+    const now = N.now();
+    for (const [key, run] of [...smoothRuns]) {
+      const t = Math.min(1, (now - run.start) / smoothMs);
+      const e = 0.5 - Math.cos(Math.PI * t) / 2;
+      if (run.set(run.x0 + (run.x - run.x0) * e, run.y0 + (run.y - run.y0) * e)) run.moved = true;
+      if (t < 1) {
+        wantFrame();
+        continue;
+      }
+      smoothRuns.delete(key);
+      if (run.moved) stopped.add(key);
+      run.resolve({ interrupted: false });
+    }
+  };
+  // fireScrolls fires the scroll events of what scrolled since the last
+  // rendering opportunity, and scrollend at those that stopped.
+  const fireScrolls = () => {
+    const targets = [...scrolled];
+    scrolled.clear();
+    for (const t of targets) t.dispatchEvent(new Event('scroll', { bubbles: t.nodeType === 9 }));
+    for (const t of targets) if (!smoothRuns.has(t)) stopped.add(t);
+    const ends = [...stopped];
+    stopped.clear();
+    for (const t of ends) t.dispatchEvent(new Event('scrollend', { bubbles: t.nodeType === 9 }));
+  };
+  // performScroll scrolls the box of key to x, y: at once, or when smooth
+  // over the next rendering opportunities. get tells where it is, set
+  // moves it. The promise it returns tells when it is there, and whether
+  // another scroll interrupted it.
+  const performScroll = (key, get, set, x, y, smooth) => {
+    const prev = smoothRuns.get(key);
+    // A smooth scroll to where one goes already leaves it be.
+    if (prev && smooth && prev.x === x && prev.y === y) return new Promise((resolve) => prev.waiters.push(resolve));
+    if (prev) {
+      smoothRuns.delete(key);
+      prev.resolve({ interrupted: true });
+    }
+    if (!smooth) {
+      set(x, y);
+      return Promise.resolve({ interrupted: false });
+    }
+    return new Promise((resolve) => {
+      const at = get();
+      const waiters = [resolve];
+      const done = (r) => waiters.forEach((w) => w(r));
+      smoothRuns.set(key, { x0: at[0], y0: at[1], x, y, set, resolve: done, waiters, start: N.now() });
+      wantFrame();
+    });
+  };
+  // smoothFor tells whether a scroll of behavior is smooth for the box of
+  // element el, by its scroll-behavior when auto.
+  const smoothFor = (el, behavior) => behavior === 'smooth' || ((behavior || 'auto') === 'auto' && !!el && cssOf(el, 'scroll-behavior') === 'smooth');
+  // scrollViewportTo scrolls the window to x, y, firing scroll events
+  // when it moves.
+  const scrollViewportTo = (x, y, behavior) => {
+    const set = (x, y) => {
+      const v = viewport();
+      N.scrollTo(finiteOr0(x), finiteOr0(y));
+      const w = viewport();
+      if (w[2] === v[2] && w[3] === v[3]) return false;
+      noteScroll(document);
+      return true;
+    };
+    const get = () => viewport().slice(2);
+    return performScroll(document, get, set, finiteOr0(x), finiteOr0(y), smoothFor(document.documentElement, behavior));
+  };
+  // scrollBoxTo scrolls element el to x, y, as its scroll container.
+  const scrollBoxTo = (el, x, y, behavior) => {
+    if (!N.boxScroll(el[H])) return Promise.resolve({ interrupted: false });
+    const set = (x, y) => {
+      const s = N.boxScroll(el[H]);
+      if (!s) return false;
+      N.scrollBox(el[H], finiteOr0(x), finiteOr0(y));
+      const t = N.boxScroll(el[H]);
+      if (!t || (t[0] === s[0] && t[1] === s[1])) return false;
+      noteScroll(el);
+      return true;
+    };
+    const get = () => {
+      const s = N.boxScroll(el[H]);
+      return s ? [s[0], s[1]] : [0, 0];
+    };
+    return performScroll(el, get, set, finiteOr0(x), finiteOr0(y), smoothFor(el, behavior));
+  };
+  // scrollElementWith scrolls element el as its scroll, scrollTo and
+  // scrollBy do with args; by adds to where it is.
+  const scrollElementWith = (el, args, by) => {
+    const o = scrollOptions(args);
+    if (scrollsViewport(el)) {
+      const v = viewport();
+      let x = o.left === undefined ? (by ? 0 : v[2]) : finiteOr0(o.left);
+      let y = o.top === undefined ? (by ? 0 : v[3]) : finiteOr0(o.top);
+      if (by) {
+        x += v[2];
+        y += v[3];
+      }
+      return scrollViewportTo(x, y, o.behavior);
+    }
+    const done = Promise.resolve({ interrupted: false });
+    if (el.ownerDocument === document && el === rootOfDoc(el)) return done;
+    const s = N.boxScroll(el[H]);
+    if (!s) return done;
+    const z = zoomOf(el);
+    let x = o.left === undefined ? (by ? 0 : s[0]) : finiteOr0(o.left) * z;
+    let y = o.top === undefined ? (by ? 0 : s[1]) : finiteOr0(o.top) * z;
+    if (by) {
+      x += s[0];
+      y += s[1];
+    }
+    return scrollBoxTo(el, x, y, o.behavior);
+  };
+  // alignDelta is how far to scroll along an axis to bring the edges e1,
+  // e2 of an element to the edges p1, p2 of a scrollport as align asks:
+  // start, end, center or nearest, with start at p2 when reversed.
+  const alignDelta = (e1, e2, p1, p2, align, reversed) => {
+    if (reversed && align === 'start') align = 'end';
+    else if (reversed && align === 'end') align = 'start';
+    if (align === 'start') return e1 - p1;
+    if (align === 'end') return e2 - p2;
+    if (align === 'center') return (e1 + e2) / 2 - (p1 + p2) / 2;
+    const es = e2 - e1, ps = p2 - p1;
+    if (e1 < p1 && e2 > p2) return 0;
+    if ((e1 < p1 && es <= ps) || (e2 > p2 && es > ps)) return reversed ? e2 - p2 : e1 - p1;
+    if ((e1 < p1 && es > ps) || (e2 > p2 && es <= ps)) return reversed ? e1 - p1 : e2 - p2;
+    return 0;
+  };
+  // sides returns four lengths of a computed style, as top, right,
+  // bottom and left, in px.
+  const sidesOf = (el, prop) => ['top', 'right', 'bottom', 'left'].map((s) => parseFloat(cssOf(el, prop + '-' + s)) || 0);
+  // axesOf tells of the scrolling box of element c: whether its block
+  // axis is horizontal, and whether its inline and block axes start at
+  // the right or the bottom.
+  const axesOf = (c) => {
+    const wm = cssOf(c, 'writing-mode') || 'horizontal-tb', rtl = cssOf(c, 'direction') === 'rtl';
+    if (wm === 'horizontal-tb' || wm === 'lr' || wm === 'lr-tb' || wm === 'rl' || wm === 'rl-tb') return { vertical: false, inlineRev: rtl, blockRev: false };
+    return { vertical: true, inlineRev: rtl !== (wm === 'sideways-lr'), blockRev: wm === 'vertical-rl' || wm === 'sideways-rl' || wm === 'tb' || wm === 'tb-rl' };
+  };
+  // scrollIntoViewOf scrolls the scrolling boxes that element el is in,
+  // innermost first, and the viewport, to bring it into view. Each box is
+  // scrolled to where it brings el when those in it are where they go.
+  const scrollIntoViewOf = (el, block, inline, behavior) => {
+    const done = { interrupted: false };
+    if (!geo(el)) return Promise.resolve(done);
+    const margin = sidesOf(el, 'scroll-margin');
+    const r = boundingRect(geo(el));
+    // Where el will be, as the boxes it is in scroll.
+    const t = [r[0] - margin[3], r[1] - margin[0], r[0] + r[2] + margin[1], r[1] + r[3] + margin[2]];
+    // A sticky element stuck in a box stays in view, where the padding of
+    // its scrollport does not keep it out of: browsers leave that out.
+    let sticky = false;
+    const deltas = (c, port) => {
+      const ax = axesOf(c);
+      const pad = sticky ? [0, 0, 0, 0] : sidesOf(c, 'scroll-padding');
+      const p = [port[0] + pad[3], port[1] + pad[0], port[2] - pad[1], port[3] - pad[2]];
+      const hAlign = ax.vertical ? block : inline, vAlign = ax.vertical ? inline : block;
+      const hRev = ax.vertical ? ax.blockRev : ax.inlineRev, vRev = ax.vertical ? ax.inlineRev : ax.blockRev;
+      return [alignDelta(t[0], t[2], p[0], p[2], hAlign, hRev), alignDelta(t[1], t[3], p[1], p[3], vAlign, vRev)];
+    };
+    const moved = (dx, dy) => {
+      t[0] -= dx;
+      t[2] -= dx;
+      t[1] -= dy;
+      t[3] -= dy;
+    };
+    const runs = [];
+    const root = rootOfDoc(el);
+    let fixed = false;
+    let prev = el;
+    for (let c = flatParent(el); c && c.nodeType === 1; prev = c, c = flatParent(c)) {
+      if (cssOf(prev, 'position') === 'sticky') sticky = true;
+      if (c === root || (c.ownerDocument === document && scrollsViewport(c))) continue;
+      if (cssOf(c, 'position') === 'fixed') {
+        fixed = true;
+        break;
+      }
+      const s = N.boxScroll(c[H]);
+      if (!s) continue;
+      const b = geo(c);
+      if (!b) continue;
+      const port = [b.r[0] + b.b[3], b.r[1] + b.b[0], b.r[0] + b.r[2] - b.b[1], b.r[1] + b.r[3] - b.b[2]];
+      const d = deltas(c, port);
+      const x = Math.max(s[2], Math.min(s[4], s[0] + d[0])), y = Math.max(s[3], Math.min(s[5], s[1] + d[1]));
+      moved(x - s[0], y - s[1]);
+      runs.push(scrollBoxTo(c, x, y, behavior));
+      sticky = false;
+    }
+    if (!fixed && el.ownerDocument === document && root && cssOf(el, 'position') !== 'fixed') {
+      const v = viewport();
+      const d = deltas(root, [0, 0, v[0], v[1]]);
+      runs.push(scrollViewportTo(v[2] + d[0], v[3] + d[1], behavior));
+    }
+    return Promise.all(runs).then((rs) => ({ interrupted: rs.some((x) => x.interrupted) }));
+  };
+  // retarget returns node n retargeted against the root of the tree in
+  // scope: the host of the shadow tree it is in, outward.
+  const retargetTo = (n, scope) => {
+    for (;;) {
+      const r = n.getRootNode();
+      if (r === scope || !(r instanceof ShadowRoot)) return n;
+      let inScope = false;
+      for (let x = scope; x; x = x instanceof ShadowRoot ? x.host.getRootNode() : null) if (x === r) inScope = true;
+      if (inScope) return n;
+      n = r.host;
+    }
+  };
+  // elementsAt returns the elements at x, y in the viewport for scope, a
+  // document or a shadow root, as elementsFromPoint.
+  const elementsAt = (scope, x, y) => {
+    x = Number(x);
+    y = Number(y);
+    if (!isFinite(x) || !isFinite(y)) throw new TypeError('the coordinates are not finiteOr0 numbers');
+    const doc = scope.nodeType === 9 ? scope : scope.ownerDocument;
+    if (doc !== document) return [];
+    const v = viewport();
+    if (x < 0 || y < 0 || x > v[0] || y > v[1]) return [];
+    const out = [];
+    for (const e of N.elementsAt(x, y)) {
+      const t = retargetTo(e, scope);
+      if (t && t.nodeType === 1 && t.isConnected && out[out.length - 1] !== t && !out.includes(t)) out.push(t);
+    }
+    const root = doc.documentElement;
+    if (root && !out.includes(root) && scope.nodeType === 9 && cssOf(root, 'pointer-events') !== 'none') out.push(root);
+    return out;
+  };
+  // effectiveZoom is the product of the zooms of element el and its
+  // ancestors in the flat tree, 1 when it has no box.
+  const effectiveZoom = (el) => {
+    return geo(el) ? zoomOf(el) : 1;
+  };
+  // checkVisibilityOf is checkVisibility of element el with options o.
+  const checkVisibilityOf = (el, o) => {
+    if (el.ownerDocument !== document || !el.isConnected) return false;
+    // An option of a list box shows with the list box.
+    let shown = el;
+    if (isHTML(el, 'option', 'optgroup')) {
+      for (let a = el; a && a.nodeType === 1; a = a.parentElement) {
+        if (cssOf(a, 'display') === 'none') return false;
+        if (isHTML(a, 'select')) {
+          shown = a;
+          break;
+        }
+      }
+    }
+    if (!geo(shown)) return false;
+    const opacity = o.checkOpacity || o.opacityProperty;
+    for (let a = flatParent(el); a && a.nodeType === 1; a = flatParent(a)) {
+      if (cssOf(a, 'content-visibility') === 'hidden') return false;
+      if (opacity && cssOf(a, 'opacity') === '0') return false;
+      if (o.contentVisibilityAuto && cssOf(a, 'content-visibility') === 'auto') {
+        const b = geo(a), v = viewport();
+        if (!b) return false;
+        // Not relevant to the user: away from the viewport by more than
+        // half of it.
+        const r = b.r;
+        if (r[1] + r[3] < -v[1] / 2 || r[1] > v[1] * 1.5 || r[0] + r[2] < -v[0] / 2 || r[0] > v[0] * 1.5) return false;
+      }
+    }
+    if (opacity && cssOf(el, 'opacity') === '0') return false;
+    if ((o.checkVisibilityCSS || o.visibilityProperty) && cssOf(el, 'visibility') !== 'visible') return false;
+    return true;
+  };
+  // rangeRects returns the border boxes of the elements that range r
+  // selects whose parents it does not select, as arrays. The boxes of
+  // the text it selects are not known.
+  const rangeRects = (r) => {
+    const out = [];
+    const doc = r.startContainer.ownerDocument || r.startContainer;
+    if (doc !== document || r.collapsed) return out;
+    const selected = (n) => {
+      const p = n.parentNode;
+      const i = Array.prototype.indexOf.call(p.childNodes, n);
+      return r.comparePoint(p, i) === 0 && r.comparePoint(p, i + 1) === 0;
+    };
+    const walk = (n) => {
+      for (let c = n.firstChild; c; c = c.nextSibling) {
+        if (c.nodeType === 1 && selected(c)) {
+          const b = geo(c);
+          if (b) out.push(...b.f);
+        } else walk(c);
+      }
+    };
+    walk(r.commonAncestorContainer);
+    return out;
   };
 
   // The prefix and the local name of an element: only those that
@@ -2460,7 +3210,7 @@
   const newAttr = (st) => {
     const a = Object.create(Attr.prototype);
     hidden(a, AS, st);
-    return a;
+    return realmsOn ? inRealmOf(st.doc || st.el, a) : a;
   };
   // attrNode returns the Attr of el for an entry of N.attrs.
   const attrNode = (el, p) => {
@@ -2754,7 +3504,7 @@
       return a ? attrNode(this, a) : null;
     }
     setAttributeNode(attr) {
-      if (!(attr instanceof Attr)) throw new TypeError('not an Attr');
+      if (!(isA(attr, Attr))) throw new TypeError('not an Attr');
       const st = attr[AS];
       if (st.el && st.el !== this) throw new DOMException('the attribute is in use', 'InUseAttributeError');
       const old = this.getAttributeNodeNS(st.ns, st.local);
@@ -2769,7 +3519,7 @@
       return this.setAttributeNode(attr);
     }
     removeAttributeNode(attr) {
-      if (!(attr instanceof Attr) || attr[AS].el !== this) throw new DOMException('the attribute is not of the element', 'NotFoundError');
+      if (!(isA(attr, Attr)) || attr[AS].el !== this) throw new DOMException('the attribute is not of the element', 'NotFoundError');
       const st = attr[AS];
       const v = this.getAttributeNS(st.ns, st.local);
       if (v === null) throw new DOMException('the attribute is not of the element', 'NotFoundError');
@@ -2793,7 +3543,7 @@
       for (const k of N.insertHTML(this[H], String(where), String(html))) ceCloned(k);
     }
     insertAdjacentElement(where, el) {
-      if (!(el instanceof Element)) throw new TypeError('insertAdjacentElement needs an element');
+      if (!isA(el, Element)) throw new TypeError('insertAdjacentElement needs an element');
       return insertAdjacent(this, where, el);
     }
     insertAdjacentText(where, text) {
@@ -2858,69 +3608,69 @@
       return elementSibling(this, false);
     }
     getBoundingClientRect() {
-      return rectOf(this);
+      const b = geo(this);
+      return b ? domRect(boundingRect(b)) : new DOMRect(0, 0, 0, 0);
     }
     getClientRects() {
-      const r = N.rect(this[H]);
-      return list(r ? [rectOf(this)] : []);
+      const b = geo(this);
+      return rectList(b ? b.f.map(domRect) : []);
     }
-    scrollIntoView(opt) {
-      const top = opt !== false && !(opt && typeof opt === 'object' && opt.block === 'end');
-      N.scrollIntoView(this[H], top);
-      const r = N.rect(this[H]);
-      if (r) g.scrollTo(g.scrollX, g.scrollY + r[1] - (top ? 0 : g.innerHeight - r[3]));
+    scrollIntoView(arg) {
+      let block = 'start', inline = 'nearest';
+      if (arg === false) block = 'end';
+      else if (arg !== null && typeof arg === 'object') {
+        const ok = ['start', 'center', 'end', 'nearest'];
+        if (arg.block !== undefined) block = String(arg.block);
+        if (arg.inline !== undefined) inline = String(arg.inline);
+        if (!ok.includes(block) || !ok.includes(inline)) throw new TypeError('the alignment is not a ScrollLogicalPosition');
+        if (arg.behavior !== undefined && !['auto', 'instant', 'smooth'].includes(String(arg.behavior))) throw new TypeError('the behavior is not a ScrollBehavior');
+      }
+      return scrollIntoViewOf(this, block, inline, arg !== null && typeof arg === 'object' ? arg.behavior : undefined);
     }
-    scrollTo(x, y) {
-      scrollElement(this, x, y, false);
+    scrollTo(...args) {
+      return scrollElementWith(this, args, false);
     }
-    scrollBy(x, y) {
-      scrollElement(this, x, y, true);
+    scrollBy(...args) {
+      return scrollElementWith(this, args, true);
     }
-    scroll(x, y) {
-      scrollElement(this, x, y, false);
+    scroll(...args) {
+      return scrollElementWith(this, args, false);
     }
     get scrollTop() {
-      if (this === document.documentElement || this === document.body) return g.scrollY;
-      const s = N.boxScroll(this[H]);
-      return s ? s[1] : 0;
+      return scrollPos(this, 1);
     }
     set scrollTop(v) {
-      if (this === document.documentElement || this === document.body) g.scrollTo(g.scrollX, v);
-      else scrollElement(this, { top: v }, undefined, false);
+      scrollElementWith(this, [{ top: v }], false);
     }
     get scrollLeft() {
-      if (this === document.documentElement || this === document.body) return g.scrollX;
-      const s = N.boxScroll(this[H]);
-      return s ? s[0] : 0;
+      return scrollPos(this, 0);
     }
     set scrollLeft(v) {
-      if (this === document.documentElement || this === document.body) g.scrollTo(v, g.scrollY);
-      else scrollElement(this, { left: v }, undefined, false);
+      scrollElementWith(this, [{ left: v }], false);
     }
     get clientWidth() {
-      if (this === document.documentElement) return g.innerWidth;
-      const s = N.boxScroll(this[H]);
-      return Math.round(s ? s[6] : rectOf(this).width);
+      return clientSize(this, 0);
     }
     get clientHeight() {
-      if (this === document.documentElement) return g.innerHeight;
-      const s = N.boxScroll(this[H]);
-      return Math.round(s ? s[7] : rectOf(this).height);
+      return clientSize(this, 1);
     }
     get clientTop() {
-      return 0;
+      return clientEdge(this, 1);
     }
     get clientLeft() {
-      return 0;
+      return clientEdge(this, 0);
+    }
+    get currentCSSZoom() {
+      return effectiveZoom(this);
+    }
+    checkVisibility(options) {
+      return checkVisibilityOf(this, options || {});
     }
     get scrollWidth() {
-      const s = this === document.documentElement || this === document.body ? null : N.boxScroll(this[H]);
-      return s ? Math.round(s[6] + s[4] - s[2]) : this.clientWidth;
+      return scrollSize(this, 0);
     }
     get scrollHeight() {
-      if (this === document.documentElement || this === document.body) return Math.max(g.innerHeight, Math.round(rectOf(this).height));
-      const s = N.boxScroll(this[H]);
-      return s ? Math.round(s[7] + s[5] - s[3]) : this.clientHeight;
+      return scrollSize(this, 1);
     }
     animate() {
       const a = { finished: Promise.resolve(), cancel() {}, play() {}, pause() {}, finish() {}, onfinish: null };
@@ -2985,6 +3735,25 @@
       }
     }
   };
+
+  // reflectEnum makes a property that stands for an enumerated attribute:
+  // one of values, in lower case, or missing when the attribute is not
+  // there and invalid when it is not one of them. A missing value of null
+  // makes the property nullable.
+  const reflectEnum = (cls, name, values, missing, invalid) => {
+    const attr = name.toLowerCase();
+    def(cls.prototype, name, function () {
+      const v = this.getAttributeNS(null, attr);
+      if (v === null) return missing;
+      const l = v.replace(/[A-Z]/g, (c) => c.toLowerCase());
+      return values.includes(l) ? l : invalid;
+    }, function (v) {
+      if (v === null && missing === null) this.removeAttributeNS(null, attr);
+      else this.setAttributeNS(null, attr, v);
+    });
+  };
+  const referrerPolicies = ['', 'no-referrer', 'no-referrer-when-downgrade', 'same-origin', 'origin', 'strict-origin',
+    'origin-when-cross-origin', 'strict-origin-when-cross-origin', 'unsafe-url'];
 
   // The ARIA attributes, which Element reflects: strings and elements.
   const ariaNames = ['role', 'ariaActiveDescendantElement', 'ariaAtomic', 'ariaAutoComplete', 'ariaBrailleLabel', 'ariaBrailleRoleDescription', 'ariaBusy',
@@ -3074,19 +3843,19 @@
       this.setAttribute('tabindex', String(v));
     }
     get offsetParent() {
-      return this === document.body ? null : document.body;
+      return offsetParentOf(this);
     }
     get offsetTop() {
-      return Math.round(rectOf(this).y + g.scrollY);
+      return offsetOf(this, 1);
     }
     get offsetLeft() {
-      return Math.round(rectOf(this).x + g.scrollX);
+      return offsetOf(this, 0);
     }
     get offsetWidth() {
-      return Math.round(rectOf(this).width);
+      return offsetSize(this, 0);
     }
     get offsetHeight() {
-      return Math.round(rectOf(this).height);
+      return offsetSize(this, 1);
     }
     get isContentEditable() {
       return false;
@@ -3138,7 +3907,7 @@
       if (k === 'draggable') return /^(IMG|A)$/.test(htmlTag(this)) && (htmlTag(this) === 'IMG' || this.hasAttribute('href'));
       if (k === 'spellcheck') return true;
       const p = this.parentElement;
-      return p instanceof HTMLElement ? p.translate : true;
+      return isA(p, HTMLElement) ? p.translate : true;
     }, function (v) {
       this.setAttribute(k, v ? yes : no);
     });
@@ -3168,8 +3937,11 @@
   // preActivate returns what canceledActivation needs to undo.
   const preActivate = (el) => {
     if (!checkable(el)) return null;
-    const was = { checked: el.checked, others: [] };
-    if (el.type.toLowerCase() === 'checkbox') N.setChecked(el[H], !was.checked);
+    const was = { checked: el.checked, others: [], indeterminate: el.indeterminate };
+    if (el.type.toLowerCase() === 'checkbox') {
+      N.setChecked(el[H], !was.checked);
+      indeterminate.set(el, false);
+    }
     else {
       if (el.name && !el.checked) {
         // The radio button of the group that was checked.
@@ -3184,6 +3956,7 @@
   const canceledActivation = (el, was) => {
     if (was === null) return;
     N.setChecked(el[H], was.checked);
+    if (el.type.toLowerCase() === 'checkbox') indeterminate.set(el, was.indeterminate);
     for (const o of was.others) N.setChecked(o[H], true);
   };
   const interactive = (el) =>
@@ -3291,6 +4064,14 @@
   });
 
   class HTMLImageElement extends HTMLElement {
+    get x() {
+      const b = geo(this);
+      return b ? Math.round(b.w[0][0] + viewport()[2]) : 0;
+    }
+    get y() {
+      const b = geo(this);
+      return b ? Math.round(b.w[0][1] + viewport()[3]) : 0;
+    }
     get complete() {
       return true;
     }
@@ -3325,394 +4106,7 @@
   reflect(HTMLImageElement, ['alt', 'srcset', 'sizes', 'crossOrigin', 'useMap', 'loading', 'decoding', 'referrerPolicy', 'fetchPriority']);
   reflect(HTMLImageElement, ['isMap'], 'bool');
 
-  // Form controls.
-  // formOf is the form owner of a control: the form its form attribute
-  // names when it is in the document, else the form it is in.
-  const formOf = (el) => {
-    const id = el.getAttribute('form');
-    if (id !== null && el.isConnected) {
-      const f = document.getElementById(id);
-      return f && isHTML(f, 'form') ? f : null;
-    }
-    for (let n = el.parentNode; n && n.nodeType === 1; n = n.parentNode) if (isHTML(n, 'form')) return n;
-    return null;
-  };
-  // formControls are the controls of a form, in tree order: the listed
-  // elements whose form owner it is, but image buttons.
-  // The listed elements, and the form-associated custom elements.
-  const listedElements = 'button,fieldset,input,object,output,select,textarea,[-w4w-face]';
-  const formControls = (form) => {
-    let root = form;
-    while (root.parentNode) root = root.parentNode;
-    const all = N.query(root[H], listedElements, false);
-    return all.filter((e) => e.namespaceURI === 'http://www.w3.org/1999/xhtml' && !(e.localName === 'input' && e.type === 'image') && formOf(e) === form);
-  };
-  // namedIn finds the element named name in a list: by id or name, and a
-  // RadioNodeList when there are more.
-  const namedIn = (els, name) => {
-    const found = els.filter((e) => e.id === name || e.getAttribute('name') === name);
-    if (found.length <= 1) return found[0];
-    return makeList(RadioNodeList, () => els.filter((e) => e.id === name || e.getAttribute('name') === name), null, null, null);
-  };
-  class RadioNodeList extends NodeList {
-    get value() {
-      const c = Array.from(this).find((e) => e.localName === 'input' && e.type === 'radio' && e.checked);
-      return c ? c.value : '';
-    }
-    set value(v) {
-      const c = Array.from(this).find((e) => e.localName === 'input' && e.type === 'radio' && e.value === String(v));
-      if (c) c.checked = true;
-    }
-  }
-  Object.defineProperty(RadioNodeList.prototype, Symbol.toStringTag, { value: 'RadioNodeList', configurable: true });
-  // A form's controls, whose names give a RadioNodeList when there are
-  // more controls of a name.
-  class HTMLFormControlsCollection extends HTMLCollection {
-    namedItem(name) {
-      name = String(name);
-      return name === '' ? null : namedIn(Array.from(this), name) || null;
-    }
-  }
-  Object.defineProperty(HTMLFormControlsCollection.prototype, Symbol.toStringTag, { value: 'HTMLFormControlsCollection', configurable: true });
-  const formCollection = (form) => {
-    const p = htmlCollection(() => formControls(form), HTMLFormControlsCollection);
-    const s = listStates.get(p);
-    s.named = (k) => namedIn(itemsOf(s), k) || null;
-    return p;
-  };
-  // A select's options.
-  const optionsSelect = new WeakMap();
-  class HTMLOptionsCollection extends HTMLCollection {
-    get length() {
-      return itemsOf(listState(this)).length;
-    }
-    set length(n) {
-      optionsSelect.get(this).length = n;
-    }
-    get selectedIndex() {
-      return optionsSelect.get(this).selectedIndex;
-    }
-    set selectedIndex(i) {
-      optionsSelect.get(this).selectedIndex = i;
-    }
-    add(opt, before) {
-      return optionsSelect.get(this).add(opt, before);
-    }
-    remove(i) {
-      return optionsSelect.get(this).remove(i);
-    }
-  }
-  Object.defineProperty(HTMLOptionsCollection.prototype, Symbol.toStringTag, { value: 'HTMLOptionsCollection', configurable: true });
-  Object.assign(g, { RadioNodeList, HTMLFormControlsCollection, HTMLOptionsCollection });
-  // formProxy gives a form access to its controls by index and name.
-  const formProxy = (o) =>
-    new Proxy(o, {
-      get(t, k, r) {
-        if (typeof k !== 'string' || k in t) return Reflect.get(t, k, r);
-        const els = formControls(r);
-        if (/^\d+$/.test(k)) return els[+k];
-        return namedIn(els, k);
-      },
-    });
-  const validity = () => ({ valid: true, valueMissing: false, typeMismatch: false, patternMismatch: false, tooLong: false, tooShort: false, rangeUnderflow: false, rangeOverflow: false, stepMismatch: false, badInput: false, customError: false });
-  const control = {
-    get form() {
-      return formOf(this);
-    },
-    get validity() {
-      return validity();
-    },
-    get validationMessage() {
-      return '';
-    },
-    get willValidate() {
-      return true;
-    },
-    checkValidity() {
-      return true;
-    },
-    reportValidity() {
-      return true;
-    },
-    setCustomValidity() {},
-    get labels() {
-      const id = this.id;
-      return list(Array.from(document.querySelectorAll('label')).filter((l) => (id && l.htmlFor === id) || l.contains(this)));
-    },
-  };
-  class HTMLInputElement extends HTMLElement {
-    get type() {
-      const t = (this.getAttributeNS(null, 'type') || '').toLowerCase();
-      return /^(hidden|text|search|tel|url|email|password|date|month|week|time|datetime-local|number|range|color|checkbox|radio|file|submit|image|reset|button)$/.test(t) ? t : 'text';
-    }
-    set type(v) {
-      this.setAttribute('type', v);
-    }
-    get value() {
-      if (/^(checkbox|radio)$/.test(this.type)) {
-        const v = this.getAttribute('value');
-        return v === null ? 'on' : v;
-      }
-      if (/^(submit|reset|button|image|hidden)$/.test(this.type)) return this.getAttribute('value') || '';
-      return N.value(this[H]);
-    }
-    set value(v) {
-      v = v === null ? '' : String(v);
-      if (/^(checkbox|radio|submit|reset|button|image|hidden)$/.test(this.type)) this.setAttribute('value', v);
-      else N.setValue(this[H], v);
-    }
-    get valueAsNumber() {
-      return parseFloat(this.value);
-    }
-    set valueAsNumber(v) {
-      this.value = String(v);
-    }
-    get checked() {
-      return N.checked(this[H]);
-    }
-    set checked(v) {
-      N.setChecked(this[H], !!v);
-    }
-    get defaultValue() {
-      return this.getAttribute('value') || '';
-    }
-    set defaultValue(v) {
-      this.setAttribute('value', v);
-    }
-    get files() {
-      return list([]);
-    }
-    select() {}
-    setSelectionRange() {}
-    setRangeText() {}
-    get selectionStart() {
-      return this.value.length;
-    }
-    get selectionEnd() {
-      return this.value.length;
-    }
-    stepUp() {}
-    stepDown() {}
-    showPicker() {}
-  }
-  mixin(HTMLInputElement, control);
-  reflect(HTMLInputElement, ['name', 'placeholder', 'autocomplete', 'accept', 'alt', 'min', 'max', 'step', 'pattern', 'dirName', 'formAction', 'formMethod', 'formTarget', 'list']);
-  reflect(HTMLInputElement, ['src'], 'url');
-  reflect(HTMLInputElement, ['disabled', 'required', 'readOnly', 'multiple', 'defaultChecked', 'formNoValidate', 'indeterminate'], 'bool');
-  reflect(HTMLInputElement, ['maxLength', 'minLength', 'size'], 'int');
-  def(HTMLInputElement.prototype, 'defaultChecked', function () {
-    return this.hasAttribute('checked');
-  }, function (v) {
-    this.toggleAttribute('checked', !!v);
-  });
-
-  class HTMLTextAreaElement extends HTMLElement {
-    get type() {
-      return 'textarea';
-    }
-    get value() {
-      return N.value(this[H]);
-    }
-    set value(v) {
-      N.setValue(this[H], v === null ? '' : String(v));
-    }
-    get defaultValue() {
-      return this.textContent;
-    }
-    set defaultValue(v) {
-      this.textContent = v;
-    }
-    get textLength() {
-      return this.value.length;
-    }
-    select() {}
-    setSelectionRange() {}
-    get selectionStart() {
-      return this.value.length;
-    }
-    get selectionEnd() {
-      return this.value.length;
-    }
-  }
-  mixin(HTMLTextAreaElement, control);
-  reflect(HTMLTextAreaElement, ['name', 'placeholder', 'autocomplete', 'wrap']);
-  reflect(HTMLTextAreaElement, ['disabled', 'required', 'readOnly'], 'bool');
-  reflect(HTMLTextAreaElement, ['maxLength', 'minLength', 'rows', 'cols'], 'int');
-
-  class HTMLSelectElement extends HTMLElement {
-    get type() {
-      return this.multiple ? 'select-multiple' : 'select-one';
-    }
-    get value() {
-      return N.value(this[H]);
-    }
-    set value(v) {
-      N.setValue(this[H], String(v));
-    }
-    get options() {
-      const n = this[H];
-      return childList(this, 'options', () => {
-        const o = htmlCollection(() => N.options(n), HTMLOptionsCollection);
-        optionsSelect.set(o, this);
-        return o;
-      });
-    }
-    get selectedOptions() {
-      const n = this[H];
-      return htmlCollection(() => N.options(n).filter((o) => o.selected));
-    }
-    get length() {
-      return N.options(this[H]).length;
-    }
-    set length(n) {
-      const os = N.options(this[H]);
-      for (let i = os.length - 1; i >= n; i--) os[i].remove();
-    }
-    item(i) {
-      return N.options(this[H])[i] || null;
-    }
-    namedItem(name) {
-      return this.options.namedItem(name);
-    }
-    get selectedIndex() {
-      return N.selectedIndex(this[H]);
-    }
-    set selectedIndex(i) {
-      N.setSelectedIndex(this[H], i);
-    }
-    add(opt, before) {
-      if (typeof before === 'number') before = this.item(before);
-      if (before) before.parentNode.insertBefore(opt, before);
-      else this.appendChild(opt);
-    }
-    remove(i) {
-      if (arguments.length === 0) return childNode.remove.call(this);
-      const o = this.item(i);
-      if (o) o.remove();
-    }
-  }
-  mixin(HTMLSelectElement, control);
-  reflect(HTMLSelectElement, ['name', 'autocomplete']);
-  reflect(HTMLSelectElement, ['disabled', 'required', 'multiple'], 'bool');
-  reflect(HTMLSelectElement, ['size'], 'int');
-
-  class HTMLOptionElement extends HTMLElement {
-    get value() {
-      const v = this.getAttribute('value');
-      return v === null ? this.text : v;
-    }
-    set value(v) {
-      this.setAttribute('value', v);
-    }
-    get text() {
-      return this.textContent.replace(/[ \t\n\f\r]+/g, ' ').trim();
-    }
-    set text(v) {
-      this.textContent = v;
-    }
-    get label() {
-      return this.getAttribute('label') || this.text;
-    }
-    set label(v) {
-      this.setAttribute('label', v);
-    }
-    get select() {
-      for (let n = this.parentNode; n && n.nodeType === 1; n = n.parentNode) if (htmlTag(n) === 'SELECT') return n;
-      return null;
-    }
-    get selected() {
-      const s = this.select;
-      return s ? Array.prototype.indexOf.call(s.selectedOptions, this) >= 0 : this.hasAttribute('selected');
-    }
-    set selected(v) {
-      const s = this.select;
-      if (s && v) s.selectedIndex = this.index;
-      else this.toggleAttribute('selected', !!v);
-    }
-    get index() {
-      const s = this.select;
-      return s ? N.options(s[H]).indexOf(this) : 0;
-    }
-    get form() {
-      const s = this.select;
-      return s ? s.form : null;
-    }
-  }
-  reflect(HTMLOptionElement, ['disabled', 'defaultSelected'], 'bool');
-  def(HTMLOptionElement.prototype, 'defaultSelected', function () {
-    return this.hasAttribute('selected');
-  }, function (v) {
-    this.toggleAttribute('selected', !!v);
-  });
-
-  class HTMLButtonElement extends HTMLElement {
-    get type() {
-      const t = (this.getAttributeNS(null, 'type') || '').toLowerCase();
-      return t === 'reset' || t === 'button' ? t : 'submit';
-    }
-    set type(v) {
-      this.setAttribute('type', v);
-    }
-  }
-  mixin(HTMLButtonElement, control);
-  reflect(HTMLButtonElement, ['name', 'value', 'formAction', 'formMethod', 'formTarget', 'formEnctype']);
-  reflect(HTMLButtonElement, ['disabled', 'formNoValidate'], 'bool');
-
-  class HTMLFormElement extends HTMLElement {
-    get elements() {
-      return childList(this, 'controls', () => formCollection(this));
-    }
-    get length() {
-      return this.elements.length;
-    }
-    submit() {
-      N.submit(this[H], null);
-    }
-    requestSubmit(submitter) {
-      if (!dispatch(this, new SubmitEvent('submit', { bubbles: true, cancelable: true, submitter: submitter || null }))) return;
-      N.submit(this[H], submitter ? submitter[H] : null);
-    }
-    reset() {
-      if (dispatch(this, new Event('reset', { bubbles: true, cancelable: true }))) {
-        N.reset(this[H]);
-        ceFormReset(this);
-      }
-    }
-    checkValidity() {
-      return true;
-    }
-    reportValidity() {
-      return true;
-    }
-    get action() {
-      const a = this.getAttribute('action');
-      return a ? N.resolve(a) || a : N.url();
-    }
-    set action(v) {
-      this.setAttribute('action', v);
-    }
-    get method() {
-      return (this.getAttribute('method') || 'get').toLowerCase() === 'post' ? 'post' : 'get';
-    }
-    set method(v) {
-      this.setAttribute('method', v);
-    }
-  }
-  reflect(HTMLFormElement, ['name', 'target', 'enctype', 'encoding', 'acceptCharset', 'autocomplete', 'rel']);
-  reflect(HTMLFormElement, ['noValidate'], 'bool');
-
-  class HTMLLabelElement extends HTMLElement {
-    get control() {
-      const id = this.getAttribute('for');
-      if (id !== null) return document.getElementById(id);
-      return this.querySelector('input,select,textarea,button');
-    }
-    get form() {
-      const c = this.control;
-      return c ? c.form : null;
-    }
-  }
-  reflect(HTMLLabelElement, ['htmlFor']);
+  // @include forms.js
 
   class HTMLTemplateElement extends HTMLElement {
     get content() {
@@ -3721,15 +4115,28 @@
   }
   class HTMLScriptElement extends HTMLElement {
     get text() {
-      return this.textContent;
+      return N.childText(this[H]);
     }
     set text(v) {
-      this.textContent = v;
+      this.textContent = String(v);
+    }
+    static supports(type) {
+      type = String(type);
+      return type === 'classic' || type === 'module' || type === 'importmap';
+    }
+    get async() {
+      return N.scriptAsync(this[H]);
+    }
+    set async(v) {
+      N.setScriptAsync(this[H], !!v);
     }
   }
   reflect(HTMLScriptElement, ['src'], 'url');
-  reflect(HTMLScriptElement, ['type', 'charset', 'crossOrigin', 'integrity', 'referrerPolicy', 'nonce', 'event', 'htmlFor']);
-  reflect(HTMLScriptElement, ['async', 'defer', 'noModule'], 'bool');
+  reflect(HTMLScriptElement, ['type', 'charset', 'integrity', 'nonce', 'event', 'htmlFor']);
+  reflectEnum(HTMLScriptElement, 'crossOrigin', ['anonymous', 'use-credentials'], null, 'anonymous');
+  reflectEnum(HTMLScriptElement, 'referrerPolicy', referrerPolicies, '', '');
+  reflectEnum(HTMLScriptElement, 'fetchPriority', ['high', 'low', 'auto'], 'auto', 'auto');
+  reflect(HTMLScriptElement, ['defer', 'noModule'], 'bool');
   class HTMLIFrameElement extends HTMLElement {
     get contentWindow() {
       return null;
@@ -3993,10 +4400,18 @@
   }
 
   defineHandlers(SVGElement.prototype, globalHandlers);
+  class SVGScriptElement extends SVGElement {
+    get href() {
+      const el = this;
+      const get = () => el.hasAttributeNS(null, 'href') ? el.getAttributeNS(null, 'href') : el.getAttributeNS('http://www.w3.org/1999/xlink', 'href') || '';
+      return { get baseVal() { return get(); }, set baseVal(v) { el.setAttributeNS(null, 'href', v); }, get animVal() { return get(); } };
+    }
+  }
+  reflect(SVGScriptElement, ['type', 'crossOrigin']);
   const classes = {
     html: HTMLElement, input: HTMLInputElement, textarea: HTMLTextAreaElement, select: HTMLSelectElement, option: HTMLOptionElement,
     form: HTMLFormElement, anchor: HTMLAnchorElement, image: HTMLImageElement, button: HTMLButtonElement, template: HTMLTemplateElement,
-    script: HTMLScriptElement, iframe: HTMLIFrameElement, canvas: HTMLCanvasElement, svg: SVGElement, element: Element,
+    script: HTMLScriptElement, iframe: HTMLIFrameElement, canvas: HTMLCanvasElement, svg: SVGElement, svgscript: SVGScriptElement, element: Element,
     text: Text, comment: Comment, doctype: DocumentType, node: Node, cdata: CDATASection, pi: ProcessingInstruction, shadow: ShadowRoot,
   };
   class HTMLAreaElement extends HTMLElement {}
@@ -4041,7 +4456,7 @@
       let root = slot;
       while (root.parentNode) root = root.parentNode;
       const out = [];
-      if (root instanceof ShadowRoot) {
+      if (isA(root, ShadowRoot)) {
         for (let k = root.host.firstChild; k; k = k.nextSibling) if (assignedSlotOf(k) === slot) out.push(k);
       }
       if (out.length === 0 && opts && opts.flatten) {
@@ -4050,7 +4465,7 @@
       if (opts && opts.flatten) {
         const flat = [];
         for (const k of out) {
-          if (k.nodeType === 1 && k.localName === 'slot' && k.namespaceURI === XHTML && k.getRootNode() instanceof ShadowRoot) flat.push(...assigned(k, opts));
+          if (k.nodeType === 1 && k.localName === 'slot' && k.namespaceURI === XHTML && isA(k.getRootNode(), ShadowRoot)) flat.push(...assigned(k, opts));
           else flat.push(k);
         }
         return flat;
@@ -4097,13 +4512,6 @@
   // The attributes that some other elements reflect.
   reflect(g.HTMLBaseElement, ['target']);
   reflect(g.HTMLDataElement, ['value']);
-  reflect(g.HTMLFieldSetElement, ['name']);
-  def(g.HTMLFieldSetElement.prototype, 'elements', function () {
-    const n = this[H];
-    return childList(this, 'controls', () => htmlCollection(() => N.query(n, listedElements, false), HTMLFormControlsCollection));
-  });
-  def(g.HTMLFieldSetElement.prototype, 'type', () => 'fieldset');
-  reflect(g.HTMLFieldSetElement, ['disabled'], 'bool');
   reflect(g.HTMLEmbedElement, ['src'], 'url');
   reflect(g.HTMLEmbedElement, ['type', 'width', 'height']);
   reflect(g.HTMLMapElement, ['name']);
@@ -4111,8 +4519,6 @@
   reflect(g.HTMLOListElement, ['reversed'], 'bool');
   reflect(g.HTMLOptGroupElement, ['label']);
   reflect(g.HTMLOptGroupElement, ['disabled'], 'bool');
-  reflect(g.HTMLMeterElement, ['value', 'min', 'max', 'low', 'high', 'optimum'], 'double');
-  reflect(g.HTMLProgressElement, ['value', 'max'], 'double');
   reflect(g.HTMLParamElement, ['name', 'value', 'type', 'valueType']);
   reflect(g.HTMLQuoteElement, ['cite'], 'url');
   reflect(g.HTMLModElement, ['cite'], 'url');
@@ -4144,20 +4550,17 @@
     this.toggleAttribute('muted', !!v);
   });
   // The text of output and title elements is their text content.
-  for (const C of [g.HTMLOutputElement, g.HTMLTitleElement]) {
-    const text = (el) => el.textContent;
-    const setText = function (v) {
-      this.textContent = v;
-    };
-    for (const k of C === g.HTMLTitleElement ? ['text'] : ['value', 'defaultValue']) def(C.prototype, k, function () {
-      return text(this);
-    }, setText);
-  }
+  def(g.HTMLTitleElement.prototype, 'text', function () {
+    return this.textContent;
+  }, function (v) {
+    this.textContent = v;
+  });
+  formsLater();
   Object.assign(g, {
     HTMLAnchorElement, HTMLImageElement, HTMLInputElement, HTMLTextAreaElement, HTMLSelectElement, HTMLOptionElement, HTMLButtonElement, HTMLFormElement,
     HTMLLabelElement, HTMLTemplateElement, HTMLScriptElement, HTMLIFrameElement, HTMLCanvasElement, HTMLLinkElement, HTMLStyleElement, HTMLMetaElement,
     HTMLMediaElement, HTMLVideoElement, HTMLAudioElement, HTMLAreaElement, HTMLDetailsElement, HTMLDialogElement, HTMLTableElement,
-    HTMLTableRowElement, HTMLTableCellElement, HTMLTableSectionElement, HTMLTableCaptionElement, SVGElement, SVGSVGElement: SVGElement, SVGGraphicsElement: SVGElement,
+    HTMLTableRowElement, HTMLTableCellElement, HTMLTableSectionElement, HTMLTableCaptionElement, SVGElement, SVGSVGElement: SVGElement, SVGGraphicsElement: SVGElement, SVGScriptElement,
   });
 
   // __make wraps a node of Go.
@@ -4170,16 +4573,34 @@
       C = htmlClass(i >= 0 && i < name.length - 1 && !validCEName(name) ? name.slice(i + 1) : name);
     }
     else if (kind === 'anchor' && name === 'area') C = HTMLAreaElement;
+    // The realm of the node: that of its document; a frame's document
+    // has its own, and another one is of the realm that makes it, see
+    // inRealmOf.
+    let R = null, frame = null;
     if (kind === 'document') {
       C = DocumentFragment;
       if (N.type(n) === 9) {
         const info = N.docInfo && N.docInfo(n);
         C = info && info.type !== 'text/html' && !info.plain ? XMLDocument : Document;
+        if (info && info.frame) {
+          frame = info.frame;
+          R = newRealm();
+        }
       }
     }
-    const o = Object.create(C.prototype);
+    if (R === null && realmsOn && !frame && (kind !== 'document' || N.type(n) !== 9)) {
+      const d = N.bornIn(n);
+      R = d ? objRealm(d) : null;
+    }
+    const o = Object.create(R ? realmProto(R, C.prototype) : C.prototype);
     hidden(o, H, n);
-    return kind === 'form' ? formProxy(o) : o;
+    if (frame) {
+      N.realmDoc(n);
+      R.doc = o;
+      R.el = frame;
+      realmWindow(R);
+    }
+    return kind === 'form' ? formWrapper(o) : kind === 'select' ? selectProxy(o) : o;
   });
 
   // ---- the document ----
@@ -4305,7 +4726,9 @@
       return N.currentScript();
     }
     get scrollingElement() {
-      return this.documentElement;
+      if (this.compatMode !== 'BackCompat') return this.documentElement;
+      const b = this.body;
+      return b && isHTML(b, 'body') && !potentiallyScrollable(b) ? b : null;
     }
     get forms() {
       return this.getElementsByTagName('form');
@@ -4419,11 +4842,13 @@
     getSelection() {
       return g.getSelection();
     }
-    elementFromPoint() {
-      return null;
+    elementFromPoint(x, y) {
+      needArgs(arguments, 2);
+      return elementsAt(this, x, y)[0] || null;
     }
-    elementsFromPoint() {
-      return [];
+    elementsFromPoint(x, y) {
+      needArgs(arguments, 2);
+      return elementsAt(this, x, y);
     }
     execCommand(command, showUI, value) {
       // insertText, at the caret of the focused text control or editing
@@ -4711,7 +5136,7 @@
   };
   class Range {
     constructor() {
-      hidden(this, RG, N.rangeNew(document[H]));
+      hidden(this, RG, N.rangeNew(curDoc()[H]));
     }
     get startContainer() {
       return N.rangeBounds(this[RG])[0];
@@ -4795,10 +5220,11 @@
     }
     detach() {}
     getBoundingClientRect() {
-      return new DOMRect();
+      const b = { f: rangeRects(this) };
+      return b.f.length ? domRect(boundingRect(b)) : new DOMRect(0, 0, 0, 0);
     }
     getClientRects() {
-      return list([]);
+      return rectList(rangeRects(this).map(domRect));
     }
     createContextualFragment(html) {
       if (arguments.length < 1) throw new TypeError('createContextualFragment takes a string');
@@ -4955,13 +5381,9 @@
   };
   delete g.__platform;
 
-  const scrollTo = (x, y) => {
-    if (typeof x === 'object' && x !== null) {
-      const v = viewport();
-      y = x.top === undefined ? v[3] : x.top;
-      x = x.left === undefined ? v[2] : x.left;
-    }
-    N.scrollTo(+x || 0, +y || 0);
+  const scrollTo = (...args) => {
+    const o = scrollOptions(args), v = viewport();
+    return scrollViewportTo(o.left === undefined ? v[2] : o.left, o.top === undefined ? v[3] : o.top, o.behavior);
   };
   Object.assign(g, {
     window: g,
@@ -4979,13 +5401,9 @@
     devicePixelRatio: 1,
     scrollTo,
     scroll: scrollTo,
-    scrollBy(x, y) {
-      const v = viewport();
-      if (typeof x === 'object' && x !== null) {
-        y = x.top || 0;
-        x = x.left || 0;
-      }
-      N.scrollTo(v[2] + (+x || 0), v[3] + (+y || 0));
+    scrollBy(...args) {
+      const o = scrollOptions(args), v = viewport();
+      return scrollViewportTo(v[2] + finiteOr0(o.left === undefined ? 0 : o.left), v[3] + finiteOr0(o.top === undefined ? 0 : o.top), o.behavior);
     },
     alert(msg) {
       N.alert(msg === undefined ? '' : String(msg));
@@ -5019,19 +5437,8 @@
       return computedOf(el, pseudo);
     },
     matchMedia(q) {
-      q = String(q);
-      return {
-        media: q,
-        get matches() {
-          return N.matchMedia(q);
-        },
-        onchange: null,
-        addListener() {},
-        removeListener() {},
-        addEventListener() {},
-        removeEventListener() {},
-        dispatchEvent: () => true,
-      };
+      needArgs(arguments, 1);
+      return makeMQL(String(q), null);
     },
     getSelection() {
       return { rangeCount: 0, isCollapsed: true, type: 'None', anchorNode: null, focusNode: null, removeAllRanges() {}, addRange() {}, collapse() {}, getRangeAt() { return new Range(); }, toString: () => '' };
@@ -5079,14 +5486,134 @@
 
   // ---- timers ----
 
-  g.setTimeout = (f, ms, ...args) => N.setTimeout(f, ms, ...args);
-  g.setInterval = (f, ms, ...args) => N.setInterval(f, ms, ...args);
+  g.setTimeout = (f, ms, ...args) => N.setTimeout(realmCallback(f), ms, ...args);
+  g.setInterval = (f, ms, ...args) => N.setInterval(realmCallback(f), ms, ...args);
   g.clearTimeout = (id) => N.clearTimer(id);
   g.clearInterval = (id) => N.clearTimer(id);
   g.setImmediate = (f, ...args) => N.setTimeout(f, 0, ...args);
   g.clearImmediate = (id) => N.clearTimer(id);
-  g.requestAnimationFrame = (f) => N.setTimeout(() => f(N.now()), 16);
-  g.cancelAnimationFrame = (id) => N.clearTimer(id);
+  // The rendering opportunities of the window, about 60 a second while
+  // they are wanted: each runs the steps of frameSteps, as the scroll
+  // events and the media query changes, then the animation frame
+  // callbacks.
+  let frameCbs = new Map(), frameId = 0, frameTimer = 0;
+  const frameSteps = [];
+  const runFrame = () => {
+    frameTimer = 0;
+    for (const step of frameSteps) step();
+    const cbs = frameCbs;
+    frameCbs = new Map();
+    const now = N.now();
+    for (const f of cbs.values()) {
+      try {
+        f(now);
+      } catch (e) {
+        report(e);
+      }
+    }
+  };
+  const wantFrame = () => {
+    if (!frameTimer) frameTimer = N.setTimeout(runFrame, 16);
+  };
+  g.requestAnimationFrame = function requestAnimationFrame(f) {
+    if (typeof f !== 'function') throw new TypeError('requestAnimationFrame takes a function');
+    frameCbs.set(++frameId, f);
+    wantFrame();
+    return frameId;
+  };
+  g.cancelAnimationFrame = function cancelAnimationFrame(id) {
+    frameCbs.delete(Number(id));
+  };
+
+  // ---- media query lists ----
+
+  class MediaQueryListEvent extends Event {
+    constructor(type, init) {
+      if (arguments.length === 0) throw new TypeError('MediaQueryListEvent needs a type');
+      super(type, init);
+      init = init || {};
+      this.media = init.media === undefined ? '' : String(init.media);
+      this.matches = !!init.matches;
+    }
+  }
+  Object.defineProperty(MediaQueryListEvent, 'name', { value: 'MediaQueryListEvent' });
+  interfaceClass(MediaQueryListEvent, 'MediaQueryListEvent');
+  g.MediaQueryListEvent = MediaQueryListEvent;
+  const MQ = Symbol('mql');
+  class MediaQueryList extends EventTarget {
+    constructor() {
+      throw new TypeError('Illegal constructor');
+    }
+    get media() {
+      return this[MQ].media;
+    }
+    get matches() {
+      return mqlMatches(this);
+    }
+    addListener(f) {
+      if (f !== null && f !== undefined) this.addEventListener('change', f);
+    }
+    removeListener(f) {
+      if (f !== null && f !== undefined) this.removeEventListener('change', f);
+    }
+    addEventListener(...args) {
+      liveMQLs.add(this);
+      return EventTarget.prototype.addEventListener.apply(this, args);
+    }
+    get onchange() {
+      return this[MQ].handler;
+    }
+    set onchange(v) {
+      const s = this[MQ];
+      s.handler = typeof v === 'function' || (typeof v === 'object' && v !== null) ? v : null;
+      if (s.handler && !s.listener) {
+        const self = this;
+        s.listener = function (e) {
+          const f = s.handler;
+          return typeof f === 'function' ? f.call(self, e) : undefined;
+        };
+        this.addEventListener('change', s.listener);
+      }
+    }
+  }
+  Object.defineProperty(MediaQueryList.prototype, Symbol.toStringTag, { value: 'MediaQueryList', configurable: true });
+  g.MediaQueryList = MediaQueryList;
+  // The lists that listen for changes, which each rendering opportunity
+  // evaluates again.
+  const liveMQLs = new Set();
+  // mqlMatches evaluates a list in the viewport of its window: size gives
+  // that of a frame, null for the page's.
+  const mqlMatches = (m) => {
+    const s = m[MQ];
+    if (!s.size) return N.matchMedia(s.media);
+    const z = s.size();
+    // A frame that is gone keeps its last answer.
+    return z ? N.matchMedia(s.media, z[0], z[1]) : s.last;
+  };
+  // makeMQL makes a MediaQueryList of query q for a window whose viewport
+  // size returns, null for the page's.
+  let mqlCount = 0;
+  const makeMQL = (q, size) => {
+    const m = Object.create(MediaQueryList.prototype);
+    const media = N.cssMediaList(q).join(', ');
+    hidden(m, MQ, { media, size, seq: mqlCount++, handler: null, listener: null, last: false });
+    m[MQ].last = mqlMatches(m);
+    return m;
+  };
+  // evaluateMQLs fires change at the lists whose matches changed.
+  const evaluateMQLs = () => {
+    for (const m of [...liveMQLs].sort((a, b) => a[MQ].seq - b[MQ].seq)) {
+      const now = mqlMatches(m), s = m[MQ];
+      if (now === s.last) continue;
+      s.last = now;
+      // The event is of the realm of the list, a frame's for a frame's.
+      m.dispatchEvent(inRealmOf(m, new MediaQueryListEvent('change', { media: s.media, matches: now })));
+    }
+  };
+  frameSteps.push(stepSmooth, () => fireScrolls(), evaluateMQLs);
+  g.addEventListener('resize', () => {
+    if (liveMQLs.size) wantFrame();
+  });
   g.requestIdleCallback = (f) => N.setTimeout(() => f({ didTimeout: false, timeRemaining: () => 50 }), 1);
   g.cancelIdleCallback = (id) => N.clearTimer(id);
   g.queueMicrotask = function queueMicrotask(f) {
@@ -5095,7 +5622,7 @@
       try {
         N.microtask(f);
       } catch (e) {
-        report(e);
+        reportFor(f, e);
       }
     });
   };
@@ -5651,7 +6178,7 @@
   class Blob {
     constructor(parts, opts) {
       const enc = new TextEncoder();
-      const chunks = (parts || []).map((p) => (p instanceof Blob ? p._bytes : p instanceof ArrayBuffer ? new Uint8Array(p) : ArrayBuffer.isView(p) ? new Uint8Array(p.buffer, p.byteOffset, p.byteLength) : enc.encode(String(p))));
+      const chunks = (parts || []).map((p) => (isA(p, Blob) ? p._bytes : p instanceof ArrayBuffer ? new Uint8Array(p) : ArrayBuffer.isView(p) ? new Uint8Array(p.buffer, p.byteOffset, p.byteLength) : enc.encode(String(p))));
       const size = chunks.reduce((n, c) => n + c.length, 0);
       const bytes = new Uint8Array(size);
       let at = 0;
@@ -5685,39 +6212,53 @@
   class FormData {
     constructor(form, submitter) {
       hidden(this, '_list', []);
-      if (!form) return;
-      for (const el of form.elements) {
-        if (faceEntries(this, el)) continue;
-        const name = el.getAttribute('name');
-        if (!name || el.disabled) continue;
-        const tag = htmlTag(el);
-        if (tag === 'BUTTON' || (tag === 'INPUT' && /^(submit|image|reset|button)$/.test(el.type))) {
-          if (el === submitter) this.append(name, el.value);
-          continue;
-        }
-        if (tag === 'INPUT' && /^(checkbox|radio)$/.test(el.type) && !el.checked) continue;
-        if (tag === 'INPUT' && el.type === 'file') continue;
-        if (tag === 'SELECT') {
-          for (const o of el.selectedOptions) this.append(name, o.value);
-          continue;
-        }
-        if (tag === 'FIELDSET' || tag === 'OUTPUT' || tag === 'OBJECT') continue;
-        this.append(name, el.value);
-      }
+      if (form === undefined) return;
+      if (!isHTML(form, 'form')) throw new TypeError('not a form');
+      if (submitter !== undefined && submitter !== null) checkSubmitter(form, submitter);
+      if (entryList(form, submitter || null, this) === null) throw new DOMException('the entry list of the form is being made', 'InvalidStateError');
     }
   }
   for (const k of ['append', 'delete', 'get', 'getAll', 'has', 'set', 'forEach', 'keys', 'values', 'entries', Symbol.iterator]) {
     FormData.prototype[k] = URLSearchParams.prototype[k];
   }
   FormData.prototype._update = function () {};
+  // The entries of FormData are strings and files.
+  const formEntry = (args) => {
+    const [name, value, filename] = args;
+    if (args.length < 2) throw new TypeError('FormData needs a name and a value');
+    if (isA(value, Blob)) {
+      if (args.length < 3 && value instanceof File) return [usv(name), value];
+      const fname = args.length >= 3 ? usv(filename) : value instanceof File ? value.name : 'blob';
+      return [usv(name), new File([value], fname, { type: value.type, lastModified: value.lastModified })];
+    }
+    if (args.length > 2) throw new TypeError('a file name needs a Blob');
+    return [usv(name), usv(value)];
+  };
+  FormData.prototype.append = function append(name, value, filename) {
+    this._list.push(formEntry(arguments));
+  };
+  FormData.prototype.set = function set(name, value, filename) {
+    const e = formEntry(arguments);
+    const i = this._list.findIndex((p) => p[0] === e[0]);
+    if (i < 0) {
+      this._list.push(e);
+      return;
+    }
+    this._list[i] = e;
+    for (let k = this._list.length - 1; k > i; k--) if (this._list[k][0] === e[0]) this._list.splice(k, 1);
+  };
+  FormData.prototype.delete = function (name) {
+    name = usv(name);
+    for (let i = this._list.length - 1; i >= 0; i--) if (this._list[i][0] === name) this._list.splice(i, 1);
+  };
   Object.assign(g, { Headers, Blob, File, FormData });
 
   // bodyOf turns what a script sends into a string or bytes and its type.
   const bodyOf = (b) => {
     if (b === undefined || b === null) return [undefined, null];
     if (typeof b === 'string') return [b, 'text/plain;charset=UTF-8'];
-    if (b instanceof URLSearchParams) return [b.toString(), 'application/x-www-form-urlencoded;charset=UTF-8'];
-    if (b instanceof FormData) {
+    if (isA(b, URLSearchParams)) return [b.toString(), 'application/x-www-form-urlencoded;charset=UTF-8'];
+    if (isA(b, FormData)) {
       // multipart/form-data, as the HTML standard encodes it.
       const boundary = '----web4winFormBoundary' + Math.random().toString(36).slice(2) + Date.now().toString(36);
       const escName = (n) => n.replace(/\n/g, '%0A').replace(/\r/g, '%0D').replace(/"/g, '%22');
@@ -5726,7 +6267,7 @@
       out += '--' + boundary + '--\r\n';
       return [out, 'multipart/form-data; boundary=' + boundary];
     }
-    if (b instanceof Blob) return [b._bytes.slice().buffer, b.type || null];
+    if (isA(b, Blob)) return [b._bytes.slice().buffer, b.type || null];
     if (b instanceof ArrayBuffer) return [b, null];
     if (ArrayBuffer.isView(b)) return [b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), null];
     return [String(b), 'text/plain;charset=UTF-8'];
@@ -5796,7 +6337,13 @@
       ms = Number(ms);
       if (!isFinite(ms) || ms < 0 || ms > Number.MAX_SAFE_INTEGER) throw new TypeError('the timeout is not a valid number');
       const s = newSignal();
-      g.setTimeout(() => abortSignal(s, new DOMException('signal timed out', 'TimeoutError')), Math.floor(ms));
+      // The timer of a frame that is gone does not run.
+      const R = curRealm;
+      g.setTimeout(() => {
+        if (R !== null && !R.active()) return;
+        const e = new DOMException('signal timed out', 'TimeoutError');
+        abortSignal(s, R === null ? e : fixError(R, e));
+      }, Math.floor(ms));
       return s;
     }
     static any(list) {
@@ -5912,7 +6459,7 @@
   class Request {
     constructor(input, init) {
       init = init || {};
-      if (input instanceof Request) {
+      if (isA(input, Request)) {
         init = Object.assign({ method: input.method, headers: input.headers, body: input._body, credentials: input.credentials, mode: input.mode, redirect: input.redirect, signal: input.signal }, init);
         input = input.url;
       }
@@ -5930,7 +6477,7 @@
       if (mode === 'navigate') throw new TypeError('the mode of a Request cannot be navigate');
       if (mode === 'no-cors' && !/^(GET|HEAD|POST)$/.test(method)) throw new TypeError('a no-cors request is GET, HEAD or POST');
       this.mode = mode;
-      this.headers = newHeaders(mode === 'no-cors' ? 'request-no-cors' : 'request', init.headers instanceof Headers ? init.headers._list.map((p) => [p[0], p[1]]) : init.headers);
+      this.headers = newHeaders(mode === 'no-cors' ? 'request-no-cors' : 'request', isA(init.headers, Headers) ? init.headers._list.map((p) => [p[0], p[1]]) : init.headers);
       this.credentials = init.credentials || 'same-origin';
       this.cache = init.cache || 'default';
       this.redirect = init.redirect || 'follow';
@@ -6209,7 +6756,7 @@
       if (st.state !== 1 || st.send) throw new DOMException('the request is not open', 'InvalidStateError');
       if (st.method === 'GET' || st.method === 'HEAD') body = null;
       let b, type;
-      if (body !== null && body !== undefined && body instanceof Node && body.nodeType === Node.DOCUMENT_NODE) {
+      if (body !== null && body !== undefined && isA(body, Node) && body.nodeType === Node.DOCUMENT_NODE) {
         let text;
         try {
           text = body.contentType === 'text/html' || body instanceof HTMLDocument ? body.documentElement ? body.documentElement.outerHTML : '' : new XMLSerializer().serializeToString(body);
@@ -6224,7 +6771,7 @@
       }
       const headers = st.headers.slice();
       const ct = headers.findIndex((h) => h[0].toLowerCase() === 'content-type');
-      if (ct >= 0 && b !== undefined && (typeof body === 'string' || body instanceof URLSearchParams || (body instanceof Node && body.nodeType === Node.DOCUMENT_NODE))) {
+      if (ct >= 0 && b !== undefined && (typeof body === 'string' || isA(body, URLSearchParams) || (isA(body, Node) && body.nodeType === Node.DOCUMENT_NODE))) {
         // A charset of the author's type becomes UTF-8.
         const mt = parseMime(headers[ct][1]);
         if (mt && mimeCharset(mt) !== null && mimeCharset(mt).toLowerCase() !== 'utf-8') {
@@ -6782,11 +7329,11 @@
     }
     // _paint is what Go paints with of a style, or null for nothing.
     _paint(style) {
-      if (style instanceof CanvasGradient) {
+      if (isA(style, CanvasGradient)) {
         const inv = invert(this._s.m);
         return inv && { kind: style._kind, p: style._p, stops: style._stops, inv };
       }
-      if (style instanceof CanvasPattern) {
+      if (isA(style, CanvasPattern)) {
         const inv = invert(multiply(this._s.m, style._m));
         return inv && { kind: 'pattern', node: style._node, rep: style._rep, inv, smooth: this._s.imageSmoothingEnabled };
       }
@@ -7054,7 +7601,7 @@
       this._draw([this._rectPts(dx, dy, dw, dh)], false, { kind: 'image', node: n, r: [sx, sy, sw, sh], inv, smooth: this._s.imageSmoothingEnabled });
     }
     createImageData(w, hh) {
-      if (w instanceof ImageData) return new ImageData(w.width, w.height);
+      if (isA(w, ImageData)) return new ImageData(w.width, w.height);
       return new ImageData(Math.abs(w), Math.abs(hh));
     }
     getImageData(x, y, w, hh) {
@@ -7064,7 +7611,7 @@
       return new ImageData(new Uint8ClampedArray(N.canvasGet(this._canvas[H], Math.floor(x), Math.floor(y), Math.ceil(w), Math.ceil(hh))), Math.ceil(w), Math.ceil(hh));
     }
     putImageData(d, x, y) {
-      if (!(d instanceof ImageData)) throw new TypeError('putImageData takes an ImageData');
+      if (!(isA(d, ImageData))) throw new TypeError('putImageData takes an ImageData');
       const data = d.data;
       const buf = data.byteOffset === 0 && data.byteLength === data.buffer.byteLength ? data.buffer : data.slice().buffer;
       N.canvasPut(this._canvas[H], buf, d.width, d.height, Math.floor(x), Math.floor(y));
@@ -7189,7 +7736,7 @@
     }, function (v) {
       const was = this._s[k];
       if (k === 'fillStyle' || k === 'strokeStyle') {
-        if (v instanceof CanvasGradient || v instanceof CanvasPattern) this._s[k] = v;
+        if (isA(v, CanvasGradient) || isA(v, CanvasPattern)) this._s[k] = v;
         else if (N.canvasColor(String(v))) this._s[k] = String(v);
       } else if (k === 'shadowColor') {
         if (N.canvasColor(String(v))) this._s[k] = String(v);
@@ -7445,7 +7992,7 @@
       try {
         o._cb.call(o, recs, o);
       } catch (e) {
-        report(e);
+        reportFor(o._cb, e);
       }
     }
   };
@@ -7824,7 +8371,7 @@
                 if (d) upgrade(d, el);
               } else x.cb.apply(el, x.args);
             } catch (e) {
-              report(e);
+              reportFor(x.upgrade ? x.upgrade.ctor : x.clone ? null : x.cb, e);
             }
           }
         }
@@ -7916,9 +8463,13 @@
           if (skip.has(m)) continue;
           const d = Object.getOwnPropertyDescriptor(proto, m);
           if (!d.configurable) continue;
-          if (typeof d.value === 'function') d.value = ceReactions(d.value, proto === Document.prototype && /^(open|write|writeln|close)$/.test(m) && m);
-          else if (d.set) d.set = ceReactions(d.set);
-          else continue;
+          if (typeof d.value === 'function') {
+            const f = d.value;
+            replaced.set(f, (d.value = ceReactions(f, proto === Document.prototype && /^(open|write|writeln|close)$/.test(m) && m)));
+          } else if (d.set) {
+            const f = d.set;
+            replaced.set(f, (d.set = ceReactions(f)));
+          } else continue;
           Object.defineProperty(proto, m, d);
         }
       }
@@ -7975,7 +8526,7 @@
       const v = recOf(el).formValue;
       const name = el.getAttribute('name');
       if (v === null || v === undefined || N.matches(el[H], ':disabled')) return true;
-      if (v instanceof FormData) for (const [k, x] of v) fd.append(k, x);
+      if (isA(v, FormData)) for (const [k, x] of v) fd.append(k, x);
       else if (name) fd.append(name, v);
       return true;
     };
@@ -7991,9 +8542,10 @@
     htmlConstruct = (nt) => {
       if (nt === undefined) throw new TypeError('Illegal constructor');
       let active = nt;
-      while (active && !interfaces.has(active)) active = Object.getPrototypeOf(active);
+      while (active && !interfaces.has(mainOf(active))) active = Object.getPrototypeOf(active);
       if (!active) active = HTMLElement;
       if (nt === active) throw new TypeError('Illegal constructor');
+      active = mainOf(active);
       let d;
       for (const s of allRegs) if ((d = s.byCtor.get(nt))) break;
       if (!d) throw new TypeError('Illegal constructor: the class is not that of a custom element');
@@ -8042,14 +8594,14 @@
         try {
           upgrade(d, el);
         } catch (e) {
-          report(e);
+          reportFor(d.ctor, e);
         }
         return el;
       }
       if (d) {
         try {
           const r = asUser(() => Reflect.construct(d.ctor, []));
-          if (r === null || typeof r !== 'object' || r[H] === undefined || N.type(r[H]) !== 1 || N.ns(r[H]) !== XHTML || !(r instanceof HTMLElement)) {
+          if (r === null || typeof r !== 'object' || r[H] === undefined || N.type(r[H]) !== 1 || N.ns(r[H]) !== XHTML || !(isA(r, HTMLElement))) {
             throw new TypeError('the constructor of the custom element did not make an HTML element');
           }
           const fail = (what) => {
@@ -8063,7 +8615,7 @@
           if (el.prefix !== null) N.ceSetPrefix(r[H], el.prefix);
           return r;
         } catch (e) {
-          report(e);
+          reportFor(d.ctor, e);
           Object.setPrototypeOf(el, g.HTMLUnknownElement.prototype);
           N.ceSetState(el[H], 'failed');
           return el;
@@ -8333,6 +8885,9 @@
       return i;
     });
     Object.assign(g, { ElementInternals, CustomStateSet });
+    faceHooks.is = (el) => faces.has(el) && N.ceState(el[H]) === 'custom';
+    faceHooks.flags = (el) => Object.assign({}, (validity.get(el) || { flags: {} }).flags);
+    faceHooks.message = (el) => (validity.get(el) || { message: '' }).message;
 
     const callbackNames = ['connectedCallback', 'disconnectedCallback', 'connectedMoveCallback', 'adoptedCallback', 'attributeChangedCallback'];
     const formCallbackNames = ['formAssociatedCallback', 'formResetCallback', 'formDisabledCallback', 'formStateRestoreCallback'];
@@ -8486,7 +9041,7 @@
     if (text !== undefined) o.text = text;
     if (value !== undefined) o.value = value;
     if (defaultSelected) o.defaultSelected = true;
-    if (selected) o.selected = true;
+    N.setOptSelected(o[H], !!selected);
     return o;
   };
   g.Option.prototype = HTMLOptionElement.prototype;
@@ -8500,7 +9055,7 @@
   g.structuredClone = (v) => {
     if (v === undefined) return undefined;
     const refuse = (x) => {
-      if (typeof x === 'function' || typeof x === 'symbol' || x instanceof URL || x instanceof URLSearchParams || x instanceof Node) {
+      if (typeof x === 'function' || typeof x === 'symbol' || isA(x, URL) || isA(x, URLSearchParams) || isA(x, Node)) {
         throw new DOMException('the value cannot be cloned', 'DataCloneError');
       }
     };
@@ -8538,6 +9093,9 @@
     };
     const info = (d) => N.docInfo(d[H]) || { url: 'about:blank', type: 'application/xml', frame: null };
     const adopt = (n, d) => (n && n[H] !== undefined ? N.adopt(n[H], d[H]) : n);
+    // made adopts a node that is made for document d, which is of the
+    // realm of d.
+    const made = (n, d) => inRealmOf(d, adopt(n, d));
 
     def(Node.prototype, 'ownerDocument', function () {
       return N.owner(this[H]);
@@ -8554,12 +9112,12 @@
       createDocumentType(name, publicId, systemId) {
         name = String(name);
         if (/[\0\t\n\f\r >]/.test(name)) throw new DOMException('the name is not valid', 'InvalidCharacterError');
-        return adopt(N.doctype(name, String(publicId), String(systemId)), this[IK]);
+        return made(N.doctype(name, String(publicId), String(systemId)), this[IK]);
       }
       createDocument(ns, qname, doctype) {
         needArgs(arguments, 2);
         const type = ns === XHTML ? 'application/xhtml+xml' : ns === SVGNS ? 'image/svg+xml' : 'application/xml';
-        const d = N.newDocument(type);
+        const d = inRealmOf(this[IK], N.newDocument(type));
         qname = qname === null ? '' : String(qname);
         const el = qname !== '' ? d.createElementNS(ns, qname) : null;
         if (doctype !== undefined && doctype !== null) d.appendChild(doctype);
@@ -8567,12 +9125,12 @@
         return d;
       }
       createHTMLDocument(title) {
-        return N.newHTMLDocument(title);
+        return inRealmOf(this[IK], N.newHTMLDocument(title));
       }
     }
     def(proto, 'implementation', function () {
       return cache(this, IK, (d) => {
-        const o = Object.create(DOMImplementation.prototype);
+        const o = inRealmOf(d, Object.create(DOMImplementation.prototype));
         hidden(o, IK, d);
         return o;
       });
@@ -8618,17 +9176,17 @@
     method('createElement', function (name, opts) {
       name = String(name);
       const t = info(this).type;
-      return ceCreate(this, () => adopt(t === 'text/html' ? N.create(name, '') : N.create(name, t === 'application/xhtml+xml' ? XHTML : 'null'), this), isOption(opts));
+      return ceCreate(this, () => made(t === 'text/html' ? N.create(name, '') : N.create(name, t === 'application/xhtml+xml' ? XHTML : 'null'), this), isOption(opts));
     });
     method('createElementNS', function (ns, name, opts) {
       ns = ns === null || ns === undefined ? null : String(ns);
       name = String(name);
-      return ceCreate(this, () => adopt(N.createNS(ns, name), this), isOption(opts));
+      return ceCreate(this, () => made(N.createNS(ns, name), this), isOption(opts));
     });
     for (const k of ['createTextNode', 'createComment', 'createDocumentFragment']) {
       const page = proto[k];
       method(k, function (...args) {
-        return adopt(page.apply(this, args), this);
+        return made(page.apply(this, args), this);
       });
     }
     newDocument = () => N.newDocument('application/xml');
@@ -8637,7 +9195,7 @@
       data = String(data);
       if (info(this).type === 'text/html') throw new DOMException('HTML documents have no CDATA sections', 'NotSupportedError');
       if (data.includes(']]>')) throw new DOMException('the data has ]]>', 'InvalidCharacterError');
-      return adopt(N.createCDATA(data), this);
+      return made(N.createCDATA(data), this);
     });
     hidden(proto, 'createProcessingInstruction', function (target, data) {
       target = String(target);
@@ -8645,7 +9203,7 @@
       if (!xmlName.test(target)) throw new DOMException('the target is not a name', 'InvalidCharacterError');
       if (data.includes('?>')) throw new DOMException('the data has ?>', 'InvalidCharacterError');
       const n = N.createPI(target, data);
-      return this === document ? n : adopt(n, this);
+      return this === document ? n : made(n, this);
     });
     method('createRange', function () {
       const r = new Range();
@@ -8672,22 +9230,24 @@
       N.docClose(this[H]);
     });
     hidden(proto, 'importNode', function (n, deep) {
-      if (n instanceof Attr) {
+      if (isA(n, Attr)) {
         const c = n.cloneNode();
         c[AS].doc = this;
         return c;
       }
       if (N.type(h(n)) === 9) throw new DOMException('a document cannot be imported', 'NotSupportedError');
-      return ceCloned(adopt(N.clone(n[H], !!deep), this));
+      const c = N.clone(n[H], !!deep);
+      formCloned(n, c, !!deep);
+      return ceCloned(made(c, this));
     });
     hidden(proto, 'adoptNode', function (n) {
-      if (n instanceof Attr) {
+      if (isA(n, Attr)) {
         if (n.ownerElement) n.ownerElement.removeAttributeNode(n);
         n[AS].doc = this;
         return n;
       }
       if (N.type(h(n)) === 9) throw new DOMException('a document cannot be adopted', 'NotSupportedError');
-      if (n instanceof ShadowRoot) throw new DOMException('a shadow root cannot be adopted', 'HierarchyRequestError');
+      if (isA(n, ShadowRoot)) throw new DOMException('a shadow root cannot be adopted', 'HierarchyRequestError');
       if (n.parentNode) n.parentNode.removeChild(n); // also in the same document
       return adopt(n, this);
     });
@@ -8719,18 +9279,39 @@
       });
     };
 
-    // The windows of frames: what they have of their own, and the rest of
-    // the page's.
+    // The windows of frames, by their documents: each is the global object
+    // of the realm of its document, see the realms. What it does not have
+    // of its own is the page's, copied to its realm.
     const windows = new WeakMap();
-    // builtinNames are the names of the page's global object before its
-    // scripts run.
-    let builtinNames = null;
     hidden(g, '__builtinsDone', () => {
       delete g.__builtinsDone;
       builtinNames = new Set(Reflect.ownKeys(g));
     });
-    const makeWindow = (doc, el) => {
-      const t = new EventTarget();
+    // The rest of the window is the page's, but only what the browser
+    // defines: the names the page's scripts declare are not the frame's.
+    const shared = (k) => builtinNames === null || typeof k === 'symbol' || builtinNames.has(k);
+    // realmGlobal is global k of realm R that the window does not have of
+    // its own.
+    const realmGlobal = (R, k) => {
+      let v = R.globals.get(k);
+      if (v !== undefined || R.globals.has(k)) return v;
+      if (!shared(k)) return undefined;
+      const d = Object.getOwnPropertyDescriptor(g, k);
+      if (!d || !('value' in d) || typeof d.value !== 'function' || nativeNames.has(k)) return g[k];
+      v = realmValue(R, d.value);
+      R.globals.set(k, v);
+      return v;
+    };
+    // childWindow is the window of the i-th frame of a document.
+    const childWindow = (doc, i) => {
+      const els = doc ? N.frameEls(doc[H]) : [];
+      return i < els.length ? els[i].contentWindow : undefined;
+    };
+    realmWindow = (R) => {
+      const doc = R.doc, el = R.el;
+      const t = Object.create(realmProto(R, EventTarget.prototype));
+      const active = () => N.docActive(doc[H]) === true;
+      R.active = active;
       const loc = () => {
         const u = info(doc).url;
         const o = N.parseURL(u) || {};
@@ -8745,7 +9326,7 @@
       };
       let w;
       Object.defineProperties(t, {
-        document: { get: () => (N.frameDoc(el[H]) === doc ? doc : null) },
+        document: { get: () => (active() ? doc : null) },
         window: { get: () => w },
         self: { get: () => w },
         frames: { get: () => w },
@@ -8753,23 +9334,28 @@
         parent: { get: () => windowOf(el.ownerDocument) || g },
         top: { get: () => g },
         frameElement: { get: () => el },
-        customElements: { value: ceNewRegistry(() => (N.frameDoc(el[H]) === doc ? doc : null)), enumerable: true },
+        closed: { get: () => !active() },
+        customElements: { value: inRealmOf(doc, ceNewRegistry(() => (active() ? doc : null))), enumerable: true },
         location: {
           get: loc,
-          set: (v) => {
+          set: realmFn(R, (v) => {
             if (N.resolve(String(v)) === null) throw new DOMException('Invalid URL: ' + v, 'SyntaxError');
             el.src = String(v);
-          },
+          }),
         },
-        length: { value: 0 },
+        length: { get: () => (active() ? N.frameEls(doc[H]).length : 0) },
         name: { get: () => el.getAttribute('name') || '' },
         innerWidth: { get: () => el.clientWidth },
         innerHeight: { get: () => el.clientHeight },
       });
-      def(t, 'localStorage', () => storageOf(w, true));
-      def(t, 'sessionStorage', () => storageOf(w, false));
+      def(t, 'localStorage', () => inRealmOf(doc, storageOf(w, true)));
+      def(t, 'sessionStorage', () => inRealmOf(doc, storageOf(w, false)));
       defineHandlers(t, windowHandlers);
-      t.getComputedStyle = (e) => (N.frameComputed(h(e)) ? computedStyle(e) : g.getComputedStyle(e));
+      t.matchMedia = realmFn(R, function matchMedia(q) {
+        needArgs(arguments, 1);
+        return makeMQL(String(q), () => (el.isConnected && N.frameDoc(el[H]) === doc ? [el.clientWidth, el.clientHeight] : null));
+      });
+      t.getComputedStyle = realmFn(R, (e) => (N.frameComputed(h(e)) ? computedStyle(e) : g.getComputedStyle(e)));
       // open in the frame itself navigates it.
       t.open = (u, name, features) => {
         if (String(name) !== '_self') return g.open(u, name, features);
@@ -8780,13 +9366,44 @@
       t.postMessage = (data) => {
         g.setTimeout(() => __dispatch(w, 'message', { data, origin: g.origin, source: g }), 0);
       };
-      // The rest of the window is the page's, but only what the browser
-      // defines: the names the page's scripts declare are not the frame's.
-      const shared = (k) => builtinNames === null || typeof k === 'symbol' || builtinNames.has(k);
+      // The Function of the realm makes functions that see its window's
+      // names and report their exceptions there, see reportFor.
+      t.Function = function Function(...args) {
+        const body = args.length > 0 ? String(args.pop()) : '';
+        const f = new g.Function('window', 'with (window) { return function anonymous(' + args.map(String).join(',') + '\n) {\n' + body + '\n}; }')(w);
+        fnRealms.set(f, R);
+        return f;
+      };
+      t.Function.prototype = Function.prototype;
+      // Timers and microtasks of a frame that is gone do not run.
+      for (const k of ['setTimeout', 'setInterval']) {
+        const f = g[k];
+        t[k] = function (fn, ...rest) {
+          if (!active()) return 0;
+          const cb = realmCallback(fn);
+          const run = typeof fn === 'function' ? function (...a) {
+            if (active()) return cb.apply(this, a);
+          } : fn;
+          return f.call(g, run, ...rest);
+        };
+      }
+      t.queueMicrotask = function (fn) {
+        if (typeof fn !== 'function') return g.queueMicrotask(fn);
+        const cb = realmCallback(fn);
+        g.queueMicrotask(() => {
+          if (active()) cb();
+        });
+      };
       w = new Proxy(t, {
-        get: (o, k, r) => (k in o ? Reflect.get(o, k, r) : shared(k) ? g[k] : undefined),
+        get: (o, k, r) => {
+          if (k in o) return Reflect.get(o, k, r);
+          if (typeof k === 'string' && isIndex(k)) return active() ? childWindow(doc, +k) : undefined;
+          return realmGlobal(R, k);
+        },
         has: (o, k) => k in o || (shared(k) && k in g),
       });
+      R.w = w;
+      windows.set(doc, w);
       frameWindows.add(w);
       return w;
     };
@@ -8798,11 +9415,18 @@
     const windowOf = (d) => {
       if (d === document) return g;
       if (!d) return null;
+      let w = windows.get(d);
+      if (w) return w;
       const f = info(d).frame;
       if (!f) return null;
-      let w = windows.get(d);
-      if (!w) windows.set(d, (w = makeWindow(d, f)));
-      return w;
+      // A document that was wrapped before it was a frame's.
+      const R = newRealm();
+      N.realmDoc(d[H]);
+      R.doc = d;
+      R.el = f;
+      const p = Object.getPrototypeOf(d);
+      if (mainProtos.has(p)) Object.setPrototypeOf(d, realmProto(R, p));
+      return realmWindow(R);
     };
     // The window of a frame whose document is not the page's to see.
     const closedWindows = new WeakMap();
@@ -8855,7 +9479,7 @@
     // after or in place of a node: the markup is parsed in the context of
     // the element it goes in, and its scripts run with runScripts.
     {
-      const isHTMLElement = (n, name) => n instanceof g.Element && n.namespaceURI === 'http://www.w3.org/1999/xhtml' && n.localName === name;
+      const isHTMLElement = (n, name) => isA(n, g.Element) && n.namespaceURI === 'http://www.w3.org/1999/xhtml' && n.localName === name;
       const runScripts = (o) => {
         if (o !== undefined && o !== null && typeof o !== 'object' && typeof o !== 'function') throw new TypeError('the options are not an object');
         return !!(o && o.runScripts);
@@ -8899,7 +9523,7 @@
         (isHTMLElement(this, 'template') ? this.content : this).replaceChildren(f);
       });
       hidden(g.Document, 'parseHTMLUnsafe', function (html) {
-        return N.parseString(String(html), 'text/html', 'about:blank');
+        return inRealmOf(this, N.parseString(String(html), 'text/html', 'about:blank'));
       });
     }
 
@@ -8908,14 +9532,17 @@
         if (arguments.length < 2) throw new TypeError('parseFromString takes a string and a type');
         type = String(type);
         if (['text/html', 'text/xml', 'application/xml', 'application/xhtml+xml', 'image/svg+xml'].indexOf(type) < 0) throw new TypeError('DOMParser cannot parse ' + type);
-        return N.parseString(String(text), type);
+        // The document has the URL of the parser's window's.
+        const R = objRealm(this);
+        if (R === null || !R.doc) return N.parseString(String(text), type);
+        return inRealmOf(this, N.parseString(String(text), type, R.doc.URL));
       }
     };
     g.XMLSerializer = class XMLSerializer {
       serializeToString(n) {
         if (arguments.length < 1) throw new TypeError('serializeToString takes a node');
-        if (n instanceof Attr) return '';
-        if (!(n instanceof Node)) throw new TypeError('serializeToString takes a node');
+        if (isA(n, Attr)) return '';
+        if (!(isA(n, Node))) throw new TypeError('serializeToString takes a node');
         return N.serializeXML(n[H]);
       }
     };
@@ -9395,7 +10022,7 @@
     // sheet sheet or in the rule parent.
     const makeRule = (d, sheet, parent) => {
       const cls = d.type === 'feature-block' ? CSSRule : ruleClasses[d.type];
-      const r = Object.create(cls.prototype);
+      const r = inRealmOf(sheet || parent, Object.create(cls.prototype));
       const s = { type: d.type, d, sheet, parent: parent || null, block: d.block, sel: d.prelude, name: d.prelude, key: d.prelude };
       Object.defineProperty(r, RS, { value: s });
       if (d.type === 'media' || d.type === 'import') s.media = mediaList(d.media, () => ruleChanged(r));
@@ -9640,18 +10267,18 @@
         // A constructed style sheet.
         const o = options === undefined || options === null ? {} : options;
         if (typeof o !== 'object' && typeof o !== 'function') throw new TypeError('the options are not an object');
-        let base = document.baseURI;
+        let base = curDoc().baseURI;
         if (o.baseURL !== undefined) {
           try {
-            base = new g.URL(String(o.baseURL), document.baseURI).href;
+            base = new g.URL(String(o.baseURL), curDoc().baseURI).href;
           } catch (e) {
             throw new DOMException('not a valid base URL', 'NotAllowedError');
           }
         }
         const sheet = Object.create(new.target.prototype);
         let media = [];
-        if (o.media !== undefined) media = typeof o.media === 'string' ? N.cssMediaList(o.media) : o.media instanceof MediaList ? ls(o.media).list : N.cssMediaList(String(o.media));
-        initSheet(sheet, { href: null, constructed: true, baseURL: base, disabled: !!o.disabled, media, text: '', document });
+        if (o.media !== undefined) media = typeof o.media === 'string' ? N.cssMediaList(o.media) : isA(o.media, MediaList) ? ls(o.media).list : N.cssMediaList(String(o.media));
+        initSheet(sheet, { href: null, constructed: true, baseURL: base, disabled: !!o.disabled, media, text: '', document: curDoc() });
         return sheet;
       }
       get ownerRule() {
@@ -9730,7 +10357,7 @@
     const initSheet = (sheet, o) => {
       const s = Object.assign({ rules: null, dirty: false, disabled: false }, o);
       s.media =
-        o.media instanceof MediaList
+        isA(o.media, MediaList)
           ? o.media
           : mediaList(o.media || [], () => {
               if (s.constructed) adoptedChanged();
@@ -9738,7 +10365,9 @@
       Object.defineProperty(sheet, SS, { value: s });
       return sheet;
     };
-    const newSheet = (o) => initSheet(Object.create(CSSStyleSheet.prototype), o);
+    // A sheet is of the realm of its owner node, its rules of that of
+    // their sheet.
+    const newSheet = (o) => initSheet(inRealmOf(o.owner || o.ownerRule, Object.create(CSSStyleSheet.prototype)), o);
     for (const [name, cls] of Object.entries({ StyleSheet, CSSStyleSheet })) {
       Object.defineProperty(cls.prototype, Symbol.toStringTag, { value: name, configurable: true });
     }
@@ -9846,7 +10475,7 @@
       for (const r of root ? [root] : adoptingRoots) N.cssAdopted(r[H], adoptedSheets(r));
     };
     const checkAdoptable = (v) => {
-      if (!(v instanceof CSSStyleSheet)) throw new TypeError('adoptedStyleSheets takes style sheets');
+      if (!isA(v, CSSStyleSheet)) throw new TypeError('adoptedStyleSheets takes style sheets');
       if (!ss(v).constructed) throw new DOMException('only constructed style sheets can be adopted', 'NotAllowedError');
     };
     const adoptedOf = (root) => {

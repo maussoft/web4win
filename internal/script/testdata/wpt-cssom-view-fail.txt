@@ -1,0 +1,227 @@
+# The testharness.js tests of css/cssom-view in the Web Platform Tests that fail, see runWPT.
+css/cssom-view/DOMRectList.html: Range getClientRects()
+css/cssom-view/client-props-input.html: client* on input / textarea
+css/cssom-view/client-scroll-props-input.html
+css/cssom-view/cssom-geometryutils-connected-callback.html
+css/cssom-view/cssom-geometryutils-convertPointFromNode.html
+css/cssom-view/cssom-geometryutils-convertQuadFromNode.html
+css/cssom-view/cssom-geometryutils-convertRectFromNode.html
+css/cssom-view/cssom-geometryutils-cross-origin-path.https.html
+css/cssom-view/cssom-geometryutils-element-types.html: getBoxQuads() bounds match getBoundingClientRect() for HTML element
+css/cssom-view/cssom-geometryutils-element-types.html: convertQuadFromNode() maps a local HTML element quad to the viewport
+css/cssom-view/cssom-geometryutils-element-types.html: convertPointFromNode() maps a local HTML element point to the viewport
+css/cssom-view/cssom-geometryutils-element-types.html: convertRectFromNode() maps a local HTML element rect as a DOMQuad
+css/cssom-view/cssom-geometryutils-element-types.html: getBoxQuads() bounds match getBoundingClientRect() for outer SVG element
+css/cssom-view/cssom-geometryutils-element-types.html: convertQuadFromNode() maps a local outer SVG element quad to the viewport
+css/cssom-view/cssom-geometryutils-element-types.html: convertPointFromNode() maps a local outer SVG element point to the viewport
+css/cssom-view/cssom-geometryutils-element-types.html: convertRectFromNode() maps a local outer SVG element rect as a DOMQuad
+css/cssom-view/cssom-geometryutils-element-types.html: getBoxQuads() bounds match getBoundingClientRect() for SVG group element
+css/cssom-view/cssom-geometryutils-element-types.html: convertQuadFromNode() maps a local SVG group element quad to the viewport
+css/cssom-view/cssom-geometryutils-element-types.html: convertPointFromNode() maps a local SVG group element point to the viewport
+css/cssom-view/cssom-geometryutils-element-types.html: convertRectFromNode() maps a local SVG group element rect as a DOMQuad
+css/cssom-view/cssom-geometryutils-element-types.html: getBoxQuads() bounds match getBoundingClientRect() for SVG rect element
+css/cssom-view/cssom-geometryutils-element-types.html: convertQuadFromNode() maps a local SVG rect element quad to the viewport
+css/cssom-view/cssom-geometryutils-element-types.html: convertPointFromNode() maps a local SVG rect element point to the viewport
+css/cssom-view/cssom-geometryutils-element-types.html: convertRectFromNode() maps a local SVG rect element rect as a DOMQuad
+css/cssom-view/cssom-geometryutils-element-types.html: getBoxQuads() bounds match getBoundingClientRect() for SVG circle element
+css/cssom-view/cssom-geometryutils-element-types.html: convertQuadFromNode() maps a local SVG circle element quad to the viewport
+css/cssom-view/cssom-geometryutils-element-types.html: convertPointFromNode() maps a local SVG circle element point to the viewport
+css/cssom-view/cssom-geometryutils-element-types.html: convertRectFromNode() maps a local SVG circle element rect as a DOMQuad
+css/cssom-view/cssom-geometryutils-element-types.html: getBoxQuads() bounds match getBoundingClientRect() for SVG text element
+css/cssom-view/cssom-geometryutils-element-types.html: convertQuadFromNode() maps a local SVG text element quad to the viewport
+css/cssom-view/cssom-geometryutils-element-types.html: convertPointFromNode() maps a local SVG text element point to the viewport
+css/cssom-view/cssom-geometryutils-element-types.html: convertRectFromNode() maps a local SVG text element rect as a DOMQuad
+css/cssom-view/cssom-geometryutils-element-types.html: getBoxQuads() bounds match getBoundingClientRect() for SVG tspan element
+css/cssom-view/cssom-geometryutils-element-types.html: convertQuadFromNode() maps a local SVG tspan element quad to the viewport
+css/cssom-view/cssom-geometryutils-element-types.html: convertPointFromNode() maps a local SVG tspan element point to the viewport
+css/cssom-view/cssom-geometryutils-element-types.html: convertRectFromNode() maps a local SVG tspan element rect as a DOMQuad
+css/cssom-view/cssom-geometryutils-element-types.html: getBoxQuads() bounds match getBoundingClientRect() for SVG element under CSS zoom
+css/cssom-view/cssom-geometryutils-element-types.html: convertQuadFromNode() maps a local SVG element under CSS zoom quad to the viewport
+css/cssom-view/cssom-geometryutils-element-types.html: convertPointFromNode() maps a local SVG element under CSS zoom point to the viewport
+css/cssom-view/cssom-geometryutils-element-types.html: convertRectFromNode() maps a local SVG element under CSS zoom rect as a DOMQuad
+css/cssom-view/cssom-geometryutils-element-types.html: getBoxQuads() bounds match getBoundingClientRect() for MathML root element
+css/cssom-view/cssom-geometryutils-element-types.html: convertQuadFromNode() maps a local MathML root element quad to the viewport
+css/cssom-view/cssom-geometryutils-element-types.html: convertPointFromNode() maps a local MathML root element point to the viewport
+css/cssom-view/cssom-geometryutils-element-types.html: convertRectFromNode() maps a local MathML root element rect as a DOMQuad
+css/cssom-view/cssom-geometryutils-element-types.html: getBoxQuads() bounds match getBoundingClientRect() for MathML fraction element
+css/cssom-view/cssom-geometryutils-element-types.html: convertQuadFromNode() maps a local MathML fraction element quad to the viewport
+css/cssom-view/cssom-geometryutils-element-types.html: convertPointFromNode() maps a local MathML fraction element point to the viewport
+css/cssom-view/cssom-geometryutils-element-types.html: convertRectFromNode() maps a local MathML fraction element rect as a DOMQuad
+css/cssom-view/cssom-geometryutils-fragmentation.html
+css/cssom-view/cssom-geometryutils-getBoxQuads-options.html
+css/cssom-view/cssom-geometryutils-lifecycle.html
+css/cssom-view/cssom-geometryutils-same-origin-iframe.html
+css/cssom-view/cssom-geometryutils-shadow-dom.html
+css/cssom-view/cssom-geometryutils-text.html
+css/cssom-view/cssom-geometryutils-transforms.html: getBoxQuads() matches getBoundingClientRect() for transform, transform-origin, skew, rotate and scale
+css/cssom-view/cssom-geometryutils-transforms.html: getBoxQuads() matches getBoundingClientRect() for individual translate, rotate and scale
+css/cssom-view/cssom-geometryutils-transforms.html: getBoxQuads() matches getBoundingClientRect() for zoom with transform
+css/cssom-view/cssom-geometryutils-transforms.html: getBoxQuads() matches getBoundingClientRect() for perspective and perspective-origin
+css/cssom-view/cssom-geometryutils-transforms.html: getBoxQuads() matches getBoundingClientRect() for transform-style: preserve-3d
+css/cssom-view/cssom-geometryutils-transforms.html: getBoxQuads() matches getBoundingClientRect() for offset-path, offset-distance and offset-rotate
+css/cssom-view/cssom-geometryutils-transforms.html: getBoxQuads() preserves non-axis-aligned corners for CSS transforms
+css/cssom-view/cssom-geometryutils-transforms.html: getBoxQuads() returns a zero-size bounds for scale(0)
+css/cssom-view/cssom-geometryutils-transforms.html: getBoxQuads({relativeTo}) matches convertQuadFromNode() in a transformed subtree
+css/cssom-view/cssom-getBoundingClientRect-003.html
+css/cssom-view/cssom-getBoxQuads-001.html
+css/cssom-view/cssom-getBoxQuads-002.html: CSSOM View - getBoxQuads() returns consistent box for SVG test
+css/cssom-view/element-scroll-arguments.html: scrollTo with 1 non-dictionary argument
+css/cssom-view/element-scroll-arguments.html: scrollTo with an invalid ScrollToOptions argument
+css/cssom-view/element-scroll-arguments.html: scroll with 1 non-dictionary argument
+css/cssom-view/element-scroll-arguments.html: scroll with an invalid ScrollToOptions argument
+css/cssom-view/element-scroll-arguments.html: scrollBy with 1 non-dictionary argument
+css/cssom-view/element-scroll-arguments.html: scrollBy with an invalid ScrollToOptions argument
+css/cssom-view/elementFromPoint-list-001.html: <li>Outside 1</li>
+css/cssom-view/elementFromPoint-list-001.html: <li>Outside 2</li>
+css/cssom-view/elementFromPoint-list-001.html: <li>Outside 3</li>
+css/cssom-view/elementFromPoint-list-001.html: <li>Image Outside 1</li>
+css/cssom-view/elementFromPoint-list-001.html: <li>Image Outside 2</li>
+css/cssom-view/elementFromPoint-negative-z-index-inline.html: A first-line background stays above negative z-index children
+css/cssom-view/elementFromPoint.html: transformed element at x,y
+css/cssom-view/elementFromPoint.html: Image Maps
+css/cssom-view/elementFromPoint.html: Fieldsets
+css/cssom-view/elementFromPosition.html: test some point of the element: top right corner
+css/cssom-view/elementFromPosition.html: test some point of the element: right line
+css/cssom-view/elementFromPosition.html: test some point of the element: bottom left corner
+css/cssom-view/elementFromPosition.html: test some point of the element: bottom line
+css/cssom-view/elementFromPosition.html: test some point of the element: bottom right corner
+css/cssom-view/elementsFromPoint-iframes.html: elementsFromPoint on inner documents
+css/cssom-view/elementsFromPoint-inline-self-painting.html: elementsFromPoint includes an inline at its own text that follows a position: relative child
+css/cssom-view/elementsFromPoint-simple.html: elementsFromPoint for each corner of a div that has a pseudo-element
+css/cssom-view/elementsFromPoint-simple.html: elementsFromPoint for each corner of a div that is between another div and its pseudo-element
+css/cssom-view/elementsFromPoint-svg-text.html
+css/cssom-view/elementsFromPoint-svg.html
+css/cssom-view/elementsFromPoint.html: transformed element at x,y
+css/cssom-view/elementsFromPoint.html: no hit target at x,y
+css/cssom-view/getBoundingClientRect-content-visibility-hidden.html: assert_not_equals(rectLeaf.width, 0, "leaf rect width should not be zero")
+css/cssom-view/getBoundingClientRect-content-visibility-hidden.html: assert_not_equals(rectLeaf.height, 0, "leaf rect height should not be zero")
+css/cssom-view/getBoundingClientRect-empty-inline-002.html: x
+css/cssom-view/getBoundingClientRect-empty-inline-002.html: y
+css/cssom-view/getBoundingClientRect-newline.html: Range.getBoundingClientRect() should return the first position of the next line when the collapsed range is a newline character
+css/cssom-view/getBoundingClientRect-shy.html: Range 0-5 should not include the hyphen.
+css/cssom-view/getBoundingClientRect-shy.html: Range 1-5 should not include the hyphen.
+css/cssom-view/getBoundingClientRect-shy.html: Range 0-6 should not include the hyphen.
+css/cssom-view/getBoundingClientRect-shy.html: Range 1-6 should not include the hyphen.
+css/cssom-view/getBoundingClientRect-shy.html: Range 0-7 should include the hyphen.
+css/cssom-view/getBoundingClientRect-shy.html: Range 1-7 should include the hyphen.
+css/cssom-view/getBoundingClientRect-shy.html: Range 0-8 should include the hyphen.
+css/cssom-view/getBoundingClientRect-shy.html: Range 0-8 should include only the first hyphen.
+css/cssom-view/getBoundingClientRect-shy.html: Rendered soft-hyphen should have a width.
+css/cssom-view/getBoundingClientRect-shy.html: Rendered soft-hyphen in a span should have a width.
+css/cssom-view/getClientRects-br-htb-ltr.html: Position of the BR element
+css/cssom-view/getClientRects-br-htb-rtl.html: Position of the BR element
+css/cssom-view/getClientRects-br-vlr-ltr.html: Position of the BR element
+css/cssom-view/getClientRects-br-vlr-rtl.html: Position of the BR element
+css/cssom-view/getClientRects-br-vrl-ltr.html: Position of the BR element
+css/cssom-view/getClientRects-br-vrl-rtl.html: Position of the BR element
+css/cssom-view/getClientRects-inline-with-block-child.html: getClientRects-inline-with-block-child
+css/cssom-view/idlharness.html: idl_test setup
+css/cssom-view/mouseEvent.html: MouseEvent's offsetX/offsetY attributes should be the same value as its pageX/pageY attributes.
+css/cssom-view/negativeMargins.html: cssom-view - elementFromPoint and elementsFromPoint dealing with negative margins
+css/cssom-view/offsetParent_element_test.html: Valid the algorithm rule of offsetParent check step 2
+css/cssom-view/offsetTop-offsetLeft-with-zoom.html: Verifies that offsetTop and offsetLeft find the right OffsetParent and return values excluding the target zoom
+css/cssom-view/position-sticky-root-scroller-with-scroll-behavior.html: Sticky elements work with the root (document) scroller
+css/cssom-view/range-bounding-client-rect-rtl-ligature-split.html: Caret positions in a RTL run that begins inside a ligature
+css/cssom-view/range-bounding-client-rect-with-display-contents.html: the space between elements using a range should be the same as using another method
+css/cssom-view/range-bounding-client-rect-with-nested-text.html: getClientRects should return non-empty rectangles for nested text nodes
+css/cssom-view/range-bounding-client-rect-with-shadow-dom.html: a collapsed range at a text node returns client rects
+css/cssom-view/range-client-rects-surrogate-indexing.html: Range.getClientRects should correct indexing into trailing surrogates
+css/cssom-view/resizeTo-negative.html: resizeTo(-1, -1) might shrink window size, but it stays positive
+css/cssom-view/screen-detached-frame.html: Window.screen on detached frame
+css/cssom-view/screenLeftTop.html
+css/cssom-view/scroll-behavior-smooth-navigation.html
+css/cssom-view/scroll-behavior-subframe-root.html: Subframe with auto scroll-behavior ; scroll() with default behavior
+css/cssom-view/scroll-behavior-subframe-root.html: Subframe with auto scroll-behavior ; scroll() with auto behavior
+css/cssom-view/scroll-behavior-subframe-root.html: Subframe with auto scroll-behavior ; scroll() with instant behavior
+css/cssom-view/scroll-behavior-subframe-root.html: Subframe with auto scroll-behavior ; scroll() with smooth behavior
+css/cssom-view/scroll-behavior-subframe-root.html: Subframe with smooth scroll-behavior ; scroll() with default behavior
+css/cssom-view/scroll-behavior-subframe-root.html: Subframe with smooth scroll-behavior ; scroll() with auto behavior
+css/cssom-view/scroll-behavior-subframe-root.html: Subframe with smooth scroll-behavior ; scroll() with instant behavior
+css/cssom-view/scroll-behavior-subframe-root.html: Subframe with smooth scroll-behavior ; scroll() with smooth behavior
+css/cssom-view/scroll-behavior-subframe-root.html: Subframe with auto scroll-behavior ; scrollTo() with default behavior
+css/cssom-view/scroll-behavior-subframe-root.html: Subframe with auto scroll-behavior ; scrollTo() with auto behavior
+css/cssom-view/scroll-behavior-subframe-root.html: Subframe with auto scroll-behavior ; scrollTo() with instant behavior
+css/cssom-view/scroll-behavior-subframe-root.html: Subframe with auto scroll-behavior ; scrollTo() with smooth behavior
+css/cssom-view/scroll-behavior-subframe-root.html: Subframe with smooth scroll-behavior ; scrollTo() with default behavior
+css/cssom-view/scroll-behavior-subframe-root.html: Subframe with smooth scroll-behavior ; scrollTo() with auto behavior
+css/cssom-view/scroll-behavior-subframe-root.html: Subframe with smooth scroll-behavior ; scrollTo() with instant behavior
+css/cssom-view/scroll-behavior-subframe-root.html: Subframe with smooth scroll-behavior ; scrollTo() with smooth behavior
+css/cssom-view/scroll-behavior-subframe-root.html: Subframe with auto scroll-behavior ; scrollBy() with default behavior
+css/cssom-view/scroll-behavior-subframe-root.html: Subframe with auto scroll-behavior ; scrollBy() with auto behavior
+css/cssom-view/scroll-behavior-subframe-root.html: Subframe with auto scroll-behavior ; scrollBy() with instant behavior
+css/cssom-view/scroll-behavior-subframe-root.html: Subframe with auto scroll-behavior ; scrollBy() with smooth behavior
+css/cssom-view/scroll-behavior-subframe-root.html: Subframe with smooth scroll-behavior ; scrollBy() with default behavior
+css/cssom-view/scroll-behavior-subframe-root.html: Subframe with smooth scroll-behavior ; scrollBy() with auto behavior
+css/cssom-view/scroll-behavior-subframe-root.html: Subframe with smooth scroll-behavior ; scrollBy() with instant behavior
+css/cssom-view/scroll-behavior-subframe-root.html: Subframe with smooth scroll-behavior ; scrollBy() with smooth behavior
+css/cssom-view/scroll-behavior-subframe-root.html: Subframe with auto scroll-behavior ; scrollIntoView() with default behavior
+css/cssom-view/scroll-behavior-subframe-root.html: Subframe with auto scroll-behavior ; scrollIntoView() with auto behavior
+css/cssom-view/scroll-behavior-subframe-root.html: Subframe with auto scroll-behavior ; scrollIntoView() with instant behavior
+css/cssom-view/scroll-behavior-subframe-root.html: Subframe with auto scroll-behavior ; scrollIntoView() with smooth behavior
+css/cssom-view/scroll-behavior-subframe-root.html: Subframe with smooth scroll-behavior ; scrollIntoView() with default behavior
+css/cssom-view/scroll-behavior-subframe-root.html: Subframe with smooth scroll-behavior ; scrollIntoView() with auto behavior
+css/cssom-view/scroll-behavior-subframe-root.html: Subframe with smooth scroll-behavior ; scrollIntoView() with instant behavior
+css/cssom-view/scroll-behavior-subframe-root.html: Subframe with smooth scroll-behavior ; scrollIntoView() with smooth behavior
+css/cssom-view/scroll-behavior-subframe-root.html: Subframe setting scrollLeft with auto scroll-behavior
+css/cssom-view/scroll-behavior-subframe-root.html: Subframe setting scrollLeft with smooth scroll-behavior
+css/cssom-view/scroll-behavior-subframe-root.html: Subframe setting scrollTop with auto scroll-behavior
+css/cssom-view/scroll-behavior-subframe-root.html: Subframe setting scrollTop with smooth scroll-behavior
+css/cssom-view/scroll-behavior-subframe-root.html: Aborting an ongoing smooth scrolling on a subframe with another smooth scrolling
+css/cssom-view/scroll-behavior-subframe-window.html: Main frame with auto scroll-behavior ; scroll() with default behavior
+css/cssom-view/scroll-behavior-subframe-window.html: Main frame with auto scroll-behavior ; scroll() with auto behavior
+css/cssom-view/scroll-behavior-subframe-window.html: Main frame with auto scroll-behavior ; scroll() with instant behavior
+css/cssom-view/scroll-behavior-subframe-window.html: Main frame with auto scroll-behavior ; scroll() with smooth behavior
+css/cssom-view/scroll-behavior-subframe-window.html: Main frame with smooth scroll-behavior ; scroll() with default behavior
+css/cssom-view/scroll-behavior-subframe-window.html: Main frame with smooth scroll-behavior ; scroll() with auto behavior
+css/cssom-view/scroll-behavior-subframe-window.html: Main frame with smooth scroll-behavior ; scroll() with instant behavior
+css/cssom-view/scroll-behavior-subframe-window.html: Main frame with smooth scroll-behavior ; scroll() with smooth behavior
+css/cssom-view/scroll-behavior-subframe-window.html: Main frame with auto scroll-behavior ; scrollTo() with default behavior
+css/cssom-view/scroll-behavior-subframe-window.html: Main frame with auto scroll-behavior ; scrollTo() with auto behavior
+css/cssom-view/scroll-behavior-subframe-window.html: Main frame with auto scroll-behavior ; scrollTo() with instant behavior
+css/cssom-view/scroll-behavior-subframe-window.html: Main frame with auto scroll-behavior ; scrollTo() with smooth behavior
+css/cssom-view/scroll-behavior-subframe-window.html: Main frame with smooth scroll-behavior ; scrollTo() with default behavior
+css/cssom-view/scroll-behavior-subframe-window.html: Main frame with smooth scroll-behavior ; scrollTo() with auto behavior
+css/cssom-view/scroll-behavior-subframe-window.html: Main frame with smooth scroll-behavior ; scrollTo() with instant behavior
+css/cssom-view/scroll-behavior-subframe-window.html: Main frame with smooth scroll-behavior ; scrollTo() with smooth behavior
+css/cssom-view/scroll-behavior-subframe-window.html: Main frame with auto scroll-behavior ; scrollBy() with default behavior
+css/cssom-view/scroll-behavior-subframe-window.html: Main frame with auto scroll-behavior ; scrollBy() with auto behavior
+css/cssom-view/scroll-behavior-subframe-window.html: Main frame with auto scroll-behavior ; scrollBy() with instant behavior
+css/cssom-view/scroll-behavior-subframe-window.html: Main frame with auto scroll-behavior ; scrollBy() with smooth behavior
+css/cssom-view/scroll-behavior-subframe-window.html: Main frame with smooth scroll-behavior ; scrollBy() with default behavior
+css/cssom-view/scroll-behavior-subframe-window.html: Main frame with smooth scroll-behavior ; scrollBy() with auto behavior
+css/cssom-view/scroll-behavior-subframe-window.html: Main frame with smooth scroll-behavior ; scrollBy() with instant behavior
+css/cssom-view/scroll-behavior-subframe-window.html: Main frame with smooth scroll-behavior ; scrollBy() with smooth behavior
+css/cssom-view/scroll-behavior-subframe-window.html: Aborting an ongoing smooth scrolling on the main frame with another smooth scrolling
+css/cssom-view/scroll-clamp-after-transform-shrinks-overflow.html: Scroll offset is clamped when a transform animation shrinks scrollable overflow
+css/cssom-view/scroll-target-into-view-fragment-in-same-origin-subframe.html
+css/cssom-view/scrollIntoView-container.html: scrollIntoView({container: 'nearest'}) only scrolls nearest scroll container
+css/cssom-view/scrollIntoView-container.html: scrollIntoView({container: 'nearest'}) doesn't propagate to outer frames
+css/cssom-view/scrollIntoView-fixed-outside-of-viewport.html: Element.scrollIntoView doesn't scroll a position:fixed element outside of the layout viewport
+css/cssom-view/scrollIntoView-fixed.html: [Box B] scrollIntoView from unscrollable position:fixed in iframe
+css/cssom-view/scrollIntoView-fixed.html: [Box C] scrollIntoView from scrollable position:fixed
+css/cssom-view/scrollIntoView-fixed.html: [Box D] scrollIntoView from scrollable position:fixed in iframe
+css/cssom-view/scrollIntoView-iframes.html
+css/cssom-view/scrollIntoView-svg-container.html: scrollIntoView on an SVG container element, group
+css/cssom-view/scrollIntoView-svg-container.html: scrollIntoView on an SVG container element, translated
+css/cssom-view/scrollIntoView-svg-container.html: scrollIntoView on an SVG container element, nested
+css/cssom-view/scrollIntoView-svg-container.html: scrollIntoView on an SVG container element, use
+css/cssom-view/scrollIntoView-svg-shape.html
+css/cssom-view/scrollIntoView-then-scrollBy.html: scrollIntoView() followed by a deferred scrollBy() preserves the scroll correction
+css/cssom-view/scrollParent-quirks-mode.html: scrollParent of body is null when body is document scrolling element
+css/cssom-view/scrollParent-shadow-tree.html
+css/cssom-view/scrollParent.html
+css/cssom-view/scrollWidthHeight-overflow-visible-negative-margins.html: scroll{Width,Height} with negative margins with overflow: visible, padding: 10px 20px, border: 0, display: block
+css/cssom-view/scrollWidthHeight-overflow-visible-negative-margins.html: scroll{Width,Height} with negative margins with overflow: visible, padding: 10px 20px, border: 3px solid, display: block
+css/cssom-view/scrollWidthHeight-overflow-visible-negative-margins.html: scroll{Width,Height} with negative margins with overflow: clip, padding: 10px 20px, border: 0, display: block
+css/cssom-view/scrollWidthHeight-overflow-visible-negative-margins.html: scroll{Width,Height} with negative margins with overflow: clip, padding: 10px 20px, border: 3px solid, display: block
+css/cssom-view/scrolling-quirks-vs-nonquirks.html
+css/cssom-view/scrollingElement.html
+css/cssom-view/scrollintoview-containingblock-chain.html: scrollIntoView should not scroll ancestor overflow:scroll elements that are not containing block ancestors
+css/cssom-view/scrollintoview-zero-height-item.html: scrollIntoView on zero height item
+css/cssom-view/smooth-scrollIntoView-with-smooth-fragment-scroll.html
+css/cssom-view/subpixel-sizes-and-offsets.tentative.html: clientLeft and clientTop don't round 44.9
+css/cssom-view/subpixel-sizes-and-offsets.tentative.html: clientLeft and clientTop don't round 44.5
+css/cssom-view/subpixel-sizes-and-offsets.tentative.html: clientLeft and clientTop don't round 44.1
+css/cssom-view/table-client-props.html: Caption with margin
+css/cssom-view/table-offset-props.html: Caption with margin
+css/cssom-view/window-scroll-arguments.html

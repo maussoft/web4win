@@ -4,11 +4,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/url"
 	"sort"
 	"strings"
 
 	"github.com/evanw/esbuild/pkg/api"
+	"github.com/maussoft/web4win/internal/weburl"
 	"github.com/tdewolff/parse/v2"
 	"github.com/tdewolff/parse/v2/js"
 )
@@ -23,18 +23,54 @@ var unsupported = map[string]bool{
 	"regexp-set-notation":  false,
 }
 
-// modDep is a static import of a module: its URL and whether it is JSON.
+// modDep is a static import of a module: its URL and the type of its
+// import attributes: "" for JavaScript, json, css or text.
 type modDep struct {
-	url  string
-	json bool
+	url string
+	typ string
 }
 
 // key is how the page knows the module.
 func (d modDep) key() string {
-	if d.json {
-		return "json:" + d.url
+	if d.typ != "" {
+		return d.typ + ":" + d.url
 	}
 	return d.url
+}
+
+// moduleTypes are the types of modules that import attributes can ask for.
+var moduleTypes = map[string]bool{"json": true, "css": true, "text": true}
+
+// moduleError is why a module cannot be linked: the name of the error
+// that is reported, a SyntaxError or a TypeError, and its message.
+type moduleError struct {
+	name, msg string
+}
+
+func (e *moduleError) Error() string { return e.name + ": " + e.msg }
+
+// importAttributes checks the attributes of an import, in the order of
+// the errors HTML gives: keys that are not type are a SyntaxError, a
+// type that is not known a TypeError.
+func importAttributes(with map[string]string) (string, error) {
+	keys := make([]string, 0, len(with))
+	for k := range with {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		if k != "type" {
+			return "", &moduleError{"SyntaxError", fmt.Sprintf("the import attribute %q is not supported", k)}
+		}
+	}
+	t, ok := with["type"]
+	if !ok {
+		return "", nil
+	}
+	if !moduleTypes[t] {
+		return "", &moduleError{"TypeError", fmt.Sprintf("the module type %q is not supported", t)}
+	}
+	return t, nil
 }
 
 // The helpers of esbuild that the page replaces: the one that makes a
@@ -50,14 +86,15 @@ const (
 // that goja runs: (__w4w_meta, __w4w_dep, __w4w_toESM, __w4w_done). It
 // asks __w4w_dep for the namespaces of the modules it imports, and gives
 // its own to __w4w_done at the end. Syntax that goja lacks is lowered.
-func transformModule(src, u string, im *importMap) (string, []modDep, error) {
+func transformModule(src, u string, im *importMap) (string, []modDep, map[string]string, error) {
 	// Dynamic imports and require calls go first, so that esbuild does not
 	// look for what they name in the files of the computer.
 	src, err := lower(src, u, true)
 	if err != nil {
-		return "", nil, err
+		return "", nil, nil, err
 	}
 	var deps []modDep
+	specKeys := map[string]string{} // the keys of the modules of specifiers
 	seen := map[string]bool{}
 	var resolveErr error
 	r := api.Build(api.BuildOptions{
@@ -81,14 +118,24 @@ func transformModule(src, u string, im *importMap) (string, []modDep, error) {
 					// Dynamic imports and require calls stay as they are.
 					return api.OnResolveResult{Path: a.Path, External: true}, nil
 				}
-				to, err := im.resolve(a.Path, u)
+				typ, err := importAttributes(a.With)
+				var to string
+				var me *moduleError
+				if err == nil || errors.As(err, &me) && me.name == "TypeError" {
+					// The specifier counts before the type.
+					var rerr error
+					if to, rerr = im.resolve(a.Path, u); rerr != nil {
+						err = &moduleError{"TypeError", rerr.Error()}
+					}
+				}
 				if err != nil {
 					if resolveErr == nil {
 						resolveErr = err
 					}
 					return api.OnResolveResult{}, err
 				}
-				d := modDep{url: to, json: a.With["type"] == "json"}
+				d := modDep{url: to, typ: typ}
+				specKeys[a.Path] = d.key()
 				if !seen[d.key()] {
 					seen[d.key()] = true
 					deps = append(deps, d)
@@ -110,13 +157,13 @@ func transformModule(src, u string, im *importMap) (string, []modDep, error) {
 		}}},
 	})
 	if resolveErr != nil {
-		return "", nil, resolveErr
+		return "", nil, nil, resolveErr
 	}
 	if len(r.Errors) > 0 {
-		return "", nil, buildError(r.Errors)
+		return "", nil, nil, buildError(r.Errors)
 	}
 	if len(r.OutputFiles) == 0 {
-		return "", nil, errors.New("no output")
+		return "", nil, nil, errors.New("no output")
 	}
 	out := string(r.OutputFiles[0].Contents)
 	out = strings.Replace(out, toESMHelper, toESMHelper+"__w4w_toESM, __w4w_unused = ", 1)
@@ -124,7 +171,7 @@ func transformModule(src, u string, im *importMap) (string, []modDep, error) {
   for (var name in all) Object.defineProperty(target, name, { get: all[name], enumerable: true });
   __w4w_done(target);
 }, __w4w_unused2 = `, 1)
-	return out, deps, nil
+	return out, deps, specKeys, nil
 }
 
 // lowerScript lowers the syntax of a classic script that goja lacks, and
@@ -155,9 +202,9 @@ func lower(src, base string, module bool) (string, error) {
 func buildError(msgs []api.Message) error {
 	m := msgs[0]
 	if m.Location != nil {
-		return fmt.Errorf("SyntaxError: %s at %d:%d", m.Text, m.Location.Line, m.Location.Column)
+		return &moduleError{"SyntaxError", fmt.Sprintf("%s at %d:%d", m.Text, m.Location.Line, m.Location.Column)}
 	}
-	return errors.New("SyntaxError: " + m.Text)
+	return &moduleError{"SyntaxError", m.Text}
 }
 
 // rewriteImports turns import(x) into __w4w_import(base, x), which goja
@@ -383,21 +430,18 @@ func urlLike(spec, base string) string {
 	if strings.HasPrefix(spec, "/") || strings.HasPrefix(spec, "./") || strings.HasPrefix(spec, "../") {
 		return absURL(spec, base)
 	}
-	if u, err := url.Parse(spec); err == nil && u.Scheme != "" && len(u.Scheme) > 1 {
-		return u.String()
+	if u, ok := weburl.ParseRef(spec, ""); ok {
+		return u
 	}
 	return ""
 }
 
-// absURL resolves ref against base; "" when it does not resolve.
+// absURL resolves ref against base as the URL Standard does; "" when it
+// does not resolve.
 func absURL(ref, base string) string {
-	b, err := url.Parse(base)
-	if err != nil {
+	u, ok := weburl.ParseRef(ref, base)
+	if !ok {
 		return ""
 	}
-	u, err := b.Parse(ref)
-	if err != nil || u.Scheme == "" {
-		return ""
-	}
-	return u.String()
+	return u
 }

@@ -19,3 +19,12 @@ func runWPTCSS(t *testing.T, dir, fails string) {
 	}
 	runWPT(t, dir, fails)
 }
+
+// TestWPTCSSOMView runs the testharness.js tests of css/cssom-view, see
+// runWPT, without those that need testdriver.js.
+func TestWPTCSSOMView(t *testing.T) {
+	if !testing.Short() {
+		wpt.Checkout(t, "css/cssom-view", "css/support")
+	}
+	runWPTSkipping(t, "css/cssom-view", "testdata/wpt-cssom-view-fail.txt", true)
+}

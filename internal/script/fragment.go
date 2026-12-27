@@ -50,7 +50,7 @@ func (p *Page) adjacentContext(ctx, of *html.Node) *html.Node {
 func (p *Page) markStarted(nodes []*html.Node, started bool) {
 	var walk func(x *html.Node)
 	walk = func(x *html.Node) {
-		if x.Type == html.ElementNode && x.DataAtom == atom.Script && x.Namespace == "" {
+		if isScript(x) {
 			if started {
 				p.started[x] = true
 			} else {
@@ -100,7 +100,7 @@ func unclosedScript(s string, kids []*html.Node) *html.Node {
 	var last *html.Node
 	var walk func(x *html.Node)
 	walk = func(x *html.Node) {
-		if x.Type == html.ElementNode && x.DataAtom == atom.Script && x.Namespace == "" {
+		if isScript(x) {
 			last = x
 		}
 		for k := x.FirstChild; k != nil; k = k.NextSibling {

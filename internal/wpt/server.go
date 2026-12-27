@@ -6,6 +6,7 @@ import (
 	"html"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	pathpkg "path"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/maussoft/web4win/internal/fetch"
 )
@@ -152,7 +154,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", ct)
 	status := http.StatusOK
-	pipes := ParsePipes(r.URL.Query().Get("pipe"))
+	pipes := ParsePipes(Query(r).Get("pipe"))
+	var trickle []string
 	if strings.Contains(pathpkg.Base(p), ".sub.") {
 		pipes = append([]Pipe{{Name: "sub"}}, pipes...)
 	}
@@ -187,12 +190,50 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				start = end
 			}
 			b = b[start:end]
+		case "trickle":
+			if len(pp.Args) > 0 {
+				trickle = strings.Split(pp.Args[0], ":")
+			}
 		}
 	}
 	w.WriteHeader(status)
-	if r.Method != http.MethodHead {
-		w.Write(b)
+	if r.Method == http.MethodHead {
+		return
 	}
+	// trickle sends the body in parts: dN waits N seconds, a number sends
+	// that many bytes.
+	f, _ := w.(http.Flusher)
+	for _, tok := range trickle {
+		if d, ok := strings.CutPrefix(tok, "d"); ok {
+			if sec, err := strconv.ParseFloat(d, 64); err == nil {
+				if f != nil {
+					f.Flush()
+				}
+				time.Sleep(time.Duration(sec * float64(time.Second)))
+			}
+		} else if n, err := strconv.Atoi(tok); err == nil {
+			n = min(max(n, 0), len(b))
+			w.Write(b[:n])
+			b = b[n:]
+		}
+	}
+	w.Write(b)
+}
+
+// Query parses the query of a request as the server of the test suite
+// does: unlike url.ParseQuery, it keeps the semicolons in the values.
+func Query(r *http.Request) url.Values {
+	v := url.Values{}
+	for part := range strings.SplitSeq(r.URL.RawQuery, "&") {
+		if part == "" {
+			continue
+		}
+		k, val, _ := strings.Cut(part, "=")
+		k, _ = url.QueryUnescape(k)
+		val, _ = url.QueryUnescape(val)
+		v.Add(k, val)
+	}
+	return v
 }
 
 // Pipe is a function of the pipe parameter of a query.
@@ -390,7 +431,7 @@ func Type(p string) string {
 		return "application/xml"
 	case ".svg":
 		return "image/svg+xml"
-	case ".js":
+	case ".js", ".mjs":
 		return "text/javascript"
 	case ".json":
 		return "application/json"

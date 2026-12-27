@@ -2,6 +2,9 @@ package script
 
 import (
 	"context"
+	"crypto/sha256"
+	"crypto/sha512"
+	"encoding/base64"
 	"fmt"
 	"log/slog"
 	"math"
@@ -12,6 +15,7 @@ import (
 	"github.com/dop251/goja"
 	"github.com/maussoft/web4win/internal/fetch"
 	"github.com/maussoft/web4win/internal/textenc"
+	"github.com/maussoft/web4win/internal/weburl"
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 )
@@ -26,9 +30,15 @@ type scriptJob struct {
 	ready bool
 	ok    bool // loaded; an external script that failed is skipped
 	src   string
+	// The encoding of an external classic script whose response does
+	// not say: its charset attribute, else that of its document.
+	charset string
+	base    string // of an inline script, when it was prepared
 	// A module, deferred unless async; ready once all it imports is.
 	module bool
 	mod    *module
+	// What is reported for a module that does not parse or link.
+	parseErr goja.Value
 }
 
 // Start runs the scripts of the page in order, loading the external ones
@@ -46,7 +56,8 @@ func (p *Page) Start() {
 			if c.Type != html.ElementNode {
 				continue
 			}
-			if c.DataAtom == atom.Script && c.Namespace == "" {
+			if isScript(c) {
+				p.setForceAsync(c, false)
 				if j := p.job(c, true); j != nil {
 					switch {
 					case j.module && hasAttr(c, "async"):
@@ -115,6 +126,10 @@ func (p *Page) fire(typ string, win bool) {
 }
 
 func (p *Page) setReadyState(s string) {
+	if s == p.readyState {
+		return // it fires readystatechange only when it changes
+	}
+	p.readyState = s
 	p.vm.Set("__readyState", s)
 }
 
@@ -125,19 +140,33 @@ func (p *Page) job(n *html.Node, modules bool) *scriptJob {
 	if p.started[n] {
 		return nil
 	}
-	t := strings.ToLower(strings.TrimSpace(attrVal(n, "type")))
 	module := false
-	switch t {
-	case "", "text/javascript", "application/javascript", "application/x-javascript", "text/ecmascript", "application/ecmascript", "text/jscript", "text/livescript":
+	svg := n.Namespace == "svg"
+	switch scriptType(n) {
+	case "classic":
+		if svg {
+			break
+		}
 		if modules && hasAttr(n, "nomodule") {
 			return nil
 		}
+		if hasAttr(n, "for") && hasAttr(n, "event") {
+			// Only a script for the load event of the window runs.
+			f := strings.Trim(attrVal(n, "for"), htmlSpace)
+			e := strings.Trim(attrVal(n, "event"), htmlSpace)
+			if !asciiEqualFold(f, "window") || !asciiEqualFold(e, "onload") && !asciiEqualFold(e, "onload()") {
+				return nil
+			}
+		}
 	case "module":
-		if !modules {
+		if !modules || svg {
 			return nil
 		}
 		module = true
 	case "importmap":
+		if svg {
+			return nil
+		}
 		if modules {
 			p.started[n] = true
 			p.addImportMap(textContent(n))
@@ -146,31 +175,173 @@ func (p *Page) job(n *html.Node, modules bool) *scriptJob {
 	default:
 		return nil
 	}
-	if l := strings.ToLower(attrVal(n, "language")); t == "" && l != "" && !strings.HasPrefix(l, "javascript") {
-		return nil
+	src, u := scriptSrc(n), ""
+	if hasScriptSrc(n) {
+		var ok bool
+		base := p.baseURL()
+		if p.docOf(n) != p.doc.Root {
+			base = p.baseURLOf(n)
+		}
+		if u, ok = weburl.ParseRef(src, base); src == "" || !ok {
+			// An empty or invalid src runs nothing, and the element hears
+			// of the error in a task.
+			p.started[n] = true
+			p.post(func() { p.Dispatch(n, "error", nil) })
+			return nil
+		}
 	}
-	src := attrVal(n, "src")
-	if src == "" && hasAttr(n, "src") {
-		return nil // an empty src runs nothing
-	}
-	if src == "" && !hasAttr(n, "src") && childText(n) == "" {
+	if !hasScriptSrc(n) && childText(n) == "" {
 		return nil // runs once it gets text, see childrenChanged
 	}
 	p.started[n] = true
-	if src == "" {
-		return &scriptJob{n: n, code: childText(n), ready: !module, ok: true, module: module}
+	if !hasScriptSrc(n) {
+		// An inline script has the base URL of when it was prepared.
+		return &scriptJob{n: n, code: childText(n), ready: !module, ok: true, module: module, base: p.baseURL()}
 	}
-	u := p.doc.Resolve(src)
-	return &scriptJob{n: n, src: u, module: module}
+	cs, ok := textenc.Lookup(attrVal(n, "charset"))
+	if !ok {
+		cs = p.doc.Charset
+	}
+	return &scriptJob{n: n, src: u, module: module, charset: cs}
 }
+
+// isScript reports whether n is a script element of HTML or SVG.
+func isScript(n *html.Node) bool {
+	return n.Type == html.ElementNode && (n.DataAtom == atom.Script && n.Namespace == "" || n.Namespace == "svg" && n.Data == "script")
+}
+
+// scriptSrc is the URL of the script of an element, as it is written: its
+// src, or for SVG its href or else xlink:href.
+func scriptSrc(n *html.Node) string {
+	if n.Namespace != "svg" {
+		return attrVal(n, "src")
+	}
+	for _, a := range n.Attr {
+		if a.Key == "href" && a.Namespace == "" {
+			return a.Val
+		}
+	}
+	for _, a := range n.Attr {
+		if a.Key == "href" && (a.Namespace == "xlink" || a.Namespace == "http://www.w3.org/1999/xlink") {
+			return a.Val
+		}
+	}
+	return ""
+}
+
+// hasScriptSrc reports whether the script of an element is external.
+func hasScriptSrc(n *html.Node) bool {
+	if n.Namespace != "svg" {
+		return hasAttr(n, "src")
+	}
+	for _, a := range n.Attr {
+		if a.Key == "href" && (a.Namespace == "" || a.Namespace == "xlink" || a.Namespace == "http://www.w3.org/1999/xlink") {
+			return true
+		}
+	}
+	return false
+}
+
+// scriptType is the type of the script of an element, as HTML finds it
+// from its type and language attributes: classic, module, importmap, or
+// "" for a script that is not run.
+func scriptType(n *html.Node) string {
+	t, ok := "", false
+	for _, a := range n.Attr {
+		if a.Key == "type" && a.Namespace == "" {
+			t, ok = a.Val, true
+		}
+	}
+	if l := attrVal(n, "language"); !ok && l != "" {
+		t = "text/" + l
+	} else if !ok || t == "" {
+		return "classic"
+	}
+	// JavaScript types may have whitespace around them, module and
+	// importmap not.
+	switch raw := asciiLower(t); raw {
+	case "module", "importmap":
+		return raw
+	}
+	if ok {
+		t = strings.Trim(t, htmlSpace)
+	}
+	t = asciiLower(t)
+	switch t {
+	case "application/ecmascript", "application/javascript", "application/x-ecmascript", "application/x-javascript",
+		"text/ecmascript", "text/javascript", "text/javascript1.0", "text/javascript1.1", "text/javascript1.2",
+		"text/javascript1.3", "text/javascript1.4", "text/javascript1.5", "text/jscript", "text/livescript",
+		"text/x-ecmascript", "text/x-javascript":
+		return "classic"
+	}
+	return ""
+}
+
+// htmlSpace is the ASCII whitespace of HTML.
+const htmlSpace = "\t\n\f\r "
+
+// integrityOK reports whether data matches integrity metadata, as
+// Subresource Integrity checks it: one of the digests of its strongest
+// algorithm, if it names any it knows.
+func integrityOK(metadata string, data []byte) bool {
+	digests := map[string][]string{}
+	for _, tok := range strings.Fields(metadata) {
+		alg, val, ok := strings.Cut(tok, "-")
+		if !ok {
+			continue
+		}
+		val, _, _ = strings.Cut(val, "?")
+		alg = asciiLower(alg)
+		switch alg {
+		case "sha256", "sha384", "sha512":
+			digests[alg] = append(digests[alg], val)
+		}
+	}
+	var sum []byte
+	var want []string
+	switch {
+	case digests["sha512"] != nil:
+		s := sha512.Sum512(data)
+		sum, want = s[:], digests["sha512"]
+	case digests["sha384"] != nil:
+		s := sha512.Sum384(data)
+		sum, want = s[:], digests["sha384"]
+	case digests["sha256"] != nil:
+		s := sha256.Sum256(data)
+		sum, want = s[:], digests["sha256"]
+	default:
+		return true
+	}
+	got := base64.StdEncoding.EncodeToString(sum)
+	for _, w := range want {
+		w = strings.NewReplacer("-", "+", "_", "/").Replace(w)
+		if strings.TrimRight(w, "=") == strings.TrimRight(got, "=") {
+			return true
+		}
+	}
+	return false
+}
+
+// asciiEqualFold compares strings with ASCII letters in any case.
+func asciiEqualFold(a, b string) bool { return asciiLower(a) == asciiLower(b) }
 
 // load loads an external script, then calls then on the thread of the page.
 func (p *Page) load(j *scriptJob, then func()) {
+	if !p.docs.fired {
+		// The script delays the load event of the window until it ran.
+		p.docs.loading++
+		next := then
+		then = func() {
+			next()
+			p.frameDone()
+		}
+	}
 	if j.module {
 		p.loadModuleJob(j, then)
 		return
 	}
 	p.pending++
+	integrity := attrVal(j.n, "integrity")
 	go func() {
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
@@ -182,13 +353,22 @@ func (p *Page) load(j *scriptJob, then func()) {
 			}
 		}()
 		resp, data, err := p.fetchScript(ctx, j)
-		code, ok := "", err == nil && resp != nil
+		// An integrity check fails for an opaque response, whose bytes
+		// the page may not see.
+		code, ok := "", err == nil && resp != nil && integrityOK(integrity, data) && (integrity == "" || resp.Type != fetch.TypeOpaque)
 		if ok {
-			ct := resp.Header.Get("Content-Type")
-			if resp.Type == fetch.TypeOpaque && resp.Charset() != "" {
-				ct = resp.ContentType + "; charset=" + resp.Charset()
+			cs := j.charset
+			if cs == "" {
+				cs = "UTF-8"
 			}
-			code = decodeText(data, ct)
+			ct := resp.Header.Get("Content-Type")
+			if resp.Type == fetch.TypeOpaque && resp.ContentType != "" {
+				ct = resp.ContentType
+				if resp.Charset() != "" {
+					ct += "; charset=" + resp.Charset()
+				}
+			}
+			code = textenc.Decode(data, fetch.ResourceCharset(data, ct, cs))
 		} else {
 			slog.Info("script", "url", j.src, "err", err)
 		}
@@ -207,7 +387,16 @@ func (p *Page) execute(j *scriptJob) {
 		return
 	}
 	if j.module {
-		p.evaluate(j.mod, func(error) {})
+		if j.parseErr != nil {
+			p.report(j.parseErr, nil)
+		} else {
+			m := j.mod
+			p.evaluate(m, func(err error) {
+				if err != nil {
+					p.report(p.failValue(m, err), nil)
+				}
+			})
+		}
 		if j.src != "" {
 			p.Dispatch(j.n, "load", nil)
 		}
@@ -215,10 +404,14 @@ func (p *Page) execute(j *scriptJob) {
 	}
 	name, base := j.src, j.src
 	if name == "" {
-		name, base = p.doc.URL, p.doc.BaseURL()
+		name, base = p.doc.URL, j.base
+		if base == "" {
+			base = p.baseURL()
+		}
 	}
-	old := p.current
-	p.current = j.n
+	old, oldBase := p.current, p.scriptBase
+	p.current, p.scriptBase = j.n, base
+	defer func() { p.scriptBase = oldBase }()
 	if j.src != "" {
 		// What an external script writes does not open the document.
 		p.ignoreWrites[p.doc.Root]++
@@ -238,6 +431,20 @@ func (p *Page) execute(j *scriptJob) {
 	}
 }
 
+// lowerImports turns the import() calls of code that is compiled from a
+// string, as by setTimeout or an event handler attribute, into calls that
+// goja parses, relative to the base URL of the document.
+func (p *Page) lowerImports(code string) string {
+	if !strings.Contains(code, "import") {
+		return code
+	}
+	base := p.scriptBase // of the script that runs
+	if base == "" {
+		base = p.baseURL()
+	}
+	return rewriteImports(code, base)
+}
+
 // compileScript compiles a classic script; syntax that goja lacks is
 // lowered first.
 func compileScript(name, code, base string) (*goja.Program, error) {
@@ -255,7 +462,22 @@ func compileScript(name, code, base string) (*goja.Program, error) {
 	return nil, err
 }
 
-// inserted runs a script element that a script put in the document.
+// setForceAsync sets the force async flag of a script element, which is
+// on unless a parser made it.
+func (p *Page) setForceAsync(n *html.Node, on bool) {
+	if on {
+		delete(p.notForceAsync, n)
+		return
+	}
+	if p.notForceAsync == nil {
+		p.notForceAsync = map[*html.Node]bool{}
+	}
+	p.notForceAsync[n] = true
+}
+
+// inserted runs a script element that a script put in the document: an
+// inline classic script at once, the others once they loaded, those that
+// are not async in the order they were put in.
 func (p *Page) inserted(n *html.Node) {
 	if p.parserScripts[n] {
 		return // the parser runs it, at its end tag
@@ -268,7 +490,21 @@ func (p *Page) inserted(n *html.Node) {
 		p.execute(j)
 		return
 	}
-	p.load(j, func() { p.execute(j) })
+	if hasAttr(n, "async") || !p.notForceAsync[n] {
+		p.load(j, func() { p.execute(j) })
+		return
+	}
+	p.inOrder = append(p.inOrder, j)
+	p.load(j, p.runInOrder)
+}
+
+// runInOrder runs the scripts that run in order that are next and loaded.
+func (p *Page) runInOrder() {
+	for len(p.inOrder) > 0 && p.inOrder[0].ready && !p.closed {
+		j := p.inOrder[0]
+		p.inOrder = p.inOrder[1:]
+		p.execute(j)
+	}
 }
 
 func headElement(a atom.Atom) bool {
@@ -367,7 +603,7 @@ func (p *Page) installTimers(n *goja.Object) {
 	add := func(c goja.FunctionCall, repeat bool) goja.Value {
 		f, ok := goja.AssertFunction(c.Argument(0))
 		if !ok {
-			code := c.Argument(0).String()
+			code := p.lowerImports(c.Argument(0).String())
 			f = func(goja.Value, ...goja.Value) (goja.Value, error) { return vm.RunString(code) }
 		}
 		// The timeout is a long of WebIDL; past a nesting level of 5 it is
@@ -515,7 +751,7 @@ func (p *Page) fetchScript(ctx context.Context, j *scriptJob) (*fetch.Response, 
 	if resp.Type == fetch.TypeOpaque {
 		status = resp.InternalStatus
 	}
-	if err == nil && status >= 400 {
+	if err == nil && (status < 200 || status >= 300) {
 		err = fmt.Errorf("the server answered %d", status)
 	}
 	return resp, data, err

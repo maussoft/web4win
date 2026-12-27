@@ -1,0 +1,473 @@
+# The testharness.js tests of html/semantics/forms in the Web Platform Tests that fail, see runWPT.
+html/semantics/forms/attributes-common-to-form-controls/dirname-rtl-auto.html
+html/semantics/forms/constraints/input-maxlength-emoji.html: Emoji gets truncated due to maxlength attribute
+html/semantics/forms/customizable-combobox/customizable-combobox-beforefilter.tentative.html: beforefilter event for customizable combobox.
+html/semantics/forms/customizable-combobox/datalist-popover.tentative.html: Focusing input should show datalist as a popover.
+html/semantics/forms/form-control-infrastructure/form-attribute-tree-mutations.html: Removing a form's ancestor from a shadow tree resets form owners in both resulting trees
+html/semantics/forms/form-control-infrastructure/form-attribute-tree-mutations.html: Inserting and removing a non-form ID match updates form owners in a shadow tree
+html/semantics/forms/form-control-infrastructure/form-attribute-tree-mutations.html: A custom control's form attribute follows shadow-host connectivity and target-form insertion/removal
+html/semantics/forms/form-control-infrastructure/form-attribute-tree-mutations.html: Disconnecting an unassociated custom control with a form attribute falls back to its ancestor form without an ID
+html/semantics/forms/form-control-infrastructure/form-named-items-non-descendant.html: Elements the parser associates with a form that isn't their ancestor are added to the form's named items after a lookup
+html/semantics/forms/form-control-infrastructure/form-named-items-non-descendant.html: Renaming an img associated with a form that isn't its ancestor updates the form's named items
+html/semantics/forms/form-control-infrastructure/form-named-items-non-descendant.html: Removing an img associated with a form that isn't its ancestor removes it from the form's named items
+html/semantics/forms/form-control-infrastructure/form-removal-resets-form-owner.html: Removing a form resets the form owner of parser-associated controls that stay in the document
+html/semantics/forms/form-control-infrastructure/form-removal-resets-form-owner.html: Reinserting a removed form does not restore the association
+html/semantics/forms/form-control-infrastructure/form-removal-resets-form-owner.html: Moving a form elsewhere with appendChild() resets the form owner of controls it leaves behind
+html/semantics/forms/form-control-infrastructure/form-removal-resets-form-owner.html: Removing an ancestor of both the form and the control keeps the form owner
+html/semantics/forms/form-control-infrastructure/form-removal-resets-form-owner.html: Removing a form from a detached subtree resets the form owner of controls left in that subtree
+html/semantics/forms/form-control-infrastructure/form-removal-resets-form-owner.html: Removing a form resets the form owner to the control's nearest ancestor form
+html/semantics/forms/form-control-infrastructure/form-removal-resets-form-owner.html: Moving a form elsewhere with appendChild() resets the form owner to the control's nearest ancestor form
+html/semantics/forms/form-control-infrastructure/form-removal-resets-form-owner.html: Removing a form resets the form owner of a parser-associated img that stays in the document
+html/semantics/forms/form-control-infrastructure/form-removal-resets-form-owner.html: Removing a form resets the form owner of a parser-associated img to its nearest ancestor form
+html/semantics/forms/form-control-infrastructure/form-removal-resets-form-owner.html: Removing a form resets the form owner of a parser-associated input type=image that stays in the document
+html/semantics/forms/form-control-infrastructure/form-removal-resets-form-owner.html: Removing a form resets the form owner of a parser-associated input type=image to its nearest ancestor form
+html/semantics/forms/form-control-infrastructure/form.html: label-in-table-with-control.form
+html/semantics/forms/form-control-infrastructure/form.html: label-in-table-for.form
+html/semantics/forms/form-control-infrastructure/form_owner_and_table.html: Form element and form controls nested inside a table are correctly handled
+html/semantics/forms/form-control-infrastructure/form_owner_and_table_3.html: parser inserted flag is not reset by insertions with the owner form, but reset by by removal from the owner form
+html/semantics/forms/form-control-infrastructure/parser-reparented-open-element.html: Elements parsed into an open container reparented elsewhere in the same document stay associated with the open form
+html/semantics/forms/form-submission-0/SubmitEvent.window.html: SubmitEvent.submitter remains set after dispatch in a shadow tree
+html/semantics/forms/form-submission-0/action-encoding.html
+html/semantics/forms/form-submission-0/form-data-set-usv.html
+html/semantics/forms/form-submission-0/form-double-submit-2.html: preventDefault should allow onclick submit() to succeed
+html/semantics/forms/form-submission-0/form-double-submit-3.html: <button> should have the same double-submit protection as <input type=submit>
+html/semantics/forms/form-submission-0/form-double-submit-to-different-origin-frame.html: default submit action should supersede onclick submit() for cross-origin iframes
+html/semantics/forms/form-submission-0/form-double-submit.html: default submit action should supersede onclick submit()
+html/semantics/forms/form-submission-0/form-submit-iframe-then-location-navigate.html: Verifies that location navigations take precedence when following form submissions.
+html/semantics/forms/form-submission-0/getactionurl.html
+html/semantics/forms/form-submission-0/jsurl-form-submit.tentative.html
+html/semantics/forms/form-submission-0/submission-checks.window.html
+html/semantics/forms/form-submission-0/submit-entity-body.html
+html/semantics/forms/form-submission-0/submit-file.sub.html
+html/semantics/forms/form-submission-0/url-encoded.html
+html/semantics/forms/form-submission-target/form-target-iframe.html: Form targetted at iframe
+html/semantics/forms/form-submission-target/form-target-request-header.html
+html/semantics/forms/form-submission-target/rel-base-target.html
+html/semantics/forms/form-submission-target/rel-button-target.html
+html/semantics/forms/form-submission-target/rel-form-target.html
+html/semantics/forms/form-submission-target/rel-input-target.html
+html/semantics/forms/textfieldselection/defaultSelection.html
+html/semantics/forms/textfieldselection/selection-start-end-extra.html: Removing child nodes in non-dirty textarea should make selection{Start,End} 0
+html/semantics/forms/textfieldselection/selection.html: test scrollLeft preservation for input
+html/semantics/forms/the-button-element/button-activate.html
+html/semantics/forms/the-button-element/button-click-submits.html: clicking a disabled button (via ancestor fieldset) should not trigger submit
+html/semantics/forms/the-button-element/button-type.html: a button in auto state with a command or commandfor attribute should return button type
+html/semantics/forms/the-button-element/controls-inside-link-activation.tentative.html
+html/semantics/forms/the-fieldset-element/HTMLFieldSetElement.html: The elements must return an HTMLCollection object
+html/semantics/forms/the-fieldset-element/disabled-003.html
+html/semantics/forms/the-fieldset-element/fieldset-intrinsic-size.html
+html/semantics/forms/the-form-element/form-action-reflection-with-base-url.html: An action URL should be resolved relative to the document's base URL (not the document's URL)
+html/semantics/forms/the-form-element/form-action-submission-with-base-url.html
+html/semantics/forms/the-form-element/form-action-submission.html
+html/semantics/forms/the-form-element/form-autocomplete.html
+html/semantics/forms/the-form-element/form-indexed-element.html: Trying to delete an indexed property name should never work
+html/semantics/forms/the-form-element/form-indexed-property-names.html: form indexed property names
+html/semantics/forms/the-form-element/form-nameditem.html: The form attribute should be taken into account for named getters (multiple elements)
+html/semantics/forms/the-form-element/form-nameditem.html: Trying to set an expando that would shadow an already-existing named property
+html/semantics/forms/the-input-element/color-attributes.window.html
+html/semantics/forms/the-input-element/color.html: Valid simple color: 4 characters long
+html/semantics/forms/the-input-element/color.html: Valid color: leading space
+html/semantics/forms/the-input-element/color.html: Valid color: trailing space
+html/semantics/forms/the-input-element/color.html: Valid color: leading+trailing spaces
+html/semantics/forms/the-input-element/color.html: Valid color: keyword crimson
+html/semantics/forms/the-input-element/color.html: Valid color: keyword bisque
+html/semantics/forms/the-input-element/color.html: Valid color: rgb(1,1,1)
+html/semantics/forms/the-input-element/color.html: Valid color: rgb(1,1,1,1)
+html/semantics/forms/the-input-element/color.html: Valid color: hsl(150deg 100 53.5)
+html/semantics/forms/the-input-element/color.html: Valid color: color(display-p3 .5 0 0)
+html/semantics/forms/the-input-element/color.html: Valid color: color(display-p3 1 0 0)
+html/semantics/forms/the-input-element/color.html: Valid color: AccentColor
+html/semantics/forms/the-input-element/color.html: System colors are parsed
+html/semantics/forms/the-input-element/color.window.html: Testing the empty string with color space 'limited-srgb' and  without alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing the empty string with color space 'limited-srgb' and with alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing the empty string with color space 'limited-srgb' and with alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing the empty string with color space 'display-p3' and  without alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing the empty string with color space 'display-p3' and  without alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing the empty string with color space 'display-p3' and with alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing the empty string with color space 'display-p3' and with alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing no value with color space 'limited-srgb' and  without alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing no value with color space 'limited-srgb' and with alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing no value with color space 'limited-srgb' and with alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing no value with color space 'display-p3' and  without alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing no value with color space 'display-p3' and  without alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing no value with color space 'display-p3' and with alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing no value with color space 'display-p3' and with alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing '#ffffff' with color space 'limited-srgb' and  without alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing '#ffffff' with color space 'limited-srgb' and with alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing '#ffffff' with color space 'limited-srgb' and with alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing '#ffffff' with color space 'display-p3' and  without alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing '#ffffff' with color space 'display-p3' and  without alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing '#ffffff' with color space 'display-p3' and with alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing '#ffffff' with color space 'display-p3' and with alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing '#ffffff08' with color space 'limited-srgb' and  without alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing '#ffffff08' with color space 'limited-srgb' and  without alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing '#ffffff08' with color space 'limited-srgb' and with alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing '#ffffff08' with color space 'limited-srgb' and with alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing '#ffffff08' with color space 'display-p3' and  without alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing '#ffffff08' with color space 'display-p3' and  without alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing '#ffffff08' with color space 'display-p3' and with alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing '#ffffff08' with color space 'display-p3' and with alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing '#FFFFFF' with color space 'limited-srgb' and  without alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing '#FFFFFF' with color space 'limited-srgb' and with alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing '#FFFFFF' with color space 'limited-srgb' and with alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing '#FFFFFF' with color space 'display-p3' and  without alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing '#FFFFFF' with color space 'display-p3' and  without alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing '#FFFFFF' with color space 'display-p3' and with alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing '#FFFFFF' with color space 'display-p3' and with alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing '#0F0F0F' with color space 'limited-srgb' and  without alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing '#0F0F0F' with color space 'limited-srgb' and with alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing '#0F0F0F' with color space 'limited-srgb' and with alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing '#0F0F0F' with color space 'display-p3' and  without alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing '#0F0F0F' with color space 'display-p3' and  without alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing '#0F0F0F' with color space 'display-p3' and with alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing '#0F0F0F' with color space 'display-p3' and with alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing '#fff' with color space 'limited-srgb' and  without alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing '#fff' with color space 'limited-srgb' and  without alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing '#fff' with color space 'limited-srgb' and with alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing '#fff' with color space 'limited-srgb' and with alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing '#fff' with color space 'display-p3' and  without alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing '#fff' with color space 'display-p3' and  without alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing '#fff' with color space 'display-p3' and with alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing '#fff' with color space 'display-p3' and with alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing 'fffffff' with color space 'limited-srgb' and  without alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing 'fffffff' with color space 'limited-srgb' and with alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing 'fffffff' with color space 'limited-srgb' and with alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing 'fffffff' with color space 'display-p3' and  without alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing 'fffffff' with color space 'display-p3' and  without alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing 'fffffff' with color space 'display-p3' and with alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing 'fffffff' with color space 'display-p3' and with alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing '#gggggg' with color space 'limited-srgb' and  without alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing '#gggggg' with color space 'limited-srgb' and with alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing '#gggggg' with color space 'limited-srgb' and with alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing '#gggggg' with color space 'display-p3' and  without alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing '#gggggg' with color space 'display-p3' and  without alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing '#gggggg' with color space 'display-p3' and with alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing '#gggggg' with color space 'display-p3' and with alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing 'foobar' with color space 'limited-srgb' and  without alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing 'foobar' with color space 'limited-srgb' and with alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing 'foobar' with color space 'limited-srgb' and with alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing 'foobar' with color space 'display-p3' and  without alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing 'foobar' with color space 'display-p3' and  without alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing 'foobar' with color space 'display-p3' and with alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing 'foobar' with color space 'display-p3' and with alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing '#ffffff ' with color space 'limited-srgb' and  without alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing '#ffffff ' with color space 'limited-srgb' and with alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing '#ffffff ' with color space 'limited-srgb' and with alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing '#ffffff ' with color space 'display-p3' and  without alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing '#ffffff ' with color space 'display-p3' and  without alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing '#ffffff ' with color space 'display-p3' and with alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing '#ffffff ' with color space 'display-p3' and with alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing '#ffffff;' with color space 'limited-srgb' and  without alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing '#ffffff;' with color space 'limited-srgb' and with alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing '#ffffff;' with color space 'limited-srgb' and with alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing '#ffffff;' with color space 'display-p3' and  without alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing '#ffffff;' with color space 'display-p3' and  without alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing '#ffffff;' with color space 'display-p3' and with alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing '#ffffff;' with color space 'display-p3' and with alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing ' #ffffff' with color space 'limited-srgb' and  without alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing ' #ffffff' with color space 'limited-srgb' and  without alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing ' #ffffff' with color space 'limited-srgb' and with alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing ' #ffffff' with color space 'limited-srgb' and with alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing ' #ffffff' with color space 'display-p3' and  without alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing ' #ffffff' with color space 'display-p3' and  without alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing ' #ffffff' with color space 'display-p3' and with alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing ' #ffffff' with color space 'display-p3' and with alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing '#ffffff ' with color space 'limited-srgb' and  without alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing '#ffffff ' with color space 'limited-srgb' and  without alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing '#ffffff ' with color space 'limited-srgb' and with alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing '#ffffff ' with color space 'limited-srgb' and with alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing '#ffffff ' with color space 'display-p3' and  without alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing '#ffffff ' with color space 'display-p3' and  without alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing '#ffffff ' with color space 'display-p3' and with alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing '#ffffff ' with color space 'display-p3' and with alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing ' #ffffff ' with color space 'limited-srgb' and  without alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing ' #ffffff ' with color space 'limited-srgb' and  without alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing ' #ffffff ' with color space 'limited-srgb' and with alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing ' #ffffff ' with color space 'limited-srgb' and with alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing ' #ffffff ' with color space 'display-p3' and  without alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing ' #ffffff ' with color space 'display-p3' and  without alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing ' #ffffff ' with color space 'display-p3' and with alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing ' #ffffff ' with color space 'display-p3' and with alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing 'crimson' with color space 'limited-srgb' and  without alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing 'crimson' with color space 'limited-srgb' and  without alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing 'crimson' with color space 'limited-srgb' and with alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing 'crimson' with color space 'limited-srgb' and with alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing 'crimson' with color space 'display-p3' and  without alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing 'crimson' with color space 'display-p3' and  without alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing 'crimson' with color space 'display-p3' and with alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing 'crimson' with color space 'display-p3' and with alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing 'bisque' with color space 'limited-srgb' and  without alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing 'bisque' with color space 'limited-srgb' and  without alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing 'bisque' with color space 'limited-srgb' and with alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing 'bisque' with color space 'limited-srgb' and with alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing 'bisque' with color space 'display-p3' and  without alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing 'bisque' with color space 'display-p3' and  without alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing 'bisque' with color space 'display-p3' and with alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing 'bisque' with color space 'display-p3' and with alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing 'currentColor' with color space 'limited-srgb' and  without alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing 'currentColor' with color space 'limited-srgb' and with alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing 'currentColor' with color space 'limited-srgb' and with alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing 'currentColor' with color space 'display-p3' and  without alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing 'currentColor' with color space 'display-p3' and  without alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing 'currentColor' with color space 'display-p3' and with alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing 'currentColor' with color space 'display-p3' and with alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing 'transparent' with color space 'limited-srgb' and  without alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing 'transparent' with color space 'limited-srgb' and with alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing 'transparent' with color space 'limited-srgb' and with alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing 'transparent' with color space 'display-p3' and  without alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing 'transparent' with color space 'display-p3' and  without alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing 'transparent' with color space 'display-p3' and with alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing 'transparent' with color space 'display-p3' and with alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing 'inherit' with color space 'limited-srgb' and  without alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing 'inherit' with color space 'limited-srgb' and with alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing 'inherit' with color space 'limited-srgb' and with alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing 'inherit' with color space 'display-p3' and  without alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing 'inherit' with color space 'display-p3' and  without alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing 'inherit' with color space 'display-p3' and with alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing 'inherit' with color space 'display-p3' and with alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing 'rgb(1,1,1)' with color space 'limited-srgb' and  without alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing 'rgb(1,1,1)' with color space 'limited-srgb' and  without alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing 'rgb(1,1,1)' with color space 'limited-srgb' and with alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing 'rgb(1,1,1)' with color space 'limited-srgb' and with alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing 'rgb(1,1,1)' with color space 'display-p3' and  without alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing 'rgb(1,1,1)' with color space 'display-p3' and  without alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing 'rgb(1,1,1)' with color space 'display-p3' and with alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing 'rgb(1,1,1)' with color space 'display-p3' and with alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing 'rgb(1,1,1,1)' with color space 'limited-srgb' and  without alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing 'rgb(1,1,1,1)' with color space 'limited-srgb' and  without alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing 'rgb(1,1,1,1)' with color space 'limited-srgb' and with alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing 'rgb(1,1,1,1)' with color space 'limited-srgb' and with alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing 'rgb(1,1,1,1)' with color space 'display-p3' and  without alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing 'rgb(1,1,1,1)' with color space 'display-p3' and  without alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing 'rgb(1,1,1,1)' with color space 'display-p3' and with alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing 'rgb(1,1,1,1)' with color space 'display-p3' and with alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing 'rgb(1,1,1,0.5)' with color space 'limited-srgb' and  without alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing 'rgb(1,1,1,0.5)' with color space 'limited-srgb' and  without alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing 'rgb(1,1,1,0.5)' with color space 'limited-srgb' and with alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing 'rgb(1,1,1,0.5)' with color space 'limited-srgb' and with alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing 'rgb(1,1,1,0.5)' with color space 'display-p3' and  without alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing 'rgb(1,1,1,0.5)' with color space 'display-p3' and  without alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing 'rgb(1,1,1,0.5)' with color space 'display-p3' and with alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing 'rgb(1,1,1,0.5)' with color space 'display-p3' and with alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing '#FFFFFὊ9' with color space 'limited-srgb' and  without alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing '#FFFFFὊ9' with color space 'limited-srgb' and with alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing '#FFFFFὊ9' with color space 'limited-srgb' and with alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing '#FFFFFὊ9' with color space 'display-p3' and  without alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing '#FFFFFὊ9' with color space 'display-p3' and  without alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Testing '#FFFFFὊ9' with color space 'display-p3' and with alpha (setAttribute("value"))
+html/semantics/forms/the-input-element/color.window.html: Testing '#FFFFFὊ9' with color space 'display-p3' and with alpha (value)
+html/semantics/forms/the-input-element/color.window.html: Display P3 colors can be out-of-bounds
+html/semantics/forms/the-input-element/color.window.html: Setting colorspace by setAttribute should update the value
+html/semantics/forms/the-input-element/color.window.html: Setting alpha by setAttribute should update the value
+html/semantics/forms/the-input-element/color.window.html: Adding alpha reparses the original value attribute for a non-dirty value
+html/semantics/forms/the-input-element/email-value-idn.html
+html/semantics/forms/the-input-element/files.html: setting <input type=file>.files from DataTransfer
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-true-0: button -> text true
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-true-0: email -> text true
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-true-0: password -> text true
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-true-0: submit -> text true
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-true-1: checkbox -> text true
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-true-1: file -> text true
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-true-1: radio -> text true
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-true-1: tel -> text true
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-true-2: color -> text true
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-true-2: image -> text true
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-true-2: range -> text true
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-true-2: time -> text true
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-true-3: date -> text true
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-true-3: month -> text true
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-true-3: reset -> text true
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-true-3: url -> text true
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-true-4: datetime-local -> text true
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-true-4: number -> text true
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-true-4: search -> text true
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-true-4: week -> text true
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-false-0: button -> text false
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-false-0: email -> text false
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-false-0: password -> text false
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-false-0: submit -> text false
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-false-1: checkbox -> text false
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-false-1: file -> text false
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-false-1: radio -> text false
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-false-1: tel -> text false
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-false-2: color -> text false
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-false-2: image -> text false
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-false-2: range -> text false
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-false-2: time -> text false
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-false-3: date -> text false
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-false-3: month -> text false
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-false-3: reset -> text false
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-false-3: url -> text false
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-false-4: datetime-local -> text false
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-false-4: number -> text false
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-false-4: search -> text false
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-false-4: week -> text false
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-true-0: text -> button true
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-true-0: text -> email true
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-true-0: text -> password true
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-true-0: text -> submit true
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-true-1: text -> checkbox true
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-true-1: text -> file true
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-true-1: text -> radio true
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-true-1: text -> tel true
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-true-2: text -> color true
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-true-2: text -> image true
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-true-2: text -> range true
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-true-2: text -> time true
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-true-3: text -> date true
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-true-3: text -> month true
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-true-3: text -> reset true
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-true-3: text -> url true
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-true-4: text -> datetime-local true
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-true-4: text -> number true
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-true-4: text -> search true
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-true-4: text -> week true
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-false-0: text -> button false
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-false-0: text -> email false
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-false-0: text -> password false
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-false-0: text -> submit false
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-false-1: text -> checkbox false
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-false-1: text -> file false
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-false-1: text -> radio false
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-false-1: text -> tel false
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-false-2: text -> color false
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-false-2: text -> image false
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-false-2: text -> range false
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-false-2: text -> time false
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-false-3: text -> date false
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-false-3: text -> month false
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-false-3: text -> reset false
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-false-3: text -> url false
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-false-4: text -> datetime-local false
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-false-4: text -> number false
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-false-4: text -> search false
+html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-false-4: text -> week false
+html/semantics/forms/the-input-element/focus-dynamic-type-change.html
+html/semantics/forms/the-input-element/image-click-form-data.html
+html/semantics/forms/the-input-element/image-width-height.html
+html/semantics/forms/the-input-element/input-stepdown-02.html: stepDown() on input with no initial value and positive min value
+html/semantics/forms/the-input-element/input-type-button.html: label value
+html/semantics/forms/the-input-element/input-untrusted-key-event.html
+html/semantics/forms/the-input-element/number-disabled.html: disabled works on number input regardless of appearance
+html/semantics/forms/the-input-element/pattern_attribute_v_flag.html
+html/semantics/forms/the-input-element/radio-form-owner-reset.html: Changing the ID target reassociates a radio without joining the ownerless group
+html/semantics/forms/the-input-element/radio-form-owner-reset.html: Disconnecting a subtree reassociates a radio with its ancestor form without joining the ownerless group
+html/semantics/forms/the-input-element/range-restore-oninput-onchange-event.https.html
+html/semantics/forms/the-input-element/reset.html: reset button resets controls associated with their form using the form element pointer
+html/semantics/forms/the-input-element/show-picker-cross-origin-iframe.html
+html/semantics/forms/the-input-element/time-focus-dynamic-value-change.html: Time input handles focus correctly when value changes
+html/semantics/forms/the-label-element/clicking-interactive-content.html: interactive content <audio controls=""></audio> as second child under <label>
+html/semantics/forms/the-label-element/clicking-interactive-content.html: interactive content <img usemap=""> as second child under <label>
+html/semantics/forms/the-label-element/clicking-interactive-content.html: interactive content <video controls=""></video> as second child under <label>
+html/semantics/forms/the-label-element/clicking-noninteractive-unlabelable-content.html: noninteractive unlabelable content <a></a> as second child under <label>
+html/semantics/forms/the-label-element/clicking-noninteractive-unlabelable-content.html: noninteractive unlabelable content <input type="hidden"> as second child under <label>
+html/semantics/forms/the-label-element/clicking-noninteractive-unlabelable-content.html: noninteractive unlabelable content <a tabindex=""></a> as second child under <label>
+html/semantics/forms/the-label-element/clicking-noninteractive-unlabelable-content.html: noninteractive unlabelable content <input type="hidden" tabindex=""> as second child under <label>
+html/semantics/forms/the-label-element/forward-focus-to-associated-element.html: focusing a label with for attribute should forward focus to the associated element
+html/semantics/forms/the-label-element/forward-focus-to-associated-element.html: focusing a label without for attribute should fowrad focus to the first labelable child
+html/semantics/forms/the-label-element/forward-focus-to-associated-element.html: focusing a label with empty tabindex should forward focus to the labelable element
+html/semantics/forms/the-label-element/forward-focus-to-associated-element.html: focusing a hidden label with tabindex should forward focus to the labelable element
+html/semantics/forms/the-rangegroup-element/rangegroup-element.tentative.html
+html/semantics/forms/the-rangegroup-element/rangegroup-form-controls-disabled.tentative.html: Explicit group disabledness affects form controls but not links or tabindex elements
+html/semantics/forms/the-rangegroup-element/rangegroup-form-controls-disabled.tentative.html: Only range participants determine aggregate disabledness, which does not propagate
+html/semantics/forms/the-rangegroup-element/rangegroup-form-controls-disabled.tentative.html: Nested-group participants do not affect the outer aggregate or inherit its aggregate state
+html/semantics/forms/the-rangegroup-element/rangegroup-form-controls-disabled.tentative.html: Nested groups inherit explicit ancestor disabledness with independent legend exceptions
+html/semantics/forms/the-rangegroup-element/rangegroup-form-controls-disabled.tentative.html: Ordinary control and legend moves update inherited disabledness
+html/semantics/forms/the-rangegroup-element/rangegroup-form-controls-disabled.tentative.html: Atomic control and legend moves update inherited disabledness
+html/semantics/forms/the-rangegroup-element/rangegroup-form-controls-disabled.tentative.html: Moving a focused date input's wrapper atomically does not fire focus events
+html/semantics/forms/the-rangegroup-element/rangegroup-form-controls-disabled.tentative.html: Moving a focused date input's legend atomically does not fire focus events
+html/semantics/forms/the-rangegroup-element/rangegroup-form-controls-disabled.tentative.html: Moving a whole group between enabled containers preserves native and aggregate state
+html/semantics/forms/the-rangegroup-element/rangegroup-form-controls-disabled.tentative.html: A prepended first legend does not queue spurious custom-element disabled callbacks
+html/semantics/forms/the-rangegroup-element/rangegroup-form-controls-disabled.tentative.html: Form-associated custom elements inherit group disabledness and receive callbacks
+html/semantics/forms/the-rangegroup-element/rangegroup-form-controls-disabled.tentative.html: Custom-element insertion and atomic moves report inherited disabledness
+html/semantics/forms/the-rangegroup-element/rangegroup-form-controls-disabled.tentative.html: Atomic moves between rangegroup elements report only final disabledness for a direct custom element
+html/semantics/forms/the-rangegroup-element/rangegroup-form-controls-disabled.tentative.html: Atomic moves between rangegroup elements report only final disabledness for a wrapped custom element
+html/semantics/forms/the-rangegroup-element/rangegroup-form-controls-disabled.tentative.html: Atomic moves between fieldset elements report only final disabledness for a direct custom element
+html/semantics/forms/the-rangegroup-element/rangegroup-form-controls-disabled.tentative.html: Atomic moves between fieldset elements report only final disabledness for a wrapped custom element
+html/semantics/forms/the-rangegroup-element/rangegroup-form-controls-disabled.tentative.html: Atomic legend reordering reports only final custom-element disabledness
+html/semantics/forms/the-rangegroup-element/rangegroup-form-controls-disabled.tentative.html: An atomic legend move reports final disabledness in both groups
+html/semantics/forms/the-rangegroup-element/rangegroup-form-controls-disabled.tentative.html: Adopting a detached group preserves inherited disabledness for input
+html/semantics/forms/the-rangegroup-element/rangegroup-form-controls-disabled.tentative.html: Adopting a detached group preserves inherited disabledness for textarea
+html/semantics/forms/the-rangegroup-element/rangegroup-form-controls-disabled.tentative.html: Adopting a detached group activates disabledness checks in a fresh document
+html/semantics/forms/the-rangegroup-element/rangegroup-form-semantics.tentative.html
+html/semantics/forms/the-rangegroup-element/rangegroup-insertion-script.tentative.html: An inserted script observes a later range input as disabled by its rangegroup
+html/semantics/forms/the-rangegroup-element/rangegroup-legend-disabled.tentative.html: Only descendants of the first direct legend escape group disabledness
+html/semantics/forms/the-rangegroup-element/rangegroup-legend-disabled.tentative.html: Range inputs in the first legend still participate in aggregate disabledness
+html/semantics/forms/the-rangegroup-element/rangegroup-legend-disabled.tentative.html: An outer first legend does not exempt participants from their own nested group
+html/semantics/forms/the-rangegroup-element/rangegroup-legend-disabled.tentative.html: Ordinary legend reordering updates the exception
+html/semantics/forms/the-rangegroup-element/rangegroup-legend-disabled.tentative.html: Ordinary input moves across the first legend update disabledness
+html/semantics/forms/the-rangegroup-element/rangegroup-legend-disabled.tentative.html: Atomic legend reordering updates the exception
+html/semantics/forms/the-rangegroup-element/rangegroup-legend-disabled.tentative.html: Atomic input moves across the first legend update disabledness
+html/semantics/forms/the-rangegroup-element/rangegroup-legend-disabled.tentative.html: Removing and inserting a first legend updates the exception
+html/semantics/forms/the-rangegroup-element/rangegroup-legend-disabled.tentative.html: Moving a legend into a wrapper removes its direct-child exception
+html/semantics/forms/the-rangegroup-element/rangegroup-legend-disabled.tentative.html: Legend changes while the group is enabled determine the exemption when disabled
+html/semantics/forms/the-rangegroup-element/rangegroup-legend-disabled.tentative.html: Replacing group contents establishes the first-legend exception
+html/semantics/forms/the-rangegroup-element/rangegroup-legend-disabled.tentative.html: Removing all children and adding a first legend update the exception
+html/semantics/forms/the-rangegroup-element/rangegroup-legend-disabled.tentative.html: Batched fragment insertion updates the first-legend exception before subsequent queries
+html/semantics/forms/the-rangegroup-element/rangegroup-legend-disabled.tentative.html: Later legend changes initialize their controls without changing the existing exemption
+html/semantics/forms/the-select-element/customizable-select/base-appearance-inheritance.html: base appearance should not propagate to nested elements which support appearance.
+html/semantics/forms/the-select-element/customizable-select/option-selectedness-wrapper.html: drop-down box: inserting a wrapper with a selected option updates selectedcontent
+html/semantics/forms/the-select-element/customizable-select/picker-icon-animation.html: ::picker-icon pseudo-element animates
+html/semantics/forms/the-select-element/customizable-select/select-ask-for-reset-base-appearance.html
+html/semantics/forms/the-select-element/customizable-select/select-base-appearance-computed-style.html: UA styles of base appearance <select>.
+html/semantics/forms/the-select-element/customizable-select/select-base-appearance-computed-style.html: UA styles of base appearance select::picker-icon.
+html/semantics/forms/the-select-element/customizable-select/select-base-appearance-computed-style.html: UA styles of base appearance ::picker(select)
+html/semantics/forms/the-select-element/customizable-select/select-base-appearance-computed-style.html: UA styles of base appearance <option>.
+html/semantics/forms/the-select-element/customizable-select/select-base-appearance-computed-style.html: UA styles of base appearance option::checkmark.
+html/semantics/forms/the-select-element/customizable-select/select-base-appearance-computed-style.html: UA styles of base appearance <optgroup>.
+html/semantics/forms/the-select-element/customizable-select/select-base-appearance-computed-style.html: UA styles of base appearance <legend>.
+html/semantics/forms/the-select-element/customizable-select/select-base-appearance-computed-style.html: UA styles of base appearance select <button>.
+html/semantics/forms/the-select-element/customizable-select/select-base-appearance-computed-style.html: UA styles of base appearance <option> in <optgroup>.
+html/semantics/forms/the-select-element/customizable-select/select-base-appearance-computed-style.html: UA styles of disabled base appearance <select>.
+html/semantics/forms/the-select-element/customizable-select/select-input-parsing.tentative.html
+html/semantics/forms/the-select-element/customizable-select/select-picker-pseudo-box-type.html: A select rendering as a dropdown box has a ::picker(select).
+html/semantics/forms/the-select-element/customizable-select/select-value-selectedOption.html: Test that slotted-in selected-value part is updated to value of select
+html/semantics/forms/the-select-element/customizable-select/select-value-selectedOption.html: Test that option parts in a slotted-in listbox are reflected in the value property
+html/semantics/forms/the-select-element/customizable-select/selectedcontent-attribute-change.html
+html/semantics/forms/the-select-element/customizable-select/selectedcontent-cloned-option-is-not-an-option.tentative.html: An option cloned into a selectedcontent element is not in the select's list of options
+html/semantics/forms/the-select-element/customizable-select/selectedcontent-custom-element-reactions.html
+html/semantics/forms/the-select-element/customizable-select/selectedcontent-insertion-removal.html: Selectedcontent element insertion steps.
+html/semantics/forms/the-select-element/customizable-select/selectedcontent-insertion-removal.html: Option element insertion steps.
+html/semantics/forms/the-select-element/customizable-select/selectedcontent-insertion-removal.html: Option element removal steps.
+html/semantics/forms/the-select-element/customizable-select/selectedcontent-movebefore.html: Selectedcontent behavior with moving steps.
+html/semantics/forms/the-select-element/customizable-select/selectedcontent-mutations.html
+html/semantics/forms/the-select-element/customizable-select/selectedcontent-nested-select.html
+html/semantics/forms/the-select-element/customizable-select/selectedcontent-nested.html: Modification behavior when nesting selectedcontent elements.
+html/semantics/forms/the-select-element/customizable-select/selectedcontent-omits-scripts-frames-and-plugins.html
+html/semantics/forms/the-select-element/customizable-select/selectedcontent-option-insertion.html: Inserting a non-selected option does not replace selectedcontent children.
+html/semantics/forms/the-select-element/customizable-select/selectedcontent-option-insertion.html: Inserting an option that causes another option to be selected updates selectedcontent.
+html/semantics/forms/the-select-element/customizable-select/selectedcontent-option-insertion.html: Inserting multiple options together updates selectedcontent once.
+html/semantics/forms/the-select-element/customizable-select/selectedcontent-option-insertion.html: Inserting selectedcontent followed by an option updates selectedcontent once.
+html/semantics/forms/the-select-element/customizable-select/selectedcontent-option-insertion.html: Inserting an option followed by selectedcontent updates selectedcontent once.
+html/semantics/forms/the-select-element/customizable-select/selectedcontent-option-insertion.html: Inserting selectedcontent followed by an option that changes selectedness updates every selectedcontent once.
+html/semantics/forms/the-select-element/customizable-select/selectedcontent-option-insertion.html: Inserting a select that already contains options updates its selectedcontent once.
+html/semantics/forms/the-select-element/customizable-select/selectedcontent-option-insertion.html: Inserting an option that changes selectedness followed by selectedcontent updates every selectedcontent once.
+html/semantics/forms/the-select-element/customizable-select/selectedcontent-option-insertion.html: Inserting an option followed by selectedcontent while an update is pending updates the selectedcontent once.
+html/semantics/forms/the-select-element/customizable-select/selectedcontent-parser-adoption-agency.html: Removing an option from the stack of open elements updates selectedcontent.
+html/semantics/forms/the-select-element/customizable-select/selectedcontent-parser-removal-csp-strict-dynamic.html: An option removed by the parser doesn't let a nonce-less script in a selected option run via selectedcontent
+html/semantics/forms/the-select-element/customizable-select/selectedcontent-parser-removal-csp-strict-dynamic.html: Parser-inserted scripts disconnected by selectedcontent and reconnected by the adoption agency algorithm don't bypass 'strict-dynamic'
+html/semantics/forms/the-select-element/customizable-select/selectedcontent-parser-removal-script-runs-once.html: An option removed by the parser doesn't cause a not-yet-run script in a selected option to be cloned
+html/semantics/forms/the-select-element/customizable-select/selectedcontent-parser-script-csp-strict-dynamic.html: Cloning a selected option into selectedcontent doesn't run parser-inserted scripts blocked by 'strict-dynamic'
+html/semantics/forms/the-select-element/customizable-select/selectedcontent-parser-script-runs-once.html: A parser-inserted script in a selected option isn't cloned into selectedcontent before it runs
+html/semantics/forms/the-select-element/customizable-select/selectedcontent-queued-update.html: Removing an option that causes another option to be selected updates selectedcontent.
+html/semantics/forms/the-select-element/customizable-select/selectedcontent-queued-update.html: Removing options queues a single update of selectedcontent.
+html/semantics/forms/the-select-element/customizable-select/selectedcontent-queued-update.html: A queued update of selectedcontent does nothing if it was updated in the meantime.
+html/semantics/forms/the-select-element/customizable-select/selectedcontent-queued-update.html: Inserting an option performs a pending update of selectedcontent.
+html/semantics/forms/the-select-element/customizable-select/selectedcontent-queued-update.html: Inserting an option after a script that queues an update performs that update.
+html/semantics/forms/the-select-element/customizable-select/selectedcontent-queued-update.html: Moving a selectedcontent element twice queues a single update.
+html/semantics/forms/the-select-element/customizable-select/selectedcontent-queued-update.html: A queued update of a moved selectedcontent element does nothing if it was updated in the meantime.
+html/semantics/forms/the-select-element/customizable-select/selectedcontent-queued-update.html: Inserting selectedcontent performs a pending update of its select's selectedcontent elements.
+html/semantics/forms/the-select-element/customizable-select/selectedcontent-queued-update.html: Moving a selectedcontent element and removing the selected option queues a single update.
+html/semantics/forms/the-select-element/customizable-select/selectedcontent-queued-update.html: Moving a selectedcontent element into a select updates all of its selectedcontent elements.
+html/semantics/forms/the-select-element/customizable-select/selectedcontent-subtree-mutations.html
+html/semantics/forms/the-select-element/customizable-select/selectedcontentelement-attr.tentative.html: The selectedcontentelement attribute should set up an association between a select and a selectedcontent.
+html/semantics/forms/the-select-element/customizable-select-listbox/select-listbox-option-optgroup-client-rects.html
+html/semantics/forms/the-select-element/filterable-select/select-beforefilter.tentative.html: beforefilter event for customizable combobox.
+html/semantics/forms/the-select-element/options-length-too-large.html: select options.length too large 4
+html/semantics/forms/the-select-element/select-attribute-change-reset.html: Removing a select's multiple attribute keeps the first selected option.
+html/semantics/forms/the-select-element/select-option-display-inherit.tentative.html
+html/semantics/forms/the-select-element/show-picker-cross-origin-iframe.html
+html/semantics/forms/the-textarea-element/textarea-placeholder-lineheight.html: Bounding rect height for textarea must be the same as line-height
+html/semantics/forms/the-textarea-element/wrap-enumerated-ascii-case-insensitive.html: keywords
+html/semantics/forms/the-textarea-element/wrapping-transformation.window.html: Textarea wrapping transformation: Wrapping happens with LF newlines.
+html/semantics/forms/the-textarea-element/wrapping-transformation.window.html: Textarea hard-wrapping should honor the col count unconditionally,

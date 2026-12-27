@@ -93,7 +93,7 @@ func (p *Page) insertChild(parent, k, before *html.Node) {
 		}
 	}
 	p.treeVersion++
-	if p.ceOn {
+	if p.ceOn || p.docs.info != nil {
 		// Adopted before it is inserted, so that its custom elements hear
 		// of that first.
 		if d := p.docOf(parent); p.docOf(k) != d {

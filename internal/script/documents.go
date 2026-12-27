@@ -30,6 +30,11 @@ import (
 type documents struct {
 	info  map[*html.Node]*subdoc    // by their root
 	owner map[*html.Node]*html.Node // the document of nodes that are not of the page's
+	// realm has the documents of a realm other than the page's, see the
+	// realms of the prelude, and born the document that a node not wrapped
+	// yet was made in, when it was adopted into one of another realm since.
+	realm map[*html.Node]bool
+	born  map[*html.Node]*html.Node
 	// frames are the iframe and object elements that have a document or
 	// load one.
 	frames  map[*html.Node]*frame
@@ -58,9 +63,10 @@ type subdoc struct {
 // frame is the document of an iframe or object element.
 type frame struct {
 	doc      *html.Node
-	gen      int    // of the load, so that only the last one counts
-	nav      string // the URL that a script navigated it to, see navigateFrame
-	blocking bool   // the load event of the page waits for it
+	gen      int            // of the load, so that only the last one counts
+	nav      string         // the URL that a script navigated it to, see navigateFrame
+	post     *fetch.Request // the form that it was navigated to post, if any
+	blocking bool           // the load event of the page waits for it
 }
 
 // formTarget returns the iframe of the page that a form submits to,
@@ -101,7 +107,15 @@ func (p *Page) navigateFrame(el *html.Node, u string) {
 		f = &frame{}
 		p.docs.frames[el] = f
 	}
-	f.nav = u
+	f.nav, f.post = u, nil
+	p.loadFrame(el)
+}
+
+// postFrame loads the response to a form that frame element el posts.
+func (p *Page) postFrame(el *html.Node, req fetch.Request) {
+	p.navigateFrame(el, req.URL)
+	f := p.docs.frames[el]
+	f.post = &req
 	p.loadFrame(el)
 }
 
@@ -154,6 +168,16 @@ func (p *Page) setOwner(n, doc *html.Node) {
 	}
 	var walk func(x *html.Node)
 	walk = func(x *html.Node) {
+		if old := p.docs.owner[x]; old != nil && old != doc && (p.docs.realm[old] || p.docs.realm[doc]) && p.wrappers[x] == nil {
+			// Its realm is that of the document it was made in, see
+			// __make.
+			if _, ok := p.docs.born[x]; !ok {
+				if p.docs.born == nil {
+					p.docs.born = map[*html.Node]*html.Node{}
+				}
+				p.docs.born[x] = old
+			}
+		}
 		if doc == p.doc.Root {
 			delete(p.docs.owner, x)
 		} else {
@@ -241,6 +265,7 @@ func (p *Page) installDocuments(n *goja.Object) {
 	}
 	set := func(name string, f func(c goja.FunctionCall) goja.Value) { n.Set(name, f) }
 	p.installCSSOM(n)
+	p.installGeometry(n)
 
 	// A new empty document of a content type.
 	set("newDocument", func(c goja.FunctionCall) goja.Value {
@@ -276,6 +301,65 @@ func (p *Page) installDocuments(n *goja.Object) {
 			}
 		}
 		return vm.ToValue("")
+	})
+	// The frames of a document whose windows are its window[i], in tree
+	// order: iframe and frame elements, and objects that show a document.
+	set("frameEls", func(c goja.FunctionCall) goja.Value {
+		var out []any
+		var walk func(x *html.Node)
+		walk = func(x *html.Node) {
+			for k := x.FirstChild; k != nil; k = k.NextSibling {
+				if k.Type != html.ElementNode || k.DataAtom == atom.Template && k.Namespace == "" {
+					continue
+				}
+				if k.Namespace == "" {
+					switch k.DataAtom {
+					case atom.Iframe, atom.Frame:
+						out = append(out, p.wrap(k))
+					case atom.Object:
+						if f := p.docs.frames[k]; f != nil && f.doc != nil {
+							out = append(out, p.wrap(k))
+						}
+					}
+				}
+				walk(k)
+			}
+		}
+		walk(must(c, 0))
+		return vm.NewArray(out...)
+	})
+	// A document is of a realm other than the page's.
+	set("realmDoc", func(c goja.FunctionCall) goja.Value {
+		if p.docs.realm == nil {
+			p.docs.realm = map[*html.Node]bool{}
+		}
+		p.docs.realm[must(c, 0)] = true
+		return goja.Undefined()
+	})
+	// The document that a node is made in: its own, unless it was adopted
+	// before it was wrapped.
+	set("bornIn", func(c goja.FunctionCall) goja.Value {
+		x := must(c, 0)
+		if d := p.docs.born[x]; d != nil {
+			return p.wrap(d)
+		}
+		if p.isDocument(x) {
+			return goja.Null()
+		}
+		return p.wrap(p.docOf(x))
+	})
+	// Whether the document of a node is fully active: the page's, or that
+	// of a frame of a fully active document. It is null for a document
+	// that no frame shows.
+	set("docActive", func(c goja.FunctionCall) goja.Value {
+		d := p.docOf(must(c, 0))
+		if d == p.doc.Root {
+			return vm.ToValue(true)
+		}
+		if info := p.docs.info[d]; info == nil || info.frame == nil {
+			return goja.Null()
+		}
+		return vm.ToValue(p.inFrameDoc(d))
 	})
 	set("owner", func(c goja.FunctionCall) goja.Value {
 		x := must(c, 0)
@@ -390,6 +474,29 @@ func (p *Page) installDocuments(n *goja.Object) {
 // connected reports whether n is in the page or another document.
 func (p *Page) connected(n *html.Node) bool {
 	return p.isDocument(p.shadowIncludingRoot(n))
+}
+
+// inFrameDoc reports whether n is in the document of a frame that is in
+// the page, or in that of a frame of such a document: there frames load.
+func (p *Page) inFrameDoc(n *html.Node) bool {
+	for i := 0; i < 64; i++ {
+		root := n
+		for root.Parent != nil {
+			root = root.Parent
+		}
+		if root == p.doc.Root {
+			return i > 0
+		}
+		d := p.docs.info[root]
+		if d == nil || d.frame == nil {
+			return false
+		}
+		if f := p.docs.frames[d.frame]; f == nil || f.doc != root {
+			return false
+		}
+		n = d.frame
+	}
+	return false
 }
 
 // frameSize returns the size of the viewport of a document, that of the
@@ -626,14 +733,27 @@ func (p *Page) loadFrame(el *html.Node) {
 	}
 	if u == "" {
 		if !isObject {
-			// about:blank and srcdoc load at once, but load fires later.
+			// about:blank and srcdoc load at once, but load fires later; a
+			// srcdoc document delays the load event of the page.
+			delay := hasSrcdoc && !p.docs.fired
+			if delay {
+				p.docs.loading++
+			}
 			p.post(func() {
 				if f.gen == gen {
 					if hasSrcdoc {
-						p.runFrameScripts(f.doc, func() { p.Dispatch(el, "load", nil) })
+						p.runFrameScripts(f.doc, func() {
+							p.Dispatch(el, "load", nil)
+							if delay {
+								p.frameDone()
+							}
+						})
 						return
 					}
 					p.Dispatch(el, "load", nil)
+				}
+				if delay {
+					p.frameDone()
 				}
 			})
 		}
@@ -705,6 +825,7 @@ func (p *Page) loadFrame(el *html.Node) {
 	}
 	p.pending++
 	referrer := p.doc.URL
+	post := f.post
 	go func() {
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
@@ -715,7 +836,19 @@ func (p *Page) loadFrame(el *html.Node) {
 			case <-ctx.Done():
 			}
 		}()
-		resp, data, err := p.client.Get(ctx, u, referrer, "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", maxFrame)
+		accept := "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+		var resp *fetch.Response
+		var data []byte
+		var err error
+		if post != nil {
+			req := *post
+			req.Referer, req.Accept = referrer, accept
+			if resp, err = p.client.Open(ctx, req); err == nil {
+				data, err = fetch.ReadAll(resp, maxFrame)
+			}
+		} else {
+			resp, data, err = p.client.Get(ctx, u, referrer, accept, maxFrame)
+		}
 		p.post(func() {
 			p.pending--
 			if resp == nil {
@@ -851,9 +984,9 @@ func (p *Page) runFrameScripts(root *html.Node, then func()) {
 			if c.Type != html.ElementNode {
 				continue
 			}
-			if c.DataAtom == atom.Script && c.Namespace == "" {
+			if isScript(c) {
 				if j := p.job(c, false); j != nil {
-					if src := attrVal(c, "src"); src != "" {
+					if src := scriptSrc(c); src != "" {
 						j.src = p.resolveIn(c, src)
 					}
 					jobs = append(jobs, j)
@@ -901,9 +1034,26 @@ func (p *Page) runFrameScripts(root *html.Node, then func()) {
 	advance()
 }
 
+// hasLoadHandler reports whether the body of a document has an onload
+// attribute, a handler of its window.
+func hasLoadHandler(root *html.Node) bool {
+	b := bodyOf(root)
+	if b == nil {
+		return false
+	}
+	_, ok := attrValOK(b, "onload")
+	return ok
+}
+
 // frameParsed fires DOMContentLoaded and load at the document of a frame
 // and its window once its scripts ran, then calls then.
 func (p *Page) frameParsed(root *html.Node, then func()) {
+	if p.wrappers[root] == nil && !hasLoadHandler(root) {
+		// No script can hear of it: its window is not made, see the
+		// realms of the prelude.
+		then()
+		return
+	}
 	p.Dispatch(root, "DOMContentLoaded", map[string]any{"bubbles": true})
 	p.run("load event", func() error {
 		w := p.vm.Get("__frameWindow")
@@ -1023,13 +1173,13 @@ func (p *Page) computed(d *subdoc, x *html.Node) map[string]string {
 // subRect is getBoundingClientRect of an element of another document,
 // which the page does not lay out: an element with a width and height
 // in pixels is that big.
-func (p *Page) subRect(d *subdoc, x *html.Node) goja.Value {
+func (p *Page) subRect(d *subdoc, x *html.Node) (engine.Rect, bool) {
 	if x.Type != html.ElementNode {
-		return goja.Null()
+		return engine.Rect{}, false
 	}
 	vals := p.computed(d, x)
 	if vals == nil || vals["display"] == "none" {
-		return goja.Null()
+		return engine.Rect{}, false
 	}
 	size := func(k string) float64 {
 		v, err := strconv.ParseFloat(strings.TrimSuffix(vals[k], "px"), 64)
@@ -1038,7 +1188,7 @@ func (p *Page) subRect(d *subdoc, x *html.Node) goja.Value {
 		}
 		return v
 	}
-	return p.vm.NewArray(0, 0, size("width"), size("height"))
+	return engine.Rect{W: size("width"), H: size("height")}, true
 }
 
 // selectorEnv is what the selectors of a script see of the document of n:
@@ -1049,7 +1199,7 @@ func (p *Page) selectorEnv(n *html.Node) engine.SelectorEnv {
 	if info := p.docs.info[d]; info != nil {
 		u, ctype = info.url, info.ctype
 	}
-	env := engine.SelectorEnv{XML: ctype != "text/html"}
+	env := engine.SelectorEnv{XML: ctype != "text/html", FormState: p.formState}
 	if i := strings.IndexByte(u, '#'); i >= 0 && i < len(u)-1 && p.connected(n) {
 		id := u[i+1:]
 		if s, err := url.PathUnescape(id); err == nil {

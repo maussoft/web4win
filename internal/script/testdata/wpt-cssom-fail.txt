@@ -370,8 +370,11 @@ css/cssom/style-set-property.html: set toString() returning whitespace for div.s
 css/cssom/style-sheet-interfaces-001.html: disabled attribute getter/setter
 css/cssom/style-width-calc-vh-vw.html: Setting style.width using calc() and viewport units (vh, vw) - serialization check
 css/cssom/stylesheet-cross-origin-redirect-quirks.sub.html
+css/cssom/stylesheet-same-origin.sub.html: Origin-clean check in cross-origin CSSOM Stylesheets
 css/cssom/stylesheet-same-origin.sub.html: Origin-clean check in cross-origin CSSOM Stylesheets (redirect from same-origin to cross-origin)
+css/cssom/stylesheet-same-origin.sub.html: Origin-clean check in cross-origin CSSOM Stylesheets (redirect from cross-origin to same-origin)
 css/cssom/stylesheet-same-origin.sub.html: Origin-clean check in loading error CSSOM Stylesheets
+css/cssom/stylesheet-same-origin.sub.html: Origin-clean check in copied cross-origin CSSOM Stylesheets
 css/cssom/stylesheet-title.html: Preferred style sheet name
 css/cssom/system-color-lowercase.html: Color with upper cased kelvin sign
 css/cssom/ttwf-cssom-doc-ext-load-count.html

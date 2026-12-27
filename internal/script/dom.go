@@ -331,6 +331,31 @@ func (p *Page) install() {
 
 	// Text and markup.
 	set("text", func(c goja.FunctionCall) goja.Value { return vm.ToValue(textContent(must(c, 0))) })
+	set("childText", func(c goja.FunctionCall) goja.Value { return vm.ToValue(childText(must(c, 0))) })
+	set("lowerImports", func(c goja.FunctionCall) goja.Value { return vm.ToValue(p.lowerImports(str(c, 0))) })
+	set("moving", func(c goja.FunctionCall) goja.Value {
+		p.moving += int(c.Argument(0).ToInteger())
+		return goja.Undefined()
+	})
+	// The async of a script element: its force async flag or attribute.
+	set("scriptAsync", func(c goja.FunctionCall) goja.Value {
+		x := must(c, 0)
+		return vm.ToValue(!p.notForceAsync[x] || hasAttr(x, "async"))
+	})
+	set("setScriptAsync", func(c goja.FunctionCall) goja.Value {
+		x := must(c, 0)
+		p.setForceAsync(x, false)
+		el := p.wrap(x).ToObject(vm)
+		name := "removeAttribute"
+		if c.Argument(1).ToBoolean() {
+			name = "setAttribute"
+		}
+		f, _ := goja.AssertFunction(el.Get(name))
+		if _, err := f(el, vm.ToValue("async"), vm.ToValue("")); err != nil {
+			panic(err)
+		}
+		return goja.Undefined()
+	})
 	set("setText", func(c goja.FunctionCall) goja.Value {
 		x := must(c, 0)
 		if x.Type == html.TextNode || x.Type == html.CommentNode {
@@ -653,7 +678,7 @@ func (p *Page) install() {
 	set("value", func(c goja.FunctionCall) goja.Value {
 		x := must(c, 0)
 		if x.DataAtom == atom.Select {
-			for _, o := range engine.SelectOptions(x) {
+			for _, o := range p.formDoc(x).Options(x) {
 				if o.Selected {
 					return vm.ToValue(o.Value)
 				}
@@ -681,6 +706,51 @@ func (p *Page) install() {
 		p.changedNode(x)
 		return goja.Undefined()
 	})
+	set("patternMatch", func(c goja.FunctionCall) goja.Value {
+		m, ok := patternMatch(str(c, 0), str(c, 1))
+		if !ok {
+			return goja.Null()
+		}
+		return vm.ToValue(m)
+	})
+	set("formEncoding", func(c goja.FunctionCall) goja.Value {
+		return vm.ToValue(p.formDoc(must(c, 0)).FormEncoding(must(c, 0)))
+	})
+	set("valueDirty", func(c goja.FunctionCall) goja.Value {
+		return vm.ToValue(p.formDoc(must(c, 0)).ValueIsDirty(must(c, 0)))
+	})
+	set("clearValue", func(c goja.FunctionCall) goja.Value {
+		p.formDoc(must(c, 0)).ClearValue(must(c, 0))
+		p.values = true
+		p.changedNode(must(c, 0))
+		return goja.Undefined()
+	})
+	set("checkedDirty", func(c goja.FunctionCall) goja.Value {
+		return vm.ToValue(p.formDoc(must(c, 0)).CheckedIsDirty(must(c, 0)))
+	})
+	set("clearChecked", func(c goja.FunctionCall) goja.Value {
+		p.formDoc(must(c, 0)).ClearChecked(must(c, 0))
+		p.values = true
+		p.changedNode(must(c, 0))
+		return goja.Undefined()
+	})
+	set("setCheckedness", func(c goja.FunctionCall) goja.Value {
+		// The checkedness without the dirty checkedness flag, as cloning
+		// copies it.
+		p.formDoc(must(c, 0)).SetCheckedness(must(c, 0), c.Argument(1).ToBoolean())
+		p.values = true
+		p.changedNode(must(c, 0))
+		return goja.Undefined()
+	})
+	set("optSelected", func(c goja.FunctionCall) goja.Value {
+		return vm.ToValue(p.formDoc(must(c, 0)).OptionSelected(must(c, 0)))
+	})
+	set("setOptSelected", func(c goja.FunctionCall) goja.Value {
+		p.formDoc(must(c, 0)).SetOptionSelected(must(c, 0), c.Argument(1).ToBoolean())
+		p.values = true
+		p.changedNode(must(c, 0))
+		return goja.Undefined()
+	})
 	set("checked", func(c goja.FunctionCall) goja.Value { return vm.ToValue(p.formDoc(must(c, 0)).IsChecked(must(c, 0))) })
 	set("setChecked", func(c goja.FunctionCall) goja.Value {
 		p.formDoc(must(c, 0)).SetChecked(must(c, 0), c.Argument(1).ToBoolean())
@@ -689,7 +759,7 @@ func (p *Page) install() {
 		return goja.Undefined()
 	})
 	set("selectedIndex", func(c goja.FunctionCall) goja.Value {
-		for i, o := range engine.SelectOptions(must(c, 0)) {
+		for i, o := range p.formDoc(must(c, 0)).Options(must(c, 0)) {
 			if o.Selected {
 				return vm.ToValue(i)
 			}
@@ -710,14 +780,40 @@ func (p *Page) install() {
 		return vm.NewArray(out...)
 	})
 	set("submit", func(c goja.FunctionCall) goja.Value {
+		// The form, its submitter and the entry list that the prelude
+		// made, as pairs of strings.
 		form, submitter := must(c, 0), arg(c, 1)
+		// A file is [name, file name, type, bytes as a string of
+		// Latin-1].
+		var entries []engine.FormEntry
+		if v := c.Argument(2); !goja.IsUndefined(v) && !goja.IsNull(v) {
+			entries = []engine.FormEntry{}
+			for _, e := range v.Export().([]any) {
+				kv := e.([]any)
+				fe := engine.FormEntry{Name: fmt.Sprint(kv[0]), Value: fmt.Sprint(kv[1])}
+				if len(kv) == 4 {
+					fe.File, fe.Type = true, fmt.Sprint(kv[2])
+					for _, r := range fmt.Sprint(kv[3]) {
+						fe.Data = append(fe.Data, byte(r))
+					}
+				}
+				entries = append(entries, fe)
+			}
+		}
+		d := p.formDoc(form)
 		if el := p.formTarget(form, submitter); el != nil {
 			// A frame of the page loads what the form sends with GET.
-			if s := p.formDoc(form).Submit(form, submitter); s != nil && s.Method == "GET" {
-				p.navigateFrame(el, s.URL)
+			d.SetEntries(form, entries)
+			if s := d.Submit(form, submitter); s != nil {
+				if s.Method == "GET" {
+					p.navigateFrame(el, s.URL)
+				} else {
+					p.postFrame(el, fetch.Request{URL: s.URL, Method: s.Method, Body: s.Body, ContentType: s.ContentType})
+				}
 				return goja.Undefined()
 			}
 		}
+		d.SetEntries(form, entries)
 		p.host.Submit(form, submitter)
 		return goja.Undefined()
 	})
@@ -734,25 +830,11 @@ func (p *Page) install() {
 
 	// Where things are.
 	set("rect", func(c goja.FunctionCall) goja.Value {
-		if p.dirty || p.framesDirty {
-			p.flush() // laid out first
-		}
-		if d := p.subdocOf(must(c, 0)); d != nil {
-			if d.frame == nil || d.eng == nil || p.doc.FrameDocument(d.frame) != d.eng {
-				return p.subRect(d, must(c, 0))
-			}
-			// A frame that the page shows: its host knows.
-			x, y, w, h, ok := p.host.Rect(must(c, 0))
-			if !ok {
-				return p.subRect(d, must(c, 0))
-			}
-			return vm.NewArray(x, y, w, h)
-		}
-		x, y, w, h, ok := p.host.Rect(must(c, 0))
+		r, ok := p.boxRect(must(c, 0))
 		if !ok {
 			return goja.Null()
 		}
-		return vm.NewArray(x, y, w, h)
+		return vm.NewArray(r.X, r.Y, r.W, r.H)
 	})
 	set("viewport", func(c goja.FunctionCall) goja.Value {
 		w, h, sx, sy := p.host.Viewport()
@@ -810,6 +892,10 @@ func (p *Page) install() {
 	})
 	set("matchMedia", func(c goja.FunctionCall) goja.Value {
 		w, h, _, _ := p.host.Viewport()
+		if len(c.Arguments) >= 3 {
+			// The viewport of a frame.
+			w, h = c.Argument(1).ToFloat(), c.Argument(2).ToFloat()
+		}
 		return vm.ToValue(css.MatchMedia(str(c, 0), css.MediaEnv{Width: w, Height: h}))
 	})
 
@@ -1420,7 +1506,7 @@ func (p *Page) insertedNodes(parent *html.Node, kids []*html.Node) {
 // childrenChanged runs a script in the document that had no text when its
 // children change, as the children changed steps of the script element do.
 func (p *Page) childrenChanged(n *html.Node) {
-	if n.Type == html.ElementNode && n.DataAtom == atom.Script && n.Namespace == "" && !p.started[n] && p.inDocument(n) {
+	if isScript(n) && !p.started[n] && p.moving == 0 && p.inDocument(n) {
 		p.inserted(n)
 	}
 }
@@ -1430,12 +1516,13 @@ func (p *Page) childrenChanged(n *html.Node) {
 func (p *Page) adopted(kids []*html.Node) {
 	p.adoptKids(kids)
 	for _, k := range kids {
-		if !p.inDocument(k) {
+		main := p.inDocument(k)
+		if !main && !p.inFrameDoc(k) {
 			continue
 		}
 		var walk func(x *html.Node)
 		walk = func(x *html.Node) {
-			if x.Type == html.ElementNode && x.DataAtom == atom.Script && x.Namespace == "" {
+			if main && isScript(x) && p.moving == 0 {
 				p.inserted(x)
 			}
 			if x.Type == html.ElementNode && x.DataAtom == atom.Style && x.Namespace == "" {
@@ -1475,6 +1562,9 @@ func (p *Page) changedNode(n *html.Node) {
 // with one do not do what the attribute of the name in no namespace does.
 func (p *Page) attrChanged(n *html.Node, key, uri string) {
 	if uri != "" {
+		if isScript(n) && n.Namespace == "svg" && key == "href" && hasScriptSrc(n) && p.inDocument(n) {
+			p.inserted(n) // an SVG script gets a source
+		}
 		p.changedNode(n)
 		return
 	}
@@ -1482,7 +1572,10 @@ func (p *Page) attrChanged(n *html.Node, key, uri string) {
 		p.values = true
 	}
 	p.sheetChanged(n, false)
-	if n.DataAtom == atom.Script && key == "src" && n.Namespace == "" && p.inDocument(n) {
+	if n.DataAtom == atom.Script && key == "async" && n.Namespace == "" {
+		p.setForceAsync(n, false)
+	}
+	if isScript(n) && (key == "src" && n.Namespace == "" || key == "href" && n.Namespace == "svg") && hasScriptSrc(n) && p.inDocument(n) {
 		p.inserted(n) // a script without a source gets one
 	}
 	if c := p.canvases[n]; c != nil && (key == "width" || key == "height") {

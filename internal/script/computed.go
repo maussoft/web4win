@@ -28,6 +28,20 @@ func (p *Page) installComputed(n *goja.Object) {
 		}
 		return vm.ToValue(cs.Value(c.Argument(2).String()))
 	})
+	// containsFixed tells that an element is the containing block of
+	// fixed boxes, see engine.ComputedStyle.ContainsFixed.
+	n.Set("containsFixed", func(c goja.FunctionCall) goja.Value {
+		cs := style(c)
+		return vm.ToValue(cs != nil && cs.ContainsFixed())
+	})
+	// zoom is the zoom of an element, its own factor.
+	n.Set("zoom", func(c goja.FunctionCall) goja.Value {
+		cs := style(c)
+		if cs == nil {
+			return vm.ToValue(1)
+		}
+		return vm.ToValue(cs.Zoom())
+	})
 	n.Set("computedNames", func(c goja.FunctionCall) goja.Value {
 		cs := style(c)
 		if cs == nil {

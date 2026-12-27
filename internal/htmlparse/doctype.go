@@ -22,8 +22,9 @@ func parseDoctype(s string) (n *Node, quirks bool) {
 		space = len(s)
 	}
 	n.Data = s[:space]
-	// The comparison to "html" is case-sensitive.
-	if n.Data != "html" {
+	// The tokenizer lowers the ASCII letters of the name, so the
+	// comparison to "html" leaves out case: no other letters fold to these.
+	if !strings.EqualFold(n.Data, "html") {
 		quirks = true
 	}
 	n.Data = strings.ToLower(n.Data)

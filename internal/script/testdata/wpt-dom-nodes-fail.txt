@@ -1,9 +1,7 @@
 # The testharness.js tests of dom/nodes in the Web Platform Tests that fail, see runWPT.
 dom/nodes/Attr-prefix-xhtml.xhtml: Attr.prefix present
 dom/nodes/CharacterData-surrogates.html
-dom/nodes/Comment-constructor.html: new Comment() should get the correct ownerDocument across globals
 dom/nodes/DOMImplementation-createDocument-no-browsing-context.html: createHTMLDocument: iframe should not load in a document without a browsing context
-dom/nodes/Document-URL.html: Document.URL with redirect
 dom/nodes/Document-base-url-not-live.window.html
 dom/nodes/Document-cloneNode-about-base-url-relative.window.html: Clone of an about:blank document with a relative <base>
 dom/nodes/Document-cloneNode-about-base-url-relative.window.html: A data: <base> in an about:blank document and its clone falls back to the inherited base URL
@@ -21,32 +19,30 @@ dom/nodes/Document-cloneNode-srcdoc-base-url.window.html: Clone of an about:srcd
 dom/nodes/Document-cloneNode-srcdoc-base-url.window.html: A data: <base> in an about:srcdoc document and its clone falls back to the inherited base URL
 dom/nodes/Document-contentType/contentType/contenttype_datauri_02.html
 dom/nodes/Document-contentType/contentType/contenttype_javascripturi.html: Javascript URI document.contentType === 'text/html'
+dom/nodes/Document-contentType/contentType/contenttype_mimeheader_01.html: Custom document.contentType === 'text/xml' when explicitly set to this value
+dom/nodes/Document-contentType/contentType/contenttype_mimeheader_03.html: document.contentType is lowercase when the Content-Type header is in uppercase
+dom/nodes/Document-contentType/contentType/xhr_responseType_document.html: XHR - retrieve HTML document: document.contentType === 'application/xml'
 dom/nodes/Document-createEvent.https.html: TouchEvent should be an alias for TouchEvent.
 dom/nodes/Document-createEvent.https.html: createEvent('TouchEvent') should be initialized correctly.
 dom/nodes/Document-createEvent.https.html: touchevent should be an alias for TouchEvent.
 dom/nodes/Document-createEvent.https.html: createEvent('touchevent') should be initialized correctly.
 dom/nodes/Document-createEvent.https.html: TOUCHEVENT should be an alias for TouchEvent.
 dom/nodes/Document-createEvent.https.html: createEvent('TOUCHEVENT') should be initialized correctly.
-dom/nodes/Element-closest.html: Element.closest with context node 'test11' and selector ':invalid'
 dom/nodes/Element-getElementsByTagName-change-document-HTMLNess.html: Element-getElementsByTagName-change-document-HTMLNess
-dom/nodes/MutationObserver-cross-realm-callback-report-exception.html: MutationObserver reports the exception from its callback in the callback's global object
 dom/nodes/MutationObserver-document.html: parser insertion mutations
 dom/nodes/MutationObserver-document.html: parser script insertion mutation
 dom/nodes/MutationObserver-document.html: removal of parent during parsing
 dom/nodes/MutationObserver-xml-parser.xhtml: XML parser queues a mutation record for each inserted node
 dom/nodes/Node-cloneNode-document-allow-declarative-shadow-roots.window.html: cloneNode() and document's allow declarative shadow roots
-dom/nodes/Node-isConnected.html: Test with iframes
 dom/nodes/Node-isEqualNode-xhtml.xhtml
 dom/nodes/ParentNode-querySelector-escapes.html: "\\ud83dsurrogateFirst" should never match with "#\\\\d83d surrogateFirst"
 dom/nodes/ParentNode-querySelector-escapes.html: "surrogateSecond\\udd11" should never match with "#surrogateSecond\\\\dd11"
 dom/nodes/ParentNode-querySelector-host-pseudo-class.html: Using :host pseudo-class selector in shadow DOM
 dom/nodes/ProcessingInstruction-escapes-1.xhtml: ProcessingInstruction numeric escapes
-dom/nodes/Text-constructor.html: new Text() should get the correct ownerDocument across globals
 dom/nodes/adoption.window.html: appendChild() and DocumentFragment with host
 dom/nodes/adoption.window.html: adoptNode() and DocumentFragment with host
 dom/nodes/create-element-realm-after-adoption.html: Custom element: innerHTML upgrades it using the node document's registry
 dom/nodes/create-element-realm-after-adoption.html: Custom element: the registry used is independent of the setter's realm
-dom/nodes/getElementById-namespaced-id.html
 dom/nodes/insertion-removing-steps/Node-append-meta-referrer-and-script-from-fragment.html: <meta name=referrer> gets processed and applied in the post-insertion steps
 dom/nodes/insertion-removing-steps/Node-appendChild-script-and-default-style-meta-from-fragment.html: Inserting <meta> that uses alternate stylesheets, applies the style during DOM post-insertion steps
 dom/nodes/insertion-removing-steps/Node-appendChild-script-and-iframe.html: A script inserted atomically before an iframe (using a div) does not observe the iframe's contentWindow, since the 'script running' and 'iframe setup' both happen in order, after DOM insertion completes
@@ -56,18 +52,17 @@ dom/nodes/insertion-removing-steps/change-event.window.html
 dom/nodes/insertion-removing-steps/frame-post-connection-steps.html
 dom/nodes/insertion-removing-steps/insertion-removing-steps-iframe.window.html: Insertion steps: load event fires synchronously *after* iframe DOM insertion, as part of the iframe element's insertion steps
 dom/nodes/moveBefore/active-style-update.html
-dom/nodes/moveBefore/child-style-preserve.html: child-style-preserve
 dom/nodes/moveBefore/continue-css-animation-left.html
 dom/nodes/moveBefore/continue-css-animation-transform.html
-dom/nodes/moveBefore/continue-css-transition-left-pseudo.html: Node.moveBefore should preserve CSS transition state on pseudo-elements (left)
-dom/nodes/moveBefore/continue-css-transition-left.html: Node.moveBefore should preserve CSS transition state (left)
-dom/nodes/moveBefore/continue-css-transition-transform-pseudo.html: Node.moveBefore should preserve CSS transition state on pseudo-elements (transform)
-dom/nodes/moveBefore/continue-css-transition-transform.html: Node.moveBefore should preserve CSS transition state (transform)
+dom/nodes/moveBefore/continue-css-transition-left-pseudo.html
+dom/nodes/moveBefore/continue-css-transition-left.html
+dom/nodes/moveBefore/continue-css-transition-transform-pseudo.html
+dom/nodes/moveBefore/continue-css-transition-transform.html
 dom/nodes/moveBefore/css-animation-commit-styles.html
 dom/nodes/moveBefore/css-transition-cross-document.html: Moving a transition across documents should reset its state
-dom/nodes/moveBefore/css-transition-cross-shadow.html: Moving an element with a transition across shadow boundaries preserves the transition
-dom/nodes/moveBefore/css-transition-to-disconnected-document.html: Moving an element with a transition to a disconnected document should reset the transitionm state
-dom/nodes/moveBefore/css-transition-trigger.html: Node.moveBefore should trigger CSS transition state (left) if needed
+dom/nodes/moveBefore/css-transition-cross-shadow.html
+dom/nodes/moveBefore/css-transition-to-disconnected-document.html
+dom/nodes/moveBefore/css-transition-trigger.html
 dom/nodes/moveBefore/custom-element-move-reactions.html: When connectedMoveCallback is defined, it is called instead of disconnectedCallback/connectedCallback
 dom/nodes/moveBefore/custom-element-move-reactions.html: connectedMove runs when custom element is nested within a shadow root
 dom/nodes/moveBefore/dialog-moveBefore-shadow-root.html
@@ -75,7 +70,6 @@ dom/nodes/moveBefore/fire-focusin-focusout.html: Don't fire focusin/out when rep
 dom/nodes/moveBefore/fire-focusin-focusout.html: Don't fire focusin/out when moving to the same parent
 dom/nodes/moveBefore/fire-focusin-focusout.html: Don't fire focusin and then correct when moving to an inert subtree
 dom/nodes/moveBefore/fire-focusin-focusout.html: Don't fire focusin and then correct when moving to a tree that is made inert using style
-dom/nodes/moveBefore/focus-preserve.html: moveBefore() preserves focus and a backward selection in a text input
 dom/nodes/moveBefore/focus-preserve.html: Focus is fixed up after moveBefore() moves the focused element into an inert subtree
 dom/nodes/moveBefore/focus-preserve.html: Focus is fixed up after moveBefore() moves the focused element into a hidden parent
 dom/nodes/moveBefore/focus-preserve.html: Focus is fixed up after moveBefore() moves an ancestor of the focused element into a hidden parent
@@ -85,25 +79,20 @@ dom/nodes/moveBefore/form-associated-custom-element-reset.html: Moving an ancest
 dom/nodes/moveBefore/form-associated-custom-element-reset.html: Moving a custom control without an ID across a shadow boundary resets its form owner
 dom/nodes/moveBefore/fullscreen-preserve.html: Document#fullscreenElement
 dom/nodes/moveBefore/hover-style-update.html
-dom/nodes/moveBefore/iframe-document-preserve.window.html
-dom/nodes/moveBefore/listed-form-element-reset.html: Moving a non-form ID match updates form owners in a shadow tree
-dom/nodes/moveBefore/listed-form-element-reset.html: Moving an ancestor of an ID match across a shadow boundary updates form owners in both trees
-dom/nodes/moveBefore/listed-form-element-reset.html: Moving an input without an ID across a shadow boundary resets its form owner
-dom/nodes/moveBefore/listed-form-element-reset.html: Moving an ancestor without an ID across a shadow boundary resets a descendant input's form owner
+dom/nodes/moveBefore/iframe-document-preserve.window.html: moveBefore(): about:blank iframe's document is preserved
+dom/nodes/moveBefore/iframe-document-preserve.window.html: moveBefore(): cross-origin iframe is preserved: remove new parent
+dom/nodes/moveBefore/iframe-document-preserve.window.html: moveBefore(): cross-origin iframe is preserved: remove self
+dom/nodes/moveBefore/iframe-document-preserve.window.html: moveBefore(): cross-origin iframe is preserved: remove self via replaceChildren()
+dom/nodes/moveBefore/iframe-document-preserve.window.html: moveBefore(): cross-origin iframe is preserved: remove self via innerHTML
+dom/nodes/moveBefore/iframe-document-preserve.window.html: window.frames ordering does not change due to moveBefore()
 dom/nodes/moveBefore/live-range-updates.html
 dom/nodes/moveBefore/modal-dialog.html: when reparenting a modal dialog, the dialog should stay modal
 dom/nodes/moveBefore/moveBefore-custom-element-registry.html
-dom/nodes/moveBefore/moveBefore-from-light-to-shadow.html: moveBefore-from-light-to-shadow
 dom/nodes/moveBefore/moveBefore-id-map.html: moveBefore() correctly updates window map when moving id-mapped element into shadow root
 dom/nodes/moveBefore/moveBefore-image-map.html
-dom/nodes/moveBefore/moveBefore-into-display-none.html: moveBefore() into a display: none parent stops rendering the moved node
 dom/nodes/moveBefore/moveBefore-name-map.html: moveBefore() correctly updates window map
 dom/nodes/moveBefore/moveBefore-name-map.html: moveBefore() correctly updates name map ordering in document
-dom/nodes/moveBefore/moveBefore-radio-groups.html: Required radio group validity is updated when the checked radio moves to another tree
-dom/nodes/moveBefore/moveBefore-radio-groups.html: A required radio moved into a group with a checked radio matches :valid
-dom/nodes/moveBefore/moveBefore-radio-groups.html: A required radio moved into a group without a checked radio matches :invalid
 dom/nodes/moveBefore/moveBefore-shadow-boundary-id-change.html: Changing the id of an element moved out of a shadow root updates the document's id and name maps
-dom/nodes/moveBefore/moveBefore-shadow-inside.html: moveBefore-shadow-inside
 dom/nodes/moveBefore/moveBefore-shadow-root.html: moveBefore() into ShadowRoot, shadow host, and <slot> invalidates style and detaches unslotted elements
 dom/nodes/moveBefore/moveBefore-shadow-root.html: moveBefore() preserves active fallback state and invalidates style across same-task slot roundtrips
 dom/nodes/moveBefore/moveBefore-shadow-root.html: moveBefore() of a subtree across trees detaches assigned nodes only for slots in the source TreeScope
@@ -112,11 +101,10 @@ dom/nodes/moveBefore/moveBefore-size-query.html: moveBefore() between different 
 dom/nodes/moveBefore/nonce.html: Element nonce content attribute is not cleared after move
 dom/nodes/moveBefore/pointer-events.html: Pointer capture should not be released when moving
 dom/nodes/moveBefore/popover-preserve.html: when reparenting an open popover, it shouldn't be closed automatically
+dom/nodes/moveBefore/preserve-render-blocking-script.html: A moved script should keep its render-blocking state
 dom/nodes/moveBefore/preserve-render-blocking-style.html: A moved script should keep its render-blocking state
 dom/nodes/moveBefore/relevant-mutations.html
 dom/nodes/moveBefore/role-updates-after-move.html: header elements role should become sectionheader when moved into a section
-dom/nodes/moveBefore/script-move-before.html: Synchronous script execution in HTMLScriptElement during moveBefore should be blocked
-dom/nodes/moveBefore/select-option-optgroup.html
 dom/nodes/moveBefore/selection-preserve.html
 dom/nodes/moveBefore/slotchange-events.html
 dom/nodes/moveBefore/stylesheet-cascade-order.html

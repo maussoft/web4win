@@ -16,6 +16,7 @@ import (
 	"regexp"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -129,6 +130,7 @@ func runWPTSkip(t *testing.T, dir, wptFails string, skip func(path, src string) 
 	defer srv.Close()
 	srv.Handlers = wptPy
 	srv.Hook = wptHook(root)
+	wptRoot = root
 
 	type outcome struct {
 		fails []string // the lines of the list
@@ -273,7 +275,8 @@ var (
 
 // wptScriptTests lists the testharness.js tests under dir: the pages that
 // load the harness, and the pages that the server makes of .any.js and
-// .window.js files, each variant on its own.
+// .window.js files, each variant on its own, but not those under
+// wptSkipDirs or those for which skip is true.
 func wptScriptTests(t *testing.T, root, dir string, filter *regexp.Regexp, skip func(path, src string) bool) []wptScriptTest {
 	var tests []wptScriptTest
 	err := filepath.WalkDir(filepath.Join(root, filepath.FromSlash(dir)), func(p string, d fs.DirEntry, err error) error {
@@ -283,6 +286,9 @@ func wptScriptTests(t *testing.T, root, dir string, filter *regexp.Regexp, skip 
 		if d.IsDir() {
 			switch d.Name() {
 			case "support", "resources", "crashtests", "tools":
+				return filepath.SkipDir
+			}
+			if rel, err := filepath.Rel(root, p); err == nil && wptSkipDirs[filepath.ToSlash(rel)] {
 				return filepath.SkipDir
 			}
 			return nil
@@ -392,7 +398,7 @@ func (tc wptScriptTest) run(srv *wpt.Server) (res *wptResult, err error) {
 	if l.Err != nil {
 		return nil, l.Err
 	}
-	h := &host{queue: make(chan func(), 100000)}
+	h := newLayoutHost(c, l.Doc)
 	p := New(l.Doc, h, c)
 	defer p.Close()
 	// The tests that run side by side have a localStorage each.
@@ -466,9 +472,44 @@ func wptHook(root string) func(w http.ResponseWriter, r *http.Request) bool {
 	}
 }
 
+// wptSkipDirs are the directories of tests that cannot run here, see
+// where they are added.
+var wptSkipDirs = map[string]bool{}
+
+// wptRoot is the checkout that the server serves, for the handlers of
+// wptPy that read files.
+var wptRoot string
+
 // wptPy stands in for the .py handlers of the server of the test suite
 // that the tests here use: small ones, written again in Go.
 var wptPy = map[string]http.HandlerFunc{
+	"/FileAPI/file/resources/echo-content-escaped.py": func(w http.ResponseWriter, r *http.Request) {
+		// The body, with controls and bytes past ASCII escaped, but CR LF.
+		body, _ := io.ReadAll(r.Body)
+		var b strings.Builder
+		for _, c := range body {
+			switch {
+			case c < 0x20 || c >= 0x7f:
+				fmt.Fprintf(&b, "\\x%02x", c)
+			case c == '\\':
+				b.WriteString("\\\\")
+			default:
+				b.WriteByte(c)
+			}
+		}
+		w.Header().Set("X-Request-Method", r.Method)
+		w.Header().Set("X-Request-Content-Type", r.Header.Get("Content-Type"))
+		w.Header().Set("Content-Type", "text/plain; charset=UTF-8")
+		io.WriteString(w, strings.ReplaceAll(b.String(), "\\x0d\\x0a", "\r\n"))
+	},
+	"/fetch/api/resources/echo-content.py": func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		w.Header().Set("X-Request-Method", r.Method)
+		w.Header().Set("X-Request-Content-Length", strconv.Itoa(len(body)))
+		w.Header().Set("X-Request-Content-Type", r.Header.Get("Content-Type"))
+		w.Header().Set("Content-Type", "text/plain")
+		w.Write(body)
+	},
 	"/url/resources/percent-encoding.py": func(w http.ResponseWriter, r *http.Request) {
 		// A link with the value as numeric character references in the
 		// query and fragment, in a page in the encoding.

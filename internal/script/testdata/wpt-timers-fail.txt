@@ -1,4 +1,1 @@
 # The testharness.js tests of html/webappapis/timers in the Web Platform Tests that fail, see runWPT.
-html/webappapis/timers/setinterval-cross-realm-callback-report-exception.html: window.setInterval() reports the exception from its callback in the callback's global object
-html/webappapis/timers/settimeout-cross-realm-callback-report-exception.html: window.setTimeout() reports the exception from its callback in the callback's global object
-html/webappapis/timers/settimeout-detached-iframe.html: setTimeout() on a detached iframe's window does not throw and its callback never runs

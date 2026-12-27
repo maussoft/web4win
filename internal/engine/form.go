@@ -2,6 +2,7 @@ package engine
 
 import (
 	"math"
+	"math/rand/v2"
 	"strconv"
 	"strings"
 
@@ -49,7 +50,12 @@ func (d *Document) Submit(form, submitter *html.Node) *Submission {
 	}
 	var pairs [][2]string
 	add := func(k, v string) { pairs = append(pairs, [2]string{k, v}) }
+	entries, scripted := d.entries[form]
+	delete(d.entries, form)
 	walkElements(d.Root, func(n *html.Node) {
+		if scripted {
+			return // the scripts made the entry list
+		}
 		if FormOf(n) != form {
 			return
 		}
@@ -97,7 +103,7 @@ func (d *Document) Submit(form, submitter *html.Node) *Submission {
 			if name == "" {
 				return
 			}
-			opts := SelectOptions(n)
+			opts := d.Options(n)
 			_, multi := getAttr(n, "multiple")
 			any := false
 			for _, o := range opts {
@@ -115,22 +121,127 @@ func (d *Document) Submit(form, submitter *html.Node) *Submission {
 			}
 		}
 	})
-	enc := weburl.SerializeForm(pairs, textenc.NewEncoder(d.formEncoding(form)))
+	if !scripted {
+		for _, p := range pairs {
+			entries = append(entries, FormEntry{Name: p[0], Value: p[1]})
+		}
+	}
+	encoding := d.formEncoding(form)
+	enctype := asciiLower(attrVal(form, "enctype"))
+	if submitter != nil {
+		if v, ok := getAttr(submitter, "formenctype"); ok {
+			enctype = asciiLower(v)
+		}
+	}
 	s := &Submission{Method: method}
 	if method == "GET" {
 		u, err := weburl.Parse(target, nil)
 		if err != nil {
 			return nil
 		}
-		u.Query, u.HasQuery = enc, true
+		u.Query, u.HasQuery = weburl.SerializeForm(formPairs(entries), textenc.NewEncoder(encoding)), true
 		s.URL = u.String()
-	} else {
-		s.URL = target
-		s.Body = []byte(enc)
+		return s
+	}
+	s.URL = target
+	switch enctype {
+	case "multipart/form-data":
+		s.Body, s.ContentType = multipartBody(entries, encoding)
+	case "text/plain":
+		var b []byte
+		for _, p := range formPairs(entries) {
+			b = append(b, encodeText(p[0]+"="+p[1]+"\r\n", encoding)...)
+		}
+		s.Body, s.ContentType = b, "text/plain"
+	default:
+		s.Body = []byte(weburl.SerializeForm(formPairs(entries), textenc.NewEncoder(encoding)))
 		s.ContentType = "application/x-www-form-urlencoded"
 	}
 	return s
 }
+
+// FormEntry is an entry of the entry list of a form: a name and a value,
+// or a file, whose value is its name.
+type FormEntry struct {
+	Name, Value string
+	File        bool
+	Type        string // of the file
+	Data        []byte // of the file
+}
+
+// crlf makes the newlines of the names and values of a form CR LF.
+var crlf = strings.NewReplacer("\r\n", "\r\n", "\r", "\r\n", "\n", "\r\n")
+
+// formPairs are the names and values of entries as they are sent as
+// text, with files by their names.
+func formPairs(entries []FormEntry) [][2]string {
+	out := make([][2]string, len(entries))
+	for i, e := range entries {
+		out[i] = [2]string{crlf.Replace(e.Name), crlf.Replace(e.Value)}
+	}
+	return out
+}
+
+// encodeText encodes s in the encoding of a form, with the characters
+// that it cannot encode as numeric character references.
+func encodeText(s, encoding string) []byte {
+	enc := textenc.NewEncoder(encoding)
+	if enc == nil {
+		return []byte(s)
+	}
+	var b []byte
+	enc(s, func(p []byte) { b = append(b, p...) }, func(r rune) { b = append(b, "&#"+strconv.Itoa(int(r))+";"...) })
+	return b
+}
+
+// multipartBody encodes entries as multipart/form-data.
+func multipartBody(entries []FormEntry, encoding string) ([]byte, string) {
+	boundary := "----web4winFormBoundary" + strconv.FormatInt(int64(len(entries))*7919+int64(rand.Uint32()), 36)
+	esc := strings.NewReplacer("\r", "%0D", "\n", "%0A", `"`, "%22")
+	var b []byte
+	for _, e := range entries {
+		b = append(b, "--"+boundary+"\r\n"...)
+		b = append(b, "Content-Disposition: form-data; name=\""...)
+		b = append(b, encodeText(esc.Replace(crlf.Replace(e.Name)), encoding)...)
+		b = append(b, '"')
+		if e.File {
+			b = append(b, "; filename=\""...)
+			b = append(b, encodeText(esc.Replace(e.Value), encoding)...)
+			t := e.Type
+			if t == "" {
+				t = "application/octet-stream"
+			}
+			b = append(b, "\"\r\nContent-Type: "+t+"\r\n\r\n"...)
+			b = append(b, e.Data...)
+		} else {
+			b = append(b, "\r\n\r\n"...)
+			b = append(b, encodeText(crlf.Replace(e.Value), encoding)...)
+		}
+		b = append(b, "\r\n"...)
+	}
+	b = append(b, "--"+boundary+"--\r\n"...)
+	return b, "multipart/form-data; boundary=" + boundary
+}
+
+// SetEntries gives the entry list of the next submission of a form, as
+// the scripts of the page made it; nil to make it from the controls.
+func (d *Document) SetEntries(form *html.Node, entries []FormEntry) {
+	if o := d.ownerOf(form); o != d {
+		o.SetEntries(form, entries)
+		return
+	}
+	if entries == nil {
+		delete(d.entries, form)
+		return
+	}
+	if d.entries == nil {
+		d.entries = map[*html.Node][]FormEntry{}
+	}
+	d.entries[form] = entries
+}
+
+// FormEncoding is the encoding a form is sent in.
+func (d *Document) FormEncoding(form *html.Node) string { return d.ownerOf(form).formEncoding(form) }
 
 // formEncoding is the encoding a form is sent in: the first encoding of
 // its accept-charset, else that of the document.
@@ -165,6 +276,16 @@ func Attr(n *html.Node, key string) string { return attrVal(n, key) }
 // SetValue sets the value of a text control.
 func (d *Document) SetValue(n *html.Node, v string) { d.ownerOf(n).Values[n] = v }
 
+// ValueIsDirty tells that the value of a text control was set, by the
+// user or a script, and no longer follows its default value.
+func (d *Document) ValueIsDirty(n *html.Node) bool {
+	_, ok := d.ownerOf(n).Values[n]
+	return ok
+}
+
+// ClearValue makes the value of a text control its default value again.
+func (d *Document) ClearValue(n *html.Node) { delete(d.ownerOf(n).Values, n) }
+
 // ResetForm sets the controls of a form back to their initial values.
 func (d *Document) ResetForm(form *html.Node) {
 	if o := d.ownerOf(form); o != d {
@@ -175,6 +296,8 @@ func (d *Document) ResetForm(form *html.Node) {
 		if FormOf(n) == form {
 			delete(d.Values, n)
 			delete(d.Checked, n)
+			delete(d.CheckedDirty, n)
+			delete(d.Selected, n)
 		}
 	})
 }

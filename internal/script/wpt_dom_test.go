@@ -85,3 +85,9 @@ func TestWPTUIEvents(t *testing.T) {
 func TestWPTDynamicMarkupInsertion(t *testing.T) {
 	runWPT(t, "html/webappapis/dynamic-markup-insertion", "testdata/wpt-dynamic-markup-insertion-fail.txt")
 }
+
+// TestWPTForms runs the testharness.js tests of html/semantics/forms that
+// do not need testdriver.js, see runWPTSkipping.
+func TestWPTForms(t *testing.T) {
+	runWPTSkipping(t, "html/semantics/forms", "testdata/wpt-forms-fail.txt", true)
+}
