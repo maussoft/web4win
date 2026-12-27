@@ -57,9 +57,11 @@ h.childNodes.length + ' ' + h.doctype.publicId + ' ' + h.body.firstChild.tagName
 }
 
 func TestStyleSheets(t *testing.T) {
-	p, _ := page(t, `<style>p { color: red } /* c */ @media print { p { color: blue } }</style><link rel=stylesheet href="/a.css">`, "http://example.test/")
+	p, _ := page(t, `<style>p { color: red } /* c */ @media print { p { color: blue } }</style><link rel=stylesheet href="/a.css"><link rel=stylesheet href="http://other.test/b.css"><link rel=stylesheet crossorigin href="http://other.test/c.css">`, "http://example.test/")
 	check(t, p, [][2]string{
-		{`var s = document.styleSheets; s.length + ' ' + (s[0].href === null) + ' ' + s[1].href`, "2 true http://example.test/a.css"},
+		{`var s = document.styleSheets; s.length + ' ' + (s[0].href === null) + ' ' + s[1].href`, "4 true http://example.test/a.css"},
+		{`try { s[2].cssRules; 'read' } catch (e) { e.name }`, "SecurityError"},
+		{`s[3].cssRules.length`, "0"},
 		{`var rules = s[0].cssRules; rules.length + ' ' + rules[0].selectorText + ' ' + rules[1].type`, "2 p 4"},
 		{`s[0].insertRule('div { color: green }', 1); rules.length + ' ' + s[0].ownerNode.textContent.indexOf('div')`, "3 -1"},
 		{`s[0].deleteRule(0); rules.length + ' ' + rules[0].cssText`, "2 div { color: green; }"},

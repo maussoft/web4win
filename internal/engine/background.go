@@ -124,14 +124,14 @@ func (s *Style) parseBgImage(x, baseURL string) (BgImage, bool) {
 	if lx == "none" {
 		return BgImage{}, true
 	}
-	if u, meta := css.URLIntegrity(x); u != "" || strings.HasPrefix(lx, "url(") {
+	if u, mods := css.URLModifiers(x); u != "" || strings.HasPrefix(lx, "url(") {
 		if u == "" {
 			// url() with nothing loads nothing; one with a modifier
 			// that is not valid is not valid.
 			_, args, _ := css.Func(x)
 			return BgImage{}, len(css.Fields(args)) <= 1
 		}
-		return BgImage{URL: withIntegrity(resolveURL(baseURL, u), meta)}, true
+		return BgImage{URL: withIntegrity(WithCORS(resolveURL(baseURL, u), mods.CrossOrigin), mods.Integrity)}, true
 	}
 	name, args, ok := css.Func(x)
 	if !ok {
@@ -816,8 +816,8 @@ func (s *Style) parseImageSet(args, baseURL string) (BgImage, bool) {
 			return BgImage{}, false
 		}
 		var img BgImage
-		if u, meta := css.URLIntegrity(f[0]); u != "" {
-			img.URL = withIntegrity(resolveURL(baseURL, u), meta)
+		if u, mods := css.URLModifiers(f[0]); u != "" {
+			img.URL = withIntegrity(WithCORS(resolveURL(baseURL, u), mods.CrossOrigin), mods.Integrity)
 		} else if strings.HasPrefix(strings.ToLower(f[0]), "url(") || f[0] == `""` || f[0] == "''" {
 			// An empty URL, an image that does not load.
 		} else if q := css.Unquote(f[0]); q != f[0] {

@@ -1581,6 +1581,7 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 	switch n.DataAtom {
 	case atom.Img, atom.Image:
 		src, density := bd.d.imageSource(n)
+		src = WithCORS(src, crossOriginAttr(n))
 		img := bd.d.image(src, st)
 		if img == nil {
 			bd.d.wantImage(src)

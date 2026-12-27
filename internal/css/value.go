@@ -102,26 +102,40 @@ func URL(s string) string {
 // integrity() and referrer-policy(). The address is "" when s is not a
 // url, or one with a modifier that is not valid.
 func URLIntegrity(s string) (string, string) {
+	u, m := URLModifiers(s)
+	return u, m.Integrity
+}
+
+// URLMods are the request URL modifiers of a url(), see URLModifiers.
+type URLMods struct {
+	CrossOrigin    string // anonymous or use-credentials, "" without
+	Integrity      string // the metadata of integrity()
+	ReferrerPolicy string
+}
+
+// URLModifiers returns the address in url(...) and its request URL
+// modifiers, as URLIntegrity does.
+func URLModifiers(s string) (string, URLMods) {
+	var mods URLMods
 	name, args, ok := Func(s)
 	if !ok || name != "url" {
-		return "", ""
+		return "", mods
 	}
 	args = strings.TrimSpace(args)
 	if args == "" || args[0] != '"' && args[0] != '\'' {
-		return Unquote(args), ""
+		return Unquote(args), mods
 	}
 	f := Fields(args)
 	if len(f) <= 1 {
-		return Unquote(args), ""
+		return Unquote(args), mods
 	}
-	integrity := ""
 	seen := map[string]bool{}
 	var params []string
 	for _, m := range f[1:] {
 		fn, a, ok := Func(m)
 		a = strings.TrimSpace(a)
 		if !ok || seen[fn] && fn != "param" {
-			return "", ""
+			return "", URLMods{}
 		}
 		seen[fn] = true
 		switch fn {
@@ -129,27 +143,29 @@ func URLIntegrity(s string) (string, string) {
 			// Linked parameters, which beat those of the fragment:
 			// handed on after them, as a fragment directive.
 			if !strings.HasPrefix(a, "--") {
-				return "", ""
+				return "", URLMods{}
 			}
 			params = append(params, "param("+a+")")
 		case "cross-origin":
 			if a = strings.ToLower(a); a != "anonymous" && a != "use-credentials" {
-				return "", ""
+				return "", URLMods{}
 			}
+			mods.CrossOrigin = a
 		case "integrity":
 			if Unquote(a) == a {
-				return "", "" // a string
+				return "", URLMods{} // a string
 			}
-			integrity = Unquote(a)
+			mods.Integrity = Unquote(a)
 		case "referrer-policy":
-			switch strings.ToLower(a) {
+			mods.ReferrerPolicy = strings.ToLower(a)
+			switch mods.ReferrerPolicy {
 			case "no-referrer", "no-referrer-when-downgrade", "same-origin", "origin", "strict-origin",
 				"origin-when-cross-origin", "strict-origin-when-cross-origin", "unsafe-url":
 			default:
-				return "", ""
+				return "", URLMods{}
 			}
 		default:
-			return "", ""
+			return "", URLMods{}
 		}
 	}
 	u := Unquote(f[0])
@@ -164,7 +180,7 @@ func URLIntegrity(s string) (string, string) {
 		}
 		u += strings.Join(params, "&")
 	}
-	return u, integrity
+	return u, mods
 }
 
 // Length is a length that may depend on a percentage base: Px + Pct% of the

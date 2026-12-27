@@ -361,7 +361,7 @@ func FetchSheets(ctx context.Context, c *fetch.Client, doc *engine.Document, url
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			r, data, err := c.Get(ctx, u, referer, "text/css,*/*;q=0.1", maxSheet)
+			r, data, err := getResource(ctx, c, u, referer, "text/css,*/*;q=0.1", false, maxSheet)
 			if err != nil || r == nil {
 				got(u, "", false)
 				return
@@ -437,7 +437,7 @@ func LoadImages(ctx context.Context, c *fetch.Client, urls []string, referer str
 			if ctx.Err() != nil {
 				return
 			}
-			_, data, err := c.Get(ctx, u, referer, "image/webp,image/png,image/jpeg,image/gif,image/*;q=0.8,*/*;q=0.5", maxImage)
+			_, data, err := getResource(ctx, c, u, referer, "image/webp,image/png,image/jpeg,image/gif,image/*;q=0.8,*/*;q=0.5", false, maxImage)
 			if err != nil {
 				got(u, nil, nil)
 				return
@@ -469,8 +469,8 @@ func LoadFonts(ctx context.Context, c *fetch.Client, urls []string, referer stri
 				got(u, nil)
 				return
 			}
-			r, data, err := c.Get(ctx, u, referer, "font/woff2;q=1.0,font/woff;q=0.9,*/*;q=0.5", maxFont)
-			if err != nil || r == nil || r.Status >= 400 {
+			r, data, err := getResource(ctx, c, u, referer, "font/woff2;q=1.0,font/woff;q=0.9,*/*;q=0.5", true, maxFont)
+			if err != nil || r == nil {
 				got(u, nil)
 				return
 			}

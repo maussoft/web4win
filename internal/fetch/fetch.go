@@ -44,19 +44,34 @@ var UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) web4win/0.1"
 type Client struct {
 	hc   *http.Client
 	bare *http.Client // without cookies
+	raw  *http.Client // without cookies and redirects, for Fetch
 	jar  http.CookieJar
+	// hosts maps host names to the addresses to connect to instead, see
+	// MapHosts.
+	hosts map[string]string
 	// httpOnly holds the names of the cookies that scripts may not see,
 	// by site, see ScriptCookies.
 	mu       sync.Mutex
 	httpOnly map[string]map[string]bool
+	// preflights is the CORS-preflight cache, see Fetch.
+	preflights map[preflightKey]time.Time
 }
 
 // New returns a client with its own cookie jar.
 func New() *Client {
 	jar, _ := cookiejar.New(&cookiejar.Options{PublicSuffixList: publicsuffix.List})
+	dialer := &net.Dialer{Timeout: 20 * time.Second, KeepAlive: 30 * time.Second}
+	c := &Client{jar: jar, httpOnly: map[string]map[string]bool{}}
 	tr := &http.Transport{
-		Proxy:                 http.ProxyFromEnvironment,
-		DialContext:           (&net.Dialer{Timeout: 20 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+		Proxy: http.ProxyFromEnvironment,
+		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			if host, port, err := net.SplitHostPort(addr); err == nil {
+				if to, ok := c.mapped(host); ok {
+					addr = net.JoinHostPort(to, port)
+				}
+			}
+			return dialer.DialContext(ctx, network, addr)
+		},
 		ForceAttemptHTTP2:     true,
 		MaxIdleConns:          50,
 		MaxIdleConnsPerHost:   8,
@@ -65,7 +80,6 @@ func New() *Client {
 		ResponseHeaderTimeout: 30 * time.Second,
 		ExpectContinueTimeout: time.Second,
 	}
-	c := &Client{jar: jar, httpOnly: map[string]map[string]bool{}}
 	c.hc = &http.Client{
 		Transport: watchCookies{tr, c},
 		Jar:       jar,
@@ -75,14 +89,48 @@ func New() *Client {
 			}
 			req.Header.Set("User-Agent", UserAgent)
 			// A redirect to plain http is followed over https too.
-			if Secure(req.URL) {
+			if c.secure(req.URL) {
 				req.Host = ""
 			}
 			return nil
 		},
 	}
 	c.bare = &http.Client{Transport: tr, CheckRedirect: c.hc.CheckRedirect}
+	c.raw = &http.Client{Transport: tr, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	return c
+}
+
+// MapHosts makes the client connect to the address m[name] for the host
+// name, as if a resolver answered so, as the hosts file does. A name
+// mapped to a loopback address counts as one: its plain http is not
+// upgraded. It is meant for tests, and is called before the first
+// request.
+func (c *Client) MapHosts(m map[string]string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.hosts == nil {
+		c.hosts = map[string]string{}
+	}
+	for k, v := range m {
+		c.hosts[strings.ToLower(k)] = v
+	}
+}
+
+// mapped returns the address that host is mapped to, see MapHosts.
+func (c *Client) mapped(host string) (string, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	to, ok := c.hosts[strings.ToLower(strings.TrimSuffix(host, "."))]
+	return to, ok
+}
+
+// secure upgrades u as Secure does, but not for a host mapped to a
+// loopback address.
+func (c *Client) secure(u *url.URL) bool {
+	if to, ok := c.mapped(u.Hostname()); ok && isLoopback(to) {
+		return false
+	}
+	return Secure(u)
 }
 
 // watchCookies notes the HttpOnly cookies that responses set.
@@ -166,6 +214,17 @@ type Request struct {
 	Accept      string
 	Header      http.Header // more headers, from scripts
 	NoCookies   bool        // sends no cookies and keeps none
+
+	// For Fetch: the serialized origin of the document that asks, the
+	// mode and credentials mode (see ModeCORS and CredentialsInclude),
+	// how redirects are handled ("follow", "error" or "manual"; follow
+	// when empty), and whether a CORS request is preflighted even when it
+	// is simple, as for an upload with listeners.
+	Origin      string
+	Mode        string
+	Credentials string
+	Redirect    string
+	Preflight   bool
 }
 
 // Response is an open response. The caller reads or closes Body.
@@ -177,6 +236,17 @@ type Response struct {
 	Params      map[string]string
 	Length      int64 // -1 when unknown
 	Body        io.ReadCloser
+
+	// From Fetch: the reason phrase, the type of the filtered response
+	// (TypeBasic, TypeCORS, TypeOpaque or TypeOpaqueRedirect; "" from
+	// Open), and whether a redirect was followed. An opaque response has
+	// status 0 and no headers, but keeps its body, ContentType and the
+	// real status in InternalStatus for what shows it (an image or a style
+	// sheet); scripts must not see them.
+	InternalStatus int
+	StatusText     string
+	Type           string
+	Redirected     bool
 }
 
 // Charset returns the charset parameter of the content type.
@@ -299,7 +369,7 @@ func (c *Client) Open(ctx context.Context, req Request) (*Response, error) {
 	// web4win only connects with a valid certificate: plain http is
 	// upgraded to https, and when the site has no valid https the load
 	// fails rather than falling back.
-	upgraded := Secure(u)
+	upgraded := c.secure(u)
 	method := req.Method
 	if method == "" {
 		method = http.MethodGet

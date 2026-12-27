@@ -283,12 +283,13 @@ func (w *svgWriter) externalRefs(src string, env svgEnv, defs *strings.Builder) 
 			return m
 		}
 		var ref *xhtml.Node
-		if img := w.d.Images[full[:i]]; img != nil {
+		k := w.d.svgRefKey(full[:i])
+		if img := w.d.Images[k]; img != nil {
 			if si, ok := img.(*svg.Image); ok && si.Src != "" {
 				ref = elementByID(w.d.svgTree(si.Src), full[i+1:])
 			}
-		} else if !w.d.failed[full[:i]] {
-			w.d.wantImage(full[:i])
+		} else if !w.d.failed[k] {
+			w.d.wantImage(k)
 			w.pending = true
 		}
 		if ref == nil || ref.Namespace != "svg" || !svgOuterDefs[ref.Data] {
@@ -469,10 +470,7 @@ func (w *svgWriter) props(c *xhtml.Node, env svgEnv) (map[string]string, svgEnv)
 			env.patterns[i], env.patBoxes[i], env.grads[i] = env.ctxPatterns[1], env.ctxBox, env.ctxGrads[1]
 		}
 		if strings.HasPrefix(lv, "url(") {
-			u := strings.TrimSpace(v)
-			if j := strings.IndexByte(u, ')'); j >= 0 {
-				u = u[:j+1]
-			}
+			u, _ := splitPaintURL(v)
 			if ref, ext, extURL := w.useRef(css.URL(u)); ref != nil && ref.Namespace == "svg" && ref.Data == "pattern" {
 				r := svgPatternRef{ref, ext, extURL}
 				if w.pattern(r).drawable() {
@@ -2079,6 +2077,18 @@ func svgShapeLength(name string, attrs [][2]string) float64 {
 	return 0
 }
 
+// splitPaintURL splits a paint that starts with url() into the url() and
+// the fallback after it; the closing parenthesis of the url() may come
+// after others in a quoted address.
+func splitPaintURL(v string) (string, string) {
+	v = strings.TrimSpace(v)
+	f := css.Fields(v)
+	if len(f) == 0 {
+		return v, ""
+	}
+	return f[0], strings.TrimSpace(strings.TrimPrefix(v, f[0]))
+}
+
 // paint returns a value of fill or stroke as the renderer reads it: a
 // reference to a gradient that is there, else the fallback colour after it,
 // or none.
@@ -2087,12 +2097,8 @@ func (w *svgWriter) paint(v string) string {
 	if !strings.HasPrefix(strings.ToLower(v), "url(") {
 		return v
 	}
-	fallback := ""
-	u := css.URL(v)
-	if i := strings.IndexByte(v, ')'); i >= 0 {
-		u, fallback = css.URL(v[:i+1]), strings.TrimSpace(v[i+1:])
-	}
-	u = strings.TrimSpace(u)
+	uv, fallback := splitPaintURL(v)
+	u := strings.TrimSpace(css.URL(uv))
 	var ref *xhtml.Node
 	id, local := strings.CutPrefix(u, "#")
 	if local {
@@ -2508,9 +2514,10 @@ func (w *svgWriter) useRef(href string) (ref, ext *xhtml.Node, extURL string) {
 	} else if w.ext == nil && w.d.isPageURL(u) {
 		ext = nil
 	} else {
-		img := w.d.Images[u]
+		k := w.d.svgRefKey(u)
+		img := w.d.Images[k]
 		if img == nil {
-			w.d.wantImage(u)
+			w.d.wantImage(k)
 			return nil, nil, ""
 		}
 		si, ok := img.(*svg.Image)

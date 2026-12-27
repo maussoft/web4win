@@ -1,13 +1,13 @@
 # The reftests of css/filter-effects in the Web Platform Tests that fail, see runWPT.
 css/filter-effects/backdrop-filter-reference-filter.html
 css/filter-effects/backdrop-filter-svg-foreignObject.html
-css/filter-effects/filter-function-cross-origin-iframe-001.sub.html
 css/filter-effects/filter-url-cross-origin-iframe-001.tentative.sub.html
 css/filter-effects/filter-url-cross-origin-iframe-002.tentative.sub.html
 css/filter-effects/filter-url-cross-origin-iframe-003.tentative.html
 css/filter-effects/filter-url-cross-origin-iframe-004.tentative.sub.html
 css/filter-effects/filter-url-cross-origin-iframe-005.tentative.sub.html
 css/filter-effects/filter-url-cross-origin-iframe-006.tentative.sub.html
+css/filter-effects/filter-url-cross-origin-iframe-007.tentative.sub.html
 css/filter-effects/filter-url-cross-origin-iframe-008.tentative.sub.html
 css/filter-effects/filter-url-cross-origin-iframe-009.tentative.sub.html
 css/filter-effects/filter-url-cross-origin-iframe-010.tentative.sub.html

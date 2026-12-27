@@ -1,7 +1,3 @@
 # The reftests of css/css-images in the Web Platform Tests that fail, see runWPT.
-css/css-images/cross-fade-cross-origin-orientation.sub.html
 css/css-images/css-image-fallbacks-and-annotations004.html
 css/css-images/css-image-fallbacks-and-annotations005.html
-css/css-images/image-orientation/image-orientation-none-cross-origin-background-repeat.sub.html
-css/css-images/image-orientation/image-orientation-none-cross-origin-border-image-repeat.sub.html
-css/css-images/image-orientation/image-orientation-none-cross-origin-border-image.sub.html

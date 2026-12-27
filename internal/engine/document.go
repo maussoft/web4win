@@ -468,7 +468,7 @@ func (d *Document) linkSheet(n *html.Node) *sheetSlot {
 		return nil
 	}
 	u := resolveURL(d.baseURL, href)
-	return &sheetSlot{url: u, media: attrVal(n, "media"), base: u, charset: attrVal(n, "charset"), owner: n}
+	return &sheetSlot{url: WithCORS(u, crossOriginAttr(n)), media: attrVal(n, "media"), base: u, charset: attrVal(n, "charset"), owner: n}
 }
 
 // allSlots returns the style sheets of the document and of its shadow
@@ -700,7 +700,9 @@ func (d *Document) SetImageData(u string, img image.Image, data []byte) {
 		if ds == nil && data != nil {
 			ds = digestsOf(data)
 		}
-		if img == nil || !integrityMatches(meta, ds) {
+		// The response of a no-cors request of another origin is
+		// opaque, which no integrity check matches.
+		if img == nil || !d.sameOrigin(ku) || !integrityMatches(meta, ds) {
 			d.failed[k] = true
 		} else {
 			d.Images[k] = d.imageView(u, img)
@@ -800,10 +802,15 @@ type linkedKey struct {
 	params string
 }
 
-// sameOrigin tells whether u has the origin of the document; a data: URL
-// has.
+// sameOrigin tells whether the image at u is CORS-same-origin with the
+// document: of its origin, a data: URL, or loaded with CORS (which fails
+// when the server does not allow it).
 func (d *Document) sameOrigin(u string) bool {
+	u, _ = splitIntegrity(u)
 	if strings.HasPrefix(strings.ToLower(u), "data:") {
+		return true
+	}
+	if _, cors := SplitRequest(u); cors != "" {
 		return true
 	}
 	a, err1 := url.Parse(u)
@@ -814,6 +821,8 @@ func (d *Document) sameOrigin(u string) bool {
 // imageView is the image at u: an SVG image may have a view that the
 // fragment of u names.
 func (d *Document) imageView(u string, img image.Image) image.Image {
+	u, _ = splitIntegrity(u)
+	u, _ = SplitRequest(u)
 	if si, ok := img.(*svg.Image); ok && si.Src != "" {
 		if _, frag, ok := strings.Cut(u, "#"); ok {
 			return si.View(frag)

@@ -119,6 +119,9 @@ type fontSrc struct {
 	url       string // absolute
 	local     string
 	integrity string // the metadata of the integrity() modifier of the url
+	// noCORS: the url has no cross-origin() modifier, which an
+	// integrity() check of a font of another origin needs
+	noCORS bool
 }
 
 // fontFace is an @font-face rule of the document.
@@ -314,7 +317,7 @@ func parseFontSrc(v, base string) ([]fontSrc, bool) {
 				out = append(out, fontSrc{local: strings.ToLower(fam)})
 			}
 		case "url", "src":
-			u, integrity := css.URLIntegrity("url(" + args + ")")
+			u, mods := css.URLModifiers("url(" + args + ")")
 			okSrc := u != ""
 			for _, h := range g[1:] {
 				hn, ha, ok := css.Func(h)
@@ -328,7 +331,13 @@ func parseFontSrc(v, base string) ([]fontSrc, bool) {
 				}
 			}
 			if okSrc {
-				out = append(out, fontSrc{url: resolveURL(base, u), integrity: integrity})
+				// Fonts are CORS requests: anonymous unless the url() says
+				// use-credentials.
+				cors := ""
+				if mods.CrossOrigin == "use-credentials" {
+					cors = mods.CrossOrigin
+				}
+				out = append(out, fontSrc{url: WithCORS(resolveURL(base, u), cors), integrity: mods.Integrity, noCORS: mods.CrossOrigin == ""})
 			}
 		}
 	}
@@ -571,7 +580,9 @@ func (d *Document) advance(f *fontFace, fonts FontSource) {
 		if ff == nil || !ff.done {
 			return
 		}
-		if ff.data == nil || s.integrity != "" && !integrityMatches(s.integrity, ff.digests) {
+		// An integrity() check of a font of another origin needs a
+		// cross-origin() modifier, as CSS Values 5 has it.
+		if ff.data == nil || s.integrity != "" && (!integrityMatches(s.integrity, ff.digests) || s.noCORS && !d.sameOrigin(s.url)) {
 			f.cur++
 			continue
 		}

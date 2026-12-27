@@ -26,6 +26,9 @@ type request struct {
 	Headers     [][]string
 	Body        goja.Value // a string or an ArrayBuffer, or undefined
 	Credentials string     // omit, same-origin or include
+	Mode        string     // cors, no-cors or same-origin
+	Redirect    string     // follow, error or manual
+	Preflight   bool       // preflighted even when simple
 }
 
 // answer is what a request gets.
@@ -35,6 +38,8 @@ type answer struct {
 	url        string
 	headers    [][2]string
 	body       []byte
+	typ        string // basic, cors, opaque or opaqueredirect
+	redirected bool
 	err        error
 }
 
@@ -43,7 +48,7 @@ var forbidden = map[string]bool{
 	"accept-charset": true, "accept-encoding": true, "access-control-request-headers": true, "access-control-request-method": true,
 	"connection": true, "content-length": true, "cookie": true, "cookie2": true, "date": true, "dnt": true, "expect": true,
 	"host": true, "keep-alive": true, "origin": true, "referer": true, "te": true, "trailer": true, "transfer-encoding": true,
-	"upgrade": true, "via": true, "user-agent": true,
+	"upgrade": true, "via": true,
 }
 
 // installNet adds requests, cookies and storage.
@@ -55,11 +60,26 @@ func (p *Page) installNet(n *goja.Object) {
 	parse := func(v goja.Value) (request, []byte) {
 		var r request
 		o := v.ToObject(vm)
-		r.Method = strings.ToUpper(o.Get("method").String())
+		r.Method = o.Get("method").String()
 		r.URL = o.Get("url").String()
 		r.Credentials = o.Get("credentials").String()
+		if v := o.Get("mode"); v != nil && !goja.IsUndefined(v) {
+			r.Mode = v.String()
+		}
+		if v := o.Get("redirect"); v != nil && !goja.IsUndefined(v) {
+			r.Redirect = v.String()
+		}
+		if v := o.Get("preflight"); v != nil {
+			r.Preflight = v.ToBoolean()
+		}
 		if h := o.Get("headers"); h != nil && !goja.IsUndefined(h) {
 			vm.ExportTo(h, &r.Headers)
+			// Header values are byte strings: a character is a byte.
+			for _, kv := range r.Headers {
+				for i := range kv {
+					kv[i] = latin1Bytes(kv[i])
+				}
+			}
 		}
 		var body []byte
 		if b := o.Get("body"); b != nil && !goja.IsUndefined(b) && !goja.IsNull(b) {
@@ -77,11 +97,11 @@ func (p *Page) installNet(n *goja.Object) {
 		}
 		hs := make([]any, len(a.headers))
 		for i, h := range a.headers {
-			hs[i] = vm.NewArray(h[0], h[1])
+			hs[i] = vm.NewArray(latin1String(h[0]), latin1String(h[1]))
 		}
 		return object(vm, map[string]any{
 			"status": a.status, "statusText": a.statusText, "url": a.url, "headers": vm.NewArray(hs...),
-			"body": vm.NewArrayBuffer(a.body),
+			"body": vm.NewArrayBuffer(a.body), "type": a.typ, "redirected": a.redirected,
 		})
 	}
 	n.Set("request", func(c goja.FunctionCall) goja.Value {
@@ -202,10 +222,10 @@ func (p *Page) installNet(n *goja.Object) {
 	p.installStorage(n)
 }
 
-// send does a request of a script, with the rules of CORS for other
-// origins: a request that a form could not make is asked first, cookies go
-// along only when asked for, and the answer is only given when the server
-// allows it.
+// send does a request of a script as the Fetch standard has it (see
+// fetch.Client.Fetch): by its mode, credentials mode and redirect mode,
+// with CORS for other origins. The answer of an opaque response has
+// status 0, no headers and no body.
 func (p *Page) send(ctx context.Context, r request, body []byte) *answer {
 	u, err := url.Parse(r.URL)
 	if err != nil {
@@ -225,12 +245,7 @@ func (p *Page) send(ctx context.Context, r request, body []byte) *answer {
 	if method == "" || method == "UNDEFINED" {
 		method = "GET"
 	}
-	from := origin(p.doc.URL)
-	cross := scheme != "data" && origin(r.URL) != from
 	header := http.Header{}
-	simple := method == "GET" || method == "HEAD" || method == "POST"
-	var custom []string
-	contentType := ""
 	for _, h := range r.Headers {
 		if len(h) != 2 {
 			continue
@@ -239,47 +254,45 @@ func (p *Page) send(ctx context.Context, r request, body []byte) *answer {
 		if forbidden[k] || strings.HasPrefix(k, "proxy-") || strings.HasPrefix(k, "sec-") || k == "" {
 			continue
 		}
-		if k == "content-type" {
-			contentType = h[1]
-			mt := strings.ToLower(strings.TrimSpace(strings.SplitN(h[1], ";", 2)[0]))
-			if mt != "application/x-www-form-urlencoded" && mt != "multipart/form-data" && mt != "text/plain" {
-				simple = false
-				custom = append(custom, k)
-			}
-			continue
-		}
 		header.Add(h[0], h[1])
-		if k != "accept" && k != "accept-language" && k != "content-language" {
-			simple = false
-			custom = append(custom, k)
-		}
 	}
-	withCookies := r.Credentials != "omit" && (!cross || r.Credentials == "include")
-	if cross {
-		header.Set("Origin", from)
-		if !simple {
-			if err := p.preflight(ctx, r.URL, method, custom, from, withCookies); err != nil {
-				return &answer{err: err}
-			}
-		}
+	mode := r.Mode
+	switch mode {
+	case "", "undefined", "navigate", "websocket":
+		mode = fetch.ModeCORS
 	}
-	accept := header.Get("Accept")
-	if accept == "" {
-		accept = "*/*"
+	creds := r.Credentials
+	switch creds {
+	case fetch.CredentialsOmit, fetch.CredentialsInclude:
+	default:
+		creds = fetch.CredentialsSameOrigin
 	}
-	header.Del("Accept")
-	resp, err := p.client.Open(ctx, fetch.Request{URL: r.URL, Method: method, Body: body, ContentType: contentType, Referer: p.doc.URL, Accept: accept, Header: header, NoCookies: !withCookies})
+	redirect := r.Redirect
+	if redirect == "undefined" {
+		redirect = ""
+	}
+	req := fetch.Request{URL: r.URL, Method: method, Body: body, Referer: p.doc.URL, Accept: "*/*", Header: header,
+		Origin: origin(p.doc.URL), Mode: mode, Credentials: creds, Redirect: redirect, Preflight: r.Preflight}
+	if scheme == "file" {
+		req.Origin, req.Mode = "", ""
+	}
+	resp, err := p.client.Fetch(ctx, req)
 	if err != nil {
 		return &answer{err: err}
+	}
+	if resp.Type == fetch.TypeOpaque || resp.Type == fetch.TypeOpaqueRedirect {
+		resp.Body.Close()
+		return &answer{url: resp.URL, typ: resp.Type}
 	}
 	data, err := fetch.ReadAll(resp, maxBody)
 	if err != nil && len(data) == 0 && resp.Status < 400 {
 		return &answer{err: err}
 	}
-	if cross && !allowed(resp.Header, from, withCookies) {
-		return &answer{err: fmt.Errorf("%s does not let %s read its answer (CORS)", origin(r.URL), from)}
+	statusText := resp.StatusText
+	if resp.Type == "" {
+		statusText = http.StatusText(resp.Status)
 	}
-	a := &answer{status: resp.Status, statusText: http.StatusText(resp.Status), url: resp.URL, body: data}
+	a := &answer{status: resp.Status, statusText: statusText, url: resp.URL, body: data, typ: resp.Type, redirected: resp.Redirected}
 	for k, vs := range resp.Header {
 		lk := strings.ToLower(k)
 		if lk == "set-cookie" || lk == "set-cookie2" {
@@ -290,53 +303,6 @@ func (p *Page) send(ctx context.Context, r request, body []byte) *answer {
 		}
 	}
 	return a
-}
-
-// preflight asks a server of another origin whether a request may be made.
-func (p *Page) preflight(ctx context.Context, u, method string, headers []string, from string, cookies bool) error {
-	h := http.Header{}
-	h.Set("Origin", from)
-	h.Set("Access-Control-Request-Method", method)
-	if len(headers) > 0 {
-		h.Set("Access-Control-Request-Headers", strings.Join(headers, ","))
-	}
-	resp, err := p.client.Open(ctx, fetch.Request{URL: u, Method: "OPTIONS", Referer: p.doc.URL, Accept: "*/*", Header: h, NoCookies: true})
-	if err != nil {
-		return err
-	}
-	resp.Body.Close()
-	if resp.Status < 200 || resp.Status > 299 || !allowed(resp.Header, from, cookies) {
-		return fmt.Errorf("%s does not allow requests from %s (CORS)", origin(u), from)
-	}
-	list := func(k string) map[string]bool {
-		out := map[string]bool{}
-		for _, v := range strings.Split(resp.Header.Get(k), ",") {
-			out[strings.ToLower(strings.TrimSpace(v))] = true
-		}
-		return out
-	}
-	methods, names := list("Access-Control-Allow-Methods"), list("Access-Control-Allow-Headers")
-	if method != "GET" && method != "HEAD" && method != "POST" && !methods[strings.ToLower(method)] && !(methods["*"] && !cookies) {
-		return fmt.Errorf("%s does not allow %s requests from %s (CORS)", origin(u), method, from)
-	}
-	for _, k := range headers {
-		if !names[k] && !(names["*"] && !cookies) {
-			return fmt.Errorf("%s does not allow the header %s from %s (CORS)", origin(u), k, from)
-		}
-	}
-	return nil
-}
-
-// allowed reports whether the headers of an answer let from read it.
-func allowed(h http.Header, from string, cookies bool) bool {
-	o := strings.TrimSpace(h.Get("Access-Control-Allow-Origin"))
-	if o == "*" {
-		return !cookies
-	}
-	if o != from {
-		return false
-	}
-	return !cookies || strings.EqualFold(strings.TrimSpace(h.Get("Access-Control-Allow-Credentials")), "true")
 }
 
 // origin returns the origin of a URL, as scheme://host:port, "null" for
@@ -355,4 +321,31 @@ func origin(s string) string {
 		host += ":" + port
 	}
 	return scheme + "://" + host
+}
+
+// latin1Bytes turns a byte string of JavaScript, whose characters are
+// bytes, into the bytes.
+func latin1Bytes(s string) string {
+	b := make([]byte, 0, len(s))
+	for _, r := range s {
+		if r > 0xff {
+			r = '?'
+		}
+		b = append(b, byte(r))
+	}
+	return string(b)
+}
+
+// latin1String turns bytes into a byte string of JavaScript.
+func latin1String(s string) string {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= 0x80 {
+			r := make([]rune, len(s))
+			for j := 0; j < len(s); j++ {
+				r[j] = rune(s[j])
+			}
+			return string(r)
+		}
+	}
+	return s
 }

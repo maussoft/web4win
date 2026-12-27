@@ -2,7 +2,6 @@ package script
 
 import (
 	"context"
-	"io"
 	"math"
 	"net/http"
 	"sync"
@@ -41,15 +40,10 @@ type layoutHost struct {
 	sx, sy float64
 }
 
-func newLayoutHost(base string, c *fetch.Client, doc *engine.Document) *layoutHost {
+func newLayoutHost(c *fetch.Client, doc *engine.Document) *layoutHost {
 	wptAhemOnce.Do(func() {
-		r, err := http.Get(base + "/fonts/Ahem.ttf")
-		if err != nil {
-			return
-		}
-		defer r.Body.Close()
-		b, err := io.ReadAll(r.Body)
-		if err != nil || r.StatusCode != http.StatusOK {
+		r, b, err := c.Get(context.Background(), fetch.Origin(doc.URL)+"/fonts/Ahem.ttf", "", "*/*", 1<<20)
+		if err != nil || r.Status != http.StatusOK {
 			return
 		}
 		wptAhem, _ = opentype.Parse(b)

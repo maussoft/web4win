@@ -1,0 +1,100 @@
+# The testharness.js tests of xhr in the Web Platform Tests that fail, see runWPT.
+xhr/abort-after-stop.window.html: XMLHttpRequest: abort event should fire when stop() method is used
+xhr/abort-during-navigation.window.html: XHR should not fire abort or error events when cancelled by navigation
+xhr/access-control-basic-allow-access-control-origin-header-data-url.htm
+xhr/access-control-sandboxed-iframe-denied-without-wildcard.htm: Sandboxed iframe is denied CORS access to server that allows parent origin
+xhr/access-control-sandboxed-iframe-denied.htm: Sandboxed iframe is denied access to path
+xhr/blob-range.any.html: A simple blob range request.
+xhr/blob-range.any.html: A blob range request with no type.
+xhr/blob-range.any.html: A blob range request with no end.
+xhr/blob-range.any.html: A blob range request with no start.
+xhr/blob-range.any.html: A simple blob range request with whitespace.
+xhr/blob-range.any.html: Blob content with short content and a large range end
+xhr/blob-range.any.html: Blob content with short content and a range end matching content length
+xhr/blob-range.any.html: Blob range with whitespace before and after hyphen
+xhr/blob-range.any.html: Blob range with whitespace after hyphen
+xhr/blob-range.any.html: Blob range with whitespace around equals sign
+xhr/close-worker-with-xhr-in-progress.html: Terminating a worker with a XHR in progress doesn't crash
+xhr/data-uri.htm
+xhr/formdata/constructor-formelement.html: test that FormData is correctly constructed from the form data set
+xhr/formdata/constructor-submitter-coordinate.html: The constructed FormData object should contain correct entries for Image Button submitter's dispatched coordinate
+xhr/formdata/submitter-coordinate-value.html
+xhr/getallresponseheaders-after-reuse.html: getAllResponseHeaders() must not return the previous response's headers
+xhr/getallresponseheaders.htm
+xhr/getresponseheader-server-date.htm: XMLHttpRequest: getResponseHeader() server and date
+xhr/getresponseheader.any.html
+xhr/idlharness.any.html: idl_test setup
+xhr/json.any.html
+xhr/open-url-encoding.htm
+xhr/open-url-javascript-window-2.htm
+xhr/open-url-javascript-window.htm
+xhr/open-url-multi-window-2.htm: XMLHttpRequest: open() resolving URLs (multi-Window; 2; evil)
+xhr/open-url-multi-window-3.htm: XMLHttpRequest: open() resolving URLs (multi-Window; 3; evil)
+xhr/open-url-multi-window-4.htm
+xhr/open-url-multi-window-5.htm
+xhr/open-url-multi-window-6.htm
+xhr/open-url-multi-window.htm: XMLHttpRequest: open() resolving URLs (multi-Window; 1)
+xhr/open-url-redirected-sharedworker-origin.htm
+xhr/open-url-redirected-worker-origin.htm
+xhr/open-url-worker-origin.htm
+xhr/open-url-worker-simple.htm
+xhr/overridemimetype-edge-cases.window.html: overrideMimeType() is not reset by open(), basic
+xhr/overridemimetype-edge-cases.window.html: overrideMimeType() is not reset by open()
+xhr/overridemimetype-unsent-state-force-shiftjis.any.html: XMLHttpRequest: overrideMimeType() in unsent state, enforcing Shift-JIS encoding
+xhr/progress-events-response-data-gzip.htm: XMLHttpRequest: progress events and GZIP encoding
+xhr/progressevent-constructor.any.html: ECMAScript value conversion test.
+xhr/progressevent-interface.html: The ProgressEvent interface
+xhr/progressevent-interface.html: The ProgressEvent interface 1
+xhr/progressevent-interface.html: The ProgressEvent interface 2
+xhr/progressevent-interface.html: The ProgressEvent interface 3
+xhr/progressevent-interface.html: Interface objects properties should not be Enumerable
+xhr/response-data-blob.htm: XMLHttpRequest: The response attribute: Blob data
+xhr/response-data-progress.htm
+xhr/responseType-document-in-worker.html
+xhr/responseXML-unavailable-in-worker.html
+xhr/responsedocument-decoding.htm: XMLHttpRequest: response document decoding (application/xml %3C%3Fxml%20version%3D'1.0'%20encoding%3D'windows-1252'%3F%3E%3Cx%3E%e6%a9%9f%3C%2Fx%3E)
+xhr/responsedocument-decoding.htm: XMLHttpRequest: response document decoding (text/html %3C!doctype%20html%3E%3Cmeta%20charset%3Dwindows-1252%3E%3Cx%3E%e6%a9%9f%3C%2Fx%3E)
+xhr/send-after-setting-document-domain.htm
+xhr/send-blob-with-no-mime-type.html: Synchronous blob loading with invalid mime type [POST]
+xhr/send-blob-with-no-mime-type.html: Asynchronous blob loading with invalid mime type [POST]
+xhr/send-blob-with-no-mime-type.html: Synchronous blob loading with invalid mime type [PUT]
+xhr/send-blob-with-no-mime-type.html: Asynchronous blob loading with invalid mime type [PUT]
+xhr/send-data-es-object.any.html
+xhr/send-data-isolation.html: Modifying an ArrayBuffer after send() does not affect the sent data
+xhr/send-data-sharedarraybuffer.any.html
+xhr/send-data-unexpected-tostring.htm: send() called from data stringification
+xhr/send-entity-body-document-bogus.htm: Serializing documents through XMLHttpRequest: '<test:test/>'
+xhr/send-entity-body-document-bogus.htm: Serializing documents through XMLHttpRequest: '<test:test test:test="gee"/>'
+xhr/send-entity-body-document-bogus.htm: Serializing documents through XMLHttpRequest: '<test:test test:test="gee" x="�"/>'
+xhr/send-no-response-event-order.htm: XMLHttpRequest: The send() method: event order when there is no response entity body
+xhr/setrequestheader-combining.window.html: setRequestHeader() combining header values
+xhr/setrequestheader-header-allowed.htm: XMLHttpRequest: setRequestHeader() - headers that are allowed (Status-URI)
+xhr/setrequestheader-header-forbidden.htm: XMLHttpRequest: setRequestHeader() - headers that are forbidden 1
+xhr/setrequestheader-open-setrequestheader.htm: XMLHttpRequest: setRequestHeader() and open()
+xhr/status.h2.window.html
+xhr/sync-no-timeout.any.html
+xhr/sync-xhr-supported-by-permissions-policy.tentative.html: document.permissionsPolicy.features should advertise sync-xhr.
+xhr/template-element.html: XMLHttpRequest: template element parsing
+xhr/xmlhttprequest-eventtarget.htm: XMLHttpRequest: implements EventTarget
+xhr/xmlhttprequest-sync-default-permissions-policy.tentative.sub.html
+xhr/xmlhttprequest-sync-not-hang-scriptloader.html
+xhr/xmlhttprequest-timeout-overrides.html?timeout overrides load after a delay: Timeout test: timeout overrides load after a delay, original timeout at 5000, reset at 1000 to 2000
+xhr/xmlhttprequest-timeout-overridesexpires.html?timeout set to expired value before load fires: Timeout test: timeout set to expired value before load fires, original timeout at 5000, reset at 2000 to 1100
+xhr/xmlhttprequest-timeout-worker-aborted.html?only open()ed, not aborted
+xhr/xmlhttprequest-timeout-worker-aborted.html?aborted immediately after send()
+xhr/xmlhttprequest-timeout-worker-aborted.html?call abort() after TIME_NORMAL_LOAD
+xhr/xmlhttprequest-timeout-worker-overrides.html?timeout disabled after initially set
+xhr/xmlhttprequest-timeout-worker-overrides.html?timeout overrides load after a delay
+xhr/xmlhttprequest-timeout-worker-overrides.html?timeout enabled after initially disabled
+xhr/xmlhttprequest-timeout-worker-overridesexpires.html?timeout set to expiring value after load fires
+xhr/xmlhttprequest-timeout-worker-overridesexpires.html?timeout set to expired value before load fires
+xhr/xmlhttprequest-timeout-worker-overridesexpires.html?timeout set to non-expiring value after timeout fires
+xhr/xmlhttprequest-timeout-worker-simple.html?no time out scheduled, load fires normally
+xhr/xmlhttprequest-timeout-worker-simple.html?load fires normally
+xhr/xmlhttprequest-timeout-worker-simple.html?timeout hit before load
+xhr/xmlhttprequest-timeout-worker-synconworker.html?no time out scheduled, load fires normally
+xhr/xmlhttprequest-timeout-worker-synconworker.html?load fires normally
+xhr/xmlhttprequest-timeout-worker-synconworker.html?timeout hit before load
+xhr/xmlhttprequest-timeout-worker-twice.html?load fires normally with no timeout set, twice
+xhr/xmlhttprequest-timeout-worker-twice.html?load fires normally with same timeout set twice
+xhr/xmlhttprequest-timeout-worker-twice.html?timeout fires normally with same timeout set twice

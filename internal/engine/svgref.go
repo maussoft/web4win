@@ -409,9 +409,10 @@ func (p *painter) svgRef(u string) (n, root *html.Node) {
 	if p.sameDoc(u) {
 		return elementByID(d.Root, id), d.Root
 	}
-	img := d.Images[u]
+	k := d.svgRefKey(u)
+	img := d.Images[k]
 	if img == nil {
-		d.wantImage(u)
+		d.wantImage(k)
 		return nil, nil
 	}
 	si, ok := img.(*svg.Image)
