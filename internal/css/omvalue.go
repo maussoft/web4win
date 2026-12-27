@@ -296,6 +296,23 @@ func normalizeFamilies(s string) string {
 	return strings.Join(parts, ", ")
 }
 
+// IsIdent reports whether s, without escapes, is an identifier.
+func IsIdent(s string) bool {
+	if s == "" || s == "-" {
+		return false
+	}
+	t := strings.TrimPrefix(s, "-")
+	if t != "" && (t[0] >= '0' && t[0] <= '9') {
+		return false
+	}
+	for _, r := range s {
+		if !isIdentRune(r) {
+			return false
+		}
+	}
+	return true
+}
+
 // isASCIIIdentStart tells whether r starts an identifier.
 func isIdentRune(r rune) bool {
 	return r >= 0x80 || r == '-' || r == '_' || r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z'

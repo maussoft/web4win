@@ -51,7 +51,26 @@ func (d *Document) ComputedStyle(n *html.Node, pseudo string) *ComputedStyle {
 	case "placeholder":
 		have = ns.placeholder
 	default:
-		return nil
+		// Another pseudo-element, by the name its selectors have.
+		name, arg, fn := strings.Cut(pseudo, "(")
+		if fn {
+			arg = css.Unescape(strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(arg), ")")))
+			switch name {
+			case "highlight", "view-transition-group", "view-transition-image-pair", "view-transition-old", "view-transition-new":
+				if arg == "" || !css.IsIdent(arg) {
+					return nil
+				}
+			case "picker":
+				if arg != "select" {
+					return nil
+				}
+			default:
+				return nil
+			}
+		} else if !pseudoElements[name] || strings.HasPrefix(name, "-") {
+			return nil
+		}
+		pseudo = name
 	}
 	if have != nil {
 		return &ComputedStyle{have, pseudo}
