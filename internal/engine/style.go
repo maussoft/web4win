@@ -107,6 +107,8 @@ type Style struct {
 	BoxSizing     string
 	Overflow      string
 	Visibility    string
+	// PointerEvents is pointer-events, "" for auto: none takes no hits.
+	PointerEvents string
 	ZIndex        int
 	ZAuto         bool
 	Opacity       float64
@@ -355,6 +357,7 @@ func (s *Style) inherit() *Style {
 	c.CaptionBottom = s.CaptionBottom
 	c.ListType, c.ListPos, c.ListImage, c.ListGradient, c.ListRes = s.ListType, s.ListPos, s.ListImage, s.ListGradient, s.ListRes
 	c.Visibility, c.BorderCollapse, c.BorderSpacing, c.Cursor = s.Visibility, s.BorderCollapse, s.BorderSpacing, s.Cursor
+	c.PointerEvents = s.PointerEvents
 	c.Pixelated, c.NoOrient = s.Pixelated, s.NoOrient
 	c.BorderSpacingV = s.BorderSpacingV
 	c.Vars, c.DecoAll, c.WordBreak, c.Hyphens = s.Vars, s.DecoAll, s.WordBreak, s.Hyphens
@@ -1482,6 +1485,13 @@ func (s *Style) set(prop, v string, parent *Style, baseURL string) {
 	case "visibility":
 		if lv == "visible" || lv == "hidden" || lv == "collapse" {
 			s.Visibility = lv
+		}
+	case "pointer-events":
+		switch lv {
+		case "auto":
+			s.PointerEvents = ""
+		case "none", "visiblepainted", "visiblefill", "visiblestroke", "visible", "painted", "fill", "stroke", "all", "bounding-box":
+			s.PointerEvents = lv
 		}
 	case "z-index":
 		if lv == "auto" {
@@ -3346,6 +3356,8 @@ func (s *Style) copyProp(prop string, p *Style) {
 		s.TextIndent, s.IndentHanging, s.IndentEach = p.TextIndent, p.IndentHanging, p.IndentEach
 	case "visibility":
 		s.Visibility = p.Visibility
+	case "pointer-events":
+		s.PointerEvents = p.PointerEvents
 	case "overflow", "overflow-x", "overflow-y", "overflow-clip-margin":
 		s.Overflow, s.OvClip = p.Overflow, p.OvClip
 	case "scroll-marker-group":
@@ -3521,7 +3533,7 @@ var inheritedProps = map[string]bool{
 	"word-spacing": true, "ruby-position": true, "ruby-align": true, "ruby-overhang": true, "text-emphasis-style": true, "-webkit-text-emphasis-style": true,
 	"text-emphasis-color": true, "-webkit-text-emphasis-color": true, "accent-color": true, "text-emphasis-position": true, "-webkit-text-emphasis-position": true,
 	"text-emphasis": true, "-webkit-text-emphasis": true, "list-style": true, "list-style-type": true, "list-style-position": true,
-	"list-style-image": true, "visibility": true, "border-collapse": true, "border-spacing": true,
+	"list-style-image": true, "visibility": true, "pointer-events": true, "border-collapse": true, "border-spacing": true,
 	"cursor": true, "quotes": true, "direction": true, "color-scheme": true, "word-break": true, "overflow-wrap": true,
 	"word-wrap": true, "white-space-collapse": true, "text-wrap": true, "text-wrap-mode": true,
 	"text-wrap-style": true, "word-space-transform": true, "hanging-punctuation": true, "text-autospace": true, "text-spacing-trim": true, "text-spacing": true, "text-box-edge": true, "text-autospace-size": true, "math-style": true, "math-depth": true, "writing-mode": true, "text-orientation": true, "text-combine-upright": true, "text-justify": true, "tab-size": true, "-moz-tab-size": true, "line-break": true, "hyphens": true,

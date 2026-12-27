@@ -148,6 +148,9 @@ type plane3D struct {
 	links         []Link
 	controls      []Control
 	right, bottom float64 // how far it reaches
+	// The elements placed in it, see placeElement: from elems on, up to
+	// elemsEnd.
+	elems, elemsEnd int
 }
 
 // collect keeps what is painted, up to the call of the function that it
@@ -163,9 +166,11 @@ func (p *painter) collect(m matrix4, b *Box) func() plane3D {
 	p.curT, p.segStart, p.segLinks = nil, 0, 0
 	p.collected = b
 	p.planes++
+	elems := len(p.page.elems)
 	return func() plane3D {
 		p.planes--
-		pl := plane3D{m: m, box: b, ops: sub, links: p.page.Links, controls: p.page.Controls, right: p.extX, bottom: p.extY}
+		pl := plane3D{m: m, box: b, ops: sub, links: p.page.Links, controls: p.page.Controls, right: p.extX, bottom: p.extY,
+			elems: elems, elemsEnd: len(p.page.elems)}
 		p.ops, p.clips, p.extX, p.extY = ops, clips, extX, extY
 		p.page.Links, p.page.Controls = links, controls
 		p.sharp, p.curT, p.segStart, p.segLinks = sharp, curT, start, startL
@@ -236,6 +241,20 @@ func (p *painter) place(pl plane3D) {
 	for _, l := range pl.links {
 		l.R = bounds(l.R)
 		p.page.Links = append(p.page.Links, l)
+	}
+	for i := pl.elems; i < pl.elemsEnd && i < len(p.page.elems); i++ {
+		e := &p.page.elems[i]
+		if e.raw == nil {
+			e.raw = slices.Clone(e.frags)
+		}
+		e.r = bounds(e.r)
+		for j := range e.frags {
+			e.frags[j] = bounds(e.frags[j])
+		}
+		if e.clip != nil {
+			c := bounds(*e.clip)
+			e.clip = &c
+		}
 	}
 	k := math.Sqrt(math.Abs(t[0]*t[3] - t[1]*t[2]))
 	for _, c := range pl.controls {

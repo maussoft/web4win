@@ -1797,6 +1797,14 @@
     get delegatesFocus() {
       return !!(shadowOptions.get(this) || {}).delegatesFocus;
     }
+    elementFromPoint(x, y) {
+      needArgs(arguments, 2);
+      return elementsAt(this, x, y)[0] || null;
+    }
+    elementsFromPoint(x, y) {
+      needArgs(arguments, 2);
+      return elementsAt(this, x, y);
+    }
     get slotAssignment() {
       return (shadowOptions.get(this) || {}).slotAssignment || 'named';
     }
@@ -2498,16 +2506,9 @@
   };
   // containsAbsolute tells whether element a is the containing block of
   // absolutely positioned boxes by a style other than position.
-  const containsAbsolute = (a) => {
-    const t = cssOf(a, 'transform'), f = cssOf(a, 'filter'), p = cssOf(a, 'perspective'), c = cssOf(a, 'contain');
-    const w = cssOf(a, 'will-change'), ct = cssOf(a, 'container-type');
-    return (t && t !== 'none') || (f && f !== 'none') || (p && p !== 'none') || /layout|paint|strict|content/.test(c) ||
-      /transform|perspective|filter|position/.test(w) || (cssOf(a, 'translate') || 'none') !== 'none' ||
-      (cssOf(a, 'rotate') || 'none') !== 'none' || (cssOf(a, 'scale') || 'none') !== 'none' ||
-      (ct !== '' && ct !== 'normal' && false);
-  };
+  const containsAbsolute = (a) => N.containsFixed(a[H]);
   const offsetParentOf = (el) => {
-    if (el.ownerDocument !== document || !geo(el) || el === rootOfDoc(el) || isBodyEl(el)) return null;
+    if (el.ownerDocument !== document || !geo(el) || el === rootOfDoc(el) || isHTML(el, 'body')) return null;
     const fixed = cssOf(el, 'position') === 'fixed';
     const statik = cssOf(el, 'position') === 'static';
     for (let a = flatParent(el); a && a.nodeType === 1; a = flatParent(a)) {
@@ -2523,17 +2524,44 @@
     }
     return null;
   };
+  // rawRect is the box around the fragments of an element without the
+  // transforms they are in.
+  const rawRect = (b) => boundingRect({ f: b.w, r: b.r });
+  // zoomOf is the effective zoom of element el, which the offset, client
+  // and scroll sizes are divided by.
+  const zoomOf = (el) => {
+    let z = 1;
+    for (let a = el; a && a.nodeType === 1; a = flatParent(a)) z *= N.zoom(a[H]);
+    return z || 1;
+  };
   // offsetOf is offsetLeft (0) or offsetTop (1) of element el.
   const offsetOf = (el, i) => {
     if (isBodyEl(el)) return 0;
     const b = geo(el);
     if (!b) return 0;
-    const at = b.f[0][i];
+    const at = b.w[0][i];
     const p = offsetParentOf(el);
     const pb = p && !(isBodyEl(p) && cssOf(p, 'position') === 'static') ? geo(p) : null;
-    if (!pb) return Math.round(at + viewport()[2 + i]);
-    // From the padding edge of the first box of the offset parent.
-    return Math.round(at - (pb.f[0][i] + pb.b[i === 0 ? 3 : 0]));
+    const z = zoomOf(el);
+    // Where the scroll containers on the way scrolled it to is left out.
+    let scrolled = 0;
+    for (let a = flatParent(el); a && a.nodeType === 1 && a !== p; a = flatParent(a)) {
+      const s = N.boxScroll(a[H]);
+      if (s) scrolled += s[i];
+    }
+    if (p) {
+      const s = N.boxScroll(p[H]);
+      if (s) scrolled += s[i];
+    }
+    if (!pb) return Math.round((at + scrolled + viewport()[2 + i]) / z);
+    // From the padding edge of the first box of the offset parent, the
+    // border edge of an inline one.
+    return Math.round((at + scrolled - (pb.w[0][i] + (pb.i ? 0 : pb.b[i === 0 ? 3 : 0]))) / z);
+  };
+  // offsetSize is offsetWidth (0) or offsetHeight (1) of element el.
+  const offsetSize = (el, i) => {
+    const b = geo(el);
+    return b ? Math.round(rawRect(b)[2 + i] / zoomOf(el)) : 0;
   };
   // clientSize is clientWidth (0) or clientHeight (1) of element el.
   const clientSize = (el, i) => {
@@ -2541,22 +2569,27 @@
     if (el.ownerDocument === document && ((el === rootOfDoc(el) && !quirksOf(el)) || (isBodyEl(el) && quirksOf(el)))) return v[i];
     const b = geo(el);
     if (!b || b.i) return 0;
-    const r = boundingRect(b);
-    return Math.round(i === 0 ? r[2] - b.b[1] - b.b[3] : r[3] - b.b[0] - b.b[2]);
+    const r = rawRect(b);
+    return Math.round((i === 0 ? r[2] - b.b[1] - b.b[3] : r[3] - b.b[0] - b.b[2]) / zoomOf(el));
+  };
+  // clientEdge is clientLeft (0) or clientTop (1) of element el.
+  const clientEdge = (el, i) => {
+    const b = geo(el);
+    return b && !b.i ? Math.round(b.b[i === 0 ? 3 : 0] / zoomOf(el)) : 0;
   };
   // scrollSize is scrollWidth (0) or scrollHeight (1) of element el.
   const scrollSize = (el, i) => {
     if (scrollsViewport(el)) return Math.round(Math.max(viewport()[i], N.pageSize()[i]));
     const b = geo(el);
     if (!b || b.i) return 0;
-    return Math.round(i === 0 ? b.sw : b.sh);
+    return Math.round((i === 0 ? b.sw : b.sh) / zoomOf(el));
   };
   // scrollPos is scrollLeft (0) or scrollTop (1) of element el.
   const scrollPos = (el, i) => {
     if (scrollsViewport(el)) return viewport()[2 + i];
     if (el.ownerDocument === document && el === rootOfDoc(el)) return 0;
     const s = N.boxScroll(el[H]);
-    return s ? s[i] : 0;
+    return s ? s[i] / zoomOf(el) : 0;
   };
   // scrollOptions reads the arguments of scroll, scrollTo and scrollBy:
   // a ScrollToOptions dictionary or x and y, as left and top, either
@@ -2627,8 +2660,9 @@
     if (el.ownerDocument === document && el === rootOfDoc(el)) return;
     const s = N.boxScroll(el[H]);
     if (!s) return;
-    let x = o.left === undefined ? (by ? 0 : s[0]) : finiteOr0(o.left);
-    let y = o.top === undefined ? (by ? 0 : s[1]) : finiteOr0(o.top);
+    const z = zoomOf(el);
+    let x = o.left === undefined ? (by ? 0 : s[0]) : finiteOr0(o.left) * z;
+    let y = o.top === undefined ? (by ? 0 : s[1]) : finiteOr0(o.top) * z;
     if (by) {
       x += s[0];
       y += s[1];
@@ -2720,13 +2754,49 @@
     if (x < 0 || y < 0 || x > v[0] || y > v[1]) return [];
     const out = [];
     for (const e of N.elementsAt(x, y)) {
-      if (cssOf(e, 'pointer-events') === 'none') continue;
       const t = retargetTo(e, scope);
       if (t && t.nodeType === 1 && t.isConnected && out[out.length - 1] !== t && !out.includes(t)) out.push(t);
     }
     const root = doc.documentElement;
-    if (root && !out.includes(root) && scope.nodeType === 9) out.push(root);
+    if (root && !out.includes(root) && scope.nodeType === 9 && cssOf(root, 'pointer-events') !== 'none') out.push(root);
     return out;
+  };
+  // effectiveZoom is the product of the zooms of element el and its
+  // ancestors in the flat tree, 1 when it has no box.
+  const effectiveZoom = (el) => {
+    return geo(el) ? zoomOf(el) : 1;
+  };
+  // checkVisibilityOf is checkVisibility of element el with options o.
+  const checkVisibilityOf = (el, o) => {
+    if (el.ownerDocument !== document || !el.isConnected) return false;
+    // An option of a list box shows with the list box.
+    let shown = el;
+    if (isHTML(el, 'option', 'optgroup')) {
+      for (let a = el; a && a.nodeType === 1; a = a.parentElement) {
+        if (cssOf(a, 'display') === 'none') return false;
+        if (isHTML(a, 'select')) {
+          shown = a;
+          break;
+        }
+      }
+    }
+    if (!geo(shown)) return false;
+    const opacity = o.checkOpacity || o.opacityProperty;
+    for (let a = flatParent(el); a && a.nodeType === 1; a = flatParent(a)) {
+      if (cssOf(a, 'content-visibility') === 'hidden') return false;
+      if (opacity && cssOf(a, 'opacity') === '0') return false;
+      if (o.contentVisibilityAuto && cssOf(a, 'content-visibility') === 'auto') {
+        const b = geo(a), v = viewport();
+        if (!b) return false;
+        // Not relevant to the user: away from the viewport by more than
+        // half of it.
+        const r = b.r;
+        if (r[1] + r[3] < -v[1] / 2 || r[1] > v[1] * 1.5 || r[0] + r[2] < -v[0] / 2 || r[0] > v[0] * 1.5) return false;
+      }
+    }
+    if (opacity && cssOf(el, 'opacity') === '0') return false;
+    if ((o.checkVisibilityCSS || o.visibilityProperty) && cssOf(el, 'visibility') !== 'visible') return false;
+    return true;
   };
   // rangeRects returns the border boxes of the elements that range r
   // selects whose parents it does not select, as arrays. The boxes of
@@ -3222,12 +3292,16 @@
       return clientSize(this, 1);
     }
     get clientTop() {
-      const b = geo(this);
-      return b && !b.i ? Math.round(b.b[0]) : 0;
+      return clientEdge(this, 1);
     }
     get clientLeft() {
-      const b = geo(this);
-      return b && !b.i ? Math.round(b.b[3]) : 0;
+      return clientEdge(this, 0);
+    }
+    get currentCSSZoom() {
+      return effectiveZoom(this);
+    }
+    checkVisibility(options) {
+      return checkVisibilityOf(this, options || {});
     }
     get scrollWidth() {
       return scrollSize(this, 0);
@@ -3396,12 +3470,10 @@
       return offsetOf(this, 0);
     }
     get offsetWidth() {
-      const b = geo(this);
-      return b ? Math.round(b.r[2]) : 0;
+      return offsetSize(this, 0);
     }
     get offsetHeight() {
-      const b = geo(this);
-      return b ? Math.round(b.r[3]) : 0;
+      return offsetSize(this, 1);
     }
     get isContentEditable() {
       return false;
@@ -3606,6 +3678,14 @@
   });
 
   class HTMLImageElement extends HTMLElement {
+    get x() {
+      const b = geo(this);
+      return b ? Math.round(b.w[0][0] + viewport()[2]) : 0;
+    }
+    get y() {
+      const b = geo(this);
+      return b ? Math.round(b.w[0][1] + viewport()[3]) : 0;
+    }
     get complete() {
       return true;
     }

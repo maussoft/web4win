@@ -1875,14 +1875,15 @@ func (p *painter) background(b *Box) {
 	if b.kind == kTable {
 		r = inset(r, b.caps)
 	}
-	// A box with visibility hidden takes no clicks, but is a target.
+	// A box with visibility hidden takes no clicks, but is a target. A
+	// table is where its captions are too.
 	if b.node != nil && b.st.Visibility != "visible" {
-		p.anchor(b.node, b, r)
+		p.anchor(b.node, b, b.borderBox())
 	} else if b.node != nil {
 		if href := p.linkOf[b.node]; href != "" {
 			p.addLink(Link{R: r, URL: href, Node: b.node})
 		}
-		p.anchor(b.node, b, r)
+		p.anchor(b.node, b, b.borderBox())
 		if b.ctl != CtlNone {
 			p.addControl(Control{R: r, Content: Rect{b.x, b.y, b.w, b.h}, Node: b.node, Kind: b.ctl, Fixed: p.fixed,
 				Font: p.l.doc.fontDesc(b.st, p.l.fonts), Start: b.startSide(), Thumb: p.thumb(b)})

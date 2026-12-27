@@ -157,6 +157,14 @@ func (c *ComputedStyle) Value(prop string) string {
 	return ""
 }
 
+// ContainsFixed tells that the element is the containing block of the
+// positioned boxes in it, fixed ones too, by a style other than position:
+// a transform, a filter or containment.
+func (c *ComputedStyle) ContainsFixed() bool { return c.st.containsFixed() }
+
+// Zoom returns the zoom of the element, its own factor.
+func (c *ComputedStyle) Zoom() float64 { return c.st.Zoom }
+
 // Vars returns the names of the custom properties of the style, sorted.
 func (c *ComputedStyle) Vars() []string {
 	var out []string
@@ -586,8 +594,27 @@ var computedProps = map[string]func(s *Style) string{
 		}
 		return s.curColor(s.accentCur, s.Accent)
 	},
-	"pointer-events": func(s *Style) string { return "auto" },
-	"user-select":    func(s *Style) string { return "auto" },
+	"pointer-events": func(s *Style) string {
+		switch s.PointerEvents {
+		case "visiblepainted":
+			return "visiblePainted"
+		case "visiblefill":
+			return "visibleFill"
+		case "visiblestroke":
+			return "visibleStroke"
+		}
+		return orDefault(s.PointerEvents, "auto")
+	},
+	"content-visibility": func(s *Style) string {
+		switch {
+		case s.cvHidden:
+			return "hidden"
+		case s.cvAuto:
+			return "auto"
+		}
+		return "visible"
+	},
+	"user-select": func(s *Style) string { return "auto" },
 	"aspect-ratio": func(s *Style) string {
 		if s.AspectRatio == 0 {
 			return "auto"

@@ -13,7 +13,8 @@ func (p *Page) installGeometry(n *goja.Object) {
 	rect := func(r engine.Rect) goja.Value { return vm.NewArray(r.X, r.Y, r.W, r.H) }
 	sides := func(s [4]float64) goja.Value { return vm.NewArray(s[0], s[1], s[2], s[3]) }
 	// box returns the boxes of an element, in CSS pixels in the viewport:
-	// r around its fragments, f each fragment, b and p its border and
+	// r around its fragments, f each fragment, w each fragment without
+	// the transforms it is in, b and p its border and
 	// padding widths, i whether it is an inline box, sw and sh the size of
 	// its scrolling area; null when it has none.
 	n.Set("box", func(c goja.FunctionCall) goja.Value {
@@ -33,6 +34,7 @@ func (p *Page) installGeometry(n *goja.Object) {
 			o := vm.NewObject()
 			o.Set("r", rect(r))
 			o.Set("f", vm.NewArray(rect(r)))
+			o.Set("w", vm.NewArray(rect(r)))
 			o.Set("b", sides([4]float64{}))
 			o.Set("p", sides([4]float64{}))
 			o.Set("i", false)
@@ -48,9 +50,14 @@ func (p *Page) installGeometry(n *goja.Object) {
 		for i, f := range b.Frags {
 			frags[i] = rect(f)
 		}
+		raw := make([]any, len(b.Raw))
+		for i, f := range b.Raw {
+			raw[i] = rect(f)
+		}
 		o := vm.NewObject()
 		o.Set("r", rect(b.Rect))
 		o.Set("f", vm.NewArray(frags...))
+		o.Set("w", vm.NewArray(raw...))
 		o.Set("b", sides(b.Border))
 		o.Set("p", sides(b.Padding))
 		o.Set("i", b.Inline)

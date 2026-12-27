@@ -233,6 +233,8 @@ type ElementBox struct {
 	// box of each: one for a block, one a line for an inline box.
 	Rect  Rect
 	Frags []Rect
+	// Raw are the Frags without the transforms that they are in.
+	Raw   []Rect
 	Fixed bool
 	// Inline tells that it is a non-replaced inline box, which has no
 	// client area.
@@ -253,6 +255,10 @@ func (e ElementBox) Moved(dx, dy, s float64) ElementBox {
 	e.Frags = slices.Clone(e.Frags)
 	for i, r := range e.Frags {
 		e.Frags[i] = m(r)
+	}
+	e.Raw = slices.Clone(e.Raw)
+	for i, r := range e.Raw {
+		e.Raw[i] = m(r)
 	}
 	for i := range 4 {
 		e.Border[i] /= s
@@ -275,22 +281,40 @@ func (p *Page) ElementBox(n *html.Node) (ElementBox, bool) {
 	if len(eb.Frags) == 0 {
 		eb.Frags = []Rect{e.r}
 	}
+	eb.Raw = slices.Clone(eb.Frags)
+	if e.raw != nil {
+		eb.Raw = slices.Clone(e.raw)
+	}
+	if e.box != nil {
+		// The transforms that only translate moved the boxes in the
+		// layout.
+		var tx, ty float64
+		for k := e.box; k != nil; k = k.parent {
+			dx, dy := translation(k)
+			tx, ty = tx+dx, ty+dy
+		}
+		for i := range eb.Raw {
+			eb.Raw[i] = eb.Raw[i].Translate(-tx, -ty)
+		}
+	}
 	if b := e.box; b != nil {
 		eb.Inline = b.kind == kInline
 		eb.Border, eb.Padding = b.b, b.p
 		if b.cb != nil {
 			eb.Border = *b.cb
 		}
-		if b.kind == kTable {
-			// The client area of a table is its border box, as browsers
-			// have it.
-			eb.Border = [4]float64{}
-		}
 		var at Point
 		if i, ok := p.scrIndex[b]; ok {
 			at = p.scr[i].at
 		}
 		eb.ScrollW, eb.ScrollH = scrollArea(b, at)
+		if b.kind == kTable {
+			// The client area of a table is its border box, as browsers
+			// have it.
+			eb.ScrollW += eb.Border[1] + eb.Border[3]
+			eb.ScrollH += eb.Border[0] + eb.Border[2]
+			eb.Border = [4]float64{}
+		}
 	}
 	return eb, true
 }
@@ -312,9 +336,10 @@ func (p *Page) ElementAt(x, y, sx, sy float64) *html.Node {
 }
 
 // ElementsAt returns the elements painted at a point, the one painted
-// last first, without those whose visibility is not visible; sx, sy is
-// the scroll position.
+// last first, without those that take no hits: visibility not visible,
+// pointer-events none; sx, sy is the scroll position.
 func (p *Page) ElementsAt(x, y, sx, sy float64) []*html.Node {
+	hits := func(r Rect, x, y float64) bool { return r.Contains(x, y) }
 	var out []*html.Node
 	for i := len(p.elems) - 1; i >= 0; i-- {
 		e := &p.elems[i]
@@ -322,12 +347,14 @@ func (p *Page) ElementsAt(x, y, sx, sy float64) []*html.Node {
 		if e.fixed {
 			px, py = x, y
 		}
-		if e.box != nil && e.box.st.Visibility != "visible" || e.clip != nil && !e.clip.Contains(px, py) || !e.r.Contains(px, py) {
+		// Rows and row groups take no hits, as in browsers.
+		if e.box != nil && (e.box.st.Visibility != "visible" || e.box.st.PointerEvents == "none" || e.box.kind == kRow || e.box.kind == kRowGroup) ||
+			e.clip != nil && !hits(*e.clip, px, py) || !hits(e.r, px, py) {
 			continue
 		}
 		in := len(e.frags) <= 1
 		for _, f := range e.frags {
-			if f.Contains(px, py) {
+			if hits(f, px, py) {
 				in = true
 				break
 			}
@@ -345,6 +372,7 @@ type elemRect struct {
 	box   *Box   // its first box, nil in a frame
 	r     Rect   // around frags
 	frags []Rect // where each of its boxes or fragments was painted
+	raw   []Rect // frags without the transforms they are in, when there are
 	fixed bool
 	clip  *Rect // where it shows, in a frame or a box that clips
 }

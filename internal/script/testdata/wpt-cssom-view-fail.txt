@@ -1,9 +1,6 @@
 # The testharness.js tests of css/cssom-view in the Web Platform Tests that fail, see runWPT.
 css/cssom-view/DOMRectList.html: Range getClientRects()
-css/cssom-view/Element-currentCSSZoom.html
-css/cssom-view/checkVisibility.html
 css/cssom-view/client-props-input.html: client* on input / textarea
-css/cssom-view/client-props-zoom.html: Client properties for elements with css zoom 1
 css/cssom-view/client-scroll-props-input.html
 css/cssom-view/cssom-geometryutils-connected-callback.html
 css/cssom-view/cssom-geometryutils-convertPointFromNode.html
@@ -68,7 +65,6 @@ css/cssom-view/cssom-geometryutils-transforms.html: getBoxQuads({relativeTo}) ma
 css/cssom-view/cssom-getBoundingClientRect-003.html
 css/cssom-view/cssom-getBoxQuads-001.html
 css/cssom-view/cssom-getBoxQuads-002.html: CSSOM View - getBoxQuads() returns consistent box for SVG test
-css/cssom-view/cssom-view-img-attributes-001.html
 css/cssom-view/element-scroll-arguments.html: scrollTo with 1 non-dictionary argument
 css/cssom-view/element-scroll-arguments.html: scrollTo with an invalid ScrollToOptions argument
 css/cssom-view/element-scroll-arguments.html: scroll with 1 non-dictionary argument
@@ -83,11 +79,8 @@ css/cssom-view/elementFromPoint-list-001.html: <li>Outside 2</li>
 css/cssom-view/elementFromPoint-list-001.html: <li>Outside 3</li>
 css/cssom-view/elementFromPoint-list-001.html: <li>Image Outside 1</li>
 css/cssom-view/elementFromPoint-list-001.html: <li>Image Outside 2</li>
-css/cssom-view/elementFromPoint-negative-z-index-inline.html: A negative z-index child with pointer-events:none falls through to its stacking context
 css/cssom-view/elementFromPoint-negative-z-index-inline.html: A first-line background stays above negative z-index children
-css/cssom-view/elementFromPoint.html: First element to get mouse events with pointer-events css
 css/cssom-view/elementFromPoint.html: transformed element at x,y
-css/cssom-view/elementFromPoint.html: no hit target at x,y
 css/cssom-view/elementFromPoint.html: Image Maps
 css/cssom-view/elementFromPoint.html: Fieldsets
 css/cssom-view/elementFromPosition.html: test some point of the element: top right corner
@@ -95,16 +88,12 @@ css/cssom-view/elementFromPosition.html: test some point of the element: right l
 css/cssom-view/elementFromPosition.html: test some point of the element: bottom left corner
 css/cssom-view/elementFromPosition.html: test some point of the element: bottom line
 css/cssom-view/elementFromPosition.html: test some point of the element: bottom right corner
-css/cssom-view/elementsFromPoint-iframes.html
+css/cssom-view/elementsFromPoint-iframes.html: elementsFromPoint on inner documents
 css/cssom-view/elementsFromPoint-inline-self-painting.html: elementsFromPoint includes an inline at its own text that follows a position: relative child
-css/cssom-view/elementsFromPoint-shadowroot.html: elementsFromPoint on a shadow root should include elements in that shadow tree
 css/cssom-view/elementsFromPoint-simple.html: elementsFromPoint for each corner of a div that has a pseudo-element
 css/cssom-view/elementsFromPoint-simple.html: elementsFromPoint for each corner of a div that is between another div and its pseudo-element
-css/cssom-view/elementsFromPoint-simple.html: elementsFromPoint for each corner of a div with pointer-events:none
 css/cssom-view/elementsFromPoint-svg-text.html
 css/cssom-view/elementsFromPoint-svg.html
-css/cssom-view/elementsFromPoint-table.html
-css/cssom-view/elementsFromPoint.html: First element to get mouse events with pointer-events css
 css/cssom-view/elementsFromPoint.html: transformed element at x,y
 css/cssom-view/elementsFromPoint.html: no hit target at x,y
 css/cssom-view/getBoundingClientRect-content-visibility-hidden.html: assert_not_equals(rectLeaf.width, 0, "leaf rect width should not be zero")
@@ -122,7 +111,6 @@ css/cssom-view/getBoundingClientRect-shy.html: Range 0-8 should include the hyph
 css/cssom-view/getBoundingClientRect-shy.html: Range 0-8 should include only the first hyphen.
 css/cssom-view/getBoundingClientRect-shy.html: Rendered soft-hyphen should have a width.
 css/cssom-view/getBoundingClientRect-shy.html: Rendered soft-hyphen in a span should have a width.
-css/cssom-view/getBoundingClientRect-zoom.html: getBoundingClientRect for elements with css zoom 4
 css/cssom-view/getClientRects-br-htb-ltr.html: Position of the BR element
 css/cssom-view/getClientRects-br-htb-rtl.html: Position of the BR element
 css/cssom-view/getClientRects-br-vlr-ltr.html: Position of the BR element
@@ -130,50 +118,12 @@ css/cssom-view/getClientRects-br-vlr-rtl.html: Position of the BR element
 css/cssom-view/getClientRects-br-vrl-ltr.html: Position of the BR element
 css/cssom-view/getClientRects-br-vrl-rtl.html: Position of the BR element
 css/cssom-view/getClientRects-inline-with-block-child.html: getClientRects-inline-with-block-child
-css/cssom-view/getClientRects-zoom.html: getBoundingClientRect for elements with css zoom 4
 css/cssom-view/idlharness.html: idl_test setup
-css/cssom-view/image-x-y-zoom.html
 css/cssom-view/inheritance.html
 css/cssom-view/mouseEvent.html: MouseEvent's offsetX/offsetY attributes should be the same value as its pageX/pageY attributes.
 css/cssom-view/negativeMargins.html: cssom-view - elementFromPoint and elementsFromPoint dealing with negative margins
-css/cssom-view/offsetParent-body-and-html.html: The offsetParent of a <body> element which has a previous <body> sibling is also null
-css/cssom-view/offsetParent-body-and-html.html: The offsetParent of a <body> element which is a child of a non-root <html> is also null
-css/cssom-view/offsetParent-body-and-html.html: The offsetParent of a <body> element which is a child of a non-<html> is also null
-css/cssom-view/offsetParent-fixed.html: If the containing block for a fixed positioned element is the nearest ancestor box, the offsetParent should be the nearest ancestor box.
 css/cssom-view/offsetParent_element_test.html: Valid the algorithm rule of offsetParent check step 2
-css/cssom-view/offsetTop-offsetLeft-with-zoom.html
-css/cssom-view/offsetTopLeft-inline-offsetParent.html: direction: rtl; inline box 'position: relative; border: 10px solid; padding: 5px'; in-flow inline-block
-css/cssom-view/offsetTopLeft-inline-offsetParent.html: direction: rtl; inline box 'position: relative; border: 10px solid; padding: 5px'; absolutely positioned box at its static position
-css/cssom-view/offsetTopLeft-inline-offsetParent.html: direction: rtl; inline box 'position: relative; border: 10px solid; padding: 5px'; absolutely positioned box with 'left: 0; top: 0'
-css/cssom-view/offsetTopLeft-inline-offsetParent.html: direction: rtl; inline box 'position: relative; border: 10px solid; padding: 5px'; absolutely positioned box with 'right: 0; bottom: 0'
-css/cssom-view/offsetTopLeft-inline-offsetParent.html: direction: rtl; inline box 'position: relative; border: 10px solid; padding: 5px'; absolutely positioned box with 'left: 0'
-css/cssom-view/offsetTopLeft-inline-offsetParent.html: direction: rtl; inline box 'position: relative; border: 10px solid; padding: 5px'; absolutely positioned box with 'top: 0'
-css/cssom-view/offsetTopLeft-inline-offsetParent.html: direction: ltr; inline box 'position: relative; border: 10px solid; padding: 5px'; in-flow inline-block
-css/cssom-view/offsetTopLeft-inline-offsetParent.html: direction: ltr; inline box 'position: relative; border: 10px solid; padding: 5px'; absolutely positioned box at its static position
-css/cssom-view/offsetTopLeft-inline-offsetParent.html: direction: ltr; inline box 'position: relative; border: 10px solid; padding: 5px'; absolutely positioned box with 'left: 0; top: 0'
-css/cssom-view/offsetTopLeft-inline-offsetParent.html: direction: ltr; inline box 'position: relative; border: 10px solid; padding: 5px'; absolutely positioned box with 'right: 0; bottom: 0'
-css/cssom-view/offsetTopLeft-inline-offsetParent.html: direction: ltr; inline box 'position: relative; border: 10px solid; padding: 5px'; absolutely positioned box with 'left: 0'
-css/cssom-view/offsetTopLeft-inline-offsetParent.html: direction: ltr; inline box 'position: relative; border: 10px solid; padding: 5px'; absolutely positioned box with 'top: 0'
-css/cssom-view/offsetTopLeft-inline-offsetParent.html: writing-mode: vertical-rl; direction: ltr; inline box 'position: relative; border: 10px solid; padding: 5px'; in-flow inline-block
-css/cssom-view/offsetTopLeft-inline-offsetParent.html: writing-mode: vertical-rl; direction: ltr; inline box 'position: relative; border: 10px solid; padding: 5px'; absolutely positioned box at its static position
-css/cssom-view/offsetTopLeft-inline-offsetParent.html: writing-mode: vertical-rl; direction: ltr; inline box 'position: relative; border: 10px solid; padding: 5px'; absolutely positioned box with 'left: 0; top: 0'
-css/cssom-view/offsetTopLeft-inline-offsetParent.html: writing-mode: vertical-rl; direction: ltr; inline box 'position: relative; border: 10px solid; padding: 5px'; absolutely positioned box with 'right: 0; bottom: 0'
-css/cssom-view/offsetTopLeft-inline-offsetParent.html: writing-mode: vertical-rl; direction: ltr; inline box 'position: relative; border: 10px solid; padding: 5px'; absolutely positioned box with 'left: 0'
-css/cssom-view/offsetTopLeft-inline-offsetParent.html: writing-mode: vertical-rl; direction: ltr; inline box 'position: relative; border: 10px solid; padding: 5px'; absolutely positioned box with 'top: 0'
-css/cssom-view/offsetTopLeft-inline-offsetParent.html: writing-mode: vertical-lr; direction: ltr; inline box 'position: relative; border: 10px solid; padding: 5px'; in-flow inline-block
-css/cssom-view/offsetTopLeft-inline-offsetParent.html: writing-mode: vertical-lr; direction: ltr; inline box 'position: relative; border: 10px solid; padding: 5px'; absolutely positioned box at its static position
-css/cssom-view/offsetTopLeft-inline-offsetParent.html: writing-mode: vertical-lr; direction: ltr; inline box 'position: relative; border: 10px solid; padding: 5px'; absolutely positioned box with 'left: 0; top: 0'
-css/cssom-view/offsetTopLeft-inline-offsetParent.html: writing-mode: vertical-lr; direction: ltr; inline box 'position: relative; border: 10px solid; padding: 5px'; absolutely positioned box with 'right: 0; bottom: 0'
-css/cssom-view/offsetTopLeft-inline-offsetParent.html: writing-mode: vertical-lr; direction: ltr; inline box 'position: relative; border: 10px solid; padding: 5px'; absolutely positioned box with 'left: 0'
-css/cssom-view/offsetTopLeft-inline-offsetParent.html: writing-mode: vertical-lr; direction: ltr; inline box 'position: relative; border: 10px solid; padding: 5px'; absolutely positioned box with 'top: 0'
-css/cssom-view/offsetTopLeft-table-caption.html: offset* APIs on tables with captions.
-css/cssom-view/offsetTopLeftInScrollableParent.html: Basic functionality in scrolled parent
-css/cssom-view/offsetTopLeftInScrollableParent.html: Margins on child
-css/cssom-view/offsetTopLeftInScrollableParent.html: Margins on child and parent
-css/cssom-view/offsetTopLeftInScrollableParent.html: Margins on child and parent, border on child
-css/cssom-view/offsetTopLeftInScrollableParent.html: Margins on child and parent, border on child and parent
-css/cssom-view/offsetTopLeftInScrollableParent.html: Margins on child and parent, border on child and parent, padding on child
-css/cssom-view/offsetTopLeftInScrollableParent.html: Margins on child and parent, border on child and parent, padding on child and parent
+css/cssom-view/offsetTop-offsetLeft-with-zoom.html: Verifies that offsetTop and offsetLeft find the right OffsetParent and return values excluding the target zoom
 css/cssom-view/parsing/scroll-behavior-computed.html
 css/cssom-view/parsing/scroll-behavior-valid.html
 css/cssom-view/position-sticky-root-scroller-with-scroll-behavior.html: Sticky elements work with the root (document) scroller
@@ -303,8 +253,6 @@ css/cssom-view/scroll-behavior-subframe-window.html: Aborting an ongoing smooth 
 css/cssom-view/scroll-clamp-after-transform-shrinks-overflow.html: Scroll offset is clamped when a transform animation shrinks scrollable overflow
 css/cssom-view/scroll-position-root-child-ib-split-insertion.html: Root scroll position is preserved when repeatedly inserting and removing an ib-split on the root element
 css/cssom-view/scroll-target-into-view-fragment-in-same-origin-subframe.html
-css/cssom-view/scroll-zoom.html: scroll{Width, Height}
-css/cssom-view/scroll-zoom.html: scroll{Top, Left}
 css/cssom-view/scrollIntoView-container.html: scrollIntoView({container: 'nearest'}) only scrolls nearest scroll container
 css/cssom-view/scrollIntoView-container.html: scrollIntoView({container: 'nearest'}) doesn't propagate to outer frames
 css/cssom-view/scrollIntoView-fixed-outside-of-viewport.html: Element.scrollIntoView doesn't scroll a position:fixed element outside of the layout viewport
@@ -336,27 +284,12 @@ css/cssom-view/scrollingElement.html
 css/cssom-view/scrollintoview-containingblock-chain.html: scrollIntoView should not scroll ancestor overflow:scroll elements that are not containing block ancestors
 css/cssom-view/scrollintoview-zero-height-item.html: scrollIntoView on zero height item
 css/cssom-view/smooth-scroll-in-load-event.html: Smooth scroll in load event handler
-css/cssom-view/smooth-scroll-nonstop.html: noop scrollIntoView doesn't interrupt ongoing smooth scroll.
 css/cssom-view/smooth-scrollIntoView-with-smooth-fragment-scroll.html
 css/cssom-view/subpixel-sizes-and-offsets.tentative.html: clientLeft and clientTop don't round 44.9
 css/cssom-view/subpixel-sizes-and-offsets.tentative.html: clientLeft and clientTop don't round 44.5
 css/cssom-view/subpixel-sizes-and-offsets.tentative.html: clientLeft and clientTop don't round 44.1
-css/cssom-view/table-client-props.html: Basic caption
-css/cssom-view/table-client-props.html: Table and narrower caption
-css/cssom-view/table-client-props.html: Table and wider caption
-css/cssom-view/table-client-props.html: Caption with padding
-css/cssom-view/table-client-props.html: Caption with border
 css/cssom-view/table-client-props.html: Caption with margin
-css/cssom-view/table-client-props.html: Bottom caption
-css/cssom-view/table-offset-props.html: Basic caption
-css/cssom-view/table-offset-props.html: Table and narrower caption
-css/cssom-view/table-offset-props.html: Table and wider caption
-css/cssom-view/table-offset-props.html: Caption with padding
-css/cssom-view/table-offset-props.html: Caption with border
 css/cssom-view/table-offset-props.html: Caption with margin
-css/cssom-view/table-offset-props.html: Bottom caption
-css/cssom-view/table-scroll-props.html: Table with separated border
-css/cssom-view/table-scroll-props.html: Table with collapsed border
 css/cssom-view/window-scroll-arguments.html
 css/cssom-view/window-scroll-promise-interruption.html
 css/cssom-view/window-scroll-promises.html

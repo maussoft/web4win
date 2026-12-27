@@ -160,7 +160,13 @@ func (h *layoutHost) Box(n *html.Node) (engine.ElementBox, bool) {
 }
 
 func (h *layoutHost) ElementsAt(x, y float64) []*html.Node {
-	return h.layout().ElementsAt(x, y, h.sx, h.sy)
+	var out []*html.Node
+	for _, n := range h.layout().ElementsAt(x, y, h.sx, h.sy) {
+		if h.doc.FrameElement(n) == nil {
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
 func (h *layoutHost) PageSize() (w, hh float64) {
