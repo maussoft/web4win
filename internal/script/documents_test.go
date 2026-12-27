@@ -63,9 +63,13 @@ func TestStyleSheets(t *testing.T) {
 		{`try { s[2].cssRules; 'read' } catch (e) { e.name }`, "SecurityError"},
 		{`s[3].cssRules.length`, "0"},
 		{`var rules = s[0].cssRules; rules.length + ' ' + rules[0].selectorText + ' ' + rules[1].type`, "2 p 4"},
-		{`s[0].insertRule('div { color: green }', 1); rules.length + ' ' + s[0].ownerNode.textContent.indexOf('div')`, "3 17"},
-		{`s[0].deleteRule(0); rules.length + ' ' + rules[0].cssText`, "2 div { color: green }"},
+		{`s[0].insertRule('div { color: green }', 1); rules.length + ' ' + s[0].ownerNode.textContent.indexOf('div')`, "3 -1"},
+		{`s[0].deleteRule(0); rules.length + ' ' + rules[0].cssText`, "2 div { color: green; }"},
 		{`try { s[0].insertRule('x {}', 9); 'no error' } catch (e) { e.name }`, "IndexSizeError"},
+		{`var q = document.body.appendChild(document.createElement('p')); getComputedStyle(q).color`, "rgb(0, 0, 0)"},
+		{`s[0].insertRule('p { color: green }', 2); getComputedStyle(q).color`, "rgb(0, 128, 0)"},
+		{`rules[2].style.color = 'blue'; getComputedStyle(q).color`, "rgb(0, 0, 255)"},
+		{`s[0].ownerNode.textContent += ' '; getComputedStyle(q).color + ' ' + document.styleSheets[0].cssRules.length`, "rgb(255, 0, 0) 2"},
 	})
 }
 

@@ -89,6 +89,17 @@ func runWPT(t *testing.T, dir, wptFails string) {
 	runWPTSkip(t, dir, wptFails, nil)
 }
 
+// runWPTSkipping is runWPT, without the tests that use testdriver.js
+// when noDriver is set: they need a driver of the browser for their user
+// input, which the runner does not have.
+func runWPTSkipping(t *testing.T, dir, wptFails string, noDriver bool) {
+	var skip func(path, src string) bool
+	if noDriver {
+		skip = func(_, src string) bool { return wptDriverRe.MatchString(src) }
+	}
+	runWPTSkip(t, dir, wptFails, skip)
+}
+
 // runWPTSkip runs the tests under dir as runWPT does, but not those for
 // which skip, given the path and source of the test file, is true.
 func runWPTSkip(t *testing.T, dir, wptFails string, skip func(path, src string) bool) {
@@ -257,6 +268,7 @@ var (
 	wptVariantRe = regexp.MustCompile(`(?i)<meta\s+name=["']?variant["']?\s+content=["']([^"']*)["']`)
 	wptLongRe    = regexp.MustCompile(`(?i)<meta\s+name=["']?timeout["']?\s+content=["']?long`)
 	wptMetaRe    = regexp.MustCompile(`(?m)^//\s*META:\s*(\w+)=(.*)$`)
+	wptDriverRe  = regexp.MustCompile(`/resources/testdriver\.js`)
 )
 
 // wptScriptTests lists the testharness.js tests under dir: the pages that
@@ -383,6 +395,8 @@ func (tc wptScriptTest) run(srv *wpt.Server) (res *wptResult, err error) {
 	h := &host{queue: make(chan func(), 100000)}
 	p := New(l.Doc, h, c)
 	defer p.Close()
+	// The tests that run side by side have a localStorage each.
+	p.storagePart = tc.path
 	done := make(chan string, 1)
 	p.vm.Set("__wptDone", func(s string) {
 		select {
@@ -425,6 +439,12 @@ func (tc wptScriptTest) run(srv *wpt.Server) (res *wptResult, err error) {
 func wptHook(root string) func(w http.ResponseWriter, r *http.Request) bool {
 	return func(w http.ResponseWriter, r *http.Request) bool {
 		p := pathpkg.Clean("/" + r.URL.Path)
+		if p == "/resources/WebIDLParser.js" {
+			// An alias of the server of the test suite.
+			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+			http.ServeFile(w, r, filepath.Join(root, "resources", "webidl2", "lib", "webidl2.js"))
+			return true
+		}
 		if p == "/resources/testharnessreport.js" {
 			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 			io.WriteString(w, wptReport)
@@ -483,6 +503,10 @@ var wptPy = map[string]http.HandlerFunc{
 	"/encoding/resources/text-html-meta-charset.py": func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
 		fmt.Fprintf(w, "<meta charset=\"%s\">hello encoding", r.URL.Query().Get("label"))
+	},
+	"/dom/nodes/encoding.py": func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		fmt.Fprintf(w, "<!doctype html><meta charset=\"%s\">", htmlEscape(r.URL.Query().Get("label")))
 	},
 	"/encoding/resources/text-plain-charset.py": func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain;charset="+r.URL.Query().Get("label"))

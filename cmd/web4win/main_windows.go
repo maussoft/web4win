@@ -44,5 +44,12 @@ func main() {
 		}
 	}()
 
-	diag.Exit(ui.Run(version, strings.Join(os.Args[1:], " ")))
+	// The page to open. "--demo" shows the start page and keeps nothing, for
+	// screenshots.
+	start := strings.Join(os.Args[1:], " ")
+	demo := start == "--demo" || start == "/demo"
+	if demo {
+		start = ""
+	}
+	diag.Exit(ui.Run(version, start, demo))
 }

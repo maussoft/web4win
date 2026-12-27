@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/maussoft/web4win/internal/htmlparse"
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 )
@@ -17,7 +18,7 @@ import (
 // otherwise. The target of a processing instruction is its one attribute.
 const (
 	CDATAMark = "#cdata-section"
-	PIMark    = "#processing-instruction"
+	PIMark    = htmlparse.PINamespace
 )
 
 const (

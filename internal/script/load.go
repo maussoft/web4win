@@ -35,6 +35,10 @@ type scriptJob struct {
 // at the same time, then tells the page it is loaded. The deferred ones
 // run after the others.
 func (p *Page) Start() {
+	if p.reparse() {
+		p.startParsing()
+		return
+	}
 	var now, later, async []*scriptJob
 	var walk func(n *html.Node)
 	walk = func(n *html.Node) {
@@ -215,6 +219,11 @@ func (p *Page) execute(j *scriptJob) {
 	}
 	old := p.current
 	p.current = j.n
+	if j.src != "" {
+		// What an external script writes does not open the document.
+		p.ignoreWrites[p.doc.Root]++
+		defer func() { p.ignoreWrites[p.doc.Root]-- }()
+	}
 	p.run("script "+name, func() error {
 		prog, err := compileScript(name, j.code, base)
 		if err != nil {
@@ -224,7 +233,6 @@ func (p *Page) execute(j *scriptJob) {
 		return err
 	})
 	p.current = old
-	p.insertWritten(j.n)
 	if j.src != "" {
 		p.Dispatch(j.n, "load", nil)
 	}
@@ -249,6 +257,9 @@ func compileScript(name, code, base string) (*goja.Program, error) {
 
 // inserted runs a script element that a script put in the document.
 func (p *Page) inserted(n *html.Node) {
+	if p.parserScripts[n] {
+		return // the parser runs it, at its end tag
+	}
 	j := p.job(n, true)
 	if j == nil {
 		return
@@ -258,64 +269,6 @@ func (p *Page) inserted(n *html.Node) {
 		return
 	}
 	p.load(j, func() { p.execute(j) })
-}
-
-// write is document.write: while a script of the page runs, the markup goes
-// after it; later it goes at the end of the body.
-func (p *Page) write(s string) {
-	if p.current != nil && p.current.Parent != nil {
-		p.written[p.current] += s
-		return
-	}
-	body := p.body()
-	if body == nil {
-		return
-	}
-	kids := p.parseFragment(s, body)
-	for _, k := range kids {
-		p.insertChild(body, k, nil)
-	}
-	p.changed()
-	p.adopted(kids)
-}
-
-// insertWritten puts what a script wrote after it.
-func (p *Page) insertWritten(n *html.Node) {
-	s, ok := p.written[n]
-	if !ok {
-		return
-	}
-	delete(p.written, n)
-	if n.Parent == nil {
-		return
-	}
-	parent, next := n.Parent, n.NextSibling
-	if parent.Type == html.ElementNode && parent.DataAtom == atom.Head && parent.Namespace == "" {
-		// The body starts here: what may be in the head stays after the
-		// script, the rest goes at the start of the body.
-		body := p.body()
-		var first *html.Node
-		if body != nil {
-			first = body.FirstChild
-		}
-		kids := p.parseFragment(s, body)
-		for _, k := range kids {
-			if k.Type == html.ElementNode && headElement(k.DataAtom) || body == nil {
-				p.insertChild(parent, k, next)
-			} else if k.Type != html.TextNode || strings.TrimSpace(k.Data) != "" || first != nil {
-				p.insertChild(body, k, first)
-			}
-		}
-		p.changed()
-		p.adopted(kids)
-		return
-	}
-	kids := p.parseFragment(s, parent)
-	for _, k := range kids {
-		p.insertChild(parent, k, next)
-	}
-	p.changed()
-	p.adopted(kids)
 }
 
 func headElement(a atom.Atom) bool {

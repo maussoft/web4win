@@ -1,0 +1,82 @@
+# The testharness.js tests of html/webappapis/dynamic-markup-insertion in the Web Platform Tests that fail, see runWPT.
+html/webappapis/dynamic-markup-insertion/closing-the-input-stream/document-close-with-pending-script.html
+html/webappapis/dynamic-markup-insertion/closing-the-input-stream/load-event-after-location-set-during-write.window.html: Setting location from document.write() call should not trigger load event until that load completes
+html/webappapis/dynamic-markup-insertion/document-write/047.html
+html/webappapis/dynamic-markup-insertion/document-write/contentType.window.html: document.write(): video document
+html/webappapis/dynamic-markup-insertion/document-write/module-delayed.html
+html/webappapis/dynamic-markup-insertion/document-write/module-dynamic-import.html
+html/webappapis/dynamic-markup-insertion/document-write/module-static-import-delayed.html
+html/webappapis/dynamic-markup-insertion/document-write/module-static-import.html: document.write in an imported module
+html/webappapis/dynamic-markup-insertion/document-write/module-tla-delayed.html
+html/webappapis/dynamic-markup-insertion/document-write/module-tla-immediate-promise.html
+html/webappapis/dynamic-markup-insertion/document-write/module-tla-import.html
+html/webappapis/dynamic-markup-insertion/document-write/write-active-document.html
+html/webappapis/dynamic-markup-insertion/html-unsafe-methods/Document-parseHTMLUnsafe-url-base-pushstate.html
+html/webappapis/dynamic-markup-insertion/html-unsafe-methods/Document-parseHTMLUnsafe-url-base.html
+html/webappapis/dynamic-markup-insertion/html-unsafe-methods/Document-parseHTMLUnsafe-url-pushstate.html
+html/webappapis/dynamic-markup-insertion/html-unsafe-methods/Document-parseHTMLUnsafe-url.html
+html/webappapis/dynamic-markup-insertion/html-unsafe-methods/setHTMLUnsafe-CEReactions.html: ShadowRoot.setHTMLUnsafe should trigger custom element reactions.
+html/webappapis/dynamic-markup-insertion/html-unsafe-methods/setHTMLUnsafe-runScripts.html: Element: sanitizer can remove scripts, which would override runScripts=true.
+html/webappapis/dynamic-markup-insertion/html-unsafe-methods/setHTMLUnsafe-runScripts.html: Element: runScripts is ignored when not "Unsafe" (setHTML).
+html/webappapis/dynamic-markup-insertion/html-unsafe-methods/setHTMLUnsafe-runScripts.html: ShadowRoot: setHTMLUnsafe with runScripts & no shadowdom.
+html/webappapis/dynamic-markup-insertion/html-unsafe-methods/setHTMLUnsafe-runScripts.html: ShadowRoot: setHTMLUnsafe with runScripts=false & no shadowdom.
+html/webappapis/dynamic-markup-insertion/html-unsafe-methods/setHTMLUnsafe-runScripts.html: ShadowRoot: setHTMLUnsafe without runScripts & no shadowdom.
+html/webappapis/dynamic-markup-insertion/html-unsafe-methods/setHTMLUnsafe-runScripts.html: ShadowRoot: setHTMLUnsafe with script inside declarative shadow DOM.
+html/webappapis/dynamic-markup-insertion/html-unsafe-methods/setHTMLUnsafe-runScripts.html: ShadowRoot: setHTMLUnsafe with external script.
+html/webappapis/dynamic-markup-insertion/html-unsafe-methods/setHTMLUnsafe-runScripts.html: ShadowRoot: setHTMLUnsafe with external async script.
+html/webappapis/dynamic-markup-insertion/html-unsafe-methods/setHTMLUnsafe-runScripts.html: ShadowRoot: setHTMLUnsafe with external defer script.
+html/webappapis/dynamic-markup-insertion/html-unsafe-methods/setHTMLUnsafe-runScripts.html: ShadowRoot: setHTMLUnsafe script cannot observe intermediate state.
+html/webappapis/dynamic-markup-insertion/html-unsafe-methods/setHTMLUnsafe-runScripts.html: ShadowRoot: setHTMLUnsafe script can remove subsequent scripts and prevent them from running.
+html/webappapis/dynamic-markup-insertion/html-unsafe-methods/setHTMLUnsafe-runScripts.html: ShadowRoot: setHTMLUnsafe script cannot observe intermediate style.
+html/webappapis/dynamic-markup-insertion/html-unsafe-methods/setHTMLUnsafe-runScripts.html: ShadowRoot: sanitizer can remove scripts, which would override runScripts=true.
+html/webappapis/dynamic-markup-insertion/html-unsafe-methods/setHTMLUnsafe-runScripts.html: ShadowRoot: runScripts is ignored when not "Unsafe" (setHTML).
+html/webappapis/dynamic-markup-insertion/html-unsafe-methods/setHTMLUnsafe-runScripts.html: ShadowRoot: runScripts order of operations with custom element callbacks
+html/webappapis/dynamic-markup-insertion/html-unsafe-methods/setHTMLUnsafe-xml.html
+html/webappapis/dynamic-markup-insertion/html-unsafe-methods/setHTMLUnsafe.html: Element: setHTMLUnsafe with shadowdom.
+html/webappapis/dynamic-markup-insertion/html-unsafe-methods/setHTMLUnsafe.html: ShadowRoot: setHTMLUnsafe with no shadowdom.
+html/webappapis/dynamic-markup-insertion/html-unsafe-methods/setHTMLUnsafe.html: ShadowRoot: setHTMLUnsafe with shadowdom.
+html/webappapis/dynamic-markup-insertion/opening-the-input-stream/013.html
+html/webappapis/dynamic-markup-insertion/opening-the-input-stream/015.html: this is the window object
+html/webappapis/dynamic-markup-insertion/opening-the-input-stream/016.html: Timeout on original window, this object
+html/webappapis/dynamic-markup-insertion/opening-the-input-stream/016.html: Timeout on new window, this object
+html/webappapis/dynamic-markup-insertion/opening-the-input-stream/abort-active-parser.window.html
+html/webappapis/dynamic-markup-insertion/opening-the-input-stream/abort-refresh-immediate.window.html
+html/webappapis/dynamic-markup-insertion/opening-the-input-stream/abort-refresh-multisecond-header.window.html
+html/webappapis/dynamic-markup-insertion/opening-the-input-stream/abort-refresh-multisecond-meta.window.html
+html/webappapis/dynamic-markup-insertion/opening-the-input-stream/abort-while-navigating.window.html
+html/webappapis/dynamic-markup-insertion/opening-the-input-stream/abort.sub.window.html
+html/webappapis/dynamic-markup-insertion/opening-the-input-stream/aborted-parser.window.html: async document.open() after parser is aborted
+html/webappapis/dynamic-markup-insertion/opening-the-input-stream/active.window.html: document.open() removes the document's children (non-active document without an associated Window object; XMLHttpRequest)
+html/webappapis/dynamic-markup-insertion/opening-the-input-stream/bailout-exception-vs-return-origin.sub.window.html
+html/webappapis/dynamic-markup-insertion/opening-the-input-stream/bailout-exception-vs-return-xml.window.html
+html/webappapis/dynamic-markup-insertion/opening-the-input-stream/bailout-side-effects-ignore-opens-during-unload.window.html
+html/webappapis/dynamic-markup-insertion/opening-the-input-stream/bailout-side-effects-same-origin-domain.sub.window.html: document.open bailout should not have any side effects (same origin-domain (but not same origin) document)
+html/webappapis/dynamic-markup-insertion/opening-the-input-stream/crbug-583445-regression.window.html
+html/webappapis/dynamic-markup-insertion/opening-the-input-stream/document-open-cancels-javascript-url-navigation.html: document-open-cancels-javascript-url-navigation
+html/webappapis/dynamic-markup-insertion/opening-the-input-stream/document.open-02.html: document.open should redirect to window.open when called with three arguments
+html/webappapis/dynamic-markup-insertion/opening-the-input-stream/event-listeners.window.html: Standard event listeners are to be removed from Window
+html/webappapis/dynamic-markup-insertion/opening-the-input-stream/event-listeners.window.html: Standard event listeners are to be removed from Window for an active but not fully active document
+html/webappapis/dynamic-markup-insertion/opening-the-input-stream/event-listeners.window.html: Standard event listeners are NOT to be removed from Window for a Window-less document (XMLHttpRequest)
+html/webappapis/dynamic-markup-insertion/opening-the-input-stream/event-listeners.window.html: Custom event listeners are to be removed from Window for an active but not fully active document
+html/webappapis/dynamic-markup-insertion/opening-the-input-stream/event-listeners.window.html: Custom event listeners are NOT to be removed from Window for a Window-less document (XMLHttpRequest)
+html/webappapis/dynamic-markup-insertion/opening-the-input-stream/form-control-state.html
+html/webappapis/dynamic-markup-insertion/opening-the-input-stream/history-state.window.html: history.state is kept by document.open()
+html/webappapis/dynamic-markup-insertion/opening-the-input-stream/history-state.window.html: history.state is kept by document.open() (with historical replace parameter set)
+html/webappapis/dynamic-markup-insertion/opening-the-input-stream/history.window.html
+html/webappapis/dynamic-markup-insertion/opening-the-input-stream/ignore-opens-during-unload.window.html
+html/webappapis/dynamic-markup-insertion/opening-the-input-stream/location-set-and-document-open.html: Location sets should cancel current navigation and prevent later document.open() from doing anything
+html/webappapis/dynamic-markup-insertion/opening-the-input-stream/no-new-global.window.html: Obtaining a variable from a global whose document had open() invoked
+html/webappapis/dynamic-markup-insertion/opening-the-input-stream/no-new-global.window.html: WindowProxy maintains its prototype and properties through open()
+html/webappapis/dynamic-markup-insertion/opening-the-input-stream/no-new-global.window.html: BarProp maintains its prototype and properties through open()
+html/webappapis/dynamic-markup-insertion/opening-the-input-stream/no-new-global.window.html: History maintains its prototype and properties through open()
+html/webappapis/dynamic-markup-insertion/opening-the-input-stream/no-new-global.window.html: Location maintains object identity through open()
+html/webappapis/dynamic-markup-insertion/opening-the-input-stream/no-new-global.window.html: Location maintains its prototype and properties through open()
+html/webappapis/dynamic-markup-insertion/opening-the-input-stream/no-new-global.window.html: Navigator maintains its prototype and properties through open()
+html/webappapis/dynamic-markup-insertion/opening-the-input-stream/origin-check-in-document-open-same-origin-domain.sub.html
+html/webappapis/dynamic-markup-insertion/opening-the-input-stream/quirks.window.html: document.open() sets document to no-quirks mode, not limited-quirks mode
+html/webappapis/dynamic-markup-insertion/opening-the-input-stream/reload.window.html
+html/webappapis/dynamic-markup-insertion/opening-the-input-stream/remove-initial-about-blankness.window.html: Double-check: without document.open(), Window reuse indeed happens
+html/webappapis/dynamic-markup-insertion/opening-the-input-stream/tasks.window.html
+html/webappapis/dynamic-markup-insertion/opening-the-input-stream/url-fragment.window.html
+html/webappapis/dynamic-markup-insertion/opening-the-input-stream/url.window.html: document.open() does not change document's URL (active but not fully active document)
+html/webappapis/dynamic-markup-insertion/the-innerhtml-property/annotation-xml-fragment-parsing.html: HTML parsing does apply in <annotation-xml encoding="application/xhtml+xml">

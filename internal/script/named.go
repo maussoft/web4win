@@ -13,6 +13,7 @@ import (
 func (p *Page) syncNames() {
 	p.namesStale = false
 	var names []name
+	frames := 0
 	seen := map[string]bool{}
 	add := func(k string, n *html.Node) {
 		if k != "" && !seen[k] {
@@ -31,12 +32,21 @@ func (p *Page) syncNames() {
 				switch k.DataAtom {
 				case atom.Form, atom.Img, atom.Embed, atom.Object:
 					add(attrVal(k, "name"), k)
+				case atom.Iframe, atom.Frame:
+					frames++
 				}
 			}
 			walk(k)
 		}
 	}
 	walk(p.doc.Root)
+	if frames != p.frames {
+		// The frames are the window's indexed properties.
+		p.frames = frames
+		if _, err := p.callable("__frames")(goja.Undefined(), p.vm.ToValue(frames)); err != nil {
+			panic(err)
+		}
+	}
 	if slices.Equal(names, p.names) {
 		return
 	}

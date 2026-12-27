@@ -51,7 +51,26 @@ func (d *Document) ComputedStyle(n *html.Node, pseudo string) *ComputedStyle {
 	case "placeholder":
 		have = ns.placeholder
 	default:
-		return nil
+		// Another pseudo-element, by the name its selectors have.
+		name, arg, fn := strings.Cut(pseudo, "(")
+		if fn {
+			arg = css.Unescape(strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(arg), ")")))
+			switch name {
+			case "highlight", "view-transition-group", "view-transition-image-pair", "view-transition-old", "view-transition-new":
+				if arg == "" || !css.IsIdent(arg) {
+					return nil
+				}
+			case "picker":
+				if arg != "select" {
+					return nil
+				}
+			default:
+				return nil
+			}
+		} else if !pseudoElements[name] || strings.HasPrefix(name, "-") {
+			return nil
+		}
+		pseudo = name
 	}
 	if have != nil {
 		return &ComputedStyle{have, pseudo}
@@ -251,10 +270,24 @@ func familyValue(fams []string) string {
 		case "serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui", "ui-serif", "ui-sans-serif", "ui-monospace", "ui-rounded", "math", "emoji", "fangsong":
 			out[i] = f
 		default:
-			if strings.ContainsAny(f, " \"'") || f == "" || f[0] >= '0' && f[0] <= '9' {
-				out[i] = strconv.Quote(f)
-			} else {
+			if len(f) > 1 && f[0] == '"' && f[len(f)-1] == '"' && genericFamilies[strings.ToLower(f[1:len(f)-1])] {
+				// A quoted generic name, which keeps its quotes.
 				out[i] = f
+				break
+			}
+			// A name of identifiers that are not keywords is written
+			// without quotes.
+			plain := f != ""
+			words := strings.Split(f, " ")
+			for _, w := range words {
+				if !css.IsIdent(w) || len(words) == 1 && (genericFamilies[strings.ToLower(w)] || cssWideKeyword(strings.ToLower(w)) || strings.EqualFold(w, "default")) {
+					plain = false
+				}
+			}
+			if plain {
+				out[i] = f
+			} else {
+				out[i] = css.SerializeString(f)
 			}
 		}
 	}

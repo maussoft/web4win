@@ -295,11 +295,11 @@ func (p *Page) splitText(n *html.Node, off int) *html.Node {
 	return t
 }
 
-// normalize joins the adjacent text nodes below n and removes the empty
-// ones.
+// normalize joins the adjacent exclusive text nodes below n and removes the
+// empty ones.
 func (p *Page) normalize(n *html.Node) {
 	for k := n.FirstChild; k != nil; {
-		if k.Type != html.TextNode {
+		if !exclusiveText(k) {
 			p.normalize(k)
 			k = k.NextSibling
 			continue
@@ -313,13 +313,13 @@ func (p *Page) normalize(n *html.Node) {
 			continue
 		}
 		var more strings.Builder
-		for x := k.NextSibling; x != nil && x.Type == html.TextNode; x = x.NextSibling {
+		for x := k.NextSibling; x != nil && exclusiveText(x); x = x.NextSibling {
 			more.WriteString(x.Data)
 		}
 		if more.Len() > 0 {
 			p.replaceData(k, length, 0, more.String())
 		}
-		for x := k.NextSibling; x != nil && x.Type == html.TextNode; x = x.NextSibling {
+		for x := k.NextSibling; x != nil && exclusiveText(x); x = x.NextSibling {
 			i := index(x)
 			for _, r := range p.liveRanges() {
 				for _, b := range []*boundary{&r.start, &r.end} {
@@ -332,13 +332,17 @@ func (p *Page) normalize(n *html.Node) {
 			}
 			length += u16len(x.Data)
 		}
-		for x := k.NextSibling; x != nil && x.Type == html.TextNode; x = k.NextSibling {
+		for x := k.NextSibling; x != nil && exclusiveText(x); x = k.NextSibling {
 			p.removeChild(x)
 			p.changedNode(n)
 		}
 		k = k.NextSibling
 	}
 }
+
+// exclusiveText reports whether n is a Text node that is not a CDATA
+// section.
+func exclusiveText(n *html.Node) bool { return n.Type == html.TextNode && !isCDATA(n) }
 
 func index(n *html.Node) int {
 	i := 0
@@ -775,12 +779,16 @@ func (p *Page) detach(x *html.Node) {
 
 // checkInsert throws when x cannot go in parent before child, as the DOM
 // says.
-func (p *Page) checkInsert(parent, x, child *html.Node) { p.checkValid(parent, x, child, false) }
+func (p *Page) checkInsert(parent, x, child *html.Node) { p.checkValid(parent, x, child, false, false) }
 
 // checkReplace throws when x cannot take the place of child in parent.
-func (p *Page) checkReplace(parent, x, child *html.Node) { p.checkValid(parent, x, child, true) }
+func (p *Page) checkReplace(parent, x, child *html.Node) { p.checkValid(parent, x, child, true, false) }
 
-func (p *Page) checkValid(parent, x, child *html.Node, replace bool) {
+// checkReplaceAll throws when x cannot take the place of all children of
+// parent: those do not count (whatwg/dom#1045).
+func (p *Page) checkReplaceAll(parent, x *html.Node) { p.checkValid(parent, x, nil, false, true) }
+
+func (p *Page) checkValid(parent, x, child *html.Node, replace, all bool) {
 	hierarchy := func(msg string) { panic(domError(p.vm, "HierarchyRequestError", msg)) }
 	if parent.Type != html.ElementNode && parent.Type != html.DocumentNode {
 		hierarchy("the node cannot have children")
@@ -810,8 +818,12 @@ func (p *Page) checkValid(parent, x, child *html.Node, replace bool) {
 	if !isDoc {
 		return
 	}
-	// When child is replaced, it does not count.
+	// When child is replaced, it does not count, nor do any children when
+	// all are.
 	has := func(t html.NodeType, from, to *html.Node) bool {
+		if all {
+			return false
+		}
 		for k := from; k != to; k = k.NextSibling {
 			if k.Type == t && !(replace && k == child) {
 				return true

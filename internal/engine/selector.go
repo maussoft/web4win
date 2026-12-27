@@ -66,6 +66,9 @@ type selCtx struct {
 	// whose style sheets the selectors are of, nil for the document.
 	// The host is featureless there, see compound.featureless.
 	host, shadow *html.Node
+	// assigned returns the nodes assigned to a slot of the shadow tree,
+	// for :has-slotted, see Document.flatAssigned.
+	assigned func(slot *html.Node) []*html.Node
 	// checked gives the state of a checkbox or radio button that was
 	// changed from that of its checked attribute, for :checked.
 	checked func(n *html.Node) (on, ok bool)
@@ -87,7 +90,21 @@ type selector struct {
 	never  bool // matches nothing, as ::before:hover
 	spec   specificity
 	ctx    *selCtx
+	// shadow is 's' for a selector of ::slotted(), whose compounds
+	// match the slot and arg the element assigned to it, or 'p' for one
+	// of ::part(), whose compounds match the shadow host and which
+	// selects the elements of its shadow tree with the part names
+	// partNames, matching the pseudo-classes partStates; 0 for others.
+	// pseudo is then the pseudo-element of the selected element.
+	shadow     byte
+	arg        *selector
+	partNames  []string
+	partStates *compound
 }
+
+// ended tells that nothing but pseudo-classes and pseudo-elements can
+// follow in the selector: it has a pseudo-element.
+func (s *selector) ended() bool { return s.pseudo != "" || s.shadow != 0 }
 
 // scrollPseudo tells that pseudo is a scroll button or marker.
 func scrollPseudo(pseudo string) bool {
@@ -102,6 +119,12 @@ func (s *selector) Specificity() specificity { return s.spec }
 
 // Match reports whether the selector matches element n.
 func (s *selector) Match(n *html.Node) bool {
+	return s.shadow == 0 && s.matchOrigin(n)
+}
+
+// matchOrigin reports whether the compounds of the selector match n: the
+// element itself, or the slot or host of ::slotted() or ::part().
+func (s *selector) matchOrigin(n *html.Node) bool {
 	if s.never || n.Type != html.ElementNode {
 		return false
 	}
@@ -472,6 +495,18 @@ func (x *simple) matchPseudo(n *html.Node, ctx *selCtx) bool {
 		return ctx != nil && ctx.target != nil && ctx.target == n
 	case "target-current":
 		return ctx.targetCurrent[n]
+	case "has-slotted":
+		if ctx == nil || ctx.assigned == nil || n.DataAtom != atom.Slot || !htmlElement(n) {
+			return false
+		}
+		nodes := ctx.assigned(n)
+		if x.list == nil {
+			return len(nodes) > 0
+		}
+		// The selectors match the elements in the tree of the host.
+		return ctx.outside(func() bool {
+			return slices.ContainsFunc(nodes, func(c *html.Node) bool { return matchAny(x.list, c) })
+		})
 	case "is", "where", "matches", "-webkit-any", "-moz-any":
 		for _, s := range x.list {
 			if s.Match(n) {
@@ -1224,7 +1259,7 @@ func (p *selParser) complex(relative, inner bool) *selector {
 		if atSelectorEnd(p.peek()) {
 			break
 		}
-		if s.pseudo != "" {
+		if s.ended() {
 			return p.fail() // nothing comes after a pseudo-element
 		}
 		switch c := p.peek(); c {
@@ -1316,7 +1351,7 @@ func (p *selParser) compound(s *selector, inner bool) *compound {
 	for {
 		switch p.peek() {
 		case '#':
-			if s.pseudo != "" {
+			if s.ended() {
 				p.fail()
 				return nil
 			}
@@ -1328,7 +1363,7 @@ func (p *selParser) compound(s *selector, inner bool) *compound {
 			c.subs = append(c.subs, simple{kind: '#', name: p.name()})
 			s.spec[0]++
 		case '.':
-			if s.pseudo != "" {
+			if s.ended() {
 				p.fail()
 				return nil
 			}
@@ -1341,7 +1376,7 @@ func (p *selParser) compound(s *selector, inner bool) *compound {
 			c.subs = append(c.subs, simple{kind: '.', name: name})
 			s.spec[1]++
 		case '[':
-			if s.pseudo != "" {
+			if s.ended() {
 				p.fail()
 				return nil
 			}
@@ -1364,7 +1399,7 @@ func (p *selParser) compound(s *selector, inner bool) *compound {
 				return nil
 			}
 		default:
-			if empty && len(c.subs) == 0 && s.pseudo == "" {
+			if empty && len(c.subs) == 0 && !s.ended() {
 				return nil
 			}
 			return c
@@ -1472,12 +1507,12 @@ func init() {
 		empty enabled first first-child first-of-type focus focus-visible focus-within fullscreen future host hover
 		heading in-range indeterminate invalid last-child last-of-type left link local-link modal muted only-child only-of-type
 		open optional out-of-range past paused picture-in-picture placeholder-shown playing popover-open read-only
-		read-write required right root scope seeking stalled buffering target target-current target-within user-invalid user-valid valid
+		read-write required right root scope has-slotted seeking stalled buffering target target-current target-within user-invalid user-valid valid
 		visited volume-locked -moz-focusring -webkit-autofill -moz-placeholder -moz-ui-invalid -moz-any-link`) {
 		plainPseudoClasses[p] = true
 	}
 	for _, p := range strings.Fields(`not is where matches -webkit-any -moz-any has nth-child nth-last-child nth-of-type
-		nth-last-of-type nth-col nth-last-col lang dir heading host host-context state current`) {
+		nth-last-of-type nth-col nth-last-col lang dir heading host host-context has-slotted state current`) {
 		funcPseudoClasses[p] = true
 	}
 	for _, p := range strings.Fields(`before after first-letter first-line marker placeholder selection backdrop
@@ -1536,10 +1571,20 @@ func (p *selParser) pseudo(s *selector, c *compound, inner bool) bool {
 			s.spec[2]++
 			return true
 		}
-		if inner || s.pseudo != "" {
+		if double && !fn && s.shadow != 0 && s.pseudo == "" && !inner && shadowSubPseudo(s.shadow, name) {
+			// The pseudo-element of the element that ::part() or
+			// ::slotted() selects.
+			s.pseudo = name
+			s.spec[2]++
+			return true
+		}
+		if inner || s.ended() {
 			return false
 		}
 		switch {
+		case fn && (name == "slotted" || name == "part"):
+			args, ok := p.args()
+			return ok && p.shadowPseudo(s, name, args)
 		case fn && name == "scroll-button":
 			args, ok := p.args()
 			arg := asciiLower(strings.Trim(args, " \t\n\r\f"))
@@ -1567,7 +1612,18 @@ func (p *selParser) pseudo(s *selector, c *compound, inner bool) bool {
 		s.spec[2]++
 		return true
 	}
-	if s.pseudo != "" {
+	if s.shadow != 0 && s.pseudo == "" {
+		switch {
+		case s.shadow == 's' || name == "has" || structuralPseudo(name):
+			// Nothing follows ::slotted(), and ::part() takes only
+			// the pseudo-classes of the element by itself.
+			return false
+		}
+		if s.partStates == nil {
+			s.partStates = &compound{anyNS: true}
+		}
+		c = s.partStates
+	} else if s.pseudo != "" {
 		if scrollPseudo(s.pseudo) && !fn {
 			// The states of a scroll button or marker, which are known.
 			switch name {
@@ -1619,6 +1675,12 @@ func (p *selParser) pseudo(s *selector, c *compound, inner bool) bool {
 		if name != "where" {
 			s.spec = s.spec.add(maxSpec(x.list))
 		}
+	case "has-slotted":
+		x.list = sub.list(false)
+		if x.list == nil {
+			return false
+		}
+		s.spec[1]++
 	case "not", "has":
 		if name == "has" {
 			if p.inHas {
@@ -1705,7 +1767,7 @@ func (p *selParser) pseudo(s *selector, c *compound, inner bool) bool {
 	case "host", "host-context":
 		// A compound selector, matched in the tree the host is in.
 		sel := sub.complex(false, true)
-		if sub.err || sub.i < len(sub.s) || sel == nil || len(sel.parts) != 1 || sel.pseudo != "" {
+		if sub.err || sub.i < len(sub.s) || sel == nil || len(sel.parts) != 1 || sel.ended() {
 			return false
 		}
 		x.list = []*selector{sel}
@@ -1717,6 +1779,61 @@ func (p *selParser) pseudo(s *selector, c *compound, inner bool) bool {
 		s.spec[1]++
 	}
 	c.subs = append(c.subs, x)
+	return true
+}
+
+// shadowSubPseudo tells that the pseudo-element name can follow
+// ::slotted() (shadow 's') or ::part() ('p').
+func shadowSubPseudo(shadow byte, name string) bool {
+	switch name {
+	case "before", "after", "marker", "placeholder", "file-selector-button", "details-content":
+		return true
+	case "first-line", "first-letter", "selection":
+		return shadow == 'p'
+	}
+	return false
+}
+
+// structuralPseudo tells that the pseudo-class name matches by the tree
+// around the element.
+func structuralPseudo(name string) bool {
+	switch name {
+	case "root", "empty", "first-child", "last-child", "only-child", "first-of-type", "last-of-type", "only-of-type",
+		"nth-child", "nth-last-child", "nth-of-type", "nth-last-of-type", "nth-col", "nth-last-col", "host", "host-context", "scope":
+		return true
+	}
+	return false
+}
+
+// shadowPseudo parses the arguments of ::slotted(), a compound selector,
+// or of ::part(), part names.
+func (p *selParser) shadowPseudo(s *selector, name, args string) bool {
+	if name == "slotted" {
+		sub := &selParser{s: args, ns: p.ns, ctx: p.ctx}
+		sel := sub.complex(false, true)
+		if sub.err || sub.i < len(sub.s) || sel == nil || len(sel.parts) != 1 || sel.ended() {
+			return false
+		}
+		s.shadow, s.arg = 's', sel
+		s.spec = s.spec.add(sel.spec)
+		s.spec[2]++
+		return true
+	}
+	sub := &selParser{s: args}
+	sub.ws()
+	for sub.i < len(sub.s) {
+		v, ok := sub.ident()
+		if !ok {
+			return false
+		}
+		s.partNames = append(s.partNames, v)
+		sub.ws()
+	}
+	if len(s.partNames) == 0 {
+		return false
+	}
+	s.shadow = 'p'
+	s.spec[2]++
 	return true
 }
 

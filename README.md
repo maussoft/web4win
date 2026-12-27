@@ -167,9 +167,13 @@ committed. `run.sh` and `release.sh` generate it.
     go test ./...
     ./run.sh [url]
 
-`run.sh` builds `web4win.exe` and runs it with Wine. If web4win stops
+`run.sh` builds `web4win.exe` and runs it with Wine. `./run.sh --demo` shows
+the start page with an empty history and keeps no history, for screenshots. If web4win stops
 unexpectedly, the reason is in `%LOCALAPPDATA%\web4win\crash.log`, or in what
 bugs4win recorded if you were recording a problem.
+
+`./screenshot.sh` makes the picture in this readme, with `--demo`
+in Wine and the title bar of Windows 11 drawn around it.
 
 On Linux there is the start of a version with [GTK](https://gtk.org) 4.12 or
 newer, which has to be installed (`libgtk-4-1` on Debian and Ubuntu; building

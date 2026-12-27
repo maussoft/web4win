@@ -53,8 +53,11 @@ func compileSelectors(text string, scope *html.Node, env SelectorEnv) ([]*select
 	ctx := &selCtx{scope: scope, xml: env.XML, target: env.Target, liveLang: true}
 	var list []*selector
 	n := 0
+	// The input of CSS has U+FFFD in place of NUL, and its white space is
+	// only that of ASCII.
+	text = strings.ReplaceAll(text, "\x00", "\uFFFD")
 	for _, t := range css.SplitTop(closeBlocks(text), ',') {
-		s, err := parseSelector(strings.TrimSpace(t), noNamespaces, ctx)
+		s, err := parseSelector(strings.Trim(t, " \t\n\r\f"), noNamespaces, ctx)
 		if err != nil {
 			return nil, err
 		}
@@ -148,6 +151,21 @@ func MatchesSelector(n *html.Node, text string, env SelectorEnv) (bool, error) {
 	return matchAny(list, n), nil
 }
 
+// Closest returns the nearest inclusive ancestor element of n that matches
+// the selector list, whose :scope is n, or nil.
+func Closest(n *html.Node, text string, env SelectorEnv) (*html.Node, error) {
+	list, err := compileSelectors(text, n, env)
+	if err != nil {
+		return nil, err
+	}
+	for x := n; x != nil && x.Type == html.ElementNode; x = x.Parent {
+		if matchAny(list, x) {
+			return x, nil
+		}
+	}
+	return nil, nil
+}
+
 // ValidSelector reports whether text is a selector list that scripts can
 // query.
 func ValidSelector(text string) bool {
@@ -174,34 +192,20 @@ func (d *Document) Changed(sheets bool) {
 		d.styles = nil
 		return
 	}
-	loaded := map[string]*sheetSlot{}
-	var keep func(ss []*sheetSlot)
-	keep = func(ss []*sheetSlot) {
-		for _, s := range ss {
-			if s.url != "" && s.loaded {
-				loaded[s.url] = s
-			}
-			keep(s.imports)
-		}
+	// The sheets loaded so far are kept by URL for the life of the
+	// document: a rescan while the parser has not yet reached a <link>
+	// again would otherwise lose what was loaded for it.
+	if d.loadedSheets == nil {
+		d.loadedSheets = map[string]*sheetSlot{}
 	}
-	keep(d.slots)
+	loadedSheets(d.slots, d.loadedSheets)
 	d.slots = nil
 	d.Title = ""
 	if d.origBase != "" {
 		d.baseURL = d.origBase
 	}
 	d.scan()
-	var reuse func(ss []*sheetSlot)
-	reuse = func(ss []*sheetSlot) {
-		for _, s := range ss {
-			if old := loaded[s.url]; old != nil && !s.loaded {
-				s.loaded, s.sheet, s.imports = true, old.sheet, old.imports
-				continue
-			}
-			reuse(s.imports)
-		}
-	}
-	reuse(d.slots)
+	reuseSheets(d.slots, d.loadedSheets)
 	d.assignSlots()
 	d.langMarked = false
 	d.index = nil
