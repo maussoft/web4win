@@ -58,6 +58,7 @@ html/webappapis/dynamic-markup-insertion/opening-the-input-stream/event-listener
 html/webappapis/dynamic-markup-insertion/opening-the-input-stream/event-listeners.window.html: Standard event listeners are NOT to be removed from Window for a Window-less document (XMLHttpRequest)
 html/webappapis/dynamic-markup-insertion/opening-the-input-stream/event-listeners.window.html: Custom event listeners are NOT to be removed from Window for a Window-less document (XMLHttpRequest)
 html/webappapis/dynamic-markup-insertion/opening-the-input-stream/form-control-state.html
+html/webappapis/dynamic-markup-insertion/opening-the-input-stream/history-state.window.html: history.state is kept by document.open()
 html/webappapis/dynamic-markup-insertion/opening-the-input-stream/history-state.window.html: history.state is kept by document.open() (with historical replace parameter set)
 html/webappapis/dynamic-markup-insertion/opening-the-input-stream/history.window.html
 html/webappapis/dynamic-markup-insertion/opening-the-input-stream/ignore-opens-during-unload.window.html

@@ -5605,7 +5605,8 @@
       const now = mqlMatches(m), s = m[MQ];
       if (now === s.last) continue;
       s.last = now;
-      m.dispatchEvent(new MediaQueryListEvent('change', { media: s.media, matches: now }));
+      // The event is of the realm of the list, a frame's for a frame's.
+      m.dispatchEvent(inRealmOf(m, new MediaQueryListEvent('change', { media: s.media, matches: now })));
     }
   };
   frameSteps.push(stepSmooth, () => fireScrolls(), evaluateMQLs);
