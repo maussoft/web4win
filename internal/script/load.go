@@ -172,7 +172,11 @@ func (p *Page) job(n *html.Node, modules bool) *scriptJob {
 	src, u := scriptSrc(n), ""
 	if hasScriptSrc(n) {
 		var ok bool
-		if u, ok = weburl.ParseRef(src, p.doc.BaseURL()); src == "" || !ok {
+		base := p.baseURL()
+		if p.docOf(n) != p.doc.Root {
+			base = p.baseURLOf(n)
+		}
+		if u, ok = weburl.ParseRef(src, base); src == "" || !ok {
 			// An empty or invalid src runs nothing, and the element hears
 			// of the error in a task.
 			p.started[n] = true

@@ -42,6 +42,10 @@ type module struct {
 	code    string
 	deps    []modDep
 	depMods []*module // the modules of deps, once the graph is loaded
+	// The keys of the modules of its specifiers, and what it imports and
+	// exports, see linkErr.
+	specKeys map[string]string
+	exports  *modExports
 	ns      *goja.Object // its namespace, made before it runs
 	fetched []func()     // wait for it to be fetched
 	settled []func(error)
@@ -101,11 +105,13 @@ func (p *Page) fetchModule(m *module) {
 		case "css":
 			accept = "text/css,*/*;q=0.1"
 		case "text":
-			accept = "text/plain"
+			accept = "text/plain,*/*;q=0.5"
 		}
 		a := p.send(ctx, request{Method: "GET", URL: m.url, Credentials: "same-origin", Headers: [][]string{{"Accept", accept}}}, nil)
 		var code string
 		var deps []modDep
+		var specKeys map[string]string
+		var exports *modExports
 		err := a.err
 		final := m.url
 		if err == nil && (a.status < 200 || a.status > 299) {
@@ -132,12 +138,16 @@ func (p *Page) fetchModule(m *module) {
 			// Modules are UTF-8, whatever their type says.
 			code = textenc.DecodeUTF8(a.body, true)
 			if m.typ == "" {
-				code, deps, err = transformModule(code, final, imports)
+				src := code
+				if exports, err = parseExports(src); err == nil {
+					code, deps, specKeys, err = transformModule(src, final, imports)
+				}
 			}
 		}
 		p.post(func() {
 			p.pending--
 			m.fetchFail = fetchFail
+			m.specKeys, m.exports = specKeys, exports
 			p.prepared(m, final, code, deps, err)
 		})
 	}()
@@ -192,15 +202,21 @@ func (p *Page) inlineModule(src string) *module {
 	m := p.newModule("inline:"+strconv.Itoa(p.inlineN), p.doc.URL)
 	base := p.doc.BaseURL()
 	m.base = base
-	imports := p.imports
+	// It is made at once, so that inline modules are ready in the order
+	// they came, and taken in a task.
+	exports, err := parseExports(src)
+	var code string
+	var deps []modDep
+	var specKeys map[string]string
+	if err == nil {
+		code, deps, specKeys, err = transformModule(src, base, p.imports)
+	}
+	m.specKeys, m.exports = specKeys, exports
 	p.pending++
-	go func() {
-		code, deps, err := transformModule(src, base, imports)
-		p.post(func() {
-			p.pending--
-			p.prepared(m, base, code, deps, err)
-		})
-	}()
+	p.post(func() {
+		p.pending--
+		p.prepared(m, base, code, deps, err)
+	})
 	return m
 }
 
@@ -315,6 +331,16 @@ func (p *Page) moduleErrValue(m *module) goja.Value {
 	return m.parseVal
 }
 
+// newError makes an error of the constructor of a name.
+func (p *Page) newError(name, msg string) goja.Value {
+	if ctor, ok := goja.AssertConstructor(p.vm.Get(name)); ok {
+		if v, err := ctor(nil, p.vm.ToValue(msg)); err == nil {
+			return v
+		}
+	}
+	return p.vm.ToValue(msg)
+}
+
 // failValue is what a module threw when it ran, or an Error of err.
 func (p *Page) failValue(m *module, err error) goja.Value {
 	if m.errVal != nil {
@@ -354,25 +380,36 @@ func (p *Page) evaluate(m *module, done func(error)) {
 			f(err)
 		}
 	}
-	var next func(i int)
-	next = func(i int) {
-		if i < len(m.depMods) {
-			d := m.depMods[i]
-			p.evaluate(d, func(err error) {
-				if err != nil {
-					m.errVal = d.errVal
-					finish(err)
-					return
-				}
-				next(i + 1)
-			})
+	// The imports run in order; one that awaits does not hold up the
+	// next, only the module itself, which runs once all are done.
+	pending, failed := 1, false
+	settle := func(d *module, err error) {
+		if failed {
 			return
 		}
-		p.runModule(m, finish)
+		if err != nil {
+			failed = true
+			if d != nil {
+				m.errVal = d.errVal
+			}
+			finish(err)
+			return
+		}
+		pending--
+		if pending == 0 {
+			p.runModule(m, finish)
+		}
 	}
 	m.onStack = true
-	next(0)
+	for _, d := range m.depMods {
+		if failed {
+			break
+		}
+		pending++
+		p.evaluate(d, func(err error) { settle(d, err) })
+	}
 	m.onStack = false
+	settle(nil, nil)
 }
 
 // moduleWrapper is what turns the code of a module into a function.
@@ -613,15 +650,6 @@ func (p *Page) installModules() {
 		}
 		typ, err := importAttributes(with)
 		if err != nil {
-			var me *moduleError
-			if errors.As(err, &me) && me.name == "SyntaxError" {
-				if ctor, ok := goja.AssertConstructor(vm.Get("SyntaxError")); ok {
-					if v, e := ctor(nil, vm.ToValue(me.msg)); e == nil {
-						fail(v, nil)
-						return vm.ToValue(promise)
-					}
-				}
-			}
 			fail(nil, err)
 			return vm.ToValue(promise)
 		}
@@ -634,6 +662,10 @@ func (p *Page) installModules() {
 					} else {
 						fail(p.moduleErrValue(f), nil)
 					}
+					return nil
+				}
+				if msg := p.linkErr(m); msg != "" {
+					fail(p.newError("SyntaxError", msg), nil)
 					return nil
 				}
 				p.evaluate(m, func(err error) {
@@ -674,6 +706,10 @@ func (p *Page) loadModuleJob(j *scriptJob, then func()) {
 		j.ok, j.ready = f == nil || !f.fetchFail, true
 		if f != nil && !f.fetchFail {
 			j.parseErr = p.moduleErrValue(f)
+		} else if f == nil {
+			if msg := p.linkErr(j.mod); msg != "" {
+				j.parseErr = p.newError("SyntaxError", msg)
+			}
 		}
 		then()
 	})

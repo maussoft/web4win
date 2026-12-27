@@ -86,14 +86,15 @@ const (
 // that goja runs: (__w4w_meta, __w4w_dep, __w4w_toESM, __w4w_done). It
 // asks __w4w_dep for the namespaces of the modules it imports, and gives
 // its own to __w4w_done at the end. Syntax that goja lacks is lowered.
-func transformModule(src, u string, im *importMap) (string, []modDep, error) {
+func transformModule(src, u string, im *importMap) (string, []modDep, map[string]string, error) {
 	// Dynamic imports and require calls go first, so that esbuild does not
 	// look for what they name in the files of the computer.
 	src, err := lower(src, u, true)
 	if err != nil {
-		return "", nil, err
+		return "", nil, nil, err
 	}
 	var deps []modDep
+	specKeys := map[string]string{} // the keys of the modules of specifiers
 	seen := map[string]bool{}
 	var resolveErr error
 	r := api.Build(api.BuildOptions{
@@ -117,13 +118,15 @@ func transformModule(src, u string, im *importMap) (string, []modDep, error) {
 					// Dynamic imports and require calls stay as they are.
 					return api.OnResolveResult{Path: a.Path, External: true}, nil
 				}
-				to, err := im.resolve(a.Path, u)
-				if err != nil {
-					err = &moduleError{"TypeError", err.Error()}
-				}
-				typ := ""
-				if err == nil {
-					typ, err = importAttributes(a.With)
+				typ, err := importAttributes(a.With)
+				var to string
+				var me *moduleError
+				if err == nil || errors.As(err, &me) && me.name == "TypeError" {
+					// The specifier counts before the type.
+					var rerr error
+					if to, rerr = im.resolve(a.Path, u); rerr != nil {
+						err = &moduleError{"TypeError", rerr.Error()}
+					}
 				}
 				if err != nil {
 					if resolveErr == nil {
@@ -132,6 +135,7 @@ func transformModule(src, u string, im *importMap) (string, []modDep, error) {
 					return api.OnResolveResult{}, err
 				}
 				d := modDep{url: to, typ: typ}
+				specKeys[a.Path] = d.key()
 				if !seen[d.key()] {
 					seen[d.key()] = true
 					deps = append(deps, d)
@@ -153,13 +157,13 @@ func transformModule(src, u string, im *importMap) (string, []modDep, error) {
 		}}},
 	})
 	if resolveErr != nil {
-		return "", nil, resolveErr
+		return "", nil, nil, resolveErr
 	}
 	if len(r.Errors) > 0 {
-		return "", nil, buildError(r.Errors)
+		return "", nil, nil, buildError(r.Errors)
 	}
 	if len(r.OutputFiles) == 0 {
-		return "", nil, errors.New("no output")
+		return "", nil, nil, errors.New("no output")
 	}
 	out := string(r.OutputFiles[0].Contents)
 	out = strings.Replace(out, toESMHelper, toESMHelper+"__w4w_toESM, __w4w_unused = ", 1)
@@ -167,7 +171,7 @@ func transformModule(src, u string, im *importMap) (string, []modDep, error) {
   for (var name in all) Object.defineProperty(target, name, { get: all[name], enumerable: true });
   __w4w_done(target);
 }, __w4w_unused2 = `, 1)
-	return out, deps, nil
+	return out, deps, specKeys, nil
 }
 
 // lowerScript lowers the syntax of a classic script that goja lacks, and
