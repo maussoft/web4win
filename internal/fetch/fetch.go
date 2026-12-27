@@ -100,6 +100,16 @@ func New() *Client {
 	return c
 }
 
+// WrapTransport puts f's round tripper in place of the transport of the
+// client, under its cookie handling. It is meant for tests and probes that
+// record or replay responses, and is called before the first request.
+func (c *Client) WrapTransport(f func(http.RoundTripper) http.RoundTripper) {
+	rt := f(c.bare.Transport)
+	c.hc.Transport = watchCookies{rt, c}
+	c.bare.Transport = rt
+	c.raw.Transport = rt
+}
+
 // MapHosts makes the client connect to the address m[name] for the host
 // name, as if a resolver answered so, as the hosts file does. A name
 // mapped to a loopback address counts as one: its plain http is not
