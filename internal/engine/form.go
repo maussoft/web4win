@@ -97,7 +97,7 @@ func (d *Document) Submit(form, submitter *html.Node) *Submission {
 			if name == "" {
 				return
 			}
-			opts := SelectOptions(n)
+			opts := d.Options(n)
 			_, multi := getAttr(n, "multiple")
 			any := false
 			for _, o := range opts {
@@ -165,6 +165,16 @@ func Attr(n *html.Node, key string) string { return attrVal(n, key) }
 // SetValue sets the value of a text control.
 func (d *Document) SetValue(n *html.Node, v string) { d.ownerOf(n).Values[n] = v }
 
+// ValueIsDirty tells that the value of a text control was set, by the
+// user or a script, and no longer follows its default value.
+func (d *Document) ValueIsDirty(n *html.Node) bool {
+	_, ok := d.ownerOf(n).Values[n]
+	return ok
+}
+
+// ClearValue makes the value of a text control its default value again.
+func (d *Document) ClearValue(n *html.Node) { delete(d.ownerOf(n).Values, n) }
+
 // ResetForm sets the controls of a form back to their initial values.
 func (d *Document) ResetForm(form *html.Node) {
 	if o := d.ownerOf(form); o != d {
@@ -175,6 +185,8 @@ func (d *Document) ResetForm(form *html.Node) {
 		if FormOf(n) == form {
 			delete(d.Values, n)
 			delete(d.Checked, n)
+			delete(d.CheckedDirty, n)
+			delete(d.Selected, n)
 		}
 	})
 }

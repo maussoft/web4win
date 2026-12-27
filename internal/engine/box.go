@@ -1832,7 +1832,7 @@ func (bd *builder) replaced(n *html.Node, st *Style) *Box {
 		b := bd.newBox(kReplaced, n, st)
 		b.ctl = CtlSelect
 		// The options that are not rendered do not show, nor size it.
-		opts := slices.DeleteFunc(SelectOptions(n), func(o Option) bool {
+		opts := slices.DeleteFunc(bd.d.Options(n), func(o Option) bool {
 			ns := bd.styles[o.Node]
 			return ns == nil || ns.st.Display == "none"
 		})
@@ -1914,6 +1914,15 @@ type Option struct {
 // SelectOptions returns the options of a select element: its option
 // descendants, as HTML lists them.
 func SelectOptions(sel *html.Node) []Option {
+	return selectOptions(sel, func(n *html.Node) bool {
+		_, ok := getAttr(n, "selected")
+		return ok
+	})
+}
+
+// selectOptions returns the options of a select element, with the
+// selectedness that selected gives.
+func selectOptions(sel *html.Node, selected func(*html.Node) bool) []Option {
 	var out []Option
 	var walk func(n *html.Node)
 	walk = func(n *html.Node) {
@@ -1933,9 +1942,8 @@ func SelectOptions(sel *html.Node) []Option {
 				if !ok {
 					val = text
 				}
-				_, selected := getAttr(c, "selected")
 				_, disabled := getAttr(c, "disabled")
-				out = append(out, Option{Node: c, Label: label, Value: val, Selected: selected, Disabled: disabled})
+				out = append(out, Option{Node: c, Label: label, Value: val, Selected: selected(c), Disabled: disabled})
 			} else if c.DataAtom != atom.Select && c.DataAtom != atom.Datalist {
 				// Options in optgroups and other elements count too, but
 				// not those of a select or datalist in it.

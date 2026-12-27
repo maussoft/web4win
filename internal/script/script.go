@@ -26,7 +26,12 @@ import (
 //go:embed prelude.js
 var prelude string
 
-var preludeProgram = goja.MustCompile("prelude.js", prelude, true)
+// forms.js is a part of the prelude, kept in a file of its own.
+//
+//go:embed forms.js
+var formsPart string
+
+var preludeProgram = goja.MustCompile("prelude.js", strings.Replace(prelude, "  // @include forms.js\n", formsPart, 1), true)
 
 // Host is what a page needs of the browser. All of it is called on the
 // thread that Post runs functions on.
@@ -124,7 +129,8 @@ type Page struct {
 	ceOn                                       bool
 	ceConnect, ceDisconnect, ceAdopt, ceParsed goja.Callable
 	ceAttrFn, ceFormFn                         goja.Callable
-	ceFaces                                    bool // a form-associated custom element is defined
+	ceFaces                                    bool          // a form-associated custom element is defined
+	formStateFn, inputTypeFn, optionFn         goja.Callable // see forms.go
 
 	observed bool // a MutationObserver observes
 	quiet    int  // see hush
@@ -154,7 +160,7 @@ type Page struct {
 	ignoreWrites  map[*html.Node]int // by document
 	throwOnWrite  map[*html.Node]int // by document, while the parser makes a custom element
 	session       *store
-	storagePart   string // the partition of localStorage, see localStore
+	storagePart   string    // the partition of localStorage, see localStore
 	docs          documents // the other documents, see documents.go
 	shadow        shadowState
 

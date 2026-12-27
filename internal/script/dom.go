@@ -653,7 +653,7 @@ func (p *Page) install() {
 	set("value", func(c goja.FunctionCall) goja.Value {
 		x := must(c, 0)
 		if x.DataAtom == atom.Select {
-			for _, o := range engine.SelectOptions(x) {
+			for _, o := range p.formDoc(x).Options(x) {
 				if o.Selected {
 					return vm.ToValue(o.Value)
 				}
@@ -681,6 +681,48 @@ func (p *Page) install() {
 		p.changedNode(x)
 		return goja.Undefined()
 	})
+	set("patternMatch", func(c goja.FunctionCall) goja.Value {
+		m, ok := patternMatch(str(c, 0), str(c, 1))
+		if !ok {
+			return goja.Null()
+		}
+		return vm.ToValue(m)
+	})
+	set("valueDirty", func(c goja.FunctionCall) goja.Value {
+		return vm.ToValue(p.formDoc(must(c, 0)).ValueIsDirty(must(c, 0)))
+	})
+	set("clearValue", func(c goja.FunctionCall) goja.Value {
+		p.formDoc(must(c, 0)).ClearValue(must(c, 0))
+		p.values = true
+		p.changedNode(must(c, 0))
+		return goja.Undefined()
+	})
+	set("checkedDirty", func(c goja.FunctionCall) goja.Value {
+		return vm.ToValue(p.formDoc(must(c, 0)).CheckedIsDirty(must(c, 0)))
+	})
+	set("clearChecked", func(c goja.FunctionCall) goja.Value {
+		p.formDoc(must(c, 0)).ClearChecked(must(c, 0))
+		p.values = true
+		p.changedNode(must(c, 0))
+		return goja.Undefined()
+	})
+	set("setCheckedness", func(c goja.FunctionCall) goja.Value {
+		// The checkedness without the dirty checkedness flag, as cloning
+		// copies it.
+		p.formDoc(must(c, 0)).SetCheckedness(must(c, 0), c.Argument(1).ToBoolean())
+		p.values = true
+		p.changedNode(must(c, 0))
+		return goja.Undefined()
+	})
+	set("optSelected", func(c goja.FunctionCall) goja.Value {
+		return vm.ToValue(p.formDoc(must(c, 0)).OptionSelected(must(c, 0)))
+	})
+	set("setOptSelected", func(c goja.FunctionCall) goja.Value {
+		p.formDoc(must(c, 0)).SetOptionSelected(must(c, 0), c.Argument(1).ToBoolean())
+		p.values = true
+		p.changedNode(must(c, 0))
+		return goja.Undefined()
+	})
 	set("checked", func(c goja.FunctionCall) goja.Value { return vm.ToValue(p.formDoc(must(c, 0)).IsChecked(must(c, 0))) })
 	set("setChecked", func(c goja.FunctionCall) goja.Value {
 		p.formDoc(must(c, 0)).SetChecked(must(c, 0), c.Argument(1).ToBoolean())
@@ -689,7 +731,7 @@ func (p *Page) install() {
 		return goja.Undefined()
 	})
 	set("selectedIndex", func(c goja.FunctionCall) goja.Value {
-		for i, o := range engine.SelectOptions(must(c, 0)) {
+		for i, o := range p.formDoc(must(c, 0)).Options(must(c, 0)) {
 			if o.Selected {
 				return vm.ToValue(i)
 			}

@@ -1049,7 +1049,7 @@ func (p *Page) selectorEnv(n *html.Node) engine.SelectorEnv {
 	if info := p.docs.info[d]; info != nil {
 		u, ctype = info.url, info.ctype
 	}
-	env := engine.SelectorEnv{XML: ctype != "text/html"}
+	env := engine.SelectorEnv{XML: ctype != "text/html", FormState: p.formState}
 	if i := strings.IndexByte(u, '#'); i >= 0 && i < len(u)-1 && p.connected(n) {
 		id := u[i+1:]
 		if s, err := url.PathUnescape(id); err == nil {
