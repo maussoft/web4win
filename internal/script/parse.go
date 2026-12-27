@@ -179,6 +179,7 @@ func (p *Page) parsed(dp *docParser) {
 				p.parserScripts = map[*html.Node]bool{}
 			}
 			p.parserScripts[k] = true
+			p.setForceAsync(k, false)
 		case atom.Style, atom.Link:
 			if main {
 				p.sheetChanged(k, false)
@@ -265,6 +266,10 @@ func (p *Page) parserScript(dp *docParser, n *html.Node) {
 	main := dp.root == p.doc.Root
 	j := p.job(n, main)
 	if j == nil {
+		if !p.started[n] && !hasAttr(n, "async") {
+			// A script that did not start is no longer the parser's.
+			p.setForceAsync(n, true)
+		}
 		return
 	}
 	if !main && j.src != "" {

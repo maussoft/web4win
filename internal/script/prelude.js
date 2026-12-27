@@ -732,6 +732,13 @@
   Object.assign(g, { Event, UIEvent, MouseEvent, PointerEvent, WheelEvent, KeyboardEvent, FocusEvent, TouchEvent, InputEvent, CustomEvent, SubmitEvent, ErrorEvent, ProgressEvent, PopStateEvent, HashChangeEvent, MessageEvent, StorageEvent, AnimationEvent, TransitionEvent, ToggleEvent });
   for (const [C, name] of [[UIEvent, 'UIEvent'], [MouseEvent, 'MouseEvent'], [PointerEvent, 'PointerEvent'], [WheelEvent, 'WheelEvent'], [KeyboardEvent, 'KeyboardEvent'],
     [FocusEvent, 'FocusEvent'], [InputEvent, 'InputEvent'], [CompositionEvent, 'CompositionEvent'], [TextEvent, 'TextEvent'], [DragEvent, 'DragEvent'], [StorageEvent, 'StorageEvent']]) interfaceClass(C, name);
+  // The objects of the other events say the names of their interfaces.
+  for (const C of [Event, CustomEvent, TouchEvent, SubmitEvent, ErrorEvent, ProgressEvent, PopStateEvent, HashChangeEvent, MessageEvent, AnimationEvent,
+    TransitionEvent, ToggleEvent, BeforeUnloadEvent, DeviceMotionEvent, DeviceOrientationEvent]) {
+    if (!Object.prototype.hasOwnProperty.call(C.prototype, Symbol.toStringTag)) {
+      Object.defineProperty(C.prototype, Symbol.toStringTag, { value: C.name, configurable: true });
+    }
+  }
 
   const listenersOf = (t) => {
     if (!Object.prototype.hasOwnProperty.call(t, LS)) hidden(t, LS, {});
@@ -2985,6 +2992,25 @@
     }
   };
 
+  // reflectEnum makes a property that stands for an enumerated attribute:
+  // one of values, in lower case, or missing when the attribute is not
+  // there and invalid when it is not one of them. A missing value of null
+  // makes the property nullable.
+  const reflectEnum = (cls, name, values, missing, invalid) => {
+    const attr = name.toLowerCase();
+    def(cls.prototype, name, function () {
+      const v = this.getAttributeNS(null, attr);
+      if (v === null) return missing;
+      const l = v.replace(/[A-Z]/g, (c) => c.toLowerCase());
+      return values.includes(l) ? l : invalid;
+    }, function (v) {
+      if (v === null && missing === null) this.removeAttributeNS(null, attr);
+      else this.setAttributeNS(null, attr, v);
+    });
+  };
+  const referrerPolicies = ['', 'no-referrer', 'no-referrer-when-downgrade', 'same-origin', 'origin', 'strict-origin',
+    'origin-when-cross-origin', 'strict-origin-when-cross-origin', 'unsafe-url'];
+
   // The ARIA attributes, which Element reflects: strings and elements.
   const ariaNames = ['role', 'ariaActiveDescendantElement', 'ariaAtomic', 'ariaAutoComplete', 'ariaBrailleLabel', 'ariaBrailleRoleDescription', 'ariaBusy',
     'ariaChecked', 'ariaColCount', 'ariaColIndex', 'ariaColIndexText', 'ariaColSpan', 'ariaControlsElements', 'ariaCurrent', 'ariaDescribedByElements',
@@ -3720,15 +3746,24 @@
   }
   class HTMLScriptElement extends HTMLElement {
     get text() {
-      return this.textContent;
+      return N.childText(this[H]);
     }
     set text(v) {
-      this.textContent = v;
+      this.textContent = String(v);
+    }
+    get async() {
+      return N.scriptAsync(this[H]);
+    }
+    set async(v) {
+      N.setScriptAsync(this[H], !!v);
     }
   }
   reflect(HTMLScriptElement, ['src'], 'url');
-  reflect(HTMLScriptElement, ['type', 'charset', 'crossOrigin', 'integrity', 'referrerPolicy', 'nonce', 'event', 'htmlFor']);
-  reflect(HTMLScriptElement, ['async', 'defer', 'noModule'], 'bool');
+  reflect(HTMLScriptElement, ['type', 'charset', 'integrity', 'nonce', 'event', 'htmlFor']);
+  reflectEnum(HTMLScriptElement, 'crossOrigin', ['anonymous', 'use-credentials'], null, 'anonymous');
+  reflectEnum(HTMLScriptElement, 'referrerPolicy', referrerPolicies, '', '');
+  reflectEnum(HTMLScriptElement, 'fetchPriority', ['high', 'low', 'auto'], 'auto', 'auto');
+  reflect(HTMLScriptElement, ['defer', 'noModule'], 'bool');
   class HTMLIFrameElement extends HTMLElement {
     get contentWindow() {
       return null;

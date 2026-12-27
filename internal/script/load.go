@@ -11,6 +11,7 @@ import (
 	"github.com/dop251/goja"
 	"github.com/maussoft/web4win/internal/fetch"
 	"github.com/maussoft/web4win/internal/textenc"
+	"github.com/maussoft/web4win/internal/weburl"
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 )
@@ -25,6 +26,9 @@ type scriptJob struct {
 	ready bool
 	ok    bool // loaded; an external script that failed is skipped
 	src   string
+	// The encoding of an external classic script whose response does
+	// not say: its charset attribute, else that of its document.
+	charset string
 	// A module, deferred unless async; ready once all it imports is.
 	module bool
 	mod    *module
@@ -46,6 +50,7 @@ func (p *Page) Start() {
 				continue
 			}
 			if c.DataAtom == atom.Script && c.Namespace == "" {
+				p.setForceAsync(c, false)
 				if j := p.job(c, true); j != nil {
 					switch {
 					case j.module && hasAttr(c, "async"):
@@ -124,12 +129,19 @@ func (p *Page) job(n *html.Node, modules bool) *scriptJob {
 	if p.started[n] {
 		return nil
 	}
-	t := strings.ToLower(strings.TrimSpace(attrVal(n, "type")))
 	module := false
-	switch t {
-	case "", "text/javascript", "application/javascript", "application/x-javascript", "text/ecmascript", "application/ecmascript", "text/jscript", "text/livescript":
+	switch scriptType(n) {
+	case "classic":
 		if modules && hasAttr(n, "nomodule") {
 			return nil
+		}
+		if hasAttr(n, "for") && hasAttr(n, "event") {
+			// Only a script for the load event of the window runs.
+			f := strings.Trim(attrVal(n, "for"), htmlSpace)
+			e := strings.Trim(attrVal(n, "event"), htmlSpace)
+			if !asciiEqualFold(f, "window") || !asciiEqualFold(e, "onload") && !asciiEqualFold(e, "onload()") {
+				return nil
+			}
 		}
 	case "module":
 		if !modules {
@@ -145,26 +157,78 @@ func (p *Page) job(n *html.Node, modules bool) *scriptJob {
 	default:
 		return nil
 	}
-	if l := strings.ToLower(attrVal(n, "language")); t == "" && l != "" && !strings.HasPrefix(l, "javascript") {
-		return nil
+	src, u := attrVal(n, "src"), ""
+	if hasAttr(n, "src") {
+		var ok bool
+		if u, ok = weburl.ParseRef(src, p.doc.BaseURL()); src == "" || !ok {
+			// An empty or invalid src runs nothing, and the element hears
+			// of the error in a task.
+			p.started[n] = true
+			p.post(func() { p.Dispatch(n, "error", nil) })
+			return nil
+		}
 	}
-	src := attrVal(n, "src")
-	if src == "" && hasAttr(n, "src") {
-		return nil // an empty src runs nothing
-	}
-	if src == "" && !hasAttr(n, "src") && childText(n) == "" {
+	if !hasAttr(n, "src") && childText(n) == "" {
 		return nil // runs once it gets text, see childrenChanged
 	}
 	p.started[n] = true
-	if src == "" {
+	if !hasAttr(n, "src") {
 		return &scriptJob{n: n, code: childText(n), ready: !module, ok: true, module: module}
 	}
-	u := p.doc.Resolve(src)
-	return &scriptJob{n: n, src: u, module: module}
+	cs, ok := textenc.Lookup(attrVal(n, "charset"))
+	if !ok {
+		cs = p.doc.Charset
+	}
+	return &scriptJob{n: n, src: u, module: module, charset: cs}
 }
+
+// scriptType is the type of the script of an element, as HTML finds it
+// from its type and language attributes: classic, module, importmap, or
+// "" for a script that is not run.
+func scriptType(n *html.Node) string {
+	t, ok := "", false
+	for _, a := range n.Attr {
+		if a.Key == "type" && a.Namespace == "" {
+			t, ok = a.Val, true
+		}
+	}
+	if ok && t != "" {
+		t = strings.Trim(t, htmlSpace)
+	} else if l := attrVal(n, "language"); !ok && l != "" {
+		t = "text/" + l
+	} else {
+		return "classic"
+	}
+	t = asciiLower(t)
+	switch t {
+	case "application/ecmascript", "application/javascript", "application/x-ecmascript", "application/x-javascript",
+		"text/ecmascript", "text/javascript", "text/javascript1.0", "text/javascript1.1", "text/javascript1.2",
+		"text/javascript1.3", "text/javascript1.4", "text/javascript1.5", "text/jscript", "text/livescript",
+		"text/x-ecmascript", "text/x-javascript":
+		return "classic"
+	case "module", "importmap":
+		return t
+	}
+	return ""
+}
+
+// htmlSpace is the ASCII whitespace of HTML.
+const htmlSpace = "\t\n\f\r "
+
+// asciiEqualFold compares strings with ASCII letters in any case.
+func asciiEqualFold(a, b string) bool { return asciiLower(a) == asciiLower(b) }
 
 // load loads an external script, then calls then on the thread of the page.
 func (p *Page) load(j *scriptJob, then func()) {
+	if !p.docs.fired {
+		// The script delays the load event of the window until it ran.
+		p.docs.loading++
+		next := then
+		then = func() {
+			next()
+			p.frameDone()
+		}
+	}
 	if j.module {
 		p.loadModuleJob(j, then)
 		return
@@ -183,7 +247,11 @@ func (p *Page) load(j *scriptJob, then func()) {
 		resp, data, err := p.client.Get(ctx, j.src, p.doc.URL, "*/*", maxScript)
 		code, ok := "", err == nil && resp != nil && resp.Status < 400
 		if ok {
-			code = decodeText(data, resp.Header.Get("Content-Type"))
+			cs := j.charset
+			if cs == "" {
+				cs = "UTF-8"
+			}
+			code = textenc.Decode(data, fetch.ResourceCharset(data, resp.Header.Get("Content-Type"), cs))
 		} else {
 			slog.Info("script", "url", j.src, "err", err)
 		}
@@ -250,7 +318,22 @@ func compileScript(name, code, base string) (*goja.Program, error) {
 	return nil, err
 }
 
-// inserted runs a script element that a script put in the document.
+// setForceAsync sets the force async flag of a script element, which is
+// on unless a parser made it.
+func (p *Page) setForceAsync(n *html.Node, on bool) {
+	if on {
+		delete(p.notForceAsync, n)
+		return
+	}
+	if p.notForceAsync == nil {
+		p.notForceAsync = map[*html.Node]bool{}
+	}
+	p.notForceAsync[n] = true
+}
+
+// inserted runs a script element that a script put in the document: an
+// inline classic script at once, the others once they loaded, those that
+// are not async in the order they were put in.
 func (p *Page) inserted(n *html.Node) {
 	if p.parserScripts[n] {
 		return // the parser runs it, at its end tag
@@ -263,7 +346,21 @@ func (p *Page) inserted(n *html.Node) {
 		p.execute(j)
 		return
 	}
-	p.load(j, func() { p.execute(j) })
+	if hasAttr(n, "async") || !p.notForceAsync[n] {
+		p.load(j, func() { p.execute(j) })
+		return
+	}
+	p.inOrder = append(p.inOrder, j)
+	p.load(j, p.runInOrder)
+}
+
+// runInOrder runs the scripts that run in order that are next and loaded.
+func (p *Page) runInOrder() {
+	for len(p.inOrder) > 0 && p.inOrder[0].ready && !p.closed {
+		j := p.inOrder[0]
+		p.inOrder = p.inOrder[1:]
+		p.execute(j)
+	}
 }
 
 func headElement(a atom.Atom) bool {

@@ -146,6 +146,11 @@ type Page struct {
 	current       *html.Node          // the script that runs
 	ran           int                 // of the scripts of the page, see advance
 	started       map[*html.Node]bool // the script elements that ran or load
+	// The script elements whose force async flag is off: those the parser
+	// made, and those whose async was set. The scripts that scripts put in
+	// the document that run in order, as soon as they can.
+	notForceAsync map[*html.Node]bool
+	inOrder       []*scriptJob
 	// The parser of the document while it parses, the script elements
 	// that the parser made, which only it runs, and how many external
 	// scripts run, whose document.write does not open the document.

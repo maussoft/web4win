@@ -331,6 +331,26 @@ func (p *Page) install() {
 
 	// Text and markup.
 	set("text", func(c goja.FunctionCall) goja.Value { return vm.ToValue(textContent(must(c, 0))) })
+	set("childText", func(c goja.FunctionCall) goja.Value { return vm.ToValue(childText(must(c, 0))) })
+	// The async of a script element: its force async flag or attribute.
+	set("scriptAsync", func(c goja.FunctionCall) goja.Value {
+		x := must(c, 0)
+		return vm.ToValue(!p.notForceAsync[x] || hasAttr(x, "async"))
+	})
+	set("setScriptAsync", func(c goja.FunctionCall) goja.Value {
+		x := must(c, 0)
+		p.setForceAsync(x, false)
+		el := p.wrap(x).ToObject(vm)
+		name := "removeAttribute"
+		if c.Argument(1).ToBoolean() {
+			name = "setAttribute"
+		}
+		f, _ := goja.AssertFunction(el.Get(name))
+		if _, err := f(el, vm.ToValue("async"), vm.ToValue("")); err != nil {
+			panic(err)
+		}
+		return goja.Undefined()
+	})
 	set("setText", func(c goja.FunctionCall) goja.Value {
 		x := must(c, 0)
 		if x.Type == html.TextNode || x.Type == html.CommentNode {
@@ -1482,6 +1502,9 @@ func (p *Page) attrChanged(n *html.Node, key, uri string) {
 		p.values = true
 	}
 	p.sheetChanged(n, false)
+	if n.DataAtom == atom.Script && key == "async" && n.Namespace == "" {
+		p.setForceAsync(n, false)
+	}
 	if n.DataAtom == atom.Script && key == "src" && n.Namespace == "" && p.inDocument(n) {
 		p.inserted(n) // a script without a source gets one
 	}
