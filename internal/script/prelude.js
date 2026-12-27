@@ -438,6 +438,18 @@
       copy(this, init, { relatedTarget: null });
     }
   }
+  // TouchEvent, as desktop browsers have it without the legacy touch APIs
+  // (ontouchstart and createEvent('TouchEvent')).
+  class TouchEvent extends UIEvent {
+    constructor(type, init) {
+      super(type, init);
+      copy(this, init, { ctrlKey: false, shiftKey: false, altKey: false, metaKey: false });
+      for (const k of ['touches', 'targetTouches', 'changedTouches']) this[k] = Object.freeze(Array.from((init && init[k]) || []));
+    }
+    getModifierState(k) {
+      return MouseEvent.prototype.getModifierState.call(this, k);
+    }
+  }
   class InputEvent extends UIEvent {
     constructor(type, init) {
       super(type, init);
@@ -511,7 +523,7 @@
     [ProgressEvent, 'ProgressEvent'], [PopStateEvent, 'PopStateEvent'], [HashChangeEvent, 'HashChangeEvent'], [MessageEvent, 'MessageEvent'], [StorageEvent, 'StorageEvent'],
     [AnimationEvent, 'AnimationEvent'], [TransitionEvent, 'TransitionEvent']]) Object.defineProperty(C, 'name', { value: name });
   Object.assign(g, { CompositionEvent, TextEvent, DragEvent, BeforeUnloadEvent, DeviceMotionEvent, DeviceOrientationEvent });
-  Object.assign(g, { Event, UIEvent, MouseEvent, PointerEvent, WheelEvent, KeyboardEvent, FocusEvent, InputEvent, CustomEvent, SubmitEvent, ErrorEvent, ProgressEvent, PopStateEvent, HashChangeEvent, MessageEvent, StorageEvent, AnimationEvent, TransitionEvent, ToggleEvent });
+  Object.assign(g, { Event, UIEvent, MouseEvent, PointerEvent, WheelEvent, KeyboardEvent, FocusEvent, TouchEvent, InputEvent, CustomEvent, SubmitEvent, ErrorEvent, ProgressEvent, PopStateEvent, HashChangeEvent, MessageEvent, StorageEvent, AnimationEvent, TransitionEvent, ToggleEvent });
 
   const listenersOf = (t) => {
     if (!Object.prototype.hasOwnProperty.call(t, LS)) hidden(t, LS, {});
