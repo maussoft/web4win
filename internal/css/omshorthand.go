@@ -3,6 +3,7 @@ package css
 import (
 	"slices"
 	"strings"
+	"sync"
 )
 
 // A shorthand of the CSS Object Model: a declaration of it sets its
@@ -27,8 +28,11 @@ type shorthand struct {
 
 var shorthands = map[string]*shorthand{}
 
-// shorthandsOf caches ShorthandsOf.
-var shorthandsOf = map[string][]string{}
+// shorthandsOf caches ShorthandsOf, for pages that run side by side.
+var (
+	shorthandsMu sync.Mutex
+	shorthandsOf = map[string][]string{}
+)
 
 // sides returns the longhands of the four sides of a box, prefix-top-suffix
 // and so on.
@@ -125,6 +129,8 @@ var allLonghandsList []string
 // allLonghands returns the longhands of all: all but direction and
 // unicode-bidi.
 func allLonghands() []string {
+	allLonghandsMu.Lock()
+	defer allLonghandsMu.Unlock()
 	if allLonghandsList == nil && AllLonghands != nil {
 		for _, l := range AllLonghands() {
 			if l != "direction" && l != "unicode-bidi" {
@@ -134,6 +140,8 @@ func allLonghands() []string {
 	}
 	return allLonghandsList
 }
+
+var allLonghandsMu sync.Mutex
 
 // AllLonghands returns the longhands that all sets: set by the engine.
 var AllLonghands func() []string
@@ -607,7 +615,10 @@ func ShorthandValue(prop string, vals []string) (string, bool) {
 // ShorthandsOf returns the shorthands that the longhand prop is one of,
 // those with the most longhands first.
 func ShorthandsOf(prop string) []string {
-	if s, ok := shorthandsOf[prop]; ok {
+	shorthandsMu.Lock()
+	s, ok := shorthandsOf[prop]
+	shorthandsMu.Unlock()
+	if ok {
 		return s
 	}
 	var out []string
@@ -625,7 +636,9 @@ func ShorthandsOf(prop string) []string {
 	if slices.Contains(allLonghands(), prop) {
 		out = append([]string{"all"}, out...)
 	}
+	shorthandsMu.Lock()
 	shorthandsOf[prop] = out
+	shorthandsMu.Unlock()
 	return out
 }
 

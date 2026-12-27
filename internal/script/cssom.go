@@ -201,6 +201,7 @@ func (p *Page) installCSSOM(n *goja.Object) {
 		if x == nil {
 			return vm.ToValue("")
 		}
+		p.restyle()
 		return vm.ToValue(p.formDoc(x).ImportText(x, str(c, 1)))
 	})
 	n.Set("cssAdopted", func(c goja.FunctionCall) goja.Value {
@@ -227,6 +228,9 @@ func (p *Page) installCSSOM(n *goja.Object) {
 		if x == nil {
 			return goja.Null()
 		}
+		// The sheets of the document as its tree is now: the parser may
+		// have put the <link> in since they were last looked at.
+		p.restyle()
 		text, ok := p.formDoc(x).SheetText(x)
 		if !ok {
 			return goja.Null()

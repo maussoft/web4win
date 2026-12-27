@@ -108,12 +108,14 @@ type Document struct {
 	disabledSheets map[*html.Node]bool
 	// adopted are the adopted style sheets of the document and its shadow
 	// trees, by their roots.
-	adopted  map[*html.Node][]AdoptedSheet
-	uaSheet  *sheetSource
-	index    *ruleIndex
-	styleKey [3]float64
-	styles   map[*html.Node]*nodeStyle
-	inline   map[string][]css.Decl
+	adopted map[*html.Node][]AdoptedSheet
+	// loadedSheets keeps the sheets loaded so far by URL, see Changed.
+	loadedSheets map[string]*sheetSlot
+	uaSheet      *sheetSource
+	index        *ruleIndex
+	styleKey     [3]float64
+	styles       map[*html.Node]*nodeStyle
+	inline       map[string][]css.Decl
 
 	// The query containers, see container.go: the sizes of their
 	// content boxes in the last layout, whether the styles depend on
@@ -489,7 +491,7 @@ func loadedSheets(ss []*sheetSlot, loaded map[string]*sheetSlot) {
 func reuseSheets(ss []*sheetSlot, loaded map[string]*sheetSlot) {
 	for _, s := range ss {
 		if old := loaded[s.url]; old != nil && !s.loaded {
-			s.loaded, s.sheet, s.imports = true, old.sheet, old.imports
+			s.loaded, s.sheet, s.text, s.imports = true, old.sheet, old.text, old.imports
 			continue
 		}
 		reuseSheets(s.imports, loaded)

@@ -192,15 +192,20 @@ func (d *Document) Changed(sheets bool) {
 		d.styles = nil
 		return
 	}
-	loaded := map[string]*sheetSlot{}
-	loadedSheets(d.slots, loaded)
+	// The sheets loaded so far are kept by URL for the life of the
+	// document: a rescan while the parser has not yet reached a <link>
+	// again would otherwise lose what was loaded for it.
+	if d.loadedSheets == nil {
+		d.loadedSheets = map[string]*sheetSlot{}
+	}
+	loadedSheets(d.slots, d.loadedSheets)
 	d.slots = nil
 	d.Title = ""
 	if d.origBase != "" {
 		d.baseURL = d.origBase
 	}
 	d.scan()
-	reuseSheets(d.slots, loaded)
+	reuseSheets(d.slots, d.loadedSheets)
 	d.assignSlots()
 	d.langMarked = false
 	d.index = nil
