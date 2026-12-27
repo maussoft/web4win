@@ -53,8 +53,11 @@ func compileSelectors(text string, scope *html.Node, env SelectorEnv) ([]*select
 	ctx := &selCtx{scope: scope, xml: env.XML, target: env.Target, liveLang: true}
 	var list []*selector
 	n := 0
+	// The input of CSS has U+FFFD in place of NUL, and its white space is
+	// only that of ASCII.
+	text = strings.ReplaceAll(text, "\x00", "\uFFFD")
 	for _, t := range css.SplitTop(closeBlocks(text), ',') {
-		s, err := parseSelector(strings.TrimSpace(t), noNamespaces, ctx)
+		s, err := parseSelector(strings.Trim(t, " \t\n\r\f"), noNamespaces, ctx)
 		if err != nil {
 			return nil, err
 		}
@@ -146,6 +149,21 @@ func MatchesSelector(n *html.Node, text string, env SelectorEnv) (bool, error) {
 		return false, err
 	}
 	return matchAny(list, n), nil
+}
+
+// Closest returns the nearest inclusive ancestor element of n that matches
+// the selector list, whose :scope is n, or nil.
+func Closest(n *html.Node, text string, env SelectorEnv) (*html.Node, error) {
+	list, err := compileSelectors(text, n, env)
+	if err != nil {
+		return nil, err
+	}
+	for x := n; x != nil && x.Type == html.ElementNode; x = x.Parent {
+		if matchAny(list, x) {
+			return x, nil
+		}
+	}
+	return nil, nil
 }
 
 // ValidSelector reports whether text is a selector list that scripts can

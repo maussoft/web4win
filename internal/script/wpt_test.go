@@ -520,6 +520,10 @@ var wptPy = map[string]http.HandlerFunc{
 		w.Header().Set("Content-Type", "text/html")
 		fmt.Fprintf(w, "<meta charset=\"%s\">hello encoding", r.URL.Query().Get("label"))
 	},
+	"/dom/nodes/encoding.py": func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		fmt.Fprintf(w, "<!doctype html><meta charset=\"%s\">", htmlEscape(r.URL.Query().Get("label")))
+	},
 	"/encoding/resources/text-plain-charset.py": func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain;charset="+r.URL.Query().Get("label"))
 		io.WriteString(w, "hello encoding")

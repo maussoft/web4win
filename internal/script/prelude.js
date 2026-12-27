@@ -576,6 +576,20 @@
     }
   }
   uiAttrs(FocusEvent, ['relatedTarget']);
+  // TouchEvent, as desktop browsers have it without the legacy touch APIs
+  // (ontouchstart and createEvent('TouchEvent')).
+  class TouchEvent extends UIEvent {
+    constructor(type, init) {
+      needType(arguments, 'TouchEvent');
+      super(type, init);
+      init = uiDict(init);
+      const s = this[UIS];
+      modifiers(s, init);
+      for (const k of ['touches', 'targetTouches', 'changedTouches']) s[k] = Object.freeze(Array.from(init[k] || []));
+    }
+  }
+  TouchEvent.prototype.getModifierState = getModifierState;
+  uiAttrs(TouchEvent, ['touches', 'targetTouches', 'changedTouches', ...modifierAttrs]);
   class InputEvent extends UIEvent {
     constructor(type, init) {
       needType(arguments, 'InputEvent');
@@ -715,7 +729,7 @@
     [ProgressEvent, 'ProgressEvent'], [PopStateEvent, 'PopStateEvent'], [HashChangeEvent, 'HashChangeEvent'], [MessageEvent, 'MessageEvent'], [StorageEvent, 'StorageEvent'],
     [AnimationEvent, 'AnimationEvent'], [TransitionEvent, 'TransitionEvent']]) Object.defineProperty(C, 'name', { value: name });
   Object.assign(g, { CompositionEvent, TextEvent, DragEvent, BeforeUnloadEvent, DeviceMotionEvent, DeviceOrientationEvent });
-  Object.assign(g, { Event, UIEvent, MouseEvent, PointerEvent, WheelEvent, KeyboardEvent, FocusEvent, InputEvent, CustomEvent, SubmitEvent, ErrorEvent, ProgressEvent, PopStateEvent, HashChangeEvent, MessageEvent, StorageEvent, AnimationEvent, TransitionEvent, ToggleEvent });
+  Object.assign(g, { Event, UIEvent, MouseEvent, PointerEvent, WheelEvent, KeyboardEvent, FocusEvent, TouchEvent, InputEvent, CustomEvent, SubmitEvent, ErrorEvent, ProgressEvent, PopStateEvent, HashChangeEvent, MessageEvent, StorageEvent, AnimationEvent, TransitionEvent, ToggleEvent });
   for (const [C, name] of [[UIEvent, 'UIEvent'], [MouseEvent, 'MouseEvent'], [PointerEvent, 'PointerEvent'], [WheelEvent, 'WheelEvent'], [KeyboardEvent, 'KeyboardEvent'],
     [FocusEvent, 'FocusEvent'], [InputEvent, 'InputEvent'], [CompositionEvent, 'CompositionEvent'], [TextEvent, 'TextEvent'], [DragEvent, 'DragEvent'], [StorageEvent, 'StorageEvent']]) interfaceClass(C, name);
 
@@ -918,47 +932,75 @@
     enumerable: true,
   });
 
+  // dispatch dispatches ev to target as the DOM standard says: the path of
+  // event path items, each with its invocation target, the target that it
+  // sees (null when it is that of the item before) and the related target,
+  // then the capturing and bubbling invocations.
   function dispatch(target, ev) {
-    // The path, by the "get the parent" of each node: the slot a node is
-    // assigned to, the host of a shadow root unless the event is not
-    // composed and the root is that of the target.
-    const path = [];
-    let targetRoot = null;
-    for (let n = target; n; ) {
-      path.push(n);
-      if (n === g) break;
-      if (n[H] === undefined) break;
+    ev._dispatching = true;
+    const items = [];
+    // getParent is the "get the parent" of n: the slot a node is assigned
+    // to, its parent, the window for the document, the host of a shadow
+    // root unless the event is not composed and the root is that of the
+    // target.
+    const getParent = (n) => {
+      if (n === g || n[H] === undefined) return null;
       const slot = n.parentNode && n.parentNode.nodeType === 1 && N.shadowRoot(n.parentNode[H]) ? assignedSlotOf(n) : null;
       const p = slot || N.parent(n[H]);
-      if (p) n = p;
-      else if (n === document) n = ev.type === 'load' ? null : g;
-      else if (n instanceof ShadowRoot) {
-        if (targetRoot === null) targetRoot = target.getRootNode();
-        n = !ev.composed && n === targetRoot ? null : n.host;
-      } else break;
-    }
-    const relatedTarget = ev.relatedTarget !== undefined && ev.relatedTarget !== null ? ev.relatedTarget : null;
-    // The element whose activation behavior a click runs: the target, or
-    // the first in the path that has one when the event bubbles. A click
-    // of the user does it in Go.
+      if (p) return p;
+      if (n === document) return ev.type === 'load' ? null : g;
+      if (n instanceof ShadowRoot) return !ev.composed && items[0].t[H] !== undefined && n === items[0].t.getRootNode() ? null : n.host;
+      return null;
+    };
+    // includes reports whether a is a shadow-including inclusive ancestor
+    // of node b.
+    const includes = (a, b) => {
+      for (let x = b; x; x = x.parentNode || (x instanceof ShadowRoot ? x.host : null)) if (x === a) return true;
+      return false;
+    };
+    const inShadow = (x) => x !== null && x !== undefined && x[H] !== undefined && x.getRootNode() instanceof ShadowRoot;
+    const origRelated = ev.relatedTarget !== undefined && ev.relatedTarget !== null ? ev.relatedTarget : null;
+    // The element whose activation behavior a click runs. A click of the
+    // user does it in Go.
+    const isActivation = ev instanceof MouseEvent && ev.type === 'click' && !ev._native;
     let activationTarget = null;
-    if (ev instanceof MouseEvent && ev.type === 'click' && !ev._native) {
-      if (hasActivation(target)) activationTarget = target;
-      else if (ev.bubbles) for (const n of path) if (hasActivation(n)) { activationTarget = n; break; }
+    let relatedTarget = retarget(origRelated, target);
+    let clearTargets = false;
+    if (target !== relatedTarget || target === origRelated) {
+      items.push({ t: target, st: target, rel: relatedTarget });
+      if (isActivation && hasActivation(target)) activationTarget = target;
+      let parent = getParent(target);
+      while (parent) {
+        relatedTarget = retarget(origRelated, parent);
+        if (parent === g || (parent[H] !== undefined && includes(target.getRootNode(), parent))) {
+          if (isActivation && ev.bubbles && activationTarget === null && hasActivation(parent)) activationTarget = parent;
+          items.push({ t: parent, st: null, rel: relatedTarget });
+        } else if (parent === relatedTarget) {
+          parent = null;
+        } else {
+          target = parent;
+          if (isActivation && activationTarget === null && hasActivation(target)) activationTarget = target;
+          items.push({ t: parent, st: target, rel: relatedTarget });
+        }
+        if (parent) parent = getParent(parent);
+      }
+      let last = null;
+      for (const it of items) if (it.st !== null) last = it;
+      if (inShadow(last.st) || inShadow(last.rel)) clearTargets = true;
     }
     const was = activationTarget === null ? null : preActivate(activationTarget);
-    ev._path = path;
-    ev.target = target;
-    ev._dispatching = true;
-    // invoke runs the listeners of t for a phase, capture or not, with the
-    // target and related target that t sees.
-    const invoke = (t, phase, capture) => {
+    ev._path = items.map((it) => it.t);
+    // invoke runs the listeners of item i for a phase, capture or not.
+    const invoke = (i, phase, capture) => {
+      let ti = i;
+      while (items[ti].st === null) ti--;
+      ev.target = items[ti].st;
+      if (origRelated !== null) setRelated(ev, items[i].rel);
       if (ev._stop) return;
-      ev.target = retarget(target, t);
-      if (relatedTarget !== null) setRelated(ev, retarget(relatedTarget, t));
+      const t = items[i].t;
       ev.currentTarget = t;
       ev.eventPhase = phase;
-      const inShadowTree = t[H] !== undefined && t.getRootNode() instanceof ShadowRoot;
+      const inShadowTree = inShadow(t);
       const arr = listenersOf(t)[ev.type];
       if (arr) {
         for (const l of arr.slice()) {
@@ -982,24 +1024,19 @@
       }
     };
     try {
-      for (let i = path.length - 1; i > 0; i--) invoke(path[i], 1, true);
-      invoke(target, 2, true);
-      invoke(target, 2, false);
-      if (ev.bubbles) for (let i = 1; i < path.length; i++) invoke(path[i], 3, false);
+      for (let i = items.length - 1; i >= 0; i--) invoke(i, items[i].st !== null ? 2 : 1, true);
+      for (let i = 0; i < items.length; i++) {
+        if (items[i].st === null && !ev.bubbles) continue;
+        invoke(i, items[i].st !== null ? 2 : 3, false);
+      }
     } finally {
-      ev.currentTarget = null;
       ev.eventPhase = 0;
+      ev.currentTarget = null;
       ev._dispatching = false;
       ev._stop = ev._stopNow = false;
-      // The targets as the end of the path sees them, unless one is in a
-      // shadow tree, which is not to be seen after dispatch.
-      const last = path[path.length - 1];
-      const inShadow = (x) => x !== null && x[H] !== undefined && x.getRootNode() instanceof ShadowRoot;
-      ev.target = retarget(target, last);
-      if (relatedTarget !== null) setRelated(ev, retarget(relatedTarget, last));
-      if (inShadow(ev.target) || (relatedTarget !== null && inShadow(ev.relatedTarget))) {
+      if (clearTargets) {
         ev.target = null;
-        if (relatedTarget !== null) setRelated(ev, null);
+        if (origRelated !== null) setRelated(ev, null);
       }
     }
     if (activationTarget !== null) {
@@ -1454,19 +1491,44 @@
       const n = this[H];
       c = String(c);
       if (!/[^ \t\n\f\r]/.test(c)) return htmlCollection(() => []);
-      return htmlCollection(() => N.elements(n, '*', c));
+      // Classes match ASCII case-insensitively in quirks mode.
+      const doc = this.nodeType === 9 ? this : this.ownerDocument;
+      const quirks = !!doc && doc.compatMode === 'BackCompat';
+      return htmlCollection(() => N.elements(n, '*', c, quirks));
     },
   };
   const mixin = (cls, ...objs) => {
     for (const o of objs) Object.defineProperties(cls.prototype, Object.getOwnPropertyDescriptors(o));
   };
 
+  // insertAdjacent inserts el at where of e, the insert adjacent steps.
+  function insertAdjacent(e, where, el) {
+    switch (String(where).toLowerCase()) {
+      case 'beforebegin':
+        if (!e.parentNode) return null;
+        e.parentNode.insertBefore(el, e);
+        break;
+      case 'afterbegin':
+        e.insertBefore(el, e.firstChild);
+        break;
+      case 'beforeend':
+        e.appendChild(el);
+        break;
+      case 'afterend':
+        if (!e.parentNode) return null;
+        e.parentNode.insertBefore(el, e.nextSibling);
+        break;
+      default:
+        throw new DOMException('not a position', 'SyntaxError');
+    }
+    return el;
+  }
   class CharacterData extends Node {
     get data() {
       return N.data(this[H]);
     }
     set data(v) {
-      N.setData(this[H], String(v));
+      N.setData(this[H], v === null ? '' : String(v)); // [LegacyNullToEmptyString]
     }
     get length() {
       return this.data.length;
@@ -1529,9 +1591,132 @@
   Comment.prototype = Object.create(CharacterData.prototype, { constructor: { value: Comment } });
   // CDATA sections and processing instructions: see chardata.go.
   class CDATASection extends Text {}
+  // The Name production of XML, which the target of a processing instruction
+  // and the names of its pseudo-attributes match.
+  const xmlNameStart = 'A-Za-z_\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u02FF\u0370-\u037D\u037F-\u1FFF\u200C-\u200D\u2070-\u218F\u2C00-\u2FEF\u3001-\uD7FF\uF900-\uFDCF\uFDF0-\uFFFD\u{10000}-\u{EFFFF}';
+  const xmlNameRest = xmlNameStart + '\\-.0-9\u00B7\u0300-\u036F\u203F-\u2040';
+  const xmlNamePart = '[:' + xmlNameStart + '][:' + xmlNameRest + ']*';
+  const xmlName = new RegExp('^' + xmlNamePart + '$', 'u');
+  const xmlChars = /^[\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]*$/u;
+  const piAttName = new RegExp('^' + xmlNamePart, 'u');
+  const piPredefined = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+  // piAttributes parses data by the rules for parsing pseudo-attributes of
+  // xml-stylesheet into a list of [name, value]. Data that does not match
+  // PseudoAtts, or that repeats a name, has none.
+  function piAttributes(data) {
+    if (!xmlChars.test(data)) return [];
+    const atts = [];
+    const space = /^[ \t\r\n]+/;
+    let s = data, m;
+    let sep = true; // whether a pseudo-attribute may start here
+    for (;;) {
+      if ((m = space.exec(s))) {
+        s = s.slice(m[0].length);
+        sep = true;
+      }
+      if (s === '') return atts;
+      if (!sep || !(m = piAttName.exec(s))) return [];
+      const name = m[0];
+      s = s.slice(name.length).replace(space, '');
+      if (s[0] !== '=') return [];
+      s = s.slice(1).replace(space, '');
+      const q = s[0];
+      if (q !== '"' && q !== "'") return [];
+      let value = '', i = 1;
+      for (;;) {
+        if (i >= s.length) return [];
+        const c = s[i];
+        if (c === q) break;
+        if (c === '<') return [];
+        if (c !== '&') {
+          value += c;
+          i++;
+          continue;
+        }
+        const r = /^&(?:#([0-9]+)|#x([0-9a-fA-F]+)|(amp|lt|gt|quot|apos));/.exec(s.slice(i));
+        if (!r) return [];
+        if (r[3]) value += piPredefined[r[3]];
+        else {
+          const digits = (r[1] || r[2]).replace(/^0+/, '');
+          const cp = digits.length > 8 ? Infinity : parseInt(digits || '0', r[1] ? 10 : 16);
+          if (cp > 0x10ffff) return [];
+          const ch = String.fromCodePoint(cp);
+          if (!xmlChars.test(ch)) return [];
+          value += ch;
+        }
+        i += r[0].length;
+      }
+      s = s.slice(i + 1);
+      if (atts.some(a => a[0] === name)) return [];
+      atts.push([name, value]);
+      sep = false;
+    }
+  }
+  // setPIAttributes updates the data of pi from its attributes.
+  function setPIAttributes(pi, atts) {
+    const esc = v => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    pi.data = atts.map(([k, v]) => k + '="' + esc(v) + '"').join(' ');
+  }
+  function piName(name) {
+    name = String(name);
+    if (!xmlName.test(name)) throw new DOMException('the name is not an XML name', 'InvalidCharacterError');
+    return name;
+  }
   class ProcessingInstruction extends CharacterData {
     get target() {
       return N.piTarget(this[H]);
+    }
+    hasAttributes() {
+      return piAttributes(this.data).length > 0;
+    }
+    getAttributeNames() {
+      return piAttributes(this.data).map(a => a[0]);
+    }
+    getAttribute(name) {
+      name = String(name);
+      const a = piAttributes(this.data).find(a => a[0] === name);
+      return a ? a[1] : null;
+    }
+    hasAttribute(name) {
+      name = String(name);
+      return piAttributes(this.data).some(a => a[0] === name);
+    }
+    setAttribute(name, value) {
+      name = piName(name);
+      value = String(value);
+      if (!xmlChars.test(value)) throw new DOMException('the value has a character XML does not allow', 'InvalidCharacterError');
+      const atts = piAttributes(this.data);
+      const a = atts.find(a => a[0] === name);
+      if (a) a[1] = value;
+      else atts.push([name, value]);
+      setPIAttributes(this, atts);
+    }
+    removeAttribute(name) {
+      name = String(name);
+      const atts = piAttributes(this.data);
+      const i = atts.findIndex(a => a[0] === name);
+      if (i < 0) return;
+      atts.splice(i, 1);
+      setPIAttributes(this, atts);
+    }
+    toggleAttribute(name, force) {
+      name = piName(name);
+      const atts = piAttributes(this.data);
+      const i = atts.findIndex(a => a[0] === name);
+      if (i < 0) {
+        if (force === undefined || force) {
+          atts.push([name, '']);
+          setPIAttributes(this, atts);
+          return true;
+        }
+        return false;
+      }
+      if (force === undefined || !force) {
+        atts.splice(i, 1);
+        setPIAttributes(this, atts);
+        return false;
+      }
+      return true;
     }
   }
   Object.assign(g, { CDATASection, ProcessingInstruction });
@@ -1668,8 +1853,8 @@
     if (!host || host.nodeType !== 1 || (n.nodeType !== 1 && n.nodeType !== 3)) return null;
     const root = N.shadowRoot(host[H]);
     if (!root || (shadowOptions.get(root) || {}).slotAssignment === 'manual') return null;
-    const name = n.nodeType === 1 ? n.getAttribute('slot') || '' : '';
-    for (const s of root.querySelectorAll('slot')) if ((s.getAttribute('name') || '') === name) return s;
+    const name = n.nodeType === 1 ? n.getAttributeNS(null, 'slot') || '' : '';
+    for (const s of root.querySelectorAll('slot')) if ((s.getAttributeNS(null, 'name') || '') === name) return s;
     return null;
   };
   // The names of the elements that can be shadow hosts, besides custom
@@ -1824,7 +2009,7 @@
   // attribute as it is now for an element's.
   const blockOf = (s) => {
     if (s.el) {
-      const a = s.el.getAttribute('style');
+      const a = s.el.getAttributeNS(null, 'style');
       if (a !== s.attr) {
         s.block = N.cssBlock(a || '', 0);
         s.attr = a;
@@ -1840,7 +2025,7 @@
       s.attr = text;
       s.updating = true;
       try {
-        s.el.setAttribute('style', text);
+        s.el.setAttributeNS(null, 'style', text);
       } finally {
         s.updating = false;
       }
@@ -2291,7 +2476,7 @@
     set value(v) {
       const st = this[AS];
       st.value = String(v);
-      if (this.ownerElement) N.setAttrNS(st.el[H], st.ns || '', this.name, st.value, true);
+      if (this.ownerElement) N.setAttrNS(st.el[H], st.ns || '', st.local, st.value, true, st.prefix || '');
     }
     get nodeValue() {
       return this.value;
@@ -2397,7 +2582,15 @@
     const m = Object.create(NamedNodeMap.prototype);
     hidden(m, AS, el);
     const index = (k) => typeof k === 'string' && /^(0|[1-9]\d*)$/.test(k);
-    const named = (t, k) => typeof k === 'string' && !(k in NamedNodeMap.prototype) && N.attrs(el[H]).some((p) => p[0] === k);
+    // The supported property names: the qualified names, without those
+    // with ASCII upper case on an HTML element in an HTML document.
+    const names = () => {
+      let out = [...new Set(N.attrs(el[H]).map((p) => p[0]))];
+      const doc = el.ownerDocument;
+      if (el.namespaceURI === 'http://www.w3.org/1999/xhtml' && doc && doc.contentType === 'text/html') out = out.filter((k) => !/[A-Z]/.test(k));
+      return out;
+    };
+    const named = (t, k) => typeof k === 'string' && !(k in NamedNodeMap.prototype) && names().includes(k);
     return new Proxy(m, {
       get(t, k, r) {
         if (index(k)) return t.item(+k) || undefined;
@@ -2410,8 +2603,7 @@
       },
       ownKeys(t) {
         const keys = N.attrs(el[H]).map((p, i) => String(i));
-        for (const p of N.attrs(el[H])) if (!keys.includes(p[0])) keys.push(p[0]);
-        return keys.concat(Reflect.ownKeys(t));
+        return keys.concat(names(), Reflect.ownKeys(t));
       },
       getOwnPropertyDescriptor(t, k) {
         if (index(k) && +k < t.length) return { value: t.item(+k), enumerable: true, configurable: true, writable: false };
@@ -2455,10 +2647,10 @@
       this.setAttribute('class', v);
     }
     get slot() {
-      return this.getAttribute('slot') || '';
+      return this.getAttributeNS(null, 'slot') || '';
     }
     set slot(v) {
-      this.setAttribute('slot', v);
+      this.setAttributeNS(null, 'slot', v);
     }
     getAttribute(k) {
       return N.getAttr(this[H], String(k));
@@ -2528,7 +2720,7 @@
       const old = this.getAttributeNodeNS(st.ns, st.local);
       if (old === attr) return attr;
       if (old) detachAttr(this, st.ns, st.local, old.value);
-      N.setAttrNS(this[H], st.ns || '', st.prefix ? st.prefix + ':' + st.local : st.local, st.value, true);
+      N.setAttrNS(this[H], st.ns || '', st.local, st.value, true, st.prefix || '');
       st.el = this;
       attrCache(this).set((st.ns || '') + ' ' + st.local, attr);
       return old;
@@ -2561,28 +2753,11 @@
       for (const k of N.insertHTML(this[H], String(where), String(html))) ceCloned(k);
     }
     insertAdjacentElement(where, el) {
-      switch (String(where).toLowerCase()) {
-        case 'beforebegin':
-          if (!this.parentNode) return null;
-          this.parentNode.insertBefore(el, this);
-          break;
-        case 'afterbegin':
-          this.insertBefore(el, this.firstChild);
-          break;
-        case 'beforeend':
-          this.appendChild(el);
-          break;
-        case 'afterend':
-          if (!this.parentNode) return null;
-          this.parentNode.insertBefore(el, this.nextSibling);
-          break;
-        default:
-          throw new DOMException('not a position', 'SyntaxError');
-      }
-      return el;
+      if (!(el instanceof Element)) throw new TypeError('insertAdjacentElement needs an element');
+      return insertAdjacent(this, where, el);
     }
     insertAdjacentText(where, text) {
-      this.insertAdjacentElement(where, document.createTextNode(text));
+      insertAdjacent(this, where, (this.ownerDocument || document).createTextNode(text));
     }
     attachShadow(init) {
       needArgs(arguments, 1);
@@ -2634,8 +2809,7 @@
     }
     closest(s) {
       needArgs(arguments, 1);
-      for (let n = this; n && n.nodeType === 1; n = n.parentNode) if (n.matches(s)) return n;
-      return null;
+      return N.closest(this[H], String(s));
     }
     get nextElementSibling() {
       return elementSibling(this, true);
@@ -2731,41 +2905,42 @@
       const attr = name.toLowerCase().replace(/^htmlfor$/, 'for').replace(/^classname$/, 'class').replace(/^accesskey$/, 'accesskey');
       if (kind === 'bool') {
         def(cls.prototype, name, function () {
-          return this.hasAttribute(attr);
+          return this.hasAttributeNS(null, attr);
         }, function (v) {
-          this.toggleAttribute(attr, !!v);
+          if (v) this.setAttributeNS(null, attr, '');
+          else this.removeAttributeNS(null, attr);
         });
       } else if (kind === 'url') {
         def(cls.prototype, name, function () {
-          const v = this.getAttribute(attr);
+          const v = this.getAttributeNS(null, attr);
           if (v === null) return '';
           const r = N.resolveIn(h(this), v);
           return r === null ? v : r;
         }, function (v) {
-          this.setAttribute(attr, v);
+          this.setAttributeNS(null, attr, v);
         });
       } else if (kind === 'double') {
         def(cls.prototype, name, function () {
-          const v = parseFloat(this.getAttribute(attr));
+          const v = parseFloat(this.getAttributeNS(null, attr));
           return isFinite(v) ? v : 0;
         }, function (v) {
           v = Number(v);
           if (!isFinite(v)) throw new TypeError('the value is not a finite number');
-          this.setAttribute(attr, String(v));
+          this.setAttributeNS(null, attr, String(v));
         });
       } else if (kind === 'int') {
         def(cls.prototype, name, function () {
-          const v = parseInt(this.getAttribute(attr), 10);
+          const v = parseInt(this.getAttributeNS(null, attr), 10);
           return isNaN(v) ? 0 : v;
         }, function (v) {
-          this.setAttribute(attr, String(Math.trunc(v)));
+          this.setAttributeNS(null, attr, String(Math.trunc(v)));
         });
       } else {
         def(cls.prototype, name, function () {
-          const v = this.getAttribute(attr);
+          const v = this.getAttributeNS(null, attr);
           return v === null ? '' : v;
         }, function (v) {
-          this.setAttribute(attr, v);
+          this.setAttributeNS(null, attr, v);
         });
       }
     }
@@ -2833,7 +3008,7 @@
       return cache(this, SK, styleOf);
     }
     set style(v) {
-      this.setAttribute('style', v);
+      this.style.cssText = v; // [PutForwards=cssText]
     }
     get dataset() {
       return cache(this, DK, datasetOf);
@@ -3227,7 +3402,7 @@
   };
   class HTMLInputElement extends HTMLElement {
     get type() {
-      const t = (this.getAttribute('type') || '').toLowerCase();
+      const t = (this.getAttributeNS(null, 'type') || '').toLowerCase();
       return /^(hidden|text|search|tel|url|email|password|date|month|week|time|datetime-local|number|range|color|checkbox|radio|file|submit|image|reset|button)$/.test(t) ? t : 'text';
     }
     set type(v) {
@@ -3432,7 +3607,7 @@
 
   class HTMLButtonElement extends HTMLElement {
     get type() {
-      const t = (this.getAttribute('type') || '').toLowerCase();
+      const t = (this.getAttributeNS(null, 'type') || '').toLowerCase();
       return t === 'reset' || t === 'button' ? t : 'submit';
     }
     set type(v) {
@@ -3602,10 +3777,10 @@
   const indexError = () => new DOMException('the index is out of range', 'IndexSizeError');
   class HTMLTableElement extends HTMLElement {
     get rows() {
-      return htmlCollection(() => tableRows(this));
+      return childList(this, 'rows', () => htmlCollection(() => tableRows(this)));
     }
     get tBodies() {
-      return htmlCollection(() => childrenNamed(this, 'tbody'));
+      return childList(this, 'tBodies', () => htmlCollection(() => childrenNamed(this, 'tbody')));
     }
     get caption() {
       return firstNamed(this, 'caption');
@@ -3691,7 +3866,7 @@
   reflect(HTMLTableElement, ['border', 'frame', 'rules', 'summary', 'width', 'align', 'bgColor', 'cellPadding', 'cellSpacing']);
   class HTMLTableSectionElement extends HTMLElement {
     get rows() {
-      return htmlCollection(() => sectionRows(this));
+      return childList(this, 'rows', () => htmlCollection(() => sectionRows(this)));
     }
     insertRow(i) {
       i = i === undefined ? -1 : Math.trunc(Number(i)) || 0;
@@ -3713,7 +3888,7 @@
   reflect(HTMLTableCaptionElement, ['align']);
   class HTMLTableRowElement extends HTMLElement {
     get cells() {
-      return htmlCollection(() => childrenNamed(this, 'td', 'th'));
+      return childList(this, 'cells', () => htmlCollection(() => childrenNamed(this, 'td', 'th')));
     }
     get rowIndex() {
       const p = this.parentNode;
@@ -4241,6 +4416,16 @@
     }
   }
   mixin(Document, parentNode);
+  // The [Unscopable] members, which event handler attributes do not see
+  // in their scope.
+  {
+    const child = ['before', 'after', 'replaceWith', 'remove'], parent = ['prepend', 'append', 'replaceChildren'];
+    for (const [cls, names] of [[Element, [...child, ...parent, 'slot']], [CharacterData, child], [DocumentType, child], [Document, parent], [DocumentFragment, parent]]) {
+      const u = Object.create(null);
+      for (const k of names) u[k] = true;
+      Object.defineProperty(cls.prototype, Symbol.unscopables, { value: u, configurable: true });
+    }
+  }
   defineHandlers(Document.prototype, [...globalHandlers, 'readystatechange', 'visibilitychange']);
   class XMLDocument extends Document {
     constructor() {
@@ -4746,7 +4931,6 @@
     closed: false,
     name: '',
     status: '',
-    length: 0,
     isSecureContext: /^https:/.test(N.url()),
     origin: originOf(N.url()),
     devicePixelRatio: 1,
@@ -4812,6 +4996,20 @@
     atob: (s) => N.atob(String(s)),
     btoa: (s) => N.btoa(String(s)),
   });
+  // The windows of the frames of the document, window.length and window[i]:
+  // getters for the first indexes, as the global object is no proxy.
+  const childWindows = () => {
+    const out = [];
+    for (const f of document.querySelectorAll('iframe, frame, object')) {
+      const w = f.contentWindow;
+      if (w) out.push(w);
+    }
+    return out;
+  };
+  Object.defineProperty(g, 'length', { get: () => childWindows().length, set(v) {
+    Object.defineProperty(g, 'length', { value: v, writable: true, configurable: true, enumerable: true });
+  }, configurable: true, enumerable: true });
+  for (let i = 0; i < 100; i++) Object.defineProperty(g, i, { get: () => childWindows()[i], configurable: true });
   for (const [k, i] of [['innerWidth', 0], ['innerHeight', 1], ['outerWidth', 0], ['outerHeight', 1], ['scrollX', 2], ['scrollY', 3], ['pageXOffset', 2], ['pageYOffset', 3]]) {
     def(g, k, () => viewport()[i], function (v) {
       Object.defineProperty(g, k, { value: v, writable: true, configurable: true });
@@ -7779,6 +7977,9 @@
 
     const IK = Symbol('implementation');
     class DOMImplementation {
+      constructor() {
+        throw new TypeError('Illegal constructor');
+      }
       hasFeature() {
         return true;
       }
@@ -7788,6 +7989,7 @@
         return adopt(N.doctype(name, String(publicId), String(systemId)), this[IK]);
       }
       createDocument(ns, qname, doctype) {
+        needArgs(arguments, 2);
         const type = ns === XHTML ? 'application/xhtml+xml' : ns === SVGNS ? 'image/svg+xml' : 'application/xml';
         const d = N.newDocument(type);
         qname = qname === null ? '' : String(qname);
@@ -7861,11 +8063,6 @@
     }
     newDocument = () => N.newDocument('application/xml');
     // XML documents have CDATA sections, all have processing instructions.
-    // The Name production of XML, which the target of a processing
-    // instruction matches.
-    const start = 'A-Za-z_\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u02FF\u0370-\u037D\u037F-\u1FFF\u200C-\u200D\u2070-\u218F\u2C00-\u2FEF\u3001-\uD7FF\uF900-\uFDCF\uFDF0-\uFFFD\u{10000}-\u{EFFFF}';
-    const rest = start + '\\-.0-9\u00B7\u0300-\u036F\u203F-\u2040';
-    const piName = new RegExp('^[:' + start + '][:' + rest + ']*$', 'u');
     hidden(proto, 'createCDATASection', function (data) {
       data = String(data);
       if (info(this).type === 'text/html') throw new DOMException('HTML documents have no CDATA sections', 'NotSupportedError');
@@ -7875,7 +8072,7 @@
     hidden(proto, 'createProcessingInstruction', function (target, data) {
       target = String(target);
       data = String(data);
-      if (!piName.test(target)) throw new DOMException('the target is not a name', 'InvalidCharacterError');
+      if (!xmlName.test(target)) throw new DOMException('the target is not a name', 'InvalidCharacterError');
       if (data.includes('?>')) throw new DOMException('the data has ?>', 'InvalidCharacterError');
       const n = N.createPI(target, data);
       return this === document ? n : adopt(n, this);
@@ -7921,6 +8118,7 @@
       }
       if (N.type(h(n)) === 9) throw new DOMException('a document cannot be adopted', 'NotSupportedError');
       if (n instanceof ShadowRoot) throw new DOMException('a shadow root cannot be adopted', 'HierarchyRequestError');
+      if (n.parentNode) n.parentNode.removeChild(n); // also in the same document
       return adopt(n, this);
     });
     def(DocumentType.prototype, 'publicId', function () {
