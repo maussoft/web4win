@@ -1242,12 +1242,34 @@
     for (const o of objs) Object.defineProperties(cls.prototype, Object.getOwnPropertyDescriptors(o));
   };
 
+  // insertAdjacent inserts el at where of e, the insert adjacent steps.
+  function insertAdjacent(e, where, el) {
+    switch (String(where).toLowerCase()) {
+      case 'beforebegin':
+        if (!e.parentNode) return null;
+        e.parentNode.insertBefore(el, e);
+        break;
+      case 'afterbegin':
+        e.insertBefore(el, e.firstChild);
+        break;
+      case 'beforeend':
+        e.appendChild(el);
+        break;
+      case 'afterend':
+        if (!e.parentNode) return null;
+        e.parentNode.insertBefore(el, e.nextSibling);
+        break;
+      default:
+        throw new DOMException('not a position', 'SyntaxError');
+    }
+    return el;
+  }
   class CharacterData extends Node {
     get data() {
       return N.data(this[H]);
     }
     set data(v) {
-      N.setData(this[H], String(v));
+      N.setData(this[H], v === null ? '' : String(v)); // [LegacyNullToEmptyString]
     }
     get length() {
       return this.data.length;
@@ -1572,8 +1594,8 @@
     if (!host || host.nodeType !== 1 || (n.nodeType !== 1 && n.nodeType !== 3)) return null;
     const root = N.shadowRoot(host[H]);
     if (!root || (shadowOptions.get(root) || {}).slotAssignment === 'manual') return null;
-    const name = n.nodeType === 1 ? n.getAttribute('slot') || '' : '';
-    for (const s of root.querySelectorAll('slot')) if ((s.getAttribute('name') || '') === name) return s;
+    const name = n.nodeType === 1 ? n.getAttributeNS(null, 'slot') || '' : '';
+    for (const s of root.querySelectorAll('slot')) if ((s.getAttributeNS(null, 'name') || '') === name) return s;
     return null;
   };
   // The names of the elements that can be shadow hosts, besides custom
@@ -1747,39 +1769,39 @@
   const serializeDecls = (ds) => ds.map((d) => d[0] + ': ' + d[1] + (d[2] ? ' !important' : '') + ';').join(' ');
   const styleMethods = {
     get cssText() {
-      return this._el.getAttribute('style') || '';
+      return this._el.getAttributeNS(null, 'style') || '';
     },
     set cssText(v) {
       // The attribute gets the declarations serialized.
-      this._el.setAttribute('style', serializeDecls(parseDecls(String(v))));
+      this._el.setAttributeNS(null, 'style', serializeDecls(parseDecls(String(v))));
     },
     get length() {
-      return parseDecls(this._el.getAttribute('style')).length;
+      return parseDecls(this._el.getAttributeNS(null, 'style')).length;
     },
     item(i) {
-      const d = parseDecls(this._el.getAttribute('style'))[i];
+      const d = parseDecls(this._el.getAttributeNS(null, 'style'))[i];
       return d ? d[0] : '';
     },
     getPropertyValue(p) {
       p = String(p).toLowerCase();
-      const ds = parseDecls(this._el.getAttribute('style'));
+      const ds = parseDecls(this._el.getAttributeNS(null, 'style'));
       for (let i = ds.length - 1; i >= 0; i--) if (ds[i][0] === p) return ds[i][1];
       return '';
     },
     getPropertyPriority(p) {
       p = String(p).toLowerCase();
-      const d = parseDecls(this._el.getAttribute('style')).filter((d) => d[0] === p).pop();
+      const d = parseDecls(this._el.getAttributeNS(null, 'style')).filter((d) => d[0] === p).pop();
       return d ? d[2] : '';
     },
     setProperty(p, v, prio) {
       p = String(p);
       if (!p.startsWith('--')) p = p.toLowerCase();
       v = v === null || v === undefined ? '' : String(v);
-      const ds = parseDecls(this._el.getAttribute('style')).filter((d) => d[0] !== p);
+      const ds = parseDecls(this._el.getAttributeNS(null, 'style')).filter((d) => d[0] !== p);
       if (v !== '') ds.push([p, v, prio === 'important' ? 'important' : '']);
       const text = serializeDecls(ds);
-      if (text === '' && this._el.getAttribute('style') === null) return;
-      this._el.setAttribute('style', text);
+      if (text === '' && this._el.getAttributeNS(null, 'style') === null) return;
+      this._el.setAttributeNS(null, 'style', text);
     },
     removeProperty(p) {
       const old = this.getPropertyValue(p);
@@ -2176,7 +2198,15 @@
     const m = Object.create(NamedNodeMap.prototype);
     hidden(m, AS, el);
     const index = (k) => typeof k === 'string' && /^(0|[1-9]\d*)$/.test(k);
-    const named = (t, k) => typeof k === 'string' && !(k in NamedNodeMap.prototype) && N.attrs(el[H]).some((p) => p[0] === k);
+    // The supported property names: the qualified names, without those
+    // with ASCII upper case on an HTML element in an HTML document.
+    const names = () => {
+      let out = [...new Set(N.attrs(el[H]).map((p) => p[0]))];
+      const doc = el.ownerDocument;
+      if (el.namespaceURI === 'http://www.w3.org/1999/xhtml' && doc && doc.contentType === 'text/html') out = out.filter((k) => !/[A-Z]/.test(k));
+      return out;
+    };
+    const named = (t, k) => typeof k === 'string' && !(k in NamedNodeMap.prototype) && names().includes(k);
     return new Proxy(m, {
       get(t, k, r) {
         if (index(k)) return t.item(+k) || undefined;
@@ -2189,8 +2219,7 @@
       },
       ownKeys(t) {
         const keys = N.attrs(el[H]).map((p, i) => String(i));
-        for (const p of N.attrs(el[H])) if (!keys.includes(p[0])) keys.push(p[0]);
-        return keys.concat(Reflect.ownKeys(t));
+        return keys.concat(names(), Reflect.ownKeys(t));
       },
       getOwnPropertyDescriptor(t, k) {
         if (index(k) && +k < t.length) return { value: t.item(+k), enumerable: true, configurable: true, writable: false };
@@ -2234,10 +2263,10 @@
       this.setAttribute('class', v);
     }
     get slot() {
-      return this.getAttribute('slot') || '';
+      return this.getAttributeNS(null, 'slot') || '';
     }
     set slot(v) {
-      this.setAttribute('slot', v);
+      this.setAttributeNS(null, 'slot', v);
     }
     getAttribute(k) {
       return N.getAttr(this[H], String(k));
@@ -2340,28 +2369,11 @@
       for (const k of N.insertHTML(this[H], String(where), String(html))) ceCloned(k);
     }
     insertAdjacentElement(where, el) {
-      switch (String(where).toLowerCase()) {
-        case 'beforebegin':
-          if (!this.parentNode) return null;
-          this.parentNode.insertBefore(el, this);
-          break;
-        case 'afterbegin':
-          this.insertBefore(el, this.firstChild);
-          break;
-        case 'beforeend':
-          this.appendChild(el);
-          break;
-        case 'afterend':
-          if (!this.parentNode) return null;
-          this.parentNode.insertBefore(el, this.nextSibling);
-          break;
-        default:
-          throw new DOMException('not a position', 'SyntaxError');
-      }
-      return el;
+      if (!(el instanceof Element)) throw new TypeError('insertAdjacentElement needs an element');
+      return insertAdjacent(this, where, el);
     }
     insertAdjacentText(where, text) {
-      this.insertAdjacentElement(where, document.createTextNode(text));
+      insertAdjacent(this, where, (this.ownerDocument || document).createTextNode(text));
     }
     attachShadow(init) {
       needArgs(arguments, 1);
@@ -2510,41 +2522,42 @@
       const attr = name.toLowerCase().replace(/^htmlfor$/, 'for').replace(/^classname$/, 'class').replace(/^accesskey$/, 'accesskey');
       if (kind === 'bool') {
         def(cls.prototype, name, function () {
-          return this.hasAttribute(attr);
+          return this.hasAttributeNS(null, attr);
         }, function (v) {
-          this.toggleAttribute(attr, !!v);
+          if (v) this.setAttributeNS(null, attr, '');
+          else this.removeAttributeNS(null, attr);
         });
       } else if (kind === 'url') {
         def(cls.prototype, name, function () {
-          const v = this.getAttribute(attr);
+          const v = this.getAttributeNS(null, attr);
           if (v === null) return '';
           const r = N.resolveIn(h(this), v);
           return r === null ? v : r;
         }, function (v) {
-          this.setAttribute(attr, v);
+          this.setAttributeNS(null, attr, v);
         });
       } else if (kind === 'double') {
         def(cls.prototype, name, function () {
-          const v = parseFloat(this.getAttribute(attr));
+          const v = parseFloat(this.getAttributeNS(null, attr));
           return isFinite(v) ? v : 0;
         }, function (v) {
           v = Number(v);
           if (!isFinite(v)) throw new TypeError('the value is not a finite number');
-          this.setAttribute(attr, String(v));
+          this.setAttributeNS(null, attr, String(v));
         });
       } else if (kind === 'int') {
         def(cls.prototype, name, function () {
-          const v = parseInt(this.getAttribute(attr), 10);
+          const v = parseInt(this.getAttributeNS(null, attr), 10);
           return isNaN(v) ? 0 : v;
         }, function (v) {
-          this.setAttribute(attr, String(Math.trunc(v)));
+          this.setAttributeNS(null, attr, String(Math.trunc(v)));
         });
       } else {
         def(cls.prototype, name, function () {
-          const v = this.getAttribute(attr);
+          const v = this.getAttributeNS(null, attr);
           return v === null ? '' : v;
         }, function (v) {
-          this.setAttribute(attr, v);
+          this.setAttributeNS(null, attr, v);
         });
       }
     }
@@ -2612,7 +2625,7 @@
       return cache(this, SK, styleOf);
     }
     set style(v) {
-      this.setAttribute('style', v);
+      this.style.cssText = v; // [PutForwards=cssText]
     }
     get dataset() {
       return cache(this, DK, datasetOf);
@@ -3004,7 +3017,7 @@
   };
   class HTMLInputElement extends HTMLElement {
     get type() {
-      const t = (this.getAttribute('type') || '').toLowerCase();
+      const t = (this.getAttributeNS(null, 'type') || '').toLowerCase();
       return /^(hidden|text|search|tel|url|email|password|date|month|week|time|datetime-local|number|range|color|checkbox|radio|file|submit|image|reset|button)$/.test(t) ? t : 'text';
     }
     set type(v) {
@@ -3209,7 +3222,7 @@
 
   class HTMLButtonElement extends HTMLElement {
     get type() {
-      const t = (this.getAttribute('type') || '').toLowerCase();
+      const t = (this.getAttributeNS(null, 'type') || '').toLowerCase();
       return t === 'reset' || t === 'button' ? t : 'submit';
     }
     set type(v) {
@@ -3379,10 +3392,10 @@
   const indexError = () => new DOMException('the index is out of range', 'IndexSizeError');
   class HTMLTableElement extends HTMLElement {
     get rows() {
-      return htmlCollection(() => tableRows(this));
+      return childList(this, 'rows', () => htmlCollection(() => tableRows(this)));
     }
     get tBodies() {
-      return htmlCollection(() => childrenNamed(this, 'tbody'));
+      return childList(this, 'tBodies', () => htmlCollection(() => childrenNamed(this, 'tbody')));
     }
     get caption() {
       return firstNamed(this, 'caption');
@@ -3468,7 +3481,7 @@
   reflect(HTMLTableElement, ['border', 'frame', 'rules', 'summary', 'width', 'align', 'bgColor', 'cellPadding', 'cellSpacing']);
   class HTMLTableSectionElement extends HTMLElement {
     get rows() {
-      return htmlCollection(() => sectionRows(this));
+      return childList(this, 'rows', () => htmlCollection(() => sectionRows(this)));
     }
     insertRow(i) {
       i = i === undefined ? -1 : Math.trunc(Number(i)) || 0;
@@ -3490,7 +3503,7 @@
   reflect(HTMLTableCaptionElement, ['align']);
   class HTMLTableRowElement extends HTMLElement {
     get cells() {
-      return htmlCollection(() => childrenNamed(this, 'td', 'th'));
+      return childList(this, 'cells', () => htmlCollection(() => childrenNamed(this, 'td', 'th')));
     }
     get rowIndex() {
       const p = this.parentNode;
@@ -7366,6 +7379,9 @@
 
     const IK = Symbol('implementation');
     class DOMImplementation {
+      constructor() {
+        throw new TypeError('Illegal constructor');
+      }
       hasFeature() {
         return true;
       }
@@ -7375,6 +7391,7 @@
         return adopt(N.doctype(name, String(publicId), String(systemId)), this[IK]);
       }
       createDocument(ns, qname, doctype) {
+        needArgs(arguments, 2);
         const type = ns === XHTML ? 'application/xhtml+xml' : ns === SVGNS ? 'image/svg+xml' : 'application/xml';
         const d = N.newDocument(type);
         qname = qname === null ? '' : String(qname);

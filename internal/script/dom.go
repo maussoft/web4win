@@ -123,7 +123,7 @@ func (p *Page) install() {
 		p.noteAttr(x, k, nil)
 		keepIs(x, k, "")
 		x.Attr = append(x.Attr, html.Attribute{Key: k, Val: v})
-		p.attrChanged(x, k)
+		p.attrChanged(x, k, "")
 		p.ceAttr(x, k, "", nil)
 		return goja.Undefined()
 	})
@@ -172,7 +172,7 @@ func (p *Page) install() {
 		p.noteAttrNS(x, local, uri, nil)
 		keepIs(x, local, uri)
 		x.Attr = append(x.Attr, html.Attribute{Namespace: attrNamespace(uri, prefix), Key: local, Val: v})
-		p.attrChanged(x, local)
+		p.attrChanged(x, local, uri)
 		p.ceAttr(x, local, uri, nil)
 		return goja.Undefined()
 	})
@@ -595,10 +595,7 @@ func (p *Page) install() {
 		// the name in lowercase.
 		x, tag, classes := must(c, 0), str(c, 1), asciiFields(str(c, 2))
 		lower := asciiLower(tag)
-		htmlDoc := true
-		if d := p.docs.info[p.docOf(x)]; d != nil {
-			htmlDoc = !d.xml()
-		}
+		htmlDoc := !p.xmlDoc(x)
 		var out []any
 		var walk func(x *html.Node)
 		walk = func(x *html.Node) {
@@ -606,7 +603,10 @@ func (p *Page) install() {
 				if k.Type != html.ElementNode {
 					continue
 				}
-				match := tag == "*" || k.Data == tag || htmlDoc && (k.Namespace == "" || k.Namespace == nsXHTML) && k.Data == lower
+				match := tag == "*" || k.Data == tag
+				if htmlDoc && (k.Namespace == "" || k.Namespace == nsXHTML) {
+					match = tag == "*" || k.Data == lower
+				}
 				if match && hasClasses(k, classes) {
 					out = append(out, wrap(k))
 				}
@@ -1133,7 +1133,7 @@ func (p *Page) setAttrAt(n *html.Node, i int, v string) {
 	keepIs(n, k, uri)
 	if n.Attr[i].Val != v {
 		n.Attr[i].Val = v
-		p.attrChanged(n, k)
+		p.attrChanged(n, k, uri)
 	}
 	p.ceAttr(n, k, uri, &old)
 }
@@ -1146,7 +1146,7 @@ func (p *Page) removeAttrAt(n *html.Node, i int) {
 	p.noteAttrNS(n, k, uri, &old)
 	keepIs(n, k, uri)
 	n.Attr = append(n.Attr[:i], n.Attr[i+1:]...)
-	p.attrChanged(n, k)
+	p.attrChanged(n, k, uri)
 	p.ceAttr(n, k, uri, &old)
 }
 
@@ -1335,7 +1335,7 @@ func (p *Page) replace(parent, x, child *html.Node) {
 // children, as replaceChildren does.
 func (p *Page) replaceAll(parent, x *html.Node) {
 	if x != nil {
-		p.checkInsert(parent, x, nil)
+		p.checkReplaceAll(parent, x)
 	}
 	var removed, added []*html.Node
 	for k := parent.FirstChild; k != nil; k = k.NextSibling {
@@ -1457,8 +1457,13 @@ func (p *Page) changedNode(n *html.Node) {
 	}
 }
 
-// attrChanged marks an attribute of n changed.
-func (p *Page) attrChanged(n *html.Node, key string) {
+// attrChanged marks an attribute of n changed, with its namespace. Those
+// with one do not do what the attribute of the name in no namespace does.
+func (p *Page) attrChanged(n *html.Node, key, uri string) {
+	if uri != "" {
+		p.changedNode(n)
+		return
+	}
 	if n.DataAtom == atom.Input && (key == "value" || key == "checked") && n.Namespace == "" {
 		p.values = true
 	}

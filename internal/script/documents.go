@@ -248,13 +248,16 @@ func (p *Page) installDocuments(n *goja.Object) {
 	})
 	// A new HTML document, as createHTMLDocument makes it.
 	set("newHTMLDocument", func(c goja.FunctionCall) goja.Value {
-		markup := "<!DOCTYPE html><html><head>"
-		if !goja.IsUndefined(c.Argument(0)) {
-			markup += "<title>" + html.EscapeString(c.Argument(0).String()) + "</title>"
-		}
-		root, err := engine.ParseHTML(strings.NewReader(markup + "</head><body></body></html>"), true)
+		root, err := engine.ParseHTML(strings.NewReader("<!DOCTYPE html><html><head></head><body></body></html>"), true)
 		if err != nil {
 			panic(vm.NewGoError(err))
+		}
+		if !goja.IsUndefined(c.Argument(0)) {
+			// A title element with a text node of the title, also when it
+			// is empty.
+			title := &html.Node{Type: html.ElementNode, Data: "title", DataAtom: atom.Title}
+			title.AppendChild(&html.Node{Type: html.TextNode, Data: c.Argument(0).String()})
+			root.LastChild.FirstChild.AppendChild(title)
 		}
 		p.newSubdoc(root, "about:blank", "text/html")
 		return p.wrap(root)
