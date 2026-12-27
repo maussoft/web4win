@@ -50,6 +50,9 @@ type subdoc struct {
 	plain bool // a Document rather than an XMLDocument, as DOMParser makes
 	// The parser that document.open made.
 	parser *docParser
+	// served is the type that a document shown as a page, such as an
+	// image or text, was served as, which document.contentType gives.
+	served string
 }
 
 // frame is the document of an iframe or object element.
@@ -287,9 +290,19 @@ func (p *Page) installDocuments(n *goja.Object) {
 		p.setOwner(x, d)
 		return p.wrap(x)
 	})
+	// Whether the document of a node is an HTML document.
+	set("docHTML", func(c goja.FunctionCall) goja.Value {
+		if d := p.docs.info[p.docOf(must(c, 0))]; d != nil {
+			return vm.ToValue(!d.xml())
+		}
+		return vm.ToValue(!p.doc.XML())
+	})
 	// The content type of the document of a node.
 	set("docType", func(c goja.FunctionCall) goja.Value {
 		if d := p.docs.info[p.docOf(must(c, 0))]; d != nil {
+			if d.served != "" {
+				return vm.ToValue(d.served)
+			}
 			return vm.ToValue(d.ctype)
 		}
 		return vm.ToValue(p.mainType())
@@ -731,6 +744,9 @@ func (p *Page) loadFrame(el *html.Node) {
 func (p *Page) adoptFrame(el *html.Node, f *frame, eng *engine.Document, ctype string, then func()) {
 	root := eng.Root
 	d := p.newSubdoc(root, eng.URL, ctype)
+	if ctype == "text/html" && eng.ContentType != "" {
+		d.served = eng.ContentType
+	}
 	d.frame, d.eng, f.doc = el, eng, root
 	if el.DataAtom != atom.Object && p.doc.FrameDocument(el) != eng {
 		p.showFrame(el, eng)
@@ -820,6 +836,10 @@ func (p *Page) fireLoad() {
 // the same time. Then the document hears DOMContentLoaded and the window
 // load, and then is called.
 func (p *Page) runFrameScripts(root *html.Node, then func()) {
+	if d := p.docs.info[root]; d != nil && d.eng != nil && d.eng.Root == root && reparsable(d.eng) {
+		p.parseFrame(d, then)
+		return
+	}
 	var jobs []*scriptJob
 	var walk func(x *html.Node)
 	walk = func(x *html.Node) {
@@ -867,6 +887,20 @@ func (p *Page) runFrameScripts(root *html.Node, then func()) {
 			return
 		}
 		finished = true
+		p.frameParsed(root, then)
+	}
+	for _, j := range jobs {
+		if !j.ready {
+			p.load(j, advance)
+		}
+	}
+	advance()
+}
+
+// frameParsed fires DOMContentLoaded and load at the document of a frame
+// and its window once its scripts ran, then calls then.
+func (p *Page) frameParsed(root *html.Node, then func()) {
+	{
 		p.Dispatch(root, "DOMContentLoaded", map[string]any{"bubbles": true})
 		p.run("load event", func() error {
 			w := p.vm.Get("__frameWindow")
@@ -883,12 +917,6 @@ func (p *Page) runFrameScripts(root *html.Node, then func()) {
 		})
 		then()
 	}
-	for _, j := range jobs {
-		if !j.ready {
-			p.load(j, advance)
-		}
-	}
-	advance()
 }
 
 // runInFrame runs the code of a script of the document root of a frame.

@@ -28,6 +28,10 @@ type docParser struct {
 	nesting  int
 	// The templates of declarative shadow roots that are not parsed yet.
 	templates []*html.Node
+	// done is called once the document of a frame is parsed and its
+	// deferred scripts ran; ran counts those.
+	done func()
+	ran  int
 	// created by document.open; running while it parses, so that a
 	// script that loads does not start it again; finished once all of
 	// the document was parsed; aborted by a later document.open.
@@ -39,9 +43,29 @@ func (dp *docParser) active() bool { return dp != nil && !dp.finished && !dp.abo
 
 // reparse reports whether the page parses its document again: an HTML
 // document with scripts.
-func (p *Page) reparse() bool {
-	src := p.doc.Source
-	return !p.doc.XML() && len(src) > 0 && bytes.Contains(bytes.ToLower(src), []byte("<script"))
+func (p *Page) reparse() bool { return reparsable(p.doc) }
+
+func reparsable(d *engine.Document) bool {
+	return !d.XML() && len(d.Source) > 0 && bytes.Contains(bytes.ToLower(d.Source), []byte("<script"))
+}
+
+// parseFrame parses the document of a frame again, running its scripts as
+// they come, then fires its load events and calls then.
+func (p *Page) parseFrame(d *subdoc, then func()) {
+	root := d.root
+	for k := root.FirstChild; k != nil; k = root.FirstChild {
+		root.RemoveChild(k)
+	}
+	p.treeVersion++
+	dp := &docParser{s: p.newStream(root), root: root}
+	dp.done = func() {
+		d.eng.Changed(true)
+		p.frameParsed(root, then)
+	}
+	dp.s.Append(d.eng.Source)
+	dp.s.Close()
+	d.parser = dp
+	p.pump(dp)
 }
 
 // startParsing parses the document of the page again, running its
@@ -90,6 +114,9 @@ func (p *Page) pump(dp *docParser) {
 		}
 		n := dp.s.Run(false)
 		p.parsed(dp)
+		if !dp.active() {
+			return
+		}
 		if n != nil {
 			p.parserScript(dp, n)
 			continue
@@ -106,6 +133,9 @@ func (p *Page) spin(dp *docParser) {
 	for !p.closed && dp.active() && dp.blocking == nil {
 		n := dp.s.Run(true)
 		p.parsed(dp)
+		if !dp.active() {
+			return
+		}
 		if n == nil {
 			if dp.s.Done() {
 				p.parseDone(dp)
@@ -175,6 +205,15 @@ func (p *Page) parsed(dp *docParser) {
 		}
 		dp.templates = left
 	}
+	// MutationObservers hear of each node, before the script that the
+	// parser stopped at runs.
+	if p.noting() {
+		for _, k := range kids {
+			if k.Parent != nil {
+				p.noteChildren(k.Parent, []*html.Node{k}, nil, k.PrevSibling, k.NextSibling)
+			}
+		}
+	}
 	// The nodes put in the tree whose parents were there before.
 	for _, k := range kids {
 		if added[k.Parent] || !p.connected(k) {
@@ -234,12 +273,12 @@ func (p *Page) parserScript(dp *docParser, n *html.Node) {
 	async, deferred := hasAttr(n, "async"), hasAttr(n, "defer")
 	switch {
 	case j.module && async, !j.module && j.src != "" && async:
-		p.load(j, func() { p.execute(j) })
+		p.load(j, func() { p.executeFor(dp, j) })
 	case j.module, j.src != "" && deferred && !dp.created:
 		dp.deferred = append(dp.deferred, j)
 		p.load(j, func() {
 			if dp.finished {
-				p.advance(dp.deferred)
+				p.runDeferred(dp)
 			}
 		})
 	case j.src != "":
@@ -267,13 +306,40 @@ func (p *Page) parserScript(dp *docParser, n *html.Node) {
 func (p *Page) runParserScript(dp *docParser, j *scriptJob) {
 	dp.nesting++
 	dp.s.PushInsertionPoint()
+	p.executeFor(dp, j)
+	dp.s.PopInsertionPoint()
+	dp.nesting--
+}
+
+// executeFor runs a script of the document of a parser.
+func (p *Page) executeFor(dp *docParser, j *scriptJob) {
 	if dp.root == p.doc.Root {
 		p.execute(j)
 	} else {
 		p.executeIn(dp.root, j)
 	}
-	dp.s.PopInsertionPoint()
-	dp.nesting--
+}
+
+// runDeferred runs the deferred scripts that are next and loaded once the
+// document is parsed, then goes on to its load events.
+func (p *Page) runDeferred(dp *docParser) {
+	if dp.root == p.doc.Root {
+		p.advance(dp.deferred)
+		return
+	}
+	for dp.ran < len(dp.deferred) {
+		j := dp.deferred[dp.ran]
+		if !j.ready {
+			return
+		}
+		dp.ran++
+		p.executeIn(dp.root, j)
+	}
+	if dp.done != nil {
+		done := dp.done
+		dp.done = nil
+		done()
+	}
 }
 
 // executeIn runs a script of another document with its window as the
@@ -313,6 +379,7 @@ func (p *Page) parseDone(dp *docParser) {
 	dp.finished = true
 	if dp.root != p.doc.Root {
 		p.subdocChanged(dp.root)
+		p.runDeferred(dp)
 		return
 	}
 	p.doc.Changed(true)
@@ -351,10 +418,13 @@ func (p *Page) docOpen(root *html.Node) {
 		p.changed()
 	} else if d := p.docs.info[root]; d != nil {
 		d.parser, d.dirty = dp, true
-		if d.frame != nil {
+		if f := p.docs.frames[d.frame]; d.frame != nil && f != nil && f.doc == root && p.connected(d.frame) {
 			// The document of a frame gets the URL of the page.
 			eng := engine.NewDocumentAt(root, p.doc.URL, p.doc.BaseURL())
 			eng.SetScripting()
+			if d.eng != nil {
+				eng.Charset = d.eng.Charset
+			}
 			d.eng, d.url = eng, p.doc.URL
 			p.showFrame(d.frame, eng)
 		}

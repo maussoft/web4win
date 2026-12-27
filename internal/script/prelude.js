@@ -1881,7 +1881,7 @@
   const nsArg = (ns) => (ns === null || ns === undefined ? '' : String(ns));
   const validAttrName = (k) => k !== '' && !/[\0\t\n\f\r />=]/.test(k);
   // attrName is the name that getAttribute looks for on el.
-  const attrName = (el, k) => (el.namespaceURI === XHTML && el.ownerDocument && el.ownerDocument.contentType === 'text/html' ? asciiLower(k) : k);
+  const attrName = (el, k) => (el.namespaceURI === XHTML && el.ownerDocument && N.docHTML(el.ownerDocument[H]) ? asciiLower(k) : k);
   // htmlTag is the tag name of an HTML element in uppercase, whatever its
   // document, or '' for other elements.
   const htmlTag = (e) => (e.namespaceURI === XHTML ? asciiUpper(e.localName) : '');
@@ -3778,7 +3778,7 @@
     }
     createElement(name, opts) {
       name = String(name);
-      return ceCreate(this, () => N.create(name, this.contentType === 'text/html' ? '' : XHTML), isOption(opts));
+      return ceCreate(this, () => N.create(name, N.docHTML(this[H]) ? '' : XHTML), isOption(opts));
     }
     createElementNS(ns, name, opts) {
       ns = ns === null || ns === undefined ? null : String(ns);
@@ -3797,7 +3797,7 @@
     createAttribute(name) {
       name = String(name);
       if (!validAttrName(name)) throw new DOMException("'" + name + "' is not a valid attribute name", 'InvalidCharacterError');
-      if (this.contentType === 'text/html') name = asciiLower(name);
+      if (N.docHTML(this[H])) name = asciiLower(name);
       return newAttr({ el: null, ns: null, prefix: null, local: name, value: '', doc: this });
     }
     createAttributeNS(ns, qname) {
@@ -7294,7 +7294,7 @@
       return info(this).url;
     });
     ours('contentType', function () {
-      return info(this).type;
+      return N.docType(this[H]);
     });
     ours('readyState', function () {
       return N.docReady(this[H]);
