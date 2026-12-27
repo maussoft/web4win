@@ -63,3 +63,19 @@ func TestWPTAtob(t *testing.T) {
 func TestWPTMicrotaskQueuing(t *testing.T) {
 	runWPT(t, "html/webappapis/microtask-queuing", "testdata/wpt-microtask-queuing-fail.txt")
 }
+
+// TestWPTWebStorage runs the testharness.js tests of webstorage, see
+// runWPT.
+func TestWPTWebStorage(t *testing.T) {
+	runWPT(t, "webstorage", "testdata/wpt-webstorage-fail.txt")
+}
+
+// TestWPTUIEvents runs the testharness.js tests of uievents that do not
+// need testdriver.js, see runWPTSkipping.
+func TestWPTUIEvents(t *testing.T) {
+	if !testing.Short() {
+		// The IDL of its idlharness test and of what it depends on.
+		wpt.Checkout(t, "interfaces/uievents.idl", "interfaces/html.idl", "interfaces/dom.idl")
+	}
+	runWPTSkipping(t, "uievents", "testdata/wpt-uievents-fail.txt", true)
+}

@@ -349,28 +349,16 @@ dom/nodes/Element-closest.html: Element.closest with context node 'test4' and se
 dom/nodes/Element-getElementsByTagName-change-document-HTMLNess.html: Element-getElementsByTagName-change-document-HTMLNess
 dom/nodes/Element-getElementsByTagName.html: HTML element with uppercase tagName never matches in HTML Documents
 dom/nodes/Element-setAttributeNodeNS.html: Replacing an attribute prefix preserves other attributes with the old qualified name
-dom/nodes/MutationObserver-cross-realm-callback-report-exception.html
+dom/nodes/MutationObserver-cross-realm-callback-report-exception.html: MutationObserver reports the exception from its callback in the callback's global object
 dom/nodes/MutationObserver-document.html: parser insertion mutations
 dom/nodes/MutationObserver-document.html: parser script insertion mutation
 dom/nodes/MutationObserver-document.html: removal of parent during parsing
 dom/nodes/MutationObserver-xml-parser.xhtml: XML parser queues a mutation record for each inserted node
-dom/nodes/Node-appendChild.html: Appending a document
-dom/nodes/Node-appendChild.html: Adopting an orphan
-dom/nodes/Node-appendChild.html: Adopting a non-orphan
 dom/nodes/Node-cloneNode-document-allow-declarative-shadow-roots.window.html: cloneNode() and document's allow declarative shadow roots
 dom/nodes/Node-isConnected.html: Test with iframes
 dom/nodes/Node-isEqualNode-xhtml.xhtml
 dom/nodes/Node-normalize.html: Non-text nodes with empty textContent values.
 dom/nodes/Node-parentNode.html
-dom/nodes/Node-removeChild.html: Passing a detached element from a frame document to removeChild should not affect it.
-dom/nodes/Node-removeChild.html: Passing a non-detached element from a frame document to removeChild should not affect it.
-dom/nodes/Node-removeChild.html: Calling removeChild on a element from a frame document with no children should throw NOT_FOUND_ERR.
-dom/nodes/Node-removeChild.html: Passing a detached text from a frame document to removeChild should not affect it.
-dom/nodes/Node-removeChild.html: Passing a non-detached text from a frame document to removeChild should not affect it.
-dom/nodes/Node-removeChild.html: Calling removeChild on a text from a frame document with no children should throw NOT_FOUND_ERR.
-dom/nodes/Node-removeChild.html: Passing a detached comment from a frame document to removeChild should not affect it.
-dom/nodes/Node-removeChild.html: Passing a non-detached comment from a frame document to removeChild should not affect it.
-dom/nodes/Node-removeChild.html: Calling removeChild on a comment from a frame document with no children should throw NOT_FOUND_ERR.
 dom/nodes/ParentNode-querySelector-escapes.html: "\\ud83dsurrogateFirst" should never match with "#\\\\d83d surrogateFirst"
 dom/nodes/ParentNode-querySelector-escapes.html: "surrogateSecond\\udd11" should never match with "#surrogateSecond\\\\dd11"
 dom/nodes/ParentNode-querySelector-escapes.html: " " should match with "# "

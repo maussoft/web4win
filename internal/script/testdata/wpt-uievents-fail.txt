@@ -1,0 +1,2 @@
+# The testharness.js tests of uievents in the Web Platform Tests that fail, see runWPT.
+uievents/mouse/mouseevent-pagexy-with-crossorigin-view.tentative.html
