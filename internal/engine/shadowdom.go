@@ -152,6 +152,7 @@ func (d *Document) assignSlots() {
 			}
 		}
 		walk(t.root)
+		t.slots = append(t.slots, d.adoptedSlots(t.root)...)
 		for c := t.host.FirstChild; c != nil; c = c.NextSibling {
 			name := ""
 			switch c.Type {

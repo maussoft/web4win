@@ -98,12 +98,14 @@ type Document struct {
 	// disabledSheets the sheets they disabled, see SetSheetText.
 	overrides      map[*html.Node]sheetOverride
 	disabledSheets map[*html.Node]bool
-	adopted        string // the rules of the adopted style sheets
-	uaSheet        *sheetSource
-	index          *ruleIndex
-	styleKey       [3]float64
-	styles         map[*html.Node]*nodeStyle
-	inline         map[string][]css.Decl
+	// adopted are the adopted style sheets of the document and its shadow
+	// trees, by their roots.
+	adopted  map[*html.Node][]AdoptedSheet
+	uaSheet  *sheetSource
+	index    *ruleIndex
+	styleKey [3]float64
+	styles   map[*html.Node]*nodeStyle
+	inline   map[string][]css.Decl
 
 	// The query containers, see container.go: the sizes of their
 	// content boxes in the last layout, whether the styles depend on
@@ -413,9 +415,7 @@ func (d *Document) scan() {
 		}
 	}
 	walk(d.Root)
-	if d.adopted != "" {
-		d.slots = append(d.slots, &sheetSlot{base: d.baseURL, loaded: true, sheet: css.Parse(d.adopted)})
-	}
+	d.slots = append(d.slots, d.adoptedSlots(d.Root)...)
 	// Relative URLs of <style> sheets resolve against <base>, which may
 	// come after them.
 	for _, s := range d.slots {

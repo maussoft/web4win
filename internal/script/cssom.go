@@ -204,8 +204,20 @@ func (p *Page) installCSSOM(n *goja.Object) {
 		return vm.ToValue(p.formDoc(x).ImportText(x, str(c, 1)))
 	})
 	n.Set("cssAdopted", func(c goja.FunctionCall) goja.Value {
-		p.doc.SetAdopted(str(c, 0))
-		p.sheetsChanged(p.doc)
+		x := node(c.Argument(0))
+		if x == nil {
+			return goja.Undefined()
+		}
+		var sheets []engine.AdoptedSheet
+		if o, ok := c.Argument(1).(*goja.Object); ok {
+			for i := range int(o.Get("length").ToInteger()) {
+				s := o.Get(strconv.Itoa(i)).ToObject(vm)
+				sheets = append(sheets, engine.AdoptedSheet{Text: s.Get("text").String(), Base: s.Get("base").String()})
+			}
+		}
+		eng := p.formDoc(x)
+		eng.SetAdopted(x, sheets)
+		p.sheetsChanged(eng)
 		return goja.Undefined()
 	})
 	n.Set("cssBlockKind", func(c goja.FunctionCall) goja.Value { return vm.ToValue(block(c).Kind()) })

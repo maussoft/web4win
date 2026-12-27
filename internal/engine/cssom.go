@@ -84,6 +84,33 @@ func (d *Document) SheetText(n *html.Node) (string, bool) {
 	return "", false
 }
 
-// SetAdopted makes text the rules of the adopted style sheets of the
-// document, which come after its other sheets.
-func (d *Document) SetAdopted(text string) { d.adopted = text }
+// AdoptedSheet is an adopted style sheet: the text of its rules and the
+// URL that the URLs in them resolve against.
+type AdoptedSheet struct {
+	Text, Base string
+}
+
+// SetAdopted makes sheets the adopted style sheets of the document, or of
+// the shadow tree whose root is root, which come after its other sheets.
+func (d *Document) SetAdopted(root *html.Node, sheets []AdoptedSheet) {
+	if root == nil || root == d.Root {
+		root = d.Root
+	}
+	if d.adopted == nil {
+		d.adopted = map[*html.Node][]AdoptedSheet{}
+	}
+	d.adopted[root] = sheets
+}
+
+// adoptedSlots returns the slots of the adopted sheets of root.
+func (d *Document) adoptedSlots(root *html.Node) []*sheetSlot {
+	var out []*sheetSlot
+	for _, s := range d.adopted[root] {
+		base := s.Base
+		if base == "" {
+			base = d.baseURL
+		}
+		out = append(out, &sheetSlot{base: base, loaded: true, sheet: css.Parse(s.Text)})
+	}
+	return out
+}
