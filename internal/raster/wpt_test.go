@@ -286,6 +286,12 @@ func TestWPTPseudo(t *testing.T) {
 	runWPT(t, "css/css-pseudo", "testdata/wpt-pseudo-fail.txt")
 }
 
+// TestWPTShadow runs the reftests of css/css-shadow (CSS Scoping and
+// CSS Shadow Parts), see runWPT.
+func TestWPTShadow(t *testing.T) {
+	runWPT(t, "css/css-shadow", "testdata/wpt-shadow-fail.txt")
+}
+
 // runWPT renders each reftest under dir and its reference and compares
 // them. The tests that fail are listed in the file fails; the test fails
 // when another one fails, and logs the listed ones that pass.

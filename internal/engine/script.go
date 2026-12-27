@@ -175,33 +175,14 @@ func (d *Document) Changed(sheets bool) {
 		return
 	}
 	loaded := map[string]*sheetSlot{}
-	var keep func(ss []*sheetSlot)
-	keep = func(ss []*sheetSlot) {
-		for _, s := range ss {
-			if s.url != "" && s.loaded {
-				loaded[s.url] = s
-			}
-			keep(s.imports)
-		}
-	}
-	keep(d.slots)
+	loadedSheets(d.slots, loaded)
 	d.slots = nil
 	d.Title = ""
 	if d.origBase != "" {
 		d.baseURL = d.origBase
 	}
 	d.scan()
-	var reuse func(ss []*sheetSlot)
-	reuse = func(ss []*sheetSlot) {
-		for _, s := range ss {
-			if old := loaded[s.url]; old != nil && !s.loaded {
-				s.loaded, s.sheet, s.imports = true, old.sheet, old.imports
-				continue
-			}
-			reuse(s.imports)
-		}
-	}
-	reuse(d.slots)
+	reuseSheets(d.slots, loaded)
 	d.assignSlots()
 	d.langMarked = false
 	d.index = nil
