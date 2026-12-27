@@ -86,6 +86,12 @@ type wptResult struct {
 // of the Web Platform Tests instead of downloading one, WEB4WIN_WPT_RUN=re
 // runs only the tests whose path matches and logs what their scripts log.
 func runWPT(t *testing.T, dir, wptFails string) {
+	runWPTSkip(t, dir, wptFails, nil)
+}
+
+// runWPTSkip runs the tests under dir as runWPT does, but not those for
+// which skip, given the path and source of the test file, is true.
+func runWPTSkip(t *testing.T, dir, wptFails string, skip func(path, src string) bool) {
 	if testing.Short() {
 		t.Skip("the Web Platform Tests are not run in short mode")
 	}
@@ -104,7 +110,7 @@ func runWPT(t *testing.T, dir, wptFails string) {
 	oldLimit := limit
 	limit = 60 * time.Second
 	defer func() { limit = oldLimit }()
-	tests := wptScriptTests(t, root, dir, filter)
+	tests := wptScriptTests(t, root, dir, filter, skip)
 	srv, err := wpt.NewServer(root)
 	if err != nil {
 		t.Fatal(err)
@@ -256,7 +262,7 @@ var (
 // wptScriptTests lists the testharness.js tests under dir: the pages that
 // load the harness, and the pages that the server makes of .any.js and
 // .window.js files, each variant on its own.
-func wptScriptTests(t *testing.T, root, dir string, filter *regexp.Regexp) []wptScriptTest {
+func wptScriptTests(t *testing.T, root, dir string, filter *regexp.Regexp, skip func(path, src string) bool) []wptScriptTest {
 	var tests []wptScriptTest
 	err := filepath.WalkDir(filepath.Join(root, filepath.FromSlash(dir)), func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -284,6 +290,9 @@ func wptScriptTests(t *testing.T, root, dir string, filter *regexp.Regexp) []wpt
 			if err != nil {
 				return err
 			}
+			if skip != nil && skip(rel, string(b)) {
+				return nil
+			}
 			meta := wptMeta(string(b))
 			if g := meta["global"]; strings.HasSuffix(name, ".any.js") && len(g) > 0 && !wptWindowGlobal(g) {
 				return nil
@@ -304,7 +313,7 @@ func wptScriptTests(t *testing.T, root, dir string, filter *regexp.Regexp) []wpt
 				return err
 			}
 			src := string(b)
-			if !wptHarnessRe.MatchString(src) {
+			if !wptHarnessRe.MatchString(src) || skip != nil && skip(rel, src) {
 				return nil
 			}
 			page = rel
@@ -366,7 +375,8 @@ func (tc wptScriptTest) run(srv *wpt.Server) (res *wptResult, err error) {
 	c := srv.Client()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	l := browser.Load(ctx, c, fetch.Request{URL: srv.URL(tc.path)}, func(string) {})
+	// The URL parser of a browser encodes the spaces of a variant.
+	l := browser.Load(ctx, c, fetch.Request{URL: srv.URL(strings.ReplaceAll(tc.path, " ", "%20"))}, func(string) {})
 	if l.Err != nil {
 		return nil, l.Err
 	}

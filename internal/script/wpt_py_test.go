@@ -11,7 +11,6 @@ import (
 func init() {
 	for k, f := range map[string]http.HandlerFunc{
 		"/fetch/api/resources/inspect-headers.py": inspectHeaders,
-		"/xhr/resources/inspect-headers.py":       inspectHeaders,
 		"/fetch/api/resources/echo-header-bytes.py": func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "text/plain")
 			var lines []string
