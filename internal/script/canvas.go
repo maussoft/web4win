@@ -26,6 +26,9 @@ import (
 type canvas struct {
 	img   *image.RGBA
 	dirty bool // drawn on since the document got it
+	// tainted: an image of another origin was drawn on it, without CORS,
+	// so scripts may not read its pixels (it is not origin-clean)
+	tainted bool
 	// The clip masks of the context by their ids, see stateOf.
 	clips map[int][]float32
 }
@@ -144,6 +147,9 @@ func (p *Page) installCanvas(n *goja.Object) {
 		if cov == nil && boundedOps[st.op] {
 			return goja.Undefined()
 		}
+		if n := paintNode(c.Argument(3)); n != nil && !p.originClean(n) {
+			cv.tainted = true
+		}
 		if pix, ok := src.(*pixels); ok && pix.img == cv.img {
 			// The canvas draws itself.
 			pix.img = cloneRGBA(cv.img)
@@ -156,6 +162,9 @@ func (p *Page) installCanvas(n *goja.Object) {
 	// an ArrayBuffer.
 	n.Set("canvasGet", func(c goja.FunctionCall) goja.Value {
 		cv := p.canvasOf(must(c, 0))
+		if cv.tainted {
+			panic(domError(vm, "SecurityError", "the canvas has an image of another origin"))
+		}
 		x, y, w, h := int(num(c, 1)), int(num(c, 2)), int(num(c, 3)), int(num(c, 4))
 		if w <= 0 || h <= 0 || w*h > 1<<26 {
 			panic(domError(vm, "IndexSizeError", "the rectangle is empty or too big"))
@@ -214,6 +223,9 @@ func (p *Page) installCanvas(n *goja.Object) {
 	})
 	n.Set("canvasURL", func(c goja.FunctionCall) goja.Value {
 		cv := p.canvasOf(must(c, 0))
+		if cv.tainted {
+			panic(domError(vm, "SecurityError", "the canvas has an image of another origin"))
+		}
 		if cv.img.Bounds().Empty() {
 			return vm.ToValue("data:,")
 		}
@@ -325,7 +337,54 @@ func (p *Page) imageOf(n *html.Node) image.Image {
 		if src == "" {
 			return nil
 		}
-		return p.doc.Images[p.doc.Resolve(src)]
+		return p.doc.Images[engine.WithCORS(p.doc.Resolve(src), crossOrigin(n))]
+	}
+	return nil
+}
+
+// crossOrigin returns the CORS settings of the crossorigin attribute of
+// an element.
+func crossOrigin(n *html.Node) string {
+	for _, a := range n.Attr {
+		if a.Key == "crossorigin" && a.Namespace == "" {
+			return engine.CORSSetting(a.Val, true)
+		}
+	}
+	return ""
+}
+
+// originClean tells whether the pixels of an <img> or <canvas> may be read
+// by the scripts of the page: a canvas that is not tainted, an image of
+// the origin of the page, a data: URL or an image loaded with CORS.
+func (p *Page) originClean(n *html.Node) bool {
+	switch n.Data {
+	case "canvas":
+		cv := p.canvases[n]
+		return cv == nil || !cv.tainted
+	case "img", "image":
+		src := attrVal(n, "src")
+		if src == "" {
+			src = attrVal(n, "href")
+		}
+		u := p.doc.Resolve(src)
+		return crossOrigin(n) != "" || strings.HasPrefix(strings.ToLower(u), "data:") || origin(u) == origin(p.doc.URL) && origin(u) != "null" || strings.HasPrefix(u, "file:") && strings.HasPrefix(p.doc.URL, "file:")
+	}
+	return true
+}
+
+// paintNode returns the element of a pattern or image paint, or nil.
+func paintNode(v goja.Value) *html.Node {
+	o, ok := v.(*goja.Object)
+	if !ok {
+		return nil
+	}
+	k := o.Get("kind")
+	if k == nil {
+		return nil
+	}
+	switch k.String() {
+	case "pattern", "image":
+		return node(o.Get("node"))
 	}
 	return nil
 }

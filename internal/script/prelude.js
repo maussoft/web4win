@@ -7870,6 +7870,15 @@
         const m = (this._owner && this._owner.getAttribute('media')) || '';
         return { mediaText: m, length: m ? m.split(',').length : 0, toString: () => m };
       }
+      // _checkClean throws for a sheet that is not origin-clean: one of a
+      // <link> to another origin without crossorigin, whose rules scripts
+      // may not read or change.
+      _checkClean() {
+        const o = this._owner;
+        if (o && o.localName === 'link' && !o.hasAttribute('crossorigin') && o.href && !/^data:/i.test(o.href) && originOf(o.href) !== originOf(N.url())) {
+          throw new DOMException('the style sheet is of another origin', 'SecurityError');
+        }
+      }
       _texts() {
         if (this._owner && this._owner.localName === 'style') return N.cssRules(this._owner.textContent);
         return this._own;
@@ -7879,6 +7888,7 @@
         else this._own = texts;
       }
       get cssRules() {
+        this._checkClean();
         if (!this._rules) {
           const sheet = this;
           const t = { item: (i) => (i >= 0 && i < sheet._texts().length ? ruleOf(sheet, sheet._texts()[i]) : null) };
@@ -7894,6 +7904,7 @@
         return this.cssRules;
       }
       insertRule(rule, index) {
+        this._checkClean();
         const texts = this._texts().slice();
         index = index === undefined ? 0 : index >>> 0;
         if (index > texts.length) throw new DOMException('the index is past the rules', 'IndexSizeError');
@@ -7904,6 +7915,7 @@
         return index;
       }
       deleteRule(index) {
+        this._checkClean();
         const texts = this._texts().slice();
         index = index >>> 0;
         if (index >= texts.length) throw new DOMException('no rule there', 'IndexSizeError');

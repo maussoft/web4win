@@ -1,6 +1,7 @@
 package script
 
 import (
+	"image"
 	"testing"
 
 	"github.com/maussoft/web4win/internal/engine"
@@ -121,6 +122,26 @@ var ink = (x0, x1) => { var d = ctx.getImageData(x0, 0, x1 - x0, 40).data, n = 0
 	} {
 		if got := eval(t, p, c[0]); got != c[1] {
 			t.Errorf("%s: got %q, want %q", c[0], got, c[1])
+		}
+	}
+}
+
+// TestCanvasTaint checks that an image of another origin drawn without
+// CORS keeps scripts from reading the pixels of the canvas.
+func TestCanvasTaint(t *testing.T) {
+	p, _ := page(t, `<canvas id=c width=4 height=4></canvas><img id=same src="/i.png"><img id=other src="http://other.test/i.png"><img id=cors crossorigin src="http://other.test/i.png">`, "http://example.test/")
+	img := image.NewRGBA(image.Rect(0, 0, 2, 2))
+	p.doc.SetImage("http://example.test/i.png", img)
+	p.doc.SetImage("http://other.test/i.png", img)
+	p.doc.SetImage(engine.WithCORS("http://other.test/i.png", "anonymous"), img)
+	for _, c := range [][2]string{
+		{`var ctx = document.getElementById('c').getContext('2d'); ctx.drawImage(document.getElementById('same'), 0, 0); ctx.getImageData(0, 0, 1, 1).data.length`, "4"},
+		{`ctx.drawImage(document.getElementById('cors'), 0, 0); ctx.getImageData(0, 0, 1, 1).data.length`, "4"},
+		{`ctx.drawImage(document.getElementById('other'), 0, 0); try { ctx.getImageData(0, 0, 1, 1); 'read' } catch (e) { e.name }`, "SecurityError"},
+		{`try { document.getElementById('c').toDataURL(); 'read' } catch (e) { e.name }`, "SecurityError"},
+	} {
+		if got := eval(t, p, c[0]); got != c[1] {
+			t.Errorf("%s = %q, want %q", c[0], got, c[1])
 		}
 	}
 }
