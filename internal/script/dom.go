@@ -946,10 +946,6 @@ func (p *Page) install() {
 		return goja.Undefined()
 	})
 	set("currentScript", func(c goja.FunctionCall) goja.Value { return wrap(p.current) })
-	set("write", func(c goja.FunctionCall) goja.Value {
-		p.write(str(c, 0))
-		return goja.Undefined()
-	})
 	set("atob", func(c goja.FunctionCall) goja.Value {
 		s := strings.Map(func(r rune) rune {
 			if r == ' ' || r == '\t' || r == '\n' || r == '\f' || r == '\r' {
@@ -1004,6 +1000,7 @@ func (p *Page) install() {
 	p.installDocuments(n)
 	p.installCustom(n)
 	p.installShadow(n)
+	p.installParse(n)
 	vm.Set("__n", n)
 }
 

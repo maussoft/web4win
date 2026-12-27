@@ -62,3 +62,22 @@ func TestStream(t *testing.T) {
 		}
 	}
 }
+
+func TestStreamByChar(t *testing.T) {
+	for _, c := range []struct{ write, want string }{
+		{"<i id=test>Filler Text</i><b>Filler Text", "<i id=\"test\">Filler Text</i><b>Filler Text</b>"},
+		{"<!--comment--><i>x</i>", "<!--comment--><i>x</i>"},
+		{"<svg><![CDATA[x]]></svg>", "<svg>x</svg>"},
+	} {
+		got := run(t, "<body><script>1</script>", func(code string) []string {
+			if code != "1" {
+				return nil
+			}
+			return strings.Split(c.write, "")
+		})
+		want := "<html><head></head><body><script>1</script>" + c.want + "</body></html>"
+		if got != want {
+			t.Errorf("%q:\n got %s\nwant %s", c.write, got, want)
+		}
+	}
+}

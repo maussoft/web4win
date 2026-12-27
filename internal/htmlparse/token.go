@@ -238,7 +238,7 @@ func (z *Tokenizer) readByte() byte {
 	if z.r == nil {
 		// The input is all in buf, see NewStreamTokenizer.
 		if z.stop >= 0 && z.raw.end >= z.stop || z.raw.end >= len(z.buf) {
-			if z.eof && z.raw.end >= len(z.buf) && (z.stop < 0 || z.stop >= len(z.buf)) {
+			if z.eof && z.stop < 0 && z.raw.end >= len(z.buf) {
 				z.err = io.EOF
 			} else {
 				z.err = errWait
@@ -1180,7 +1180,7 @@ func (z *Tokenizer) Next() TokenType {
 		return tt
 	}
 	z.err = nil
-	if tt == TextToken && (saved.rawTag == "" || saved.rawTag == "plaintext") {
+	if tt == TextToken && (saved.rawTag == "" || saved.rawTag == "plaintext") && !bytes.HasPrefix(z.buf[z.raw.start:z.raw.end], []byte("<![CDATA[")) {
 		end := z.raw.end
 		if saved.rawTag == "" {
 			end = safeTextEnd(z.buf, z.raw.start, end)
@@ -1198,12 +1198,15 @@ func (z *Tokenizer) Next() TokenType {
 	return z.tt
 }
 
-// safeTextEnd returns where text cut off at end can end: before a '<' or a
-// character reference at its end, which more input could make a tag or a
-// longer reference.
+// safeTextEnd returns where text cut off at end can end: before a "<" or
+// "</" or a character reference at its end, which more input could make
+// a tag or a longer reference.
 func safeTextEnd(buf []byte, start, end int) int {
 	if end > start && buf[end-1] == '<' {
 		return end - 1
+	}
+	if end-1 > start && buf[end-2] == '<' && buf[end-1] == '/' {
+		return end - 2
 	}
 	for i := end - 1; i >= start && i >= end-40; i-- {
 		c := buf[i]

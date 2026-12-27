@@ -3719,7 +3719,7 @@
       return N.docType(this[H]);
     }
     get compatMode() {
-      return this.doctype ? 'CSS1Compat' : 'BackCompat';
+      return N.docQuirks(this[H]) ? 'BackCompat' : 'CSS1Compat';
     }
     get rootElement() {
       const e = this.documentElement;
@@ -3838,17 +3838,20 @@
       return n;
     }
     write(...s) {
-      N.write(s.join(''));
+      N.docWrite(this[H], s.map(String).join(''));
     }
     writeln(...s) {
-      N.write(s.join('') + '\n');
+      N.docWrite(this[H], s.map(String).join('') + '\n');
     }
     open(...args) {
       // With a URL, a name and features it is window.open.
       if (args.length > 2) return g.open(...args);
+      N.docOpen(this[H]);
       return this;
     }
-    close() {}
+    close() {
+      N.docClose(this[H]);
+    }
     hasFocus() {
       return true;
     }
@@ -6813,6 +6816,17 @@
         }
       }
     });
+    // The parser runs the reactions of the elements that it puts in the
+    // tree at once, before it parses their children.
+    hidden(g, '__ceParsed', (els) => {
+      stack.push(null);
+      try {
+        g.__ceConnect(els);
+      } finally {
+        const q = stack.pop();
+        if (q) runQueue(q);
+      }
+    });
     hidden(g, '__ceDisconnect', (els) => {
       for (const el of els) {
         enqueueCallback(el, 'disconnectedCallback', []);
@@ -7282,7 +7296,9 @@
     ours('contentType', function () {
       return info(this).type;
     });
-    ours('readyState', () => 'complete');
+    ours('readyState', function () {
+      return N.docReady(this[H]);
+    });
     ours('defaultView', function () {
       return windowOf(this);
     });
@@ -7304,7 +7320,7 @@
     });
     ours('currentScript', () => null);
     ours('compatMode', function () {
-      return info(this).type !== 'text/html' || this.doctype ? 'CSS1Compat' : 'BackCompat';
+      return info(this).type === 'text/html' && N.docQuirks(this[H]) ? 'BackCompat' : 'CSS1Compat';
     });
 
     method('createElement', function (name, opts) {
@@ -7360,10 +7376,10 @@
       return this;
     });
     method('write', function (...s) {
-      N.docWrite(this[H], s.join(''));
+      N.docWrite(this[H], s.map(String).join(''));
     });
     method('writeln', function (...s) {
-      N.docWrite(this[H], s.join('') + '\n');
+      N.docWrite(this[H], s.map(String).join('') + '\n');
     });
     method('close', function () {
       N.docClose(this[H]);

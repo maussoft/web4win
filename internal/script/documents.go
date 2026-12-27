@@ -5,8 +5,8 @@ import (
 	"context"
 	"log/slog"
 	"mime"
-	"regexp"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -48,9 +48,8 @@ type subdoc struct {
 	dirty bool // changed since eng styled it
 	shown bool // changed since the page showed it
 	plain bool // a Document rather than an XMLDocument, as DOMParser makes
-	// What document.write wrote since document.open, to parse on close.
-	open    bool
-	written strings.Builder
+	// The parser that document.open made.
+	parser *docParser
 }
 
 // frame is the document of an iframe or object element.
@@ -327,58 +326,6 @@ func (p *Page) installDocuments(n *goja.Object) {
 			return goja.Null()
 		}
 		return p.wrap(f.doc)
-	})
-	set("docOpen", func(c goja.FunctionCall) goja.Value {
-		d := p.docs.info[must(c, 0)]
-		if d == nil {
-			return goja.Undefined()
-		}
-		p.removeChildren(d.root)
-		d.open, d.dirty = true, true
-		d.written.Reset()
-		return goja.Undefined()
-	})
-	set("docWrite", func(c goja.FunctionCall) goja.Value {
-		d := p.docs.info[must(c, 0)]
-		if d == nil {
-			return goja.Undefined()
-		}
-		if d.open {
-			d.written.WriteString(str(c, 1))
-			return goja.Undefined()
-		}
-		// Not opened: as on the page, it goes at the end of the body.
-		body := bodyOf(d.root)
-		if body == nil {
-			return goja.Undefined()
-		}
-		kids := p.parseFragment(str(c, 1), body)
-		for _, k := range kids {
-			p.insertChild(body, k, nil)
-		}
-		p.adopted(kids)
-		d.dirty = true
-		return goja.Undefined()
-	})
-	set("docClose", func(c goja.FunctionCall) goja.Value {
-		d := p.docs.info[must(c, 0)]
-		if d == nil || !d.open {
-			return goja.Undefined()
-		}
-		d.open = false
-		root, err := html.Parse(strings.NewReader(d.written.String()))
-		d.written.Reset()
-		if err != nil {
-			return goja.Undefined()
-		}
-		p.removeChildren(d.root)
-		for k := root.FirstChild; k != nil; k = root.FirstChild {
-			root.RemoveChild(k)
-			p.insertChild(d.root, k, nil)
-		}
-		d.ctype, d.dirty = "text/html", true
-		p.setOwner(d.root, d.root)
-		return goja.Undefined()
 	})
 	// The computed style of an element of another document, as an
 	// object of property names and values, or null.

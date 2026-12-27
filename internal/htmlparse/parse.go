@@ -60,6 +60,7 @@ type parser struct {
 	script   *Node
 	stream   bool
 	inserted []*Node
+	onInsert func(*Node)
 }
 
 // appendTo appends n to parent.
@@ -72,6 +73,9 @@ func (p *parser) appendTo(parent, n *Node) {
 func (p *parser) noteInserted(n *Node) {
 	if p.stream {
 		p.inserted = append(p.inserted, n)
+		if p.onInsert != nil {
+			p.onInsert(n)
+		}
 	}
 }
 
@@ -370,11 +374,18 @@ func attrCompare(a, b Attribute) int {
 
 // addElement adds a child element based on the current token.
 func (p *parser) addElement() {
+	p.addElementNS("")
+}
+
+// addElementNS is addElement in a namespace, which the element has when it
+// is put in the tree.
+func (p *parser) addElementNS(namespace string) {
 	p.addChild(&Node{
-		Type:     ElementNode,
-		DataAtom: p.tok.DataAtom,
-		Data:     p.tok.Data,
-		Attr:     p.tok.Attr,
+		Type:      ElementNode,
+		DataAtom:  p.tok.DataAtom,
+		Data:      p.tok.Data,
+		Namespace: namespace,
+		Attr:      p.tok.Attr,
 	})
 }
 
@@ -1176,8 +1187,7 @@ func inBodyIM(p *parser) bool {
 				adjustAttributeNames(p.tok.Attr, svgAttributeAdjustments)
 			}
 			adjustForeignAttributes(p.tok.Attr)
-			p.addElement()
-			p.top().Namespace = p.tok.Data
+			p.addElementNS(p.tok.Data)
 			if p.hasSelfClosingToken {
 				p.oe.pop()
 				p.acknowledgeSelfClosingTag()
@@ -1386,6 +1396,7 @@ func (p *parser) inBodyEndTagFormatting(tagAtom a.Atom, tagName string) {
 			}
 			// Step 14.7.
 			clone := cloneNode(node)
+			p.noteInserted(clone)
 			p.afe[p.afe.index(node)] = clone
 			p.oe[p.oe.index(node)] = clone
 			node = clone
@@ -1417,6 +1428,7 @@ func (p *parser) inBodyEndTagFormatting(tagAtom a.Atom, tagName string) {
 		// Steps 16-18. Reparent nodes from the furthest block's children
 		// to a clone of the formatting element.
 		clone := cloneNode(formattingElement)
+		p.noteInserted(clone)
 		reparentChildren(clone, furthestBlock)
 		furthestBlock.AppendChild(clone)
 
@@ -2152,8 +2164,7 @@ func parseForeignContent(p *parser) bool {
 		}
 		adjustForeignAttributes(p.tok.Attr)
 		namespace := current.Namespace
-		p.addElement()
-		p.top().Namespace = namespace
+		p.addElementNS(namespace)
 		if namespace != "" {
 			// Don't let the tokenizer go into raw text mode in foreign content
 			// (e.g. in an SVG <title> tag).

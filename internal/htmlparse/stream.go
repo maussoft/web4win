@@ -91,6 +91,10 @@ func (s *Stream) Inserted() []*Node {
 	return n
 }
 
+// OnInsert makes the parser call f with each node that it puts in the
+// tree, at once.
+func (s *Stream) OnInsert(f func(*Node)) { s.p.onInsert = f }
+
 // OpenElements returns the stack of open elements, the current node last.
 func (s *Stream) OpenElements() []*Node { return s.p.oe }
 

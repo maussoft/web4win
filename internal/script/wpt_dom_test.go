@@ -63,3 +63,9 @@ func TestWPTAtob(t *testing.T) {
 func TestWPTMicrotaskQueuing(t *testing.T) {
 	runWPT(t, "html/webappapis/microtask-queuing", "testdata/wpt-microtask-queuing-fail.txt")
 }
+
+// TestWPTDynamicMarkupInsertion runs the testharness.js tests of
+// html/webappapis/dynamic-markup-insertion, see runWPT.
+func TestWPTDynamicMarkupInsertion(t *testing.T) {
+	runWPT(t, "html/webappapis/dynamic-markup-insertion", "testdata/wpt-dynamic-markup-insertion-fail.txt")
+}
