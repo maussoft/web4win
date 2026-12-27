@@ -171,7 +171,38 @@ func NormalizeValue(prop, v string) string {
 	case "content", "counter-reset", "counter-increment", "counter-set":
 		s = strings.ReplaceAll(s, ", decimal)", ")")
 	}
+	if takesColor(prop) {
+		s = lowerSystemColors(s)
+	}
 	return s
+}
+
+// takesColor reports whether the values of prop may hold colors.
+func takesColor(prop string) bool {
+	if strings.Contains(prop, "color") || strings.HasPrefix(prop, "border") || strings.HasPrefix(prop, "outline") {
+		return true
+	}
+	switch prop {
+	case "background", "fill", "stroke", "box-shadow", "text-shadow", "text-decoration", "column-rule", "text-emphasis":
+		return true
+	}
+	return false
+}
+
+// lowerSystemColors writes the system colors of the normalized value s in
+// lower case.
+func lowerSystemColors(s string) string {
+	var b strings.Builder
+	for _, t := range tokenize(s) {
+		d := string(t.Data)
+		if t.TokenType == tcss.IdentToken {
+			if l := asciiLower(d); systemColors[l] != 0 || l == "canvastext" || l == "buttontext" {
+				d = l
+			}
+		}
+		b.WriteString(d)
+	}
+	return b.String()
 }
 
 // normalizeTokens serializes toks as NormalizeValue does.
@@ -268,7 +299,7 @@ var genericFamilies = map[string]bool{
 	"serif": true, "sans-serif": true, "cursive": true, "fantasy": true, "monospace": true, "system-ui": true,
 	"emoji": true, "math": true, "fangsong": true, "ui-serif": true, "ui-sans-serif": true, "ui-monospace": true,
 	"ui-rounded": true, "generic": true, "initial": true, "inherit": true, "unset": true, "default": true,
-	"revert": true, "revert-layer": true,
+	"revert": true, "revert-layer": true, "revert-rule": true,
 }
 
 // normalizeFamilies writes the quoted names of a font-family list without
