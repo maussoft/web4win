@@ -981,6 +981,33 @@ func (d *Document) OptionSelected(n *html.Node) bool {
 // SetOptionSelected sets the selectedness of option n.
 func (d *Document) SetOptionSelected(n *html.Node, on bool) { d.ownerOf(n).Selected[n] = on }
 
+// OptionInserted follows the insertion of option n: when it is selected
+// and its select allows one selected option, the others are not.
+func (d *Document) OptionInserted(n *html.Node) {
+	o := d.ownerOf(n)
+	var sel *html.Node
+	for p := n.Parent; p != nil && p.Type == html.ElementNode; p = p.Parent {
+		if htmlElement(p) && (p.DataAtom == atom.Datalist || p.DataAtom == atom.Option || p.DataAtom == atom.Hr || p.Data == "selectedcontent") {
+			return
+		}
+		if htmlElement(p) && p.DataAtom == atom.Select {
+			sel = p
+			break
+		}
+	}
+	if sel == nil || !o.OptionSelected(n) {
+		return
+	}
+	if _, multi := getAttr(sel, "multiple"); multi {
+		return
+	}
+	for _, opt := range SelectOptions(sel) {
+		if opt.Node != n && o.OptionSelected(opt.Node) {
+			o.Selected[opt.Node] = false
+		}
+	}
+}
+
 // CheckedAttrChanged follows a change of the checked attribute of n: the
 // checkedness of a control that is not dirty is that of the attribute.
 func (d *Document) CheckedAttrChanged(n *html.Node) {

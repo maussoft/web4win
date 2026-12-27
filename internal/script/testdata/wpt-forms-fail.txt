@@ -357,7 +357,6 @@ html/semantics/forms/the-input-element/input-stepdown-02.html: stepDown() on inp
 html/semantics/forms/the-input-element/input-type-button.html: label value
 html/semantics/forms/the-input-element/number-disabled.html: disabled works on number input regardless of appearance
 html/semantics/forms/the-input-element/pattern_attribute_v_flag.html
-html/semantics/forms/the-input-element/radio-disconnected-group-owner.html: Appending input radio input into a disconnect form should update the other radio inputs in the same radio group.
 html/semantics/forms/the-input-element/radio-form-owner-reset.html: Changing the ID target reassociates a radio without joining the ownerless group
 html/semantics/forms/the-input-element/radio-form-owner-reset.html: Disconnecting a subtree reassociates a radio with its ancestor form without joining the ownerless group
 html/semantics/forms/the-input-element/range-restore-oninput-onchange-event.https.html
@@ -375,14 +374,6 @@ html/semantics/forms/the-label-element/forward-focus-to-associated-element.html:
 html/semantics/forms/the-label-element/forward-focus-to-associated-element.html: focusing a label without for attribute should fowrad focus to the first labelable child
 html/semantics/forms/the-label-element/forward-focus-to-associated-element.html: focusing a label with empty tabindex should forward focus to the labelable element
 html/semantics/forms/the-label-element/forward-focus-to-associated-element.html: focusing a hidden label with tabindex should forward focus to the labelable element
-html/semantics/forms/the-label-element/label-attributes.sub.html: A labelable element not in a document can label element in the same tree.
-html/semantics/forms/the-option-element/option-text-image.html: option.text excludes image alternative text and skips image descendants
-html/semantics/forms/the-option-element/option-text-image.html: option.text skips nested image descendants
-html/semantics/forms/the-option-element/option-text-image.html: option.label excludes image alternative text and skips image descendants
-html/semantics/forms/the-option-element/option-text-image.html: option.label skips nested image descendants
-html/semantics/forms/the-option-element/option-text-image.html: option.value excludes image alternative text and skips image descendants
-html/semantics/forms/the-option-element/option-text-image.html: option.value skips nested image descendants
-html/semantics/forms/the-output-element/output.html: output htmlFor reflects the for attribute
 html/semantics/forms/the-rangegroup-element/rangegroup-element.tentative.html
 html/semantics/forms/the-rangegroup-element/rangegroup-form-controls-disabled.tentative.html: Explicit group disabledness affects form controls but not links or tabindex elements
 html/semantics/forms/the-rangegroup-element/rangegroup-form-controls-disabled.tentative.html: Only range participants determine aggregate disabledness, which does not propagate
@@ -421,38 +412,9 @@ html/semantics/forms/the-rangegroup-element/rangegroup-legend-disabled.tentative
 html/semantics/forms/the-rangegroup-element/rangegroup-legend-disabled.tentative.html: Removing all children and adding a first legend update the exception
 html/semantics/forms/the-rangegroup-element/rangegroup-legend-disabled.tentative.html: Batched fragment insertion updates the first-legend exception before subsequent queries
 html/semantics/forms/the-rangegroup-element/rangegroup-legend-disabled.tentative.html: Later legend changes initialize their controls without changing the existing exemption
-html/semantics/forms/the-select-element/common-HTMLOptionsCollection.html: Setting element to null by index removed the element
-html/semantics/forms/the-select-element/common-HTMLOptionsCollection.html: Setting element by index should correctly append and replace elements
 html/semantics/forms/the-select-element/customizable-select/base-appearance-inheritance.html: base appearance should not propagate to nested elements which support appearance.
-html/semantics/forms/the-select-element/customizable-select/option-disabled-optgroup-wrapper.html
-html/semantics/forms/the-select-element/customizable-select/option-disabled-optgroup.html: options should check ancestor optgroup for disabled state.
-html/semantics/forms/the-select-element/customizable-select/option-disabled-optgroup.html: disabled select
-html/semantics/forms/the-select-element/customizable-select/option-disabled-optgroup.html: nesting options and optgroups in disabled select
-html/semantics/forms/the-select-element/customizable-select/option-form-ancestor-select.html: option.form should be null when options are nested in invalid elements.
-html/semantics/forms/the-select-element/customizable-select/option-list-wrapped-optgroup.html: nested optgroups inside wrapper still excluded from option list
-html/semantics/forms/the-select-element/customizable-select/option-list.html: select's option list should not include descendants of options, hrs, or nested optgroups.
-html/semantics/forms/the-select-element/customizable-select/option-selectedness-wrapper.html: drop-down box: inserting a wrapper with a selected option
-html/semantics/forms/the-select-element/customizable-select/option-selectedness-wrapper.html: drop-down box: inserting nested wrappers with a selected option
-html/semantics/forms/the-select-element/customizable-select/option-selectedness-wrapper.html: drop-down box: inserting a wrapper with a selected option into a select that is not connected
-html/semantics/forms/the-select-element/customizable-select/option-selectedness-wrapper.html: drop-down box: inserting a selected option into a wrapper
-html/semantics/forms/the-select-element/customizable-select/option-selectedness-wrapper.html: drop-down box: setting innerHTML of a wrapper to a selected option
-html/semantics/forms/the-select-element/customizable-select/option-selectedness-wrapper.html: drop-down box: inserting a selected option into an optgroup
-html/semantics/forms/the-select-element/customizable-select/option-selectedness-wrapper.html: drop-down box: inserting a selected option followed by a wrapper with a selected option
-html/semantics/forms/the-select-element/customizable-select/option-selectedness-wrapper.html: drop-down box: inserting a wrapper with a selected option followed by a selected option
-html/semantics/forms/the-select-element/customizable-select/option-selectedness-wrapper.html: drop-down box: moving a wrapper with a selected option into the select
-html/semantics/forms/the-select-element/customizable-select/option-selectedness-wrapper.html: list box: inserting a wrapper with a selected option
-html/semantics/forms/the-select-element/customizable-select/option-selectedness-wrapper.html: list box: inserting nested wrappers with a selected option
-html/semantics/forms/the-select-element/customizable-select/option-selectedness-wrapper.html: list box: inserting a wrapper with a selected option into a select that is not connected
-html/semantics/forms/the-select-element/customizable-select/option-selectedness-wrapper.html: list box: inserting a selected option into a wrapper
-html/semantics/forms/the-select-element/customizable-select/option-selectedness-wrapper.html: list box: setting innerHTML of a wrapper to a selected option
-html/semantics/forms/the-select-element/customizable-select/option-selectedness-wrapper.html: list box: inserting a selected option into an optgroup
-html/semantics/forms/the-select-element/customizable-select/option-selectedness-wrapper.html: list box: inserting a selected option followed by a wrapper with a selected option
-html/semantics/forms/the-select-element/customizable-select/option-selectedness-wrapper.html: list box: inserting a wrapper with a selected option followed by a selected option
-html/semantics/forms/the-select-element/customizable-select/option-selectedness-wrapper.html: list box: moving a wrapper with a selected option into the select
 html/semantics/forms/the-select-element/customizable-select/option-selectedness-wrapper.html: drop-down box: inserting a wrapper with a selected option updates selectedcontent
 html/semantics/forms/the-select-element/customizable-select/picker-icon-animation.html: ::picker-icon pseudo-element animates
-html/semantics/forms/the-select-element/customizable-select/placeholder-label-option-wrapper.html: An option inside a wrapper element can be the placeholder label option.
-html/semantics/forms/the-select-element/customizable-select/placeholder-label-option-wrapper.html: Selecting past the wrapped placeholder label option validates the select.
 html/semantics/forms/the-select-element/customizable-select/select-ask-for-reset-base-appearance.html
 html/semantics/forms/the-select-element/customizable-select/select-base-appearance-computed-style.html: UA styles of base appearance <select>.
 html/semantics/forms/the-select-element/customizable-select/select-base-appearance-computed-style.html: UA styles of base appearance select::picker-icon.
@@ -466,9 +428,6 @@ html/semantics/forms/the-select-element/customizable-select/select-base-appearan
 html/semantics/forms/the-select-element/customizable-select/select-base-appearance-computed-style.html: UA styles of disabled base appearance <select>.
 html/semantics/forms/the-select-element/customizable-select/select-input-parsing.tentative.html
 html/semantics/forms/the-select-element/customizable-select/select-picker-pseudo-box-type.html: A select rendering as a dropdown box has a ::picker(select).
-html/semantics/forms/the-select-element/customizable-select/select-value-selectedOption.html: Test value and selectedOption with HTMLOptionElement element option parts
-html/semantics/forms/the-select-element/customizable-select/select-value-selectedOption.html: Test value and selectedOption when value is null
-html/semantics/forms/the-select-element/customizable-select/select-value-selectedOption.html: Test value and selectedOption when value is undefined
 html/semantics/forms/the-select-element/customizable-select/select-value-selectedOption.html: Test that slotted-in selected-value part is updated to value of select
 html/semantics/forms/the-select-element/customizable-select/select-value-selectedOption.html: Test that option parts in a slotted-in listbox are reflected in the value property
 html/semantics/forms/the-select-element/customizable-select/selectedcontent-attribute-change.html
@@ -511,22 +470,13 @@ html/semantics/forms/the-select-element/customizable-select/selectedcontent-subt
 html/semantics/forms/the-select-element/customizable-select/selectedcontentelement-attr.tentative.html: The selectedcontentelement attribute should set up an association between a select and a selectedcontent.
 html/semantics/forms/the-select-element/customizable-select-listbox/select-listbox-option-optgroup-client-rects.html
 html/semantics/forms/the-select-element/filterable-select/select-beforefilter.tentative.html: beforefilter event for customizable combobox.
-html/semantics/forms/the-select-element/inserted-or-removed.html: If an OPTION says it is selected, it should be selected after it is inserted.
 html/semantics/forms/the-select-element/options-length-too-large.html: select options.length too large 4
 html/semantics/forms/the-select-element/select-attribute-change-reset.html: Removing a select's multiple attribute keeps the first selected option.
 html/semantics/forms/the-select-element/select-option-display-inherit.tentative.html
-html/semantics/forms/the-select-element/select-selectedOptions-nesting.window.html: <select> containing <hr><option selected>
-html/semantics/forms/the-select-element/select-selectedOptions-nesting.window.html: <select><optgroup> containing <hr><option selected>
-html/semantics/forms/the-select-element/select-selectedOptions-nesting.window.html: <select><optgroup> containing <optgroup><option selected>
-html/semantics/forms/the-select-element/select-selectedOptions-nesting.window.html: <select><div><optgroup><div> containing <hr><option selected>
-html/semantics/forms/the-select-element/select-selectedOptions-nesting.window.html: <select><div><optgroup><div> containing <optgroup><option selected>
-html/semantics/forms/the-select-element/select-selectedOptions.html: .selectedOptions should not go stale when a form reset runs the selectedness setting algorithm on a script-created select
-html/semantics/forms/the-select-element/select-selectedOptions.html: .selectedOptions should not go stale when the selectedness setting algorithm runs on a script-created select
-html/semantics/forms/the-select-element/select-validity.html: Remove and add back the placeholder label option
-html/semantics/forms/the-select-element/selected-index.html: set selectedIndex=-1
 html/semantics/forms/the-select-element/selected-index.html: removing a non-selected option with nothing selected asks for a reset
 html/semantics/forms/the-select-element/show-picker-cross-origin-iframe.html
 html/semantics/forms/the-textarea-element/textarea-placeholder-lineheight.html: Bounding rect height for textarea must be the same as line-height
 html/semantics/forms/the-textarea-element/wrap-enumerated-ascii-case-insensitive.html: keywords
 html/semantics/forms/the-textarea-element/wrapping-transformation.window.html: Textarea wrapping transformation: Wrapping happens with LF newlines.
 html/semantics/forms/the-textarea-element/wrapping-transformation.window.html: Textarea hard-wrapping should honor the col count unconditionally,
+html/semantics/forms/the-input-element/input-untrusted-key-event.html

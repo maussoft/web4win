@@ -968,13 +968,27 @@ func isDisabled(n *html.Node) bool {
 		return true
 	}
 	switch n.DataAtom {
-	case atom.Optgroup:
-		return false
-	case atom.Option:
-		p := n.Parent
-		if p != nil && p.Type == html.ElementNode && p.DataAtom == atom.Optgroup {
-			_, ok := getAttr(p, "disabled")
-			return ok
+	case atom.Optgroup, atom.Option:
+		// In a disabled optgroup of its select, or a disabled select, but
+		// not in an option.
+		group := n.DataAtom == atom.Optgroup
+		for p := n.Parent; p != nil && p.Type == html.ElementNode && htmlElement(p); p = p.Parent {
+			switch p.DataAtom {
+			case atom.Option, atom.Hr, atom.Datalist:
+				return false
+			case atom.Select:
+				return isDisabled(p)
+			case atom.Optgroup:
+				if group {
+					return false // an optgroup in an optgroup is not of the select
+				}
+				if !group {
+					if _, ok := getAttr(p, "disabled"); ok {
+						return true
+					}
+					group = true
+				}
+			}
 		}
 		return false
 	}

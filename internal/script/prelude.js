@@ -85,6 +85,10 @@
     },
     set(t, k, v, r) {
       const s = listStates.get(t);
+      if (isIndex(k) && s.setIndex) {
+        s.setIndex(+k, v); // the indexed setter of HTMLOptionsCollection
+        return true;
+      }
       if (isIndex(k) && +k < itemsOf(s).length) return false;
       return Reflect.set(t, k, v, r);
     },
@@ -2029,6 +2033,7 @@
     return t;
   };
   g.DOMTokenList = DOMTokenList;
+  Object.defineProperty(DOMTokenList.prototype, Symbol.toStringTag, { value: 'DOMTokenList', configurable: true });
 
   const kebab = (p) => (p.startsWith('--') ? p : p.replace(/^(webkit|moz|ms)(?=[A-Z])/, '-$1').replace(/[A-Z]/g, (c) => '-' + c.toLowerCase()));
   const camel = (p) => p.replace(/^-(webkit|moz|ms)-/, '$1-').replace(/-([a-z])/g, (_, c) => c.toUpperCase());

@@ -99,19 +99,27 @@ func (p *Page) formAttr(n *html.Node, k, ns string, old *string) {
 	}
 }
 
-// formInserted follows the insertion of k in a tree: the checked radio
-// buttons in it uncheck the others of their groups.
+// formInserted follows the insertion of k in a tree: a checked radio
+// button in it that became connected or got a form owner unchecks the
+// others of its group, and a selected option in a select that allows one
+// unselects the others.
 func (p *Page) formInserted(k *html.Node) {
-	if !p.connected(k) {
-		return
-	}
+	connected := p.connected(k)
+	// In reverse tree order: the last of the selected options wins.
 	var walk func(x *html.Node)
 	walk = func(x *html.Node) {
-		if x.Type == html.ElementNode && x.DataAtom == atom.Input && x.Namespace == "" {
-			p.formDoc(x).RadioGroupChanged(x)
-		}
-		for c := x.FirstChild; c != nil; c = c.NextSibling {
+		for c := x.LastChild; c != nil; c = c.PrevSibling {
 			walk(c)
+		}
+		if x.Type == html.ElementNode && x.Namespace == "" {
+			switch x.DataAtom {
+			case atom.Input:
+				if connected || engine.FormOf(x) != nil {
+					p.formDoc(x).RadioGroupChanged(x)
+				}
+			case atom.Option:
+				p.formDoc(x).OptionInserted(x)
+			}
 		}
 	}
 	walk(k)

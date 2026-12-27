@@ -1397,7 +1397,10 @@
   // settle runs the selectedness setting algorithm of a select: a single
   // one keeps the last of its selected options, and one shown as a box
   // selects its first option that is not disabled when none is.
+  const settled = new WeakMap(); // the tree version of each select when it was settled
   const settle = (sel) => {
+    if (settled.get(sel) === N.version()) return;
+    settled.set(sel, N.version());
     if (multiple(sel)) return;
     const opts = N.options(sel[H]);
     const on = opts.filter((o) => N.optSelected(o[H]));
@@ -1408,11 +1411,7 @@
       if (first) N.setOptSelected(first[H], true);
     }
   };
-  const optionDisabled = (o) => {
-    if (N.getAttrNS(o[H], '', 'disabled') !== null) return true;
-    const p = o.parentNode;
-    return !!p && isHTML(p, 'optgroup') && N.getAttrNS(p[H], '', 'disabled') !== null;
-  };
+  const optionDisabled = (o) => disabledEl(o);
   const optionSelected = (o) => {
     const sel = selectOf(o);
     if (sel) settle(sel);
@@ -1426,6 +1425,8 @@
     optionDirty.add(o);
     N.setOptSelected(o[H], !!on);
     const sel = selectOf(o);
+    if (sel && on) settled.set(sel, N.version());
+    else if (sel) settled.delete(sel);
     if (sel && on && !multiple(sel)) for (const x of N.options(sel[H])) if (x !== o) N.setOptSelected(x[H], false);
   };
   // placeholderOption is the placeholder label option of a select.
@@ -1433,15 +1434,15 @@
     if (multiple(sel) || displaySize(sel) !== 1) return null;
     const first = N.options(sel[H])[0];
     if (!first || optionValue(first) !== '') return null;
-    const p = first.parentNode;
-    return p === sel ? first : null;
+    for (let p = first.parentNode; p && p !== sel; p = p.parentNode) if (isHTML(p, 'optgroup')) return null;
+    return first;
   };
   const optionText = (o) => {
     let s = '';
     const walk = (n) => {
       for (let k = n.firstChild; k; k = k.nextSibling) {
         if (k.nodeType === 3) s += k.data;
-        else if (k.nodeType === 1 && !(k.localName === 'script' && (k.namespaceURI === XHTML || k.namespaceURI === 'http://www.w3.org/2000/svg'))) walk(k);
+        else if (k.nodeType === 1 && !(k.localName === 'script' && (k.namespaceURI === XHTML || k.namespaceURI === 'http://www.w3.org/2000/svg')) && !(k.localName === 'img' && k.namespaceURI === XHTML)) walk(k);
       }
     };
     walk(o);
@@ -1459,6 +1460,7 @@
     N.setOptSelected(o[H], on);
     const sel = selectOf(o);
     if (sel && on && !multiple(sel)) for (const x of N.options(sel[H])) if (x !== o) N.setOptSelected(x[H], false);
+    if (sel) settled.delete(sel);
   });
   const setOptionsLength = (sel, n) => {
     n = ulong(n);
@@ -1524,12 +1526,14 @@
           optionDirty.add(o);
         } else N.setOptSelected(o[H], false);
       }
+      settled.set(this, N.version());
     }
     get options() {
       return childList(this, 'options', () => {
         const n = this[H];
         const o = htmlCollection(() => N.options(n), HTMLOptionsCollection);
         optionsSelect.set(o, this);
+        listStates.get(o).setIndex = (i, v) => setOptionAt(this, i, v);
         return o;
       });
     }
@@ -1561,6 +1565,7 @@
         N.setOptSelected(opts[i][H], true);
         optionDirty.add(opts[i]);
       }
+      settled.set(this, N.version());
     }
     add(opt, before) {
       addOption(this, opt, before);
@@ -1762,6 +1767,7 @@
         optionDirty.delete(o);
         N.setOptSelected(o[H], N.getAttrNS(o[H], '', 'selected') !== null);
       }
+      settled.delete(el);
       settle(el);
     } else if (isHTML(el, 'output')) {
       const d = outputDefault.get(el);
@@ -1871,7 +1877,7 @@
         if (!labelable(el)) return [];
         let root = el;
         while (root.parentNode) root = root.parentNode;
-        return N.query(root[H], 'label', false).filter((l) => l.namespaceURI === XHTML && labelControl(l) === el);
+        return inclusive(root, 'label').filter((l) => l.namespaceURI === XHTML && labelControl(l) === el);
       }, null, null, null));
   class HTMLLabelElement extends HTMLElement {
     get control() {
@@ -1909,6 +1915,7 @@
   // ---- the other elements of forms, after their classes are made ----
 
   const outputDefault = new WeakMap(); // the default value of an output in the value mode
+  const FK = Symbol('htmlFor');
   const formsLater = () => {
     const F = g.HTMLFieldSetElement;
     def(F.prototype, 'elements', function () {
@@ -1945,7 +1952,7 @@
       return labelsOf(this);
     });
     def(O.prototype, 'htmlFor', function () {
-      return cache(this, 'htmlFor', (el) => new DOMTokenList(el, 'for'));
+      return cache(this, FK, (el) => new DOMTokenList(el, 'for'));
     }, function (v) {
       this.setAttributeNS(null, 'for', v);
     });
