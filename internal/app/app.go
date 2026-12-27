@@ -172,8 +172,19 @@ func (b *Browser) Render(keepScroll bool) {
 	if w <= 0 || h <= 0 {
 		return
 	}
-	b.view.SetPage(b.safeRender(t.doc, w, h, t.scale()), keepScroll)
+	b.view.SetPage(b.renderTab(t, t.doc, w, h, t.scale()), keepScroll)
 	t.resized(w/t.scale(), h/t.scale())
+}
+
+// renderTab is safeRender for the document of tab t, which takes the layout
+// that holdForFonts made when it is of the same document and size.
+func (b *Browser) renderTab(t *Tab, doc *engine.Document, w, h, scale float64) *engine.Page {
+	pre := t.pre
+	t.pre = nil
+	if pre != nil && pre.doc == doc && pre.w == w && pre.h == h && pre.scale == scale {
+		return pre.page
+	}
+	return b.safeRender(doc, w, h, scale)
 }
 
 // safeRender lays out doc. A bug in the layout of one page shows an error

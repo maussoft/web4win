@@ -60,6 +60,9 @@ type Tab struct {
 	cancel  context.CancelFunc
 	navCtx  context.Context // of the last navigation, which stop cancels
 	imgReq  map[string]bool
+	// pre is the layout that holdForFonts made of a new page that uses no
+	// web fonts, which shows it unless something changed since.
+	pre     *preRender
 	imgCtx  context.Context
 	imgStop context.CancelFunc
 	refresh *time.Timer
@@ -281,6 +284,13 @@ func (t *Tab) loaded(seq int, req fetch.Request, res *browser.Result, push bool)
 	t.commit(req, res, push, nil)
 }
 
+// preRender is a layout of doc made for a view of w by h at scale.
+type preRender struct {
+	doc         *engine.Document
+	w, h, scale float64
+	page        *engine.Page
+}
+
 // fontHold is how long a new page waits for its web fonts before it is
 // shown with the fonts after them in its font-family lists.
 const fontHold = 2 * time.Second
@@ -296,7 +306,7 @@ func (t *Tab) holdForFonts(seq int, req fetch.Request, res *browser.Result, push
 	if w <= 0 || h <= 0 || b.win.Fonts() == nil || t.navCtx == nil {
 		return false
 	}
-	b.safeRender(doc, w, h, t.scale())
+	page := b.safeRender(doc, w, h, t.scale())
 	var urls []string
 	requested := map[string]bool{}
 	for _, u := range doc.FontRequests() {
@@ -306,6 +316,7 @@ func (t *Tab) holdForFonts(seq int, req fetch.Request, res *browser.Result, push
 		}
 	}
 	if len(urls) == 0 {
+		t.pre = &preRender{doc, w, h, t.scale(), page}
 		return false
 	}
 	shown := false
@@ -416,7 +427,7 @@ func (t *Tab) show(doc *engine.Document, u string, scroll float64, requested map
 		// of the fragment.
 		t.sx, t.sy = 0, 0
 		if w, h := b.view.Size(); w > 0 && h > 0 && b.win.Fonts() != nil {
-			page := b.safeRender(doc, w, h, t.scale())
+			page := b.renderTab(t, doc, w, h, t.scale())
 			if scroll > 0 {
 				t.sy = scroll
 			} else if frag != "" {
@@ -427,6 +438,7 @@ func (t *Tab) show(doc *engine.Document, u string, scroll float64, requested map
 			}
 		}
 	}
+	t.pre = nil
 	t.changed()
 	t.setStatus("Done")
 	t.loadImages()
