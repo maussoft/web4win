@@ -169,9 +169,7 @@ func (w *svgWriter) contextGradients(env svgEnv, box *[4]float64) [2]*svgContext
 		if out[i] != nil || !strings.HasPrefix(strings.ToLower(v), "url(") {
 			continue
 		}
-		if j := strings.IndexByte(v, ')'); j >= 0 {
-			v = v[:j+1]
-		}
+		v, _ = splitPaintURL(v)
 		n, ext, extURL := w.useRef(strings.TrimSpace(css.URL(v)))
 		if n != nil && n.Namespace == "svg" && (n.Data == "linearGradient" || n.Data == "radialGradient") {
 			out[i] = &svgContextGradient{svgPatternRef{n, ext, extURL}, env.ctm, w.vp, box}
